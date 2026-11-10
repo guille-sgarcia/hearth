@@ -3,6 +3,9 @@ export const SCHEMA_VERSION = 1 as const;
 export type NeedId = "hunger" | "energy" | "social" | "purpose";
 
 export type HairStyle = "crop" | "bob" | "waves" | "tie";
+export type FaceShape = "round" | "soft" | "angular";
+export type Clothes = "tee" | "collar" | "wrap";
+export type Build = "slight" | "steady" | "broad";
 
 /** Data a future create-a-sim flow can edit. The slice ships four authored looks. */
 export type Appearance = {
@@ -13,6 +16,9 @@ export type Appearance = {
   bottom: string;
   shoes: string;
   eye: string;
+  face: FaceShape;
+  clothes: Clothes;
+  build: Build;
 };
 
 export type Traits = {

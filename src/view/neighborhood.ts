@@ -111,7 +111,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       mesh.receiveShadow = true;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (mat && mat.transparent && mat.opacity < 0.7) mesh.castShadow = false;
-      if (kind === "wall") solids.push(mesh);
+      if (kind === "wall" && Number(obj.userData.hearth_exterior) === 1) solids.push(mesh);
     }
     if (kind === "wall") walls.push(obj);
     if (kind === "roof") roofs.push(obj);

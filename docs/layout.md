@@ -2,7 +2,7 @@
 
 ```
 art/blender/          .blend sources and the authoring script
-art/manifest.json     lists those sources; status is "placeholder"
+art/manifest.json     lists those sources; status is "stylized"
 public/models/        glTF the game loads
 src/sim/              world, time, needs, decisions, actions, pathing, streaming, save
 src/view/             camera, character rig driver, neighborhood loader

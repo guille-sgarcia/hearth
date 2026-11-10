@@ -1,6 +1,6 @@
 # Risks and mitigations
 
-**The visual bar is easy to over-claim.** This environment cannot run Unreal or a Vulkan renderer, so the slice is WebGL2. Mitigation: say what shipped (Blender meshes, one shadowed sun, a moving camera, cutaway interiors) and do not describe it as finished stylized realism. Phase 6 is where placeholder meshes get replaced. The HUD and the glTF extras already say placeholder.
+**The visual bar is easy to over-claim.** This environment cannot run Unreal or a Vulkan renderer, so the slice is WebGL2. The meshes are stylized Blender models and still simple: readable clothes, hair, roofs, windows, yards, and a street, not finished sculpts. Do not describe that as the visual bar being met.
 
 **Placeholder generation can quietly become the art path.** The authoring script builds the current stand-ins inside Blender so the sources are `.blend` files. Mitigation: the game only loads glTF. A failed load does not fall back to engine-built rooms or people. New final meshes should be sculpted in those Blend files, not added as a second generator in Three.js.
 

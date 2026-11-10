@@ -24,4 +24,4 @@ Depends on the streaming gate from phase 1 and on phase 4 if new lots are player
 
 ## 6. Polish
 
-Depends on the systems that are actually in the game. Replace placeholder meshes with finished Blender sculpts, tune light, and only then talk about the visual bar as met. Performance numbers belong to the machines they were measured on.
+Depends on the systems that are actually in the game. The slice meshes are stylized and still simple. Finish them as real sculpts in the same Blender files, tune light, and only then talk about the visual bar as met. Performance numbers belong to the machines they were measured on.

@@ -52,6 +52,12 @@ export function deserializeWorld(raw: string): World {
     agent.needs.energy = clamp(agent.needs.energy);
     agent.needs.social = clamp(agent.needs.social);
     agent.needs.purpose = clamp(agent.needs.purpose);
+    const look = agent.appearance;
+    if (look) {
+      look.face ??= "soft";
+      look.clothes ??= "tee";
+      look.build ??= "steady";
+    }
   }
   return {
     ...world,

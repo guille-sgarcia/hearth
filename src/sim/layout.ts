@@ -8,7 +8,7 @@
 
 export const CELL = 0.5;
 
-export const BOUNDS = { minX: -42, maxX: 46, minZ: -18, maxZ: 30 };
+export const BOUNDS = { minX: -46, maxX: 50, minZ: -32, maxZ: 36 };
 
 export type Aabb = { minX: number; minZ: number; maxX: number; maxZ: number };
 
@@ -144,11 +144,15 @@ function alongZ(
 }
 
 export const CHUNKS: Chunk[] = [
-  { id: "cinder-street", name: "Cinder Lane", kind: "street", bounds: { minX: -40, minZ: -12, maxX: 42, maxZ: 2.7 } },
+  { id: "cinder-street", name: "Cinder Lane", kind: "street", bounds: { minX: -42, minZ: -11.6, maxX: 46, maxZ: 2.7 } },
   { id: "ash-house", name: "Ash House", kind: "house", bounds: { minX: 2.4, minZ: 1.6, maxX: 17.6, maxZ: 15.2 } },
   { id: "birch-house", name: "Birch House", kind: "house", bounds: { minX: -19.6, minZ: 1.6, maxX: -5.4, maxZ: 14.2 } },
   { id: "cedar-house", name: "Cedar House", kind: "house", bounds: { minX: -35.6, minZ: 2.4, maxX: -22.4, maxZ: 14.2 } },
   { id: "cinder-green", name: "Cinder Green", kind: "public", bounds: { minX: 18, minZ: 2, maxX: 40, maxZ: 22 } },
+  { id: "maple-house", name: "Maple House", kind: "house", bounds: { minX: 2.4, minZ: -25.6, maxX: 17.6, maxZ: -10.6 } },
+  { id: "willow-house", name: "Willow House", kind: "house", bounds: { minX: -19.6, minZ: -25.6, maxX: -5.4, maxZ: -10.6 } },
+  { id: "moss-house", name: "Moss House", kind: "house", bounds: { minX: -35.6, minZ: -24.6, maxX: -22.4, maxZ: -10.6 } },
+  { id: "orchard-house", name: "Orchard House", kind: "house", bounds: { minX: 18.4, minZ: -24.6, maxX: 33.6, maxZ: -10.6 } },
 ];
 
 export const STRUCTURES: Structure[] = [
@@ -216,16 +220,81 @@ export const STRUCTURES: Structure[] = [
     floor: "#d8c4a4",
     doorX: null,
   },
+  {
+    id: "maple-house",
+    chunkId: "maple-house",
+    name: "Maple House",
+    kind: "house",
+    minX: 4,
+    minZ: -24,
+    maxX: 16,
+    maxZ: -12,
+    plaster: "#e7c98a",
+    roof: "#8c4a32",
+    door: "#6b3a28",
+    trim: "#f7f1e4",
+    floor: "#c49a62",
+    doorX: 10,
+  },
+  {
+    id: "willow-house",
+    chunkId: "willow-house",
+    name: "Willow House",
+    kind: "house",
+    minX: -18,
+    minZ: -24,
+    maxX: -7,
+    maxZ: -12,
+    plaster: "#c9d5c4",
+    roof: "#3e5a46",
+    door: "#2c3e34",
+    trim: "#f4f6f1",
+    floor: "#b89a6e",
+    doorX: -12.5,
+  },
+  {
+    id: "moss-house",
+    chunkId: "moss-house",
+    name: "Moss House",
+    kind: "house",
+    minX: -34,
+    minZ: -23,
+    maxX: -24,
+    maxZ: -12,
+    plaster: "#e0b7a6",
+    roof: "#5c4638",
+    door: "#3d342c",
+    trim: "#f6efe8",
+    floor: "#c4a078",
+    doorX: -29,
+  },
+  {
+    id: "orchard-house",
+    chunkId: "orchard-house",
+    name: "Orchard House",
+    kind: "house",
+    minX: 20,
+    minZ: -23,
+    maxX: 32,
+    maxZ: -12,
+    plaster: "#f4e2c4",
+    roof: "#b85c38",
+    door: "#5a3828",
+    trim: "#fbf6ee",
+    floor: "#d2b48a",
+    doorX: 26,
+  },
 ];
 
-function houseWalls(s: Structure, doorX: number, inner: Wall[] = []): Wall[] {
+function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
+  const hedgeZ = doorSide === "s" ? s.minZ - 0.7 : s.maxZ + 0.7;
   return [
-    ...alongX(s.id, s.minZ, s.minX, s.maxX, door, "s", true, "plaster", true),
-    ...alongX(s.id, s.maxZ, s.minX, s.maxX, null, "n", true, "plaster", true),
+    ...alongX(s.id, s.minZ, s.minX, s.maxX, doorSide === "s" ? door : null, "s", true, "plaster", true),
+    ...alongX(s.id, s.maxZ, s.minX, s.maxX, doorSide === "n" ? door : null, "n", true, "plaster", true),
     ...alongZ(s.id, s.minX, s.minZ, s.maxZ, null, "w", true, "plaster", true),
     ...alongZ(s.id, s.maxX, s.minZ, s.maxZ, null, "e", true, "plaster", true),
-    ...alongX(s.id, s.minZ - 0.7, s.minX, s.maxX, [doorX - 1.25, doorX + 1.25], "s", true, "hedge", false, 0.82),
+    ...alongX(s.id, hedgeZ, s.minX, s.maxX, [doorX - 1.25, doorX + 1.25], doorSide, true, "hedge", false, 0.82),
     ...inner,
   ];
 }
@@ -234,6 +303,10 @@ const ash = STRUCTURES[0];
 const birch = STRUCTURES[1];
 const cedar = STRUCTURES[2];
 const cafe = STRUCTURES[3];
+const maple = STRUCTURES[4];
+const willow = STRUCTURES[5];
+const moss = STRUCTURES[6];
+const orchard = STRUCTURES[7];
 
 export const WALLS: Wall[] = [
   ...houseWalls(ash, 10, [
@@ -247,6 +320,10 @@ export const WALLS: Wall[] = [
   ...alongX(cafe.id, cafe.maxZ, cafe.minX, cafe.maxX, null, "n", true, "plaster", true, 2.55),
   ...alongZ(cafe.id, cafe.minX, cafe.minZ, cafe.maxZ, null, "w", true, "plaster", true, 2.55),
   ...alongZ(cafe.id, cafe.maxX, cafe.minZ, cafe.maxZ, null, "e", true, "plaster", true, 2.55),
+  ...houseWalls(maple, 10, [], "n"),
+  ...houseWalls(willow, -12.5, [], "n"),
+  ...houseWalls(moss, -29, [], "n"),
+  ...houseWalls(orchard, 26, [], "n"),
 ];
 
 export const PROP_TEMPLATES: PropTemplate[] = [
@@ -380,6 +457,110 @@ export const PROP_TEMPLATES: PropTemplate[] = [
     block: { sx: 1.3, sz: 0.48 },
     servings: null,
   },
+  {
+    id: "maple-bed",
+    kind: "bed",
+    chunkId: "maple-house",
+    label: "Maple bed",
+    x: 13.4,
+    z: -21.2,
+    yaw: 0,
+    useX: 13.4,
+    useZ: -19.3,
+    block: { sx: 1.15, sz: 1.85 },
+    servings: null,
+  },
+  {
+    id: "maple-cupboard",
+    kind: "cupboard",
+    chunkId: "maple-house",
+    label: "Maple cupboard",
+    x: 5.6,
+    z: -21.6,
+    yaw: 0,
+    useX: 7.1,
+    useZ: -21.6,
+    block: { sx: 0.7, sz: 0.55 },
+    servings: 6,
+  },
+  {
+    id: "willow-bed",
+    kind: "bed",
+    chunkId: "willow-house",
+    label: "Willow bed",
+    x: -9.2,
+    z: -21.1,
+    yaw: 0,
+    useX: -9.2,
+    useZ: -19.2,
+    block: { sx: 1.15, sz: 1.85 },
+    servings: null,
+  },
+  {
+    id: "willow-cupboard",
+    kind: "cupboard",
+    chunkId: "willow-house",
+    label: "Willow cupboard",
+    x: -16.3,
+    z: -21.5,
+    yaw: 0,
+    useX: -14.7,
+    useZ: -21.5,
+    block: { sx: 0.7, sz: 0.55 },
+    servings: 6,
+  },
+  {
+    id: "moss-bed",
+    kind: "bed",
+    chunkId: "moss-house",
+    label: "Moss bed",
+    x: -25.6,
+    z: -20.2,
+    yaw: 0,
+    useX: -25.6,
+    useZ: -18.3,
+    block: { sx: 1.15, sz: 1.85 },
+    servings: null,
+  },
+  {
+    id: "moss-cupboard",
+    kind: "cupboard",
+    chunkId: "moss-house",
+    label: "Moss cupboard",
+    x: -32.3,
+    z: -20.5,
+    yaw: 0,
+    useX: -30.7,
+    useZ: -20.5,
+    block: { sx: 0.7, sz: 0.55 },
+    servings: 5,
+  },
+  {
+    id: "orchard-bed",
+    kind: "bed",
+    chunkId: "orchard-house",
+    label: "Orchard bed",
+    x: 29.4,
+    z: -20.2,
+    yaw: 0,
+    useX: 29.4,
+    useZ: -18.3,
+    block: { sx: 1.15, sz: 1.85 },
+    servings: null,
+  },
+  {
+    id: "orchard-cupboard",
+    kind: "cupboard",
+    chunkId: "orchard-house",
+    label: "Orchard cupboard",
+    x: 21.6,
+    z: -20.5,
+    yaw: 0,
+    useX: 23.2,
+    useZ: -20.5,
+    block: { sx: 0.7, sz: 0.55 },
+    servings: 5,
+  },
 ];
 
 /** Trunks only. Canopies are visual. Kept off doorways and the lane. */
@@ -391,9 +572,15 @@ export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 34.2, z: 9.2, scale: 1.25 },
   { x: 29.5, z: 18.4, scale: 1.05 },
   { x: 37.2, z: 16.2, scale: 0.9 },
-  { x: -8.5, z: -14.2, scale: 1.15 },
-  { x: 16.5, z: -14.6, scale: 1.2 },
-  { x: -28, z: -13.6, scale: 1 },
+  { x: 6.4, z: -10.15, scale: 1.05 },
+  { x: 14.2, z: -10.2, scale: 0.9 },
+  { x: -16.4, z: -10.2, scale: 1.1 },
+  { x: -8.2, z: -10.15, scale: 0.95 },
+  { x: -32.2, z: -10.2, scale: 1.05 },
+  { x: 22.4, z: -10.15, scale: 1 },
+  { x: 30.6, z: -10.2, scale: 1.15 },
+  { x: -40, z: 1.2, scale: 1.2 },
+  { x: 44, z: 0.4, scale: 1.1 },
 ];
 
 export const LAMPS: { x: number; z: number }[] = [

@@ -1,6 +1,6 @@
 {
-  "status": "placeholder",
-  "note": "Every mesh listed here is a temporary Blender stand-in. The art path is the .blend source exported to glTF. These are not final sculpts.",
+  "status": "stylized",
+  "note": "Stylized Blender models for the Cinder Lane slice. People, houses, furniture, yards, and the street are authored here and exported to glTF.",
   "files": [
     "art/blender/characters/person.blend",
     "art/blender/furniture/furniture.blend",

@@ -54,9 +54,20 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
     mesh.frustumCulled = true;
   });
   for (const style of HAIR) {
-    const hair = nodes.get(`placeholder_hair_${style}`);
+    const hair = nodes.get(`hair_${style}`);
     if (hair) hair.visible = agent.appearance.hair === style;
   }
+  for (const obj of nodes.values()) {
+    if (obj.name.startsWith("clothes_")) obj.visible = obj.name.split("_")[1] === agent.appearance.clothes;
+    if (obj.name.startsWith("face_")) obj.visible = obj.name.split("_")[1] === agent.appearance.face;
+  }
+  const torso = nodes.get("torso");
+  if (torso) {
+    const width = agent.appearance.build === "broad" ? 1.14 : agent.appearance.build === "slight" ? 0.9 : 1;
+    torso.scale.x *= width;
+  }
+  const height = agent.appearance.build === "slight" ? 0.96 : agent.appearance.build === "broad" ? 1.04 : 1;
+  wrapper.scale.set(height, height, height);
   const tag = nameTag(agent.name.split(" ")[0]);
   tag.position.y = 1.86;
   wrapper.add(tag);
@@ -148,48 +159,48 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   const swing = Math.sin(rig.phase) * Math.min(0.7, speed * 0.22);
   if (sleeping) {
-    setX(rig, "placeholder_leg_l", 0.4);
-    setX(rig, "placeholder_leg_r", 0.25);
-    setX(rig, "placeholder_shin_l", -0.5);
-    setX(rig, "placeholder_shin_r", -0.3);
-    setX(rig, "placeholder_arm_l", 0.2);
-    setX(rig, "placeholder_arm_r", 0.35);
+    setX(rig, "leg_l", 0.4);
+    setX(rig, "leg_r", 0.25);
+    setX(rig, "shin_l", -0.5);
+    setX(rig, "shin_r", -0.3);
+    setX(rig, "arm_l", 0.2);
+    setX(rig, "arm_r", 0.35);
     eye = 0.05;
   } else if (sitting) {
-    setX(rig, "placeholder_leg_l", -1.15);
-    setX(rig, "placeholder_leg_r", -1.15);
-    setX(rig, "placeholder_shin_l", 1.3);
-    setX(rig, "placeholder_shin_r", 1.3);
-    setX(rig, "placeholder_arm_l", -0.3);
-    setX(rig, "placeholder_arm_r", -0.2);
+    setX(rig, "leg_l", -1.15);
+    setX(rig, "leg_r", -1.15);
+    setX(rig, "shin_l", 1.3);
+    setX(rig, "shin_r", 1.3);
+    setX(rig, "arm_l", -0.3);
+    setX(rig, "arm_r", -0.2);
   } else if (talking) {
-    setX(rig, "placeholder_leg_l", 0.04);
-    setX(rig, "placeholder_leg_r", -0.04);
-    setX(rig, "placeholder_shin_l", 0.05);
-    setX(rig, "placeholder_shin_r", 0.05);
-    setX(rig, "placeholder_arm_l", -0.2);
-    setX(rig, "placeholder_arm_r", -0.5 + Math.sin(rig.phase * 0.7) * 0.2);
+    setX(rig, "leg_l", 0.04);
+    setX(rig, "leg_r", -0.04);
+    setX(rig, "shin_l", 0.05);
+    setX(rig, "shin_r", 0.05);
+    setX(rig, "arm_l", -0.2);
+    setX(rig, "arm_r", -0.5 + Math.sin(rig.phase * 0.7) * 0.2);
   } else if (working) {
-    setX(rig, "placeholder_leg_l", 0.06);
-    setX(rig, "placeholder_leg_r", -0.04);
-    setX(rig, "placeholder_shin_l", 0.04);
-    setX(rig, "placeholder_shin_r", 0.04);
-    setX(rig, "placeholder_arm_l", -0.6);
-    setX(rig, "placeholder_arm_r", -0.95 + Math.sin(rig.phase * 1.5) * 0.12);
+    setX(rig, "leg_l", 0.06);
+    setX(rig, "leg_r", -0.04);
+    setX(rig, "shin_l", 0.04);
+    setX(rig, "shin_r", 0.04);
+    setX(rig, "arm_l", -0.6);
+    setX(rig, "arm_r", -0.95 + Math.sin(rig.phase * 1.5) * 0.12);
   } else {
-    setX(rig, "placeholder_leg_l", -swing);
-    setX(rig, "placeholder_leg_r", swing);
-    setX(rig, "placeholder_shin_l", Math.max(0, -swing) * 0.8);
-    setX(rig, "placeholder_shin_r", Math.max(0, swing) * 0.8);
-    setX(rig, "placeholder_arm_l", swing * 0.7);
-    setX(rig, "placeholder_arm_r", -swing * 0.7);
-    const torso = node(rig, "placeholder_torso");
+    setX(rig, "leg_l", -swing);
+    setX(rig, "leg_r", swing);
+    setX(rig, "shin_l", Math.max(0, -swing) * 0.8);
+    setX(rig, "shin_r", Math.max(0, swing) * 0.8);
+    setX(rig, "arm_l", swing * 0.7);
+    setX(rig, "arm_r", -swing * 0.7);
+    const torso = node(rig, "torso");
     if (torso) torso.position.y = 0.06 + (speed > 0.4 ? Math.abs(Math.sin(rig.phase * 2)) * 0.02 : 0);
   }
-  const head = node(rig, "placeholder_head");
+  const head = node(rig, "head");
   if (head) head.rotation.y = talking ? Math.sin(rig.phase * 0.45) * 0.2 : 0;
   for (const side of ["l", "r"]) {
-    const pivot = node(rig, `placeholder_eye_${side}`);
+    const pivot = node(rig, `eye_${side}`);
     if (pivot) pivot.scale.y = eye;
   }
 }
