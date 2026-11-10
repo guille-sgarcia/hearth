@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "mode": "stream-city",
+  "name": "placeholder-neighborhood",
+  "placeholder": true,
+  "chunkSize": 48,
+  "streamRadius": 2,
+  "bounds": { "minCx": -3, "maxCx": 3, "minCz": -3, "maxCz": 3 },
+  "content": [
+    { "id": "street-west", "kind": "road", "x": -18, "z": 0, "w": 36, "d": 8, "h": 0.12, "color": "#5e646c" },
+    { "id": "street-east", "kind": "road", "x": 18, "z": 0, "w": 36, "d": 8, "h": 0.12, "color": "#5e646c" },
+    { "id": "home-west", "kind": "building", "x": -18, "z": 16, "w": 9, "d": 8, "h": 4.2, "color": "#efe2d2", "roof": "#a85b45" },
+    { "id": "home-east", "kind": "building", "x": 20, "z": 18, "w": 10, "d": 8, "h": 4.6, "color": "#e7d3bc", "roof": "#8d4e3d" },
+    { "id": "home-south", "kind": "building", "x": 16, "z": -18, "w": 11, "d": 8, "h": 3.8, "color": "#f4e6d6", "roof": "#b86534" },
+    { "id": "plaza", "kind": "plaza", "x": -20, "z": -18, "w": 16, "d": 16, "h": 0.16, "color": "#e4d2ae" }
+  ]
+}
