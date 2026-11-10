@@ -1074,6 +1074,35 @@ def build_yard(layout, mats):
     return new_object('Yard.lawn', bm, [mats['lawn']], recalc=True)
 
 
+def build_rug(mats):
+    """A bordered rug on the boards, in front of the bed."""
+    bm = bmesh.new()
+    x0, x1 = -1.2, 1.25
+    z0, z1 = -0.05, 1.45
+    add_city_box(bm, x0, x1, z0, z1, 0.046, 0.058, 1)
+    add_city_box(bm, x0 + 0.1, x1 - 0.1, z0 + 0.1, z1 - 0.1, 0.056, 0.07, 0)
+    return new_object('Rug.hearth', bm, [mats['rug'], mats['rug_border']], recalc=True)
+
+
+def build_lamp(mats):
+    """A floor lamp beside the bed. The shade is a mesh, not a light primitive."""
+    x, z = 1.15, 1.65
+    bm = bmesh.new()
+    add_city_box(bm, x - 0.16, x + 0.16, z - 0.16, z + 0.16, 0.05, 0.09, 0)
+    add_city_box(bm, x - 0.08, x + 0.08, z - 0.08, z + 0.08, 0.09, 0.14, 0)
+    add_city_box(bm, x - 0.022, x + 0.022, z - 0.022, z + 0.022, 0.14, 1.28, 0)
+    lamp = new_object('Lamp.bedroom', bm, [mats['wood']], recalc=True)
+    shade_bm = bmesh.new()
+    bmesh.ops.create_cone(shade_bm, cap_ends=True, segments=16, radius1=0.22, radius2=0.13, depth=0.26)
+    for vert in shade_bm.verts:
+        vert.co.x += x
+        vert.co.y -= z
+        vert.co.z += 1.42
+    shade = new_object('Lamp.bedroom.shade', shade_bm, [mats['shade']], recalc=True)
+    shade.parent = lamp
+    return lamp
+
+
 def build_layout(layout, mats):
     walls = {wall['id']: wall for wall in layout['walls']}
     for wall in layout['walls']:
@@ -1116,6 +1145,9 @@ def build_layout(layout, mats):
     build_cottage_porch(layout, mats)
     build_front_path(layout, mats)
     build_yard(layout, mats)
+    if any(piece['id'] == 'bed' for piece in layout['furniture']):
+        build_rug(mats)
+        build_lamp(mats)
 
 
 def export_named(path):
@@ -1192,6 +1224,16 @@ def main():
     shoe = principled('Shoe', (0.18, 0.14, 0.12), 0.6)
     lawn = principled('Lawn', (0.36, 0.55, 0.26), 0.95)
     ceramic = principled('Ceramic', (0.93, 0.91, 0.86), 0.32)
+    rug = principled('Rug', (0.62, 0.30, 0.22), 0.92)
+    rug_border = principled('RugBorder', (0.91, 0.84, 0.68), 0.88)
+    shade = principled('LampShade', (0.98, 0.89, 0.70), 0.55)
+    shade_bsdf = shade.node_tree.nodes.get('Principled BSDF')
+    for key in ('Emission Color', 'Emission'):
+        if key in shade_bsdf.inputs:
+            shade_bsdf.inputs[key].default_value = (1.0, 0.78, 0.42, 1.0)
+            break
+    if 'Emission Strength' in shade_bsdf.inputs:
+        shade_bsdf.inputs['Emission Strength'].default_value = 4.0
     tread = principled('Tread', (0.68, 0.49, 0.30), 0.5)
     knob = principled('Knob', (0.75, 0.62, 0.28), 0.28)
     knob.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = 0.85
@@ -1234,6 +1276,9 @@ def main():
         'knob': knob,
         'lawn': lawn,
         'ceramic': ceramic,
+        'rug': rug,
+        'rug_border': rug_border,
+        'shade': shade,
     }
     build_layout(layout, mats)
     export_named(os.path.join(out_dir, f"{layout['id']}.glb"))
@@ -1276,12 +1321,27 @@ def build_floor_module(name, kind, primary, secondary):
             for iz in (-1, 1):
                 add_city_box(bm, ix * 0.02, ix * 0.22, iz * 0.02, iz * 0.22, 0.012, 0.03, 0)
     else:
-        add_city_box(bm, -half, half, -half, -0.015, 0.0, 0.028, 0)
-        add_city_box(bm, -half, half, 0.015, half, 0.0, 0.028, 1)
+        # Separate boards with a seam in the joint, not a light stripe beside a dark one.
+        add_city_box(bm, -half, half, -half, half, 0.0, 0.012, 1)
+        board = 0.1
+        gap = 0.016
+        z = -half + 0.008
+        index = 0
+        while z < half - 0.02:
+            far = min(half - 0.006, z + board)
+            joint = -0.06 + (index % 3) * 0.07
+            if joint > -half + 0.08 and joint < far - 0.08:
+                add_city_box(bm, -half + 0.006, joint - 0.006, z, far, 0.012, 0.03, 0)
+                add_city_box(bm, joint + 0.006, half - 0.006, z, far, 0.012, 0.03, 0)
+            else:
+                add_city_box(bm, -half + 0.006, half - 0.006, z, far, 0.012, 0.03, 0)
+            z = far + gap
+            index += 1
     return new_object(name, bm, [primary, secondary], recalc=True)
 
 
 def build_stair(stair, tread, riser, rail):
+    """Each step is a solid block down to the floor, so the flight is not hanging in the air."""
     piece = {'position': stair['position'], 'rotation': stair['rotation']}
     run = stair['run']
     width = stair['width']
@@ -1291,15 +1351,17 @@ def build_stair(stair, tread, riser, rail):
     th = rise / steps
     bm = bmesh.new()
     for index in range(steps):
+        y1 = (index + 1) * th
         x = -run / 2 + td * index + td / 2
-        add_local_box(bm, piece, (x, index * th + th - 0.025, 0), (td + 0.03, 0.05, width * 0.9), 0)
-        add_local_box(bm, piece, (-run / 2 + td * index + 0.02, index * th + th / 2, 0), (0.04, th, width * 0.84), 1)
+        add_local_box(bm, piece, (x, y1 / 2, 0), (td - 0.008, y1, width * 0.82), 1)
+        add_local_box(bm, piece, (x + 0.012, y1 - 0.016, 0), (td + 0.02, 0.032, width * 0.92), 0)
         if index % 2 == 0:
-            add_local_box(bm, piece, (x, index * th + th + 0.34, width * 0.42), (0.045, 0.68, 0.045), 2)
+            add_local_box(bm, piece, (x, y1 + 0.32, width * 0.46), (0.05, 0.64, 0.05), 2)
+    add_local_box(bm, piece, (-run / 2 + 0.04, 0.42, width * 0.46), (0.07, 0.84, 0.07), 2)
     for index in range(steps - 1):
         x = -run / 2 + td * index + td
-        y = index * th + th + 0.66
-        add_local_box(bm, piece, (x, y, width * 0.42), (td * 1.05, 0.04, 0.04), 2)
+        y = (index + 1) * th + 0.62
+        add_local_box(bm, piece, (x, y, width * 0.46), (td * 1.02, 0.04, 0.04), 2)
     return new_object(f"Stair.{stair['id']}", bm, [tread, riser, rail])
 
 

@@ -98,9 +98,12 @@ scene.add(tree(-8.2, 2.4));
 scene.add(tree(8.4, 3.2));
 scene.add(tree(-7.4, -6.2));
 
-const lamp = new THREE.PointLight('#ffd8b0', 18, 18, 1.6);
+const lamp = new THREE.PointLight('#ffd8b0', 14, 18, 1.6);
 lamp.position.set(0, 2.05, 0);
 scene.add(lamp);
+const readingLamp = new THREE.PointLight('#ffc98a', 6, 7, 2);
+readingLamp.position.set(1.15, 1.45, 1.65);
+scene.add(readingLamp);
 
 const walker = new THREE.Group();
 walker.name = 'walker';
