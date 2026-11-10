@@ -561,8 +561,15 @@ def build_window(opening, wall, trim, glass):
         add_wall_span(bm, wall, frame, bar_at - 0.012, bar_at + 0.012, glass_bottom, glass_top, half, 0)
         row = glass_bottom + (glass_top - glass_bottom) * step / 3
         add_wall_span(bm, wall, frame, inner0, inner1, row - 0.012, row + 0.012, half, 0)
-    # Sill shelf.
-    add_wall_span(bm, wall, frame, along0 - 0.02, along1 + 0.02, sill - 0.02, sill + 0.02, half + 0.03, 0)
+    # Casing, header, and a sill that stands proud of the clapboard.
+    ext = exterior_sign(wall, frame)
+    skin = wall['thickness'] / 2
+    casing = 0.075
+    add_tapered(bm, wall, frame, along0 - casing, along0, sill - 0.02, top + 0.11, ext * (skin + 0.006), ext * (skin + 0.05), ext * (skin + 0.05), 0)
+    add_tapered(bm, wall, frame, along1, along1 + casing, sill - 0.02, top + 0.11, ext * (skin + 0.006), ext * (skin + 0.05), ext * (skin + 0.05), 0)
+    add_tapered(bm, wall, frame, along0 - casing, along1 + casing, top, top + 0.12, ext * (skin + 0.006), ext * (skin + 0.07), ext * (skin + 0.045), 0)
+    add_tapered(bm, wall, frame, along0 - casing - 0.04, along1 + casing + 0.04, sill - 0.045, sill + 0.035, ext * (skin + 0.01), ext * (skin + 0.11), ext * (skin + 0.05), 0)
+    add_tapered(bm, wall, frame, along0 - 0.01, along1 + 0.01, sill - 0.14, sill - 0.04, ext * (skin + 0.004), ext * (skin + 0.03), ext * (skin + 0.02), 0)
     glass_bm = bmesh.new()
     add_wall_span(
         glass_bm,
@@ -791,7 +798,7 @@ def build_covering(roof, suffix, primary, secondary):
     return new_object(f"Roof.{roof['id']}.{suffix}", bm, [primary, secondary], recalc=False)
 
 
-def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia):
+def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood):
     wall = {'a': roof['a'], 'b': roof['b']}
     frame = wall_frame(wall)
     if frame is None:
@@ -814,7 +821,22 @@ def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia):
         along = length * 0.62
         add_prism(bm, oriented_corners(wall, frame, along, along + 0.42, eave + rise - 0.05, eave + rise + 0.85, 0.15, 0.62), 0)
         add_prism(bm, oriented_corners(wall, frame, along - 0.04, along + 0.46, eave + rise + 0.78, eave + rise + 0.92, 0.1, 0.68), 0)
-    root = new_object(f"Roof.{roof['id']}", bm, [fascia], recalc=True)
+    # Soffit and rafter tails so the eave is not a flush cap on the wall.
+    for sign in (-1.0, 1.0):
+        add_prism(
+            bm,
+            oriented_corners(wall, frame, -0.06, length + 0.06, eave - 0.2, eave - 0.14, sign * (half - 0.62), sign * (half + 0.02)),
+            1,
+        )
+        tail = 0.18
+        while tail < length - 0.08:
+            add_prism(
+                bm,
+                oriented_corners(wall, frame, tail, tail + 0.07, eave - 0.28, eave - 0.12, sign * (half - 0.22), sign * (half + 0.2)),
+                1,
+            )
+            tail += 0.55
+    root = new_object(f"Roof.{roof['id']}", bm, [fascia, wood], recalc=True)
     for suffix, primary, secondary in (('shingle', shingle, shingle_dark), ('slate', slate, slate_dark)):
         skin = build_covering(roof, suffix, primary, secondary)
         if skin is not None:
@@ -825,6 +847,117 @@ def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia):
 def clear_objects():
     for obj in list(bpy.context.scene.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
+
+
+def porch_box(bm, origin, ux, uz, ox, oz, along0, along1, out0, out1, y0, y1, material):
+    def point(along, out, up):
+        return city_to_blender(origin[0] + ux * along + ox * out, origin[1] + uz * along + oz * out, up)
+
+    add_prism(
+        bm,
+        [
+            point(along0, out0, y0),
+            point(along1, out0, y0),
+            point(along1, out1, y0),
+            point(along0, out1, y0),
+            point(along0, out0, y1),
+            point(along1, out0, y1),
+            point(along1, out1, y1),
+            point(along0, out1, y1),
+        ],
+        material,
+    )
+
+
+def build_cottage_porch(layout, mats):
+    """A covered stoop in front of the cottage door. The stone house does not get one."""
+    door = next((item for item in layout['openings'] if item['id'] == 'front-door'), None)
+    if door is None:
+        return None
+    wall = next(item for item in layout['walls'] if item['id'] == door['wallId'])
+    frame = wall_frame(wall)
+    if frame is None:
+        return None
+    ext = exterior_sign(wall, frame)
+    along = door['along'] + door['width'] / 2
+    origin = (
+        wall['a']['x'] + frame['ux'] * along,
+        wall['a']['z'] + frame['uz'] * along,
+    )
+    ux, uz = frame['ux'], frame['uz']
+    ox, oz = frame['nx'] * ext, frame['nz'] * ext
+    bm = bmesh.new()
+    # Deck boards.
+    board = -1.55
+    while board < 1.55:
+        porch_box(bm, origin, ux, uz, ox, oz, board, min(1.55, board + 0.16), 0.18, 1.55, 0.1, 0.2, 0)
+        board += 0.2
+    for side in (-1.48, 1.48):
+        for out in (0.32, 1.38):
+            porch_box(bm, origin, ux, uz, ox, oz, side - 0.06, side + 0.06, out - 0.06, out + 0.06, 0.2, 2.22, 1)
+    porch_box(bm, origin, ux, uz, ox, oz, -1.6, 1.6, 0.24, 0.4, 2.08, 2.2, 1)
+    porch_box(bm, origin, ux, uz, ox, oz, -1.6, 1.6, 1.28, 1.46, 2.08, 2.2, 1)
+    porch_box(bm, origin, ux, uz, ox, oz, -1.54, -1.42, 0.32, 1.38, 0.92, 1.0, 1)
+    porch_box(bm, origin, ux, uz, ox, oz, 1.42, 1.54, 0.32, 1.38, 0.92, 1.0, 1)
+    # Two steps down to the sidewalk.
+    porch_box(bm, origin, ux, uz, ox, oz, -0.55, 0.55, 1.5, 1.88, 0.0, 0.1, 0)
+    porch_box(bm, origin, ux, uz, ox, oz, -0.55, 0.55, 1.84, 2.18, 0.0, 0.05, 0)
+    deck = new_object('Porch.front', bm, [mats['floor'], mats['wood']], recalc=True)
+
+    roof_bm = bmesh.new()
+    # Shed roof, high against the wall and lower at the street, with its own shingles.
+    courses = 8
+    for index in range(courses):
+        t0 = index / courses
+        t1 = (index + 0.82) / courses
+        out0 = 0.05 + 1.75 * t0
+        out1 = 0.05 + 1.75 * t1
+        y0 = 2.48 - 0.34 * t0
+        y1 = 2.48 - 0.34 * t1
+        porch_box(roof_bm, origin, ux, uz, ox, oz, -1.85, 1.85, out0, out1, y0, y0 + 0.045, index % 5 == 0)
+        # The next course sits a little higher at its butt.
+        del y1
+    for side in (-1.7, -0.85, 0.0, 0.85, 1.7):
+        porch_box(roof_bm, origin, ux, uz, ox, oz, side - 0.035, side + 0.035, 0.15, 1.85, 2.12, 2.28, 0)
+    roof = new_object('Porch.front.roof', roof_bm, [mats['shingle'], mats['shingle_dark']], recalc=True)
+    roof.parent = deck
+    return deck
+
+
+def add_body_part(parent, name, kind, center, size, material, tilt=0.0):
+    """A limb or a head in Blender Z-up space. glTF turns that into Y-up."""
+    bm = bmesh.new()
+    if kind == 'sphere':
+        bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=12, radius=1.0)
+        coords = [(vert.co.x * size[0], vert.co.y * size[1], vert.co.z * size[2]) for vert in bm.verts]
+    else:
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=size[0], radius2=size[1], depth=size[2])
+        coords = [(vert.co.x, vert.co.y, vert.co.z) for vert in bm.verts]
+    cosine = math.cos(tilt)
+    sine = math.sin(tilt)
+    for vert, (x, y, z) in zip(bm.verts, coords):
+        vert.co.x = x * cosine - z * sine + center[0]
+        vert.co.y = y + center[1]
+        vert.co.z = x * sine + z * cosine + center[2]
+    part = new_object(name, bm, [material], recalc=True)
+    part.parent = parent
+    return part
+
+
+def build_resident(skin, coat, hair, trousers, shoe):
+    """A standing resident. Not a capsule: separate head, torso, arms, legs, and feet."""
+    # Blender +Y is city -Z. The nose points at -Y, which is city +Z, toward the house.
+    torso = add_body_part(None, 'Person.resident', 'sphere', (0.0, 0.0, 1.12), (0.2, 0.13, 0.28), coat)
+    add_body_part(torso, 'Person.resident.hips', 'sphere', (0.0, 0.0, 0.82), (0.16, 0.12, 0.12), trousers)
+    add_body_part(torso, 'Person.resident.head', 'sphere', (0.0, -0.01, 1.52), (0.12, 0.13, 0.14), skin)
+    add_body_part(torso, 'Person.resident.hair', 'sphere', (0.0, 0.01, 1.6), (0.125, 0.13, 0.08), hair)
+    add_body_part(torso, 'Person.resident.nose', 'sphere', (0.0, -0.12, 1.5), (0.025, 0.04, 0.03), skin)
+    for side, name in ((-1.0, 'left'), (1.0, 'right')):
+        add_body_part(torso, f'Person.resident.leg.{name}', 'limb', (side * 0.08, 0.0, 0.46), (0.055, 0.045, 0.62), trousers)
+        add_body_part(torso, f'Person.resident.foot.{name}', 'sphere', (side * 0.08, -0.05, 0.07), (0.055, 0.1, 0.04), shoe)
+        add_body_part(torso, f'Person.resident.arm.{name}', 'limb', (side * 0.28, -0.04, 1.08), (0.045, 0.04, 0.46), coat, side * 0.45)
+        add_body_part(torso, f'Person.resident.hand.{name}', 'sphere', (side * 0.38, -0.06, 0.84), (0.04, 0.035, 0.045), skin)
+    return torso
 
 
 def build_layout(layout, mats):
@@ -865,7 +998,8 @@ def build_layout(layout, mats):
     for stair in layout.get('stairs', []):
         build_stair(stair, mats['tread'], mats['trim'], mats['wood'])
     for roof in layout.get('roofs', []):
-        build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'])
+        build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'])
+    build_cottage_porch(layout, mats)
 
 
 def export_named(path):
@@ -937,6 +1071,9 @@ def main():
     slate = principled('Slate', (0.55, 0.62, 0.66), 0.48)
     slate_dark = principled('SlateDark', (0.34, 0.40, 0.46), 0.58)
     fascia = principled('Fascia', (0.93, 0.90, 0.84), 0.5)
+    hair = principled('Hair', (0.22, 0.14, 0.09), 0.7)
+    trousers = principled('Trousers', (0.28, 0.33, 0.40), 0.8)
+    shoe = principled('Shoe', (0.18, 0.14, 0.12), 0.6)
     tread = principled('Tread', (0.68, 0.49, 0.30), 0.5)
     knob = principled('Knob', (0.75, 0.62, 0.28), 0.28)
     knob.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = 0.85
@@ -972,6 +1109,9 @@ def main():
         'slate': slate,
         'slate_dark': slate_dark,
         'fascia': fascia,
+        'hair': hair,
+        'trousers': trousers,
+        'shoe': shoe,
         'tread': tread,
         'knob': knob,
     }
@@ -1186,8 +1326,11 @@ def export_unit_kits(out_dir, mats):
         mats['slate'],
         mats['slate_dark'],
         mats['fascia'],
+        mats['wood'],
     )
     export_glb(os.path.join(out_dir, 'roof.glb'), [roof])
+    resident = build_resident(mats['skin'], mats['coat'], mats['hair'], mats['trousers'], mats['shoe'])
+    export_glb(os.path.join(out_dir, 'person.glb'), [resident])
 
 
 if __name__ == '__main__':
