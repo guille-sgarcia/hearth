@@ -69,7 +69,9 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
   for (const obj of nodes.values()) {
     if (obj.name.startsWith("clothes_")) obj.visible = obj.name.split("_")[1] === agent.appearance.clothes;
     if (obj.name.startsWith("face_")) obj.visible = obj.name.split("_")[1] === agent.appearance.face;
-    if (obj.name === "plumbob") obj.visible = agent.role === "player";
+    const mesh = obj as THREE.Mesh;
+    const matName = mesh.isMesh ? (mesh.material as THREE.Material).name : "";
+    if (obj.name === "plumbob" || matName === "Plumbob") obj.visible = agent.role === "player";
   }
   const torso = nodes.get("torso");
   if (torso) {

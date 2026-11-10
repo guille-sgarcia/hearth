@@ -78,7 +78,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,
-        appearance: look("#8c5a3c", "bob", "#1c1a1a", "#2c3e6b", "#4a3a32", "#241c18", "#6a4328", "angular", "collar", "slight"),
+        appearance: look("#8c5a3c", "waves", "#1c1a1a", "#2c3e6b", "#4a3a32", "#241c18", "#6a4328", "angular", "collar", "slight"),
       }),
       resident({
         id: "ren",
