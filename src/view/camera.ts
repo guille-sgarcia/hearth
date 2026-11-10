@@ -5,14 +5,16 @@ export type CameraRig = {
   yaw: number;
   pitch: number;
   distance: number;
+  targetDistance: number;
 };
 
 export function createCamera(aspect: number): CameraRig {
-  const camera = new THREE.PerspectiveCamera(76, aspect, 0.08, 260);
-  return { camera, yaw: -1.752, pitch: 0.1, distance: 2.35 };
+  const camera = new THREE.PerspectiveCamera(50, aspect, 0.12, 260);
+  return { camera, yaw: -1.752, pitch: 0.46, distance: 5.8, targetDistance: 5.8 };
 }
 
 export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, solids: THREE.Object3D[]): void {
+  rig.distance += (rig.targetDistance - rig.distance) * Math.min(1, dt * 8);
   const planar = Math.cos(rig.pitch);
   const offset = new THREE.Vector3(
     Math.sin(rig.yaw) * planar * rig.distance,
@@ -30,7 +32,7 @@ export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, s
   const blend = 1 - Math.pow(0.0008, dt);
   if (rig.camera.position.distanceTo(goal) > 8) rig.camera.position.copy(goal);
   else rig.camera.position.lerp(goal, blend);
-  rig.camera.lookAt(focus.x, focus.y + 0.16, focus.z);
+  rig.camera.lookAt(focus.x, focus.y + 0.05, focus.z);
 }
 
 export function wishFromCamera(yaw: number, keys: ReadonlySet<string>): { x: number; z: number } {

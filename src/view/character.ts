@@ -46,9 +46,15 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
     } else if (mat.name === "Hair") mat.color.set(agent.appearance.hairColor);
     else if (mat.name === "Top" || mat.name === "Collar" || mat.name === "Cuff") {
       mat.color.set(agent.appearance.top);
-      if (mat.name !== "Top") mat.color.multiplyScalar(0.62);
+      mat.map = fabricMap(agent.appearance.top);
+      mat.roughness = 0.62;
+      if (mat.name !== "Top") mat.color.multiplyScalar(0.72);
     }
-    else if (mat.name === "Bottom") mat.color.set(agent.appearance.bottom);
+    else if (mat.name === "Bottom") {
+      mat.color.set(agent.appearance.bottom);
+      mat.map = fabricMap(agent.appearance.bottom);
+      mat.roughness = 0.7;
+    }
     else if (mat.name === "Shoes") mat.color.set(agent.appearance.shoes);
     else if (mat.name === "Eye") mat.color.set(agent.appearance.eye);
     mesh.material = mat;
@@ -84,6 +90,43 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
     prevZ: agent.z,
     visualY: surfaceY(agent.x, agent.z),
   };
+}
+
+const fabricCache = new Map<string, THREE.CanvasTexture>();
+
+function fabricMap(color: string): THREE.CanvasTexture {
+  const cached = fabricCache.get(color);
+  if (cached) return cached;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#f4f1ec";
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = "rgba(40, 28, 18, 0.22)";
+    ctx.lineWidth = 1;
+    for (let i = -64; i < 128; i += 5) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 48, 64);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+    for (let y = 2; y < 64; y += 4) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(64, y);
+      ctx.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(4, 4);
+  fabricCache.set(color, texture);
+  return texture;
 }
 
 function nameTag(label: string): THREE.Sprite {

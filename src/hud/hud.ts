@@ -23,29 +23,30 @@ export function createHud(): Hud {
   const root = document.createElement("div");
   root.className = "hud";
   root.innerHTML = `
-    <header class="top">
-      <section class="panel who">
+    <section class="panel clock">
+      <div class="time"></div>
+      <div class="phase"></div>
+    </section>
+    <section class="panel funds">
+      <span class="coin" aria-hidden="true"></span>
+      <span>
+        <span class="purse-label">Funds</span>
+        <span class="purse-value"></span>
+      </span>
+    </section>
+    <aside class="panel life">
+      <header class="who">
         <canvas class="portrait" width="72" height="72"></canvas>
         <div>
           <div class="name"></div>
           <div class="mood"></div>
         </div>
-      </section>
-      <section class="panel clock">
-        <div class="time"></div>
-        <div class="phase"></div>
-      </section>
-      <section class="panel purse">
-        <span class="purse-label">Purse</span>
-        <span class="purse-value"></span>
-      </section>
-    </header>
-    <section class="panel needs"></section>
-    <aside class="panel bonds">
-      <h2>Household</h2>
-      <ul></ul>
+      </header>
+      <div class="needs"></div>
+      <h2>Bonds</h2>
+      <ul class="bonds"></ul>
     </aside>
-    <p class="prompt"></p>
+    <p class="prompt" hidden></p>
     <div class="journal">
       <button type="button" data-act="save">Save</button>
       <button type="button" data-act="load">Load</button>
@@ -87,21 +88,23 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
   const needs = root.querySelector(".needs") as HTMLElement;
   needs.innerHTML = NEED_LABELS.map(([key, label]) => {
     const value = Math.round(player.needs[key]);
-    return `<label><span>${label}</span><span class="bar"><span style="width:${value}%"></span></span></label>`;
+    return `<label data-need="${key}" class="${value < 28 ? "is-low" : ""}"><span>${label}</span><span class="bar"><span style="width:${value}%"></span></span></label>`;
   }).join("");
 
-  const list = root.querySelector(".bonds ul") as HTMLElement;
+  const list = root.querySelector(".bonds") as HTMLElement;
   list.innerHTML = relationshipsFor(world, player.id)
     .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondLabel(row.affinity)}</em></li>`)
     .join("");
 
   const prompt = root.querySelector(".prompt") as HTMLElement;
-  prompt.textContent = promptFor(world, player.x, player.z);
+  const hint = promptFor(world, player.x, player.z);
+  prompt.hidden = hint.length === 0;
+  prompt.textContent = hint;
 }
 
 function promptFor(world: World, x: number, z: number): string {
   let best = 2.4;
-  let text = "Walk with WASD · drag to look · E to use";
+  let text = "";
   for (const object of world.objects) {
     const distance = Math.min(Math.hypot(object.x - x, object.z - z), Math.hypot(object.useX - x, object.useZ - z));
     if (distance < best) {

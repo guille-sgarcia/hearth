@@ -55,7 +55,7 @@ async function bootGame(): Promise<void> {
   window.addEventListener("pointermove", (event) => {
     if (!dragging) return;
     view.camera.yaw -= (event.clientX - lastX) * 0.005;
-    view.camera.pitch = Math.min(1.15, Math.max(0.18, view.camera.pitch + (event.clientY - lastY) * 0.0035));
+    view.camera.pitch = Math.min(1.05, Math.max(0.34, view.camera.pitch + (event.clientY - lastY) * 0.0035));
     lastX = event.clientX;
     lastY = event.clientY;
   });
@@ -63,7 +63,7 @@ async function bootGame(): Promise<void> {
     "wheel",
     (event) => {
       event.preventDefault();
-      view.camera.distance = Math.min(34, Math.max(4, view.camera.distance + Math.sign(event.deltaY) * 0.6));
+      view.camera.targetDistance = Math.min(16, Math.max(3.6, view.camera.targetDistance + Math.sign(event.deltaY) * 0.45));
     },
     { passive: false },
   );
