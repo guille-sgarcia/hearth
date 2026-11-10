@@ -5,6 +5,7 @@ import { deserializeWorld, serializeWorld } from "./sim/save";
 import { createView, resizeView, updateView } from "./view/neighborhood";
 import { createHud } from "./hud/hud";
 import { wishFromCamera } from "./view/camera";
+import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 
 const SAVE_KEY = "hearth.save.v1";
 
@@ -24,12 +25,29 @@ boot.textContent = "Opening Cinder Lane…";
 document.body.appendChild(boot);
 
 let world = createWorld(1);
+let paceMemory = DEFAULT_TIMESCALE;
 const keys = new Set<string>();
+
+function setPace(scale: number): void {
+  world.clock.timeScale = scale;
+  if (scale > 0) paceMemory = scale;
+}
 
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
-  keys.add(event.key.toLowerCase());
-  if (event.key.toLowerCase() === "e") world.control.interact = true;
+  const key = event.key.toLowerCase();
+  if (key === " " || key === "1" || key === "2" || key === "3") {
+    event.preventDefault();
+    if (key === " ") setPace(world.clock.timeScale <= 0 ? paceMemory : 0);
+    else {
+      const index = Number(key);
+      const scale = PACE_SCALE[index];
+      if (scale !== undefined) setPace(scale);
+    }
+    return;
+  }
+  keys.add(key);
+  if (key === "e") world.control.interact = true;
 });
 window.addEventListener("keyup", (event) => {
   keys.delete(event.key.toLowerCase());
@@ -38,6 +56,7 @@ window.addEventListener("keyup", (event) => {
 async function bootGame(): Promise<void> {
   const view = await createView(app, world);
   const hud = createHud();
+  hud.onPace = setPace;
   app.appendChild(hud.root);
   boot.remove();
 
@@ -82,6 +101,7 @@ async function bootGame(): Promise<void> {
     }
     try {
       world = deserializeWorld(raw);
+      paceMemory = world.clock.timeScale > 0 ? world.clock.timeScale : DEFAULT_TIMESCALE;
       hud.toast("Loaded");
     } catch (error) {
       hud.toast(error instanceof Error ? error.message : "Could not read that save");

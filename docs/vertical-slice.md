@@ -8,7 +8,7 @@ You play Mira Ellison. Jonah Ellison, Adele Voss, and Ren Park act on their own.
 
 Needs are hunger, rest, company, and purpose. They change what residents do. A bed, a fridge, a cupboard, a desk, and a seat all work. Talking raises affinity. At high affinity a resident will cross the lane to find that person instead of sitting on the nearest sofa. At very low affinity they can refuse.
 
-The HUD is a life-sim panel: a clock and the place at the top, funds with a drawn coin at the top right, and a card at the bottom right with the portrait, mood, four needs, and a word for each bond. A prompt appears only when someone or something is in reach. It is not a debug readout.
+The HUD sits along the bottom of the neighborhood. On the left: a drawn portrait of the person you control, their name, a mood word, the household name, and the sum of the marks each member already holds. Four need icons show hunger, rest, company, and purpose with the same values. In the center: hold, and three paces, with the clock, the part of day, the day number, and the place. On the right: a word for each bond, plus Save and Load. A prompt appears only when someone or something is in reach. A green crystal drawn in the view hangs above the controlled person. Space holds the day. The keys 1, 2, and 3 set the pace. It is not a debug readout, and it is not a finished life-sim interface.
 
 Save and Load round-trip the world under schema version 1.
 
