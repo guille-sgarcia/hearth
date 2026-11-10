@@ -91,7 +91,7 @@ export interface SpendAction {
   minWeeklyIncome?: Marks;
   /**
    * When set, the price is this many hours of the city's current hourly wage.
-   * `cost` is not used. Only the harbor stall sets this.
+   * `cost` is not used.
    */
   wageHours?: number;
 }
@@ -104,6 +104,25 @@ export interface ResidenceLease {
 }
 
 export type MoveCause = 'arrears' | 'job' | 'choice';
+
+/**
+ * A shop owned by one household. The clerk is an NPC. Their wage is paid from
+ * `purse` (sales), not from the owner's household. If a payroll cannot be met,
+ * the stall closes and stops selling.
+ */
+export interface Stall {
+  id: string;
+  placeId: string;
+  ownerHouseholdId: string;
+  clerkId: string;
+  careerId: string;
+  stepIndex: number;
+  /** Takings not yet paid out. This is not the owner's household purse. */
+  purse: Marks;
+  open: boolean;
+  /** Shift seconds the clerk has stood the stall since the last payroll. */
+  workedSimSeconds: number;
+}
 
 export type LedgerEntry =
   | {
@@ -145,6 +164,25 @@ export type LedgerEntry =
       /** Marks paid to move. A forced move costs nothing. */
       marks: Marks;
       cause: MoveCause;
+    }
+  | {
+      kind: 'payroll';
+      at: number;
+      stallId: string;
+      ownerHouseholdId: string;
+      clerkId: string;
+      householdId: string;
+      placeId: string;
+      marks: Marks;
+    }
+  | {
+      kind: 'close';
+      at: number;
+      stallId: string;
+      /** Wage the stall owed and could not pay. */
+      owed: Marks;
+      /** Takings on hand when payroll failed. */
+      purse: Marks;
     };
 
 export interface EconomyState {
@@ -158,6 +196,8 @@ export interface EconomyState {
   actions: SpendAction[];
   /** Every residence in the city. Rent and who lives there. */
   leases: ResidenceLease[];
+  /** Player-owned shops. Empty when this city has none. */
+  stalls: Stall[];
   households: Household[];
   ledger: LedgerEntry[];
 }
@@ -173,7 +213,17 @@ export interface Point {
   z: number;
 }
 
-export type SpendRefusal = 'unknown-character' | 'unknown-action' | 'away' | 'arrears' | 'purse' | 'budget' | 'job' | 'rent' | 'home';
+export type SpendRefusal =
+  | 'unknown-character'
+  | 'unknown-action'
+  | 'away'
+  | 'arrears'
+  | 'purse'
+  | 'budget'
+  | 'job'
+  | 'rent'
+  | 'home'
+  | 'closed';
 
 export type MoveRefusal = 'unknown-household' | 'unknown-home' | 'occupied' | 'job' | 'purse' | 'arrears' | 'same';
 

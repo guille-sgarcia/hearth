@@ -1,9 +1,10 @@
-import { CAREERS, CINDER_REACH, ellisonHousehold, leasesFor, SPEND_ACTIONS } from './catalog.ts';
+import { CAREERS, CINDER_REACH, ellisonHousehold, keelHousehold, leasesFor, SPEND_ACTIONS, stallsFor } from './catalog.ts';
 import { settleHousing } from './housing.ts';
 import { addEnvelopes, allocate, assertFunds, drawMarks } from './money.ts';
 import { isInsidePlace, placeById } from './places.ts';
+import { accrueStallWork, settleStallPayroll } from './stall.ts';
 import { rentDueTimes, shiftSecondsInInterval, WEEK_SIM_SECONDS } from './time.ts';
-import type { Career, CareerStep, EconomyState, Employment, Household, Marks, Presence, ResidenceLease } from './types.ts';
+import type { Career, CareerStep, EconomyState, Employment, Household, Marks, Presence, ResidenceLease, Stall } from './types.ts';
 import { ECONOMY_SCHEMA_VERSION } from './types.ts';
 import { validateEconomy } from './validate.ts';
 
@@ -15,10 +16,11 @@ export interface EconomyOptions {
   actions?: EconomyState['actions'];
   households?: Household[];
   leases?: ResidenceLease[];
+  stalls?: Stall[];
 }
 
 export function createEconomy(options: EconomyOptions = {}): EconomyState {
-  const households = structuredClone(options.households ?? [ellisonHousehold()]);
+  const households = structuredClone(options.households ?? [ellisonHousehold(), keelHousehold()]);
   const state: EconomyState = {
     schemaVersion: ECONOMY_SCHEMA_VERSION,
     clockSimSeconds: options.clockSimSeconds ?? 0,
@@ -27,6 +29,7 @@ export function createEconomy(options: EconomyOptions = {}): EconomyState {
     careers: structuredClone(options.careers ?? CAREERS),
     actions: structuredClone(options.actions ?? SPEND_ACTIONS),
     leases: leasesFor(households, options.leases),
+    stalls: stallsFor(households, options.stalls),
     households,
     ledger: [],
   };
@@ -179,9 +182,12 @@ export function advance(state: EconomyState, presences: readonly Presence[], ela
   let cursor = state.clockSimSeconds;
   for (const due of dues) {
     next = applyWork(next, presences, cursor, due);
+    next = accrueStallWork(next, presences, cursor, due);
     next = applyRent(next, due);
+    next = settleStallPayroll(next, due);
     cursor = due;
   }
   next = applyWork(next, presences, cursor, end);
+  next = accrueStallWork(next, presences, cursor, end);
   return { ...next, clockSimSeconds: end };
 }
