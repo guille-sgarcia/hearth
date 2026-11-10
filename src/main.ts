@@ -3,6 +3,7 @@ import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
 import { deserializeWorld, serializeWorld } from "./sim/save";
 import { createView, resizeView, updateView } from "./view/neighborhood";
+import { callStreetTool } from "./sim/link";
 import { createHud } from "./hud/hud";
 import { wishFromCamera } from "./view/camera";
 
@@ -69,6 +70,11 @@ async function bootGame(): Promise<void> {
   );
   window.addEventListener("resize", () => resizeView(view));
   window.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  window.addEventListener("keydown", (event) => {
+    if (event.repeat || event.key.toLowerCase() !== "b") return;
+    hud.toast(callStreetTool(world));
+  });
 
   hud.onSave = () => {
     localStorage.setItem(SAVE_KEY, serializeWorld(world));

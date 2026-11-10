@@ -5,6 +5,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { localToCity } from "../building/geom.ts";
 import type { World } from "../sim/types";
 import { insideClosedHouse } from "../sim/layout";
 import { darkness, sunDirection } from "../sim/time";
@@ -26,6 +27,8 @@ export type View = {
   roofs: THREE.Object3D[];
   doors: THREE.Object3D[];
   chunks: Map<string, THREE.Object3D>;
+  tools: THREE.Group;
+  toolRevision: number;
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -163,17 +166,62 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92));
   composer.addPass(new OutputPass());
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks };
+  const tools = new THREE.Group();
+  tools.name = "street-tools";
+  scene.add(tools);
+
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1 };
 }
 
 const _pos = new THREE.Vector3();
 const _cam = new THREE.Vector3();
+
+function paintStreetTools(view: View, world: World): void {
+  if (view.toolRevision === world.buildRevision) return;
+  view.toolRevision = world.buildRevision;
+  view.tools.clear();
+  const model = world.building;
+  if (model.walls.length === 0) return;
+  const wallMat = new THREE.MeshStandardMaterial({ color: "#e4d0bc", roughness: 0.86 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: "#c4a574", roughness: 0.9 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: "#2f6f6a", roughness: 0.7 });
+  const tableMat = new THREE.MeshStandardMaterial({ color: "#8a5a3a", roughness: 0.75 });
+  const room = model.floorFinishes;
+  const finish = Object.values(room)[0];
+  if (finish === "tile") floorMat.color.set("#d7ddd8");
+  if (finish === "painted") floorMat.color.set("#efe6c9");
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(3, 0.06, 3), floorMat);
+  const center = localToCity(model.cityAnchor, { x: 2, z: 2 });
+  floor.position.set(center.x, 0.03, center.z);
+  floor.receiveShadow = true;
+  view.tools.add(floor);
+  for (const wall of model.walls) {
+    const a = localToCity(model.cityAnchor, wall.a);
+    const b = localToCity(model.cityAnchor, wall.b);
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.thickness, wall.height, length), wallMat);
+    mesh.position.set((a.x + b.x) / 2, wall.height / 2, (a.z + b.z) / 2);
+    mesh.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+    mesh.castShadow = true;
+    view.tools.add(mesh);
+  }
+  for (const piece of model.furniture) {
+    const at = localToCity(model.cityAnchor, piece.position);
+    const height = piece.kind === "table" ? 0.72 : 0.46;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(piece.footprint.width, height, piece.footprint.depth), piece.kind === "table" ? tableMat : seatMat);
+    mesh.position.set(at.x, height / 2, at.z);
+    mesh.rotation.y = piece.rotation;
+    mesh.castShadow = true;
+    view.tools.add(mesh);
+  }
+}
 
 export function updateView(view: View, world: World, dt: number): void {
   for (const agent of world.agents) {
     const rig = view.characters.get(agent.id);
     if (rig) updateCharacter(rig, agent, world, dt);
   }
+  paintStreetTools(view, world);
 
   for (const [id, chunk] of view.chunks) {
     chunk.visible = world.activeChunks.includes(id);
