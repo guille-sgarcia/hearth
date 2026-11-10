@@ -615,11 +615,11 @@ def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.
 
 
 def build_hand(bm, sign: float) -> None:
-    """One palm. The thumb is a bulge on the side, not a separate rod."""
+    """Palm at the wrist. The thumb is a side lobe, not a stick."""
     side = 1.0 if sign >= 0 else -1.0
-    put_ellipsoid(bm, 0.030, 0.016, 0.026, (0.0, -0.002, -0.024), 16, 12)
-    put_ellipsoid(bm, 0.026, 0.014, 0.016, (0.0, -0.004, -0.044), 14, 10)
-    put_ellipsoid(bm, 0.018, 0.016, 0.020, (side * 0.040, -0.028, -0.006), 12, 8)
+    put_ellipsoid(bm, 0.034, 0.018, 0.032, (0.0, -0.002, -0.030), 16, 12)
+    put_ellipsoid(bm, 0.030, 0.016, 0.018, (0.0, -0.006, -0.054), 14, 10)
+    put_ellipsoid(bm, 0.016, 0.014, 0.020, (side * 0.042, -0.020, -0.016), 12, 8)
 
 
 def build_person() -> None:
@@ -743,7 +743,7 @@ def build_person() -> None:
             sculpt_limb(bm, length, r_top, r_bot)
 
         mesh = new_mesh(name, build)
-        mesh.location = (0, 0, -length * 0.5 + 0.04)
+        mesh.location = (0, 0, -length * 0.5)
         assign(mesh, mat)
         mark(mesh, "clothes", hearth_clothes=style)
         mesh.parent = parent
@@ -751,22 +751,22 @@ def build_person() -> None:
 
     def arm(side, x):
         # One mesh from shoulder to wrist. The wrist joint stays so the hand can hang there.
-        upper = limb(f"arm_{side}", torso, (x, 0, 0.26), 0.48, 0.055, 0.032, skin)
-        fore = empty(f"fore_{side}", upper, (0, 0, -0.48), "bone")
+        upper = limb(f"arm_{side}", torso, (x, 0, 0.24), 0.52, 0.052, 0.034, skin)
+        fore = empty(f"fore_{side}", upper, (0, 0, -0.52), "bone")
         sign = 1 if side == "r" else -1
         hand = solid(
             f"hand_{side}",
             fore,
-            (0, 0, -0.02),
-            (1.2, 1.2, 1.2),
+            (0, 0, 0.02),
+            (1.35, 1.35, 1.35),
             skin,
             "body",
             lambda bm, sign=sign: build_hand(bm, sign),
         )
-        fuse(hand, 0.0026)
-        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.20, 0.068, 0.052, top, "tee")
-        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.42, 0.070, 0.040, top, "collar")
-        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.42, 0.072, 0.040, top, "wrap")
+        fuse(hand, 0.0032)
+        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.24, 0.064, 0.050, top, "tee")
+        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.50, 0.064, 0.042, top, "collar")
+        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.50, 0.066, 0.042, top, "wrap")
         return upper
 
     arm("l", -0.18)
