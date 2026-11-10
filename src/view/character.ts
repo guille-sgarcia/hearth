@@ -69,7 +69,7 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
   const height = agent.appearance.build === "slight" ? 0.96 : agent.appearance.build === "broad" ? 1.04 : 1;
   wrapper.scale.set(height, height, height);
   const tag = nameTag(agent.name.split(" ")[0]);
-  tag.position.y = 1.86;
+  tag.position.y = 2.22;
   wrapper.add(tag);
   return {
     wrapper,

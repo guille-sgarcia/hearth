@@ -17,6 +17,7 @@ import traceback
 
 import bpy
 import bmesh
+import mathutils
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BLEND_DIR = os.path.join(ROOT, "art", "blender")
@@ -82,28 +83,89 @@ def mottled(name: str, color: str, roughness: float = 0.82) -> bpy.types.Materia
     return mat
 
 
-def siding(name: str, color: str, vertical: bool = False) -> bpy.types.Material:
-    mat = material(name, color, 0.74)
-    base = hex_color(color)
-    width, height = 64, 48
-    buf = array.array("f", [0.0]) * (width * height * 4)
-    for py in range(height):
-        for px in range(width):
-            stripe = (px if vertical else py) % 6 == 0
-            shade = 0.78 if stripe else 1.0
-            grain = 0.04 * math.sin((px + py) * 0.7)
-            i = (py * width + px) * 4
-            buf[i] = min(1, base[0] * shade + grain)
-            buf[i + 1] = min(1, base[1] * shade + grain)
-            buf[i + 2] = min(1, base[2] * shade + grain)
-            buf[i + 3] = 1
-    image = bpy.data.images.new(name + "_tex", width=width, height=height, alpha=False)
+def _packed_image(name: str, width: int, height: int, buf, colorspace: str):
+    image = bpy.data.images.new(name, width=width, height=height, alpha=False)
     image.pixels.foreach_set(buf)
     image.pack()
-    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    image.colorspace_settings.name = colorspace
+    return image
+
+
+def _link_texture(mat, image, normal_image=None) -> None:
+    tree = mat.node_tree
+    bsdf = tree.nodes["Principled BSDF"]
+    tex = tree.nodes.new("ShaderNodeTexImage")
     tex.image = image
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
-    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    tex.extension = "REPEAT"
+    tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    if normal_image is None:
+        return
+    ntex = tree.nodes.new("ShaderNodeTexImage")
+    ntex.image = normal_image
+    ntex.extension = "REPEAT"
+    nmap = tree.nodes.new("ShaderNodeNormalMap")
+    nmap.inputs["Strength"].default_value = 1.15
+    tree.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+    tree.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def _normal(nx: float, ny: float, nz: float) -> tuple[float, float, float]:
+    length = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+    return (nx / length * 0.5 + 0.5, ny / length * 0.5 + 0.5, nz / length * 0.5 + 0.5)
+
+
+def siding(name: str, color: str, vertical: bool = False) -> bpy.types.Material:
+    """One repeating sheet of clapboard or board-and-batten, with a lap normal."""
+    mat = material(name, color, 0.68)
+    base = hex_color(color)
+    width, height = 256, 256
+    color_buf = array.array("f", [0.0]) * (width * height * 4)
+    normal_buf = array.array("f", [0.0]) * (width * height * 4)
+    courses = 8
+    course = height // courses
+    for py in range(height):
+        for px in range(width):
+            if vertical:
+                local = px % course
+                board = px // course
+                along = py
+                grain = 0.035 * math.sin(py * 0.35 + board)
+            else:
+                local = py % course
+                board = py // course
+                along = px
+                grain = 0.035 * math.sin(px * 0.35 + board)
+            tone = 0.78 + 0.22 * (((board * 13 + 2) % 5) / 4)
+            butt = (along + board * 47) % 210 < 3
+            if local < 7:
+                shade = 0.38
+                nx, ny, nz = (0.0, 0.2, 0.35)
+            elif local < 12:
+                shade = 0.62
+                nx, ny, nz = (0.0, 0.95, 0.45)
+            else:
+                shade = tone * (0.72 if butt else 1.0)
+                nx, ny, nz = (0.0, 0.08, 1.0)
+            if vertical:
+                nx, ny = ny, 0.0
+            nr, ng, nb = _normal(nx, ny, nz)
+            i = (py * width + px) * 4
+            color_buf[i] = min(1, base[0] * shade + grain)
+            color_buf[i + 1] = min(1, base[1] * shade + grain * 0.6)
+            color_buf[i + 2] = min(1, base[2] * shade)
+            color_buf[i + 3] = 1
+            normal_buf[i] = nr
+            normal_buf[i + 1] = ng
+            normal_buf[i + 2] = nb
+            normal_buf[i + 3] = 1
+    _link_texture(
+        mat,
+        _packed_image(name + "_tex", width, height, color_buf, "sRGB"),
+        _packed_image(name + "_nrm", width, height, normal_buf, "Non-Color"),
+    )
+    mat["hearth_u"] = 1.28 if vertical else 2.2
+    mat["hearth_v"] = 2.7 if vertical else 1.28
     return mat
 
 
@@ -164,27 +226,46 @@ def rug_cloth(name: str, field: str, border: str) -> bpy.types.Material:
 
 
 def shingles(name: str, color: str) -> bpy.types.Material:
-    mat = material(name, color, 0.72)
+    """Staggered shingle courses. One tile is four courses of eight shingles."""
+    mat = material(name, color, 0.62)
     base = hex_color(color)
-    width, height = 64, 32
-    buf = array.array("f", [0.0]) * (width * height * 4)
+    width, height = 256, 128
+    color_buf = array.array("f", [0.0]) * (width * height * 4)
+    normal_buf = array.array("f", [0.0]) * (width * height * 4)
+    course_h = 32
+    shingle_w = 32
     for py in range(height):
-        band = 0.82 if (py // 4) % 2 == 0 else 1.0
+        course = py // course_h
+        local_y = py % course_h
+        stagger = (shingle_w // 2) if course % 2 else 0
         for px in range(width):
-            stagger = 0.9 if ((px + (8 if (py // 4) % 2 else 0)) % 16) < 1 else 1.0
+            local_x = (px + stagger) % shingle_w
+            slot = ((px + stagger) // shingle_w + course * 3) % 5
+            tone = 0.72 + 0.28 * (slot / 4)
+            if local_y < 8 or local_x < 3:
+                shade = 0.32
+                nx, ny, nz = (0.15 if local_x < 3 else 0.0, 0.85, 0.4)
+            else:
+                shade = tone
+                nx, ny, nz = (0.0, 0.12, 1.0)
+            grain = 0.03 * math.sin(px * 0.8 + course)
+            nr, ng, nb = _normal(nx, ny, nz)
             i = (py * width + px) * 4
-            shade = band * stagger
-            buf[i] = min(1, base[0] * shade)
-            buf[i + 1] = min(1, base[1] * shade)
-            buf[i + 2] = min(1, base[2] * shade)
-            buf[i + 3] = 1
-    image = bpy.data.images.new(name + "_tex", width=width, height=height, alpha=False)
-    image.pixels.foreach_set(buf)
-    image.pack()
-    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
-    tex.image = image
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
-    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+            color_buf[i] = min(1, base[0] * shade + grain)
+            color_buf[i + 1] = min(1, base[1] * shade + grain * 0.45)
+            color_buf[i + 2] = min(1, base[2] * shade)
+            color_buf[i + 3] = 1
+            normal_buf[i] = nr
+            normal_buf[i + 1] = ng
+            normal_buf[i + 2] = nb
+            normal_buf[i + 3] = 1
+    _link_texture(
+        mat,
+        _packed_image(name + "_tex", width, height, color_buf, "sRGB"),
+        _packed_image(name + "_nrm", width, height, normal_buf, "Non-Color"),
+    )
+    mat["hearth_u"] = 1.76
+    mat["hearth_v"] = 0.64
     return mat
 
 
@@ -293,8 +374,43 @@ def safe_bevel(bm, radius: float) -> None:
         print("bevel skipped", error)
 
 
+def tile_uv(bm, u_m: float, v_m: float) -> None:
+    """Project each face in metres so a siding or shingle tile repeats at a real size."""
+    if not bm.faces:
+        return
+    bm.normal_update()
+    layer = bm.loops.layers.uv.new("UVMap")
+    for face in bm.faces:
+        normal = face.normal
+        tangent = mathutils.Vector((1.0, 0.0, 0.0) if abs(normal.x) < 0.82 else (0.0, 1.0, 0.0))
+        tangent = tangent - normal * tangent.dot(normal)
+        if tangent.length < 1e-6:
+            tangent = mathutils.Vector((0.0, 1.0, 0.0))
+        tangent.normalize()
+        bitangent = normal.cross(tangent).normalized()
+        for loop in face.loops:
+            co = loop.vert.co
+            loop[layer].uv = (co.dot(tangent) / u_m, co.dot(bitangent) / v_m)
+
+
 def box_obj(name: str, x: float, z: float, sx: float, sz: float, h: float, base: float, mat, parent, kind: str, **extra):
     obj = new_mesh(name, lambda bm: box(bm, max(sx, 0.02), max(sz, 0.02), max(h, 0.02)))
+    obj.location = (x, -z, base + h * 0.5)
+    assign(obj, mat)
+    mark(obj, kind, **extra)
+    obj.parent = parent
+    return link(obj)
+
+
+def skinned_box(name: str, x: float, z: float, sx: float, sz: float, h: float, base: float, mat, parent, kind: str, **extra):
+    u_m = float(mat.get("hearth_u", 2.2))
+    v_m = float(mat.get("hearth_v", 1.28))
+
+    def build(bm, sx=sx, sz=sz, h=h, u_m=u_m, v_m=v_m):
+        box(bm, max(sx, 0.02), max(sz, 0.02), max(h, 0.02))
+        tile_uv(bm, u_m, v_m)
+
+    obj = new_mesh(name, build)
     obj.location = (x, -z, base + h * 0.5)
     assign(obj, mat)
     mark(obj, kind, **extra)
@@ -382,6 +498,8 @@ def build_person() -> None:
     shoes_mat = material("Shoes", "#2a2420", 0.42)
     eye_mat = material("Eye", "#3d6b4f", 0.22)
     white = material("EyeWhite", "#f7f4ef", 0.18)
+    white.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.35
+    white.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#fffaf4")
     brow_mat = material("Brow", "#2a211c", 0.48)
     lip = material("Lip", "#b15a55", 0.4)
     catch = material("Catch", "#ffffff", 0.12)
@@ -436,7 +554,7 @@ def build_person() -> None:
 
     torso = empty("torso", hips, (0, 0, 0.08), "bone")
     solid("chest", torso, (0, -0.01, 0.22), (1.05, 0.72, 0.95), skin, "body", lambda bm: uv_sphere(bm, 0.12, 24, 16))
-    solid("neck", torso, (0, 0, 0.4), (1, 1, 1), skin, "body", lambda bm: put_cone(bm, 0.05, 0.042, 0.1, (0, 0, 0), 14))
+    solid("neck", torso, (0, 0, 0.4), (1, 1, 1), skin, "body", lambda bm: put_cone(bm, 0.072, 0.055, 0.11, (0, 0, 0), 14))
 
     def garment(bm, style):
         put_cone(bm, 0.175, 0.155, 0.4, (0, -0.015, 0.16), 24)
@@ -479,24 +597,24 @@ def build_person() -> None:
     arm("l", -0.22)
     arm("r", 0.22)
 
-    head = empty("head", torso, (0, 0, 0.56), "bone")
+    head = empty("head", torso, (0, 0, 0.52), "bone")
     solid("skull", head, (0, 0, 0.02), (1, 1, 1), skin, "body", sculpt_head)
     for side, x in (("l", -0.115), ("r", 0.115)):
-        ear = solid(f"ear_{side}", head, (x, 0.0, -0.01), (0.4, 0.5, 0.85), skin, "body", lambda bm: uv_sphere(bm, 0.038, 12, 10))
-        ear.scale = (0.4, 0.5, 0.85)
-    solid("nose", head, (0, -0.155, 0.0), (0.55, 0.85, 1.15), skin, "body", lambda bm: uv_sphere(bm, 0.028, 14, 10))
-    solid("lip_upper", head, (0, -0.158, -0.045), (2.4, 0.55, 0.45), lip, "face", lambda bm: uv_sphere(bm, 0.016, 14, 8))
-    solid("lip_lower", head, (0, -0.152, -0.062), (2.0, 0.5, 0.5), lip, "face", lambda bm: uv_sphere(bm, 0.014, 12, 8))
+        ear = solid(f"ear_{side}", head, (x, 0.0, -0.01), (0.45, 0.55, 0.9), skin, "body", lambda bm: uv_sphere(bm, 0.042, 12, 10))
+        ear.scale = (0.45, 0.55, 0.9)
+    solid("nose", head, (0, -0.168, -0.005), (0.7, 1.05, 1.35), skin, "body", lambda bm: uv_sphere(bm, 0.034, 14, 10))
+    solid("lip_upper", head, (0, -0.172, -0.048), (2.8, 0.7, 0.55), lip, "face", lambda bm: uv_sphere(bm, 0.02, 14, 8))
+    solid("lip_lower", head, (0, -0.164, -0.068), (2.4, 0.65, 0.6), lip, "face", lambda bm: uv_sphere(bm, 0.018, 12, 8))
 
     def eye(side, x):
-        pivot = empty(f"eye_{side}", head, (x, -0.128, 0.02), "bone")
-        ball = solid(f"eye_white_{side}", pivot, (0, -0.006, 0), (1.2, 0.45, 1.05), white, "face", lambda bm: uv_sphere(bm, 0.032, 16, 12))
-        ball.scale = (1.2, 0.45, 1.05)
-        iris = solid(f"iris_{side}", pivot, (0, -0.02, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.015, 12, 10))
-        solid(f"pupil_{side}", iris, (0, -0.008, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.007, 8, 6))
-        solid(f"catch_{side}", iris, (0.005, -0.01, 0.005), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.004, 6, 4))
-        lash = solid(f"lash_{side}", pivot, (0, -0.012, 0.028), (0.07, 0.012, 0.012), brow_mat, "face")
-        lash.rotation_euler[0] = 0.4
+        pivot = empty(f"eye_{side}", head, (x, -0.158, 0.032), "bone")
+        ball = solid(f"eye_white_{side}", pivot, (0, -0.012, 0), (1.45, 0.78, 1.25), white, "face", lambda bm: uv_sphere(bm, 0.055, 16, 12))
+        ball.scale = (1.45, 0.78, 1.25)
+        iris = solid(f"iris_{side}", pivot, (0, -0.034, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.026, 14, 10))
+        solid(f"pupil_{side}", iris, (0, -0.012, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.014, 10, 8))
+        solid(f"catch_{side}", iris, (0.006, -0.014, 0.006), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.006, 8, 6))
+        lash = solid(f"lash_{side}", pivot, (0, -0.016, 0.038), (0.1, 0.02, 0.016), brow_mat, "face")
+        lash.rotation_euler[0] = 0.35
         return pivot
 
     eye("l", -0.046)
@@ -510,9 +628,9 @@ def build_person() -> None:
                 brow = solid(f"face_round_brow_{side}", group, (x * 0.65, -0.145, 0.055), (0.05, 0.012, 0.01), brow_mat, "face", hearth_face=shape)
                 brow.rotation_euler[1] = 0.25 if side == "l" else -0.25
         elif shape == "soft":
-            for side, x in (("l", -0.062), ("r", 0.062)):
-                brow = solid(f"face_soft_brow_{side}", group, (x, -0.15, 0.058), (0.048, 0.01, 0.009), brow_mat, "face", hearth_face=shape)
-                brow.rotation_euler[1] = 0.1 if side == "l" else -0.1
+            for side, x in (("l", -0.064), ("r", 0.064)):
+                brow = solid(f"face_soft_brow_{side}", group, (x, -0.175, 0.078), (0.082, 0.02, 0.016), brow_mat, "face", hearth_face=shape)
+                brow.rotation_euler[1] = 0.12 if side == "l" else -0.12
         else:
             solid("face_angular_jaw", group, (0, -0.04, -0.07), (1.3, 0.7, 0.7), skin, "face", lambda bm: uv_sphere(bm, 0.05, 12, 8), hearth_face=shape)
             for side, x in (("l", -0.055), ("r", 0.055)):
@@ -524,17 +642,21 @@ def build_person() -> None:
     face("soft")
     face("angular")
 
-    def hair_shell(bm, low, open_face):
-        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=0.152)
-        drop = [v for v in bm.verts if v.co.z < low or (open_face and v.co.y < -0.02 and v.co.z < 0.07)]
+    def hair_shell(bm, low, open_face, radius=0.168):
+        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=radius)
+        drop = [
+            v
+            for v in bm.verts
+            if v.co.z < low or (open_face and v.co.y < -0.01 and v.co.z < 0.1 and abs(v.co.x) < 0.13)
+        ]
         if drop:
             bmesh.ops.delete(bm, geom=drop, context="VERTS")
         for v in bm.verts:
-            v.co.x *= 1.04
-            v.co.y *= 1.08
-            v.co += v.co.normalized() * (0.012 * math.sin(v.co.x * 36 + v.co.z * 22))
+            v.co.x *= 1.08
+            v.co.y *= 1.12
+            v.co += v.co.normalized() * (0.016 * math.sin(v.co.x * 28 + v.co.z * 18))
         if bm.faces:
-            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.014)
+            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.028)
 
     def hair_mesh(name, builder):
         obj = new_mesh(name, builder)
@@ -543,25 +665,38 @@ def build_person() -> None:
         obj.parent = head
         return link(obj)
 
-    hair_mesh("hair_crop", lambda bm: hair_shell(bm, 0.02, False))
-    hair_mesh("hair_bob", lambda bm: hair_shell(bm, -0.08, True))
-    waves = hair_mesh("hair_waves", lambda bm: hair_shell(bm, -0.01, True))
-    for side, x in (("l", -0.09), ("r", 0.09)):
+    hair_mesh("hair_crop", lambda bm: hair_shell(bm, 0.0, False, 0.162))
+    hair_mesh("hair_bob", lambda bm: hair_shell(bm, -0.11, True, 0.172))
+    waves = hair_mesh("hair_waves", lambda bm: hair_shell(bm, -0.07, True, 0.186))
+    for side, x, yaw in (("l", -0.1, 0.35), ("r", 0.1, -0.15), ("b", 0.0, 0.0)):
         lock = solid(
             f"hair_waves_{side}",
             waves,
-            (x, -0.04, -0.09),
+            (x, 0.02 if side == "b" else -0.06, -0.08),
             (1, 1, 1),
             hair_mat,
             "hair",
-            lambda bm: put_cone(bm, 0.035, 0.012, 0.2, (0, 0, 0), 10),
+            lambda bm: put_cone(bm, 0.05, 0.016, 0.36, (0, 0, 0), 10),
             hearth_hair="hair_waves",
         )
-        lock.rotation_euler[0] = 0.4
-    cap = hair_mesh("hair_tie", lambda bm: hair_shell(bm, 0.0, True))
+        lock.rotation_euler[0] = 0.05 if side == "b" else 0.22
+        lock.rotation_euler[2] = yaw
+    bangs = solid(
+        "hair_waves_bangs",
+        waves,
+        (0, -0.11, 0.105),
+        (1, 1, 1),
+        hair_mat,
+        "hair",
+        lambda bm: put_cone(bm, 0.09, 0.03, 0.04, (0, 0, 0), 14),
+        hearth_hair="hair_waves",
+    )
+    bangs.rotation_euler[0] = 0.9
+    cap = hair_mesh("hair_tie", lambda bm: hair_shell(bm, -0.02, True, 0.17))
     solid("hair_tie_bun", cap, (0, 0.05, 0.12), (1, 1, 1), hair_mat, "hair", lambda bm: uv_sphere(bm, 0.05, 14, 10), hearth_hair="hair_tie")
     solid("hair_tie_tail", cap, (0, 0.08, -0.02), (1, 1, 1), hair_mat, "hair", lambda bm: put_cone(bm, 0.03, 0.01, 0.22, (0, 0, 0), 10), hearth_hair="hair_tie")
 
+    head.scale = (2.05, 2.05, 2.05)
     root.rotation_euler[2] = 0.0
 
 
@@ -1090,6 +1225,8 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int):
                 _cube(bm, x, z, span, thick, win_h, sill)
             else:
                 _cube(bm, x, z, thick, span, win_h, sill)
+        if mat.get("hearth_u") is not None:
+            tile_uv(bm, float(mat["hearth_u"]), float(mat["hearth_v"]))
 
     def trim_mesh(bm):
         frame = 0.07
@@ -1198,10 +1335,10 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     stone = material(f"Stone_{spec['id']}", "#8d7b6c", 0.84)
     box_obj(f"{spec['id']}_foundation", cx, cz, sx, sz, 0.18, 0, stone, parent, "trim", hearth_structure=spec["id"])
     eave = 2.58
-    box_obj(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    box_obj(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    box_obj(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    box_obj(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     side = spec.get("doorSide", "s")
     step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
     box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
@@ -1265,7 +1402,7 @@ def street_edges(parent):
 
 
 
-def build_roof(spec: dict, parent, mat):
+def build_roof(spec: dict, parent, mat, gable_mat=None):
     shape = spec.get("roofShape", "gable")
     overhang = 0.48
     base = 2.48 if shape == "aframe" else 2.64
@@ -1310,19 +1447,21 @@ def build_roof(spec: dict, parent, mat):
             bm.faces.new((sw, rw, nw))
             bm.faces.new((se, ne, re))
         if bm.faces:
-            layer = bm.loops.layers.uv.new("UVMap")
+            bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
             for face in bm.faces:
-                for loop in face.loops:
-                    loop[layer].uv = (loop.vert.co.x * 0.15, loop.vert.co.z * 0.4)
+                face.material_index = 1 if gable_mat is not None and abs(face.normal.x) > 0.85 else 0
+            tile_uv(bm, float(mat.get("hearth_u", 1.76)), float(mat.get("hearth_v", 0.64)))
 
     obj = new_mesh(f"{spec['id']}_roof", build)
     assign(obj, mat)
+    if gable_mat is not None:
+        obj.data.materials.append(gable_mat)
     mark(obj, "roof", hearth_structure=spec["id"], hearth_exterior=1)
     obj.parent = parent
     link(obj)
     if shape in ("gable", "saltbox", "aframe", "gambrel"):
         ridge_z = mid if shape != "saltbox" else z0 + depth * 0.28
-        box_obj(
+        skinned_box(
             f"{spec['id']}_ridge",
             (hx0 + hx1) * 0.5,
             ridge_z,
@@ -1501,6 +1640,76 @@ def build_lamp(parent, x: float, z: float, index: int):
     return root
 
 
+YARD_LEAF = ("#3c6b38", "#4e7c40", "#2d6244", "#6a8f3e")
+YARD_BLOOM = ("#d45368", "#e2b03a", "#f4f1e8", "#7c4ea8", "#e07a32")
+
+
+def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
+    """A cone cluster, not a sphere. Visual only, so it does not enter the navmesh."""
+    leaf = material(f"YardLeaf_{leaf_i % len(YARD_LEAF)}", YARD_LEAF[leaf_i % len(YARD_LEAF)], 0.62)
+    root = empty(name, parent, (x, -z, 0), "dressing", hearth_structure=structure)
+
+    def foliage(bm, height=height):
+        put_cone(bm, height * 0.36, height * 0.08, height * 0.62, (0, 0, height * 0.4), 8)
+        put_cone(bm, height * 0.24, height * 0.05, height * 0.42, (height * 0.18, 0.03, height * 0.55), 7)
+        put_cone(bm, height * 0.22, height * 0.04, height * 0.4, (-height * 0.16, -0.04, height * 0.48), 7)
+
+    mesh = new_mesh(name + "_leaf", foliage)
+    assign(mesh, leaf)
+    mark(mesh, "dressing", hearth_structure=structure)
+    mesh.parent = root
+    link(mesh)
+    if flower_i is None:
+        return root
+    bloom = material(f"YardBloom_{flower_i % len(YARD_BLOOM)}", YARD_BLOOM[flower_i % len(YARD_BLOOM)], 0.48)
+
+    def flowers(bm, height=height):
+        for dx, dy, dz in ((0.0, -0.04, 0.78), (0.16, 0.05, 0.64), (-0.14, 0.02, 0.6), (0.04, 0.1, 0.7)):
+            put_cone(bm, 0.05, 0.012, 0.08, (dx * height, dy, dz * height), 6)
+
+    blooms = new_mesh(name + "_bloom", flowers)
+    assign(blooms, bloom)
+    mark(blooms, "dressing", hearth_structure=structure)
+    blooms.parent = root
+    link(blooms)
+    return root
+
+
+def plant_yard(spec, parent) -> None:
+    if spec.get("kind") != "house" or spec.get("doorX") is None:
+        return
+    sign = -1.0 if spec.get("doorSide", "s") == "s" else 1.0
+    front = spec["minZ"] if sign < 0 else spec["maxZ"]
+    span = spec["maxX"] - spec["minX"]
+    placed = 0
+    for index, (t, height) in enumerate(((0.07, 0.78), (0.18, 0.5), (0.82, 0.58), (0.94, 0.86))):
+        x = spec["minX"] + span * t
+        if abs(x - spec["doorX"]) < 1.5:
+            continue
+        yard_shrub(
+            f"{spec['id']}_shrub_{placed}",
+            parent,
+            x,
+            front + sign * 1.05,
+            height,
+            index,
+            index,
+            spec["id"],
+        )
+        placed += 1
+    for index, (end, x) in enumerate((("w", spec["minX"] - 0.55), ("e", spec["maxX"] + 0.55))):
+        yard_shrub(
+            f"{spec['id']}_shrub_{end}",
+            parent,
+            x,
+            front + sign * 0.35,
+            1.05,
+            index + 1,
+            index + 2,
+            spec["id"],
+        )
+
+
 def build_city() -> None:
     chunks: dict[str, bpy.types.Object] = {}
 
@@ -1516,10 +1725,10 @@ def build_city() -> None:
     for spec in STRUCTURES:
         parent = chunk(spec["id"])
         skin = spec.get("skin", "plaster")
-        if skin == "siding":
-            plaster = siding(f"Siding_{spec['id']}", spec["plaster"])
-        elif skin == "board":
+        if spec["kind"] == "house" and skin == "board":
             plaster = siding(f"Board_{spec['id']}", spec["plaster"], vertical=True)
+        elif spec["kind"] == "house":
+            plaster = siding(f"Siding_{spec['id']}", spec["plaster"])
         else:
             plaster = mottled(f"Plaster_{spec['id']}", spec["plaster"], 0.88)
         roof_mat = shingles(f"Roof_{spec['id']}", spec["roof"])
@@ -1554,7 +1763,7 @@ def build_city() -> None:
             elif wall["window"] and wall["surface"] == "plaster":
                 windowed_wall(wall, mat, glass, trim, parent, index)
             else:
-                box_obj(
+                skinned_box(
                     f"{spec['id']}_wall_{wall['facing']}_{index}",
                     wall["x"],
                     wall["z"],
@@ -1588,7 +1797,7 @@ def build_city() -> None:
                     hearth_exterior=1 if wall["exterior"] else 0,
                 )
         if spec["kind"] == "house" and spec["doorX"] is not None:
-            build_roof(spec, parent, roof_mat)
+            build_roof(spec, parent, roof_mat, plaster)
             house_trim(spec, parent, trim, roof_mat)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
             hinge = empty(
@@ -1645,6 +1854,7 @@ def build_city() -> None:
                     "roof",
                     hearth_structure=spec["id"],
                 )
+            plant_yard(spec, parent)
             empty(
                 f"{spec['id']}_light",
                 parent,

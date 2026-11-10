@@ -12,4 +12,4 @@ The HUD shows the clock, the place, four needs, purse, mood, and a word for each
 
 Save and Load round-trip the world under schema version 1.
 
-The camera follows Mira, orbits when you drag, and zooms. Roofs stay on, so the camera is not looking into open wall tops. While she is indoors, the exterior walls between her and the camera drop away. Floors are wood planks, and each front door has a rug just inside.
+The camera follows Mira, orbits when you drag, and zooms. Roofs stay on, so the camera is not looking into open wall tops. Closed houses wear clapboard or vertical boards, and the roofs are shingled. Shrubs and flowers sit in the yards. While she is indoors, the exterior walls between her and the camera drop away. Floors are wood planks, and each front door has a rug just inside. Mira's head is large enough that her face and hair read from the street camera. The sculpt is still simple.
