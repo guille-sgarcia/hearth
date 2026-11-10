@@ -71,6 +71,7 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
   }
   for (const obj of nodes.values()) {
     if (obj.name.startsWith("clothes_")) obj.visible = obj.name.split("_")[1] === agent.appearance.clothes;
+    if (obj.name === "shoe_l" || obj.name === "shoe_r") obj.visible = false;
     if (obj.name.startsWith("face_")) obj.visible = obj.name.split("_")[1] === agent.appearance.face;
     const mesh = obj as THREE.Mesh;
     const matName = mesh.isMesh ? (mesh.material as THREE.Material).name : "";
@@ -191,6 +192,7 @@ export function applyLook(rig: Rig, agent: Agent): void {
     }
     if (obj.name.startsWith("hair_")) obj.visible = obj.name === `hair_${look.hair}`;
     if (obj.name.startsWith("clothes_")) obj.visible = obj.name.split("_")[1] === look.clothes;
+    if (obj.name === "shoe_l" || obj.name === "shoe_r") obj.visible = false;
     if (obj.name.startsWith("face_")) obj.visible = obj.name.split("_")[1] === look.face;
     const matName = mesh.isMesh ? (mesh.material as THREE.Material).name : "";
     if (obj.name === "plumbob" || matName === "Plumbob") obj.visible = agent.role === "player";
