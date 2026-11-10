@@ -231,7 +231,8 @@ export function updateView(view: View, world: World, dt: number): void {
   if (player) {
     const rig = view.characters.get(player.id);
     const focus = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
-    updateCamera(view.camera, focus, dt, view.solids);
+    const blocked = inside ? view.solids.filter((obj) => obj.userData.hearth_structure !== inside.id) : view.solids;
+    updateCamera(view.camera, focus, dt, blocked);
   }
 }
 
