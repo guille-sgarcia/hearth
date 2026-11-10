@@ -185,7 +185,15 @@ export function updateView(view: View, world: World, dt: number): void {
     wall.visible = true;
     if (!inside || wall.userData.hearth_structure !== inside.id || Number(wall.userData.hearth_exterior) !== 1) continue;
     const facing = FACING[String(wall.userData.hearth_facing)] ?? FACING.n;
-    wall.getWorldPosition(_pos);
+    // Windowed wall pieces keep their vertices in place and their object
+    // origin at the chunk, so the object position is not the wall.
+    const center = wall.userData.hearth_center as THREE.Vector3 | undefined;
+    if (center) _pos.copy(center);
+    else {
+      const box = new THREE.Box3().setFromObject(wall);
+      wall.userData.hearth_center = box.getCenter(new THREE.Vector3());
+      _pos.copy(wall.userData.hearth_center as THREE.Vector3);
+    }
     const dot = facing.x * (_cam.x - _pos.x) + facing.z * (_cam.z - _pos.z);
     wall.visible = dot < 0.25;
   }

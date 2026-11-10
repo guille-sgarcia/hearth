@@ -1183,7 +1183,7 @@ def _cube(bm, x, z, sx, sz, h, base):
     put_box(bm, max(sx, 0.02), max(sz, 0.02), max(h, 0.02), (x, -z, base + h * 0.5))
 
 
-def windowed_wall(wall: dict, mat, glass, trim, parent, index: int):
+def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None):
     name = f"{wall['structure']}_wall_{wall['facing']}_{index}"
     along = wall["sx"] >= wall["sz"]
     length = wall["sx"] if along else wall["sz"]
@@ -1277,7 +1277,64 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int):
     first = emit("solid", plaster, mat)
     emit("trim", trim_mesh, trim)
     emit("glass", glass_mesh, glass)
+    if inside is not None:
+        inset = thick * 0.5 + 0.01
+        skin = 0.045
+        cap = 2.48
+        sx0 = skin if not along else wall["sx"]
+        sz0 = skin if along else wall["sz"]
+        ix, iz = wall["x"] - ox * inset, wall["z"] - oz * inset
+
+        def lining(bm):
+            _cube(bm, ix, iz, sx0, sz0, sill, 0)
+            above = max(0.06, cap - (sill + win_h))
+            _cube(bm, ix, iz, sx0, sz0, above, sill + win_h)
+            cursor = -length * 0.5
+            piers = []
+            for center in centers:
+                a, b = center - win_w * 0.5, center + win_w * 0.5
+                if a - cursor > 0.03:
+                    piers.append((cursor, a))
+                cursor = b
+            if length * 0.5 - cursor > 0.03:
+                piers.append((cursor, length * 0.5))
+            for a, b in piers:
+                mid = (a + b) * 0.5
+                span = b - a
+                x, z = world(mid)
+                x -= ox * inset
+                z -= oz * inset
+                if along:
+                    _cube(bm, x, z, span, skin, win_h, sill)
+                else:
+                    _cube(bm, x, z, skin, span, win_h, sill)
+
+        emit("inside", lining, inside)
     return first
+
+
+def interior_skin(wall: dict, inside, parent, index: int):
+    """Plaster on the room side of an exterior wall, so the siding stays outside."""
+    along = wall["sx"] >= wall["sz"]
+    thick = wall["sz"] if along else wall["sx"]
+    outward = {"n": (0.0, 1.0), "s": (0.0, -1.0), "e": (1.0, 0.0), "w": (-1.0, 0.0)}[wall["facing"]]
+    ox, oz = outward
+    inset = thick * 0.5 + 0.01
+    box_obj(
+        f"{wall['structure']}_inside_{wall['facing']}_{index}",
+        wall["x"] - ox * inset,
+        wall["z"] - oz * inset,
+        wall["sx"] if along else 0.045,
+        0.045 if along else wall["sz"],
+        2.48,
+        0,
+        inside,
+        parent,
+        "wall",
+        hearth_structure=wall["structure"],
+        hearth_facing=wall["facing"],
+        hearth_exterior=1,
+    )
 
 
 def picket_span(wall: dict, parent, mat, index: int):
@@ -1733,6 +1790,7 @@ def build_city() -> None:
             plaster = mottled(f"Plaster_{spec['id']}", spec["plaster"], 0.88)
         roof_mat = shingles(f"Roof_{spec['id']}", spec["roof"])
         trim = material(f"Trim_{spec['id']}", spec["trim"], 0.55)
+        inside = material(f"Inside_{spec['id']}", "#f4efe4", 0.93)
         floor_mat = planks(f"Floor_{spec['id']}", spec["floor"])
         glass = material(f"Glass_{spec['id']}", "#b7d4e2", 0.08, 0.0, 0.35)
         hedge = material("Hedge", "#5f8448", 0.9)
@@ -1761,8 +1819,9 @@ def build_city() -> None:
             if wall["surface"] == "hedge":
                 picket_span(wall, parent, hedge, index)
             elif wall["window"] and wall["surface"] == "plaster":
-                windowed_wall(wall, mat, glass, trim, parent, index)
+                windowed_wall(wall, mat, glass, trim, parent, index, inside if wall["exterior"] else None)
             else:
+                wall_mat = inside if wall["surface"] == "plaster" and not wall["exterior"] else mat
                 skinned_box(
                     f"{spec['id']}_wall_{wall['facing']}_{index}",
                     wall["x"],
@@ -1771,13 +1830,15 @@ def build_city() -> None:
                     wall["sz"],
                     wall["h"],
                     0,
-                    mat,
+                    wall_mat,
                     parent,
                     kind,
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
                     hearth_exterior=1 if wall["exterior"] else 0,
                 )
+                if wall["exterior"] and wall["surface"] == "plaster":
+                    interior_skin(wall, inside, parent, index)
             if wall["surface"] == "plaster" and wall["exterior"]:
                 cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
                 cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
@@ -1943,6 +2004,25 @@ def build_city() -> None:
     part("ash_lamp", ash, (12.35, -4.55, 0.72), (1, 1, 1), material("LampShade", "#f4efe4", 0.6), lambda bm: put_cone(bm, 0.12, 0.16, 0.16, (0, 0, 0), 12))
     part("ash_plant_pot", ash, (15.15, -6.9, 0.2), (1, 1, 1), material("Pot", "#a15a3c", 0.6), lambda bm: put_cone(bm, 0.12, 0.09, 0.16, (0, 0, 0), 10))
     part("ash_plant", ash, (15.15, -6.9, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
+    # Doorway from the south room into the north room. The opening is the gap already in that wall.
+    jamb = material("Jamb", "#f7f3ec", 0.55)
+    for edge in (9.06, 10.94):
+        box_obj("ash_jamb_" + str(edge), edge, 8.15, 0.1, 0.28, 2.16, 0, jamb, ash, "trim", hearth_structure="ash-house")
+    box_obj("ash_door_head", 10.0, 8.15, 2.0, 0.28, 0.1, 2.16, jamb, ash, "trim", hearth_structure="ash-house")
+    table_wood = material("TableWood", "#8a5a3a", 0.5)
+    table_top = material("TableTop", "#c4a27a", 0.48)
+    tx, tz = 10.35, 10.25
+
+    def table_slab(bm):
+        put_box(bm, 1.28, 0.78, 0.05, (0, 0, 0))
+        safe_bevel(bm, 0.012)
+
+    part("ash_table_top", ash, (tx, -tz, 0.74), (1, 1, 1), table_top, table_slab)
+    for i, (lx, ly) in enumerate(((-0.5, -0.28), (0.5, -0.28), (-0.5, 0.28), (0.5, 0.28))):
+        turned_leg(f"ash_table_leg_{i}", ash, (tx + lx, -tz + ly, 0.36), 0.68, table_wood)
+    seat = material("TableSeat", "#4a3428", 0.6)
+    part("ash_table_chair", ash, (tx, -(tz + 0.62), 0.46), (0.42, 0.4, 0.07), seat)
+    part("ash_table_chair_back", ash, (tx, -(tz + 0.78), 0.72), (0.42, 0.05, 0.36), seat)
 
 
 def write_manifest(files: list[str]) -> None:
