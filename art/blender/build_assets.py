@@ -665,7 +665,7 @@ def build_person() -> None:
         obj.parent = head
         return link(obj)
 
-    hair_mesh("hair_crop", lambda bm: hair_shell(bm, 0.0, False, 0.162))
+    hair_mesh("hair_crop", lambda bm: hair_shell(bm, 0.0, True, 0.162))
     hair_mesh("hair_bob", lambda bm: hair_shell(bm, -0.11, True, 0.172))
     waves = hair_mesh("hair_waves", lambda bm: hair_shell(bm, -0.07, True, 0.186))
     for side, x, yaw in (("l", -0.1, 0.35), ("r", 0.1, -0.15), ("b", 0.0, 0.0)):

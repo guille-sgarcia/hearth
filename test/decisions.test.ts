@@ -98,6 +98,10 @@ describe("utility decisions", () => {
     jonah.z = 0.4;
     ren.x = 0.9;
     ren.z = 0.4;
+    jonah.action = null;
+    ren.action = null;
+    jonah.thinkAt = 0;
+    ren.thinkAt = 0;
     jonah.needs = { hunger: 90, energy: 90, social: 10, purpose: 90 };
     ren.needs = { hunger: 90, energy: 90, social: 20, purpose: 90 };
     for (const agent of w.agents) {

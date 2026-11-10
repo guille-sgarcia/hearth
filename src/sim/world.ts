@@ -61,9 +61,9 @@ export function createWorld(seed = 1): World {
       resident({
         id: "jonah",
         name: "Jonah Ellison",
-        x: 6.35,
-        z: 6.15,
-        yaw: Math.PI,
+        x: 24.0,
+        z: 1.05,
+        yaw: -0.87,
         needs: { hunger: 38, energy: 74, social: 58, purpose: 66 },
         traits: { sociability: 0.86, diligence: 0.34, nightOwl: false },
         money: 18,
@@ -72,8 +72,8 @@ export function createWorld(seed = 1): World {
       resident({
         id: "adele",
         name: "Adele Voss",
-        x: 14.2,
-        z: 11.2,
+        x: 22.4,
+        z: 3.15,
         yaw: Math.PI,
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
@@ -83,9 +83,9 @@ export function createWorld(seed = 1): World {
       resident({
         id: "ren",
         name: "Ren Park",
-        x: 10.0,
-        z: -11.2,
-        yaw: Math.PI,
+        x: 21.15,
+        z: 4.55,
+        yaw: 0.9,
         needs: { hunger: 64, energy: 68, social: 36, purpose: 60 },
         traits: { sociability: 0.58, diligence: 0.48, nightOwl: true },
         money: 15,
@@ -106,5 +106,19 @@ export function createWorld(seed = 1): World {
     control: { wishX: 0, wishZ: 0, interact: false },
   };
   applyStream(world);
+  const jonah = world.agents.find((agent) => agent.id === "jonah")!;
+  const adele = world.agents.find((agent) => agent.id === "adele")!;
+  const ren = world.agents.find((agent) => agent.id === "ren")!;
+  jonah.action = {
+    type: "go",
+    waypoints: [{ x: 21.2, z: 3.3 }],
+    next: { type: "idle" },
+    stuck: 0,
+  };
+  jonah.thinkAt = 1 * 1440 + 9 * 60 + 80;
+  adele.action = { type: "use", objectId: "green-bench", verb: "sit", remaining: 40 };
+  const bench = world.objects.find((object) => object.id === "green-bench");
+  if (bench) bench.occupantId = adele.id;
+  ren.action = { type: "talk", partnerId: "adele", remaining: 25 };
   return world;
 }
