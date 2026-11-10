@@ -1,8 +1,8 @@
-"""Sculpt Hearth's elbows into one continuous limb.
+"""Sculpt Hearth's elbow in the middle of one full arm.
 
-Original mesh. The elbow is the bend of the limb: olecranon, epicondyles,
-and the inner crease are displacements of a single surface from the upper
-arm through the forearm. It is not a separate cap, pad, or joint cover.
+Original mesh. The arm hangs from the shoulder to the wrist. The elbow is
+the middle of that one surface: olecranon, epicondyles, and a soft front
+hollow. It is not a separate cap, and it is not a short bent tube.
 
 Run:
   blender --background --python art/blender/parts/sculpt_elbows.py
@@ -23,15 +23,16 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 GLB_PATH = os.path.join(ROOT, "public", "models", "parts", "elbows.glb")
 PNG_PATH = "/cursor/stores/bc-0809c7d1-2fce-4d79-8b0b-aa14e1490bae/media/parts/elbows.png"
 
-RADIAL = 112
-ALONG = 200
-CAP_STEPS = 9
-CAP_AXIAL = 0.024
-FLEX = math.radians(52)
-CARRY = math.radians(11)
-BEND_RADIUS = 0.058
-UPPER_STRAIGHT = 0.078
-FORE_STRAIGHT = 0.082
+RADIAL = 120
+ALONG = 300
+CAP_STEPS = 10
+SHOULDER_AXIAL = 0.046
+WRIST_AXIAL = 0.012
+FLEX = math.radians(13)
+CARRY = math.radians(7)
+BEND_RADIUS = 0.22
+SHOULDER_STRAIGHT = 0.22
+FORE_STRAIGHT = 0.23
 
 PREVIEW = "--preview" in sys.argv
 FAST = "--fast" in sys.argv
@@ -82,7 +83,7 @@ def rotate_around(vector: Vector, axis: Vector, angle: float) -> Vector:
 
 
 def forearm_direction(flex: float, carry: float) -> Vector:
-    """Straight-down arm, flexed toward the front (-Y), then carried laterally."""
+    """Hanging arm, a small bend toward the front (-Y), carried slightly out."""
     x = 0.0
     y = -math.sin(flex)
     z = -math.cos(flex)
@@ -91,31 +92,30 @@ def forearm_direction(flex: float, carry: float) -> Vector:
     return Vector((x * ca - y * sa, x * sa + y * ca, z)).normalized()
 
 
-def build_centerline(lat_sign: float) -> tuple[list[Vector], int]:
-    """Upper arm, a filleted elbow bend, then forearm. One continuous path."""
+def build_centerline() -> tuple[list[Vector], int]:
+    """Shoulder to wrist, hanging. The elbow is the middle of the path."""
     upper = Vector((0.0, 0.0, -1.0))
-    fore = forearm_direction(FLEX, CARRY * lat_sign)
+    fore = forearm_direction(FLEX, CARRY)
     axis = upper.cross(fore)
     if axis.length < 1e-8:
         axis = Vector((1.0, 0.0, 0.0))
     axis.normalize()
     angle = upper.angle(fore)
     inward = axis.cross(upper).normalized()
-    arc_start = Vector((0.0, 0.0, 0.03))
+    arc_start = Vector((0.0, 0.0, 0.02))
     arc_center = arc_start + inward * BEND_RADIUS
     outward0 = -inward
 
-    n_upper = ALONG // 5
-    n_arc = ALONG // 2
+    n_upper = int(ALONG * 0.46)
+    n_arc = int(ALONG * 0.12)
     n_fore = ALONG - n_upper - n_arc
     points: list[Vector] = []
-    proximal = arc_start + Vector((0.0, 0.0, UPPER_STRAIGHT))
+    proximal = arc_start + Vector((0.0, 0.0, SHOULDER_STRAIGHT))
     for i in range(n_upper):
         points.append(proximal.lerp(arc_start, i / n_upper))
     for i in range(n_arc):
         a = angle * (i / (n_arc - 1))
-        radial = rotate_around(outward0, axis, a)
-        points.append(arc_center + radial * BEND_RADIUS)
+        points.append(arc_center + rotate_around(outward0, axis, a) * BEND_RADIUS)
     arc_end = points[-1]
     for i in range(1, n_fore + 1):
         points.append(arc_end + fore * (FORE_STRAIGHT * i / n_fore))
@@ -126,7 +126,6 @@ def build_centerline(lat_sign: float) -> tuple[list[Vector], int]:
 
 
 def transport_frames(points: list[Vector]) -> list[tuple[Vector, Vector, Vector]]:
-    """Tangent, anatomical anterior, and binormal. Anterior stays inside the bend."""
     frames = []
     anterior = Vector((0.0, -1.0, 0.0))
     count = len(points)
@@ -147,88 +146,81 @@ def transport_frames(points: list[Vector]) -> list[tuple[Vector, Vector, Vector]
     return frames
 
 
-def section_radius(u: float, theta: float) -> float:
-    """Soft life-sim section. u is 0 at the elbow, negative up the arm."""
+def section_radius(s: float, theta: float) -> float:
+    """Soft life-sim section. s is metres from the elbow, negative toward the shoulder."""
     base = lerp_keys(
         [
-            (-0.60, 0.050),
-            (-0.30, 0.047),
-            (-0.12, 0.044),
-            (0.00, 0.046),
-            (0.14, 0.042),
-            (0.34, 0.039),
-            (0.62, 0.036),
+            (-0.28, 0.062),
+            (-0.22, 0.055),
+            (-0.14, 0.047),
+            (-0.06, 0.042),
+            (0.00, 0.044),
+            (0.07, 0.039),
+            (0.15, 0.036),
+            (0.22, 0.031),
+            (0.27, 0.025),
         ],
-        u,
+        s,
     )
-    ap = lerp_keys([(-0.50, 1.0), (-0.12, 1.02), (0.0, 1.05), (0.22, 0.97), (0.55, 0.95)], u)
-    ml = lerp_keys([(-0.50, 1.02), (-0.12, 1.05), (0.0, 1.13), (0.16, 1.07), (0.55, 1.04)], u)
+    ap = lerp_keys([(-0.24, 0.96), (-0.08, 1.0), (0.0, 1.04), (0.12, 0.96), (0.26, 0.9)], s)
+    ml = lerp_keys([(-0.24, 1.08), (-0.08, 1.02), (0.0, 1.14), (0.1, 1.06), (0.26, 1.08)], s)
     c = math.cos(theta)
-    s = math.sin(theta)
+    sn = math.sin(theta)
     a = base * ap
     b = base * ml
-    radius = (a * b) / math.sqrt((b * c) ** 2 + (a * s) ** 2)
+    radius = (a * b) / math.sqrt((b * c) ** 2 + (a * sn) ** 2)
 
-    # Rounded olecranon. Localized enough to read in profile, soft enough for a life-sim arm.
-    radius += 0.006 * gauss(u, 0.012, 0.08) * ang_gauss(theta, math.pi, 0.95)
-    radius += 0.018 * gauss(u, 0.02, 0.032) * ang_gauss(theta, math.pi, 0.46)
-    # Epicondyles widen the joint. Medial is a little fuller, as on a soft arm.
-    radius += 0.0062 * gauss(u, 0.0, 0.034) * ang_gauss(theta, math.pi * 0.5, 0.34)
-    radius += 0.0072 * gauss(u, 0.002, 0.036) * ang_gauss(theta, -math.pi * 0.5, 0.34)
-    # One crease in the crook only. It fades before the sides so it is not a ring.
-    radius -= 0.0046 * gauss(u, -0.006, 0.03) * ang_gauss(theta, 0.0, 0.44)
-    radius += 0.0022 * gauss(u, -0.04, 0.016) * ang_gauss(theta, 0.02, 0.36)
-    # Gentle, low muscle. Life-sim arms are smooth, not an anatomy cast.
-    radius += 0.0042 * gauss(u, -0.30, 0.12) * ang_gauss(theta, 0.15, 0.72)
-    radius += 0.0036 * gauss(u, -0.32, 0.13) * ang_gauss(theta, math.pi, 0.82)
-    radius += 0.0048 * gauss(u, 0.22, 0.13) * ang_gauss(theta, -0.72, 0.55)
-    radius += 0.0032 * gauss(u, 0.20, 0.12) * ang_gauss(theta, 1.15, 0.50)
-    # A quiet ulna line leaving the olecranon along the back of the forearm.
-    if u > 0.04:
-        fade = clamp((u - 0.04) / 0.12, 0.0, 1.0) * (1.0 - clamp((u - 0.42) / 0.2, 0.0, 1.0))
-        radius += 0.0026 * fade * ang_gauss(theta, math.pi * 0.96, 0.26)
-    radius += 0.0005 * math.sin(theta * 2.0 + u * 5.0) * math.sin((u + 0.4) * math.pi)
-    return max(0.018, radius)
+    # Deltoid: the shoulder, wider to the outside and a little forward.
+    radius += 0.016 * gauss(s, -0.23, 0.04) * ang_gauss(theta, math.pi * 0.5, 0.75)
+    radius += 0.008 * gauss(s, -0.21, 0.035) * ang_gauss(theta, 0.25, 0.6)
+    # Quiet upper-arm volume. Life-sim arms stay smooth.
+    radius += 0.004 * gauss(s, -0.12, 0.05) * ang_gauss(theta, 0.15, 0.7)
+    radius += 0.0035 * gauss(s, -0.13, 0.055) * ang_gauss(theta, math.pi, 0.8)
+    # Elbow. A round point on the back, wider condyles, a shallow front hollow.
+    # The arm is hanging, so the hollow is not a deep bent-arm crease.
+    radius += 0.005 * gauss(s, 0.008, 0.035) * ang_gauss(theta, math.pi, 0.9)
+    radius += 0.012 * gauss(s, 0.012, 0.016) * ang_gauss(theta, math.pi, 0.42)
+    radius += 0.007 * gauss(s, 0.0, 0.014) * ang_gauss(theta, math.pi * 0.5, 0.32)
+    radius += 0.008 * gauss(s, 0.002, 0.015) * ang_gauss(theta, -math.pi * 0.5, 0.32)
+    radius -= 0.004 * gauss(s, -0.004, 0.016) * ang_gauss(theta, 0.0, 0.5)
+    # Forearm and the wrist bones at the end.
+    radius += 0.0045 * gauss(s, 0.09, 0.05) * ang_gauss(theta, -0.7, 0.55)
+    radius += 0.003 * gauss(s, 0.08, 0.05) * ang_gauss(theta, 1.15, 0.5)
+    if s > 0.03:
+        fade = clamp((s - 0.03) / 0.06, 0.0, 1.0) * (1.0 - clamp((s - 0.2) / 0.06, 0.0, 1.0))
+        radius += 0.0024 * fade * ang_gauss(theta, math.pi * 0.96, 0.24)
+    radius += 0.0022 * gauss(s, 0.245, 0.012) * ang_gauss(theta, math.pi * 0.5, 0.28)
+    radius += 0.0026 * gauss(s, 0.248, 0.012) * ang_gauss(theta, -math.pi * 0.55, 0.26)
+    return max(0.016, radius)
 
 
-def ring_point(
-    center: Vector,
-    anterior: Vector,
-    lateral: Vector,
-    radius: float,
-    theta: float,
-) -> Vector:
+def ring_point(center: Vector, anterior: Vector, lateral: Vector, radius: float, theta: float) -> Vector:
     return center + anterior * (math.cos(theta) * radius) + lateral * (math.sin(theta) * radius)
 
 
-def limb_points(lat_sign: float) -> tuple[list[list[Vector]], list[list[tuple[float, float]]], Vector, dict]:
-    """Rings from the proximal dome through the elbow to the distal dome."""
-    points, elbow_i = build_centerline(lat_sign)
+def arm_points() -> tuple[list[list[Vector]], list[list[tuple[float, float]]], tuple[Vector, Vector], dict]:
+    points, elbow_i = build_centerline()
     frames = transport_frames(points)
     count = len(points)
-    elbow_s = elbow_i / (count - 1)
     arc_len = [0.0]
     for i in range(1, count):
         arc_len.append(arc_len[-1] + (points[i] - points[i - 1]).length)
     total = arc_len[-1] or 1.0
-    elbow_u_samples = []
 
     rings: list[list[Vector]] = []
     uvs: list[list[tuple[float, float]]] = []
 
     def theta_of(j: int) -> float:
-        # Seam sits on the medial side, away from the crease and the point.
         return -math.pi * 0.5 + (2.0 * math.pi * j / RADIAL)
 
-    def frame_at(i: int, u: float) -> tuple[Vector, Vector, Vector]:
+    def frame_at(i: int, s: float) -> tuple[Vector, Vector, Vector]:
         tangent, anterior, binormal = frames[i]
-        lateral = -lat_sign * binormal
+        lateral = -binormal
         twist = 0.0
-        if u > 0.0:
-            t = clamp(u / 0.36, 0.0, 1.0)
+        if s > 0.0:
+            t = clamp(s / 0.18, 0.0, 1.0)
             t = t * t * (3.0 - 2.0 * t)
-            twist = lat_sign * math.radians(12.0) * t
-        if twist:
+            twist = math.radians(10.0) * t
             anterior = rotate_around(anterior, tangent, twist)
             lateral = rotate_around(lateral, tangent, twist)
         return tangent, anterior, lateral
@@ -237,61 +229,53 @@ def limb_points(lat_sign: float) -> tuple[list[list[Vector]], list[list[tuple[fl
         rings.append(coords)
         uvs.append([(j / RADIAL, v) for j in range(RADIAL)])
 
-    def add_section(center: Vector, anterior: Vector, lateral: Vector, u: float, v: float) -> None:
+    def dome_ring(end, outward, anterior, lateral, s: float, phi: float, axial: float) -> list[Vector]:
         coords = []
         for j in range(RADIAL):
             theta = theta_of(j)
-            coords.append(ring_point(center, anterior, lateral, section_radius(u, theta), theta))
-        add_coords(coords, v)
-
-    def dome_ring(end, outward, anterior, lateral, u: float, phi: float) -> list[Vector]:
-        """A short rounded bevel on the cut end. Not a ball, and not the elbow."""
-        coords = []
-        for j in range(RADIAL):
-            theta = theta_of(j)
-            radius = section_radius(u, theta)
+            radius = section_radius(s, theta)
             coords.append(
                 end
-                + outward * (CAP_AXIAL * math.cos(phi))
+                + outward * (axial * math.cos(phi))
                 + anterior * (radius * math.sin(phi) * math.cos(theta))
                 + lateral * (radius * math.sin(phi) * math.sin(theta))
             )
         return coords
 
-    # Proximal dome, then the limb, then the distal dome. The dome is only the
-    # rounded cut end of the limb, not an elbow cap.
-    t0, a0, l0 = frame_at(0, -0.5)
+    s_top = arc_len[0] - arc_len[elbow_i]
+    t0, a0, l0 = frame_at(0, s_top)
     outward0 = -t0
-    u_prox = (arc_len[0] - arc_len[elbow_i]) / total
     for k in range(1, CAP_STEPS):
         phi = math.pi * 0.5 * (k / CAP_STEPS)
-        add_coords(dome_ring(points[0], outward0, a0, l0, u_prox, phi), 0.03 * k / CAP_STEPS)
+        add_coords(dome_ring(points[0], outward0, a0, l0, s_top, phi, SHOULDER_AXIAL), 0.02 * k / CAP_STEPS)
 
+    samples = []
     for i in range(count):
-        u = (arc_len[i] - arc_len[elbow_i]) / total
-        elbow_u_samples.append(u)
-        _tangent, anterior, lateral = frame_at(i, u)
-        add_section(points[i], anterior, lateral, u, 0.08 + 0.84 * (arc_len[i] / total))
+        s = arc_len[i] - arc_len[elbow_i]
+        samples.append(s)
+        _tangent, anterior, lateral = frame_at(i, s)
+        coords = []
+        for j in range(RADIAL):
+            theta = theta_of(j)
+            coords.append(ring_point(points[i], anterior, lateral, section_radius(s, theta), theta))
+        add_coords(coords, 0.06 + 0.88 * (arc_len[i] / total))
 
-    u_dist = elbow_u_samples[-1]
-    t1, a1, l1 = frame_at(count - 1, u_dist)
+    s_wrist = samples[-1]
+    t1, a1, l1 = frame_at(count - 1, s_wrist)
     for k in range(1, CAP_STEPS):
         phi = math.pi * 0.5 * (1.0 - k / CAP_STEPS)
-        add_coords(dome_ring(points[-1], t1, a1, l1, u_dist, phi), 0.94 + 0.05 * k / CAP_STEPS)
+        add_coords(dome_ring(points[-1], t1, a1, l1, s_wrist, phi, WRIST_AXIAL), 0.95 + 0.04 * k / CAP_STEPS)
 
     stats = {
-        "elbow_index": elbow_i,
         "flex_deg": math.degrees(frames[0][0].angle(frames[-1][0])),
         "length": total,
-        "elbow_u": 0.0,
+        "elbow_along": arc_len[elbow_i] / total,
         "anterior_at_elbow": frames[elbow_i][1].copy(),
-        "tangent_at_elbow": frames[elbow_i][0].copy(),
-        "u_prox": u_prox,
-        "u_dist": u_dist,
+        "s_top": s_top,
+        "s_wrist": s_wrist,
     }
-    pole_prox = points[0] + outward0 * CAP_AXIAL
-    pole_dist = points[-1] + t1 * CAP_AXIAL
-    return rings, uvs, (pole_prox, pole_dist), stats
+    poles = (points[0] + outward0 * SHOULDER_AXIAL, points[-1] + t1 * WRIST_AXIAL)
+    return rings, uvs, poles, stats
 
 
 def mesh_from_rings(name: str, rings, uvs, poles) -> bpy.types.Object:
@@ -312,8 +296,7 @@ def mesh_from_rings(name: str, rings, uvs, poles) -> bpy.types.Object:
         for j in range(n):
             j2 = (j + 1) % n
             face = bm.faces.new((a[j], a[j2], b[j2], b[j]))
-            loops = list(face.loops)
-            for loop, vert in zip(loops, (a[j], a[j2], b[j2], b[j])):
+            for loop, vert in zip(loops := list(face.loops), (a[j], a[j2], b[j2], b[j])):
                 loop[uv_layer].uv = vert_uv[vert]
 
     for i in range(len(grid) - 1):
@@ -333,9 +316,6 @@ def mesh_from_rings(name: str, rings, uvs, poles) -> bpy.types.Object:
         for loop in face.loops:
             loop[uv_layer].uv = vert_uv[loop.vert]
 
-    loose = [v for v in bm.verts if not v.link_faces]
-    if loose:
-        bmesh.ops.delete(bm, geom=loose, context="VERTS")
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     non_manifold = [e for e in bm.edges if not e.is_manifold]
     if non_manifold:
@@ -347,17 +327,16 @@ def mesh_from_rings(name: str, rings, uvs, poles) -> bpy.types.Object:
     mesh.validate(clean_customdata=False)
     for poly in mesh.polygons:
         poly.use_smooth = True
-    obj = bpy.data.objects.new(name, mesh)
-    return obj
+    return bpy.data.objects.new(name, mesh)
 
 
 def mark(obj: bpy.types.Object, kind: str) -> None:
     obj["hearth_status"] = "stylized"
     obj["hearth_kind"] = kind
     obj["hearth_part"] = "elbows"
-    obj["hearth_construction"] = "continuous-limb"
+    obj["hearth_construction"] = "full-arm"
     obj["hearth_note"] = (
-        "Original Hearth elbow sculpted into one continuous limb. "
+        "Original Hearth elbow in the middle of one full arm, shoulder to wrist, hanging down. "
         "Not a separate cap, and not an imported asset."
     )
 
@@ -366,8 +345,6 @@ def skin_material() -> bpy.types.Material:
     mat = bpy.data.materials.new("Skin")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    # Warm medium skin, close to the bare arms in the life-sim reference.
-    # #e0a882, the Hearth skin tone. Soft, not waxy.
     bsdf.inputs["Base Color"].default_value = (0.878, 0.659, 0.510, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.56
     bsdf.inputs["Metallic"].default_value = 0.0
@@ -392,39 +369,28 @@ def link(obj: bpy.types.Object) -> bpy.types.Object:
     return obj
 
 
-def build_limbs() -> tuple[bpy.types.Object, dict]:
+def build_arm() -> tuple[bpy.types.Object, dict]:
     root = bpy.data.objects.new("elbows", None)
     root.empty_display_type = "PLAIN_AXES"
-    root.empty_display_size = 0.06
+    root.empty_display_size = 0.08
     mark(root, "character")
     link(root)
 
-    mat = skin_material()
-    reports = {}
-    for side, lat_sign, x in (("l", -1.0, -0.17), ("r", 1.0, 0.17)):
-        rings, uvs, poles, stats = limb_points(lat_sign)
-        name = f"limb_{side}"
-        obj = mesh_from_rings(name, rings, uvs, poles)
-        obj.location = (x, 0.0, 0.0)
-        obj.data.materials.append(mat)
-        mark(obj, "body")
-        obj.parent = root
-        link(obj)
-        reports[side] = stats
-        local = [Vector(v.co) for v in obj.data.vertices]
-        near = [p for p in local if abs(p.z) < 0.03]
-        front = min(near, key=lambda p: p.y)
-        back = max(near, key=lambda p: p.y)
-        print(
-            f"  profile y front={front.y:.3f} back={back.y:.3f} span={back.y - front.y:.3f} "
-            f"r_post={section_radius(0.018, math.pi):.3f} r_ant={section_radius(-0.006, 0.0):.3f}"
-        )
-        print(
-            f"{name} flex={stats['flex_deg']:.1f}deg length={stats['length']:.3f}m "
-            f"verts={len(obj.data.vertices)} polys={len(obj.data.polygons)} "
-            f"anterior={tuple(round(c, 3) for c in stats['anterior_at_elbow'])}"
-        )
-    return root, reports
+    rings, uvs, poles, stats = arm_points()
+    arm = mesh_from_rings("arm", rings, uvs, poles)
+    arm.data.materials.append(skin_material())
+    mark(arm, "body")
+    arm.parent = root
+    link(arm)
+    zs = [v.co.z for v in arm.data.vertices]
+    print(
+        f"arm flex={stats['flex_deg']:.1f}deg length={stats['length']:.3f}m "
+        f"elbow_at={stats['elbow_along']:.2f} "
+        f"z={min(zs):.3f}..{max(zs):.3f} "
+        f"verts={len(arm.data.vertices)} polys={len(arm.data.polygons)} "
+        f"anterior={tuple(round(c, 3) for c in stats['anterior_at_elbow'])}"
+    )
+    return root, stats
 
 
 def bounds_of(root: bpy.types.Object) -> tuple[Vector, Vector]:
@@ -450,7 +416,6 @@ def look_at(obj: bpy.types.Object, target: Vector) -> None:
 
 
 def frame_camera(cam: bpy.types.Object, root: bpy.types.Object, view_dir: Vector) -> Vector:
-    """Place the camera so both limbs sit fully in frame, with a margin."""
     bpy.context.view_layer.update()
     corners = []
     for obj in root.children_recursive:
@@ -467,7 +432,7 @@ def frame_camera(cam: bpy.types.Object, root: bpy.types.Object, view_dir: Vector
     fov_v = 2.0 * math.atan(math.tan(fov_h * 0.5) / aspect)
     view_dir = view_dir.normalized()
     chosen = None
-    for dist in (0.35, 0.45, 0.55, 0.7, 0.85, 1.05, 1.25, 1.5, 1.8, 2.2):
+    for dist in (0.45, 0.6, 0.75, 0.9, 1.05, 1.25, 1.45, 1.7, 2.0, 2.4):
         cam.location = center + view_dir * dist
         look_at(cam, center)
         bpy.context.view_layer.update()
@@ -478,8 +443,8 @@ def frame_camera(cam: bpy.types.Object, root: bpy.types.Object, view_dir: Vector
             if local.z > -0.05:
                 fits = False
                 break
-            limit_x = abs(local.z) * math.tan(fov_h * 0.5) * 0.93
-            limit_y = abs(local.z) * math.tan(fov_v * 0.5) * 0.93
+            limit_x = abs(local.z) * math.tan(fov_h * 0.5) * 0.9
+            limit_y = abs(local.z) * math.tan(fov_v * 0.5) * 0.9
             if abs(local.x) > limit_x or abs(local.y) > limit_y:
                 fits = False
                 break
@@ -487,9 +452,9 @@ def frame_camera(cam: bpy.types.Object, root: bpy.types.Object, view_dir: Vector
             chosen = dist
             break
     if chosen is None:
-        cam.location = center + view_dir * 2.2
+        cam.location = center + view_dir * 2.4
         look_at(cam, center)
-        chosen = 2.2
+        chosen = 2.4
     print(f"camera dist={chosen:.2f} center={tuple(round(c, 3) for c in center)}")
     return center
 
@@ -513,34 +478,32 @@ def studio(root: bpy.types.Object, preview: bool) -> bpy.types.Object:
     print("bounds", tuple(round(v, 3) for v in lows), tuple(round(v, 3) for v in highs))
 
     cam_data = bpy.data.cameras.new("camera")
-    cam_data.lens = 75
+    cam_data.lens = 80
     cam_data.sensor_width = 36
+    cam_data.sensor_fit = "HORIZONTAL"
     cam = bpy.data.objects.new("camera", cam_data)
-    scene.render.resolution_x = 1280 if preview or FAST else 1600
-    scene.render.resolution_y = 960 if preview or FAST else 1200
+    scene.render.resolution_x = 960 if preview or FAST else 1200
+    scene.render.resolution_y = 1280 if preview or FAST else 1680
     scene.render.resolution_percentage = 100
-    # Side-front, so the olecranon sits on the silhouette and the crook still shows.
-    view = Vector((1.2, -0.82, 0.3)).normalized()
+    # Level with the hanging arm, from the side and a little in front.
+    view = Vector((1.05, -0.78, 0.04)).normalized()
     link(cam)
     center = frame_camera(cam, root, view)
     scene.camera = cam
 
-    world = bpy.data.worlds.new("studio") if scene.world is None else scene.world
+    world = scene.world or bpy.data.worlds.new("studio")
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
     bg.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
     bg.inputs["Strength"].default_value = 1.0
-
-    # The white world is the fill, as in the reference photo. A soft key and a
-    # small rim keep the crease and the olecranon from going flat.
-    add_light("key", center + Vector((-0.55, -0.9, 0.75)), 16, 1.5, (1.0, 0.97, 0.93), center)
-    add_light("rim", center + Vector((-0.05, 0.95, 0.18)), 42, 0.6, (1.0, 0.97, 0.94), center)
+    add_light("key", center + Vector((-0.4, -0.75, 0.4)), 14, 1.2, (1.0, 0.97, 0.93), center)
+    add_light("rim", center + Vector((0.12, 0.85, 0.02)), 32, 0.5, (1.0, 0.97, 0.94), center)
 
     scene.render.film_transparent = False
+    scene.render.image_settings.color_mode = "RGB"
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 0.0
-
     if preview:
         scene.render.engine = "BLENDER_WORKBENCH"
         shading = scene.display.shading
@@ -550,7 +513,7 @@ def studio(root: bpy.types.Object, preview: bool) -> bpy.types.Object:
     else:
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
-        scene.cycles.samples = 32 if FAST else 96
+        scene.cycles.samples = 28 if FAST else 80
         scene.cycles.use_denoising = True
         scene.cycles.caustics_reflective = False
         scene.cycles.caustics_refractive = False
@@ -582,30 +545,28 @@ def export_glb(root: bpy.types.Object) -> None:
     )
 
 
-def assert_part(root: bpy.types.Object, reports: dict) -> None:
+def assert_part(root: bpy.types.Object, stats: dict) -> None:
     names = [obj.name for obj in bpy.data.objects if obj.type == "MESH"]
     if any("cap" in name.lower() for name in names):
         raise RuntimeError(f"elbow cap mesh was created: {names}")
-    if set(names) != {"limb_l", "limb_r"}:
-        raise RuntimeError(f"expected two continuous limbs, found {names}")
+    if names != ["arm"]:
+        raise RuntimeError(f"expected one full arm, found {names}")
     polys = sum(len(obj.data.polygons) for obj in root.children_recursive if obj.type == "MESH")
     if polys < 30000:
         raise RuntimeError(f"expected a high-poly sculpt, found {polys} polygons")
-    for side, stats in reports.items():
-        if stats["length"] < 0.16:
-            raise RuntimeError(f"limb_{side} is {stats['length']:.3f}m, too short to be a limb")
-        if not (25.0 <= stats["flex_deg"] <= 70.0):
-            raise RuntimeError(f"limb_{side} flexion {stats['flex_deg']:.1f} is outside a relaxed bend")
-        anterior = stats["anterior_at_elbow"]
-        if anterior.y > -0.2 and anterior.z < 0.2:
-            raise RuntimeError(f"elbow anterior drifted off the inside of the bend: {anterior}")
+    if stats["length"] < 0.42:
+        raise RuntimeError(f"arm is {stats['length']:.3f}m, shorter than shoulder to wrist")
+    if not (6.0 <= stats["flex_deg"] <= 24.0):
+        raise RuntimeError(f"arm flexion {stats['flex_deg']:.1f} is not a hanging arm")
+    if not (0.40 <= stats["elbow_along"] <= 0.60):
+        raise RuntimeError(f"elbow is at {stats['elbow_along']:.2f} of the arm, not the middle")
     print(f"polys={polys} meshes={names}")
 
 
 def main() -> None:
     fresh()
-    root, reports = build_limbs()
-    assert_part(root, reports)
+    root, stats = build_arm()
+    assert_part(root, stats)
     cam = studio(root, PREVIEW)
     png = "/tmp/elbows-preview.png" if PREVIEW else "/tmp/elbows-beauty.png" if FAST else PNG_PATH
     os.makedirs(os.path.dirname(png), exist_ok=True)
@@ -614,18 +575,14 @@ def main() -> None:
     bpy.ops.render.render(write_still=True)
     print("wrote", png)
     if PREVIEW:
-        right = bpy.data.objects["limb_r"]
-        left = bpy.data.objects["limb_l"]
-        left.hide_render = True
-        target = Vector((right.location.x, -0.02, 0.0))
+        target = Vector((0.0, -0.01, 0.0))
         cam.data.type = "ORTHO"
-        cam.data.ortho_scale = 0.34
-        cam.location = target + Vector((1.2, 0.0, 0.0))
+        cam.data.ortho_scale = 0.62
+        cam.location = target + Vector((1.4, 0.0, 0.0))
         look_at(cam, target)
         scene.render.filepath = "/tmp/elbows-side.png"
         bpy.ops.render.render(write_still=True)
         print("wrote /tmp/elbows-side.png")
-        left.hide_render = False
     if not PREVIEW and not FAST:
         export_glb(root)
         print("wrote", GLB_PATH)
