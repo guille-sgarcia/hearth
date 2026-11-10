@@ -30,3 +30,13 @@ That runs Blender in the background and writes the `.blend` sources plus `public
 - [Vertical slice](docs/vertical-slice.md)
 - [Risks](docs/risks.md)
 - [Status](docs/status.md)
+
+## Also in this tree
+
+The app you run is this neighborhood. These modules stay beside it:
+
+- `src/economy` — household wages, rent, and spending (`npm run test:economy`)
+- `relationships/` — city-wide relationship graph (`npm test` in that directory)
+- `character-mind/` — needs, schedules, and decisions (`npm test` in that directory)
+- `src/building` — walls, floors, doors, windows, stairs, and furniture (`npm run test:building`)
+- `build/` — desktop packaging for Apple Silicon and Windows ([build/README.md](build/README.md))

@@ -5,3 +5,8 @@ dist/
 .vite/
 *.blend1
 __pycache__/
+preview/building/app.js
+src/building/assets/layout.json
+build/node_modules/
+build/renderer/
+build/out/
