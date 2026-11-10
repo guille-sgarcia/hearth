@@ -628,31 +628,40 @@ def _profile_points(keys, angle, y0=-0.02, lift=0.01):
 
 
 def _shirt_collar(bm) -> None:
-    """A neck band. The points are separate closed wedges so they stay on the chest."""
+    """A neck stand. The points are a separate folded leaf on the chest."""
     stand = [
-        (0.305, 0.092, 0.08, 0.012),
-        (0.345, 0.108, 0.092, 0.014),
-        (0.358, 0.09, 0.078, 0.01),
+        (0.30, 0.086, 0.074, 0.012),
+        (0.342, 0.102, 0.088, 0.014),
+        (0.366, 0.09, 0.076, 0.01),
     ]
-    _stitch(bm, [_oval_ring(bm, z, rx, ry, -0.02, front, 28) for z, rx, ry, front in stand])
+    _stitch(bm, [_oval_ring(bm, z, rx, ry, -0.02, front, 32) for z, rx, ry, front in stand])
 
 
 def _collar_point(bm, sign) -> None:
-    tip = (sign * 0.042, -0.195, 0.2)
-    inner = (sign * 0.01, -0.14, 0.33)
-    outer = (sign * 0.09, -0.145, 0.325)
-    thickness = 0.014
-
-    def vert(point, dy):
-        return bm.verts.new((point[0], point[1] + dy, point[2]))
-
-    front = [vert(tip, 0), vert(inner, 0), vert(outer, 0)]
-    back = [vert(tip, thickness), vert(inner, thickness), vert(outer, thickness)]
-    bm.faces.new((front[0], front[1], front[2]))
-    bm.faces.new((back[2], back[1], back[0]))
-    bm.faces.new((front[0], back[0], back[1], front[1]))
-    bm.faces.new((front[0], front[2], back[2], back[0]))
-    bm.faces.new((front[1], back[1], back[2], front[2]))
+    """One side of a point collar: wide at the shoulder, tip on the chest, open V at the center."""
+    leaf = [
+        (sign * 0.02, -0.16, 0.36),
+        (sign * 0.022, -0.19, 0.22),
+        (sign * 0.05, -0.21, 0.11),
+        (sign * 0.108, -0.18, 0.22),
+        (sign * 0.132, -0.145, 0.32),
+    ]
+    thickness = 0.02
+    front = [bm.verts.new(point) for point in leaf]
+    back = [bm.verts.new((point[0], point[1] + thickness, point[2])) for point in leaf]
+    if sign > 0:
+        bm.faces.new(tuple(reversed(front)))
+        bm.faces.new(tuple(back))
+    else:
+        bm.faces.new(tuple(front))
+        bm.faces.new(tuple(reversed(back)))
+    count = len(leaf)
+    for index in range(count):
+        nxt = (index + 1) % count
+        if sign > 0:
+            bm.faces.new((front[index], front[nxt], back[nxt], back[index]))
+        else:
+            bm.faces.new((front[index], back[index], back[nxt], front[nxt]))
 
 
 def _loft_y(bm, sections, segments=18) -> None:
@@ -667,59 +676,118 @@ def _loft_y(bm, sections, segments=18) -> None:
     _stitch(bm, rings)
 
 
+def _arch(bm, sections, segments=14) -> None:
+    """A thick open arch over the foot. sections are (y, z, rx, height). The ankle stays open."""
+    def sheet(scale, lift):
+        rings = []
+        for y, z, rx, height in sections:
+            ring = []
+            for i in range(segments + 1):
+                ang = math.pi * i / segments
+                ring.append(bm.verts.new((-math.cos(ang) * rx * scale, y, z + lift + math.sin(ang) * height * scale)))
+            rings.append(ring)
+        return rings
+
+    outer, inner = sheet(1.0, 0.0), sheet(0.9, 0.003)
+    span = len(outer) - 1
+    for row in range(span):
+        for i in range(segments):
+            bm.faces.new((outer[row][i], outer[row][i + 1], outer[row + 1][i + 1], outer[row + 1][i]))
+            bm.faces.new((inner[row][i + 1], inner[row][i], inner[row + 1][i], inner[row + 1][i + 1]))
+    for edge, rings in ((0, (outer, inner)), (-1, (outer, inner))):
+        left, right = rings
+        for i in range(segments):
+            if edge == 0:
+                bm.faces.new((left[edge][i], right[edge][i], right[edge][i + 1], left[edge][i + 1]))
+            else:
+                bm.faces.new((left[edge][i + 1], right[edge][i + 1], right[edge][i], left[edge][i]))
+    for side in (0, segments):
+        for row in range(span):
+            bm.faces.new((outer[row][side], inner[row][side], inner[row + 1][side], outer[row + 1][side]))
+
+
 def _oxford(bm, heel) -> None:
-    """Sole, heel, and a vamp that rises into a heel counter. Not a stack of boxes."""
+    """A sole that sticks out, an open ankle, and a heel. Reads as a shoe from the front."""
     _loft_y(
         bm,
         [
-            (0.09, 0.0, 0.048, 0.012),
-            (0.04, 0.004, 0.07, 0.014),
-            (-0.05, 0.006, 0.078, 0.015),
-            (-0.12, 0.008, 0.062, 0.013),
-            (-0.165, 0.01, 0.032, 0.01),
+            (0.09, 0.01, 0.048, 0.009),
+            (0.0, 0.008, 0.066, 0.009),
+            (-0.1, 0.01, 0.082, 0.01),
+            (-0.18, 0.012, 0.058, 0.008),
+            (-0.26, 0.014, 0.022, 0.007),
         ],
-        16,
+        24,
     )
-    _loft_y(
+    _arch(
         bm,
         [
-            (0.07, 0.055, 0.055, 0.048),
-            (0.01, 0.048, 0.06, 0.036),
-            (-0.06, 0.04, 0.062, 0.026),
-            (-0.12, 0.034, 0.05, 0.018),
-            (-0.155, 0.03, 0.026, 0.012),
+            (-0.2, 0.016, 0.03, 0.014),
+            (-0.1, 0.016, 0.052, 0.026),
+            (-0.03, 0.018, 0.044, 0.032),
         ],
-        16,
     )
-    put_box(bm, 0.055, 0.06, max(heel, 0.03), (0, 0.06, -heel * 0.35))
+    _arch(
+        bm,
+        [
+            (0.04, 0.016, 0.04, 0.036),
+            (0.07, 0.016, 0.046, 0.078),
+            (0.095, 0.016, 0.038, 0.05),
+        ],
+    )
+    put_box(bm, 0.014, 0.06, 0.008, (0, -0.07, 0.048))
+    put_box(bm, 0.036, 0.048, max(heel, 0.032) + 0.014, (0, 0.06, -0.002))
 
 
 def _pump(bm) -> None:
     _loft_y(
         bm,
         [
-            (0.08, 0.012, 0.042, 0.01),
-            (0.0, 0.02, 0.062, 0.012),
-            (-0.09, 0.028, 0.055, 0.012),
-            (-0.15, 0.032, 0.022, 0.008),
+            (0.06, 0.012, 0.04, 0.008),
+            (-0.04, 0.01, 0.055, 0.008),
+            (-0.14, 0.012, 0.042, 0.007),
+            (-0.22, 0.014, 0.016, 0.006),
         ],
-        16,
+        22,
     )
-    _loft_y(
+    _arch(
         bm,
         [
-            (0.06, 0.05, 0.046, 0.028),
-            (-0.02, 0.042, 0.05, 0.018),
-            (-0.1, 0.036, 0.04, 0.012),
-            (-0.145, 0.034, 0.018, 0.008),
+            (-0.16, 0.016, 0.024, 0.012),
+            (-0.06, 0.016, 0.042, 0.022),
+            (0.0, 0.016, 0.038, 0.02),
         ],
-        16,
     )
-    put_box(bm, 0.04, 0.045, 0.07, (0, 0.055, -0.01))
+    put_box(bm, 0.03, 0.038, 0.072, (0, 0.055, 0.012))
 
 
-def _oval_tube(bm, stations, segments=28) -> None:
-    """stations are (z, rx, ry, y_shift). Wider at the hip, narrower at the ankle, crease in front."""
+def _seat(bm, segments=40) -> None:
+    """A clean hip: narrow waist, wider seat, fuller in the back, fly on the front."""
+    stations = [
+        (0.05, 0.155, 0.118, 0.14),
+        (-0.01, 0.2, 0.128, 0.19),
+        (-0.07, 0.245, 0.136, 0.23),
+        (-0.13, 0.2, 0.115, 0.17),
+        (-0.18, 0.155, 0.09, 0.13),
+    ]
+    rings = []
+    for z, rx, ry_front, ry_back in stations:
+        ring = []
+        for i in range(segments):
+            angle = math.tau * i / segments
+            ca, sa = math.cos(angle), math.sin(angle)
+            blend = sa * 0.5 + 0.5
+            blend = blend * blend * (3.0 - 2.0 * blend)
+            ry = ry_front + (ry_back - ry_front) * blend
+            cheek = 0.016 * max(sa, 0.0) ** 2 * max(0.0, 1.0 - ((abs(ca) - 0.4) / 0.42) ** 2)
+            ring.append(bm.verts.new((ca * rx, sa * ry + cheek, z)))
+        rings.append(ring)
+    _stitch(bm, rings)
+    put_box(bm, 0.012, 0.014, 0.12, (0, -0.162, -0.04))
+
+
+def _oval_tube(bm, stations, segments=28, inner=0.0) -> None:
+    """stations are (z, rx, ry, y_shift). inner pinches the inseam so the crotch reads."""
     rings = []
     for z, rx, ry, y_shift in stations:
         ring = []
@@ -727,7 +795,10 @@ def _oval_tube(bm, stations, segments=28) -> None:
             angle = math.tau * i / segments
             ca, sa = math.cos(angle), math.sin(angle)
             crease = max(0.0, -sa - 0.72) / 0.28
-            ring.append(bm.verts.new((ca * rx, sa * ry + y_shift - crease * 0.008, z)))
+            x = ca * rx
+            if inner and inner * x < 0.0:
+                x *= 0.62
+            ring.append(bm.verts.new((x, sa * ry + y_shift - crease * 0.008, z)))
         rings.append(ring)
     _stitch(bm, rings)
 
@@ -885,21 +956,20 @@ def build_person() -> None:
         "tunic": {"upper": (0.064, 0.2, 0.102, 1.02), "fore": None, "cuff": 0.026},
     }
     thigh = [
-        (0.1, 0.155, 0.132, 0.018),
-        (0.02, 0.142, 0.12, 0.012),
-        (-0.14, 0.118, 0.108, 0.004),
-        (-0.3, 0.104, 0.096, 0.0),
-        (-0.44, 0.092, 0.086, 0.0),
+        (0.0, 0.108, 0.1, 0.0),
+        (-0.14, 0.098, 0.09, 0.0),
+        (-0.3, 0.092, 0.086, 0.0),
+        (-0.5, 0.09, 0.084, 0.0),
     ]
     shin_pant = [
-        (0.06, 0.1, 0.092, 0.0),
-        (-0.14, 0.082, 0.076, 0.0),
-        (-0.26, 0.068, 0.064, 0.0),
+        (0.14, 0.108, 0.1, 0.0),
+        (-0.1, 0.082, 0.076, 0.0),
+        (-0.26, 0.07, 0.064, 0.0),
     ]
     cuff_pant = [
-        (-0.24, 0.078, 0.072, 0.0),
+        (-0.22, 0.078, 0.072, 0.0),
         (-0.3, 0.09, 0.082, 0.0),
-        (-0.32, 0.07, 0.064, 0.0),
+        (-0.34, 0.07, 0.064, 0.0),
     ]
     skirt = [
         (0.07, 0.162, 0.132, 0.02),
@@ -1073,16 +1143,8 @@ def build_person() -> None:
                 f"clothes_{style}_waist",
                 hips,
                 bottom,
-                lambda bm: _body_shell(
-                    bm,
-                    [(0.09, 0.162, 0.132, 0.012), (0.02, 0.2, 0.162, 0.028), (-0.08, 0.21, 0.15, 0.016)],
-                    segments=32,
-                    cuts=2,
-                    hem=False,
-                    neck=False,
-                ),
+                _seat,
                 style,
-                "flat",
             )
             for side, (leg, shin) in limbs.items():
                 cloth(
@@ -1163,7 +1225,8 @@ def build_person() -> None:
                 "flat",
                 outward=False,
             )
-            shoe.location = (0, -0.05, -0.4)
+            shoe.location = (0, -0.02, -0.4)
+            shoe.rotation_euler.z = 0.38 if side == "r" else -0.38
 
     def arm(side, x):
         upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.26, 0.045, skin, 0.03 if side == "r" else -0.03)
