@@ -1,7 +1,7 @@
-import { findBond, requirePerson, requirePlace } from './city.ts'
+import { findBond, findPerson, requirePerson, requirePlace } from './city.ts'
 import { influenceOn } from './behavior.ts'
 import { CityRelationshipError } from './errors.ts'
-import { latestRomanceMemory, romanticWith } from './romance.ts'
+import { jealousOf, latestRomanceMemory, marriedWith, romanticWith } from './romance.ts'
 import { isSharedPlaceKind } from './types.ts'
 import type { CityRelationships, PlaceKind } from './types.ts'
 import { round2 } from './num.ts'
@@ -118,11 +118,24 @@ export interface HostedGathering {
   excluded: GatheringExclusion[]
 }
 
+export interface SharedHome {
+  a: string
+  b: string
+  placeId: string
+}
+
+export interface Jealousy {
+  personId: string
+  otherId: string
+}
+
 export interface NeighborhoodScene {
   visits: Visit[]
   avoidances: Avoidance[]
   romances: RomancePair[]
   partings: Parting[]
+  sharedHomes: SharedHome[]
+  jealousies: Jealousy[]
   gathering: HostedGathering | null
   presence: Presence[]
   seats: Seating[]
@@ -142,7 +155,13 @@ interface SitRead {
  */
 export function arrangeNeighborhood(city: CityRelationships, map: NeighborhoodMap): NeighborhoodScene {
   const people = validateMap(city, map)
-  const homes = new Map(map.homes.map((home) => [home.personId, home.placeId]))
+  const homes = new Map(
+    people.map((personId) => {
+      const listed = map.homes.find((home) => home.personId === personId)?.placeId
+      if (!listed) throw new CityRelationshipError('invalid-place', `${personId} has no home`)
+      return [personId, homePlace(city, map, personId, listed)] as const
+    }),
+  )
   const avoidances = people.flatMap((personId) =>
     people
       .filter((otherId) => otherId !== personId && influenceOn(city, personId, otherId).avoid)
@@ -204,7 +223,7 @@ export function arrangeNeighborhood(city: CityRelationships, map: NeighborhoodMa
       here,
       map.seats.filter((seat) => seat.placeId === place.id),
       (a, b) => readSit(city, a, b),
-      avoids,
+      (a, b) => avoids(a, b) || jealousOf(city, a, b),
     )
     for (const row of placed.seats) seats.push(row)
     together.push(...placed.together)
@@ -219,6 +238,8 @@ export function arrangeNeighborhood(city: CityRelationships, map: NeighborhoodMa
     avoidances: avoidances.sort((a, b) => a.personId.localeCompare(b.personId) || a.otherId.localeCompare(b.otherId)),
     romances: collectRomances(city, people, presence),
     partings: collectPartings(city, people),
+    sharedHomes: collectSharedHomes(city, people, presence),
+    jealousies: collectJealousies(city, people),
     gathering,
     presence: [...presence.values()].sort((a, b) => a.personId.localeCompare(b.personId)),
     seats: seats.sort((a, b) => a.placeId.localeCompare(b.placeId) || a.seatId.localeCompare(b.seatId)),
@@ -246,6 +267,12 @@ export function describeScene(scene: NeighborhoodScene, map: NeighborhoodMap): s
   }
   for (const parting of scene.partings) {
     lines.push(`${parting.actorId} ended the romance with ${parting.otherId}`)
+  }
+  for (const home of scene.sharedHomes) {
+    lines.push(`${home.a} lives with ${home.b} at ${placeName.get(home.placeId) ?? home.placeId}`)
+  }
+  for (const jealousy of scene.jealousies) {
+    lines.push(`${jealousy.personId} is jealous of ${jealousy.otherId}`)
   }
   if (scene.gathering && scene.gathering.guests.length > 0) {
     const names = scene.gathering.guests.map((guest) => guest.personId)
@@ -329,6 +356,16 @@ export function renderNeighborhoodSvg(scene: NeighborhoodScene, map: Neighborhoo
       `<text data-romance="${escapeXml(romance.a)} ${escapeXml(romance.b)}" x="24" y="${46 + index * 14}" font-family="Georgia, serif" font-size="11" fill="#8a3d55">${escapeXml(romance.a)} is romantic with ${escapeXml(romance.b)}</text>`,
     )
   })
+  scene.sharedHomes.forEach((home, index) => {
+    parts.push(
+      `<text data-lives="${escapeXml(home.a)} ${escapeXml(home.b)}" x="24" y="${64 + index * 14}" font-family="Georgia, serif" font-size="11" fill="#6a4a2a">${escapeXml(home.a)} lives with ${escapeXml(home.b)}</text>`,
+    )
+  })
+  scene.jealousies.forEach((jealousy, index) => {
+    parts.push(
+      `<text data-jealous="${escapeXml(jealousy.personId)} ${escapeXml(jealousy.otherId)}" x="220" y="${64 + index * 14}" font-family="Georgia, serif" font-size="11" fill="#8a3d32">${escapeXml(jealousy.personId)} is jealous of ${escapeXml(jealousy.otherId)}</text>`,
+    )
+  })
   scene.partings.forEach((parting, index) => {
     parts.push(
       `<text data-parting="${escapeXml(parting.actorId)} ${escapeXml(parting.otherId)}" x="24" y="${height - 32 - index * 14}" font-family="Georgia, serif" font-size="11" fill="#8a3d32">${escapeXml(parting.actorId)} ended the romance with ${escapeXml(parting.otherId)}</text>`,
@@ -354,6 +391,7 @@ function chooseVisits(
   for (const guestId of people) {
     for (const hostId of people) {
       if (guestId === hostId) continue
+      if (livingTogether(city, guestId, hostId)) continue
       if (avoids(guestId, hostId) || avoids(hostId, guestId)) continue
       const guestBond = findBond(city, guestId, hostId)
       const hostBond = findBond(city, hostId, guestId)
@@ -494,6 +532,66 @@ function collectRomances(city: CityRelationships, people: string[], presence: Ma
   return rows.sort((left, right) => left.a.localeCompare(right.a) || left.b.localeCompare(right.b))
 }
 
+function livingTogether(city: CityRelationships, a: string, b: string): boolean {
+  if (!marriedWith(city, a, b)) return false
+  const left = findPerson(city, a)
+  const right = findPerson(city, b)
+  return left !== undefined && right !== undefined && left.householdId === right.householdId
+}
+
+/** A married couple uses the residence of the household they moved into. */
+function homePlace(city: CityRelationships, map: NeighborhoodMap, personId: string, listed: string): string {
+  const person = requirePerson(city, personId)
+  const spouse = map.homes.some((home) => home.personId !== personId && livingTogether(city, personId, home.personId))
+  if (!spouse) return listed
+  const residence = city.places.find(
+    (place) =>
+      place.kind === 'residence' &&
+      place.householdId === person.householdId &&
+      map.places.some((item) => item.id === place.id),
+  )
+  return residence?.id ?? listed
+}
+
+function collectSharedHomes(city: CityRelationships, people: string[], presence: Map<string, Presence>): SharedHome[] {
+  const rows: SharedHome[] = []
+  for (let i = 0; i < people.length; i += 1) {
+    for (let j = i + 1; j < people.length; j += 1) {
+      const a = people[i]
+      const b = people[j]
+      if (!a || !b || !livingTogether(city, a, b)) continue
+      const left = presence.get(a)
+      const right = presence.get(b)
+      if (!left || !right || left.placeId !== right.placeId) continue
+      if (left.posture === 'visiting' || right.posture === 'visiting') continue
+      rows.push({ a, b, placeId: left.placeId })
+    }
+  }
+  return rows.sort((left, right) => left.a.localeCompare(right.a) || left.b.localeCompare(right.b))
+}
+
+function collectJealousies(city: CityRelationships, people: string[]): Jealousy[] {
+  const rows: Jealousy[] = []
+  for (let i = 0; i < people.length; i += 1) {
+    for (let j = i + 1; j < people.length; j += 1) {
+      const a = people[i]
+      const b = people[j]
+      if (!a || !b || !jealousOf(city, a, b)) continue
+      const memory = city.memories
+        .filter(
+          (entry) =>
+            entry.kind === 'jealousy' &&
+            ((entry.participantA === a && entry.participantB === b) || (entry.participantA === b && entry.participantB === a)),
+        )
+        .sort((left, right) => right.simSeconds - left.simSeconds || right.id.localeCompare(left.id))[0]
+      if (!memory) continue
+      const otherId = memory.actorId === a ? b : a
+      rows.push({ personId: memory.actorId, otherId })
+    }
+  }
+  return rows.sort((left, right) => left.personId.localeCompare(right.personId) || left.otherId.localeCompare(right.otherId))
+}
+
 function collectPartings(city: CityRelationships, people: string[]): Parting[] {
   const rows: Parting[] = []
   for (let i = 0; i < people.length; i += 1) {
@@ -525,7 +623,7 @@ function chooseGatherings(
     for (let j = i + 1; j < free.length; j += 1) {
       const a = free[i]
       const b = free[j]
-      if (!a || !b || avoids(a, b) || avoids(b, a)) continue
+      if (!a || !b || avoids(a, b) || avoids(b, a) || jealousOf(city, a, b) || livingTogether(city, a, b)) continue
       const left = readSit(city, a, b)
       const right = readSit(city, b, a)
       const score = Math.min(left.score, right.score)
@@ -713,6 +811,7 @@ function adjacentToAvoid(
 function readSit(city: CityRelationships, personId: string, otherId: string): SitRead {
   const view = influenceOn(city, personId, otherId)
   const bond = findBond(city, personId, otherId)
+  if (jealousOf(city, personId, otherId)) return { score: -1, reason: 'jealousy' }
   if (!view.met || view.avoid || !bond) return { score: -1, reason: view.avoid ? 'avoid' : 'unmet' }
   const weighted = [
     ['affection', bond.affection * 0.34],
