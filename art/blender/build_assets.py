@@ -520,28 +520,33 @@ def _shell(
     *,
     offset: float,
     thick: float = 0.015,
-    n_th: int = 14,
-    n_ph: int = 8,
+    n_th: int = 22,
+    n_ph: int = 10,
     hem_z: float | None = None,
-    hang_steps: int = 6,
+    hang_steps: int = 12,
     clear_front: bool = True,
     wave: float = 0.0,
-    ridge: float = 0.0035,
+    ridge: float = 0.0,
+    puff: float = 0.0,
+    nape: float = 0.0,
 ) -> None:
-    """A smooth solid clump. Front columns can stay on the hairline while the sides drop."""
+    """A smooth solid sheet. The back can swell, and the nape can hang longer than the sides."""
     thetas = [theta0 + (theta1 - theta0) * (j / (n_th - 1)) for j in range(n_th)]
     grid: list[list[tuple[mathutils.Vector, mathutils.Vector]]] = []
     for j, theta in enumerate(thetas):
         front = max(0.0, -math.cos(theta))
-        limit = min(phi1, 1.9 - 0.68 * front)
+        back = max(0.0, math.cos(theta))
+        limit = min(phi1, 1.9 - 0.62 * front)
         if limit <= phi0 + 0.04:
             continue
         column: list[tuple[mathutils.Vector, mathutils.Vector]] = []
         for i in range(n_ph):
             phi = phi0 + (limit - phi0) * (i / (n_ph - 1))
-            # Low ridges along the growth so the surface is not one featureless shell.
-            clump = ridge * math.cos((theta - theta0) * 5.0)
+            clump = ridge * math.cos((theta - theta0) * 4.0)
             point, normal = _on_scalp(theta, phi, offset + clump)
+            point += normal * (puff * (back ** 1.3) * min(1.0, phi / 0.9))
+            if wave:
+                point += normal * math.sin(theta * 2.2 + phi * 1.4) * wave * 0.22
             column.append((point, normal))
         if hem_z is not None:
             start, normal = column[-1]
@@ -551,20 +556,20 @@ def _shell(
                 radial = mathutils.Vector((0.0, 1.0, 0.0))
             radial.normalize()
             if clear_front:
-                fall = min(1.0, max(0.0, (0.7 - front) / 0.4))
+                fall = min(1.0, max(0.0, (0.72 - front) / 0.38))
             else:
                 fall = 1.0
-            target = start.z * (1.0 - fall) + hem_z * fall
+            target = hem_z - nape * back
+            target = start.z * (1.0 - fall) + target * fall
             reach = max(start.z - target, 0.0) / hang_steps
+            across = mathutils.Vector((-radial.y, radial.x, 0.0))
             for step in range(1, hang_steps + 1):
                 t = step / hang_steps
-                tuck = max(0.0, (t - 0.72) / 0.28) * 0.012 * fall
-                point = start + mathutils.Vector((0.0, 0.0, -reach * step)) + radial * (0.005 * step * fall - tuck)
-                if wave:
-                    # One S through the length. Zero at the root and at the hem, so the end stays blunt.
-                    sway = math.sin(t * math.pi) * math.sin(t * math.tau) * wave * fall
-                    tangent = mathutils.Vector((-radial.y, radial.x, 0.0))
-                    point += tangent * sway * 0.45 + radial * sway
+                tuck = max(0.0, (t - 0.74) / 0.26) * 0.01 * fall
+                sway = math.sin(t * math.pi) * math.sin(t * math.tau + theta) * wave * fall
+                point = start + mathutils.Vector((0.0, 0.0, -reach * step))
+                point += radial * (0.004 * step * fall + puff * 0.55 * back + sway - tuck)
+                point += across * sway * 0.28
                 column.append((point, radial))
         grid.append(column)
     if len(grid) < 2:
@@ -602,12 +607,14 @@ def _shell(
         quad(outer[0][j], inner[0][j], inner[0][j + 1], outer[0][j + 1])
         quad(outer[-1][j], outer[-1][j + 1], inner[-1][j + 1], inner[-1][j])
     bmesh.ops.recalc_face_normals(bm, faces=faces)
+    made = [vert for row in outer for vert in row] + [vert for row in inner for vert in row]
+    bmesh.ops.smooth_vert(bm, verts=made, factor=0.18, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 
 
 def _torus(bm, center, major: float, minor: float, rot) -> None:
-    """Wrapped ring. The section is round, so the bun is not a cone or a spike."""
-    major_seg = 20
-    minor_seg = 8
+    """Wrapped ring. A thick tube on a small loop reads as a bun, not a spike."""
+    major_seg = 24
+    minor_seg = 10
     turn = mathutils.Euler(rot, "XYZ").to_matrix()
     origin = mathutils.Vector(center)
     rings = []
@@ -629,107 +636,275 @@ def _torus(bm, center, major: float, minor: float, rot) -> None:
     bmesh.ops.recalc_face_normals(bm, faces=faces)
 
 
+def _resample(points: list[mathutils.Vector], count: int) -> list[mathutils.Vector]:
+    if len(points) < 2:
+        return points
+    lengths = [0.0]
+    for a, b in zip(points, points[1:]):
+        lengths.append(lengths[-1] + max((b - a).length, 1e-6))
+    total = lengths[-1]
+    out: list[mathutils.Vector] = []
+    seg = 0
+    steps = max(count, 2)
+    for i in range(steps):
+        dist = total * (i / (steps - 1))
+        while seg < len(points) - 2 and lengths[seg + 1] < dist:
+            seg += 1
+        span = lengths[seg + 1] - lengths[seg]
+        out.append(points[seg].lerp(points[seg + 1], (dist - lengths[seg]) / span))
+    return out
+
+
+def _ribbon_frames(pts: list[mathutils.Vector]):
+    tangents = []
+    normals = []
+    sides = []
+    prev_side = None
+    for i, point in enumerate(pts):
+        if i == 0:
+            tangent = pts[1] - pts[0]
+        elif i == len(pts) - 1:
+            tangent = pts[-1] - pts[-2]
+        else:
+            tangent = pts[i + 1] - pts[i - 1]
+        if tangent.length < 1e-8:
+            tangent = mathutils.Vector((0.0, 0.0, -1.0))
+        tangent.normalize()
+        outward = point - _CRANIUM
+        if outward.length < 1e-6:
+            outward = mathutils.Vector((0.0, 0.0, 1.0))
+        if prev_side is None:
+            normal = outward - tangent * outward.dot(tangent)
+            if normal.length < 1e-5:
+                normal = mathutils.Vector((0.0, -1.0, 0.0))
+            normal.normalize()
+            side = tangent.cross(normal)
+            if side.length < 1e-6:
+                side = mathutils.Vector((1.0, 0.0, 0.0))
+            side.normalize()
+            if side.cross(tangent).dot(outward) < 0.0:
+                side.negate()
+        else:
+            side = prev_side - tangent * prev_side.dot(tangent)
+            if side.length < 1e-5:
+                side = prev_side.copy()
+            side.normalize()
+        normal = side.cross(tangent).normalized()
+        prev_side = side
+        tangents.append(tangent)
+        normals.append(normal)
+        sides.append(side)
+    return tangents, normals, sides
+
+
+def _ribbon(bm, points, width: float, thick: float = 0.01, cols: int = 9) -> None:
+    """Solid lock. The end stays wide and only rounds off."""
+    raw = [mathutils.Vector(p) for p in points]
+    length = sum((b - a).length for a, b in zip(raw, raw[1:])) or 0.05
+    pts = _resample(raw, max(16, min(32, int(length / 0.01))))
+    tangents, normals, sides = _ribbon_frames(pts)
+    count = len(pts)
+    grid = []
+    for i, point in enumerate(pts):
+        t = i / (count - 1)
+        hem = 1.0 - 0.05 * max(0.0, (t - 0.88) / 0.12)
+        half = max(0.008, width * 0.5 * hem)
+        grow = min(1.0, t * 4.0)
+        forward = tangents[i] * thick * max(0.0, (t - 0.9) / 0.1) * 0.7
+        row = []
+        for j in range(cols):
+            u = -1.0 + 2.0 * j / (cols - 1)
+            arch = (1.0 - u * u) * thick * grow
+            row.append(point + sides[i] * (u * half) + normals[i] * arch + forward)
+        grid.append((row, normals[i]))
+    rows = len(grid)
+    outer = []
+    inner = []
+    made = []
+    for row, normal in grid:
+        outer.append([bm.verts.new(point + normal * (thick * 0.2)) for point in row])
+        inner.append([bm.verts.new(point - normal * (thick * 0.45)) for point in row])
+        made.extend(outer[-1])
+        made.extend(inner[-1])
+    faces = []
+
+    def quad(a, b, c, d):
+        faces.append(bm.faces.new((a, b, c, d)))
+
+    for i in range(rows - 1):
+        for j in range(cols - 1):
+            quad(outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j])
+            quad(inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1])
+        quad(outer[i][0], outer[i + 1][0], inner[i + 1][0], inner[i][0])
+        quad(outer[i][-1], inner[i][-1], inner[i + 1][-1], outer[i + 1][-1])
+    for j in range(cols - 1):
+        quad(outer[0][j], inner[0][j], inner[0][j + 1], outer[0][j + 1])
+        quad(outer[-1][j], outer[-1][j + 1], inner[-1][j + 1], inner[-1][j])
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    bmesh.ops.smooth_vert(bm, verts=made, factor=0.22, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+
+def _lerp_angle(a: float, b: float, t: float) -> float:
+    return a + ((b - a + math.pi) % math.tau - math.pi) * t
+
+
+def _flow(
+    theta0: float,
+    phi0: float,
+    theta1: float,
+    phi1: float,
+    hem_z: float | None,
+    offset: float,
+    *,
+    n_scalp: int = 8,
+    n_hang: int = 14,
+    wave: float = 0.0,
+    phase: float = 0.0,
+    tuck: float = 0.0,
+) -> list[mathutils.Vector]:
+    pts = []
+    for i in range(n_scalp):
+        t = i / (n_scalp - 1)
+        point, _normal = _on_scalp(_lerp_angle(theta0, theta1, t), phi0 + (phi1 - phi0) * t, offset * (0.4 + 0.6 * t))
+        pts.append(point)
+    if hem_z is None or pts[-1].z <= hem_z + 0.004:
+        return pts
+    start = pts[-1]
+    radial = start - _CRANIUM
+    radial.z = 0.0
+    if radial.length < 1e-5:
+        radial = mathutils.Vector((0.0, 1.0, 0.0))
+    radial.normalize()
+    across = mathutils.Vector((-radial.y, radial.x, 0.0))
+    reach = (start.z - hem_z) / n_hang
+    for step in range(1, n_hang + 1):
+        t = step / n_hang
+        sway = math.sin(t * math.tau + phase) * math.sin(t * math.pi) * wave
+        curl = max(0.0, (t - 0.8) / 0.2) * tuck
+        pts.append(start + mathutils.Vector((0.0, 0.0, -reach * step)) + radial * (0.005 * step + sway - curl) + across * sway * 0.4)
+    return pts
+
+
+def _add(bm, path, width: float, thick: float = 0.008) -> None:
+    if len(path) >= 3:
+        _ribbon(bm, path, width, thick)
+
+
+def _ang_diff(a: float, b: float) -> float:
+    return (a - b + math.pi) % math.tau - math.pi
+
+
+def _unified(bm, kind: str) -> None:
+    """One continuous sheet. The side part is a groove, and the crown stays closed."""
+    spec = {
+        "bob": dict(hem=-0.082, nape=0.03, puff=0.024, wave=0.0, tuck=0.016, hang=True),
+        "crop": dict(hem=-0.27, nape=0.04, puff=0.014, wave=0.0, tuck=0.0, hang=True),
+        "waves": dict(hem=-0.175, nape=0.02, puff=0.018, wave=0.032, tuck=0.0, hang=True),
+        "tie": dict(hem=0.0, nape=0.0, puff=0.012, wave=0.0, tuck=0.0, hang=False),
+    }[kind]
+    part = math.pi + 0.16
+    n_th, n_ph, n_hang = 72, 10, 16
+    thick = 0.013
+    grid: list[list[tuple[mathutils.Vector, mathutils.Vector]]] = []
+    for j in range(n_th):
+        theta = (j / n_th) * math.tau
+        front = max(0.0, -math.cos(theta))
+        back = max(0.0, math.cos(theta))
+        signed = _ang_diff(theta, part)
+        bang = kind != "tie" and -0.95 < signed < -0.04 and front > 0.35
+        temple = kind == "tie" and 0.75 < abs(_ang_diff(theta, math.pi)) < 1.15
+        phi_end = 1.08 + 0.62 * (1.0 - front)
+        if bang:
+            phi_end = 1.26
+        column: list[tuple[mathutils.Vector, mathutils.Vector]] = []
+        for i in range(n_ph):
+            phi = 0.12 + (phi_end - 0.12) * i / (n_ph - 1)
+            # Follow the skull. Extra volume belongs on the occiput, not as a point on the crown.
+            occiput = spec["puff"] * (back ** 1.6) * min(1.0, max(0.0, (phi - 0.45) / 0.5))
+            point, normal = _on_scalp(theta, phi, 0.014 + occiput)
+            gap = abs(signed)
+            if 1.0 < phi < 1.22 and gap < 0.08 and not bang:
+                point -= normal * ((1.0 - gap / 0.08) ** 2) * 0.007
+            column.append((point, normal))
+        do_hang = spec["hang"] and not bang and front < 0.78
+        if temple:
+            do_hang = True
+        if do_hang:
+            start, normal = column[-1]
+            radial = start - _CRANIUM
+            radial.z = 0.0
+            if radial.length < 1e-5:
+                radial = mathutils.Vector((0.0, 1.0, 0.0))
+            radial.normalize()
+            across = mathutils.Vector((-radial.y, radial.x, 0.0))
+            fall = 1.0 if temple else min(1.0, max(0.0, (0.85 - front) / 0.5))
+            target = (spec["hem"] - spec["nape"] * back) if not temple else -0.012
+            target = start.z * (1.0 - fall) + target * fall
+            reach = max(start.z - target, 0.0) / n_hang
+            for step in range(1, n_hang + 1):
+                t = step / n_hang
+                sway = math.sin(t * math.pi) * math.sin(t * math.tau + theta * 0.35) * spec["wave"] * fall
+                curl = max(0.0, (t - 0.68) / 0.32) * spec["tuck"] * fall
+                point = start + mathutils.Vector((0.0, 0.0, -reach * step))
+                point += radial * (0.007 * t * fall + sway - curl)
+                point += across * sway * 0.25
+                column.append((point, radial))
+        grid.append(column)
+    rows = max(len(column) for column in grid)
+    # Shorter columns (bangs, hairline) stay put. Pad by repeating the end so the sheet can close.
+    for column in grid:
+        while len(column) < rows:
+            column.append(column[-1])
+    outer = []
+    inner = []
+    for i in range(rows):
+        outer.append([])
+        inner.append([])
+        for column in grid:
+            point, normal = column[i]
+            outer[-1].append(bm.verts.new(point + normal * thick))
+            inner[-1].append(bm.verts.new(point))
+    faces = []
+
+    def quad(a, b, c, d):
+        faces.append(bm.faces.new((a, b, c, d)))
+
+    cols = len(grid)
+
+    def live(a, b) -> bool:
+        return (a.co - b.co).length > 0.003
+
+    for i in range(rows - 1):
+        for j in range(cols):
+            j2 = (j + 1) % cols
+            if not (live(outer[i][j], outer[i + 1][j]) or live(outer[i][j2], outer[i + 1][j2])):
+                continue
+            quad(outer[i][j], outer[i][j2], outer[i + 1][j2], outer[i + 1][j])
+            quad(inner[i][j], inner[i + 1][j], inner[i + 1][j2], inner[i][j2])
+    crown_p, crown_n = _on_scalp(0.0, 0.04, 0.016)
+    crown_out = bm.verts.new(crown_p + crown_n * (thick * 0.35))
+    crown_in = bm.verts.new(crown_p - crown_n * 0.002)
+    for j in range(cols):
+        j2 = (j + 1) % cols
+        faces.append(bm.faces.new((crown_out, outer[0][j], outer[0][j2])))
+        faces.append(bm.faces.new((crown_in, inner[0][j2], inner[0][j])))
+    for j in range(cols):
+        j2 = (j + 1) % cols
+        quad(outer[-1][j], outer[-1][j2], inner[-1][j2], inner[-1][j])
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    if kind == "tie":
+        ball = bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=20, radius=1.0)
+        for vert in ball["verts"]:
+            vert.co.x *= 0.046
+            vert.co.y *= 0.04
+            vert.co.z *= 0.036
+        bmesh.ops.translate(bm, verts=ball["verts"], vec=mathutils.Vector((0.0, 0.132, 0.152)))
+
+
 def groom(bm, style: str) -> None:
     """Bob, long (crop), waves, or bun (tie). Names stay the ones the Look panel selects."""
     _load_scalp()
-    if style == "bob":
-        _groom_bob(bm)
-    elif style == "crop":
-        _groom_long(bm)
-    elif style == "waves":
-        _groom_waves(bm)
-    elif style == "tie":
-        _groom_bun(bm)
-    else:
-        raise ValueError(style)
-
-
-def _halves(bm, *, offset: float, hem_z: float | None, wave: float = 0.0, clear_front: bool = True, hang_steps: int = 6) -> None:
-    """Two sheets that overlap on the occiput and leave a side part on the forehead."""
-    shared = dict(offset=offset, thick=0.016, n_th=16, n_ph=8, hem_z=hem_z, hang_steps=hang_steps, clear_front=clear_front, wave=wave, ridge=0.0025)
-    _shell(bm, -0.55, math.pi - 0.18, 0.16, 1.55, **shared)
-    _shell(bm, math.pi + 0.38, math.tau + 0.55, 0.16, 1.55, **shared)
-    # Closes the crown and the center-back join. Stays behind the part, so the forehead still opens.
-    _shell(bm, -0.9, 0.9, 0.12, 0.62, offset=offset, thick=0.015, n_th=12, n_ph=5, hem_z=None, ridge=0.0)
-    # Front of the crown, beside the part, so the parting does not open into a hole.
-    _shell(bm, math.pi - 0.85, math.pi - 0.14, 0.1, 0.42, offset=offset, thick=0.014, n_th=6, n_ph=3, hem_z=None, ridge=0.0)
-    _shell(bm, math.pi + 0.34, math.pi + 0.95, 0.1, 0.42, offset=offset, thick=0.014, n_th=6, n_ph=3, hem_z=None, ridge=0.0)
-    if hem_z is not None:
-        _shell(
-            bm,
-            -0.42,
-            0.42,
-            0.5,
-            1.45,
-            offset=offset + 0.004,
-            thick=0.014,
-            n_th=6,
-            n_ph=6,
-            hem_z=hem_z + 0.01,
-            hang_steps=hang_steps,
-            clear_front=True,
-            wave=wave,
-            ridge=0.0,
-        )
-
-
-def _volume(bm, hem_z: float | None, wave: float = 0.0) -> None:
-    _shell(
-        bm,
-        -0.65,
-        0.65,
-        0.5,
-        1.5,
-        offset=0.022,
-        thick=0.014,
-        n_th=10,
-        n_ph=6,
-        hem_z=None if hem_z is None else hem_z + 0.05,
-        hang_steps=4,
-        clear_front=True,
-        wave=wave,
-        ridge=0.002,
-    )
-
-
-def _groom_bob(bm) -> None:
-    _halves(bm, offset=0.012, hem_z=-0.09)
-    _volume(bm, -0.05)
-    _shell(
-        bm,
-        math.pi - 1.05,
-        math.pi - 0.14,
-        0.9,
-        1.4,
-        offset=0.026,
-        thick=0.012,
-        n_th=8,
-        n_ph=4,
-        hem_z=None,
-        clear_front=True,
-        ridge=0.0,
-    )
-
-
-def _groom_long(bm) -> None:
-    _halves(bm, offset=0.012, hem_z=-0.25, hang_steps=7)
-    _volume(bm, -0.16)
-    # Narrow pieces in front of the shoulders, outside the eyes.
-    _shell(bm, math.pi / 2 - 0.15, math.pi / 2 + 0.45, 0.85, 1.35, offset=0.02, thick=0.014, n_th=4, n_ph=4, hem_z=-0.26, hang_steps=7, clear_front=False, ridge=0.0)
-    _shell(bm, -math.pi / 2 - 0.45, -math.pi / 2 + 0.15, 0.85, 1.35, offset=0.02, thick=0.014, n_th=4, n_ph=4, hem_z=-0.26, hang_steps=7, clear_front=False, ridge=0.0)
-
-
-def _groom_waves(bm) -> None:
-    _halves(bm, offset=0.012, hem_z=-0.18, wave=0.034, hang_steps=10)
-    _volume(bm, -0.1, wave=0.02)
-
-
-def _groom_bun(bm) -> None:
-    _halves(bm, offset=0.011, hem_z=None, hang_steps=4)
-    _shell(bm, math.pi - 1.25, math.pi - 0.8, 0.95, 1.4, offset=0.02, thick=0.012, n_th=4, n_ph=4, hem_z=-0.035, hang_steps=3, clear_front=False, ridge=0.0)
-    _shell(bm, math.pi + 0.8, math.pi + 1.25, 0.95, 1.4, offset=0.02, thick=0.012, n_th=4, n_ph=4, hem_z=-0.035, hang_steps=3, clear_front=False, ridge=0.0)
-    _torus(bm, (0.0, 0.118, 0.162), 0.042, 0.016, (0.55, 0.0, 0.1))
-    _torus(bm, (0.0, 0.132, 0.15), 0.034, 0.014, (1.05, 0.2, -0.2))
+    _unified(bm, {"bob": "bob", "crop": "crop", "waves": "waves", "tie": "tie"}[style])
 
 
 def sculpt_head(bm) -> None:
