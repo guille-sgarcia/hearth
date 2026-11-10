@@ -2,95 +2,144 @@ import { CAREERS } from "../economy/catalog.ts";
 import { hourlyMarks } from "../economy/prices.ts";
 
 /**
- * Storefronts on the east continuation of Cinder Lane. One street, no second town.
- * Wages are the entry step of the matching career in `src/economy`.
+ * Closed workplaces on the east end of Cinder Lane. One street, no second town.
+ * Each site has a door on the south wall and a station inside. Wages are the
+ * entry step of the matching career in `src/economy`.
  * Keep these footprints in step with `build_workplaces` in art/blender/build_assets.py.
  */
+export type WorkTool = { x: number; z: number; sx: number; sz: number };
+
 export type WorkSite = {
   id: string;
   name: string;
+  /** What the player does at the station. */
+  verb: string;
   careerId: string;
   chunkId: string;
   minX: number;
   maxX: number;
   minZ: number;
   maxZ: number;
+  doorX: number;
+  /** Where the player stands to work. Inside the room, clear of the tools. */
   useX: number;
   useZ: number;
-  /** A stall is posts and a counter. The other sites are open-front shops. */
-  open: boolean;
+  /** Where the player faces while the shift runs. */
+  focusX: number;
+  focusZ: number;
+  tools: WorkTool[];
 };
 
-export const WORK_REACH = 2.4;
+export const WORK_REACH = 1.8;
 
-const ROW: Array<Omit<WorkSite, "useX" | "useZ">> = [
-  { id: "harbor", name: "Harbor", careerId: "harbor-clerk", chunkId: "harbor", minX: 50, maxX: 56.4, minZ: 3.15, maxZ: 8.55, open: false },
-  { id: "bakery", name: "Bakery", careerId: "bakery", chunkId: "bakery", minX: 58.4, maxX: 64.8, minZ: 3.15, maxZ: 8.55, open: false },
-  { id: "ferry", name: "Ferry", careerId: "ferry", chunkId: "ferry", minX: 66.8, maxX: 73.2, minZ: 3.15, maxZ: 8.55, open: false },
-  { id: "dye-works", name: "Dye works", careerId: "dye-works", chunkId: "dye-works", minX: 75.2, maxX: 81.6, minZ: 3.15, maxZ: 8.55, open: false },
-  { id: "orchard-rows", name: "Orchard", careerId: "orchard", chunkId: "orchard-rows", minX: 83.6, maxX: 90, minZ: 3.15, maxZ: 8.55, open: false },
-  { id: "kiln-market", name: "Kiln market", careerId: "kiln-tender", chunkId: "kiln-market", minX: 92, maxX: 98.4, minZ: 3.15, maxZ: 8.55, open: false },
-  { id: "ellison-stall", name: "Ellison stall", careerId: "stall-keeper", chunkId: "ellison-stall", minX: 100.4, maxX: 106.8, minZ: 3.15, maxZ: 6.35, open: true },
-  { id: "press", name: "Print shop", careerId: "print-shop", chunkId: "press", minX: 108.8, maxX: 115.2, minZ: 3.15, maxZ: 8.55, open: false },
+const DEPTH = { minZ: 3.15, maxZ: 8.55 };
+const WIDTH = 6.4;
+
+function room(
+  id: string,
+  name: string,
+  verb: string,
+  careerId: string,
+  chunkId: string,
+  minX: number,
+  focusX: number,
+  focusZ: number,
+  tools: WorkTool[],
+): WorkSite {
+  const maxX = minX + WIDTH;
+  const doorX = (minX + maxX) / 2;
+  return {
+    id,
+    name,
+    verb,
+    careerId,
+    chunkId,
+    minX,
+    maxX,
+    minZ: DEPTH.minZ,
+    maxZ: DEPTH.maxZ,
+    doorX,
+    useX: doorX,
+    useZ: 6.15,
+    focusX,
+    focusZ,
+    tools,
+  };
+}
+
+export const WORK_SITES: WorkSite[] = [
+  room("harbor", "Harbor", "Keep the ledger", "harbor-clerk", "harbor", 50, 51.15, 6.35, [
+    { x: 51.15, z: 6.35, sx: 0.9, sz: 1.35 },
+  ]),
+  room("bakery", "Bakery", "Bake", "bakery", "bakery", 58.4, 62.85, 7.5, [
+    { x: 62.85, z: 7.5, sx: 1.45, sz: 1.05 },
+    { x: 59.7, z: 5.15, sx: 1.05, sz: 0.62 },
+  ]),
+  room("ferry", "Ferry", "Take the wheel", "ferry", "ferry", 66.8, 70, 7.55, [
+    { x: 70, z: 7.55, sx: 1.15, sz: 0.85 },
+  ]),
+  room("dye-works", "Dye works", "Stir the vats", "dye-works", "dye-works", 75.2, 76.4, 6.5, [
+    { x: 76.4, z: 6.5, sx: 0.95, sz: 0.95 },
+    { x: 80.4, z: 6.5, sx: 0.95, sz: 0.95 },
+  ]),
+  room("orchard-rows", "Orchard", "Sort the fruit", "orchard", "orchard-rows", 83.6, 86.8, 7.4, [
+    { x: 86.8, z: 7.4, sx: 1.7, sz: 0.75 },
+  ]),
+  room("kiln-market", "Kiln market", "Fire the kiln", "kiln-tender", "kiln-market", 92, 96.45, 7.25, [
+    { x: 96.45, z: 7.25, sx: 1.25, sz: 1.15 },
+  ]),
+  room("ellison-stall", "Ellison stall", "Tend the stall", "stall-keeper", "ellison-stall", 100.4, 101.4, 6.2, [
+    { x: 101.4, z: 6.2, sx: 0.72, sz: 1.7 },
+  ]),
+  room("press", "Print shop", "Run the press", "print-shop", "press", 108.8, 112, 7.45, [
+    { x: 112, z: 7.45, sx: 1.65, sz: 0.85 },
+  ]),
 ];
-
-export const WORK_SITES: WorkSite[] = ROW.map((site) => ({
-  id: site.id,
-  name: site.name,
-  careerId: site.careerId,
-  chunkId: site.chunkId,
-  minX: site.minX,
-  maxX: site.maxX,
-  minZ: site.minZ,
-  maxZ: site.maxZ,
-  useX: (site.minX + site.maxX) / 2,
-  useZ: 2,
-  open: site.open,
-}));
 
 export type WorkBlock = { x: number; z: number; sx: number; sz: number };
 
-const POST = 0.18;
+const THICK = 0.22;
+const DOOR = 1.05;
 
-/** Collision that matches the Blender shells: three walls, or stall posts, plus the counter. */
+function span(x0: number, x1: number, z: number): WorkBlock | null {
+  if (x1 - x0 < 0.25) return null;
+  return { x: (x0 + x1) / 2, z, sx: x1 - x0, sz: THICK };
+}
+
+/** Closed shell with a south door, plus the tools the player works at. */
 export function workBlocks(site: WorkSite): WorkBlock[] {
-  const blocks: WorkBlock[] = [];
   const midZ = (site.minZ + site.maxZ) / 2;
   const depth = site.maxZ - site.minZ;
-  blocks.push({
-    x: site.useX,
-    z: site.minZ + 1.05,
-    sx: site.open ? 2.6 : 2.3,
-    sz: 0.48,
-  });
-  if (site.open) {
-    for (const x of [site.minX + 0.2, site.maxX - 0.2]) {
-      for (const z of [site.minZ + 0.2, site.maxZ - 0.2]) {
-        blocks.push({ x, z, sx: POST, sz: POST });
-      }
-    }
-    return blocks;
-  }
-  blocks.push({ x: site.minX, z: midZ, sx: 0.22, sz: depth });
-  blocks.push({ x: site.maxX, z: midZ, sx: 0.22, sz: depth });
-  blocks.push({ x: site.useX, z: site.maxZ, sx: site.maxX - site.minX, sz: 0.22 });
-  return blocks;
+  const south: WorkBlock[] = [];
+  const left = span(site.minX, site.doorX - DOOR, site.minZ);
+  const right = span(site.doorX + DOOR, site.maxX, site.minZ);
+  if (left) south.push(left);
+  if (right) south.push(right);
+  return [
+    { x: site.minX, z: midZ, sx: THICK, sz: depth },
+    { x: site.maxX, z: midZ, sx: THICK, sz: depth },
+    { x: (site.minX + site.maxX) / 2, z: site.maxZ, sx: site.maxX - site.minX, sz: THICK },
+    ...south,
+    ...site.tools,
+  ];
 }
 
 export function workSiteById(id: string): WorkSite | undefined {
   return WORK_SITES.find((site) => site.id === id);
 }
 
-export function siteContains(site: WorkSite, x: number, z: number): boolean {
-  return x >= site.minX && x <= site.maxX && z >= site.minZ - 0.3 && z <= site.maxZ;
+export function insideWorkplace(x: number, z: number): WorkSite | null {
+  for (const site of WORK_SITES) {
+    if (x > site.minX + 0.25 && x < site.maxX - 0.25 && z > site.minZ + 0.28 && z < site.maxZ - 0.2) return site;
+  }
+  return null;
 }
 
-/** The workplace under the player, or the nearest one within reach of its sidewalk point. */
+/** The station the player is close enough to work. The sidewalk does not count. */
 export function nearestWorkSite(x: number, z: number, reach = WORK_REACH): WorkSite | null {
   let best: WorkSite | null = null;
   let bestDistance = reach;
   for (const site of WORK_SITES) {
-    if (siteContains(site, x, z)) return site;
     const distance = Math.hypot(site.useX - x, site.useZ - z);
     if (distance < bestDistance) {
       bestDistance = distance;

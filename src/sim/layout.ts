@@ -338,7 +338,7 @@ export const WALLS: Wall[] = [
       z: block.z,
       sx: block.sx,
       sz: block.sz,
-      h: site.open ? 2.4 : 2.7,
+      h: 2.7,
       facing: "s" as const,
       exterior: true,
       surface: "plaster" as const,

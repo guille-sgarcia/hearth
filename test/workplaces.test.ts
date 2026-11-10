@@ -15,7 +15,7 @@ function readAction(action: Action | null): Action | null {
 const NAMED = ["Harbor", "Bakery", "Ferry", "Dye works", "Orchard", "Kiln market", "Ellison stall", "Print shop"];
 
 describe("workplaces on Cinder Lane", () => {
-  it("gives every catalog career a sidewalk on the same street", () => {
+  it("gives every catalog career a station inside its own building", () => {
     expect(WORK_SITES.map((site) => site.name)).toEqual(NAMED);
     const careers = new Set(WORK_SITES.map((site) => site.careerId));
     for (const career of CAREERS) {
@@ -23,8 +23,13 @@ describe("workplaces on Cinder Lane", () => {
     }
     for (const site of WORK_SITES) {
       expect(wageOf(site), site.id).toBeGreaterThan(0);
-      expect(pointBlocked(site.useX, site.useZ), site.id).toBe(false);
-      expect(site.useZ).toBeLessThan(site.minZ);
+      expect(site.useZ).toBeGreaterThan(site.minZ + 0.5);
+      expect(site.useZ).toBeLessThan(site.maxZ);
+      expect(pointBlocked(site.useX, site.useZ), `${site.id} station`).toBe(false);
+      expect(pointBlocked(site.doorX, site.minZ), `${site.id} door`).toBe(false);
+      expect(pointBlocked(site.doorX, 1.7), `${site.id} approach`).toBe(false);
+      const into = findPath(site.doorX, 1.7, site.useX, site.useZ);
+      expect(into, `${site.id} door to station`).not.toBeNull();
     }
     const harbor = WORK_SITES[0];
     const press = WORK_SITES[WORK_SITES.length - 1];
@@ -46,7 +51,7 @@ describe("workplaces on Cinder Lane", () => {
       const right = WORK_SITES[i + 1]!;
       const path = findPath(left.useX, left.useZ, right.useX, right.useZ);
       expect(path, `${left.id} to ${right.id}`).not.toBeNull();
-      expect(path!.every((point) => point.z < left.minZ && point.z > -11)).toBe(true);
+      expect(path!.some((point) => point.z < left.minZ - 0.3), `${left.id} returns to the street`).toBe(true);
     }
   });
 

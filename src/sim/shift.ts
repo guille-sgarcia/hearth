@@ -65,6 +65,5 @@ export function beginShift(agent: Agent, workplaceId: string): void {
   const site = workSiteById(workplaceId);
   agent.action = { type: "shift", workplaceId, banked: 0 };
   if (!site) return;
-  const faceZ = (site.minZ + site.maxZ) / 2;
-  agent.yaw = Math.atan2(site.useX - agent.x, faceZ - agent.z);
+  agent.yaw = Math.atan2(site.focusX - agent.x, site.focusZ - agent.z);
 }
