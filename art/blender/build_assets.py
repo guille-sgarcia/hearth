@@ -562,13 +562,13 @@ def _tube(bm, stations, segments=24, crease=False, x0=0.0) -> None:
 def _sleeve(bm, radius, length, cap, flare, inward, segments=24) -> None:
     """Centered on the arm. The cap is wide enough to tuck under the shoulder of the shell."""
     rows = [
-        (0.012, radius * 1.45),
-        (-0.02, radius * 1.2),
-        (-0.055, radius * 1.05),
-        (-length * 0.5, radius),
-        (-length + 0.012, radius * flare),
-        (-length - 0.01, radius * flare * 1.16),
-        (-length + 0.005, radius * flare * 0.84),
+        (0.035, 0.118),
+        (-0.04, 0.112),
+        (-0.12, 0.096),
+        (-max(length * 0.55, 0.14), radius * 1.05),
+        (-length + 0.014, radius * flare),
+        (-length - 0.012, radius * flare * 1.16),
+        (-length + 0.004, radius * flare * 0.84),
     ]
     rings = []
     for z, rad in rows:
@@ -654,18 +654,81 @@ def _collar_point(bm, sign) -> None:
     bm.faces.new((front[1], back[1], back[2], front[2]))
 
 
+def _loft_y(bm, sections, segments=18) -> None:
+    """Cross-sections stacked along Y. Each section is (y, z, rx, rz)."""
+    rings = []
+    for y, z, rx, rz in sections:
+        ring = []
+        for i in range(segments):
+            angle = math.tau * i / segments
+            ring.append(bm.verts.new((math.cos(angle) * rx, y, z + math.sin(angle) * rz)))
+        rings.append(ring)
+    _stitch(bm, rings)
+
+
 def _oxford(bm, heel) -> None:
-    put_box(bm, 0.11, 0.3, 0.025, (0, -0.03, 0.016))
-    put_box(bm, 0.08, 0.08, max(heel, 0.028), (0, 0.08, -heel * 0.2))
-    put_box(bm, 0.1, 0.14, 0.06, (0, -0.02, 0.055))
-    put_sphere(bm, 0.055, (0, -0.12, 0.05), 12, 8)
+    """Sole, heel, and a vamp that rises into a heel counter. Not a stack of boxes."""
+    _loft_y(
+        bm,
+        [
+            (0.09, 0.0, 0.048, 0.012),
+            (0.04, 0.004, 0.07, 0.014),
+            (-0.05, 0.006, 0.078, 0.015),
+            (-0.12, 0.008, 0.062, 0.013),
+            (-0.165, 0.01, 0.032, 0.01),
+        ],
+        16,
+    )
+    _loft_y(
+        bm,
+        [
+            (0.07, 0.055, 0.055, 0.048),
+            (0.01, 0.048, 0.06, 0.036),
+            (-0.06, 0.04, 0.062, 0.026),
+            (-0.12, 0.034, 0.05, 0.018),
+            (-0.155, 0.03, 0.026, 0.012),
+        ],
+        16,
+    )
+    put_box(bm, 0.055, 0.06, max(heel, 0.03), (0, 0.06, -heel * 0.35))
 
 
 def _pump(bm) -> None:
-    put_box(bm, 0.1, 0.28, 0.02, (0, -0.03, 0.03))
-    put_box(bm, 0.06, 0.055, 0.08, (0, 0.08, -0.005))
-    put_box(bm, 0.095, 0.11, 0.045, (0, -0.04, 0.06))
-    put_sphere(bm, 0.05, (0, -0.11, 0.055), 12, 8)
+    _loft_y(
+        bm,
+        [
+            (0.08, 0.012, 0.042, 0.01),
+            (0.0, 0.02, 0.062, 0.012),
+            (-0.09, 0.028, 0.055, 0.012),
+            (-0.15, 0.032, 0.022, 0.008),
+        ],
+        16,
+    )
+    _loft_y(
+        bm,
+        [
+            (0.06, 0.05, 0.046, 0.028),
+            (-0.02, 0.042, 0.05, 0.018),
+            (-0.1, 0.036, 0.04, 0.012),
+            (-0.145, 0.034, 0.018, 0.008),
+        ],
+        16,
+    )
+    put_box(bm, 0.04, 0.045, 0.07, (0, 0.055, -0.01))
+
+
+def _oval_tube(bm, stations, segments=28) -> None:
+    """stations are (z, rx, ry, y_shift). Wider at the hip, narrower at the ankle, crease in front."""
+    rings = []
+    for z, rx, ry, y_shift in stations:
+        ring = []
+        for i in range(segments):
+            angle = math.tau * i / segments
+            ca, sa = math.cos(angle), math.sin(angle)
+            crease = max(0.0, -sa - 0.72) / 0.28
+            ring.append(bm.verts.new((ca * rx, sa * ry + y_shift - crease * 0.008, z)))
+        rings.append(ring)
+    _stitch(bm, rings)
 
 
 # --- person -----------------------------------------------------------------
@@ -820,8 +883,23 @@ def build_person() -> None:
         "wrap": {"upper": (0.06, 0.25, 0.098, 1.0), "fore": (0.054, 0.08, 1.02), "cuff": 0.028},
         "tunic": {"upper": (0.064, 0.2, 0.102, 1.02), "fore": None, "cuff": 0.026},
     }
-    thigh = [(0.08, 0.155), (0.0, 0.14), (-0.14, 0.122), (-0.3, 0.108), (-0.44, 0.096)]
-    shin_pant = [(0.06, 0.108), (-0.1, 0.09), (-0.24, 0.078), (-0.33, 0.084), (-0.4, 0.1), (-0.36, 0.07)]
+    thigh = [
+        (0.1, 0.155, 0.132, 0.018),
+        (0.02, 0.142, 0.12, 0.012),
+        (-0.14, 0.118, 0.108, 0.004),
+        (-0.3, 0.104, 0.096, 0.0),
+        (-0.44, 0.092, 0.086, 0.0),
+    ]
+    shin_pant = [
+        (0.06, 0.1, 0.092, 0.0),
+        (-0.14, 0.082, 0.076, 0.0),
+        (-0.26, 0.068, 0.064, 0.0),
+    ]
+    cuff_pant = [
+        (-0.24, 0.078, 0.072, 0.0),
+        (-0.3, 0.09, 0.082, 0.0),
+        (-0.32, 0.07, 0.064, 0.0),
+    ]
     skirt = [
         (0.07, 0.162, 0.132, 0.02),
         (-0.02, 0.21, 0.165, 0.022),
@@ -876,6 +954,15 @@ def build_person() -> None:
             style,
             "flat",
         )
+        for side_name, x in (("l", -0.22), ("r", 0.22)):
+            stub = cloth(
+                f"clothes_{style}_armscye_{side_name}",
+                torso,
+                top,
+                lambda bm: _tube(bm, [(0.04, 0.125), (-0.02, 0.12)], segments=24),
+                style,
+            )
+            stub.location = (x, 0.0, 0.32)
         if style == "collar":
             cloth("clothes_collar_collar", torso, collar_mat, _shirt_collar, style, "flat")
             cloth(
@@ -996,7 +1083,7 @@ def build_person() -> None:
                 bottom,
                 lambda bm: _body_shell(
                     bm,
-                    [(-0.02, 0.2, 0.16, 0.018), (0.08, 0.168, 0.136, 0.016)],
+                    [(0.09, 0.162, 0.132, 0.012), (0.02, 0.2, 0.162, 0.028), (-0.08, 0.21, 0.15, 0.016)],
                     segments=32,
                     cuts=2,
                     hem=False,
@@ -1010,15 +1097,23 @@ def build_person() -> None:
                     f"clothes_{style}_pant_{side}",
                     leg,
                     bottom,
-                    lambda bm: _tube(bm, thigh, segments=24, crease=True),
+                    lambda bm: _oval_tube(bm, thigh),
                     style,
                 )
                 cloth(
                     f"clothes_{style}_shin_{side}",
                     shin,
                     bottom,
-                    lambda bm: _tube(bm, shin_pant, segments=24, crease=True),
+                    lambda bm: _oval_tube(bm, shin_pant),
                     style,
+                )
+                cloth(
+                    f"clothes_{style}_cuffpant_{side}",
+                    shin,
+                    bottom,
+                    lambda bm: _oval_tube(bm, cuff_pant, segments=24),
+                    style,
+                    "flat",
                 )
 
     def sleeve_parts(side, upper, fore):
