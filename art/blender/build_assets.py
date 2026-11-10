@@ -769,7 +769,7 @@ def build_person() -> None:
 
     def hair_shape(bm, kind):
         # One shell. The front rim is the hairline; the back wraps the occiput. No cones.
-        drop = {"crop": 0.0, "bob": 0.06, "waves": 0.12, "tie": 0.015}[kind]
+        drop = {"crop": 0.04, "bob": 0.12, "waves": 0.12, "tie": 0.04}[kind]
         bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=18, radius=0.162)
         bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
 
@@ -834,7 +834,8 @@ def build_person() -> None:
             bm.faces.new((top, ring[i], nxt))
             bm.faces.new((bot, nxt, ring[i]))
 
-    solid("plumbob", head, (0, 0.01, 0.4), (1, 1, 1), gem_mat, "marker", plumbob_gem)
+    # Just above the crown, toward the face, so it reads over the controlled head.
+    solid("plumbob", head, (0, -0.03, 0.255), (1, 1, 1), gem_mat, "marker", plumbob_gem)
 
     head.scale = (1.8, 1.8, 1.8)
     root.rotation_euler[2] = 0.0
