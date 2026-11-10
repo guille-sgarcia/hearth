@@ -1384,6 +1384,87 @@ def lay_rug(name, x, z, sx, sz, base, field, border, parent, structure):
     return link(obj)
 
 
+def add_baseboards(spec: dict, parent) -> None:
+    """White boards with a taupe lip, proud of the plaster, on every room face."""
+    board = material(f"Base_{spec['id']}", "#fbf8f2", 0.4)
+    lip = material("BaseLip", "#b7a48e", 0.55)
+    floor = spec["floorTop"]
+    inward_of = {"n": (0.0, -1.0), "s": (0.0, 1.0), "e": (-1.0, 0.0), "w": (1.0, 0.0)}
+    for index, wall in enumerate(house_walls(spec)):
+        if wall["surface"] != "plaster":
+            continue
+        along = wall["sx"] >= wall["sz"]
+        length = (wall["sx"] if along else wall["sz"]) - 0.04
+        if length < 0.2:
+            continue
+        if wall["exterior"]:
+            faces = [inward_of[wall["facing"]]]
+            offset = 0.185
+        elif along:
+            faces = [(0.0, 1.0), (0.0, -1.0)]
+            offset = 0.145
+        else:
+            faces = [(1.0, 0.0), (-1.0, 0.0)]
+            offset = 0.145
+        for face, (ix, iz) in enumerate(faces):
+            cx = wall["x"] + ix * offset
+            cz = wall["z"] + iz * offset
+            depth = 0.055
+            sx, sz = (length, depth) if along else (depth, length)
+            name = f"{spec['id']}_base_{index}_{face}"
+            box_obj(name, cx, cz, sx, sz, 0.12, floor, board, parent, "trim", hearth_structure=spec["id"])
+            cap = depth + 0.024
+            csx, csz = (length, cap) if along else (cap, length)
+            lx, lz = cx + ix * 0.014, cz + iz * 0.014
+            box_obj(name + "_cap", lx, lz, csx, csz, 0.026, floor + 0.12, board, parent, "trim", hearth_structure=spec["id"])
+            box_obj(name + "_lip", lx, lz, csx, csz, 0.014, floor + 0.146, lip, parent, "trim", hearth_structure=spec["id"])
+
+
+def window_spots(wall: dict) -> list[tuple[float, float, str]]:
+    if not wall["window"]:
+        return []
+    along = wall["sx"] >= wall["sz"]
+    length = wall["sx"] if along else wall["sz"]
+    side_margin = 0.36
+    usable = max(0.4, length - side_margin * 2)
+    count = max(1, min(4, int(usable // 1.45)))
+    slot = usable / count
+    spots = []
+    for i in range(count):
+        center = -length * 0.5 + side_margin + slot * (i + 0.5)
+        if along:
+            spots.append((wall["x"] + center, wall["z"], "x"))
+        else:
+            spots.append((wall["x"], wall["z"] + center, "z"))
+    return spots
+
+
+def hang_curtains(name: str, x: float, z: float, axis: str, ix: float, iz: float, parent, cloth, rod_mat) -> None:
+    """Open panels and a rod on the room side of one window."""
+    ox, oz = x + ix * 0.24, z + iz * 0.24
+
+    def cloth_mesh(bm):
+        for side in (-0.38, 0.38):
+            for bump in (0.0, 0.016, -0.012):
+                if axis == "x":
+                    put_box(bm, 0.3, 0.02, 1.24, (side, -iz * bump, 1.44))
+                else:
+                    put_box(bm, 0.02, 0.3, 1.24, (ix * bump, side, 1.44))
+
+    def rod_mesh(bm):
+        if axis == "x":
+            put_box(bm, 1.24, 0.04, 0.045, (0, 0, 2.1))
+            for side in (-0.52, 0.52):
+                put_box(bm, 0.045, 0.05, 0.08, (side, 0, 2.02))
+        else:
+            put_box(bm, 0.04, 1.24, 0.045, (0, 0, 2.1))
+            for side in (-0.52, 0.52):
+                put_box(bm, 0.05, 0.045, 0.08, (0, side, 2.02))
+
+    part(name, parent, (ox, -oz, 0), (1, 1, 1), cloth, cloth_mesh)
+    part(name + "_rod", parent, (ox, -oz, 0), (1, 1, 1), rod_mat, rod_mesh)
+
+
 def house_trim(spec: dict, parent, trim, roof_mat):
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     cz = (spec["minZ"] + spec["maxZ"]) * 0.5
@@ -1421,7 +1502,6 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     inset = 0.2
     x0, x1 = spec["minX"] + inset, spec["maxX"] - inset
     z0, z1 = spec["minZ"] + inset, spec["maxZ"] - inset
-    base_h = 0.16
     for i, (x, z, bsx, bsz, facing) in enumerate(
         (
             ((x0 + x1) * 0.5, z0, x1 - x0, 0.07, "s"),
@@ -1430,7 +1510,6 @@ def house_trim(spec: dict, parent, trim, roof_mat):
             (x1, (z0 + z1) * 0.5, 0.07, z1 - z0, "e"),
         )
     ):
-        box_obj(f"{spec['id']}_base_{i}", x, z, bsx, bsz, base_h, spec["floorTop"], trim, parent, "trim", hearth_structure=spec["id"])
         box_obj(
             f"{spec['id']}_crown_{i}",
             x,
@@ -1450,6 +1529,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
         ((spec["minX"], spec["minZ"]), (spec["minX"], spec["maxZ"]), (spec["maxX"], spec["minZ"]), (spec["maxX"], spec["maxZ"]))
     ):
         box_obj(f"{spec['id']}_corner_{i}", x, z, 0.14, 0.14, 2.7, 0, trim, parent, "trim", hearth_structure=spec["id"])
+    add_baseboards(spec, parent)
 
 
 def street_edges(parent):
@@ -2001,7 +2081,35 @@ def build_city() -> None:
     # Visual dressing only. These are not simulation props, so they do not block the path.
     soft_block("ash_stand", ash, (12.35, -4.55, 0.28), (0.42, 0.38, 0.48), material("StandWood", "#7a5238", 0.55), 0.02)
     part("ash_stand_top", ash, (12.35, -4.55, 0.54), (0.46, 0.42, 0.04), material("StandTop", "#d8c4a4", 0.45))
-    part("ash_lamp", ash, (12.35, -4.55, 0.72), (1, 1, 1), material("LampShade", "#f4efe4", 0.6), lambda bm: put_cone(bm, 0.12, 0.16, 0.16, (0, 0, 0), 12))
+    lamp_metal = material("LampMetal", "#c8a36a", 0.32, 0.45)
+    lamp_shade = material("LampShade", "#f6e2c4", 0.48)
+    shade_bsdf = lamp_shade.node_tree.nodes["Principled BSDF"]
+    shade_bsdf.inputs["Emission Color"].default_value = hex_color("#ffc27a")
+    shade_bsdf.inputs["Emission Strength"].default_value = 2.2
+    part("ash_lamp_base", ash, (12.35, -4.55, 0.585), (1, 1, 1), lamp_metal, lambda bm: put_cone(bm, 0.07, 0.07, 0.03, (0, 0, 0), 14))
+    part("ash_lamp_stem", ash, (12.35, -4.55, 0.77), (1, 1, 1), lamp_metal, lambda bm: put_cone(bm, 0.012, 0.012, 0.34, (0, 0, 0), 8))
+    part("ash_lamp", ash, (12.35, -4.55, 1.02), (1, 1, 1), lamp_shade, lambda bm: put_cone(bm, 0.18, 0.12, 0.2, (0, 0, 0), 16))
+    empty(
+        "ash_bed_light",
+        ash,
+        (12.55, -4.55, 0.98),
+        "light_socket",
+        hearth_structure="ash-house",
+        hearth_lamp="bed",
+    )
+    cloth = material("Curtain", "#9c4d55", 0.75)
+    rod_mat = material("CurtainRod", "#6a5344", 0.42)
+    inward_of = {"n": (0.0, -1.0), "s": (0.0, 1.0), "e": (-1.0, 0.0), "w": (1.0, 0.0)}
+    ash_spec = next(item for item in STRUCTURES if item["id"] == "ash-house")
+    for wall in house_walls(ash_spec):
+        if not wall["exterior"] or not wall["window"]:
+            continue
+        ix, iz = inward_of[wall["facing"]]
+        for spot, (wx, wz, axis) in enumerate(window_spots(wall)):
+            # The bedroom is the south-east room: east of the kitchen wall, south of the doorway.
+            if wx < 9.2 or wz > 8.05:
+                continue
+            hang_curtains(f"ash_curtain_{wall['facing']}_{spot}", wx, wz, axis, ix, iz, ash, cloth, rod_mat)
     part("ash_plant_pot", ash, (15.15, -6.9, 0.2), (1, 1, 1), material("Pot", "#a15a3c", 0.6), lambda bm: put_cone(bm, 0.12, 0.09, 0.16, (0, 0, 0), 10))
     part("ash_plant", ash, (15.15, -6.9, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
     # Doorway from the south room into the north room. The opening is the gap already in that wall.

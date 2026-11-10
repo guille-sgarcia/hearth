@@ -121,8 +121,10 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       if (id) chunks.set(id, obj);
     }
     if (kind === "light_socket") {
-      const light = new THREE.PointLight("#ffd2a8", 0, 14, 2);
+      const bed = String(obj.userData.hearth_lamp ?? "") === "bed";
+      const light = bed ? new THREE.PointLight("#ffb060", 0, 3.6, 2) : new THREE.PointLight("#ffd2a8", 0, 14, 2);
       light.castShadow = false;
+      light.userData.hearth_lamp = bed ? "bed" : "";
       obj.add(light);
       lamps.push(light);
     }
@@ -216,7 +218,9 @@ export function updateView(view: View, world: World, dt: number): void {
   view.sun.color.set(sun.y > 0.45 ? "#fff6ea" : "#ffb07a");
   view.fill.intensity = 0.08 + (1 - dark) * 0.1;
   const lampPower = 0.6 + dark * 11;
-  for (const lamp of view.lamps) lamp.intensity = lampPower;
+  for (const lamp of view.lamps) {
+    lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lampPower;
+  }
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
   const horizon = view.sky.uniforms.uHorizon.value as THREE.Color;

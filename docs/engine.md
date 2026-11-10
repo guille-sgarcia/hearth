@@ -16,7 +16,7 @@ People are clones of the Blender person. Material slots (Skin, Hair, Top, Bottom
 
 The sky, sun, fog, image-based ambient light, and point lights are lighting, not city models. The ground painting is packed inside the Blender ground material. A larger field mesh, also from Blender, continues the lawn so the neighborhood does not end in a hole.
 
-One directional sun casts a shadow. Interior and street sockets hold point lights that do not. Roofs and the exterior walls facing the camera hide while the player is inside a closed house, so the room stays readable. Doors yaw open when someone stands near the hinge.
+One directional sun casts a shadow. Interior and street sockets hold point lights that do not. Ash's bedside lamp is a shorter, warmer one of those lights, and it stays on during the day so the bed reads as lit. The other sockets follow the clock. Roofs and the exterior walls facing the camera hide while the player is inside a closed house, so the room stays readable. Doors yaw open when someone stands near the hinge.
 
 ## Art path
 
