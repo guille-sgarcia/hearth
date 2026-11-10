@@ -69,7 +69,7 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
   const height = agent.appearance.build === "slight" ? 0.96 : agent.appearance.build === "broad" ? 1.04 : 1;
   wrapper.scale.set(height, height, height);
   const tag = nameTag(agent.name.split(" ")[0]);
-  tag.position.y = 2.22;
+  tag.position.y = 2.02;
   wrapper.add(tag);
   return {
     wrapper,
@@ -188,20 +188,28 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     setX(rig, "arm_l", -0.6);
     setX(rig, "arm_r", -0.95 + Math.sin(rig.phase * 1.5) * 0.12);
   } else if (speed < 0.35) {
-    const sway = Math.sin(rig.phase * 0.65);
-    setX(rig, "leg_l", 0.1);
-    setX(rig, "leg_r", -0.04);
-    setX(rig, "shin_l", 0.12);
-    setX(rig, "shin_r", 0.02);
-    setX(rig, "arm_l", 0.28 + sway * 0.05);
-    setX(rig, "arm_r", 0.42 - sway * 0.04);
+    const sway = Math.sin(rig.phase * 0.55);
+    setX(rig, "leg_l", 0.02);
+    setX(rig, "leg_r", -0.28);
+    setX(rig, "shin_l", 0.08);
+    setX(rig, "shin_r", 0.62);
+    setX(rig, "arm_l", -0.2);
+    setX(rig, "arm_r", -0.35 + sway * 0.04);
+    setX(rig, "fore_l", -1.25);
+    setX(rig, "fore_r", -0.45);
     const armL = node(rig, "arm_l");
     const armR = node(rig, "arm_r");
-    if (armL) armL.rotation.z = 0.28;
-    if (armR) armR.rotation.z = -0.24;
+    if (armL) armL.rotation.z = 1.35;
+    if (armR) armR.rotation.z = -0.35;
+    const hips = node(rig, "hips");
+    if (hips) {
+      hips.rotation.z = 0.22;
+      hips.position.x = 0.045;
+    }
     const torso = node(rig, "torso");
     if (torso) {
-      torso.rotation.z = sway * 0.04;
+      torso.rotation.z = -0.12 + sway * 0.02;
+      torso.rotation.x = 0.06;
       torso.position.y = 0.06;
     }
   } else {
@@ -215,14 +223,25 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const armR = node(rig, "arm_r");
     if (armL) armL.rotation.z = 0;
     if (armR) armR.rotation.z = 0;
+    setX(rig, "fore_l", -0.25);
+    setX(rig, "fore_r", -0.25);
+    const hips = node(rig, "hips");
+    if (hips) {
+      hips.rotation.z = 0;
+      hips.position.x = 0;
+    }
     const torso = node(rig, "torso");
     if (torso) {
       torso.rotation.z = 0;
+      torso.rotation.x = 0;
       torso.position.y = 0.06 + Math.abs(Math.sin(rig.phase * 2)) * 0.02;
     }
   }
   const head = node(rig, "head");
-  if (head) head.rotation.y = talking ? Math.sin(rig.phase * 0.45) * 0.2 : Math.sin(rig.phase * 0.4) * 0.08;
+  if (head) {
+    head.rotation.y = talking ? Math.sin(rig.phase * 0.45) * 0.2 : Math.sin(rig.phase * 0.4) * 0.1;
+    head.rotation.z = speed < 0.35 && !sleeping && !sitting ? -0.12 : 0;
+  }
   for (const side of ["l", "r"]) {
     const pivot = node(rig, `eye_${side}`);
     if (pivot) pivot.scale.y = eye;
