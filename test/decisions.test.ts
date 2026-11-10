@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { chooseIntent } from "../src/sim/decisions";
+import { createWorld } from "../src/sim/world";
+import { simulate } from "../src/sim/simulate";
+import { affinityBetween, willAcceptTalk } from "../src/sim/relationships";
+
+function world() {
+  return createWorld(11);
+}
+
+describe("utility decisions", () => {
+  it("sends a hungry person to food storage", () => {
+    const w = world();
+    const jonah = w.agents.find((agent) => agent.id === "jonah")!;
+    jonah.x = 6.55;
+    jonah.z = 4.15;
+    jonah.needs = { hunger: 12, energy: 90, social: 90, purpose: 90 };
+    jonah.socialCooldown = 30;
+    expect(chooseIntent(w, jonah)).toMatchObject({ type: "eat" });
+  });
+
+  it("sends an exhausted person to a bed at night", () => {
+    const w = world();
+    w.clock.minute = 23 * 60;
+    const ren = w.agents.find((agent) => agent.id === "ren")!;
+    ren.x = 13.55;
+    ren.z = 6.35;
+    ren.needs = { hunger: 85, energy: 8, social: 85, purpose: 85 };
+    ren.traits.nightOwl = false;
+    ren.socialCooldown = 30;
+    expect(chooseIntent(w, ren)).toMatchObject({ type: "sleep" });
+  });
+
+  it("sends a diligent person to the desk during the day", () => {
+    const w = world();
+    const adele = w.agents.find((agent) => agent.id === "adele")!;
+    adele.x = 13.15;
+    adele.z = 7.15;
+    adele.needs = { hunger: 92, energy: 92, social: 92, purpose: 8 };
+    adele.traits.diligence = 0.95;
+    adele.socialCooldown = 30;
+    expect(chooseIntent(w, adele)).toMatchObject({ type: "work", objectId: "ash-desk" });
+  });
+
+  it("crosses toward a close bond and otherwise uses a social object", () => {
+    const w = world();
+    const mira = w.agents.find((agent) => agent.id === "mira")!;
+    const adele = w.agents.find((agent) => agent.id === "adele")!;
+    const ren = w.agents.find((agent) => agent.id === "ren")!;
+    adele.needs = { hunger: 95, energy: 95, social: 12, purpose: 95 };
+    adele.traits.sociability = 0.8;
+    adele.socialCooldown = 0;
+    adele.x = 22.4;
+    adele.z = 3.15;
+    mira.x = 40;
+    mira.z = 20;
+    ren.x = 38;
+    ren.z = 18;
+    for (const rel of w.relationships) rel.affinity = 8;
+    expect(chooseIntent(w, adele).type).toBe("social");
+
+    const close = w.relationships.find((rel) => rel.a === "adele" && rel.b === "mira")!;
+    close.affinity = 84;
+    mira.x = 4;
+    mira.z = 3.2;
+    adele.x = 24;
+    adele.z = 4;
+    expect(chooseIntent(w, adele)).toMatchObject({ type: "seek", partnerId: "mira" });
+  });
+
+  it("lets a distant acquaintance decline and a friend accept", () => {
+    const w = world();
+    const jonah = w.agents.find((agent) => agent.id === "jonah")!;
+    const ren = w.agents.find((agent) => agent.id === "ren")!;
+    ren.needs = { hunger: 80, energy: 80, social: 82, purpose: 80 };
+    const rel = w.relationships.find((item) => item.a === "jonah" && item.b === "ren")!;
+    rel.affinity = 2;
+    expect(willAcceptTalk(w, jonah, ren)).toBe(false);
+    rel.affinity = 70;
+    expect(willAcceptTalk(w, jonah, ren)).toBe(true);
+  });
+
+  it("does not autopilot the player", () => {
+    const w = world();
+    const mira = w.agents.find((agent) => agent.id === "mira")!;
+    const start = { x: mira.x, z: mira.z };
+    simulate(w, 4);
+    expect(mira.x).toBeCloseTo(start.x, 5);
+    expect(mira.z).toBeCloseTo(start.z, 5);
+    expect(mira.action).toBeNull();
+  });
+
+  it("raises affinity after a conversation and keeps it on the same agents", () => {
+    const w = world();
+    const jonah = w.agents.find((agent) => agent.id === "jonah")!;
+    const ren = w.agents.find((agent) => agent.id === "ren")!;
+    jonah.x = 0.2;
+    jonah.z = 0.4;
+    ren.x = 0.9;
+    ren.z = 0.4;
+    jonah.action = null;
+    ren.action = null;
+    jonah.thinkAt = 0;
+    ren.thinkAt = 0;
+    jonah.needs = { hunger: 90, energy: 90, social: 10, purpose: 90 };
+    ren.needs = { hunger: 90, energy: 90, social: 20, purpose: 90 };
+    for (const agent of w.agents) {
+      if (agent.id !== "jonah" && agent.id !== "ren") {
+        agent.x = -36;
+        agent.z = -8;
+        agent.needs = { hunger: 95, energy: 95, social: 95, purpose: 95 };
+      }
+    }
+    const before = affinityBetween(w, "jonah", "ren");
+    simulate(w, 14);
+    expect(affinityBetween(w, "jonah", "ren")).toBeGreaterThan(before);
+    expect(w.agents.map((agent) => agent.id)).toEqual(["mira", "jonah", "adele", "ren"]);
+  });
+});

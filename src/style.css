@@ -1,0 +1,222 @@
+:root {
+  color: #f6efe4;
+  font-family: Outfit, "Avenir Next", "Segoe UI", sans-serif;
+  background: #141820;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+canvas { display: block; }
+
+.boot, .fail {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #1b1714;
+  color: #f6efe4;
+  font-family: Fraunces, Georgia, serif;
+  letter-spacing: 0.01em;
+}
+
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.panel {
+  background: rgba(255, 248, 238, 0.9);
+  color: #2a211c;
+  border: 1px solid rgba(90, 62, 40, 0.14);
+  border-radius: 18px;
+  backdrop-filter: blur(10px);
+}
+
+.clock {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 22px;
+  box-shadow: 0 10px 28px rgba(28, 22, 18, 0.18);
+}
+
+.funds {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+  box-shadow: 0 10px 28px rgba(28, 22, 18, 0.18);
+}
+
+.coin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe7a3, #e2b23a 55%, #a87a22);
+  box-shadow: inset 0 0 0 2px rgba(90, 58, 16, 0.35);
+}
+
+.life {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: 248px;
+  padding: 14px 14px 10px;
+  box-shadow: 0 16px 36px rgba(28, 22, 18, 0.22);
+}
+
+.who {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-bottom: 10px;
+}
+
+.portrait { width: 56px; height: 56px; border-radius: 50%; }
+
+.name {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 20px;
+  font-weight: 560;
+}
+
+.mood, .phase, .purse-label {
+  opacity: 0.78;
+  font-size: 13px;
+}
+
+.time {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 32px;
+  line-height: 1;
+  min-width: 5ch;
+}
+
+.purse-value { font-family: Fraunces, Georgia, serif; font-size: 22px; display: block; line-height: 1; }
+
+.needs {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.needs label {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.bar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(42, 33, 28, 0.1);
+  overflow: hidden;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #7d8b78;
+}
+
+.needs label[data-need="hunger"] .bar span { background: #3c9a62; }
+.needs label[data-need="energy"] .bar span { background: #e2b23a; }
+.needs label[data-need="social"] .bar span { background: #d36b8a; }
+.needs label[data-need="purpose"] .bar span { background: #4c86c8; }
+.needs label.is-low .bar span { background: #c4543a; }
+
+.life h2 {
+  margin: 12px 0 6px;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 15px;
+  font-weight: 560;
+}
+
+.bonds { list-style: none; margin: 0; padding: 0; }
+
+.bonds li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(42, 33, 28, 0.08);
+  font-size: 14px;
+}
+
+.bonds em { font-style: normal; opacity: 0.75; }
+
+.prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(28, 22, 18, 0.72);
+  border: 1px solid rgba(246, 239, 228, 0.16);
+  font-size: 14px;
+}
+
+.art-note {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+
+.journal {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.journal button, .fail button {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: #f6efe4;
+  color: #241910;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 108px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #f6efe4;
+  color: #241910;
+  font-size: 14px;
+}
