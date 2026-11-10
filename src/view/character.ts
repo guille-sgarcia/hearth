@@ -43,7 +43,10 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
       mat.color.set(agent.appearance.skin);
       mat.emissive.set(agent.appearance.skin);
       mat.emissiveIntensity = 0.045;
-    } else if (mat.name === "Hair") mat.color.set(agent.appearance.hairColor);
+    } else if (mat.name === "Hair" || mat.name === "HairBob") {
+      mat.color.set(agent.appearance.hairColor);
+      if (mat.name === "HairBob") mat.roughness = 0.92;
+    }
     else if (mat.name === "Top" || mat.name === "Collar" || mat.name === "Cuff") {
       mat.color.set(agent.appearance.top);
       mat.map = fabricMap(agent.appearance.top);
