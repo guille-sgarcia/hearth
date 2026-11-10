@@ -1,0 +1,12 @@
+{
+  "status": "stylized",
+  "note": "Stylized Blender models for the Cinder Lane slice. People, houses, furniture, yards, and the street are authored here and exported to glTF.",
+  "files": [
+    "art/blender/characters/person.blend",
+    "art/blender/furniture/furniture.blend",
+    "art/blender/city/cinder-lane.blend",
+    "public/models/person.glb",
+    "public/models/furniture.glb",
+    "public/models/cinder-lane.glb"
+  ]
+}

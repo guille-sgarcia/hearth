@@ -1,0 +1,259 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import type { World } from "../sim/types";
+import { insideClosedHouse } from "../sim/layout";
+import { darkness, sunDirection } from "../sim/time";
+import { bindCharacter, updateCharacter, type Rig } from "./character";
+import { createCamera, updateCamera, type CameraRig } from "./camera";
+
+export type View = {
+  renderer: THREE.WebGLRenderer;
+  composer: EffectComposer;
+  scene: THREE.Scene;
+  camera: CameraRig;
+  characters: Map<string, Rig>;
+  sun: THREE.DirectionalLight;
+  fill: THREE.DirectionalLight;
+  lamps: THREE.PointLight[];
+  sky: THREE.ShaderMaterial;
+  solids: THREE.Object3D[];
+  walls: THREE.Object3D[];
+  roofs: THREE.Object3D[];
+  doors: THREE.Object3D[];
+  chunks: Map<string, THREE.Object3D>;
+};
+
+const FACING: Record<string, THREE.Vector3> = {
+  n: new THREE.Vector3(0, 0, 1),
+  s: new THREE.Vector3(0, 0, -1),
+  e: new THREE.Vector3(1, 0, 0),
+  w: new THREE.Vector3(-1, 0, 0),
+};
+
+const loader = new GLTFLoader();
+
+async function loadModel(url: string): Promise<THREE.Group> {
+  const gltf = await loader.loadAsync(url);
+  return gltf.scene;
+}
+
+export async function createView(host: HTMLElement, world: World): Promise<View> {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  host.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.4;
+  scene.fog = new THREE.Fog("#d5e4f2", 48, 120);
+
+  const sky = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uZenith: { value: new THREE.Color("#79b7e6") },
+      uHorizon: { value: new THREE.Color("#f2d7be") },
+      uSun: { value: new THREE.Vector3(0, 1, 0) },
+    },
+    vertexShader: `
+      varying vec3 vPos;
+      void main() {
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vPos;
+      uniform vec3 uZenith;
+      uniform vec3 uHorizon;
+      uniform vec3 uSun;
+      void main() {
+        vec3 dir = normalize(vPos);
+        float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uZenith, pow(h, 0.65));
+        float sun = pow(max(dot(dir, normalize(uSun)), 0.0), 900.0);
+        col += vec3(1.0, 0.82, 0.55) * sun * 1.4;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 16), sky);
+  skyDome.frustumCulled = false;
+  scene.add(skyDome);
+
+  const [city, person] = await Promise.all([loadModel("/models/cinder-lane.glb"), loadModel("/models/person.glb")]);
+  scene.add(city);
+
+  const solids: THREE.Object3D[] = [];
+  const walls: THREE.Object3D[] = [];
+  const roofs: THREE.Object3D[] = [];
+  const doors: THREE.Object3D[] = [];
+  const chunks = new Map<string, THREE.Object3D>();
+  const lamps: THREE.PointLight[] = [];
+
+  city.traverse((obj) => {
+    const kind = String(obj.userData.hearth_kind ?? "");
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = kind !== "ground" && kind !== "floor" && kind !== "ceiling";
+      mesh.receiveShadow = true;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (mat && mat.transparent && mat.opacity < 0.7) mesh.castShadow = false;
+      if (kind === "wall" && Number(obj.userData.hearth_exterior) === 1) solids.push(mesh);
+    }
+    if (kind === "wall") walls.push(obj);
+    if (kind === "roof" || kind === "ceiling") roofs.push(obj);
+    if (kind === "door") doors.push(obj);
+    if (kind === "chunk") {
+      const id = String(obj.userData.hearth_chunk ?? "");
+      if (id) chunks.set(id, obj);
+    }
+    if (kind === "light_socket") {
+      const bed = String(obj.userData.hearth_lamp ?? "") === "bed";
+      const light = bed ? new THREE.PointLight("#ffb060", 0, 3.6, 2) : new THREE.PointLight("#ffd2a8", 0, 14, 2);
+      light.castShadow = false;
+      light.userData.hearth_lamp = bed ? "bed" : "";
+      obj.add(light);
+      lamps.push(light);
+    }
+  });
+
+  const characters = new Map<string, Rig>();
+  for (const agent of world.agents) {
+    const rig = bindCharacter(person, agent);
+    characters.set(agent.id, rig);
+    scene.add(rig.wrapper);
+  }
+
+  const sun = new THREE.DirectionalLight("#fff4e2", 1.15);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -48;
+  sun.shadow.camera.right = 48;
+  sun.shadow.camera.top = 36;
+  sun.shadow.camera.bottom = -28;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 110;
+  sun.shadow.bias = -0.00025;
+  sun.shadow.normalBias = 0.04;
+  sun.target.position.set(0, 0, 4);
+  scene.add(sun, sun.target);
+
+  const hemi = new THREE.HemisphereLight("#d5e8f8", "#d2c2a8", 0.42);
+  scene.add(hemi);
+  const fill = new THREE.DirectionalLight("#ffe0c2", 0.16);
+  fill.position.set(-12, 8, 6);
+  scene.add(fill);
+
+  const camera = createCamera(window.innerWidth / window.innerHeight);
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera.camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92));
+  composer.addPass(new OutputPass());
+
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks };
+}
+
+const _pos = new THREE.Vector3();
+const _cam = new THREE.Vector3();
+
+export function updateView(view: View, world: World, dt: number): void {
+  for (const agent of world.agents) {
+    const rig = view.characters.get(agent.id);
+    if (rig) updateCharacter(rig, agent, world, dt);
+  }
+
+  for (const [id, chunk] of view.chunks) {
+    chunk.visible = world.activeChunks.includes(id);
+  }
+
+  const player = world.agents.find((agent) => agent.role === "player");
+  const inside = player ? insideClosedHouse(player.x, player.z) : null;
+  view.camera.camera.getWorldPosition(_cam);
+
+  for (const wall of view.walls) {
+    wall.visible = true;
+    if (!inside || wall.userData.hearth_structure !== inside.id || Number(wall.userData.hearth_exterior) !== 1) continue;
+    const facing = FACING[String(wall.userData.hearth_facing)] ?? FACING.n;
+    // Windowed wall pieces keep their vertices in place and their object
+    // origin at the chunk, so the object position is not the wall.
+    const center = wall.userData.hearth_center as THREE.Vector3 | undefined;
+    if (center) _pos.copy(center);
+    else {
+      const box = new THREE.Box3().setFromObject(wall);
+      wall.userData.hearth_center = box.getCenter(new THREE.Vector3());
+      _pos.copy(wall.userData.hearth_center as THREE.Vector3);
+    }
+    const dot = facing.x * (_cam.x - _pos.x) + facing.z * (_cam.z - _pos.z);
+    wall.visible = dot < 0.25;
+  }
+  for (const roof of view.roofs) {
+    const structure = String(roof.userData.hearth_structure ?? "");
+    roof.visible = !(inside && structure === inside.id);
+  }
+  for (const door of view.doors) {
+    const structure = String(door.userData.hearth_structure ?? "");
+    door.getWorldPosition(_pos);
+    const open = world.agents.some((agent) => Math.hypot(agent.x - _pos.x, agent.z - _pos.z) < 2.3);
+    const hidden = Boolean(inside && structure === inside.id && _cam.z < _pos.z);
+    door.visible = !hidden;
+    const target = open && door.visible ? -1.15 : 0;
+    door.rotation.y += (target - door.rotation.y) * Math.min(1, dt * 7);
+  }
+
+  const minute = world.clock.minute;
+  const sun = sunDirection(minute);
+  const dark = darkness(minute);
+  view.sun.position.set(sun.x, Math.max(sun.y, -0.15), sun.z).multiplyScalar(48);
+  view.sun.intensity = sun.y > 0 ? 0.45 + sun.y * 0.85 : 0.04;
+  view.sun.color.set(sun.y > 0.45 ? "#fff6ea" : "#ffb07a");
+  view.fill.intensity = 0.08 + (1 - dark) * 0.1;
+  const lampPower = 0.6 + dark * 11;
+  for (const lamp of view.lamps) {
+    lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lampPower;
+  }
+
+  const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
+  const horizon = view.sky.uniforms.uHorizon.value as THREE.Color;
+  if (dark > 0.75) {
+    zenith.set("#10182c");
+    horizon.set("#243044");
+  } else if (sun.y < 0.15) {
+    zenith.set("#5d7198");
+    horizon.set("#e48962");
+  } else {
+    zenith.set("#79b7e6");
+    horizon.set("#f2d7be").lerp(new THREE.Color("#d5e6f4"), Math.min(1, sun.y));
+  }
+  (view.sky.uniforms.uSun.value as THREE.Vector3).set(sun.x, sun.y, sun.z);
+  const fog = view.scene.fog as THREE.Fog;
+  fog.color.copy(horizon);
+
+  if (player) {
+    const rig = view.characters.get(player.id);
+    const focus = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
+    const blocked = inside ? view.solids.filter((obj) => obj.userData.hearth_structure !== inside.id) : view.solids;
+    updateCamera(view.camera, focus, dt, blocked);
+  }
+}
+
+export function resizeView(view: View): void {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  view.camera.camera.aspect = width / Math.max(1, height);
+  view.camera.camera.updateProjectionMatrix();
+  view.renderer.setSize(width, height);
+  view.composer.setSize(width, height);
+}
