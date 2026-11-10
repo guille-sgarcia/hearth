@@ -8,9 +8,11 @@
  * the household to another residence in the same city. `openHomes` is where
  * they are allowed to live. `openActions` and `trySpend` are what money, the
  * job, and that rent still let them buy. Harbor stall prices, and the
- * Ellison stall's, are the city's current hourly wage. The Ellisons own that
- * stall: it hires a keeper and pays the wage from takings. A purse that cannot
- * cover payroll closes it. This module never loads a separate lot.
+ * Ellison stall's, are the city's current hourly wage. The bakery, the ferry,
+ * and the dye works are further jobs on the same plane; their shops list a
+ * price or charge hours of that wage. The Ellisons own the stall: it hires a
+ * keeper and pays the wage from takings. A purse that cannot cover payroll
+ * closes it. This module never loads a separate lot.
  */
 export {
   BRIAR_RENT,
@@ -22,6 +24,7 @@ export {
   ELLISON_STARTING_MARKS,
   ELLISON_WEEKLY_RENT,
   HIGH_GABLE_RENT,
+  MILL_LOFT_RENT,
   MOVE_COST_MARKS,
   ORCHARD_RENT,
   RENT_LOAD_LIMIT_PERCENT,
