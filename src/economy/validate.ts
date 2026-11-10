@@ -76,6 +76,9 @@ export function validateEconomy(state: EconomyState): void {
     ) {
       bad(`action ${action.id} income gate must be a non-negative integer`);
     }
+    if (action.wageHours !== undefined && (!Number.isSafeInteger(action.wageHours) || action.wageHours <= 0)) {
+      bad(`action ${action.id} wage hours must be a positive integer`);
+    }
   }
 
   const residences = state.city.places.filter((place) => place.kind === 'residence');
