@@ -25,6 +25,12 @@ describe('versioned mind saves', () => {
     assert.equal(loaded.z, walking.z);
     assert.equal(loaded.schemaVersion, 1);
     assert.ok(loaded.route && loaded.route.meters > 0);
+    assert.equal(loaded.route?.spotId, null);
+    const older = JSON.parse(raw) as { route: { spotId?: string | null } };
+    delete older.route.spotId;
+    const legacy = parseMind(JSON.stringify(older));
+    assert.equal(legacy.route?.spotId, null);
+    assert.equal(legacy.x, walking.x);
   });
 
   it('rejects a different schema version and unknown fields', () => {

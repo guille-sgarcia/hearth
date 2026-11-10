@@ -47,6 +47,64 @@ export interface WalkLink {
   meters?: number;
 }
 
+/** A room on the city plane. Bounds are closed and axis-aligned. */
+export interface FloorRoom {
+  id: string;
+  placeId: string;
+  name: string;
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+}
+
+/**
+ * A passage between two rooms, or between a room and the street.
+ * One side may be `outside`. The point is the place a walker steps through.
+ */
+export interface Doorway {
+  id: string;
+  x: number;
+  z: number;
+  a: string;
+  b: string;
+}
+
+/** Where an action is performed: a bed, a pantry, a desk, a chair. */
+export interface RoomSpot {
+  id: string;
+  placeId: string;
+  roomId: string;
+  name: string;
+  x: number;
+  z: number;
+}
+
+/** Rooms, doors, and use-spots sharing the city plane. Omit on a city that has no interiors yet. */
+export interface InteriorMap {
+  rooms: FloorRoom[];
+  doors: Doorway[];
+  spots: RoomSpot[];
+}
+
+/** A solid wall span. Gaps are open intervals along the wall, doorways the walker may use. */
+export interface SolidWall {
+  axis: 'x' | 'z';
+  /** The constant coordinate. For `z`, this is the wall's z. */
+  at: number;
+  from: number;
+  to: number;
+  gaps: readonly (readonly [number, number])[];
+}
+
+export interface CompiledRooms {
+  rooms: Map<string, FloorRoom>;
+  doors: Map<string, Doorway>;
+  spots: Map<string, RoomSpot>;
+  nodes: Map<string, WalkNode>;
+  out: Map<string, { to: string; meters: number }[]>;
+}
+
 /**
  * One continuous city. Homes, workplaces, shops, and commons share this plane.
  * A lot, scene, or second coordinate space is rejected.
@@ -55,6 +113,7 @@ export interface CityMap {
   places: CityPlace[];
   walk: WalkNode[];
   links: WalkLink[];
+  interiors?: InteriorMap;
 }
 
 export interface CompiledCity {
@@ -62,6 +121,7 @@ export interface CompiledCity {
   places: Map<string, CityPlace>;
   nodes: Map<string, WalkNode>;
   out: Map<string, { to: string; meters: number }[]>;
+  interior: CompiledRooms | null;
 }
 
 export interface RouteSegment {
@@ -72,6 +132,11 @@ export interface RouteSegment {
 
 export interface Route {
   destinationId: string | null;
+  /**
+   * When set, the walk ends on this spot inside a room.
+   * When null, arriving anywhere inside the place radius is enough.
+   */
+  spotId: string | null;
   segments: RouteSegment[];
   meters: number;
   points: CityPoint[];
@@ -104,6 +169,11 @@ export interface Affordance {
   householdPlaceId?: string;
   /** Daily opening window. Same half-open clock as a schedule block, without weekdays. */
   open?: { startSeconds: number; endSeconds: number };
+  /**
+   * Use-spot inside the place. When set, the walk continues through doorways
+   * to this spot instead of stopping on the place radius.
+   */
+  spotId?: string;
 }
 
 export interface Personality {

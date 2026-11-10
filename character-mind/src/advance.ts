@@ -15,9 +15,25 @@ import {
   type MindState,
   type NeedId,
   type NeedValues,
+  type Route,
 } from './types.ts';
 
 const MAX_ELAPSED = 7 * DAY_SIM_SECONDS;
+
+function copyRoute(route: Route | null): Route | null {
+  if (!route) return null;
+  return {
+    destinationId: route.destinationId,
+    spotId: route.spotId ?? null,
+    meters: route.meters,
+    points: route.points.map((point) => ({ x: point.x, z: point.z })),
+    segments: route.segments.map((segment) => ({
+      meters: segment.meters,
+      from: { x: segment.from.x, z: segment.from.z },
+      to: { x: segment.to.x, z: segment.to.z },
+    })),
+  };
+}
 
 export function createMind(input: {
   personId: string;
@@ -67,18 +83,7 @@ export function cloneMind(state: MindState): MindState {
     needs: { ...state.needs },
     phase: state.phase,
     goal: state.goal ? { ...state.goal } : null,
-    route: state.route
-      ? {
-          destinationId: state.route.destinationId,
-          meters: state.route.meters,
-          points: state.route.points.map((point) => ({ x: point.x, z: point.z })),
-          segments: state.route.segments.map((segment) => ({
-            meters: segment.meters,
-            from: { x: segment.from.x, z: segment.from.z },
-            to: { x: segment.to.x, z: segment.to.z },
-          })),
-        }
-      : null,
+    route: copyRoute(state.route),
     metersAlong: state.metersAlong,
     actionId: state.actionId,
     secondsOnAction: state.secondsOnAction,
@@ -122,6 +127,7 @@ function applyPending(state: MindState): void {
 function moveOneSecond(state: MindState, speed: number, destination: CityPlace | undefined): boolean {
   const route = state.route;
   if (!route || route.meters <= 0) {
+    if (route?.spotId) return true;
     return destination ? isInsidePlace(destination, state) : true;
   }
   let left = speed;
@@ -136,7 +142,8 @@ function moveOneSecond(state: MindState, speed: number, destination: CityPlace |
     state.z = point.z;
     left -= moved;
     if (state.metersAlong >= route.meters - 1e-9) return true;
-    if (destination && isInsidePlace(destination, point)) return true;
+    // A spot route keeps going through the building. A place route may stop on the radius.
+    if (!route.spotId && destination && isInsidePlace(destination, point)) return true;
   }
   return false;
 }
@@ -157,16 +164,7 @@ function commitChoice(state: MindState, ctx: DecisionContext, city: ReturnType<t
   const action = decision.actionId ? ctx.actions.find((item) => item.id === decision.actionId) : undefined;
   state.goal = { ...decision.goal };
   state.commitment = { actionId: decision.actionId };
-  state.route = {
-    destinationId: decision.route.destinationId,
-    meters: decision.route.meters,
-    points: decision.route.points.map((point) => ({ ...point })),
-    segments: decision.route.segments.map((segment) => ({
-      meters: segment.meters,
-      from: { ...segment.from },
-      to: { ...segment.to },
-    })),
-  };
+  state.route = copyRoute(decision.route);
   state.metersAlong = 0;
   state.actionId = decision.actionId;
   state.secondsOnAction = 0;
@@ -201,7 +199,7 @@ function tickPerform(state: MindState, second: number): MindEvent | null {
 /**
  * Advance one person along the city.
  * Each sim second decays needs, keeps or interrupts the current plan, then
- * either walks the street route or performs the action at a place.
+ * either walks the street and room route or performs the action at its spot.
  * The input state is not mutated.
  */
 export function advanceMind(

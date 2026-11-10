@@ -4,7 +4,7 @@ Needs, goals, schedules, and street pathing for people who live in one continuou
 
 Homes, workplaces, shops, and commons sit on one ground plane (`x` and `z` in meters, Y up). The clock is sim seconds, 3600 to the hour. A schedule names a place anywhere in that city. `findRoute` walks the directed street graph from the door of the place someone is standing in to the destination's radius. With no streets yet, the walk is the straight line on the same plane. A map that carries a lot or scene key is rejected.
 
-Arriving inside a place radius means the person is there. Room-to-room steering inside a building is not this module.
+An action may name a `spotId` (a bed, pantry, desk, or chair). The walk then continues through that building's doorways and stops on the spot, not on the place radius. `src/lane.ts` is one such neighborhood: Ash House, Birch House, a workshop, and a market. Decisions there send people to sleep, eat, work, and visit.
 
 Household marks stay with the economy module. Pass `marks` and, when you have them, `spendableActionIds`. Relationships can pass `socialBias` per action id. This module does not store purses or friendships.
 
@@ -17,9 +17,10 @@ cd character-mind
 npm install
 npm test
 npm run check
+npm run life
 ```
 
-`npm test` lists each file on the command line so the script does not depend on shell globbing.
+`npm test` lists each file on the command line so the script does not depend on shell globbing. `npm run life` serves the lane preview at http://127.0.0.1:4177/life/ . Mira sleeps, Jonah eats, Ada works the morning shift, and Bo walks over to Birch House. Add `?seconds=40` to open on that moment.
 
 ## What a caller does
 
@@ -40,8 +41,9 @@ const { state, events } = advanceMind(mind, simSecond, elapsedSeconds, {
 
 On this Linux x64 host, Node v22.23.4:
 
-- `npm test`: 32 tests passed
+- `npm test`: 36 tests passed
 - `npm run check`: `tsc --noEmit` passed
+- The lane test walks four people through doorways until they are sleeping, eating, working, and visiting
 - Two people, one simulated hour: 28.7 ms
 - Two people, one simulated day: 1812.6 ms
 

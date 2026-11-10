@@ -1,4 +1,5 @@
 import { MindInputError } from './errors.ts';
+import { compileInterior } from './rooms.ts';
 import {
   PLACE_KINDS,
   type CityMap,
@@ -139,7 +140,8 @@ export function compileCity(map: CityMap): CompiledCity {
 
   for (const edges of out.values()) edges.sort((left, right) => (left.to < right.to ? -1 : left.to > right.to ? 1 : 0));
 
-  return { compiled: true, places, nodes, out };
+  const interior = compileInterior(map, places, nodes, out);
+  return { compiled: true, places, nodes, out, interior };
 }
 
 export function placeById(city: CompiledCity, id: string): CityPlace | undefined {

@@ -1,6 +1,7 @@
 import { boundaryPoint, distance, isInsidePlace, placeContaining } from './city.ts';
 import { MindInputError } from './errors.ts';
-import type { CityPoint, CompiledCity, Route, RouteSegment, WalkNode } from './types.ts';
+import { doorNodeId, roomsAt, sharesRoom, spotNodeId } from './rooms.ts';
+import type { Affordance, CityPoint, CompiledCity, Route, RouteSegment, WalkNode } from './types.ts';
 
 interface PathPick {
   meters: number;
@@ -39,12 +40,17 @@ function entryNode(city: CompiledCity, from: CityPoint): WalkNode | undefined {
 }
 
 /**
- * Shortest street path. Lower meters win, then fewer nodes, then the
- * lexicographically smaller sequence of node ids. Link meters are positive,
+ * Shortest path on a directed graph. Lower meters win, then fewer nodes, then
+ * the lexicographically smaller sequence of node ids. Link meters are positive,
  * so the first time a node is popped it is final.
  */
-function shortest(city: CompiledCity, startId: string, goalId: string): PathPick | null {
-  if (!city.nodes.has(startId) || !city.nodes.has(goalId)) return null;
+function searchGraph(
+  hasNode: (id: string) => boolean,
+  edgesFrom: (id: string) => readonly { to: string; meters: number }[],
+  startId: string,
+  goalId: string,
+): PathPick | null {
+  if (!hasNode(startId) || !hasNode(goalId)) return null;
   if (startId === goalId) {
     return { meters: 0, hops: 1, key: startId, ids: [startId], linkMeters: [] };
   }
@@ -69,8 +75,7 @@ function shortest(city: CompiledCity, startId: string, goalId: string): PathPick
     if (!recorded || recorded.key !== current.key || recorded.meters !== current.meters) continue;
     if (nodeId === goalId) return current;
 
-    const edges = city.out.get(nodeId) ?? [];
-    for (const edge of edges) {
+    for (const edge of edgesFrom(nodeId)) {
       const nextIds = current.ids.concat(edge.to);
       const next: PathPick = {
         meters: current.meters + edge.meters,
@@ -88,6 +93,15 @@ function shortest(city: CompiledCity, startId: string, goalId: string): PathPick
   return null;
 }
 
+function shortest(city: CompiledCity, startId: string, goalId: string): PathPick | null {
+  return searchGraph(
+    (id) => city.nodes.has(id),
+    (id) => city.out.get(id) ?? [],
+    startId,
+    goalId,
+  );
+}
+
 function pushSegment(segments: RouteSegment[], from: CityPoint, to: CityPoint, meters: number): void {
   if (meters <= 1e-9) return;
   segments.push({
@@ -101,6 +115,7 @@ export function finishRoute(
   destinationId: string | null,
   segments: RouteSegment[],
   fallback: CityPoint,
+  spotId: string | null = null,
 ): Route {
   const points: CityPoint[] = [];
   const first = segments[0];
@@ -111,7 +126,7 @@ export function finishRoute(
   }
   let meters = 0;
   for (const segment of segments) meters += segment.meters;
-  return { destinationId, segments, meters, points };
+  return { destinationId, spotId, segments, meters, points };
 }
 
 /**
@@ -178,4 +193,98 @@ export function pointAlong(route: Route, meters: number): CityPoint {
   const last = route.segments[route.segments.length - 1];
   if (!last) return { x: origin.x, z: origin.z };
   return { x: last.to.x, z: last.to.z };
+}
+
+const HERE = '__here__';
+
+function coincident(nodes: Iterable<WalkNode>, point: CityPoint): WalkNode | undefined {
+  let best: WalkNode | undefined;
+  for (const node of nodes) {
+    if (distance(node, point) > 1e-6) continue;
+    if (!best || node.id < best.id) best = node;
+  }
+  return best;
+}
+
+/**
+ * Walk from a point on the city plane to a bed, pantry, desk, or chair.
+ * The route uses doorways between rooms and the street graph between buildings.
+ * Returns null when no interior is compiled or the spot cannot be reached.
+ */
+export function findRoomRoute(city: CompiledCity, from: CityPoint, spotId: string): Route | null {
+  const interior = city.interior;
+  if (!interior) return null;
+  const spot = interior.spots.get(spotId);
+  if (!spot) return null;
+  const goalId = spotNodeId(spotId);
+  if (distance(from, spot) <= 1e-6) return finishRoute(spot.placeId, [], from, spotId);
+
+  const standing = coincident(interior.nodes.values(), from);
+  const startId = standing?.id ?? HERE;
+  if (startId === goalId) return finishRoute(spot.placeId, [], from, spotId);
+
+  const nodes = new Map(interior.nodes);
+  const out = new Map<string, { to: string; meters: number }[]>();
+  for (const [id, edges] of interior.out) out.set(id, edges.map((edge) => ({ to: edge.to, meters: edge.meters })));
+
+  if (startId === HERE) {
+    nodes.set(HERE, { id: HERE, x: from.x, z: from.z });
+    const hereEdges: { to: string; meters: number }[] = [];
+    const inside = roomsAt(city, from);
+    if (inside.length > 0) {
+      for (const node of interior.nodes.values()) {
+        if (!sharesRoom(interior, node.id, inside)) continue;
+        hereEdges.push({ to: node.id, meters: distance(from, node) });
+      }
+    } else if (city.nodes.size > 0) {
+      const street = nearestNode(city, from);
+      if (street) hereEdges.push({ to: street.id, meters: distance(from, street) });
+    } else {
+      for (const door of interior.doors.values()) {
+        if (door.a !== 'outside' && door.b !== 'outside') continue;
+        const node = interior.nodes.get(doorNodeId(door.id));
+        if (!node) continue;
+        hereEdges.push({ to: node.id, meters: distance(from, node) });
+      }
+      hereEdges.sort((left, right) => left.meters - right.meters || (left.to < right.to ? -1 : 1));
+      const closest = hereEdges[0];
+      hereEdges.length = 0;
+      if (closest && closest.meters > 0) hereEdges.push(closest);
+    }
+    hereEdges.sort((left, right) => (left.to < right.to ? -1 : left.to > right.to ? 1 : 0));
+    out.set(HERE, hereEdges.filter((edge) => edge.meters > 0));
+  }
+
+  const path = searchGraph(
+    (id) => nodes.has(id),
+    (id) => out.get(id) ?? [],
+    startId,
+    goalId,
+  );
+  if (!path) return null;
+
+  const segments: RouteSegment[] = [];
+  for (let index = 0; index < path.linkMeters.length; index += 1) {
+    const fromId = path.ids[index];
+    const toId = path.ids[index + 1];
+    const meters = path.linkMeters[index];
+    if (fromId === undefined || toId === undefined || meters === undefined) {
+      throw new MindInputError('room path was incomplete');
+    }
+    const left = fromId === HERE ? from : nodes.get(fromId);
+    const right = nodes.get(toId);
+    if (!left || !right) throw new MindInputError('room path names a missing node');
+    pushSegment(segments, left, right, meters);
+  }
+  return finishRoute(spot.placeId, segments, from, spotId);
+}
+
+/** Street route, or a room route when the action names a spot. */
+export function routeFor(city: CompiledCity, from: CityPoint, action: Affordance): Route | null {
+  if (action.spotId !== undefined) {
+    const spot = city.interior?.spots.get(action.spotId);
+    if (!spot || spot.placeId !== action.placeId) return null;
+    return findRoomRoute(city, from, action.spotId);
+  }
+  return findRoute(city, from, action.placeId);
 }

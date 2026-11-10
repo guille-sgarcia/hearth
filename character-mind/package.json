@@ -8,11 +8,13 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test test/needs.test.ts test/schedule.test.ts test/pathing.test.ts test/decide.test.ts test/advance.test.ts test/schema.test.ts test/city-life.test.ts test/boundaries.test.ts",
-    "check": "tsc --noEmit"
+    "test": "node --experimental-strip-types --test test/needs.test.ts test/schedule.test.ts test/pathing.test.ts test/decide.test.ts test/advance.test.ts test/schema.test.ts test/city-life.test.ts test/boundaries.test.ts test/rooms.test.ts",
+    "check": "tsc --noEmit",
+    "life": "vite --host 127.0.0.1 --port 4177 --strictPort"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1"
   }
 }

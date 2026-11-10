@@ -1,5 +1,5 @@
 import { MindInputError } from './errors.ts';
-import { findRoute } from './pathing.ts';
+import { routeFor } from './pathing.ts';
 import { activeWindow, assertScheduleBlock } from './schedule.ts';
 import { assertClockBound, inTimeWindow, secondOfDay } from './time.ts';
 import type {
@@ -144,6 +144,9 @@ export function assertAffordance(action: Affordance): void {
       throw new MindInputError(`affordance "${action.id}" has an empty opening window`);
     }
   }
+  if (action.spotId !== undefined && (typeof action.spotId !== 'string' || action.spotId.length === 0)) {
+    throw new MindInputError(`affordance "${action.id}" spotId must be a non-empty string`);
+  }
 }
 
 export function assertScoreContext(input: ScoreInput): void {
@@ -205,7 +208,7 @@ export function scoreActions(input: ScoreInput): ActionScore[] {
       scores.push(score);
       continue;
     }
-    const route = findRoute(input.city, input.from, action.placeId);
+    const route = routeFor(input.city, input.from, action);
     if (!route) {
       score.reject = 'unreachable';
       scores.push(score);
