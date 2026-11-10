@@ -1145,6 +1145,8 @@ def build_layout(layout, mats):
     build_cottage_porch(layout, mats)
     build_front_path(layout, mats)
     build_yard(layout, mats)
+    if layout.get('id') == 'ellison-house':
+        build_upstairs(layout, mats)
     if any(piece['id'] == 'bed' for piece in layout['furniture']):
         build_rug(mats)
         build_lamp(mats)
@@ -1362,51 +1364,76 @@ def build_stair(stair, tread, riser, rail):
         x = -run / 2 + td * index + td
         y = (index + 1) * th + 0.62
         add_local_box(bm, piece, (x, y, width * 0.46), (td * 1.02, 0.04, 0.04), 2)
-    add_landing(bm, piece, run, width, rise)
     return new_object(f"Stair.{stair['id']}", bm, [tread, riser, rail])
 
 
-def add_rail_run(bm, piece, x0, z0, x1, z1, y_base, rail):
-    length = math.hypot(x1 - x0, z1 - z0)
-    if length < 0.12:
-        return
-    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
-    dx, dz = (x1 - x0) / length, (z1 - z0) / length
-    add_local_box(bm, piece, (mx, y_base + 0.9, mz), (abs(dx) * length + abs(dz) * 0.04, 0.04, abs(dz) * length + abs(dx) * 0.04), rail)
-    add_local_box(bm, piece, (mx, y_base + 0.45, mz), (abs(dx) * length + abs(dz) * 0.03, 0.03, abs(dz) * length + abs(dx) * 0.03), rail)
+def build_upstairs(layout, mats):
+    """A closed room at the top of the cottage stair: floor, walls, a bed, and a window."""
+    stair = next((item for item in layout.get('stairs', []) if item['id'] == 'hall-stair'), None)
+    if stair is None:
+        return None
+    floor_y = float(stair['rise'])
+    px = float(stair['position']['x'])
+    pz = float(stair['position']['z'])
+    run = float(stair['run'])
+    width = float(stair['width'])
+    x0, x1 = -3.78, 3.78
+    z0, z1 = 0.48, 2.78
+    well_x0 = px - run / 2 + 0.12
+    well_x1 = px + run / 2 - 0.42
+    well_z0 = pz - width / 2 - 0.02
+    well_z1 = pz + width / 2 + 0.02
 
-
-def add_landing(bm, piece, run, width, rise):
-    """A second-floor platform at the top of the flight, with a rail around the open sides."""
-    x0 = run / 2 - 0.28
-    x1 = run / 2 + 0.48
-    z0 = -width / 2 - 0.9
-    z1 = width / 2 + 0.22
-    top = rise
-    for lx, lz in ((x1 - 0.05, z0 + 0.05), (x1 - 0.05, z1 - 0.05), (x0 + 0.06, z0 + 0.05)):
-        add_local_box(bm, piece, (lx, top / 2, lz), (0.08, top, 0.08), 2)
-    add_local_box(bm, piece, ((x0 + x1) / 2, top - 0.07, (z0 + z1) / 2), (x1 - x0, 0.1, z1 - z0), 1)
-    cursor = z0 + 0.05
-    while cursor < z1 - 0.04:
-        add_local_box(bm, piece, ((x0 + x1) / 2, top - 0.012, cursor), (x1 - x0 - 0.06, 0.024, 0.09), 0)
-        cursor += 0.115
-    posts = (
-        (x0, z0),
-        (x1, z0),
-        (x1, z1),
-        (x0, z1),
-        (x0, -width / 2),
-        (x0, width / 2),
-        ((x0 + x1) / 2, z0),
-        (x1, (z0 + z1) / 2),
+    floor_bm = bmesh.new()
+    spans = (
+        (x0, well_x0, z0, z1),
+        (well_x1, x1, well_z0, well_z1),
+        (x0, x1, well_z1, z1),
+        (x0, x1, z0, well_z0),
     )
-    for lx, lz in posts:
-        add_local_box(bm, piece, (lx, top + 0.46, lz), (0.06, 0.92, 0.06), 2)
-    add_rail_run(bm, piece, x0, z0, x1, z0, top, 2)
-    add_rail_run(bm, piece, x1, z0, x1, z1, top, 2)
-    add_rail_run(bm, piece, x1, z1, x0, z1, top, 2)
-    add_rail_run(bm, piece, x0, z1, x0, width / 2, top, 2)
-    add_rail_run(bm, piece, x0, -width / 2, x0, z0, top, 2)
+    for left, right, near, far in spans:
+        add_city_box(floor_bm, left, right, near, far, floor_y - 0.08, floor_y - 0.02, 1)
+        cursor = near + 0.04
+        while cursor < far - 0.03:
+            add_city_box(floor_bm, left + 0.04, right - 0.04, cursor, min(far - 0.02, cursor + 0.09), floor_y - 0.02, floor_y + 0.012, 0)
+            cursor += 0.115
+    new_object('Floor.upstairs', floor_bm, [mats['floor'], mats['wood']], recalc=True)
+
+    wall_bm = bmesh.new()
+    wall_top = floor_y + 1.85
+    win_x0, win_x1 = -1.55, 1.35
+    win_y0, win_y1 = floor_y + 0.32, floor_y + 1.42
+    south_near, south_far = 0.28, 0.4
+    add_city_box(wall_bm, x0, x1, south_near, south_far, floor_y, win_y0, 0)
+    add_city_box(wall_bm, win_x0, win_x1, south_near, south_far, win_y1, wall_top, 0)
+    add_city_box(wall_bm, x0, win_x0, south_near, south_far, win_y0, wall_top, 0)
+    add_city_box(wall_bm, win_x1, x1, south_near, south_far, win_y0, floor_y + 0.55, 0)
+    # A return on the west so the room has a corner, and a short wall beside the stair.
+    add_city_box(wall_bm, x0, x0 + 0.12, z0, z1, floor_y, wall_top, 0)
+    new_object('Upstairs.wall', wall_bm, [mats['plaster']], recalc=True)
+
+    trim_bm = bmesh.new()
+    add_city_box(trim_bm, win_x0 - 0.06, win_x0, south_near - 0.04, south_far + 0.02, win_y0 - 0.04, win_y1 + 0.06, 0)
+    add_city_box(trim_bm, win_x1, win_x1 + 0.06, south_near - 0.04, south_far + 0.02, win_y0 - 0.04, win_y1 + 0.06, 0)
+    add_city_box(trim_bm, win_x0 - 0.06, win_x1 + 0.06, south_near - 0.04, south_far + 0.02, win_y1, win_y1 + 0.08, 0)
+    add_city_box(trim_bm, win_x0 - 0.08, win_x1 + 0.08, south_near - 0.06, south_far + 0.03, win_y0 - 0.06, win_y0 + 0.03, 0)
+    glass_bm = bmesh.new()
+    add_city_box(glass_bm, win_x0 + 0.02, win_x1 - 0.02, 0.33, 0.35, win_y0 + 0.02, win_y1 - 0.02, 0)
+    for bar in (win_x0 + (win_x1 - win_x0) / 3, win_x0 + 2 * (win_x1 - win_x0) / 3):
+        add_city_box(trim_bm, bar - 0.015, bar + 0.015, south_near - 0.02, south_far + 0.01, win_y0, win_y1, 0)
+    frame = new_object('Upstairs.window', trim_bm, [mats['trim']], recalc=True)
+    glass = new_object('Upstairs.window.glass', glass_bm, [mats['glass']], recalc=True)
+    glass.parent = frame
+
+    bed_bm = bmesh.new()
+    bx, bz = 0.05, 1.72
+    add_city_box(bed_bm, bx - 0.62, bx + 0.62, bz - 0.48, bz + 0.48, floor_y, floor_y + 0.28, 0)
+    add_city_box(bed_bm, bx - 0.58, bx + 0.58, bz - 0.42, bz + 0.18, floor_y + 0.28, floor_y + 0.4, 1)
+    add_city_box(bed_bm, bx - 0.62, bx + 0.62, bz + 0.34, bz + 0.5, floor_y + 0.28, floor_y + 0.72, 0)
+    add_city_box(bed_bm, bx - 0.28, bx - 0.02, bz + 0.22, bz + 0.4, floor_y + 0.4, floor_y + 0.52, 2)
+    add_city_box(bed_bm, bx + 0.04, bx + 0.3, bz + 0.22, bz + 0.4, floor_y + 0.4, floor_y + 0.52, 2)
+    new_object('Upstairs.bed', bed_bm, [mats['wood'], mats['duvet'], mats['linen']], recalc=True)
+    return frame
 
 
 def build_seat(piece, wood, linen):

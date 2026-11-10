@@ -10,6 +10,7 @@ import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddStair, tryAddWall } f
  * A fenced side yard sits west of the cottage, with a gate, and does not start another scene.
  */
 const HEIGHT = 2.4;
+const STORY = 4.15;
 const THICK = 0.22;
 
 function wall(
@@ -52,12 +53,12 @@ export function createHousehold(id: string, residencePlaceId: string): Household
 export function sampleHousehold(): HouseholdModel {
   let model = createHousehold('ellison-house', 'cinder-lane-house');
   const walls = [
-    wall('south', -4, -3, 4, -3),
-    wall('north', -4, 3, 4, 3),
-    wall('west', -4, -3, -4, 3),
-    wall('east-south', 4, -3, 4, -1),
-    wall('east-mid', 4, -1, 4, 1),
-    wall('east-north', 4, 1, 4, 3),
+    wall('south', -4, -3, 4, -3, STORY),
+    wall('north', -4, 3, 4, 3, STORY),
+    wall('west', -4, -3, -4, 3, STORY),
+    wall('east-south', 4, -3, 4, -1, STORY),
+    wall('east-mid', 4, -1, 4, 1, STORY),
+    wall('east-north', 4, 1, 4, 3, STORY),
     wall('bay-a', 4, -1, 6, 0),
     wall('bay-b', 6, 0, 4, 1),
     wall('partition', -4, 0, 4, 0),
@@ -73,6 +74,7 @@ export function sampleHousehold(): HouseholdModel {
     { id: 'front-door', wallId: 'south', kind: 'door', along: 3.5, width: 1, height: 2.05, sill: 0 },
     { id: 'front-window', wallId: 'south', kind: 'window', along: 0.5, width: 1.2, height: 1, sill: 1 },
     { id: 'north-window', wallId: 'north', kind: 'window', along: 1, width: 1.5, height: 1, sill: 1 },
+    { id: 'upstairs-window', wallId: 'north', kind: 'window', along: 3.4, width: 1.4, height: 1.15, sill: 2.62 },
     { id: 'west-window', wallId: 'west', kind: 'window', along: 3.5, width: 1, height: 1, sill: 1 },
     { id: 'bay-door', wallId: 'east-mid', kind: 'door', along: 0.25, width: 0.7, height: 2.05, sill: 0 },
     { id: 'bay-window-a', wallId: 'bay-a', kind: 'window', along: 0.5, width: 1, height: 1, sill: 1 },
@@ -130,8 +132,8 @@ export function sampleHousehold(): HouseholdModel {
       rotation: 0,
       width: 0.9,
       run: 2.2,
-      rise: 1.6,
-      steps: 8,
+      rise: 2.2,
+      steps: 10,
     }),
     'stair',
   );
@@ -141,8 +143,8 @@ export function sampleHousehold(): HouseholdModel {
       a: { x: -4.75, z: 0 },
       b: { x: 4.75, z: 0 },
       depth: 7.7,
-      rise: 1.55,
-      eave: 2.4,
+      rise: 1.35,
+      eave: 4.15,
       covering: 'shingle',
     }),
     'main-roof',

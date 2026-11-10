@@ -60,7 +60,7 @@ describe('placement validation', () => {
       kind: 'window',
       along: 5,
       width: 0.8,
-      height: 2.2,
+      height: 3.8,
       sill: 0.5,
     });
     assert.equal(tall.ok, false);

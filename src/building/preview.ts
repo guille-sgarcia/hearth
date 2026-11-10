@@ -593,9 +593,9 @@ loadHousehold().catch((error: unknown) => {
   if (status) status.textContent = note;
 });
 
-camera.fov = 58;
-const look = new THREE.Vector3(2.4, 1.55, 1.2);
-camera.position.set(-0.15, 2.15, -3.15);
+camera.fov = 62;
+const look = new THREE.Vector3(0.35, 2.45, 1.85);
+camera.position.set(0.15, 3.85, -0.55);
 camera.lookAt(look);
 camera.updateProjectionMatrix();
 
@@ -603,7 +603,7 @@ function revealInterior() {
   const group = scene.getObjectByName('hearth-household');
   if (!group) return;
   const local = group.worldToLocal(camera.position.clone());
-  const close = local.y > 0.4 && local.y < 3.4 && local.x > -5.5 && local.x < 6.8 && local.z > -6 && local.z < 3.8;
+  const close = local.y > 0.4 && local.y < 5.2 && local.x > -5.5 && local.x < 6.8 && local.z > -6 && local.z < 3.8;
   const hideFront = close && local.z < -2.35;
   const show = (name: string, visible: boolean) => {
     const object = group.getObjectByName(name);
