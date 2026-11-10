@@ -9,7 +9,7 @@ export type CameraRig = {
 
 export function createCamera(aspect: number): CameraRig {
   const camera = new THREE.PerspectiveCamera(76, aspect, 0.08, 260);
-  return { camera, yaw: -Math.PI / 2, pitch: 0.34, distance: 2.5 };
+  return { camera, yaw: -Math.PI / 2, pitch: 0.36, distance: 2.35 };
 }
 
 export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, solids: THREE.Object3D[]): void {
@@ -30,7 +30,7 @@ export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, s
   const blend = 1 - Math.pow(0.0008, dt);
   if (rig.camera.position.distanceTo(goal) > 8) rig.camera.position.copy(goal);
   else rig.camera.position.lerp(goal, blend);
-  rig.camera.lookAt(focus);
+  rig.camera.lookAt(focus.x, focus.y - 0.35, focus.z);
 }
 
 export function wishFromCamera(yaw: number, keys: ReadonlySet<string>): { x: number; z: number } {

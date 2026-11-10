@@ -107,7 +107,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
     const kind = String(obj.userData.hearth_kind ?? "");
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh) {
-      mesh.castShadow = kind !== "ground" && kind !== "floor";
+      mesh.castShadow = kind !== "ground" && kind !== "floor" && kind !== "ceiling";
       mesh.receiveShadow = true;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (mat && mat.transparent && mat.opacity < 0.7) mesh.castShadow = false;

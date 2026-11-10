@@ -72,9 +72,9 @@ export function createWorld(seed = 1): World {
       resident({
         id: "adele",
         name: "Adele Voss",
-        x: 13.4,
-        z: 5.75,
-        yaw: Math.PI,
+        x: 13.55,
+        z: 6.2,
+        yaw: 0,
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,

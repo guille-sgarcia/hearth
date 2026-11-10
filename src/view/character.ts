@@ -144,7 +144,15 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   let z = agent.z;
   let y = surfaceY(agent.x, agent.z);
   let lie = 0;
-  if ((sleeping || sitting) && using) {
+  const bedSit = Boolean(sitting && using?.kind === "bed");
+  if (bedSit && using) {
+    const footX = using.useX - using.x;
+    const footZ = using.useZ - using.z;
+    const footLen = Math.hypot(footX, footZ) || 1;
+    x = using.x + (footX / footLen) * 0.5;
+    z = using.z + (footZ / footLen) * 0.5;
+    y = surfaceY(using.x, using.z);
+  } else if ((sleeping || sitting) && using) {
     const blend = sleeping ? 0.82 : 0.4;
     x = agent.x + (using.x - agent.x) * blend;
     z = agent.z + (using.z - agent.z) * blend;
@@ -154,10 +162,16 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
   rig.wrapper.position.set(x, rig.visualY, z);
   rig.wrapper.rotation.order = "YXZ";
-  rig.wrapper.rotation.y = -agent.yaw;
+  if (bedSit && using) {
+    rig.wrapper.rotation.y = -Math.atan2(using.useX - using.x, using.useZ - using.z);
+  } else {
+    rig.wrapper.rotation.y = -agent.yaw;
+  }
   rig.wrapper.rotation.x = lie;
 
   const swing = Math.sin(rig.phase) * Math.min(0.7, speed * 0.22);
+  const hipsRest = node(rig, "hips");
+  if (hipsRest && !bedSit) hipsRest.position.y = 0.92;
   if (sleeping) {
     setX(rig, "leg_l", 0.4);
     setX(rig, "leg_r", 0.25);
@@ -167,12 +181,31 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     setX(rig, "arm_r", 0.35);
     eye = 0.05;
   } else if (sitting) {
-    setX(rig, "leg_l", -1.15);
-    setX(rig, "leg_r", -1.15);
-    setX(rig, "shin_l", 1.3);
-    setX(rig, "shin_r", 1.3);
-    setX(rig, "arm_l", -0.3);
-    setX(rig, "arm_r", -0.2);
+    const hips = node(rig, "hips");
+    if (bedSit) {
+      if (hips) hips.position.y = 0.38;
+      setX(rig, "leg_l", -1.48);
+      setX(rig, "leg_r", -1.48);
+      setX(rig, "shin_l", 1.08);
+      setX(rig, "shin_r", 1.08);
+    } else {
+      setX(rig, "leg_l", -1.15);
+      setX(rig, "leg_r", -1.15);
+      setX(rig, "shin_l", 1.3);
+      setX(rig, "shin_r", 1.3);
+    }
+    setX(rig, "arm_l", -0.35);
+    setX(rig, "arm_r", -0.28);
+    setX(rig, "fore_l", -0.4);
+    setX(rig, "fore_r", -0.35);
+    const armL = node(rig, "arm_l");
+    const armR = node(rig, "arm_r");
+    if (armL) armL.rotation.z = 0.15;
+    if (armR) armR.rotation.z = -0.12;
+    if (hips && !bedSit) {
+      hips.rotation.z = 0;
+      hips.position.x = 0;
+    }
   } else if (talking) {
     const beat = Math.sin(rig.phase * 0.7);
     setX(rig, "leg_l", 0.04);
