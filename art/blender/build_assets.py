@@ -1797,6 +1797,23 @@ def build_city() -> None:
                     hearth_exterior=1 if wall["exterior"] else 0,
                 )
         if spec["kind"] == "house" and spec["doorX"] is not None:
+            ceil = material(f"Ceiling_{spec['id']}", "#f6f0e6", 0.94)
+            ceil_bsdf = ceil.node_tree.nodes["Principled BSDF"]
+            ceil_bsdf.inputs["Emission Color"].default_value = hex_color("#f7f1e6")
+            ceil_bsdf.inputs["Emission Strength"].default_value = 0.42
+            box_obj(
+                f"{spec['id']}_ceiling",
+                (spec["minX"] + spec["maxX"]) * 0.5,
+                (spec["minZ"] + spec["maxZ"]) * 0.5,
+                spec["maxX"] - spec["minX"] - 0.16,
+                spec["maxZ"] - spec["minZ"] - 0.16,
+                0.06,
+                2.5,
+                ceil,
+                parent,
+                "ceiling",
+                hearth_structure=spec["id"],
+            )
             build_roof(spec, parent, roof_mat, plaster)
             house_trim(spec, parent, trim, roof_mat)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
