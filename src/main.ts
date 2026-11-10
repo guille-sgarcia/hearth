@@ -1,0 +1,120 @@
+import "./style.css";
+import { createWorld } from "./sim/world";
+import { simulate } from "./sim/simulate";
+import { deserializeWorld, serializeWorld } from "./sim/save";
+import { createView, resizeView, updateView } from "./view/neighborhood";
+import { createHud } from "./hud/hud";
+import { wishFromCamera } from "./view/camera";
+
+const SAVE_KEY = "hearth.save.v1";
+
+declare global {
+  interface Window {
+    __hearth?: { fps: number; ready: boolean };
+  }
+}
+
+const app = document.querySelector("#app");
+if (!(app instanceof HTMLElement)) throw new Error("Missing #app");
+
+const boot = document.createElement("div");
+boot.className = "boot";
+boot.textContent = "Opening Cinder Lane…";
+document.body.appendChild(boot);
+
+let world = createWorld(1);
+const keys = new Set<string>();
+
+window.addEventListener("keydown", (event) => {
+  if (event.repeat) return;
+  keys.add(event.key.toLowerCase());
+  if (event.key.toLowerCase() === "e") world.control.interact = true;
+});
+window.addEventListener("keyup", (event) => {
+  keys.delete(event.key.toLowerCase());
+});
+
+async function bootGame(): Promise<void> {
+  const view = await createView(app, world);
+  const hud = createHud();
+  app.appendChild(hud.root);
+  boot.remove();
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  view.renderer.domElement.addEventListener("pointerdown", (event) => {
+    dragging = true;
+    lastX = event.clientX;
+    lastY = event.clientY;
+  });
+  window.addEventListener("pointerup", () => {
+    dragging = false;
+  });
+  window.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    view.camera.yaw -= (event.clientX - lastX) * 0.005;
+    view.camera.pitch = Math.min(1.15, Math.max(0.18, view.camera.pitch + (event.clientY - lastY) * 0.0035));
+    lastX = event.clientX;
+    lastY = event.clientY;
+  });
+  view.renderer.domElement.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      view.camera.distance = Math.min(34, Math.max(4, view.camera.distance + Math.sign(event.deltaY) * 0.6));
+    },
+    { passive: false },
+  );
+  window.addEventListener("resize", () => resizeView(view));
+  window.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  hud.onSave = () => {
+    localStorage.setItem(SAVE_KEY, serializeWorld(world));
+    hud.toast("Saved");
+  };
+  hud.onLoad = () => {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) {
+      hud.toast("No saved day yet");
+      return;
+    }
+    try {
+      world = deserializeWorld(raw);
+      hud.toast("Loaded");
+    } catch (error) {
+      hud.toast(error instanceof Error ? error.message : "Could not read that save");
+    }
+  };
+
+  let frames = 0;
+  let fpsStamp = performance.now();
+  let last = performance.now();
+  window.__hearth = { fps: 0, ready: true };
+
+  const frame = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const wish = wishFromCamera(view.camera.yaw, keys);
+    world.control.wishX = wish.x;
+    world.control.wishZ = wish.z;
+    simulate(world, dt);
+    updateView(view, world, dt);
+    hud.update(world);
+    view.composer.render();
+    frames += 1;
+    if (now - fpsStamp > 1000) {
+      window.__hearth = { fps: Math.round((frames * 1000) / (now - fpsStamp)), ready: true };
+      frames = 0;
+      fpsStamp = now;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+bootGame().catch((error: unknown) => {
+  boot.className = "fail";
+  boot.textContent = error instanceof Error ? error.message : "The neighborhood failed to open";
+  window.__hearth = { fps: 0, ready: false };
+});

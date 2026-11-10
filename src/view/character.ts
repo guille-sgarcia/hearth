@@ -1,0 +1,195 @@
+import * as THREE from "three";
+import type { Agent, World } from "../sim/types";
+import { insideClosedHouse, structureById } from "../sim/layout";
+
+/**
+ * Drives a person authored in art/blender/characters/person.blend.
+ * The mesh is not built here. Material colors are the create-a-sim hook
+ * on the Blender material slots.
+ */
+export type Rig = {
+  wrapper: THREE.Group;
+  nodes: Map<string, THREE.Object3D>;
+  phase: number;
+  blink: number;
+  blinkHold: number;
+  prevX: number;
+  prevZ: number;
+  visualY: number;
+};
+
+const HAIR = ["crop", "bob", "waves", "tie"] as const;
+
+export function surfaceY(x: number, z: number): number {
+  if (insideClosedHouse(x, z)) return 0.34;
+  const cafe = structureById("cinder-green");
+  if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) return 0.2;
+  return 0.02;
+}
+
+export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
+  const model = template.clone(true);
+  const wrapper = new THREE.Group();
+  wrapper.name = agent.id;
+  wrapper.add(model);
+  const nodes = new Map<string, THREE.Object3D>();
+  model.traverse((obj) => {
+    nodes.set(obj.name, obj);
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const source = mesh.material as THREE.MeshStandardMaterial;
+    const mat = source.clone();
+    if (mat.name === "Skin") {
+      mat.color.set(agent.appearance.skin);
+      mat.emissive.set(agent.appearance.skin);
+      mat.emissiveIntensity = 0.045;
+    } else if (mat.name === "Hair") mat.color.set(agent.appearance.hairColor);
+    else if (mat.name === "Top") mat.color.set(agent.appearance.top);
+    else if (mat.name === "Bottom") mat.color.set(agent.appearance.bottom);
+    else if (mat.name === "Shoes") mat.color.set(agent.appearance.shoes);
+    else if (mat.name === "Eye") mat.color.set(agent.appearance.eye);
+    mesh.material = mat;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = true;
+  });
+  for (const style of HAIR) {
+    const hair = nodes.get(`placeholder_hair_${style}`);
+    if (hair) hair.visible = agent.appearance.hair === style;
+  }
+  const tag = nameTag(agent.name.split(" ")[0]);
+  tag.position.y = 1.86;
+  wrapper.add(tag);
+  return {
+    wrapper,
+    nodes,
+    phase: agent.name.length,
+    blink: 1.5 + agent.name.length * 0.15,
+    blinkHold: 0,
+    prevX: agent.x,
+    prevZ: agent.z,
+    visualY: surfaceY(agent.x, agent.z),
+  };
+}
+
+function nameTag(label: string): THREE.Sprite {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 64);
+    ctx.fillStyle = "rgba(28, 22, 18, 0.58)";
+    ctx.beginPath();
+    ctx.roundRect(40, 8, 176, 48, 16);
+    ctx.fill();
+    ctx.fillStyle = "#f6efe4";
+    ctx.font = "600 28px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 128, 34);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+  sprite.scale.set(0.72, 0.18, 1);
+  sprite.center.set(0.5, 0);
+  return sprite;
+}
+
+function node(rig: Rig, name: string): THREE.Object3D | undefined {
+  return rig.nodes.get(name);
+}
+
+function setX(rig: Rig, name: string, value: number): void {
+  const part = node(rig, name);
+  if (part) part.rotation.x = value;
+}
+
+export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
+  const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
+  rig.prevX = agent.x;
+  rig.prevZ = agent.z;
+  rig.phase += dt * (1.6 + Math.min(speed, 4) * 2.6);
+  rig.blink -= dt;
+  let eye = 1;
+  if (rig.blink <= 0) {
+    rig.blinkHold -= dt;
+    eye = 0.08;
+    if (rig.blinkHold <= 0) {
+      rig.blink = 2.2 + Math.random() * 3.2;
+      rig.blinkHold = 0.1;
+    }
+  }
+
+  const action = agent.action;
+  const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
+  const sleeping = action?.type === "use" && action.verb === "sleep";
+  const sitting = action?.type === "use" && action.verb === "sit";
+  const talking = action?.type === "talk";
+  const working = action?.type === "use" && (action.verb === "work" || action.verb === "eat");
+
+  let x = agent.x;
+  let z = agent.z;
+  let y = surfaceY(agent.x, agent.z);
+  let lie = 0;
+  if ((sleeping || sitting) && using) {
+    const blend = sleeping ? 0.82 : 0.4;
+    x = agent.x + (using.x - agent.x) * blend;
+    z = agent.z + (using.z - agent.z) * blend;
+    y = surfaceY(using.x, using.z) + (sleeping ? 0.46 : 0.02);
+    if (sleeping) lie = -1.15;
+  }
+  rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
+  rig.wrapper.position.set(x, rig.visualY, z);
+  rig.wrapper.rotation.order = "YXZ";
+  rig.wrapper.rotation.y = -agent.yaw;
+  rig.wrapper.rotation.x = lie;
+
+  const swing = Math.sin(rig.phase) * Math.min(0.7, speed * 0.22);
+  if (sleeping) {
+    setX(rig, "placeholder_leg_l", 0.4);
+    setX(rig, "placeholder_leg_r", 0.25);
+    setX(rig, "placeholder_shin_l", -0.5);
+    setX(rig, "placeholder_shin_r", -0.3);
+    setX(rig, "placeholder_arm_l", 0.2);
+    setX(rig, "placeholder_arm_r", 0.35);
+    eye = 0.05;
+  } else if (sitting) {
+    setX(rig, "placeholder_leg_l", -1.15);
+    setX(rig, "placeholder_leg_r", -1.15);
+    setX(rig, "placeholder_shin_l", 1.3);
+    setX(rig, "placeholder_shin_r", 1.3);
+    setX(rig, "placeholder_arm_l", -0.3);
+    setX(rig, "placeholder_arm_r", -0.2);
+  } else if (talking) {
+    setX(rig, "placeholder_leg_l", 0.04);
+    setX(rig, "placeholder_leg_r", -0.04);
+    setX(rig, "placeholder_shin_l", 0.05);
+    setX(rig, "placeholder_shin_r", 0.05);
+    setX(rig, "placeholder_arm_l", -0.2);
+    setX(rig, "placeholder_arm_r", -0.5 + Math.sin(rig.phase * 0.7) * 0.2);
+  } else if (working) {
+    setX(rig, "placeholder_leg_l", 0.06);
+    setX(rig, "placeholder_leg_r", -0.04);
+    setX(rig, "placeholder_shin_l", 0.04);
+    setX(rig, "placeholder_shin_r", 0.04);
+    setX(rig, "placeholder_arm_l", -0.6);
+    setX(rig, "placeholder_arm_r", -0.95 + Math.sin(rig.phase * 1.5) * 0.12);
+  } else {
+    setX(rig, "placeholder_leg_l", -swing);
+    setX(rig, "placeholder_leg_r", swing);
+    setX(rig, "placeholder_shin_l", Math.max(0, -swing) * 0.8);
+    setX(rig, "placeholder_shin_r", Math.max(0, swing) * 0.8);
+    setX(rig, "placeholder_arm_l", swing * 0.7);
+    setX(rig, "placeholder_arm_r", -swing * 0.7);
+    const torso = node(rig, "placeholder_torso");
+    if (torso) torso.position.y = 0.06 + (speed > 0.4 ? Math.abs(Math.sin(rig.phase * 2)) * 0.02 : 0);
+  }
+  const head = node(rig, "placeholder_head");
+  if (head) head.rotation.y = talking ? Math.sin(rig.phase * 0.45) * 0.2 : 0;
+  for (const side of ["l", "r"]) {
+    const pivot = node(rig, `placeholder_eye_${side}`);
+    if (pivot) pivot.scale.y = eye;
+  }
+}
