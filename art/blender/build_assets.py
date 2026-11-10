@@ -299,6 +299,8 @@ def new_mesh(name: str, build) -> bpy.types.Object:
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.to_mesh(mesh)
     bm.free()
+    if len(mesh.color_attributes):
+        mesh.color_attributes.active_color = mesh.color_attributes[0]
     smooth(mesh)
     obj = bpy.data.objects.new(name, mesh)
     return obj
@@ -443,6 +445,7 @@ def export_glb(path: str) -> None:
         export_yup=True,
         export_materials="EXPORT",
         export_image_format="AUTO",
+        export_vertex_color="ACTIVE",
         use_selection=False,
     )
 
@@ -455,9 +458,43 @@ def enable_gltf() -> None:
 
 # --- person -----------------------------------------------------------------
 
+# Head-local feature anchors. The skull mesh is scaled by SKULL_SCALE at the end,
+# and the skull object sits 0.02 above the head origin. Eyes are children of the head.
+SKULL_SCALE = 0.132
+EYE_X = 0.044
+EYE_Y = -0.078
+EYE_Z = 0.032
+EYE_RADIUS = 0.024
+EYE_RX, EYE_RY, EYE_RZ = 1.12, 0.95, 1.05
+BALL_Y = 0.0
+
+
+def _clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
+    return max(lo, min(hi, value))
+
+
+def _paint(bm, tint) -> None:
+    layer = bm.loops.layers.color.new("Col")
+    for face in bm.faces:
+        for loop in face.loops:
+            loop[layer] = tint(loop.vert.co)
+
+
+def _bridge_rows(bm, rows: list[list]) -> None:
+    for i in range(len(rows) - 1):
+        a, b = rows[i], rows[i + 1]
+        for j in range(len(a) - 1):
+            bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+
+
 def sculpt_head(bm) -> None:
-    """Oval head with a brow, nose, lips, chin, and eye sockets. Faces -Y."""
-    bmesh.ops.create_uvsphere(bm, u_segments=36, v_segments=28, radius=1.0)
+    """Stylized skull. The orbit is a recess with a rim, not a flat patch.
+
+    Public real-time practice (orbital rim, brow shelf, lip bed, chin) applied
+    to an original oval. The separate nose and mouth carry the readable features.
+    Faces -Y.
+    """
+    bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=42, radius=1.0)
     for v in bm.verts:
         x, y, z = v.co.x, v.co.y, v.co.z
         cheek = 0.78 + 0.22 * max(0.0, 1.0 - abs(z - 0.05) * 1.4)
@@ -468,27 +505,315 @@ def sculpt_head(bm) -> None:
             z = -0.55 + (z + 0.55) * 0.55
             x *= 0.82
         v.co.x, v.co.y, v.co.z = x, y, z
+    socket_x = EYE_X / SKULL_SCALE
+    socket_z = (EYE_Z - 0.02) / SKULL_SCALE
     for v in bm.verts:
         x, y, z = v.co.x, v.co.y, v.co.z
-        front = max(0.0, min(1.0, -y * 1.3))
-        nose = math.exp(-((x / 0.11) ** 2) - (((z - 0.02) / 0.2) ** 2))
-        bridge = math.exp(-((x / 0.05) ** 2) - (((z - 0.08) / 0.16) ** 2))
-        v.co.y -= (nose * 0.24 + bridge * 0.3) * front
-        for sx in (-0.34, 0.34):
-            socket = math.exp(-(((x - sx) / 0.18) ** 2) - (((z - 0.11) / 0.11) ** 2))
-            well = math.exp(-(((x - sx) / 0.08) ** 2) - (((z - 0.1) / 0.06) ** 2))
-            v.co.y += (socket * 0.16 + well * 0.1) * front
-        brow = math.exp(-((abs(x) - 0.32) ** 2) / 0.04 - ((z - 0.28) / 0.08) ** 2)
-        v.co.y -= brow * 0.06 * front
-        lip = math.exp(-((x / 0.22) ** 2) - (((z + 0.28) / 0.07) ** 2))
-        v.co.y -= lip * 0.12 * front
-        chin = math.exp(-((x / 0.16) ** 2) - (((z + 0.52) / 0.12) ** 2))
-        v.co.y -= chin * 0.08
-        v.co.z -= chin * 0.04
-        for nx in (-0.08, 0.08):
-            nostril = math.exp(-(((x - nx) / 0.045) ** 2) - (((z + 0.02) / 0.04) ** 2))
-            v.co.y += nostril * 0.05 * front
-    bmesh.ops.scale(bm, vec=(0.132, 0.132, 0.132), verts=list(bm.verts))
+        front = _clamp(-y * 1.25)
+        for sx in (-socket_x, socket_x):
+            # Almond orbit. r=1 is the opening; the rim just outside it overlaps the sclera.
+            rx = (x - sx) / 0.15
+            rz = (z - socket_z) / 0.108
+            radial = math.sqrt(rx * rx + rz * rz)
+            if radial < 1.0:
+                seat = 1.0 - radial * radial
+                v.co.y += (0.16 + 0.12 * seat) * front
+            elif radial < 1.6:
+                crest = math.sin((radial - 1.0) / 0.6 * math.pi)
+                v.co.y -= crest * 0.07 * front
+        brow = math.exp(-((abs(x) - 0.30) ** 2) / 0.055 - ((z - socket_z - 0.13) / 0.075) ** 2)
+        v.co.y -= brow * 0.11 * front
+        v.co.z += brow * 0.015 * front
+        bridge = math.exp(-((x / 0.055) ** 2) - (((z - socket_z + 0.08) / 0.16) ** 2))
+        v.co.y -= bridge * 0.18 * front
+        philtrum = math.exp(-((x / 0.038) ** 2) - (((z + 0.18) / 0.07) ** 2))
+        v.co.y += philtrum * 0.035 * front
+        bed = math.exp(-((x / 0.20) ** 2) - (((z + 0.32) / 0.075) ** 2))
+        v.co.y += bed * 0.045 * front
+        chin = math.exp(-((x / 0.15) ** 2) - (((z + 0.55) / 0.12) ** 2))
+        v.co.y -= chin * 0.10 * front
+        v.co.z -= chin * 0.03
+        for cx in (-0.46, 0.46):
+            apple = math.exp(-(((x - cx) / 0.20) ** 2) - (((z + 0.02) / 0.16) ** 2))
+            v.co.x += math.copysign(apple * 0.035, x if x else 1.0)
+            v.co.y -= apple * 0.025 * front
+    bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.22, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bmesh.ops.scale(bm, vec=(SKULL_SCALE, SKULL_SCALE, SKULL_SCALE), verts=list(bm.verts))
+
+    def tint(co: mathutils.Vector):
+        r, g, b = 1.0, 0.975, 0.955
+        for sx in (-EYE_X, EYE_X):
+            well = math.exp(-(((co.x - sx) / 0.026) ** 2) - (((co.z - (EYE_Z - 0.02)) / 0.018) ** 2) - (((co.y + 0.07) / 0.03) ** 2))
+            r -= 0.14 * well
+            g -= 0.12 * well
+            b -= 0.08 * well
+        for cx in (-0.05, 0.05):
+            blush = math.exp(-(((co.x - cx) / 0.026) ** 2) - (((co.z + 0.004) / 0.02) ** 2) - (((co.y + 0.09) / 0.024) ** 2))
+            r += 0.055 * blush
+            g -= 0.012 * blush
+        return (max(0.0, r), max(0.0, g), max(0.0, b), 1.0)
+
+    _paint(bm, tint)
+
+
+def sculpt_ear(bm, sign: float) -> None:
+    """A helix tube with a lobe. sign +1 grows toward +X."""
+    steps, sides = 20, 8
+    rings = []
+    for i in range(steps):
+        t = i / (steps - 1)
+        ang = math.radians(-30) + math.radians(210) * t
+        z = math.cos(ang) * 0.055
+        y = math.sin(ang) * 0.030
+        x = 0.014 + 0.026 * max(0.0, math.sin(ang))
+        tube = 0.011 if t < 0.2 or t > 0.8 else 0.0075
+        ring = []
+        for j in range(sides):
+            beta = (j / sides) * math.tau
+            ring.append(
+                bm.verts.new(
+                    (
+                        sign * (x + math.cos(beta) * tube),
+                        y + math.sin(beta) * tube * 0.72,
+                        z + math.sin(beta) * tube * 0.35,
+                    )
+                )
+            )
+        rings.append(ring)
+    for i in range(steps - 1):
+        a, b = rings[i], rings[i + 1]
+        for j in range(sides):
+            j2 = (j + 1) % sides
+            bm.faces.new((a[j], b[j], b[j2], a[j2]))
+    if rings:
+        bm.faces.new(tuple(rings[0]))
+        bm.faces.new(tuple(reversed(rings[-1])))
+
+    def tint(co: mathutils.Vector):
+        warmth = _clamp(1.0 - abs(co.z + 0.02) * 8.0)
+        return (1.0, 0.96 - 0.03 * warmth, 0.94 - 0.04 * warmth, 1.0)
+
+    _paint(bm, tint)
+
+
+def _lid_point(theta: float, phi: float, rx: float, ry: float, rz: float) -> tuple[float, float, float]:
+    cphi = math.cos(phi)
+    return (
+        math.sin(theta) * cphi * rx,
+        BALL_Y - math.cos(theta) * cphi * ry,
+        math.sin(phi) * rz,
+    )
+
+
+def sculpt_lid(bm, upper: bool, outer: float) -> None:
+    """Two-layer lid shell. The upper lash line sits over the iris, not across it."""
+    columns, rows = 18, 4
+
+    def sheet(scale: float) -> list[list]:
+        grid = []
+        rx = EYE_RADIUS * EYE_RX * 1.12 * scale
+        ry = EYE_RADIUS * EYE_RY * 1.06 * scale
+        rz = EYE_RADIUS * EYE_RZ * 1.08 * scale
+        for j in range(rows):
+            band = []
+            vt = j / (rows - 1)
+            for i in range(columns):
+                ut = i / (columns - 1)
+                theta = (ut - 0.5) * 2.25
+                outer_t = ut if outer > 0.0 else 1.0 - ut
+                if upper:
+                    phi = 0.46 + vt * 0.72
+                    phi -= (outer_t ** 2) * 0.1 * (1.0 - vt * 0.3)
+                else:
+                    phi = -0.34 - vt * 0.32
+                band.append(bm.verts.new(_lid_point(theta, phi, rx, ry, rz)))
+            grid.append(band)
+        return grid
+
+    def stitch(a: list, b: list) -> None:
+        for i in range(len(a) - 1):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+
+    cover = sheet(1.0)
+    lining = sheet(0.94)
+    _bridge_rows(bm, cover)
+    _bridge_rows(bm, list(reversed(lining)))
+    stitch(cover[0], lining[0])
+    stitch(lining[-1], cover[-1])
+    stitch([row[0] for row in lining], [row[0] for row in cover])
+    stitch([row[-1] for row in cover], [row[-1] for row in lining])
+
+
+def sculpt_lash(bm, outer: float) -> None:
+    count = 16
+    root = []
+    tip = []
+    rx = EYE_RADIUS * EYE_RX * 1.12
+    ry = EYE_RADIUS * EYE_RY * 1.08
+    rz = EYE_RADIUS * EYE_RZ * 1.08
+    for i in range(count):
+        t = i / (count - 1)
+        theta = (t - 0.5) * 2.25
+        outer_t = t if outer > 0.0 else 1.0 - t
+        phi = 0.38 - (outer_t ** 2) * 0.14
+        x, y, z = _lid_point(theta, phi, rx, ry, rz)
+        root.append(bm.verts.new((x, y, z)))
+        tip.append(bm.verts.new((x * 1.02, y - 0.0028, z + 0.0024)))
+    for i in range(count - 1):
+        bm.faces.new((root[i], root[i + 1], tip[i + 1], tip[i]))
+    if bm.faces:
+        bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.0009)
+
+
+def sculpt_limbus(bm) -> None:
+    major, minor = 0.0122, 0.0021
+    around, tube = 22, 8
+    rings = []
+    for i in range(around):
+        angle = (i / around) * math.tau
+        ring = []
+        for j in range(tube):
+            beta = (j / tube) * math.tau
+            radius = major + minor * math.cos(beta)
+            ring.append(bm.verts.new((radius * math.cos(angle), minor * math.sin(beta), radius * math.sin(angle))))
+        rings.append(ring)
+    for i in range(around):
+        nxt = rings[(i + 1) % around]
+        for j in range(tube):
+            j2 = (j + 1) % tube
+            bm.faces.new((rings[i][j], nxt[j], nxt[j2], rings[i][j2]))
+
+
+def sculpt_nose(bm, kind: str) -> None:
+    """Lofted bridge, tip, and alae. Local +Y sinks into the face; the tip is -Y."""
+    width, projection, length = {"round": (1.16, 0.9, 0.92), "soft": (1.0, 1.0, 1.0), "angular": (0.84, 1.14, 1.14)}[kind]
+    spine = (
+        (0.007, 0.010, 0.038),
+        (0.008, -0.004, 0.024),
+        (0.009, -0.016, 0.012),
+        (0.012, -0.036, 0.001),
+        (0.020, -0.024, -0.012),
+        (0.013, -0.012, -0.020),
+    )
+    rings = []
+    for half, y, z in spine:
+        half *= width
+        y *= projection
+        z *= length
+        ring = []
+        for px, py in (
+            (0.0, 0.004),
+            (-half, -half * 0.1),
+            (-half * 0.62, -half * 0.9),
+            (0.0, -half * 1.15),
+            (half * 0.62, -half * 0.9),
+            (half, -half * 0.1),
+        ):
+            ring.append(bm.verts.new((px, y + py, z)))
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        a, b = rings[i], rings[i + 1]
+        for j in range(len(a)):
+            j2 = (j + 1) % len(a)
+            bm.faces.new((a[j], a[j2], b[j2], b[j]))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[-1])))
+
+
+def sculpt_nostril(bm) -> None:
+    bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.0068)
+    for v in bm.verts:
+        v.co.y *= 0.55
+        v.co.z *= 0.65
+
+
+def sculpt_lips(bm, width: float, fullness: float) -> None:
+    """Two smooth volumes: a thinner upper lip and a fuller lower lip."""
+
+    def pill(z_center: float, height: float, depth: float, forward: float, bow: bool) -> None:
+        existing = set(bm.verts)
+        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=14, radius=1.0)
+        for v in bm.verts:
+            if v in existing:
+                continue
+            x, y, z = v.co.x, v.co.y, v.co.z
+            taper = max(0.28, 1.0 - 0.62 * x * x)
+            bump = 0.0
+            if bow:
+                peaks = math.exp(-((abs(x) - 0.34) ** 2) / 0.06)
+                dip = math.exp(-(x * x) / 0.045)
+                bump = (peaks * 0.18 - dip * 0.22) * height * max(z, 0.0)
+            v.co.x = x * width * 0.5
+            v.co.y = y * depth * taper - forward
+            v.co.z = z * height * taper + z_center + bump
+
+    pill(0.0032, 0.0072 * fullness, 0.0075, 0.004, True)
+    pill(-0.0052, 0.0105 * fullness, 0.0085, 0.005, False)
+
+
+def sculpt_mouth_line(bm, width: float) -> None:
+    count = 14
+    front = []
+    back = []
+    for i in range(count):
+        t = i / (count - 1)
+        falloff = math.sin(t * math.pi)
+        x = (t - 0.5) * width * 0.82
+        front.append(bm.verts.new((x, -0.003 * falloff, 0.0032 * falloff)))
+        back.append(bm.verts.new((x * 0.92, 0.007, -0.0032 * falloff)))
+    for i in range(count - 1):
+        bm.faces.new((front[i], front[i + 1], back[i + 1], back[i]))
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.0024)
+
+
+def sculpt_brow(bm, outer: float, arch: float, length: float, thick: float) -> None:
+    count = 10
+    top = []
+    bottom = []
+    for i in range(count):
+        t = i / (count - 1)
+        x = outer * (0.004 + t * length)
+        z = arch * math.sin(t * math.pi) - 0.008 * t
+        y = -0.004 * math.sin(t * math.pi)
+        weight = thick * (1.0 - 0.62 * t)
+        top.append(bm.verts.new((x, y, z + weight)))
+        bottom.append(bm.verts.new((x, y - 0.003, z - weight * 0.28)))
+    back_top = [bm.verts.new((v.co.x, v.co.y + 0.007, v.co.z)) for v in top]
+    back_bottom = [bm.verts.new((v.co.x, v.co.y + 0.007, v.co.z)) for v in bottom]
+    _bridge_rows(bm, [bottom, top])
+    _bridge_rows(bm, [top, back_top])
+    _bridge_rows(bm, [back_top, back_bottom])
+    _bridge_rows(bm, [back_bottom, bottom])
+    for edge in ((top, back_top, back_bottom, bottom),):
+        bm.faces.new((edge[0][0], edge[1][0], edge[2][0], edge[3][0]))
+        bm.faces.new((edge[3][-1], edge[2][-1], edge[1][-1], edge[0][-1]))
+
+
+def sculpt_cheek(bm) -> None:
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.024)
+    for v in bm.verts:
+        v.co.y *= 0.42
+        v.co.z *= 0.72
+
+
+def sculpt_jaw(bm) -> None:
+    bmesh.ops.create_uvsphere(bm, u_segments=22, v_segments=14, radius=1.0)
+    for v in bm.verts:
+        x, y, z = v.co.x, v.co.y, v.co.z
+        v.co.x = x * (0.05 + 0.012 * max(0.0, y))
+        v.co.y = y * 0.026 - 0.006
+        v.co.z = z * 0.028 - 0.006
+        if z < 0 and y < 0:
+            v.co.z -= 0.006
+            v.co.x *= 0.8
+
+
+def _shader(mat: bpy.types.Material, **values: object) -> None:
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    for key, value in values.items():
+        sock = bsdf.inputs.get(key)
+        if sock is not None:
+            sock.default_value = value
 
 
 def build_person() -> None:
@@ -501,15 +826,20 @@ def build_person() -> None:
     top = material("Top", "#c4533a", 0.62)
     bottom = material("Bottom", "#2c3a4e", 0.7)
     shoes_mat = material("Shoes", "#2a2420", 0.42)
-    eye_mat = material("Eye", "#3d6b4f", 0.22)
-    white = material("EyeWhite", "#f7f4ef", 0.18)
-    white.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.04
-    white.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#fffaf4")
-    brow_mat = material("Brow", "#2a211c", 0.48)
-    lip = material("Lip", "#b15a55", 0.4)
-    catch = material("Catch", "#ffffff", 0.12)
-    catch.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.55
-    catch.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#fff8ee")
+    eye_mat = material("Eye", "#3d6b4f", 0.18)
+    white = material("EyeWhite", "#f4f7fb", 0.32)
+    _shader(white, **{"Emission Strength": 0.05})
+    white.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#f7fbff")
+    brow_mat = material("Brow", "#241c18", 0.58)
+    lip = material("Lip", "#c25d66", 0.34)
+    _shader(lip, **{"Sheen Weight": 0.22, "Sheen Roughness": 0.42, "Specular IOR Level": 0.4})
+    catch = material("Catch", "#ffffff", 0.08)
+    _shader(catch, **{"Emission Strength": 0.7})
+    catch.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#fffaf2")
+    nostril_mat = material("Nostril", "#2a1614", 0.9)
+    mouth_mat = material("Mouth", "#140c0e", 0.94)
+    limbus_mat = material("Limbus", "#17211f", 0.42)
+    pupil_mat = material("Pupil", "#0c0a09", 0.28)
 
     root = empty("person", None, (0, 0, 0), "character")
     hips = empty("hips", root, (0, 0, 0.92), "bone")
@@ -687,86 +1017,143 @@ def build_person() -> None:
 
     head = empty("head", torso, (0, 0, 0.52), "bone")
     solid("skull", head, (0, 0, 0.02), (1, 1, 1), skin, "body", sculpt_head)
-    for side, x in (("l", -0.115), ("r", 0.115)):
-        ear = solid(f"ear_{side}", head, (x, 0.0, -0.01), (0.45, 0.55, 0.9), skin, "body", lambda bm: uv_sphere(bm, 0.042, 12, 10))
-        ear.scale = (0.45, 0.55, 0.9)
-    def eye(side, x):
-        # The ball sits in the socket. -Y is the face, so a less-negative Y is deeper.
-        pivot = empty(f"eye_{side}", head, (x, -0.088, 0.034), "bone")
-        ball = solid(f"eye_white_{side}", pivot, (0, 0.002, 0), (1.15, 0.7, 0.95), white, "face", lambda bm: uv_sphere(bm, 0.038, 16, 12))
-        ball.scale = (1.15, 0.7, 0.95)
-        iris = solid(f"iris_{side}", pivot, (0, -0.016, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.018, 12, 10))
-        solid(f"pupil_{side}", iris, (0, -0.01, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.008, 8, 6))
-        solid(f"catch_{side}", iris, (0.005, -0.012, 0.005), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0045, 6, 4))
-        lid = solid(f"lid_{side}", pivot, (0, -0.004, 0.032), (0.092, 0.018, 0.016), skin, "face")
-        lid.rotation_euler[0] = -0.5
-        lash = solid(f"lash_{side}", pivot, (0, -0.016, 0.03), (0.086, 0.01, 0.012), brow_mat, "face")
-        lash.rotation_euler[0] = 0.35
+    for side, x, sign in (("l", -0.108, -1.0), ("r", 0.108, 1.0)):
+        solid(
+            f"ear_{side}",
+            head,
+            (x * 0.96, 0.028, 0.0),
+            (1, 1, 1),
+            skin,
+            "body",
+            lambda bm, sign=sign: sculpt_ear(bm, sign),
+        )
+
+    def eye(side, x, outer):
+        # Pivot sits in the orbital well. -Y is out of the face, so the ball is behind the rim.
+        pivot = empty(f"eye_{side}", head, (x, EYE_Y, EYE_Z), "bone")
+        ball = solid(
+            f"eye_white_{side}",
+            pivot,
+            (0, BALL_Y, 0),
+            (EYE_RX, EYE_RY, EYE_RZ),
+            white,
+            "face",
+            lambda bm: uv_sphere(bm, EYE_RADIUS, 20, 14),
+        )
+        ball.scale = (EYE_RX, EYE_RY, EYE_RZ)
+        iris = solid(
+            f"iris_{side}",
+            pivot,
+            (0, -0.021, 0),
+            (1.05, 0.32, 1.05),
+            eye_mat,
+            "face",
+            lambda bm: uv_sphere(bm, 0.011, 18, 12),
+        )
+        iris.scale = (1.05, 0.32, 1.05)
+        solid(f"pupil_{side}", iris, (0, -0.012, 0), (1, 1, 1), pupil_mat, "face", lambda bm: uv_sphere(bm, 0.0048, 10, 8))
+        solid(f"catch_{side}", iris, (0.0035, -0.014, 0.0038), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0018, 8, 6))
+        solid(f"limbus_{side}", pivot, (0, -0.024, 0), (1, 1, 1), limbus_mat, "face", sculpt_limbus)
+        solid(f"lid_{side}", pivot, (0, 0, 0), (1, 1, 1), skin, "face", lambda bm, outer=outer: sculpt_lid(bm, True, outer))
+        solid(f"lid_lower_{side}", pivot, (0, 0, 0), (1, 1, 1), skin, "face", lambda bm, outer=outer: sculpt_lid(bm, False, outer))
+        solid(f"lash_{side}", pivot, (0, 0, 0), (1, 1, 1), brow_mat, "face", lambda bm, outer=outer: sculpt_lash(bm, outer))
+        inner = -outer
+        solid(
+            f"caruncle_{side}",
+            pivot,
+            (inner * 0.016, BALL_Y - 0.008, -0.003),
+            (1, 1, 1),
+            skin,
+            "face",
+            lambda bm: uv_sphere(bm, 0.0036, 8, 6),
+        )
         return pivot
 
-    eye("l", -0.048)
-    eye("r", 0.048)
-
-    def nose_mesh(bm, bridge, tip, length):
-        put_box(bm, bridge, 0.016, length, (0, -0.008, 0.012))
-        put_sphere(bm, tip, (0, -0.024, -0.004), 12, 8)
-        put_sphere(bm, tip * 0.42, (-bridge * 0.95, -0.016, -0.008), 8, 6)
-        put_sphere(bm, tip * 0.42, (bridge * 0.95, -0.016, -0.008), 8, 6)
-
-    def mouth_mesh(bm, width, thick):
-        put_box(bm, width, 0.012, thick, (0, -0.004, 0.006))
-        put_box(bm, width * 0.92, 0.012, thick * 1.15, (0, -0.001, -0.008))
+    eye("l", -EYE_X, -1.0)
+    eye("r", EYE_X, 1.0)
 
     def face(shape):
         group = empty(f"face_{shape}", head, (0, 0, 0), "face", hearth_face=shape)
         if shape == "round":
-            nose = (0.018, 0.02, 0.04)
-            mouth = (0.055, 0.013)
-            brow_z = 0.062
-            for side, x in (("l", -0.07), ("r", 0.07)):
-                solid(f"face_round_cheek_{side}", group, (x, -0.1, -0.02), (1, 0.7, 0.8), skin, "face", lambda bm: uv_sphere(bm, 0.028, 10, 8), hearth_face=shape)
-                brow = solid(f"face_round_brow_{side}", group, (x * 0.7, -0.162, brow_z), (0.055, 0.012, 0.012), brow_mat, "face", hearth_face=shape)
-                brow.rotation_euler[1] = 0.2 if side == "l" else -0.2
+            mouth = (0.078, 1.1)
+            brow = (0.052, 0.010, 0.0055, 0.055)
+            for side, x in (("l", -0.058), ("r", 0.058)):
+                solid(
+                    f"face_round_cheek_{side}",
+                    group,
+                    (x, -0.112, -0.008),
+                    (1, 1, 1),
+                    skin,
+                    "face",
+                    sculpt_cheek,
+                    hearth_face=shape,
+                )
         elif shape == "soft":
-            nose = (0.016, 0.018, 0.042)
-            mouth = (0.05, 0.012)
-            for side, x in (("l", -0.062), ("r", 0.062)):
-                brow = solid(f"face_soft_brow_{side}", group, (x, -0.164, 0.064), (0.06, 0.012, 0.012), brow_mat, "face", hearth_face=shape)
-                brow.rotation_euler[1] = 0.08 if side == "l" else -0.08
+            mouth = (0.072, 1.0)
+            brow = (0.050, 0.007, 0.005, 0.052)
         else:
-            nose = (0.011, 0.014, 0.055)
-            mouth = (0.038, 0.008)
-            solid("face_angular_jaw", group, (0, -0.05, -0.075), (1.15, 0.55, 0.6), skin, "face", lambda bm: uv_sphere(bm, 0.045, 12, 8), hearth_face=shape)
-            for side, x in (("l", -0.05), ("r", 0.05)):
-                brow = solid(f"face_angular_brow_{side}", group, (x, -0.166, 0.066), (0.052, 0.01, 0.01), brow_mat, "face", hearth_face=shape)
-                brow.rotation_euler[1] = -0.4 if side == "l" else 0.4
-        solid(
+            mouth = (0.062, 0.86)
+            brow = (0.050, -0.002, 0.0048, 0.046)
+            solid(
+                "face_angular_jaw",
+                group,
+                (0, -0.098, -0.072),
+                (1, 1, 1),
+                skin,
+                "face",
+                sculpt_jaw,
+                hearth_face=shape,
+            )
+        for side, outer in (("l", -1.0), ("r", 1.0)):
+            solid(
+                f"face_{shape}_brow_{side}",
+                group,
+                (outer * 0.010, -0.118, 0.050),
+                (1, 1, 1),
+                brow_mat,
+                "face",
+                lambda bm, outer=outer, brow=brow: sculpt_brow(bm, outer, brow[1], brow[0], brow[2]),
+                hearth_face=shape,
+            )
+        nose = solid(
             f"face_{shape}_nose",
             group,
-            (0, -0.158, 0.012),
+            (0, -0.090, 0.006),
             (1, 1, 1),
             skin,
             "face",
-            lambda bm, nose=nose: nose_mesh(bm, *nose),
+            lambda bm, shape=shape: sculpt_nose(bm, shape),
             hearth_face=shape,
         )
+        for side in (-1.0, 1.0):
+            solid(
+                f"face_{shape}_nostril_{'l' if side < 0 else 'r'}",
+                nose,
+                (side * 0.014, -0.022, -0.014),
+                (1, 1, 1),
+                nostril_mat,
+                "face",
+                sculpt_nostril,
+                hearth_face=shape,
+            )
         solid(
             f"face_{shape}_mouth",
             group,
-            (0, -0.168, -0.048),
+            (0, -0.096, -0.030),
             (1, 1, 1),
             lip,
             "face",
-            lambda bm, mouth=mouth: mouth_mesh(bm, *mouth),
+            lambda bm, mouth=mouth: sculpt_lips(bm, mouth[0], mouth[1]),
             hearth_face=shape,
         )
         solid(
             f"face_{shape}_line",
             group,
-            (0, -0.176, -0.05),
-            (mouth[0] * 0.72, 0.008, 0.005),
-            brow_mat,
+            (0, -0.100, -0.031),
+            (1, 1, 1),
+            mouth_mat,
             "face",
+            lambda bm, mouth=mouth: sculpt_mouth_line(bm, mouth[0]),
             hearth_face=shape,
         )
         return group
