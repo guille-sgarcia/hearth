@@ -205,6 +205,76 @@ export function stoneNeighbor(): HouseholdModel {
   return model;
 }
 
+/**
+ * A narrow half-timber house west of the cottage. Beams over plaster, a steep gable.
+ * It stands on the same street. It is not a copy of the clapboard or the ashlar.
+ */
+export function timberHouse(): HouseholdModel {
+  let model = createHousehold('timber-house', 'cinder-lane-timber');
+  model.cityAnchor = { x: -16, z: 0.8, yaw: 0.18 };
+  const walls = [
+    wall('t-south', 0, 0, 6, 0, 3.05, 0.2, 'timber'),
+    wall('t-north', 0, 4.2, 6, 4.2, 3.05, 0.2, 'timber'),
+    wall('t-west', 0, 0, 0, 4.2, 3.05, 0.2, 'timber'),
+    wall('t-east', 6, 0, 6, 4.2, 3.05, 0.2, 'timber'),
+  ];
+  for (const item of walls) model = must(tryAddWall(model, item), item.id);
+  const openings: Opening[] = [
+    { id: 't-door', wallId: 't-south', kind: 'door', along: 2.3, width: 0.9, height: 2.05, sill: 0, style: 'plank' },
+    { id: 't-window', wallId: 't-south', kind: 'window', along: 0.4, width: 0.9, height: 1.15, sill: 1.05, style: 'casement' },
+    { id: 't-window-north', wallId: 't-north', kind: 'window', along: 2.1, width: 1.1, height: 1.05, sill: 1.15 },
+  ];
+  for (const opening of openings) model = must(tryAddOpening(model, opening), opening.id);
+  model = must(
+    tryAddRoof(model, {
+      id: 't-main',
+      a: { x: 0.2, z: 2.1 },
+      b: { x: 5.8, z: 2.1 },
+      depth: 5.0,
+      rise: 1.9,
+      eave: 3.05,
+      covering: 'shingle',
+    }),
+    'timber-roof',
+  );
+  return model;
+}
+
+/**
+ * A low brick row east of the stone house, with a shed roof instead of a gable.
+ */
+export function brickHouse(): HouseholdModel {
+  let model = createHousehold('brick-row', 'cinder-lane-brick');
+  model.cityAnchor = { x: 23, z: -0.4, yaw: -0.06 };
+  const walls = [
+    wall('b-south', 0, 0, 7.5, 0, 2.7, 0.24, 'brick'),
+    wall('b-north', 0, 4.4, 7.5, 4.4, 2.7, 0.24, 'brick'),
+    wall('b-west', 0, 0, 0, 4.4, 2.7, 0.24, 'brick'),
+    wall('b-east', 7.5, 0, 7.5, 4.4, 2.7, 0.24, 'brick'),
+  ];
+  for (const item of walls) model = must(tryAddWall(model, item), item.id);
+  const openings: Opening[] = [
+    { id: 'b-door', wallId: 'b-south', kind: 'door', along: 3.1, width: 0.95, height: 2.05, sill: 0 },
+    { id: 'b-window-west', wallId: 'b-south', kind: 'window', along: 0.45, width: 1.2, height: 1.1, sill: 1.0 },
+    { id: 'b-window-east', wallId: 'b-south', kind: 'window', along: 5.2, width: 1.2, height: 1.1, sill: 1.0, style: 'casement' },
+  ];
+  for (const opening of openings) model = must(tryAddOpening(model, opening), opening.id);
+  model = must(
+    tryAddRoof(model, {
+      id: 'b-main',
+      a: { x: 0.2, z: 2.2 },
+      b: { x: 7.3, z: 2.2 },
+      depth: 5.2,
+      rise: 0.9,
+      eave: 2.7,
+      covering: 'slate',
+      form: 'shed',
+    }),
+    'brick-roof',
+  );
+  return model;
+}
+
 export function emptySave(model: HouseholdModel): string {
   return JSON.stringify(cloneModel(model));
 }
