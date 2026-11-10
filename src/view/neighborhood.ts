@@ -10,6 +10,7 @@ import { insideClosedHouse } from "../sim/layout";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
+import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 
 export type View = {
   renderer: THREE.WebGLRenderer;
@@ -26,6 +27,8 @@ export type View = {
   roofs: THREE.Object3D[];
   doors: THREE.Object3D[];
   chunks: Map<string, THREE.Object3D>;
+  mark: THREE.Group;
+  markSpin: number;
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -157,13 +160,17 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   fill.position.set(-12, 8, 6);
   scene.add(fill);
 
+  const mark = createActiveCrystal();
+  mark.visible = false;
+  scene.add(mark);
+
   const camera = createCamera(window.innerWidth / window.innerHeight);
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera.camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92));
   composer.addPass(new OutputPass());
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, mark, markSpin: 0 };
 }
 
 const _pos = new THREE.Vector3();
@@ -172,14 +179,29 @@ const _cam = new THREE.Vector3();
 export function updateView(view: View, world: World, dt: number): void {
   for (const agent of world.agents) {
     const rig = view.characters.get(agent.id);
-    if (rig) updateCharacter(rig, agent, world, dt);
+    if (!rig) continue;
+    updateCharacter(rig, agent, world, dt);
+    for (const child of rig.wrapper.children) {
+      if (child.type === "Sprite") child.visible = agent.role !== "player";
+    }
+  }
+
+  const player = world.agents.find((agent) => agent.role === "player");
+  const playerRig = player ? view.characters.get(player.id) : undefined;
+  view.mark.visible = Boolean(playerRig);
+  if (playerRig) {
+    const head = playerRig.nodes.get("head");
+    if (head) head.getWorldPosition(_pos);
+    else _pos.set(playerRig.wrapper.position.x, playerRig.wrapper.position.y + 1.7, playerRig.wrapper.position.z);
+    const bob = Math.sin(view.markSpin * 2.1) * 0.045;
+    view.mark.position.set(_pos.x, _pos.y + 0.42 + bob, _pos.z);
+    view.markSpin = spinActiveCrystal(view.mark, dt, view.markSpin);
   }
 
   for (const [id, chunk] of view.chunks) {
     chunk.visible = world.activeChunks.includes(id);
   }
 
-  const player = world.agents.find((agent) => agent.role === "player");
   const inside = player ? insideClosedHouse(player.x, player.z) : null;
   view.camera.camera.getWorldPosition(_cam);
 

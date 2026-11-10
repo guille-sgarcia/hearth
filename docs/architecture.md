@@ -4,7 +4,7 @@ The simulation does not import the renderer. `src/sim` advances a `World`. `src/
 
 ## Time
 
-Real time is chopped into 50 ms substeps. The default clock runs at 1.5 sim-minutes per real second, so a day is about sixteen real minutes. Needs decay per sim-minute and pause while the matching action is underway.
+Real time is chopped into 50 ms substeps. The default clock runs at 1.5 sim-minutes per real second, so a day is about sixteen real minutes. Needs decay per sim-minute and pause while the matching action is underway. A pace of zero holds the clock, the walk, and those decays. A higher pace multiplies the clock, the decays, and resident walking against that default. The controlled person's own step stays in real time so steering does not race ahead.
 
 ## Space
 

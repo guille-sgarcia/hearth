@@ -2,7 +2,7 @@ import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse } 
 import { chooseIntent } from "./decisions";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
-import { SUBSTEP, advanceClock } from "./time";
+import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock } from "./time";
 import type { Agent, World } from "./types";
 
 function nowMinutes(world: World): number {
@@ -21,7 +21,11 @@ function maybeDecide(world: World, agent: Agent): void {
 }
 
 function substep(world: World, realSeconds: number): void {
-  const simMinutes = realSeconds * world.clock.timeScale;
+  const pace = world.clock.timeScale;
+  if (pace <= 0) return;
+  const simMinutes = realSeconds * pace;
+  // Residents walk with the pace. The controlled person keeps a real-time step so steering stays usable.
+  const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   advanceClock(world.clock, realSeconds);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player) {
@@ -38,7 +42,7 @@ function substep(world: World, realSeconds: number): void {
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
     maybeDecide(world, agent);
-    if (agent.action) progressAction(world, agent, realSeconds, simMinutes);
+    if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
     decayNeeds(agent, simMinutes);
   }
   applyStream(world);
@@ -46,6 +50,11 @@ function substep(world: World, realSeconds: number): void {
 
 export function simulate(world: World, realSeconds: number): void {
   if (realSeconds <= 0) return;
+  if (world.clock.timeScale <= 0) {
+    world.clock.accumulator = 0;
+    world.control.interact = false;
+    return;
+  }
   world.clock.accumulator += realSeconds;
   let guard = 0;
   const guardMax = Math.ceil(realSeconds / SUBSTEP) + 2;
