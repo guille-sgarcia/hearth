@@ -1139,7 +1139,7 @@ def build_layout(layout, mats):
             items = layout.get('storage', {}).get(piece['id'], {}).get('items', [])
             build_pantry(piece, items, mats['wood'], mats['counter'], mats['loaf'], mats['apple'])
     for stair in layout.get('stairs', []):
-        build_stair(stair, mats['tread'], mats['trim'], mats['wood'])
+        build_stair(stair, mats['tread'], mats['trim'], mats['door_wood'])
     for roof in layout.get('roofs', []):
         build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'])
     build_cottage_porch(layout, mats)
@@ -1192,14 +1192,14 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     reset_scene()
     plaster = principled('Plaster', (0.953, 0.902, 0.831), 0.86)
-    trim = principled('Trim', (0.969, 0.953, 0.925), 0.55)
+    trim = principled('Trim', (0.62, 0.46, 0.32), 0.5)
     wood = principled('Wood', (0.482, 0.318, 0.200), 0.55)
     door_wood = principled('DoorWood', (0.420, 0.275, 0.188), 0.48)
     linen = principled('Linen', (0.957, 0.941, 0.910), 0.9)
     duvet = principled('Duvet', (0.247, 0.435, 0.541), 0.88)
     coat = principled('Coat', (0.208, 0.373, 0.478), 0.75)
     skin = principled('Skin', (0.910, 0.722, 0.604), 0.6)
-    glass = principled('Glass', (0.773, 0.894, 0.918), 0.08, alpha=0.45)
+    glass = principled('Glass', (0.62, 0.78, 0.82), 0.06, alpha=0.22)
     counter = principled('Counter', (0.302, 0.263, 0.235), 0.4)
     loaf = principled('Loaf', (0.784, 0.588, 0.290), 0.7)
     apple = principled('Apple', (0.494, 0.639, 0.267), 0.45)
@@ -1357,14 +1357,54 @@ def build_stair(stair, tread, riser, rail):
         x = -run / 2 + td * index + td / 2
         add_local_box(bm, piece, (x, y1 / 2, 0), (td - 0.008, y1, width * 0.82), 1)
         add_local_box(bm, piece, (x + 0.012, y1 - 0.016, 0), (td + 0.02, 0.032, width * 0.92), 0)
-        if index % 2 == 0:
-            add_local_box(bm, piece, (x, y1 + 0.32, width * 0.46), (0.05, 0.64, 0.05), 2)
-    add_local_box(bm, piece, (-run / 2 + 0.04, 0.42, width * 0.46), (0.07, 0.84, 0.07), 2)
-    for index in range(steps - 1):
-        x = -run / 2 + td * index + td
-        y = (index + 1) * th + 0.62
-        add_local_box(bm, piece, (x, y, width * 0.46), (td * 1.02, 0.04, 0.04), 2)
+    z_rail = width / 2 + 0.02
+    x_start = -run / 2
+    x_end = run / 2
+    slope = rise / run
+    add_local_box(bm, piece, (x_start + 0.03, 0.48, z_rail), (0.07, 0.96, 0.07), 2)
+    add_local_box(bm, piece, (x_end - 0.03, rise + 0.48, z_rail), (0.07, 0.96, 0.07), 2)
+    add_sloped_rail(bm, piece, x_start, 0.92, x_end, rise + 0.92, z_rail, 2)
+    add_sloped_rail(bm, piece, x_start, 0.46, x_end, rise + 0.46, z_rail, 2)
+    for index in range(steps):
+        y1 = (index + 1) * th
+        x = x_start + td * index + td / 2
+        rail_y = 0.92 + slope * (x - x_start)
+        add_local_box(bm, piece, (x, (y1 + rail_y) / 2, z_rail), (0.035, rail_y - y1, 0.035), 2)
     return new_object(f"Stair.{stair['id']}", bm, [tread, riser, rail])
+
+
+def add_sloped_rail(bm, piece, x0, y0, x1, y1, z, material):
+    """One rail that follows the flight, so the handrail is a single run."""
+    dx, dy = x1 - x0, y1 - y0
+    length = math.hypot(dx, dy)
+    if length < 0.05:
+        return
+    tx, ty = dx / length, dy / length
+    px, py = -ty, tx
+    half_l = length / 2
+    half_n = 0.02
+    half_z = 0.02
+    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+
+    def point(along, normal, zoff):
+        return local_to_city(
+            piece,
+            mx + tx * along + px * normal,
+            my + ty * along + py * normal,
+            z + zoff,
+        )
+
+    signs = (
+        (-1, -1, -1),
+        (1, -1, -1),
+        (1, 1, -1),
+        (-1, 1, -1),
+        (-1, -1, 1),
+        (1, -1, 1),
+        (1, 1, 1),
+        (-1, 1, 1),
+    )
+    add_prism(bm, [point(sx * half_l, sy * half_n, sz * half_z) for sx, sy, sz in signs], material)
 
 
 def build_upstairs(layout, mats):
@@ -1395,9 +1435,9 @@ def build_upstairs(layout, mats):
         add_city_box(floor_bm, left, right, near, far, floor_y - 0.08, floor_y - 0.02, 1)
         cursor = near + 0.04
         while cursor < far - 0.03:
-            add_city_box(floor_bm, left + 0.04, right - 0.04, cursor, min(far - 0.02, cursor + 0.09), floor_y - 0.02, floor_y + 0.012, 0)
-            cursor += 0.115
-    new_object('Floor.upstairs', floor_bm, [mats['floor'], mats['wood']], recalc=True)
+            add_city_box(floor_bm, left + 0.04, right - 0.04, cursor, min(far - 0.02, cursor + 0.075), floor_y - 0.02, floor_y + 0.016, 0)
+            cursor += 0.12
+    new_object('Floor.upstairs', floor_bm, [mats['oak_dark'], mats['shingle_dark']], recalc=True)
 
     wall_bm = bmesh.new()
     wall_top = floor_y + 1.85
@@ -1432,7 +1472,26 @@ def build_upstairs(layout, mats):
     add_city_box(bed_bm, bx - 0.62, bx + 0.62, bz + 0.34, bz + 0.5, floor_y + 0.28, floor_y + 0.72, 0)
     add_city_box(bed_bm, bx - 0.28, bx - 0.02, bz + 0.22, bz + 0.4, floor_y + 0.4, floor_y + 0.52, 2)
     add_city_box(bed_bm, bx + 0.04, bx + 0.3, bz + 0.22, bz + 0.4, floor_y + 0.4, floor_y + 0.52, 2)
-    new_object('Upstairs.bed', bed_bm, [mats['wood'], mats['duvet'], mats['linen']], recalc=True)
+    new_object('Upstairs.bed', bed_bm, [mats['door_wood'], mats['duvet'], mats['linen']], recalc=True)
+
+    rail_bm = bmesh.new()
+    rail_top = floor_y + 0.92
+    rail_z = pz + width / 2 + 0.02
+    end_x = px + run / 2
+
+    def rail_axis(xa, za, xb, zb, y):
+        if abs(xa - xb) >= abs(za - zb):
+            add_city_box(rail_bm, min(xa, xb), max(xa, xb), za - 0.02, za + 0.02, y - 0.02, y + 0.02, 0)
+        else:
+            add_city_box(rail_bm, xa - 0.02, xa + 0.02, min(za, zb), max(za, zb), y - 0.02, y + 0.02, 0)
+
+    for height in (rail_top, floor_y + 0.46):
+        rail_axis(end_x, rail_z, well_x0, rail_z, height)
+        rail_axis(well_x0, rail_z, well_x0, well_z0, height)
+        rail_axis(well_x0, well_z0, well_x1, well_z0, height)
+    for lx, lz in ((end_x, rail_z), (well_x0, rail_z), (well_x0, well_z0), (well_x1, well_z0)):
+        add_city_box(rail_bm, lx - 0.035, lx + 0.035, lz - 0.035, lz + 0.035, floor_y, rail_top + 0.04, 0)
+    new_object('Upstairs.rail', rail_bm, [mats['door_wood']], recalc=True)
     return frame
 
 
@@ -1553,7 +1612,7 @@ def export_unit_kits(out_dir, mats):
         },
         mats['tread'],
         mats['trim'],
-        mats['wood'],
+        mats['door_wood'],
     )
     export_glb(os.path.join(out_dir, 'stair.glb'), [stair])
     seat = build_seat(
