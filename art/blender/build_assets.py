@@ -608,14 +608,14 @@ def sculpt_shirt(bm, style: str) -> None:
     _lathe(
         bm,
         [
-            (-0.05, 0.142, 0.092),
-            (0.02, 0.128, 0.084),
-            (0.09, 0.096, 0.066),
-            (0.16, 0.118, 0.080),
-            (0.24, 0.146, 0.098),
-            (0.30, 0.172, 0.100),
-            (0.35, 0.140, 0.084),
-            (0.42, 0.066, 0.048),
+            (-0.02, 0.112, 0.078),
+            (0.04, 0.098, 0.068),
+            (0.09, 0.074, 0.054),
+            (0.15, 0.108, 0.074),
+            (0.22, 0.148, 0.102),
+            (0.28, 0.140, 0.090),
+            (0.34, 0.152, 0.086),
+            (0.41, 0.060, 0.046),
         ],
         samples=64,
         segments=88,
@@ -623,18 +623,19 @@ def sculpt_shirt(bm, style: str) -> None:
     for vert in bm.verts:
         ax = abs(vert.co.x)
         side = ax / max(1e-4, math.hypot(vert.co.x, vert.co.y))
-        if side < 0.6 or vert.co.z < 0.18 or vert.co.z > 0.40:
+        if side < 0.6 or vert.co.z < 0.30 or vert.co.z > 0.40:
             continue
         # 0 near the neck, 1 down at the arm. The shoulder widens as it drops.
-        t = max(0.0, min(1.0, (0.40 - vert.co.z) / 0.18))
+        t = max(0.0, min(1.0, (0.40 - vert.co.z) / 0.10))
         t = t * t * (3.0 - 2.0 * t)
-        target = 0.08 + 0.17 * t
+        target = 0.08 + 0.12 * t
         blend = (side - 0.6) / 0.4
         new_ax = ax + (target - ax) * blend
         vert.co.x = math.copysign(new_ax, vert.co.x)
         vert.co.z -= max(0.0, new_ax - 0.10) * 0.16 * blend
-    # A soft front volume so the side view is not the same tube as the front.
-    put_ellipsoid(bm, 0.078, 0.032, 0.058, (0.0, -0.072, 0.22), 28, 18)
+    # Two chest volumes, not one tube. They sit on the front of the ribcage.
+    put_ellipsoid(bm, 0.072, 0.026, 0.048, (-0.038, -0.058, 0.20), 26, 18)
+    put_ellipsoid(bm, 0.072, 0.026, 0.048, (0.038, -0.058, 0.20), 26, 18)
     if style == "tee":
         for vert in bm.verts:
             if vert.co.z > 0.34:
@@ -646,10 +647,10 @@ def sculpt_hips(bm) -> None:
     _lathe(
         bm,
         [
-            (-0.05, 0.132, 0.096),
-            (0.00, 0.172, 0.114),
-            (0.05, 0.188, 0.122),
-            (0.10, 0.156, 0.104),
+            (-0.07, 0.145, 0.102),
+            (-0.01, 0.198, 0.126),
+            (0.05, 0.210, 0.132),
+            (0.11, 0.162, 0.108),
         ],
         samples=36,
         segments=80,
@@ -657,9 +658,18 @@ def sculpt_hips(bm) -> None:
 
 
 def sculpt_neck(bm) -> None:
-    """Neck that widens into the trapezius and tucks up under the jaw."""
-    put_ellipsoid(bm, 0.052, 0.048, 0.078, (0.0, -0.002, 0.018), 16, 12)
-    put_ellipsoid(bm, 0.086, 0.054, 0.032, (0.0, 0.006, -0.042), 14, 10)
+    """Short neck. Thin under the jaw, wide where it meets the shoulders."""
+    _lathe(
+        bm,
+        [
+            (-0.055, 0.100, 0.062),
+            (-0.02, 0.062, 0.050),
+            (0.04, 0.042, 0.040),
+            (0.09, 0.046, 0.042),
+        ],
+        samples=28,
+        segments=40,
+    )
 
 
 def sculpt_limb(
