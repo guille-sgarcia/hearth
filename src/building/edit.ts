@@ -4,7 +4,8 @@ import { pointInPolygon } from './geom.ts';
 import { deriveRooms, type Room } from './rooms.ts';
 
 export const BUILD_GRID = 0.25;
-export const FLOOR_CYCLE: readonly FloorFinish[] = ['oak', 'tile', 'painted'];
+export const FLOOR_CYCLE: readonly FloorFinish[] = ['oak', 'tile', 'painted', 'brick'];
+export const EXTERIOR_CYCLE: readonly Exterior[] = ['clapboard', 'stone', 'timber', 'brick'];
 
 export interface Ray {
   origin: { x: number; y: number; z: number };
@@ -95,6 +96,11 @@ export function cycleFinish(current: FloorFinish | undefined): FloorFinish {
 
 export function otherExterior(current: Exterior | undefined): Exterior {
   return current === 'stone' ? 'clapboard' : 'stone';
+}
+
+export function nextExterior(current: Exterior | undefined): Exterior {
+  const index = EXTERIOR_CYCLE.indexOf(current ?? 'clapboard');
+  return EXTERIOR_CYCLE[(index + 1) % EXTERIOR_CYCLE.length] ?? 'clapboard';
 }
 
 /** Distance from a floor point to the ridge segment. */

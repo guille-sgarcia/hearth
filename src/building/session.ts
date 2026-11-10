@@ -10,6 +10,7 @@ import type {
   RoofCovering,
   RoofSpan,
   StairRun,
+  Vec2,
   StoredFood,
   WallSegment,
 } from './model.ts';
@@ -18,6 +19,7 @@ import {
   tryAddOpening,
   tryAddRoof,
   tryAddStair,
+  tryAddRoom,
   tryAddWall,
   tryRemoveFurniture,
   tryRemoveOpening,
@@ -26,7 +28,10 @@ import {
   tryRemoveWall,
   trySetExterior,
   trySetFloor,
+  trySetOpeningStyle,
   trySetRoofCovering,
+  trySetRoofForm,
+  trySetStairForm,
 } from './validate.ts';
 
 /**
@@ -46,6 +51,12 @@ export class BuildingSession {
 
   setTool(tool: BuildTool) {
     this.tool = tool;
+  }
+
+  addRoom(id: string, a: Vec2, b: Vec2): BuildingResult<HouseholdModel> {
+    const result = tryAddRoom(this.model, { id, a, b });
+    if (result.ok) this.model = result.value;
+    return result;
   }
 
   addWall(wall: WallSegment): BuildingResult<HouseholdModel> {
@@ -92,6 +103,24 @@ export class BuildingSession {
 
   removeRoof(roofId: string): BuildingResult<HouseholdModel> {
     const result = tryRemoveRoof(this.model, roofId);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  setOpeningStyle(openingId: string, style: Opening['style']): BuildingResult<HouseholdModel> {
+    const result = trySetOpeningStyle(this.model, openingId, style);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  setRoofForm(roofId: string, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
+    const result = trySetRoofForm(this.model, roofId, form);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  setStairForm(stairId: string, form: StairRun['form']): BuildingResult<HouseholdModel> {
+    const result = trySetStairForm(this.model, stairId, form);
     if (result.ok) this.model = result.value;
     return result;
   }

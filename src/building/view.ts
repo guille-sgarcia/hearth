@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { FLOOR_MODULE, KIT_DOOR, KIT_ROOF, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
+import { FLOOR_MODULE, KIT_DOOR, KIT_RETURN, KIT_ROOF, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
 import { pointInPolygon } from './geom.ts';
 import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, RoofSpan, StairRun, WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
@@ -60,14 +60,18 @@ function placeWall(assets: BuildingAssets, wall: WallSegment): THREE.Object3D {
 
 function placeOpening(assets: BuildingAssets, opening: Opening, wall: WallSegment): THREE.Object3D {
   const door = opening.kind === 'door';
+  const plank = door && opening.style === 'plank';
+  const casement = !door && opening.style === 'casement';
   const kit = door ? KIT_DOOR : KIT_WINDOW;
+  const template = plank ? assets.plankDoor : casement ? assets.casement : door ? assets.door : assets.window;
+  const from = plank ? 'Door.plank' : casement ? 'Window.casement' : door ? 'Door.kit' : 'Window.kit';
   return placeKit(
-    door ? assets.door : assets.window,
+    template,
     wall,
     opening.along,
     opening.sill,
     new THREE.Vector3(opening.width / kit.width, opening.height / kit.height, wall.thickness / KIT_WALL.thickness),
-    door ? 'Door.kit' : 'Window.kit',
+    from,
     door ? `Door.${opening.id}` : `Window.${opening.id}`,
   );
 }
@@ -96,8 +100,9 @@ function placeRoof(assets: BuildingAssets, roof: RoofSpan): THREE.Object3D {
   const dx = roof.b.x - roof.a.x;
   const dz = roof.b.z - roof.a.z;
   const length = Math.hypot(dx, dz) || 1;
-  const object = assets.roof.clone(true);
-  renamePrefix(object, 'Roof.kit', `Roof.${roof.id}`);
+  const shed = roof.form === 'shed';
+  const object = (shed ? assets.shed : assets.roof).clone(true);
+  renamePrefix(object, shed ? 'Roof.shed' : 'Roof.kit', `Roof.${roof.id}`);
   object.position.set(roof.a.x, roof.eave, roof.a.z);
   object.rotation.y = Math.atan2(-dz, dx);
   object.scale.set(length / KIT_ROOF.length, roof.rise / KIT_ROOF.rise, roof.depth / KIT_ROOF.depth);
@@ -105,17 +110,20 @@ function placeRoof(assets: BuildingAssets, roof: RoofSpan): THREE.Object3D {
 }
 
 function placeStair(assets: BuildingAssets, stair: StairRun): THREE.Object3D {
-  const object = assets.stair.clone(true);
-  renamePrefix(object, 'Stair.kit', `Stair.${stair.id}`);
+  const returning = stair.form === 'return';
+  const kit = returning ? KIT_RETURN : KIT_STAIR;
+  const object = (returning ? assets.returnStair : assets.stair).clone(true);
+  renamePrefix(object, returning ? 'Stair.return' : 'Stair.kit', `Stair.${stair.id}`);
   object.position.set(stair.position.x, 0, stair.position.z);
   object.rotation.y = stair.rotation;
-  object.scale.set(stair.run / KIT_STAIR.run, stair.rise / KIT_STAIR.rise, stair.width / KIT_STAIR.width);
+  object.scale.set(stair.run / kit.run, stair.rise / kit.rise, stair.width / kit.width);
   return object;
 }
 
 function floorTemplate(assets: BuildingAssets, finish: FloorFinish): THREE.Object3D {
   if (finish === 'tile') return assets.tile;
   if (finish === 'painted') return assets.painted;
+  if (finish === 'brick') return assets.brickFloor;
   return assets.floor;
 }
 
@@ -193,13 +201,32 @@ function applyUse(root: THREE.Object3D, model: HouseholdModel) {
   }
 }
 
+function dropAlternatePieces(house: THREE.Object3D, model: HouseholdModel) {
+  const drop: string[] = [];
+  for (const opening of model.openings) {
+    if (opening.kind === 'door' && opening.style === 'plank') drop.push(`Door.${opening.id}`);
+    if (opening.kind === 'window' && opening.style === 'casement') drop.push(`Window.${opening.id}`);
+  }
+  for (const roof of model.roofs ?? []) {
+    if (roof.form === 'shed') drop.push(`Roof.${roof.id}`);
+  }
+  for (const stair of model.stairs) {
+    if (stair.form === 'return') drop.push(`Stair.${stair.id}`);
+  }
+  for (const name of drop) house.getObjectByName(name)?.removeFromParent();
+}
+
 function applySkins(root: THREE.Object3D, model: HouseholdModel) {
   for (const wall of model.walls) {
+    const skin = wall.exterior ?? 'clapboard';
     const clapboard = root.getObjectByName(`Wall.${wall.id}.clapboard`);
     const stone = root.getObjectByName(`Wall.${wall.id}.stone`);
-    const useStone = wall.exterior === 'stone';
-    if (clapboard) clapboard.visible = !useStone;
-    if (stone) stone.visible = useStone;
+    const timber = root.getObjectByName(`Wall.${wall.id}.timber`);
+    const brick = root.getObjectByName(`Wall.${wall.id}.brick`);
+    if (clapboard) clapboard.visible = skin === 'clapboard';
+    if (stone) stone.visible = skin === 'stone';
+    if (timber) timber.visible = skin === 'timber';
+    if (brick) brick.visible = skin === 'brick';
   }
   for (const roof of model.roofs ?? []) {
     const shingle = root.getObjectByName(`Roof.${roof.id}.shingle`);
@@ -250,6 +277,7 @@ export function syncHouseholdView(
 
   const house = (options.house ?? assets.house).clone(true);
   pruneBakedHouse(house, model);
+  dropAlternatePieces(house, model);
   group.add(house);
 
   const walls = new Map(model.walls.map((wall) => [wall.id, wall]));
