@@ -3,3 +3,8 @@ dist/
 build/node_modules/
 build/renderer/
 build/out/
+.DS_Store
+*.local
+.vite/
+*.blend1
+__pycache__/

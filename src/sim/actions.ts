@@ -1,0 +1,253 @@
+import { bodyBlocked, findPath } from "./grid";
+import { BOUNDS, pointBlocked } from "./layout";
+import { rangeRng } from "./rng";
+import type { Agent, Followup, World } from "./types";
+import { shiftAffinity, willAcceptTalk } from "./relationships";
+import type { Intent } from "./decisions";
+
+const WALK_SPEED = 1.65;
+
+function remember(world: World, agent: Agent, text: string): void {
+  agent.memory.push({ minute: world.clock.minute, day: world.clock.day, text });
+  if (agent.memory.length > 10) agent.memory.shift();
+}
+
+export function releaseObject(world: World, agent: Agent): void {
+  for (const object of world.objects) {
+    if (object.occupantId === agent.id) object.occupantId = null;
+  }
+}
+
+export function cancelAction(world: World, agent: Agent): void {
+  releaseObject(world, agent);
+  agent.action = null;
+}
+
+function go(agent: Agent, x: number, z: number, next: Followup): void {
+  const waypoints = findPath(agent.x, agent.z, x, z);
+  if (!waypoints || waypoints.length === 0) {
+    agent.action = null;
+    return;
+  }
+  agent.action = { type: "go", waypoints, next, stuck: 0 };
+}
+
+export function beginIntent(world: World, agent: Agent, intent: Intent): void {
+  if (intent.type === "wander") {
+    let state = world.rng;
+    for (let i = 0; i < 8; i++) {
+      const rollX = rangeRng(state, Math.max(BOUNDS.minX + 1, agent.x - 7), Math.min(BOUNDS.maxX - 1, agent.x + 7));
+      state = rollX.state;
+      const rollZ = rangeRng(state, Math.max(BOUNDS.minZ + 1, agent.z - 7), Math.min(BOUNDS.maxZ - 1, agent.z + 7));
+      state = rollZ.state;
+      if (!pointBlocked(rollX.value, rollZ.value)) {
+        world.rng = state;
+        go(agent, rollX.value, rollZ.value, { type: "idle" });
+        return;
+      }
+    }
+    world.rng = state;
+    agent.action = null;
+    return;
+  }
+  if (intent.type === "seek") {
+    const partner = world.agents.find((item) => item.id === intent.partnerId);
+    if (!partner) return;
+    go(agent, partner.x, partner.z, { type: "talk", partnerId: partner.id });
+    return;
+  }
+  const object = world.objects.find((item) => item.id === intent.objectId);
+  if (!object) return;
+  const verb = intent.type === "eat" ? "eat" : intent.type === "sleep" ? "sleep" : intent.type === "work" ? "work" : "sit";
+  go(agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb });
+}
+
+function startFollowup(world: World, agent: Agent, next: Followup): void {
+  if (next.type === "idle") {
+    agent.action = null;
+    return;
+  }
+  if (next.type === "talk") {
+    const partner = world.agents.find((item) => item.id === next.partnerId);
+    if (!partner || partner.id === agent.id) {
+      agent.action = null;
+      return;
+    }
+    const near = Math.hypot(partner.x - agent.x, partner.z - agent.z) < 1.8;
+    if (!near || !willAcceptTalk(world, agent, partner)) {
+      shiftAffinity(world, agent.id, partner.id, -1);
+      agent.socialCooldown = 6;
+      remember(world, agent, `${partner.name.split(" ")[0]} kept their distance`);
+      agent.action = null;
+      return;
+    }
+    const minutes = 12;
+    agent.action = { type: "talk", partnerId: partner.id, remaining: minutes };
+    if (partner.action?.type !== "talk") {
+      cancelAction(world, partner);
+      partner.action = { type: "talk", partnerId: agent.id, remaining: minutes };
+      partner.yaw = Math.atan2(agent.x - partner.x, agent.z - partner.z);
+    }
+    agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+    return;
+  }
+  const object = world.objects.find((item) => item.id === next.objectId);
+  if (!object || (object.occupantId && object.occupantId !== agent.id)) {
+    agent.action = null;
+    return;
+  }
+  if (object.servings !== null && object.servings <= 0) {
+    agent.action = null;
+    return;
+  }
+  object.occupantId = agent.id;
+  if (next.verb === "eat" && object.servings !== null) object.servings -= 1;
+  const remaining = next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10;
+  agent.action = { type: "use", objectId: object.id, verb: next.verb, remaining };
+  agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
+}
+
+function slide(agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
+  const tryAt = (x: number, z: number) => {
+    if (bodyBlocked(x, z)) return false;
+    agent.x = x;
+    agent.z = z;
+    return true;
+  };
+  if (tryAt(agent.x + dirX * distance, agent.z + dirZ * distance)) return true;
+  if (Math.abs(dirX) > 0.01 && tryAt(agent.x + Math.sign(dirX) * distance, agent.z)) return true;
+  if (Math.abs(dirZ) > 0.01 && tryAt(agent.x, agent.z + Math.sign(dirZ) * distance)) return true;
+  return false;
+}
+
+export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds: number): void {
+  const length = Math.hypot(dirX, dirZ);
+  if (length < 1e-5) return;
+  const nx = dirX / length;
+  const nz = dirZ / length;
+  slide(agent, nx, nz, WALK_SPEED * realSeconds);
+  agent.yaw = Math.atan2(nx, nz);
+}
+
+function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string): void {
+  const object = world.objects.find((item) => item.id === objectId);
+  releaseObject(world, agent);
+  if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
+  if (verb === "sleep") remember(world, agent, "Slept");
+  if (verb === "work") {
+    agent.money += 8;
+    remember(world, agent, "Worked at the desk");
+  }
+  if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
+  agent.action = null;
+}
+
+function finishTalk(world: World, agent: Agent, partnerId: string): void {
+  const partner = world.agents.find((item) => item.id === partnerId);
+  const affinity = shiftAffinity(world, agent.id, partnerId, 7);
+  agent.socialCooldown = 8;
+  agent.action = null;
+  if (partner) {
+    partner.socialCooldown = 8;
+    if (partner.action?.type === "talk" && partner.action.partnerId === agent.id) partner.action = null;
+    remember(world, agent, `Talked with ${partner.name.split(" ")[0]}`);
+    if (affinity >= 55) remember(world, agent, `Feeling closer to ${partner.name.split(" ")[0]}`);
+  }
+}
+
+export function progressAction(world: World, agent: Agent, realSeconds: number, simMinutes: number): void {
+  const action = agent.action;
+  if (!action) return;
+  if (action.type === "go") {
+    const target = action.waypoints[0];
+    if (!target) {
+      const next = action.next;
+      startFollowup(world, agent, next);
+      return;
+    }
+    const dx = target.x - agent.x;
+    const dz = target.z - agent.z;
+    const distance = Math.hypot(dx, dz);
+    const step = WALK_SPEED * realSeconds;
+    if (distance <= Math.max(0.12, step)) {
+      agent.x = target.x;
+      agent.z = target.z;
+      action.waypoints.shift();
+      action.stuck = 0;
+      if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
+      return;
+    }
+    const moved = slide(agent, dx / distance, dz / distance, step);
+    agent.yaw = Math.atan2(dx, dz);
+    if (!moved) {
+      action.stuck += 1;
+      if (action.stuck > 12) {
+        action.waypoints.shift();
+        action.stuck = 0;
+        if (action.waypoints.length === 0) agent.action = null;
+      }
+    } else {
+      action.stuck = 0;
+    }
+    return;
+  }
+  if (action.type === "use") {
+    const gain = simMinutes;
+    if (action.verb === "eat") agent.needs.hunger = Math.min(100, agent.needs.hunger + 8.4 * gain);
+    if (action.verb === "sleep") agent.needs.energy = Math.min(100, agent.needs.energy + 2.2 * gain);
+    if (action.verb === "work") agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * gain);
+    if (action.verb === "sit") agent.needs.social = Math.min(100, agent.needs.social + 1.3 * gain);
+    action.remaining -= simMinutes;
+    const full =
+      (action.verb === "sleep" && agent.needs.energy >= 96) ||
+      (action.verb === "eat" && agent.needs.hunger >= 96);
+    if (action.remaining <= 0 || full) finishUse(world, agent, action.verb, action.objectId);
+    return;
+  }
+  agent.needs.social = Math.min(100, agent.needs.social + 1.6 * simMinutes);
+  const partner = world.agents.find((item) => item.id === action.partnerId);
+  if (partner) agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+  action.remaining -= simMinutes;
+  if (action.remaining <= 0) {
+    const partnerTalking = partner?.action?.type === "talk" && partner.action.partnerId === agent.id;
+    if (!partnerTalking || agent.id < partner.id) finishTalk(world, agent, action.partnerId);
+    else agent.action = null;
+  }
+}
+
+export function startPlayerUse(world: World): void {
+  const player = world.agents.find((agent) => agent.role === "player");
+  if (!player) return;
+  let bestDist = 2.35;
+  let best: { kind: "object"; id: string } | { kind: "agent"; id: string } | null = null;
+  for (const object of world.objects) {
+    const d = Math.hypot(object.useX - player.x, object.useZ - player.z);
+    const dCenter = Math.hypot(object.x - player.x, object.z - player.z);
+    const near = Math.min(d, dCenter);
+    if (near < bestDist) {
+      bestDist = near;
+      best = { kind: "object", id: object.id };
+    }
+  }
+  for (const other of world.agents) {
+    if (other.id === player.id) continue;
+    const d = Math.hypot(other.x - player.x, other.z - player.z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { kind: "agent", id: other.id };
+    }
+  }
+  if (!best) return;
+  cancelAction(world, player);
+  if (best.kind === "agent") {
+    beginIntent(world, player, { type: "seek", partnerId: best.id });
+    return;
+  }
+  const object = world.objects.find((item) => item.id === best.id);
+  if (!object) return;
+  if (object.kind === "bed") beginIntent(world, player, { type: "sleep", objectId: object.id });
+  else if (object.kind === "fridge" || object.kind === "cupboard") beginIntent(world, player, { type: "eat", objectId: object.id });
+  else if (object.kind === "desk") beginIntent(world, player, { type: "work", objectId: object.id });
+  else beginIntent(world, player, { type: "social", objectId: object.id });
+}
+
