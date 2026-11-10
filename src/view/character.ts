@@ -329,8 +329,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     setX(rig, "fore_r", -0.1);
     const armL = node(rig, "arm_l");
     const armR = node(rig, "arm_r");
-    if (armL) armL.rotation.z = 0.06;
-    if (armR) armR.rotation.z = -0.06;
+    if (armL) armL.rotation.z = 0.02;
+    if (armR) armR.rotation.z = -0.02;
     const hips = node(rig, "hips");
     if (hips) {
       hips.rotation.z = 0.04;
