@@ -4,6 +4,8 @@ import { rangeRng } from "./rng";
 import type { Agent, Followup, World } from "./types";
 import { shiftAffinity, willAcceptTalk } from "./relationships";
 import type { Intent } from "./decisions";
+import { accrueShift, beginShift } from "./shift";
+import { nearestWorkSite, siteContains, WORK_REACH, workSiteById } from "./workplaces";
 
 const WALK_SPEED = 1.65;
 
@@ -191,6 +193,14 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     }
     return;
   }
+  if (action.type === "shift") {
+    const paid = accrueShift(world, agent, simMinutes);
+    if (paid > 0) {
+      const site = workSiteById(action.workplaceId);
+      remember(world, agent, `Earned ${paid} marks at the ${site?.name ?? "workplace"}`);
+    }
+    return;
+  }
   if (action.type === "use") {
     const gain = simMinutes;
     if (action.verb === "eat") agent.needs.hunger = Math.min(100, agent.needs.hunger + 8.4 * gain);
@@ -218,8 +228,16 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
 export function startPlayerUse(world: World): void {
   const player = world.agents.find((agent) => agent.role === "player");
   if (!player) return;
-  let bestDist = 2.35;
-  let best: { kind: "object"; id: string } | { kind: "agent"; id: string } | null = null;
+  let bestDist = WORK_REACH;
+  let best: { kind: "object"; id: string } | { kind: "agent"; id: string } | { kind: "shift"; id: string } | null = null;
+  const site = nearestWorkSite(player.x, player.z, WORK_REACH);
+  if (site) {
+    const distance = siteContains(site, player.x, player.z) ? 0 : Math.hypot(site.useX - player.x, site.useZ - player.z);
+    if (distance <= bestDist) {
+      bestDist = distance;
+      best = { kind: "shift", id: site.id };
+    }
+  }
   for (const object of world.objects) {
     const d = Math.hypot(object.useX - player.x, object.useZ - player.z);
     const dCenter = Math.hypot(object.x - player.x, object.z - player.z);
@@ -239,6 +257,10 @@ export function startPlayerUse(world: World): void {
   }
   if (!best) return;
   cancelAction(world, player);
+  if (best.kind === "shift") {
+    beginShift(player, best.id);
+    return;
+  }
   if (best.kind === "agent") {
     beginIntent(world, player, { type: "seek", partnerId: best.id });
     return;

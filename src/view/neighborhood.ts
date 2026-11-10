@@ -214,11 +214,16 @@ export function updateView(view: View, world: World, dt: number): void {
   }
 
   const minute = world.clock.minute;
-  const sun = sunDirection(minute);
+  const sunDir = sunDirection(minute);
   const dark = darkness(minute);
-  view.sun.position.set(sun.x, Math.max(sun.y, -0.15), sun.z).multiplyScalar(48);
-  view.sun.intensity = sun.y > 0 ? 0.45 + sun.y * 0.85 : 0.04;
-  view.sun.color.set(sun.y > 0.45 ? "#fff6ea" : "#ffb07a");
+  const anchorX = player?.x ?? 0;
+  const anchorZ = player?.z ?? 4;
+  const lift = Math.max(sunDir.y, -0.15);
+  view.sun.target.position.set(anchorX, 0, anchorZ);
+  view.sun.position.set(anchorX + sunDir.x * 48, lift * 48, anchorZ + sunDir.z * 48);
+  view.sun.target.updateMatrixWorld();
+  view.sun.intensity = sunDir.y > 0 ? 0.45 + sunDir.y * 0.85 : 0.04;
+  view.sun.color.set(sunDir.y > 0.45 ? "#fff6ea" : "#ffb07a");
   view.fill.intensity = 0.08 + (1 - dark) * 0.1;
   const lampPower = 0.6 + dark * 11;
   for (const lamp of view.lamps) {
@@ -230,14 +235,14 @@ export function updateView(view: View, world: World, dt: number): void {
   if (dark > 0.75) {
     zenith.set("#10182c");
     horizon.set("#243044");
-  } else if (sun.y < 0.15) {
+  } else if (sunDir.y < 0.15) {
     zenith.set("#5d7198");
     horizon.set("#e48962");
   } else {
     zenith.set("#79b7e6");
-    horizon.set("#f2d7be").lerp(new THREE.Color("#d5e6f4"), Math.min(1, sun.y));
+    horizon.set("#f2d7be").lerp(new THREE.Color("#d5e6f4"), Math.min(1, sunDir.y));
   }
-  (view.sky.uniforms.uSun.value as THREE.Vector3).set(sun.x, sun.y, sun.z);
+  (view.sky.uniforms.uSun.value as THREE.Vector3).set(sunDir.x, sunDir.y, sunDir.z);
   const fog = view.scene.fog as THREE.Fog;
   fog.color.copy(horizon);
 

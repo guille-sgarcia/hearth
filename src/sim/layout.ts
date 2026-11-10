@@ -5,10 +5,11 @@
  * object use-points. Visible meshes are Blender sources in art/blender,
  * built to these same coordinates and exported to public/models.
  */
+import { workBlocks, WORK_SITES } from "./workplaces";
 
 export const CELL = 0.5;
 
-export const BOUNDS = { minX: -46, maxX: 50, minZ: -32, maxZ: 36 };
+export const BOUNDS = { minX: -46, maxX: 126, minZ: -32, maxZ: 36 };
 
 export type Aabb = { minX: number; minZ: number; maxX: number; maxZ: number };
 
@@ -144,7 +145,13 @@ function alongZ(
 }
 
 export const CHUNKS: Chunk[] = [
-  { id: "cinder-street", name: "Cinder Lane", kind: "street", bounds: { minX: -42, minZ: -11.6, maxX: 46, maxZ: 2.7 } },
+  { id: "cinder-street", name: "Cinder Lane", kind: "street", bounds: { minX: -42, minZ: -11.6, maxX: 122, maxZ: 2.7 } },
+  ...WORK_SITES.map((site) => ({
+    id: site.chunkId,
+    name: site.name,
+    kind: "public" as const,
+    bounds: { minX: site.minX - 0.35, minZ: 0.85, maxX: site.maxX + 0.35, maxZ: site.maxZ + 0.45 },
+  })),
   { id: "ash-house", name: "Ash House", kind: "house", bounds: { minX: 2.4, minZ: 1.6, maxX: 17.6, maxZ: 15.2 } },
   { id: "birch-house", name: "Birch House", kind: "house", bounds: { minX: -19.6, minZ: 1.6, maxX: -5.4, maxZ: 14.2 } },
   { id: "cedar-house", name: "Cedar House", kind: "house", bounds: { minX: -35.6, minZ: 2.4, maxX: -22.4, maxZ: 14.2 } },
@@ -324,6 +331,20 @@ export const WALLS: Wall[] = [
   ...houseWalls(willow, -12.5, [], "n"),
   ...houseWalls(moss, -29, [], "n"),
   ...houseWalls(orchard, 26, [], "n"),
+  ...WORK_SITES.flatMap((site) =>
+    workBlocks(site).map((block) => ({
+      structureId: site.chunkId,
+      x: block.x,
+      z: block.z,
+      sx: block.sx,
+      sz: block.sz,
+      h: site.open ? 2.4 : 2.7,
+      facing: "s" as const,
+      exterior: true,
+      surface: "plaster" as const,
+      window: false,
+    })),
+  ),
 ];
 
 export const PROP_TEMPLATES: PropTemplate[] = [
@@ -581,6 +602,12 @@ export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 30.6, z: -10.2, scale: 1.15 },
   { x: -40, z: 1.2, scale: 1.2 },
   { x: 44, z: 0.4, scale: 1.1 },
+  { x: 56, z: -10.15, scale: 1.05 },
+  { x: 72, z: -10.15, scale: 0.95 },
+  { x: 88, z: -10.2, scale: 1.1 },
+  { x: 104, z: -10.15, scale: 1 },
+  { x: 84.2, z: 9.35, scale: 0.85 },
+  { x: 89.2, z: 9.45, scale: 0.95 },
 ];
 
 export const LAMPS: { x: number; z: number }[] = [
@@ -589,6 +616,12 @@ export const LAMPS: { x: number; z: number }[] = [
   { x: 6, z: -4.6 },
   { x: 20, z: -4.6 },
   { x: 34, z: -4.6 },
+  { x: 48, z: -4.6 },
+  { x: 62, z: -4.6 },
+  { x: 76, z: -4.6 },
+  { x: 90, z: -4.6 },
+  { x: 104, z: -4.6 },
+  { x: 118, z: -4.6 },
 ];
 
 export const PLAY_STREAM_RADIUS = 70;
