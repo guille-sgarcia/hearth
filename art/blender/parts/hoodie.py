@@ -18,7 +18,7 @@ import traceback
 
 import bpy
 import bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 GLB_PATH = os.path.join(ROOT, "public", "models", "parts", "hoodie.glb")
@@ -420,40 +420,120 @@ def build_hood():
     return new_curve_mesh("hoodie_hood", grid, uv_at)
 
 
-def sleeve_centers(sign):
-    raw = [
-        Vector((0.205, -0.018, 1.345)),
-        Vector((0.292, -0.040, 1.210)),
-        Vector((0.318, -0.055, 1.060)),
-        Vector((0.322, -0.066, 0.910)),
-        Vector((0.308, -0.072, 0.780)),
-        Vector((0.292, -0.074, 0.690)),
-    ]
-    radii = [0.056, 0.058, 0.052, 0.046, 0.042, 0.040]
-    count = 32
-    centers = catmull(raw, count)
-    rads = resample_scalar(radii, count)
-    for center in centers:
-        center.x *= sign
-    return centers, rads
+def parallel_frames(points):
+    """Carry one cross-section along the sleeve so the tube never twists into a joint."""
+    tangents = []
+    for i, _point in enumerate(points):
+        if i == 0:
+            tangent = points[1] - points[0]
+        elif i == len(points) - 1:
+            tangent = points[-1] - points[-2]
+        else:
+            tangent = points[i + 1] - points[i - 1]
+        tangents.append(tangent.normalized())
+    side = tangents[0].cross(Vector((0.0, 0.0, 1.0)))
+    if side.length < 1e-6:
+        side = tangents[0].cross(Vector((1.0, 0.0, 0.0)))
+    side.normalize()
+    frames = []
+    previous_t = tangents[0]
+    previous_side = side
+    for tangent in tangents:
+        axis = previous_t.cross(tangent)
+        if axis.length > 1e-8:
+            axis.normalize()
+            side = Matrix.Rotation(previous_t.angle(tangent), 3, axis) @ previous_side
+        else:
+            side = previous_side
+        side = (side - tangent * side.dot(tangent)).normalized()
+        up = tangent.cross(side).normalized()
+        frames.append((side, up, tangent))
+        previous_t = tangent
+        previous_side = side
+    return frames
+
+
+def sleeve_curve(sign, count=72):
+    """One cubic from the shoulder through the cuff. Radius only shrinks."""
+    shoulder = Vector((0.186 * sign, -0.010, 1.368))
+    lift = Vector((0.308 * sign, -0.036, 1.170))
+    ease = Vector((0.334 * sign, -0.058, 0.900))
+    cuff = Vector((0.300 * sign, -0.070, 0.628))
+    centers = []
+    radii = []
+    for i in range(count):
+        t = i / (count - 1)
+        u = 1.0 - t
+        centers.append((u ** 3) * shoulder + (3 * u ** 2 * t) * lift + (3 * u * t ** 2) * ease + (t ** 3) * cuff)
+        radii.append(0.064 + (0.040 - 0.064) * t)
+    return centers, radii
+
+
+def assert_continuous_sleeve(centers, radii):
+    max_turn = 0.0
+    for i in range(1, len(centers) - 1):
+        before = (centers[i] - centers[i - 1]).normalized()
+        after = (centers[i + 1] - centers[i]).normalized()
+        max_turn = max(max_turn, before.angle(after))
+    max_step = max(abs(radii[i + 1] - radii[i]) for i in range(len(radii) - 1))
+    print(f"sleeve turn {math.degrees(max_turn):.2f} deg, radius step {max_step:.4f}")
+    if max_turn > math.radians(12) or max_step > 0.002 or radii[-1] > radii[0]:
+        raise RuntimeError("sleeve centerline is kinked or the radius bulges")
 
 
 def build_sleeve(sign, name):
-    centers, radii = sleeve_centers(sign)
-    framed = frames_up(centers)
-    around = 36
+    centers, radii = sleeve_curve(sign)
+    assert_continuous_sleeve(centers, radii)
+    framed = parallel_frames(centers)
+    around = 84
+    ribs = 22
     grid = []
-    for center, radius, (side, up, _tangent) in zip(centers, radii, framed):
+    for index, (center, radius, (side, up, _tangent)) in enumerate(zip(centers, radii, framed)):
+        t = index / (len(centers) - 1)
+        fade = smoothstep(0.84, 0.90, t) * (1.0 - 0.35 * smoothstep(0.97, 1.0, t))
         row = []
         for u in range(around + 1):
             angle = math.tau * u / around
-            row.append(center + side * math.cos(angle) * radius + up * math.sin(angle) * radius * 0.9)
+            rib = 0.0017 * fade * math.cos(angle * ribs)
+            radial = side * math.cos(angle) + up * math.sin(angle)
+            row.append(center + radial * (radius + rib))
         grid.append(row)
 
     def uv_at(u, v, cols, rows, co):
-        return (co.x * 4.5, co.z * 4.5)
+        return (u / (cols - 1) * 3.0, v / (rows - 1) * 6.0)
 
-    return new_curve_mesh(name, grid, uv_at), centers, radii, framed
+    return new_curve_mesh(name, grid, uv_at), centers
+
+
+def finish_sleeve(obj, shell_mat, lining_mat, rib_mat, centers):
+    """Thickness without a subdivision pass, which was inflating the bends into balls."""
+    obj.data.materials.append(shell_mat)
+    obj.data.materials.append(lining_mat)
+    obj.data.materials.append(rib_mat)
+    solid = obj.modifiers.new("Solidify", "SOLIDIFY")
+    solid.thickness = 0.0045
+    solid.offset = -1.0
+    solid.use_rim = False
+    solid.material_offset = 1
+    deps = bpy.context.evaluated_depsgraph_get()
+    baked = bpy.data.meshes.new_from_object(obj.evaluated_get(deps), depsgraph=deps)
+    old = obj.data
+    obj.modifiers.clear()
+    obj.data = baked
+    bpy.data.meshes.remove(old)
+    cuff_at = int(len(centers) * 0.84)
+    for poly in obj.data.polygons:
+        center = Vector(poly.center)
+        nearest = min(range(len(centers)), key=lambda i, center=center: (center - centers[i]).length_squared)
+        if nearest < cuff_at:
+            continue
+        if poly.normal.dot(center - centers[nearest]) > 0.0:
+            poly.material_index = 2
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    obj.data.use_auto_smooth = True
+    obj.data.auto_smooth_angle = math.radians(60)
+    return obj
 
 
 def ellipse_frame(a, rx, yf, yb):
@@ -904,16 +984,12 @@ def main():
 
     body = finish_shell(build_body(), [shell, lining], subdiv=2, thickness=0.009)
     hood = finish_shell(build_hood(), [shell, lining], subdiv=2, thickness=0.008)
-    sleeve_l, c_l, r_l, f_l = build_sleeve(1, "hoodie_sleeve_l")
-    sleeve_r, c_r, r_r, f_r = build_sleeve(-1, "hoodie_sleeve_r")
-    sleeve_l = finish_shell(sleeve_l, [shell, lining], subdiv=2, thickness=0.008)
-    sleeve_r = finish_shell(sleeve_r, [shell, lining], subdiv=2, thickness=0.008)
+    sleeve_l, centers_l = build_sleeve(1, "hoodie_sleeve_l")
+    sleeve_r, centers_r = build_sleeve(-1, "hoodie_sleeve_r")
+    sleeve_l = finish_sleeve(sleeve_l, shell, lining, rib, centers_l)
+    sleeve_r = finish_sleeve(sleeve_r, shell, lining, rib, centers_r)
     hem = build_rib_band("hoodie_hem", HEM_Z0, HEM_Z1, 0.214, 0.164, 0.152, 42, 0.00135, 0.004)
     hem.data.materials.append(rib)
-    cuff_l = build_cuff("hoodie_cuff_l", c_l, r_l, f_l, 1)
-    cuff_r = build_cuff("hoodie_cuff_r", c_r, r_r, f_r, -1)
-    cuff_l.data.materials.append(rib)
-    cuff_r.data.materials.append(rib)
     pocket_l = finish_shell(build_pocket("hoodie_pocket_l", -0.168, -0.022), [shell, lining], subdiv=2, thickness=0.0025)
     pocket_r = finish_shell(build_pocket("hoodie_pocket_r", 0.022, 0.168), [shell, lining], subdiv=2, thickness=0.0025)
     zip_obj = build_zipper()
@@ -929,7 +1005,7 @@ def main():
     binding.data.materials.append(lining)
 
     parts = [
-        body, hood, sleeve_l, sleeve_r, hem, cuff_l, cuff_r,
+        body, hood, sleeve_l, sleeve_r, hem,
         pocket_l, pocket_r, zip_obj, pull, draw_l, draw_r, binding,
     ]
     for obj in parts:
