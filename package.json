@@ -7,7 +7,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test test/economy/week.test.ts test/economy/city.test.ts test/economy/life.test.ts",
+    "test": "node --experimental-strip-types --test test/economy/week.test.ts test/economy/city.test.ts test/economy/life.test.ts test/economy/ladder.test.ts",
     "check": "tsc --noEmit"
   },
   "devDependencies": {

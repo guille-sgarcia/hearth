@@ -89,6 +89,11 @@ export interface SpendAction {
   homePlaceId?: string;
   /** Closed unless weekly job income is at least this many marks. */
   minWeeklyIncome?: Marks;
+  /**
+   * When set, the price is this many hours of the city's current hourly wage.
+   * `cost` is not used. Only the harbor stall sets this.
+   */
+  wageHours?: number;
 }
 
 export interface ResidenceLease {

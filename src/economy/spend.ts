@@ -1,5 +1,6 @@
 import { householdOf, rentBlocksPurchase, weeklyJobIncome } from './housing.ts';
 import { assertFunds } from './money.ts';
+import { quotedPrice } from './prices.ts';
 import { isInsidePlace, placeById } from './places.ts';
 import type { EconomyState, Household, Point, SpendAction, SpendRefusal, SpendResult } from './types.ts';
 
@@ -32,8 +33,9 @@ export function blockReason(
   if (action.minWeeklyIncome !== undefined && weeklyJobIncome(state, household) < action.minWeeklyIncome) return 'job';
   if (!action.essential && rentBlocksPurchase(state, household)) return 'rent';
   if (!action.essential && household.arrears > 0) return 'arrears';
-  if (household.marks < action.cost) return 'purse';
-  if (household.envelopes[action.envelope] < action.cost) return 'budget';
+  const price = quotedPrice(state, action);
+  if (household.marks < price) return 'purse';
+  if (household.envelopes[action.envelope] < price) return 'budget';
   return undefined;
 }
 
@@ -54,12 +56,13 @@ export function trySpend(state: EconomyState, characterId: string, actionId: str
   if (!household || !action) return { accepted: false, reason: 'unknown-action', state };
   const place = locate(state, household, action, where);
   if (!place) return { accepted: false, reason: 'away', state };
+  const price = quotedPrice(state, action);
 
   const envelopes = {
     ...household.envelopes,
-    [action.envelope]: household.envelopes[action.envelope] - action.cost,
+    [action.envelope]: household.envelopes[action.envelope] - price,
   };
-  const nextHousehold: Household = { ...household, marks: household.marks - action.cost, envelopes };
+  const nextHousehold: Household = { ...household, marks: household.marks - price, envelopes };
   assertFunds(nextHousehold);
 
   return {
@@ -74,7 +77,7 @@ export function trySpend(state: EconomyState, characterId: string, actionId: str
         characterId,
         actionId,
         placeId: place.id,
-        marks: action.cost,
+        marks: price,
       }),
     },
   };

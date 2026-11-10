@@ -130,14 +130,15 @@ export const CAREERS: Career[] = [
         title: 'Slip runner',
         marks: 6,
         blockSimSeconds: HOUR_SIM_SECONDS,
-        blocksToPromote: 400,
+        /** Ten shifts. A seven-day week of shifts is 56 hours, so a week does not promote. */
+        blocksToPromote: 80,
       },
       {
         id: 'desk-clerk',
         title: 'Desk clerk',
         marks: 9,
         blockSimSeconds: HOUR_SIM_SECONDS,
-        blocksToPromote: 800,
+        blocksToPromote: 80,
       },
       {
         id: 'tide-officer',
@@ -221,6 +222,7 @@ export const SPEND_ACTIONS: SpendAction[] = [
     placeKind: 'shop',
     essential: false,
     shopPlaceId: 'harbor-stall',
+    wageHours: 1,
   },
   {
     id: 'tide-glass',
@@ -231,6 +233,7 @@ export const SPEND_ACTIONS: SpendAction[] = [
     essential: false,
     shopPlaceId: 'harbor-stall',
     minWeeklyIncome: 500,
+    wageHours: 1,
   },
   {
     id: 'lane-mat',
