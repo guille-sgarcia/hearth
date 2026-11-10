@@ -475,8 +475,9 @@ def sculpt_head(bm) -> None:
         bridge = math.exp(-((x / 0.05) ** 2) - (((z - 0.08) / 0.16) ** 2))
         v.co.y -= (nose * 0.24 + bridge * 0.3) * front
         for sx in (-0.34, 0.34):
-            socket = math.exp(-(((x - sx) / 0.16) ** 2) - (((z - 0.12) / 0.1) ** 2))
-            v.co.y += socket * 0.1 * front
+            socket = math.exp(-(((x - sx) / 0.18) ** 2) - (((z - 0.11) / 0.11) ** 2))
+            well = math.exp(-(((x - sx) / 0.08) ** 2) - (((z - 0.1) / 0.06) ** 2))
+            v.co.y += (socket * 0.16 + well * 0.1) * front
         brow = math.exp(-((abs(x) - 0.32) ** 2) / 0.04 - ((z - 0.28) / 0.08) ** 2)
         v.co.y -= brow * 0.06 * front
         lip = math.exp(-((x / 0.22) ** 2) - (((z + 0.28) / 0.07) ** 2))
@@ -554,7 +555,7 @@ def build_person() -> None:
 
     torso = empty("torso", hips, (0, 0, 0.08), "bone")
     solid("chest", torso, (0, -0.01, 0.22), (1.05, 0.72, 0.95), skin, "body", lambda bm: uv_sphere(bm, 0.12, 24, 16))
-    solid("neck", torso, (0, 0, 0.4), (1, 1, 1), skin, "body", lambda bm: put_cone(bm, 0.072, 0.055, 0.11, (0, 0, 0), 14))
+    solid("neck", torso, (0, 0, 0.41), (1, 1, 1), skin, "body", lambda bm: put_cone(bm, 0.082, 0.064, 0.14, (0, 0, 0), 14))
 
     collar_mat = material("Collar", "#8d3a2a", 0.55)
     cuff_mat = material("Cuff", "#8d3a2a", 0.5)
@@ -682,20 +683,21 @@ def build_person() -> None:
         ear = solid(f"ear_{side}", head, (x, 0.0, -0.01), (0.45, 0.55, 0.9), skin, "body", lambda bm: uv_sphere(bm, 0.042, 12, 10))
         ear.scale = (0.45, 0.55, 0.9)
     def eye(side, x):
-        pivot = empty(f"eye_{side}", head, (x, -0.15, 0.028), "bone")
-        ball = solid(f"eye_white_{side}", pivot, (0, -0.008, 0), (1.35, 0.42, 1.05), white, "face", lambda bm: uv_sphere(bm, 0.04, 16, 12))
-        ball.scale = (1.35, 0.42, 1.05)
-        iris = solid(f"iris_{side}", pivot, (0, -0.022, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.018, 12, 10))
+        # The ball sits in the socket. -Y is the face, so a less-negative Y is deeper.
+        pivot = empty(f"eye_{side}", head, (x, -0.088, 0.034), "bone")
+        ball = solid(f"eye_white_{side}", pivot, (0, 0.002, 0), (1.15, 0.7, 0.95), white, "face", lambda bm: uv_sphere(bm, 0.038, 16, 12))
+        ball.scale = (1.15, 0.7, 0.95)
+        iris = solid(f"iris_{side}", pivot, (0, -0.016, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.018, 12, 10))
         solid(f"pupil_{side}", iris, (0, -0.01, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.008, 8, 6))
         solid(f"catch_{side}", iris, (0.005, -0.012, 0.005), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0045, 6, 4))
-        lid = solid(f"lid_{side}", pivot, (0, -0.006, 0.02), (0.09, 0.012, 0.012), skin, "face")
+        lid = solid(f"lid_{side}", pivot, (0, -0.002, 0.03), (0.084, 0.01, 0.01), skin, "face")
         lid.rotation_euler[0] = -0.5
         lash = solid(f"lash_{side}", pivot, (0, -0.016, 0.03), (0.086, 0.01, 0.012), brow_mat, "face")
         lash.rotation_euler[0] = 0.35
         return pivot
 
-    eye("l", -0.046)
-    eye("r", 0.046)
+    eye("l", -0.048)
+    eye("r", 0.048)
 
     def nose_mesh(bm, bridge, tip, length):
         put_box(bm, bridge, 0.016, length, (0, -0.008, 0.012))
@@ -766,40 +768,41 @@ def build_person() -> None:
     face("angular")
 
     def hair_shape(bm, kind):
-        # One smooth volume with a side part. No cones.
-        drop = {"crop": 0.0, "bob": 0.08, "waves": 0.16, "tie": 0.015}[kind]
-        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=16, radius=0.17)
-        bmesh.ops.translate(bm, vec=(0.012, 0.012, 0.042), verts=bm.verts)
-        hidden = [
-            v
-            for v in bm.verts
-            if (v.co.y < -0.02 and v.co.z < 0.09 and abs(v.co.x) < 0.125) or (v.co.z < -0.01 and v.co.y < 0.05)
-        ]
+        # One shell. The front rim is the hairline; the back wraps the occiput. No cones.
+        drop = {"crop": 0.0, "bob": 0.06, "waves": 0.12, "tie": 0.015}[kind]
+        bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=18, radius=0.162)
+        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
+
+        def hairline_z(x: float) -> float:
+            temple = min(1.0, abs(x) / 0.11)
+            return 0.1 - 0.028 * temple
+
+        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
         bmesh.ops.delete(bm, geom=hidden, context="VERTS")
         part_x = -0.04
         for v in bm.verts:
             co = v.co
-            if co.z < 0.07:
-                weight = min(1.0, abs(co.x) * 4.5 + max(0.0, co.y) * 2.5)
-                co.z -= drop * (0.25 + 0.75 * weight)
-            groove = 0.028 - abs(co.x - part_x)
-            if groove > 0 and co.z > 0.07 and co.y < 0.09:
-                co.z -= groove * 1.1
-                co.x += groove * 0.45
-            elif co.x > 0.02 and co.z > 0.05:
-                co.x += 0.014
+            front = co.y < -0.02 and abs(co.x) < 0.12
+            if not front and co.z < 0.08:
+                weight = min(1.0, abs(co.x) * 4.0 + max(0.0, co.y) * 2.2)
+                co.z -= drop * (0.2 + 0.8 * weight)
+            if co.y > 0.06 and 0.0 < co.z < 0.07:
+                co.z -= min(0.035, drop * 0.4)
+            groove = 0.024 - abs(co.x - part_x)
+            if groove > 0 and co.z > 0.09 and co.y < 0.08:
+                co.z -= groove * 0.8
+                co.x += groove * 0.3
+            elif co.x > 0.02 and co.z > 0.06:
+                co.x += 0.01
+            if front:
+                temple = min(1.0, abs(co.x) / 0.11)
+                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
+                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
         if kind == "tie":
-            put_sphere(bm, 0.042, (0.02, 0.09, 0.11), 14, 10)
-        bmesh.ops.smooth_vert(
-            bm,
-            verts=list(bm.verts),
-            factor=0.55,
-            use_axis_x=True,
-            use_axis_y=True,
-            use_axis_z=True,
-        )
+            put_sphere(bm, 0.04, (0.012, 0.11, 0.12), 14, 10)
+        bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         if bm.faces:
-            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.012)
+            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.013)
 
     def hair_mesh(name, builder):
         obj = new_mesh(name, builder)
@@ -813,7 +816,27 @@ def build_person() -> None:
     hair_mesh("hair_waves", lambda bm: hair_shape(bm, "waves"))
     hair_mesh("hair_tie", lambda bm: hair_shape(bm, "tie"))
 
-    head.scale = (1.48, 1.48, 1.48)
+    gem_mat = material("Plumbob", "#2fbf62", 0.22)
+    gem_bsdf = gem_mat.node_tree.nodes["Principled BSDF"]
+    gem_bsdf.inputs["Emission Color"].default_value = hex_color("#8dffb8")
+    gem_bsdf.inputs["Emission Strength"].default_value = 0.55
+
+    def plumbob_gem(bm):
+        count = 6
+        top = bm.verts.new((0.0, 0.0, 0.07))
+        bot = bm.verts.new((0.0, 0.0, -0.042))
+        ring = []
+        for i in range(count):
+            ang = (i / count) * math.tau
+            ring.append(bm.verts.new((math.cos(ang) * 0.028, math.sin(ang) * 0.028, 0.006)))
+        for i in range(count):
+            nxt = ring[(i + 1) % count]
+            bm.faces.new((top, ring[i], nxt))
+            bm.faces.new((bot, nxt, ring[i]))
+
+    solid("plumbob", head, (0, 0.01, 0.4), (1, 1, 1), gem_mat, "marker", plumbob_gem)
+
+    head.scale = (1.8, 1.8, 1.8)
     root.rotation_euler[2] = 0.0
 
 

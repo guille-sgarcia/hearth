@@ -69,6 +69,7 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
   for (const obj of nodes.values()) {
     if (obj.name.startsWith("clothes_")) obj.visible = obj.name.split("_")[1] === agent.appearance.clothes;
     if (obj.name.startsWith("face_")) obj.visible = obj.name.split("_")[1] === agent.appearance.face;
+    if (obj.name === "plumbob") obj.visible = agent.role === "player";
   }
   const torso = nodes.get("torso");
   if (torso) {
@@ -78,7 +79,7 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
   const height = agent.appearance.build === "slight" ? 0.96 : agent.appearance.build === "broad" ? 1.04 : 1;
   wrapper.scale.set(height, height, height);
   const tag = nameTag(agent.name.split(" ")[0]);
-  tag.position.y = 2.02;
+  tag.position.y = 2.58;
   wrapper.add(tag);
   return {
     wrapper,
@@ -329,6 +330,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     head.rotation.y = talking ? Math.sin(rig.phase * 0.45) * 0.2 : Math.sin(rig.phase * 0.4) * 0.1;
     head.rotation.z = speed < 0.35 && !sleeping && !sitting ? -0.12 : 0;
   }
+  const gem = node(rig, "plumbob");
+  if (gem && gem.visible) gem.rotation.y += dt * 0.9;
   for (const side of ["l", "r"]) {
     const pivot = node(rig, `eye_${side}`);
     if (pivot) pivot.scale.y = eye;
