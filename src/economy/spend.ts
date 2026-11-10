@@ -1,12 +1,14 @@
+import { householdOf, rentBlocksPurchase, weeklyJobIncome } from './housing.ts';
 import { assertFunds } from './money.ts';
 import { isInsidePlace, placeById } from './places.ts';
 import type { EconomyState, Household, Point, SpendAction, SpendRefusal, SpendResult } from './types.ts';
 
-export function householdOf(state: EconomyState, characterId: string): Household | undefined {
-  return state.households.find((household) => household.memberIds.includes(characterId));
-}
-
 function locate(state: EconomyState, household: Household, action: SpendAction, where: Point) {
+  if (action.shopPlaceId !== undefined) {
+    const shop = placeById(state.city, action.shopPlaceId);
+    if (!shop || !isInsidePlace(shop, where)) return undefined;
+    return shop;
+  }
   if (action.placeKind === 'residence') {
     const home = placeById(state.city, household.residencePlaceId);
     if (!home || !isInsidePlace(home, where)) return undefined;
@@ -25,7 +27,10 @@ export function blockReason(
   if (!household) return 'unknown-character';
   const action = state.actions.find((item) => item.id === actionId);
   if (!action) return 'unknown-action';
+  if (action.homePlaceId !== undefined && household.residencePlaceId !== action.homePlaceId) return 'home';
   if (!locate(state, household, action, where)) return 'away';
+  if (action.minWeeklyIncome !== undefined && weeklyJobIncome(state, household) < action.minWeeklyIncome) return 'job';
+  if (!action.essential && rentBlocksPurchase(state, household)) return 'rent';
   if (!action.essential && household.arrears > 0) return 'arrears';
   if (household.marks < action.cost) return 'purse';
   if (household.envelopes[action.envelope] < action.cost) return 'budget';
