@@ -1,3 +1,4 @@
+import { attachModules } from "./link";
 import { PROP_TEMPLATES } from "./layout";
 import { DEFAULT_TIMESCALE } from "./time";
 import { applyStream } from "./stream";
@@ -104,8 +105,14 @@ export function createWorld(seed = 1): World {
     households: [{ ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] }],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
+    economy: null!,
+    economyRemainder: 0,
+    bondCity: null!,
+    building: null!,
+    buildRevision: 0,
   };
   applyStream(world);
+  attachModules(world);
   const jonah = world.agents.find((agent) => agent.id === "jonah")!;
   const adele = world.agents.find((agent) => agent.id === "adele")!;
   const ren = world.agents.find((agent) => agent.id === "ren")!;

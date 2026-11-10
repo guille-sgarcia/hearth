@@ -1,5 +1,6 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse } from "./actions";
 import { chooseIntent } from "./decisions";
+import { syncPurse } from "./link";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
 import { SUBSTEP, advanceClock } from "./time";
@@ -41,6 +42,7 @@ function substep(world: World, realSeconds: number): void {
     if (agent.action) progressAction(world, agent, realSeconds, simMinutes);
     decayNeeds(agent, simMinutes);
   }
+  syncPurse(world, simMinutes * 60);
   applyStream(world);
 }
 
