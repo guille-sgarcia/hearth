@@ -13,6 +13,7 @@ function shell(): HouseholdModel {
     openings: [],
     furniture: [],
     stairs: [],
+    roofs: [],
     floorFinishes: {},
     storage: {},
     beds: {},

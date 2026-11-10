@@ -8,6 +8,7 @@ import {
   BuildingSession,
   ensureCityWalkSurface,
   sampleHousehold,
+  stoneNeighbor,
   syncHouseholdView,
 } from '../../src/building/index.ts';
 import { readBuildingAssets } from './assets.ts';
@@ -81,6 +82,23 @@ describe('3D household in the city scene', () => {
       if (child.name.startsWith('Floor.')) floorNames.push(child.name);
     });
     assert.ok(floorNames.length >= 3, floorNames.join(','));
+    assert.equal(household?.getObjectByName('Roof.main')?.visible, true);
+    assert.equal(household?.getObjectByName('Roof.main.shingle')?.visible, true);
+    assert.equal(household?.getObjectByName('Roof.main.slate')?.visible, false);
+    assert.equal(household?.getObjectByName('Wall.south.clapboard')?.visible, true);
+    assert.equal(household?.getObjectByName('Wall.south.stone')?.visible, false);
+
+    const neighbor = syncHouseholdView(city, stoneNeighbor(), assets, {
+      groupName: 'hearth-neighbor',
+      house: assets.stoneHouse,
+    });
+    assert.equal(neighbor.parent, city);
+    assert.ok(Math.abs(neighbor.position.x - 12.5) < 0.01);
+    assert.equal(neighbor.getObjectByName('Wall.n-south.stone')?.visible, true);
+    assert.equal(neighbor.getObjectByName('Wall.n-south.clapboard')?.visible, false);
+    assert.equal(neighbor.getObjectByName('Roof.n-main.slate')?.visible, true);
+    assert.equal(neighbor.getObjectByName('Roof.n-main.shingle')?.visible, false);
+    assert.equal(city.children.filter((child) => child.name === 'hearth-household').length, 1);
 
     household?.updateWorldMatrix(true, true);
     const yard = household?.getObjectByName('Wall.extra-yard');

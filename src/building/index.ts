@@ -7,7 +7,8 @@
  * punch those walls; a bed sleeps one resident; a pantry stores food.
  *
  * Mount the result with `syncHouseholdView(city, model, assets)` on the streaming city scene.
- * Walls, floors, doors, windows, stairs, and furniture are edited in that same scene.
+ * Walls, floors, doors, windows, stairs, roofs, and furniture are edited in that same scene.
+ * A wall is clapboard or stone. A roof is shingle or slate. The kit is still growing.
  * `loadBuildingAssets` reads the glTF Blender exports. The Cinder Lane sample sits at
  * the origin, the residence place `cinder-lane-house`.
  */
@@ -26,12 +27,15 @@ export type {
   BuildingResult,
   CityAnchor,
   FoodStorageState,
+  Exterior,
   FloorFinish,
   FurnitureKind,
   FurniturePiece,
   HouseholdModel,
   Opening,
   OpeningKind,
+  RoofCovering,
+  RoofSpan,
   StairRun,
   StoredFood,
   Vec2,
@@ -39,18 +43,22 @@ export type {
 } from './model.ts';
 export { deriveRooms } from './rooms.ts';
 export type { Room } from './rooms.ts';
-export { createHousehold, sampleHousehold } from './sample.ts';
+export { createHousehold, sampleHousehold, stoneNeighbor } from './sample.ts';
 export { BuildingSession } from './session.ts';
 export {
   tryAddFurniture,
   tryAddOpening,
+  tryAddRoof,
   tryAddStair,
   tryAddWall,
   tryRemoveFurniture,
   tryRemoveOpening,
+  tryRemoveRoof,
   tryRemoveStair,
   tryRemoveWall,
+  trySetExterior,
   trySetFloor,
+  trySetRoofCovering,
 } from './validate.ts';
 export { ensureCityWalkSurface, syncHouseholdView } from './view.ts';
 
@@ -81,6 +89,7 @@ export function deserializeBuilding(raw: string): HouseholdModel {
   if (!model.storage || !model.beds) throw new Error('Invalid building save');
   const house = model as HouseholdModel;
   if (!Array.isArray(house.stairs)) house.stairs = [];
+  if (!Array.isArray(house.roofs)) house.roofs = [];
   if (!house.floorFinishes || typeof house.floorFinishes !== 'object') house.floorFinishes = {};
   return house;
 }

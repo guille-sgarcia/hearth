@@ -2,10 +2,13 @@ import { sleepInBed, storeFood, takeFood, wakeFromBed } from './interact.ts';
 import type {
   BuildTool,
   BuildingResult,
+  Exterior,
   FloorFinish,
   FurniturePiece,
   HouseholdModel,
   Opening,
+  RoofCovering,
+  RoofSpan,
   StairRun,
   StoredFood,
   WallSegment,
@@ -13,13 +16,17 @@ import type {
 import {
   tryAddFurniture,
   tryAddOpening,
+  tryAddRoof,
   tryAddStair,
   tryAddWall,
   tryRemoveFurniture,
   tryRemoveOpening,
+  tryRemoveRoof,
   tryRemoveStair,
   tryRemoveWall,
+  trySetExterior,
   trySetFloor,
+  trySetRoofCovering,
 } from './validate.ts';
 
 /**
@@ -73,6 +80,30 @@ export class BuildingSession {
 
   removeStair(stairId: string): BuildingResult<HouseholdModel> {
     const result = tryRemoveStair(this.model, stairId);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  addRoof(roof: RoofSpan): BuildingResult<HouseholdModel> {
+    const result = tryAddRoof(this.model, roof);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  removeRoof(roofId: string): BuildingResult<HouseholdModel> {
+    const result = tryRemoveRoof(this.model, roofId);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  setRoofCovering(roofId: string, covering: RoofCovering): BuildingResult<HouseholdModel> {
+    const result = trySetRoofCovering(this.model, roofId, covering);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  setExterior(wallId: string, exterior: Exterior): BuildingResult<HouseholdModel> {
+    const result = trySetExterior(this.model, wallId, exterior);
     if (result.ok) this.model = result.value;
     return result;
   }

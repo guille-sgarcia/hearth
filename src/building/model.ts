@@ -18,12 +18,16 @@ export interface CityAnchor {
   yaw: number;
 }
 
+export type Exterior = 'clapboard' | 'stone';
+
 export interface WallSegment {
   id: string;
   a: Vec2;
   b: Vec2;
   thickness: number;
   height: number;
+  /** Missing means clapboard. Stone is the other street-facing skin. */
+  exterior?: Exterior;
 }
 
 export type OpeningKind = 'door' | 'window';
@@ -43,6 +47,24 @@ export interface Opening {
 export type FurnitureKind = 'bed' | 'food_storage' | 'seat' | 'table';
 
 export type FloorFinish = 'oak' | 'tile' | 'painted';
+
+export type RoofCovering = 'shingle' | 'slate';
+
+/**
+ * A gable along `a` to `b`. The ridge is centered across `depth`.
+ * `eave` is the height where the slopes meet the walls.
+ */
+export interface RoofSpan {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+  depth: number;
+  rise: number;
+  eave: number;
+  covering: RoofCovering;
+  /** A stack on the ridge. Used so the stone house does not copy the clapboard one. */
+  chimney?: boolean;
+}
 
 /** A straight run. Local +X is the climb, from the bottom of the first step. */
 export interface StairRun {
@@ -95,6 +117,7 @@ export interface HouseholdModel {
   openings: Opening[];
   furniture: FurniturePiece[];
   stairs: StairRun[];
+  roofs: RoofSpan[];
   /** Finish for each derived room id. Missing rooms use oak planks. */
   floorFinishes: Record<string, FloorFinish>;
   storage: Record<string, FoodStorageState>;
@@ -111,6 +134,8 @@ export type BuildingResult<T> = { ok: true; value: T } | { ok: false; issues: Bu
 export type BuildTool =
   | 'walk'
   | 'wall'
+  | 'roof'
+  | 'exterior'
   | 'floor'
   | 'door'
   | 'window'

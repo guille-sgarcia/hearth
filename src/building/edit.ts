@@ -1,5 +1,5 @@
 import { wallFrame } from './geom.ts';
-import type { FloorFinish, HouseholdModel, Opening, StairRun, Vec2 } from './model.ts';
+import type { Exterior, FloorFinish, HouseholdModel, Opening, RoofSpan, StairRun, Vec2 } from './model.ts';
 import { pointInPolygon } from './geom.ts';
 import { deriveRooms, type Room } from './rooms.ts';
 
@@ -91,4 +91,36 @@ export function stairAt(model: HouseholdModel, point: Vec2): StairRun | undefine
 export function cycleFinish(current: FloorFinish | undefined): FloorFinish {
   const index = FLOOR_CYCLE.indexOf(current ?? 'oak');
   return FLOOR_CYCLE[(index + 1) % FLOOR_CYCLE.length] ?? 'oak';
+}
+
+export function otherExterior(current: Exterior | undefined): Exterior {
+  return current === 'stone' ? 'clapboard' : 'stone';
+}
+
+/** Distance from a floor point to the ridge segment. */
+export function ridgeDistance(roof: RoofSpan, point: Vec2): number {
+  const dx = roof.b.x - roof.a.x;
+  const dz = roof.b.z - roof.a.z;
+  const len2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((point.x - roof.a.x) * dx + (point.z - roof.a.z) * dz) / len2));
+  return Math.hypot(point.x - (roof.a.x + dx * t), point.z - (roof.a.z + dz * t));
+}
+
+export function roofAt(model: HouseholdModel, point: Vec2): RoofSpan | undefined {
+  let best: RoofSpan | undefined;
+  let bestDistance = Infinity;
+  for (const roof of model.roofs ?? []) {
+    const dx = roof.b.x - roof.a.x;
+    const dz = roof.b.z - roof.a.z;
+    const len2 = dx * dx + dz * dz || 1;
+    const t = ((point.x - roof.a.x) * dx + (point.z - roof.a.z) * dz) / len2;
+    if (t < -0.08 || t > 1.08) continue;
+    const distance = ridgeDistance(roof, point);
+    if (distance > roof.depth / 2 + 0.15) continue;
+    if (distance < bestDistance) {
+      best = roof;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }

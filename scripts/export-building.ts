@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { householdLayout } from '../src/building/layout.ts';
-import { sampleHousehold } from '../src/building/sample.ts';
+import { sampleHousehold, stoneNeighbor } from '../src/building/sample.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(root, 'src/building/assets');
@@ -13,7 +13,8 @@ const blender = process.env.BLENDER ?? 'blender';
 const script = resolve(root, 'blender/export_household.py');
 
 mkdirSync(outDir, { recursive: true });
-writeFileSync(layoutPath, JSON.stringify(householdLayout(sampleHousehold()), null, 2));
+const layout = { ...householdLayout(sampleHousehold()), neighbor: householdLayout(stoneNeighbor()) };
+writeFileSync(layoutPath, JSON.stringify(layout, null, 2));
 
 const run = spawnSync(blender, ['--background', '--python', script, '--', layoutPath, outDir], {
   stdio: 'inherit',

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 
-import { BUILDING_ASSET_FILES, KIT_STAIR, KIT_WALL, loadBuildingAssets, type BuildingAssets } from './assets.ts';
-import { cycleFinish, furnitureAt, hitWall, openingAt, rayOnFloor, roomAt, snap, stairAt, type Ray } from './edit.ts';
-import { nearestFurniture, slideInCity } from './index.ts';
-import type { BuildTool, FloorFinish, FurnitureKind, Vec2 } from './model.ts';
-import { sampleHousehold } from './sample.ts';
+import { BUILDING_ASSET_FILES, KIT_ROOF, KIT_STAIR, KIT_WALL, loadBuildingAssets, type BuildingAssets } from './assets.ts';
+import { cycleFinish, furnitureAt, hitWall, openingAt, otherExterior, rayOnFloor, ridgeDistance, roofAt, roomAt, snap, stairAt, type Ray } from './edit.ts';
+import { nearestFurniture, pointBlockedInCity, slideInCity } from './index.ts';
+import type { BuildTool, FloorFinish, FurnitureKind, RoofCovering, Vec2 } from './model.ts';
+import { sampleHousehold, stoneNeighbor } from './sample.ts';
 import { BuildingSession } from './session.ts';
 import { syncHouseholdView } from './view.ts';
 
 const session = new BuildingSession('cinder-reach', sampleHousehold());
+const neighborHouse = stoneNeighbor();
 const actorId = 'resident';
 
 const scene = new THREE.Scene();
@@ -31,11 +32,11 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.00015;
 sun.shadow.normalBias = 0.04;
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 80;
-sun.shadow.camera.left = -24;
-sun.shadow.camera.right = 24;
-sun.shadow.camera.top = 24;
-sun.shadow.camera.bottom = -24;
+sun.shadow.camera.far = 120;
+sun.shadow.camera.left = -40;
+sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40;
+sun.shadow.camera.bottom = -40;
 scene.add(sun);
 scene.add(sun.target);
 scene.add(new THREE.HemisphereLight('#d5e6ff', '#c4b29a', 1.15));
@@ -126,6 +127,8 @@ function say(text: string) {
 const hints: Record<BuildTool, string> = {
   walk: 'Walk the lane. The house stays in this city.',
   wall: 'Click the start of a wall, then the end. Any angle, on a 0.25 m grid.',
+  roof: 'Click two points for a gable. Click a roof to switch shingle and slate. R switches the next roof.',
+  exterior: 'Click a wall to switch clapboard and stone.',
   floor: 'Click a room to change its floor. Oak, tile, then painted boards.',
   door: 'Click a wall to set a door.',
   window: 'Click a wall to set a window.',
@@ -134,8 +137,10 @@ const hints: Record<BuildTool, string> = {
   seat: 'Click a floor to set a chair. R turns it.',
   table: 'Click a floor to set a table. R turns it.',
   pantry: 'Click a floor to set a pantry. R turns it.',
-  erase: 'Click a wall, door, window, stair, or piece of furniture.',
+  erase: 'Click a wall, door, window, stair, furniture, or a roof ridge.',
 };
+
+let covering: RoofCovering = 'shingle';
 
 let serial = 1;
 let yaw = 0;
@@ -193,6 +198,23 @@ function fadeGhost(object: THREE.Object3D) {
   });
 }
 
+function showRoofGhost(start: Vec2, end: Vec2) {
+  clearGhost();
+  if (!assets) return;
+  const group = scene.getObjectByName('hearth-household');
+  if (!group) return;
+  const dx = end.x - start.x;
+  const dz = end.z - start.z;
+  const length = Math.hypot(dx, dz);
+  if (length < 0.4) return;
+  const piece = assets.roof.clone(true);
+  piece.position.set(start.x, 2.4, start.z);
+  piece.rotation.y = Math.atan2(-dz, dx);
+  piece.scale.set(length / KIT_ROOF.length, 1.5 / KIT_ROOF.rise, 6 / KIT_ROOF.depth);
+  fadeGhost(piece);
+  group.add(piece);
+}
+
 function showWallGhost(start: Vec2, end: Vec2) {
   clearGhost();
   if (!assets) return;
@@ -236,6 +258,7 @@ function showPieceGhost(point: Vec2, kind: 'stair' | FurnitureKind) {
 function refresh() {
   if (!assets) return;
   syncHouseholdView(scene, session.model, assets);
+  syncHouseholdView(scene, neighborHouse, assets, { groupName: 'hearth-neighbor', house: assets.stoneHouse });
   const food = session.model.storage.pantry?.items.map((item) => `${item.portions} ${item.name}`).join(', ') ?? 'empty';
   const asleep = session.model.beds.bed?.occupantId;
   if (status) {
@@ -304,6 +327,7 @@ renderer.domElement.addEventListener('pointermove', (event) => {
   if (!floor) return;
   const point = snap(floor);
   if (session.tool === 'wall' && draft) showWallGhost(draft, point);
+  else if (session.tool === 'roof' && draft) showRoofGhost(draft, point);
   else if (session.tool === 'stairs') showPieceGhost(point, 'stair');
   else if (session.tool === 'bed' || session.tool === 'seat' || session.tool === 'table') showPieceGhost(point, session.tool);
   else if (session.tool === 'pantry') showPieceGhost(point, 'food_storage');
@@ -334,6 +358,48 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
     draft = undefined;
     clearGhost();
     placeResult(added.ok, added.ok ? undefined : added.issues, 'Drew a wall in this city.');
+    return;
+  }
+
+  if (tool === 'roof' && point && floor) {
+    const existing = draft ? undefined : roofAt(session.model, floor);
+    if (existing) {
+      const nextCovering: RoofCovering = existing.covering === 'slate' ? 'shingle' : 'slate';
+      const changed = session.setRoofCovering(existing.id, nextCovering);
+      placeResult(changed.ok, changed.ok ? undefined : changed.issues, `That roof is now ${nextCovering}.`);
+      return;
+    }
+    if (!draft) {
+      draft = point;
+      say(`Click the other end. This one will be ${covering}.`);
+      return;
+    }
+    const added = session.addRoof({
+      id: nextId('roof'),
+      a: draft,
+      b: point,
+      depth: 6,
+      rise: 1.5,
+      eave: 2.4,
+      covering,
+    });
+    draft = undefined;
+    clearGhost();
+    placeResult(added.ok, added.ok ? undefined : added.issues, `Set a ${covering} roof.`);
+    return;
+  }
+
+  if (tool === 'exterior') {
+    const hit = hitWall(session.model, ray);
+    if (!hit) {
+      say('Click a wall.');
+      refresh();
+      return;
+    }
+    const wall = session.model.walls.find((item) => item.id === hit.wallId);
+    const nextSkin = otherExterior(wall?.exterior);
+    const changed = session.setExterior(hit.wallId, nextSkin);
+    placeResult(changed.ok, changed.ok ? undefined : changed.issues, `That wall is now ${nextSkin}.`);
     return;
   }
 
@@ -433,6 +499,12 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
         placeResult(removed.ok, removed.ok ? undefined : removed.issues, 'Removed that stair.');
         return;
       }
+      const roof = roofAt(session.model, floor);
+      if (roof && ridgeDistance(roof, floor) < 0.55) {
+        const removed = session.removeRoof(roof.id);
+        placeResult(removed.ok, removed.ok ? undefined : removed.issues, 'Removed that roof.');
+        return;
+      }
     }
     say('Nothing there to erase.');
     refresh();
@@ -477,7 +549,11 @@ document.querySelectorAll('button[data-act]').forEach((button) => {
 window.addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (event.code === 'KeyE') useNearest();
-  if (event.code === 'KeyR' && session.tool !== 'walk') {
+  if (event.code === 'KeyR' && session.tool === 'roof') {
+    covering = covering === 'shingle' ? 'slate' : 'shingle';
+    say(`Next roof is ${covering}.`);
+    event.preventDefault();
+  } else if (event.code === 'KeyR' && session.tool !== 'walk') {
     yaw += Math.PI / 12;
     say(`Turned to ${Math.round((yaw * 180) / Math.PI) % 360} degrees.`);
     event.preventDefault();
@@ -518,8 +594,8 @@ loadHousehold().catch((error: unknown) => {
   if (status) status.textContent = note;
 });
 
-const look = new THREE.Vector3(0.3, 0.2, 0.2);
-camera.position.set(7.2, 14.8, -8.6);
+const look = new THREE.Vector3(6.2, 0.8, 0.2);
+camera.position.set(6, 20, -16);
 camera.lookAt(look);
 
 function frame() {
@@ -550,7 +626,9 @@ function frame() {
   const moving = Math.hypot(mx, mz) > 0;
   if (moving) {
     const scale = (2.3 * dt) / Math.hypot(mx, mz);
-    const next = slideInCity(session.model, { x: walker.position.x, z: walker.position.z }, { x: mx * scale, z: mz * scale }, 0.22);
+    const from = { x: walker.position.x, z: walker.position.z };
+    let next = slideInCity(session.model, from, { x: mx * scale, z: mz * scale }, 0.22);
+    if (pointBlockedInCity(neighborHouse, next, 0.22)) next = from;
     walker.position.x = next.x;
     walker.position.z = next.z;
     walker.rotation.y = Math.atan2(mx, mz);
