@@ -1,17 +1,44 @@
 import { buildHousehold } from './money.ts';
 import { HOUR_SIM_SECONDS } from './time.ts';
-import type { Career, City, Household, SpendAction } from './types.ts';
+import type { Career, City, Household, ResidenceLease, SpendAction } from './types.ts';
 
 export const DEFAULT_BUDGET_SHARES = { shelter: 50, provisions: 30, leisure: 20 } as const;
 
+/** A nonessential purchase closes when rent is more than this percent of job income. */
+export const RENT_LOAD_LIMIT_PERCENT = 60;
+
+/** Paid from the household purse when they choose a new home. Forced moves are free. */
+export const MOVE_COST_MARKS = 24;
+
+export const CINDER_LANE_RENT = 180;
+export const BRIAR_RENT = 40;
+export const ORCHARD_RENT = 400;
+export const HIGH_GABLE_RENT = 900;
+
 /**
- * One district of the continuous city. The house, the harbor desk, the press,
- * and the market are places on the same plane — going to work is travel, not a lot load.
+ * One district of the continuous city. Homes, jobs, and shops share this plane.
+ * Going to work or moving house is travel, not a lot load.
  */
 export const CINDER_REACH: City = {
   id: 'cinder-reach',
   name: 'Cinder Reach',
   places: [
+    {
+      id: 'wharf-cot',
+      name: 'Wharf cot',
+      kind: 'residence',
+      x: 240,
+      z: -120,
+      radius: 10,
+    },
+    {
+      id: 'briar-room',
+      name: 'Briar room',
+      kind: 'residence',
+      x: -200,
+      z: -140,
+      radius: 12,
+    },
     {
       id: 'cinder-lane-house',
       name: 'Ellison house on Cinder Lane',
@@ -19,6 +46,22 @@ export const CINDER_REACH: City = {
       x: 0,
       z: 0,
       radius: 16,
+    },
+    {
+      id: 'orchard-house',
+      name: 'Orchard house',
+      kind: 'residence',
+      x: 120,
+      z: -180,
+      radius: 14,
+    },
+    {
+      id: 'high-gable',
+      name: 'High Gable',
+      kind: 'residence',
+      x: 400,
+      z: -220,
+      radius: 12,
     },
     {
       id: 'harbor-desk',
@@ -44,8 +87,36 @@ export const CINDER_REACH: City = {
       z: -36,
       radius: 10,
     },
+    {
+      id: 'harbor-stall',
+      name: 'Harbor stall',
+      kind: 'shop',
+      x: 320,
+      z: 60,
+      radius: 8,
+    },
   ],
 };
+
+export const DEFAULT_LEASES: ResidenceLease[] = [
+  { placeId: 'wharf-cot', weeklyRentMarks: 0, occupantHouseholdId: null },
+  { placeId: 'briar-room', weeklyRentMarks: BRIAR_RENT, occupantHouseholdId: null },
+  { placeId: 'cinder-lane-house', weeklyRentMarks: CINDER_LANE_RENT, occupantHouseholdId: null },
+  { placeId: 'orchard-house', weeklyRentMarks: ORCHARD_RENT, occupantHouseholdId: null },
+  { placeId: 'high-gable', weeklyRentMarks: HIGH_GABLE_RENT, occupantHouseholdId: null },
+];
+
+/** Occupants follow the households unless the caller passes an explicit lease table. */
+export function leasesFor(households: readonly Household[], leases?: readonly ResidenceLease[]): ResidenceLease[] {
+  const next = structuredClone(leases ?? DEFAULT_LEASES) as ResidenceLease[];
+  if (leases) return next;
+  for (const lease of next) lease.occupantHouseholdId = null;
+  for (const household of households) {
+    const lease = next.find((item) => item.placeId === household.residencePlaceId);
+    if (lease) lease.occupantHouseholdId = household.id;
+  }
+  return next;
+}
 
 export const CAREERS: Career[] = [
   {
@@ -88,7 +159,7 @@ export const CAREERS: Career[] = [
         title: 'Apprentice',
         marks: 4,
         blockSimSeconds: HOUR_SIM_SECONDS,
-        blocksToPromote: 20,
+        blocksToPromote: 400,
       },
       {
         id: 'compositor',
@@ -142,10 +213,47 @@ export const SPEND_ACTIONS: SpendAction[] = [
     placeKind: 'residence',
     essential: false,
   },
+  {
+    id: 'wharf-tea',
+    label: 'Buy wharf tea',
+    cost: 4,
+    envelope: 'leisure',
+    placeKind: 'shop',
+    essential: false,
+    shopPlaceId: 'harbor-stall',
+  },
+  {
+    id: 'tide-glass',
+    label: 'Buy a tide glass',
+    cost: 4,
+    envelope: 'leisure',
+    placeKind: 'shop',
+    essential: false,
+    shopPlaceId: 'harbor-stall',
+    minWeeklyIncome: 500,
+  },
+  {
+    id: 'lane-mat',
+    label: 'Buy a lane mat',
+    cost: 4,
+    envelope: 'leisure',
+    placeKind: 'residence',
+    essential: false,
+    homePlaceId: 'cinder-lane-house',
+  },
+  {
+    id: 'orchard-lamp',
+    label: 'Buy an orchard lamp',
+    cost: 4,
+    envelope: 'leisure',
+    placeKind: 'residence',
+    essential: false,
+    homePlaceId: 'orchard-house',
+  },
 ];
 
 export const ELLISON_STARTING_MARKS = 40;
-export const ELLISON_WEEKLY_RENT = 180;
+export const ELLISON_WEEKLY_RENT = CINDER_LANE_RENT;
 
 export function ellisonHousehold(): Household {
   return buildHousehold({

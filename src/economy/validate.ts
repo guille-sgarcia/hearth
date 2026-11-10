@@ -62,6 +62,38 @@ export function validateEconomy(state: EconomyState): void {
     if (!Number.isSafeInteger(action.cost) || action.cost <= 0) bad(`action ${action.id} cost must be a positive integer`);
     if (!ENVELOPES.includes(action.envelope)) bad(`action ${action.id} envelope is unknown`);
     if (!PLACE_KINDS.includes(action.placeKind)) bad(`action ${action.id} place kind is unknown`);
+    if (action.homePlaceId !== undefined) {
+      const home = state.city.places.find((place) => place.id === action.homePlaceId);
+      if (!home || home.kind !== 'residence') bad(`action ${action.id} home is not a residence in the city`);
+    }
+    if (action.shopPlaceId !== undefined) {
+      const shop = state.city.places.find((place) => place.id === action.shopPlaceId);
+      if (!shop || shop.kind !== 'shop') bad(`action ${action.id} shop is not a shop in the city`);
+    }
+    if (
+      action.minWeeklyIncome !== undefined &&
+      (!Number.isSafeInteger(action.minWeeklyIncome) || action.minWeeklyIncome < 0)
+    ) {
+      bad(`action ${action.id} income gate must be a non-negative integer`);
+    }
+  }
+
+  const residences = state.city.places.filter((place) => place.kind === 'residence');
+  if (state.leases.length !== residences.length) bad('every residence needs one lease');
+  const leased = new Set<string>();
+  const housed = new Set<string>();
+  for (const lease of state.leases) {
+    const place = state.city.places.find((item) => item.id === lease.placeId);
+    if (!place || place.kind !== 'residence') bad(`lease ${lease.placeId} is not a residence`);
+    if (leased.has(lease.placeId)) bad(`duplicate lease ${lease.placeId}`);
+    leased.add(lease.placeId);
+    if (!Number.isSafeInteger(lease.weeklyRentMarks) || lease.weeklyRentMarks < 0) {
+      bad(`lease ${lease.placeId} rent must be a non-negative integer`);
+    }
+    if (lease.occupantHouseholdId !== null) {
+      if (housed.has(lease.occupantHouseholdId)) bad(`household ${lease.occupantHouseholdId} has two homes`);
+      housed.add(lease.occupantHouseholdId);
+    }
   }
 
   const members = new Set<string>();
@@ -69,6 +101,10 @@ export function validateEconomy(state: EconomyState): void {
     if (!placeIds.has(household.residencePlaceId)) bad(`household ${household.id} residence is not in the city`);
     const home = state.city.places.find((place) => place.id === household.residencePlaceId);
     if (home?.kind !== 'residence') bad(`household ${household.id} residence is not a residence place`);
+    const lease = state.leases.find((item) => item.placeId === household.residencePlaceId);
+    if (!lease || lease.occupantHouseholdId !== household.id || lease.weeklyRentMarks !== household.weeklyRentMarks) {
+      bad(`household ${household.id} is not the occupant of its residence lease`);
+    }
     if (!Number.isSafeInteger(household.weeklyRentMarks) || household.weeklyRentMarks < 0) {
       bad(`household ${household.id} rent must be a non-negative integer`);
     }

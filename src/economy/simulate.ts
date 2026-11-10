@@ -1,8 +1,9 @@
-import { CAREERS, CINDER_REACH, ellisonHousehold, SPEND_ACTIONS } from './catalog.ts';
-import { addEnvelopes, allocate, assertFunds } from './money.ts';
+import { CAREERS, CINDER_REACH, ellisonHousehold, leasesFor, SPEND_ACTIONS } from './catalog.ts';
+import { settleHousing } from './housing.ts';
+import { addEnvelopes, allocate, assertFunds, drawMarks } from './money.ts';
 import { isInsidePlace, placeById } from './places.ts';
 import { rentDueTimes, shiftSecondsInInterval, WEEK_SIM_SECONDS } from './time.ts';
-import type { Career, CareerStep, EconomyState, Employment, Household, Marks, Presence } from './types.ts';
+import type { Career, CareerStep, EconomyState, Employment, Household, Marks, Presence, ResidenceLease } from './types.ts';
 import { ECONOMY_SCHEMA_VERSION } from './types.ts';
 import { validateEconomy } from './validate.ts';
 
@@ -13,9 +14,11 @@ export interface EconomyOptions {
   careers?: EconomyState['careers'];
   actions?: EconomyState['actions'];
   households?: Household[];
+  leases?: ResidenceLease[];
 }
 
 export function createEconomy(options: EconomyOptions = {}): EconomyState {
+  const households = structuredClone(options.households ?? [ellisonHousehold()]);
   const state: EconomyState = {
     schemaVersion: ECONOMY_SCHEMA_VERSION,
     clockSimSeconds: options.clockSimSeconds ?? 0,
@@ -23,7 +26,8 @@ export function createEconomy(options: EconomyOptions = {}): EconomyState {
     city: structuredClone(options.city ?? CINDER_REACH),
     careers: structuredClone(options.careers ?? CAREERS),
     actions: structuredClone(options.actions ?? SPEND_ACTIONS),
-    households: structuredClone(options.households ?? [ellisonHousehold()]),
+    leases: leasesFor(households, options.leases),
+    households,
     ledger: [],
   };
   validateEconomy(state);
@@ -127,45 +131,34 @@ function applyWork(state: EconomyState, presences: readonly Presence[], from: nu
   return { ...state, households, ledger };
 }
 
-function collectRent(household: Household, due: Marks): { household: Household; paid: Marks; unpaid: Marks } {
-  let remaining = due;
-  const envelopes = { ...household.envelopes };
-  const order = ['shelter', 'provisions', 'leisure'] as const;
-  for (const envelope of order) {
-    const take = Math.min(envelopes[envelope], remaining);
-    envelopes[envelope] -= take;
-    remaining -= take;
-  }
-  const paid = due - remaining;
-  const next: Household = {
-    ...household,
-    envelopes,
-    marks: household.marks - paid,
-    arrears: household.arrears + remaining,
+function chargeRent(state: EconomyState, householdId: string, at: number): EconomyState {
+  const household = state.households.find((item) => item.id === householdId);
+  if (!household || household.weeklyRentMarks <= 0) return state;
+  const drawn = drawMarks(household, household.weeklyRentMarks);
+  const charged: Household = { ...drawn.household, arrears: drawn.household.arrears + drawn.unpaid };
+  assertFunds(charged);
+  const billed: EconomyState = {
+    ...state,
+    households: state.households.map((item) => (item.id === householdId ? charged : item)),
+    ledger: state.ledger.concat({
+      kind: 'rent',
+      at,
+      householdId,
+      residencePlaceId: household.residencePlaceId,
+      marks: drawn.paid,
+      unpaid: drawn.unpaid,
+    }),
   };
-  assertFunds(next);
-  return { household: next, paid, unpaid: remaining };
+  if (drawn.unpaid === 0) return billed;
+  return settleHousing(billed, householdId, at, 'arrears');
 }
 
 function applyRent(state: EconomyState, at: number): EconomyState {
-  const ledger = state.ledger.slice();
-  let any = false;
-  const households = state.households.map((household) => {
-    if (household.weeklyRentMarks <= 0) return household;
-    any = true;
-    const collected = collectRent(household, household.weeklyRentMarks);
-    ledger.push({
-      kind: 'rent',
-      at,
-      householdId: household.id,
-      residencePlaceId: household.residencePlaceId,
-      marks: collected.paid,
-      unpaid: collected.unpaid,
-    });
-    return collected.household;
-  });
-  if (!any) return state;
-  return { ...state, households, ledger };
+  let next = state;
+  for (const household of state.households) {
+    next = chargeRent(next, household.id, at);
+  }
+  return next;
 }
 
 /**

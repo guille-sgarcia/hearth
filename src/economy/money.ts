@@ -61,6 +61,24 @@ export function assertFunds(household: Household): void {
   }
 }
 
+/** Take marks from shelter, then provisions, then leisure. Shortfall is unpaid. */
+export function drawMarks(household: Household, amount: Marks): { household: Household; paid: Marks; unpaid: Marks } {
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new Error('draw amount must be a non-negative integer');
+  }
+  let remaining = amount;
+  const envelopes = { ...household.envelopes };
+  for (const envelope of ENVELOPES) {
+    const take = Math.min(envelopes[envelope], remaining);
+    envelopes[envelope] -= take;
+    remaining -= take;
+  }
+  const paid = amount - remaining;
+  const next: Household = { ...household, envelopes, marks: household.marks - paid };
+  assertFunds(next);
+  return { household: next, paid, unpaid: remaining };
+}
+
 export interface HouseholdDraft {
   id: string;
   residencePlaceId: string;

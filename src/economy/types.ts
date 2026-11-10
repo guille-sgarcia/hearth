@@ -83,7 +83,22 @@ export interface SpendAction {
   placeKind: PlaceKind;
   /** Essentials stay available while the household is behind on rent. */
   essential: boolean;
+  /** When set, the character must be inside this shop, not just any shop. */
+  shopPlaceId?: string;
+  /** When set, the household must live at this residence. */
+  homePlaceId?: string;
+  /** Closed unless weekly job income is at least this many marks. */
+  minWeeklyIncome?: Marks;
 }
+
+export interface ResidenceLease {
+  placeId: string;
+  weeklyRentMarks: Marks;
+  /** Household living here, or null when the home is empty. */
+  occupantHouseholdId: string | null;
+}
+
+export type MoveCause = 'arrears' | 'job' | 'choice';
 
 export type LedgerEntry =
   | {
@@ -113,6 +128,18 @@ export type LedgerEntry =
       actionId: string;
       placeId: string;
       marks: Marks;
+    }
+  | {
+      kind: 'move';
+      at: number;
+      householdId: string;
+      fromPlaceId: string;
+      toPlaceId: string;
+      /** Rent of the home they moved into. */
+      weeklyRentMarks: Marks;
+      /** Marks paid to move. A forced move costs nothing. */
+      marks: Marks;
+      cause: MoveCause;
     };
 
 export interface EconomyState {
@@ -124,6 +151,8 @@ export interface EconomyState {
   city: City;
   careers: Career[];
   actions: SpendAction[];
+  /** Every residence in the city. Rent and who lives there. */
+  leases: ResidenceLease[];
   households: Household[];
   ledger: LedgerEntry[];
 }
@@ -139,7 +168,13 @@ export interface Point {
   z: number;
 }
 
-export type SpendRefusal = 'unknown-character' | 'unknown-action' | 'away' | 'arrears' | 'purse' | 'budget';
+export type SpendRefusal = 'unknown-character' | 'unknown-action' | 'away' | 'arrears' | 'purse' | 'budget' | 'job' | 'rent' | 'home';
+
+export type MoveRefusal = 'unknown-household' | 'unknown-home' | 'occupied' | 'job' | 'purse' | 'arrears' | 'same';
+
+export type MoveResult =
+  | { accepted: true; state: EconomyState }
+  | { accepted: false; reason: MoveRefusal; state: EconomyState };
 
 export type SpendResult =
   | { accepted: true; state: EconomyState }

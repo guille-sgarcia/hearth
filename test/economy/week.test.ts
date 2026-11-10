@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  advance,
+  BRIAR_RENT,
   createEconomy,
   DAY_SIM_SECONDS,
   ELLISON_STARTING_MARKS,
@@ -10,7 +12,6 @@ import {
   placeById,
   trySpend,
   WEEK_SIM_SECONDS,
-  advance,
 } from '../../src/economy/index.ts';
 import type { EconomyState, LedgerEntry, Point } from '../../src/economy/index.ts';
 
@@ -87,6 +88,8 @@ describe('a week of city income and rent', () => {
 
     assert.equal(ellison.marks, ELLISON_STARTING_MARKS + expectedWages - ELLISON_WEEKLY_RENT);
     assert.equal(ellison.arrears, 0);
+    assert.equal(ellison.residencePlaceId, 'cinder-lane-house');
+    assert.equal(state.ledger.some((entry) => entry.kind === 'move'), false);
     assert.equal(ellison.envelopes.shelter, 8);
     assert.equal(ellison.envelopes.provisions, 124);
     assert.equal(ellison.envelopes.leisure, 64);
@@ -137,18 +140,35 @@ describe('a week of city income and rent', () => {
     }
   });
 
-  it('charges rent when nobody goes to a workplace', () => {
+  it('moves the household to a cheaper city home when rent goes unpaid', () => {
     const state = liveWeek(false);
     const ellison = household(state);
     assert.equal(wages(state).length, 0);
     assert.equal(ellison.marks, 0);
     assert.equal(ellison.arrears, ELLISON_WEEKLY_RENT - ELLISON_STARTING_MARKS);
+    assert.equal(ellison.residencePlaceId, 'briar-room');
+    assert.equal(ellison.weeklyRentMarks, BRIAR_RENT);
     const rent = state.ledger.filter((entry) => entry.kind === 'rent');
     assert.equal(rent.length, 1);
     if (rent[0]?.kind === 'rent') {
       assert.equal(rent[0].marks, ELLISON_STARTING_MARKS);
       assert.equal(rent[0].unpaid, ELLISON_WEEKLY_RENT - ELLISON_STARTING_MARKS);
+      assert.equal(rent[0].residencePlaceId, 'cinder-lane-house');
     }
+    const move = state.ledger.find((entry) => entry.kind === 'move');
+    assert.equal(move?.kind, 'move');
+    if (move?.kind === 'move') {
+      assert.equal(move.fromPlaceId, 'cinder-lane-house');
+      assert.equal(move.toPlaceId, 'briar-room');
+      assert.equal(move.cause, 'arrears');
+      assert.equal(move.marks, 0);
+    }
+    const briar = placeById(state.city, 'briar-room');
+    const lane = placeById(state.city, 'cinder-lane-house');
+    assert.ok(briar && lane);
+    assert.ok(Math.hypot(briar.x - lane.x, briar.z - lane.z) > briar.radius + lane.radius);
+    assert.equal(state.leases.find((lease) => lease.placeId === 'briar-room')?.occupantHouseholdId, 'ellison');
+    assert.equal(state.leases.find((lease) => lease.placeId === 'cinder-lane-house')?.occupantHouseholdId, null);
     const market = at('kiln-market', state);
     const bread = trySpend(state, 'mira-ellison', 'buy-bread', market);
     assert.equal(bread.accepted, false);
