@@ -16,19 +16,31 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 const rendererRoot = path.join(__dirname, '..', 'renderer')
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.glb': 'model/gltf-binary',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json',
+}
 
-function meshResponse(request) {
+function neighborhoodResponse(request) {
   const url = new URL(request.url)
-  const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '')
-  if (!relative || relative.split('/').includes('..')) {
-    return new Response('bad path', { status: 400 })
-  }
+  const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html'
+  if (relative.split('/').includes('..')) return new Response('bad path', { status: 400 })
   try {
     const data = readFileSync(path.join(rendererRoot, relative))
-    const type = relative.endsWith('.glb') ? 'model/gltf-binary' : 'application/octet-stream'
+    const type = MIME[path.extname(relative).toLowerCase()] || 'application/octet-stream'
     return new Response(data, { headers: { 'content-type': type } })
   } catch {
-    return new Response('missing mesh', { status: 404 })
+    return new Response('missing', { status: 404 })
   }
 }
 
@@ -39,7 +51,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     show: false,
-    backgroundColor: '#8eafc6',
+    backgroundColor: '#d5e4f2',
     title: 'Hearth',
     webPreferences: {
       contextIsolation: true,
@@ -48,19 +60,14 @@ function createWindow() {
       backgroundThrottling: false,
     },
   })
-  win.webContents.on('console-message', (_event, _level, message) => {
-    if (message.startsWith('hearth-') || message.startsWith('Failed to load Blender')) {
-      console.log(message)
-    }
-  })
   win.once('ready-to-show', () => win.show())
-  win.loadFile(path.join(rendererRoot, 'index.html'))
+  win.loadURL('hearth://asset/index.html')
 }
 
 app.setName('Hearth')
 
 app.whenReady().then(() => {
-  protocol.handle('hearth', meshResponse)
+  protocol.handle('hearth', neighborhoodResponse)
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

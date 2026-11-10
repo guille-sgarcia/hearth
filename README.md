@@ -1,3 +1,34 @@
-# hearth
+# Hearth
 
-Desktop builds for Apple Silicon and Windows are in [build/README.md](build/README.md). The game is one streaming 3D city, packaged from the same renderer for both targets.
+An original life simulation. One continuous neighborhood, not a stack of lots. People, buildings, furniture, yards, and the street are stylized Blender models, exported and loaded by the game. They are not finished sculpts.
+
+## Run
+
+```bash
+npm install
+npm test
+npm run dev
+```
+
+Open http://127.0.0.1:5173. WASD or the arrow keys walk. Drag to look. The wheel zooms. E uses the nearest bed, fridge, desk, seat, or person. Save and Load keep a versioned snapshot in this browser.
+
+Rebuild the meshes after editing `art/blender/build_assets.py`:
+
+```bash
+npm run assets
+```
+
+That runs Blender in the background and writes the `.blend` sources plus `public/models/*.glb`.
+
+Desktop packages for Apple Silicon and Windows load those same glTF files. See [build/README.md](build/README.md).
+
+## Docs
+
+- [Vision](docs/vision.md)
+- [Architecture](docs/architecture.md)
+- [Engine and stack](docs/engine.md)
+- [Repo layout](docs/layout.md)
+- [Roadmap](docs/roadmap.md)
+- [Vertical slice](docs/vertical-slice.md)
+- [Risks](docs/risks.md)
+- [Status](docs/status.md)
