@@ -23,7 +23,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BLEND_DIR = os.path.join(ROOT, "art", "blender")
 MODEL_DIR = os.path.join(ROOT, "public", "models")
 
-MINX, MAXX = -46.0, 50.0
+MINX, MAXX = -46.0, 126.0
 MINZ, MAXZ = -32.0, 36.0
 THICK = 0.22
 STATUS = "stylized"
@@ -1210,9 +1210,15 @@ TREES = [
     (30.6, -10.2, 1.15),
     (-40.0, 1.2, 1.2),
     (44.0, 0.4, 1.1),
+    (56.0, -10.15, 1.05),
+    (72.0, -10.15, 0.95),
+    (88.0, -10.2, 1.1),
+    (104.0, -10.15, 1.0),
+    (84.2, 9.35, 0.85),
+    (89.2, 9.45, 0.95),
 ]
 
-LAMPS = [(-26, -4.6), (-8, -4.6), (6, -4.6), (20, -4.6), (34, -4.6)]
+LAMPS = [(-26, -4.6), (-8, -4.6), (6, -4.6), (20, -4.6), (34, -4.6), (48, -4.6), (62, -4.6), (76, -4.6), (90, -4.6), (104, -4.6), (118, -4.6)]
 
 
 def along_x(structure, z, x0, x1, gap, facing, exterior, surface, window, h=2.7):
@@ -1651,8 +1657,22 @@ def house_trim(spec: dict, parent, trim, roof_mat):
 
 def street_edges(parent):
     concrete = material("Curb", "#cfc6ba", 0.78)
+    spans = (("main", 1.0, 86.0), ("works", 82.0, 76.0))
     for name, z in (("south", -9.55), ("north", -3.02)):
-        box_obj(f"curb_{name}", 1, z, 86, 0.16, 0.14, 0, concrete, parent, "trim", hearth_structure="cinder-street")
+        for tag, x, width in spans:
+            box_obj(
+                f"curb_{name}_{tag}",
+                x,
+                z,
+                width,
+                0.16,
+                0.14,
+                0,
+                concrete,
+                parent,
+                "trim",
+                hearth_structure="cinder-street",
+            )
 
 
 
@@ -1752,7 +1772,8 @@ def build_field():
 
 
 def build_ground():
-    width, height = 1056, 576
+    width = int(round((MAXX - MINX) * 11))
+    height = int(round((MAXZ - MINZ) * (576 / 68)))
 
     def noise(x: float, z: float) -> float:
         fine = abs(math.sin(x * 2.6) * math.cos(z * 2.2))
@@ -1760,15 +1781,15 @@ def build_ground():
         return fine * 0.35 + speckle * 0.2
 
     def tone(x: float, z: float) -> tuple[float, float, float]:
-        if -9.5 <= z <= -3.05 and -40 <= x <= 42:
+        if -9.5 <= z <= -3.05 and -40 <= x <= 120:
             if abs(z + 6.2) < 0.12 and int(math.floor(x)) % 4 in (0, 1):
                 return (0.86, 0.84, 0.78)
             grain = 0.03 * (noise(x * 3, z * 3) - 0.5)
             return (0.24 + grain, 0.26 + grain, 0.3 + grain)
-        if -0.55 <= z <= 2.15 and -42 <= x <= 46:
+        if -0.55 <= z <= 2.15 and -42 <= x <= 122:
             shade = 0.04 * noise(x, z)
             return (0.79 - shade, 0.75 - shade, 0.70 - shade)
-        if -11.35 <= z <= -9.55 and -42 <= x <= 46:
+        if -11.35 <= z <= -9.55 and -42 <= x <= 122:
             shade = 0.04 * noise(x, z)
             return (0.76 - shade, 0.73 - shade, 0.68 - shade)
         for door_x, z_top in ((10, 3.1), (-12.5, 3.1), (-29, 4.1), (25.6, 6.1)):
@@ -1962,6 +1983,163 @@ def plant_yard(spec, parent) -> None:
             index + 2,
             spec["id"],
         )
+
+
+def build_workplaces(chunk_fn) -> None:
+    """Shopfronts continuing Cinder Lane. Footprints match src/sim/workplaces.ts."""
+    width = 6.4
+    min_z = 3.15
+    row = [
+        ("harbor", 50.0, 8.55, False, "#d7e0dc", "#3e6278", "hip", 1.2),
+        ("bakery", 58.4, 8.55, False, "#f6e2c6", "#c4472f", "gable", 1.4),
+        ("ferry", 66.8, 8.55, False, "#d4e6ee", "#2c6a68", "saltbox", 1.15),
+        ("dye-works", 75.2, 8.55, False, "#ead6ee", "#6a3868", "gambrel", 1.5),
+        ("orchard-rows", 83.6, 8.55, False, "#e5f0cc", "#4e7a34", "jerkin", 1.1),
+        ("kiln-market", 92.0, 8.55, False, "#f3d2b2", "#a85a32", "gable", 1.55),
+        ("ellison-stall", 100.4, 6.35, True, "#f7f1e6", "#c4533a", "gable", 0.6),
+        ("press", 108.8, 8.55, False, "#e4ddd2", "#2c3344", "hip", 1.05),
+    ]
+    counter_mat = material("WorkCounter", "#8d5b3a", 0.48)
+    crate_mat = material("WorkCrate", "#a56b3e", 0.62)
+    cloth_red = material("AwningRed", "#b64032", 0.7)
+    cloth_cream = material("AwningCream", "#f4efe4", 0.7)
+    for sid, min_x, max_z, open_front, wall_hex, roof_hex, shape, rise in row:
+        parent = chunk_fn(sid)
+        max_x = min_x + width
+        cx = (min_x + max_x) * 0.5
+        cz = (min_z + max_z) * 0.5
+        depth = max_z - min_z
+        wall_mat = siding(f"Siding_{sid}", wall_hex)
+        roof_mat = shingles(f"Roof_{sid}", roof_hex)
+        trim = material(f"Trim_{sid}", "#f7f3ec", 0.5)
+        floor_mat = planks(f"Floor_{sid}", "#c9a56e")
+        box_obj(f"{sid}_floor", cx, cz, width - 0.2, depth - 0.2, 0.08, 0, floor_mat, parent, "floor", hearth_structure=sid)
+        if open_front:
+            post = material(f"Post_{sid}", "#6a432c", 0.55)
+            for corner, px, pz in (
+                ("sw", min_x + 0.2, min_z + 0.2),
+                ("se", max_x - 0.2, min_z + 0.2),
+                ("nw", min_x + 0.2, max_z - 0.2),
+                ("ne", max_x - 0.2, max_z - 0.2),
+            ):
+                box_obj(f"{sid}_post_{corner}", px, pz, 0.16, 0.16, 2.35, 0, post, parent, "trim", hearth_structure=sid)
+            box_obj(f"{sid}_canopy", cx, cz, width + 0.5, depth + 0.7, 0.07, 2.28, cloth_red, parent, "awning", hearth_structure=sid)
+            box_obj(f"{sid}_canopy_band", cx, min_z - 0.15, width + 0.5, 0.16, 0.07, 2.28, cloth_cream, parent, "awning", hearth_structure=sid)
+        else:
+            skinned_box(f"{sid}_wall_w", min_x, cz, 0.22, depth, 2.7, 0, wall_mat, parent, "wall", hearth_structure=sid, hearth_facing="w", hearth_exterior=1)
+            skinned_box(f"{sid}_wall_e", max_x, cz, 0.22, depth, 2.7, 0, wall_mat, parent, "wall", hearth_structure=sid, hearth_facing="e", hearth_exterior=1)
+            skinned_box(f"{sid}_wall_n", cx, max_z, width, 0.22, 2.7, 0, wall_mat, parent, "wall", hearth_structure=sid, hearth_facing="n", hearth_exterior=1)
+            build_roof(
+                {"id": sid, "minX": min_x, "maxX": max_x, "minZ": min_z, "maxZ": max_z, "roofShape": shape, "rise": rise},
+                parent,
+                roof_mat,
+                wall_mat,
+            )
+        box_obj(f"{sid}_counter", cx, min_z + 1.05, 2.5 if open_front else 2.2, 0.5, 0.92, 0.08, counter_mat, parent, "furniture", hearth_structure=sid)
+        box_obj(f"{sid}_counter_top", cx, min_z + 1.05, 2.62 if open_front else 2.32, 0.58, 0.05, 1.0, trim, parent, "furniture", hearth_structure=sid)
+        sign = material(f"Sign_{sid}", roof_hex, 0.45)
+        box_obj(f"{sid}_sign", cx, min_z - 0.02, 1.7, 0.08, 0.42, 2.2, sign, parent, "trim", hearth_structure=sid)
+        _dress_workplace(sid, parent, cx, min_z, max_z, min_x, max_x, crate_mat, trim)
+
+
+def _dress_workplace(sid, parent, cx, min_z, max_z, min_x, max_x, crate_mat, trim):
+    if sid == "harbor":
+        rope = material("Rope", "#c2a36a", 0.8)
+        bollard = material("Bollard", "#4a555c", 0.4, 0.35)
+        box_obj(f"{sid}_crate", min_x + 1.1, max_z - 0.8, 0.7, 0.55, 0.45, 0.08, crate_mat, parent, "furniture", hearth_structure=sid)
+        box_obj(f"{sid}_crate_b", min_x + 1.15, max_z - 0.85, 0.55, 0.42, 0.28, 0.53, crate_mat, parent, "furniture", hearth_structure=sid)
+        part(f"{sid}_coil", parent, (cx + 1.5, -(max_z - 0.9), 0.18), (1, 1, 1), rope, lambda bm: cylinder(bm, 0.28, 0.12, 16))
+        part(f"{sid}_bollard", parent, (min_x + 0.7, -(min_z + 0.55), 0.45), (1, 1, 1), bollard, lambda bm: cylinder(bm, 0.1, 0.85, 10))
+        return
+    if sid == "bakery":
+        loaf = material("Loaf", "#e2b56a", 0.55)
+        crust = material("Crust", "#c9843a", 0.5)
+        part(f"{sid}_loaf", parent, (cx - 0.45, -(min_z + 1.05), 1.12), (0.34, 0.18, 0.14), loaf, lambda bm: uv_sphere(bm, 0.5, 12, 8))
+        part(f"{sid}_loaf_b", parent, (cx + 0.15, -(min_z + 1.05), 1.12), (0.28, 0.16, 0.12), crust, lambda bm: uv_sphere(bm, 0.5, 12, 8))
+        box_obj(f"{sid}_tray", cx + 0.55, min_z + 1.05, 0.42, 0.28, 0.04, 1.02, trim, parent, "furniture", hearth_structure=sid)
+        brick = material("ChimneyBrick", "#8d5344", 0.8)
+        box_obj(f"{sid}_chimney", max_x - 1.1, (min_z + max_z) * 0.5, 0.42, 0.42, 1.15, 2.7, brick, parent, "roof", hearth_structure=sid)
+        cloth = material("BakeryAwning", "#f2efe6", 0.72)
+        stripe = material("BakeryStripe", "#c4472f", 0.7)
+        box_obj(f"{sid}_awning", cx, min_z - 0.45, 4.4, 1.15, 0.06, 2.35, cloth, parent, "awning", hearth_structure=sid)
+        box_obj(f"{sid}_awning_stripe", cx, min_z - 0.45, 0.28, 1.15, 0.07, 2.35, stripe, parent, "awning", hearth_structure=sid)
+        return
+    if sid == "ferry":
+        ring = material("LifeRing", "#e07a32", 0.45)
+        glass = material("TicketGlass", "#b7d4e2", 0.08, 0.0, 0.4)
+        for i in range(8):
+            ang = i * math.pi / 4
+            box_obj(
+                f"{sid}_ring_{i}",
+                cx - 1.7 + math.cos(ang) * 0.28,
+                min_z + 0.35,
+                0.12,
+                0.08,
+                0.1,
+                1.55 + math.sin(ang) * 0.28,
+                ring,
+                parent,
+                "trim",
+                hearth_structure=sid,
+            )
+        box_obj(f"{sid}_pane", max_x - 0.02, cz_of(min_z, max_z), 0.04, 0.7, 0.55, 1.4, glass, parent, "trim", hearth_structure=sid)
+        plank = material("Gangway", "#b08968", 0.6)
+        box_obj(f"{sid}_gangway", cx + 1.35, min_z - 0.7, 0.7, 1.5, 0.08, 0.02, plank, parent, "trim", hearth_structure=sid)
+        return
+    if sid == "dye-works":
+        vat = material("DyeVat", "#5a3d6e", 0.35, 0.25)
+        dyes = ("#7a2f6b", "#2f5f8a", "#c45a2a", "#3d6b45")
+        part(f"{sid}_vat_a", parent, (min_x + 1.3, -(max_z - 0.95), 0.45), (1, 1, 1), vat, lambda bm: cylinder(bm, 0.38, 0.7, 14))
+        part(f"{sid}_vat_b", parent, (max_x - 1.3, -(max_z - 0.95), 0.45), (1, 1, 1), vat, lambda bm: cylinder(bm, 0.32, 0.62, 14))
+        box_obj(f"{sid}_line", cx, max_z - 0.35, 3.2, 0.06, 0.06, 2.15, trim, parent, "trim", hearth_structure=sid)
+        for i, color in enumerate(dyes):
+            cloth = material(f"DyeCloth_{i}", color, 0.75)
+            box_obj(f"{sid}_cloth_{i}", cx - 1.15 + i * 0.75, max_z - 0.35, 0.08, 0.35, 0.85, 1.25, cloth, parent, "furniture", hearth_structure=sid)
+        return
+    if sid == "orchard-rows":
+        fruit = material("Fruit", "#d24a3a", 0.4)
+        leaf = material("FruitLeaf", "#4e7a34", 0.6)
+        box_obj(f"{sid}_bushel", cx - 0.7, min_z + 1.05, 0.42, 0.32, 0.22, 1.02, crate_mat, parent, "furniture", hearth_structure=sid)
+        for i, (ox, oz) in enumerate(((-0.08, 0.04), (0.08, 0.02), (0.0, -0.06))):
+            part(
+                f"{sid}_apple_{i}",
+                parent,
+                (cx - 0.7 + ox, -(min_z + 1.05 + oz), 1.28),
+                (0.1, 0.1, 0.1),
+                fruit,
+                lambda bm: uv_sphere(bm, 0.5, 10, 8),
+            )
+        box_obj(f"{sid}_awning", cx, min_z - 0.4, 4.2, 1.05, 0.06, 2.32, leaf, parent, "awning", hearth_structure=sid)
+        return
+    if sid == "kiln-market":
+        clay = material("KilnClay", "#a85a3c", 0.75)
+        pot = material("PotClay", "#c47a52", 0.55)
+        part(f"{sid}_kiln", parent, (cx, -(max_z - 1.15), 0.85), (1, 1, 1), clay, lambda bm: put_cone(bm, 0.55, 0.34, 1.5, (0, 0, 0), 12))
+        part(f"{sid}_stack", parent, (cx, -(max_z - 1.15), 1.7), (1, 1, 1), clay, lambda bm: cylinder(bm, 0.16, 0.45, 10))
+        part(f"{sid}_pot", parent, (cx - 0.7, -(min_z + 1.05), 1.16), (1, 1, 1), pot, lambda bm: put_cone(bm, 0.1, 0.14, 0.18, (0, 0, 0), 10))
+        part(f"{sid}_pot_b", parent, (cx + 0.55, -(min_z + 1.05), 1.14), (1, 1, 1), pot, lambda bm: put_cone(bm, 0.08, 0.12, 0.16, (0, 0, 0), 10))
+        awning = material("KilnAwning", "#f0d2b4", 0.7)
+        box_obj(f"{sid}_awning", cx, min_z - 0.4, 4.2, 1.05, 0.06, 2.32, awning, parent, "awning", hearth_structure=sid)
+        return
+    if sid == "ellison-stall":
+        goods = material("StallGoods", "#d8a15a", 0.5)
+        jar = material("StallJar", "#6a8f4a", 0.35)
+        box_obj(f"{sid}_crate", cx - 0.55, min_z + 1.05, 0.36, 0.28, 0.16, 1.02, crate_mat, parent, "furniture", hearth_structure=sid)
+        part(f"{sid}_jar", parent, (cx + 0.4, -(min_z + 1.05), 1.16), (1, 1, 1), jar, lambda bm: cylinder(bm, 0.08, 0.18, 10))
+        part(f"{sid}_bun", parent, (cx - 0.55, -(min_z + 1.05), 1.22), (0.12, 0.12, 0.08), goods, lambda bm: uv_sphere(bm, 0.5, 10, 8))
+        return
+    if sid == "press":
+        iron = material("PressIron", "#3a404c", 0.35, 0.55)
+        paper = material("Paper", "#f7f1e4", 0.8)
+        box_obj(f"{sid}_frame", cx + 1.15, max_z - 1.0, 0.9, 0.7, 1.35, 0.08, iron, parent, "furniture", hearth_structure=sid)
+        part(f"{sid}_screw", parent, (cx + 1.15, -(max_z - 1.0), 1.15), (1, 1, 1), iron, lambda bm: cylinder(bm, 0.08, 0.7, 10))
+        box_obj(f"{sid}_paper", min_x + 1.15, max_z - 0.85, 0.48, 0.36, 0.22, 0.08, paper, parent, "furniture", hearth_structure=sid)
+        box_obj(f"{sid}_paper_b", min_x + 1.2, max_z - 0.9, 0.4, 0.3, 0.08, 0.3, paper, parent, "furniture", hearth_structure=sid)
+        return
+
+
+def cz_of(min_z: float, max_z: float) -> float:
+    return (min_z + max_z) * 0.5
 
 
 def build_city() -> None:
@@ -2248,6 +2426,7 @@ def build_city() -> None:
     seat = material("TableSeat", "#4a3428", 0.6)
     part("ash_table_chair", ash, (tx, -(tz + 0.62), 0.46), (0.42, 0.4, 0.07), seat)
     part("ash_table_chair_back", ash, (tx, -(tz + 0.78), 0.72), (0.42, 0.05, 0.36), seat)
+    build_workplaces(chunk)
 
 
 def write_manifest(files: list[str]) -> None:
@@ -2270,20 +2449,22 @@ def main() -> None:
     os.makedirs(os.path.join(BLEND_DIR, "characters"), exist_ok=True)
     os.makedirs(os.path.join(BLEND_DIR, "furniture"), exist_ok=True)
     os.makedirs(os.path.join(BLEND_DIR, "city"), exist_ok=True)
+    city_only = "city" in sys.argv
 
-    fresh()
-    build_person()
-    save_blend(os.path.join(BLEND_DIR, "characters", "person.blend"))
-    export_glb(os.path.join(MODEL_DIR, "person.glb"))
+    if not city_only:
+        fresh()
+        build_person()
+        save_blend(os.path.join(BLEND_DIR, "characters", "person.blend"))
+        export_glb(os.path.join(MODEL_DIR, "person.glb"))
 
-    fresh()
-    cursor = 0.0
-    for kind, builder in FURNITURE.items():
-        root = builder(None, kind)
-        root.location = (cursor, 0, 0)
-        cursor += 3.0
-    save_blend(os.path.join(BLEND_DIR, "furniture", "furniture.blend"))
-    export_glb(os.path.join(MODEL_DIR, "furniture.glb"))
+        fresh()
+        cursor = 0.0
+        for kind, builder in FURNITURE.items():
+            root = builder(None, kind)
+            root.location = (cursor, 0, 0)
+            cursor += 3.0
+        save_blend(os.path.join(BLEND_DIR, "furniture", "furniture.blend"))
+        export_glb(os.path.join(MODEL_DIR, "furniture.glb"))
 
     fresh()
     build_city()
