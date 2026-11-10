@@ -518,6 +518,7 @@ def sculpt_head(bm) -> None:
         v.co.x, v.co.y, v.co.z = x, y, z
     _densify(bm, 1)
     _densify(bm, 1)
+    _densify(bm, 1)
 
     socket_x = EYE_X / SKULL_SCALE
     socket_z = (EYE_Z - 0.02) / SKULL_SCALE
@@ -540,15 +541,6 @@ def sculpt_head(bm) -> None:
         v.co.y += shelf * 0.035 * front
         philtrum = _gauss(x, z, 0.0, socket_z - 0.32, 0.032, 0.05)
         v.co.y += philtrum * 0.045 * front
-        upper = _gauss(x, z, 0.0, socket_z - 0.38, 0.18, 0.026)
-        cupid = _gauss(x, z, 0.0, socket_z - 0.36, 0.04, 0.014)
-        lower = _gauss(x, z, 0.0, socket_z - 0.435, 0.17, 0.030)
-        slit = _gauss(x, z, 0.0, socket_z - 0.408, 0.14, 0.008)
-        v.co.y -= (upper * 0.16 - cupid * 0.045 + lower * 0.20) * front
-        v.co.y += slit * 0.018 * front
-        # Tuck the mouth corners back into the cheek.
-        corner = _gauss(abs(x), z, 0.16, socket_z - 0.41, 0.04, 0.02)
-        v.co.y += corner * 0.06 * front
         chin = _gauss(x, z, 0.0, socket_z - 0.62, 0.12, 0.09)
         v.co.y -= chin * 0.10 * front
         for sx in (-socket_x, socket_x):
@@ -567,32 +559,56 @@ def sculpt_head(bm) -> None:
         for cx in (-0.40, 0.40):
             apple = _gauss(x, z, cx, socket_z - 0.06, 0.16, 0.14)
             v.co.y -= apple * 0.03 * front
-    bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.18, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for _ in range(2):
+        bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.45, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.verts.ensure_lookup_table()
+    # Lids are cut after the smooth, so the crease and the lid margin stay sharp.
+    for v in bm.verts:
+        x, y, z = v.co.x, v.co.y, v.co.z
+        front = _clamp(-y * 1.3)
+        if front < 0.25:
+            continue
+        for sx in (-socket_x, socket_x):
+            dx = (x - sx) / 0.155
+            if abs(dx) > 1.25:
+                continue
+            across = math.exp(-(dx * dx) / 0.55)
+            dz = (z - socket_z) / 0.105
+            margin = 0.42 - 0.30 * dx * dx
+            band = math.exp(-((dz - margin) / 0.10) ** 2)
+            weight = band * across * front
+            v.co.y -= weight * 0.055
+            v.co.z -= weight * 0.024
+            crease = math.exp(-((dz - (margin + 0.20)) / 0.075) ** 2) * across * front
+            v.co.y += crease * 0.034
+            low = -0.30 + 0.08 * dx * dx
+            lower = math.exp(-((dz - low) / 0.08) ** 2) * across * front
+            v.co.y -= lower * 0.022
+            v.co.z += lower * 0.005
     bmesh.ops.scale(bm, vec=(SKULL_SCALE, SKULL_SCALE, SKULL_SCALE), verts=list(bm.verts))
     socket_local_z = EYE_Z - 0.02
 
     def tint(co: mathutils.Vector):
         red, green, blue = 1.0, 0.97, 0.95
         for sx in (-EYE_X, EYE_X):
-            # Lash line on the upper lid margin.
-            lash = _gauss(co.x, co.z, sx, socket_local_z + 0.006, 0.016, 0.0022)
-            red -= 0.55 * lash
-            green -= 0.5 * lash
-            blue -= 0.45 * lash
-            shade = _gauss(co.x, co.z, sx, socket_local_z, 0.016, 0.010)
-            red -= 0.16 * shade
-            green -= 0.13 * shade
-            blue -= 0.10 * shade
-        lip = _gauss(co.x, co.z, 0.0, socket_local_z - 0.050, 0.026, 0.005)
-        lip += _gauss(co.x, co.z, 0.0, socket_local_z - 0.058, 0.024, 0.006)
-        lip = _clamp(lip)
-        red += (0.62 - red) * lip * 0.9
-        green += (0.30 - green) * lip * 0.9
-        blue += (0.28 - blue) * lip * 0.9
-        slit = _gauss(co.x, co.z, 0.0, socket_local_z - 0.054, 0.020, 0.0016)
-        red -= 0.7 * slit
-        green -= 0.62 * slit
-        blue -= 0.55 * slit
+            dx = (co.x - sx) / (0.155 * SKULL_SCALE)
+            if abs(dx) > 1.3:
+                continue
+            across = math.exp(-(dx * dx) / 0.55)
+            margin_z = socket_local_z + (0.42 - 0.30 * dx * dx) * 0.105 * SKULL_SCALE
+            line = math.exp(-(((co.z - margin_z) / 0.00085) ** 2)) * across
+            red -= 0.55 * line
+            green -= 0.48 * line
+            blue -= 0.42 * line
+            crease_z = margin_z + 0.20 * 0.105 * SKULL_SCALE
+            fold = math.exp(-(((co.z - crease_z) / 0.00075) ** 2)) * across
+            red -= 0.28 * fold
+            green -= 0.24 * fold
+            blue -= 0.20 * fold
+            shade = _gauss(co.x, co.z, sx, socket_local_z, 0.014, 0.008)
+            red -= 0.14 * shade
+            green -= 0.11 * shade
+            blue -= 0.08 * shade
         for nx in (-0.010, 0.010):
             pit = _gauss(co.x, co.z, nx, socket_local_z - 0.034, 0.0052, 0.0036)
             red -= 0.82 * pit
@@ -654,8 +670,8 @@ def sculpt_brow_on_skin(bm, sign: float) -> None:
     xs, ys, zs = [], [], []
     for i in range(count):
         t = i / (count - 1)
-        x = sign * ((EYE_X - 0.014) + t * 0.048)
-        z = EYE_Z + 0.006 + math.sin(t * math.pi) * 0.014 - t * 0.009
+        x = sign * ((EYE_X - 0.012) + t * 0.046)
+        z = EYE_Z + 0.004 + math.sin(t * math.pi) * 0.016 - (t ** 1.25) * 0.012
         xs.append(x)
         zs.append(z)
         ys.append(_surface_y(grid, x, z))
@@ -677,12 +693,13 @@ def sculpt_brow_on_skin(bm, sign: float) -> None:
         px, pz = -tz / length, tx / length
         if pz < 0.0:
             px, pz = -px, -pz
-        thick = 0.0046 * (1.0 - 0.68 * t)
-        y = ys[i] - 0.0012
-        top.append(bm.verts.new((xs[i] + px * thick, y, zs[i] + pz * thick)))
-        bottom.append(bm.verts.new((xs[i] - px * thick * 0.55, y, zs[i] - pz * thick * 0.55)))
-    back_top = [bm.verts.new((v.co.x, v.co.y + 0.0016, v.co.z)) for v in top]
-    back_bottom = [bm.verts.new((v.co.x, v.co.y + 0.0016, v.co.z)) for v in bottom]
+        # Pointed at both ends, thickest through the inner arch. A line, not a ribbon.
+        half = 0.0012 * max(0.16, math.sin(t * math.pi) ** 0.4) * (1.0 - 0.5 * t)
+        y = ys[i] - 0.00065
+        top.append(bm.verts.new((xs[i] + px * half, y, zs[i] + pz * half)))
+        bottom.append(bm.verts.new((xs[i] - px * half, y, zs[i] - pz * half)))
+    back_top = [bm.verts.new((v.co.x, v.co.y + 0.0008, v.co.z)) for v in top]
+    back_bottom = [bm.verts.new((v.co.x, v.co.y + 0.0008, v.co.z)) for v in bottom]
     _bridge_rows(bm, [bottom, top])
     _bridge_rows(bm, [top, back_top])
     _bridge_rows(bm, [back_top, back_bottom])
@@ -697,17 +714,122 @@ def sculpt_lash_line(bm, sign: float) -> None:
     root, tip = [], []
     for i in range(count):
         t = i / (count - 1)
-        theta = (t - 0.5) * 1.45
+        theta = (t - 0.5) * 1.55
         outer = t if sign > 0.0 else 1.0 - t
-        x = math.sin(theta) * 0.016
-        z = 0.0045 - outer * outer * 0.006
-        y = -0.011
+        x = math.sin(theta) * 0.0155
+        z = 0.0062 - outer * outer * 0.0084
+        y = -0.0122
         root.append(bm.verts.new((x, y, z)))
-        tip.append(bm.verts.new((x * 1.02, y - 0.0016, z + 0.0022)))
+        tip.append(bm.verts.new((x * 1.01, y - 0.0011, z + 0.00115)))
     for i in range(count - 1):
         bm.faces.new((root[i], root[i + 1], tip[i + 1], tip[i]))
     if bm.faces:
-        bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.0007)
+        bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.0004)
+
+
+def sculpt_lower_lid(bm, sign: float) -> None:
+    """A thin lower lid. The outer corner lifts so the eye stays an almond."""
+    count = 20
+    root, tip = [], []
+    for i in range(count):
+        t = i / (count - 1)
+        theta = (t - 0.5) * 1.35
+        outer = t if sign > 0.0 else 1.0 - t
+        x = math.sin(theta) * 0.0148
+        z = -0.0052 + outer * outer * 0.0036
+        y = -0.0104
+        root.append(bm.verts.new((x, y, z)))
+        tip.append(bm.verts.new((x, y - 0.0007, z - 0.0007)))
+    for i in range(count - 1):
+        bm.faces.new((root[i], root[i + 1], tip[i + 1], tip[i]))
+    if bm.faces:
+        bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.00028)
+
+
+def _lip_curve(count: int, kind: str) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Head-local samples. Corners pinch shut so the lip edge meets the cheek."""
+    xs, outer, inner, proud = [], [], [], []
+    slit = -0.0136
+    half_w = 0.0225
+    for i in range(count):
+        t = i / (count - 1)
+        u = (t - 0.5) * 2.0
+        fade = max(0.08, max(0.0, 1.0 - u * u) ** 0.62)
+        smile = 0.00115 * u * u
+        mouth = slit + smile
+        xs.append(u * half_w)
+        if kind == "upper":
+            peaks = 0.00115 * math.exp(-((abs(u) - 0.24) ** 2) / 0.018)
+            dip = 0.00085 * math.exp(-(u * u) / 0.035)
+            outer.append(mouth + 0.0044 * fade + peaks * fade - dip * fade)
+            inner.append(mouth + 0.00022 * fade)
+            proud.append(0.00155 * fade)
+        else:
+            outer.append(mouth - 0.0054 * (fade ** 0.72))
+            inner.append(mouth - 0.00018 * fade)
+            proud.append(0.00185 * fade)
+    return xs, outer, inner, proud
+
+
+def _smooth_ys(ys: list[float]) -> list[float]:
+    for _ in range(4):
+        nxt = ys[:]
+        for i in range(1, len(ys) - 1):
+            nxt[i] = ys[i - 1] * 0.25 + ys[i] * 0.5 + ys[i + 1] * 0.25
+        ys = nxt
+    return ys
+
+
+def sculpt_lip_on_skin(bm, kind: str) -> None:
+    """Vermilion with a flush edge. The center rolls forward; the corners pinch into the cheek."""
+    grid = _forehead_grid()
+    count = 30
+    xs, outer_z, inner_z, proud = _lip_curve(count, kind)
+    outer_y = _smooth_ys([_surface_y(grid, x, z) for x, z in zip(xs, outer_z)])
+    inner_y = _smooth_ys([_surface_y(grid, x, z) for x, z in zip(xs, inner_z)])
+    edge_row, mid_row, inner_row = [], [], []
+    for i in range(count):
+        y_edge = outer_y[i] - 0.00028 * max(proud[i] / 0.0018, 0.0)
+        y_mid = (outer_y[i] + inner_y[i]) * 0.5 - proud[i]
+        y_inner = inner_y[i] - 0.00022
+        z_mid = (outer_z[i] + inner_z[i]) * 0.5
+        edge_row.append(bm.verts.new((xs[i], y_edge, outer_z[i])))
+        mid_row.append(bm.verts.new((xs[i], y_mid, z_mid)))
+        inner_row.append(bm.verts.new((xs[i], y_inner, inner_z[i])))
+    back_edge = [bm.verts.new((v.co.x, v.co.y + 0.0011, v.co.z)) for v in edge_row]
+    back_mid = [bm.verts.new((v.co.x, v.co.y + 0.0011, v.co.z)) for v in mid_row]
+    back_inner = [bm.verts.new((v.co.x, v.co.y + 0.0011, v.co.z)) for v in inner_row]
+    _bridge_rows(bm, [edge_row, mid_row])
+    _bridge_rows(bm, [mid_row, inner_row])
+    _bridge_rows(bm, [inner_row, back_inner])
+    _bridge_rows(bm, [back_inner, back_mid])
+    _bridge_rows(bm, [back_mid, back_edge])
+    _bridge_rows(bm, [back_edge, edge_row])
+
+
+def sculpt_mouth_slit(bm) -> None:
+    """The dark line where the lips meet."""
+    grid = _forehead_grid()
+    count = 26
+    xs, _, inner, proud = _lip_curve(count, "upper")
+    # Reuse the upper lip's inner edge, which is the slit.
+    _, outer, _, _ = _lip_curve(count, "upper")
+    del outer
+    zs = inner
+    ys = _smooth_ys([_surface_y(grid, x, z) for x, z in zip(xs, zs)])
+    top, bottom = [], []
+    for i in range(count):
+        y = ys[i] - 0.00045 - proud[i] * 0.35
+        top.append(bm.verts.new((xs[i], y, zs[i] + 0.00032)))
+        bottom.append(bm.verts.new((xs[i], y, zs[i] - 0.00032)))
+    back_top = [bm.verts.new((v.co.x, v.co.y + 0.0007, v.co.z)) for v in top]
+    back_bottom = [bm.verts.new((v.co.x, v.co.y + 0.0007, v.co.z)) for v in bottom]
+    _bridge_rows(bm, [bottom, top])
+    _bridge_rows(bm, [top, back_top])
+    _bridge_rows(bm, [back_top, back_bottom])
+    _bridge_rows(bm, [back_bottom, bottom])
+    bm.faces.new((bottom[0], top[0], back_top[0], back_bottom[0]))
+    bm.faces.new((back_bottom[-1], back_top[-1], top[-1], bottom[-1]))
 
 
 def sculpt_ear(bm, sign: float) -> None:
@@ -985,7 +1107,7 @@ def build_person() -> None:
     _shader(white, **{"Emission Strength": 0.05})
     white.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#f7fbff")
     brow_mat = material("Brow", "#0c0806", 0.85)
-    lip = material("Lip", "#c25d66", 0.34)
+    lip = material("Lip", "#b34756", 0.42)
     _shader(lip, **{"Sheen Weight": 0.22, "Sheen Roughness": 0.42, "Specular IOR Level": 0.4})
     catch = material("Catch", "#ffffff", 0.08)
     _shader(catch, **{"Emission Strength": 0.7})
@@ -1216,6 +1338,15 @@ def build_person() -> None:
             "face",
             lambda bm, sign=1.0 if x > 0 else -1.0: sculpt_lash_line(bm, sign),
         )
+        solid(
+            f"lid_{side}",
+            pivot,
+            (0, 0, 0),
+            (1, 1, 1),
+            brow_mat,
+            "face",
+            lambda bm, sign=1.0 if x > 0 else -1.0: sculpt_lower_lid(bm, sign),
+        )
         return pivot
 
     eye("l", -EYE_X)
@@ -1230,6 +1361,9 @@ def build_person() -> None:
             "face",
             lambda bm, sign=sign: sculpt_brow_on_skin(bm, sign),
         )
+    solid("lip_upper", head, (0.0, 0.0, 0.0), (1, 1, 1), lip, "face", lambda bm: sculpt_lip_on_skin(bm, "upper"))
+    solid("lip_lower", head, (0.0, 0.0, 0.0), (1, 1, 1), lip, "face", lambda bm: sculpt_lip_on_skin(bm, "lower"))
+    solid("lip_slit", head, (0.0, 0.0, 0.0), (1, 1, 1), mouth_mat, "face", sculpt_mouth_slit)
 
     # Empty groups keep the Look panel names. The face itself is the skull.
     for shape in ("round", "soft", "angular"):
