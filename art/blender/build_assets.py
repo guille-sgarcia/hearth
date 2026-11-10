@@ -525,22 +525,6 @@ def sculpt_head(bm) -> None:
     for v in bm.verts:
         x, y, z = v.co.x, v.co.y, v.co.z
         front = _clamp(-y * 1.2)
-        bridge = _gauss(x, z, 0.0, socket_z - 0.02, 0.055, 0.16)
-        # A flat-topped bulb, so the profile is a rounded tip instead of a spike.
-        trx = x / 0.13
-        trz = (z - (socket_z - 0.20)) / 0.085
-        tip = math.exp(-((trx * trx + trz * trz) ** 2))
-        v.co.y -= (bridge * 0.13 + tip * 0.18) * front
-        for nx in (-0.11, 0.11):
-            ala = _gauss(x, z, nx, socket_z - 0.24, 0.08, 0.055)
-            v.co.y -= ala * 0.12 * front
-        for nx in (-0.07, 0.07):
-            pit = _gauss(x, z, nx, socket_z - 0.255, 0.034, 0.022)
-            v.co.y += pit * 0.16 * front
-        shelf = _gauss(x, z, 0.0, socket_z - 0.30, 0.08, 0.028)
-        v.co.y += shelf * 0.035 * front
-        philtrum = _gauss(x, z, 0.0, socket_z - 0.32, 0.032, 0.05)
-        v.co.y += philtrum * 0.045 * front
         chin = _gauss(x, z, 0.0, socket_z - 0.62, 0.12, 0.09)
         v.co.y -= chin * 0.10 * front
         for sx in (-socket_x, socket_x):
@@ -585,6 +569,26 @@ def sculpt_head(bm) -> None:
             lower = math.exp(-((dz - low) / 0.08) ** 2) * across * front
             v.co.y -= lower * 0.022
             v.co.z += lower * 0.005
+        # The nose is pushed after the smooth, or the cheeks swallow it.
+        # The tip is a wide bulb so the front reads and the profile stays round.
+        bridge = _gauss(x, z, 0.0, socket_z - 0.04, 0.05, 0.14)
+        trx = x / 0.16
+        trz = (z - (socket_z - 0.20)) / 0.085
+        r2 = trx * trx + trz * trz
+        tip = math.exp(-(r2 * r2))
+        # Push the shoulders forward so the tip is a blunt bulb, not a point.
+        shoulder = math.exp(-((r2 - 0.55) ** 2) / 0.12)
+        v.co.y -= (bridge * 0.09 + tip * 0.10 + shoulder * 0.08) * front
+        for nx in (-0.13, 0.13):
+            ala = _gauss(x, z, nx, socket_z - 0.235, 0.075, 0.05)
+            v.co.y -= ala * 0.14 * front
+        for nx in (-0.08, 0.08):
+            pit = _gauss(x, z, nx, socket_z - 0.255, 0.034, 0.02)
+            v.co.y += pit * 0.18 * front
+        shelf = _gauss(x, z, 0.0, socket_z - 0.29, 0.10, 0.028)
+        v.co.y += shelf * 0.03 * front
+        philtrum = _gauss(x, z, 0.0, socket_z - 0.33, 0.03, 0.045)
+        v.co.y += philtrum * 0.05 * front
     bmesh.ops.scale(bm, vec=(SKULL_SCALE, SKULL_SCALE, SKULL_SCALE), verts=list(bm.verts))
     socket_local_z = EYE_Z - 0.02
 
@@ -609,15 +613,19 @@ def sculpt_head(bm) -> None:
             red -= 0.14 * shade
             green -= 0.11 * shade
             blue -= 0.08 * shade
-        for nx in (-0.010, 0.010):
-            pit = _gauss(co.x, co.z, nx, socket_local_z - 0.034, 0.0052, 0.0036)
-            red -= 0.82 * pit
-            green -= 0.74 * pit
-            blue -= 0.66 * pit
-            crease = _gauss(co.x, co.z, nx * 1.35, socket_local_z - 0.012, 0.0045, 0.022)
-            red -= 0.18 * crease
-            green -= 0.15 * crease
-            blue -= 0.12 * crease
+        under = _gauss(co.x, co.z, 0.0, socket_local_z - 0.030, 0.014, 0.0045)
+        red -= 0.28 * under
+        green -= 0.24 * under
+        blue -= 0.20 * under
+        for nx in (-0.011, 0.011):
+            pit = _gauss(co.x, co.z, nx, socket_local_z - 0.033, 0.0046, 0.0032)
+            red -= 0.9 * pit
+            green -= 0.82 * pit
+            blue -= 0.74 * pit
+            crease = _gauss(co.x, co.z, nx * 1.45, socket_local_z - 0.010, 0.0038, 0.024)
+            red -= 0.26 * crease
+            green -= 0.22 * crease
+            blue -= 0.18 * crease
         for cx in (-0.052, 0.052):
             blush = _gauss(co.x, co.z, cx, socket_local_z - 0.018, 0.02, 0.014)
             red += 0.06 * blush
