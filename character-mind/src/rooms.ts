@@ -264,7 +264,7 @@ export function compileInterior(
   }
 
   for (const node of streetNodes.values()) {
-    if (node.id.startsWith('door:') || node.id.startsWith('spot:')) {
+    if (node.id.startsWith('door:') || node.id.startsWith('spot:') || node.id.startsWith('room:')) {
       throw new MindInputError(`walk node "${node.id}" uses a room prefix`);
     }
   }
@@ -294,19 +294,28 @@ export function compileInterior(
       byRoom.get(side)?.push(doorNodeId(door.id));
     }
   }
-  for (const members of byRoom.values()) {
+  for (const room of rooms.values()) {
+    const members = byRoom.get(room.id) ?? [];
     members.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
-    for (let left = 0; left < members.length; left += 1) {
-      for (let right = left + 1; right < members.length; right += 1) {
-        const a = members[left];
-        const b = members[right];
-        const nodeA = a === undefined ? undefined : nodes.get(a);
-        const nodeB = b === undefined ? undefined : nodes.get(b);
-        if (!nodeA || !nodeB) continue;
-        const meters = hypot(nodeA, nodeB);
-        addLink(out, nodeA.id, nodeB.id, meters);
-        addLink(out, nodeB.id, nodeA.id, meters);
-      }
+    const center = { x: (room.minX + room.maxX) / 2, z: (room.minZ + room.maxZ) / 2 };
+    // Walk via the middle of the floor so a shortcut cannot ride a partition.
+    let hub = members.find((id) => {
+      const node = nodes.get(id);
+      return node !== undefined && hypot(node, center) <= 1e-4;
+    });
+    if (hub === undefined) {
+      hub = `room:${room.id}`;
+      nodes.set(hub, { id: hub, x: center.x, z: center.z });
+      out.set(hub, []);
+    }
+    for (const member of members) {
+      if (member === hub) continue;
+      const node = nodes.get(member);
+      const hubNode = nodes.get(hub);
+      if (!node || !hubNode) continue;
+      const meters = hypot(node, hubNode);
+      addLink(out, member, hub, meters);
+      addLink(out, hub, member, meters);
     }
   }
 
