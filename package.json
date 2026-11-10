@@ -1,0 +1,24 @@
+{
+  "name": "hearth",
+  "private": true,
+  "type": "module",
+  "description": "Hearth household building. One TypeScript codebase for macOS Apple Silicon and Windows.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/building/rooms.test.ts test/building/validate.test.ts test/building/interact.test.ts test/building/walk.test.ts test/building/assets.test.ts test/building/view.test.ts",
+    "check": "tsc --noEmit",
+    "preview:building": "esbuild src/building/preview.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=preview/building/app.js",
+    "export:building": "node --experimental-strip-types scripts/export-building.ts"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@types/three": "0.170.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.3"
+  }
+}
