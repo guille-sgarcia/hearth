@@ -453,7 +453,284 @@ def enable_gltf() -> None:
     addon_utils.enable("io_scene_gltf2")
 
 
-# --- person -----------------------------------------------------------------
+# --- groomed hair ------------------------------------------------------------
+# Solid sheets on the scalp: the modeled form used for stylized real-time
+# hair when there is no strand texture. A side part, a forehead hairline,
+# and a thicker occiput. Hems stay wide. Not a cap, a cone, or a spike.
+
+_CRANIUM = mathutils.Vector((0.0, -0.015, 0.055))
+_SCALP: list[mathutils.Vector] = []
+
+
+def _load_scalp() -> None:
+    skull = bpy.data.objects["skull"]
+    origin = mathutils.Vector(skull.location)
+    points = []
+    for vert in skull.data.vertices:
+        point = origin + mathutils.Vector(vert.co)
+        if point.z < -0.02:
+            continue
+        if point.y < -0.13 and point.z < 0.07:
+            continue
+        points.append(point)
+    if len(points) < 50:
+        raise RuntimeError("skull scalp lookup is too small")
+    _SCALP[:] = points
+
+
+def _direction(theta: float, phi: float) -> mathutils.Vector:
+    return mathutils.Vector(
+        (
+            math.sin(phi) * math.sin(theta),
+            math.sin(phi) * math.cos(theta),
+            math.cos(phi),
+        )
+    ).normalized()
+
+
+def _on_scalp(theta: float, phi: float, offset: float) -> tuple[mathutils.Vector, mathutils.Vector]:
+    """Skin point plus a normal, blended across nearby scalp vertices so the sheet is smooth."""
+    direction = _direction(theta, phi)
+    total = mathutils.Vector()
+    normal = mathutils.Vector()
+    weight_sum = 0.0
+    for point in _SCALP:
+        rel = point - _CRANIUM
+        if rel.length < 1e-6:
+            continue
+        weight = max(0.0, rel.normalized().dot(direction)) ** 12
+        if weight < 1e-5:
+            continue
+        total += point * weight
+        normal += rel.normalized() * weight
+        weight_sum += weight
+    if weight_sum < 1e-8:
+        return _CRANIUM + direction * 0.12, direction
+    skin = total / weight_sum
+    normal.normalize()
+    return skin + normal * offset, normal
+
+
+def _shell(
+    bm,
+    theta0: float,
+    theta1: float,
+    phi0: float,
+    phi1: float,
+    *,
+    offset: float,
+    thick: float = 0.015,
+    n_th: int = 14,
+    n_ph: int = 8,
+    hem_z: float | None = None,
+    hang_steps: int = 6,
+    clear_front: bool = True,
+    wave: float = 0.0,
+    ridge: float = 0.0035,
+) -> None:
+    """A smooth solid clump. Front columns can stay on the hairline while the sides drop."""
+    thetas = [theta0 + (theta1 - theta0) * (j / (n_th - 1)) for j in range(n_th)]
+    grid: list[list[tuple[mathutils.Vector, mathutils.Vector]]] = []
+    for j, theta in enumerate(thetas):
+        front = max(0.0, -math.cos(theta))
+        limit = min(phi1, 1.9 - 0.68 * front)
+        if limit <= phi0 + 0.04:
+            continue
+        column: list[tuple[mathutils.Vector, mathutils.Vector]] = []
+        for i in range(n_ph):
+            phi = phi0 + (limit - phi0) * (i / (n_ph - 1))
+            # Low ridges along the growth so the surface is not one featureless shell.
+            clump = ridge * math.cos((theta - theta0) * 5.0)
+            point, normal = _on_scalp(theta, phi, offset + clump)
+            column.append((point, normal))
+        if hem_z is not None:
+            start, normal = column[-1]
+            radial = start - _CRANIUM
+            radial.z = 0.0
+            if radial.length < 1e-5:
+                radial = mathutils.Vector((0.0, 1.0, 0.0))
+            radial.normalize()
+            if clear_front:
+                fall = min(1.0, max(0.0, (0.7 - front) / 0.4))
+            else:
+                fall = 1.0
+            target = start.z * (1.0 - fall) + hem_z * fall
+            reach = max(start.z - target, 0.0) / hang_steps
+            for step in range(1, hang_steps + 1):
+                t = step / hang_steps
+                tuck = max(0.0, (t - 0.72) / 0.28) * 0.012 * fall
+                point = start + mathutils.Vector((0.0, 0.0, -reach * step)) + radial * (0.005 * step * fall - tuck)
+                if wave:
+                    # One S through the length. Zero at the root and at the hem, so the end stays blunt.
+                    sway = math.sin(t * math.pi) * math.sin(t * math.tau) * wave * fall
+                    tangent = mathutils.Vector((-radial.y, radial.x, 0.0))
+                    point += tangent * sway * 0.45 + radial * sway
+                column.append((point, radial))
+        grid.append(column)
+    if len(grid) < 2:
+        return
+    rows = len(grid[0])
+    cols = len(grid)
+    if any(len(column) != rows for column in grid):
+        return
+
+    def layer(extra: float):
+        verts = []
+        for i in range(rows):
+            band = []
+            for j in range(cols):
+                point, normal = grid[j][i]
+                band.append(bm.verts.new(point + normal * extra))
+            verts.append(band)
+        return verts
+
+    outer = layer(thick)
+    inner = layer(0.0)
+    faces = []
+
+    def quad(a, b, c, d):
+        faces.append(bm.faces.new((a, b, c, d)))
+
+    for i in range(rows - 1):
+        for j in range(cols - 1):
+            quad(outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j])
+            quad(inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1])
+    for i in range(rows - 1):
+        quad(outer[i][0], outer[i + 1][0], inner[i + 1][0], inner[i][0])
+        quad(outer[i][-1], inner[i][-1], inner[i + 1][-1], outer[i + 1][-1])
+    for j in range(cols - 1):
+        quad(outer[0][j], inner[0][j], inner[0][j + 1], outer[0][j + 1])
+        quad(outer[-1][j], outer[-1][j + 1], inner[-1][j + 1], inner[-1][j])
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+
+
+def _torus(bm, center, major: float, minor: float, rot) -> None:
+    """Wrapped ring. The section is round, so the bun is not a cone or a spike."""
+    major_seg = 20
+    minor_seg = 8
+    turn = mathutils.Euler(rot, "XYZ").to_matrix()
+    origin = mathutils.Vector(center)
+    rings = []
+    for i in range(major_seg):
+        ang = math.tau * i / major_seg
+        radial = mathutils.Vector((math.cos(ang), math.sin(ang), 0.0))
+        ring = []
+        for j in range(minor_seg):
+            bang = math.tau * j / minor_seg
+            point = radial * major + radial * (math.cos(bang) * minor) + mathutils.Vector((0.0, 0.0, math.sin(bang) * minor))
+            ring.append(bm.verts.new(turn @ point + origin))
+        rings.append(ring)
+    faces = []
+    for i in range(major_seg):
+        nxt = (i + 1) % major_seg
+        for j in range(minor_seg):
+            j2 = (j + 1) % minor_seg
+            faces.append(bm.faces.new((rings[i][j], rings[i][j2], rings[nxt][j2], rings[nxt][j])))
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+
+
+def groom(bm, style: str) -> None:
+    """Bob, long (crop), waves, or bun (tie). Names stay the ones the Look panel selects."""
+    _load_scalp()
+    if style == "bob":
+        _groom_bob(bm)
+    elif style == "crop":
+        _groom_long(bm)
+    elif style == "waves":
+        _groom_waves(bm)
+    elif style == "tie":
+        _groom_bun(bm)
+    else:
+        raise ValueError(style)
+
+
+def _halves(bm, *, offset: float, hem_z: float | None, wave: float = 0.0, clear_front: bool = True, hang_steps: int = 6) -> None:
+    """Two sheets that overlap on the occiput and leave a side part on the forehead."""
+    shared = dict(offset=offset, thick=0.016, n_th=16, n_ph=8, hem_z=hem_z, hang_steps=hang_steps, clear_front=clear_front, wave=wave, ridge=0.0025)
+    _shell(bm, -0.55, math.pi - 0.18, 0.16, 1.55, **shared)
+    _shell(bm, math.pi + 0.38, math.tau + 0.55, 0.16, 1.55, **shared)
+    # Closes the crown and the center-back join. Stays behind the part, so the forehead still opens.
+    _shell(bm, -0.9, 0.9, 0.12, 0.62, offset=offset, thick=0.015, n_th=12, n_ph=5, hem_z=None, ridge=0.0)
+    # Front of the crown, beside the part, so the parting does not open into a hole.
+    _shell(bm, math.pi - 0.85, math.pi - 0.14, 0.1, 0.42, offset=offset, thick=0.014, n_th=6, n_ph=3, hem_z=None, ridge=0.0)
+    _shell(bm, math.pi + 0.34, math.pi + 0.95, 0.1, 0.42, offset=offset, thick=0.014, n_th=6, n_ph=3, hem_z=None, ridge=0.0)
+    if hem_z is not None:
+        _shell(
+            bm,
+            -0.42,
+            0.42,
+            0.5,
+            1.45,
+            offset=offset + 0.004,
+            thick=0.014,
+            n_th=6,
+            n_ph=6,
+            hem_z=hem_z + 0.01,
+            hang_steps=hang_steps,
+            clear_front=True,
+            wave=wave,
+            ridge=0.0,
+        )
+
+
+def _volume(bm, hem_z: float | None, wave: float = 0.0) -> None:
+    _shell(
+        bm,
+        -0.65,
+        0.65,
+        0.5,
+        1.5,
+        offset=0.022,
+        thick=0.014,
+        n_th=10,
+        n_ph=6,
+        hem_z=None if hem_z is None else hem_z + 0.05,
+        hang_steps=4,
+        clear_front=True,
+        wave=wave,
+        ridge=0.002,
+    )
+
+
+def _groom_bob(bm) -> None:
+    _halves(bm, offset=0.012, hem_z=-0.09)
+    _volume(bm, -0.05)
+    _shell(
+        bm,
+        math.pi - 1.05,
+        math.pi - 0.14,
+        0.9,
+        1.4,
+        offset=0.026,
+        thick=0.012,
+        n_th=8,
+        n_ph=4,
+        hem_z=None,
+        clear_front=True,
+        ridge=0.0,
+    )
+
+
+def _groom_long(bm) -> None:
+    _halves(bm, offset=0.012, hem_z=-0.25, hang_steps=7)
+    _volume(bm, -0.16)
+    # Narrow pieces in front of the shoulders, outside the eyes.
+    _shell(bm, math.pi / 2 - 0.15, math.pi / 2 + 0.45, 0.85, 1.35, offset=0.02, thick=0.014, n_th=4, n_ph=4, hem_z=-0.26, hang_steps=7, clear_front=False, ridge=0.0)
+    _shell(bm, -math.pi / 2 - 0.45, -math.pi / 2 + 0.15, 0.85, 1.35, offset=0.02, thick=0.014, n_th=4, n_ph=4, hem_z=-0.26, hang_steps=7, clear_front=False, ridge=0.0)
+
+
+def _groom_waves(bm) -> None:
+    _halves(bm, offset=0.012, hem_z=-0.18, wave=0.034, hang_steps=10)
+    _volume(bm, -0.1, wave=0.02)
+
+
+def _groom_bun(bm) -> None:
+    _halves(bm, offset=0.011, hem_z=None, hang_steps=4)
+    _shell(bm, math.pi - 1.25, math.pi - 0.8, 0.95, 1.4, offset=0.02, thick=0.012, n_th=4, n_ph=4, hem_z=-0.035, hang_steps=3, clear_front=False, ridge=0.0)
+    _shell(bm, math.pi + 0.8, math.pi + 1.25, 0.95, 1.4, offset=0.02, thick=0.012, n_th=4, n_ph=4, hem_z=-0.035, hang_steps=3, clear_front=False, ridge=0.0)
+    _torus(bm, (0.0, 0.118, 0.162), 0.042, 0.016, (0.55, 0.0, 0.1))
+    _torus(bm, (0.0, 0.132, 0.15), 0.034, 0.014, (1.05, 0.2, -0.2))
+
 
 def sculpt_head(bm) -> None:
     """Oval head with a brow, nose, lips, chin, and eye sockets. Faces -Y."""
@@ -775,101 +1052,6 @@ def build_person() -> None:
     face("soft")
     face("angular")
 
-    def hair_shape(bm, kind):
-        # One shell. The front rim is the hairline; the back wraps the occiput. No cones.
-        drop = {"crop": 0.3, "bob": 0.12, "waves": 0.12, "tie": 0.02}[kind]
-        bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=18, radius=0.162)
-        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
-
-        def hairline_z(x: float) -> float:
-            temple = min(1.0, abs(x) / 0.11)
-            return 0.1 - 0.028 * temple
-
-        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
-        bmesh.ops.delete(bm, geom=hidden, context="VERTS")
-        part_x = -0.04
-        for v in bm.verts:
-            co = v.co
-            front = co.y < -0.02 and abs(co.x) < 0.12
-            if not front and co.z < 0.08:
-                weight = min(1.0, abs(co.x) * 4.0 + max(0.0, co.y) * 2.2)
-                hung = co.z - drop * (0.2 + 0.8 * weight)
-                co.z = max(-0.28, hung) if kind == "crop" else hung
-            if co.y > 0.06 and 0.0 < co.z < 0.07:
-                co.z -= min(0.035, drop * 0.4)
-            groove = 0.024 - abs(co.x - part_x)
-            if groove > 0 and co.z > 0.09 and co.y < 0.08:
-                co.z -= groove * 0.8
-                co.x += groove * 0.3
-            elif co.x > 0.02 and co.z > 0.06:
-                co.x += 0.01
-            if front:
-                temple = min(1.0, abs(co.x) / 0.11)
-                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
-                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
-        if kind == "tie":
-            # A bun on the crown. The shell under it keeps the forehead hairline.
-            put_sphere(bm, 0.058, (0.0, 0.055, 0.168), 16, 12)
-        bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-        if bm.faces:
-            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.013)
-
-    def adele_hair(bm):
-        # Same crown and forehead line as the shared shell, grown longer over the ears
-        # and the nape, with a straight side part. One mesh. No cones.
-        bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=28, radius=0.162)
-        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
-
-        def hairline_z(x: float) -> float:
-            temple = min(1.0, abs(x) / 0.11)
-            return 0.1 - 0.028 * temple
-
-        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
-        if hidden:
-            bmesh.ops.delete(bm, geom=hidden, context="VERTS")
-        for v in bm.verts:
-            co = v.co
-            front = co.y < -0.02 and abs(co.x) < 0.12
-            if not front and co.z < 0.1:
-                weight = min(1.0, abs(co.x) * 3.2 + max(0.0, co.y) * 2.4)
-                co.z = max(-0.22, co.z - 0.26 * (0.4 + 0.6 * weight))
-            if co.y > 0.04 and co.z < 0.1:
-                co.z = max(-0.22, co.z - 0.06)
-            if front:
-                temple = min(1.0, abs(co.x) / 0.11)
-                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
-                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
-        if bm.verts:
-            bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.3, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-        part_x = -0.04
-        half = 0.022
-        for plane_x in (part_x - half, part_x + half):
-            geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
-            bmesh.ops.bisect_plane(
-                bm,
-                geom=geom,
-                plane_co=(plane_x, 0.0, 0.1),
-                plane_no=(1.0, 0.0, 0.0),
-                clear_inner=False,
-                clear_outer=False,
-            )
-        slot = []
-        for face in bm.faces:
-            center = face.calc_center_median()
-            if abs(center.x - part_x) < half and center.z > 0.05 and -0.02 < center.y < 0.12:
-                slot.append(face)
-        if slot:
-            bmesh.ops.delete(bm, geom=slot, context="FACES")
-        # Keep the front edge on the forehead so it does not stand out as a brim.
-        for v in bm.verts:
-            if v.co.y < -0.06 and v.co.z > 0.07 and abs(v.co.x) < 0.13:
-                target = -0.084 + (v.co.z - 0.1) * 0.35
-                if v.co.y < target:
-                    v.co.y = target
-        edge = [v for v in bm.verts if any(len(link.link_faces) < 2 for link in v.link_edges)]
-        if edge:
-            bmesh.ops.smooth_vert(bm, verts=edge, factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-
     def hair_mesh(name, builder, mat):
         obj = new_mesh(name, builder)
         assign(obj, mat)
@@ -877,10 +1059,10 @@ def build_person() -> None:
         obj.parent = head
         return link(obj)
 
-    hair_mesh("hair_crop", lambda bm: hair_shape(bm, "crop"), hair_mat)
-    hair_mesh("hair_bob", adele_hair, hair_bob_mat)
-    hair_mesh("hair_waves", lambda bm: hair_shape(bm, "waves"), hair_mat)
-    hair_mesh("hair_tie", lambda bm: hair_shape(bm, "tie"), hair_mat)
+    hair_mesh("hair_crop", lambda bm: groom(bm, "crop"), hair_mat)
+    hair_mesh("hair_bob", lambda bm: groom(bm, "bob"), hair_bob_mat)
+    hair_mesh("hair_waves", lambda bm: groom(bm, "waves"), hair_mat)
+    hair_mesh("hair_tie", lambda bm: groom(bm, "tie"), hair_mat)
 
     gem_mat = material("Plumbob", "#2fbf62", 0.22)
     gem_bsdf = gem_mat.node_tree.nodes["Principled BSDF"]
