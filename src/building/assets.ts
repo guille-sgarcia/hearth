@@ -7,9 +7,14 @@ export const BUILDING_ASSET_FILES = {
   wall: 'wall.glb',
   door: 'door.glb',
   window: 'window.glb',
-  floor: 'room-floor.glb',
+  floor: 'floor-oak.glb',
+  tile: 'floor-tile.glb',
+  painted: 'floor-painted.glb',
+  stair: 'stair.glb',
   bed: 'bed.glb',
   pantry: 'pantry.glb',
+  seat: 'seat.glb',
+  table: 'table.glb',
 } as const;
 
 export interface BuildingAssets {
@@ -18,8 +23,13 @@ export interface BuildingAssets {
   door: THREE.Object3D;
   window: THREE.Object3D;
   floor: THREE.Object3D;
+  tile: THREE.Object3D;
+  painted: THREE.Object3D;
+  stair: THREE.Object3D;
   bed: THREE.Object3D;
   pantry: THREE.Object3D;
+  seat: THREE.Object3D;
+  table: THREE.Object3D;
 }
 
 /** Unit wall exported along city +X: 1 m long, 2.4 m tall, 0.22 m thick. */
@@ -28,6 +38,10 @@ export const KIT_WALL = { length: 1, height: 2.4, thickness: 0.22 };
 export const KIT_DOOR = { width: 1, height: 2.05 };
 /** Window kit fills a 1 m by 1 m opening, with its origin on the sill. */
 export const KIT_WINDOW = { width: 1, height: 1 };
+/** Straight run centered on the origin. Local +X climbs. */
+export const KIT_STAIR = { run: 2.2, rise: 1.6, width: 0.9 };
+/** Floor kits are 0.5 m squares centered on the origin. */
+export const FLOOR_MODULE = 0.5;
 
 /** Three.js strips dots out of glTF node names. Blender's names live on userData. */
 function restoreBlenderNames(root: THREE.Object3D) {
@@ -63,24 +77,23 @@ async function parseAsset(loader: GLTFLoader, buffer: ArrayBuffer, name: string)
   return gltf.scene;
 }
 
-export async function loadBuildingAssets(files: {
-  house: ArrayBuffer;
-  wall: ArrayBuffer;
-  door: ArrayBuffer;
-  window: ArrayBuffer;
-  floor: ArrayBuffer;
-  bed: ArrayBuffer;
-  pantry: ArrayBuffer;
-}): Promise<BuildingAssets> {
+export async function loadBuildingAssets(
+  files: Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>,
+): Promise<BuildingAssets> {
   const loader = new GLTFLoader();
-  const [house, wall, door, window, floor, bed, pantry] = await Promise.all([
+  const [house, wall, door, window, floor, tile, painted, stair, bed, pantry, seat, table] = await Promise.all([
     parseAsset(loader, files.house, 'house'),
     parseAsset(loader, files.wall, 'wall'),
     parseAsset(loader, files.door, 'door'),
     parseAsset(loader, files.window, 'window'),
     parseAsset(loader, files.floor, 'floor'),
+    parseAsset(loader, files.tile, 'tile'),
+    parseAsset(loader, files.painted, 'painted'),
+    parseAsset(loader, files.stair, 'stair'),
     parseAsset(loader, files.bed, 'bed'),
     parseAsset(loader, files.pantry, 'pantry'),
+    parseAsset(loader, files.seat, 'seat'),
+    parseAsset(loader, files.table, 'table'),
   ]);
-  return { house, wall, door, window, floor, bed, pantry };
+  return { house, wall, door, window, floor, tile, painted, stair, bed, pantry, seat, table };
 }

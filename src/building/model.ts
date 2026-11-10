@@ -40,7 +40,23 @@ export interface Opening {
   sill: number;
 }
 
-export type FurnitureKind = 'bed' | 'food_storage';
+export type FurnitureKind = 'bed' | 'food_storage' | 'seat' | 'table';
+
+export type FloorFinish = 'oak' | 'tile' | 'painted';
+
+/** A straight run. Local +X is the climb, from the bottom of the first step. */
+export interface StairRun {
+  id: string;
+  /** Center of the footprint, in household-local meters. */
+  position: Vec2;
+  rotation: number;
+  width: number;
+  /** Horizontal length of the run. */
+  run: number;
+  /** Total rise. */
+  rise: number;
+  steps: number;
+}
 
 export interface FurniturePiece {
   id: string;
@@ -78,6 +94,9 @@ export interface HouseholdModel {
   walls: WallSegment[];
   openings: Opening[];
   furniture: FurniturePiece[];
+  stairs: StairRun[];
+  /** Finish for each derived room id. Missing rooms use oak planks. */
+  floorFinishes: Record<string, FloorFinish>;
   storage: Record<string, FoodStorageState>;
   beds: Record<string, BedState>;
 }
@@ -89,7 +108,18 @@ export interface BuildingIssue {
 
 export type BuildingResult<T> = { ok: true; value: T } | { ok: false; issues: BuildingIssue[] };
 
-export type BuildTool = 'walk' | 'wall' | 'door' | 'window' | 'furniture';
+export type BuildTool =
+  | 'walk'
+  | 'wall'
+  | 'floor'
+  | 'door'
+  | 'window'
+  | 'stairs'
+  | 'bed'
+  | 'seat'
+  | 'table'
+  | 'pantry'
+  | 'erase';
 
 export function issue(code: string, message: string): BuildingIssue {
   return { code, message };

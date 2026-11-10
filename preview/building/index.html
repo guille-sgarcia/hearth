@@ -52,17 +52,30 @@
       button:hover {
         background: #553826;
       }
+      button.active {
+        background: #355f7a;
+      }
     </style>
   </head>
   <body>
     <div id="hud">
       <p id="status"></p>
       <div id="tools">
+        <button type="button" data-tool="walk" class="active">Walk</button>
+        <button type="button" data-tool="wall">Wall</button>
+        <button type="button" data-tool="floor">Floor</button>
+        <button type="button" data-tool="door">Door</button>
+        <button type="button" data-tool="window">Window</button>
+        <button type="button" data-tool="stairs">Stairs</button>
+        <button type="button" data-tool="bed">Bed</button>
+        <button type="button" data-tool="seat">Seat</button>
+        <button type="button" data-tool="table">Table</button>
+        <button type="button" data-tool="pantry">Pantry</button>
+        <button type="button" data-tool="erase">Erase</button>
         <button type="button" data-act="store">Store food</button>
         <button type="button" data-act="take">Take food</button>
         <button type="button" data-act="sleep">Sleep</button>
         <button type="button" data-act="wake">Wake</button>
-        <button type="button" data-act="yard">Yard wall</button>
         <button type="button" data-act="use">Use nearby</button>
       </div>
     </div>

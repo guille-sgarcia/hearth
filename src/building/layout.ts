@@ -11,6 +11,8 @@ export function householdLayout(model: HouseholdModel) {
     openings: model.openings,
     rooms: deriveRooms(model).map((room) => ({ id: room.id, polygon: room.polygon })),
     furniture: model.furniture,
+    stairs: model.stairs,
+    floorFinishes: model.floorFinishes,
     storage: model.storage,
     beds: model.beds,
   };

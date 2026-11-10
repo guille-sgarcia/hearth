@@ -1,6 +1,26 @@
 import { sleepInBed, storeFood, takeFood, wakeFromBed } from './interact.ts';
-import type { BuildTool, BuildingResult, FurniturePiece, HouseholdModel, Opening, StoredFood, WallSegment } from './model.ts';
-import { tryAddFurniture, tryAddOpening, tryAddWall, tryRemoveFurniture, tryRemoveWall } from './validate.ts';
+import type {
+  BuildTool,
+  BuildingResult,
+  FloorFinish,
+  FurniturePiece,
+  HouseholdModel,
+  Opening,
+  StairRun,
+  StoredFood,
+  WallSegment,
+} from './model.ts';
+import {
+  tryAddFurniture,
+  tryAddOpening,
+  tryAddStair,
+  tryAddWall,
+  tryRemoveFurniture,
+  tryRemoveOpening,
+  tryRemoveStair,
+  tryRemoveWall,
+  trySetFloor,
+} from './validate.ts';
 
 /**
  * Edits one residence without leaving the city.
@@ -35,6 +55,30 @@ export class BuildingSession {
 
   addOpening(opening: Opening): BuildingResult<HouseholdModel> {
     const result = tryAddOpening(this.model, opening);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  removeOpening(openingId: string): BuildingResult<HouseholdModel> {
+    const result = tryRemoveOpening(this.model, openingId);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  addStair(stair: StairRun): BuildingResult<HouseholdModel> {
+    const result = tryAddStair(this.model, stair);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  removeStair(stairId: string): BuildingResult<HouseholdModel> {
+    const result = tryRemoveStair(this.model, stairId);
+    if (result.ok) this.model = result.value;
+    return result;
+  }
+
+  setFloor(roomId: string, finish: FloorFinish): BuildingResult<HouseholdModel> {
+    const result = trySetFloor(this.model, roomId, finish);
     if (result.ok) this.model = result.value;
     return result;
   }

@@ -5,9 +5,11 @@ import {
   issue,
   type BuildingIssue,
   type BuildingResult,
+  type FloorFinish,
   type FurniturePiece,
   type HouseholdModel,
   type Opening,
+  type StairRun,
   type Vec2,
   type WallSegment,
 } from './model.ts';
@@ -34,6 +36,7 @@ function idsOf(model: HouseholdModel): Set<string> {
   for (const wall of model.walls) ids.add(wall.id);
   for (const opening of model.openings) ids.add(opening.id);
   for (const piece of model.furniture) ids.add(piece.id);
+  for (const stair of model.stairs) ids.add(stair.id);
   return ids;
 }
 
@@ -141,7 +144,9 @@ function cornersOf(piece: FurniturePiece): Vec2[] {
 
 function furnitureIssues(model: HouseholdModel, piece: FurniturePiece): BuildingIssue[] | undefined {
   if (!piece.id.trim()) return [issue('furniture-id', 'Furniture needs an id')];
-  if (piece.kind !== 'bed' && piece.kind !== 'food_storage') return [issue('furniture-kind', `${piece.id} is not a known furnishing`)];
+  if (piece.kind !== 'bed' && piece.kind !== 'food_storage' && piece.kind !== 'seat' && piece.kind !== 'table') {
+    return [issue('furniture-kind', `${piece.id} is not a known furnishing`)];
+  }
   if (!finitePoint(piece.position) || !finite(piece.rotation)) return [issue('furniture-outside', `${piece.id} is not on the floor`)];
   if (piece.footprint.width < 0.4 || piece.footprint.depth < 0.4 || piece.footprint.width > 4 || piece.footprint.depth > 4) {
     return [issue('furniture-kind', `${piece.id} footprint is not a household piece`)];
@@ -165,6 +170,9 @@ function furnitureIssues(model: HouseholdModel, piece: FurniturePiece): Building
   }
   for (const other of model.furniture) {
     if (footprintsOverlap(piece, other)) return [issue('furniture-overlap', `${piece.id} overlaps ${other.id}`)];
+  }
+  for (const stair of model.stairs) {
+    if (footprintsOverlap(piece, stairPiece(stair))) return [issue('furniture-overlap', `${piece.id} overlaps ${stair.id}`)];
   }
   for (const opening of model.openings) {
     if (opening.kind !== 'door') continue;
@@ -216,11 +224,66 @@ export function tryAddFurniture(model: HouseholdModel, piece: FurniturePiece): B
     position: { ...piece.position },
     footprint: { ...piece.footprint },
   });
-  if (piece.kind === 'bed') {
-    next.beds[piece.id] = { occupantId: null, restPerMinute: 4 };
-  } else {
-    next.storage[piece.id] = { capacity: 12, items: [] };
+  if (piece.kind === 'bed') next.beds[piece.id] = { occupantId: null, restPerMinute: 4 };
+  if (piece.kind === 'food_storage') next.storage[piece.id] = { capacity: 12, items: [] };
+  return { ok: true, value: next };
+}
+
+const FLOOR_FINISHES = new Set<FloorFinish>(['oak', 'tile', 'painted']);
+
+export function trySetFloor(model: HouseholdModel, roomId: string, finish: FloorFinish): BuildingResult<HouseholdModel> {
+  if (!FLOOR_FINISHES.has(finish)) return fail('floor-finish', `${finish} is not a floor finish`);
+  const room = deriveRooms(model).find((item) => item.id === roomId);
+  if (!room) return fail('floor-room', `No room ${roomId}`);
+  const next = cloneModel(model);
+  next.floorFinishes[roomId] = finish;
+  return { ok: true, value: next };
+}
+
+function stairPiece(stair: StairRun): FurniturePiece {
+  return {
+    id: stair.id,
+    kind: 'seat',
+    position: stair.position,
+    rotation: stair.rotation,
+    footprint: { width: stair.run, depth: stair.width },
+  };
+}
+
+function stairIssues(model: HouseholdModel, stair: StairRun): BuildingIssue[] | undefined {
+  if (!stair.id.trim()) return [issue('stair-id', 'A stair needs an id')];
+  if (!finitePoint(stair.position) || !finite(stair.rotation)) return [issue('stair-outside', `${stair.id} is not on the floor`)];
+  if (stair.width < 0.7 || stair.width > 1.8 || stair.run < 1.2 || stair.run > 5 || stair.rise < 0.6 || stair.rise > 3.2) {
+    return [issue('stair-size', `${stair.id} is not a walkable run`)];
   }
+  if (!Number.isInteger(stair.steps) || stair.steps < 4 || stair.steps > 18) {
+    return [issue('stair-size', `${stair.id} needs a whole number of steps`)];
+  }
+  return furnitureIssues(model, stairPiece(stair))?.map((item) =>
+    item.code === 'furniture-kind' ? issue('stair-size', item.message) : item,
+  );
+}
+
+export function tryAddStair(model: HouseholdModel, stair: StairRun): BuildingResult<HouseholdModel> {
+  if (idsOf(model).has(stair.id)) return fail('duplicate-id', `${stair.id} is already in this house`);
+  const problem = stairIssues(model, stair);
+  if (problem) return { ok: false, issues: problem };
+  const next = cloneModel(model);
+  next.stairs.push({ ...stair, position: { ...stair.position } });
+  return { ok: true, value: next };
+}
+
+export function tryRemoveStair(model: HouseholdModel, stairId: string): BuildingResult<HouseholdModel> {
+  if (!model.stairs.some((stair) => stair.id === stairId)) return fail('not-found', `No stair ${stairId}`);
+  const next = cloneModel(model);
+  next.stairs = next.stairs.filter((stair) => stair.id !== stairId);
+  return { ok: true, value: next };
+}
+
+export function tryRemoveOpening(model: HouseholdModel, openingId: string): BuildingResult<HouseholdModel> {
+  if (!model.openings.some((opening) => opening.id === openingId)) return fail('not-found', `No opening ${openingId}`);
+  const next = cloneModel(model);
+  next.openings = next.openings.filter((opening) => opening.id !== openingId);
   return { ok: true, value: next };
 }
 

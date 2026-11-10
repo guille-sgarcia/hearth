@@ -12,6 +12,8 @@ function shell(): HouseholdModel {
     walls: [],
     openings: [],
     furniture: [],
+    stairs: [],
+    floorFinishes: {},
     storage: {},
     beds: {},
   };

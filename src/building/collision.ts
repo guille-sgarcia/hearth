@@ -1,5 +1,5 @@
 import { cityToLocal, wallFrame } from './geom.ts';
-import type { HouseholdModel, Opening, Vec2, WallSegment } from './model.ts';
+import type { HouseholdModel, Opening, StairRun, Vec2, WallSegment } from './model.ts';
 
 function blockedByWall(wall: WallSegment, openings: readonly Opening[], point: Vec2, radius: number): boolean {
   const frame = wallFrame(wall.a, wall.b);
@@ -15,11 +15,24 @@ function blockedByWall(wall: WallSegment, openings: readonly Opening[], point: V
   return true;
 }
 
-/** True when a city-space point intersects a wall. Door gaps stay walkable. Windows do not. */
+function blockedByStair(stair: StairRun, point: Vec2, radius: number): boolean {
+  const dx = point.x - stair.position.x;
+  const dz = point.z - stair.position.z;
+  const c = Math.cos(-stair.rotation);
+  const s = Math.sin(-stair.rotation);
+  const lx = dx * c + dz * s;
+  const lz = -dx * s + dz * c;
+  return Math.abs(lx) <= stair.run / 2 + radius && Math.abs(lz) <= stair.width / 2 + radius;
+}
+
+/** True when a city-space point intersects a wall or a stair. Door gaps stay walkable. Windows do not. */
 export function pointBlockedInCity(model: HouseholdModel, point: Vec2, radius: number): boolean {
   const local = cityToLocal(model.cityAnchor, point);
   for (const wall of model.walls) {
     if (blockedByWall(wall, model.openings, local, radius)) return true;
+  }
+  for (const stair of model.stairs) {
+    if (blockedByStair(stair, local, radius)) return true;
   }
   return false;
 }

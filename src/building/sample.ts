@@ -1,6 +1,8 @@
+import { centroid } from './geom.ts';
 import { storeFood } from './interact.ts';
 import { cloneModel, type HouseholdModel, type Opening, type WallSegment } from './model.ts';
-import { tryAddFurniture, tryAddOpening, tryAddWall } from './validate.ts';
+import { deriveRooms } from './rooms.ts';
+import { tryAddFurniture, tryAddOpening, tryAddStair, tryAddWall } from './validate.ts';
 
 /**
  * The Ellison house on Cinder Lane, at the residence already on the city plane
@@ -30,6 +32,8 @@ export function createHousehold(id: string, residencePlaceId: string): Household
     walls: [],
     openings: [],
     furniture: [],
+    stairs: [],
+    floorFinishes: {},
     storage: {},
     beds: {},
   };
@@ -85,6 +89,42 @@ export function sampleHousehold(): HouseholdModel {
   );
   model = must(storeFood(model, 'pantry', { id: 'loaf', name: 'Oat loaf', portions: 4 }), 'loaf');
   model = must(storeFood(model, 'pantry', { id: 'apples', name: 'Orchard apples', portions: 3 }), 'apples');
+  model = must(
+    tryAddFurniture(model, {
+      id: 'kitchen-table',
+      kind: 'table',
+      position: { x: 1.4, z: -1.7 },
+      rotation: 0,
+      footprint: { width: 1.1, depth: 0.7 },
+    }),
+    'table',
+  );
+  model = must(
+    tryAddFurniture(model, {
+      id: 'bedroom-seat',
+      kind: 'seat',
+      position: { x: -2.45, z: 2.35 },
+      rotation: 0,
+      footprint: { width: 0.48, depth: 0.48 },
+    }),
+    'seat',
+  );
+  model = must(
+    tryAddStair(model, {
+      id: 'hall-stair',
+      position: { x: 2.15, z: 1.55 },
+      rotation: 0,
+      width: 0.9,
+      run: 2.2,
+      rise: 1.6,
+      steps: 8,
+    }),
+    'stair',
+  );
+  for (const room of deriveRooms(model)) {
+    const center = centroid(room.polygon);
+    model.floorFinishes[room.id] = center.x > 4.1 ? 'tile' : center.z > 0.2 ? 'oak' : 'painted';
+  }
   return model;
 }
 
