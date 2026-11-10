@@ -20,11 +20,18 @@ export type Rig = {
 
 const HAIR = ["crop", "bob", "waves", "tie"] as const;
 
+/** Shoe soles in person.glb sit this far above the person root. */
+const SOLE = 0.035;
+
 export function surfaceY(x: number, z: number): number {
   if (insideClosedHouse(x, z)) return 0.34;
   const cafe = structureById("cinder-green");
   if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) return 0.2;
-  return 0.02;
+  return 0;
+}
+
+function plant(surface: number): number {
+  return surface - SOLE;
 }
 
 export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
@@ -88,7 +95,7 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
     blinkHold: 0,
     prevX: agent.x,
     prevZ: agent.z,
-    visualY: surfaceY(agent.x, agent.z),
+    visualY: plant(surfaceY(agent.x, agent.z)),
   };
 }
 
@@ -188,7 +195,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   let x = agent.x;
   let z = agent.z;
-  let y = surfaceY(agent.x, agent.z);
+  let y = plant(surfaceY(agent.x, agent.z));
   let lie = 0;
   const bedSit = Boolean(sitting && using?.kind === "bed");
   if (bedSit && using) {
@@ -197,12 +204,12 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const footLen = Math.hypot(footX, footZ) || 1;
     x = using.x + (footX / footLen) * 0.5;
     z = using.z + (footZ / footLen) * 0.5;
-    y = surfaceY(using.x, using.z);
+    y = plant(surfaceY(using.x, using.z));
   } else if ((sleeping || sitting) && using) {
     const blend = sleeping ? 0.82 : 0.4;
     x = agent.x + (using.x - agent.x) * blend;
     z = agent.z + (using.z - agent.z) * blend;
-    y = surfaceY(using.x, using.z) + (sleeping ? 0.46 : 0.02);
+    y = plant(surfaceY(using.x, using.z)) + (sleeping ? 0.46 : 0.02);
     if (sleeping) lie = -1.15;
   }
   rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
