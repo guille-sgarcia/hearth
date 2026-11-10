@@ -563,6 +563,7 @@ def build_person() -> None:
     def garment(bm, style):
         put_cone(bm, 0.158, 0.14, 0.3, (0, -0.012, 0.11), 22)
         put_cone(bm, 0.172, 0.172, 0.024, (0, -0.012, -0.035), 22)
+        put_box(bm, 0.3, 0.14, 0.045, (0, -0.02, 0.24))
         put_box(bm, 0.022, 0.02, 0.24, (0, -0.158, 0.11))
         put_box(bm, 0.014, 0.012, 0.26, (-0.138, 0.0, 0.11))
         put_box(bm, 0.014, 0.012, 0.26, (0.138, 0.0, 0.11))
@@ -767,7 +768,7 @@ def build_person() -> None:
     def hair_shape(bm, kind):
         # One smooth volume with a side part. No cones.
         drop = {"crop": 0.0, "bob": 0.08, "waves": 0.16, "tie": 0.015}[kind]
-        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=16, radius=0.156)
+        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=16, radius=0.17)
         bmesh.ops.translate(bm, vec=(0.012, 0.012, 0.042), verts=bm.verts)
         hidden = [
             v

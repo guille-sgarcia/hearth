@@ -49,14 +49,14 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.82;
+  renderer.toneMappingExposure = 0.92;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.28;
+  scene.environmentIntensity = 0.4;
   scene.fog = new THREE.Fog("#d5e4f2", 48, 120);
 
   const sky = new THREE.ShaderMaterial({
@@ -114,7 +114,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       if (kind === "wall" && Number(obj.userData.hearth_exterior) === 1) solids.push(mesh);
     }
     if (kind === "wall") walls.push(obj);
-    if (kind === "roof") roofs.push(obj);
+    if (kind === "roof" || kind === "ceiling") roofs.push(obj);
     if (kind === "door") doors.push(obj);
     if (kind === "chunk") {
       const id = String(obj.userData.hearth_chunk ?? "");
@@ -151,7 +151,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   sun.target.position.set(0, 0, 4);
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight("#c5ddf5", "#c4b39a", 0.32);
+  const hemi = new THREE.HemisphereLight("#d5e8f8", "#d2c2a8", 0.42);
   scene.add(hemi);
   const fill = new THREE.DirectionalLight("#ffe0c2", 0.16);
   fill.position.set(-12, 8, 6);
@@ -199,7 +199,10 @@ export function updateView(view: View, world: World, dt: number): void {
     const dot = facing.x * (_cam.x - _pos.x) + facing.z * (_cam.z - _pos.z);
     wall.visible = dot < 0.25;
   }
-  for (const roof of view.roofs) roof.visible = true;
+  for (const roof of view.roofs) {
+    const structure = String(roof.userData.hearth_structure ?? "");
+    roof.visible = !(inside && structure === inside.id);
+  }
   for (const door of view.doors) {
     const structure = String(door.userData.hearth_structure ?? "");
     door.getWorldPosition(_pos);
