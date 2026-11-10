@@ -1,0 +1,464 @@
+/**
+ * Cinder Lane is one continuous neighborhood. Houses, the street, and
+ * Cinder Green share a coordinate space. There is no lot-loading boundary.
+ * The simulation uses these rectangles for collision, streaming, and
+ * object use-points. Visible meshes are Blender sources in art/blender,
+ * built to these same coordinates and exported to public/models.
+ */
+
+export const CELL = 0.5;
+
+export const BOUNDS = { minX: -42, maxX: 46, minZ: -18, maxZ: 30 };
+
+export type Aabb = { minX: number; minZ: number; maxX: number; maxZ: number };
+
+export type ChunkKind = "house" | "street" | "public";
+
+export type Chunk = {
+  id: string;
+  name: string;
+  kind: ChunkKind;
+  bounds: Aabb;
+};
+
+export type Facing = "n" | "s" | "e" | "w";
+
+export type Wall = {
+  structureId: string;
+  x: number;
+  z: number;
+  sx: number;
+  sz: number;
+  h: number;
+  facing: Facing;
+  exterior: boolean;
+  surface: "plaster" | "hedge";
+  window: boolean;
+};
+
+export type StructureKind = "house" | "pavilion";
+
+export type Structure = {
+  id: string;
+  chunkId: string;
+  name: string;
+  kind: StructureKind;
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+  plaster: string;
+  roof: string;
+  door: string;
+  trim: string;
+  floor: string;
+  doorX: number | null;
+};
+
+export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard";
+
+export type PropTemplate = {
+  id: string;
+  kind: ObjectKind;
+  chunkId: string;
+  label: string;
+  x: number;
+  z: number;
+  yaw: number;
+  useX: number;
+  useZ: number;
+  block: { sx: number; sz: number } | null;
+  servings: number | null;
+};
+
+const THICK = 0.22;
+
+function alongX(
+  structureId: string,
+  z: number,
+  x0: number,
+  x1: number,
+  gap: [number, number] | null,
+  facing: Facing,
+  exterior: boolean,
+  surface: Wall["surface"],
+  window: boolean,
+  h = 2.7,
+): Wall[] {
+  const spans: [number, number][] = gap ? [
+    [x0, gap[0]],
+    [gap[1], x1],
+  ] : [[x0, x1]];
+  const walls: Wall[] = [];
+  for (const [a, b] of spans) {
+    if (b - a < 0.25) continue;
+    walls.push({
+      structureId,
+      x: (a + b) / 2,
+      z,
+      sx: b - a,
+      sz: THICK,
+      h,
+      facing,
+      exterior,
+      surface,
+      window: window && b - a > 2.2,
+    });
+  }
+  return walls;
+}
+
+function alongZ(
+  structureId: string,
+  x: number,
+  z0: number,
+  z1: number,
+  gap: [number, number] | null,
+  facing: Facing,
+  exterior: boolean,
+  surface: Wall["surface"],
+  window: boolean,
+  h = 2.7,
+): Wall[] {
+  const spans: [number, number][] = gap ? [
+    [z0, gap[0]],
+    [gap[1], z1],
+  ] : [[z0, z1]];
+  const walls: Wall[] = [];
+  for (const [a, b] of spans) {
+    if (b - a < 0.25) continue;
+    walls.push({
+      structureId,
+      x,
+      z: (a + b) / 2,
+      sx: THICK,
+      sz: b - a,
+      h,
+      facing,
+      exterior,
+      surface,
+      window: window && b - a > 2.2,
+    });
+  }
+  return walls;
+}
+
+export const CHUNKS: Chunk[] = [
+  { id: "cinder-street", name: "Cinder Lane", kind: "street", bounds: { minX: -40, minZ: -12, maxX: 42, maxZ: 2.7 } },
+  { id: "ash-house", name: "Ash House", kind: "house", bounds: { minX: 2.4, minZ: 1.6, maxX: 17.6, maxZ: 15.2 } },
+  { id: "birch-house", name: "Birch House", kind: "house", bounds: { minX: -19.6, minZ: 1.6, maxX: -5.4, maxZ: 14.2 } },
+  { id: "cedar-house", name: "Cedar House", kind: "house", bounds: { minX: -35.6, minZ: 2.4, maxX: -22.4, maxZ: 14.2 } },
+  { id: "cinder-green", name: "Cinder Green", kind: "public", bounds: { minX: 18, minZ: 2, maxX: 40, maxZ: 22 } },
+];
+
+export const STRUCTURES: Structure[] = [
+  {
+    id: "ash-house",
+    chunkId: "ash-house",
+    name: "Ash House",
+    kind: "house",
+    minX: 4,
+    minZ: 3,
+    maxX: 16,
+    maxZ: 13,
+    plaster: "#e4d0bc",
+    roof: "#a24b38",
+    door: "#2f5c49",
+    trim: "#f4efe6",
+    floor: "#b8885c",
+    doorX: 10,
+  },
+  {
+    id: "birch-house",
+    chunkId: "birch-house",
+    name: "Birch House",
+    kind: "house",
+    minX: -18,
+    minZ: 3,
+    maxX: -7,
+    maxZ: 12,
+    plaster: "#d5ddd0",
+    roof: "#3c4454",
+    door: "#8a4630",
+    trim: "#f6f3ec",
+    floor: "#c4a27a",
+    doorX: -12.5,
+  },
+  {
+    id: "cedar-house",
+    chunkId: "cedar-house",
+    name: "Cedar House",
+    kind: "house",
+    minX: -34,
+    minZ: 4,
+    maxX: -24,
+    maxZ: 12,
+    plaster: "#f0e4d2",
+    roof: "#6a4632",
+    door: "#2c486c",
+    trim: "#f7f1e6",
+    floor: "#c9a56e",
+    doorX: -29,
+  },
+  {
+    id: "cinder-green",
+    chunkId: "cinder-green",
+    name: "Cinder Green",
+    kind: "pavilion",
+    minX: 20,
+    minZ: 6,
+    maxX: 31,
+    maxZ: 15,
+    plaster: "#f3e6d4",
+    roof: "#e07a5f",
+    door: "#5c3a32",
+    trim: "#f8f1e6",
+    floor: "#d8c4a4",
+    doorX: null,
+  },
+];
+
+function houseWalls(s: Structure, doorX: number, inner: Wall[] = []): Wall[] {
+  const door: [number, number] = [doorX - 1.05, doorX + 1.05];
+  return [
+    ...alongX(s.id, s.minZ, s.minX, s.maxX, door, "s", true, "plaster", true),
+    ...alongX(s.id, s.maxZ, s.minX, s.maxX, null, "n", true, "plaster", true),
+    ...alongZ(s.id, s.minX, s.minZ, s.maxZ, null, "w", true, "plaster", true),
+    ...alongZ(s.id, s.maxX, s.minZ, s.maxZ, null, "e", true, "plaster", true),
+    ...alongX(s.id, s.minZ - 0.7, s.minX, s.maxX, [doorX - 1.25, doorX + 1.25], "s", true, "hedge", false, 0.82),
+    ...inner,
+  ];
+}
+
+const ash = STRUCTURES[0];
+const birch = STRUCTURES[1];
+const cedar = STRUCTURES[2];
+const cafe = STRUCTURES[3];
+
+export const WALLS: Wall[] = [
+  ...houseWalls(ash, 10, [
+    ...alongX("ash-house", 8.15, ash.minX, ash.maxX, [9.0, 11.0], "n", false, "plaster", false),
+    ...alongZ("ash-house", 9.05, ash.minZ, 8.15, [4.85, 6.85], "e", false, "plaster", false),
+  ]),
+  ...houseWalls(birch, -12.5, [
+    ...alongX("birch-house", 8.0, birch.minX, birch.maxX, [-13.5, -11.5], "n", false, "plaster", false),
+  ]),
+  ...houseWalls(cedar, -29, []),
+  ...alongX(cafe.id, cafe.maxZ, cafe.minX, cafe.maxX, null, "n", true, "plaster", true, 2.55),
+  ...alongZ(cafe.id, cafe.minX, cafe.minZ, cafe.maxZ, null, "w", true, "plaster", true, 2.55),
+  ...alongZ(cafe.id, cafe.maxX, cafe.minZ, cafe.maxZ, null, "e", true, "plaster", true, 2.55),
+];
+
+export const PROP_TEMPLATES: PropTemplate[] = [
+  {
+    id: "ash-fridge",
+    kind: "fridge",
+    chunkId: "ash-house",
+    label: "Ash larder",
+    x: 5.15,
+    z: 4.15,
+    yaw: 0,
+    useX: 6.55,
+    useZ: 4.15,
+    block: { sx: 0.78, sz: 0.7 },
+    servings: 10,
+  },
+  {
+    id: "ash-bed",
+    kind: "bed",
+    chunkId: "ash-house",
+    label: "Ash bed",
+    x: 13.55,
+    z: 4.55,
+    yaw: 0,
+    useX: 13.55,
+    useZ: 6.35,
+    block: { sx: 1.15, sz: 1.85 },
+    servings: null,
+  },
+  {
+    id: "ash-desk",
+    kind: "desk",
+    chunkId: "ash-house",
+    label: "Writing desk",
+    x: 14.55,
+    z: 7.15,
+    yaw: Math.PI,
+    useX: 13.15,
+    useZ: 7.15,
+    block: { sx: 1.05, sz: 0.58 },
+    servings: null,
+  },
+  {
+    id: "ash-sofa",
+    kind: "sofa",
+    chunkId: "ash-house",
+    label: "Lounge",
+    x: 7.1,
+    z: 11.35,
+    yaw: Math.PI,
+    useX: 7.1,
+    useZ: 10.05,
+    block: { sx: 1.7, sz: 0.72 },
+    servings: null,
+  },
+  {
+    id: "birch-bed",
+    kind: "bed",
+    chunkId: "birch-house",
+    label: "Birch bed",
+    x: -10.2,
+    z: 10.15,
+    yaw: 0,
+    useX: -12.15,
+    useZ: 10.15,
+    block: { sx: 1.9, sz: 1.15 },
+    servings: null,
+  },
+  {
+    id: "birch-cupboard",
+    kind: "cupboard",
+    chunkId: "birch-house",
+    label: "Birch cupboard",
+    x: -16.35,
+    z: 4.35,
+    yaw: 0,
+    useX: -14.7,
+    useZ: 4.35,
+    block: { sx: 0.7, sz: 0.55 },
+    servings: 8,
+  },
+  {
+    id: "cedar-bench",
+    kind: "bench",
+    chunkId: "cedar-house",
+    label: "Cedar bench",
+    x: -29,
+    z: 8.3,
+    yaw: 0,
+    useX: -29,
+    useZ: 6.85,
+    block: { sx: 1.25, sz: 0.48 },
+    servings: null,
+  },
+  {
+    id: "cedar-cupboard",
+    kind: "cupboard",
+    chunkId: "cedar-house",
+    label: "Cedar cupboard",
+    x: -32.2,
+    z: 5.35,
+    yaw: 0,
+    useX: -30.6,
+    useZ: 5.35,
+    block: { sx: 0.7, sz: 0.55 },
+    servings: 6,
+  },
+  {
+    id: "green-counter",
+    kind: "counter",
+    chunkId: "cinder-green",
+    label: "Cafe counter",
+    x: 25.6,
+    z: 12.7,
+    yaw: 0,
+    useX: 25.6,
+    useZ: 11.15,
+    block: { sx: 2.2, sz: 0.62 },
+    servings: null,
+  },
+  {
+    id: "green-bench",
+    kind: "bench",
+    chunkId: "cinder-green",
+    label: "Park bench",
+    x: 22.4,
+    z: 4.15,
+    yaw: 0,
+    useX: 22.4,
+    useZ: 3.15,
+    block: { sx: 1.3, sz: 0.48 },
+    servings: null,
+  },
+];
+
+/** Trunks only. Canopies are visual. Kept off doorways and the lane. */
+export const TREES: { x: number; z: number; scale: number }[] = [
+  { x: 1.6, z: 8.2, scale: 1.05 },
+  { x: 18.4, z: 10.2, scale: 1.15 },
+  { x: -21.4, z: 6.4, scale: 0.95 },
+  { x: -21.2, z: 12.4, scale: 1.2 },
+  { x: 34.2, z: 9.2, scale: 1.25 },
+  { x: 29.5, z: 18.4, scale: 1.05 },
+  { x: 37.2, z: 16.2, scale: 0.9 },
+  { x: -8.5, z: -14.2, scale: 1.15 },
+  { x: 16.5, z: -14.6, scale: 1.2 },
+  { x: -28, z: -13.6, scale: 1 },
+];
+
+export const LAMPS: { x: number; z: number }[] = [
+  { x: -26, z: -4.6 },
+  { x: -8, z: -4.6 },
+  { x: 6, z: -4.6 },
+  { x: 20, z: -4.6 },
+  { x: 34, z: -4.6 },
+];
+
+export const PLAY_STREAM_RADIUS = 70;
+export const PLAY_STREAM_MARGIN = 12;
+
+export function structureById(id: string): Structure | undefined {
+  return STRUCTURES.find((s) => s.id === id);
+}
+
+export function chunkById(id: string): Chunk | undefined {
+  return CHUNKS.find((c) => c.id === id);
+}
+
+export function distanceToAabb(x: number, z: number, box: Aabb): number {
+  const dx = x < box.minX ? box.minX - x : x > box.maxX ? x - box.maxX : 0;
+  const dz = z < box.minZ ? box.minZ - z : z > box.maxZ ? z - box.maxZ : 0;
+  return Math.hypot(dx, dz);
+}
+
+export function chunkContaining(x: number, z: number): Chunk | null {
+  let best: Chunk | null = null;
+  let bestArea = Infinity;
+  for (const chunk of CHUNKS) {
+    const b = chunk.bounds;
+    if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+      const area = (b.maxX - b.minX) * (b.maxZ - b.minZ);
+      if (area < bestArea) {
+        best = chunk;
+        bestArea = area;
+      }
+    }
+  }
+  return best;
+}
+
+export function insideClosedHouse(x: number, z: number): Structure | null {
+  for (const s of STRUCTURES) {
+    if (s.kind !== "house") continue;
+    if (x > s.minX + 0.2 && x < s.maxX - 0.2 && z > s.minZ + 0.28 && z < s.maxZ - 0.2) return s;
+  }
+  return null;
+}
+
+export function pointBlocked(x: number, z: number): boolean {
+  if (x < BOUNDS.minX || x >= BOUNDS.maxX || z < BOUNDS.minZ || z >= BOUNDS.maxZ) return true;
+  for (const w of WALLS) {
+    if (Math.abs(x - w.x) <= w.sx / 2 && Math.abs(z - w.z) <= w.sz / 2) return true;
+  }
+  for (const p of PROP_TEMPLATES) {
+    if (!p.block) continue;
+    if (Math.abs(x - p.x) <= p.block.sx / 2 && Math.abs(z - p.z) <= p.block.sz / 2) return true;
+  }
+  for (const tree of TREES) {
+    if (Math.hypot(x - tree.x, z - tree.z) < 0.32) return true;
+  }
+  for (const lamp of LAMPS) {
+    if (Math.hypot(x - lamp.x, z - lamp.z) < 0.18) return true;
+  }
+  return false;
+}

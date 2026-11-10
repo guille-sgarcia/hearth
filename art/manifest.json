@@ -1,0 +1,12 @@
+{
+  "status": "placeholder",
+  "note": "Every mesh listed here is a temporary Blender stand-in. The art path is the .blend source exported to glTF. These are not final sculpts.",
+  "files": [
+    "art/blender/characters/person.blend",
+    "art/blender/furniture/furniture.blend",
+    "art/blender/city/cinder-lane.blend",
+    "public/models/person.glb",
+    "public/models/furniture.glb",
+    "public/models/cinder-lane.glb"
+  ]
+}
