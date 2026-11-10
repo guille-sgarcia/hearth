@@ -18,10 +18,10 @@ import {
 import type { FeelingDelta } from './constants.ts'
 import { CityRelationshipError } from './errors.ts'
 import { orderedPair } from './compatibility.ts'
-import { romanticWith } from './romance.ts'
+import { JEALOUSY_TRUST_LOSS, marriedWith, romanticWith } from './romance.ts'
 import { nudge, round2 } from './num.ts'
 import { assertMinute } from './check.ts'
-import type { Bond, CityRelationships, Interaction, InteractionResult, SharedMemory } from './types.ts'
+import type { Bond, CityRelationships, Interaction, InteractionResult, Place, SharedMemory } from './types.ts'
 
 /**
  * Record a meeting where both people already are.
@@ -66,7 +66,7 @@ export function applyInteraction(city: CityRelationships, interaction: Interacti
     throw new CityRelationshipError('time-rewind', `${actorId} and ${targetId} already met at sim second ${fromBond.lastSimSeconds}`)
   }
 
-  const resolved = resolveFeelings(kind, next, actorId, targetId, toBond)
+  const resolved = resolveFeelings(kind, next, actorId, targetId, toBond, place)
   writeBond(next, applyDelta(fromBond, resolved.actor, simSeconds, placeId))
   writeBond(next, applyDelta(toBond, resolved.target, simSeconds, placeId))
   if (resolved.compatibility) {
@@ -89,6 +89,9 @@ export function applyInteraction(city: CityRelationships, interaction: Interacti
     intensity: resolved.intensity,
     note: resolved.note,
   })
+  if (kind === 'romance' && resolved.valence > 0) {
+    witnessJealousy(next, actorId, targetId, place, simSeconds)
+  }
 
   return {
     city: next,
@@ -141,6 +144,7 @@ function resolveFeelings(
   actorId: string,
   targetId: string,
   targetBond: Bond,
+  place: Place,
 ): {
   actor: FeelingDelta
   target: FeelingDelta
@@ -150,8 +154,78 @@ function resolveFeelings(
   note: string
 } {
   if (kind === 'romance') return resolveRomance(targetBond)
+  if (kind === 'marry') return resolveMarriage(city, actorId, targetId, place)
   if (kind === 'breakup') return resolveBreakup(city, actorId, targetId)
+  if (kind === 'jealousy') {
+    throw new CityRelationshipError('jealousy', 'Jealousy follows a romance that happens in front of a partner. It is not something you start.')
+  }
   return resolveRule(kind, targetBond)
+}
+
+/** A wedding is at a home. Both people move into that household. */
+function resolveMarriage(
+  city: CityRelationships,
+  actorId: string,
+  targetId: string,
+  place: Place,
+): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  valence: number
+  intensity: number
+  note: string
+} {
+  if (!romanticWith(city, actorId, targetId)) {
+    throw new CityRelationshipError('not-romantic', `${actorId} and ${targetId} are not romantic, so there is no one to marry`)
+  }
+  if (place.kind !== 'residence' || place.householdId === undefined) {
+    throw new CityRelationshipError('invalid-place', `A marriage has to happen at a home, not at ${place.id}`)
+  }
+  const householdId = place.householdId
+  requirePerson(city, actorId).householdId = householdId
+  requirePerson(city, targetId).householdId = householdId
+  return {
+    actor: { affection: 8, trust: 10, familiarity: 6 },
+    target: { affection: 8, trust: 10, familiarity: 6 },
+    valence: 0.9,
+    intensity: 70,
+    note: 'Married',
+  }
+}
+
+/**
+ * Someone already partnered is in the room. Their trust in that partner drops.
+ * The seat they shared is refused later, from this memory.
+ */
+function witnessJealousy(
+  city: CityRelationships,
+  actorId: string,
+  targetId: string,
+  place: Place,
+  simSeconds: number,
+): void {
+  const present = city.people.filter(
+    (person) => person.placeId === place.id && person.id !== actorId && person.id !== targetId,
+  )
+  for (const witness of present) {
+    for (const partnerId of [actorId, targetId]) {
+      if (!romanticWith(city, witness.id, partnerId) && !marriedWith(city, witness.id, partnerId)) continue
+      const bond = findBond(city, witness.id, partnerId)
+      if (!bond) continue
+      bond.trust = nudge(bond.trust, -JEALOUSY_TRUST_LOSS)
+      remember(city, {
+        actorId: witness.id,
+        targetId: partnerId,
+        placeId: place.id,
+        placeName: place.name,
+        kind: 'jealousy',
+        simSeconds,
+        valence: -0.5,
+        intensity: 36,
+        note: 'Jealous of a romance',
+      })
+    }
+  }
 }
 
 /** A welcome romance needs warmth already. A cold confession does not start one. */
