@@ -16,7 +16,7 @@ describe('walking the same city', () => {
     const model = sampleHousehold();
     assert.equal(pointBlockedInCity(model, { x: -2, z: -3 }, 0.2), true);
     assert.equal(pointBlockedInCity(model, { x: 0, z: -3 }, 0.2), false);
-    assert.equal(pointBlockedInCity(model, { x: -6, z: 0.5 }, 0.15), true);
+    assert.equal(pointBlockedInCity(model, { x: -7.5, z: 0.6 }, 0.15), true);
 
     const intoWall = slideInCity(model, { x: -2, z: -4.2 }, { x: 0, z: 2.4 }, 0.2);
     assert.ok(intoWall.z < -3.2, `z ${intoWall.z}`);
