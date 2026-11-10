@@ -22,6 +22,8 @@ npm run life
 
 `npm test` lists each file on the command line so the script does not depend on shell globbing. `npm run life` serves the lane preview at http://127.0.0.1:4177/life/ . Mira sleeps, Jonah eats, Ada works the morning shift, and Bo walks over to Birch House. Add `?seconds=40` to open on that moment.
 
+`runDay` plays the same rooms and streets from midnight to the next midnight. Needs and schedules choose the stops: breakfast at the Ash pantry, a shift at the workshop, lunch or supper at the market counter, a visit to the Birch parlor, and sleep in the Ash bedroom. The lane preview is unchanged.
+
 ## What a caller does
 
 ```ts
@@ -41,7 +43,7 @@ const { state, events } = advanceMind(mind, simSecond, elapsedSeconds, {
 
 On this Linux x64 host, Node v22.23.4:
 
-- `npm test`: 36 tests passed
+- `npm test`: 41 tests passed
 - `npm run check`: `tsc --noEmit` passed
 - The lane test walks four people through doorways until they are sleeping, eating, working, and visiting
 - Two people, one simulated hour: 28.7 ms
