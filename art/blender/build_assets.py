@@ -352,6 +352,59 @@ def put_sphere(bm, radius: float, loc: tuple[float, float, float], u: int = 16, 
     return res["verts"]
 
 
+def put_ellipsoid(bm, rx: float, ry: float, rz: float, loc: tuple[float, float, float], u: int = 16, v: int = 12):
+    res = bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=1.0)
+    bmesh.ops.scale(bm, vec=(rx, ry, rz), verts=res["verts"])
+    bmesh.ops.translate(bm, vec=loc, verts=res["verts"])
+    return res["verts"]
+
+
+def put_capsule(bm, radius: float, start, end, segments: int = 12, tip: float | None = None):
+    """Rounded shaft from start to end. tip is the radius at end; the shaft tapers."""
+    start_v = mathutils.Vector(start)
+    end_v = mathutils.Vector(end)
+    delta = end_v - start_v
+    length = delta.length
+    tip_r = radius if tip is None else tip
+    if length < 1e-6:
+        return put_sphere(bm, radius, tuple(start_v), segments, 8)
+    res = bmesh.ops.create_cone(
+        bm,
+        cap_ends=True,
+        cap_tris=False,
+        segments=segments,
+        radius1=radius,
+        radius2=tip_r,
+        depth=length,
+    )
+    quat = delta.normalized().to_track_quat("Z", "Y")
+    bmesh.ops.rotate(bm, verts=res["verts"], cent=mathutils.Vector((0.0, 0.0, 0.0)), matrix=quat.to_matrix())
+    bmesh.ops.translate(bm, vec=(start_v + end_v) * 0.5, verts=res["verts"])
+    put_sphere(bm, radius, tuple(start_v), segments, 8)
+    put_sphere(bm, tip_r, tuple(end_v), segments, 8)
+    return res["verts"]
+
+
+def fuse(obj: bpy.types.Object, voxel: float) -> None:
+    """Join overlapping volumes into one smooth shell. Local transform stays put."""
+    view = bpy.context.view_layer
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    view.objects.active = obj
+    mod = obj.modifiers.new("fuse", "REMESH")
+    mod.mode = "VOXEL"
+    mod.voxel_size = voxel
+    mod.use_smooth_shade = True
+    try:
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    except Exception as error:
+        print("fuse skipped", obj.name, error)
+        if mod.name in obj.modifiers:
+            obj.modifiers.remove(mod)
+        return
+    smooth(obj.data)
+
+
 def safe_bevel(bm, radius: float) -> None:
     if radius <= 0 or not bm.edges:
         return
@@ -491,6 +544,94 @@ def sculpt_head(bm) -> None:
     bmesh.ops.scale(bm, vec=(0.132, 0.132, 0.132), verts=list(bm.verts))
 
 
+def sculpt_torso(bm) -> None:
+    """Ribcage under the shirt. Wider shoulders, a forward chest, a narrower waist. Faces -Y."""
+    put_ellipsoid(bm, 0.118, 0.072, 0.100, (0.0, -0.004, 0.01), 24, 16)
+    put_ellipsoid(bm, 0.148, 0.060, 0.036, (0.0, -0.002, 0.082), 20, 12)
+    put_ellipsoid(bm, 0.050, 0.042, 0.042, (-0.175, -0.004, 0.100), 14, 10)
+    put_ellipsoid(bm, 0.050, 0.042, 0.042, (0.175, -0.004, 0.100), 14, 10)
+    put_ellipsoid(bm, 0.058, 0.036, 0.044, (0.0, -0.046, 0.018), 14, 10)
+    put_ellipsoid(bm, 0.084, 0.058, 0.046, (0.0, 0.002, -0.072), 16, 12)
+
+
+def sculpt_neck(bm) -> None:
+    """Neck that widens into the trapezius and tucks up under the jaw."""
+    put_ellipsoid(bm, 0.052, 0.048, 0.078, (0.0, -0.002, 0.018), 16, 12)
+    put_ellipsoid(bm, 0.086, 0.054, 0.032, (0.0, 0.006, -0.042), 14, 10)
+
+
+def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.0, bulge_at: float = 0.5) -> None:
+    """Tapered limb. The shaft keeps its radius through the joint; a short hemisphere closes each end."""
+    segments = 18
+    shaft_rings = 10
+    cap_rings = 4
+    half = length * 0.5
+
+    def radius_at(t: float) -> float:
+        radius = r_bot + (r_top - r_bot) * t
+        return radius + bulge * math.exp(-((t - bulge_at) ** 2) / 0.02)
+
+    def ring(z: float, radius: float):
+        row = []
+        for j in range(segments):
+            angle = j / segments * math.tau
+            row.append(bm.verts.new((math.cos(angle) * radius, math.sin(angle) * radius * 0.9, z)))
+        return row
+
+    rows = []
+    bottom = bm.verts.new((0.0, 0.0, -half - r_bot))
+    for i in range(1, cap_rings):
+        angle = (i / cap_rings) * math.pi * 0.5
+        rows.append(ring(-half - r_bot * math.cos(angle), r_bot * math.sin(angle)))
+    for i in range(shaft_rings + 1):
+        t = i / shaft_rings
+        rows.append(ring(-half + length * t, radius_at(t)))
+    for i in range(1, cap_rings):
+        angle = (i / cap_rings) * math.pi * 0.5
+        rows.append(ring(half + r_top * math.sin(angle), r_top * math.cos(angle)))
+    top = bm.verts.new((0.0, 0.0, half + r_top))
+    for i in range(len(rows) - 1):
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            bm.faces.new((rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j]))
+    for j in range(segments):
+        j2 = (j + 1) % segments
+        bm.faces.new((bottom, rows[0][j2], rows[0][j]))
+        bm.faces.new((top, rows[-1][j], rows[-1][j2]))
+
+
+def build_hand(bm, sign: float) -> None:
+    """Original hand for a follow camera near six meters.
+
+    Public practice for this distance is a rounded palm, fingers that stay
+    thick and nearly parallel with a real gap, and a short thumb on the
+    lateral edge near 45 degrees. A spread fan reads as spikes. A thumb
+    buried in the palm reads as a mitten.
+    """
+    side = 1.0 if sign >= 0 else -1.0
+    put_ellipsoid(bm, 0.020, 0.016, 0.014, (0.0, 0.0, -0.008), 12, 8)
+    put_ellipsoid(bm, 0.040, 0.016, 0.026, (0.0, -0.001, -0.036), 16, 12)
+    put_ellipsoid(bm, 0.026, 0.009, 0.010, (0.0, 0.010, -0.050), 12, 8)
+    put_ellipsoid(bm, 0.016, 0.010, 0.016, (side * -0.016, -0.010, -0.032), 12, 8)
+    knuckle_z = -0.050
+    # x, length, radius. Positive x is the thumb side. Gaps stay near 7mm.
+    fingers = (
+        (0.030, 0.034, 0.0072),
+        (0.008, 0.042, 0.0076),
+        (-0.014, 0.036, 0.0070),
+        (-0.034, 0.026, 0.0062),
+    )
+    for x, length, radius in fingers:
+        base = (side * x, 0.0, knuckle_z)
+        mid = (side * x, -0.008, knuckle_z - length * 0.55)
+        tip = (side * x * 1.04, -0.014, knuckle_z - length)
+        put_capsule(bm, radius, base, mid, segments=10, tip=radius * 0.9)
+        put_capsule(bm, radius * 0.9, mid, tip, segments=10, tip=radius * 0.78)
+    put_ellipsoid(bm, 0.015, 0.012, 0.016, (side * 0.030, -0.008, -0.020), 12, 8)
+    put_capsule(bm, 0.0092, (side * 0.036, -0.008, -0.016), (side * 0.048, -0.014, -0.030), segments=10, tip=0.0084)
+    put_capsule(bm, 0.0084, (side * 0.046, -0.014, -0.028), (side * 0.056, -0.022, -0.040), segments=10, tip=0.0094)
+
+
 def build_person() -> None:
     skin = material("Skin", "#e0a882", 0.46)
     hair_mat = material("Hair", "#3a2a24", 0.38)
@@ -526,12 +667,11 @@ def build_person() -> None:
         obj.parent = parent
         return link(obj)
 
-    def limb(name, parent, loc, length, radius, mat, outer):
+    def limb(name, parent, loc, length, r_top, r_bot, mat, bulge=0.0, bulge_at=0.5):
         joint = empty(name, parent, loc, "bone")
 
-        def build(bm, radius=radius, length=length, outer=outer):
-            put_cone(bm, radius, radius * 0.78, length, (0, 0, 0), 16)
-            put_box(bm, 0.012, 0.01, length * 0.86, (outer, -radius * 0.15, 0))
+        def build(bm, length=length, r_top=r_top, r_bot=r_bot, bulge=bulge, bulge_at=bulge_at):
+            sculpt_limb(bm, length, r_top, r_bot, bulge, bulge_at)
 
         mesh = new_mesh(name + "_mesh", build)
         mesh.location = (0, 0, -length * 0.5)
@@ -541,10 +681,10 @@ def build_person() -> None:
         link(mesh)
         return joint
 
-    leg_l = limb("leg_l", hips, (-0.1, 0, -0.02), 0.42, 0.09, bottom, -0.07)
-    shin_l = limb("shin_l", leg_l, (0, 0, -0.42), 0.38, 0.07, bottom, -0.055)
-    leg_r = limb("leg_r", hips, (0.1, 0, -0.02), 0.42, 0.09, bottom, 0.07)
-    shin_r = limb("shin_r", leg_r, (0, 0, -0.42), 0.38, 0.07, bottom, 0.055)
+    leg_l = limb("leg_l", hips, (-0.1, 0, -0.02), 0.42, 0.096, 0.064, bottom, bulge=0.012, bulge_at=0.62)
+    shin_l = limb("shin_l", leg_l, (0, 0, -0.42), 0.38, 0.062, 0.040, bottom, bulge=0.014, bulge_at=0.58)
+    leg_r = limb("leg_r", hips, (0.1, 0, -0.02), 0.42, 0.096, 0.064, bottom, bulge=0.012, bulge_at=0.62)
+    shin_r = limb("shin_r", leg_r, (0, 0, -0.42), 0.38, 0.062, 0.040, bottom, bulge=0.014, bulge_at=0.58)
     solid("waistband", hips, (0, 0, 0.02), (1, 1, 1), bottom, "body", lambda bm: put_cone(bm, 0.145, 0.132, 0.07, (0, 0, 0), 20))
     solid("waist_seam", hips, (0, 0, 0.055), (1, 1, 1), bottom, "body", lambda bm: put_cone(bm, 0.152, 0.152, 0.012, (0, 0, 0), 20))
 
@@ -558,8 +698,10 @@ def build_person() -> None:
         solid(f"shoe_{side}", shin, (0, -0.05, -0.4), (1, 1, 1), shoes_mat, "body", shoe_mesh)
 
     torso = empty("torso", hips, (0, 0, 0.08), "bone")
-    solid("chest", torso, (0, -0.01, 0.22), (1.05, 0.72, 0.95), skin, "body", lambda bm: uv_sphere(bm, 0.12, 24, 16))
-    solid("neck", torso, (0, 0, 0.41), (1, 1, 1), skin, "body", lambda bm: put_cone(bm, 0.082, 0.064, 0.14, (0, 0, 0), 14))
+    chest = solid("chest", torso, (0, -0.01, 0.22), (1, 1, 1), skin, "body", sculpt_torso)
+    fuse(chest, 0.006)
+    neck = solid("neck", torso, (0, 0, 0.41), (1, 1, 1), skin, "body", sculpt_neck)
+    fuse(neck, 0.004)
 
     collar_mat = material("Collar", "#8d3a2a", 0.55)
     cuff_mat = material("Cuff", "#8d3a2a", 0.5)
@@ -626,17 +768,19 @@ def build_person() -> None:
                 )
 
     def arm(side, x):
-        upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.26, 0.045, skin, 0.03 if side == "r" else -0.03)
-        fore = limb(f"fore_{side}", upper, (0, 0, -0.26), 0.24, 0.038, skin, 0.02 if side == "r" else -0.02)
+        upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.26, 0.052, 0.038, skin, bulge=0.008, bulge_at=0.7)
+        fore = limb(f"fore_{side}", upper, (0, 0, -0.26), 0.24, 0.040, 0.026, skin, bulge=0.006, bulge_at=0.62)
         sign = 1 if side == "r" else -1
-
-        def build_hand(bm, sign=sign):
-            put_box(bm, 0.052, 0.016, 0.028, (0, -0.004, -0.006))
-            for x in (-0.015, -0.005, 0.005, 0.015):
-                put_box(bm, 0.009, 0.01, 0.02, (x, -0.005, -0.026))
-            put_box(bm, 0.014, 0.01, 0.012, (sign * 0.028, -0.006, -0.004))
-
-        solid(f"hand_{side}", fore, (0, 0, -0.27), (1, 1, 1), skin, "body", build_hand)
+        hand = solid(
+            f"hand_{side}",
+            fore,
+            (0, 0, -0.24),
+            (1.28, 1.28, 1.28),
+            skin,
+            "body",
+            lambda bm, sign=sign: build_hand(bm, sign),
+        )
+        fuse(hand, 0.00155)
         for style, radius, length, long in (("tee", 0.058, 0.17, False), ("collar", 0.06, 0.2, True), ("wrap", 0.062, 0.2, True)):
             solid(
                 f"clothes_{style}_sleeve_{side}",
