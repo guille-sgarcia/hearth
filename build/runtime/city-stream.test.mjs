@@ -39,6 +39,16 @@ test('street, homes, and plaza stay in their chunks of the same city', () => {
   assert.deepEqual(propsInChunk(layout, -1, -1).map((prop) => prop.id), ['plaza'])
 })
 
+test('every streamed mesh is a Blender glb name', () => {
+  assert.equal(layout.groundMesh, 'ground-chunk.glb')
+  for (const prop of layout.content) assert.match(prop.mesh, /^[a-z0-9-]+\.glb$/)
+  assert.throws(
+    () => propsInChunk({ ...layout, content: [{ ...layout.content[0], mesh: 'house.fbx' }] }, -1, 0),
+    /Blender \.glb/,
+  )
+  assert.throws(() => streamCityChunks({ focus: { x: 0, z: 0 }, layout: { ...layout, groundMesh: 'ground.obj' } }), /groundMesh/)
+})
+
 test('a lot loader is rejected', () => {
   assert.throws(
     () => streamCityChunks({ focus: { x: 0, z: 0 }, layout: { ...layout, mode: 'lot-loader' } }),
