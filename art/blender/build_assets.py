@@ -604,26 +604,36 @@ def _lathe(bm, keys: list[tuple[float, float, float]], samples: int = 48, segmen
 
 
 def sculpt_shirt(bm, style: str) -> None:
-    """Longer, slimmer torso. Shoulders slope out; the waist is a real pinch."""
+    """Hourglass torso. The shoulder slopes down and out; it does not end in a point."""
     _lathe(
         bm,
         [
-            (-0.02, 0.128, 0.084),
-            (0.06, 0.116, 0.076),
-            (0.14, 0.102, 0.068),
-            (0.22, 0.140, 0.094),
-            (0.30, 0.150, 0.098),
-            (0.36, 0.112, 0.074),
-            (0.42, 0.066, 0.050),
+            (-0.05, 0.142, 0.092),
+            (0.02, 0.128, 0.084),
+            (0.09, 0.096, 0.066),
+            (0.16, 0.118, 0.080),
+            (0.24, 0.146, 0.098),
+            (0.30, 0.172, 0.100),
+            (0.35, 0.140, 0.084),
+            (0.42, 0.066, 0.048),
         ],
-        samples=56,
-        segments=80,
+        samples=64,
+        segments=88,
     )
     for vert in bm.verts:
-        band = math.exp(-((vert.co.z - 0.34) / 0.055) ** 2)
-        if band > 0.02 and abs(vert.co.x) > 0.02:
-            vert.co.x += math.copysign(0.125 * band * min(1.0, abs(vert.co.x) / 0.10), vert.co.x)
-            vert.co.z -= 0.012 * band
+        ax = abs(vert.co.x)
+        # Drop the outer shoulder so the line from the neck is a slope, then round the tip.
+        slope = math.exp(-((vert.co.z - 0.31) / 0.06) ** 2)
+        if slope > 0.05 and ax > 0.09:
+            vert.co.z -= (ax - 0.06) * 0.28 * slope
+            over = ax - 0.185
+            if over > 0.0:
+                vert.co.x -= math.copysign(over * 0.55, vert.co.x)
+    # Flat shoulder caps. They cover the sleeve joint so the shoulder is a slope, not a point.
+    put_ellipsoid(bm, 0.100, 0.050, 0.020, (-0.162, -0.008, 0.248), 28, 16)
+    put_ellipsoid(bm, 0.100, 0.050, 0.020, (0.162, -0.008, 0.248), 28, 16)
+    # A soft front volume so the side view is not the same tube as the front.
+    put_ellipsoid(bm, 0.078, 0.032, 0.058, (0.0, -0.072, 0.22), 28, 18)
     if style == "tee":
         for vert in bm.verts:
             if vert.co.z > 0.34:
@@ -631,17 +641,17 @@ def sculpt_shirt(bm, style: str) -> None:
 
 
 def sculpt_hips(bm) -> None:
-    """Hip curve that stops where the thighs take over, so the crotch is not a second shape."""
+    """Hip flare wider than the waist, tucked where the thighs begin."""
     _lathe(
         bm,
         [
-            (-0.02, 0.128, 0.092),
-            (0.02, 0.164, 0.110),
-            (0.07, 0.182, 0.118),
-            (0.12, 0.152, 0.100),
+            (-0.05, 0.132, 0.096),
+            (0.00, 0.172, 0.114),
+            (0.05, 0.188, 0.122),
+            (0.10, 0.156, 0.104),
         ],
-        samples=32,
-        segments=72,
+        samples=36,
+        segments=80,
     )
 
 
@@ -651,36 +661,66 @@ def sculpt_neck(bm) -> None:
     put_ellipsoid(bm, 0.086, 0.054, 0.032, (0.0, 0.006, -0.042), 14, 10)
 
 
-def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.0, bulge_at: float = 0.5) -> None:
-    """Tapered limb. The shaft keeps its radius through the joint; a short hemisphere closes each end."""
+def sculpt_limb(
+    bm,
+    length: float,
+    r_top: float,
+    r_bot: float,
+    bulge: float = 0.0,
+    bulge_at: float = 0.5,
+    bow: float = 0.0,
+    profile: list[tuple[float, float]] | None = None,
+    cap_scale: float = 1.0,
+    depth: float = 0.9,
+) -> None:
+    """Limb along Z. profile is (t, radius) from the bottom. bow bends the middle forward."""
     segments = 48
-    shaft_rings = 28
+    shaft_rings = 32
     cap_rings = 8
     half = length * 0.5
 
     def radius_at(t: float) -> float:
-        radius = r_bot + (r_top - r_bot) * t
+        if profile:
+            if t <= profile[0][0]:
+                radius = profile[0][1]
+            elif t >= profile[-1][0]:
+                radius = profile[-1][1]
+            else:
+                radius = profile[-1][1]
+                for i in range(len(profile) - 1):
+                    t0, r0 = profile[i]
+                    t1, r1 = profile[i + 1]
+                    if t0 <= t <= t1:
+                        u = (t - t0) / max(1e-6, t1 - t0)
+                        u = u * u * (3 - 2 * u)
+                        radius = r0 + (r1 - r0) * u
+                        break
+        else:
+            radius = r_bot + (r_top - r_bot) * t
         return radius + bulge * math.exp(-((t - bulge_at) ** 2) / 0.02)
 
-    def ring(z: float, radius: float):
+    def ring(z: float, radius: float, y_off: float):
         row = []
         for j in range(segments):
             angle = j / segments * math.tau
-            row.append(bm.verts.new((math.cos(angle) * radius, math.sin(angle) * radius * 0.9, z)))
+            row.append(bm.verts.new((math.cos(angle) * radius, math.sin(angle) * radius * depth + y_off, z)))
         return row
 
+    r_lo = profile[0][1] if profile else r_bot
+    r_hi = profile[-1][1] if profile else r_top
     rows = []
-    bottom = bm.verts.new((0.0, 0.0, -half - r_bot))
+    bottom = bm.verts.new((0.0, 0.0, -half - r_lo * cap_scale))
     for i in range(1, cap_rings):
         angle = (i / cap_rings) * math.pi * 0.5
-        rows.append(ring(-half - r_bot * math.cos(angle), r_bot * math.sin(angle)))
+        rows.append(ring(-half - r_lo * cap_scale * math.cos(angle), r_lo * math.sin(angle), 0.0))
     for i in range(shaft_rings + 1):
         t = i / shaft_rings
-        rows.append(ring(-half + length * t, radius_at(t)))
+        y_off = -bow * math.sin(t * math.pi)
+        rows.append(ring(-half + length * t, radius_at(t), y_off))
     for i in range(1, cap_rings):
         angle = (i / cap_rings) * math.pi * 0.5
-        rows.append(ring(half + r_top * math.sin(angle), r_top * math.cos(angle)))
-    top = bm.verts.new((0.0, 0.0, half + r_top))
+        rows.append(ring(half + r_hi * cap_scale * math.sin(angle), r_hi * math.cos(angle), 0.0))
+    top = bm.verts.new((0.0, 0.0, half + r_hi * cap_scale))
     for i in range(len(rows) - 1):
         for j in range(segments):
             j2 = (j + 1) % segments
@@ -696,33 +736,34 @@ def _digit(bm, start, end, radius: float, tip: float, segments: int = 14) -> Non
 
 
 def build_hand(bm, sign: float) -> None:
-    """Four fingers and a thumb, thick enough to read beside the thigh."""
+    """Relaxed hand. Fingers curl forward together. The thumb rests beside them."""
     side = 1.0 if sign >= 0 else -1.0
-    put_ellipsoid(bm, 0.046, 0.018, 0.032, (0.0, 0.0, -0.020), 32, 20)
-    put_ellipsoid(bm, 0.044, 0.016, 0.012, (0.0, -0.002, -0.046), 22, 14)
-    knuckle_z = -0.052
-    # A few millimetres of air between shafts so the voxel remesh cannot web them.
+    put_ellipsoid(bm, 0.044, 0.016, 0.030, (0.0, 0.002, -0.018), 32, 20)
+    put_ellipsoid(bm, 0.042, 0.014, 0.011, (0.0, -0.004, -0.042), 22, 14)
+    knuckle_z = -0.048
+    # x, length, radius, extra curl. Gaps stay wide enough for the voxel remesh.
     fingers = (
-        (0.024, 0.058, 0.0082),
-        (0.004, 0.066, 0.0086),
-        (-0.016, 0.058, 0.0080),
-        (-0.034, 0.048, 0.0070),
+        (0.020, 0.050, 0.0072, 0.00),
+        (0.000, 0.056, 0.0074, 0.00),
+        (-0.020, 0.050, 0.0070, 0.06),
+        (-0.038, 0.042, 0.0062, 0.14),
     )
-    for x, length, radius in fingers:
-        y = -0.004
+    for x, length, radius, extra in fingers:
+        y = -0.006
         z = knuckle_z
-        bend = 0.06
+        bend = 0.22 + extra
         rad = radius
-        for part in (0.46, 0.32, 0.22):
+        for part in (0.44, 0.32, 0.24):
             seg = length * part
             y2 = y - seg * math.sin(bend)
             z2 = z - seg * math.cos(bend)
-            _digit(bm, (side * x, y, z), (side * x, y2, z2), rad, rad * 0.9, 14)
+            _digit(bm, (side * x, y, z), (side * x, y2, z2), rad, rad * 0.88, 14)
             y, z = y2, z2
-            bend += 0.12
-            rad *= 0.88
-    _digit(bm, (side * 0.038, -0.008, -0.014), (side * 0.058, -0.016, -0.028), 0.011, 0.010, 14)
-    _digit(bm, (side * 0.056, -0.016, -0.026), (side * 0.062, -0.018, -0.052), 0.010, 0.011, 14)
+            bend += 0.2
+            rad *= 0.86
+    # Thumb comes forward and the tip turns back toward the index finger.
+    _digit(bm, (side * 0.030, -0.008, -0.014), (side * 0.046, -0.022, -0.026), 0.010, 0.009, 14)
+    _digit(bm, (side * 0.044, -0.022, -0.024), (side * 0.032, -0.032, -0.046), 0.009, 0.010, 14)
 
 
 def build_person() -> None:
@@ -760,11 +801,11 @@ def build_person() -> None:
         obj.parent = parent
         return link(obj)
 
-    def limb(name, parent, loc, length, r_top, r_bot, mat, bulge=0.0, bulge_at=0.5):
+    def limb(name, parent, loc, length, r_top, r_bot, mat, bulge=0.0, bulge_at=0.5, bow=0.0, profile=None, cap_scale=1.0, depth=0.9):
         joint = empty(name, parent, loc, "bone")
 
-        def build(bm, length=length, r_top=r_top, r_bot=r_bot, bulge=bulge, bulge_at=bulge_at):
-            sculpt_limb(bm, length, r_top, r_bot, bulge, bulge_at)
+        def build(bm, length=length, r_top=r_top, r_bot=r_bot, bulge=bulge, bulge_at=bulge_at, bow=bow, profile=profile, cap_scale=cap_scale, depth=depth):
+            sculpt_limb(bm, length, r_top, r_bot, bulge, bulge_at, bow, profile, cap_scale, depth)
 
         mesh = new_mesh(name + "_mesh", build)
         mesh.location = (0, 0, -length * 0.5)
@@ -775,10 +816,12 @@ def build_person() -> None:
         densify(mesh, 1)
         return joint
 
-    leg_l = limb("leg_l", hips, (-0.095, 0.0, -0.02), 0.46, 0.108, 0.060, bottom, bulge=0.0, bulge_at=0.8)
-    shin_l = limb("shin_l", leg_l, (0, 0, -0.46), 0.43, 0.058, 0.036, bottom, bulge=0.020, bulge_at=0.55)
-    leg_r = limb("leg_r", hips, (0.095, 0.0, -0.02), 0.46, 0.108, 0.060, bottom, bulge=0.0, bulge_at=0.8)
-    shin_r = limb("shin_r", leg_r, (0, 0, -0.46), 0.43, 0.058, 0.036, bottom, bulge=0.020, bulge_at=0.55)
+    thigh = ((0.0, 0.050), (0.2, 0.064), (0.5, 0.102), (0.82, 0.122), (1.0, 0.108))
+    calf = ((0.0, 0.030), (0.3, 0.042), (0.58, 0.076), (0.84, 0.054), (1.0, 0.048))
+    leg_l = limb("leg_l", hips, (-0.095, 0.0, -0.02), 0.46, 0.104, 0.056, bottom, profile=thigh, depth=0.86)
+    shin_l = limb("shin_l", leg_l, (0, 0, -0.46), 0.43, 0.050, 0.032, bottom, profile=calf, depth=0.88)
+    leg_r = limb("leg_r", hips, (0.095, 0.0, -0.02), 0.46, 0.104, 0.056, bottom, profile=thigh, depth=0.86)
+    shin_r = limb("shin_r", leg_r, (0, 0, -0.46), 0.43, 0.050, 0.032, bottom, profile=calf, depth=0.88)
     hips_yoke = solid("hips_yoke", hips, (0, 0, 0.0), (1, 1, 1), bottom, "body", sculpt_hips)
     fuse(hips_yoke, 0.003)
 
@@ -840,7 +883,7 @@ def build_person() -> None:
                 solid(
                     f"clothes_{style}_button_{i}",
                     torso,
-                    (0, -0.105, height),
+                    (0, -0.082, height),
                     (1, 1, 1),
                     button,
                     "clothes",
@@ -848,9 +891,9 @@ def build_person() -> None:
                     hearth_clothes=style,
                 )
 
-    def cloth_limb(name, parent, length, r_top, r_bot, mat, style):
-        def build(bm, length=length, r_top=r_top, r_bot=r_bot):
-            sculpt_limb(bm, length, r_top, r_bot)
+    def cloth_limb(name, parent, length, r_top, r_bot, mat, style, bow=0.0, cap_scale=0.35):
+        def build(bm, length=length, r_top=r_top, r_bot=r_bot, bow=bow, cap_scale=cap_scale):
+            sculpt_limb(bm, length, r_top, r_bot, bow=bow, cap_scale=cap_scale, depth=0.9)
 
         mesh = new_mesh(name, build)
         mesh.location = (0, 0, -length * 0.5)
@@ -863,25 +906,36 @@ def build_person() -> None:
 
     def arm(side, x):
         # One mesh from shoulder to wrist. The wrist joint stays so the hand can hang there.
-        upper = limb(f"arm_{side}", torso, (x, 0.0, 0.34), 0.58, 0.064, 0.034, skin, bulge=0.008, bulge_at=0.38)
-        fore = empty(f"fore_{side}", upper, (0, 0, -0.58), "bone")
+        upper = limb(
+            f"arm_{side}",
+            torso,
+            (x, 0.0, 0.28),
+            0.54,
+            0.056,
+            0.030,
+            skin,
+            bow=0.022,
+            profile=((0.0, 0.028), (0.2, 0.034), (0.48, 0.040), (0.78, 0.044), (1.0, 0.040)),
+            cap_scale=0.45,
+        )
+        fore = empty(f"fore_{side}", upper, (0, 0, -0.54), "bone")
         sign = 1 if side == "r" else -1
         hand = solid(
             f"hand_{side}",
             fore,
-            (0.03 * sign, -0.012, 0.0),
-            (1.2, 1.2, 1.2),
+            (0.072 * sign, -0.02, -0.01),
+            (1.22, 1.22, 1.22),
             skin,
             "body",
             lambda bm, sign=sign: build_hand(bm, sign),
         )
-        # Palm faces the thigh. The thumb stays on the outer front edge.
-        hand.rotation_euler[2] = -0.4 * sign
+        # Palm faces the thigh. The thumb stays on the front edge.
+        hand.rotation_euler[2] = -0.55 * sign
         fuse(hand, 0.0009)
         densify(hand, 1)
-        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.24, 0.070, 0.054, top, "tee")
-        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.42, 0.070, 0.042, top, "collar")
-        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.42, 0.070, 0.042, top, "wrap")
+        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.18, 0.048, 0.040, top, "tee", bow=0.01, cap_scale=0.35)
+        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.36, 0.046, 0.032, top, "collar", bow=0.016, cap_scale=0.35)
+        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.36, 0.046, 0.032, top, "wrap", bow=0.016, cap_scale=0.35)
         return upper
 
     arm("l", -0.21)
