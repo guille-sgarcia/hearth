@@ -385,22 +385,37 @@ def put_capsule(bm, radius: float, start, end, segments: int = 12, tip: float | 
     return res["verts"]
 
 
-def fuse(obj: bpy.types.Object, voxel: float) -> None:
-    """Join overlapping volumes into one smooth shell. Local transform stays put."""
-    view = bpy.context.view_layer
+def _apply_modifier(obj: bpy.types.Object, mod_name: str) -> bool:
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
-    view.objects.active = obj
+    bpy.context.view_layer.objects.active = obj
+    try:
+        bpy.ops.object.modifier_apply(modifier=mod_name)
+    except Exception as error:
+        print("modifier skipped", obj.name, mod_name, error)
+        return False
+    return True
+
+
+def fuse(obj: bpy.types.Object, voxel: float) -> None:
+    """Join overlapping volumes into one smooth shell. Local transform stays put."""
     mod = obj.modifiers.new("fuse", "REMESH")
     mod.mode = "VOXEL"
     mod.voxel_size = voxel
     mod.use_smooth_shade = True
-    try:
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-    except Exception as error:
-        print("fuse skipped", obj.name, error)
-        if mod.name in obj.modifiers:
-            obj.modifiers.remove(mod)
+    if not _apply_modifier(obj, mod.name) and mod.name in obj.modifiers:
+        obj.modifiers.remove(mod)
+        return
+    smooth(obj.data)
+
+
+def densify(obj: bpy.types.Object, levels: int = 2) -> None:
+    """Subdivide so the surface can hold a sculpted shape. Cost is intentional."""
+    mod = obj.modifiers.new("density", "SUBSURF")
+    mod.levels = levels
+    mod.render_levels = levels
+    if not _apply_modifier(obj, mod.name) and mod.name in obj.modifiers:
+        obj.modifiers.remove(mod)
         return
     smooth(obj.data)
 
@@ -549,23 +564,85 @@ def sculpt_torso(bm) -> None:
     put_ellipsoid(bm, 0.09, 0.07, 0.07, (0.0, -0.01, 0.04), 18, 12)
 
 
+def _lathe(bm, keys: list[tuple[float, float, float]], samples: int = 48, segments: int = 72) -> None:
+    """Closed shell from (z, width radius, depth radius) keys. +Z is up, -Y is front."""
+
+    def sample(z: float) -> tuple[float, float]:
+        if z <= keys[0][0]:
+            return keys[0][1], keys[0][2]
+        if z >= keys[-1][0]:
+            return keys[-1][1], keys[-1][2]
+        for i in range(len(keys) - 1):
+            z0, x0, y0 = keys[i]
+            z1, x1, y1 = keys[i + 1]
+            if z0 <= z <= z1:
+                t = (z - z0) / max(1e-6, z1 - z0)
+                t = t * t * (3 - 2 * t)
+                return x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        return keys[-1][1], keys[-1][2]
+
+    z_lo, z_hi = keys[0][0], keys[-1][0]
+    rows = []
+    for i in range(samples):
+        z = z_lo + (z_hi - z_lo) * i / (samples - 1)
+        rx, ry = sample(z)
+        row = []
+        for j in range(segments):
+            angle = j / segments * math.tau
+            row.append(bm.verts.new((math.cos(angle) * rx, -math.sin(angle) * ry, z)))
+        rows.append(row)
+    for i in range(samples - 1):
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            bm.faces.new((rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j]))
+    top = bm.verts.new((0.0, 0.0, z_hi))
+    bottom = bm.verts.new((0.0, 0.0, z_lo))
+    for j in range(segments):
+        j2 = (j + 1) % segments
+        bm.faces.new((top, rows[-1][j], rows[-1][j2]))
+        bm.faces.new((bottom, rows[0][j2], rows[0][j]))
+
+
 def sculpt_shirt(bm, style: str) -> None:
-    """One torso shell: shoulders, a waist, and a hip hem. No boards or seams."""
-    put_ellipsoid(bm, 0.15, 0.095, 0.11, (0.0, -0.012, 0.08), 22, 14)
-    put_ellipsoid(bm, 0.17, 0.085, 0.05, (0.0, -0.01, 0.18), 18, 12)
-    put_ellipsoid(bm, 0.075, 0.065, 0.065, (-0.17, -0.012, 0.24), 14, 10)
-    put_ellipsoid(bm, 0.075, 0.065, 0.065, (0.17, -0.012, 0.24), 14, 10)
-    put_ellipsoid(bm, 0.118, 0.082, 0.07, (0.0, -0.008, -0.01), 16, 12)
-    put_ellipsoid(bm, 0.155, 0.10, 0.05, (0.0, -0.01, -0.055), 16, 12)
+    """Dense torso: shoulders widen into the arms, then a waist, then hips."""
+    _lathe(
+        bm,
+        [
+            (-0.07, 0.152, 0.100),
+            (-0.02, 0.132, 0.088),
+            (0.03, 0.116, 0.078),
+            (0.09, 0.140, 0.096),
+            (0.16, 0.156, 0.102),
+            (0.22, 0.150, 0.090),
+            (0.27, 0.108, 0.074),
+            (0.32, 0.074, 0.058),
+        ],
+    )
+    for vert in bm.verts:
+        band = math.exp(-((vert.co.z - 0.23) / 0.045) ** 2)
+        if band > 0.02 and abs(vert.co.x) > 0.02:
+            vert.co.x += math.copysign(0.07 * band * min(1.0, abs(vert.co.x) / 0.12), vert.co.x)
+    put_ellipsoid(bm, 0.062, 0.055, 0.058, (-0.185, -0.01, 0.23), 24, 16)
+    put_ellipsoid(bm, 0.062, 0.055, 0.058, (0.185, -0.01, 0.23), 24, 16)
     if style == "wrap":
-        put_ellipsoid(bm, 0.05, 0.02, 0.10, (0.02, -0.09, 0.06), 10, 8)
+        put_ellipsoid(bm, 0.04, 0.018, 0.09, (0.02, -0.095, 0.08), 16, 10)
 
 
 def sculpt_hips(bm) -> None:
-    """Hip yoke that the thighs sit in, so the legs meet the waist."""
-    put_ellipsoid(bm, 0.19, 0.115, 0.06, (0.0, 0.0, 0.03), 18, 12)
-    put_ellipsoid(bm, 0.105, 0.095, 0.075, (-0.09, 0.0, -0.015), 14, 10)
-    put_ellipsoid(bm, 0.105, 0.095, 0.075, (0.09, 0.0, -0.015), 14, 10)
+    """Dense hip yoke the thighs grow out of."""
+    _lathe(
+        bm,
+        [
+            (-0.06, 0.150, 0.100),
+            (-0.01, 0.175, 0.112),
+            (0.04, 0.168, 0.108),
+            (0.08, 0.140, 0.092),
+        ],
+        samples=28,
+        segments=64,
+    )
+    put_ellipsoid(bm, 0.09, 0.085, 0.07, (-0.09, 0.0, -0.02), 24, 16)
+    put_ellipsoid(bm, 0.09, 0.085, 0.07, (0.09, 0.0, -0.02), 24, 16)
 
 
 def sculpt_neck(bm) -> None:
@@ -576,9 +653,9 @@ def sculpt_neck(bm) -> None:
 
 def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.0, bulge_at: float = 0.5) -> None:
     """Tapered limb. The shaft keeps its radius through the joint; a short hemisphere closes each end."""
-    segments = 18
-    shaft_rings = 10
-    cap_rings = 4
+    segments = 48
+    shaft_rings = 28
+    cap_rings = 8
     half = length * 0.5
 
     def radius_at(t: float) -> float:
@@ -614,12 +691,38 @@ def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.
         bm.faces.new((top, rows[-1][j], rows[-1][j2]))
 
 
+def _digit(bm, start, end, radius: float, tip: float, segments: int = 14) -> None:
+    put_capsule(bm, radius, start, end, segments=segments, tip=tip)
+
+
 def build_hand(bm, sign: float) -> None:
-    """Palm at the wrist. The thumb is a side lobe, not a stick."""
+    """Palm, four fingers, and a thumb. Dense enough that the digits stay round."""
     side = 1.0 if sign >= 0 else -1.0
-    put_ellipsoid(bm, 0.034, 0.018, 0.032, (0.0, -0.002, -0.030), 16, 12)
-    put_ellipsoid(bm, 0.030, 0.016, 0.018, (0.0, -0.006, -0.054), 14, 10)
-    put_ellipsoid(bm, 0.016, 0.014, 0.020, (side * 0.042, -0.020, -0.016), 12, 8)
+    put_ellipsoid(bm, 0.034, 0.018, 0.028, (0.0, -0.001, -0.026), 28, 18)
+    put_ellipsoid(bm, 0.032, 0.016, 0.012, (0.0, 0.004, -0.046), 20, 12)
+    knuckle_z = -0.048
+    # x, length, radius. Positive x is the thumb side. Gaps stay open on purpose.
+    fingers = (
+        (0.024, 0.050, 0.0062),
+        (0.006, 0.056, 0.0066),
+        (-0.012, 0.050, 0.0060),
+        (-0.028, 0.040, 0.0054),
+    )
+    for x, length, radius in fingers:
+        y = 0.0
+        z = knuckle_z
+        bend = 0.08
+        rad = radius
+        for part in (0.42, 0.32, 0.26):
+            seg = length * part
+            y2 = y - seg * math.sin(bend)
+            z2 = z - seg * math.cos(bend)
+            _digit(bm, (side * x, y, z), (side * x * 1.02, y2, z2), rad, rad * 0.88, 16)
+            y, z = y2, z2
+            bend += 0.12
+            rad *= 0.9
+    _digit(bm, (side * 0.026, -0.008, -0.014), (side * 0.050, -0.018, -0.004), 0.0105, 0.0095, 16)
+    _digit(bm, (side * 0.048, -0.018, -0.004), (side * 0.068, -0.030, -0.022), 0.0095, 0.0115, 16)
 
 
 def build_person() -> None:
@@ -669,6 +772,7 @@ def build_person() -> None:
         mark(mesh, "body")
         mesh.parent = joint
         link(mesh)
+        densify(mesh, 1)
         return joint
 
     leg_l = limb("leg_l", hips, (-0.09, 0, -0.02), 0.42, 0.092, 0.062, bottom, bulge=0.008, bulge_at=0.72)
@@ -676,16 +780,21 @@ def build_person() -> None:
     leg_r = limb("leg_r", hips, (0.09, 0, -0.02), 0.42, 0.092, 0.062, bottom, bulge=0.008, bulge_at=0.72)
     shin_r = limb("shin_r", leg_r, (0, 0, -0.42), 0.38, 0.060, 0.040, bottom, bulge=0.010, bulge_at=0.58)
     hips_yoke = solid("hips_yoke", hips, (0, 0, 0.0), (1, 1, 1), bottom, "body", sculpt_hips)
-    fuse(hips_yoke, 0.01)
+    fuse(hips_yoke, 0.003)
 
     for side, shin, outer in (("l", shin_l, -1), ("r", shin_r, 1)):
         def shoe_mesh(bm, outer=outer):
-            put_box(bm, 0.11, 0.24, 0.06, (0, -0.02, 0))
-            safe_bevel(bm, 0.012)
-            put_box(bm, 0.12, 0.26, 0.02, (0, -0.01, -0.035))
-            put_box(bm, 0.09, 0.08, 0.04, (0, 0.06, 0.02))
+            put_ellipsoid(bm, 0.055, 0.115, 0.045, (0.0, -0.02, 0.0), 28, 18)
+            put_ellipsoid(bm, 0.048, 0.04, 0.035, (0.0, 0.07, 0.01), 18, 12)
+            for vert in bm.verts:
+                if vert.co.z < -0.02:
+                    vert.co.z = -0.045
+                toe = max(0.0, -vert.co.y - 0.06)
+                vert.co.x *= max(0.45, 1.0 - toe * 1.4)
+                vert.co.z -= toe * 0.04
 
-        solid(f"shoe_{side}", shin, (0, -0.05, -0.4), (1, 1, 1), shoes_mat, "body", shoe_mesh)
+        shoe = solid(f"shoe_{side}", shin, (0, -0.05, -0.4), (1, 1, 1), shoes_mat, "body", shoe_mesh)
+        densify(shoe, 1)
 
     torso = empty("torso", hips, (0, 0, 0.08), "bone")
     chest = solid("chest", torso, (0, -0.01, 0.22), (1, 1, 1), skin, "body", sculpt_torso)
@@ -714,7 +823,7 @@ def build_person() -> None:
             lambda bm, style=style: sculpt_shirt(bm, style),
             hearth_clothes=style,
         )
-        fuse(shirt, 0.011)
+        fuse(shirt, 0.0028)
         solid(
             f"clothes_{style}_collar",
             torso,
@@ -747,7 +856,9 @@ def build_person() -> None:
         assign(mesh, mat)
         mark(mesh, "clothes", hearth_clothes=style)
         mesh.parent = parent
-        return link(mesh)
+        link(mesh)
+        densify(mesh, 1)
+        return mesh
 
     def arm(side, x):
         # One mesh from shoulder to wrist. The wrist joint stays so the hand can hang there.
@@ -763,10 +874,11 @@ def build_person() -> None:
             "body",
             lambda bm, sign=sign: build_hand(bm, sign),
         )
-        fuse(hand, 0.0032)
+        fuse(hand, 0.00115)
+        densify(hand, 1)
         cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.24, 0.064, 0.050, top, "tee")
-        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.50, 0.064, 0.042, top, "collar")
-        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.50, 0.066, 0.042, top, "wrap")
+        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.52, 0.064, 0.042, top, "collar")
+        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.52, 0.066, 0.042, top, "wrap")
         return upper
 
     arm("l", -0.18)
