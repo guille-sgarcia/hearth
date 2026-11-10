@@ -31,6 +31,8 @@ export type InteractionKind =
   | 'shared_meal'
   | 'shared_work'
   | 'flirt'
+  | 'romance'
+  | 'breakup'
   | 'reject_advance'
   | 'apologize'
   | 'compete'

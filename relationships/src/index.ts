@@ -24,21 +24,28 @@ export {
   NEIGHBORHOOD,
   arrangeNeighborhood,
   describeScene,
+  planGathering,
   renderNeighborhoodSvg,
 } from './neighborhood.ts'
 export type {
   Avoidance,
+  GatheringExclusion,
+  GatheringGuest,
+  HostedGathering,
   NeighborhoodHome,
   NeighborhoodMap,
   NeighborhoodPlace,
   NeighborhoodScene,
+  Parting,
   Posture,
   Presence,
+  RomancePair,
   SeatSpot,
   Seating,
   SittingTogether,
   Visit,
 } from './neighborhood.ts'
+export { romanticWith } from './romance.ts'
 export { advanceCity, applyInteraction } from './interactions.ts'
 export { deserializeCity, loadCity, saveCity, serializeCity } from './persist.ts'
 export { RELATIONSHIP_SCHEMA_VERSION, SHARED_PLACE_KINDS, isSharedPlaceKind } from './types.ts'

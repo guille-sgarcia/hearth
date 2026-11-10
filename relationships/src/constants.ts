@@ -140,6 +140,20 @@ export const INTERACTION_RULES: Record<InteractionKind, InteractionRule> = {
     intensity: 0,
     note: 'Flirted',
   },
+  romance: {
+    actor: {},
+    target: {},
+    valence: 0,
+    intensity: 0,
+    note: 'Began a romance',
+  },
+  breakup: {
+    actor: {},
+    target: {},
+    valence: 0,
+    intensity: 0,
+    note: 'Ended the romance',
+  },
   reject_advance: {
     actor: { attraction: -2, familiarity: 1 },
     target: { attraction: -8, affection: -2, familiarity: 1 },
@@ -186,8 +200,11 @@ export function situationFor(kind: InteractionKind): 'social' | 'meal' | 'work' 
     case 'shared_work':
       return 'work'
     case 'flirt':
+    case 'romance':
     case 'reject_advance':
       return 'romance'
+    case 'breakup':
+      return 'conflict'
     case 'argument':
     case 'insult':
     case 'betray':

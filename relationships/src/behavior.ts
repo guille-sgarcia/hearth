@@ -165,6 +165,10 @@ function scoreFeelings(
     raw -= 8
     reasons.push('memory:reject_advance')
   }
+  if (situation === 'romance' && recent.some((memory) => memory.kind === 'breakup' && memory.intensity >= 20 && memory.actorId !== viewerId)) {
+    raw -= 10
+    reasons.push('memory:breakup')
+  }
   if (together) raw += BEHAVIOR_THRESHOLDS.togetherBonus
 
   const willingness = round4(clamp(raw, 0, 100) / 100)
