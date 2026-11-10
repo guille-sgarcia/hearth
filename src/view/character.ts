@@ -256,7 +256,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   const swing = Math.sin(rig.phase) * Math.min(0.7, speed * 0.22);
   const hipsRest = node(rig, "hips");
-  if (hipsRest && !bedSit) hipsRest.position.y = 0.92;
+  if (hipsRest && !bedSit) hipsRest.position.y = 1.02;
   if (sleeping) {
     setX(rig, "leg_l", 0.4);
     setX(rig, "leg_r", 0.25);
@@ -320,9 +320,9 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   } else if (speed < 0.35) {
     const sway = Math.sin(rig.phase * 0.55);
     setX(rig, "leg_l", 0.02);
-    setX(rig, "leg_r", -0.28);
-    setX(rig, "shin_l", 0.08);
-    setX(rig, "shin_r", 0.62);
+    setX(rig, "leg_r", -0.05);
+    setX(rig, "shin_l", 0.04);
+    setX(rig, "shin_r", 0.1);
     setX(rig, "arm_l", 0.02);
     setX(rig, "arm_r", 0.02);
     setX(rig, "fore_l", -0.06);
@@ -333,12 +333,12 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     if (armR) armR.rotation.z = -0.06;
     const hips = node(rig, "hips");
     if (hips) {
-      hips.rotation.z = 0.22;
-      hips.position.x = 0.045;
+      hips.rotation.z = 0.04;
+      hips.position.x = 0.01;
     }
     const torso = node(rig, "torso");
     if (torso) {
-      torso.rotation.z = -0.12 + sway * 0.02;
+      torso.rotation.z = -0.03 + sway * 0.01;
       torso.rotation.x = 0.06;
       torso.position.y = 0.06;
     }
