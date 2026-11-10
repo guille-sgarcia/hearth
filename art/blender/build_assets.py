@@ -560,22 +560,23 @@ def _tube(bm, stations, segments=24, crease=False, x0=0.0) -> None:
 
 
 def _sleeve(bm, radius, length, cap, flare, inward, segments=24) -> None:
-    """Centered on the arm. The cap is wide enough to tuck under the shoulder of the shell."""
+    """A plain sleeve. The top is only a little wider than the arm and tucks into the shirt."""
+    cloth = radius + 0.012
     rows = [
-        (0.035, 0.118),
-        (-0.04, 0.112),
-        (-0.12, 0.096),
-        (-max(length * 0.55, 0.14), radius * 1.05),
-        (-length + 0.014, radius * flare),
-        (-length - 0.012, radius * flare * 1.16),
-        (-length + 0.004, radius * flare * 0.84),
+        (0.01, cloth, 0.01),
+        (-0.03, cloth, 0.004),
+        (-0.08, radius + 0.004, 0.0),
+        (-length * 0.5, radius, 0.0),
+        (-length + 0.012, radius * flare, 0.0),
+        (-length - 0.01, radius * flare * 1.12, 0.0),
+        (-length + 0.004, radius * flare * 0.88, 0.0),
     ]
     rings = []
-    for z, rad in rows:
+    for z, rad, tuck in rows:
         ring = []
         for i in range(segments):
             angle = math.tau * i / segments
-            ring.append(bm.verts.new((math.cos(angle) * rad, math.sin(angle) * rad, z)))
+            ring.append(bm.verts.new((math.cos(angle) * rad + inward * tuck, math.sin(angle) * rad, z)))
         rings.append(ring)
     _stitch(bm, rings)
 
@@ -849,32 +850,32 @@ def build_person() -> None:
             (0.0, 0.158, 0.126, 0.02),
             (0.12, 0.156, 0.124, 0.03),
             (0.22, 0.174, 0.136, 0.028),
-            (0.28, 0.185, 0.145, 0.02),
-            (0.35, 0.092, 0.08, 0.01),
+            (0.325, 0.215, 0.15, 0.016),
+            (0.352, 0.092, 0.08, 0.01),
         ],
         "collar": [
             (-0.08, 0.155, 0.124, 0.014),
             (-0.02, 0.15, 0.12, 0.02),
             (0.1, 0.142, 0.112, 0.03),
             (0.2, 0.166, 0.13, 0.03),
-            (0.28, 0.182, 0.142, 0.02),
+            (0.325, 0.212, 0.148, 0.016),
             (0.352, 0.086, 0.074, 0.01),
         ],
         "wrap": [
             (-0.1, 0.168, 0.134, 0.02),
             (0.02, 0.148, 0.118, 0.026),
-            (0.14, 0.162, 0.128, 0.03),
-            (0.28, 0.18, 0.142, 0.02),
-            (0.35, 0.094, 0.08, 0.012),
+            (0.16, 0.162, 0.128, 0.03),
+            (0.325, 0.21, 0.146, 0.016),
+            (0.352, 0.094, 0.08, 0.012),
         ],
         "tunic": [
             (-0.3, 0.32, 0.24, 0.026),
             (-0.14, 0.26, 0.2, 0.024),
             (0.0, 0.175, 0.14, 0.02),
-            (0.1, 0.158, 0.126, 0.022),
-            (0.2, 0.176, 0.138, 0.026),
-            (0.28, 0.19, 0.148, 0.018),
-            (0.35, 0.096, 0.082, 0.01),
+            (0.12, 0.16, 0.128, 0.022),
+            (0.22, 0.174, 0.136, 0.024),
+            (0.325, 0.216, 0.15, 0.016),
+            (0.352, 0.096, 0.082, 0.01),
         ],
     }
     sleeves = {
@@ -954,15 +955,6 @@ def build_person() -> None:
             style,
             "flat",
         )
-        for side_name, x in (("l", -0.22), ("r", 0.22)):
-            stub = cloth(
-                f"clothes_{style}_armscye_{side_name}",
-                torso,
-                top,
-                lambda bm: _tube(bm, [(0.04, 0.125), (-0.02, 0.12)], segments=24),
-                style,
-            )
-            stub.location = (x, 0.0, 0.32)
         if style == "collar":
             cloth("clothes_collar_collar", torso, collar_mat, _shirt_collar, style, "flat")
             cloth(
