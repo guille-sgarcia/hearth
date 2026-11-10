@@ -559,12 +559,12 @@ def sculpt_head(bm) -> None:
             across = math.exp(-(dx * dx) / 0.55)
             dz = (z - socket_z) / 0.105
             margin = 0.42 - 0.30 * dx * dx
-            band = math.exp(-((dz - margin) / 0.10) ** 2)
+            band = math.exp(-((dz - margin) / 0.065) ** 2)
             weight = band * across * front
-            v.co.y -= weight * 0.055
-            v.co.z -= weight * 0.024
-            crease = math.exp(-((dz - (margin + 0.20)) / 0.075) ** 2) * across * front
-            v.co.y += crease * 0.034
+            v.co.y -= weight * 0.075
+            v.co.z -= weight * 0.04
+            crease = math.exp(-((dz - (margin + 0.17)) / 0.045) ** 2) * across * front
+            v.co.y += crease * 0.058
             low = -0.30 + 0.08 * dx * dx
             lower = math.exp(-((dz - low) / 0.08) ** 2) * across * front
             v.co.y -= lower * 0.022
@@ -589,11 +589,19 @@ def sculpt_head(bm) -> None:
         v.co.y += shelf * 0.03 * front
         philtrum = _gauss(x, z, 0.0, socket_z - 0.33, 0.03, 0.045)
         v.co.y += philtrum * 0.05 * front
+    lid_verts = [
+        v
+        for v in bm.verts
+        if any(abs(v.co.x - sx) < 0.22 and abs(v.co.z - socket_z) < 0.16 for sx in (-socket_x, socket_x))
+    ]
+    if lid_verts:
+        bmesh.ops.smooth_vert(bm, verts=lid_verts, factor=0.22, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bmesh.ops.scale(bm, vec=(SKULL_SCALE, SKULL_SCALE, SKULL_SCALE), verts=list(bm.verts))
     socket_local_z = EYE_Z - 0.02
 
     def tint(co: mathutils.Vector):
-        red, green, blue = 1.0, 0.97, 0.95
+        # A warm bias, not a flat white, so the swatch still shows through.
+        red, green, blue = 0.96, 0.86, 0.78
         for sx in (-EYE_X, EYE_X):
             dx = (co.x - sx) / (0.155 * SKULL_SCALE)
             if abs(dx) > 1.3:
@@ -605,10 +613,18 @@ def sculpt_head(bm) -> None:
             green -= 0.48 * line
             blue -= 0.42 * line
             crease_z = margin_z + 0.20 * 0.105 * SKULL_SCALE
-            fold = math.exp(-(((co.z - crease_z) / 0.00075) ** 2)) * across
-            red -= 0.28 * fold
-            green -= 0.24 * fold
-            blue -= 0.20 * fold
+            fold = math.exp(-(((co.z - crease_z) / 0.0007) ** 2)) * across
+            red -= 0.42 * fold
+            green -= 0.36 * fold
+            blue -= 0.30 * fold
+            span = crease_z - margin_z
+            if span > 0.0004:
+                placed = (co.z - margin_z) / span
+                if 0.12 < placed < 0.82:
+                    lid_light = math.sin((placed - 0.12) / 0.7 * math.pi) * across
+                    red += 0.07 * lid_light
+                    green += 0.045 * lid_light
+                    blue += 0.03 * lid_light
             shade = _gauss(co.x, co.z, sx, socket_local_z, 0.014, 0.008)
             red -= 0.14 * shade
             green -= 0.11 * shade
@@ -626,10 +642,14 @@ def sculpt_head(bm) -> None:
             red -= 0.26 * crease
             green -= 0.22 * crease
             blue -= 0.18 * crease
-        for cx in (-0.052, 0.052):
-            blush = _gauss(co.x, co.z, cx, socket_local_z - 0.018, 0.02, 0.014)
-            red += 0.06 * blush
-            green -= 0.02 * blush
+        for cx in (-0.055, 0.055):
+            blush = _gauss(co.x, co.z, cx, socket_local_z - 0.010, 0.024, 0.018)
+            red += 0.12 * blush
+            green -= 0.04 * blush
+            blue -= 0.06 * blush
+        nose_warm = _gauss(co.x, co.z, 0.0, socket_local_z - 0.024, 0.014, 0.018)
+        red += 0.05 * nose_warm
+        blue -= 0.04 * nose_warm
         return (_clamp(red), _clamp(green), _clamp(blue), 1.0)
 
     _paint(bm, tint)
@@ -1101,7 +1121,8 @@ def _shader(mat: bpy.types.Material, **values: object) -> None:
 
 
 def build_person() -> None:
-    skin = material("Skin", "#e0a882", 0.46)
+    skin = material("Skin", "#e0a882", 0.42)
+    _shader(skin, **{"Subsurface Weight": 0.18, "Subsurface Scale": 0.008, "Specular IOR Level": 0.32})
     hair_mat = material("Hair", "#3a2a24", 0.38)
     hair_bob_mat = material("HairBob", "#1c1a1a", 0.92)
     hair_bob_bsdf = hair_bob_mat.node_tree.nodes["Principled BSDF"]
