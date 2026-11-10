@@ -23,6 +23,26 @@ describe("persistence", () => {
       world.objects.find((object) => object.id === "ash-fridge")?.servings,
     );
     expect(loaded.control).toEqual({ wishX: 0, wishZ: 0, interact: false });
+    const mira = world.agents.find((agent) => agent.id === "mira")!;
+    mira.appearance.height = "tall";
+    mira.appearance.hair = "crop";
+    mira.appearance.eyes = "wide";
+    const again = deserializeWorld(serializeWorld(world, "2026-11-10T00:00:00.000Z"));
+    expect(again.agents.find((agent) => agent.id === "mira")?.appearance).toMatchObject({
+      height: "tall",
+      hair: "crop",
+      eyes: "wide",
+    });
+  });
+
+  it("fills look defaults when an older save omitted them", () => {
+    const world = createWorld(1);
+    const raw = serializeWorld(world).replace(/"height":"[a-z]+","eyes":"[a-z]+","nose":"[a-z]+","mouth":"[a-z]+"/g, "");
+    const loaded = deserializeWorld(raw.replace(/,}/g, "}").replace(/,{2,}/g, ","));
+    expect(loaded.agents[0].appearance.height).toBe("average");
+    expect(loaded.agents[0].appearance.eyes).toBe("round");
+    expect(loaded.agents[0].appearance.nose).toBe("straight");
+    expect(loaded.agents[0].appearance.mouth).toBe("soft");
   });
 
   it("rejects a different schema", () => {

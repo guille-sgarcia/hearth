@@ -70,6 +70,11 @@ async function bootGame(): Promise<void> {
   window.addEventListener("resize", () => resizeView(view));
   window.addEventListener("contextmenu", (event) => event.preventDefault());
 
+  hud.onLook = (patch) => {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (!player) return;
+    Object.assign(player.appearance, patch);
+  };
   hud.onSave = () => {
     localStorage.setItem(SAVE_KEY, serializeWorld(world));
     hud.toast("Saved");

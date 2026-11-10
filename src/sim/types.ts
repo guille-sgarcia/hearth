@@ -6,8 +6,12 @@ export type HairStyle = "crop" | "bob" | "waves" | "tie";
 export type FaceShape = "round" | "soft" | "angular";
 export type Clothes = "tee" | "collar" | "wrap";
 export type Build = "slight" | "steady" | "broad";
+export type Height = "short" | "average" | "tall";
+export type EyeShape = "narrow" | "round" | "wide";
+export type NoseShape = "button" | "straight" | "strong";
+export type MouthShape = "small" | "soft" | "full";
 
-/** Data a future create-a-sim flow can edit. The slice ships four authored looks. */
+/** Edited from the Look panel. The mesh names stay the Blender exports. */
 export type Appearance = {
   skin: string;
   hair: HairStyle;
@@ -19,6 +23,10 @@ export type Appearance = {
   face: FaceShape;
   clothes: Clothes;
   build: Build;
+  height: Height;
+  eyes: EyeShape;
+  nose: NoseShape;
+  mouth: MouthShape;
 };
 
 export type Traits = {

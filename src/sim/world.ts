@@ -22,8 +22,12 @@ function look(
   face: Appearance["face"],
   clothes: Appearance["clothes"],
   build: Appearance["build"],
+  height: Appearance["height"],
+  eyes: Appearance["eyes"],
+  nose: Appearance["nose"],
+  mouth: Appearance["mouth"],
 ): Appearance {
-  return { skin, hair, hairColor, top, bottom, shoes, eye, face, clothes, build };
+  return { skin, hair, hairColor, top, bottom, shoes, eye, face, clothes, build, height, eyes, nose, mouth };
 }
 
 function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] }): Agent {
@@ -56,7 +60,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 72, energy: 78, social: 64, purpose: 70 },
         traits: { sociability: 0.55, diligence: 0.62, nightOwl: false },
         money: 24,
-        appearance: look("#e0a882", "waves", "#3a2a24", "#c4533a", "#2c3a4e", "#2a2420", "#3d6b4f", "soft", "wrap", "steady"),
+        appearance: look("#e0a882", "waves", "#3a2a24", "#c4533a", "#2c3a4e", "#2a2420", "#3d6b4f", "soft", "wrap", "steady", "average", "round", "straight", "soft"),
       }),
       resident({
         id: "jonah",
@@ -67,7 +71,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 38, energy: 74, social: 58, purpose: 66 },
         traits: { sociability: 0.86, diligence: 0.34, nightOwl: false },
         money: 18,
-        appearance: look("#f0c7a8", "crop", "#d8a15a", "#2f6f6a", "#3e4a3a", "#2c2824", "#4a6a8a", "round", "tee", "broad"),
+        appearance: look("#f0c7a8", "crop", "#d8a15a", "#2f6f6a", "#3e4a3a", "#2c2824", "#4a6a8a", "round", "tee", "broad", "tall", "wide", "button", "full"),
       }),
       resident({
         id: "adele",
@@ -78,7 +82,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,
-        appearance: look("#8c5a3c", "bob", "#1c1a1a", "#2c3e6b", "#4a3a32", "#241c18", "#6a4328", "angular", "collar", "slight"),
+        appearance: look("#8c5a3c", "bob", "#1c1a1a", "#2c3e6b", "#4a3a32", "#241c18", "#6a4328", "angular", "collar", "slight", "short", "narrow", "strong", "small"),
       }),
       resident({
         id: "ren",
@@ -89,7 +93,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 64, energy: 68, social: 36, purpose: 60 },
         traits: { sociability: 0.58, diligence: 0.48, nightOwl: true },
         money: 15,
-        appearance: look("#e8c4a4", "tie", "#4a2e28", "#c4962c", "#3a3e48", "#2a2424", "#3e5a48", "round", "tee", "steady"),
+        appearance: look("#e8c4a4", "tie", "#4a2e28", "#c4962c", "#3a3e48", "#2a2424", "#3e5a48", "round", "tee", "steady", "average", "round", "button", "soft"),
       }),
     ],
     objects: PROP_TEMPLATES.map((prop) => ({ ...prop, block: prop.block ? { ...prop.block } : null, occupantId: null })),

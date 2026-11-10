@@ -57,6 +57,10 @@ export function deserializeWorld(raw: string): World {
       look.face ??= "soft";
       look.clothes ??= "tee";
       look.build ??= "steady";
+      look.height ??= "average";
+      look.eyes ??= "round";
+      look.nose ??= "straight";
+      look.mouth ??= "soft";
     }
   }
   return {
