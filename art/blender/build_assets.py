@@ -107,6 +107,62 @@ def siding(name: str, color: str, vertical: bool = False) -> bpy.types.Material:
     return mat
 
 
+def planks(name: str, color: str) -> bpy.types.Material:
+    mat = material(name, color, 0.55)
+    base = hex_color(color)
+    width, height = 128, 64
+    buf = array.array("f", [0.0]) * (width * height * 4)
+    for py in range(height):
+        plank = py // 8
+        tone = 0.86 + 0.16 * (((plank * 13) % 5) / 4)
+        seam = 0.62 if py % 8 == 0 else 1.0
+        for px in range(width):
+            grain = 0.04 * math.sin(px * 0.45 + plank)
+            butt = 0.78 if (px + plank * 24) % 48 < 1 else 1.0
+            shade = tone * seam * butt
+            i = (py * width + px) * 4
+            buf[i] = min(1, base[0] * shade + grain)
+            buf[i + 1] = min(1, base[1] * shade + grain * 0.6)
+            buf[i + 2] = min(1, base[2] * shade)
+            buf[i + 3] = 1
+    image = bpy.data.images.new(name + "_tex", width=width, height=height, alpha=False)
+    image.pixels.foreach_set(buf)
+    image.pack()
+    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
+def rug_cloth(name: str, field: str, border: str) -> bpy.types.Material:
+    mat = material(name, field, 0.82)
+    fill = hex_color(field)
+    edge = hex_color(border)
+    size = 96
+    buf = array.array("f", [0.0]) * (size * size * 4)
+    for py in range(size):
+        for px in range(size):
+            border_px = min(px, py, size - 1 - px, size - 1 - py) < 8
+            inner = min(px, py, size - 1 - px, size - 1 - py) < 12
+            cx, cy = px - size / 2, py - size / 2
+            diamond = abs(cx) + abs(cy) < 16
+            color = edge if border_px or diamond else (tuple(c * 0.9 for c in fill[:3]) + (1,) if inner else fill)
+            i = (py * size + px) * 4
+            buf[i] = color[0]
+            buf[i + 1] = color[1]
+            buf[i + 2] = color[2]
+            buf[i + 3] = 1
+    image = bpy.data.images.new(name + "_tex", width=size, height=size, alpha=False)
+    image.pixels.foreach_set(buf)
+    image.pack()
+    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
 def shingles(name: str, color: str) -> bpy.types.Material:
     mat = material(name, color, 0.72)
     base = hex_color(color)
@@ -1116,6 +1172,24 @@ def picket_span(wall: dict, parent, mat, index: int):
     return link(obj)
 
 
+def lay_rug(name, x, z, sx, sz, base, field, border, parent, structure):
+    mat = rug_cloth(f"RugCloth_{name}", field, border)
+
+    def build(bm, sx=sx, sz=sz):
+        put_box(bm, sx, sz, 0.02, (0, 0, 0))
+        layer = bm.loops.layers.uv.new("UVMap")
+        for face in bm.faces:
+            for loop in face.loops:
+                loop[layer].uv = ((loop.vert.co.x / sx) + 0.5, (loop.vert.co.y / sz) + 0.5)
+
+    obj = new_mesh(name, build)
+    obj.location = (x, -z, base + 0.012)
+    assign(obj, mat)
+    mark(obj, "dressing", hearth_structure=structure)
+    obj.parent = parent
+    return link(obj)
+
+
 def house_trim(spec: dict, parent, trim, roof_mat):
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     cz = (spec["minZ"] + spec["maxZ"]) * 0.5
@@ -1137,19 +1211,18 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     for sign, dx in (("l", -2.2), ("r", 2.2)):
         box_obj(f"{spec['id']}_bed_{sign}", spec["doorX"] + dx, bed_z, 1.1, 0.45, 0.16, 0.02, soil, parent, "trim", hearth_structure=spec["id"])
         box_obj(f"{spec['id']}_bloom_{sign}", spec["doorX"] + dx, bed_z, 0.9, 0.28, 0.22, 0.16, bloom, parent, "trim", hearth_structure=spec["id"])
-    rug = material(f"Rug_{spec['id']}", spec["door"], 0.8)
-    box_obj(
+    rug_z = spec["minZ"] + 0.9 if side == "s" else spec["maxZ"] - 0.9
+    lay_rug(
         f"{spec['id']}_rug",
-        cx,
-        cz + (1.2 if side == "s" else -1.2),
-        2.4,
-        1.6,
-        0.02,
+        spec["doorX"],
+        rug_z,
+        2.6,
+        1.45,
         spec["floorTop"],
-        rug,
+        "#c4493a",
+        "#f6edd4",
         parent,
-        "dressing",
-        hearth_structure=spec["id"],
+        spec["id"],
     )
     inset = 0.2
     x0, x1 = spec["minX"] + inset, spec["maxX"] - inset
@@ -1451,25 +1524,28 @@ def build_city() -> None:
             plaster = mottled(f"Plaster_{spec['id']}", spec["plaster"], 0.88)
         roof_mat = shingles(f"Roof_{spec['id']}", spec["roof"])
         trim = material(f"Trim_{spec['id']}", spec["trim"], 0.55)
-        floor_mat = material(f"Floor_{spec['id']}", spec["floor"], 0.55)
+        floor_mat = planks(f"Floor_{spec['id']}", spec["floor"])
         glass = material(f"Glass_{spec['id']}", "#b7d4e2", 0.08, 0.0, 0.35)
         hedge = material("Hedge", "#5f8448", 0.9)
         plaster_cache[spec["id"]] = plaster
         floor_h = 0.08
         top = spec["floorTop"]
-        box_obj(
-            f"{spec['id']}_floor",
-            (spec["minX"] + spec["maxX"]) * 0.5,
-            (spec["minZ"] + spec["maxZ"]) * 0.5,
-            spec["maxX"] - spec["minX"] - 0.28,
-            spec["maxZ"] - spec["minZ"] - 0.28,
-            floor_h,
-            top - floor_h,
-            floor_mat,
-            parent,
-            "floor",
-            hearth_structure=spec["id"],
-        )
+        floor_sx = spec["maxX"] - spec["minX"] - 0.28
+        floor_sz = spec["maxZ"] - spec["minZ"] - 0.28
+
+        def lay_floor(bm, floor_sx=floor_sx, floor_sz=floor_sz, floor_h=floor_h):
+            put_box(bm, floor_sx, floor_sz, floor_h, (0, 0, 0))
+            layer = bm.loops.layers.uv.new("UVMap")
+            for face in bm.faces:
+                for loop in face.loops:
+                    loop[layer].uv = (loop.vert.co.x * 0.45, loop.vert.co.y * 0.45)
+
+        floor = new_mesh(f"{spec['id']}_floor", lay_floor)
+        floor.location = ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), top - floor_h * 0.5)
+        assign(floor, floor_mat)
+        mark(floor, "floor", hearth_structure=spec["id"])
+        floor.parent = parent
+        link(floor)
         for index, wall in enumerate(house_walls(spec)):
             mat = hedge if wall["surface"] == "hedge" else plaster
             kind = "hedge" if wall["surface"] == "hedge" else "wall"
@@ -1489,6 +1565,24 @@ def build_city() -> None:
                     mat,
                     parent,
                     kind,
+                    hearth_structure=spec["id"],
+                    hearth_facing=wall["facing"],
+                    hearth_exterior=1 if wall["exterior"] else 0,
+                )
+            if wall["surface"] == "plaster" and wall["exterior"]:
+                cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
+                cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
+                box_obj(
+                    f"{spec['id']}_coping_{index}",
+                    wall["x"],
+                    wall["z"],
+                    cap_x,
+                    cap_z,
+                    0.07,
+                    wall["h"] - 0.02,
+                    trim,
+                    parent,
+                    "wall",
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
                     hearth_exterior=1 if wall["exterior"] else 0,
@@ -1614,20 +1708,14 @@ def build_city() -> None:
         build_lamp(street, x, z, index)
     street_edges(street)
 
-    # A rug so the Ash living room reads as furnished, still a labeled stand-in.
-    box_obj(
-        "ash_rug",
-        10.2,
-        10.6,
-        3.2,
-        2.2,
-        0.02,
-        0.34,
-        material("Rug", "#8c3d45", 0.85),
-        chunk("ash-house"),
-        "dressing",
-        hearth_structure="ash-house",
-    )
+    ash = chunk("ash-house")
+    lay_rug("ash_rug", 10.2, 10.4, 3.4, 2.4, 0.34, "#8c3d45", "#f3e6c8", ash, "ash-house")
+    # Visual dressing only. These are not simulation props, so they do not block the path.
+    soft_block("ash_stand", ash, (12.35, -4.55, 0.28), (0.42, 0.38, 0.48), material("StandWood", "#7a5238", 0.55), 0.02)
+    part("ash_stand_top", ash, (12.35, -4.55, 0.54), (0.46, 0.42, 0.04), material("StandTop", "#d8c4a4", 0.45))
+    part("ash_lamp", ash, (12.35, -4.55, 0.72), (1, 1, 1), material("LampShade", "#f4efe4", 0.6), lambda bm: put_cone(bm, 0.12, 0.16, 0.16, (0, 0, 0), 12))
+    part("ash_plant_pot", ash, (15.15, -6.9, 0.2), (1, 1, 1), material("Pot", "#a15a3c", 0.6), lambda bm: put_cone(bm, 0.12, 0.09, 0.16, (0, 0, 0), 10))
+    part("ash_plant", ash, (15.15, -6.9, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
 
 
 def write_manifest(files: list[str]) -> None:
