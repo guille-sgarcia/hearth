@@ -1,8 +1,9 @@
-"""Sculpt four original Hearth fingers and export a glTF part.
+"""Sculpt a Hearth palm and export it as the fingers part.
 
-The mesh is generated in Blender. Nothing is imported. The pose is a relaxed
-open rest: the digits are separated, softly curled, and blunt at the tips,
-in the proportion of a stylized life-sim hand.
+Index, middle, ring, and pinky grow out of one palm, with a thumb on the
+radial side. The digits are separated along their length, curled in a
+relaxed rest, and finished with short nails. The mesh is generated in
+Blender. Nothing is imported.
 
 Run:
   blender --background --python art/blender/parts/sculpt_fingers.py
@@ -18,95 +19,110 @@ import traceback
 import bmesh
 import bpy
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 GLB_PATH = os.path.join(ROOT, "public", "models", "parts", "fingers.glb")
 FRAME_PATH = "/cursor/stores/bc-0809c7d1-2fce-4d79-8b0b-aa14e1490bae/media/parts/fingers.png"
 
-RADIAL = 80
-SHAFT = 168
-BASE_RINGS = 16
-TIP_RINGS = 18
-EXPO = 0.84
-MIN_GAP = 0.0030
-BASE_CAP_DEPTH = 0.40
-TIP_CAP_DEPTH = 0.92
+RADIAL = 48
+SHAFT = 96
+BASE_RINGS = 10
+TIP_RINGS = 14
+EXPO = 0.8
+VOXEL = 0.00034
+PALM_RADIAL = 64
+PALM_RINGS = 40
 
-# Soft life-sim taper. Knuckles are low rises, not beads.
 WIDTH_KEYS = (
-    (0.00, 1.08),
-    (0.16, 0.90),
-    (0.43, 1.06),
-    (0.56, 0.86),
-    (0.73, 1.00),
-    (0.86, 0.88),
+    (0.00, 1.12),
+    (0.18, 0.94),
+    (0.45, 1.03),
+    (0.60, 0.90),
+    (0.76, 0.98),
+    (0.90, 0.90),
     (1.00, 0.84),
 )
 THICK_KEYS = (
-    (0.00, 1.04),
-    (0.16, 0.90),
-    (0.43, 1.03),
-    (0.56, 0.86),
-    (0.73, 0.98),
-    (0.86, 0.90),
+    (0.00, 1.06),
+    (0.18, 0.92),
+    (0.45, 1.01),
+    (0.60, 0.88),
+    (0.76, 0.96),
+    (0.90, 0.90),
     (1.00, 0.86),
 )
 
-# name, length, width, thick, spread, roll, yaw, flex (s, sigma, degrees), nail, taper
+# Roots sit inside the palm. +X is the pinky side, +Y runs toward the fingertips, +Z is dorsal.
 FINGERS = (
     {
         "name": "Index",
-        "length": 0.0445,
-        "width": 0.0087,
-        "thick": 0.0075,
-        "spread": 4.2,
-        "roll": 7.0,
-        "yaw": 2.5,
-        "flex": ((0.18, 0.075, 10.0), (0.48, 0.055, 16.0), (0.76, 0.048, 6.0)),
-        "nail": (0.78, 0.962, 0.66, 0.00038),
+        "length": 0.046,
+        "width": 0.0082,
+        "thick": 0.0068,
+        "spread": 8.0,
+        "roll": 6.0,
+        "yaw": 2.0,
+        "root": (-0.0158, 0.0430, 0.0022),
+        "flex": ((0.16, 0.07, 16.0), (0.48, 0.055, 32.0), (0.76, 0.045, 12.0)),
+        "nail": (0.74, 0.955, 0.72, 0.00055),
         "taper": 0.02,
     },
     {
         "name": "Middle",
-        "length": 0.0500,
-        "width": 0.0091,
-        "thick": 0.0079,
-        "spread": 0.8,
+        "length": 0.052,
+        "width": 0.0086,
+        "thick": 0.0072,
+        "spread": 2.0,
         "roll": 1.5,
         "yaw": 0.4,
-        "flex": ((0.18, 0.075, 8.0), (0.48, 0.055, 14.0), (0.76, 0.048, 5.0)),
-        "nail": (0.77, 0.964, 0.70, 0.00040),
-        "taper": 0.00,
+        "root": (-0.0052, 0.0455, 0.0030),
+        "flex": ((0.16, 0.07, 14.0), (0.48, 0.055, 28.0), (0.76, 0.045, 10.0)),
+        "nail": (0.73, 0.958, 0.76, 0.00058),
+        "taper": 0.0,
     },
     {
         "name": "Ring",
-        "length": 0.0468,
-        "width": 0.0085,
-        "thick": 0.0074,
+        "length": 0.048,
+        "width": 0.0080,
+        "thick": 0.0066,
         "spread": -4.5,
-        "roll": -4.0,
-        "yaw": -1.6,
-        "flex": ((0.18, 0.075, 11.0), (0.48, 0.055, 18.0), (0.76, 0.048, 7.0)),
-        "nail": (0.785, 0.958, 0.64, 0.00036),
+        "roll": -3.5,
+        "yaw": -1.4,
+        "root": (0.0054, 0.0440, 0.0024),
+        "flex": ((0.16, 0.07, 18.0), (0.48, 0.055, 34.0), (0.76, 0.045, 12.0)),
+        "nail": (0.745, 0.954, 0.70, 0.00052),
         "taper": 0.03,
     },
     {
         "name": "Pinky",
-        "length": 0.0368,
-        "width": 0.0071,
-        "thick": 0.0063,
-        "spread": -11.0,
-        "roll": -8.0,
-        "yaw": -3.0,
-        "flex": ((0.18, 0.078, 14.0), (0.48, 0.055, 24.0), (0.76, 0.048, 10.0)),
-        "nail": (0.80, 0.952, 0.55, 0.00030),
-        "taper": 0.07,
+        "length": 0.037,
+        "width": 0.0068,
+        "thick": 0.0058,
+        "spread": -9.0,
+        "roll": -6.0,
+        "yaw": -2.0,
+        "root": (0.0146, 0.0415, 0.0014),
+        "flex": ((0.16, 0.075, 18.0), (0.48, 0.055, 36.0), (0.76, 0.045, 14.0)),
+        "nail": (0.76, 0.95, 0.62, 0.00042),
+        "taper": 0.06,
+    },
+    {
+        "name": "Thumb",
+        "length": 0.034,
+        "width": 0.0102,
+        "thick": 0.0084,
+        "spread": 0.0,
+        "roll": 8.0,
+        "yaw": -6.0,
+        "root": (-0.0145, 0.020, -0.0015),
+        "aim": (-0.72, 0.58, -0.32),
+        "flex": ((0.22, 0.09, 18.0), (0.64, 0.07, 24.0), (0.78, 0.05, 8.0)),
+        "nail": (0.70, 0.94, 0.78, 0.0005),
+        "taper": 0.05,
     },
 )
 
-CREASES = ((0.20, 0.028, 0.00034), (0.50, 0.022, 0.00046), (0.78, 0.020, 0.00034))
-DORSAL = ((0.48, 0.016, 0.00040), (0.76, 0.015, 0.00030))
+CREASES = ((0.46, 0.028, 0.00042), (0.74, 0.024, 0.00032))
 
 
 def smoothstep(edge0: float, edge1: float, value: float) -> float:
@@ -172,7 +188,6 @@ def srgb_channel(channel: float) -> float:
 
 
 def hex_color(value: str) -> tuple[float, float, float, float]:
-    """sRGB hex as a linear shader color. The bytes are the intended display color."""
     value = value.lstrip("#")
     return tuple(srgb_channel(int(value[i : i + 2], 16) / 255.0) for i in (0, 2, 4)) + (1.0,)
 
@@ -193,10 +208,6 @@ def skin_material() -> bpy.types.Material:
     set_socket(bsdf, ("Base Color",), hex_color("#e0a882"))
     set_socket(bsdf, ("Roughness",), 0.48)
     set_socket(bsdf, ("Specular IOR Level", "Specular"), 0.28)
-    set_socket(bsdf, ("Subsurface Weight", "Subsurface"), 0.0)
-    set_socket(bsdf, ("Subsurface Radius",), (1.0, 0.4, 0.25))
-    set_socket(bsdf, ("Subsurface Scale",), 0.0014)
-    set_socket(bsdf, ("Subsurface IOR",), 1.4)
     mat["hearth_role"] = "skin"
     return mat
 
@@ -204,13 +215,13 @@ def skin_material() -> bpy.types.Material:
 def nail_material() -> bpy.types.Material:
     mat = bpy.data.materials.new("Nail")
     mat.use_nodes = True
-    mat.diffuse_color = hex_color("#f3d2c2")
+    mat.diffuse_color = hex_color("#f3d0be")
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    set_socket(bsdf, ("Base Color",), hex_color("#f0c4ae"))
-    set_socket(bsdf, ("Roughness",), 0.34)
-    set_socket(bsdf, ("Specular IOR Level", "Specular"), 0.4)
-    set_socket(bsdf, ("Coat Weight",), 0.04)
-    set_socket(bsdf, ("Coat Roughness",), 0.22)
+    set_socket(bsdf, ("Base Color",), hex_color("#f3d0be"))
+    set_socket(bsdf, ("Roughness",), 0.32)
+    set_socket(bsdf, ("Specular IOR Level", "Specular"), 0.38)
+    set_socket(bsdf, ("Coat Weight",), 0.05)
+    set_socket(bsdf, ("Coat Roughness",), 0.24)
     mat["hearth_role"] = "nail"
     return mat
 
@@ -258,7 +269,6 @@ def centerline(spec: dict) -> list[Vector]:
 
 
 def frames(points: list[Vector], roll: float) -> list[tuple[Vector, Vector, Vector]]:
-    """Dorsal normal stays toward world up. Roll tilts the nail toward the hand."""
     up = Vector((0.0, 0.0, 1.0))
     built = []
     count = len(points)
@@ -285,47 +295,12 @@ def frames(points: list[Vector], roll: float) -> list[tuple[Vector, Vector, Vect
     return built
 
 
-def profile(theta: float, half_w: float, half_t: float) -> tuple[float, float]:
+def profile(theta: float, half_w: float, half_t: float, expo: float = EXPO) -> tuple[float, float]:
     cosine = math.cos(theta)
     sine = math.sin(theta)
-    bx = math.copysign(abs(cosine) ** EXPO, cosine) * half_w
-    nz = math.copysign(abs(sine) ** EXPO, sine) * half_t
+    bx = math.copysign(abs(cosine) ** expo, cosine) * half_w
+    nz = math.copysign(abs(sine) ** expo, sine) * half_t
     return bx, nz
-
-
-def nail_weight(s: float, theta: float, nail: tuple[float, float, float, float]) -> float:
-    s0, s1, half_angle, _lift = nail
-    if s < s0 - 0.04 or s > s1 + 0.03:
-        return 0.0
-    angle = abs(theta - math.pi * 0.5)
-    angle = min(angle, math.tau - angle)
-    u = (s - s0) / (s1 - s0)
-    u = (u - 0.5) / 0.5
-    v = angle / half_angle
-    radius = math.sqrt(u * u + v * v)
-    if radius >= 1.22:
-        return 0.0
-    if radius <= 1.0:
-        return smoothstep(1.0, 0.62, radius)
-    # Shallow fold just outside the nail, continuous with the plate.
-    return -0.42 * math.sin((radius - 1.0) / 0.22 * math.pi)
-
-
-def displacement(s: float, theta: float, nail: tuple[float, float, float, float]) -> tuple[float, float]:
-    if s < 0.0 or s > 1.0:
-        return 0.0, 0.0
-    palm = max(0.0, -math.sin(theta))
-    back = max(0.0, math.sin(theta))
-    offset = 0.0
-    for center, sigma, depth in CREASES:
-        z = (s - center) / sigma
-        offset -= depth * math.exp(-0.5 * z * z) * palm
-    for center, sigma, depth in DORSAL:
-        z = (s - center) / sigma
-        offset -= depth * math.exp(-0.5 * z * z) * back
-    weight = nail_weight(s, theta, nail)
-    offset += nail[3] * weight
-    return offset, weight
 
 
 def radii(spec: dict, s: float) -> tuple[float, float]:
@@ -345,48 +320,30 @@ def new_ring(
     half_t: float,
     s: float,
     along: float,
-    spec: dict,
-    shift: float,
-) -> list[tuple[Vector, float, float]]:
-    nail = spec["nail"]
+) -> list[Vector]:
     row = []
     for j in range(RADIAL):
         theta = math.tau * j / RADIAL
         bx, nz = profile(theta, half_w, half_t)
-        bx *= 1.0 + 0.025 * math.cos(theta)
         if 0.0 <= s <= 1.0:
             palm = max(0.0, -math.sin(theta))
-            pad = 0.03 + 0.08 * smoothstep(0.62, 0.94, s)
+            pad = 0.04 + 0.10 * smoothstep(0.62, 0.94, s)
             nz -= abs(nz) * pad * palm
-        weight_s = s
-        if nz > 0.0 and 0.0 <= s <= 1.0:
-            plate = nail_weight(s, theta, nail)
-            if plate > 0.0:
-                plane = half_t * 0.9
-                nz += (plane - nz) * plate * 0.38
-        along_offset, weight = displacement(weight_s, theta, nail)
-        point = (
-            center
-            + tangent * along
-            + lateral * bx
-            + dorsal * (nz - shift)
-            + dorsal * along_offset
-        )
-        row.append((point, s, theta, weight))
+        row.append(center + tangent * along + lateral * bx + dorsal * nz)
     return row
 
 
-def build_rows(spec: dict) -> list[list[tuple]]:
+def build_finger(spec: dict) -> bpy.types.Object:
     points = centerline(spec)
     orient = frames(points, math.radians(spec["roll"]))
     base_t, base_b, base_n = orient[0]
     tip_t, tip_b, tip_n = orient[-1]
     base_w, base_th = radii(spec, 0.0)
     tip_w, tip_th = radii(spec, 1.0)
-    rows: list[list[tuple]] = []
+    rows: list[list[Vector]] = []
 
-    pole = points[0] - base_t * (base_th * BASE_CAP_DEPTH)
-    rows.append([(pole, -1.0, 0.0, 0.0)])
+    pole = points[0] - base_t * (base_th * 0.55)
+    rows.append([pole])
     for i in range(1, BASE_RINGS):
         phi = math.pi * 0.5 * (1.0 - i / BASE_RINGS)
         rows.append(
@@ -398,17 +355,13 @@ def build_rows(spec: dict) -> list[list[tuple]]:
                 base_w * math.cos(phi),
                 base_th * math.cos(phi),
                 -0.01,
-                -math.sin(phi) * base_th * BASE_CAP_DEPTH,
-                spec,
-                0.0,
+                -math.sin(phi) * base_th * 0.55,
             )
         )
-
     for i in range(SHAFT + 1):
         s = i / SHAFT
         half_w, half_t = radii(spec, s)
-        rows.append(new_ring(points[i], *orient[i], half_w, half_t, s, 0.0, spec, 0.0))
-
+        rows.append(new_ring(points[i], *orient[i], half_w, half_t, s, 0.0))
     for i in range(1, TIP_RINGS):
         phi = math.pi * 0.5 * (i / TIP_RINGS)
         rows.append(
@@ -420,70 +373,259 @@ def build_rows(spec: dict) -> list[list[tuple]]:
                 tip_w * math.cos(phi),
                 tip_th * math.cos(phi),
                 1.01,
-                math.sin(phi) * tip_th * TIP_CAP_DEPTH,
-                spec,
-                math.sin(phi) * tip_th * 0.14,
+                math.sin(phi) * tip_th * 0.96,
             )
         )
-    tip_pole = points[-1] + tip_t * (tip_th * TIP_CAP_DEPTH) - tip_n * (tip_th * 0.14)
-    rows.append([(tip_pole, 2.0, 0.0, 0.0)])
-    return rows
+    rows.append([points[-1] + tip_t * (tip_th * 0.96) - tip_n * (tip_th * 0.12)])
+    return rows_to_object(f"Hearth.Finger.{spec['name']}", rows, RADIAL)
 
 
-def rows_to_object(spec: dict, skin: bpy.types.Material, nail: bpy.types.Material) -> bpy.types.Object:
-    rows = build_rows(spec)
-    mesh = bpy.data.meshes.new(f"Hearth.Finger.{spec['name']}")
+def palm_dims(t: float) -> tuple[Vector, float, float]:
+    t = min(1.0, max(0.0, t))
+    width = 0.024 + 0.026 * smoothstep(0.14, 0.78, t)
+    thick = 0.012 + 0.003 * smoothstep(0.16, 0.7, t)
+    center = Vector((0.0, 0.001 + t * 0.048, 0.0005 * math.sin(t * math.pi)))
+    return center, width * 0.5, thick * 0.5
+
+
+def shape_palm(bx: float, nz: float, t: float) -> tuple[float, float]:
+    if nz < 0.0:
+        span = min(1.0, abs(bx) / 0.024)
+        nz += 0.0017 * math.sin(math.pi * t) * (1.0 - span * span)
+        radial = math.exp(-0.5 * ((bx + 0.009) / 0.007) ** 2)
+        ulnar = math.exp(-0.5 * ((bx - 0.010) / 0.008) ** 2)
+        nz -= 0.0023 * radial * math.exp(-0.5 * ((t - 0.42) / 0.15) ** 2)
+        nz -= 0.0014 * ulnar * math.exp(-0.5 * ((t - 0.58) / 0.16) ** 2)
+    if nz > 0.0:
+        nz -= 0.0014 * (bx / 0.022) ** 2
+    if nz > 0.0 and t > 0.72:
+        for kx, amp in ((-0.0158, 0.00115), (-0.0052, 0.00135), (0.0054, 0.0012), (0.0148, 0.0009)):
+            along = math.exp(-0.5 * ((t - 0.9) / 0.045) ** 2)
+            across = math.exp(-0.5 * ((bx - kx) / 0.0042) ** 2)
+            nz += amp * along * across
+    return bx, nz
+
+
+def palm_ring(t: float, along: float, scale: float) -> list[Vector]:
+    center, half_w, half_t = palm_dims(t)
+    ring = []
+    for j in range(PALM_RADIAL):
+        theta = math.tau * j / PALM_RADIAL
+        bx, nz = profile(theta, half_w * scale, half_t * scale, 1.0)
+        bx, nz = shape_palm(bx / max(scale, 1e-4), nz / max(scale, 1e-4), t)
+        bx *= scale
+        nz *= scale
+        ring.append(center + Vector((bx, along, nz)))
+    return ring
+
+
+def build_palm() -> bpy.types.Object:
+    rows: list[list[Vector]] = []
+    _, base_w, base_th = palm_dims(0.0)
+    _, tip_w, tip_th = palm_dims(1.0)
+    wrist_center, _, _ = palm_dims(0.0)
+    tip_center, _, _ = palm_dims(1.0)
+    rows.append([wrist_center + Vector((0.0, -base_th * 0.62, 0.0))])
+    for i in range(1, 12):
+        phi = math.pi * 0.5 * (1.0 - i / 12)
+        rows.append(palm_ring(0.0, -math.sin(phi) * base_th * 0.62, math.cos(phi)))
+    for i in range(PALM_RINGS + 1):
+        rows.append(palm_ring(i / PALM_RINGS, 0.0, 1.0))
+    for i in range(1, 12):
+        phi = math.pi * 0.5 * (i / 12)
+        rows.append(palm_ring(1.0, math.sin(phi) * tip_th * 0.5, math.cos(phi)))
+    rows.append([tip_center + Vector((0.0, tip_th * 0.5, 0.0))])
+    # The unused widths keep the distal cap matched to the palm rather than a sphere of the wrist.
+    _ = (base_w, tip_w)
+    return rows_to_object("Hearth.Palm", rows, PALM_RADIAL)
+
+
+def rows_to_object(name: str, rows: list[list[Vector]], radial: int) -> bpy.types.Object:
+    mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     table: list[list[bmesh.types.BMVert]] = []
     for row in rows:
-        table.append([bm.verts.new(item[0]) for item in row])
+        table.append([bm.verts.new(point) for point in row])
     bm.verts.ensure_lookup_table()
 
-    def add(indices: tuple[tuple[int, int], ...], material: int) -> None:
-        verts = [table[i][j] for i, j in indices]
+    def add(indices: tuple[tuple[int, int], ...]) -> None:
         try:
-            face = bm.faces.new(verts)
+            face = bm.faces.new([table[i][j] for i, j in indices])
         except ValueError:
             return
         face.smooth = True
-        face.material_index = material
 
-    radial = RADIAL
-    first = table[1]
     for j in range(radial):
-        add(((0, 0), (1, j), (1, (j + 1) % radial)), 0)
+        add(((0, 0), (1, j), (1, (j + 1) % radial)))
     for r in range(1, len(rows) - 2):
         for j in range(radial):
             j2 = (j + 1) % radial
-            weights = [rows[r][j][3], rows[r][j2][3], rows[r + 1][j2][3], rows[r + 1][j][3]]
-            material = 1 if min(weights) > 0.55 else 0
-            add(((r, j), (r, j2), (r + 1, j2), (r + 1, j)), material)
+            add(((r, j), (r, j2), (r + 1, j2), (r + 1, j)))
     last = len(rows) - 1
     prev = last - 1
     for j in range(radial):
-        add(((last, 0), (prev, (j + 1) % radial), (prev, j)), 0)
+        add(((last, 0), (prev, (j + 1) % radial), (prev, j)))
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    if signed_volume(bm) < 0.0:
-        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     bm.normal_update()
     bm.to_mesh(mesh)
     bm.free()
     mesh.validate(clean_customdata=False)
     mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
 
-    obj = bpy.data.objects.new(mesh.name, mesh)
+
+def place_finger(obj: bpy.types.Object, spec: dict) -> None:
+    obj.location = spec["root"]
+    if "aim" in spec:
+        direction = Vector(spec["aim"]).normalized()
+        obj.rotation_euler = direction.to_track_quat("Y", "Z").to_euler()
+    else:
+        obj.rotation_euler = (0.0, 0.0, math.radians(spec["spread"]))
+
+
+def capture_finger(obj: bpy.types.Object, spec: dict) -> dict:
+    points = centerline(spec)
+    orient = frames(points, math.radians(spec["roll"]))
+    matrix = obj.matrix_world
+    rotation = matrix.to_3x3()
+    samples = []
+    for i, point in enumerate(points):
+        samples.append(
+            (
+                matrix @ point,
+                (rotation @ orient[i][0]).normalized(),
+                (rotation @ orient[i][1]).normalized(),
+                (rotation @ orient[i][2]).normalized(),
+                i / SHAFT,
+            )
+        )
+    return {"name": spec["name"], "nail": spec["nail"], "width": spec["width"], "samples": samples}
+
+
+def combine(objects: list[bpy.types.Object], skin: bpy.types.Material) -> bpy.types.Object:
+    bm = bmesh.new()
+    for obj in objects:
+        part = bmesh.new()
+        part.from_mesh(obj.data)
+        part.transform(obj.matrix_world)
+        mapping = {vert: bm.verts.new(vert.co) for vert in part.verts}
+        bm.verts.ensure_lookup_table()
+        for face in part.faces:
+            try:
+                created = bm.faces.new([mapping[vert] for vert in face.verts])
+                created.smooth = True
+            except ValueError:
+                pass
+        part.free()
+    mesh = bpy.data.meshes.new("Hearth.Fingers")
+    bm.to_mesh(mesh)
+    bm.free()
+    for obj in objects:
+        bpy.data.objects.remove(obj, do_unlink=True)
+    hand = bpy.data.objects.new("Hearth.Fingers", mesh)
     mesh.materials.append(skin)
+    bpy.context.scene.collection.objects.link(hand)
+    return hand
+
+
+def apply_modifiers(obj: bpy.types.Object) -> None:
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_obj = obj.evaluated_get(depsgraph)
+    new_mesh = bpy.data.meshes.new_from_object(eval_obj, depsgraph=depsgraph)
+    old = obj.data
+    materials = [mat for mat in old.materials]
+    obj.modifiers.clear()
+    obj.data = new_mesh
+    new_mesh.name = old.name
+    for mat in materials:
+        if mat is not None:
+            new_mesh.materials.append(mat)
+    bpy.data.meshes.remove(old)
+
+
+def fuse(hand: bpy.types.Object) -> None:
+    remesh = hand.modifiers.new("Fuse", "REMESH")
+    remesh.mode = "VOXEL"
+    remesh.voxel_size = VOXEL
+    remesh.adaptivity = 0.0
+    if hasattr(remesh, "use_smooth_shade"):
+        remesh.use_smooth_shade = True
+    if hasattr(remesh, "use_remove_disconnected"):
+        remesh.use_remove_disconnected = False
+    smooth = hand.modifiers.new("Ease", "SMOOTH")
+    smooth.factor = 0.45
+    smooth.iterations = 5
+    apply_modifiers(hand)
+    for poly in hand.data.polygons:
+        poly.use_smooth = True
+
+
+def sculpt_surface(hand: bpy.types.Object, packs: list[dict], nail: bpy.types.Material) -> list[float]:
+    mesh = hand.data
+    weights = [0.0] * len(mesh.vertices)
+    for index, vert in enumerate(mesh.vertices):
+        co = vert.co
+        best_d = 1e9
+        best_i = 0
+        best_pack = None
+        for pack in packs:
+            samples = pack["samples"]
+            for sample_index in range(0, len(samples), 3):
+                dist = (co - samples[sample_index][0]).length_squared
+                if dist < best_d:
+                    best_d = dist
+                    best_i = sample_index
+                    best_pack = pack
+        samples = best_pack["samples"]
+        start = max(0, best_i - 4)
+        end = min(len(samples) - 1, best_i + 4)
+        best_d = 1e9
+        chosen = start
+        for sample_index in range(start, end + 1):
+            dist = (co - samples[sample_index][0]).length_squared
+            if dist < best_d:
+                best_d = dist
+                chosen = sample_index
+        point, _tangent, lateral, dorsal, s = samples[chosen]
+        offset = co - point
+        radial = (offset - samples[chosen][1] * offset.dot(samples[chosen][1])).length
+        limit = best_pack["width"] * 0.72
+        if radial > limit or s < 0.12:
+            continue
+        dorsal_comp = offset.dot(dorsal)
+        side = offset.dot(lateral)
+        for center, sigma, depth in CREASES:
+            band = math.exp(-0.5 * ((s - center) / sigma) ** 2)
+            if dorsal_comp < 0.0:
+                vert.co += dorsal * depth * band * min(1.0, -dorsal_comp / 0.0015)
+            elif dorsal_comp > 0.0:
+                vert.co -= dorsal * depth * 0.55 * band * min(1.0, dorsal_comp / 0.0015)
+        s0, s1, half_angle, lift = best_pack["nail"]
+        if s0 - 0.04 <= s <= s1 + 0.03 and dorsal_comp > 0.0:
+            angle = math.atan2(abs(side), dorsal_comp)
+            u = ((s - s0) / (s1 - s0) - 0.5) / 0.5
+            v = angle / half_angle
+            radius = math.sqrt(u * u + v * v)
+            if radius < 1.2:
+                if radius <= 1.0:
+                    weight = smoothstep(1.0, 0.55, radius)
+                else:
+                    weight = -0.4 * math.sin((radius - 1.0) / 0.2 * math.pi)
+                weights[index] = weight
+                vert.co += dorsal * lift * weight
     mesh.materials.append(nail)
     for poly in mesh.polygons:
         poly.use_smooth = True
-    obj["hearth_status"] = "stylized"
-    obj["hearth_kind"] = "finger"
-    obj["hearth_digit"] = spec["name"].lower()
-    obj["hearth_pose"] = "relaxed"
-    obj["hearth_length_m"] = spec["length"]
-    obj["hearth_note"] = "Original Hearth finger. Separated, relaxed, high poly. Not a placeholder."
-    return obj
+        if sum(weights[i] for i in poly.vertices) / len(poly.vertices) > 0.45:
+            poly.material_index = 1
+    mesh.update()
+    return weights
 
 
 def signed_volume(bm: bmesh.types.BMesh) -> float:
@@ -496,12 +638,31 @@ def signed_volume(bm: bmesh.types.BMesh) -> float:
     return volume / 6.0
 
 
+def island_count(bm: bmesh.types.BMesh) -> int:
+    seen: set[int] = set()
+    islands = 0
+    for face in bm.faces:
+        if face.index in seen:
+            continue
+        islands += 1
+        stack = [face]
+        seen.add(face.index)
+        while stack:
+            current = stack.pop()
+            for edge in current.edges:
+                for neighbor in edge.link_faces:
+                    if neighbor.index not in seen:
+                        seen.add(neighbor.index)
+                        stack.append(neighbor)
+    return islands
+
+
 def mesh_report(obj: bpy.types.Object) -> dict:
-    mesh = obj.data
     bm = bmesh.new()
-    bm.from_mesh(mesh)
+    bm.from_mesh(obj.data)
     bm.verts.ensure_lookup_table()
     bm.edges.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
     lengths = sorted(edge.calc_length() for edge in bm.edges)
     median = lengths[len(lengths) // 2] if lengths else 1.0
     worst = 0.0
@@ -517,75 +678,46 @@ def mesh_report(obj: bpy.types.Object) -> dict:
         if ratio > worst:
             worst = ratio
             worst_at = vert.co.copy()
-    nonmanifold = sum(1 for edge in bm.edges if len(edge.link_faces) != 2)
-    loose = sum(1 for vert in bm.verts if not vert.link_faces)
-    degenerate = sum(1 for face in bm.faces if face.calc_area() < 1e-12)
-    volume = signed_volume(bm)
-    bm.free()
-    return {
-        "name": obj.name,
-        "verts": len(mesh.vertices),
-        "faces": len(mesh.polygons),
+    report = {
+        "verts": len(bm.verts),
+        "faces": len(bm.faces),
         "worst_spike": worst,
         "worst_at": tuple(round(v, 5) for v in worst_at),
-        "nonmanifold": nonmanifold,
-        "loose": loose,
-        "degenerate": degenerate,
-        "volume": volume,
+        "nonmanifold": sum(1 for edge in bm.edges if len(edge.link_faces) != 2),
+        "loose": sum(1 for vert in bm.verts if not vert.link_faces),
+        "degenerate": sum(1 for face in bm.faces if face.calc_area() < 1e-12),
+        "volume": signed_volume(bm),
+        "islands": island_count(bm),
         "median_edge": median,
     }
+    bm.free()
+    return report
 
 
-def world_bvh(obj: bpy.types.Object) -> tuple[BVHTree, list[Vector]]:
-    mesh = obj.data
-    verts = [obj.matrix_world @ vert.co for vert in mesh.vertices]
-    polys = [poly.vertices[:] for poly in mesh.polygons]
-    return BVHTree.FromPolygons(verts, polys), verts
-
-
-def signed_gap(a: bpy.types.Object, b: bpy.types.Object) -> float:
-    tree, _ = world_bvh(b)
-    _, verts = world_bvh(a)
-    worst = 1e9
-    for vert in verts:
-        hit = tree.find_nearest(vert)
-        if hit is None or hit[0] is None:
-            continue
-        location, normal, _index, dist = hit
-        signed = dist if (vert - location).dot(normal) >= 0.0 else -dist
-        worst = min(worst, signed)
-    return worst
-
-
-def place(objects: list[bpy.types.Object]) -> None:
-    cursor = 0.0
-    centers = []
-    for spec, obj in zip(FINGERS, objects):
-        half = spec["width"] * 0.5 * 1.12
-        if centers:
-            cursor += half
-        centers.append(cursor)
-        cursor += half + MIN_GAP
-    middle = centers[1]
-    for spec, obj, center in zip(FINGERS, objects, centers):
-        x = center - middle
-        arch = (x / 0.02) ** 2
-        obj.location = (x, -0.0011 * arch, -0.0024 * arch)
-        obj.rotation_euler = (0.0, 0.0, math.radians(spec["spread"]))
-
-
-def enforce_gaps(objects: list[bpy.types.Object]) -> list[float]:
-    gaps = []
-    for _ in range(8):
-        bpy.context.view_layer.update()
-        gaps = [signed_gap(a, b) for a, b in zip(objects, objects[1:])]
-        if min(gaps) >= MIN_GAP:
-            return gaps
-        for pair, gap in enumerate(gaps):
-            if gap < MIN_GAP:
-                objects[pair + 1].location.x += (MIN_GAP - gap) + 0.00035
-    bpy.context.view_layer.update()
-    return [signed_gap(a, b) for a, b in zip(objects, objects[1:])]
+def validate(obj: bpy.types.Object) -> None:
+    report = mesh_report(obj)
+    nails = sum(1 for poly in obj.data.polygons if poly.material_index == 1)
+    print(
+        f"hand: verts={report['verts']} faces={report['faces']} nails={nails} "
+        f"islands={report['islands']} spike={report['worst_spike']:.2f} at {report['worst_at']} "
+        f"nonmanifold={report['nonmanifold']} loose={report['loose']} "
+        f"degenerate={report['degenerate']} volume={report['volume']:.6e} edge={report['median_edge']:.5f}"
+    )
+    problems = []
+    if report["verts"] < 20000:
+        problems.append(f"hand is not high poly ({report['verts']} verts)")
+    if report["islands"] != 1:
+        problems.append(f"fingers are not attached ({report['islands']} shells)")
+    if report["nonmanifold"] or report["loose"] or report["degenerate"]:
+        problems.append("topology is not a closed shell")
+    if report["volume"] <= 0.0:
+        problems.append("inward normals")
+    if report["worst_spike"] > 4.0:
+        problems.append(f"spike ratio {report['worst_spike']:.2f}")
+    if nails < 80:
+        problems.append(f"nails did not land ({nails} faces)")
+    if problems:
+        raise RuntimeError("; ".join(problems))
 
 
 def look_at(obj: bpy.types.Object, target: Vector) -> None:
@@ -611,7 +743,8 @@ def frame_camera(cam: bpy.types.Object, objects: list[bpy.types.Object]) -> Vect
         for corner in obj.bound_box:
             corners.append(obj.matrix_world @ Vector(corner))
     center = sum(corners, Vector()) / len(corners)
-    view = Vector((-0.14, -0.36, 0.92)).normalized()
+    # From the index side and above the wrist, so the palm, the curl, and the nails are in one view.
+    view = Vector((-0.26, -0.32, 0.91)).normalized()
     dist = max((corner - center).length for corner in corners) * 4.0
     aspect = bpy.context.scene.render.resolution_x / bpy.context.scene.render.resolution_y
     for _ in range(10):
@@ -625,11 +758,11 @@ def frame_camera(cam: bpy.types.Object, objects: list[bpy.types.Object]) -> Vect
         span = max(max(abs(item[0]), abs(item[1])) for item in projected)
         if span < 1e-4:
             break
-        dist *= span / 0.86
-        if abs(span - 0.86) < 0.035:
+        dist *= span / 0.90
+        if abs(span - 0.90) < 0.03:
             break
     cam.location = center + view * dist
-    look_at(cam, center + Vector((0.0, 0.004, -0.001)))
+    look_at(cam, center + Vector((0.002, 0.008, 0.0)))
     bpy.context.view_layer.update()
     return center
 
@@ -671,34 +804,24 @@ def shade_world() -> None:
     bg.inputs["Strength"].default_value = 0.34
 
 
-def render_frame(objects: list[bpy.types.Object], center: Vector) -> None:
+def render_frame(objects: list[bpy.types.Object]) -> None:
     scene = bpy.context.scene
     preview = os.environ.get("HEARTH_FINGER_PREVIEW") == "1"
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 16 if preview else 144
+    scene.cycles.samples = 16 if preview else 128
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.05 if preview else 0.015
+    scene.cycles.adaptive_threshold = 0.05 if preview else 0.02
     scene.cycles.seed = 4
     scene.cycles.use_denoising = False
-    try:
-        denoiser_names = {item.identifier for item in scene.cycles.bl_rna.properties["denoiser"].enum_items}
-        if "OPENIMAGEDENOISE" in denoiser_names:
-            scene.cycles.use_denoising = True
-            scene.cycles.denoiser = "OPENIMAGEDENOISE"
-    except (KeyError, TypeError):
-        scene.cycles.use_denoising = False
     scene.cycles.max_bounces = 6
     scene.cycles.diffuse_bounces = 3
     scene.cycles.glossy_bounces = 2
-    scene.cycles.caustics_reflective = False
-    scene.cycles.caustics_refractive = False
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
     scene.view_settings.exposure = 0.0
-    scene.view_settings.gamma = 1.0
-    scene.render.resolution_x = 800 if preview else 1600
-    scene.render.resolution_y = 600 if preview else 1200
+    scene.render.resolution_x = 900 if preview else 1600
+    scene.render.resolution_y = 700 if preview else 1200
     scene.render.resolution_percentage = 100
     scene.render.film_transparent = False
     scene.render.image_settings.file_format = "PNG"
@@ -706,7 +829,7 @@ def render_frame(objects: list[bpy.types.Object], center: Vector) -> None:
     scene.render.filepath = FRAME_PATH
 
     cam_data = bpy.data.cameras.new("Frame")
-    cam_data.lens = 90
+    cam_data.lens = 85
     cam_data.sensor_width = 36
     cam_data.sensor_fit = "HORIZONTAL"
     cam_data.clip_start = 0.005
@@ -715,7 +838,6 @@ def render_frame(objects: list[bpy.types.Object], center: Vector) -> None:
     scene.collection.objects.link(cam)
     scene.camera = cam
     center = frame_camera(cam, objects)
-
     to_cam = (cam.location - center).normalized()
     up = Vector((0.0, 0.0, 1.0))
     right = to_cam.cross(up).normalized()
@@ -723,7 +845,6 @@ def render_frame(objects: list[bpy.types.Object], center: Vector) -> None:
     add_sun("Fill", center + to_cam * 0.20 + right * 0.16 + up * 0.02, 0.22, 40.0, (0.93, 0.96, 1.0), center)
     add_sun("Rim", center - to_cam * 0.05 + up * 0.12, 0.28, 22.0, (1.0, 0.98, 0.96), center)
     composite_backdrop()
-
     os.makedirs(os.path.dirname(FRAME_PATH), exist_ok=True)
     bpy.ops.render.render(write_still=True)
 
@@ -755,35 +876,6 @@ def export_glb(root: bpy.types.Object, objects: list[bpy.types.Object]) -> None:
     bpy.ops.export_scene.gltf(**{key: value for key, value in kwargs.items() if key in valid or key == "filepath"})
 
 
-def validate(objects: list[bpy.types.Object], gaps: list[float]) -> None:
-    problems = []
-    if len(objects) != 4:
-        problems.append(f"expected 4 fingers, found {len(objects)}")
-    if any(gap < MIN_GAP for gap in gaps):
-        problems.append(f"fingers closer than {MIN_GAP:.4f} m: {gaps}")
-    for obj in objects:
-        report = mesh_report(obj)
-        nails = sum(1 for poly in obj.data.polygons if poly.material_index == 1)
-        print(
-            f"{report['name']}: verts={report['verts']} faces={report['faces']} nails={nails} "
-            f"spike={report['worst_spike']:.2f} at {report['worst_at']} "
-            f"nonmanifold={report['nonmanifold']} loose={report['loose']} "
-            f"degenerate={report['degenerate']} volume={report['volume']:.6e} "
-            f"edge={report['median_edge']:.5f}"
-        )
-        if report["verts"] < 8000:
-            problems.append(f"{obj.name} is not high poly ({report['verts']} verts)")
-        if report["nonmanifold"] or report["loose"] or report["degenerate"]:
-            problems.append(f"{obj.name} topology is not a closed shell")
-        if report["volume"] <= 0.0:
-            problems.append(f"{obj.name} has inward normals")
-        if report["worst_spike"] > 3.5:
-            problems.append(f"{obj.name} has a spike ratio {report['worst_spike']:.2f}")
-    print("gaps_m", [round(gap, 5) for gap in gaps])
-    if problems:
-        raise RuntimeError("; ".join(problems))
-
-
 def main() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -792,14 +884,24 @@ def main() -> None:
 
     skin = skin_material()
     nail = nail_material()
-    objects = []
+    fingers = []
     for spec in FINGERS:
-        obj = rows_to_object(spec, skin, nail)
-        scene.collection.objects.link(obj)
-        objects.append(obj)
-    place(objects)
-    gaps = enforce_gaps(objects)
-    validate(objects, gaps)
+        obj = build_finger(spec)
+        place_finger(obj, spec)
+        fingers.append(obj)
+    palm = build_palm()
+    bpy.context.view_layer.update()
+    packs = [capture_finger(obj, spec) for obj, spec in zip(fingers, FINGERS)]
+    hand = combine([palm, *fingers], skin)
+    fuse(hand)
+    sculpt_surface(hand, packs, nail)
+    hand["hearth_status"] = "stylized"
+    hand["hearth_kind"] = "fingers"
+    hand["hearth_pose"] = "relaxed"
+    hand["hearth_palm"] = "attached"
+    hand["hearth_count"] = 5
+    hand["hearth_note"] = "Palm with four fingers and a thumb, nails on, relaxed curl. Original Blender sculpt."
+    validate(hand)
 
     root = bpy.data.objects.new("Hearth.Fingers", None)
     root.empty_display_type = "PLAIN_AXES"
@@ -807,18 +909,18 @@ def main() -> None:
     root["hearth_status"] = "stylized"
     root["hearth_kind"] = "fingers"
     root["hearth_pose"] = "relaxed"
-    root["hearth_count"] = 4
-    root["hearth_note"] = "Four original fingers, separated and relaxed. Authored in Blender."
+    root["hearth_palm"] = "attached"
+    root["hearth_count"] = 5
+    root["hearth_note"] = "Palm with four relaxed fingers and a thumb. Authored in Blender."
     scene.collection.objects.link(root)
     bpy.context.view_layer.update()
-    for obj in objects:
-        world = obj.matrix_world.copy()
-        obj.parent = root
-        obj.matrix_world = world
+    world = hand.matrix_world.copy()
+    hand.parent = root
+    hand.matrix_world = world
 
     shade_world()
-    render_frame(objects, Vector((0.0, 0.02, 0.0)))
-    export_glb(root, objects)
+    render_frame([hand])
+    export_glb(root, [hand])
     print(f"wrote {GLB_PATH}")
     print(f"wrote {FRAME_PATH}")
 
