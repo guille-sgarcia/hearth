@@ -453,6 +453,206 @@ def enable_gltf() -> None:
     addon_utils.enable("io_scene_gltf2")
 
 
+# --- garments ---------------------------------------------------------------
+#
+# Separate cloth shells, not a recolor of the body. Public real-time practice
+# (Reallusion garment guide; Pixar's 2022 tailoring notes) gives openings a
+# folded thickness and puts seams in the mesh: neck, hem, and cuff turn back,
+# and ridges follow side, shoulder, and front construction. The outline comes
+# from that shell — waist, flare, sleeve, collar, overlap — not from a flat wrap.
+
+
+def _cloth_point(z, rx, ry, y0, front, angle, z_front=None):
+    ca = math.cos(angle)
+    sa = math.sin(angle)
+    fw = max(0.0, -sa)
+    zz = z if z_front is None else z + (z_front - z) * fw
+    return ca * rx, sa * ry + y0 - front * fw, zz
+
+
+def _outward_score(bm) -> float:
+    bm.normal_update()
+    score = 0.0
+    for vert in bm.verts:
+        radial = mathutils.Vector((vert.co.x, vert.co.y, 0.0))
+        if radial.length < 1e-4:
+            continue
+        score += vert.normal.dot(radial.normalized())
+    return score
+
+
+def force_outward(obj) -> None:
+    """Point an open shell's normals away from the body axis. Closed bits are left alone."""
+    mesh = obj.data
+    if mesh is None or len(mesh.vertices) < 4:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    if _outward_score(bm) < -0.5:
+        bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def _stitch(bm, rings) -> None:
+    count = len(rings[0])
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(count):
+            j = (i + 1) % count
+            bm.faces.new((lower[i], upper[i], upper[j], lower[j]))
+
+
+def _ring_row(bm, row, segments):
+    ring = []
+    z_front = row.get("z_front")
+    for i in range(segments):
+        angle = math.tau * i / segments
+        ring.append(bm.verts.new(_cloth_point(row["z"], row["rx"], row["ry"], row["y0"], row["front"], angle, z_front)))
+    return ring
+
+
+def _rows(stations, y0, front, z_fronts=None):
+    rows = []
+    for index, (z, rx, ry) in enumerate(stations):
+        row = {"z": z, "rx": rx, "ry": ry, "y0": y0, "front": front}
+        if z_fronts and index in z_fronts:
+            row["z_front"] = z_fronts[index]
+        rows.append(row)
+    return rows
+
+
+def _shell(bm, stations, y0, front, z_fronts=None, tail=0.0, segments=20) -> None:
+    """Open torso shell. Hem and neck thickness live on their own meshes."""
+    body = _rows(stations, y0, front, z_fronts)
+    rings = [_ring_row(bm, row, segments) for row in body]
+    _stitch(bm, rings)
+    if tail:
+        for ring in rings[:2]:
+            for vert in ring:
+                ahead = max(0.0, -vert.co.y - 0.03)
+                vert.co.z -= tail * min(1.0, ahead / 0.1)
+
+
+def _opening(bm, row, direction, depth, bulge, segments=20) -> None:
+    """Fold an opening back on itself so the hem or neck reads as cloth, not a paper edge."""
+    mouth = dict(row)
+    mouth["rx"] = row["rx"] + 0.006
+    mouth["ry"] = row["ry"] + 0.004
+    roll = dict(mouth)
+    roll["z"] = row["z"] + direction * depth
+    roll["rx"] = mouth["rx"] + bulge
+    roll["ry"] = mouth["ry"] + bulge * 0.8
+    tuck = dict(roll)
+    tuck["z"] = roll["z"] - direction * depth * 0.45
+    tuck["rx"] = max(0.04, roll["rx"] - bulge * 1.35)
+    tuck["ry"] = max(0.04, roll["ry"] - bulge)
+    for step, extra in ((mouth, 0.0), (roll, direction * depth), (tuck, direction * depth * 0.55)):
+        if row.get("z_front") is not None:
+            step["z_front"] = row["z_front"] + extra
+    _stitch(bm, [_ring_row(bm, step, segments) for step in (mouth, roll, tuck)])
+
+
+def _sleeved(bm, profile, segments=16) -> None:
+    cap = profile[0][1]
+    put_sphere(bm, max(0.086, cap * 0.9), (0, 0, 0.0), 14, 10)
+    _tube(bm, profile, segments)
+
+
+def _tube(bm, profile, segments=14) -> None:
+    rings = []
+    for z, radius in profile:
+        ring = []
+        for i in range(segments):
+            angle = math.tau * i / segments
+            ring.append(bm.verts.new((math.cos(angle) * radius, math.sin(angle) * radius, z)))
+        rings.append(ring)
+    _stitch(bm, rings)
+
+
+def _sleeve_profile(radius, length, cap, flare):
+    """Wide at the shoulder, then a straight sleeve. The cap reaches the torso without leaving the arm."""
+    return [
+        (0.002, cap),
+        (-0.028, cap * 0.78),
+        (-0.065, radius * 1.02),
+        (-length * 0.55, radius * 0.96),
+        (-length, radius * flare),
+    ]
+
+
+def _cuff_profile(end, radius, depth):
+    return [
+        (end + depth, radius * 1.04),
+        (end + depth * 0.45, radius * 1.1),
+        (end - 0.004, radius * 1.14),
+        (end + 0.008, radius * 0.96),
+    ]
+
+
+def _ribbon(bm, points, half_width) -> None:
+    if len(points) < 2:
+        return
+    left = []
+    right = []
+    for index, point in enumerate(points):
+        origin = mathutils.Vector(point)
+        if index == 0:
+            tangent = mathutils.Vector(points[1]) - origin
+        elif index == len(points) - 1:
+            tangent = origin - mathutils.Vector(points[index - 1])
+        else:
+            tangent = mathutils.Vector(points[index + 1]) - mathutils.Vector(points[index - 1])
+        radial = mathutils.Vector((origin.x, origin.y, 0.0))
+        if radial.length < 1e-5:
+            radial = mathutils.Vector((0.0, -1.0, 0.0))
+        radial.normalize()
+        if tangent.length < 1e-6:
+            tangent = mathutils.Vector((0.0, 0.0, 1.0))
+        tangent.normalize()
+        side = tangent.cross(radial)
+        if side.length < 1e-5:
+            side = mathutils.Vector((1.0, 0.0, 0.0))
+        side.normalize()
+        left.append(bm.verts.new(origin + side * half_width))
+        right.append(bm.verts.new(origin - side * half_width))
+    for index in range(len(points) - 1):
+        bm.faces.new((left[index], right[index], right[index + 1], left[index + 1]))
+
+
+def _lifted(row, angle, lift):
+    x, y, z = _cloth_point(row["z"], row["rx"], row["ry"], row["y0"], row["front"], angle, row.get("z_front"))
+    radial = mathutils.Vector((x, y - row["y0"], 0.0))
+    if radial.length < 1e-5:
+        radial = mathutils.Vector((math.cos(angle), math.sin(angle), 0.0))
+    radial.normalize()
+    return (x + radial.x * lift, y + radial.y * lift, z + lift * 0.2)
+
+
+def _seam(bm, rows, angle, lift=0.008, half_width=0.0055) -> None:
+    _ribbon(bm, [_lifted(row, angle, lift) for row in rows], half_width)
+
+
+def _arc(bm, row, a0, a1, steps, lift=0.008, half_width=0.0055) -> None:
+    points = []
+    for step in range(steps):
+        angle = a0 + (a1 - a0) * step / (steps - 1)
+        points.append(_lifted(row, angle, lift))
+    _ribbon(bm, points, half_width)
+
+
+def _surface_y(x, rx, ry, y0, front, gap):
+    clamped = max(-0.96, min(0.96, x / max(rx, 0.04)))
+    return y0 - ry * math.sqrt(1 - clamped * clamped) - front - gap
+
+
+
+def _sleeve_seam(bm, profile, angle) -> None:
+    points = []
+    for z, radius in profile:
+        points.append((math.cos(angle) * (radius + 0.005), math.sin(angle) * (radius + 0.005), z))
+    _ribbon(bm, points, 0.004)
+
+
 # --- person -----------------------------------------------------------------
 
 def sculpt_head(bm) -> None:
@@ -565,64 +765,343 @@ def build_person() -> None:
     cuff_mat = material("Cuff", "#8d3a2a", 0.5)
     button = material("Button", "#241c18", 0.35)
 
-    def garment(bm, style):
-        # Fitted silhouette: wider shoulders, a waist, a hem, and seams. No cones as hair.
-        put_cone(bm, 0.172, 0.118, 0.16, (0, -0.01, 0.16), 22)
-        put_cone(bm, 0.118, 0.156, 0.15, (0, -0.012, 0.005), 22)
-        put_cone(bm, 0.168, 0.168, 0.02, (0, -0.012, -0.055), 22)
-        put_box(bm, 0.32, 0.13, 0.04, (0, -0.02, 0.24))
-        put_box(bm, 0.016, 0.02, 0.3, (0, -0.162, 0.08))
-        put_box(bm, 0.012, 0.016, 0.3, (-0.128, -0.01, 0.07))
-        put_box(bm, 0.012, 0.016, 0.3, (0.128, -0.01, 0.07))
-        put_box(bm, 0.15, 0.016, 0.012, (-0.1, -0.03, 0.25))
-        put_box(bm, 0.15, 0.016, 0.012, (0.1, -0.03, 0.25))
-        if style == "wrap":
-            put_box(bm, 0.1, 0.018, 0.26, (0.03, -0.172, 0.08))
+    def cloth(name, parent, mat, builder, style, shade="smooth", outward=True):
+        obj = solid(name, parent, (0, 0, 0), (1, 1, 1), mat, "clothes", builder, hearth_clothes=style)
+        if outward:
+            force_outward(obj)
+        if shade == "flat":
+            for poly in obj.data.polygons:
+                poly.use_smooth = False
+        return obj
 
-    def collar_mesh(bm, style):
-        if style == "tee":
-            put_cone(bm, 0.078, 0.086, 0.03, (0, -0.02, 0.3), 16)
+    def band(bm, row, height, bulge):
+        base = dict(row)
+        mid = dict(row)
+        mid["z"] = row["z"] + height * 0.55
+        mid["rx"] = row["rx"] + bulge
+        mid["ry"] = row["ry"] + bulge * 0.85
+        if row.get("z_front") is not None:
+            mid["z_front"] = row["z_front"] + height * 0.55
+        lip = dict(row)
+        lip["z"] = row["z"] + height * 0.28
+        lip["rx"] = max(0.04, row["rx"] - bulge * 0.65)
+        lip["ry"] = max(0.04, row["ry"] - bulge * 0.5)
+        if row.get("z_front") is not None:
+            lip["z_front"] = row["z_front"] + height * 0.2
+        _stitch(bm, [_ring_row(bm, step, 20) for step in (base, mid, lip)])
+
+    y0 = -0.02
+    front = 0.02
+    # Hem to neck. Tee is a set-in knit, collar a longer fitted shirt,
+    # wrap a sleeved day overlap, tunic a dropped shoulder that bells under a belt.
+    outfits = {
+        "tee": [
+            (-0.058, 0.156, 0.116),
+            (0.005, 0.146, 0.108),
+            (0.10, 0.134, 0.098),
+            (0.20, 0.150, 0.110),
+            (0.318, 0.236, 0.14),
+            (0.348, 0.094, 0.078),
+        ],
+        "collar": [
+            (-0.108, 0.150, 0.114),
+            (-0.04, 0.142, 0.106),
+            (0.03, 0.128, 0.096),
+            (0.13, 0.124, 0.094),
+            (0.22, 0.146, 0.106),
+            (0.318, 0.232, 0.138),
+            (0.35, 0.086, 0.074),
+        ],
+        "wrap": [
+            (-0.092, 0.184, 0.134),
+            (-0.01, 0.158, 0.116),
+            (0.09, 0.140, 0.104),
+            (0.19, 0.150, 0.112),
+            (0.318, 0.23, 0.136),
+            (0.348, 0.096, 0.080),
+        ],
+        "tunic": [
+            (-0.135, 0.248, 0.176),
+            (-0.04, 0.198, 0.146),
+            (0.02, 0.156, 0.116),
+            (0.11, 0.168, 0.124),
+            (0.21, 0.174, 0.128),
+            (0.318, 0.26, 0.15),
+            (0.35, 0.102, 0.084),
+        ],
+    }
+    sleeves = {
+        "tee": {"upper": (0.062, 0.15, 0.092, 1.0), "fore": None, "cuff": 0.024},
+        "collar": {"upper": (0.06, 0.25, 0.088, 0.98), "fore": (0.054, 0.17, 0.98), "cuff": 0.036},
+        "wrap": {"upper": (0.062, 0.24, 0.09, 1.0), "fore": (0.056, 0.07, 1.02), "cuff": 0.026},
+        "tunic": {"upper": (0.068, 0.24, 0.108, 1.02), "fore": (0.064, 0.05, 1.08), "cuff": 0.028},
+    }
+
+    def construction(bm, stations, style, z_fronts, y0=y0, front=front):
+        rows = _rows(stations, y0, front, z_fronts)
+        body = rows[:-1]
+        for angle in (-0.14, math.pi + 0.14, math.pi / 2):
+            _seam(bm, body, angle)
+        neck = rows[-1]
+        shoulder = rows[-2]
+        if style == "wrap":
             return
-        put_cone(bm, 0.07, 0.086, 0.045, (0, -0.025, 0.325), 16)
-        put_box(bm, 0.062, 0.016, 0.07, (-0.048, -0.175, 0.3))
-        put_box(bm, 0.062, 0.016, 0.07, (0.048, -0.175, 0.3))
-        if style == "wrap":
-            put_box(bm, 0.09, 0.016, 0.045, (0.01, -0.185, 0.29))
+        for side in (1, -1):
+            if side > 0:
+                a0, a1 = -0.95, -0.16
+            else:
+                a0, a1 = -math.pi + 0.95, -math.pi + 0.16
+            points = []
+            for step in range(6):
+                t = step / 5
+                row = {
+                    "z": neck["z"] + (shoulder["z"] - neck["z"]) * t,
+                    "rx": neck["rx"] + (shoulder["rx"] - neck["rx"]) * t,
+                    "ry": neck["ry"] + (shoulder["ry"] - neck["ry"]) * t,
+                    "y0": y0,
+                    "front": front,
+                }
+                if neck.get("z_front") is not None and shoulder.get("z_front") is not None:
+                    row["z_front"] = neck["z_front"] + (shoulder["z_front"] - neck["z_front"]) * t
+                points.append(_lifted(row, a0 + (a1 - a0) * t, 0.008))
+            _ribbon(bm, points, 0.0055)
+        if style == "collar":
+            _arc(bm, shoulder, -2.35, -0.8, 8, lift=0.009, half_width=0.005)
+            _seam(bm, rows[1:-1], -math.pi / 2, lift=0.012, half_width=0.011)
+        elif style == "tunic":
+            _seam(bm, rows[1:-1], -math.pi / 2, lift=0.008, half_width=0.005)
 
-    def sleeve_upper(bm, radius, length):
-        put_sphere(bm, radius * 1.05, (0, 0, -0.015), 12, 8)
-        put_cone(bm, radius * 1.16, radius * 1.16, 0.02, (0, 0, -0.05), 14)
-        put_cone(bm, radius, radius * 0.86, length, (0, 0, -length * 0.55), 14)
-
-    def fore_sleeve(bm, radius):
-        put_cone(bm, radius * 0.92, radius * 0.78, 0.15, (0, 0, -0.07), 14)
-
-    def cuff_mesh(bm, radius):
-        put_cone(bm, radius * 1.28, radius * 1.08, 0.034, (0, 0, 0), 14)
-
-    for style in ("tee", "collar", "wrap"):
-        solid(f"clothes_{style}", torso, (0, 0, 0), (1, 1, 1), top, "clothes", lambda bm, style=style: garment(bm, style), hearth_clothes=style)
-        solid(
-            f"clothes_{style}_collar",
-            torso,
-            (0, 0, 0),
-            (1, 1, 1),
-            collar_mat,
-            "clothes",
-            lambda bm, style=style: collar_mesh(bm, style),
-            hearth_clothes=style,
+    def shirt_collar(bm):
+        stand = _rows(
+            [(0.3, 0.092, 0.082), (0.342, 0.104, 0.092), (0.354, 0.09, 0.08)],
+            y0,
+            0.012,
         )
-        if style != "tee":
-            for i, height in enumerate((0.2, 0.12, 0.04)):
+        _stitch(bm, [_ring_row(bm, row, 18) for row in stand])
+        segments = 24
+        inner, outer, lip = [], [], []
+        for i in range(segments):
+            angle = math.tau * i / segments
+            fw = max(0.0, -math.sin(angle))
+            ca, sa = math.cos(angle), math.sin(angle)
+
+            def place(radius, z, fw=fw, ca=ca, sa=sa):
+                return (ca * radius, sa * radius * 0.86 + y0 - 0.01 * fw, z)
+
+            inner.append(bm.verts.new(place(0.094, 0.34)))
+            outer.append(bm.verts.new(place(0.112 + 0.05 * fw, 0.312 - 0.062 * fw)))
+            lip.append(bm.verts.new(place(0.1 + 0.032 * fw, 0.322 - 0.046 * fw)))
+        for i in range(segments):
+            j = (i + 1) % segments
+            bm.faces.new((inner[i], outer[i], outer[j], inner[j]))
+            bm.faces.new((outer[i], lip[i], lip[j], outer[j]))
+        for target in (-math.pi / 2 - 0.42, -math.pi / 2 + 0.42):
+            best = min(outer, key=lambda vert, target=target: abs(math.atan2(vert.co.y - y0, vert.co.x) - target))
+            best.co.z -= 0.05
+            best.co.y -= 0.02
+
+    def wrap_panel(bm):
+        rows_n, cols_n = 7, 5
+        grid = []
+        edge = []
+        for r in range(rows_n):
+            t = r / (rows_n - 1)
+            z = -0.09 + t * 0.31
+            x_free = 0.12 - t * 0.09
+            x_anchor = -0.13
+            row = []
+            for c in range(cols_n):
+                u = c / (cols_n - 1)
+                x = x_free + (x_anchor - x_free) * u
+                zz = z - (0.018 * (1 - u) if t > 0.72 else 0.0)
+                y = _surface_y(x, 0.17, 0.124, y0, front, 0.008 + 0.004 * (1 - u))
+                row.append(bm.verts.new((x, y, zz)))
+            grid.append(row)
+            lip = row[0]
+            edge.append(bm.verts.new((lip.co.x + 0.01, lip.co.y + 0.014, lip.co.z)))
+        for r in range(rows_n - 1):
+            for c in range(cols_n - 1):
+                bm.faces.new((grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]))
+            bm.faces.new((grid[r][0], edge[r], edge[r + 1], grid[r + 1][0]))
+
+    def wrap_edge(bm):
+        points = []
+        for r in range(7):
+            t = r / 6
+            z = -0.09 + t * 0.31
+            x = 0.12 - t * 0.09
+            zz = z - (0.018 if t > 0.72 else 0.0)
+            y = _surface_y(x, 0.17, 0.124, y0, front, 0.016)
+            points.append((x, y, zz))
+        _ribbon(bm, points, 0.007)
+
+    for style, stations in outfits.items():
+        if style == "wrap":
+            z_fronts = {5: 0.31}
+        elif style == "collar":
+            z_fronts = {0: -0.14, 1: -0.058}
+        else:
+            z_fronts = None
+        cloth(
+            f"clothes_{style}",
+            torso,
+            top,
+            lambda bm, stations=stations, z_fronts=z_fronts: _shell(bm, stations, y0, front, z_fronts),
+            style,
+        )
+        cloth(
+            f"clothes_{style}_seam",
+            torso,
+            collar_mat,
+            lambda bm, stations=stations, style=style, z_fronts=z_fronts: construction(bm, stations, style, z_fronts),
+            style,
+            "flat",
+        )
+        if style != "collar":
+            neck = _rows(stations, y0, front, z_fronts)[-1]
+            cloth(
+                f"clothes_{style}_neck",
+                torso,
+                cuff_mat,
+                lambda bm, neck=neck: _opening(bm, neck, 1, 0.012, 0.008),
+                style,
+                "flat",
+            )
+        else:
+            cloth("clothes_collar_collar", torso, collar_mat, shirt_collar, style, "flat")
+        hem = _rows(stations, y0, front, z_fronts)[0]
+        cloth(
+            f"clothes_{style}_hem",
+            torso,
+            cuff_mat,
+            lambda bm, hem=hem: _opening(bm, hem, -1, 0.012, 0.008),
+            style,
+            "flat",
+        )
+        for side, x in (("l", -0.16), ("r", 0.16)):
+            solid(
+                f"clothes_{style}_cap_{side}",
+                torso,
+                (x, -0.03, 0.3),
+                (1.2, 1.0, 0.9),
+                top,
+                "clothes",
+                lambda bm: uv_sphere(bm, 0.105, 14, 10),
+                hearth_clothes=style,
+            )
+        if style == "collar":
+            for i, height in enumerate((0.22, 0.14, 0.06, -0.02)):
                 solid(
-                    f"clothes_{style}_button_{i}",
+                    f"clothes_collar_button_{i}",
                     torso,
-                    (0, -0.172, height),
+                    (0, -0.168, height),
                     (1, 1, 1),
                     button,
                     "clothes",
-                    lambda bm: uv_sphere(bm, 0.012, 8, 6),
-                    hearth_clothes=style,
+                    lambda bm: uv_sphere(bm, 0.011, 8, 6),
+                    hearth_clothes="collar",
+                )
+        if style == "wrap":
+            cloth("clothes_wrap_overlap", torso, top, wrap_panel, style)
+            cloth("clothes_wrap_edge", torso, cuff_mat, wrap_edge, style, "flat")
+            solid(
+                "clothes_wrap_button_0",
+                torso,
+                (0.04, -0.182, 0.02),
+                (1, 1, 1),
+                button,
+                "clothes",
+                lambda bm: uv_sphere(bm, 0.012, 8, 6),
+                hearth_clothes="wrap",
+            )
+        if style == "tunic":
+            cloth(
+                "clothes_tunic_belt",
+                torso,
+                cuff_mat,
+                lambda bm: band(bm, {"z": 0.034, "rx": 0.17, "ry": 0.128, "y0": y0, "front": front}, 0.032, 0.014),
+                style,
+                "flat",
+            )
+            solid(
+                "clothes_tunic_buckle",
+                torso,
+                (0, -0.172, 0.05),
+                (1, 1, 1),
+                button,
+                "clothes",
+                lambda bm: put_box(bm, 0.034, 0.014, 0.026, (0, 0, 0)),
+                hearth_clothes="tunic",
+            )
+            pocket_y = _surface_y(0.07, 0.2, 0.148, y0, front, 0.01)
+
+            def pocket(bm, pocket_y=pocket_y):
+                put_box(bm, 0.07, 0.014, 0.064, (0.07, pocket_y, -0.02))
+
+            def flap(bm, pocket_y=pocket_y):
+                put_box(bm, 0.076, 0.016, 0.016, (0.07, pocket_y - 0.004, 0.018))
+
+            cloth("clothes_tunic_pocket", torso, top, pocket, style, "flat", outward=False)
+            cloth("clothes_tunic_flap", torso, cuff_mat, flap, style, "flat", outward=False)
+
+    def sleeve_parts(side, upper, fore):
+        medial = 0.0 if side == "l" else math.pi
+        for style, spec in sleeves.items():
+            radius, length, cap, flare = spec["upper"]
+            cloth(
+                f"clothes_{style}_sleeve_{side}",
+                upper,
+                top,
+                lambda bm, radius=radius, length=length, cap=cap, flare=flare: _sleeved(
+                    bm, _sleeve_profile(radius, length, cap, flare)
+                ),
+                style,
+            )
+            cloth(
+                f"clothes_{style}_inseam_{side}",
+                upper,
+                collar_mat,
+                lambda bm, radius=radius, length=length, cap=cap, flare=flare, medial=medial: _sleeve_seam(
+                    bm, _sleeve_profile(radius, length, cap, flare), medial
+                ),
+                style,
+                "flat",
+            )
+            cuff_at = fore if spec["fore"] else upper
+            cuff_end = -spec["fore"][1] if spec["fore"] else -length
+            cuff_radius = spec["fore"][0] if spec["fore"] else radius * flare
+            if spec["fore"]:
+                fr, flen, fflare = spec["fore"]
+                cloth(
+                    f"clothes_{style}_fore_{side}",
+                    fore,
+                    top,
+                    lambda bm, fr=fr, flen=flen, fflare=fflare: _tube(
+                        bm,
+                        [(0.02, fr * 1.12), (-0.02, fr), (-flen, fr * fflare)],
+                    ),
+                    style,
+                )
+            cloth(
+                f"clothes_{style}_cuff_{side}",
+                cuff_at,
+                cuff_mat,
+                lambda bm, cuff_end=cuff_end, cuff_radius=cuff_radius, depth=spec["cuff"]: _tube(
+                    bm, _cuff_profile(cuff_end, cuff_radius, depth)
+                ),
+                style,
+                "flat",
+            )
+            if style == "collar":
+                solid(
+                    f"clothes_collar_cuffbtn_{side}",
+                    fore,
+                    (-0.01 if side == "r" else 0.01, -0.062, cuff_end),
+                    (1, 1, 1),
+                    button,
+                    "clothes",
+                    lambda bm: uv_sphere(bm, 0.008, 8, 6),
+                    hearth_clothes="collar",
                 )
 
     def arm(side, x):
@@ -637,49 +1116,7 @@ def build_person() -> None:
             put_box(bm, 0.014, 0.01, 0.012, (sign * 0.028, -0.006, -0.004))
 
         solid(f"hand_{side}", fore, (0, 0, -0.27), (1, 1, 1), skin, "body", build_hand)
-        for style, radius, length, long in (("tee", 0.058, 0.17, False), ("collar", 0.06, 0.2, True), ("wrap", 0.062, 0.2, True)):
-            solid(
-                f"clothes_{style}_sleeve_{side}",
-                upper,
-                (0, 0, 0),
-                (1, 1, 1),
-                top,
-                "clothes",
-                lambda bm, radius=radius, length=length: sleeve_upper(bm, radius, length),
-                hearth_clothes=style,
-            )
-            if long:
-                solid(
-                    f"clothes_{style}_fore_{side}",
-                    fore,
-                    (0, 0, 0),
-                    (1, 1, 1),
-                    top,
-                    "clothes",
-                    lambda bm, radius=radius: fore_sleeve(bm, radius),
-                    hearth_clothes=style,
-                )
-                solid(
-                    f"clothes_{style}_cuff_{side}",
-                    fore,
-                    (0, 0, -0.17),
-                    (1, 1, 1),
-                    cuff_mat,
-                    "clothes",
-                    lambda bm, radius=radius: cuff_mesh(bm, radius),
-                    hearth_clothes=style,
-                )
-            else:
-                solid(
-                    f"clothes_{style}_cuff_{side}",
-                    upper,
-                    (0, 0, -length * 0.85),
-                    (1, 1, 1),
-                    cuff_mat,
-                    "clothes",
-                    lambda bm, radius=radius: cuff_mesh(bm, radius),
-                    hearth_clothes=style,
-                )
+        sleeve_parts(side, upper, fore)
         return upper
 
     arm("l", -0.22)
