@@ -1,0 +1,76 @@
+import { assertFunds } from './money.ts';
+import { isInsidePlace, placeById } from './places.ts';
+import type { EconomyState, Household, Point, SpendAction, SpendRefusal, SpendResult } from './types.ts';
+
+export function householdOf(state: EconomyState, characterId: string): Household | undefined {
+  return state.households.find((household) => household.memberIds.includes(characterId));
+}
+
+function locate(state: EconomyState, household: Household, action: SpendAction, where: Point) {
+  if (action.placeKind === 'residence') {
+    const home = placeById(state.city, household.residencePlaceId);
+    if (!home || !isInsidePlace(home, where)) return undefined;
+    return home;
+  }
+  return state.city.places.find((place) => place.kind === action.placeKind && isInsidePlace(place, where));
+}
+
+export function blockReason(
+  state: EconomyState,
+  characterId: string,
+  actionId: string,
+  where: Point,
+): SpendRefusal | undefined {
+  const household = householdOf(state, characterId);
+  if (!household) return 'unknown-character';
+  const action = state.actions.find((item) => item.id === actionId);
+  if (!action) return 'unknown-action';
+  if (!locate(state, household, action, where)) return 'away';
+  if (!action.essential && household.arrears > 0) return 'arrears';
+  if (household.marks < action.cost) return 'purse';
+  if (household.envelopes[action.envelope] < action.cost) return 'budget';
+  return undefined;
+}
+
+/** Actions this character can take here. Decisions elsewhere should filter on this. */
+export function openActions(state: EconomyState, characterId: string, where: Point): string[] {
+  return state.actions
+    .filter((action) => blockReason(state, characterId, action.id, where) === undefined)
+    .map((action) => action.id);
+}
+
+/** Spend household marks. A refusal returns the same state. */
+export function trySpend(state: EconomyState, characterId: string, actionId: string, where: Point): SpendResult {
+  const reason = blockReason(state, characterId, actionId, where);
+  if (reason) return { accepted: false, reason, state };
+
+  const household = householdOf(state, characterId);
+  const action = state.actions.find((item) => item.id === actionId);
+  if (!household || !action) return { accepted: false, reason: 'unknown-action', state };
+  const place = locate(state, household, action, where);
+  if (!place) return { accepted: false, reason: 'away', state };
+
+  const envelopes = {
+    ...household.envelopes,
+    [action.envelope]: household.envelopes[action.envelope] - action.cost,
+  };
+  const nextHousehold: Household = { ...household, marks: household.marks - action.cost, envelopes };
+  assertFunds(nextHousehold);
+
+  return {
+    accepted: true,
+    state: {
+      ...state,
+      households: state.households.map((item) => (item.id === household.id ? nextHousehold : item)),
+      ledger: state.ledger.concat({
+        kind: 'spend',
+        at: state.clockSimSeconds,
+        householdId: household.id,
+        characterId,
+        actionId,
+        placeId: place.id,
+        marks: action.cost,
+      }),
+    },
+  };
+}

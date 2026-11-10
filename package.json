@@ -1,0 +1,17 @@
+{
+  "name": "hearth",
+  "private": true,
+  "type": "module",
+  "description": "Hearth simulation. The economy module is one TypeScript codebase for macOS Apple Silicon and Windows.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/economy/week.test.ts test/economy/city.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "^5.9.3"
+  }
+}
