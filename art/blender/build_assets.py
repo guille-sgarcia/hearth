@@ -566,14 +566,18 @@ def build_person() -> None:
     button = material("Button", "#241c18", 0.35)
 
     def garment(bm, style):
-        put_cone(bm, 0.158, 0.14, 0.3, (0, -0.012, 0.11), 22)
-        put_cone(bm, 0.172, 0.172, 0.024, (0, -0.012, -0.035), 22)
-        put_box(bm, 0.3, 0.14, 0.045, (0, -0.02, 0.24))
-        put_box(bm, 0.022, 0.02, 0.24, (0, -0.158, 0.11))
-        put_box(bm, 0.014, 0.012, 0.26, (-0.138, 0.0, 0.11))
-        put_box(bm, 0.014, 0.012, 0.26, (0.138, 0.0, 0.11))
+        # Fitted silhouette: wider shoulders, a waist, a hem, and seams. No cones as hair.
+        put_cone(bm, 0.172, 0.118, 0.16, (0, -0.01, 0.16), 22)
+        put_cone(bm, 0.118, 0.156, 0.15, (0, -0.012, 0.005), 22)
+        put_cone(bm, 0.168, 0.168, 0.02, (0, -0.012, -0.055), 22)
+        put_box(bm, 0.32, 0.13, 0.04, (0, -0.02, 0.24))
+        put_box(bm, 0.016, 0.02, 0.3, (0, -0.162, 0.08))
+        put_box(bm, 0.012, 0.016, 0.3, (-0.128, -0.01, 0.07))
+        put_box(bm, 0.012, 0.016, 0.3, (0.128, -0.01, 0.07))
+        put_box(bm, 0.15, 0.016, 0.012, (-0.1, -0.03, 0.25))
+        put_box(bm, 0.15, 0.016, 0.012, (0.1, -0.03, 0.25))
         if style == "wrap":
-            put_box(bm, 0.12, 0.018, 0.22, (0.02, -0.168, 0.1))
+            put_box(bm, 0.1, 0.018, 0.26, (0.03, -0.172, 0.08))
 
     def collar_mesh(bm, style):
         if style == "tee":
@@ -694,7 +698,7 @@ def build_person() -> None:
         iris = solid(f"iris_{side}", pivot, (0, -0.016, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.018, 12, 10))
         solid(f"pupil_{side}", iris, (0, -0.01, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.008, 8, 6))
         solid(f"catch_{side}", iris, (0.005, -0.012, 0.005), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0045, 6, 4))
-        lid = solid(f"lid_{side}", pivot, (0, -0.002, 0.03), (0.084, 0.01, 0.01), skin, "face")
+        lid = solid(f"lid_{side}", pivot, (0, -0.004, 0.032), (0.092, 0.018, 0.016), skin, "face")
         lid.rotation_euler[0] = -0.5
         lash = solid(f"lash_{side}", pivot, (0, -0.016, 0.03), (0.086, 0.01, 0.012), brow_mat, "face")
         lash.rotation_euler[0] = 0.35
@@ -773,7 +777,7 @@ def build_person() -> None:
 
     def hair_shape(bm, kind):
         # One shell. The front rim is the hairline; the back wraps the occiput. No cones.
-        drop = {"crop": 0.04, "bob": 0.12, "waves": 0.12, "tie": 0.04}[kind]
+        drop = {"crop": 0.3, "bob": 0.12, "waves": 0.12, "tie": 0.02}[kind]
         bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=18, radius=0.162)
         bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
 
@@ -789,7 +793,8 @@ def build_person() -> None:
             front = co.y < -0.02 and abs(co.x) < 0.12
             if not front and co.z < 0.08:
                 weight = min(1.0, abs(co.x) * 4.0 + max(0.0, co.y) * 2.2)
-                co.z -= drop * (0.2 + 0.8 * weight)
+                hung = co.z - drop * (0.2 + 0.8 * weight)
+                co.z = max(-0.28, hung) if kind == "crop" else hung
             if co.y > 0.06 and 0.0 < co.z < 0.07:
                 co.z -= min(0.035, drop * 0.4)
             groove = 0.024 - abs(co.x - part_x)
@@ -803,7 +808,8 @@ def build_person() -> None:
                 co.z += (0.098 - 0.026 * temple - co.z) * 0.65
                 co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
         if kind == "tie":
-            put_sphere(bm, 0.04, (0.012, 0.11, 0.12), 14, 10)
+            # A bun on the crown. The shell under it keeps the forehead hairline.
+            put_sphere(bm, 0.058, (0.0, 0.055, 0.168), 16, 12)
         bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         if bm.faces:
             bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.013)

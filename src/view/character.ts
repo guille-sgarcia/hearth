@@ -76,13 +76,6 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
     const matName = mesh.isMesh ? (mesh.material as THREE.Material).name : "";
     if (obj.name === "plumbob" || matName === "Plumbob") obj.visible = agent.role === "player";
   }
-  const torso = nodes.get("torso");
-  if (torso) {
-    const width = agent.appearance.build === "broad" ? 1.14 : agent.appearance.build === "slight" ? 0.9 : 1;
-    torso.scale.x *= width;
-  }
-  const height = agent.appearance.build === "slight" ? 0.96 : agent.appearance.build === "broad" ? 1.04 : 1;
-  wrapper.scale.set(height, height, height);
   const tag = nameTag(agent.name.split(" ")[0]);
   tag.position.y = 2.58;
   wrapper.add(tag);
@@ -169,7 +162,51 @@ function setX(rig: Rig, name: string, value: number): void {
   if (part) part.rotation.x = value;
 }
 
+const HEIGHT = { short: 0.88, average: 1, tall: 1.12 } as const;
+
+export function applyLook(rig: Rig, agent: Agent): void {
+  const look = agent.appearance;
+  rig.wrapper.scale.setScalar(HEIGHT[look.height] ?? 1);
+  const torso = rig.nodes.get("torso");
+  if (torso) torso.scale.x = look.build === "broad" ? 1.14 : look.build === "slight" ? 0.9 : 1;
+  for (const obj of rig.nodes.values()) {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (mat.name === "Skin") {
+        mat.color.set(look.skin);
+        mat.emissive.set(look.skin);
+      } else if (mat.name === "Hair" || mat.name === "HairBob") {
+        mat.color.set(look.hairColor);
+        if (mat.name === "HairBob") mat.roughness = 0.92;
+      } else if (mat.name === "Top" || mat.name === "Collar" || mat.name === "Cuff") {
+        mat.color.set(look.top);
+        mat.map = fabricMap(look.top);
+        if (mat.name !== "Top") mat.color.multiplyScalar(0.72);
+      } else if (mat.name === "Bottom") {
+        mat.color.set(look.bottom);
+        mat.map = fabricMap(look.bottom);
+      } else if (mat.name === "Shoes") mat.color.set(look.shoes);
+      else if (mat.name === "Eye") mat.color.set(look.eye);
+    }
+    if (obj.name.startsWith("hair_")) obj.visible = obj.name === `hair_${look.hair}`;
+    if (obj.name.startsWith("clothes_")) obj.visible = obj.name.split("_")[1] === look.clothes;
+    if (obj.name.startsWith("face_")) obj.visible = obj.name.split("_")[1] === look.face;
+    const matName = mesh.isMesh ? (mesh.material as THREE.Material).name : "";
+    if (obj.name === "plumbob" || matName === "Plumbob") obj.visible = agent.role === "player";
+    if (obj.name.endsWith("_nose")) {
+      const scale = look.nose === "button" ? [1.3, 0.8, 0.75] : look.nose === "strong" ? [0.7, 1.22, 1.38] : [1, 1, 1];
+      obj.scale.set(scale[0], scale[1], scale[2]);
+    }
+    if (obj.name.endsWith("_mouth") || obj.name.endsWith("_line")) {
+      const scale = look.mouth === "small" ? [0.7, 1, 0.78] : look.mouth === "full" ? [1.32, 1, 1.28] : [1, 1, 1];
+      obj.scale.set(scale[0], scale[1], scale[2]);
+    }
+  }
+}
+
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
+  applyLook(rig, agent);
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
   rig.prevX = agent.x;
   rig.prevZ = agent.z;
@@ -337,8 +374,9 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   }
   const gem = node(rig, "plumbob");
   if (gem && gem.visible) gem.rotation.y += dt * 0.9;
+  const eyeScale = agent.appearance.eyes === "wide" ? 1.18 : agent.appearance.eyes === "narrow" ? 0.82 : 1;
   for (const side of ["l", "r"]) {
     const pivot = node(rig, `eye_${side}`);
-    if (pivot) pivot.scale.y = eye;
+    if (pivot) pivot.scale.set(eyeScale, eye * eyeScale, eyeScale);
   }
 }
