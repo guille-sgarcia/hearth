@@ -2,7 +2,7 @@
 
 Cinder Lane on the morning of day 1, 09:24.
 
-The world is one place. North of the lane: Ash House (where you start), Birch House, Cedar House, and Cinder Green. South of the lane, facing the same street: Maple, Willow, Moss, and Orchard. You can path from Ash's living room through the front door, along the lane, and to the counter. That path is asserted in tests. There is no lot id to switch.
+The world is one place. North of the lane: Ash House, Birch House, Cedar House, and Cinder Green. South of the lane, facing the same street: Maple, Willow, Moss, and Orchard. Mira starts on the walk in front of Ash. You can path from Ash's living room through the front door, along the lane, and to the counter. That path is asserted in tests. There is no lot id to switch.
 
 You play Mira Ellison. Jonah Ellison, Adele Voss, and Ren Park act on their own. Jonah is sociable and starts hungry. Adele is diligent and starts low on purpose, so the desk scores well in the morning. Ren is a night owl and starts outside on the sidewalk.
 
@@ -12,4 +12,4 @@ The HUD shows the clock, the place, four needs, purse, mood, and a word for each
 
 Save and Load round-trip the world under schema version 1.
 
-The camera follows Mira, orbits when you drag, and zooms. While she is indoors, the roof and the exterior walls between her and the camera drop away.
+The camera follows Mira, orbits when you drag, and zooms. Roofs stay on, so the camera is not looking into open wall tops. While she is indoors, the exterior walls between her and the camera drop away. Floors are wood planks, and each front door has a rug just inside.

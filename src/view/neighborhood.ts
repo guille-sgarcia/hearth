@@ -189,9 +189,7 @@ export function updateView(view: View, world: World, dt: number): void {
     const dot = facing.x * (_cam.x - _pos.x) + facing.z * (_cam.z - _pos.z);
     wall.visible = dot < 0.25;
   }
-  for (const roof of view.roofs) {
-    roof.visible = !inside || roof.userData.hearth_structure !== inside.id;
-  }
+  for (const roof of view.roofs) roof.visible = true;
   for (const door of view.doors) {
     const structure = String(door.userData.hearth_structure ?? "");
     door.getWorldPosition(_pos);

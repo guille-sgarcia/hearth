@@ -187,6 +187,23 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     setX(rig, "shin_r", 0.04);
     setX(rig, "arm_l", -0.6);
     setX(rig, "arm_r", -0.95 + Math.sin(rig.phase * 1.5) * 0.12);
+  } else if (speed < 0.35) {
+    const sway = Math.sin(rig.phase * 0.65);
+    setX(rig, "leg_l", 0.1);
+    setX(rig, "leg_r", -0.04);
+    setX(rig, "shin_l", 0.12);
+    setX(rig, "shin_r", 0.02);
+    setX(rig, "arm_l", 0.28 + sway * 0.05);
+    setX(rig, "arm_r", 0.42 - sway * 0.04);
+    const armL = node(rig, "arm_l");
+    const armR = node(rig, "arm_r");
+    if (armL) armL.rotation.z = 0.28;
+    if (armR) armR.rotation.z = -0.24;
+    const torso = node(rig, "torso");
+    if (torso) {
+      torso.rotation.z = sway * 0.04;
+      torso.position.y = 0.06;
+    }
   } else {
     setX(rig, "leg_l", -swing);
     setX(rig, "leg_r", swing);
@@ -194,11 +211,18 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     setX(rig, "shin_r", Math.max(0, swing) * 0.8);
     setX(rig, "arm_l", swing * 0.7);
     setX(rig, "arm_r", -swing * 0.7);
+    const armL = node(rig, "arm_l");
+    const armR = node(rig, "arm_r");
+    if (armL) armL.rotation.z = 0;
+    if (armR) armR.rotation.z = 0;
     const torso = node(rig, "torso");
-    if (torso) torso.position.y = 0.06 + (speed > 0.4 ? Math.abs(Math.sin(rig.phase * 2)) * 0.02 : 0);
+    if (torso) {
+      torso.rotation.z = 0;
+      torso.position.y = 0.06 + Math.abs(Math.sin(rig.phase * 2)) * 0.02;
+    }
   }
   const head = node(rig, "head");
-  if (head) head.rotation.y = talking ? Math.sin(rig.phase * 0.45) * 0.2 : 0;
+  if (head) head.rotation.y = talking ? Math.sin(rig.phase * 0.45) * 0.2 : Math.sin(rig.phase * 0.4) * 0.08;
   for (const side of ["l", "r"]) {
     const pivot = node(rig, `eye_${side}`);
     if (pivot) pivot.scale.y = eye;
