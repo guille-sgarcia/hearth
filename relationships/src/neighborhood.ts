@@ -1,6 +1,7 @@
-import { findBond, requirePerson } from './city.ts'
+import { findBond, requirePerson, requirePlace } from './city.ts'
 import { influenceOn } from './behavior.ts'
 import { CityRelationshipError } from './errors.ts'
+import { latestRomanceMemory, romanticWith } from './romance.ts'
 import { isSharedPlaceKind } from './types.ts'
 import type { CityRelationships, PlaceKind } from './types.ts'
 import { round2 } from './num.ts'
@@ -13,6 +14,12 @@ export const NEIGHBORHOOD = {
   welcomeAffection: 40,
   welcomeResentment: 25,
   sitMin: 40,
+  /** A friend is invited on affection and trust. A colleague can be invited on respect. */
+  inviteAffection: 40,
+  inviteTrust: 35,
+  inviteRespect: 55,
+  inviteFamiliarity: 20,
+  inviteRespectAffection: 25,
 } as const
 
 export interface NeighborhoodPlace {
@@ -40,6 +47,8 @@ export interface NeighborhoodMap {
   places: NeighborhoodPlace[]
   homes: NeighborhoodHome[]
   seats: SeatSpot[]
+  /** When set, one hosted gathering replaces visits for the host and the invited guests. */
+  gathering?: { hostId: string; placeId: string }
 }
 
 export type Posture = 'home' | 'hosting' | 'visiting' | 'gathered' | 'apart'
@@ -79,9 +88,42 @@ export interface SittingTogether {
   reasons: string[]
 }
 
+export interface RomancePair {
+  a: string
+  b: string
+  placeId: string
+  reasons: string[]
+}
+
+export interface Parting {
+  actorId: string
+  otherId: string
+  resentment: number
+}
+
+export interface GatheringGuest {
+  personId: string
+  reasons: string[]
+}
+
+export interface GatheringExclusion {
+  personId: string
+  reasons: string[]
+}
+
+export interface HostedGathering {
+  hostId: string
+  placeId: string
+  guests: GatheringGuest[]
+  excluded: GatheringExclusion[]
+}
+
 export interface NeighborhoodScene {
   visits: Visit[]
   avoidances: Avoidance[]
+  romances: RomancePair[]
+  partings: Parting[]
+  gathering: HostedGathering | null
   presence: Presence[]
   seats: Seating[]
   together: SittingTogether[]
@@ -113,7 +155,18 @@ export function arrangeNeighborhood(city: CityRelationships, map: NeighborhoodMa
   const avoids = (personId: string, otherId: string) =>
     avoidances.some((row) => row.personId === personId && row.otherId === otherId)
 
-  const visits = chooseVisits(city, people, homes, avoids)
+  const gathering = map.gathering ? planGathering(city, map.gathering.hostId, map.gathering.placeId, people, map) : null
+  const hostedIds = new Set<string>()
+  if (gathering) {
+    hostedIds.add(gathering.hostId)
+    for (const guest of gathering.guests) hostedIds.add(guest.personId)
+  }
+  const visits = chooseVisits(
+    city,
+    people.filter((personId) => !hostedIds.has(personId)),
+    homes,
+    avoids,
+  )
   const presence = new Map<string, Presence>()
   for (const personId of people) {
     const homeId = homes.get(personId)
@@ -125,7 +178,7 @@ export function arrangeNeighborhood(city: CityRelationships, map: NeighborhoodMa
     presence.set(visit.guestId, { personId: visit.guestId, placeId: visit.placeId, posture: 'visiting' })
   }
 
-  const busy = new Set(visits.flatMap((visit) => [visit.guestId, visit.hostId]))
+  const busy = new Set([...hostedIds, ...visits.flatMap((visit) => [visit.guestId, visit.hostId])])
   const gatherings = chooseGatherings(
     city,
     people.filter((personId) => !busy.has(personId)),
@@ -134,6 +187,11 @@ export function arrangeNeighborhood(city: CityRelationships, map: NeighborhoodMa
   )
   for (const gathering of gatherings) {
     for (const personId of gathering.personIds) {
+      presence.set(personId, { personId, placeId: gathering.placeId, posture: 'gathered' })
+    }
+  }
+  if (gathering) {
+    for (const personId of hostedIds) {
       presence.set(personId, { personId, placeId: gathering.placeId, posture: 'gathered' })
     }
   }
@@ -159,6 +217,9 @@ export function arrangeNeighborhood(city: CityRelationships, map: NeighborhoodMa
   const scene: NeighborhoodScene = {
     visits: visits.sort(byGuest),
     avoidances: avoidances.sort((a, b) => a.personId.localeCompare(b.personId) || a.otherId.localeCompare(b.otherId)),
+    romances: collectRomances(city, people, presence),
+    partings: collectPartings(city, people),
+    gathering,
     presence: [...presence.values()].sort((a, b) => a.personId.localeCompare(b.personId)),
     seats: seats.sort((a, b) => a.placeId.localeCompare(b.placeId) || a.seatId.localeCompare(b.seatId)),
     together: together.sort((a, b) => a.a.localeCompare(b.a) || a.b.localeCompare(b.b)),
@@ -179,6 +240,18 @@ export function describeScene(scene: NeighborhoodScene, map: NeighborhoodMap): s
   }
   for (const pair of scene.together) {
     lines.push(`${pair.a} sits with ${pair.b} at ${placeName.get(pair.placeId) ?? pair.placeId}`)
+  }
+  for (const romance of scene.romances) {
+    lines.push(`${romance.a} is romantic with ${romance.b} at ${placeName.get(romance.placeId) ?? romance.placeId}`)
+  }
+  for (const parting of scene.partings) {
+    lines.push(`${parting.actorId} ended the romance with ${parting.otherId}`)
+  }
+  if (scene.gathering && scene.gathering.guests.length > 0) {
+    const names = scene.gathering.guests.map((guest) => guest.personId)
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    const where = placeName.get(scene.gathering.placeId) ?? scene.gathering.placeId
+    lines.push(`${scene.gathering.hostId} gathers ${list} at ${where}`)
   }
   return lines.sort()
 }
@@ -251,6 +324,22 @@ export function renderNeighborhoodSvg(scene: NeighborhoodScene, map: Neighborhoo
       `<text data-avoid="${escapeXml(avoidance.personId)} ${escapeXml(avoidance.otherId)}" x="24" y="${height - 16 - index * 14}" font-family="Georgia, serif" font-size="11" fill="#8a3d32">${escapeXml(avoidance.personId)} avoids ${escapeXml(avoidance.otherId)}</text>`,
     )
   })
+  scene.romances.forEach((romance, index) => {
+    parts.push(
+      `<text data-romance="${escapeXml(romance.a)} ${escapeXml(romance.b)}" x="24" y="${46 + index * 14}" font-family="Georgia, serif" font-size="11" fill="#8a3d55">${escapeXml(romance.a)} is romantic with ${escapeXml(romance.b)}</text>`,
+    )
+  })
+  scene.partings.forEach((parting, index) => {
+    parts.push(
+      `<text data-parting="${escapeXml(parting.actorId)} ${escapeXml(parting.otherId)}" x="24" y="${height - 32 - index * 14}" font-family="Georgia, serif" font-size="11" fill="#8a3d32">${escapeXml(parting.actorId)} ended the romance with ${escapeXml(parting.otherId)}</text>`,
+    )
+  })
+  if (scene.gathering && scene.gathering.guests.length > 0) {
+    const ids = [scene.gathering.hostId, ...scene.gathering.guests.map((guest) => guest.personId)].sort()
+    parts.push(
+      `<text data-gather="${escapeXml(ids.join(' '))}" x="24" y="${height - 16}" font-family="Georgia, serif" font-size="11" fill="#3d6f8a">${escapeXml(scene.gathering.hostId)} gathers ${escapeXml(scene.gathering.guests.map((guest) => guest.personId).join(', '))}</text>`,
+    )
+  }
   parts.push(`</svg>`)
   return parts.join('')
 }
@@ -285,7 +374,9 @@ function chooseVisits(
       }
       const placeId = homes.get(hostId)
       if (!placeId) continue
-      const reasons = [...new Set([sitReason(guestBond), sitReason(hostBond)])].sort()
+      const reasons = [...new Set([sitReason(guestBond), sitReason(hostBond)])]
+      if (romanticWith(city, guestId, hostId)) reasons.push('attraction')
+      reasons.sort()
       candidates.push({
         guestId,
         hostId,
@@ -307,6 +398,120 @@ function chooseVisits(
     chosen.push({ guestId: visit.guestId, hostId: visit.hostId, placeId: visit.placeId, reasons: visit.reasons })
   }
   return chosen
+}
+
+/**
+ * One gathering. The guest list is whoever the host's bonds actually welcome:
+ * affection and trust, respect from shared work, or an ongoing romance.
+ * Strangers, people they avoid, and people carrying a grudge stay off the list.
+ */
+export function planGathering(
+  city: CityRelationships,
+  hostId: string,
+  placeId: string,
+  people: string[],
+  map?: NeighborhoodMap,
+): HostedGathering {
+  requirePerson(city, hostId)
+  requirePlace(city, placeId)
+  if (!people.includes(hostId)) {
+    throw new CityRelationshipError('invalid-place', `${hostId} is not in this neighborhood`)
+  }
+  if (map) {
+    const place = map.places.find((item) => item.id === placeId)
+    if (!place) throw new CityRelationshipError('unknown-place', `No place ${placeId}`)
+    if (place.kind === 'residence') {
+      const home = map.homes.find((item) => item.personId === hostId)
+      if (home?.placeId !== placeId) {
+        throw new CityRelationshipError('invalid-place', `${hostId} cannot host a gathering at ${placeId}`)
+      }
+    }
+  }
+  const guests: GatheringGuest[] = []
+  const excluded: GatheringExclusion[] = []
+  for (const personId of [...people].sort()) {
+    if (personId === hostId) continue
+    const read = inviteRead(city, hostId, personId)
+    if (read.invited) guests.push({ personId, reasons: read.reasons })
+    else excluded.push({ personId, reasons: read.reasons })
+  }
+  return { hostId, placeId, guests, excluded }
+}
+
+function inviteRead(city: CityRelationships, hostId: string, guestId: string): { invited: boolean; reasons: string[] } {
+  const hostView = influenceOn(city, hostId, guestId)
+  const guestView = influenceOn(city, guestId, hostId)
+  if (!hostView.met || !guestView.met) return { invited: false, reasons: ['never-met'] }
+  const hostBond = findBond(city, hostId, guestId)
+  const guestBond = findBond(city, guestId, hostId)
+  const blocked: string[] = []
+  if (hostView.avoid || guestView.avoid) blocked.push('avoid')
+  if (
+    (hostBond?.resentment ?? 0) >= NEIGHBORHOOD.welcomeResentment ||
+    (guestBond?.resentment ?? 0) >= NEIGHBORHOOD.welcomeResentment
+  ) {
+    blocked.push('resentment')
+  }
+  if (blocked.length > 0 || !hostBond) return { invited: false, reasons: blocked.sort() }
+  const reasons: string[] = []
+  if (romanticWith(city, hostId, guestId)) reasons.push('attraction')
+  if (
+    hostBond.affection >= NEIGHBORHOOD.inviteAffection &&
+    hostBond.trust >= NEIGHBORHOOD.inviteTrust &&
+    hostBond.resentment < NEIGHBORHOOD.visitResentment
+  ) {
+    reasons.push('affection')
+  }
+  if (
+    hostBond.respect >= NEIGHBORHOOD.inviteRespect &&
+    hostBond.familiarity >= NEIGHBORHOOD.inviteFamiliarity &&
+    hostBond.affection >= NEIGHBORHOOD.inviteRespectAffection &&
+    hostBond.resentment < NEIGHBORHOOD.visitResentment
+  ) {
+    reasons.push('respect')
+  }
+  if (reasons.length === 0) return { invited: false, reasons: ['not-close'] }
+  return { invited: true, reasons: [...new Set(reasons)].sort() }
+}
+
+function collectRomances(city: CityRelationships, people: string[], presence: Map<string, Presence>): RomancePair[] {
+  const rows: RomancePair[] = []
+  for (let i = 0; i < people.length; i += 1) {
+    for (let j = i + 1; j < people.length; j += 1) {
+      const a = people[i]
+      const b = people[j]
+      if (!a || !b || !romanticWith(city, a, b)) continue
+      const left = presence.get(a)
+      const right = presence.get(b)
+      if (!left || !right || left.placeId !== right.placeId) continue
+      const bond = findBond(city, a, b)
+      const reasons = ['attraction']
+      if (bond && bond.affection >= NEIGHBORHOOD.welcomeAffection) reasons.push('affection')
+      if (bond && bond.trust >= NEIGHBORHOOD.visitTrust) reasons.push('trust')
+      rows.push({ a, b, placeId: left.placeId, reasons: reasons.sort() })
+    }
+  }
+  return rows.sort((left, right) => left.a.localeCompare(right.a) || left.b.localeCompare(right.b))
+}
+
+function collectPartings(city: CityRelationships, people: string[]): Parting[] {
+  const rows: Parting[] = []
+  for (let i = 0; i < people.length; i += 1) {
+    for (let j = i + 1; j < people.length; j += 1) {
+      const a = people[i]
+      const b = people[j]
+      if (!a || !b) continue
+      const latest = latestRomanceMemory(city, a, b)
+      if (!latest || latest.kind !== 'breakup') continue
+      const otherId = latest.actorId === a ? b : a
+      rows.push({
+        actorId: latest.actorId,
+        otherId,
+        resentment: findBond(city, otherId, latest.actorId)?.resentment ?? 0,
+      })
+    }
+  }
+  return rows.sort((left, right) => left.actorId.localeCompare(right.actorId) || left.otherId.localeCompare(right.otherId))
 }
 
 function chooseGatherings(

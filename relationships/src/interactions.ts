@@ -18,6 +18,7 @@ import {
 import type { FeelingDelta } from './constants.ts'
 import { CityRelationshipError } from './errors.ts'
 import { orderedPair } from './compatibility.ts'
+import { romanticWith } from './romance.ts'
 import { nudge, round2 } from './num.ts'
 import { assertMinute } from './check.ts'
 import type { Bond, CityRelationships, Interaction, InteractionResult, SharedMemory } from './types.ts'
@@ -65,7 +66,7 @@ export function applyInteraction(city: CityRelationships, interaction: Interacti
     throw new CityRelationshipError('time-rewind', `${actorId} and ${targetId} already met at sim second ${fromBond.lastSimSeconds}`)
   }
 
-  const resolved = resolveRule(kind, toBond)
+  const resolved = resolveFeelings(kind, next, actorId, targetId, toBond)
   writeBond(next, applyDelta(fromBond, resolved.actor, simSeconds, placeId))
   writeBond(next, applyDelta(toBond, resolved.target, simSeconds, placeId))
   if (resolved.compatibility) {
@@ -132,6 +133,77 @@ function writeBond(city: CityRelationships, bond: Bond): void {
   const index = city.bonds.findIndex((entry) => entry.fromId === bond.fromId && entry.toId === bond.toId)
   if (index === -1) city.bonds.push(bond)
   else city.bonds[index] = bond
+}
+
+function resolveFeelings(
+  kind: Interaction['kind'],
+  city: CityRelationships,
+  actorId: string,
+  targetId: string,
+  targetBond: Bond,
+): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  compatibility?: number
+  valence: number
+  intensity: number
+  note: string
+} {
+  if (kind === 'romance') return resolveRomance(targetBond)
+  if (kind === 'breakup') return resolveBreakup(city, actorId, targetId)
+  return resolveRule(kind, targetBond)
+}
+
+/** A welcome romance needs warmth already. A cold confession does not start one. */
+function resolveRomance(targetBond: Bond): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  valence: number
+  intensity: number
+  note: string
+} {
+  const welcome = targetBond.affection >= 40 && targetBond.compatibility >= 45 && targetBond.attraction >= 24 && targetBond.resentment < 15
+  if (welcome) {
+    return {
+      actor: { affection: 14, trust: 8, attraction: 26, familiarity: 4 },
+      target: { affection: 14, trust: 8, attraction: 26, familiarity: 4 },
+      valence: 0.8,
+      intensity: 58,
+      note: 'Began a romance',
+    }
+  }
+  return {
+    actor: { attraction: 1, familiarity: 1 },
+    target: { resentment: 8, familiarity: 1, attraction: -2 },
+    valence: -0.35,
+    intensity: 32,
+    note: 'Romance did not land',
+  }
+}
+
+/**
+ * Ending a romance leaves a grudge on both sides.
+ * The person who was left carries more of it. Visits read that resentment.
+ */
+function resolveBreakup(city: CityRelationships, actorId: string, targetId: string): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  compatibility: number
+  valence: number
+  intensity: number
+  note: string
+} {
+  if (!romanticWith(city, actorId, targetId)) {
+    throw new CityRelationshipError('not-romantic', `${actorId} and ${targetId} are not romantic, so there is no romance to end`)
+  }
+  return {
+    actor: { affection: -12, trust: -4, attraction: -10, familiarity: 2, resentment: 26 },
+    target: { affection: -22, trust: -10, attraction: -18, familiarity: 2, resentment: 30 },
+    compatibility: -4,
+    valence: -0.7,
+    intensity: 48,
+    note: 'Ended the romance',
+  }
 }
 
 function resolveRule(kind: Interaction['kind'], targetBond: Bond): {
