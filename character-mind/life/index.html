@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cinder Lane</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #2a241c;
+        --paper: #f3ecdf;
+        --muted: #6d6256;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 17px/1.45 "Iowan Old Style", Palatino, "Palatino Linotype", serif;
+      }
+      main {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 22px 20px 36px;
+      }
+      h1 {
+        font-size: 32px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 4px;
+      }
+      .clock {
+        margin: 0 0 14px;
+        color: var(--muted);
+      }
+      canvas {
+        display: block;
+        width: min(100%, 960px);
+        height: auto;
+        background: #d9d0c2;
+        border-radius: 10px;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 14px 0 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 8px 16px;
+      }
+      li { margin: 0; }
+      .name { font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Cinder Lane</h1>
+      <p class="clock" id="clock">Morning on the lane</p>
+      <canvas id="lane" width="960" height="560"></canvas>
+      <ul id="people"></ul>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

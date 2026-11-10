@@ -12,5 +12,6 @@
     "noUnusedParameters": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test"],
+  "exclude": ["src/economy", "src/building", "test/economy", "test/building"]
 }
