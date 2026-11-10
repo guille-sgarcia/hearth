@@ -1,8 +1,8 @@
 import { centroid } from './geom.ts';
 import { storeFood } from './interact.ts';
-import { cloneModel, type HouseholdModel, type Opening, type WallSegment } from './model.ts';
+import { cloneModel, type Exterior, type HouseholdModel, type Opening, type WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
-import { tryAddFurniture, tryAddOpening, tryAddStair, tryAddWall } from './validate.ts';
+import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddStair, tryAddWall } from './validate.ts';
 
 /**
  * The Ellison house on Cinder Lane, at the residence already on the city plane
@@ -12,8 +12,17 @@ import { tryAddFurniture, tryAddOpening, tryAddStair, tryAddWall } from './valid
 const HEIGHT = 2.4;
 const THICK = 0.22;
 
-function wall(id: string, x1: number, z1: number, x2: number, z2: number, height = HEIGHT, thickness = THICK): WallSegment {
-  return { id, a: { x: x1, z: z1 }, b: { x: x2, z: z2 }, thickness, height };
+function wall(
+  id: string,
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  height = HEIGHT,
+  thickness = THICK,
+  exterior: Exterior = 'clapboard',
+): WallSegment {
+  return { id, a: { x: x1, z: z1 }, b: { x: x2, z: z2 }, thickness, height, exterior };
 }
 
 function must<T>(result: { ok: true; value: T } | { ok: false; issues: { message: string }[] }, step: string): T {
@@ -33,6 +42,7 @@ export function createHousehold(id: string, residencePlaceId: string): Household
     openings: [],
     furniture: [],
     stairs: [],
+    roofs: [],
     floorFinishes: {},
     storage: {},
     beds: {},
@@ -121,10 +131,71 @@ export function sampleHousehold(): HouseholdModel {
     }),
     'stair',
   );
+  model = must(
+    tryAddRoof(model, {
+      id: 'main',
+      a: { x: -4.15, z: 0 },
+      b: { x: 4.15, z: 0 },
+      depth: 6.5,
+      rise: 1.5,
+      eave: 2.4,
+      covering: 'shingle',
+    }),
+    'main-roof',
+  );
+  model = must(
+    tryAddRoof(model, {
+      id: 'bay',
+      a: { x: 4.55, z: -1.05 },
+      b: { x: 4.55, z: 1.05 },
+      depth: 3.1,
+      rise: 0.85,
+      eave: 2.4,
+      covering: 'shingle',
+    }),
+    'bay-roof',
+  );
   for (const room of deriveRooms(model)) {
     const center = centroid(room.polygon);
     model.floorFinishes[room.id] = center.x > 4.1 ? 'tile' : center.z > 0.2 ? 'oak' : 'painted';
   }
+  return model;
+}
+
+/**
+ * A smaller stone house further east on the same street.
+ * Steeper slate roof and a chimney, so it does not repeat the clapboard cottage.
+ */
+export function stoneNeighbor(): HouseholdModel {
+  let model = createHousehold('masonry-house', 'cinder-lane-masonry');
+  model.cityAnchor = { x: 12.5, z: -1.2, yaw: 0 };
+  const walls = [
+    wall('n-south', 0, 0, 5.5, 0, 2.7, 0.26, 'stone'),
+    wall('n-north', 0, 4.2, 5.5, 4.2, 2.7, 0.26, 'stone'),
+    wall('n-west', 0, 0, 0, 4.2, 2.7, 0.26, 'stone'),
+    wall('n-east', 5.5, 0, 5.5, 4.2, 2.7, 0.26, 'stone'),
+  ];
+  for (const item of walls) model = must(tryAddWall(model, item), item.id);
+  const openings: Opening[] = [
+    { id: 'n-door', wallId: 'n-south', kind: 'door', along: 2.15, width: 0.9, height: 2.05, sill: 0 },
+    { id: 'n-window-street', wallId: 'n-south', kind: 'window', along: 0.35, width: 0.85, height: 1.15, sill: 1.05 },
+    { id: 'n-window-west', wallId: 'n-west', kind: 'window', along: 1.5, width: 0.9, height: 1.2, sill: 1.1 },
+    { id: 'n-window-east', wallId: 'n-east', kind: 'window', along: 1.7, width: 1.15, height: 1.05, sill: 1.15 },
+  ];
+  for (const opening of openings) model = must(tryAddOpening(model, opening), opening.id);
+  model = must(
+    tryAddRoof(model, {
+      id: 'n-main',
+      a: { x: 2.75, z: -0.15 },
+      b: { x: 2.75, z: 4.35 },
+      depth: 6.1,
+      rise: 2.05,
+      eave: 2.7,
+      covering: 'slate',
+      chimney: true,
+    }),
+    'neighbor-roof',
+  );
   return model;
 }
 

@@ -4,7 +4,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 /** glTF written by Blender. These are the meshes the build tools place. */
 export const BUILDING_ASSET_FILES = {
   house: 'ellison-house.glb',
+  stoneHouse: 'masonry-house.glb',
   wall: 'wall.glb',
+  roof: 'roof.glb',
   door: 'door.glb',
   window: 'window.glb',
   floor: 'floor-oak.glb',
@@ -19,7 +21,9 @@ export const BUILDING_ASSET_FILES = {
 
 export interface BuildingAssets {
   house: THREE.Group;
+  stoneHouse: THREE.Group;
   wall: THREE.Object3D;
+  roof: THREE.Object3D;
   door: THREE.Object3D;
   window: THREE.Object3D;
   floor: THREE.Object3D;
@@ -42,6 +46,8 @@ export const KIT_WINDOW = { width: 1, height: 1 };
 export const KIT_STAIR = { run: 2.2, rise: 1.6, width: 0.9 };
 /** Floor kits are 0.5 m squares centered on the origin. */
 export const FLOOR_MODULE = 0.5;
+/** Gable kit along +X. Eaves sit at local y=0. Depth is centered on Z. */
+export const KIT_ROOF = { length: 1, depth: 4, rise: 1.2 };
 
 /** Three.js strips dots out of glTF node names. Blender's names live on userData. */
 function restoreBlenderNames(root: THREE.Object3D) {
@@ -81,9 +87,11 @@ export async function loadBuildingAssets(
   files: Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>,
 ): Promise<BuildingAssets> {
   const loader = new GLTFLoader();
-  const [house, wall, door, window, floor, tile, painted, stair, bed, pantry, seat, table] = await Promise.all([
+  const [house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table] = await Promise.all([
     parseAsset(loader, files.house, 'house'),
+    parseAsset(loader, files.stoneHouse, 'stone-house'),
     parseAsset(loader, files.wall, 'wall'),
+    parseAsset(loader, files.roof, 'roof'),
     parseAsset(loader, files.door, 'door'),
     parseAsset(loader, files.window, 'window'),
     parseAsset(loader, files.floor, 'floor'),
@@ -95,5 +103,5 @@ export async function loadBuildingAssets(
     parseAsset(loader, files.seat, 'seat'),
     parseAsset(loader, files.table, 'table'),
   ]);
-  return { house, wall, door, window, floor, tile, painted, stair, bed, pantry, seat, table };
+  return { house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table };
 }

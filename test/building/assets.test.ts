@@ -12,8 +12,13 @@ describe('Blender household assets', () => {
     }
     const house = gltfDocument(BUILDING_ASSET_FILES.house);
     const names = new Set((house.nodes ?? []).map((node) => node.name));
-    for (const name of ['Wall.south', 'Door.front-door', 'Window.bay-window-a', 'Room.room-0', 'Bed.bed', 'Pantry.pantry', 'Sleeper.bed', 'Food.pantry.loaf']) {
+    for (const name of ['Wall.south', 'Wall.south.clapboard', 'Wall.south.stone', 'Roof.main', 'Roof.main.shingle', 'Door.front-door', 'Window.bay-window-a', 'Room.room-0', 'Bed.bed', 'Pantry.pantry', 'Sleeper.bed', 'Food.pantry.loaf']) {
       assert.equal(names.has(name), true, name);
+    }
+    const neighbor = gltfDocument(BUILDING_ASSET_FILES.stoneHouse);
+    const neighborNames = new Set((neighbor.nodes ?? []).map((node) => node.name));
+    for (const name of ['Wall.n-south.stone', 'Roof.n-main.slate', 'Door.n-door']) {
+      assert.equal(neighborNames.has(name), true, name);
     }
     const vertices = (house.accessors ?? []).reduce((sum, accessor) => sum + (accessor.count ?? 0), 0);
     assert.ok(vertices > 1000, `expected a modeled house, got ${vertices} accessor elements`);

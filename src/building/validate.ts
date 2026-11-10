@@ -5,10 +5,13 @@ import {
   issue,
   type BuildingIssue,
   type BuildingResult,
+  type Exterior,
   type FloorFinish,
   type FurniturePiece,
   type HouseholdModel,
   type Opening,
+  type RoofCovering,
+  type RoofSpan,
   type StairRun,
   type Vec2,
   type WallSegment,
@@ -37,6 +40,7 @@ function idsOf(model: HouseholdModel): Set<string> {
   for (const opening of model.openings) ids.add(opening.id);
   for (const piece of model.furniture) ids.add(piece.id);
   for (const stair of model.stairs) ids.add(stair.id);
+  for (const roof of model.roofs ?? []) ids.add(roof.id);
   return ids;
 }
 
@@ -51,6 +55,9 @@ function wallIssues(wall: WallSegment, others: readonly WallSegment[]): Building
   }
   if (!finite(wall.height) || wall.height < LIMITS.minHeight || wall.height > LIMITS.maxHeight) {
     return [issue('wall-size', `${wall.id} height must sit between ${LIMITS.minHeight} and ${LIMITS.maxHeight} m`)];
+  }
+  if (wall.exterior !== undefined && wall.exterior !== 'clapboard' && wall.exterior !== 'stone') {
+    return [issue('wall-exterior', `${wall.id} needs clapboard or stone`)];
   }
   for (const other of others) {
     if (segmentsCross(wall.a, wall.b, other.a, other.b)) {
@@ -284,6 +291,55 @@ export function tryRemoveOpening(model: HouseholdModel, openingId: string): Buil
   if (!model.openings.some((opening) => opening.id === openingId)) return fail('not-found', `No opening ${openingId}`);
   const next = cloneModel(model);
   next.openings = next.openings.filter((opening) => opening.id !== openingId);
+  return { ok: true, value: next };
+}
+
+function roofIssues(roof: RoofSpan): BuildingIssue[] | undefined {
+  if (!roof.id.trim()) return [issue('roof-id', 'A roof needs an id')];
+  if (!finitePoint(roof.a) || !finitePoint(roof.b)) return [issue('roof-point', 'Roof ends must be finite')];
+  const length = dist(roof.a, roof.b);
+  if (length < 1.2 || length > 30) return [issue('roof-size', `${roof.id} span must sit between 1.2 and 30 m`)];
+  if (!finite(roof.depth) || roof.depth < 2 || roof.depth > 16) return [issue('roof-size', `${roof.id} depth must sit between 2 and 16 m`)];
+  if (!finite(roof.rise) || roof.rise < 0.45 || roof.rise > 3.2) return [issue('roof-size', `${roof.id} rise must sit between 0.45 and 3.2 m`)];
+  if (!finite(roof.eave) || roof.eave < 0.8 || roof.eave > 4.2) return [issue('roof-size', `${roof.id} eave must sit between 0.8 and 4.2 m`)];
+  if (roof.covering !== 'shingle' && roof.covering !== 'slate') return [issue('roof-covering', `${roof.id} needs shingle or slate`)];
+  return undefined;
+}
+
+export function tryAddRoof(model: HouseholdModel, roof: RoofSpan): BuildingResult<HouseholdModel> {
+  if (idsOf(model).has(roof.id)) return fail('duplicate-id', `${roof.id} is already in this house`);
+  const problem = roofIssues(roof);
+  if (problem) return { ok: false, issues: problem };
+  const next = cloneModel(model);
+  if (!next.roofs) next.roofs = [];
+  next.roofs.push({ ...roof, a: { ...roof.a }, b: { ...roof.b } });
+  return { ok: true, value: next };
+}
+
+export function tryRemoveRoof(model: HouseholdModel, roofId: string): BuildingResult<HouseholdModel> {
+  if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
+  const next = cloneModel(model);
+  next.roofs = next.roofs.filter((roof) => roof.id !== roofId);
+  return { ok: true, value: next };
+}
+
+export function trySetRoofCovering(model: HouseholdModel, roofId: string, covering: RoofCovering): BuildingResult<HouseholdModel> {
+  if (covering !== 'shingle' && covering !== 'slate') return fail('roof-covering', 'A roof is shingle or slate');
+  if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
+  const next = cloneModel(model);
+  const roof = next.roofs.find((item) => item.id === roofId);
+  if (!roof) return fail('not-found', `No roof ${roofId}`);
+  roof.covering = covering;
+  return { ok: true, value: next };
+}
+
+export function trySetExterior(model: HouseholdModel, wallId: string, exterior: Exterior): BuildingResult<HouseholdModel> {
+  if (exterior !== 'clapboard' && exterior !== 'stone') return fail('wall-exterior', 'A wall is clapboard or stone');
+  if (!model.walls.some((wall) => wall.id === wallId)) return fail('not-found', `No wall ${wallId}`);
+  const next = cloneModel(model);
+  const wall = next.walls.find((item) => item.id === wallId);
+  if (!wall) return fail('not-found', `No wall ${wallId}`);
+  wall.exterior = exterior;
   return { ok: true, value: next };
 }
 

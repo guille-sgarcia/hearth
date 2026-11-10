@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { cycleFinish, hitWall, openingAt, rayOnFloor, roomAt, snap, stairAt } from '../../src/building/edit.ts';
-import { sampleHousehold, tryAddStair, tryAddWall } from '../../src/building/index.ts';
+import { cycleFinish, hitWall, openingAt, otherExterior, rayOnFloor, ridgeDistance, roofAt, roomAt, snap, stairAt } from '../../src/building/edit.ts';
+import { sampleHousehold, stoneNeighbor, tryAddStair, tryAddWall, trySetExterior } from '../../src/building/index.ts';
 
 describe('in-world construction', () => {
   it('snaps a freeform wall onto the build grid and still accepts a diagonal', () => {
@@ -47,5 +47,24 @@ describe('in-world construction', () => {
     assert.equal(cycleFinish('oak'), 'tile');
     assert.equal(cycleFinish('painted'), 'oak');
     assert.equal(cycleFinish(undefined), 'tile');
+  });
+
+  it('gives the cottage a shingle roof and the neighbor a stone slate roof', () => {
+    const cottage = sampleHousehold();
+    const main = roofAt(cottage, { x: 0, z: 0.2 });
+    assert.equal(main?.id, 'main');
+    assert.equal(main?.covering, 'shingle');
+    assert.ok(main && ridgeDistance(main, { x: 0, z: 0.2 }) < 0.3);
+    assert.equal(cottage.walls.find((wall) => wall.id === 'south')?.exterior, 'clapboard');
+    const flipped = trySetExterior(cottage, 'south', otherExterior('clapboard'));
+    assert.equal(flipped.ok, true);
+    if (flipped.ok) assert.equal(flipped.value.walls.find((wall) => wall.id === 'south')?.exterior, 'stone');
+
+    const neighbor = stoneNeighbor();
+    assert.equal(neighbor.cityAnchor.x > 8, true);
+    assert.equal(neighbor.walls.every((wall) => wall.exterior === 'stone'), true);
+    assert.equal(neighbor.roofs[0]?.covering, 'slate');
+    assert.equal(neighbor.roofs[0]?.chimney, true);
+    assert.notEqual(neighbor.roofs[0]?.rise, cottage.roofs[0]?.rise);
   });
 });

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
-import { FLOOR_MODULE, KIT_DOOR, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
+import { FLOOR_MODULE, KIT_DOOR, KIT_ROOF, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
 import { pointInPolygon } from './geom.ts';
-import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, StairRun, WallSegment } from './model.ts';
+import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, RoofSpan, StairRun, WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
 
 const HOUSEHOLD = 'hearth-household';
@@ -92,6 +92,18 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   return object;
 }
 
+function placeRoof(assets: BuildingAssets, roof: RoofSpan): THREE.Object3D {
+  const dx = roof.b.x - roof.a.x;
+  const dz = roof.b.z - roof.a.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const object = assets.roof.clone(true);
+  renamePrefix(object, 'Roof.kit', `Roof.${roof.id}`);
+  object.position.set(roof.a.x, roof.eave, roof.a.z);
+  object.rotation.y = Math.atan2(-dz, dx);
+  object.scale.set(length / KIT_ROOF.length, roof.rise / KIT_ROOF.rise, roof.depth / KIT_ROOF.depth);
+  return object;
+}
+
 function placeStair(assets: BuildingAssets, stair: StairRun): THREE.Object3D {
   const object = assets.stair.clone(true);
   renamePrefix(object, 'Stair.kit', `Stair.${stair.id}`);
@@ -139,11 +151,13 @@ function tileRoomFloor(assets: BuildingAssets, model: HouseholdModel, roomId: st
 
 function pruneBakedHouse(house: THREE.Object3D, model: HouseholdModel) {
   const walls = new Set(model.walls.map((wall) => wall.id));
+  const roofs = new Set((model.roofs ?? []).map((roof) => roof.id));
   const openings = new Set(model.openings.map((opening) => opening.id));
   const furniture = new Set(model.furniture.map((piece) => piece.id));
   const drop: THREE.Object3D[] = [];
   house.traverse((child) => {
     const wallId = pieceId(child.name, 'Wall.');
+    const roofId = pieceId(child.name, 'Roof.');
     const doorId = pieceId(child.name, 'Door.');
     const windowId = pieceId(child.name, 'Window.');
     const roomId = pieceId(child.name, 'Room.');
@@ -152,6 +166,7 @@ function pruneBakedHouse(house: THREE.Object3D, model: HouseholdModel) {
     const foodId = pieceId(child.name, 'Food.');
     const sleeperId = pieceId(child.name, 'Sleeper.');
     if (wallId && !walls.has(wallId)) drop.push(child);
+    if (roofId && !roofs.has(roofId)) drop.push(child);
     if ((doorId && !openings.has(doorId)) || (windowId && !openings.has(windowId))) drop.push(child);
     if (roomId) drop.push(child);
     if ((bedId && !furniture.has(bedId)) || (sleeperId && !furniture.has(sleeperId))) drop.push(child);
@@ -178,6 +193,22 @@ function applyUse(root: THREE.Object3D, model: HouseholdModel) {
   }
 }
 
+function applySkins(root: THREE.Object3D, model: HouseholdModel) {
+  for (const wall of model.walls) {
+    const clapboard = root.getObjectByName(`Wall.${wall.id}.clapboard`);
+    const stone = root.getObjectByName(`Wall.${wall.id}.stone`);
+    const useStone = wall.exterior === 'stone';
+    if (clapboard) clapboard.visible = !useStone;
+    if (stone) stone.visible = useStone;
+  }
+  for (const roof of model.roofs ?? []) {
+    const shingle = root.getObjectByName(`Roof.${roof.id}.shingle`);
+    const slate = root.getObjectByName(`Roof.${roof.id}.slate`);
+    if (shingle) shingle.visible = roof.covering !== 'slate';
+    if (slate) slate.visible = roof.covering === 'slate';
+  }
+}
+
 function hasExactName(root: THREE.Object3D, name: string): boolean {
   let found = false;
   root.traverse((child) => {
@@ -191,11 +222,24 @@ function hasExactName(root: THREE.Object3D, name: string): boolean {
  * Meshes come from the Blender glTF library. Edits clone that library in place;
  * the parent scene stays the world the player is already walking.
  */
-export function syncHouseholdView(city: THREE.Object3D, model: HouseholdModel, assets: BuildingAssets): THREE.Group {
-  let group = city.getObjectByName(HOUSEHOLD) as THREE.Group | undefined;
+export interface HouseholdViewOptions {
+  /** Defaults to the editable cottage. The stone neighbor uses its own group. */
+  groupName?: string;
+  /** Baked glTF for this shell. Defaults to the clapboard cottage. */
+  house?: THREE.Object3D;
+}
+
+export function syncHouseholdView(
+  city: THREE.Object3D,
+  model: HouseholdModel,
+  assets: BuildingAssets,
+  options: HouseholdViewOptions = {},
+): THREE.Group {
+  const groupName = options.groupName ?? HOUSEHOLD;
+  let group = city.getObjectByName(groupName) as THREE.Group | undefined;
   if (!group) {
     group = new THREE.Group();
-    group.name = HOUSEHOLD;
+    group.name = groupName;
     city.add(group);
   }
   group.position.set(model.cityAnchor.x, 0, model.cityAnchor.z);
@@ -204,7 +248,7 @@ export function syncHouseholdView(city: THREE.Object3D, model: HouseholdModel, a
   group.userData.editsInPlace = true;
   for (const child of [...group.children]) group.remove(child);
 
-  const house = assets.house.clone(true);
+  const house = (options.house ?? assets.house).clone(true);
   pruneBakedHouse(house, model);
   group.add(house);
 
@@ -228,12 +272,17 @@ export function syncHouseholdView(city: THREE.Object3D, model: HouseholdModel, a
     if (hasExactName(house, `Stair.${stair.id}`)) continue;
     group.add(placeStair(assets, stair));
   }
+  for (const roof of model.roofs ?? []) {
+    if (hasExactName(house, `Roof.${roof.id}`)) continue;
+    group.add(placeRoof(assets, roof));
+  }
   for (const room of deriveRooms(model)) {
     const floor = tileRoomFloor(assets, model, room.id);
     if (floor) group.add(floor);
   }
 
   applyUse(group, model);
+  applySkins(group, model);
   return group;
 }
 
