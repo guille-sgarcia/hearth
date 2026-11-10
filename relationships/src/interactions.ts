@@ -1,0 +1,253 @@
+import { influenceOn } from './behavior.ts'
+import {
+  clone,
+  findBond,
+  newPairBonds,
+  requirePerson,
+  requirePlace,
+} from './city.ts'
+import {
+  AFFECTION_DRIFT_PER_HOUR,
+  BEHAVIOR_THRESHOLDS,
+  INTERACTION_RULES,
+  MEMORY_CAP_PER_PAIR,
+  MEMORY_FADE_PER_HOUR,
+  RESENTMENT_DECAY_PER_HOUR,
+  situationFor,
+} from './constants.ts'
+import type { FeelingDelta } from './constants.ts'
+import { CityRelationshipError } from './errors.ts'
+import { orderedPair } from './compatibility.ts'
+import { nudge, round2 } from './num.ts'
+import { assertMinute } from './check.ts'
+import type { Bond, CityRelationships, Interaction, InteractionResult, SharedMemory } from './types.ts'
+
+/**
+ * Record a meeting where both people already are.
+ * Call `arrive` as they move through the city; this does not teleport them
+ * and does not switch lots. The returned city is the whole city, not a household.
+ */
+export function applyInteraction(city: CityRelationships, interaction: Interaction): InteractionResult {
+  const { placeId, actorId, targetId, kind, simSeconds } = interaction
+  assertMinute(simSeconds, 'simSeconds')
+  if (actorId === targetId) {
+    throw new CityRelationshipError('self', `${actorId} cannot form a relationship with themself`)
+  }
+  const place = requirePlace(city, placeId)
+  const actor = requirePerson(city, actorId)
+  const target = requirePerson(city, targetId)
+  if (actor.placeId !== placeId || target.placeId !== placeId) {
+    throw new CityRelationshipError(
+      'not-together',
+      `${actorId} and ${targetId} are not both at ${placeId}. They have to meet in the city; nothing is loaded for them.`,
+    )
+  }
+  if (
+    (actor.placeSinceSeconds !== null && simSeconds < actor.placeSinceSeconds) ||
+    (target.placeSinceSeconds !== null && simSeconds < target.placeSinceSeconds)
+  ) {
+    throw new CityRelationshipError('time-rewind', `Interaction at sim second ${simSeconds} is before someone arrived at ${placeId}`)
+  }
+  const rule = INTERACTION_RULES[kind]
+  if (!rule) {
+    throw new CityRelationshipError('invalid-save', `Unknown interaction ${kind}`)
+  }
+
+  const context = { placeId, situation: situationFor(kind), simSeconds }
+  const actorBefore = influenceOn(city, actorId, targetId, context)
+  const targetBefore = influenceOn(city, targetId, actorId, context)
+
+  const next = clone(city)
+  const [createdFrom, createdTo] = ensureBonds(next, actorId, targetId, placeId, simSeconds)
+  const fromBond = findBond(next, actorId, targetId) ?? createdFrom
+  const toBond = findBond(next, targetId, actorId) ?? createdTo
+  if (simSeconds < fromBond.lastSimSeconds && fromBond.meetingCount > 0) {
+    throw new CityRelationshipError('time-rewind', `${actorId} and ${targetId} already met at sim second ${fromBond.lastSimSeconds}`)
+  }
+
+  const resolved = resolveRule(kind, toBond)
+  writeBond(next, applyDelta(fromBond, resolved.actor, simSeconds, placeId))
+  writeBond(next, applyDelta(toBond, resolved.target, simSeconds, placeId))
+  if (resolved.compatibility) {
+    const current = round2((fromBond.compatibility + toBond.compatibility) / 2)
+    const compatibility = nudge(current, resolved.compatibility)
+    const actorBond = findBond(next, actorId, targetId)
+    const targetBond = findBond(next, targetId, actorId)
+    if (actorBond) actorBond.compatibility = compatibility
+    if (targetBond) targetBond.compatibility = compatibility
+  }
+
+  const memory = remember(next, {
+    actorId,
+    targetId,
+    placeId,
+    placeName: place.name,
+    kind,
+    simSeconds,
+    valence: resolved.valence,
+    intensity: resolved.intensity,
+    note: resolved.note,
+  })
+
+  return {
+    city: next,
+    memory,
+    actor: { before: actorBefore, after: influenceOn(next, actorId, targetId, context) },
+    target: { before: targetBefore, after: influenceOn(next, targetId, actorId, context) },
+  }
+}
+
+function ensureBonds(
+  city: CityRelationships,
+  actorId: string,
+  targetId: string,
+  placeId: string,
+  simSeconds: number,
+): [Bond, Bond] {
+  const existingFrom = findBond(city, actorId, targetId)
+  const existingTo = findBond(city, targetId, actorId)
+  if (existingFrom && existingTo) return [existingFrom, existingTo]
+  const [from, to] = newPairBonds(requirePerson(city, actorId), requirePerson(city, targetId), placeId, simSeconds)
+  if (!existingFrom) city.bonds.push(from)
+  if (!existingTo) city.bonds.push(to)
+  return [findBond(city, actorId, targetId) ?? from, findBond(city, targetId, actorId) ?? to]
+}
+
+function applyDelta(bond: Bond, delta: FeelingDelta, simSeconds: number, placeId: string): Bond {
+  return {
+    ...bond,
+    affection: nudge(bond.affection, delta.affection ?? 0),
+    trust: nudge(bond.trust, delta.trust ?? 0),
+    attraction: nudge(bond.attraction, delta.attraction ?? 0),
+    respect: nudge(bond.respect, delta.respect ?? 0),
+    familiarity: nudge(bond.familiarity, delta.familiarity ?? 0),
+    resentment: nudge(bond.resentment, delta.resentment ?? 0),
+    meetingCount: bond.meetingCount + 1,
+    lastMetPlaceId: placeId,
+    lastSimSeconds: simSeconds,
+  }
+}
+
+function writeBond(city: CityRelationships, bond: Bond): void {
+  const index = city.bonds.findIndex((entry) => entry.fromId === bond.fromId && entry.toId === bond.toId)
+  if (index === -1) city.bonds.push(bond)
+  else city.bonds[index] = bond
+}
+
+function resolveRule(kind: Interaction['kind'], targetBond: Bond): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  compatibility?: number
+  valence: number
+  intensity: number
+  note: string
+} {
+  const rule = INTERACTION_RULES[kind]
+  if (kind === 'flirt') {
+    const welcome = targetBond.affection >= 40 && targetBond.compatibility >= 45
+    if (welcome) {
+      return {
+        actor: { attraction: 12, affection: 4, familiarity: 2 },
+        target: { attraction: 12, affection: 4, familiarity: 2 },
+        valence: 0.55,
+        intensity: 40,
+        note: 'Flirted',
+      }
+    }
+    return {
+      actor: { attraction: 2, familiarity: 1 },
+      target: { attraction: 1, resentment: 10, familiarity: 1 },
+      valence: -0.45,
+      intensity: 50,
+      note: 'Unwanted flirtation',
+    }
+  }
+  if (kind === 'apologize') {
+    if (targetBond.resentment >= 10) {
+      return {
+        actor: { ...rule.actor },
+        target: { resentment: -14, trust: 6, affection: 3, familiarity: 1 },
+        valence: rule.valence,
+        intensity: rule.intensity,
+        note: rule.note,
+      }
+    }
+    return {
+      actor: { ...rule.actor },
+      target: { resentment: -4, trust: 2, affection: 1, familiarity: 1 },
+      valence: rule.valence,
+      intensity: rule.intensity,
+      note: rule.note,
+    }
+  }
+  return {
+    actor: rule.actor,
+    target: rule.target,
+    compatibility: rule.compatibility,
+    valence: rule.valence,
+    intensity: rule.intensity,
+    note: rule.note,
+  }
+}
+
+function remember(
+  city: CityRelationships,
+  input: {
+    actorId: string
+    targetId: string
+    placeId: string
+    placeName: string
+    kind: Interaction['kind']
+    simSeconds: number
+    valence: number
+    intensity: number
+    note: string
+  },
+): SharedMemory {
+  const [participantA, participantB] = orderedPair(input.actorId, input.targetId)
+  const memory: SharedMemory = {
+    id: `mem-${String(city.nextMemorySeq).padStart(4, '0')}`,
+    participantA,
+    participantB,
+    actorId: input.actorId,
+    placeId: input.placeId,
+    kind: input.kind,
+    simSeconds: input.simSeconds,
+    valence: round2(input.valence),
+    intensity: round2(input.intensity),
+    note: `${input.note} at ${input.placeName}`,
+  }
+  city.nextMemorySeq += 1
+  city.memories.push(memory)
+  const pair = city.memories.filter(
+    (entry) => entry.participantA === participantA && entry.participantB === participantB,
+  )
+  if (pair.length > MEMORY_CAP_PER_PAIR) {
+    const drop = [...pair].sort(
+      (a, b) => a.intensity - b.intensity || a.simSeconds - b.simSeconds || a.id.localeCompare(b.id),
+    )[0]
+    if (drop) city.memories = city.memories.filter((entry) => entry.id !== drop.id)
+  }
+  return memory
+}
+
+/** `simSeconds` uses the city clock. One hour is 3600 seconds. */
+export function advanceCity(city: CityRelationships, simSeconds: number): CityRelationships {
+  assertMinute(simSeconds, 'Elapsed sim seconds')
+  if (simSeconds === 0) return clone(city)
+  const hours = simSeconds / 3600
+  const next = clone(city)
+  for (const bond of next.bonds) {
+    bond.resentment = nudge(bond.resentment, -hours * RESENTMENT_DECAY_PER_HOUR)
+    if (bond.familiarity >= BEHAVIOR_THRESHOLDS.driftFamiliarity) {
+      const target = bond.compatibility * 0.65 + 15
+      const step = hours * AFFECTION_DRIFT_PER_HOUR
+      if (bond.affection < target) bond.affection = round2(Math.min(target, bond.affection + step))
+      else if (bond.affection > target) bond.affection = round2(Math.max(target, bond.affection - step))
+    }
+  }
+  next.memories = next.memories
+    .map((memory) => ({ ...memory, intensity: round2(memory.intensity - hours * MEMORY_FADE_PER_HOUR) }))
+    .filter((memory) => memory.intensity >= 1)
+  return next
+}
