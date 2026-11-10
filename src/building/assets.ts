@@ -17,6 +17,7 @@ export const BUILDING_ASSET_FILES = {
   pantry: 'pantry.glb',
   seat: 'seat.glb',
   table: 'table.glb',
+  person: 'person.glb',
 } as const;
 
 export interface BuildingAssets {
@@ -34,6 +35,7 @@ export interface BuildingAssets {
   pantry: THREE.Object3D;
   seat: THREE.Object3D;
   table: THREE.Object3D;
+  person: THREE.Object3D;
 }
 
 /** Unit wall exported along city +X: 1 m long, 2.4 m tall, 0.22 m thick. */
@@ -87,7 +89,7 @@ export async function loadBuildingAssets(
   files: Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>,
 ): Promise<BuildingAssets> {
   const loader = new GLTFLoader();
-  const [house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table] = await Promise.all([
+  const [house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table, person] = await Promise.all([
     parseAsset(loader, files.house, 'house'),
     parseAsset(loader, files.stoneHouse, 'stone-house'),
     parseAsset(loader, files.wall, 'wall'),
@@ -102,6 +104,7 @@ export async function loadBuildingAssets(
     parseAsset(loader, files.pantry, 'pantry'),
     parseAsset(loader, files.seat, 'seat'),
     parseAsset(loader, files.table, 'table'),
+    parseAsset(loader, files.person, 'person'),
   ]);
-  return { house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table };
+  return { house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table, person };
 }

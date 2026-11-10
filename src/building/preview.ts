@@ -17,16 +17,16 @@ scene.name = 'cinder-reach';
 scene.background = new THREE.Color('#9ec4de');
 scene.fog = new THREE.Fog('#9ec4de', 48, 140);
 
-const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 400);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.94;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 
-const sun = new THREE.DirectionalLight('#fff0dc', 3.15);
+const sun = new THREE.DirectionalLight('#ffe2c2', 1.45);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.00015;
@@ -39,7 +39,13 @@ sun.shadow.camera.top = 40;
 sun.shadow.camera.bottom = -40;
 scene.add(sun);
 scene.add(sun.target);
-scene.add(new THREE.HemisphereLight('#d5e6ff', '#c4b29a', 1.15));
+scene.add(new THREE.HemisphereLight('#c5d4ea', '#e4c8a4', 0.72));
+const fill = new THREE.DirectionalLight('#9eb4d4', 0.48);
+fill.position.set(-10, 7, 12);
+scene.add(fill);
+const bounce = new THREE.DirectionalLight('#f2c9a2', 0.22);
+bounce.position.set(2, 1.4, -12);
+scene.add(bounce);
 
 const grass = new THREE.Mesh(
   new THREE.PlaneGeometry(220, 220),
@@ -98,20 +104,7 @@ scene.add(lamp);
 
 const walker = new THREE.Group();
 walker.name = 'walker';
-const coat = new THREE.Mesh(
-  new THREE.CapsuleGeometry(0.22, 0.55, 6, 10),
-  new THREE.MeshStandardMaterial({ color: '#355f7a', roughness: 0.75 }),
-);
-coat.position.y = 0.85;
-coat.castShadow = true;
-const head = new THREE.Mesh(
-  new THREE.SphereGeometry(0.16, 16, 12),
-  new THREE.MeshStandardMaterial({ color: '#e6b89c', roughness: 0.65 }),
-);
-head.position.y = 1.4;
-head.castShadow = true;
-walker.add(coat, head);
-walker.position.set(0, 0, -4.3);
+walker.position.set(1.35, 0, -5.7);
 scene.add(walker);
 
 const keys = new Set<string>();
@@ -585,6 +578,9 @@ async function loadHousehold() {
     ),
   ) as Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>;
   assets = await loadBuildingAssets(buffers);
+  const resident = assets.person.clone(true);
+  resident.name = 'resident';
+  walker.add(resident);
   note = 'Cinder Lane. Draw on the house. There is no lot to load.';
   refresh();
 }
@@ -594,8 +590,8 @@ loadHousehold().catch((error: unknown) => {
   if (status) status.textContent = note;
 });
 
-const look = new THREE.Vector3(6.6, 1.7, 0.4);
-camera.position.set(4.8, 5.8, -10.6);
+const look = new THREE.Vector3(6.0, 1.55, 0.5);
+camera.position.set(5.6, 3.15, -18.2);
 camera.lookAt(look);
 
 function frame() {

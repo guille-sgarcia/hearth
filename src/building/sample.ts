@@ -134,10 +134,10 @@ export function sampleHousehold(): HouseholdModel {
   model = must(
     tryAddRoof(model, {
       id: 'main',
-      a: { x: -4.15, z: 0 },
-      b: { x: 4.15, z: 0 },
-      depth: 6.5,
-      rise: 1.5,
+      a: { x: -4.75, z: 0 },
+      b: { x: 4.75, z: 0 },
+      depth: 7.7,
+      rise: 1.55,
       eave: 2.4,
       covering: 'shingle',
     }),
@@ -146,9 +146,9 @@ export function sampleHousehold(): HouseholdModel {
   model = must(
     tryAddRoof(model, {
       id: 'bay',
-      a: { x: 4.55, z: -1.05 },
-      b: { x: 4.55, z: 1.05 },
-      depth: 3.1,
+      a: { x: 4.7, z: -1.25 },
+      b: { x: 4.7, z: 1.25 },
+      depth: 3.7,
       rise: 0.85,
       eave: 2.4,
       covering: 'shingle',
@@ -186,9 +186,9 @@ export function stoneNeighbor(): HouseholdModel {
   model = must(
     tryAddRoof(model, {
       id: 'n-main',
-      a: { x: 2.75, z: -0.15 },
-      b: { x: 2.75, z: 4.35 },
-      depth: 6.1,
+      a: { x: 2.75, z: -0.6 },
+      b: { x: 2.75, z: 4.8 },
+      depth: 7.2,
       rise: 2.05,
       eave: 2.7,
       covering: 'slate',
