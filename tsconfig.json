@@ -12,5 +12,11 @@
     "types": ["node"],
     "rootDir": "."
   },
-  "include": ["src/building/**/*.ts", "test/building/**/*.ts", "scripts/**/*.ts"]
+  "include": [
+    "src/building/**/*.ts",
+    "src/economy/**/*.ts",
+    "test/building/**/*.ts",
+    "test/economy/**/*.ts",
+    "scripts/**/*.ts"
+  ]
 }
