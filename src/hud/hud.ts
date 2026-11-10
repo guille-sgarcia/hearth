@@ -42,41 +42,43 @@ export function createHud(): Hud {
   const root = document.createElement("div");
   root.className = "hud";
   root.innerHTML = `
-    <section class="plate life" aria-label="Household">
-      <canvas class="portrait" width="168" height="168"></canvas>
-      <div class="identity">
-        <div class="name"></div>
-        <div class="mood"><i class="mood-pip" aria-hidden="true"></i><span class="mood-word"></span></div>
-        <div class="funds">
-          <span class="coin" aria-hidden="true"></span>
-          <span class="purse">
-            <span class="purse-label"></span>
+    <div class="shelf">
+      <section class="who" aria-label="Household">
+        <div class="mood-word"></div>
+        <div class="portrait-col">
+          <canvas class="portrait" width="180" height="240"></canvas>
+          <div class="funds">
+            <span class="coin" aria-hidden="true"></span>
             <span class="purse-value"></span>
-          </span>
+          </div>
         </div>
-      </div>
-      <div class="needs"></div>
-    </section>
-    <section class="plate timebar" aria-label="Time">
-      <div class="paces">
-        <button type="button" data-pace="0" aria-label="Hold the day">${HOLD_GLYPH}</button>
-        <button type="button" data-pace="1" aria-label="Day pace">1</button>
-        <button type="button" data-pace="2" aria-label="Hurry">2</button>
-        <button type="button" data-pace="3" aria-label="Rush">3</button>
-      </div>
-      <div class="clock">
-        <div class="time"></div>
-        <div class="phase"></div>
-      </div>
-    </section>
-    <aside class="plate bonds-plate" aria-label="Bonds">
-      <h2>Bonds</h2>
-      <ul class="bonds"></ul>
-      <div class="journal">
-        <button type="button" data-act="save">Save</button>
-        <button type="button" data-act="load">Load</button>
-      </div>
-    </aside>
+        <div class="identity">
+          <div class="name"></div>
+          <div class="purse-label"></div>
+          <div class="needs"></div>
+        </div>
+      </section>
+      <section class="timebar" aria-label="Time">
+        <div class="paces">
+          <button type="button" data-pace="0" aria-label="Hold the day">${HOLD_GLYPH}</button>
+          <button type="button" data-pace="1" aria-label="Day pace">1</button>
+          <button type="button" data-pace="2" aria-label="Hurry">2</button>
+          <button type="button" data-pace="3" aria-label="Rush">3</button>
+        </div>
+        <div class="clock">
+          <div class="time"></div>
+          <div class="phase"></div>
+        </div>
+      </section>
+      <aside class="side" aria-label="Bonds">
+        <h2>Bonds</h2>
+        <ul class="bonds"></ul>
+        <div class="journal">
+          <button type="button" data-act="save">Save</button>
+          <button type="button" data-act="load">Load</button>
+        </div>
+      </aside>
+    </div>
     <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
   `;
@@ -117,13 +119,12 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
   const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
   const name = root.querySelector(".name") as HTMLElement;
   const moodWord = root.querySelector(".mood-word") as HTMLElement;
-  const moodPip = root.querySelector(".mood-pip") as HTMLElement;
   const time = root.querySelector(".time") as HTMLElement;
   const phase = root.querySelector(".phase") as HTMLElement;
   const mood = moodLabel(player);
   name.textContent = player.name;
   moodWord.textContent = mood;
-  moodPip.style.background = moodTone(mood);
+  moodWord.style.color = moodTone(mood);
   time.textContent = formatClock(world.clock.minute);
   const place = chunkContaining(player.x, player.z)?.name ?? "Cinder Lane";
   phase.textContent = `${phaseLabel(phaseOf(world.clock.minute))} · Day ${world.clock.day} · ${place}`;
@@ -146,8 +147,7 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
     const low = value < 28;
     const color = low ? "#c4543a" : tone;
     return `<div class="need${low ? " is-low" : ""}" data-need="${key}">
-      <span class="gauge" style="--v:${value};--tone:${color}" role="img" aria-label="${label} ${value}"><i>${NEED_GLYPH[key]}</i></span>
-      <span class="need-name">${label}</span>
+      <span class="mark" style="color:${color}" role="img" aria-label="${label} ${value}">${NEED_GLYPH[key]}</span>
       <span class="need-value">${value}</span>
     </div>`;
   }).join("");
@@ -195,30 +195,37 @@ function promptFor(world: World, x: number, z: number): string {
 function drawPortrait(canvas: HTMLCanvasElement, look: Appearance): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const size = canvas.width;
-  const cx = size / 2;
-  ctx.clearRect(0, 0, size, size);
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cx, size / 2 - 1, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = "#f3e4d2";
-  ctx.fillRect(0, 0, size, size);
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w / 2;
+  ctx.clearRect(0, 0, w, h);
+  const wash = ctx.createLinearGradient(0, 0, 0, h);
+  wash.addColorStop(0, "#f7f1e8");
+  wash.addColorStop(1, "#e6d5c2");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, w, h);
 
-  const faceY = size * 0.47;
-  const faceRx = look.face === "angular" ? size * 0.16 : look.face === "round" ? size * 0.21 : size * 0.185;
-  const faceRy = look.face === "round" ? size * 0.2 : size * 0.22;
+  const faceY = h * 0.4;
+  const faceRx = look.face === "angular" ? w * 0.2 : look.face === "round" ? w * 0.29 : w * 0.25;
+  const faceRy = look.face === "round" ? h * 0.19 : h * 0.21;
 
   ctx.fillStyle = look.top;
   ctx.beginPath();
-  ctx.ellipse(cx, size * 0.98, size * 0.46, size * 0.34, 0, Math.PI, 0);
+  ctx.ellipse(cx, h * 1.05, w * 0.72, h * 0.42, 0, Math.PI, 0);
+  ctx.fill();
+
+  ctx.fillStyle = look.skin;
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.07, faceY + faceRy * 0.75);
+  ctx.lineTo(cx + w * 0.07, faceY + faceRy * 0.75);
+  ctx.lineTo(cx + w * 0.11, h * 0.78);
+  ctx.lineTo(cx - w * 0.11, h * 0.78);
   ctx.fill();
 
   ctx.fillStyle = look.hairColor;
   paintHairMass(ctx, cx, faceY, faceRx, faceRy, look.hair);
 
   ctx.fillStyle = look.skin;
-  ctx.fillRect(cx - size * 0.065, faceY + faceRy * 0.7, size * 0.13, size * 0.18);
   ctx.beginPath();
   ctx.ellipse(cx, faceY, faceRx, faceRy, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -226,30 +233,37 @@ function drawPortrait(canvas: HTMLCanvasElement, look: Appearance): void {
   ctx.fillStyle = look.hairColor;
   paintFringe(ctx, cx, faceY, faceRx, faceRy, look.hair);
 
-  const eyeY = faceY + faceRy * 0.08;
-  const eyeDx = faceRx * 0.4;
+  const eyeY = faceY + faceRy * 0.02;
+  const eyeDx = faceRx * 0.38;
   ctx.fillStyle = "#fffaf6";
   ctx.beginPath();
-  ctx.ellipse(cx - eyeDx, eyeY, size * 0.04, size * 0.028, 0, 0, Math.PI * 2);
-  ctx.ellipse(cx + eyeDx, eyeY, size * 0.04, size * 0.028, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx - eyeDx, eyeY, w * 0.045, h * 0.022, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + eyeDx, eyeY, w * 0.045, h * 0.022, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = look.eye;
   ctx.beginPath();
-  ctx.arc(cx - eyeDx, eyeY, size * 0.02, 0, Math.PI * 2);
-  ctx.arc(cx + eyeDx, eyeY, size * 0.02, 0, Math.PI * 2);
+  ctx.arc(cx - eyeDx, eyeY, w * 0.022, 0, Math.PI * 2);
+  ctx.arc(cx + eyeDx, eyeY, w * 0.022, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = "rgba(42, 28, 22, 0.55)";
-  ctx.lineWidth = Math.max(1.6, size * 0.014);
+  ctx.strokeStyle = "rgba(42, 28, 22, 0.5)";
+  ctx.lineWidth = Math.max(1.6, w * 0.018);
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(cx, eyeY + size * 0.03);
-  ctx.quadraticCurveTo(cx - size * 0.012, faceY + faceRy * 0.34, cx - size * 0.018, faceY + faceRy * 0.4);
+  ctx.moveTo(cx, eyeY + h * 0.03);
+  ctx.quadraticCurveTo(cx - w * 0.012, faceY + faceRy * 0.32, cx - w * 0.02, faceY + faceRy * 0.4);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(cx, faceY + faceRy * 0.55, faceRx * 0.32, 0.12 * Math.PI, 0.88 * Math.PI);
+  ctx.arc(cx, faceY + faceRy * 0.52, faceRx * 0.34, 0.15 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
-  ctx.restore();
+
+  ctx.strokeStyle = "rgba(20, 12, 8, 0.22)";
+  ctx.lineWidth = Math.max(2, w * 0.025);
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.1, h * 0.8);
+  ctx.lineTo(cx, h * 0.9);
+  ctx.lineTo(cx + w * 0.1, h * 0.8);
+  ctx.stroke();
 }
 
 function paintHairMass(
