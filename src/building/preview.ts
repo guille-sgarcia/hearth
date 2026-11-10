@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
-import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from './assets.ts';
+import { BUILDING_ASSET_FILES, KIT_STAIR, KIT_WALL, loadBuildingAssets, type BuildingAssets } from './assets.ts';
+import { cycleFinish, furnitureAt, hitWall, openingAt, rayOnFloor, roomAt, snap, stairAt, type Ray } from './edit.ts';
 import { nearestFurniture, slideInCity } from './index.ts';
+import type { BuildTool, FloorFinish, FurnitureKind, Vec2 } from './model.ts';
 import { sampleHousehold } from './sample.ts';
 import { BuildingSession } from './session.ts';
 import { syncHouseholdView } from './view.ts';
@@ -121,6 +123,116 @@ function say(text: string) {
   note = text;
 }
 
+const hints: Record<BuildTool, string> = {
+  walk: 'Walk the lane. The house stays in this city.',
+  wall: 'Click the start of a wall, then the end. Any angle, on a 0.25 m grid.',
+  floor: 'Click a room to change its floor. Oak, tile, then painted boards.',
+  door: 'Click a wall to set a door.',
+  window: 'Click a wall to set a window.',
+  stairs: 'Click a floor to set a stair. R turns the run.',
+  bed: 'Click a floor to set a bed. R turns it.',
+  seat: 'Click a floor to set a chair. R turns it.',
+  table: 'Click a floor to set a table. R turns it.',
+  pantry: 'Click a floor to set a pantry. R turns it.',
+  erase: 'Click a wall, door, window, stair, or piece of furniture.',
+};
+
+let serial = 1;
+let yaw = 0;
+let draft: Vec2 | undefined;
+const raycaster = new THREE.Raycaster();
+
+function nextId(prefix: string) {
+  serial += 1;
+  return `${prefix}-${serial}`;
+}
+
+function markTool(tool: BuildTool) {
+  document.querySelectorAll('button[data-tool]').forEach((button) => {
+    button.classList.toggle('active', button.getAttribute('data-tool') === tool);
+  });
+}
+
+function localRay(event: PointerEvent): Ray | undefined {
+  const group = scene.getObjectByName('hearth-household');
+  const rect = renderer.domElement.getBoundingClientRect();
+  if (!group || rect.width < 1 || rect.height < 1) return undefined;
+  const ndc = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1,
+  );
+  raycaster.setFromCamera(ndc, camera);
+  group.updateWorldMatrix(true, false);
+  const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const origin = raycaster.ray.origin.clone().applyMatrix4(inverse);
+  const direction = raycaster.ray.direction.clone().transformDirection(inverse);
+  return {
+    origin: { x: origin.x, y: origin.y, z: origin.z },
+    direction: { x: direction.x, y: direction.y, z: direction.z },
+  };
+}
+
+function clearGhost() {
+  scene.getObjectByName('hearth-household')?.getObjectByName('ghost')?.removeFromParent();
+}
+
+function fadeGhost(object: THREE.Object3D) {
+  object.name = 'ghost';
+  object.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const faded = source.map((material) => {
+      const copy = material.clone();
+      copy.transparent = true;
+      copy.opacity = 0.42;
+      copy.depthWrite = false;
+      return copy;
+    });
+    mesh.material = faded.length === 1 ? faded[0]! : faded;
+  });
+}
+
+function showWallGhost(start: Vec2, end: Vec2) {
+  clearGhost();
+  if (!assets) return;
+  const group = scene.getObjectByName('hearth-household');
+  if (!group) return;
+  const dx = end.x - start.x;
+  const dz = end.z - start.z;
+  const length = Math.hypot(dx, dz);
+  if (length < 0.2) return;
+  const piece = assets.wall.clone(true);
+  piece.position.set(start.x, 0, start.z);
+  piece.rotation.y = Math.atan2(-dz, dx);
+  piece.scale.set(length / KIT_WALL.length, 1, 1);
+  fadeGhost(piece);
+  group.add(piece);
+}
+
+function showPieceGhost(point: Vec2, kind: 'stair' | FurnitureKind) {
+  clearGhost();
+  if (!assets) return;
+  const group = scene.getObjectByName('hearth-household');
+  if (!group) return;
+  const template =
+    kind === 'stair'
+      ? assets.stair
+      : kind === 'bed'
+        ? assets.bed
+        : kind === 'food_storage'
+          ? assets.pantry
+          : kind === 'seat'
+            ? assets.seat
+            : assets.table;
+  const piece = template.clone(true);
+  piece.position.set(point.x, 0, point.z);
+  piece.rotation.y = yaw;
+  if (kind === 'stair') piece.scale.set(1, 1, 1);
+  fadeGhost(piece);
+  group.add(piece);
+}
+
 function refresh() {
   if (!assets) return;
   syncHouseholdView(scene, session.model, assets);
@@ -139,23 +251,205 @@ function useNearest() {
     return;
   }
   if (found.kind === 'bed') {
-    if (session.model.beds.bed?.occupantId === actorId) {
-      session.wake('bed', actorId);
+    if (session.model.beds[found.id]?.occupantId === actorId) {
+      session.wake(found.id, actorId);
       say('The resident got up.');
     } else {
-      const slept = session.sleep('bed', actorId, 30);
+      const slept = session.sleep(found.id, actorId, 30);
       say(slept.ok ? `Slept in place. Rest +${slept.value.energyRestored.toFixed(0)}.` : 'The bed is taken.');
     }
-  } else {
-    const stored = session.store('pantry', { id: 'loaf', name: 'Oat loaf', portions: 1 });
+  } else if (found.kind === 'food_storage') {
+    const stored = session.store(found.id, { id: 'loaf', name: 'Oat loaf', portions: 1 });
     if (stored.ok) say('Stored a loaf in the pantry.');
     else {
-      const taken = session.take('pantry', 'loaf', 1);
+      const taken = session.take(found.id, 'loaf', 1);
       say(taken.ok ? 'Took a loaf from the pantry.' : 'The pantry cannot take that.');
     }
+  } else if (found.kind === 'seat') {
+    say('A chair. Turn it with R while the seat tool is on, or erase it and place another.');
+  } else {
+    say('A table. Use the floor tool on this room to change the boards under it.');
   }
   refresh();
 }
+
+function placeResult(ok: boolean, issues: { message: string }[] | undefined, success: string) {
+  say(ok ? success : (issues?.[0]?.message ?? 'That does not fit.'));
+  refresh();
+}
+
+function furnish(kind: FurnitureKind, point: Vec2) {
+  const footprint =
+    kind === 'bed'
+      ? { width: 2, depth: 1.2 }
+      : kind === 'food_storage'
+        ? { width: 0.8, depth: 0.6 }
+        : kind === 'table'
+          ? { width: 1.1, depth: 0.7 }
+          : { width: 0.48, depth: 0.48 };
+  const added = session.addFurniture({
+    id: nextId(kind),
+    kind,
+    position: point,
+    rotation: yaw,
+    footprint,
+  });
+  placeResult(added.ok, added.ok ? undefined : added.issues, `Placed a ${kind === 'food_storage' ? 'pantry' : kind}.`);
+}
+
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (!assets) return;
+  const ray = localRay(event);
+  const floor = ray ? rayOnFloor(ray) : undefined;
+  if (!floor) return;
+  const point = snap(floor);
+  if (session.tool === 'wall' && draft) showWallGhost(draft, point);
+  else if (session.tool === 'stairs') showPieceGhost(point, 'stair');
+  else if (session.tool === 'bed' || session.tool === 'seat' || session.tool === 'table') showPieceGhost(point, session.tool);
+  else if (session.tool === 'pantry') showPieceGhost(point, 'food_storage');
+});
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (!assets || event.button !== 0) return;
+  const tool = session.tool;
+  if (tool === 'walk') return;
+  const ray = localRay(event);
+  if (!ray) return;
+  const floor = rayOnFloor(ray);
+  const point = floor ? snap(floor) : undefined;
+
+  if (tool === 'wall' && point) {
+    if (!draft) {
+      draft = point;
+      say('Click the other end.');
+      return;
+    }
+    const added = session.addWall({
+      id: nextId('wall'),
+      a: draft,
+      b: point,
+      thickness: 0.22,
+      height: 2.4,
+    });
+    draft = undefined;
+    clearGhost();
+    placeResult(added.ok, added.ok ? undefined : added.issues, 'Drew a wall in this city.');
+    return;
+  }
+
+  if ((tool === 'door' || tool === 'window')) {
+    const hit = hitWall(session.model, ray);
+    const wall = hit ? session.model.walls.find((item) => item.id === hit.wallId) : undefined;
+    if (!hit || !wall) {
+      say('Click a wall.');
+      refresh();
+      return;
+    }
+    if (tool === 'door') {
+      const width = 0.9;
+      const added = session.addOpening({
+        id: nextId('door'),
+        wallId: wall.id,
+        kind: 'door',
+        along: Math.max(0.08, hit.along - width / 2),
+        width,
+        height: 2.05,
+        sill: 0,
+      });
+      placeResult(added.ok, added.ok ? undefined : added.issues, 'Set a door.');
+      return;
+    }
+    const width = 1.1;
+    const height = 1.05;
+    const sill = Math.max(0.7, Math.min(hit.y - height / 2, wall.height - height - 0.12));
+    const added = session.addOpening({
+      id: nextId('window'),
+      wallId: wall.id,
+      kind: 'window',
+      along: Math.max(0.08, hit.along - width / 2),
+      width,
+      height,
+      sill,
+    });
+    placeResult(added.ok, added.ok ? undefined : added.issues, 'Set a window.');
+    return;
+  }
+
+  if (tool === 'floor' && floor) {
+    const room = roomAt(session.model, floor);
+    if (!room) {
+      say('Click inside a room.');
+      refresh();
+      return;
+    }
+    const finish: FloorFinish = cycleFinish(session.model.floorFinishes[room.id]);
+    const changed = session.setFloor(room.id, finish);
+    placeResult(changed.ok, changed.ok ? undefined : changed.issues, `This room is now ${finish}.`);
+    return;
+  }
+
+  if (tool === 'stairs' && point) {
+    const added = session.addStair({
+      id: nextId('stair'),
+      position: point,
+      rotation: yaw,
+      width: KIT_STAIR.width,
+      run: KIT_STAIR.run,
+      rise: KIT_STAIR.rise,
+      steps: 8,
+    });
+    placeResult(added.ok, added.ok ? undefined : added.issues, 'Set a stair.');
+    return;
+  }
+
+  if ((tool === 'bed' || tool === 'seat' || tool === 'table' || tool === 'pantry') && point) {
+    furnish(tool === 'pantry' ? 'food_storage' : tool, point);
+    return;
+  }
+
+  if (tool === 'erase') {
+    const hit = hitWall(session.model, ray);
+    if (hit) {
+      const opening = openingAt(session.model, hit.wallId, hit.along);
+      if (opening) {
+        const removed = session.removeOpening(opening.id);
+        placeResult(removed.ok, removed.ok ? undefined : removed.issues, `Removed ${opening.kind}.`);
+        return;
+      }
+      const removed = session.removeWall(hit.wallId);
+      placeResult(removed.ok, removed.ok ? undefined : removed.issues, 'Removed that wall.');
+      return;
+    }
+    if (floor) {
+      const piece = furnitureAt(session.model, floor);
+      if (piece) {
+        const removed = session.removeFurniture(piece.id);
+        placeResult(removed.ok, removed.ok ? undefined : removed.issues, 'Removed that piece.');
+        return;
+      }
+      const stair = stairAt(session.model, floor);
+      if (stair) {
+        const removed = session.removeStair(stair.id);
+        placeResult(removed.ok, removed.ok ? undefined : removed.issues, 'Removed that stair.');
+        return;
+      }
+    }
+    say('Nothing there to erase.');
+    refresh();
+  }
+});
+
+document.querySelectorAll('button[data-tool]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const tool = button.getAttribute('data-tool') as BuildTool;
+    session.setTool(tool);
+    draft = undefined;
+    clearGhost();
+    markTool(tool);
+    say(hints[tool]);
+    refresh();
+  });
+});
 
 document.querySelectorAll('button[data-act]').forEach((button) => {
   button.addEventListener('click', () => {
@@ -172,20 +466,6 @@ document.querySelectorAll('button[data-act]').forEach((button) => {
     } else if (act === 'wake') {
       const woke = session.wake('bed', actorId);
       say(woke.ok ? 'Awake.' : 'Nobody to wake.');
-    } else if (act === 'yard') {
-      if (session.model.walls.some((item) => item.id === 'extra-yard')) {
-        session.removeWall('extra-yard');
-        say('Removed the yard wall. Still Cinder Lane.');
-      } else {
-        const added = session.addWall({
-          id: 'extra-yard',
-          a: { x: 6.4, z: -2.2 },
-          b: { x: 7.8, z: -0.4 },
-          thickness: 0.16,
-          height: 1,
-        });
-        say(added.ok ? 'Added a freeform yard wall in this city.' : 'That wall does not fit.');
-      }
     } else if (act === 'use') {
       useNearest();
       return;
@@ -197,6 +477,11 @@ document.querySelectorAll('button[data-act]').forEach((button) => {
 window.addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (event.code === 'KeyE') useNearest();
+  if (event.code === 'KeyR' && session.tool !== 'walk') {
+    yaw += Math.PI / 12;
+    say(`Turned to ${Math.round((yaw * 180) / Math.PI) % 360} degrees.`);
+    event.preventDefault();
+  }
   if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
 });
 window.addEventListener('keyup', (event) => keys.delete(event.code));
@@ -224,7 +509,7 @@ async function loadHousehold() {
     ),
   ) as Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>;
   assets = await loadBuildingAssets(buffers);
-  note = 'Cinder Lane. Build tools edit this house. There is no lot to load.';
+  note = 'Cinder Lane. Draw on the house. There is no lot to load.';
   refresh();
 }
 

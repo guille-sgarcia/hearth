@@ -74,7 +74,13 @@ describe('3D household in the city scene', () => {
     assert.equal(city.children.filter((child) => child.name === 'hearth-city-ground').length, 1);
     assert.equal(household?.getObjectByName('Sleeper.bed')?.visible, true);
     assert.equal(household?.getObjectByName('Food.pantry.loaf')?.visible, true);
-    assert.equal(household?.getObjectByName('Room.room-0')?.visible, true);
+    assert.equal(household?.getObjectByName('Stair.hall-stair')?.visible, true);
+    assert.equal(household?.getObjectByName('Seat.bedroom-seat')?.visible, true);
+    const floorNames: string[] = [];
+    household?.traverse((child) => {
+      if (child.name.startsWith('Floor.')) floorNames.push(child.name);
+    });
+    assert.ok(floorNames.length >= 3, floorNames.join(','));
 
     household?.updateWorldMatrix(true, true);
     const yard = household?.getObjectByName('Wall.extra-yard');

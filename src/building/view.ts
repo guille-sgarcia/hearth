@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
-import { KIT_DOOR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
-import type { HouseholdModel, Opening, WallSegment } from './model.ts';
+import { FLOOR_MODULE, KIT_DOOR, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
+import { pointInPolygon } from './geom.ts';
+import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, StairRun, WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
 
 const HOUSEHOLD = 'hearth-household';
@@ -71,22 +72,74 @@ function placeOpening(assets: BuildingAssets, opening: Opening, wall: WallSegmen
   );
 }
 
+const FURNITURE_KIT: Record<FurnitureKind, { asset: keyof BuildingAssets; from: string; to: (id: string) => string }> = {
+  bed: { asset: 'bed', from: 'Bed.kit', to: (id) => `Bed.${id}` },
+  food_storage: { asset: 'pantry', from: 'Pantry.kit', to: (id) => `Pantry.${id}` },
+  seat: { asset: 'seat', from: 'Seat.kit', to: (id) => `Seat.${id}` },
+  table: { asset: 'table', from: 'Table.kit', to: (id) => `Table.${id}` },
+};
+
 function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: string): THREE.Object3D | undefined {
   const piece = model.furniture.find((item) => item.id === id);
   if (!piece) return undefined;
-  const bed = piece.kind === 'bed';
-  const object = (bed ? assets.bed : assets.pantry).clone(true);
-  renamePrefix(object, bed ? 'Bed.kit' : 'Pantry.kit', bed ? `Bed.${piece.id}` : `Pantry.${piece.id}`);
-  renamePrefix(object, bed ? 'Sleeper.kit' : 'Food.kit.', bed ? `Sleeper.${piece.id}` : `Food.${piece.id}.`);
+  const kit = FURNITURE_KIT[piece.kind];
+  const object = assets[kit.asset].clone(true);
+  renamePrefix(object, kit.from, kit.to(piece.id));
+  if (piece.kind === 'bed') renamePrefix(object, 'Sleeper.kit', `Sleeper.${piece.id}`);
+  if (piece.kind === 'food_storage') renamePrefix(object, 'Food.kit.', `Food.${piece.id}.`);
   object.position.set(piece.position.x, 0, piece.position.z);
   object.rotation.y = piece.rotation;
   return object;
 }
 
+function placeStair(assets: BuildingAssets, stair: StairRun): THREE.Object3D {
+  const object = assets.stair.clone(true);
+  renamePrefix(object, 'Stair.kit', `Stair.${stair.id}`);
+  object.position.set(stair.position.x, 0, stair.position.z);
+  object.rotation.y = stair.rotation;
+  object.scale.set(stair.run / KIT_STAIR.run, stair.rise / KIT_STAIR.rise, stair.width / KIT_STAIR.width);
+  return object;
+}
+
+function floorTemplate(assets: BuildingAssets, finish: FloorFinish): THREE.Object3D {
+  if (finish === 'tile') return assets.tile;
+  if (finish === 'painted') return assets.painted;
+  return assets.floor;
+}
+
+function tileRoomFloor(assets: BuildingAssets, model: HouseholdModel, roomId: string): THREE.Group | undefined {
+  const room = deriveRooms(model).find((item) => item.id === roomId);
+  if (!room) return undefined;
+  const finish = model.floorFinishes[room.id] ?? 'oak';
+  const holder = new THREE.Group();
+  holder.name = `Floor.${room.id}`;
+  holder.userData.finish = finish;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const point of room.polygon) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minZ = Math.min(minZ, point.z);
+    maxZ = Math.max(maxZ, point.z);
+  }
+  const template = floorTemplate(assets, finish);
+  for (let x = Math.floor(minX / FLOOR_MODULE) * FLOOR_MODULE; x < maxX; x += FLOOR_MODULE) {
+    for (let z = Math.floor(minZ / FLOOR_MODULE) * FLOOR_MODULE; z < maxZ; z += FLOOR_MODULE) {
+      const center = { x: x + FLOOR_MODULE / 2, z: z + FLOOR_MODULE / 2 };
+      if (!pointInPolygon(center, room.polygon)) continue;
+      const tile = template.clone(true);
+      tile.position.set(center.x, 0.02, center.z);
+      holder.add(tile);
+    }
+  }
+  return holder;
+}
+
 function pruneBakedHouse(house: THREE.Object3D, model: HouseholdModel) {
   const walls = new Set(model.walls.map((wall) => wall.id));
   const openings = new Set(model.openings.map((opening) => opening.id));
-  const rooms = new Set(deriveRooms(model).map((room) => room.id));
   const furniture = new Set(model.furniture.map((piece) => piece.id));
   const drop: THREE.Object3D[] = [];
   house.traverse((child) => {
@@ -100,7 +153,7 @@ function pruneBakedHouse(house: THREE.Object3D, model: HouseholdModel) {
     const sleeperId = pieceId(child.name, 'Sleeper.');
     if (wallId && !walls.has(wallId)) drop.push(child);
     if ((doorId && !openings.has(doorId)) || (windowId && !openings.has(windowId))) drop.push(child);
-    if (roomId && !rooms.has(roomId)) drop.push(child);
+    if (roomId) drop.push(child);
     if ((bedId && !furniture.has(bedId)) || (sleeperId && !furniture.has(sleeperId))) drop.push(child);
     if ((pantryId && !furniture.has(pantryId)) || (foodId && !furniture.has(foodId))) drop.push(child);
   });
@@ -114,6 +167,7 @@ function applyUse(root: THREE.Object3D, model: HouseholdModel) {
       if (sleeper) sleeper.visible = Boolean(model.beds[piece.id]?.occupantId);
       continue;
     }
+    if (piece.kind !== 'food_storage') continue;
     const stored = model.storage[piece.id];
     root.traverse((child) => {
       const prefix = `Food.${piece.id}.`;
@@ -165,10 +219,18 @@ export function syncHouseholdView(city: THREE.Object3D, model: HouseholdModel, a
     if (!hasExactName(house, name)) group.add(placeOpening(assets, opening, wall));
   }
   for (const piece of model.furniture) {
-    const name = piece.kind === 'bed' ? `Bed.${piece.id}` : `Pantry.${piece.id}`;
+    const name = FURNITURE_KIT[piece.kind].to(piece.id);
     if (hasExactName(house, name)) continue;
     const object = placeFurniture(assets, model, piece.id);
     if (object) group.add(object);
+  }
+  for (const stair of model.stairs) {
+    if (hasExactName(house, `Stair.${stair.id}`)) continue;
+    group.add(placeStair(assets, stair));
+  }
+  for (const room of deriveRooms(model)) {
+    const floor = tileRoomFloor(assets, model, room.id);
+    if (floor) group.add(floor);
   }
 
   applyUse(group, model);
