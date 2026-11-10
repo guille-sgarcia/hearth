@@ -20,6 +20,25 @@ export {
   setHomeHousehold,
 } from './city.ts'
 export { influenceOn } from './behavior.ts'
+export {
+  NEIGHBORHOOD,
+  arrangeNeighborhood,
+  describeScene,
+  renderNeighborhoodSvg,
+} from './neighborhood.ts'
+export type {
+  Avoidance,
+  NeighborhoodHome,
+  NeighborhoodMap,
+  NeighborhoodPlace,
+  NeighborhoodScene,
+  Posture,
+  Presence,
+  SeatSpot,
+  Seating,
+  SittingTogether,
+  Visit,
+} from './neighborhood.ts'
 export { advanceCity, applyInteraction } from './interactions.ts'
 export { deserializeCity, loadCity, saveCity, serializeCity } from './persist.ts'
 export { RELATIONSHIP_SCHEMA_VERSION, SHARED_PLACE_KINDS, isSharedPlaceKind } from './types.ts'
