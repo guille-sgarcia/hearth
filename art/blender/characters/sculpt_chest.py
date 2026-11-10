@@ -1,8 +1,8 @@
 """Original high-poly chest for a Hearth character.
 
 Blender Z-up. The figure faces -Y and stands with its root at the origin.
-This is the thorax only: waist taper, ribcage, chest, clavicles, shoulder
-caps, and a short neck root. No arms, head, or hips.
+This is an open torso: a waist ring for the hips, a chest, sloping
+shoulders, and a neck that stays open. No arms or head.
 
 The shape is a life-sim stylization — smooth volumes, a slim waist, rounded
 shoulders — authored here as a new mesh. It is not an EA asset and it does
@@ -25,25 +25,10 @@ import mathutils
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 GLB_PATH = os.path.join(ROOT, "public", "models", "parts", "chest.glb")
 
-# z, half-width, front y, back y. Front is -Y. Waist through a short neck.
-# Shoulder width eases into the neck. The bust curve is added in deform().
-SILHOUETTE = (
-    (0.978, 0.096, -0.068, 0.062),
-    (1.025, 0.108, -0.076, 0.072),
-    (1.075, 0.122, -0.082, 0.080),
-    (1.125, 0.134, -0.086, 0.086),
-    (1.175, 0.142, -0.088, 0.088),
-    (1.220, 0.140, -0.084, 0.090),
-    (1.255, 0.148, -0.078, 0.088),
-    (1.282, 0.158, -0.072, 0.084),
-    (1.305, 0.164, -0.068, 0.078),
-    (1.328, 0.156, -0.064, 0.072),
-    (1.352, 0.132, -0.058, 0.064),
-    (1.376, 0.088, -0.052, 0.056),
-    (1.402, 0.058, -0.046, 0.050),
-    (1.432, 0.048, -0.043, 0.046),
-    (1.455, 0.045, -0.041, 0.044),
-)
+# Open ends in character space. The waist ring matches the hip yoke
+# (about 0.15 m across, just under z = 1). The neck stays open for a head.
+Z_WAIST = 0.970
+Z_TOP = 1.505
 
 
 def argv_after_dd() -> list[str]:
@@ -64,154 +49,56 @@ def smoothstep(edge0: float, edge1: float, x: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def sample_silhouette(z: float) -> tuple[float, float, float]:
-    keys = SILHOUETTE
-    if z <= keys[0][0]:
-        return keys[0][1], keys[0][2], keys[0][3]
-    if z >= keys[-1][0]:
-        return keys[-1][1], keys[-1][2], keys[-1][3]
-    for i in range(len(keys) - 1):
-        z0, w0, f0, b0 = keys[i]
-        z1, w1, f1, b1 = keys[i + 1]
-        if z0 <= z <= z1:
-            t = smoothstep(z0, z1, z)
-            return (
-                w0 + (w1 - w0) * t,
-                f0 + (f1 - f0) * t,
-                b0 + (b1 - b0) * t,
-            )
-    return keys[-1][1], keys[-1][2], keys[-1][3]
+def bell(z: float, center: float, sigma: float) -> float:
+    u = (z - center) / sigma
+    return math.exp(-0.5 * u * u)
 
 
-def seg_distance(px: float, py: float, pz: float, a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
-    abx, aby, abz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
-    apx, apy, apz = px - a[0], py - a[1], pz - a[2]
-    ab2 = abx * abx + aby * aby + abz * abz or 1.0
-    t = max(0.0, min(1.0, (apx * abx + apy * aby + apz * abz) / ab2))
-    dx, dy, dz = px - (a[0] + abx * t), py - (a[1] + aby * t), pz - (a[2] + abz * t)
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
-
-
-def gauss(dx: float, dy: float, dz: float, sx: float, sy: float, sz: float) -> float:
-    return math.exp(-((dx / sx) ** 2 + (dy / sy) ** 2 + (dz / sz) ** 2))
-
-
-def bust_amount(z: float) -> float:
-    """High chest. Longer slope above the fullest point, shorter tuck below."""
-    center = 1.206
-    span = 0.096 if z >= center else 0.080
-    u = (z - center) / span
-    if abs(u) >= 1.0:
-        return 0.0
-    t = 1.0 - u * u
-    return 0.050 * t * t
-
-
-def deform(x: float, y: float, z: float) -> tuple[float, float, float]:
-    """Life-sim landmarks. Every weight is taken from the undeformed shell."""
-    _half_w, front, back = sample_silhouette(z)
-    span = max(1e-4, back - front)
-    anterior = max(0.0, min(1.0, (back - y) / span))
-    frontness = smoothstep(0.42, 0.82, anterior)
-    backness = smoothstep(0.55, 0.15, anterior)
-    dx = dy = dz = 0.0
-
-    # One broad hill, stronger toward each side, so the profile is a curve
-    # and the front still reads as two soft volumes.
-    bust = bust_amount(z) * frontness
-    if bust > 0.0:
-        lobe = math.exp(-(((abs(x) - 0.066) / 0.058) ** 2))
-        mask = 0.34 + 0.66 * lobe
-        dy -= bust * mask
-        dx += math.copysign(0.012 * lobe * (bust / 0.050), x) if x else 0.0
-
-    for side in (-1.0, 1.0):
-        ridge = seg_distance(
-            x,
-            y,
-            z,
-            (side * 0.010, -0.078, 1.330),
-            (side * 0.155, -0.058, 1.348),
-        )
-        weight = math.exp(-((ridge / 0.018) ** 2)) * frontness
-        dy -= 0.0035 * weight
-        dz += 0.0012 * weight
-
-    notch = gauss(x, 0.0, z - 1.352, 0.018, 1.0, 0.018)
-    dy += 0.004 * notch * frontness
-
-    if 1.05 < z < 1.36:
-        spine = math.exp(-((x / 0.012) ** 2)) * backness
-        dy -= 0.005 * spine
-    for side in (-1.0, 1.0):
-        scap = gauss(x - side * 0.068, 0.0, z - 1.290, 0.040, 1.0, 0.050)
-        dy += 0.005 * scap * backness
-
-    return x + dx, y + dy, z + dz
+def section(z: float) -> tuple[float, float, float]:
+    """Half-width, front Y, back Y. One shoulder bell and one chest curve."""
+    neck = smoothstep(1.34, 1.48, z)
+    rise = smoothstep(Z_WAIST, 1.16, z)
+    width = (0.130 + 0.014 * rise + 0.046 * bell(z, 1.292, 0.060)) * (1.0 - neck) + 0.048 * neck
+    front = (-0.084 - 0.006 * rise - 0.040 * bell(z, 1.178, 0.062)) * (1.0 - neck) + (-0.038) * neck
+    back = (0.078 + 0.010 * bell(z, 1.22, 0.16)) * (1.0 - neck) + 0.042 * neck
+    return width, front, back
 
 
 def build_chest(segments: int, rings: int) -> bpy.types.Object:
     mesh = bpy.data.meshes.new("chest")
     bm = bmesh.new()
-    z0 = SILHOUETTE[0][0]
-    z1 = SILHOUETTE[-1][0]
+    z0, z1 = Z_WAIST, Z_TOP
     rows: list[list[bmesh.types.BMVert]] = []
     for i in range(rings):
         t = i / (rings - 1)
         z = z0 + (z1 - z0) * t
+        half_w, front, back = section(z)
+        center_y = (front + back) * 0.5
+        ry_front = center_y - front
+        ry_back = back - center_y
+        # A shallow pair of volumes on the front. Wide enough that they
+        # stay part of the chest instead of two lumps.
+        chest = bell(z, 1.188, 0.058)
         row = []
         for j in range(segments):
             angle = j / segments * math.tau
-            half_w, front, back = sample_silhouette(z)
-            center_y = (front + back) * 0.5
-            ry_front = center_y - front
-            ry_back = back - center_y
             s = math.sin(angle)
             blend = smoothstep(-1.0, 1.0, s)
             ry = ry_back + (ry_front - ry_back) * blend
             x = math.cos(angle) * half_w
             y = center_y - s * ry
-            x, y, z_out = deform(x, y, z)
-            row.append(bm.verts.new((x, y, z_out)))
+            if s > 0.15:
+                lobe = math.exp(-(((abs(x) - 0.058) / 0.075) ** 2))
+                valley = math.exp(-((x / 0.032) ** 2))
+                y -= 0.016 * chest * lobe * s
+                y += 0.008 * chest * valley * s
+            row.append(bm.verts.new((x, y, z)))
         rows.append(row)
-
-    for i, row in enumerate(rows[:6]):
-        t = ((6 - i) / 6) ** 2
-        for vert in row:
-            vert.co.x *= 1.0 - 0.20 * t
-            vert.co.y *= 1.0 - 0.14 * t
-            vert.co.z += 0.007 * t
 
     for i in range(rings - 1):
         for j in range(segments):
             j2 = (j + 1) % segments
             bm.faces.new((rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j]))
-
-    def cap(ring: list[bmesh.types.BMVert], z_bias: float, top: bool) -> None:
-        acc = mathutils.Vector((0.0, 0.0, 0.0))
-        for vert in ring:
-            acc += vert.co
-        acc /= len(ring)
-        # Stay near the ring plane so the end reads as a waist or a neck, not a ball.
-        pole = bm.verts.new((acc.x * 0.2, acc.y, acc.z + z_bias))
-        for j in range(segments):
-            j2 = (j + 1) % segments
-            if top:
-                bm.faces.new((pole, ring[j], ring[j2]))
-            else:
-                bm.faces.new((pole, ring[j2], ring[j]))
-
-    cap(rows[0], 0.004, top=False)
-    cap(rows[-1], -0.003, top=True)
-
-    bmesh.ops.smooth_vert(
-        bm,
-        verts=list(bm.verts),
-        factor=0.10,
-        use_axis_x=True,
-        use_axis_y=True,
-        use_axis_z=True,
-    )
     uv_layer = bm.loops.layers.uv.new("UVMap")
     for face in bm.faces:
         for loop in face.loops:
@@ -277,10 +164,7 @@ def subdivide(obj: bpy.types.Object, levels: int) -> None:
     mod = obj.modifiers.new("Subsurf", "SUBSURF")
     mod.levels = levels
     mod.render_levels = levels
-    mod.boundary_smooth = "PRESERVE_CORNERS"
-    relax = obj.modifiers.new("Smooth", "SMOOTH")
-    relax.factor = 0.25
-    relax.iterations = 2
+    mod.boundary_smooth = "ALL"
     weighted = obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
     weighted.keep_sharp = False
     weighted.weight = 50
@@ -294,9 +178,11 @@ def mark(obj: bpy.types.Object) -> None:
     obj["hearth_part"] = "chest"
     obj["hearth_space"] = "character"
     obj["hearth_faces"] = "-Y"
+    obj["hearth_waist_z"] = Z_WAIST
+    obj["hearth_neck_z"] = Z_TOP
     obj["hearth_note"] = (
-        "Original high-poly chest. Life-sim stylization: slim waist, rounded shoulders, "
-        "smooth chest. Not an EA asset."
+        "Original open torso. Waist ring meets the hips, neck stays open, "
+        "shoulders are one smooth slope. Not an EA asset."
     )
 
 
@@ -349,7 +235,7 @@ def studio(clay: bool) -> None:
     floor_bm.to_mesh(floor_mesh)
     floor_bm.free()
     floor = bpy.data.objects.new("floor", floor_mesh)
-    floor.location = (0.0, 0.0, 0.93)
+    floor.location = (0.0, 0.0, 0.90)
     floor_mat = bpy.data.materials.new("Floor")
     floor_mat.use_nodes = True
     floor_bsdf = floor_mat.node_tree.nodes["Principled BSDF"]
