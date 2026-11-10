@@ -189,80 +189,181 @@ def side_pair(sign, inner, outer):
     return (min(a, b), max(a, b))
 
 
-def build_cladding(wall, frame, openings, siding, stone, rail):
-    """Clapboard outside, a stone plinth, and an interior chair rail. Not a bare slab."""
-    mine = [item for item in openings if item['wallId'] == wall['id']]
-    bm = bmesh.new()
-    half = wall['thickness'] / 2
+def exterior_sign(wall, frame):
     inx, inz = interior_normal(wall, frame)
     dot = inx * frame['nx'] + inz * frame['nz']
-    ext = -1.0 if dot >= 0.0 else 1.0
-    exterior = side_pair(ext, half + 0.004, half + 0.028)
-    interior = side_pair(-ext, half + 0.002, half + 0.016)
-    for lo, hi in spans_except(frame['length'], mine, 0.0, 0.15, ('door',)):
-        add_prism(bm, oriented_corners(wall, frame, lo, hi, 0.0, 0.15, exterior[0], exterior[1]), 1)
-    y = 0.2
-    while y + 0.11 < wall['height'] - 0.08:
-        for lo, hi in spans_except(frame['length'], mine, y, y + 0.11, None):
-            add_prism(bm, oriented_corners(wall, frame, lo, hi, y, y + 0.11, exterior[0], exterior[1]), 0)
-        y += 0.17
+    return -1.0 if dot >= 0.0 else 1.0
+
+
+def add_tapered(bm, wall, frame, along0, along1, y0, y1, inner, outer0, outer1, material_index):
+    """A board or block. `outer0` is the proud edge at y0, `outer1` the tucked edge at y1."""
+    if along1 - along0 < 0.04 or y1 - y0 < 0.03:
+        return
+
+    def point(along, up, side):
+        return wall_point(wall, frame, along, up, side)
+
+    add_prism(
+        bm,
+        [
+            point(along0, y0, inner),
+            point(along1, y0, inner),
+            point(along1, y0, outer0),
+            point(along0, y0, outer0),
+            point(along0, y1, inner),
+            point(along1, y1, inner),
+            point(along1, y1, outer1),
+            point(along0, y1, outer1),
+        ],
+        material_index,
+    )
+
+
+def fill_pieces(bm, wall, frame, openings, y0, y1, kinds, place):
+    """Lay pieces along one horizontal band, cut by openings."""
+    mine = [item for item in openings if item['wallId'] == wall['id']]
+    spans = spans_except(frame['length'], mine, y0, y1, kinds)
+    if not spans:
+        return
+    place(spans)
+
+
+def build_cladding(wall, frame, openings, siding, stone, rail, shade=None):
+    """Separate clapboard boards with butt joints and a proud lower edge."""
+    bm = bmesh.new()
+    half = wall['thickness'] / 2
+    ext = exterior_sign(wall, frame)
+    inner = ext * (half + 0.004)
+    board_h = 0.16
+    step = 0.108
+    y = 0.18
+    row = 0
+    while y + board_h < wall['height'] - 0.05:
+        board = 0.88 + ((row * 3) % 5) * 0.07
+        cursor = -(board * 0.48) if row % 2 else 0.04
+        col = 0
+        while cursor < frame['length']:
+            lo = cursor + 0.012
+            hi = cursor + board - 0.012
+            material = 3 if shade is not None and (row + col) % 4 == 0 else 0
+            band = (lo, hi)
+
+            def place(spans, band=band, material=material, y=y):
+                for span_lo, span_hi in spans:
+                    start = max(band[0], span_lo)
+                    end = min(band[1], span_hi)
+                    add_tapered(
+                        bm,
+                        wall,
+                        frame,
+                        start,
+                        end,
+                        y,
+                        y + board_h,
+                        inner,
+                        ext * (half + 0.052),
+                        ext * (half + 0.012),
+                        material,
+                    )
+
+            fill_pieces(bm, wall, frame, openings, y, y + board_h, ('door', 'window'), place)
+            cursor += board
+            col += 1
+        y += step
+        row += 1
+    # Short plinth blocks, not one water-table bar.
+    cap = 0.42
+    cursor = 0.0
+    col = 0
+    while cursor < frame['length']:
+        lo = cursor + 0.01
+        hi = min(frame['length'] - 0.01, cursor + cap - 0.016)
+
+        def place_cap(spans, lo=lo, hi=hi):
+            for span_lo, span_hi in spans:
+                add_tapered(
+                    bm,
+                    wall,
+                    frame,
+                    max(lo, span_lo),
+                    min(hi, span_hi),
+                    0.0,
+                    0.16,
+                    inner,
+                    ext * (half + 0.058),
+                    ext * (half + 0.04),
+                    1,
+                )
+
+        fill_pieces(bm, wall, frame, openings, 0.0, 0.16, ('door',), place_cap)
+        cursor += cap
+        col += 1
     if wall['height'] >= 1.8:
-        for lo, hi in spans_except(frame['length'], mine, 0.86, 0.94, ('door',)):
+        interior = side_pair(-ext, half + 0.002, half + 0.016)
+        for lo, hi in spans_except(frame['length'], [item for item in openings if item['wallId'] == wall['id']], 0.86, 0.94, ('door',)):
             add_prism(bm, oriented_corners(wall, frame, lo, hi, 0.86, 0.94, interior[0], interior[1]), 2)
-        cursor = 0.2
-        while cursor < frame['length'] - 0.12:
-            for lo, hi in spans_except(frame['length'], mine, 0.16, 0.84, ('door', 'window')):
-                if cursor < lo or cursor > hi - 0.04:
-                    continue
-                add_prism(bm, oriented_corners(wall, frame, cursor, cursor + 0.035, 0.16, 0.84, interior[0], interior[1]), 2)
-            cursor += 0.8
     if not bm.faces:
         bm.free()
         return None
     orient_wall(bm, wall, frame)
-    return new_object(f"Wall.{wall['id']}.clapboard", bm, [siding, stone, rail], recalc=False)
+    materials = [siding, stone, rail] if shade is None else [siding, stone, rail, shade]
+    return new_object(f"Wall.{wall['id']}.clapboard", bm, materials, recalc=False)
 
 
-def build_stone_skin(wall, frame, openings, ashlar, mortar):
-    """Ashlar courses on the street side. Mortar sits behind the blocks."""
-    mine = [item for item in openings if item['wallId'] == wall['id']]
+def build_stone_skin(wall, frame, openings, ashlar, mortar, ashlar_dark=None):
+    """Separate ashlar blocks with mortar joints and uneven faces."""
     bm = bmesh.new()
     half = wall['thickness'] / 2
-    inx, inz = interior_normal(wall, frame)
-    dot = inx * frame['nx'] + inz * frame['nz']
-    ext = -1.0 if dot >= 0.0 else 1.0
-    backer = side_pair(ext, half + 0.004, half + 0.02)
-    face = side_pair(ext, half + 0.02, half + 0.07)
-    for lo, hi in spans_except(frame['length'], mine, 0.0, wall['height'] - 0.06, ('door', 'window')):
-        add_prism(bm, oriented_corners(wall, frame, lo, hi, 0.0, wall['height'] - 0.06, backer[0], backer[1]), 1)
-    row_h = 0.34
-    block = 0.7
-    gap = 0.035
-    y = 0.02
+    ext = exterior_sign(wall, frame)
+    inner = ext * (half + 0.008)
+    widths = (0.24, 0.36, 0.28, 0.44, 0.32, 0.22)
+    row_h = 0.132
+    gap_y = 0.014
+    y = 0.012
     row = 0
-    while y + row_h * 0.7 < wall['height'] - 0.08:
-        cursor = -((block * 0.5) if row % 2 else 0.0)
+    for lo, hi in spans_except(frame['length'], [item for item in openings if item['wallId'] == wall['id']], 0.0, wall['height'] - 0.05, ('door', 'window')):
+        add_prism(bm, oriented_corners(wall, frame, lo, hi, 0.0, wall['height'] - 0.05, ext * (half + 0.002), ext * (half + 0.016)), 1)
+    while y + row_h < wall['height'] - 0.06:
+        cursor = -(widths[row % len(widths)] * 0.55) if row % 2 else 0.0
+        col = 0
         while cursor < frame['length']:
-            lo = max(0.0, cursor)
-            hi = min(frame['length'], cursor + block - gap)
-            top = min(wall['height'] - 0.08, y + row_h - gap)
-            if hi - lo > 0.12 and top - y > 0.12:
-                for span_lo, span_hi in spans_except(frame['length'], mine, y, top, ('door', 'window')):
-                    start = max(lo, span_lo)
-                    end = min(hi, span_hi)
-                    if end - start > 0.1:
-                        add_prism(bm, oriented_corners(wall, frame, start, end, y, top, face[0], face[1]), 0)
-            cursor += block
-        y += row_h
+            width = widths[(row + col) % len(widths)]
+            lo = cursor + 0.006
+            hi = cursor + width - 0.012
+            proud = 0.04 + ((row * 3 + col * 5) % 5) * 0.006
+            material = 2 if ashlar_dark is not None and (row + col) % 5 == 0 else 0
+            top = y + row_h
+
+            def place(spans, lo=lo, hi=hi, proud=proud, material=material, y=y, top=top):
+                for span_lo, span_hi in spans:
+                    add_tapered(
+                        bm,
+                        wall,
+                        frame,
+                        max(lo, span_lo),
+                        min(hi, span_hi),
+                        y,
+                        top,
+                        inner,
+                        ext * (half + proud + 0.012),
+                        ext * (half + proud),
+                        material,
+                    )
+
+            fill_pieces(bm, wall, frame, openings, y, top, ('door', 'window'), place)
+            cursor += width
+            col += 1
+        y += row_h + gap_y
         row += 1
     if not bm.faces:
         bm.free()
         return None
     orient_wall(bm, wall, frame)
-    return new_object(f"Wall.{wall['id']}.stone", bm, [ashlar, mortar], recalc=False)
+    materials = [ashlar, mortar] if ashlar_dark is None else [ashlar, mortar, ashlar_dark]
+    return new_object(f"Wall.{wall['id']}.stone", bm, materials, recalc=False)
 
 
-def build_wall(wall, openings, plaster, trim, siding=None, stone=None, rail=None, ashlar=None, mortar=None):
+def build_wall(wall, openings, plaster, trim, siding=None, stone=None, rail=None, ashlar=None, mortar=None, shade=None, ashlar_dark=None):
     frame = wall_frame(wall)
     if frame is None:
         return None
@@ -306,11 +407,11 @@ def build_wall(wall, openings, plaster, trim, siding=None, stone=None, rail=None
     orient_wall(bm, wall, frame)
     wall_obj = new_object(f"Wall.{wall['id']}", bm, [plaster, trim], recalc=False)
     if siding is not None and stone is not None and rail is not None:
-        cladding = build_cladding(wall, frame, openings, siding, stone, rail)
+        cladding = build_cladding(wall, frame, openings, siding, stone, rail, shade)
         if cladding is not None:
             cladding.parent = wall_obj
     if ashlar is not None and mortar is not None:
-        skin = build_stone_skin(wall, frame, openings, ashlar, mortar)
+        skin = build_stone_skin(wall, frame, openings, ashlar, mortar, ashlar_dark)
         if skin is not None:
             skin.parent = wall_obj
     return wall_obj
@@ -607,7 +708,35 @@ def add_slope(bm, wall, frame, along0, along1, y0, side0, y1, side1, thick, mate
     )
 
 
+def add_roof_tile(bm, wall, frame, along0, along1, s0, s1, sign, butt, tip, material, eave, rise, half, slope):
+    """One shingle or slate. s0 is the exposed butt, s1 the tucked end toward the ridge."""
+    if along1 - along0 < 0.04 or s1 - s0 < 0.025:
+        return
+
+    def corner(along, distance, extra):
+        t = max(0.0, min(0.985, distance / slope))
+        y = eave + rise * t
+        side = sign * (half * (1.0 - t) + extra)
+        return wall_point(wall, frame, along, y, side)
+
+    add_prism(
+        bm,
+        [
+            corner(along0, s0, 0.0),
+            corner(along1, s0, 0.0),
+            corner(along1, s0, butt),
+            corner(along0, s0, butt),
+            corner(along0, s1, 0.0),
+            corner(along1, s1, 0.0),
+            corner(along1, s1, tip),
+            corner(along0, s1, tip),
+        ],
+        material,
+    )
+
+
 def build_covering(roof, suffix, primary, secondary):
+    """Separate shingles or slate tiles. Not a stripe per course."""
     wall = {'a': roof['a'], 'b': roof['b']}
     frame = wall_frame(wall)
     if frame is None:
@@ -617,29 +746,49 @@ def build_covering(roof, suffix, primary, secondary):
     rise = float(roof['rise'])
     half = float(roof['depth']) / 2
     length = frame['length']
-    courses = 8
-    overhang = min(0.08, length * 0.04)
+    slope = math.hypot(half, rise)
+    if slope < 0.2:
+        bm.free()
+        return None
+    slate = suffix == 'slate'
+    exposure = 0.15 if slate else 0.112
+    gap = 0.008 if slate else 0.007
+    butt = 0.011 if slate else 0.016
+    tip = 0.003 if slate else 0.004
+    rows = max(1, int(slope / exposure))
     for sign in (-1.0, 1.0):
-        for index in range(courses):
-            t0 = index / courses
-            t1 = (index + 0.8) / courses
-            add_slope(
-                bm,
-                wall,
-                frame,
-                -overhang,
-                length + overhang,
-                eave + rise * t0,
-                sign * half * (1.0 - t0),
-                eave + rise * t1,
-                sign * half * (1.0 - t1),
-                sign * 0.05,
-                index % 2,
-            )
+        for row in range(rows):
+            s0 = row * exposure
+            s1 = min(slope * 0.97, s0 + exposure * 0.9)
+            base = 0.22 if slate else 0.14
+            stagger = base * 0.5 if row % 2 else 0.0
+            cursor = -0.02 - stagger
+            col = 0
+            while cursor < length + 0.02:
+                width = (0.2 + ((row * 3 + col * 5) % 6) * 0.03) if slate else (0.132 + ((row + col) % 3) * 0.012)
+                add_roof_tile(
+                    bm,
+                    wall,
+                    frame,
+                    cursor,
+                    cursor + width - gap,
+                    s0,
+                    s1,
+                    sign,
+                    butt if sign > 0 else -butt,
+                    tip if sign > 0 else -tip,
+                    1 if (row + col) % 5 == 0 else 0,
+                    eave,
+                    rise,
+                    half,
+                    slope,
+                )
+                cursor += width
+                col += 1
     if not bm.faces:
         bm.free()
         return None
-    return new_object(f"Roof.{roof['id']}.{suffix}", bm, [primary, secondary], recalc=True)
+    return new_object(f"Roof.{roof['id']}.{suffix}", bm, [primary, secondary], recalc=False)
 
 
 def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia):
@@ -691,6 +840,8 @@ def build_layout(layout, mats):
             mats['rail'],
             mats['ashlar'],
             mats['mortar'],
+            mats['siding_shade'],
+            mats['ashlar_dark'],
         )
     for opening in layout['openings']:
         wall = walls[opening['wallId']]
@@ -774,15 +925,17 @@ def main():
     grout = principled('Grout', (0.82, 0.78, 0.72), 0.9)
     painted = principled('PaintedFloor', (0.89, 0.82, 0.70), 0.55)
     paint_line = principled('PaintLine', (0.75, 0.66, 0.52), 0.6)
-    siding = principled('Siding', (0.94, 0.89, 0.81), 0.7)
+    siding = principled('Siding', (0.93, 0.88, 0.78), 0.72)
+    siding_shade = principled('SidingShade', (0.84, 0.76, 0.64), 0.76)
     stone = principled('Stone', (0.62, 0.56, 0.50), 0.92)
-    ashlar = principled('Ashlar', (0.58, 0.56, 0.53), 0.88)
-    mortar = principled('Mortar', (0.80, 0.76, 0.70), 0.95)
+    ashlar = principled('Ashlar', (0.72, 0.70, 0.66), 0.86)
+    ashlar_dark = principled('AshlarDark', (0.52, 0.50, 0.47), 0.9)
+    mortar = principled('Mortar', (0.84, 0.80, 0.74), 0.95)
     rail = principled('Rail', (0.98, 0.95, 0.91), 0.48)
-    shingle = principled('Shingle', (0.55, 0.32, 0.20), 0.72)
-    shingle_dark = principled('ShingleDark', (0.36, 0.20, 0.13), 0.78)
-    slate = principled('Slate', (0.42, 0.50, 0.55), 0.55)
-    slate_dark = principled('SlateDark', (0.28, 0.34, 0.38), 0.62)
+    shingle = principled('Shingle', (0.62, 0.36, 0.22), 0.7)
+    shingle_dark = principled('ShingleDark', (0.38, 0.20, 0.12), 0.78)
+    slate = principled('Slate', (0.55, 0.62, 0.66), 0.48)
+    slate_dark = principled('SlateDark', (0.34, 0.40, 0.46), 0.58)
     fascia = principled('Fascia', (0.93, 0.90, 0.84), 0.5)
     tread = principled('Tread', (0.68, 0.49, 0.30), 0.5)
     knob = principled('Knob', (0.75, 0.62, 0.28), 0.28)
@@ -808,8 +961,10 @@ def main():
         'painted': painted,
         'paint_line': paint_line,
         'siding': siding,
+        'siding_shade': siding_shade,
         'stone': stone,
         'ashlar': ashlar,
+        'ashlar_dark': ashlar_dark,
         'mortar': mortar,
         'rail': rail,
         'shingle': shingle,
@@ -933,6 +1088,8 @@ def export_unit_kits(out_dir, mats):
         mats['rail'],
         mats['ashlar'],
         mats['mortar'],
+        mats['siding_shade'],
+        mats['ashlar_dark'],
     )
     export_glb(os.path.join(out_dir, 'wall.glb'), [wall_obj])
 

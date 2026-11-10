@@ -594,8 +594,8 @@ loadHousehold().catch((error: unknown) => {
   if (status) status.textContent = note;
 });
 
-const look = new THREE.Vector3(6.2, 0.8, 0.2);
-camera.position.set(6, 20, -16);
+const look = new THREE.Vector3(6.6, 1.7, 0.4);
+camera.position.set(4.8, 5.8, -10.6);
 camera.lookAt(look);
 
 function frame() {
