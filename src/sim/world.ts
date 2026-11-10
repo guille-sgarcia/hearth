@@ -50,9 +50,9 @@ export function createWorld(seed = 1): World {
         id: "mira",
         name: "Mira Ellison",
         role: "player",
-        x: 8.35,
-        z: 1.65,
-        yaw: 2.07 - Math.PI,
+        x: 12.15,
+        z: 6.45,
+        yaw: -Math.PI / 2,
         needs: { hunger: 72, energy: 78, social: 64, purpose: 70 },
         traits: { sociability: 0.55, diligence: 0.62, nightOwl: false },
         money: 24,
@@ -72,8 +72,8 @@ export function createWorld(seed = 1): World {
       resident({
         id: "adele",
         name: "Adele Voss",
-        x: 22.4,
-        z: 3.15,
+        x: 13.4,
+        z: 5.75,
         yaw: Math.PI,
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
@@ -116,9 +116,9 @@ export function createWorld(seed = 1): World {
     stuck: 0,
   };
   jonah.thinkAt = 1 * 1440 + 9 * 60 + 80;
-  adele.action = { type: "use", objectId: "green-bench", verb: "sit", remaining: 40 };
-  const bench = world.objects.find((object) => object.id === "green-bench");
-  if (bench) bench.occupantId = adele.id;
+  adele.action = { type: "use", objectId: "ash-bed", verb: "sit", remaining: 40 };
+  const bed = world.objects.find((object) => object.id === "ash-bed");
+  if (bed) bed.occupantId = adele.id;
   ren.action = { type: "talk", partnerId: "adele", remaining: 25 };
   return world;
 }
