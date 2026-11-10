@@ -23,7 +23,8 @@ describe("simulation", () => {
       agent.socialCooldown = 40;
     }
     const before = world.objects.find((object) => object.id === "ash-fridge")!.servings!;
-    simulate(world, 12);
+    // Jonah starts mid-stride on the south sidewalk, so he finishes that walk before the fridge.
+    simulate(world, 24);
     const fridge = world.objects.find((object) => object.id === "ash-fridge")!;
     expect(fridge.servings).toBeLessThan(before);
     expect(jonah.needs.hunger).toBeGreaterThan(4);

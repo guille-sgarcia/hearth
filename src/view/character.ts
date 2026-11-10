@@ -174,12 +174,24 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     setX(rig, "arm_l", -0.3);
     setX(rig, "arm_r", -0.2);
   } else if (talking) {
+    const beat = Math.sin(rig.phase * 0.7);
     setX(rig, "leg_l", 0.04);
-    setX(rig, "leg_r", -0.04);
-    setX(rig, "shin_l", 0.05);
-    setX(rig, "shin_r", 0.05);
-    setX(rig, "arm_l", -0.2);
-    setX(rig, "arm_r", -0.5 + Math.sin(rig.phase * 0.7) * 0.2);
+    setX(rig, "leg_r", -0.06);
+    setX(rig, "shin_l", 0.08);
+    setX(rig, "shin_r", 0.12);
+    setX(rig, "arm_l", -0.25);
+    setX(rig, "arm_r", -0.7 + beat * 0.28);
+    setX(rig, "fore_l", -0.35);
+    setX(rig, "fore_r", -0.55);
+    const armL = node(rig, "arm_l");
+    const armR = node(rig, "arm_r");
+    if (armL) armL.rotation.z = 0.2;
+    if (armR) armR.rotation.z = -0.65;
+    const hips = node(rig, "hips");
+    if (hips) {
+      hips.rotation.z = 0;
+      hips.position.x = 0;
+    }
   } else if (working) {
     setX(rig, "leg_l", 0.06);
     setX(rig, "leg_r", -0.04);

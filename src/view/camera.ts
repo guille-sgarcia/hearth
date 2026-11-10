@@ -28,7 +28,8 @@ export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, s
     goal = focus.clone().addScaledVector(direction, Math.max(1.4, hits[0].distance - 0.4));
   }
   const blend = 1 - Math.pow(0.0008, dt);
-  rig.camera.position.lerp(goal, blend);
+  if (rig.camera.position.distanceTo(goal) > 8) rig.camera.position.copy(goal);
+  else rig.camera.position.lerp(goal, blend);
   rig.camera.lookAt(focus);
 }
 
