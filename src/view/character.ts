@@ -44,7 +44,10 @@ export function bindCharacter(template: THREE.Object3D, agent: Agent): Rig {
       mat.emissive.set(agent.appearance.skin);
       mat.emissiveIntensity = 0.045;
     } else if (mat.name === "Hair") mat.color.set(agent.appearance.hairColor);
-    else if (mat.name === "Top") mat.color.set(agent.appearance.top);
+    else if (mat.name === "Top" || mat.name === "Collar" || mat.name === "Cuff") {
+      mat.color.set(agent.appearance.top);
+      if (mat.name !== "Top") mat.color.multiplyScalar(0.62);
+    }
     else if (mat.name === "Bottom") mat.color.set(agent.appearance.bottom);
     else if (mat.name === "Shoes") mat.color.set(agent.appearance.shoes);
     else if (mat.name === "Eye") mat.color.set(agent.appearance.eye);
@@ -162,11 +165,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
   rig.wrapper.position.set(x, rig.visualY, z);
   rig.wrapper.rotation.order = "YXZ";
-  if (bedSit && using) {
-    rig.wrapper.rotation.y = -Math.atan2(using.useX - using.x, using.useZ - using.z);
-  } else {
-    rig.wrapper.rotation.y = -agent.yaw;
-  }
+  rig.wrapper.rotation.y = -agent.yaw;
   rig.wrapper.rotation.x = lie;
 
   const swing = Math.sin(rig.phase) * Math.min(0.7, speed * 0.22);
