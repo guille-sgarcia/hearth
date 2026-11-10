@@ -601,48 +601,30 @@ def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.
 
 
 def build_hand(bm, sign: float) -> None:
-    """Original hand for a follow camera near six meters.
-
-    The thumb is a short fat lobe on the lateral corner, swung toward the
-    front (-Y) so it breaks the silhouette instead of hiding in the palm.
-    Fingers stay thick and nearly parallel. A thin rod reads as a spike.
-    """
+    """Palm, short fingers held together, and a blunt thumb on the side."""
     side = 1.0 if sign >= 0 else -1.0
-    put_ellipsoid(bm, 0.020, 0.016, 0.014, (0.0, 0.0, -0.008), 12, 8)
-    put_ellipsoid(bm, 0.038, 0.017, 0.026, (0.0, -0.002, -0.036), 16, 12)
-    put_ellipsoid(bm, 0.024, 0.009, 0.010, (0.0, 0.010, -0.050), 12, 8)
-    put_ellipsoid(bm, 0.014, 0.010, 0.014, (side * -0.016, -0.010, -0.032), 12, 8)
-    knuckle_z = -0.048
+    put_ellipsoid(bm, 0.018, 0.015, 0.012, (0.0, 0.0, -0.006), 12, 8)
+    put_ellipsoid(bm, 0.032, 0.016, 0.022, (0.0, -0.002, -0.030), 16, 12)
+    put_ellipsoid(bm, 0.026, 0.012, 0.012, (0.0, -0.004, -0.046), 12, 8)
+    knuckle_z = -0.044
     fingers = (
-        (0.022, 0.036, 0.0080),
-        (0.004, 0.044, 0.0084),
-        (-0.014, 0.038, 0.0076),
-        (-0.030, 0.028, 0.0068),
+        (0.012, 0.020, 0.0086),
+        (0.000, 0.024, 0.0090),
+        (-0.012, 0.020, 0.0084),
+        (-0.022, 0.015, 0.0076),
     )
     for x, length, radius in fingers:
-        base = (side * x, -0.004, knuckle_z)
-        mid = (side * x, -0.010, knuckle_z - length * 0.55)
-        tip = (side * x, -0.016, knuckle_z - length)
-        put_capsule(bm, radius, base, mid, segments=10, tip=radius * 0.9)
-        put_capsule(bm, radius * 0.9, mid, tip, segments=10, tip=radius * 0.8)
-    # Thenar in the palm. The thumb leaves sideways, then the pad hooks down so the
-    # profile is a bent thumb rather than a straight rod.
-    put_ellipsoid(bm, 0.018, 0.015, 0.016, (side * 0.026, -0.014, -0.014), 12, 8)
+        base = (side * x, -0.002, knuckle_z)
+        tip = (side * x, -0.008, knuckle_z - length)
+        put_capsule(bm, radius, base, tip, segments=10, tip=radius * 0.9)
+    put_ellipsoid(bm, 0.013, 0.012, 0.012, (side * 0.022, -0.010, -0.016), 12, 8)
     put_capsule(
         bm,
-        0.014,
-        (side * 0.038, -0.020, -0.010),
-        (side * 0.060, -0.034, -0.004),
+        0.011,
+        (side * 0.028, -0.012, -0.014),
+        (side * 0.044, -0.020, -0.024),
         segments=12,
         tip=0.013,
-    )
-    put_capsule(
-        bm,
-        0.013,
-        (side * 0.056, -0.032, -0.006),
-        (side * 0.074, -0.042, -0.034),
-        segments=12,
-        tip=0.017,
     )
 
 
@@ -745,17 +727,6 @@ def build_person() -> None:
         if style == "wrap":
             put_box(bm, 0.09, 0.016, 0.045, (0.01, -0.185, 0.29))
 
-    def sleeve_upper(bm, radius, length):
-        put_sphere(bm, radius * 1.05, (0, 0, -0.015), 12, 8)
-        put_cone(bm, radius * 1.16, radius * 1.16, 0.02, (0, 0, -0.05), 14)
-        put_cone(bm, radius, radius * 0.86, length, (0, 0, -length * 0.55), 14)
-
-    def fore_sleeve(bm, radius):
-        put_cone(bm, radius * 0.92, radius * 0.78, 0.15, (0, 0, -0.07), 14)
-
-    def cuff_mesh(bm, radius):
-        put_cone(bm, radius * 1.28, radius * 1.08, 0.034, (0, 0, 0), 14)
-
     for style in ("tee", "collar", "wrap"):
         solid(f"clothes_{style}", torso, (0, 0, 0), (1, 1, 1), top, "clothes", lambda bm, style=style: garment(bm, style), hearth_clothes=style)
         solid(
@@ -781,63 +752,35 @@ def build_person() -> None:
                     hearth_clothes=style,
                 )
 
+    def cloth_limb(name, parent, length, r_top, r_bot, mat, style):
+        def build(bm, length=length, r_top=r_top, r_bot=r_bot):
+            sculpt_limb(bm, length, r_top, r_bot)
+
+        mesh = new_mesh(name, build)
+        mesh.location = (0, 0, -length * 0.5)
+        assign(mesh, mat)
+        mark(mesh, "clothes", hearth_clothes=style)
+        mesh.parent = parent
+        return link(mesh)
+
     def arm(side, x):
-        upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.26, 0.052, 0.038, skin, bulge=0.008, bulge_at=0.7)
-        fore = limb(f"fore_{side}", upper, (0, 0, -0.26), 0.24, 0.040, 0.026, skin, bulge=0.006, bulge_at=0.62)
+        # One mesh from shoulder to wrist. The wrist joint stays so the hand can hang there.
+        upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.50, 0.046, 0.030, skin)
+        fore = empty(f"fore_{side}", upper, (0, 0, -0.50), "bone")
         sign = 1 if side == "r" else -1
         hand = solid(
             f"hand_{side}",
             fore,
-            (0, 0, -0.24),
-            (1.45, 1.45, 1.45),
+            (0, 0, -0.03),
+            (1.15, 1.15, 1.15),
             skin,
             "body",
             lambda bm, sign=sign: build_hand(bm, sign),
         )
-        fuse(hand, 0.00155)
-        for style, radius, length, long in (("tee", 0.058, 0.17, False), ("collar", 0.06, 0.2, True), ("wrap", 0.062, 0.2, True)):
-            solid(
-                f"clothes_{style}_sleeve_{side}",
-                upper,
-                (0, 0, 0),
-                (1, 1, 1),
-                top,
-                "clothes",
-                lambda bm, radius=radius, length=length: sleeve_upper(bm, radius, length),
-                hearth_clothes=style,
-            )
-            if long:
-                solid(
-                    f"clothes_{style}_fore_{side}",
-                    fore,
-                    (0, 0, 0),
-                    (1, 1, 1),
-                    top,
-                    "clothes",
-                    lambda bm, radius=radius: fore_sleeve(bm, radius),
-                    hearth_clothes=style,
-                )
-                solid(
-                    f"clothes_{style}_cuff_{side}",
-                    fore,
-                    (0, 0, -0.17),
-                    (1, 1, 1),
-                    cuff_mat,
-                    "clothes",
-                    lambda bm, radius=radius: cuff_mesh(bm, radius),
-                    hearth_clothes=style,
-                )
-            else:
-                solid(
-                    f"clothes_{style}_cuff_{side}",
-                    upper,
-                    (0, 0, -length * 0.85),
-                    (1, 1, 1),
-                    cuff_mat,
-                    "clothes",
-                    lambda bm, radius=radius: cuff_mesh(bm, radius),
-                    hearth_clothes=style,
-                )
+        fuse(hand, 0.0022)
+        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.22, 0.058, 0.048, top, "tee")
+        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.44, 0.060, 0.036, top, "collar")
+        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.44, 0.062, 0.036, top, "wrap")
         return upper
 
     arm("l", -0.22)
