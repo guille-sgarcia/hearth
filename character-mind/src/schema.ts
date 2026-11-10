@@ -44,9 +44,22 @@ function point(value: unknown, label: string): { x: number; z: number } {
 function readRoute(value: unknown): Route | null {
   if (value === null) return null;
   if (!isRecord(value)) throw new MindInputError('route must be an object or null');
-  exactKeys(value, ['destinationId', 'segments', 'meters', 'points'], 'route');
+  const allowed = ['destinationId', 'segments', 'meters', 'points', 'spotId'];
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) throw new MindInputError(`route has unknown field "${key}"`);
+  }
+  for (const key of ['destinationId', 'segments', 'meters', 'points']) {
+    if (!(key in value)) throw new MindInputError(`route is missing "${key}"`);
+  }
   if (value.destinationId !== null && typeof value.destinationId !== 'string') {
     throw new MindInputError('route destination must be a string or null');
+  }
+  let spotId: string | null = null;
+  if ('spotId' in value && value.spotId !== undefined) {
+    if (value.spotId !== null && (typeof value.spotId !== 'string' || value.spotId.length === 0)) {
+      throw new MindInputError('route spotId must be a string or null');
+    }
+    spotId = value.spotId as string | null;
   }
   if (!Array.isArray(value.segments)) throw new MindInputError('route segments must be an array');
   const segments: RouteSegment[] = value.segments.map((segment, index) => {
@@ -65,10 +78,11 @@ function readRoute(value: unknown): Route | null {
     typeof value.destinationId === 'string' ? value.destinationId : null,
     segments,
     fallback === undefined ? { x: 0, z: 0 } : point(fallback, 'route point'),
+    spotId,
   );
   if (segments.length === 0 && Array.isArray(value.points) && value.points.length > 0) {
     const stay = point(value.points[0], 'route point');
-    return finishRoute(rebuilt.destinationId, [], stay);
+    return finishRoute(rebuilt.destinationId, [], stay, spotId);
   }
   return rebuilt;
 }

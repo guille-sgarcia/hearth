@@ -2,7 +2,8 @@
  * Local utility decisions for people who live in one continuous city.
  *
  * Needs decay, schedules pull someone toward a place anywhere in the city,
- * and the chosen errand is a walk along the street graph from door to door.
+ * and the chosen errand walks the street graph and then the rooms of that
+ * building, through doorways, to the bed, pantry, desk, or chair.
  * Routine choices are pure functions of that state. This module never calls
  * a language model and never loads a separate lot.
  */
@@ -20,7 +21,9 @@ export {
   staminaTimeFactor,
   worstCritical,
 } from './needs.ts';
-export { findRoute, finishRoute, pointAlong } from './pathing.ts';
+export { findRoomRoute, findRoute, finishRoute, pointAlong, routeFor } from './pathing.ts';
+export { OUTSIDE, roomsAt, segmentHitsWall } from './rooms.ts';
+export { LANE_MORNING, LANE_WALLS, laneActions, laneCity, laneResidents, laneWorkBlock } from './lane.ts';
 export { personalityFromTraits, resolvePersonality, resolveWalkSpeed } from './personality.ts';
 export { canonicalMind, parseMind, serializeMind } from './schema.ts';
 export { activeWindow } from './schedule.ts';
@@ -48,6 +51,12 @@ export type {
   CityPlace,
   CityPoint,
   CompiledCity,
+  CompiledRooms,
+  Doorway,
+  FloorRoom,
+  InteriorMap,
+  RoomSpot,
+  SolidWall,
   Decision,
   DecisionContext,
   Goal,
@@ -67,3 +76,5 @@ export type {
   WalkLink,
   WalkNode,
 } from './types.ts';
+
+export type { LaneResident } from './lane.ts';

@@ -1,7 +1,7 @@
 import { compileCity } from './city.ts';
 import { MindInputError } from './errors.ts';
 import { worstCritical } from './needs.ts';
-import { findRoute, finishRoute } from './pathing.ts';
+import { finishRoute, routeFor } from './pathing.ts';
 import { resolvePersonality, resolveWalkSpeed } from './personality.ts';
 import { assertScoreContext, scoreActions } from './score.ts';
 import { assertSimSecond } from './time.ts';
@@ -88,7 +88,7 @@ export function decideWithCity(state: MindState, ctx: DecisionContext, city: Com
   const action = chosen.actionId ? byId.get(chosen.actionId) : undefined;
   let route = finishRoute(null, [], from);
   if (action) {
-    const found = findRoute(city, from, action.placeId);
+    const found = routeFor(city, from, action);
     if (!found) throw new MindInputError(`chosen action "${action.id}" has no route`);
     route = found;
   }
