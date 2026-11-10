@@ -545,13 +545,27 @@ def sculpt_head(bm) -> None:
 
 
 def sculpt_torso(bm) -> None:
-    """Ribcage under the shirt. Wider shoulders, a forward chest, a narrower waist. Faces -Y."""
-    put_ellipsoid(bm, 0.118, 0.072, 0.100, (0.0, -0.004, 0.01), 24, 16)
-    put_ellipsoid(bm, 0.148, 0.060, 0.036, (0.0, -0.002, 0.082), 20, 12)
-    put_ellipsoid(bm, 0.050, 0.042, 0.042, (-0.175, -0.004, 0.100), 14, 10)
-    put_ellipsoid(bm, 0.050, 0.042, 0.042, (0.175, -0.004, 0.100), 14, 10)
-    put_ellipsoid(bm, 0.058, 0.036, 0.044, (0.0, -0.046, 0.018), 14, 10)
-    put_ellipsoid(bm, 0.084, 0.058, 0.046, (0.0, 0.002, -0.072), 16, 12)
+    """Skin under the neckline only. The shirt carries the torso silhouette."""
+    put_ellipsoid(bm, 0.09, 0.07, 0.07, (0.0, -0.01, 0.04), 18, 12)
+
+
+def sculpt_shirt(bm, style: str) -> None:
+    """One torso shell: shoulders, a waist, and a hip hem. No boards or seams."""
+    put_ellipsoid(bm, 0.15, 0.095, 0.11, (0.0, -0.012, 0.08), 22, 14)
+    put_ellipsoid(bm, 0.17, 0.085, 0.05, (0.0, -0.01, 0.18), 18, 12)
+    put_ellipsoid(bm, 0.075, 0.065, 0.065, (-0.17, -0.012, 0.24), 14, 10)
+    put_ellipsoid(bm, 0.075, 0.065, 0.065, (0.17, -0.012, 0.24), 14, 10)
+    put_ellipsoid(bm, 0.118, 0.082, 0.07, (0.0, -0.008, -0.01), 16, 12)
+    put_ellipsoid(bm, 0.155, 0.10, 0.05, (0.0, -0.01, -0.055), 16, 12)
+    if style == "wrap":
+        put_ellipsoid(bm, 0.05, 0.02, 0.10, (0.02, -0.09, 0.06), 10, 8)
+
+
+def sculpt_hips(bm) -> None:
+    """Hip yoke that the thighs sit in, so the legs meet the waist."""
+    put_ellipsoid(bm, 0.19, 0.115, 0.06, (0.0, 0.0, 0.03), 18, 12)
+    put_ellipsoid(bm, 0.105, 0.095, 0.075, (-0.09, 0.0, -0.015), 14, 10)
+    put_ellipsoid(bm, 0.105, 0.095, 0.075, (0.09, 0.0, -0.015), 14, 10)
 
 
 def sculpt_neck(bm) -> None:
@@ -601,31 +615,11 @@ def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.
 
 
 def build_hand(bm, sign: float) -> None:
-    """Palm, short fingers held together, and a blunt thumb on the side."""
+    """One palm. The thumb is a bulge on the side, not a separate rod."""
     side = 1.0 if sign >= 0 else -1.0
-    put_ellipsoid(bm, 0.018, 0.015, 0.012, (0.0, 0.0, -0.006), 12, 8)
-    put_ellipsoid(bm, 0.032, 0.016, 0.022, (0.0, -0.002, -0.030), 16, 12)
-    put_ellipsoid(bm, 0.026, 0.012, 0.012, (0.0, -0.004, -0.046), 12, 8)
-    knuckle_z = -0.044
-    fingers = (
-        (0.012, 0.020, 0.0086),
-        (0.000, 0.024, 0.0090),
-        (-0.012, 0.020, 0.0084),
-        (-0.022, 0.015, 0.0076),
-    )
-    for x, length, radius in fingers:
-        base = (side * x, -0.002, knuckle_z)
-        tip = (side * x, -0.008, knuckle_z - length)
-        put_capsule(bm, radius, base, tip, segments=10, tip=radius * 0.9)
-    put_ellipsoid(bm, 0.013, 0.012, 0.012, (side * 0.022, -0.010, -0.016), 12, 8)
-    put_capsule(
-        bm,
-        0.011,
-        (side * 0.028, -0.012, -0.014),
-        (side * 0.044, -0.020, -0.024),
-        segments=12,
-        tip=0.013,
-    )
+    put_ellipsoid(bm, 0.030, 0.016, 0.026, (0.0, -0.002, -0.024), 16, 12)
+    put_ellipsoid(bm, 0.026, 0.014, 0.016, (0.0, -0.004, -0.044), 14, 10)
+    put_ellipsoid(bm, 0.018, 0.016, 0.020, (side * 0.040, -0.028, -0.006), 12, 8)
 
 
 def build_person() -> None:
@@ -677,12 +671,12 @@ def build_person() -> None:
         link(mesh)
         return joint
 
-    leg_l = limb("leg_l", hips, (-0.1, 0, -0.02), 0.42, 0.096, 0.064, bottom, bulge=0.012, bulge_at=0.62)
-    shin_l = limb("shin_l", leg_l, (0, 0, -0.42), 0.38, 0.062, 0.040, bottom, bulge=0.014, bulge_at=0.58)
-    leg_r = limb("leg_r", hips, (0.1, 0, -0.02), 0.42, 0.096, 0.064, bottom, bulge=0.012, bulge_at=0.62)
-    shin_r = limb("shin_r", leg_r, (0, 0, -0.42), 0.38, 0.062, 0.040, bottom, bulge=0.014, bulge_at=0.58)
-    solid("waistband", hips, (0, 0, 0.02), (1, 1, 1), bottom, "body", lambda bm: put_cone(bm, 0.145, 0.132, 0.07, (0, 0, 0), 20))
-    solid("waist_seam", hips, (0, 0, 0.055), (1, 1, 1), bottom, "body", lambda bm: put_cone(bm, 0.152, 0.152, 0.012, (0, 0, 0), 20))
+    leg_l = limb("leg_l", hips, (-0.09, 0, -0.02), 0.42, 0.092, 0.062, bottom, bulge=0.008, bulge_at=0.72)
+    shin_l = limb("shin_l", leg_l, (0, 0, -0.42), 0.38, 0.060, 0.040, bottom, bulge=0.010, bulge_at=0.58)
+    leg_r = limb("leg_r", hips, (0.09, 0, -0.02), 0.42, 0.092, 0.062, bottom, bulge=0.008, bulge_at=0.72)
+    shin_r = limb("shin_r", leg_r, (0, 0, -0.42), 0.38, 0.060, 0.040, bottom, bulge=0.010, bulge_at=0.58)
+    hips_yoke = solid("hips_yoke", hips, (0, 0, 0.0), (1, 1, 1), bottom, "body", sculpt_hips)
+    fuse(hips_yoke, 0.01)
 
     for side, shin, outer in (("l", shin_l, -1), ("r", shin_r, 1)):
         def shoe_mesh(bm, outer=outer):
@@ -703,32 +697,24 @@ def build_person() -> None:
     cuff_mat = material("Cuff", "#8d3a2a", 0.5)
     button = material("Button", "#241c18", 0.35)
 
-    def garment(bm, style):
-        # Fitted silhouette: wider shoulders, a waist, a hem, and seams. No cones as hair.
-        put_cone(bm, 0.172, 0.118, 0.16, (0, -0.01, 0.16), 22)
-        put_cone(bm, 0.118, 0.156, 0.15, (0, -0.012, 0.005), 22)
-        put_cone(bm, 0.168, 0.168, 0.02, (0, -0.012, -0.055), 22)
-        put_box(bm, 0.32, 0.13, 0.04, (0, -0.02, 0.24))
-        put_box(bm, 0.016, 0.02, 0.3, (0, -0.162, 0.08))
-        put_box(bm, 0.012, 0.016, 0.3, (-0.128, -0.01, 0.07))
-        put_box(bm, 0.012, 0.016, 0.3, (0.128, -0.01, 0.07))
-        put_box(bm, 0.15, 0.016, 0.012, (-0.1, -0.03, 0.25))
-        put_box(bm, 0.15, 0.016, 0.012, (0.1, -0.03, 0.25))
-        if style == "wrap":
-            put_box(bm, 0.1, 0.018, 0.26, (0.03, -0.172, 0.08))
-
     def collar_mesh(bm, style):
         if style == "tee":
-            put_cone(bm, 0.078, 0.086, 0.03, (0, -0.02, 0.3), 16)
+            put_cone(bm, 0.07, 0.078, 0.028, (0, -0.015, 0.30), 16)
             return
-        put_cone(bm, 0.07, 0.086, 0.045, (0, -0.025, 0.325), 16)
-        put_box(bm, 0.062, 0.016, 0.07, (-0.048, -0.175, 0.3))
-        put_box(bm, 0.062, 0.016, 0.07, (0.048, -0.175, 0.3))
-        if style == "wrap":
-            put_box(bm, 0.09, 0.016, 0.045, (0.01, -0.185, 0.29))
+        put_cone(bm, 0.062, 0.078, 0.04, (0, -0.016, 0.31), 16)
 
     for style in ("tee", "collar", "wrap"):
-        solid(f"clothes_{style}", torso, (0, 0, 0), (1, 1, 1), top, "clothes", lambda bm, style=style: garment(bm, style), hearth_clothes=style)
+        shirt = solid(
+            f"clothes_{style}",
+            torso,
+            (0, 0, 0),
+            (1, 1, 1),
+            top,
+            "clothes",
+            lambda bm, style=style: sculpt_shirt(bm, style),
+            hearth_clothes=style,
+        )
+        fuse(shirt, 0.011)
         solid(
             f"clothes_{style}_collar",
             torso,
@@ -740,15 +726,15 @@ def build_person() -> None:
             hearth_clothes=style,
         )
         if style != "tee":
-            for i, height in enumerate((0.2, 0.12, 0.04)):
+            for i, height in enumerate((0.16, 0.06, -0.02)):
                 solid(
                     f"clothes_{style}_button_{i}",
                     torso,
-                    (0, -0.172, height),
+                    (0, -0.105, height),
                     (1, 1, 1),
                     button,
                     "clothes",
-                    lambda bm: uv_sphere(bm, 0.012, 8, 6),
+                    lambda bm: uv_sphere(bm, 0.01, 8, 6),
                     hearth_clothes=style,
                 )
 
@@ -757,7 +743,7 @@ def build_person() -> None:
             sculpt_limb(bm, length, r_top, r_bot)
 
         mesh = new_mesh(name, build)
-        mesh.location = (0, 0, -length * 0.5)
+        mesh.location = (0, 0, -length * 0.5 + 0.04)
         assign(mesh, mat)
         mark(mesh, "clothes", hearth_clothes=style)
         mesh.parent = parent
@@ -765,26 +751,26 @@ def build_person() -> None:
 
     def arm(side, x):
         # One mesh from shoulder to wrist. The wrist joint stays so the hand can hang there.
-        upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.50, 0.046, 0.030, skin)
-        fore = empty(f"fore_{side}", upper, (0, 0, -0.50), "bone")
+        upper = limb(f"arm_{side}", torso, (x, 0, 0.26), 0.48, 0.055, 0.032, skin)
+        fore = empty(f"fore_{side}", upper, (0, 0, -0.48), "bone")
         sign = 1 if side == "r" else -1
         hand = solid(
             f"hand_{side}",
             fore,
-            (0, 0, -0.03),
-            (1.15, 1.15, 1.15),
+            (0, 0, -0.02),
+            (1.2, 1.2, 1.2),
             skin,
             "body",
             lambda bm, sign=sign: build_hand(bm, sign),
         )
-        fuse(hand, 0.0022)
-        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.22, 0.058, 0.048, top, "tee")
-        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.44, 0.060, 0.036, top, "collar")
-        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.44, 0.062, 0.036, top, "wrap")
+        fuse(hand, 0.0026)
+        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.20, 0.068, 0.052, top, "tee")
+        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.42, 0.070, 0.040, top, "collar")
+        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.42, 0.072, 0.040, top, "wrap")
         return upper
 
-    arm("l", -0.22)
-    arm("r", 0.22)
+    arm("l", -0.18)
+    arm("r", 0.18)
 
     head = empty("head", torso, (0, 0, 0.52), "bone")
     solid("skull", head, (0, 0, 0.02), (1, 1, 1), skin, "body", sculpt_head)
