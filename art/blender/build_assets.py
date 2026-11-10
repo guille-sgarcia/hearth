@@ -618,7 +618,18 @@ def build_person() -> None:
     def arm(side, x):
         upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.26, 0.045, skin, 0.03 if side == "r" else -0.03)
         fore = limb(f"fore_{side}", upper, (0, 0, -0.26), 0.24, 0.038, skin, 0.02 if side == "r" else -0.02)
-        solid(f"hand_{side}", fore, (0, 0, -0.27), (0.85, 0.5, 1.05), skin, "body", lambda bm: uv_sphere(bm, 0.04, 12, 10))
+        sign = 1 if side == "r" else -1
+
+        def build_hand(bm, sign=sign):
+            put_box(bm, 0.1, 0.02, 0.036, (0, -0.006, -0.01))
+            for x, length in ((-0.046, 0.055), (-0.016, 0.066), (0.016, 0.062), (0.046, 0.05)):
+                put_box(bm, 0.014, 0.012, length * 0.58, (x, -0.01, -0.038 - length * 0.22))
+                put_box(bm, 0.012, 0.01, length * 0.46, (x, -0.016, -0.038 - length * 0.64))
+            put_box(bm, 0.032, 0.013, 0.015, (sign * 0.058, -0.014, 0.0))
+            put_box(bm, 0.024, 0.011, 0.013, (sign * 0.084, -0.02, 0.006))
+
+        hand = solid(f"hand_{side}", fore, (0, 0, -0.27), (1, 1, 1), skin, "body", build_hand)
+        hand.rotation_euler[0] = -0.35
         for style, radius, length, long in (("tee", 0.058, 0.17, False), ("collar", 0.06, 0.2, True), ("wrap", 0.062, 0.2, True)):
             solid(
                 f"clothes_{style}_sleeve_{side}",
@@ -756,21 +767,70 @@ def build_person() -> None:
     face("soft")
     face("angular")
 
-    def hair_shell(bm, low, open_face, radius=0.168):
-        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=radius)
-        drop = [
-            v
-            for v in bm.verts
-            if v.co.z < low or (open_face and v.co.y < -0.01 and v.co.z < 0.1 and abs(v.co.x) < 0.13)
-        ]
-        if drop:
-            bmesh.ops.delete(bm, geom=drop, context="VERTS")
-        for v in bm.verts:
-            v.co.x *= 1.08
-            v.co.y *= 1.12
-            v.co += v.co.normalized() * (0.016 * math.sin(v.co.x * 28 + v.co.z * 18))
-        if bm.faces:
-            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.028)
+    def lock(bm, base, tip, r0, r1):
+        start = mathutils.Vector(base)
+        end = mathutils.Vector(tip)
+        delta = end - start
+        length = delta.length
+        if length < 0.012:
+            return
+        res = bmesh.ops.create_cone(
+            bm,
+            cap_ends=True,
+            cap_tris=False,
+            segments=5,
+            radius1=max(r1, 0.003),
+            radius2=max(r0, 0.004),
+            depth=length,
+        )
+        quat = mathutils.Vector((0.0, 0.0, 1.0)).rotation_difference(delta.normalized())
+        bmesh.ops.rotate(bm, cent=mathutils.Vector((0.0, 0.0, 0.0)), matrix=quat.to_matrix().to_4x4(), verts=res["verts"])
+        bmesh.ops.translate(bm, vec=(start + end) * 0.5, verts=res["verts"])
+
+    def locks(bm, length, r0):
+        # A carpet of short clumps on the crown, then longer clumps down each side.
+        # Skull center in head space is about z=0.034, radius 0.14.
+        for ix in range(-4, 5):
+            for iy in range(-3, 4):
+                x = ix * 0.03
+                y = iy * 0.028
+                flat = x * x + y * y
+                if flat > 0.014 or y < -0.07:
+                    continue
+                lift = math.sqrt(max(0.0004, 0.0196 - flat))
+                jitter = 0.012 * ((ix + iy) % 3)
+                base_z = 0.034 + lift
+                lock(bm, (x, y, base_z), (x * 1.05, y, base_z + 0.04 + jitter), r0 * 0.75, r0 * 0.22)
+        for sign in (-1, 1):
+            for i in range(6):
+                z0 = 0.145 - i * 0.02
+                drop = length * (0.95 - i * 0.08)
+                for j, y0 in enumerate((-0.03, 0.02, 0.07)):
+                    base_x = sign * (0.105 + j * 0.012)
+                    lock(
+                        bm,
+                        (base_x, y0, z0),
+                        (sign * (0.145 + j * 0.01), y0 + 0.015, z0 - drop),
+                        r0 * 0.85,
+                        r0 * 0.28,
+                    )
+        for x in (-0.05, -0.025, 0.0, 0.025, 0.05):
+            lock(bm, (x, -0.085, 0.115), (x * 0.65, -0.11, 0.07), r0 * 0.65, r0 * 0.22)
+
+    def hair_clumps(bm, kind):
+        if kind == "crop":
+            locks(bm, 0.045, 0.026)
+        elif kind == "bob":
+            locks(bm, 0.15, 0.028)
+        elif kind == "waves":
+            locks(bm, 0.28, 0.03)
+        else:
+            locks(bm, 0.05, 0.024)
+            for i in range(5):
+                ang = -0.5 + i * 0.25
+                lock(bm, (math.sin(ang) * 0.03, 0.07, 0.13), (math.sin(ang) * 0.04, 0.1, 0.16), 0.016, 0.006)
+            for x in (-0.018, -0.006, 0.006, 0.018):
+                lock(bm, (x, 0.1, 0.08), (x * 0.4, 0.14, -0.12), 0.012, 0.004)
 
     def hair_mesh(name, builder):
         obj = new_mesh(name, builder)
@@ -779,36 +839,10 @@ def build_person() -> None:
         obj.parent = head
         return link(obj)
 
-    hair_mesh("hair_crop", lambda bm: hair_shell(bm, 0.0, True, 0.162))
-    hair_mesh("hair_bob", lambda bm: hair_shell(bm, -0.11, True, 0.172))
-    waves = hair_mesh("hair_waves", lambda bm: hair_shell(bm, -0.07, True, 0.186))
-    for side, x, yaw in (("l", -0.1, 0.35), ("r", 0.1, -0.15), ("b", 0.0, 0.0)):
-        lock = solid(
-            f"hair_waves_{side}",
-            waves,
-            (x, 0.02 if side == "b" else -0.06, -0.08),
-            (1, 1, 1),
-            hair_mat,
-            "hair",
-            lambda bm: put_cone(bm, 0.05, 0.016, 0.36, (0, 0, 0), 10),
-            hearth_hair="hair_waves",
-        )
-        lock.rotation_euler[0] = 0.05 if side == "b" else 0.22
-        lock.rotation_euler[2] = yaw
-    bangs = solid(
-        "hair_waves_bangs",
-        waves,
-        (0, -0.1, 0.145),
-        (1, 1, 1),
-        hair_mat,
-        "hair",
-        lambda bm: put_cone(bm, 0.09, 0.03, 0.04, (0, 0, 0), 14),
-        hearth_hair="hair_waves",
-    )
-    bangs.rotation_euler[0] = 0.55
-    cap = hair_mesh("hair_tie", lambda bm: hair_shell(bm, -0.02, True, 0.17))
-    solid("hair_tie_bun", cap, (0, 0.05, 0.12), (1, 1, 1), hair_mat, "hair", lambda bm: uv_sphere(bm, 0.05, 14, 10), hearth_hair="hair_tie")
-    solid("hair_tie_tail", cap, (0, 0.08, -0.02), (1, 1, 1), hair_mat, "hair", lambda bm: put_cone(bm, 0.03, 0.01, 0.22, (0, 0, 0), 10), hearth_hair="hair_tie")
+    hair_mesh("hair_crop", lambda bm: hair_clumps(bm, "crop"))
+    hair_mesh("hair_bob", lambda bm: hair_clumps(bm, "bob"))
+    hair_mesh("hair_waves", lambda bm: hair_clumps(bm, "waves"))
+    hair_mesh("hair_tie", lambda bm: hair_clumps(bm, "tie"))
 
     head.scale = (1.48, 1.48, 1.48)
     root.rotation_euler[2] = 0.0

@@ -193,14 +193,14 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       setX(rig, "shin_l", 1.3);
       setX(rig, "shin_r", 1.3);
     }
-    setX(rig, "arm_l", -0.35);
-    setX(rig, "arm_r", -0.28);
-    setX(rig, "fore_l", -0.4);
-    setX(rig, "fore_r", -0.35);
+    setX(rig, "arm_l", -0.1);
+    setX(rig, "arm_r", -0.08);
+    setX(rig, "fore_l", -0.2);
+    setX(rig, "fore_r", -0.16);
     const armL = node(rig, "arm_l");
     const armR = node(rig, "arm_r");
-    if (armL) armL.rotation.z = 0.15;
-    if (armR) armR.rotation.z = -0.12;
+    if (armL) armL.rotation.z = 0.95;
+    if (armR) armR.rotation.z = -0.9;
     if (hips && !bedSit) {
       hips.rotation.z = 0;
       hips.position.x = 0;
@@ -237,14 +237,14 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     setX(rig, "leg_r", -0.28);
     setX(rig, "shin_l", 0.08);
     setX(rig, "shin_r", 0.62);
-    setX(rig, "arm_l", -0.2);
-    setX(rig, "arm_r", -0.35 + sway * 0.04);
-    setX(rig, "fore_l", -1.25);
-    setX(rig, "fore_r", -0.45);
+    setX(rig, "arm_l", -0.15);
+    setX(rig, "arm_r", -0.12 + sway * 0.04);
+    setX(rig, "fore_l", -0.3);
+    setX(rig, "fore_r", -0.25);
     const armL = node(rig, "arm_l");
     const armR = node(rig, "arm_r");
-    if (armL) armL.rotation.z = 1.35;
-    if (armR) armR.rotation.z = -0.35;
+    if (armL) armL.rotation.z = 0.62;
+    if (armR) armR.rotation.z = -0.55;
     const hips = node(rig, "hips");
     if (hips) {
       hips.rotation.z = 0.22;
