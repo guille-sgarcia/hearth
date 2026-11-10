@@ -603,33 +603,47 @@ def sculpt_limb(bm, length: float, r_top: float, r_bot: float, bulge: float = 0.
 def build_hand(bm, sign: float) -> None:
     """Original hand for a follow camera near six meters.
 
-    Public practice for this distance is a rounded palm, fingers that stay
-    thick and nearly parallel with a real gap, and a short thumb on the
-    lateral edge near 45 degrees. A spread fan reads as spikes. A thumb
-    buried in the palm reads as a mitten.
+    The thumb is a short fat lobe on the lateral corner, swung toward the
+    front (-Y) so it breaks the silhouette instead of hiding in the palm.
+    Fingers stay thick and nearly parallel. A thin rod reads as a spike.
     """
     side = 1.0 if sign >= 0 else -1.0
     put_ellipsoid(bm, 0.020, 0.016, 0.014, (0.0, 0.0, -0.008), 12, 8)
-    put_ellipsoid(bm, 0.040, 0.016, 0.026, (0.0, -0.001, -0.036), 16, 12)
-    put_ellipsoid(bm, 0.026, 0.009, 0.010, (0.0, 0.010, -0.050), 12, 8)
-    put_ellipsoid(bm, 0.016, 0.010, 0.016, (side * -0.016, -0.010, -0.032), 12, 8)
-    knuckle_z = -0.050
-    # x, length, radius. Positive x is the thumb side. Gaps stay near 7mm.
+    put_ellipsoid(bm, 0.038, 0.017, 0.026, (0.0, -0.002, -0.036), 16, 12)
+    put_ellipsoid(bm, 0.024, 0.009, 0.010, (0.0, 0.010, -0.050), 12, 8)
+    put_ellipsoid(bm, 0.014, 0.010, 0.014, (side * -0.016, -0.010, -0.032), 12, 8)
+    knuckle_z = -0.048
     fingers = (
-        (0.030, 0.034, 0.0072),
-        (0.008, 0.042, 0.0076),
-        (-0.014, 0.036, 0.0070),
-        (-0.034, 0.026, 0.0062),
+        (0.022, 0.036, 0.0080),
+        (0.004, 0.044, 0.0084),
+        (-0.014, 0.038, 0.0076),
+        (-0.030, 0.028, 0.0068),
     )
     for x, length, radius in fingers:
-        base = (side * x, 0.0, knuckle_z)
-        mid = (side * x, -0.008, knuckle_z - length * 0.55)
-        tip = (side * x * 1.04, -0.014, knuckle_z - length)
+        base = (side * x, -0.004, knuckle_z)
+        mid = (side * x, -0.010, knuckle_z - length * 0.55)
+        tip = (side * x, -0.016, knuckle_z - length)
         put_capsule(bm, radius, base, mid, segments=10, tip=radius * 0.9)
-        put_capsule(bm, radius * 0.9, mid, tip, segments=10, tip=radius * 0.78)
-    put_ellipsoid(bm, 0.015, 0.012, 0.016, (side * 0.030, -0.008, -0.020), 12, 8)
-    put_capsule(bm, 0.0092, (side * 0.036, -0.008, -0.016), (side * 0.048, -0.014, -0.030), segments=10, tip=0.0084)
-    put_capsule(bm, 0.0084, (side * 0.046, -0.014, -0.028), (side * 0.056, -0.022, -0.040), segments=10, tip=0.0094)
+        put_capsule(bm, radius * 0.9, mid, tip, segments=10, tip=radius * 0.8)
+    # Thenar in the palm. The thumb leaves sideways, then the pad hooks down so the
+    # profile is a bent thumb rather than a straight rod.
+    put_ellipsoid(bm, 0.018, 0.015, 0.016, (side * 0.026, -0.014, -0.014), 12, 8)
+    put_capsule(
+        bm,
+        0.014,
+        (side * 0.038, -0.020, -0.010),
+        (side * 0.060, -0.034, -0.004),
+        segments=12,
+        tip=0.013,
+    )
+    put_capsule(
+        bm,
+        0.013,
+        (side * 0.056, -0.032, -0.006),
+        (side * 0.074, -0.042, -0.034),
+        segments=12,
+        tip=0.017,
+    )
 
 
 def build_person() -> None:
@@ -775,7 +789,7 @@ def build_person() -> None:
             f"hand_{side}",
             fore,
             (0, 0, -0.24),
-            (1.28, 1.28, 1.28),
+            (1.45, 1.45, 1.45),
             skin,
             "body",
             lambda bm, sign=sign: build_hand(bm, sign),
