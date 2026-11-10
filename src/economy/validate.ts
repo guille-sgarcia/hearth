@@ -1,0 +1,106 @@
+import { envelopeSum } from './money.ts';
+import { DAY_SIM_SECONDS } from './time.ts';
+import type { EconomyState, EnvelopeId, PlaceKind } from './types.ts';
+
+const ENVELOPES: readonly EnvelopeId[] = ['shelter', 'provisions', 'leisure'];
+const PLACE_KINDS: readonly PlaceKind[] = ['residence', 'workplace', 'shop'];
+
+function bad(message: string): never {
+  throw new Error(message);
+}
+
+export function validateEconomy(state: EconomyState): void {
+  if (state.schemaVersion !== 1) bad('economy schemaVersion must be 1');
+  if (!Number.isSafeInteger(state.clockSimSeconds) || state.clockSimSeconds < 0) {
+    bad('clockSimSeconds must be a non-negative integer');
+  }
+  if (!Number.isSafeInteger(state.rentPeriodSimSeconds) || state.rentPeriodSimSeconds <= 0) {
+    bad('rentPeriodSimSeconds must be a positive integer');
+  }
+
+  const placeIds = new Set<string>();
+  for (const place of state.city.places) {
+    if (placeIds.has(place.id)) bad(`duplicate place ${place.id}`);
+    placeIds.add(place.id);
+    if (!PLACE_KINDS.includes(place.kind)) bad(`place ${place.id} has an unknown kind`);
+    if (!Number.isFinite(place.x) || !Number.isFinite(place.z)) bad(`place ${place.id} is not on the city plane`);
+    if (!(place.radius > 0)) bad(`place ${place.id} needs a positive radius`);
+  }
+
+  const careerIds = new Set<string>();
+  for (const career of state.careers) {
+    if (careerIds.has(career.id)) bad(`duplicate career ${career.id}`);
+    careerIds.add(career.id);
+    if (career.steps.length === 0) bad(`career ${career.id} has no steps`);
+    if (
+      !Number.isSafeInteger(career.shiftStartSeconds) ||
+      !Number.isSafeInteger(career.shiftEndSeconds) ||
+      career.shiftStartSeconds < 0 ||
+      career.shiftEndSeconds > DAY_SIM_SECONDS ||
+      career.shiftStartSeconds >= career.shiftEndSeconds
+    ) {
+      bad(`career ${career.id} shift must sit inside one day`);
+    }
+    const stepIds = new Set<string>();
+    for (const step of career.steps) {
+      if (stepIds.has(step.id)) bad(`duplicate step ${step.id} on ${career.id}`);
+      stepIds.add(step.id);
+      if (!Number.isSafeInteger(step.marks) || step.marks <= 0) bad(`step ${step.id} wage must be a positive integer`);
+      if (!Number.isSafeInteger(step.blockSimSeconds) || step.blockSimSeconds <= 0) {
+        bad(`step ${step.id} block must be a positive integer`);
+      }
+      if (step.blocksToPromote !== null && (!Number.isSafeInteger(step.blocksToPromote) || step.blocksToPromote <= 0)) {
+        bad(`step ${step.id} promotion threshold must be a positive integer or null`);
+      }
+    }
+  }
+
+  const actionIds = new Set<string>();
+  for (const action of state.actions) {
+    if (actionIds.has(action.id)) bad(`duplicate action ${action.id}`);
+    actionIds.add(action.id);
+    if (!Number.isSafeInteger(action.cost) || action.cost <= 0) bad(`action ${action.id} cost must be a positive integer`);
+    if (!ENVELOPES.includes(action.envelope)) bad(`action ${action.id} envelope is unknown`);
+    if (!PLACE_KINDS.includes(action.placeKind)) bad(`action ${action.id} place kind is unknown`);
+  }
+
+  const members = new Set<string>();
+  for (const household of state.households) {
+    if (!placeIds.has(household.residencePlaceId)) bad(`household ${household.id} residence is not in the city`);
+    const home = state.city.places.find((place) => place.id === household.residencePlaceId);
+    if (home?.kind !== 'residence') bad(`household ${household.id} residence is not a residence place`);
+    if (!Number.isSafeInteger(household.weeklyRentMarks) || household.weeklyRentMarks < 0) {
+      bad(`household ${household.id} rent must be a non-negative integer`);
+    }
+    if (envelopeSum(household.envelopes) !== household.marks) {
+      bad(`household ${household.id} envelopes do not match its marks`);
+    }
+    const shareTotal =
+      household.budgetShares.shelter + household.budgetShares.provisions + household.budgetShares.leisure;
+    if (shareTotal !== 100) bad(`household ${household.id} budget shares must sum to 100`);
+    for (const memberId of household.memberIds) {
+      if (members.has(memberId)) bad(`character ${memberId} is in more than one household`);
+      members.add(memberId);
+    }
+    for (const job of household.employments) {
+      if (!household.memberIds.includes(job.characterId)) {
+        bad(`${job.characterId} works but is not a member of ${household.id}`);
+      }
+      const career = state.careers.find((item) => item.id === job.careerId);
+      if (!career) bad(`employment ${job.characterId} career is missing`);
+      if (job.stepIndex < 0 || job.stepIndex >= (career?.steps.length ?? 0)) {
+        bad(`employment ${job.characterId} step is outside the career`);
+      }
+      const workplace = state.city.places.find((place) => place.id === job.workplacePlaceId);
+      if (!workplace || workplace.kind !== 'workplace') {
+        bad(`${job.characterId} workplace must be a workplace place in the city`);
+      }
+      if (!Number.isSafeInteger(job.bankedSimSeconds) || job.bankedSimSeconds < 0) {
+        bad(`${job.characterId} banked time must be a non-negative integer`);
+      }
+      if (!Number.isSafeInteger(job.blocksOnStep) || job.blocksOnStep < 0) {
+        bad(`${job.characterId} blocks on step must be a non-negative integer`);
+      }
+    }
+  }
+}

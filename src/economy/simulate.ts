@@ -1,0 +1,194 @@
+import { CAREERS, CINDER_REACH, ellisonHousehold, SPEND_ACTIONS } from './catalog.ts';
+import { addEnvelopes, allocate, assertFunds } from './money.ts';
+import { isInsidePlace, placeById } from './places.ts';
+import { rentDueTimes, shiftSecondsInInterval, WEEK_SIM_SECONDS } from './time.ts';
+import type { Career, CareerStep, EconomyState, Employment, Household, Marks, Presence } from './types.ts';
+import { ECONOMY_SCHEMA_VERSION } from './types.ts';
+import { validateEconomy } from './validate.ts';
+
+export interface EconomyOptions {
+  clockSimSeconds?: number;
+  rentPeriodSimSeconds?: number;
+  city?: EconomyState['city'];
+  careers?: EconomyState['careers'];
+  actions?: EconomyState['actions'];
+  households?: Household[];
+}
+
+export function createEconomy(options: EconomyOptions = {}): EconomyState {
+  const state: EconomyState = {
+    schemaVersion: ECONOMY_SCHEMA_VERSION,
+    clockSimSeconds: options.clockSimSeconds ?? 0,
+    rentPeriodSimSeconds: options.rentPeriodSimSeconds ?? WEEK_SIM_SECONDS,
+    city: structuredClone(options.city ?? CINDER_REACH),
+    careers: structuredClone(options.careers ?? CAREERS),
+    actions: structuredClone(options.actions ?? SPEND_ACTIONS),
+    households: structuredClone(options.households ?? [ellisonHousehold()]),
+    ledger: [],
+  };
+  validateEconomy(state);
+  return state;
+}
+
+function presenceMap(presences: readonly Presence[]): Map<string, Presence> {
+  const map = new Map<string, Presence>();
+  for (const presence of presences) {
+    if (map.has(presence.characterId)) {
+      throw new Error(`duplicate presence for ${presence.characterId}`);
+    }
+    map.set(presence.characterId, presence);
+  }
+  return map;
+}
+
+interface PaidBlock {
+  stepId: string;
+  marks: Marks;
+  simSeconds: number;
+}
+
+function payBlocks(job: Employment, career: Career, seconds: number): { job: Employment; wages: PaidBlock[] } {
+  let banked = job.bankedSimSeconds + seconds;
+  let stepIndex = job.stepIndex;
+  let blocksOnStep = job.blocksOnStep;
+  const wages: PaidBlock[] = [];
+
+  while (banked > 0) {
+    const step: CareerStep | undefined = career.steps[stepIndex];
+    if (!step || banked < step.blockSimSeconds) break;
+    banked -= step.blockSimSeconds;
+    wages.push({ stepId: step.id, marks: step.marks, simSeconds: step.blockSimSeconds });
+    blocksOnStep += 1;
+    const next = career.steps[stepIndex + 1];
+    if (step.blocksToPromote !== null && blocksOnStep >= step.blocksToPromote && next) {
+      stepIndex += 1;
+      blocksOnStep = 0;
+    }
+  }
+
+  return {
+    job: { ...job, bankedSimSeconds: banked, stepIndex, blocksOnStep },
+    wages,
+  };
+}
+
+function applyWork(state: EconomyState, presences: readonly Presence[], from: number, to: number): EconomyState {
+  if (to <= from) return state;
+  const where = presenceMap(presences);
+  const ledger = state.ledger.slice();
+  let any = false;
+
+  const households = state.households.map((household) => {
+    let marks = household.marks;
+    let envelopes = household.envelopes;
+    let employmentChanged = false;
+
+    const employments = household.employments.map((job) => {
+      const career = state.careers.find((item) => item.id === job.careerId);
+      const place = placeById(state.city, job.workplacePlaceId);
+      if (!career || !place || place.kind !== 'workplace') return job;
+
+      const presence = where.get(job.characterId);
+      const atWorkplace = presence !== undefined && isInsidePlace(place, presence);
+      const seconds = atWorkplace
+        ? shiftSecondsInInterval(from, to, career.shiftStartSeconds, career.shiftEndSeconds)
+        : 0;
+      if (seconds === 0) return job;
+
+      const paid = payBlocks(job, career, seconds);
+      if (paid.wages.length === 0 && paid.job.bankedSimSeconds === job.bankedSimSeconds) return job;
+      employmentChanged = true;
+      any = true;
+
+      for (const wage of paid.wages) {
+        marks += wage.marks;
+        envelopes = addEnvelopes(envelopes, allocate(wage.marks, household.budgetShares));
+        ledger.push({
+          kind: 'wage',
+          at: to,
+          householdId: household.id,
+          characterId: job.characterId,
+          placeId: place.id,
+          stepId: wage.stepId,
+          marks: wage.marks,
+          simSeconds: wage.simSeconds,
+        });
+      }
+      return paid.job;
+    });
+
+    if (!employmentChanged) return household;
+    const next: Household = { ...household, marks, envelopes, employments };
+    assertFunds(next);
+    return next;
+  });
+
+  if (!any) return state;
+  return { ...state, households, ledger };
+}
+
+function collectRent(household: Household, due: Marks): { household: Household; paid: Marks; unpaid: Marks } {
+  let remaining = due;
+  const envelopes = { ...household.envelopes };
+  const order = ['shelter', 'provisions', 'leisure'] as const;
+  for (const envelope of order) {
+    const take = Math.min(envelopes[envelope], remaining);
+    envelopes[envelope] -= take;
+    remaining -= take;
+  }
+  const paid = due - remaining;
+  const next: Household = {
+    ...household,
+    envelopes,
+    marks: household.marks - paid,
+    arrears: household.arrears + remaining,
+  };
+  assertFunds(next);
+  return { household: next, paid, unpaid: remaining };
+}
+
+function applyRent(state: EconomyState, at: number): EconomyState {
+  const ledger = state.ledger.slice();
+  let any = false;
+  const households = state.households.map((household) => {
+    if (household.weeklyRentMarks <= 0) return household;
+    any = true;
+    const collected = collectRent(household, household.weeklyRentMarks);
+    ledger.push({
+      kind: 'rent',
+      at,
+      householdId: household.id,
+      residencePlaceId: household.residencePlaceId,
+      marks: collected.paid,
+      unpaid: collected.unpaid,
+    });
+    return collected.household;
+  });
+  if (!any) return state;
+  return { ...state, households, ledger };
+}
+
+/**
+ * Move the city clock forward by `elapsedSimSeconds`.
+ * `presences` are positions on the same city plane for this whole interval.
+ * Wages count only while someone is inside their workplace during the shift.
+ * Rent is taken when the clock reaches a due time, before later wages.
+ */
+export function advance(state: EconomyState, presences: readonly Presence[], elapsedSimSeconds: number): EconomyState {
+  if (!Number.isSafeInteger(elapsedSimSeconds) || elapsedSimSeconds < 0) {
+    throw new Error('elapsedSimSeconds must be a non-negative integer');
+  }
+  if (elapsedSimSeconds === 0) return state;
+
+  const end = state.clockSimSeconds + elapsedSimSeconds;
+  const dues = rentDueTimes(state.clockSimSeconds, end, state.rentPeriodSimSeconds);
+  let next = state;
+  let cursor = state.clockSimSeconds;
+  for (const due of dues) {
+    next = applyWork(next, presences, cursor, due);
+    next = applyRent(next, due);
+    cursor = due;
+  }
+  next = applyWork(next, presences, cursor, end);
+  return { ...next, clockSimSeconds: end };
+}
