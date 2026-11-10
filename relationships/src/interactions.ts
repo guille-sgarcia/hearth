@@ -18,7 +18,14 @@ import {
 import type { FeelingDelta } from './constants.ts'
 import { CityRelationshipError } from './errors.ts'
 import { orderedPair } from './compatibility.ts'
-import { JEALOUSY_TRUST_LOSS, marriedWith, romanticWith } from './romance.ts'
+import {
+  JEALOUSY_TRUST_LOSS,
+  REASSURE_TRUST_RESTORE,
+  jealousOf,
+  marriedWith,
+  romanticWith,
+  takingSpace,
+} from './romance.ts'
 import { nudge, round2 } from './num.ts'
 import { assertMinute } from './check.ts'
 import type { Bond, CityRelationships, Interaction, InteractionResult, Place, SharedMemory } from './types.ts'
@@ -66,7 +73,7 @@ export function applyInteraction(city: CityRelationships, interaction: Interacti
     throw new CityRelationshipError('time-rewind', `${actorId} and ${targetId} already met at sim second ${fromBond.lastSimSeconds}`)
   }
 
-  const resolved = resolveFeelings(kind, next, actorId, targetId, toBond, place)
+  const resolved = resolveFeelings(kind, next, actorId, targetId, toBond, place, simSeconds)
   writeBond(next, applyDelta(fromBond, resolved.actor, simSeconds, placeId))
   writeBond(next, applyDelta(toBond, resolved.target, simSeconds, placeId))
   if (resolved.compatibility) {
@@ -145,6 +152,7 @@ function resolveFeelings(
   targetId: string,
   targetBond: Bond,
   place: Place,
+  simSeconds: number,
 ): {
   actor: FeelingDelta
   target: FeelingDelta
@@ -159,7 +167,133 @@ function resolveFeelings(
   if (kind === 'jealousy') {
     throw new CityRelationshipError('jealousy', 'Jealousy follows a romance that happens in front of a partner. It is not something you start.')
   }
+  if (kind === 'introduce') return resolveIntroduce(city, actorId, targetId, place, simSeconds)
+  if (kind === 'reassure') return resolveReassure(city, actorId, targetId)
+  if (kind === 'distance') return resolveDistance(city, actorId, targetId)
+  if (kind === 'reach_out') return resolveReachOut(city, actorId, targetId)
   return resolveRule(kind, targetBond)
+}
+
+/**
+ * The actor introduces the target to friends who are already in the room.
+ * Those new pairs can be invited to a gathering before they are close.
+ */
+function resolveIntroduce(
+  city: CityRelationships,
+  actorId: string,
+  targetId: string,
+  place: Place,
+  simSeconds: number,
+): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  valence: number
+  intensity: number
+  note: string
+} {
+  const present = city.people.filter((person) => person.placeId === place.id && person.id !== actorId && person.id !== targetId)
+  const friends = present.filter((person) => {
+    const bond = findBond(city, actorId, person.id)
+    return bond !== undefined && bond.affection >= 40 && bond.resentment < 20
+  })
+  if (friends.length === 0) {
+    throw new CityRelationshipError(
+      'nobody-to-introduce',
+      `${actorId} has nobody else at ${place.id} to introduce ${targetId} to`,
+    )
+  }
+  for (const friend of friends) {
+    ensureBonds(city, targetId, friend.id, place.id, simSeconds)
+    const towardFriend = findBond(city, targetId, friend.id)
+    const towardTarget = findBond(city, friend.id, targetId)
+    if (!towardFriend || !towardTarget) continue
+    writeBond(city, applyDelta(towardFriend, { affection: 14, trust: 10, familiarity: 12 }, simSeconds, place.id))
+    writeBond(city, applyDelta(towardTarget, { affection: 14, trust: 10, familiarity: 12 }, simSeconds, place.id))
+    remember(city, {
+      actorId: targetId,
+      targetId: friend.id,
+      placeId: place.id,
+      placeName: place.name,
+      kind: 'introduce',
+      simSeconds,
+      valence: 0.55,
+      intensity: 42,
+      note: `Introduced by ${actorId}`,
+    })
+  }
+  return {
+    actor: { familiarity: 2 },
+    target: { familiarity: 2 },
+    valence: 0.45,
+    intensity: 28,
+    note: 'Made an introduction',
+  }
+}
+
+/** The partner who caused the jealousy gives trust back, and the shared seat can return. */
+function resolveReassure(city: CityRelationships, actorId: string, targetId: string): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  valence: number
+  intensity: number
+  note: string
+} {
+  const targetJealous = jealousOf(city, targetId, actorId)
+  const actorJealous = jealousOf(city, actorId, targetId)
+  if (!targetJealous && !actorJealous) {
+    throw new CityRelationshipError('not-jealous', `${actorId} cannot reassure ${targetId}, who is not jealous`)
+  }
+  const jealousId = targetJealous ? targetId : actorId
+  const partnerId = jealousId === targetId ? actorId : targetId
+  const bond = findBond(city, jealousId, partnerId)
+  if (bond) bond.trust = nudge(bond.trust, REASSURE_TRUST_RESTORE)
+  return {
+    actor: { familiarity: 2 },
+    target: { familiarity: 2, resentment: -2 },
+    valence: 0.7,
+    intensity: 42,
+    note: 'Reassured',
+  }
+}
+
+/** Stay romantic, but stop coming over. */
+function resolveDistance(city: CityRelationships, actorId: string, targetId: string): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  valence: number
+  intensity: number
+  note: string
+} {
+  if (!romanticWith(city, actorId, targetId)) {
+    throw new CityRelationshipError('not-romantic', `${actorId} and ${targetId} are not romantic, so there is no closeness to step back from`)
+  }
+  return {
+    actor: { affection: -2, familiarity: 2 },
+    target: { affection: -2, familiarity: 2 },
+    valence: -0.2,
+    intensity: 40,
+    note: 'Took some space',
+  }
+}
+
+/** End the space. Visits can start again. */
+function resolveReachOut(city: CityRelationships, actorId: string, targetId: string): {
+  actor: FeelingDelta
+  target: FeelingDelta
+  valence: number
+  intensity: number
+  note: string
+} {
+  if (!takingSpace(city, actorId, targetId)) {
+    throw new CityRelationshipError('not-apart', `${actorId} and ${targetId} are not taking space`)
+  }
+  return {
+    actor: { affection: 4, trust: 2, familiarity: 2 },
+    target: { affection: 4, trust: 2, familiarity: 2 },
+    valence: 0.55,
+    intensity: 36,
+    note: 'Reached out',
+  }
 }
 
 /** A wedding is at a home. Both people move into that household. */

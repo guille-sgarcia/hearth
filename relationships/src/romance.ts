@@ -10,6 +10,8 @@ export const ROMANCE = {
 
 /** Trust the existing partner loses when a romance happens in front of them. */
 export const JEALOUSY_TRUST_LOSS = 24
+/** Trust a reassurance gives back to the partner who was jealous. */
+export const REASSURE_TRUST_RESTORE = 28
 
 /**
  * True when the latest romance or breakup memory is a welcome romance
@@ -35,9 +37,29 @@ export function marriedWith(city: CityRelationships, a: string, b: string): bool
   return latest?.kind === 'marry' && latest.valence > 0
 }
 
-/** A partner saw a romance and the trust between them has not been forgotten. */
+/**
+ * A partner saw a romance, and nobody has reassured them since.
+ * The shared seat stays refused until that later reassurance.
+ */
 export function jealousOf(city: CityRelationships, a: string, b: string): boolean {
-  return memoriesBetween(city, a, b).some((memory) => memory.kind === 'jealousy' && memory.intensity >= 20)
+  const latest = latestOf(city, a, b, ['jealousy', 'reassure'])
+  return latest?.kind === 'jealousy' && latest.intensity >= 20
+}
+
+/** They were introduced, so a gathering can include them before real friendship. */
+export function introduced(city: CityRelationships, a: string, b: string): boolean {
+  return memoriesBetween(city, a, b).some((memory) => memory.kind === 'introduce' && memory.valence > 0 && memory.intensity >= 15)
+}
+
+/** A snub blocks a visit and a guest list spot while the memory is still sharp. */
+export function snubbed(city: CityRelationships, a: string, b: string): boolean {
+  return memoriesBetween(city, a, b).some((memory) => memory.kind === 'snub' && memory.intensity >= 20)
+}
+
+/** A romance that is taking space does not turn into a home visit. */
+export function takingSpace(city: CityRelationships, a: string, b: string): boolean {
+  const latest = latestOf(city, a, b, ['distance', 'reach_out'])
+  return latest?.kind === 'distance' && latest.intensity >= 15
 }
 
 export function latestRomanceMemory(city: CityRelationships, a: string, b: string): SharedMemory | null {
