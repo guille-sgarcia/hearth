@@ -52,7 +52,7 @@ export function createWorld(seed = 1): World {
         role: "player",
         x: 8.35,
         z: 1.65,
-        yaw: Math.PI,
+        yaw: 2.07 - Math.PI,
         needs: { hunger: 72, energy: 78, social: 64, purpose: 70 },
         traits: { sociability: 0.55, diligence: 0.62, nightOwl: false },
         money: 24,

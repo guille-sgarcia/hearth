@@ -498,7 +498,7 @@ def build_person() -> None:
     shoes_mat = material("Shoes", "#2a2420", 0.42)
     eye_mat = material("Eye", "#3d6b4f", 0.22)
     white = material("EyeWhite", "#f7f4ef", 0.18)
-    white.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.35
+    white.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.04
     white.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#fffaf4")
     brow_mat = material("Brow", "#2a211c", 0.48)
     lip = material("Lip", "#b15a55", 0.4)
@@ -602,23 +602,23 @@ def build_person() -> None:
     for side, x in (("l", -0.115), ("r", 0.115)):
         ear = solid(f"ear_{side}", head, (x, 0.0, -0.01), (0.45, 0.55, 0.9), skin, "body", lambda bm: uv_sphere(bm, 0.042, 12, 10))
         ear.scale = (0.45, 0.55, 0.9)
-    solid("nose", head, (0, -0.168, -0.005), (0.7, 1.05, 1.35), skin, "body", lambda bm: uv_sphere(bm, 0.034, 14, 10))
-    solid("lip_upper", head, (0, -0.172, -0.048), (2.8, 0.7, 0.55), lip, "face", lambda bm: uv_sphere(bm, 0.02, 14, 8))
-    solid("lip_lower", head, (0, -0.164, -0.068), (2.4, 0.65, 0.6), lip, "face", lambda bm: uv_sphere(bm, 0.018, 12, 8))
+    solid("nose", head, (0, -0.155, 0.0), (0.55, 0.85, 1.15), skin, "body", lambda bm: uv_sphere(bm, 0.03, 14, 10))
+    solid("lip_upper", head, (0, -0.16, -0.046), (2.2, 0.55, 0.42), lip, "face", lambda bm: uv_sphere(bm, 0.016, 14, 8))
+    solid("lip_lower", head, (0, -0.154, -0.064), (1.9, 0.5, 0.48), lip, "face", lambda bm: uv_sphere(bm, 0.014, 12, 8))
 
     def eye(side, x):
-        pivot = empty(f"eye_{side}", head, (x, -0.158, 0.032), "bone")
-        ball = solid(f"eye_white_{side}", pivot, (0, -0.012, 0), (1.45, 0.78, 1.25), white, "face", lambda bm: uv_sphere(bm, 0.055, 16, 12))
-        ball.scale = (1.45, 0.78, 1.25)
-        iris = solid(f"iris_{side}", pivot, (0, -0.034, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.026, 14, 10))
-        solid(f"pupil_{side}", iris, (0, -0.012, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.014, 10, 8))
-        solid(f"catch_{side}", iris, (0.006, -0.014, 0.006), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.006, 8, 6))
-        lash = solid(f"lash_{side}", pivot, (0, -0.016, 0.038), (0.1, 0.02, 0.016), brow_mat, "face")
-        lash.rotation_euler[0] = 0.35
+        pivot = empty(f"eye_{side}", head, (x, -0.132, 0.02), "bone")
+        ball = solid(f"eye_white_{side}", pivot, (0, -0.006, 0), (1.15, 0.5, 1.0), white, "face", lambda bm: uv_sphere(bm, 0.034, 16, 12))
+        ball.scale = (1.15, 0.5, 1.0)
+        iris = solid(f"iris_{side}", pivot, (0, -0.02, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.015, 12, 10))
+        solid(f"pupil_{side}", iris, (0, -0.008, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.007, 8, 6))
+        solid(f"catch_{side}", iris, (0.004, -0.01, 0.004), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0035, 6, 4))
+        lash = solid(f"lash_{side}", pivot, (0, -0.01, 0.028), (0.07, 0.012, 0.01), brow_mat, "face")
+        lash.rotation_euler[0] = 0.4
         return pivot
 
-    eye("l", -0.046)
-    eye("r", 0.046)
+    eye("l", -0.042)
+    eye("r", 0.042)
 
     def face(shape):
         group = empty(f"face_{shape}", head, (0, 0, 0), "face", hearth_face=shape)
@@ -629,7 +629,7 @@ def build_person() -> None:
                 brow.rotation_euler[1] = 0.25 if side == "l" else -0.25
         elif shape == "soft":
             for side, x in (("l", -0.064), ("r", 0.064)):
-                brow = solid(f"face_soft_brow_{side}", group, (x, -0.175, 0.078), (0.082, 0.02, 0.016), brow_mat, "face", hearth_face=shape)
+                brow = solid(f"face_soft_brow_{side}", group, (x, -0.15, 0.058), (0.055, 0.012, 0.01), brow_mat, "face", hearth_face=shape)
                 brow.rotation_euler[1] = 0.12 if side == "l" else -0.12
         else:
             solid("face_angular_jaw", group, (0, -0.04, -0.07), (1.3, 0.7, 0.7), skin, "face", lambda bm: uv_sphere(bm, 0.05, 12, 8), hearth_face=shape)
@@ -696,7 +696,7 @@ def build_person() -> None:
     solid("hair_tie_bun", cap, (0, 0.05, 0.12), (1, 1, 1), hair_mat, "hair", lambda bm: uv_sphere(bm, 0.05, 14, 10), hearth_hair="hair_tie")
     solid("hair_tie_tail", cap, (0, 0.08, -0.02), (1, 1, 1), hair_mat, "hair", lambda bm: put_cone(bm, 0.03, 0.01, 0.22, (0, 0, 0), 10), hearth_hair="hair_tie")
 
-    head.scale = (2.05, 2.05, 2.05)
+    head.scale = (1.48, 1.48, 1.48)
     root.rotation_euler[2] = 0.0
 
 
