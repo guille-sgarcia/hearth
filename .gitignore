@@ -1,2 +1,4 @@
 node_modules/
 dist/
+preview/building/app.js
+src/building/assets/layout.json
