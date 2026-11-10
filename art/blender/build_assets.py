@@ -473,14 +473,14 @@ def sculpt_head(bm) -> None:
         front = max(0.0, min(1.0, -y * 1.3))
         nose = math.exp(-((x / 0.11) ** 2) - (((z - 0.02) / 0.2) ** 2))
         bridge = math.exp(-((x / 0.05) ** 2) - (((z - 0.08) / 0.16) ** 2))
-        v.co.y -= (nose * 0.16 + bridge * 0.22) * front
+        v.co.y -= (nose * 0.24 + bridge * 0.3) * front
         for sx in (-0.34, 0.34):
             socket = math.exp(-(((x - sx) / 0.16) ** 2) - (((z - 0.12) / 0.1) ** 2))
             v.co.y += socket * 0.1 * front
         brow = math.exp(-((abs(x) - 0.32) ** 2) / 0.04 - ((z - 0.28) / 0.08) ** 2)
         v.co.y -= brow * 0.06 * front
         lip = math.exp(-((x / 0.22) ** 2) - (((z + 0.28) / 0.07) ** 2))
-        v.co.y -= lip * 0.07 * front
+        v.co.y -= lip * 0.12 * front
         chin = math.exp(-((x / 0.16) ** 2) - (((z + 0.52) / 0.12) ** 2))
         v.co.y -= chin * 0.08
         v.co.z -= chin * 0.04
@@ -556,42 +556,112 @@ def build_person() -> None:
     solid("chest", torso, (0, -0.01, 0.22), (1.05, 0.72, 0.95), skin, "body", lambda bm: uv_sphere(bm, 0.12, 24, 16))
     solid("neck", torso, (0, 0, 0.4), (1, 1, 1), skin, "body", lambda bm: put_cone(bm, 0.072, 0.055, 0.11, (0, 0, 0), 14))
 
+    collar_mat = material("Collar", "#8d3a2a", 0.55)
+    cuff_mat = material("Cuff", "#8d3a2a", 0.5)
+    button = material("Button", "#241c18", 0.35)
+
     def garment(bm, style):
-        put_cone(bm, 0.175, 0.155, 0.4, (0, -0.015, 0.16), 24)
-        put_cone(bm, 0.188, 0.188, 0.016, (0, -0.015, -0.02), 24)
-        put_box(bm, 0.018, 0.028, 0.34, (0, -0.182, 0.16))
-        put_box(bm, 0.01, 0.012, 0.32, (-0.15, -0.02, 0.15))
-        put_box(bm, 0.01, 0.012, 0.32, (0.15, -0.02, 0.15))
-        if style == "collar":
-            put_cone(bm, 0.09, 0.11, 0.04, (0, -0.02, 0.34), 18)
-            put_box(bm, 0.1, 0.04, 0.05, (-0.06, -0.1, 0.36))
-            put_box(bm, 0.1, 0.04, 0.05, (0.06, -0.1, 0.36))
+        put_cone(bm, 0.158, 0.14, 0.3, (0, -0.012, 0.11), 22)
+        put_cone(bm, 0.172, 0.172, 0.024, (0, -0.012, -0.035), 22)
+        put_box(bm, 0.022, 0.02, 0.24, (0, -0.158, 0.11))
+        put_box(bm, 0.014, 0.012, 0.26, (-0.138, 0.0, 0.11))
+        put_box(bm, 0.014, 0.012, 0.26, (0.138, 0.0, 0.11))
         if style == "wrap":
-            put_box(bm, 0.16, 0.02, 0.32, (0.03, -0.185, 0.14))
+            put_box(bm, 0.12, 0.018, 0.22, (0.02, -0.168, 0.1))
+
+    def collar_mesh(bm, style):
+        if style == "tee":
+            put_cone(bm, 0.078, 0.086, 0.03, (0, -0.02, 0.3), 16)
+            return
+        put_cone(bm, 0.07, 0.086, 0.045, (0, -0.025, 0.325), 16)
+        put_box(bm, 0.062, 0.016, 0.07, (-0.048, -0.175, 0.3))
+        put_box(bm, 0.062, 0.016, 0.07, (0.048, -0.175, 0.3))
+        if style == "wrap":
+            put_box(bm, 0.09, 0.016, 0.045, (0.01, -0.185, 0.29))
+
+    def sleeve_upper(bm, radius, length):
+        put_sphere(bm, radius * 1.05, (0, 0, -0.015), 12, 8)
+        put_cone(bm, radius * 1.16, radius * 1.16, 0.02, (0, 0, -0.05), 14)
+        put_cone(bm, radius, radius * 0.86, length, (0, 0, -length * 0.55), 14)
+
+    def fore_sleeve(bm, radius):
+        put_cone(bm, radius * 0.92, radius * 0.78, 0.15, (0, 0, -0.07), 14)
+
+    def cuff_mesh(bm, radius):
+        put_cone(bm, radius * 1.28, radius * 1.08, 0.034, (0, 0, 0), 14)
 
     for style in ("tee", "collar", "wrap"):
         solid(f"clothes_{style}", torso, (0, 0, 0), (1, 1, 1), top, "clothes", lambda bm, style=style: garment(bm, style), hearth_clothes=style)
-
-    def sleeve_mesh(bm, radius, length):
-        put_cone(bm, radius, radius * 0.86, length, (0, 0, 0), 14)
-        put_cone(bm, radius + 0.01, radius + 0.01, 0.018, (0, 0, -length * 0.42), 14)
+        solid(
+            f"clothes_{style}_collar",
+            torso,
+            (0, 0, 0),
+            (1, 1, 1),
+            collar_mat,
+            "clothes",
+            lambda bm, style=style: collar_mesh(bm, style),
+            hearth_clothes=style,
+        )
+        if style != "tee":
+            for i, height in enumerate((0.2, 0.12, 0.04)):
+                solid(
+                    f"clothes_{style}_button_{i}",
+                    torso,
+                    (0, -0.172, height),
+                    (1, 1, 1),
+                    button,
+                    "clothes",
+                    lambda bm: uv_sphere(bm, 0.012, 8, 6),
+                    hearth_clothes=style,
+                )
 
     def arm(side, x):
         upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.26, 0.045, skin, 0.03 if side == "r" else -0.03)
         fore = limb(f"fore_{side}", upper, (0, 0, -0.26), 0.24, 0.038, skin, 0.02 if side == "r" else -0.02)
         solid(f"hand_{side}", fore, (0, 0, -0.27), (0.85, 0.5, 1.05), skin, "body", lambda bm: uv_sphere(bm, 0.04, 12, 10))
-        for style, radius, length in (("tee", 0.062, 0.16), ("collar", 0.064, 0.24), ("wrap", 0.066, 0.25)):
-            sleeve = solid(
+        for style, radius, length, long in (("tee", 0.058, 0.17, False), ("collar", 0.06, 0.2, True), ("wrap", 0.062, 0.2, True)):
+            solid(
                 f"clothes_{style}_sleeve_{side}",
                 upper,
-                (0, 0, -length * 0.35),
+                (0, 0, 0),
                 (1, 1, 1),
                 top,
                 "clothes",
-                lambda bm, radius=radius, length=length: sleeve_mesh(bm, radius, length),
+                lambda bm, radius=radius, length=length: sleeve_upper(bm, radius, length),
                 hearth_clothes=style,
             )
-            sleeve.location = (0, 0, -length * 0.35)
+            if long:
+                solid(
+                    f"clothes_{style}_fore_{side}",
+                    fore,
+                    (0, 0, 0),
+                    (1, 1, 1),
+                    top,
+                    "clothes",
+                    lambda bm, radius=radius: fore_sleeve(bm, radius),
+                    hearth_clothes=style,
+                )
+                solid(
+                    f"clothes_{style}_cuff_{side}",
+                    fore,
+                    (0, 0, -0.17),
+                    (1, 1, 1),
+                    cuff_mat,
+                    "clothes",
+                    lambda bm, radius=radius: cuff_mesh(bm, radius),
+                    hearth_clothes=style,
+                )
+            else:
+                solid(
+                    f"clothes_{style}_cuff_{side}",
+                    upper,
+                    (0, 0, -length * 0.85),
+                    (1, 1, 1),
+                    cuff_mat,
+                    "clothes",
+                    lambda bm, radius=radius: cuff_mesh(bm, radius),
+                    hearth_clothes=style,
+                )
         return upper
 
     arm("l", -0.22)
@@ -602,40 +672,84 @@ def build_person() -> None:
     for side, x in (("l", -0.115), ("r", 0.115)):
         ear = solid(f"ear_{side}", head, (x, 0.0, -0.01), (0.45, 0.55, 0.9), skin, "body", lambda bm: uv_sphere(bm, 0.042, 12, 10))
         ear.scale = (0.45, 0.55, 0.9)
-    solid("nose", head, (0, -0.155, 0.0), (0.55, 0.85, 1.15), skin, "body", lambda bm: uv_sphere(bm, 0.03, 14, 10))
-    solid("lip_upper", head, (0, -0.16, -0.046), (2.2, 0.55, 0.42), lip, "face", lambda bm: uv_sphere(bm, 0.016, 14, 8))
-    solid("lip_lower", head, (0, -0.154, -0.064), (1.9, 0.5, 0.48), lip, "face", lambda bm: uv_sphere(bm, 0.014, 12, 8))
-
     def eye(side, x):
-        pivot = empty(f"eye_{side}", head, (x, -0.132, 0.02), "bone")
-        ball = solid(f"eye_white_{side}", pivot, (0, -0.006, 0), (1.15, 0.5, 1.0), white, "face", lambda bm: uv_sphere(bm, 0.034, 16, 12))
-        ball.scale = (1.15, 0.5, 1.0)
-        iris = solid(f"iris_{side}", pivot, (0, -0.02, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.015, 12, 10))
-        solid(f"pupil_{side}", iris, (0, -0.008, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.007, 8, 6))
-        solid(f"catch_{side}", iris, (0.004, -0.01, 0.004), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0035, 6, 4))
-        lash = solid(f"lash_{side}", pivot, (0, -0.01, 0.028), (0.07, 0.012, 0.01), brow_mat, "face")
-        lash.rotation_euler[0] = 0.4
+        pivot = empty(f"eye_{side}", head, (x, -0.15, 0.028), "bone")
+        ball = solid(f"eye_white_{side}", pivot, (0, -0.008, 0), (1.35, 0.42, 1.05), white, "face", lambda bm: uv_sphere(bm, 0.04, 16, 12))
+        ball.scale = (1.35, 0.42, 1.05)
+        iris = solid(f"iris_{side}", pivot, (0, -0.022, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.018, 12, 10))
+        solid(f"pupil_{side}", iris, (0, -0.01, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.008, 8, 6))
+        solid(f"catch_{side}", iris, (0.005, -0.012, 0.005), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0045, 6, 4))
+        lid = solid(f"lid_{side}", pivot, (0, -0.006, 0.02), (0.09, 0.012, 0.012), skin, "face")
+        lid.rotation_euler[0] = -0.5
+        lash = solid(f"lash_{side}", pivot, (0, -0.016, 0.03), (0.086, 0.01, 0.012), brow_mat, "face")
+        lash.rotation_euler[0] = 0.35
         return pivot
 
-    eye("l", -0.042)
-    eye("r", 0.042)
+    eye("l", -0.046)
+    eye("r", 0.046)
+
+    def nose_mesh(bm, bridge, tip, length):
+        put_box(bm, bridge, 0.016, length, (0, -0.008, 0.012))
+        put_sphere(bm, tip, (0, -0.024, -0.004), 12, 8)
+        put_sphere(bm, tip * 0.42, (-bridge * 0.95, -0.016, -0.008), 8, 6)
+        put_sphere(bm, tip * 0.42, (bridge * 0.95, -0.016, -0.008), 8, 6)
+
+    def mouth_mesh(bm, width, thick):
+        put_box(bm, width, 0.012, thick, (0, -0.004, 0.006))
+        put_box(bm, width * 0.92, 0.012, thick * 1.15, (0, -0.001, -0.008))
 
     def face(shape):
         group = empty(f"face_{shape}", head, (0, 0, 0), "face", hearth_face=shape)
         if shape == "round":
+            nose = (0.018, 0.02, 0.04)
+            mouth = (0.055, 0.013)
+            brow_z = 0.062
             for side, x in (("l", -0.07), ("r", 0.07)):
-                solid(f"face_round_cheek_{side}", group, (x, -0.09, -0.03), (1, 0.7, 0.8), skin, "face", lambda bm: uv_sphere(bm, 0.028, 10, 8), hearth_face=shape)
-                brow = solid(f"face_round_brow_{side}", group, (x * 0.65, -0.145, 0.055), (0.05, 0.012, 0.01), brow_mat, "face", hearth_face=shape)
-                brow.rotation_euler[1] = 0.25 if side == "l" else -0.25
+                solid(f"face_round_cheek_{side}", group, (x, -0.1, -0.02), (1, 0.7, 0.8), skin, "face", lambda bm: uv_sphere(bm, 0.028, 10, 8), hearth_face=shape)
+                brow = solid(f"face_round_brow_{side}", group, (x * 0.7, -0.162, brow_z), (0.055, 0.012, 0.012), brow_mat, "face", hearth_face=shape)
+                brow.rotation_euler[1] = 0.2 if side == "l" else -0.2
         elif shape == "soft":
-            for side, x in (("l", -0.064), ("r", 0.064)):
-                brow = solid(f"face_soft_brow_{side}", group, (x, -0.15, 0.058), (0.055, 0.012, 0.01), brow_mat, "face", hearth_face=shape)
-                brow.rotation_euler[1] = 0.12 if side == "l" else -0.12
+            nose = (0.016, 0.018, 0.042)
+            mouth = (0.05, 0.012)
+            for side, x in (("l", -0.062), ("r", 0.062)):
+                brow = solid(f"face_soft_brow_{side}", group, (x, -0.164, 0.064), (0.06, 0.012, 0.012), brow_mat, "face", hearth_face=shape)
+                brow.rotation_euler[1] = 0.08 if side == "l" else -0.08
         else:
-            solid("face_angular_jaw", group, (0, -0.04, -0.07), (1.3, 0.7, 0.7), skin, "face", lambda bm: uv_sphere(bm, 0.05, 12, 8), hearth_face=shape)
-            for side, x in (("l", -0.055), ("r", 0.055)):
-                brow = solid(f"face_angular_brow_{side}", group, (x, -0.15, 0.06), (0.05, 0.01, 0.01), brow_mat, "face", hearth_face=shape)
-                brow.rotation_euler[1] = -0.35 if side == "l" else 0.35
+            nose = (0.011, 0.014, 0.055)
+            mouth = (0.038, 0.008)
+            solid("face_angular_jaw", group, (0, -0.05, -0.075), (1.15, 0.55, 0.6), skin, "face", lambda bm: uv_sphere(bm, 0.045, 12, 8), hearth_face=shape)
+            for side, x in (("l", -0.05), ("r", 0.05)):
+                brow = solid(f"face_angular_brow_{side}", group, (x, -0.166, 0.066), (0.052, 0.01, 0.01), brow_mat, "face", hearth_face=shape)
+                brow.rotation_euler[1] = -0.4 if side == "l" else 0.4
+        solid(
+            f"face_{shape}_nose",
+            group,
+            (0, -0.158, 0.012),
+            (1, 1, 1),
+            skin,
+            "face",
+            lambda bm, nose=nose: nose_mesh(bm, *nose),
+            hearth_face=shape,
+        )
+        solid(
+            f"face_{shape}_mouth",
+            group,
+            (0, -0.168, -0.048),
+            (1, 1, 1),
+            lip,
+            "face",
+            lambda bm, mouth=mouth: mouth_mesh(bm, *mouth),
+            hearth_face=shape,
+        )
+        solid(
+            f"face_{shape}_line",
+            group,
+            (0, -0.176, -0.05),
+            (mouth[0] * 0.72, 0.008, 0.005),
+            brow_mat,
+            "face",
+            hearth_face=shape,
+        )
         return group
 
     face("round")
@@ -684,14 +798,14 @@ def build_person() -> None:
     bangs = solid(
         "hair_waves_bangs",
         waves,
-        (0, -0.11, 0.105),
+        (0, -0.1, 0.145),
         (1, 1, 1),
         hair_mat,
         "hair",
         lambda bm: put_cone(bm, 0.09, 0.03, 0.04, (0, 0, 0), 14),
         hearth_hair="hair_waves",
     )
-    bangs.rotation_euler[0] = 0.9
+    bangs.rotation_euler[0] = 0.55
     cap = hair_mesh("hair_tie", lambda bm: hair_shell(bm, -0.02, True, 0.17))
     solid("hair_tie_bun", cap, (0, 0.05, 0.12), (1, 1, 1), hair_mat, "hair", lambda bm: uv_sphere(bm, 0.05, 14, 10), hearth_hair="hair_tie")
     solid("hair_tie_tail", cap, (0, 0.08, -0.02), (1, 1, 1), hair_mat, "hair", lambda bm: put_cone(bm, 0.03, 0.01, 0.22, (0, 0, 0), 10), hearth_hair="hair_tie")
