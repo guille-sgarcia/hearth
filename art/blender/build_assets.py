@@ -494,6 +494,10 @@ def sculpt_head(bm) -> None:
 def build_person() -> None:
     skin = material("Skin", "#e0a882", 0.46)
     hair_mat = material("Hair", "#3a2a24", 0.38)
+    hair_bob_mat = material("HairBob", "#1c1a1a", 0.92)
+    hair_bob_bsdf = hair_bob_mat.node_tree.nodes["Principled BSDF"]
+    if "Specular IOR Level" in hair_bob_bsdf.inputs:
+        hair_bob_bsdf.inputs["Specular IOR Level"].default_value = 0.12
     top = material("Top", "#c4533a", 0.62)
     bottom = material("Bottom", "#2c3a4e", 0.7)
     shoes_mat = material("Shoes", "#2a2420", 0.42)
@@ -804,17 +808,73 @@ def build_person() -> None:
         if bm.faces:
             bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.013)
 
-    def hair_mesh(name, builder):
+    def adele_hair(bm):
+        # Same crown and forehead line as the shared shell, grown longer over the ears
+        # and the nape, with a straight side part. One mesh. No cones.
+        bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=28, radius=0.162)
+        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
+
+        def hairline_z(x: float) -> float:
+            temple = min(1.0, abs(x) / 0.11)
+            return 0.1 - 0.028 * temple
+
+        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
+        if hidden:
+            bmesh.ops.delete(bm, geom=hidden, context="VERTS")
+        for v in bm.verts:
+            co = v.co
+            front = co.y < -0.02 and abs(co.x) < 0.12
+            if not front and co.z < 0.1:
+                weight = min(1.0, abs(co.x) * 3.2 + max(0.0, co.y) * 2.4)
+                co.z = max(-0.22, co.z - 0.26 * (0.4 + 0.6 * weight))
+            if co.y > 0.04 and co.z < 0.1:
+                co.z = max(-0.22, co.z - 0.06)
+            if front:
+                temple = min(1.0, abs(co.x) / 0.11)
+                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
+                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
+        if bm.verts:
+            bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.3, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        part_x = -0.04
+        half = 0.022
+        for plane_x in (part_x - half, part_x + half):
+            geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+            bmesh.ops.bisect_plane(
+                bm,
+                geom=geom,
+                plane_co=(plane_x, 0.0, 0.1),
+                plane_no=(1.0, 0.0, 0.0),
+                clear_inner=False,
+                clear_outer=False,
+            )
+        slot = []
+        for face in bm.faces:
+            center = face.calc_center_median()
+            if abs(center.x - part_x) < half and center.z > 0.05 and -0.02 < center.y < 0.12:
+                slot.append(face)
+        if slot:
+            bmesh.ops.delete(bm, geom=slot, context="FACES")
+        # Keep the front edge on the forehead so it does not stand out as a brim.
+        for v in bm.verts:
+            if v.co.y < -0.06 and v.co.z > 0.07 and abs(v.co.x) < 0.13:
+                target = -0.084 + (v.co.z - 0.1) * 0.35
+                if v.co.y < target:
+                    v.co.y = target
+        edge = [v for v in bm.verts if any(len(link.link_faces) < 2 for link in v.link_edges)]
+        if edge:
+            bmesh.ops.smooth_vert(bm, verts=edge, factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+    def hair_mesh(name, builder, mat):
         obj = new_mesh(name, builder)
-        assign(obj, hair_mat)
+        assign(obj, mat)
         mark(obj, "hair", hearth_hair=name)
         obj.parent = head
         return link(obj)
 
-    hair_mesh("hair_crop", lambda bm: hair_shape(bm, "crop"))
-    hair_mesh("hair_bob", lambda bm: hair_shape(bm, "bob"))
-    hair_mesh("hair_waves", lambda bm: hair_shape(bm, "waves"))
-    hair_mesh("hair_tie", lambda bm: hair_shape(bm, "tie"))
+    hair_mesh("hair_crop", lambda bm: hair_shape(bm, "crop"), hair_mat)
+    hair_mesh("hair_bob", adele_hair, hair_bob_mat)
+    hair_mesh("hair_waves", lambda bm: hair_shape(bm, "waves"), hair_mat)
+    hair_mesh("hair_tie", lambda bm: hair_shape(bm, "tie"), hair_mat)
 
     gem_mat = material("Plumbob", "#2fbf62", 0.22)
     gem_bsdf = gem_mat.node_tree.nodes["Principled BSDF"]
