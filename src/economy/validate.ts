@@ -142,4 +142,29 @@ export function validateEconomy(state: EconomyState): void {
       }
     }
   }
+
+  const stallIds = new Set<string>();
+  const stallPlaces = new Set<string>();
+  for (const stall of state.stalls) {
+    if (stallIds.has(stall.id)) bad(`duplicate stall ${stall.id}`);
+    stallIds.add(stall.id);
+    if (stallPlaces.has(stall.placeId)) bad(`two stalls share ${stall.placeId}`);
+    stallPlaces.add(stall.placeId);
+    const place = state.city.places.find((item) => item.id === stall.placeId);
+    if (!place || place.kind !== 'shop') bad(`stall ${stall.id} is not a shop in the city`);
+    if (!state.households.some((household) => household.id === stall.ownerHouseholdId)) {
+      bad(`stall ${stall.id} owner is not a household`);
+    }
+    if (!members.has(stall.clerkId)) bad(`stall ${stall.id} clerk is not in a household`);
+    const career = state.careers.find((item) => item.id === stall.careerId);
+    if (!career) bad(`stall ${stall.id} career is missing`);
+    if (stall.stepIndex < 0 || stall.stepIndex >= (career?.steps.length ?? 0)) {
+      bad(`stall ${stall.id} step is outside the career`);
+    }
+    if (!Number.isSafeInteger(stall.purse) || stall.purse < 0) bad(`stall ${stall.id} purse must be a non-negative integer`);
+    if (!Number.isSafeInteger(stall.workedSimSeconds) || stall.workedSimSeconds < 0) {
+      bad(`stall ${stall.id} worked time must be a non-negative integer`);
+    }
+    if (typeof stall.open !== 'boolean') bad(`stall ${stall.id} open flag must be boolean`);
+  }
 }

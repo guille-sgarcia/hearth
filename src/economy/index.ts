@@ -7,8 +7,10 @@
  * occupy. A missed bill, or a job that can no longer carry the lease, moves
  * the household to another residence in the same city. `openHomes` is where
  * they are allowed to live. `openActions` and `trySpend` are what money, the
- * job, and that rent still let them buy. Harbor stall prices are the city's
- * current hourly wage. This module never loads a separate lot.
+ * job, and that rent still let them buy. Harbor stall prices, and the
+ * Ellison stall's, are the city's current hourly wage. The Ellisons own that
+ * stall: it hires a keeper and pays the wage from takings. A purse that cannot
+ * cover payroll closes it. This module never loads a separate lot.
  */
 export {
   BRIAR_RENT,
@@ -24,13 +26,16 @@ export {
   ORCHARD_RENT,
   RENT_LOAD_LIMIT_PERCENT,
   SPEND_ACTIONS,
+  DEFAULT_STALLS,
   ellisonHousehold,
+  keelHousehold,
   leasesFor,
+  stallsFor,
 } from './catalog.ts';
 export { homeOf, householdOf, openHomes, releaseJob, rentBlocksPurchase, tryMoveHome, weeklyJobIncome } from './housing.ts';
 export { addEnvelopes, allocate, assertFunds, buildHousehold, drawMarks, envelopeSum } from './money.ts';
 export { distanceBetween, isInsidePlace, placeById } from './places.ts';
-export { cityHourlyWage, quotedPrice } from './prices.ts';
+export { cityHourlyWage, hourlyMarks, quotedPrice } from './prices.ts';
 export { blockReason, openActions, trySpend } from './spend.ts';
 export { advance, createEconomy } from './simulate.ts';
 export { DAY_SIM_SECONDS, HOUR_SIM_SECONDS, rentDueTimes, shiftSecondsInInterval, WEEK_SIM_SECONDS } from './time.ts';
@@ -58,5 +63,6 @@ export type {
   ResidenceLease,
   SpendAction,
   SpendRefusal,
+  Stall,
   SpendResult,
 } from './types.ts';

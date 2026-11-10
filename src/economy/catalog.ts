@@ -1,6 +1,6 @@
 import { buildHousehold } from './money.ts';
 import { HOUR_SIM_SECONDS } from './time.ts';
-import type { Career, City, Household, ResidenceLease, SpendAction } from './types.ts';
+import type { Career, City, Household, ResidenceLease, SpendAction, Stall } from './types.ts';
 
 export const DEFAULT_BUDGET_SHARES = { shelter: 50, provisions: 30, leisure: 20 } as const;
 
@@ -95,6 +95,14 @@ export const CINDER_REACH: City = {
       z: 60,
       radius: 8,
     },
+    {
+      id: 'ellison-stall',
+      name: 'Ellison stall',
+      kind: 'shop',
+      x: -320,
+      z: 40,
+      radius: 8,
+    },
   ],
 };
 
@@ -171,6 +179,21 @@ export const CAREERS: Career[] = [
       },
     ],
   },
+  {
+    id: 'stall-keeper',
+    name: 'Stall keeper',
+    shiftStartSeconds: 8 * HOUR_SIM_SECONDS,
+    shiftEndSeconds: 16 * HOUR_SIM_SECONDS,
+    steps: [
+      {
+        id: 'keeper',
+        title: 'Keeper',
+        marks: 3,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: null,
+      },
+    ],
+  },
 ];
 
 export const SPEND_ACTIONS: SpendAction[] = [
@@ -217,7 +240,7 @@ export const SPEND_ACTIONS: SpendAction[] = [
   {
     id: 'wharf-tea',
     label: 'Buy wharf tea',
-    cost: 4,
+    cost: 1,
     envelope: 'leisure',
     placeKind: 'shop',
     essential: false,
@@ -227,7 +250,7 @@ export const SPEND_ACTIONS: SpendAction[] = [
   {
     id: 'tide-glass',
     label: 'Buy a tide glass',
-    cost: 4,
+    cost: 1,
     envelope: 'leisure',
     placeKind: 'shop',
     essential: false,
@@ -253,10 +276,58 @@ export const SPEND_ACTIONS: SpendAction[] = [
     essential: false,
     homePlaceId: 'orchard-house',
   },
+  {
+    id: 'stall-broth',
+    label: 'Buy stall broth',
+    /** Listed cost is unused. The quote is one hour of the city wage. */
+    cost: 1,
+    envelope: 'provisions',
+    placeKind: 'shop',
+    essential: true,
+    shopPlaceId: 'ellison-stall',
+    wageHours: 1,
+  },
 ];
 
 export const ELLISON_STARTING_MARKS = 40;
 export const ELLISON_WEEKLY_RENT = CINDER_LANE_RENT;
+
+/** The Ellisons own this stall and pay Bram Keel from its takings. */
+export const DEFAULT_STALLS: Stall[] = [
+  {
+    id: 'ellison-stall',
+    placeId: 'ellison-stall',
+    ownerHouseholdId: 'ellison',
+    clerkId: 'bram-keel',
+    careerId: 'stall-keeper',
+    stepIndex: 0,
+    purse: 0,
+    open: true,
+    workedSimSeconds: 0,
+  },
+];
+
+/** Drop a stall whose owner or clerk is not in this set of households. */
+export function stallsFor(households: readonly Household[], stalls?: readonly Stall[]): Stall[] {
+  const next = structuredClone(stalls ?? DEFAULT_STALLS) as Stall[];
+  if (stalls) return next;
+  const owners = new Set(households.map((household) => household.id));
+  const members = new Set(households.flatMap((household) => household.memberIds));
+  return next.filter((stall) => owners.has(stall.ownerHouseholdId) && members.has(stall.clerkId));
+}
+
+/** Bram keeps the Ellison stall. The cot is free, so the job does not change their rent. */
+export function keelHousehold(): Household {
+  return buildHousehold({
+    id: 'keel',
+    residencePlaceId: 'wharf-cot',
+    memberIds: ['bram-keel'],
+    marks: 0,
+    weeklyRentMarks: 0,
+    budgetShares: DEFAULT_BUDGET_SHARES,
+    employments: [],
+  });
+}
 
 export function ellisonHousehold(): Household {
   return buildHousehold({

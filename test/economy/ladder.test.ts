@@ -5,6 +5,7 @@ import {
   advance,
   cityHourlyWage,
   createEconomy,
+  hourlyMarks,
   DAY_SIM_SECONDS,
   HIGH_GABLE_RENT,
   homeOf,
@@ -76,8 +77,10 @@ describe('harbor ladder and stall prices', () => {
     assert.ok(harbor && runner && clerk && officer && tea && glass && bread);
     const press = start.careers.find((item) => item.id === 'print-shop');
     const apprentice = press?.steps[0];
+    const keeper = start.careers.find((item) => item.id === 'stall-keeper')?.steps[0];
     const shiftHours = (harbor.shiftEndSeconds - harbor.shiftStartSeconds) / HOUR_SIM_SECONDS;
     assert.ok(apprentice);
+    assert.ok(keeper);
     assert.ok((runner.blocksToPromote ?? 0) > shiftHours * 7);
     assert.ok(clerk.marks > runner.marks);
     assert.ok(officer.marks > clerk.marks);
@@ -89,7 +92,10 @@ describe('harbor ladder and stall prices', () => {
     assert.equal(glass.shopPlaceId, 'harbor-stall');
 
     const openingWage = cityHourlyWage(start);
-    assert.equal(openingWage, Math.floor((runner.marks + apprentice.marks) / 2));
+    assert.equal(
+      openingWage,
+      Math.floor((hourlyMarks(runner) + hourlyMarks(apprentice) + hourlyMarks(keeper)) / 3),
+    );
     assert.equal(quotedPrice(start, tea), openingWage);
     assert.equal(quotedPrice(start, glass), openingWage);
     assert.notEqual(quotedPrice(start, tea), tea.cost);

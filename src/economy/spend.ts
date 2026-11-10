@@ -30,6 +30,10 @@ export function blockReason(
   if (!action) return 'unknown-action';
   if (action.homePlaceId !== undefined && household.residencePlaceId !== action.homePlaceId) return 'home';
   if (!locate(state, household, action, where)) return 'away';
+  if (action.shopPlaceId !== undefined) {
+    const stall = state.stalls.find((item) => item.placeId === action.shopPlaceId);
+    if (stall && !stall.open) return 'closed';
+  }
   if (action.minWeeklyIncome !== undefined && weeklyJobIncome(state, household) < action.minWeeklyIncome) return 'job';
   if (!action.essential && rentBlocksPurchase(state, household)) return 'rent';
   if (!action.essential && household.arrears > 0) return 'arrears';
@@ -64,11 +68,15 @@ export function trySpend(state: EconomyState, characterId: string, actionId: str
   };
   const nextHousehold: Household = { ...household, marks: household.marks - price, envelopes };
   assertFunds(nextHousehold);
+  const stalls = state.stalls.map((stall) =>
+    stall.placeId === place.id && stall.open ? { ...stall, purse: stall.purse + price } : stall,
+  );
 
   return {
     accepted: true,
     state: {
       ...state,
+      stalls,
       households: state.households.map((item) => (item.id === household.id ? nextHousehold : item)),
       ledger: state.ledger.concat({
         kind: 'spend',
