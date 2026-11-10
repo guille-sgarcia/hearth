@@ -622,16 +622,17 @@ def sculpt_shirt(bm, style: str) -> None:
     )
     for vert in bm.verts:
         ax = abs(vert.co.x)
-        # Drop the outer shoulder so the line from the neck is a slope, then round the tip.
-        slope = math.exp(-((vert.co.z - 0.31) / 0.06) ** 2)
-        if slope > 0.05 and ax > 0.09:
-            vert.co.z -= (ax - 0.06) * 0.28 * slope
-            over = ax - 0.185
-            if over > 0.0:
-                vert.co.x -= math.copysign(over * 0.55, vert.co.x)
-    # Flat shoulder caps. They cover the sleeve joint so the shoulder is a slope, not a point.
-    put_ellipsoid(bm, 0.100, 0.050, 0.020, (-0.162, -0.008, 0.248), 28, 16)
-    put_ellipsoid(bm, 0.100, 0.050, 0.020, (0.162, -0.008, 0.248), 28, 16)
+        side = ax / max(1e-4, math.hypot(vert.co.x, vert.co.y))
+        if side < 0.6 or vert.co.z < 0.18 or vert.co.z > 0.40:
+            continue
+        # 0 near the neck, 1 down at the arm. The shoulder widens as it drops.
+        t = max(0.0, min(1.0, (0.40 - vert.co.z) / 0.18))
+        t = t * t * (3.0 - 2.0 * t)
+        target = 0.08 + 0.17 * t
+        blend = (side - 0.6) / 0.4
+        new_ax = ax + (target - ax) * blend
+        vert.co.x = math.copysign(new_ax, vert.co.x)
+        vert.co.z -= max(0.0, new_ax - 0.10) * 0.16 * blend
     # A soft front volume so the side view is not the same tube as the front.
     put_ellipsoid(bm, 0.078, 0.032, 0.058, (0.0, -0.072, 0.22), 28, 18)
     if style == "tee":
@@ -891,12 +892,13 @@ def build_person() -> None:
                     hearth_clothes=style,
                 )
 
-    def cloth_limb(name, parent, length, r_top, r_bot, mat, style, bow=0.0, cap_scale=0.35):
+    def cloth_limb(name, parent, length, r_top, r_bot, mat, style, bow=0.0, cap_scale=0.05, sink=0.0):
         def build(bm, length=length, r_top=r_top, r_bot=r_bot, bow=bow, cap_scale=cap_scale):
             sculpt_limb(bm, length, r_top, r_bot, bow=bow, cap_scale=cap_scale, depth=0.9)
 
         mesh = new_mesh(name, build)
-        mesh.location = (0, 0, -length * 0.5)
+        # sink pulls the sleeve down into the shoulder so its top is hidden in the shirt.
+        mesh.location = (0, 0, -length * 0.5 - sink)
         assign(mesh, mat)
         mark(mesh, "clothes", hearth_clothes=style)
         mesh.parent = parent
@@ -916,7 +918,7 @@ def build_person() -> None:
             skin,
             bow=0.022,
             profile=((0.0, 0.028), (0.2, 0.034), (0.48, 0.040), (0.78, 0.044), (1.0, 0.040)),
-            cap_scale=0.45,
+            cap_scale=0.15,
         )
         fore = empty(f"fore_{side}", upper, (0, 0, -0.54), "bone")
         sign = 1 if side == "r" else -1
@@ -933,9 +935,9 @@ def build_person() -> None:
         hand.rotation_euler[2] = -0.55 * sign
         fuse(hand, 0.0009)
         densify(hand, 1)
-        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.18, 0.048, 0.040, top, "tee", bow=0.01, cap_scale=0.35)
-        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.36, 0.046, 0.032, top, "collar", bow=0.016, cap_scale=0.35)
-        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.36, 0.046, 0.032, top, "wrap", bow=0.016, cap_scale=0.35)
+        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.18, 0.046, 0.038, top, "tee", bow=0.01, cap_scale=0.05, sink=0.04)
+        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.36, 0.044, 0.032, top, "collar", bow=0.016, cap_scale=0.05, sink=0.045)
+        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.36, 0.044, 0.032, top, "wrap", bow=0.016, cap_scale=0.05, sink=0.045)
         return upper
 
     arm("l", -0.21)
