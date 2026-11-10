@@ -14,8 +14,9 @@ declare global {
   }
 }
 
-const app = document.querySelector("#app");
-if (!(app instanceof HTMLElement)) throw new Error("Missing #app");
+const appQuery = document.querySelector("#app");
+if (!(appQuery instanceof HTMLElement)) throw new Error("Missing #app");
+const app: HTMLElement = appQuery;
 
 const boot = document.createElement("div");
 boot.className = "boot";

@@ -1,6 +1,6 @@
 # Engine and stack
 
-TypeScript for the simulation. Three.js r170 (WebGL2) for the view. Vite for the dev server and the production bundle. Vitest for headless simulation tests and for a check that the exported glTF was written by Blender and is tagged as a placeholder.
+TypeScript for the simulation. Three.js r170 (WebGL2) for the view. Vite for the dev server and the production bundle. Vitest for headless simulation tests and for a check that the exported glTF was written by Blender.
 
 ## Why this, here
 
@@ -26,6 +26,6 @@ Sources:
 - `art/blender/furniture/furniture.blend`
 - `art/blender/city/cinder-lane.blend`
 
-`npm run assets` runs `art/blender/build_assets.py` in background Blender and exports glTF. The city file contains the placed neighborhood. The furniture file is the same builders as a library row, not a second mesh generator. Pieces in the city are copies from that script, not Blender links. That is a pipeline limit to fix when the meshes become real sculpts.
+`npm run assets` runs `art/blender/build_assets.py` in background Blender and exports glTF. The city file contains the placed neighborhood: Ash, Birch, Cedar, Maple, Willow, Moss, Orchard, and Cinder Green, on one street. The furniture file is the same builders as a library row. Pieces in the city are copies from that script, not Blender links. That is a pipeline limit to fix when the meshes are sculpted by hand.
 
 Blender is Z-up. The script places props with `(worldX, -worldZ, up)` so a Y-up glTF export keeps the sim's X/Z ground plane. Characters face Blender -Y, which becomes world +Z.

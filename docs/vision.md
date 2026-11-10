@@ -6,4 +6,4 @@ The fantasy is ordinary days that drift because people are hungry, tired, lonely
 
 Create-a-person, building, relationships, careers, and families all belong in that same world. This slice is the first connected piece: Cinder Lane, three homes, and Cinder Green. It is not a menu of isolated lots.
 
-The look is stylized and real-time, in the family of a life-sim camera: modeled people, rooms you can walk through, light that changes with the day, a camera that follows and looks around. It is not a diagram, and it is not a photograph. The current meshes are temporary Blender stand-ins. The HUD labels them that way, and every exported node carries `hearth_status=placeholder`.
+The look is stylized and real-time: modeled people, rooms you can walk through, light that changes with the day, a camera that follows and looks around. It is not a diagram, and it is not a photograph. The slice uses stylized Blender meshes (distinct clothes, hair, and faces, furnished rooms, roofs, windows, fences, yards, and a street of houses). They are still simple forms. The visual bar is not met until those forms are sculpted further.

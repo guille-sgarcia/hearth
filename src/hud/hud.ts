@@ -46,7 +46,6 @@ export function createHud(): Hud {
       <ul></ul>
     </aside>
     <p class="prompt"></p>
-    <p class="art-note">Art · Blender placeholders</p>
     <div class="journal">
       <button type="button" data-act="save">Save</button>
       <button type="button" data-act="load">Load</button>

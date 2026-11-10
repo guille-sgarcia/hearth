@@ -10,9 +10,9 @@ function glbJson(path: string): { asset?: { generator?: string }; nodes?: { name
 }
 
 describe("Blender art path", () => {
-  it("exports a labeled placeholder person and the continuous neighborhood", () => {
+  it("exports stylized Blender people and the continuous neighborhood", () => {
     const manifest = JSON.parse(readFileSync("art/manifest.json", "utf8")) as { status: string; files: string[] };
-    expect(manifest.status).toBe("placeholder");
+    expect(manifest.status).toBe("stylized");
     expect(manifest.files).toEqual(expect.arrayContaining([
       "art/blender/characters/person.blend",
       "art/blender/furniture/furniture.blend",
@@ -24,15 +24,27 @@ describe("Blender art path", () => {
     expect(person.asset?.generator ?? "").toMatch(/Blender/i);
     expect(city.asset?.generator ?? "").toMatch(/Blender/i);
     const personNames = (person.nodes ?? []).map((node) => node.name);
-    expect(personNames).toEqual(expect.arrayContaining(["placeholder_leg_l", "placeholder_head", "placeholder_hair_bob"]));
-    expect(person.nodes?.every((node) => node.extras?.hearth_status === "placeholder")).toBe(true);
+    expect(personNames).toEqual(expect.arrayContaining(["leg_l", "head", "hair_bob", "face_soft", "clothes_wrap", "eye_l"]));
+    expect(person.nodes?.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
+    expect(personNames.some((name) => name?.startsWith("placeholder_"))).toBe(false);
 
     const cityNodes = city.nodes ?? [];
     const chunks = cityNodes.filter((node) => node.extras?.hearth_kind === "chunk").map((node) => node.extras?.hearth_chunk);
-    expect(chunks).toEqual(expect.arrayContaining(["ash-house", "birch-house", "cedar-house", "cinder-green", "cinder-street"]));
+    expect(chunks).toEqual(expect.arrayContaining([
+      "ash-house",
+      "birch-house",
+      "cedar-house",
+      "maple-house",
+      "willow-house",
+      "moss-house",
+      "orchard-house",
+      "cinder-green",
+      "cinder-street",
+    ]));
     expect(cityNodes.some((node) => node.extras?.hearth_kind === "ground")).toBe(true);
     expect(cityNodes.some((node) => node.extras?.hearth_kind === "door" && node.extras?.hearth_structure === "ash-house")).toBe(true);
-    expect((city.meshes ?? []).length).toBeGreaterThan(40);
-    expect(cityNodes.every((node) => node.extras?.hearth_status === "placeholder")).toBe(true);
+    expect(cityNodes.some((node) => node.extras?.hearth_kind === "hedge")).toBe(true);
+    expect((city.meshes ?? []).length).toBeGreaterThan(80);
+    expect(cityNodes.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
   });
 });

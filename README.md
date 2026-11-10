@@ -1,6 +1,6 @@
 # Hearth
 
-An original life simulation. One continuous neighborhood, not a stack of lots. People, buildings, furniture, and the street are authored in Blender and loaded by the game. The meshes in this slice are labeled placeholders.
+An original life simulation. One continuous neighborhood, not a stack of lots. People, buildings, furniture, yards, and the street are stylized Blender models, exported and loaded by the game. They are not finished sculpts.
 
 ## Run
 
