@@ -461,11 +461,11 @@ def enable_gltf() -> None:
 # Head-local feature anchors. The skull mesh is scaled by SKULL_SCALE at the end,
 # and the skull object sits 0.02 above the head origin. Eyes are children of the head.
 SKULL_SCALE = 0.132
-EYE_X = 0.042
-EYE_Y = -0.078
-EYE_Z = 0.034
-EYE_RADIUS = 0.020
-EYE_RX, EYE_RY, EYE_RZ = 1.05, 0.38, 0.95
+EYE_X = 0.046
+EYE_Y = -0.076
+EYE_Z = 0.036
+EYE_RADIUS = 0.017
+EYE_RX, EYE_RY, EYE_RZ = 1.15, 0.4, 1.02
 BALL_Y = 0.0
 
 
@@ -491,103 +491,118 @@ def _gauss(x: float, z: float, sx: float, sz: float, ax: float, az: float) -> fl
     return math.exp(-(((x - sx) / ax) ** 2) - (((z - sz) / az) ** 2))
 
 
-def sculpt_head(bm) -> None:
-    """One continuous head. Nose, lips, lids, and brows are the same surface.
+def _densify(bm, cuts: int = 1) -> None:
+    bm.edges.ensure_lookup_table()
+    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=cuts, smooth=0.0, use_grid_fill=True)
+    bm.verts.ensure_lookup_table()
 
-    Eyes sit in a smooth orbit. The lids, brows, nose, and lips are displacements
-    of this one surface. Faces -Y.
+
+def sculpt_head(bm) -> None:
+    """One continuous head. Features are sculpted on the dense mesh so subdivision cannot melt them.
+
+    Faces -Y. Eyes are openings in this surface; the lids, brows, nose, and lips are the same skin.
     """
-    bmesh.ops.create_uvsphere(bm, u_segments=144, v_segments=108, radius=1.0)
+    bmesh.ops.create_uvsphere(bm, u_segments=72, v_segments=54, radius=1.0)
     for v in bm.verts:
         x, y, z = v.co.x, v.co.y, v.co.z
-        cheek = 0.78 + 0.22 * max(0.0, 1.0 - abs(z - 0.05) * 1.4)
-        x *= 0.9 * cheek
-        y *= 0.84
-        z = z * 1.15 - 0.04
+        cheek = 0.80 + 0.20 * max(0.0, 1.0 - abs(z - 0.02) * 1.2)
+        x *= 0.88 * cheek
+        y *= 0.80
+        z = z * 1.18 - 0.02
+        if z < -0.25:
+            t = min(1.0, (-0.25 - z) / 0.7)
+            x *= 1.0 - 0.34 * t * t
         if z < -0.55:
-            z = -0.55 + (z + 0.55) * 0.55
-            x *= 0.82
+            z = -0.55 + (z + 0.55) * 0.5
+            x *= 0.84
         v.co.x, v.co.y, v.co.z = x, y, z
+    _densify(bm, 1)
+    _densify(bm, 1)
 
-    # Feature anchors in this pre-scale space. Mesh local = these * SKULL_SCALE.
     socket_x = EYE_X / SKULL_SCALE
     socket_z = (EYE_Z - 0.02) / SKULL_SCALE
     for v in bm.verts:
         x, y, z = v.co.x, v.co.y, v.co.z
-        front = _clamp(-y * 1.15)
-        # Nose grows out of the brow and fades sideways into the cheeks.
-        bridge = _gauss(x, z, 0.0, socket_z - 0.02, 0.055, 0.15)
-        tip = _gauss(x, z, 0.0, socket_z - 0.18, 0.12, 0.09)
-        v.co.y -= (bridge * 0.12 + tip * 0.15) * front
-        for nx in (-0.08, 0.08):
-            ala = _gauss(x, z, nx, socket_z - 0.21, 0.085, 0.055)
-            v.co.y -= ala * 0.08 * front
+        front = _clamp(-y * 1.2)
+        bridge = _gauss(x, z, 0.0, socket_z - 0.04, 0.05, 0.16)
+        tip = _gauss(x, z, 0.0, socket_z - 0.20, 0.10, 0.08)
+        v.co.y -= (bridge * 0.14 + tip * 0.20) * front
+        for nx in (-0.085, 0.085):
+            ala = _gauss(x, z, nx, socket_z - 0.23, 0.07, 0.05)
+            v.co.y -= ala * 0.09 * front
         for nx in (-0.055, 0.055):
-            nostril = _gauss(x, z, nx, socket_z - 0.23, 0.032, 0.024)
-            v.co.y += nostril * 0.10 * front
-        philtrum = _gauss(x, z, 0.0, socket_z - 0.30, 0.035, 0.045)
-        v.co.y += philtrum * 0.035 * front
-        # Lips are ridges of this surface, fading to nothing at the cheeks.
-        upper = _gauss(x, z, 0.0, socket_z - 0.36, 0.155, 0.032)
-        cupid = _gauss(x, z, 0.0, socket_z - 0.34, 0.04, 0.018)
-        lower = _gauss(x, z, 0.0, socket_z - 0.45, 0.145, 0.038)
-        slit = _gauss(x, z, 0.0, socket_z - 0.405, 0.12, 0.012)
-        v.co.y -= (upper * 0.20 - cupid * 0.05 + lower * 0.26) * front
-        v.co.y += slit * 0.045 * front
-        chin = _gauss(x, z, 0.0, socket_z - 0.62, 0.14, 0.1)
-        v.co.y -= chin * 0.09 * front
+            pit = _gauss(x, z, nx, socket_z - 0.25, 0.028, 0.02)
+            v.co.y += pit * 0.14 * front
+        philtrum = _gauss(x, z, 0.0, socket_z - 0.32, 0.032, 0.05)
+        v.co.y += philtrum * 0.045 * front
+        upper = _gauss(x, z, 0.0, socket_z - 0.38, 0.18, 0.026)
+        cupid = _gauss(x, z, 0.0, socket_z - 0.36, 0.04, 0.014)
+        lower = _gauss(x, z, 0.0, socket_z - 0.435, 0.17, 0.030)
+        slit = _gauss(x, z, 0.0, socket_z - 0.408, 0.14, 0.008)
+        v.co.y -= (upper * 0.13 - cupid * 0.035 + lower * 0.16) * front
+        v.co.y += slit * 0.02 * front
+        # Tuck the mouth corners back into the cheek.
+        corner = _gauss(abs(x), z, 0.16, socket_z - 0.41, 0.04, 0.02)
+        v.co.y += corner * 0.06 * front
+        chin = _gauss(x, z, 0.0, socket_z - 0.62, 0.12, 0.09)
+        v.co.y -= chin * 0.10 * front
         for sx in (-socket_x, socket_x):
-            # Deep bowl, a forward rim that covers the ball, lids, and a brow ridge.
-            dx = (x - sx) / 0.175
-            dz = (z - socket_z) / 0.125
+            dx = (x - sx) / 0.16
+            dz = (z - socket_z) / 0.11
             radial = math.sqrt(dx * dx + dz * dz)
-            well = math.exp(-(radial * radial) / 0.42)
-            rim = math.exp(-((radial - 1.02) ** 2) / 0.10)
-            v.co.y += well * 0.34 * front
-            v.co.y -= rim * 0.13 * front
-            if dz > 0.0:
-                v.co.y -= rim * dz * 0.06 * front
-                v.co.z -= rim * 0.02 * front
-            brow = _gauss(x, z, sx, socket_z + 0.145, 0.11, 0.030)
-            v.co.y -= brow * 0.13 * front
-        for cx in (-0.42, 0.42):
-            apple = _gauss(x, z, cx, socket_z - 0.08, 0.18, 0.15)
-            v.co.y -= apple * 0.028 * front
-    bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.12, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+            well = math.exp(-(radial * radial) / 0.45)
+            rim = math.exp(-((radial - 1.0) ** 2) / 0.14)
+            lid = math.exp(-((radial - 0.45) ** 2) / 0.18) * _clamp(dz * 1.4)
+            v.co.y += well * 0.30 * front
+            v.co.y -= (rim * 0.06 + lid * 0.07) * front
+            v.co.z -= lid * 0.012 * front
+            brow = _gauss(x, z, sx, socket_z + 0.145, 0.09, 0.022)
+            v.co.y -= brow * 0.09 * front
+        for cx in (-0.40, 0.40):
+            apple = _gauss(x, z, cx, socket_z - 0.06, 0.16, 0.14)
+            v.co.y -= apple * 0.03 * front
+    bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.18, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bmesh.ops.scale(bm, vec=(SKULL_SCALE, SKULL_SCALE, SKULL_SCALE), verts=list(bm.verts))
     socket_local_z = EYE_Z - 0.02
 
     def tint(co: mathutils.Vector):
-        red, green, blue = 1.0, 0.975, 0.955
+        red, green, blue = 1.0, 0.97, 0.95
         for sx in (-EYE_X, EYE_X):
-            brow = _gauss(co.x, co.z, sx, socket_local_z + 0.018, 0.016, 0.0055)
-            red += (0.16 - red) * brow
-            green += (0.11 - green) * brow
-            blue += (0.09 - blue) * brow
-            socket = _gauss(co.x, co.z, sx, socket_local_z, 0.018, 0.012) * _clamp((-0.07 - co.y) * 8.0)
-            red -= 0.22 * socket
-            green -= 0.18 * socket
-            blue -= 0.14 * socket
-        lip = _gauss(co.x, co.z, 0.0, socket_local_z - 0.048, 0.020, 0.005)
-        lip += _gauss(co.x, co.z, 0.0, socket_local_z - 0.060, 0.019, 0.006)
+            along = (co.x - sx) / (0.006 if sx > 0 else -0.006)
+            arch = socket_local_z + 0.020 + 0.004 * max(0.0, 1.0 - (along * 0.15) ** 2)
+            brow = _gauss(co.x, co.z, sx, arch, 0.018, 0.0038)
+            red += (0.12 - red) * brow
+            green += (0.08 - green) * brow
+            blue += (0.07 - blue) * brow
+            # Lash line on the upper lid margin.
+            lash = _gauss(co.x, co.z, sx, socket_local_z + 0.006, 0.016, 0.0022)
+            red -= 0.55 * lash
+            green -= 0.5 * lash
+            blue -= 0.45 * lash
+            shade = _gauss(co.x, co.z, sx, socket_local_z, 0.016, 0.010)
+            red -= 0.16 * shade
+            green -= 0.13 * shade
+            blue -= 0.10 * shade
+        lip = _gauss(co.x, co.z, 0.0, socket_local_z - 0.050, 0.026, 0.005)
+        lip += _gauss(co.x, co.z, 0.0, socket_local_z - 0.058, 0.024, 0.006)
         lip = _clamp(lip)
-        red += (0.72 - red) * lip
-        green += (0.36 - green) * lip
-        blue += (0.34 - blue) * lip
-        slit = _gauss(co.x, co.z, 0.0, socket_local_z - 0.054, 0.016, 0.0022)
-        red -= 0.62 * slit
-        green -= 0.55 * slit
-        blue -= 0.50 * slit
+        red += (0.62 - red) * lip * 0.9
+        green += (0.30 - green) * lip * 0.9
+        blue += (0.28 - blue) * lip * 0.9
+        slit = _gauss(co.x, co.z, 0.0, socket_local_z - 0.054, 0.020, 0.0016)
+        red -= 0.7 * slit
+        green -= 0.62 * slit
+        blue -= 0.55 * slit
         for nx in (-0.007, 0.007):
-            nostril = _gauss(co.x, co.z, nx, socket_local_z - 0.032, 0.004, 0.0035)
-            red -= 0.5 * nostril
-            green -= 0.45 * nostril
-            blue -= 0.4 * nostril
-        for cx in (-0.05, 0.05):
-            blush = _gauss(co.x, co.z, cx, socket_local_z - 0.02, 0.022, 0.016)
-            red += 0.05 * blush
-            green -= 0.015 * blush
-        return (max(0.0, red), max(0.0, green), max(0.0, blue), 1.0)
+            pit = _gauss(co.x, co.z, nx, socket_local_z - 0.033, 0.0045, 0.0032)
+            red -= 0.62 * pit
+            green -= 0.55 * pit
+            blue -= 0.48 * pit
+        for cx in (-0.052, 0.052):
+            blush = _gauss(co.x, co.z, cx, socket_local_z - 0.018, 0.02, 0.014)
+            red += 0.06 * blush
+            green -= 0.02 * blush
+        return (_clamp(red), _clamp(green), _clamp(blue), 1.0)
 
     _paint(bm, tint)
 
@@ -702,7 +717,7 @@ def sculpt_lash(bm, outer: float) -> None:
 
 
 def sculpt_limbus(bm) -> None:
-    major, minor = 0.0112, 0.0013
+    major, minor = 0.0124, 0.0011
     around, tube = 22, 8
     rings = []
     for i in range(around):
@@ -1052,11 +1067,7 @@ def build_person() -> None:
     arm("r", 0.22)
 
     head = empty("head", torso, (0, 0, 0.52), "bone")
-    skull = solid("skull", head, (0, 0, 0.02), (1, 1, 1), skin, "body", sculpt_head)
-    face_div = skull.modifiers.new("FaceSubdiv", "SUBSURF")
-    face_div.levels = 2
-    face_div.render_levels = 2
-    face_div.quality = 3
+    solid("skull", head, (0, 0, 0.02), (1, 1, 1), skin, "body", sculpt_head)
     for side, x, sign in (("l", -0.108, -1.0), ("r", 0.108, 1.0)):
         solid(
             f"ear_{side}",
@@ -1084,16 +1095,15 @@ def build_person() -> None:
         iris = solid(
             f"iris_{side}",
             pivot,
-            (0, -0.009, 0),
-            (1.0, 0.35, 1.0),
+            (0, -0.007, 0),
+            (1.0, 0.28, 1.0),
             eye_mat,
             "face",
-            lambda bm: uv_sphere(bm, 0.011, 18, 12),
+            lambda bm: uv_sphere(bm, 0.010, 24, 16),
         )
         iris.scale = (1.0, 0.35, 1.0)
         solid(f"pupil_{side}", iris, (0, -0.010, 0), (1, 1, 1), pupil_mat, "face", lambda bm: uv_sphere(bm, 0.0044, 10, 8))
         solid(f"catch_{side}", iris, (0.0032, -0.012, 0.0034), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0016, 8, 6))
-        solid(f"limbus_{side}", pivot, (0, -0.018, 0), (1, 1, 1), limbus_mat, "face", sculpt_limbus)
         return pivot
 
     eye("l", -EYE_X)
