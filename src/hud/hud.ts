@@ -3,7 +3,7 @@ import { formatClock, phaseLabel, phaseOf } from "../sim/time";
 import { bondLabel, relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
-import { nearestWorkSite, siteContains, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
+import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
 
 export type Hud = {
   root: HTMLElement;
@@ -107,17 +107,14 @@ function promptFor(world: World, x: number, z: number): string {
   const player = world.agents.find((agent) => agent.role === "player");
   if (player?.action?.type === "shift") {
     const site = workSiteById(player.action.workplaceId);
-    if (site) return `On shift · ${site.name} · ${wageOf(site)} marks an hour`;
+    if (site) return `${site.verb} · ${site.name} · ${wageOf(site)} marks an hour`;
   }
   let best = WORK_REACH;
   let text = "";
   const site = nearestWorkSite(x, z, WORK_REACH);
   if (site) {
-    const distance = siteContains(site, x, z) ? 0 : Math.hypot(site.useX - x, site.useZ - z);
-    if (distance <= best) {
-      best = distance;
-      text = `E · Start shift · ${site.name}`;
-    }
+    best = Math.hypot(site.useX - x, site.useZ - z);
+    text = `E · ${site.verb} · ${site.name}`;
   }
   for (const object of world.objects) {
     const distance = Math.min(Math.hypot(object.x - x, object.z - z), Math.hypot(object.useX - x, object.useZ - z));

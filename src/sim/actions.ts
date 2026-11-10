@@ -5,7 +5,7 @@ import type { Agent, Followup, World } from "./types";
 import { shiftAffinity, willAcceptTalk } from "./relationships";
 import type { Intent } from "./decisions";
 import { accrueShift, beginShift } from "./shift";
-import { nearestWorkSite, siteContains, WORK_REACH, workSiteById } from "./workplaces";
+import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
 const WALK_SPEED = 1.65;
 
@@ -232,11 +232,8 @@ export function startPlayerUse(world: World): void {
   let best: { kind: "object"; id: string } | { kind: "agent"; id: string } | { kind: "shift"; id: string } | null = null;
   const site = nearestWorkSite(player.x, player.z, WORK_REACH);
   if (site) {
-    const distance = siteContains(site, player.x, player.z) ? 0 : Math.hypot(site.useX - player.x, site.useZ - player.z);
-    if (distance <= bestDist) {
-      bestDist = distance;
-      best = { kind: "shift", id: site.id };
-    }
+    bestDist = Math.hypot(site.useX - player.x, site.useZ - player.z);
+    best = { kind: "shift", id: site.id };
   }
   for (const object of world.objects) {
     const d = Math.hypot(object.useX - player.x, object.useZ - player.z);

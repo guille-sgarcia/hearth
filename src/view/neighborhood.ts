@@ -7,6 +7,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import type { World } from "../sim/types";
 import { insideClosedHouse } from "../sim/layout";
+import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
@@ -121,10 +122,15 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       if (id) chunks.set(id, obj);
     }
     if (kind === "light_socket") {
-      const bed = String(obj.userData.hearth_lamp ?? "") === "bed";
-      const light = bed ? new THREE.PointLight("#ffb060", 0, 3.6, 2) : new THREE.PointLight("#ffd2a8", 0, 14, 2);
+      const lampKind = String(obj.userData.hearth_lamp ?? "");
+      const light =
+        lampKind === "bed"
+          ? new THREE.PointLight("#ffb060", 0, 3.6, 2)
+          : lampKind === "work"
+            ? new THREE.PointLight("#ffe6c4", 2.4, 7.5, 2)
+            : new THREE.PointLight("#ffd2a8", 0, 14, 2);
       light.castShadow = false;
-      light.userData.hearth_lamp = bed ? "bed" : "";
+      light.userData.hearth_lamp = lampKind === "bed" || lampKind === "work" ? lampKind : "";
       obj.add(light);
       lamps.push(light);
     }
@@ -180,13 +186,20 @@ export function updateView(view: View, world: World, dt: number): void {
   }
 
   const player = world.agents.find((agent) => agent.role === "player");
-  const inside = player ? insideClosedHouse(player.x, player.z) : null;
+  const house = player ? insideClosedHouse(player.x, player.z) : null;
+  const shop = player && !house ? insideWorkplace(player.x, player.z) : null;
+  const insideId = house?.id ?? shop?.id ?? null;
   view.camera.camera.getWorldPosition(_cam);
 
   for (const wall of view.walls) {
     wall.visible = true;
-    if (!inside || wall.userData.hearth_structure !== inside.id || Number(wall.userData.hearth_exterior) !== 1) continue;
+    if (!insideId || wall.userData.hearth_structure !== insideId || Number(wall.userData.hearth_exterior) !== 1) continue;
     const facing = FACING[String(wall.userData.hearth_facing)] ?? FACING.n;
+    // The street wall of a workplace is the one between the station and the lane.
+    if (shop && String(wall.userData.hearth_facing) === "s") {
+      wall.visible = false;
+      continue;
+    }
     // Windowed wall pieces keep their vertices in place and their object
     // origin at the chunk, so the object position is not the wall.
     const center = wall.userData.hearth_center as THREE.Vector3 | undefined;
@@ -201,13 +214,13 @@ export function updateView(view: View, world: World, dt: number): void {
   }
   for (const roof of view.roofs) {
     const structure = String(roof.userData.hearth_structure ?? "");
-    roof.visible = !(inside && structure === inside.id);
+    roof.visible = !(insideId && structure === insideId);
   }
   for (const door of view.doors) {
     const structure = String(door.userData.hearth_structure ?? "");
     door.getWorldPosition(_pos);
     const open = world.agents.some((agent) => Math.hypot(agent.x - _pos.x, agent.z - _pos.z) < 2.3);
-    const hidden = Boolean(inside && structure === inside.id && _cam.z < _pos.z);
+    const hidden = Boolean(insideId && structure === insideId && _cam.z < _pos.z);
     door.visible = !hidden;
     const target = open && door.visible ? -1.15 : 0;
     door.rotation.y += (target - door.rotation.y) * Math.min(1, dt * 7);
@@ -227,7 +240,7 @@ export function updateView(view: View, world: World, dt: number): void {
   view.fill.intensity = 0.08 + (1 - dark) * 0.1;
   const lampPower = 0.6 + dark * 11;
   for (const lamp of view.lamps) {
-    lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lampPower;
+    lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lamp.userData.hearth_lamp === "work" ? 2.8 : lampPower;
   }
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
@@ -249,7 +262,7 @@ export function updateView(view: View, world: World, dt: number): void {
   if (player) {
     const rig = view.characters.get(player.id);
     const focus = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
-    const blocked = inside ? view.solids.filter((obj) => obj.userData.hearth_structure !== inside.id) : view.solids;
+    const blocked = insideId ? view.solids.filter((obj) => obj.userData.hearth_structure !== insideId) : view.solids;
     updateCamera(view.camera, focus, dt, blocked);
   }
 }
