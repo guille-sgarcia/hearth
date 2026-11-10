@@ -4,6 +4,13 @@
 const CONTENT_KINDS = new Set(['building', 'road', 'plaza'])
 const FORBIDDEN_LAYOUT_KEYS = ['lotScenes', 'lots', 'scenes']
 const FORBIDDEN_PROP_KEYS = ['lot', 'lotId', 'lotScene', 'scene', 'scenePath']
+const BLENDER_MESH = /^[a-z0-9-]+\.glb$/
+
+function assertBlenderMeshName(name, label) {
+  if (typeof name !== 'string' || !BLENDER_MESH.test(name)) {
+    throw new Error(`${label} must be a Blender .glb file name`)
+  }
+}
 
 export function assertStreamCity(layout) {
   if (!layout || typeof layout !== 'object') {
@@ -33,6 +40,7 @@ export function assertStreamCity(layout) {
   if (bounds.minCx > bounds.maxCx || bounds.minCz > bounds.maxCz) {
     throw new Error('bounds min must be less than or equal to max')
   }
+  assertBlenderMeshName(layout.groundMesh, 'groundMesh')
   if (layout.content != null && !Array.isArray(layout.content)) {
     throw new Error('content must be an array of streamed props')
   }
@@ -46,6 +54,7 @@ export function assertStreamCity(layout) {
     if (!CONTENT_KINDS.has(prop.kind)) {
       throw new Error(`content "${prop.id ?? '?'}" has unknown kind "${prop.kind}"`)
     }
+    assertBlenderMeshName(prop.mesh, `content "${prop.id ?? '?'}"`)
     for (const key of ['x', 'z', 'w', 'd']) {
       if (typeof prop[key] !== 'number' || !Number.isFinite(prop[key])) {
         throw new Error(`content "${prop.id ?? '?'}" needs a finite ${key}`)

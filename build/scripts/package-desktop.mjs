@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import esbuild from 'esbuild'
 import packager from '@electron/packager'
+import { assertBlenderExport } from '../runtime/blender-glb.mjs'
 import { assertStreamCity } from '../runtime/city-stream.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -28,10 +29,28 @@ function layoutPath() {
   return path.join(root, 'runtime', 'placeholder-layout.json')
 }
 
-function bundle(layoutFile) {
+function copyBlenderMeshes(layout) {
+  const source = path.join(root, 'assets', 'meshes')
+  const destination = path.join(root, 'renderer', 'meshes')
+  mkdirSync(destination, { recursive: true })
+  const names = [layout.groundMesh, ...layout.content.map((prop) => prop.mesh)]
+  const generators = new Set()
+  for (const name of names) {
+    const file = path.join(source, name)
+    if (!existsSync(file)) throw new Error(`Missing Blender mesh ${file}`)
+    const doc = assertBlenderExport(readFileSync(file), name, name.replace(/\.glb$/, ''))
+    generators.add(doc.asset.generator)
+    copyFileSync(file, path.join(destination, name))
+  }
+  return [...generators]
+}
+
+function bundle(layoutFile, layout) {
   const renderer = path.join(root, 'renderer')
   mkdirSync(renderer, { recursive: true })
   copyFileSync(path.join(root, 'runtime', 'index.html'), path.join(renderer, 'index.html'))
+  const generators = copyBlenderMeshes(layout)
+  console.log(`Blender meshes: ${generators.join('; ')}`)
   return esbuild.build({
     entryPoints: [path.join(root, 'runtime', 'main.mjs')],
     bundle: true,
@@ -101,7 +120,7 @@ const args = parseArgs(process.argv)
 const chosenLayout = layoutPath()
 const layout = assertStreamCity(JSON.parse(readFileSync(chosenLayout, 'utf8')))
 console.log(`Layout: ${chosenLayout} (placeholder=${Boolean(layout.placeholder)})`)
-await bundle(chosenLayout)
+await bundle(chosenLayout, layout)
 console.log('Bundled renderer to build/renderer')
 
 if (args.bundleOnly) process.exit(0)
@@ -124,7 +143,15 @@ const apps = await packager({
   asar: true,
   prune: true,
   appBundleId: 'com.hearth.desktop',
-  ignore: [/^\/node_modules($|\/)/, /^\/out($|\/)/, /^\/runtime($|\/)/, /^\/scripts($|\/)/, /^\/README\.md$/],
+  ignore: [
+    /^\/node_modules($|\/)/,
+    /^\/out($|\/)/,
+    /^\/runtime($|\/)/,
+    /^\/scripts($|\/)/,
+    /^\/assets($|\/)/,
+    /^\/blender($|\/)/,
+    /^\/README\.md$/,
+  ],
 })
 
 if (!apps || apps.length !== 1) throw new Error(`Expected one packaged app, got ${JSON.stringify(apps)}`)
