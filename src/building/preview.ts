@@ -21,12 +21,12 @@ const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 400);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 0.8;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 
-const sun = new THREE.DirectionalLight('#ffe2c2', 1.45);
+const sun = new THREE.DirectionalLight('#ffe2c2', 1.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.00015;
@@ -39,11 +39,11 @@ sun.shadow.camera.top = 40;
 sun.shadow.camera.bottom = -40;
 scene.add(sun);
 scene.add(sun.target);
-scene.add(new THREE.HemisphereLight('#c5d4ea', '#e4c8a4', 0.72));
-const fill = new THREE.DirectionalLight('#9eb4d4', 0.48);
+scene.add(new THREE.HemisphereLight('#c5d4ea', '#e4c8a4', 0.32));
+const fill = new THREE.DirectionalLight('#9eb4d4', 0.2);
 fill.position.set(-10, 7, 12);
 scene.add(fill);
-const bounce = new THREE.DirectionalLight('#f2c9a2', 0.22);
+const bounce = new THREE.DirectionalLight('#f2c9a2', 0.12);
 bounce.position.set(2, 1.4, -12);
 scene.add(bounce);
 
@@ -98,10 +98,10 @@ scene.add(tree(-8.2, 2.4));
 scene.add(tree(8.4, 3.2));
 scene.add(tree(-7.4, -6.2));
 
-const lamp = new THREE.PointLight('#ffd8b0', 14, 18, 1.6);
+const lamp = new THREE.PointLight('#ffd8b0', 2.4, 8, 1.6);
 lamp.position.set(0, 2.05, 0);
 scene.add(lamp);
-const readingLamp = new THREE.PointLight('#ffc98a', 6, 7, 2);
+const readingLamp = new THREE.PointLight('#ffc98a', 1.6, 4, 2);
 readingLamp.position.set(1.15, 1.45, 1.65);
 scene.add(readingLamp);
 
