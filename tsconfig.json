@@ -1,16 +1,17 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "Node16",
-    "moduleResolution": "Node16",
-    "lib": ["ES2022", "DOM"],
-    "allowImportingTsExtensions": true,
-    "noEmit": true,
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "strict": true,
-    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node"],
-    "rootDir": "."
+    "isolatedModules": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": ["vite/client", "node"]
   },
-  "include": ["src/building/**/*.ts", "test/building/**/*.ts", "scripts/**/*.ts"]
+  "include": ["src", "test"],
+  "exclude": ["src/economy", "src/building", "test/economy", "test/building"]
 }
