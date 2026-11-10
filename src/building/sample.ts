@@ -7,7 +7,7 @@ import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddStair, tryAddWall } f
 /**
  * The Ellison house on Cinder Lane, at the residence already on the city plane
  * (origin, within the 16 m place radius). Walls include a diagonal sunroom.
- * The yard fence is freeform and does not start another scene.
+ * A fenced side yard sits west of the cottage, with a gate, and does not start another scene.
  */
 const HEIGHT = 2.4;
 const THICK = 0.22;
@@ -61,7 +61,11 @@ export function sampleHousehold(): HouseholdModel {
     wall('bay-a', 4, -1, 6, 0),
     wall('bay-b', 6, 0, 4, 1),
     wall('partition', -4, 0, 4, 0),
-    wall('yard-fence', -7, -1, -5, 2, 1, 0.16),
+    wall('yard-fence', -7.5, -2.4, -5.7, -2.4, 1.05, 0.1),
+    wall('yard-south', -4.9, -2.4, -4.35, -2.4, 1.05, 0.1),
+    wall('yard-east', -4.35, -2.4, -4.35, 3.55, 1.05, 0.1),
+    wall('yard-north', -7.5, 3.55, -4.35, 3.55, 1.05, 0.1),
+    wall('yard-west', -7.5, -2.4, -7.5, 3.55, 1.05, 0.1),
   ];
   for (const item of walls) model = must(tryAddWall(model, item), item.id);
 

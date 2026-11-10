@@ -590,9 +590,44 @@ loadHousehold().catch((error: unknown) => {
   if (status) status.textContent = note;
 });
 
-const look = new THREE.Vector3(6.0, 1.55, 0.5);
-camera.position.set(5.6, 3.15, -18.2);
+camera.fov = 64;
+const look = new THREE.Vector3(0.15, 0.4, 1.15);
+camera.position.set(1.45, 1.95, -2.85);
 camera.lookAt(look);
+camera.updateProjectionMatrix();
+
+function revealInterior() {
+  const group = scene.getObjectByName('hearth-household');
+  if (!group) return;
+  const local = group.worldToLocal(camera.position.clone());
+  const close = local.y > 0.4 && local.y < 3.4 && local.x > -5.5 && local.x < 6.8 && local.z > -6 && local.z < 3.8;
+  const hideFront = close && local.z < -2.35;
+  const show = (name: string, visible: boolean) => {
+    const object = group.getObjectByName(name);
+    if (object) object.visible = visible;
+  };
+  show('Wall.south', !hideFront);
+  show('Door.front-door', !hideFront);
+  show('Window.front-window', !hideFront);
+  group.traverse((child) => {
+    if (child.name === 'Porch.front' || child.name.startsWith('Porch.front.')) child.visible = !hideFront;
+  });
+  show('Wall.partition', !close);
+  show('Door.hall-door', !close);
+  for (const roof of session.model.roofs) {
+    const hidden = close && (roof.id === 'main' || roof.id === 'bay');
+    show(`Roof.${roof.id}`, !hidden);
+    const shingle = group.getObjectByName(`Roof.${roof.id}.shingle`);
+    const slate = group.getObjectByName(`Roof.${roof.id}.slate`);
+    if (shingle) shingle.visible = !hidden && roof.covering !== 'slate';
+    if (slate) slate.visible = !hidden && roof.covering === 'slate';
+  }
+  const south = session.model.walls.find((wall) => wall.id === 'south');
+  const clapboard = group.getObjectByName('Wall.south.clapboard');
+  const stone = group.getObjectByName('Wall.south.stone');
+  if (clapboard) clapboard.visible = !hideFront && south?.exterior !== 'stone';
+  if (stone) stone.visible = !hideFront && south?.exterior === 'stone';
+}
 
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
@@ -633,6 +668,7 @@ function frame() {
   }
   sun.position.set(walker.position.x + 8, 16, walker.position.z - 14);
   sun.target.position.set(walker.position.x, 0, walker.position.z);
+  revealInterior();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

@@ -363,10 +363,39 @@ def build_stone_skin(wall, frame, openings, ashlar, mortar, ashlar_dark=None):
     return new_object(f"Wall.{wall['id']}.stone", bm, materials, recalc=False)
 
 
+def build_fence(wall, frame, paint, wood):
+    """Picket fence for a low yard wall. Not a shortened house wall."""
+    bm = bmesh.new()
+    length = frame['length']
+    height = float(wall['height'])
+    post = 0.075
+    stations = [0.0]
+    step = 1.4
+    cursor = step
+    while cursor < length - 0.35:
+        stations.append(cursor)
+        cursor += step
+    if length - stations[-1] > 0.2:
+        stations.append(length)
+    for along in stations:
+        add_wall_span(bm, wall, frame, max(0.0, along - post / 2), min(length, along + post / 2), 0.0, height + 0.08, post / 2, 1)
+    rail_h = 0.04
+    add_wall_span(bm, wall, frame, 0.0, length, height * 0.34, height * 0.34 + rail_h, 0.022, 0)
+    add_wall_span(bm, wall, frame, 0.0, length, height * 0.72, height * 0.72 + rail_h, 0.022, 0)
+    picket = 0.09
+    while picket < length - 0.06:
+        add_wall_span(bm, wall, frame, picket, picket + 0.034, 0.05, height - 0.01, 0.011, 0)
+        add_wall_span(bm, wall, frame, picket + 0.008, picket + 0.026, height - 0.01, height + 0.045, 0.008, 0)
+        picket += 0.105
+    return new_object(f"Wall.{wall['id']}", bm, [paint, wood], recalc=True)
+
+
 def build_wall(wall, openings, plaster, trim, siding=None, stone=None, rail=None, ashlar=None, mortar=None, shade=None, ashlar_dark=None):
     frame = wall_frame(wall)
     if frame is None:
         return None
+    if float(wall['height']) <= 1.2:
+        return build_fence(wall, frame, trim, stone if stone is not None else plaster)
     bm = bmesh.new()
     half = wall['thickness'] / 2
     mine = sorted((item for item in openings if item['wallId'] == wall['id']), key=lambda item: item['along'])
@@ -616,28 +645,39 @@ def add_local_box(bm, piece, center, size, material_index=0):
     add_prism(bm, corners, material_index)
 
 
+def add_soft_form(bm, piece, center, size, material_index):
+    existing = {face for face in bm.faces}
+    sphere = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=1.0)
+    for vert in sphere['verts']:
+        vert.co = local_to_city(
+            piece,
+            center[0] + vert.co.x * size[0],
+            center[1] + vert.co.z * size[2],
+            center[2] + vert.co.y * size[1],
+        )
+    for face in bm.faces:
+        if face not in existing:
+            face.material_index = material_index
+
+
 def build_bed(piece, occupied, wood, linen, duvet_mat, coat, skin):
     width = piece['footprint']['width']
     depth = piece['footprint']['depth']
     bm = bmesh.new()
-    add_local_box(bm, piece, (0, 0.16, 0), (width, 0.18, depth), 0)
-    for lx in (-width * 0.42, width * 0.42):
-        for lz in (-depth * 0.42, depth * 0.42):
-            add_local_box(bm, piece, (lx, 0.05, lz), (0.08, 0.1, 0.08), 0)
-    add_local_box(bm, piece, (0, 0.32, 0.02), (width - 0.12, 0.14, depth - 0.16), 1)
-    add_local_box(bm, piece, (0, 0.46, 0.16), (width - 0.22, 0.07, depth * 0.5), 2)
-    for side in (-0.28, 0.28):
-        add_local_box(bm, piece, (side, 0.46, -depth / 2 + 0.28), (0.42, 0.08, 0.26), 1)
-    # Arched headboard: a row of slabs.
-    segments = 8
-    head_z = -depth / 2 + 0.05
-    for index in range(segments):
-        t0 = -width / 2 + (width * index) / segments
-        t1 = -width / 2 + (width * (index + 1)) / segments
-        mid = (t0 + t1) / 2
-        arch = 0.16 * math.sin((index + 0.5) / segments * math.pi)
-        add_local_box(bm, piece, ((t0 + t1) / 2, 0.28 + arch / 2, head_z), (t1 - t0 + 0.01, 0.5 + arch, 0.07), 0)
-        del mid
+    for lx in (-width * 0.46, width * 0.46):
+        for lz, tall in ((-depth * 0.46, 0.92), (depth * 0.46, 0.42)):
+            add_local_box(bm, piece, (lx, tall / 2, lz), (0.07, tall, 0.07), 0)
+    add_local_box(bm, piece, (0, 0.22, 0), (width * 0.88, 0.08, 0.05), 0)
+    add_local_box(bm, piece, (0, 0.22, 0), (0.05, 0.08, depth * 0.84), 0)
+    add_local_box(bm, piece, (-width * 0.42, 0.22, 0), (0.05, 0.08, depth * 0.8), 0)
+    add_local_box(bm, piece, (width * 0.42, 0.22, 0), (0.05, 0.08, depth * 0.8), 0)
+    add_local_box(bm, piece, (0, 0.55, -depth * 0.46), (width * 0.78, 0.42, 0.05), 0)
+    add_local_box(bm, piece, (0, 0.36, depth * 0.46), (width * 0.72, 0.22, 0.05), 0)
+    add_local_box(bm, piece, (0, 0.34, 0.02), (width - 0.18, 0.14, depth - 0.18), 1)
+    add_local_box(bm, piece, (0, 0.44, depth * 0.08), (width - 0.26, 0.07, depth * 0.58), 2)
+    add_local_box(bm, piece, (0, 0.48, -depth * 0.16), (width - 0.3, 0.05, 0.14), 2)
+    add_soft_form(bm, piece, (-0.32, 0.48, -depth * 0.28), (0.28, 0.16, 0.08), 1)
+    add_soft_form(bm, piece, (0.32, 0.48, -depth * 0.28), (0.28, 0.16, 0.08), 1)
     bed = new_object(f"Bed.{piece['id']}", bm, [wood, linen, duvet_mat])
     sleeper_bm = bmesh.new()
     add_local_box(sleeper_bm, piece, (0, 0.52, 0.08), (0.42, 0.16, depth * 0.62), 0)
@@ -960,6 +1000,80 @@ def build_resident(skin, coat, hair, trousers, shoe):
     return torso
 
 
+def build_front_path(layout, mats):
+    """Pavers from the cottage steps to the lane. The stone house has no path."""
+    door = next((item for item in layout['openings'] if item['id'] == 'front-door'), None)
+    if door is None:
+        return None
+    wall = next(item for item in layout['walls'] if item['id'] == door['wallId'])
+    frame = wall_frame(wall)
+    if frame is None:
+        return None
+    ext = exterior_sign(wall, frame)
+    along = door['along'] + door['width'] / 2
+    origin = (
+        wall['a']['x'] + frame['ux'] * along,
+        wall['a']['z'] + frame['uz'] * along,
+    )
+    ux, uz = frame['ux'], frame['uz']
+    ox, oz = frame['nx'] * ext, frame['nz'] * ext
+    bm = bmesh.new()
+    row = 0
+    out = 2.22
+    while out < 4.85:
+        stagger = 0.16 if row % 2 else 0.0
+        cursor = -0.5 + stagger
+        while cursor < 0.48:
+            wide = 0.3
+            porch_box(
+                bm,
+                origin,
+                ux,
+                uz,
+                ox,
+                oz,
+                cursor,
+                min(0.52, cursor + wide),
+                out,
+                out + 0.26,
+                0.055,
+                0.1,
+                row % 3 == 0,
+            )
+            cursor += wide + 0.035
+        out += 0.32
+        row += 1
+    return new_object('Path.front', bm, [mats['ashlar'], mats['ashlar_dark']], recalc=True)
+
+
+def build_yard(layout, mats):
+    """A lawn inside the picket fence. Open at the gate, so it is not another room."""
+    fences = [wall for wall in layout['walls'] if str(wall['id']).startswith('yard')]
+    if len(fences) < 3:
+        return None
+    xs = [point['x'] for wall in fences for point in (wall['a'], wall['b'])]
+    zs = [point['z'] for wall in fences for point in (wall['a'], wall['b'])]
+    pad = 0.18
+    x0, x1 = min(xs) + pad, max(xs) - pad
+    z0, z1 = min(zs) + pad, max(zs) - pad
+    bm = bmesh.new()
+    add_prism(
+        bm,
+        [
+            city_to_blender(x0, z0, 0.012),
+            city_to_blender(x1, z0, 0.012),
+            city_to_blender(x1, z1, 0.012),
+            city_to_blender(x0, z1, 0.012),
+            city_to_blender(x0, z0, 0.028),
+            city_to_blender(x1, z0, 0.028),
+            city_to_blender(x1, z1, 0.028),
+            city_to_blender(x0, z1, 0.028),
+        ],
+        0,
+    )
+    return new_object('Yard.lawn', bm, [mats['lawn']], recalc=True)
+
+
 def build_layout(layout, mats):
     walls = {wall['id']: wall for wall in layout['walls']}
     for wall in layout['walls']:
@@ -991,7 +1105,7 @@ def build_layout(layout, mats):
         elif piece['kind'] == 'seat':
             build_seat(piece, mats['wood'], mats['linen'])
         elif piece['kind'] == 'table':
-            build_table(piece, mats['wood'])
+            build_table(piece, mats['wood'], mats['linen'], mats['ceramic'])
         elif piece['kind'] == 'food_storage':
             items = layout.get('storage', {}).get(piece['id'], {}).get('items', [])
             build_pantry(piece, items, mats['wood'], mats['counter'], mats['loaf'], mats['apple'])
@@ -1000,6 +1114,8 @@ def build_layout(layout, mats):
     for roof in layout.get('roofs', []):
         build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'])
     build_cottage_porch(layout, mats)
+    build_front_path(layout, mats)
+    build_yard(layout, mats)
 
 
 def export_named(path):
@@ -1074,6 +1190,8 @@ def main():
     hair = principled('Hair', (0.22, 0.14, 0.09), 0.7)
     trousers = principled('Trousers', (0.28, 0.33, 0.40), 0.8)
     shoe = principled('Shoe', (0.18, 0.14, 0.12), 0.6)
+    lawn = principled('Lawn', (0.36, 0.55, 0.26), 0.95)
+    ceramic = principled('Ceramic', (0.93, 0.91, 0.86), 0.32)
     tread = principled('Tread', (0.68, 0.49, 0.30), 0.5)
     knob = principled('Knob', (0.75, 0.62, 0.28), 0.28)
     knob.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = 0.85
@@ -1114,6 +1232,8 @@ def main():
         'shoe': shoe,
         'tread': tread,
         'knob': knob,
+        'lawn': lawn,
+        'ceramic': ceramic,
     }
     build_layout(layout, mats)
     export_named(os.path.join(out_dir, f"{layout['id']}.glb"))
@@ -1197,16 +1317,20 @@ def build_seat(piece, wood, linen):
     return new_object(f"Seat.{piece['id']}", bm, [wood, linen])
 
 
-def build_table(piece, wood):
+def build_table(piece, wood, linen, ceramic):
     width = piece['footprint']['width']
     depth = piece['footprint']['depth']
     bm = bmesh.new()
     add_local_box(bm, piece, (0, 0.74, 0), (width, 0.05, depth), 0)
-    add_local_box(bm, piece, (0, 0.68, 0), (width * 0.86, 0.05, depth * 0.78), 0)
+    add_local_box(bm, piece, (0, 0.68, 0), (width * 0.84, 0.06, depth * 0.72), 0)
+    add_local_box(bm, piece, (0, 0.32, 0), (width * 0.62, 0.035, 0.035), 0)
+    add_local_box(bm, piece, (0, 0.32, 0), (0.035, 0.035, depth * 0.5), 0)
     for lx in (-width * 0.38, width * 0.38):
         for lz in (-depth * 0.32, depth * 0.32):
-            add_local_box(bm, piece, (lx, 0.34, lz), (0.05, 0.66, 0.05), 0)
-    return new_object(f"Table.{piece['id']}", bm, [wood])
+            add_local_box(bm, piece, (lx, 0.36, lz), (0.055, 0.7, 0.055), 0)
+    add_local_box(bm, piece, (0, 0.775, 0), (width * 0.72, 0.012, depth * 0.42), 1)
+    add_soft_form(bm, piece, (width * 0.18, 0.84, 0), (0.11, 0.11, 0.06), 2)
+    return new_object(f"Table.{piece['id']}", bm, [wood, linen, ceramic])
 
 
 def export_unit_kits(out_dir, mats):
@@ -1308,6 +1432,8 @@ def export_unit_kits(out_dir, mats):
     table = build_table(
         {'id': 'kit', 'position': {'x': 0.0, 'z': 0.0}, 'rotation': 0.0, 'footprint': {'width': 1.1, 'depth': 0.7}},
         mats['wood'],
+        mats['linen'],
+        mats['ceramic'],
     )
     export_glb(os.path.join(out_dir, 'table.glb'), [table])
 
