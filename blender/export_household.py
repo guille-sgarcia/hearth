@@ -1362,7 +1362,51 @@ def build_stair(stair, tread, riser, rail):
         x = -run / 2 + td * index + td
         y = (index + 1) * th + 0.62
         add_local_box(bm, piece, (x, y, width * 0.46), (td * 1.02, 0.04, 0.04), 2)
+    add_landing(bm, piece, run, width, rise)
     return new_object(f"Stair.{stair['id']}", bm, [tread, riser, rail])
+
+
+def add_rail_run(bm, piece, x0, z0, x1, z1, y_base, rail):
+    length = math.hypot(x1 - x0, z1 - z0)
+    if length < 0.12:
+        return
+    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+    dx, dz = (x1 - x0) / length, (z1 - z0) / length
+    add_local_box(bm, piece, (mx, y_base + 0.9, mz), (abs(dx) * length + abs(dz) * 0.04, 0.04, abs(dz) * length + abs(dx) * 0.04), rail)
+    add_local_box(bm, piece, (mx, y_base + 0.45, mz), (abs(dx) * length + abs(dz) * 0.03, 0.03, abs(dz) * length + abs(dx) * 0.03), rail)
+
+
+def add_landing(bm, piece, run, width, rise):
+    """A second-floor platform at the top of the flight, with a rail around the open sides."""
+    x0 = run / 2 - 0.28
+    x1 = run / 2 + 0.48
+    z0 = -width / 2 - 0.9
+    z1 = width / 2 + 0.22
+    top = rise
+    for lx, lz in ((x1 - 0.05, z0 + 0.05), (x1 - 0.05, z1 - 0.05), (x0 + 0.06, z0 + 0.05)):
+        add_local_box(bm, piece, (lx, top / 2, lz), (0.08, top, 0.08), 2)
+    add_local_box(bm, piece, ((x0 + x1) / 2, top - 0.07, (z0 + z1) / 2), (x1 - x0, 0.1, z1 - z0), 1)
+    cursor = z0 + 0.05
+    while cursor < z1 - 0.04:
+        add_local_box(bm, piece, ((x0 + x1) / 2, top - 0.012, cursor), (x1 - x0 - 0.06, 0.024, 0.09), 0)
+        cursor += 0.115
+    posts = (
+        (x0, z0),
+        (x1, z0),
+        (x1, z1),
+        (x0, z1),
+        (x0, -width / 2),
+        (x0, width / 2),
+        ((x0 + x1) / 2, z0),
+        (x1, (z0 + z1) / 2),
+    )
+    for lx, lz in posts:
+        add_local_box(bm, piece, (lx, top + 0.46, lz), (0.06, 0.92, 0.06), 2)
+    add_rail_run(bm, piece, x0, z0, x1, z0, top, 2)
+    add_rail_run(bm, piece, x1, z0, x1, z1, top, 2)
+    add_rail_run(bm, piece, x1, z1, x0, z1, top, 2)
+    add_rail_run(bm, piece, x0, z1, x0, width / 2, top, 2)
+    add_rail_run(bm, piece, x0, -width / 2, x0, z0, top, 2)
 
 
 def build_seat(piece, wood, linen):

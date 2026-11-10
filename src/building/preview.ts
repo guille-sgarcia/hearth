@@ -593,9 +593,9 @@ loadHousehold().catch((error: unknown) => {
   if (status) status.textContent = note;
 });
 
-camera.fov = 64;
-const look = new THREE.Vector3(0.15, 0.4, 1.15);
-camera.position.set(1.45, 1.95, -2.85);
+camera.fov = 58;
+const look = new THREE.Vector3(2.4, 1.55, 1.2);
+camera.position.set(-0.15, 2.15, -3.15);
 camera.lookAt(look);
 camera.updateProjectionMatrix();
 
