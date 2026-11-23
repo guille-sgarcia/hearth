@@ -1,12 +1,8 @@
-"""Original high-poly chest for a Hearth character.
+"""Four continuous Hearth torsos: female and male, thin and thick.
 
-Blender Z-up. The figure faces -Y and stands with its root at the origin.
-This is an open torso: a waist ring for the hips, a chest, sloping
-shoulders, and a neck that stays open. No arms or head.
-
-The shape is a life-sim stylization — smooth volumes, a slim waist, rounded
-shoulders — authored here as a new mesh. It is not an EA asset and it does
-not copy a shipped character.
+Each mesh is one surface from the open neck through the chest, waist, and hips.
+Armholes and the hip base stay open. No arms, legs, head, or clothes.
+Blender Z-up, facing -Y. Original meshes, not an EA asset.
 
 Run:
   blender --background --python art/blender/characters/sculpt_chest.py -- --frame /path/chest.png
@@ -24,11 +20,7 @@ import mathutils
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 GLB_PATH = os.path.join(ROOT, "public", "models", "parts", "chest.glb")
-
-# Open ends in character space. The waist ring matches the hip yoke
-# (about 0.15 m across, just under z = 1). The neck stays open for a head.
-Z_WAIST = 0.970
-Z_TOP = 1.505
+ORDER = ("female_thin", "female_thick", "male_thin", "male_thick")
 
 
 def argv_after_dd() -> list[str]:
@@ -44,109 +36,188 @@ def hex_color(value: str) -> tuple[float, float, float, float]:
 
 def smoothstep(edge0: float, edge1: float, x: float) -> float:
     if edge0 == edge1:
-        return 0.0
+        return 1.0 if x >= edge1 else 0.0
     t = max(0.0, min(1.0, (x - edge0) / (edge1 - edge0)))
     return t * t * (3.0 - 2.0 * t)
 
 
-def bell(z: float, center: float, sigma: float) -> float:
-    u = (z - center) / sigma
-    return math.exp(-0.5 * u * u)
+def sample(keys: list[tuple[float, float]], z: float) -> float:
+    if z <= keys[0][0]:
+        return keys[0][1]
+    if z >= keys[-1][0]:
+        return keys[-1][1]
+    for i in range(len(keys) - 1):
+        z0, v0 = keys[i]
+        z1, v1 = keys[i + 1]
+        if z0 <= z <= z1:
+            t = smoothstep(z0, z1, z)
+            return v0 + (v1 - v0) * t
+    return keys[-1][1]
 
 
-def section(z: float) -> tuple[float, float, float]:
-    """Half-width, front Y, back Y. One shoulder bell and one chest curve."""
-    neck = smoothstep(1.34, 1.48, z)
-    rise = smoothstep(Z_WAIST, 1.16, z)
-    width = (0.130 + 0.014 * rise + 0.046 * bell(z, 1.292, 0.060)) * (1.0 - neck) + 0.048 * neck
-    front = (-0.084 - 0.006 * rise - 0.040 * bell(z, 1.178, 0.062)) * (1.0 - neck) + (-0.038) * neck
-    back = (0.078 + 0.010 * bell(z, 1.22, 0.16)) * (1.0 - neck) + 0.042 * neck
-    return width, front, back
+def profile(sex: str, build: str) -> dict[str, list[tuple[float, float]]]:
+    """Front-view half width, plus front and back depth. Hips flare under the waist."""
+    female = sex == "female"
+    thick = build == "thick"
+    widen = 1.12 if thick else 1.0
+    # Thick keeps a waist, but the pinch is milder.
+    waist = (0.128 if female else 0.142) * (1.18 if thick else 1.0)
+    hip = (0.172 if female else 0.152) * widen
+    shoulder = (0.178 if female else 0.205) * widen
+    bust = (0.148 if female else 0.162) * widen
+    return {
+        "width": [
+            (0.78, hip * 0.82),
+            (0.86, hip),
+            (0.98, waist),
+            (1.08, bust * 0.92),
+            (1.16, bust),
+            (1.23, bust * 0.90),
+            (1.305, shoulder),
+            (1.36, 0.078 * widen),
+            (1.44, 0.052 * (1.04 if thick else 1.0)),
+        ],
+        "front": [
+            (0.78, -0.072),
+            (0.90, -0.078),
+            (1.02, -0.074),
+            (1.16, -0.086 if female else -0.078),
+            (1.28, -0.064),
+            (1.44, -0.042),
+        ],
+        "back": [
+            (0.78, 0.085),
+            (0.90, 0.098 if female else 0.088),
+            (1.05, 0.078),
+            (1.20, 0.084),
+            (1.44, 0.046),
+        ],
+    }
 
 
-def build_chest(segments: int, rings: int) -> bpy.types.Object:
-    mesh = bpy.data.meshes.new("chest")
+def chest_push(sex: str, build: str, x: float, z: float, frontness: float) -> tuple[float, float]:
+    """Forward chest volume. Female is rounder; male is a wider, flatter pair of pecs."""
+    thick = 1.2 if build == "thick" else 1.0
+    if frontness < 0.35:
+        return 0.0, 0.0
+    if sex == "female":
+        lobe = math.exp(-(((abs(x) - 0.052) / 0.042) ** 2) - (((z - 1.16) / 0.055) ** 2))
+        valley = math.exp(-((x / 0.018) ** 2) - (((z - 1.16) / 0.05) ** 2))
+        forward = (0.034 * lobe - 0.012 * valley) * thick * frontness
+    else:
+        lobe = math.exp(-(((abs(x) - 0.068) / 0.055) ** 2) - (((z - 1.20) / 0.05) ** 2))
+        forward = 0.022 * lobe * thick * frontness
+    outward = math.copysign(forward * 0.35, x) if x else 0.0
+    return forward, outward
+
+
+def build_torso(name: str, sex: str, build: str, segments: int, rings: int) -> bpy.types.Object:
+    mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
-    z0, z1 = Z_WAIST, Z_TOP
+    keys = profile(sex, build)
+    z0, z1 = keys["width"][0][0], keys["width"][-1][0]
     rows: list[list[bmesh.types.BMVert]] = []
     for i in range(rings):
-        t = i / (rings - 1)
-        z = z0 + (z1 - z0) * t
-        half_w, front, back = section(z)
+        z = z0 + (z1 - z0) * i / (rings - 1)
+        half_w = sample(keys["width"], z)
+        front = sample(keys["front"], z)
+        back = sample(keys["back"], z)
         center_y = (front + back) * 0.5
-        ry_front = center_y - front
-        ry_back = back - center_y
-        # A shallow pair of volumes on the front. Wide enough that they
-        # stay part of the chest instead of two lumps.
-        chest = bell(z, 1.188, 0.058)
+        span = max(1e-4, back - front)
         row = []
         for j in range(segments):
             angle = j / segments * math.tau
-            s = math.sin(angle)
+            s = math.sin(angle)  # +1 is the front (-Y)
             blend = smoothstep(-1.0, 1.0, s)
-            ry = ry_back + (ry_front - ry_back) * blend
+            ry = (back - center_y) + ((center_y - front) - (back - center_y)) * blend
             x = math.cos(angle) * half_w
             y = center_y - s * ry
-            if s > 0.15:
-                lobe = math.exp(-(((abs(x) - 0.058) / 0.075) ** 2))
-                valley = math.exp(-((x / 0.032) ** 2))
-                y -= 0.016 * chest * lobe * s
-                y += 0.008 * chest * valley * s
+            frontness = max(0.0, min(1.0, (back - y) / span))
+            forward, outward = chest_push(sex, build, x, z, frontness)
+            y -= forward
+            x += outward
+            # Clavicle: a low ridge, not a separate piece.
+            if frontness > 0.55 and 1.30 < z < 1.39:
+                ridge = math.exp(-(((abs(x) - 0.07) / 0.045) ** 2) - (((z - 1.345) / 0.018) ** 2))
+                y -= 0.008 * ridge * frontness
             row.append(bm.verts.new((x, y, z)))
         rows.append(row)
-
     for i in range(rings - 1):
         for j in range(segments):
             j2 = (j + 1) % segments
             bm.faces.new((rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j]))
+    open_armholes(bm, 0.155 if sex == "female" else 0.175)
     uv_layer = bm.loops.layers.uv.new("UVMap")
     for face in bm.faces:
         for loop in face.loops:
             co = loop.vert.co
             angle = math.atan2(-co.y, co.x)
             loop[uv_layer].uv = ((angle + math.pi) / math.tau, (co.z - z0) / (z1 - z0))
-
     bm.normal_update()
-    front = min(bm.verts, key=lambda vert: vert.co.y)
-    if front.normal.y > 0.0:
+    front_vert = min(bm.verts, key=lambda vert: vert.co.y)
+    if front_vert.normal.y > 0.0:
         bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
-        bm.normal_update()
-
     bm.to_mesh(mesh)
     bm.free()
     for poly in mesh.polygons:
         poly.use_smooth = True
-    obj = bpy.data.objects.new("chest", mesh)
-    bpy.context.scene.collection.objects.link(obj)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj["hearth_status"] = "stylized"
+    obj["hearth_kind"] = "body"
+    obj["hearth_part"] = "torso"
+    obj["hearth_sex"] = sex
+    obj["hearth_build"] = build
+    obj["hearth_faces"] = "-Y"
+    obj["hearth_note"] = (
+        "One continuous torso: chest, waist, and hips. Open neck, armholes, and hip base. "
+        "Original mesh, not an EA asset."
+    )
     return obj
 
 
-def skin_material(clay: bool, subsurface: bool) -> bpy.types.Material:
+def open_armholes(bm: bmesh.types.BMesh, reach: float) -> None:
+    """Open the side under each shoulder. The shoulder slope stays on this same surface."""
+    doomed = []
+    for face in bm.faces:
+        center = face.calc_center_median()
+        if not 1.18 < center.z < 1.30:
+            continue
+        for side in (-1.0, 1.0):
+            dx = (center.x - side * reach) / 0.05
+            dy = center.y / 0.04
+            dz = (center.z - 1.25) / 0.048
+            if dx * dx + dy * dy + dz * dz < 1.0 and center.x * side > 0.08:
+                doomed.append(face)
+                break
+    if doomed:
+        bmesh.ops.delete(bm, geom=doomed, context="FACES")
+
+
+def skin_material() -> bpy.types.Material:
     mat = bpy.data.materials.new("Skin")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    if clay:
-        bsdf.inputs["Base Color"].default_value = (0.55, 0.54, 0.53, 1.0)
-        bsdf.inputs["Roughness"].default_value = 0.62
-    else:
-        bsdf.inputs["Base Color"].default_value = hex_color("#e0a882")
-        bsdf.inputs["Roughness"].default_value = 0.46
-        if "Specular IOR Level" in bsdf.inputs:
-            bsdf.inputs["Specular IOR Level"].default_value = 0.28
-        if subsurface and "Subsurface Weight" in bsdf.inputs:
-            bsdf.inputs["Subsurface Weight"].default_value = 0.16
-            bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.42, 0.28)
-            bsdf.inputs["Subsurface Scale"].default_value = 0.007
+    bsdf.inputs["Base Color"].default_value = hex_color("#e4b89a")
+    bsdf.inputs["Roughness"].default_value = 0.5
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.3
     mat["hearth_status"] = "stylized"
     return mat
 
 
-def realize(obj: bpy.types.Object) -> None:
+def subdivide(obj: bpy.types.Object, levels: int) -> None:
+    if levels <= 0:
+        return
+    obj.data.use_auto_smooth = True
+    obj.data.auto_smooth_angle = math.radians(70.0)
+    mod = obj.modifiers.new("Subsurf", "SUBSURF")
+    mod.levels = levels
+    mod.render_levels = levels
+    mod.boundary_smooth = "ALL"
     bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    evaluated = obj.evaluated_get(depsgraph)
-    baked = bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph)
+    baked = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph), depsgraph=depsgraph)
     old = obj.data
     obj.modifiers.clear()
     obj.data = baked
@@ -154,36 +225,6 @@ def realize(obj: bpy.types.Object) -> None:
         bpy.data.meshes.remove(old)
     for poly in obj.data.polygons:
         poly.use_smooth = True
-    obj.data.use_auto_smooth = True
-    obj.data.auto_smooth_angle = math.radians(75.0)
-
-
-def subdivide(obj: bpy.types.Object, levels: int) -> None:
-    obj.data.use_auto_smooth = True
-    obj.data.auto_smooth_angle = math.radians(75.0)
-    mod = obj.modifiers.new("Subsurf", "SUBSURF")
-    mod.levels = levels
-    mod.render_levels = levels
-    mod.boundary_smooth = "ALL"
-    weighted = obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
-    weighted.keep_sharp = False
-    weighted.weight = 50
-    realize(obj)
-
-
-def mark(obj: bpy.types.Object) -> None:
-    obj.data.name = "chest"
-    obj["hearth_status"] = "stylized"
-    obj["hearth_kind"] = "body"
-    obj["hearth_part"] = "chest"
-    obj["hearth_space"] = "character"
-    obj["hearth_faces"] = "-Y"
-    obj["hearth_waist_z"] = Z_WAIST
-    obj["hearth_neck_z"] = Z_TOP
-    obj["hearth_note"] = (
-        "Original open torso. Waist ring meets the hips, neck stays open, "
-        "shoulders are one smooth slope. Not an EA asset."
-    )
 
 
 def aim(obj: bpy.types.Object, look: mathutils.Vector, eye: mathutils.Vector) -> None:
@@ -191,85 +232,64 @@ def aim(obj: bpy.types.Object, look: mathutils.Vector, eye: mathutils.Vector) ->
     obj.rotation_euler = (look - eye).to_track_quat("-Z", "Y").to_euler()
 
 
-def studio(clay: bool) -> None:
+def studio(objs: list[bpy.types.Object]) -> None:
     scene = bpy.context.scene
     world = bpy.data.worlds.new("Studio")
     scene.world = world
     world.use_nodes = True
-    background = world.node_tree.nodes["Background"]
-    if clay:
-        background.inputs["Color"].default_value = (0.93, 0.92, 0.90, 1.0)
-        background.inputs["Strength"].default_value = 0.22
-    else:
-        background.inputs["Color"].default_value = (0.985, 0.982, 0.975, 1.0)
-        background.inputs["Strength"].default_value = 0.28
-
-    look = mathutils.Vector((0.0, -0.05, 1.22))
+    bg = world.node_tree.nodes["Background"]
+    bg.inputs["Color"].default_value = (0.94, 0.93, 0.92, 1.0)
+    bg.inputs["Strength"].default_value = 0.4
+    look = mathutils.Vector((0.0, 0.0, 1.12))
     key = bpy.data.lights.new("key", "AREA")
-    key.energy = 22 if clay else 48
-    key.size = 0.65
-    key.color = (1.0, 0.96, 0.92)
+    key.energy = 160
+    key.size = 1.6
+    key.color = (1.0, 0.97, 0.94)
     key_obj = bpy.data.objects.new("key", key)
-    bpy.context.scene.collection.objects.link(key_obj)
-    aim(key_obj, look, look + mathutils.Vector((0.75, -0.7, 0.55)))
-
+    bpy.context.collection.objects.link(key_obj)
+    aim(key_obj, look, look + mathutils.Vector((-0.9, -2.6, 1.4)))
     fill = bpy.data.lights.new("fill", "AREA")
-    fill.energy = 16
-    fill.size = 1.2
-    fill.color = (0.90, 0.94, 1.0)
+    fill.energy = 80
+    fill.size = 2.2
     fill_obj = bpy.data.objects.new("fill", fill)
-    bpy.context.scene.collection.objects.link(fill_obj)
-    aim(fill_obj, look, look + mathutils.Vector((-0.95, -0.55, 0.15)))
-
-    rim = bpy.data.lights.new("rim", "AREA")
-    rim.energy = 16
-    rim.size = 0.35
-    rim.color = (1.0, 0.97, 0.93)
-    rim_obj = bpy.data.objects.new("rim", rim)
-    bpy.context.scene.collection.objects.link(rim_obj)
-    aim(rim_obj, look, look + mathutils.Vector((-0.25, 0.9, 0.35)))
-
+    bpy.context.collection.objects.link(fill_obj)
+    aim(fill_obj, look, look + mathutils.Vector((1.4, -2.4, 0.5)))
     floor_mesh = bpy.data.meshes.new("floor")
-    floor_bm = bmesh.new()
-    bmesh.ops.create_grid(floor_bm, x_segments=1, y_segments=1, size=2.4)
-    floor_bm.to_mesh(floor_mesh)
-    floor_bm.free()
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=6.0)
+    bm.to_mesh(floor_mesh)
+    bm.free()
     floor = bpy.data.objects.new("floor", floor_mesh)
-    floor.location = (0.0, 0.0, 0.90)
-    floor_mat = bpy.data.materials.new("Floor")
-    floor_mat.use_nodes = True
-    floor_bsdf = floor_mat.node_tree.nodes["Principled BSDF"]
-    floor_bsdf.inputs["Base Color"].default_value = (0.965, 0.958, 0.948, 1.0)
-    floor_bsdf.inputs["Roughness"].default_value = 0.92
-    floor.data.materials.append(floor_mat)
-    bpy.context.scene.collection.objects.link(floor)
+    floor.location = (0.0, 0.0, 0.70)
+    mat = bpy.data.materials.new("Floor")
+    mat.use_nodes = True
+    mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.965, 0.96, 0.95, 1.0)
+    mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.92
+    floor.data.materials.append(mat)
+    bpy.context.collection.objects.link(floor)
+    for obj in objs:
+        curve = bpy.data.curves.new(obj.name + "_label", "FONT")
+        curve.body = obj.name.replace("_", " ")
+        curve.size = 0.04
+        curve.align_x = "CENTER"
+        label = bpy.data.objects.new(obj.name + "_label", curve)
+        label.location = (obj.location.x, -0.22, 0.72)
+        label.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        bpy.context.collection.objects.link(label)
 
 
-def frame_camera(obj: bpy.types.Object, view: str) -> None:
+def frame_front(objs: list[bpy.types.Object]) -> None:
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("camera")
-    cam_data.lens = 85
+    cam_data.lens = 50
     cam_data.sensor_width = 36
     cam = bpy.data.objects.new("camera", cam_data)
-    bpy.context.scene.collection.objects.link(cam)
+    bpy.context.collection.objects.link(cam)
     scene.camera = cam
-    xs = [vertex.co.x for vertex in obj.data.vertices]
-    ys = [vertex.co.y for vertex in obj.data.vertices]
-    zs = [vertex.co.z for vertex in obj.data.vertices]
-    height = max(zs) - min(zs)
-    width = max(xs) - min(xs)
-    look = mathutils.Vector((0.0, (min(ys) + max(ys)) * 0.5 - 0.01, (min(zs) + max(zs)) * 0.5))
-    if view == "side":
-        direction = mathutils.Vector((1.0, -0.16, 0.02))
-    elif view == "front":
-        direction = mathutils.Vector((0.0, -1.0, 0.04))
-    else:
-        direction = mathutils.Vector((0.62, -0.95, 0.04))
-    direction.normalize()
-    span = max(height, width * (1.15 if view != "side" else 0.85))
-    fov = 2.0 * math.atan((cam_data.sensor_width * 0.66) / (2.0 * cam_data.lens))
-    distance = (span * 0.44) / math.tan(fov * 0.5)
-    aim(cam, look, look + direction * distance)
+    bpy.context.view_layer.update()
+    center = mathutils.Vector((0.0, 0.0, 1.12))
+    # Wide enough for four torsos spaced across the frame.
+    aim(cam, center, mathutils.Vector((0.0, -4.35, 1.12)))
 
 
 def render(path: str, samples: int, width: int, height: int) -> None:
@@ -278,37 +298,31 @@ def render(path: str, samples: int, width: int, height: int) -> None:
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.025
+    scene.cycles.adaptive_threshold = 0.03
     scene.cycles.use_denoising = True
     scene.cycles.denoiser = "OPENIMAGEDENOISE"
-    scene.cycles.max_bounces = 4
-    scene.cycles.diffuse_bounces = 2
-    scene.cycles.glossy_bounces = 2
-    scene.cycles.transmission_bounces = 1
-    scene.cycles.volume_bounces = 0
-    scene.cycles.sample_clamp_indirect = 3.0
+    scene.cycles.max_bounces = 3
     scene.render.resolution_x = width
     scene.render.resolution_y = height
-    scene.render.resolution_percentage = 100
-    scene.render.film_transparent = False
     scene.render.filepath = path
     scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGB"
     try:
         scene.view_settings.view_transform = "AgX"
         scene.view_settings.look = "AgX - Base Contrast"
-        scene.view_settings.exposure = -0.35 if samples <= 32 else -0.12
+        scene.view_settings.exposure = -0.15
     except TypeError:
         scene.view_settings.view_transform = "Filmic"
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.render.render(write_still=True)
 
 
-def export_glb(obj: bpy.types.Object, path: str) -> None:
+def export_glb(objs: list[bpy.types.Object], path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
+    for obj in objs:
+        obj.location = (0.0, 0.0, 0.0)
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.gltf(
         filepath=path,
         export_format="GLB",
@@ -317,71 +331,41 @@ def export_glb(obj: bpy.types.Object, path: str) -> None:
         export_extras=True,
         export_yup=True,
         export_materials="EXPORT",
-        export_image_format="AUTO",
-        export_texcoords=True,
-        export_normals=True,
-    )
-
-
-def report(obj: bpy.types.Object) -> None:
-    mesh = obj.data
-    xs = [vertex.co.x for vertex in mesh.vertices]
-    ys = [vertex.co.y for vertex in mesh.vertices]
-    zs = [vertex.co.z for vertex in mesh.vertices]
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-    boundary = sum(1 for edge in bm.edges if edge.is_boundary)
-    bm.free()
-    print(
-        "CHEST_STATS",
-        f"verts={len(mesh.vertices)}",
-        f"faces={len(mesh.polygons)}",
-        f"boundary={boundary}",
-        f"x={min(xs):.3f},{max(xs):.3f}",
-        f"y={min(ys):.3f},{max(ys):.3f}",
-        f"z={min(zs):.3f},{max(zs):.3f}",
     )
 
 
 def main() -> None:
     args = argv_after_dd()
     preview = "--preview" in args
-    clay = "--clay" in args or preview
-    view = "side" if "--side" in args else "front" if "--front" in args else "threequarter"
-    frame = None
-    if "--frame" in args:
-        frame = args[args.index("--frame") + 1]
-
+    frame = args[args.index("--frame") + 1] if "--frame" in args else None
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.unit_settings.system = "METRIC"
-    scene.unit_settings.scale_length = 1.0
+    bpy.context.scene.unit_settings.system = "METRIC"
     import addon_utils
 
     addon_utils.enable("io_scene_gltf2")
-
-    levels = 1 if preview else 2
-    segments = 96 if preview else 128
-    rings = 72 if preview else 128
-    obj = build_chest(segments, rings)
-    subdivide(obj, levels)
-    mark(obj)
-    obj.data.materials.append(skin_material(clay=clay, subsurface=not preview))
-    report(obj)
-
+    segments = 64 if preview else 96
+    rings = 48 if preview else 80
+    levels = 0 if preview else 2
+    skin = skin_material()
+    torsos = []
+    for name in ORDER:
+        sex, build = name.split("_")
+        obj = build_torso(name, sex, build, segments, rings)
+        subdivide(obj, levels)
+        obj.data.materials.append(skin)
+        torsos.append(obj)
+        print(name, "verts", len(obj.data.vertices))
+    spacing = 0.78
+    start = -spacing * (len(torsos) - 1) / 2.0
+    for index, obj in enumerate(torsos):
+        obj.location.x = start + index * spacing
     if frame:
-        studio(clay=clay)
-        frame_camera(obj, view)
-        render(
-            frame,
-            samples=24 if preview else 72,
-            width=900 if preview else 1400,
-            height=1100 if preview else 1600,
-        )
+        studio(torsos)
+        frame_front(torsos)
+        render(frame, 18 if preview else 48, 1500 if preview else 1800, 860 if preview else 980)
         print("CHEST_FRAME", frame)
-
     if not preview:
-        export_glb(obj, GLB_PATH)
+        export_glb(torsos, GLB_PATH)
         print("CHEST_GLB", GLB_PATH)
 
 
