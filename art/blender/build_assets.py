@@ -560,8 +560,41 @@ def sculpt_head(bm) -> None:
 
 
 def sculpt_torso(bm) -> None:
-    """Skin under the neckline only. The shirt carries the torso silhouette."""
-    put_ellipsoid(bm, 0.09, 0.07, 0.07, (0.0, -0.01, 0.04), 18, 12)
+    """Chest volume. Sex and the chest control scale this in the viewer."""
+    put_ellipsoid(bm, 0.11, 0.06, 0.08, (0.0, -0.04, 0.02), 28, 18)
+    put_ellipsoid(bm, 0.055, 0.035, 0.06, (-0.06, -0.07, 0.0), 22, 14)
+    put_ellipsoid(bm, 0.055, 0.035, 0.06, (0.06, -0.07, 0.0), 22, 14)
+
+
+def sculpt_shell(bm) -> None:
+    """Shoulders wider than the head, then a ribcage. The waist is a separate band."""
+    _lathe(
+        bm,
+        [
+            (0.10, 0.145, 0.105),
+            (0.18, 0.170, 0.115),
+            (0.26, 0.190, 0.125),
+            (0.34, 0.155, 0.105),
+            (0.42, 0.100, 0.078),
+        ],
+        samples=40,
+        segments=64,
+    )
+
+
+def sculpt_waistband(bm) -> None:
+    """Waist the viewer can narrow without widening the shoulders."""
+    _lathe(
+        bm,
+        [
+            (0.02, 0.145, 0.098),
+            (0.07, 0.100, 0.072),
+            (0.12, 0.086, 0.062),
+            (0.17, 0.130, 0.088),
+        ],
+        samples=24,
+        segments=48,
+    )
 
 
 def _lathe(bm, keys: list[tuple[float, float, float]], samples: int = 48, segments: int = 72) -> None:
@@ -755,10 +788,10 @@ def build_hand(bm, sign: float) -> None:
     put_ellipsoid(bm, 0.048, 0.014, 0.010, (0.0, -0.008, -0.048), 24, 14)
     knuckle_z = -0.052
     fingers = (
-        (0.022, 0.062, 0.0080),
-        (0.000, 0.070, 0.0084),
-        (-0.022, 0.062, 0.0078),
-        (-0.042, 0.052, 0.0070),
+        (0.036, 0.085, 0.012),
+        (0.006, 0.095, 0.013),
+        (-0.024, 0.085, 0.012),
+        (-0.050, 0.072, 0.011),
     )
     for x, length, radius in fingers:
         y = -0.008
@@ -773,8 +806,8 @@ def build_hand(bm, sign: float) -> None:
             y, z = y2, z2
             bend += 0.18
             rad *= 0.88
-    _digit(bm, (side * 0.028, -0.010, -0.016), (side * 0.052, -0.022, -0.028), 0.010, 0.009, 16)
-    _digit(bm, (side * 0.050, -0.022, -0.026), (side * 0.056, -0.030, -0.052), 0.009, 0.010, 16)
+    _digit(bm, (side * 0.042, -0.012, -0.018), (side * 0.072, -0.028, -0.036), 0.016, 0.014, 16)
+    _digit(bm, (side * 0.068, -0.028, -0.034), (side * 0.080, -0.036, -0.070), 0.014, 0.016, 16)
 
 
 def build_person() -> None:
@@ -830,11 +863,11 @@ def build_person() -> None:
     # Knee radii match. No end caps, so the thigh flows into the shin.
     thigh = ((0.0, 0.046), (0.28, 0.054), (0.58, 0.074), (0.86, 0.090), (1.0, 0.086))
     calf = ((0.0, 0.030), (0.32, 0.036), (0.62, 0.046), (0.86, 0.044), (1.0, 0.046))
-    leg_l = limb("leg_l", hips, (-0.090, 0.0, 0.0), 0.46, 0.086, 0.046, bottom, profile=thigh, depth=0.88, cap_scale=0.0)
-    shin_l = limb("shin_l", leg_l, (0, 0, -0.44), 0.43, 0.046, 0.030, bottom, profile=calf, depth=0.90, cap_scale=0.0)
-    leg_r = limb("leg_r", hips, (0.090, 0.0, 0.0), 0.46, 0.086, 0.046, bottom, profile=thigh, depth=0.88, cap_scale=0.0)
-    shin_r = limb("shin_r", leg_r, (0, 0, -0.44), 0.43, 0.046, 0.030, bottom, profile=calf, depth=0.90, cap_scale=0.0)
-    hips_yoke = solid("hips_yoke", hips, (0, 0, 0.0), (1, 1, 1), bottom, "body", sculpt_hips)
+    leg_l = limb("leg_l", hips, (-0.090, 0.0, 0.0), 0.46, 0.086, 0.046, skin, profile=thigh, depth=0.88, cap_scale=0.0)
+    shin_l = limb("shin_l", leg_l, (0, 0, -0.44), 0.43, 0.046, 0.030, skin, profile=calf, depth=0.90, cap_scale=0.0)
+    leg_r = limb("leg_r", hips, (0.090, 0.0, 0.0), 0.46, 0.086, 0.046, skin, profile=thigh, depth=0.88, cap_scale=0.0)
+    shin_r = limb("shin_r", leg_r, (0, 0, -0.44), 0.43, 0.046, 0.030, skin, profile=calf, depth=0.90, cap_scale=0.0)
+    hips_yoke = solid("hips_yoke", hips, (0, 0, 0.0), (1, 1, 1), skin, "body", sculpt_hips)
     fuse(hips_yoke, 0.003)
 
     for side, shin, outer in (("l", shin_l, -1), ("r", shin_r, 1)):
@@ -853,6 +886,8 @@ def build_person() -> None:
         densify(shoe, 1)
 
     torso = empty("torso", hips, (0, 0, 0.08), "bone")
+    solid("body_shell", torso, (0, 0, 0), (1, 1, 1), skin, "body", sculpt_shell)
+    solid("body_waist", torso, (0, 0, 0), (1, 1, 1), skin, "body", sculpt_waistband)
     chest = solid("chest", torso, (0, -0.01, 0.22), (1, 1, 1), skin, "body", sculpt_torso)
     fuse(chest, 0.006)
     neck = solid("neck", torso, (0, -0.01, 0.50), (1.55, 1.35, 0.78), skin, "body", sculpt_neck)
@@ -928,7 +963,7 @@ def build_person() -> None:
             0.026,
             skin,
             bow=0.035,
-            profile=((0.0, 0.024), (0.22, 0.030), (0.5, 0.038), (0.8, 0.046), (1.0, 0.042)),
+            profile=((0.0, 0.024), (0.25, 0.032), (0.6, 0.044), (1.0, 0.060)),
             cap_scale=0.0,
         )
         fore = empty(f"fore_{side}", upper, (0, 0, -0.52), "bone")
@@ -936,8 +971,8 @@ def build_person() -> None:
         hand = solid(
             f"hand_{side}",
             fore,
-            (0.012 * sign, -0.012, 0.01),
-            (1.15, 1.15, 1.15),
+            (0.0, -0.03, 0.0),
+            (1.75, 1.75, 1.75),
             skin,
             "body",
             lambda bm, sign=sign: build_hand(bm, sign),
@@ -950,8 +985,8 @@ def build_person() -> None:
         cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.48, 0.054, 0.034, top, "wrap", bow=0.03, cap_scale=0.0, sink=0.0)
         return upper
 
-    arm("l", -0.125)
-    arm("r", 0.125)
+    arm("l", -0.28)
+    arm("r", 0.28)
 
     head = empty("head", torso, (0, 0, 0.58), "bone")
     solid("skull", head, (0, 0, 0.02), (1, 1, 1), skin, "body", sculpt_head)
