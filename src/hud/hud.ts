@@ -133,7 +133,13 @@ function lookGroups(): string {
   const row = (title: string, body: string) => `<section><h3>${title}</h3>${body}</section>`;
   return [
     row("Height", choice("height", [["short", "Short"], ["average", "Average"], ["tall", "Tall"]])),
-    row("Build", choice("build", [["slight", "Slight"], ["steady", "Steady"], ["broad", "Broad"]])),
+    row("Sex", choice("sex", [["female", "Female"], ["male", "Male"]])),
+    row("Fat", choice("fat", [["lean", "Lean"], ["average", "Average"], ["heavy", "Heavy"]])),
+    row("Muscle", choice("muscle", [["soft", "Soft"], ["fit", "Fit"], ["muscular", "Muscular"]])),
+    row("Shoulders", choice("shoulders", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
+    row("Chest", choice("chest", [["flat", "Flat"], ["average", "Average"], ["full", "Full"]])),
+    row("Waist", choice("waist", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
+    row("Hips", choice("hips", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
     row("Skin", swatch("skin", ["#f0c7a8", "#e0a882", "#c68658", "#8c5a3c", "#5c3b2e"])),
     row("Face", choice("face", [["round", "Round"], ["soft", "Soft"], ["angular", "Angular"]])),
     row("Eyes", choice("eyes", [["narrow", "Narrow"], ["round", "Round"], ["wide", "Wide"]])),
