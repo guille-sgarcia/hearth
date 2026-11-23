@@ -14,16 +14,23 @@ function glbJson(path: string): {
   return JSON.parse(buf.subarray(20, 20 + jsonLength).toString("utf8"));
 }
 
-describe("chest part", () => {
-  it("is an original high-poly Blender mesh", () => {
+describe("torso parts", () => {
+  it("exports four continuous Blender torsos", () => {
     const glb = glbJson("public/models/parts/chest.glb");
     expect(glb.asset?.generator ?? "").toMatch(/Blender/i);
-    const chest = (glb.nodes ?? []).find((node) => node.name === "chest");
-    expect(chest?.extras?.hearth_status).toBe("stylized");
-    expect(chest?.extras?.hearth_part).toBe("chest");
-    expect(chest?.extras?.hearth_kind).toBe("body");
-    const position = glb.meshes?.[0]?.primitives?.[0]?.attributes?.POSITION;
-    expect(position).toBeTypeOf("number");
-    expect(glb.accessors?.[position ?? 0]?.count ?? 0).toBeGreaterThan(100_000);
+    const names = (glb.nodes ?? []).map((node) => node.name);
+    for (const name of ["female_thin", "female_thick", "male_thin", "male_thick"]) {
+      expect(names).toContain(name);
+      const node = glb.nodes?.find((item) => item.name === name);
+      expect(node?.extras?.hearth_status).toBe("stylized");
+      expect(node?.extras?.hearth_part).toBe("torso");
+      expect(node?.extras?.hearth_sex).toBe(name.startsWith("female") ? "female" : "male");
+      expect(node?.extras?.hearth_build).toBe(name.endsWith("thick") ? "thick" : "thin");
+    }
+    const counts = (glb.meshes ?? []).map((mesh) => {
+      const index = mesh.primitives?.[0]?.attributes?.POSITION;
+      return glb.accessors?.[index ?? 0]?.count ?? 0;
+    });
+    expect(Math.min(...counts)).toBeGreaterThan(20_000);
   });
 });
