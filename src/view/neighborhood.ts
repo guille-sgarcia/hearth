@@ -337,6 +337,96 @@ export function updateView(view: View, world: World, dt: number): void {
   }
 }
 
+const PORTRAIT_LAYER = 1;
+let portraitTarget: THREE.WebGLRenderTarget | null = null;
+let portraitCamera: THREE.PerspectiveCamera | null = null;
+let portraitPixels: Uint8Array | null = null;
+const _head = new THREE.Vector3();
+
+/**
+ * Draw the controlled person's head and shoulders into the HUD's canvas, as
+ * they look right now. Only that person is on the portrait's layer, so the
+ * room behind them is left out.
+ */
+export function renderPortrait(view: View, world: World, canvas: HTMLCanvasElement): boolean {
+  const player = world.agents.find((agent) => agent.role === "player");
+  const rig = player ? view.characters.get(player.id) : undefined;
+  const head = rig?.nodes.get("head");
+  const ctx = canvas.getContext("2d");
+  if (!player || !rig || !head || !ctx) return false;
+  const width = canvas.width, height = canvas.height;
+  if (!portraitTarget || portraitTarget.width !== width || portraitTarget.height !== height) {
+    portraitTarget?.dispose();
+    portraitTarget = new THREE.WebGLRenderTarget(width, height, { samples: 4 });
+    portraitCamera = new THREE.PerspectiveCamera(24, width / height, 0.05, 10);
+    portraitCamera.layers.set(PORTRAIT_LAYER);
+    portraitPixels = new Uint8Array(width * height * 4);
+    // Lights must share the layer to reach the portrait.
+    view.scene.traverse((obj) => {
+      if ((obj as THREE.Light).isLight) obj.layers.enable(PORTRAIT_LAYER);
+    });
+  }
+  const camera = portraitCamera!;
+  for (const [id, other] of view.characters) {
+    other.wrapper.traverse((obj) => {
+      if (obj.type === "Sprite") return;
+      if (id === player.id) obj.layers.enable(PORTRAIT_LAYER);
+      else obj.layers.disable(PORTRAIT_LAYER);
+    });
+  }
+  head.getWorldPosition(_head);
+  const yaw = rig.wrapper.rotation.y + 0.32;
+  _head.y += 0.085;
+  camera.position.set(_head.x + Math.sin(yaw) * 1.02, _head.y + 0.04, _head.z + Math.cos(yaw) * 1.02);
+  camera.lookAt(_head);
+
+  const renderer = view.renderer;
+  const shadows = renderer.shadowMap.autoUpdate;
+  const clear = renderer.getClearAlpha();
+  const background = view.scene.background;
+  const fog = view.scene.fog;
+  renderer.shadowMap.autoUpdate = false;
+  view.scene.background = null;
+  view.scene.fog = null;
+  renderer.setClearAlpha(0);
+  renderer.setRenderTarget(portraitTarget);
+  renderer.clear();
+  renderer.render(view.scene, camera);
+  renderer.readRenderTargetPixels(portraitTarget, 0, 0, width, height, portraitPixels!);
+  renderer.setRenderTarget(null);
+  renderer.setClearAlpha(clear);
+  renderer.shadowMap.autoUpdate = shadows;
+  view.scene.background = background;
+  view.scene.fog = fog;
+
+  // The target holds linear light, bottom row first. Tone it, encode it, and flip it.
+  const image = ctx.createImageData(width, height);
+  const src = portraitPixels!;
+  for (let y = 0; y < height; y++) {
+    const from = (height - 1 - y) * width * 4;
+    const to = y * width * 4;
+    for (let x = 0; x < width * 4; x += 4) {
+      const alpha = src[from + x + 3];
+      for (let c = 0; c < 3; c++) {
+        const linear = (src[from + x + c] / 255) * 1.25;
+        image.data[to + x + c] = Math.round(255 * Math.pow(linear / (1 + linear * 0.25), 1 / 2.2));
+      }
+      image.data[to + x + 3] = alpha;
+    }
+  }
+  const wash = ctx.createLinearGradient(0, 0, 0, height);
+  wash.addColorStop(0, "#f7f1e8");
+  wash.addColorStop(1, "#e6d5c2");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, width, height);
+  const layer = document.createElement("canvas");
+  layer.width = width;
+  layer.height = height;
+  layer.getContext("2d")?.putImageData(image, 0, 0);
+  ctx.drawImage(layer, 0, 0);
+  return true;
+}
+
 export function resizeView(view: View): void {
   const width = window.innerWidth;
   const height = window.innerHeight;

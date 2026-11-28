@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
-import { poseFigure } from "./view/character";
+import { REST_JAW, poseFigure } from "./view/character";
 import { buildFigure } from "./view/figure/build";
 
 const query = new URLSearchParams(window.location.search);
@@ -26,8 +26,8 @@ scene.fog = new THREE.Fog("#cfe2f0", 14, 40);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.3;
-scene.add(new THREE.HemisphereLight("#eaf4ff", "#8fb070", 0.45));
-const sun = new THREE.DirectionalLight("#fff0d8", 1.8);
+scene.add(new THREE.HemisphereLight("#f4f8ff", "#b9c8a0", 0.95));
+const sun = new THREE.DirectionalLight("#fff0d8", 1.35);
 sun.position.set(2.5, 4, 3.5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -57,11 +57,11 @@ const next = () => {
 };
 const hairPick = query.get("hair");
 const looks: Appearance[] = [
-  makeAppearance({ hair: "long", hairColor: "#b5522a", topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers" }),
-  makeAppearance({ hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3 }),
-  makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0" }),
-  makeAppearance({ skin: "#6f432b", weight: 0.3, hair: "curls", hairColor: "#17120f", topStyle: "sweater", top: "#e86a9a", bottomStyle: "skirt", bottom: "#b0623a", shoeStyle: "flats", shoes: "#1f1d22" }),
-  makeAppearance({ frame: "masculine", skin: "#cf9468", hair: "crop", topStyle: "tee", top: "#2f6f8f", bottomStyle: "trousers", bottom: "#3a3a40", shoeStyle: "sneakers" }),
+  makeAppearance({ hair: "long", hairColor: "#b5522a", topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#e8e4dc", belt: "pink", necklace: "pendant", freckles: 0.8 }),
+  makeAppearance({ hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3, earrings: "hoops", print: "heart", topAccent: "#c9416b" }),
+  makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0", necklace: "pearls", earrings: "studs" }),
+  makeAppearance({ skin: "#6f432b", weight: 0.3, hair: "curls", hairColor: "#17120f", topStyle: "sweater", top: "#e86a9a", bottomStyle: "skirt", bottom: "#b0623a", shoeStyle: "flats", shoes: "#1f1d22", necklace: "chain", earrings: "hoops" }),
+  makeAppearance({ frame: "masculine", skin: "#cf9468", hair: "crop", topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", bottomStyle: "trousers", bottom: "#3a3a40", shoeStyle: "sneakers", shoes: "#c8202c", belt: "brown", lipTint: 0.05, liner: 0.05, blush: 0.05 }),
   makeAppearance({ frame: "masculine", skin: "#94603c", hair: "sidepart", hairColor: "#17120f", topStyle: "hoodie", top: "#3f8a5c", bottomStyle: "shorts", bottom: "#8a7a66", shoeStyle: "boots", shoes: "#5a3a22", weight: 0.7, muscle: 0.7 }),
   makeAppearance({ hair: "pony", topStyle: "dress", top: "#2c3e6b", topAccent: "#f0c94a", shoeStyle: "heels", shoes: "#1f1d22", skin: "#b57a4f" }),
   makeAppearance({ frame: "masculine", hair: "buzz", topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "jeans", shoeStyle: "boots", shoes: "#3a2619" }),
@@ -79,8 +79,20 @@ const t0 = performance.now();
 chosen.forEach((look, i) => {
   const figure = buildFigure(look);
   if (query.get("pose") !== "rest") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
+  const expr = (query.get("expr") ?? "rest").split(",");
+  figure.express("jaw", expr.includes("talk") ? 0.6 : expr.includes("oh") ? 1 : REST_JAW);
+  figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
+  figure.express("frown", expr.includes("frown") ? 1 : 0);
+  figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
+  figure.express("browDown", expr.includes("angry") ? 1 : 0);
+  figure.express("pucker", expr.includes("pucker") || expr.includes("oh") ? 0.8 : 0);
+  if (query.has("sway")) {
+    figure.sway.hair.set(0.06, 0, -0.07);
+    figure.sway.cloth.set(0.06, 0, -0.07);
+  }
   figure.group.position.x = (i - (chosen.length - 1) / 2) * 0.85;
   scene.add(figure.group);
+  ((window as unknown as { __figures: unknown[] }).__figures ??= []).push(figure);
 });
 console.log(`built ${chosen.length} in ${(performance.now() - t0).toFixed(0)} ms`);
 
@@ -97,6 +109,12 @@ if (shot === "face") {
 } else if (shot === "back") {
   camera.position.set(-0.8, 1.3, -4.6);
   camera.lookAt(0, 0.95, 0);
+} else if (shot === "chest") {
+  camera.position.set(0.12, 1.42, 0.75);
+  camera.lookAt(0, 1.36, 0);
+} else if (shot === "feet") {
+  camera.position.set(0.5, 0.42, 1.25);
+  camera.lookAt(0, 0.08, 0);
 } else if (shot === "bust") {
   camera.position.set(0.35, 1.5, 1.9);
   camera.lookAt(0, 1.4, 0);

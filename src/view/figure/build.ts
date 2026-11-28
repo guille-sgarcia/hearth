@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import type { Appearance } from "../../sim/appearance";
 import { BONE, BONE_NAMES, BONE_PARENT, REST_ARM_ANGLE, planBody, skinWeights, type BodyPlan } from "./body";
-import { buildField, mapField, meshField, occlusion, trimSurface, type Field, type Surface } from "./field";
-import { clothMaterial, hairMaterial, skinMaterial, type Weave } from "./materials";
+import { buildField, mapField, meshField, occlusion, sample, trimSurface, type Field, type Surface } from "./field";
+import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, type ClothDetail, type Weave } from "./materials";
+import { buildFoot } from "./foot";
 import { HAND_CELL, planHand } from "./hand";
 import { HAIR_CELL, combDepth, planHair, strandRidge } from "./hair";
 import { buildOutfit, shoeLift } from "./outfit";
-import { paintHead, planHead, sculptHead, type HeadPlan } from "./head";
+import { FACE_MOVES, faceMoves, paintHead, planHead, sculptHead, type FaceMove, type HeadPlan } from "./head";
 
 export type Figure = {
   group: THREE.Group;
@@ -14,6 +15,10 @@ export type Figure = {
   plan: BodyPlan;
   /** Upper lids, turned down to blink. */
   lids: THREE.Object3D[];
+  /** Set how far the face has moved into an expression. 0 is the sculpt; 1 is the full move. */
+  express: (move: FaceMove, amount: number) => void;
+  /** Offsets of the free ends of hair and loose cloth, set by the animation. */
+  sway: { hair: THREE.Vector3; cloth: THREE.Vector3 };
   dispose: () => void;
 };
 
@@ -105,7 +110,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   const white = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), new THREE.MeshStandardMaterial({ color: "#f3efe9", roughness: 0.22, emissive: "#f3efe9", emissiveIntensity: 0.12 }));
   eye.add(white);
 
-  const irisGeo = new THREE.SphereGeometry(r * 1.012, 32, 8, 0, Math.PI * 2, 0, 0.76);
+  const irisGeo = new THREE.SphereGeometry(r * 1.012, 32, 8, 0, Math.PI * 2, 0, 0.68);
   const tint = new THREE.Color(look.eye);
   const dark = tint.clone().multiplyScalar(0.28);
   const bright = tint.clone().lerp(new THREE.Color("#ffffff"), 0.22);
@@ -113,7 +118,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   const colors = new Float32Array(position.count * 3);
   const c = new THREE.Color();
   for (let i = 0; i < position.count; i++) {
-    const t = Math.acos(Math.min(1, position.getY(i) / (r * 1.012))) / 0.76;
+    const t = Math.acos(Math.min(1, position.getY(i) / (r * 1.012))) / 0.68;
     c.copy(bright).lerp(tint, Math.min(1, t * 1.4));
     if (t > 0.78) c.lerp(dark, (t - 0.78) / 0.22);
     colors.set([c.r, c.g, c.b], i * 3);
@@ -123,7 +128,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   const iris = new THREE.Mesh(irisGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18 }));
   eye.add(iris);
 
-  const pupilGeo = new THREE.SphereGeometry(r * 1.02, 20, 4, 0, Math.PI * 2, 0, 0.3);
+  const pupilGeo = new THREE.SphereGeometry(r * 1.02, 20, 4, 0, Math.PI * 2, 0, 0.26);
   pupilGeo.rotateX(Math.PI / 2);
   const pupil = new THREE.Mesh(pupilGeo, new THREE.MeshStandardMaterial({ color: "#0b0909", roughness: 0.15 }));
   eye.add(pupil);
@@ -161,7 +166,9 @@ export function buildFigure(look: Appearance): Figure {
   const owned: Disposable[] = [];
   const skin = new THREE.Color(look.skin);
   const material = skinMaterial();
-  owned.push(material);
+  const faceMaterial = skinMaterial(look.freckles);
+  owned.push(material, faceMaterial);
+  const sway = { hair: new THREE.Vector3(), cloth: new THREE.Vector3() };
 
   const skinDeep = skin.clone().multiply(new THREE.Color(0.5, 0.3, 0.27));
   const skinShade = (fields: Field[], reach: number): Shade => ({ fields, reach, into: skinDeep, depth: 0.85 });
@@ -182,7 +189,15 @@ export function buildFigure(look: Appearance): Figure {
 
   for (const garment of outfit.garments) {
     const clothGeometry = toGeometry(garment.surface, (x, y, z, out) => garment.color(x, y, z, out), plan, garment.weights, { fields: [garment.field], reach: 0.05, into: dark, depth: 0.6 });
-    const cloth = new THREE.SkinnedMesh(clothGeometry, clothMaterial(WEAVES[garment.name] ?? "plain", garment.roughness));
+    const spec = garment.detail;
+    const detail: ClothDetail | undefined = spec && {
+      rows: spec.rows,
+      seam: spec.seam,
+      thread: spec.goldThread ? new THREE.Color("#c99a3a") : undefined,
+      print: spec.print && look.print !== "none" ? { kind: look.print, color: new THREE.Color(look.topAccent), ...spec.print } : undefined,
+    };
+    const swing = garment.sway && { offset: sway.cloth, from: garment.sway.from, length: garment.sway.length };
+    const cloth = new THREE.SkinnedMesh(clothGeometry, clothMaterial(WEAVES[garment.name] ?? "plain", garment.roughness, detail, swing));
     owned.push(clothGeometry, cloth.material);
     cloth.name = garment.name;
     cloth.castShadow = true;
@@ -204,6 +219,90 @@ export function buildFigure(look: Appearance): Figure {
     hand.castShadow = true;
     hand.receiveShadow = true;
     bones[side === 1 ? BONE.handL : BONE.handR].add(hand);
+  }
+
+  // Feet and shoes ride the foot bones.
+  for (const side of [1, -1] as const) {
+    const bone = side === 1 ? BONE.footL : BONE.footR;
+    const joint = plan.joints[bone];
+    for (const piece of buildFoot(look, plan, side)) {
+      const isSkin = piece.kind === "skin";
+      const footGeometry = toGeometry(
+        piece.surface,
+        (x, y, z, out) => piece.color(x, y, z, out),
+        undefined,
+        undefined,
+        isSkin ? skinShade([piece.field], 0.014) : { fields: [piece.field], reach: 0.014, into: dark, depth: 0.6 },
+      );
+      const footMaterial = isSkin ? material : clothMaterial("plain", piece.roughness);
+      owned.push(footGeometry);
+      if (!isSkin) owned.push(footMaterial);
+      const foot = new THREE.Mesh(footGeometry, footMaterial);
+      foot.name = piece.name;
+      foot.position.set(-joint[0], -joint[1], -joint[2]);
+      foot.castShadow = true;
+      foot.receiveShadow = true;
+      bones[bone].add(foot);
+    }
+  }
+
+  // Jewellery.
+  if (look.necklace !== "none") {
+    const chest = plan.joints[BONE.chest];
+    const layers = [field, ...outfit.garments.filter((garment) => garment.name !== "shaft").map((garment) => garment.field)];
+    // The outermost surface in front of the chest, whatever is worn there.
+    const front = (x: number, y: number): number => {
+      let z = 0.26;
+      const inside = (): boolean => layers.some((layer) => y > layer.oy + layer.cell && y < layer.oy + (layer.ny - 2) * layer.cell && sample(layer, x, y, z) < 0);
+      while (z > 0 && !inside()) z -= 0.002;
+      return z;
+    };
+    const drop = look.necklace === "pendant" ? 0.085 : look.necklace === "chain" ? 0.06 : 0.05;
+    const r = plan.marks.neckRadius;
+    const base = plan.marks.neckBase;
+    const top = base[1] + 0.03;
+    const points: THREE.Vector3[] = [];
+    const count = 44;
+    for (let i = 0; i < count; i++) {
+      const turn = (i / count) * Math.PI * 2;
+      const fall = (1 - Math.cos(turn)) / 2;
+      const x = Math.sin(turn) * r * (1.25 + 0.5 * fall);
+      const y = top - drop * fall ** 1.4;
+      // Rest on the highest of the nearby cloth, so a fold or a neckline edge does not swallow it.
+      const rest = Math.max(front(x, y), front(x, y - 0.01), front(x, y + 0.008), front(x + 0.008, y), front(x - 0.008, y));
+      const z = Math.max(base[2] - Math.cos(turn) * r * 1.3, fall > 0.15 ? rest + 0.011 : -1);
+      points.push(new THREE.Vector3(x - chest[0], y - chest[1], z - chest[2]));
+    }
+    const loop = new THREE.CatmullRomCurve3(points, true);
+    const gold = metalMaterial("#e2b64e");
+    owned.push(gold);
+    const chestBone = bones[BONE.chest];
+    if (look.necklace === "pearls") {
+      const pearl = pearlMaterial();
+      const bead = new THREE.SphereGeometry(0.0054, 12, 8);
+      owned.push(pearl, bead);
+      const strand = new THREE.InstancedMesh(bead, pearl, 46);
+      const place = new THREE.Matrix4();
+      for (let i = 0; i < 46; i++) {
+        const at = loop.getPointAt(i / 46);
+        strand.setMatrixAt(i, place.makeTranslation(at.x, at.y, at.z));
+      }
+      strand.castShadow = true;
+      chestBone.add(strand);
+    } else {
+      const chainGeometry = new THREE.TubeGeometry(loop, 96, 0.0019, 6, true);
+      owned.push(chainGeometry);
+      chestBone.add(new THREE.Mesh(chainGeometry, gold));
+      if (look.necklace === "pendant") {
+        const low = points[count / 2];
+        const charmGeometry = new THREE.OctahedronGeometry(0.0075);
+        owned.push(charmGeometry);
+        const charm = new THREE.Mesh(charmGeometry, gold);
+        charm.position.set(low.x, low.y - 0.008, low.z + 0.003);
+        charm.scale.set(0.8, 1.2, 0.5);
+        chestBone.add(charm);
+      }
+    }
   }
 
   // Head and hair share the head bone's space. Hair is sculpted first so it can shade the face.
@@ -239,7 +338,7 @@ export function buildFigure(look: Appearance): Figure {
       const band = Math.exp(-((y - 0.178) ** 2) / (2 * 0.016 * 0.016));
       out.lerp(light, band * (0.35 + 0.3 * ridge));
     }, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: 0.75 });
-    const hair = new THREE.Mesh(hairGeometry, hairMaterial());
+    const hair = new THREE.Mesh(hairGeometry, hairMaterial({ offset: sway.hair, from: 0.1, length: 0.28 }));
     owned.push(hairGeometry, hair.material);
     hair.name = "hair";
     hair.castShadow = true;
@@ -251,8 +350,8 @@ export function buildFigure(look: Appearance): Figure {
   const headSurface = meshField(sculpt.field);
   const palette = {
     skin,
-    lip: new THREE.Color(look.lipColor).lerp(skin, 0.12 * (1 - look.lipTint)),
-    hair: new THREE.Color(look.hairColor).lerp(new THREE.Color("#2a1a12"), 0.45).multiplyScalar(0.75),
+    lip: new THREE.Color(look.lipColor).multiplyScalar(0.82),
+    hair: new THREE.Color(look.hairColor).lerp(new THREE.Color("#24160f"), 0.55).multiplyScalar(0.7),
     blush: new THREE.Color("#e2606a").lerp(skin, 0.35),
     shade: skin.clone().multiplyScalar(0.36),
     lash: new THREE.Color("#1a100c"),
@@ -262,16 +361,28 @@ export function buildFigure(look: Appearance): Figure {
     (x, y, z, out) => paintHead(headPlan, sculpt.brows, look, palette, x, y, z, out),
     undefined,
     undefined,
-    skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.022),
+    { ...skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.016), depth: 0.55 },
   );
   owned.push(headGeometry);
-  const face = new THREE.Mesh(headGeometry, material);
+  const moves = faceMoves(headPlan, headSurface.positions);
+  headGeometry.morphAttributes.position = FACE_MOVES.map((name) => new THREE.BufferAttribute(moves[name], 3));
+  headGeometry.morphTargetsRelative = true;
+  const face = new THREE.Mesh(headGeometry, faceMaterial);
+  face.updateMorphTargets();
+  // Upper teeth, seen when the jaw drops.
+  const { y: mouthY, z: lipZ, half: mouthHalf } = headPlan.mouth;
+  const teethGeometry = new THREE.CylinderGeometry(mouthHalf * 0.86, mouthHalf * 0.86, 0.0075, 20, 1, true, -0.95, 1.9);
+  const teethMaterial = new THREE.MeshStandardMaterial({ color: "#f4efe6", roughness: 0.35, side: THREE.DoubleSide });
+  owned.push(teethGeometry, teethMaterial);
+  const teeth = new THREE.Mesh(teethGeometry, teethMaterial);
+  teeth.position.set(0, mouthY + 0.0022, lipZ - mouthHalf * 0.86 - 0.0004);
+  head.add(teeth);
   face.castShadow = true;
   face.receiveShadow = true;
   head.add(face);
   const lashMaterial = new THREE.MeshStandardMaterial({ color: "#140c0a", roughness: 0.6 });
   owned.push(lashMaterial);
-  const lashWeight = 0.00055 + 0.0007 * look.liner + (plan.marks.feminine ? 0.00025 : 0);
+  const lashWeight = 0.0007 + 0.0008 * look.liner + (plan.marks.feminine ? 0.0004 : 0);
   for (const line of sculpt.lashes) {
     const curve = new THREE.CatmullRomCurve3(line.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
     const lashGeometry = new THREE.TubeGeometry(curve, 28, lashWeight, 5, false);
@@ -284,6 +395,18 @@ export function buildFigure(look: Appearance): Figure {
     head.add(eye, lid);
     lids.push(lid);
   }
+  if (look.earrings !== "none") {
+    const gold = metalMaterial("#e2b64e");
+    const hoop = look.earrings === "hoops";
+    const earGeometry = hoop ? new THREE.TorusGeometry(0.0095, 0.0011, 8, 24) : new THREE.SphereGeometry(0.0034, 12, 8);
+    owned.push(gold, earGeometry);
+    for (const side of [1, -1] as const) {
+      const ring = new THREE.Mesh(earGeometry, gold);
+      ring.position.set(side * (plan.marks.feminine ? 0.0752 : 0.08), hoop ? 0.058 : 0.068, 0.001);
+      if (hoop) ring.rotation.y = Math.PI / 2 - side * 0.25;
+      head.add(ring);
+    }
+  }
   bones[4].add(head);
 
   return {
@@ -291,6 +414,10 @@ export function buildFigure(look: Appearance): Figure {
     bones,
     plan,
     lids,
+    sway,
+    express: (move, amount) => {
+      face.morphTargetInfluences![FACE_MOVES.indexOf(move)] = amount;
+    },
     dispose: () => {
       for (const item of owned) item.dispose();
     },

@@ -2,7 +2,7 @@ import "./style.css";
 import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
 import { deserializeWorld, serializeWorld } from "./sim/save";
-import { createView, resizeView, updateView } from "./view/neighborhood";
+import { createView, renderPortrait, resizeView, updateView } from "./view/neighborhood";
 import { callStreetTool } from "./sim/link";
 import { createHud } from "./hud/hud";
 import { wishFromCamera } from "./view/camera";
@@ -135,6 +135,7 @@ async function bootGame(): Promise<void> {
   };
 
   let frames = 0;
+  let portraitStamp = -1000;
   let fpsStamp = performance.now();
   let last = performance.now();
   window.__hearth = { fps: 0, ready: true };
@@ -148,6 +149,11 @@ async function bootGame(): Promise<void> {
     simulate(world, dt);
     updateView(view, world, dt);
     hud.update(world);
+    // The portrait is a real view of the person, refreshed a few times a second.
+    if (now - portraitStamp > 350) {
+      portraitStamp = now;
+      hud.livePortrait = renderPortrait(view, world, hud.portrait);
+    }
     view.composer.render();
     frames += 1;
     if (now - fpsStamp > 1000) {

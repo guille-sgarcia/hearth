@@ -1,11 +1,51 @@
 import * as THREE from "three";
 
 /**
- * Surfaces for a figure. Colour comes from the vertices; these add the way
- * light sits on skin, cloth, and hair, and a fine weave that shows up close.
+ * Surfaces for a figure. Broad colour comes from the vertices. These add what
+ * is too fine for vertices: weave, stitching, prints, pores, and freckles, all
+ * drawn from the sculpted position so they stay put as the figure moves. They
+ * also bend hair and loose cloth by a sway the animation supplies.
  */
 
 export type Weave = "plain" | "knit" | "denim" | "fine";
+
+export type Sway = {
+  /** The offset at the free end, in the mesh's own units. Set every frame. */
+  offset: THREE.Vector3;
+  /** Height where the sway begins, and the distance over which it reaches full strength. */
+  from: number;
+  length: number;
+};
+
+export type ClothDetail = {
+  /** Heights of stitched hems and bands. */
+  rows?: number[];
+  /** Distance of each leg's centre from the middle; draws side seams. */
+  seam?: number;
+  /** Thread colour. Without one, stitches are a darker shade of the cloth. */
+  thread?: THREE.Color;
+  print?: { kind: "stripes" | "dots" | "heart" | "star"; color: THREE.Color; y: number; size: number; half: number };
+};
+
+const NOISE = `
+float hearthHash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float hearthNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hearthHash(i), hearthHash(i + vec3(1, 0, 0)), f.x), mix(hearthHash(i + vec3(0, 1, 0)), hearthHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hearthHash(i + vec3(0, 0, 1)), hearthHash(i + vec3(1, 0, 1)), f.x), mix(hearthHash(i + vec3(0, 1, 1)), hearthHash(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z);
+}
+float hearthNear(float v) {
+  // 1 when a pattern of this frequency is large enough on screen to draw; 0 when it would shimmer.
+  return 1.0 - smoothstep(0.6, 2.0, fwidth(v));
+}`;
 
 const WEAVE_GLSL: Record<Weave, string> = {
   plain: "",
@@ -14,52 +54,188 @@ const WEAVE_GLSL: Record<Weave, string> = {
     float ribs = sin(vRest.x * 620.0 + vRest.z * 380.0);
     float rows = sin(vRest.y * 1100.0);
     float weave = ribs * 0.65 + rows * ribs * 0.35;
-    float size = fwidth(vRest.x * 620.0 + vRest.z * 380.0) + fwidth(vRest.y * 1100.0) * 0.4;
-    diffuseColor.rgb *= 1.0 + weave * 0.085 * (1.0 - smoothstep(0.7, 2.2, size));`,
+    float near = hearthNear(vRest.x * 620.0 + vRest.z * 380.0) * hearthNear(vRest.y * 440.0);
+    diffuseColor.rgb *= 1.0 + weave * 0.1 * near;
+    hearthBump = weave * 0.5 * near;`,
   // A diagonal twill with paler threads.
   denim: `
-    float twill = sin((vRest.x + vRest.y * 1.6 + vRest.z) * 1500.0);
-    float slub = sin(vRest.y * 240.0 + sin(vRest.x * 90.0) * 3.0);
-    float size = fwidth((vRest.x + vRest.y * 1.6 + vRest.z) * 1500.0);
-    diffuseColor.rgb *= 1.0 + twill * 0.1 * (1.0 - smoothstep(0.7, 2.2, size)) + slub * 0.03;`,
+    float twillAt = (vRest.x + vRest.y * 1.6 + vRest.z) * 1500.0;
+    float twill = sin(twillAt);
+    float slub = hearthNoise(vec3(vRest.x * 700.0, vRest.y * 60.0, vRest.z * 700.0));
+    float near = hearthNear(twillAt);
+    diffuseColor.rgb *= 1.0 + twill * 0.11 * near + (slub - 0.5) * 0.12;
+    hearthBump = twill * 0.35 * near;`,
   // A tight flat cloth.
   fine: `
-    float warp = sin(vRest.x * 1900.0 + vRest.z * 1300.0) * sin(vRest.y * 1900.0);
-    float size = fwidth(vRest.y * 1900.0);
-    diffuseColor.rgb *= 1.0 + warp * 0.06 * (1.0 - smoothstep(0.7, 2.2, size));`,
+    float warpAt = vRest.y * 1900.0;
+    float warp = sin(vRest.x * 1900.0 + vRest.z * 1300.0) * sin(warpAt);
+    float near = hearthNear(warpAt);
+    diffuseColor.rgb *= 1.0 + warp * 0.06 * near;
+    hearthBump = warp * 0.25 * near;`,
 };
 
-function withWeave<T extends THREE.Material>(material: T, weave: Weave): T {
-  if (weave === "plain") return material;
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vRest;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vRest;")
-      .replace("#include <color_fragment>", `#include <color_fragment>\n{${WEAVE_GLSL[weave]}\n}`);
+const DETAIL_GLSL = `
+    // Stitched rows: two lines of dashes just inside a hem or band.
+    float around = atan(vRest.x, vRest.z) * 0.16 + vRest.x * 0.5;
+    float dash = step(0.38, fract(around * 150.0));
+    for (int i = 0; i < 4; i++) {
+      float off = abs(vRest.y - uRows[i]);
+      float line = (1.0 - smoothstep(0.0005, 0.0011, abs(off - 0.005))) + (1.0 - smoothstep(0.0005, 0.0011, abs(off - 0.0085)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uThread.a > 0.5 ? uThread.rgb : diffuseColor.rgb * 0.55, min(1.0, line) * dash * hearthNear(vRest.y * 900.0));
+    }
+    // Side seams down each leg: a flat seam with a row of stitches beside it.
+    if (uSeam > 0.0 && vRest.y < uSeamTop) {
+      float leg = abs(abs(vRest.x) - uSeam);
+      float outer = step(uSeam, abs(vRest.x));
+      float seam = 1.0 - smoothstep(0.0006, 0.0014, abs(vRest.z + 0.004));
+      float stitch = (1.0 - smoothstep(0.0005, 0.0011, abs(abs(vRest.z + 0.004) - 0.0042))) * step(0.38, fract(vRest.y * 150.0));
+      float show = hearthNear(vRest.z * 900.0) * step(0.02, leg);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.6, seam * show);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uThread.a > 0.5 ? uThread.rgb : diffuseColor.rgb * 0.55, stitch * show * outer);
+    }
+    // Prints.
+    if (uPrint.x > 0.5) {
+      float body = step(abs(vRest.x), uPrint.w) ;
+      if (uPrint.x < 1.5) {
+        diffuseColor.rgb = mix(diffuseColor.rgb, uPrintColor, step(0.5, fract(vRest.y * 22.0)));
+      } else if (uPrint.x < 2.5) {
+        vec2 cell = fract(vec2(atan(vRest.x, vRest.z) * 5.0 + floor(vRest.y * 30.0) * 0.5, vRest.y * 30.0)) - 0.5;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uPrintColor, 1.0 - smoothstep(0.2, 0.26, length(cell)));
+      } else if (vRest.z > 0.0) {
+        vec2 p = vec2(vRest.x, vRest.y - uPrint.y) / uPrint.z;
+        float shape;
+        if (uPrint.x < 3.5) {
+          p.y += 0.1;
+          float a = p.x * p.x + pow(p.y * 1.15 - sqrt(abs(p.x)) * 0.78, 2.0);
+          shape = 1.0 - smoothstep(0.5, 0.56, a);
+        } else {
+          float ang = atan(p.x, p.y);
+          float r = length(p);
+          float spoke = cos(floor(0.5 + ang / 1.2566) * 1.2566 - ang) * r;
+          shape = 1.0 - smoothstep(0.34, 0.38, spoke + (r - spoke) * 0.0 + abs(sin(ang * 2.5)) * r * 0.42);
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, uPrintColor, shape * body);
+      }
+    }`;
+
+const SKIN_GLSL = `
+    // Skin is never one flat colour: a faint mottle, and pores that catch the light.
+    float mottle = hearthNoise(vRest * 420.0) * 0.6 + hearthNoise(vRest * 1300.0) * 0.4;
+    float pores = hearthNoise(vRest * 3800.0);
+    float poresNear = hearthNear(vRest.y * 2400.0);
+    diffuseColor.rgb *= 1.0 + (mottle - 0.5) * 0.035 + (pores - 0.5) * 0.02 * poresNear;
+    hearthBump = (pores - 0.5) * 0.45 * poresNear + (mottle - 0.5) * 0.12;
+    if (uFreckles > 0.0) {
+      // Freckles scatter across the nose and cheeks, each a different size and strength.
+      vec3 cell = vRest * 330.0;
+      vec3 id = floor(cell);
+      vec3 at = fract(cell) - 0.5;
+      float pick = hearthHash(id);
+      vec3 jitter = vec3(hearthHash(id + 7.0), hearthHash(id + 13.0), hearthHash(id + 29.0)) - 0.5;
+      float spot = 1.0 - smoothstep(0.1 + pick * 0.14, 0.22 + pick * 0.14, length(at - jitter * 0.5));
+      float cheeks = exp(-(pow(abs(vRest.x) - 0.03, 2.0) + pow(vRest.y - 0.08, 2.0)) / 0.0007);
+      float nose = exp(-(vRest.x * vRest.x + pow(vRest.y - 0.085, 2.0)) / 0.0004);
+      float where = clamp(cheeks + nose, 0.0, 1.0) * step(0.03, vRest.z);
+      where *= where;
+      float on = step(1.0 - uFreckles * 0.75, hearthHash(id + 3.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.42, 0.3), spot * on * where * 0.75);
+    }`;
+
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number };
+
+/** Add position-based drawing and sway to a standard surface. */
+function decorate<T extends THREE.Material>(material: T, options: Options): T {
+  const { weave = "plain", detail, sway, skin } = options;
+  const hasDetail = Boolean(detail);
+  const draws = weave !== "plain" || hasDetail || skin;
+  if (!draws && !sway) return material;
+
+  const rows = [-99, -99, -99, -99];
+  detail?.rows?.slice(0, 4).forEach((y, i) => {
+    rows[i] = y;
+  });
+  const kinds = { stripes: 1, dots: 2, heart: 3, star: 4 } as const;
+  const print = detail?.print;
+  const uniforms: Record<string, THREE.IUniform> = {
+    uRows: { value: rows },
+    uSeam: { value: detail?.seam ?? 0 },
+    uSeamTop: { value: 9 },
+    uThread: { value: detail?.thread ? new THREE.Vector4(detail.thread.r, detail.thread.g, detail.thread.b, 1) : new THREE.Vector4(0, 0, 0, 0) },
+    uPrint: { value: print ? new THREE.Vector4(kinds[print.kind], print.y, print.size, print.half) : new THREE.Vector4(0, 0, 1, 0) },
+    uPrintColor: { value: print?.color ?? new THREE.Color("#ffffff") },
+    uFreckles: { value: options.freckles ?? 0 },
+    uSway: { value: sway?.offset ?? new THREE.Vector3() },
+    uSwayFrom: { value: sway?.from ?? 0 },
+    uSwayLength: { value: sway?.length ?? 1 },
   };
-  material.customProgramCacheKey = () => `weave-${weave}`;
+
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    let vertex = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway;\nuniform float uSwayFrom;\nuniform float uSwayLength;");
+    vertex = vertex.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+      vRest = position;
+      ${sway ? "float hang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);\n      transformed += uSway * hang * hang;" : ""}`,
+    );
+    shader.vertexShader = vertex;
+    if (!draws) return;
+    let fragment = shader.fragmentShader.replace(
+      "#include <common>",
+      `#include <common>
+      varying vec3 vRest;
+      uniform float uRows[4];
+      uniform float uSeam;
+      uniform float uSeamTop;
+      uniform vec4 uThread;
+      uniform vec4 uPrint;
+      uniform vec3 uPrintColor;
+      uniform float uFreckles;
+      float hearthBump = 0.0;
+      ${NOISE}`,
+    );
+    fragment = fragment.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      {${WEAVE_GLSL[weave]}
+      }
+      {${hasDetail ? DETAIL_GLSL : ""}
+      }
+      {${skin ? SKIN_GLSL : ""}
+      }`,
+    );
+    // Tip the normal by the slope of the drawn pattern, so threads and pores catch light.
+    fragment = fragment.replace(
+      "#include <normal_fragment_maps>",
+      `#include <normal_fragment_maps>
+      normal = normalize(normal - vec3(dFdx(hearthBump), dFdy(hearthBump), 0.0) * 0.55);`,
+    );
+    shader.fragmentShader = fragment;
+  };
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? "w" : ""}`;
   return material;
 }
 
 /** Skin: soft, with a warm glow at grazing angles in place of true scattering. */
-export function skinMaterial(): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    vertexColors: true,
-    roughness: 0.52,
-    metalness: 0,
-    sheen: 0.3,
-    sheenRoughness: 0.5,
-    sheenColor: new THREE.Color("#c0563c"),
-    clearcoat: 0.06,
-    clearcoatRoughness: 0.6,
-  });
+export function skinMaterial(freckles = 0): THREE.MeshPhysicalMaterial {
+  return decorate(
+    new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.5,
+      metalness: 0,
+      sheen: 0.3,
+      sheenRoughness: 0.5,
+      sheenColor: new THREE.Color("#c0563c"),
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.6,
+    }),
+    { skin: true, freckles },
+  );
 }
 
-export function clothMaterial(weave: Weave, roughness: number): THREE.MeshPhysicalMaterial {
+export function clothMaterial(weave: Weave, roughness: number, detail?: ClothDetail, sway?: Sway): THREE.MeshPhysicalMaterial {
   const soft = weave === "knit";
-  return withWeave(
+  return decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
       roughness,
@@ -68,17 +244,28 @@ export function clothMaterial(weave: Weave, roughness: number): THREE.MeshPhysic
       sheenRoughness: soft ? 0.8 : 0.5,
       sheenColor: new THREE.Color("#8c8c8c"),
     }),
-    weave,
+    { weave, detail, sway },
   );
 }
 
-export function hairMaterial(): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    vertexColors: true,
-    roughness: 0.38,
-    metalness: 0,
-    sheen: 0.25,
-    sheenRoughness: 0.3,
-    sheenColor: new THREE.Color("#b8a890"),
-  });
+export function hairMaterial(sway: Sway): THREE.MeshPhysicalMaterial {
+  return decorate(
+    new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.38,
+      metalness: 0,
+      sheen: 0.25,
+      sheenRoughness: 0.3,
+      sheenColor: new THREE.Color("#b8a890"),
+    }),
+    { sway },
+  );
+}
+
+export function metalMaterial(color: string): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.28 });
+}
+
+export function pearlMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({ color: "#f6f1ea", roughness: 0.22, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.2, sheen: 0.4, sheenColor: new THREE.Color("#ffd9e0") });
 }

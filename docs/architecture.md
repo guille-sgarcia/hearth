@@ -31,11 +31,14 @@ A bed restores rest. A fridge or cupboard spends a serving and restores hunger. 
 - `head.ts` sculpts the skull, jaw, nose, lips, lids, ears, and neck, lays the brows and lashes on the finished skin, and paints lips, blush, and the lash line.
 - `hair.ts` sculpts each style as a solid combed volume in the head's space.
 - `hand.ts` sculpts a relaxed hand with separate fingers.
+- `foot.ts` sculpts each foot with toes and an arch on a finer grid, and the shoe on it. A raised heel tips the rear of the foot and leaves the toes flat.
 - `outfit.ts` cuts clothes and shoes from the body: the body's surface is pushed out by the cloth's thickness and kept inside the garment's outline. Skin under cloth is removed.
-- `materials.ts` holds the skin, cloth, and hair surfaces and the weave drawn on cloth.
+- `materials.ts` holds the skin, cloth, and hair surfaces. Weave, stitching, prints, pores, and freckles are drawn in the shader from the sculpted position, and hair and loose cloth are bent by a sway the animation supplies.
 - `build.ts` assembles the skeleton and the skinned meshes, and shades creases into the vertex colours by stepping out from each point and seeing how soon the sculpt closes in.
 
-`src/view/character.ts` poses the skeleton each frame for standing, walking, sitting, sleeping, talking, and working, and rebuilds the figure when the appearance changes. `studio.html` shows figures on a plain backdrop.
+The head carries six face moves as offsets from the sculpt (`faceMoves` in `head.ts`): jaw, smile, frown, brows up, brows down, and rounded lips.
+
+`src/view/character.ts` sets those from mood and action, runs the sway spring, and poses the skeleton each frame for standing, walking, sitting, sleeping, talking, and working, and rebuilds the figure when the appearance changes. `studio.html` shows figures on a plain backdrop.
 
 ## Persistence
 

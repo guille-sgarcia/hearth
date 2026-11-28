@@ -17,6 +17,18 @@ export type BottomStyle = (typeof BOTTOM_STYLES)[number];
 export const SHOE_STYLES = ["sneakers", "flats", "heels", "boots", "barefoot"] as const;
 export type ShoeStyle = (typeof SHOE_STYLES)[number];
 
+export const PRINTS = ["none", "stripes", "dots", "heart", "star"] as const;
+export type Print = (typeof PRINTS)[number];
+
+export const BELTS = ["none", "brown", "black", "white", "pink"] as const;
+export type Belt = (typeof BELTS)[number];
+
+export const NECKLACES = ["none", "chain", "pendant", "pearls"] as const;
+export type Necklace = (typeof NECKLACES)[number];
+
+export const EARRINGS = ["none", "studs", "hoops"] as const;
+export type Earrings = (typeof EARRINGS)[number];
+
 export const BODY_SLIDERS = ["height", "weight", "muscle", "shoulders", "chest", "waist", "hips", "legs"] as const;
 export const FACE_SLIDERS = [
   "headSize",
@@ -35,7 +47,7 @@ export const FACE_SLIDERS = [
   "smile",
   "ears",
 ] as const;
-export const MAKEUP_SLIDERS = ["blush", "lipTint", "liner"] as const;
+export const MAKEUP_SLIDERS = ["blush", "lipTint", "liner", "freckles"] as const;
 
 export type BodySlider = (typeof BODY_SLIDERS)[number];
 export type FaceSlider = (typeof FACE_SLIDERS)[number];
@@ -54,6 +66,11 @@ export type Appearance = { [K in Slider]: number } & {
   top: string;
   /** Second colour on the top: an inner layer, trim, or stripe. */
   topAccent: string;
+  /** A pattern or emblem on the top, drawn in the second colour. */
+  print: Print;
+  belt: Belt;
+  necklace: Necklace;
+  earrings: Earrings;
   bottomStyle: BottomStyle;
   /** Colour of the bottom. */
   bottom: string;
@@ -91,6 +108,7 @@ export const SLIDER_LABELS: Record<Slider, string> = {
   blush: "Blush",
   lipTint: "Lip colour",
   liner: "Eyeliner",
+  freckles: "Freckles",
 };
 
 export const SKIN_TONES = ["#f6d7c3", "#efc4a4", "#e2ab85", "#cf9468", "#b57a4f", "#94603c", "#6f432b", "#4a2c1e"] as const;
@@ -127,9 +145,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   mouthWidth: 0.5,
   smile: 0.5,
   ears: 0.5,
-  blush: 0.3,
+  blush: 0.45,
   lipTint: 0.4,
   liner: 0.4,
+  freckles: 0,
   skin: "#e2ab85",
   eye: "#6b4a26",
   lipColor: "#c2525a",
@@ -138,6 +157,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   topStyle: "tee",
   top: "#f4f1ec",
   topAccent: "#f4f1ec",
+  print: "none",
+  belt: "none",
+  necklace: "none",
+  earrings: "none",
   bottomStyle: "jeans",
   bottom: "#4a5a7a",
   shoeStyle: "sneakers",
@@ -194,6 +217,12 @@ export function normalizeAppearance(raw: unknown): Appearance {
   out.topStyle = pick(src.topStyle ?? oldTop(src.clothes), TOP_STYLES, base.topStyle);
   out.bottomStyle = pick(src.bottomStyle, BOTTOM_STYLES, base.bottomStyle);
   out.shoeStyle = pick(src.shoeStyle, SHOE_STYLES, base.shoeStyle);
+  out.print = pick(src.print, PRINTS, base.print);
+  out.belt = pick(src.belt, BELTS, base.belt);
+  out.necklace = pick(src.necklace, NECKLACES, base.necklace);
+  out.earrings = pick(src.earrings, EARRINGS, base.earrings);
+  // Freckles are off unless a save asks for them.
+  if (src.freckles === undefined) out.freckles = 0;
   for (const key of ["skin", "eye", "lipColor", "hairColor", "top", "topAccent", "bottom", "shoes"] as const) {
     if (isColor(src[key])) out[key] = src[key];
   }
@@ -219,6 +248,11 @@ export function randomAppearance(next: () => number): Appearance {
   out.blush = frame === "feminine" ? next() * 0.6 : next() * 0.15;
   out.lipTint = frame === "feminine" ? 0.2 + next() * 0.7 : next() * 0.15;
   out.liner = frame === "feminine" ? 0.2 + next() * 0.6 : next() * 0.2;
+  out.freckles = next() < 0.3 ? 0.4 + next() * 0.6 : 0;
+  out.print = next() < 0.45 ? one(PRINTS) : "none";
+  out.belt = next() < 0.5 ? one(BELTS) : "none";
+  out.necklace = frame === "feminine" && next() < 0.6 ? one(NECKLACES) : next() < 0.15 ? "chain" : "none";
+  out.earrings = frame === "feminine" && next() < 0.6 ? one(EARRINGS) : "none";
   out.skin = one(SKIN_TONES);
   out.eye = one(EYE_COLORS);
   out.lipColor = one(LIP_COLORS);

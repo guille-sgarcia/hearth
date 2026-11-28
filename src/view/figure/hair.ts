@@ -128,21 +128,19 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
       add(ellipsoid([0, -0.03, -0.088], [0.094 * full, 0.2, 0.04 * full]), 0.024);
       wave = style === "waves" ? 0.0055 : 0.0012;
     }
-    cut(faceWindow(0.163, 0.056), 0.008);
+    cut(faceWindow(0.166, 0.06), 0.008);
     if (style === "bob") {
       // A fringe across the brow.
       add(ellipsoid([0, 0.158, 0.076], [0.057, 0.024, 0.017], [0.25, 0, 0]), 0.01);
     } else {
       // Locks that leave the part, cross the corners of the forehead, and hang by the cheeks.
       const sweep = (s: 1 | -1): V3[] => [
-        [part + s * 0.012, 0.2, 0.058],
-        [s * 0.056, 0.162, 0.066],
-        [s * 0.079, 0.09, 0.048],
-        [s * 0.08, 0.012, 0.036],
-        [s * 0.072, -0.09, 0.052],
-        [s * 0.064, -0.18, 0.07],
+        [part + s * 0.012, 0.203, 0.052],
+        [s * 0.058, 0.168, 0.058],
+        [s * 0.083, 0.1, 0.036],
+        [s * 0.086, 0.02, 0.022],
       ];
-      const girth = [0.013, 0.015, 0.015, 0.015, 0.017, 0.011].map((r) => r * full);
+      const girth = [0.012, 0.014, 0.014, 0.013].map((r) => r * full);
       for (const s of [1, -1] as const) {
         const line = sweep(s);
         for (let i = 0; i + 1 < line.length; i++) add(cone(line[i], line[i + 1], girth[i], girth[i + 1]), 0.012);

@@ -1,8 +1,8 @@
 import type { Appearance, ShoeStyle } from "../../sim/appearance";
 import { BONE, REST_ARM_ANGLE, skinWeights, type BodyPlan } from "./body";
 import {
-  applyOp, box, cone, ellipsoid, loft, mapField, meshField, sliceField, smax, sphere, stretch,
-  type Field, type Shape, type Surface, type V3,
+  applyOp, box, ellipsoid, loft, mapField, meshField, sample, sliceField, smax,
+  type Field, type Shape, type Surface,
 } from "./field";
 
 /**
@@ -22,6 +22,10 @@ export type GarmentMesh = {
   /** Overrides the body's bone weights, for cloth that hangs free. */
   weights?: (x: number, y: number, z: number, bones: number[], weights: number[]) => void;
   roughness: number;
+  /** Fine drawing on the cloth: stitched rows, side seams, a print. */
+  detail?: { rows?: number[]; seam?: number; goldThread?: boolean; print?: { y: number; size: number; half: number } };
+  /** Cloth below `from` swings; it is free by `length` further down. */
+  sway?: { from: number; length: number };
 };
 
 export type Outfit = {
@@ -207,12 +211,14 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
         ]),
       });
     }
-    const field = cutCloth(thick, outline, extras, [spec.hem, sy + 0.14]);
+    // Sleeves hang below a cropped hem, so the slab reaches down to the cuffs.
+    const field = cutCloth(thick, outline, extras, [sleeveless ? spec.hem : Math.min(spec.hem, m.wrist[1] - 0.05), sy + 0.14]);
     const ribbed = shade(spec.color, 0.86);
     garments.push({
       name: spec.name,
       surface: meshField(field), field: field,
       roughness: spec.roughness ?? 0.82,
+      detail: { rows: [spec.hem], print: spec.name === "under" || look.print === "none" ? undefined : { y: m.ribY + 0.035, size: 0.062, half: m.chestHalf * 0.82 } },
       color: (x, y, z, out) => {
         put(out, spec.color);
         const zone = armZone(x, y, z);
@@ -300,7 +306,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.003 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
     mapField(f, (d, x, y) => smax(d, outline(x, y), 0.004), 0.06);
-    garments.push({ name, surface: meshField(f), field: f, roughness: 0.85, weights: skirtWeights, color: paint ?? ((_x, _y, _z, out) => put(out, color)) });
+    garments.push({ name, surface: meshField(f), field: f, roughness: 0.85, detail: { rows: [hem, top - 0.02] }, sway: { from: m.hipY - 0.04, length: Math.max(0.08, m.hipY - 0.04 - hem) }, weights: skirtWeights, color: paint ?? ((_x, _y, _z, out) => put(out, color)) });
     covers.push((x, y) => Math.max(y - top, m.crotchY + 0.03 - y, noHands(x)));
   };
 
@@ -315,8 +321,34 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       const atHem = Math.exp(-((y - hem - 0.05) ** 2) / (2 * 0.04 * 0.04));
       return base + 0.0026 * Math.sin(y * 115 + x * 30 + z * 22) * atKnee + 0.003 * Math.sin(y * 130 + z * 18) * atHem;
     };
-    const field = cutCloth(folds, outline, [], [hem, waistTop]);
-    garments.push({ name, surface: meshField(field), field: field, roughness, color });
+    const belted = look.belt !== "none" && name !== "leggings";
+    const beltTop = waistTop - 0.004, beltLow = waistTop - 0.032;
+    const beltMid = (beltTop + beltLow) / 2;
+    const withBelt = (x: number, y: number, z: number): number => folds(x, y, z) + (belted ? 0.0035 * step(beltLow - 0.003, beltLow + 0.002, y) * step(beltTop + 0.003, beltTop - 0.002, y) : 0);
+    const field = cutCloth(withBelt, outline, [], [hem, waistTop]);
+    let buckleZ = 0;
+    if (belted) {
+      // The buckle sits on the cloth at the front.
+      buckleZ = 0.3;
+      while (buckleZ > 0 && sample(field, 0, beltMid, buckleZ) > 0) buckleZ -= 0.002;
+      applyOp(field, { shape: box([0, beltMid, buckleZ + 0.001], [0.017, 0.0135, 0.0045], 0.003), mode: "add", k: 0.001 });
+    }
+    const leather = hex(look.belt === "brown" ? "#6b4226" : look.belt === "black" ? "#1c1a1c" : look.belt === "white" ? "#f1eee8" : "#e889a8");
+    const brass = { r: 0.72, g: 0.55, b: 0.2 };
+    const paint: GarmentMesh["color"] = (x, y, z, out) => {
+      color(x, y, z, out);
+      if (!belted || y < beltLow || y > beltTop) return;
+      put(out, leather);
+      if (z > buckleZ - 0.004 && Math.abs(x) < 0.0185 && Math.abs(y - beltMid) < 0.015) {
+        // A frame with the strap showing through it.
+        const inside = Math.abs(x) < 0.011 && Math.abs(y - beltMid) < 0.0075;
+        put(out, inside ? shade(leather, 0.8) : brass);
+      }
+    };
+    garments.push({
+      name, surface: meshField(field), field: field, roughness, color: paint,
+      detail: { rows: [hem, belted ? beltLow - 0.006 : waistTop - 0.026], seam: m.hip[0], goldThread: name === "jeans" || name === "shorts" },
+    });
     covers.push(outline);
   };
 
@@ -343,6 +375,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       name: "dress",
       surface: meshField(f), field: f,
       roughness: 0.78,
+      detail: { rows: [hem] },
+      sway: { from: m.hipY - 0.04, length: m.hipY - 0.04 - hem },
       weights: (x, y, z, bones, weights) => {
         if (y > m.hipY) skinWeights(plan, x, y, z, bones, weights);
         else skirtWeights(x, y, z, bones, weights);
@@ -392,76 +426,14 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     }
   }
 
-  // --------------------------------------------------------------- shoes
-  const shoe = look.shoeStyle;
-  if (shoe !== "barefoot") {
-    const rigid = (boneL: number, boneR: number): GarmentMesh["weights"] => (x, _y, _z, bones, weights) => {
-      bones[0] = x > 0 ? boneL : boneR;
-      weights[0] = 1;
-      bones[1] = bones[2] = bones[3] = 0;
-      weights[1] = weights[2] = weights[3] = 0;
-    };
-    const both = (make: (s: 1 | -1) => Shape, k: number): { shape: Shape; k: number; inside: boolean }[] => [
-      { shape: make(1), k, inside: true },
-      { shape: make(-1), k, inside: true },
-    ];
-    const at = (p: V3, s: 1 | -1): V3 => [s * p[0], p[1], p[2]];
-    const white = hex("#f1eee8");
-    const sole = shade(shoes, 0.45);
-    const lift = m.lift;
-    const footZone = (x: number): number => Math.abs(Math.abs(x) - m.ankle[0]) - 0.075;
-    const heelZ = m.heel[2] - 0.034;
-    const toeZ = m.toe[2] + 0.03;
-    const slab = (s: 1 | -1, height: number, grow = 0): Shape =>
-      box([s * (m.ankle[0] + 0.006), height / 2, (heelZ + toeZ) / 2], [0.045 + grow, height / 2, (toeZ - heelZ) / 2 + grow], 0.012);
-
-    if (shoe === "sneakers") {
-      const cuff = m.ankle[1] + 0.022;
-      const outline = (x: number, y: number): number => Math.max(y - cuff, footZone(x));
-      const field = cutCloth(() => 0.011, outline, both((s) => slab(s, lift + 0.012, 0.003), 0.008), [0, cuff]);
-      garments.push({
-        name: "sneakers", surface: meshField(field), field: field, roughness: 0.7, weights: rigid(BONE.footL, BONE.footR),
-        color: (_x, y, z, out) => {
-          put(out, shoes);
-          if (y < lift + 0.008) put(out, white);
-          else if (z > m.toe[2] + 0.004 && y < lift + 0.03) put(out, white);
-          else if (y > cuff - 0.01) put(out, shade(shoes, 0.8));
-        },
-      });
-      covers.push(outline);
-    } else if (shoe === "boots") {
-      const cuff = m.knee[1] - 0.16;
-      const outline = (x: number, y: number): number => Math.max(y - cuff, footZone(x));
-      const heelBlock = (s: 1 | -1): Shape => box(at([m.heel[0], lift * 0.5, m.heel[2] - 0.006], s), [0.03, lift * 0.5 + 0.004, 0.03], 0.008);
-      const field = cutCloth((_x, y) => 0.008 + 0.006 * step(m.ankle[1] + 0.03, cuff, y), outline, [...both((s) => slab(s, 0.012, 0.002), 0.006), ...both(heelBlock, 0.004)], [0, cuff]);
-      garments.push({
-        name: "boots", surface: meshField(field), field: field, roughness: 0.5,
-        weights: (x, y, z, bones, weights) => {
-          if (y < m.ankle[1] + 0.01) rigid(BONE.footL, BONE.footR)!(x, y, z, bones, weights);
-          else skinWeights(plan, x, y, z, bones, weights);
-        },
-        color: (_x, y, _z, out) => put(out, y < 0.012 ? sole : shoes),
-      });
-      covers.push(outline);
-    } else {
-      // Flats and heels leave the top of the foot open.
-      const open = (x: number, y: number, z: number): number => {
-        const dx = (Math.abs(x) - m.ankle[0]) / 0.03;
-        const dy = (y - (m.ankle[1] + 0.012)) / 0.05;
-        const dz = (z - (m.ankle[2] + 0.035)) / 0.07;
-        return (Math.hypot(dx, dy, dz) - 1) * 0.03;
-      };
-      const outline = (x: number, y: number, z: number): number => Math.max(y - (m.ankle[1] + 0.004), footZone(x), -open(x, y, z));
-      const extras = shoe === "heels"
-        ? [
-            ...both((s) => cone(at([m.heel[0], lift + 0.012, m.heel[2] - 0.012], s), at([m.heel[0], 0.004, m.heel[2] - 0.016], s), 0.014, 0.0065), 0.004),
-            ...both((s) => stretch(sphere(at([m.toe[0], 0.012, m.toe[2] - 0.02], s), 0.03), at([m.toe[0], 0.012, m.toe[2] - 0.02], s), [1.2, 0.4, 1.6]), 0.006),
-          ]
-        : both((s) => slab(s, lift + 0.006, 0), 0.006);
-      const field = cutCloth(() => 0.0065, outline, extras, [0, m.ankle[1] + 0.02]);
-      garments.push({ name: shoe, surface: meshField(field), field: field, roughness: 0.42, weights: rigid(BONE.footL, BONE.footR), color: (_x, y, _z, out) => put(out, y < 0.006 ? sole : shoes) });
-      covers.push((x, y, z) => Math.max(outline(x, y, z), y - (m.ankle[1] - 0.012)));
-    }
+  // The foot of a shoe is sculpted with the foot itself. A boot's shaft is cloth-like and is cut here.
+  if (look.shoeStyle === "boots") {
+    const cuff = m.knee[1] - 0.16;
+    const foot = m.ankle[1] + 0.05;
+    const outline = (x: number, y: number): number => Math.max(y - cuff, foot - y, Math.abs(Math.abs(x) - m.ankle[0]) - 0.085);
+    const field = cutCloth((_x, y) => 0.0075 + 0.006 * step(m.ankle[1] + 0.05, cuff, y), outline, [], [foot, cuff]);
+    garments.push({ name: "shaft", surface: meshField(field), field: field, roughness: 0.42, color: (_x, y, _z, out) => put(out, y > cuff - 0.012 ? shade(shoes, 0.7) : shoes) });
+    covers.push(outline);
   }
 
   const margin = 0.016;
