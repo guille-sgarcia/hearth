@@ -19,9 +19,10 @@ export type Rig = {
   phase: number;
   /** How this person stands when idle. */
   manner: number;
-  /** Hair and loose cloth as a damped spring: where the free end is, and how fast it moves. */
-  swing: { x: number; z: number; vx: number; vz: number };
-  prevYaw: number;
+  /** Where the eyes are turned, where they are turning to, and when they next move. */
+  look: { x: number; y: number };
+  glance: { x: number; y: number };
+  glanceAt: number;
   /** Where the face is now, eased toward what the moment calls for. */
   face: Record<FaceMove, number>;
   blink: number;
@@ -75,8 +76,9 @@ export function bindCharacter(agent: Agent): Rig {
     lookKey: appearanceKey(agent.appearance, LOOK_KEYS),
     phase: agent.name.length,
     manner: agent.role === "player" ? 0 : agent.name.length % 4,
-    swing: { x: 0, z: 0, vx: 0, vz: 0 },
-    prevYaw: agent.yaw,
+    look: { x: 0, y: 0 },
+    glance: { x: 0, y: 0 },
+    glanceAt: 0.5,
     face: { jaw: REST_JAW, smile: 0, frown: 0, browUp: 0, browDown: 0, pucker: 0 },
     blink: 1.5 + agent.name.length * 0.15,
     blinkHold: 0,
@@ -119,6 +121,30 @@ function nameTag(label: string): THREE.Sprite {
   sprite.scale.set(0.72, 0.18, 1);
   sprite.center.set(0.5, 0);
   return sprite;
+}
+
+const _place = new THREE.Vector3();
+
+/**
+ * Let the hair and hems swing. Call once a frame after the person has been
+ * placed and posed; the pendulums take their motion from where the head and
+ * hips actually are in the world, so a bob in the walk or a tilt of the head
+ * reaches them.
+ */
+export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number, dt: number): void {
+  const { hair, cloth, headScale } = figure.swing;
+  if (!hair && !cloth) return;
+  wrapper.updateMatrixWorld(true);
+  const scale = figure.plan.marks.scale * wrapper.scale.x;
+  if (hair) {
+    figure.bones[4].getWorldPosition(_place);
+    hair.update(dt, _place, yaw, scale * headScale);
+  }
+  if (cloth) {
+    figure.bones[0].getWorldPosition(_place);
+    cloth.update(dt, _place, yaw, scale);
+  }
+  figure.settle();
 }
 
 export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work";
@@ -327,25 +353,19 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       rig.blinkHold = 0.11;
     }
   }
-  // Sway: the free ends lag behind movement and turning, then settle.
-  const step = Math.min(dt, 0.05);
-  // People only walk the way they face, so movement is straight back in their own frame.
-  const forward = speed;
-  let turn = agent.yaw - rig.prevYaw;
-  if (turn > Math.PI) turn -= Math.PI * 2;
-  if (turn < -Math.PI) turn += Math.PI * 2;
-  rig.prevYaw = agent.yaw;
-  const stride = Math.min(1.4, speed / 2.2);
-  const targetZ = -Math.min(0.09, forward * 0.032);
-  const targetX = Math.max(-0.08, Math.min(0.08, -(turn / Math.max(step, 0.001)) * 0.012)) + Math.sin(rig.phase) * 0.012 * stride + Math.sin(rig.phase * 0.23) * 0.003;
-  const swing = rig.swing;
-  swing.vx += ((targetX - swing.x) * 70 - swing.vx * 7) * step;
-  swing.vz += ((targetZ - swing.z) * 70 - swing.vz * 7) * step;
-  swing.x += swing.vx * step;
-  swing.z += swing.vz * step;
-  const bounce = pose === "walk" ? Math.abs(Math.cos(rig.phase)) * 0.006 : 0;
-  figure.sway.hair.set(swing.x, bounce, swing.z);
-  figure.sway.cloth.set(swing.x * 0.9, 0, swing.z * 0.9);
+  swingFigure(figure, rig.wrapper, agent.yaw, dt);
+
+  // Eyes: glance about in small jumps, and hold a partner's gaze while talking.
+  rig.glanceAt -= dt;
+  if (rig.glanceAt <= 0) {
+    rig.glanceAt = talking ? 0.9 + Math.random() * 1.6 : 0.6 + Math.random() * 2.4;
+    const wide = talking ? 0.07 : 0.24;
+    rig.glance.x = (Math.random() - 0.5) * 2 * wide;
+    rig.glance.y = (Math.random() - 0.5) * wide * 0.7;
+  }
+  rig.look.x += (rig.glance.x - rig.look.x) * Math.min(1, dt * 22);
+  rig.look.y += (rig.glance.y - rig.look.y) * Math.min(1, dt * 22);
+  figure.gaze(rig.look.x, sleeping ? -0.3 : rig.look.y);
 
   // The face: mood sets the resting look, and talking, eating, and working play over it.
   const mood = moodLabel(agent);

@@ -1,6 +1,6 @@
 import type { Appearance } from "../../sim/appearance";
 import { tri } from "./body";
-import { buildField, cone, ellipsoid, applyOp, sample, sphere, unionOf, type Field, type Op, type Shape, type V3 } from "./field";
+import { buildField, cone, ellipsoid, loft, sphere, unionOf, type Field, type Op, type Shape, type V3 } from "./field";
 
 /**
  * The head is sculpted in its own space: the origin is the top of the neck,
@@ -19,10 +19,12 @@ export type HeadPlan = {
   /** Painted areas, each a shape that is negative inside. */
   paint: { lips: Shape; lipZ: number; almondL: Shape; almondR: Shape; nostrils: Shape; cheeks: V3; mouthY: number; rise: number; cavity: Shape };
   /** Where the mouth is, for moving it. `half` is the distance from the middle to a corner. */
-  mouth: { y: number; z: number; half: number; rise: number };
+  mouth: { y: number; z: number; half: number; rise: number; full: number; wide: number };
   browPath: { inner: V3; peak: V3; tail: V3; radius: number };
-  /** Half-width and half-height of the eye opening. */
-  opening: { a: number; b: number; y: number };
+  /** The eye opening: half-width, height above its centre line, and the two arcs that bound it. */
+  opening: { a: number; b: number; y: number; upOff: number; upR: number; lowOff: number; lowR: number };
+  nose: { y: number; wide: number };
+  feminine: boolean;
 };
 
 export const HEAD_CELL = 0.002;
@@ -48,8 +50,8 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const smile = tri(look.smile, -0.1, 0.12, 0.36);
 
   const eyeX = 0.0318 * spacing;
-  const eyeY = 0.104;
-  const eyeZ = 0.0558;
+  const eyeY = 0.102;
+  const eyeZ = 0.0545;
   const eyeR = 0.0138;
 
   const ops: Op[] = [];
@@ -59,21 +61,32 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     ops.push({ shape: make(1), mode, k }, { shape: make(-1), mode, k });
   };
 
-  // Skull, face, jaw: a broad brow tapering past high cheekbones to a small chin.
+  // The head is one column whose outline is set at each height: a small chin, a
+  // jaw that widens to the cheekbones, a full brow, and a rounded crown.
+  const jawWide = (fem ? 1 : 1.2) * jaw;
+  const chinDrop = chin * 0.8;
   const cranium = ellipsoid([0, 0.13, -0.014], [fem ? 0.0722 : 0.0768, 0.092, 0.093]);
-  const face = ellipsoid([0, fem ? 0.086 : 0.084, 0.016], [(fem ? 0.0595 : 0.065) * (0.7 + 0.3 * jaw), fem ? 0.066 : 0.071, 0.068]);
-  add(cranium, 0);
-  add(face, 0.03);
-  add(ellipsoid([0, fem ? 0.05 : 0.045, 0.02], [(fem ? 0.039 : 0.051) * jaw, fem ? 0.04 : 0.043, 0.05]), 0.024);
-  add(ellipsoid([0, (fem ? 0.0265 : 0.02) - chin, 0.057 + chin * 0.5], [(fem ? 0.0148 : 0.023) * (0.7 + 0.3 * jaw), 0.014, 0.0165]), 0.024);
-  pair((s) => ellipsoid([s * 0.036, 0.084, 0.046], [0.018 * cheeks, 0.015 * cheeks, 0.016 * cheeks]), 0.024);
-  pair((s) => ellipsoid([s * 0.028, 0.062, 0.049], [0.014 * cheeks, 0.018 * cheeks, 0.013 * cheeks]), 0.03);
+  const column = loft([
+    { y: 0.022 - chinDrop, rx: (fem ? 0.0225 : 0.028) * jawWide, rz: 0.0255, cz: 0.036 + chin * 0.5 },
+    { y: 0.04, rx: (fem ? 0.0375 : 0.045) * jawWide, rz: 0.052, cz: 0.018 },
+    { y: 0.06, rx: (fem ? 0.0505 : 0.056) * (0.6 + 0.4 * jawWide), rz: 0.066, cz: 0.006 },
+    { y: 0.088, rx: fem ? 0.0625 : 0.066, rz: 0.077, cz: -0.006 },
+    { y: 0.125, rx: fem ? 0.0695 : 0.073, rz: 0.087, cz: -0.013 },
+    { y: 0.165, rx: fem ? 0.0675 : 0.071, rz: 0.086, cz: -0.014 },
+    { y: 0.198, rx: 0.052, rz: 0.068, cz: -0.014 },
+    { y: 0.216, rx: 0.026, rz: 0.034, cz: -0.014 },
+  ]);
+  add(column, 0);
+  add(cranium, 0.02);
+  // Cheekbones, and a little softness beside the mouth.
+  pair((s) => ellipsoid([s * 0.037, 0.083, 0.046], [0.019 * cheeks, 0.015 * cheeks, 0.017 * cheeks]), 0.024);
+  pair((s) => ellipsoid([s * 0.027, 0.06, 0.05], [0.014 * cheeks, 0.017 * cheeks, 0.012 * cheeks]), 0.03);
   // Mouth mound.
   add(ellipsoid([0, 0.051, 0.056], [0.026, 0.023, 0.023]), 0.022);
   // Brow ridge.
   pair((s) => cone([s * 0.014, eyeY + 0.0185, 0.0705], [s * 0.05, eyeY + 0.0165, 0.053], fem ? 0.005 : 0.0095, fem ? 0.0045 : 0.007), 0.016);
 
-  const scalp = unionOf([cranium, face], 0.03);
+  const scalp = unionOf([cranium, column], 0.02);
 
   // The neck: the same cone the body's collar is cut around.
   const inv = 1 / scale;
@@ -84,13 +97,15 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   pair((s) => sphere([s * eyeX, eyeY, eyeZ], eyeR + 0.0022), 0.006);
   // The opening is a lens: two arcs meeting in a point at each corner, with the
   // upper lid lying across the top of the iris.
-  const openA = 0.0192 * eyeSize;
-  const openB = 0.0074 * eyeSize;
-  const openY = eyeY - 0.0015;
+  const openA = 0.019 * eyeSize;
+  const openB = 0.0092 * eyeSize;
+  const openY = eyeY - 0.003;
+  // The upper lid arches high; the lower lid is nearly flat.
+  const arcs = { upOff: openB * 0.75, upR: openB * 1.75, lowOff: openB * 1.35, lowR: openB * 2.0 };
   const almond = (s: 1 | -1): Shape => {
     const z = eyeZ + eyeR + 0.001;
-    const upper = ellipsoid([s * eyeX, openY - openB * 1.1, z], [openA * 1.18, openB * 2.1, 0.0115], [0, 0, s * tilt]);
-    const lower = ellipsoid([s * eyeX, openY + openB * 1.1, z], [openA * 1.18, openB * 2.1, 0.0115], [0, 0, s * tilt]);
+    const upper = ellipsoid([s * eyeX, openY - arcs.upOff, z], [openA * 1.18, arcs.upR, 0.0115], [0, 0, s * tilt]);
+    const lower = ellipsoid([s * eyeX, openY + arcs.lowOff, z], [openA * 1.18, arcs.lowR, 0.0115], [0, 0, s * tilt]);
     return {
       min: [s * eyeX - openA * 1.3, openY - openB * 3.5, z - 0.0115],
       max: [s * eyeX + openA * 1.3, openY + openB * 3.5, z + 0.0115],
@@ -102,7 +117,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   sub(almondL, 0.001);
   sub(almondR, 0.001);
   // The fold above the upper lid.
-  pair((s) => ellipsoid([s * eyeX, openY + openB + 0.0038, eyeZ + eyeR - 0.0005], [openA * 0.95, 0.0014, 0.0045], [0.35, 0, s * (tilt + 0.06)]), 0.0028, "sub");
+  pair((s) => ellipsoid([s * eyeX, openY + openB + 0.0036, eyeZ + eyeR - 0.0005], [openA * 0.95, 0.0013, 0.0045], [0.35, 0, s * (tilt + 0.06)]), 0.0028, "sub");
 
   // Nose: barely a bridge, a small soft tip, and nostrils tucked underneath.
   const tipZ = 0.0905 + noseLen;
@@ -154,8 +169,10 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     scalp,
     cranium,
     paint: { lips, lipZ, almondL, almondR, nostrils: unionOf([nostril(1), nostril(-1)]), cheeks: [0.038, 0.074, 0.05], mouthY, rise, cavity },
-    mouth: { y: mouthY, z: lipZ, half: 0.0235 * mouthWide, rise },
-    opening: { a: openA, b: openB, y: openY },
+    mouth: { y: mouthY, z: lipZ, half: 0.0235 * mouthWide, rise, full, wide: mouthWide },
+    opening: { a: openA, b: openB, y: openY, ...arcs },
+    nose: { y: noseY, wide: noseWide },
+    feminine: fem,
     browPath: {
       inner: [0.012, eyeY + 0.0158 + (fem ? 0.001 : -0.002), 0],
       peak: [0.036, eyeY + 0.0205 + arch + (fem ? 0.001 : -0.0015), 0],
@@ -165,116 +182,30 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   };
 }
 
-/** Find the skin along +z at a point on the face. */
-function surfaceZ(field: Field, x: number, y: number): number {
-  let z = 0.12;
-  const step = field.cell * 0.5;
-  while (z > 0 && sample(field, x, y, z) > 0) z -= step;
-  return z;
-}
-
-export type HeadBuild = { field: Field; brows: Shape; lashes: V3[][] };
+export type HeadBuild = { field: Field };
 
 export function sculptHead(plan: HeadPlan): HeadBuild {
-  const field = buildField(plan.min, plan.max, HEAD_CELL, plan.ops);
-  // Brows are laid on the finished skin so they follow the ridge.
-  const { inner, peak, tail, radius } = plan.browPath;
-  const strokes: Shape[] = [];
-  const steps = 7;
-  for (const s of [1, -1] as const) {
-    let last: V3 | null = null;
-    let lastR = 0;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      // A curve from the inner end over the peak to the tail.
-      const u = 1 - t;
-      const x = u * u * inner[0] + 2 * u * t * peak[0] * 0.98 + t * t * tail[0];
-      const y = u * u * inner[1] + 2 * u * t * (peak[1] + 0.0018) + t * t * tail[1];
-      const r = radius * (t < 0.15 ? 0.8 + t * 1.6 : 1.04 - (t - 0.15) * 0.82);
-      const point: V3 = [s * x, y, surfaceZ(field, s * x, y) - r * 0.4];
-      if (last) strokes.push(cone(last, point, lastR, r));
-      last = point;
-      lastR = r;
-    }
-  }
-  const brows = unionOf(strokes, 0.0005);
-  applyOp(field, { shape: brows, mode: "add", k: 0.0012 });
-  // Lashes run along the upper lid from the inner corner to a flick past the outer one.
-  const lashes: V3[][] = [];
-  const { a: wide, b: tall, y: openY } = plan.opening;
-  for (const s of [1, -1] as const) {
-    const line: V3[] = [];
-    const count = 14;
-    for (let i = 0; i <= count; i++) {
-      const t = i / count;
-      const angle = Math.PI * (0.94 - t * 0.98);
-      const grow = 1.04 + Math.max(0, t - 0.86) * 1.4;
-      const lx = Math.cos(angle) * wide * grow;
-      // The upper arc of the lens.
-      const ly = -tall * 1.1 + tall * 2.1 * Math.sqrt(Math.max(0, 1 - (lx / (wide * 1.18)) ** 2)) + 0.0005 + Math.max(0, t - 0.86) * 0.014;
-      const c = Math.cos(plan.eye.tilt), n = Math.sin(plan.eye.tilt);
-      const x = s * (plan.eye.x + lx * c - ly * n);
-      const y = openY + lx * n + ly * c;
-      line.push([x, y, surfaceZ(field, x, y) + 0.0004]);
-    }
-    lashes.push(line);
-  }
-  return { field, brows, lashes };
-}
-
-function mix(out: { r: number; g: number; b: number }, to: { r: number; g: number; b: number }, t: number): void {
-  out.r += (to.r - out.r) * t;
-  out.g += (to.g - out.g) * t;
-  out.b += (to.b - out.b) * t;
+  return { field: buildField(plan.min, plan.max, HEAD_CELL, plan.ops) };
 }
 
 type RGB = { r: number; g: number; b: number };
 
-export type HeadPalette = { skin: RGB; lip: RGB; hair: RGB; blush: RGB; shade: RGB; lash: RGB };
+export type HeadPalette = { skin: RGB };
 
-/** Paint the face: lips, cheeks, lash line, brows. `out` starts as anything. */
-export function paintHead(plan: HeadPlan, brows: Shape, look: Appearance, palette: HeadPalette, x: number, y: number, z: number, out: RGB): void {
+/**
+ * The broad colour of the head: skin, and the dark inside of the mouth. Brows,
+ * lashes, lips, and shading are painted in a separate layer over this.
+ */
+export function paintHead(plan: HeadPlan, palette: HeadPalette, x: number, y: number, z: number, out: RGB): void {
   out.r = palette.skin.r;
   out.g = palette.skin.g;
   out.b = palette.skin.b;
-  if (z < 0.01) return;
   const p = plan.paint;
-
-  // Warmth where blood sits near the skin.
-  const cx = Math.abs(x) - p.cheeks[0];
-  const cheek = Math.exp(-(cx * cx + (y - p.cheeks[1]) ** 2 + (z - p.cheeks[2]) ** 2) / (2 * 0.017 * 0.017));
-  mix(out, palette.blush, cheek * (0.1 + 0.5 * look.blush));
-  const nose = Math.exp(-((x * x) + (y - 0.069) ** 2) / (2 * 0.009 * 0.009)) * (z > 0.08 ? 1 : 0);
-  mix(out, palette.blush, nose * 0.1);
-
-  // Lips are painted by their outline as seen from the front.
-  const lip = z > 0.05 ? p.lips.dist(x, y, p.lipZ) : 1;
-  if (lip < 0.0004) {
-    const edge = Math.min(1, (0.0004 - lip) / 0.0012);
-    mix(out, palette.lip, edge * (0.86 + 0.14 * look.lipTint));
-    // The line between the lips is darker.
-    const seam = Math.exp(-((y - p.mouthY - p.rise * Math.abs(x) * 0.5) ** 2) / (2 * 0.0011 * 0.0011));
-    mix(out, palette.shade, seam * 0.35 * edge);
-  }
-
-  // Inside the mouth it is dark.
-  if (p.cavity.dist(x, y, z) < 0.0017 && z < p.lipZ + 0.0068) {
+  if (z > 0.01 && p.cavity.dist(x, y, z) < 0.0012 && z < p.lipZ + 0.0025) {
     out.r = palette.skin.r * 0.2 + 0.03;
     out.g = palette.skin.g * 0.08;
     out.b = palette.skin.b * 0.08;
-    return;
   }
-
-  const almond = Math.min(p.almondL.dist(x, y, z), p.almondR.dist(x, y, z));
-  if (almond < 0.0034) {
-    const upperLid = y > plan.eye.y - 0.0015;
-    const rim = Math.max(0, 1 - Math.abs(almond - 0.0008) / (upperLid ? 0.0032 : 0.0022));
-    mix(out, palette.lash, rim * (upperLid ? 0.62 + 0.38 * look.liner : 0.12 + 0.3 * look.liner));
-  }
-  if (p.nostrils.dist(x, y, z) < 0.001) mix(out, palette.shade, 0.18);
-
-  const b = brows.dist(x, y, z);
-  if (b < 0.0013) mix(out, palette.hair, Math.min(1, (0.0013 - b) / 0.0008));
 }
 
 export const FACE_MOVES = ["jaw", "smile", "frown", "browUp", "browDown", "pucker"] as const;

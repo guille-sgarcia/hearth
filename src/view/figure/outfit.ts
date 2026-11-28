@@ -279,7 +279,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
 
   const skirtWeights = (x: number, y: number, _z: number, bones: number[], weights: number[]): void => {
     // The waistband sits on the hips; the hem follows the thighs a little.
-    const swing = 0.62 * step(m.hipY - 0.03, m.hipY - 0.3, y);
+    // Low on the skirt the cloth must stay ahead of a striding thigh.
+    const swing = 0.76 * step(m.hipY - 0.02, m.hipY - 0.22, y);
     const left = step(-0.07, 0.07, x);
     bones[0] = BONE.hips;
     weights[0] = 1 - swing;
@@ -292,7 +293,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
   };
 
   const makeSkirt = (name: string, top: number, hem: number, flare: number, color: RGB, paint?: GarmentMesh["color"]): void => {
-    const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.012, m.thighRadius * 1.06 + 0.036);
+    const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.012, m.thighRadius * 1.06 + 0.05);
     const bell = loft([
       { y: hem - 0.02, rx: (m.seatHalf + 0.014) * flare, rz: deep * flare * 1.04, cz: -0.006 },
       { y: hem + 0.05, rx: (m.seatHalf + 0.014) * (1 + (flare - 1) * 0.8), rz: deep * (1 + (flare - 1) * 0.8), cz: -0.006 },

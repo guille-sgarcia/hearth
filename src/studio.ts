@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
-import { REST_JAW, poseFigure } from "./view/character";
+import { REST_JAW, poseFigure, swingFigure } from "./view/character";
 import { buildFigure } from "./view/figure/build";
 
 const query = new URLSearchParams(window.location.search);
@@ -86,10 +86,6 @@ chosen.forEach((look, i) => {
   figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
   figure.express("browDown", expr.includes("angry") ? 1 : 0);
   figure.express("pucker", expr.includes("pucker") || expr.includes("oh") ? 0.8 : 0);
-  if (query.has("sway")) {
-    figure.sway.hair.set(0.06, 0, -0.07);
-    figure.sway.cloth.set(0.06, 0, -0.07);
-  }
   figure.group.position.x = (i - (chosen.length - 1) / 2) * 0.85;
   scene.add(figure.group);
   ((window as unknown as { __figures: unknown[] }).__figures ??= []).push(figure);
@@ -123,4 +119,50 @@ if (shot === "face") {
   camera.lookAt(0, 0.92, 0);
 }
 renderer.render(scene, camera);
+
+// ?demo plays a short scripted scene and keeps each frame, to check motion: a
+// walk, a stop, a turn of the head, and a few words.
+if (query.has("demo")) {
+  const figure = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  const wrapper = new THREE.Group();
+  scene.add(wrapper);
+  wrapper.add(figure.group);
+  figure.group.position.set(0, 0, 0);
+  const frames: string[] = [];
+  const fps = 15;
+  const total = Number(query.get("demo") || 60);
+  let x = -1.3, phase = 0, yaw = Math.PI / 2;
+  for (let i = 0; i < total; i++) {
+    const t = i / fps;
+    const dt = 1 / fps;
+    const walking = t < 1.5;
+    const speed = walking ? 1.7 : 0;
+    x += speed * dt;
+    phase += dt * (1.6 + speed * 2.6);
+    // After stopping, turn to face the camera, then speak.
+    const turned = Math.min(1, Math.max(0, (t - 1.7) / 0.5));
+    yaw = Math.PI / 2 * (1 - turned * turned * (3 - 2 * turned));
+    const talking = t > 2.5;
+    wrapper.position.set(x, 0, 0);
+    wrapper.rotation.y = yaw;
+    poseFigure(figure, walking ? "walk" : talking ? "talk" : "idle", phase, walking ? 0.8 : 0, 0);
+    // Physics runs in smaller steps than the frames kept.
+    for (let sub = 0; sub < 4; sub++) swingFigure(figure, wrapper, yaw, dt / 4);
+    const beat = Math.max(0, Math.sin(t * 9) * 0.6 + Math.sin(t * 23 + 1.3) * 0.4);
+    figure.express("jaw", talking ? REST_JAW + 0.6 * beat : REST_JAW);
+    figure.express("smile", talking ? 0.5 : 0.25);
+    figure.express("browUp", talking ? Math.max(0, Math.sin(t * 2.6)) * 0.7 : 0);
+    figure.gaze(talking ? Math.sin(t * 3) * 0.08 : 0, 0);
+    if (query.get("shot") === "face") {
+      camera.position.set(x + 0.1, 1.6, 0.95);
+      camera.lookAt(x, 1.58, 0);
+    } else {
+      camera.position.set(x * 0.6 + 0.3, 1.25, 3.4);
+      camera.lookAt(x * 0.6, 1.0, 0);
+    }
+    renderer.render(scene, camera);
+    frames.push(renderer.domElement.toDataURL("image/jpeg", 0.85));
+  }
+  (window as unknown as { __frames: string[] }).__frames = frames;
+}
 (window as unknown as { __studio: boolean }).__studio = true;

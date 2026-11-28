@@ -31,6 +31,8 @@ A bed restores rest. A fridge or cupboard spends a serving and restores hunger. 
 - `head.ts` sculpts the skull, jaw, nose, lips, lids, ears, and neck, lays the brows and lashes on the finished skin, and paints lips, blush, and the lash line.
 - `hair.ts` sculpts each style as a solid combed volume in the head's space.
 - `hand.ts` sculpts a relaxed hand with separate fingers.
+- `facepaint.ts` paints the face on a canvas from the same measurements as the sculpt; the skin surface multiplies by it. It also draws the iris.
+- `swing.ts` is the pendulum physics for hair and hems.
 - `foot.ts` sculpts each foot with toes and an arch on a finer grid, and the shoe on it. A raised heel tips the rear of the foot and leaves the toes flat.
 - `outfit.ts` cuts clothes and shoes from the body: the body's surface is pushed out by the cloth's thickness and kept inside the garment's outline. Skin under cloth is removed.
 - `materials.ts` holds the skin, cloth, and hair surfaces. Weave, stitching, prints, pores, and freckles are drawn in the shader from the sculpted position, and hair and loose cloth are bent by a sway the animation supplies.
