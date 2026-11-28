@@ -95,6 +95,11 @@ async function bootGame(): Promise<void> {
     hud.toast(callStreetTool(world));
   });
 
+  hud.onLook = (patch) => {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (!player) return;
+    Object.assign(player.appearance, patch);
+  };
   hud.onSave = () => {
     localStorage.setItem(SAVE_KEY, serializeWorld(world));
     hud.toast("Saved");

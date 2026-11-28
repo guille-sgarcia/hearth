@@ -55,4 +55,27 @@ describe("Blender art path", () => {
     expect((city.meshes ?? []).length).toBeGreaterThan(80);
     expect(cityNodes.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
   });
+
+  it("exports a soft original skin material from Blender", () => {
+    const skin = glbJson("public/models/parts/skin.glb") as {
+      asset?: { generator?: string };
+      images?: unknown[];
+      materials?: {
+        name?: string;
+        pbrMetallicRoughness?: {
+          baseColorTexture?: unknown;
+          metallicFactor?: number;
+          roughnessFactor?: number;
+        };
+      }[];
+      nodes?: { name?: string }[];
+    };
+    expect(skin.asset?.generator ?? "").toMatch(/Blender/i);
+    expect((skin.images ?? []).length).toBeGreaterThan(0);
+    const material = (skin.materials ?? []).find((entry) => entry.name === "Skin");
+    expect(material?.pbrMetallicRoughness?.baseColorTexture).toBeTruthy();
+    expect(material?.pbrMetallicRoughness?.metallicFactor ?? 0).toBe(0);
+    expect(material?.pbrMetallicRoughness?.roughnessFactor ?? 0).toBeGreaterThan(0.45);
+    expect((skin.nodes ?? []).map((node) => node.name)).toContain("skin");
+  });
 });
