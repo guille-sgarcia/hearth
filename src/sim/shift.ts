@@ -1,4 +1,5 @@
 import { CAREERS } from "../economy/catalog.ts";
+import { depositWage } from "./link";
 import type { Agent, World } from "./types";
 import { workSiteById } from "./workplaces";
 
@@ -55,7 +56,7 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   let paid = 0;
   while (action.banked + 1e-2 >= step.blockSimSeconds) {
     action.banked -= step.blockSimSeconds;
-    agent.money += step.marks;
+    depositWage(world, agent, step.marks);
     paid += step.marks;
   }
   return paid;

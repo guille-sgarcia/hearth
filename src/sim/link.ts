@@ -55,6 +55,22 @@ export function syncPurse(world: World, elapsedSimSeconds: number): void {
   mirrorPurse(world);
 }
 
+/** Pay a wage earned on the street into the purse the agent's household shares. */
+export function depositWage(world: World, agent: Agent, marks: number): void {
+  const household = world.economy?.households.find((item) => item.id === agent.householdId);
+  if (!household) {
+    agent.money += marks;
+    return;
+  }
+  world.economy = {
+    ...world.economy,
+    households: world.economy.households.map((item) =>
+      item.id === household.id ? { ...item, marks: item.marks + marks } : item,
+    ),
+  };
+  mirrorPurse(world);
+}
+
 export function purseMarks(world: World): number {
   return world.economy.households.find((household) => household.id === HOUSEHOLD_ID)?.marks ?? 0;
 }
