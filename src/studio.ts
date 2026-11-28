@@ -1,0 +1,104 @@
+/**
+ * Figure studio: a plain backdrop for looking at people up close.
+ * Open /studio.html. Query: ?shot=body|face|side|back, ?who=0..n, ?pose=rest|stand.
+ */
+import * as THREE from "three";
+import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
+import { buildFigure } from "./view/figure/build";
+
+const query = new URLSearchParams(window.location.search);
+const shot = query.get("shot") ?? "body";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#cfd8cf");
+scene.add(new THREE.HemisphereLight("#fff6ea", "#8a9a7a", 1.1));
+const sun = new THREE.DirectionalLight("#fff1dc", 2.2);
+sun.position.set(2.5, 4, 3.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -3;
+sun.shadow.camera.right = 3;
+sun.shadow.camera.top = 3;
+sun.shadow.camera.bottom = -1;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.01;
+scene.add(sun);
+const fill = new THREE.DirectionalLight("#cfe0ff", 0.5);
+fill.position.set(-3, 2, 1);
+scene.add(fill);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(8, 48), new THREE.MeshStandardMaterial({ color: "#7fae58", roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+let seed = 7;
+const next = () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+};
+const hairPick = query.get("hair");
+const looks: Appearance[] = [
+  makeAppearance({ hair: "long", hairColor: "#b5522a", topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers" }),
+  makeAppearance({ hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3 }),
+  makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0" }),
+  makeAppearance({ skin: "#6f432b", weight: 0.3, hair: "curls", hairColor: "#17120f", topStyle: "sweater", top: "#e86a9a", bottomStyle: "skirt", bottom: "#b0623a", shoeStyle: "flats", shoes: "#1f1d22" }),
+  makeAppearance({ frame: "masculine", skin: "#cf9468", hair: "crop", topStyle: "tee", top: "#2f6f8f", bottomStyle: "trousers", bottom: "#3a3a40", shoeStyle: "sneakers" }),
+  makeAppearance({ frame: "masculine", skin: "#94603c", hair: "sidepart", hairColor: "#17120f", topStyle: "hoodie", top: "#3f8a5c", bottomStyle: "shorts", bottom: "#8a7a66", shoeStyle: "boots", shoes: "#5a3a22", weight: 0.7, muscle: 0.7 }),
+  makeAppearance({ hair: "pony", topStyle: "dress", top: "#2c3e6b", topAccent: "#f0c94a", shoeStyle: "heels", shoes: "#1f1d22", skin: "#b57a4f" }),
+  makeAppearance({ frame: "masculine", hair: "buzz", topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "jeans", shoeStyle: "boots", shoes: "#3a2619" }),
+  makeAppearance({ hair: "tie", hairColor: "#8a5a2e", topStyle: "tank", top: "#f0c94a", bottomStyle: "leggings", bottom: "#1f1d22", shoeStyle: "sneakers", shoes: "#e86a9a", muscle: 0.8 }),
+  makeAppearance({ hair: "waves", hairColor: "#5a3a22", topStyle: "tee", top: "#7a5a9a", bottomStyle: "shorts", bottom: "#d9cdb8", shoeStyle: "barefoot" }),
+  randomAppearance(next),
+  randomAppearance(next),
+];
+const who = query.get("who");
+const from = Number(query.get("from") ?? 0);
+const chosen = who === null ? looks.slice(from, from + 4) : [looks[Number(who) % looks.length]];
+if (hairPick) for (const look of chosen) look.hair = hairPick as Appearance["hair"];
+
+const t0 = performance.now();
+chosen.forEach((look, i) => {
+  const figure = buildFigure(look);
+  if (query.get("pose") !== "rest") {
+    const bone = (name: string) => figure.bones.find((item) => item.name === name)!;
+    bone("armL").rotation.z = -0.47;
+    bone("armR").rotation.z = 0.47;
+    bone("foreL").rotation.x = -0.12;
+    bone("foreR").rotation.x = -0.12;
+  }
+  figure.group.position.x = (i - (chosen.length - 1) / 2) * 0.85;
+  scene.add(figure.group);
+});
+console.log(`built ${chosen.length} in ${(performance.now() - t0).toFixed(0)} ms`);
+
+const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.05, 50);
+if (shot === "face") {
+  camera.position.set(0.14, 1.62, 0.8);
+  camera.lookAt(0, 1.6, 0);
+} else if (shot === "profile") {
+  camera.position.set(1.0, 1.6, 0.25);
+  camera.lookAt(0, 1.58, 0.02);
+} else if (shot === "side") {
+  camera.position.set(4.2, 1.2, 0.4);
+  camera.lookAt(0, 0.95, 0);
+} else if (shot === "back") {
+  camera.position.set(-0.8, 1.3, -4.6);
+  camera.lookAt(0, 0.95, 0);
+} else if (shot === "bust") {
+  camera.position.set(0.35, 1.5, 1.9);
+  camera.lookAt(0, 1.4, 0);
+} else {
+  camera.position.set(0.6, 1.25, 4.8);
+  camera.lookAt(0, 0.92, 0);
+}
+renderer.render(scene, camera);
+(window as unknown as { __studio: boolean }).__studio = true;
