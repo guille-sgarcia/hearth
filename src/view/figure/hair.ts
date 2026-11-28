@@ -52,7 +52,7 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const cap = (thick: number) => add(inflate(head.cranium, thick), 0);
 
   if (style === "buzz") {
-    cap(0.0035);
+    cap(0.0075);
     cut(faceWindow(0.172, 0.06));
     cut(nape(-0.004), 0.004);
     cut(earGap(1), 0.004);

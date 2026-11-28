@@ -118,6 +118,14 @@ if (shot === "face") {
   camera.position.set(0.6, 1.25, 4.8);
   camera.lookAt(0, 0.92, 0);
 }
+if (shot === "face" && chosen.length === 1) {
+  // Aim at the head, whatever the person's height.
+  const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  first.group.updateMatrixWorld(true);
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  camera.position.set(at.x + 0.14, at.y + 0.13, 0.8);
+  camera.lookAt(at.x, at.y + 0.11, 0);
+}
 renderer.render(scene, camera);
 
 // ?demo plays a short scripted scene and keeps each frame, to check motion: a
@@ -145,7 +153,9 @@ if (query.has("demo")) {
     const talking = t > 2.5;
     wrapper.position.set(x, 0, 0);
     wrapper.rotation.y = yaw;
-    poseFigure(figure, walking ? "walk" : talking ? "talk" : "idle", phase, walking ? 0.8 : 0, 0);
+    const sitting = query.get("then") === "sit" && t > 2.2;
+    poseFigure(figure, walking ? "walk" : sitting ? "sit" : talking ? "talk" : "idle", phase, walking ? 0.8 : 0, 0);
+    if (sitting) figure.bones[0].position.y = 0.46 / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
     // Physics runs in smaller steps than the frames kept.
     for (let sub = 0; sub < 4; sub++) swingFigure(figure, wrapper, yaw, dt / 4);
     const beat = Math.max(0, Math.sin(t * 9) * 0.6 + Math.sin(t * 23 + 1.3) * 0.4);
@@ -156,6 +166,9 @@ if (query.has("demo")) {
     if (query.get("shot") === "face") {
       camera.position.set(x + 0.1, 1.6, 0.95);
       camera.lookAt(x, 1.58, 0);
+    } else if (query.get("shot") === "seat") {
+      camera.position.set(x + 1.6, 0.9, 1.5);
+      camera.lookAt(x, 0.6, 0);
     } else {
       camera.position.set(x * 0.6 + 0.3, 1.25, 3.4);
       camera.lookAt(x * 0.6, 1.0, 0);

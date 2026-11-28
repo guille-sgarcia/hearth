@@ -133,7 +133,6 @@ const _place = new THREE.Vector3();
  */
 export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number, dt: number): void {
   const { hair, cloth, headScale } = figure.swing;
-  if (!hair && !cloth) return;
   wrapper.updateMatrixWorld(true);
   const scale = figure.plan.marks.scale * wrapper.scale.x;
   if (hair) {

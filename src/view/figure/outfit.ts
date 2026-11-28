@@ -279,8 +279,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
 
   const skirtWeights = (x: number, y: number, _z: number, bones: number[], weights: number[]): void => {
     // The waistband sits on the hips; the hem follows the thighs a little.
-    // Low on the skirt the cloth must stay ahead of a striding thigh.
-    const swing = 0.76 * step(m.hipY - 0.02, m.hipY - 0.22, y);
+    // The skirt hangs from the hips. The legs move it by pushing the hem, not by dragging the cloth.
+    const swing = 0.15 * step(m.hipY - 0.02, m.hipY - 0.22, y);
     const left = step(-0.07, 0.07, x);
     bones[0] = BONE.hips;
     weights[0] = 1 - swing;

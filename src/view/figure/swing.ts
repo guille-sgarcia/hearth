@@ -21,14 +21,17 @@ export type Chain = {
   offsets: THREE.Vector3[];
   /** Keeps a weight out of the body: called with the offset, in the anchor's frame, to correct it. */
   limit?: (offset: THREE.Vector3) => void;
+  /** Below 1 the chain is looser and slower than its neighbours; above 1, tighter. */
+  soft: number;
 };
 
-export function makeChain(root: THREE.Vector3, hang: THREE.Vector3[], limit?: Chain["limit"]): Chain {
+export function makeChain(root: THREE.Vector3, hang: THREE.Vector3[], limit?: Chain["limit"], soft = 1): Chain {
   return {
     root,
     weights: hang.map((rest) => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), rest, home: new THREE.Vector3() })),
     offsets: hang.map(() => new THREE.Vector3()),
     limit,
+    soft,
   };
 }
 
@@ -67,8 +70,8 @@ export class Swing {
       for (const chain of this.chains) {
         _anchor.copy(chain.root).multiplyScalar(scale).applyQuaternion(_turn).add(place);
         chain.weights.forEach((w, i) => {
-          const stiff = STIFF[Math.min(i, STIFF.length - 1)];
-          const drag = DRAG[Math.min(i, DRAG.length - 1)];
+          const stiff = STIFF[Math.min(i, STIFF.length - 1)] * chain.soft;
+          const drag = DRAG[Math.min(i, DRAG.length - 1)] * Math.sqrt(chain.soft);
           w.v.x += ((w.home.x - w.p.x) * stiff - w.v.x * drag) * h;
           w.v.y += ((w.home.y - w.p.y) * stiff * 1.6 - w.v.y * drag) * h;
           w.v.z += ((w.home.z - w.p.z) * stiff - w.v.z * drag) * h;
