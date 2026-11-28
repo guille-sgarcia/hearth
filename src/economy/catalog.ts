@@ -14,6 +14,8 @@ export const CINDER_LANE_RENT = 180;
 export const BRIAR_RENT = 40;
 export const ORCHARD_RENT = 400;
 export const HIGH_GABLE_RENT = 900;
+/** Above one harbor wage, so a missed Cinder Lane bill still moves to the Briar room. */
+export const MILL_LOFT_RENT = 350;
 
 /**
  * One district of the continuous city. Homes, jobs, and shops share this plane.
@@ -143,6 +145,54 @@ export const CINDER_REACH: City = {
       z: 5.85,
       radius: 3,
     },
+    {
+      id: 'mill-loft',
+      name: 'Mill loft',
+      kind: 'residence',
+      x: 0,
+      z: 440,
+      radius: 10,
+    },
+    {
+      id: 'ferry-shed',
+      name: 'Ferry shed',
+      kind: 'workplace',
+      x: -160,
+      z: 440,
+      radius: 8,
+    },
+    {
+      id: 'dye-works',
+      name: 'Dye works',
+      kind: 'workplace',
+      x: 0,
+      z: 600,
+      radius: 8,
+    },
+    {
+      id: 'oven-counter',
+      name: 'Oven counter',
+      kind: 'shop',
+      x: 160,
+      z: 520,
+      radius: 8,
+    },
+    {
+      id: 'ferry-kiosk',
+      name: 'Ferry kiosk',
+      kind: 'shop',
+      x: -160,
+      z: 520,
+      radius: 8,
+    },
+    {
+      id: 'dye-stall',
+      name: 'Dye stall',
+      kind: 'shop',
+      x: 80,
+      z: 600,
+      radius: 8,
+    },
   ],
 };
 
@@ -152,6 +202,7 @@ export const DEFAULT_LEASES: ResidenceLease[] = [
   { placeId: 'cinder-lane-house', weeklyRentMarks: CINDER_LANE_RENT, occupantHouseholdId: null },
   { placeId: 'orchard-house', weeklyRentMarks: ORCHARD_RENT, occupantHouseholdId: null },
   { placeId: 'high-gable', weeklyRentMarks: HIGH_GABLE_RENT, occupantHouseholdId: null },
+  { placeId: 'mill-loft', weeklyRentMarks: MILL_LOFT_RENT, occupantHouseholdId: null },
 ];
 
 /** Occupants follow the households unless the caller passes an explicit lease table. */
@@ -237,13 +288,27 @@ export const CAREERS: Career[] = [
   {
     id: 'bakery',
     name: 'Bakery',
-    shiftStartSeconds: 8 * HOUR_SIM_SECONDS,
-    shiftEndSeconds: 16 * HOUR_SIM_SECONDS,
+    shiftStartSeconds: 5 * HOUR_SIM_SECONDS,
+    shiftEndSeconds: 13 * HOUR_SIM_SECONDS,
     steps: [
       {
         id: 'oven-hand',
         title: 'Oven hand',
-        marks: 4,
+        marks: 5,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: 20,
+      },
+      {
+        id: 'loaf-baker',
+        title: 'Loaf baker',
+        marks: 8,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: 24,
+      },
+      {
+        id: 'master-baker',
+        title: 'Master baker',
+        marks: 12,
         blockSimSeconds: HOUR_SIM_SECONDS,
         blocksToPromote: null,
       },
@@ -252,13 +317,27 @@ export const CAREERS: Career[] = [
   {
     id: 'ferry',
     name: 'Ferry',
-    shiftStartSeconds: 8 * HOUR_SIM_SECONDS,
-    shiftEndSeconds: 16 * HOUR_SIM_SECONDS,
+    shiftStartSeconds: 9 * HOUR_SIM_SECONDS,
+    shiftEndSeconds: 17 * HOUR_SIM_SECONDS,
     steps: [
       {
-        id: 'deck-hand',
-        title: 'Deck hand',
+        id: 'pole-hand',
+        title: 'Pole hand',
+        marks: 4,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: 40,
+      },
+      {
+        id: 'coxswain',
+        title: 'Coxswain',
         marks: 7,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: 48,
+      },
+      {
+        id: 'ferry-pilot',
+        title: 'Ferry pilot',
+        marks: 11,
         blockSimSeconds: HOUR_SIM_SECONDS,
         blocksToPromote: null,
       },
@@ -267,13 +346,27 @@ export const CAREERS: Career[] = [
   {
     id: 'dye-works',
     name: 'Dye works',
-    shiftStartSeconds: 8 * HOUR_SIM_SECONDS,
-    shiftEndSeconds: 16 * HOUR_SIM_SECONDS,
+    shiftStartSeconds: 10 * HOUR_SIM_SECONDS,
+    shiftEndSeconds: 18 * HOUR_SIM_SECONDS,
     steps: [
       {
         id: 'vat-hand',
         title: 'Vat hand',
-        marks: 6,
+        marks: 5,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: 32,
+      },
+      {
+        id: 'colorist',
+        title: 'Colorist',
+        marks: 9,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: 40,
+      },
+      {
+        id: 'master-dyer',
+        title: 'Master dyer',
+        marks: 14,
         blockSimSeconds: HOUR_SIM_SECONDS,
         blocksToPromote: null,
       },
@@ -401,6 +494,53 @@ export const SPEND_ACTIONS: SpendAction[] = [
     essential: true,
     shopPlaceId: 'ellison-stall',
     wageHours: 1,
+  },
+  {
+    id: 'morning-loaf',
+    label: 'Buy a morning loaf',
+    cost: 12,
+    envelope: 'provisions',
+    placeKind: 'shop',
+    essential: true,
+    shopPlaceId: 'oven-counter',
+  },
+  {
+    id: 'seed-cake',
+    label: 'Buy a seed cake',
+    cost: 28,
+    envelope: 'provisions',
+    placeKind: 'shop',
+    essential: true,
+    shopPlaceId: 'oven-counter',
+  },
+  {
+    id: 'oven-tart',
+    label: 'Buy an oven tart',
+    cost: 1,
+    envelope: 'provisions',
+    placeKind: 'shop',
+    essential: true,
+    shopPlaceId: 'oven-counter',
+    wageHours: 2,
+  },
+  {
+    id: 'ferry-pass',
+    label: 'Buy a ferry pass',
+    cost: 1,
+    envelope: 'leisure',
+    placeKind: 'shop',
+    essential: true,
+    shopPlaceId: 'ferry-kiosk',
+    wageHours: 1,
+  },
+  {
+    id: 'vat-skein',
+    label: 'Buy a dyed skein',
+    cost: 16,
+    envelope: 'provisions',
+    placeKind: 'shop',
+    essential: true,
+    shopPlaceId: 'dye-stall',
   },
 ];
 
