@@ -47,7 +47,16 @@ export type {
   SittingTogether,
   Visit,
 } from './neighborhood.ts'
-export { JEALOUSY_TRUST_LOSS, jealousOf, marriedWith, romanticWith } from './romance.ts'
+export {
+  JEALOUSY_TRUST_LOSS,
+  REASSURE_TRUST_RESTORE,
+  introduced,
+  jealousOf,
+  marriedWith,
+  romanticWith,
+  snubbed,
+  takingSpace,
+} from './romance.ts'
 export { advanceCity, applyInteraction } from './interactions.ts'
 export { deserializeCity, loadCity, saveCity, serializeCity } from './persist.ts'
 export { RELATIONSHIP_SCHEMA_VERSION, SHARED_PLACE_KINDS, isSharedPlaceKind } from './types.ts'

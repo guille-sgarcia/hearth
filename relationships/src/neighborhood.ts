@@ -1,7 +1,7 @@
 import { findBond, findPerson, requirePerson, requirePlace } from './city.ts'
 import { influenceOn } from './behavior.ts'
 import { CityRelationshipError } from './errors.ts'
-import { jealousOf, latestRomanceMemory, marriedWith, romanticWith } from './romance.ts'
+import { introduced, jealousOf, latestRomanceMemory, marriedWith, romanticWith, snubbed, takingSpace } from './romance.ts'
 import { isSharedPlaceKind } from './types.ts'
 import type { CityRelationships, PlaceKind } from './types.ts'
 import { round2 } from './num.ts'
@@ -20,6 +20,9 @@ export const NEIGHBORHOOD = {
   inviteRespect: 55,
   inviteFamiliarity: 20,
   inviteRespectAffection: 25,
+  /** An introduction is enough to invite someone a host does not know well yet. */
+  introducedAffection: 30,
+  introducedTrust: 30,
 } as const
 
 export interface NeighborhoodPlace {
@@ -392,6 +395,7 @@ function chooseVisits(
     for (const hostId of people) {
       if (guestId === hostId) continue
       if (livingTogether(city, guestId, hostId)) continue
+      if (snubbed(city, guestId, hostId) || takingSpace(city, guestId, hostId)) continue
       if (avoids(guestId, hostId) || avoids(hostId, guestId)) continue
       const guestBond = findBond(city, guestId, hostId)
       const hostBond = findBond(city, hostId, guestId)
@@ -484,6 +488,7 @@ function inviteRead(city: CityRelationships, hostId: string, guestId: string): {
   const guestBond = findBond(city, guestId, hostId)
   const blocked: string[] = []
   if (hostView.avoid || guestView.avoid) blocked.push('avoid')
+  if (snubbed(city, hostId, guestId)) blocked.push('snub')
   if (
     (hostBond?.resentment ?? 0) >= NEIGHBORHOOD.welcomeResentment ||
     (guestBond?.resentment ?? 0) >= NEIGHBORHOOD.welcomeResentment
@@ -499,6 +504,14 @@ function inviteRead(city: CityRelationships, hostId: string, guestId: string): {
     hostBond.resentment < NEIGHBORHOOD.visitResentment
   ) {
     reasons.push('affection')
+  }
+  if (
+    introduced(city, hostId, guestId) &&
+    hostBond.affection >= NEIGHBORHOOD.introducedAffection &&
+    hostBond.trust >= NEIGHBORHOOD.introducedTrust &&
+    hostBond.resentment < NEIGHBORHOOD.visitResentment
+  ) {
+    reasons.push('introduced')
   }
   if (
     hostBond.respect >= NEIGHBORHOOD.inviteRespect &&
