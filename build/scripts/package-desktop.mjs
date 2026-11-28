@@ -53,8 +53,12 @@ function neighborhoodModels() {
 function bundleNeighborhood() {
   const generators = neighborhoodModels()
   console.log(generators.join('\n'))
-  const built = spawnSync('npm', ['run', 'build'], { cwd: repo, stdio: 'inherit' })
-  if (built.status !== 0) throw new Error('Neighborhood build failed')
+  // npm is a .cmd shim on Windows, which only a shell can start.
+  const built = spawnSync('npm', ['run', 'build'], { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' })
+  if (built.status !== 0) {
+    const why = built.error ? built.error.message : `exit ${built.status}`
+    throw new Error(`Neighborhood build failed (${why}). Run npm ci in the repository root first.`)
+  }
   const dist = path.join(repo, 'dist')
   const renderer = path.join(root, 'renderer')
   rmSync(renderer, { recursive: true, force: true })
