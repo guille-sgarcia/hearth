@@ -1,3 +1,4 @@
+import { attachModules } from "./link";
 import { SCHEMA_VERSION, type SaveEnvelope, type World } from "./types";
 
 function strip(world: World): SaveEnvelope["world"] {
@@ -18,6 +19,11 @@ function strip(world: World): SaveEnvelope["world"] {
     relationships: world.relationships.map((rel) => ({ ...rel })),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
     activeChunks: [...world.activeChunks],
+    economy: structuredClone(world.economy),
+    economyRemainder: world.economyRemainder,
+    bondCity: structuredClone(world.bondCity),
+    building: structuredClone(world.building),
+    buildRevision: world.buildRevision,
   };
 }
 
@@ -59,11 +65,15 @@ export function deserializeWorld(raw: string): World {
       look.build ??= "steady";
     }
   }
-  return {
+  const loaded: World = {
     ...world,
     schemaVersion: SCHEMA_VERSION,
     control: { wishX: 0, wishZ: 0, interact: false },
+    economyRemainder: world.economyRemainder ?? 0,
+    buildRevision: world.buildRevision ?? 0,
   };
+  if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
+  return loaded;
 }
 
 function clamp(value: number): number {

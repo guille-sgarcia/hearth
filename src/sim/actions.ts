@@ -1,6 +1,8 @@
 import { bodyBlocked, findPath } from "./grid";
+import { noteMeeting } from "./link";
 import { BOUNDS, pointBlocked } from "./layout";
 import { rangeRng } from "./rng";
+import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
 import { shiftAffinity, willAcceptTalk } from "./relationships";
 import type { Intent } from "./decisions";
@@ -23,8 +25,8 @@ export function cancelAction(world: World, agent: Agent): void {
   agent.action = null;
 }
 
-function go(agent: Agent, x: number, z: number, next: Followup): void {
-  const waypoints = findPath(agent.x, agent.z, x, z);
+function go(agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null): void {
+  const waypoints = routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId) ?? findPath(agent.x, agent.z, x, z);
   if (!waypoints || waypoints.length === 0) {
     agent.action = null;
     return;
@@ -59,7 +61,7 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
   const object = world.objects.find((item) => item.id === intent.objectId);
   if (!object) return;
   const verb = intent.type === "eat" ? "eat" : intent.type === "sleep" ? "sleep" : intent.type === "work" ? "work" : "sit";
-  go(agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb });
+  go(agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb }, object.id);
 }
 
 function startFollowup(world: World, agent: Agent, next: Followup): void {
@@ -134,10 +136,7 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   releaseObject(world, agent);
   if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
   if (verb === "sleep") remember(world, agent, "Slept");
-  if (verb === "work") {
-    agent.money += 8;
-    remember(world, agent, "Worked at the desk");
-  }
+  if (verb === "work") remember(world, agent, "Worked at the desk");
   if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
   agent.action = null;
 }
@@ -145,6 +144,7 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
 function finishTalk(world: World, agent: Agent, partnerId: string): void {
   const partner = world.agents.find((item) => item.id === partnerId);
   const affinity = shiftAffinity(world, agent.id, partnerId, 7);
+  noteMeeting(world, agent.id, partnerId);
   agent.socialCooldown = 8;
   agent.action = null;
   if (partner) {
