@@ -1,3 +1,7 @@
+import type { HouseholdModel } from "../building/model.ts";
+import type { EconomyState } from "../economy/types.ts";
+import type { CityRelationships } from "../../relationships/src/types.ts";
+
 export const SCHEMA_VERSION = 1 as const;
 
 export type NeedId = "hunger" | "energy" | "social" | "purpose";
@@ -128,6 +132,15 @@ export type World = {
   households: Household[];
   activeChunks: string[];
   control: Control;
+  /** Household purse, jobs, and the city clock from `src/economy`. */
+  economy: EconomyState;
+  /** Sim seconds not yet handed to the economy clock. */
+  economyRemainder: number;
+  /** Bonds the player reads, from `relationships/`. */
+  bondCity: CityRelationships;
+  /** Building session on this street. Empty until the player calls a tool. */
+  building: HouseholdModel;
+  buildRevision: number;
 };
 
 export type SaveEnvelope = {

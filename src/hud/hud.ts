@@ -1,6 +1,7 @@
 import type { World } from "../sim/types";
 import { formatClock, phaseLabel, phaseOf } from "../sim/time";
-import { bondLabel, relationshipsFor } from "../sim/relationships";
+import { bondTitle } from "../sim/link";
+import { relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
 
@@ -93,7 +94,7 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
 
   const list = root.querySelector(".bonds") as HTMLElement;
   list.innerHTML = relationshipsFor(world, player.id)
-    .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondLabel(row.affinity)}</em></li>`)
+    .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondTitle(world, player.id, row.other.id)}</em></li>`)
     .join("");
 
   const prompt = root.querySelector(".prompt") as HTMLElement;
