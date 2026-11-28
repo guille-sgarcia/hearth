@@ -352,6 +352,74 @@ def put_sphere(bm, radius: float, loc: tuple[float, float, float], u: int = 16, 
     return res["verts"]
 
 
+def put_ellipsoid(bm, rx: float, ry: float, rz: float, loc: tuple[float, float, float], u: int = 16, v: int = 12):
+    res = bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=1.0)
+    bmesh.ops.scale(bm, vec=(rx, ry, rz), verts=res["verts"])
+    bmesh.ops.translate(bm, vec=loc, verts=res["verts"])
+    return res["verts"]
+
+
+def put_capsule(bm, radius: float, start, end, segments: int = 12, tip: float | None = None):
+    """Rounded shaft from start to end. tip is the radius at end; the shaft tapers."""
+    start_v = mathutils.Vector(start)
+    end_v = mathutils.Vector(end)
+    delta = end_v - start_v
+    length = delta.length
+    tip_r = radius if tip is None else tip
+    if length < 1e-6:
+        return put_sphere(bm, radius, tuple(start_v), segments, 8)
+    res = bmesh.ops.create_cone(
+        bm,
+        cap_ends=True,
+        cap_tris=False,
+        segments=segments,
+        radius1=radius,
+        radius2=tip_r,
+        depth=length,
+    )
+    quat = delta.normalized().to_track_quat("Z", "Y")
+    bmesh.ops.rotate(bm, verts=res["verts"], cent=mathutils.Vector((0.0, 0.0, 0.0)), matrix=quat.to_matrix())
+    bmesh.ops.translate(bm, vec=(start_v + end_v) * 0.5, verts=res["verts"])
+    put_sphere(bm, radius, tuple(start_v), segments, 8)
+    put_sphere(bm, tip_r, tuple(end_v), segments, 8)
+    return res["verts"]
+
+
+def _apply_modifier(obj: bpy.types.Object, mod_name: str) -> bool:
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    try:
+        bpy.ops.object.modifier_apply(modifier=mod_name)
+    except Exception as error:
+        print("modifier skipped", obj.name, mod_name, error)
+        return False
+    return True
+
+
+def fuse(obj: bpy.types.Object, voxel: float) -> None:
+    """Join overlapping volumes into one smooth shell. Local transform stays put."""
+    mod = obj.modifiers.new("fuse", "REMESH")
+    mod.mode = "VOXEL"
+    mod.voxel_size = voxel
+    mod.use_smooth_shade = True
+    if not _apply_modifier(obj, mod.name) and mod.name in obj.modifiers:
+        obj.modifiers.remove(mod)
+        return
+    smooth(obj.data)
+
+
+def densify(obj: bpy.types.Object, levels: int = 2) -> None:
+    """Subdivide so the surface can hold a sculpted shape. Cost is intentional."""
+    mod = obj.modifiers.new("density", "SUBSURF")
+    mod.levels = levels
+    mod.render_levels = levels
+    if not _apply_modifier(obj, mod.name) and mod.name in obj.modifiers:
+        obj.modifiers.remove(mod)
+        return
+    smooth(obj.data)
+
+
 def safe_bevel(bm, radius: float) -> None:
     if radius <= 0 or not bm.edges:
         return
@@ -475,8 +543,9 @@ def sculpt_head(bm) -> None:
         bridge = math.exp(-((x / 0.05) ** 2) - (((z - 0.08) / 0.16) ** 2))
         v.co.y -= (nose * 0.24 + bridge * 0.3) * front
         for sx in (-0.34, 0.34):
-            socket = math.exp(-(((x - sx) / 0.16) ** 2) - (((z - 0.12) / 0.1) ** 2))
-            v.co.y += socket * 0.1 * front
+            socket = math.exp(-(((x - sx) / 0.18) ** 2) - (((z - 0.11) / 0.11) ** 2))
+            well = math.exp(-(((x - sx) / 0.08) ** 2) - (((z - 0.1) / 0.06) ** 2))
+            v.co.y += (socket * 0.16 + well * 0.1) * front
         brow = math.exp(-((abs(x) - 0.32) ** 2) / 0.04 - ((z - 0.28) / 0.08) ** 2)
         v.co.y -= brow * 0.06 * front
         lip = math.exp(-((x / 0.22) ** 2) - (((z + 0.28) / 0.07) ** 2))
@@ -490,9 +559,264 @@ def sculpt_head(bm) -> None:
     bmesh.ops.scale(bm, vec=(0.132, 0.132, 0.132), verts=list(bm.verts))
 
 
+def sculpt_torso(bm) -> None:
+    """Chest volume. Sex and the chest control scale this in the viewer."""
+    put_ellipsoid(bm, 0.11, 0.06, 0.08, (0.0, -0.04, 0.02), 28, 18)
+    put_ellipsoid(bm, 0.055, 0.035, 0.06, (-0.06, -0.07, 0.0), 22, 14)
+    put_ellipsoid(bm, 0.055, 0.035, 0.06, (0.06, -0.07, 0.0), 22, 14)
+
+
+def sculpt_shell(bm) -> None:
+    """Shoulders wider than the head, then a ribcage. The waist is a separate band."""
+    _lathe(
+        bm,
+        [
+            (0.10, 0.145, 0.105),
+            (0.18, 0.170, 0.115),
+            (0.26, 0.190, 0.125),
+            (0.34, 0.155, 0.105),
+            (0.42, 0.100, 0.078),
+        ],
+        samples=40,
+        segments=64,
+    )
+
+
+def sculpt_waistband(bm) -> None:
+    """Waist the viewer can narrow without widening the shoulders."""
+    _lathe(
+        bm,
+        [
+            (0.02, 0.145, 0.098),
+            (0.07, 0.100, 0.072),
+            (0.12, 0.086, 0.062),
+            (0.17, 0.130, 0.088),
+        ],
+        samples=24,
+        segments=48,
+    )
+
+
+def _lathe(bm, keys: list[tuple[float, float, float]], samples: int = 48, segments: int = 72) -> None:
+    """Closed shell from (z, width radius, depth radius) keys. +Z is up, -Y is front."""
+
+    def sample(z: float) -> tuple[float, float]:
+        if z <= keys[0][0]:
+            return keys[0][1], keys[0][2]
+        if z >= keys[-1][0]:
+            return keys[-1][1], keys[-1][2]
+        for i in range(len(keys) - 1):
+            z0, x0, y0 = keys[i]
+            z1, x1, y1 = keys[i + 1]
+            if z0 <= z <= z1:
+                t = (z - z0) / max(1e-6, z1 - z0)
+                t = t * t * (3 - 2 * t)
+                return x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        return keys[-1][1], keys[-1][2]
+
+    z_lo, z_hi = keys[0][0], keys[-1][0]
+    rows = []
+    for i in range(samples):
+        z = z_lo + (z_hi - z_lo) * i / (samples - 1)
+        rx, ry = sample(z)
+        row = []
+        for j in range(segments):
+            angle = j / segments * math.tau
+            row.append(bm.verts.new((math.cos(angle) * rx, -math.sin(angle) * ry, z)))
+        rows.append(row)
+    for i in range(samples - 1):
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            bm.faces.new((rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j]))
+    top = bm.verts.new((0.0, 0.0, z_hi))
+    bottom = bm.verts.new((0.0, 0.0, z_lo))
+    for j in range(segments):
+        j2 = (j + 1) % segments
+        bm.faces.new((top, rows[-1][j], rows[-1][j2]))
+        bm.faces.new((bottom, rows[0][j2], rows[0][j]))
+
+
+def sculpt_shirt(bm, style: str) -> None:
+    """Hourglass torso. The shoulder slopes down and out; it does not end in a point."""
+    _lathe(
+        bm,
+        [
+            (-0.02, 0.112, 0.078),
+            (0.04, 0.098, 0.068),
+            (0.09, 0.074, 0.054),
+            (0.15, 0.108, 0.074),
+            (0.22, 0.148, 0.102),
+            (0.28, 0.140, 0.090),
+            (0.34, 0.152, 0.086),
+            (0.41, 0.060, 0.046),
+        ],
+        samples=64,
+        segments=88,
+    )
+    for vert in bm.verts:
+        ax = abs(vert.co.x)
+        side = ax / max(1e-4, math.hypot(vert.co.x, vert.co.y))
+        if side < 0.6 or vert.co.z < 0.30 or vert.co.z > 0.40:
+            continue
+        # 0 near the neck, 1 down at the arm. The shoulder widens as it drops.
+        t = max(0.0, min(1.0, (0.40 - vert.co.z) / 0.10))
+        t = t * t * (3.0 - 2.0 * t)
+        target = 0.08 + 0.12 * t
+        blend = (side - 0.6) / 0.4
+        new_ax = ax + (target - ax) * blend
+        vert.co.x = math.copysign(new_ax, vert.co.x)
+        vert.co.z -= max(0.0, new_ax - 0.10) * 0.16 * blend
+    # Two chest volumes, not one tube. They sit on the front of the ribcage.
+    put_ellipsoid(bm, 0.072, 0.026, 0.048, (-0.038, -0.058, 0.20), 26, 18)
+    put_ellipsoid(bm, 0.072, 0.026, 0.048, (0.038, -0.058, 0.20), 26, 18)
+    if style == "tee":
+        for vert in bm.verts:
+            if vert.co.z > 0.34:
+                vert.co.z -= (vert.co.z - 0.34) * 0.35
+
+
+def sculpt_hips(bm) -> None:
+    """Hip flare wider than the waist, tucked where the thighs begin."""
+    _lathe(
+        bm,
+        [
+            (-0.06, 0.128, 0.094),
+            (0.00, 0.165, 0.110),
+            (0.05, 0.176, 0.116),
+            (0.10, 0.148, 0.100),
+        ],
+        samples=36,
+        segments=80,
+    )
+
+
+def sculpt_neck(bm) -> None:
+    """Short neck. Wide under the jaw, wider still where it meets the shoulders."""
+    _lathe(
+        bm,
+        [
+            (-0.05, 0.130, 0.082),
+            (-0.01, 0.096, 0.074),
+            (0.04, 0.102, 0.080),
+            (0.08, 0.118, 0.090),
+        ],
+        samples=32,
+        segments=48,
+    )
+
+
+def sculpt_limb(
+    bm,
+    length: float,
+    r_top: float,
+    r_bot: float,
+    bulge: float = 0.0,
+    bulge_at: float = 0.5,
+    bow: float = 0.0,
+    profile: list[tuple[float, float]] | None = None,
+    cap_scale: float = 1.0,
+    depth: float = 0.9,
+) -> None:
+    """Limb along Z. profile is (t, radius) from the bottom. bow bends the middle forward."""
+    segments = 48
+    shaft_rings = 32
+    cap_rings = 8
+    half = length * 0.5
+
+    def radius_at(t: float) -> float:
+        if profile:
+            if t <= profile[0][0]:
+                radius = profile[0][1]
+            elif t >= profile[-1][0]:
+                radius = profile[-1][1]
+            else:
+                radius = profile[-1][1]
+                for i in range(len(profile) - 1):
+                    t0, r0 = profile[i]
+                    t1, r1 = profile[i + 1]
+                    if t0 <= t <= t1:
+                        u = (t - t0) / max(1e-6, t1 - t0)
+                        u = u * u * (3 - 2 * u)
+                        radius = r0 + (r1 - r0) * u
+                        break
+        else:
+            radius = r_bot + (r_top - r_bot) * t
+        return radius + bulge * math.exp(-((t - bulge_at) ** 2) / 0.02)
+
+    def ring(z: float, radius: float, y_off: float):
+        row = []
+        for j in range(segments):
+            angle = j / segments * math.tau
+            row.append(bm.verts.new((math.cos(angle) * radius, math.sin(angle) * radius * depth + y_off, z)))
+        return row
+
+    r_lo = profile[0][1] if profile else r_bot
+    r_hi = profile[-1][1] if profile else r_top
+    rows = []
+    bottom = bm.verts.new((0.0, 0.0, -half - r_lo * cap_scale))
+    for i in range(1, cap_rings):
+        angle = (i / cap_rings) * math.pi * 0.5
+        rows.append(ring(-half - r_lo * cap_scale * math.cos(angle), r_lo * math.sin(angle), 0.0))
+    for i in range(shaft_rings + 1):
+        t = i / shaft_rings
+        y_off = -bow * math.sin(t * math.pi)
+        rows.append(ring(-half + length * t, radius_at(t), y_off))
+    for i in range(1, cap_rings):
+        angle = (i / cap_rings) * math.pi * 0.5
+        rows.append(ring(half + r_hi * cap_scale * math.sin(angle), r_hi * math.cos(angle), 0.0))
+    top = bm.verts.new((0.0, 0.0, half + r_hi * cap_scale))
+    for i in range(len(rows) - 1):
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            bm.faces.new((rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j]))
+    for j in range(segments):
+        j2 = (j + 1) % segments
+        bm.faces.new((bottom, rows[0][j2], rows[0][j]))
+        bm.faces.new((top, rows[-1][j], rows[-1][j2]))
+
+
+def _digit(bm, start, end, radius: float, tip: float, segments: int = 14) -> None:
+    put_capsule(bm, radius, start, end, segments=segments, tip=tip)
+
+
+def build_hand(bm, sign: float) -> None:
+    """Wrist continues the arm. Four fingers and a thumb hang with a small curl."""
+    side = 1.0 if sign >= 0 else -1.0
+    # The wrist stub reaches up into the arm so the hand is not a separate mitten.
+    _digit(bm, (0.0, 0.0, 0.055), (0.0, -0.004, -0.012), 0.024, 0.022, 18)
+    put_ellipsoid(bm, 0.046, 0.016, 0.026, (0.0, -0.004, -0.028), 32, 20)
+    put_ellipsoid(bm, 0.048, 0.014, 0.010, (0.0, -0.008, -0.048), 24, 14)
+    knuckle_z = -0.052
+    fingers = (
+        (0.036, 0.085, 0.012),
+        (0.006, 0.095, 0.013),
+        (-0.024, 0.085, 0.012),
+        (-0.050, 0.072, 0.011),
+    )
+    for x, length, radius in fingers:
+        y = -0.008
+        z = knuckle_z
+        bend = 0.16
+        rad = radius
+        for part in (0.46, 0.32, 0.22):
+            seg = length * part
+            y2 = y - seg * math.sin(bend)
+            z2 = z - seg * math.cos(bend)
+            _digit(bm, (side * x, y, z), (side * x, y2, z2), rad, rad * 0.9, 16)
+            y, z = y2, z2
+            bend += 0.18
+            rad *= 0.88
+    _digit(bm, (side * 0.042, -0.012, -0.018), (side * 0.072, -0.028, -0.036), 0.016, 0.014, 16)
+    _digit(bm, (side * 0.068, -0.028, -0.034), (side * 0.080, -0.036, -0.070), 0.014, 0.016, 16)
+
+
 def build_person() -> None:
     skin = material("Skin", "#e0a882", 0.46)
     hair_mat = material("Hair", "#3a2a24", 0.38)
+    hair_bob_mat = material("HairBob", "#1c1a1a", 0.92)
+    hair_bob_bsdf = hair_bob_mat.node_tree.nodes["Principled BSDF"]
+    if "Specular IOR Level" in hair_bob_bsdf.inputs:
+        hair_bob_bsdf.inputs["Specular IOR Level"].default_value = 0.12
     top = material("Top", "#c4533a", 0.62)
     bottom = material("Bottom", "#2c3a4e", 0.7)
     shoes_mat = material("Shoes", "#2a2420", 0.42)
@@ -507,7 +831,7 @@ def build_person() -> None:
     catch.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#fff8ee")
 
     root = empty("person", None, (0, 0, 0), "character")
-    hips = empty("hips", root, (0, 0, 0.92), "bone")
+    hips = empty("hips", root, (0, 0, 1.02), "bone")
 
     def solid(name, parent, loc, scale, mat, kind, builder=None, **extra):
         if builder is None:
@@ -521,12 +845,11 @@ def build_person() -> None:
         obj.parent = parent
         return link(obj)
 
-    def limb(name, parent, loc, length, radius, mat, outer):
+    def limb(name, parent, loc, length, r_top, r_bot, mat, bulge=0.0, bulge_at=0.5, bow=0.0, profile=None, cap_scale=1.0, depth=0.9):
         joint = empty(name, parent, loc, "bone")
 
-        def build(bm, radius=radius, length=length, outer=outer):
-            put_cone(bm, radius, radius * 0.78, length, (0, 0, 0), 16)
-            put_box(bm, 0.012, 0.01, length * 0.86, (outer, -radius * 0.15, 0))
+        def build(bm, length=length, r_top=r_top, r_bot=r_bot, bulge=bulge, bulge_at=bulge_at, bow=bow, profile=profile, cap_scale=cap_scale, depth=depth):
+            sculpt_limb(bm, length, r_top, r_bot, bulge, bulge_at, bow, profile, cap_scale, depth)
 
         mesh = new_mesh(name + "_mesh", build)
         mesh.location = (0, 0, -length * 0.5)
@@ -534,65 +857,64 @@ def build_person() -> None:
         mark(mesh, "body")
         mesh.parent = joint
         link(mesh)
+        densify(mesh, 1)
         return joint
 
-    leg_l = limb("leg_l", hips, (-0.1, 0, -0.02), 0.42, 0.09, bottom, -0.07)
-    shin_l = limb("shin_l", leg_l, (0, 0, -0.42), 0.38, 0.07, bottom, -0.055)
-    leg_r = limb("leg_r", hips, (0.1, 0, -0.02), 0.42, 0.09, bottom, 0.07)
-    shin_r = limb("shin_r", leg_r, (0, 0, -0.42), 0.38, 0.07, bottom, 0.055)
-    solid("waistband", hips, (0, 0, 0.02), (1, 1, 1), bottom, "body", lambda bm: put_cone(bm, 0.145, 0.132, 0.07, (0, 0, 0), 20))
-    solid("waist_seam", hips, (0, 0, 0.055), (1, 1, 1), bottom, "body", lambda bm: put_cone(bm, 0.152, 0.152, 0.012, (0, 0, 0), 20))
+    # Knee radii match. No end caps, so the thigh flows into the shin.
+    thigh = ((0.0, 0.046), (0.28, 0.054), (0.58, 0.074), (0.86, 0.090), (1.0, 0.086))
+    calf = ((0.0, 0.030), (0.32, 0.036), (0.62, 0.046), (0.86, 0.044), (1.0, 0.046))
+    leg_l = limb("leg_l", hips, (-0.090, 0.0, 0.0), 0.46, 0.086, 0.046, skin, profile=thigh, depth=0.88, cap_scale=0.0)
+    shin_l = limb("shin_l", leg_l, (0, 0, -0.44), 0.43, 0.046, 0.030, skin, profile=calf, depth=0.90, cap_scale=0.0)
+    leg_r = limb("leg_r", hips, (0.090, 0.0, 0.0), 0.46, 0.086, 0.046, skin, profile=thigh, depth=0.88, cap_scale=0.0)
+    shin_r = limb("shin_r", leg_r, (0, 0, -0.44), 0.43, 0.046, 0.030, skin, profile=calf, depth=0.90, cap_scale=0.0)
+    hips_yoke = solid("hips_yoke", hips, (0, 0, 0.0), (1, 1, 1), skin, "body", sculpt_hips)
+    fuse(hips_yoke, 0.003)
 
     for side, shin, outer in (("l", shin_l, -1), ("r", shin_r, 1)):
         def shoe_mesh(bm, outer=outer):
-            put_box(bm, 0.11, 0.24, 0.06, (0, -0.02, 0))
-            safe_bevel(bm, 0.012)
-            put_box(bm, 0.12, 0.26, 0.02, (0, -0.01, -0.035))
-            put_box(bm, 0.09, 0.08, 0.04, (0, 0.06, 0.02))
+            # Upper, then a wider sole that stays flat on the floor. Toe points to -Y.
+            put_ellipsoid(bm, 0.046, 0.110, 0.028, (0.0, -0.015, 0.018), 32, 20)
+            put_ellipsoid(bm, 0.042, 0.038, 0.036, (0.0, 0.065, 0.026), 20, 14)
+            put_ellipsoid(bm, 0.052, 0.130, 0.012, (0.0, -0.01, 0.002), 28, 12)
+            for vert in bm.verts:
+                if vert.co.z < 0.008:
+                    vert.co.z = 0.0
+                toe = max(0.0, -vert.co.y - 0.07)
+                vert.co.x *= max(0.7, 1.0 - toe * 0.7)
 
-        solid(f"shoe_{side}", shin, (0, -0.05, -0.4), (1, 1, 1), shoes_mat, "body", shoe_mesh)
+        shoe = solid(f"shoe_{side}", shin, (0, -0.02, -0.555), (1, 1, 1), shoes_mat, "body", shoe_mesh)
+        densify(shoe, 1)
 
     torso = empty("torso", hips, (0, 0, 0.08), "bone")
-    solid("chest", torso, (0, -0.01, 0.22), (1.05, 0.72, 0.95), skin, "body", lambda bm: uv_sphere(bm, 0.12, 24, 16))
-    solid("neck", torso, (0, 0, 0.4), (1, 1, 1), skin, "body", lambda bm: put_cone(bm, 0.072, 0.055, 0.11, (0, 0, 0), 14))
+    solid("body_shell", torso, (0, 0, 0), (1, 1, 1), skin, "body", sculpt_shell)
+    solid("body_waist", torso, (0, 0, 0), (1, 1, 1), skin, "body", sculpt_waistband)
+    chest = solid("chest", torso, (0, -0.01, 0.22), (1, 1, 1), skin, "body", sculpt_torso)
+    fuse(chest, 0.006)
+    neck = solid("neck", torso, (0, -0.01, 0.50), (1.55, 1.35, 0.78), skin, "body", sculpt_neck)
+    fuse(neck, 0.004)
 
     collar_mat = material("Collar", "#8d3a2a", 0.55)
     cuff_mat = material("Cuff", "#8d3a2a", 0.5)
     button = material("Button", "#241c18", 0.35)
 
-    def garment(bm, style):
-        put_cone(bm, 0.158, 0.14, 0.3, (0, -0.012, 0.11), 22)
-        put_cone(bm, 0.172, 0.172, 0.024, (0, -0.012, -0.035), 22)
-        put_box(bm, 0.3, 0.14, 0.045, (0, -0.02, 0.24))
-        put_box(bm, 0.022, 0.02, 0.24, (0, -0.158, 0.11))
-        put_box(bm, 0.014, 0.012, 0.26, (-0.138, 0.0, 0.11))
-        put_box(bm, 0.014, 0.012, 0.26, (0.138, 0.0, 0.11))
-        if style == "wrap":
-            put_box(bm, 0.12, 0.018, 0.22, (0.02, -0.168, 0.1))
-
     def collar_mesh(bm, style):
         if style == "tee":
-            put_cone(bm, 0.078, 0.086, 0.03, (0, -0.02, 0.3), 16)
+            put_cone(bm, 0.062, 0.070, 0.022, (0, -0.012, 0.38), 20)
             return
-        put_cone(bm, 0.07, 0.086, 0.045, (0, -0.025, 0.325), 16)
-        put_box(bm, 0.062, 0.016, 0.07, (-0.048, -0.175, 0.3))
-        put_box(bm, 0.062, 0.016, 0.07, (0.048, -0.175, 0.3))
-        if style == "wrap":
-            put_box(bm, 0.09, 0.016, 0.045, (0.01, -0.185, 0.29))
-
-    def sleeve_upper(bm, radius, length):
-        put_sphere(bm, radius * 1.05, (0, 0, -0.015), 12, 8)
-        put_cone(bm, radius * 1.16, radius * 1.16, 0.02, (0, 0, -0.05), 14)
-        put_cone(bm, radius, radius * 0.86, length, (0, 0, -length * 0.55), 14)
-
-    def fore_sleeve(bm, radius):
-        put_cone(bm, radius * 0.92, radius * 0.78, 0.15, (0, 0, -0.07), 14)
-
-    def cuff_mesh(bm, radius):
-        put_cone(bm, radius * 1.28, radius * 1.08, 0.034, (0, 0, 0), 14)
+        put_cone(bm, 0.058, 0.068, 0.028, (0, -0.012, 0.39), 20)
 
     for style in ("tee", "collar", "wrap"):
-        solid(f"clothes_{style}", torso, (0, 0, 0), (1, 1, 1), top, "clothes", lambda bm, style=style: garment(bm, style), hearth_clothes=style)
+        shirt = solid(
+            f"clothes_{style}",
+            torso,
+            (0, 0, 0),
+            (1, 1, 1),
+            top,
+            "clothes",
+            lambda bm, style=style: sculpt_shirt(bm, style),
+            hearth_clothes=style,
+        )
+        fuse(shirt, 0.0028)
         solid(
             f"clothes_{style}_collar",
             torso,
@@ -604,98 +926,89 @@ def build_person() -> None:
             hearth_clothes=style,
         )
         if style != "tee":
-            for i, height in enumerate((0.2, 0.12, 0.04)):
+            for i, height in enumerate((0.16, 0.06, -0.02)):
                 solid(
                     f"clothes_{style}_button_{i}",
                     torso,
-                    (0, -0.172, height),
+                    (0, -0.082, height),
                     (1, 1, 1),
                     button,
                     "clothes",
-                    lambda bm: uv_sphere(bm, 0.012, 8, 6),
+                    lambda bm: uv_sphere(bm, 0.01, 8, 6),
                     hearth_clothes=style,
                 )
+
+    def cloth_limb(name, parent, length, r_top, r_bot, mat, style, bow=0.0, cap_scale=0.05, sink=0.0):
+        def build(bm, length=length, r_top=r_top, r_bot=r_bot, bow=bow, cap_scale=cap_scale):
+            sculpt_limb(bm, length, r_top, r_bot, bow=bow, cap_scale=cap_scale, depth=0.9)
+
+        mesh = new_mesh(name, build)
+        # sink pulls the sleeve down into the shoulder so its top is hidden in the shirt.
+        mesh.location = (0, 0, -length * 0.5 - sink)
+        assign(mesh, mat)
+        mark(mesh, "clothes", hearth_clothes=style)
+        mesh.parent = parent
+        link(mesh)
+        densify(mesh, 1)
+        return mesh
 
     def arm(side, x):
-        upper = limb(f"arm_{side}", torso, (x, 0, 0.32), 0.26, 0.045, skin, 0.03 if side == "r" else -0.03)
-        fore = limb(f"fore_{side}", upper, (0, 0, -0.26), 0.24, 0.038, skin, 0.02 if side == "r" else -0.02)
+        # One mesh from shoulder to wrist. The wrist joint stays so the hand can hang there.
+        upper = limb(
+            f"arm_{side}",
+            torso,
+            (x, 0.0, 0.26),
+            0.52,
+            0.048,
+            0.026,
+            skin,
+            bow=0.035,
+            profile=((0.0, 0.024), (0.25, 0.032), (0.6, 0.044), (1.0, 0.060)),
+            cap_scale=0.0,
+        )
+        fore = empty(f"fore_{side}", upper, (0, 0, -0.52), "bone")
         sign = 1 if side == "r" else -1
-
-        def build_hand(bm, sign=sign):
-            put_box(bm, 0.052, 0.016, 0.028, (0, -0.004, -0.006))
-            for x in (-0.015, -0.005, 0.005, 0.015):
-                put_box(bm, 0.009, 0.01, 0.02, (x, -0.005, -0.026))
-            put_box(bm, 0.014, 0.01, 0.012, (sign * 0.028, -0.006, -0.004))
-
-        solid(f"hand_{side}", fore, (0, 0, -0.27), (1, 1, 1), skin, "body", build_hand)
-        for style, radius, length, long in (("tee", 0.058, 0.17, False), ("collar", 0.06, 0.2, True), ("wrap", 0.062, 0.2, True)):
-            solid(
-                f"clothes_{style}_sleeve_{side}",
-                upper,
-                (0, 0, 0),
-                (1, 1, 1),
-                top,
-                "clothes",
-                lambda bm, radius=radius, length=length: sleeve_upper(bm, radius, length),
-                hearth_clothes=style,
-            )
-            if long:
-                solid(
-                    f"clothes_{style}_fore_{side}",
-                    fore,
-                    (0, 0, 0),
-                    (1, 1, 1),
-                    top,
-                    "clothes",
-                    lambda bm, radius=radius: fore_sleeve(bm, radius),
-                    hearth_clothes=style,
-                )
-                solid(
-                    f"clothes_{style}_cuff_{side}",
-                    fore,
-                    (0, 0, -0.17),
-                    (1, 1, 1),
-                    cuff_mat,
-                    "clothes",
-                    lambda bm, radius=radius: cuff_mesh(bm, radius),
-                    hearth_clothes=style,
-                )
-            else:
-                solid(
-                    f"clothes_{style}_cuff_{side}",
-                    upper,
-                    (0, 0, -length * 0.85),
-                    (1, 1, 1),
-                    cuff_mat,
-                    "clothes",
-                    lambda bm, radius=radius: cuff_mesh(bm, radius),
-                    hearth_clothes=style,
-                )
+        hand = solid(
+            f"hand_{side}",
+            fore,
+            (0.0, -0.03, 0.0),
+            (1.75, 1.75, 1.75),
+            skin,
+            "body",
+            lambda bm, sign=sign: build_hand(bm, sign),
+        )
+        hand.rotation_euler[2] = -0.45 * sign
+        fuse(hand, 0.0008)
+        densify(hand, 1)
+        cloth_limb(f"clothes_tee_sleeve_{side}", upper, 0.20, 0.056, 0.044, top, "tee", bow=0.02, cap_scale=0.0, sink=0.0)
+        cloth_limb(f"clothes_collar_sleeve_{side}", upper, 0.48, 0.054, 0.034, top, "collar", bow=0.03, cap_scale=0.0, sink=0.0)
+        cloth_limb(f"clothes_wrap_sleeve_{side}", upper, 0.48, 0.054, 0.034, top, "wrap", bow=0.03, cap_scale=0.0, sink=0.0)
         return upper
 
-    arm("l", -0.22)
-    arm("r", 0.22)
+    arm("l", -0.28)
+    arm("r", 0.28)
 
-    head = empty("head", torso, (0, 0, 0.52), "bone")
+    head = empty("head", torso, (0, 0, 0.58), "bone")
     solid("skull", head, (0, 0, 0.02), (1, 1, 1), skin, "body", sculpt_head)
     for side, x in (("l", -0.115), ("r", 0.115)):
         ear = solid(f"ear_{side}", head, (x, 0.0, -0.01), (0.45, 0.55, 0.9), skin, "body", lambda bm: uv_sphere(bm, 0.042, 12, 10))
         ear.scale = (0.45, 0.55, 0.9)
     def eye(side, x):
-        pivot = empty(f"eye_{side}", head, (x, -0.15, 0.028), "bone")
-        ball = solid(f"eye_white_{side}", pivot, (0, -0.008, 0), (1.35, 0.42, 1.05), white, "face", lambda bm: uv_sphere(bm, 0.04, 16, 12))
-        ball.scale = (1.35, 0.42, 1.05)
-        iris = solid(f"iris_{side}", pivot, (0, -0.022, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.018, 12, 10))
+        # The ball sits in the socket. -Y is the face, so a less-negative Y is deeper.
+        pivot = empty(f"eye_{side}", head, (x, -0.088, 0.034), "bone")
+        ball = solid(f"eye_white_{side}", pivot, (0, 0.002, 0), (1.15, 0.7, 0.95), white, "face", lambda bm: uv_sphere(bm, 0.038, 16, 12))
+        ball.scale = (1.15, 0.7, 0.95)
+        iris = solid(f"iris_{side}", pivot, (0, -0.016, 0), (1, 1, 1), eye_mat, "face", lambda bm: uv_sphere(bm, 0.018, 12, 10))
         solid(f"pupil_{side}", iris, (0, -0.01, 0), (1, 1, 1), brow_mat, "face", lambda bm: uv_sphere(bm, 0.008, 8, 6))
         solid(f"catch_{side}", iris, (0.005, -0.012, 0.005), (1, 1, 1), catch, "face", lambda bm: uv_sphere(bm, 0.0045, 6, 4))
-        lid = solid(f"lid_{side}", pivot, (0, -0.006, 0.02), (0.09, 0.012, 0.012), skin, "face")
+        lid = solid(f"lid_{side}", pivot, (0, -0.004, 0.032), (0.092, 0.018, 0.016), skin, "face")
         lid.rotation_euler[0] = -0.5
         lash = solid(f"lash_{side}", pivot, (0, -0.016, 0.03), (0.086, 0.01, 0.012), brow_mat, "face")
         lash.rotation_euler[0] = 0.35
         return pivot
 
-    eye("l", -0.046)
-    eye("r", 0.046)
+    eye("l", -0.048)
+    eye("r", 0.048)
 
     def nose_mesh(bm, bridge, tip, length):
         put_box(bm, bridge, 0.016, length, (0, -0.008, 0.012))
@@ -766,54 +1079,134 @@ def build_person() -> None:
     face("angular")
 
     def hair_shape(bm, kind):
-        # One smooth volume with a side part. No cones.
-        drop = {"crop": 0.0, "bob": 0.08, "waves": 0.16, "tie": 0.015}[kind]
-        bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=16, radius=0.17)
-        bmesh.ops.translate(bm, vec=(0.012, 0.012, 0.042), verts=bm.verts)
-        hidden = [
-            v
-            for v in bm.verts
-            if (v.co.y < -0.02 and v.co.z < 0.09 and abs(v.co.x) < 0.125) or (v.co.z < -0.01 and v.co.y < 0.05)
-        ]
+        # One shell. The front rim is the hairline; the back wraps the occiput. No cones.
+        drop = {"crop": 0.3, "bob": 0.12, "waves": 0.12, "tie": 0.02}[kind]
+        bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=18, radius=0.162)
+        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
+
+        def hairline_z(x: float) -> float:
+            temple = min(1.0, abs(x) / 0.11)
+            return 0.1 - 0.028 * temple
+
+        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
         bmesh.ops.delete(bm, geom=hidden, context="VERTS")
         part_x = -0.04
         for v in bm.verts:
             co = v.co
-            if co.z < 0.07:
-                weight = min(1.0, abs(co.x) * 4.5 + max(0.0, co.y) * 2.5)
-                co.z -= drop * (0.25 + 0.75 * weight)
-            groove = 0.028 - abs(co.x - part_x)
-            if groove > 0 and co.z > 0.07 and co.y < 0.09:
-                co.z -= groove * 1.1
-                co.x += groove * 0.45
-            elif co.x > 0.02 and co.z > 0.05:
-                co.x += 0.014
+            front = co.y < -0.02 and abs(co.x) < 0.12
+            if not front and co.z < 0.08:
+                weight = min(1.0, abs(co.x) * 4.0 + max(0.0, co.y) * 2.2)
+                hung = co.z - drop * (0.2 + 0.8 * weight)
+                co.z = max(-0.28, hung) if kind == "crop" else hung
+            if co.y > 0.06 and 0.0 < co.z < 0.07:
+                co.z -= min(0.035, drop * 0.4)
+            groove = 0.024 - abs(co.x - part_x)
+            if groove > 0 and co.z > 0.09 and co.y < 0.08:
+                co.z -= groove * 0.8
+                co.x += groove * 0.3
+            elif co.x > 0.02 and co.z > 0.06:
+                co.x += 0.01
+            if front:
+                temple = min(1.0, abs(co.x) / 0.11)
+                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
+                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
         if kind == "tie":
-            put_sphere(bm, 0.042, (0.02, 0.09, 0.11), 14, 10)
-        bmesh.ops.smooth_vert(
-            bm,
-            verts=list(bm.verts),
-            factor=0.55,
-            use_axis_x=True,
-            use_axis_y=True,
-            use_axis_z=True,
-        )
+            # A bun on the crown. The shell under it keeps the forehead hairline.
+            put_sphere(bm, 0.058, (0.0, 0.055, 0.168), 16, 12)
+        bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         if bm.faces:
-            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.012)
+            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.013)
 
-    def hair_mesh(name, builder):
+    def adele_hair(bm):
+        # Same crown and forehead line as the shared shell, grown longer over the ears
+        # and the nape, with a straight side part. One mesh. No cones.
+        bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=28, radius=0.162)
+        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
+
+        def hairline_z(x: float) -> float:
+            temple = min(1.0, abs(x) / 0.11)
+            return 0.1 - 0.028 * temple
+
+        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
+        if hidden:
+            bmesh.ops.delete(bm, geom=hidden, context="VERTS")
+        for v in bm.verts:
+            co = v.co
+            front = co.y < -0.02 and abs(co.x) < 0.12
+            if not front and co.z < 0.1:
+                weight = min(1.0, abs(co.x) * 3.2 + max(0.0, co.y) * 2.4)
+                co.z = max(-0.22, co.z - 0.26 * (0.4 + 0.6 * weight))
+            if co.y > 0.04 and co.z < 0.1:
+                co.z = max(-0.22, co.z - 0.06)
+            if front:
+                temple = min(1.0, abs(co.x) / 0.11)
+                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
+                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
+        if bm.verts:
+            bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.3, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        part_x = -0.04
+        half = 0.022
+        for plane_x in (part_x - half, part_x + half):
+            geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+            bmesh.ops.bisect_plane(
+                bm,
+                geom=geom,
+                plane_co=(plane_x, 0.0, 0.1),
+                plane_no=(1.0, 0.0, 0.0),
+                clear_inner=False,
+                clear_outer=False,
+            )
+        slot = []
+        for face in bm.faces:
+            center = face.calc_center_median()
+            if abs(center.x - part_x) < half and center.z > 0.05 and -0.02 < center.y < 0.12:
+                slot.append(face)
+        if slot:
+            bmesh.ops.delete(bm, geom=slot, context="FACES")
+        # Keep the front edge on the forehead so it does not stand out as a brim.
+        for v in bm.verts:
+            if v.co.y < -0.06 and v.co.z > 0.07 and abs(v.co.x) < 0.13:
+                target = -0.084 + (v.co.z - 0.1) * 0.35
+                if v.co.y < target:
+                    v.co.y = target
+        edge = [v for v in bm.verts if any(len(link.link_faces) < 2 for link in v.link_edges)]
+        if edge:
+            bmesh.ops.smooth_vert(bm, verts=edge, factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+    def hair_mesh(name, builder, mat):
         obj = new_mesh(name, builder)
-        assign(obj, hair_mat)
+        assign(obj, mat)
         mark(obj, "hair", hearth_hair=name)
         obj.parent = head
         return link(obj)
 
-    hair_mesh("hair_crop", lambda bm: hair_shape(bm, "crop"))
-    hair_mesh("hair_bob", lambda bm: hair_shape(bm, "bob"))
-    hair_mesh("hair_waves", lambda bm: hair_shape(bm, "waves"))
-    hair_mesh("hair_tie", lambda bm: hair_shape(bm, "tie"))
+    hair_mesh("hair_crop", lambda bm: hair_shape(bm, "crop"), hair_mat)
+    hair_mesh("hair_bob", adele_hair, hair_bob_mat)
+    hair_mesh("hair_waves", lambda bm: hair_shape(bm, "waves"), hair_mat)
+    hair_mesh("hair_tie", lambda bm: hair_shape(bm, "tie"), hair_mat)
 
-    head.scale = (1.48, 1.48, 1.48)
+    gem_mat = material("Plumbob", "#2fbf62", 0.22)
+    gem_bsdf = gem_mat.node_tree.nodes["Principled BSDF"]
+    gem_bsdf.inputs["Emission Color"].default_value = hex_color("#8dffb8")
+    gem_bsdf.inputs["Emission Strength"].default_value = 0.55
+
+    def plumbob_gem(bm):
+        count = 6
+        top = bm.verts.new((0.0, 0.0, 0.07))
+        bot = bm.verts.new((0.0, 0.0, -0.042))
+        ring = []
+        for i in range(count):
+            ang = (i / count) * math.tau
+            ring.append(bm.verts.new((math.cos(ang) * 0.028, math.sin(ang) * 0.028, 0.006)))
+        for i in range(count):
+            nxt = ring[(i + 1) % count]
+            bm.faces.new((top, ring[i], nxt))
+            bm.faces.new((bot, nxt, ring[i]))
+
+    # Just above the crown, toward the face, so it reads over the controlled head.
+    solid("plumbob", head, (0, -0.03, 0.255), (1, 1, 1), gem_mat, "marker", plumbob_gem)
+
+    head.scale = (1.8, 1.8, 1.8)
     root.rotation_euler[2] = 0.0
 
 

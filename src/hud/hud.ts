@@ -13,6 +13,7 @@ export type Hud = {
   onSave: (() => void) | null;
   onLoad: (() => void) | null;
   onPace: ((scale: number) => void) | null;
+  onLook: ((patch: Partial<Appearance>) => void) | null;
 };
 
 const NEED_LABELS = [
@@ -80,9 +81,14 @@ export function createHud(): Hud {
         <h2>Bonds</h2>
         <ul class="bonds"></ul>
         <div class="journal">
+          <button type="button" data-act="look">Look</button>
           <button type="button" data-act="save">Save</button>
           <button type="button" data-act="load">Load</button>
         </div>
+      </aside>
+      <aside class="panel look" hidden>
+        <h2>Look</h2>
+        ${lookGroups()}
       </aside>
     </div>
     <p class="prompt" hidden></p>
@@ -95,6 +101,7 @@ export function createHud(): Hud {
     onSave: null,
     onLoad: null,
     onPace: null,
+    onLook: null,
   };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
@@ -106,6 +113,16 @@ export function createHud(): Hud {
       toastEl.hidden = true;
     }, 2200);
   };
+  const lookPanel = root.querySelector(".look") as HTMLElement;
+  root.querySelector("[data-act=look]")?.addEventListener("click", () => {
+    lookPanel.hidden = !lookPanel.hidden;
+  });
+  lookPanel.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest("button[data-key]") as HTMLButtonElement | null;
+    if (!button?.dataset.key || !button.dataset.value) return;
+    hud.onLook?.({ [button.dataset.key]: button.dataset.value } as Partial<Appearance>);
+  });
+  if (new URLSearchParams(window.location.search).has("look")) lookPanel.hidden = false;
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
@@ -163,6 +180,13 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
     .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondTitle(world, player.id, row.other.id)}</em></li>`)
     .join("");
 
+  const appearance = player.appearance;
+  root.querySelectorAll(".look button[data-key]").forEach((node) => {
+    const button = node as HTMLButtonElement;
+    const key = button.dataset.key as keyof Appearance;
+    button.classList.toggle("is-on", appearance[key] === button.dataset.value);
+  });
+
   const prompt = root.querySelector(".prompt") as HTMLElement;
   const hint = promptFor(world, player.x, player.z);
   prompt.hidden = hint.length === 0;
@@ -173,6 +197,34 @@ function moodTone(label: string): string {
   if (label === "Content") return "#2f8a52";
   if (label === "Steady") return "#8a7344";
   return "#b5523a";
+}
+
+function lookGroups(): string {
+  const choice = (key: string, options: [string, string][]) =>
+    `<div class="choices">${options.map(([value, label]) => `<button type="button" data-key="${key}" data-value="${value}">${label}</button>`).join("")}</div>`;
+  const swatch = (key: string, colors: string[]) =>
+    `<div class="choices swatches">${colors.map((color) => `<button type="button" data-key="${key}" data-value="${color}" style="background:${color}" aria-label="${color}"></button>`).join("")}</div>`;
+  const row = (title: string, body: string) => `<section><h3>${title}</h3>${body}</section>`;
+  return [
+    row("Height", choice("height", [["short", "Short"], ["average", "Average"], ["tall", "Tall"]])),
+    row("Sex", choice("sex", [["female", "Female"], ["male", "Male"]])),
+    row("Fat", choice("fat", [["lean", "Lean"], ["average", "Average"], ["heavy", "Heavy"]])),
+    row("Muscle", choice("muscle", [["soft", "Soft"], ["fit", "Fit"], ["muscular", "Muscular"]])),
+    row("Shoulders", choice("shoulders", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
+    row("Chest", choice("chest", [["flat", "Flat"], ["average", "Average"], ["full", "Full"]])),
+    row("Waist", choice("waist", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
+    row("Hips", choice("hips", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
+    row("Skin", swatch("skin", ["#f0c7a8", "#e0a882", "#c68658", "#8c5a3c", "#5c3b2e"])),
+    row("Face", choice("face", [["round", "Round"], ["soft", "Soft"], ["angular", "Angular"]])),
+    row("Eyes", choice("eyes", [["narrow", "Narrow"], ["round", "Round"], ["wide", "Wide"]])),
+    row("Eye color", swatch("eye", ["#3d6b4f", "#4a6a8a", "#6a4328", "#2a2420"])),
+    row("Nose", choice("nose", [["button", "Button"], ["straight", "Straight"], ["strong", "Strong"]])),
+    row("Mouth", choice("mouth", [["small", "Small"], ["soft", "Soft"], ["full", "Full"]])),
+    row("Hair", choice("hair", [["bob", "Bob"], ["crop", "Long"], ["waves", "Waves"], ["tie", "Bun"]])),
+    row("Hair color", swatch("hairColor", ["#1c1a1a", "#3a2a24", "#6b3a28", "#d8a15a", "#efe6d6"])),
+    row("Clothes", choice("clothes", [["tee", "Tee"], ["collar", "Collar"], ["wrap", "Wrap"]])),
+    row("Top", swatch("top", ["#c4533a", "#2c3e6b", "#2f6f6a", "#241910", "#f4f1ec"])),
+  ].join("");
 }
 
 function promptFor(world: World, x: number, z: number): string {
