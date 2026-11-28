@@ -52,6 +52,10 @@ export type Landmarks = {
   hipHalf: number;
   /** Widest reach of the hips or thighs from the centre line. */
   seatHalf: number;
+  /** Half-width of the ribs, and how far the chest reaches forward and back. */
+  chestHalf: number;
+  chestFront: number;
+  chestBack: number;
   /** Uniform scale applied to the finished figure. */
   scale: number;
 };
@@ -77,30 +81,30 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   const limb = 1 + 0.3 * fatUp + 0.14 * Math.min(fat, 0) + 0.13 * muscle;
 
   const legs = tri(look.legs, -0.035, 0, 0.035);
-  const hipY = (fem ? 0.9 : 0.91) + legs + lift;
+  const hipY = (fem ? 0.93 : 0.925) + legs + lift;
   const kneeY = (hipY - lift) * 0.545 + lift;
   const ankleY = 0.072 + lift;
-  const torso = fem ? 1 : 1.05;
+  const torso = fem ? 0.95 : 1.03;
   const waistY = hipY + 0.2 * torso;
   const ribY = hipY + 0.335 * torso;
   const shoulderY = hipY + 0.485 * torso;
   const headY = shoulderY + (fem ? 0.1 : 0.098);
 
-  const shoulderX = (fem ? 0.141 : 0.184) * tri(look.shoulders, 0.9, 1, 1.11) * (1 + 0.04 * muscle);
+  const shoulderX = (fem ? 0.134 : 0.182) * tri(look.shoulders, 0.9, 1, 1.11) * (1 + 0.04 * muscle);
   const hipHalf = (fem ? 0.16 : 0.146) * tri(look.hips, 0.88, 1, 1.15) * (1 + 0.16 * fatUp + 0.05 * Math.min(fat, 0));
-  const waistHalf = (fem ? 0.113 : 0.136) * tri(look.waist, 0.86, 1, 1.17) * (1 + 0.42 * fatUp + 0.08 * Math.min(fat, 0));
-  const waistDeep = (fem ? 0.083 : 0.098) * (1 + 0.8 * fatUp + 0.06 * Math.min(fat, 0));
-  const ribHalf = (fem ? 0.131 : 0.158) * (1 + 0.2 * fatUp + 0.06 * muscle) * tri(look.shoulders, 0.96, 1, 1.04);
+  const waistHalf = (fem ? 0.104 : 0.134) * tri(look.waist, 0.86, 1, 1.17) * (1 + 0.42 * fatUp + 0.08 * Math.min(fat, 0));
+  const waistDeep = (fem ? 0.078 : 0.096) * (1 + 0.8 * fatUp + 0.06 * Math.min(fat, 0));
+  const ribHalf = (fem ? 0.124 : 0.156) * (1 + 0.2 * fatUp + 0.06 * muscle) * tri(look.shoulders, 0.96, 1, 1.04);
   const ribDeep = (fem ? 0.09 : 0.106) * (1 + 0.3 * fatUp + 0.08 * muscle);
-  const neckRadius = (fem ? 0.042 : 0.054) * (1 + 0.12 * fatUp + 0.08 * muscle);
+  const neckRadius = (fem ? 0.0365 : 0.05) * (1 + 0.12 * fatUp + 0.08 * muscle);
 
-  const armRadius = (fem ? 0.037 : 0.047) * limb;
-  const elbowRadius = (fem ? 0.0305 : 0.039) * (1 + 0.2 * fatUp + 0.08 * muscle);
-  const wristRadius = (fem ? 0.0235 : 0.0285) * (1 + 0.1 * fatUp);
-  const thighRadius = (fem ? 0.088 : 0.086) * (1 + 0.28 * fatUp + 0.1 * Math.min(fat, 0) + 0.08 * muscle) * tri(look.hips, 0.95, 1, 1.07);
-  const kneeRadius = (fem ? 0.051 : 0.055) * (1 + 0.16 * fatUp);
-  const calfRadius = (fem ? 0.05 : 0.054) * (1 + 0.2 * fatUp + 0.12 * muscle);
-  const ankleRadius = (fem ? 0.031 : 0.035) * (1 + 0.1 * fatUp);
+  const armRadius = (fem ? 0.0335 : 0.046) * limb;
+  const elbowRadius = (fem ? 0.028 : 0.038) * (1 + 0.2 * fatUp + 0.08 * muscle);
+  const wristRadius = (fem ? 0.0215 : 0.0275) * (1 + 0.1 * fatUp);
+  const thighRadius = (fem ? 0.084 : 0.084) * (1 + 0.28 * fatUp + 0.1 * Math.min(fat, 0) + 0.08 * muscle) * tri(look.hips, 0.95, 1, 1.07);
+  const kneeRadius = (fem ? 0.047 : 0.054) * (1 + 0.16 * fatUp);
+  const calfRadius = (fem ? 0.047 : 0.054) * (1 + 0.2 * fatUp + 0.12 * muscle);
+  const ankleRadius = (fem ? 0.028 : 0.034) * (1 + 0.1 * fatUp);
 
   const sin = Math.sin(REST_ARM_ANGLE);
   const cos = Math.cos(REST_ARM_ANGLE);
@@ -167,11 +171,14 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   if (fatUp > 0.05) add(ellipsoid([0, waistY - 0.02, 0.026 + 0.03 * fatUp], [waistHalf * 0.88, 0.11, 0.046 + 0.032 * fatUp]), BONE.spine, 0.09);
 
   // Chest.
+  let chestFront = ribDeep;
   if (fem) {
     const bust = tri(look.chest, 0.034, 0.05, 0.072) * (1 + 0.16 * fatUp);
+    chestFront = ribDeep * 0.66 + bust;
     both((s) => ellipsoid([s * (0.05 + bust * 0.34), ribY + 0.03 - bust * 0.25, ribDeep * 0.66 + bust * 0.22], [bust * 1.12, bust * 1.02, bust * 0.78], [0.2, s * 0.25, 0]), BONE.chest, BONE.chest, 0.05);
   } else {
     const pec = tri(look.chest, 0.6, 1, 1.35) * (1 + 0.3 * muscle + 0.25 * fatUp);
+    chestFront = ribDeep * 0.7 + 0.017 * pec;
     both((s) => ellipsoid([s * 0.072, ribY + 0.062, ribDeep * 0.7], [0.076, 0.05, 0.017 * pec]), BONE.chest, BONE.chest, 0.05);
   }
 
@@ -218,7 +225,7 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
     neckBase, headPivot, neckRadius,
     shoulder, elbow, wrist, wristRadius, armRadius,
     hip, knee, ankle, thighRadius, ankleRadius, toe, heel,
-    waistHalf, hipHalf, seatHalf: Math.max(hipHalf, hipX + thighRadius), scale,
+    waistHalf, hipHalf, seatHalf: Math.max(hipHalf, hipX + thighRadius), chestHalf: ribHalf, chestFront, chestBack: ribDeep, scale,
   };
 
   const spanX = wrist[0] + 0.08;

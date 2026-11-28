@@ -15,6 +15,8 @@ export type Rig = {
   nodes: Map<string, THREE.Object3D>;
   lookKey: string;
   phase: number;
+  /** How this person stands when idle. */
+  manner: number;
   blink: number;
   blinkHold: number;
   prevX: number;
@@ -25,7 +27,7 @@ export type Rig = {
 const LOOK_KEYS = Object.keys({
   frame: 0, height: 0, weight: 0, muscle: 0, shoulders: 0, chest: 0, waist: 0, hips: 0, legs: 0,
   headSize: 0, jaw: 0, chin: 0, cheeks: 0, eyeSize: 0, eyeSpacing: 0, eyeTilt: 0, browWeight: 0, browArch: 0,
-  noseSize: 0, noseWidth: 0, lips: 0, mouthWidth: 0, ears: 0, blush: 0, lipTint: 0, liner: 0,
+  noseSize: 0, noseWidth: 0, lips: 0, mouthWidth: 0, smile: 0, ears: 0, blush: 0, lipTint: 0, liner: 0,
   skin: 0, eye: 0, lipColor: 0, hair: 0, hairColor: 0, topStyle: 0, top: 0, topAccent: 0,
   bottomStyle: 0, bottom: 0, shoeStyle: 0, shoes: 0,
 } satisfies Record<keyof Appearance, 0>) as (keyof Appearance)[];
@@ -62,6 +64,7 @@ export function bindCharacter(agent: Agent): Rig {
     nodes,
     lookKey: appearanceKey(agent.appearance, LOOK_KEYS),
     phase: agent.name.length,
+    manner: agent.role === "player" ? 0 : agent.name.length % 4,
     blink: 1.5 + agent.name.length * 0.15,
     blinkHold: 0,
     prevX: agent.x,
@@ -111,7 +114,7 @@ export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work";
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
  * is 0 standing still and about 1 at a brisk walk.
  */
-export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0): void {
+export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0, manner = 0): void {
   const bone = (name: string): THREE.Bone => figure.bones.find((item) => item.name === name)!;
   for (const item of figure.bones) item.rotation.set(0, 0, 0);
   const hips = bone("hips");
@@ -201,19 +204,55 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   } else {
     // Standing: weight on one leg, a slow sway, the head a little off level.
     const sway = Math.sin(phase * 0.5);
-    hips.rotation.z = 0.035 + sway * 0.008;
-    hips.position.x = rest[0] + 0.012;
-    spine.rotation.z = -0.03 - sway * 0.006;
-    chest.rotation.z = -0.012;
-    legL.rotation.z = -0.03;
-    legR.rotation.z = -0.045;
-    legR.rotation.x = -0.05;
-    shinR.rotation.x = 0.1;
+    hips.rotation.z = 0.05 + sway * 0.008;
+    hips.position.x = rest[0] + 0.016;
+    spine.rotation.z = -0.045 - sway * 0.006;
+    chest.rotation.z = -0.02;
+    legL.rotation.z = -0.045;
+    legR.rotation.z = -0.07;
+    legR.rotation.x = -0.14;
+    shinR.rotation.x = 0.26;
+    footR.rotation.x = -0.1;
     armL.rotation.x = 0.03 + sway * 0.012;
     armR.rotation.x = 0.02 - sway * 0.012;
     head.rotation.y = Math.sin(phase * 0.37) * 0.1;
-    head.rotation.z = 0.03;
+    head.rotation.z = 0.04;
     neck.rotation.x = -0.02;
+    if (manner === 1) {
+      // A hand on the hip, elbow out.
+      armL.rotation.z = -ARM_DOWN + 0.62;
+      armL.rotation.x = 0.34;
+      foreL.rotation.z = -1.85;
+      foreL.rotation.x = -0.5;
+      handL.rotation.z = -0.35;
+      head.rotation.z = -0.07;
+      head.rotation.y += 0.12;
+    } else if (manner === 2) {
+      // One hand lifted, palm open, mid-remark.
+      armR.rotation.x = -0.3;
+      armR.rotation.z = ARM_DOWN - 0.2;
+      foreR.rotation.x = -1.45;
+      foreR.rotation.z = -0.3;
+      handR.rotation.x = -0.3;
+      handR.rotation.y = 0.5;
+      head.rotation.z = -0.09;
+      chest.rotation.y = -0.08;
+    } else if (manner === 3) {
+      // Weight on the other leg, hands loose, head tipped.
+      hips.rotation.z = -0.05;
+      hips.position.x = rest[0] - 0.016;
+      spine.rotation.z = 0.045;
+      legR.rotation.x = 0;
+      legR.rotation.z = 0.045;
+      shinR.rotation.x = 0.04;
+      footR.rotation.x = 0;
+      legL.rotation.z = 0.07;
+      legL.rotation.x = -0.14;
+      shinL.rotation.x = 0.26;
+      foreR.rotation.x = -0.35;
+      head.rotation.z = 0.1;
+      head.rotation.y -= 0.12;
+    }
   }
 }
 
@@ -258,7 +297,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   const figure = rig.figure;
   const pose: Pose = sleeping ? "sleep" : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
-  poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2));
+  poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
   if (sitting) {
     // Lower the hips to the seat.
     const seat = bedSit ? 0.41 : 0.46;
@@ -276,5 +315,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       rig.blinkHold = 0.11;
     }
   }
-  for (const lid of figure.lids) lid.rotation.x = closed ? 1.02 : -0.35;
+  for (const lid of figure.lids) {
+    lid.visible = closed > 0;
+    lid.rotation.x = closed ? 1.02 : -0.35;
+  }
 }

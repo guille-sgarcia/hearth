@@ -3,7 +3,9 @@
  * Open /studio.html. Query: ?shot=body|face|side|back, ?who=0..n, ?pose=rest|stand.
  */
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
+import { poseFigure } from "./view/character";
 import { buildFigure } from "./view/figure/build";
 
 const query = new URLSearchParams(window.location.search);
@@ -15,13 +17,17 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 0.9;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#cfd8cf");
-scene.add(new THREE.HemisphereLight("#fff6ea", "#8a9a7a", 1.1));
-const sun = new THREE.DirectionalLight("#fff1dc", 2.2);
+scene.background = new THREE.Color("#bcd8ee");
+scene.fog = new THREE.Fog("#cfe2f0", 14, 40);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight("#eaf4ff", "#8fb070", 0.45));
+const sun = new THREE.DirectionalLight("#fff0d8", 1.8);
 sun.position.set(2.5, 4, 3.5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -31,11 +37,15 @@ sun.shadow.camera.top = 3;
 sun.shadow.camera.bottom = -1;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.01;
+sun.shadow.radius = 5;
 scene.add(sun);
-const fill = new THREE.DirectionalLight("#cfe0ff", 0.5);
+const fill = new THREE.DirectionalLight("#cfe0ff", 0.45);
 fill.position.set(-3, 2, 1);
 scene.add(fill);
-const ground = new THREE.Mesh(new THREE.CircleGeometry(8, 48), new THREE.MeshStandardMaterial({ color: "#7fae58", roughness: 1 }));
+const rim = new THREE.DirectionalLight("#fff6e6", 0.9);
+rim.position.set(-1.5, 2.5, -3);
+scene.add(rim);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 48), new THREE.MeshStandardMaterial({ color: "#6fae3e", roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
@@ -68,13 +78,7 @@ if (hairPick) for (const look of chosen) look.hair = hairPick as Appearance["hai
 const t0 = performance.now();
 chosen.forEach((look, i) => {
   const figure = buildFigure(look);
-  if (query.get("pose") !== "rest") {
-    const bone = (name: string) => figure.bones.find((item) => item.name === name)!;
-    bone("armL").rotation.z = -0.47;
-    bone("armR").rotation.z = 0.47;
-    bone("foreL").rotation.x = -0.12;
-    bone("foreR").rotation.x = -0.12;
-  }
+  if (query.get("pose") !== "rest") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
   figure.group.position.x = (i - (chosen.length - 1) / 2) * 0.85;
   scene.add(figure.group);
 });

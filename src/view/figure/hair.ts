@@ -77,16 +77,17 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
     cut(earGap(1));
     cut(earGap(-1));
   } else if (style === "curls") {
-    cap(0.012);
+    cap(0.022);
     // Coils set over the scalp on an even spiral.
-    const count = 58;
+    const count = 170;
     for (let i = 0; i < count; i++) {
       const t = (i + 0.5) / count;
-      const polar = Math.acos(1 - 1.32 * t);
+      const polar = Math.acos(1 - 1.36 * t);
       const turn = i * 2.39996;
       const nx = Math.sin(polar) * Math.cos(turn), ny = Math.cos(polar), nz = Math.sin(polar) * Math.sin(turn);
-      const r = 0.021 + 0.006 * Math.sin(i * 1.7);
-      add(sphere([nx * 0.094, 0.132 + ny * 0.11, -0.014 + nz * 0.112], r), 0.006);
+      const r = 0.0125 + 0.004 * Math.sin(i * 1.7);
+      const out = 1 + 0.05 * Math.sin(i * 2.9);
+      add(sphere([nx * 0.098 * out, 0.132 + ny * 0.114 * out, -0.014 + nz * 0.116 * out], r), 0.0035);
     }
     cut(faceWindow(0.166, 0.06), 0.008);
     cut(nape(0.012), 0.008);
@@ -127,7 +128,26 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
       add(ellipsoid([0, -0.03, -0.088], [0.094 * full, 0.2, 0.04 * full]), 0.024);
       wave = style === "waves" ? 0.0055 : 0.0012;
     }
-    cut(faceWindow(0.169, 0.058), 0.008);
+    cut(faceWindow(0.163, 0.056), 0.008);
+    if (style === "bob") {
+      // A fringe across the brow.
+      add(ellipsoid([0, 0.158, 0.076], [0.057, 0.024, 0.017], [0.25, 0, 0]), 0.01);
+    } else {
+      // Locks that leave the part, cross the corners of the forehead, and hang by the cheeks.
+      const sweep = (s: 1 | -1): V3[] => [
+        [part + s * 0.012, 0.2, 0.058],
+        [s * 0.056, 0.162, 0.066],
+        [s * 0.079, 0.09, 0.048],
+        [s * 0.08, 0.012, 0.036],
+        [s * 0.072, -0.09, 0.052],
+        [s * 0.064, -0.18, 0.07],
+      ];
+      const girth = [0.013, 0.015, 0.015, 0.015, 0.017, 0.011].map((r) => r * full);
+      for (const s of [1, -1] as const) {
+        const line = sweep(s);
+        for (let i = 0; i + 1 < line.length; i++) add(cone(line[i], line[i + 1], girth[i], girth[i + 1]), 0.012);
+      }
+    }
     low = length - 0.05;
   }
 
@@ -146,6 +166,17 @@ export function strandRidge(plan: HairPlan, x: number, y: number, z: number): nu
   if (plan.strands === 0) return 0;
   // Around the crown the hair radiates from the part; lower down it hangs.
   const around = Math.atan2(x - plan.part, z + 0.012);
-  const sway = plan.wave > 0 ? Math.sin(y * 46 + around * 2) * 0.5 : 0;
-  return Math.sin(around * plan.strands + sway + Math.sin(y * 31) * 0.6);
+  const drift = Math.sin(y * 23 + around * 3) * 0.5 + (plan.wave > 0.003 ? Math.sin(y * 46 + around * 2) * 0.9 : 0);
+  // Broad locks, each split into a few finer strands of uneven weight.
+  const lock = Math.sin(around * 9 + drift * 0.6);
+  const strand = Math.sin(around * plan.strands + drift);
+  const fine = Math.sin(around * plan.strands * 2.3 + 1.7 + drift * 1.4);
+  return Math.max(-1, Math.min(1, lock * 0.5 + strand * 0.42 + fine * 0.2));
+}
+
+/** How far the comb moves the surface, in metres. Locks deepen toward the ends. */
+export function combDepth(plan: HairPlan, x: number, y: number, z: number): number {
+  const ends = Math.min(1, Math.max(0, (0.12 - y) * 5));
+  const waves = plan.wave > 0 && y < 0.1 ? Math.sin(y * 46 + Math.atan2(x, z) * 2) * plan.wave * Math.min(1, (0.1 - y) * 12) : 0;
+  return strandRidge(plan, x, y, z) * (0.0013 + 0.0022 * ends) + waves;
 }

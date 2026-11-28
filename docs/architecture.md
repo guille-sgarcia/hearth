@@ -32,7 +32,8 @@ A bed restores rest. A fridge or cupboard spends a serving and restores hunger. 
 - `hair.ts` sculpts each style as a solid combed volume in the head's space.
 - `hand.ts` sculpts a relaxed hand with separate fingers.
 - `outfit.ts` cuts clothes and shoes from the body: the body's surface is pushed out by the cloth's thickness and kept inside the garment's outline. Skin under cloth is removed.
-- `build.ts` assembles the skeleton and the skinned meshes.
+- `materials.ts` holds the skin, cloth, and hair surfaces and the weave drawn on cloth.
+- `build.ts` assembles the skeleton and the skinned meshes, and shades creases into the vertex colours by stepping out from each point and seeing how soon the sculpt closes in.
 
 `src/view/character.ts` poses the skeleton each frame for standing, walking, sitting, sleeping, talking, and working, and rebuilds the figure when the appearance changes. `studio.html` shows figures on a plain backdrop.
 
