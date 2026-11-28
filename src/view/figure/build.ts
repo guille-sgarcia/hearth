@@ -2,7 +2,9 @@ import * as THREE from "three";
 import type { Appearance } from "../../sim/appearance";
 import { BONE, BONE_NAMES, BONE_PARENT, REST_ARM_ANGLE, planBody, skinWeights, type BodyPlan } from "./body";
 import { buildField, mapField, meshField, occlusion, sample, trimSurface, type Field, type Surface } from "./field";
-import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, type ClothDetail, type Weave } from "./materials";
+import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, type ClothDetail, type Sway, type Weave } from "./materials";
+import { Swing, makeChain } from "./swing";
+import { faceUv, paintFace, paintIris } from "./facepaint";
 import { buildFoot } from "./foot";
 import { HAND_CELL, planHand } from "./hand";
 import { HAIR_CELL, combDepth, planHair, strandRidge } from "./hair";
@@ -15,10 +17,14 @@ export type Figure = {
   plan: BodyPlan;
   /** Upper lids, turned down to blink. */
   lids: THREE.Object3D[];
+  /** Turn the eyes: `across` to the person's left, `up` toward the brow, in radians. */
+  gaze: (across: number, up: number) => void;
   /** Set how far the face has moved into an expression. 0 is the sculpt; 1 is the full move. */
   express: (move: FaceMove, amount: number) => void;
-  /** Offsets of the free ends of hair and loose cloth, set by the animation. */
-  sway: { hair: THREE.Vector3; cloth: THREE.Vector3 };
+  /** Call after the pendulums move, to pass their positions to the surfaces. */
+  settle: () => void;
+  /** Pendulums for the hair and for a skirt's hem, or null where there is nothing to swing. */
+  swing: { hair: Swing | null; cloth: Swing | null; headScale: number };
   dispose: () => void;
 };
 
@@ -101,55 +107,74 @@ function makeBones(plan: BodyPlan): THREE.Bone[] {
   return bones;
 }
 
-function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Color, owned: Disposable[]): { eye: THREE.Group; lid: THREE.Mesh } {
+function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Color, owned: Disposable[]): { eye: THREE.Group; ball: THREE.Group; lid: THREE.Mesh } {
   const r = head.eye.radius;
   const eye = new THREE.Group();
   eye.position.set(side * head.eye.x, head.eye.y, head.eye.z);
-  eye.rotation.y = side * 0.05;
 
-  const white = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), new THREE.MeshStandardMaterial({ color: "#f3efe9", roughness: 0.22, emissive: "#f3efe9", emissiveIntensity: 0.12 }));
+  // The white: shaded under the upper lid and faintly pink toward the corners.
+  const whiteGeometry = new THREE.SphereGeometry(r, 32, 20);
+  const at = whiteGeometry.getAttribute("position");
+  const tones = new Float32Array(at.count * 3);
+  const clear = new THREE.Color("#f4f0ea");
+  const lidShade = new THREE.Color("#8f8388");
+  const corner = new THREE.Color("#e9c9c4");
+  const tone = new THREE.Color();
+  for (let i = 0; i < at.count; i++) {
+    const up = at.getY(i) / r, out = Math.abs(at.getX(i)) / r;
+    tone.copy(clear).lerp(corner, Math.max(0, out - 0.55) * 0.9).lerp(lidShade, Math.min(1, Math.max(0, up - 0.12) * 1.5) * 0.7);
+    tones.set([tone.r, tone.g, tone.b], i * 3);
+  }
+  whiteGeometry.setAttribute("color", new THREE.BufferAttribute(tones, 3));
+  const white = new THREE.Mesh(whiteGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, emissive: "#f3efe9", emissiveIntensity: 0.1 }));
   eye.add(white);
 
-  const irisGeo = new THREE.SphereGeometry(r * 1.012, 32, 8, 0, Math.PI * 2, 0, 0.68);
-  const tint = new THREE.Color(look.eye);
-  const dark = tint.clone().multiplyScalar(0.28);
-  const bright = tint.clone().lerp(new THREE.Color("#ffffff"), 0.22);
-  const position = irisGeo.getAttribute("position");
-  const colors = new Float32Array(position.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < position.count; i++) {
-    const t = Math.acos(Math.min(1, position.getY(i) / (r * 1.012))) / 0.68;
-    c.copy(bright).lerp(tint, Math.min(1, t * 1.4));
-    if (t > 0.78) c.lerp(dark, (t - 0.78) / 0.22);
-    colors.set([c.r, c.g, c.b], i * 3);
+  // The iris, cornea, and catch-lights turn together to look around.
+  const ball = new THREE.Group();
+  eye.add(ball);
+  const reach = 0.7;
+  const irisGeometry = new THREE.SphereGeometry(r * 1.012, 48, 10, 0, Math.PI * 2, 0, reach);
+  irisGeometry.rotateX(Math.PI / 2);
+  const drawn = paintIris(look.eye);
+  let irisMaterial: THREE.MeshStandardMaterial;
+  if (drawn) {
+    const map = new THREE.CanvasTexture(drawn);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    owned.push(map);
+    irisMaterial = new THREE.MeshStandardMaterial({ map, roughness: 0.25 });
+  } else {
+    irisMaterial = new THREE.MeshStandardMaterial({ color: look.eye, roughness: 0.25 });
   }
-  irisGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  irisGeo.rotateX(Math.PI / 2);
-  const iris = new THREE.Mesh(irisGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18 }));
-  eye.add(iris);
+  const iris = new THREE.Mesh(irisGeometry, irisMaterial);
+  ball.add(iris);
 
-  const pupilGeo = new THREE.SphereGeometry(r * 1.02, 20, 4, 0, Math.PI * 2, 0, 0.26);
-  pupilGeo.rotateX(Math.PI / 2);
-  const pupil = new THREE.Mesh(pupilGeo, new THREE.MeshStandardMaterial({ color: "#0b0909", roughness: 0.15 }));
-  eye.add(pupil);
+  // A clear dome over the iris, so the eye is wet and catches the light.
+  const corneaGeometry = new THREE.SphereGeometry(r * 1.04, 32, 10, 0, Math.PI * 2, 0, reach + 0.12);
+  corneaGeometry.rotateX(Math.PI / 2);
+  const cornea = new THREE.Mesh(
+    corneaGeometry,
+    new THREE.MeshPhysicalMaterial({ color: "#ffffff", transparent: true, opacity: 0.05, roughness: 0.02, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false }),
+  );
+  ball.add(cornea);
+  const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.11, 10, 8), glintMaterial);
+  glint.position.set(-r * 0.36, r * 0.4, r * 0.88);
+  const spark = new THREE.Mesh(new THREE.SphereGeometry(r * 0.065, 8, 6), glintMaterial);
+  spark.position.set(r * 0.27, -r * 0.22, r * 0.99);
+  // Catch-lights stay put as the eye turns: they are reflections, not part of the iris.
+  eye.add(glint, spark);
 
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.11, 10, 8), new THREE.MeshBasicMaterial({ color: "#ffffff" }));
-  glint.position.set(-r * 0.3, r * 0.34, r * 0.92);
-  eye.add(glint);
-  const spark = new THREE.Mesh(new THREE.SphereGeometry(r * 0.055, 8, 6), glint.material);
-  spark.position.set(r * 0.26, -r * 0.22, r * 0.97);
-  eye.add(spark);
-
-  // The upper lid is a dome over the ball. It rests tucked under the brow.
-  const lidGeo = new THREE.SphereGeometry(r * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  const lid = new THREE.Mesh(lidGeo, new THREE.MeshStandardMaterial({ color: skin, roughness: 0.58 }));
+  // The upper lid is a dome over the ball, shown only mid-blink.
+  const lidGeometry = new THREE.SphereGeometry(r * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ color: skin, roughness: 0.58 }));
   lid.position.copy(eye.position);
   lid.rotation.x = -0.35;
-  // Only shown mid-blink; open, the sculpted lid is all there is to see.
   lid.visible = false;
 
-  for (const mesh of [white, iris, pupil, glint, lid]) owned.push(mesh.geometry, mesh.material as THREE.Material);
-  return { eye, lid };
+  for (const mesh of [white, iris, cornea, glint, spark, lid]) owned.push(mesh.geometry);
+  owned.push(white.material as THREE.Material, irisMaterial, cornea.material as THREE.Material, glintMaterial, lid.material as THREE.Material);
+  return { eye, ball, lid };
 }
 
 type Disposable = { dispose: () => void };
@@ -166,9 +191,9 @@ export function buildFigure(look: Appearance): Figure {
   const owned: Disposable[] = [];
   const skin = new THREE.Color(look.skin);
   const material = skinMaterial();
-  const faceMaterial = skinMaterial(look.freckles);
-  owned.push(material, faceMaterial);
-  const sway = { hair: new THREE.Vector3(), cloth: new THREE.Vector3() };
+  owned.push(material);
+  const swing: Figure["swing"] = { hair: null, cloth: null, headScale: 1 };
+  const hairBends: { bend: THREE.Vector3; mid: THREE.Vector3; tip: THREE.Vector3 }[] = [];
 
   const skinDeep = skin.clone().multiply(new THREE.Color(0.5, 0.3, 0.27));
   const skinShade = (fields: Field[], reach: number): Shade => ({ fields, reach, into: skinDeep, depth: 0.85 });
@@ -196,8 +221,27 @@ export function buildFigure(look: Appearance): Figure {
       thread: spec.goldThread ? new THREE.Color("#c99a3a") : undefined,
       print: spec.print && look.print !== "none" ? { kind: look.print, color: new THREE.Color(look.topAccent), ...spec.print } : undefined,
     };
-    const swing = garment.sway && { offset: sway.cloth, from: garment.sway.from, length: garment.sway.length };
-    const cloth = new THREE.SkinnedMesh(clothGeometry, clothMaterial(WEAVES[garment.name] ?? "plain", garment.roughness, detail, swing));
+    let hemSway: Sway | undefined;
+    if (garment.sway) {
+      // One weight at the hem on each side, hung from the hips.
+      const hips = plan.joints[BONE.hips];
+      const { from, length } = garment.sway;
+      const top = from - hips[1], drop = top - length;
+      const reach = plan.marks.seatHalf;
+      const inward = (dx: number, dz: number) => (offset: THREE.Vector3) => {
+        // Cloth swings out freely but only a little way in, where the legs are.
+        const into = -(offset.x * dx + offset.z * dz);
+        if (into > 0.012) offset.addScaledVector(new THREE.Vector3(dx, 0, dz), into - 0.012);
+        offset.y = Math.max(-0.01, Math.min(0.05, offset.y));
+      };
+      const sides: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+      const chains = sides.map(([dx, dz]) =>
+        makeChain(new THREE.Vector3(dx * reach * 0.8, top, dz * reach * 0.7), [new THREE.Vector3(dx * reach, drop, dz * reach * 0.8)], inward(dx, dz)),
+      );
+      swing.cloth = new Swing(chains);
+      hemSway = { kind: "cloth", offsets: chains.map((chain) => chain.offsets[0]), from, length };
+    }
+    const cloth = new THREE.SkinnedMesh(clothGeometry, clothMaterial(WEAVES[garment.name] ?? "plain", garment.roughness, detail, hemSway));
     owned.push(clothGeometry, cloth.material);
     cloth.name = garment.name;
     cloth.castShadow = true;
@@ -338,7 +382,30 @@ export function buildFigure(look: Appearance): Figure {
       const band = Math.exp(-((y - 0.178) ** 2) / (2 * 0.016 * 0.016));
       out.lerp(light, band * (0.35 + 0.3 * ridge));
     }, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: 0.75 });
-    const hair = new THREE.Mesh(hairGeometry, hairMaterial({ offset: sway.hair, from: 0.1, length: 0.28 }));
+    // Three locks, left, right, and back, each a chain of two weights from the crown.
+    const from = 0.105;
+    const length = Math.max(0.05, from - hairPlan.min[1] - 0.012);
+    const keepOut = (dx: number, dz: number) => (offset: THREE.Vector3) => {
+      // Hair cannot swing into the neck and shoulders, only along and away from them.
+      const into = -(offset.x * dx + offset.z * dz);
+      if (into > 0.008) offset.addScaledVector(new THREE.Vector3(dx, 0, dz), into - 0.008);
+      offset.y = Math.max(-0.004, Math.min(length * 0.5, offset.y));
+    };
+    const locks: [number, number][] = [[1, 0], [-1, 0], [0, -1]];
+    const chains = locks.map(([dx, dz]) =>
+      makeChain(
+        new THREE.Vector3(dx * 0.07, from, dz * 0.08 - 0.01),
+        [new THREE.Vector3(dx * 0.08, from - length * 0.5, dz * 0.09 - 0.01), new THREE.Vector3(dx * 0.08, from - length, dz * 0.09 - 0.01)],
+        keepOut(dx, dz),
+      ),
+    );
+    swing.hair = new Swing(chains);
+    swing.headScale = headPlan.scale;
+    // The surface bends through both weights: the first sets the curve, the second the tip.
+    const bends = chains.map(() => new THREE.Vector3());
+    const offsets = chains.flatMap((chain, i) => [bends[i], chain.offsets[1]]);
+    hairBends.push(...chains.map((chain, i) => ({ bend: bends[i], mid: chain.offsets[0], tip: chain.offsets[1] })));
+    const hair = new THREE.Mesh(hairGeometry, hairMaterial({ kind: "hair", offsets, from, length }));
     owned.push(hairGeometry, hair.material);
     hair.name = "hair";
     hair.castShadow = true;
@@ -348,22 +415,38 @@ export function buildFigure(look: Appearance): Figure {
 
   const sculpt = sculptHead(headPlan);
   const headSurface = meshField(sculpt.field);
-  const palette = {
-    skin,
-    lip: new THREE.Color(look.lipColor).multiplyScalar(0.82),
-    hair: new THREE.Color(look.hairColor).lerp(new THREE.Color("#24160f"), 0.55).multiplyScalar(0.7),
-    blush: new THREE.Color("#e2606a").lerp(skin, 0.35),
-    shade: skin.clone().multiplyScalar(0.36),
-    lash: new THREE.Color("#1a100c"),
-  };
   const headGeometry = toGeometry(
     headSurface,
-    (x, y, z, out) => paintHead(headPlan, sculpt.brows, look, palette, x, y, z, out),
+    (x, y, z, out) => paintHead(headPlan, { skin }, x, y, z, out),
     undefined,
     undefined,
-    { ...skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.016), depth: 0.55 },
+    { ...skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.016), depth: 0.5 },
   );
   owned.push(headGeometry);
+  // Where each point falls on the painted face, and how much of the paint it takes.
+  const headCount = headSurface.positions.length / 3;
+  const paintUv = new Float32Array(headCount * 2);
+  const paintMask = new Float32Array(headCount);
+  for (let i = 0; i < headCount; i++) {
+    const [u, v] = faceUv(headSurface.positions[i * 3], headSurface.positions[i * 3 + 1]);
+    paintUv[i * 2] = u;
+    paintUv[i * 2 + 1] = v;
+    const z = headSurface.positions[i * 3 + 2];
+    const facing = headSurface.normals[i * 3 + 2];
+    // Only skin that faces forward is painted; the ears and the back of the head are not.
+    paintMask[i] = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * Math.min(1, Math.max(0, (facing + 0.05) / 0.3));
+  }
+  headGeometry.setAttribute("faceUv", new THREE.BufferAttribute(paintUv, 2));
+  headGeometry.setAttribute("faceMask", new THREE.BufferAttribute(paintMask, 1));
+  const painted = paintFace(look, headPlan);
+  let faceMaterial = material;
+  if (painted) {
+    const faceMap = new THREE.CanvasTexture(painted);
+    faceMap.colorSpace = THREE.NoColorSpace;
+    faceMap.anisotropy = 8;
+    faceMaterial = skinMaterial(look.freckles, faceMap);
+    owned.push(faceMap, faceMaterial);
+  }
   const moves = faceMoves(headPlan, headSurface.positions);
   headGeometry.morphAttributes.position = FACE_MOVES.map((name) => new THREE.BufferAttribute(moves[name], 3));
   headGeometry.morphTargetsRelative = true;
@@ -380,20 +463,13 @@ export function buildFigure(look: Appearance): Figure {
   face.castShadow = true;
   face.receiveShadow = true;
   head.add(face);
-  const lashMaterial = new THREE.MeshStandardMaterial({ color: "#140c0a", roughness: 0.6 });
-  owned.push(lashMaterial);
-  const lashWeight = 0.0007 + 0.0008 * look.liner + (plan.marks.feminine ? 0.0004 : 0);
-  for (const line of sculpt.lashes) {
-    const curve = new THREE.CatmullRomCurve3(line.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-    const lashGeometry = new THREE.TubeGeometry(curve, 28, lashWeight, 5, false);
-    owned.push(lashGeometry);
-    head.add(new THREE.Mesh(lashGeometry, lashMaterial));
-  }
   const lids: THREE.Object3D[] = [];
+  const eyes: THREE.Object3D[] = [];
   for (const side of [1, -1] as const) {
-    const { eye, lid } = buildEye(look, headPlan, side, skin, owned);
+    const { eye, ball, lid } = buildEye(look, headPlan, side, skin, owned);
     head.add(eye, lid);
     lids.push(lid);
+    eyes.push(ball);
   }
   if (look.earrings !== "none") {
     const gold = metalMaterial("#e2b64e");
@@ -414,7 +490,14 @@ export function buildFigure(look: Appearance): Figure {
     bones,
     plan,
     lids,
-    sway,
+    gaze: (across, up) => {
+      for (const ball of eyes) ball.rotation.set(-up, across, 0);
+    },
+    swing,
+    settle: () => {
+      // A curve through the middle weight and the tip: solve for the control point.
+      for (const { bend, mid, tip } of hairBends) bend.copy(mid).multiplyScalar(2).addScaledVector(tip, -0.5);
+    },
     express: (move, amount) => {
       face.morphTargetInfluences![FACE_MOVES.indexOf(move)] = amount;
     },

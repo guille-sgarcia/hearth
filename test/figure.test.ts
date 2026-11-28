@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { HAIR_STYLES, BOTTOM_STYLES, SHOE_STYLES, TOP_STYLES, makeAppearance, randomAppearance, type Appearance } from "../src/sim/appearance";
 import { BONE, planBody, skinWeights } from "../src/view/figure/body";
@@ -5,6 +6,7 @@ import { buildField, meshField, sphere, type Surface } from "../src/view/figure/
 import { buildOutfit, shoeLift } from "../src/view/figure/outfit";
 import { buildFoot } from "../src/view/figure/foot";
 import { planHair } from "../src/view/figure/hair";
+import { Swing, makeChain } from "../src/view/figure/swing";
 import { faceMoves, planHead, sculptHead } from "../src/view/figure/head";
 
 function bounds(surface: Surface): { min: number[]; max: number[] } {
@@ -155,6 +157,39 @@ describe("sculpted figure", () => {
     expect(reach(moves.browUp, (_x, y) => y < mouthY + 0.01)).toBeLessThan(0.0003);
     // Nothing moves far enough to turn the surface inside out.
     for (const move of Object.values(moves)) expect(reach(move, () => true)).toBeLessThan(0.03);
+  });
+
+  it("swings a hanging weight behind a walk and lets it settle", () => {
+    const stopAtBody = (offset: THREE.Vector3) => {
+      offset.z = Math.min(offset.z, 0.008);
+    };
+    const chain = makeChain(new THREE.Vector3(0, 0.1, -0.09), [new THREE.Vector3(0, -0.07, -0.1), new THREE.Vector3(0, -0.25, -0.1)], stopAtBody);
+    const swing = new Swing([chain]);
+    const place = new THREE.Vector3(0, 1.5, 0);
+    const facing = Math.PI / 2;
+    const tip = chain.offsets[1];
+    // Walking forward, the tip trails behind, further than the weight above it.
+    for (let i = 0; i < 90; i++) {
+      place.x += 1.7 / 60;
+      swing.update(1 / 60, place, facing, 1);
+    }
+    expect(tip.z).toBeLessThan(-0.05);
+    expect(tip.z).toBeLessThan(chain.offsets[0].z);
+    expect(Math.abs(tip.x)).toBeLessThan(0.002);
+    // On stopping it swings forward past where it hangs, but not into the body.
+    let furthest = -1;
+    for (let i = 0; i < 40; i++) {
+      swing.update(1 / 60, place, facing, 1);
+      furthest = Math.max(furthest, tip.z);
+    }
+    expect(furthest).toBeGreaterThan(0);
+    expect(furthest).toBeLessThanOrEqual(0.008 + 1e-6);
+    // Then it comes to rest.
+    for (let i = 0; i < 400; i++) swing.update(1 / 60, place, facing, 1);
+    expect(tip.length()).toBeLessThan(0.002);
+    // A link never stretches.
+    const link = chain.weights[1].p.distanceTo(chain.weights[0].p);
+    expect(link).toBeCloseTo(0.18, 3);
   });
 
   it("draws the same stranger from the same seed", () => {

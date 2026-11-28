@@ -10,8 +10,13 @@ import * as THREE from "three";
 export type Weave = "plain" | "knit" | "denim" | "fine";
 
 export type Sway = {
-  /** The offset at the free end, in the mesh's own units. Set every frame. */
-  offset: THREE.Vector3;
+  /**
+   * Offsets of the pendulum weights, in the mesh's own units, set every frame.
+   * Hair: six, as bend and tip for the left, right, and back locks.
+   * Cloth: four, the hem at the front, back, left, and right.
+   */
+  offsets: THREE.Vector3[];
+  kind: "hair" | "cloth";
   /** Height where the sway begins, and the distance over which it reaches full strength. */
   from: number;
   length: number;
@@ -141,7 +146,28 @@ const SKIN_GLSL = `
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.42, 0.3), spot * on * where * 0.75);
     }`;
 
-type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number };
+// Each lock bends along a curve through its two weights; a point takes from the locks nearest it.
+const HAIR_SWAY = `
+      float hang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
+      float back = smoothstep(0.025, -0.05, position.z);
+      float left = smoothstep(-0.015, 0.05, position.x) * (1.0 - back * 0.55);
+      float right = smoothstep(0.015, -0.05, position.x) * (1.0 - back * 0.55);
+      float total = back + left + right + 0.0001;
+      vec3 bend = (uSway[0] * left + uSway[2] * right + uSway[4] * back) / total;
+      vec3 tip = (uSway[1] * left + uSway[3] * right + uSway[5] * back) / total;
+      transformed += bend * (2.0 * hang * (1.0 - hang)) + tip * (hang * hang);`;
+
+// A hem moves most where it is freest; each side follows its own weight.
+const CLOTH_SWAY = `
+      float hang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
+      float front = smoothstep(-0.01, 0.09, position.z);
+      float back = smoothstep(0.01, -0.09, position.z);
+      float left = smoothstep(-0.01, 0.11, position.x);
+      float right = smoothstep(0.01, -0.11, position.x);
+      float total = front + back + left + right + 0.0001;
+      transformed += (uSway[0] * front + uSway[1] * back + uSway[2] * left + uSway[3] * right) / total * (hang * hang) * 0.7;`;
+
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null };
 
 /** Add position-based drawing and sway to a standard surface. */
 function decorate<T extends THREE.Material>(material: T, options: Options): T {
@@ -164,19 +190,21 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uPrint: { value: print ? new THREE.Vector4(kinds[print.kind], print.y, print.size, print.half) : new THREE.Vector4(0, 0, 1, 0) },
     uPrintColor: { value: print?.color ?? new THREE.Color("#ffffff") },
     uFreckles: { value: options.freckles ?? 0 },
-    uSway: { value: sway?.offset ?? new THREE.Vector3() },
+    uFace: { value: options.face ?? null },
+    uSway: { value: sway?.offsets ?? [new THREE.Vector3()] },
     uSwayFrom: { value: sway?.from ?? 0 },
     uSwayLength: { value: sway?.length ?? 1 },
   };
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    let vertex = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway;\nuniform float uSwayFrom;\nuniform float uSwayLength;");
+    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}`);
     vertex = vertex.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vRest = position;
-      ${sway ? "float hang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);\n      transformed += uSway * hang * hang;" : ""}`,
+      ${options.face ? "vFaceUv = faceUv;\n      vFaceMask = faceMask;" : ""}
+      ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
     );
     shader.vertexShader = vertex;
     if (!draws) return;
@@ -191,6 +219,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       uniform vec4 uPrint;
       uniform vec3 uPrintColor;
       uniform float uFreckles;
+      ${options.face ? "uniform sampler2D uFace;\n      varying vec2 vFaceUv;\n      varying float vFaceMask;" : ""}
       float hearthBump = 0.0;
       ${NOISE}`,
     );
@@ -202,6 +231,8 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       {${hasDetail ? DETAIL_GLSL : ""}
       }
       {${skin ? SKIN_GLSL : ""}
+      }
+      {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);" : ""}
       }`,
     );
     // Tip the normal by the slope of the drawn pattern, so threads and pores catch light.
@@ -212,12 +243,12 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     );
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? "w" : ""}`;
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}`;
   return material;
 }
 
 /** Skin: soft, with a warm glow at grazing angles in place of true scattering. */
-export function skinMaterial(freckles = 0): THREE.MeshPhysicalMaterial {
+export function skinMaterial(freckles = 0, face: THREE.Texture | null = null): THREE.MeshPhysicalMaterial {
   return decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
@@ -229,7 +260,7 @@ export function skinMaterial(freckles = 0): THREE.MeshPhysicalMaterial {
       clearcoat: 0.06,
       clearcoatRoughness: 0.6,
     }),
-    { skin: true, freckles },
+    { skin: true, freckles, face },
   );
 }
 
