@@ -1,5 +1,5 @@
-import type { World } from "../sim/types";
-import { formatClock, phaseLabel, phaseOf } from "../sim/time";
+import type { Appearance, World } from "../sim/types";
+import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
@@ -12,50 +12,90 @@ export type Hud = {
   toast: (text: string) => void;
   onSave: (() => void) | null;
   onLoad: (() => void) | null;
+  onPace: ((scale: number) => void) | null;
 };
 
 const NEED_LABELS = [
-  ["hunger", "Hunger"],
-  ["energy", "Rest"],
-  ["social", "Company"],
-  ["purpose", "Purpose"],
+  ["hunger", "Hunger", "#3c9a62"],
+  ["energy", "Rest", "#c4922a"],
+  ["social", "Company", "#d36b8a"],
+  ["purpose", "Purpose", "#4c86c8"],
 ] as const;
+
+const NEED_GLYPH: Record<(typeof NEED_LABELS)[number][0], string> = {
+  hunger: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4.5 10.5h15c-.5 5.2-3.4 8-7.5 8s-7-2.8-7.5-8z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7 10.5c1.1-2.4 2.8-3.4 5-3.4s3.9 1 5 3.4"/></svg>`,
+  energy: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 15c0-1.7 3.4-3.4 8-3.4s8 1.7 8 3.4-3.4 3.2-8 3.2-8-1.5-8-3.2z"/><path fill="currentColor" d="M6.2 13.4c.2-1.6 2.2-2.8 5.8-2.8 2.2 0 4 .6 5.1 1.5-1.2-1.6-3.3-2.6-5.8-2.6-3.2 0-5.6 1.4-5.1 3.9z"/></svg>`,
+  social: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="2.15" fill="currentColor"/><circle cx="15.4" cy="8.8" r="2.15" fill="currentColor"/><path fill="currentColor" d="M4.2 18.2c.5-3.1 2.4-4.8 4.8-4.8s4.2 1.7 4.6 4.8H4.2z"/><path fill="currentColor" d="M12.2 18.2c.5-2.6 2.1-4.1 4-4.1 1.8 0 3.3 1.3 3.8 4.1h-7.8z"/></svg>`,
+  purpose: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.6 13.7 9 20.2 11 13.7 13 12 19.4 10.3 13 3.8 11 10.3 9z"/></svg>`,
+};
+
+const HOLD_GLYPH = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/><rect x="13.8" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/></svg>`;
+
+/** Sum of the marks already stored on each member. Does not move money. */
+export function householdMarks(world: World, agentId: string): { household: string; marks: number } {
+  const agent = world.agents.find((person) => person.id === agentId);
+  const home = world.households.find((item) => item.id === agent?.householdId || item.memberIds.includes(agentId));
+  const ids = new Set(home?.memberIds ?? (agent ? [agent.id] : []));
+  // A household on the economy shares one purse; every member mirrors it.
+  const shared = world.economy?.households.find((item) => item.id === home?.id);
+  const marks = shared
+    ? shared.marks
+    : world.agents.reduce((sum, person) => (ids.has(person.id) ? sum + person.money : sum), 0);
+  return { household: home?.name ?? "Household", marks: Math.floor(marks) };
+}
 
 export function createHud(): Hud {
   const root = document.createElement("div");
   root.className = "hud";
   root.innerHTML = `
-    <section class="panel clock">
-      <div class="time"></div>
-      <div class="phase"></div>
-    </section>
-    <section class="panel funds">
-      <span class="coin" aria-hidden="true"></span>
-      <span>
-        <span class="purse-label">Funds</span>
-        <span class="purse-value"></span>
-      </span>
-    </section>
-    <aside class="panel life">
-      <header class="who">
-        <canvas class="portrait" width="72" height="72"></canvas>
-        <div>
-          <div class="name"></div>
-          <div class="mood"></div>
+    <div class="shelf">
+      <section class="who" aria-label="Household">
+        <div class="mood-word"></div>
+        <div class="portrait-col">
+          <canvas class="portrait" width="180" height="240"></canvas>
+          <div class="funds">
+            <span class="coin" aria-hidden="true"></span>
+            <span class="purse-value"></span>
+          </div>
         </div>
-      </header>
-      <div class="needs"></div>
-      <h2>Bonds</h2>
-      <ul class="bonds"></ul>
-    </aside>
-    <p class="prompt" hidden></p>
-    <div class="journal">
-      <button type="button" data-act="save">Save</button>
-      <button type="button" data-act="load">Load</button>
+        <div class="identity">
+          <div class="name"></div>
+          <div class="purse-label"></div>
+          <div class="needs"></div>
+        </div>
+      </section>
+      <section class="timebar" aria-label="Time">
+        <div class="paces">
+          <button type="button" data-pace="0" aria-label="Hold the day">${HOLD_GLYPH}</button>
+          <button type="button" data-pace="1" aria-label="Day pace">1</button>
+          <button type="button" data-pace="2" aria-label="Hurry">2</button>
+          <button type="button" data-pace="3" aria-label="Rush">3</button>
+        </div>
+        <div class="clock">
+          <div class="time"></div>
+          <div class="phase"></div>
+        </div>
+      </section>
+      <aside class="side" aria-label="Bonds">
+        <h2>Bonds</h2>
+        <ul class="bonds"></ul>
+        <div class="journal">
+          <button type="button" data-act="save">Save</button>
+          <button type="button" data-act="load">Load</button>
+        </div>
+      </aside>
     </div>
+    <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
   `;
-  const hud: Hud = { root, update: () => undefined, toast: () => undefined, onSave: null, onLoad: null };
+  const hud: Hud = {
+    root,
+    update: () => undefined,
+    toast: () => undefined,
+    onSave: null,
+    onLoad: null,
+    onPace: null,
+  };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
   hud.toast = (text: string) => {
@@ -68,6 +108,14 @@ export function createHud(): Hud {
   };
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
+  root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = Number(button.dataset.pace);
+      const scale = PACE_SCALE[index];
+      if (scale === undefined) return;
+      hud.onPace?.(scale);
+    });
+  });
   const portrait = root.querySelector(".portrait") as HTMLCanvasElement;
   hud.update = (world: World) => paint(root, portrait, world);
   return hud;
@@ -76,21 +124,38 @@ export function createHud(): Hud {
 function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): void {
   const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
   const name = root.querySelector(".name") as HTMLElement;
-  const mood = root.querySelector(".mood") as HTMLElement;
+  const moodWord = root.querySelector(".mood-word") as HTMLElement;
   const time = root.querySelector(".time") as HTMLElement;
   const phase = root.querySelector(".phase") as HTMLElement;
+  const mood = moodLabel(player);
   name.textContent = player.name;
-  mood.textContent = moodLabel(player);
+  moodWord.textContent = mood;
+  moodWord.style.color = moodTone(mood);
   time.textContent = formatClock(world.clock.minute);
   const place = chunkContaining(player.x, player.z)?.name ?? "Cinder Lane";
   phase.textContent = `${phaseLabel(phaseOf(world.clock.minute))} · Day ${world.clock.day} · ${place}`;
-  (root.querySelector(".purse-value") as HTMLElement).textContent = String(Math.floor(player.money));
-  drawPortrait(portrait, player.appearance.skin, player.appearance.hairColor, player.appearance.top);
+
+  const purse = householdMarks(world, player.id);
+  const funds = root.querySelector(".funds") as HTMLElement;
+  funds.setAttribute("aria-label", `${purse.household} funds ${purse.marks}`);
+  (root.querySelector(".purse-label") as HTMLElement).textContent = purse.household;
+  (root.querySelector(".purse-value") as HTMLElement).textContent = String(purse.marks);
+  drawPortrait(portrait, player.appearance);
+
+  const active = matchingPace(world.clock.timeScale);
+  root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
+    button.setAttribute("aria-pressed", Number(button.dataset.pace) === active ? "true" : "false");
+  });
 
   const needs = root.querySelector(".needs") as HTMLElement;
-  needs.innerHTML = NEED_LABELS.map(([key, label]) => {
+  needs.innerHTML = NEED_LABELS.map(([key, label, tone]) => {
     const value = Math.round(player.needs[key]);
-    return `<label data-need="${key}" class="${value < 28 ? "is-low" : ""}"><span>${label}</span><span class="bar"><span style="width:${value}%"></span></span></label>`;
+    const low = value < 28;
+    const color = low ? "#c4543a" : tone;
+    return `<div class="need${low ? " is-low" : ""}" data-need="${key}">
+      <span class="mark" style="color:${color}" role="img" aria-label="${label} ${value}">${NEED_GLYPH[key]}</span>
+      <span class="need-value">${value}</span>
+    </div>`;
   }).join("");
 
   const list = root.querySelector(".bonds") as HTMLElement;
@@ -102,6 +167,12 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
   const hint = promptFor(world, player.x, player.z);
   prompt.hidden = hint.length === 0;
   prompt.textContent = hint;
+}
+
+function moodTone(label: string): string {
+  if (label === "Content") return "#2f8a52";
+  if (label === "Steady") return "#8a7344";
+  return "#b5523a";
 }
 
 function promptFor(world: World, x: number, z: number): string {
@@ -137,29 +208,119 @@ function promptFor(world: World, x: number, z: number): string {
   return text;
 }
 
-function drawPortrait(canvas: HTMLCanvasElement, skin: string, hair: string, top: string): void {
+function drawPortrait(canvas: HTMLCanvasElement, look: Appearance): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  ctx.clearRect(0, 0, 72, 72);
-  ctx.fillStyle = "rgba(246, 239, 228, 0.08)";
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w / 2;
+  ctx.clearRect(0, 0, w, h);
+  const wash = ctx.createLinearGradient(0, 0, 0, h);
+  wash.addColorStop(0, "#f7f1e8");
+  wash.addColorStop(1, "#e6d5c2");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, w, h);
+
+  const faceY = h * 0.4;
+  const faceRx = look.face === "angular" ? w * 0.2 : look.face === "round" ? w * 0.29 : w * 0.25;
+  const faceRy = look.face === "round" ? h * 0.19 : h * 0.21;
+
+  ctx.fillStyle = look.top;
   ctx.beginPath();
-  ctx.arc(36, 36, 32, 0, Math.PI * 2);
+  ctx.ellipse(cx, h * 1.05, w * 0.72, h * 0.42, 0, Math.PI, 0);
   ctx.fill();
-  ctx.fillStyle = top;
+
+  ctx.fillStyle = look.skin;
   ctx.beginPath();
-  ctx.arc(36, 62, 22, Math.PI, 0);
+  ctx.moveTo(cx - w * 0.07, faceY + faceRy * 0.75);
+  ctx.lineTo(cx + w * 0.07, faceY + faceRy * 0.75);
+  ctx.lineTo(cx + w * 0.11, h * 0.78);
+  ctx.lineTo(cx - w * 0.11, h * 0.78);
   ctx.fill();
-  ctx.fillStyle = skin;
+
+  ctx.fillStyle = look.hairColor;
+  paintHairMass(ctx, cx, faceY, faceRx, faceRy, look.hair);
+
+  ctx.fillStyle = look.skin;
   ctx.beginPath();
-  ctx.arc(36, 32, 16, 0, Math.PI * 2);
+  ctx.ellipse(cx, faceY, faceRx, faceRy, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = hair;
+
+  ctx.fillStyle = look.hairColor;
+  paintFringe(ctx, cx, faceY, faceRx, faceRy, look.hair);
+
+  const eyeY = faceY + faceRy * 0.02;
+  const eyeDx = faceRx * 0.38;
+  ctx.fillStyle = "#fffaf6";
   ctx.beginPath();
-  ctx.arc(36, 26, 16, Math.PI, 0);
+  ctx.ellipse(cx - eyeDx, eyeY, w * 0.045, h * 0.022, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + eyeDx, eyeY, w * 0.045, h * 0.022, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#243028";
+  ctx.fillStyle = look.eye;
   ctx.beginPath();
-  ctx.arc(30, 32, 2, 0, Math.PI * 2);
-  ctx.arc(42, 32, 2, 0, Math.PI * 2);
+  ctx.arc(cx - eyeDx, eyeY, w * 0.022, 0, Math.PI * 2);
+  ctx.arc(cx + eyeDx, eyeY, w * 0.022, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.strokeStyle = "rgba(42, 28, 22, 0.5)";
+  ctx.lineWidth = Math.max(1.6, w * 0.018);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx, eyeY + h * 0.03);
+  ctx.quadraticCurveTo(cx - w * 0.012, faceY + faceRy * 0.32, cx - w * 0.02, faceY + faceRy * 0.4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, faceY + faceRy * 0.52, faceRx * 0.34, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(20, 12, 8, 0.22)";
+  ctx.lineWidth = Math.max(2, w * 0.025);
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.1, h * 0.8);
+  ctx.lineTo(cx, h * 0.9);
+  ctx.lineTo(cx + w * 0.1, h * 0.8);
+  ctx.stroke();
+}
+
+function paintHairMass(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  faceY: number,
+  faceRx: number,
+  faceRy: number,
+  hair: Appearance["hair"],
+): void {
+  ctx.beginPath();
+  ctx.ellipse(cx, faceY - faceRy * 0.05, faceRx * 1.38, faceRy * 1.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (hair === "waves" || hair === "bob") {
+    ctx.beginPath();
+    ctx.ellipse(cx - faceRx * 1.05, faceY + faceRy * 0.72, faceRx * 0.48, faceRy * 0.78, 0.1, 0, Math.PI * 2);
+    ctx.ellipse(cx + faceRx * 1.05, faceY + faceRy * 0.72, faceRx * 0.48, faceRy * 0.78, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (hair === "tie") {
+    ctx.beginPath();
+    ctx.arc(cx, faceY - faceRy * 1.2, faceRx * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function paintFringe(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  faceY: number,
+  faceRx: number,
+  faceRy: number,
+  hair: Appearance["hair"],
+): void {
+  const lift = hair === "crop" ? 0.58 : 0.8;
+  ctx.beginPath();
+  ctx.ellipse(cx, faceY - faceRy * lift, faceRx * 1.12, faceRy * 0.4, 0, Math.PI, 0);
+  ctx.fill();
+  if (hair === "waves") {
+    ctx.beginPath();
+    ctx.ellipse(cx + faceRx * 0.2, faceY - faceRy * 0.48, faceRx * 0.62, faceRy * 0.16, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
