@@ -1,0 +1,69 @@
+import { CAREERS } from "../economy/catalog.ts";
+import type { Agent, World } from "./types";
+import { workSiteById } from "./workplaces";
+
+/** Neighborhood minutes are economy seconds at one sim-minute per minute of the wage clock. */
+export const ECONOMY_SECONDS_PER_SIM_MINUTE = 60;
+
+/**
+ * Minutes of [start, start + elapsed) that fall inside the half-open daily window.
+ * `start` is absolute sim-minutes (day * 1440 + minute). The window does not wrap midnight.
+ */
+export function minutesInShift(start: number, elapsed: number, open: number, close: number): number {
+  if (!(elapsed > 0) || !(close > open)) return 0;
+  let total = 0;
+  let cursor = start;
+  let left = elapsed;
+  let guard = 0;
+  while (left > 1e-6 && guard < 64) {
+    guard += 1;
+    const day = Math.floor(cursor / 1440);
+    const openAt = day * 1440 + open;
+    const closeAt = day * 1440 + close;
+    if (cursor >= closeAt) {
+      const skip = Math.min(left, openAt + 1440 - cursor);
+      cursor += skip;
+      left -= skip;
+      continue;
+    }
+    if (cursor < openAt) {
+      const skip = Math.min(left, openAt - cursor);
+      cursor += skip;
+      left -= skip;
+      continue;
+    }
+    const slice = Math.min(left, closeAt - cursor);
+    total += slice;
+    cursor += slice;
+    left -= slice;
+  }
+  return total;
+}
+
+/** Bank shift time and pay whole hour-blocks from the career's entry wage. Returns marks just paid. */
+export function accrueShift(world: World, agent: Agent, simMinutes: number): number {
+  const action = agent.action;
+  if (action?.type !== "shift") return 0;
+  const site = workSiteById(action.workplaceId);
+  const career = CAREERS.find((item) => item.id === site?.careerId);
+  const step = career?.steps[0];
+  agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * simMinutes);
+  if (!site || !career || !step) return 0;
+  const now = world.clock.day * 1440 + world.clock.minute;
+  const worked = minutesInShift(now - simMinutes, simMinutes, career.shiftStartSeconds / 60, career.shiftEndSeconds / 60);
+  action.banked += worked * ECONOMY_SECONDS_PER_SIM_MINUTE;
+  let paid = 0;
+  while (action.banked + 1e-2 >= step.blockSimSeconds) {
+    action.banked -= step.blockSimSeconds;
+    agent.money += step.marks;
+    paid += step.marks;
+  }
+  return paid;
+}
+
+export function beginShift(agent: Agent, workplaceId: string): void {
+  const site = workSiteById(workplaceId);
+  agent.action = { type: "shift", workplaceId, banked: 0 };
+  if (!site) return;
+  agent.yaw = Math.atan2(site.focusX - agent.x, site.focusZ - agent.z);
+}

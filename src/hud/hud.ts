@@ -3,6 +3,7 @@ import { formatClock, phaseLabel, phaseOf } from "../sim/time";
 import { bondLabel, relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
+import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
 
 export type Hud = {
   root: HTMLElement;
@@ -103,8 +104,18 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
 }
 
 function promptFor(world: World, x: number, z: number): string {
-  let best = 2.4;
+  const player = world.agents.find((agent) => agent.role === "player");
+  if (player?.action?.type === "shift") {
+    const site = workSiteById(player.action.workplaceId);
+    if (site) return `${site.verb} · ${site.name} · ${wageOf(site)} marks an hour`;
+  }
+  let best = WORK_REACH;
   let text = "";
+  const site = nearestWorkSite(x, z, WORK_REACH);
+  if (site) {
+    best = Math.hypot(site.useX - x, site.useZ - z);
+    text = `E · ${site.verb} · ${site.name}`;
+  }
   for (const object of world.objects) {
     const distance = Math.min(Math.hypot(object.x - x, object.z - z), Math.hypot(object.useX - x, object.useZ - z));
     if (distance < best) {
