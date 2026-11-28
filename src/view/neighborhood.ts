@@ -8,6 +8,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { localToCity } from "../building/geom.ts";
 import type { World } from "../sim/types";
 import { insideClosedHouse } from "../sim/layout";
+import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
@@ -124,10 +125,15 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       if (id) chunks.set(id, obj);
     }
     if (kind === "light_socket") {
-      const bed = String(obj.userData.hearth_lamp ?? "") === "bed";
-      const light = bed ? new THREE.PointLight("#ffb060", 0, 3.6, 2) : new THREE.PointLight("#ffd2a8", 0, 14, 2);
+      const lampKind = String(obj.userData.hearth_lamp ?? "");
+      const light =
+        lampKind === "bed"
+          ? new THREE.PointLight("#ffb060", 0, 3.6, 2)
+          : lampKind === "work"
+            ? new THREE.PointLight("#ffe6c4", 2.4, 7.5, 2)
+            : new THREE.PointLight("#ffd2a8", 0, 14, 2);
       light.castShadow = false;
-      light.userData.hearth_lamp = bed ? "bed" : "";
+      light.userData.hearth_lamp = lampKind === "bed" || lampKind === "work" ? lampKind : "";
       obj.add(light);
       lamps.push(light);
     }
@@ -228,13 +234,20 @@ export function updateView(view: View, world: World, dt: number): void {
   }
 
   const player = world.agents.find((agent) => agent.role === "player");
-  const inside = player ? insideClosedHouse(player.x, player.z) : null;
+  const house = player ? insideClosedHouse(player.x, player.z) : null;
+  const shop = player && !house ? insideWorkplace(player.x, player.z) : null;
+  const insideId = house?.id ?? shop?.id ?? null;
   view.camera.camera.getWorldPosition(_cam);
 
   for (const wall of view.walls) {
     wall.visible = true;
-    if (!inside || wall.userData.hearth_structure !== inside.id || Number(wall.userData.hearth_exterior) !== 1) continue;
+    if (!insideId || wall.userData.hearth_structure !== insideId || Number(wall.userData.hearth_exterior) !== 1) continue;
     const facing = FACING[String(wall.userData.hearth_facing)] ?? FACING.n;
+    // The street wall of a workplace is the one between the station and the lane.
+    if (shop && String(wall.userData.hearth_facing) === "s") {
+      wall.visible = false;
+      continue;
+    }
     // Windowed wall pieces keep their vertices in place and their object
     // origin at the chunk, so the object position is not the wall.
     const center = wall.userData.hearth_center as THREE.Vector3 | undefined;
@@ -249,28 +262,33 @@ export function updateView(view: View, world: World, dt: number): void {
   }
   for (const roof of view.roofs) {
     const structure = String(roof.userData.hearth_structure ?? "");
-    roof.visible = !(inside && structure === inside.id);
+    roof.visible = !(insideId && structure === insideId);
   }
   for (const door of view.doors) {
     const structure = String(door.userData.hearth_structure ?? "");
     door.getWorldPosition(_pos);
     const open = world.agents.some((agent) => Math.hypot(agent.x - _pos.x, agent.z - _pos.z) < 2.3);
-    const hidden = Boolean(inside && structure === inside.id && _cam.z < _pos.z);
+    const hidden = Boolean(insideId && structure === insideId && _cam.z < _pos.z);
     door.visible = !hidden;
     const target = open && door.visible ? -1.15 : 0;
     door.rotation.y += (target - door.rotation.y) * Math.min(1, dt * 7);
   }
 
   const minute = world.clock.minute;
-  const sun = sunDirection(minute);
+  const sunDir = sunDirection(minute);
   const dark = darkness(minute);
-  view.sun.position.set(sun.x, Math.max(sun.y, -0.15), sun.z).multiplyScalar(48);
-  view.sun.intensity = sun.y > 0 ? 0.45 + sun.y * 0.85 : 0.04;
-  view.sun.color.set(sun.y > 0.45 ? "#fff6ea" : "#ffb07a");
+  const anchorX = player?.x ?? 0;
+  const anchorZ = player?.z ?? 4;
+  const lift = Math.max(sunDir.y, -0.15);
+  view.sun.target.position.set(anchorX, 0, anchorZ);
+  view.sun.position.set(anchorX + sunDir.x * 48, lift * 48, anchorZ + sunDir.z * 48);
+  view.sun.target.updateMatrixWorld();
+  view.sun.intensity = sunDir.y > 0 ? 0.45 + sunDir.y * 0.85 : 0.04;
+  view.sun.color.set(sunDir.y > 0.45 ? "#fff6ea" : "#ffb07a");
   view.fill.intensity = 0.08 + (1 - dark) * 0.1;
   const lampPower = 0.6 + dark * 11;
   for (const lamp of view.lamps) {
-    lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lampPower;
+    lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lamp.userData.hearth_lamp === "work" ? 2.8 : lampPower;
   }
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
@@ -278,21 +296,21 @@ export function updateView(view: View, world: World, dt: number): void {
   if (dark > 0.75) {
     zenith.set("#10182c");
     horizon.set("#243044");
-  } else if (sun.y < 0.15) {
+  } else if (sunDir.y < 0.15) {
     zenith.set("#5d7198");
     horizon.set("#e48962");
   } else {
     zenith.set("#79b7e6");
-    horizon.set("#f2d7be").lerp(new THREE.Color("#d5e6f4"), Math.min(1, sun.y));
+    horizon.set("#f2d7be").lerp(new THREE.Color("#d5e6f4"), Math.min(1, sunDir.y));
   }
-  (view.sky.uniforms.uSun.value as THREE.Vector3).set(sun.x, sun.y, sun.z);
+  (view.sky.uniforms.uSun.value as THREE.Vector3).set(sunDir.x, sunDir.y, sunDir.z);
   const fog = view.scene.fog as THREE.Fog;
   fog.color.copy(horizon);
 
   if (player) {
     const rig = view.characters.get(player.id);
     const focus = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
-    const blocked = inside ? view.solids.filter((obj) => obj.userData.hearth_structure !== inside.id) : view.solids;
+    const blocked = insideId ? view.solids.filter((obj) => obj.userData.hearth_structure !== insideId) : view.solids;
     updateCamera(view.camera, focus, dt, blocked);
   }
 }

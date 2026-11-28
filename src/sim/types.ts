@@ -55,7 +55,13 @@ export type Action =
       verb: "sleep" | "eat" | "work" | "sit";
       remaining: number;
     }
-  | { type: "talk"; partnerId: string; remaining: number };
+  | { type: "talk"; partnerId: string; remaining: number }
+  | {
+      /** Standing a workplace shift. `banked` is unpaid economy-seconds toward the next hour. */
+      type: "shift";
+      workplaceId: string;
+      banked: number;
+    };
 
 export type Agent = {
   id: string;
