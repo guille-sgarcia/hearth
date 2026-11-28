@@ -20,6 +20,8 @@ npm run assets
 
 That runs Blender in the background and writes the `.blend` sources plus `public/models/*.glb`.
 
+Desktop packages for Apple Silicon and Windows load those same glTF files. See [build/README.md](build/README.md).
+
 ## Docs
 
 - [Vision](docs/vision.md)
