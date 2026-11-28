@@ -92,13 +92,15 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   const lift = dark ? 1.22 : 1.1;
   for (const s of [1, -1]) {
     spot(s * 0.047, mouthY + 0.014, 0.02, 0.03, mult(shade, shade * 0.97, shade * 0.97, 0.9));
-    spot(s * 0.0095, eyeY - 0.014, 0.006, 0.02, mult(shade, shade * 0.96, shade * 0.96, 0.8));
+    spot(s * 0.008, eyeY - 0.012, 0.0045, 0.018, mult(shade, shade * 0.96, shade * 0.96, 0.6));
+    // The wing of the nostril, and the crease beside it.
+    spot(s * 0.0098 * nose.wide, nose.y - 0.003, 0.0035, 0.004, mult(shade * 0.93, shade * 0.86, shade * 0.86, 0.75));
     spot(s * (eyeX - 0.014), eyeY + 0.006, 0.012, 0.012, mult(shade * 0.96, shade * 0.9, shade * 0.9, 0.8));
     spot(s * 0.041, eyeY - 0.021, 0.02, 0.011, mult(lift, lift, lift, 0.7));
     spot(s * 0.03, eyeY + 0.024, 0.02, 0.008, mult(lift, lift, lift, 0.45));
   }
-  spot(0, (eyeY + nose.y) / 2, 0.0035, (eyeY - nose.y) / 2, mult(lift, lift, lift, 0.75));
-  spot(0, nose.y + 0.002, 0.0045, 0.004, mult(lift * 1.06, lift * 1.06, lift * 1.06, 0.8));
+  spot(0, (eyeY + nose.y) / 2 - 0.004, 0.0024, (eyeY - nose.y) / 2.6, mult(lift, lift, lift, 0.5));
+  spot(0, nose.y + 0.002, 0.0035, 0.003, mult(lift, lift, lift, 0.45));
   spot(0, nose.y - 0.0105, 0.012, 0.0045, mult(shade * 0.95, shade * 0.9, shade * 0.9, 0.8));
   spot(0, mouthY - 0.0145 * full, 0.014, 0.0055, mult(shade * 0.96, shade * 0.92, shade * 0.92, 0.85));
   spot(0, mouthY - 0.03, 0.012, 0.009, mult(lift, lift, lift, 0.5));
@@ -112,7 +114,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
 
   // ---- Nostrils.
   blur(1.5);
-  for (const s of [1, -1]) spot(s * 0.0042 * nose.wide, nose.y - 0.0064, 0.0034, 0.0022, mult(0.4, 0.28, 0.26, 0.85));
+  for (const s of [1, -1]) spot(s * 0.0036 * nose.wide, nose.y - 0.0058, 0.003, 0.002, mult(0.4, 0.28, 0.26, 0.85));
   blur(0);
 
   // ---- Eyes: lid shadow, lash line, lashes.
@@ -144,6 +146,20 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
       ctx.lineTo(x, y);
     }
     ctx.fill();
+    blur(0);
+
+    // The crease of the lid, a soft arc above the lashes.
+    blur(1.2);
+    ctx.strokeStyle = mult(0.62, 0.5, 0.48, 0.55);
+    ctx.lineWidth = mm(0.0005);
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const lx = -edge * 0.9 + (1.95 * edge * i) / steps;
+      const [x, y] = at(lx, upper(lx) + 0.0034 + 0.0012 * Math.sin((Math.PI * i) / steps));
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
     blur(0);
 
     // The lash line: thin at the inner corner, heavy at the outer, ending in a flick.
@@ -306,10 +322,10 @@ export function paintIris(color: string): HTMLCanvasElement | null {
   const base = new THREE.Color(color);
   const css = (c: THREE.Color, alpha = 1): string => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${alpha})`;
   const srgb = (c: THREE.Color): THREE.Color => c.clone().convertLinearToSRGB();
-  const mid = srgb(base.clone().multiplyScalar(1.35));
-  const pale = srgb(base.clone().lerp(new THREE.Color("#ffe9b8"), 0.3).multiplyScalar(1.5));
+  const mid = srgb(base.clone().multiplyScalar(1.2));
+  const pale = srgb(base.clone().multiplyScalar(1.9).lerp(new THREE.Color("#ffe9b8"), 0.12));
   const deep = srgb(base.clone().multiplyScalar(0.32));
-  const pupil = 0.4;
+  const pupil = 0.36;
 
   const body = ctx.createLinearGradient(0, 0, 0, h);
   body.addColorStop(0, "#050404");

@@ -132,7 +132,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // The iris, cornea, and catch-lights turn together to look around.
   const ball = new THREE.Group();
   eye.add(ball);
-  const reach = 0.7;
+  const reach = 0.8;
   const irisGeometry = new THREE.SphereGeometry(r * 1.012, 48, 10, 0, Math.PI * 2, 0, reach);
   irisGeometry.rotateX(Math.PI / 2);
   const drawn = paintIris(look.eye);
