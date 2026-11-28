@@ -524,7 +524,459 @@ def enable_gltf() -> None:
     addon_utils.enable("io_scene_gltf2")
 
 
-# --- person -----------------------------------------------------------------
+# --- groomed hair ------------------------------------------------------------
+# Solid sheets on the scalp: the modeled form used for stylized real-time
+# hair when there is no strand texture. A side part, a forehead hairline,
+# and a thicker occiput. Hems stay wide. Not a cap, a cone, or a spike.
+
+_CRANIUM = mathutils.Vector((0.0, -0.015, 0.055))
+_SCALP: list[mathutils.Vector] = []
+
+
+def _load_scalp() -> None:
+    skull = bpy.data.objects["skull"]
+    origin = mathutils.Vector(skull.location)
+    points = []
+    for vert in skull.data.vertices:
+        point = origin + mathutils.Vector(vert.co)
+        if point.z < -0.02:
+            continue
+        if point.y < -0.13 and point.z < 0.07:
+            continue
+        points.append(point)
+    if len(points) < 50:
+        raise RuntimeError("skull scalp lookup is too small")
+    _SCALP[:] = points
+
+
+def _direction(theta: float, phi: float) -> mathutils.Vector:
+    return mathutils.Vector(
+        (
+            math.sin(phi) * math.sin(theta),
+            math.sin(phi) * math.cos(theta),
+            math.cos(phi),
+        )
+    ).normalized()
+
+
+def _on_scalp(theta: float, phi: float, offset: float) -> tuple[mathutils.Vector, mathutils.Vector]:
+    """Skin point plus a normal, blended across nearby scalp vertices so the sheet is smooth."""
+    direction = _direction(theta, phi)
+    total = mathutils.Vector()
+    normal = mathutils.Vector()
+    weight_sum = 0.0
+    for point in _SCALP:
+        rel = point - _CRANIUM
+        if rel.length < 1e-6:
+            continue
+        weight = max(0.0, rel.normalized().dot(direction)) ** 12
+        if weight < 1e-5:
+            continue
+        total += point * weight
+        normal += rel.normalized() * weight
+        weight_sum += weight
+    if weight_sum < 1e-8:
+        return _CRANIUM + direction * 0.12, direction
+    skin = total / weight_sum
+    normal.normalize()
+    return skin + normal * offset, normal
+
+
+def _shell(
+    bm,
+    theta0: float,
+    theta1: float,
+    phi0: float,
+    phi1: float,
+    *,
+    offset: float,
+    thick: float = 0.015,
+    n_th: int = 22,
+    n_ph: int = 10,
+    hem_z: float | None = None,
+    hang_steps: int = 12,
+    clear_front: bool = True,
+    wave: float = 0.0,
+    ridge: float = 0.0,
+    puff: float = 0.0,
+    nape: float = 0.0,
+) -> None:
+    """A smooth solid sheet. The back can swell, and the nape can hang longer than the sides."""
+    thetas = [theta0 + (theta1 - theta0) * (j / (n_th - 1)) for j in range(n_th)]
+    grid: list[list[tuple[mathutils.Vector, mathutils.Vector]]] = []
+    for j, theta in enumerate(thetas):
+        front = max(0.0, -math.cos(theta))
+        back = max(0.0, math.cos(theta))
+        limit = min(phi1, 1.9 - 0.62 * front)
+        if limit <= phi0 + 0.04:
+            continue
+        column: list[tuple[mathutils.Vector, mathutils.Vector]] = []
+        for i in range(n_ph):
+            phi = phi0 + (limit - phi0) * (i / (n_ph - 1))
+            clump = ridge * math.cos((theta - theta0) * 4.0)
+            point, normal = _on_scalp(theta, phi, offset + clump)
+            point += normal * (puff * (back ** 1.3) * min(1.0, phi / 0.9))
+            if wave:
+                point += normal * math.sin(theta * 2.2 + phi * 1.4) * wave * 0.22
+            column.append((point, normal))
+        if hem_z is not None:
+            start, normal = column[-1]
+            radial = start - _CRANIUM
+            radial.z = 0.0
+            if radial.length < 1e-5:
+                radial = mathutils.Vector((0.0, 1.0, 0.0))
+            radial.normalize()
+            if clear_front:
+                fall = min(1.0, max(0.0, (0.72 - front) / 0.38))
+            else:
+                fall = 1.0
+            target = hem_z - nape * back
+            target = start.z * (1.0 - fall) + target * fall
+            reach = max(start.z - target, 0.0) / hang_steps
+            across = mathutils.Vector((-radial.y, radial.x, 0.0))
+            for step in range(1, hang_steps + 1):
+                t = step / hang_steps
+                tuck = max(0.0, (t - 0.74) / 0.26) * 0.01 * fall
+                sway = math.sin(t * math.pi) * math.sin(t * math.tau + theta) * wave * fall
+                point = start + mathutils.Vector((0.0, 0.0, -reach * step))
+                point += radial * (0.004 * step * fall + puff * 0.55 * back + sway - tuck)
+                point += across * sway * 0.28
+                column.append((point, radial))
+        grid.append(column)
+    if len(grid) < 2:
+        return
+    rows = len(grid[0])
+    cols = len(grid)
+    if any(len(column) != rows for column in grid):
+        return
+
+    def layer(extra: float):
+        verts = []
+        for i in range(rows):
+            band = []
+            for j in range(cols):
+                point, normal = grid[j][i]
+                band.append(bm.verts.new(point + normal * extra))
+            verts.append(band)
+        return verts
+
+    outer = layer(thick)
+    inner = layer(0.0)
+    faces = []
+
+    def quad(a, b, c, d):
+        faces.append(bm.faces.new((a, b, c, d)))
+
+    for i in range(rows - 1):
+        for j in range(cols - 1):
+            quad(outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j])
+            quad(inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1])
+    for i in range(rows - 1):
+        quad(outer[i][0], outer[i + 1][0], inner[i + 1][0], inner[i][0])
+        quad(outer[i][-1], inner[i][-1], inner[i + 1][-1], outer[i + 1][-1])
+    for j in range(cols - 1):
+        quad(outer[0][j], inner[0][j], inner[0][j + 1], outer[0][j + 1])
+        quad(outer[-1][j], outer[-1][j + 1], inner[-1][j + 1], inner[-1][j])
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    made = [vert for row in outer for vert in row] + [vert for row in inner for vert in row]
+    bmesh.ops.smooth_vert(bm, verts=made, factor=0.18, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+
+def _torus(bm, center, major: float, minor: float, rot) -> None:
+    """Wrapped ring. A thick tube on a small loop reads as a bun, not a spike."""
+    major_seg = 24
+    minor_seg = 10
+    turn = mathutils.Euler(rot, "XYZ").to_matrix()
+    origin = mathutils.Vector(center)
+    rings = []
+    for i in range(major_seg):
+        ang = math.tau * i / major_seg
+        radial = mathutils.Vector((math.cos(ang), math.sin(ang), 0.0))
+        ring = []
+        for j in range(minor_seg):
+            bang = math.tau * j / minor_seg
+            point = radial * major + radial * (math.cos(bang) * minor) + mathutils.Vector((0.0, 0.0, math.sin(bang) * minor))
+            ring.append(bm.verts.new(turn @ point + origin))
+        rings.append(ring)
+    faces = []
+    for i in range(major_seg):
+        nxt = (i + 1) % major_seg
+        for j in range(minor_seg):
+            j2 = (j + 1) % minor_seg
+            faces.append(bm.faces.new((rings[i][j], rings[i][j2], rings[nxt][j2], rings[nxt][j])))
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+
+
+def _resample(points: list[mathutils.Vector], count: int) -> list[mathutils.Vector]:
+    if len(points) < 2:
+        return points
+    lengths = [0.0]
+    for a, b in zip(points, points[1:]):
+        lengths.append(lengths[-1] + max((b - a).length, 1e-6))
+    total = lengths[-1]
+    out: list[mathutils.Vector] = []
+    seg = 0
+    steps = max(count, 2)
+    for i in range(steps):
+        dist = total * (i / (steps - 1))
+        while seg < len(points) - 2 and lengths[seg + 1] < dist:
+            seg += 1
+        span = lengths[seg + 1] - lengths[seg]
+        out.append(points[seg].lerp(points[seg + 1], (dist - lengths[seg]) / span))
+    return out
+
+
+def _ribbon_frames(pts: list[mathutils.Vector]):
+    tangents = []
+    normals = []
+    sides = []
+    prev_side = None
+    for i, point in enumerate(pts):
+        if i == 0:
+            tangent = pts[1] - pts[0]
+        elif i == len(pts) - 1:
+            tangent = pts[-1] - pts[-2]
+        else:
+            tangent = pts[i + 1] - pts[i - 1]
+        if tangent.length < 1e-8:
+            tangent = mathutils.Vector((0.0, 0.0, -1.0))
+        tangent.normalize()
+        outward = point - _CRANIUM
+        if outward.length < 1e-6:
+            outward = mathutils.Vector((0.0, 0.0, 1.0))
+        if prev_side is None:
+            normal = outward - tangent * outward.dot(tangent)
+            if normal.length < 1e-5:
+                normal = mathutils.Vector((0.0, -1.0, 0.0))
+            normal.normalize()
+            side = tangent.cross(normal)
+            if side.length < 1e-6:
+                side = mathutils.Vector((1.0, 0.0, 0.0))
+            side.normalize()
+            if side.cross(tangent).dot(outward) < 0.0:
+                side.negate()
+        else:
+            side = prev_side - tangent * prev_side.dot(tangent)
+            if side.length < 1e-5:
+                side = prev_side.copy()
+            side.normalize()
+        normal = side.cross(tangent).normalized()
+        prev_side = side
+        tangents.append(tangent)
+        normals.append(normal)
+        sides.append(side)
+    return tangents, normals, sides
+
+
+def _ribbon(bm, points, width: float, thick: float = 0.01, cols: int = 9) -> None:
+    """Solid lock. The end stays wide and only rounds off."""
+    raw = [mathutils.Vector(p) for p in points]
+    length = sum((b - a).length for a, b in zip(raw, raw[1:])) or 0.05
+    pts = _resample(raw, max(16, min(32, int(length / 0.01))))
+    tangents, normals, sides = _ribbon_frames(pts)
+    count = len(pts)
+    grid = []
+    for i, point in enumerate(pts):
+        t = i / (count - 1)
+        hem = 1.0 - 0.05 * max(0.0, (t - 0.88) / 0.12)
+        half = max(0.008, width * 0.5 * hem)
+        grow = min(1.0, t * 4.0)
+        forward = tangents[i] * thick * max(0.0, (t - 0.9) / 0.1) * 0.7
+        row = []
+        for j in range(cols):
+            u = -1.0 + 2.0 * j / (cols - 1)
+            arch = (1.0 - u * u) * thick * grow
+            row.append(point + sides[i] * (u * half) + normals[i] * arch + forward)
+        grid.append((row, normals[i]))
+    rows = len(grid)
+    outer = []
+    inner = []
+    made = []
+    for row, normal in grid:
+        outer.append([bm.verts.new(point + normal * (thick * 0.2)) for point in row])
+        inner.append([bm.verts.new(point - normal * (thick * 0.45)) for point in row])
+        made.extend(outer[-1])
+        made.extend(inner[-1])
+    faces = []
+
+    def quad(a, b, c, d):
+        faces.append(bm.faces.new((a, b, c, d)))
+
+    for i in range(rows - 1):
+        for j in range(cols - 1):
+            quad(outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j])
+            quad(inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1])
+        quad(outer[i][0], outer[i + 1][0], inner[i + 1][0], inner[i][0])
+        quad(outer[i][-1], inner[i][-1], inner[i + 1][-1], outer[i + 1][-1])
+    for j in range(cols - 1):
+        quad(outer[0][j], inner[0][j], inner[0][j + 1], outer[0][j + 1])
+        quad(outer[-1][j], outer[-1][j + 1], inner[-1][j + 1], inner[-1][j])
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    bmesh.ops.smooth_vert(bm, verts=made, factor=0.22, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+
+def _lerp_angle(a: float, b: float, t: float) -> float:
+    return a + ((b - a + math.pi) % math.tau - math.pi) * t
+
+
+def _flow(
+    theta0: float,
+    phi0: float,
+    theta1: float,
+    phi1: float,
+    hem_z: float | None,
+    offset: float,
+    *,
+    n_scalp: int = 8,
+    n_hang: int = 14,
+    wave: float = 0.0,
+    phase: float = 0.0,
+    tuck: float = 0.0,
+) -> list[mathutils.Vector]:
+    pts = []
+    for i in range(n_scalp):
+        t = i / (n_scalp - 1)
+        point, _normal = _on_scalp(_lerp_angle(theta0, theta1, t), phi0 + (phi1 - phi0) * t, offset * (0.4 + 0.6 * t))
+        pts.append(point)
+    if hem_z is None or pts[-1].z <= hem_z + 0.004:
+        return pts
+    start = pts[-1]
+    radial = start - _CRANIUM
+    radial.z = 0.0
+    if radial.length < 1e-5:
+        radial = mathutils.Vector((0.0, 1.0, 0.0))
+    radial.normalize()
+    across = mathutils.Vector((-radial.y, radial.x, 0.0))
+    reach = (start.z - hem_z) / n_hang
+    for step in range(1, n_hang + 1):
+        t = step / n_hang
+        sway = math.sin(t * math.tau + phase) * math.sin(t * math.pi) * wave
+        curl = max(0.0, (t - 0.8) / 0.2) * tuck
+        pts.append(start + mathutils.Vector((0.0, 0.0, -reach * step)) + radial * (0.005 * step + sway - curl) + across * sway * 0.4)
+    return pts
+
+
+def _add(bm, path, width: float, thick: float = 0.008) -> None:
+    if len(path) >= 3:
+        _ribbon(bm, path, width, thick)
+
+
+def _ang_diff(a: float, b: float) -> float:
+    return (a - b + math.pi) % math.tau - math.pi
+
+
+def _unified(bm, kind: str) -> None:
+    """One continuous sheet. The side part is a groove, and the crown stays closed."""
+    spec = {
+        "bob": dict(hem=-0.082, nape=0.03, puff=0.024, wave=0.0, tuck=0.016, hang=True),
+        "crop": dict(hem=-0.27, nape=0.04, puff=0.014, wave=0.0, tuck=0.0, hang=True),
+        "waves": dict(hem=-0.175, nape=0.02, puff=0.018, wave=0.032, tuck=0.0, hang=True),
+        "tie": dict(hem=0.0, nape=0.0, puff=0.012, wave=0.0, tuck=0.0, hang=False),
+    }[kind]
+    part = math.pi + 0.16
+    n_th, n_ph, n_hang = 72, 10, 16
+    thick = 0.013
+    grid: list[list[tuple[mathutils.Vector, mathutils.Vector]]] = []
+    for j in range(n_th):
+        theta = (j / n_th) * math.tau
+        front = max(0.0, -math.cos(theta))
+        back = max(0.0, math.cos(theta))
+        signed = _ang_diff(theta, part)
+        bang = kind != "tie" and -0.95 < signed < -0.04 and front > 0.35
+        temple = kind == "tie" and 0.75 < abs(_ang_diff(theta, math.pi)) < 1.15
+        phi_end = 1.08 + 0.62 * (1.0 - front)
+        if bang:
+            phi_end = 1.26
+        column: list[tuple[mathutils.Vector, mathutils.Vector]] = []
+        for i in range(n_ph):
+            phi = 0.12 + (phi_end - 0.12) * i / (n_ph - 1)
+            # Follow the skull. Extra volume belongs on the occiput, not as a point on the crown.
+            occiput = spec["puff"] * (back ** 1.6) * min(1.0, max(0.0, (phi - 0.45) / 0.5))
+            point, normal = _on_scalp(theta, phi, 0.014 + occiput)
+            gap = abs(signed)
+            if 1.0 < phi < 1.22 and gap < 0.08 and not bang:
+                point -= normal * ((1.0 - gap / 0.08) ** 2) * 0.007
+            column.append((point, normal))
+        do_hang = spec["hang"] and not bang and front < 0.78
+        if temple:
+            do_hang = True
+        if do_hang:
+            start, normal = column[-1]
+            radial = start - _CRANIUM
+            radial.z = 0.0
+            if radial.length < 1e-5:
+                radial = mathutils.Vector((0.0, 1.0, 0.0))
+            radial.normalize()
+            across = mathutils.Vector((-radial.y, radial.x, 0.0))
+            fall = 1.0 if temple else min(1.0, max(0.0, (0.85 - front) / 0.5))
+            target = (spec["hem"] - spec["nape"] * back) if not temple else -0.012
+            target = start.z * (1.0 - fall) + target * fall
+            reach = max(start.z - target, 0.0) / n_hang
+            for step in range(1, n_hang + 1):
+                t = step / n_hang
+                sway = math.sin(t * math.pi) * math.sin(t * math.tau + theta * 0.35) * spec["wave"] * fall
+                curl = max(0.0, (t - 0.68) / 0.32) * spec["tuck"] * fall
+                point = start + mathutils.Vector((0.0, 0.0, -reach * step))
+                point += radial * (0.007 * t * fall + sway - curl)
+                point += across * sway * 0.25
+                column.append((point, radial))
+        grid.append(column)
+    rows = max(len(column) for column in grid)
+    # Shorter columns (bangs, hairline) stay put. Pad by repeating the end so the sheet can close.
+    for column in grid:
+        while len(column) < rows:
+            column.append(column[-1])
+    outer = []
+    inner = []
+    for i in range(rows):
+        outer.append([])
+        inner.append([])
+        for column in grid:
+            point, normal = column[i]
+            outer[-1].append(bm.verts.new(point + normal * thick))
+            inner[-1].append(bm.verts.new(point))
+    faces = []
+
+    def quad(a, b, c, d):
+        faces.append(bm.faces.new((a, b, c, d)))
+
+    cols = len(grid)
+
+    def live(a, b) -> bool:
+        return (a.co - b.co).length > 0.003
+
+    for i in range(rows - 1):
+        for j in range(cols):
+            j2 = (j + 1) % cols
+            if not (live(outer[i][j], outer[i + 1][j]) or live(outer[i][j2], outer[i + 1][j2])):
+                continue
+            quad(outer[i][j], outer[i][j2], outer[i + 1][j2], outer[i + 1][j])
+            quad(inner[i][j], inner[i + 1][j], inner[i + 1][j2], inner[i][j2])
+    crown_p, crown_n = _on_scalp(0.0, 0.04, 0.016)
+    crown_out = bm.verts.new(crown_p + crown_n * (thick * 0.35))
+    crown_in = bm.verts.new(crown_p - crown_n * 0.002)
+    for j in range(cols):
+        j2 = (j + 1) % cols
+        faces.append(bm.faces.new((crown_out, outer[0][j], outer[0][j2])))
+        faces.append(bm.faces.new((crown_in, inner[0][j2], inner[0][j])))
+    for j in range(cols):
+        j2 = (j + 1) % cols
+        quad(outer[-1][j], outer[-1][j2], inner[-1][j2], inner[-1][j])
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    if kind == "tie":
+        ball = bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=20, radius=1.0)
+        for vert in ball["verts"]:
+            vert.co.x *= 0.046
+            vert.co.y *= 0.04
+            vert.co.z *= 0.036
+        bmesh.ops.translate(bm, verts=ball["verts"], vec=mathutils.Vector((0.0, 0.132, 0.152)))
+
+
+def groom(bm, style: str) -> None:
+    """Bob, long (crop), waves, or bun (tie). Names stay the ones the Look panel selects."""
+    _load_scalp()
+    _unified(bm, {"bob": "bob", "crop": "crop", "waves": "waves", "tie": "tie"}[style])
+
 
 # Head-local feature anchors. The skull mesh is scaled by SKULL_SCALE at the end,
 # and the skull object sits 0.02 above the head origin. Eyes are children of the head.
@@ -1701,101 +2153,6 @@ def build_person() -> None:
     for shape in ("round", "soft", "angular"):
         empty(f"face_{shape}", head, (0, 0, 0), "face", hearth_face=shape)
 
-    def hair_shape(bm, kind):
-        # One shell. The front rim is the hairline; the back wraps the occiput. No cones.
-        drop = {"crop": 0.3, "bob": 0.12, "waves": 0.12, "tie": 0.02}[kind]
-        bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=18, radius=0.162)
-        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
-
-        def hairline_z(x: float) -> float:
-            temple = min(1.0, abs(x) / 0.11)
-            return 0.1 - 0.028 * temple
-
-        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
-        bmesh.ops.delete(bm, geom=hidden, context="VERTS")
-        part_x = -0.04
-        for v in bm.verts:
-            co = v.co
-            front = co.y < -0.02 and abs(co.x) < 0.12
-            if not front and co.z < 0.08:
-                weight = min(1.0, abs(co.x) * 4.0 + max(0.0, co.y) * 2.2)
-                hung = co.z - drop * (0.2 + 0.8 * weight)
-                co.z = max(-0.28, hung) if kind == "crop" else hung
-            if co.y > 0.06 and 0.0 < co.z < 0.07:
-                co.z -= min(0.035, drop * 0.4)
-            groove = 0.024 - abs(co.x - part_x)
-            if groove > 0 and co.z > 0.09 and co.y < 0.08:
-                co.z -= groove * 0.8
-                co.x += groove * 0.3
-            elif co.x > 0.02 and co.z > 0.06:
-                co.x += 0.01
-            if front:
-                temple = min(1.0, abs(co.x) / 0.11)
-                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
-                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
-        if kind == "tie":
-            # A bun on the crown. The shell under it keeps the forehead hairline.
-            put_sphere(bm, 0.058, (0.0, 0.055, 0.168), 16, 12)
-        bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-        if bm.faces:
-            bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.013)
-
-    def adele_hair(bm):
-        # Same crown and forehead line as the shared shell, grown longer over the ears
-        # and the nape, with a straight side part. One mesh. No cones.
-        bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=28, radius=0.162)
-        bmesh.ops.translate(bm, vec=(0.0, 0.038, 0.055), verts=list(bm.verts))
-
-        def hairline_z(x: float) -> float:
-            temple = min(1.0, abs(x) / 0.11)
-            return 0.1 - 0.028 * temple
-
-        hidden = [v for v in bm.verts if v.co.y < 0.015 and v.co.z < hairline_z(v.co.x) and abs(v.co.x) < 0.145]
-        if hidden:
-            bmesh.ops.delete(bm, geom=hidden, context="VERTS")
-        for v in bm.verts:
-            co = v.co
-            front = co.y < -0.02 and abs(co.x) < 0.12
-            if not front and co.z < 0.1:
-                weight = min(1.0, abs(co.x) * 3.2 + max(0.0, co.y) * 2.4)
-                co.z = max(-0.22, co.z - 0.26 * (0.4 + 0.6 * weight))
-            if co.y > 0.04 and co.z < 0.1:
-                co.z = max(-0.22, co.z - 0.06)
-            if front:
-                temple = min(1.0, abs(co.x) / 0.11)
-                co.z += (0.098 - 0.026 * temple - co.z) * 0.65
-                co.y += (-0.1 + 0.02 * temple - co.y) * 0.45
-        if bm.verts:
-            bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=0.3, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-        part_x = -0.04
-        half = 0.022
-        for plane_x in (part_x - half, part_x + half):
-            geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
-            bmesh.ops.bisect_plane(
-                bm,
-                geom=geom,
-                plane_co=(plane_x, 0.0, 0.1),
-                plane_no=(1.0, 0.0, 0.0),
-                clear_inner=False,
-                clear_outer=False,
-            )
-        slot = []
-        for face in bm.faces:
-            center = face.calc_center_median()
-            if abs(center.x - part_x) < half and center.z > 0.05 and -0.02 < center.y < 0.12:
-                slot.append(face)
-        if slot:
-            bmesh.ops.delete(bm, geom=slot, context="FACES")
-        # Keep the front edge on the forehead so it does not stand out as a brim.
-        for v in bm.verts:
-            if v.co.y < -0.06 and v.co.z > 0.07 and abs(v.co.x) < 0.13:
-                target = -0.084 + (v.co.z - 0.1) * 0.35
-                if v.co.y < target:
-                    v.co.y = target
-        edge = [v for v in bm.verts if any(len(link.link_faces) < 2 for link in v.link_edges)]
-        if edge:
-            bmesh.ops.smooth_vert(bm, verts=edge, factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-
     def hair_mesh(name, builder, mat):
         obj = new_mesh(name, builder)
         assign(obj, mat)
@@ -1803,10 +2160,10 @@ def build_person() -> None:
         obj.parent = head
         return link(obj)
 
-    hair_mesh("hair_crop", lambda bm: hair_shape(bm, "crop"), hair_mat)
-    hair_mesh("hair_bob", adele_hair, hair_bob_mat)
-    hair_mesh("hair_waves", lambda bm: hair_shape(bm, "waves"), hair_mat)
-    hair_mesh("hair_tie", lambda bm: hair_shape(bm, "tie"), hair_mat)
+    hair_mesh("hair_crop", lambda bm: groom(bm, "crop"), hair_mat)
+    hair_mesh("hair_bob", lambda bm: groom(bm, "bob"), hair_bob_mat)
+    hair_mesh("hair_waves", lambda bm: groom(bm, "waves"), hair_mat)
+    hair_mesh("hair_tie", lambda bm: groom(bm, "tie"), hair_mat)
 
     gem_mat = material("Plumbob", "#2fbf62", 0.22)
     gem_bsdf = gem_mat.node_tree.nodes["Principled BSDF"]
