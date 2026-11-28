@@ -16,7 +16,8 @@ Verified in this workspace:
 Open:
 
 - No frame rate was measured on real graphics hardware. The software renderer here reported 0 to 1 fps for the whole scene, which says nothing about a GPU.
-- Faces are smooth sculpted forms with painted lips, blush, brows, and a lash line. There is no skin texture, no expression, and the mouth does not move when someone talks.
+- Faces are smooth sculpted forms with painted lips, blush, brows, and a lash line. Creases are shaded into the vertex colours, skin and cloth have a soft sheen, and knit, denim, and fine cloth show a weave up close. There is no skin texture. The only expression is the smile slider, and the mouth does not move when someone talks.
+- People standing idle take one of four stances: relaxed, a hand on the hip, a hand lifted mid-remark, or weight on the other leg. The stance is fixed per person.
 - Hair is solid and moves with the head. Cloth does not swing; a skirt follows the hips and thighs.
 - Clothes are cut from the standing body. Deep bends, such as sitting in a skirt, stretch them.
 - Changing any slider rebuilds the whole figure, which takes most of a second.

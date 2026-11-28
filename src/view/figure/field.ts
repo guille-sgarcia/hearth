@@ -349,6 +349,20 @@ export function sample(f: Field, x: number, y: number, z: number): number {
   return ab + (cd - ab) * tz;
 }
 
+/**
+ * How shut-in a surface point is, from 0 in the open to 1 deep in a crease.
+ * Steps out along the normal and counts how soon the field closes in again.
+ */
+export function occlusion(f: Field, x: number, y: number, z: number, nx: number, ny: number, nz: number, reach: number): number {
+  let shut = 0;
+  for (let i = 1; i <= 4; i++) {
+    const d = (reach * i) / 4;
+    const open = sample(f, x + nx * d, y + ny * d, z + nz * d);
+    shut += Math.max(0, d - open) / d / (i + 1);
+  }
+  return Math.min(1, shut * 1.15);
+}
+
 const CORNER = [
   [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0],
   [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],

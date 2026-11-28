@@ -16,6 +16,8 @@ type RGB = { r: number; g: number; b: number };
 export type GarmentMesh = {
   name: string;
   surface: Surface;
+  /** The field the surface was meshed from, for shading its creases. */
+  field: Field;
   color: (x: number, y: number, z: number, out: RGB) => void;
   /** Overrides the body's bone weights, for cloth that hangs free. */
   weights?: (x: number, y: number, z: number, bones: number[], weights: number[]) => void;
@@ -117,7 +119,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
   };
   const hemAt = {
     hip: m.hipY + 0.012,
-    low: m.hipY - 0.03,
+    // Over a skirt a long top stops above the flare instead of being pushed out by it.
+    low: look.bottomStyle === "mini" || look.bottomStyle === "skirt" ? m.hipY + 0.022 : m.hipY - 0.03,
     crop: m.waistY + 0.035,
   };
   const armhole = (x: number, y: number, z: number): number => {
@@ -137,6 +140,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     trim: RGB;
     openFront?: boolean;
     loose?: number;
+    /** 0 clings to the waist; 1 hangs straight from the chest to the hem. */
+    drape?: number;
     extras?: { shape: Shape; k: number; inside?: boolean }[];
     roughness?: number;
     paint?: (x: number, y: number, z: number, out: RGB) => void;
@@ -163,17 +168,50 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       let t = spec.thick * (armZone(x, y, z) < 0 ? 0.8 : 1);
       // Cloth hangs off the chest and shoulders instead of clinging to the waist.
       if (loose > 0) t += loose * step(m.ribY + 0.04, m.waistY - 0.02, y) * (armZone(x, y, z) > 0 ? 1 : 0);
+      // Folds: rings gathered at the elbow, and soft creases where the cloth settles at the hem.
+      const inArm = armZone(x, y, z) < 0;
+      if (inArm && !sleeveless && spec.sleeve > 0.2) {
+        const along = arm(x, y, z)[0];
+        const bend = Math.exp(-((along - armLength * 0.52) ** 2) / (2 * 0.05 * 0.05));
+        const cuff = Math.exp(-((along - spec.sleeve + 0.05) ** 2) / (2 * 0.035 * 0.035));
+        t += spec.thick * 0.38 * Math.sin(along * 110 + z * 30) * (bend + cuff * 0.8);
+      } else if (!inArm && spec.thick > 0.008) {
+        const settle = Math.exp(-((y - spec.hem - 0.07) ** 2) / (2 * 0.045 * 0.045));
+        t += spec.thick * 0.3 * Math.sin(y * 120 + Math.sin(x * 26) * 2.2 + z * 14) * settle;
+      }
       if (spec.band > 0) {
         t += spec.band * step(spec.hem + 0.034, spec.hem + 0.02, y) * (armZone(x, y, z) > 0 ? 1 : 0);
         if (!sleeveless) t += spec.band * step(spec.sleeve - 0.034, spec.sleeve - 0.02, arm(x, y, z)[0]) * (armZone(x, y, z) < 0 ? 1 : 0);
       }
       return t;
     };
-    const field = cutCloth(thick, outline, spec.extras, [spec.hem, sy + 0.14]);
+    const extras = [...(spec.extras ?? [])];
+    const drape = spec.drape ?? 0;
+    if (drape > 0) {
+      // A column from the chest to the hem, so loose cloth falls instead of following the waist.
+      const half = (m.chestFront + m.chestBack) / 2 + spec.thick;
+      const centre = (m.chestFront - m.chestBack) / 2;
+      const wide = m.chestHalf + spec.thick;
+      const waistWide = m.waistHalf + spec.thick;
+      const at = (t: number, rx: number): { y: number; rx: number; rz: number; cz: number } => ({ y: spec.hem + (m.ribY - spec.hem) * t, rx, rz: half * (0.86 + 0.1 * t), cz: centre * (0.7 + 0.3 * t) });
+      const fall = (rx: number): number => waistWide + (rx - waistWide) * drape;
+      extras.push({
+        inside: true,
+        k: 0.02,
+        shape: loft([
+          at(-0.1, fall(wide * 0.98)),
+          at(0.3, fall(wide * 0.98)),
+          at(0.7, fall(wide)),
+          at(1.0, wide * 0.96),
+          { y: m.ribY + 0.05, rx: wide * 0.8, rz: half * 0.7, cz: centre * 0.6 },
+        ]),
+      });
+    }
+    const field = cutCloth(thick, outline, extras, [spec.hem, sy + 0.14]);
     const ribbed = shade(spec.color, 0.86);
     garments.push({
       name: spec.name,
-      surface: meshField(field),
+      surface: meshField(field), field: field,
       roughness: spec.roughness ?? 0.82,
       color: (x, y, z, out) => {
         put(out, spec.color);
@@ -194,22 +232,22 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
 
   const longSleeve = armLength - 0.006;
   if (style === "tee") {
-    makeTop({ name: "tee", thick: 0.0085, hem: hemAt.hip, sleeve: 0.125, neck: [neck.crew], band: 0, color: top, trim: shade(top, 0.86), loose: fem ? 0.004 : 0.008 });
+    makeTop({ name: "tee", thick: 0.0085, hem: hemAt.hip, sleeve: 0.125, neck: [neck.crew], band: 0, color: top, trim: shade(top, 0.86), loose: 0.003, drape: fem ? 0.35 : 0.7 });
   } else if (style === "tank") {
     makeTop({ name: "tank", thick: 0.007, hem: hemAt.hip, sleeve: 0, neck: [neck.scoop], band: 0, color: top, trim: accent });
   } else if (style === "sweater") {
-    makeTop({ name: "sweater", thick: 0.0095, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew], band: 0.003, color: top, trim: shade(top, 0.86), loose: 0.008, roughness: 0.95 });
+    makeTop({ name: "sweater", thick: 0.0095, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew], band: 0.003, color: top, trim: shade(top, 0.86), loose: 0.004, drape: 0.85, roughness: 0.95 });
   } else if (style === "croptop") {
     // A cropped V-neck over a collared layer.
     makeTop({ name: "under", thick: 0.006, hem: sy - 0.13, sleeve: 0, neck: [ellipsoid([0, sy + 0.07, 0.03], [m.neckRadius + 0.012, 0.07, 0.06])], band: 0, color: accent, trim: accent });
-    makeTop({ name: "croptop", thick: 0.009, hem: hemAt.crop, sleeve: longSleeve, neck: [neck.crew, neck.vee], band: 0.003, color: top, trim: shade(top, 0.86), loose: 0.006, roughness: 0.95 });
+    makeTop({ name: "croptop", thick: 0.009, hem: hemAt.crop, sleeve: longSleeve, neck: [neck.crew, neck.vee], band: 0.003, color: top, trim: shade(top, 0.86), loose: 0.003, drape: 0.9, roughness: 0.95 });
   } else if (style === "cardigan") {
     makeTop({ name: "under", thick: 0.0065, hem: hemAt.hip, sleeve: 0, neck: [neck.scoop], band: 0, color: accent, trim: shade(accent, 0.9) });
-    makeTop({ name: "cardigan", thick: 0.0115, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew, neck.vee], band: 0.003, color: top, trim: shade(top, 0.84), openFront: true, loose: 0.008, roughness: 0.95 });
+    makeTop({ name: "cardigan", thick: 0.0115, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew, neck.vee], band: 0.003, color: top, trim: shade(top, 0.84), openFront: true, loose: 0.004, drape: 0.9, roughness: 0.95 });
   } else if (style === "collar") {
     const flap = (s: 1 | -1): Shape => ellipsoid([s * (m.neckRadius + 0.012), sy + 0.043, 0.044], [0.034, 0.009, 0.02], [0.5, s * 0.5, -s * 0.5]);
     makeTop({
-      name: "shirt", thick: 0.0085, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew, box([0, sy + 0.06, 0.1], [0.03, 0.03, 0.1], 0, [0, 0, Math.PI / 4])], band: 0, color: top, trim: top, loose: 0.009, roughness: 0.7,
+      name: "shirt", thick: 0.0085, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew, box([0, sy + 0.06, 0.1], [0.03, 0.03, 0.1], 0, [0, 0, Math.PI / 4])], band: 0, color: top, trim: top, loose: 0.004, drape: 0.7, roughness: 0.7,
       extras: [{ shape: flap(1), k: 0.004 }, { shape: flap(-1), k: 0.004 }],
       paint: (x, y, z, out) => {
         // Placket and buttons down the front.
@@ -220,7 +258,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
   } else if (style === "hoodie") {
     const hood = ellipsoid([0, sy + 0.04, -0.066], [0.1, 0.052, 0.052], [-0.35, 0, 0]);
     makeTop({
-      name: "hoodie", thick: 0.014, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew], band: 0.005, color: top, trim: accent, loose: 0.012, roughness: 0.96,
+      name: "hoodie", thick: 0.014, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew], band: 0.005, color: top, trim: accent, loose: 0.006, drape: 1, roughness: 0.96,
       extras: [{ shape: hood, k: 0.02 }],
       paint: (x, y, z, out) => {
         // Drawstrings.
@@ -253,23 +291,32 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       { y: hem - 0.02, rx: (m.seatHalf + 0.014) * flare, rz: deep * flare * 1.04, cz: -0.006 },
       { y: hem + 0.05, rx: (m.seatHalf + 0.014) * (1 + (flare - 1) * 0.8), rz: deep * (1 + (flare - 1) * 0.8), cz: -0.006 },
       { y: m.hipY - 0.05, rx: m.seatHalf + 0.014, rz: deep, cz: -0.008 },
-      { y: m.hipY + 0.03, rx: m.hipHalf + 0.006, rz: m.hipHalf * 0.6, cz: -0.006 },
+      { y: m.hipY + 0.03, rx: m.hipHalf + 0.001, rz: m.hipHalf * 0.58, cz: -0.006 },
       { y: top + 0.03, rx: m.waistHalf, rz: m.waistHalf * 0.6, cz: 0 },
     ]);
     const outline = (x: number, y: number): number => Math.max(y - top, hem - y, noHands(x));
     // Only the trunk is pushed out; the legs stay bare under the skirt.
     const f = sliceField(body, hem - 0.06, top + 0.06);
-    mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.0055 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
+    mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.003 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
     mapField(f, (d, x, y) => smax(d, outline(x, y), 0.004), 0.06);
-    garments.push({ name, surface: meshField(f), roughness: 0.85, weights: skirtWeights, color: paint ?? ((_x, _y, _z, out) => put(out, color)) });
+    garments.push({ name, surface: meshField(f), field: f, roughness: 0.85, weights: skirtWeights, color: paint ?? ((_x, _y, _z, out) => put(out, color)) });
     covers.push((x, y) => Math.max(y - top, m.crotchY + 0.03 - y, noHands(x)));
   };
 
   const makeLegs = (name: string, hem: number, thick: (y: number) => number, color: GarmentMesh["color"], roughness: number): void => {
     const outline = (x: number, y: number): number => Math.max(y - waistTop, hem - y, noHands(x));
-    const field = cutCloth((_x, y) => thick(y), outline, [], [hem, waistTop]);
-    garments.push({ name, surface: meshField(field), roughness, color });
+    const knee = m.knee[1];
+    const folds = (x: number, y: number, z: number): number => {
+      const base = thick(y);
+      if (base < 0.005) return base;
+      // Creases behind the knee and where the leg stacks on the shoe.
+      const atKnee = Math.exp(-((y - knee) ** 2) / (2 * 0.05 * 0.05));
+      const atHem = Math.exp(-((y - hem - 0.05) ** 2) / (2 * 0.04 * 0.04));
+      return base + 0.0026 * Math.sin(y * 115 + x * 30 + z * 22) * atKnee + 0.003 * Math.sin(y * 130 + z * 18) * atHem;
+    };
+    const field = cutCloth(folds, outline, [], [hem, waistTop]);
+    garments.push({ name, surface: meshField(field), field: field, roughness, color });
     covers.push(outline);
   };
 
@@ -294,7 +341,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     const belt = shade(accent, 1);
     garments.push({
       name: "dress",
-      surface: meshField(f),
+      surface: meshField(f), field: f,
       roughness: 0.78,
       weights: (x, y, z, bones, weights) => {
         if (y > m.hipY) skinWeights(plan, x, y, z, bones, weights);
@@ -373,7 +420,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       const outline = (x: number, y: number): number => Math.max(y - cuff, footZone(x));
       const field = cutCloth(() => 0.011, outline, both((s) => slab(s, lift + 0.012, 0.003), 0.008), [0, cuff]);
       garments.push({
-        name: "sneakers", surface: meshField(field), roughness: 0.7, weights: rigid(BONE.footL, BONE.footR),
+        name: "sneakers", surface: meshField(field), field: field, roughness: 0.7, weights: rigid(BONE.footL, BONE.footR),
         color: (_x, y, z, out) => {
           put(out, shoes);
           if (y < lift + 0.008) put(out, white);
@@ -388,7 +435,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       const heelBlock = (s: 1 | -1): Shape => box(at([m.heel[0], lift * 0.5, m.heel[2] - 0.006], s), [0.03, lift * 0.5 + 0.004, 0.03], 0.008);
       const field = cutCloth((_x, y) => 0.008 + 0.006 * step(m.ankle[1] + 0.03, cuff, y), outline, [...both((s) => slab(s, 0.012, 0.002), 0.006), ...both(heelBlock, 0.004)], [0, cuff]);
       garments.push({
-        name: "boots", surface: meshField(field), roughness: 0.5,
+        name: "boots", surface: meshField(field), field: field, roughness: 0.5,
         weights: (x, y, z, bones, weights) => {
           if (y < m.ankle[1] + 0.01) rigid(BONE.footL, BONE.footR)!(x, y, z, bones, weights);
           else skinWeights(plan, x, y, z, bones, weights);
@@ -412,7 +459,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
           ]
         : both((s) => slab(s, lift + 0.006, 0), 0.006);
       const field = cutCloth(() => 0.0065, outline, extras, [0, m.ankle[1] + 0.02]);
-      garments.push({ name: shoe, surface: meshField(field), roughness: 0.42, weights: rigid(BONE.footL, BONE.footR), color: (_x, y, _z, out) => put(out, y < 0.006 ? sole : shoes) });
+      garments.push({ name: shoe, surface: meshField(field), field: field, roughness: 0.42, weights: rigid(BONE.footL, BONE.footR), color: (_x, y, _z, out) => put(out, y < 0.006 ? sole : shoes) });
       covers.push((x, y, z) => Math.max(outline(x, y, z), y - (m.ankle[1] - 0.012)));
     }
   }
