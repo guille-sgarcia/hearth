@@ -20,6 +20,22 @@ Residents score eat, sleep, work, sit, seek a person, and wander. Distance is a 
 
 A bed restores rest. A fridge or cupboard spends a serving and restores hunger. A desk pays a little money and restores purpose. A sofa, bench, or counter is company. Talks raise a single affinity number and both people remember that they spoke.
 
+## People
+
+`src/sim/appearance.ts` is the data: a frame, colours, styles, and sliders from 0 to 1. It has no drawing code and is what a save stores.
+
+`src/view/figure` turns an appearance into meshes:
+
+- `field.ts` samples rounded volumes on a grid, blends them, and meshes the surface. Everything below is built on it.
+- `body.ts` places the joints and the trunk, limbs, and feet. The same volumes decide which bones move each point.
+- `head.ts` sculpts the skull, jaw, nose, lips, lids, ears, and neck, lays the brows and lashes on the finished skin, and paints lips, blush, and the lash line.
+- `hair.ts` sculpts each style as a solid combed volume in the head's space.
+- `hand.ts` sculpts a relaxed hand with separate fingers.
+- `outfit.ts` cuts clothes and shoes from the body: the body's surface is pushed out by the cloth's thickness and kept inside the garment's outline. Skin under cloth is removed.
+- `build.ts` assembles the skeleton and the skinned meshes.
+
+`src/view/character.ts` poses the skeleton each frame for standing, walking, sitting, sleeping, talking, and working, and rebuilds the figure when the appearance changes. `studio.html` shows figures on a plain backdrop.
+
 ## Persistence
 
-Schema version 1. A save is `{ schemaVersion, savedAt, world }`. Load rejects a different version, clamps needs, and clears the live control stick so a saved "walk forward" does not stick. The browser keeps it under `hearth.save.v1`.
+Schema version 1. A save is `{ schemaVersion, savedAt, world }`. Load rejects a different version, clamps needs, reads each look into sliders (older saves described a look in words), and clears the live control stick so a saved "walk forward" does not stick. The browser keeps it under `hearth.save.v1`.

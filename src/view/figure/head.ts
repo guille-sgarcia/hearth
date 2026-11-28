@@ -19,6 +19,8 @@ export type HeadPlan = {
   /** Painted areas, each a shape that is negative inside. */
   paint: { lips: Shape; lipZ: number; almondL: Shape; almondR: Shape; nostrils: Shape; cheeks: V3; mouthY: number };
   browPath: { inner: V3; peak: V3; tail: V3; radius: number };
+  /** Half-width and half-height of the eye opening. */
+  opening: { a: number; b: number; y: number };
 };
 
 export const HEAD_CELL = 0.0025;
@@ -58,9 +60,9 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const face = ellipsoid([0, fem ? 0.088 : 0.084, 0.016], [0.0655 * (0.7 + 0.3 * jaw), fem ? 0.066 : 0.071, 0.0695]);
   add(cranium, 0);
   add(face, 0.03);
-  pair((s) => sphere([s * (fem ? 0.035 : 0.041) * jaw, fem ? 0.043 : 0.04, 0.016], fem ? 0.0225 : 0.028), 0.036);
+  add(ellipsoid([0, fem ? 0.047 : 0.043, 0.018], [(fem ? 0.047 : 0.054) * jaw, fem ? 0.04 : 0.043, 0.054]), 0.03);
   add(ellipsoid([0, (fem ? 0.021 : 0.016) - chin, 0.058 + chin * 0.5], [(fem ? 0.019 : 0.024) * (0.7 + 0.3 * jaw), 0.018, 0.0195]), 0.028);
-  pair((s) => ellipsoid([s * 0.041, 0.073, 0.046], [0.024 * cheeks, 0.024 * cheeks, 0.02 * cheeks]), 0.024);
+  pair((s) => ellipsoid([s * 0.04, 0.076, 0.046], [0.024 * cheeks, 0.025 * cheeks, 0.02 * cheeks]), 0.032);
   // Mouth mound.
   add(ellipsoid([0, 0.045, 0.0575], [0.03, 0.025, 0.024]), 0.022);
   // Brow ridge.
@@ -86,33 +88,33 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const tipZ = 0.0945 + noseLen;
   const noseY = 0.0675 - noseLen * 0.3;
   add(cone([0, 0.106, 0.0705], [0, noseY + 0.006, tipZ - 0.004], 0.0052, 0.0066 * (0.7 + 0.3 * noseWide)), 0.012);
-  add(sphere([0, noseY, tipZ], 0.0078 * (0.75 + 0.25 * noseWide)), 0.007);
-  pair((s) => sphere([s * 0.0098 * noseWide, noseY - 0.0035, tipZ - 0.0095], 0.0056), 0.006);
+  add(sphere([0, noseY, tipZ], (fem ? 0.0071 : 0.0082) * (0.75 + 0.25 * noseWide)), 0.007);
+  pair((s) => sphere([s * 0.0092 * noseWide, noseY - 0.0035, tipZ - 0.0095], fem ? 0.005 : 0.0058), 0.006);
   const nostril = (s: 1 | -1): Shape => ellipsoid([s * 0.0052 * noseWide, noseY - 0.0085, tipZ - 0.0055], [0.003, 0.0024, 0.004]);
   sub(nostril(1), 0.002);
   sub(nostril(-1), 0.002);
 
   // Mouth.
   const mouthY = 0.0392;
-  const lipZ = 0.0778;
-  const upper = ellipsoid([0, mouthY + 0.0034 * full, lipZ], [0.0235 * mouthWide, 0.0048 * full, 0.0082]);
-  const bow = (s: 1 | -1): Shape => ellipsoid([s * 0.0062 * mouthWide, mouthY + 0.005 * full, lipZ + 0.0022], [0.0072, 0.0034 * full, 0.006]);
-  const lower = ellipsoid([0, mouthY - 0.0048 * full, lipZ - 0.0004], [0.0195 * mouthWide, 0.0062 * full, 0.0084]);
-  add(upper, 0.0022);
-  add(bow(1), 0.002);
-  add(bow(-1), 0.002);
-  add(lower, 0.0022);
-  sub(ellipsoid([0, mouthY, lipZ + 0.0085], [0.0245 * mouthWide, 0.0015, 0.0075]), 0.002);
+  const lipZ = 0.0772;
+  // The upper lip is two lobes meeting in a bow; the lower is one fuller pad.
+  const lobe = (s: 1 | -1): Shape =>
+    ellipsoid([s * 0.0098 * mouthWide, mouthY + 0.0032 * full, lipZ - 0.0012], [0.0128 * mouthWide, 0.0042 * full, 0.0078], [0, s * 0.32, -s * 0.1]);
+  const bow = (s: 1 | -1): Shape => ellipsoid([s * 0.0046 * mouthWide, mouthY + 0.0052 * full, lipZ + 0.0024], [0.0052, 0.0032 * full, 0.0052]);
+  const lower = ellipsoid([0, mouthY - 0.0047 * full, lipZ + 0.0002], [0.0158 * mouthWide, 0.0062 * full, 0.0082]);
+  const lowerEnd = (s: 1 | -1): Shape => ellipsoid([s * 0.0135 * mouthWide, mouthY - 0.0026 * full, lipZ - 0.0034], [0.0085 * mouthWide, 0.0036 * full, 0.006], [0, s * 0.4, s * 0.12]);
+  for (const shape of [lobe(1), lobe(-1), bow(1), bow(-1), lower, lowerEnd(1), lowerEnd(-1)]) add(shape, 0.0022);
+  sub(ellipsoid([0, mouthY, lipZ + 0.0085], [0.0235 * mouthWide, 0.0014, 0.0075]), 0.002);
   // Under-lip dip.
   sub(ellipsoid([0, mouthY - 0.0165 * (0.6 + 0.4 * full), lipZ + 0.002], [0.012, 0.004, 0.008]), 0.006);
-  const lips = unionOf([upper, bow(1), bow(-1), lower], 0.003);
+  const lips = unionOf([lobe(1), lobe(-1), bow(1), bow(-1), lower, lowerEnd(1), lowerEnd(-1)], 0.0025);
 
   // Ears.
   pair((s) => ellipsoid([s * 0.077, 0.094, -0.006], [0.0062, 0.03 * ears, 0.0175 * ears], [0, s * 0.42, -s * 0.14]), 0.006);
   pair((s) => ellipsoid([s * (0.0815 + 0.004 * ears), 0.096, 0.0], [0.0042, 0.019 * ears, 0.0095 * ears], [0, s * 0.42, -s * 0.14]), 0.004, "sub");
 
   const reach = 0.012;
-  const min: V3 = [-0.1 - reach, Math.min(-0.03, neck.from[1] * inv + 0.02), -0.125];
+  const min: V3 = [-0.1 - reach, neck.from[1] * inv - 0.012, -0.125];
   const max: V3 = [0.1 + reach, 0.24, 0.125];
   return {
     ops,
@@ -123,11 +125,12 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     scalp,
     cranium,
     paint: { lips, lipZ, almondL, almondR, nostrils: unionOf([nostril(1), nostril(-1)]), cheeks: [0.041, 0.066, 0.052], mouthY },
+    opening: { a: 0.0176 * eyeSize, b: 0.0079 * eyeSize, y: eyeY - 0.003 },
     browPath: {
-      inner: [0.0135, 0.1292 + (fem ? 0.001 : -0.002), 0],
-      peak: [0.037, 0.1326 + arch + (fem ? 0.001 : -0.0015), 0],
-      tail: [0.0545, 0.1272 + arch * 0.3, 0],
-      radius: 0.0027 * brow,
+      inner: [0.0125, 0.1262 + (fem ? 0.001 : -0.002), 0],
+      peak: [0.037, 0.1302 + arch + (fem ? 0.001 : -0.0015), 0],
+      tail: [0.056, 0.1248 + arch * 0.3, 0],
+      radius: 0.003 * brow,
     },
   };
 }
@@ -140,7 +143,7 @@ function surfaceZ(field: Field, x: number, y: number): number {
   return z;
 }
 
-export type HeadBuild = { field: Field; brows: Shape };
+export type HeadBuild = { field: Field; brows: Shape; lashes: V3[][] };
 
 export function sculptHead(plan: HeadPlan): HeadBuild {
   const field = buildField(plan.min, plan.max, HEAD_CELL, plan.ops);
@@ -166,7 +169,26 @@ export function sculptHead(plan: HeadPlan): HeadBuild {
   }
   const brows = unionOf(strokes, 0.0005);
   applyOp(field, { shape: brows, mode: "add", k: 0.0012 });
-  return { field, brows };
+  // Lashes run along the upper lid from the inner corner to a flick past the outer one.
+  const lashes: V3[][] = [];
+  const { a: wide, b: tall, y: openY } = plan.opening;
+  for (const s of [1, -1] as const) {
+    const line: V3[] = [];
+    const count = 14;
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const angle = Math.PI * (0.94 - t * 0.98);
+      const grow = 1.04 + Math.max(0, t - 0.86) * 1.4;
+      const lx = Math.cos(angle) * wide * grow;
+      const ly = Math.sin(angle) * tall * 1.12 + Math.max(0, t - 0.86) * 0.012;
+      const c = Math.cos(plan.eye.tilt), n = Math.sin(plan.eye.tilt);
+      const x = s * (plan.eye.x + lx * c - ly * n);
+      const y = openY + lx * n + ly * c;
+      line.push([x, y, surfaceZ(field, x, y) + 0.0004]);
+    }
+    lashes.push(line);
+  }
+  return { field, brows, lashes };
 }
 
 function mix(out: { r: number; g: number; b: number }, to: { r: number; g: number; b: number }, t: number): void {

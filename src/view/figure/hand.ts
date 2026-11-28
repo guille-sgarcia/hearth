@@ -4,7 +4,7 @@ import { cone, ellipsoid, type Op, type Shape, type V3 } from "./field";
  * A relaxed hand, sculpted hanging straight down from the wrist at the origin.
  * `side` is 1 for the left hand, whose palm faces -x, toward the body.
  */
-export const HAND_CELL = 0.0022;
+export const HAND_CELL = 0.003;
 
 export function planHand(side: 1 | -1, wristRadius: number, size: number): { ops: Op[]; min: V3; max: V3 } {
   const ops: Op[] = [];

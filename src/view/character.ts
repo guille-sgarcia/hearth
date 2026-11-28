@@ -136,7 +136,7 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   chest.rotation.x = breath * 0.012;
 
   if (pose === "walk") {
-    const swing = Math.sin(phase) * Math.min(0.62, 0.2 + stride * 0.42);
+    const swing = Math.sin(phase) * Math.min(0.5, 0.18 + stride * 0.34);
     const lift = Math.cos(phase);
     legL.rotation.x = -swing;
     legR.rotation.x = swing;
@@ -253,7 +253,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
   rig.wrapper.position.set(x, rig.visualY, z);
   rig.wrapper.rotation.order = "YXZ";
-  rig.wrapper.rotation.y = -agent.yaw;
+  rig.wrapper.rotation.y = agent.yaw;
   rig.wrapper.rotation.x = lie;
 
   const figure = rig.figure;
@@ -261,7 +261,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2));
   if (sitting) {
     // Lower the hips to the seat.
-    const seat = bedSit ? 0.5 : 0.52;
+    const seat = bedSit ? 0.41 : 0.46;
     const hips = figure.bones[0];
     hips.position.y = seat / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
   }

@@ -10,7 +10,9 @@ npm test
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. WASD or the arrow keys walk. Drag to look. The wheel zooms. E uses the nearest bed, fridge, desk, seat, or person. Space holds the day. 1, 2, and 3 set the pace. Save and Load keep a versioned snapshot in this browser.
+Open http://127.0.0.1:5173. WASD or the arrow keys walk. Drag to look. The wheel zooms. E uses the nearest bed, fridge, desk, seat, or person. Space holds the day. 1, 2, and 3 set the pace. Save and Load keep a versioned snapshot in this browser. Look opens the panel that reshapes and dresses the person you control.
+
+People are sculpted in the browser from sliders. http://127.0.0.1:5173/studio.html shows a row of them on a plain backdrop; add `?shot=face&who=0` for a close view.
 
 Rebuild the meshes after editing `art/blender/build_assets.py`:
 

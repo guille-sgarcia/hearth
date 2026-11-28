@@ -50,6 +50,8 @@ export type Landmarks = {
   heel: V3;
   waistHalf: number;
   hipHalf: number;
+  /** Widest reach of the hips or thighs from the centre line. */
+  seatHalf: number;
   /** Uniform scale applied to the finished figure. */
   scale: number;
 };
@@ -82,7 +84,7 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   const waistY = hipY + 0.2 * torso;
   const ribY = hipY + 0.335 * torso;
   const shoulderY = hipY + 0.485 * torso;
-  const headY = shoulderY + (fem ? 0.108 : 0.112);
+  const headY = shoulderY + (fem ? 0.1 : 0.098);
 
   const shoulderX = (fem ? 0.141 : 0.184) * tri(look.shoulders, 0.9, 1, 1.11) * (1 + 0.04 * muscle);
   const hipHalf = (fem ? 0.16 : 0.146) * tri(look.hips, 0.88, 1, 1.15) * (1 + 0.16 * fatUp + 0.05 * Math.min(fat, 0));
@@ -108,7 +110,8 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   const elbow: V3 = [shoulderX + sin * upper, shoulderY - cos * upper, -0.014];
   const wrist: V3 = [elbow[0] + sin * lower, elbow[1] - cos * lower, 0.004];
 
-  const hipX = Math.max(fem ? 0.086 : 0.082, thighRadius * 0.98);
+  // Thighs sit inside the hips; on a heavy body they press together.
+  const hipX = Math.min(Math.max(fem ? 0.086 : 0.082, thighRadius * 0.98), Math.max(0.07, hipHalf - thighRadius * 0.8));
   const hip: V3 = [hipX, hipY, 0];
   const knee: V3 = [hipX * 0.93, kneeY, 0.006];
   const ankle: V3 = [hipX * 0.9, ankleY, -0.018];
@@ -161,7 +164,7 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
 
   // Seat and belly.
   both((s) => ellipsoid([s * hipHalf * 0.47, hipY + 0.005, -0.045 - 0.02 * fatUp], [hipHalf * 0.5, 0.088, 0.075 * (1 + 0.4 * fatUp + 0.1 * muscle)]), BONE.hips, BONE.hips, 0.035);
-  if (fatUp > 0.05) add(ellipsoid([0, waistY - 0.035, 0.03 + 0.035 * fatUp], [waistHalf * 0.86, 0.1, 0.05 + 0.04 * fatUp]), BONE.spine, 0.09);
+  if (fatUp > 0.05) add(ellipsoid([0, waistY - 0.02, 0.026 + 0.03 * fatUp], [waistHalf * 0.88, 0.11, 0.046 + 0.032 * fatUp]), BONE.spine, 0.09);
 
   // Chest.
   if (fem) {
@@ -173,7 +176,9 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   }
 
   // Neck and the slope to the shoulders.
-  add(cone(neckBase, [0, headY + 0.03, 0.002], neckRadius * 1.08, neckRadius), BONE.neck, 0.025);
+  // The neck is sculpted with the head. The body keeps only the root it rises from.
+  ops.push({ shape: cone([neckBase[0], neckBase[1] - 0.01, neckBase[2]], [0, neckBase[1] + 0.028, neckBase[2] + 0.004], neckRadius * 1.16, neckRadius * 1.04), mode: "add", k: 0.03 });
+  pull(cone(neckBase, [0, headY + 0.03, 0.002], neckRadius * 1.08, neckRadius), BONE.neck);
   both((s) => cone([s * 0.03, shoulderY + 0.045, -0.024], side([shoulderX * 0.84, shoulderY + 0.004, -0.014], s), (fem ? 0.022 : 0.03) * (1 + 0.35 * muscle), fem ? 0.028 : 0.034), BONE.chest, BONE.chest, 0.04);
 
   // Arms.
@@ -213,7 +218,7 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
     neckBase, headPivot, neckRadius,
     shoulder, elbow, wrist, wristRadius, armRadius,
     hip, knee, ankle, thighRadius, ankleRadius, toe, heel,
-    waistHalf, hipHalf, scale,
+    waistHalf, hipHalf, seatHalf: Math.max(hipHalf, hipX + thighRadius), scale,
   };
 
   const spanX = wrist[0] + 0.08;
