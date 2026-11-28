@@ -128,7 +128,7 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
       add(ellipsoid([0, -0.03, -0.088], [0.094 * full, 0.2, 0.04 * full]), 0.024);
       wave = style === "waves" ? 0.0055 : 0.0012;
     }
-    cut(faceWindow(0.166, 0.06), 0.008);
+    cut(faceWindow(0.161, 0.054), 0.008);
     if (style === "bob") {
       // A fringe across the brow.
       add(ellipsoid([0, 0.158, 0.076], [0.057, 0.024, 0.017], [0.25, 0, 0]), 0.01);
