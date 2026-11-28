@@ -101,7 +101,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 64, energy: 68, social: 36, purpose: 60 },
         traits: { sociability: 0.58, diligence: 0.48, nightOwl: true },
         money: 15,
-        appearance: look("#e8c4a4", "tie", "#4a2e28", "#c4962c", "#3a3e48", "#2a2424", "#3e5a48", "round", "tee", "steady", "average", "round", "button", "soft", "male"),
+        appearance: look("#e8c4a4", "tie", "#4a2e28", "#c4962c", "#3a3e48", "#2a2424", "#3e5a48", "round", "tunic", "steady", "average", "round", "button", "soft", "male"),
       }),
     ],
     objects: PROP_TEMPLATES.map((prop) => ({ ...prop, block: prop.block ? { ...prop.block } : null, occupantId: null })),
