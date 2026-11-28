@@ -10,7 +10,7 @@ export type CameraRig = {
 
 export function createCamera(aspect: number): CameraRig {
   const camera = new THREE.PerspectiveCamera(50, aspect, 0.12, 260);
-  return { camera, yaw: -1.752, pitch: 0.46, distance: 5.8, targetDistance: 5.8 };
+  return { camera, yaw: -1.752, pitch: 0.42, distance: 4.7, targetDistance: 4.7 };
 }
 
 export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, solids: THREE.Object3D[]): void {

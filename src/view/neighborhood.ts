@@ -100,7 +100,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   skyDome.frustumCulled = false;
   scene.add(skyDome);
 
-  const [city, person] = await Promise.all([loadModel("/models/cinder-lane.glb"), loadModel("/models/person.glb")]);
+  const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
 
   const solids: THREE.Object3D[] = [];
@@ -144,7 +144,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const characters = new Map<string, Rig>();
   for (const agent of world.agents) {
-    const rig = bindCharacter(person, agent);
+    const rig = bindCharacter(agent);
     characters.set(agent.id, rig);
     scene.add(rig.wrapper);
   }

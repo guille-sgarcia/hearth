@@ -319,27 +319,39 @@ canvas { display: block; }
 
 .look {
   position: absolute;
-  top: 96px;
+  top: 18px;
   left: 18px;
-  width: 280px;
-  max-height: calc(100vh - 170px);
+  width: 316px;
+  max-height: calc(100vh - 130px);
   overflow: auto;
-  padding: 12px 12px 8px;
+  padding: 14px 14px 10px;
+  border-radius: 18px;
+  background: rgba(250, 245, 237, 0.94);
+  color: #241910;
   pointer-events: auto;
   box-shadow: 0 16px 36px rgba(28, 22, 18, 0.22);
 }
 
+.look header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+
 .look h2 {
-  margin: 0 0 8px;
+  flex: 1;
+  margin: 0;
   font-family: Fraunces, Georgia, serif;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 560;
 }
 
-.look section { padding: 3px 0 4px; border-top: 1px solid rgba(42, 33, 28, 0.08); }
+.look-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+
+.look-tabs button { border-radius: 10px; padding: 7px 0; font-weight: 650; }
+
+.look-tabs button[aria-selected="true"] { background: #2a211c; color: #f6efe4; border-color: #2a211c; }
+
+.look section { padding: 6px 0 8px; border-top: 1px solid rgba(42, 33, 28, 0.08); }
 
 .look h3 {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.04em;
@@ -348,6 +360,8 @@ canvas { display: block; }
 }
 
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.choices + .choices { margin-top: 8px; }
 
 .look button {
   border: 1px solid rgba(42, 33, 28, 0.12);
@@ -367,10 +381,25 @@ canvas { display: block; }
 }
 
 .swatches button {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border-radius: 50%;
 }
 
 .swatches button.is-on { box-shadow: 0 0 0 2px #f6efe4, 0 0 0 4px #2a211c; }
+
+.swatches .custom {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid rgba(42, 33, 28, 0.2);
+  background: conic-gradient(#e86a9a, #f0c94a, #3f8a5c, #2f6f8f, #7a5a9a, #e86a9a);
+}
+
+.swatches .custom input { opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+
+.slide { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; }
+
+.slide input { width: 100%; accent-color: #2a211c; }

@@ -1,3 +1,4 @@
+import { normalizeAppearance } from "./appearance";
 import { attachModules } from "./link";
 import { SCHEMA_VERSION, type SaveEnvelope, type World } from "./types";
 
@@ -58,23 +59,7 @@ export function deserializeWorld(raw: string): World {
     agent.needs.energy = clamp(agent.needs.energy);
     agent.needs.social = clamp(agent.needs.social);
     agent.needs.purpose = clamp(agent.needs.purpose);
-    const look = agent.appearance;
-    if (look) {
-      look.face ??= "soft";
-      look.clothes ??= "tee";
-      look.build ??= "steady";
-      look.height ??= "average";
-      look.sex ??= "female";
-      look.fat ??= "average";
-      look.muscle ??= "fit";
-      look.shoulders ??= "average";
-      look.chest ??= "average";
-      look.waist ??= "average";
-      look.hips ??= "average";
-      look.eyes ??= "round";
-      look.nose ??= "straight";
-      look.mouth ??= "soft";
-    }
+    agent.appearance = normalizeAppearance(agent.appearance);
   }
   const loaded: World = {
     ...world,

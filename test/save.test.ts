@@ -24,25 +24,43 @@ describe("persistence", () => {
     );
     expect(loaded.control).toEqual({ wishX: 0, wishZ: 0, interact: false });
     const mira = world.agents.find((agent) => agent.id === "mira")!;
-    mira.appearance.height = "tall";
+    mira.appearance.height = 0.9;
     mira.appearance.hair = "crop";
-    mira.appearance.eyes = "wide";
+    mira.appearance.eyeSize = 0.15;
+    mira.appearance.topStyle = "hoodie";
     const again = deserializeWorld(serializeWorld(world, "2026-11-10T00:00:00.000Z"));
     expect(again.agents.find((agent) => agent.id === "mira")?.appearance).toMatchObject({
-      height: "tall",
+      height: 0.9,
       hair: "crop",
-      eyes: "wide",
+      eyeSize: 0.15,
+      topStyle: "hoodie",
     });
   });
 
-  it("fills look defaults when an older save omitted them", () => {
+  it("carries a look saved in words over to sliders", () => {
     const world = createWorld(1);
-    const raw = serializeWorld(world).replace(/"height":"[a-z]+","eyes":"[a-z]+","nose":"[a-z]+","mouth":"[a-z]+"/g, "");
-    const loaded = deserializeWorld(raw.replace(/,}/g, "}").replace(/,{2,}/g, ","));
-    expect(loaded.agents[0].appearance.height).toBe("average");
-    expect(loaded.agents[0].appearance.eyes).toBe("round");
-    expect(loaded.agents[0].appearance.nose).toBe("straight");
-    expect(loaded.agents[0].appearance.mouth).toBe("soft");
+    const envelope = JSON.parse(serializeWorld(world));
+    envelope.world.agents[0].appearance = {
+      skin: "#8c5a3c", hair: "bob", hairColor: "#1c1a1a", top: "#2c3e6b", bottom: "#4a3a32", shoes: "#241c18", eye: "#6a4328",
+      face: "angular", clothes: "collar", build: "slight", height: "tall", sex: "male", fat: "heavy", muscle: "muscular",
+      shoulders: "wide", chest: "flat", waist: "narrow", hips: "average", eyes: "wide", nose: "button", mouth: "full",
+    };
+    delete envelope.world.agents[1].appearance;
+    const loaded = deserializeWorld(JSON.stringify(envelope));
+    const look = loaded.agents[0].appearance;
+    expect(look.frame).toBe("masculine");
+    expect(look.height).toBeGreaterThan(0.7);
+    expect(look.weight).toBeGreaterThan(0.7);
+    expect(look.waist).toBeLessThan(0.3);
+    expect(look.hips).toBe(0.5);
+    expect(look.eyeSize).toBeGreaterThan(0.7);
+    expect(look.noseSize).toBeLessThan(0.3);
+    expect(look.topStyle).toBe("collar");
+    expect(look.hair).toBe("bob");
+    expect(look.skin).toBe("#8c5a3c");
+    // A missing look falls back to a whole one.
+    expect(loaded.agents[1].appearance.hair).toBeTruthy();
+    expect(loaded.agents[1].appearance.height).toBe(0.5);
   });
 
   it("rejects a different schema", () => {

@@ -1,49 +1,13 @@
 import type { HouseholdModel } from "../building/model.ts";
 import type { EconomyState } from "../economy/types.ts";
 import type { CityRelationships } from "../../relationships/src/types.ts";
+import type { Appearance } from "./appearance";
 
 export const SCHEMA_VERSION = 1 as const;
 
 export type NeedId = "hunger" | "energy" | "social" | "purpose";
 
-export type HairStyle = "crop" | "bob" | "waves" | "tie";
-export type FaceShape = "round" | "soft" | "angular";
-export type Clothes = "tee" | "collar" | "wrap" | "tunic";
-export type Build = "slight" | "steady" | "broad";
-export type Height = "short" | "average" | "tall";
-export type Sex = "female" | "male";
-export type Mass = "lean" | "average" | "heavy";
-export type Muscle = "soft" | "fit" | "muscular";
-export type Width = "narrow" | "average" | "wide";
-export type Fullness = "flat" | "average" | "full";
-export type EyeShape = "narrow" | "round" | "wide";
-export type NoseShape = "button" | "straight" | "strong";
-export type MouthShape = "small" | "soft" | "full";
-
-/** Edited from the Look panel. The mesh names stay the Blender exports. */
-export type Appearance = {
-  skin: string;
-  hair: HairStyle;
-  hairColor: string;
-  top: string;
-  bottom: string;
-  shoes: string;
-  eye: string;
-  face: FaceShape;
-  clothes: Clothes;
-  build: Build;
-  height: Height;
-  sex: Sex;
-  fat: Mass;
-  muscle: Muscle;
-  shoulders: Width;
-  chest: Fullness;
-  waist: Width;
-  hips: Width;
-  eyes: EyeShape;
-  nose: NoseShape;
-  mouth: MouthShape;
-};
+export type { Appearance } from "./appearance";
 
 export type Traits = {
   sociability: number;
