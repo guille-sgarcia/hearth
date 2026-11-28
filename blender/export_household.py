@@ -363,6 +363,125 @@ def build_stone_skin(wall, frame, openings, ashlar, mortar, ashlar_dark=None):
     return new_object(f"Wall.{wall['id']}.stone", bm, materials, recalc=False)
 
 
+def build_timber_skin(wall, frame, openings, timber):
+    """Posts, a mid rail, and a brace. The plaster shows between them."""
+    bm = bmesh.new()
+    half = wall['thickness'] / 2
+    ext = exterior_sign(wall, frame)
+    inner = ext * (half + 0.006)
+    outer = ext * (half + 0.048)
+    length = frame['length']
+    height = float(wall['height'])
+    post = 0.09
+    stations = [0.0]
+    cursor = 1.15
+    while cursor < length - 0.4:
+        stations.append(cursor)
+        cursor += 1.15
+    if length - stations[-1] > 0.25:
+        stations.append(length)
+    mine = [item for item in openings if item['wallId'] == wall['id']]
+
+    def blocked(center):
+        return any(opening['along'] + 0.04 < center < opening['along'] + opening['width'] - 0.04 for opening in mine)
+
+    for along in stations:
+        lo = max(0.0, along - post / 2)
+        hi = min(length, along + post / 2)
+        if blocked((lo + hi) / 2):
+            continue
+        add_tapered(bm, wall, frame, lo, hi, 0.0, height, inner, outer, outer, 0)
+    for lo, hi in spans_except(length, mine, 0.0, 0.16, ('door',)):
+        add_tapered(bm, wall, frame, lo, hi, 0.0, 0.14, inner, outer, outer, 0)
+    for lo, hi in spans_except(length, mine, height - 0.16, height, ('door', 'window')):
+        add_tapered(bm, wall, frame, lo, hi, height - 0.12, height, inner, outer, outer, 0)
+    mid = height * 0.48
+    for lo, hi in spans_except(length, mine, mid, mid + 0.1, ('door', 'window')):
+        add_tapered(bm, wall, frame, lo, hi, mid, mid + 0.08, inner, outer, outer, 0)
+    for index in range(len(stations) - 1):
+        start = stations[index] + post
+        end = stations[index + 1] - post
+        if end - start < 0.45:
+            continue
+        if any(opening['along'] < end and opening['along'] + opening['width'] > start for opening in mine):
+            continue
+        steps = 5
+        for step in range(steps):
+            t0 = step / steps
+            t1 = (step + 1) / steps
+            add_tapered(
+                bm,
+                wall,
+                frame,
+                start + (end - start) * t0,
+                start + (end - start) * t1,
+                0.2 + (height - 0.4) * t0,
+                0.2 + (height - 0.4) * t1,
+                inner,
+                outer,
+                outer,
+                0,
+            )
+    if not bm.faces:
+        bm.free()
+        return None
+    orient_wall(bm, wall, frame)
+    return new_object(f"Wall.{wall['id']}.timber", bm, [timber], recalc=False)
+
+
+def build_brick_skin(wall, frame, openings, brick, mortar, brick_dark=None):
+    """Running-bond brick with a mortar bed. Shorter courses than the ashlar."""
+    bm = bmesh.new()
+    half = wall['thickness'] / 2
+    ext = exterior_sign(wall, frame)
+    inner = ext * (half + 0.004)
+    widths = (0.22, 0.22, 0.2, 0.11)
+    row_h = 0.064
+    gap_y = 0.008
+    y = 0.012
+    row = 0
+    for lo, hi in spans_except(frame['length'], [item for item in openings if item['wallId'] == wall['id']], 0.0, wall['height'] - 0.04, ('door', 'window')):
+        add_prism(bm, oriented_corners(wall, frame, lo, hi, 0.0, wall['height'] - 0.04, ext * (half + 0.001), ext * (half + 0.012)), 1)
+    while y + row_h < wall['height'] - 0.05:
+        cursor = -0.11 if row % 2 else 0.0
+        col = 0
+        while cursor < frame['length']:
+            width = widths[(row + col) % len(widths)]
+            lo = cursor + 0.004
+            hi = cursor + width - 0.006
+            proud = 0.026
+            material = 2 if brick_dark is not None and (row + col) % 7 == 0 else 0
+            top = y + row_h
+
+            def place(spans, lo=lo, hi=hi, proud=proud, material=material, y=y, top=top):
+                for span_lo, span_hi in spans:
+                    add_tapered(
+                        bm,
+                        wall,
+                        frame,
+                        max(lo, span_lo),
+                        min(hi, span_hi),
+                        y,
+                        top,
+                        inner,
+                        ext * (half + proud),
+                        ext * (half + proud),
+                        material,
+                    )
+
+            fill_pieces(bm, wall, frame, openings, y, top, ('door', 'window'), place)
+            cursor += width
+            col += 1
+        y += row_h + gap_y
+        row += 1
+    if not bm.faces:
+        bm.free()
+        return None
+    orient_wall(bm, wall, frame)
+    materials = [brick, mortar] if brick_dark is None else [brick, mortar, brick_dark]
+    return new_object(f"Wall.{wall['id']}.brick", bm, materials, recalc=False)
+
+
 def build_fence(wall, frame, paint, wood):
     """Picket fence for a low yard wall. Not a shortened house wall."""
     bm = bmesh.new()
@@ -390,7 +509,7 @@ def build_fence(wall, frame, paint, wood):
     return new_object(f"Wall.{wall['id']}", bm, [paint, wood], recalc=True)
 
 
-def build_wall(wall, openings, plaster, trim, siding=None, stone=None, rail=None, ashlar=None, mortar=None, shade=None, ashlar_dark=None):
+def build_wall(wall, openings, plaster, trim, siding=None, stone=None, rail=None, ashlar=None, mortar=None, shade=None, ashlar_dark=None, timber=None, brick=None, brick_dark=None):
     frame = wall_frame(wall)
     if frame is None:
         return None
@@ -441,6 +560,14 @@ def build_wall(wall, openings, plaster, trim, siding=None, stone=None, rail=None
             cladding.parent = wall_obj
     if ashlar is not None and mortar is not None:
         skin = build_stone_skin(wall, frame, openings, ashlar, mortar, ashlar_dark)
+        if skin is not None:
+            skin.parent = wall_obj
+    if timber is not None:
+        skin = build_timber_skin(wall, frame, openings, timber)
+        if skin is not None:
+            skin.parent = wall_obj
+    if brick is not None and mortar is not None:
+        skin = build_brick_skin(wall, frame, openings, brick, mortar, brick_dark)
         if skin is not None:
             skin.parent = wall_obj
     return wall_obj
@@ -536,9 +663,17 @@ def build_door(opening, wall, wood, knob_mat, glass=None):
     leaf_box(stile, leaf_width - stile, 0.02, 0.18, -half_leaf, half_leaf)
     leaf_box(stile, leaf_width - stile, height * 0.58, height * 0.68, -half_leaf, half_leaf)
     leaf_box(stile, leaf_width - stile, height - jamb - 0.14, height - jamb - 0.02, -half_leaf, half_leaf)
-    leaf_box(stile + 0.04, leaf_width - stile - 0.04, 0.24, height * 0.52, half_leaf, half_leaf + 0.014)
+    plank = opening.get('style') == 'plank'
+    if plank:
+        cursor = stile
+        while cursor < leaf_width - stile - 0.02:
+            far = min(leaf_width - stile, cursor + 0.11)
+            leaf_box(cursor + 0.008, far - 0.004, 0.2, height - jamb - 0.16, -half_leaf, half_leaf)
+            cursor = far
+    else:
+        leaf_box(stile + 0.04, leaf_width - stile - 0.04, 0.24, height * 0.52, half_leaf, half_leaf + 0.014)
     obj = new_object(f"Door.{opening['id']}", bm, [wood])
-    if glass is not None:
+    if glass is not None and not plank:
         glass_bm = bmesh.new()
         add_prism(
             glass_bm,
@@ -585,11 +720,15 @@ def build_window(opening, wall, trim, glass):
     inner1 = along1 - bar
     glass_top = top - bar
     glass_bottom = sill + bar
-    for step in (1, 2):
-        bar_at = inner0 + (inner1 - inner0) * step / 3
-        add_wall_span(bm, wall, frame, bar_at - 0.012, bar_at + 0.012, glass_bottom, glass_top, half, 0)
-        row = glass_bottom + (glass_top - glass_bottom) * step / 3
-        add_wall_span(bm, wall, frame, inner0, inner1, row - 0.012, row + 0.012, half, 0)
+    if opening.get('style') == 'casement':
+        mid = (inner0 + inner1) / 2
+        add_wall_span(bm, wall, frame, mid - 0.02, mid + 0.02, glass_bottom, glass_top, half, 0)
+    else:
+        for step in (1, 2):
+            bar_at = inner0 + (inner1 - inner0) * step / 3
+            add_wall_span(bm, wall, frame, bar_at - 0.012, bar_at + 0.012, glass_bottom, glass_top, half, 0)
+            row = glass_bottom + (glass_top - glass_bottom) * step / 3
+            add_wall_span(bm, wall, frame, inner0, inner1, row - 0.012, row + 0.012, half, 0)
     # Casing, header, and a sill that stands proud of the clapboard.
     ext = exterior_sign(wall, frame)
     skin = wall['thickness'] / 2
@@ -782,6 +921,12 @@ def add_roof_tile(bm, wall, frame, along0, along1, s0, s1, sign, butt, tip, mate
     )
 
 
+def roof_sides(roof):
+    if roof.get('form') == 'shed':
+        return (1.0,)
+    return (-1.0, 1.0)
+
+
 def build_covering(roof, suffix, primary, secondary):
     """Separate shingles or slate tiles. Not a stripe per course."""
     wall = {'a': roof['a'], 'b': roof['b']}
@@ -803,7 +948,7 @@ def build_covering(roof, suffix, primary, secondary):
     butt = 0.011 if slate else 0.016
     tip = 0.003 if slate else 0.004
     rows = max(1, int(slope / exposure))
-    for sign in (-1.0, 1.0):
+    for sign in roof_sides(roof):
         for row in range(rows):
             s0 = row * exposure
             s1 = min(slope * 0.97, s0 + exposure * 0.9)
@@ -848,7 +993,7 @@ def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood):
     half = float(roof['depth']) / 2
     length = frame['length']
     bm = bmesh.new()
-    for sign in (-1.0, 1.0):
+    for sign in roof_sides(roof):
         add_prism(
             bm,
             oriented_corners(wall, frame, -0.02, length + 0.02, eave - 0.14, eave + 0.02, sign * half, sign * (half + 0.06)),
@@ -862,7 +1007,7 @@ def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood):
         add_prism(bm, oriented_corners(wall, frame, along, along + 0.42, eave + rise - 0.05, eave + rise + 0.85, 0.15, 0.62), 0)
         add_prism(bm, oriented_corners(wall, frame, along - 0.04, along + 0.46, eave + rise + 0.78, eave + rise + 0.92, 0.1, 0.68), 0)
     # Soffit and rafter tails so the eave is not a flush cap on the wall.
-    for sign in (-1.0, 1.0):
+    for sign in roof_sides(roof):
         add_prism(
             bm,
             oriented_corners(wall, frame, -0.06, length + 0.06, eave - 0.2, eave - 0.14, sign * (half - 0.62), sign * (half + 0.02)),
@@ -1118,6 +1263,9 @@ def build_layout(layout, mats):
             mats['mortar'],
             mats['siding_shade'],
             mats['ashlar_dark'],
+            mats['timber'],
+            mats['brick'],
+            mats['brick_dark'],
         )
     for opening in layout['openings']:
         wall = walls[opening['wallId']]
@@ -1139,7 +1287,10 @@ def build_layout(layout, mats):
             items = layout.get('storage', {}).get(piece['id'], {}).get('items', [])
             build_pantry(piece, items, mats['wood'], mats['counter'], mats['loaf'], mats['apple'])
     for stair in layout.get('stairs', []):
-        build_stair(stair, mats['tread'], mats['trim'], mats['door_wood'])
+        if stair.get('form') == 'return':
+            build_return_stair(stair, mats['tread'], mats['trim'], mats['door_wood'])
+        else:
+            build_stair(stair, mats['tread'], mats['trim'], mats['door_wood'])
     for roof in layout.get('roofs', []):
         build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'])
     build_cottage_porch(layout, mats)
@@ -1220,6 +1371,9 @@ def main():
     shingle_dark = principled('ShingleDark', (0.38, 0.20, 0.12), 0.78)
     slate = principled('Slate', (0.55, 0.62, 0.66), 0.48)
     slate_dark = principled('SlateDark', (0.34, 0.40, 0.46), 0.58)
+    timber = principled('Timber', (0.28, 0.16, 0.09), 0.62)
+    brick = principled('Brick', (0.62, 0.28, 0.18), 0.78)
+    brick_dark = principled('BrickDark', (0.40, 0.16, 0.11), 0.82)
     fascia = principled('Fascia', (0.93, 0.90, 0.84), 0.5)
     hair = principled('Hair', (0.22, 0.14, 0.09), 0.7)
     trousers = principled('Trousers', (0.28, 0.33, 0.40), 0.8)
@@ -1270,6 +1424,9 @@ def main():
         'shingle_dark': shingle_dark,
         'slate': slate,
         'slate_dark': slate_dark,
+        'timber': timber,
+        'brick': brick,
+        'brick_dark': brick_dark,
         'fascia': fascia,
         'hair': hair,
         'trousers': trousers,
@@ -1289,6 +1446,10 @@ def main():
         clear_objects()
         build_layout(neighbor, mats)
         export_named(os.path.join(out_dir, f"{neighbor['id']}.glb"))
+    for house in layout.get('lane') or []:
+        clear_objects()
+        build_layout(house, mats)
+        export_named(os.path.join(out_dir, f"{house['id']}.glb"))
     clear_objects()
     export_unit_kits(out_dir, mats)
 
@@ -1322,6 +1483,20 @@ def build_floor_module(name, kind, primary, secondary):
         for ix in (-1, 1):
             for iz in (-1, 1):
                 add_city_box(bm, ix * 0.02, ix * 0.22, iz * 0.02, iz * 0.22, 0.012, 0.03, 0)
+    elif kind == 'brick':
+        add_city_box(bm, -half, half, -half, half, 0.0, 0.01, 1)
+        row_h = 0.055
+        brick_w = 0.11
+        z = -half + 0.008
+        row = 0
+        while z < half - 0.02:
+            x = -half + (0.05 if row % 2 else 0.008)
+            while x < half - 0.02:
+                far = min(half - 0.006, x + brick_w)
+                add_city_box(bm, x, far, z, min(half - 0.006, z + row_h), 0.01, 0.028, 0)
+                x = far + 0.008
+            z += row_h + 0.008
+            row += 1
     else:
         # Separate boards with a seam in the joint, not a light stripe beside a dark one.
         add_city_box(bm, -half, half, -half, half, 0.0, 0.012, 1)
@@ -1370,6 +1545,46 @@ def build_stair(stair, tread, riser, rail):
         x = x_start + td * index + td / 2
         rail_y = 0.92 + slope * (x - x_start)
         add_local_box(bm, piece, (x, (y1 + rail_y) / 2, z_rail), (0.035, rail_y - y1, 0.035), 2)
+    return new_object(f"Stair.{stair['id']}", bm, [tread, riser, rail])
+
+
+def build_return_stair(stair, tread, riser, rail):
+    """A short flight, a landing, and a second flight turned toward local +Z."""
+    piece = {'position': stair['position'], 'rotation': stair['rotation']}
+    run = float(stair['run'])
+    width = float(stair['width'])
+    rise = float(stair['rise'])
+    steps = 4
+    flight = run * 0.46
+    flight_w = min(width * 0.42, 0.78)
+    td = flight / steps
+    th = (rise / 2) / steps
+    bm = bmesh.new()
+    z_flight = -width * 0.22
+    for index in range(steps):
+        y1 = (index + 1) * th
+        x = -run / 2 + td * index + td / 2
+        add_local_box(bm, piece, (x, y1 / 2, z_flight), (td - 0.008, y1, flight_w * 0.86), 1)
+        add_local_box(bm, piece, (x + 0.008, y1 - 0.016, z_flight), (td + 0.012, 0.03, flight_w), 0)
+    add_local_box(bm, piece, (run * 0.08, rise / 2 - 0.04, width * 0.02), (run * 0.42, 0.08, width * 0.46), 0)
+    x_turn = run * 0.18
+    for index in range(steps):
+        y1 = rise / 2 + (index + 1) * th
+        z = width * 0.02 + td * index + td / 2
+        add_local_box(bm, piece, (x_turn, (rise / 2 + y1) / 2, z), (flight_w * 0.86, y1 - rise / 2, td - 0.008), 1)
+        add_local_box(bm, piece, (x_turn, y1 - 0.016, z + 0.008), (flight_w, 0.03, td + 0.012), 0)
+    rail_z = z_flight - flight_w / 2 - 0.02
+    add_local_box(bm, piece, (-run / 2 + 0.04, 0.46, rail_z), (0.06, 0.92, 0.06), 2)
+    add_local_box(bm, piece, (-run / 2 + flight, rise / 2 + 0.46, rail_z), (0.06, 0.92, 0.06), 2)
+    add_sloped_rail(bm, piece, -run / 2, 0.9, -run / 2 + flight, rise / 2 + 0.9, rail_z, 2)
+    rail_x = x_turn + flight_w / 2 + 0.02
+    add_local_box(bm, piece, (rail_x, rise / 2 + 0.46, width * 0.02), (0.06, 0.92, 0.06), 2)
+    for index in range(steps):
+        z = width * 0.02 + td * index + td / 2
+        y_top = rise / 2 + 0.9 + ((rise / 2) / flight) * (z - width * 0.02)
+        y_step = rise / 2 + (index + 1) * th
+        add_local_box(bm, piece, (rail_x, y_top, z), (0.04, 0.04, td * 0.85), 2)
+        add_local_box(bm, piece, (rail_x, (y_step + y_top) / 2, z), (0.03, max(0.2, y_top - y_step), 0.03), 2)
     return new_object(f"Stair.{stair['id']}", bm, [tread, riser, rail])
 
 
@@ -1546,6 +1761,9 @@ def export_unit_kits(out_dir, mats):
         mats['mortar'],
         mats['siding_shade'],
         mats['ashlar_dark'],
+        mats['timber'],
+        mats['brick'],
+        mats['brick_dark'],
     )
     export_glb(os.path.join(out_dir, 'wall.glb'), [wall_obj])
 
@@ -1557,6 +1775,13 @@ def export_unit_kits(out_dir, mats):
         mats['glass'],
     )
     export_glb(os.path.join(out_dir, 'door.glb'), [door])
+    plank = build_door(
+        {'id': 'plank', 'wallId': 'kit', 'kind': 'door', 'along': 0.0, 'width': 1.0, 'height': 2.05, 'sill': 0.0, 'style': 'plank'},
+        wall,
+        mats['door_wood'],
+        mats['knob'],
+    )
+    export_glb(os.path.join(out_dir, 'door-plank.glb'), [plank])
 
     window = build_window(
         {'id': 'kit', 'wallId': 'kit', 'kind': 'window', 'along': 0.0, 'width': 1.0, 'height': 1.0, 'sill': 0.0},
@@ -1565,6 +1790,13 @@ def export_unit_kits(out_dir, mats):
         mats['glass'],
     )
     export_glb(os.path.join(out_dir, 'window.glb'), [window])
+    casement = build_window(
+        {'id': 'casement', 'wallId': 'kit', 'kind': 'window', 'along': 0.0, 'width': 1.0, 'height': 1.0, 'sill': 0.0, 'style': 'casement'},
+        wall,
+        mats['trim'],
+        mats['glass'],
+    )
+    export_glb(os.path.join(out_dir, 'window-casement.glb'), [casement])
 
     bed_piece = {
         'id': 'kit',
@@ -1599,6 +1831,8 @@ def export_unit_kits(out_dir, mats):
     export_glb(os.path.join(out_dir, 'floor-tile.glb'), [terracotta])
     boards = build_floor_module('Floor.painted', 'painted', mats['painted'], mats['paint_line'])
     export_glb(os.path.join(out_dir, 'floor-painted.glb'), [boards])
+    brick_floor = build_floor_module('Floor.brick', 'brick', mats['brick'], mats['mortar'])
+    export_glb(os.path.join(out_dir, 'floor-brick.glb'), [brick_floor])
 
     stair = build_stair(
         {
@@ -1615,6 +1849,22 @@ def export_unit_kits(out_dir, mats):
         mats['door_wood'],
     )
     export_glb(os.path.join(out_dir, 'stair.glb'), [stair])
+    returning = build_return_stair(
+        {
+            'id': 'return',
+            'position': {'x': 0.0, 'z': 0.0},
+            'rotation': 0.0,
+            'width': 1.7,
+            'run': 1.8,
+            'rise': 1.6,
+            'steps': 8,
+            'form': 'return',
+        },
+        mats['tread'],
+        mats['trim'],
+        mats['door_wood'],
+    )
+    export_glb(os.path.join(out_dir, 'stair-return.glb'), [returning])
     seat = build_seat(
         {'id': 'kit', 'position': {'x': 0.0, 'z': 0.0}, 'rotation': 0.0, 'footprint': {'width': 0.48, 'depth': 0.48}},
         mats['wood'],
@@ -1647,6 +1897,25 @@ def export_unit_kits(out_dir, mats):
         mats['wood'],
     )
     export_glb(os.path.join(out_dir, 'roof.glb'), [roof])
+    shed = build_roof(
+        {
+            'id': 'shed',
+            'a': {'x': 0.0, 'z': 0.0},
+            'b': {'x': 1.0, 'z': 0.0},
+            'depth': 4.0,
+            'rise': 1.2,
+            'eave': 0.0,
+            'covering': 'shingle',
+            'form': 'shed',
+        },
+        mats['shingle'],
+        mats['shingle_dark'],
+        mats['slate'],
+        mats['slate_dark'],
+        mats['fascia'],
+        mats['wood'],
+    )
+    export_glb(os.path.join(out_dir, 'roof-shed.glb'), [shed])
     resident = build_resident(mats['skin'], mats['coat'], mats['hair'], mats['trousers'], mats['shoe'])
     export_glb(os.path.join(out_dir, 'person.glb'), [resident])
 

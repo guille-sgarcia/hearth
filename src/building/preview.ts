@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 
-import { BUILDING_ASSET_FILES, KIT_ROOF, KIT_STAIR, KIT_WALL, loadBuildingAssets, type BuildingAssets } from './assets.ts';
-import { cycleFinish, furnitureAt, hitWall, openingAt, otherExterior, rayOnFloor, ridgeDistance, roofAt, roomAt, snap, stairAt, type Ray } from './edit.ts';
+import { BUILDING_ASSET_FILES, KIT_RETURN, KIT_ROOF, KIT_STAIR, KIT_WALL, loadBuildingAssets, type BuildingAssets } from './assets.ts';
+import { cycleFinish, furnitureAt, hitWall, nextExterior, openingAt, rayOnFloor, ridgeDistance, roofAt, roomAt, snap, stairAt, type Ray } from './edit.ts';
 import { nearestFurniture, pointBlockedInCity, slideInCity } from './index.ts';
-import type { BuildTool, FloorFinish, FurnitureKind, RoofCovering, Vec2 } from './model.ts';
-import { sampleHousehold, stoneNeighbor } from './sample.ts';
+import type { BuildTool, FloorFinish, FurnitureKind, Opening, RoofCovering, RoofSpan, StairRun, Vec2 } from './model.ts';
+import { brickHouse, sampleHousehold, stoneNeighbor, timberHouse } from './sample.ts';
 import { BuildingSession } from './session.ts';
 import { syncHouseholdView } from './view.ts';
 
 const session = new BuildingSession('cinder-reach', sampleHousehold());
 const neighborHouse = stoneNeighbor();
+const timberLane = timberHouse();
+const brickLane = brickHouse();
 const actorId = 'resident';
 
 const scene = new THREE.Scene();
@@ -123,12 +125,13 @@ function say(text: string) {
 const hints: Record<BuildTool, string> = {
   walk: 'Walk the lane. The house stays in this city.',
   wall: 'Click the start of a wall, then the end. Any angle, on a 0.25 m grid.',
-  roof: 'Click two points for a gable. Click a roof to switch shingle and slate. R switches the next roof.',
-  exterior: 'Click a wall to switch clapboard and stone.',
-  floor: 'Click a room to change its floor. Oak, tile, then painted boards.',
-  door: 'Click a wall to set a door.',
-  window: 'Click a wall to set a window.',
-  stairs: 'Click a floor to set a stair. R turns the run.',
+  room: 'Click two corners. That stamps four walls and closes a room.',
+  roof: 'Click two points for a roof. Click a roof to change it. R cycles gable shingle, gable slate, and a shed.',
+  exterior: 'Click a wall to cycle clapboard, stone, timber, and brick.',
+  floor: 'Click a room to change its floor. Oak, tile, painted boards, then brick.',
+  door: 'Click a wall to set a door. Click a door to switch glazed and plank. R chooses the next door.',
+  window: 'Click a wall to set a window. Click a window to switch sash and casement. R chooses the next window.',
+  stairs: 'Click a floor to set a stair. Click a stair to switch straight and return. R chooses the next stair.',
   bed: 'Click a floor to set a bed. R turns it.',
   seat: 'Click a floor to set a chair. R turns it.',
   table: 'Click a floor to set a table. R turns it.',
@@ -137,6 +140,10 @@ const hints: Record<BuildTool, string> = {
 };
 
 let covering: RoofCovering = 'shingle';
+let roofForm: RoofSpan['form'] = 'gable';
+let doorStyle: Opening['style'] = 'glazed';
+let windowStyle: Opening['style'] = 'sash';
+let stairForm: StairRun['form'] = 'straight';
 
 let serial = 1;
 let yaw = 0;
@@ -235,7 +242,9 @@ function showPieceGhost(point: Vec2, kind: 'stair' | FurnitureKind) {
   if (!group) return;
   const template =
     kind === 'stair'
-      ? assets.stair
+      ? stairForm === 'return'
+        ? assets.returnStair
+        : assets.stair
       : kind === 'bed'
         ? assets.bed
         : kind === 'food_storage'
@@ -255,6 +264,8 @@ function refresh() {
   if (!assets) return;
   syncHouseholdView(scene, session.model, assets);
   syncHouseholdView(scene, neighborHouse, assets, { groupName: 'hearth-neighbor', house: assets.stoneHouse });
+  syncHouseholdView(scene, timberLane, assets, { groupName: 'hearth-timber', house: assets.timberHouse });
+  syncHouseholdView(scene, brickLane, assets, { groupName: 'hearth-brick', house: assets.brickHouse });
   const food = session.model.storage.pantry?.items.map((item) => `${item.portions} ${item.name}`).join(', ') ?? 'empty';
   const asleep = session.model.beds.bed?.occupantId;
   if (status) {
@@ -322,7 +333,7 @@ renderer.domElement.addEventListener('pointermove', (event) => {
   const floor = ray ? rayOnFloor(ray) : undefined;
   if (!floor) return;
   const point = snap(floor);
-  if (session.tool === 'wall' && draft) showWallGhost(draft, point);
+  if ((session.tool === 'wall' || session.tool === 'room') && draft) showWallGhost(draft, point);
   else if (session.tool === 'roof' && draft) showRoofGhost(draft, point);
   else if (session.tool === 'stairs') showPieceGhost(point, 'stair');
   else if (session.tool === 'bed' || session.tool === 'seat' || session.tool === 'table') showPieceGhost(point, session.tool);
@@ -357,9 +368,28 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
     return;
   }
 
+  if (tool === 'room' && point) {
+    if (!draft) {
+      draft = point;
+      say('Click the opposite corner.');
+      return;
+    }
+    const added = session.addRoom(nextId('room'), draft, point);
+    draft = undefined;
+    clearGhost();
+    placeResult(added.ok, added.ok ? undefined : added.issues, 'Closed a room on this street.');
+    return;
+  }
+
   if (tool === 'roof' && point && floor) {
     const existing = draft ? undefined : roofAt(session.model, floor);
     if (existing) {
+      if (existing.form === 'shed') {
+        const formed = session.setRoofForm(existing.id, 'gable');
+        const changed = formed.ok ? session.setRoofCovering(existing.id, 'shingle') : formed;
+        placeResult(changed.ok, changed.ok ? undefined : changed.issues, 'That roof is a gable in shingle.');
+        return;
+      }
       const nextCovering: RoofCovering = existing.covering === 'slate' ? 'shingle' : 'slate';
       const changed = session.setRoofCovering(existing.id, nextCovering);
       placeResult(changed.ok, changed.ok ? undefined : changed.issues, `That roof is now ${nextCovering}.`);
@@ -378,10 +408,11 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
       rise: 1.5,
       eave: 2.4,
       covering,
+      form: roofForm,
     });
     draft = undefined;
     clearGhost();
-    placeResult(added.ok, added.ok ? undefined : added.issues, `Set a ${covering} roof.`);
+    placeResult(added.ok, added.ok ? undefined : added.issues, `Set a ${roofForm ?? 'gable'} ${covering} roof.`);
     return;
   }
 
@@ -393,7 +424,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
       return;
     }
     const wall = session.model.walls.find((item) => item.id === hit.wallId);
-    const nextSkin = otherExterior(wall?.exterior);
+    const nextSkin = nextExterior(wall?.exterior);
     const changed = session.setExterior(hit.wallId, nextSkin);
     placeResult(changed.ok, changed.ok ? undefined : changed.issues, `That wall is now ${nextSkin}.`);
     return;
@@ -407,6 +438,19 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
       refresh();
       return;
     }
+    const existing = openingAt(session.model, wall.id, hit.along);
+    if (tool === 'door' && existing?.kind === 'door') {
+      const nextStyle: Opening['style'] = existing.style === 'plank' ? 'glazed' : 'plank';
+      const changed = session.setOpeningStyle(existing.id, nextStyle);
+      placeResult(changed.ok, changed.ok ? undefined : changed.issues, `That door is now ${nextStyle}.`);
+      return;
+    }
+    if (tool === 'window' && existing?.kind === 'window') {
+      const nextStyle: Opening['style'] = existing.style === 'casement' ? 'sash' : 'casement';
+      const changed = session.setOpeningStyle(existing.id, nextStyle);
+      placeResult(changed.ok, changed.ok ? undefined : changed.issues, `That window is now ${nextStyle}.`);
+      return;
+    }
     if (tool === 'door') {
       const width = 0.9;
       const added = session.addOpening({
@@ -417,8 +461,9 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
         width,
         height: 2.05,
         sill: 0,
+        style: doorStyle,
       });
-      placeResult(added.ok, added.ok ? undefined : added.issues, 'Set a door.');
+      placeResult(added.ok, added.ok ? undefined : added.issues, `Set a ${doorStyle} door.`);
       return;
     }
     const width = 1.1;
@@ -432,8 +477,9 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
       width,
       height,
       sill,
+      style: windowStyle,
     });
-    placeResult(added.ok, added.ok ? undefined : added.issues, 'Set a window.');
+    placeResult(added.ok, added.ok ? undefined : added.issues, `Set a ${windowStyle} window.`);
     return;
   }
 
@@ -451,16 +497,25 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
   }
 
   if (tool === 'stairs' && point) {
+    const existing = stairAt(session.model, point);
+    if (existing) {
+      const nextForm: StairRun['form'] = existing.form === 'return' ? 'straight' : 'return';
+      const changed = session.setStairForm(existing.id, nextForm);
+      placeResult(changed.ok, changed.ok ? undefined : changed.issues, changed.ok ? `That stair is now a ${nextForm} run.` : 'That stair does not fit as a return.');
+      return;
+    }
+    const returning = stairForm === 'return';
     const added = session.addStair({
       id: nextId('stair'),
       position: point,
       rotation: yaw,
-      width: KIT_STAIR.width,
-      run: KIT_STAIR.run,
-      rise: KIT_STAIR.rise,
+      width: returning ? KIT_RETURN.width : KIT_STAIR.width,
+      run: returning ? KIT_RETURN.run : KIT_STAIR.run,
+      rise: returning ? KIT_RETURN.rise : KIT_STAIR.rise,
       steps: 8,
+      form: returning ? 'return' : 'straight',
     });
-    placeResult(added.ok, added.ok ? undefined : added.issues, 'Set a stair.');
+    placeResult(added.ok, added.ok ? undefined : added.issues, returning ? 'Set a return stair.' : 'Set a stair.');
     return;
   }
 
@@ -546,8 +601,28 @@ window.addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (event.code === 'KeyE') useNearest();
   if (event.code === 'KeyR' && session.tool === 'roof') {
-    covering = covering === 'shingle' ? 'slate' : 'shingle';
-    say(`Next roof is ${covering}.`);
+    if (roofForm === 'shed') {
+      roofForm = 'gable';
+      covering = 'shingle';
+    } else if (covering === 'shingle') {
+      covering = 'slate';
+    } else {
+      roofForm = 'shed';
+      covering = 'shingle';
+    }
+    say(`Next roof is a ${roofForm} in ${covering}.`);
+    event.preventDefault();
+  } else if (event.code === 'KeyR' && session.tool === 'door') {
+    doorStyle = doorStyle === 'plank' ? 'glazed' : 'plank';
+    say(`Next door is ${doorStyle}.`);
+    event.preventDefault();
+  } else if (event.code === 'KeyR' && session.tool === 'window') {
+    windowStyle = windowStyle === 'casement' ? 'sash' : 'casement';
+    say(`Next window is ${windowStyle}.`);
+    event.preventDefault();
+  } else if (event.code === 'KeyR' && session.tool === 'stairs') {
+    stairForm = stairForm === 'return' ? 'straight' : 'return';
+    say(`Next stair is a ${stairForm} run.`);
     event.preventDefault();
   } else if (event.code === 'KeyR' && session.tool !== 'walk') {
     yaw += Math.PI / 12;
@@ -626,10 +701,15 @@ function revealInterior() {
     if (slate) slate.visible = !hidden && roof.covering === 'slate';
   }
   const south = session.model.walls.find((wall) => wall.id === 'south');
-  const clapboard = group.getObjectByName('Wall.south.clapboard');
-  const stone = group.getObjectByName('Wall.south.stone');
-  if (clapboard) clapboard.visible = !hideFront && south?.exterior !== 'stone';
-  if (stone) stone.visible = !hideFront && south?.exterior === 'stone';
+  const skin = south?.exterior ?? 'clapboard';
+  const showSkin = (suffix: string, active: boolean) => {
+    const object = group.getObjectByName(`Wall.south.${suffix}`);
+    if (object) object.visible = !hideFront && active;
+  };
+  showSkin('clapboard', skin === 'clapboard');
+  showSkin('stone', skin === 'stone');
+  showSkin('timber', skin === 'timber');
+  showSkin('brick', skin === 'brick');
 }
 
 function frame() {
@@ -662,7 +742,9 @@ function frame() {
     const scale = (2.3 * dt) / Math.hypot(mx, mz);
     const from = { x: walker.position.x, z: walker.position.z };
     let next = slideInCity(session.model, from, { x: mx * scale, z: mz * scale }, 0.22);
-    if (pointBlockedInCity(neighborHouse, next, 0.22)) next = from;
+    if (pointBlockedInCity(neighborHouse, next, 0.22) || pointBlockedInCity(timberLane, next, 0.22) || pointBlockedInCity(brickLane, next, 0.22)) {
+      next = from;
+    }
     walker.position.x = next.x;
     walker.position.z = next.z;
     walker.rotation.y = Math.atan2(mx, mz);

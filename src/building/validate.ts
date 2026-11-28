@@ -56,8 +56,14 @@ function wallIssues(wall: WallSegment, others: readonly WallSegment[]): Building
   if (!finite(wall.height) || wall.height < LIMITS.minHeight || wall.height > LIMITS.maxHeight) {
     return [issue('wall-size', `${wall.id} height must sit between ${LIMITS.minHeight} and ${LIMITS.maxHeight} m`)];
   }
-  if (wall.exterior !== undefined && wall.exterior !== 'clapboard' && wall.exterior !== 'stone') {
-    return [issue('wall-exterior', `${wall.id} needs clapboard or stone`)];
+  if (
+    wall.exterior !== undefined &&
+    wall.exterior !== 'clapboard' &&
+    wall.exterior !== 'stone' &&
+    wall.exterior !== 'timber' &&
+    wall.exterior !== 'brick'
+  ) {
+    return [issue('wall-exterior', `${wall.id} needs clapboard, stone, timber, or brick`)];
   }
   for (const other of others) {
     if (segmentsCross(wall.a, wall.b, other.a, other.b)) {
@@ -105,7 +111,13 @@ function openingIssues(model: HouseholdModel, opening: Opening): BuildingIssue[]
     if (opening.height < LIMITS.doorMinHeight || opening.height > wall.height - LIMITS.topGap) {
       return [issue('opening-fit', `${opening.id} does not fit the height of ${wall.id}`)];
     }
+    if (opening.style !== undefined && opening.style !== 'glazed' && opening.style !== 'plank') {
+      return [issue('opening-kind', `${opening.id} is not a glazed or a plank door`)];
+    }
   } else if (opening.kind === 'window') {
+    if (opening.style !== undefined && opening.style !== 'sash' && opening.style !== 'casement') {
+      return [issue('opening-kind', `${opening.id} is not a sash or a casement`)];
+    }
     if (opening.sill < LIMITS.windowMinSill) return [issue('opening-fit', `${opening.id} sill is too low`)];
     if (opening.width < 0.4 || opening.height < 0.4) return [issue('opening-fit', `${opening.id} is too small`)];
     if (opening.sill + opening.height > wall.height - LIMITS.topGap) {
@@ -115,7 +127,7 @@ function openingIssues(model: HouseholdModel, opening: Opening): BuildingIssue[]
     return [issue('opening-kind', `${opening.id} is not a door or a window`)];
   }
   for (const other of model.openings) {
-    if (other.wallId !== opening.wallId) continue;
+    if (other.id === opening.id || other.wallId !== opening.wallId) continue;
     const gap = LIMITS.openingGap;
     const overlaps = opening.along < other.along + other.width + gap && other.along < opening.along + opening.width + gap;
     if (overlaps) return [issue('opening-overlap', `${opening.id} overlaps ${other.id}`)];
@@ -236,7 +248,7 @@ export function tryAddFurniture(model: HouseholdModel, piece: FurniturePiece): B
   return { ok: true, value: next };
 }
 
-const FLOOR_FINISHES = new Set<FloorFinish>(['oak', 'tile', 'painted']);
+const FLOOR_FINISHES = new Set<FloorFinish>(['oak', 'tile', 'painted', 'brick']);
 
 export function trySetFloor(model: HouseholdModel, roomId: string, finish: FloorFinish): BuildingResult<HouseholdModel> {
   if (!FLOOR_FINISHES.has(finish)) return fail('floor-finish', `${finish} is not a floor finish`);
@@ -260,8 +272,11 @@ function stairPiece(stair: StairRun): FurniturePiece {
 function stairIssues(model: HouseholdModel, stair: StairRun): BuildingIssue[] | undefined {
   if (!stair.id.trim()) return [issue('stair-id', 'A stair needs an id')];
   if (!finitePoint(stair.position) || !finite(stair.rotation)) return [issue('stair-outside', `${stair.id} is not on the floor`)];
-  if (stair.width < 0.7 || stair.width > 1.8 || stair.run < 1.2 || stair.run > 5 || stair.rise < 0.6 || stair.rise > 3.2) {
+  if (stair.width < 0.7 || stair.width > 2.2 || stair.run < 1.2 || stair.run > 5 || stair.rise < 0.6 || stair.rise > 3.2) {
     return [issue('stair-size', `${stair.id} is not a walkable run`)];
+  }
+  if (stair.form !== undefined && stair.form !== 'straight' && stair.form !== 'return') {
+    return [issue('stair-size', `${stair.id} is not a straight run or a return`)];
   }
   if (!Number.isInteger(stair.steps) || stair.steps < 4 || stair.steps > 18) {
     return [issue('stair-size', `${stair.id} needs a whole number of steps`)];
@@ -303,6 +318,9 @@ function roofIssues(roof: RoofSpan): BuildingIssue[] | undefined {
   if (!finite(roof.rise) || roof.rise < 0.45 || roof.rise > 3.2) return [issue('roof-size', `${roof.id} rise must sit between 0.45 and 3.2 m`)];
   if (!finite(roof.eave) || roof.eave < 0.8 || roof.eave > 4.2) return [issue('roof-size', `${roof.id} eave must sit between 0.8 and 4.2 m`)];
   if (roof.covering !== 'shingle' && roof.covering !== 'slate') return [issue('roof-covering', `${roof.id} needs shingle or slate`)];
+  if (roof.form !== undefined && roof.form !== 'gable' && roof.form !== 'shed') {
+    return [issue('roof-covering', `${roof.id} is not a gable or a shed`)];
+  }
   return undefined;
 }
 
@@ -333,8 +351,75 @@ export function trySetRoofCovering(model: HouseholdModel, roofId: string, coveri
   return { ok: true, value: next };
 }
 
+export function tryAddRoom(
+  model: HouseholdModel,
+  room: { id: string; a: Vec2; b: Vec2; height?: number },
+): BuildingResult<HouseholdModel> {
+  const height = room.height ?? 2.4;
+  const x0 = Math.min(room.a.x, room.b.x);
+  const x1 = Math.max(room.a.x, room.b.x);
+  const z0 = Math.min(room.a.z, room.b.z);
+  const z1 = Math.max(room.a.z, room.b.z);
+  const walls: WallSegment[] = [
+    { id: `${room.id}-south`, a: { x: x0, z: z0 }, b: { x: x1, z: z0 }, thickness: 0.22, height },
+    { id: `${room.id}-east`, a: { x: x1, z: z0 }, b: { x: x1, z: z1 }, thickness: 0.22, height },
+    { id: `${room.id}-north`, a: { x: x1, z: z1 }, b: { x: x0, z: z1 }, thickness: 0.22, height },
+    { id: `${room.id}-west`, a: { x: x0, z: z1 }, b: { x: x0, z: z0 }, thickness: 0.22, height },
+  ];
+  let next = model;
+  for (const wall of walls) {
+    const added = tryAddWall(next, wall);
+    if (!added.ok) return added;
+    next = added.value;
+  }
+  return { ok: true, value: next };
+}
+
+export function trySetOpeningStyle(model: HouseholdModel, openingId: string, style: Opening['style']): BuildingResult<HouseholdModel> {
+  const opening = model.openings.find((item) => item.id === openingId);
+  if (!opening) return fail('not-found', `No opening ${openingId}`);
+  const next = cloneModel(model);
+  const target = next.openings.find((item) => item.id === openingId);
+  if (!target) return fail('not-found', `No opening ${openingId}`);
+  target.style = style;
+  const problem = openingIssues(next, target);
+  if (problem) return { ok: false, issues: problem };
+  return { ok: true, value: next };
+}
+
+export function trySetRoofForm(model: HouseholdModel, roofId: string, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
+  if (form !== undefined && form !== 'gable' && form !== 'shed') return fail('roof-covering', 'A roof is a gable or a shed');
+  if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
+  const next = cloneModel(model);
+  const roof = next.roofs.find((item) => item.id === roofId);
+  if (!roof) return fail('not-found', `No roof ${roofId}`);
+  roof.form = form;
+  return { ok: true, value: next };
+}
+
+export function trySetStairForm(model: HouseholdModel, stairId: string, form: StairRun['form']): BuildingResult<HouseholdModel> {
+  const current = model.stairs.find((stair) => stair.id === stairId);
+  if (!current) return fail('not-found', `No stair ${stairId}`);
+  const next = cloneModel(model);
+  next.stairs = next.stairs.filter((stair) => stair.id !== stairId);
+  const stair: StairRun = {
+    ...current,
+    position: { ...current.position },
+    form: form === 'return' ? 'return' : 'straight',
+    run: form === 'return' ? 1.8 : 2.2,
+    width: form === 'return' ? 1.7 : 0.9,
+    steps: 8,
+  };
+  const problem = stairIssues(next, stair);
+  if (problem) return { ok: false, issues: problem };
+  next.stairs.push(stair);
+  return { ok: true, value: next };
+}
+
 export function trySetExterior(model: HouseholdModel, wallId: string, exterior: Exterior): BuildingResult<HouseholdModel> {
-  if (exterior !== 'clapboard' && exterior !== 'stone') return fail('wall-exterior', 'A wall is clapboard or stone');
+  if (exterior !== 'clapboard' && exterior !== 'stone' && exterior !== 'timber' && exterior !== 'brick') {
+    return fail('wall-exterior', 'A wall is clapboard, stone, timber, or brick');
+  }
   if (!model.walls.some((wall) => wall.id === wallId)) return fail('not-found', `No wall ${wallId}`);
   const next = cloneModel(model);
   const wall = next.walls.find((item) => item.id === wallId);

@@ -5,14 +5,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 export const BUILDING_ASSET_FILES = {
   house: 'ellison-house.glb',
   stoneHouse: 'masonry-house.glb',
+  timberHouse: 'timber-house.glb',
+  brickHouse: 'brick-row.glb',
   wall: 'wall.glb',
   roof: 'roof.glb',
+  shed: 'roof-shed.glb',
   door: 'door.glb',
+  plankDoor: 'door-plank.glb',
   window: 'window.glb',
+  casement: 'window-casement.glb',
   floor: 'floor-oak.glb',
   tile: 'floor-tile.glb',
   painted: 'floor-painted.glb',
+  brickFloor: 'floor-brick.glb',
   stair: 'stair.glb',
+  returnStair: 'stair-return.glb',
   bed: 'bed.glb',
   pantry: 'pantry.glb',
   seat: 'seat.glb',
@@ -23,14 +30,21 @@ export const BUILDING_ASSET_FILES = {
 export interface BuildingAssets {
   house: THREE.Group;
   stoneHouse: THREE.Group;
+  timberHouse: THREE.Group;
+  brickHouse: THREE.Group;
   wall: THREE.Object3D;
   roof: THREE.Object3D;
+  shed: THREE.Object3D;
   door: THREE.Object3D;
+  plankDoor: THREE.Object3D;
   window: THREE.Object3D;
+  casement: THREE.Object3D;
   floor: THREE.Object3D;
   tile: THREE.Object3D;
   painted: THREE.Object3D;
+  brickFloor: THREE.Object3D;
   stair: THREE.Object3D;
+  returnStair: THREE.Object3D;
   bed: THREE.Object3D;
   pantry: THREE.Object3D;
   seat: THREE.Object3D;
@@ -46,6 +60,8 @@ export const KIT_DOOR = { width: 1, height: 2.05 };
 export const KIT_WINDOW = { width: 1, height: 1 };
 /** Straight run centered on the origin. Local +X climbs. */
 export const KIT_STAIR = { run: 2.2, rise: 1.6, width: 0.9 };
+/** Return stair: a short flight, a landing, and a flight turned to local +Z. */
+export const KIT_RETURN = { run: 1.8, rise: 1.6, width: 1.7 };
 /** Floor kits are 0.5 m squares centered on the origin. */
 export const FLOOR_MODULE = 0.5;
 /** Gable kit along +X. Eaves sit at local y=0. Depth is centered on Z. */
@@ -89,22 +105,75 @@ export async function loadBuildingAssets(
   files: Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>,
 ): Promise<BuildingAssets> {
   const loader = new GLTFLoader();
-  const [house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table, person] = await Promise.all([
+  const [
+    house,
+    stoneHouse,
+    timberHouse,
+    brickHouse,
+    wall,
+    roof,
+    shed,
+    door,
+    plankDoor,
+    window,
+    casement,
+    floor,
+    tile,
+    painted,
+    brickFloor,
+    stair,
+    returnStair,
+    bed,
+    pantry,
+    seat,
+    table,
+    person,
+  ] = await Promise.all([
     parseAsset(loader, files.house, 'house'),
     parseAsset(loader, files.stoneHouse, 'stone-house'),
+    parseAsset(loader, files.timberHouse, 'timber-house'),
+    parseAsset(loader, files.brickHouse, 'brick-house'),
     parseAsset(loader, files.wall, 'wall'),
     parseAsset(loader, files.roof, 'roof'),
+    parseAsset(loader, files.shed, 'shed'),
     parseAsset(loader, files.door, 'door'),
+    parseAsset(loader, files.plankDoor, 'plank-door'),
     parseAsset(loader, files.window, 'window'),
+    parseAsset(loader, files.casement, 'casement'),
     parseAsset(loader, files.floor, 'floor'),
     parseAsset(loader, files.tile, 'tile'),
     parseAsset(loader, files.painted, 'painted'),
+    parseAsset(loader, files.brickFloor, 'brick-floor'),
     parseAsset(loader, files.stair, 'stair'),
+    parseAsset(loader, files.returnStair, 'return-stair'),
     parseAsset(loader, files.bed, 'bed'),
     parseAsset(loader, files.pantry, 'pantry'),
     parseAsset(loader, files.seat, 'seat'),
     parseAsset(loader, files.table, 'table'),
     parseAsset(loader, files.person, 'person'),
   ]);
-  return { house, stoneHouse, wall, roof, door, window, floor, tile, painted, stair, bed, pantry, seat, table, person };
+  return {
+    house,
+    stoneHouse,
+    timberHouse,
+    brickHouse,
+    wall,
+    roof,
+    shed,
+    door,
+    plankDoor,
+    window,
+    casement,
+    floor,
+    tile,
+    painted,
+    brickFloor,
+    stair,
+    returnStair,
+    bed,
+    pantry,
+    seat,
+    table,
+    person,
+  };
 }
