@@ -40,6 +40,14 @@ describe("Blender art path", () => {
       "orchard-house",
       "cinder-green",
       "cinder-street",
+      "harbor",
+      "bakery",
+      "ferry",
+      "dye-works",
+      "orchard-rows",
+      "kiln-market",
+      "ellison-stall",
+      "press",
     ]));
     expect(cityNodes.some((node) => node.extras?.hearth_kind === "ground")).toBe(true);
     expect(cityNodes.some((node) => node.extras?.hearth_kind === "door" && node.extras?.hearth_structure === "ash-house")).toBe(true);
