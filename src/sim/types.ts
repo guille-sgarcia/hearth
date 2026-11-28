@@ -8,7 +8,7 @@ export type NeedId = "hunger" | "energy" | "social" | "purpose";
 
 export type HairStyle = "crop" | "bob" | "waves" | "tie";
 export type FaceShape = "round" | "soft" | "angular";
-export type Clothes = "tee" | "collar" | "wrap";
+export type Clothes = "tee" | "collar" | "wrap" | "tunic";
 export type Build = "slight" | "steady" | "broad";
 export type Height = "short" | "average" | "tall";
 export type Sex = "female" | "male";

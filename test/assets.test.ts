@@ -24,7 +24,7 @@ describe("Blender art path", () => {
     expect(person.asset?.generator ?? "").toMatch(/Blender/i);
     expect(city.asset?.generator ?? "").toMatch(/Blender/i);
     const personNames = (person.nodes ?? []).map((node) => node.name);
-    expect(personNames).toEqual(expect.arrayContaining(["leg_l", "head", "hair_bob", "face_soft", "clothes_wrap", "eye_l"]));
+    expect(personNames).toEqual(expect.arrayContaining(["leg_l", "head", "hair_bob", "face_soft", "clothes_wrap", "clothes_tee", "clothes_collar", "clothes_tunic", "clothes_wrap_skirt", "clothes_tee_pant_l", "eye_l"]));
     expect(person.nodes?.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
     expect(personNames.some((name) => name?.startsWith("placeholder_"))).toBe(false);
 

@@ -222,7 +222,7 @@ function lookGroups(): string {
     row("Mouth", choice("mouth", [["small", "Small"], ["soft", "Soft"], ["full", "Full"]])),
     row("Hair", choice("hair", [["bob", "Bob"], ["crop", "Long"], ["waves", "Waves"], ["tie", "Bun"]])),
     row("Hair color", swatch("hairColor", ["#1c1a1a", "#3a2a24", "#6b3a28", "#d8a15a", "#efe6d6"])),
-    row("Clothes", choice("clothes", [["tee", "Tee"], ["collar", "Collar"], ["wrap", "Wrap"]])),
+    row("Clothes", choice("clothes", [["tee", "Tee"], ["collar", "Collar"], ["wrap", "Wrap"], ["tunic", "Tunic"]])),
     row("Top", swatch("top", ["#c4533a", "#2c3e6b", "#2f6f6a", "#241910", "#f4f1ec"])),
   ].join("");
 }
