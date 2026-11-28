@@ -315,6 +315,22 @@ export function cloneField(f: Field): Field {
   return { ...f, data: new Float32Array(f.data) };
 }
 
+/** Copy the slab of a field between two heights. Cells outside it are dropped. */
+export function sliceField(f: Field, yMin: number, yMax: number): Field {
+  const j0 = Math.max(0, Math.floor((yMin - f.oy) / f.cell));
+  const j1 = Math.min(f.ny - 1, Math.ceil((yMax - f.oy) / f.cell));
+  const ny = j1 - j0 + 1;
+  const data = new Float32Array(f.nx * ny * f.nz);
+  const row = f.nx;
+  for (let k = 0; k < f.nz; k++) {
+    for (let j = 0; j < ny; j++) {
+      const from = (j + j0) * row + k * row * f.ny;
+      data.set(f.data.subarray(from, from + row), j * row + k * row * ny);
+    }
+  }
+  return { ...f, ny, oy: f.oy + j0 * f.cell, data };
+}
+
 export function sample(f: Field, x: number, y: number, z: number): number {
   const { nx, ny, nz, cell, data } = f;
   const gx = Math.min(Math.max((x - f.ox) / cell, 0), nx - 1.001);

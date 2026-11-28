@@ -106,7 +106,7 @@ async function bootGame(): Promise<void> {
     const player = world.agents.find((agent) => agent.role === "player");
     if (open && player) {
       roaming = { yaw: view.camera.yaw, pitch: view.camera.pitch, distance: view.camera.targetDistance };
-      view.camera.yaw = -player.yaw + 0.25;
+      view.camera.yaw = player.yaw + 0.25;
       view.camera.pitch = 0.1;
       view.camera.targetDistance = 3.1;
     } else if (!open) {

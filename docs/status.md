@@ -2,6 +2,29 @@
 
 Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open.
 
+## People, 28 Nov 2026
+
+People are no longer one Blender model with parts switched on and off. Each person is sculpted in the browser from their appearance, in `src/view/figure`. `public/models/person.glb` and `public/models/parts/` are still in the tree from the merged character branches, but the game does not load them.
+
+Verified in this workspace:
+
+- `npx vitest run`: 46 tests passed across 13 files. The figure tests cover a closed, outward-facing sphere from the mesher; a body that stands on the ground at human height; sliders moving the waist, hips, height, shoulders, heel lift, and eye spacing; arm and leg points weighted to their own bones; every top, bottom, shoe, and hairstyle producing a mesh; and a seeded stranger being repeatable. The save tests cover a slider look surviving a save and an older word-based look loading as sliders.
+- `npm run test:economy` (13) and `npm run test:building` (23) passed. `npx tsc --noEmit` and `npx vite build` succeeded.
+- Headless Chrome with software WebGL loaded the game and `studio.html`. In the opening frame Mira stands in a cropped red V-neck over a white collar, jeans, and sneakers, and Adele sits on the bed in a white shirt and a check skirt, both facing the camera. Holding D walked Mira to the right, facing right, with the knees bending and the arms swinging. In the Look panel, choosing a dress, a ponytail, and a larger eye size rebuilt Mira, Shuffle replaced her with a different person, and Save stored the new look.
+- One figure is 190,000 to 210,000 triangles and took 0.7 to 1.0 s to build under Node on this machine. Four are built before the first frame.
+
+Open:
+
+- No frame rate was measured on real graphics hardware. The software renderer here reported 0 to 1 fps for the whole scene, which says nothing about a GPU.
+- Faces are smooth sculpted forms with painted lips, blush, brows, and a lash line. There is no skin texture, no expression, and the mouth does not move when someone talks.
+- Hair is solid and moves with the head. Cloth does not swing; a skirt follows the hips and thighs.
+- Clothes are cut from the standing body. Deep bends, such as sitting in a skirt, stretch them.
+- Changing any slider rebuilds the whole figure, which takes most of a second.
+- The portrait in the HUD is still the flat drawing, not a view of the sculpted head.
+- The Look panel edits only the person you control.
+
+The sections below are from 10 Nov 2026 and describe the people as they were then.
+
 ## Verified
 
 - `npx vitest run`: 21 tests passed. They cover the clock, the Ash-to-Cinder-Green path, door and wall cells, chunk streaming at a tight radius, hunger choosing food, night choosing sleep, morning work, low affinity using a seat, high affinity seeking a person, talk refusal and acceptance, the player not being autopiloted, a conversation raising affinity, save/load round-trip, a rejected schema version, look choices surviving a save, and determinism for a fixed seed.

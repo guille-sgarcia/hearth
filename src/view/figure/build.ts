@@ -88,7 +88,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   eye.position.set(side * head.eye.x, head.eye.y, head.eye.z);
   eye.rotation.y = side * 0.05;
 
-  const white = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), new THREE.MeshStandardMaterial({ color: "#f3efe9", roughness: 0.22 }));
+  const white = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), new THREE.MeshStandardMaterial({ color: "#f3efe9", roughness: 0.22, emissive: "#f3efe9", emissiveIntensity: 0.12 }));
   eye.add(white);
 
   const irisGeo = new THREE.SphereGeometry(r * 1.012, 32, 8, 0, Math.PI * 2, 0, 0.6);
@@ -146,9 +146,8 @@ export function buildFigure(look: Appearance): Figure {
 
   // Body. The neck stops where the head's own neck takes over.
   const field = buildField(plan.min, plan.max, BODY_CELL, plan.ops);
-  const neckTop = plan.marks.headPivot[1] - 0.006;
   const outfit = buildOutfit(look, plan, field);
-  const surface = trimSurface(meshField(field), (x, y, z) => y < neckTop && !outfit.covered(x, y, z));
+  const surface = trimSurface(meshField(field), (x, y, z) => !outfit.covered(x, y, z));
   const geometry = toGeometry(surface, (_x, _y, _z, out) => out.copy(skin), plan);
   owned.push(geometry);
   const body = new THREE.SkinnedMesh(geometry, material);
@@ -199,7 +198,7 @@ export function buildFigure(look: Appearance): Figure {
   const palette = {
     skin,
     lip: new THREE.Color(look.lipColor).lerp(skin, 0.25 * (1 - look.lipTint)),
-    hair: new THREE.Color(look.hairColor).multiplyScalar(0.8),
+    hair: new THREE.Color(look.hairColor).lerp(new THREE.Color("#2a1a12"), 0.45).multiplyScalar(0.75),
     blush: new THREE.Color("#e2606a").lerp(skin, 0.35),
     shade: skin.clone().multiplyScalar(0.36),
     lash: new THREE.Color("#1a100c"),
@@ -213,6 +212,15 @@ export function buildFigure(look: Appearance): Figure {
   face.castShadow = true;
   face.receiveShadow = true;
   head.add(face);
+  const lashMaterial = new THREE.MeshStandardMaterial({ color: "#140c0a", roughness: 0.6 });
+  owned.push(lashMaterial);
+  const lashWeight = 0.00055 + 0.0007 * look.liner + (plan.marks.feminine ? 0.00025 : 0);
+  for (const line of sculpt.lashes) {
+    const curve = new THREE.CatmullRomCurve3(line.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+    const lashGeometry = new THREE.TubeGeometry(curve, 28, lashWeight, 5, false);
+    owned.push(lashGeometry);
+    head.add(new THREE.Mesh(lashGeometry, lashMaterial));
+  }
   const lids: THREE.Object3D[] = [];
   for (const side of [1, -1] as const) {
     const { eye, lid } = buildEye(look, headPlan, side, skin, owned);

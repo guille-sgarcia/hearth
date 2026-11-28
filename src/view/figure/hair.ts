@@ -18,7 +18,7 @@ export type HairPlan = {
   part: number;
 };
 
-export const HAIR_CELL = 0.004;
+export const HAIR_CELL = 0.005;
 
 function inflate(shape: Shape, by: number): Shape {
   return {
@@ -43,9 +43,9 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const faceWindow = (top: number, wide = 0.064): Shape => ellipsoid([0, top - 0.088, 0.082], [wide, 0.088, 0.066]);
   // Below the nape nothing grows.
   const nape = (drop = 0): Shape => region((_x, y, z) => y - 0.064 + drop - 0.36 * z);
-  const earGap = (s: 1 | -1): Shape => ellipsoid([s * 0.086, 0.086, 0.0], [0.03, 0.034, 0.026]);
+  const earGap = (s: 1 | -1): Shape => ellipsoid([s * 0.086, 0.08, -0.002], [0.03, 0.027, 0.021]);
 
-  let strands = 44;
+  let strands = 36;
   let wave = 0;
   let part = 0;
   let low = 0.02;
@@ -59,9 +59,9 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
     cut(earGap(-1), 0.004);
     strands = 0;
   } else if (style === "crop") {
-    cap(0.009);
-    add(ellipsoid([0, 0.208, 0.004], [0.062, 0.03, 0.078]), 0.02);
-    add(ellipsoid([0.004, 0.2, 0.062], [0.05, 0.026, 0.03], [0.5, 0, 0]), 0.016);
+    cap(0.011);
+    add(ellipsoid([0, 0.206, 0.0], [0.066, 0.032, 0.082]), 0.024);
+    add(ellipsoid([0.004, 0.196, 0.06], [0.052, 0.024, 0.03], [0.5, 0, 0]), 0.018);
     cut(faceWindow(0.168, 0.061));
     cut(nape(), 0.008);
     cut(earGap(1));

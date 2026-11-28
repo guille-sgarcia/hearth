@@ -1,7 +1,7 @@
 import type { Appearance, ShoeStyle } from "../../sim/appearance";
 import { BONE, REST_ARM_ANGLE, skinWeights, type BodyPlan } from "./body";
 import {
-  applyOp, box, cloneField, cone, ellipsoid, loft, mapField, meshField, smax, sphere, stretch,
+  applyOp, box, cone, ellipsoid, loft, mapField, meshField, sliceField, smax, sphere, stretch,
   type Field, type Shape, type Surface, type V3,
 } from "./field";
 
@@ -90,9 +90,11 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     thick: (x: number, y: number, z: number) => number,
     outline: (x: number, y: number, z: number) => number,
     extras: { shape: Shape; k: number; inside?: boolean }[] = [],
+    span: [low: number, high: number] = [-1, 9],
     hem = 0.004,
   ): Field => {
-    const f = cloneField(body);
+    // Only the slab of the body the garment covers is worked on.
+    const f = sliceField(body, span[0] - 0.04, span[1] + 0.04);
     mapField(f, (d, x, y, z) => d - thick(x, y, z), 0.08);
     for (const extra of extras) if (extra.inside) applyOp(f, { shape: extra.shape, mode: "add", k: extra.k });
     mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), hem), 0.05);
@@ -167,7 +169,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       }
       return t;
     };
-    const field = cutCloth(thick, outline, spec.extras);
+    const field = cutCloth(thick, outline, spec.extras, [spec.hem, sy + 0.14]);
     const ribbed = shade(spec.color, 0.86);
     garments.push({
       name: spec.name,
@@ -248,15 +250,15 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
   const makeSkirt = (name: string, top: number, hem: number, flare: number, color: RGB, paint?: GarmentMesh["color"]): void => {
     const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.012, m.thighRadius * 1.06 + 0.036);
     const bell = loft([
-      { y: hem - 0.02, rx: (m.hipHalf + 0.014) * flare, rz: deep * flare * 1.04, cz: -0.006 },
-      { y: hem + 0.05, rx: (m.hipHalf + 0.014) * (1 + (flare - 1) * 0.8), rz: deep * (1 + (flare - 1) * 0.8), cz: -0.006 },
-      { y: m.hipY - 0.05, rx: m.hipHalf + 0.014, rz: deep, cz: -0.008 },
+      { y: hem - 0.02, rx: (m.seatHalf + 0.014) * flare, rz: deep * flare * 1.04, cz: -0.006 },
+      { y: hem + 0.05, rx: (m.seatHalf + 0.014) * (1 + (flare - 1) * 0.8), rz: deep * (1 + (flare - 1) * 0.8), cz: -0.006 },
+      { y: m.hipY - 0.05, rx: m.seatHalf + 0.014, rz: deep, cz: -0.008 },
       { y: m.hipY + 0.03, rx: m.hipHalf + 0.006, rz: m.hipHalf * 0.6, cz: -0.006 },
       { y: top + 0.03, rx: m.waistHalf, rz: m.waistHalf * 0.6, cz: 0 },
     ]);
     const outline = (x: number, y: number): number => Math.max(y - top, hem - y, noHands(x));
     // Only the trunk is pushed out; the legs stay bare under the skirt.
-    const f = cloneField(body);
+    const f = sliceField(body, hem - 0.06, top + 0.06);
     mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.0055 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
     mapField(f, (d, x, y) => smax(d, outline(x, y), 0.004), 0.06);
@@ -266,7 +268,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
 
   const makeLegs = (name: string, hem: number, thick: (y: number) => number, color: GarmentMesh["color"], roughness: number): void => {
     const outline = (x: number, y: number): number => Math.max(y - waistTop, hem - y, noHands(x));
-    const field = cutCloth((_x, y) => thick(y), outline);
+    const field = cutCloth((_x, y) => thick(y), outline, [], [hem, waistTop]);
     garments.push({ name, surface: meshField(field), roughness, color });
     covers.push(outline);
   };
@@ -275,9 +277,9 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     const hem = m.knee[1] + 0.07;
     const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.01, m.thighRadius * 1.06 + 0.034);
     const bell = loft([
-      { y: hem - 0.02, rx: (m.hipHalf + 0.012) * 0.98, rz: deep * 0.98, cz: -0.006 },
-      { y: m.hipY - 0.1, rx: m.hipHalf + 0.014, rz: deep * 1.02, cz: -0.008 },
-      { y: m.hipY - 0.04, rx: m.hipHalf + 0.012, rz: deep, cz: -0.006 },
+      { y: hem - 0.02, rx: (m.seatHalf + 0.012) * 0.98, rz: deep * 0.98, cz: -0.006 },
+      { y: m.hipY - 0.1, rx: m.seatHalf + 0.014, rz: deep * 1.02, cz: -0.008 },
+      { y: m.hipY - 0.04, rx: m.seatHalf + 0.012, rz: deep, cz: -0.006 },
       { y: m.hipY + 0.04, rx: m.hipHalf + 0.004, rz: m.hipHalf * 0.6, cz: -0.006 },
     ]);
     const outline = (x: number, y: number, z: number): number => {
@@ -285,7 +287,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       if (y < m.hipY + 0.05) d = Math.max(d, noHands(x));
       return d;
     };
-    const f = cloneField(body);
+    const f = sliceField(body, hem - 0.06, sy + 0.12);
     mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.0075 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
     mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), 0.004), 0.06);
@@ -369,7 +371,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     if (shoe === "sneakers") {
       const cuff = m.ankle[1] + 0.022;
       const outline = (x: number, y: number): number => Math.max(y - cuff, footZone(x));
-      const field = cutCloth(() => 0.011, outline, both((s) => slab(s, lift + 0.012, 0.003), 0.008));
+      const field = cutCloth(() => 0.011, outline, both((s) => slab(s, lift + 0.012, 0.003), 0.008), [0, cuff]);
       garments.push({
         name: "sneakers", surface: meshField(field), roughness: 0.7, weights: rigid(BONE.footL, BONE.footR),
         color: (_x, y, z, out) => {
@@ -384,7 +386,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       const cuff = m.knee[1] - 0.16;
       const outline = (x: number, y: number): number => Math.max(y - cuff, footZone(x));
       const heelBlock = (s: 1 | -1): Shape => box(at([m.heel[0], lift * 0.5, m.heel[2] - 0.006], s), [0.03, lift * 0.5 + 0.004, 0.03], 0.008);
-      const field = cutCloth((_x, y) => 0.008 + 0.006 * step(m.ankle[1] + 0.03, cuff, y), outline, [...both((s) => slab(s, 0.012, 0.002), 0.006), ...both(heelBlock, 0.004)]);
+      const field = cutCloth((_x, y) => 0.008 + 0.006 * step(m.ankle[1] + 0.03, cuff, y), outline, [...both((s) => slab(s, 0.012, 0.002), 0.006), ...both(heelBlock, 0.004)], [0, cuff]);
       garments.push({
         name: "boots", surface: meshField(field), roughness: 0.5,
         weights: (x, y, z, bones, weights) => {
@@ -409,7 +411,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
             ...both((s) => stretch(sphere(at([m.toe[0], 0.012, m.toe[2] - 0.02], s), 0.03), at([m.toe[0], 0.012, m.toe[2] - 0.02], s), [1.2, 0.4, 1.6]), 0.006),
           ]
         : both((s) => slab(s, lift + 0.006, 0), 0.006);
-      const field = cutCloth(() => 0.0065, outline, extras);
+      const field = cutCloth(() => 0.0065, outline, extras, [0, m.ankle[1] + 0.02]);
       garments.push({ name: shoe, surface: meshField(field), roughness: 0.42, weights: rigid(BONE.footL, BONE.footR), color: (_x, y, _z, out) => put(out, y < 0.006 ? sole : shoes) });
       covers.push((x, y, z) => Math.max(outline(x, y, z), y - (m.ankle[1] - 0.012)));
     }
