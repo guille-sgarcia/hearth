@@ -67,12 +67,12 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const chinDrop = chin * 0.8;
   const cranium = ellipsoid([0, 0.13, -0.014], [fem ? 0.0722 : 0.0768, 0.092, 0.093]);
   const column = loft([
-    { y: 0.022 - chinDrop, rx: (fem ? 0.0225 : 0.028) * jawWide, rz: 0.0255, cz: 0.036 + chin * 0.5 },
-    { y: 0.04, rx: (fem ? 0.0375 : 0.045) * jawWide, rz: 0.052, cz: 0.018 },
+    { y: 0.022 - chinDrop, rx: (fem ? 0.0225 : 0.026) * jawWide, rz: 0.0255, cz: 0.036 + chin * 0.5 },
+    { y: 0.04, rx: (fem ? 0.0375 : 0.043) * jawWide, rz: 0.052, cz: 0.018 },
     { y: 0.06, rx: (fem ? 0.0505 : 0.056) * (0.6 + 0.4 * jawWide), rz: 0.066, cz: 0.006 },
     { y: 0.088, rx: fem ? 0.0625 : 0.066, rz: 0.077, cz: -0.006 },
     { y: 0.125, rx: fem ? 0.0695 : 0.073, rz: 0.087, cz: -0.013 },
-    { y: 0.165, rx: fem ? 0.0675 : 0.071, rz: 0.086, cz: -0.014 },
+    { y: 0.165, rx: fem ? 0.0675 : 0.069, rz: 0.086, cz: -0.014 },
     { y: 0.198, rx: 0.052, rz: 0.068, cz: -0.014 },
     { y: 0.216, rx: 0.026, rz: 0.034, cz: -0.014 },
   ]);

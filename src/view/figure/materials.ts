@@ -12,8 +12,9 @@ export type Weave = "plain" | "knit" | "denim" | "fine";
 export type Sway = {
   /**
    * Offsets of the pendulum weights, in the mesh's own units, set every frame.
-   * Hair: six, as bend and tip for the left, right, and back locks.
-   * Cloth: four, the hem at the front, back, left, and right.
+   * Hair: sixteen, a bend and a tip for each of eight locks round the head.
+   * Cloth: five. A swing for the hem's front, back, left, and right, then one holding
+   * the forward leg's angle, the rear leg's angle, and the height of the hips.
    */
   offsets: THREE.Vector3[];
   kind: "hair" | "cloth";
@@ -146,26 +147,44 @@ const SKIN_GLSL = `
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.42, 0.3), spot * on * where * 0.75);
     }`;
 
-// Each lock bends along a curve through its two weights; a point takes from the locks nearest it.
+// Eight locks hang round the head. Each bends along a curve through its two
+// weights; a point takes from the locks nearest it, and neighbouring strands
+// within a lock move by slightly different amounts.
 const HAIR_SWAY = `
       float hang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
-      float back = smoothstep(0.025, -0.05, position.z);
-      float left = smoothstep(-0.015, 0.05, position.x) * (1.0 - back * 0.55);
-      float right = smoothstep(0.015, -0.05, position.x) * (1.0 - back * 0.55);
-      float total = back + left + right + 0.0001;
-      vec3 bend = (uSway[0] * left + uSway[2] * right + uSway[4] * back) / total;
-      vec3 tip = (uSway[1] * left + uSway[3] * right + uSway[5] * back) / total;
-      transformed += bend * (2.0 * hang * (1.0 - hang)) + tip * (hang * hang);`;
+      float around = atan(position.x, position.z + 0.01);
+      vec3 bend = vec3(0.0);
+      vec3 tip = vec3(0.0);
+      float total = 0.0001;
+      for (int i = 0; i < 8; i++) {
+        float near = pow(max(0.0, cos(around - float(i) * 0.7853982)), 8.0);
+        bend += uSway[i * 2] * near;
+        tip += uSway[i * 2 + 1] * near;
+        total += near;
+      }
+      float strand = 1.0 + 0.3 * sin(around * 41.0 + position.y * 9.0);
+      transformed += (bend * (2.0 * hang * (1.0 - hang)) + tip * (hang * hang)) / total * strand;`;
 
-// A hem moves most where it is freest; each side follows its own weight.
+// A hem has four sides that swing, and the whole skirt turns about the hips with
+// the legs under it: the front with the thigh that is further forward, the back
+// with the one further back. Sitting, both agree, and the skirt lies along the lap.
+const CLOTH_TURN = `
+      float hemHang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
+      float hemAngle = mix(uSway[4].y, uSway[4].x, smoothstep(-0.07, 0.04, position.z)) * smoothstep(0.02, 0.3, hemHang);
+      float hemC = cos(hemAngle);
+      float hemS = sin(hemAngle);
+      objectNormal = vec3(objectNormal.x, objectNormal.y * hemC - objectNormal.z * hemS, objectNormal.y * hemS + objectNormal.z * hemC);`;
+
 const CLOTH_SWAY = `
-      float hang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
-      float front = smoothstep(-0.01, 0.09, position.z);
-      float back = smoothstep(0.01, -0.09, position.z);
-      float left = smoothstep(-0.01, 0.11, position.x);
-      float right = smoothstep(0.01, -0.11, position.x);
+      float front = smoothstep(-0.02, 0.07, position.z);
+      float back = smoothstep(0.02, -0.07, position.z);
+      float left = smoothstep(0.0, 0.12, position.x);
+      float right = smoothstep(0.0, -0.12, position.x);
       float total = front + back + left + right + 0.0001;
-      transformed += (uSway[0] * front + uSway[1] * back + uSway[2] * left + uSway[3] * right) / total * (hang * hang) * 0.7;`;
+      transformed += (uSway[0] * front + uSway[1] * back + uSway[2] * left + uSway[3] * right) / total * (hemHang * hemHang) * 0.7;
+      vec2 hemArm = vec2(transformed.y - uSway[4].z, transformed.z);
+      transformed.y = uSway[4].z + hemArm.x * hemC - hemArm.y * hemS;
+      transformed.z = hemArm.x * hemS + hemArm.y * hemC;`;
 
 type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null };
 
@@ -206,6 +225,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       ${options.face ? "vFaceUv = faceUv;\n      vFaceMask = faceMask;" : ""}
       ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
     );
+    if (sway?.kind === "cloth") vertex = vertex.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${CLOTH_TURN}`);
     shader.vertexShader = vertex;
     if (!draws) return;
     let fragment = shader.fragmentShader.replace(

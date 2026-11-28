@@ -167,7 +167,15 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
 
   // The upper lid is a dome over the ball, shown only mid-blink.
   const lidGeometry = new THREE.SphereGeometry(r * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ color: skin, roughness: 0.58 }));
+  // The closed lid carries the lash line along its edge.
+  const lidAt = lidGeometry.getAttribute("position");
+  const lidTones = new Float32Array(lidAt.count * 3);
+  for (let i = 0; i < lidAt.count; i++) {
+    const edge = lidAt.getY(i) < r * 0.1 && lidAt.getZ(i) > 0;
+    lidTones.set(edge ? [0.02, 0.014, 0.012] : [skin.r, skin.g, skin.b], i * 3);
+  }
+  lidGeometry.setAttribute("color", new THREE.BufferAttribute(lidTones, 3));
+  const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }));
   lid.position.copy(eye.position);
   lid.rotation.x = -0.35;
   lid.visible = false;
@@ -194,6 +202,7 @@ export function buildFigure(look: Appearance): Figure {
   owned.push(material);
   const swing: Figure["swing"] = { hair: null, cloth: null, headScale: 1 };
   const hairBends: { bend: THREE.Vector3; mid: THREE.Vector3; tip: THREE.Vector3 }[] = [];
+  const hems: THREE.Vector3[] = [];
 
   const skinDeep = skin.clone().multiply(new THREE.Color(0.5, 0.3, 0.27));
   const skinShade = (fields: Field[], reach: number): Shade => ({ fields, reach, into: skinDeep, depth: 0.85 });
@@ -239,7 +248,9 @@ export function buildFigure(look: Appearance): Figure {
         makeChain(new THREE.Vector3(dx * reach * 0.8, top, dz * reach * 0.7), [new THREE.Vector3(dx * reach, drop, dz * reach * 0.8)], inward(dx, dz)),
       );
       swing.cloth = new Swing(chains);
-      hemSway = { kind: "cloth", offsets: chains.map((chain) => chain.offsets[0]), from, length };
+      const legs = new THREE.Vector3(0, 0, plan.joints[BONE.legL][1]);
+      hems.push(legs);
+      hemSway = { kind: "cloth", offsets: [...chains.map((chain) => chain.offsets[0]), legs], from, length };
     }
     const cloth = new THREE.SkinnedMesh(clothGeometry, clothMaterial(WEAVES[garment.name] ?? "plain", garment.roughness, detail, hemSway));
     owned.push(clothGeometry, cloth.material);
@@ -382,7 +393,7 @@ export function buildFigure(look: Appearance): Figure {
       const band = Math.exp(-((y - 0.178) ** 2) / (2 * 0.016 * 0.016));
       out.lerp(light, band * (0.35 + 0.3 * ridge));
     }, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: 0.75 });
-    // Three locks, left, right, and back, each a chain of two weights from the crown.
+    // Eight locks round the head, each a chain of two weights, no two quite alike.
     const from = 0.105;
     const length = Math.max(0.05, from - hairPlan.min[1] - 0.012);
     const keepOut = (dx: number, dz: number) => (offset: THREE.Vector3) => {
@@ -391,12 +402,13 @@ export function buildFigure(look: Appearance): Figure {
       if (into > 0.008) offset.addScaledVector(new THREE.Vector3(dx, 0, dz), into - 0.008);
       offset.y = Math.max(-0.004, Math.min(length * 0.5, offset.y));
     };
-    const locks: [number, number][] = [[1, 0], [-1, 0], [0, -1]];
-    const chains = locks.map(([dx, dz]) =>
+    const locks: [number, number][] = Array.from({ length: 8 }, (_, i) => [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)]);
+    const chains = locks.map(([dx, dz], i) =>
       makeChain(
         new THREE.Vector3(dx * 0.07, from, dz * 0.08 - 0.01),
         [new THREE.Vector3(dx * 0.08, from - length * 0.5, dz * 0.09 - 0.01), new THREE.Vector3(dx * 0.08, from - length, dz * 0.09 - 0.01)],
         keepOut(dx, dz),
+        0.78 + 0.5 * Math.abs(Math.sin(i * 2.4 + 0.7)),
       ),
     );
     swing.hair = new Swing(chains);
@@ -497,6 +509,13 @@ export function buildFigure(look: Appearance): Figure {
     settle: () => {
       // A curve through the middle weight and the tip: solve for the control point.
       for (const { bend, mid, tip } of hairBends) bend.copy(mid).multiplyScalar(2).addScaledVector(tip, -0.5);
+      // A skirt turns with the legs under it: the front with the thigh further forward
+      // (the more negative turn), the back with the one further back.
+      const left = bones[BONE.legL].rotation.x, right = bones[BONE.legR].rotation.x;
+      for (const legs of hems) {
+        legs.x = Math.min(left, right, 0);
+        legs.y = Math.max(left, right);
+      }
     },
     express: (move, amount) => {
       face.morphTargetInfluences![FACE_MOVES.indexOf(move)] = amount;
