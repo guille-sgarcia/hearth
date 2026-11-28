@@ -24,6 +24,7 @@ export {
 export { findRoomRoute, findRoute, finishRoute, pointAlong, routeFor } from './pathing.ts';
 export { OUTSIDE, roomsAt, segmentHitsWall } from './rooms.ts';
 export { LANE_MORNING, LANE_WALLS, laneActions, laneCity, laneResidents, laneWorkBlock } from './lane.ts';
+export { dayActions, dayPeople, formatDay, runDay } from './day.ts';
 export { personalityFromTraits, resolvePersonality, resolveWalkSpeed } from './personality.ts';
 export { canonicalMind, parseMind, serializeMind } from './schema.ts';
 export { activeWindow } from './schedule.ts';
@@ -78,3 +79,4 @@ export type {
 } from './types.ts';
 
 export type { LaneResident } from './lane.ts';
+export type { DayLeg, DayPerson } from './day.ts';
