@@ -1,6 +1,6 @@
 import {
   BODY_SLIDERS, BOTTOM_STYLES, CLOTH_COLORS, EYE_COLORS, FACE_SLIDERS, HAIR_COLORS, HAIR_STYLES, LIP_COLORS,
-  MAKEUP_SLIDERS, SHOE_STYLES, SKIN_TONES, SLIDER_LABELS, TOP_STYLES, randomAppearance,
+  BELTS, EARRINGS, MAKEUP_SLIDERS, NECKLACES, PRINTS, SHOE_STYLES, SKIN_TONES, SLIDER_LABELS, TOP_STYLES, randomAppearance,
   type Appearance, type Slider,
 } from "../sim/appearance";
 
@@ -22,6 +22,9 @@ const NAMES: Record<string, string> = {
   long: "Long", waves: "Waves", bob: "Bob", pony: "Ponytail", tie: "Bun", curls: "Curls", crop: "Crop", sidepart: "Side part", buzz: "Buzz", bald: "Bald",
   tee: "Tee", tank: "Tank", sweater: "Sweater", croptop: "Cropped V-neck", cardigan: "Cardigan", collar: "Shirt", hoodie: "Hoodie", dress: "Dress",
   jeans: "Jeans", trousers: "Trousers", leggings: "Leggings", shorts: "Shorts", mini: "Mini skirt", skirt: "Check skirt",
+  none: "None", stripes: "Stripes", dots: "Dots", heart: "Heart", star: "Star",
+  brown: "Brown", black: "Black", white: "White", pink: "Pink",
+  chain: "Chain", pendant: "Pendant", pearls: "Pearls", studs: "Studs", hoops: "Hoops",
   sneakers: "Sneakers", flats: "Flats", heels: "Heels", boots: "Boots", barefoot: "Barefoot",
 };
 
@@ -60,9 +63,12 @@ const PAGES: [id: string, title: string, body: string][] = [
   ].join("")],
   ["outfit", "Outfit", [
     group("Top", choices("topStyle", TOP_STYLES) + swatches("top", CLOTH_COLORS)),
-    group("Trim and layer", swatches("topAccent", CLOTH_COLORS)),
+    group("Print, trim and layer", choices("print", PRINTS) + swatches("topAccent", CLOTH_COLORS)),
     group("Bottom", choices("bottomStyle", BOTTOM_STYLES) + swatches("bottom", CLOTH_COLORS)),
+    group("Belt", choices("belt", BELTS)),
     group("Shoes", choices("shoeStyle", SHOE_STYLES) + swatches("shoes", SHOE_COLORS)),
+    group("Necklace", choices("necklace", NECKLACES)),
+    group("Earrings", choices("earrings", EARRINGS)),
   ].join("")],
 ];
 

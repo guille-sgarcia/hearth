@@ -61,6 +61,8 @@ describe("persistence", () => {
     // A missing look falls back to a whole one.
     expect(loaded.agents[1].appearance.hair).toBeTruthy();
     expect(loaded.agents[1].appearance.height).toBe(0.5);
+    // Options that did not exist yet come back switched off.
+    expect(look).toMatchObject({ print: "none", belt: "none", necklace: "none", earrings: "none", freckles: 0 });
   });
 
   it("rejects a different schema", () => {

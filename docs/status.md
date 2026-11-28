@@ -11,17 +11,19 @@ Verified in this workspace:
 - `npx vitest run`: 46 tests passed across 13 files. The figure tests cover a closed, outward-facing sphere from the mesher; a body that stands on the ground at human height; sliders moving the waist, hips, height, shoulders, heel lift, and eye spacing; arm and leg points weighted to their own bones; every top, bottom, shoe, and hairstyle producing a mesh; and a seeded stranger being repeatable. The save tests cover a slider look surviving a save and an older word-based look loading as sliders.
 - `npm run test:economy` (13) and `npm run test:building` (23) passed. `npx tsc --noEmit` and `npx vite build` succeeded.
 - Headless Chrome with software WebGL loaded the game and `studio.html`. In the opening frame Mira stands in a cropped red V-neck over a white collar, jeans, and sneakers, and Adele sits on the bed in a white shirt and a check skirt, both facing the camera. Holding D walked Mira to the right, facing right, with the knees bending and the arms swinging. In the Look panel, choosing a dress, a ponytail, and a larger eye size rebuilt Mira, Shuffle replaced her with a different person, and Save stored the new look.
-- One figure is 190,000 to 210,000 triangles and took 0.7 to 1.0 s to build under Node on this machine. Four are built before the first frame.
+- One figure is 280,000 to 290,000 triangles and took 1.2 to 1.6 s to build under Node on this machine. Four are built before the first frame.
+- In the studio, a jaw-open, smile, frown, raised-brow, and rounded-lip face each rendered as expected, with teeth showing when the jaw drops. A gold pendant, a string of pearls, hoop earrings, a belt with a buckle, a heart print, freckles, gold stitching on jeans, strappy heels over bare toes, laced sneakers, and a knit weave were each seen up close.
+- In the game, the portrait in the HUD is a view of Mira's own head and changed with her when the Look panel gave her a dress and a ponytail.
 
 Open:
 
-- No frame rate was measured on real graphics hardware. The software renderer here reported 0 to 1 fps for the whole scene, which says nothing about a GPU.
-- Faces are smooth sculpted forms with painted lips, blush, brows, and a lash line. Creases are shaded into the vertex colours, skin and cloth have a soft sheen, and knit, denim, and fine cloth show a weave up close. There is no skin texture. The only expression is the smile slider, and the mouth does not move when someone talks.
-- People standing idle take one of four stances: relaxed, a hand on the hip, a hand lifted mid-remark, or weight on the other leg. The stance is fixed per person.
-- Hair is solid and moves with the head. Cloth does not swing; a skirt follows the hips and thighs.
-- Clothes are cut from the standing body. Deep bends, such as sitting in a skirt, stretch them.
-- Changing any slider rebuilds the whole figure, which takes most of a second.
-- The portrait in the HUD is still the flat drawing, not a view of the sculpted head.
+- No frame rate was measured on real graphics hardware. The software renderer here reported 0 to 1 fps for the whole scene, which says nothing about a GPU. The figures are heavy: four people are over a million triangles.
+- Skin, cloth, and hair have no painted textures. Weave, stitching, prints, pores, and freckles are drawn from position in the shader, and broad colour is per vertex. A print is one of four shapes. There are no logos, patterns across seams, or wrinkle maps.
+- Faces move by sliding the sculpted surface: jaw, smile, frown, brows, and rounded lips. Mood sets the resting face, and talking, eating, and working play over it. Talking is a rhythm, not speech; there is no tongue or lower teeth, and the eyes do not look around. Lashes do not follow the brows or cheeks.
+- Hair and skirt hems lean and settle on a spring as a person moves and turns. It is one sway for the whole head of hair, not strands, and nothing collides. The sway was seen as a fixed lean in the studio; it was not watched in motion.
+- Clothes are cut from the standing body. Deep bends, such as sitting in a skirt, stretch them. A hand on the hip bends the sleeve sharply at the elbow.
+- A necklace rests a centimetre off the cloth so that folds do not swallow it.
+- Changing any slider rebuilds the whole figure, which takes over a second.
 - The Look panel edits only the person you control.
 
 The sections below are from 10 Nov 2026 and describe the people as they were then.

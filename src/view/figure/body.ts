@@ -201,9 +201,10 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   both((s) => cone(side(knee, s), side(ankle, s), kneeRadius * 0.96, ankleRadius), BONE.shinL, BONE.shinR, 0.02);
   both((s) => ellipsoid(side([knee[0] * 0.99, kneeY - (kneeY - ankleY) * 0.3, -0.016], s), [calfRadius * 0.92, (kneeY - ankleY) * 0.3, calfRadius]), BONE.shinL, BONE.shinR, 0.03);
 
-  // Feet.
-  both((s) => stretch(cone(side(heel, s), side(toe, s), 0.031, 0.02), side(heel, s), [1.18, 1, 1]), BONE.footL, BONE.footR, 0.02);
-  both((s) => cone(side(ankle, s), side([ankle[0] + 0.004, (ankle[1] + toe[1]) / 2, ankle[2] + reach * 0.45], s), ankleRadius, 0.024), BONE.footL, BONE.footR, 0.02);
+  // Feet are sculpted separately on a finer grid. These only say which bone moves a cuff or hem near them.
+  for (const s of [1, -1] as const) {
+    pull(stretch(cone(side(heel, s), side(toe, s), 0.031, 0.02), side(heel, s), [1.18, 1, 1]), s === 1 ? BONE.footL : BONE.footR);
+  }
 
   const joints: V3[] = [
     [0, hipY + 0.03, 0],

@@ -48,6 +48,7 @@ export function createWorld(seed = 1): World {
           skin: "#e2ab85", eye: "#5d7a3c", hair: "long", hairColor: "#b5522a",
           eyeSize: 0.62, lips: 0.6, cheeks: 0.55, jaw: 0.42, browArch: 0.6, blush: 0.4, lipTint: 0.5, liner: 0.5, lipColor: "#b8615c",
           topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#f4f1ec",
+          belt: "pink", necklace: "pendant", earrings: "studs", freckles: 0.7, smile: 0.6,
         }),
       }),
       resident({
@@ -63,7 +64,7 @@ export function createWorld(seed = 1): World {
           frame: "masculine", height: 0.72, weight: 0.36, muscle: 0.7, shoulders: 0.68, chest: 0.6, waist: 0.42, hips: 0.4,
           skin: "#efc4a4", eye: "#4f7fae", hair: "sidepart", hairColor: "#d9a860",
           jaw: 0.62, chin: 0.6, browWeight: 0.6, noseSize: 0.55, lips: 0.45, blush: 0.05, lipTint: 0.05, liner: 0.05,
-          topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", bottomStyle: "trousers", bottom: "#4b4f44", shoeStyle: "sneakers", shoes: "#2a2a2e",
+          topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", belt: "brown", bottomStyle: "trousers", bottom: "#4b4f44", shoeStyle: "sneakers", shoes: "#2a2a2e",
         }),
       }),
       resident({
@@ -80,6 +81,7 @@ export function createWorld(seed = 1): World {
           skin: "#94603c", eye: "#4a2c17", hair: "bob", hairColor: "#17120f",
           jaw: 0.36, cheeks: 0.42, eyeSize: 0.55, eyeTilt: 0.62, noseWidth: 0.55, lips: 0.66, blush: 0.2, lipTint: 0.6, liner: 0.6, lipColor: "#8a3d52",
           topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "skirt", bottom: "#2c3e6b", shoeStyle: "flats", shoes: "#1f1d22",
+          necklace: "pearls", earrings: "hoops",
         }),
       }),
       resident({

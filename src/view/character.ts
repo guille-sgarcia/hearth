@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
 import { insideClosedHouse, structureById } from "../sim/layout";
+import { moodLabel } from "../sim/needs";
+import { FACE_MOVES, type FaceMove } from "./figure/head";
 import { buildFigure, type Figure } from "./figure/build";
 
 /**
@@ -17,6 +19,11 @@ export type Rig = {
   phase: number;
   /** How this person stands when idle. */
   manner: number;
+  /** Hair and loose cloth as a damped spring: where the free end is, and how fast it moves. */
+  swing: { x: number; z: number; vx: number; vz: number };
+  prevYaw: number;
+  /** Where the face is now, eased toward what the moment calls for. */
+  face: Record<FaceMove, number>;
   blink: number;
   blinkHold: number;
   prevX: number;
@@ -27,10 +34,13 @@ export type Rig = {
 const LOOK_KEYS = Object.keys({
   frame: 0, height: 0, weight: 0, muscle: 0, shoulders: 0, chest: 0, waist: 0, hips: 0, legs: 0,
   headSize: 0, jaw: 0, chin: 0, cheeks: 0, eyeSize: 0, eyeSpacing: 0, eyeTilt: 0, browWeight: 0, browArch: 0,
-  noseSize: 0, noseWidth: 0, lips: 0, mouthWidth: 0, smile: 0, ears: 0, blush: 0, lipTint: 0, liner: 0,
+  noseSize: 0, noseWidth: 0, lips: 0, mouthWidth: 0, smile: 0, ears: 0, blush: 0, lipTint: 0, liner: 0, freckles: 0, print: 0, belt: 0, necklace: 0, earrings: 0,
   skin: 0, eye: 0, lipColor: 0, hair: 0, hairColor: 0, topStyle: 0, top: 0, topAccent: 0,
   bottomStyle: 0, bottom: 0, shoeStyle: 0, shoes: 0,
 } satisfies Record<keyof Appearance, 0>) as (keyof Appearance)[];
+
+/** The lips are sculpted a little apart; this much of the jaw move brings them together. */
+export const REST_JAW = -0.3;
 
 /** Arms are sculpted held out from the sides; this turn lets them hang. */
 const ARM_DOWN = 0.47;
@@ -65,6 +75,9 @@ export function bindCharacter(agent: Agent): Rig {
     lookKey: appearanceKey(agent.appearance, LOOK_KEYS),
     phase: agent.name.length,
     manner: agent.role === "player" ? 0 : agent.name.length % 4,
+    swing: { x: 0, z: 0, vx: 0, vz: 0 },
+    prevYaw: agent.yaw,
+    face: { jaw: REST_JAW, smile: 0, frown: 0, browUp: 0, browDown: 0, pucker: 0 },
     blink: 1.5 + agent.name.length * 0.15,
     blinkHold: 0,
     prevX: agent.x,
@@ -220,10 +233,9 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     neck.rotation.x = -0.02;
     if (manner === 1) {
       // A hand on the hip, elbow out.
-      armL.rotation.z = -ARM_DOWN + 0.62;
-      armL.rotation.x = 0.34;
-      foreL.rotation.z = -1.85;
-      foreL.rotation.x = -0.5;
+      armL.rotation.z = -ARM_DOWN + 0.5;
+      armL.rotation.x = 0.12;
+      foreL.rotation.z = -1.45;
       handL.rotation.z = -0.35;
       head.rotation.z = -0.07;
       head.rotation.y += 0.12;
@@ -315,6 +327,63 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       rig.blinkHold = 0.11;
     }
   }
+  // Sway: the free ends lag behind movement and turning, then settle.
+  const step = Math.min(dt, 0.05);
+  // People only walk the way they face, so movement is straight back in their own frame.
+  const forward = speed;
+  let turn = agent.yaw - rig.prevYaw;
+  if (turn > Math.PI) turn -= Math.PI * 2;
+  if (turn < -Math.PI) turn += Math.PI * 2;
+  rig.prevYaw = agent.yaw;
+  const stride = Math.min(1.4, speed / 2.2);
+  const targetZ = -Math.min(0.09, forward * 0.032);
+  const targetX = Math.max(-0.08, Math.min(0.08, -(turn / Math.max(step, 0.001)) * 0.012)) + Math.sin(rig.phase) * 0.012 * stride + Math.sin(rig.phase * 0.23) * 0.003;
+  const swing = rig.swing;
+  swing.vx += ((targetX - swing.x) * 70 - swing.vx * 7) * step;
+  swing.vz += ((targetZ - swing.z) * 70 - swing.vz * 7) * step;
+  swing.x += swing.vx * step;
+  swing.z += swing.vz * step;
+  const bounce = pose === "walk" ? Math.abs(Math.cos(rig.phase)) * 0.006 : 0;
+  figure.sway.hair.set(swing.x, bounce, swing.z);
+  figure.sway.cloth.set(swing.x * 0.9, 0, swing.z * 0.9);
+
+  // The face: mood sets the resting look, and talking, eating, and working play over it.
+  const mood = moodLabel(agent);
+  const want: Record<FaceMove, number> = { jaw: REST_JAW, smile: 0, frown: 0, browUp: 0, browDown: 0, pucker: 0 };
+  if (mood === "Content") want.smile = 0.5;
+  else if (mood === "Steady") want.smile = 0.12;
+  else {
+    want.frown = 0.55;
+    want.browDown = 0.25;
+  }
+  if (talking) {
+    // Syllables: the jaw opens in uneven beats, with the lips rounding now and then.
+    const t = rig.phase * 3.1;
+    const beat = Math.max(0, Math.sin(t) * 0.6 + Math.sin(t * 2.7 + 1.3) * 0.4);
+    want.jaw = REST_JAW + 0.62 * beat;
+    want.pucker = Math.max(0, Math.sin(t * 0.83 + 2)) * 0.45;
+    want.smile = Math.max(want.smile, 0.3);
+    want.browUp = Math.max(0, Math.sin(t * 0.31)) * 0.6;
+    want.frown *= 0.3;
+  } else if (action?.type === "use" && action.verb === "eat") {
+    want.jaw = REST_JAW + 0.22 * Math.max(0, Math.sin(rig.phase * 2.4));
+    want.pucker = 0.2;
+  } else if (working) {
+    want.browDown = Math.max(want.browDown, 0.3);
+  } else if (sleeping) {
+    want.smile = 0;
+    want.frown = 0;
+    want.browDown = 0;
+    want.jaw = REST_JAW + 0.08;
+  } else {
+    want.browUp = Math.max(0, Math.sin(rig.phase * 0.17 + agent.name.length)) ** 6 * 0.5;
+  }
+  const ease = Math.min(1, dt * 12);
+  for (const move of FACE_MOVES) {
+    rig.face[move] += (want[move] - rig.face[move]) * ease;
+    figure.express(move, rig.face[move]);
+  }
+
   for (const lid of figure.lids) {
     lid.visible = closed > 0;
     lid.rotation.x = closed ? 1.02 : -0.35;

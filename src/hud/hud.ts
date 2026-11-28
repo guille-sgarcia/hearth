@@ -15,6 +15,9 @@ export type Hud = {
   onLoad: (() => void) | null;
   onPace: ((scale: number) => void) | null;
   onLook: ((patch: Partial<Appearance>) => void) | null;
+  /** The portrait canvas. Once `livePortrait` is set, the HUD stops drawing on it. */
+  portrait: HTMLCanvasElement;
+  livePortrait: boolean;
   /** The look panel opened or closed. */
   onLookOpen: ((open: boolean) => void) | null;
 };
@@ -95,6 +98,8 @@ export function createHud(): Hud {
   `;
   const hud: Hud = {
     root,
+    portrait: root.querySelector(".portrait") as HTMLCanvasElement,
+    livePortrait: false,
     update: () => undefined,
     toast: () => undefined,
     onSave: null,
@@ -131,14 +136,14 @@ export function createHud(): Hud {
   });
   const portrait = root.querySelector(".portrait") as HTMLCanvasElement;
   hud.update = (world: World) => {
-    paint(root, portrait, world);
+    paint(root, hud.livePortrait ? null : portrait, world);
     const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
     look.sync(player.appearance);
   };
   return hud;
 }
 
-function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): void {
+function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: World): void {
   const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
   const name = root.querySelector(".name") as HTMLElement;
   const moodWord = root.querySelector(".mood-word") as HTMLElement;
@@ -157,7 +162,7 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
   funds.setAttribute("aria-label", `${purse.household} funds ${purse.marks}`);
   (root.querySelector(".purse-label") as HTMLElement).textContent = purse.household;
   (root.querySelector(".purse-value") as HTMLElement).textContent = String(purse.marks);
-  drawPortrait(portrait, player.appearance);
+  if (portrait) drawPortrait(portrait, player.appearance);
 
   const active = matchingPace(world.clock.timeScale);
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {

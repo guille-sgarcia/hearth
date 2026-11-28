@@ -3,8 +3,9 @@ import { HAIR_STYLES, BOTTOM_STYLES, SHOE_STYLES, TOP_STYLES, makeAppearance, ra
 import { BONE, planBody, skinWeights } from "../src/view/figure/body";
 import { buildField, meshField, sphere, type Surface } from "../src/view/figure/field";
 import { buildOutfit, shoeLift } from "../src/view/figure/outfit";
+import { buildFoot } from "../src/view/figure/foot";
 import { planHair } from "../src/view/figure/hair";
-import { planHead } from "../src/view/figure/head";
+import { faceMoves, planHead, sculptHead } from "../src/view/figure/head";
 
 function bounds(surface: Surface): { min: number[]; max: number[] } {
   const min = [Infinity, Infinity, Infinity];
@@ -48,8 +49,11 @@ describe("sculpted figure", () => {
   it("stands on the ground as one body of human size", () => {
     const { plan, surface } = sculpt(makeAppearance({ shoeStyle: "barefoot" }));
     const box = bounds(surface);
-    expect(box.min[1]).toBeGreaterThan(-0.02);
-    expect(box.min[1]).toBeLessThan(0.03);
+    // The body ends at the ankle; the foot, sculpted separately, reaches the ground.
+    expect(box.min[1]).toBeLessThan(0.1);
+    const sole = bounds(buildFoot(makeAppearance({ shoeStyle: "barefoot" }), plan, 1)[0].surface).min[1];
+    expect(sole).toBeGreaterThan(-0.004);
+    expect(sole).toBeLessThan(0.012);
     expect(box.max[1]).toBeGreaterThan(1.45);
     expect(Math.abs(box.min[0] + box.max[0])).toBeLessThan(0.03);
     expect(plan.marks.headPivot[1] * plan.marks.scale).toBeGreaterThan(1.4);
@@ -106,13 +110,20 @@ describe("sculpted figure", () => {
     for (const shoeStyle of SHOE_STYLES) {
       const look = makeAppearance({ shoeStyle });
       const shod = sculpt(look);
-      const outfit = buildOutfit(look, shod.plan, shod.field);
-      const piece = outfit.garments.find((garment) => garment.name === shoeStyle);
-      if (shoeStyle === "barefoot") expect(piece).toBeUndefined();
-      else {
-        expect(piece, shoeStyle).toBeTruthy();
-        expect(bounds(piece!.surface).min[1]).toBeLessThan(0.02);
+      const pieces = buildFoot(look, shod.plan, 1);
+      const names = pieces.map((piece) => piece.name);
+      // Bare skin shows unless the shoe closes over the whole foot.
+      expect(names.includes("foot"), shoeStyle).toBe(shoeStyle !== "sneakers" && shoeStyle !== "boots");
+      expect(names.includes(shoeStyle), shoeStyle).toBe(shoeStyle !== "barefoot");
+      for (const piece of pieces) {
+        const box = bounds(piece.surface);
+        expect(piece.surface.indices.length, `${shoeStyle}/${piece.name}`).toBeGreaterThan(600);
+        expect(box.min[1], `${shoeStyle}/${piece.name}`).toBeGreaterThan(-0.004);
+        expect(box.min[0], `${shoeStyle}/${piece.name}`).toBeGreaterThan(0);
       }
+      const heeled = buildFoot(makeAppearance({ shoeStyle: "heels" }), sculpt(makeAppearance({ shoeStyle: "heels" })).plan, 1).find((piece) => piece.name === "foot")!;
+      const flat = buildFoot(makeAppearance({ shoeStyle: "barefoot" }), sculpt(makeAppearance({ shoeStyle: "barefoot" })).plan, 1).find((piece) => piece.name === "foot")!;
+      expect(bounds(heeled.surface).max[1]).toBeGreaterThan(bounds(flat.surface).max[1] + 0.04);
     }
     const head = planHead(makeAppearance(), { from: [0, -0.1, 0], to: [0, 0.03, 0], r0: 0.045, r1: 0.042 });
     for (const hair of HAIR_STYLES) {
@@ -120,6 +131,30 @@ describe("sculpted figure", () => {
       if (hair === "bald") expect(hairPlan).toBeNull();
       else expect(meshField(buildField(hairPlan!.min, hairPlan!.max, 0.008, hairPlan!.ops)).indices.length, hair).toBeGreaterThan(500);
     }
+  });
+
+  it("moves the face without tearing it", () => {
+    const head = planHead(makeAppearance(), { from: [0, -0.1, 0], to: [0, 0.03, 0], r0: 0.04, r1: 0.037 });
+    const surface = meshField(sculptHead(head).field);
+    const moves = faceMoves(head, surface.positions);
+    const reach = (move: Float32Array, pick: (x: number, y: number, z: number) => boolean): number => {
+      let most = 0;
+      for (let i = 0; i < move.length; i += 3) {
+        if (pick(surface.positions[i], surface.positions[i + 1], surface.positions[i + 2])) most = Math.max(most, Math.hypot(move[i], move[i + 1], move[i + 2]));
+      }
+      return most;
+    };
+    const { y: mouthY, half } = head.mouth;
+    // The jaw drops the chin by more than a centimetre and leaves the brow and the back of the head alone.
+    expect(reach(moves.jaw, (_x, y, z) => y < mouthY - 0.012 && z > 0.04)).toBeGreaterThan(0.01);
+    expect(reach(moves.jaw, (_x, y) => y > head.eye.y)).toBe(0);
+    expect(reach(moves.jaw, (_x, _y, z) => z < -0.02)).toBe(0);
+    // A smile lifts the corners of the mouth; raised brows move the brow, not the mouth.
+    expect(reach(moves.smile, (x, y) => Math.abs(Math.abs(x) - half) < 0.004 && Math.abs(y - mouthY) < 0.006)).toBeGreaterThan(0.004);
+    expect(reach(moves.browUp, (_x, y) => Math.abs(y - head.eye.y - 0.0175) < 0.004)).toBeGreaterThan(0.003);
+    expect(reach(moves.browUp, (_x, y) => y < mouthY + 0.01)).toBeLessThan(0.0003);
+    // Nothing moves far enough to turn the surface inside out.
+    for (const move of Object.values(moves)) expect(reach(move, () => true)).toBeLessThan(0.03);
   });
 
   it("draws the same stranger from the same seed", () => {
