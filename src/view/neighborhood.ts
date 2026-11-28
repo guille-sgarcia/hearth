@@ -12,6 +12,7 @@ import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
+import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 
 export type View = {
   renderer: THREE.WebGLRenderer;
@@ -30,6 +31,8 @@ export type View = {
   chunks: Map<string, THREE.Object3D>;
   tools: THREE.Group;
   toolRevision: number;
+  mark: THREE.Group;
+  markSpin: number;
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -166,6 +169,10 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   fill.position.set(-12, 8, 6);
   scene.add(fill);
 
+  const mark = createActiveCrystal();
+  mark.visible = false;
+  scene.add(mark);
+
   const camera = createCamera(window.innerWidth / window.innerHeight);
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera.camera));
@@ -176,7 +183,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   tools.name = "street-tools";
   scene.add(tools);
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1 };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0 };
 }
 
 const _pos = new THREE.Vector3();
@@ -225,7 +232,23 @@ function paintStreetTools(view: View, world: World): void {
 export function updateView(view: View, world: World, dt: number): void {
   for (const agent of world.agents) {
     const rig = view.characters.get(agent.id);
-    if (rig) updateCharacter(rig, agent, world, dt);
+    if (!rig) continue;
+    updateCharacter(rig, agent, world, dt);
+    for (const child of rig.wrapper.children) {
+      if (child.type === "Sprite") child.visible = agent.role !== "player";
+    }
+  }
+
+  const player = world.agents.find((agent) => agent.role === "player");
+  const playerRig = player ? view.characters.get(player.id) : undefined;
+  view.mark.visible = Boolean(playerRig);
+  if (playerRig) {
+    const head = playerRig.nodes.get("head");
+    if (head) head.getWorldPosition(_pos);
+    else _pos.set(playerRig.wrapper.position.x, playerRig.wrapper.position.y + 1.7, playerRig.wrapper.position.z);
+    const bob = Math.sin(view.markSpin * 2.1) * 0.045;
+    view.mark.position.set(_pos.x, _pos.y + 0.42 + bob, _pos.z);
+    view.markSpin = spinActiveCrystal(view.mark, dt, view.markSpin);
   }
   paintStreetTools(view, world);
 
@@ -233,7 +256,6 @@ export function updateView(view: View, world: World, dt: number): void {
     chunk.visible = world.activeChunks.includes(id);
   }
 
-  const player = world.agents.find((agent) => agent.role === "player");
   const house = player ? insideClosedHouse(player.x, player.z) : null;
   const shop = player && !house ? insideWorkplace(player.x, player.z) : null;
   const insideId = house?.id ?? shop?.id ?? null;
