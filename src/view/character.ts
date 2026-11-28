@@ -163,12 +163,50 @@ function setX(rig: Rig, name: string, value: number): void {
 }
 
 const HEIGHT = { short: 0.88, average: 1, tall: 1.12 } as const;
+const FAT = { lean: 0.84, average: 1, heavy: 1.26 } as const;
+const MUSCLE = { soft: 0.9, fit: 1, muscular: 1.22 } as const;
+const WIDTH = { narrow: 0.84, average: 1, wide: 1.22 } as const;
+const FULL = { flat: 0.72, average: 1, full: 1.38 } as const;
+
+function applyBody(rig: Rig, look: Agent["appearance"]): void {
+  const male = look.sex === "male";
+  const sex = male
+    ? { shoulder: 1.16, hip: 0.9, chest: 0.82, waist: 1.04, arm: 1.14, leg: 1.02, neck: 1.2 }
+    : { shoulder: 1.02, hip: 1.16, chest: 1.22, waist: 0.86, arm: 0.92, leg: 1, neck: 0.96 };
+  const fat = FAT[look.fat] ?? 1;
+  const muscle = MUSCLE[look.muscle] ?? 1;
+  const legacy = look.build === "broad" ? 1.05 : look.build === "slight" ? 0.95 : 1;
+  const shoulder = (WIDTH[look.shoulders] ?? 1) * sex.shoulder * legacy;
+  const chest = (FULL[look.chest] ?? 1) * sex.chest;
+  const waist = (WIDTH[look.waist] ?? 1) * sex.waist;
+  const hip = (WIDTH[look.hips] ?? 1) * sex.hip * (0.9 + 0.1 * fat);
+  const armGirth = fat * muscle * sex.arm;
+  const legGirth = (0.92 + 0.08 * muscle) * fat * sex.leg;
+
+  const torso = rig.nodes.get("torso");
+  if (torso) torso.scale.set(shoulder, 1, 1);
+  const waistNode = rig.nodes.get("body_waist");
+  if (waistNode) waistNode.scale.set(waist / Math.max(0.65, shoulder), 1, 0.88 + 0.18 * fat);
+  const chestNode = rig.nodes.get("chest");
+  if (chestNode) chestNode.scale.set(0.9 + 0.2 * chest, 1, 0.75 + 0.4 * chest);
+  const hips = rig.nodes.get("hips");
+  if (hips) hips.scale.set(hip, 1, 0.9 + 0.16 * fat);
+  const neck = rig.nodes.get("neck");
+  if (neck) neck.scale.set(sex.neck * (0.95 + 0.08 * fat), 1, sex.neck * 0.85);
+  for (const name of ["arm_l_mesh", "arm_r_mesh"]) {
+    const mesh = rig.nodes.get(name);
+    if (mesh) mesh.scale.set(armGirth, 1, armGirth);
+  }
+  for (const name of ["leg_l_mesh", "leg_r_mesh", "shin_l_mesh", "shin_r_mesh"]) {
+    const mesh = rig.nodes.get(name);
+    if (mesh) mesh.scale.set(legGirth, 1, legGirth);
+  }
+}
 
 export function applyLook(rig: Rig, agent: Agent): void {
   const look = agent.appearance;
   rig.wrapper.scale.setScalar(HEIGHT[look.height] ?? 1);
-  const torso = rig.nodes.get("torso");
-  if (torso) torso.scale.x = look.build === "broad" ? 1.14 : look.build === "slight" ? 0.9 : 1;
+  applyBody(rig, look);
   for (const obj of rig.nodes.values()) {
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh) {
@@ -190,7 +228,7 @@ export function applyLook(rig: Rig, agent: Agent): void {
       else if (mat.name === "Eye") mat.color.set(look.eye);
     }
     if (obj.name.startsWith("hair_")) obj.visible = obj.name === `hair_${look.hair}`;
-    if (obj.name.startsWith("clothes_")) obj.visible = obj.name.split("_")[1] === look.clothes;
+    if (obj.name.startsWith("clothes_")) obj.visible = false;
     if (obj.name.startsWith("face_")) obj.visible = obj.name.split("_")[1] === look.face;
     const matName = mesh.isMesh ? (mesh.material as THREE.Material).name : "";
     if (obj.name === "plumbob" || matName === "Plumbob") obj.visible = agent.role === "player";
@@ -256,7 +294,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   const swing = Math.sin(rig.phase) * Math.min(0.7, speed * 0.22);
   const hipsRest = node(rig, "hips");
-  if (hipsRest && !bedSit) hipsRest.position.y = 0.92;
+  if (hipsRest && !bedSit) hipsRest.position.y = 1.02;
   if (sleeping) {
     setX(rig, "leg_l", 0.4);
     setX(rig, "leg_r", 0.25);
@@ -320,25 +358,25 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   } else if (speed < 0.35) {
     const sway = Math.sin(rig.phase * 0.55);
     setX(rig, "leg_l", 0.02);
-    setX(rig, "leg_r", -0.28);
-    setX(rig, "shin_l", 0.08);
-    setX(rig, "shin_r", 0.62);
+    setX(rig, "leg_r", -0.05);
+    setX(rig, "shin_l", 0.04);
+    setX(rig, "shin_r", 0.1);
     setX(rig, "arm_l", 0.02);
     setX(rig, "arm_r", 0.02);
-    setX(rig, "fore_l", -0.06);
-    setX(rig, "fore_r", -0.06);
+    setX(rig, "fore_l", -0.1);
+    setX(rig, "fore_r", -0.1);
     const armL = node(rig, "arm_l");
     const armR = node(rig, "arm_r");
-    if (armL) armL.rotation.z = 0.06;
-    if (armR) armR.rotation.z = -0.06;
+    if (armL) armL.rotation.z = 0.02;
+    if (armR) armR.rotation.z = -0.02;
     const hips = node(rig, "hips");
     if (hips) {
-      hips.rotation.z = 0.22;
-      hips.position.x = 0.045;
+      hips.rotation.z = 0.04;
+      hips.position.x = 0.01;
     }
     const torso = node(rig, "torso");
     if (torso) {
-      torso.rotation.z = -0.12 + sway * 0.02;
+      torso.rotation.z = -0.03 + sway * 0.01;
       torso.rotation.x = 0.06;
       torso.position.y = 0.06;
     }

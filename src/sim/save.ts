@@ -58,6 +58,13 @@ export function deserializeWorld(raw: string): World {
       look.clothes ??= "tee";
       look.build ??= "steady";
       look.height ??= "average";
+      look.sex ??= "female";
+      look.fat ??= "average";
+      look.muscle ??= "fit";
+      look.shoulders ??= "average";
+      look.chest ??= "average";
+      look.waist ??= "average";
+      look.hips ??= "average";
       look.eyes ??= "round";
       look.nose ??= "straight";
       look.mouth ??= "soft";
