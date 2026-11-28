@@ -4,6 +4,7 @@ import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
+import { createLookPanel } from "./look";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
 
 export type Hud = {
@@ -14,6 +15,8 @@ export type Hud = {
   onLoad: (() => void) | null;
   onPace: ((scale: number) => void) | null;
   onLook: ((patch: Partial<Appearance>) => void) | null;
+  /** The look panel opened or closed. */
+  onLookOpen: ((open: boolean) => void) | null;
 };
 
 const NEED_LABELS = [
@@ -86,10 +89,6 @@ export function createHud(): Hud {
           <button type="button" data-act="load">Load</button>
         </div>
       </aside>
-      <aside class="panel look" hidden>
-        <h2>Look</h2>
-        ${lookGroups()}
-      </aside>
     </div>
     <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
@@ -102,6 +101,7 @@ export function createHud(): Hud {
     onLoad: null,
     onPace: null,
     onLook: null,
+    onLookOpen: null,
   };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
@@ -113,16 +113,12 @@ export function createHud(): Hud {
       toastEl.hidden = true;
     }, 2200);
   };
-  const lookPanel = root.querySelector(".look") as HTMLElement;
-  root.querySelector("[data-act=look]")?.addEventListener("click", () => {
-    lookPanel.hidden = !lookPanel.hidden;
-  });
-  lookPanel.addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement).closest("button[data-key]") as HTMLButtonElement | null;
-    if (!button?.dataset.key || !button.dataset.value) return;
-    hud.onLook?.({ [button.dataset.key]: button.dataset.value } as Partial<Appearance>);
-  });
-  if (new URLSearchParams(window.location.search).has("look")) lookPanel.hidden = false;
+  const look = createLookPanel();
+  root.appendChild(look.root);
+  look.onChange = (patch) => hud.onLook?.(patch);
+  look.onToggle = (open) => hud.onLookOpen?.(open);
+  root.querySelector("[data-act=look]")?.addEventListener("click", () => look.toggle());
+  if (new URLSearchParams(window.location.search).has("look")) window.setTimeout(() => look.toggle(true), 0);
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
@@ -134,7 +130,11 @@ export function createHud(): Hud {
     });
   });
   const portrait = root.querySelector(".portrait") as HTMLCanvasElement;
-  hud.update = (world: World) => paint(root, portrait, world);
+  hud.update = (world: World) => {
+    paint(root, portrait, world);
+    const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
+    look.sync(player.appearance);
+  };
   return hud;
 }
 
@@ -180,13 +180,6 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): vo
     .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondTitle(world, player.id, row.other.id)}</em></li>`)
     .join("");
 
-  const appearance = player.appearance;
-  root.querySelectorAll(".look button[data-key]").forEach((node) => {
-    const button = node as HTMLButtonElement;
-    const key = button.dataset.key as keyof Appearance;
-    button.classList.toggle("is-on", appearance[key] === button.dataset.value);
-  });
-
   const prompt = root.querySelector(".prompt") as HTMLElement;
   const hint = promptFor(world, player.x, player.z);
   prompt.hidden = hint.length === 0;
@@ -197,34 +190,6 @@ function moodTone(label: string): string {
   if (label === "Content") return "#2f8a52";
   if (label === "Steady") return "#8a7344";
   return "#b5523a";
-}
-
-function lookGroups(): string {
-  const choice = (key: string, options: [string, string][]) =>
-    `<div class="choices">${options.map(([value, label]) => `<button type="button" data-key="${key}" data-value="${value}">${label}</button>`).join("")}</div>`;
-  const swatch = (key: string, colors: string[]) =>
-    `<div class="choices swatches">${colors.map((color) => `<button type="button" data-key="${key}" data-value="${color}" style="background:${color}" aria-label="${color}"></button>`).join("")}</div>`;
-  const row = (title: string, body: string) => `<section><h3>${title}</h3>${body}</section>`;
-  return [
-    row("Height", choice("height", [["short", "Short"], ["average", "Average"], ["tall", "Tall"]])),
-    row("Sex", choice("sex", [["female", "Female"], ["male", "Male"]])),
-    row("Fat", choice("fat", [["lean", "Lean"], ["average", "Average"], ["heavy", "Heavy"]])),
-    row("Muscle", choice("muscle", [["soft", "Soft"], ["fit", "Fit"], ["muscular", "Muscular"]])),
-    row("Shoulders", choice("shoulders", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
-    row("Chest", choice("chest", [["flat", "Flat"], ["average", "Average"], ["full", "Full"]])),
-    row("Waist", choice("waist", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
-    row("Hips", choice("hips", [["narrow", "Narrow"], ["average", "Average"], ["wide", "Wide"]])),
-    row("Skin", swatch("skin", ["#f0c7a8", "#e0a882", "#c68658", "#8c5a3c", "#5c3b2e"])),
-    row("Face", choice("face", [["round", "Round"], ["soft", "Soft"], ["angular", "Angular"]])),
-    row("Eyes", choice("eyes", [["narrow", "Narrow"], ["round", "Round"], ["wide", "Wide"]])),
-    row("Eye color", swatch("eye", ["#3d6b4f", "#4a6a8a", "#6a4328", "#2a2420"])),
-    row("Nose", choice("nose", [["button", "Button"], ["straight", "Straight"], ["strong", "Strong"]])),
-    row("Mouth", choice("mouth", [["small", "Small"], ["soft", "Soft"], ["full", "Full"]])),
-    row("Hair", choice("hair", [["bob", "Bob"], ["crop", "Long"], ["waves", "Waves"], ["tie", "Bun"]])),
-    row("Hair color", swatch("hairColor", ["#1c1a1a", "#3a2a24", "#6b3a28", "#d8a15a", "#efe6d6"])),
-    row("Clothes", choice("clothes", [["tee", "Tee"], ["collar", "Collar"], ["wrap", "Wrap"], ["tunic", "Tunic"]])),
-    row("Top", swatch("top", ["#c4533a", "#2c3e6b", "#2f6f6a", "#241910", "#f4f1ec"])),
-  ].join("");
 }
 
 function promptFor(world: World, x: number, z: number): string {
@@ -274,8 +239,8 @@ function drawPortrait(canvas: HTMLCanvasElement, look: Appearance): void {
   ctx.fillRect(0, 0, w, h);
 
   const faceY = h * 0.4;
-  const faceRx = look.face === "angular" ? w * 0.2 : look.face === "round" ? w * 0.29 : w * 0.25;
-  const faceRy = look.face === "round" ? h * 0.19 : h * 0.21;
+  const faceRx = w * (0.21 + 0.07 * look.jaw);
+  const faceRy = h * (0.215 - 0.02 * look.jaw);
 
   ctx.fillStyle = look.top;
   ctx.beginPath();
@@ -342,16 +307,19 @@ function paintHairMass(
   faceRy: number,
   hair: Appearance["hair"],
 ): void {
+  if (hair === "bald") return;
+  const big = hair === "curls" ? 1.2 : hair === "buzz" ? 0.86 : 1;
   ctx.beginPath();
-  ctx.ellipse(cx, faceY - faceRy * 0.05, faceRx * 1.38, faceRy * 1.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, faceY - faceRy * 0.05, faceRx * 1.38 * big, faceRy * 1.2 * big, 0, 0, Math.PI * 2);
   ctx.fill();
-  if (hair === "waves" || hair === "bob") {
+  if (hair === "waves" || hair === "bob" || hair === "long") {
+    const drop = hair === "bob" ? 0.72 : 1.3;
     ctx.beginPath();
-    ctx.ellipse(cx - faceRx * 1.05, faceY + faceRy * 0.72, faceRx * 0.48, faceRy * 0.78, 0.1, 0, Math.PI * 2);
-    ctx.ellipse(cx + faceRx * 1.05, faceY + faceRy * 0.72, faceRx * 0.48, faceRy * 0.78, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(cx - faceRx * 1.05, faceY + faceRy * drop * 0.9, faceRx * 0.48, faceRy * (0.4 + drop * 0.55), 0.1, 0, Math.PI * 2);
+    ctx.ellipse(cx + faceRx * 1.05, faceY + faceRy * drop * 0.9, faceRx * 0.48, faceRy * (0.4 + drop * 0.55), -0.1, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (hair === "tie") {
+  if (hair === "tie" || hair === "pony") {
     ctx.beginPath();
     ctx.arc(cx, faceY - faceRy * 1.2, faceRx * 0.4, 0, Math.PI * 2);
     ctx.fill();
@@ -366,11 +334,12 @@ function paintFringe(
   faceRy: number,
   hair: Appearance["hair"],
 ): void {
-  const lift = hair === "crop" ? 0.58 : 0.8;
+  if (hair === "bald") return;
+  const lift = hair === "crop" || hair === "buzz" ? 0.62 : 0.8;
   ctx.beginPath();
   ctx.ellipse(cx, faceY - faceRy * lift, faceRx * 1.12, faceRy * 0.4, 0, Math.PI, 0);
   ctx.fill();
-  if (hair === "waves") {
+  if (hair === "waves" || hair === "sidepart") {
     ctx.beginPath();
     ctx.ellipse(cx + faceRx * 0.2, faceY - faceRy * 0.48, faceRx * 0.62, faceRy * 0.16, -0.35, 0, Math.PI * 2);
     ctx.fill();

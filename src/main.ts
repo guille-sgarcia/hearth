@@ -100,6 +100,21 @@ async function bootGame(): Promise<void> {
     if (!player) return;
     Object.assign(player.appearance, patch);
   };
+  // While the look panel is open the camera comes round to face the person.
+  let roaming = { yaw: view.camera.yaw, pitch: view.camera.pitch, distance: view.camera.targetDistance };
+  hud.onLookOpen = (open) => {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (open && player) {
+      roaming = { yaw: view.camera.yaw, pitch: view.camera.pitch, distance: view.camera.targetDistance };
+      view.camera.yaw = -player.yaw + 0.25;
+      view.camera.pitch = 0.1;
+      view.camera.targetDistance = 3.1;
+    } else if (!open) {
+      view.camera.yaw = roaming.yaw;
+      view.camera.pitch = roaming.pitch;
+      view.camera.targetDistance = roaming.distance;
+    }
+  };
   hud.onSave = () => {
     localStorage.setItem(SAVE_KEY, serializeWorld(world));
     hud.toast("Saved");
