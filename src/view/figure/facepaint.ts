@@ -115,16 +115,16 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     spot(s * (eyeX - 0.01), openY - 0.0095, 0.006, 0.0035, shade(0.35, 0.9), s * 0.5);
     // The jaw below the cheek: cooler, and a soft shadow under the cheekbone.
     spot(s * 0.04, mouthY + 0.002, 0.012, 0.02, cool(0.35), s * -0.25);
-    spot(s * 0.042, mouthY + 0.019, 0.009, 0.014, shade(0.3, 0.92), s * -0.5);
+    spot(s * 0.042, mouthY + 0.021, 0.009, 0.012, shade(0.18, 0.94), s * -0.5);
   }
   spot(0, nose.y + 0.001, 0.009, 0.008, warm(0.55));
-  spot(0, 0.02, 0.013, 0.008, warm(0.35));
+  spot(0, mouthY - 0.027, 0.013, 0.008, warm(0.35));
   if (!fem) {
     // Where a beard would grow, even shaved, skin is a little grey-blue.
     const beard = cool(0.55);
     spot(0, mouthY + 0.011, 0.02, 0.007, beard);
-    spot(0, 0.022, 0.024, 0.014, beard);
-    for (const s of [1, -1]) spot(s * 0.04, 0.036, 0.014, 0.022, beard, s * 0.6);
+    spot(0, mouthY - 0.025, 0.024, 0.014, beard);
+    for (const s of [1, -1]) spot(s * 0.038, mouthY - 0.011, 0.014, 0.022, beard, s * 0.6);
   }
 
   // ---- Planes. Light on the brow, the bridge and tip of the nose, the tops of the
@@ -137,8 +137,11 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     // Beside the bridge of the nose, into the inner corner of the eye.
     spot(s * 0.0085, eyeY - 0.006, 0.0042, 0.016, shade(0.55, 0.88));
     spot(s * (eyeX - a * 1.02), openY + 0.0035, 0.0055, 0.0075, shade(0.6, 0.84));
-    // The socket above the lid, under the brow's inner end.
+    // The socket above the lid, under the brow's inner end, and the soft hollow
+    // of the orbit round the whole eye that sets it into the head.
     spot(s * (eyeX - 0.006), openY + 0.0115, 0.0115, 0.0045, shade(0.45, 0.88), s * 0.2);
+    spot(s * (eyeX + 0.001), openY + 0.0085, 0.0175, 0.0068, shade(0.5, 0.86), s * -0.08);
+    spot(s * (eyeX + 0.009), openY + 0.001, 0.0065, 0.0085, shade(0.35, 0.88));
     // Round the wings of the nose.
     spot(s * 0.0098 * nose.wide, nose.y + 0.0015, 0.0042, 0.0058, shade(0.62, 0.84), s * 0.4);
     // The fold from the nose toward the corner of the mouth, barely there.
