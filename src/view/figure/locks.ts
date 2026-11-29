@@ -262,6 +262,9 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     const down: V3 = [0, -1, 0];
     // Locks held off the face line up at different depths of the frame, so together they make a band, not a line.
     const frame = rnd() * 0.024;
+    // Each lock stops at its own distance from the face, some a little over the skin and
+    // most a little short of it, so the hairline is a soft, uneven edge, not one clean arch.
+    const edgeAt = rnd() * 0.009 - 0.0025, edgeWave = rnd() * 40;
     const steps = Math.ceil(length / STEP);
     for (let i = 0; i < steps; i++) {
       const n = gradient(p);
@@ -274,7 +277,8 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       // Keep clear of the face, then settle on whatever is underneath: the face
       // constraints come first, so the push out of the head always has the last word
       // and a lock is never tugged back and forth between them into a knot.
-      const half = g.window(q[1]);
+      const open = g.window(q[1]);
+      const half = open > 0 ? Math.max(0.001, open + edgeAt + 0.0015 * Math.sin(q[1] * 260 + edgeWave)) : 0;
       if (half > 0 && q[2] > 0.0 && Math.abs(q[0]) < half) {
         const s = q[0] === 0 ? 1 : Math.sign(q[0]);
         q = [s * half, q[1], q[2]];
@@ -327,7 +331,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     // from under the hair over it there is no blunt end to see.
     let total = 0;
     for (let i = 1; i < grown.points.length; i++) total += len(sub(grown.points[i], grown.points[i - 1]));
-    const fade = lock.fade ?? Math.min(0.4, 0.022 / Math.max(total, 1e-3));
+    const fade = lock.fade ?? Math.min(0.4, 0.035 / Math.max(total, 1e-3));
     locks.push({ ...lock, fade, seed: lock.seed ?? rnd(), points: grown.points, normals: grown.normals });
   };
 
@@ -337,10 +341,11 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
   /** Fine short wisps along the hairline that fade in from the skin, so the edge is soft. */
   const wisps = (inner: number, comb: Grower["comb"], count = 46, reach = 1.25, long = 1) => {
     const g: Grower = { comb, lift: () => 0.0009, fall: () => 0.1, window: () => 0, hug: 1 };
-    // Two rows: fine baby hairs right at the edge, and a few longer ones a little behind, so the line has depth.
-    for (const [n, inset, scatter, size] of [[count * 2, -0.006, 0.02, 0.6], [count, 0.002, 0.03, 1]] as const) {
+    // Two rows: fine baby hairs a little out on the skin, growing back into the hair, and
+    // longer ones at the edge itself, so the line has depth and no hard rim.
+    for (const [n, inset, scatter, size] of [[count * 2, -0.03, 0.035, 0.7], [count, -0.008, 0.03, 1]] as const) {
       for (const r of hairline(Math.round(n), inner, reach, inset, scatter)) {
-        push(grow(r.p, r.n, g, (0.006 + rnd() * 0.012) * long * (0.6 + size * 0.4), 1), { width: (0.0006 + rnd() * 0.0006) * (0.7 + size * 0.5), flat: 0.4, split: 1, spread: 0, layer: 0.7, taper: 0.35, root: 0.9, fade: 0.6 });
+        push(grow(r.p, r.n, g, (0.008 + rnd() * 0.014) * long * (0.6 + size * 0.4), 1), { width: (0.0008 + rnd() * 0.0007) * (0.7 + size * 0.5), flat: 0.4, split: 1, spread: 0, layer: 0.7, taper: 0.35, root: 0.9, fade: 0.55 });
       }
     }
   };
@@ -439,27 +444,34 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         const length = bob ? 0.3 : 0.39 + back * 0.06 + (r.p[2] < -0.04 ? 0.02 : 0) - cut + (rnd() - 0.5) * 0.04;
         const drape = !bob && layer !== 2 && r.p[2] > 0.0 && Math.abs(r.p[0]) > 0.035;
         const grown = grow(r.p, r.n, grower(lay, layer === 2 || layer === 4, drape, layer === 5 || layer === 2), length, lay);
-        if (wavy) waveLock(grown.points, 0.012, 0.075, r.p[0] * 30 + rnd() * 0.6);
-        else if (!bob) waveLock(grown.points, 0.0055, 0.11, r.p[0] * 24 + rnd() * 1.2, -0.02);
+        // Neighbouring locks wave together, as a clump; clumps round the head are out of step,
+        // so the waves read as strands, not as stripes across the back.
+        const around = Math.atan2(r.p[0], r.p[2] + 0.02);
+        const clumpPhase = Math.floor(around * 3.2 + 10) * 2.39996 + Math.sin(around * 7) * 0.8 + rnd() * 0.5;
+        if (wavy) waveLock(grown.points, 0.012, 0.075, clumpPhase);
+        else if (!bob) waveLock(grown.points, 0.006, 0.1, clumpPhase, -0.01);
         if (bob) turnUnder(grown.points, grown.normals, 0.012);
         else flick(grown.points, grown.normals, (rnd() - 0.35) * 0.014);
-        const wide = layer === 2 ? 0.006 + rnd() * 0.003 : layer === 3 ? 0.008 + rnd() * 0.003 : 0.009 + rnd() * 0.006;
-        push(grown, { width: wide * (bob ? 1.1 : 1), flat: 0.3, split: 3, spread: bob ? spread : 0.9 + rnd() * 0.5, layer: lay, taper: bob ? 0.86 : 0.45 + rnd() * 0.25, root: layer === 3 ? 0.85 : layer >= 2 ? 0.5 : 0.6, soft: bob ? 0.55 : 1, fade: layer === 3 ? 0.006 / length : undefined });
+        // Locks that fall in front over the chest are broader, so they read as clumps, not sticks.
+        const wide = (layer === 2 ? 0.006 + rnd() * 0.003 : layer === 3 ? 0.008 + rnd() * 0.003 : 0.011 + rnd() * 0.006) * (drape ? 1.3 : 1);
+        push(grown, { width: wide * (bob ? 1.1 : 1), flat: 0.26, split: bob || layer >= 2 ? 3 : 2, spread: bob ? spread : (drape ? 0.3 : 0.45) + rnd() * 0.4, layer: lay, taper: bob ? 0.86 : 0.45 + rnd() * 0.25, root: layer === 3 ? 0.85 : layer >= 2 ? 0.5 : 0.6, soft: bob ? 0.55 : 1, fade: layer === 3 ? 0.006 / length : undefined });
       }
     }
     if (bob) {
       // A fringe: combed forward from the crown and cut at the brow.
       const fringe = roots(160, (p) => p[2] > 0.03 && p[1] > 0.165);
       for (const r of fringe) {
+        // Cut unevenly, in small points, so the fringe ends in soft wisps, not a shelf.
+        const cutAt = 0.126 + (rnd() - 0.5) * 0.01;
         const g: Grower = {
           comb: (p) => [p[0] * 2, -0.2, 1],
           lift: (travel) => 0.0035 + Math.min(travel, 0.05) * 0.06,
           fall: (p) => smooth(0.17, 0.14, p[1]) * 0.9,
-          stop: (p) => p[1] < 0.128 + 0.04 * (Math.abs(p[0]) / 0.06) ** 2 + (rnd() - 0.5) * 0.004,
+          stop: (p) => p[1] < cutAt + 0.04 * (Math.abs(p[0]) / 0.06) ** 2,
           window: () => 0,
           hug: 1,
         };
-        push(grow(r.p, r.n, g, 0.12, 1), { width: 0.011 + rnd() * 0.004, flat: 0.3, split: 2, spread: 0.12, layer: 1, taper: 0.88, root: 0.6, soft: 0.25 });
+        push(grow(r.p, r.n, g, 0.12, 1), { width: 0.011 + rnd() * 0.004, flat: 0.3, split: 3, spread: 0.35, layer: 1, taper: 0.7, root: 0.8, soft: 0.6, fade: 0.15 });
       }
     }
     wisps(bob ? 0.75 : 0.0, (p, root) => (root[2] > 0.03 ? backComb(p, root) : sideComb(p, root)));
@@ -549,8 +561,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     set.forEach((r, i) => {
       const extra = i >= set.length - front.length;
       // Curls at the sideburns are cut shorter, so they do not hang down past the ears.
-      const burn = smooth(0.145, 0.105, r.p[1]) * smooth(-0.045, 0.0, r.p[2]);
-      const length = (extra ? 0.016 + rnd() * 0.01 : 0.028 + rnd() * 0.018) * (1 - 0.5 * burn);
+      const burn = smooth(0.145, 0.105, r.p[1]) * smooth(-0.07, -0.02, r.p[2]);
+      // Low behind the ears and at the nape they are shorter too, so none hang down to the jaw.
+      const low = smooth(0.12, 0.075, r.p[1]);
+      const length = (extra ? 0.016 + rnd() * 0.01 : 0.028 + rnd() * 0.018) * (1 - 0.5 * Math.max(burn, low * 0.8));
       const sag = smooth(0.18, 0.06, r.p[1]);
       const jitter: Vec = [(rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.7];
       const out = norm(add(add(r.n, [0, -1, 0], 0.3 + sag * 0.7), jitter));
@@ -566,7 +580,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       }
       // Keep clear of the face.
       for (const p of points) {
-        if (p[2] > 0.02 && p[1] < 0.168 && Math.abs(p[0]) < 0.064) p[1] = Math.max(p[1], 0.168 + (p[2] - 0.02) * 0.2);
+        if (p[2] > 0.02 && p[1] < 0.16 && Math.abs(p[0]) < 0.06) p[1] = Math.max(p[1], 0.16 + (p[2] - 0.02) * 0.2);
       }
       const pitch = 0.0068 + rnd() * 0.0018;
       push({ points, normals }, { width: 0.0042, flat: 1, split: 1, spread: 0, layer: extra ? 0.8 + rnd() * 0.2 : rnd(), taper: 0.75, root: 0.8, coil: { radius: 0.0044 + rnd() * 0.0014, turns: length / pitch, wire: 0.0021 + rnd() * 0.0004 } });
@@ -587,7 +601,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       return [(p[0] - part) * 2 * top, -1 * (1 - top) - 0.1, 0.9 * top * (0.3 + front) - 0.5 * (1 - top)];
     };
     // Each tuft is combed a little its own way, and on top they all sweep over to one side.
-    const sweep = sidePart ? 0 : 0.45;
+    const sweep = sidePart ? 0 : 0.22;
     const g = (lay: number, jitter: Vec, cut: number, low = 0): Grower => ({
       comb: (p, root) => {
         const top = smooth(0.17, 0.205, root[1]);
@@ -638,9 +652,11 @@ function waveLock(points: Vec[], amp: number, period: number, phase: number, sta
     // Beside the face the waves are gentler, so they do not swing across the cheek.
     const grow = smooth(0, 0.08, below) * (0.35 + 0.65 * smooth(0.04, -0.01, p[2]));
     const a = (below / period) * Math.PI * 2 + phase;
+    // Mostly from side to side along the head, only a little in and out, so the waves do not band the light.
     const radial = norm([p[0], 0, p[2] + 0.02]);
-    p[0] += radial[0] * Math.sin(a) * amp * grow + Math.cos(a) * amp * 0.3 * grow;
-    p[2] += radial[2] * Math.sin(a) * amp * grow;
+    const across: Vec = [radial[2], 0, -radial[0]];
+    p[0] += (radial[0] * 0.35 * Math.sin(a) + across[0] * Math.cos(a)) * amp * grow;
+    p[2] += (radial[2] * 0.35 * Math.sin(a) + across[2] * Math.cos(a)) * amp * grow;
   }
 }
 
@@ -724,8 +740,11 @@ export function meshLocks(set: LockSet): LockMesh {
         const hs = s > 0 ? h : h * 0.55;
         const p = add(add(centre[i], side, c * w), up, s * hs);
         const nl = norm(add(scale(side, c / Math.max(w, 1e-5)), up, s / Math.max(hs, 1e-5)));
-        // Soften: lean the normal toward the lock's face so the edges do not read as rims.
-        const soft = norm(add(nl, up, s >= 0 ? 0.6 : -0.6));
+        // Soften: lean the normal well toward the lock's face, which follows the head, so the
+        // edges do not read as rims and neighbouring locks shade as one mass with one sheen.
+        // The side toward the head faces out too: where locks pass through one another, whichever
+        // shows is shaded alike, so there is no speckle where they cross.
+        const soft = s >= 0 ? norm(add(nl, up, 1.6)) : norm(add(scale(nl, 0.3), up, 1));
         pos.push(p[0], p[1], p[2]);
         nor.push(soft[0], soft[1], soft[2]);
         tan.push(t[0], t[1], t[2], 1);

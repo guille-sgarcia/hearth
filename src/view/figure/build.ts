@@ -434,18 +434,26 @@ export function buildFigure(look: Appearance): Figure {
     const lockSet = planLocks(look, headPlan, obstacle, skullDist);
     // Light hair keeps more of its colour in the shadows underneath, or the roots read as a dark stripe.
     const fair = Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.35) / 0.4));
-    const deep = tone.clone().multiplyScalar(lockSet ? 0.32 + 0.25 * fair : 0.5);
+    const hangs = look.hair === "long" || look.hair === "waves" || look.hair === "bob";
+    // Under short cuts the layer shows between tufts, so it is only a little darker than the hair.
+    const short = look.hair === "crop" || look.hair === "sidepart";
+    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.5 : short ? 0.55 : 0.32) + 0.25 * fair : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
       if (lockSet && look.hair !== "buzz") {
         // Under the locks: the shadowed roots. Where short hair is cut close, at the
         // sideburns and nape, the skin shows through and the dark thins out.
         out.copy(deep);
+        // The part is a fine line of scalp, not a dark groove.
+        if ((look.hair === "long" || look.hair === "waves") && y > 0.16 && z > -0.04) {
+          const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0045);
+          out.lerp(skin, 0.4 * t * t);
+        }
         // At the hairline the dark thins out into the skin, so the edge is soft, not drawn.
         if (hairPlan.face) {
           const d = hairPlan.face.dist(x, y, z);
-          const t = Math.min(1, Math.max(0, 1 - d / 0.014));
-          out.lerp(skin, 0.75 * t * t);
+          const t = Math.min(1, Math.max(0, 1 - d / (look.hair === "curls" ? 0.024 : 0.014)));
+          out.lerp(skin, (look.hair === "curls" ? 0.9 : 0.75) * t * t);
         }
         if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {
           // A taper: the dark of the hair fades gradually into the skin toward the ears and the nape.
@@ -490,11 +498,11 @@ export function buildFigure(look: Appearance): Figure {
         const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
         lowest = Math.min(lowest, y);
         // Each lock a little lighter or darker than the next; deeper hair darker still.
-        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.16);
+        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.1);
         const near = skullDist(x, y, z);
         const shut = 1 - Math.min(1, Math.max(0, near / 0.014));
         // Stubble is all close to the skin: it is shaded by its own layer only.
-        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.8 + 0.2 * layer) * (1 - 0.45 * shut));
+        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.88 + 0.12 * layer) * (1 - 0.35 * shut));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -539,6 +547,12 @@ export function buildFigure(look: Appearance): Figure {
       strands.castShadow = true;
       strands.receiveShadow = true;
       head.add(strands);
+      // The soft fringe of every lock, blended over the solid hair after it.
+      const fringe = new THREE.Mesh(lockGeometry, hairMaterial(sway, true, true));
+      owned.push(fringe.material);
+      fringe.name = "hair-fringe";
+      fringe.receiveShadow = true;
+      head.add(fringe);
     }
   }
 
