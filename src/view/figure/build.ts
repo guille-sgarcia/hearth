@@ -619,7 +619,7 @@ export function buildFigure(look: Appearance): Figure {
         const grain = Math.sin(x * 2100 + Math.sin(z * 900) * 2) * Math.sin(z * 1900 + y * 700) * 0.5 + 0.5;
         const front = Math.min(1, Math.max(0, (0.182 - y) / 0.016)) * Math.min(1, Math.max(0, (z - 0.02) / 0.03));
         const side = Math.min(1, Math.max(0, (0.135 - y) / 0.03));
-        out.copy(tone).lerp(skin, 0.14 + 0.32 * Math.max(front, side) + 0.08 * grain);
+        out.copy(tone).lerp(skin, 0.14 + 0.24 * Math.max(front, side) + 0.08 * grain);
         return;
       }
       const ridge = strandRidge(hairPlan, x, y, z);
@@ -733,7 +733,7 @@ export function buildFigure(look: Appearance): Figure {
       if (t <= 0) return;
       color(x, y, z, scalpPaint);
       // A touch darker: the layer itself sits in the shade of the hair over it.
-      out.lerp(scalpPaint.multiplyScalar(0.85), t);
+      out.lerp(scalpPaint.multiplyScalar(face ? 0.85 : 1), t);
     },
     undefined,
     undefined,

@@ -144,7 +144,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const neckTop: V3 = [0, 0.05, fem ? -0.009 : -0.01];
   const neckBottom: V3 = [neck.from[0] * inv, neck.from[1] * inv, neck.from[2] * inv - 0.006];
   const neckR0 = neck.r0 * inv * (fem ? 0.9 : 0.94);
-  const neckR1 = fem ? 0.025 : 0.037;
+  const neckR1 = fem ? 0.025 : 0.0395;
   add(cone(neckBottom, neckTop, neckR0, neckR1), 0.007);
   // The long muscles from behind the ear down to the notch between the collarbones.
   pair((s) => cone([s * (fem ? 0.03 : 0.034), 0.058, -0.03], [s * 0.011, neckBottom[1] + 0.03, neckBottom[2] + neckR0 * 0.75], fem ? 0.0065 : 0.0082, fem ? 0.005 : 0.006), 0.014);
