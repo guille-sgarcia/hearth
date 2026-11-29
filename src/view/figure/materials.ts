@@ -258,6 +258,8 @@ const LOCK_LIGHT = `
     // (Never a grey or silver sheen: even on dark hair it carries some of the hair's own hue.)
     vec3 hairHue = diffuseColor.rgb / max(0.0001, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
     vec3 hairTint = mix(mix(vec3(0.6), hairHue * 0.6, 0.55), diffuseColor.rgb * 2.4, 0.7 * hairFair);
+    // (A short cut is one close, smooth dome: on dark hair a full sheen over it reads as grey hair.)
+    hairTint *= mix(0.55 + 0.45 * hairFair, 1.0, uHairLong);
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
       vec3 L = directionalLights[i].direction;
       vec3 H = normalize(L + geometryViewDir);

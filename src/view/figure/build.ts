@@ -600,9 +600,9 @@ export function buildFigure(look: Appearance): Figure {
         // (Under a short cut it is the body of the cut itself, a shade deeper than the tufts on it.)
         if (short) {
           // (Lit as the tufts are, which are a shade greyer in their sheen than the hair's own colour.)
-          out.copy(tone).multiplyScalar(2.1);
-          const grey = out.r * 0.3 + out.g * 0.59 + out.b * 0.11;
-          out.lerp(new THREE.Color(grey, grey, grey), 0.3);
+          // (Dark hair only a little: lifted further, near-black hair would turn grey.)
+          const lift = 1.3 + 0.8 * fair + 0.8 * Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.08) / 0.15));
+          out.copy(tone).multiplyScalar(lift);
         }
         else out.copy(scalp!.color);
         // The part is a fine line of scalp, not a dark groove.
@@ -688,7 +688,7 @@ export function buildFigure(look: Appearance): Figure {
     const sway: Sway = { kind: "hair", offsets, from, length };
     const hair = new THREE.Mesh(hairGeometry, hairMaterial(sway));
     // Under a short cut the layer is the body of the cut: light scatters in it as in the tufts, so it never falls to black where it turns from the light.
-    if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.9);
+    if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.6);
     owned.push(hairGeometry, hair.material);
     hair.name = "hair";
     hair.castShadow = true;
