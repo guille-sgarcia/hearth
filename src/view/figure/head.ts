@@ -81,8 +81,8 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // the column passes smoothly between sections, so the jaw line is one curve.
   const column = headColumn([
     { y: (fem ? 0.0125 : 0.0105) - chinDrop, rx: (fem ? 0.021 : 0.0285) * jw, front: 0.033, back: 0.013, cz: (fem ? 0.042 : 0.044) + chin * 0.5, square: fem ? 2.05 : 2.2, taper: 0.28 },
-    { y: (fem ? 0.0225 : 0.021) - chinDrop * 0.6, rx: (fem ? 0.0335 : 0.0435) * jw, front: 0.051, back: 0.016, cz: (fem ? 0.024 : 0.026) + chin * 0.35, square: fem ? 2.0 : 2.15, taper: 0.4 },
-    { y: 0.034, rx: (fem ? 0.0405 : 0.0515) * jw, front: 0.057, back: 0.025, cz: 0.016, square: fem ? 2.0 : 2.2, taper: 0.4 },
+    { y: (fem ? 0.0225 : 0.021) - chinDrop * 0.6, rx: (fem ? 0.0335 : 0.0435) * jw, front: 0.051, back: 0.016, cz: (fem ? 0.024 : 0.026) + chin * 0.35, square: fem ? 2.0 : 2.15, taper: 0.3 },
+    { y: 0.034, rx: (fem ? 0.0405 : 0.0515) * jw, front: 0.057, back: 0.025, cz: 0.016, square: fem ? 2.0 : 2.2, taper: 0.3 },
     { y: 0.048, rx: (fem ? 0.0455 : 0.0558) * jw, front: 0.058, back: 0.035, cz: 0.012, square: fem ? 2.1 : 2.3, taper: 0.25 },
     { y: 0.065, rx: fem ? 0.0505 : 0.058, front: 0.048, back: 0.062, cz: 0.02, square: fem ? 2.25 : 2.35, taper: 0.1 },
     { y: 0.086, rx: fem ? 0.0572 : 0.0638, front: 0.04, back: 0.088, cz: 0.027, square: 2.5 },
