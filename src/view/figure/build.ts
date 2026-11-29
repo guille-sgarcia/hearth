@@ -439,10 +439,18 @@ export function buildFigure(look: Appearance): Figure {
         // Under the locks: the shadowed roots. Where short hair is cut close, at the
         // sideburns and nape, the skin shows through and the dark thins out.
         out.copy(deep);
+        // At the hairline the dark thins out into the skin, so the edge is soft, not drawn.
+        if (hairPlan.face) {
+          const d = hairPlan.face.dist(x, y, z);
+          const t = Math.min(1, Math.max(0, 1 - d / 0.014));
+          out.lerp(skin, 0.75 * t * t);
+        }
         if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {
-          const burn = Math.min(1, Math.max(0, (0.15 - y) / 0.03)) * Math.min(1, Math.max(0, (z + 0.02) / 0.03));
-          const nape = Math.min(1, Math.max(0, (0.1 - y) / 0.03)) * Math.min(1, Math.max(0, -z / 0.04));
-          out.lerp(skin, 0.85 * Math.max(burn, nape));
+          // A taper: the dark of the hair fades gradually into the skin toward the ears and the nape.
+          const burn = Math.min(1, Math.max(0, (0.135 - y) / 0.04)) * Math.min(1, Math.max(0, (z + 0.03) / 0.04));
+          const nape = Math.min(1, Math.max(0, (0.1 - y) / 0.045)) * Math.min(1, Math.max(0, -z / 0.04));
+          const t = Math.max(burn, nape);
+          out.lerp(skin, (look.hair === "curls" ? 0.85 : 0.6) * t * t * (3 - 2 * t));
         }
         return;
       }
@@ -451,7 +459,7 @@ export function buildFigure(look: Appearance): Figure {
         const grain = Math.sin(x * 2100 + Math.sin(z * 900) * 2) * Math.sin(z * 1900 + y * 700) * 0.5 + 0.5;
         const front = Math.min(1, Math.max(0, (0.182 - y) / 0.016)) * Math.min(1, Math.max(0, (z - 0.02) / 0.03));
         const side = Math.min(1, Math.max(0, (0.135 - y) / 0.03));
-        out.copy(tone).lerp(skin, 0.22 + 0.5 * Math.max(front, side) + 0.08 * grain);
+        out.copy(tone).lerp(skin, 0.14 + 0.5 * Math.max(front, side) + 0.08 * grain);
         return;
       }
       const ridge = strandRidge(hairPlan, x, y, z);
@@ -480,10 +488,11 @@ export function buildFigure(look: Appearance): Figure {
         const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
         lowest = Math.min(lowest, y);
         // Each lock a little lighter or darker than the next; deeper hair darker still.
-        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.25);
+        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.16);
         const near = skullDist(x, y, z);
         const shut = 1 - Math.min(1, Math.max(0, near / 0.014));
-        tint.multiplyScalar((0.72 + 0.28 * layer) * (1 - 0.4 * shut));
+        // Stubble is all close to the skin: it is shaded by its own layer only.
+        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.8 + 0.2 * layer) * (1 - 0.45 * shut));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
