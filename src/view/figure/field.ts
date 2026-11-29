@@ -41,8 +41,6 @@ export type Surface = {
 };
 
 const FAR = 1e3;
-/** Depth inside a solid past which an added shape is not worth measuring. */
-const DEEP = 0.02;
 const UNBOUNDED_MIN: V3 = [-FAR, -FAR, -FAR];
 const UNBOUNDED_MAX: V3 = [FAR, FAR, FAR];
 
@@ -281,8 +279,6 @@ export function applyOp(f: Field, op: Op): void {
       for (let i = i0; i <= i1; i++, at++) {
         const d = data[at];
         if (mode === "add") {
-          // Deep inside what is already there, adding more changes nothing that can reach the surface.
-          if (d < -k - DEEP) continue;
           data[at] = smin(d, shape.dist(ox + i * cell, y, z), k);
         } else if (d < reach) {
           // Cutting only matters at or under the surface.

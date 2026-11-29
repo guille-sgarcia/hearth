@@ -1,6 +1,7 @@
 import type { Appearance } from "../../sim/appearance";
 import { tri } from "./body";
-import { buildField, cone, ellipsoid, loft, sphere, unionOf, type Field, type Op, type Shape, type V3 } from "./field";
+import { cone, ellipsoid, loft, sphere, unionOf, type Field, type Op, type Shape, type V3 } from "./field";
+import { buildFieldBlocked } from "./fieldblocks";
 
 /**
  * The head is sculpted in its own space: the origin is the top of the neck,
@@ -68,7 +69,11 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const W = fem ? 1 : 1.08;
   const jawWide = (fem ? 1 : 1.14) * jaw;
   const chinDrop = chin * 0.8;
-  const cranium = ellipsoid([0, 0.125, -0.016], [fem ? 0.0705 : 0.0755, 0.088, 0.094]);
+  // The skull: an egg seen from the side, and from the front wide through the
+  // parietals above the ears, so the crown is a broad dome and not a point.
+  const vault = ellipsoid([0, 0.125, -0.014], [fem ? 0.0705 : 0.0755, 0.088, 0.0915]);
+  const parietal = ellipsoid([0, 0.152, -0.02], [fem ? 0.068 : 0.0725, 0.056, 0.079]);
+  const cranium = unionOf([vault, parietal], 0.02);
   const column = loft([
     // Chin: rounded, and set forward of the neck so there is a jawline under it.
     { y: 0.019 - chinDrop, rx: (fem ? 0.0155 : 0.0175) * jawWide, rz: 0.0125, cz: 0.0555 + chin * 0.6 },
@@ -76,18 +81,17 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     { y: 0.046, rx: 0.0425 * jawWide, rz: 0.041, cz: 0.025 },
     { y: 0.063, rx: 0.0525 * W * (0.75 + 0.25 * jawWide), rz: 0.06, cz: 0.008 },
     { y: 0.086, rx: 0.0605 * W, rz: 0.075, cz: -0.005 },
-    { y: 0.115, rx: 0.0655 * W, rz: 0.085, cz: -0.012 },
-    { y: 0.14, rx: 0.066 * W, rz: 0.086, cz: -0.014 },
+    { y: 0.122, rx: 0.0655 * W, rz: 0.085, cz: -0.012 },
   ]);
   add(column, 0);
   add(cranium, 0.024);
   // The jaw: a soft bar from the angle below the ear to the chin, so the face
   // has an edge underneath and in profile.
   const gonion = (s: 1 | -1): V3 => [s * 0.0445 * jawWide, 0.047, -0.019];
-  pair((s) => cone(gonion(s), [s * (fem ? 0.0125 : 0.014) * jawWide, (fem ? 0.0215 : 0.019) - chinDrop, 0.0455 + chin * 0.5], fem ? 0.0064 : 0.0084, fem ? 0.006 : 0.0078), 0.04);
+  pair((s) => cone(gonion(s), [s * (fem ? 0.0125 : 0.0118) * jawWide, (fem ? 0.0215 : 0.02) - chinDrop, (fem ? 0.0455 : 0.0435) + chin * 0.5], fem ? 0.0064 : 0.0084, fem ? 0.006 : 0.0078), 0.04);
   // Cheekbones, the soft round of the cheek below them, and fullness beside the mouth.
   pair((s) => ellipsoid([s * 0.0365, 0.083, 0.046], [0.018 * cheeks, 0.0125 * cheeks, 0.016 * cheeks], [0, 0, s * 0.2]), 0.024);
-  pair((s) => ellipsoid([s * 0.036, 0.066, 0.034], [0.0155 * cheeks, 0.0155 * cheeks, 0.016 * cheeks]), 0.03);
+  pair((s) => ellipsoid([s * 0.035, 0.066, 0.033], [0.0155 * cheeks, 0.0155 * cheeks, 0.016 * cheeks]), 0.04);
   // Mouth mound: the curve of the teeth under the lips.
   add(ellipsoid([0, 0.052, 0.0545], [0.0235, 0.023, 0.023]), 0.022);
   // Brow ridge, and the soft fill of the temple behind it.
@@ -161,7 +165,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
 
   // Nose: a narrow bridge that widens to a soft rounded tip, wings that flare
   // beside it with a crease round them, and nostrils seen from below.
-  const tipZ = 0.0895 + noseLen;
+  const tipZ = (fem ? 0.0895 : 0.0925) + noseLen;
   const noseY = 0.0705 - noseLen * 0.3;
   const nw = 0.75 + 0.25 * noseWide;
   const nm = fem ? 1 : 1.14;
@@ -172,14 +176,14 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   pair((s) => sphere([s * 0.0017 * nw, noseY + 0.002, tipZ - 0.0016], 0.0042 * nm * nw), 0.003);
   // Wings, set back from the tip, each with a crease round its upper edge.
   const wingAt = (s: 1 | -1): V3 => [s * 0.0079 * noseWide * nm, noseY + 0.0006, tipZ - 0.012];
-  pair((s) => ellipsoid(wingAt(s), [0.0028 * nm, 0.003 * nm, 0.0046 * nm], [0, s * 0.5, 0]), 0.005);
+  pair((s) => ellipsoid(wingAt(s), [0.0028 * (0.5 + 0.5 * nm), 0.003 * (0.5 + 0.5 * nm), 0.0046 * nm], [0, s * 0.5, 0]), 0.0065);
   pair((s) => {
     const [x, y, z] = wingAt(s);
     return ellipsoid([x + s * 0.0008, y + 0.0042, z - 0.0005], [0.0036 * nm, 0.0008, 0.005 * nm], [0, s * 0.5, s * -0.35]);
   }, 0.002, "sub");
   // Columella under the tip.
   add(cone([0, noseY - 0.0015, tipZ - 0.004], [0, noseY - 0.0042, tipZ - 0.0115], 0.0023, 0.0022), 0.0025);
-  const nostril = (s: 1 | -1): Shape => ellipsoid([s * 0.0046 * noseWide * nm, noseY - 0.0056, tipZ - 0.0082], [0.0021 * nm, 0.0016, 0.0033 * nm], [0, s * 0.45, 0]);
+  const nostril = (s: 1 | -1): Shape => ellipsoid([s * 0.0044 * noseWide * nm, noseY - 0.0058, tipZ - 0.0094 - (nm - 1) * 0.02], [0.0018, 0.0013, 0.0029], [0, s * 0.45, 0]);
   sub(nostril(1), 0.0012);
   sub(nostril(-1), 0.0012);
 
@@ -202,9 +206,8 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   sub(part(1), 0.002);
   sub(part(-1), 0.002);
   sub(partMiddle, 0.0015);
-  // The philtrum: two soft ridges from the nose to the peaks of the bow, with a hollow between.
-  pair((s) => cone([s * 0.0026, noseY - 0.0075, tipZ - 0.0128], [s * 0.0047 * mouthWide, mouthY + 0.0082 * full, lipZ + 0.0012], 0.0011, 0.0013), 0.0022);
-  sub(cone([0, noseY - 0.0105, tipZ - 0.0122], [0, mouthY + 0.0088 * full, lipZ + 0.0026], 0.0012, 0.0011), 0.0018);
+  // The philtrum: two soft ridges from the nose to the peaks of the bow.
+  pair((s) => cone([s * 0.0026, noseY - 0.0075, 0.0765 + noseLen * 0.3], [s * 0.0047 * mouthWide, mouthY + 0.0082 * full, lipZ + 0.0012], 0.0011, 0.0013), 0.0022);
   // The corners of the mouth tuck in.
   pair((s) => sphere([s * 0.0242 * mouthWide, mouthY + rise * 0.009, lipZ - 0.0082], 0.0016), 0.003, "sub");
   // The dip under the lip.
@@ -221,7 +224,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const earX = fem ? 0.0715 : 0.0765;
   const earRot: (s: 1 | -1) => V3 = (s) => [0, s * 0.3, -s * 0.16];
   pair((s) => ellipsoid([s * earX, 0.093, -0.008], [0.0058, 0.0285 * ears, 0.0168 * ears], earRot(s)), 0.006);
-  pair((s) => ellipsoid([s * (earX + 0.0012), 0.07 - 0.004 * ears, -0.003], [0.0058, 0.009 * ears, 0.0085 * ears], earRot(s)), 0.005);
+  pair((s) => ellipsoid([s * (earX + 0.0004), 0.071 - 0.004 * ears, -0.003], [0.0034, 0.0085 * ears, 0.0078 * ears], earRot(s)), 0.005);
   pair((s) => ellipsoid([s * (earX + 0.0052), 0.095, -0.0055], [0.004, 0.0205 * ears, 0.0112 * ears], earRot(s)), 0.003, "sub");
   pair((s) => ellipsoid([s * (earX + 0.0042), 0.088, -0.002], [0.0042, 0.0095 * ears, 0.0062 * ears], earRot(s)), 0.002, "sub");
 
@@ -253,7 +256,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
 export type HeadBuild = { field: Field };
 
 export function sculptHead(plan: HeadPlan): HeadBuild {
-  return { field: buildField(plan.min, plan.max, HEAD_CELL, plan.ops) };
+  return { field: buildFieldBlocked(plan.min, plan.max, HEAD_CELL, plan.ops) };
 }
 
 type RGB = { r: number; g: number; b: number };
