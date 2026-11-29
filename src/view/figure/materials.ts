@@ -205,7 +205,7 @@ const LOCK_GLSL = `
     float lockFair = smoothstep(0.2, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
     diffuseColor.rgb *= 0.95 - 0.07 * lockFair + (0.1 + 0.14 * lockFair) * strands;
     // Shadow where the next lock overlaps this one, and on the side toward the head.
-    diffuseColor.rgb *= mix(1.0 - (mix(0.06, 0.24, uHairLong) + 0.1 * lockFair) * smoothstep(0.5, 1.0, edge), 1.0, coiled);
+    diffuseColor.rgb *= mix(1.0 - (mix(0.06, 0.24, uHairLong) + 0.22 * lockFair) * smoothstep(0.45, 1.0, edge), 1.0, coiled);
     diffuseColor.rgb *= mix(0.92, 1.0, smoothstep(-0.9, 0.4, outside));
     // Roots are darker; ends catch a little more light.
     // (Only on hanging hair: on a short cut every tuft's root lies beside another's end, and
@@ -227,7 +227,7 @@ const LOCK_GLSL = `
     thin *= mix(1.0, 1.0 - smoothstep(0.0007, 0.0018, pixel), step(0.5, vLock.z));
     // On a short cut the sides of each tuft thin out into separate hairs too, so where a tuft
     // lies along the hairline its side is a soft, broken edge over the short hair, not a cut.
-    thin *= mix(1.0 - smoothstep(0.45 + 0.35 * strands, 1.0, edge), 1.0, max(uHairLong, coiled));
+    // (A tuft is opaque right to its outline: thinned along its sides, the sky would show through it.)
     diffuseColor.a *= thin;
     hairGlint = strands * smoothstep(0.0, 0.25, along);
     hearthBump = (lines - 0.5) * 0.05 * lineNear;`;
@@ -257,7 +257,7 @@ const LOCK_LIGHT = `
     float hairFair = smoothstep(0.04, 0.35, hairLum);
     // (Never a grey or silver sheen: even on dark hair it carries some of the hair's own hue.)
     vec3 hairHue = diffuseColor.rgb / max(0.0001, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
-    vec3 hairTint = mix(mix(vec3(0.6), hairHue * 0.6, 0.35), diffuseColor.rgb * 2.4, 0.7 * hairFair);
+    vec3 hairTint = mix(mix(vec3(0.6), hairHue * 0.6, 0.55), diffuseColor.rgb * 2.4, 0.7 * hairFair);
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
       vec3 L = directionalLights[i].direction;
       vec3 H = normalize(L + geometryViewDir);
@@ -297,6 +297,8 @@ export type Scalp = {
   soft: number;
   /** How far the finest hairs at the edge reach out past the line, in metres. */
   reach: number;
+  /** How much light it scatters back out of its shadows, 1 for the usual. */
+  glow?: number;
 };
 
 // The scalp under the hair: a soft hairline of fine short hairs fading into the skin,
@@ -312,12 +314,20 @@ const SCALP_GLSL = `
     float scalpEdge = scalpD + scalpWob + (scalpHairs - 0.5) * uScalp.w * 2.2 * mix(0.5, 1.0, scalpNear);
     scalpCov = smoothstep(-uScalp.w, uScalp.z, scalpEdge) * uScalp.y * step(0.5, uScalp.x);
     vec3 scalpTone = uScalpColor * (0.88 + 0.24 * mix(0.5, scalpHairs, scalpNear));
+    // Stubble (cover under 1) is a stipple of hair ends with skin between them: dark dots,
+    // large enough to read from across a room, finer and sparser toward the line.
+    float stubble = 1.0 - step(0.95, uScalp.y);
+    float stubDots = hearthNoise(vRest * 1400.0) * 0.75 + hearthNoise(vRest * 300.0 + 3.0) * 0.25;
+    float stubNear = hearthNear(vRest.x * 1400.0 + vRest.y * 1400.0 + vRest.z * 1400.0);
+    float stubDot = smoothstep(0.3, 0.7, stubDots);
+    scalpTone = mix(scalpTone, mix(mix(diffuseColor.rgb, scalpTone, 0.45), scalpTone * 0.88, stubDot), stubble * mix(0.3, 1.0, stubNear));
     // Thinner toward the edge, where the skin shows between the hairs.
     scalpTone = mix(scalpTone, mix(scalpTone, diffuseColor.rgb, 0.35), 1.0 - smoothstep(0.0, uScalp.z * 2.0, scalpEdge));
     diffuseColor.rgb = mix(diffuseColor.rgb, scalpTone, scalpCov);
     // Light passes into short hair and scatters back out of it, so where the tufts above shade
     // it, it stays the colour of the hair rather than falling to black.
-    scalpGlow = scalpTone * scalpCov * 0.22;
+    // (More under a short cut, where the tufts over it would otherwise leave it a dark band.)
+    scalpGlow = scalpTone * scalpCov * 0.22 * uScalp.x;
     hearthBump = mix(hearthBump, (scalpHairs - 0.5) * 0.12 * scalpNear, scalpCov);`;
 
 type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp };
@@ -350,7 +360,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uHairShift: { value: new THREE.Vector2(0.12, -0.18) },
     uHairLong: { value: options.long ? 1 : 0 },
     uHairShine: { value: new THREE.Vector4(48, 8, 0.22, 0.08) },
-    uScalp: { value: new THREE.Vector4(options.scalp ? 1 : 0, options.scalp?.cover ?? 0, options.scalp?.soft ?? 0.004, options.scalp?.reach ?? 0.002) },
+    uScalp: { value: new THREE.Vector4(options.scalp ? (options.scalp.glow ?? 1) : 0, options.scalp?.cover ?? 0, options.scalp?.soft ?? 0.004, options.scalp?.reach ?? 0.002) },
     uScalpColor: { value: options.scalp?.color ?? new THREE.Color() },
   };
 
