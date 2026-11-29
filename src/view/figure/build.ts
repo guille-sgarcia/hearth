@@ -117,7 +117,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // the clear cornea bulging over the iris.
   const ball = new THREE.Group();
   eye.add(ball);
-  const reach = 0.77;
+  const reach = 0.56;
   // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
@@ -187,10 +187,10 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   shadow.renderOrder = 1;
   eye.add(shadow);
 
-  const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.15, 10, 8), glintMaterial);
-  glint.position.set(-r * 0.24, r * 0.16, r * 1.0);
-  glint.scale.set(1.15, 0.9, 0.5);
+  const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8 });
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.1, 10, 8), glintMaterial);
+  glint.position.set(-r * 0.2, r * 0.1, r * 1.0);
+  glint.scale.set(1.2, 0.95, 0.5);
   // One catch-light; it stays put as the eye turns, being a reflection, not part of the iris.
   glint.renderOrder = 2;
   eye.add(glint);
@@ -228,9 +228,12 @@ type Disposable = { dispose: () => void };
  * keep their place on the lid from every side and read as a dark fringe in
  * profile. Its lower band lies over the top of the ball as the lash line.
  */
-function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -1, owned: Disposable[]): THREE.Mesh | null {
-  const drawn = paintLashes(side === 1 ? 17 : 29, head.feminine ? 1 : 0.7);
-  if (!drawn) return null;
+/**
+ * The edge of the upper lid as the sculpt has it: for a point `lx` along the
+ * opening (outward from the eye's centre), the height where the lid meets the
+ * ball. The lashes grow from it and the liner is painted along it.
+ */
+export function lidLine(head: HeadPlan, field: Field): (lx: number) => number {
   const { x: ex, y: ey, z: ez, tilt } = head.eye;
   const o = head.opening;
   // The front of the sculpt at (x, y): march in from the front until inside.
@@ -238,26 +241,20 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     for (let z = ez + 0.03; z > ez - 0.01; z -= 0.0003) if (sample(field, x, y, z) < 0) return z;
     return ez - 0.01;
   };
-  const fem = head.feminine;
-  const length = fem ? 0.0034 + 0.0012 * look.liner : 0.002;
   const steps = 32;
-  const rows = 4;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const centre = new THREE.Vector3(side * ex, ey, ez);
-  const out = new THREE.Vector3();
   const sn = Math.sin(tilt);
   const r = head.eye.radius;
   const reachA = o.a * 1.18;
   const arcY = (lx: number): number => o.y + lx * sn - o.upOff + o.upR * Math.sqrt(Math.max(0, 1 - (lx / reachA) ** 2));
   // From the inner corner to the outer, along the opening.
   // The inner end stops where the ball does: past it the lid closes on the corner of the eye.
-  const along = (i: number): number => -head.eye.radius * 0.78 + (head.eye.radius * 0.78 + o.a) * (i / steps);
+  const lo = -r * 0.78, hi = o.a;
+  const along = (i: number): number => lo + (hi - lo) * (i / steps);
   // Where the ball shows, the edge of the lid is where the sculpt first falls behind the ball.
   const edges: (number | null)[] = [];
   for (let i = 0; i <= steps; i++) {
     const lx = along(i);
-    const x = side * (ex + lx);
+    const x = ex + lx;
     let found: number | null = null;
     if (Math.abs(lx) < r * 0.8) {
       for (let y = arcY(lx) + 0.003; y > o.y - o.b * 0.5; y -= 0.0002) {
@@ -302,14 +299,43 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     const past = Math.abs(lx) - edgeX;
     return arcY(sgn * edgeX) + slope * past * 0.8 + (sgn > 0 ? 0.25 : -0.1) * past;
   };
+  return (lx) => {
+    const f = Math.min(steps, Math.max(0, ((lx - lo) / (hi - lo)) * steps));
+    const i = Math.min(steps - 1, Math.floor(f));
+    const t = f - i;
+    return course(lx) + smooth[i] * (1 - t) + smooth[i + 1] * t;
+  };
+}
+
+function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -1, lidY: (lx: number) => number, owned: Disposable[]): THREE.Mesh | null {
+  const drawn = paintLashes(side === 1 ? 17 : 29, head.feminine ? 1 : 0.4);
+  if (!drawn) return null;
+  const { x: ex, y: ey, z: ez } = head.eye;
+  const o = head.opening;
+  const front = (x: number, y: number): number => {
+    for (let z = ez + 0.03; z > ez - 0.01; z -= 0.0003) if (sample(field, x, y, z) < 0) return z;
+    return ez - 0.01;
+  };
+  const fem = head.feminine;
+  const length = fem ? 0.0034 + 0.0012 * look.liner : 0.0011;
+  const steps = 32;
+  const rows = 4;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const centre = new THREE.Vector3(side * ex, ey, ez);
+  const out = new THREE.Vector3();
+  // It ends at the outer corner, where the two arcs of the opening meet.
+  const meet = (o.lowOff + o.upOff) / (o.upR + o.lowR);
+  const corner = o.a * 1.18 * Math.sqrt(Math.max(0, 1 - meet * meet));
+  const along = (i: number): number => -head.eye.radius * 0.78 + (head.eye.radius * 0.78 + corner * (fem ? 1.04 : 0.98)) * (i / steps);
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
     const lx = along(i);
     const x = side * (ex + lx);
-    const y = course(lx) + smooth[i] + 0.0003;
+    const y = lidY(lx) + 0.0003;
     const root = new THREE.Vector3(x, y, front(x, y + 0.0004) + 0.0005);
     // The lash line hangs a little over the opening, back toward the ball.
-    const line = root.clone().add(new THREE.Vector3(0, -0.0011, -0.0007));
+    const line = root.clone().add(new THREE.Vector3(0, -0.0016, -0.0008));
     // Out from the ball and forward first, clear of the lid's roll, then curling up.
     out.copy(root).sub(centre).normalize().multiplyScalar(0.7);
     out.z += 0.55;
@@ -765,16 +791,26 @@ export function buildFigure(look: Appearance): Figure {
     // Only skin that faces forward is painted; the ears and the back of the head are not.
     // The paint is laid on looking straight at the face, so on skin turned away it
     // would stretch: it fades out as the skin turns past about sixty degrees.
-    const turned = Math.min(1, Math.max(0, (facing - 0.1) / 0.32));
+    let turned = Math.min(1, Math.max(0, (facing - 0.1) / 0.32));
+    // Under the nose the skin faces down, but the nostrils painted there must still show from the front.
+    const px = Math.abs(headSurface.positions[i * 3]), py = headSurface.positions[i * 3 + 1];
+    if (px < 0.017 && py > headPlan.nose.y - 0.005 && py < headPlan.nose.y + 0.004 && z > 0.07) turned = Math.max(turned, 0.9);
     let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned);
     // The walls of the eye opening, behind the lids, take none of the paint: a lash
     // line painted from the front would land on them too and show as a second line.
     const { x: ex, y: ey, z: ez, radius: er } = headPlan.eye;
     const dx = Math.abs(headSurface.positions[i * 3]) - ex, dy = headSurface.positions[i * 3 + 1] - ey;
     if (Math.abs(dx) < headPlan.opening.a * 1.3 && Math.abs(dy) < er) {
-      const lidR = er + 0.0016;
-      const lidZ = ez + Math.sqrt(Math.max(0, lidR * lidR - dx * dx - dy * dy));
-      mask *= Math.min(1, Math.max(0, 1 - (lidZ - 0.0008 - z) / 0.0012));
+      // Only inside the cut of the opening, fading in over a millimetre, so the fold
+      // and the socket round the eye keep their paint and show no edge.
+      const x0 = headSurface.positions[i * 3], y0 = headSurface.positions[i * 3 + 1];
+      const cut = Math.min(headPlan.paint.almondL.dist(x0, y0, z), headPlan.paint.almondR.dist(x0, y0, z));
+      const within = Math.min(1, Math.max(0, (0.0008 - cut) / 0.001));
+      if (within > 0) {
+        const lidR = er + 0.0016;
+        const lidZ = ez + Math.sqrt(Math.max(0, lidR * lidR - dx * dx - dy * dy));
+        mask *= 1 - within * (1 - Math.min(1, Math.max(0, 1 - (lidZ - 0.0008 - z) / 0.0012)));
+      }
     }
     paintMask[i] = mask;
   }
@@ -789,7 +825,8 @@ export function buildFigure(look: Appearance): Figure {
     headGeometry.setAttribute("scalpLine", new THREE.BufferAttribute(inside, 1));
   }
   headGeometry.setAttribute("faceMask", new THREE.BufferAttribute(paintMask, 1));
-  const painted = paintFace(look, headPlan);
+  const lidEdge = lidLine(headPlan, sculpt.field);
+  const painted = paintFace(look, headPlan, lidEdge);
   let faceMaterial = material;
   if (painted) {
     const faceMap = new THREE.CanvasTexture(painted);
@@ -826,7 +863,7 @@ export function buildFigure(look: Appearance): Figure {
     const { eye, ball, lid } = buildEye(look, headPlan, side, skin, owned);
     head.add(eye, lid);
     lids.push(lid);
-    const lashes = buildLashes(look, headPlan, sculpt.field, side, owned);
+    const lashes = buildLashes(look, headPlan, sculpt.field, side, lidEdge, owned);
     if (lashes) {
       // The open lashes stand aside while the lid is shut; the shut lid carries its own.
       Object.defineProperty(lashes, "visible", { get: () => !lid.visible, set: () => {} });
