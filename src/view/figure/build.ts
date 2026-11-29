@@ -560,7 +560,7 @@ export function buildFigure(look: Appearance): Figure {
     {
       // The roots are a little deeper than the hair, fair hair most of all, so light hair has form.
       const lum = tone.getHSL({ h: 0, s: 0, l: 0 }).l;
-      const root = tone.clone().multiplyScalar(0.76 - 0.2 * Math.min(1, Math.max(0, (lum - 0.3) / 0.4)));
+      const root = tone.clone().multiplyScalar(1.0 - 0.42 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
       const buzz = look.hair === "buzz";
       const shortCut = buzz || look.hair === "crop" || look.hair === "sidepart";
       scalp = { color: root, cover: buzz ? 0.9 : 1, soft: shortCut ? 0.006 : 0.005, reach: shortCut ? 0.0026 : 0.0022 };

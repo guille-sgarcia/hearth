@@ -214,7 +214,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
   // the scalp makes. The locks are rooted a little inside it, over that short hair, so the
   // edge itself is the soft painted one. The line a lock is rooted at wanders a little.
   const line = hairlineOf(style, fem);
-  const grows = (p: V3, jitter: number): boolean => line(p[0], p[1], p[2]) > 0.003 + jitter * 0.002;
+  const grows = (p: V3, jitter: number): boolean => line(p[0], p[1], p[2]) > 0.005 + jitter * 0.002;
 
   /** Roots spread evenly over the growing scalp. */
   const roots = (count: number, keep?: (p: V3) => boolean): { p: Vec; n: Vec }[] => {
@@ -606,8 +606,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       const front = smooth(-0.04, 0.05, root[2]);
       if (sidePart) {
         const s = side(root[0]);
-        // Over from the part, and back off the forehead.
-        return [s * (0.9 * top + 0.15), -0.4 * (1 - top) - 0.15, -0.5 * top + 0.4 * front * top - 0.25 * (1 - top)];
+        // Over from the part, and back off the forehead: at the front it sweeps up and over to the side.
+        const brow = smooth(0.015, 0.05, root[2]) * smooth(0.065, 0.04, Math.abs(root[0]));
+        const over: Vec = [s * (0.9 * top + 0.15), -0.4 * (1 - top) - 0.15, -0.5 * top + 0.4 * front * top - 0.25 * (1 - top)];
+        return mix(over, [s * 0.9, 0.45, -0.45], brow);
       }
       // A crop: brushed up off the forehead and back over the top, so the soft hairline shows;
       // down and back at the sides; behind the crown, back and down from the whorl.
@@ -626,7 +628,8 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       lift: (travel, _l, p) => (0.0014 + lay * 0.0028) * (1 - 0.5 * low) + smooth(0.15, 0.2, p[1]) * Math.min(travel, 0.04) * (sidePart ? 0.14 : 0.1),
       fall: () => 0,
       // The front is cut short above the brow, a little unevenly.
-      stop: sidePart ? (p) => p[2] > 0.035 && p[1] < 0.16 + cut : undefined,
+      // A tuft never lies out over the skin past the soft painted edge, so the hairline stays the painted one.
+      stop: (p) => line(p[0], p[1], p[2]) < 0.004 - 2 * cut || (sidePart && p[2] > 0.035 && p[1] < 0.16 + cut),
       window: () => 0,
       hug: 1,
     });
@@ -651,12 +654,13 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     // Along the front of the hairline a row of short, thin tufts brushed up and back off the
     // forehead, rooted just inside the painted line and fading in from it, so the tufts
     // rise out of the short hair there rather than starting in a ledge behind it.
-    if (!sidePart) {
-      for (const r of hairline(14, 0.0, 0.62, 0.004, 0.004)) {
+    {
+      for (const r of hairline(14, 0.0, 0.62, 0.035, 0.02)) {
         const s = side(r.p[0]);
         const corner = smooth(0.02, 0.05, Math.abs(r.p[0]));
         const up: Grower = {
-          comb: (p) => [(p[0] - part) * 0.5 + s * 0.25 * corner + sweep, 0.7 - 0.4 * corner, -0.8],
+          // On a side part the front row sweeps up and over, away from the part.
+          comb: sidePart ? () => [s * 0.9, 0.5 - 0.3 * corner, -0.5] : (p) => [(p[0] - part) * 0.5 + s * 0.25 * corner + sweep, 0.7 - 0.4 * corner, -0.8],
           lift: (travel) => 0.0012 + Math.min(travel, 0.03) * 0.12,
           fall: () => 0,
           window: () => 0,

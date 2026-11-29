@@ -225,6 +225,9 @@ const LOCK_GLSL = `
     // instead of scattering single bright pixels round the hairline.
     float pixel = length(fwidth(vRest));
     thin *= mix(1.0, 1.0 - smoothstep(0.0007, 0.0018, pixel), step(0.5, vLock.z));
+    // On a short cut the sides of each tuft thin out into separate hairs too, so where a tuft
+    // lies along the hairline its side is a soft, broken edge over the short hair, not a cut.
+    thin *= mix(1.0 - smoothstep(0.45 + 0.35 * strands, 1.0, edge), 1.0, max(uHairLong, coiled));
     diffuseColor.a *= thin;
     hairGlint = strands * smoothstep(0.0, 0.25, along);
     hearthBump = (lines - 0.5) * 0.05 * lineNear;`;
