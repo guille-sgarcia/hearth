@@ -185,6 +185,13 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     const arc = (lx: number): number => Math.sqrt(Math.max(0, 1 - (lx / (a * 1.18)) ** 2));
     const upper = (lx: number): number => -upOff + upR * arc(lx);
     const lower = (lx: number): number => lowOff - lowR * arc(lx);
+    // Toward the corners the sculpted lid closes a little sooner than the arc, so the
+    // painted lash line lifts there to stay on the lid and not fall into the corner.
+    const cornerLift = (lx: number): number => {
+      const t = Math.min(1, Math.max(0, (Math.abs(lx) - 0.45 * a) / (0.45 * a)));
+      return 0.0012 * t * t * (3 - 2 * t);
+    };
+    const rim = (lx: number): number => upper(lx) + cornerLift(lx);
     const edge = a * 0.975;
     const steps = 32;
     const trace = (fn: (u: number) => [number, number], from = 0, to = 1): void => {
@@ -225,10 +232,10 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     blur(0.5);
     ctx.fillStyle = lashColor;
     ctx.beginPath();
-    trace((u) => at(lxAt(u), upper(lxAt(u)) + weight(u)));
-    const flick = at(a * 1.15, upper(edge) + 0.0026 * liner);
+    trace((u) => at(lxAt(u), rim(lxAt(u)) + weight(u)));
+    const flick = at(a * 1.15, rim(edge) + 0.0026 * liner);
     ctx.lineTo(flick[0], flick[1]);
-    trace((u) => at(lxAt(1 - u), upper(lxAt(1 - u)) - 0.0004));
+    trace((u) => at(lxAt(1 - u), rim(lxAt(1 - u)) - 0.0004));
     ctx.fill();
     blur(0);
 
@@ -241,7 +248,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
       const lx = lxAt(Math.min(1, u));
       const lean = (u - 0.3) * 1.3 + (random() - 0.5) * 0.15;
       const length = (0.0009 + 0.002 * Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.62)) * (fem ? 0.8 + 0.4 * look.liner : 0.5) * (0.8 + random() * 0.35);
-      const base = upper(lx) + weight(u) * 0.5;
+      const base = rim(lx) + weight(u) * 0.5;
       const from = at(lx, base);
       const mid = at(lx + Math.sin(lean) * length * 0.45, base + weight(u) * 0.5 + Math.cos(lean) * length * 0.6);
       const to = at(lx + Math.sin(lean) * length * 1.1, base + weight(u) * 0.5 + Math.cos(lean) * length * 0.82);
@@ -262,7 +269,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     });
     ctx.stroke();
     blur(0.8);
-    ctx.strokeStyle = mult(0.42, 0.32, 0.3, 0.3 + 0.35 * look.liner * (fem ? 1 : 0.3));
+    ctx.strokeStyle = mult(0.42, 0.32, 0.3, 0.18 + 0.25 * look.liner * (fem ? 1 : 0.3));
     ctx.lineWidth = mm(0.0005);
     ctx.beginPath();
     trace((u) => {
