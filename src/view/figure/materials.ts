@@ -205,7 +205,9 @@ const LOCK_GLSL = `
     float lockFair = smoothstep(0.2, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
     diffuseColor.rgb *= 0.95 - 0.07 * lockFair + (0.1 + 0.14 * lockFair) * strands;
     // Shadow where the next lock overlaps this one, and on the side toward the head.
-    diffuseColor.rgb *= mix(1.0 - (mix(0.06, 0.24, uHairLong) + 0.22 * lockFair) * smoothstep(0.45, 1.0, edge), 1.0, coiled);
+    // (Deepest a little in from the side, where the next lock lies over it: the very side, which thins
+    // out into separate hairs, is not outlined.)
+    diffuseColor.rgb *= mix(1.0 - (mix(0.06, 0.24, uHairLong) + 0.22 * lockFair) * smoothstep(0.4, 0.8, edge) * (1.0 - 0.6 * smoothstep(0.8, 1.0, edge)), 1.0, coiled);
     diffuseColor.rgb *= mix(0.92, 1.0, smoothstep(-0.9, 0.4, outside));
     // Roots are darker; ends catch a little more light.
     // (Only on hanging hair: on a short cut every tuft's root lies beside another's end, and
@@ -227,7 +229,11 @@ const LOCK_GLSL = `
     thin *= mix(1.0, 1.0 - smoothstep(0.0007, 0.0018, pixel), step(0.5, vLock.z));
     // On a short cut the sides of each tuft thin out into separate hairs too, so where a tuft
     // lies along the hairline its side is a soft, broken edge over the short hair, not a cut.
-    // (A tuft is opaque right to its outline: thinned along its sides, the sky would show through it.)
+    // Every lock's sides break up into separate strands, combed along it: where one lock lies
+    // over another, or over the skin at the hairline, its edge is a soft comb of hairs, never a cut.
+    // (Broken by streaks that run along the lock, so the edge is a comb of strands, not a band.)
+    float sideAt = edge + (lines - 0.5) * 0.3 * lineNear + (clump - 0.5) * 0.55;
+    thin *= mix(1.0 - smoothstep(0.74, 0.9, sideAt), 1.0, coiled);
     diffuseColor.a *= thin;
     hairGlint = strands * smoothstep(0.0, 0.25, along);
     hearthBump = (lines - 0.5) * 0.05 * lineNear;`;
@@ -259,7 +265,7 @@ const LOCK_LIGHT = `
     vec3 hairHue = diffuseColor.rgb / max(0.0001, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
     vec3 hairTint = mix(mix(vec3(0.6), hairHue * 0.6, 0.55), diffuseColor.rgb * 2.4, 0.7 * hairFair);
     // (A short cut is one close, smooth dome: on dark hair a full sheen over it reads as grey hair.)
-    hairTint *= mix(0.55 + 0.45 * hairFair, 1.0, uHairLong);
+    hairTint *= mix(0.4 + 0.6 * hairFair, 1.0, uHairLong);
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
       vec3 L = directionalLights[i].direction;
       vec3 H = normalize(L + geometryViewDir);
@@ -319,12 +325,13 @@ const SCALP_GLSL = `
     // Stubble (cover under 1) is a stipple of hair ends with skin between them: dark dots,
     // large enough to read from across a room, finer and sparser toward the line.
     float stubble = 1.0 - step(0.95, uScalp.y);
-    float stubDots = hearthNoise(vRest * 1400.0) * 0.75 + hearthNoise(vRest * 300.0 + 3.0) * 0.25;
-    float stubNear = hearthNear(vRest.x * 1400.0 + vRest.y * 1400.0 + vRest.z * 1400.0);
-    float stubDot = smoothstep(0.3, 0.7, stubDots);
-    scalpTone = mix(scalpTone, mix(mix(diffuseColor.rgb, scalpTone, 0.45), scalpTone * 0.88, stubDot), stubble * mix(0.3, 1.0, stubNear));
+    // (One fine, even grain: from further off it settles to one even tone, never blotches.)
+    float stubDots = hearthNoise(vRest * 1700.0) * 0.6 + hearthNoise(vRest * 3400.0 + 5.0) * 0.4;
+    float stubNear = hearthNear(vRest.x * 1700.0 + vRest.y * 1700.0 + vRest.z * 1700.0);
+    float stubDot = mix(0.5, stubDots, stubNear);
+    scalpTone = mix(scalpTone, mix(diffuseColor.rgb, scalpTone, 0.72) * (0.9 + 0.2 * stubDot), stubble);
     // Thinner toward the edge, where the skin shows between the hairs.
-    scalpTone = mix(scalpTone, mix(scalpTone, diffuseColor.rgb, 0.35), 1.0 - smoothstep(0.0, uScalp.z * 2.0, scalpEdge));
+    scalpTone = mix(scalpTone, mix(scalpTone, diffuseColor.rgb, 0.3), 1.0 - smoothstep(0.0, uScalp.z * 1.2, scalpEdge));
     diffuseColor.rgb = mix(diffuseColor.rgb, scalpTone, scalpCov);
     // Light passes into short hair and scatters back out of it, so where the tufts above shade
     // it, it stays the colour of the hair rather than falling to black.

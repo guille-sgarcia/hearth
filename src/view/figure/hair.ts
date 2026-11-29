@@ -183,7 +183,8 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const shell: Shape = closeCut ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + 0.012 * Math.min(1, Math.max(0, (0.175 - y) / 0.045)) } : dome;
   const under = style === "buzz" ? inflate(head.scalp, -0.0015) : inflate(unionOf([head.scalp, shell]), thick);
   add(style === "buzz" ? under : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z)) }, 0);
-  const inset = curly ? 0.012 : style === "buzz" ? 0.007 : 0.009;
+  // (Under a short cut the body comes out close to the line, so only a narrow soft band of painted hair shows beyond it.)
+  const inset = curly ? 0.012 : style === "buzz" ? 0.007 : closeCut ? 0.0055 : 0.009;
   cut(region((x, y, z) => line(x, y, z) - inset), 0.004);
   if (style === "pony") low = -0.1;
   if (style === "long" || style === "waves") low = -0.25;
