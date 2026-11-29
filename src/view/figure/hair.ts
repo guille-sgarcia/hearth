@@ -91,8 +91,9 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
     // the hairline, where the first locks are rooted.
     const curly = style === "curls";
     const long = style === "long" || style === "waves";
-    cap(curly ? 0.007 : 0.0012, unionOf([head.scalp, crownShell(head)]));
-    face = faceWindow(curly ? 0.172 : 0.178, curly ? 0.062 : 0.066);
+    cap(curly ? 0.005 : 0.0012, unionOf([head.scalp, crownShell(head)]));
+    // Under curls the layer stops well back from the hairline, so the curls themselves make the edge.
+    face = faceWindow(curly ? 0.19 : 0.178, curly ? 0.07 : 0.066);
     cut(face, 0.01);
     cut(nape(curly ? 0.008 : 0.004), 0.008);
     // Nothing grows on the cheek below the sideburn, in front of the ear: no scrap of the under-layer is left there.
