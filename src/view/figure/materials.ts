@@ -315,6 +315,9 @@ const SCALP_GLSL = `
     // Thinner toward the edge, where the skin shows between the hairs.
     scalpTone = mix(scalpTone, mix(scalpTone, diffuseColor.rgb, 0.35), 1.0 - smoothstep(0.0, uScalp.z * 2.0, scalpEdge));
     diffuseColor.rgb = mix(diffuseColor.rgb, scalpTone, scalpCov);
+    // Light passes into short hair and scatters back out of it, so where the tufts above shade
+    // it, it stays the colour of the hair rather than falling to black.
+    scalpGlow = scalpTone * scalpCov * 0.22;
     hearthBump = mix(hearthBump, (scalpHairs - 0.5) * 0.12 * scalpNear, scalpCov);`;
 
 type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp };
@@ -383,6 +386,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       float hearthBump = 0.0;
       float hairGlint = 0.0;
       float scalpCov = 0.0;
+      vec3 scalpGlow = vec3(0.0);
       ${NOISE}`,
     );
     fragment = fragment.replace(
@@ -402,7 +406,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       }`,
     );
     // Light scatters under skin and comes back out warm, so its shadows are never grey.
-    if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007) * (1.0 - scalpCov);");
+    if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007) * (1.0 - scalpCov) + scalpGlow;");
     // Hair on the scalp is matte, without the skin's sheen and gloss.
     if (options.scalp)
       fragment = fragment.replace(
