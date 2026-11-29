@@ -29,7 +29,8 @@ A bed restores rest. A fridge or cupboard spends a serving and restores hunger. 
 - `field.ts` samples rounded volumes on a grid, blends them, and meshes the surface. Everything below is built on it.
 - `body.ts` places the joints and the trunk, limbs, and feet. The same volumes decide which bones move each point.
 - `head.ts` sculpts the skull, jaw, nose, lips, lids, ears, and neck, lays the brows and lashes on the finished skin, and paints lips, blush, and the lash line.
-- `hair.ts` sculpts each style as a solid combed volume in the head's space.
+- `locks.ts` grows each hairstyle as separate locks rooted on the head and swept into tapering bands; `hair.ts` sculpts the thin dark layer under them and the buzz cut.
+- `headcolumn.ts` and `fieldblocks.ts` hold the sectioned face column and shared shapes that `head.ts` builds the head from.
 - `hand.ts` sculpts a relaxed hand with separate fingers.
 - `facepaint.ts` paints the face on a canvas from the same measurements as the sculpt; the skin surface multiplies by it. It also draws the iris.
 - `swing.ts` is the pendulum physics for hair and hems.
