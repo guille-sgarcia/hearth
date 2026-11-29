@@ -722,7 +722,10 @@ export function buildFigure(look: Appearance): Figure {
     const z = headSurface.positions[i * 3 + 2];
     const facing = headSurface.normals[i * 3 + 2];
     // Only skin that faces forward is painted; the ears and the back of the head are not.
-    let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * Math.min(1, Math.max(0, (facing + 0.05) / 0.3));
+    // The paint is laid on looking straight at the face, so on skin turned away it
+    // would stretch: it fades out as the skin turns past about sixty degrees.
+    const turned = Math.min(1, Math.max(0, (facing - 0.22) / 0.33));
+    let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned);
     // The walls of the eye opening, behind the lids, take none of the paint: a lash
     // line painted from the front would land on them too and show as a second line.
     const { x: ex, y: ey, z: ez, radius: er } = headPlan.eye;
@@ -756,7 +759,7 @@ export function buildFigure(look: Appearance): Figure {
   const teethMaterial = new THREE.MeshStandardMaterial({ color: "#f4efe6", roughness: 0.35, side: THREE.DoubleSide });
   owned.push(teethGeometry, teethMaterial);
   const teeth = new THREE.Mesh(teethGeometry, teethMaterial);
-  teeth.position.set(0, mouthY + 0.0012, lipZ - mouthHalf * 0.86 - 0.0016);
+  teeth.position.set(0, mouthY + 0.0008, lipZ - mouthHalf * 0.86 - 0.0028);
   head.add(teeth);
   face.castShadow = true;
   face.receiveShadow = true;
