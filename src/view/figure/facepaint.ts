@@ -121,7 +121,9 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     spot(s * (eyeX - 0.01), openY - 0.0095, 0.006, 0.0035, shade(0.35, 0.9), s * 0.5);
     // The jaw below the cheek: cooler, and a soft shadow under the cheekbone.
     spot(s * 0.04, mouthY + 0.002, 0.012, 0.02, cool(0.35), s * -0.25);
-    spot(s * 0.042, mouthY + 0.021, 0.009, 0.012, shade(0.18, 0.94), s * -0.5);
+    spot(s * 0.043, mouthY + 0.019, 0.011, 0.012, shade(0.3, 0.92), s * -0.5);
+    // The sides of the face turn from the light: a broad soft warm shade down from the temple past the cheek.
+    spot(s * 0.057, eyeY - 0.03, 0.013, 0.034, shade(0.32, 0.9), s * 0.12);
   }
   spot(0, nose.y + 0.001, 0.009, 0.008, warm(0.55));
   spot(0, mouthY - 0.027, 0.013, 0.008, warm(0.35));
@@ -147,7 +149,7 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     // of the orbit round the whole eye that sets it into the head.
     spot(s * (eyeX - 0.006), openY + 0.0115, 0.0115, 0.0045, shade(0.45, 0.88), s * 0.2);
     spot(s * (eyeX + 0.001), openY + 0.0088, 0.0175, 0.0072, shade(0.75, 0.8), s * -0.08);
-    spot(s * (eyeX + 0.01), openY + 0.0015, 0.007, 0.009, shade(0.5, 0.85));
+    spot(s * (eyeX + 0.01), openY + 0.0015, 0.007, 0.009, shade(0.3, 0.88));
     // Round the wings of the nose.
     spot(s * (fem ? 0.0134 : 0.0158) * nose.wide, nose.y + 0.0018, 0.0042, 0.0062, shade(0.62, 0.84), s * 0.4);
     // The fold from the nose toward the corner of the mouth, barely there.

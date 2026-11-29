@@ -229,7 +229,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // The bridge is a body as wide as it is deep, its front a line from the root to
   // the top of the tip, so it reads as one form and not a ridge stuck on the face.
   const top: V3 = [0, tipC[1] + tipR * 0.55, tipC[2] + tipR * 0.25];
-  const r0 = (fem ? 0.0026 : 0.003) * nm, r1 = (fem ? 0.0044 : 0.005) * nm * nw;
+  const r0 = (fem ? 0.0026 : 0.0034) * nm, r1 = (fem ? 0.0046 : 0.006) * nm * nw;
   const mid: V3 = [0, root[1] * 0.5 + top[1] * 0.5, (root[2] * 0.5 + top[2] * 0.5) - (fem ? 0.0009 : 0)];
   const rm = r0 * 0.55 + r1 * 0.45;
   add(cone([root[0], root[1], root[2] - r0], [mid[0], mid[1], mid[2] - rm], r0, rm), 0.013);

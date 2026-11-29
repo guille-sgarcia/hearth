@@ -196,17 +196,18 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   eye.add(glint);
 
   // The upper lid is a dome over the ball, shown only mid-blink.
-  const lidGeometry = new THREE.SphereGeometry(r * 1.12, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const lidGeometry = new THREE.SphereGeometry(r * 1.085, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
   // The closed lid carries the lash line along its edge.
   const lidAt = lidGeometry.getAttribute("position");
   const lidTones = new Float32Array(lidAt.count * 3);
   for (let i = 0; i < lidAt.count; i++) {
     // The shut lid is a little darker and warmer than the face, deepening toward its lashes.
-    const up = lidAt.getY(i) / (r * 1.1);
+    const up = lidAt.getY(i) / (r * 1.085);
     const front = lidAt.getZ(i) > 0;
-    const lash = front && up < 0.47;
-    const near = Math.max(0, 1 - (up - 0.47) / 0.4);
-    lidTones.set(lash ? [0.02, 0.014, 0.012] : [skin.r * (0.9 - 0.12 * near), skin.g * (0.82 - 0.14 * near), skin.b * (0.8 - 0.14 * near)], i * 3);
+    // The lash edge sits where the shut lid meets the lower lid, so the closed eye is a dark curved line.
+    const lash = front && up < 0.68;
+    const near = Math.max(0, 1 - (up - 0.68) / 0.3);
+    lidTones.set(lash ? [0.02, 0.014, 0.012] : [skin.r * (0.8 - 0.14 * near), skin.g * (0.68 - 0.16 * near), skin.b * (0.66 - 0.16 * near)], i * 3);
   }
   lidGeometry.setAttribute("color", new THREE.BufferAttribute(lidTones, 3));
   const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.5 }));
