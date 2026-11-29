@@ -549,6 +549,24 @@ export function buildFigure(look: Appearance): Figure {
     if (hairPlan.strands > 0 || hairPlan.wave > 0) {
       mapField(field, (d, x, y, z) => d - combDepth(hairPlan, x, y, z), 0.03);
     }
+    if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "buzz") {
+      // A short cut ends at a clean adult hairline: from the corners of the forehead it
+      // runs down and back across the temple to a short sideburn in front of the ear, so
+      // the temple and the cheek below it are bare skin. A man's hairline also draws back
+      // a little at the temple corners. The layer sinks under the skin past that line.
+      const masc = look.frame !== "feminine";
+      const ease = (v: number): number => {
+        const t = Math.min(1, Math.max(0, v));
+        return t * t * (3 - 2 * t);
+      };
+      mapField(field, (d, x, y, z) => {
+        const ax = Math.abs(x);
+        const side = masc
+          ? ease((ax - 0.02) / 0.02) * ease((z - (0.002 + (y - 0.1) * 1.1)) / 0.008)
+          : ease((ax - 0.024) / 0.016) * ease((z - (0.006 + (y - 0.098) * 1.25)) / 0.007);
+        return d + 0.01 * side;
+      }, 0.03);
+    }
     const tone = new THREE.Color(look.hairColor);
     {
       // Very dark hair is never quite black: it keeps enough colour that its form shades,
@@ -581,7 +599,7 @@ export function buildFigure(look: Appearance): Figure {
     const short = look.hair === "crop" || look.hair === "sidepart";
     // Hair drawn back tight, or cut short, meets the skin in a close soft edge.
     const close = short || look.hair === "pony" || look.hair === "tie";
-    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.68 : close ? 1.0 : 0.32) + 0.2 * fair : 0.5);
+    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.68 : short ? 1.3 : close ? 1.0 : 0.32) + 0.2 * fair : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     // The colour of the layer under the hair, at a point. The skin takes it too
     // wherever that layer runs thin, so the two meet with no edge between them.
@@ -619,7 +637,7 @@ export function buildFigure(look: Appearance): Figure {
         const grain = Math.sin(x * 2100 + Math.sin(z * 900) * 2) * Math.sin(z * 1900 + y * 700) * 0.5 + 0.5;
         const front = Math.min(1, Math.max(0, (0.182 - y) / 0.016)) * Math.min(1, Math.max(0, (z - 0.02) / 0.03));
         const side = Math.min(1, Math.max(0, (0.135 - y) / 0.03));
-        out.copy(tone).lerp(skin, 0.14 + 0.24 * Math.max(front, side) + 0.08 * grain);
+        out.copy(tone).lerp(skin, 0.14 + 0.08 * Math.max(front, side) + 0.08 * grain);
         return;
       }
       const ridge = strandRidge(hairPlan, x, y, z);
@@ -728,8 +746,12 @@ export function buildFigure(look: Appearance): Figure {
         const t = Math.min(1, Math.max(0, v));
         return t * t * (3 - 2 * t);
       };
-      let t = smooth((0.0045 - d) / 0.005);
-      if (face) t = Math.max(t, smooth((face.dist(x, y, z) + 0.0075) / 0.0065) * (1 - smooth((d - 0.006) / 0.007)));
+      // Only right under the layer, and only on the scalp: below the temples the skin is
+      // always clean skin, so no shade of the hair creeps down over the cheek or the ear.
+      const scalpOnly = smooth((y - 0.112) / 0.016) * smooth((z + 0.07) / 0.03 + 1);
+      let t = smooth((0.0016 - d) / 0.0026);
+      if (face) t = Math.max(t, smooth((face.dist(x, y, z) + 0.0035) / 0.003) * (1 - smooth((d - 0.003) / 0.004)));
+      t *= scalpOnly;
       if (t <= 0) return;
       color(x, y, z, scalpPaint);
       // A touch darker: the layer itself sits in the shade of the hair over it.
