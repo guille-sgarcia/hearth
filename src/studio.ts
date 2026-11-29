@@ -126,6 +126,14 @@ if (shot === "face" && chosen.length === 1) {
   camera.position.set(at.x + 0.14, at.y + 0.13, 0.8);
   camera.lookAt(at.x, at.y + 0.11, 0);
 }
+if (shot === "profile" && chosen.length === 1) {
+  // Aim at the head, whatever the person's height.
+  const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  first.group.updateMatrixWorld(true);
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  camera.position.set(at.x + 0.78, at.y + 0.08, at.z + 0.2);
+  camera.lookAt(at.x, at.y + 0.06, at.z + 0.02);
+}
 if (shot === "top" && chosen.length === 1) {
   // From above, to look over the hair.
   const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
