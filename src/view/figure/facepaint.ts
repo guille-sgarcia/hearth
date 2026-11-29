@@ -135,7 +135,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     spot(s * 0.029, eyeY + 0.025, 0.017, 0.0055, lift(0.45, 1.07), s * -0.05);
     spot(s * 0.039, eyeY - 0.021, 0.015, 0.007, lift(0.55, 1.08), s * 0.25);
     // Beside the bridge of the nose, into the inner corner of the eye.
-    spot(s * 0.0095, eyeY - 0.006, 0.0055, 0.016, shade(0.35, 0.91));
+    spot(s * 0.0105, eyeY - 0.006, 0.0065, 0.016, shade(0.2, 0.93));
     spot(s * (eyeX - a * 1.02), openY + 0.0035, 0.0055, 0.0075, shade(0.6, 0.84));
     // The socket above the lid, under the brow's inner end, and the soft hollow
     // of the orbit round the whole eye that sets it into the head.
@@ -147,7 +147,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     // The fold from the nose toward the corner of the mouth, barely there.
     spot(s * 0.019, mouthY + 0.0115, 0.0032, 0.0105, shade(0.3, 0.9), s * 0.45);
   }
-  spot(0, (eyeY + nose.y) / 2 - 0.002, 0.0042, (eyeY - nose.y) / 2.6, lift(0.3, 1.07));
+  spot(0, (eyeY + nose.y) / 2 - 0.002, 0.0075, (eyeY - nose.y) / 2.6, lift(0.18, 1.06));
   spot(0, nose.y + 0.004, 0.0034, 0.0028, lift(0.6, 1.14));
   spot(0, nose.y - 0.0098, 0.0085, 0.003, shade(0.55, 0.87));
   spot(0, mouthY - 0.0148 * full, 0.0115, 0.0042, shade(0.7, 0.86));
@@ -366,7 +366,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   const lip = natural.map((v, i) => v + (chosen[i] * 0.8 - v) * Math.min(1, tint * 1.25)) as RGB;
   const cornerY = mouthY + rise * half * 0.5;
   const upH = 0.0086 * full;
-  const lowH = 0.0112 * full;
+  const lowH = 0.0099 * full;
   const peakX = 0.0047 * wide;
   const upperOutline = (): void => {
     ctx.moveTo(px(-half), py(cornerY));
@@ -423,11 +423,11 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   ctx.lineWidth = mm(0.0006);
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(px(half * 1.03), py(cornerY));
+  ctx.moveTo(px(half * 0.98), py(cornerY));
   seam();
   ctx.stroke();
   blur(0);
-  for (const s of [1, -1]) spot(s * half * 1.05, cornerY, 0.0032, 0.0026, mult(0.62, 0.52, 0.52, 0.65));
+  for (const s of [1, -1]) spot(s * half * 1.0, cornerY, 0.0026, 0.0022, mult(0.66, 0.56, 0.56, 0.55));
 
   return canvas;
 }

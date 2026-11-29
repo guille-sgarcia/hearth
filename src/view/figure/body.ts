@@ -88,7 +88,7 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   const waistY = hipY + 0.2 * torso;
   const ribY = hipY + 0.335 * torso;
   const shoulderY = hipY + 0.485 * torso;
-  const headY = shoulderY + (fem ? 0.085 : 0.079);
+  const headY = shoulderY + (fem ? 0.072 : 0.06);
 
   const shoulderX = (fem ? 0.134 : 0.182) * tri(look.shoulders, 0.9, 1, 1.11) * (1 + 0.04 * muscle);
   const hipHalf = (fem ? 0.16 : 0.146) * tri(look.hips, 0.88, 1, 1.15) * (1 + 0.16 * fatUp + 0.05 * Math.min(fat, 0));
