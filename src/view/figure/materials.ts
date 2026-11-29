@@ -210,7 +210,7 @@ const LOCK_GLSL = `
     // Ends and edges thin out; hairline wisps fade in from the skin.
     float thin = 1.0 - smoothstep(mix(0.95, 0.8, vLock.w), 1.0, along) * 0.9;
     thin *= 1.0 - smoothstep(0.7, 1.0, edge) * (0.15 + 0.4 * smoothstep(0.6, 1.0, along)) * (1.0 - coiled);
-    thin *= mix(1.0, 0.25 + 0.75 * smoothstep(0.0, 0.5, along), max(vLock.z, 0.0));
+    thin *= mix(1.0, 0.12 + 0.88 * smoothstep(0.0, 0.6, along), max(vLock.z, 0.0));
     diffuseColor.a *= thin;
     hairGlint = strands * smoothstep(0.0, 0.25, along);
     hearthBump = (lines - 0.5) * 0.12 * lineNear;`;

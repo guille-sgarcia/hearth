@@ -139,7 +139,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     // front of an ear lies as far out as hair over it.
     const over = y > fit.cy ? Math.sqrt(Math.max(0, 1 - ((y - fit.cy) / fit.ry) ** 2)) : 1;
     const flare = 0.028 * smooth(0.165, 0.1, y);
-    const sx = Math.max(0.01, fit.rx * over + flare), sz = Math.max(0.01, fit.rz * over + flare * 0.8);
+    const sx = Math.max(0.01, fit.rx * over + flare), sz = Math.max(0.01, fit.rz * over + flare * 0.3);
     // In front of the ears it rounds in close beside the face, so hair there lies along the temple and cheek.
     const szf = Math.min(sz, 0.052 - fit.cz);
     const ax = Math.abs(x) / sx, az = (z > fit.cz ? (z - fit.cz) / szf : (fit.cz - z) / sz);
@@ -406,7 +406,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
               : roots(Math.round(count * (layer === 1 ? 0.4 : 0.3)));
       for (const r of set) {
         const nearPart = 1 - smooth(0.0, 0.06, Math.abs(r.p[0] - part));
-        const lay = layer === 3 ? 1 : layer === 4 ? 0.85 : layer === 5 ? 0.95 : layer === 2 ? 0.1 : clamp(Math.min(layer, 1) * 0.7 + nearPart * 0.3 + (rnd() - 0.5) * 0.2);
+        const lay = layer === 3 ? 0.6 : layer === 4 ? 0.85 : layer === 5 ? 0.95 : layer === 2 ? 0.1 : clamp(Math.min(layer, 1) * 0.7 + nearPart * 0.3 + (rnd() - 0.5) * 0.2);
         // The back hangs longest, so the ends make a soft V; every lock a little different.
         const back = smooth(-0.02, -0.1, r.p[2]) * (1 - smooth(0.02, 0.08, Math.abs(r.p[0])));
         const length = bob ? 0.3 : 0.37 + back * 0.07 + (r.p[2] < -0.04 ? 0.03 : 0) + (rnd() - 0.5) * 0.09;
@@ -497,7 +497,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         push({ points, normals }, { width: 0.008 + rnd() * 0.004, flat: 0.4, split: 2, spread: 0.6, layer: 0.6 + rnd() * 0.4, taper: 0.8, root: 0.4 });
       }
     }
-    wisps(0.0, g.comb, 50, 1.4, 0.7);
+    wisps(0.0, g.comb, 70, 1.4, 1.4);
     // A few loose strands at the temples and nape.
     for (const s of [1, -1] as const) {
       const r = { p: onScalp(norm([s * 0.75, 0.25, 0.55])) };
@@ -513,9 +513,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
   } else if (style === "curls") {
     // Tight coils springing from a soft, dark mass: many fine spirals, and a
     // second shorter set crowding the front, so the outline is round and full.
-    const set = [...roots(640), ...roots(140, (p) => p[2] > 0.0)];
+    const front = [...roots(140, (p) => p[2] > 0.0), ...hairline(70, 0.15, 1.4, 0.0, 0.04)];
+    const set = [...roots(640), ...front];
     set.forEach((r, i) => {
-      const extra = i >= set.length - 140;
+      const extra = i >= set.length - front.length;
       const length = extra ? 0.016 + rnd() * 0.01 : 0.028 + rnd() * 0.018;
       const sag = smooth(0.18, 0.06, r.p[1]);
       const jitter: Vec = [(rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.7];

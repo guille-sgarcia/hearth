@@ -410,10 +410,10 @@ export function buildFigure(look: Appearance): Figure {
         // Under the locks: the shadowed roots. Where short hair is cut close, at the
         // sideburns and nape, the skin shows through and the dark thins out.
         out.copy(deep);
-        if (look.hair === "crop" || look.hair === "sidepart") {
-          const burn = Math.min(1, Math.max(0, (0.14 - y) / 0.03)) * Math.min(1, Math.max(0, (z + 0.02) / 0.03));
+        if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {
+          const burn = Math.min(1, Math.max(0, (0.15 - y) / 0.03)) * Math.min(1, Math.max(0, (z + 0.02) / 0.03));
           const nape = Math.min(1, Math.max(0, (0.1 - y) / 0.03)) * Math.min(1, Math.max(0, -z / 0.04));
-          out.lerp(skin, 0.55 * Math.max(burn, nape));
+          out.lerp(skin, 0.85 * Math.max(burn, nape));
         }
         return;
       }
@@ -452,7 +452,7 @@ export function buildFigure(look: Appearance): Figure {
         lowest = Math.min(lowest, y);
         // Each lock a little lighter or darker than the next; deeper hair darker still.
         tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.25);
-        const near = headPlan.scalp.dist(x, y, z);
+        const near = skullDist(x, y, z);
         const shut = 1 - Math.min(1, Math.max(0, near / 0.014));
         tint.multiplyScalar((0.72 + 0.28 * layer) * (1 - 0.4 * shut));
         colors.set([tint.r, tint.g, tint.b], i * 3);
