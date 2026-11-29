@@ -411,6 +411,14 @@ export function buildFigure(look: Appearance): Figure {
         out.copy(deep);
         return;
       }
+      if (look.hair === "buzz") {
+        // Cropped to stubble: the scalp shows through, most of all toward the hairline, where it thins out.
+        const grain = Math.sin(x * 2100 + Math.sin(z * 900) * 2) * Math.sin(z * 1900 + y * 700) * 0.5 + 0.5;
+        const front = Math.min(1, Math.max(0, (0.182 - y) / 0.016)) * Math.min(1, Math.max(0, (z - 0.02) / 0.03));
+        const side = Math.min(1, Math.max(0, (0.135 - y) / 0.03));
+        out.copy(tone).lerp(skin, 0.12 + 0.6 * Math.max(front, side) + 0.1 * grain);
+        return;
+      }
       const ridge = strandRidge(hairPlan, x, y, z);
       out.copy(tone);
       if (ridge > 0) out.lerp(light, ridge * 0.45);
