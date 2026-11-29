@@ -207,11 +207,11 @@ const LOCK_GLSL = `
     diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(-0.9, 0.4, outside));
     // Roots are darker; ends catch a little more light.
     float rootIn = smoothstep(0.0, max(vLock.z, 0.001) * 1.3, along);
-    diffuseColor.rgb *= mix(0.62, 1.0, rootIn) * (1.0 + 0.06 * smoothstep(0.55, 1.0, along));
+    diffuseColor.rgb *= mix(0.72, 1.0, rootIn) * (1.0 + 0.06 * smoothstep(0.55, 1.0, along));
     // Ends and edges thin out; hairline wisps fade in from the skin.
     float thin = 1.0 - smoothstep(mix(0.95, 0.8, vLock.w), 1.0, along) * 0.9;
     thin *= 1.0 - smoothstep(0.7, 1.0, edge) * (0.15 + 0.4 * smoothstep(0.6, 1.0, along)) * (1.0 - coiled);
-    thin *= mix(1.0, 0.08 + 0.92 * smoothstep(0.0, max(vLock.z, 0.001), along), step(0.0001, vLock.z));
+    thin *= mix(1.0, mix(0.4, 0.08, step(0.3, vLock.z)) + mix(0.6, 0.92, step(0.3, vLock.z)) * smoothstep(0.0, max(vLock.z, 0.001), along), step(0.0001, vLock.z));
     diffuseColor.a *= thin;
     hairGlint = strands * smoothstep(0.0, 0.25, along);
     hearthBump = (lines - 0.5) * 0.12 * lineNear;`;

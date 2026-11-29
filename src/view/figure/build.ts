@@ -432,7 +432,9 @@ export function buildFigure(look: Appearance): Figure {
       return inside ? sample(skull, x, y, z) : headPlan.scalp.dist(x, y, z);
     };
     const lockSet = planLocks(look, headPlan, obstacle, skullDist);
-    const deep = tone.clone().multiplyScalar(lockSet ? 0.32 : 0.5);
+    // Light hair keeps more of its colour in the shadows underneath, or the roots read as a dark stripe.
+    const fair = Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.35) / 0.4));
+    const deep = tone.clone().multiplyScalar(lockSet ? 0.32 + 0.25 * fair : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
       if (lockSet && look.hair !== "buzz") {

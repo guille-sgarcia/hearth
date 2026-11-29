@@ -239,7 +239,14 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     for (let i = 0; i < count; i++) {
       const a = 1.0 - (i / (count - 1)) * 0.95;
       for (const s of [1, -1]) {
-        const p = onScalp(norm([(part + s * 0.0035) / 0.105, Math.cos(a), Math.sin(a)]));
+        // Aim the root to land just its own side of the part, correcting for the head's curve.
+        const want = part + s * 0.0025;
+        let dx = want / 0.105;
+        let p = onScalp(norm([dx, Math.cos(a), Math.sin(a)]));
+        for (let k = 0; k < 3; k++) {
+          dx += (want - p[0]) / Math.max(0.03, len(sub(p, centre)));
+          p = onScalp(norm([dx, Math.cos(a), Math.sin(a)]));
+        }
         if (grows(p, 0)) out.push({ p, n: gradient(p) });
       }
     }
@@ -437,7 +444,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         if (bob) turnUnder(grown.points, grown.normals, 0.012);
         else flick(grown.points, grown.normals, (rnd() - 0.35) * 0.014);
         const wide = layer === 2 ? 0.006 + rnd() * 0.003 : layer === 3 ? 0.008 + rnd() * 0.003 : 0.009 + rnd() * 0.006;
-        push(grown, { width: wide * (bob ? 1.1 : 1), flat: 0.3, split: 3, spread: bob ? spread : 0.9 + rnd() * 0.5, layer: lay, taper: bob ? 0.86 : 0.45 + rnd() * 0.25, root: layer >= 2 ? 0.3 : 0.4, soft: bob ? 0.55 : 1, fade: layer === 3 ? 0.006 / length : undefined });
+        push(grown, { width: wide * (bob ? 1.1 : 1), flat: 0.3, split: 3, spread: bob ? spread : 0.9 + rnd() * 0.5, layer: lay, taper: bob ? 0.86 : 0.45 + rnd() * 0.25, root: layer === 3 ? 0.85 : layer >= 2 ? 0.5 : 0.6, soft: bob ? 0.55 : 1, fade: layer === 3 ? 0.006 / length : undefined });
       }
     }
     if (bob) {
