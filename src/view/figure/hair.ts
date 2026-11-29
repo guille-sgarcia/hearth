@@ -76,7 +76,7 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const cap = (thick: number, over: Shape = head.cranium) => add(inflate(over, thick), 0);
 
   if (style === "buzz") {
-    cap(0.0035, unionOf([head.scalp, crownShell(head)]));
+    cap(0.0014, unionOf([head.scalp, crownShell(head)]));
     cut(faceWindow(0.172, 0.06));
     cut(nape(-0.004), 0.004);
     cut(earGap(1), 0.004);

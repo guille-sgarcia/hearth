@@ -406,9 +406,15 @@ export function buildFigure(look: Appearance): Figure {
     const deep = tone.clone().multiplyScalar(lockSet ? 0.32 : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
-      if (lockSet) {
-        // Under the locks: the shadowed roots.
+      if (lockSet && look.hair !== "buzz") {
+        // Under the locks: the shadowed roots. Where short hair is cut close, at the
+        // sideburns and nape, the skin shows through and the dark thins out.
         out.copy(deep);
+        if (look.hair === "crop" || look.hair === "sidepart") {
+          const burn = Math.min(1, Math.max(0, (0.14 - y) / 0.03)) * Math.min(1, Math.max(0, (z + 0.02) / 0.03));
+          const nape = Math.min(1, Math.max(0, (0.1 - y) / 0.03)) * Math.min(1, Math.max(0, -z / 0.04));
+          out.lerp(skin, 0.55 * Math.max(burn, nape));
+        }
         return;
       }
       if (look.hair === "buzz") {
@@ -416,7 +422,7 @@ export function buildFigure(look: Appearance): Figure {
         const grain = Math.sin(x * 2100 + Math.sin(z * 900) * 2) * Math.sin(z * 1900 + y * 700) * 0.5 + 0.5;
         const front = Math.min(1, Math.max(0, (0.182 - y) / 0.016)) * Math.min(1, Math.max(0, (z - 0.02) / 0.03));
         const side = Math.min(1, Math.max(0, (0.135 - y) / 0.03));
-        out.copy(tone).lerp(skin, 0.12 + 0.6 * Math.max(front, side) + 0.1 * grain);
+        out.copy(tone).lerp(skin, 0.22 + 0.5 * Math.max(front, side) + 0.08 * grain);
         return;
       }
       const ridge = strandRidge(hairPlan, x, y, z);
@@ -434,21 +440,21 @@ export function buildFigure(look: Appearance): Figure {
       const tangents = new Float32Array((mesh.tangents.length / 4) * 3);
       for (let i = 0; i < tangents.length / 3; i++) tangents.set(mesh.tangents.subarray(i * 4, i * 4 + 3), i * 3);
       lockGeometry.setAttribute("hairTangent", new THREE.BufferAttribute(tangents, 3));
-      lockGeometry.setAttribute("hairStrand", new THREE.BufferAttribute(mesh.strand, 2));
-      lockGeometry.setAttribute("hairLock", new THREE.BufferAttribute(mesh.lock, 2));
+      lockGeometry.setAttribute("hairStrand", new THREE.BufferAttribute(mesh.strand, 4));
+      lockGeometry.setAttribute("hairLock", new THREE.BufferAttribute(mesh.lock, 4));
       const count = mesh.positions.length / 3;
       const colors = new Float32Array(count * 3);
       const tint = new THREE.Color();
       const warm = tone.clone().lerp(new THREE.Color("#ffe2b0"), 0.25);
       for (let i = 0; i < count; i++) {
-        const seed = mesh.lock[i * 2], layer = mesh.lock[i * 2 + 1];
+        const seed = mesh.lock[i * 4], layer = mesh.lock[i * 4 + 1];
         const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
         lowest = Math.min(lowest, y);
         // Each lock a little lighter or darker than the next; deeper hair darker still.
-        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.4);
+        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.25);
         const near = headPlan.scalp.dist(x, y, z);
         const shut = 1 - Math.min(1, Math.max(0, near / 0.014));
-        tint.multiplyScalar((0.55 + 0.45 * layer) * (1 - 0.45 * shut));
+        tint.multiplyScalar((0.72 + 0.28 * layer) * (1 - 0.4 * shut));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
