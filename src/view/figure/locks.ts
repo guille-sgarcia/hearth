@@ -569,17 +569,21 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     // Defined ringlets: thick spiral coils of a good size, grouped close enough that no
     // scalp shows between them, and a shorter set crowding the front.
     const front = [...roots(44, (p) => p[2] > 0.0), ...hairline(30, 0.15, 1.4, 0.0, 0.04)];
-    const set = [...roots(250), ...front];
+    // Right along the hairline, a row of small, tight curls, so the edge is soft and broken.
+    const edge = hairline(40, 0.0, 1.6, 0.0, 0.015);
+    const set = [...roots(250), ...front, ...edge];
     set.forEach((r, i) => {
-      const extra = i >= set.length - front.length;
+      const small = i >= set.length - edge.length;
+      const extra = !small && i >= set.length - edge.length - front.length;
       // Curls at the sideburns are cut shorter, so they do not hang down past the ears.
       const burn = smooth(0.145, 0.105, r.p[1]) * smooth(-0.07, -0.02, r.p[2]);
       // Low behind the ears and at the nape they are shorter too, so none hang down to the jaw.
       const low = smooth(0.12, 0.075, r.p[1]);
-      const length = (extra ? 0.022 + rnd() * 0.01 : 0.036 + rnd() * 0.016) * (1 - 0.45 * Math.max(burn, low * 0.8));
+      const length = small ? 0.009 + rnd() * 0.006 : (extra ? 0.022 + rnd() * 0.01 : 0.036 + rnd() * 0.016) * (1 - 0.45 * Math.max(burn, low * 0.8));
       const sag = smooth(0.18, 0.06, r.p[1]);
       const jitter: Vec = [(rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.7];
-      const out = norm(add(add(r.n, [0, -1, 0], 0.3 + sag * 0.7), jitter));
+      // (The small curls at the edge spring out and back from the skin, never down over it.)
+      const out = small ? norm(add(add(r.n, [0, 0.5, -0.5]), jitter, 0.4)) : norm(add(add(r.n, [0, -1, 0], 0.3 + sag * 0.7), jitter));
       const points: Vec[] = [];
       const normals: Vec[] = [];
       const n = 30;
@@ -595,6 +599,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         if (p[2] > 0.02 && p[1] < 0.16 && Math.abs(p[0]) < 0.06) p[1] = Math.max(p[1], 0.16 + (p[2] - 0.02) * 0.2);
       }
       const pitch = 0.0125 + rnd() * 0.002;
+      if (small) {
+        push({ points, normals }, { width: 0.003, flat: 1, split: 1, spread: 0, layer: 0.5, taper: 0.6, root: 0.8, coil: { radius: 0.0028 + rnd() * 0.0008, turns: length / 0.007, wire: 0.0022 + rnd() * 0.0005 } });
+        return;
+      }
       push({ points, normals }, { width: 0.004, flat: 1, split: 1, spread: 0, layer: extra ? 0.8 + rnd() * 0.2 : rnd(), taper: 0.72, root: 0.8, coil: { radius: 0.0054 + rnd() * 0.001, turns: length / pitch, wire: 0.0042 + rnd() * 0.0007 } });
     });
   } else {
