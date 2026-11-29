@@ -117,7 +117,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // the clear cornea bulging over the iris.
   const ball = new THREE.Group();
   eye.add(ball);
-  const reach = 0.75;
+  const reach = 0.77;
   // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);

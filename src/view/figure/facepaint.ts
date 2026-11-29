@@ -135,7 +135,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   spot(0, eyeY + 0.042, 0.03, 0.022, lift(0.5, 1.06));
   for (const s of [1, -1]) {
     spot(s * 0.029, eyeY + 0.025, 0.017, 0.0055, lift(0.45, 1.07), s * -0.05);
-    spot(s * 0.039, eyeY - 0.021, 0.015, 0.007, lift(0.55, 1.08), s * 0.25);
+    spot(s * 0.039, eyeY - 0.021, 0.015, 0.007, lift(dark ? 0.3 : 0.55, 1.08), s * 0.25);
     // Beside the bridge of the nose, into the inner corner of the eye.
     spot(s * 0.0105, eyeY - 0.006, 0.0065, 0.016, shade(0.2, 0.93));
     spot(s * (eyeX - a * 1.02), openY + 0.0035, 0.0055, 0.0075, shade(0.6, 0.84));
@@ -145,7 +145,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     spot(s * (eyeX + 0.001), openY + 0.0088, 0.0175, 0.0072, shade(0.75, 0.8), s * -0.08);
     spot(s * (eyeX + 0.01), openY + 0.0015, 0.007, 0.009, shade(0.5, 0.85));
     // Round the wings of the nose.
-    spot(s * 0.0098 * nose.wide, nose.y + 0.0015, 0.0042, 0.0058, shade(0.62, 0.84), s * 0.4);
+    spot(s * 0.0091 * nose.wide, nose.y + 0.0015, 0.0042, 0.0058, shade(0.62, 0.84), s * 0.4);
     // The fold from the nose toward the corner of the mouth, barely there.
     spot(s * 0.019, mouthY + 0.0115, 0.0032, 0.0105, shade(0.3, 0.9), s * 0.45);
   }
@@ -170,7 +170,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   }
   ctx.lineCap = "round";
   for (const s of [1, -1]) {
-    const cx = s * 0.0088 * nose.wide;
+    const cx = s * 0.0082 * nose.wide;
     ctx.strokeStyle = shade(0.35, 0.78);
     ctx.lineWidth = mm(0.0008);
     ctx.beginPath();
@@ -247,7 +247,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
 
     // The rim of the lower lid catches light; a fine darker line sits just under it.
     ctx.lineWidth = mm(0.0006);
-    ctx.strokeStyle = mult(1.12, 1.0, 1.0, 0.55);
+    ctx.strokeStyle = dark ? mult(1.05, 0.98, 0.96, 0.35) : mult(1.12, 1.0, 1.0, 0.55);
     ctx.beginPath();
     trace((u) => {
       const lx = -a * 0.8 + a * 1.72 * u;
@@ -347,13 +347,13 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   }
 
   // ---- Lips.
-  const natural: RGB = [skin[0] * 0.95, skin[1] * 0.62, skin[2] * 0.64];
+  const natural: RGB = dark ? [skin[0] * 0.78, skin[1] * 0.46, skin[2] * 0.52] : [skin[0] * 0.92, skin[1] * 0.56, skin[2] * 0.58];
   const chosen = linear(look.lipColor);
   const tint = fem ? 0.3 + 0.65 * look.lipTint : 0.06 + 0.5 * look.lipTint;
-  const lip = natural.map((v, i) => v + (chosen[i] * (dark ? 0.55 : 0.8) - v) * Math.min(1, tint * (dark ? 0.7 : 1.25))) as RGB;
+  const lip = natural.map((v, i) => v + (chosen[i] * (dark ? 0.5 : 0.8) - v) * Math.min(1, tint * (dark ? 0.85 : 1.25))) as RGB;
   const cornerY = mouthY + rise * half * 0.5;
-  const upH = 0.0102 * full;
-  const lowH = 0.0099 * full;
+  const upH = 0.0086 * full;
+  const lowH = 0.0088 * full;
   const peakX = 0.0047 * wide;
   const upperOutline = (): void => {
     ctx.moveTo(px(-half), py(cornerY));
@@ -401,7 +401,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   ctx.fill();
   blur(0);
   // Gloss: a soft sheen across the lower lip and a small one on each lobe of the upper.
-  spot(0, mouthY - lowH * 0.5, half * 0.36, lowH * 0.22, mult(1.36, 1.3, 1.3, 0.5));
+  spot(0, mouthY - lowH * 0.48, half * 0.32, lowH * 0.2, mult(1.3, 1.25, 1.25, 0.42));
   spot(half * 0.12, mouthY - lowH * 0.46, half * 0.12, lowH * 0.1, mult(1.6, 1.55, 1.55, 0.45));
   for (const s of [1, -1]) spot(s * half * 0.34, mouthY + upH * 0.62, half * 0.16, upH * 0.16, mult(1.2, 1.17, 1.17, 0.35), s * -0.2);
   // The line between the lips, and the soft shadow at each corner.
