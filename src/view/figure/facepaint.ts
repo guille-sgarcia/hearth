@@ -146,7 +146,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   }
   spot(0, (eyeY + nose.y) / 2 - 0.002, 0.0026, (eyeY - nose.y) / 2.4, lift(0.55, 1.1));
   spot(0, nose.y + 0.004, 0.0034, 0.0028, lift(0.6, 1.14));
-  spot(0, nose.y - 0.0095, 0.009, 0.0036, shade(0.75, 0.84));
+  spot(0, nose.y - 0.0098, 0.0085, 0.003, shade(0.55, 0.87));
   spot(0, mouthY - 0.0148 * full, 0.0115, 0.0042, shade(0.7, 0.86));
   spot(0, mouthY - 0.03, 0.009, 0.0065, lift(0.5, 1.08));
 
@@ -159,7 +159,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   // ---- Nostrils, and the crease round each wing.
   blur(1.2);
   for (const s of [1, -1]) {
-    spot(s * 0.0046 * nose.wide, nose.y - 0.006, 0.0024, 0.0014, mult(0.45, 0.32, 0.3, 0.7), s * 0.25);
+    spot(s * 0.0044 * nose.wide, nose.y - 0.0064, 0.002, 0.0011, mult(0.5, 0.36, 0.34, 0.55), s * 0.25);
   }
   ctx.lineCap = "round";
   for (const s of [1, -1]) {
