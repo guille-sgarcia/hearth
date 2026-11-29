@@ -561,10 +561,14 @@ export function buildFigure(look: Appearance): Figure {
       // The roots are a little deeper than the hair, fair hair most of all, so light hair has form.
       const lum = tone.getHSL({ h: 0, s: 0, l: 0 }).l;
       // (Dark hair is painted a little lighter than its tone: the locks over it catch a sheen the matte paint does not.)
-      const root = tone.clone().multiplyScalar(2.1 - 1.5 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
       const buzz = look.hair === "buzz";
       const shortCut = buzz || look.hair === "crop" || look.hair === "sidepart";
-      scalp = { color: root, cover: buzz ? 0.94 : 1, soft: shortCut ? 0.006 : 0.008, reach: shortCut ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
+      // (Hair drawn back tight meets the skin in a close, narrow soft edge too.)
+      const tied = look.hair === "pony" || look.hair === "tie";
+      // (Short cuts and stubble less so: the paint there is the hair itself, close-cropped, and
+      // lifted far it reads as bare skin with a few hairs on it.)
+      const root = tone.clone().multiplyScalar(shortCut ? (buzz ? 1.0 : 1.3) - (buzz ? 0 : 0.2) * Math.min(1, Math.max(0, (lum - 0.1) / 0.4)) : 2.1 - 1.5 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
+      scalp = { color: root, cover: buzz ? 0.94 : 1, soft: buzz ? 0.009 : shortCut || tied ? 0.0055 : 0.008, reach: shortCut || tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
     }
     // Hair grows over the head and falls over the neck and shoulders, under clothes' collars.
     const hs = headPlan.scale;
@@ -601,12 +605,12 @@ export function buildFigure(look: Appearance): Figure {
         if (short) {
           // (Lit as the tufts are, which are a shade greyer in their sheen than the hair's own colour.)
           // (Dark hair only a little: lifted further, near-black hair would turn grey.)
-          const lift = 1.3 + 0.8 * fair + 0.8 * Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.08) / 0.15));
+          const lift = 1.5 + 0.6 * fair + 0.8 * Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.08) / 0.15));
           out.copy(tone).multiplyScalar(lift);
         }
         else out.copy(scalp!.color);
         // The part is a fine line of scalp, not a dark groove.
-        if ((look.hair === "long" || look.hair === "waves") && y > 0.16 && z > -0.04) {
+        if ((look.hair === "long" || look.hair === "waves" || look.hair === "sidepart") && y > 0.16 && z > -0.04) {
           const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0045);
           out.lerp(skin, 0.2 * t * t);
         }
@@ -652,9 +656,9 @@ export function buildFigure(look: Appearance): Figure {
         // Fair hair is deeper and warmer underneath and at the roots, like real light hair, so it has form and is never one flat pale.
         const along = mesh.strand[i * 4 + 1];
         if (look.hair !== "buzz") tint.lerp(under, fair * Math.min(1, 0.18 + 0.5 * Math.max(shut, 1 - layer) + 0.35 * Math.max(0, 1 - along / 0.25)));
-        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.3 * fair) * shut) * (1 - 0.45 * fair));
+        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.42 * fair) * shut) * (1 - 0.45 * fair));
         // Fair hair is a good deal deeper in its under layers, so the outer locks stand out over them in the light.
-        tint.multiplyScalar(1 - 0.3 * fair * (1 - layer));
+        tint.multiplyScalar(1 - 0.42 * fair * (1 - layer));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -702,12 +706,16 @@ export function buildFigure(look: Appearance): Figure {
       // (A short cut's tufts lie too close to shadow the hair under them: that would only show as dark seams.)
       strands.castShadow = !short;
       strands.receiveShadow = true;
+      // Light scatters in hair and comes back out in its own colour, so its shadow side never falls to
+      // black (on a short cut as the body under the tufts does, so the back of the cut is never a dark hood).
+      (strands.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(short ? 0.3 : 0.14 * (1 - 0.7 * fair));
       head.add(strands);
       // The soft fringe of every lock, blended over the solid hair after it.
       const fringe = new THREE.Mesh(lockGeometry, hairMaterial(sway, true, true, hangs));
       owned.push(fringe.material);
       fringe.name = "hair-fringe";
       fringe.receiveShadow = true;
+      (fringe.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(short ? 0.3 : 0.14 * (1 - 0.7 * fair));
       head.add(fringe);
     }
   }
