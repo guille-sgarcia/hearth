@@ -117,7 +117,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // the clear cornea bulging over the iris.
   const ball = new THREE.Group();
   eye.add(ball);
-  const reach = 0.655;
+  const reach = 0.71;
   // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
@@ -177,7 +177,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
     for (let i = 0; i < shadeAt.count; i++) {
       const up = shadeAt.getY(i) / r, side = Math.abs(shadeAt.getX(i)) / r;
       const fromLid = Math.min(1, Math.max(0, (up + 0.02) / 0.42));
-      const alpha = Math.min(0.85, fromLid * fromLid * 0.7 + Math.max(0, side - 0.55) * 0.55);
+      const alpha = Math.min(0.8, fromLid * fromLid * 0.55 + Math.max(0, side - 0.6) * 0.5);
       shades.set([0.16, 0.1, 0.09, alpha], i * 4);
     }
     shadowGeometry.setAttribute("color", new THREE.BufferAttribute(shades, 4));
@@ -188,8 +188,8 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   eye.add(shadow);
 
   const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.085, 10, 8), glintMaterial);
-  glint.position.set(-r * 0.27, r * 0.06, r * 1.0);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.105, 10, 8), glintMaterial);
+  glint.position.set(-r * 0.24, r * 0.16, r * 1.0);
   glint.scale.set(1.15, 0.9, 0.5);
   // One catch-light; it stays put as the eye turns, being a reflection, not part of the iris.
   glint.renderOrder = 2;
