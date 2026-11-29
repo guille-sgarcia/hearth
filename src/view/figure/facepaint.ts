@@ -140,8 +140,8 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     // The socket above the lid, under the brow's inner end, and the soft hollow
     // of the orbit round the whole eye that sets it into the head.
     spot(s * (eyeX - 0.006), openY + 0.0115, 0.0115, 0.0045, shade(0.45, 0.88), s * 0.2);
-    spot(s * (eyeX + 0.001), openY + 0.0085, 0.0175, 0.0068, shade(0.5, 0.86), s * -0.08);
-    spot(s * (eyeX + 0.009), openY + 0.001, 0.0065, 0.0085, shade(0.35, 0.88));
+    spot(s * (eyeX + 0.001), openY + 0.0088, 0.0175, 0.0072, shade(0.75, 0.8), s * -0.08);
+    spot(s * (eyeX + 0.01), openY + 0.0015, 0.007, 0.009, shade(0.5, 0.85));
     // Round the wings of the nose.
     spot(s * 0.0098 * nose.wide, nose.y + 0.0015, 0.0042, 0.0058, shade(0.62, 0.84), s * 0.4);
     // The fold from the nose toward the corner of the mouth, barely there.
@@ -210,8 +210,8 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
 
     // The fold of the lid, a soft line above the lashes.
     blur(1.4);
-    ctx.strokeStyle = mult(0.6, 0.48, 0.46, 0.7);
-    ctx.lineWidth = mm(0.00075);
+    ctx.strokeStyle = mult(0.55, 0.43, 0.41, 0.8);
+    ctx.lineWidth = mm(0.0009);
     ctx.beginPath();
     trace((u) => {
       const lx = -edge * 0.8 + 1.9 * edge * u;

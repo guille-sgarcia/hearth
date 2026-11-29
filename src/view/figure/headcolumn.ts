@@ -1,5 +1,10 @@
 import type { Shape } from "./field";
 
+/** Math.hypot, without its slow handling of many arguments: a hot path. */
+function hyp(a: number, b: number, c = 0): number {
+  return Math.sqrt(a * a + b * b + c * c);
+}
+
 /**
  * One station of the head's column: half-width, depth in front of and behind
  * the centre line, where that centre sits, and how square the section is
@@ -57,9 +62,10 @@ export function headColumn(stations: readonly HeadStation[], topEnd = 0.03): Sha
       const { cz, p } = cache;
       const dz = z - cz;
       const rz = dz > 0 ? cache.front : cache.back;
-      // The taper eases off toward the very tip, so the front stays round.
-      const ahead = dz > 0 ? Math.min(0.78, dz / rz) : 0;
-      const rx = cache.rx * (1 - cache.taper * ahead * ahead);
+      // The taper eases in from the widest point and eases off toward the very
+      // tip, smoothly at both ends, so the front stays round and leaves no crease.
+      const u = dz > 0 ? Math.min(1, dz / rz) : 0;
+      const rx = cache.rx * (1 - cache.taper * 0.85 * u * u * (3 - 2 * u));
       // A blend of the round (2) and the squarer (4) norm stands in for the power p;
       // each is turned into a distance by dividing by its slope.
       const lx = Math.abs(x) / rx, lz = Math.abs(dz) / rz;
@@ -68,17 +74,17 @@ export function headColumn(stations: readonly HeadStation[], topEnd = 0.03): Sha
       let flat: number;
       if (k2 < 1e-6) flat = -Math.min(rx, rz);
       else {
-        const round = (k2 - 1) / Math.max(1e-9, Math.hypot(lx / rx, lz / rz) / k2);
+        const round = (k2 - 1) / Math.max(1e-9, hyp(lx / rx, lz / rz) / k2);
         const k4 = Math.sqrt(Math.sqrt(lx2 * lx2 + lz2 * lz2));
         const c = 1 / (k4 * k4 * k4);
-        const square = (k4 - 1) / Math.max(1e-9, Math.hypot((lx2 * lx * c) / rx, (lz2 * lz * c) / rz));
+        const square = (k4 - 1) / Math.max(1e-9, hyp((lx2 * lx * c) / rx, (lz2 * lz * c) / rz));
         const w = (p - 2) / 2;
         flat = round + (square - round) * w;
       }
       if (y === yc) return flat;
       const end = y < y0 ? ends[0] : ends[1];
       const inner = flat + end;
-      return Math.hypot(Math.max(inner, 0), Math.abs(y - yc)) - end;
+      return hyp(Math.max(inner, 0), Math.abs(y - yc)) - end;
     },
   };
 }

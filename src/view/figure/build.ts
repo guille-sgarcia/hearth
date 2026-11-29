@@ -116,7 +116,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // the clear cornea bulging over the iris.
   const ball = new THREE.Group();
   eye.add(ball);
-  const reach = 0.7;
+  const reach = 0.655;
   // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
@@ -188,14 +188,11 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
 
   const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
   const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.085, 10, 8), glintMaterial);
-  glint.position.set(-r * 0.3, r * 0.3, r * 0.97);
+  glint.position.set(-r * 0.27, r * 0.06, r * 1.0);
   glint.scale.set(1.15, 0.9, 0.5);
-  const spark = new THREE.Mesh(new THREE.SphereGeometry(r * 0.045, 8, 6), glintMaterial);
-  spark.position.set(r * 0.24, -r * 0.26, r * 0.99);
-  // Catch-lights stay put as the eye turns: they are reflections, not part of the iris.
+  // One catch-light; it stays put as the eye turns, being a reflection, not part of the iris.
   glint.renderOrder = 2;
-  spark.renderOrder = 2;
-  eye.add(glint, spark);
+  eye.add(glint);
 
   // The upper lid is a dome over the ball, shown only mid-blink.
   const lidGeometry = new THREE.SphereGeometry(r * 1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
@@ -212,7 +209,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   lid.rotation.x = -0.35;
   lid.visible = false;
 
-  for (const mesh of [white, iris, cornea, shadow, glint, spark, lid]) owned.push(mesh.geometry);
+  for (const mesh of [white, iris, cornea, shadow, glint, lid]) owned.push(mesh.geometry);
   owned.push(white.material as THREE.Material, irisMaterial, cornea.material as THREE.Material, shadowMaterial, glintMaterial, lid.material as THREE.Material);
   return { eye, ball, lid };
 }
