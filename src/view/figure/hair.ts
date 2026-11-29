@@ -95,7 +95,10 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
     // Under curls the layer stops well back from the hairline, so the curls themselves make the edge.
     // Under hair cut short or drawn back the layer stops a little inside the hairline, so the locks themselves make the edge.
     const close = style === "crop" || style === "sidepart" || style === "pony" || style === "tie";
-    face = faceWindow(curly ? 0.19 : close ? 0.184 : 0.178, curly ? 0.07 : close ? 0.069 : 0.066);
+    // Under a short cut the layer reaches right to the hairline and makes it: one soft,
+    // continuous curve that the tufts over it need not draw edge by edge.
+    const cropped = close;
+    face = faceWindow(curly ? 0.19 : cropped ? 0.164 : close ? 0.184 : 0.178, curly ? 0.07 : cropped ? 0.058 : close ? 0.069 : 0.066);
     cut(face, 0.01);
     cut(nape(curly ? 0.008 : 0.004), 0.008);
     // Nothing grows on the cheek below the sideburn, in front of the ear: no scrap of the under-layer is left there.

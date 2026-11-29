@@ -414,6 +414,12 @@ export function buildFigure(look: Appearance): Figure {
       mapField(field, (d, x, y, z) => d - combDepth(hairPlan, x, y, z), 0.03);
     }
     const tone = new THREE.Color(look.hairColor);
+    {
+      // Very dark hair is never quite black: it keeps enough colour that its form shades,
+      // a soft brown-grey in the shadows rather than a flat hole.
+      const lum = tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11;
+      if (lum < 0.022) tone.lerp(new THREE.Color(0.022, 0.019, 0.018), 1 - lum / 0.022);
+    }
     // Hair grows over the head and falls over the neck and shoulders, under clothes' collars.
     const hs = headPlan.scale;
     const solids = [field, ...outfit.garments.filter((garment) => garment.name !== "shaft").map((garment) => garment.field)];
@@ -439,7 +445,7 @@ export function buildFigure(look: Appearance): Figure {
     const short = look.hair === "crop" || look.hair === "sidepart";
     // Hair drawn back tight, or cut short, meets the skin in a close soft edge.
     const close = short || look.hair === "pony" || look.hair === "tie";
-    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.5 : close ? 0.72 : 0.32) + 0.25 * fair : 0.5);
+    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.68 : close ? 1.0 : 0.32) + 0.2 * fair : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
       if (lockSet && look.hair !== "buzz") {
@@ -455,8 +461,8 @@ export function buildFigure(look: Appearance): Figure {
         if (hairPlan.face) {
           const d = hairPlan.face.dist(x, y, z);
           // Right at its edge the layer is the colour of the skin, so its outline never shows.
-          const t = close ? Math.min(1, Math.max(0, 1 - (d - 0.002) / 0.008)) : Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
-          out.lerp(skin, (short ? 1 : 0.9) * t * t);
+          const t = close ? Math.min(1, Math.max(0, 1 - d / 0.011)) : close ? Math.min(1, Math.max(0, 1 - (d - 0.002) / 0.008)) : Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
+          out.lerp(skin, (close ? 1 : 0.9) * t * t);
         }
         if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {
           // A taper: the dark of the hair fades gradually into the skin toward the ears and the nape.
@@ -501,11 +507,13 @@ export function buildFigure(look: Appearance): Figure {
         const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
         lowest = Math.min(lowest, y);
         // Each lock a little lighter or darker than the next; deeper hair darker still.
-        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.1);
+        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.06);
         const near = skullDist(x, y, z);
         const shut = 1 - Math.min(1, Math.max(0, near / 0.014));
         // Stubble is all close to the skin: it is shaded by its own layer only.
-        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.88 + 0.12 * layer) * (1 - 0.35 * shut));
+        // (Only gently on dark hair, which is one mass; fair hair needs the depth to show its form.)
+        if (look.hair !== "buzz") tint.lerp(deep, 0.35 * fair * Math.max(shut, 1 - layer));
+        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.3 * fair) * shut) * (1 - 0.16 * fair));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -544,14 +552,14 @@ export function buildFigure(look: Appearance): Figure {
     hair.receiveShadow = true;
     head.add(hair);
     if (lockGeometry) {
-      const strands = new THREE.Mesh(lockGeometry, hairMaterial(sway, true));
+      const strands = new THREE.Mesh(lockGeometry, hairMaterial(sway, true, false, hangs));
       owned.push(lockGeometry, strands.material);
       strands.name = "hair-locks";
       strands.castShadow = true;
       strands.receiveShadow = true;
       head.add(strands);
       // The soft fringe of every lock, blended over the solid hair after it.
-      const fringe = new THREE.Mesh(lockGeometry, hairMaterial(sway, true, true));
+      const fringe = new THREE.Mesh(lockGeometry, hairMaterial(sway, true, true, hangs));
       owned.push(fringe.material);
       fringe.name = "hair-fringe";
       fringe.receiveShadow = true;
