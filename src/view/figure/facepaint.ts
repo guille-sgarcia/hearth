@@ -350,9 +350,9 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   // A masculine lip is close to the skin, only a little deeper and rosier.
   const natural: RGB = fem
     ? dark ? [skin[0] * 0.78, skin[1] * 0.46, skin[2] * 0.52] : [skin[0] * 0.92, skin[1] * 0.56, skin[2] * 0.58]
-    : dark ? [skin[0] * 0.76, skin[1] * 0.52, skin[2] * 0.55] : [skin[0] * 0.86, skin[1] * 0.6, skin[2] * 0.6];
+    : dark ? [skin[0] * 0.76, skin[1] * 0.52, skin[2] * 0.55] : [skin[0] * 0.84, skin[1] * 0.54, skin[2] * 0.55];
   const chosen = linear(look.lipColor);
-  const tint = fem ? 0.3 + 0.65 * look.lipTint : 0.06 + 0.5 * look.lipTint;
+  const tint = fem ? 0.3 + 0.65 * look.lipTint : 0.12 + 0.5 * look.lipTint;
   const lip = natural.map((v, i) => v + (chosen[i] * (dark ? 0.5 : 0.8) - v) * Math.min(1, tint * (dark ? 0.85 : 1.25))) as RGB;
   const cornerY = mouthY + rise * half * 0.5;
   const upH = 0.0076 * full;
