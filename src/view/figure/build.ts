@@ -8,6 +8,7 @@ import { faceUv, paintFace, paintIris } from "./facepaint";
 import { buildFoot } from "./foot";
 import { HAND_CELL, planHand } from "./hand";
 import { HAIR_CELL, combDepth, planHair, strandRidge } from "./hair";
+import { meshLocks, planLocks, type Obstacle } from "./locks";
 import { buildOutfit, shoeLift } from "./outfit";
 import { FACE_MOVES, faceMoves, paintHead, planHead, sculptHead, type FaceMove, type HeadPlan } from "./head";
 
@@ -373,6 +374,8 @@ export function buildFigure(look: Appearance): Figure {
   head.name = "head-shape";
   head.scale.setScalar(headPlan.scale);
 
+  const sculpt = sculptHead(headPlan);
+  const headField = sculpt.field;
   const hairPlan = planHair(look, headPlan);
   let hairField: Field | null = null;
   if (hairPlan) {
@@ -382,20 +385,71 @@ export function buildFigure(look: Appearance): Figure {
       mapField(field, (d, x, y, z) => d - combDepth(hairPlan, x, y, z), 0.03);
     }
     const tone = new THREE.Color(look.hairColor);
-    const deep = tone.clone().multiplyScalar(0.5);
+    // Hair grows over the head and falls over the neck and shoulders, under clothes' collars.
+    const hs = headPlan.scale;
+    const solids = [field, ...outfit.garments.filter((garment) => garment.name !== "shaft").map((garment) => garment.field)];
+    const obstacle: Obstacle = (x, y, z) => {
+      const bx = pivot[0] + x * hs, by = pivot[1] + y * hs, bz = pivot[2] + z * hs;
+      let d = 1;
+      for (const solid of solids) {
+        const inside = bx > solid.ox && by > solid.oy && bz > solid.oz && bx < solid.ox + (solid.nx - 1) * solid.cell && by < solid.oy + (solid.ny - 1) * solid.cell && bz < solid.oz + (solid.nz - 1) * solid.cell;
+        if (inside) d = Math.min(d, sample(solid, bx, by, bz));
+      }
+      return d / hs;
+    };
+    const skull = headField;
+    const skullDist: Obstacle = (x, y, z) => {
+      const inside = x > skull.ox && y > skull.oy && z > skull.oz && x < skull.ox + (skull.nx - 1) * skull.cell && y < skull.oy + (skull.ny - 1) * skull.cell && z < skull.oz + (skull.nz - 1) * skull.cell;
+      return inside ? sample(skull, x, y, z) : headPlan.scalp.dist(x, y, z);
+    };
+    const lockSet = planLocks(look, headPlan, obstacle, skullDist);
+    const deep = tone.clone().multiplyScalar(lockSet ? 0.32 : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
+      if (lockSet) {
+        // Under the locks: the shadowed roots.
+        out.copy(deep);
+        return;
+      }
       const ridge = strandRidge(hairPlan, x, y, z);
       out.copy(tone);
       if (ridge > 0) out.lerp(light, ridge * 0.45);
       else out.lerp(deep, -ridge * 0.7);
-      // A band of shine around the crown.
-      const band = Math.exp(-((y - 0.178) ** 2) / (2 * 0.016 * 0.016));
-      out.lerp(light, band * (0.35 + 0.3 * ridge));
-    }, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: 0.75 });
+    }, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: lockSet ? 0.3 : 0.75 });
+    let lockGeometry: THREE.BufferGeometry | null = null;
+    let lowest = hairPlan.min[1];
+    if (lockSet) {
+      const mesh = meshLocks(lockSet);
+      lockGeometry = new THREE.BufferGeometry();
+      lockGeometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
+      lockGeometry.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
+      const tangents = new Float32Array((mesh.tangents.length / 4) * 3);
+      for (let i = 0; i < tangents.length / 3; i++) tangents.set(mesh.tangents.subarray(i * 4, i * 4 + 3), i * 3);
+      lockGeometry.setAttribute("hairTangent", new THREE.BufferAttribute(tangents, 3));
+      lockGeometry.setAttribute("hairStrand", new THREE.BufferAttribute(mesh.strand, 2));
+      lockGeometry.setAttribute("hairLock", new THREE.BufferAttribute(mesh.lock, 2));
+      const count = mesh.positions.length / 3;
+      const colors = new Float32Array(count * 3);
+      const tint = new THREE.Color();
+      const warm = tone.clone().lerp(new THREE.Color("#ffe2b0"), 0.25);
+      for (let i = 0; i < count; i++) {
+        const seed = mesh.lock[i * 2], layer = mesh.lock[i * 2 + 1];
+        const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
+        lowest = Math.min(lowest, y);
+        // Each lock a little lighter or darker than the next; deeper hair darker still.
+        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.4);
+        const near = headPlan.scalp.dist(x, y, z);
+        const shut = 1 - Math.min(1, Math.max(0, near / 0.014));
+        tint.multiplyScalar((0.55 + 0.45 * layer) * (1 - 0.45 * shut));
+        colors.set([tint.r, tint.g, tint.b], i * 3);
+      }
+      lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      lockGeometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+      lockGeometry.computeBoundingSphere();
+    }
     // Eight locks round the head, each a chain of two weights, no two quite alike.
     const from = 0.105;
-    const length = Math.max(0.05, from - hairPlan.min[1] - 0.012);
+    const length = Math.max(0.05, from - lowest - 0.012);
     const keepOut = (dx: number, dz: number) => (offset: THREE.Vector3) => {
       // Hair cannot swing into the neck and shoulders, only along and away from them.
       const into = -(offset.x * dx + offset.z * dz);
@@ -417,15 +471,23 @@ export function buildFigure(look: Appearance): Figure {
     const bends = chains.map(() => new THREE.Vector3());
     const offsets = chains.flatMap((chain, i) => [bends[i], chain.offsets[1]]);
     hairBends.push(...chains.map((chain, i) => ({ bend: bends[i], mid: chain.offsets[0], tip: chain.offsets[1] })));
-    const hair = new THREE.Mesh(hairGeometry, hairMaterial({ kind: "hair", offsets, from, length }));
+    const sway: Sway = { kind: "hair", offsets, from, length };
+    const hair = new THREE.Mesh(hairGeometry, hairMaterial(sway));
     owned.push(hairGeometry, hair.material);
     hair.name = "hair";
     hair.castShadow = true;
     hair.receiveShadow = true;
     head.add(hair);
+    if (lockGeometry) {
+      const strands = new THREE.Mesh(lockGeometry, hairMaterial(sway, true));
+      owned.push(lockGeometry, strands.material);
+      strands.name = "hair-locks";
+      strands.castShadow = true;
+      strands.receiveShadow = true;
+      head.add(strands);
+    }
   }
 
-  const sculpt = sculptHead(headPlan);
   const headSurface = meshField(sculpt.field);
   const headGeometry = toGeometry(
     headSurface,
