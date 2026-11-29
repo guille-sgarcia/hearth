@@ -80,7 +80,7 @@ chosen.forEach((look, i) => {
   const figure = buildFigure(look);
   if (query.get("pose") !== "rest") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
   const expr = (query.get("expr") ?? "rest").split(",");
-  figure.express("jaw", expr.includes("talk") ? 0.6 : expr.includes("oh") ? 1 : REST_JAW);
+  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 1 : REST_JAW);
   figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
   figure.express("frown", expr.includes("frown") ? 1 : 0);
   figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
