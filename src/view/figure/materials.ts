@@ -203,13 +203,16 @@ const LOCK_GLSL = `
     float strands = clump * 0.65 + mix(0.5, lines, lineNear) * 0.35;
     diffuseColor.rgb *= 0.95 + 0.1 * strands;
     // Shadow where the next lock overlaps this one, and on the side toward the head.
-    diffuseColor.rgb *= mix(1.0 - 0.24 * smoothstep(0.5, 1.0, edge), 1.0, coiled);
+    diffuseColor.rgb *= mix(1.0 - mix(0.06, 0.24, uHairLong) * smoothstep(0.5, 1.0, edge), 1.0, coiled);
     diffuseColor.rgb *= mix(0.92, 1.0, smoothstep(-0.9, 0.4, outside));
     // Roots are darker; ends catch a little more light.
-    float rootIn = smoothstep(0.0, max(vLock.z, 0.001) * 1.3, along);
+    // (Only on hanging hair: on a short cut every tuft's root lies beside another's end, and
+    // shading along each one would show them all as separate scales.)
+    float rootIn = mix(1.0, smoothstep(0.0, max(vLock.z, 0.001) * 1.3, along), uHairLong);
     // (Fine hairline wisps fade in instead, and keep their colour.)
     rootIn = max(rootIn, 0.5 * step(0.5, vLock.z));
-    diffuseColor.rgb *= mix(0.8, 1.0, rootIn) * (1.0 + 0.06 * smoothstep(0.55, 1.0, along));
+    // The ends are the same tone as the body, a shade deeper at the very tips, never paler.
+    diffuseColor.rgb *= mix(0.86, 1.0, rootIn) * (1.0 - 0.07 * uHairLong * smoothstep(0.7, 1.0, along));
     // Ends and edges thin out; hairline wisps fade in from the skin.
     float thin = 1.0 - smoothstep(mix(0.95, 0.8, vLock.w), 1.0, along) * mix(0.9, 0.5, coiled);
     // Every lock fades in from nothing at its root, so where it starts out from under the
@@ -238,7 +241,7 @@ const LOCK_LIGHT = `
     if (flowSize > 0.0001) {
       // On the top of the head, where the fall of the hair is not defined, each lock's own direction leads.
       hairFlow /= flowSize;
-      hairT = normalize(mix(hairT * sign(dot(hairT, hairFlow) + 0.0001), hairFlow, 0.85 * smoothstep(0.1, 0.5, flowSize)));
+      hairT = normalize(mix(hairT * sign(dot(hairT, hairFlow) + 0.0001), hairFlow, 0.4 * smoothstep(0.1, 0.5, flowSize)));
     }
     float shiftJitter = (hearthNoise(vRest * vec3(90.0, 12.0, 90.0)) - 0.5) * 0.6;
     vec3 t1 = normalize(hairT + normal * (uHairShift.x + shiftJitter * 0.05));
@@ -247,7 +250,9 @@ const LOCK_LIGHT = `
     // Fair hair's sheen takes its own colour; dark hair's is a cool soft white, a little stronger, so its shape still reads.
     float hairLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     float hairFair = smoothstep(0.04, 0.35, hairLum);
-    vec3 hairTint = mix(vec3(1.15), diffuseColor.rgb * 2.4, 0.7 * hairFair);
+    // (Never a grey or silver sheen: even on dark hair it carries some of the hair's own hue.)
+    vec3 hairHue = diffuseColor.rgb / max(0.0001, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+    vec3 hairTint = mix(mix(vec3(0.6), hairHue * 0.6, 0.35), diffuseColor.rgb * 2.4, 0.7 * hairFair);
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
       vec3 L = directionalLights[i].direction;
       vec3 H = normalize(L + geometryViewDir);
@@ -256,17 +261,23 @@ const LOCK_LIGHT = `
       float s1 = pow(max(0.0, 1.0 - d1 * d1), uHairShine.x);
       float s2 = pow(max(0.0, 1.0 - d2 * d2), uHairShine.y);
       float lit = smoothstep(-0.1, 0.5, dot(normal, L));
+      // A third, very broad lobe: the soft gloss that keeps the form of dark hair readable
+      // all the way down, where the narrow band does not reach.
+      float s3 = pow(max(0.0, 1.0 - d2 * d2), 2.5) * smoothstep(-0.2, 0.6, dot(normal, L));
       hairSpec += directionalLights[i].color * lit * (s1 * uHairShine.z * hairTint + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
+      hairSpec += directionalLights[i].color * s3 * mix(vec3(0.03, 0.033, 0.036), diffuseColor.rgb * 0.25, hairFair);
     }
     // Where the surface turns faster than a pixel can show (thin lock edges seen from afar), the
     // highlight would land on single pixels as glitter: there it fades.
     float turning = length(fwidth(normal));
     hairSpec *= 1.0 - smoothstep(0.15, 0.6, turning);
-    reflectedLight.directSpecular += hairSpec * (0.85 + 0.2 * hairGlint) * vLockShade * (1.0 - 0.75 * smoothstep(0.3, 0.75, vStrand.y));
+    // Coils catch the light in many small turns: their sheen is softer, so they do not glitter.
+    hairSpec *= 1.0 - 0.45 * step(vLock.z, -0.5);
+    reflectedLight.directSpecular += hairSpec * (0.85 + 0.2 * hairGlint) * vLockShade * (1.0 - 0.4 * uHairLong * smoothstep(0.4, 0.95, vStrand.y));
   }
   #endif`;
 
-type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean };
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean };
 
 /** Add position-based drawing and sway to a standard surface. */
 function decorate<T extends THREE.Material>(material: T, options: Options): T {
@@ -294,7 +305,8 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uSwayFrom: { value: sway?.from ?? 0 },
     uSwayLength: { value: sway?.length ?? 1 },
     uHairShift: { value: new THREE.Vector2(0.12, -0.18) },
-    uHairShine: { value: new THREE.Vector4(22, 8, 0.15, 0.08) },
+    uHairLong: { value: options.long ? 1 : 0 },
+    uHairShine: { value: new THREE.Vector4(48, 8, 0.22, 0.08) },
   };
 
   material.onBeforeCompile = (shader) => {
@@ -323,7 +335,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       uniform vec3 uPrintColor;
       uniform float uFreckles;
       ${options.face ? "uniform sampler2D uFace;\n      varying vec2 vFaceUv;\n      varying float vFaceMask;" : ""}
-      ${locks ? "varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;" : ""}
+      ${locks ? "varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;\n      uniform float uHairLong;" : ""}
       float hearthBump = 0.0;
       float hairGlint = 0.0;
       ${NOISE}`,
@@ -394,7 +406,7 @@ export function clothMaterial(weave: Weave, roughness: number, detail?: ClothDet
  * whatever is behind it, then the thinning ends and edges blended softly over
  * that, so the outline is a smooth fade rather than a scatter of dots.
  */
-export function hairMaterial(sway: Sway, locks = false, fringe = false): THREE.MeshPhysicalMaterial {
+export function hairMaterial(sway: Sway, locks = false, fringe = false, long = true): THREE.MeshPhysicalMaterial {
   const material = decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
@@ -405,7 +417,7 @@ export function hairMaterial(sway: Sway, locks = false, fringe = false): THREE.M
       sheenRoughness: 0.55,
       sheenColor: new THREE.Color("#c8b8a0"),
     }),
-    { sway, locks },
+    { sway, locks, long },
   );
   if (locks) {
     if (fringe) {
