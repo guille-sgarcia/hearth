@@ -204,15 +204,17 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
     // The shut lid is a little darker and warmer than the face, deepening toward its lashes.
     const up = lidAt.getY(i) / (r * 1.1);
     const front = lidAt.getZ(i) > 0;
-    const lash = front && up < 0.2;
-    const near = Math.max(0, 1 - up / 0.7);
+    const lash = front && up < 0.47;
+    const near = Math.max(0, 1 - (up - 0.47) / 0.4);
     lidTones.set(lash ? [0.02, 0.014, 0.012] : [skin.r * (0.9 - 0.12 * near), skin.g * (0.82 - 0.14 * near), skin.b * (0.8 - 0.14 * near)], i * 3);
   }
   lidGeometry.setAttribute("color", new THREE.BufferAttribute(lidTones, 3));
-  const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }));
+  const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.5 }));
   lid.position.copy(eye.position);
   lid.rotation.x = -0.35;
   lid.visible = false;
+  // The catch-light is on the wet ball: a shut lid hides it.
+  Object.defineProperty(glint, "visible", { get: () => !lid.visible, set: () => {} });
 
   for (const mesh of [white, iris, cornea, shadow, glint, lid]) owned.push(mesh.geometry);
   owned.push(white.material as THREE.Material, irisMaterial, cornea.material as THREE.Material, shadowMaterial, glintMaterial, lid.material as THREE.Material);
