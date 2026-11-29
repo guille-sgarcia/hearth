@@ -1,7 +1,7 @@
 import type { Appearance, HairStyle } from "../../sim/appearance";
 import { cone, ellipsoid, type Shape, type V3 } from "./field";
 import type { HeadPlan } from "./head";
-import { crownFit, crownShell } from "./hair";
+import { crownFit, crownShell, hairline as hairlineOf } from "./hair";
 
 /**
  * Hair as locks.
@@ -159,10 +159,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     // front of an ear lies as far out as hair over it.
     const over = y > fit.cy ? Math.sqrt(Math.max(0, 1 - ((y - fit.cy) / fit.ry) ** 2)) : 1;
     // Flared over the ears, with some fullness at the temples and sides so the hair has body there.
-    const flare = 0.017 * smooth(0.165, 0.1, y) + (style === "bob" ? 0.004 : 0.007) * smooth(0.19, 0.14, y) * smooth(-0.04, 0.06, y);
+    const flare = (style === "bob" ? 0.012 : 0.017) * smooth(0.165, 0.1, y) + (style === "bob" ? 0.004 : 0.007) * smooth(0.19, 0.14, y) * smooth(-0.04, 0.06, y);
     const sx = Math.max(0.01, fit.rx * over + flare), sz = Math.max(0.01, fit.rz * over + flare * 0.3);
     // In front of the ears it rounds in close beside the face, so hair there lies along the temple and cheek.
-    const szf = Math.min(sz, 0.052 - fit.cz);
+    const szf = Math.min(sz, 0.036 - fit.cz);
     const ax = Math.abs(x) / sx, az = (z > fit.cz ? (z - fit.cz) / szf : (fit.cz - z) / sz);
     const r = Math.cbrt(ax * ax * ax + az * az * az);
     // Below the jaw it closes in round the neck at the front and sides; behind, it
@@ -210,24 +210,11 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     return add(centre, dir, lo);
   };
 
-  // Where hair grows: above a hairline across the forehead, over the temples and
-  // round behind the ears, down to the nape. The line wanders a little.
-  const grows = (p: V3, jitter: number): boolean => {
-    const [x, y, z] = p;
-    const ax = Math.abs(x);
-    const wander = jitter * 0.006;
-    const front = 0.176 - 6.5 * ax * ax + wander;
-    const sideburn = 0.112 + wander;
-    const overEar = 0.128 + wander;
-    const nape = 0.066 + 0.36 * z + wander;
-    let line: number;
-    if (z > 0.04) line = front;
-    else if (z > 0.012) line = front + (sideburn - front) * smooth(0.04, 0.012, z) * smooth(0.04, 0.062, ax);
-    else if (z > -0.03) line = Math.max(sideburn + (overEar - sideburn) * smooth(0.012, -0.004, z), nape);
-    else line = Math.max(nape, overEar + (nape - overEar) * smooth(-0.03, -0.065, z));
-    if (z > 0.04 && ax < 0.06) line = Math.max(line, front);
-    return y > line;
-  };
+  // Where hair grows: inside the hairline (see hair.ts), which the short hair painted on
+  // the scalp makes. The locks are rooted a little inside it, over that short hair, so the
+  // edge itself is the soft painted one. The line a lock is rooted at wanders a little.
+  const line = hairlineOf(style, fem);
+  const grows = (p: V3, jitter: number): boolean => line(p[0], p[1], p[2]) > 0.003 + jitter * 0.002;
 
   /** Roots spread evenly over the growing scalp. */
   const roots = (count: number, keep?: (p: V3) => boolean): { p: Vec; n: Vec }[] => {
@@ -327,7 +314,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       }
       // Beside the face, hair lies back along the cheek rather than standing forward of it.
       if (half > 0 && q[1] < 0.13 && q[1] > 0.0 && Math.abs(q[0]) < half + 0.025) {
-        const limit = 0.045 - 0.4 * Math.max(0, Math.abs(q[0]) - half);
+        const limit = 0.028 - 0.4 * Math.max(0, Math.abs(q[0]) - half);
         if (q[2] > limit) q = [q[0], q[1], limit + (q[2] - limit) * 0.3];
       }
       // Lie at the right height over whatever is underneath: pushed out of it, and held to it on top of the head.
@@ -373,25 +360,13 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
   const part = style === "sidepart" ? -0.028 : style === "bob" ? 0 : style === "crop" ? 0.018 : 0.016;
   const side = (x: number) => (x - part >= 0 ? 1 : -1);
 
-  if (style === "buzz") {
-    // Stubble: a close nap of very short hairs lying back over the scalp, so the
-    // edge of the cut is soft and the surface has a fine grain.
-    const g: Grower = {
-      comb: (p) => [p[0] * 1.5, -0.6, -0.8 + 0.3 * smooth(0.2, 0.1, p[1])],
-      lift: () => 0.0014,
-      fall: () => 0,
-      window: () => 0,
-      hug: 1,
-    };
-    for (const r of roots(3000)) {
-      push(grow(r.p, r.n, g, 0.004 + rnd() * 0.004, 0.6), { width: 0.0008 + rnd() * 0.0004, flat: 0.5, split: 1, spread: 0, layer: 0.5 + rnd() * 0.4, taper: 0.4, root: 0.9, fade: 0.12 });
-    }
-    return { locks, mass, clear: drapes ? body : undefined };
-  }
+  // Stubble is painted on the scalp (see hair.ts): no locks.
+  if (style === "buzz") return null;
   if (style === "long" || style === "waves" || style === "bob") {
     const bob = style === "bob";
     const wavy = style === "waves";
-    const full = wavy ? 1.25 : 1;
+    // A bob is cut close and neat: its layers lie flatter over one another than long hair's.
+    const full = wavy ? 1.25 : bob ? 0.55 : 1;
     // Behind the crown the hair radiates down from a whorl instead of parting, so the back has no seam.
     const crown: V3 = [part * 0.5, 0.2, -0.045];
     // Hair parts, runs across the top of the head and back, then hangs.
@@ -441,7 +416,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
           ? (p) => [-Math.sign(p[0]) * 0.45 * smooth(0.03, -0.05, p[1]), 0, -0.55 * smooth(0.05, -0.03, p[1])]
           : drape
             ? (p) => [-Math.sign(p[0]) * 0.35 * smooth(0.03, -0.05, p[1]), 0, 0.9 * smooth(0.05, -0.04, p[1])]
-            : undefined,
+            : bob
+              ? // A bob tucks in toward the nape below the back of the skull, so it is round, not bulky.
+                (p) => [0, 0, 0.7 * smooth(-0.03, -0.07, p[2]) * smooth(0.11, 0.04, p[1])]
+              : undefined,
       frame,
     });
     // A modest number of broad, thick clumps in clear layers, overlapping like roof
@@ -631,9 +609,12 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         // Over from the part, and back off the forehead.
         return [s * (0.9 * top + 0.15), -0.4 * (1 - top) - 0.15, -0.5 * top + 0.4 * front * top - 0.25 * (1 - top)];
       }
-      // A crop: brushed forward on top, down and back at the sides; behind the crown, back and down from the whorl.
+      // A crop: brushed up off the forehead and back over the top, so the soft hairline shows;
+      // down and back at the sides; behind the crown, back and down from the whorl.
       const behind = smooth(-0.045, -0.08, root[2]);
-      return [(p[0] - part) * 2 * top, -1 * (1 - top) - 0.1 - 0.6 * behind * top, 0.9 * top * (0.3 + front) * (1 - behind) - 0.5 * (1 - top) - 0.8 * behind * top];
+      const brow = smooth(0.015, 0.05, root[2]) * smooth(0.06, 0.035, Math.abs(root[0]));
+      const sides: Vec = [(p[0] - part) * 1.2 * top, -1 * (1 - top) - 0.1 - 0.6 * behind * top, -0.6 * top - 0.5 * (1 - top) - 0.4 * behind * top];
+      return mix(sides, [(p[0] - part) * 0.6, 0.7, -0.75], brow);
     };
     // Each tuft is combed a little its own way, and on top they all sweep over to one side.
     const sweep = sidePart ? 0 : 0.06;
@@ -645,7 +626,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       lift: (travel, _l, p) => (0.0014 + lay * 0.0028) * (1 - 0.5 * low) + smooth(0.15, 0.2, p[1]) * Math.min(travel, 0.04) * (sidePart ? 0.14 : 0.1),
       fall: () => 0,
       // The front is cut short above the brow, a little unevenly.
-      stop: (p) => p[2] > 0.035 && p[1] < (sidePart ? 0.16 : 0.162) + cut,
+      stop: sidePart ? (p) => p[2] > 0.035 && p[1] < 0.16 + cut : undefined,
       window: () => 0,
       hug: 1,
     });
@@ -665,6 +646,23 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         const jitter: Vec = [(rnd() - 0.5) * 0.12, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.1];
         const grown = grow(r.p, r.n, g(layer, jitter, (rnd() - 0.5) * 0.004, low), length, layer);
         push(grown, { width: (0.016 + rnd() * 0.004) * (0.85 + top * 0.3) * (1 - 0.35 * burn) * (1 - 0.3 * low), flat: 0.32, split: 1, spread: 0, layer: layer * 0.7 + top * 0.3, taper: 0.62 + rnd() * 0.15, root: 0.8, fade: 0.08, relief: 0.2 });
+      }
+    }
+    // Along the front of the hairline a row of short, thin tufts brushed up and back off the
+    // forehead, rooted just inside the painted line and fading in from it, so the tufts
+    // rise out of the short hair there rather than starting in a ledge behind it.
+    if (!sidePart) {
+      for (const r of hairline(14, 0.0, 0.62, 0.004, 0.004)) {
+        const s = side(r.p[0]);
+        const corner = smooth(0.02, 0.05, Math.abs(r.p[0]));
+        const up: Grower = {
+          comb: (p) => [(p[0] - part) * 0.5 + s * 0.25 * corner + sweep, 0.7 - 0.4 * corner, -0.8],
+          lift: (travel) => 0.0012 + Math.min(travel, 0.03) * 0.12,
+          fall: () => 0,
+          window: () => 0,
+          hug: 1,
+        };
+        push(grow(r.p, r.n, up, 0.034 + rnd() * 0.012, 0.9), { width: 0.011 + rnd() * 0.003, flat: 0.3, split: 1, spread: 0, layer: 0.9, taper: 0.55 + rnd() * 0.15, root: 0.7, fade: 0.3, relief: 0.2 });
       }
     }
     // Along the hairline only a few soft clumps over the temples, lying back into the cut:

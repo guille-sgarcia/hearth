@@ -58,6 +58,87 @@ export function crownShell(head: HeadPlan): Shape {
   return ellipsoid([0, cy, cz], [rx * 0.985, ry - 0.001, rz * 0.985]);
 }
 
+/** A smooth curve through the given points (in order of their first number), with its slope. */
+function smoothCurve(keys: [number, number][]): (t: number) => [number, number] {
+  // Tangents from the neighbours, so the curve passes through every key without a corner.
+  const slope = (k: number) => {
+    if (k === 0 || k === keys.length - 1) return 0;
+    return (keys[k + 1][1] - keys[k - 1][1]) / (keys[k + 1][0] - keys[k - 1][0]);
+  };
+  return (t) => {
+    if (t <= keys[0][0]) return [keys[0][1], 0];
+    if (t >= keys[keys.length - 1][0]) return [keys[keys.length - 1][1], 0];
+    let i = 0;
+    while (i < keys.length - 2 && keys[i + 1][0] < t) i++;
+    const [a0, y0] = keys[i], [a1, y1] = keys[i + 1];
+    const h = a1 - a0;
+    const m0 = slope(i) * h, m1 = slope(i + 1) * h;
+    const u = (t - a0) / h, u2 = u * u, u3 = u2 * u;
+    const y = (2 * u3 - 3 * u2 + 1) * y0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * y1 + (u3 - u2) * m1;
+    const dy = ((6 * u2 - 6 * u) * y0 + (3 * u2 - 4 * u + 1) * m0 + (-6 * u2 + 6 * u) * y1 + (3 * u2 - 2 * u) * m1) / h;
+    return [y, dy];
+  };
+}
+
+/**
+ * The hairline: one continuous curve round the head. Seen from the front it is a
+ * rounded arch across the forehead; seen from the side it runs from the corner of
+ * the forehead down over the temple to a sideburn in front of the ear, up and over
+ * the ear, and down behind it to the nape. Hair grows above either curve.
+ *
+ * Returns, for a point on the head, roughly how far inside the hairline it lies
+ * along the surface, in metres: positive where hair grows, negative on bare skin.
+ */
+export type Hairline = (x: number, y: number, z: number) => number;
+
+export function hairline(style: HairStyle, feminine: boolean): Hairline {
+  const tied = style === "pony" || style === "tie";
+  const short = style === "crop" || style === "sidepart" || style === "buzz";
+  // A masculine line recedes a little at the corners of the forehead; a feminine one is a rounder arch.
+  const recede = !feminine && short ? 1 : !feminine ? 0.5 : 0;
+  const top = (feminine ? 0.168 : 0.168) - (style === "curls" ? 0.003 : 0) + (tied ? 0.002 : 0);
+  // Across the forehead, by distance from the middle.
+  const front = smoothCurve([
+    [0, top],
+    [0.02, top - 0.0015],
+    [0.036, top - 0.0045 + recede * 0.006],
+    [0.05, top - 0.009 + recede * 0.007],
+    [0.07, top - 0.016],
+  ]);
+  // Along the side, from the front of the head (as minus z) back to the nape.
+  const fem = feminine;
+  const side = smoothCurve([
+    [-0.075, top + 0.01],
+    [-0.06, top - 0.01],
+    [-0.048, fem ? 0.146 : 0.15],
+    [-0.038, fem ? 0.131 : 0.136],
+    [-0.03, fem ? 0.117 : 0.119],
+    // The sideburn, in front of the ear.
+    [-0.024, fem ? 0.104 : 0.093],
+    [-0.014, fem ? 0.102 : 0.088],
+    [-0.007, 0.111],
+    // Up and over the ear.
+    [0.0, 0.123],
+    [0.012, 0.13],
+    [0.026, 0.126],
+    // Down behind it to the nape.
+    [0.04, 0.106],
+    [0.06, 0.08],
+    [0.08, 0.065],
+    [0.12, 0.058],
+  ]);
+  return (x, y, z) => {
+    const ax = Math.abs(x);
+    const [fy, fs] = front(ax);
+    const dFront = (y - fy) / Math.sqrt(1 + fs * fs);
+    // The side line only takes over off the forehead, toward the temples.
+    const [sy, ss] = side(-z);
+    const lift = 2 * Math.max(0, 0.05 - ax);
+    const dSide = (y - sy - lift) / Math.sqrt(1 + ss * ss);
+    return Math.max(dFront, dSide);
+  };
+}
+
 export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const style: HairStyle = look.hair;
   if (style === "bald") return null;
@@ -65,52 +146,25 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const add = (shape: Shape, k = 0.012) => ops.push({ shape, mode: "add", k });
   const cut = (shape: Shape, k = 0.006) => ops.push({ shape, mode: "sub", k });
 
-  // The face opening: forehead down to the chin, between the temples.
-  const faceWindow = (top: number, wide = 0.064): Shape => ellipsoid([0, top - 0.088, 0.082], [wide, 0.088, 0.066]);
-  // Below the nape nothing grows.
-  const nape = (drop = 0): Shape => region((_x, y, z) => y - 0.064 + drop - 0.36 * z);
-  const earGap = (s: 1 | -1): Shape => ellipsoid([s * 0.086, 0.08, -0.002], [0.03, 0.027, 0.021]);
-
-  let strands = 36;
-  let wave = 0;
-  let part = 0;
+  let strands = 0;
+  const wave = 0;
+  const part = style === "sidepart" ? -0.028 : style === "bob" ? 0 : 0.016;
   let low = 0.02;
-  let face: Shape | undefined;
-  const cap = (thick: number, over: Shape = head.cranium) => add(inflate(over, thick), 0);
-
-  if (style === "buzz") {
-    cap(0.0014, unionOf([head.scalp, crownShell(head)]));
-    cut(faceWindow(0.172, 0.06));
-    cut(nape(-0.004), 0.004);
-    cut(earGap(1), 0.004);
-    cut(earGap(-1), 0.004);
-    strands = 0;
-  } else {
-    // Every other style is grown as locks (see locks.ts). Under them lies a thin
-    // dark layer, so the scalp does not show between locks; it stops short of
-    // the hairline, where the first locks are rooted.
-    const curly = style === "curls";
-    const long = style === "long" || style === "waves";
-    cap(curly ? 0.005 : style === "crop" || style === "sidepart" ? 0.003 : 0.0012, unionOf([head.scalp, crownShell(head)]));
-    // Under curls the layer stops well back from the hairline, so the curls themselves make the edge.
-    // Under hair cut short or drawn back the layer stops a little inside the hairline, so the locks themselves make the edge.
-    const close = style === "crop" || style === "sidepart" || style === "pony" || style === "tie";
-    // Under a short cut the layer reaches right to the hairline and makes it: one soft,
-    // continuous curve that the tufts over it need not draw edge by edge.
-    const cropped = close;
-    face = faceWindow(curly ? 0.19 : cropped ? 0.164 : close ? 0.184 : 0.178, curly ? 0.07 : cropped ? 0.058 : close ? 0.069 : 0.066);
-    cut(face, 0.01);
-    cut(nape(curly ? 0.008 : 0.004), 0.008);
-    // Nothing grows on the cheek below the sideburn, in front of the ear: no scrap of the under-layer is left there.
-    cut(region((_x, y, z) => Math.max(y - (curly ? 0.122 : 0.096), -0.014 - z)), curly ? 0.014 : 0.006);
-    // Clear of the ears. Hair drawn back tight still covers the temples above and in front of them.
-    const tied = style === "pony" || style === "tie";
-    for (const s of [1, -1]) cut(tied ? ellipsoid([s * 0.09, 0.088, -0.006], [0.03, 0.03, 0.022]) : ellipsoid([s * 0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
-    strands = 0;
-    part = style === "sidepart" ? -0.028 : style === "bob" ? 0 : 0.016;
-    if (style === "pony") low = -0.1;
-    if (long) low = -0.25;
-  }
+  // Every style is grown as locks (see locks.ts), over short hair painted on the
+  // scalp itself, which makes the hairline. Under the locks lies a thin layer the
+  // colour of the roots, so nothing pale shows between them; it stops well inside
+  // the hairline, under the first locks, so its edge never shows.
+  const curly = style === "curls";
+  const line = hairline(style, head.feminine);
+  const thick = curly ? 0.005 : style === "crop" || style === "sidepart" ? 0.002 : style === "buzz" ? 0.0008 : 0.0012;
+  // Under stubble the layer lies just under the skin, out of sight: the paint is the hair.
+  add(style === "buzz" ? inflate(head.scalp, -0.0015) : inflate(unionOf([head.scalp, crownShell(head)]), thick), 0);
+  const inset = curly ? 0.012 : style === "buzz" ? 0.007 : 0.009;
+  cut(region((x, y, z) => line(x, y, z) - inset), 0.004);
+  if (style === "pony") low = -0.1;
+  if (style === "long" || style === "waves") low = -0.25;
+  strands = 0;
+  const face: Shape | undefined = undefined;
 
   return {
     ops,

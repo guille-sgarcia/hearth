@@ -2,12 +2,12 @@ import * as THREE from "three";
 import type { Appearance } from "../../sim/appearance";
 import { BONE, BONE_NAMES, BONE_PARENT, REST_ARM_ANGLE, planBody, skinWeights, type BodyPlan } from "./body";
 import { buildField, mapField, meshField, occlusion, sample, trimSurface, type Field, type Surface } from "./field";
-import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, type ClothDetail, type Sway, type Weave } from "./materials";
+import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, type ClothDetail, type Scalp, type Sway, type Weave } from "./materials";
 import { Swing, makeChain } from "./swing";
 import { faceUv, paintFace, paintIris, paintLashes } from "./facepaint";
 import { buildFoot } from "./foot";
 import { HAND_CELL, planHand } from "./hand";
-import { HAIR_CELL, combDepth, planHair, strandRidge } from "./hair";
+import { HAIR_CELL, combDepth, hairline, planHair, strandRidge } from "./hair";
 import { meshLocks, planLocks, type Obstacle } from "./locks";
 import { buildOutfit, shoeLift } from "./outfit";
 import { FACE_MOVES, faceMoves, paintHead, planHead, sculptHead, type FaceMove, type HeadPlan } from "./head";
@@ -542,6 +542,8 @@ export function buildFigure(look: Appearance): Figure {
   const headField = sculpt.field;
   const hairPlan = planHair(look, headPlan);
   let hairField: Field | null = null;
+  // Under every style the scalp itself is painted with short hair, which makes the hairline.
+  let scalp: Scalp | undefined;
   if (hairPlan) {
     hairField = buildField(hairPlan.min, hairPlan.max, HAIR_CELL, hairPlan.ops);
     const field = hairField;
@@ -554,6 +556,14 @@ export function buildFigure(look: Appearance): Figure {
       // a soft brown-grey in the shadows rather than a flat hole.
       const lum = tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11;
       if (lum < 0.022) tone.lerp(new THREE.Color(0.022, 0.019, 0.018), 1 - lum / 0.022);
+    }
+    {
+      // The roots are a little deeper than the hair, fair hair most of all, so light hair has form.
+      const lum = tone.getHSL({ h: 0, s: 0, l: 0 }).l;
+      const root = tone.clone().multiplyScalar(0.76 - 0.2 * Math.min(1, Math.max(0, (lum - 0.3) / 0.4)));
+      const buzz = look.hair === "buzz";
+      const shortCut = buzz || look.hair === "crop" || look.hair === "sidepart";
+      scalp = { color: root, cover: buzz ? 0.9 : 1, soft: shortCut ? 0.006 : 0.005, reach: shortCut ? 0.0026 : 0.0022 };
     }
     // Hair grows over the head and falls over the neck and shoulders, under clothes' collars.
     const hs = headPlan.scale;
@@ -584,36 +594,18 @@ export function buildFigure(look: Appearance): Figure {
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
       if (lockSet && look.hair !== "buzz") {
-        // Under the locks: the shadowed roots. Where short hair is cut close, at the
-        // sideburns and nape, the skin shows through and the dark thins out.
-        out.copy(deep);
+        // Under the locks: the roots, the same colour as the short hair painted on the
+        // scalp round them, so the layer's edge never shows.
+        out.copy(scalp!.color);
         // The part is a fine line of scalp, not a dark groove.
         if ((look.hair === "long" || look.hair === "waves") && y > 0.16 && z > -0.04) {
           const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0045);
           out.lerp(skin, 0.4 * t * t);
         }
-        // At the hairline the dark thins out into the skin, so the edge is soft, not drawn.
-        if (hairPlan.face) {
-          const d = hairPlan.face.dist(x, y, z);
-          // Right at its edge the layer is the colour of the skin, so its outline never shows.
-          const t = close ? Math.min(1, Math.max(0, 1 - d / 0.011)) : close ? Math.min(1, Math.max(0, 1 - (d - 0.002) / 0.008)) : Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
-          out.lerp(skin, (close ? 1 : 0.9) * t * t);
-        }
-        if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {
-          // A taper: the dark of the hair fades gradually into the skin toward the ears and the nape.
-          const burn = Math.min(1, Math.max(0, (0.135 - y) / 0.04)) * Math.min(1, Math.max(0, (z + 0.03) / 0.04));
-          const nape = Math.min(1, Math.max(0, (0.1 - y) / 0.045)) * Math.min(1, Math.max(0, -z / 0.04));
-          const t = Math.max(burn, nape);
-          out.lerp(skin, (look.hair === "curls" ? 0.85 : 0.6) * t * t * (3 - 2 * t));
-        }
         return;
       }
       if (look.hair === "buzz") {
-        // Cropped to stubble: the scalp shows through, most of all toward the hairline, where it thins out.
-        const grain = Math.sin(x * 2100 + Math.sin(z * 900) * 2) * Math.sin(z * 1900 + y * 700) * 0.5 + 0.5;
-        const front = Math.min(1, Math.max(0, (0.182 - y) / 0.016)) * Math.min(1, Math.max(0, (z - 0.02) / 0.03));
-        const side = Math.min(1, Math.max(0, (0.135 - y) / 0.03));
-        out.copy(tone).lerp(skin, 0.14 + 0.5 * Math.max(front, side) + 0.08 * grain);
+        out.copy(scalp!.color).lerp(skin, 1 - scalp!.cover);
         return;
       }
       const ridge = strandRidge(hairPlan, x, y, z);
@@ -637,18 +629,22 @@ export function buildFigure(look: Appearance): Figure {
       const colors = new Float32Array(count * 3);
       const tint = new THREE.Color();
       const warm = tone.clone().lerp(new THREE.Color("#ffe2b0"), 0.25);
+      const under = fair > 0 ? tone.clone().multiply(new THREE.Color(0.78, 0.66, 0.46)).lerp(deep, 1 - fair) : deep;
       for (let i = 0; i < count; i++) {
         const seed = mesh.lock[i * 4], layer = mesh.lock[i * 4 + 1];
         const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
         lowest = Math.min(lowest, y);
         // Each lock a little lighter or darker than the next; deeper hair darker still.
-        tint.copy(tone).lerp(seed > 0.5 ? warm : deep, Math.abs(seed - 0.5) * 0.06);
+        // (Fair hair varies more from lock to lock, so its form reads in the light.)
+        tint.copy(tone).lerp(seed > 0.5 ? warm : under, Math.abs(seed - 0.5) * (0.06 + 0.3 * fair));
         const near = skullDist(x, y, z);
         const shut = 1 - Math.min(1, Math.max(0, near / 0.014));
         // Stubble is all close to the skin: it is shaded by its own layer only.
         // (Only gently on dark hair, which is one mass; fair hair needs the depth to show its form.)
-        if (look.hair !== "buzz") tint.lerp(deep, 0.35 * fair * Math.max(shut, 1 - layer));
-        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.3 * fair) * shut) * (1 - 0.16 * fair));
+        // Fair hair is deeper and warmer underneath and at the roots, like real light hair, so it has form and is never one flat pale.
+        const along = mesh.strand[i * 4 + 1];
+        if (look.hair !== "buzz") tint.lerp(under, fair * Math.min(1, 0.18 + 0.5 * Math.max(shut, 1 - layer) + 0.35 * Math.max(0, 1 - along / 0.25)));
+        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.3 * fair) * shut) * (1 - 0.45 * fair));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -735,6 +731,15 @@ export function buildFigure(look: Appearance): Figure {
     paintMask[i] = mask;
   }
   headGeometry.setAttribute("faceUv", new THREE.BufferAttribute(paintUv, 2));
+  if (scalp) {
+    // How far inside the hairline each point lies, for the hair painted on the scalp.
+    const line = hairline(look.hair, headPlan.feminine);
+    const inside = new Float32Array(headCount);
+    for (let i = 0; i < headCount; i++) {
+      inside[i] = Math.max(-0.03, Math.min(0.03, line(headSurface.positions[i * 3], headSurface.positions[i * 3 + 1], headSurface.positions[i * 3 + 2])));
+    }
+    headGeometry.setAttribute("scalpLine", new THREE.BufferAttribute(inside, 1));
+  }
   headGeometry.setAttribute("faceMask", new THREE.BufferAttribute(paintMask, 1));
   const painted = paintFace(look, headPlan);
   let faceMaterial = material;
@@ -742,8 +747,11 @@ export function buildFigure(look: Appearance): Figure {
     const faceMap = new THREE.CanvasTexture(painted);
     faceMap.colorSpace = THREE.NoColorSpace;
     faceMap.anisotropy = 8;
-    faceMaterial = skinMaterial(look.freckles, faceMap);
+    faceMaterial = skinMaterial(look.freckles, faceMap, scalp);
     owned.push(faceMap, faceMaterial);
+  } else if (scalp) {
+    faceMaterial = skinMaterial(0, null, scalp);
+    owned.push(faceMaterial);
   }
   const moves = faceMoves(headPlan, headSurface.positions);
   headGeometry.morphAttributes.position = FACE_MOVES.map((name) => new THREE.BufferAttribute(moves[name], 3));
