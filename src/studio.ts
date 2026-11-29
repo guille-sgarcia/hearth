@@ -86,6 +86,12 @@ chosen.forEach((look, i) => {
   figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
   figure.express("browDown", expr.includes("angry") ? 1 : 0);
   figure.express("pucker", expr.includes("pucker") || expr.includes("oh") ? 0.8 : 0);
+  // ?blink shuts the lids, as a blink does at its middle.
+  if (query.has("blink"))
+    for (const lid of figure.lids) {
+      lid.visible = true;
+      lid.rotation.x = 1.02;
+    }
   figure.group.position.x = (i - (chosen.length - 1) / 2) * 0.85;
   scene.add(figure.group);
   ((window as unknown as { __figures: unknown[] }).__figures ??= []).push(figure);
@@ -151,7 +157,10 @@ if ((shot === "close" || shot === "three" || shot === "side3" || shot === "back3
   const dir = shot === "close" ? new THREE.Vector3(0.1, 0.06, 1) : shot === "three" ? new THREE.Vector3(0.75, 0.08, 1) : shot === "back3" ? new THREE.Vector3(-0.35, 0.15, -1) : new THREE.Vector3(1, 0.02, 0);
   // back3: the back of the head and the hair down to the waist.
   if (shot === "back3") look.y -= 0.16;
-  camera.position.copy(look).addScaledVector(dir.normalize(), shot === "back3" ? 1.1 : 0.5);
+  // ?zoom=2 comes twice as close, ?dy= raises the point looked at (metres), for detail.
+  const zoom = Number(query.get("zoom") ?? 1) || 1;
+  look.y += Number(query.get("dy") ?? 0);
+  camera.position.copy(look).addScaledVector(dir.normalize(), (shot === "back3" ? 1.1 : 0.5) / zoom);
   camera.lookAt(look);
 }
 renderer.render(scene, camera);
