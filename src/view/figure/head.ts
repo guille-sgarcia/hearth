@@ -76,19 +76,20 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const cranium = unionOf([vault, parietal], 0.02);
   const column = loft([
     // Chin: rounded, and set forward of the neck so there is a jawline under it.
-    { y: 0.019 - chinDrop, rx: (fem ? 0.0155 : 0.0175) * jawWide, rz: 0.0125, cz: 0.0555 + chin * 0.6 },
-    { y: 0.03 - chinDrop * 0.5, rx: (fem ? 0.027 : 0.0285) * jawWide, rz: 0.025, cz: 0.0445 + chin * 0.3 },
-    { y: 0.046, rx: 0.0425 * jawWide, rz: 0.041, cz: 0.025 },
-    { y: 0.063, rx: 0.0525 * W * (0.75 + 0.25 * jawWide), rz: 0.06, cz: 0.008 },
+    { y: 0.019 - chinDrop, rx: (fem ? 0.0165 : 0.019) * jawWide, rz: 0.0125, cz: 0.0555 + chin * 0.6 },
+    { y: 0.03 - chinDrop * 0.5, rx: (fem ? 0.03 : 0.032) * jawWide, rz: 0.025, cz: 0.0445 + chin * 0.3 },
+    { y: 0.046, rx: 0.0455 * jawWide, rz: 0.041, cz: 0.025 },
+    { y: 0.063, rx: 0.054 * W * (0.75 + 0.25 * jawWide), rz: 0.06, cz: 0.008 },
     { y: 0.086, rx: 0.0605 * W, rz: 0.075, cz: -0.005 },
     { y: 0.122, rx: 0.0655 * W, rz: 0.085, cz: -0.012 },
   ]);
   add(column, 0);
   add(cranium, 0.024);
-  // The jaw: a soft bar from the angle below the ear to the chin, so the face
-  // has an edge underneath and in profile.
-  const gonion = (s: 1 | -1): V3 => [s * 0.0445 * jawWide, 0.047, -0.019];
-  pair((s) => cone(gonion(s), [s * (fem ? 0.0125 : 0.0118) * jawWide, (fem ? 0.0215 : 0.02) - chinDrop, (fem ? 0.0455 : 0.0435) + chin * 0.5], fem ? 0.0064 : 0.0084, fem ? 0.006 : 0.0078), 0.04);
+  // The angle of the jaw below each ear, so the face keeps its width back to the neck.
+  pair((s) => ellipsoid([s * 0.043 * jawWide, 0.049, -0.016], [0.0105, 0.015, 0.017]), 0.03);
+  // Under it, the lower edge of the jaw runs to the chin. It sits low and inside the
+  // face, so it shapes the jaw from below and in profile without a ridge on the cheek.
+  pair((s) => cone([s * 0.04 * jawWide, 0.043, -0.018], [s * (fem ? 0.009 : 0.0105) * jawWide, 0.0155 - chinDrop, 0.0485 + chin * 0.5], fem ? 0.0075 : 0.009, fem ? 0.0072 : 0.0085), 0.03);
   // Cheekbones, the soft round of the cheek below them, and fullness beside the mouth.
   pair((s) => ellipsoid([s * 0.0365, 0.083, 0.046], [0.018 * cheeks, 0.0125 * cheeks, 0.016 * cheeks], [0, 0, s * 0.2]), 0.024);
   pair((s) => ellipsoid([s * 0.035, 0.066, 0.033], [0.0155 * cheeks, 0.0155 * cheeks, 0.016 * cheeks]), 0.04);
@@ -316,7 +317,7 @@ export function faceMoves(plan: HeadPlan, positions: Float32Array): Record<FaceM
 
     // Jaw: everything under the line of the lips swings down about a hinge near the ear.
     const seam = mouthY + rise * ax * 0.5;
-    const under = ramp(seam + 0.0012, seam - 0.0012, y) * (1 - ramp(0.034, 0.062, ax)) * ramp(-0.035, 0.004, y) * front;
+    const under = ramp(seam + 0.0012, seam - 0.0012, y) * (1 - ramp(0.04, 0.07, ax)) * ramp(-0.035, 0.004, y) * front;
     if (under > 0) {
       const ry = y - hingeY, rz = z - hingeZ;
       out.jaw[at + 1] = (ry * cos - rz * sin - ry) * under;
