@@ -6,6 +6,11 @@
  * one continuous skin instead of parts pushed together.
  */
 
+/** Math.hypot, without its slow handling of many arguments: a hot path. */
+function hyp(a: number, b: number, c = 0): number {
+  return Math.sqrt(a * a + b * b + c * c);
+}
+
 export type V3 = readonly [number, number, number];
 
 export type Shape = {
@@ -59,7 +64,7 @@ export function sphere(c: V3, r: number): Shape {
   return {
     min: [cx - r, cy - r, cz - r],
     max: [cx + r, cy + r, cz + r],
-    dist: (x, y, z) => Math.hypot(x - cx, y - cy, z - cz) - r,
+    dist: (x, y, z) => hyp(x - cx, y - cy, z - cz) - r,
   };
 }
 
@@ -94,8 +99,8 @@ export function ellipsoid(c: V3, r: V3, rot?: V3): Shape {
       const lx = (m[0] * dx + m[3] * dy + m[6] * dz) * ix;
       const ly = (m[1] * dx + m[4] * dy + m[7] * dz) * iy;
       const lz = (m[2] * dx + m[5] * dy + m[8] * dz) * iz;
-      const k0 = Math.hypot(lx, ly, lz);
-      const k1 = Math.hypot(lx * ix, ly * iy, lz * iz);
+      const k0 = hyp(lx, ly, lz);
+      const k1 = hyp(lx * ix, ly * iy, lz * iz);
       if (k1 < 1e-9) return -small;
       return (k0 * (k0 - 1)) / k1;
     },
@@ -156,7 +161,7 @@ export function box(c: V3, half: V3, round = 0, rot?: V3): Shape {
       const qx = Math.abs(m[0] * dx + m[3] * dy + m[6] * dz) - hx;
       const qy = Math.abs(m[1] * dx + m[4] * dy + m[7] * dz) - hy;
       const qz = Math.abs(m[2] * dx + m[5] * dy + m[8] * dz) - hz;
-      const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0));
+      const outside = hyp(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0));
       return outside + Math.min(Math.max(qx, qy, qz), 0) - round;
     },
   };
@@ -204,14 +209,14 @@ export function loft(stations: readonly Station[]): Shape {
       const yc = Math.min(y1, Math.max(y0, y));
       const [rx, rz, cx, cz] = section(yc);
       const lx = (x - cx) / rx, lz = (z - cz) / rz;
-      const k0 = Math.hypot(lx, lz);
-      const k1 = Math.hypot(lx / rx, lz / rz);
+      const k0 = hyp(lx, lz);
+      const k1 = hyp(lx / rx, lz / rz);
       const flat = k1 < 1e-9 ? -Math.min(rx, rz) : (k0 * (k0 - 1)) / k1;
       if (y === yc) return flat;
       // Past an end the column closes like a dome.
       const dy = Math.abs(y - yc);
       const inner = flat + Math.min(rx, rz);
-      return Math.hypot(Math.max(inner, 0), dy) - Math.min(rx, rz);
+      return hyp(Math.max(inner, 0), dy) - Math.min(rx, rz);
     },
   };
 }
