@@ -80,7 +80,7 @@ chosen.forEach((look, i) => {
   const figure = buildFigure(look);
   if (query.get("pose") !== "rest") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
   const expr = (query.get("expr") ?? "rest").split(",");
-  figure.express("jaw", expr.includes("talk") ? 0.6 : expr.includes("oh") ? 1 : REST_JAW);
+  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 1 : REST_JAW);
   figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
   figure.express("frown", expr.includes("frown") ? 1 : 0);
   figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
@@ -126,14 +126,23 @@ if (shot === "face" && chosen.length === 1) {
   camera.position.set(at.x + 0.14, at.y + 0.13, 0.8);
   camera.lookAt(at.x, at.y + 0.11, 0);
 }
-if ((shot === "top" || shot === "three") && chosen.length === 1) {
-  // From above, or three-quarters from the front, to look over the hair.
+if (shot === "top" && chosen.length === 1) {
+  // From above, to look over the hair.
   const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
   first.group.updateMatrixWorld(true);
   const at = first.bones[4].getWorldPosition(new THREE.Vector3());
-  if (shot === "top") camera.position.set(at.x + 0.05, at.y + 0.75, 0.35);
-  else camera.position.set(at.x + 0.55, at.y + 0.2, 0.6);
+  camera.position.set(at.x + 0.05, at.y + 0.75, 0.35);
   camera.lookAt(at.x, at.y + 0.1, 0);
+}
+if ((shot === "close" || shot === "three" || shot === "side3") && chosen.length === 1) {
+  // ?shot=close: the face filling the frame; three: a three-quarter view; side3: a true profile, close.
+  const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  first.group.updateMatrixWorld(true);
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  const look = new THREE.Vector3(at.x, at.y + 0.11, at.z + 0.02);
+  const dir = shot === "close" ? new THREE.Vector3(0.1, 0.06, 1) : shot === "three" ? new THREE.Vector3(0.75, 0.08, 1) : new THREE.Vector3(1, 0.02, 0);
+  camera.position.copy(look).addScaledVector(dir.normalize(), 0.5);
+  camera.lookAt(look);
 }
 renderer.render(scene, camera);
 
