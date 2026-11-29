@@ -452,8 +452,9 @@ export function buildFigure(look: Appearance): Figure {
         // At the hairline the dark thins out into the skin, so the edge is soft, not drawn.
         if (hairPlan.face) {
           const d = hairPlan.face.dist(x, y, z);
-          const t = Math.min(1, Math.max(0, 1 - d / (look.hair === "curls" ? 0.024 : 0.014)));
-          out.lerp(skin, (look.hair === "curls" ? 0.9 : 0.75) * t * t);
+          // Right at its edge the layer is the colour of the skin, so its outline never shows.
+          const t = Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
+          out.lerp(skin, (short ? 1 : 0.9) * t * t);
         }
         if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {
           // A taper: the dark of the hair fades gradually into the skin toward the ears and the nape.
