@@ -16,6 +16,8 @@ export type HairPlan = {
   wave: number;
   /** Where the hair parts, as an x offset on top of the head. */
   part: number;
+  /** The bare face the hair stops short of, to soften the hairline toward. */
+  face?: Shape;
 };
 
 export const HAIR_CELL = 0.005;
@@ -73,6 +75,7 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   let wave = 0;
   let part = 0;
   let low = 0.02;
+  let face: Shape | undefined;
   const cap = (thick: number, over: Shape = head.cranium) => add(inflate(over, thick), 0);
 
   if (style === "buzz") {
@@ -88,9 +91,12 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
     // the hairline, where the first locks are rooted.
     const curly = style === "curls";
     const long = style === "long" || style === "waves";
-    cap(curly ? 0.012 : 0.0012, unionOf([head.scalp, crownShell(head)]));
-    cut(faceWindow(curly ? 0.172 : 0.178, curly ? 0.062 : 0.066), 0.01);
+    cap(curly ? 0.007 : 0.0012, unionOf([head.scalp, crownShell(head)]));
+    face = faceWindow(curly ? 0.172 : 0.178, curly ? 0.062 : 0.066);
+    cut(face, 0.01);
     cut(nape(curly ? 0.008 : 0.004), 0.008);
+    // Nothing grows on the cheek below the sideburn, in front of the ear: no scrap of the under-layer is left there.
+    cut(region((_x, y, z) => Math.max(y - (curly ? 0.122 : 0.096), -0.014 - z)), curly ? 0.014 : 0.006);
     cut(ellipsoid([0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
     cut(ellipsoid([-0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
     strands = 0;
@@ -106,6 +112,7 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
     strands,
     wave,
     part,
+    face,
   };
 }
 

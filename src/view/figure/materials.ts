@@ -201,16 +201,17 @@ const LOCK_GLSL = `
     float lines = 0.5 + 0.5 * sin(fineAt);
     float lineNear = hearthNear(fineAt);
     float strands = clump * 0.65 + mix(0.5, lines, lineNear) * 0.35;
-    diffuseColor.rgb *= 0.9 + 0.2 * strands;
+    diffuseColor.rgb *= 0.93 + 0.14 * strands;
     // Shadow where the next lock overlaps this one, and on the side toward the head.
-    diffuseColor.rgb *= mix(1.0 - 0.3 * edge * edge * edge, 1.0, coiled);
-    diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.9, 0.4, outside));
+    diffuseColor.rgb *= mix(1.0 - 0.16 * edge * edge * edge, 1.0, coiled);
+    diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(-0.9, 0.4, outside));
     // Roots are darker; ends catch a little more light.
-    diffuseColor.rgb *= mix(mix(0.6, 0.9, max(vLock.z, 0.0)), 1.0, smoothstep(0.0, 0.3, along)) * (1.0 + 0.07 * smoothstep(0.55, 1.0, along));
+    float rootIn = smoothstep(0.0, max(vLock.z, 0.001) * 1.3, along);
+    diffuseColor.rgb *= mix(0.62, 1.0, rootIn) * (1.0 + 0.06 * smoothstep(0.55, 1.0, along));
     // Ends and edges thin out; hairline wisps fade in from the skin.
     float thin = 1.0 - smoothstep(mix(0.95, 0.8, vLock.w), 1.0, along) * 0.9;
     thin *= 1.0 - smoothstep(0.7, 1.0, edge) * (0.15 + 0.4 * smoothstep(0.6, 1.0, along)) * (1.0 - coiled);
-    thin *= mix(1.0, 0.12 + 0.88 * smoothstep(0.0, 0.6, along), max(vLock.z, 0.0));
+    thin *= mix(1.0, 0.08 + 0.92 * smoothstep(0.0, max(vLock.z, 0.001), along), step(0.0001, vLock.z));
     diffuseColor.a *= thin;
     hairGlint = strands * smoothstep(0.0, 0.25, along);
     hearthBump = (lines - 0.5) * 0.12 * lineNear;`;
@@ -222,8 +223,8 @@ const LOCK_LIGHT = `
   {
     vec3 hairT = normalize(vHairT);
     float shiftJitter = hearthHash(vec3(vLock.x * 17.0, 3.0, 7.0)) - 0.5 + (hearthNoise(vec3(vStrand.x * 300.0, vLock.x * 50.0, vStrand.y * 2.0)) - 0.5) * 0.3;
-    vec3 t1 = normalize(hairT + normal * (uHairShift.x + shiftJitter * 0.18));
-    vec3 t2 = normalize(hairT + normal * (uHairShift.y + shiftJitter * 0.18));
+    vec3 t1 = normalize(hairT + normal * (uHairShift.x + shiftJitter * 0.05));
+    vec3 t2 = normalize(hairT + normal * (uHairShift.y + shiftJitter * 0.05));
     vec3 hairSpec = vec3(0.0);
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
       vec3 L = directionalLights[i].direction;
@@ -235,7 +236,7 @@ const LOCK_LIGHT = `
       float lit = smoothstep(-0.1, 0.5, dot(normal, L));
       hairSpec += directionalLights[i].color * lit * (s1 * uHairShine.z + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
     }
-    reflectedLight.directSpecular += hairSpec * (0.6 + 0.5 * hairGlint) * vLockShade * (1.0 - 0.75 * smoothstep(0.3, 0.75, vStrand.y));
+    reflectedLight.directSpecular += hairSpec * (0.8 + 0.25 * hairGlint) * vLockShade * (1.0 - 0.75 * smoothstep(0.3, 0.75, vStrand.y));
   }
   #endif`;
 
@@ -267,7 +268,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uSwayFrom: { value: sway?.from ?? 0 },
     uSwayLength: { value: sway?.length ?? 1 },
     uHairShift: { value: new THREE.Vector2(0.12, -0.18) },
-    uHairShine: { value: new THREE.Vector4(110, 30, 0.13, 0.08) },
+    uHairShine: { value: new THREE.Vector4(46, 14, 0.075, 0.06) },
   };
 
   material.onBeforeCompile = (shader) => {
@@ -278,7 +279,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       `#include <begin_vertex>
       vRest = position;
       ${options.face ? "vFaceUv = faceUv;\n      vFaceMask = faceMask;" : ""}
-      ${locks ? "vStrand = hairStrand;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.35 + 0.65 * hairLock.y;" : ""}
+      ${locks ? "vStrand = hairStrand;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.6 + 0.4 * hairLock.y;" : ""}
       ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
     );
     if (sway?.kind === "cloth") vertex = vertex.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${CLOTH_TURN}`);
@@ -366,11 +367,11 @@ export function hairMaterial(sway: Sway, locks = false): THREE.MeshPhysicalMater
   const material = decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      roughness: locks ? 0.7 : 0.75,
+      roughness: locks ? 0.78 : 0.8,
       metalness: 0,
-      specularIntensity: locks ? 0.15 : 0.2,
-      sheen: locks ? 0.1 : 0.1,
-      sheenRoughness: 0.45,
+      specularIntensity: locks ? 0.08 : 0.12,
+      sheen: locks ? 0.22 : 0.1,
+      sheenRoughness: 0.65,
       sheenColor: new THREE.Color("#b8a890"),
     }),
     { sway, locks },
