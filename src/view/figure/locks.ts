@@ -403,7 +403,8 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       // Hair rises quickly off the part, with some lift either side of it, then lies at the depth of its layer.
       lift: (travel, lay, p) =>
         (edge ? 0.0016 : 0.002) +
-        lay * 0.0032 * full +
+        // A lock leaves the scalp under the hair already lying there, and only rises to its own layer as it goes.
+        lay * 0.0032 * full * smooth(0, 0.05, travel) +
         0.0015 * smooth(0, 0.03, travel) * full +
         Math.min(travel, 0.14) * 0.008 * full +
         0.0012 * smooth(0.16, 0.2, p[1]) * smooth(0.0, 0.04, Math.abs(p[0] - part)) +
