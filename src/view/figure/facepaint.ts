@@ -152,8 +152,10 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   spot(0, (eyeY + nose.y) / 2 - 0.002, 0.0065, (eyeY - nose.y) / 2.6, lift(0.1, 1.05));
   spot(0, nose.y + 0.004, 0.0034, 0.0028, lift(0.6, 1.14));
   spot(0, nose.y - 0.0098, 0.0085, 0.003, shade(0.55, 0.87));
+  // The skin between nose and lip faces the sky and would read as a pale band; keep it in the nose's shade.
+  spot(0, (nose.y + mouthY) / 2 + 0.0005, 0.0105, (nose.y - mouthY) / 2.4, shade(dark ? 0.5 : 0.35, 0.9));
   spot(0, mouthY - 0.0142 * full, 0.0115, 0.0055, shade(0.45, 0.88));
-  spot(0, mouthY - 0.03, 0.009, 0.0065, lift(0.5, 1.08));
+  spot(0, mouthY - 0.03, 0.009, 0.0065, lift(dark ? 0.2 : 0.45, 1.08));
 
   // ---- Blush.
   if (look.blush > 0.02) {
@@ -296,7 +298,8 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
       const u = 1 - t;
       return [u * u * inner[0] + 2 * u * t * peak[0] * 0.98 + t * t * tail[0], u * u * inner[1] + 2 * u * t * (peak[1] + 0.0018) + t * t * tail[1]];
     };
-    const thick = (t: number): number => radius * 2.1 * (t < 0.15 ? 0.82 + t * 1.2 : 1.0 - (t - 0.15) * 0.8);
+    // A feminine brow is slimmer and tapers harder to its tail.
+    const thick = (t: number): number => radius * (fem ? 1.8 : 2.1) * (t < 0.15 ? 0.82 + t * 1.2 : 1.0 - (t - 0.15) * (fem ? 0.95 : 0.8));
     blur(2.6);
     // The base is lighter at the inner end, where the hairs are sparse.
     const base = ctx.createLinearGradient(px(s * inner[0]), 0, px(s * tail[0]), 0);
@@ -325,7 +328,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
       const [x, y] = point(t);
       const [x2, y2] = point(Math.min(1, t + 0.04));
       const along = Math.atan2(y2 - y, x2 - x);
-      const angle = along + 1.2 * Math.pow(1 - t, 2.4) + 0.12 + (random() - 0.5) * 0.35;
+      const angle = along + (fem ? 0.75 : 1.1) * Math.pow(1 - t, 2.4) + 0.1 + (random() - 0.5) * 0.3;
       const length = 0.0022 + random() * 0.0022;
       const across = (random() - 0.5) * thick(t) * 0.9;
       const fromX = x - Math.cos(angle) * length * 0.35, fromY = y + across - Math.sin(angle) * length * 0.35;
@@ -349,7 +352,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   const tint = fem ? 0.3 + 0.65 * look.lipTint : 0.06 + 0.5 * look.lipTint;
   const lip = natural.map((v, i) => v + (chosen[i] * (dark ? 0.55 : 0.8) - v) * Math.min(1, tint * (dark ? 0.7 : 1.25))) as RGB;
   const cornerY = mouthY + rise * half * 0.5;
-  const upH = 0.0086 * full;
+  const upH = 0.0102 * full;
   const lowH = 0.0099 * full;
   const peakX = 0.0047 * wide;
   const upperOutline = (): void => {

@@ -237,10 +237,10 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   sub(part(-1), 0.0015);
   sub(partMiddle, 0.0012);
   // The philtrum: a shallow groove from the nose to the bow, between two soft ridges.
-  sub(ellipsoid([0, (noseY + mouthY) / 2 + 0.0012, lipZ + 0.0036], [0.0028, 0.0072, 0.0016]), 0.004);
-  pair((s) => cone([s * 0.0036, noseY - 0.0068, lipZ + 0.0012 + noseLen * 0.2], [s * 0.0047 * mouthWide, mouthY + 0.0074 * full, lipZ + 0.0014], 0.0015, 0.0016), 0.004);
+  sub(ellipsoid([0, (noseY + mouthY) / 2 + 0.0012, lipZ + 0.0038], [0.0028, 0.0072, 0.0014]), 0.005);
+  pair((s) => cone([s * 0.0036, noseY - 0.0068, lipZ + 0.0012 + noseLen * 0.2], [s * 0.0047 * mouthWide, mouthY + 0.0074 * full, lipZ + 0.0014], 0.0011, 0.0013), 0.005);
   // The corners of the mouth tuck in.
-  pair((s) => sphere([s * 0.0218 * mouthWide, mouthY + rise * 0.01, lipZ - 0.0076], 0.002), 0.0045, "sub");
+  pair((s) => sphere([s * 0.0214 * mouthWide, mouthY + rise * 0.01, lipZ - 0.0088], 0.002), 0.005, "sub");
   // The soft fill between the lower lip and the chin, so the profile runs on in an S and not a step.
   add(ellipsoid([0, mouthY - 0.0135, lipZ - 0.0062], [fem ? 0.0115 : 0.0135, 0.0075, 0.0062]), 0.009);
   // The dip under the lip.
@@ -279,7 +279,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     feminine: fem,
     browPath: {
       inner: [0.0128, eyeY + 0.0158 + (fem ? 0.001 : -0.002), 0],
-      peak: [0.037, eyeY + 0.0205 + arch + (fem ? 0.001 : -0.0015), 0],
+      peak: [0.037, eyeY + 0.0205 + arch + (fem ? 0.0022 : -0.0015), 0],
       tail: [0.055, eyeY + 0.0152 + arch * 0.3, 0],
       radius: 0.0034 * brow,
     },
