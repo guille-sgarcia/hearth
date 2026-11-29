@@ -550,6 +550,24 @@ export function buildFigure(look: Appearance): Figure {
     if (hairPlan.strands > 0 || hairPlan.wave > 0) {
       mapField(field, (d, x, y, z) => d - combDepth(hairPlan, x, y, z), 0.03);
     }
+    if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "buzz") {
+      // A short cut ends at a clean adult hairline: from the corners of the forehead it
+      // runs down and back across the temple to a short sideburn in front of the ear, so
+      // the temple and the cheek below it are bare skin. A man's hairline also draws back
+      // a little at the temple corners. The layer sinks under the skin past that line.
+      const masc = look.frame !== "feminine";
+      const ease = (v: number): number => {
+        const t = Math.min(1, Math.max(0, v));
+        return t * t * (3 - 2 * t);
+      };
+      mapField(field, (d, x, y, z) => {
+        const ax = Math.abs(x);
+        const side = masc
+          ? ease((ax - 0.02) / 0.02) * ease((z - (0.002 + (y - 0.1) * 1.1)) / 0.008)
+          : ease((ax - 0.024) / 0.016) * ease((z - (0.006 + (y - 0.098) * 1.25)) / 0.007);
+        return d + 0.01 * side;
+      }, 0.03);
+    }
     const tone = new THREE.Color(look.hairColor);
     {
       // Very dark hair is never quite black: it keeps enough colour that its form shades,
@@ -595,9 +613,11 @@ export function buildFigure(look: Appearance): Figure {
     const short = look.hair === "crop" || look.hair === "sidepart";
     // Hair drawn back tight, or cut short, meets the skin in a close soft edge.
     const close = short || look.hair === "pony" || look.hair === "tie";
-    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.68 : close ? 1.0 : 0.32) + 0.2 * fair : 0.5);
+    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.68 : short ? 1.3 : close ? 1.0 : 0.32) + 0.2 * fair : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
-    const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
+    // The colour of the layer under the hair, at a point. The skin takes it too
+    // wherever that layer runs thin, so the two meet with no edge between them.
+    const capColor = (x: number, y: number, z: number, out: THREE.Color): void => {
       if (lockSet && look.hair !== "buzz") {
         // Under the locks: the roots, the same colour as the short hair painted on the
         // scalp round them, so the layer's edge never shows.
@@ -624,7 +644,8 @@ export function buildFigure(look: Appearance): Figure {
       out.copy(tone);
       if (ridge > 0) out.lerp(light, ridge * 0.45);
       else out.lerp(deep, -ridge * 0.7);
-    }, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: lockSet ? 0.3 : 0.75 });
+    };
+    const hairGeometry = toGeometry(meshField(field), capColor, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: lockSet ? 0.3 : 0.75 });
     let lockGeometry: THREE.BufferGeometry | null = null;
     let lowest = hairPlan.min[1];
     if (lockSet) {
@@ -723,7 +744,9 @@ export function buildFigure(look: Appearance): Figure {
   const headSurface = meshField(sculpt.field);
   const headGeometry = toGeometry(
     headSurface,
-    (x, y, z, out) => paintHead(headPlan, { skin }, x, y, z, out),
+    (x, y, z, out) => {
+      paintHead(headPlan, { skin }, x, y, z, out);
+    },
     undefined,
     undefined,
     { ...skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.016), depth: 0.5 },
@@ -740,7 +763,10 @@ export function buildFigure(look: Appearance): Figure {
     const z = headSurface.positions[i * 3 + 2];
     const facing = headSurface.normals[i * 3 + 2];
     // Only skin that faces forward is painted; the ears and the back of the head are not.
-    let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * Math.min(1, Math.max(0, (facing + 0.05) / 0.3));
+    // The paint is laid on looking straight at the face, so on skin turned away it
+    // would stretch: it fades out as the skin turns past about sixty degrees.
+    const turned = Math.min(1, Math.max(0, (facing - 0.1) / 0.32));
+    let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned);
     // The walls of the eye opening, behind the lids, take none of the paint: a lash
     // line painted from the front would land on them too and show as a second line.
     const { x: ex, y: ey, z: ez, radius: er } = headPlan.eye;
@@ -786,7 +812,10 @@ export function buildFigure(look: Appearance): Figure {
   const teethMaterial = new THREE.MeshStandardMaterial({ color: "#f4efe6", roughness: 0.35, side: THREE.DoubleSide });
   owned.push(teethGeometry, teethMaterial);
   const teeth = new THREE.Mesh(teethGeometry, teethMaterial);
-  teeth.position.set(0, mouthY + 0.0012, lipZ - mouthHalf * 0.86 - 0.0016);
+  teeth.position.set(0, mouthY + 0.0026, lipZ - mouthHalf * 0.86 - 0.0028);
+  // With the lips together the teeth would glint through the line between them; they show only once the jaw drops.
+  const jawAt = FACE_MOVES.indexOf("jaw");
+  Object.defineProperty(teeth, "visible", { get: () => (face.morphTargetInfluences?.[jawAt] ?? 0) > 0.06, set: () => {} });
   head.add(teeth);
   face.castShadow = true;
   face.receiveShadow = true;
