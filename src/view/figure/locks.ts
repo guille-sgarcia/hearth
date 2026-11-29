@@ -601,7 +601,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       return [(p[0] - part) * 2 * top, -1 * (1 - top) - 0.1, 0.9 * top * (0.3 + front) - 0.5 * (1 - top)];
     };
     // Each tuft is combed a little its own way, and on top they all sweep over to one side.
-    const sweep = sidePart ? 0 : 0.22;
+    const sweep = sidePart ? 0 : 0.06;
     const g = (lay: number, jitter: Vec, cut: number, low = 0): Grower => ({
       comb: (p, root) => {
         const top = smooth(0.17, 0.205, root[1]);
@@ -623,13 +623,14 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         // The sides and back are tapered: shorter and closer the lower they grow, down to a fine fuzz at the ears and nape.
         const low = Math.max(smooth(0.165, 0.11, r.p[1]) * smooth(0.06, 0.02, r.p[2]), nape);
         // Lowest down, tufts give way to the fine nap below.
-        if (low > 0.4 + rnd() * 0.3) continue;
+        if (low > 0.15 + rnd() * 0.15 || burn > 0.3 + rnd() * 0.25) continue;
         const close = (1 - 0.6 * Math.max(burn, nape)) * (1 - 0.55 * low);
         const pick = rnd();
         const length = (0.014 + top * (sidePart ? 0.055 : 0.03) * (0.6 + 0.9 * pick * pick) + rnd() * 0.007) * (layer ? 1 : 0.75) * close;
-        const jitter: Vec = [(rnd() - 0.5) * 0.6 * (1 - 0.6 * low), (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.5 * (1 - 0.6 * low)];
+        const settle = 1 - 0.8 * Math.max(low, burn);
+        const jitter: Vec = [(rnd() - 0.5) * 0.6 * settle, (rnd() - 0.5) * 0.3 * settle, (rnd() - 0.5) * 0.5 * settle];
         const grown = grow(r.p, r.n, g(layer, jitter, (rnd() - 0.5) * 0.012, low), length, layer);
-        push(grown, { width: (0.0042 + rnd() * 0.0025) * (0.8 + top * 0.4) * (1 - 0.4 * burn) * (1 - 0.35 * low), flat: 0.34, split: 2, spread: (0.35 + rnd() * 0.35) * (1 - 0.5 * low), layer: layer * 0.7 + top * 0.3, taper: 0.45 + rnd() * 0.25, root: 0.7 });
+        push(grown, { width: (0.0042 + rnd() * 0.0025) * (0.8 + top * 0.4) * (1 - 0.4 * burn) * (1 - 0.35 * low), flat: 0.34, split: 2, spread: (0.35 + rnd() * 0.35) * (1 - 0.5 * low), layer: layer * 0.7 + top * 0.3, taper: 0.45 + rnd() * 0.25, root: 0.7, fade: 0.02 });
       }
     }
     // A close nap of fine short hairs over the tapered sides and back, so they read as clipped hair, not bare patches.
@@ -637,9 +638,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     const nap: Grower = { comb: (p, root) => add(comb(p, root), [0, -0.5, -0.2]), lift: () => 0.0012, fall: () => 0, window: () => 0, hug: 1 };
     for (const r of roots(1500, (p) => napLow(p) > 0.25)) {
       const low = napLow(r.p);
-      push(grow(r.p, r.n, nap, (0.004 + rnd() * 0.004) * (1.3 - 0.6 * low), 0.4), { width: 0.0011 + rnd() * 0.0005, flat: 0.5, split: 1, spread: 0, layer: 0.4 + rnd() * 0.3, taper: 0.4, root: 0.9 });
+      push(grow(r.p, r.n, nap, (0.004 + rnd() * 0.004) * (1.3 - 0.6 * low), 0.4), { width: 0.0008 + rnd() * 0.0004, flat: 0.5, split: 1, spread: 0, layer: 0.4 + rnd() * 0.3, taper: 0.4, root: 0.9, fade: 0.5 });
     }
-    wisps(0.0, comb, 40, 1.4, 0.6);
+    // The hairline's fine hairs lie back into the cut, not forward over the brow.
+    wisps(0.0, backComb, 34, 1.0, 0.5);
   }
   return { locks };
 }
