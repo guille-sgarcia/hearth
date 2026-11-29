@@ -126,6 +126,16 @@ if (shot === "face" && chosen.length === 1) {
   camera.position.set(at.x + 0.14, at.y + 0.13, 0.8);
   camera.lookAt(at.x, at.y + 0.11, 0);
 }
+if ((shot === "close" || shot === "three" || shot === "side3") && chosen.length === 1) {
+  // ?shot=close: the face filling the frame; three: a three-quarter view; side3: a true profile, close.
+  const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  first.group.updateMatrixWorld(true);
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  const look = new THREE.Vector3(at.x, at.y + 0.11, at.z + 0.02);
+  const dir = shot === "close" ? new THREE.Vector3(0.1, 0.06, 1) : shot === "three" ? new THREE.Vector3(0.75, 0.08, 1) : new THREE.Vector3(1, 0.02, 0);
+  camera.position.copy(look).addScaledVector(dir.normalize(), 0.5);
+  camera.lookAt(look);
+}
 renderer.render(scene, camera);
 
 // ?demo plays a short scripted scene and keeps each frame, to check motion: a

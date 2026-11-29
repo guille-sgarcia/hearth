@@ -112,29 +112,37 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   const eye = new THREE.Group();
   eye.position.set(side * head.eye.x, head.eye.y, head.eye.z);
 
-  // The white: shaded under the upper lid and faintly pink toward the corners.
-  const whiteGeometry = new THREE.SphereGeometry(r, 32, 20);
+  // The ball turns to look around: the white, the iris set a little into it, and
+  // the clear cornea bulging over the iris.
+  const ball = new THREE.Group();
+  eye.add(ball);
+  const reach = 0.7;
+  // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
+  const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
+  whiteGeometry.rotateX(Math.PI / 2);
   const at = whiteGeometry.getAttribute("position");
   const tones = new Float32Array(at.count * 3);
-  const clear = new THREE.Color("#f4f0ea");
-  const lidShade = new THREE.Color("#8f8388");
-  const corner = new THREE.Color("#e9c9c4");
+  const clear = new THREE.Color("#f1ece6");
+  const corner = new THREE.Color("#dcb3ac");
+  const rim = new THREE.Color("#b9aeb0");
   const tone = new THREE.Color();
   for (let i = 0; i < at.count; i++) {
-    const up = at.getY(i) / r, out = Math.abs(at.getX(i)) / r;
-    tone.copy(clear).lerp(corner, Math.max(0, out - 0.55) * 0.9).lerp(lidShade, Math.min(1, Math.max(0, up - 0.12) * 1.5) * 0.7);
+    const out = Math.abs(at.getX(i)) / r, front = at.getZ(i) / r;
+    tone.copy(clear).lerp(corner, Math.max(0, out - 0.5) * 1.1).lerp(rim, Math.max(0, 0.75 - front) * 0.5);
     tones.set([tone.r, tone.g, tone.b], i * 3);
   }
   whiteGeometry.setAttribute("color", new THREE.BufferAttribute(tones, 3));
-  const white = new THREE.Mesh(whiteGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, emissive: "#f3efe9", emissiveIntensity: 0.1 }));
-  eye.add(white);
+  const white = new THREE.Mesh(whiteGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: "#efe8e2", emissiveIntensity: 0.06 }));
+  ball.add(white);
 
-  // The iris, cornea, and catch-lights turn together to look around.
-  const ball = new THREE.Group();
-  eye.add(ball);
-  const reach = 0.8;
-  const irisGeometry = new THREE.SphereGeometry(r * 1.012, 48, 10, 0, Math.PI * 2, 0, reach);
+  // The iris is nearly flat, a little behind the surface of the ball, so the cornea stands proud of it.
+  const irisGeometry = new THREE.SphereGeometry(r * 1.0, 48, 12, 0, Math.PI * 2, 0, reach);
   irisGeometry.rotateX(Math.PI / 2);
+  {
+    const iris = irisGeometry.getAttribute("position");
+    const rimZ = r * Math.cos(reach);
+    for (let i = 0; i < iris.count; i++) iris.setZ(i, rimZ + (iris.getZ(i) - rimZ) * 0.4 - r * 0.004);
+  }
   const drawn = paintIris(look.eye);
   let irisMaterial: THREE.MeshStandardMaterial;
   if (drawn) {
@@ -150,19 +158,43 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   ball.add(iris);
 
   // A clear dome over the iris, so the eye is wet and catches the light.
-  const corneaGeometry = new THREE.SphereGeometry(r * 1.04, 32, 10, 0, Math.PI * 2, 0, reach + 0.12);
+  const corneaGeometry = new THREE.SphereGeometry(r * 1.035, 32, 12, 0, Math.PI * 2, 0, reach + 0.14);
   corneaGeometry.rotateX(Math.PI / 2);
   const cornea = new THREE.Mesh(
     corneaGeometry,
-    new THREE.MeshPhysicalMaterial({ color: "#ffffff", transparent: true, opacity: 0.05, roughness: 0.02, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false }),
+    new THREE.MeshPhysicalMaterial({ color: "#ffffff", transparent: true, opacity: 0.08, roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false }),
   );
   ball.add(cornea);
+
+  // The upper lid's shadow lies across the top of the ball and the iris, and the
+  // corners sit in shade. It stays with the lids, not the turning ball.
+  const shadowGeometry = new THREE.SphereGeometry(r * 1.045, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  shadowGeometry.rotateX(Math.PI / 2);
+  {
+    const shadeAt = shadowGeometry.getAttribute("position");
+    const shades = new Float32Array(shadeAt.count * 4);
+    for (let i = 0; i < shadeAt.count; i++) {
+      const up = shadeAt.getY(i) / r, side = Math.abs(shadeAt.getX(i)) / r;
+      const fromLid = Math.min(1, Math.max(0, (up + 0.02) / 0.42));
+      const alpha = Math.min(0.85, fromLid * fromLid * 0.7 + Math.max(0, side - 0.55) * 0.55);
+      shades.set([0.16, 0.1, 0.09, alpha], i * 4);
+    }
+    shadowGeometry.setAttribute("color", new THREE.BufferAttribute(shades, 4));
+  }
+  const shadowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+  const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
+  shadow.renderOrder = 1;
+  eye.add(shadow);
+
   const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.11, 10, 8), glintMaterial);
-  glint.position.set(-r * 0.36, r * 0.4, r * 0.88);
-  const spark = new THREE.Mesh(new THREE.SphereGeometry(r * 0.065, 8, 6), glintMaterial);
-  spark.position.set(r * 0.27, -r * 0.22, r * 0.99);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.085, 10, 8), glintMaterial);
+  glint.position.set(-r * 0.3, r * 0.3, r * 0.97);
+  glint.scale.set(1.15, 0.9, 0.5);
+  const spark = new THREE.Mesh(new THREE.SphereGeometry(r * 0.045, 8, 6), glintMaterial);
+  spark.position.set(r * 0.24, -r * 0.26, r * 0.99);
   // Catch-lights stay put as the eye turns: they are reflections, not part of the iris.
+  glint.renderOrder = 2;
+  spark.renderOrder = 2;
   eye.add(glint, spark);
 
   // The upper lid is a dome over the ball, shown only mid-blink.
@@ -180,8 +212,8 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   lid.rotation.x = -0.35;
   lid.visible = false;
 
-  for (const mesh of [white, iris, cornea, glint, spark, lid]) owned.push(mesh.geometry);
-  owned.push(white.material as THREE.Material, irisMaterial, cornea.material as THREE.Material, glintMaterial, lid.material as THREE.Material);
+  for (const mesh of [white, iris, cornea, shadow, glint, spark, lid]) owned.push(mesh.geometry);
+  owned.push(white.material as THREE.Material, irisMaterial, cornea.material as THREE.Material, shadowMaterial, glintMaterial, lid.material as THREE.Material);
   return { eye, ball, lid };
 }
 
@@ -470,7 +502,7 @@ export function buildFigure(look: Appearance): Figure {
   const teethMaterial = new THREE.MeshStandardMaterial({ color: "#f4efe6", roughness: 0.35, side: THREE.DoubleSide });
   owned.push(teethGeometry, teethMaterial);
   const teeth = new THREE.Mesh(teethGeometry, teethMaterial);
-  teeth.position.set(0, mouthY + 0.0022, lipZ - mouthHalf * 0.86 - 0.0004);
+  teeth.position.set(0, mouthY + 0.0012, lipZ - mouthHalf * 0.86 - 0.0016);
   head.add(teeth);
   face.castShadow = true;
   face.receiveShadow = true;

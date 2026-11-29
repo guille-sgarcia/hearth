@@ -129,11 +129,11 @@ const SKIN_GLSL = `
     float mottle = hearthNoise(vRest * 420.0) * 0.6 + hearthNoise(vRest * 1300.0) * 0.4;
     float pores = hearthNoise(vRest * 3800.0);
     float poresNear = hearthNear(vRest.y * 2400.0);
-    diffuseColor.rgb *= 1.0 + (mottle - 0.5) * 0.035 + (pores - 0.5) * 0.02 * poresNear;
-    hearthBump = (pores - 0.5) * 0.45 * poresNear + (mottle - 0.5) * 0.12;
+    diffuseColor.rgb *= 1.0 + (mottle - 0.5) * 0.04 + (pores - 0.5) * 0.012 * poresNear;
+    hearthBump = (pores - 0.5) * 0.16 * poresNear + (mottle - 0.5) * 0.06;
     if (uFreckles > 0.0) {
       // Freckles scatter across the nose and cheeks, each a different size and strength.
-      vec3 cell = vRest * 330.0;
+      vec3 cell = vRest * 470.0;
       vec3 id = floor(cell);
       vec3 at = fract(cell) - 0.5;
       float pick = hearthHash(id);
@@ -255,6 +255,8 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);" : ""}
       }`,
     );
+    // Light scatters under skin and comes back out warm, so its shadows are never grey.
+    if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007);");
     // Tip the normal by the slope of the drawn pattern, so threads and pores catch light.
     fragment = fragment.replace(
       "#include <normal_fragment_maps>",
