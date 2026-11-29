@@ -99,11 +99,13 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   // the temples, a shaved jaw), and lighter on the planes that face the sky.
   const deep = dark ? 1.1 : 1; // darker skin needs more push to show the same change
   const warm = (amount: number): string => mult(1 + 0.05 * deep, 1 - 0.1 * deep, 1 - 0.1 * deep, amount);
-  const cool = (amount: number): string => mult(1 - 0.07 * deep, 1 - 0.07 * deep, 1 - 0.015 * deep, amount);
-  const lift = (amount: number, by = 1.09): string => mult(by + (dark ? 0.08 : 0), by + (dark ? 0.08 : 0), by + (dark ? 0.06 : 0) - 0.01, amount);
+  // On dark skin a cool cast reads ashy, so there it only deepens a little.
+  const cool = (amount: number): string => (dark ? mult(0.96, 0.94, 0.94, amount) : mult(0.93, 0.93, 0.985, amount));
+  const lift = (amount: number, by = 1.09): string => mult(by + (dark ? 0.03 : 0), by + (dark ? 0.01 : 0), by - (dark ? 0.02 : 0) - 0.01, amount);
   const shade = (amount: number, by = 0.88): string => {
-    const v = dark ? by - 0.04 : by;
-    return mult(v, v * 0.95, v * 0.95, amount);
+    // On dark skin shadow turns warmer, not grey, or it reads as dirt.
+    const v = dark ? by - 0.03 : by;
+    return dark ? mult(v * 1.02, v * 0.92, v * 0.9, amount) : mult(v, v * 0.95, v * 0.95, amount);
   };
   for (const s of [1, -1]) {
     // Cheeks and the apples of the cheeks.
@@ -133,7 +135,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   spot(0, eyeY + 0.042, 0.03, 0.022, lift(0.5, 1.06));
   for (const s of [1, -1]) {
     spot(s * 0.029, eyeY + 0.025, 0.017, 0.0055, lift(0.45, 1.07), s * -0.05);
-    spot(s * 0.039, eyeY - 0.021, 0.015, 0.007, lift(0.55, 1.08), s * 0.25);
+    spot(s * 0.039, eyeY - 0.021, 0.015, 0.007, lift(dark ? 0.3 : 0.55, 1.08), s * 0.25);
     // Beside the bridge of the nose, into the inner corner of the eye.
     spot(s * 0.0105, eyeY - 0.006, 0.0065, 0.016, shade(0.2, 0.93));
     spot(s * (eyeX - a * 1.02), openY + 0.0035, 0.0055, 0.0075, shade(0.6, 0.84));
@@ -143,19 +145,21 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     spot(s * (eyeX + 0.001), openY + 0.0088, 0.0175, 0.0072, shade(0.75, 0.8), s * -0.08);
     spot(s * (eyeX + 0.01), openY + 0.0015, 0.007, 0.009, shade(0.5, 0.85));
     // Round the wings of the nose.
-    spot(s * 0.0098 * nose.wide, nose.y + 0.0015, 0.0042, 0.0058, shade(0.62, 0.84), s * 0.4);
+    spot(s * 0.0091 * nose.wide, nose.y + 0.0015, 0.0042, 0.0058, shade(0.62, 0.84), s * 0.4);
     // The fold from the nose toward the corner of the mouth, barely there.
     spot(s * 0.019, mouthY + 0.0115, 0.0032, 0.0105, shade(0.3, 0.9), s * 0.45);
   }
-  spot(0, (eyeY + nose.y) / 2 - 0.002, 0.0075, (eyeY - nose.y) / 2.6, lift(0.18, 1.06));
+  spot(0, (eyeY + nose.y) / 2 - 0.002, 0.0065, (eyeY - nose.y) / 2.6, lift(0.1, 1.05));
   spot(0, nose.y + 0.004, 0.0034, 0.0028, lift(0.6, 1.14));
   spot(0, nose.y - 0.0098, 0.0085, 0.003, shade(0.55, 0.87));
-  spot(0, mouthY - 0.0148 * full, 0.0115, 0.0042, shade(0.7, 0.86));
-  spot(0, mouthY - 0.03, 0.009, 0.0065, lift(0.5, 1.08));
+  // The skin between nose and lip faces the sky and would read as a pale band; keep it in the nose's shade.
+  spot(0, (nose.y + mouthY) / 2 + 0.0005, 0.0105, (nose.y - mouthY) / 2.4, shade(dark ? 0.5 : 0.35, 0.9));
+  spot(0, mouthY - 0.0142 * full, 0.0115, 0.0055, shade(0.45, 0.88));
+  spot(0, mouthY - 0.03, 0.009, 0.0065, lift(dark ? 0.2 : 0.45, 1.08));
 
   // ---- Blush.
   if (look.blush > 0.02) {
-    for (const s of [1, -1]) spot(s * 0.038, eyeY - 0.027, 0.02, 0.014, mult(1.1, 0.78, 0.8, 0.15 + look.blush * 0.5), s * 0.25);
+    for (const s of [1, -1]) spot(s * 0.036, eyeY - 0.026, 0.021, 0.015, mult(1.1, 0.8, 0.8, (fem ? 0.22 : 0.08) + look.blush * 0.5), s * 0.25);
     spot(0, nose.y + 0.002, 0.007, 0.005, mult(1.06, 0.84, 0.86, look.blush * 0.3));
   }
 
@@ -166,7 +170,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   }
   ctx.lineCap = "round";
   for (const s of [1, -1]) {
-    const cx = s * 0.0088 * nose.wide;
+    const cx = s * 0.0082 * nose.wide;
     ctx.strokeStyle = shade(0.35, 0.78);
     ctx.lineWidth = mm(0.0008);
     ctx.beginPath();
@@ -177,7 +181,6 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
 
   // ---- Eyes.
   const liner = fem ? 0.55 + 0.45 * look.liner : 0.4 + 0.3 * look.liner;
-  const lashColor = mult(0.04, 0.032, 0.03);
   for (const s of [1, -1]) {
     const cos = Math.cos(tilt), sin = Math.sin(tilt);
     // A point of the eye given outward from its centre and up, turned by the eye's tilt.
@@ -229,8 +232,9 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
 
     // The upper lash line: thin at the inner corner, fuller toward the outer, ending in a short flick.
     const weight = (u: number): number => (0.0009 + 0.0019 * Math.pow(u, 0.9)) * (0.65 + 0.45 * liner);
-    blur(0.5);
-    ctx.fillStyle = lashColor;
+    // Painted soft, as smoky liner under the lashes, which stand out from the lid on their own.
+    blur(1.6);
+    ctx.fillStyle = mult(0.3, 0.24, 0.23, 0.55);
     ctx.beginPath();
     trace((u) => at(lxAt(u), rim(lxAt(u)) + weight(u)));
     const flick = at(a * 1.15, rim(edge) + 0.0026 * liner);
@@ -239,29 +243,11 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     ctx.fill();
     blur(0);
 
-    // Upper lashes: many fine hairs in small clumps, curling up and out.
-    ctx.strokeStyle = lashColor;
-    ctx.lineCap = "round";
-    const lashes = fem ? 34 : 20;
-    for (let i = 0; i < lashes; i++) {
-      const u = 0.08 + 0.92 * Math.pow((i + random() * 0.6) / lashes, 0.9);
-      const lx = lxAt(Math.min(1, u));
-      const lean = (u - 0.3) * 1.3 + (random() - 0.5) * 0.15;
-      const length = (0.0009 + 0.002 * Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.62)) * (fem ? 0.8 + 0.4 * look.liner : 0.5) * (0.8 + random() * 0.35);
-      const base = rim(lx) + weight(u) * 0.5;
-      const from = at(lx, base);
-      const mid = at(lx + Math.sin(lean) * length * 0.45, base + weight(u) * 0.5 + Math.cos(lean) * length * 0.6);
-      const to = at(lx + Math.sin(lean) * length * 1.1, base + weight(u) * 0.5 + Math.cos(lean) * length * 0.82);
-      ctx.lineWidth = mm(0.0003 + random() * 0.00012);
-      ctx.beginPath();
-      ctx.moveTo(from[0], from[1]);
-      ctx.quadraticCurveTo(mid[0], mid[1], to[0], to[1]);
-      ctx.stroke();
-    }
+    // The upper lashes themselves stand out from the lid as their own strip (see buildLashes).
 
     // The rim of the lower lid catches light; a fine darker line sits just under it.
     ctx.lineWidth = mm(0.0006);
-    ctx.strokeStyle = mult(1.12, 1.0, 1.0, 0.55);
+    ctx.strokeStyle = dark ? mult(1.05, 0.98, 0.96, 0.35) : mult(1.12, 1.0, 1.0, 0.55);
     ctx.beginPath();
     trace((u) => {
       const lx = -a * 0.8 + a * 1.72 * u;
@@ -312,7 +298,8 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
       const u = 1 - t;
       return [u * u * inner[0] + 2 * u * t * peak[0] * 0.98 + t * t * tail[0], u * u * inner[1] + 2 * u * t * (peak[1] + 0.0018) + t * t * tail[1]];
     };
-    const thick = (t: number): number => radius * 2.1 * (t < 0.15 ? 0.82 + t * 1.2 : 1.0 - (t - 0.15) * 0.8);
+    // A feminine brow is slimmer and tapers harder to its tail.
+    const thick = (t: number): number => radius * (fem ? 1.8 : 2.1) * (t < 0.15 ? 0.82 + t * 1.2 : 1.0 - (t - 0.15) * (fem ? 0.95 : 0.8));
     blur(2.6);
     // The base is lighter at the inner end, where the hairs are sparse.
     const base = ctx.createLinearGradient(px(s * inner[0]), 0, px(s * tail[0]), 0);
@@ -341,7 +328,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
       const [x, y] = point(t);
       const [x2, y2] = point(Math.min(1, t + 0.04));
       const along = Math.atan2(y2 - y, x2 - x);
-      const angle = along + 1.2 * Math.pow(1 - t, 2.4) + 0.12 + (random() - 0.5) * 0.35;
+      const angle = along + (fem ? 0.75 : 1.1) * Math.pow(1 - t, 2.4) + 0.1 + (random() - 0.5) * 0.3;
       const length = 0.0022 + random() * 0.0022;
       const across = (random() - 0.5) * thick(t) * 0.9;
       const fromX = x - Math.cos(angle) * length * 0.35, fromY = y + across - Math.sin(angle) * length * 0.35;
@@ -360,13 +347,13 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   }
 
   // ---- Lips.
-  const natural: RGB = [skin[0] * 0.95, skin[1] * 0.62, skin[2] * 0.64];
+  const natural: RGB = dark ? [skin[0] * 0.78, skin[1] * 0.46, skin[2] * 0.52] : [skin[0] * 0.92, skin[1] * 0.56, skin[2] * 0.58];
   const chosen = linear(look.lipColor);
   const tint = fem ? 0.3 + 0.65 * look.lipTint : 0.06 + 0.5 * look.lipTint;
-  const lip = natural.map((v, i) => v + (chosen[i] * 0.8 - v) * Math.min(1, tint * 1.25)) as RGB;
+  const lip = natural.map((v, i) => v + (chosen[i] * (dark ? 0.5 : 0.8) - v) * Math.min(1, tint * (dark ? 0.85 : 1.25))) as RGB;
   const cornerY = mouthY + rise * half * 0.5;
   const upH = 0.0086 * full;
-  const lowH = 0.0099 * full;
+  const lowH = 0.0088 * full;
   const peakX = 0.0047 * wide;
   const upperOutline = (): void => {
     ctx.moveTo(px(-half), py(cornerY));
@@ -379,8 +366,8 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
     ctx.bezierCurveTo(px(-half * 0.25), py(mouthY - 0.0011), px(-half * 0.6), py(mouthY - 0.0004 + rise * half * 0.2), px(-half), py(cornerY));
   };
   // The light rim of skin along the upper lip's edge.
-  blur(1.6);
-  ctx.strokeStyle = lift(0.5, 1.16);
+  blur(1.8);
+  ctx.strokeStyle = lift(dark || !fem ? 0.12 : 0.22, 1.1);
   ctx.lineWidth = mm(0.0009);
   ctx.beginPath();
   upperOutline();
@@ -414,7 +401,7 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   ctx.fill();
   blur(0);
   // Gloss: a soft sheen across the lower lip and a small one on each lobe of the upper.
-  spot(0, mouthY - lowH * 0.5, half * 0.36, lowH * 0.22, mult(1.36, 1.3, 1.3, 0.5));
+  spot(0, mouthY - lowH * 0.48, half * 0.32, lowH * 0.2, mult(1.3, 1.25, 1.25, 0.42));
   spot(half * 0.12, mouthY - lowH * 0.46, half * 0.12, lowH * 0.1, mult(1.6, 1.55, 1.55, 0.45));
   for (const s of [1, -1]) spot(s * half * 0.34, mouthY + upH * 0.62, half * 0.16, upH * 0.16, mult(1.2, 1.17, 1.17, 0.35), s * -0.2);
   // The line between the lips, and the soft shadow at each corner.
@@ -429,6 +416,49 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   blur(0);
   for (const s of [1, -1]) spot(s * half * 1.0, cornerY, 0.0026, 0.0022, mult(0.66, 0.56, 0.56, 0.55));
 
+  return canvas;
+}
+
+/**
+ * The upper lashes, drawn flat: along the lid from the inner corner (left) to the
+ * outer (right), from the root (bottom) to the tips (top). The bottom band is the
+ * solid line where the lashes grow; above it, hairs in small clumps, longest
+ * toward the outer corner, so the strip reads as one dark, soft-edged fringe.
+ */
+export function paintLashes(seed: number, density: number): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const w = canvas.width, h = canvas.height;
+  const random = seeded(seed);
+  ctx.clearRect(0, 0, w, h);
+  // The root line: solid, softening a little at its top edge.
+  const root = ctx.createLinearGradient(0, h, 0, h * 0.62);
+  root.addColorStop(0, "rgba(14,10,9,1)");
+  root.addColorStop(0.7, "rgba(14,10,9,1)");
+  root.addColorStop(1, "rgba(14,10,9,0)");
+  ctx.fillStyle = root;
+  ctx.fillRect(0, h * 0.62, w, h * 0.38);
+  ctx.lineCap = "round";
+  const count = Math.round(110 * density);
+  for (let i = 0; i < count; i++) {
+    // Clumps: hairs gather toward a few points along the lid.
+    const u = Math.min(0.995, Math.max(0.005, (i + random() * 0.9) / count));
+    const clump = Math.round(u * 26) / 26;
+    const x = (u * 0.7 + clump * 0.3) * w;
+    const reach = (0.45 + 0.55 * Math.sin(Math.min(1, u * 1.1) * Math.PI * 0.6)) * (0.75 + random() * 0.3);
+    const top = h * (0.78 - 0.74 * reach);
+    const lean = (u - 0.35) * 26 + (random() - 0.5) * 8;
+    ctx.strokeStyle = `rgba(14,10,9,${0.75 + random() * 0.25})`;
+    ctx.lineWidth = 3.2 + random() * 2.2;
+    ctx.beginPath();
+    ctx.moveTo(x, h * 0.9);
+    ctx.quadraticCurveTo(x + lean * 0.2, (h * 0.9 + top) / 2, x + lean, top);
+    ctx.stroke();
+  }
   return canvas;
 }
 
