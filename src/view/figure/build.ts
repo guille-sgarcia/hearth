@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Appearance } from "../../sim/appearance";
 import { BONE, BONE_NAMES, BONE_PARENT, REST_ARM_ANGLE, planBody, skinWeights, type BodyPlan } from "./body";
-import { buildField, mapField, meshField, occlusion, sample, trimSurface, type Field, type Surface } from "./field";
+import { buildField, mapField, meshField, occlusion, sample, trimSurface, type Field, type Shape, type Surface } from "./field";
 import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, type ClothDetail, type Sway, type Weave } from "./materials";
 import { Swing, makeChain } from "./swing";
 import { faceUv, paintFace, paintIris, paintLashes } from "./facepaint";
@@ -542,6 +542,7 @@ export function buildFigure(look: Appearance): Figure {
   const headField = sculpt.field;
   const hairPlan = planHair(look, headPlan);
   let hairField: Field | null = null;
+  let scalpTone: { field: Field; color: (x: number, y: number, z: number, out: THREE.Color) => void; face?: Shape } | null = null;
   if (hairPlan) {
     hairField = buildField(hairPlan.min, hairPlan.max, HAIR_CELL, hairPlan.ops);
     const field = hairField;
@@ -582,7 +583,9 @@ export function buildFigure(look: Appearance): Figure {
     const close = short || look.hair === "pony" || look.hair === "tie";
     const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.68 : close ? 1.0 : 0.32) + 0.2 * fair : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
-    const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
+    // The colour of the layer under the hair, at a point. The skin takes it too
+    // wherever that layer runs thin, so the two meet with no edge between them.
+    const capColor = (x: number, y: number, z: number, out: THREE.Color): void => {
       if (lockSet && look.hair !== "buzz") {
         // Under the locks: the shadowed roots. Where short hair is cut close, at the
         // sideburns and nape, the skin shows through and the dark thins out.
@@ -596,7 +599,10 @@ export function buildFigure(look: Appearance): Figure {
         if (hairPlan.face) {
           const d = hairPlan.face.dist(x, y, z);
           // Right at its edge the layer is the colour of the skin, so its outline never shows.
-          const t = close ? Math.min(1, Math.max(0, 1 - d / 0.011)) : close ? Math.min(1, Math.max(0, 1 - (d - 0.002) / 0.008)) : Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
+          // Under a close cut the layer keeps its colour right to its edge: the skin below
+          // takes the same colour and draws the hairline itself, a little lower, where the
+          // head's finer surface keeps it a clean curve (see the head's colour).
+          const t = close ? Math.min(1, Math.max(0, -d / 0.004)) : Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
           out.lerp(skin, (close ? 1 : 0.9) * t * t);
         }
         if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {
@@ -613,14 +619,16 @@ export function buildFigure(look: Appearance): Figure {
         const grain = Math.sin(x * 2100 + Math.sin(z * 900) * 2) * Math.sin(z * 1900 + y * 700) * 0.5 + 0.5;
         const front = Math.min(1, Math.max(0, (0.182 - y) / 0.016)) * Math.min(1, Math.max(0, (z - 0.02) / 0.03));
         const side = Math.min(1, Math.max(0, (0.135 - y) / 0.03));
-        out.copy(tone).lerp(skin, 0.14 + 0.5 * Math.max(front, side) + 0.08 * grain);
+        out.copy(tone).lerp(skin, 0.14 + 0.32 * Math.max(front, side) + 0.08 * grain);
         return;
       }
       const ridge = strandRidge(hairPlan, x, y, z);
       out.copy(tone);
       if (ridge > 0) out.lerp(light, ridge * 0.45);
       else out.lerp(deep, -ridge * 0.7);
-    }, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: lockSet ? 0.3 : 0.75 });
+    };
+    scalpTone = { field, color: capColor, face: close && lockSet ? hairPlan.face : undefined };
+    const hairGeometry = toGeometry(meshField(field), capColor, undefined, undefined, { fields: [field], reach: 0.03, into: dark, depth: lockSet ? 0.3 : 0.75 });
     let lockGeometry: THREE.BufferGeometry | null = null;
     let lowest = hairPlan.min[1];
     if (lockSet) {
@@ -703,9 +711,30 @@ export function buildFigure(look: Appearance): Figure {
   }
 
   const headSurface = meshField(sculpt.field);
+  const scalpPaint = new THREE.Color();
   const headGeometry = toGeometry(
     headSurface,
-    (x, y, z, out) => paintHead(headPlan, { skin }, x, y, z, out),
+    (x, y, z, out) => {
+      paintHead(headPlan, { skin }, x, y, z, out);
+      if (!scalpTone) return;
+      // Skin under the edge of the hair takes the colour of the layer there, so where
+      // that coarse layer dips under the skin or stops, no edge of it shows. Under a
+      // close cut the skin carries the colour a little past the layer's edge, and that
+      // soft line, on the head's fine surface, is the hairline.
+      const { field, color, face } = scalpTone;
+      if (x <= field.ox || y <= field.oy || z <= field.oz || x >= field.ox + (field.nx - 1) * field.cell || y >= field.oy + (field.ny - 1) * field.cell || z >= field.oz + (field.nz - 1) * field.cell) return;
+      const d = sample(field, x, y, z);
+      const smooth = (v: number): number => {
+        const t = Math.min(1, Math.max(0, v));
+        return t * t * (3 - 2 * t);
+      };
+      let t = smooth((0.0045 - d) / 0.005);
+      if (face) t = Math.max(t, smooth((face.dist(x, y, z) + 0.0075) / 0.0065) * (1 - smooth((d - 0.006) / 0.007)));
+      if (t <= 0) return;
+      color(x, y, z, scalpPaint);
+      // A touch darker: the layer itself sits in the shade of the hair over it.
+      out.lerp(scalpPaint.multiplyScalar(0.85), t);
+    },
     undefined,
     undefined,
     { ...skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.016), depth: 0.5 },

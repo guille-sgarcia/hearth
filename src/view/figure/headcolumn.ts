@@ -14,11 +14,6 @@ function hyp(a: number, b: number, c = 0): number {
  */
 export type HeadStation = { y: number; rx: number; front: number; back: number; cz: number; square: number; taper?: number };
 
-function catmull(p0: number, p1: number, p2: number, p3: number, t: number): number {
-  const t2 = t * t, t3 = t2 * t;
-  return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
-}
-
 /**
  * The column of the face: a section set at each height and passed through
  * smoothly between them. Each section is wider than deep or deeper than wide,
@@ -35,8 +30,19 @@ export function headColumn(stations: readonly HeadStation[], topEnd = 0.03): Sha
     fore = Math.max(fore, s.cz + s.front * 1.05);
     aft = Math.min(aft, s.cz - s.back * 1.05);
   }
-  const lerp = (key: keyof HeadStation, i: number, t: number): number =>
-    catmull(at(i - 1)[key] ?? 0, at(i)[key] ?? 0, at(i + 1)[key] ?? 0, at(i + 2)[key] ?? 0, t);
+  // A cubic through the stations whose slopes are taken per metre of height, not
+  // per segment, so stations unevenly spaced still meet with no crease between them.
+  const slope = (key: keyof HeadStation, i: number): number => {
+    const a = at(i - 1), b = at(i + 1);
+    const dy = b.y - a.y;
+    return dy > 1e-9 ? ((b[key] ?? 0) - (a[key] ?? 0)) / dy : 0;
+  };
+  const lerp = (key: keyof HeadStation, i: number, t: number): number => {
+    const a = at(i), b = at(i + 1);
+    const h = b.y - a.y;
+    const t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * (a[key] ?? 0) + (t3 - 2 * t2 + t) * h * slope(key, i) + (-2 * t3 + 3 * t2) * (b[key] ?? 0) + (t3 - t2) * h * slope(key, i + 1);
+  };
   // The bottom closes round; the top stops short, under the dome of the skull.
   const ends = [Math.min(stations[0].rx, stations[0].front, 0.011), topEnd];
   const cache = { y: NaN, rx: 0, cz: 0, front: 0, back: 0, p: 2, taper: 0 };
