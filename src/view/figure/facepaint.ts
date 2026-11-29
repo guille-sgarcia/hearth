@@ -347,7 +347,10 @@ export function paintFace(look: Appearance, plan: HeadPlan): HTMLCanvasElement |
   }
 
   // ---- Lips.
-  const natural: RGB = dark ? [skin[0] * 0.78, skin[1] * 0.46, skin[2] * 0.52] : [skin[0] * 0.92, skin[1] * 0.56, skin[2] * 0.58];
+  // A masculine lip is close to the skin, only a little deeper and rosier.
+  const natural: RGB = fem
+    ? dark ? [skin[0] * 0.78, skin[1] * 0.46, skin[2] * 0.52] : [skin[0] * 0.92, skin[1] * 0.56, skin[2] * 0.58]
+    : dark ? [skin[0] * 0.8, skin[1] * 0.58, skin[2] * 0.6] : [skin[0] * 0.9, skin[1] * 0.68, skin[2] * 0.66];
   const chosen = linear(look.lipColor);
   const tint = fem ? 0.3 + 0.65 * look.lipTint : 0.06 + 0.5 * look.lipTint;
   const lip = natural.map((v, i) => v + (chosen[i] * (dark ? 0.5 : 0.8) - v) * Math.min(1, tint * (dark ? 0.85 : 1.25))) as RGB;
@@ -441,7 +444,18 @@ export function paintLashes(seed: number, density: number): HTMLCanvasElement | 
   root.addColorStop(0.7, "rgba(14,10,9,1)");
   root.addColorStop(1, "rgba(14,10,9,0)");
   ctx.fillStyle = root;
-  ctx.fillRect(0, h * 0.62, w, h * 0.38);
+  // The line is thin at the inner corner, fullest past the middle, and thins to a
+  // point at the outer corner, so it never ends as a blunt bar.
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let i = 0; i <= 40; i++) {
+    const u = i / 40;
+    const thick = 0.38 * Math.min(1, 0.45 + u * 1.4) * Math.min(1, (1 - u) / 0.22) ** 0.7;
+    ctx.lineTo(u * w, h * (1 - thick));
+  }
+  ctx.lineTo(w, h);
+  ctx.closePath();
+  ctx.fill();
   ctx.lineCap = "round";
   const count = Math.round(110 * density);
   for (let i = 0; i < count; i++) {
