@@ -201,9 +201,11 @@ const LOCK_GLSL = `
     float lines = 0.5 + 0.5 * sin(fineAt);
     float lineNear = hearthNear(fineAt);
     float strands = clump * 0.65 + mix(0.5, lines, lineNear) * 0.35;
-    diffuseColor.rgb *= 0.95 + 0.1 * strands;
+    // Light hair shows its strands and the shadows between its locks more, or it reads as one flat pale.
+    float lockFair = smoothstep(0.2, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+    diffuseColor.rgb *= 0.95 - 0.07 * lockFair + (0.1 + 0.14 * lockFair) * strands;
     // Shadow where the next lock overlaps this one, and on the side toward the head.
-    diffuseColor.rgb *= mix(1.0 - mix(0.06, 0.24, uHairLong) * smoothstep(0.5, 1.0, edge), 1.0, coiled);
+    diffuseColor.rgb *= mix(1.0 - (mix(0.06, 0.24, uHairLong) + 0.1 * lockFair) * smoothstep(0.5, 1.0, edge), 1.0, coiled);
     diffuseColor.rgb *= mix(0.92, 1.0, smoothstep(-0.9, 0.4, outside));
     // Roots are darker; ends catch a little more light.
     // (Only on hanging hair: on a short cut every tuft's root lies beside another's end, and
@@ -264,7 +266,8 @@ const LOCK_LIGHT = `
       // A third, very broad lobe: the soft gloss that keeps the form of dark hair readable
       // all the way down, where the narrow band does not reach.
       float s3 = pow(max(0.0, 1.0 - d2 * d2), 2.5) * smoothstep(-0.2, 0.6, dot(normal, L));
-      hairSpec += directionalLights[i].color * lit * (s1 * uHairShine.z * hairTint + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
+      // (Fair hair's sheen is stronger: on light hair it is the band of light that shows its form.)
+      hairSpec += directionalLights[i].color * lit * (s1 * uHairShine.z * (1.0 + 1.3 * hairFair * hairFair) * hairTint + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
       hairSpec += directionalLights[i].color * s3 * mix(vec3(0.03, 0.033, 0.036), diffuseColor.rgb * 0.25, hairFair);
     }
     // Where the surface turns faster than a pixel can show (thin lock edges seen from afar), the
@@ -277,7 +280,41 @@ const LOCK_LIGHT = `
   }
   #endif`;
 
-type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean };
+/**
+ * Hair painted on the scalp: under every style the skin of the scalp takes the
+ * colour of dense short hair, which thins out at the hairline (a per-vertex
+ * distance inside it, the attribute scalpLine) into fine hairs over the skin.
+ */
+export type Scalp = {
+  /** The colour of the short hair at the roots. */
+  color: THREE.Color;
+  /** How fully it covers the skin inside the line: 1 for hair, less for stubble. */
+  cover: number;
+  /** How far inside the line the hair is full, in metres. */
+  soft: number;
+  /** How far the finest hairs at the edge reach out past the line, in metres. */
+  reach: number;
+};
+
+// The scalp under the hair: a soft hairline of fine short hairs fading into the skin,
+// dense short hair inside it, with a faint grain along the way it grows.
+const SCALP_GLSL = `
+    float scalpD = vScalp;
+    // The line wanders a little, as a real hairline does.
+    float scalpWob = (hearthNoise(vRest * 140.0) - 0.5) * 0.0026 + (hearthNoise(vRest * 420.0) - 0.5) * 0.0012;
+    // Fine hairs: streaks that run up from the line, the way short hair grows.
+    vec3 scalpAt = vRest * vec3(1500.0, 230.0, 1500.0);
+    float scalpHairs = hearthNoise(scalpAt) * 0.65 + hearthNoise(scalpAt * 2.1 + 7.0) * 0.35;
+    float scalpNear = hearthNear(vRest.x * 1500.0 + vRest.z * 1500.0);
+    float scalpEdge = scalpD + scalpWob + (scalpHairs - 0.5) * uScalp.w * 2.2 * mix(0.5, 1.0, scalpNear);
+    scalpCov = smoothstep(-uScalp.w, uScalp.z, scalpEdge) * uScalp.y * step(0.5, uScalp.x);
+    vec3 scalpTone = uScalpColor * (0.88 + 0.24 * mix(0.5, scalpHairs, scalpNear));
+    // Thinner toward the edge, where the skin shows between the hairs.
+    scalpTone = mix(scalpTone, mix(scalpTone, diffuseColor.rgb, 0.35), 1.0 - smoothstep(0.0, uScalp.z * 2.0, scalpEdge));
+    diffuseColor.rgb = mix(diffuseColor.rgb, scalpTone, scalpCov);
+    hearthBump = mix(hearthBump, (scalpHairs - 0.5) * 0.12 * scalpNear, scalpCov);`;
+
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp };
 
 /** Add position-based drawing and sway to a standard surface. */
 function decorate<T extends THREE.Material>(material: T, options: Options): T {
@@ -307,16 +344,19 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uHairShift: { value: new THREE.Vector2(0.12, -0.18) },
     uHairLong: { value: options.long ? 1 : 0 },
     uHairShine: { value: new THREE.Vector4(48, 8, 0.22, 0.08) },
+    uScalp: { value: new THREE.Vector4(options.scalp ? 1 : 0, options.scalp?.cover ?? 0, options.scalp?.soft ?? 0.004, options.scalp?.reach ?? 0.002) },
+    uScalpColor: { value: options.scalp?.color ?? new THREE.Color() },
   };
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
+    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
     vertex = vertex.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vRest = position;
       ${options.face ? "vFaceUv = faceUv;\n      vFaceMask = faceMask;" : ""}
+      ${options.scalp ? "vScalp = scalpLine;" : ""}
       ${locks ? "vStrand = hairStrand;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.8 + 0.2 * hairLock.y;" : ""}
       ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
     );
@@ -335,9 +375,11 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       uniform vec3 uPrintColor;
       uniform float uFreckles;
       ${options.face ? "uniform sampler2D uFace;\n      varying vec2 vFaceUv;\n      varying float vFaceMask;" : ""}
+      ${options.scalp ? "varying float vScalp;\n      uniform vec4 uScalp;\n      uniform vec3 uScalpColor;" : ""}
       ${locks ? "varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;\n      uniform float uHairLong;" : ""}
       float hearthBump = 0.0;
       float hairGlint = 0.0;
+      float scalpCov = 0.0;
       ${NOISE}`,
     );
     fragment = fragment.replace(
@@ -352,10 +394,18 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       {${locks ? LOCK_GLSL : ""}
       }
       {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);" : ""}
+      }
+      {${options.scalp ? SCALP_GLSL : ""}
       }`,
     );
     // Light scatters under skin and comes back out warm, so its shadows are never grey.
-    if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007);");
+    if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007) * (1.0 - scalpCov);");
+    // Hair on the scalp is matte, without the skin's sheen and gloss.
+    if (options.scalp)
+      fragment = fragment.replace(
+        "#include <lights_physical_fragment>",
+        "#include <lights_physical_fragment>\n      material.roughness = mix(material.roughness, 0.85, scalpCov);\n      #ifdef USE_SHEEN\n      material.sheenColor *= 1.0 - scalpCov;\n      #endif\n      #ifdef USE_CLEARCOAT\n      material.clearcoat *= 1.0 - scalpCov;\n      #endif",
+      );
     // Tip the normal by the slope of the drawn pattern, so threads and pores catch light.
     fragment = fragment.replace(
       "#include <normal_fragment_maps>",
@@ -365,12 +415,12 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     if (locks) fragment = fragment.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>${LOCK_LIGHT}`);
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}`;
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}`;
   return material;
 }
 
 /** Skin: soft, with a warm glow at grazing angles in place of true scattering. */
-export function skinMaterial(freckles = 0, face: THREE.Texture | null = null): THREE.MeshPhysicalMaterial {
+export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp): THREE.MeshPhysicalMaterial {
   return decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
@@ -382,7 +432,7 @@ export function skinMaterial(freckles = 0, face: THREE.Texture | null = null): T
       clearcoat: 0.06,
       clearcoatRoughness: 0.6,
     }),
-    { skin: true, freckles, face },
+    { skin: true, freckles, face, scalp },
   );
 }
 
