@@ -221,15 +221,15 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const rise = Math.tan(smile);
   // Upper lip: two lobes, the peaks of the bow over them, and a small bead in the middle.
   const lobe = (s: 1 | -1): Shape =>
-    ellipsoid([s * 0.0088 * mouthWide, mouthY + 0.0033 * full + rise * 0.004, lipZ + 0.0002], [0.0122 * mouthWide, 0.0045 * full, 0.0076], [0, s * 0.33, s * smile]);
-  const bow = (s: 1 | -1): Shape => ellipsoid([s * 0.0044 * mouthWide, mouthY + 0.0056 * full, lipZ + 0.0031], [0.0052, 0.0031 * full, 0.0049]);
-  const tubercle = ellipsoid([0, mouthY + 0.0028 * full, lipZ + 0.0026], [0.0038, 0.0029 * full, 0.004]);
+    ellipsoid([s * 0.0088 * mouthWide, mouthY + 0.0033 * full + rise * 0.004, lipZ - 0.0006], [0.0122 * mouthWide, 0.0045 * full, 0.0076], [0, s * 0.33, s * smile]);
+  const bow = (s: 1 | -1): Shape => ellipsoid([s * 0.0044 * mouthWide, mouthY + 0.0056 * full, lipZ + 0.0024], [0.0052, 0.0031 * full, 0.0049]);
+  const tubercle = ellipsoid([0, mouthY + 0.0028 * full, lipZ + 0.002], [0.0038, 0.0029 * full, 0.004]);
   // Lower lip: one fuller pad, tapering into the corners.
-  const lower = ellipsoid([0, mouthY - 0.0049 * full, lipZ - 0.0002], [0.014 * mouthWide, 0.0062 * full, 0.008]);
+  const lower = ellipsoid([0, mouthY - 0.0049 * full, lipZ - 0.0008], [0.014 * mouthWide, 0.0062 * full, 0.008]);
   const lowerEnd = (s: 1 | -1): Shape =>
     ellipsoid([s * 0.0125 * mouthWide, mouthY - 0.0025 * full + rise * 0.0055, lipZ - 0.0036], [0.0079 * mouthWide, 0.0036 * full, 0.0057], [0, s * 0.41, s * (smile + 0.1)]);
   const lipShapes = [lobe(1), lobe(-1), bow(1), bow(-1), tubercle, lower, lowerEnd(1), lowerEnd(-1)];
-  for (const shape of lipShapes) add(shape, 0.002);
+  for (const shape of lipShapes) add(shape, 0.0028);
   const part = (s: 1 | -1): Shape => ellipsoid([s * 0.0098 * mouthWide, mouthY + rise * 0.0052, lipZ + 0.0058], [0.0112 * mouthWide, 0.0017, 0.0095], [0, s * 0.3, s * smile]);
   // The middle of the line between the lips, so the two halves meet cleanly.
   const partMiddle = ellipsoid([0, mouthY - 0.0002, lipZ + 0.0045], [0.011 * mouthWide, 0.0015, 0.0092]);
