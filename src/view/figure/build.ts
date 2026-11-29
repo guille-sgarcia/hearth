@@ -437,7 +437,9 @@ export function buildFigure(look: Appearance): Figure {
     const hangs = look.hair === "long" || look.hair === "waves" || look.hair === "bob";
     // Under short cuts the layer shows between tufts, so it is only a little darker than the hair.
     const short = look.hair === "crop" || look.hair === "sidepart";
-    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.5 : short ? 0.55 : 0.32) + 0.25 * fair : 0.5);
+    // Hair drawn back tight, or cut short, meets the skin in a close soft edge.
+    const close = short || look.hair === "pony" || look.hair === "tie";
+    const deep = tone.clone().multiplyScalar(lockSet ? (hangs ? 0.5 : close ? 0.72 : 0.32) + 0.25 * fair : 0.5);
     const light = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.3);
     const hairGeometry = toGeometry(meshField(field), (x, y, z, out) => {
       if (lockSet && look.hair !== "buzz") {
@@ -453,7 +455,7 @@ export function buildFigure(look: Appearance): Figure {
         if (hairPlan.face) {
           const d = hairPlan.face.dist(x, y, z);
           // Right at its edge the layer is the colour of the skin, so its outline never shows.
-          const t = Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
+          const t = close ? Math.min(1, Math.max(0, 1 - (d - 0.002) / 0.008)) : Math.min(1, Math.max(0, 1 - (d - 0.005) / (look.hair === "curls" ? 0.024 : 0.016)));
           out.lerp(skin, (short ? 1 : 0.9) * t * t);
         }
         if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "curls") {

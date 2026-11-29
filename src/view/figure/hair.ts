@@ -91,15 +91,18 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
     // the hairline, where the first locks are rooted.
     const curly = style === "curls";
     const long = style === "long" || style === "waves";
-    cap(curly ? 0.005 : 0.0012, unionOf([head.scalp, crownShell(head)]));
+    cap(curly ? 0.005 : style === "crop" || style === "sidepart" ? 0.003 : 0.0012, unionOf([head.scalp, crownShell(head)]));
     // Under curls the layer stops well back from the hairline, so the curls themselves make the edge.
-    face = faceWindow(curly ? 0.19 : 0.178, curly ? 0.07 : 0.066);
+    // Under hair cut short or drawn back the layer stops a little inside the hairline, so the locks themselves make the edge.
+    const close = style === "crop" || style === "sidepart" || style === "pony" || style === "tie";
+    face = faceWindow(curly ? 0.19 : close ? 0.184 : 0.178, curly ? 0.07 : close ? 0.069 : 0.066);
     cut(face, 0.01);
     cut(nape(curly ? 0.008 : 0.004), 0.008);
     // Nothing grows on the cheek below the sideburn, in front of the ear: no scrap of the under-layer is left there.
     cut(region((_x, y, z) => Math.max(y - (curly ? 0.122 : 0.096), -0.014 - z)), curly ? 0.014 : 0.006);
-    cut(ellipsoid([0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
-    cut(ellipsoid([-0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
+    // Clear of the ears. Hair drawn back tight still covers the temples above and in front of them.
+    const tied = style === "pony" || style === "tie";
+    for (const s of [1, -1]) cut(tied ? ellipsoid([s * 0.09, 0.088, -0.006], [0.03, 0.03, 0.022]) : ellipsoid([s * 0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
     strands = 0;
     part = style === "sidepart" ? -0.028 : style === "bob" ? 0 : 0.016;
     if (style === "pony") low = -0.1;
