@@ -564,7 +564,7 @@ export function buildFigure(look: Appearance): Figure {
       const root = tone.clone().multiplyScalar(2.1 - 1.5 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
       const buzz = look.hair === "buzz";
       const shortCut = buzz || look.hair === "crop" || look.hair === "sidepart";
-      scalp = { color: root, cover: buzz ? 0.9 : 1, soft: shortCut ? 0.006 : 0.005, reach: shortCut ? 0.0026 : 0.0022 };
+      scalp = { color: root, cover: buzz ? 0.94 : 1, soft: shortCut ? 0.006 : 0.008, reach: shortCut ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
     }
     // Hair grows over the head and falls over the neck and shoulders, under clothes' collars.
     const hs = headPlan.scale;
@@ -597,11 +597,18 @@ export function buildFigure(look: Appearance): Figure {
       if (lockSet && look.hair !== "buzz") {
         // Under the locks: the roots, the same colour as the short hair painted on the
         // scalp round them, so the layer's edge never shows.
-        out.copy(scalp!.color);
+        // (Under a short cut it is the body of the cut itself, a shade deeper than the tufts on it.)
+        if (short) {
+          // (Lit as the tufts are, which are a shade greyer in their sheen than the hair's own colour.)
+          out.copy(tone).multiplyScalar(2.1);
+          const grey = out.r * 0.3 + out.g * 0.59 + out.b * 0.11;
+          out.lerp(new THREE.Color(grey, grey, grey), 0.3);
+        }
+        else out.copy(scalp!.color);
         // The part is a fine line of scalp, not a dark groove.
         if ((look.hair === "long" || look.hair === "waves") && y > 0.16 && z > -0.04) {
           const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0045);
-          out.lerp(skin, 0.4 * t * t);
+          out.lerp(skin, 0.2 * t * t);
         }
         return;
       }
@@ -646,6 +653,8 @@ export function buildFigure(look: Appearance): Figure {
         const along = mesh.strand[i * 4 + 1];
         if (look.hair !== "buzz") tint.lerp(under, fair * Math.min(1, 0.18 + 0.5 * Math.max(shut, 1 - layer) + 0.35 * Math.max(0, 1 - along / 0.25)));
         tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.3 * fair) * shut) * (1 - 0.45 * fair));
+        // Fair hair is a good deal deeper in its under layers, so the outer locks stand out over them in the light.
+        tint.multiplyScalar(1 - 0.3 * fair * (1 - layer));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -678,16 +687,20 @@ export function buildFigure(look: Appearance): Figure {
     hairBends.push(...chains.map((chain, i) => ({ bend: bends[i], mid: chain.offsets[0], tip: chain.offsets[1] })));
     const sway: Sway = { kind: "hair", offsets, from, length };
     const hair = new THREE.Mesh(hairGeometry, hairMaterial(sway));
+    // Under a short cut the layer is the body of the cut: light scatters in it as in the tufts, so it never falls to black where it turns from the light.
+    if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.9);
     owned.push(hairGeometry, hair.material);
     hair.name = "hair";
     hair.castShadow = true;
-    hair.receiveShadow = true;
+    // (A short cut's layer lies so close over the skull that the skull's own shadow would fall on it as dark streaks.)
+    hair.receiveShadow = !short;
     head.add(hair);
     if (lockGeometry) {
       const strands = new THREE.Mesh(lockGeometry, hairMaterial(sway, true, false, hangs));
       owned.push(lockGeometry, strands.material);
       strands.name = "hair-locks";
-      strands.castShadow = true;
+      // (A short cut's tufts lie too close to shadow the hair under them: that would only show as dark seams.)
+      strands.castShadow = !short;
       strands.receiveShadow = true;
       head.add(strands);
       // The soft fringe of every lock, blended over the solid hair after it.

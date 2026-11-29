@@ -95,8 +95,10 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
   const tied = style === "pony" || style === "tie";
   const short = style === "crop" || style === "sidepart" || style === "buzz";
   // A masculine line recedes a little at the corners of the forehead; a feminine one is a rounder arch.
-  const recede = !feminine && short ? 1 : !feminine ? 0.5 : 0;
-  const top = (feminine ? 0.168 : 0.168) - (style === "curls" ? 0.003 : 0) + (tied ? 0.002 : 0);
+  // (Only a little: a short cut has a full front, not an M.)
+  const recede = !feminine && short ? (style === "buzz" ? 0.25 : 0.45) : !feminine ? 0.35 : 0;
+  // A short cut's line sits low and full across the forehead; hair worn long or drawn back starts a little higher.
+  const top = (short ? 0.158 : 0.168) - (style === "curls" ? 0.003 : 0) + (tied ? 0.002 : 0);
   // Across the forehead, by distance from the middle.
   const front = smoothCurve([
     [0, top],
@@ -110,7 +112,7 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
   const side = smoothCurve([
     [-0.075, top + 0.01],
     [-0.06, top - 0.01],
-    [-0.048, fem ? 0.146 : 0.15],
+    [-0.048, Math.min(fem ? 0.146 : 0.15, top - 0.006)],
     [-0.038, fem ? 0.131 : 0.136],
     [-0.03, fem ? 0.117 : 0.119],
     // The sideburn, in front of the ear.
@@ -133,9 +135,25 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     const dFront = (y - fy) / Math.sqrt(1 + fs * fs);
     // The side line only takes over off the forehead, toward the temples.
     const [sy, ss] = side(-z);
-    const lift = 2 * Math.max(0, 0.05 - ax);
+    // (Only at the front: behind, the side line runs right round the nape.)
+    const lift = 2 * Math.max(0, 0.05 - ax) * Math.min(1, Math.max(0, z / 0.03));
     const dSide = (y - sy - lift) / Math.sqrt(1 + ss * ss);
     return Math.max(dFront, dSide);
+  };
+}
+
+/**
+ * How much body a short cut has over the scalp, by how far inside the hairline a
+ * point lies: nothing at the line, rising over the first few centimetres to a
+ * full, rounded crop. The layer under the tufts is grown this thick, and the
+ * tufts lie on it, so the cut reads as one sculpted mass with no scalp between.
+ */
+export function hairBulk(style: HairStyle): (inside: number) => number {
+  const full = style === "crop" ? 0.0085 : style === "sidepart" ? 0.0105 : 0;
+  if (full === 0) return () => 0;
+  return (d) => {
+    const t = Math.min(1, Math.max(0, (d - 0.004) / 0.032));
+    return full * t * t * (3 - 2 * t);
   };
 }
 
@@ -158,7 +176,13 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const line = hairline(style, head.feminine);
   const thick = curly ? 0.005 : style === "crop" || style === "sidepart" ? 0.002 : style === "buzz" ? 0.0008 : 0.0012;
   // Under stubble the layer lies just under the skin, out of sight: the paint is the hair.
-  add(style === "buzz" ? inflate(head.scalp, -0.0015) : inflate(unionOf([head.scalp, crownShell(head)]), thick), 0);
+  const bulk = hairBulk(style);
+  // (A short cut lies on the skull itself over the temples and sides, as the tufts do: see locks.ts.)
+  const dome = crownShell(head);
+  const closeCut = style === "crop" || style === "sidepart";
+  const shell: Shape = closeCut ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + 0.012 * Math.min(1, Math.max(0, (0.175 - y) / 0.045)) } : dome;
+  const under = style === "buzz" ? inflate(head.scalp, -0.0015) : inflate(unionOf([head.scalp, shell]), thick);
+  add(style === "buzz" ? under : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z)) }, 0);
   const inset = curly ? 0.012 : style === "buzz" ? 0.007 : 0.009;
   cut(region((x, y, z) => line(x, y, z) - inset), 0.004);
   if (style === "pony") low = -0.1;
