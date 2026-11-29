@@ -186,13 +186,66 @@ const CLOTH_SWAY = `
       transformed.y = uSway[4].z + hemArm.x * hemC - hemArm.y * hemS;
       transformed.z = hemArm.x * hemS + hemArm.y * hemC;`;
 
-type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null };
+// Locks of hair: soft, low-contrast strands drawn along each lock. Roots are
+// darker, each lock is shadowed at its edges and underneath where its
+// neighbours overlap it, and the ends thin out (hashed alpha) into wisps.
+const LOCK_GLSL = `
+    float across = vStrand.x;
+    float along = vStrand.y;
+    float edge = abs(vStrand.z);
+    float outside = vStrand.w;
+    float lockSeed = vLock.x;
+    float coiled = step(vLock.z, -0.5);
+    float clump = hearthNoise(vec3(across * 520.0 + lockSeed * 91.0, along * 1.5, lockSeed * 13.0));
+    float fineAt = across * 2300.0 + lockSeed * 40.0 + clump * 4.0;
+    float lines = 0.5 + 0.5 * sin(fineAt);
+    float lineNear = hearthNear(fineAt);
+    float strands = clump * 0.65 + mix(0.5, lines, lineNear) * 0.35;
+    diffuseColor.rgb *= 0.9 + 0.2 * strands;
+    // Shadow where the next lock overlaps this one, and on the side toward the head.
+    diffuseColor.rgb *= mix(1.0 - 0.3 * edge * edge * edge, 1.0, coiled);
+    diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.9, 0.4, outside));
+    // Roots are darker; ends catch a little more light.
+    diffuseColor.rgb *= mix(mix(0.6, 0.9, max(vLock.z, 0.0)), 1.0, smoothstep(0.0, 0.3, along)) * (1.0 + 0.07 * smoothstep(0.55, 1.0, along));
+    // Ends and edges thin out; hairline wisps fade in from the skin.
+    float thin = 1.0 - smoothstep(mix(0.95, 0.8, vLock.w), 1.0, along) * 0.9;
+    thin *= 1.0 - smoothstep(0.7, 1.0, edge) * (0.15 + 0.4 * smoothstep(0.6, 1.0, along)) * (1.0 - coiled);
+    thin *= mix(1.0, 0.12 + 0.88 * smoothstep(0.0, 0.6, along), max(vLock.z, 0.0));
+    diffuseColor.a *= thin;
+    hairGlint = strands * smoothstep(0.0, 0.25, along);
+    hearthBump = (lines - 0.5) * 0.12 * lineNear;`;
+
+// One soft highlight band across the strands, following the lock's direction
+// round the head, and a broader tinted one below it (after Kajiya and Kay).
+const LOCK_LIGHT = `
+  #if NUM_DIR_LIGHTS > 0
+  {
+    vec3 hairT = normalize(vHairT);
+    float shiftJitter = hearthHash(vec3(vLock.x * 17.0, 3.0, 7.0)) - 0.5 + (hearthNoise(vec3(vStrand.x * 300.0, vLock.x * 50.0, vStrand.y * 2.0)) - 0.5) * 0.3;
+    vec3 t1 = normalize(hairT + normal * (uHairShift.x + shiftJitter * 0.18));
+    vec3 t2 = normalize(hairT + normal * (uHairShift.y + shiftJitter * 0.18));
+    vec3 hairSpec = vec3(0.0);
+    for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+      vec3 L = directionalLights[i].direction;
+      vec3 H = normalize(L + geometryViewDir);
+      float d1 = dot(t1, H);
+      float d2 = dot(t2, H);
+      float s1 = pow(max(0.0, 1.0 - d1 * d1), uHairShine.x);
+      float s2 = pow(max(0.0, 1.0 - d2 * d2), uHairShine.y);
+      float lit = smoothstep(-0.1, 0.5, dot(normal, L));
+      hairSpec += directionalLights[i].color * lit * (s1 * uHairShine.z + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
+    }
+    reflectedLight.directSpecular += hairSpec * (0.6 + 0.5 * hairGlint) * vLockShade * (1.0 - 0.75 * smoothstep(0.3, 0.75, vStrand.y));
+  }
+  #endif`;
+
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean };
 
 /** Add position-based drawing and sway to a standard surface. */
 function decorate<T extends THREE.Material>(material: T, options: Options): T {
-  const { weave = "plain", detail, sway, skin } = options;
+  const { weave = "plain", detail, sway, skin, locks } = options;
   const hasDetail = Boolean(detail);
-  const draws = weave !== "plain" || hasDetail || skin;
+  const draws = weave !== "plain" || hasDetail || skin || locks;
   if (!draws && !sway) return material;
 
   const rows = [-99, -99, -99, -99];
@@ -213,16 +266,19 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uSway: { value: sway?.offsets ?? [new THREE.Vector3()] },
     uSwayFrom: { value: sway?.from ?? 0 },
     uSwayLength: { value: sway?.length ?? 1 },
+    uHairShift: { value: new THREE.Vector2(0.12, -0.18) },
+    uHairShine: { value: new THREE.Vector4(110, 30, 0.13, 0.08) },
   };
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}`);
+    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
     vertex = vertex.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vRest = position;
       ${options.face ? "vFaceUv = faceUv;\n      vFaceMask = faceMask;" : ""}
+      ${locks ? "vStrand = hairStrand;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.35 + 0.65 * hairLock.y;" : ""}
       ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
     );
     if (sway?.kind === "cloth") vertex = vertex.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${CLOTH_TURN}`);
@@ -240,7 +296,9 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       uniform vec3 uPrintColor;
       uniform float uFreckles;
       ${options.face ? "uniform sampler2D uFace;\n      varying vec2 vFaceUv;\n      varying float vFaceMask;" : ""}
+      ${locks ? "varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;" : ""}
       float hearthBump = 0.0;
+      float hairGlint = 0.0;
       ${NOISE}`,
     );
     fragment = fragment.replace(
@@ -252,6 +310,8 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       }
       {${skin ? SKIN_GLSL : ""}
       }
+      {${locks ? LOCK_GLSL : ""}
+      }
       {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);" : ""}
       }`,
     );
@@ -261,9 +321,10 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       `#include <normal_fragment_maps>
       normal = normalize(normal - vec3(dFdx(hearthBump), dFdy(hearthBump), 0.0) * 0.55);`,
     );
+    if (locks) fragment = fragment.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>${LOCK_LIGHT}`);
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}`;
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}`;
   return material;
 }
 
@@ -299,18 +360,22 @@ export function clothMaterial(weave: Weave, roughness: number, detail?: ClothDet
   );
 }
 
-export function hairMaterial(sway: Sway): THREE.MeshPhysicalMaterial {
-  return decorate(
+export function hairMaterial(sway: Sway, locks = false): THREE.MeshPhysicalMaterial {
+  const material = decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      roughness: 0.38,
+      roughness: locks ? 0.7 : 0.75,
       metalness: 0,
-      sheen: 0.25,
-      sheenRoughness: 0.3,
+      specularIntensity: locks ? 0.15 : 0.2,
+      sheen: locks ? 0.1 : 0.1,
+      sheenRoughness: 0.45,
       sheenColor: new THREE.Color("#b8a890"),
     }),
-    { sway },
+    { sway, locks },
   );
+  // Locks thin out at their ends and edges: hashed alpha, so no sorting is needed.
+  if (locks) material.alphaHash = true;
+  return material;
 }
 
 export function metalMaterial(color: string): THREE.MeshStandardMaterial {

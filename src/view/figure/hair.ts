@@ -1,5 +1,5 @@
 import type { Appearance, HairStyle } from "../../sim/appearance";
-import { cone, ellipsoid, region, sphere, type Op, type Shape, type V3 } from "./field";
+import { ellipsoid, region, unionOf, type Op, type Shape, type V3 } from "./field";
 import type { HeadPlan } from "./head";
 
 /**
@@ -28,16 +28,40 @@ function inflate(shape: Shape, by: number): Shape {
   };
 }
 
+/**
+ * A smooth dome over the skull for hair to lie on. Hair does not follow every
+ * bump of the skull: it bridges them, so its outline is a clean round crown.
+ * The dome is fitted to the skull's height, width, and depth.
+ */
+export function crownFit(head: HeadPlan): { cy: number; cz: number; rx: number; ry: number; rz: number } {
+  const scalp = head.scalp;
+  const cy = 0.13;
+  const reach = (dx: number, dy: number, dz: number, cz: number): number => {
+    let lo = 0, hi = 0.2;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (scalp.dist(dx * mid, cy + dy * mid, cz + dz * mid) < 0) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const front = reach(0, 0, 1, -0.014), back = reach(0, 0, -1, -0.014);
+  const cz = -0.014 + (front - back) / 2;
+  return { cy, cz, rx: reach(1, 0, 0, cz), ry: reach(0, 1, 0, cz), rz: (front + back) / 2 };
+}
+
+export function crownShell(head: HeadPlan): Shape {
+  const { cy, cz, rx, ry, rz } = crownFit(head);
+  // Wide enough to pass over the sides, and just under the very top.
+  return ellipsoid([0, cy, cz], [rx * 0.985, ry - 0.001, rz * 0.985]);
+}
+
 export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const style: HairStyle = look.hair;
   if (style === "bald") return null;
   const ops: Op[] = [];
   const add = (shape: Shape, k = 0.012) => ops.push({ shape, mode: "add", k });
   const cut = (shape: Shape, k = 0.006) => ops.push({ shape, mode: "sub", k });
-  const pair = (make: (s: 1 | -1) => Shape, k = 0.012) => {
-    add(make(1), k);
-    add(make(-1), k);
-  };
 
   // The face opening: forehead down to the chin, between the temples.
   const faceWindow = (top: number, wide = 0.064): Shape => ellipsoid([0, top - 0.088, 0.082], [wide, 0.088, 0.066]);
@@ -49,104 +73,30 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   let wave = 0;
   let part = 0;
   let low = 0.02;
-  const cap = (thick: number) => add(inflate(head.cranium, thick), 0);
+  const cap = (thick: number, over: Shape = head.cranium) => add(inflate(over, thick), 0);
 
   if (style === "buzz") {
-    cap(0.0075);
+    cap(0.0014, unionOf([head.scalp, crownShell(head)]));
     cut(faceWindow(0.172, 0.06));
     cut(nape(-0.004), 0.004);
     cut(earGap(1), 0.004);
     cut(earGap(-1), 0.004);
     strands = 0;
-  } else if (style === "crop") {
-    cap(0.011);
-    add(ellipsoid([0, 0.206, 0.0], [0.066, 0.032, 0.082]), 0.024);
-    add(ellipsoid([0.004, 0.196, 0.06], [0.052, 0.024, 0.03], [0.5, 0, 0]), 0.018);
-    cut(faceWindow(0.168, 0.061));
-    cut(nape(), 0.008);
-    cut(earGap(1));
-    cut(earGap(-1));
-  } else if (style === "sidepart") {
-    part = -0.03;
-    cap(0.01);
-    add(ellipsoid([0.014, 0.21, 0.0], [0.066, 0.03, 0.082], [0, 0, -0.14]), 0.02);
-    cut(faceWindow(0.17, 0.061));
-    // A fringe swept across the forehead from the part.
-    add(ellipsoid([0.02, 0.176, 0.07], [0.056, 0.018, 0.022], [0.3, 0, -0.34]), 0.012);
-    cut(nape(), 0.008);
-    cut(earGap(1));
-    cut(earGap(-1));
-  } else if (style === "curls") {
-    cap(0.022);
-    // Coils set over the scalp on an even spiral.
-    const count = 170;
-    for (let i = 0; i < count; i++) {
-      const t = (i + 0.5) / count;
-      const polar = Math.acos(1 - 1.36 * t);
-      const turn = i * 2.39996;
-      const nx = Math.sin(polar) * Math.cos(turn), ny = Math.cos(polar), nz = Math.sin(polar) * Math.sin(turn);
-      const r = 0.0125 + 0.004 * Math.sin(i * 1.7);
-      const out = 1 + 0.05 * Math.sin(i * 2.9);
-      add(sphere([nx * 0.098 * out, 0.132 + ny * 0.114 * out, -0.014 + nz * 0.116 * out], r), 0.0035);
-    }
-    cut(faceWindow(0.166, 0.06), 0.008);
-    cut(nape(0.012), 0.008);
-    strands = 0;
-  } else if (style === "tie") {
-    cap(0.008);
-    add(sphere([0, 0.222, -0.062], 0.042), 0.012);
-    cut(faceWindow(0.168, 0.061));
-    cut(nape(), 0.006);
-    cut(earGap(1));
-    cut(earGap(-1));
-  } else if (style === "pony") {
-    cap(0.009);
-    add(sphere([0, 0.158, -0.108], 0.026), 0.012);
-    add(cone([0, 0.156, -0.118], [0, 0.07, -0.152], 0.03, 0.034), 0.012);
-    add(cone([0, 0.07, -0.152], [0, -0.07, -0.128], 0.034, 0.016), 0.014);
-    cut(faceWindow(0.168, 0.061));
-    cut(nape(), 0.006);
-    cut(earGap(1));
-    cut(earGap(-1));
-    low = -0.1;
   } else {
-    // Bob, long, waves: hair that falls past the ears.
-    const length = style === "bob" ? 0.0 : -0.2;
-    const full = style === "waves" ? 1.12 : 1;
-    part = style === "bob" ? 0 : 0.022;
-    cap(0.012 * full);
-    add(ellipsoid([0, 0.192, -0.006], [0.07, 0.04, 0.086]), 0.02);
-    // Curtains beside the face.
-    pair((s) => cone([s * 0.07, 0.13, 0.012], [s * 0.078, 0.03, 0.006], 0.03 * full, 0.032 * full), 0.016);
-    if (style === "bob") {
-      pair((s) => ellipsoid([s * 0.068, 0.03, -0.02], [0.03, 0.05, 0.062]), 0.016);
-      add(ellipsoid([0, 0.045, -0.072], [0.078, 0.066, 0.04]), 0.02);
-      cut(region((_x, y) => y - 0.006), 0.012);
-    } else {
-      pair((s) => cone([s * 0.078, 0.03, 0.0], [s * 0.088, -0.09, -0.03], 0.034 * full, 0.036 * full), 0.02);
-      pair((s) => cone([s * 0.088, -0.09, -0.03], [s * 0.07, length, -0.058], 0.036 * full, 0.024 * full), 0.02);
-      add(ellipsoid([0, -0.03, -0.088], [0.094 * full, 0.2, 0.04 * full]), 0.024);
-      wave = style === "waves" ? 0.0055 : 0.0012;
-    }
-    cut(faceWindow(0.161, 0.054), 0.008);
-    if (style === "bob") {
-      // A fringe across the brow.
-      add(ellipsoid([0, 0.158, 0.076], [0.057, 0.024, 0.017], [0.25, 0, 0]), 0.01);
-    } else {
-      // Locks that leave the part, cross the corners of the forehead, and hang by the cheeks.
-      const sweep = (s: 1 | -1): V3[] => [
-        [part + s * 0.012, 0.203, 0.052],
-        [s * 0.058, 0.168, 0.058],
-        [s * 0.083, 0.1, 0.036],
-        [s * 0.086, 0.02, 0.022],
-      ];
-      const girth = [0.012, 0.014, 0.014, 0.013].map((r) => r * full);
-      for (const s of [1, -1] as const) {
-        const line = sweep(s);
-        for (let i = 0; i + 1 < line.length; i++) add(cone(line[i], line[i + 1], girth[i], girth[i + 1]), 0.012);
-      }
-    }
-    low = length - 0.05;
+    // Every other style is grown as locks (see locks.ts). Under them lies a thin
+    // dark layer, so the scalp does not show between locks; it stops short of
+    // the hairline, where the first locks are rooted.
+    const curly = style === "curls";
+    const long = style === "long" || style === "waves";
+    cap(curly ? 0.012 : 0.0012, unionOf([head.scalp, crownShell(head)]));
+    cut(faceWindow(curly ? 0.172 : 0.178, curly ? 0.062 : 0.066), 0.01);
+    cut(nape(curly ? 0.008 : 0.004), 0.008);
+    cut(ellipsoid([0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
+    cut(ellipsoid([-0.09, 0.098, 0.006], [0.034, 0.04, 0.03]), 0.008);
+    strands = 0;
+    part = style === "sidepart" ? -0.028 : style === "bob" ? 0 : 0.016;
+    if (style === "pony") low = -0.1;
+    if (long) low = -0.25;
   }
 
   return {
