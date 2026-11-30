@@ -43,8 +43,8 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const tilt = tri(look.eyeTilt, -0.1, 0.13, 0.33);
   const noseLen = tri(look.noseSize, -0.005, 0, 0.007);
   const noseWide = tri(look.noseWidth, 0.8, 1, 1.3) * (fem ? 1 : 1.1);
-  const full = tri(look.lips, 0.62, 1, 1.42) * (fem ? 1.2 : 1.08);
-  const mouthWide = tri(look.mouthWidth, 0.86, 1, 1.16) * (fem ? 1.2 : 1.26);
+  const full = tri(look.lips, 0.62, 1, 1.42) * (fem ? 1.2 : 1.14);
+  const mouthWide = tri(look.mouthWidth, 0.86, 1, 1.16) * (fem ? 1.16 : 1.38);
   const ears = tri(look.ears, 0.82, 1, 1.22);
   const brow = tri(look.browWeight, 0.6, 1, 1.5) * (fem ? 1.12 : 1.3);
   const arch = tri(look.browArch, -0.003, 0.0015, 0.006);
@@ -60,7 +60,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // The nose is long and the mouth sits well below it, with a clear chin under the lip.
   const tipZ = (fem ? 0.0885 : 0.0898) + noseLen;
   const noseY = (fem ? 0.0662 : 0.0655) - noseLen * 0.3;
-  const mouthY = fem ? 0.0448 : 0.0422;
+  const mouthY = fem ? 0.0448 : 0.0442;
   const lipZ = fem ? 0.0752 : 0.0748;
 
   const ops: Op[] = [];
@@ -113,9 +113,9 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   else pair((s) => ellipsoid([s * 0.034, 0.05, 0.036], [0.0125, 0.019, 0.017]), 0.024);
   // The chin: a rounded mass standing forward of the jaw, small and soft on a
   // feminine face, broader and squarer on a masculine one.
-  if (fem) add(ellipsoid([0, 0.0218 - chinDrop, 0.0652 + chin * 0.3], [0.0202, 0.0098, 0.0095]), 0.016);
+  if (fem) add(ellipsoid([0, 0.0218 - chinDrop, 0.067 + chin * 0.3], [0.0202, 0.0098, 0.0095]), 0.016);
   // A masculine chin is broad and square: two masses side by side under a flat front.
-  else add(ellipsoid([0, 0.0145 - chinDrop, 0.0662 + chin * 0.3], [0.0265, 0.0105, 0.0098]), 0.012);
+  else add(ellipsoid([0, 0.0148 - chinDrop, 0.0676 + chin * 0.3], [0.03, 0.0115, 0.0098]), 0.013);
   // The angles of the jaw under the ears, so the jaw line turns a corner there.
   if (fem) pair((s) => ellipsoid([s * 0.04, 0.049, -0.011], [0.006, 0.008, 0.011]), 0.02);
   // A masculine jaw has a firm lower border: one plane under it, rising from the
@@ -124,7 +124,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     const floorY = 0.0062 - chinDrop;
     const climb = 0.4;
     const n = 1 / Math.hypot(1, climb);
-    sub(region((_x, y, z) => Math.max((y - floorY - Math.max(0, 0.05 + chin * 0.3 - z) * climb) * n, -0.03 - z)), 0.0105);
+    sub(region((_x, y, z) => Math.max((y - floorY - Math.max(0, 0.05 + chin * 0.3 - z) * climb) * n, -0.03 - z)), 0.016);
   }
   // Mouth mound: the curve of the teeth under the lips.
   add(ellipsoid([0, mouthY + 0.001, 0.0558], [fem ? 0.025 : 0.027, 0.02, 0.0185]), 0.02);
@@ -145,8 +145,8 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // blend, so a soft shadow line runs under the jaw from the ear to the chin.
   const neckTop: V3 = [0, 0.05, fem ? -0.009 : -0.01];
   const neckBottom: V3 = [neck.from[0] * inv, neck.from[1] * inv, neck.from[2] * inv - 0.006];
-  const neckR0 = neck.r0 * inv * (fem ? 0.9 : 1.22);
-  const neckR1 = fem ? 0.0255 : 0.057;
+  const neckR0 = neck.r0 * inv * (fem ? 0.9 : 1.08);
+  const neckR1 = fem ? 0.0255 : 0.048;
   add(cone(neckBottom, neckTop, neckR0, neckR1), 0.007);
   // The long muscles from behind the ear down to the notch between the collarbones.
   pair((s) => cone([s * (fem ? 0.03 : 0.034), 0.058, -0.03], [s * 0.011, neckBottom[1] + 0.03, neckBottom[2] + neckR0 * 0.75], fem ? 0.0065 : 0.0082, fem ? 0.005 : 0.006), 0.014);
@@ -158,8 +158,8 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // upper lid lying across the top of the iris.
   // An almond, far wider than tall: the upper lid lies across the top of the iris
   // and the lower lid just meets its bottom, so the iris is never a full circle.
-  const openA = (fem ? 0.0176 : 0.0194) * eyeSize;
-  const openB = (fem ? 0.0082 : 0.0066) * eyeSize;
+  const openA = (fem ? 0.0188 : 0.0202) * eyeSize;
+  const openB = (fem ? 0.0074 : 0.0055) * eyeSize;
   const openY = eyeY - (fem ? 0.0016 : 0.0012);
   // The upper lid arches high; the lower lid is nearly flat.
   const arcs = fem ? { upOff: openB * 0.8, upR: openB * 1.5, lowOff: openB * 1.7, lowR: openB * 2.4 } : { upOff: openB * 1.3, upR: openB * 2.0, lowOff: openB * 1.7, lowR: openB * 2.4 };
@@ -206,7 +206,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     // The upper lid has thickness: a soft roll above the lashes, then the fold.
     rope(s, upperAt, -openA * 0.95, openA * 1.0, 0.0008, 0.0002, 0.0005, 0.0009, "add", 0.0012);
     // The lower lid: a slim ledge along the bottom of the opening.
-    rope(s, lowerAt, -openA * 0.8, openA * 0.9, -0.0009, 0.0001, 0.0004, 0.0006, "add", 0.001);
+    rope(s, lowerAt, -openA * 0.8, openA * 0.9, -0.0007, 0, 0.0003, 0.00042, "add", 0.0008);
   }
   const almondL = almond(1);
   const almondR = almond(-1);
@@ -268,15 +268,15 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     dist: (x, y, z) => shape.dist(x, y - rise * lift * x * x * 9, z + curl * x * x),
   });
   // Upper lip: one long body, with the two peaks of the bow over its middle and a small bead under them.
-  const upperLip = wrap(ellipsoid([0, mouthY + 0.003 * full, lipZ - 0.0024], [0.0198 * mouthWide, 0.004 * full, fem ? 0.0052 : 0.005]));
-  const bow = (s: 1 | -1): Shape => wrap(ellipsoid([s * 0.0043 * mouthWide, mouthY + 0.0046 * full, lipZ - 0.0016], [0.0058, 0.0024 * full, 0.0034]));
+  const upperLip = wrap(ellipsoid([0, mouthY + 0.0035 * full, lipZ - 0.0024], [0.0198 * mouthWide, 0.0049 * full, fem ? 0.0054 : 0.0052]));
+  const bow = (s: 1 | -1): Shape => wrap(ellipsoid([s * 0.0043 * mouthWide, mouthY + 0.0058 * full, lipZ - 0.0016], [0.0056, 0.0028 * full, 0.0034]));
   const tubercle = wrap(ellipsoid([0, mouthY + 0.0019 * full, lipZ - 0.0012], [0.0036, 0.0021 * full, 0.0034]));
   // Lower lip: one fuller pad, tapering into the corners, set a touch behind the upper.
   const lower = wrap(ellipsoid([0, mouthY - 0.0044 * full, lipZ - 0.0026], [0.0162 * mouthWide, 0.0055 * full, fem ? 0.0058 : 0.0056]));
   const lipShapes = [upperLip, bow(1), bow(-1), tubercle, lower];
   for (const shape of lipShapes) add(shape, 0.0024);
   // The line between the lips: one thin cut along the same arch, so it is a clean curve.
-  const parting = wrap(ellipsoid([0, mouthY, lipZ + 0.003], [0.0182 * mouthWide, 0.0007, 0.0062]));
+  const parting = wrap(ellipsoid([0, mouthY, lipZ + 0.003], [0.0182 * mouthWide, 0.00095, 0.0062]));
   sub(parting, 0.0014);
   // The philtrum: a shallow groove from the nose to the bow, between two soft ridges.
   sub(ellipsoid([0, (noseY + mouthY) / 2 + 0.001, lipZ + 0.0026], [0.0028, (noseY - mouthY) * 0.3, 0.0008]), 0.004);
@@ -318,9 +318,9 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     nose: { y: noseY, wide: noseWide },
     feminine: fem,
     browPath: {
-      inner: [0.0128, eyeY + 0.0158 + (fem ? 0.0 : -0.0058), 0],
-      peak: [0.035, eyeY + 0.0205 + arch + (fem ? 0.0004 : -0.0072), 0],
-      tail: [0.055, eyeY + 0.0152 + arch * 0.3 + (fem ? -0.0012 : -0.0045), 0],
+      inner: [0.0128, eyeY + 0.0158 + (fem ? -0.0032 : -0.0063), 0],
+      peak: [0.035, eyeY + 0.0205 + arch * 0.7 + (fem ? -0.0048 : -0.0084), 0],
+      tail: [0.055, eyeY + 0.0152 + arch * 0.3 + (fem ? -0.0042 : -0.0052), 0],
       radius: 0.0034 * brow,
     },
   };
@@ -377,7 +377,7 @@ export function paintHead(plan: HeadPlan, palette: HeadPalette, x: number, y: nu
   // lips is the painted one, a clean curve, and not the steps of the mesh.
   // Toward the corners it gives way to the lips' own colour, so the line between them
   // ends where the painted lips do and never runs on past a corner as a dark slit.
-  const inner = 1 - Math.min(1, Math.max(0, (ax - plan.mouth.half * 0.5) / (plan.mouth.half * 0.35)));
+  const inner = 1 - Math.min(1, Math.max(0, (ax - plan.mouth.half * 0.35) / (plan.mouth.half * 0.35)));
   if (inner > 0 && z > 0.01 && p.cavity.dist(x, y, z) < 0.0012 && z < p.lipZ - 0.002) {
     const t = inner * inner * (3 - 2 * inner);
     out.r += (palette.skin.r * 0.2 + 0.03 - out.r) * t;
@@ -423,6 +423,13 @@ export function faceMoves(plan: HeadPlan, positions: Float32Array): Record<FaceM
       out.jaw[at + 1] = (ry * cos - rz * sin - ry) * under;
       out.jaw[at + 2] = (ry * sin + rz * cos - rz) * under;
     }
+    // As the jaw drops the lips part and draw back over the teeth, rather than
+    // rolling out: the edge of the upper lip lifts a little, and both edges tuck in.
+    const nearLips = (1 - ramp(half * 0.75, half * 1.15, ax)) * ramp(lipZ - 0.012, lipZ - 0.004, z);
+    const upperEdge = ramp(seam - 0.0006, seam + 0.0012, y) * (1 - ramp(seam + 0.004, seam + 0.009, y)) * nearLips;
+    const lowerEdge = ramp(seam + 0.0006, seam - 0.0012, y) * (1 - ramp(seam - 0.005, seam - 0.01, y)) * nearLips;
+    out.jaw[at + 1] += 0.0012 * upperEdge;
+    out.jaw[at + 2] -= 0.0012 * upperEdge + 0.0012 * lowerEdge;
 
     // Corners of the mouth.
     const cy = mouthY + rise * half * 0.5;
