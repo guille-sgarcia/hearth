@@ -5,7 +5,10 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from "../building/assets.ts";
 import { localToCity } from "../building/geom.ts";
+import { syncHouseholdView } from "../building/view.ts";
+import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
 import { insideClosedHouse } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
@@ -31,6 +34,9 @@ export type View = {
   chunks: Map<string, THREE.Object3D>;
   tools: THREE.Group;
   toolRevision: number;
+  kit: BuildingAssets | null;
+  editing: boolean;
+  terrain: THREE.Group;
   mark: THREE.Group;
   markSpin: number;
 };
@@ -182,8 +188,35 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const tools = new THREE.Group();
   tools.name = "street-tools";
   scene.add(tools);
+  const terrain = new THREE.Group();
+  terrain.name = "shaped-ground";
+  scene.add(terrain);
+  const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0 };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, terrain };
+}
+
+async function loadKit(): Promise<BuildingAssets | null> {
+  try {
+    const files = {} as Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>;
+    for (const [key, name] of Object.entries(BUILDING_ASSET_FILES) as [keyof typeof BUILDING_ASSET_FILES, string][]) {
+      const response = await fetch(`/src/building/assets/${name}`);
+      if (!response.ok) return null;
+      files[key] = await response.arrayBuffer();
+    }
+    const assets = await loadBuildingAssets(files);
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant"] as const;
+    for (const name of extras) {
+      const response = await fetch(`/src/building/assets/${name}.glb`);
+      if (!response.ok) continue;
+      const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+      if (name === "foundation") assets.foundationPad = parsed.scene;
+      else assets[name] = parsed.scene;
+    }
+    return assets;
+  } catch {
+    return null;
+  }
 }
 
 const _pos = new THREE.Vector3();
@@ -193,8 +226,27 @@ function paintStreetTools(view: View, world: World): void {
   if (view.toolRevision === world.buildRevision) return;
   view.toolRevision = world.buildRevision;
   view.tools.clear();
+  view.terrain.clear();
+  const previous = view.scene.getObjectByName("hearth-household");
+  if (previous) previous.removeFromParent();
+  if (view.kit && world.building.walls.length > 0) {
+    syncHouseholdView(view.scene, world.building, view.kit);
+  }
+  for (const patch of world.building.terrain ?? []) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(patch.radius, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({
+        color: patch.kind === "dip" ? "#6d7c58" : patch.kind === "terrace" ? "#c2b5a4" : "#7f9a62",
+        roughness: 0.95,
+      }),
+    );
+    mesh.scale.y = Math.max(0.08, Math.abs(patch.height) / patch.radius);
+    mesh.position.set(patch.x, terrainHeight(patch.x, patch.z) * 0.15, patch.z);
+    if (patch.kind === "dip") mesh.rotation.x = Math.PI;
+    view.terrain.add(mesh);
+  }
   const model = world.building;
-  if (model.walls.length === 0) return;
+  if (model.walls.length === 0 || view.kit) return;
   const wallMat = new THREE.MeshStandardMaterial({ color: "#e4d0bc", roughness: 0.86 });
   const floorMat = new THREE.MeshStandardMaterial({ color: "#c4a574", roughness: 0.9 });
   const seatMat = new THREE.MeshStandardMaterial({ color: "#2f6f6a", roughness: 0.7 });
@@ -261,7 +313,36 @@ export function updateView(view: View, world: World, dt: number): void {
   const insideId = house?.id ?? shop?.id ?? null;
   view.camera.camera.getWorldPosition(_cam);
 
+  const adopted = world.building.adoptedStructureId;
+  if (adopted) {
+    for (const wall of view.walls) {
+      if (wall.userData.hearth_structure === adopted) wall.visible = false;
+    }
+    for (const roof of view.roofs) {
+      if (roof.userData.hearth_structure === adopted) roof.visible = false;
+    }
+  }
+  const shell = view.scene.getObjectByName("hearth-household");
+  if (shell && view.editing) {
+    view.camera.camera.getWorldPosition(_cam);
+    shell.traverse((child) => {
+      if (child.userData.hearth_build === "roof") child.visible = false;
+      if (child.userData.hearth_build !== "wall") return;
+      const normal = child.userData.hearth_normal as THREE.Vector3 | undefined;
+      child.visible = true;
+      if (!normal) return;
+      child.getWorldPosition(_pos);
+      const facing = normal.clone().applyQuaternion(child.getWorldQuaternion(new THREE.Quaternion()));
+      child.visible = facing.x * (_cam.x - _pos.x) + facing.z * (_cam.z - _pos.z) < 0.2;
+    });
+  } else if (shell) {
+    shell.traverse((child) => {
+      if (child.userData.hearth_build === "wall" || child.userData.hearth_build === "roof") child.visible = true;
+    });
+  }
+
   for (const wall of view.walls) {
+    if (adopted && wall.userData.hearth_structure === adopted) continue;
     wall.visible = true;
     if (!insideId || wall.userData.hearth_structure !== insideId || Number(wall.userData.hearth_exterior) !== 1) continue;
     const facing = FACING[String(wall.userData.hearth_facing)] ?? FACING.n;
@@ -284,6 +365,10 @@ export function updateView(view: View, world: World, dt: number): void {
   }
   for (const roof of view.roofs) {
     const structure = String(roof.userData.hearth_structure ?? "");
+    if (adopted && structure === adopted) {
+      roof.visible = false;
+      continue;
+    }
     roof.visible = !(insideId && structure === insideId);
   }
   for (const door of view.doors) {
@@ -331,8 +416,27 @@ export function updateView(view: View, world: World, dt: number): void {
 
   if (player) {
     const rig = view.characters.get(player.id);
-    const focus = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
-    const blocked = insideId ? view.solids.filter((obj) => obj.userData.hearth_structure !== insideId) : view.solids;
+    const life = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
+    let focus = life;
+    if (view.editing && world.building.walls.length > 0) {
+      let sx = 0;
+      let sz = 0;
+      for (const wall of world.building.walls) {
+        sx += wall.a.x + wall.b.x;
+        sz += wall.a.z + wall.b.z;
+      }
+      const count = world.building.walls.length * 2 || 1;
+      const anchor = world.building.cityAnchor;
+      const yaw = anchor.yaw;
+      const lx = sx / count;
+      const lz = sz / count;
+      focus = new THREE.Vector3(
+        anchor.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
+        (world.building.foundation?.height ?? 0) + 1.2,
+        anchor.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
+      );
+    }
+    const blocked = view.editing ? [] : insideId ? view.solids.filter((obj) => obj.userData.hearth_structure !== insideId) : view.solids;
     updateCamera(view.camera, focus, dt, blocked);
   }
 }

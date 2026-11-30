@@ -50,6 +50,15 @@ export interface BuildingAssets {
   seat: THREE.Object3D;
   table: THREE.Object3D;
   person: THREE.Object3D;
+  /** Extra kit pieces. Missing files fall back to a mesh built in the view. */
+  hip?: THREE.Object3D;
+  dormer?: THREE.Object3D;
+  chimney?: THREE.Object3D;
+  foundationPad?: THREE.Object3D;
+  path?: THREE.Object3D;
+  rail?: THREE.Object3D;
+  plant?: THREE.Object3D;
+  props?: Record<string, THREE.Object3D>;
 }
 
 /** Unit wall exported along city +X: 1 m long, 2.4 m tall, 0.22 m thick. */

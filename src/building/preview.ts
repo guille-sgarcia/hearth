@@ -137,6 +137,21 @@ const hints: Record<BuildTool, string> = {
   table: 'Click a floor to set a table. R turns it.',
   pantry: 'Click a floor to set a pantry. R turns it.',
   erase: 'Click a wall, door, window, stair, furniture, or a roof ridge.',
+  desk: 'Click a floor to set a desk.',
+  counter: 'Click a floor to set a counter. One that meets another joins along the edge.',
+  bench: 'Click a floor to set a bench.',
+  cupboard: 'Click a floor to set a cupboard.',
+  sofa: 'Click a floor to set a lounge.',
+  prop: 'Click a floor to set a prop from the shelf.',
+  foundation: 'Lift the house onto a foundation. The lane stays the shared street.',
+  path: 'Click two points for a yard path.',
+  rail: 'Click two points for a low rail.',
+  plant: 'Plant the yard.',
+  terrain: 'Shape the shared ground. A steep face changes the route.',
+  address: 'Claim empty lane ground. It becomes an address other households can walk to.',
+  copy: 'Click a finished room to copy it beside itself.',
+  interior: 'Click a wall to change the inside finish.',
+  cloth: 'Click a piece to change its wood or cloth.',
 };
 
 let covering: RoofCovering = 'shingle';

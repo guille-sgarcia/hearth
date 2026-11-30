@@ -28,6 +28,12 @@ export interface WallSegment {
   height: number;
   /** Missing means clapboard. Stone is the other street-facing skin. */
   exterior?: Exterior;
+  /** Missing means the ground story. */
+  story?: StoryIndex;
+  /** Missing means plaster. */
+  interior?: InteriorFinish;
+  /** Marks already taken from the purse for this wall. A kept city wall is 0. */
+  paid?: number;
 }
 
 export type OpeningKind = 'door' | 'window';
@@ -44,13 +50,35 @@ export interface Opening {
   sill: number;
   /** Glazed is the paneled door. Plank is boarded. Sash is the multi-pane window. Casement is two tall lights. */
   style?: 'glazed' | 'plank' | 'sash' | 'casement';
+  paid?: number;
 }
 
-export type FurnitureKind = 'bed' | 'food_storage' | 'seat' | 'table';
+export type FurnitureKind =
+  | 'bed'
+  | 'food_storage'
+  | 'seat'
+  | 'table'
+  | 'desk'
+  | 'counter'
+  | 'bench'
+  | 'cupboard'
+  | 'sofa'
+  | 'prop';
 
 export type FloorFinish = 'oak' | 'tile' | 'painted' | 'brick';
 
+/** The face you see from inside the room. */
+export type InteriorFinish = 'plaster' | 'limewash' | 'paper' | 'board';
+
+/** Wood or cloth on a placed piece. */
+export type PieceFinish = 'oak' | 'walnut' | 'cloth' | 'paint';
+
 export type RoofCovering = 'shingle' | 'slate';
+
+export type RoofForm = 'gable' | 'shed' | 'hip';
+
+/** Ground is 0. A positive story is above it. A negative story is below it. */
+export type StoryIndex = number;
 
 /**
  * A gable along `a` to `b`. The ridge is centered across `depth`.
@@ -66,8 +94,15 @@ export interface RoofSpan {
   covering: RoofCovering;
   /** A stack on the ridge. Used so the stone house does not copy the clapboard one. */
   chimney?: boolean;
-  /** Missing means a gable. A shed has one slope. */
-  form?: 'gable' | 'shed';
+  /** Missing means a gable. A shed has one slope. A hip brings the ends in. */
+  form?: RoofForm;
+  /** A windowed box breaking the slope. */
+  dormer?: boolean;
+  /** Missing means the ground story. The eave rises with the story under it. */
+  story?: StoryIndex;
+  /** Set when the roof was generated for a closed room. */
+  roomId?: string;
+  paid?: number;
 }
 
 /** A straight run. Local +X is the climb, from the bottom of the first step. */
@@ -84,6 +119,11 @@ export interface StairRun {
   steps: number;
   /** Missing means a straight run. A return turns at a landing. */
   form?: 'straight' | 'return';
+  /** Story the run starts on. Missing means the ground. */
+  story?: StoryIndex;
+  /** Missing means the run climbs. Down opens the story below. */
+  direction?: 'up' | 'down';
+  paid?: number;
 }
 
 export interface FurniturePiece {
@@ -94,6 +134,57 @@ export interface FurniturePiece {
   /** Yaw in radians, same convention as a Three.js object rotation.y. */
   rotation: number;
   footprint: { width: number; depth: number };
+  story?: StoryIndex;
+  finish?: PieceFinish;
+  /** Shelf id for a city prop or a glTF stem under public/models/props. */
+  catalog?: string;
+  /** Shared by a run of counters or seats that meet along an edge. */
+  join?: string;
+  paid?: number;
+}
+
+export interface YardPath {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+  width: number;
+  paid?: number;
+}
+
+export interface YardRail {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+  paid?: number;
+}
+
+export interface Yard {
+  paths: YardPath[];
+  rails: YardRail[];
+  /** Missing means the yard is still bare ground. */
+  plant?: 'lawn' | 'herb';
+  plantPaid?: number;
+}
+
+/** A change to the shared city ground, in city meters, not household-local. */
+export interface TerrainPatch {
+  id: string;
+  kind: 'rise' | 'dip' | 'terrace';
+  x: number;
+  z: number;
+  radius: number;
+  /** Meters above the street. A dip is negative. */
+  height: number;
+  paid?: number;
+}
+
+/** A residence claimed on empty lane ground. Other households can walk to it. */
+export interface AddressClaim {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  paid?: number;
 }
 
 export interface StoredFood {
@@ -128,6 +219,13 @@ export interface HouseholdModel {
   floorFinishes: Record<string, FloorFinish>;
   storage: Record<string, FoodStorageState>;
   beds: Record<string, BedState>;
+  /** The city structure whose baked walls this shell replaces. */
+  adoptedStructureId?: string;
+  /** Lift under the shell. The lane beside it is not part of the pad. */
+  foundation?: { height: number; paid?: number } | null;
+  yard?: Yard;
+  terrain?: TerrainPatch[];
+  addresses?: AddressClaim[];
 }
 
 export interface BuildingIssue {
@@ -151,6 +249,21 @@ export type BuildTool =
   | 'seat'
   | 'table'
   | 'pantry'
+  | 'desk'
+  | 'counter'
+  | 'bench'
+  | 'cupboard'
+  | 'sofa'
+  | 'prop'
+  | 'foundation'
+  | 'path'
+  | 'rail'
+  | 'plant'
+  | 'terrain'
+  | 'address'
+  | 'copy'
+  | 'interior'
+  | 'cloth'
   | 'erase';
 
 export function issue(code: string, message: string): BuildingIssue {

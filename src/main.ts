@@ -3,7 +3,8 @@ import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
 import { deserializeWorld, serializeWorld } from "./sim/save";
 import { createView, renderPortrait, resizeView, updateView } from "./view/neighborhood";
-import { callStreetTool } from "./sim/link";
+import { attachBuildMode } from "./view/build-mode";
+import { discoveredProps } from "./view/prop-files";
 import { createHud } from "./hud/hud";
 import { wishFromCamera } from "./view/camera";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
@@ -61,21 +62,62 @@ async function bootGame(): Promise<void> {
   app.appendChild(hud.root);
   boot.remove();
 
+  const build = attachBuildMode({
+    world: () => world,
+    camera: () => view.camera.camera,
+    dom: view.renderer.domElement,
+    propStems: discoveredProps().map((prop) => prop.stem),
+    toast: (text) => hud.toast(text),
+    onChange: () => {
+      view.editing = build.active();
+    },
+  });
+  hud.root.append(build.root);
+  window.addEventListener("keydown", (event) => {
+    if (event.repeat) return;
+    const key = event.key.toLowerCase();
+    if (key === "b") {
+      event.preventDefault();
+      build.toggle();
+      view.editing = build.active();
+      if (build.active()) {
+        view.camera.pitch = 0.85;
+        view.camera.targetDistance = 12;
+      }
+      return;
+    }
+    if (build.key(event)) event.preventDefault();
+  });
+  if (new URLSearchParams(location.search).has("build")) {
+    build.toggle();
+    view.editing = build.active();
+    view.camera.pitch = 0.9;
+    view.camera.targetDistance = 14;
+  }
+
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
   view.renderer.domElement.addEventListener("pointerdown", (event) => {
+    if (build.active() && event.button === 0) {
+      build.pointerDown(event);
+      return;
+    }
     dragging = true;
     lastX = event.clientX;
     lastY = event.clientY;
   });
-  window.addEventListener("pointerup", () => {
+  window.addEventListener("pointerup", (event) => {
     dragging = false;
+    if (build.active()) build.pointerUp(event);
   });
   window.addEventListener("pointermove", (event) => {
+    if (build.active()) build.pointerMove(event);
     if (!dragging) return;
     view.camera.yaw -= (event.clientX - lastX) * 0.005;
-    view.camera.pitch = Math.min(1.05, Math.max(0.34, view.camera.pitch + (event.clientY - lastY) * 0.0035));
+    const pitchMax = build.active() ? 1.35 : 1.05;
+    const pitchMin = build.active() ? 0.15 : 0.34;
+    view.camera.pitch = Math.min(pitchMax, Math.max(pitchMin, view.camera.pitch + (event.clientY - lastY) * 0.0035));
     lastX = event.clientX;
     lastY = event.clientY;
   });
@@ -83,17 +125,14 @@ async function bootGame(): Promise<void> {
     "wheel",
     (event) => {
       event.preventDefault();
-      view.camera.targetDistance = Math.min(16, Math.max(3.6, view.camera.targetDistance + Math.sign(event.deltaY) * 0.45));
+      const far = build.active() ? 28 : 16;
+      const near = build.active() ? 4 : 3.6;
+      view.camera.targetDistance = Math.min(far, Math.max(near, view.camera.targetDistance + Math.sign(event.deltaY) * 0.45));
     },
     { passive: false },
   );
   window.addEventListener("resize", () => resizeView(view));
   window.addEventListener("contextmenu", (event) => event.preventDefault());
-
-  window.addEventListener("keydown", (event) => {
-    if (event.repeat || event.key.toLowerCase() !== "b") return;
-    hud.toast(callStreetTool(world));
-  });
 
   hud.onLook = (patch) => {
     const player = world.agents.find((agent) => agent.role === "player");
@@ -127,6 +166,7 @@ async function bootGame(): Promise<void> {
     }
     try {
       world = deserializeWorld(raw);
+      build.reload();
       paceMemory = world.clock.timeScale > 0 ? world.clock.timeScale : DEFAULT_TIMESCALE;
       hud.toast("Loaded");
     } catch (error) {

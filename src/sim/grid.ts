@@ -1,4 +1,5 @@
-import { BOUNDS, CELL, LAMPS, pointBlocked, PROP_TEMPLATES, TREES, WALLS } from "./layout";
+import { heightStepBlocked, liveBlocked, omittedStructure } from "../building/occupy.ts";
+import { BOUNDS, CELL, LAMPS, pointBlocked, pointBlockedExcept, PROP_TEMPLATES, TREES, WALLS } from "./layout";
 
 const COLS = Math.round((BOUNDS.maxX - BOUNDS.minX) / CELL);
 const ROWS = Math.round((BOUNDS.maxZ - BOUNDS.minZ) / CELL);
@@ -81,18 +82,23 @@ export function cellCenter(ix: number, iz: number): { x: number; z: number } {
   };
 }
 
-export function cellBlocked(ix: number, iz: number): boolean {
+export function cellBlocked(ix: number, iz: number, story = 0): boolean {
   if (!inside(ix, iz)) return true;
+  const center = cellCenter(ix, iz);
+  if (liveBlocked(center, story)) return true;
+  if (story !== 0) return false;
+  const omit = omittedStructure();
+  if (omit) return pointBlockedExcept(center.x, center.z, omit);
   return GRID[index(ix, iz)] === 1;
 }
 
-function nearestFree(ix: number, iz: number): { ix: number; iz: number } | null {
-  if (!cellBlocked(ix, iz)) return { ix, iz };
+function nearestFree(ix: number, iz: number, story = 0): { ix: number; iz: number } | null {
+  if (!cellBlocked(ix, iz, story)) return { ix, iz };
   for (let r = 1; r <= 6; r++) {
     for (let dz = -r; dz <= r; dz++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-        if (!cellBlocked(ix + dx, iz + dz)) return { ix: ix + dx, iz: iz + dz };
+        if (!cellBlocked(ix + dx, iz + dz, story)) return { ix: ix + dx, iz: iz + dz };
       }
     }
   }
@@ -106,11 +112,11 @@ const DIRS = [
   [0, -1],
 ];
 
-export function findPath(x0: number, z0: number, x1: number, z1: number): { x: number; z: number }[] | null {
+export function findPath(x0: number, z0: number, x1: number, z1: number, story = 0): { x: number; z: number; story?: number }[] | null {
   const startCell = cellOf(x0, z0);
   const goalCell = cellOf(x1, z1);
-  const start = nearestFree(startCell.ix, startCell.iz);
-  const goal = nearestFree(goalCell.ix, goalCell.iz);
+  const start = nearestFree(startCell.ix, startCell.iz, story);
+  const goal = nearestFree(goalCell.ix, goalCell.iz, story);
   if (!start || !goal) return null;
   if (start.ix === goal.ix && start.iz === goal.iz) {
     return pointBlocked(x1, z1) ? [cellCenter(goal.ix, goal.iz)] : [{ x: x1, z: z1 }];
@@ -149,7 +155,8 @@ export function findPath(x0: number, z0: number, x1: number, z1: number): { x: n
     for (const [dx, dz] of DIRS) {
       const nx = cx + dx;
       const nz = cz + dz;
-      if (cellBlocked(nx, nz)) continue;
+      if (cellBlocked(nx, nz, story)) continue;
+      if (story === 0 && heightStepBlocked(cellCenter(cx, cz), cellCenter(nx, nz))) continue;
       const nid = index(nx, nz);
       const tentative = gScore[current] + 1;
       if (tentative < gScore[nid]) {
@@ -177,12 +184,18 @@ export function findPath(x0: number, z0: number, x1: number, z1: number): { x: n
   return points;
 }
 
-export function bodyBlocked(x: number, z: number, radius = 0.2): boolean {
-  if (pointBlocked(x, z)) return true;
-  return (
-    pointBlocked(x + radius, z) ||
-    pointBlocked(x - radius, z) ||
-    pointBlocked(x, z + radius) ||
-    pointBlocked(x, z - radius)
-  );
+export function bodyBlocked(x: number, z: number, radius = 0.2, story = 0): boolean {
+  const samples: [number, number][] = [
+    [x, z],
+    [x + radius, z],
+    [x - radius, z],
+    [x, z + radius],
+    [x, z - radius],
+  ];
+  const omit = omittedStructure();
+  for (const [sx, sz] of samples) {
+    if (story === 0 && (omit ? pointBlockedExcept(sx, sz, omit) : pointBlocked(sx, sz))) return true;
+    if (liveBlocked({ x: sx, z: sz }, story)) return true;
+  }
+  return false;
 }

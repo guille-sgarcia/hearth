@@ -29,7 +29,7 @@ export type Followup =
 export type Action =
   | {
       type: "go";
-      waypoints: { x: number; z: number }[];
+      waypoints: { x: number; z: number; story?: number }[];
       next: Followup;
       stuck: number;
     }
@@ -59,6 +59,8 @@ export type Agent = {
   needs: Record<NeedId, number>;
   traits: Traits;
   money: number;
+  /** Ground is 0. A stair the player climbs sets the next story. */
+  story?: number;
   action: Action | null;
   memory: Memory[];
   socialCooldown: number;
@@ -82,6 +84,7 @@ export type SimObject = {
   block: { sx: number; sz: number } | null;
   servings: number | null;
   occupantId: string | null;
+  story?: number;
 };
 
 export type Relationship = {

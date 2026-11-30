@@ -403,3 +403,43 @@ canvas { display: block; }
 .slide { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; }
 
 .slide input { width: 100%; accent-color: #2a211c; }
+
+.build-shelf {
+  pointer-events: auto;
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(46vh, 420px);
+  overflow: auto;
+  padding: 12px 12px 8px;
+  border-radius: 16px;
+  background: rgba(246, 239, 228, 0.92);
+  color: #2a211c;
+  box-shadow: 0 10px 30px rgba(20, 16, 12, 0.18);
+}
+
+.build-shelf header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: Fraunces, Georgia, serif;
+  margin-bottom: 8px;
+}
+
+.build-hint { font-family: Outfit, sans-serif; font-size: 13px; opacity: 0.7; }
+
+.build-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.build-tools button {
+  border: 1px solid rgba(42, 33, 28, 0.18);
+  background: #fffaf3;
+  color: #2a211c;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.build-tools button.is-on { background: #2a211c; color: #f6efe4; }

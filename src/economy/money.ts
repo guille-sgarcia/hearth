@@ -61,6 +61,20 @@ export function assertFunds(household: Household): void {
   }
 }
 
+/** Put marks back into shelter, the envelope a house is bought from. */
+export function creditMarks(household: Household, amount: Marks): Household {
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new Error('credit amount must be a non-negative integer');
+  }
+  const next: Household = {
+    ...household,
+    marks: household.marks + amount,
+    envelopes: { ...household.envelopes, shelter: household.envelopes.shelter + amount },
+  };
+  assertFunds(next);
+  return next;
+}
+
 /** Take marks from shelter, then provisions, then leisure. Shortfall is unpaid. */
 export function drawMarks(household: Household, amount: Marks): { household: Household; paid: Marks; unpaid: Marks } {
   if (!Number.isSafeInteger(amount) || amount < 0) {

@@ -1,5 +1,6 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse } from "./actions";
 import { chooseIntent } from "./decisions";
+import { publishHousehold } from "./build-life";
 import { syncPurse } from "./link";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
@@ -22,6 +23,7 @@ function maybeDecide(world: World, agent: Agent): void {
 }
 
 function substep(world: World, realSeconds: number): void {
+  publishHousehold(world);
   const pace = world.clock.timeScale;
   if (pace <= 0) return;
   const simMinutes = realSeconds * pace;

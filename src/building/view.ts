@@ -2,8 +2,9 @@ import * as THREE from 'three';
 
 import { FLOOR_MODULE, KIT_DOOR, KIT_RETURN, KIT_ROOF, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
 import { pointInPolygon } from './geom.ts';
-import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, RoofSpan, StairRun, WallSegment } from './model.ts';
-import { deriveRooms } from './rooms.ts';
+import type { FloorFinish, FurnitureKind, HouseholdModel, InteriorFinish, Opening, PieceFinish, RoofSpan, StairRun, WallSegment } from './model.ts';
+import { deriveRooms, roomById, storiesOf } from './rooms.ts';
+import { STORY_HEIGHT } from './stories.ts';
 
 const HOUSEHOLD = 'hearth-household';
 const GROUND = 'hearth-city-ground';
@@ -47,15 +48,28 @@ function placeKit(
 
 function placeWall(assets: BuildingAssets, wall: WallSegment): THREE.Object3D {
   const length = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z);
-  return placeKit(
+  const piece = placeKit(
     assets.wall,
     wall,
     0,
-    0,
+    storyLift(wall.story),
     new THREE.Vector3(length / KIT_WALL.length, wall.height / KIT_WALL.height, wall.thickness / KIT_WALL.thickness),
     'Wall.kit',
     `Wall.${wall.id}`,
   );
+  const dx = wall.b.x - wall.a.x;
+  const dz = wall.b.z - wall.a.z;
+  const span = length || 1;
+  piece.userData.hearth_build = 'wall';
+  piece.userData.hearth_normal = new THREE.Vector3(-dz / span, 0, dx / span);
+  const interior = new THREE.Mesh(
+    new THREE.BoxGeometry(0.96, KIT_WALL.height * 0.92, 0.02),
+    new THREE.MeshStandardMaterial({ color: INTERIOR_COLOR[wall.interior ?? 'plaster'], roughness: 0.92 }),
+  );
+  interior.name = `Wall.${wall.id}.inside`;
+  interior.position.set(KIT_WALL.length / 2, KIT_WALL.height * 0.48, -KIT_WALL.thickness / 2 - 0.01);
+  piece.add(interior);
+  return piece;
 }
 
 function placeOpening(assets: BuildingAssets, opening: Opening, wall: WallSegment): THREE.Object3D {
@@ -69,30 +83,84 @@ function placeOpening(assets: BuildingAssets, opening: Opening, wall: WallSegmen
     template,
     wall,
     opening.along,
-    opening.sill,
+    opening.sill + storyLift(wall.story),
     new THREE.Vector3(opening.width / kit.width, opening.height / kit.height, wall.thickness / KIT_WALL.thickness),
     from,
     door ? `Door.${opening.id}` : `Window.${opening.id}`,
   );
 }
 
-const FURNITURE_KIT: Record<FurnitureKind, { asset: keyof BuildingAssets; from: string; to: (id: string) => string }> = {
+const FURNITURE_KIT: Record<FurnitureKind, { asset: 'bed' | 'pantry' | 'seat' | 'table'; from: string; to: (id: string) => string }> = {
   bed: { asset: 'bed', from: 'Bed.kit', to: (id) => `Bed.${id}` },
   food_storage: { asset: 'pantry', from: 'Pantry.kit', to: (id) => `Pantry.${id}` },
   seat: { asset: 'seat', from: 'Seat.kit', to: (id) => `Seat.${id}` },
   table: { asset: 'table', from: 'Table.kit', to: (id) => `Table.${id}` },
+  desk: { asset: 'table', from: 'Table.kit', to: (id) => `Desk.${id}` },
+  counter: { asset: 'table', from: 'Table.kit', to: (id) => `Counter.${id}` },
+  bench: { asset: 'seat', from: 'Seat.kit', to: (id) => `Bench.${id}` },
+  cupboard: { asset: 'pantry', from: 'Pantry.kit', to: (id) => `Cupboard.${id}` },
+  sofa: { asset: 'seat', from: 'Seat.kit', to: (id) => `Sofa.${id}` },
+  prop: { asset: 'table', from: 'Table.kit', to: (id) => `Prop.${id}` },
 };
+
+const INTERIOR_COLOR: Record<InteriorFinish, string> = {
+  plaster: '#efe6d8',
+  limewash: '#f7f3e6',
+  paper: '#d9c7b0',
+  board: '#c4a574',
+};
+
+const PIECE_COLOR: Record<PieceFinish, string> = {
+  oak: '#c4922a',
+  walnut: '#6b4226',
+  cloth: '#6e8f86',
+  paint: '#efe6c9',
+};
+
+function storyLift(story: number | undefined): number {
+  return (story ?? 0) * STORY_HEIGHT;
+}
+
+function tintPiece(object: THREE.Object3D, finish: PieceFinish | undefined) {
+  if (!finish) return;
+  const color = new THREE.Color(PIECE_COLOR[finish]);
+  object.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || child.name.includes('glass')) return;
+    const source = mesh.material;
+    const list = Array.isArray(source) ? source : [source];
+    const next = list.map((material) => {
+      const copy = material.clone();
+      if (copy instanceof THREE.MeshStandardMaterial) copy.color.lerp(color, 0.72);
+      return copy;
+    });
+    const first = next[0];
+    mesh.material = next.length === 1 && first ? first : next;
+  });
+}
 
 function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: string): THREE.Object3D | undefined {
   const piece = model.furniture.find((item) => item.id === id);
   if (!piece) return undefined;
   const kit = FURNITURE_KIT[piece.kind];
-  const object = assets[kit.asset].clone(true);
+  const custom = piece.kind === 'prop' && piece.catalog ? assets.props?.[piece.catalog] : undefined;
+  const object = (custom ?? assets[kit.asset]).clone(true);
   renamePrefix(object, kit.from, kit.to(piece.id));
   if (piece.kind === 'bed') renamePrefix(object, 'Sleeper.kit', `Sleeper.${piece.id}`);
   if (piece.kind === 'food_storage') renamePrefix(object, 'Food.kit.', `Food.${piece.id}.`);
-  object.position.set(piece.position.x, 0, piece.position.z);
+  object.position.set(piece.position.x, storyLift(piece.story), piece.position.z);
   object.rotation.y = piece.rotation;
+  tintPiece(object, piece.finish);
+  if (piece.join) {
+    object.userData.hearth_join = piece.join;
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(piece.footprint.width + 0.06, 0.045, 0.1),
+      new THREE.MeshStandardMaterial({ color: piece.finish === 'cloth' ? '#6e8f86' : '#c4a574', roughness: 0.7 }),
+    );
+    plank.name = `Join.${piece.join}`;
+    plank.position.set(0, 0.74, piece.footprint.depth / 2);
+    object.add(plank);
+  }
   return object;
 }
 
@@ -101,11 +169,40 @@ function placeRoof(assets: BuildingAssets, roof: RoofSpan): THREE.Object3D {
   const dz = roof.b.z - roof.a.z;
   const length = Math.hypot(dx, dz) || 1;
   const shed = roof.form === 'shed';
-  const object = (shed ? assets.shed : assets.roof).clone(true);
-  renamePrefix(object, shed ? 'Roof.shed' : 'Roof.kit', `Roof.${roof.id}`);
+  const hip = roof.form === 'hip' && assets.hip;
+  const template = hip ? assets.hip : shed ? assets.shed : assets.roof;
+  if (!template) return new THREE.Group();
+  const object = template.clone(true);
+  renamePrefix(object, hip ? 'Roof.hip' : shed ? 'Roof.shed' : 'Roof.kit', `Roof.${roof.id}`);
   object.position.set(roof.a.x, roof.eave, roof.a.z);
   object.rotation.y = Math.atan2(-dz, dx);
   object.scale.set(length / KIT_ROOF.length, roof.rise / KIT_ROOF.rise, roof.depth / KIT_ROOF.depth);
+  object.userData.hearth_build = 'roof';
+  if (roof.form === 'hip' && !assets.hip) object.add(hipEnds(roof, length));
+  if (roof.dormer) object.add(ornament(assets.dormer, 'dormer', roof, length, '#efe6d8'));
+  if (roof.chimney) object.add(ornament(assets.chimney, 'chimney', roof, length, '#6e5a52'));
+  return object;
+}
+
+function hipEnds(roof: RoofSpan, length: number): THREE.Object3D {
+  const group = new THREE.Group();
+  group.name = `Roof.${roof.id}.hip`;
+  const material = new THREE.MeshStandardMaterial({ color: roof.covering === 'slate' ? '#3e4a55' : '#8a4034', roughness: 0.86 });
+  for (const end of [0, 1]) {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.55, 0.9), material);
+    cap.position.set(end ? length * 0.92 : length * 0.08, 0.35, 0);
+    cap.rotation.z = end ? -0.7 : 0.7;
+    group.add(cap);
+  }
+  group.scale.set(KIT_ROOF.length / Math.max(0.2, length), KIT_ROOF.rise / roof.rise, KIT_ROOF.depth / roof.depth);
+  return group;
+}
+
+function ornament(kit: THREE.Object3D | undefined, kind: 'dormer' | 'chimney', roof: RoofSpan, length: number, color: string): THREE.Object3D {
+  const object = kit ? kit.clone(true) : new THREE.Mesh(new THREE.BoxGeometry(kind === 'dormer' ? 0.7 : 0.34, kind === 'dormer' ? 0.55 : 0.8, kind === 'dormer' ? 0.55 : 0.34), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+  object.name = `Roof.${roof.id}.${kind}`;
+  object.position.set(length * (kind === 'dormer' ? 0.42 : 0.68), kind === 'dormer' ? 0.35 : 0.7, kind === 'dormer' ? 0.35 : 0);
+  object.scale.set(KIT_ROOF.length / Math.max(0.2, length), KIT_ROOF.rise / roof.rise, KIT_ROOF.depth / roof.depth);
   return object;
 }
 
@@ -114,7 +211,7 @@ function placeStair(assets: BuildingAssets, stair: StairRun): THREE.Object3D {
   const kit = returning ? KIT_RETURN : KIT_STAIR;
   const object = (returning ? assets.returnStair : assets.stair).clone(true);
   renamePrefix(object, returning ? 'Stair.return' : 'Stair.kit', `Stair.${stair.id}`);
-  object.position.set(stair.position.x, 0, stair.position.z);
+  object.position.set(stair.position.x, storyLift(stair.story), stair.position.z);
   object.rotation.y = stair.rotation;
   object.scale.set(stair.run / kit.run, stair.rise / kit.rise, stair.width / kit.width);
   return object;
@@ -127,8 +224,23 @@ function floorTemplate(assets: BuildingAssets, finish: FloorFinish): THREE.Objec
   return assets.floor;
 }
 
+function stairHole(model: HouseholdModel, story: number, point: { x: number; z: number }): boolean {
+  return model.stairs.some((stair) => {
+    const from = stair.story ?? 0;
+    const to = from + (stair.direction === 'down' ? -1 : 1);
+    if (to !== story) return false;
+    const dx = point.x - stair.position.x;
+    const dz = point.z - stair.position.z;
+    const c = Math.cos(-stair.rotation);
+    const s = Math.sin(-stair.rotation);
+    const lx = dx * c + dz * s;
+    const lz = -dx * s + dz * c;
+    return Math.abs(lx) <= stair.run / 2 && Math.abs(lz) <= stair.width / 2;
+  });
+}
+
 function tileRoomFloor(assets: BuildingAssets, model: HouseholdModel, roomId: string): THREE.Group | undefined {
-  const room = deriveRooms(model).find((item) => item.id === roomId);
+  const room = roomById(model, roomId);
   if (!room) return undefined;
   const finish = model.floorFinishes[room.id] ?? 'oak';
   const holder = new THREE.Group();
@@ -149,8 +261,9 @@ function tileRoomFloor(assets: BuildingAssets, model: HouseholdModel, roomId: st
     for (let z = Math.floor(minZ / FLOOR_MODULE) * FLOOR_MODULE; z < maxZ; z += FLOOR_MODULE) {
       const center = { x: x + FLOOR_MODULE / 2, z: z + FLOOR_MODULE / 2 };
       if (!pointInPolygon(center, room.polygon)) continue;
+      if (stairHole(model, room.story, center)) continue;
       const tile = template.clone(true);
-      tile.position.set(center.x, 0.02, center.z);
+      tile.position.set(center.x, 0.02 + storyLift(room.story), center.z);
       holder.add(tile);
     }
   }
@@ -256,6 +369,69 @@ export interface HouseholdViewOptions {
   house?: THREE.Object3D;
 }
 
+function placeYard(assets: BuildingAssets, model: HouseholdModel): THREE.Group {
+  const yard = new THREE.Group();
+  yard.name = 'Yard';
+  const pad = model.foundation;
+  if (pad && pad.height > 0) {
+    const mesh = assets.foundationPad
+      ? assets.foundationPad.clone(true)
+      : new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#8d8478', roughness: 0.95 }));
+    mesh.name = 'Foundation.pad';
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const wall of model.walls) {
+      minX = Math.min(minX, wall.a.x, wall.b.x);
+      maxX = Math.max(maxX, wall.a.x, wall.b.x);
+      minZ = Math.min(minZ, wall.a.z, wall.b.z);
+      maxZ = Math.max(maxZ, wall.a.z, wall.b.z);
+    }
+    if (Number.isFinite(minX)) {
+      mesh.scale.set(Math.max(1, maxX - minX + 0.4), pad.height, Math.max(1, maxZ - minZ + 0.4));
+      mesh.position.set((minX + maxX) / 2, -pad.height / 2, (minZ + maxZ) / 2);
+      yard.add(mesh);
+    }
+  }
+  const pathMat = new THREE.MeshStandardMaterial({ color: '#c2b5a4', roughness: 0.9 });
+  for (const path of model.yard?.paths ?? []) {
+    const length = Math.hypot(path.b.x - path.a.x, path.b.z - path.a.z) || 1;
+    const mesh = assets.path
+      ? assets.path.clone(true)
+      : new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 1), pathMat);
+    mesh.name = `Path.${path.id}`;
+    mesh.position.set((path.a.x + path.b.x) / 2, 0.03, (path.a.z + path.b.z) / 2);
+    mesh.rotation.y = Math.atan2(-(path.b.z - path.a.z), path.b.x - path.a.x);
+    mesh.scale.set(length, 1, path.width);
+    yard.add(mesh);
+  }
+  for (const rail of model.yard?.rails ?? []) {
+    const length = Math.hypot(rail.b.x - rail.a.x, rail.b.z - rail.a.z) || 1;
+    const mesh = assets.rail
+      ? assets.rail.clone(true)
+      : new THREE.Mesh(new THREE.BoxGeometry(1, 0.45, 0.08), new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.7 }));
+    mesh.name = `Rail.${rail.id}`;
+    mesh.position.set((rail.a.x + rail.b.x) / 2, 0.22, (rail.a.z + rail.b.z) / 2);
+    mesh.rotation.y = Math.atan2(-(rail.b.z - rail.a.z), rail.b.x - rail.a.x);
+    mesh.scale.set(length, 1, 1);
+    yard.add(mesh);
+  }
+  if (model.yard?.plant) {
+    const mesh = assets.plant
+      ? assets.plant.clone(true)
+      : new THREE.Mesh(
+          new THREE.BoxGeometry(1, 0.05, 1),
+          new THREE.MeshStandardMaterial({ color: model.yard.plant === 'herb' ? '#3f6b45' : '#6f8f4e', roughness: 0.95 }),
+        );
+    mesh.name = `Plant.${model.yard.plant}`;
+    mesh.position.set(0, 0.02, 0);
+    mesh.scale.set(6, 1, 6);
+    yard.add(mesh);
+  }
+  return yard;
+}
+
 export function syncHouseholdView(
   city: THREE.Object3D,
   model: HouseholdModel,
@@ -269,7 +445,7 @@ export function syncHouseholdView(
     group.name = groupName;
     city.add(group);
   }
-  group.position.set(model.cityAnchor.x, 0, model.cityAnchor.z);
+  group.position.set(model.cityAnchor.x, model.foundation?.height ?? 0, model.cityAnchor.z);
   group.rotation.y = model.cityAnchor.yaw;
   group.userData.residencePlaceId = model.residencePlaceId;
   group.userData.editsInPlace = true;
@@ -304,10 +480,13 @@ export function syncHouseholdView(
     if (hasExactName(house, `Roof.${roof.id}`)) continue;
     group.add(placeRoof(assets, roof));
   }
-  for (const room of deriveRooms(model)) {
-    const floor = tileRoomFloor(assets, model, room.id);
-    if (floor) group.add(floor);
+  for (const story of storiesOf(model)) {
+    for (const room of deriveRooms(model, story)) {
+      const floor = tileRoomFloor(assets, model, room.id);
+      if (floor) group.add(floor);
+    }
   }
+  group.add(placeYard(assets, model));
 
   applyUse(group, model);
   applySkins(group, model);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
+import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
@@ -46,11 +47,18 @@ export const REST_JAW = -0.1;
 /** Arms are sculpted held out from the sides; this turn lets them hang. */
 const ARM_DOWN = 0.47;
 
-export function surfaceY(x: number, z: number): number {
-  if (insideClosedHouse(x, z)) return 0.34;
-  const cafe = structureById("cinder-green");
-  if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) return 0.2;
-  return 0;
+export function surfaceY(x: number, z: number, story = 0): number {
+  const climb = stairVisual(x, z, story);
+  const raised = climb ?? story * STORY_HEIGHT;
+  let ground = terrainHeight(x, z) + foundationAt(x, z);
+  if (story === 0 && climb === undefined) {
+    if (insideClosedHouse(x, z)) ground += 0.34;
+    else {
+      const cafe = structureById("cinder-green");
+      if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) ground += 0.2;
+    }
+  }
+  return ground + raised;
 }
 
 function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, look: Appearance): Figure {
@@ -309,7 +317,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   let x = agent.x;
   let z = agent.z;
-  let y = surfaceY(agent.x, agent.z);
+  let y = surfaceY(agent.x, agent.z, agent.story ?? 0);
   let lie = 0;
   const bedSit = Boolean(sitting && using?.kind === "bed");
   if (bedSit && using) {
@@ -318,12 +326,12 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const footLen = Math.hypot(footX, footZ) || 1;
     x = using.x + (footX / footLen) * 0.5;
     z = using.z + (footZ / footLen) * 0.5;
-    y = surfaceY(using.x, using.z);
+    y = surfaceY(using.x, using.z, agent.story ?? 0);
   } else if ((sleeping || sitting) && using) {
     const blend = sleeping ? 0.82 : 0.4;
     x = agent.x + (using.x - agent.x) * blend;
     z = agent.z + (using.z - agent.z) * blend;
-    y = surfaceY(using.x, using.z) + (sleeping ? 0.5 : 0);
+    y = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0) + (sleeping ? 0.5 : 0);
     if (sleeping) lie = -1.2;
   }
   rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
