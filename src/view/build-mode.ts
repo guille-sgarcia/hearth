@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { BuildingAssets } from "../building/assets.ts";
 import { buildShelf, type ShelfEntry } from "../building/catalog.ts";
 import { furniturePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
 import { hitWall, openingAt, roofAt, roomAt, snap, stairAt, furnitureAt, type Ray } from "../building/edit.ts";
@@ -40,6 +41,7 @@ import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tr
 import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adoptStructure } from "../sim/build-life";
 import { insideClosedHouse } from "../sim/layout";
 import type { World } from "../sim/types";
+import { cardMesh, renderCard } from "./thumbs.ts";
 
 type HandId = "move" | "wall" | "room" | "sample" | "finish" | "clear" | "turn";
 type Sample =
@@ -111,6 +113,7 @@ export function attachBuildMode(options: {
   camera: () => THREE.Camera;
   dom: HTMLElement;
   propStems: readonly string[];
+  kit: BuildingAssets | null;
   toast: (text: string) => void;
   onChange: () => void;
   onGlance?: (state: { story: number; walls: "up" | "cut" | "down"; camera: "orbit" | "down" }) => void;
@@ -215,7 +218,15 @@ export function attachBuildMode(options: {
       button.type = "button";
       button.className = "build-card";
       button.dataset.tool = entry.id;
-      button.innerHTML = `<span class="build-picture">${picture(entry.id, entry.kind)}</span><span>${entry.label}</span><em>${entry.price > 0 ? `${entry.price}` : ""}</em>`;
+      const mesh = options.kit ? cardMesh(options.kit, entry) : null;
+      const shot = mesh ? renderCard(mesh) : null;
+      if (!shot) continue;
+      const picture = document.createElement("span");
+      picture.className = "build-picture";
+      picture.append(shot);
+      const name = document.createElement("span");
+      name.textContent = entry.label;
+      button.append(picture, name);
       thumbs.append(button);
     }
     paint();
@@ -255,10 +266,9 @@ export function attachBuildMode(options: {
       return;
     }
     if (pieceId) {
-      const entry = shelf.find((item) => item.id === pieceId);
+      const entry = shelf.find((item) => item.id === pieceId) ?? FLOOR_CARDS.find((item) => item.id === pieceId);
       if (!entry) return;
-      if (pieceId === "rise" || pieceId === "dip" || pieceId === "terrace") ground = pieceId;
-      chooseHand("place", entry.tool === "terrain" ? { ...entry, id: pieceId } : entry);
+      chooseHand("place", entry);
       return;
     }
     if (act === "undo") {
@@ -503,8 +513,10 @@ export function attachBuildMode(options: {
     if (entry.tool === "floor") {
       const room = roomAt(session.model, point);
       if (!room) return;
-      const current = session.model.floorFinishes[room.id] ?? "oak";
-      const finish = FLOORS[(FLOORS.indexOf(current) + 1) % FLOORS.length] ?? "oak";
+      const named = entry.id.startsWith("floor-") ? entry.id.slice("floor-".length) : "";
+      const finish = named === "tile" || named === "painted" || named === "brick" || named === "oak"
+        ? named
+        : (FLOORS[(FLOORS.indexOf(session.model.floorFinishes[room.id] ?? "oak") + 1) % FLOORS.length] ?? "oak");
       commit(trySetFloor(session.model, room.id, finish), `Floor is ${finish}`);
       return;
     }
@@ -812,51 +824,20 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
       const found = shelf.find((entry) => entry.id === id);
       return found ? [found] : [];
     });
-  if (cat === "shell") return pick(["foundation", "stairs", "copy"]);
+  if (cat === "shell") return [...pick(["wall", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
   if (cat === "openings") return pick(["door", "window"]);
   if (cat === "cover") return pick(["roof"]);
   if (cat === "yard") return pick(["path", "rail", "plant"]);
-  if (cat === "lane") {
-    const terrain = shelf.find((entry) => entry.id === "terrain");
-    const address = shelf.find((entry) => entry.id === "address");
-    const grounds = (["rise", "dip", "terrace"] as const).flatMap((id) =>
-      terrain ? [{ ...terrain, id, label: id === "rise" ? "Rise" : id === "dip" ? "Dip" : "Terrace" }] : [],
-    );
-    return address ? [...grounds, address] : grounds;
-  }
+  if (cat === "lane") return pick(["address"]);
   return shelf.filter((entry) => entry.kind !== undefined);
 }
 
-function picture(id: string, kind?: string): string {
-  const art = PICTURE[id] ?? PICTURE[kind ?? ""] ?? PICTURE.prop;
-  return art ?? "";
-}
-
-const PICTURE: Record<string, string> = {
-  foundation: `<svg viewBox="0 0 72 56"><rect x="8" y="34" width="56" height="12" fill="#8d8478"/><rect x="14" y="22" width="44" height="14" fill="#e4d0bc"/></svg>`,
-  stairs: `<svg viewBox="0 0 72 56"><path d="M10 46h14V34h14V22h14V10h10v36H10z" fill="#c4a574"/></svg>`,
-  copy: `<svg viewBox="0 0 72 56"><rect x="8" y="16" width="26" height="22" fill="#e4d0bc" stroke="#2a211c"/><rect x="34" y="20" width="26" height="22" fill="#efe6c9" stroke="#2a211c"/></svg>`,
-  door: `<svg viewBox="0 0 72 56"><rect x="24" y="8" width="24" height="40" fill="#6b4226"/><rect x="28" y="14" width="16" height="16" fill="#d7e4ea"/><circle cx="42" cy="34" r="1.6" fill="#efe6c9"/></svg>`,
-  window: `<svg viewBox="0 0 72 56"><rect x="16" y="12" width="40" height="28" fill="#d7e4ea" stroke="#f4efe6" stroke-width="4"/><path d="M36 12v28M16 26h40" stroke="#f4efe6" stroke-width="3"/></svg>`,
-  roof: `<svg viewBox="0 0 72 56"><path d="M6 40 36 12l30 28v6H6z" fill="#8a4034"/><rect x="40" y="16" width="8" height="14" fill="#6e5a52"/></svg>`,
-  path: `<svg viewBox="0 0 72 56"><rect x="8" y="22" width="56" height="14" rx="2" fill="#c2b5a4"/><path d="M16 22v14M28 22v14M40 22v14M52 22v14" stroke="#a89886"/></svg>`,
-  rail: `<svg viewBox="0 0 72 56"><path d="M12 40V22M24 40V18M48 40V18M60 40V22M10 24h52M12 34h48" stroke="#6b4a32" stroke-width="3" fill="none"/></svg>`,
-  plant: `<svg viewBox="0 0 72 56"><rect x="8" y="36" width="56" height="8" fill="#6f8f4e"/><path d="M20 36c0-10 8-16 8-16s2 8-2 14M36 36c0-14 6-20 6-20s4 10 0 18M52 36c0-8 6-12 6-12s1 6-2 10" fill="#3f6b45"/></svg>`,
-  rise: `<svg viewBox="0 0 72 56"><path d="M6 42c12-16 48-16 60 0" fill="#7f9a62"/></svg>`,
-  dip: `<svg viewBox="0 0 72 56"><path d="M6 24c12 16 48 16 60 0" fill="#6d7c58"/></svg>`,
-  terrace: `<svg viewBox="0 0 72 56"><path d="M8 40h56l-8-16H16z" fill="#c2b5a4"/></svg>`,
-  address: `<svg viewBox="0 0 72 56"><path d="M16 46V20l20-10 20 10v26H16z" fill="#e4d0bc"/><rect x="30" y="30" width="12" height="16" fill="#6b4226"/></svg>`,
-  bed: `<svg viewBox="0 0 72 56"><rect x="10" y="22" width="52" height="20" rx="3" fill="#efe6d8"/><rect x="10" y="18" width="16" height="12" rx="2" fill="#f7f3e6"/><rect x="8" y="38" width="56" height="6" fill="#6b4226"/></svg>`,
-  food_storage: `<svg viewBox="0 0 72 56"><rect x="22" y="8" width="28" height="40" fill="#c4a574"/><path d="M26 20h20M26 32h20" stroke="#8a5a3a"/></svg>`,
-  seat: `<svg viewBox="0 0 72 56"><rect x="16" y="16" width="40" height="10" rx="2" fill="#6e8f86"/><path d="M20 26v16M52 26v16M18 42h36" stroke="#6b4226" stroke-width="3"/></svg>`,
-  table: `<svg viewBox="0 0 72 56"><rect x="12" y="18" width="48" height="8" fill="#c4922a"/><path d="M18 26v16M54 26v16" stroke="#6b4226" stroke-width="3"/></svg>`,
-  desk: `<svg viewBox="0 0 72 56"><rect x="10" y="22" width="52" height="8" fill="#6b4226"/><rect x="14" y="30" width="16" height="12" fill="#c4a574"/><path d="M48 30v12" stroke="#6b4226" stroke-width="3"/></svg>`,
-  sofa: `<svg viewBox="0 0 72 56"><rect x="8" y="24" width="56" height="16" rx="4" fill="#c47b7b"/><rect x="8" y="16" width="10" height="20" rx="3" fill="#a85e5e"/><rect x="54" y="16" width="10" height="20" rx="3" fill="#a85e5e"/></svg>`,
-  cupboard: `<svg viewBox="0 0 72 56"><rect x="18" y="10" width="36" height="34" fill="#d9c7b0"/><path d="M36 10v34M22 28h8M42 28h8" stroke="#8a5a3a"/></svg>`,
-  counter: `<svg viewBox="0 0 72 56"><rect x="8" y="20" width="56" height="8" fill="#efe6c9"/><rect x="10" y="28" width="52" height="14" fill="#c4a574"/></svg>`,
-  bench: `<svg viewBox="0 0 72 56"><rect x="10" y="22" width="52" height="8" rx="2" fill="#6e8f86"/><path d="M16 30v12M56 30v12" stroke="#6b4226" stroke-width="3"/></svg>`,
-  prop: `<svg viewBox="0 0 72 56"><rect x="20" y="16" width="32" height="26" fill="#c4a574"/><path d="M20 28h32" stroke="#8a5a3a"/></svg>`,
-};
+const FLOOR_CARDS: ShelfEntry[] = [
+  { id: "floor-oak", label: "Oak", group: "structure", tool: "floor", price: 0 },
+  { id: "floor-tile", label: "Tile", group: "structure", tool: "floor", price: 0 },
+  { id: "floor-painted", label: "Paint", group: "structure", tool: "floor", price: 0 },
+  { id: "floor-brick", label: "Brick", group: "structure", tool: "floor", price: 0 },
+];
 
 const FINISH_COLOR: Record<string, string> = {
   oak: "#c4922a",
