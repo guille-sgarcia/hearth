@@ -1,6 +1,7 @@
 import type { Appearance, ShoeStyle } from "../../sim/appearance";
 import type { BodyPlan } from "./body";
 import { applyOp, buildField, cloneField, cone, ellipsoid, mapField, meshField, smax, sphere, stretch, type Field, type Op, type Shape, type Surface, type V3 } from "./field";
+import { skinTone } from "./materials";
 
 /**
  * Feet and shoes are sculpted on a finer grid than the body, one foot at a
@@ -123,15 +124,20 @@ export function buildFoot(look: Appearance, plan: BodyPlan, s: 1 | -1): FootPiec
   const max: V3 = [centre + 0.072, ankleY + 0.09, toeZ + 0.04];
   const skinField = buildField(min, max, FOOT_CELL, footOps(plan, f));
   const pieces: FootPiece[] = [];
-  const skin = hexToLinear(look.skin);
+  const skinColor = skinTone(look.skin);
+  const skin = { r: skinColor.r, g: skinColor.g, b: skinColor.b };
   const nail = { r: skin.r * 0.9 + 0.1, g: skin.g * 0.82 + 0.1, b: skin.b * 0.82 + 0.1 };
 
   const covered = style === "sneakers" || style === "boots";
   if (!covered) {
+    // The bare foot stops just above the ankle, tucked under the body's own shin (kept down to
+    // 3 cm over the ankle), so there is no second, thicker sleeve of skin on the leg.
+    const footOnly = cloneField(skinField);
+    mapField(footOnly, (d, _x, y) => Math.max(d, y - (ankleY + 0.036)), 0.05);
     pieces.push({
       name: "foot",
-      surface: meshField(skinField),
-      field: skinField,
+      surface: meshField(footOnly),
+      field: footOnly,
       roughness: 0.52,
       kind: "skin",
       color: (_x, y, z, out) => {
@@ -196,7 +202,9 @@ export function buildFoot(look: Appearance, plan: BodyPlan, s: 1 | -1): FootPiec
   } else if (style === "boots") {
     const sole = stretch(cone(at(0, 0.004, heelZ + 0.002), at(0, 0.004, toeZ - 0.016), 0.031, 0.034), at(0, 0.004, heelZ), [1.06, 0.5, 1]);
     const block = stretch(sphere(at(0, heelY * 0.5, heelZ + 0.004), 0.03), at(0, heelY * 0.5, heelZ + 0.004), [0.95, Math.max(0.3, heelY / 0.05), 1]);
-    const field = cut(0.0075, () => -1, [{ shape: sole, k: 0.005 }, { shape: block, k: 0.004 }, { ...toeBox, shape: ellipsoid(at(0, 0.023, ballZ + 0.02), [0.041, 0.022, 0.044]) }]);
+    // (It stops low on the ankle: the shaft, cut from the leg itself, comes down over it,
+    // so the two meet at the leg's own width instead of the foot's wider column.)
+    const field = cut(0.0075, (_x, y) => y - (ankleY + 0.055), [{ shape: sole, k: 0.005 }, { shape: block, k: 0.004 }, { ...toeBox, shape: ellipsoid(at(0, 0.023, ballZ + 0.02), [0.041, 0.022, 0.044]) }]);
     pieces.push({
       name: "boots",
       surface: meshField(field),

@@ -484,3 +484,37 @@ export function trimSurface(surface: Surface, keep: (x: number, y: number, z: nu
   }
   return { positions: new Float32Array(outPos), normals: new Float32Array(outNor), indices: new Uint32Array(outIdx) };
 }
+
+/**
+ * Drop the small loose pieces of a surface: islands with fewer than `fraction`
+ * of its triangles (and fewer than `most`). Cutting cloth from a field can leave
+ * crumbs, such as a ring of cuff carried past the wrist.
+ */
+export function dropCrumbs(surface: Surface, fraction = 0.015, most = 400): Surface {
+  const { positions, normals, indices } = surface;
+  const count = positions.length / 3;
+  const parent = new Int32Array(count);
+  for (let i = 0; i < count; i++) parent[i] = i;
+  const find = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = find(indices[t]), b = find(indices[t + 1]), c = find(indices[t + 2]);
+    parent[b] = a;
+    parent[find(c)] = a;
+  }
+  const size = new Map<number, number>();
+  for (let t = 0; t < indices.length; t += 3) {
+    const r = find(indices[t]);
+    size.set(r, (size.get(r) ?? 0) + 1);
+  }
+  const limit = Math.min(most, (indices.length / 3) * fraction);
+  if (![...size.values()].some((n) => n < limit)) return surface;
+  const kept: number[] = [];
+  for (let t = 0; t < indices.length; t += 3) if ((size.get(find(indices[t])) ?? 0) >= limit) kept.push(indices[t], indices[t + 1], indices[t + 2]);
+  return { positions, normals, indices: new Uint32Array(kept) };
+}

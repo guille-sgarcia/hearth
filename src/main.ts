@@ -7,6 +7,7 @@ import { callStreetTool } from "./sim/link";
 import { createHud } from "./hud/hud";
 import { wishFromCamera } from "./view/camera";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
+import { loadHumanAsset } from "./view/figure/human";
 
 const SAVE_KEY = "hearth.save.v1";
 
@@ -55,6 +56,8 @@ window.addEventListener("keyup", (event) => {
 });
 
 async function bootGame(): Promise<void> {
+  // People are built on the baked MakeHuman mesh; it must be loaded before the first figure.
+  await loadHumanAsset();
   const view = await createView(app, world);
   const hud = createHud();
   hud.onPace = setPace;

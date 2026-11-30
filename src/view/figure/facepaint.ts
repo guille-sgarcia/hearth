@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Appearance } from "../../sim/appearance";
-import type { HeadPlan } from "./head";
+import type { HeadPlan } from "./headplan";
+import { skinTone } from "./materials";
 
 /**
  * The painted layer of a face: brows drawn hair by hair, a lash line with
@@ -55,7 +56,8 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   const py = (y: number): number => (FACE_TOP - y) * scale;
   const mm = (metres: number): number => metres * scale;
 
-  const skin = linear(look.skin);
+  const tone = skinTone(look.skin);
+  const skin: RGB = [tone.r, tone.g, tone.b];
   /** A paint that multiplies skin by these amounts. 1 leaves it alone. */
   const mult = (r: number, g: number, b: number, alpha = 1): string => {
     const byte = (v: number): number => Math.round(Math.max(0, Math.min(2, v)) * 127.5);
@@ -248,18 +250,8 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     spot(0, nose.y + 0.002, 0.007, 0.005, mult(1.06, 0.84, 0.86, look.blush * 0.3));
   }
 
-  // ---- Nostrils: from the front two small warm-brown slits tucked under the tip, no more.
-  blur(1.0);
-  for (const s of [1, -1]) {
-    const nx = s * (fem ? 0.005 : 0.0068) * nose.wide;
-    if (fem) spot(nx, nose.y + 0.0001, 0.0021, 0.0009, toward([skin[0] * 0.36, skin[1] * 0.25, skin[2] * 0.22], 0.92), s * 0.45);
-    else {
-      // A man's nostril is a visible dark crescent under the tip, deepest at its inner end.
-      spot(nx + s * 0.0004, nose.y + 0.0009, 0.0044, 0.0021, toward([skin[0] * 0.34, skin[1] * 0.22, skin[2] * 0.2], 0.9), s * 0.3);
-      spot(nx, nose.y + 0.0009, 0.0028, 0.0013, toward([skin[0] * 0.16, skin[1] * 0.1, skin[2] * 0.09], 0.9), s * 0.3);
-    }
-  }
-  blur(0);
+  // (No painted nostrils: the MakeHuman nose has its own, and dots painted on the front of the
+  // tip read as freckles or a snout.)
 
   // ---- Eyes.
   const liner = fem ? 0.55 + 0.45 * look.liner : 0.4 + 0.3 * look.liner;

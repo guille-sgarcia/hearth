@@ -13,8 +13,10 @@ export type Sway = {
   /**
    * Offsets of the pendulum weights, in the mesh's own units, set every frame.
    * Hair: sixteen, a bend and a tip for each of eight locks round the head.
-   * Cloth: five. A swing for the hem's front, back, left, and right, then one holding
-   * the forward leg's angle, the rear leg's angle, and the height of the hips.
+   * Cloth: seven. A swing for the hem's front, back, left, and right, then one holding
+   * the forward leg's angle, the rear leg's angle, and the height of the hip joints,
+   * one holding their depth, the thigh's length and the seat's depth below them,
+   * and one holding the seat's half-width.
    */
   offsets: THREE.Vector3[];
   kind: "hair" | "cloth";
@@ -167,12 +169,20 @@ const HAIR_SWAY = `
 
 // A hem has four sides that swing, and the whole skirt turns about the hips with
 // the legs under it: the front with the thigh that is further forward, the back
-// with the one further back. Sitting, both agree, and the skirt lies along the lap.
+// with the one further back. Seated, the front lies along the lap and hangs down
+// again past the knees, while the back and sides stay round the seat and fold
+// forward where they meet it, gathered in to the width of the hips.
+// uSway[4]: front angle, back angle, height of the hip joints; uSway[5]: their depth, the
+// thigh's length, and how far the seat is below them; uSway[6].x: the half-width of the seat.
 const CLOTH_TURN = `
       float hemHang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
-      float hemAngle = mix(uSway[4].y, uSway[4].x, smoothstep(-0.07, 0.04, position.z)) * smoothstep(0.02, 0.3, hemHang);
-      float hemC = cos(hemAngle);
-      float hemS = sin(hemAngle);
+      float hemFront = smoothstep(-0.03, 0.06, position.z - uSway[5].x);
+      float hemSit = smoothstep(0.8, 1.3, -uSway[4].y);
+      float hemAngle = mix(uSway[4].y, uSway[4].x, hemFront) * smoothstep(0.02, 0.3, hemHang);
+      float hemPast = hemFront * smoothstep(uSway[5].y - 0.03, uSway[5].y + 0.03, uSway[4].z - position.y);
+      float hemTurn = hemAngle * (1.0 - hemPast) * mix(1.0, hemFront, hemSit);
+      float hemC = cos(hemTurn);
+      float hemS = sin(hemTurn);
       objectNormal = vec3(objectNormal.x, objectNormal.y * hemC - objectNormal.z * hemS, objectNormal.y * hemS + objectNormal.z * hemC);`;
 
 const CLOTH_SWAY = `
@@ -182,9 +192,22 @@ const CLOTH_SWAY = `
       float right = smoothstep(0.0, -0.12, position.x);
       float total = front + back + left + right + 0.0001;
       transformed += (uSway[0] * front + uSway[1] * back + uSway[2] * left + uSway[3] * right) / total * (hemHang * hemHang) * 0.7;
-      vec2 hemArm = vec2(transformed.y - uSway[4].z, transformed.z);
-      transformed.y = uSway[4].z + hemArm.x * hemC - hemArm.y * hemS;
-      transformed.z = hemArm.x * hemS + hemArm.y * hemC;`;
+      // Seated, the back and sides fold forward along the seat, keeping their length.
+      vec3 hemFold = transformed;
+      float hemUnder = max(0.0, uSway[4].z - uSway[5].z - hemFold.y);
+      hemFold.y += hemUnder;
+      hemFold.z += hemUnder;
+      hemFold.x = mix(hemFold.x, clamp(hemFold.x, -uSway[6].x, uSway[6].x), smoothstep(0.0, 0.05, hemUnder));
+      vec2 hemArm = vec2(transformed.y - uSway[4].z, transformed.z - uSway[5].x);
+      // (Below the knee the front drops straight down from where the knee has gone.)
+      float hemExcess = max(0.0, -hemArm.x - uSway[5].y) * hemFront;
+      hemArm.x += hemExcess;
+      float hemCp = cos(hemAngle);
+      float hemSp = sin(hemAngle);
+      transformed.y = uSway[4].z + hemArm.x * hemCp - hemArm.y * hemSp - hemExcess;
+      transformed.z = uSway[5].x + hemArm.x * hemSp + hemArm.y * hemCp;
+      transformed.x = mix(transformed.x, clamp(transformed.x, -uSway[6].x, uSway[6].x), hemSit * smoothstep(0.05, 0.4, hemHang));
+      transformed = mix(transformed, hemFold, hemSit * (1.0 - hemFront));`;
 
 // Locks of hair: soft, low-contrast strands drawn along each lock. Roots are
 // darker, each lock is shadowed at its edges and underneath where its
@@ -312,7 +335,10 @@ const LOCK_LIGHT = `
     // (Warm, tinted with the hair's own hue, and softer on dark hair, so it never reads as a dusty grey streak.)
     vec3 hairTint = mix(mix(vec3(0.3, 0.285, 0.27), hairHue * 0.4, 0.6) * mix(0.68, 1.0, hairFair), diffuseColor.rgb * 2.4, 0.7 * hairFair);
     // (A short cut is one close, smooth dome: on dark hair a full sheen over it reads as grey hair.)
-    hairTint *= mix(0.55 + 0.45 * hairFair, 1.0, uHairLong);
+    // (Hanging hair keeps that damping too unless it is fair: a full sheen over black hair reads ash-brown.)
+    hairTint *= mix(0.55 + 0.45 * hairFair, 1.0, uHairLong * hairFair);
+    // Near-black hair: the bands are much fainter, so it reads black with a soft gloss.
+    float hairDark = mix(0.35, 1.0, smoothstep(0.02, 0.06, hairLum));
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
       vec3 L = directionalLights[i].direction;
       vec3 H = normalize(L + geometryViewDir);
@@ -325,7 +351,7 @@ const LOCK_LIGHT = `
       // all the way down, where the narrow band does not reach.
       float s3 = pow(max(0.0, 1.0 - d2 * d2), 2.5) * smoothstep(-0.2, 0.6, dot(normal, L));
       // (Fair hair's sheen is stronger: on light hair it is the band of light that shows its form.)
-      hairSpec += directionalLights[i].color * lit * (s1 * uHairShine.z * (1.0 + 0.7 * uHairLong) * (1.0 + 1.3 * hairFair * hairFair) * hairTint + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
+      hairSpec += directionalLights[i].color * lit * hairDark * (s1 * uHairShine.z * (1.0 + 0.7 * uHairLong) * (1.0 + 1.3 * hairFair * hairFair) * hairTint + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
       hairSpec += directionalLights[i].color * s3 * mix(vec3(0.008, 0.009, 0.011), diffuseColor.rgb * 0.25, hairFair);
       // On hanging hair, a soft broad sheen band across the crown, under the crisp one, tinted with the hair's own colour.
       float s4 = pow(max(0.0, 1.0 - d1 * d1), 14.0) * smoothstep(0.0, 0.6, dot(normal, L));
@@ -391,7 +417,7 @@ const SCALP_GLSL = `
     scalpGlow = scalpTone * scalpCov * 0.22 * uScalp.x;
     hearthBump = mix(hearthBump, (scalpHairs - 0.5) * 0.12 * scalpNear, scalpCov);`;
 
-type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp };
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp; headSpace?: boolean };
 
 /** Add position-based drawing and sway to a standard surface. */
 function decorate<T extends THREE.Material>(material: T, options: Options): T {
@@ -427,11 +453,11 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
+    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;${options.headSpace ? "\nattribute vec3 headRest;\nattribute float mouthShut;\nvarying float vShut;" : ""}\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
     vertex = vertex.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
-      vRest = position;
+      vRest = ${options.headSpace ? "headRest;\n      vShut = mouthShut" : "position"};
       ${options.face ? "vFaceUv = faceUv;\n      vFaceMask = faceMask;" : ""}
       ${options.scalp ? "vScalp = scalpLine;" : ""}
       ${locks ? "vStrand = hairStrand;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.8 + 0.2 * hairLock.y;" : ""}
@@ -452,6 +478,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       uniform vec3 uPrintColor;
       uniform float uFreckles;
       ${options.face ? "uniform sampler2D uFace;\n      varying vec2 vFaceUv;\n      varying float vFaceMask;" : ""}
+      ${options.headSpace ? "varying float vShut;" : ""}
       ${options.scalp ? "varying float vScalp;\n      uniform vec4 uScalp;\n      uniform vec3 uScalpColor;" : ""}
       ${locks ? "varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;\n      uniform float uHairLong;" : ""}
       float hearthBump = 0.0;
@@ -474,6 +501,8 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       }
       {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);\n        paintTone = clamp(dot(mix(vec3(1.0), paint, vFaceMask), vec3(0.3, 0.45, 0.25)), 0.0, 1.0);" : ""}
       }
+      {${options.headSpace ? "// Inside the mouth the skin goes dark, without its sheen or gloss.\n        diffuseColor.rgb *= 1.0 - 0.94 * vShut;\n        paintTone *= 1.0 - vShut;" : ""}
+      }
       {${options.scalp ? SCALP_GLSL : ""}
       }`,
     );
@@ -481,7 +510,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007) * (1.0 - scalpCov) + scalpGlow;");
     // Where the face is painted dark (lash line, brows, the line between the lips) the skin's
     // sheen and gloss go with it, or dark paint reads as a pale brown film.
-    if (options.face)
+    if (options.face || options.headSpace)
       fragment = fragment.replace(
         "#include <lights_physical_fragment>",
         "#include <lights_physical_fragment>\n      #ifdef USE_SHEEN\n      material.sheenColor *= paintTone * paintTone;\n      #endif\n      #ifdef USE_CLEARCOAT\n      material.clearcoat *= paintTone;\n      #endif\n      material.specularF90 *= paintTone * paintTone;\n      material.specularColor *= paintTone;",
@@ -501,24 +530,37 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     if (locks) fragment = fragment.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>${LOCK_LIGHT}`);
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}`;
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}${options.headSpace ? "r" : ""}`;
   return material;
 }
 
 /** Skin: soft, with a warm glow at grazing angles in place of true scattering. */
-export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp): THREE.MeshPhysicalMaterial {
+/**
+ * The colour a skin tone is drawn with. The fairest tones are so bright that the
+ * light and the tone mapping wash them out to a grey white; they keep their warmth
+ * by being drawn a little more saturated and a touch darker.
+ */
+export function skinTone(hex: string): THREE.Color {
+  const c = new THREE.Color(hex);
+  const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
+  const fair = Math.min(1, Math.max(0, (hsl.l - 0.62) / 0.22));
+  return c.setHSL(hsl.h, Math.min(1, hsl.s * (1 + 0.9 * fair)), hsl.l * (1 - 0.07 * fair));
+}
+
+export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp, headSpace = false): THREE.MeshPhysicalMaterial {
   return decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      roughness: 0.5,
+      // (A warm, low, broad specular and no clearcoat: a white sheen over light skin greys it.)
+      roughness: 0.62,
       metalness: 0,
+      specularIntensity: 0.35,
+      specularColor: new THREE.Color("#ffd9c4"),
       sheen: 0.3,
       sheenRoughness: 0.5,
       sheenColor: new THREE.Color("#c0563c"),
-      clearcoat: 0.06,
-      clearcoatRoughness: 0.6,
     }),
-    { skin: true, freckles, face, scalp },
+    { skin: true, freckles, face, scalp, headSpace },
   );
 }
 

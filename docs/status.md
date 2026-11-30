@@ -2,6 +2,73 @@
 
 Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open.
 
+## People on the MakeHuman mesh, stage 3 (review fixes), 30 Nov 2026
+
+Fixed from the stage-2 review, each seen in a studio render or the game, or covered by a test:
+
+- Seated skirts and dresses lie over the lap and fold onto the seat instead of turning into a flat disc round the knees (cloth shader: the front turns with the thighs and drops again past the knee; the back and sides fold forward at the seat). The skirt is skinned to the hips only, so a thigh weight no longer turns it twice.
+- `seatFigure(figure, seat)` (character.ts) lowers a person onto a seat and folds the legs so the soles land on the floor, whatever the leg length. The game and the studio use it. Tested for four builds.
+- The legs slider now changes standing height by a few centimetres (it was about 30 cm). Tested.
+- The name tag sits 0.2 m above the measured top of the person, hair included, and moves when the look changes.
+- The hoodie no longer shows a piece of cloth under the chin, and its hood lies behind the neck. The collar shirt's points lie on the chest at the neckline instead of floating behind the jaw.
+- Painted hair is kept off the pinna only (it used to be kept off a 10 cm disc round the ear), so short cuts are painted behind and above the ears. Tested. The feminine hairline runs close round the ear. The head-space crown is the top of the skull mesh, not the head bone's tail.
+- The rest mouth is closed (a little of the jaw unit run backwards in every look). Every face carries a house face under the sliders (larger eyes, smaller nose; softer feminine and squarer masculine outlines).
+- A blink no longer unrolls brow and lid paint over the closed lid: paint fades off skin the blink moves, above the margin. Painted nostrils are gone.
+- The fairest skin tones keep their warmth (`skinTone`), and skin has a warm, low specular with no clearcoat. Near-black hanging hair stays near black.
+- The weight slider moves the belly about 8 cm on both frames, and low muscle no longer reads as weight. Tested.
+- Shod feet: the sculpted foot stops just above the ankle, under the body's own shin. Boots under long trousers are short and slim, and the boot meets its shaft lower.
+- Loose crumbs of cloth (cuff rings past the wrist) are dropped from every garment. The hoodie's elbow folds are softer.
+- Each rebuild no longer leaks the skeleton's bone texture or the pearl strand's instance buffer.
+- Tests restored: hips slider (hipHalf x1.2, seatHalf x1.3), the heel lift on the foot, cloth at the elbow taking both arm bones. The rest-pose elbow bound is tightened to 0.09 rad and the real per-frame bend is written up in human-asset.md.
+
+## People on the MakeHuman mesh, stage 2, 30 Nov 2026
+
+Every person in the game and the studio is now the MakeHuman body and head (CC0; `docs/human-asset.md`), one skinned mesh, dressed, haired and painted by Hearth's code. The sculpted body, head, hands, neck hand-over and the studio's `?raw` view are gone.
+
+Verified in this workspace (studio renders and the game, seen, not only tested):
+
+- The eight studio people front, profile, back, three-quarter; idle (four manners), walk and sit; smile, talk, angry, "oh" and the blink for a feminine and a masculine face. Clothes of every top and bottom style, shoes, necklaces, earrings and all hairstyles appear on them.
+- The game boots with four people, sits one on a bed, opens the look editor and rebuilds on changes (`look.cjs`).
+- `npx tsc --noEmit` is clean and `npx vitest run` passes; `test/figure.test.ts` now tests the measured marks, the slider responses, cloth weights, the sealed body field, every garment, shoe and hairstyle, and a whole built person driven by the pose code.
+- Building one person takes about 1.3 to 2 s in a headless browser (the studio and the game log each stage in `lastBuild`): body field about 0.45 s, clothes 0.2 to 0.4 s, head space 0.2 s, hair 0.1 to 0.5 s. Four people at the neighbourhood start take about 6 s.
+
+Open:
+
+- A leg swinging forward or a hand hanging at the side can poke through a skirt or dress; hands can touch the hips' cloth in the idle pose.
+- Masculine faces rest with the lips slightly apart, and their closed lashes read as dark bars.
+- Small cloth bits at some long-sleeve cuffs, a boot top showing through jeans at the knee, and a hole in the bob's under-layer.
+- No subdivision: the crown is faceted close up. The head space fit is per axis and approximate, so some hairlines sit a little off the skull and the masculine short cuts have uneven temples.
+- Shod feet are Hearth's sculpted foot, not the MakeHuman foot, with a visible ankle overlap; barefoot uses the MakeHuman foot.
+
+## People on the MakeHuman mesh, stage 1, 30 Nov 2026
+
+People are moving from the in-browser sculpt to the MakeHuman base mesh, rig and targets (CC0; see `docs/human-asset.md`). Stage 1 adds the baked asset and the runtime core. The game still draws the sculpted people below.
+
+Verified in this workspace:
+
+- `npm run bake:human` writes `public/models/human.bin` (2.1 MB raw, 1.1 MB gzip): 14,517 render vertices, 26,756 triangles, Hearth's 17 bones, 107 targets, 33 joint and landmark points.
+- `test/human.test.ts` (8 tests) covers:
+  - the asset parses
+  - default heights are 1.59 m (feminine) and 1.73 m (masculine), soles on y = 0
+  - the rest arms are 0.56 rad out with straight elbows
+  - every shape slider moves the right region the right way
+  - the weights are normalised
+  - joints follow the morphs
+  - the jaw moves the chin but not the eyes or the back of the head
+  - the blink closes the lid gap
+  - the bare figure is driven by `poseFigure`
+- In `studio.html?raw=1` (removed in stage 2), the following were seen rendered:
+  - the bare morphed body, feminine and masculine, from the front, profile, back and face
+  - idle (all four manners), walk and sit
+  - each body slider at 0 and 1, and each face slider at 0 and 1
+  - the six face moves and the blink
+- Morphing and building one bare figure takes about 50 to 150 ms in the browser (the studio's build log).
+
+Open:
+
+- Clothes, hair, face paint, lashes, teeth and shoes are not yet fitted to the new body (stage 2).
+- The existing sculpted figures bind their skins with an identity matrix. three.js "attached" skins then ignore the group's height scale: at height 0 or 1 the skinned body stays one size while the head and hands scale. Binding with `bind(skeleton)` fixes it (done in stage 2).
+
 ## People, 28 Nov 2026
 
 People are no longer one Blender model with parts switched on and off. Each person is sculpted in the browser from their appearance, in `src/view/figure`. `public/models/person.glb` and `public/models/parts/` are still in the tree from the merged character branches, but the game does not load them.
