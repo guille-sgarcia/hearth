@@ -174,7 +174,10 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   // the hairline, under the first locks, so its edge never shows.
   const curly = style === "curls";
   const line = hairline(style, head.feminine);
-  const thick = curly ? 0.005 : style === "crop" || style === "sidepart" ? 0.002 : style === "buzz" ? 0.0008 : 0.0012;
+  // (Under hair that hangs from a part the layer is a little fuller, so it fills the line of the
+  // part between the two sides' roots and shows there as a fine darker line, never a gap.)
+  const hangs = style === "long" || style === "waves" || style === "bob";
+  const thick = curly ? 0.005 : style === "crop" || style === "sidepart" ? 0.002 : style === "buzz" ? 0.0008 : hangs ? 0.0028 : 0.0012;
   // Under stubble the layer lies just under the skin, out of sight: the paint is the hair.
   const bulk = hairBulk(style);
   // (A short cut lies on the skull itself over the temples and sides, as the tufts do: see locks.ts.)
