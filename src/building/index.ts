@@ -66,6 +66,29 @@ export {
   trySetStairForm,
 } from './validate.ts';
 export { ensureCityWalkSurface, syncHouseholdView } from './view.ts';
+export { MARKS, chargedTotal, furniturePrice, roofPrice, wallPrice } from './cost.ts';
+export { buildShelf, propsOnShelf, CITY_SHELF, KIT_SHELF, STRUCTURE_SHELF } from './catalog.ts';
+export { applyEdit, redoEdit, undoEdit } from './play.ts';
+export { fieldFromModel, liveBlocked, publishModel, terrainHeight } from './occupy.ts';
+export { coverClosedRooms, raiseForStair, STORY_HEIGHT } from './stories.ts';
+export {
+  tryAddPath,
+  tryAddRail,
+  tryAddTerrain,
+  tryClaimAddress,
+  tryCopyRoom,
+  tryJoinNeighbors,
+  tryMoveFurniture,
+  tryMoveOpeningAlong,
+  tryMoveStair,
+  tryMoveWallEnd,
+  trySetChimney,
+  trySetDormer,
+  trySetFoundation,
+  trySetInterior,
+  trySetPieceFinish,
+  trySetPlant,
+} from './revise.ts';
 
 import type { HouseholdModel } from './model.ts';
 import { BUILDING_SCHEMA } from './model.ts';

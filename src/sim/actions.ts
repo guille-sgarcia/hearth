@@ -1,6 +1,8 @@
+import { applyStairStep, walkField } from "../building/occupy.ts";
+import { publishHousehold } from "./build-life";
 import { bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
-import { BOUNDS, pointBlocked } from "./layout";
+import { BOUNDS } from "./layout";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
@@ -27,8 +29,28 @@ export function cancelAction(world: World, agent: Agent): void {
   agent.action = null;
 }
 
-function go(agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null): void {
-  const waypoints = routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId) ?? findPath(agent.x, agent.z, x, z);
+function go(world: World, agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null, story = 0): void {
+  publishHousehold(world);
+  const fromStory = agent.story ?? 0;
+  let waypoints = fromStory === story ? routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId) ?? findPath(agent.x, agent.z, x, z, story) : null;
+  if (fromStory !== story) {
+    const stair = walkField().stairs.find((item) => item.fromStory === fromStory && item.toStory === story);
+    if (!stair) {
+      agent.action = null;
+      return;
+    }
+    const climb = findPath(agent.x, agent.z, stair.foot.x, stair.foot.z, fromStory);
+    const onward = findPath(stair.land.x, stair.land.z, x, z, story);
+    if (!climb || !onward) {
+      agent.action = null;
+      return;
+    }
+    waypoints = [
+      ...climb.map((point) => ({ ...point, story: fromStory })),
+      { x: stair.land.x, z: stair.land.z, story },
+      ...onward.map((point) => ({ ...point, story })),
+    ];
+  }
   if (!waypoints || waypoints.length === 0) {
     agent.action = null;
     return;
@@ -44,9 +66,9 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
       state = rollX.state;
       const rollZ = rangeRng(state, Math.max(BOUNDS.minZ + 1, agent.z - 7), Math.min(BOUNDS.maxZ - 1, agent.z + 7));
       state = rollZ.state;
-      if (!pointBlocked(rollX.value, rollZ.value)) {
+      if (!bodyBlocked(rollX.value, rollZ.value, 0.05, agent.story ?? 0)) {
         world.rng = state;
-        go(agent, rollX.value, rollZ.value, { type: "idle" });
+        go(world, agent, rollX.value, rollZ.value, { type: "idle" });
         return;
       }
     }
@@ -57,13 +79,13 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
   if (intent.type === "seek") {
     const partner = world.agents.find((item) => item.id === intent.partnerId);
     if (!partner) return;
-    go(agent, partner.x, partner.z, { type: "talk", partnerId: partner.id });
+    go(world, agent, partner.x, partner.z, { type: "talk", partnerId: partner.id }, null, partner.story ?? 0);
     return;
   }
   const object = world.objects.find((item) => item.id === intent.objectId);
   if (!object) return;
   const verb = intent.type === "eat" ? "eat" : intent.type === "sleep" ? "sleep" : intent.type === "work" ? "work" : "sit";
-  go(agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb }, object.id);
+  go(world, agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb }, object.id, object.story ?? 0);
 }
 
 function startFollowup(world: World, agent: Agent, next: Followup): void {
@@ -112,10 +134,12 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
 }
 
 function slide(agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
+  const story = agent.story ?? 0;
   const tryAt = (x: number, z: number) => {
-    if (bodyBlocked(x, z)) return false;
+    if (bodyBlocked(x, z, 0.2, story)) return false;
     agent.x = x;
     agent.z = z;
+    applyStairStep(agent);
     return true;
   };
   if (tryAt(agent.x + dirX * distance, agent.z + dirZ * distance)) return true;
@@ -130,6 +154,7 @@ export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds:
   const nx = dirX / length;
   const nz = dirZ / length;
   slide(agent, nx, nz, WALK_SPEED * realSeconds);
+  applyStairStep(agent);
   agent.yaw = Math.atan2(nx, nz);
 }
 
@@ -174,6 +199,8 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     if (distance <= Math.max(0.12, step)) {
       agent.x = target.x;
       agent.z = target.z;
+      if (target.story !== undefined) agent.story = target.story;
+      applyStairStep(agent);
       action.waypoints.shift();
       action.stuck = 0;
       if (action.waypoints.length === 0) startFollowup(world, agent, action.next);

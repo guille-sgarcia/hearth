@@ -1,4 +1,5 @@
 import { localToCity } from "../building/geom.ts";
+import { publishHousehold } from "./build-life";
 import { createHousehold } from "../building/sample.ts";
 import { BuildingSession } from "../building/session.ts";
 import type { FloorFinish, HouseholdModel, WallSegment } from "../building/model.ts";
@@ -151,6 +152,7 @@ export function callStreetTool(world: World): string {
   }
   world.building = session.model;
   world.buildRevision += 1;
+  publishHousehold(world);
   return message;
 }
 

@@ -5,6 +5,8 @@ export interface Room {
   id: string;
   polygon: Vec2[];
   area: number;
+  /** Missing on older callers. Derived rooms always set it. */
+  story: number;
 }
 
 interface HalfEdge {
@@ -51,8 +53,8 @@ function planarize(walls: readonly WallSegment[]): WallSegment[] {
  * counter-clockwise cycles. The unbounded exterior is discarded.
  * A wall that ends on another wall splits that wall, so T-junctions count.
  */
-export function deriveRooms(model: HouseholdModel): Room[] {
-  const pieces = planarize(model.walls);
+export function deriveRooms(model: HouseholdModel, story = 0): Room[] {
+  const pieces = planarize(model.walls.filter((wall) => (wall.story ?? 0) === story));
   const vertices: Vec2[] = [];
   const index = new Map<string, number>();
   const vid = (point: Vec2) => {
@@ -135,9 +137,27 @@ export function deriveRooms(model: HouseholdModel): Room[] {
       polygon.push({ x: point.x, z: point.z });
     }
     const area = polygonArea(polygon);
-    if (area > 0.4) rooms.push({ id: `room-${rooms.length}`, polygon, area });
+    if (area > 0.4) rooms.push({ id: `room-${rooms.length}`, polygon, area, story });
   }
 
   rooms.sort((a, b) => centroid(a.polygon).z - centroid(b.polygon).z || centroid(a.polygon).x - centroid(b.polygon).x);
-  return rooms.map((room, roomIndex) => ({ ...room, id: `room-${roomIndex}` }));
+  return rooms.map((room, roomIndex) => ({
+    ...room,
+    id: story === 0 ? `room-${roomIndex}` : `room-${story}-${roomIndex}`,
+  }));
+}
+
+/** Every story that has walls, ground included when the shell is empty. */
+export function storiesOf(model: HouseholdModel): number[] {
+  const stories = new Set<number>([0]);
+  for (const wall of model.walls) stories.add(wall.story ?? 0);
+  return [...stories].sort((a, b) => a - b);
+}
+
+export function roomById(model: HouseholdModel, roomId: string): Room | undefined {
+  for (const story of storiesOf(model)) {
+    const found = deriveRooms(model, story).find((room) => room.id === roomId);
+    if (found) return found;
+  }
+  return undefined;
 }

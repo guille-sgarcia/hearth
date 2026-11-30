@@ -666,8 +666,14 @@ export function insideClosedHouse(x: number, z: number): Structure | null {
 }
 
 export function pointBlocked(x: number, z: number): boolean {
+  return pointBlockedExcept(x, z, null);
+}
+
+/** Skip one structure's baked walls. The edited shell supplies those instead. */
+export function pointBlockedExcept(x: number, z: number, structureId: string | null): boolean {
   if (x < BOUNDS.minX || x >= BOUNDS.maxX || z < BOUNDS.minZ || z >= BOUNDS.maxZ) return true;
   for (const w of WALLS) {
+    if (structureId && w.structureId === structureId) continue;
     if (Math.abs(x - w.x) <= w.sx / 2 && Math.abs(z - w.z) <= w.sz / 2) return true;
   }
   for (const p of PROP_TEMPLATES) {
