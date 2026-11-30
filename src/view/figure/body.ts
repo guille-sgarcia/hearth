@@ -184,7 +184,12 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
 
   // Neck and the slope to the shoulders.
   // The neck is sculpted with the head. The body keeps only the root it rises from.
-  ops.push({ shape: cone([neckBase[0], neckBase[1] - 0.01, neckBase[2]], [0, neckBase[1] + 0.028, neckBase[2] + 0.004], neckRadius * 1.16, neckRadius * 1.04), mode: "add", k: 0.03 });
+  // It stands up the lower neck as a gently tapering column, so the head's neck can
+  // come out of it at a grazing angle (see neckRoot) and the skin runs on unbroken.
+  {
+    const root = neckRoot(neckBase, neckRadius, fem);
+    ops.push({ shape: cone(root.a, root.b, root.ra, root.rb), mode: "add", k: 0.03 });
+  }
   pull(cone(neckBase, [0, headY + 0.03, 0.002], neckRadius * 1.08, neckRadius), BONE.neck);
   both((s) => cone([s * 0.03, shoulderY + 0.045, -0.024], side([shoulderX * 0.84, shoulderY + 0.004, -0.014], s), (fem ? 0.022 : 0.03) * (1 + 0.35 * muscle), fem ? 0.028 : 0.034), BONE.chest, BONE.chest, 0.04);
 
@@ -271,4 +276,20 @@ export function skinWeights(plan: BodyPlan, x: number, y: number, z: number, out
   }
   const total = outWeights[0] + outWeights[1] + outWeights[2] + outWeights[3] || 1;
   for (let slot = 0; slot < 4; slot++) outWeights[slot] /= total;
+}
+
+/**
+ * The root of the neck that the body keeps: a column from just under the base of
+ * the neck up the lower neck. The head's own neck is laid along the same axis, a
+ * little inside it at the bottom and a little outside it near the top, so the two
+ * surfaces cross at a grazing angle and no seam shows where one takes over.
+ * Positions are relative to whatever `base` is given relative to.
+ */
+export function neckRoot(base: V3, neckRadius: number, fem: boolean): { a: V3; b: V3; ra: number; rb: number } {
+  return {
+    a: [base[0], base[1] - 0.01, base[2]],
+    b: [base[0], base[1] + 0.052, base[2] + 0.006],
+    ra: neckRadius * 1.16,
+    rb: neckRadius * (fem ? 0.94 : 1.1),
+  };
 }

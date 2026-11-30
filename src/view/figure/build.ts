@@ -117,7 +117,8 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // the clear cornea bulging over the iris.
   const ball = new THREE.Group();
   eye.add(ball);
-  const reach = head.feminine ? 0.5 : 0.47;
+  // A large iris: it fills most of the opening's height, under the lid.
+  const reach = head.feminine ? 0.56 : 0.52;
   // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
@@ -196,19 +197,34 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   eye.add(glint);
 
   // The upper lid is a dome over the ball, shown only mid-blink.
-  const lidGeometry = new THREE.SphereGeometry(r * 1.085, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  // It stands a little proud of the ball, so shut it bulges forward over the eye and
+  // lies level with the skin round it, never sunk in a hollow.
+  const lidR = r * 1.17;
+  const lidGeometry = new THREE.SphereGeometry(lidR, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  // Wide enough to close the whole almond, out into its corners.
+  lidGeometry.scale(Math.min(1.06, Math.max(1, (head.opening.a * 1.08) / lidR)), 1, 1);
   // The closed lid carries the lash line along its edge.
   const lidAt = lidGeometry.getAttribute("position");
   const lidTones = new Float32Array(lidAt.count * 3);
   for (let i = 0; i < lidAt.count; i++) {
     // The shut lid is a little darker and warmer than the face, deepening toward its lashes.
-    const up = lidAt.getY(i) / (r * 1.085);
+    const wide = Math.abs(lidAt.getX(i)) / lidR;
     const front = lidAt.getZ(i) > 0;
     // The lash edge sits where the shut lid meets the lower lid, so the closed eye is a dark curved line.
     // Shut, the lower part of the lid tucks behind the lower lid, so the lash edge must reach well up to show.
-    const lash = front && up < 0.8;
-    const near = Math.max(0, 1 - (up - 0.8) / 0.15);
-    lidTones.set(lash ? [0.02, 0.014, 0.012] : [skin.r * (0.76 - 0.12 * near), skin.g * (0.64 - 0.14 * near), skin.b * (0.62 - 0.14 * near)], i * 3);
+    // Only a slim band is lash: below it the lid is skin in shadow, so wherever the
+    // shut lid shows past the lower lid it reads as skin, never as a dark rim.
+    // Where this point lies when the lid is shut (turned down by about a radian), against
+    // the edge of the lower lid there: the lashes are a slim dark curve just above that edge.
+    const shutY = lidAt.getY(i) * Math.cos(1.02) - lidAt.getZ(i) * Math.sin(1.02);
+    const o = head.opening;
+    const lowEdge = o.y - head.eye.y + o.lowOff - o.lowR * Math.sqrt(Math.max(0, 1 - (lidAt.getX(i) / (o.a * 1.18)) ** 2));
+    const over = shutY - lowEdge;
+    const lash = front && over > -0.0008 && over < (head.feminine ? 0.0011 : 0.0006) && wide < 0.95;
+    const near = Math.max(0, 1 - (over - 0.0011) / 0.003);
+    const tuck = over < -0.0008 ? 0.85 : 1;
+    // The skin of the lid is the face's own, a shade warmer, darkening only just above the lashes.
+    lidTones.set(lash ? [0.05, 0.032, 0.026] : [skin.r * (0.93 - 0.12 * near) * tuck, skin.g * (0.84 - 0.14 * near) * tuck, skin.b * (0.82 - 0.14 * near) * tuck], i * 3);
   }
   lidGeometry.setAttribute("color", new THREE.BufferAttribute(lidTones, 3));
   const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.5 }));
@@ -319,7 +335,7 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     return ez - 0.01;
   };
   const fem = head.feminine;
-  const length = fem ? 0.0017 + 0.0006 * look.liner : 0.0005;
+  const length = fem ? 0.0031 + 0.0008 * look.liner : 0.0005;
   const steps = 32;
   const rows = 4;
   const positions: number[] = [];
@@ -342,13 +358,16 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     out.copy(root).sub(centre).normalize().multiplyScalar(0.7);
     out.z += 0.55;
     out.y += 0.45;
-    out.x += side * (u - 0.45) * 0.08;
+    out.x += side * ((u - 0.45) * 0.05 + (fem ? 0.15 * Math.max(0, u - 0.6) ** 2 : 0));
     out.normalize();
-    const grow = (0.3 + 0.7 * Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.62)) * length;
+    // Longest over the outer third, then shorter again right at the corner, so the
+    // fringe lifts and fades there instead of ending in one long hair sticking out.
+    const end = Math.min(1, Math.max(0, (u - 0.82) / 0.18));
+    const grow = (0.3 + 0.7 * Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.62)) * length * (1 - (fem ? 0.25 : 0.45) * end * end);
     const pts = [line, root, root.clone().addScaledVector(out, grow * 0.45), root.clone().addScaledVector(out, grow)];
     // A little curl: the tips turn up and back more than the roots.
     pts[2].y += grow * 0.08;
-    pts[3].y += grow * 0.4;
+    pts[3].y += grow * (0.4 + (fem ? 0.35 * end : 0));
     pts[3].z -= grow * 0.05;
     const vs = [0, 0.2, 0.55, 1];
     for (let k = 0; k < rows; k++) {
@@ -613,8 +632,8 @@ export function buildFigure(look: Appearance): Figure {
       const tied = look.hair === "pony" || look.hair === "tie";
       // (Short cuts and stubble less so: the paint there is the hair itself, close-cropped, and
       // lifted far it reads as bare skin with a few hairs on it.)
-      const root = tone.clone().multiplyScalar(shortCut ? (buzz ? 0.72 : 1.3) - (buzz ? 0 : 0.2) * Math.min(1, Math.max(0, (lum - 0.1) / 0.4)) : 2.1 - 1.5 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
-      scalp = { color: root, cover: buzz ? 0.97 : 1, soft: buzz ? 0.009 : shortCut || tied ? 0.0055 : 0.008, reach: shortCut || tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
+      const root = tone.clone().multiplyScalar(shortCut ? (buzz ? 0.2 : 0.95) - (buzz ? 0 : 0.15) * Math.min(1, Math.max(0, (lum - 0.1) / 0.4)) : 2.1 - 1.5 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
+      scalp = { color: root, cover: buzz ? 0.97 : 1, soft: buzz ? 0.0028 : shortCut ? 0.0026 : tied ? 0.0055 : 0.008, reach: shortCut ? 0.0012 : tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
     }
     // Hair grows over the head and falls over the neck and shoulders, under clothes' collars.
     const hs = headPlan.scale;
@@ -653,7 +672,7 @@ export function buildFigure(look: Appearance): Figure {
         if (short) {
           // (Lit as the tufts are, which are a shade greyer in their sheen than the hair's own colour.)
           // (Dark hair only a little: lifted further, near-black hair would turn grey.)
-          const lift = 1.5 + 0.6 * fair + 0.8 * Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.08) / 0.15));
+          const lift = 1.05 + 0.4 * fair + 0.5 * Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.08) / 0.15));
           out.copy(tone).multiplyScalar(lift);
         }
         else out.copy(scalp!.color);
@@ -710,6 +729,8 @@ export function buildFigure(look: Appearance): Figure {
         tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.42 * fair) * shut) * (1 - 0.32 * fair));
         // Fair hair is a good deal deeper in its under layers, so the outer locks stand out over them in the light.
         tint.multiplyScalar(1 - 0.42 * fair * (1 - layer));
+        // Hanging hair is deeper in its under layers and near the head, so the clumps over them stand out.
+        if (hangs) tint.multiplyScalar((0.8 + 0.2 * layer) * (1 - 0.25 * shut));
         colors.set([tint.r, tint.g, tint.b], i * 3);
       }
       lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -777,6 +798,44 @@ export function buildFigure(look: Appearance): Figure {
   }
 
   const headSurface = meshField(sculpt.field);
+  // Down the neck the head's skin lies over the body's root of the neck and crosses into
+  // it toward the collar and the shoulders. Where the two lie close, the head takes the
+  // body's own normal and (below) its colour, so the two take the light alike where they
+  // cross and jaw, neck and collarbone read as one skin.
+  const handOver: number[] = [];
+  {
+    const hs = headPlan.scale;
+    const P = headSurface.positions, N = headSurface.normals;
+    const inside = (x: number, y: number, z: number): boolean =>
+      x > field.ox + 0.01 && y > field.oy + 0.01 && z > field.oz + 0.01 && x < field.ox + (field.nx - 1) * field.cell - 0.01 && y < field.oy + (field.ny - 1) * field.cell - 0.01 && z < field.oz + (field.nz - 1) * field.cell - 0.01;
+    const e = BODY_CELL * 0.6;
+    for (let i = 0; i < P.length / 3; i++) {
+      const y = P[i * 3 + 1];
+      if (y > 0.02) continue;
+      const bx = pivot[0] + P[i * 3] * hs, by = pivot[1] + y * hs, bz = pivot[2] + P[i * 3 + 2] * hs;
+      if (!inside(bx, by, bz)) continue;
+      const d = sample(field, bx, by, bz);
+      // Only on the neck, fading out under the jaw, so the head keeps its own form above.
+      const t = Math.min(1, Math.max(0, (d - 0.007) / 0.016));
+      const h = Math.min(1, Math.max(0, y / 0.02));
+      const w = (1 - t * t * (3 - 2 * t)) * (1 - h * h * (3 - 2 * h));
+      if (w <= 0) continue;
+      let gx = sample(field, bx + e, by, bz) - sample(field, bx - e, by, bz);
+      let gy = sample(field, bx, by + e, bz) - sample(field, bx, by - e, bz);
+      let gz = sample(field, bx, by, bz + e) - sample(field, bx, by, bz - e);
+      const gl = Math.hypot(gx, gy, gz) || 1;
+      gx /= gl;
+      gy /= gl;
+      gz /= gl;
+      const nx = N[i * 3] * (1 - w) + gx * w, ny = N[i * 3 + 1] * (1 - w) + gy * w, nz = N[i * 3 + 2] * (1 - w) + gz * w;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      N[i * 3] = nx / nl;
+      N[i * 3 + 1] = ny / nl;
+      N[i * 3 + 2] = nz / nl;
+      // The body's own skin point nearest, for its colour.
+      handOver.push(i, w, bx - gx * d, by - gy * d, bz - gz * d, gx, gy, gz);
+    }
+  }
   const headGeometry = toGeometry(
     headSurface,
     (x, y, z, out) => {
@@ -784,9 +843,47 @@ export function buildFigure(look: Appearance): Figure {
     },
     undefined,
     undefined,
-    { ...skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.016), depth: 0.5 },
+    { ...skinShade(hairField ? [sculpt.field, hairField] : [sculpt.field], 0.024), depth: 0.55 },
   );
   owned.push(headGeometry);
+  {
+    // Under the jaw the neck is the body's even skin, in one soft warm shadow from the
+    // jaw that fades out a third of the way down, so it meets the body's skin with no
+    // edge wherever the two meshes cross, and the head never looks set on the neck.
+    const colors = headGeometry.getAttribute("color") as THREE.BufferAttribute;
+    const P = headSurface.positions;
+    const tint = new THREE.Color();
+    const ease = (v: number): number => {
+      const t = Math.min(1, Math.max(0, v));
+      return t * t * (3 - 2 * t);
+    };
+    for (let i = 0; i < P.length / 3; i++) {
+      const below = headPlan.jawFloor(P[i * 3], P[i * 3 + 2]) - P[i * 3 + 1];
+      const into = ease((below + 0.001) / 0.007);
+      if (into <= 0) continue;
+      tint.copy(skin).lerp(skinDeep, 0.3 * (1 - ease(below / 0.045)));
+      colors.setXYZ(i, colors.getX(i) + (tint.r - colors.getX(i)) * into, colors.getY(i) + (tint.g - colors.getY(i)) * into, colors.getZ(i) + (tint.b - colors.getZ(i)) * into);
+    }
+    // The walls of the line between the lips are the wet inside of the lips: a deep red,
+    // not the brown of skin in a crease, so as the jaw drops and they open out the mouth
+    // reads as lips round a dark opening and not a muddy smear.
+    const { y: mY, z: mZ, half: mHalf } = headPlan.mouth;
+    const wet = new THREE.Color(skin.r * 0.5, skin.g * 0.2, skin.b * 0.2);
+    for (let i = 0; i < P.length / 3; i++) {
+      const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], z = P[i * 3 + 2];
+      const dy = Math.abs(y - mY);
+      if (dy > 0.0045 || x > mHalf * 1.12 || z > mZ || z < mZ - 0.016) continue;
+      const w = (1 - ease(dy / 0.0045)) * (1 - ease((x - mHalf * 0.85) / (mHalf * 0.27))) * ease((mZ - 0.0008 - z) / 0.0018);
+      if (w <= 0) continue;
+      colors.setXYZ(i, colors.getX(i) + (wet.r - colors.getX(i)) * w, colors.getY(i) + (wet.g - colors.getY(i)) * w, colors.getZ(i) + (wet.b - colors.getZ(i)) * w);
+    }
+    // Where it meets the body, the body's colour, shaded as the body's skin is.
+    for (let k = 0; k < handOver.length; k += 8) {
+      const i = handOver[k], w = handOver[k + 1];
+      tint.copy(skin).lerp(skinDeep, occlusion(field, handOver[k + 2], handOver[k + 3], handOver[k + 4], handOver[k + 5], handOver[k + 6], handOver[k + 7], 0.05) * 0.85);
+      colors.setXYZ(i, colors.getX(i) + (tint.r - colors.getX(i)) * w, colors.getY(i) + (tint.g - colors.getY(i)) * w, colors.getZ(i) + (tint.b - colors.getZ(i)) * w);
+    }
+  }
   // Where each point falls on the painted face, and how much of the paint it takes.
   const headCount = headSurface.positions.length / 3;
   const paintUv = new Float32Array(headCount * 2);
@@ -806,7 +903,12 @@ export function buildFigure(look: Appearance): Figure {
     if (px < 0.017 && py > headPlan.nose.y - 0.005 && py < headPlan.nose.y + 0.004 && z > 0.07) turned = Math.max(turned, 0.9);
     // The walls of the line between the lips face up and down, but they carry the
     // painted mouth line, so it reads dark from the front and not as a pale seam.
-    if (px < headPlan.mouth.half * 1.1 && Math.abs(py - headPlan.mouth.y) < 0.0032 && z > headPlan.mouth.z - 0.008) turned = Math.max(turned, 0.95);
+    // Deeper in, the walls take none: as the jaw drops they open out into the mouth, and
+    // there they show the dark inside of the mouth, not the lips' paint pulled out in streaks.
+    if (px < headPlan.mouth.half * 1.1 && Math.abs(py - headPlan.mouth.y) < 0.0022) {
+      if (z > headPlan.mouth.z - 0.003) turned = Math.max(turned, 0.6);
+      else if (z > headPlan.mouth.z - 0.012) turned *= Math.min(1, Math.max(0, (z - headPlan.mouth.z + 0.0045) / 0.0015));
+    }
     // The roll of the upper lid faces up as much as forward, but it carries the lash line, which must read solid from the front.
     {
       const o = headPlan.opening, e = headPlan.eye;
@@ -822,6 +924,9 @@ export function buildFigure(look: Appearance): Figure {
       }
     }
     let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned);
+    // The paint stops under the chin: the throat below it is plain skin, so the edge
+    // of the painting never shows as a band across the neck.
+    mask *= Math.min(1, Math.max(0, (py + 0.013) / 0.012));
     // The walls of the eye opening, behind the lids, take none of the paint: a lash
     // line painted from the front would land on them too and show as a second line.
     const { x: ex, y: ey, z: ez, radius: er } = headPlan.eye;
@@ -909,7 +1014,7 @@ export function buildFigure(look: Appearance): Figure {
     owned.push(gold, earGeometry);
     for (const side of [1, -1] as const) {
       const ring = new THREE.Mesh(earGeometry, gold);
-      ring.position.set(side * (plan.marks.feminine ? 0.0752 : 0.08), hoop ? 0.058 : 0.068, 0.001);
+      ring.position.set(side * (plan.marks.feminine ? 0.0691 : 0.0732), hoop ? 0.0565 : 0.0655, 0.0005);
       if (hoop) ring.rotation.y = Math.PI / 2 - side * 0.25;
       head.add(ring);
     }
