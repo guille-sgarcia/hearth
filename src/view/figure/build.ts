@@ -601,7 +601,7 @@ export function buildFigure(look: Appearance): Figure {
       // Very dark hair is never quite black: it keeps enough colour that its form shades,
       // a soft brown-grey in the shadows rather than a flat hole.
       const lum = tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11;
-      if (lum < 0.022) tone.lerp(new THREE.Color(0.022, 0.019, 0.018), 1 - lum / 0.022);
+      if (lum < 0.012) tone.lerp(new THREE.Color(0.012, 0.0105, 0.0105), 1 - lum / 0.012);
     }
     {
       // The roots are a little deeper than the hair, fair hair most of all, so light hair has form.
@@ -613,8 +613,8 @@ export function buildFigure(look: Appearance): Figure {
       const tied = look.hair === "pony" || look.hair === "tie";
       // (Short cuts and stubble less so: the paint there is the hair itself, close-cropped, and
       // lifted far it reads as bare skin with a few hairs on it.)
-      const root = tone.clone().multiplyScalar(shortCut ? (buzz ? 1.0 : 1.3) - (buzz ? 0 : 0.2) * Math.min(1, Math.max(0, (lum - 0.1) / 0.4)) : 2.1 - 1.5 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
-      scalp = { color: root, cover: buzz ? 0.94 : 1, soft: buzz ? 0.009 : shortCut || tied ? 0.0055 : 0.008, reach: shortCut || tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
+      const root = tone.clone().multiplyScalar(shortCut ? (buzz ? 0.72 : 1.3) - (buzz ? 0 : 0.2) * Math.min(1, Math.max(0, (lum - 0.1) / 0.4)) : 2.1 - 1.5 * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)));
+      scalp = { color: root, cover: buzz ? 0.97 : 1, soft: buzz ? 0.009 : shortCut || tied ? 0.0055 : 0.008, reach: shortCut || tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
     }
     // Hair grows over the head and falls over the neck and shoulders, under clothes' collars.
     const hs = headPlan.scale;
@@ -657,10 +657,12 @@ export function buildFigure(look: Appearance): Figure {
           out.copy(tone).multiplyScalar(lift);
         }
         else out.copy(scalp!.color);
+        // Under hanging hair, along the part, the roots show as a fine line a shade deeper than the hair.
+        if (hangs && y > 0.12) out.copy(tone).multiplyScalar(0.62 - 0.22 * fair);
         // The part is a fine line of scalp, not a dark groove.
-        if ((look.hair === "long" || look.hair === "waves" || look.hair === "sidepart") && y > 0.16 && z > -0.04) {
+        if (look.hair === "sidepart" && y > 0.16 && z > -0.04) {
           const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0045);
-          out.lerp(skin, 0.2 * t * t);
+          out.lerp(skin, 0.08 * t * t);
         }
         return;
       }
@@ -690,7 +692,7 @@ export function buildFigure(look: Appearance): Figure {
       const colors = new Float32Array(count * 3);
       const tint = new THREE.Color();
       const warm = tone.clone().lerp(new THREE.Color("#ffe2b0"), 0.25);
-      const under = fair > 0 ? tone.clone().multiply(new THREE.Color(0.78, 0.66, 0.46)).lerp(deep, 1 - fair) : deep;
+      const under = fair > 0 ? tone.clone().multiply(new THREE.Color(0.8, 0.66, 0.56)).lerp(deep, 1 - fair) : deep;
       for (let i = 0; i < count; i++) {
         const seed = mesh.lock[i * 4], layer = mesh.lock[i * 4 + 1];
         const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
@@ -705,7 +707,7 @@ export function buildFigure(look: Appearance): Figure {
         // Fair hair is deeper and warmer underneath and at the roots, like real light hair, so it has form and is never one flat pale.
         const along = mesh.strand[i * 4 + 1];
         if (look.hair !== "buzz") tint.lerp(under, fair * Math.min(1, 0.18 + 0.5 * Math.max(shut, 1 - layer) + 0.35 * Math.max(0, 1 - along / 0.25)));
-        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.42 * fair) * shut) * (1 - 0.45 * fair));
+        tint.multiplyScalar(look.hair === "buzz" ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.42 * fair) * shut) * (1 - 0.32 * fair));
         // Fair hair is a good deal deeper in its under layers, so the outer locks stand out over them in the light.
         tint.multiplyScalar(1 - 0.42 * fair * (1 - layer));
         colors.set([tint.r, tint.g, tint.b], i * 3);
@@ -754,16 +756,21 @@ export function buildFigure(look: Appearance): Figure {
       strands.name = "hair-locks";
       // (A short cut's tufts lie too close to shadow the hair under them: that would only show as dark seams.)
       strands.castShadow = !short;
-      strands.receiveShadow = true;
+      // (Nor do they take the shadow of the layer they lie on, which would fall on them in dark patches.)
+      strands.receiveShadow = !short;
       // Light scatters in hair and comes back out in its own colour, so its shadow side never falls to
       // black (on a short cut as the body under the tufts does, so the back of the cut is never a dark hood).
       (strands.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(short ? 0.3 : 0.14 * (1 - 0.7 * fair));
+      // (Its soft sheen at the edges is the hair's own colour: a grey one would turn dark hair grey.)
+      const sheenTone = tone.clone().lerp(new THREE.Color("#fff4e0"), 0.25);
+      (strands.material as THREE.MeshPhysicalMaterial).sheenColor.copy(sheenTone);
       head.add(strands);
       // The soft fringe of every lock, blended over the solid hair after it.
       const fringe = new THREE.Mesh(lockGeometry, hairMaterial(sway, true, true, hangs));
       owned.push(fringe.material);
       fringe.name = "hair-fringe";
-      fringe.receiveShadow = true;
+      fringe.receiveShadow = !short;
+      (fringe.material as THREE.MeshPhysicalMaterial).sheenColor.copy(sheenTone);
       (fringe.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(short ? 0.3 : 0.14 * (1 - 0.7 * fair));
       head.add(fringe);
     }
