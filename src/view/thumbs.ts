@@ -129,11 +129,14 @@ export function cardMesh(assets: BuildingAssets, entry: ShelfEntry): THREE.Objec
     return prop ? prop.clone(true) : null;
   }
   if (entry.kind === "bed" || entry.catalog === "bed") return bareBed(assets.bed);
-  if (entry.kind === "food_storage" || entry.kind === "cupboard" || entry.catalog === "larder" || entry.catalog === "cupboard") {
-    return assets.pantry.clone(true);
-  }
-  if (entry.kind === "seat" || entry.kind === "sofa" || entry.kind === "bench") return assets.seat.clone(true);
-  if (entry.kind === "table" || entry.kind === "desk" || entry.kind === "counter") return assets.table.clone(true);
+  if (entry.kind === "food_storage" || entry.catalog === "larder") return assets.pantry.clone(true);
+  if (entry.kind === "cupboard" || entry.catalog === "cupboard") return (assets.cupboard ?? assets.pantry).clone(true);
+  if (entry.kind === "seat") return assets.seat.clone(true);
+  if (entry.kind === "sofa" || entry.catalog === "sofa") return (assets.sofa ?? assets.seat).clone(true);
+  if (entry.kind === "bench" || entry.catalog === "bench") return (assets.bench ?? assets.seat).clone(true);
+  if (entry.kind === "desk" || entry.catalog === "desk") return (assets.desk ?? assets.table).clone(true);
+  if (entry.kind === "counter" || entry.catalog === "counter") return (assets.counter ?? assets.table).clone(true);
+  if (entry.kind === "table") return assets.table.clone(true);
   return null;
 }
 

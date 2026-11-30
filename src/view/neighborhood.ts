@@ -35,6 +35,8 @@ export type View = {
   tools: THREE.Group;
   toolRevision: number;
   kit: BuildingAssets | null;
+  /** When set, the build camera looks here instead of the whole shell. */
+  lookAt: THREE.Vector3 | null;
   editing: boolean;
   /** How much of the shell stays between the camera and the work. */
   wallCut: "up" | "cut" | "down";
@@ -197,7 +199,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, terrain };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain };
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -209,7 +211,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;
@@ -458,8 +460,8 @@ export function updateView(view: View, world: World, dt: number): void {
   if (player) {
     const rig = view.characters.get(player.id);
     const life = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
-    let focus = life;
-    if (view.editing && world.building.walls.length > 0) {
+    let focus = view.lookAt ? view.lookAt.clone() : life;
+    if (!view.lookAt && view.editing && world.building.walls.length > 0) {
       let sx = 0;
       let sz = 0;
       for (const wall of world.building.walls) {
