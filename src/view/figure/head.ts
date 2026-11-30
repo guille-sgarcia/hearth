@@ -42,14 +42,14 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const jaw = tri(look.jaw, 0.9, 1, 1.12);
   const chin = tri(look.chin, -0.006, 0, 0.008) + (fem ? 0 : 0.0015);
   const cheeks = tri(look.cheeks, 0.72, 1, 1.28);
-  const eyeSize = tri(look.eyeSize, 0.84, 1, 1.17) * (fem ? 1.17 : 1.09);
+  const eyeSize = tri(look.eyeSize, 0.84, 1, 1.17) * (fem ? 1.17 : 1.14);
   const spacing = tri(look.eyeSpacing, 0.9, 1, 1.1);
   const tilt = tri(look.eyeTilt, -0.1, 0.13, 0.33);
   const noseLen = tri(look.noseSize, -0.005, 0, 0.007);
   const noseWide = tri(look.noseWidth, 0.8, 1, 1.3) * (fem ? 1 : 1.0);
   const full = tri(look.lips, 0.62, 1, 1.42) * (fem ? 1.2 : 1.14);
   const mouthWide = tri(look.mouthWidth, 0.86, 1, 1.16) * (fem ? 1.17 : 1.27);
-  const ears = tri(look.ears, 0.82, 1, 1.22) * (fem ? 0.8 : 0.8);
+  const ears = tri(look.ears, 0.82, 1, 1.22) * (fem ? 0.8 : 0.87);
   const brow = tri(look.browWeight, 0.6, 1, 1.5) * (fem ? 1.12 : 1.18);
   const arch = tri(look.browArch, -0.003, 0.0015, 0.006);
 
@@ -60,17 +60,17 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const eyeX = (fem ? 0.0294 : 0.0302) * spacing;
   const eyeY = 0.1;
   // Large eyes: the ball is bigger than life, set back so its front stays in the socket.
-  const eyeR = fem ? 0.0205 : 0.0198;
-  const eyeZ = (fem ? 0.0672 : 0.0662) - eyeR;
+  const eyeR = fem ? 0.0205 : 0.0216;
+  const eyeZ = (fem ? 0.0672 : 0.0664) - eyeR;
   // The lower face: the base of the nose, the line of the mouth, and the lips' depth.
   // The face is long below the eyes, so the eyes sit about halfway down the head:
   // a long nose, the mouth well below it, and a full chin under the lip.
-  const tipZ = (fem ? 0.0885 : 0.0885) + noseLen;
-  const noseY = (fem ? 0.066 : 0.0632) - noseLen * 0.3;
-  const mouthY = fem ? 0.0445 : 0.032;
+  const tipZ = (fem ? 0.0885 : 0.087) + noseLen;
+  const noseY = (fem ? 0.066 : 0.0588) - noseLen * 0.3;
+  const mouthY = fem ? 0.0445 : 0.0302;
   // The bottom of the chin.
-  const cb = fem ? 0.004 : -0.019;
-  const lipZ = 0.0752;
+  const cb = fem ? 0.004 : -0.0128;
+  const lipZ = fem ? 0.0752 : 0.0743;
   // Old (short-faced) heights of the lower face, mapped onto the new long one, so
   // the masses sculpted round the mouth and chin keep their places relative to it.
   const low = (y: number): number => {
@@ -96,10 +96,10 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const chinDrop = chin * 0.7;
   // The skull: an egg seen from the side, and from the front wide through the
   // parietals above the ears, so the crown is a broad dome and not a point.
-  const vault = ellipsoid([0, 0.122, -0.014], [fem ? 0.0566 : 0.0625, fem ? 0.08 : 0.078, 0.0915]);
-  const parietal = ellipsoid([0, 0.147, -0.02], [fem ? 0.06 : 0.0605, fem ? 0.051 : 0.048, 0.079]);
+  const vault = ellipsoid([0, 0.122, -0.014], [fem ? 0.0566 : 0.0685, fem ? 0.08 : 0.078, 0.0915]);
+  const parietal = ellipsoid([0, 0.147, -0.02], [fem ? 0.06 : 0.0675, fem ? 0.051 : 0.048, 0.079]);
   // The forehead stands up from the brow before it turns back over the crown.
-  const forehead = ellipsoid([0, fem ? 0.146 : 0.141, 0.016], [fem ? 0.056 : 0.056, fem ? 0.054 : 0.051, 0.056]);
+  const forehead = ellipsoid([0, fem ? 0.146 : 0.138, fem ? 0.016 : 0.029], [fem ? 0.056 : 0.06, fem ? 0.054 : 0.058, 0.056]);
   const cranium = unionOf([vault, parietal, forehead], 0.02);
   // The face is one column whose section is set at each height, passing smoothly
   // between sections so the jaw line is one curve. Seen from the front the outline is widest at the cheekbones and runs in one
@@ -124,15 +124,15 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
       : [
           // A long, firm lower face: a broad squared chin, straight jaw edges up to a corner level
           // with the lower lip, then flat cheeks running up and out to the cheekbones.
-          { y: cb + 0.006 - chinDrop, rx: 0.039 * jw, front: 0.016, back: 0.016, cz: 0.05 + chin * 0.25, square: 2.4, taper: 0.06 },
-          { y: cb + 0.017 - chinDrop * 0.6, rx: 0.051 * jw, front: 0.032, back: 0.03, cz: 0.037 + chin * 0.2, square: 2.4, taper: 0.1 },
-          { y: mouthY - 0.011, rx: 0.0595 * jw, front: 0.05, back: 0.042, cz: 0.021, square: 2.3, taper: 0.14 },
-          { y: mouthY + 0.006, rx: 0.0645 * jw, front: 0.054, back: 0.046, cz: 0.018, square: 2.25, taper: 0.12 },
-          { y: sy[4], rx: 0.0685, front: 0.047, back: 0.062, cz: 0.021, square: 2.2, taper: 0.08 },
-          { y: 0.08, rx: 0.0715, front: 0.043, back: 0.086, cz: 0.026, square: 2.3 },
-          { y: 0.103, rx: 0.0685, front: 0.047, back: 0.094, cz: 0.021, square: 2.0 },
-          { y: 0.122, rx: 0.0585, front: 0.053, back: 0.096, cz: 0.016, square: 2.1 },
-          { y: 0.132, rx: 0.0585, front: 0.053, back: 0.096, cz: 0.016, square: 2.1 },
+          { y: cb + 0.006 - chinDrop, rx: 0.047 * jw, front: 0.018, back: 0.022, cz: 0.05 + chin * 0.25, square: 2.4, taper: 0.05 },
+          { y: cb + 0.017 - chinDrop * 0.6, rx: 0.0615 * jw, front: 0.033, back: 0.042, cz: 0.036 + chin * 0.2, square: 2.5, taper: 0.08 },
+          { y: mouthY - 0.016, rx: 0.0655 * jw, front: 0.047, back: 0.054, cz: 0.023, square: 2.5, taper: 0.1 },
+          { y: mouthY + 0.006, rx: 0.0675 * jw, front: 0.054, back: 0.058, cz: 0.018, square: 2.35, taper: 0.11 },
+          { y: sy[4], rx: 0.071, front: 0.048, back: 0.068, cz: 0.021, square: 2.2, taper: 0.08 },
+          { y: 0.08, rx: 0.0728, front: 0.044, back: 0.086, cz: 0.026, square: 2.2 },
+          { y: 0.103, rx: 0.0655, front: 0.047, back: 0.094, cz: 0.021, square: 2.05 },
+          { y: 0.122, rx: 0.063, front: 0.053, back: 0.096, cz: 0.016, square: 2.1 },
+          { y: 0.132, rx: 0.063, front: 0.053, back: 0.096, cz: 0.016, square: 2.1 },
         ],
   );
   add(column, 0);
@@ -140,7 +140,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // Cheekbones, and the soft pad of the cheek below and in front of them.
   // A man's cheekbone sits further out and back, at the side of the face, so it widens the
   // face there and leaves the cheek below it a flat plane, never a pad with a shelf under it.
-  pair((s) => ellipsoid([s * (fem ? 0.0335 : 0.056), fem ? 0.083 : 0.088, fem ? 0.046 : 0.032], [(fem ? 0.0165 : 0.016) * cheeks, (fem ? 0.0115 : 0.011) * cheeks, (fem ? 0.015 : 0.014) * cheeks], [0, 0, s * (fem ? -0.2 : -0.3)]), fem ? 0.02 : 0.012);
+  pair((s) => ellipsoid([s * (fem ? 0.0335 : 0.047), fem ? 0.083 : 0.078, fem ? 0.046 : 0.043], [(fem ? 0.0165 : 0.02) * cheeks, (fem ? 0.0115 : 0.026) * cheeks, (fem ? 0.015 : 0.015) * cheeks], [0, 0, s * (fem ? -0.2 : -0.3)]), fem ? 0.02 : 0.02);
   if (fem) pair((s) => ellipsoid([s * 0.029, low(0.077), 0.0505], [0.0135 * cheeks, 0.0135, 0.0125 * cheeks]), 0.022);
   // The apple of the cheek just under the eye, so the lower lid has something to sit on.
   // On a man it is long and low, so the cheek under it runs down flat, with no shelf.
@@ -153,7 +153,7 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // The chin: a rounded mass standing forward of the jaw, small and soft on a
   // feminine face, broad and blunt but still round on a masculine one.
   if (fem) add(ellipsoid([0, low(0.0218) - chinDrop, 0.066 + chin * 0.3], [0.015, 0.0105, 0.0098]), 0.018);
-  else add(ellipsoid([0, cb + 0.014 - chinDrop, 0.0605 + chin * 0.3], [0.028, 0.0135, 0.0105]), 0.016);
+  else add(ellipsoid([0, cb + 0.015 - chinDrop, 0.0645 + chin * 0.3], [0.025, 0.0135, 0.0105]), 0.016);
   // Under the angle of a masculine jaw the thick neck comes up to meet it in a soft
   // fill, so the jaw line is a shadow and not a shelf standing out over the neck.
     // The lower border of a masculine jaw: from the front it is a broad U, rising from
@@ -163,17 +163,20 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const floor = fem
     ? (x: number, z: number): number => cb + 0.0005 - chinDrop + 6.5 * x * x + Math.max(0, 0.046 - z) * 0.32
     : (x: number, z: number): number => {
-        // A broad flat chin, then a straight jaw edge up to a clear angle under the ear.
-        const u = Math.abs(x) - 0.022;
-        return cb + 0.001 - chinDrop + 0.75 * (Math.sqrt(u * u + 0.000016) + u) * 0.5 + Math.max(0, 0.05 - z) * 0.3;
+        // A broad chin whose floor curves up in one U into the jaw edges, which stay wide and run
+        // back nearly level to a clear angle under the ear lobe, then turn up the back of the ramus.
+        const x2 = x * x;
+        const back = -0.002 - z;
+        const ramus = 1.7 * (Math.sqrt(back * back + 0.000009) + back) * 0.5;
+        return cb + 0.001 - chinDrop + 4.0 * x2 + 700 * x2 * x2 + Math.max(0, 0.054 - z) * 0.12 + ramus;
       };
-  sub(region((x, y, z) => (y - floor(x, z)) * 0.8), fem ? 0.01 : 0.012);
+  sub(region((x, y, z) => (y - floor(x, z)) * 0.8), fem ? 0.01 : 0.006);
   // Mouth mound: the curve of the teeth under the lips.
-  add(ellipsoid([0, mouthY + 0.001, 0.0558], [fem ? 0.025 : 0.027, 0.02, 0.0185]), 0.02);
+  add(ellipsoid([0, mouthY + 0.001, fem ? 0.0558 : 0.0548], [fem ? 0.025 : 0.027, 0.02, 0.0185]), 0.02);
   // Beside the mouth the cheek comes round to meet it, so the mouth sits in the face and not on a muzzle.
   if (fem) pair((s) => ellipsoid([s * 0.028, mouthY + 0.0045, 0.05], [0.011, 0.012, 0.012]), 0.014);
   // Brow ridge, and the soft fill of the temple behind it.
-  pair((s) => cone([s * 0.012, eyeY + (fem ? 0.0215 : 0.0172), fem ? 0.0705 : 0.0712], [s * 0.047, eyeY + (fem ? 0.019 : 0.0155), fem ? 0.054 : 0.0565], fem ? 0.0058 : 0.0112, fem ? 0.0046 : 0.009), 0.016);
+  pair((s) => cone([s * 0.012, eyeY + (fem ? 0.0215 : 0.0178), fem ? 0.0705 : 0.0734], [s * 0.047, eyeY + (fem ? 0.019 : 0.016), fem ? 0.054 : 0.0575], fem ? 0.0058 : 0.0112, fem ? 0.0046 : 0.009), 0.016);
   pair((s) => ellipsoid([s * (fem ? 0.044 : 0.055), eyeY + 0.02, 0.03], [0.012, 0.022, 0.02]), 0.02);
 
   const scalp = unionOf([cranium, column], 0.024);
@@ -213,22 +216,25 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // upper lid lying across the top of the iris.
   // An almond, far wider than tall: the upper lid lies across the top of the iris
   // and the lower lid just meets its bottom, so the iris is never a full circle.
-  const openA = (fem ? 0.0196 : 0.0248) * eyeSize;
-  const openB = (fem ? 0.006 : 0.0056) * eyeSize;
-  const openY = eyeY - (fem ? 0.0016 : 0.0012);
+  const openA = (fem ? 0.0196 : 0.025) * eyeSize;
+  const openB = (fem ? 0.006 : 0.0076) * eyeSize;
+  const openY = eyeY - (fem ? 0.0016 : 0.0005);
   // The upper lid arches high; the lower lid is nearly flat.
-  const arcs = fem ? { upOff: openB * 0.55, upR: openB * 1.35, lowOff: openB * 1.7, lowR: openB * 2.4 } : { upOff: openB * 1.3, upR: openB * 2.0, lowOff: openB * 1.7, lowR: openB * 2.4 };
+  const arcs = fem ? { upOff: openB * 0.55, upR: openB * 1.35, lowOff: openB * 1.7, lowR: openB * 2.4 } : { upOff: openB * 0.9, upR: openB * 1.62, lowOff: openB * 1.5, lowR: openB * 2.12 };
   const almond = (s: 1 | -1): Shape => {
     const z = eyeZ + eyeR + 0.001;
-    const upper = ellipsoid([s * eyeX, openY - arcs.upOff, z], [openA * 1.18, arcs.upR, 0.0115], [0, 0, s * tilt]);
-    const lower = ellipsoid([s * eyeX, openY + arcs.lowOff, z], [openA * 1.18, arcs.lowR, 0.0115], [0, 0, s * tilt]);
+    // A man's cut reaches deeper, round the sides of the larger ball, so the white runs out into
+    // the corners and the opening has no sloping skin pocket past it.
+    const dz = fem ? 0.0115 : 0.019;
+    const upper = ellipsoid([s * eyeX, openY - arcs.upOff, z], [openA * 1.18, arcs.upR, dz], [0, 0, s * tilt]);
+    const lower = ellipsoid([s * eyeX, openY + arcs.lowOff, z], [openA * 1.18, arcs.lowR, dz], [0, 0, s * tilt]);
     // The cut stops at a floor just behind the ball and wider than it, so the
     // corners of the opening, past the sides of the ball, are shallow pockets and
     // not deep holes in the head.
     const floor = ellipsoid([s * eyeX, eyeY, eyeZ - eyeR * 0.6], [Math.min(openA * 1.22, eyeR * 1.12), eyeR * 0.98, eyeR], [0, 0, s * tilt]);
     return {
-      min: [s * eyeX - openA * 1.3, openY - openB * 3.5, z - 0.0115],
-      max: [s * eyeX + openA * 1.3, openY + openB * 3.5, z + 0.0115],
+      min: [s * eyeX - openA * 1.3, openY - openB * 3.5, z - dz],
+      max: [s * eyeX + openA * 1.3, openY + openB * 3.5, z + dz],
       dist: (x, y, zz) => Math.max(upper.dist(x, y, zz), lower.dist(x, y, zz), -floor.dist(x, y, zz)),
     };
   };
@@ -282,12 +288,12 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   const nw = 0.75 + 0.25 * noseWide;
   const nm = fem ? 1 : 1.04;
   const root: V3 = [0, eyeY + 0.0065, fem ? 0.0652 : 0.0672];
-  const tipC: V3 = [0, noseY + 0.0044, tipZ - (fem ? 0.0047 : 0.0053)];
-  const tipR = (fem ? 0.0045 : 0.005) * nw;
+  const tipC: V3 = [0, noseY + (fem ? 0.0044 : 0.0038), tipZ - (fem ? 0.0047 : 0.0058)];
+  const tipR = (fem ? 0.0045 : 0.0055) * nw;
   // The bridge is a body as wide as it is deep, its front a line from the root to
   // the top of the tip, so it reads as one form and not a ridge stuck on the face.
   const top: V3 = [0, tipC[1] + tipR * 0.55, tipC[2] + tipR * 0.25];
-  const r0 = (fem ? 0.0036 : 0.0046) * nm, r1 = (fem ? 0.0054 : 0.0068) * nm * nw;
+  const r0 = (fem ? 0.0036 : 0.0041) * nm, r1 = (fem ? 0.0054 : 0.0063) * nm * nw;
   const mid: V3 = [0, root[1] * 0.5 + top[1] * 0.5, (root[2] * 0.5 + top[2] * 0.5) - (fem ? 0.0009 : 0)];
   const rm = r0 * 0.55 + r1 * 0.45;
   add(cone([root[0], root[1], root[2] - r0], [mid[0], mid[1], mid[2] - rm], r0, rm), 0.013);
@@ -297,20 +303,29 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // The tip: a ball, faintly two-lobed.
   // A masculine tip is broader and flatter across, so it reads as a wide soft tip and not a ball.
   // Wider than it is tall or deep, so from the front it is a soft rounded wedge and never a ball.
-  pair((s) => ellipsoid([s * (fem ? 0.0018 : 0.0036) * nw, tipC[1], tipC[2] - (fem ? 0.0004 : 0.0008)], [tipR * (fem ? 0.95 : 0.85), tipR * (fem ? 0.78 : 0.74), tipR * (fem ? 0.8 : 0.76)]), 0.007);
-  add(ellipsoid(tipC, [tipR * (fem ? 1.05 : 0.9), tipR * (fem ? 0.82 : 0.76), tipR * (fem ? 0.86 : 0.78)]), 0.007);
+  if (fem) {
+    pair((s) => ellipsoid([s * 0.0018 * nw, tipC[1], tipC[2] - 0.0004], [tipR * 0.95, tipR * 0.78, tipR * 0.8]), 0.007);
+    add(ellipsoid(tipC, [tipR * 1.05, tipR * 0.82, tipR * 0.86]), 0.007);
+  } else {
+    // A man's tip is a distinct round ball, a little narrower than the span of the wings,
+    // standing forward of them with a faint cleft, so it catches its own small light.
+    pair((s) => ellipsoid([s * 0.0026 * nw, tipC[1] - 0.0004, tipC[2] - 0.0006], [tipR * 0.78, tipR * 0.76, tipR * 0.78]), 0.006);
+    add(sphere([tipC[0], tipC[1], tipC[2] + 0.0004], tipR * 0.96), 0.006);
+  }
   // The wings: a round lobe each side of the tip, set back from it and a little
   // higher than its underside, so from the side the columella shows below them.
-  const wingAt = (s: 1 | -1): V3 => [s * (fem ? 0.0086 : 0.0128) * nw, noseY + 0.0026, tipZ - (fem ? 0.0122 : 0.0136)];
-  const wingR: V3 = fem ? [0.0033, 0.0034, 0.0042] : [0.0043, 0.0037, 0.0044];
-  pair((s) => ellipsoid(wingAt(s), wingR, [0, s * 0.5, 0]), fem ? 0.008 : 0.011);
+  const wingAt = (s: 1 | -1): V3 => [s * (fem ? 0.0086 : 0.0148) * nw, noseY + (fem ? 0.0026 : 0.0018), tipZ - (fem ? 0.0122 : 0.0138)];
+  const wingR: V3 = fem ? [0.0033, 0.0034, 0.0042] : [0.0056, 0.0045, 0.0052];
+  // A man's wing meets the cheek in a tighter blend, so it stands as its own rounded form with a
+  // crease round its back rather than melting into the cheek.
+  pair((s) => ellipsoid(wingAt(s), wingR, [0, s * 0.5, 0]), fem ? 0.008 : 0.0055);
   // The wing meets the cheek in a soft shadow (painted), never a cut crease.
   // The columella: the strip of skin under the tip between the nostrils.
   add(cone([0, tipC[1] - tipR * 0.55, tipC[2] - 0.0015], [0, noseY + 0.0002, tipZ - (fem ? 0.0118 : 0.0128)], 0.0019, 0.0018), 0.003);
   // Nostrils open downward under the tip, between the columella and the wings: a
   // dent in the underside, hidden from the front by the tip and the wings.
   // Shallow, so they hold no deep pocket that would fill with the red of shadowed skin.
-  const nostril = (s: 1 | -1): Shape => ellipsoid([s * (fem ? 0.0051 : 0.0068) * nw, noseY - 0.0002, tipZ - (fem ? 0.0086 : 0.0094)], [fem ? 0.0019 : 0.0022, 0.0009, fem ? 0.0028 : 0.0031], [0.25, s * 0.55, 0]);
+  const nostril = (s: 1 | -1): Shape => ellipsoid([s * (fem ? 0.0051 : 0.0066) * nw, noseY - (fem ? 0.0002 : 0), tipZ - (fem ? 0.0086 : 0.0096)], [fem ? 0.0019 : 0.0029, fem ? 0.0009 : 0.0013, fem ? 0.0028 : 0.0036], [0.25, s * 0.55, 0]);
   sub(nostril(1), 0.0016);
   sub(nostril(-1), 0.0016);
 
@@ -325,11 +340,11 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     dist: (x, y, z) => shape.dist(x, y - rise * lift * x * x * 9, z + curl * x * x),
   });
   // Upper lip: one long body, with the two peaks of the bow over its middle and a small bead under them.
-  const upperLip = wrap(ellipsoid([0, mouthY + (fem ? 0.0031 : 0.0027) * full, lipZ - 0.0028], [0.0182 * mouthWide, (fem ? 0.0041 : 0.0036) * full, fem ? 0.0054 : 0.0048]));
+  const upperLip = wrap(ellipsoid([0, mouthY + (fem ? 0.0031 : 0.0034) * full, lipZ - 0.0028], [0.0182 * mouthWide, (fem ? 0.0041 : 0.0046) * full, fem ? 0.0054 : 0.0052]));
   const bow = (s: 1 | -1): Shape => wrap(ellipsoid([s * 0.0045 * mouthWide, mouthY + 0.0056 * full, lipZ - 0.0014], [0.0062, 0.0033 * full, 0.0037]));
   const tubercle = wrap(ellipsoid([0, mouthY + 0.0019 * full, lipZ - 0.0012], [0.0036, 0.0021 * full, 0.0034]));
   // Lower lip: one fuller pad, tapering into the corners, set a touch behind the upper.
-  const lower = wrap(ellipsoid([0, mouthY - (fem ? 0.0048 : 0.0044) * full, lipZ - 0.0026], [0.0175 * mouthWide, (fem ? 0.006 : 0.0055) * full, fem ? 0.006 : 0.0056]));
+  const lower = wrap(ellipsoid([0, mouthY - (fem ? 0.0048 : 0.0052) * full, lipZ - (fem ? 0.0026 : 0.0039)], [0.0175 * mouthWide, (fem ? 0.006 : 0.0064) * full, fem ? 0.006 : 0.0068]));
   const lipShapes = [upperLip, bow(1), bow(-1), tubercle, lower];
   for (const shape of lipShapes) add(shape, 0.0024);
   // The line between the lips: one thin cut along the same arch, so it is a clean curve.
@@ -351,8 +366,8 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
   // Ears.
   // Ears span the brow to the base of the nose: a shell with a rolled rim, a
   // hollow bowl, and a soft lobe.
-  const earX = fem ? 0.0585 : 0.0735;
-  const earRot: (s: 1 | -1) => V3 = (s) => [0, s * (fem ? 0.2 : 0.17), -s * 0.12];
+  const earX = fem ? 0.0585 : 0.0782;
+  const earRot: (s: 1 | -1) => V3 = (s) => [0, s * (fem ? 0.2 : 0.38), -s * 0.12];
   pair((s) => ellipsoid([s * earX, 0.093, -0.008], [0.0058, 0.0285 * ears, 0.0168 * ears], earRot(s)), 0.006);
   pair((s) => ellipsoid([s * (earX + 0.0004), 0.071 - 0.004 * ears, -0.003], [0.0034, 0.0085 * ears, 0.0078 * ears], earRot(s)), 0.005);
   pair((s) => ellipsoid([s * (earX + 0.0052), 0.095, -0.0055], [0.004, 0.0205 * ears, 0.0112 * ears], earRot(s)), 0.003, "sub");
@@ -376,9 +391,9 @@ export function planHead(look: Appearance, neck: { from: V3; to: V3; r0: number;
     jawFloor: floor,
     feminine: fem,
     browPath: {
-      inner: [eyeX - (fem ? 0.0195 : 0.0198), eyeY + (fem ? 0.0182 : 0.0104), 0],
-      peak: [eyeX + (fem ? 0.0045 : 0.002), eyeY + (fem ? 0.0238 : 0.013) + arch * 0.7, 0],
-      tail: [eyeX + (fem ? 0.0225 : 0.0215), eyeY + (fem ? 0.0172 : 0.0108) + arch * 0.3, 0],
+      inner: [eyeX - (fem ? 0.0195 : 0.0198), eyeY + (fem ? 0.0182 : 0.0118), 0],
+      peak: [eyeX + (fem ? 0.0045 : 0.002), eyeY + (fem ? 0.0238 : 0.0145) + arch * 0.7, 0],
+      tail: [eyeX + (fem ? 0.0225 : 0.0215), eyeY + (fem ? 0.0172 : 0.0122) + arch * 0.3, 0],
       radius: (fem ? 0.0026 : 0.0038) * brow,
     },
   };
@@ -404,11 +419,33 @@ export function paintHead(plan: HeadPlan, palette: HeadPalette, x: number, y: nu
   out.b = palette.skin.b;
   // Ears are thin, and blood shows through them.
   const ax = Math.abs(x);
-  const ear = Math.min(1, Math.max(0, (ax - (plan.feminine ? 0.061 : 0.0695)) / 0.008)) * Math.min(1, Math.max(0, 1 - Math.abs(y - 0.09) / 0.04)) * Math.min(1, Math.max(0, 1 - Math.abs(z + 0.006) / 0.03));
+  const ear = Math.min(1, Math.max(0, (ax - (plan.feminine ? 0.061 : 0.0725)) / 0.008)) * Math.min(1, Math.max(0, 1 - Math.abs(y - 0.09) / 0.04)) * Math.min(1, Math.max(0, 1 - Math.abs(z + 0.006) / 0.03));
   if (ear > 0) {
     out.r *= 1 + 0.04 * ear;
     out.g *= 1 - 0.06 * ear;
     out.b *= 1 - 0.06 * ear;
+  }
+  // A man's face turns from the light only near its outline, in a narrow warm shade from
+  // temple to jaw, so the cheek stays a broad lit plane and the head reads round, not as a slab.
+  if (!plan.feminine && z > -0.02 && y > -0.02 && y < 0.14) {
+    const t = Math.min(1, Math.max(0, (ax - 0.05) / 0.03));
+    const s = t * t * (3 - 2 * t) * Math.min(1, Math.max(0, (0.135 - y) / 0.02));
+    out.r *= 1 - 0.04 * s;
+    out.g *= 1 - 0.08 * s;
+    out.b *= 1 - 0.1 * s;
+    // The jaw line: a lit band along the top of its edge, on the side of the face, with the
+    // under-jaw below it in shade (build.ts, underJaw), so the jaw reads as a clean corner.
+    const h = y - plan.jawFloor(x, z);
+    const side = Math.min(1, Math.max(0, (ax - 0.024) / 0.02));
+    const band = Math.exp(-(((h - 0.0055) / 0.0035) ** 2)) * side;
+    out.r *= 1 + 0.07 * band;
+    out.g *= 1 + 0.08 * band;
+    out.b *= 1 + 0.09 * band;
+    // Just under the corner, before the neck's own shade, the turn of the jaw is dark.
+    const under = Math.exp(-(((h + 0.0015) / 0.0025) ** 2)) * Math.min(1, Math.max(0, (ax - 0.012) / 0.02));
+    out.r *= 1 - 0.07 * under;
+    out.g *= 1 - 0.1 * under;
+    out.b *= 1 - 0.1 * under;
   }
   const p = plan.paint;
   // The shallow pockets at the corners of the eye, past the ball: a little pinker and darker than the lid.
@@ -416,9 +453,14 @@ export function paintHead(plan: HeadPlan, palette: HeadPalette, x: number, y: nu
     const inside = Math.min(p.almondL.dist(x, y, z), p.almondR.dist(x, y, z));
     if (inside < 0.0012) {
       const t = Math.min(1, (0.0012 - inside) / 0.001);
-      out.r *= 1 - 0.06 * t;
-      out.g *= 1 - 0.16 * t;
-      out.b *= 1 - 0.14 * t;
+      // Under the upper lid the wall of the opening is in the lid's own shadow, a deep warm
+      // brown, so it reads as the lash line's underside and never as a pale rim over the ball.
+      const o = plan.opening;
+      const lx = Math.abs(x) - plan.eye.x;
+      const under = plan.feminine ? 0 : Math.min(1, Math.max(0, (y - o.y - lx * Math.sin(plan.eye.tilt)) / 0.0015)) * t;
+      out.r *= (1 - 0.06 * t) * (1 - 0.6 * under);
+      out.g *= (1 - 0.16 * t) * (1 - 0.66 * under);
+      out.b *= (1 - 0.14 * t) * (1 - 0.66 * under);
     }
   }
   // The nostrils: dark inside, deepening into the opening.

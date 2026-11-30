@@ -134,20 +134,25 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     [-0.048, Math.min(fem ? 0.146 : m > 0 ? 0.143 : 0.15, top - 0.006)],
     [-0.038, fem ? 0.131 : m > 0 ? 0.12 : 0.136],
     // (A short cut's sideburn comes a little forward and down, so it shows from the front too.)
-    [-0.03, fem ? 0.117 : m > 0 ? 0.094 : 0.112],
+    [-0.03, fem ? 0.117 : m > 0 ? 0.104 : 0.112],
     // The sideburn, in front of the ear (a man's a little longer and broader, so it reads from the front).
-    [-0.024, fem ? 0.104 : 0.084],
-    [-0.012, fem ? 0.102 : 0.08],
-    [-0.005, fem ? 0.111 : 0.106],
+    // (A short cut's is short: it ends about the top of the tragus.)
+    [-0.024, fem ? 0.104 : m > 0 ? 0.095 : 0.084],
+    [-0.012, fem ? 0.102 : m > 0 ? 0.093 : 0.08],
+    [-0.005, fem ? 0.111 : m > 0 ? 0.11 : 0.106],
     // Up and over the ear.
-    [0.0, 0.123],
-    [0.012, 0.13],
-    [0.026, 0.126],
+    // (A man's short cut wraps tight round the top and back of the ear, close behind it, then
+    // runs down the occiput to a low nape well below the ear.)
+    [0.0, m > 0 ? 0.122 : 0.123],
+    [0.01, m > 0 ? 0.125 : 0.13],
+    [0.019, m > 0 ? 0.104 : 0.128],
+    [0.026, m > 0 ? 0.066 : 0.126],
     // Down behind it to the nape.
-    [0.04, 0.106],
-    [0.06, 0.08],
-    [0.08, 0.065],
-    [0.12, 0.058],
+    [0.034, m > 0 ? 0.032 : 0.116],
+    [0.045, m > 0 ? 0.01 : 0.1],
+    [0.06, m > 0 ? -0.004 : 0.08],
+    [0.08, m > 0 ? -0.011 : 0.065],
+    [0.12, m > 0 ? -0.014 : 0.058],
   ]);
   return (x, y, z) => {
     const ax = Math.abs(x);
@@ -161,7 +166,12 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     // (Joined in a soft round, so where the front line turns down over the temple there is no notched corner.)
     const k = 0.007;
     const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (dFront - dSide)) / k));
-    return dSide + (dFront - dSide) * h + k * h * (1 - h);
+    const d = dSide + (dFront - dSide) * h + k * h * (1 - h);
+    // A short cut fades out at the sideburns and the nape: low on the head its edge is a long,
+    // soft thinning of short hairs into the skin, not a line.
+    if (!short || style === "buzz") return d;
+    const fade = Math.min(1, Math.max(0, (0.13 - y) / 0.05));
+    return d * (1 - 0.6 * fade * fade * (3 - 2 * fade));
   };
 }
 
@@ -176,9 +186,15 @@ export function hairBulk(style: HairStyle): (inside: number, y?: number) => numb
   if (full === 0) return () => 0;
   return (d, y = 1) => {
     const t = Math.min(1, Math.max(0, (d - 0.004) / 0.032));
-    // Full on top; over the temples and sides the cut is tight to the head.
+    // Full on top; over the temples and sides the cut is tight to the head, and it tapers
+    // right down to the skin toward the nape and the sideburns, a fade, never a ledge.
     const h = Math.min(1, Math.max(0, (y - 0.15) / 0.05));
-    return full * t * t * (3 - 2 * t) * (0.2 + 0.8 * h * h * (3 - 2 * h));
+    const low = Math.min(1, Math.max(0, (d - 0.002) / 0.016));
+    const sides = 0.12 * low * low * (3 - 2 * low);
+    // Low on the head, behind and below the ears, the body sinks gently into the skin, so the
+    // cut there is the short hair painted on the scalp: a fade, with no edge to the body at all.
+    const fall = Math.min(1, Math.max(0, (0.15 - y) / 0.048));
+    return full * (t * t * (3 - 2 * t) * 0.88 * h * h * (3 - 2 * h) + sides) - 0.0018 * (1 - low) - 0.0062 * fall * fall * (3 - 2 * fall);
   };
 }
 
@@ -210,7 +226,10 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   const closeCut = style === "crop" || style === "sidepart";
   const shell: Shape = closeCut ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + 0.02 * Math.min(1, Math.max(0, (0.18 - y) / 0.045)) } : dome;
   const under = style === "buzz" ? inflate(head.scalp, -0.0015) : inflate(unionOf([head.scalp, shell]), thick);
-  add(style === "buzz" ? under : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z), y) }, 0);
+  // (A side part is a fine groove down to the scalp, from the front of the head back toward the crown.)
+  const groove = (x: number, y: number, z: number): number =>
+    style !== "sidepart" ? 0 : 0.009 * Math.max(0, 1 - Math.abs(x - part) / 0.0042) ** 2 * Math.min(1, Math.max(0, (y - 0.165) / 0.02)) * Math.min(1, Math.max(0, (z + 0.05) / 0.03));
+  add(style === "buzz" ? under : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z), y) + groove(x, y, z) }, 0);
   // (Under a short cut the body comes out close to the line, so only a narrow soft band of painted hair shows beyond it.)
   const inset = curly ? 0.012 : style === "buzz" ? 0.007 : closeCut ? 0.0085 : 0.009;
   cut(region((x, y, z) => line(x, y, z) - inset), 0.004);

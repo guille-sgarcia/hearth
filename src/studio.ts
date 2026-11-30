@@ -58,7 +58,7 @@ const next = () => {
 const hairPick = query.get("hair");
 const looks: Appearance[] = [
   makeAppearance({ eye: "#5d7a3c", hair: "long", hairColor: "#b5522a", topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#e8e4dc", belt: "pink", necklace: "pendant", freckles: 0.8 }),
-  makeAppearance({ eye: "#4f7fae", hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3, earrings: "hoops", print: "heart", topAccent: "#c9416b" }),
+  makeAppearance({ eye: "#4f7fae", hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3, lips: 0.3, mouthWidth: 0.37, earrings: "hoops", print: "heart", topAccent: "#c9416b" }),
   makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0", necklace: "pearls", earrings: "studs" }),
   makeAppearance({ eye: "#4a2c17", skin: "#6f432b", weight: 0.3, hair: "curls", hairColor: "#17120f", topStyle: "sweater", top: "#e86a9a", bottomStyle: "skirt", bottom: "#b0623a", shoeStyle: "flats", shoes: "#1f1d22", necklace: "chain", earrings: "hoops" }),
   makeAppearance({ frame: "masculine", skin: "#cf9468", hair: "crop", topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", bottomStyle: "trousers", bottom: "#3a3a40", shoeStyle: "sneakers", shoes: "#c8202c", belt: "brown", lipTint: 0.05, liner: 0.05, blush: 0.05 }),
@@ -92,6 +92,21 @@ chosen.forEach((look, i) => {
       lid.visible = true;
       lid.rotation.x = 1.02;
     }
+  // ?hide=body,hair,... hides meshes by name (face = the head's skin); ?debug=normals|flat shows
+  // normals, or plain grey shading, in place of each skin material, to find seams.
+  const hide = (query.get("hide") ?? "").split(",").filter(Boolean);
+  const debug = query.get("debug");
+  figure.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const name = mesh.name || (mesh.geometry.getAttribute("faceUv") ? "face" : "");
+    if (hide.includes(name)) mesh.visible = false;
+    if (debug && (name === "face" || name === "body")) {
+      const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+      mesh.material = debug === "normals" ? new THREE.MeshNormalMaterial() : new THREE.MeshStandardMaterial({ color: "#b0b0b0", roughness: 0.8 });
+      void skinned;
+    }
+  });
   figure.group.position.x = (i - (chosen.length - 1) / 2) * 0.85;
   scene.add(figure.group);
   ((window as unknown as { __figures: unknown[] }).__figures ??= []).push(figure);
