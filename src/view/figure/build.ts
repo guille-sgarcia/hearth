@@ -207,7 +207,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
     // The lash edge sits where the shut lid meets the lower lid, so the closed eye is a dark curved line.
     const lash = front && up < 0.68;
     const near = Math.max(0, 1 - (up - 0.68) / 0.3);
-    lidTones.set(lash ? [0.02, 0.014, 0.012] : [skin.r * (0.8 - 0.14 * near), skin.g * (0.68 - 0.16 * near), skin.b * (0.66 - 0.16 * near)], i * 3);
+    lidTones.set(lash ? [0.02, 0.014, 0.012] : [skin.r * (0.76 - 0.12 * near), skin.g * (0.64 - 0.14 * near), skin.b * (0.62 - 0.14 * near)], i * 3);
   }
   lidGeometry.setAttribute("color", new THREE.BufferAttribute(lidTones, 3));
   const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.5 }));
@@ -309,7 +309,7 @@ export function lidLine(head: HeadPlan, field: Field): (lx: number) => number {
 }
 
 function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -1, lidY: (lx: number) => number, owned: Disposable[]): THREE.Mesh | null {
-  const drawn = paintLashes(side === 1 ? 17 : 29, head.feminine ? 1 : 0.4);
+  const drawn = paintLashes(side === 1 ? 17 : 29, head.feminine ? 1.25 : 0.45, !head.feminine);
   if (!drawn) return null;
   const { x: ex, y: ey, z: ez } = head.eye;
   const o = head.opening;
@@ -318,7 +318,7 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     return ez - 0.01;
   };
   const fem = head.feminine;
-  const length = fem ? 0.0034 + 0.0012 * look.liner : 0.0011;
+  const length = fem ? 0.0021 + 0.0008 * look.liner : 0.0008;
   const steps = 32;
   const rows = 4;
   const positions: number[] = [];
@@ -796,6 +796,9 @@ export function buildFigure(look: Appearance): Figure {
     // Under the nose the skin faces down, but the nostrils painted there must still show from the front.
     const px = Math.abs(headSurface.positions[i * 3]), py = headSurface.positions[i * 3 + 1];
     if (px < 0.017 && py > headPlan.nose.y - 0.005 && py < headPlan.nose.y + 0.004 && z > 0.07) turned = Math.max(turned, 0.9);
+    // The walls of the line between the lips face up and down, but they carry the
+    // painted mouth line, so it reads dark from the front and not as a pale seam.
+    if (px < headPlan.mouth.half * 1.1 && Math.abs(py - headPlan.mouth.y) < 0.0032 && z > headPlan.mouth.z - 0.008) turned = Math.max(turned, 0.95);
     let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned);
     // The walls of the eye opening, behind the lids, take none of the paint: a lash
     // line painted from the front would land on them too and show as a second line.
@@ -806,7 +809,12 @@ export function buildFigure(look: Appearance): Figure {
       // and the socket round the eye keep their paint and show no edge.
       const x0 = headSurface.positions[i * 3], y0 = headSurface.positions[i * 3 + 1];
       const cut = Math.min(headPlan.paint.almondL.dist(x0, y0, z), headPlan.paint.almondR.dist(x0, y0, z));
-      const within = Math.min(1, Math.max(0, (0.0008 - cut) / 0.001));
+      // Only below the upper lid's edge: the fold above it always keeps its paint.
+      const o = headPlan.opening;
+      const lx = Math.abs(dx) < o.a * 1.18 ? dx : Math.sign(dx) * o.a * 1.18;
+      const lidTop = o.y + lx * Math.sin(headPlan.eye.tilt) - o.upOff + o.upR * Math.sqrt(Math.max(0, 1 - (lx / (o.a * 1.18)) ** 2));
+      const below = Math.min(1, Math.max(0, (lidTop + 0.0012 - y0) / 0.0008));
+      const within = Math.min(1, Math.max(0, (0.0008 - cut) / 0.001)) * below;
       if (within > 0) {
         const lidR = er + 0.0016;
         const lidZ = ez + Math.sqrt(Math.max(0, lidR * lidR - dx * dx - dy * dy));
