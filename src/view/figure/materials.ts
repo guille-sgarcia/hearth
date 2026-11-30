@@ -202,17 +202,19 @@ const LOCK_GLSL = `
     // Many hair-fine strands combed along the lock: thin, closely spaced dark lines and a
     // few brighter single hairs, each of its own weight. They meander slowly across as they
     // go, all together, so they follow the flow of the clump and never line up into ribbing.
-    float wander = hearthNoise(vec3(across * 260.0 + lockSeed * 37.0, along * 7.0, lockSeed * 5.0)) * 1.8
-      + hearthNoise(vec3(across * 90.0 + lockSeed * 11.0, along * 2.5, lockSeed * 9.0)) * 2.5;
+    // (Only a little: hair runs straight and parallel along its clump; strands that wander far read as woodgrain.)
+    float wander = hearthNoise(vec3(across * 260.0 + lockSeed * 37.0, along * 4.0, lockSeed * 5.0)) * 0.5
+      + hearthNoise(vec3(across * 90.0 + lockSeed * 11.0, along * 1.5, lockSeed * 9.0)) * 0.9;
     // Strands of uneven spacing: the spacing itself wanders across the lock, so the lines
     // bunch and spread instead of running as an even ruled field.
-    float pitch = mix(0.0008, 0.00072, uHairLong);
+    // (Fine: about a pixel or two apart seen close, so the hair is drawn in single strands, not brush streaks.)
+    float pitch = mix(0.0006, 0.00055, uHairLong);
     float bunch = hearthNoise(vec3(across * 150.0 + lockSeed * 23.0, along * 1.6, lockSeed * 29.0));
-    float strandAt = across / pitch + wander + bunch * 3.0;
+    float strandAt = across / pitch + wander + bunch * 1.5;
     float strandId = floor(strandAt);
     float strandF = fract(strandAt);
     // (Faded out only where a strand would be finer than a couple of pixels, so it never shimmers.)
-    float lineNear = 1.0 - smoothstep(0.28, 0.58, fwidth(strandAt));
+    float lineNear = 1.0 - smoothstep(0.3, 0.6, fwidth(strandAt));
     float weight = hearthNoise(vec3(strandId * 1.7 + lockSeed * 31.0, along * 3.0, lockSeed * 17.0));
     // Crisp hair-fine lines: a thin dark groove and, beside it on some strands, a thin bright hair.
     float darkLine = smoothstep(mix(0.22, 0.2, uHairLong), 0.04, abs(strandF - 0.5)) * smoothstep(0.25, 0.6, weight);
@@ -232,12 +234,13 @@ const LOCK_GLSL = `
     // Light hair shows its strands and the shadows between its locks more, or it reads as one flat pale.
     float lockFair = smoothstep(0.2, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
     // Sub-locks: a few broad lighter and darker bands across each clump, the way hair gathers.
-    float sub = (bunch - 0.5) * mix(0.0, 0.22, uHairLong);
-    diffuseColor.rgb *= 0.9 + sub + (0.08 + 0.06 * lockFair) * (clump - 0.5) + (0.46 + 0.16 * lockFair) * (lines - 0.5);
+    // (Long and straight along the clump, and clear: light and dark bands of hair, as in a groomed lock.)
+    float sub = (bunch - 0.5) * mix(0.0, 0.2, uHairLong);
+    diffuseColor.rgb *= 0.9 + sub + (0.07 + 0.05 * lockFair) * (clump - 0.5) + (mix(0.62, 0.86, uHairLong) + 0.16 * lockFair) * (lines - 0.5);
     // Each clump is lit as a rounded tube: a lighter band down its middle, deeper toward its
     // sides where it tucks under the next one, so the big forms read first and the strands second.
     float tube = 1.0 - edge * edge;
-    diffuseColor.rgb *= mix(1.0, mix(mix(0.95, 0.74, uHairLong), mix(1.02, 1.1, uHairLong), tube) - (mix(0.04, 0.16, uHairLong) + 0.06 * lockFair) * smoothstep(0.7, 1.0, edge), 1.0 - coiled);
+    diffuseColor.rgb *= mix(1.0, mix(mix(0.95, 0.85, uHairLong), mix(1.02, 1.06, uHairLong), tube) - (mix(0.04, 0.09, uHairLong) + 0.05 * lockFair) * smoothstep(0.7, 1.0, edge), 1.0 - coiled);
     diffuseColor.rgb *= mix(0.88, 1.0, smoothstep(-0.9, 0.4, outside));
     // Roots are darker; ends catch a little more light.
     // (Only on hanging hair: on a short cut every tuft's root lies beside another's end, and
@@ -299,7 +302,8 @@ const LOCK_LIGHT = `
     // (Never a grey or silver sheen: even on dark hair it carries some of the hair's own hue.)
     vec3 hairHue = diffuseColor.rgb / max(0.0001, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
     // (Dark hair's sheen is a soft warm-neutral grey, one band, never blue.)
-    vec3 hairTint = mix(mix(vec3(0.3, 0.285, 0.27), hairHue * 0.4, 0.3), diffuseColor.rgb * 2.4, 0.7 * hairFair);
+    // (Warm, tinted with the hair's own hue, and softer on dark hair, so it never reads as a dusty grey streak.)
+    vec3 hairTint = mix(mix(vec3(0.3, 0.285, 0.27), hairHue * 0.4, 0.6) * mix(0.68, 1.0, hairFair), diffuseColor.rgb * 2.4, 0.7 * hairFair);
     // (A short cut is one close, smooth dome: on dark hair a full sheen over it reads as grey hair.)
     hairTint *= mix(0.55 + 0.45 * hairFair, 1.0, uHairLong);
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {

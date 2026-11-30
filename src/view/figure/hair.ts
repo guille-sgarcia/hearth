@@ -132,12 +132,13 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     [-0.06, top - 0.01],
     // (A man's short cut comes down tight over the temple to the top of the ear, so its sides show from the front.)
     [-0.048, Math.min(fem ? 0.146 : m > 0 ? 0.143 : 0.15, top - 0.006)],
-    [-0.038, fem ? 0.131 : m > 0 ? 0.126 : 0.136],
-    [-0.03, fem ? 0.117 : m > 0 ? 0.106 : 0.112],
-    // The sideburn, in front of the ear.
-    [-0.024, fem ? 0.104 : 0.09],
-    [-0.014, fem ? 0.102 : 0.086],
-    [-0.007, 0.111],
+    [-0.038, fem ? 0.131 : m > 0 ? 0.12 : 0.136],
+    // (A short cut's sideburn comes a little forward and down, so it shows from the front too.)
+    [-0.03, fem ? 0.117 : m > 0 ? 0.094 : 0.112],
+    // The sideburn, in front of the ear (a man's a little longer and broader, so it reads from the front).
+    [-0.024, fem ? 0.104 : 0.084],
+    [-0.012, fem ? 0.102 : 0.08],
+    [-0.005, fem ? 0.111 : 0.106],
     // Up and over the ear.
     [0.0, 0.123],
     [0.012, 0.13],
@@ -157,7 +158,10 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     // (Only at the front: behind, the side line runs right round the nape.)
     const lift = 2 * Math.max(0, 0.05 - ax) * Math.min(1, Math.max(0, z / 0.03));
     const dSide = (y - sy - lift) / Math.sqrt(1 + ss * ss);
-    return Math.max(dFront, dSide);
+    // (Joined in a soft round, so where the front line turns down over the temple there is no notched corner.)
+    const k = 0.007;
+    const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (dFront - dSide)) / k));
+    return dSide + (dFront - dSide) * h + k * h * (1 - h);
   };
 }
 
@@ -173,7 +177,7 @@ export function hairBulk(style: HairStyle): (inside: number, y?: number) => numb
   return (d, y = 1) => {
     const t = Math.min(1, Math.max(0, (d - 0.004) / 0.032));
     // Full on top; over the temples and sides the cut is tight to the head.
-    const h = Math.min(1, Math.max(0, (y - 0.135) / 0.04));
+    const h = Math.min(1, Math.max(0, (y - 0.15) / 0.05));
     return full * t * t * (3 - 2 * t) * (0.2 + 0.8 * h * h * (3 - 2 * h));
   };
 }
@@ -204,11 +208,11 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   // (A short cut lies on the skull itself over the temples and sides, as the tufts do: see locks.ts.)
   const dome = crownShell(head);
   const closeCut = style === "crop" || style === "sidepart";
-  const shell: Shape = closeCut ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + 0.012 * Math.min(1, Math.max(0, (0.175 - y) / 0.045)) } : dome;
+  const shell: Shape = closeCut ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + 0.02 * Math.min(1, Math.max(0, (0.18 - y) / 0.045)) } : dome;
   const under = style === "buzz" ? inflate(head.scalp, -0.0015) : inflate(unionOf([head.scalp, shell]), thick);
   add(style === "buzz" ? under : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z), y) }, 0);
   // (Under a short cut the body comes out close to the line, so only a narrow soft band of painted hair shows beyond it.)
-  const inset = curly ? 0.012 : style === "buzz" ? 0.007 : closeCut ? 0.0055 : 0.009;
+  const inset = curly ? 0.012 : style === "buzz" ? 0.007 : closeCut ? 0.0085 : 0.009;
   cut(region((x, y, z) => line(x, y, z) - inset), 0.004);
   if (style === "pony") low = -0.1;
   if (style === "long" || style === "waves") low = -0.25;

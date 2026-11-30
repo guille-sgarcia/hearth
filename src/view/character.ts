@@ -40,8 +40,8 @@ const LOOK_KEYS = Object.keys({
   bottomStyle: 0, bottom: 0, shoeStyle: 0, shoes: 0,
 } satisfies Record<keyof Appearance, 0>) as (keyof Appearance)[];
 
-/** The lips are sculpted a little apart; this much of the jaw move brings them together. */
-export const REST_JAW = -0.3;
+/** The lips are sculpted meeting; at rest the jaw only settles them a touch firmer together. */
+export const REST_JAW = -0.1;
 
 /** Arms are sculpted held out from the sides; this turn lets them hang. */
 const ARM_DOWN = 0.47;
