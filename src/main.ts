@@ -71,6 +71,18 @@ async function bootGame(): Promise<void> {
     onChange: () => {
       view.editing = build.active();
     },
+    onGlance: (state) => {
+      view.editing = true;
+      view.editStory = state.story;
+      view.wallCut = state.walls;
+      if (state.camera === "down") {
+        view.camera.pitch = 1.15;
+        view.camera.targetDistance = 16;
+      } else {
+        view.camera.pitch = 0.72;
+        view.camera.targetDistance = 11;
+      }
+    },
   });
   hud.root.append(build.root);
   window.addEventListener("keydown", (event) => {
@@ -91,8 +103,10 @@ async function bootGame(): Promise<void> {
   if (new URLSearchParams(location.search).has("build")) {
     build.toggle();
     view.editing = build.active();
-    view.camera.pitch = 0.9;
-    view.camera.targetDistance = 14;
+    view.wallCut = "cut";
+    view.editStory = 0;
+    view.camera.pitch = 1.05;
+    view.camera.targetDistance = 15;
   }
 
   let dragging = false;
