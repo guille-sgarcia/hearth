@@ -108,7 +108,7 @@ function makeBones(plan: BodyPlan): THREE.Bone[] {
   return bones;
 }
 
-function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Color, owned: Disposable[]): { eye: THREE.Group; ball: THREE.Group; lid: THREE.Mesh } {
+function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Color, owned: Disposable[], lidEdge?: (lx: number) => number, field?: Field): { eye: THREE.Group; ball: THREE.Group; lid: THREE.Mesh } {
   const r = head.eye.radius;
   const eye = new THREE.Group();
   eye.position.set(side * head.eye.x, head.eye.y, head.eye.z);
@@ -118,7 +118,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   const ball = new THREE.Group();
   eye.add(ball);
   // A large iris: it fills most of the opening's height, under the lid.
-  const reach = head.feminine ? 0.39 : 0.42;
+  const reach = head.feminine ? 0.39 : 0.365;
   // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
@@ -170,15 +170,27 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
 
   // The upper lid's shadow lies across the top of the ball and the iris, and the
   // corners sit in shade. It stays with the lids, not the turning ball.
-  const shadowGeometry = new THREE.SphereGeometry(r * 1.045, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  // Fine enough on a man's eye for the band under the lid to keep its edge.
+  const shadowGeometry = new THREE.SphereGeometry(r * 1.045, head.feminine ? 40 : 64, head.feminine ? 20 : 72, 0, Math.PI * 2, 0, Math.PI * 0.62);
   shadowGeometry.rotateX(Math.PI / 2);
   {
     const shadeAt = shadowGeometry.getAttribute("position");
     const shades = new Float32Array(shadeAt.count * 4);
     for (let i = 0; i < shadeAt.count; i++) {
-      const up = shadeAt.getY(i) / r, side = Math.abs(shadeAt.getX(i)) / r;
+      const up = shadeAt.getY(i) / r, out = Math.abs(shadeAt.getX(i)) / r;
       const fromLid = Math.min(1, Math.max(0, (up + 0.02) / 0.42));
-      const alpha = Math.min(0.8, fromLid * fromLid * 0.55 + Math.max(0, side - 0.6) * 0.5);
+      let alpha = Math.min(0.8, fromLid * fromLid * 0.55 + Math.max(0, out - 0.6) * 0.5);
+      if (!head.feminine) {
+        // A man's upper lid casts a firm band of shade across the top of the ball and the iris,
+        // just under its edge, so the lash line reads as one soft dark line with depth under it.
+        // The lid's edge as sculpted (lidLine), outward from the eye's centre.
+        const o = head.opening;
+        const lx = side * shadeAt.getX(i);
+        const lidTop = lidEdge ? lidEdge(lx) - head.eye.y : o.y - head.eye.y + lx * Math.sin(head.eye.tilt) - o.upOff + o.upR * Math.sqrt(Math.max(0, 1 - (lx / (o.a * 1.18)) ** 2)) - 0.003;
+        const below = lidTop - shadeAt.getY(i);
+        const band = 1 - Math.min(1, Math.max(0, (below - 0.0028) / 0.0018));
+        alpha = Math.max(alpha, 0.7 * band);
+      }
       shades.set([0.16, 0.1, 0.09, alpha], i * 4);
     }
     shadowGeometry.setAttribute("color", new THREE.BufferAttribute(shades, 4));
@@ -189,8 +201,8 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   eye.add(shadow);
 
   const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8 });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 10, 8), glintMaterial);
-  glint.position.set(-r * 0.2, r * 0.1, r * 1.0);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * (head.feminine ? 0.075 : 0.055), 10, 8), glintMaterial);
+  glint.position.set(-r * (head.feminine ? 0.2 : 0.12), r * (head.feminine ? 0.1 : 0.12), r * 1.0);
   glint.scale.set(1.2, 0.95, 0.5);
   // One catch-light; it stays put as the eye turns, being a reflection, not part of the iris.
   glint.renderOrder = 2;
@@ -202,8 +214,10 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // Over the lid skin's own stand-off from the ball (LID), so shut it meets the sculpted lids round it.
   // It stands clear of the skin of the open lid (the ball, LID, and the soft melt of the lid into
   // the socket), so shut it covers the lid's rim and the liner painted there, with no dark crescent above it.
-  const lidR = r + LID + 0.0034;
-  const lidGeometry = new THREE.SphereGeometry(lidR, 32, 28, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  // A man's larger opening sits in fuller skin, so his shut lid stands further out to cover its rim.
+  const lidR = r + LID + (head.feminine ? 0.0034 : 0.0045);
+  const lidCols = head.feminine ? 32 : 96, lidRows = head.feminine ? 28 : 72;
+  const lidGeometry = new THREE.SphereGeometry(lidR, lidCols, lidRows, 0, Math.PI * 2, 0, Math.PI * 0.5);
   // Wide enough to close the whole almond, out into its corners.
   lidGeometry.scale(Math.min(1.0, Math.max(0.94, (head.opening.a * 0.98) / lidR)), 1, 0.94);
   // The closed lid carries the lash line along its edge.
@@ -223,13 +237,120 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
     const o = head.opening;
     const lowEdge = o.y - head.eye.y + o.lowOff - o.lowR * Math.sqrt(Math.max(0, 1 - (lidAt.getX(i) / (o.a * 1.18)) ** 2));
     const over = shutY - lowEdge;
-    const lash = front && over > -0.0014 && over < (head.feminine ? 0.0012 : 0.0007) && wide < 0.95;
+    const lash = front && over > (head.feminine ? -0.0014 : -0.0009) && over < (head.feminine ? 0.0012 : 0.0004) && wide < 0.95;
     const near = Math.max(0, 1 - (over - 0.0011) / 0.003);
     const tuck = over < -0.0008 ? 0.85 : 1;
     // The skin of the lid is the face's own, a shade warmer, darkening only just above the lashes.
-    lidTones.set(lash ? [0.05, 0.032, 0.026] : [skin.r * (0.8 - 0.12 * near) * tuck, skin.g * (0.68 - 0.13 * near) * tuck, skin.b * (0.65 - 0.13 * near) * tuck], i * 3);
+    // A man's shut lid is closer to the face's own tone, so it never reads as a patch laid over the eye.
+    const tone = head.feminine ? [0.8, 0.68, 0.65] : [0.95, 0.84, 0.82];
+    // On a man the top of the shut lid, under the brow, turns into a soft warm crease shadow.
+    const crease = head.feminine ? 0 : Math.min(1, Math.max(0, (over - 0.006) / 0.005)) * 0.16;
+    lidTones.set(
+      lash ? (head.feminine ? [0.05, 0.032, 0.026] : [0.07, 0.045, 0.034]) : [skin.r * (tone[0] - 0.12 * near - crease) * tuck, skin.g * (tone[1] - 0.13 * near - crease * 1.2) * tuck, skin.b * (tone[2] - 0.13 * near - crease * 1.2) * tuck],
+      i * 3,
+    );
   }
   lidGeometry.setAttribute("color", new THREE.BufferAttribute(lidTones, 3));
+  if (field && !head.feminine) {
+    // A man's shut lid is laid on the sculpt: seen along each line out from the eye's centre in the
+    // shut pose, it lies just over the walls of the opening and just under the skin round it, so it
+    // closes the whole opening, rim and corners, as one convex lid with no gap and no lump.
+    const shut = 1.02, c = Math.cos(shut), sn = Math.sin(shut);
+    const [ex, ey, ez] = [side * head.eye.x, head.eye.y, head.eye.z];
+    const shell = r + LID;
+    const worldY = new Float32Array(lidAt.count);
+    const open = new Uint8Array(lidAt.count);
+    const radii = new Float32Array(lidAt.count);
+    const dirs = new Float32Array(lidAt.count * 4);
+    for (let i = 0; i < lidAt.count; i++) {
+      const vx = lidAt.getX(i), vy = lidAt.getY(i), vz = lidAt.getZ(i);
+      const len = Math.hypot(vx, vy, vz) || 1;
+      const ux = vx / len, uy = (vy * c - vz * sn) / len, uz = (vy * sn + vz * c) / len;
+      const outside = (t: number): boolean => sample(field, ex + ux * t, ey + uy * t, ez + uz * t) > 0;
+      let exit = -1;
+      for (let t = r * 0.8; t < r + 0.02; t += 0.0004) {
+        if (outside(t)) {
+          // Narrowed down, so the lid's edge follows the rim smoothly and not in steps.
+          let lo = t - 0.0004, hi = t;
+          for (let k = 0; k < 5; k++) {
+            const mid = (lo + hi) / 2;
+            if (outside(mid)) hi = mid;
+            else lo = mid;
+          }
+          exit = hi;
+          break;
+        }
+      }
+      // In the opening when the line passes through the cut of the almond near the skin.
+      const almond = side === 1 ? head.paint.almondL : head.paint.almondR;
+      // The line leaves the sculpt through the cut of the opening (its walls or floor), or through skin.
+      const inside = exit >= 0 && uz > 0 && almond.dist(ex + ux * exit, ey + uy * exit, ez + uz * exit) < 0.0005;
+      // In the opening, the lid lies just over the outermost wall the line meets while still in the
+      // cut, so it covers the walls under the lids and the pockets at the corners too.
+      let last = exit;
+      if (inside)
+        for (let t = exit; t < r + 0.02; t += 0.0002) {
+          const x = ex + ux * t, y = ey + uy * t, z = ez + uz * t;
+          if (almond.dist(x, y, z) > 0.0005) break;
+          if (sample(field, x, y, z) < 0) last = t;
+        }
+      const rad = inside ? Math.max(last + 0.0004, shell + 0.0004) : exit < 0 ? shell : Math.min(exit - 0.0003, shell + 0.006);
+      radii[i] = rad;
+      dirs.set([vx / len, vy / len, vz / len, uy], i * 4);
+      open[i] = inside ? 1 : 0;
+    }
+    // Smoothed over the opening, only ever outward, so the lid is one even curve over the walls
+    // it covers and not a relief of them.
+    const cols = lidCols + 1;
+    for (let pass = 0; pass < 8; pass++) {
+      const next = radii.slice();
+      for (let k = 1; k < lidRows; k++)
+        for (let j = 0; j < cols; j++) {
+          const i = k * cols + j;
+          if (!open[i]) continue;
+          let sum = 0, n = 0;
+          for (const [dk, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const jj = (j + dj + lidCols) % lidCols, kk = k + dk;
+            const at = kk * cols + jj;
+            if (open[at]) {
+              sum += radii[at];
+              n++;
+            }
+          }
+          if (n) next[i] = Math.max(radii[i], sum / n);
+        }
+      radii.set(next);
+    }
+    for (let i = 0; i < lidAt.count; i++) {
+      const rad = radii[i];
+      lidAt.setXYZ(i, dirs[i * 4] * rad, dirs[i * 4 + 1] * rad, dirs[i * 4 + 2] * rad);
+      worldY[i] = dirs[i * 4 + 3] * rad;
+    }
+    // Colour by where each point lies in the opening it closes: the lashes along the seam at the
+    // bottom of the opening, a soft crease shadow along the top under the brow, skin between.
+    for (let j = 0; j < cols; j++) {
+      let top = -Infinity, seam = Infinity;
+      for (let k = 0; k <= lidRows; k++) {
+        const i = k * cols + j;
+        if (!open[i]) continue;
+        top = Math.max(top, worldY[i]);
+        seam = Math.min(seam, worldY[i]);
+      }
+      if (seam === Infinity) continue;
+      for (let k = 0; k <= lidRows; k++) {
+        const i = k * cols + j;
+        const y = worldY[i];
+        const fromSeam = y - seam, fromTop = top - y;
+        const tone = [0.95, 0.84, 0.82];
+        const crease = Math.max(0, 1 - fromTop / 0.0025) * 0.14;
+        const near = Math.max(0, 1 - (fromSeam - 0.0008) / 0.0025) * 0.12;
+        const lash = fromSeam < 0.0009 && fromSeam > -0.002;
+        lidTones.set(lash ? [0.07, 0.045, 0.034] : [skin.r * (tone[0] - crease - near), skin.g * (tone[1] - crease * 1.2 - near * 1.1), skin.b * (tone[2] - crease * 1.2 - near * 1.1)], i * 3);
+      }
+    }
+    (lidGeometry.getAttribute("color") as THREE.BufferAttribute).needsUpdate = true;
+    lidGeometry.computeVertexNormals();
+  }
   const lid = new THREE.Mesh(lidGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.5 }));
   lid.position.copy(eye.position);
   lid.rotation.x = -0.35;
@@ -246,7 +367,7 @@ type Disposable = { dispose: () => void };
 
 /**
  * How deep the jaw's soft shadow lies on the neck at a point in the head's space,
- * 0 to 0.3: deepest just under the jaw, gone a third of the way down the neck. Both
+ * 0 to 0.26: deepest just under the jaw, gone at the top of the chest. Both
  * the head's neck and the body's are shaded by it, so they meet in one tone.
  */
 function underJaw(head: HeadPlan, x: number, y: number, z: number): number {
@@ -255,7 +376,9 @@ function underJaw(head: HeadPlan, x: number, y: number, z: number): number {
     return t * t * (3 - 2 * t);
   };
   const below = head.jawFloor(x, z) - y;
-  return 0.3 * (1 - ease(below / 0.045)) * ease((below + 0.004) / 0.005);
+  // It fades out slowly, over the whole neck and onto the top of the chest, so where the neck
+  // flares into the chest and turns up to the light the shade has already gone, with no edge.
+  return 0.26 * (1 - ease(below / 0.08)) * ease((below + 0.006) / 0.014);
 }
 
 /**
@@ -362,7 +485,7 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
   // It ends at the outer corner, where the two arcs of the opening meet.
   const meet = (o.lowOff + o.upOff) / (o.upR + o.lowR);
   const corner = o.a * 1.18 * Math.sqrt(Math.max(0, 1 - meet * meet));
-  const along = (i: number): number => -head.eye.radius * (fem ? 0.78 : 0.66) + (head.eye.radius * (fem ? 0.78 : 0.66) + (fem ? corner * 0.9 : Math.min(corner * 0.8, o.a * 0.55))) * (i / steps);
+  const along = (i: number): number => -head.eye.radius * (fem ? 0.78 : 0.66) + (head.eye.radius * (fem ? 0.78 : 0.66) + (fem ? corner * 0.9 : corner * 0.86)) * (i / steps);
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
     const lx = along(i);
@@ -370,7 +493,7 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     const y = lidY(lx) + 0.0003;
     const root = new THREE.Vector3(x, y, front(x, y + 0.0004) + 0.0005);
     // The lash line hangs a little over the opening, back toward the ball.
-    const line = root.clone().add(new THREE.Vector3(0, -0.0016, -0.0008));
+    const line = root.clone().add(new THREE.Vector3(0, fem ? -0.0016 : -0.0005, -0.0008));
     // Out from the ball and forward first, clear of the lid's roll, then curling up.
     out.copy(root).sub(centre).normalize().multiplyScalar(0.7);
     out.z += 0.55;
@@ -709,7 +832,7 @@ export function buildFigure(look: Appearance): Figure {
         if (short) {
           // (Lit as the tufts are, which are a shade greyer in their sheen than the hair's own colour.)
           // (Dark hair only a little: lifted further, near-black hair would turn grey.)
-          const lift = 1.05 + 0.4 * fair + 0.5 * Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.08) / 0.15));
+          const lift = 1.14 + 0.4 * fair + 0.5 * Math.min(1, Math.max(0, (tone.getHSL({ h: 0, s: 0, l: 0 }).l - 0.08) / 0.15));
           out.copy(tone).multiplyScalar(lift);
         }
         else out.copy(scalp!.color);
@@ -720,8 +843,8 @@ export function buildFigure(look: Appearance): Figure {
         else if (hangs && skullDist(x, y, z) > 0.006) out.copy(tone).multiplyScalar(0.7 - 0.12 * fair);
         // The part is a fine line of scalp, not a dark groove.
         if (look.hair === "sidepart" && y > 0.16 && z > -0.04) {
-          const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0045);
-          out.lerp(skin, 0.08 * t * t);
+          const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0035);
+          out.lerp(skin, 0.55 * t * t);
         }
         return;
       }
@@ -758,10 +881,11 @@ export function buildFigure(look: Appearance): Figure {
         lowest = Math.min(lowest, y);
         // Each lock a little lighter or darker than the next; deeper hair darker still.
         // (Fair hair varies more from lock to lock, so its form reads in the light.)
-        tint.copy(tone).lerp(seed > 0.5 ? warm : under, Math.abs(seed - 0.5) * (0.06 + 0.3 * fair));
+        tint.copy(tone).lerp(seed > 0.5 ? warm : under, Math.abs(seed - 0.5) * (0.06 + 0.3 * fair) * (short ? 0.4 : 1));
         const near = skullDist(x, y, z);
         // (Hanging hair only a little: lying close over the temple, a clump would otherwise turn to a dark patch beside the one over it.)
-        const shut = (1 - Math.min(1, Math.max(0, near / 0.014))) * (hangs ? 0.35 : 1);
+        // (A short cut's tufts only a little: shaded by depth they show as darker and lighter scales.)
+        const shut = (1 - Math.min(1, Math.max(0, near / 0.014))) * (hangs ? 0.35 : short ? 0.35 : 1);
         // Stubble is all close to the skin: it is shaded by its own layer only.
         // (Only gently on dark hair, which is one mass; fair hair needs the depth to show its form.)
         // Fair hair is deeper and warmer underneath and at the roots, like real light hair, so it has form and is never one flat pale.
@@ -807,7 +931,7 @@ export function buildFigure(look: Appearance): Figure {
     const sway: Sway = { kind: "hair", offsets, from, length };
     const hair = new THREE.Mesh(hairGeometry, hairMaterial(sway));
     // Under a short cut the layer is the body of the cut: light scatters in it as in the tufts, so it never falls to black where it turns from the light.
-    if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.6);
+    if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.5);
     // (Under hanging hair, the solid body seen where locks part keeps the same soft glow as the locks, so it never shows as black.)
     else if (hangs && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.12).add(tone.clone().lerp(new THREE.Color("#fff4e0"), 0.25).multiplyScalar(0.05 * (1 - fair)));
     owned.push(hairGeometry, hair.material);
@@ -827,7 +951,7 @@ export function buildFigure(look: Appearance): Figure {
       // Light scatters in hair and comes back out in its own colour, so its shadow side never falls to
       // black (on a short cut as the body under the tufts does, so the back of the cut is never a dark hood).
       // (Dark hair that hangs keeps a soft brown-grey in its shade, a little of its own sheen, so its underside is hair, not a black hole.)
-      const glow = tone.clone().multiplyScalar(short ? 0.3 : 0.14 * (1 - 0.7 * fair));
+      const glow = tone.clone().multiplyScalar(short ? 0.38 : 0.14 * (1 - 0.7 * fair));
       // (Near-black hair a little more, so its underside reads as hair in shade, close to the lit top, not as a black hole.)
       const blackish = 1 - Math.min(1, Math.max(0, (tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11 - 0.012) / 0.05));
       if (hangs) glow.add(tone.clone().lerp(new THREE.Color("#fff4e0"), 0.25).multiplyScalar((0.05 + 0.045 * blackish) * (1 - fair)));
@@ -861,7 +985,9 @@ export function buildFigure(look: Appearance): Figure {
     const e = BODY_CELL * 0.6;
     for (let i = 0; i < P.length / 3; i++) {
       const y = P[i * 3 + 1];
-      if (y > 0.02) continue;
+      // Up to the highest the jaw's lower border climbs (toward the angle under the ear), so the
+      // whole underside of the jaw is handed over, with no level line where the hand-over stops.
+      if (y > 0.02 && y > headPlan.jawFloor(P[i * 3], P[i * 3 + 2]) + 0.002) continue;
       const bx = pivot[0] + P[i * 3] * hs, by = pivot[1] + y * hs, bz = pivot[2] + P[i * 3 + 2] * hs;
       if (!inside(bx, by, bz)) continue;
       const d = sample(field, bx, by, bz);
@@ -1058,7 +1184,7 @@ export function buildFigure(look: Appearance): Figure {
   const lids: THREE.Object3D[] = [];
   const eyes: THREE.Object3D[] = [];
   for (const side of [1, -1] as const) {
-    const { eye, ball, lid } = buildEye(look, headPlan, side, skin, owned);
+    const { eye, ball, lid } = buildEye(look, headPlan, side, skin, owned, lidEdge, sculpt.field);
     head.add(eye, lid);
     lids.push(lid);
     const lashes = buildLashes(look, headPlan, sculpt.field, side, lidEdge, owned);
