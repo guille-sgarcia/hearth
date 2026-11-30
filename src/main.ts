@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import "./style.css";
 import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
@@ -104,10 +105,12 @@ async function bootGame(): Promise<void> {
   if (new URLSearchParams(location.search).has("build")) {
     build.toggle();
     view.editing = build.active();
-    view.wallCut = "cut";
+    view.wallCut = "down";
     view.editStory = 0;
-    view.camera.pitch = 1.05;
-    view.camera.targetDistance = 15;
+    view.camera.pitch = 0.55;
+    view.camera.yaw = 0.35;
+    view.camera.targetDistance = 5.2;
+    view.lookAt = new THREE.Vector3(13.4, 0.55, 5.2);
   }
 
   let dragging = false;

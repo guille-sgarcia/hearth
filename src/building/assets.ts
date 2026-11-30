@@ -58,6 +58,11 @@ export interface BuildingAssets {
   path?: THREE.Object3D;
   rail?: THREE.Object3D;
   plant?: THREE.Object3D;
+  desk?: THREE.Object3D;
+  sofa?: THREE.Object3D;
+  cupboard?: THREE.Object3D;
+  counter?: THREE.Object3D;
+  bench?: THREE.Object3D;
   props?: Record<string, THREE.Object3D>;
 }
 

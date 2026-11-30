@@ -91,16 +91,16 @@ function placeOpening(assets: BuildingAssets, opening: Opening, wall: WallSegmen
   );
 }
 
-const FURNITURE_KIT: Record<FurnitureKind, { asset: 'bed' | 'pantry' | 'seat' | 'table'; from: string; to: (id: string) => string }> = {
+const FURNITURE_KIT: Record<FurnitureKind, { asset: 'bed' | 'pantry' | 'seat' | 'table' | 'desk' | 'sofa' | 'cupboard' | 'counter' | 'bench'; from: string; to: (id: string) => string }> = {
   bed: { asset: 'bed', from: 'Bed.kit', to: (id) => `Bed.${id}` },
   food_storage: { asset: 'pantry', from: 'Pantry.kit', to: (id) => `Pantry.${id}` },
   seat: { asset: 'seat', from: 'Seat.kit', to: (id) => `Seat.${id}` },
   table: { asset: 'table', from: 'Table.kit', to: (id) => `Table.${id}` },
-  desk: { asset: 'table', from: 'Table.kit', to: (id) => `Desk.${id}` },
-  counter: { asset: 'table', from: 'Table.kit', to: (id) => `Counter.${id}` },
-  bench: { asset: 'seat', from: 'Seat.kit', to: (id) => `Bench.${id}` },
-  cupboard: { asset: 'pantry', from: 'Pantry.kit', to: (id) => `Cupboard.${id}` },
-  sofa: { asset: 'seat', from: 'Seat.kit', to: (id) => `Sofa.${id}` },
+  desk: { asset: 'desk', from: 'Desk.kit', to: (id) => `Desk.${id}` },
+  counter: { asset: 'counter', from: 'Counter.kit', to: (id) => `Counter.${id}` },
+  bench: { asset: 'bench', from: 'Bench.kit', to: (id) => `Bench.${id}` },
+  cupboard: { asset: 'cupboard', from: 'Cupboard.kit', to: (id) => `Cupboard.${id}` },
+  sofa: { asset: 'sofa', from: 'Sofa.kit', to: (id) => `Sofa.${id}` },
   prop: { asset: 'table', from: 'Table.kit', to: (id) => `Prop.${id}` },
 };
 
@@ -145,7 +145,8 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   if (!piece) return undefined;
   const kit = FURNITURE_KIT[piece.kind];
   const custom = piece.kind === 'prop' && piece.catalog ? assets.props?.[piece.catalog] : undefined;
-  const object = (custom ?? assets[kit.asset]).clone(true);
+  const source = custom ?? assets[kit.asset] ?? assets.table;
+  const object = source.clone(true);
   renamePrefix(object, kit.from, kit.to(piece.id));
   if (piece.kind === 'bed') renamePrefix(object, 'Sleeper.kit', `Sleeper.${piece.id}`);
   if (piece.kind === 'food_storage') renamePrefix(object, 'Food.kit.', `Food.${piece.id}.`);
