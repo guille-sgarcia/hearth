@@ -117,7 +117,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   // the clear cornea bulging over the iris.
   const ball = new THREE.Group();
   eye.add(ball);
-  const reach = 0.56;
+  const reach = head.feminine ? 0.5 : 0.47;
   // The white, open at the front where the iris sits; faintly pink and grey toward the corners.
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
@@ -188,7 +188,7 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
   eye.add(shadow);
 
   const glintMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8 });
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.1, 10, 8), glintMaterial);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 10, 8), glintMaterial);
   glint.position.set(-r * 0.2, r * 0.1, r * 1.0);
   glint.scale.set(1.2, 0.95, 0.5);
   // One catch-light; it stays put as the eye turns, being a reflection, not part of the iris.
@@ -205,8 +205,9 @@ function buildEye(look: Appearance, head: HeadPlan, side: 1 | -1, skin: THREE.Co
     const up = lidAt.getY(i) / (r * 1.085);
     const front = lidAt.getZ(i) > 0;
     // The lash edge sits where the shut lid meets the lower lid, so the closed eye is a dark curved line.
-    const lash = front && up < 0.68;
-    const near = Math.max(0, 1 - (up - 0.68) / 0.3);
+    // Shut, the lower part of the lid tucks behind the lower lid, so the lash edge must reach well up to show.
+    const lash = front && up < 0.8;
+    const near = Math.max(0, 1 - (up - 0.8) / 0.15);
     lidTones.set(lash ? [0.02, 0.014, 0.012] : [skin.r * (0.76 - 0.12 * near), skin.g * (0.64 - 0.14 * near), skin.b * (0.62 - 0.14 * near)], i * 3);
   }
   lidGeometry.setAttribute("color", new THREE.BufferAttribute(lidTones, 3));
@@ -309,7 +310,7 @@ export function lidLine(head: HeadPlan, field: Field): (lx: number) => number {
 }
 
 function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -1, lidY: (lx: number) => number, owned: Disposable[]): THREE.Mesh | null {
-  const drawn = paintLashes(side === 1 ? 17 : 29, head.feminine ? 1.25 : 0.45, !head.feminine);
+  const drawn = paintLashes(side === 1 ? 17 : 29, head.feminine ? 1.3 : 0.35, !head.feminine);
   if (!drawn) return null;
   const { x: ex, y: ey, z: ez } = head.eye;
   const o = head.opening;
@@ -318,7 +319,7 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     return ez - 0.01;
   };
   const fem = head.feminine;
-  const length = fem ? 0.0021 + 0.0008 * look.liner : 0.0008;
+  const length = fem ? 0.0017 + 0.0006 * look.liner : 0.0005;
   const steps = 32;
   const rows = 4;
   const positions: number[] = [];
@@ -328,7 +329,7 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
   // It ends at the outer corner, where the two arcs of the opening meet.
   const meet = (o.lowOff + o.upOff) / (o.upR + o.lowR);
   const corner = o.a * 1.18 * Math.sqrt(Math.max(0, 1 - meet * meet));
-  const along = (i: number): number => -head.eye.radius * 0.78 + (head.eye.radius * 0.78 + corner * (fem ? 1.04 : 0.98)) * (i / steps);
+  const along = (i: number): number => -head.eye.radius * 0.78 + (head.eye.radius * 0.78 + corner * (fem ? 0.9 : 0.8)) * (i / steps);
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
     const lx = along(i);
@@ -341,7 +342,7 @@ function buildLashes(look: Appearance, head: HeadPlan, field: Field, side: 1 | -
     out.copy(root).sub(centre).normalize().multiplyScalar(0.7);
     out.z += 0.55;
     out.y += 0.45;
-    out.x += side * (u - 0.45) * 0.45;
+    out.x += side * (u - 0.45) * 0.08;
     out.normalize();
     const grow = (0.3 + 0.7 * Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.62)) * length;
     const pts = [line, root, root.clone().addScaledVector(out, grow * 0.45), root.clone().addScaledVector(out, grow)];
@@ -799,6 +800,20 @@ export function buildFigure(look: Appearance): Figure {
     // The walls of the line between the lips face up and down, but they carry the
     // painted mouth line, so it reads dark from the front and not as a pale seam.
     if (px < headPlan.mouth.half * 1.1 && Math.abs(py - headPlan.mouth.y) < 0.0032 && z > headPlan.mouth.z - 0.008) turned = Math.max(turned, 0.95);
+    // The roll of the upper lid faces up as much as forward, but it carries the lash line, which must read solid from the front.
+    {
+      const o = headPlan.opening, e = headPlan.eye;
+      const lx = px - e.x;
+      if (Math.abs(lx) < o.a * 1.15 && z > e.z) {
+        const lidTop = o.y + lx * Math.sin(e.tilt) - o.upOff + o.upR * Math.sqrt(Math.max(0, 1 - (lx / (o.a * 1.18)) ** 2));
+        const over = py - lidTop;
+        if (over > -0.0015 && over < 0.0065) turned = Math.max(turned, 0.95 * Math.min(1, (0.0065 - over) / 0.0025));
+        // So does the ledge of the lower lid, which carries the soft lower lash line.
+        const lowTop = o.y + lx * Math.sin(e.tilt) + o.lowOff - o.lowR * Math.sqrt(Math.max(0, 1 - (lx / (o.a * 1.18)) ** 2));
+        const under = lowTop - py;
+        if (under > -0.0004 && under < 0.003) turned = Math.max(turned, 0.9 * Math.min(1, (0.003 - under) / 0.001));
+      }
+    }
     let mask = Math.min(1, Math.max(0, (z - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned);
     // The walls of the eye opening, behind the lids, take none of the paint: a lash
     // line painted from the front would land on them too and show as a second line.

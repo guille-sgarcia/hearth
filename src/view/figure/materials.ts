@@ -403,6 +403,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       ${options.scalp ? "varying float vScalp;\n      uniform vec4 uScalp;\n      uniform vec3 uScalpColor;" : ""}
       ${locks ? "varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;\n      uniform float uHairLong;" : ""}
       float hearthBump = 0.0;
+      float paintTone = 1.0;
       float hairGlint = 0.0;
       float scalpCov = 0.0;
       vec3 scalpGlow = vec3(0.0);
@@ -419,13 +420,20 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       }
       {${locks ? LOCK_GLSL : ""}
       }
-      {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);" : ""}
+      {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);\n        paintTone = clamp(dot(mix(vec3(1.0), paint, vFaceMask), vec3(0.3, 0.45, 0.25)), 0.0, 1.0);" : ""}
       }
       {${options.scalp ? SCALP_GLSL : ""}
       }`,
     );
     // Light scatters under skin and comes back out warm, so its shadows are never grey.
     if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007) * (1.0 - scalpCov) + scalpGlow;");
+    // Where the face is painted dark (lash line, brows, the line between the lips) the skin's
+    // sheen and gloss go with it, or dark paint reads as a pale brown film.
+    if (options.face)
+      fragment = fragment.replace(
+        "#include <lights_physical_fragment>",
+        "#include <lights_physical_fragment>\n      #ifdef USE_SHEEN\n      material.sheenColor *= paintTone * paintTone;\n      #endif\n      #ifdef USE_CLEARCOAT\n      material.clearcoat *= paintTone;\n      #endif\n      material.specularF90 *= paintTone * paintTone;\n      material.specularColor *= paintTone;",
+      );
     // Hair on the scalp is matte, without the skin's sheen and gloss.
     if (options.scalp)
       fragment = fragment.replace(
