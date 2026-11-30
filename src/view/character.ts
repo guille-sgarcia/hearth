@@ -3,11 +3,11 @@ import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
-import { FACE_MOVES, type FaceMove } from "./figure/head";
-import { buildFigure, type Figure } from "./figure/build";
+import { BONE } from "./figure/body";
+import { FACE_MOVES, buildFigure, lastBuild, type FaceMove, type Figure } from "./figure/build";
 
 /**
- * A person on screen. The figure is sculpted from the agent's appearance when
+ * A person on screen. The figure is built from the agent's appearance when
  * it first appears and again whenever the appearance changes.
  */
 export type Rig = {
@@ -40,11 +40,15 @@ const LOOK_KEYS = Object.keys({
   bottomStyle: 0, bottom: 0, shoeStyle: 0, shoes: 0,
 } satisfies Record<keyof Appearance, 0>) as (keyof Appearance)[];
 
-/** The lips are sculpted meeting; at rest the jaw only settles them a touch firmer together. */
+/** The lips meet at rest; the figure holds the jaw shut for anything at or below this. */
 export const REST_JAW = -0.1;
 
-/** Arms are sculpted held out from the sides; this turn lets them hang. */
-const ARM_DOWN = 0.47;
+/**
+ * Arms rest 0.56 rad out from the sides (the MakeHuman body is re-posed to that
+ * when baked); this turn lets them hang, 0.16 short of straight down, so the
+ * hands clear the hips and the clothes over them.
+ */
+const ARM_DOWN = 0.4;
 
 export function surfaceY(x: number, z: number): number {
   if (insideClosedHouse(x, z)) return 0.34;
@@ -55,10 +59,28 @@ export function surfaceY(x: number, z: number): number {
 
 function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, look: Appearance): Figure {
   const figure = buildFigure(look);
+  console.debug(`figure ${rig.wrapper.name} built in ${lastBuild.total} ms`, lastBuild);
   rig.wrapper.add(figure.group);
   rig.nodes.clear();
   for (const bone of figure.bones) rig.nodes.set(bone.name, bone);
+  placeTag(rig.wrapper, figure);
   return figure;
+}
+
+const _top = new THREE.Box3();
+
+/** Put the name tag a little above the top of the head (hair included), however tall the person. */
+function placeTag(wrapper: THREE.Object3D, figure: Figure): void {
+  const tag = wrapper.getObjectByName("tag");
+  if (!tag) return;
+  // Measured at rest in the figure's own frame (the wrapper may be turned or lying down).
+  const group = figure.group;
+  const parent = group.parent;
+  parent?.remove(group);
+  group.updateMatrixWorld(true);
+  _top.setFromObject(group);
+  parent?.add(group);
+  tag.position.y = (Number.isFinite(_top.max.y) ? _top.max.y : 1.8) + 0.2;
 }
 
 export function bindCharacter(agent: Agent): Rig {
@@ -67,8 +89,9 @@ export function bindCharacter(agent: Agent): Rig {
   const nodes = new Map<string, THREE.Object3D>();
   const figure = attachFigure({ wrapper, nodes }, agent.appearance);
   const tag = nameTag(agent.name.split(" ")[0]);
-  tag.position.y = 2.02;
+  tag.name = "tag";
   wrapper.add(tag);
+  placeTag(wrapper, figure);
   return {
     wrapper,
     figure,
@@ -144,6 +167,40 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
     cloth.update(dt, _place, yaw, scale);
   }
   figure.settle();
+}
+
+/**
+ * Lower a figure posed with "sit" onto a seat `seat` metres above its floor,
+ * and fold the legs so the soles land on the floor: the shins tip forward when
+ * the legs are short for the seat, and the thighs slope down when they are long.
+ */
+export function seatFigure(figure: Figure, seat: number): void {
+  const { joints, marks } = figure.plan;
+  const bones = figure.bones;
+  const hips = bones[0];
+  hips.position.y = seat / marks.scale + marks.sitHeight;
+  const hip = joints[0][1];
+  for (const [leg, shin, foot] of [[BONE.legL, BONE.shinL, BONE.footL], [BONE.legR, BONE.shinR, BONE.footR]]) {
+    // Each segment's length and its lean forward from straight down at rest (side view).
+    const thigh = Math.hypot(joints[shin][1] - joints[leg][1], joints[shin][2] - joints[leg][2]);
+    const thighLean = Math.atan2(joints[shin][2] - joints[leg][2], joints[leg][1] - joints[shin][1]);
+    const shank = Math.hypot(joints[foot][1] - joints[shin][1], joints[foot][2] - joints[shin][2]);
+    const shankLean = Math.atan2(joints[foot][2] - joints[shin][2], joints[shin][1] - joints[foot][1]);
+    const ankle = joints[foot][1];
+    const legY = hips.position.y + joints[leg][1] - hip;
+    // The thigh nearly level, as the sit pose has it.
+    let out = thighLean + 1.5;
+    let drop = legY - thigh * Math.cos(out) - ankle;
+    if (drop > shank) {
+      // Long legs for the seat: slope the thighs down until the shins stand upright.
+      out = Math.max(Math.PI / 2 - 0.6, Math.acos(Math.min(1, (legY - ankle - shank) / thigh)));
+      drop = legY - thigh * Math.cos(out) - ankle;
+    }
+    // Short legs for it: the shins tip forward so the soles still reach the floor.
+    const shinOut = Math.acos(Math.max(-1, Math.min(1, drop / shank)));
+    bones[leg].rotation.x = thighLean - out;
+    bones[shin].rotation.x = shankLean - bones[leg].rotation.x - shinOut;
+  }
 }
 
 export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work";
@@ -337,9 +394,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
   if (sitting) {
     // Lower the hips to the seat.
-    const seat = bedSit ? 0.41 : 0.46;
-    const hips = figure.bones[0];
-    hips.position.y = seat / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
+    seatFigure(figure, bedSit ? 0.41 : 0.46);
   }
 
   rig.blink -= dt;
@@ -403,8 +458,5 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     figure.express(move, rig.face[move]);
   }
 
-  for (const lid of figure.lids) {
-    lid.visible = closed > 0;
-    lid.rotation.x = closed ? 1.02 : -0.35;
-  }
+  figure.blink(closed);
 }

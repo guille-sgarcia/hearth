@@ -1,5 +1,5 @@
 import type { Appearance, ShoeStyle } from "../../sim/appearance";
-import { BONE, REST_ARM_ANGLE, skinWeights, type BodyPlan } from "./body";
+import { BONE, type BodyPlan } from "./body";
 import {
   applyOp, box, ellipsoid, loft, mapField, meshField, sample, sliceField, smax,
   type Field, type Shape, type Surface,
@@ -69,16 +69,21 @@ const step = (lo: number, hi: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outfit {
+export type Weigh = (x: number, y: number, z: number, bones: number[], weights: number[]) => void;
+
+/** `weigh` gives the body's own bone weights near a point, for cloth that follows the skin. */
+export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh: Weigh): Outfit {
   const m = plan.marks;
-  const sin = Math.sin(REST_ARM_ANGLE);
-  const cos = Math.cos(REST_ARM_ANGLE);
-  const [sx, sy, sz] = m.shoulder;
-  const armLength = Math.hypot(m.elbow[0] - sx, m.elbow[1] - sy) + Math.hypot(m.wrist[0] - m.elbow[0], m.wrist[1] - m.elbow[1]);
+  const sin = Math.sin(m.armAngle);
+  const cos = Math.cos(m.armAngle);
+  // The arm's axis runs from the shoulder joint; necklines and armholes are set from the top of the shoulder.
+  const [sx, shoulderJointY, sz] = m.shoulder;
+  const sy = m.shoulderY;
+  const armLength = Math.hypot(m.elbow[0] - sx, m.elbow[1] - shoulderJointY) + Math.hypot(m.wrist[0] - m.elbow[0], m.wrist[1] - m.elbow[1]);
 
   /** Distance along the arm from the shoulder, and from the arm's axis. */
   const arm = (x: number, y: number, z: number): [along: number, radial: number] => {
-    const dx = Math.abs(x) - sx, dy = y - sy, dz = z - sz;
+    const dx = Math.abs(x) - sx, dy = y - shoulderJointY, dz = z - sz;
     const along = dx * sin - dy * cos;
     return [along, Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along))];
   };
@@ -116,10 +121,16 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
   // ---------------------------------------------------------------- tops
   const style = look.topStyle;
   const fem = m.feminine;
+  // Nothing worn on the body climbs past the root of the neck (on a short neck the jaw is close above).
+  const collarTop = Math.min(sy + 0.07, m.headPivot[1] - 0.075);
+  // Collar flaps and the hood are set from the base of the neck (Hearth's sculpt had it just over the shoulders).
+  const ny = m.neckBase[1] - 0.012;
+  // Necklines are placed from the base of the neck, front to back.
+  const nz = m.neckBase[2];
   const neck = {
-    crew: ellipsoid([0, sy + 0.058, 0.004], [m.neckRadius + 0.026, 0.058, m.neckRadius + 0.03]),
-    scoop: ellipsoid([0, sy + 0.04, 0.05], [m.neckRadius + 0.036, 0.085, 0.085]),
-    vee: box([0, sy + 0.05, 0.1], [0.062, 0.062, 0.1], 0, [0, 0, Math.PI / 4]),
+    crew: ellipsoid([0, sy + 0.058, nz + 0.018], [m.neckRadius + 0.026, 0.058, m.neckRadius + 0.03]),
+    scoop: ellipsoid([0, sy + 0.04, nz + 0.064], [m.neckRadius + 0.036, 0.085, 0.085]),
+    vee: box([0, sy + 0.05, nz + 0.114], [0.062, 0.062, 0.1], 0, [0, 0, Math.PI / 4]),
   };
   const hemAt = {
     hip: m.hipY + 0.012,
@@ -158,7 +169,10 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       let d = Math.max(spec.hem - y, -zone);
       if (sleeveless) d = Math.max(d, -armhole(x, y, z));
       else d = Math.min(d, Math.max(zone, arm(x, y, z)[0] - spec.sleeve));
-      d = Math.max(d, y - (sy + 0.07));
+      d = Math.max(d, y - collarTop);
+      // Nothing in front of the throat above the neckline: on a heavy jaw the underside of the
+      // chin comes down past the crew opening's front, and cloth would follow it there.
+      d = Math.max(d, Math.min(y - (sy + 0.035), z - (nz + m.neckRadius * 0.8)));
       for (const hole of spec.neck) d = Math.max(d, -hole.dist(x, y, z));
       if (spec.openFront && z > 0) {
         // The front edges fall apart toward the hem.
@@ -178,7 +192,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
         const along = arm(x, y, z)[0];
         const bend = Math.exp(-((along - armLength * 0.52) ** 2) / (2 * 0.05 * 0.05));
         const cuff = Math.exp(-((along - spec.sleeve + 0.05) ** 2) / (2 * 0.035 * 0.035));
-        t += spec.thick * 0.38 * Math.sin(along * 110 + z * 30) * (bend + cuff * 0.8);
+        // (A thick knit folds in softer, shallower rings.)
+        t += spec.thick * (spec.thick > 0.012 ? 0.23 : 0.38) * Math.sin(along * 110 + z * 30) * (bend + cuff * 0.8);
       } else if (!inArm && spec.thick > 0.008) {
         const settle = Math.exp(-((y - spec.hem - 0.07) ** 2) / (2 * 0.045 * 0.045));
         t += spec.thick * 0.3 * Math.sin(y * 120 + Math.sin(x * 26) * 2.2 + z * 14) * settle;
@@ -236,7 +251,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     covers.push(outline);
   };
 
-  const longSleeve = armLength - 0.006;
+  // (Stopping short of the wrist joint, so no cuff is carried off by the hand.)
+  const longSleeve = armLength - 0.03;
   if (style === "tee") {
     makeTop({ name: "tee", thick: 0.0085, hem: hemAt.hip, sleeve: 0.125, neck: [neck.crew], band: 0, color: top, trim: shade(top, 0.86), loose: 0.003, drape: fem ? 0.35 : 0.7 });
   } else if (style === "tank") {
@@ -245,15 +261,22 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
     makeTop({ name: "sweater", thick: 0.0095, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew], band: 0.003, color: top, trim: shade(top, 0.86), loose: 0.004, drape: 0.85, roughness: 0.95 });
   } else if (style === "croptop") {
     // A cropped V-neck over a collared layer.
-    makeTop({ name: "under", thick: 0.006, hem: sy - 0.13, sleeve: 0, neck: [ellipsoid([0, sy + 0.07, 0.03], [m.neckRadius + 0.012, 0.07, 0.06])], band: 0, color: accent, trim: accent });
+    makeTop({ name: "under", thick: 0.006, hem: sy - 0.13, sleeve: 0, neck: [ellipsoid([0, sy + 0.07, nz + 0.044], [m.neckRadius + 0.012, 0.07, 0.06])], band: 0, color: accent, trim: accent });
     makeTop({ name: "croptop", thick: 0.009, hem: hemAt.crop, sleeve: longSleeve, neck: [neck.crew, neck.vee], band: 0.003, color: top, trim: shade(top, 0.86), loose: 0.003, drape: 0.9, roughness: 0.95 });
   } else if (style === "cardigan") {
     makeTop({ name: "under", thick: 0.0065, hem: hemAt.hip, sleeve: 0, neck: [neck.scoop], band: 0, color: accent, trim: shade(accent, 0.9) });
     makeTop({ name: "cardigan", thick: 0.0115, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew, neck.vee], band: 0.003, color: top, trim: shade(top, 0.84), openFront: true, loose: 0.004, drape: 0.9, roughness: 0.95 });
   } else if (style === "collar") {
-    const flap = (s: 1 | -1): Shape => ellipsoid([s * (m.neckRadius + 0.012), sy + 0.043, 0.044], [0.034, 0.009, 0.02], [0.5, s * 0.5, -s * 0.5]);
+    // The collar's points lie on the chest either side of the neckline, set from the
+    // neckline itself (not the neck base, which is higher), tipped forward and down.
+    const flap = (s: 1 | -1): Shape => {
+      const x = s * (m.neckRadius * 0.55 + 0.012), y = sy + 0.022;
+      let front = 0.25;
+      while (front > -0.1 && sample(body, x, y, front) > 0) front -= 0.002;
+      return ellipsoid([x, y - 0.004, front + 0.011], [0.03, 0.026, 0.005], [-0.35, 0, s * 0.65]);
+    };
     makeTop({
-      name: "shirt", thick: 0.0085, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew, box([0, sy + 0.06, 0.1], [0.03, 0.03, 0.1], 0, [0, 0, Math.PI / 4])], band: 0, color: top, trim: top, loose: 0.004, drape: 0.7, roughness: 0.7,
+      name: "shirt", thick: 0.0085, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew, box([0, sy + 0.06, nz + 0.114], [0.03, 0.03, 0.1], 0, [0, 0, Math.PI / 4])], band: 0, color: top, trim: top, loose: 0.004, drape: 0.7, roughness: 0.7,
       extras: [{ shape: flap(1), k: 0.004 }, { shape: flap(-1), k: 0.004 }],
       paint: (x, y, z, out) => {
         // Placket and buttons down the front.
@@ -262,10 +285,14 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       },
     });
   } else if (style === "hoodie") {
-    const hood = ellipsoid([0, sy + 0.04, -0.066], [0.1, 0.052, 0.052], [-0.35, 0, 0]);
+    // The hood lies folded down the back of the neck. Cut flat in front of the nape, so
+    // nothing of it (or of its blend into the hoodie) reaches round under the chin.
+    const shell = ellipsoid([0, ny + 0.03, nz - 0.085], [0.1, 0.052, 0.05], [0.35, 0, 0]);
+    const behind = nz - m.neckRadius * 0.6;
+    const hood: Shape = { min: shell.min, max: [shell.max[0], shell.max[1], Math.min(shell.max[2], behind)], dist: (x, y, z) => Math.max(shell.dist(x, y, z), z - behind) };
     makeTop({
       name: "hoodie", thick: 0.014, hem: hemAt.low, sleeve: longSleeve, neck: [neck.crew], band: 0.005, color: top, trim: accent, loose: 0.006, drape: 1, roughness: 0.96,
-      extras: [{ shape: hood, k: 0.02 }],
+      extras: [{ shape: hood, k: 0.012 }],
       paint: (x, y, z, out) => {
         // Drawstrings.
         if (z > 0 && Math.abs(Math.abs(x) - 0.022) < 0.0045 && y > sy - 0.1 && y < sy + 0.01) put(out, accent);
@@ -277,23 +304,21 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
   const waistTop = m.hipY + (look.bottomStyle === "trousers" || look.bottomStyle === "skirt" ? 0.14 : 0.105);
   const noHands = (x: number): number => Math.abs(x) - (m.hipHalf + 0.13);
 
-  const skirtWeights = (x: number, y: number, _z: number, bones: number[], weights: number[]): void => {
-    // The waistband sits on the hips; the hem follows the thighs a little.
-    // The skirt hangs from the hips. The legs move it by pushing the hem, not by dragging the cloth.
-    const swing = 0.15 * step(m.hipY - 0.02, m.hipY - 0.22, y);
-    const left = step(-0.07, 0.07, x);
+  const skirtWeights = (_x: number, _y: number, _z: number, bones: number[], weights: number[]): void => {
+    // The skirt hangs from the hips. The legs move it by turning the hem (in the cloth
+    // shader), not by dragging the cloth: a thigh weight would turn it a second time.
     bones[0] = BONE.hips;
-    weights[0] = 1 - swing;
+    weights[0] = 1;
     bones[1] = BONE.legL;
-    weights[1] = swing * left;
+    weights[1] = 0;
     bones[2] = BONE.legR;
-    weights[2] = swing * (1 - left);
+    weights[2] = 0;
     bones[3] = 0;
     weights[3] = 0;
   };
 
   const makeSkirt = (name: string, top: number, hem: number, flare: number, color: RGB, paint?: GarmentMesh["color"]): void => {
-    const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.012, m.thighRadius * 1.06 + 0.05);
+    const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.012, m.thighRadius * 1.06 + 0.05) + 0.018;
     const bell = loft([
       { y: hem - 0.02, rx: (m.seatHalf + 0.014) * flare, rz: deep * flare * 1.04, cz: -0.006 },
       { y: hem + 0.05, rx: (m.seatHalf + 0.014) * (1 + (flare - 1) * 0.8), rz: deep * (1 + (flare - 1) * 0.8), cz: -0.006 },
@@ -301,18 +326,19 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       { y: m.hipY + 0.03, rx: m.hipHalf + 0.001, rz: m.hipHalf * 0.58, cz: -0.006 },
       { y: top + 0.03, rx: m.waistHalf, rz: m.waistHalf * 0.6, cz: 0 },
     ]);
-    const outline = (x: number, y: number): number => Math.max(y - top, hem - y, noHands(x));
+    // (Clear of the arms hanging beside it, whatever they reach.)
+    const outline = (x: number, y: number, z: number): number => Math.max(y - top, hem - y, noHands(x), -armZone(x, y, z));
     // Only the trunk is pushed out; the legs stay bare under the skirt.
     const f = sliceField(body, hem - 0.06, top + 0.06);
     mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.003 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
-    mapField(f, (d, x, y) => smax(d, outline(x, y), 0.004), 0.06);
+    mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), 0.004), 0.06);
     garments.push({ name, surface: meshField(f), field: f, roughness: 0.85, detail: { rows: [hem, top - 0.02] }, sway: { from: m.hipY - 0.04, length: Math.max(0.08, m.hipY - 0.04 - hem) }, weights: skirtWeights, color: paint ?? ((_x, _y, _z, out) => put(out, color)) });
-    covers.push((x, y) => Math.max(y - top, m.crotchY + 0.03 - y, noHands(x)));
+    covers.push((x, y, z) => Math.max(y - top, m.crotchY + 0.03 - y, noHands(x), -armZone(x, y, z)));
   };
 
   const makeLegs = (name: string, hem: number, thick: (y: number) => number, color: GarmentMesh["color"], roughness: number): void => {
-    const outline = (x: number, y: number): number => Math.max(y - waistTop, hem - y, noHands(x));
+    const outline = (x: number, y: number, z: number): number => Math.max(y - waistTop, hem - y, noHands(x), -armZone(x, y, z));
     const knee = m.knee[1];
     const folds = (x: number, y: number, z: number): number => {
       const base = thick(y);
@@ -355,7 +381,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
 
   if (style === "dress") {
     const hem = m.knee[1] + 0.07;
-    const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.01, m.thighRadius * 1.06 + 0.034);
+    const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.01, m.thighRadius * 1.06 + 0.034) + 0.02;
     const bell = loft([
       { y: hem - 0.02, rx: (m.seatHalf + 0.012) * 0.98, rz: deep * 0.98, cz: -0.006 },
       { y: m.hipY - 0.1, rx: m.seatHalf + 0.014, rz: deep * 1.02, cz: -0.008 },
@@ -363,7 +389,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       { y: m.hipY + 0.04, rx: m.hipHalf + 0.004, rz: m.hipHalf * 0.6, cz: -0.006 },
     ]);
     const outline = (x: number, y: number, z: number): number => {
-      let d = Math.max(hem - y, -armZone(x, y, z), -armhole(x, y, z), y - (sy + 0.07), -neck.scoop.dist(x, y, z));
+      let d = Math.max(hem - y, -armZone(x, y, z), -armhole(x, y, z), y - collarTop, -neck.scoop.dist(x, y, z));
       if (y < m.hipY + 0.05) d = Math.max(d, noHands(x));
       return d;
     };
@@ -379,7 +405,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
       detail: { rows: [hem] },
       sway: { from: m.hipY - 0.04, length: m.hipY - 0.04 - hem },
       weights: (x, y, z, bones, weights) => {
-        if (y > m.hipY) skinWeights(plan, x, y, z, bones, weights);
+        if (y > m.hipY) weigh(x, y, z, bones, weights);
         else skirtWeights(x, y, z, bones, weights);
       },
       color: (x, y, z, out) => {
@@ -388,7 +414,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
         if (neck.scoop.dist(x, y, z) < 0.01 && y > sy - 0.12) put(out, shade(top, 0.86));
       },
     });
-    covers.push((x, y, z) => Math.max(m.crotchY + 0.03 - y, -armZone(x, y, z), -armhole(x, y, z), y - (sy + 0.07), -neck.scoop.dist(x, y, z)));
+    covers.push((x, y, z) => Math.max(m.crotchY + 0.03 - y, -armZone(x, y, z), -armhole(x, y, z), y - collarTop, -neck.scoop.dist(x, y, z)));
   } else if (look.bottomStyle === "mini") {
     makeSkirt("mini", waistTop, m.hipY - 0.235, 1.06, bottom);
   } else if (look.bottomStyle === "skirt") {
@@ -429,10 +455,12 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field): Outf
 
   // The foot of a shoe is sculpted with the foot itself. A boot's shaft is cloth-like and is cut here.
   if (look.shoeStyle === "boots") {
-    const cuff = m.knee[1] - 0.16;
-    const foot = m.ankle[1] + 0.05;
+    // Under long trousers the shaft is short and slim, so its top never shows through the legs.
+    const under = look.bottomStyle === "jeans" || look.bottomStyle === "trousers" || look.bottomStyle === "leggings";
+    const cuff = under ? m.ankle[1] + 0.085 : m.knee[1] - 0.16;
+    const foot = m.ankle[1] + 0.035;
     const outline = (x: number, y: number): number => Math.max(y - cuff, foot - y, Math.abs(Math.abs(x) - m.ankle[0]) - 0.085);
-    const field = cutCloth((_x, y) => 0.0075 + 0.006 * step(m.ankle[1] + 0.05, cuff, y), outline, [], [foot, cuff]);
+    const field = cutCloth((_x, y) => (under ? 0.005 : 0.0075 + 0.006 * step(m.ankle[1] + 0.05, cuff, y)), outline, [], [foot, cuff]);
     garments.push({ name: "shaft", surface: meshField(field), field: field, roughness: 0.42, color: (_x, y, _z, out) => put(out, y > cuff - 0.012 ? shade(shoes, 0.7) : shoes) });
     covers.push(outline);
   }

@@ -1,6 +1,6 @@
 import type { Appearance, HairStyle } from "../../sim/appearance";
 import { ellipsoid, region, unionOf, type Op, type Shape, type V3 } from "./field";
-import type { HeadPlan } from "./head";
+import type { HeadPlan } from "./headplan";
 
 /**
  * Hair is sculpted as solid groomed volumes in the head's space, then combed:
@@ -143,16 +143,18 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     // Up and over the ear.
     // (A man's short cut wraps tight round the top and back of the ear, close behind it, then
     // runs down the occiput to a low nape well below the ear.)
-    [0.0, m > 0 ? 0.122 : 0.123],
-    [0.01, m > 0 ? 0.125 : 0.13],
-    [0.019, m > 0 ? 0.104 : 0.128],
-    [0.026, m > 0 ? 0.066 : 0.126],
+    // (On the MakeHuman head the top of the ear is about 0.106 up; the line runs close round it,
+    // and the ear itself is masked out of the paint, so the temple and the skin behind it are hair.)
+    [0.0, m > 0 ? 0.122 : 0.114],
+    [0.01, m > 0 ? 0.125 : 0.113],
+    [0.019, m > 0 ? 0.104 : 0.109],
+    [0.026, m > 0 ? 0.066 : 0.104],
     // Down behind it to the nape.
-    [0.034, m > 0 ? 0.032 : 0.116],
-    [0.045, m > 0 ? 0.01 : 0.1],
-    [0.06, m > 0 ? -0.004 : 0.08],
-    [0.08, m > 0 ? -0.011 : 0.065],
-    [0.12, m > 0 ? -0.014 : 0.058],
+    [0.034, m > 0 ? 0.032 : 0.097],
+    [0.045, m > 0 ? 0.01 : 0.088],
+    [0.06, m > 0 ? -0.004 : 0.075],
+    [0.08, m > 0 ? -0.011 : 0.063],
+    [0.12, m > 0 ? -0.014 : 0.056],
   ]);
   return (x, y, z) => {
     const ax = Math.abs(x);

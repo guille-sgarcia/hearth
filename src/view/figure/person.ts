@@ -1,0 +1,697 @@
+/**
+ * One person's body, made from the baked MakeHuman mesh (human.ts): the morph
+ * for their look, Hearth's house style laid over it (a slightly larger head and
+ * eyes), the shoe lift, and the measurements the clothes, the hair and the
+ * poses are cut to. Also the runtime distance field of the body that clothes
+ * are cut from, and the bone weights a garment takes from the skin under it.
+ */
+import type { Appearance } from "../../sim/appearance";
+import { BONE, BONE_NAMES, tri, type BodyPlan, type Landmarks } from "./body";
+import { createField, sample, type Field, type Shape, type V3 } from "./field";
+import { humanAsset, jointOf, morphHuman, weldedNormals, type HumanAsset, type MorphedHuman } from "./human";
+
+/**
+ * Hearth's house style over MakeHuman's realistic proportions: the head (all
+ * that the head bone carries, blending down the neck) a little larger, and the
+ * eyes, with their lids and sockets, larger again.
+ */
+export const HOUSE_STYLE = { head: 1.1, eyes: 1.22 };
+
+export type Person = {
+  look: Appearance;
+  human: MorphedHuman;
+  /** Per welded vertex: how much the house style scales the skin locally, so the face moves scale with it. */
+  gain: Float32Array;
+  lift: number;
+  plan: BodyPlan;
+  /** Per welded vertex, the bone carrying most of its weight. */
+  major: Uint8Array;
+  /** Eye centres and ball radius, body metres. */
+  eyes: { centre: [V3, V3]; radius: number };
+  /** Per welded vertex, 0..1: how much it is ear (from the ear-size target), so hair is never painted there. */
+  ear: Float32Array;
+};
+
+/**
+ * How much each welded vertex belongs to the ears (the pinna, the concha inside
+ * it and a 2-3 mm feather round it), so hair is never painted there.
+ *
+ * The ear-size target alone marks too much: it swells the ear about its root and
+ * drags the temple, the skin behind the ear and the mastoid with it. So it only
+ * finds the neighbourhood. In there, the side of the skull is fitted by a plane,
+ * the pinna is what stands out of that plane, and the mask is the outline of the
+ * pinna seen from the side, which takes in the hollow of the concha too.
+ */
+function earWeights(asset: HumanAsset): Float32Array {
+  const n = asset.header.welded;
+  const out = new Float32Array(n);
+  const t = asset.targetByName.get("ear-scale-incr");
+  if (t === undefined) return out;
+  const P = asset.positions;
+  const near = new Float32Array(n);
+  const { offset, count } = asset.targets[t];
+  let most = 0;
+  for (let e = offset; e < offset + count; e++) {
+    const d = Math.hypot(asset.targetDelta[e * 3], asset.targetDelta[e * 3 + 1], asset.targetDelta[e * 3 + 2]);
+    near[asset.targetIndex[e]] = d;
+    most = Math.max(most, d);
+  }
+  if (most === 0) return out;
+  for (const side of [1, -1]) {
+    // The skull's side round the ear: |x| = a + b y + c z, by least squares.
+    const A = [0, 0, 0, 0, 0, 0, 0, 0, 0], B = [0, 0, 0];
+    for (let v = 0; v < n; v++) {
+      const w = near[v] / most;
+      if (w < 0.03 || w > 0.3 || Math.sign(P[v * 3]) !== side) continue;
+      const row = [1, P[v * 3 + 1], P[v * 3 + 2]], ax = Math.abs(P[v * 3]);
+      for (let i = 0; i < 3; i++) {
+        B[i] += row[i] * ax;
+        for (let j = 0; j < 3; j++) A[i * 3 + j] += row[i] * row[j];
+      }
+    }
+    const plane = solve3(A, B);
+    if (!plane) continue;
+    const out3 = (v: number) => Math.abs(P[v * 3]) - (plane[0] + plane[1] * P[v * 3 + 1] + plane[2] * P[v * 3 + 2]);
+    // The pinna's outline, seen from the side: what stands 4 mm or more out of the skull.
+    let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let v = 0; v < n; v++) {
+      if (near[v] / most < 0.2 || Math.sign(P[v * 3]) !== side || out3(v) < 0.004) continue;
+      y0 = Math.min(y0, P[v * 3 + 1]);
+      y1 = Math.max(y1, P[v * 3 + 1]);
+      z0 = Math.min(z0, P[v * 3 + 2]);
+      z1 = Math.max(z1, P[v * 3 + 2]);
+    }
+    if (!(y1 > y0 && z1 > z0)) continue;
+    const cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, ry = (y1 - y0) / 2 + 0.002, rz = (z1 - z0) / 2 + 0.002;
+    for (let v = 0; v < n; v++) {
+      if (near[v] === 0 || Math.sign(P[v * 3]) !== side || out3(v) < -0.012) continue;
+      const r = Math.hypot((P[v * 3 + 1] - cy) / ry, (P[v * 3 + 2] - cz) / rz);
+      // (Feathered over the outer few millimetres.)
+      out[v] = 1 - ease(0.9, 1.1, r);
+    }
+  }
+  return out;
+}
+
+/** Solve a 3x3 system (row-major), or null if it is singular. */
+function solve3(A: number[], b: number[]): [number, number, number] | null {
+  const det = (m: number[]) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+  const d = det(A);
+  if (Math.abs(d) < 1e-12) return null;
+  const col = (i: number) => A.map((value, k) => (k % 3 === i ? b[Math.floor(k / 3)] : value));
+  return [det(col(0)) / d, det(col(1)) / d, det(col(2)) / d];
+}
+
+const ease = (lo: number, hi: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Weight of bone `b` at welded vertex `v`, 0..1. */
+function boneWeight(asset: HumanAsset, v: number, b: number): number {
+  let w = 0;
+  for (let k = 0; k < 4; k++) if (asset.skinIndex[v * 4 + k] === b) w += asset.skinWeight[v * 4 + k] / 255;
+  return w;
+}
+
+/**
+ * Scale the head about the head joint by its bone weight, and each eye (with
+ * lids and socket) about its centre with a soft falloff. Positions, joint
+ * points and the local gain for the face moves all follow.
+ */
+function applyHouseStyle(m: MorphedHuman, gain: Float32Array): void {
+  const { asset, positions: P, joints: J } = m;
+  const head = jointOf(m, "head");
+  const eyeL = jointOf(m, "eyeL"), eyeR = jointOf(m, "eyeR"), top = jointOf(m, "eyeTopL");
+  const r = Math.hypot(top[0] - eyeL[0], top[1] - eyeL[1], top[2] - eyeL[2]);
+  const H = HOUSE_STYLE.head, E = HOUSE_STYLE.eyes;
+  const eyeWeight = (x: number, y: number, z: number, c: number[]): number => {
+    const d = Math.hypot(x - c[0], (y - c[1]) * 1.15, z - c[2]);
+    // Only the front of the socket: the brow and cheek round it grow less, the skull behind not at all.
+    return 1 - ease(r * 1.25, r * 2.7, d);
+  };
+  const move = (p: Float32Array, i: number, wHead: number): number => {
+    let x = p[i], y = p[i + 1], z = p[i + 2];
+    let g = 1;
+    for (const c of [eyeL, eyeR]) {
+      const w = eyeWeight(x, y, z, c);
+      if (w <= 0) continue;
+      const k = 1 + (E - 1) * w;
+      x = c[0] + (x - c[0]) * k;
+      y = c[1] + (y - c[1]) * k;
+      z = c[2] + (z - c[2]) * k;
+      g *= k;
+    }
+    const k = 1 + (H - 1) * wHead;
+    p[i] = head[0] + (x - head[0]) * k;
+    p[i + 1] = head[1] + (y - head[1]) * k;
+    p[i + 2] = head[2] + (z - head[2]) * k;
+    return g * k;
+  };
+  for (let v = 0; v < asset.header.welded; v++) gain[v] = move(P, v * 3, boneWeight(asset, v, BONE.head));
+  // Joint points on the head ride the head fully; the rest stay.
+  const onHead = ["head", "headTop", "eyeL", "eyeR", "eyeFrontL", "eyeFrontR", "eyeTopL", "eyeTopR", "jaw", "teethUpper", "teethUpperFront", "teethLower", "mouth"];
+  for (const name of onHead) {
+    const i = asset.joint[name] * 3;
+    if (name.startsWith("eye")) {
+      // The eye centre itself does not move with its own scaling; its top and front do.
+      const c = name.endsWith("L") ? eyeL : eyeR;
+      const k = E;
+      J[i] = c[0] + (J[i] - c[0]) * k;
+      J[i + 1] = c[1] + (J[i + 1] - c[1]) * k;
+      J[i + 2] = c[2] + (J[i + 2] - c[2]) * k;
+    }
+    J[i] = head[0] + (J[i] - head[0]) * H;
+    J[i + 1] = head[1] + (J[i + 1] - head[1]) * H;
+    J[i + 2] = head[2] + (J[i + 2] - head[2]) * H;
+  }
+}
+
+/**
+ * The inside of the mouth reaches down nearly to the skin under the chin; on
+ * some faces it shows through there. Draw it in a little toward the lips.
+ */
+function tuckMouth(m: MorphedHuman): void {
+  const P = m.positions;
+  const lips = m.asset.landmarks.lipLoop;
+  const c = [0, 0, 0];
+  for (const v of lips) for (let a = 0; a < 3; a++) c[a] += P[v * 3 + a] / lips.length;
+  const onLoop = new Set(lips);
+  for (const v of m.asset.landmarks.mouthInterior) {
+    if (onLoop.has(v)) continue;
+    // Only the deep parts: near the lips it stays where it meets them.
+    const d = Math.hypot(P[v * 3] - c[0], P[v * 3 + 1] - c[1], P[v * 3 + 2] - c[2]);
+    const k = 1 - 0.18 * ease(0.012, 0.03, d);
+    for (let a = 0; a < 3; a++) P[v * 3 + a] = c[a] + (P[v * 3 + a] - c[a]) * k;
+  }
+}
+
+/** Shift every point of the person (positions and joints) by d. */
+function shift(m: MorphedHuman, dx: number, dy: number, dz: number): void {
+  for (const arr of [m.positions, m.joints])
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i] += dx;
+      arr[i + 1] += dy;
+      arr[i + 2] += dz;
+    }
+}
+
+type Slab = { minX: number; maxX: number; minZ: number; maxZ: number; n: number };
+
+export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = humanAsset()): Person {
+  const human = morphHuman(look, asset);
+  const gain = new Float32Array(asset.header.welded);
+  applyHouseStyle(human, gain);
+  tuckMouth(human);
+  // The bigger head may reach a little lower at the chin, never below the soles.
+  const P = human.positions;
+  const n = asset.header.welded;
+  const major = new Uint8Array(n);
+  for (let v = 0; v < n; v++) major[v] = asset.skinIndex[v * 4];
+  const isTorso = (v: number) => major[v] <= BONE.chest;
+  const isArm = (v: number) => major[v] >= BONE.armL && major[v] <= BONE.handR;
+
+  const slab = (y: number, half: number, keep: (v: number) => boolean): Slab => {
+    const s: Slab = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, n: 0 };
+    for (let v = 0; v < n; v++) {
+      const py = P[v * 3 + 1];
+      if (Math.abs(py - y) > half || !keep(v)) continue;
+      const x = P[v * 3], z = P[v * 3 + 2];
+      if (x < s.minX) s.minX = x;
+      if (x > s.maxX) s.maxX = x;
+      if (z < s.minZ) s.minZ = z;
+      if (z > s.maxZ) s.maxZ = z;
+      s.n++;
+    }
+    return s;
+  };
+
+  // Centre the body front to back at the waist, as Hearth's sculpted people were.
+  const hips0 = jointOf(human, "hips"), chest0 = jointOf(human, "chest");
+  let waistY = hips0[1], waistHalf = Infinity;
+  // (From well above the hip joints, where the trunk is no longer mostly the thighs' skin.)
+  for (let y = hips0[1] + 0.07; y < chest0[1] + 0.06; y += 0.005) {
+    const s = slab(y, 0.006, isTorso);
+    if (s.n > 12 && s.maxX < waistHalf) {
+      waistHalf = s.maxX;
+      waistY = y;
+    }
+  }
+  if (!Number.isFinite(waistHalf)) {
+    // (Never on the bodies tried, but the clothes need a waist whatever the mesh does.)
+    waistY = jointOf(human, "spine")[1];
+    waistHalf = slab(waistY, 0.015, isTorso).maxX;
+  }
+  const waist = slab(waistY, 0.006, isTorso);
+  shift(human, 0, lift, -(waist.minZ + waist.maxZ) / 2);
+  waistY += lift;
+  human.normals = weldedNormals(asset, P);
+
+  const J = (name: string): V3 => jointOf(human, name);
+  const fem = look.frame === "feminine";
+  const fat = (look.weight - 0.4) / 0.6;
+  const muscle = (look.muscle - 0.4) / 0.6;
+  const shoulder = J("armL"), elbow = J("foreL"), wrist = J("handL");
+  const hip = J("legL"), knee = J("shinL"), ankle = J("footL");
+  const headPivot = J("head");
+  const neckJ = J("neck");
+
+  /** Mean distance of the verts of `bones` from the segment a-b, over the part of it from t0 to t1. */
+  const radiusAlong = (a: V3, b: V3, t0: number, t1: number, keep: (v: number) => boolean): number => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const l2 = ux * ux + uy * uy + uz * uz;
+    let sum = 0, count = 0;
+    for (let v = 0; v < n; v++) {
+      if (!keep(v)) continue;
+      const wx = P[v * 3] - a[0], wy = P[v * 3 + 1] - a[1], wz = P[v * 3 + 2] - a[2];
+      const t = (wx * ux + wy * uy + wz * uz) / l2;
+      if (t < t0 || t > t1) continue;
+      const dx = wx - ux * t, dy = wy - uy * t, dz = wz - uz * t;
+      sum += Math.sqrt(dx * dx + dy * dy + dz * dz);
+      count++;
+    }
+    return count ? sum / count : 0.03;
+  };
+  const leftArm = (v: number) => P[v * 3] > 0 && isArm(v);
+  const armRadius = radiusAlong(shoulder, elbow, 0.3, 0.6, (v) => leftArm(v) && major[v] === BONE.armL) * 1.1;
+  const wristRadius = radiusAlong(elbow, wrist, 0.85, 1.0, (v) => leftArm(v) && major[v] === BONE.foreL) * 1.05;
+  const thighSlab = slab(hip[1] + (knee[1] - hip[1]) * 0.15, 0.01, (v) => P[v * 3] > 0.005 && !isArm(v));
+  const thighRadius = Number.isFinite(thighSlab.minX) ? (thighSlab.maxX - thighSlab.minX) / 2 : 0.08;
+  const ankleRadius = radiusAlong([ankle[0], ankle[1] + 0.06, ankle[2]], ankle, 0, 0.4, (v) => P[v * 3] > 0 && major[v] === BONE.shinL) * 1.04;
+
+  // Hips and seat: the widest the body reaches round the pelvis, arms aside.
+  const notArm = (v: number) => !isArm(v);
+  const hipSlab = slab(hip[1] + 0.04, 0.012, notArm);
+  let seatHalf = 0;
+  for (let y = hip[1] - 0.12; y < hip[1] + 0.06; y += 0.01) seatHalf = Math.max(seatHalf, slab(y, 0.006, notArm).maxX);
+  // The chest: the front of the bust (or the pectorals) between the chest joint and the shoulders.
+  let ribY = chest0[1] + lift, chestFront = -Infinity;
+  for (let y = J("chest")[1]; y < shoulder[1] - 0.02; y += 0.005) {
+    const s = slab(y, 0.004, isTorso);
+    if (s.n && s.maxZ > chestFront) {
+      chestFront = s.maxZ;
+      ribY = y;
+    }
+  }
+  const rib = slab(ribY, 0.006, (v) => isTorso(v));
+  // The crotch: the lowest point of the trunk between the legs.
+  let crotchY = Infinity;
+  for (let v = 0; v < n; v++) if (isTorso(v) && Math.abs(P[v * 3]) < 0.015 && P[v * 3 + 1] < hip[1] + 0.05) crotchY = Math.min(crotchY, P[v * 3 + 1]);
+  if (!Number.isFinite(crotchY)) crotchY = hip[1] - 0.065;
+  const neckSlab = slab((neckJ[1] + headPivot[1]) / 2, 0.006, (v) => major[v] === BONE.neck);
+  const neckRadius = Number.isFinite(neckSlab.minX) ? (neckSlab.maxX - neckSlab.minX) / 2 : 0.045;
+  const neckBase: V3 = [0, neckJ[1], Number.isFinite(neckSlab.minZ) ? (neckSlab.minZ + neckSlab.maxZ) / 2 : neckJ[2]];
+
+  // The top of the shoulder over the arm's joint (Hearth's sculpt set necklines and armholes from it).
+  let shoulderTop = shoulder[1];
+  for (let v = 0; v < n; v++) if (Math.abs(P[v * 3] - shoulder[0]) < 0.02 && Math.abs(P[v * 3 + 2] - shoulder[2]) < 0.05 && !(major[v] === BONE.head || major[v] === BONE.neck)) shoulderTop = Math.max(shoulderTop, P[v * 3 + 1]);
+
+  // Feet: the toe tips and the back of the heel, for shoes sculpted round them.
+  let footMin = Infinity, footMax = -Infinity;
+  for (let v = 0; v < n; v++) {
+    if (major[v] !== BONE.footL) continue;
+    footMin = Math.min(footMin, P[v * 3 + 2]);
+    footMax = Math.max(footMax, P[v * 3 + 2]);
+  }
+  const toe: V3 = [ankle[0] + 0.012, 0.026, footMax - 0.012];
+  const heel: V3 = [ankle[0], 0.034 + lift, footMin + 0.032];
+
+  // Seated, the thighs lie level and the body rests on their backs: the hips' joint stands
+  // above the seat by the depth of thigh behind the hip joint, plus the hips' own height over it.
+  const seatSlab = slab(hip[1] - 0.06, 0.012, (v) => P[v * 3] > 0.01 && !isArm(v));
+  const backDepth = Number.isFinite(seatSlab.minZ) ? hip[2] - seatSlab.minZ : thighRadius;
+  const sitHeight = backDepth + (J("hips")[1] - hip[1]);
+
+  const marks: Landmarks = {
+    feminine: fem,
+    fat,
+    muscle,
+    lift,
+    hipY: hip[1],
+    crotchY,
+    waistY,
+    ribY,
+    shoulderY: shoulderTop - 0.014,
+    neckBase,
+    headPivot,
+    neckRadius,
+    shoulder,
+    elbow,
+    wrist,
+    wristRadius,
+    armRadius,
+    armAngle: Math.atan2(wrist[0] - shoulder[0], shoulder[1] - wrist[1]),
+    hip,
+    knee,
+    ankle,
+    thighRadius,
+    ankleRadius,
+    toe,
+    heel,
+    waistHalf,
+    hipHalf: hipSlab.maxX,
+    seatHalf,
+    chestHalf: rib.maxX,
+    chestFront,
+    chestBack: -rib.minZ,
+    sitHeight,
+    scale: tri(look.height, 0.92, 1, 1.08),
+  };
+  const joints = BONE_NAMES.map((name) => J(name));
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < n; v++)
+    for (let a = 0; a < 3; a++) {
+      lo[a] = Math.min(lo[a], P[v * 3 + a]);
+      hi[a] = Math.max(hi[a], P[v * 3 + a]);
+    }
+  const min: V3 = [lo[0] - 0.09, -0.03, lo[2] - 0.1];
+  const max: V3 = [hi[0] + 0.09, hi[1] + 0.06, hi[2] + 0.1];
+  const plan: BodyPlan = { marks, joints, min, max };
+  const eyeL = J("eyeL"), eyeR = J("eyeR"), eyeTop = J("eyeTopL");
+  return {
+    look,
+    human,
+    gain,
+    lift,
+    plan,
+    major,
+    eyes: { centre: [eyeL, eyeR], radius: Math.hypot(eyeTop[0] - eyeL[0], eyeTop[1] - eyeL[1], eyeTop[2] - eyeL[2]) },
+    ear: earWeights(asset),
+  };
+}
+
+// ------------------------------------------------------------------ distance field
+
+/** Closest point on triangle abc to p (Ericson), written into out; returns barycentrics u, v, w in bary. */
+function closest(px: number, py: number, pz: number, t: Float64Array, bary: Float64Array): void {
+  const ax = t[0], ay = t[1], az = t[2];
+  const abx = t[3] - ax, aby = t[4] - ay, abz = t[5] - az;
+  const acx = t[6] - ax, acy = t[7] - ay, acz = t[8] - az;
+  const apx = px - ax, apy = py - ay, apz = pz - az;
+  const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
+  if (d1 <= 0 && d2 <= 0) return void ((bary[0] = 1), (bary[1] = 0), (bary[2] = 0));
+  const bpx = px - t[3], bpy = py - t[4], bpz = pz - t[5];
+  const d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
+  if (d3 >= 0 && d4 <= d3) return void ((bary[0] = 0), (bary[1] = 1), (bary[2] = 0));
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const v = d1 / (d1 - d3);
+    return void ((bary[0] = 1 - v), (bary[1] = v), (bary[2] = 0));
+  }
+  const cpx = px - t[6], cpy = py - t[7], cpz = pz - t[8];
+  const d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
+  if (d6 >= 0 && d5 <= d6) return void ((bary[0] = 0), (bary[1] = 0), (bary[2] = 1));
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const w = d2 / (d2 - d6);
+    return void ((bary[0] = 1 - w), (bary[1] = 0), (bary[2] = w));
+  }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    return void ((bary[0] = 0), (bary[1] = 1 - w), (bary[2] = w));
+  }
+  const denom = 1 / (va + vb + vc);
+  const v = vb * denom, w = vc * denom;
+  bary[0] = 1 - v - w;
+  bary[1] = v;
+  bary[2] = w;
+}
+
+export type MeshInput = {
+  /** Welded positions and smooth normals. */
+  positions: Float32Array;
+  normals: Float32Array;
+  /** Triangles over welded vertices. */
+  triangles: Uint32Array;
+};
+
+/**
+ * A narrow-band signed distance field of a closed-enough triangle mesh, in the
+ * sculpt's Field layout: exact within `band` cells of the skin (signed by the
+ * smooth normal at the nearest point), and filled further out by a chamfer
+ * sweep, its sign by a flood from the box's sides. `closers` (negative inside)
+ * are joined in to seal holes such as the eyes. `openBottom` leaves the floor
+ * of the box out of the flood, for a mesh cut through there (a head's neck).
+ */
+export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: number, closers: Shape[] = [], band = 2, openBottom = false): Field {
+  const f = createField(min, max, cell);
+  const { nx, ny, nz, data } = f;
+  const sy = nx, sz = nx * ny;
+  const FAR = 1e3;
+  const reach = band * cell;
+  const known = new Uint8Array(data.length);
+  const P = mesh.positions, N = mesh.normals, T = mesh.triangles;
+  const tri = new Float64Array(9);
+  const bary = new Float64Array(3);
+  for (let t = 0; t < T.length; t += 3) {
+    const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
+    tri[0] = P[a]; tri[1] = P[a + 1]; tri[2] = P[a + 2];
+    tri[3] = P[b]; tri[4] = P[b + 1]; tri[5] = P[b + 2];
+    tri[6] = P[c]; tri[7] = P[c + 1]; tri[8] = P[c + 2];
+    const i0 = Math.max(0, Math.floor((Math.min(tri[0], tri[3], tri[6]) - reach - f.ox) / cell));
+    const i1 = Math.min(nx - 1, Math.ceil((Math.max(tri[0], tri[3], tri[6]) + reach - f.ox) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(tri[1], tri[4], tri[7]) - reach - f.oy) / cell));
+    const j1 = Math.min(ny - 1, Math.ceil((Math.max(tri[1], tri[4], tri[7]) + reach - f.oy) / cell));
+    const k0 = Math.max(0, Math.floor((Math.min(tri[2], tri[5], tri[8]) - reach - f.oz) / cell));
+    const k1 = Math.min(nz - 1, Math.ceil((Math.max(tri[2], tri[5], tri[8]) + reach - f.oz) / cell));
+    for (let k = k0; k <= k1; k++) {
+      const z = f.oz + k * cell;
+      for (let j = j0; j <= j1; j++) {
+        const y = f.oy + j * cell;
+        let at = i0 + j * sy + k * sz;
+        for (let i = i0; i <= i1; i++, at++) {
+          const x = f.ox + i * cell;
+          closest(x, y, z, tri, bary);
+          const u = bary[0], v = bary[1], w = bary[2];
+          const qx = tri[0] * u + tri[3] * v + tri[6] * w, qy = tri[1] * u + tri[4] * v + tri[7] * w, qz = tri[2] * u + tri[5] * v + tri[8] * w;
+          const dx = x - qx, dy = y - qy, dz = z - qz;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          // (Written so a degenerate triangle's NaN never gets in.)
+          if (!(d <= reach && d < Math.abs(data[at]))) continue;
+          const sx = N[a] * u + N[b] * v + N[c] * w, sY = N[a + 1] * u + N[b + 1] * v + N[c + 1] * w, sZ = N[a + 2] * u + N[b + 2] * v + N[c + 2] * w;
+          data[at] = dx * sx + dy * sY + dz * sZ < 0 ? -d : d;
+          known[at] = 1;
+        }
+      }
+    }
+  }
+  for (const shape of closers) {
+    const i0 = Math.max(0, Math.floor((shape.min[0] - reach - f.ox) / cell)), i1 = Math.min(nx - 1, Math.ceil((shape.max[0] + reach - f.ox) / cell));
+    const j0 = Math.max(0, Math.floor((shape.min[1] - reach - f.oy) / cell)), j1 = Math.min(ny - 1, Math.ceil((shape.max[1] + reach - f.oy) / cell));
+    const k0 = Math.max(0, Math.floor((shape.min[2] - reach - f.oz) / cell)), k1 = Math.min(nz - 1, Math.ceil((shape.max[2] + reach - f.oz) / cell));
+    for (let k = k0; k <= k1; k++)
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const at = i + j * sy + k * sz;
+          const d = shape.dist(f.ox + i * cell, f.oy + j * cell, f.oz + k * cell);
+          if (d > reach) continue;
+          if (!known[at] || d < data[at]) {
+            data[at] = known[at] ? Math.min(data[at], d) : d;
+            known[at] = 1;
+          }
+        }
+  }
+  // Outside: everything the box's sides reach without crossing the band.
+  const outside = new Uint8Array(data.length);
+  const queue = new Int32Array(data.length);
+  let head = 0, tail = 0;
+  const seed = (at: number) => {
+    if (!known[at] && !outside[at]) {
+      outside[at] = 1;
+      queue[tail++] = at;
+    }
+  };
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const edge = i === 0 || i === nx - 1 || k === 0 || k === nz - 1 || j === ny - 1 || (j === 0 && !openBottom);
+        if (edge) seed(i + j * sy + k * sz);
+      }
+  while (head < tail) {
+    const at = queue[head++];
+    const i = at % nx, j = ((at / nx) | 0) % ny, k = (at / sz) | 0;
+    if (i > 0) seed(at - 1);
+    if (i < nx - 1) seed(at + 1);
+    if (j > 0) seed(at - sy);
+    if (j < ny - 1) seed(at + sy);
+    if (k > 0) seed(at - sz);
+    if (k < nz - 1) seed(at + sz);
+  }
+  // Magnitudes beyond the band by a two-pass chamfer from the band.
+  const mag = new Float32Array(data.length);
+  for (let at = 0; at < data.length; at++) mag[at] = known[at] ? Math.abs(data[at]) : FAR;
+  const c1 = cell, c2 = cell * Math.SQRT2, c3 = cell * Math.sqrt(3);
+  // The 13 neighbours already visited in a forward sweep, as offsets into the grid, and their distances.
+  const step: number[] = [], cost: number[] = [];
+  for (let dk = -1; dk <= 1; dk++)
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++) {
+        const o = di + dj * sy + dk * sz;
+        if (o >= 0) continue;
+        const m = Math.abs(di) + Math.abs(dj) + Math.abs(dk);
+        step.push(o);
+        cost.push(m === 1 ? c1 : m === 2 ? c2 : c3);
+      }
+  const steps = Int32Array.from(step), costs = Float32Array.from(cost);
+  const count = steps.length;
+  // Cells on the box's faces keep what they have; the sweeps run inside them.
+  const pass = (forward: boolean) => {
+    const dir = forward ? 1 : -1;
+    for (let kk = 1; kk < nz - 1; kk++) {
+      const k = forward ? kk : nz - 1 - kk;
+      for (let jj = 1; jj < ny - 1; jj++) {
+        const j = forward ? jj : ny - 1 - jj;
+        let at = (forward ? 1 : nx - 2) + j * sy + k * sz;
+        for (let ii = 1; ii < nx - 1; ii++, at += dir) {
+          if (known[at]) continue;
+          let best = mag[at];
+          for (let q = 0; q < count; q++) {
+            const m = mag[at + dir * steps[q]] + costs[q];
+            if (m < best) best = m;
+          }
+          mag[at] = best;
+        }
+      }
+    }
+  };
+  pass(true);
+  pass(false);
+  for (let at = 0; at < data.length; at++) if (!known[at]) data[at] = outside[at] ? mag[at] : -mag[at];
+  return f;
+}
+
+/** The welded triangles of the skin, leaving out the regions listed (by render-vertex region of each corner). */
+export function skinTriangles(asset: HumanAsset, skip: string[] = []): Uint32Array {
+  const skipIds = new Set(skip.map((name) => asset.header.regions.indexOf(name)));
+  const out: number[] = [];
+  const { index, remap, region } = asset;
+  for (let t = 0; t < index.length; t += 3) {
+    if (skipIds.has(region[index[t]]) || skipIds.has(region[index[t + 1]]) || skipIds.has(region[index[t + 2]])) continue;
+    out.push(remap[index[t]], remap[index[t + 1]], remap[index[t + 2]]);
+  }
+  return new Uint32Array(out);
+}
+
+/** A sphere as a closer. */
+export function ball(c: V3, r: number): Shape {
+  return { min: [c[0] - r, c[1] - r, c[2] - r], max: [c[0] + r, c[1] + r, c[2] + r], dist: (x, y, z) => Math.hypot(x - c[0], y - c[1], z - c[2]) - r };
+}
+
+/** The person's body as a distance field in body metres, eyes and mouth sealed, for clothes and hair to be cut against. */
+export function bodyField(person: Person, cell: number): Field {
+  const { asset } = person.human;
+  const triangles = skinTriangles(asset, ["socketL", "socketR", "mouth"]);
+  const r = person.eyes.radius * 1.12;
+  const closers = person.eyes.centre.map((c) => ball(c, r));
+  const lips = asset.landmarks.lipLoop;
+  let mx = 0, my = 0, mz = 0;
+  for (const v of lips) {
+    mx += person.human.positions[v * 3];
+    my += person.human.positions[v * 3 + 1];
+    mz += person.human.positions[v * 3 + 2];
+  }
+  const k = 1 / lips.length;
+  closers.push(ball([mx * k, my * k, mz * k - 0.012], 0.016));
+  return meshDistanceField({ positions: person.human.positions, normals: person.human.normals, triangles }, person.plan.min, person.plan.max, cell, closers);
+}
+
+/**
+ * A softened copy of a field (box blur along each axis, `passes` times): cloth
+ * bridges the body's small forms (nipples, navel, the creases of the skin)
+ * rather than showing every one through.
+ */
+export function smoothField(f: Field, passes = 2): Field {
+  const { nx, ny, nz } = f;
+  let src = new Float32Array(f.data);
+  let dst = new Float32Array(src.length);
+  const strides = [1, nx, nx * ny];
+  const counts = [nx, ny, nz];
+  for (let p = 0; p < passes; p++)
+    for (let axis = 0; axis < 3; axis++) {
+      const s = strides[axis], c = counts[axis];
+      for (let at = 0; at < src.length; at++) {
+        const i = axis === 0 ? at % nx : axis === 1 ? ((at / nx) | 0) % ny : (at / (nx * ny)) | 0;
+        const lo = i > 0 ? src[at - s] : src[at], hi = i < c - 1 ? src[at + s] : src[at];
+        dst[at] = (lo + 2 * src[at] + hi) * 0.25;
+      }
+      [src, dst] = [dst, src];
+    }
+  return { ...f, data: src };
+}
+
+// ------------------------------------------------------------------ weights for clothes
+
+/**
+ * Bone weights for a point near the skin, taken from the nearest few skin
+ * vertices, so cloth moves exactly as the body under it does.
+ */
+export function skinWeigher(person: Person): (x: number, y: number, z: number, bones: number[], weights: number[]) => void {
+  const { asset, positions: P } = person.human;
+  const n = asset.header.welded;
+  const size = 0.03;
+  const cells = new Map<number, number[]>();
+  const key = (i: number, j: number, k: number) => (i + 512) * 1048576 + (j + 512) * 1024 + (k + 512);
+  for (let v = 0; v < n; v++) {
+    const id = key(Math.floor(P[v * 3] / size), Math.floor(P[v * 3 + 1] / size), Math.floor(P[v * 3 + 2] / size));
+    let list = cells.get(id);
+    if (!list) cells.set(id, (list = []));
+    list.push(v);
+  }
+  const best = [-1, -1, -1, -1];
+  const bestD = [Infinity, Infinity, Infinity, Infinity];
+  const per = new Float64Array(BONE_NAMES.length);
+  return (x, y, z, bones, weights) => {
+    bestD.fill(Infinity);
+    best.fill(-1);
+    const ci = Math.floor(x / size), cj = Math.floor(y / size), ck = Math.floor(z / size);
+    for (let ring = 1; ring <= 4 && best[0] < 0; ring++) {
+      for (let k = ck - ring; k <= ck + ring; k++)
+        for (let j = cj - ring; j <= cj + ring; j++)
+          for (let i = ci - ring; i <= ci + ring; i++) {
+            const list = cells.get(key(i, j, k));
+            if (!list) continue;
+            for (const v of list) {
+              const d = (P[v * 3] - x) ** 2 + (P[v * 3 + 1] - y) ** 2 + (P[v * 3 + 2] - z) ** 2;
+              if (d >= bestD[3]) continue;
+              let s = 3;
+              while (s > 0 && bestD[s - 1] > d) {
+                bestD[s] = bestD[s - 1];
+                best[s] = best[s - 1];
+                s--;
+              }
+              bestD[s] = d;
+              best[s] = v;
+            }
+          }
+    }
+    per.fill(0);
+    let total = 0;
+    for (let s = 0; s < 4; s++) {
+      const v = best[s];
+      if (v < 0) continue;
+      const w = 1 / (Math.sqrt(bestD[s]) + 0.004);
+      total += w;
+      for (let q = 0; q < 4; q++) per[asset.skinIndex[v * 4 + q]] += (w * asset.skinWeight[v * 4 + q]) / 255;
+    }
+    if (!total) per[0] = 1;
+    let sum = 0;
+    for (let slot = 0; slot < 4; slot++) {
+      let b = 0;
+      for (let q = 1; q < per.length; q++) if (per[q] > per[b]) b = q;
+      bones[slot] = b;
+      weights[slot] = per[b];
+      sum += per[b];
+      per[b] = 0;
+    }
+    for (let slot = 0; slot < 4; slot++) {
+      weights[slot] /= sum || 1;
+      if (weights[slot] === 0) bones[slot] = 0;
+    }
+  };
+}
+
+/** How far a point lies inside the body (negative) or out from it, by the field. */
+export function bodyDistance(field: Field): (x: number, y: number, z: number) => number {
+  return (x, y, z) => sample(field, x, y, z);
+}

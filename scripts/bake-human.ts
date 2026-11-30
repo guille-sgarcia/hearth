@@ -1,0 +1,671 @@
+/**
+ * Bake the MakeHuman base mesh, rig and the targets Hearth uses into one
+ * compact binary, public/models/human.bin, read at runtime by
+ * src/view/figure/human.ts.
+ *
+ *   MAKEHUMAN_DATA=/path/to/makehuman/data npm run bake:human
+ *
+ * Source: the MakeHuman community data (base mesh hm08, targets, the default
+ * skeleton and its weights), released CC0 by Data Collection AB, Joel Palmius
+ * and Jonas Hauquier (2020). Only those CC0 data files are read. This script
+ * is written for Hearth and shares no code with MakeHuman's (AGPL) program.
+ *
+ * What the bake does:
+ *  - keeps the body group (vertices 0..13379, faces 0..13377) as the render
+ *    mesh, split by (vertex, uv) corner into render vertices, quads into
+ *    triangles;
+ *  - merges the 163-bone default rig into Hearth's 17 bones, top-4 weights;
+ *  - averages the three race targets (1/3 each) and fixes age at young adult;
+ *  - re-poses the MakeHuman rest (arms 40 degrees out, elbows bent forward)
+ *    into Hearth's A-pose (arms 0.56 rad out in the frontal plane, elbows
+ *    straight) with fixed per-bone rotations under linear blend skinning,
+ *    which is affine in positions and joints, so every target stays exactly
+ *    additive after re-posing;
+ *  - stores each target sparse (u16 index + 3 x i16 at a per-target scale)
+ *    over the body vertices, plus a dense table of how far it moves every
+ *    joint and landmark point;
+ *  - stores landmark vertex lists found from the uv islands (eye openings,
+ *    lip line, sockets, mouth interior) and from targets (brows, ear lobes).
+ *
+ * Everything is converted from MakeHuman decimetres to metres.
+ */
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { gzipSync } from "node:zlib";
+
+const DATA = process.env.MAKEHUMAN_DATA ?? "/home/user/makehumancommunity/makehuman/makehuman/data";
+const OUT = process.argv[2] ?? "public/models/human.bin";
+const TO_M = 0.1;
+const BODY_VERTS = 13380;
+const BODY_FACES = 13378;
+/** Hearth's rest: arms this far out from straight down, in the frontal plane. */
+const ARM_ANGLE = 0.56;
+/** How much of MakeHuman's forward elbow bend the rest pose takes out (1 = straight arm). */
+const ELBOW_UNBEND = Number(process.env.ELBOW_UNBEND ?? 1);
+
+// ---------------------------------------------------------------- small maths
+type V3 = [number, number, number];
+type M3 = number[]; // row-major 3x3
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a: V3): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const IDENTITY: M3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const mulMV = (m: M3, v: V3): V3 => [
+  m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+  m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+  m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+];
+const mulMM = (a: M3, b: M3): M3 => {
+  const out: M3 = new Array(9).fill(0);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) out[r * 3 + c] += a[r * 3 + k] * b[k * 3 + c];
+  return out;
+};
+/** Rotation about a unit axis (Rodrigues). */
+function axisAngle(axis: V3, angle: number): M3 {
+  const [x, y, z] = norm(axis);
+  const c = Math.cos(angle), s = Math.sin(angle), t = 1 - c;
+  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+}
+/** The smallest rotation taking direction a onto direction b, scaled by `fraction`. */
+function rotateOnto(a: V3, b: V3, fraction = 1): M3 {
+  const u = norm(a), v = norm(b);
+  const axis = cross(u, v);
+  const angle = Math.atan2(Math.hypot(axis[0], axis[1], axis[2]), dot(u, v));
+  if (angle < 1e-9) return IDENTITY.slice();
+  return axisAngle(axis, angle * fraction);
+}
+
+// ---------------------------------------------------------------- base mesh
+type Face = { v: number[]; t: number[]; group: string };
+function loadObj(path: string): { pos: Float64Array; uv: number[]; faces: Face[] } {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const faces: Face[] = [];
+  let group = "";
+  for (const line of readFileSync(path, "utf8").split("\n")) {
+    if (line.startsWith("v ")) {
+      const [, x, y, z] = line.trim().split(/\s+/);
+      pos.push(+x, +y, +z);
+    } else if (line.startsWith("vt ")) {
+      const [, u, v] = line.trim().split(/\s+/);
+      uv.push(+u, +v);
+    } else if (line.startsWith("g ")) group = line.slice(2).trim();
+    else if (line.startsWith("f ")) {
+      const corners = line.trim().split(/\s+/).slice(1);
+      faces.push({ v: corners.map((c) => +c.split("/")[0] - 1), t: corners.map((c) => +(c.split("/")[1] ?? 0) - 1), group });
+    }
+  }
+  return { pos: Float64Array.from(pos), uv, faces };
+}
+
+const obj = loadObj(join(DATA, "3dobjs/base.obj"));
+const NV = obj.pos.length / 3;
+console.log(`base.obj: ${NV} vertices, ${obj.uv.length / 2} uvs, ${obj.faces.length} faces`);
+for (let f = 0; f < BODY_FACES; f++) if (obj.faces[f].group !== "body" || obj.faces[f].v.length !== 4) throw new Error(`face ${f} is not a body quad`);
+if (obj.faces[BODY_FACES].group === "body") throw new Error("body has more faces than expected");
+const groupVerts = (name: string): number[] => {
+  const set = new Set<number>();
+  for (const f of obj.faces) if (f.group === name) for (const v of f.v) set.add(v);
+  return [...set].sort((a, b) => a - b);
+};
+
+// ---------------------------------------------------------------- targets
+function loadTarget(rel: string): Float64Array {
+  const delta = new Float64Array(NV * 3);
+  for (const line of readFileSync(join(DATA, "targets", rel), "utf8").split("\n")) {
+    if (!line || line[0] === "#") continue;
+    const parts = line.trim().split(/\s+/);
+    if (parts.length !== 4) continue;
+    const i = +parts[0];
+    delta[i * 3] += +parts[1];
+    delta[i * 3 + 1] += +parts[2];
+    delta[i * 3 + 2] += +parts[3];
+  }
+  return delta;
+}
+function sumTargets(parts: [string, number][]): Float64Array {
+  const out = new Float64Array(NV * 3);
+  for (const [rel, k] of parts) {
+    const d = loadTarget(rel);
+    for (let i = 0; i < out.length; i++) out[i] += d[i] * k;
+  }
+  return out;
+}
+const RACES = ["african", "asian", "caucasian"];
+const raceAverage = (fn: (race: string) => string): [string, number][] => RACES.map((race) => [fn(race), 1 / 3]);
+const both = (dir: string, name: string): [string, number][] => [[`${dir}/l-${name}.target`, 1], [`${dir}/r-${name}.target`, 1]];
+const one = (dir: string, name: string): [string, number][] => [[`${dir}/${name}.target`, 1]];
+
+type Spec = { name: string; group: "macro" | "breast" | "detail" | "expression"; parts: [string, number][] };
+const specs: Spec[] = [];
+for (const gender of ["female", "male"]) specs.push({ name: `race-${gender}`, group: "macro", parts: raceAverage((race) => `macrodetails/${race}-${gender}-young.target`) });
+const LEVELS = ["min", "average", "max"];
+for (const gender of ["female", "male"])
+  for (const m of LEVELS)
+    for (const w of LEVELS) {
+      if (m === "average" && w === "average") continue; // the base itself; the file is empty
+      specs.push({ name: `universal-${gender}-${m}muscle-${w}weight`, group: "macro", parts: one("macrodetails", `universal-${gender}-young-${m}muscle-${w}weight`) });
+    }
+for (const m of LEVELS)
+  for (const w of LEVELS)
+    for (const cup of ["min", "max"])
+      specs.push({ name: `breast-${m}muscle-${w}weight-${cup}cup`, group: "breast", parts: one("breast", `female-young-${m}muscle-${w}weight-${cup}cup-averagefirmness`) });
+
+/** Bipolar detail targets, one entry per end, l/r pairs summed into one symmetric target. */
+const details: [string, [string, number][]][] = [];
+const pair = (name: string, dir: string, stem: string, ends: [string, string], sided = false) => {
+  for (const end of ends) details.push([`${name}-${end}`, sided ? both(dir, `${stem}-${end}`) : one(dir, `${stem}-${end}`)]);
+};
+pair("shoulder-dist", "measure", "measure-shoulder-dist", ["decr", "incr"]);
+pair("waist-circ", "measure", "measure-waist-circ", ["decr", "incr"]);
+pair("hips-circ", "measure", "measure-hips-circ", ["decr", "incr"]);
+pair("hip-scale-horiz", "hip", "hip-scale-horiz", ["decr", "incr"]);
+pair("upperleg-height", "measure", "measure-upperleg-height", ["decr", "incr"]);
+pair("lowerleg-height", "measure", "measure-lowerleg-height", ["decr", "incr"]);
+pair("pectoral", "torso", "torso-muscle-pectoral", ["decr", "incr"]);
+pair("head-scale-horiz", "head", "head-scale-horiz", ["decr", "incr"]);
+pair("head-scale-vert", "head", "head-scale-vert", ["decr", "incr"]);
+pair("head-scale-depth", "head", "head-scale-depth", ["decr", "incr"]);
+details.push(["head-square", one("head", "head-square")]);
+details.push(["head-oval", one("head", "head-oval")]);
+details.push(["head-round", one("head", "head-round")]);
+pair("chin-width", "chin", "chin-width", ["decr", "incr"]);
+pair("chin-prominent", "chin", "chin-prominent", ["decr", "incr"]);
+pair("chin-height", "chin", "chin-height", ["decr", "incr"]);
+pair("cheek-bones", "cheek", "cheek-bones", ["decr", "incr"], true);
+pair("cheek-volume", "cheek", "cheek-volume", ["decr", "incr"], true);
+pair("eye-scale", "eyes", "eye-scale", ["decr", "incr"], true);
+pair("eye-trans", "eyes", "eye-trans", ["in", "out"], true);
+pair("eye-eyefold-angle", "eyes", "eye-eyefold-angle", ["down", "up"], true);
+pair("eye-corner1", "eyes", "eye-corner1", ["down", "up"], true);
+pair("eye-corner2", "eyes", "eye-corner2", ["down", "up"], true);
+pair("eyebrows-angle", "eyebrows", "eyebrows-angle", ["down", "up"]);
+pair("nose-scale-vert", "nose", "nose-scale-vert", ["decr", "incr"]);
+pair("nose-scale-depth", "nose", "nose-scale-depth", ["decr", "incr"]);
+pair("nose-scale-horiz", "nose", "nose-scale-horiz", ["decr", "incr"]);
+pair("nose-nostrils-width", "nose", "nose-nostrils-width", ["decr", "incr"]);
+pair("upperlip-volume", "mouth", "mouth-upperlip-volume", ["decr", "incr"]);
+pair("lowerlip-volume", "mouth", "mouth-lowerlip-volume", ["decr", "incr"]);
+pair("mouth-scale-horiz", "mouth", "mouth-scale-horiz", ["decr", "incr"]);
+pair("mouth-angles", "mouth", "mouth-angles", ["down", "up"]);
+pair("ear-scale", "ears", "ear-scale", ["decr", "incr"], true);
+for (const [name, parts] of details) specs.push({ name, group: "detail", parts });
+
+const expr = (name: string, files: string[]) =>
+  specs.push({ name: `expr-${name}`, group: "expression", parts: files.flatMap((file) => raceAverage((race) => `expression/units/${race}/${file}.target`)) });
+expr("jaw", ["mouth-open"]);
+expr("smile", ["mouth-corner-puller"]);
+expr("frown", ["mouth-depression"]);
+expr("browUp", ["eyebrows-left-up", "eyebrows-right-up"]);
+expr("browDown", ["eyebrows-left-down", "eyebrows-right-down"]);
+expr("pucker", ["mouth-pursing"]);
+expr("protrude", ["mouth-protusion"]);
+expr("blink", ["eye-left-closure", "eye-right-closure"]);
+
+// ---------------------------------------------------------------- rig
+type Skel = { bones: Record<string, { parent: string | null }>; joints: Record<string, number[]> };
+const skel = JSON.parse(readFileSync(join(DATA, "rigs/default.mhskel"), "utf8")) as Skel;
+const mhw = JSON.parse(readFileSync(join(DATA, "rigs/default_weights.mhw"), "utf8")) as { weights: Record<string, [number, number][]> };
+
+const BONES = ["hips", "spine", "chest", "neck", "head", "armL", "foreL", "handL", "armR", "foreR", "handR", "legL", "shinL", "footL", "legR", "shinR", "footR"];
+const PARENT = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15];
+const B = Object.fromEntries(BONES.map((n, i) => [n, i])) as Record<string, number>;
+
+/** Which of Hearth's bones a MakeHuman bone's weight goes to. */
+function hearthBone(name: string): number {
+  const side = name.endsWith(".L") ? "L" : name.endsWith(".R") ? "R" : "";
+  const stem = name.replace(/\.[LR]$/, "");
+  if (stem === "root" || stem === "pelvis") return B.hips;
+  if (/^spine0[345]$/.test(stem)) return B.spine;
+  if (/^spine0[12]$/.test(stem) || stem === "breast" || stem === "clavicle" || stem === "shoulder01") return B.chest;
+  if (/^neck0\d$/.test(stem)) return B.neck;
+  if (side && /^upperarm0\d$/.test(stem)) return B[`arm${side}`];
+  if (side && /^lowerarm0\d$/.test(stem)) return B[`fore${side}`];
+  if (side && (stem === "wrist" || /^metacarpal\d$/.test(stem) || /^finger\d-\d$/.test(stem))) return B[`hand${side}`];
+  if (side && /^upperleg0\d$/.test(stem)) return B[`leg${side}`];
+  if (side && /^lowerleg0\d$/.test(stem)) return B[`shin${side}`];
+  if (side && (stem === "foot" || /^toe\d-\d$/.test(stem))) return B[`foot${side}`];
+  // The head, the jaw, the eyes, the tongue and the facial muscles all ride Hearth's head bone.
+  if (/^(head|jaw|eye|tongue0\d|levator0\d|oculi0\d|orbicularis0\d|oris0\d|risorius0\d|special0\d|temporalis0\d)$/.test(stem)) return B.head;
+  // Anything else is a rig this bake does not know: fail rather than skin a body bone to the head.
+  throw new Error(`bake-human: no Hearth bone for MakeHuman bone "${name}"`);
+}
+// (Every bone of the rig is checked up front, not only those that carry weights.)
+for (const name of Object.keys(skel.bones)) hearthBone(name);
+
+// Per-vertex weights: normalise the raw weights, merge into 17, keep the top 4, renormalise.
+const rawSum = new Float64Array(NV);
+for (const list of Object.values(mhw.weights)) for (const [v, w] of list) rawSum[v] += w;
+const merged: Map<number, number>[] = Array.from({ length: NV }, () => new Map());
+for (const [bone, list] of Object.entries(mhw.weights)) {
+  const h = hearthBone(bone);
+  for (const [v, w] of list) {
+    const k = w / rawSum[v];
+    if (k <= 1e-4) continue;
+    merged[v].set(h, (merged[v].get(h) ?? 0) + k);
+  }
+}
+const skinIdx = new Uint8Array(NV * 4);
+const skinW = new Float64Array(NV * 4);
+let worstLoss = 0;
+for (let v = 0; v < NV; v++) {
+  const entries = [...merged[v].entries()].sort((a, b) => b[1] - a[1]);
+  if (!entries.length) entries.push([B.hips, 1]);
+  const total = entries.reduce((s, e) => s + e[1], 0);
+  const kept = entries.slice(0, 4);
+  const keptSum = kept.reduce((s, e) => s + e[1], 0);
+  if (v < BODY_VERTS) worstLoss = Math.max(worstLoss, 1 - keptSum / total);
+  kept.forEach(([b, w], k) => {
+    skinIdx[v * 4 + k] = b;
+    skinW[v * 4 + k] = w / keptSum;
+  });
+}
+// Quantise body weights to bytes that sum to exactly 255.
+const skinW8 = new Uint8Array(BODY_VERTS * 4);
+for (let v = 0; v < BODY_VERTS; v++) {
+  const q = [0, 1, 2, 3].map((k) => Math.round(skinW[v * 4 + k] * 255));
+  const diff = 255 - q.reduce((s, x) => s + x, 0);
+  q[0] += diff;
+  for (let k = 0; k < 4; k++) {
+    skinW8[v * 4 + k] = q[k];
+    skinW[v * 4 + k] = q[k] / 255; // re-posing uses exactly the weights the runtime skins with
+  }
+}
+console.log(`skin: worst top-4 loss on the body ${(worstLoss * 100).toFixed(2)}%`);
+
+// ---------------------------------------------------------------- joints and landmark points
+type JointDef = { name: string; verts: number[]; via: number };
+const J = (name: string) => {
+  const verts = skel.joints[name];
+  if (!verts) throw new Error(`no joint ${name}`);
+  return verts;
+};
+const jointDefs: JointDef[] = [];
+// The 17 bone heads. A bone's head is carried by its parent's motion when re-posing.
+const BONE_JOINTS = ["spine05____head", "spine04____head", "spine02____head", "neck01____head", "head____head",
+  "upperarm01.L____head", "lowerarm01.L____head", "wrist.L____head", "upperarm01.R____head", "lowerarm01.R____head", "wrist.R____head",
+  "upperleg01.L____head", "lowerleg01.L____head", "foot.L____head", "upperleg01.R____head", "lowerleg01.R____head", "foot.R____head"];
+BONE_JOINTS.forEach((name, i) => jointDefs.push({ name: BONES[i], verts: J(name), via: Math.max(PARENT[i], 0) }));
+const helperL = groupVerts("helper-l-eye"), helperR = groupVerts("helper-r-eye");
+const upperTeeth = groupVerts("helper-upper-teeth"), lowerTeeth = groupVerts("helper-lower-teeth");
+const extremal = (verts: number[], axis: number, sign: number, within: number) => {
+  const vals = verts.map((v) => obj.pos[v * 3 + axis] * sign);
+  const top = Math.max(...vals);
+  return verts.filter((_, i) => vals[i] >= top - within);
+};
+const extras: [string, number[], number][] = [
+  ["headTop", J("head____tail"), B.head],
+  ["eyeL", J("eye.L____head"), B.head],
+  ["eyeR", J("eye.R____head"), B.head],
+  ["eyeFrontL", extremal(helperL, 2, 1, 0.004), B.head],
+  ["eyeFrontR", extremal(helperR, 2, 1, 0.004), B.head],
+  ["eyeTopL", extremal(helperL, 1, 1, 0.004), B.head],
+  ["eyeTopR", extremal(helperR, 1, 1, 0.004), B.head],
+  ["jaw", J("jaw____head"), B.head],
+  ["toeL", J("toe3-1.L____head"), B.footL],
+  ["toeR", J("toe3-1.R____head"), B.footR],
+  ["handTipL", J("finger3-1.L____head"), B.handL],
+  ["handTipR", J("finger3-1.R____head"), B.handR],
+  ["teethUpper", upperTeeth, B.head],
+  ["teethUpperFront", extremal(upperTeeth, 2, 1, 0.05), B.head],
+  ["teethLower", lowerTeeth, B.head],
+  ["mouth", J("jaw____tail"), B.head],
+];
+for (const [name, verts, via] of extras) jointDefs.push({ name, verts, via });
+const NJ = jointDefs.length;
+
+function jointsOf(pos: Float64Array): V3[] {
+  return jointDefs.map(({ verts }) => {
+    const p: V3 = [0, 0, 0];
+    for (const v of verts) for (let k = 0; k < 3; k++) p[k] += pos[v * 3 + k];
+    return [p[0] / verts.length, p[1] / verts.length, p[2] / verts.length];
+  });
+}
+
+// ---------------------------------------------------------------- re-pose into Hearth's A-pose
+/** Fixed world rotations per Hearth bone, found once on the default human. */
+function restRotations(joints: V3[]): M3[] {
+  const R: M3[] = BONES.map(() => IDENTITY.slice());
+  for (const [side, sx] of [["L", 1], ["R", -1]] as const) {
+    const arm = B[`arm${side}`], fore = B[`fore${side}`], hand = B[`hand${side}`];
+    const want: V3 = [sx * Math.sin(ARM_ANGLE), -Math.cos(ARM_ANGLE), 0];
+    const upper = sub(joints[fore], joints[arm]);
+    const lower = sub(joints[hand], joints[fore]);
+    const Ra = rotateOnto(upper, want);
+    const bent = mulMV(Ra, lower);
+    const Rf = mulMM(rotateOnto(bent, want, ELBOW_UNBEND), Ra);
+    R[arm] = Ra;
+    R[fore] = Rf;
+    R[hand] = Rf;
+  }
+  return R;
+}
+
+/** Bone transforms p -> R p + c for one shape: each bone turns about its own head, carried by its parent. */
+function boneTransforms(R: M3[], joints: V3[]): { R: M3[]; c: V3[]; head: V3[] } {
+  const head: V3[] = [];
+  const c: V3[] = [];
+  BONES.forEach((_, b) => {
+    const parent = PARENT[b];
+    const j = joints[b];
+    const moved = parent < 0 ? j : add(mulMV(R[parent], j), c[parent]);
+    head[b] = moved;
+    c[b] = sub(moved, mulMV(R[b], j));
+  });
+  return { R, c, head };
+}
+
+function repose(pos: Float64Array, R: M3[]): { pos: Float64Array; joints: V3[] } {
+  const joints = jointsOf(pos);
+  const T = boneTransforms(R, joints);
+  const out = new Float64Array(pos.length);
+  for (let v = 0; v < NV; v++) {
+    const p: V3 = [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]];
+    for (let k = 0; k < 4; k++) {
+      const w = skinW[v * 4 + k];
+      if (!w) continue;
+      const b = skinIdx[v * 4 + k];
+      const q = add(mulMV(T.R[b], p), T.c[b]);
+      out[v * 3] += w * q[0];
+      out[v * 3 + 1] += w * q[1];
+      out[v * 3 + 2] += w * q[2];
+    }
+  }
+  const moved = jointDefs.map((def, i) => (i < BONES.length ? T.head[i] : add(mulMV(T.R[def.via], joints[i]), T.c[def.via])));
+  return { pos: out, joints: moved };
+}
+
+console.log(`loading ${specs.length} targets`);
+const raw = specs.map((s) => sumTargets(s.parts));
+const byName = (name: string) => raw[specs.findIndex((s) => s.name === name)];
+
+// The default human (gender 0.5, average everything) decides the fixed rotations.
+const defaultShape = Float64Array.from(obj.pos);
+for (const g of ["race-female", "race-male"]) {
+  const d = byName(g);
+  for (let i = 0; i < d.length; i++) defaultShape[i] += d[i] * 0.5;
+}
+const R = restRotations(jointsOf(defaultShape));
+{
+  const j = jointsOf(defaultShape);
+  const a = sub(j[B.foreL], j[B.armL]), f = sub(j[B.handL], j[B.foreL]);
+  console.log(`MakeHuman rest: upper arm ${(Math.atan2(a[0], -a[1])).toFixed(3)} rad out, elbow bend ${(Math.acos(dot(norm(a), norm(f)))).toFixed(3)} rad`);
+}
+const base = repose(obj.pos, R);
+{
+  const j = base.joints;
+  const a = sub(j[B.foreL], j[B.armL]), f = sub(j[B.handL], j[B.foreL]);
+  console.log(`re-posed base: upper arm ${(Math.atan2(a[0], -a[1])).toFixed(3)} rad out (z ${a[2].toFixed(3)}), elbow bend ${(Math.acos(dot(norm(a), norm(f)))).toFixed(3)} rad`);
+}
+
+// ---------------------------------------------------------------- render mesh
+const renderKey = new Map<number, number>();
+const remap: number[] = [];
+const uvs: number[] = [];
+const corner = (v: number, t: number): number => {
+  const key = v * 32768 + t;
+  let r = renderKey.get(key);
+  if (r === undefined) {
+    r = remap.length;
+    renderKey.set(key, r);
+    remap.push(v);
+    uvs.push(obj.uv[t * 2], obj.uv[t * 2 + 1]);
+  }
+  return r;
+};
+const tris: number[] = [];
+const P = (v: number): V3 => [base.pos[v * 3], base.pos[v * 3 + 1], base.pos[v * 3 + 2]];
+const dist = (a: number, b: number) => Math.hypot(...sub(P(a), P(b)));
+for (let f = 0; f < BODY_FACES; f++) {
+  const { v, t } = obj.faces[f];
+  const c = v.map((vi, k) => corner(vi, t[k]));
+  // Split along the shorter diagonal.
+  if (dist(v[0], v[2]) <= dist(v[1], v[3])) tris.push(c[0], c[1], c[2], c[0], c[2], c[3]);
+  else tris.push(c[0], c[1], c[3], c[1], c[2], c[3]);
+}
+for (const v of remap) if (v >= BODY_VERTS) throw new Error("body face uses a helper vertex");
+console.log(`render mesh: ${remap.length} vertices, ${tris.length / 3} triangles`);
+
+// UV islands of the body (faces joined when they share a uv), to find seams.
+const parentOf = new Int32Array(obj.uv.length / 2).map((_, i) => i);
+const find = (i: number): number => {
+  while (parentOf[i] !== i) i = parentOf[i] = parentOf[parentOf[i]];
+  return i;
+};
+for (let f = 0; f < BODY_FACES; f++) {
+  const { t } = obj.faces[f];
+  for (let k = 1; k < t.length; k++) parentOf[find(t[k])] = find(t[0]);
+}
+const islandFaces = new Map<number, number[]>();
+for (let f = 0; f < BODY_FACES; f++) {
+  const root = find(obj.faces[f].t[0]);
+  if (!islandFaces.has(root)) islandFaces.set(root, []);
+  islandFaces.get(root)!.push(f);
+}
+const islandVerts = (faces: number[]) => {
+  const s = new Set<number>();
+  for (const f of faces) for (const v of obj.faces[f].v) s.add(v);
+  return s;
+};
+const islandOf = (vertex: number) => [...islandFaces.entries()].find(([, faces]) => faces.some((f) => obj.faces[f].v.includes(vertex)))![0];
+const headIsland = islandOf(297); // nose tip
+const islands = [...islandFaces.entries()].map(([root, faces]) => {
+  const verts = islandVerts(faces);
+  let cx = 0, cy = 0;
+  for (const v of verts) {
+    cx += obj.pos[v * 3];
+    cy += obj.pos[v * 3 + 1];
+  }
+  return { root, faces, verts, cx: cx / verts.size, cy: cy / verts.size };
+});
+const isle = (pred: (i: (typeof islands)[number]) => boolean, label: string) => {
+  const hits = islands.filter(pred);
+  if (hits.length !== 1) throw new Error(`expected one ${label} island, found ${hits.length}`);
+  return hits[0];
+};
+const headI = isle((i) => i.root === headIsland, "head");
+const socketL = isle((i) => i.faces.length < 400 && i.cy > 7 && i.cx > 0.1, "left socket");
+const socketR = isle((i) => i.faces.length < 400 && i.cy > 7 && i.cx < -0.1, "right socket");
+const mouthI = isle((i) => i.faces.length < 450 && i.cy > 6 && i.cy < 7 && Math.abs(i.cx) < 0.05, "mouth");
+const handL = isle((i) => i.faces.length > 1000 && i.faces.length < 2000 && i.cx > 3, "left hand");
+const handR = isle((i) => i.faces.length > 1000 && i.faces.length < 2000 && i.cx < -3, "right hand");
+const footL = isle((i) => i.faces.length > 1000 && i.faces.length < 1200 && i.cy < -6 && i.cx > 0, "left foot");
+const footR = isle((i) => i.faces.length > 1000 && i.faces.length < 1200 && i.cy < -6 && i.cx < 0, "right foot");
+console.log(`uv islands: ${islands.length}; head ${headI.faces.length} faces, sockets ${socketL.faces.length}/${socketR.faces.length}, mouth ${mouthI.faces.length}`);
+const REGIONS = ["body", "head", "socketL", "socketR", "mouth", "handL", "handR", "footL", "footR"];
+const regionOfFace = new Uint8Array(BODY_FACES);
+[headI, socketL, socketR, mouthI, handL, handR, footL, footR].forEach((i, k) => {
+  for (const f of i.faces) regionOfFace[f] = k + 1;
+});
+const region = new Uint8Array(remap.length);
+for (let f = 0; f < BODY_FACES; f++) {
+  const { v, t } = obj.faces[f];
+  for (let k = 0; k < 4; k++) region[renderKey.get(v[k] * 32768 + t[k])!] = regionOfFace[f];
+}
+
+const seam = (a: Set<number>, b: Set<number>) => [...a].filter((v) => b.has(v));
+/** Order a closed loop of vertices by angle about its centre in the x-y plane, starting at the outer (+|x|) end. */
+function ringOrder(verts: number[], sx: number): number[] {
+  let cx = 0, cy = 0;
+  for (const v of verts) {
+    cx += base.pos[v * 3];
+    cy += base.pos[v * 3 + 1];
+  }
+  cx /= verts.length;
+  cy /= verts.length;
+  const angle = (v: number) => Math.atan2(base.pos[v * 3 + 1] - cy, (base.pos[v * 3] - cx) * sx);
+  return verts.slice().sort((a, b) => angle(a) - angle(b));
+}
+const eyeLoopL = ringOrder(seam(headI.verts, socketL.verts), 1);
+const eyeLoopR = ringOrder(seam(headI.verts, socketR.verts), -1);
+const lipLoop = ringOrder(seam(headI.verts, mouthI.verts), 1);
+// The seam with the socket lies behind the lids, against the eyeball. The lid margin is the
+// ring of head vertices around it that reaches furthest forward.
+const neighbours: Set<number>[] = Array.from({ length: BODY_VERTS }, () => new Set());
+for (let f = 0; f < BODY_FACES; f++) {
+  const { v } = obj.faces[f];
+  for (let k = 0; k < 4; k++) {
+    neighbours[v[k]].add(v[(k + 1) % 4]);
+    neighbours[v[(k + 1) % 4]].add(v[k]);
+  }
+}
+function lidMargin(loop: number[], eye: V3, sx: number): number[] {
+  const seen = new Set(loop);
+  let ring = loop, best = loop, bestZ = -Infinity;
+  for (let step = 0; step < 6; step++) {
+    const z = ring.reduce((s, v) => s + base.pos[v * 3 + 2], 0) / ring.length - eye[2];
+    if (z > bestZ) [bestZ, best] = [z, ring];
+    const next: number[] = [];
+    for (const v of ring) for (const n of neighbours[v]) if (!seen.has(n) && headI.verts.has(n)) {
+      seen.add(n);
+      next.push(n);
+    }
+    ring = next;
+  }
+  return ringOrder(best, sx);
+}
+const eyeLidL = lidMargin(eyeLoopL, base.joints[jointDefs.findIndex((d) => d.name === "eyeL")], 1);
+const eyeLidR = lidMargin(eyeLoopR, base.joints[jointDefs.findIndex((d) => d.name === "eyeR")], -1);
+const lipX = lipLoop.map((v) => base.pos[v * 3]);
+const mouthCorners = [lipLoop[lipX.indexOf(Math.max(...lipX))], lipLoop[lipX.indexOf(Math.min(...lipX))]];
+console.log(`eye loops ${eyeLoopL.length}/${eyeLoopR.length}, lid margins ${eyeLidL.length}/${eyeLidR.length}, lip loop ${lipLoop.length}`);
+const mostMoved = (delta: Float64Array, frac: number, pred: (v: number) => boolean) => {
+  const len = (v: number) => Math.hypot(delta[v * 3], delta[v * 3 + 1], delta[v * 3 + 2]);
+  let top = 0;
+  for (let v = 0; v < BODY_VERTS; v++) if (pred(v)) top = Math.max(top, len(v));
+  const out: number[] = [];
+  for (let v = 0; v < BODY_VERTS; v++) if (pred(v) && len(v) >= top * frac) out.push(v);
+  return out;
+};
+const browMove = sumTargets(one("eyebrows", "eyebrows-trans-up"));
+const browL = mostMoved(browMove, 0.6, (v) => obj.pos[v * 3] > 0);
+const browR = mostMoved(browMove, 0.6, (v) => obj.pos[v * 3] < 0);
+const earLobeL = mostMoved(loadTarget("ears/l-ear-lobe-incr.target"), 0.7, () => true);
+const earLobeR = mostMoved(loadTarget("ears/r-ear-lobe-incr.target"), 0.7, () => true);
+const landmarks: Record<string, number[]> = {
+  eyeLoopL, eyeLoopR, eyeLidL, eyeLidR, lipLoop, mouthCorners, browL, browR, earLobeL, earLobeR,
+  socketL: [...socketL.verts].sort((a, b) => a - b),
+  socketR: [...socketR.verts].sort((a, b) => a - b),
+  mouthInterior: [...mouthI.verts].sort((a, b) => a - b),
+};
+for (const [k, list] of Object.entries(landmarks)) if (!list.length) throw new Error(`empty landmark ${k}`);
+
+// ---------------------------------------------------------------- re-posed targets
+type Packed = { name: string; group: string; count: number; scale: number; index: Uint16Array; delta: Int16Array; joints: Float32Array };
+const packed: Packed[] = specs.map((spec, t) => {
+  const shape = Float64Array.from(obj.pos);
+  const d = raw[t];
+  for (let i = 0; i < shape.length; i++) shape[i] += d[i];
+  const posed = repose(shape, R);
+  let maxAbs = 0;
+  const delta = new Float64Array(BODY_VERTS * 3);
+  for (let i = 0; i < BODY_VERTS * 3; i++) {
+    delta[i] = (posed.pos[i] - base.pos[i]) * TO_M;
+    maxAbs = Math.max(maxAbs, Math.abs(delta[i]));
+  }
+  const scale = maxAbs / 32767 || 1;
+  const idx: number[] = [];
+  const q: number[] = [];
+  for (let v = 0; v < BODY_VERTS; v++) {
+    const x = Math.round(delta[v * 3] / scale), y = Math.round(delta[v * 3 + 1] / scale), z = Math.round(delta[v * 3 + 2] / scale);
+    // Drop movements under 0.02 mm.
+    if (Math.max(Math.abs(delta[v * 3]), Math.abs(delta[v * 3 + 1]), Math.abs(delta[v * 3 + 2])) < 2e-5) continue;
+    idx.push(v);
+    q.push(x, y, z);
+  }
+  const joints = new Float32Array(NJ * 3);
+  posed.joints.forEach((j, i) => {
+    for (let k = 0; k < 3; k++) joints[i * 3 + k] = (j[k] - base.joints[i][k]) * TO_M;
+  });
+  return { name: spec.name, group: spec.group, count: idx.length, scale, index: Uint16Array.from(idx), delta: Int16Array.from(q), joints };
+});
+
+// ---------------------------------------------------------------- write
+const chunks: { name: string; data: ArrayBufferView }[] = [];
+const positions = new Float32Array(BODY_VERTS * 3);
+for (let i = 0; i < positions.length; i++) positions[i] = base.pos[i] * TO_M;
+const jointBase = new Float32Array(NJ * 3);
+base.joints.forEach((j, i) => j.forEach((x, k) => (jointBase[i * 3 + k] = x * TO_M)));
+const landmarkPool: number[] = [];
+const landmarkTable: Record<string, [number, number]> = {};
+for (const [name, list] of Object.entries(landmarks)) {
+  landmarkTable[name] = [landmarkPool.length, list.length];
+  landmarkPool.push(...list);
+}
+let entries = 0;
+const targetTable = packed.map((p) => {
+  const row = { name: p.name, group: p.group, offset: entries, count: p.count, scale: p.scale };
+  entries += p.count;
+  return row;
+});
+const allIndex = new Uint16Array(entries);
+const allDelta = new Int16Array(entries * 3);
+const allJoints = new Float32Array(packed.length * NJ * 3);
+packed.forEach((p, t) => {
+  allIndex.set(p.index, targetTable[t].offset);
+  allDelta.set(p.delta, targetTable[t].offset * 3);
+  allJoints.set(p.joints, t * NJ * 3);
+});
+const skinIndex = skinIdx.slice(0, BODY_VERTS * 4);
+chunks.push(
+  { name: "positions", data: positions },
+  { name: "remap", data: Uint16Array.from(remap) },
+  { name: "uvs", data: Float32Array.from(uvs) },
+  { name: "region", data: region },
+  { name: "index", data: Uint16Array.from(tris) },
+  { name: "skinIndex", data: skinIndex },
+  { name: "skinWeight", data: skinW8 },
+  { name: "jointBase", data: jointBase },
+  { name: "targetIndex", data: allIndex },
+  { name: "targetDelta", data: allDelta },
+  { name: "targetJoints", data: allJoints },
+  { name: "landmarks", data: Uint16Array.from(landmarkPool) },
+);
+let offset = 0;
+const chunkTable: Record<string, [number, number]> = {};
+for (const c of chunks) {
+  chunkTable[c.name] = [offset, c.data.byteLength];
+  offset += Math.ceil(c.data.byteLength / 4) * 4;
+}
+const header = {
+  format: "hearth-human",
+  version: 1,
+  source: "MakeHuman community data: 3dobjs/base.obj (hm08), targets/*, rigs/default.mhskel, rigs/default_weights.mhw",
+  license: "CC0 1.0. MakeHuman assets released CC0 in September 2020 by Data Collection AB, Joel Palmius and Jonas Hauquier; original targets (C) 2014 Manuel Bastioni. Baked for Hearth by scripts/bake-human.ts.",
+  units: "metres; +y up, +z forward, +x the person's left; rest is Hearth's A-pose, feet not yet on the ground",
+  rest: { armAngle: ARM_ANGLE, elbowUnbend: ELBOW_UNBEND, age: "young adult (25)", race: "african, asian, caucasian 1/3 each" },
+  welded: BODY_VERTS,
+  render: remap.length,
+  triangles: tris.length / 3,
+  bones: BONES,
+  parents: PARENT,
+  joints: jointDefs.map((d) => d.name),
+  regions: REGIONS,
+  targets: targetTable,
+  landmarks: landmarkTable,
+  chunks: chunkTable,
+};
+const json = new TextEncoder().encode(JSON.stringify(header));
+const jsonPad = Math.ceil(json.length / 4) * 4;
+const out = new Uint8Array(16 + jsonPad + offset);
+out.set(new TextEncoder().encode("HEARTHMH"), 0);
+const dv = new DataView(out.buffer);
+dv.setUint32(8, 1, true);
+dv.setUint32(12, json.length, true);
+out.set(json, 16);
+out.fill(0x20, 16 + json.length, 16 + jsonPad);
+for (const c of chunks) out.set(new Uint8Array(c.data.buffer, c.data.byteOffset, c.data.byteLength), 16 + jsonPad + chunkTable[c.name][0]);
+mkdirSync(dirname(OUT), { recursive: true });
+writeFileSync(OUT, out);
+const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`;
+console.log(`${OUT}: ${kb(out.length)} raw, ${kb(gzipSync(out, { level: 9 }).length)} gzip; ${packed.length} targets, ${entries} entries, ${NJ} joints`);
+for (const g of ["macro", "breast", "detail", "expression"]) {
+  const rows = packed.filter((p) => p.group === g);
+  console.log(`  ${g}: ${rows.length} targets, ${rows.reduce((s, p) => s + p.count, 0)} entries`);
+}

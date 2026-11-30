@@ -17,6 +17,7 @@
     "test:building": "node --experimental-strip-types --test test/building/rooms.test.ts test/building/validate.test.ts test/building/interact.test.ts test/building/walk.test.ts test/building/edit.test.ts test/building/assets.test.ts test/building/view.test.ts",
     "preview:building": "esbuild src/building/preview.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=preview/building/app.js",
     "export:building": "node --experimental-strip-types scripts/export-building.ts",
+    "bake:human": "node --experimental-strip-types scripts/bake-human.ts",
     "check:modules": "tsc --noEmit -p tsconfig.modules.json"
   },
   "dependencies": {

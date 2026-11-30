@@ -5,8 +5,9 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
-import { REST_JAW, poseFigure, swingFigure } from "./view/character";
-import { buildFigure } from "./view/figure/build";
+import { REST_JAW, poseFigure, seatFigure, swingFigure, type Pose } from "./view/character";
+import { buildFigure, lastBuild } from "./view/figure/build";
+import { loadHumanAsset } from "./view/figure/human";
 
 const query = new URLSearchParams(window.location.search);
 const shot = query.get("shot") ?? "body";
@@ -72,13 +73,40 @@ const looks: Appearance[] = [
 ];
 const who = query.get("who");
 const from = Number(query.get("from") ?? 0);
-const chosen = who === null ? looks.slice(from, from + 4) : [looks[Number(who) % looks.length]];
+const vary = query.get("vary");
+const chosen = vary
+  ? [0, 1, 2].map(() => ({ ...looks[Number(who ?? 0) % looks.length] }))
+  : who === null ? looks.slice(from, from + 4) : [looks[Number(who) % looks.length]];
 if (hairPick) for (const look of chosen) look.hair = hairPick as Appearance["hair"];
+// ?set=weight:1,frame:masculine overrides appearance keys; ?vary=weight:0:1 spreads one slider across the row.
+for (const pair of (query.get("set") ?? "").split(",").filter(Boolean)) {
+  const [key, value] = pair.split(":");
+  for (const look of chosen) (look as Record<string, unknown>)[key] = Number.isNaN(Number(value)) ? value : Number(value);
+}
+if (vary) {
+  const [key, lo, hi] = vary.split(":");
+  chosen.forEach((look, i) => ((look as Record<string, unknown>)[key] = Number(lo) + ((Number(hi) - Number(lo)) * i) / Math.max(1, chosen.length - 1)));
+}
 
+// The head bone sits at the jaw, a little below the middle of the face: aim the head shots up from it.
+const rawAim = new THREE.Vector3(0, -0.06, 0);
+loadHumanAsset().then(run, (error) => console.error(error));
+
+function run(): void {
 const t0 = performance.now();
 chosen.forEach((look, i) => {
   const figure = buildFigure(look);
-  if (query.get("pose") !== "rest") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
+  console.log(`buildFigure ${i}: ${JSON.stringify(lastBuild)}`);
+  figure.group.traverse((o) => {
+    const p = (o as THREE.Mesh).geometry?.getAttribute("position");
+    if (p && !(p.array as Float32Array).every(Number.isFinite)) console.error(`non-finite positions in ${o.name || o.type}`);
+  });
+  const pose = (query.get("pose") ?? "idle") as Pose | "rest";
+  if (pose !== "rest" && pose !== "idle") poseFigure(figure, pose, i * 2.3 + Number(query.get("phase") ?? 0), pose === "walk" ? 0.8 : 0, 0);
+  if (pose === "sit") seatFigure(figure, 0.46);
+  if (pose === "idle") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
+  // Turn hems with the legs under them, as the game does every frame.
+  figure.settle();
   const expr = (query.get("expr") ?? "rest").split(",");
   figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 1 : REST_JAW);
   figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
@@ -87,11 +115,7 @@ chosen.forEach((look, i) => {
   figure.express("browDown", expr.includes("angry") ? 1 : 0);
   figure.express("pucker", expr.includes("pucker") || expr.includes("oh") ? 0.8 : 0);
   // ?blink shuts the lids, as a blink does at its middle.
-  if (query.has("blink"))
-    for (const lid of figure.lids) {
-      lid.visible = true;
-      lid.rotation.x = 1.02;
-    }
+  if (query.has("blink")) figure.blink(Number(query.get("blink") || 1));
   // ?hide=body,hair,... hides meshes by name (face = the head's skin); ?debug=normals|flat shows
   // normals, or plain grey shading, in place of each skin material, to find seams.
   const hide = (query.get("hide") ?? "").split(",").filter(Boolean);
@@ -143,7 +167,7 @@ if (shot === "face" && chosen.length === 1) {
   // Aim at the head, whatever the person's height.
   const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
   first.group.updateMatrixWorld(true);
-  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3()).add(rawAim);
   camera.position.set(at.x + 0.14, at.y + 0.13, 0.8);
   camera.lookAt(at.x, at.y + 0.11, 0);
 }
@@ -151,7 +175,7 @@ if (shot === "profile" && chosen.length === 1) {
   // Aim at the head, whatever the person's height.
   const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
   first.group.updateMatrixWorld(true);
-  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3()).add(rawAim);
   camera.position.set(at.x + 0.78, at.y + 0.08, at.z + 0.2);
   camera.lookAt(at.x, at.y + 0.06, at.z + 0.02);
 }
@@ -159,7 +183,7 @@ if (shot === "top" && chosen.length === 1) {
   // From above, to look over the hair.
   const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
   first.group.updateMatrixWorld(true);
-  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3()).add(rawAim);
   camera.position.set(at.x + 0.05, at.y + 0.75, 0.35);
   camera.lookAt(at.x, at.y + 0.1, 0);
 }
@@ -167,7 +191,7 @@ if ((shot === "close" || shot === "three" || shot === "side3" || shot === "back3
   // ?shot=close: the face filling the frame; three: a three-quarter view; side3: a true profile, close.
   const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
   first.group.updateMatrixWorld(true);
-  const at = first.bones[4].getWorldPosition(new THREE.Vector3());
+  const at = first.bones[4].getWorldPosition(new THREE.Vector3()).add(rawAim);
   const look = new THREE.Vector3(at.x, at.y + 0.11, at.z + 0.02);
   const dir = shot === "close" ? new THREE.Vector3(0.1, 0.06, 1) : shot === "three" ? new THREE.Vector3(0.75, 0.08, 1) : shot === "back3" ? new THREE.Vector3(-0.35, 0.15, -1) : new THREE.Vector3(1, 0.02, 0);
   // back3: the back of the head and the hair down to the waist.
@@ -207,7 +231,7 @@ if (query.has("demo")) {
     wrapper.rotation.y = yaw;
     const sitting = query.get("then") === "sit" && t > 2.2;
     poseFigure(figure, walking ? "walk" : sitting ? "sit" : talking ? "talk" : "idle", phase, walking ? 0.8 : 0, 0);
-    if (sitting) figure.bones[0].position.y = 0.46 / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
+    if (sitting) figure.bones[0].position.y = 0.46 / figure.plan.marks.scale + figure.plan.marks.sitHeight;
     // Physics runs in smaller steps than the frames kept.
     for (let sub = 0; sub < 4; sub++) swingFigure(figure, wrapper, yaw, dt / 4);
     const beat = Math.max(0, Math.sin(t * 9) * 0.6 + Math.sin(t * 23 + 1.3) * 0.4);
@@ -231,3 +255,4 @@ if (query.has("demo")) {
   (window as unknown as { __frames: string[] }).__frames = frames;
 }
 (window as unknown as { __studio: boolean }).__studio = true;
+}

@@ -1,6 +1,6 @@
 import type { Appearance, HairStyle } from "../../sim/appearance";
 import { cone, ellipsoid, type Field, type Shape, type V3 } from "./field";
-import type { HeadPlan } from "./head";
+import type { HeadPlan } from "./headplan";
 import { crownFit, crownShell, hairBulk, hairline as hairlineOf } from "./hair";
 
 /**
