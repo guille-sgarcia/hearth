@@ -67,6 +67,7 @@ async function bootGame(): Promise<void> {
     camera: () => view.camera.camera,
     dom: view.renderer.domElement,
     propStems: discoveredProps().map((prop) => prop.stem),
+    kit: view.kit,
     toast: (text) => hud.toast(text),
     onChange: () => {
       view.editing = build.active();
