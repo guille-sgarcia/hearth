@@ -96,7 +96,7 @@ export function planBody(look: Appearance, lift = 0): BodyPlan {
   const waistDeep = (fem ? 0.078 : 0.096) * (1 + 0.8 * fatUp + 0.06 * Math.min(fat, 0));
   const ribHalf = (fem ? 0.124 : 0.156) * (1 + 0.2 * fatUp + 0.06 * muscle) * tri(look.shoulders, 0.96, 1, 1.04);
   const ribDeep = (fem ? 0.09 : 0.106) * (1 + 0.3 * fatUp + 0.08 * muscle);
-  const neckRadius = (fem ? 0.0365 : 0.0435) * (1 + 0.12 * fatUp + 0.08 * muscle);
+  const neckRadius = (fem ? 0.0405 : 0.0475) * (1 + 0.12 * fatUp + 0.08 * muscle);
 
   const armRadius = (fem ? 0.0335 : 0.046) * limb;
   const elbowRadius = (fem ? 0.028 : 0.038) * (1 + 0.2 * fatUp + 0.08 * muscle);
@@ -288,8 +288,10 @@ export function skinWeights(plan: BodyPlan, x: number, y: number, z: number, out
 export function neckRoot(base: V3, neckRadius: number, fem: boolean): { a: V3; b: V3; ra: number; rb: number } {
   return {
     a: [base[0], base[1] - 0.01, base[2]],
-    b: [base[0], base[1] + 0.052, base[2] + 0.006],
+    // The top reaches up into the head, under the jaw, so all of the neck that shows is
+    // this root's skin and the head's own neck stays inside it (head.ts).
+    b: [base[0], base[1] + (fem ? 0.066 : 0.06), base[2] + 0.008],
     ra: neckRadius * 1.16,
-    rb: neckRadius * (fem ? 0.94 : 1.1),
+    rb: neckRadius * (fem ? 1.04 : 1.1),
   };
 }
