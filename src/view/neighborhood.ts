@@ -36,6 +36,10 @@ export type View = {
   toolRevision: number;
   kit: BuildingAssets | null;
   editing: boolean;
+  /** How much of the shell stays between the camera and the work. */
+  wallCut: "up" | "cut" | "down";
+  /** Story the build camera is looking at. Ground is 0. */
+  editStory: number;
   terrain: THREE.Group;
   mark: THREE.Group;
   markSpin: number;
@@ -193,7 +197,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, terrain };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, terrain };
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -221,6 +225,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
 
 const _pos = new THREE.Vector3();
 const _cam = new THREE.Vector3();
+const _focus = new THREE.Vector3();
 
 function paintStreetTools(view: View, world: World): void {
   if (view.toolRevision === world.buildRevision) return;
@@ -325,15 +330,51 @@ export function updateView(view: View, world: World, dt: number): void {
   const shell = view.scene.getObjectByName("hearth-household");
   if (shell && view.editing) {
     view.camera.camera.getWorldPosition(_cam);
+    let sx = 0;
+    let sz = 0;
+    let count = 0;
+    for (const wall of world.building.walls) {
+      if ((wall.story ?? 0) !== view.editStory) continue;
+      sx += (wall.a.x + wall.b.x) / 2;
+      sz += (wall.a.z + wall.b.z) / 2;
+      count += 1;
+    }
+    const anchor = world.building.cityAnchor;
+    const lx = count > 0 ? sx / count : 0;
+    const lz = count > 0 ? sz / count : 0;
+    const yaw = anchor.yaw;
+    _focus.set(
+      anchor.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
+      1.2,
+      anchor.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
+    );
     shell.traverse((child) => {
-      if (child.userData.hearth_build === "roof") child.visible = false;
-      if (child.userData.hearth_build !== "wall") return;
-      const normal = child.userData.hearth_normal as THREE.Vector3 | undefined;
-      child.visible = true;
-      if (!normal) return;
+      const kind = child.userData.hearth_build as string | undefined;
+      if (!kind) return;
+      const story = child.userData.hearth_story as number | undefined;
+      if (typeof story === "number" && story !== view.editStory && kind !== "roof") {
+        child.visible = false;
+        return;
+      }
+      if (kind === "roof") {
+        child.visible = view.wallCut === "up";
+        return;
+      }
+      if (kind !== "wall") {
+        child.visible = true;
+        return;
+      }
+      if (view.wallCut === "down") {
+        child.visible = false;
+        return;
+      }
+      if (view.wallCut === "up") {
+        child.visible = true;
+        return;
+      }
       child.getWorldPosition(_pos);
-      const facing = normal.clone().applyQuaternion(child.getWorldQuaternion(new THREE.Quaternion()));
-      child.visible = facing.x * (_cam.x - _pos.x) + facing.z * (_cam.z - _pos.z) < 0.2;
+      const between = (_cam.x - _pos.x) * (_focus.x - _pos.x) + (_cam.z - _pos.z) * (_focus.z - _pos.z) < 0;
+      child.visible = !between;
     });
   } else if (shell) {
     shell.traverse((child) => {

@@ -61,6 +61,7 @@ function placeWall(assets: BuildingAssets, wall: WallSegment): THREE.Object3D {
   const dz = wall.b.z - wall.a.z;
   const span = length || 1;
   piece.userData.hearth_build = 'wall';
+  piece.userData.hearth_story = wall.story ?? 0;
   piece.userData.hearth_normal = new THREE.Vector3(-dz / span, 0, dx / span);
   const interior = new THREE.Mesh(
     new THREE.BoxGeometry(0.96, KIT_WALL.height * 0.92, 0.02),
@@ -150,6 +151,8 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   if (piece.kind === 'food_storage') renamePrefix(object, 'Food.kit.', `Food.${piece.id}.`);
   object.position.set(piece.position.x, storyLift(piece.story), piece.position.z);
   object.rotation.y = piece.rotation;
+  object.userData.hearth_build = 'piece';
+  object.userData.hearth_story = piece.story ?? 0;
   tintPiece(object, piece.finish);
   if (piece.join) {
     object.userData.hearth_join = piece.join;
@@ -178,6 +181,7 @@ function placeRoof(assets: BuildingAssets, roof: RoofSpan): THREE.Object3D {
   object.rotation.y = Math.atan2(-dz, dx);
   object.scale.set(length / KIT_ROOF.length, roof.rise / KIT_ROOF.rise, roof.depth / KIT_ROOF.depth);
   object.userData.hearth_build = 'roof';
+  object.userData.hearth_story = roof.story ?? 0;
   if (roof.form === 'hip' && !assets.hip) object.add(hipEnds(roof, length));
   if (roof.dormer) object.add(ornament(assets.dormer, 'dormer', roof, length, '#efe6d8'));
   if (roof.chimney) object.add(ornament(assets.chimney, 'chimney', roof, length, '#6e5a52'));
@@ -212,6 +216,8 @@ function placeStair(assets: BuildingAssets, stair: StairRun): THREE.Object3D {
   const object = (returning ? assets.returnStair : assets.stair).clone(true);
   renamePrefix(object, returning ? 'Stair.return' : 'Stair.kit', `Stair.${stair.id}`);
   object.position.set(stair.position.x, storyLift(stair.story), stair.position.z);
+  object.userData.hearth_build = 'stair';
+  object.userData.hearth_story = stair.story ?? 0;
   object.rotation.y = stair.rotation;
   object.scale.set(stair.run / kit.run, stair.rise / kit.rise, stair.width / kit.width);
   return object;
@@ -246,6 +252,8 @@ function tileRoomFloor(assets: BuildingAssets, model: HouseholdModel, roomId: st
   const holder = new THREE.Group();
   holder.name = `Floor.${room.id}`;
   holder.userData.finish = finish;
+  holder.userData.hearth_build = 'floor';
+  holder.userData.hearth_story = room.story;
   let minX = Infinity;
   let maxX = -Infinity;
   let minZ = Infinity;

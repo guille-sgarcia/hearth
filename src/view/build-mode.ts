@@ -41,6 +41,53 @@ import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adop
 import { insideClosedHouse } from "../sim/layout";
 import type { World } from "../sim/types";
 
+type HandId = "move" | "wall" | "room" | "sample" | "finish" | "clear" | "turn";
+type Sample =
+  | { kind: "floor"; floor: FloorFinish; label: string; color: string }
+  | { kind: "exterior"; exterior: (typeof EXTERIORS)[number]; label: string; color: string }
+  | { kind: "interior"; interior: InteriorFinish; label: string; color: string }
+  | { kind: "piece"; finish: PieceFinish; label: string; color: string };
+
+const HANDS: { id: HandId; label: string }[] = [
+  { id: "move", label: "Move" },
+  { id: "wall", label: "Draw wall" },
+  { id: "room", label: "Draw room" },
+  { id: "sample", label: "Sample" },
+  { id: "finish", label: "Finish" },
+  { id: "clear", label: "Clear" },
+  { id: "turn", label: "Turn" },
+];
+
+const CATALOG = [
+  { id: "shell", label: "Shell" },
+  { id: "openings", label: "Openings" },
+  { id: "cover", label: "Cover" },
+  { id: "yard", label: "Yard" },
+  { id: "lane", label: "Lane" },
+  { id: "pieces", label: "Pieces" },
+] as const;
+
+const ICON: Record<string, string> = {
+  move: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M7 7l5-4 5 4M7 17l5 4 5-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  wall: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 12 6l8 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 16h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  room: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14v10H5z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`,
+  sample: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h4l1 6 4 8a4 4 0 0 1-7 0L9 10z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
+  finish: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16c4-1 6-6 8-8 1 3 3 4 6 4-2 4-6 6-10 6H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
+  clear: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16 14 5l5 4-9 11H5zM4 19h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
+  turn: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8a6 6 0 1 1-1 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7 4v4h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
+  undo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M5 11a7 7 0 1 0 2-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  redo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8h4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M19 11a7 7 0 1 1-2-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  up: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  down: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  camera: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 7l1.5-2h3L15 7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`,
+  shell: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V10l8-6 8 6v8H4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`,
+  openings: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v16H8zM8 12h8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`,
+  cover: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14 12 6l9 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+  yard: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V9M8 13c0-3 4-6 4-6s4 3 4 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  lane: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16c3-6 13-6 16 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  pieces: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h16v4H4zM7 14V9h4v5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`,
+};
+
 const FLOORS: FloorFinish[] = ["oak", "tile", "painted", "brick"];
 const EXTERIORS = ["clapboard", "stone", "timber", "brick"] as const;
 const INTERIORS: InteriorFinish[] = ["plaster", "limewash", "paper", "board"];
@@ -66,48 +113,200 @@ export function attachBuildMode(options: {
   propStems: readonly string[];
   toast: (text: string) => void;
   onChange: () => void;
+  onGlance?: (state: { story: number; walls: "up" | "cut" | "down"; camera: "orbit" | "down" }) => void;
 }): BuildMode {
   const root = document.createElement("section");
-  root.className = "build-shelf";
+  root.className = "build-mode";
   root.hidden = true;
-  root.innerHTML = `<header><strong>Build</strong><span class="build-hint"></span></header><div class="build-tools"></div>`;
+  root.innerHTML = `
+    <div class="build-bar">
+      <div class="build-brand">Build</div>
+      <div class="build-tools" role="toolbar" aria-label="Build tools"></div>
+      <div class="build-swatch" title="Sampled finish"></div>
+      <div class="build-glance" aria-label="Story, walls, and camera">
+        <button type="button" data-act="story-down" aria-label="Story down">${ICON.down}</button>
+        <span class="build-story">Ground</span>
+        <button type="button" data-act="story-up" aria-label="Story up">${ICON.up}</button>
+        <button type="button" data-act="walls" aria-label="Walls">Cut</button>
+        <button type="button" data-act="camera" aria-label="Lot camera">${ICON.camera}</button>
+      </div>
+      <p class="build-hint"></p>
+    </div>
+    <div class="build-catalog">
+      <nav class="build-cats" aria-label="Catalog"></nav>
+      <div class="build-thumbs"></div>
+    </div>`;
   const tools = root.querySelector(".build-tools");
   const hint = root.querySelector(".build-hint");
-  if (!(tools instanceof HTMLElement) || !(hint instanceof HTMLElement)) throw new Error("Build shelf failed");
+  const thumbs = root.querySelector(".build-thumbs");
+  const cats = root.querySelector(".build-cats");
+  const storyLabel = root.querySelector(".build-story");
+  const swatch = root.querySelector(".build-swatch");
+  if (!(tools instanceof HTMLElement) || !(hint instanceof HTMLElement) || !(thumbs instanceof HTMLElement) || !(cats instanceof HTMLElement) || !(storyLabel instanceof HTMLElement) || !(swatch instanceof HTMLElement)) {
+    throw new Error("Build shelf failed");
+  }
   const shelf = buildShelf(options.propStems);
-  for (const entry of shelf) {
+  for (const hand of HANDS) {
     const button = document.createElement("button");
     button.type = "button";
-    button.dataset.tool = entry.id;
-    button.textContent = entry.price > 0 ? `${entry.label} ${entry.price}` : entry.label;
+    button.dataset.hand = hand.id;
+    button.setAttribute("aria-label", hand.label);
+    button.innerHTML = ICON[hand.id] ?? "";
     tools.append(button);
   }
+  const undoButton = document.createElement("button");
+  undoButton.type = "button";
+  undoButton.dataset.act = "undo";
+  undoButton.setAttribute("aria-label", "Undo");
+  undoButton.innerHTML = ICON.undo ?? "";
+  const redoButton = document.createElement("button");
+  redoButton.type = "button";
+  redoButton.dataset.act = "redo";
+  redoButton.setAttribute("aria-label", "Redo");
+  redoButton.innerHTML = ICON.redo ?? "";
+  tools.append(undoButton, redoButton);
+
   let session = new BuildingSession("cinder-lane", options.world().building);
   let open = false;
-  let tool: ShelfEntry | undefined = shelf[0];
+  let hand: HandId | "place" = "move";
+  let tool: ShelfEntry | undefined;
+  let category = "pieces";
   let yaw = 0;
   let draft: Vec2 | undefined;
   let serial = 1;
   let ground: (typeof GROUND)[number] = "rise";
+  let level = 0;
+  let walls: "up" | "cut" | "down" = "cut";
+  let lotCamera: "orbit" | "down" = "orbit";
+  let sample: Sample | null = null;
   let drag: { origin: HouseholdModel; apply: (point: Vec2) => ReturnType<typeof tryMoveFurniture> } | null = null;
   let selected: { kind: "furniture" | "stair"; id: string } | null = null;
 
-  const mark = (entry: ShelfEntry | undefined) => {
-    tool = entry;
-    for (const button of tools.querySelectorAll("button")) {
-      button.classList.toggle("is-on", button.dataset.tool === entry?.id);
-    }
-    hint.textContent = entry ? entry.label : "Walk";
-  };
-  mark(shelf.find((entry) => entry.id === "wall"));
+  const glance = () => options.onGlance?.({ story: level, walls, camera: lotCamera });
 
-  tools.addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement).closest("button");
-    const id = button?.dataset.tool;
-    if (!id) return;
-    mark(shelf.find((entry) => entry.id === id));
+  const paint = () => {
+    const armed = hand === "place" ? tool?.id : hand;
+    for (const button of tools.querySelectorAll("button")) {
+      button.classList.toggle("is-on", button.dataset.hand === armed);
+    }
+    for (const button of cats.querySelectorAll("button")) {
+      button.classList.toggle("is-on", button.dataset.cat === category);
+    }
+    for (const button of thumbs.querySelectorAll("button")) {
+      button.classList.toggle("is-on", button.dataset.tool === tool?.id && hand === "place");
+    }
+    const wallsButton = root.querySelector('[data-act="walls"]');
+    if (wallsButton) wallsButton.textContent = walls === "up" ? "Walls" : walls === "down" ? "Open" : "Cut";
+    const cameraButton = root.querySelector('[data-act="camera"]');
+    if (cameraButton) cameraButton.classList.toggle("is-on", lotCamera === "down");
+    storyLabel.textContent = level === 0 ? "Ground" : level > 0 ? "Upstairs" : "Cellar";
+    undoButton.disabled = !session.canUndo();
+    redoButton.disabled = !session.canRedo();
+    swatch.style.background = sample?.color ?? "transparent";
+    swatch.hidden = !sample;
+    hint.textContent = hand === "move" ? "Move" : hand === "sample" ? "Sample" : hand === "finish" ? "Finish" : (tool?.label ?? "Place");
+  };
+
+  const showCategory = (id: string) => {
+    category = id;
+    thumbs.replaceChildren();
+    for (const entry of entriesIn(shelf, id)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "build-card";
+      button.dataset.tool = entry.id;
+      button.innerHTML = `<span class="build-picture">${picture(entry.id, entry.kind)}</span><span>${entry.label}</span><em>${entry.price > 0 ? `${entry.price}` : ""}</em>`;
+      thumbs.append(button);
+    }
+    paint();
+  };
+
+  for (const cat of CATALOG) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.cat = cat.id;
+    button.setAttribute("aria-label", cat.label);
+    button.innerHTML = `${ICON[cat.id] ?? ""}<span>${cat.label}</span>`;
+    cats.append(button);
+  }
+  showCategory("pieces");
+
+  const chooseHand = (next: HandId | "place", entry?: ShelfEntry) => {
+    hand = next;
+    if (next === "place") tool = entry;
     draft = undefined;
+    paint();
+  };
+
+  root.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest("button");
+    if (!(button instanceof HTMLButtonElement)) return;
+    const act = button.dataset.act;
+    const handId = button.dataset.hand as HandId | undefined;
+    const cat = button.dataset.cat;
+    const pieceId = button.dataset.tool;
+    if (handId) {
+      const entry = shelf.find((item) => item.id === handId);
+      chooseHand(entry ? "place" : handId, entry);
+      return;
+    }
+    if (cat) {
+      showCategory(cat);
+      return;
+    }
+    if (pieceId) {
+      const entry = shelf.find((item) => item.id === pieceId);
+      if (!entry) return;
+      if (pieceId === "rise" || pieceId === "dip" || pieceId === "terrace") ground = pieceId;
+      chooseHand("place", entry.tool === "terrain" ? { ...entry, id: pieceId } : entry);
+      return;
+    }
+    if (act === "undo") {
+      if (undoEdit(session, purse())) sync("Undone");
+      paint();
+      return;
+    }
+    if (act === "redo") {
+      if (redoEdit(session, purse())) sync("Redone");
+      paint();
+      return;
+    }
+    if (act === "story-down") level -= 1;
+    if (act === "story-up") level += 1;
+    if (act === "walls") walls = walls === "up" ? "cut" : walls === "cut" ? "down" : "up";
+    if (act === "camera") lotCamera = lotCamera === "orbit" ? "down" : "orbit";
+    if (act) {
+      glance();
+      paint();
+    }
   });
+
+  function applySample(point: Vec2, ray: Ray) {
+    if (!sample) {
+      options.toast("Sample a finish first");
+      return;
+    }
+    const wallHit = hitWall(session.model, ray);
+    if (sample.kind === "floor") {
+      const room = roomAt(session.model, point);
+      if (!room) return;
+      commit(trySetFloor(session.model, room.id, sample.floor), sample.label);
+      return;
+    }
+    if (sample.kind === "exterior" && wallHit) {
+      commit(trySetExterior(session.model, wallHit.wallId, sample.exterior), sample.label);
+      return;
+    }
+    if (sample.kind === "interior" && wallHit) {
+      commit(trySetInterior(session.model, wallHit.wallId, sample.interior), sample.label);
+      return;
+    }
+    if (sample.kind === "piece") {
+      const piece = furnitureAt(session.model, point);
+      if (!piece) return;
+      commit(trySetPieceFinish(session.model, piece.id, sample.finish), sample.label);
+    }
+  }
 
   const sync = (message?: string) => {
     const world = options.world();
@@ -115,6 +314,7 @@ export function attachBuildMode(options: {
     world.buildRevision += 1;
     publishHousehold(world);
     options.onChange();
+    paint();
     if (message) options.toast(message);
   };
 
@@ -171,7 +371,7 @@ export function attachBuildMode(options: {
         options.toast("Wall started");
         return;
       }
-      const wall = { id: nextId("wall"), a: draft, b: point, thickness: 0.22, height: 2.4, exterior: "clapboard" as const, interior: "plaster" as const, paid: 0 };
+      const wall = { id: nextId("wall"), a: draft, b: point, thickness: 0.22, height: 2.4, exterior: "clapboard" as const, interior: "plaster" as const, story: level, paid: 0 };
       wall.paid = wallPrice(wall);
       draft = undefined;
       commit(coverClosedRoomsResult(tryAddWall(session.model, wall)), "Wall placed");
@@ -192,7 +392,10 @@ export function attachBuildMode(options: {
       }
       cursor = added.value;
       for (const wall of cursor.walls) {
-        if (wall.id.startsWith(id) && wall.paid === undefined) wall.paid = wallPrice(wall);
+        if (wall.id.startsWith(id)) {
+        wall.story = level;
+        if (wall.paid === undefined) wall.paid = wallPrice(wall);
+      }
       }
       commit({ ok: true, value: coverClosedRooms(cursor) }, "Room closed");
       return;
@@ -232,8 +435,8 @@ export function attachBuildMode(options: {
         rise: 2.4,
         steps: 12,
         form: "straight" as const,
-        direction: "up" as const,
-        story: 0,
+        direction: level < 0 ? ("down" as const) : ("up" as const),
+        story: level < 0 ? level + 1 : level,
         paid: stairPrice(),
       };
       const added = tryAddStair(session.model, stair);
@@ -253,6 +456,7 @@ export function attachBuildMode(options: {
         footprint: entry.footprint ?? { width: 0.8, depth: 0.6 },
         catalog: entry.catalog,
         finish: "oak" as const,
+        story: level,
         paid: furniturePrice(entry.kind),
       };
       const added = tryAddFurniture(session.model, piece);
@@ -285,7 +489,8 @@ export function attachBuildMode(options: {
         b: point,
         depth: 4,
         rise: 1.2,
-        eave: 2.4,
+        eave: (Math.max(0, level) + 1) * 2.4,
+        story: Math.max(0, level),
         covering: "shingle" as const,
         form: "gable" as const,
         paid: 0,
@@ -460,10 +665,14 @@ export function attachBuildMode(options: {
         const house = player ? insideClosedHouse(player.x, player.z) : null;
         if (house) {
           session.replace(adoptStructure(session.model, house.id));
+          glance();
+          paint();
           sync(`Editing ${house.name}`);
           return;
         }
       }
+      glance();
+      paint();
       options.toast("Editing the house");
     },
     key: (event) => {
@@ -524,15 +733,51 @@ export function attachBuildMode(options: {
       if (!open || event.button !== 0) return;
       const ray = rayOf(event);
       const point = floorPoint(ray);
-      if (!ray || !point || !tool) return;
-      const wallHit = hitWall(session.model, ray);
-      const opening = wallHit ? openingAt(session.model, wallHit.wallId, wallHit.along) : undefined;
-      if (opening) {
-        const origin = cloneModel(session.model);
-        drag = { origin, apply: (at) => tryMoveOpeningAlong(origin, opening.id, Math.max(0.2, projectAlong(origin, opening.wallId, at))) };
+      if (!ray || !point) return;
+      if (hand === "sample") {
+        sample = readSample(session.model, ray, point);
+        paint();
+        options.toast(sample ? sample.label : "Nothing there to sample");
         return;
       }
-      if (beginDrag(point)) return;
+      if (hand === "finish") {
+        applySample(point, ray);
+        return;
+      }
+      if (hand === "clear") {
+        const erase = shelf.find((entry) => entry.id === "erase");
+        if (erase) place(erase, point, ray);
+        return;
+      }
+      if (hand === "turn") {
+        const furn = furnitureAt(session.model, point);
+        if (furn) {
+          selected = { kind: "furniture", id: furn.id };
+          commit(tryTurnFurniture(session.model, furn.id, furn.rotation + Math.PI / 2), "Turned");
+          return;
+        }
+        const stair = stairAt(session.model, point);
+        if (stair) {
+          selected = { kind: "stair", id: stair.id };
+          commit(tryTurnStair(session.model, stair.id, stair.rotation + Math.PI / 2), "Turned");
+          return;
+        }
+        yaw += Math.PI / 2;
+        options.toast("The next piece is turned");
+        return;
+      }
+      if (hand === "move") {
+        const wallHit = hitWall(session.model, ray);
+        const opening = wallHit ? openingAt(session.model, wallHit.wallId, wallHit.along) : undefined;
+        if (opening) {
+          const origin = cloneModel(session.model);
+          drag = { origin, apply: (at) => tryMoveOpeningAlong(origin, opening.id, Math.max(0.2, projectAlong(origin, opening.wallId, at))) };
+          return;
+        }
+        if (!beginDrag(point)) options.toast("Nothing there to move");
+        return;
+      }
+      if (!tool) return;
       place(tool, point, ray);
     },
     pointerMove: (event) => {
@@ -559,6 +804,96 @@ export function attachBuildMode(options: {
     },
   };
   return api;
+}
+
+function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
+  const pick = (ids: readonly string[]) =>
+    ids.flatMap((id) => {
+      const found = shelf.find((entry) => entry.id === id);
+      return found ? [found] : [];
+    });
+  if (cat === "shell") return pick(["foundation", "stairs", "copy"]);
+  if (cat === "openings") return pick(["door", "window"]);
+  if (cat === "cover") return pick(["roof"]);
+  if (cat === "yard") return pick(["path", "rail", "plant"]);
+  if (cat === "lane") {
+    const terrain = shelf.find((entry) => entry.id === "terrain");
+    const address = shelf.find((entry) => entry.id === "address");
+    const grounds = (["rise", "dip", "terrace"] as const).flatMap((id) =>
+      terrain ? [{ ...terrain, id, label: id === "rise" ? "Rise" : id === "dip" ? "Dip" : "Terrace" }] : [],
+    );
+    return address ? [...grounds, address] : grounds;
+  }
+  return shelf.filter((entry) => entry.kind !== undefined);
+}
+
+function picture(id: string, kind?: string): string {
+  const art = PICTURE[id] ?? PICTURE[kind ?? ""] ?? PICTURE.prop;
+  return art ?? "";
+}
+
+const PICTURE: Record<string, string> = {
+  foundation: `<svg viewBox="0 0 72 56"><rect x="8" y="34" width="56" height="12" fill="#8d8478"/><rect x="14" y="22" width="44" height="14" fill="#e4d0bc"/></svg>`,
+  stairs: `<svg viewBox="0 0 72 56"><path d="M10 46h14V34h14V22h14V10h10v36H10z" fill="#c4a574"/></svg>`,
+  copy: `<svg viewBox="0 0 72 56"><rect x="8" y="16" width="26" height="22" fill="#e4d0bc" stroke="#2a211c"/><rect x="34" y="20" width="26" height="22" fill="#efe6c9" stroke="#2a211c"/></svg>`,
+  door: `<svg viewBox="0 0 72 56"><rect x="24" y="8" width="24" height="40" fill="#6b4226"/><rect x="28" y="14" width="16" height="16" fill="#d7e4ea"/><circle cx="42" cy="34" r="1.6" fill="#efe6c9"/></svg>`,
+  window: `<svg viewBox="0 0 72 56"><rect x="16" y="12" width="40" height="28" fill="#d7e4ea" stroke="#f4efe6" stroke-width="4"/><path d="M36 12v28M16 26h40" stroke="#f4efe6" stroke-width="3"/></svg>`,
+  roof: `<svg viewBox="0 0 72 56"><path d="M6 40 36 12l30 28v6H6z" fill="#8a4034"/><rect x="40" y="16" width="8" height="14" fill="#6e5a52"/></svg>`,
+  path: `<svg viewBox="0 0 72 56"><rect x="8" y="22" width="56" height="14" rx="2" fill="#c2b5a4"/><path d="M16 22v14M28 22v14M40 22v14M52 22v14" stroke="#a89886"/></svg>`,
+  rail: `<svg viewBox="0 0 72 56"><path d="M12 40V22M24 40V18M48 40V18M60 40V22M10 24h52M12 34h48" stroke="#6b4a32" stroke-width="3" fill="none"/></svg>`,
+  plant: `<svg viewBox="0 0 72 56"><rect x="8" y="36" width="56" height="8" fill="#6f8f4e"/><path d="M20 36c0-10 8-16 8-16s2 8-2 14M36 36c0-14 6-20 6-20s4 10 0 18M52 36c0-8 6-12 6-12s1 6-2 10" fill="#3f6b45"/></svg>`,
+  rise: `<svg viewBox="0 0 72 56"><path d="M6 42c12-16 48-16 60 0" fill="#7f9a62"/></svg>`,
+  dip: `<svg viewBox="0 0 72 56"><path d="M6 24c12 16 48 16 60 0" fill="#6d7c58"/></svg>`,
+  terrace: `<svg viewBox="0 0 72 56"><path d="M8 40h56l-8-16H16z" fill="#c2b5a4"/></svg>`,
+  address: `<svg viewBox="0 0 72 56"><path d="M16 46V20l20-10 20 10v26H16z" fill="#e4d0bc"/><rect x="30" y="30" width="12" height="16" fill="#6b4226"/></svg>`,
+  bed: `<svg viewBox="0 0 72 56"><rect x="10" y="22" width="52" height="20" rx="3" fill="#efe6d8"/><rect x="10" y="18" width="16" height="12" rx="2" fill="#f7f3e6"/><rect x="8" y="38" width="56" height="6" fill="#6b4226"/></svg>`,
+  food_storage: `<svg viewBox="0 0 72 56"><rect x="22" y="8" width="28" height="40" fill="#c4a574"/><path d="M26 20h20M26 32h20" stroke="#8a5a3a"/></svg>`,
+  seat: `<svg viewBox="0 0 72 56"><rect x="16" y="16" width="40" height="10" rx="2" fill="#6e8f86"/><path d="M20 26v16M52 26v16M18 42h36" stroke="#6b4226" stroke-width="3"/></svg>`,
+  table: `<svg viewBox="0 0 72 56"><rect x="12" y="18" width="48" height="8" fill="#c4922a"/><path d="M18 26v16M54 26v16" stroke="#6b4226" stroke-width="3"/></svg>`,
+  desk: `<svg viewBox="0 0 72 56"><rect x="10" y="22" width="52" height="8" fill="#6b4226"/><rect x="14" y="30" width="16" height="12" fill="#c4a574"/><path d="M48 30v12" stroke="#6b4226" stroke-width="3"/></svg>`,
+  sofa: `<svg viewBox="0 0 72 56"><rect x="8" y="24" width="56" height="16" rx="4" fill="#c47b7b"/><rect x="8" y="16" width="10" height="20" rx="3" fill="#a85e5e"/><rect x="54" y="16" width="10" height="20" rx="3" fill="#a85e5e"/></svg>`,
+  cupboard: `<svg viewBox="0 0 72 56"><rect x="18" y="10" width="36" height="34" fill="#d9c7b0"/><path d="M36 10v34M22 28h8M42 28h8" stroke="#8a5a3a"/></svg>`,
+  counter: `<svg viewBox="0 0 72 56"><rect x="8" y="20" width="56" height="8" fill="#efe6c9"/><rect x="10" y="28" width="52" height="14" fill="#c4a574"/></svg>`,
+  bench: `<svg viewBox="0 0 72 56"><rect x="10" y="22" width="52" height="8" rx="2" fill="#6e8f86"/><path d="M16 30v12M56 30v12" stroke="#6b4226" stroke-width="3"/></svg>`,
+  prop: `<svg viewBox="0 0 72 56"><rect x="20" y="16" width="32" height="26" fill="#c4a574"/><path d="M20 28h32" stroke="#8a5a3a"/></svg>`,
+};
+
+const FINISH_COLOR: Record<string, string> = {
+  oak: "#c4922a",
+  tile: "#d7ddd8",
+  painted: "#efe6c9",
+  brick: "#a85e4a",
+  clapboard: "#e4d0bc",
+  stone: "#b7b2a8",
+  timber: "#6b4226",
+  plaster: "#efe6d8",
+  limewash: "#f7f3e6",
+  paper: "#d9c7b0",
+  board: "#c4a574",
+  walnut: "#6b4226",
+  cloth: "#6e8f86",
+  paint: "#efe6c9",
+};
+
+function readSample(model: HouseholdModel, ray: Ray, point: Vec2): Sample | null {
+  const piece = furnitureAt(model, point);
+  if (piece?.finish) {
+    return { kind: "piece", finish: piece.finish, label: piece.finish, color: FINISH_COLOR[piece.finish] ?? "#c4a574" };
+  }
+  const room = roomAt(model, point);
+  const wallHit = hitWall(model, ray);
+  if (wallHit && wallHit.y > 0.4) {
+    const wall = model.walls.find((item) => item.id === wallHit.wallId);
+    const exterior = wall?.exterior ?? "clapboard";
+    const interior = wall?.interior ?? "plaster";
+    if (wallHit.y > 1.2) return { kind: "exterior", exterior, label: exterior, color: FINISH_COLOR[exterior] ?? "#e4d0bc" };
+    return { kind: "interior", interior, label: interior, color: FINISH_COLOR[interior] ?? "#efe6d8" };
+  }
+  if (room) {
+    const floor = model.floorFinishes[room.id] ?? "oak";
+    return { kind: "floor", floor, label: floor, color: FINISH_COLOR[floor] ?? "#c4922a" };
+  }
+  return null;
 }
 
 function projectAlong(model: HouseholdModel, wallId: string, point: Vec2): number {
