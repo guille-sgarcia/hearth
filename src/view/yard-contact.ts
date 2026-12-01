@@ -214,14 +214,14 @@ type PropSpec = {
 /** Where each Ash yard prop is set down, before the contact pass. */
 export function ashProps(): PropSpec[] {
   return [
-    { name: "AshYard.grill", file: "grill.glb", x: 3.2, z: 4.5, yaw: 0, local: { minX: -0.305, maxX: 0.305, minZ: -0.305, maxZ: 0.305 } },
-    { name: "AshHose.reel", file: "hose-reel.glb", x: 16.18, z: 6.3, yaw: 0, local: { minX: 0.02, maxX: 0.439, minZ: -0.27, maxZ: 0.2 } },
-    { name: "AshYard.bird-bath", file: "bird-bath.glb", x: 16.82, z: 4.55, yaw: 0, local: { minX: -0.33, maxX: 0.33, minZ: -0.33, maxZ: 0.33 } },
-    { name: "AshYard.pot.l", file: "planter-pot.glb", x: 8.15, z: 2.62, yaw: 0, local: { minX: -0.232, maxX: 0.232, minZ: -0.228, maxZ: 0.228 } },
-    { name: "AshYard.pot.r", file: "planter-pot.glb", x: 12.05, z: 2.62, yaw: 0, local: { minX: -0.232, maxX: 0.232, minZ: -0.228, maxZ: 0.228 } },
-    { name: "AshFront.mailbox", file: "mailbox.glb", x: 6.45, z: 2.64, yaw: 0, local: { minX: -0.23, maxX: 0.39, minZ: -0.24, maxZ: 0.07 } },
-    { name: "Outdoor.chair.l", chair: true, x: 5.05, z: 2.62, yaw: 0, local: { minX: -0.23, maxX: 0.23, minZ: -0.21, maxZ: 0.21 } },
-    { name: "Outdoor.chair.r", chair: true, x: 14.4, z: 2.62, yaw: 0, local: { minX: -0.23, maxX: 0.23, minZ: -0.21, maxZ: 0.21 } },
+    { name: "Outdoor.chair.l", chair: true, x: 2.8, z: 3.9, yaw: 0, local: { minX: -0.23, maxX: 0.23, minZ: -0.21, maxZ: 0.21 } },
+    { name: "AshFront.mailbox", file: "mailbox.glb", x: 3.15, z: 4.83, yaw: 0, local: { minX: -0.23, maxX: 0.39, minZ: -0.24, maxZ: 0.07 } },
+    { name: "AshYard.pot.l", file: "planter-pot.glb", x: 3.2, z: 5.21, yaw: 0, local: { minX: -0.232, maxX: 0.232, minZ: -0.228, maxZ: 0.228 } },
+    { name: "AshYard.grill", file: "grill.glb", x: 3.2, z: 5.83, yaw: 0, local: { minX: -0.305, maxX: 0.305, minZ: -0.305, maxZ: 0.305 } },
+    { name: "Outdoor.chair.r", chair: true, x: 2.8, z: 6.42, yaw: 0, local: { minX: -0.23, maxX: 0.23, minZ: -0.21, maxZ: 0.21 } },
+    { name: "AshHose.reel", file: "hose-reel.glb", x: 3.05, z: 6.98, yaw: 0, local: { minX: 0.02, maxX: 0.439, minZ: -0.27, maxZ: 0.2 } },
+    { name: "AshYard.pot.r", file: "planter-pot.glb", x: 3.2, z: 7.49, yaw: 0, local: { minX: -0.232, maxX: 0.232, minZ: -0.228, maxZ: 0.228 } },
+    { name: "AshYard.bird-bath", file: "bird-bath.glb", x: 3.2, z: 8.13, yaw: 0, local: { minX: -0.33, maxX: 0.33, minZ: -0.33, maxZ: 0.33 } },
   ];
 }
 
@@ -355,4 +355,11 @@ export async function dressYard(city: THREE.Object3D, load: (url: string) => Pro
   }
   city.add(yard);
   clearSidewalkBeds(city, lots);
+  // Front shrubs sit on the same grass and hide the feet from the yard camera.
+  city.traverse((object) => {
+    if (!object.name.startsWith("ash-house_shrub_")) return;
+    object.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(object);
+    if (box.max.z < 4) object.visible = false;
+  });
 }
