@@ -94,8 +94,9 @@ async function placeAshFront(city: THREE.Object3D): Promise<void> {
 const BALCONY_RAIL = 0.68;
 
 /**
- * A small balcony on the front of Ash House. The deck hangs from brackets on
- * the wall, and the rail stays clear of the eave.
+ * A small balcony on the front of Ash House. Local z = 0 is the outer face of
+ * the wall: the slab and the brackets run into that face, and the rail stays
+ * clear of the eave.
  */
 async function hangBalcony(city: THREE.Object3D): Promise<void> {
   const response = await fetch("/src/building/assets/balcony.glb");
@@ -140,7 +141,9 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
   const half = 0.42;
   const centerX = Math.min(span.max.x - half, Math.max(span.min.x + half, (span.min.x + span.max.x) / 2));
   balcony.name = "Balcony.ash";
-  balcony.position.set(centerX, deckY, span.min.z + 0.18);
+  // The window trim stands proud of the wall box, so the slab and the brackets
+  // are set past that face until they are inside the siding.
+  balcony.position.set(centerX, deckY, span.min.z - 0.06);
   balcony.rotation.y = Math.PI;
   city.add(balcony);
   ash.attach(balcony);
