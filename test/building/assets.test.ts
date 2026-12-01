@@ -23,4 +23,17 @@ describe('Blender household assets', () => {
     const vertices = (house.accessors ?? []).reduce((sum, accessor) => sum + (accessor.count ?? 0), 0);
     assert.ok(vertices > 1000, `expected a modeled house, got ${vertices} accessor elements`);
   });
+
+  it('exports the bathroom fixtures from Blender', () => {
+    for (const [file, node] of [
+      ['toilet.glb', 'Toilet.kit'],
+      ['sink.glb', 'Sink.kit'],
+      ['shower.glb', 'Shower.kit'],
+      ['tub.glb', 'Tub.kit'],
+    ] as const) {
+      const document = gltfDocument(file);
+      assert.match(document.asset?.generator ?? '', /Blender/, file);
+      assert.equal((document.nodes ?? []).some((item) => item.name === node), true, node);
+    }
+  });
 });

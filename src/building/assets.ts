@@ -64,6 +64,10 @@ export interface BuildingAssets {
   counter?: THREE.Object3D;
   bench?: THREE.Object3D;
   larder?: THREE.Object3D;
+  toilet?: THREE.Object3D;
+  sink?: THREE.Object3D;
+  shower?: THREE.Object3D;
+  tub?: THREE.Object3D;
   props?: Record<string, THREE.Object3D>;
 }
 
