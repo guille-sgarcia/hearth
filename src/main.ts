@@ -113,6 +113,19 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 2.2;
     view.lookAt = new THREE.Vector3(14.55, 0.42, 7.15);
   }
+  if (new URLSearchParams(location.search).has("bicycle")) {
+    const mira = world.agents.find((agent) => agent.id === "mira");
+    if (mira) {
+      mira.x = 2.35;
+      mira.z = 7.7;
+      mira.yaw = 2.4;
+    }
+    view.camera.pitch = 0.38;
+    view.camera.yaw = -2.15;
+    view.camera.distance = 5.5;
+    view.camera.targetDistance = 5.5;
+    view.lookAt = new THREE.Vector3(3.5, 0.55, 5.55);
+  }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();
