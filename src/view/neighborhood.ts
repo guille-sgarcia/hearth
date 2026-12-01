@@ -14,6 +14,7 @@ import { insideClosedHouse } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
+import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 
@@ -160,6 +161,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  await placeGarageAndDriveway(scene);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
@@ -247,7 +249,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+  const lookAt = frameGarage(camera, null);
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads };
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
