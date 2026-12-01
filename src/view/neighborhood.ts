@@ -63,6 +63,89 @@ async function loadModel(url: string): Promise<THREE.Group> {
   return gltf.scene;
 }
 
+/** Door panel center is (10, 1.08, 3) and 0.07 deep, so the south face is this plane. */
+const ASH_DOOR = { x: 10, y: 0, z: 2.965 };
+
+/** Covered stoop on Ash's front door. The posts stand on that deck. */
+async function placeAshFront(city: THREE.Object3D): Promise<void> {
+  const [steps, porch] = await Promise.all([
+    loadModel("/src/building/assets/front-steps.glb"),
+    loadModel("/src/building/assets/porch.glb"),
+  ]);
+  const ash = city.getObjectByName("chunk_ash-house") ?? city;
+  const stoop = new THREE.Group();
+  stoop.name = "ash-front";
+  stoop.position.set(ASH_DOOR.x, ASH_DOOR.y, ASH_DOOR.z);
+  for (const piece of [steps, porch]) {
+    piece.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    stoop.add(piece);
+  }
+  ash.add(stoop);
+  const oldStep = city.getObjectByName("ash-house_step");
+  if (oldStep) oldStep.visible = false;
+}
+
+/** Rail height of src/building/assets/balcony.glb. Deck top is local y = 0. */
+const BALCONY_RAIL = 0.68;
+
+/**
+ * A small balcony on the front of Ash House. The deck hangs from brackets on
+ * the wall, and the rail stays clear of the eave.
+ */
+async function hangBalcony(city: THREE.Object3D): Promise<void> {
+  const response = await fetch("/src/building/assets/balcony.glb");
+  if (!response.ok) return;
+  const gltf = await loader.parseAsync(await response.arrayBuffer(), "");
+  const balcony = gltf.scene;
+  balcony.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  });
+
+  const spans: THREE.Box3[] = [];
+  const floors: THREE.Box3[] = [];
+  const roofs: THREE.Box3[] = [];
+  let chunk: THREE.Object3D | undefined;
+  let eaveBox: THREE.Box3 | undefined;
+  city.updateMatrixWorld(true);
+  city.traverse((obj) => {
+    if (String(obj.userData.hearth_chunk ?? "") === "ash-house") chunk = obj;
+    if (String(obj.userData.hearth_structure ?? "") !== "ash-house") return;
+    if (obj.name === "ash-house_eave_s") eaveBox = new THREE.Box3().setFromObject(obj);
+    const kind = String(obj.userData.hearth_kind ?? "");
+    if (kind === "floor") floors.push(new THREE.Box3().setFromObject(obj));
+    if (kind === "roof") roofs.push(new THREE.Box3().setFromObject(obj));
+    if (kind === "wall" && obj.userData.hearth_facing === "s" && Number(obj.userData.hearth_exterior) === 1 && obj.name.endsWith("_solid")) {
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.max.y - box.min.y > 1.5) spans.push(box);
+    }
+  });
+  const ash = chunk;
+  const eave = eaveBox;
+  if (!ash || !eave || spans.length === 0) return;
+
+  const southRoofs = roofs.filter((box) => box.min.y > 1.2 && box.min.z < eave.max.z + 0.4);
+  const roofBottom = southRoofs.reduce((lowest, box) => Math.min(lowest, box.min.y), eave.min.y);
+  const upper = floors.filter((box) => box.min.y > 1.5);
+  const underEave = roofBottom - BALCONY_RAIL - 0.4;
+  const deckY = upper.length > 0 ? Math.min(Math.min(...upper.map((box) => box.max.y)), underEave) : underEave;
+  const span = spans.reduce((best, box) => (box.min.x < best.min.x ? box : best));
+  const half = 0.42;
+  const centerX = Math.min(span.max.x - half, Math.max(span.min.x + half, (span.min.x + span.max.x) / 2));
+  balcony.name = "Balcony.ash";
+  balcony.position.set(centerX, deckY, span.min.z + 0.18);
+  balcony.rotation.y = Math.PI;
+  city.add(balcony);
+  ash.attach(balcony);
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -160,6 +243,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  await placeAshFront(city);
+  await hangBalcony(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
