@@ -1,4 +1,4 @@
-"""Extra build-kit meshes: hip roof, dormer, chimney, foundation, path, rail, planted yard.
+"""Extra build-kit meshes: hip roof, dormer, chimney, foundation, path, rail, planted yard, front gate.
 
 Run: blender --background --python blender/export_build_kit.py
 """
@@ -113,6 +113,41 @@ def rail():
     export(obj, "rail.glb")
 
 
+def front_gate():
+    """A 2.5 m double leaf for the picket gap on the front walk.
+
+    Posts run below local Z=0 so they sit in the ground. The opening is centered
+    on the origin, along X, matching the hedge gap at each front door.
+    """
+    posts = bmesh.new()
+    leaves = bmesh.new()
+    leaf = 1.05
+    for sign in (-1, 1):
+        post = 1.205 * sign
+        box(posts, post - 0.045, post + 0.045, -0.045, 0.045, -0.24, 0.98)
+        box(posts, post - 0.055, post + 0.055, -0.055, 0.055, 0.92, 0.98)
+        inner = 0.04 * sign
+        outer = (leaf + 0.04) * sign
+        lo, hi = (inner, outer) if sign > 0 else (outer, inner)
+        box(leaves, lo, hi, -0.015, 0.015, 0.30, 0.34)
+        box(leaves, lo, hi, -0.015, 0.015, 0.60, 0.64)
+        picket = 0.12
+        while picket < leaf - 0.02:
+            x = sign * (0.08 + picket)
+            box(leaves, x - 0.025, x + 0.025, -0.025, 0.025, 0.0, 0.78)
+            picket += 0.16
+    post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
+    leaf_obj = new_object("FrontGate.leaves", leaves, (0.37, 0.52, 0.28))
+    leaf_obj.parent = post_obj
+    bpy.ops.object.select_all(action="DESELECT")
+    post_obj.select_set(True)
+    leaf_obj.select_set(True)
+    bpy.context.view_layer.objects.active = post_obj
+    path = os.path.join(OUT, "front-gate.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True)
+    print("exported", path)
+
+
 def plant():
     bm = bmesh.new()
     box(bm, -0.5, 0.5, 0.0, 0.04, -0.5, 0.5)
@@ -125,7 +160,7 @@ def plant():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for build in (hip, dormer, chimney, foundation, path, rail, plant):
+    for build in (hip, dormer, chimney, foundation, path, rail, plant, front_gate):
         reset()
         build()
 

@@ -246,8 +246,52 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  if (kit?.frontGate) placeFrontGates(city, kit.frontGate);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+}
+
+/** The picket run breaks for the front walk. The gate fills that gap, posts in the ground. */
+function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
+  city.updateMatrixWorld(true);
+  const spans: { id: string; z: number; minX: number; maxX: number }[] = [];
+  city.traverse((obj) => {
+    const split = obj.name.indexOf("_fence_");
+    if (split < 0) return;
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) return;
+    spans.push({
+      id: obj.name.slice(0, split),
+      z: (box.min.z + box.max.z) / 2,
+      minX: box.min.x,
+      maxX: box.max.x,
+    });
+  });
+  const groups = new Map<string, typeof spans>();
+  for (const span of spans) {
+    const key = `${span.id}@${span.z.toFixed(2)}`;
+    const list = groups.get(key) ?? [];
+    list.push(span);
+    groups.set(key, list);
+  }
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.minX - b.minX);
+    for (let i = 0; i < list.length - 1; i += 1) {
+      const gap = list[i + 1].minX - list[i].maxX;
+      if (gap < 1.2 || gap > 3.2) continue;
+      const mesh = gate.clone(true);
+      mesh.name = `FrontGate.${list[i].id}`;
+      mesh.position.set((list[i].maxX + list[i + 1].minX) / 2, 0, list[i].z);
+      if (Math.abs(gap - 2.5) > 0.05) mesh.scale.x = gap / 2.5;
+      mesh.traverse((child) => {
+        const part = child as THREE.Mesh;
+        if (!part.isMesh) return;
+        part.castShadow = true;
+        part.receiveShadow = true;
+      });
+      city.add(mesh);
+    }
+  }
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -259,12 +303,13 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "front-gate"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;
       const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
       if (name === "foundation") assets.foundationPad = parsed.scene;
+      else if (name === "front-gate") assets.frontGate = parsed.scene;
       else assets[name] = parsed.scene;
     }
     const appliances = ["fridge", "range", "wall-oven", "dishwasher", "microwave", "sink", "hood", "bin"] as const;
