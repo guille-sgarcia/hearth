@@ -27,6 +27,12 @@ MINX, MAXX = -46.0, 126.0
 MINZ, MAXZ = -32.0, 36.0
 THICK = 0.22
 STATUS = "stylized"
+# Birch and Cedar: the pad meets the lawn, and the shell sits on the pad.
+SEATED = frozenset({"birch-house", "cedar-house"})
+FOUNDATION_H = 0.18
+SEAT_LIFT = FOUNDATION_H - 0.01
+SKIRT = 0.12
+SIDEWALK_NORTH = 2.15
 
 
 def hex_color(value: str) -> tuple[float, float, float, float]:
@@ -2961,21 +2967,48 @@ def hang_curtains(name: str, x: float, z: float, axis: str, ix: float, iz: float
     part(name + "_rod", parent, (ox, -oz, 0), (1, 1, 1), rod_mat, rod_mesh)
 
 
-def house_trim(spec: dict, parent, trim, roof_mat):
+def lay_seated_path(spec: dict, parent, stone) -> None:
+    """Yard path from the sidewalk onto the foundation, with no lawn between them."""
+    front = spec["minZ"] - (THICK * 0.5 + SKIRT)
+    z0 = SIDEWALK_NORTH - 0.12
+    z1 = front
+    box_obj(
+        f"{spec['id']}_step",
+        spec["doorX"],
+        (z0 + z1) * 0.5,
+        1.5,
+        z1 - z0,
+        0.04,
+        0,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+
+
+def house_trim(spec: dict, parent, trim, roof_mat, shell=None):
+    shell = parent if shell is None else shell
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     cz = (spec["minZ"] + spec["maxZ"]) * 0.5
+    extend = (THICK * 0.5 + SKIRT) if spec["id"] in SEATED else 0.09
+    pad_x = spec["maxX"] - spec["minX"] + extend * 2
+    pad_z = spec["maxZ"] - spec["minZ"] + extend * 2
     sx = spec["maxX"] - spec["minX"] + 0.18
     sz = spec["maxZ"] - spec["minZ"] + 0.18
     stone = material(f"Stone_{spec['id']}", "#8d7b6c", 0.84)
-    box_obj(f"{spec['id']}_foundation", cx, cz, sx, sz, 0.18, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    box_obj(f"{spec['id']}_foundation", cx, cz, pad_x, pad_z, FOUNDATION_H, 0, stone, parent, "trim", hearth_structure=spec["id"])
     eave = 2.58
-    skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
+    skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
     side = spec.get("doorSide", "s")
-    step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
-    box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    if spec["id"] in SEATED and side == "s":
+        lay_seated_path(spec, parent, stone)
+    else:
+        step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
+        box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
     bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
     soil = material("Soil", "#6b4a32", 0.9)
     bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
@@ -3015,7 +3048,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
             0.07,
             2.5,
             trim,
-            parent,
+            shell,
             "wall",
             hearth_structure=spec["id"],
             hearth_facing=facing,
@@ -3024,7 +3057,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     for i, (x, z) in enumerate(
         ((spec["minX"], spec["minZ"]), (spec["minX"], spec["maxZ"]), (spec["maxX"], spec["minZ"]), (spec["maxX"], spec["maxZ"]))
     ):
-        box_obj(f"{spec['id']}_corner_{i}", x, z, 0.14, 0.14, 2.7, 0, trim, parent, "trim", hearth_structure=spec["id"])
+        box_obj(f"{spec['id']}_corner_{i}", x, z, 0.14, 0.14, 2.7, 0, trim, shell, "trim", hearth_structure=spec["id"])
     add_baseboards(spec, parent)
 
 
@@ -3296,11 +3329,13 @@ def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
     """A cone cluster, not a sphere. Visual only, so it does not enter the navmesh."""
     leaf = material(f"YardLeaf_{leaf_i % len(YARD_LEAF)}", YARD_LEAF[leaf_i % len(YARD_LEAF)], 0.62)
     root = empty(name, parent, (x, -z, 0), "dressing", hearth_structure=structure)
+    # The cones start above the lawn. Seat Birch and Cedar shrubs in the ground.
+    sink = (height * 0.09 + 0.04) if structure in SEATED else 0.0
 
-    def foliage(bm, height=height):
-        put_cone(bm, height * 0.36, height * 0.08, height * 0.62, (0, 0, height * 0.4), 8)
-        put_cone(bm, height * 0.24, height * 0.05, height * 0.42, (height * 0.18, 0.03, height * 0.55), 7)
-        put_cone(bm, height * 0.22, height * 0.04, height * 0.4, (-height * 0.16, -0.04, height * 0.48), 7)
+    def foliage(bm, height=height, sink=sink):
+        put_cone(bm, height * 0.36, height * 0.08, height * 0.62, (0, 0, height * 0.4 - sink), 8)
+        put_cone(bm, height * 0.24, height * 0.05, height * 0.42, (height * 0.18, 0.03, height * 0.55 - sink), 7)
+        put_cone(bm, height * 0.22, height * 0.04, height * 0.4, (-height * 0.16, -0.04, height * 0.48 - sink), 7)
 
     mesh = new_mesh(name + "_leaf", foliage)
     assign(mesh, leaf)
@@ -3311,9 +3346,9 @@ def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
         return root
     bloom = material(f"YardBloom_{flower_i % len(YARD_BLOOM)}", YARD_BLOOM[flower_i % len(YARD_BLOOM)], 0.48)
 
-    def flowers(bm, height=height):
+    def flowers(bm, height=height, sink=sink):
         for dx, dy, dz in ((0.0, -0.04, 0.78), (0.16, 0.05, 0.64), (-0.14, 0.02, 0.6), (0.04, 0.1, 0.7)):
-            put_cone(bm, 0.05, 0.012, 0.08, (dx * height, dy, dz * height), 6)
+            put_cone(bm, 0.05, 0.012, 0.08, (dx * height, dy, dz * height - sink), 6)
 
     blooms = new_mesh(name + "_bloom", flowers)
     assign(blooms, bloom)
@@ -3617,8 +3652,18 @@ def build_city() -> None:
         glass = material(f"Glass_{spec['id']}", "#b7d4e2", 0.08, 0.0, 0.35)
         hedge = material("Hedge", "#5f8448", 0.9)
         plaster_cache[spec["id"]] = plaster
-        floor_h = 0.08
+        seated = spec["id"] in SEATED
+        shell = parent
+        if seated:
+            shell = empty(f"{spec['id']}_seat", parent, (0, 0, SEAT_LIFT), "trim", hearth_structure=spec["id"])
         top = spec["floorTop"]
+        if seated:
+            floor_bottom = FOUNDATION_H - 0.01
+            floor_h = top - floor_bottom
+            floor_z = (top + floor_bottom) * 0.5
+        else:
+            floor_h = 0.08
+            floor_z = top - floor_h * 0.5
         floor_sx = spec["maxX"] - spec["minX"] - 0.28
         floor_sz = spec["maxZ"] - spec["minZ"] - 0.28
 
@@ -3630,7 +3675,7 @@ def build_city() -> None:
                     loop[layer].uv = (loop.vert.co.x * 0.45, loop.vert.co.y * 0.45)
 
         floor = new_mesh(f"{spec['id']}_floor", lay_floor)
-        floor.location = ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), top - floor_h * 0.5)
+        floor.location = ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), floor_z)
         assign(floor, floor_mat)
         mark(floor, "floor", hearth_structure=spec["id"])
         floor.parent = parent
@@ -3638,10 +3683,11 @@ def build_city() -> None:
         for index, wall in enumerate(house_walls(spec)):
             mat = hedge if wall["surface"] == "hedge" else plaster
             kind = "hedge" if wall["surface"] == "hedge" else "wall"
+            hold = parent if wall["surface"] == "hedge" else shell
             if wall["surface"] == "hedge":
-                picket_span(wall, parent, hedge, index)
+                picket_span(wall, hold, hedge, index)
             elif wall["window"] and wall["surface"] == "plaster":
-                windowed_wall(wall, mat, glass, trim, parent, index, inside if wall["exterior"] else None)
+                windowed_wall(wall, mat, glass, trim, hold, index, inside if wall["exterior"] else None)
             else:
                 wall_mat = inside if wall["surface"] == "plaster" and not wall["exterior"] else mat
                 skinned_box(
@@ -3653,14 +3699,14 @@ def build_city() -> None:
                     wall["h"],
                     0,
                     wall_mat,
-                    parent,
+                    hold,
                     kind,
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
                     hearth_exterior=1 if wall["exterior"] else 0,
                 )
                 if wall["exterior"] and wall["surface"] == "plaster":
-                    interior_skin(wall, inside, parent, index)
+                    interior_skin(wall, inside, hold, index)
             if wall["surface"] == "plaster" and wall["exterior"]:
                 cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
                 cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
@@ -3673,7 +3719,7 @@ def build_city() -> None:
                     0.07,
                     wall["h"] - 0.02,
                     trim,
-                    parent,
+                    hold,
                     "wall",
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
@@ -3693,16 +3739,16 @@ def build_city() -> None:
                 0.06,
                 2.5,
                 ceil,
-                parent,
+                shell,
                 "ceiling",
                 hearth_structure=spec["id"],
             )
-            build_roof(spec, parent, roof_mat, plaster)
-            house_trim(spec, parent, trim, roof_mat)
+            build_roof(spec, shell, roof_mat, plaster)
+            house_trim(spec, parent, trim, roof_mat, shell)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
             hinge = empty(
                 f"{spec['id']}_door",
-                parent,
+                shell,
                 (spec["doorX"] - 0.52, -door_z, 0),
                 "door",
                 hearth_structure=spec["id"],
@@ -3736,7 +3782,7 @@ def build_city() -> None:
                     0.9,
                     3.3,
                     material(f"Chimney_{spec['id']}", "#6e5348", 0.8),
-                    parent,
+                    shell,
                     "roof",
                     hearth_structure=spec["id"],
                 )
@@ -3757,7 +3803,7 @@ def build_city() -> None:
             plant_yard(spec, parent)
             empty(
                 f"{spec['id']}_light",
-                parent,
+                shell,
                 ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), 2.4),
                 "light_socket",
                 hearth_structure=spec["id"],
