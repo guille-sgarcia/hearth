@@ -103,9 +103,7 @@ def build_monitor():
         segments=10,
     )
     cylinder(root, "base", 0.11, 0.016, loc=(0, 0.01, 0.012), mat=walnut, segments=24)
-    root.children[-1].scale = (1.7, 1.0, 1.0)
     torus(root, "base_ring", 0.12, 0.004, loc=(0, 0.01, 0.02), mat=brass(), major_seg=28, minor_seg=8)
-    root.children[-1].scale = (1.55, 0.95, 1.0)
     return finish_prop(root)
 
 
