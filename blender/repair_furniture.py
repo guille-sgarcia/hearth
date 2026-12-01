@@ -662,8 +662,8 @@ def main():
     # Grass inside the front fence. The same seat mesh, feet on the ground.
     # Blender +Y is glTF -Z, and the chair front opens toward +Y.
     for name, source, loc, yaw in (
-        ("Seat.kit.002", templates["seat"], (7.4, -2.74, 0.0), 0.0),
-        ("Seat.kit.003", templates["seat"], (12.6, -2.74, 0.0), 0.0),
+        ("Seat.kit.002", templates["seat"], (5.6, -2.7, 0.0), 0.0),
+        ("Seat.kit.003", templates["seat"], (14.4, -2.7, 0.0), 0.0),
     ):
         copy = source.copy()
         copy.data = source.data
