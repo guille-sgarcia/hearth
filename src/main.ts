@@ -113,6 +113,20 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 2.2;
     view.lookAt = new THREE.Vector3(14.55, 0.42, 7.15);
   }
+  if (new URLSearchParams(location.search).has("plaque")) {
+    const mira = world.agents.find((agent) => agent.role === "player");
+    if (mira) {
+      mira.x = 10.2;
+      mira.z = 1.35;
+      mira.yaw = 0.15;
+    }
+    view.camera.yaw = 2.85;
+    view.camera.pitch = 0.4;
+    view.camera.distance = 3.4;
+    view.camera.targetDistance = 3.4;
+    view.lookAt = new THREE.Vector3(10.7, 1.45, 2.72);
+    hud.root.style.display = "none";
+  }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();
