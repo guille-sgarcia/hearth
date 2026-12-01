@@ -7,6 +7,7 @@ import { localToCity } from '../src/building/geom.ts';
 import { heightStepBlocked, terrainHeight } from '../src/building/occupy.ts';
 import { applyEdit, redoEdit, undoEdit } from '../src/building/play.ts';
 import {
+  tryAddFence,
   tryAddPath,
   tryAddRail,
   tryAddTerrain,
@@ -222,6 +223,18 @@ describe('live build mode', () => {
       purse,
     );
     assert.equal(rail.ok, true);
+    const picket = applyEdit(
+      session,
+      tryAddFence(session.model, { id: 'yard-picket', kind: 'picket', a: { x: 1, z: 2 }, b: { x: 4, z: 2 }, paid: 6 }, () => false),
+      purse,
+    );
+    assert.equal(picket.ok, true);
+    const wood = applyEdit(
+      session,
+      tryAddFence(session.model, { id: 'yard-wood', kind: 'wood', a: { x: 1, z: 2.4 }, b: { x: 4, z: 2.4 }, paid: 5 }, () => false),
+      purse,
+    );
+    assert.equal(wood.ok, true);
     const planted = applyEdit(session, trySetPlant(session.model, 'lawn'), purse);
     assert.equal(planted.ok, true);
     if (planted.ok && planted.value.yard) planted.value.yard.plantPaid = 5;

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { BuildingAssets } from "../building/assets.ts";
 import { buildShelf, type ShelfEntry } from "../building/catalog.ts";
-import { furniturePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
+import { fencePrice, furniturePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
 import { hitWall, openingAt, roofAt, roomAt, snap, stairAt, furnitureAt, type Ray } from "../building/edit.ts";
 import { cityToLocal } from "../building/geom.ts";
 import {
@@ -17,6 +17,7 @@ import {
 import { applyEdit, redoEdit, undoEdit } from "../building/play.ts";
 import {
   tryAddPath,
+  tryAddFence,
   tryAddRail,
   tryAddTerrain,
   tryClaimAddress,
@@ -550,19 +551,23 @@ export function attachBuildMode(options: {
       commit(result, height ? "House lifted" : "Foundation removed");
       return;
     }
-    if (entry.tool === "path" || entry.tool === "rail") {
+    if (entry.tool === "path" || entry.tool === "rail" || entry.tool === "picket" || entry.tool === "wood-fence") {
       if (!draft) {
         draft = point;
         return;
       }
       const id = nextId(entry.tool);
       const city = (local: Vec2) => onSharedLane(toCity(session.model, local));
+      const kind = entry.tool === "picket" ? "picket" : "wood";
       const result =
         entry.tool === "path"
           ? tryAddPath(session.model, { id, a: draft, b: point, width: 0.9, paid: pathPrice() }, city)
-          : tryAddRail(session.model, { id, a: draft, b: point, paid: railPrice() }, city);
+          : entry.tool === "rail"
+            ? tryAddRail(session.model, { id, a: draft, b: point, paid: railPrice() }, city)
+            : tryAddFence(session.model, { id, a: draft, b: point, kind, paid: fencePrice(kind) }, city);
       draft = undefined;
-      commit(result, entry.tool === "path" ? "Path laid" : "Rail set");
+      const said = entry.tool === "path" ? "Path laid" : entry.tool === "rail" ? "Rail set" : entry.tool === "picket" ? "Picket fence set" : "Wood fence set";
+      commit(result, said);
       return;
     }
     if (entry.tool === "plant") {
@@ -827,7 +832,7 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
   if (cat === "shell") return [...pick(["wall", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
   if (cat === "openings") return pick(["door", "window"]);
   if (cat === "cover") return pick(["roof"]);
-  if (cat === "yard") return pick(["path", "rail", "plant"]);
+  if (cat === "yard") return pick(["path", "rail", "picket", "wood-fence", "plant"]);
   if (cat === "lane") return pick(["address"]);
   return shelf.filter((entry) => entry.kind !== undefined);
 }
