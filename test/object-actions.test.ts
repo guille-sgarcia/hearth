@@ -43,6 +43,7 @@ describe("object actions", () => {
     expect(offersFor(find("ash-fridge")).map((offer) => offer.label)).toEqual(["Get a snack"]);
     expect(offersFor(find("green-counter")).map((offer) => offer.label)).toEqual(["Prepare a meal"]);
     expect(offersFor(find("birch-cupboard")).map((offer) => offer.label)).toEqual(["Grab a dish"]);
+    expect(offersFor(find("ash-lamp")).map((offer) => offer.label)).toEqual(["Turn off"]);
 
     const standing = sampleClip("sleep", 0);
     const lying = sampleClip("sleep", 1);
@@ -124,6 +125,24 @@ describe("object actions", () => {
     expect(mira.queue).toEqual([]);
     expect(bed.occupantId).toBeNull();
     expect(sofa.occupantId).toBeNull();
+  });
+
+  it("turns the house lamp off and on without walking over", () => {
+    const world = createWorld(4);
+    const mira = playerOf(world);
+    const lamp = world.objects.find((object) => object.id === "ash-lamp");
+    if (!lamp) throw new Error("missing lamp");
+    expect(lamp.lit).toBe(true);
+    const off = queueUse(world, mira, lamp.id, "turn-off");
+    expect(off.ok).toBe(true);
+    expect(lamp.lit).toBe(false);
+    expect(mira.action).toBeNull();
+    expect(offersFor(lamp).map((offer) => offer.label)).toEqual(["Turn on"]);
+    const on = queueUse(world, mira, lamp.id, "turn-on");
+    expect(on.ok).toBe(true);
+    expect(lamp.lit).toBe(true);
+    expect(offersFor(lamp).map((offer) => offer.label)).toEqual(["Turn off"]);
+    expect(queueUse(world, mira, lamp.id, "turn-on").ok).toBe(false);
   });
 
   it("keeps the bed while the sleeper gets up, then frees it", () => {

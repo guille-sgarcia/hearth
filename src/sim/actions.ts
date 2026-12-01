@@ -3,7 +3,7 @@ import { publishHousehold } from "./build-life";
 import { bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
 import { BOUNDS } from "./layout";
-import { ENTER_SECONDS, EXIT_SECONDS, clipFor, offersFor, reservedBy, toQueued } from "./object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, clipFor, offersFor, reservedBy, toQueued } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
@@ -135,6 +135,7 @@ export function queueUse(
   if (!object) return { ok: false, reason: "That is not here" };
   const offer = offersFor(object).find((item) => item.id === actionId);
   if (!offer) return { ok: false, reason: "Nothing to do there" };
+  if (applyOffer(object, offer)) return { ok: true };
   if (offer.verb === "eat" && object.servings !== null && object.servings <= 0) {
     return { ok: false, reason: `${object.label} is empty` };
   }
