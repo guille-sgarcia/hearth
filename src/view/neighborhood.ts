@@ -45,6 +45,8 @@ export type View = {
   terrain: THREE.Group;
   mark: THREE.Group;
   markSpin: number;
+  /** Tops of the thin floors and rugs the city already drew. */
+  floorPads: THREE.Box3[];
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -59,6 +61,50 @@ const loader = new GLTFLoader();
 async function loadModel(url: string): Promise<THREE.Group> {
   const gltf = await loader.loadAsync(url);
   return gltf.scene;
+}
+
+const _seat = new THREE.Vector3();
+const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
+
+/** Thin floors and rugs, in world space, so feet can meet the surface they draw. */
+function collectFloorPads(root: THREE.Object3D): THREE.Box3[] {
+  const pads: THREE.Box3[] = [];
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const kind = String(obj.userData.hearth_kind ?? "");
+    if (kind !== "floor" && !/rug/i.test(obj.name)) return;
+    const box = new THREE.Box3().setFromObject(mesh);
+    if (box.max.y - box.min.y > 0.25) return;
+    pads.push(box);
+  });
+  return pads;
+}
+
+function floorTopAt(pads: readonly THREE.Box3[], x: number, z: number): number {
+  let top = 0;
+  for (const box of pads) {
+    if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue;
+    if (box.max.y > top) top = box.max.y;
+  }
+  return top;
+}
+
+/** Move a floor-standing piece up until its origin, the feet, meets the surface. */
+function restFeet(root: THREE.Object3D, pads: readonly THREE.Box3[]) {
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    const kind = String(obj.userData.hearth_kind ?? "");
+    const parentKind = String(obj.parent?.userData.hearth_kind ?? "");
+    const build = String(obj.userData.hearth_build ?? "");
+    const loose = LOOSE_FEET.test(obj.name) && parentKind !== "prop";
+    if (kind !== "prop" && !loose && build !== "piece") return;
+    obj.getWorldPosition(_seat);
+    const top = floorTopAt(pads, _seat.x, _seat.z);
+    if (top <= 0.02 || _seat.y >= top - 0.01) return;
+    obj.position.y += top - _seat.y;
+  });
 }
 
 export async function createView(host: HTMLElement, world: World): Promise<View> {
@@ -114,6 +160,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  const floorPads = collectFloorPads(city);
+  restFeet(city, floorPads);
 
   const solids: THREE.Object3D[] = [];
   const walls: THREE.Object3D[] = [];
@@ -199,7 +247,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -238,6 +286,8 @@ function paintStreetTools(view: View, world: World): void {
   if (previous) previous.removeFromParent();
   if (view.kit && world.building.walls.length > 0) {
     syncHouseholdView(view.scene, world.building, view.kit);
+    const shell = view.scene.getObjectByName("hearth-household");
+    if (shell) restFeet(shell, view.floorPads);
   }
   for (const patch of world.building.terrain ?? []) {
     const mesh = new THREE.Mesh(
