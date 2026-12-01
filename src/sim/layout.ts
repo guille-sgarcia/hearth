@@ -584,7 +584,7 @@ export const PROP_TEMPLATES: PropTemplate[] = [
   },
 ];
 
-/** Trunks only. Canopies are visual. Kept off doorways and the lane. */
+/** Trunks only. Canopies are visual. Street trunks sit in the grass verge, off the asphalt and the walks. */
 export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 1.6, z: 8.2, scale: 1.05 },
   { x: 18.4, z: 10.2, scale: 1.15 },
@@ -593,19 +593,19 @@ export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 34.2, z: 9.2, scale: 1.25 },
   { x: 29.5, z: 18.4, scale: 1.05 },
   { x: 37.2, z: 16.2, scale: 0.9 },
-  { x: 6.4, z: -10.15, scale: 1.05 },
-  { x: 14.2, z: -10.2, scale: 0.9 },
-  { x: -16.4, z: -10.2, scale: 1.1 },
-  { x: -8.2, z: -10.15, scale: 0.95 },
-  { x: -32.2, z: -10.2, scale: 1.05 },
-  { x: 22.4, z: -10.15, scale: 1 },
-  { x: 30.6, z: -10.2, scale: 1.15 },
-  { x: -40, z: 1.2, scale: 1.2 },
-  { x: 44, z: 0.4, scale: 1.1 },
-  { x: 56, z: -10.15, scale: 1.05 },
-  { x: 72, z: -10.15, scale: 0.95 },
-  { x: 88, z: -10.2, scale: 1.1 },
-  { x: 104, z: -10.15, scale: 1 },
+  { x: 6.4, z: -11.62, scale: 1.05 },
+  { x: 14.2, z: -11.68, scale: 0.9 },
+  { x: -16.4, z: -11.6, scale: 1.1 },
+  { x: -8.2, z: -11.65, scale: 0.95 },
+  { x: -32.2, z: -11.58, scale: 1.05 },
+  { x: 22.4, z: -11.62, scale: 1 },
+  { x: 30.6, z: -11.7, scale: 1.15 },
+  { x: -40, z: -1.85, scale: 1.2 },
+  { x: 44, z: -1.72, scale: 1.1 },
+  { x: 56, z: -11.62, scale: 1.05 },
+  { x: 72, z: -11.66, scale: 0.95 },
+  { x: 88, z: -11.58, scale: 1.1 },
+  { x: 104, z: -11.64, scale: 1 },
   { x: 84.2, z: 9.35, scale: 0.85 },
   { x: 89.2, z: 9.45, scale: 0.95 },
 ];
