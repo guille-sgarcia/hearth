@@ -411,12 +411,18 @@ function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typ
     return 0.05;
   }
   if (clip === "eat") return 0.5;
+  if (clip === "toilet") return 0.06;
+  if (clip === "wash") return 0.5;
+  if (clip === "bathe") return 0.18;
+  if (clip === "soak") return 0.02;
   return 0.46;
 }
 
 /** Metres above the floor the body rests on. The floor itself is already in `surfaceY`. */
 function contactHeight(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typeof fixtureOf>): number {
   if (clip === "sleep" || clip === "nap") return 0.5;
+  if (clip === "soak" || fixture === "tub") return 0.3;
+  if (clip === "toilet" || fixture === "toilet") return 0.42;
   if (clip === "recline" || fixture === "lounge") return 0.42;
   if (fixture === "bench") return 0.44;
   return 0.46;
@@ -443,9 +449,11 @@ function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, 
   const hipX = object.useX + fx * travel;
   const hipZ = object.useZ + fz * travel;
   const floor = surfaceY(hipX, hipZ, object.story ?? agent.story ?? 0);
-  const support = contactHeight(clip, fixtureOf(object));
+  const fixture = fixtureOf(object);
+  const support = contactHeight(clip, fixture);
+  const basin = fixture === "tub" ? 0.12 : 0;
   const along = sample.lie ? hipH * Math.sin(sample.pitch) : 0;
-  let y = floor;
+  let y = floor + basin;
   if (sample.lie) {
     // Feet on the mattress top, back a hand's width above it, never under the floor.
     const back = 0.12;

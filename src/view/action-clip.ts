@@ -75,6 +75,27 @@ const DISH: readonly Key[] = [
   { u: 1, pitch: 0, onto: 1, pose: "bite", drop: 0 },
 ];
 
+const TOILET: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: 0.02, onto: 1, pose: "sit", drop: 1 },
+];
+
+const WASH: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: -0.42, onto: 1, pose: "reach", drop: 0 },
+];
+
+const BATHE: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: 0.08, onto: 1, pose: "reach", drop: 0 },
+];
+
+const SOAK: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 0.4, pitch: 0.04, onto: 0.65, pose: "sit", drop: 1 },
+  { u: 1, pitch: 0.32, onto: 1, pose: "recline", drop: 1 },
+];
+
 const CLIPS: Record<ClipId, readonly Key[]> = {
   sleep: SLEEP,
   nap: NAP,
@@ -86,6 +107,10 @@ const CLIPS: Record<ClipId, readonly Key[]> = {
   snack: SNACK,
   cook: COOK,
   dish: DISH,
+  toilet: TOILET,
+  wash: WASH,
+  bathe: BATHE,
+  soak: SOAK,
 };
 
 export type ClipSample = {
