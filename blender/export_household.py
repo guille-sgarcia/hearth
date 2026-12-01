@@ -482,30 +482,47 @@ def build_brick_skin(wall, frame, openings, brick, mortar, brick_dark=None):
     return new_object(f"Wall.{wall['id']}.brick", bm, materials, recalc=False)
 
 
+def fence_posts(length, post=0.08, step=1.35):
+    """Post centers along a span. Each post stays inside the span.
+
+    The end faces are the gate jambs. A leaf in the opening between two spans
+    is between those faces, clear of the pickets.
+    """
+    if length <= post + 0.02:
+        return [length * 0.5]
+    centers = [post * 0.5]
+    cursor = post * 0.5 + step
+    limit = length - post * 0.5
+    while cursor < limit - 0.25:
+        centers.append(cursor)
+        cursor += step
+    if limit - centers[-1] > post * 0.9:
+        centers.append(limit)
+    if len(centers) >= 3 and centers[-1] - centers[-2] < post + 0.05:
+        centers.pop(-2)
+    return centers
+
+
 def build_fence(wall, frame, paint, wood):
-    """Picket fence for a low yard wall. Not a shortened house wall."""
+    """Picket fence for a low yard wall. Posts sit on the ground. Rails end in the posts."""
     bm = bmesh.new()
     length = frame['length']
     height = float(wall['height'])
-    post = 0.075
-    stations = [0.0]
-    step = 1.4
-    cursor = step
-    while cursor < length - 0.35:
-        stations.append(cursor)
-        cursor += step
-    if length - stations[-1] > 0.2:
-        stations.append(length)
-    for along in stations:
-        add_wall_span(bm, wall, frame, max(0.0, along - post / 2), min(length, along + post / 2), 0.0, height + 0.08, post / 2, 1)
-    rail_h = 0.04
-    add_wall_span(bm, wall, frame, 0.0, length, height * 0.34, height * 0.34 + rail_h, 0.022, 0)
-    add_wall_span(bm, wall, frame, 0.0, length, height * 0.72, height * 0.72 + rail_h, 0.022, 0)
-    picket = 0.09
-    while picket < length - 0.06:
-        add_wall_span(bm, wall, frame, picket, picket + 0.034, 0.05, height - 0.01, 0.011, 0)
-        add_wall_span(bm, wall, frame, picket + 0.008, picket + 0.026, height - 0.01, height + 0.045, 0.008, 0)
-        picket += 0.105
+    post = 0.08
+    centers = fence_posts(length, post)
+    for center in centers:
+        add_wall_span(bm, wall, frame, center - post / 2, center + post / 2, 0.0, height + 0.08, post / 2, 1)
+    if len(centers) >= 2:
+        rail_h = 0.04
+        add_wall_span(bm, wall, frame, centers[0], centers[-1], height * 0.34, height * 0.34 + rail_h, 0.02, 0)
+        add_wall_span(bm, wall, frame, centers[0], centers[-1], height * 0.72, height * 0.72 + rail_h, 0.02, 0)
+    for index in range(len(centers) - 1):
+        lo = centers[index] + post / 2 + 0.015
+        hi = centers[index + 1] - post / 2 - 0.015
+        picket = lo
+        while picket + 0.034 <= hi + 1e-6:
+            add_wall_span(bm, wall, frame, picket, picket + 0.034, 0.0, height - 0.01, 0.012, 0)
+            picket += 0.11
     return new_object(f"Wall.{wall['id']}", bm, [paint, wood], recalc=True)
 
 
