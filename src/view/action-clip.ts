@@ -75,6 +75,11 @@ const DISH: readonly Key[] = [
   { u: 1, pitch: 0, onto: 1, pose: "bite", drop: 0 },
 ];
 
+const WATCH: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: 0.06, onto: 1, pose: "sit", drop: 1 },
+];
+
 const CLIPS: Record<ClipId, readonly Key[]> = {
   sleep: SLEEP,
   nap: NAP,
@@ -86,6 +91,7 @@ const CLIPS: Record<ClipId, readonly Key[]> = {
   snack: SNACK,
   cook: COOK,
   dish: DISH,
+  watch: WATCH,
 };
 
 export type ClipSample = {

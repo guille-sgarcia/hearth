@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Action, Agent, SimObject, World } from "../sim/types";
-import { fixtureOf } from "../sim/object-actions";
+import { fixtureOf, seatBeside } from "../sim/object-actions";
 import { clipAmount, resolveClip, sampleClip } from "./action-clip";
 import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
@@ -423,14 +423,55 @@ function contactHeight(clip: ReturnType<typeof resolveClip>, fixture: ReturnType
 }
 
 /**
+ * The watch clip sits on a nearby chair when one is free, and stays standing
+ * in front of the screen when the room has no seat close by.
+ */
+function placeWatch(
+  screen: SimObject,
+  agent: Agent,
+  world: World,
+  u: number,
+  sample: ReturnType<typeof sampleClip>,
+) {
+  const seat = seatBeside(world, screen, agent.id);
+  const anchor = seat ?? screen;
+  const dx = anchor.x - anchor.useX;
+  const dz = anchor.z - anchor.useZ;
+  const len = Math.hypot(dx, dz) || 1;
+  const fx = dx / len;
+  const fz = dz / len;
+  const holdBack = seat ? stopShort("sit", fixtureOf(seat)) : 0.42;
+  const travel = Math.max(0, len - holdBack) * sample.onto;
+  const hipX = anchor.useX + fx * travel;
+  const hipZ = anchor.useZ + fz * travel;
+  const floor = surfaceY(hipX, hipZ, screen.story ?? agent.story ?? 0);
+  const support = seat ? contactHeight("sit", fixtureOf(seat)) : 0;
+  return {
+    u,
+    clip: "watch" as const,
+    x: hipX,
+    z: hipZ,
+    y: floor,
+    pitch: seat ? sample.pitch : 0,
+    yaw: Math.atan2(screen.x - anchor.x, screen.z - anchor.z),
+    from: sample.from,
+    to: seat ? sample.to : "idle",
+    mix: sample.mix,
+    drop: seat ? sample.drop : 0,
+    cushion: support,
+  };
+}
+
+/**
  * Root motion for a preset clip. A lie keeps the back and the feet on the
  * mattress. Everything else keeps the feet on the floor, and a sit lowers the
  * hips onto the cushion instead of dropping the whole body through it.
  */
-function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, agent: Agent, figure: Figure) {
+function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, agent: Agent, figure: Figure, world: World) {
   const clip = resolveClip(action.clip, action.verb);
   const u = clipAmount(clip, action.stage, action.stageTime ?? 0);
   const sample = sampleClip(clip, u);
+  if (clip === "watch") return placeWatch(object, agent, world, u, sample);
   const dx = object.x - object.useX;
   const dz = object.z - object.useZ;
   const len = Math.hypot(dx, dz) || 1;
@@ -478,7 +519,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   const action = agent.action;
   const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
-  const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure) : null;
+  const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure, world) : null;
   const sleeping = Boolean(clip && (clip.clip === "sleep" || clip.clip === "nap" || clip.clip === "recline") && clip.u > 0.62);
   const talking = action?.type === "talk";
   const working =

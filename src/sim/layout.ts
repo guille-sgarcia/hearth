@@ -56,7 +56,7 @@ export type Structure = {
   doorX: number | null;
 };
 
-export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard";
+export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard" | "television";
 
 export type PropTemplate = {
   id: string;
@@ -411,6 +411,19 @@ export const PROP_TEMPLATES: PropTemplate[] = [
     useX: 11.35,
     useZ: 10.25,
     block: { sx: 1.12, sz: 0.7 },
+    servings: null,
+  },
+  {
+    id: "ash-television",
+    kind: "television",
+    chunkId: "ash-house",
+    label: "Television",
+    x: 11.9,
+    z: 12.25,
+    yaw: Math.PI,
+    useX: 11.9,
+    useZ: 11.7,
+    block: { sx: 0.96, sz: 0.36 },
     servings: null,
   },
   {
