@@ -510,6 +510,16 @@ export function updateView(view: View, world: World, dt: number): void {
   if (player) {
     const rig = view.characters.get(player.id);
     const life = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
+    const asleep = player.action?.type === "use" && player.action.verb === "sleep" ? player.action : null;
+    if (asleep && !view.lookAt) {
+      const lying = (asleep.stage ?? "hold") !== "enter" || (asleep.stageTime ?? 0) > 0.75;
+      const bed = lying ? world.objects.find((object) => object.id === asleep.objectId) : undefined;
+      if (bed) {
+        life.x += (bed.x - life.x) * 0.72;
+        life.z += (bed.z - life.z) * 0.72;
+        life.y -= 0.72;
+      }
+    }
     let focus = view.lookAt ? view.lookAt.clone() : life;
     if (!view.lookAt && view.editing && world.building.walls.length > 0) {
       let sx = 0;

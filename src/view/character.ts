@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { appearanceKey, type Appearance } from "../sim/appearance";
-import type { Agent, World } from "../sim/types";
+import type { Action, Agent, SimObject, World } from "../sim/types";
+import { clipAmount, sampleClip } from "./action-clip";
 import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
@@ -218,13 +219,17 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     spine.rotation.x = 0.05;
     head.rotation.y = Math.sin(phase * 0.4) * 0.1;
   } else if (pose === "sleep") {
-    legL.rotation.x = -0.3;
-    legR.rotation.x = -0.14;
-    shinL.rotation.x = 0.5;
-    shinR.rotation.x = 0.24;
-    armL.rotation.x = -0.2;
-    armR.rotation.x = -0.35;
-    head.rotation.z = 0.2;
+    legL.rotation.x = -0.22;
+    legR.rotation.x = -0.08;
+    shinL.rotation.x = 0.35;
+    shinR.rotation.x = 0.16;
+    armL.rotation.x = -0.15;
+    armL.rotation.z = -0.15;
+    armR.rotation.x = -0.28;
+    armR.rotation.z = 0.2;
+    head.rotation.z = 0.18;
+    head.rotation.x = 0.08;
+    chest.rotation.x = Math.sin(phase * 0.55) * 0.04;
   } else if (pose === "talk") {
     const beat = Math.sin(phase * 0.7);
     legL.rotation.z = 0.03;
@@ -301,6 +306,57 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   }
 }
 
+function blendPose(figure: Figure, from: Pose, to: Pose, mix: number, phase: number, manner: number): void {
+  const mannerOf = (pose: Pose) => (pose === "idle" ? manner : 0);
+  if (mix >= 0.999) {
+    poseFigure(figure, to, phase, 0, mannerOf(to));
+    return;
+  }
+  if (mix <= 0.001) {
+    poseFigure(figure, from, phase, 0, mannerOf(from));
+    return;
+  }
+  poseFigure(figure, from, phase, 0, mannerOf(from));
+  const start = figure.bones.map((bone) => ({ q: bone.quaternion.clone(), p: bone.position.clone() }));
+  poseFigure(figure, to, phase, 0, mannerOf(to));
+  figure.bones.forEach((bone, index) => {
+    const posed = start[index];
+    if (!posed) return;
+    const targetQ = bone.quaternion.clone();
+    const targetP = bone.position.clone();
+    bone.quaternion.copy(posed.q).slerp(targetQ, mix);
+    bone.position.copy(posed.p).lerp(targetP, mix);
+  });
+}
+
+/** Root motion for a preset use clip. The hips land on the mattress as the body tips back. */
+function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, agent: Agent, figure: Figure) {
+  const u = clipAmount(action.verb, action.stage, action.stageTime ?? 0);
+  const sample = sampleClip(action.verb, u);
+  const dx = object.x - object.useX;
+  const dz = object.z - object.useZ;
+  const len = Math.hypot(dx, dz) || 1;
+  const hipH = figure.plan.joints[0][1] * figure.plan.marks.scale;
+  const hipX = object.useX + dx * sample.onto;
+  const hipZ = object.useZ + dz * sample.onto;
+  const floor = surfaceY(hipX, hipZ, object.story ?? agent.story ?? 0);
+  const mattress = floor + (object.kind === "bed" ? 0.46 : 0);
+  const hipTarget = floor + hipH + (mattress + 0.16 - (floor + hipH)) * sample.onto;
+  const shift = hipH * Math.sin(sample.pitch);
+  return {
+    u,
+    x: hipX - (dx / len) * shift,
+    z: hipZ - (dz / len) * shift,
+    y: hipTarget - hipH * Math.cos(sample.pitch),
+    pitch: sample.pitch,
+    yaw: Math.atan2(dx, dz),
+    from: sample.from,
+    to: sample.to,
+    mix: sample.mix,
+    drop: sample.drop,
+  };
+}
+
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
   applyLook(rig, agent);
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
@@ -310,44 +366,46 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
 
   const action = agent.action;
   const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
-  const sleeping = action?.type === "use" && action.verb === "sleep";
-  const sitting = action?.type === "use" && action.verb === "sit";
+  const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure) : null;
+  const sleeping = Boolean(action?.type === "use" && action.verb === "sleep" && (clip?.u ?? 0) > 0.58);
   const talking = action?.type === "talk";
-  const working = action?.type === "shift" || (action?.type === "use" && (action.verb === "work" || action.verb === "eat"));
+  const working = action?.type === "shift" || (action?.type === "use" && (action.verb === "work" || action.verb === "eat") && (clip?.u ?? 1) > 0.35);
 
   let x = agent.x;
   let z = agent.z;
   let y = surfaceY(agent.x, agent.z, agent.story ?? 0);
   let lie = 0;
-  const bedSit = Boolean(sitting && using?.kind === "bed");
-  if (bedSit && using) {
-    const footX = using.useX - using.x;
-    const footZ = using.useZ - using.z;
-    const footLen = Math.hypot(footX, footZ) || 1;
-    x = using.x + (footX / footLen) * 0.5;
-    z = using.z + (footZ / footLen) * 0.5;
-    y = surfaceY(using.x, using.z, agent.story ?? 0);
-  } else if ((sleeping || sitting) && using) {
-    const blend = sleeping ? 0.82 : 0.4;
-    x = agent.x + (using.x - agent.x) * blend;
-    z = agent.z + (using.z - agent.z) * blend;
-    y = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0) + (sleeping ? 0.5 : 0);
-    if (sleeping) lie = -1.2;
+  let yaw = agent.yaw;
+  if (clip) {
+    x = clip.x;
+    z = clip.z;
+    y = clip.y;
+    lie = clip.pitch;
+    yaw = clip.yaw;
+    if (action?.type === "use" && action.verb === "sleep" && (action.stage ?? "hold") === "hold") {
+      lie += Math.sin(rig.phase * 0.55) * 0.018;
+    }
   }
-  rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
+  rig.visualY += (y - rig.visualY) * Math.min(1, dt * (clip ? 14 : 8));
   rig.wrapper.position.set(x, rig.visualY, z);
   rig.wrapper.rotation.order = "YXZ";
-  rig.wrapper.rotation.y = agent.yaw;
+  rig.wrapper.rotation.y = yaw;
   rig.wrapper.rotation.x = lie;
+  rig.wrapper.rotation.z = 0;
 
   const figure = rig.figure;
-  const pose: Pose = sleeping ? "sleep" : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
-  poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
-  if (sitting) {
-    // Lower the hips to the seat.
-    const seat = bedSit ? 0.41 : 0.46;
-    const hips = figure.bones[0];
-    hips.position.y = seat / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
+  if (clip) {
+    blendPose(figure, clip.from, clip.to, clip.mix, rig.phase, rig.manner);
+    if (clip.drop > 0.001) {
+      const seat = using?.kind === "bed" ? 0.48 : 0.46;
+      const hips = figure.bones[0];
+      const rest = figure.plan.joints[0][1];
+      const dropped = seat / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
+      hips.position.y = rest + (dropped - rest) * clip.drop;
+    }
+  } else {
+    const pose: Pose = talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
+    poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
   }
 
   rig.blink -= dt;
