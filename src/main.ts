@@ -114,11 +114,11 @@ async function bootGame(): Promise<void> {
     view.lookAt = new THREE.Vector3(14.55, 0.42, 7.15);
   }
   if (new URLSearchParams(location.search).has("yard")) {
-    view.camera.pitch = 0.48;
+    view.camera.pitch = 0.55;
     view.camera.yaw = 3.05;
-    view.camera.distance = 5.2;
-    view.camera.targetDistance = 5.2;
-    view.lookAt = new THREE.Vector3(10, 0.4, 1.35);
+    view.camera.distance = 4.4;
+    view.camera.targetDistance = 4.4;
+    view.lookAt = new THREE.Vector3(10, 0.35, 2.6);
   }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
