@@ -473,9 +473,11 @@ def build_large_table(mats: Materials) -> Piece:
         sy = 1 if y > 0 else -1
         chamfer_leg(piece, f"leg-{index}", (x + sx * 0.035, y + sy * 0.03, 0.03), (x, y, 0.70), 0.038, 0.048, mats.walnut)
         sabot(piece, f"sabot-{index}", x + sx * 0.035, y + sy * 0.03, mats.brass)
-    spindle(piece, "stretcher", (-0.62, 0.0, 0.18), (0.62, 0.0, 0.18), mats.walnut, 0.016, 10)
-    spindle(piece, "cross-l", (-0.52, -0.30, 0.18), (-0.52, 0.30, 0.18), mats.walnut, 0.012, 8)
-    spindle(piece, "cross-r", (0.52, -0.30, 0.18), (0.52, 0.30, 0.18), mats.walnut, 0.012, 8)
+    # Leg centers at stretcher height are x=±0.867, y=±0.403. The bars run past
+    # those centers so each end sits inside a leg.
+    for name, x in (("stretcher-l", -0.867), ("stretcher-r", 0.867)):
+        piece.tube(name, [(x, -0.435, 0.18), (x, 0.435, 0.18)], 0.014, mats.walnut, segments=8)
+    piece.tube("cross", [(-0.895, -0.403, 0.18), (0.895, -0.403, 0.18)], 0.013, mats.walnut, segments=8)
     piece.add("runner", runner_mesh, mats.sage, uv=5.0)
     return piece
 
@@ -550,7 +552,9 @@ def build_bench(mats: Materials) -> Piece:
         sx = 0.02 if x > 0 else -0.02
         sy = 0.02 if y > 0 else -0.02
         chamfer_leg(piece, f"leg-{index}", (x + sx, y + sy, 0.0), (x, y, 0.45), 0.028, 0.034, mats.walnut)
-    spindle(piece, "stretcher", (-0.55, 0.0, 0.16), (0.55, 0.0, 0.16), mats.walnut, 0.012, 8)
+    # Leg centers at this height are x=±0.613 on y=±0.173. Each bar runs into both legs on that side.
+    piece.tube("stretcher-front", [(-0.635, -0.173, 0.16), (0.635, -0.173, 0.16)], 0.013, mats.walnut, segments=8)
+    piece.tube("stretcher-back", [(-0.635, 0.173, 0.16), (0.635, 0.173, 0.16)], 0.013, mats.walnut, segments=8)
     upholstered(piece, "back", (0.0, 0.16, 0.56), (1.22, 0.28), mats.linen, bow=0.03, thick=0.035, arch=0.025, round_top=1.0)
     crest = arc((-0.62, 0.175, 0.84), (0.62, 0.175, 0.84), 0.035, 0.015, 14)
     piece.tube("crest", crest, 0.014, mats.oak, segments=10)
@@ -715,14 +719,38 @@ def build_place_setting(mats: Materials) -> Piece:
         (0.0, 0.026),
     ]
     piece.lathe("bowl", bowl, mats.clay_glaze, segments=28, move=(0.0, 0.01, 0.0))
-    # Napkin, a standing fold on the left.
-    napkin = [
-        (-0.145, -0.02, 0.02),
-        (-0.145, 0.0, 0.045),
-        (-0.15, 0.01, 0.075),
-        (-0.14, 0.0, 0.10),
-    ]
-    piece.tube("napkin", napkin, 0.018, mats.sage, segments=8)
+    def napkin(bm):
+        """A cloth folded once, lying in the plate."""
+        ox, oy = 0.0, -0.072
+        half_w = 0.028
+        spine = []
+        for i in range(8):
+            t = i / 7
+            spine.append((oy - 0.026 + t * 0.058, 0.017 + 0.0015 * math.sin(t * math.pi)))
+        for i in range(1, 7):
+            t = i / 6
+            spine.append((oy + 0.032 - t * 0.042, 0.022 + 0.014 * math.sin(t * math.pi)))
+        rows = []
+        for y, z in spine:
+            row = []
+            for j in range(6):
+                s = j / 5 - 0.5
+                row.append(bm.verts.new((ox + s * 2 * half_w, y, z + abs(s) * 0.003)))
+            rows.append(row)
+        under = []
+        for row in rows:
+            under.append([bm.verts.new((vert.co.x, vert.co.y, vert.co.z - 0.0035)) for vert in row])
+        for i in range(len(rows) - 1):
+            for j in range(5):
+                bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]))
+                bm.faces.new((under[i][j + 1], under[i][j], under[i + 1][j], under[i + 1][j + 1]))
+        for i in range(len(rows) - 1):
+            bm.faces.new((rows[i][0], under[i][0], under[i + 1][0], rows[i + 1][0]))
+            bm.faces.new((under[i][-1], rows[i][-1], rows[i + 1][-1], under[i + 1][-1]))
+        bm.faces.new(list(reversed(rows[0])) + under[0])
+        bm.faces.new(rows[-1] + list(reversed(under[-1])))
+
+    piece.add("napkin", napkin, mats.sage, uv=8.0)
     # Fork
     def fork(bm):
         handle = [Vector((-0.20, -0.09 + i * 0.012, 0.008)) for i in range(8)]
@@ -744,21 +772,24 @@ def build_place_setting(mats: Materials) -> Piece:
     piece.lathe(
         "glass",
         [
-            (0.0, 0.002),
-            (0.032, 0.002),
-            (0.036, 0.008),
-            (0.008, 0.016),
-            (0.007, 0.07),
-            (0.02, 0.09),
-            (0.034, 0.12),
-            (0.032, 0.128),
-            (0.018, 0.10),
-            (0.006, 0.075),
-            (0.004, 0.02),
-            (0.0, 0.016),
+            (0.0, 0.001),
+            (0.026, 0.001),
+            (0.030, 0.005),
+            (0.022, 0.009),
+            (0.007, 0.013),
+            (0.006, 0.046),
+            (0.012, 0.054),
+            (0.024, 0.074),
+            (0.032, 0.100),
+            (0.034, 0.112),
+            (0.030, 0.116),
+            (0.026, 0.110),
+            (0.018, 0.084),
+            (0.012, 0.064),
+            (0.0, 0.058),
         ],
         mats.glass,
-        segments=24,
+        segments=28,
         move=(0.10, 0.08, 0.0),
     )
     return piece
@@ -827,7 +858,7 @@ def build_pendant(mats: Materials) -> Piece:
     lip = [(math.cos(math.tau * i / 40) * 0.178, math.sin(math.tau * i / 40) * 0.178, 0.012) for i in range(40)]
     piece.tube("lip", lip, 0.006, mats.brass, segments=8, closed=True)
     piece.lathe("canopy", [(0.0, 0.0), (0.07, 0.0), (0.078, 0.014), (0.04, 0.03), (0.018, 0.042), (0.0, 0.046)], mats.brass, segments=24, move=(0.0, 0.0, 0.70))
-    piece.tube("cord", [(0.0, 0.0, 0.70), (0.0, 0.0, 0.30)], 0.004, mats.walnut, segments=8)
+    piece.tube("cord", [(0.0, 0.0, 0.70), (0.0, 0.0, 0.22)], 0.004, mats.walnut, segments=8)
     piece.lathe("fitter", [(0.0, 0.26), (0.02, 0.26), (0.024, 0.275), (0.0, 0.28)], mats.brass, segments=16)
     sphere(piece, "bulb", (0.0, 0.0, 0.16), 0.028, mats.bulb, segments=14)
     return piece
@@ -836,7 +867,7 @@ def build_pendant(mats: Materials) -> Piece:
 def build_chandelier(mats: Materials) -> Piece:
     piece = Piece("chandelier", "Chandelier")
     piece.lathe("canopy", [(0.0, 0.0), (0.06, 0.0), (0.066, 0.012), (0.03, 0.026), (0.0, 0.03)], mats.brass, segments=20, move=(0.0, 0.0, 0.74))
-    piece.tube("drop", [(0.0, 0.0, 0.74), (0.0, 0.0, 0.50)], 0.006, mats.brass, segments=8)
+    piece.tube("drop", [(0.0, 0.0, 0.74), (0.0, 0.0, 0.44)], 0.006, mats.brass, segments=8)
     piece.tube("bar", [(-0.40, 0.0, 0.48), (0.40, 0.0, 0.48)], lambda t: 0.01 + 0.004 * math.sin(t * math.pi), mats.brass, segments=10)
     for index, x in enumerate((-0.26, 0.0, 0.26)):
         piece.tube(f"stem-{index}", [(x, 0.0, 0.48), (x, 0.0, 0.15)], 0.0045, mats.brass, segments=6)
@@ -912,6 +943,17 @@ def build_counter_stool(mats: Materials) -> Piece:
         piece.tube(f"foot-{index}", path, 0.012, mats.walnut, segments=8)
     ring = [(math.cos(math.tau * i / 40) * 0.16, math.sin(math.tau * i / 40) * 0.16, 0.24) for i in range(40)]
     piece.tube("foot-ring", ring, 0.008, mats.brass, segments=8, closed=True)
+    for index, angle in enumerate((0.4, 0.4 + math.tau / 3, 0.4 + 2 * math.tau / 3)):
+        piece.tube(
+            f"spoke-{index}",
+            [
+                (math.cos(angle) * 0.012, math.sin(angle) * 0.012, 0.24),
+                (math.cos(angle) * 0.166, math.sin(angle) * 0.166, 0.24),
+            ],
+            0.005,
+            mats.brass,
+            segments=6,
+        )
     crescent = arc((-0.15, 0.08, 0.74), (0.15, 0.08, 0.74), 0.16, 0.05, 12)
     piece.tube("back", crescent, 0.011, mats.walnut, segments=8)
     pad = [(point.x, point.y - 0.014, point.z) for point in crescent]
@@ -970,15 +1012,21 @@ def build_tureen(mats: Materials) -> Piece:
     ]
     piece.lathe("body", body, mats.ceramic, segments=32, scale=(1.28, 1.0, 1.0))
     piece.lathe("band", [(0.095, 0.055), (0.108, 0.07), (0.095, 0.085)], mats.clay_glaze, segments=28, scale=(1.22, 1.0, 1.0))
-    lid = [(0.0, 0.125), (0.07, 0.12), (0.09, 0.135), (0.04, 0.16), (0.0, 0.17)]
+    lid = [(0.0, 0.093), (0.07, 0.088), (0.09, 0.103), (0.04, 0.128), (0.0, 0.138)]
     piece.lathe("lid", lid, mats.ceramic, segments=28, scale=(1.2, 1.0, 1.0))
-    piece.lathe("knob", [(0.0, 0.165), (0.012, 0.168), (0.016, 0.18), (0.0, 0.188)], mats.clay_glaze, segments=14)
+    piece.lathe("knob", [(0.0, 0.133), (0.012, 0.136), (0.016, 0.148), (0.0, 0.156)], mats.clay_glaze, segments=14)
     for index, sign in enumerate((-1, 1)):
         path = [(sign * 0.10, 0.0, 0.06), (sign * 0.125, 0.0, 0.08), (sign * 0.10, 0.0, 0.10)]
         piece.tube(f"handle-{index}", path, 0.007, mats.ceramic, segments=8)
-    # Ladle rests against the side.
-    piece.tube("ladle-handle", [(0.12, -0.02, 0.02), (0.16, -0.06, 0.08), (0.14, -0.08, 0.16)], 0.004, mats.steel, segments=6)
-    sphere(piece, "ladle-bowl", (0.125, -0.015, 0.025), 0.022, mats.steel, (1.2, 1.0, 0.55), 12)
+    # The spoon sits beside the bowl. Its handle leans on the outside of the rim.
+    piece.tube(
+        "ladle-handle",
+        [(0.205, -0.02, 0.02), (0.175, -0.01, 0.06), (0.128, 0.0, 0.108)],
+        0.004,
+        mats.steel,
+        segments=6,
+    )
+    sphere(piece, "ladle-bowl", (0.21, -0.024, 0.02), 0.02, mats.steel, (1.15, 1.0, 0.5), 12)
     return piece
 
 
