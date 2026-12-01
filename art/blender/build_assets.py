@@ -28,6 +28,30 @@ MINZ, MAXZ = -32.0, 36.0
 THICK = 0.22
 STATUS = "stylized"
 
+# The ground image is one texel per these edges, so a texel never straddles
+# two surfaces. South to north the bands share those edges: lawn, sidewalk,
+# curb, asphalt, curb, sidewalk, lawn. The verge is the lawn just past the
+# north walk, where the lamp posts stand.
+GROUND_ROWS = int(round((MAXZ - MINZ) * (576 / 68)))
+GROUND_COLS = int(round((MAXX - MINX) * 11))
+ROAD_X0, ROAD_X1 = -42.0, 122.0
+CURB_H = 0.14
+LAMP_Z = 1.85
+LAMP_SINK = 0.08
+
+
+def ground_z(boundary: int) -> float:
+    """World z of a ground-texel edge. 0 is the south edge of the image."""
+    return MINZ + boundary * (MAXZ - MINZ) / GROUND_ROWS
+
+
+Z_SOUTH_LAWN = ground_z(175)
+Z_SOUTH_CURB = ground_z(190)
+Z_ROAD_SOUTH = ground_z(191)
+Z_ROAD_NORTH = ground_z(245)
+Z_NORTH_CURB = ground_z(246)
+Z_NORTH_LAWN = ground_z(282)
+
 
 def hex_color(value: str) -> tuple[float, float, float, float]:
     value = value.lstrip("#")
@@ -2591,7 +2615,7 @@ TREES = [
     (89.2, 9.45, 0.95),
 ]
 
-LAMPS = [(-26, -4.6), (-8, -4.6), (6, -4.6), (20, -4.6), (34, -4.6), (48, -4.6), (62, -4.6), (76, -4.6), (90, -4.6), (104, -4.6), (118, -4.6)]
+LAMPS = [(x, LAMP_Z) for x in (-26, -8, 6, 20, 34, 48, 62, 76, 90, 104, 118)]
 
 
 def along_x(structure, z, x0, x1, gap, facing, exterior, surface, window, h=2.7):
@@ -3029,17 +3053,23 @@ def house_trim(spec: dict, parent, trim, roof_mat):
 
 
 def street_edges(parent):
+    """Curbs fill exactly one texel between the walk and the asphalt."""
     concrete = material("Curb", "#cfc6ba", 0.78)
-    spans = (("main", 1.0, 86.0), ("works", 82.0, 76.0))
-    for name, z in (("south", -9.55), ("north", -3.02)):
+    # The two runs meet at x=44 and cover the same x span as the walks.
+    spans = (("main", 1.0, 86.0), ("works", 83.0, 78.0))
+    bands = (
+        ("south", (Z_SOUTH_CURB + Z_ROAD_SOUTH) * 0.5, Z_ROAD_SOUTH - Z_SOUTH_CURB),
+        ("north", (Z_ROAD_NORTH + Z_NORTH_CURB) * 0.5, Z_NORTH_CURB - Z_ROAD_NORTH),
+    )
+    for name, z, depth in bands:
         for tag, x, width in spans:
             box_obj(
                 f"curb_{name}_{tag}",
                 x,
                 z,
                 width,
-                0.16,
-                0.14,
+                depth,
+                CURB_H,
                 0,
                 concrete,
                 parent,
@@ -3145,8 +3175,8 @@ def build_field():
 
 
 def build_ground():
-    width = int(round((MAXX - MINX) * 11))
-    height = int(round((MAXZ - MINZ) * (576 / 68)))
+    width = GROUND_COLS
+    height = GROUND_ROWS
 
     def noise(x: float, z: float) -> float:
         fine = abs(math.sin(x * 2.6) * math.cos(z * 2.2))
@@ -3154,22 +3184,25 @@ def build_ground():
         return fine * 0.35 + speckle * 0.2
 
     def tone(x: float, z: float) -> tuple[float, float, float]:
-        if -9.5 <= z <= -3.05 and -40 <= x <= 120:
+        on_span = ROAD_X0 <= x <= ROAD_X1
+        if on_span and Z_ROAD_SOUTH <= z < Z_ROAD_NORTH:
             if abs(z + 6.2) < 0.12 and int(math.floor(x)) % 4 in (0, 1):
                 return (0.86, 0.84, 0.78)
             grain = 0.03 * (noise(x * 3, z * 3) - 0.5)
             return (0.24 + grain, 0.26 + grain, 0.3 + grain)
-        if -0.55 <= z <= 2.15 and -42 <= x <= 122:
+        if on_span and (Z_SOUTH_CURB <= z < Z_ROAD_SOUTH or Z_ROAD_NORTH <= z < Z_NORTH_CURB):
+            return (0.8117647058823529, 0.7764705882352941, 0.7294117647058823)
+        if on_span and Z_NORTH_CURB <= z < Z_NORTH_LAWN:
             shade = 0.04 * noise(x, z)
             return (0.79 - shade, 0.75 - shade, 0.70 - shade)
-        if -11.35 <= z <= -9.55 and -42 <= x <= 122:
+        if on_span and Z_SOUTH_LAWN <= z < Z_SOUTH_CURB:
             shade = 0.04 * noise(x, z)
             return (0.76 - shade, 0.73 - shade, 0.68 - shade)
         for door_x, z_top in ((10, 3.1), (-12.5, 3.1), (-29, 4.1), (25.6, 6.1)):
             if abs(x - door_x) < 0.7 and -0.2 <= z <= z_top:
                 return (0.72, 0.67, 0.62)
         for door_x in (10, -12.5, -29, 26):
-            if abs(x - door_x) < 0.7 and -12.3 <= z <= -9.4:
+            if abs(x - door_x) < 0.7 and -12.3 <= z < Z_SOUTH_CURB:
                 return (0.72, 0.67, 0.62)
         if 18 <= x <= 36 and 3 <= z <= 18:
             return (0.85, 0.80, 0.71)
@@ -3271,8 +3304,12 @@ def build_lamp(parent, x: float, z: float, index: int):
     glow.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#ffd2a8")
     glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.4
     root = empty(f"lamp_{index}", parent, (x, -z, 0), "lamp")
-    pole = new_mesh(f"lamp_{index}_pole", lambda bm: cylinder(bm, 0.06, 3.1, 10))
-    pole.location = (0, 0, 1.55)
+    root.rotation_euler = (0.0, 0.0, 0.0)
+    # The shaft continues below the surface so the base sits in the ground.
+    pole_h = 3.1 + LAMP_SINK
+    pole = new_mesh(f"lamp_{index}_pole", lambda bm: cylinder(bm, 0.06, pole_h, 10))
+    pole.location = (0.0, 0.0, pole_h * 0.5 - LAMP_SINK)
+    pole.rotation_euler = (0.0, 0.0, 0.0)
     assign(pole, metal)
     mark(pole, "lamp")
     pole.parent = root
