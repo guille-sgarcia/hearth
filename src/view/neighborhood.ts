@@ -262,7 +262,6 @@ function seatAshChimney(city: THREE.Object3D, chimney: THREE.Object3D | undefine
   }
   const stack = chimney.clone(true);
   stack.name = "ash-house_masonry_chimney";
-  stack.rotation.x = Math.PI / 2;
   stack.userData.hearth_kind = "roof";
   stack.userData.hearth_structure = "ash-house";
   stack.traverse((child) => {
@@ -277,7 +276,7 @@ function seatAshChimney(city: THREE.Object3D, chimney: THREE.Object3D | undefine
   city.updateMatrixWorld(true);
   const hits = new THREE.Raycaster(new THREE.Vector3(x, 12, z), new THREE.Vector3(0, -1, 0)).intersectObjects(surfaces, false);
   const seat = hits[0]?.point.y ?? 4.02;
-  stack.position.set(x, seat - 0.1, z);
+  stack.position.set(x, seat - 0.18, z);
   city.add(stack);
   roofs.push(stack);
 }
