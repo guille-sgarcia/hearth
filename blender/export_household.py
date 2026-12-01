@@ -503,7 +503,7 @@ def build_fence(wall, frame, paint, wood):
     add_wall_span(bm, wall, frame, 0.0, length, height * 0.72, height * 0.72 + rail_h, 0.022, 0)
     picket = 0.09
     while picket < length - 0.06:
-        add_wall_span(bm, wall, frame, picket, picket + 0.034, 0.05, height - 0.01, 0.011, 0)
+        add_wall_span(bm, wall, frame, picket, picket + 0.034, 0.0, height - 0.01, 0.011, 0)
         add_wall_span(bm, wall, frame, picket + 0.008, picket + 0.026, height - 0.01, height + 0.045, 0.008, 0)
         picket += 0.105
     return new_object(f"Wall.{wall['id']}", bm, [paint, wood], recalc=True)
@@ -1079,7 +1079,7 @@ def build_cottage_porch(layout, mats):
         board += 0.2
     for side in (-1.48, 1.48):
         for out in (0.32, 1.38):
-            porch_box(bm, origin, ux, uz, ox, oz, side - 0.06, side + 0.06, out - 0.06, out + 0.06, 0.2, 2.22, 1)
+            porch_box(bm, origin, ux, uz, ox, oz, side - 0.06, side + 0.06, out - 0.06, out + 0.06, 0.0, 2.22, 1)
     porch_box(bm, origin, ux, uz, ox, oz, -1.6, 1.6, 0.24, 0.4, 2.08, 2.2, 1)
     porch_box(bm, origin, ux, uz, ox, oz, -1.6, 1.6, 1.28, 1.46, 2.08, 2.2, 1)
     porch_box(bm, origin, ux, uz, ox, oz, -1.54, -1.42, 0.32, 1.38, 0.92, 1.0, 1)
@@ -1164,7 +1164,7 @@ def build_front_path(layout, mats):
     ox, oz = frame['nx'] * ext, frame['nz'] * ext
     bm = bmesh.new()
     row = 0
-    out = 2.22
+    out = 2.08
     while out < 4.85:
         stagger = 0.16 if row % 2 else 0.0
         cursor = -0.5 + stagger
@@ -1181,8 +1181,8 @@ def build_front_path(layout, mats):
                 min(0.52, cursor + wide),
                 out,
                 out + 0.26,
-                0.055,
-                0.1,
+                0.0,
+                0.045,
                 row % 3 == 0,
             )
             cursor += wide + 0.035
