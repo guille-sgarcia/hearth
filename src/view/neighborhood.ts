@@ -63,6 +63,36 @@ async function loadModel(url: string): Promise<THREE.Group> {
   return gltf.scene;
 }
 
+/**
+ * Two boxes on the sills of Ash House's right front windows.
+ * The mesh origin is the bottom center of the trough.
+ */
+async function addFrontWindowBoxes(city: THREE.Object3D): Promise<void> {
+  try {
+    const response = await fetch("/src/building/assets/window-box.glb");
+    if (!response.ok) return;
+    const gltf = await loader.parseAsync(await response.arrayBuffer(), "");
+    const sills = [
+      { id: "front-a", x: 12.4675 },
+      { id: "front-b", x: 14.5825 },
+    ];
+    for (const sill of sills) {
+      const box = gltf.scene.clone(true);
+      box.name = `WindowBox.${sill.id}`;
+      box.position.set(sill.x, 0.955, 2.86);
+      box.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      });
+      city.add(box);
+    }
+  } catch {
+    // The street still loads if the planter mesh is missing.
+  }
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -160,6 +190,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  await addFrontWindowBoxes(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
