@@ -1,5 +1,6 @@
 import { attachModules } from "./link";
-import { PROP_TEMPLATES } from "./layout";
+import { PROP_TEMPLATES, type PropTemplate } from "./layout";
+import type { Fixture } from "./types";
 import { DEFAULT_TIMESCALE } from "./time";
 import { applyStream } from "./stream";
 import { makeAppearance } from "./appearance";
@@ -24,6 +25,22 @@ function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" 
     socialCooldown: 0,
     thinkAt: 0,
   };
+}
+
+function fixtureFor(prop: PropTemplate): Fixture {
+  if (prop.id.includes("seat")) return "seat";
+  if (prop.id.includes("table")) return "table";
+  if (prop.kind === "bed") return "bed";
+  if (prop.kind === "fridge") return "larder";
+  if (prop.kind === "desk") return "desk";
+  if (prop.kind === "bench") return "bench";
+  if (prop.kind === "cupboard") return "cupboard";
+  if (prop.kind === "toilet") return "toilet";
+  if (prop.kind === "sink") return "sink";
+  if (prop.kind === "shower") return "shower";
+  if (prop.kind === "tub") return "tub";
+  if (prop.kind === "sofa") return "lounge";
+  return "counter";
 }
 
 export function createWorld(seed = 1): World {
@@ -70,9 +87,9 @@ export function createWorld(seed = 1): World {
       resident({
         id: "adele",
         name: "Adele Voss",
-        x: 13.55,
-        z: 6.2,
-        yaw: -1.342,
+        x: 7.1,
+        z: 10.05,
+        yaw: 0,
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,
@@ -101,7 +118,12 @@ export function createWorld(seed = 1): World {
         }),
       }),
     ],
-    objects: PROP_TEMPLATES.map((prop) => ({ ...prop, block: prop.block ? { ...prop.block } : null, occupantId: null })),
+    objects: PROP_TEMPLATES.map((prop) => ({
+      ...prop,
+      fixture: fixtureFor(prop),
+      block: prop.block ? { ...prop.block } : null,
+      occupantId: null,
+    })),
     relationships: [
       { a: "adele", b: "mira", affinity: 18, talks: 1 },
       { a: "jonah", b: "mira", affinity: 46, talks: 4 },
@@ -131,9 +153,9 @@ export function createWorld(seed = 1): World {
     stuck: 0,
   };
   jonah.thinkAt = 1 * 1440 + 9 * 60 + 80;
-  adele.action = { type: "use", objectId: "ash-bed", verb: "sit", remaining: 40 };
-  const bed = world.objects.find((object) => object.id === "ash-bed");
-  if (bed) bed.occupantId = adele.id;
+  adele.action = { type: "use", objectId: "ash-sofa", verb: "sit", clip: "sit", remaining: 40, stage: "hold", label: "Sit" };
+  const sofa = world.objects.find((object) => object.id === "ash-sofa");
+  if (sofa) sofa.occupantId = adele.id;
   ren.action = { type: "talk", partnerId: "adele", remaining: 25 };
   return world;
 }
