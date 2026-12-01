@@ -5,7 +5,7 @@ import { BONE, BONE_NAMES } from "../src/view/figure/body";
 import { buildField, meshField, sample, sphere, type Surface } from "../src/view/figure/field";
 import { buildOutfit, shoeLift } from "../src/view/figure/outfit";
 import { buildFoot } from "../src/view/figure/foot";
-import { earShape, planHair } from "../src/view/figure/hair";
+import { earShape, hairline, planHair } from "../src/view/figure/hair";
 import { meshLocks, planLocks } from "../src/view/figure/locks";
 import { Swing, makeChain } from "../src/view/figure/swing";
 import { jointOf, loadHumanAsset } from "../src/view/figure/human";
@@ -249,6 +249,100 @@ describe("figure on the MakeHuman body", () => {
       }
     }
   }, 60000);
+
+  it("hides the ear under hanging hair from three-quarter, side and back views", () => {
+    for (const patch of [{}, { frame: "masculine" as const }, { headSize: 1, jaw: 1 }, { headSize: 0 }]) {
+      for (const hair of ["long", "waves", "bob"] as const) {
+        const look = makeAppearance({ ...patch, hair });
+        const head = headOf(look);
+        const mesh = meshLocks(planLocks(look, head)!);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
+        geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+        const hairMesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+        const ray = new THREE.Raycaster();
+        const e = head.ear!;
+        // Points just inside the pinna's outer surface, cast toward the camera: each must meet hair.
+        // (Not from the front: there the face itself hides the ear, which this mesh-only check cannot see.)
+        for (const view of [[0.6, 0, 0.8], [1, 0, 0], [0.6, 0, -0.8]] as const) {
+          const d = new THREE.Vector3(...view).normalize();
+          let seen = 0, total = 0;
+          for (let a = 0; a < 24; a++) {
+            for (let b = 0; b < 12; b++) {
+              const th = (a / 24) * Math.PI * 2, ph = ((b + 0.5) / 12) * Math.PI;
+              const n = new THREE.Vector3(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
+              if (n.dot(d) <= 0) continue;
+              total++;
+              ray.set(new THREE.Vector3(e.c[0] + n.x * e.r[0] * 0.95, e.c[1] + n.y * e.r[1] * 0.95, e.c[2] + n.z * e.r[2] * 0.95), d);
+              if (ray.intersectObject(hairMesh).length === 0) seen++;
+            }
+          }
+          expect(seen / total, `${hair} ${JSON.stringify(patch)} ${view}`).toBeLessThan(0.03);
+        }
+      }
+    }
+  }, 120000);
+
+  it("hides the ear under feminine hanging hair from the studio's front camera", () => {
+    for (const patch of [{}, { headSize: 1, jaw: 1 }, { headSize: 0 }]) {
+      for (const hair of ["long", "waves", "bob"] as const) {
+        const look = makeAppearance({ ...patch, hair });
+        const head = headOf(look);
+        const mesh = meshLocks(planLocks(look, head)!);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
+        geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+        const hairMesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+        const ray = new THREE.Raycaster();
+        // The far ear seen from a camera a little to one side of the face (as the studio's face shot is):
+        // points on the pinna cast toward the camera; those the face itself hides are left out.
+        for (const s of [1, -1]) {
+          const e = head.ear!;
+          const camera = new THREE.Vector3(-s * 0.14, 0.15, 0.8);
+          let seen = 0, total = 0;
+          for (let a = 0; a < 24; a++) {
+            for (let b = 0; b < 12; b++) {
+              const th = (a / 24) * Math.PI * 2, ph = ((b + 0.5) / 12) * Math.PI;
+              const n = new THREE.Vector3(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
+              const o = new THREE.Vector3(s * e.c[0] + n.x * e.r[0] * 0.95, e.c[1] + n.y * e.r[1] * 0.95, e.c[2] + n.z * e.r[2] * 0.95);
+              const d = camera.clone().sub(o).normalize();
+              if (n.dot(d) <= 0) continue;
+              let face = false;
+              for (let t = 0.004; t < 0.2 && !face; t += 0.002) face = head.scalp.dist(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t) < -0.001;
+              if (face) continue;
+              total++;
+              ray.set(o, d);
+              if (ray.intersectObject(hairMesh).length === 0) seen++;
+            }
+          }
+          expect(seen / total, `${hair} ${JSON.stringify(patch)} ${s}`).toBeLessThan(hair === "bob" ? 0.08 : 0.2);
+        }
+      }
+    }
+  }, 120000);
+
+  it("never lays hanging hair into the face, across the face and head sliders", () => {
+    for (const frame of ["feminine", "masculine"] as const) {
+      for (const patch of [{}, { headSize: 0 }, { headSize: 1 }, { jaw: 0 }, { jaw: 1 }, { cheeks: 1 }, { ears: 1 }]) {
+        for (const hair of ["long", "waves", "bob"] as const) {
+          const look = makeAppearance({ frame, ...patch, hair });
+          const head = headOf(look);
+          const mesh = meshLocks(planLocks(look, head)!);
+          const line = hairline(hair, frame === "feminine");
+          let inside = 0, over = 0;
+          for (let i = 0; i < mesh.positions.length; i += 3) {
+            const [x, y, z] = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
+            // Hair lying over bare skin (outside the hairline), on the head.
+            if (line(x, y, z) > -0.004 || y < -0.02 || z < -0.06) continue;
+            over++;
+            if (head.scalp.dist(x, y, z) < -0.001) inside++;
+          }
+          expect(over, `${frame} ${hair} ${JSON.stringify(patch)}`).toBeGreaterThan(1000);
+          expect(inside, `${frame} ${hair} ${JSON.stringify(patch)}`).toBe(0);
+        }
+      }
+    }
+  }, 300000);
 
   it("builds a dressed, haired, skinned person the pose code drives", () => {
     for (const look of [makeAppearance({ hair: "long", topStyle: "dress", shoeStyle: "heels" }), makeAppearance({ frame: "masculine", hair: "crop", shoeStyle: "barefoot" })]) {

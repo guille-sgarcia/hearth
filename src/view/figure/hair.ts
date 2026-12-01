@@ -144,7 +144,34 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
   // the temple comes down close behind the end of the brow to a sideburn just in front of the ear,
   // so no bare triangle shows at the temple.)
   const side = smoothCurve(
-    fem && m === 0
+    m > 0
+      ? [
+          // A man's short cut: down tight over the temple, then a narrow sideburn about a centimetre
+          // wide just in front of the ear, cut square at about the middle of the ear (its front edge
+          // nearly upright), up over the ear and down behind it to a low nape. Never a long pointed
+          // fin running down from the temple toward the eye.
+          [-0.075, top + 0.01],
+          [-0.06, top - 0.01],
+          [-0.048, 0.143],
+          [-0.037, 0.133],
+          [-0.027, 0.125],
+          [-0.021, 0.114],
+          [-0.018, 0.1],
+          [-0.015, 0.09],
+          [-0.009, 0.086],
+          [-0.002, 0.087],
+          [0.003, 0.093],
+          [0.008, 0.106],
+          [0.013, 0.111],
+          [0.019, 0.1],
+          [0.026, 0.066],
+          [0.034, 0.042],
+          [0.045, 0.032],
+          [0.06, 0.025],
+          [0.08, 0.021],
+          [0.12, 0.019],
+        ]
+      : fem
       ? [
           [-0.075, top + 0.01],
           [-0.06, top - 0.01],
@@ -215,8 +242,13 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     // A short cut fades out at the sideburns and the nape: low on the head its edge is a long,
     // soft thinning of short hairs into the skin, not a line.
     if (!short || style === "buzz") return d;
-    const fade = Math.min(1, Math.max(0, (0.13 - y) / 0.05));
-    return d * (1 - 0.6 * fade * fade * (3 - 2 * fade));
+    // (Only a little at the sideburn, in front of the ear: there the edge is soft but clear, never a smear down the cheek.)
+    const fade = Math.min(1, Math.max(0, (0.13 - y) / 0.05)) * (m > 0 ? 0.35 + 0.65 * Math.min(1, Math.max(0, (-z - 0.005) / 0.025)) : 1);
+    // (A man's short cut is faded at the sides and back: from the round of the head down to the ears
+    // and nape the painted hair thins toward a close stubble, so the sides read shorter than the top.)
+    const sides = m > 0 && d > 0 ? Math.min(1, Math.max(0, (0.155 - y) / 0.045)) * Math.min(1, Math.max(0, (Math.abs(x) - 0.035) / 0.03 + Math.max(0, -z - 0.04) / 0.04)) : 0;
+    const eased = sides * sides * (3 - 2 * sides);
+    return d * (1 - 0.6 * fade * fade * (3 - 2 * fade)) * (1 - 0.55 * eased);
   };
 }
 

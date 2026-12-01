@@ -47,7 +47,9 @@ describe("baked MakeHuman asset", () => {
     const fem = morphHuman(look({ frame: "feminine" }));
     const masc = morphHuman(look({ frame: "masculine" }));
     expect(fem.height).toBeGreaterThan(1.56);
-    expect(fem.height).toBeLessThan(1.62);
+    // (The house body lengthens the legs over MakeHuman's average: the feminine by about 7 cm,
+    // the masculine by about 1, so both stand nearer seven heads tall; see proportions.test.ts.)
+    expect(fem.height).toBeLessThan(1.7);
     expect(masc.height).toBeGreaterThan(1.7);
     expect(masc.height).toBeLessThan(1.76);
     for (const m of [fem, masc]) {
@@ -191,7 +193,7 @@ describe("baked MakeHuman asset", () => {
   it("closes the lids on a blink", () => {
     for (const frame of ["feminine", "masculine"] as const) {
       const m = morphHuman(look({ frame }));
-      const d = moveDeltas("blink", asset);
+      const d = moveDeltas("blink", asset, m.weights);
       const c = jointOf(m, "eyeL");
       // Lid gap at the middle of the opening: upper lid margin minus lower lid margin.
       const mid = [...asset.landmarks.eyeLidL].filter((v) => Math.abs(at(m, v)[0] - c[0]) < 0.004);

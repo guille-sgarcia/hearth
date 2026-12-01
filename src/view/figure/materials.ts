@@ -30,6 +30,14 @@ export type ClothDetail = {
   rows?: number[];
   /** Distance of each leg's centre from the middle; draws side seams. */
   seam?: number;
+  /**
+   * Jeans: a fly, front pocket openings and back patch pockets, stitched, drawn below the
+   * waistband (`band`), the fly down to the crotch; `front`/`back` are the depths (z) past which
+   * the front and back are drawn, `side` the hips' half-width.
+   */
+  jeans?: { band: number; crotch: number; front: number; back: number; side: number };
+  /** A belt or sash between two heights, crisp at its edges, clear of a buckle `skip` wide at the front. */
+  band?: { lo: number; hi: number; skip: number; color: THREE.Color };
   /** Thread colour. Without one, stitches are a darker shade of the cloth. */
   thread?: THREE.Color;
   print?: { kind: "stripes" | "dots" | "heart" | "star"; color: THREE.Color; y: number; size: number; half: number };
@@ -102,6 +110,49 @@ const DETAIL_GLSL = `
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.6, seam * show);
       diffuseColor.rgb = mix(diffuseColor.rgb, uThread.a > 0.5 ? uThread.rgb : diffuseColor.rgb * 0.55, stitch * show * outer);
     }
+    // Jeans: the fly, the front pockets' openings and the back pockets, each a sewn line with stitches.
+    if (uJeans.w > 0.0) {
+      float ax = abs(vRest.x), y = vRest.y, band = uJeans.x;
+      vec3 thread = uThread.a > 0.5 ? uThread.rgb : diffuseColor.rgb * 0.55;
+      float fine = hearthNear(vRest.y * 900.0);
+      float seamDark = 0.0, stitch = 0.0;
+      if (vRest.z > uJeans.z && y < band) {
+        // The centre seam, and the fly's J of stitches on one side of it.
+        float low = uJeans.y + 0.045;
+        seamDark = max(seamDark, (1.0 - smoothstep(0.0005, 0.0013, ax)) * step(uJeans.y, y));
+        float jx = vRest.x - 0.026, d = y > low ? abs(jx) : abs(length(vec2(vRest.x, y - low)) - 0.026);
+        float onJ = step(-0.001, vRest.x) * step(low - 0.028, y);
+        stitch = max(stitch, (1.0 - smoothstep(0.0004, 0.001, d)) * onJ * step(0.4, fract((y + vRest.x) * 150.0)));
+        seamDark = max(seamDark, (1.0 - smoothstep(0.0, 0.0012, abs(vRest.x - 0.031))) * step(low, y) * 0.6);
+        // A front pocket: a curve from the waistband down to the side, its edge sewn.
+        vec2 c = vec2(uJeans4.x, band);
+        vec2 r = vec2(uJeans4.x - 0.075, 0.075);
+        float e = (length((vec2(ax, y) - c) / r) - 1.0) * min(r.x, r.y);
+        float inPocket = step(ax, c.x) * step(y, band);
+        seamDark = max(seamDark, (1.0 - smoothstep(0.0004, 0.0014, abs(e))) * inPocket);
+        stitch = max(stitch, (1.0 - smoothstep(0.0004, 0.001, abs(e + 0.005))) * inPocket * step(0.4, fract(atan(y - c.y, ax - c.x) * 9.0)));
+      }
+      if (vRest.z < uJeans4.y && y < band) {
+        // Back patch pockets, a little pointed at the bottom, and the yoke seam over them.
+        vec2 q = vec2(ax - 0.075, y - (band - 0.105));
+        q.y += abs(q.x) * 0.25;
+        vec2 b = abs(q) - vec2(0.04, 0.065);
+        float box = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
+        stitch = max(stitch, (1.0 - smoothstep(0.0004, 0.001, abs(box + 0.004))) * step(0.4, fract((y + ax) * 150.0)));
+        seamDark = max(seamDark, (1.0 - smoothstep(0.0004, 0.0014, abs(box))) * 0.8);
+        float yoke = band - 0.03 - (0.12 - min(ax, 0.12)) * 0.25;
+        seamDark = max(seamDark, (1.0 - smoothstep(0.0004, 0.0013, abs(y - yoke))) * step(0.02, ax));
+      }
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62, seamDark * fine);
+      diffuseColor.rgb = mix(diffuseColor.rgb, thread, stitch * fine);
+    }
+    // A belt or sash, its edges sharp whatever the mesh under it.
+    if (uBand.y > uBand.x) {
+      float w = fwidth(vRest.y) + 0.0002;
+      float on = smoothstep(uBand.x - w, uBand.x + w, vRest.y) * (1.0 - smoothstep(uBand.y - w, uBand.y + w, vRest.y));
+      on *= 1.0 - step(abs(vRest.x), uBand.z) * step(0.0, vRest.z);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uBandColor, on);
+    }
     // Prints.
     if (uPrint.x > 0.5) {
       float body = step(abs(vRest.x), uPrint.w) ;
@@ -142,12 +193,17 @@ const SKIN_GLSL = `
       float pick = hearthHash(id);
       vec3 jitter = vec3(hearthHash(id + 7.0), hearthHash(id + 13.0), hearthHash(id + 29.0)) - 0.5;
       float spot = 1.0 - smoothstep(0.1 + pick * 0.14, 0.22 + pick * 0.14, length(at - jitter * 0.5));
-      float cheeks = exp(-(pow(abs(vRest.x) - 0.03, 2.0) + pow(vRest.y - 0.08, 2.0)) / 0.0007);
+      // (Kept to the bridge and the tops of the cheeks: spread wider they reached the lids and the jaw.)
+      float cheeks = exp(-(pow(abs(vRest.x) - 0.03, 2.0) * 1.3 + pow(vRest.y - 0.08, 2.0) * 1.6) / 0.0007);
       float nose = exp(-(vRest.x * vRest.x + pow(vRest.y - 0.085, 2.0)) / 0.0004);
       float where = clamp(cheeks + nose, 0.0, 1.0) * step(0.03, vRest.z);
       where *= where;
       float on = step(1.0 - uFreckles * 0.75, hearthHash(id + 3.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.42, 0.3), spot * on * where * 0.75);
+      // On deeper skin a freckle is only a little darker and browner than the skin, and fainter: the
+      // same orange read there as a rash.
+      float fair = smoothstep(0.08, 0.35, dot(diffuseColor.rgb, vec3(0.33)));
+      vec3 fleck = mix(vec3(0.72, 0.64, 0.6), vec3(0.62, 0.42, 0.3), fair);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * fleck, spot * on * where * mix(0.45, 0.75, fair));
     }`;
 
 // Light that enters skin comes out a little past where it fell, and reddened: each sun's light
@@ -316,7 +372,9 @@ const LOCK_GLSL = `
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94, 0.86, 0.74), uHairLong * lockFair * smoothstep(0.12, 0.0, along) * (1.0 - coiled));
     // Ends and edges thin out; hairline wisps fade in from the skin.
     // (A blunt cut, soft near 0, stays solid to its end: a neat edge, never faded points.)
-    float thin = 1.0 - smoothstep(mix(0.97, 0.8, vLock.w), 1.0, along) * mix(0.9, 0.5, coiled) * mix(smoothstep(0.0, 0.25, vLock.w), 1.0, coiled);
+    // (On hanging hair the sides of a lock thin out before its middle, so even a broad end fades to a soft point, never a cut band.)
+    float alongT = min(1.0, along + 0.14 * vLock.w * edge * edge * uHairLong * (1.0 - coiled));
+    float thin = 1.0 - smoothstep(mix(0.97, 0.8, vLock.w), 1.0, alongT) * mix(0.9, 0.5, coiled) * mix(smoothstep(0.0, 0.25, vLock.w), 1.0, coiled);
     // Every lock fades in from nothing at its root, so where it starts out from under the
     // hair over it there is no edge to see; the rows that make the part start nearly solid.
     float rootAlpha = vLock.z < 0.025 ? 0.5 : 0.0;
@@ -385,7 +443,8 @@ const LOCK_LIGHT = `
     // (Hanging hair keeps that damping too unless it is fair: a full sheen over black hair reads ash-brown.)
     hairTint *= mix(0.55 + 0.45 * hairFair, 1.0, uHairLong * hairFair);
     // Near-black hair: the bands are much fainter, so it reads black with a soft gloss.
-    float hairDark = mix(0.35, 1.0, smoothstep(0.02, 0.06, hairLum));
+    // (Hanging near-black hair keeps more of its sheen, or a bob's back reads as one featureless black mass.)
+    float hairDark = mix(mix(0.35, 0.6, uHairLong), 1.0, smoothstep(0.02, 0.06, hairLum));
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
       vec3 L = directionalLights[i].direction;
       vec3 H = normalize(L + geometryViewDir);
@@ -462,10 +521,12 @@ const SCALP_GLSL = `
     // (One fine, even grain: from further off it settles to one even tone, never blotches.)
     // (Fine and soft: the cut ends of single hairs, a third the size of a freckle, so close up it is
     // an even stubble and from across a room one even tone, never a sandpaper speckle.)
-    float stubDots = hearthNoise(vRest * 2600.0) * 0.6 + hearthNoise(vRest * 5200.0 + 5.0) * 0.4;
-    float stubNear = hearthNear(vRest.x * 2600.0 + vRest.y * 2600.0 + vRest.z * 2600.0);
+    // (A little coarser, with a little skin between the hairs, so a buzz reads as even stubble close
+    // up rather than a painted cap.)
+    float stubDots = hearthNoise(vRest * 1900.0) * 0.6 + hearthNoise(vRest * 3800.0 + 5.0) * 0.4;
+    float stubNear = hearthNear(vRest.x * 1900.0 + vRest.y * 1900.0 + vRest.z * 1900.0);
     float stubDot = mix(0.5, smoothstep(0.3, 0.7, stubDots), stubNear);
-    scalpTone = mix(scalpTone, mix(diffuseColor.rgb, scalpTone * 0.82, 0.96) * (0.64 + 0.5 * stubDot), stubble);
+    scalpTone = mix(scalpTone, mix(diffuseColor.rgb, scalpTone * 0.82, 0.86) * (0.56 + 0.66 * stubDot), stubble);
     // Thinner toward the edge, where the skin shows between the hairs.
     // (Stubble already shows the skin between its dots: there the edge only thins, it never pales.)
     scalpTone = mix(scalpTone, mix(scalpTone, diffuseColor.rgb, mix(0.3, 0.08, stubble)), 1.0 - smoothstep(0.0, uScalp.z * 1.2, scalpEdge));
@@ -495,6 +556,10 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uRows: { value: rows },
     uSeam: { value: detail?.seam ?? 0 },
     uSeamTop: { value: 9 },
+    uBand: { value: detail?.band ? new THREE.Vector3(detail.band.lo, detail.band.hi, detail.band.skip) : new THREE.Vector3(0, 0, 0) },
+    uBandColor: { value: detail?.band?.color ?? new THREE.Color() },
+    uJeans: { value: detail?.jeans ? new THREE.Vector4(detail.jeans.band, detail.jeans.crotch, detail.jeans.front, 1) : new THREE.Vector4(0, 0, 0, 0) },
+    uJeans4: { value: new THREE.Vector2(detail?.jeans?.side ?? 0, detail?.jeans?.back ?? 0) },
     uThread: { value: detail?.thread ? new THREE.Vector4(detail.thread.r, detail.thread.g, detail.thread.b, 1) : new THREE.Vector4(0, 0, 0, 0) },
     uPrint: { value: print ? new THREE.Vector4(kinds[print.kind], print.y, print.size, print.half) : new THREE.Vector4(0, 0, 1, 0) },
     uPrintColor: { value: print?.color ?? new THREE.Color("#ffffff") },
@@ -532,6 +597,10 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       uniform float uRows[4];
       uniform float uSeam;
       uniform float uSeamTop;
+      uniform vec3 uBand;
+      uniform vec3 uBandColor;
+      uniform vec4 uJeans;
+      uniform vec2 uJeans4;
       uniform vec4 uThread;
       uniform vec4 uPrint;
       uniform vec3 uPrintColor;
@@ -608,8 +677,10 @@ export function skinTone(hex: string): THREE.Color {
   const fair = Math.min(1, Math.max(0, (hsl.l - 0.62) / 0.22));
   // The deepest tones lose their form to a red-black under warm light: lift them a little toward a
   // warm brown, with less red saturation, so the planes of the face still read.
-  const deep = Math.min(1, Math.max(0, (0.3 - hsl.l) / 0.1));
-  return c.setHSL(hsl.h + 0.012 * deep, Math.min(1, hsl.s * (1 + 1.2 * fair) * (1 - 0.22 * deep)), hsl.l * (1 - 0.07 * fair) * (1 + 0.16 * deep));
+  // (Lifted further and kept warmer than before: at x1.42 with a quarter of the saturation gone the
+  // deepest tone still read as a flat, muddy brown-black.)
+  const deep = Math.min(1, Math.max(0, (0.33 - hsl.l) / 0.12));
+  return c.setHSL(hsl.h + 0.004 * deep, Math.min(1, hsl.s * (1 + 1.2 * fair) * (1 - 0.06 * deep)), hsl.l * (1 - 0.07 * fair) * (1 + 0.7 * deep));
 }
 
 export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp, headSpace = false): THREE.MeshPhysicalMaterial {
