@@ -261,8 +261,28 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  await placeLivingRoomStereo(scene, floorPads);
+  indexUseMeshes(scene, useMeshes);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
+}
+
+/** Floor stereo in Ash's living room. The use point is the open floor in front of it. */
+async function placeLivingRoomStereo(scene: THREE.Scene, pads: readonly THREE.Box3[]): Promise<void> {
+  try {
+    const response = await fetch("/src/building/assets/stereo.glb");
+    if (!response.ok) return;
+    const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+    const stereo = parsed.scene;
+    stereo.name = "ash-stereo";
+    stereo.userData.hearth_kind = "prop";
+    stereo.position.set(7.8, 0, 9.55);
+    stereo.rotation.y = 0;
+    scene.add(stereo);
+    restFeet(stereo, pads);
+  } catch {
+    // The lane still plays if the mesh is missing. The Listen action stays on the object.
+  }
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {

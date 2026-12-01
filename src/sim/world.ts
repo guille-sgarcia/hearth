@@ -28,6 +28,7 @@ function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" 
 }
 
 function fixtureFor(prop: PropTemplate): Fixture {
+  if (prop.id.includes("stereo")) return "stereo";
   if (prop.id.includes("seat")) return "seat";
   if (prop.id.includes("table")) return "table";
   if (prop.kind === "bed") return "bed";

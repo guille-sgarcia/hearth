@@ -12,6 +12,7 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
   snack: 1.15,
   cook: 1.05,
   dish: 1.15,
+  listen: 0.9,
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
@@ -25,6 +26,7 @@ export const EXIT_SECONDS: Record<ClipId, number> = {
   snack: 0.7,
   cook: 0.65,
   dish: 0.7,
+  listen: 0.7,
 };
 
 export type ObjectOffer = {
@@ -66,6 +68,7 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
   larder: [{ id: "snack", label: "Get a snack", verb: "eat", clip: "snack", hold: 4 }],
   counter: [{ id: "cook", label: "Prepare a meal", verb: "work", clip: "cook", hold: 8 }],
   cupboard: [{ id: "dish", label: "Grab a dish", verb: "eat", clip: "dish", hold: 4 }],
+  stereo: [{ id: "listen", label: "Listen", verb: "sit", clip: "listen", hold: 12 }],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {

@@ -156,7 +156,7 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   figure.settle();
 }
 
-export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type";
+export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type" | "listen";
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -322,6 +322,19 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     armR.rotation.z = 0.15;
     foreR.rotation.x = -0.35;
     armL.rotation.x = -0.35;
+  } else if (pose === "listen") {
+    const beat = Math.sin(phase * 2.2);
+    hips.rotation.z = 0.04;
+    spine.rotation.x = 0.08;
+    neck.rotation.x = -0.06;
+    head.rotation.z = 0.1 + beat * 0.05;
+    head.rotation.y = 0.14;
+    armR.rotation.x = -0.85;
+    armR.rotation.z = ARM_DOWN - 0.22;
+    foreR.rotation.x = -1.55;
+    handR.rotation.x = -0.2;
+    armL.rotation.x = 0.04 + beat * 0.1;
+    armL.rotation.z = -ARM_DOWN + beat * 0.04;
   } else {
     // Standing: weight on one leg, a slow sway, the head a little off level.
     const sway = Math.sin(phase * 0.5);
@@ -411,6 +424,7 @@ function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typ
     return 0.05;
   }
   if (clip === "eat") return 0.5;
+  if (clip === "listen") return 0.62;
   return 0.46;
 }
 
