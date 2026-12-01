@@ -127,9 +127,9 @@ def front_gate():
     span = 2.2
     for i in range(5):
         x = ((i + 0.5) / 5 - 0.5) * span
-        # Longer than the fence mesh so the bottoms meet the neighboring pickets
-        # in front of the path. They stay inside the posts.
-        box(leaves, x - 0.025, x + 0.025, -0.14, -0.09, -0.45, 0.78)
+        # Same height as a fence picket, shifted down so the bottoms meet the
+        # ground line. Tops drop with them. They stay inside the posts.
+        box(leaves, x - 0.025, x + 0.025, -0.14, -0.09, -0.85, 0.38)
     post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
     leaf_obj = new_object("FrontGate.leaves", leaves, (0.373, 0.518, 0.282))
     leaf_obj.parent = post_obj
