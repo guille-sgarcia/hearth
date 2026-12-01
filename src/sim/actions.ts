@@ -3,6 +3,7 @@ import { publishHousehold } from "./build-life";
 import { bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
 import { BOUNDS } from "./layout";
+import { applyUseNeeds } from "./needs";
 import { ENTER_SECONDS, EXIT_SECONDS, clipFor, offersFor, reservedBy, toQueued } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
@@ -347,12 +348,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
       if (action.stageTime >= EXIT_SECONDS[clip]) finishUse(world, agent, action.verb, action.objectId);
       return;
     }
-    const gain = simMinutes;
-    if (action.verb === "eat") agent.needs.hunger = Math.min(100, agent.needs.hunger + 8.4 * gain);
-    if (clip === "cook") agent.needs.hunger = Math.min(100, agent.needs.hunger + 1.6 * gain);
-    if (action.verb === "sleep") agent.needs.energy = Math.min(100, agent.needs.energy + 2.2 * gain);
-    if (action.verb === "work") agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * gain);
-    if (action.verb === "sit") agent.needs.social = Math.min(100, agent.needs.social + 1.3 * gain);
+    applyUseNeeds(agent, action.verb, clip, simMinutes);
     action.remaining -= simMinutes;
     const rested = action.verb === "sleep" && action.untilRested !== false && agent.needs.energy >= 96;
     const fed = action.verb === "eat" && agent.needs.hunger >= 96;

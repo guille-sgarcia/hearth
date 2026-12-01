@@ -2,7 +2,7 @@ import type { Appearance, World } from "../sim/types";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
-import { moodLabel } from "../sim/needs";
+import { moodLabel, motiveLevels, type MotiveId } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
 import { createLookPanel } from "./look";
 import { offersFor, reservedBy } from "../sim/object-actions";
@@ -23,19 +23,12 @@ export type Hud = {
   onLookOpen: ((open: boolean) => void) | null;
 };
 
-const NEED_LABELS = [
+const NEED_LABELS: readonly [MotiveId, string, string][] = [
   ["hunger", "Hunger", "#3c9a62"],
-  ["energy", "Rest", "#c4922a"],
-  ["social", "Company", "#d36b8a"],
-  ["purpose", "Purpose", "#4c86c8"],
-] as const;
-
-const NEED_GLYPH: Record<(typeof NEED_LABELS)[number][0], string> = {
-  hunger: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4.5 10.5h15c-.5 5.2-3.4 8-7.5 8s-7-2.8-7.5-8z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7 10.5c1.1-2.4 2.8-3.4 5-3.4s3.9 1 5 3.4"/></svg>`,
-  energy: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 15c0-1.7 3.4-3.4 8-3.4s8 1.7 8 3.4-3.4 3.2-8 3.2-8-1.5-8-3.2z"/><path fill="currentColor" d="M6.2 13.4c.2-1.6 2.2-2.8 5.8-2.8 2.2 0 4 .6 5.1 1.5-1.2-1.6-3.3-2.6-5.8-2.6-3.2 0-5.6 1.4-5.1 3.9z"/></svg>`,
-  social: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="2.15" fill="currentColor"/><circle cx="15.4" cy="8.8" r="2.15" fill="currentColor"/><path fill="currentColor" d="M4.2 18.2c.5-3.1 2.4-4.8 4.8-4.8s4.2 1.7 4.6 4.8H4.2z"/><path fill="currentColor" d="M12.2 18.2c.5-2.6 2.1-4.1 4-4.1 1.8 0 3.3 1.3 3.8 4.1h-7.8z"/></svg>`,
-  purpose: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.6 13.7 9 20.2 11 13.7 13 12 19.4 10.3 13 3.8 11 10.3 9z"/></svg>`,
-};
+  ["energy", "Energy", "#c4922a"],
+  ["fun", "Fun", "#d36b8a"],
+  ["hygiene", "Hygiene", "#4c86c8"],
+];
 
 const HOLD_GLYPH = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/><rect x="13.8" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/></svg>`;
 
@@ -171,13 +164,14 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   });
 
   const needs = root.querySelector(".needs") as HTMLElement;
+  const levels = motiveLevels(player);
   needs.innerHTML = NEED_LABELS.map(([key, label, tone]) => {
-    const value = Math.round(player.needs[key]);
+    const value = Math.round(levels[key]);
     const low = value < 28;
     const color = low ? "#c4543a" : tone;
     return `<div class="need${low ? " is-low" : ""}" data-need="${key}">
-      <span class="mark" style="color:${color}" role="img" aria-label="${label} ${value}">${NEED_GLYPH[key]}</span>
-      <span class="need-value">${value}</span>
+      <span class="need-name">${label}</span>
+      <span class="meter" role="img" aria-label="${label} ${value}"><span class="meter-fill" style="width:${value}%;background:${color}"></span></span>
     </div>`;
   }).join("");
 
