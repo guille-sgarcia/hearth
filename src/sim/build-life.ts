@@ -1,6 +1,7 @@
 import { localToCity } from "../building/geom.ts";
 import { cloneModel, type FurnitureKind, type FurniturePiece, type HouseholdModel, type Vec2, type WallSegment } from "../building/model.ts";
 import { fieldFromModel, publishModel, setWalkField } from "../building/occupy.ts";
+import { addAshLoft } from "../building/ash-loft.ts";
 import { coverClosedRooms } from "../building/stories.ts";
 import { tryAddWall } from "../building/validate.ts";
 import type { PursePort } from "../building/play.ts";
@@ -190,6 +191,7 @@ export function adoptStructure(model: HouseholdModel, structureId: string): Hous
   for (const roof of covered.roofs ?? []) {
     if (roof.roomId) roof.paid = 0;
   }
+  if (structureId === "ash-house") return addAshLoft(covered);
   return covered;
 }
 
