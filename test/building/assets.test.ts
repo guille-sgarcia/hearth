@@ -23,4 +23,21 @@ describe('Blender household assets', () => {
     const vertices = (house.accessors ?? []).reduce((sum, accessor) => sum + (accessor.count ?? 0), 0);
     assert.ok(vertices > 1000, `expected a modeled house, got ${vertices} accessor elements`);
   });
+
+  it('sets the yard tree and shrub on the ground', () => {
+    for (const [file, nodeName] of [
+      ['yard-tree.glb', 'Trunk'],
+      ['shrub.glb', 'Stem'],
+    ] as const) {
+      const document = gltfDocument(file) as {
+        nodes?: { name?: string; mesh?: number }[];
+        meshes?: { primitives: { attributes: { POSITION: number } }[] }[];
+        accessors?: { min?: number[] }[];
+      };
+      const node = document.nodes?.find((item) => item.name === nodeName);
+      assert.ok(node && node.mesh !== undefined, nodeName);
+      const position = document.meshes?.[node.mesh]?.primitives[0]?.attributes.POSITION;
+      assert.equal(document.accessors?.[position ?? -1]?.min?.[1], 0, file);
+    }
+  });
 });

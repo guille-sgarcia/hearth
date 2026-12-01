@@ -63,6 +63,44 @@ async function loadModel(url: string): Promise<THREE.Group> {
   return gltf.scene;
 }
 
+/**
+ * Two yard trees and a shrub on the north side of Ash House.
+ * The lot runs to z 15.2; the house wall is z 13 and the street ends at z 2.7.
+ * Models are authored with their trunks on y = 0, so they are not lifted.
+ */
+async function placeAshYard(scene: THREE.Scene): Promise<void> {
+  const [treeFile, shrubFile] = await Promise.all([
+    fetch("/src/building/assets/yard-tree.glb"),
+    fetch("/src/building/assets/shrub.glb"),
+  ]);
+  if (!treeFile.ok || !shrubFile.ok) return;
+  const [treeGltf, shrubGltf] = await Promise.all([
+    loader.parseAsync(await treeFile.arrayBuffer(), ""),
+    loader.parseAsync(await shrubFile.arrayBuffer(), ""),
+  ]);
+  const yard = new THREE.Group();
+  yard.name = "ash-yard";
+  const spots: { source: THREE.Object3D; x: number; z: number; yaw: number; scale: number }[] = [
+    { source: treeGltf.scene, x: 6.4, z: 14.15, yaw: 0.6, scale: 1.08 },
+    { source: treeGltf.scene, x: 13.05, z: 14.2, yaw: 2.4, scale: 0.94 },
+    { source: shrubGltf.scene, x: 9.55, z: 13.7, yaw: 0.3, scale: 1.15 },
+  ];
+  for (const spot of spots) {
+    const plant = spot.source.clone(true);
+    plant.position.set(spot.x, 0, spot.z);
+    plant.rotation.y = spot.yaw;
+    plant.scale.setScalar(spot.scale);
+    plant.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    yard.add(plant);
+  }
+  scene.add(yard);
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -160,6 +198,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  await placeAshYard(scene);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
