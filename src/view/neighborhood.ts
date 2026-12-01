@@ -252,12 +252,12 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 }
 
 /** Rail height of src/building/assets/balcony.glb. Deck top is local y = 0. */
-const BALCONY_RAIL = 0.82;
+const BALCONY_RAIL = 0.68;
 
 /**
  * A small balcony on the front of Ash House. The deck top sits on the second-story
- * floor when there is one, and the side rails run into the wall. With only a
- * ground story, the rail stops just under the south eave.
+ * floor when there is one. With only a ground story, the rail stays clear under
+ * the south eave so it does not meet the roof.
  */
 async function hangBalcony(city: THREE.Object3D): Promise<void> {
   const response = await fetch("/src/building/assets/balcony.glb");
@@ -273,6 +273,7 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
 
   const spans: THREE.Box3[] = [];
   const floors: THREE.Box3[] = [];
+  const roofs: THREE.Box3[] = [];
   let chunk: THREE.Object3D | undefined;
   let eaveBox: THREE.Box3 | undefined;
   city.updateMatrixWorld(true);
@@ -282,6 +283,7 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
     if (obj.name === "ash-house_eave_s") eaveBox = new THREE.Box3().setFromObject(obj);
     const kind = String(obj.userData.hearth_kind ?? "");
     if (kind === "floor") floors.push(new THREE.Box3().setFromObject(obj));
+    if (kind === "roof") roofs.push(new THREE.Box3().setFromObject(obj));
     if (kind === "wall" && obj.userData.hearth_facing === "s" && Number(obj.userData.hearth_exterior) === 1 && obj.name.endsWith("_solid")) {
       const box = new THREE.Box3().setFromObject(obj);
       if (box.max.y - box.min.y > 1.5) spans.push(box);
@@ -291,10 +293,13 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
   const eave = eaveBox;
   if (!ash || !eave || spans.length === 0) return;
 
+  const southRoofs = roofs.filter((box) => box.min.y > 1.2 && box.min.z < eave.max.z + 0.4);
+  const roofBottom = southRoofs.reduce((lowest, box) => Math.min(lowest, box.min.y), eave.min.y);
   const upper = floors.filter((box) => box.min.y > 1.5);
-  const deckY = upper.length > 0 ? Math.min(...upper.map((box) => box.max.y)) : eave.min.y - BALCONY_RAIL - 0.02;
+  const underEave = roofBottom - BALCONY_RAIL - 0.4;
+  const deckY = upper.length > 0 ? Math.min(Math.min(...upper.map((box) => box.max.y)), underEave) : underEave;
   const span = spans.reduce((best, box) => (box.min.x < best.min.x ? box : best));
-  const half = 0.46;
+  const half = 0.42;
   const centerX = Math.min(span.max.x - half, Math.max(span.min.x + half, (span.min.x + span.max.x) / 2));
   balcony.name = "Balcony.ash";
   // The front skin sits a little behind the trim the wall box includes, so the
