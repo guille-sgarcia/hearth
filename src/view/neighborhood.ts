@@ -13,6 +13,7 @@ import type { World } from "../sim/types";
 import { insideClosedHouse } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
+import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
@@ -162,6 +163,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
+  seatApplianceContact(city, floorPads);
 
   const solids: THREE.Object3D[] = [];
   const walls: THREE.Object3D[] = [];
