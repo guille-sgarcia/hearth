@@ -148,14 +148,17 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   const larder = piece.catalog === 'larder' ? assets.larder : undefined;
   const source = larder ?? custom ?? assets[kit.asset] ?? assets.table;
   const object = source.clone(true);
-  renamePrefix(object, larder ? 'Larder.kit' : kit.from, larder ? `Larder.${piece.id}` : kit.to(piece.id));
+  if (custom) object.name = object.name.replace(/\.kit$/, `.${piece.id}`);
+  else renamePrefix(object, larder ? 'Larder.kit' : kit.from, larder ? `Larder.${piece.id}` : kit.to(piece.id));
   if (piece.kind === 'bed') renamePrefix(object, 'Sleeper.kit', `Sleeper.${piece.id}`);
   if (piece.kind === 'food_storage') renamePrefix(object, 'Food.kit.', `Food.${piece.id}.`);
   object.position.set(piece.position.x, storyLift(piece.story), piece.position.z);
+  // The hood mounts above a range. Its origin is the underside of the canopy.
+  if (piece.catalog === 'hood') object.position.y += 1.84;
   object.rotation.y = piece.rotation;
   object.userData.hearth_build = 'piece';
   object.userData.hearth_story = piece.story ?? 0;
-  tintPiece(object, piece.finish);
+  if (!custom) tintPiece(object, piece.finish);
   if (piece.join) {
     object.userData.hearth_join = piece.join;
     const plank = new THREE.Mesh(
