@@ -2961,6 +2961,44 @@ def hang_curtains(name: str, x: float, z: float, axis: str, ix: float, iz: float
     part(name + "_rod", parent, (ox, -oz, 0), (1, 1, 1), rod_mat, rod_mesh)
 
 
+def front_steps(spec: dict, parent, stone, side: str) -> None:
+    """Two treads. The lower riser starts on the ground. The upper tread ends on the finished floor."""
+    floor_top = float(spec["floorTop"])
+    foundation = 0.18
+    lip = 0.09
+    inset = 0.14
+    width = 1.5
+    run = 0.32
+    nosing = 0.02
+    door = spec["doorX"]
+    if side == "s":
+        outer = spec["minZ"] - lip
+        edge = spec["minZ"] + inset
+        low_z = outer - run / 2
+        high_z = (edge + (outer - nosing)) / 2
+        high_d = edge - (outer - nosing)
+    else:
+        outer = spec["maxZ"] + lip
+        edge = spec["maxZ"] - inset
+        low_z = outer + run / 2
+        high_z = (edge + (outer + nosing)) / 2
+        high_d = (outer + nosing) - edge
+    box_obj(f"{spec['id']}_step_ground", door, low_z, width, run, foundation, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    box_obj(
+        f"{spec['id']}_step_floor",
+        door,
+        high_z,
+        width,
+        high_d,
+        floor_top - foundation,
+        foundation,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+
+
 def house_trim(spec: dict, parent, trim, roof_mat):
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     cz = (spec["minZ"] + spec["maxZ"]) * 0.5
@@ -2974,8 +3012,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     side = spec.get("doorSide", "s")
-    step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
-    box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    front_steps(spec, parent, stone, side)
     bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
     soil = material("Soil", "#6b4a32", 0.9)
     bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
@@ -3700,10 +3737,11 @@ def build_city() -> None:
             build_roof(spec, parent, roof_mat, plaster)
             house_trim(spec, parent, trim, roof_mat)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
+            # The panel is built with its bottom 5 mm up. Sit that bottom on the finished floor.
             hinge = empty(
                 f"{spec['id']}_door",
                 parent,
-                (spec["doorX"] - 0.52, -door_z, 0),
+                (spec["doorX"] - 0.52, -door_z, spec["floorTop"] - 0.005),
                 "door",
                 hearth_structure=spec["id"],
             )

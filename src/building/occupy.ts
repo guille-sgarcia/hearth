@@ -6,6 +6,10 @@ import { destinationStory, storyOf, STORY_HEIGHT } from './stories.ts';
 export { STORY_HEIGHT };
 
 export const STEP_HEIGHT = 0.4;
+/** Top of a kit floor tile above the story plane. Stairs meet this, not the plane. */
+export const FLOOR_FINISH = 0.05;
+/** Treads in the straight and return kits. The walker uses the same count the mesh draws. */
+export const FLIGHT_TREADS = 8;
 
 export interface SolidSpan {
   story: number;
@@ -27,6 +31,8 @@ export interface StairPortal {
   rotation: number;
   run: number;
   width: number;
+  /** How many level treads the flight draws. */
+  treads: number;
   foot: Vec2;
   land: Vec2;
 }
@@ -105,6 +111,7 @@ function portalFor(model: HouseholdModel, stair: StairRun): StairPortal {
     rotation: yaw,
     run: stair.run,
     width: stair.width,
+    treads: FLIGHT_TREADS,
     foot,
     land,
   };
@@ -242,14 +249,23 @@ export function applyStairStep(person: { x: number; z: number; story?: number })
   person.z = stair.land.z;
 }
 
+/**
+ * Height of the tread under the point. The flight starts on the lower finished
+ * floor and the last tread is the upper finished floor, so neither end floats
+ * or sinks into the slab. Heights are the tread tops, not a ramp between them.
+ */
 export function stairVisual(x: number, z: number, story: number): number | undefined {
   const stair = onStair({ x, z }, story);
   if (!stair) return undefined;
   const dx = stair.land.x - stair.foot.x;
   const dz = stair.land.z - stair.foot.z;
-  const len2 = dx * dx + dz * dz || 1;
-  const t = Math.max(0, Math.min(1, ((x - stair.foot.x) * dx + (z - stair.foot.z) * dz) / len2));
-  const fromY = stair.fromStory * STORY_HEIGHT;
-  const toY = stair.toStory * STORY_HEIGHT;
-  return fromY + (toY - fromY) * t;
+  const span = Math.hypot(dx, dz) || 1;
+  const along = ((x - stair.foot.x) * dx + (z - stair.foot.z) * dz) / span;
+  const into = along - (span - stair.run) / 2;
+  const fromY = field.foundation + stair.fromStory * STORY_HEIGHT + FLOOR_FINISH;
+  const toY = field.foundation + stair.toStory * STORY_HEIGHT + FLOOR_FINISH;
+  if (into <= 0) return fromY;
+  if (into >= stair.run) return toY;
+  const index = Math.min(stair.treads - 1, Math.floor((into / stair.run) * stair.treads));
+  return fromY + ((index + 1) / stair.treads) * (toY - fromY);
 }
