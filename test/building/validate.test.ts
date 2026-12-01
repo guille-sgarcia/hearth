@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { sampleHousehold, tryAddFurniture, tryAddOpening, tryAddWall } from '../../src/building/index.ts';
+import { createHousehold, sampleHousehold, tryAddFurniture, tryAddOpening, tryAddWall } from '../../src/building/index.ts';
 
 describe('placement validation', () => {
   it('rejects a wall that crosses another wall', () => {
@@ -125,5 +125,37 @@ describe('placement validation', () => {
     });
     assert.equal(blocking.ok, false);
     if (!blocking.ok) assert.ok(blocking.issues[0]?.code === 'furniture-blocks-door' || blocking.issues[0]?.code === 'furniture-outside');
+  });
+
+  it('refuses a footprint that enters a wall between the sample points, and allows a flush face', () => {
+    let model = createHousehold('lot', 'lot');
+    const wall = tryAddWall(model, {
+      id: 'stub',
+      a: { x: 1.3, z: 0 },
+      b: { x: 1.7, z: 0 },
+      thickness: 0.2,
+      height: 2.4,
+    });
+    assert.equal(wall.ok, true);
+    if (!wall.ok) return;
+    model = wall.value;
+    const inside = tryAddFurniture(model, {
+      id: 'counter',
+      kind: 'prop',
+      position: { x: 1.5, z: 0.4 },
+      rotation: 0,
+      footprint: { width: 2, depth: 0.7 },
+    });
+    assert.equal(inside.ok, false);
+    if (!inside.ok) assert.equal(inside.issues[0]?.code, 'furniture-outside');
+
+    const flush = tryAddFurniture(model, {
+      id: 'bin',
+      kind: 'prop',
+      position: { x: 1.5, z: 0.4 },
+      rotation: 0,
+      footprint: { width: 0.6, depth: 0.6 },
+    });
+    assert.equal(flush.ok, true);
   });
 });
