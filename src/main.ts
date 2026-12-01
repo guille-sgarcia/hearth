@@ -144,6 +144,19 @@ async function bootGame(): Promise<void> {
     }
     if (build.key(event)) event.preventDefault();
   });
+  if (new URLSearchParams(location.search).has("yard")) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 10;
+      player.z = 0.72;
+      player.yaw = 0;
+      player.action = null;
+    }
+    view.camera.yaw = Math.PI;
+    view.camera.pitch = 0.52;
+    view.camera.distance = 8.6;
+    view.camera.targetDistance = 8.6;
+  }
   if (new URLSearchParams(location.search).has("build")) {
     build.toggle();
     view.editing = build.active();

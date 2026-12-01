@@ -261,8 +261,38 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  placeAshYard(chunks.get("ash-house") ?? scene, kit);
+  indexUseMeshes(scene, useMeshes);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
+}
+
+/** Grill, planter, and bench on the ground in front of Ash House. Feet stay at y = 0. */
+function placeAshYard(parent: THREE.Object3D, kit: BuildingAssets | null): void {
+  if (!kit?.grill || !kit.planter || !kit.yardBench) return;
+  const yard = new THREE.Group();
+  yard.name = "ash-yard";
+  const pieces: { mesh: THREE.Object3D; name: string; x: number; z: number; yaw: number }[] = [
+    { mesh: kit.grill, name: "ash-grill", x: 13.85, z: 1.42, yaw: Math.PI },
+    { mesh: kit.planter, name: "ash-planter", x: 10.05, z: 1.38, yaw: 0.15 },
+    { mesh: kit.yardBench, name: "ash-yard-bench", x: 6.35, z: 1.42, yaw: 0 },
+  ];
+  for (const piece of pieces) {
+    const object = piece.mesh.clone(true);
+    object.name = piece.name;
+    object.position.set(piece.x, 0, piece.z);
+    object.rotation.y = piece.yaw;
+    object.userData.hearth_kind = "prop";
+    object.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
+    });
+    yard.add(object);
+  }
+  parent.add(yard);
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -274,12 +304,13 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "grill", "planter", "yard-bench"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;
       const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
       if (name === "foundation") assets.foundationPad = parsed.scene;
+      else if (name === "yard-bench") assets.yardBench = parsed.scene;
       else assets[name] = parsed.scene;
     }
     return assets;
