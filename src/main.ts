@@ -103,6 +103,15 @@ async function bootGame(): Promise<void> {
     }
     if (build.key(event)) event.preventDefault();
   });
+  if (new URLSearchParams(location.search).has("night")) {
+    world.clock.minute = 22 * 60;
+    world.clock.timeScale = 0;
+    view.lookAt = new THREE.Vector3(16, 1.7, -3.2);
+    view.camera.yaw = Math.PI;
+    view.camera.pitch = 0.22;
+    view.camera.distance = 11;
+    view.camera.targetDistance = 11;
+  }
   if (new URLSearchParams(location.search).has("build")) {
     build.toggle();
     view.editing = build.active();
