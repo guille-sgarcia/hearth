@@ -273,9 +273,9 @@ function placeAshYard(parent: THREE.Object3D, kit: BuildingAssets | null): void 
   const yard = new THREE.Group();
   yard.name = "ash-yard";
   const pieces: { mesh: THREE.Object3D; name: string; x: number; z: number; yaw: number }[] = [
-    { mesh: kit.grill, name: "ash-grill", x: 13.85, z: 1.42, yaw: Math.PI },
-    { mesh: kit.planter, name: "ash-planter", x: 10.05, z: 1.38, yaw: 0.15 },
-    { mesh: kit.yardBench, name: "ash-yard-bench", x: 6.35, z: 1.42, yaw: 0 },
+    { mesh: kit.grill, name: "ash-grill", x: 13.35, z: 2.6, yaw: 0 },
+    { mesh: kit.planter, name: "ash-planter", x: 7.45, z: 2.6, yaw: 0.1 },
+    { mesh: kit.yardBench, name: "ash-yard-bench", x: 5.35, z: 2.6, yaw: 0 },
   ];
   for (const piece of pieces) {
     const object = piece.mesh.clone(true);
