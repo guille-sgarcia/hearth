@@ -114,30 +114,26 @@ def rail():
 
 
 def front_gate():
-    """A 2.5 m double leaf for the picket gap on the front walk.
+    """A closed picket leaf in the 2.5 m gap on the front walk.
 
-    Posts run below local Z=0 so they sit in the ground. The opening is centered
-    on the origin, along X, matching the hedge gap at each front door.
+    Posts run below local Z=0 so they sit in the ground. Pickets and rails
+    match the fence: 0.78 tall, green, and continuous between the posts.
     """
     posts = bmesh.new()
     leaves = bmesh.new()
-    leaf = 1.05
     for sign in (-1, 1):
         post = 1.205 * sign
         box(posts, post - 0.045, post + 0.045, -0.045, 0.045, -0.24, 0.98)
         box(posts, post - 0.055, post + 0.055, -0.055, 0.055, 0.92, 0.98)
-        inner = 0.04 * sign
-        outer = (leaf + 0.04) * sign
-        lo, hi = (inner, outer) if sign > 0 else (outer, inner)
-        box(leaves, lo, hi, -0.015, 0.015, 0.30, 0.34)
-        box(leaves, lo, hi, -0.015, 0.015, 0.60, 0.64)
-        picket = 0.12
-        while picket < leaf - 0.02:
-            x = sign * (0.08 + picket)
-            box(leaves, x - 0.025, x + 0.025, -0.025, 0.025, 0.0, 0.78)
-            picket += 0.16
+    # Inner faces of the posts sit near x = ±1.16. The leaf fills that span.
+    box(leaves, -1.12, 1.12, -0.02, 0.02, 0.30, 0.34)
+    box(leaves, -1.12, 1.12, -0.02, 0.02, 0.60, 0.64)
+    x = -1.08
+    while x <= 1.08:
+        box(leaves, x - 0.028, x + 0.028, -0.028, 0.028, 0.0, 0.78)
+        x += 0.18
     post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
-    leaf_obj = new_object("FrontGate.leaves", leaves, (0.37, 0.52, 0.28))
+    leaf_obj = new_object("FrontGate.leaves", leaves, (0.373, 0.518, 0.282))
     leaf_obj.parent = post_obj
     bpy.ops.object.select_all(action="DESELECT")
     post_obj.select_set(True)
