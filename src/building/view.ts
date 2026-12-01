@@ -217,11 +217,9 @@ function ornament(kit: THREE.Object3D | undefined, kind: 'dormer' | 'chimney', r
     z: roof.depth / KIT_ROOF.depth,
   };
   if (kind === 'chimney' && kit) {
-    // The kit is exported with its stack along local -Z and its base at the origin.
-    // Stand that stack on the ridge, and undo the roof's scale after the turn.
-    object.rotation.x = Math.PI / 2;
-    object.scale.set(1 / parentScale.x, 1 / parentScale.z, 1 / parentScale.y);
-    object.position.set(KIT_ROOF.length * 0.68, KIT_ROOF.rise, 0);
+    // Base sits on the ridge, sunk a little so the stack meets the shingles.
+    object.scale.set(1 / parentScale.x, 1 / parentScale.y, 1 / parentScale.z);
+    object.position.set(KIT_ROOF.length * 0.68, KIT_ROOF.rise - 0.16 / parentScale.y, 0);
     return object;
   }
   object.position.set(length * (kind === 'dormer' ? 0.42 : 0.68), kind === 'dormer' ? 0.35 : 0.7, kind === 'dormer' ? 0.35 : 0);

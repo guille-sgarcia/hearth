@@ -79,10 +79,37 @@ def dormer():
 
 
 def chimney():
+    """Short brick stack. Design space is glTF Y-up; Blender is Z-up."""
     bm = bmesh.new()
-    box(bm, -0.16, 0.18, 0.0, 0.85, -0.16, 0.18)
-    box(bm, -0.2, 0.22, 0.78, 0.92, -0.2, 0.22)
-    obj = new_object("Chimney.kit", bm, (0.42, 0.34, 0.3))
+
+    def put(x0, x1, y0, y1, z0, z1):
+        box(bm, x0, x1, -z1, -z0, y0, y1)
+
+    put(-0.34, 0.34, 0.0, 0.82, -0.28, 0.28)
+    y = 0.02
+    course = 0
+    while y < 0.74:
+        y1 = min(0.74, y + 0.055)
+        stagger = 0.09 if course % 2 else 0.0
+        x = -0.36 + stagger
+        while x < 0.36:
+            x1 = min(0.36, x + 0.18)
+            if x1 - x > 0.05:
+                put(x, x1, y, y1, 0.28, 0.325)
+                put(x, x1, y, y1, -0.325, -0.28)
+            x += 0.192
+        z = -0.28 + (0.0 if course % 2 else 0.09)
+        while z < 0.28:
+            z1 = min(0.28, z + 0.16)
+            if z1 - z > 0.05:
+                put(0.34, 0.385, y, y1, z, z1)
+                put(-0.385, -0.34, y, y1, z, z1)
+            z += 0.172
+        y += 0.069
+        course += 1
+    put(-0.48, 0.48, 0.78, 0.92, -0.40, 0.40)
+    put(-0.40, 0.40, 0.92, 0.99, -0.32, 0.32)
+    obj = new_object("Chimney.kit", bm, (0.55, 0.32, 0.24))
     export(obj, "chimney.glb")
 
 
