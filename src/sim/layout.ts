@@ -401,6 +401,32 @@ export const PROP_TEMPLATES: PropTemplate[] = [
     servings: null,
   },
   {
+    id: "ash-table",
+    kind: "counter",
+    chunkId: "ash-house",
+    label: "Table",
+    x: 10.35,
+    z: 10.25,
+    yaw: 0,
+    useX: 11.35,
+    useZ: 10.25,
+    block: { sx: 1.12, sz: 0.7 },
+    servings: null,
+  },
+  {
+    id: "ash-seat",
+    kind: "sofa",
+    chunkId: "ash-house",
+    label: "Seat",
+    x: 10.35,
+    z: 11.05,
+    yaw: Math.PI,
+    useX: 10.35,
+    useZ: 11.62,
+    block: { sx: 0.46, sz: 0.46 },
+    servings: null,
+  },
+  {
     id: "birch-bed",
     kind: "bed",
     chunkId: "birch-house",
@@ -655,6 +681,14 @@ export function chunkContaining(x: number, z: number): Chunk | null {
     }
   }
   return best;
+}
+
+export function insidePavilion(x: number, z: number): Structure | null {
+  for (const s of STRUCTURES) {
+    if (s.kind !== "pavilion") continue;
+    if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) return s;
+  }
+  return null;
 }
 
 export function insideClosedHouse(x: number, z: number): Structure | null {

@@ -3,7 +3,7 @@ import { publishHousehold } from "./build-life";
 import { bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
 import { BOUNDS } from "./layout";
-import { ENTER_SECONDS, EXIT_SECONDS, offersFor, reservedBy, toQueued } from "./object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, clipFor, offersFor, reservedBy, toQueued } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
@@ -103,7 +103,15 @@ export function promoteQueue(world: World, agent: Agent): void {
       agent,
       object.useX,
       object.useZ,
-      { type: "use", objectId: object.id, verb: next.verb, hold: next.hold, untilRested: next.untilRested, label: next.label },
+      {
+        type: "use",
+        objectId: object.id,
+        verb: next.verb,
+        clip: next.clip,
+        hold: next.hold,
+        untilRested: next.untilRested,
+        label: next.label,
+      },
       object.id,
       object.story ?? 0,
     );
@@ -163,7 +171,7 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
   const object = world.objects.find((item) => item.id === intent.objectId);
   if (!object || reservedBy(world, object.id, agent.id)) return;
   const verb = intent.type === "eat" ? "eat" : intent.type === "sleep" ? "sleep" : intent.type === "work" ? "work" : "sit";
-  go(world, agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb }, object.id, object.story ?? 0);
+  go(world, agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb, clip: clipFor(verb) }, object.id, object.story ?? 0);
 }
 
 function startFollowup(world: World, agent: Agent, next: Followup): void {
@@ -216,6 +224,7 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
     type: "use",
     objectId: object.id,
     verb: next.verb,
+    clip: next.clip ?? clipFor(next.verb),
     remaining,
     stage: "enter",
     stageTime: 0,
@@ -322,11 +331,12 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     return;
   }
   if (action.type === "use") {
+    const clip = action.clip ?? clipFor(action.verb);
     const stage = action.stage ?? "hold";
     if (stage === "enter") {
       action.stage = "enter";
       action.stageTime = (action.stageTime ?? 0) + realSeconds;
-      if (action.stageTime >= ENTER_SECONDS[action.verb]) {
+      if (action.stageTime >= ENTER_SECONDS[clip]) {
         action.stage = "hold";
         action.stageTime = 0;
       }
@@ -334,11 +344,12 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     }
     if (stage === "exit") {
       action.stageTime = (action.stageTime ?? 0) + realSeconds;
-      if (action.stageTime >= EXIT_SECONDS[action.verb]) finishUse(world, agent, action.verb, action.objectId);
+      if (action.stageTime >= EXIT_SECONDS[clip]) finishUse(world, agent, action.verb, action.objectId);
       return;
     }
     const gain = simMinutes;
     if (action.verb === "eat") agent.needs.hunger = Math.min(100, agent.needs.hunger + 8.4 * gain);
+    if (clip === "cook") agent.needs.hunger = Math.min(100, agent.needs.hunger + 1.6 * gain);
     if (action.verb === "sleep") agent.needs.energy = Math.min(100, agent.needs.energy + 2.2 * gain);
     if (action.verb === "work") agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * gain);
     if (action.verb === "sit") agent.needs.social = Math.min(100, agent.needs.social + 1.3 * gain);

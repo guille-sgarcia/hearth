@@ -1,69 +1,107 @@
-import type { ObjectKind, QueuedUse, SimObject, UseVerb, World } from "./types";
+import type { ClipId, Fixture, ObjectKind, QueuedUse, SimObject, UseVerb, World } from "./types";
 
 /** Real seconds for the authored get-in and get-out. The hold between them is in sim-minutes. */
-export const ENTER_SECONDS: Record<UseVerb, number> = {
-  sleep: 2.05,
-  sit: 0.8,
-  eat: 0.45,
-  work: 0.5,
+export const ENTER_SECONDS: Record<ClipId, number> = {
+  sleep: 2.2,
+  nap: 1.8,
+  tidy: 1.35,
+  sit: 0.9,
+  recline: 1.45,
+  eat: 0.85,
+  work: 0.95,
+  snack: 1.15,
+  cook: 1.05,
+  dish: 1.15,
 };
 
-export const EXIT_SECONDS: Record<UseVerb, number> = {
-  sleep: 1.55,
-  sit: 0.65,
-  eat: 0.4,
-  work: 0.45,
+export const EXIT_SECONDS: Record<ClipId, number> = {
+  sleep: 1.7,
+  nap: 1.4,
+  tidy: 0.85,
+  sit: 0.75,
+  recline: 1.15,
+  eat: 0.65,
+  work: 0.75,
+  snack: 0.7,
+  cook: 0.65,
+  dish: 0.7,
 };
 
 export type ObjectOffer = {
   id: string;
   label: string;
   verb: UseVerb;
+  clip: ClipId;
   /** Sim-minutes to stay in the pose before the authored get-up. */
   hold: number;
   /** Sleep ends early once rest is full. A nap does not. */
   untilRested?: boolean;
 };
 
-const OFFERS: Record<ObjectKind, readonly ObjectOffer[]> = {
-  bed: [
-    { id: "sleep", label: "Sleep", verb: "sleep", hold: 36, untilRested: true },
-    { id: "nap", label: "Nap", verb: "sleep", hold: 8, untilRested: false },
-  ],
-  sofa: [
-    { id: "sit", label: "Sit", verb: "sit", hold: 14 },
-    { id: "stay", label: "Stay awhile", verb: "sit", hold: 28 },
-  ],
-  bench: [
-    { id: "sit", label: "Sit", verb: "sit", hold: 12 },
-    { id: "rest", label: "Rest here", verb: "sit", hold: 20 },
-  ],
-  desk: [
-    { id: "work", label: "Work", verb: "work", hold: 18 },
-    { id: "write", label: "Write", verb: "work", hold: 8 },
-  ],
-  fridge: [
-    { id: "meal", label: "Take a meal", verb: "eat", hold: 7 },
-    { id: "bite", label: "Grab a bite", verb: "eat", hold: 4 },
-  ],
-  cupboard: [
-    { id: "serving", label: "Take a serving", verb: "eat", hold: 6 },
-    { id: "snack", label: "Snack", verb: "eat", hold: 4 },
-  ],
-  counter: [
-    { id: "dine", label: "Eat here", verb: "eat", hold: 8 },
-    { id: "prepare", label: "Prepare", verb: "work", hold: 8 },
-  ],
+const BED: readonly ObjectOffer[] = [
+  { id: "sleep", label: "Sleep", verb: "sleep", clip: "sleep", hold: 36, untilRested: true },
+  { id: "nap", label: "Nap", verb: "sleep", clip: "nap", hold: 8 },
+  { id: "tidy", label: "Make bed", verb: "work", clip: "tidy", hold: 3 },
+];
+
+const SEAT: readonly ObjectOffer[] = [{ id: "sit", label: "Sit", verb: "sit", clip: "sit", hold: 12 }];
+
+const LOUNGE: readonly ObjectOffer[] = [
+  { id: "sit", label: "Sit", verb: "sit", clip: "sit", hold: 14 },
+  { id: "nap", label: "Nap", verb: "sleep", clip: "recline", hold: 10 },
+];
+
+const DESK: readonly ObjectOffer[] = [
+  { id: "sit", label: "Sit", verb: "sit", clip: "sit", hold: 12 },
+  { id: "work", label: "Work", verb: "work", clip: "work", hold: 16 },
+];
+
+const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
+  bed: BED,
+  seat: SEAT,
+  bench: SEAT,
+  lounge: LOUNGE,
+  table: [{ id: "eat", label: "Eat", verb: "eat", clip: "eat", hold: 6 }],
+  desk: DESK,
+  larder: [{ id: "snack", label: "Get a snack", verb: "eat", clip: "snack", hold: 4 }],
+  counter: [{ id: "cook", label: "Prepare a meal", verb: "work", clip: "cook", hold: 8 }],
+  cupboard: [{ id: "dish", label: "Grab a dish", verb: "eat", clip: "dish", hold: 4 }],
 };
 
+const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
+  bed: "bed",
+  fridge: "larder",
+  desk: "desk",
+  sofa: "lounge",
+  counter: "counter",
+  bench: "bench",
+  cupboard: "cupboard",
+};
+
+/** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */
+export function fixtureOf(object: SimObject): Fixture {
+  if (object.fixture) return object.fixture;
+  if (object.kind === "sofa" && /seat/i.test(object.label)) return "seat";
+  if (object.kind === "counter" && /table/i.test(object.label)) return "table";
+  return KIND_FIXTURE[object.kind];
+}
+
 export function offersFor(object: SimObject): readonly ObjectOffer[] {
-  return OFFERS[object.kind];
+  return OFFERS[fixtureOf(object)];
+}
+
+export function clipFor(verb: UseVerb): ClipId {
+  if (verb === "sleep") return "sleep";
+  if (verb === "eat") return "eat";
+  if (verb === "work") return "work";
+  return "sit";
 }
 
 export function toQueued(object: SimObject, offer: ObjectOffer): QueuedUse {
   return {
     objectId: object.id,
     verb: offer.verb,
+    clip: offer.clip,
     label: offer.label,
     hold: offer.hold,
     untilRested: offer.untilRested,
