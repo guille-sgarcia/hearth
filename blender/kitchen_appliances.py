@@ -30,14 +30,14 @@ COPPER = (0.62, 0.38, 0.24, 1)
 # facing into the room. Backs meet that wall. The microwave sits on the counter.
 # The hood is mounted on the wall above the range. Yaw 180 turns the front south.
 PLACEMENTS = (
-    ("fridge", 4.55, 0.0, 7.695, 180),
-    ("wall-oven", 5.23, 0.0, 7.74, 180),
-    ("dishwasher", 5.86, 0.0, 7.74, 180),
-    ("sink", 6.83, 0.0, 7.74, 180),
+    ("fridge", 4.55, 0.34, 7.695, 180),
+    ("wall-oven", 5.23, 0.34, 7.74, 180),
+    ("dishwasher", 5.86, 0.34, 7.74, 180),
+    ("sink", 6.83, 0.34, 7.74, 180),
     ("microwave", 7.17, 1.24, 7.72, 180),
-    ("range", 7.88, 0.0, 7.71, 180),
-    ("hood", 7.88, 1.68, 7.802, 180),
-    ("bin", 8.49, 0.0, 7.84, 180),
+    ("range", 7.88, 0.34, 7.71, 180),
+    ("hood", 7.88, 2.02, 7.822, 180),
+    ("bin", 8.49, 0.34, 7.84, 180),
 )
 
 
