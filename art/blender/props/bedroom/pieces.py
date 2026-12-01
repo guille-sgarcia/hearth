@@ -288,7 +288,7 @@ def build_single_bed(kit: Kit) -> None:
 
 
 def build_nightstand(kit: Kit) -> None:
-    w, d, top = 0.5, 0.4, 0.62
+    w, d = 0.5, 0.4
     for x in (-w * 0.36, w * 0.36):
         for y in (-d * 0.3, d * 0.3):
             add_leg(kit, x, y, 0.28)
@@ -298,7 +298,10 @@ def build_nightstand(kit: Kit) -> None:
     add_raised_panel(kit, 0, -d * 0.5 + 0.01, 0.46, w - 0.12, 0.16, 0.03, "oak", frame=0.026)
     add_pull(kit, 0, -d * 0.5 - 0.012, 0.46)
     add_raised_panel(kit, w * 0.5, 0.0, 0.46, d - 0.14, 0.16, 0.025, "oak", frame=0.024, rz=math.pi / 2)
-    kit.add(place(box(w + 0.05, d + 0.04, 0.026, bevel=0.006), 0, 0, top), "oak")
+    # The board sits on the drawer case. Its underside is the case top.
+    case_top = 0.44 + 0.12
+    board = 0.026
+    kit.add(place(box(w + 0.05, d + 0.04, board, bevel=0.006), 0, 0, case_top + board / 2), "oak")
     kit.add(place(box(0.16, 0.11, 0.02, bevel=0.002), 0.0, 0.0, 0.16), "cover_navy")
     kit.add(place(box(0.14, 0.09, 0.006), 0.0, 0.0, 0.174), "pages")
 
@@ -333,16 +336,20 @@ def build_dresser(kit: Kit) -> None:
 def build_wardrobe(kit: Kit) -> None:
     w, d, h = 1.08, 0.6, 2.02
     kit.add(place(box(w, d, 0.08, bevel=0.006), 0, 0, 0.06), "oak_deep")
-    kit.add(place(box(w - 0.06, d - 0.05, h - 0.28, bevel=0.008), 0, 0.01, h * 0.48), "oak_deep")
-    kit.add(place(box(w + 0.08, d + 0.04, 0.04, bevel=0.006), 0, 0, h - 0.06), "oak")
-    kit.add(place(box(w + 0.02, d + 0.01, 0.035, bevel=0.005), 0, 0, h - 0.02), "oak")
+    case_h = h - 0.28
+    case_top = h * 0.48 + case_h / 2
+    kit.add(place(box(w - 0.06, d - 0.05, case_h, bevel=0.008), 0, 0.01, h * 0.48), "oak_deep")
+    # Crown boards stack on the case, with no gap between them.
+    crown_t, upper_t = 0.04, 0.035
+    kit.add(place(box(w + 0.08, d + 0.04, crown_t, bevel=0.006), 0, 0, case_top + crown_t / 2), "oak")
+    kit.add(place(box(w + 0.02, d + 0.01, upper_t, bevel=0.005), 0, 0, case_top + crown_t + upper_t / 2), "oak")
     door_h = h - 0.4
     door_z = 0.14 + door_h * 0.5
     for cx in (-w * 0.24, w * 0.24):
         add_raised_panel(kit, cx, -d * 0.5 + 0.012, door_z, w * 0.44, door_h, 0.04, "oak", frame=0.05, arch=0.16)
     add_knob(kit, -0.06, -d * 0.5 - 0.02, door_z)
     add_knob(kit, 0.06, -d * 0.5 - 0.02, door_z)
-    kit.add(sweep(_arch_rail(-w * 0.5, w * 0.5, -d * 0.5 - 0.01, h - 0.08, 0.04), 0.012, 8), "oak")
+    kit.add(sweep(_arch_rail(-w * 0.46, w * 0.46, -(d + 0.04) / 2 - 0.008, case_top + crown_t * 0.45, 0.016), 0.012, 8), "oak")
 
 
 def build_desk(kit: Kit) -> None:
@@ -580,18 +587,21 @@ def build_crib(kit: Kit) -> None:
         add_post(kit, x, head_y, 1.05, 0.028)
         add_post(kit, x, foot_y, 0.78, 0.026)
     kit.add(sweep(_arch_rail(-w * 0.5, w * 0.5, head_y, 0.98, 0.1), 0.016, 8), "oak")
-    kit.add(sweep(_arch_rail(-w * 0.42, w * 0.42, foot_y, 0.7, 0.06), 0.014, 8), "oak")
+    # The foot arch reaches the foot posts, the same way the head arch meets its posts.
+    kit.add(sweep(_arch_rail(-w * 0.5, w * 0.5, foot_y, 0.7, 0.06), 0.014, 8), "oak")
     for index in range(6):
         x = -w * 0.34 + index * (w * 0.68) / 5
         add_spindle(kit, x, head_y, 0.5, 0.98)
         add_spindle(kit, x * 0.8, foot_y, 0.42, 0.7)
-    for y0, y1 in ((-length * 0.32, length * 0.32),):
-        for x in (-w * 0.5, w * 0.5):
-            kit.add(place(cylinder(0.016, y1 - y0, 10), x, (y0 + y1) / 2, 0.78, rx=math.pi / 2), "oak")
-            count = 8
-            for index in range(count):
-                y = y0 + (index + 0.5) * (y1 - y0) / count
-                add_spindle(kit, x, y, 0.42, 0.76)
+    # Side rails and their spindles run from the head post into the foot post.
+    rail_len = head_y - foot_y
+    for x in (-w * 0.5, w * 0.5):
+        kit.add(place(cylinder(0.016, rail_len, 12), x, 0.0, 0.78, rx=math.pi / 2), "oak")
+        count = 11
+        margin = 0.05
+        for index in range(count):
+            y = foot_y + margin + (index + 0.5) * (rail_len - 2 * margin) / count
+            add_spindle(kit, x, y, 0.42, 0.76)
     kit.add(place(box(w - 0.08, length - 0.1, 0.08, bevel=0.01), 0, 0, 0.4), "linen")
     kit.add(cloth_slab(w - 0.1, length * 0.7, lambda x, y: 0.48 + wrinkled(x, y, 0.4), nx=16, ny=14, thick=0.025, fit_uv=True), "blush")
     kit.add(place(pillow(0.28, 0.16, 0.08), 0, head_y - 0.18, 0.5), "cream")
@@ -642,21 +652,38 @@ def build_blanket_chest(kit: Kit) -> None:
         for y in (-d * 0.32, d * 0.32):
             path = [Vector((x, y, 0.0)), Vector((x * 1.05, y * 1.1, 0.045)), Vector((x, y, 0.09))]
             kit.add(sweep(path, 0.016, 7), "oak_deep")
-    kit.add(place(box(w, d, h - 0.08, bevel=0.01), 0, 0, 0.26), "oak")
+    body_h = h - 0.08
+    rim = 0.26 + body_h / 2
+    kit.add(place(box(w, d, body_h, bevel=0.01), 0, 0, 0.26), "oak")
     add_raised_panel(kit, 0, -d * 0.5 - 0.005, 0.28, w * 0.72, h * 0.55, 0.03, "oak_deep", frame=0.04)
-    lid = cloth_slab(w + 0.02, d + 0.02, lambda x, y: 0.5 + 0.07 * (1 - (x / (w * 0.5)) ** 2) * (1 - (y / (d * 0.5)) ** 2), nx=18, ny=10, thick=0.035)
-    kit.add(lid, "oak")
-    for x in (-0.28, 0.28):
-        kit.add(place(box(0.03, 0.08, 0.012, bevel=0.002), x, -d * 0.35, 0.46), "brass")
-    kit.add(place(box(0.08, 0.02, 0.04, bevel=0.003), 0, -d * 0.5 - 0.01, 0.4), "brass")
+    # Domed lid. Its edge underside is the rim, so the lid sits on the case.
+    lid_w, lid_d, lid_t = w + 0.02, d + 0.02, 0.035
+
+    def lid_top(x: float, y: float) -> float:
+        u = x / (lid_w * 0.5)
+        v = y / (lid_d * 0.5)
+        dome = 0.06 * max(0.0, 1.0 - u * u) * max(0.0, 1.0 - v * v)
+        return rim + lid_t + dome
+
+    kit.add(cloth_slab(lid_w, lid_d, lid_top, nx=18, ny=10, thick=lid_t), "oak")
+    # Two hinges on the back seam, and the latch where the lid meets the front.
+    for x in (-w * 0.28, w * 0.28):
+        kit.add(place(box(0.05, 0.018, 0.05, bevel=0.002), x, d * 0.5 + 0.004, rim), "brass")
+    kit.add(place(box(0.07, 0.02, 0.028, bevel=0.002), 0, -d * 0.5 - 0.004, rim), "brass")
 
 
 def build_bookcase(kit: Kit) -> None:
     w, d, h = 0.9, 0.32, 1.28
     kit.add(place(box(w, d, 0.06, bevel=0.005), 0, 0, 0.05), "oak_deep")
+    # The side posts run up into the underside of the top board.
+    top_under = (h - 0.02) - 0.015
+    post_bottom = h * 0.48 - (h - 0.12) / 2
+    post_h = top_under - post_bottom
     for x in (-w * 0.5 + 0.015, w * 0.5 - 0.015):
-        kit.add(place(box(0.03, d, h - 0.12, bevel=0.004), x, 0, h * 0.48), "oak")
-    kit.add(place(box(w, 0.02, h - 0.16, bevel=0.0), 0, d * 0.48, h * 0.5), "oak_deep")
+        kit.add(place(box(0.03, d, post_h, bevel=0.004), x, 0, post_bottom + post_h / 2), "oak")
+    back_bottom = h * 0.5 - (h - 0.16) / 2
+    back_h = top_under - back_bottom
+    kit.add(place(box(w, 0.02, back_h, bevel=0.0), 0, d * 0.48, back_bottom + back_h / 2), "oak_deep")
     kit.add(place(box(w + 0.04, d + 0.02, 0.03, bevel=0.005), 0, 0, h - 0.02), "oak")
     shelves = (0.12, 0.48, 0.84, 1.18)
     for z in shelves:
@@ -722,25 +749,46 @@ def build_bench(kit: Kit) -> None:
     kit.add(place(cylinder(0.03, w * 0.92, 12), 0, -d * 0.42, 0.46, ry=math.pi / 2), "clay_deep")
 
 
+def _mitered_bar(quad: list[tuple[float, float]], depth: float):
+    """One closed frame member. quad is four (x, z) corners, extruded through Y."""
+    import bmesh
+
+    bm = bmesh.new()
+    front = [bm.verts.new((x, -depth / 2, z)) for x, z in quad]
+    back = [bm.verts.new((x, depth / 2, z)) for x, z in quad]
+    bm.faces.new(front)
+    bm.faces.new(list(reversed(back)))
+    for index in range(4):
+        nxt = (index + 1) % 4
+        bm.faces.new((front[index], back[index], back[nxt], front[nxt]))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    return bm
+
+
 def build_framed_print(kit: Kit) -> None:
     w, h = 0.58, 0.74
-    # The frame stands on a small easel so it is an object, not a flat card.
-    kit.add(place(box(w, 0.035, 0.045, bevel=0.004), 0, 0, h - 0.01), "oak")
-    kit.add(place(box(w, 0.035, 0.045, bevel=0.004), 0, 0, 0.04), "oak")
-    kit.add(place(box(0.045, 0.035, h - 0.06, bevel=0.004), -w * 0.5 + 0.02, 0, h * 0.5), "oak")
-    kit.add(place(box(0.045, 0.035, h - 0.06, bevel=0.004), w * 0.5 - 0.02, 0, h * 0.5), "oak")
-    kit.add(place(box(w - 0.1, 0.012, h - 0.12, bevel=0.002), 0, 0.004, h * 0.5), "mat")
-    canvas = place(box(w - 0.16, 0.01, h - 0.18, bevel=0.0), 0, -0.006, h * 0.5)
-    assign_planar_uv(canvas, -0.2, 0.2, -0.26, 0.26)
-    # The print faces -Y. Planar UV above used XY; the canvas is a thin box in XZ,
-    # so map UV from the vertex X/Z instead.
+    face, depth = 0.048, 0.04
+    # One section all the way around. Each corner is a miter, so the rails meet.
+    x0, x1 = -w / 2, w / 2
+    z0, z1 = 0.0, h
+    kit.add(_mitered_bar([(x0, z1), (x1, z1), (x1 - face, z1 - face), (x0 + face, z1 - face)], depth), "oak")
+    kit.add(_mitered_bar([(x1, z0), (x0, z0), (x0 + face, z0 + face), (x1 - face, z0 + face)], depth), "oak")
+    kit.add(_mitered_bar([(x0, z0), (x0, z1), (x0 + face, z1 - face), (x0 + face, z0 + face)], depth), "oak")
+    kit.add(_mitered_bar([(x1, z1), (x1, z0), (x1 - face, z0 + face), (x1 - face, z1 - face)], depth), "oak")
+    mat_w = w - 2 * face + 0.016
+    mat_h = h - 2 * face + 0.016
+    kit.add(place(box(mat_w, 0.012, mat_h, bevel=0.001), 0, 0.002, h / 2), "mat")
+    can_w = w - 2 * face - 0.03
+    can_h = h - 2 * face - 0.04
+    canvas = place(box(can_w, 0.008, can_h), 0, -0.006, h / 2)
+    assign_planar_uv(canvas, -can_w / 2, can_w / 2, -can_h / 2, can_h / 2)
     layer = canvas.loops.layers.uv.active
-    for face in canvas.faces:
-        for loop in face.loops:
+    for poly in canvas.faces:
+        for loop in poly.loops:
             co = loop.vert.co
-            loop[layer].uv = ((co.x + 0.21) / 0.42, (co.z - (h * 0.5 - 0.28)) / 0.56)
+            loop[layer].uv = ((co.x + can_w / 2) / can_w, (co.z - (h / 2 - can_h / 2)) / can_h)
     kit.add(canvas, "print")
-    kit.add(place(box(0.03, 0.18, 0.016, bevel=0.003), 0.0, 0.1, 0.1, rx=math.radians(58)), "oak_deep")
+    kit.add(place(box(0.03, 0.18, 0.016, bevel=0.003), 0.0, 0.12, 0.12, rx=math.radians(58)), "oak_deep")
 
 
 BUILDERS = [
