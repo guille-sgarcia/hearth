@@ -299,7 +299,7 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
   balcony.name = "Balcony.ash";
   // The front skin sits a little behind the trim the wall box includes, so the
   // deck and the side posts are set into that face until they meet the siding.
-  balcony.position.set(centerX, deckY, span.min.z + 0.1);
+  balcony.position.set(centerX, deckY, span.min.z + 0.18);
   balcony.rotation.y = Math.PI;
   city.add(balcony);
   ash.attach(balcony);
