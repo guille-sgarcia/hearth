@@ -158,9 +158,19 @@ export interface YardRail {
   paid?: number;
 }
 
+/** A run of fence. Posts repeat along the span and continue below the ground. */
+export interface YardFence {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+  kind: 'picket' | 'wood';
+  paid?: number;
+}
+
 export interface Yard {
   paths: YardPath[];
   rails: YardRail[];
+  fences?: YardFence[];
   /** Missing means the yard is still bare ground. */
   plant?: 'lawn' | 'herb';
   plantPaid?: number;
@@ -258,6 +268,8 @@ export type BuildTool =
   | 'foundation'
   | 'path'
   | 'rail'
+  | 'picket'
+  | 'wood-fence'
   | 'plant'
   | 'terrain'
   | 'address'
