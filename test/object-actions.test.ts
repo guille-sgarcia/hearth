@@ -43,6 +43,9 @@ describe("object actions", () => {
     expect(offersFor(find("ash-fridge")).map((offer) => offer.label)).toEqual(["Get a snack"]);
     expect(offersFor(find("green-counter")).map((offer) => offer.label)).toEqual(["Prepare a meal"]);
     expect(offersFor(find("birch-cupboard")).map((offer) => offer.label)).toEqual(["Grab a dish"]);
+    expect(offersFor(find("ash-grill")).map((offer) => offer.label)).toEqual(["Cook out"]);
+    expect(offersFor(find("ash-grill"))[0]?.clip).toBe("cook");
+    expect(offersFor(find("ash-yard-bench")).map((offer) => offer.label)).toEqual(["Sit"]);
 
     const standing = sampleClip("sleep", 0);
     const lying = sampleClip("sleep", 1);

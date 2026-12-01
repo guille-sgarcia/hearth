@@ -27,7 +27,7 @@ export type UseVerb = "sleep" | "eat" | "work" | "sit";
 export type ClipId = "sleep" | "nap" | "tidy" | "sit" | "recline" | "eat" | "work" | "snack" | "cook" | "dish";
 
 /** What the piece is for, when several pieces share one simulation kind. */
-export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard";
+export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard" | "grill";
 
 /** Authored clip. Enter lies down or sits, hold stays, exit gets up. */
 export type UseStage = "enter" | "hold" | "exit";
@@ -98,7 +98,7 @@ export type Agent = {
   appearance: Appearance;
 };
 
-export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard";
+export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard" | "grill";
 
 export type SimObject = {
   id: string;

@@ -66,6 +66,7 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
   larder: [{ id: "snack", label: "Get a snack", verb: "eat", clip: "snack", hold: 4 }],
   counter: [{ id: "cook", label: "Prepare a meal", verb: "work", clip: "cook", hold: 8 }],
   cupboard: [{ id: "dish", label: "Grab a dish", verb: "eat", clip: "dish", hold: 4 }],
+  grill: [{ id: "cook-out", label: "Cook out", verb: "work", clip: "cook", hold: 8 }],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
@@ -76,6 +77,7 @@ const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
   counter: "counter",
   bench: "bench",
   cupboard: "cupboard",
+  grill: "grill",
 };
 
 /** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */
