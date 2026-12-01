@@ -382,6 +382,58 @@ export interface HouseholdViewOptions {
   house?: THREE.Object3D;
 }
 
+function railFinish(root: THREE.Object3D | undefined): THREE.Material {
+  let found: THREE.Material | undefined;
+  root?.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (found || !mesh.isMesh) return;
+    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    if (material) found = material;
+  });
+  return (found ?? new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.72 })).clone();
+}
+
+/** Wood fence. Posts stand on local y = 0. Rails run from post center to post center. */
+function woodFence(length: number, finish: THREE.Material): THREE.Group {
+  const group = new THREE.Group();
+  const post = 0.07;
+  const height = 0.55;
+  const centers: number[] = [];
+  if (length <= post + 0.02) centers.push(0);
+  else {
+    centers.push(-length / 2 + post / 2);
+    let cursor = -length / 2 + post / 2 + 1.35;
+    const limit = length / 2 - post / 2;
+    while (cursor < limit - 0.25) {
+      centers.push(cursor);
+      cursor += 1.35;
+    }
+    if (limit - centers[centers.length - 1] > post * 0.9) centers.push(limit);
+    if (centers.length >= 3 && centers[centers.length - 1] - centers[centers.length - 2] < post + 0.05) {
+      centers.splice(centers.length - 2, 1);
+    }
+  }
+  for (const x of centers) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(post, height, post), finish);
+    mesh.position.set(x, height / 2, 0);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  if (centers.length >= 2) {
+    const span = centers[centers.length - 1] - centers[0];
+    const mid = (centers[0] + centers[centers.length - 1]) / 2;
+    for (const [y, thick] of [[0.225, 0.05], [0.45, 0.06]] as const) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(span, thick, 0.036), finish);
+      bar.position.set(mid, y, 0);
+      bar.castShadow = true;
+      bar.receiveShadow = true;
+      group.add(bar);
+    }
+  }
+  return group;
+}
+
 function placeYard(assets: BuildingAssets, model: HouseholdModel): THREE.Group {
   const yard = new THREE.Group();
   yard.name = 'Yard';
@@ -419,15 +471,13 @@ function placeYard(assets: BuildingAssets, model: HouseholdModel): THREE.Group {
     mesh.scale.set(length, 1, path.width);
     yard.add(mesh);
   }
+  const wood = railFinish(assets.rail);
   for (const rail of model.yard?.rails ?? []) {
     const length = Math.hypot(rail.b.x - rail.a.x, rail.b.z - rail.a.z) || 1;
-    const mesh = assets.rail
-      ? assets.rail.clone(true)
-      : new THREE.Mesh(new THREE.BoxGeometry(1, 0.45, 0.08), new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.7 }));
+    const mesh = woodFence(length, wood);
     mesh.name = `Rail.${rail.id}`;
-    mesh.position.set((rail.a.x + rail.b.x) / 2, 0.22, (rail.a.z + rail.b.z) / 2);
+    mesh.position.set((rail.a.x + rail.b.x) / 2, 0, (rail.a.z + rail.b.z) / 2);
     mesh.rotation.y = Math.atan2(-(rail.b.z - rail.a.z), rail.b.x - rail.a.x);
-    mesh.scale.set(length, 1, 1);
     yard.add(mesh);
   }
   if (model.yard?.plant) {

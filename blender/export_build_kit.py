@@ -104,11 +104,14 @@ def path():
 
 
 def rail():
+    """Wood fence, 1 m along X. Blender Z is up. Posts start at Z = 0. Rails end in the posts."""
     bm = bmesh.new()
-    box(bm, -0.5, 0.5, 0.42, 0.48, -0.03, 0.03)
-    box(bm, -0.5, 0.5, 0.18, 0.22, -0.025, 0.025)
-    for x in (-0.48, 0.0, 0.48):
-        box(bm, x - 0.03, x + 0.03, 0.0, 0.5, -0.03, 0.03)
+    post = 0.07
+    for x in (-0.5 + post / 2, 0.0, 0.5 - post / 2):
+        box(bm, x - post / 2, x + post / 2, -post / 2, post / 2, 0.0, 0.55)
+    # From the first post's center to the last, so each rail is let into the post.
+    box(bm, -0.5 + post / 2, 0.5 - post / 2, -0.018, 0.018, 0.2, 0.25)
+    box(bm, -0.5 + post / 2, 0.5 - post / 2, -0.018, 0.018, 0.42, 0.48)
     obj = new_object("Rail.kit", bm, (0.42, 0.29, 0.18))
     export(obj, "rail.glb")
 
