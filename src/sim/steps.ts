@@ -9,12 +9,12 @@ export const FOUNDATION_LIP = 0.09;
 /** How far the floor slab sits inside the wall line. */
 export const FLOOR_INSET = 0.14;
 
-const TREAD_WIDTH = 1.5;
+const TREAD_WIDTH = 2.05;
 const LOWER_RUN = 0.32;
 const NOSING = 0.02;
 const SLAB = 0.08;
-/** How far the upper tread runs onto the finished floor so the two surfaces meet. */
-const FLOOR_LAP = 0.12;
+/** How far the upper tread runs onto the finished floor, through the doorway. */
+const FLOOR_LAP = 0.55;
 
 /** Houses whose front door faces the lane to the north. The others face south. */
 const NORTH_DOOR = new Set(["maple-house", "willow-house", "moss-house", "orchard-house"]);
