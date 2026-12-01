@@ -14,6 +14,7 @@ import { insideClosedHouse } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
+import { seatFrontSteps } from "./front-steps";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 
@@ -160,6 +161,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  seatFrontSteps(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 

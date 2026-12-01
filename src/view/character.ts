@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
-import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
-import { insideClosedHouse, structureById } from "../sim/layout";
+import { FLOOR_FINISH, foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
+import { structureById } from "../sim/layout";
+import { frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
 import { buildFigure, type Figure } from "./figure/build";
@@ -49,16 +50,16 @@ const ARM_DOWN = 0.47;
 
 export function surfaceY(x: number, z: number, story = 0): number {
   const climb = stairVisual(x, z, story);
-  const raised = climb ?? story * STORY_HEIGHT;
   let ground = terrainHeight(x, z) + foundationAt(x, z);
-  if (story === 0 && climb === undefined) {
-    if (insideClosedHouse(x, z)) ground += 0.34;
-    else {
-      const cafe = structureById("cinder-green");
-      if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) ground += 0.2;
-    }
+  if (climb !== undefined) return ground + climb;
+  if (story === 0) {
+    const contact = frontContact(x, z);
+    if (contact !== undefined) return ground + contact;
+    const cafe = structureById("cinder-green");
+    if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) ground += 0.2;
+    return ground;
   }
-  return ground + raised;
+  return ground + story * STORY_HEIGHT + FLOOR_FINISH;
 }
 
 function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, look: Appearance): Figure {
@@ -132,6 +133,90 @@ function nameTag(label: string): THREE.Sprite {
 }
 
 const _place = new THREE.Vector3();
+const _sole = new THREE.Vector3();
+const _parentQ = new THREE.Quaternion();
+const _flat = new THREE.Quaternion();
+const _flatEuler = new THREE.Euler(0, 0, 0, "YXZ");
+
+/** Turn the foot so its sole is level, keeping the person's facing. */
+function levelFoot(foot: THREE.Bone, shin: THREE.Bone, yaw: number): void {
+  shin.updateMatrixWorld(true);
+  shin.getWorldQuaternion(_parentQ);
+  _flatEuler.set(0, yaw, 0);
+  _flat.setFromEuler(_flatEuler);
+  foot.quaternion.copy(_parentQ.invert()).multiply(_flat);
+  foot.rotation.setFromQuaternion(foot.quaternion, "XYZ");
+}
+
+/** World position of the sole directly under the ankle. */
+function soleAt(foot: THREE.Bone, ankleY: number, out: THREE.Vector3): THREE.Vector3 {
+  out.set(0, -ankleY, 0);
+  return foot.localToWorld(out);
+}
+
+/** Bend that puts the sole on `target`, searching the direction that lifts the foot. */
+function liftSole(shin: THREE.Bone, foot: THREE.Bone, ankleY: number, yaw: number, target: number): void {
+  const heightAt = (bend: number): number => {
+    shin.rotation.x = bend;
+    levelFoot(foot, shin, yaw);
+    shin.updateMatrixWorld(true);
+    return soleAt(foot, ankleY, _sole).y;
+  };
+  const start = shin.rotation.x;
+  const step = heightAt(start + 0.35) >= heightAt(start) ? 0.35 : -0.35;
+  let low = start;
+  let high = start;
+  for (let guard = 0; guard < 6 && heightAt(high) < target; guard += 1) {
+    low = high;
+    high += step;
+  }
+  if (heightAt(high) < target) return;
+  for (let guard = 0; guard < 10; guard += 1) {
+    const mid = (low + high) / 2;
+    if (heightAt(mid) < target) low = mid;
+    else high = mid;
+  }
+  shin.rotation.x = high;
+  levelFoot(foot, shin, yaw);
+}
+
+/**
+ * The supporting foot meets the tread under it. A foot that would pass through
+ * the next tread is lifted onto that tread. The swinging foot stays in the air.
+ */
+function plantFeet(rig: Rig, yaw: number, story: number): void {
+  const footL = rig.nodes.get("footL");
+  const footR = rig.nodes.get("footR");
+  const shinL = rig.nodes.get("shinL");
+  const shinR = rig.nodes.get("shinR");
+  if (!footL || !footR || !shinL || !shinR) return;
+  const feet = [footL as THREE.Bone, footR as THREE.Bone];
+  const shins = [shinL as THREE.Bone, shinR as THREE.Bone];
+  const ankleY = rig.figure.plan.marks.ankle[1];
+  rig.wrapper.updateMatrixWorld(true);
+
+  const grounded = feet.map((foot, index) => {
+    const at = soleAt(foot, ankleY, new THREE.Vector3());
+    return { foot, shin: shins[index], at };
+  });
+  const here = (x: number, z: number): boolean => onFrontTread(x, z) || stairVisual(x, z, story) !== undefined;
+  if (!here(rig.wrapper.position.x, rig.wrapper.position.z) && !grounded.some((item) => here(item.at.x, item.at.z))) return;
+
+  const stance = grounded[0].at.y <= grounded[1].at.y ? grounded[0] : grounded[1];
+  const swing = stance === grounded[0] ? grounded[1] : grounded[0];
+  levelFoot(stance.foot, stance.shin, yaw);
+  stance.shin.updateMatrixWorld(true);
+  const planted = soleAt(stance.foot, ankleY, _sole);
+  const ground = surfaceY(planted.x, planted.z, story);
+  const float = planted.y - ground;
+  if (Math.abs(float) > 0.004) rig.wrapper.position.y -= float;
+  rig.wrapper.updateMatrixWorld(true);
+
+  swing.shin.updateMatrixWorld(true);
+  const other = soleAt(swing.foot, ankleY, _sole);
+  const tread = surfaceY(other.x, other.z, story);
+  if (other.y < tread - 0.004) liftSole(swing.shin, swing.foot, ankleY, yaw, tread);
+}
 
 /**
  * Let the hair and hems swing. Call once a frame after the person has been
@@ -343,6 +428,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   const figure = rig.figure;
   const pose: Pose = sleeping ? "sleep" : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
   poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
+  if (pose === "walk") plantFeet(rig, agent.yaw, agent.story ?? 0);
   if (sitting) {
     // Lower the hips to the seat.
     const seat = bedSit ? 0.41 : 0.46;
