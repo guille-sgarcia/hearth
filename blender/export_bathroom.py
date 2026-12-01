@@ -123,30 +123,39 @@ def build_sink(bm):
 
 
 def build_shower(bm):
-    # A stall open toward -Y. The pan is a rim, so the floor inside stays the house floor.
-    cube(bm, (0, 0.02, 0.04), (0.86, 0.08, 0.08), 2)
-    cube(bm, (0, 0.4, 0.04), (0.86, 0.08, 0.08), 2)
-    cube(bm, (-0.4, 0.21, 0.04), (0.08, 0.46, 0.08), 2)
-    cube(bm, (0.4, 0.21, 0.04), (0.08, 0.46, 0.08), 2)
-    cube(bm, (-0.42, 0.2, 1.0), (0.03, 0.78, 1.9), 3)
-    cube(bm, (0.42, 0.2, 1.0), (0.03, 0.78, 1.9), 3)
-    cube(bm, (0, 0.58, 1.0), (0.84, 0.03, 1.9), 3)
-    cube(bm, (0, 0.2, 1.95), (0.9, 0.84, 0.04), 2)
-    cone(bm, (0.28, 0.42, 1.85), 0.02, 0.02, 0.28, 1, 8)
-    sphere(bm, (0.12, 0.42, 1.72), 0.06, (1, 1, 0.6), 1, 12, 8)
+    # Stall open toward -Y. A curb sits on the floor; glass starts on that curb.
+    cube(bm, (0, 0.40, 0.06), (0.96, 0.12, 0.12), 0)
+    cube(bm, (0, -0.40, 0.04), (0.96, 0.12, 0.08), 0)
+    cube(bm, (-0.44, 0.0, 0.06), (0.12, 0.70, 0.12), 0)
+    cube(bm, (0.44, 0.0, 0.06), (0.12, 0.70, 0.12), 0)
+    for x, y in ((-0.44, 0.40), (0.44, 0.40), (-0.44, -0.40), (0.44, -0.40)):
+        cube(bm, (x, y, 0.94), (0.05, 0.05, 1.88), 1)
+    cube(bm, (0, 0.40, 0.99), (0.78, 0.03, 1.74), 2)
+    cube(bm, (-0.44, 0.0, 0.97), (0.015, 0.70, 1.72), 3)
+    cube(bm, (0.44, 0.0, 0.97), (0.015, 0.70, 1.72), 3)
+    cube(bm, (-0.44, 0.0, 1.86), (0.04, 0.78, 0.035), 1)
+    cube(bm, (0.44, 0.0, 1.86), (0.04, 0.78, 0.035), 1)
+    cube(bm, (0, 0.40, 1.86), (0.88, 0.04, 0.035), 1)
+    cone(bm, (0.22, 0.34, 1.72), 0.018, 0.018, 0.22, 1, 8)
+    sphere(bm, (0.08, 0.32, 1.62), 0.055, (1.1, 0.7, 0.7), 1, 12, 8)
 
 
 def build_tub(bm):
-    # Hollow basin. The inner floor is a few centimetres up, and the rim is higher.
-    cube(bm, (0, 0, 0.06), (1.42, 0.58, 0.1), 0)
-    cube(bm, (0, 0.3, 0.28), (1.5, 0.06, 0.42), 0)
-    cube(bm, (0, -0.3, 0.28), (1.5, 0.06, 0.42), 0)
-    cube(bm, (0.72, 0, 0.28), (0.06, 0.56, 0.42), 0)
-    cube(bm, (-0.72, 0, 0.28), (0.06, 0.56, 0.42), 0)
-    cube(bm, (0, 0, 0.5), (1.58, 0.7, 0.06), 0)
-    sphere(bm, (0, 0, 0.16), 0.2, (3.2, 1.15, 0.2), 4, 16, 8)
-    cone(bm, (0.55, 0.12, 0.62), 0.02, 0.02, 0.16, 1, 8)
-    sphere(bm, (0.48, 0.12, 0.54), 0.035, (1, 1, 1), 1, 10, 8)
+    # Open basin. Walls rise from the floor and a lip forms the rim. No lid.
+    cube(bm, (0, 0, 0.07), (1.32, 0.48, 0.14), 0)
+    cube(bm, (0, 0.30, 0.26), (1.50, 0.08, 0.44), 0)
+    cube(bm, (0, -0.30, 0.26), (1.50, 0.08, 0.44), 0)
+    cube(bm, (0.72, 0, 0.26), (0.08, 0.52, 0.44), 0)
+    cube(bm, (-0.72, 0, 0.26), (0.08, 0.52, 0.44), 0)
+    cube(bm, (0, 0.34, 0.52), (1.66, 0.14, 0.08), 0)
+    cube(bm, (0, -0.34, 0.52), (1.66, 0.14, 0.08), 0)
+    cube(bm, (0.78, 0, 0.52), (0.14, 0.56, 0.08), 0)
+    cube(bm, (-0.78, 0, 0.52), (0.14, 0.56, 0.08), 0)
+    cube(bm, (0, 0, 0.20), (1.22, 0.40, 0.03), 4)
+    cone(bm, (0.58, 0.0, 0.64), 0.02, 0.02, 0.14, 1, 8)
+    sphere(bm, (0.50, 0.0, 0.56), 0.035, (1, 1, 1), 1, 10, 8)
+    sphere(bm, (0.62, 0.08, 0.56), 0.025, (1, 1, 1), 1, 8, 6)
+    sphere(bm, (0.62, -0.08, 0.56), 0.025, (1, 1, 1), 1, 8, 6)
 
 
 def export_obj(obj, filename):
@@ -169,8 +178,6 @@ def export_obj(obj, filename):
 def main():
     os.makedirs(OUT, exist_ok=True)
     pieces = (
-        ("Toilet.kit", build_toilet, ["BathPorcelain", "BathChrome"], "toilet.glb"),
-        ("Sink.kit", build_sink, ["BathPorcelain", "BathChrome"], "sink.glb"),
         ("Shower.kit", build_shower, ["BathPorcelain", "BathChrome", "BathTile", "BathGlass"], "shower.glb"),
         ("Tub.kit", build_tub, ["BathPorcelain", "BathChrome", "BathTile", "BathGlass", "BathWater"], "tub.glb"),
     )
