@@ -16,6 +16,7 @@ import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
+import { tuneMaterials } from "./graphics";
 
 export type View = {
   renderer: THREE.WebGLRenderer;
@@ -47,6 +48,8 @@ export type View = {
   markSpin: number;
   /** Tops of the thin floors and rugs the city already drew. */
   floorPads: THREE.Box3[];
+  /** Picture settings, once the graphics control is attached. */
+  graphics?: { syncSize: () => void; settings: { highQuality: boolean } };
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -368,6 +371,7 @@ export function updateView(view: View, world: World, dt: number): void {
     view.markSpin = spinActiveCrystal(view.mark, dt, view.markSpin);
   }
   paintStreetTools(view, world);
+  if (view.graphics?.settings.highQuality) tuneMaterials(view, true);
 
   for (const [id, chunk] of view.chunks) {
     chunk.visible = world.activeChunks.includes(id);
@@ -639,4 +643,5 @@ export function resizeView(view: View): void {
   view.camera.camera.updateProjectionMatrix();
   view.renderer.setSize(width, height);
   view.composer.setSize(width, height);
+  view.graphics?.syncSize();
 }

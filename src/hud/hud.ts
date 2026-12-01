@@ -5,6 +5,8 @@ import { relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
 import { createLookPanel } from "./look";
+import { createPicturePanel } from "./picture";
+import type { GraphicsSettings } from "../view/graphics";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
 
 export type Hud = {
@@ -20,6 +22,8 @@ export type Hud = {
   livePortrait: boolean;
   /** The look panel opened or closed. */
   onLookOpen: ((open: boolean) => void) | null;
+  /** Picture settings changed. */
+  onGraphics: ((settings: GraphicsSettings) => void) | null;
 };
 
 const NEED_LABELS = [
@@ -88,6 +92,7 @@ export function createHud(): Hud {
         <ul class="bonds"></ul>
         <div class="journal">
           <button type="button" data-act="look">Look</button>
+          <button type="button" data-act="picture">Picture</button>
           <button type="button" data-act="save">Save</button>
           <button type="button" data-act="load">Load</button>
         </div>
@@ -107,6 +112,7 @@ export function createHud(): Hud {
     onPace: null,
     onLook: null,
     onLookOpen: null,
+    onGraphics: null,
   };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
@@ -124,6 +130,11 @@ export function createHud(): Hud {
   look.onToggle = (open) => hud.onLookOpen?.(open);
   root.querySelector("[data-act=look]")?.addEventListener("click", () => look.toggle());
   if (new URLSearchParams(window.location.search).has("look")) window.setTimeout(() => look.toggle(true), 0);
+  const picture = createPicturePanel();
+  root.appendChild(picture.root);
+  picture.onChange = (settings) => hud.onGraphics?.(settings);
+  root.querySelector("[data-act=picture]")?.addEventListener("click", () => picture.toggle());
+  if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
