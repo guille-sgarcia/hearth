@@ -3323,6 +3323,81 @@ def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
     return root
 
 
+def ash_yard(parent) -> None:
+    """Lawn around the Ash foundation, and pavers from the sidewalk to the door.
+
+    The lawn stops at the foundation so it does not run under the floor.
+    Pavers sit on the ground, cover the existing step, and the stoop rests on
+    that walk up to the floor at the door.
+    """
+    lawn = material("AshLawn", "#5c8a3a", 0.96)
+    light = material("AshPath", "#c4baae", 0.72)
+    dark = material("AshPathDark", "#8a8176", 0.8)
+    # house_trim foundation: half a metre of stone past each wall, 0.09 m.
+    fx0, fx1 = 4.0 - 0.09, 16.0 + 0.09
+    fz0, fz1 = 3.0 - 0.09, 13.0 + 0.09
+    lot_x0, lot_x1 = 2.4, 17.6
+    lot_z0, lot_z1 = 2.15, 15.2
+    path_x0, path_x1 = 9.35, 10.65
+    meet = 0.02
+
+    def lawn_box(name, x0, x1, z0, z1):
+        if x1 - x0 < 0.08 or z1 - z0 < 0.08:
+            return
+        box_obj(
+            name,
+            (x0 + x1) * 0.5,
+            (z0 + z1) * 0.5,
+            x1 - x0,
+            z1 - z0,
+            0.03,
+            0.0,
+            lawn,
+            parent,
+            "ground",
+            hearth_structure="ash-house",
+        )
+
+    lawn_box("ash_lawn_front_w", lot_x0, path_x0, lot_z0, fz0 + meet)
+    lawn_box("ash_lawn_front_e", path_x1, lot_x1, lot_z0, fz0 + meet)
+    lawn_box("ash_lawn_west", lot_x0, fx0 + meet, fz0 + meet, fz1 - meet)
+    lawn_box("ash_lawn_east", fx1 - meet, lot_x1, fz0 + meet, fz1 - meet)
+    lawn_box("ash_lawn_back", lot_x0, lot_x1, fz1 - meet, lot_z1)
+
+    z = 2.04
+    index = 0
+    while z < 2.90 - 0.02:
+        depth = min(0.26, 2.90 - z)
+        box_obj(
+            f"ash_path_{index}",
+            10.0,
+            z + depth * 0.5,
+            path_x1 - path_x0,
+            max(0.08, depth - 0.02),
+            0.14,
+            0.0,
+            light if index % 2 == 0 else dark,
+            parent,
+            "ground",
+            hearth_structure="ash-house",
+        )
+        z += 0.28
+        index += 1
+    box_obj(
+        "ash_path_stoop",
+        10.0,
+        (2.86 + 3.18) * 0.5,
+        1.2,
+        3.18 - 2.86,
+        0.20,
+        0.14,
+        light,
+        parent,
+        "ground",
+        hearth_structure="ash-house",
+    )
+
+
 def plant_yard(spec, parent) -> None:
     if spec.get("kind") != "house" or spec.get("doorX") is None:
         return
@@ -3755,6 +3830,8 @@ def build_city() -> None:
                     hearth_structure=spec["id"],
                 )
             plant_yard(spec, parent)
+            if spec["id"] == "ash-house":
+                ash_yard(parent)
             empty(
                 f"{spec['id']}_light",
                 parent,
