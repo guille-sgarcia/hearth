@@ -13,6 +13,8 @@ const TREAD_WIDTH = 1.5;
 const LOWER_RUN = 0.32;
 const NOSING = 0.02;
 const SLAB = 0.08;
+/** How far the upper tread runs onto the finished floor so the two surfaces meet. */
+const FLOOR_LAP = 0.12;
 
 /** Houses whose front door faces the lane to the north. The others face south. */
 const NORTH_DOOR = new Set(["maple-house", "willow-house", "moss-house", "orchard-house"]);
@@ -63,7 +65,7 @@ export function frontFlights(): FrontFlight[] {
       flights.push({
         id: structure.id,
         ground: { minX, maxX, minZ: outer, maxZ: outer + LOWER_RUN, bottom: 0, top: FOUNDATION_TOP },
-        floor: { minX, maxX, minZ: edge, maxZ: outer + NOSING, bottom: FOUNDATION_TOP, top: HOUSE_FLOOR },
+        floor: { minX, maxX, minZ: edge - FLOOR_LAP, maxZ: outer + NOSING, bottom: FOUNDATION_TOP, top: HOUSE_FLOOR },
         slab,
       });
     } else {
@@ -72,7 +74,7 @@ export function frontFlights(): FrontFlight[] {
       flights.push({
         id: structure.id,
         ground: { minX, maxX, minZ: outer - LOWER_RUN, maxZ: outer, bottom: 0, top: FOUNDATION_TOP },
-        floor: { minX, maxX, minZ: outer - NOSING, maxZ: edge, bottom: FOUNDATION_TOP, top: HOUSE_FLOOR },
+        floor: { minX, maxX, minZ: outer - NOSING, maxZ: edge + FLOOR_LAP, bottom: FOUNDATION_TOP, top: HOUSE_FLOOR },
         slab,
       });
     }
