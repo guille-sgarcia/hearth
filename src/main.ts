@@ -122,11 +122,11 @@ async function bootGame(): Promise<void> {
       player.x = center.x + 16;
       player.z = 0.4;
       player.yaw = Math.PI;
-      view.lookAt = new THREE.Vector3(center.x, box.max.y - 0.35, box.min.z + 0.2);
-      view.camera.yaw = Math.PI + 0.58;
-      view.camera.pitch = 0.52;
-      view.camera.distance = 4.5;
-      view.camera.targetDistance = 4.5;
+      view.lookAt = new THREE.Vector3(center.x, box.max.y - 0.7, box.min.z + 0.4);
+      view.camera.yaw = Math.PI + 0.9;
+      view.camera.pitch = 0.2;
+      view.camera.distance = 3.6;
+      view.camera.targetDistance = 3.6;
     }
   }
   if (new URLSearchParams(location.search).has("kitchen")) {

@@ -252,7 +252,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 }
 
 /** Rail height of src/building/assets/balcony.glb. Deck top is local y = 0. */
-const BALCONY_RAIL = 0.92;
+const BALCONY_RAIL = 0.82;
 
 /**
  * A small balcony on the front of Ash House. The deck top sits on the second-story
