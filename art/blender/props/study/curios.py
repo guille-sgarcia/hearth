@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 import random
 
+from mathutils import Vector
+
 from kit import (
     arc_points,
     beam,
@@ -194,19 +196,20 @@ def build_microscope():
     tube(
         root,
         "arm",
-        ((0.0, 0.03, 0.03), (0.0, 0.045, 0.08), (0.0, 0.04, 0.16), (0.0, 0.01, 0.22), (0.0, -0.02, 0.26)),
+        ((0.0, 0.03, 0.03), (0.0, 0.045, 0.08), (0.0, 0.04, 0.16), (0.0, 0.01, 0.22), (0.0, -0.018, 0.28)),
         0.012,
         mat=brass(),
         segments=10,
     )
-    box(root, "stage", (0.08, 0.08, 0.008), loc=(0, -0.01, 0.12), mat=enamel(), bevel=0.0015)
-    cylinder(root, "aperture", 0.012, 0.006, loc=(0, -0.01, 0.124), mat=wood("dark"), segments=12)
-    cylinder(root, "eyepiece", 0.014, 0.07, loc=(0, -0.03, 0.30), mat=brass(), segments=12, rot=(0.4, 0, 0))
-    sphere(root, "ocular", 0.012, loc=(0, -0.05, 0.335), mat=wood("dark"), segments=12, rings=8)
+    # Stage back edge enters the arm. Mirror hangs on the underside of the stage.
+    box(root, "stage", (0.08, 0.08, 0.008), loc=(0, 0.02, 0.12), mat=enamel(), bevel=0.0015)
+    cylinder(root, "aperture", 0.012, 0.006, loc=(0, 0.02, 0.124), mat=wood("dark"), segments=12)
+    cylinder(root, "eyepiece", 0.014, 0.07, loc=(0, -0.008, 0.262), mat=brass(), segments=12, rot=(0.35, 0, 0))
+    sphere(root, "ocular", 0.012, loc=(0, -0.028, 0.295), mat=wood("dark"), segments=12, rings=8)
     cone(root, "nose", 0.016, 0.01, 0.03, loc=(0, -0.015, 0.20), mat=brass(), segments=12)
     for i, angle in enumerate((-0.5, 0.4, 1.2)):
         cylinder(root, f"objective_{i}", 0.005, 0.02, loc=(0.014 * math.sin(angle), -0.015 + 0.014 * math.cos(angle), 0.175), mat=brass(), segments=8)
-    cylinder(root, "mirror", 0.016, 0.004, loc=(0, -0.01, 0.07), mat=brass(), segments=12, rot=(0.6, 0, 0))
+    cylinder(root, "mirror", 0.016, 0.004, loc=(0, 0.01, 0.112), mat=brass(), segments=12, rot=(0.5, 0, 0))
     cylinder(root, "knob_l", 0.012, 0.01, loc=(-0.03, 0.03, 0.16), mat=wood("dark"), segments=10, rot=(0, math.pi / 2, 0))
     cylinder(root, "knob_r", 0.01, 0.01, loc=(0.03, 0.03, 0.15), mat=brass(), segments=10, rot=(0, math.pi / 2, 0))
     return finish_prop(root)
@@ -217,17 +220,25 @@ def build_telescope():
     walnut = wood("walnut")
     for index in range(3):
         angle = index * math.tau / 3
-        beam(
+        top = (math.cos(angle) * 0.04, math.sin(angle) * 0.04, 0.55)
+        foot = (math.cos(angle) * 0.28, math.sin(angle) * 0.28, 0.0)
+        beam(root, f"leg_{index}", top, foot, 0.02, 0.014, mat=walnut, bevel=0.002)
+        # Collar center sits on the leg, and the ring's axis follows the leg.
+        along = (0.55 - 0.38) / 0.55
+        radial = 0.04 + along * (0.28 - 0.04)
+        collar = torus(
             root,
-            f"leg_{index}",
-            (math.cos(angle) * 0.04, math.sin(angle) * 0.04, 0.55),
-            (math.cos(angle) * 0.28, math.sin(angle) * 0.28, 0.0),
-            0.02,
-            0.014,
-            mat=walnut,
-            bevel=0.002,
+            f"collar_{index}",
+            0.016,
+            0.0035,
+            loc=(math.cos(angle) * radial, math.sin(angle) * radial, 0.38),
+            mat=brass(),
+            major_seg=16,
+            minor_seg=6,
         )
-        torus(root, f"collar_{index}", 0.016, 0.003, loc=(math.cos(angle) * 0.1, math.sin(angle) * 0.1, 0.38), mat=brass(), major_seg=12, minor_seg=6)
+        leg_dir = Vector((foot[0] - top[0], foot[1] - top[1], foot[2] - top[2])).normalized()
+        collar.rotation_mode = "QUATERNION"
+        collar.rotation_quaternion = leg_dir.to_track_quat("Z", "Y")
     lathe(root, "head", ((0.03, 0.52), (0.04, 0.56), (0.028, 0.62)), mat=brass(), segments=16)
     tube_pivot = empty("tube", root, (0, 0, 0.64))
     tube_pivot.rotation_euler = (0.42, 0.2, 0)
@@ -249,7 +260,7 @@ def build_desk_radio():
     box(root, "needle", (0.002, 0.003, 0.016), loc=(0.004, -0.084, 0.204), mat=wood("mahogany"), rot=(0, 0, 0.4))
     for x in (-0.05, 0.05):
         cylinder(root, "knob", 0.012, 0.014, loc=(x, -0.08, 0.045), mat=brass(), segments=12, rot=(math.pi / 2, 0, 0))
-    tube(root, "handle", arc_points(0.04, -1.0, 1.0, 8, center=(0, 0, 0.25), plane="xz"), 0.004, mat=brass(), segments=6)
+    tube(root, "handle", arc_points(0.05, -1.9, 1.9, 12, center=(0, 0, 0.215), plane="xz"), 0.004, mat=brass(), segments=6)
     for x in (-0.07, 0.07):
         sphere(root, "foot", 0.01, loc=(x, 0, 0.008), mat=wood("dark"), segments=8, rings=6)
     return finish_prop(root)
@@ -339,6 +350,13 @@ def build_desk_fan():
         blade = sphere(head, f"blade_{i}", 0.045, loc=(0, -0.005, 0), mat=enamel(), scale=(0.28, 0.08, 1.0), segments=12, rings=8)
         blade.rotation_euler = (0.5, 0, i * math.tau / 3)
     cylinder(head, "hub", 0.012, 0.02, loc=(0, 0, 0), mat=brass(), segments=12, rot=(math.pi / 2, 0, 0))
+    # Spokes run from the motor ball out to each cage ring.
+    for i in range(4):
+        angle = i * math.tau / 4 + 0.3
+        for side, y in (("front", -0.02), ("back", 0.03)):
+            outer = (0.07 * math.cos(angle), y, 0.07 * math.sin(angle))
+            inner = (0.028 * math.cos(angle), y * 0.35, 0.028 * math.sin(angle))
+            tube(head, f"spoke_{side}_{i}", (inner, outer), 0.0022, mat=brass(), segments=5)
     return finish_prop(root)
 
 
@@ -350,14 +368,15 @@ def build_music_stand():
         beam(
             root,
             f"leg_{index}",
-            (0, 0, 0.55),
+            (0, 0, 0.82),
             (math.cos(angle) * 0.22, math.sin(angle) * 0.22, 0.0),
             0.014,
             0.01,
             mat=walnut,
             bevel=0.0015,
         )
-    cylinder(root, "pole", 0.01, 0.7, loc=(0, 0, 0.4), mat=brass(), segments=12)
+    # Pole runs from below the leg tops up into the desk.
+    cylinder(root, "pole", 0.012, 0.98, loc=(0, 0, 0.52), mat=brass(), segments=12)
     desk = empty("desk", root, (0, 0, 0.95))
     desk.rotation_euler = (0.35, 0, 0)
     box(desk, "plate", (0.42, 0.012, 0.28), mat=walnut, bevel=0.002)
@@ -392,8 +411,9 @@ def build_guitar():
     walnut = wood("walnut")
     spruce = wood("spruce")
     fretboard = wood("dark")
-    body = empty("body", root, (0, 0, 0.62))
-    body.rotation_euler = (-0.22, 0, 0.04)
+    # Lowered and leaned back so the body rests on the hip pad and the neck pad.
+    body = empty("body", root, (0, -0.11, 0.55))
+    body.rotation_euler = (-0.30, 0, 0.04)
     extrude_xz(body, "sides", _guitar_outline(), 0.048, mat=walnut, y0=-0.018, arch=0.0, bevel=0.0015, segments=1)
     extrude_xz(body, "top", _guitar_outline(), 0.006, mat=ceramic(), y0=-0.022, arch=0.008, bevel=0.0)
     cylinder(body, "sound_hole", 0.028, 0.006, loc=(0, -0.036, -0.02), mat=ink(), segments=20, rot=(math.pi / 2, 0, 0))
@@ -426,13 +446,13 @@ def build_guitar():
         tube(body, f"string_{i}", ((x, -0.04, -0.09), (x * 0.7, -0.03, 0.20), (x * 0.45, -0.03, 0.52)), 0.0016, mat=brass(), segments=5)
     # Stand stays in root space while the body leans back onto it.
     beam(root, "post", (0, 0.1, 0.05), (0, 0.16, 0.92), 0.02, 0.014, mat=walnut, bevel=0.002)
-    beam(root, "foot_l", (0, 0.08, 0.02), (-0.2, -0.18, 0.0), 0.018, 0.012, mat=walnut, bevel=0.002)
-    beam(root, "foot_r", (0, 0.08, 0.02), (0.2, -0.18, 0.0), 0.018, 0.012, mat=walnut, bevel=0.002)
-    beam(root, "foot_b", (0, 0.08, 0.02), (0, 0.32, 0.0), 0.018, 0.012, mat=walnut, bevel=0.002)
-    beam(root, "cradle_l", (0, 0.12, 0.4), (-0.11, -0.08, 0.5), 0.014, 0.01, mat=walnut, bevel=0.0015)
-    beam(root, "cradle_r", (0, 0.12, 0.4), (0.11, -0.08, 0.5), 0.014, 0.01, mat=walnut, bevel=0.0015)
-    box(root, "hip", (0.16, 0.025, 0.03), loc=(0, -0.02, 0.48), mat=leather("dark"), bevel=0.003)
-    beam(root, "yoke_l", (0, 0.16, 0.9), (-0.045, -0.02, 1.0), 0.012, 0.01, mat=walnut)
-    beam(root, "yoke_r", (0, 0.16, 0.9), (0.045, -0.02, 1.0), 0.012, 0.01, mat=walnut)
-    box(root, "neck_pad", (0.07, 0.02, 0.03), loc=(0, 0.0, 0.98), mat=leather("dark"), bevel=0.002)
+    beam(root, "foot_l", (0, 0.112, 0.16), (-0.2, -0.18, 0.0), 0.018, 0.012, mat=walnut, bevel=0.002)
+    beam(root, "foot_r", (0, 0.112, 0.16), (0.2, -0.18, 0.0), 0.018, 0.012, mat=walnut, bevel=0.002)
+    beam(root, "foot_b", (0, 0.112, 0.16), (0, 0.32, 0.0), 0.018, 0.012, mat=walnut, bevel=0.002)
+    beam(root, "cradle_l", (0, 0.12, 0.35), (-0.05, -0.11, 0.42), 0.014, 0.01, mat=walnut, bevel=0.0015)
+    beam(root, "cradle_r", (0, 0.12, 0.35), (0.05, -0.11, 0.42), 0.014, 0.01, mat=walnut, bevel=0.0015)
+    box(root, "hip", (0.28, 0.04, 0.05), loc=(0, -0.125, 0.40), mat=leather("dark"), bevel=0.003)
+    beam(root, "yoke_l", (0, 0.14, 0.88), (-0.02, 0.03, 1.00), 0.012, 0.01, mat=walnut)
+    beam(root, "yoke_r", (0, 0.14, 0.88), (0.02, 0.03, 1.00), 0.012, 0.01, mat=walnut)
+    box(root, "neck_pad", (0.08, 0.04, 0.06), loc=(0, 0.04, 1.04), mat=leather("dark"), bevel=0.002)
     return finish_prop(root)
