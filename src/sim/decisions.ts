@@ -51,6 +51,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   };
 
   for (const object of usable(world, agent, FOOD)) {
+    if (object.fixture === "bookcase") continue;
     const hunger = urge(agent.needs.hunger);
     let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45;
     if (agent.needs.hunger < 35) score += 25;

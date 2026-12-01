@@ -69,6 +69,11 @@ const COOK: readonly Key[] = [
   { u: 1, pitch: -0.22, onto: 1, pose: "chop", drop: 0 },
 ];
 
+const READ: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: 0.04, onto: 1, pose: "reach", drop: 0 },
+];
+
 const DISH: readonly Key[] = [
   { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
   { u: 0.55, pitch: 0.02, onto: 0.7, pose: "reach", drop: 0 },
@@ -86,6 +91,7 @@ const CLIPS: Record<ClipId, readonly Key[]> = {
   snack: SNACK,
   cook: COOK,
   dish: DISH,
+  read: READ,
 };
 
 export type ClipSample = {

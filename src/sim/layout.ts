@@ -347,7 +347,72 @@ export const WALLS: Wall[] = [
   ),
 ];
 
-export const PROP_TEMPLATES: PropTemplate[] = [
+/** How far a footprint must stay clear of a wall face. */
+const WALL_CLEAR = 0.16;
+
+/**
+ * Slide a footprint out of every wall of its house, toward the room.
+ * A piece authored on the wall line ends just inside, on the floor plan.
+ */
+export function seatFootprint(
+  x: number,
+  z: number,
+  sx: number,
+  sz: number,
+  structureId: string,
+): { x: number; z: number } {
+  let cx = x;
+  let cz = z;
+  const walls = WALLS.filter((wall) => wall.structureId === structureId && wall.surface !== "hedge");
+  for (let pass = 0; pass < 6; pass += 1) {
+    for (const wall of walls) {
+      const hx = (sx + wall.sx) / 2 + WALL_CLEAR;
+      const hz = (sz + wall.sz) / 2 + WALL_CLEAR;
+      const dx = cx - wall.x;
+      const dz = cz - wall.z;
+      const overlapX = hx - Math.abs(dx);
+      const overlapZ = hz - Math.abs(dz);
+      if (overlapX <= 0 || overlapZ <= 0) continue;
+      // Walls are thin in one axis. Push on that axis, into the room, never off the end.
+      if (wall.sx <= wall.sz) {
+        const buried = Math.abs(dx) <= wall.sx / 2 + 0.02;
+        const inward = buried
+          ? wall.facing === "e" ? -1 : wall.facing === "w" ? 1 : Math.sign(dx) || -1
+          : Math.sign(dx) || -1;
+        cx += inward * overlapX;
+      } else {
+        const buried = Math.abs(dz) <= wall.sz / 2 + 0.02;
+        const inward = buried
+          ? wall.facing === "n" ? -1 : wall.facing === "s" ? 1 : Math.sign(dz) || 1
+          : Math.sign(dz) || 1;
+        cz += inward * overlapZ;
+      }
+    }
+  }
+  return { x: cx, z: cz };
+}
+
+function seatProp(prop: PropTemplate): PropTemplate {
+  if (!prop.block) return prop;
+  const shell = STRUCTURES.find((item) => item.id === prop.chunkId);
+  if (!shell) return prop;
+  const onLot =
+    prop.x >= shell.minX - 0.05 &&
+    prop.x <= shell.maxX + 0.05 &&
+    prop.z >= shell.minZ - 0.05 &&
+    prop.z <= shell.maxZ + 0.05;
+  if (!onLot) return prop;
+  const next = seatFootprint(prop.x, prop.z, prop.block.sx, prop.block.sz, prop.chunkId);
+  const dx = next.x - prop.x;
+  const dz = next.z - prop.z;
+  if (Math.abs(dx) < 1e-4 && Math.abs(dz) < 1e-4) return prop;
+  return { ...prop, x: next.x, z: next.z, useX: prop.useX + dx, useZ: prop.useZ + dz };
+}
+
+/** Ash bookcase. Authored on the east wall; seating pulls it into the room. */
+export const BOOKCASE = { sx: 0.3, sz: 0.64 };
+
+export const PROP_TEMPLATES: PropTemplate[] = ([
   {
     id: "ash-fridge",
     kind: "fridge",
@@ -608,7 +673,20 @@ export const PROP_TEMPLATES: PropTemplate[] = [
     block: { sx: 0.7, sz: 0.55 },
     servings: 5,
   },
-];
+  {
+    id: "ash-bookcase",
+    kind: "cupboard",
+    chunkId: "ash-house",
+    label: "Bookcase",
+    x: 16,
+    z: 3.2,
+    yaw: 0,
+    useX: 15.2,
+    useZ: 3.2,
+    block: { sx: BOOKCASE.sx, sz: BOOKCASE.sz },
+    servings: null,
+  },
+] satisfies PropTemplate[]).map(seatProp);
 
 /** Trunks only. Canopies are visual. Kept off doorways and the lane. */
 export const TREES: { x: number; z: number; scale: number }[] = [
