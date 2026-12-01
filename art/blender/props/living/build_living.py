@@ -232,7 +232,8 @@ def build_seating(name: str, *, width, depth, seats, arm, cloth, wood_tone, leg_
             kit.put(cap, (sx * inset_x, sy * inset_y, 0.007))
             parts.extend((leg, cap))
         if leg_h > 0.15:
-            rail = kit.soft_box(f"{name}_rail{sx}", (0.035, depth * 0.48, 0.028), timber, bevel=0.006, segments=1)
+            # Span the leg centers so each end is buried in a leg.
+            rail = kit.soft_box(f"{name}_rail{sx}", (0.035, inset_y * 2 - 0.04, 0.028), timber, bevel=0.006, segments=1)
             kit.put(rail, (sx * inset_x, 0.0, leg_h * 0.38))
             parts.append(rail)
     return kit.unite(name, parts)
@@ -324,14 +325,14 @@ def build_coffee_table() -> bpy.types.Object:
     parts = []
     top = _oval("coffee_top", 0.64, 0.36, 0.04, timber, 0.008)
     kit.put(top, (0.0, 0.0, 0.44))
-    apron = _band("coffee_apron", 0.58, 0.31, 0.36, 0.42, timber, 0.9)
-    shelf = _oval("coffee_lower", 0.50, 0.26, 0.02, shelf_wood, 0.004)
+    apron = _band("coffee_apron", 0.66, 0.36, 0.36, 0.42, timber, 0.86)
+    shelf = _oval("coffee_lower", 0.62, 0.34, 0.02, shelf_wood, 0.004)
     kit.put(shelf, (0.0, 0.0, 0.16))
     parts.extend((top, apron, shelf))
     for sx in (-1.0, 1.0):
         for sy in (-1.0, 1.0):
-            leg = kit.cylinder(f"coffee_leg{sx}{sy}", 0.022, 0.40, timber, verts=12, radius_top=0.03)
-            kit.put(leg, (sx * 0.46, sy * 0.22, 0.20))
+            leg = kit.cylinder(f"coffee_leg{sx}{sy}", 0.022, 0.45, timber, verts=12, radius_top=0.03)
+            kit.put(leg, (sx * 0.46, sy * 0.22, 0.225))
             parts.append(leg)
     book = kit.soft_box("coffee_book", (0.22, 0.16, 0.02), cover, bevel=0.002, segments=1)
     pages = kit.soft_box("coffee_pages", (0.20, 0.148, 0.012), page, bevel=0.001, segments=1)
