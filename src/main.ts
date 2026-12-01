@@ -118,7 +118,7 @@ async function bootGame(): Promise<void> {
     view.camera.yaw = Math.PI;
     view.camera.distance = 8.4;
     view.camera.targetDistance = 8.4;
-    view.lookAt = new THREE.Vector3(10, 0.15, 2.55);
+    view.lookAt = new THREE.Vector3(10, 0.15, 2.05);
   }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
