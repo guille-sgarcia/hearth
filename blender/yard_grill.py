@@ -15,8 +15,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CITY = os.path.join(ROOT, "public", "models", "cinder-lane.glb")
 KIT = os.path.join(ROOT, "src", "building", "assets")
 
-# Front lawn of Ash House, south of the picket fence and clear of the gate.
-PLACE = (10.0, 0.0, 1.15)
+# Grass inside the south fence, west of the front path. The path is the
+# stone strip at x=10. The fence sits at z=2.3 and the wall face at z=2.89.
+PLACE = (7.15, 0.0, 2.62)
 
 ENAMEL = (0.12, 0.13, 0.14, 1)
 IRON = (0.22, 0.21, 0.20, 1)
