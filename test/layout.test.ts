@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cellBlocked, cellOf, findPath } from "../src/sim/grid";
-import { CHUNKS, PROP_TEMPLATES, insideClosedHouse, pointBlocked } from "../src/sim/layout";
+import { CHUNKS, PROP_TEMPLATES, WALLS, insideClosedHouse, pointBlocked } from "../src/sim/layout";
 import { nextActiveChunks } from "../src/sim/stream";
 import { createWorld } from "../src/sim/world";
 
@@ -33,6 +33,22 @@ describe("continuous neighborhood", () => {
     }
     expect(insideClosedHouse(10.4, 10.35)?.id).toBe("ash-house");
     expect(insideClosedHouse(25.6, 11.15)).toBeNull();
+  });
+
+  it("keeps every footprint inside the room and off the walls", () => {
+    const bookcase = PROP_TEMPLATES.find((prop) => prop.id === "ash-bookcase");
+    expect(bookcase).toBeTruthy();
+    for (const prop of PROP_TEMPLATES) {
+      if (!prop.block) continue;
+      for (const wall of WALLS) {
+        if (wall.structureId !== prop.chunkId || wall.surface === "hedge") continue;
+        const overlapX = (prop.block.sx + wall.sx) / 2 - Math.abs(prop.x - wall.x);
+        const overlapZ = (prop.block.sz + wall.sz) / 2 - Math.abs(prop.z - wall.z);
+        expect(overlapX > 0.001 && overlapZ > 0.001, prop.id).toBe(false);
+      }
+    }
+    expect(bookcase!.x).toBeLessThan(16);
+    expect(bookcase!.z).toBeGreaterThan(3.2);
   });
 
   it("streams chunks of one city instead of swapping lots", () => {
