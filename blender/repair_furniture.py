@@ -393,14 +393,24 @@ def build_sofa():
         return mark(bm, faces, 0)
 
     def round_front(bm, faces):
-        verts = {vert for face in faces for vert in face.verts}
-        front = min(vert.co.y for vert in verts)
-        edges = [edge for edge in bm.edges if all(abs(vert.co.y - front) < 0.03 for vert in edge.verts)]
+        owned = set(faces)
+        front = min(vert.co.y for face in faces for vert in face.verts)
+        edges = []
+        seen = set()
+        for face in faces:
+            for edge in face.edges:
+                if edge in seen:
+                    continue
+                seen.add(edge)
+                if not all(abs(vert.co.y - front) < 0.002 for vert in edge.verts):
+                    continue
+                if all(link in owned for link in edge.link_faces):
+                    edges.append(edge)
         if edges:
-            bmesh.ops.bevel(bm, geom=edges, offset=0.03, segments=3, affect="EDGES")
+            bmesh.ops.bevel(bm, geom=edges, offset=0.03, segments=4, affect="EDGES")
 
     def build(bm):
-        hem = 0.06
+        hem = 0.02
         seat_z = 0.28
         cube(bm, (0, 0, (hem + seat_z) * 0.5), (1.66, 0.82, seat_z - hem), 0)
         for x in (-0.78, 0.78):
@@ -409,7 +419,7 @@ def build_sofa():
         for x in (-0.36, 0.36):
             pad = cube(bm, (x, -0.08, 0.36), (0.68, 0.62, 0.16), 0)
             round_front(bm, pad)
-            cylinder(bm, (x - 0.22, -0.37, 0.30), (x + 0.22, -0.37, 0.30), 0.005, 1, 12)
+            cylinder(bm, (x - 0.22, -0.378, 0.295), (x + 0.22, -0.378, 0.295), 0.006, 1, 12)
         front = [(0.16, 0.32), (0.16, 0.70)]
         center_y, center_z, radius = 0.22, 0.76, 0.06
         for step in range(9):
