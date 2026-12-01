@@ -141,9 +141,8 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
   const half = 0.42;
   const centerX = Math.min(span.max.x - half, Math.max(span.min.x + half, (span.min.x + span.max.x) / 2));
   balcony.name = "Balcony.ash";
-  // The window trim stands proud of the wall box, so the slab and the brackets
-  // are set past that face until they are inside the siding.
-  balcony.position.set(centerX, deckY, span.min.z - 0.06);
+  // Local z = 0 sits inside the clapboard, and the floor runs further in from there.
+  balcony.position.set(centerX, deckY, span.min.z + 0.12);
   balcony.rotation.y = Math.PI;
   city.add(balcony);
   ash.attach(balcony);
