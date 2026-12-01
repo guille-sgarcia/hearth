@@ -128,7 +128,7 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
   }
   object.occupantId = agent.id;
   if (next.verb === "eat" && object.servings !== null) object.servings -= 1;
-  const remaining = next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10;
+  const remaining = next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "nap" ? 8 : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10;
   agent.action = { type: "use", objectId: object.id, verb: next.verb, remaining };
   agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
 }
@@ -158,11 +158,12 @@ export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds:
   agent.yaw = Math.atan2(nx, nz);
 }
 
-function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string): void {
+function finishUse(world: World, agent: Agent, verb: "sleep" | "nap" | "eat" | "work" | "sit", objectId: string): void {
   const object = world.objects.find((item) => item.id === objectId);
   releaseObject(world, agent);
   if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
   if (verb === "sleep") remember(world, agent, "Slept");
+  if (verb === "nap") remember(world, agent, "Napped");
   if (verb === "work") remember(world, agent, "Worked at the desk");
   if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
   agent.action = null;
@@ -232,11 +233,13 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const gain = simMinutes;
     if (action.verb === "eat") agent.needs.hunger = Math.min(100, agent.needs.hunger + 8.4 * gain);
     if (action.verb === "sleep") agent.needs.energy = Math.min(100, agent.needs.energy + 2.2 * gain);
+    if (action.verb === "nap") agent.needs.energy = Math.min(100, agent.needs.energy + 1.4 * gain);
     if (action.verb === "work") agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * gain);
     if (action.verb === "sit") agent.needs.social = Math.min(100, agent.needs.social + 1.3 * gain);
     action.remaining -= simMinutes;
     const full =
       (action.verb === "sleep" && agent.needs.energy >= 96) ||
+      (action.verb === "nap" && agent.needs.energy >= 96) ||
       (action.verb === "eat" && agent.needs.hunger >= 96);
     if (action.remaining <= 0 || full) finishUse(world, agent, action.verb, action.objectId);
     return;
