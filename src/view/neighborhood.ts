@@ -246,8 +246,45 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  await swapAshFrontDoor(doors);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+}
+
+/** Ash's street opening is 2.1 m wide, centered at x=10 on the south wall (z=3). The flat slab sat in the middle of that hole. */
+const ASH_DOOR = { x: 10, z: 3, hingeX: 9.04 };
+
+async function swapAshFrontDoor(doors: THREE.Object3D[]) {
+  const hinge = doors.find((door) => String(door.userData.hearth_structure ?? "") === "ash-house");
+  if (!hinge?.parent) return;
+  const response = await fetch("/src/building/assets/front-door.glb");
+  if (!response.ok) return;
+  const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+  const frame = parsed.scene.getObjectByName("FrontDoorFrame");
+  const leaf = parsed.scene.getObjectByName("FrontDoorLeaf");
+  if (!frame || !leaf) return;
+  parsed.scene.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const glass = child.name.includes("glass");
+    mesh.castShadow = !glass;
+    mesh.receiveShadow = true;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of list) {
+      material.side = THREE.DoubleSide;
+      if (glass && material instanceof THREE.MeshStandardMaterial) {
+        material.transparent = true;
+        material.depthWrite = false;
+      }
+    }
+  });
+  for (const child of hinge.children) child.visible = false;
+  frame.position.set(ASH_DOOR.x, 0, ASH_DOOR.z);
+  hinge.parent.add(frame);
+  hinge.userData.hearth_frame = frame;
+  hinge.position.set(ASH_DOOR.hingeX, 0, ASH_DOOR.z);
+  hinge.rotation.set(0, 0, 0);
+  hinge.add(leaf);
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -478,6 +515,8 @@ export function updateView(view: View, world: World, dt: number): void {
     const open = world.agents.some((agent) => Math.hypot(agent.x - _pos.x, agent.z - _pos.z) < 2.3);
     const hidden = Boolean(insideId && structure === insideId && _cam.z < _pos.z);
     door.visible = !hidden;
+    const frame = door.userData.hearth_frame as THREE.Object3D | undefined;
+    if (frame) frame.visible = door.visible;
     const target = open && door.visible ? -1.15 : 0;
     door.rotation.y += (target - door.rotation.y) * Math.min(1, dt * 7);
   }
