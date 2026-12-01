@@ -2727,6 +2727,11 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
     def trim_mesh(bm):
         frame = 0.07
         proud = 0.035
+        # The sill rail's top is the exterior ledge. The box sits on it.
+        ledge = sill - 0.015 + frame
+        box_d = 0.12
+        out = thick * 0.5 - 0.006 + box_d * 0.5
+        box_w = win_w - frame * 1.2
         for center in centers:
             x, z = world(center)
             px, pz = x + ox * proud, z + oz * proud
@@ -2738,7 +2743,8 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
                     _cube(bm, ex + ox * proud, ez + oz * proud, frame, thick + 0.06, win_h, sill)
                 _cube(bm, px, pz, 0.04, thick + 0.05, win_h * 0.82, sill + 0.08)
                 _cube(bm, px, pz, win_w * 0.78, thick + 0.05, 0.04, sill + win_h * 0.45)
-                _cube(bm, x + ox * 0.09, z + oz * 0.09, win_w + 0.2, 0.12, 0.05, sill - 0.01)
+                # Window box: on the exterior sill, back a few millimetres into the siding.
+                _cube(bm, x + ox * out, z + oz * out, box_w, box_d, 0.05, ledge)
             else:
                 _cube(bm, px, pz, thick + 0.06, win_w + 0.16, frame, sill + win_h - frame * 0.15)
                 _cube(bm, px, pz, thick + 0.06, win_w + 0.16, frame, sill - 0.015)
@@ -2747,7 +2753,7 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
                     _cube(bm, ex + ox * proud, ez + oz * proud, thick + 0.06, frame, win_h, sill)
                 _cube(bm, px, pz, thick + 0.05, 0.04, win_h * 0.82, sill + 0.08)
                 _cube(bm, px, pz, thick + 0.05, win_w * 0.78, 0.04, sill + win_h * 0.45)
-                _cube(bm, x + ox * 0.09, z + oz * 0.09, 0.12, win_w + 0.2, 0.05, sill - 0.01)
+                _cube(bm, x + ox * out, z + oz * out, box_d, box_w, 0.05, ledge)
 
     def glass_mesh(bm):
         for center in centers:
