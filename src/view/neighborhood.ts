@@ -16,6 +16,7 @@ import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
+import { dressYard } from "./yard-contact.ts";
 
 export type View = {
   renderer: THREE.WebGLRenderer;
@@ -162,6 +163,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
+  await dressYard(city, async (url) => (await loader.loadAsync(url)).scene);
 
   const solids: THREE.Object3D[] = [];
   const walls: THREE.Object3D[] = [];
