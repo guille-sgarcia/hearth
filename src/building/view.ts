@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { FLOOR_MODULE, KIT_DOOR, KIT_RETURN, KIT_ROOF, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
 import { pointInPolygon } from './geom.ts';
-import type { FloorFinish, FurnitureKind, HouseholdModel, InteriorFinish, Opening, PieceFinish, RoofSpan, StairRun, WallSegment } from './model.ts';
+import type { FloorFinish, FurnitureKind, HouseholdModel, InteriorFinish, Opening, PieceFinish, RoofColor, RoofSpan, StairRun, WallSegment } from './model.ts';
 import { deriveRooms, roomById, storiesOf } from './rooms.ts';
 import { STORY_HEIGHT } from './stories.ts';
 
@@ -184,13 +184,63 @@ function placeRoof(assets: BuildingAssets, roof: RoofSpan): THREE.Object3D {
   renamePrefix(object, hip ? 'Roof.hip' : shed ? 'Roof.shed' : 'Roof.kit', `Roof.${roof.id}`);
   object.position.set(roof.a.x, roof.eave, roof.a.z);
   object.rotation.y = Math.atan2(-dz, dx);
-  object.scale.set(length / KIT_ROOF.length, roof.rise / KIT_ROOF.rise, roof.depth / KIT_ROOF.depth);
+  const rise = roof.form === 'flat' ? Math.min(roof.rise, 0.22) : roof.rise;
+  object.scale.set(length / KIT_ROOF.length, rise / KIT_ROOF.rise, roof.depth / KIT_ROOF.depth);
   object.userData.hearth_build = 'roof';
   object.userData.hearth_story = roof.story ?? 0;
   if (roof.form === 'hip' && !assets.hip) object.add(hipEnds(roof, length));
   if (roof.dormer) object.add(ornament(assets.dormer, 'dormer', roof, length, '#efe6d8'));
   if (roof.chimney) object.add(ornament(assets.chimney, 'chimney', roof, length, '#6e5a52'));
+  dressRoof(object, roof, assets);
   return object;
+}
+
+const ROOF_MATERIAL: Record<RoofColor, string> = {
+  shingle: 'Shingle',
+  'shingle-dark': 'ShingleDark',
+  slate: 'Slate',
+  'slate-dark': 'SlateDark',
+  tile: 'Tile',
+  grout: 'Grout',
+};
+
+function materialNamed(root: THREE.Object3D, name: string): THREE.Material | undefined {
+  let found: THREE.Material | undefined;
+  root.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (found || !mesh.isMesh) return;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    found = list.find((entry) => entry.name === name);
+  });
+  return found;
+}
+
+function kitMaterial(assets: BuildingAssets, name: string): THREE.Material | undefined {
+  return materialNamed(assets.roof, name) ?? materialNamed(assets.shed, name) ?? materialNamed(assets.tile, name) ?? (assets.hip ? materialNamed(assets.hip, name) : undefined);
+}
+
+/** Paint the slope with one original kit material. The template keeps its own materials. */
+function paintSlope(slope: THREE.Object3D, source: THREE.Material) {
+  slope.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const clones = list.map(() => source.clone());
+    mesh.material = clones.length === 1 ? clones[0]! : clones;
+  });
+}
+
+function dressRoof(root: THREE.Object3D, roof: RoofSpan, assets: BuildingAssets) {
+  const shingle = root.getObjectByName(`Roof.${roof.id}.shingle`);
+  const slate = root.getObjectByName(`Roof.${roof.id}.slate`);
+  const useSlate = roof.covering === 'slate';
+  if (shingle) shingle.visible = !useSlate;
+  if (slate) slate.visible = useSlate;
+  const color = roof.color ?? (roof.covering === 'tile' ? 'tile' : undefined);
+  if (!color) return;
+  const source = kitMaterial(assets, ROOF_MATERIAL[color]);
+  const slope = useSlate ? slate : shingle;
+  if (source && slope) paintSlope(slope, source);
 }
 
 function hipEnds(roof: RoofSpan, length: number): THREE.Object3D {
@@ -342,7 +392,7 @@ function dropAlternatePieces(house: THREE.Object3D, model: HouseholdModel) {
   for (const name of drop) house.getObjectByName(name)?.removeFromParent();
 }
 
-function applySkins(root: THREE.Object3D, model: HouseholdModel) {
+function applySkins(root: THREE.Object3D, model: HouseholdModel, assets: BuildingAssets) {
   for (const wall of model.walls) {
     const skin = wall.exterior ?? 'clapboard';
     const clapboard = root.getObjectByName(`Wall.${wall.id}.clapboard`);
@@ -359,6 +409,7 @@ function applySkins(root: THREE.Object3D, model: HouseholdModel) {
     const slate = root.getObjectByName(`Roof.${roof.id}.slate`);
     if (shingle) shingle.visible = roof.covering !== 'slate';
     if (slate) slate.visible = roof.covering === 'slate';
+    dressRoof(root, roof, assets);
   }
 }
 
@@ -502,7 +553,7 @@ export function syncHouseholdView(
   group.add(placeYard(assets, model));
 
   applyUse(group, model);
-  applySkins(group, model);
+  applySkins(group, model, assets);
   return group;
 }
 

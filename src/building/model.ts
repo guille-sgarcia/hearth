@@ -73,9 +73,12 @@ export type InteriorFinish = 'plaster' | 'limewash' | 'paper' | 'board';
 /** Wood or cloth on a placed piece. */
 export type PieceFinish = 'oak' | 'walnut' | 'cloth' | 'paint';
 
-export type RoofCovering = 'shingle' | 'slate';
+export type RoofCovering = 'shingle' | 'slate' | 'tile';
 
-export type RoofForm = 'gable' | 'shed' | 'hip';
+/** A slope color taken from a kit material. Missing keeps the authored pair on that mesh. */
+export type RoofColor = 'shingle' | 'shingle-dark' | 'slate' | 'slate-dark' | 'tile' | 'grout';
+
+export type RoofForm = 'gable' | 'shed' | 'hip' | 'flat';
 
 /** Ground is 0. A positive story is above it. A negative story is below it. */
 export type StoryIndex = number;
@@ -92,6 +95,8 @@ export interface RoofSpan {
   rise: number;
   eave: number;
   covering: RoofCovering;
+  /** Original kit color on the slope. Tile uses the floor tile; grout is its darker pair. */
+  color?: RoofColor;
   /** A stack on the ridge. Used so the stone house does not copy the clapboard one. */
   chimney?: boolean;
   /** Missing means a gable. A shed has one slope. A hip brings the ends in. */

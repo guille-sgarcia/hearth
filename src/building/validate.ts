@@ -10,6 +10,7 @@ import {
   type FurniturePiece,
   type HouseholdModel,
   type Opening,
+  type RoofColor,
   type RoofCovering,
   type RoofSpan,
   type StairRun,
@@ -339,11 +340,17 @@ function roofIssues(roof: RoofSpan): BuildingIssue[] | undefined {
   const length = dist(roof.a, roof.b);
   if (length < 1.2 || length > 30) return [issue('roof-size', `${roof.id} span must sit between 1.2 and 30 m`)];
   if (!finite(roof.depth) || roof.depth < 2 || roof.depth > 16) return [issue('roof-size', `${roof.id} depth must sit between 2 and 16 m`)];
-  if (!finite(roof.rise) || roof.rise < 0.45 || roof.rise > 3.2) return [issue('roof-size', `${roof.id} rise must sit between 0.45 and 3.2 m`)];
+  const flat = roof.form === 'flat';
+  if (!finite(roof.rise) || (flat ? roof.rise < 0.08 || roof.rise > 0.4 : roof.rise < 0.45 || roof.rise > 3.2)) {
+    return [issue('roof-size', flat ? `${roof.id} flat rise must sit between 0.08 and 0.4 m` : `${roof.id} rise must sit between 0.45 and 3.2 m`)];
+  }
   if (!finite(roof.eave) || roof.eave < 0.8 || roof.eave > 14) return [issue('roof-size', `${roof.id} eave must sit between 0.8 and 14 m`)];
-  if (roof.covering !== 'shingle' && roof.covering !== 'slate') return [issue('roof-covering', `${roof.id} needs shingle or slate`)];
-  if (roof.form !== undefined && roof.form !== 'gable' && roof.form !== 'shed' && roof.form !== 'hip') {
-    return [issue('roof-covering', `${roof.id} is not a gable, a shed, or a hip`)];
+  if (roof.covering !== 'shingle' && roof.covering !== 'slate' && roof.covering !== 'tile') {
+    return [issue('roof-covering', `${roof.id} needs shingle, slate, or tile`)];
+  }
+  if (roof.color !== undefined && !ROOF_COLORS.has(roof.color)) return [issue('roof-covering', `${roof.id} color is not a kit material`)];
+  if (roof.form !== undefined && roof.form !== 'gable' && roof.form !== 'shed' && roof.form !== 'hip' && roof.form !== 'flat') {
+    return [issue('roof-covering', `${roof.id} is not a gable, a shed, a hip, or flat`)];
   }
   return undefined;
 }
@@ -365,13 +372,31 @@ export function tryRemoveRoof(model: HouseholdModel, roofId: string): BuildingRe
   return { ok: true, value: next };
 }
 
+const ROOF_COLORS = new Set<RoofColor>(['shingle', 'shingle-dark', 'slate', 'slate-dark', 'tile', 'grout']);
+
 export function trySetRoofCovering(model: HouseholdModel, roofId: string, covering: RoofCovering): BuildingResult<HouseholdModel> {
-  if (covering !== 'shingle' && covering !== 'slate') return fail('roof-covering', 'A roof is shingle or slate');
+  if (covering !== 'shingle' && covering !== 'slate' && covering !== 'tile') return fail('roof-covering', 'A roof is shingle, slate, or tile');
   if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
   const next = cloneModel(model);
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
   roof.covering = covering;
+  if (covering === 'tile' && !roof.color) roof.color = 'tile';
+  if (covering !== 'tile' && (roof.color === 'tile' || roof.color === 'grout')) delete roof.color;
+  return { ok: true, value: next };
+}
+
+export function trySetRoofColor(model: HouseholdModel, roofId: string, color: RoofColor | undefined): BuildingResult<HouseholdModel> {
+  if (color !== undefined && !ROOF_COLORS.has(color)) return fail('roof-covering', 'That color is not a kit material');
+  if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
+  const next = cloneModel(model);
+  const roof = next.roofs.find((item) => item.id === roofId);
+  if (!roof) return fail('not-found', `No roof ${roofId}`);
+  if (color === undefined) delete roof.color;
+  else roof.color = color;
+  if (color === 'tile' || color === 'grout') roof.covering = 'tile';
+  if (color === 'slate' || color === 'slate-dark') roof.covering = 'slate';
+  if (color === 'shingle' || color === 'shingle-dark') roof.covering = 'shingle';
   return { ok: true, value: next };
 }
 
@@ -412,14 +437,17 @@ export function trySetOpeningStyle(model: HouseholdModel, openingId: string, sty
 }
 
 export function trySetRoofForm(model: HouseholdModel, roofId: string, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
-  if (form !== undefined && form !== 'gable' && form !== 'shed' && form !== 'hip') {
-    return fail('roof-covering', 'A roof is a gable, a shed, or a hip');
+  if (form !== undefined && form !== 'gable' && form !== 'shed' && form !== 'hip' && form !== 'flat') {
+    return fail('roof-covering', 'A roof is a gable, a shed, a hip, or flat');
   }
   if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
   const next = cloneModel(model);
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
+  const wasFlat = roof.form === 'flat';
   roof.form = form;
+  if (form === 'flat') roof.rise = 0.16;
+  else if (wasFlat) roof.rise = 1.2;
   return { ok: true, value: next };
 }
 
