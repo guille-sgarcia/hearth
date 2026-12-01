@@ -540,7 +540,8 @@ def build_pendant():
     bulb = p.part("bulb")
     cylinder(brass, 0.055, 0.014, (0, 0, -0.007), segments=20)
     sphere(brass, 0.018, (0, 0, -0.02), u=12, v=8)
-    cylinder(cord, 0.0045, 0.46, (0, 0, -0.25), segments=8)
+    # Collar is the 1.8 cm brass cylinder at z=-0.52. The cord used to stop 3 cm above it.
+    cylinder(cord, 0.0045, 0.504, (0, 0, -0.272), segments=8)
     lathe(
         glass,
         [
@@ -556,6 +557,10 @@ def build_pendant():
     )
     cylinder(brass, 0.028, 0.018, (0, 0, -0.52), segments=14)
     sphere(bulb, 0.03, (0, 0, -0.66), u=16, v=12)
+    # Glass bottom was at z=-0.80. Lift the whole lamp so a floor placement stands the shade on z=0.
+    for part in p.parts:
+        for vert in part.bm.verts:
+            vert.co.z += 0.80
     return p
 
 
