@@ -3,7 +3,7 @@ import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
-import { BONE } from "./figure/body";
+import { BONE, HIP_REST_DROP } from "./figure/body";
 import { FACE_MOVES, buildFigure, lastBuild, type FaceMove, type Figure } from "./figure/build";
 
 /**
@@ -116,6 +116,8 @@ export function applyLook(rig: Rig, agent: Agent): void {
   const key = appearanceKey(agent.appearance, LOOK_KEYS);
   if (key === rig.lookKey) return;
   rig.lookKey = key;
+  // A change of clothes' colour only is repainted in place; anything else is built again.
+  if (rig.figure.recolor(agent.appearance)) return;
   rig.wrapper.remove(rig.figure.group);
   rig.figure.dispose();
   rig.figure = attachFigure(rig, agent.appearance);
@@ -147,6 +149,70 @@ function nameTag(label: string): THREE.Sprite {
 }
 
 const _place = new THREE.Vector3();
+const _v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const _m = [new THREE.Matrix4(), new THREE.Matrix4()];
+const _q = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+
+/** The rotation taking the rest frame (direction `a0`, with `n0` across it) onto (`a1`, `n1`). */
+function frameTurn(a0: THREE.Vector3, n0: THREE.Vector3, a1: THREE.Vector3, n1: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  const basis = (a: THREE.Vector3, n: THREE.Vector3, m: THREE.Matrix4) => {
+    const x = a.clone().normalize();
+    const y = n.clone().addScaledVector(x, -n.dot(x)).normalize();
+    m.makeBasis(x, y, x.clone().cross(y));
+  };
+  basis(a0, n0, _m[0]);
+  basis(a1, n1, _m[1]);
+  return out.setFromRotationMatrix(_m[1].multiply(_m[0].transpose()));
+}
+
+/**
+ * Put the left hand flat on the side of the hip at `contact` (rest body space): the elbow
+ * solved out to the side and a little back, the forearm turned so the palm faces the body,
+ * and the wrist bent only as far as the fingers pointing forward and down need.
+ * (The chest's own small turns in the idle are ignored: they move the hand by millimetres.)
+ */
+function handOnHip(figure: Figure, arm: THREE.Bone, fore: THREE.Bone, hand: THREE.Bone, contact: [number, number, number]): void {
+  const fingers = _v[0].set(0.16, -0.42, 0.89).normalize();
+  const palm = _v[1].set(-1, 0, 0.12).normalize();
+  // The wrist: back along the hand from where the palm's middle touches, and out by the hand's half-thickness.
+  const T = new THREE.Vector3(...contact).addScaledVector(fingers, -0.05).addScaledVector(palm, -0.014);
+  // The elbow out to the side, barely back, so the upper arm hangs well below level.
+  placeArm(figure, 1, arm, fore, hand, T, _v[2].set(1, -0.25, -0.12), fingers, palm);
+}
+
+/**
+ * Solve an arm (side 1 left, -1 right) so the wrist reaches `wrist` (rest body space, chest frame),
+ * the elbow bending toward `pole`; the hand then points its fingers along `fingers` with its palm's
+ * normal along `palm`. Directions are given for the left side and mirrored for the right.
+ */
+function placeArm(figure: Figure, side: 1 | -1, arm: THREE.Bone, fore: THREE.Bone, hand: THREE.Bone, wrist: THREE.Vector3, pole: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3): void {
+  const J = figure.plan.joints;
+  const left = side > 0;
+  const S = new THREE.Vector3(...J[left ? BONE.armL : BONE.armR]), E0 = new THREE.Vector3(...J[left ? BONE.foreL : BONE.foreR]), W0 = new THREE.Vector3(...J[left ? BONE.handL : BONE.handR]);
+  const flip = (v: THREE.Vector3) => (left ? v.clone() : new THREE.Vector3(-v.x, v.y, v.z));
+  const T = flip(wrist), F = flip(fingers).normalize(), Pm = flip(palm).normalize();
+  const upper = E0.distanceTo(S), lower = W0.distanceTo(E0);
+  const toT = T.clone().sub(S);
+  const d = Math.min(toT.length(), (upper + lower) * 0.995);
+  toT.normalize();
+  const along = (upper * upper - lower * lower + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, upper * upper - along * along));
+  const bend = flip(pole).normalize();
+  bend.addScaledVector(toT, -bend.dot(toT)).normalize();
+  const E = S.clone().addScaledVector(toT, along).addScaledVector(bend, h);
+  const W = S.clone().addScaledVector(toT, d);
+  // Rest frames: each segment's direction, with the palm's normal (in to the thigh) across it.
+  const restPalm = flip(new THREE.Vector3(-1, -0.17, 0.06));
+  const qArm = _q[0].setFromUnitVectors(E0.clone().sub(S).normalize(), E.clone().sub(S).normalize());
+  const qFore = frameTurn(W0.clone().sub(E0), restPalm, W.clone().sub(E), Pm, _q[1]);
+  const qHand = frameTurn(W0.clone().sub(E0), restPalm, F, Pm, _q[2]);
+  arm.quaternion.copy(qArm);
+  fore.quaternion.copy(qArm).invert().multiply(qFore);
+  hand.quaternion.copy(qFore).invert().multiply(qHand);
+}
+const _axis = new THREE.Vector3();
+const _twist = new THREE.Quaternion();
+const _euler = new THREE.Euler();
 
 /**
  * Let the hair and hems swing. Call once a frame after the person has been
@@ -223,6 +289,19 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   const footL = bone("footL"), footR = bone("footR");
   const spine = bone("spine"), chest = bone("chest"), neck = bone("neck"), head = bone("head");
   const handL = bone("handL"), handR = bone("handR");
+  const joints = figure.plan.joints;
+  /**
+   * Bend a forearm forward at the elbow by `bend` (negative is up in front), swing it in
+   * across the body by `inward`, and turn it about its own length by `turn` first: positive
+   * turns the palm down (pronation), negative up.
+   */
+  const forearm = (fore: THREE.Bone, side: 1 | -1, bend: number, inward: number, turn: number): void => {
+    const f = joints[side > 0 ? BONE.foreL : BONE.foreR], h = joints[side > 0 ? BONE.handL : BONE.handR];
+    _axis.set(h[0] - f[0], h[1] - f[1], h[2] - f[2]).normalize();
+    _twist.setFromAxisAngle(_axis, turn * side);
+    _euler.set(bend, -inward * side, 0, "YXZ");
+    fore.quaternion.setFromEuler(_euler).multiply(_twist);
+  };
 
   armL.rotation.z = -ARM_DOWN;
   armR.rotation.z = ARM_DOWN;
@@ -260,10 +339,15 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     legR.rotation.z = -0.05;
     shinL.rotation.x = 1.46;
     shinR.rotation.x = 1.46;
-    armL.rotation.x = -0.42;
-    armR.rotation.x = -0.42;
-    foreL.rotation.x = -0.62;
-    foreR.rotation.x = -0.62;
+    // The hands rest on the thighs, palms down, the elbows by the sides.
+    armL.rotation.z = -ARM_DOWN - 0.2;
+    armR.rotation.z = ARM_DOWN + 0.2;
+    armL.rotation.x = -0.3;
+    armR.rotation.x = -0.3;
+    forearm(foreL, 1, -0.9, 0.1, 1.1);
+    forearm(foreR, -1, -0.9, 0.1, 1.1);
+    handL.rotation.x = 0.12;
+    handR.rotation.x = 0.12;
     spine.rotation.x = 0.05;
     head.rotation.y = Math.sin(phase * 0.4) * 0.1;
   } else if (pose === "sleep") {
@@ -280,22 +364,35 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     legR.rotation.z = -0.03;
     hips.rotation.z = 0.03;
     spine.rotation.z = -0.03;
-    armL.rotation.x = -0.18;
-    foreL.rotation.x = -0.5;
-    armR.rotation.x = -0.52 + beat * 0.2;
-    armR.rotation.z = ARM_DOWN - 0.3;
-    foreR.rotation.x = -1.15 - beat * 0.25;
-    handR.rotation.x = -0.25 + beat * 0.2;
+    armL.rotation.x = -0.06;
+    forearm(foreL, 1, -0.35, 0.1, 0.3);
+    // The gesturing arm: the elbow by the hip, the forearm forward at the waist, the palm turned up and in.
+    // The gesturing arm opens out toward the listener: the elbow clear of the side and a little
+    // back, the hand forward and out at the waist, palm up and open.
+    {
+      const S = joints[BONE.armR];
+      const m = figure.plan.marks;
+      const wrist = new THREE.Vector3(Math.abs(S[0]) + 0.1, m.waistY - 0.03 + beat * 0.03, S[2] + 0.22 + beat * 0.02);
+      placeArm(figure, -1, armR, foreR, handR, wrist, _v[3].set(0.55, -0.55, -0.6), _v[0].set(0.45, 0.05, 0.9), _v[1].set(-0.25, 0.95, 0.1));
+    }
     head.rotation.y = Math.sin(phase * 0.45) * 0.18;
     head.rotation.x = Math.sin(phase * 0.9) * 0.04;
   } else if (pose === "work") {
     const tap = Math.sin(phase * 1.5);
-    armL.rotation.x = -0.62;
-    armR.rotation.x = -0.72 + tap * 0.08;
-    foreL.rotation.x = -0.82;
-    foreR.rotation.x = -0.86 - tap * 0.1;
-    spine.rotation.x = 0.08;
-    neck.rotation.x = 0.14;
+    // Busy at a counter: leaning in a little, looking down at the hands, which work just in
+    // front of the belly at its own height, the elbows bent near square and kept by the sides.
+    spine.rotation.x = 0.07;
+    chest.rotation.x = 0.04;
+    neck.rotation.x = 0.12;
+    head.rotation.x = 0.16;
+    const S = joints[BONE.armL], E = joints[BONE.foreL], W = joints[BONE.handL];
+    const upper = Math.hypot(E[0] - S[0], E[1] - S[1], E[2] - S[2]), lower = Math.hypot(W[0] - E[0], W[1] - E[1], W[2] - E[2]);
+    // The elbow under the shoulder, the forearm forward and sloping down, the hands at the belt.
+    const y = S[1] - upper - 0.075;
+    const z = S[2] + 0.04 + lower * 0.7;
+    const fingers = _v[0].set(-0.3, 0.1, 0.95), palm = _v[1].set(-0.75, -0.62, 0.05);
+    placeArm(figure, 1, armL, foreL, handL, _v[2].set(0.155, y, z), _v[3].set(0.35, -0.5, -0.8), fingers, palm);
+    placeArm(figure, -1, armR, foreR, handR, new THREE.Vector3(0.145, y + 0.01 + tap * 0.012, z + 0.01), _v[3].set(0.35, -0.5, -0.8), fingers, palm);
   } else {
     // Standing: weight on one leg, a slow sway, the head a little off level.
     const sway = Math.sin(phase * 0.5);
@@ -314,21 +411,21 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     head.rotation.z = 0.04;
     neck.rotation.x = -0.02;
     if (manner === 1) {
-      // A hand on the hip, elbow out.
-      armL.rotation.z = -ARM_DOWN + 0.5;
-      armL.rotation.x = 0.12;
-      foreL.rotation.z = -1.45;
-      handL.rotation.z = -0.35;
+      // A hand on the hip: the palm on the side of the hip over the cloth, the fingers
+      // forward and down, the elbow out to the side and a little back.
+      const m = figure.plan.marks;
+      const y = m.waistY - HIP_REST_DROP;
+      const side = (m.hipReach ?? m.waistHalf + (m.hipHalf - m.waistHalf) * 0.45 + 0.012) + 0.002;
+      handOnHip(figure, armL, foreL, handL, [side, y, -0.005]);
       head.rotation.z = -0.07;
       head.rotation.y += 0.12;
     } else if (manner === 2) {
       // One hand lifted, palm open, mid-remark.
-      armR.rotation.x = -0.3;
-      armR.rotation.z = ARM_DOWN - 0.2;
+      armR.rotation.x = -0.25;
+      armR.rotation.z = ARM_DOWN + 0.05;
       foreR.rotation.x = -1.45;
-      foreR.rotation.z = -0.3;
       handR.rotation.x = -0.3;
-      handR.rotation.y = 0.5;
+      handR.rotation.y = -0.6;
       head.rotation.z = -0.09;
       chest.rotation.y = -0.08;
     } else if (manner === 3) {

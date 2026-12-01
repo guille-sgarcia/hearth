@@ -459,6 +459,82 @@ export function meshField(f: Field): Surface {
   return { positions, normals, indices: new Uint32Array(idx) };
 }
 
+/**
+ * Sharpen the cut edges of a surface meshed from `final` = smax(`shell`, `cut`).
+ * Surface nets round a cut to the grid, so a neckline or hem comes out ragged at the
+ * cell's scale. Vertices near the cut are moved onto it, and those on both the cut
+ * and the shell onto their crease, by alternating Newton steps; normals are then
+ * taken from the shell on the outside and from the cut on the edge's face.
+ */
+export function crispEdges(surface: Surface, shell: Field, cut: (x: number, y: number, z: number) => number, final: Field): Surface {
+  const { positions, normals } = surface;
+  const cell = final.cell;
+  const h = cell * 0.25;
+  const near = cell * 1.6;
+  const grad = (fn: (x: number, y: number, z: number) => number, x: number, y: number, z: number, out: number[]): void => {
+    out[0] = (fn(x + h, y, z) - fn(x - h, y, z)) / (2 * h);
+    out[1] = (fn(x, y + h, z) - fn(x, y - h, z)) / (2 * h);
+    out[2] = (fn(x, y, z + h) - fn(x, y, z - h)) / (2 * h);
+  };
+  const shellAt = (x: number, y: number, z: number): number => sample(shell, x, y, z);
+  const g = [0, 0, 0];
+  const out = new Float32Array(positions);
+  const nor = new Float32Array(normals);
+  for (let n = 0; n < positions.length; n += 3) {
+    let x = positions[n], y = positions[n + 1], z = positions[n + 2];
+    const c0 = cut(x, y, z);
+    if (c0 < -near || c0 > near) continue;
+    // Not where something was added over the cut (a hood, a collar): that surface is not the cut's.
+    if (Math.abs(sample(final, x, y, z) - Math.max(shellAt(x, y, z), c0)) > cell * 0.5) continue;
+    {
+      // Only a real edge: past it the cut is open. (A cut made as a union of pieces is
+      // zero along the seams between them too, with cloth on both sides.)
+      grad(cut, x, y, z, g);
+      const l = Math.hypot(g[0], g[1], g[2]);
+      // (Measured a cell past the cut's own zero, not past the vertex: a vertex up to a cell and
+      // a half inside the cut would otherwise land on the zero and read as no edge at all.)
+      const past = cell - c0 / l;
+      if (l < 1e-6 || cut(x + (g[0] / l) * past, y + (g[1] / l) * past, z + (g[2] / l) * past) < cell * 0.3) continue;
+    }
+    const ox = x, oy = y, oz = z;
+    let onShell = false;
+    for (let it = 0; it < 4; it++) {
+      const c = cut(x, y, z);
+      grad(cut, x, y, z, g);
+      let l2 = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+      if (l2 > 1e-8) {
+        x -= (c * g[0]) / l2;
+        y -= (c * g[1]) / l2;
+        z -= (c * g[2]) / l2;
+      }
+      const s = shellAt(x, y, z);
+      if (s > -near * 0.5 && s < near) {
+        onShell = true;
+        grad(shellAt, x, y, z, g);
+        l2 = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+        if (l2 > 1e-8) {
+          x -= (s * g[0]) / l2;
+          y -= (s * g[1]) / l2;
+          z -= (s * g[2]) / l2;
+        }
+      }
+    }
+    // A step that runs off (a corner of the cut, a thin piece) leaves the vertex where it was.
+    if (!Number.isFinite(x + y + z) || Math.hypot(x - ox, y - oy, z - oz) > cell * 1.5) continue;
+    out[n] = x;
+    out[n + 1] = y;
+    out[n + 2] = z;
+    // The outer face keeps the shell's normal right up to the edge; the edge's own face takes the cut's.
+    const s = shellAt(x, y, z), c = cut(x, y, z);
+    grad(onShell && s > -cell * 0.3 && c < -cell * 0.05 ? shellAt : (fx, fy, fz) => sample(final, fx, fy, fz), x, y, z, g);
+    const l = Math.hypot(g[0], g[1], g[2]) || 1;
+    nor[n] = g[0] / l;
+    nor[n + 1] = g[1] / l;
+    nor[n + 2] = g[2] / l;
+  }
+  return { positions: out, normals: nor, indices: surface.indices };
+}
+
 /** Drop triangles whose corners all fail `keep`, then drop the orphaned vertices. */
 export function trimSurface(surface: Surface, keep: (x: number, y: number, z: number) => boolean): Surface {
   const { positions, normals, indices } = surface;

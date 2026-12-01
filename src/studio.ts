@@ -7,7 +7,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
 import { REST_JAW, poseFigure, seatFigure, swingFigure, type Pose } from "./view/character";
 import { buildFigure, lastBuild } from "./view/figure/build";
-import { loadHumanAsset } from "./view/figure/human";
+import { HOUSE_FACE, loadHumanAsset } from "./view/figure/human";
+import { HOUSE_STYLE } from "./view/figure/person";
 
 const query = new URLSearchParams(window.location.search);
 const shot = query.get("shot") ?? "body";
@@ -57,17 +58,18 @@ const next = () => {
   return seed / 4294967296;
 };
 const hairPick = query.get("hair");
+// Each look has its own face (the face sliders), so no two faces in the studio are alike.
 const looks: Appearance[] = [
-  makeAppearance({ eye: "#5d7a3c", hair: "long", hairColor: "#b5522a", topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#e8e4dc", belt: "pink", necklace: "pendant", freckles: 0.8 }),
-  makeAppearance({ eye: "#4f7fae", hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3, lips: 0.3, mouthWidth: 0.37, earrings: "hoops", print: "heart", topAccent: "#c9416b" }),
-  makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0", necklace: "pearls", earrings: "studs" }),
-  makeAppearance({ eye: "#4a2c17", skin: "#6f432b", weight: 0.3, hair: "curls", hairColor: "#17120f", topStyle: "sweater", top: "#e86a9a", bottomStyle: "skirt", bottom: "#b0623a", shoeStyle: "flats", shoes: "#1f1d22", necklace: "chain", earrings: "hoops" }),
-  makeAppearance({ frame: "masculine", skin: "#cf9468", hair: "crop", topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", bottomStyle: "trousers", bottom: "#3a3a40", shoeStyle: "sneakers", shoes: "#c8202c", belt: "brown", lipTint: 0.05, liner: 0.05, blush: 0.05 }),
-  makeAppearance({ frame: "masculine", skin: "#94603c", hair: "sidepart", hairColor: "#17120f", topStyle: "hoodie", top: "#3f8a5c", bottomStyle: "shorts", bottom: "#8a7a66", shoeStyle: "boots", shoes: "#5a3a22", weight: 0.7, muscle: 0.7 }),
-  makeAppearance({ hair: "pony", topStyle: "dress", top: "#2c3e6b", topAccent: "#f0c94a", shoeStyle: "heels", shoes: "#1f1d22", skin: "#b57a4f" }),
-  makeAppearance({ frame: "masculine", hair: "buzz", topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "jeans", shoeStyle: "boots", shoes: "#3a2619" }),
-  makeAppearance({ hair: "tie", hairColor: "#8a5a2e", topStyle: "tank", top: "#f0c94a", bottomStyle: "leggings", bottom: "#1f1d22", shoeStyle: "sneakers", shoes: "#e86a9a", muscle: 0.8 }),
-  makeAppearance({ hair: "waves", hairColor: "#5a3a22", topStyle: "tee", top: "#7a5a9a", bottomStyle: "shorts", bottom: "#d9cdb8", shoeStyle: "barefoot" }),
+  makeAppearance({ eye: "#5d7a3c", hair: "long", hairColor: "#b5522a", topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#e8e4dc", belt: "pink", necklace: "pendant", freckles: 0.8, eyeSize: 0.75, noseSize: 0.3, lips: 0.55, jaw: 0.3, chin: 0.4, cheeks: 0.55, eyeTilt: 0.6, browArch: 0.7, lipColor: "#d98a7e", lipTint: 0.5, eyeSpacing: 0.55, noseWidth: 0.4, mouthWidth: 0.5 }),
+  makeAppearance({ eye: "#4f7fae", hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3, lips: 0.35, mouthWidth: 0.3, earrings: "hoops", print: "heart", topAccent: "#c9416b", eyeSize: 0.6, eyeSpacing: 0.35, noseSize: 0.2, noseWidth: 0.3, jaw: 0.25, cheeks: 0.7, headSize: 0.4, eyeTilt: 0.8, browArch: 0.35, lipColor: "#c9425a", lipTint: 0.75, chin: 0.55 }),
+  makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0", necklace: "pearls", earrings: "studs", eyeSize: 0.5, lips: 0.85, noseSize: 0.5, noseWidth: 0.6, cheeks: 0.3, chin: 0.2, jaw: 0.7, browArch: 0.85, smile: 0.7, mouthWidth: 0.7, eyeTilt: 0.35, lipColor: "#e06a8c", lipTint: 0.6 }),
+  makeAppearance({ eye: "#4a2c17", skin: "#6f432b", weight: 0.3, hair: "curls", hairColor: "#17120f", topStyle: "sweater", top: "#e86a9a", bottomStyle: "skirt", bottom: "#b0623a", shoeStyle: "flats", shoes: "#1f1d22", necklace: "chain", earrings: "hoops", eyeSize: 0.55, noseWidth: 0.85, noseSize: 0.55, lips: 0.95, mouthWidth: 0.75, jaw: 0.55, cheeks: 0.8, eyeSpacing: 0.7, eyeTilt: 0.45, browArch: 0.25, lipColor: "#8a3d52", lipTint: 0.45, chin: 0.5 }),
+  makeAppearance({ frame: "masculine", skin: "#cf9468", hair: "crop", topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", bottomStyle: "trousers", bottom: "#3a3a40", shoeStyle: "sneakers", shoes: "#c8202c", belt: "brown", lipTint: 0.05, liner: 0.05, blush: 0.05, jaw: 0.7, chin: 0.75, noseSize: 0.6, noseWidth: 0.45, browWeight: 0.75, eyeSize: 0.35, lips: 0.4, cheeks: 0.2, eyeTilt: 0.35, browArch: 0.3 }),
+  makeAppearance({ frame: "masculine", skin: "#94603c", hair: "sidepart", hairColor: "#17120f", topStyle: "hoodie", top: "#3f8a5c", bottomStyle: "shorts", bottom: "#8a7a66", shoeStyle: "boots", shoes: "#5a3a22", weight: 0.7, muscle: 0.7, jaw: 0.45, noseWidth: 0.9, noseSize: 0.3, lips: 0.85, eyeSize: 0.65, chin: 0.25, cheeks: 0.75, mouthWidth: 0.8, browArch: 0.65, eyeTilt: 0.7, browWeight: 0.45, headSize: 0.45 }),
+  makeAppearance({ hair: "pony", topStyle: "dress", top: "#2c3e6b", topAccent: "#f0c94a", shoeStyle: "heels", shoes: "#1f1d22", skin: "#b57a4f", eyeSize: 0.7, eyeTilt: 0.9, noseSize: 0.4, noseWidth: 0.5, lips: 0.6, jaw: 0.4, chin: 0.7, cheeks: 0.9, eyeSpacing: 0.25, browArch: 0.6, lipColor: "#b8615c", lipTint: 0.55, mouthWidth: 0.45 }),
+  makeAppearance({ frame: "masculine", hair: "buzz", topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "jeans", shoeStyle: "boots", shoes: "#3a2619", jaw: 0.3, chin: 0.85, noseSize: 0.9, noseWidth: 0.25, eyeSpacing: 0.3, eyeSize: 0.3, lips: 0.2, ears: 0.65, headSize: 0.6, cheeks: 0.55, eyeTilt: 0.15, browWeight: 0.9, mouthWidth: 0.3 }),
+  makeAppearance({ hair: "tie", hairColor: "#8a5a2e", topStyle: "tank", top: "#f0c94a", bottomStyle: "leggings", bottom: "#1f1d22", shoeStyle: "sneakers", shoes: "#e86a9a", muscle: 0.8, eyeSize: 0.4, cheeks: 0.45, noseWidth: 0.35, noseSize: 0.75, lips: 0.3, mouthWidth: 0.55, smile: 0.7, jaw: 0.85, eyeTilt: 0.2, lipColor: "#a8323a", lipTint: 0.35, chin: 0.55 }),
+  makeAppearance({ hair: "waves", hairColor: "#5a3a22", topStyle: "tee", top: "#7a5a9a", bottomStyle: "shorts", bottom: "#d9cdb8", shoeStyle: "barefoot", eyeSize: 0.9, noseSize: 0.1, lips: 0.7, jaw: 0.1, eyeSpacing: 0.55, chin: 0.25, cheeks: 0.35, browArch: 0.8, lipColor: "#c9425a", lipTint: 0.3, noseWidth: 0.2, mouthWidth: 0.4 }),
   randomAppearance(next),
   randomAppearance(next),
 ];
@@ -86,6 +88,19 @@ for (const pair of (query.get("set") ?? "").split(",").filter(Boolean)) {
 if (vary) {
   const [key, lo, hi] = vary.split(":");
   chosen.forEach((look, i) => ((look as Record<string, unknown>)[key] = Number(lo) + ((Number(hi) - Number(lo)) * i) / Math.max(1, chosen.length - 1)));
+}
+
+// For tuning the house face: ?house=feminine.nose-volume-decr:0.3,masculine.chin-bones-incr:0.2 sets
+// HOUSE_FACE entries (0 removes one), and ?style=head:1.2,eyes:1.3 sets HOUSE_STYLE.
+for (const pair of (query.get("house") ?? "").split(",").filter(Boolean)) {
+  const [key, value] = pair.split(":");
+  const [frame, name] = key.split(".") as ["feminine" | "masculine", string];
+  if (Number(value)) HOUSE_FACE[frame][name] = Number(value);
+  else delete HOUSE_FACE[frame][name];
+}
+for (const pair of (query.get("style") ?? "").split(",").filter(Boolean)) {
+  const [key, value] = pair.split(":");
+  (HOUSE_STYLE as Record<string, number>)[key] = Number(value);
 }
 
 // The head bone sits at the jaw, a little below the middle of the face: aim the head shots up from it.
@@ -108,12 +123,13 @@ chosen.forEach((look, i) => {
   // Turn hems with the legs under them, as the game does every frame.
   figure.settle();
   const expr = (query.get("expr") ?? "rest").split(",");
-  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 1 : REST_JAW);
+  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 0.75 : REST_JAW);
   figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
   figure.express("frown", expr.includes("frown") ? 1 : 0);
   figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
   figure.express("browDown", expr.includes("angry") ? 1 : 0);
-  figure.express("pucker", expr.includes("pucker") || expr.includes("oh") ? 0.8 : 0);
+  // (An open "oh" rounds the lips only as far as talking does; a full pucker on an open jaw pinches.)
+  figure.express("pucker", expr.includes("pucker") ? 0.8 : expr.includes("oh") ? 0.45 : 0);
   // ?blink shuts the lids, as a blink does at its middle.
   if (query.has("blink")) figure.blink(Number(query.get("blink") || 1));
   // ?hide=body,hair,... hides meshes by name (face = the head's skin); ?debug=normals|flat shows
@@ -154,7 +170,9 @@ if (shot === "face") {
   camera.position.set(0.12, 1.42, 0.75);
   camera.lookAt(0, 1.36, 0);
 } else if (shot === "feet") {
-  camera.position.set(0.5, 0.42, 1.25);
+  // (?zoom=2 comes twice as close.)
+  const zoom = Number(query.get("zoom") ?? 1) || 1;
+  camera.position.set(0.5 / zoom, 0.08 + 0.34 / zoom, 1.25 / zoom);
   camera.lookAt(0, 0.08, 0);
 } else if (shot === "bust") {
   camera.position.set(0.35, 1.5, 1.9);
@@ -201,6 +219,18 @@ if ((shot === "close" || shot === "three" || shot === "side3" || shot === "back3
   look.y += Number(query.get("dy") ?? 0);
   camera.position.copy(look).addScaledVector(dir.normalize(), (shot === "back3" ? 1.1 : 0.5) / zoom);
   camera.lookAt(look);
+}
+if (shot === "hand" && chosen.length === 1) {
+  // ?shot=hand: the left hand (?side=r the right), close, from in front and to its side (?az= turns round it).
+  const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  first.group.updateMatrixWorld(true);
+  // (?bone=13 looks at the left foot instead, ?bone=12 the knee.)
+  const at = first.bones[Number(query.get("bone") ?? (query.get("side") === "r" ? 10 : 7))].getWorldPosition(new THREE.Vector3());
+  at.y -= query.has("bone") ? 0.02 : 0.06;
+  const az = Number(query.get("az") ?? 0.5) * (query.get("side") === "r" ? -1 : 1);
+  const zoom = Number(query.get("zoom") ?? 1) || 1;
+  camera.position.set(at.x + Math.sin(az) * 0.45 / zoom, at.y + 0.08 / zoom, at.z + Math.cos(az) * 0.45 / zoom);
+  camera.lookAt(at);
 }
 renderer.render(scene, camera);
 

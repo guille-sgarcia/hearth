@@ -29,7 +29,7 @@ body until the second stage of the move.
 
 ## What the bake does
 
-1. **Render mesh.** Only the body group is kept: welded vertices 0–13379 and quads 0–13377.
+1. **Render mesh.** Only the body group is kept: welded vertices 0–13379 and quads 0–13377 (before the head subdivision, step 9).
    - Corners are split by (vertex, uv) into 14,517 render vertices.
    - Each quad is split along its shorter diagonal, giving 26,756 triangles.
    - The helper meshes (eyes, teeth, tongue, lashes, tights, skirt, hair) and the joint cubes are dropped from the output. They are used only to place joints and landmarks.
@@ -49,7 +49,7 @@ body until the second stage of the move.
    - Also baked:
      - all 16 non-empty `universal-{female,male}-young-{min,average,max}muscle-{...}weight` targets
      - all 18 `breast/female-young-*-{min,max}cup-averagefirmness` targets
-4. **Detail targets.** The bake keeps the targets each Appearance slider needs (`SLIDER_TARGETS` in `human.ts`). Left and right targets are summed into one symmetric target.
+4. **Detail targets.** The bake keeps the targets each Appearance slider needs (`SLIDER_TARGETS` in `human.ts`). Left and right targets are summed into one symmetric target. It also keeps the finer face targets the house face uses (`HOUSE_FACE`), among them the profile ones: `mouth-depth-{backward,forward}` (mouth-trans), `mouth-scale-depth`, `chin-prognathism`, `upperlip-ext`, `lowerlip-ext` and `cheek-trans`.
 5. **Expression units.** These are race-averaged, with the helpers dropped:
    - `expr-jaw` (mouth-open)
    - `expr-smile` (mouth-corner-puller)
@@ -64,6 +64,7 @@ body until the second stage of the move.
    - The rotations are fixed per bone. They are found once, on the default human (gender 0.5).
    - They are applied with linear blend skinning using the merged weights. With fixed rotations, LBS is affine in the positions and the joints. Every target is re-posed as `repose(base + delta) - repose(base)`, so targets stay exactly additive in the new rest.
    - On the base mesh the upper arm ends at 0.52 rad. Per person it ranges from about 0.55 to 0.58 rad.
+   - The hands are relaxed. Each finger is curled at its three joints (index 0.10/0.20/0.12 rad up to little finger 0.21/0.32/0.18) and drawn 70% of the way toward the middle finger's line. The thumb is brought in a little and bent. This uses MakeHuman's raw finger weights. The rotations are fixed, found on the default human, and each joint turns about its head as carried by the joint before it, so this step is affine too (`relaxFingers`).
    - The elbow is not fully straight for anyone. Nobody is built from the gender-0.5 shape the rotations are fitted on; every person is gender 0 or 1. Measured on the runtime morph across ten looks: feminine people keep an elbow bend of about 0.084 rad with the forearm turned slightly back; masculine people keep about 0.070 rad with it turned slightly forward. The header's `elbowUnbend: 1` and `armAngle: 0.56` are the targets of the fit, not these measured results. `test/human.test.ts` holds the bend under 0.09 rad. Fitting the rotations once per frame would remove the bend, but it needs the shared targets baked twice (about +0.6 MB raw). That was not done, because the bend does not show in renders.
 7. **Joints and landmark points.**
    - Each point is the mean of its MakeHuman joint-vertex list, carried through the re-pose by its parent bone.
@@ -87,7 +88,8 @@ body until the second stage of the move.
    - `earLobeL/R`: the vertices moved most by `{l,r}-ear-lobe-incr`.
    - `socketL/R` and `mouthInterior`: whole islands, for masks and for closing the body in an SDF bake.
    - Each loop is ordered by angle about its centre.
-9. **Units.** Everything is converted from decimetres to metres. Feet are not grounded at bake time. The runtime puts each person's lowest vertex at y = 0.
+9. **Head subdivision.** The head, the eye sockets and the inside of the mouth (the four uv islands) are subdivided once by Catmull-Clark. Every new point is a fixed stencil over base vertices, so the same stencil carries the rest positions, every target delta and the dense skin weights (then cut to the top 4 again); targets stay exactly additive. Vertices on the edge of the region stay put and edge points there are midpoints; the neck faces next to the region are fanned from those midpoints, so there are no cracks or T-junctions. The loops (`eyeLoop`, `eyeLid`, `lipLoop`) take the midpoints of their edges, and the socket and mouth-interior lists take their new points. Welded vertices go from 13,380 to 25,704 (render 27,029, 51,404 triangles).
+10. **Units.** Everything is converted from decimetres to metres. Feet are not grounded at bake time. The runtime puts each person's lowest vertex at y = 0.
 
 ## File layout (version 1, little-endian)
 
@@ -123,7 +125,7 @@ Chunks:
 | targetJoints | f32 | targets x joints x 3 |
 | landmarks | u16 | landmark pool |
 
-Size: about 2.1 MB raw and 1.1 MB gzip, holding 107 targets and 193k sparse entries.
+Size: about 4.9 MB raw and 2.6 MB gzip, holding 162 targets and 472k sparse entries. Besides the slider targets, finer face targets (nose tip, volume, hump, base; cupid's bow, lip heights, philtrum; lid heights, bags, fold, epicanthus; chin bones and jaw drop; head shapes; brow position; mouth position) are baked for the house face (`HOUSE_FACE`) and for slider variety.
 
 ## Runtime (`src/view/figure/human.ts`)
 
