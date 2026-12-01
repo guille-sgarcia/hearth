@@ -62,9 +62,10 @@ const WEAVE_GLSL: Record<Weave, string> = {
     float ribs = sin(vRest.x * 620.0 + vRest.z * 380.0);
     float rows = sin(vRest.y * 1100.0);
     float weave = ribs * 0.65 + rows * ribs * 0.35;
-    float near = hearthNear(vRest.x * 620.0 + vRest.z * 380.0) * hearthNear(vRest.y * 440.0);
-    diffuseColor.rgb *= 1.0 + weave * 0.1 * near;
-    hearthBump = weave * 0.5 * near;`,
+    // (Faint, and gone well before it is fine enough to shimmer: at a distance a knit reads as smooth cloth.)
+    float near = hearthNear(vRest.x * 1240.0 + vRest.z * 760.0) * hearthNear(vRest.y * 880.0);
+    diffuseColor.rgb *= 1.0 + weave * 0.04 * near;
+    hearthBump = weave * 0.2 * near;`,
   // A diagonal twill with paler threads.
   denim: `
     float twillAt = (vRest.x + vRest.y * 1.6 + vRest.z) * 1500.0;
@@ -149,6 +150,22 @@ const SKIN_GLSL = `
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.42, 0.3), spot * on * where * 0.75);
     }`;
 
+// Light that enters skin comes out a little past where it fell, and reddened: each sun's light
+// wraps round the turn of a form into a warm band, so the shadow side of a face or an arm never
+// falls straight to grey. (A wrapped Lambert term, added over the plain one, tinted blood-warm.)
+const SKIN_WRAP = `
+    #if NUM_DIR_LIGHTS > 0
+    {
+      vec3 wrapLight = vec3(0.0);
+      for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+        float ndl = dot(normal, directionalLights[i].direction);
+        float wrapped = max(0.0, (ndl + 0.55) / 1.55);
+        wrapLight += directionalLights[i].color * max(0.0, wrapped * wrapped - max(ndl, 0.0) * 0.82);
+      }
+      reflectedLight.directDiffuse += wrapLight * BRDF_Lambert(diffuseColor.rgb) * vec3(0.55, 0.26, 0.16) * (1.0 - scalpCov);
+    }
+    #endif`;
+
 // Eight locks hang round the head. Each bends along a curve through its two
 // weights; a point takes from the locks nearest it, and neighbouring strands
 // within a lock move by slightly different amounts.
@@ -173,7 +190,8 @@ const HAIR_SWAY = `
 // again past the knees, while the back and sides stay round the seat and fold
 // forward where they meet it, gathered in to the width of the hips.
 // uSway[4]: front angle, back angle, height of the hip joints; uSway[5]: their depth, the
-// thigh's length, and how far the seat is below them; uSway[6].x: the half-width of the seat.
+// thigh's length, and how far the seat is below them; uSway[6].x: the half-width of the seat,
+// .y: how far the top of the thigh stands out from the hip joints, with the cloth on it; .z: the hip joints' distance from the middle.
 const CLOTH_TURN = `
       float hemHang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
       float hemFront = smoothstep(-0.03, 0.06, position.z - uSway[5].x);
@@ -199,6 +217,13 @@ const CLOTH_SWAY = `
       hemFold.z += hemUnder;
       hemFold.x = mix(hemFold.x, clamp(hemFold.x, -uSway[6].x, uSway[6].x), smoothstep(0.0, 0.05, hemUnder));
       vec2 hemArm = vec2(transformed.y - uSway[4].z, transformed.z - uSway[5].x);
+      // Seated, the lap lies close over the thighs (the bell stood well out from them):
+      // anything further out than the thigh's top is drawn most of the way down onto it.
+      float hemOver = max(0.0, hemArm.y - uSway[6].y);
+      hemArm.y -= hemOver * 0.75 * hemSit * smoothstep(0.02, 0.2, hemHang);
+      // Between the thighs nothing holds it up: it sags there toward the knees.
+      float hemGap = 1.0 - smoothstep(0.0, uSway[6].z * 1.3, abs(transformed.x));
+      hemArm.y -= uSway[6].y * 0.55 * hemGap * hemSit * hemFront * smoothstep(0.1, 0.6, hemHang);
       // (Below the knee the front drops straight down from where the knee has gone.)
       float hemExcess = max(0.0, -hemArm.x - uSway[5].y) * hemFront;
       hemArm.x += hemExcess;
@@ -234,13 +259,16 @@ const LOCK_GLSL = `
     // Strands of uneven spacing: the spacing itself wanders across the lock, so the lines
     // bunch and spread instead of running as an even ruled field.
     // (Fine: about a pixel or two apart seen close, so the hair is drawn in single strands, not brush streaks.)
-    float pitch = mix(0.00068, 0.0008, uHairLong);
+    float pitch = mix(0.00068, 0.00056, uHairLong);
     float bunch = hearthNoise(vec3(acrossS * 150.0 + lockSeed * 23.0, along * 1.6, lockSeed * 29.0));
     float strandAt = acrossS / pitch + wander + bunch * mix(1.5, 1.1, uHairLong);
     float strandId = floor(strandAt);
     float strandF = fract(strandAt);
     // (Faded out only where a strand would be finer than a couple of pixels, so it never shimmers.)
-    float lineNear = 1.0 - smoothstep(0.3, 0.58, fwidth(strandAt));
+    // (Nor where the lock runs toward the eye, seen end-on: there the strands and the rings
+    // between them crowd into a grid, so the lock keeps only its broad tone.)
+    float endOn = 1.0 - smoothstep(0.004, 0.012, fwidth(along) * mix(1.0, 0.45, uHairLong));
+    float lineNear = (1.0 - smoothstep(0.3, 0.58, fwidth(strandAt))) * endOn;
     float weight = hearthNoise(vec3(strandId * 1.7 + lockSeed * 31.0, along * 3.0, lockSeed * 17.0));
     // Crisp hair-fine lines: a thin dark groove and, beside it on some strands, a thin bright hair.
     // (Their edges are drawn soft by at least a pixel, so a line running across the pixels never breaks into steps.)
@@ -248,10 +276,10 @@ const LOCK_GLSL = `
     float darkLine = smoothstep(max(mix(0.22, 0.2, uHairLong), 0.04 + strandAA * 1.8), 0.04, abs(strandF - 0.5)) * smoothstep(0.25, 0.6, weight);
     float lightLine = smoothstep(max(0.12, 0.02 + strandAA * 1.8), 0.02, abs(strandF - 0.16)) * smoothstep(0.45, 0.8, weight);
     // (On hanging hair a few single strands are a good deal lighter: stray bright hairs that catch the light.)
-    lightLine *= 1.0 + uHairLong * 1.4 * smoothstep(0.86, 0.95, weight);
+    lightLine *= 1.0 + uHairLong * 0.8 * smoothstep(0.86, 0.95, weight);
     // A second, finer set between them, for when the hair is seen close.
     float fineAt = acrossS / (pitch * 0.5) + wander * 2.2 + 0.37;
-    float fineNear = 1.0 - smoothstep(0.22, 0.42, fwidth(fineAt));
+    float fineNear = (1.0 - smoothstep(0.22, 0.42, fwidth(fineAt))) * endOn;
     float fineW = hearthNoise(vec3(floor(fineAt) * 2.3 + lockSeed * 7.0, along * 4.0, lockSeed * 3.0));
     float fineLine = smoothstep(max(0.18, 0.02 + fwidth(fineAt) * 1.1), 0.02, abs(fract(fineAt) - 0.5)) * smoothstep(0.35, 0.8, fineW);
     // The lines are strong in some sub-locks and almost gone in others, so they break up
@@ -259,14 +287,16 @@ const LOCK_GLSL = `
     float show = mix(1.0, 0.7 + 0.5 * smoothstep(0.25, 0.75, bunch), uHairLong);
     float lines = 0.5 + ((lightLine * 0.95 - darkLine * 0.85) * 0.5 * lineNear - fineLine * mix(0.2, 0.42, uHairLong) * fineNear) * show;
     // From further off, where the lines are too fine to draw, the hair keeps a faint grain.
+    // (At the lines' own average tone, a shade under the middle: where a lock is seen end-on and
+    // its lines drop out it would otherwise show as a pale, blank facet among the strands.)
     float grain = hearthNoise(vec3(across * 1400.0 + lockSeed * 40.0, along * 3.0, lockSeed * 3.0));
-    lines = mix(0.5 + (grain - 0.5) * 0.35, lines, max(lineNear, 0.0));
+    lines = mix(0.455 + (grain - 0.5) * 0.35, lines, max(lineNear, 0.0));
     // Light hair shows its strands and the shadows between its locks more, or it reads as one flat pale.
     float lockFair = smoothstep(0.2, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
     // Sub-locks: a few broad lighter and darker bands across each clump, the way hair gathers.
     // (Long and straight along the clump, and clear: light and dark bands of hair, as in a groomed lock.)
     float sub = (bunch - 0.5) * mix(0.0, 0.08, uHairLong);
-    diffuseColor.rgb *= 0.9 + sub + (0.07 + 0.05 * lockFair) * mix(1.0, 0.45, uHairLong) * (clump - 0.5) + (mix(0.62, 0.92, uHairLong) + 0.16 * lockFair) * (lines - 0.5);
+    diffuseColor.rgb *= 0.9 + sub + (0.07 + 0.05 * lockFair) * mix(1.0, 0.45, uHairLong) * (clump - 0.5) + (mix(0.62, 0.58, uHairLong) + 0.16 * lockFair) * (lines - 0.5);
     // Each clump is lit as a rounded tube: a lighter band down its middle, deeper toward its
     // sides where it tucks under the next one, so the big forms read first and the strands second.
     float tube = 1.0 - edge * edge;
@@ -281,7 +311,9 @@ const LOCK_GLSL = `
     // The ends are the same tone as the body, a shade deeper at the very tips, never paler.
     diffuseColor.rgb *= mix(0.86, 1.0, rootIn) * (1.0 - 0.07 * uHairLong * smoothstep(0.7, 1.0, along));
     // Hanging hair is a shade deeper at its roots along the part, fair hair most, so the part reads as a line.
-    diffuseColor.rgb *= 1.0 - uHairLong * (0.12 + 0.14 * lockFair) * smoothstep(0.07, 0.0, along) * (1.0 - coiled);
+    // (Fair hair most of all, and over a longer stretch: light hair is visibly darker and warmer at its roots.)
+    diffuseColor.rgb *= 1.0 - uHairLong * (0.12 + 0.2 * lockFair) * smoothstep(mix(0.07, 0.13, lockFair), 0.0, along) * (1.0 - coiled);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94, 0.86, 0.74), uHairLong * lockFair * smoothstep(0.12, 0.0, along) * (1.0 - coiled));
     // Ends and edges thin out; hairline wisps fade in from the skin.
     // (A blunt cut, soft near 0, stays solid to its end: a neat edge, never faded points.)
     float thin = 1.0 - smoothstep(mix(0.97, 0.8, vLock.w), 1.0, along) * mix(0.9, 0.5, coiled) * mix(smoothstep(0.0, 0.25, vLock.w), 1.0, coiled);
@@ -300,6 +332,21 @@ const LOCK_GLSL = `
     // (Broken by streaks that run along the lock, so the edge is a comb of strands, not a band.)
     // (Each clump is a solid shape with a clean rounded side: the strands are drawn on its
     // surface, never cut into its outline, so overlapping clumps meet in neat edges.)
+    // Near the hairline every lock fades in by where it lies, not by how far along it is, so the
+    // edge of the hair is one soft line running with the painted hairline, broken into single
+    // hairs, never a row of lock ends. (vEdge: 0 for full hair, 1 at the line itself.)
+    float edgeIn = (1.0 - vEdge) * 1.5 - 0.5 * (0.35 + 0.65 * weight);
+    // (Seen edge-on, at the outline of the head, the fading hair would stand off the skin as a
+    // scatter of dots against the sky: there the painted line alone makes the edge.)
+    float edgeFacing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+    edgeIn -= 0.9 * vEdge * (1.0 - smoothstep(0.12, 0.45, edgeFacing));
+    float edgeA = smoothstep(0.0, 0.45, edgeIn);
+    // (The solid pass stops only where the hair is nearly full, so its hard cut lies under the
+    // blended fade and never shows as a jagged edge.)
+    #ifdef USE_ALPHATEST
+    edgeA = step(0.94, edgeA);
+    #endif
+    thin *= mix(1.0, edgeA, step(0.0001, vEdge));
     diffuseColor.a *= thin;
     // (The strands break up the sheen strongly, so they show on dark hair, where colour alone barely can.)
     hairGlint = clamp(0.5 + (lines - 0.5) * 2.4 + (clump - 0.5) * 0.3, 0.0, 1.0) * smoothstep(0.0, 0.25, along) * (0.75 + 0.35 * tube);
@@ -351,7 +398,7 @@ const LOCK_LIGHT = `
       // all the way down, where the narrow band does not reach.
       float s3 = pow(max(0.0, 1.0 - d2 * d2), 2.5) * smoothstep(-0.2, 0.6, dot(normal, L));
       // (Fair hair's sheen is stronger: on light hair it is the band of light that shows its form.)
-      hairSpec += directionalLights[i].color * lit * hairDark * (s1 * uHairShine.z * (1.0 + 0.7 * uHairLong) * (1.0 + 1.3 * hairFair * hairFair) * hairTint + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
+      hairSpec += directionalLights[i].color * lit * hairDark * (s1 * uHairShine.z * (1.0 + 0.7 * uHairLong) * (1.0 + 0.55 * hairFair * hairFair) * hairTint + s2 * uHairShine.w * diffuseColor.rgb * 2.0);
       hairSpec += directionalLights[i].color * s3 * mix(vec3(0.008, 0.009, 0.011), diffuseColor.rgb * 0.25, hairFair);
       // On hanging hair, a soft broad sheen band across the crown, under the crisp one, tinted with the hair's own colour.
       float s4 = pow(max(0.0, 1.0 - d1 * d1), 14.0) * smoothstep(0.0, 0.6, dot(normal, L));
@@ -366,6 +413,17 @@ const LOCK_LIGHT = `
     reflectedLight.directSpecular += hairSpec * mix(0.6 + 0.8 * hairGlint, 0.35 + 1.3 * hairGlint, uHairLong) * vLockShade * (1.0 - 0.4 * uHairLong * smoothstep(0.4, 0.95, vStrand.y));
   }
   #endif`;
+
+// The body of a short cut: a fine brushed grain, running back over the top of the head and
+// down the sides, so the hair between the tufts reads as short hair, not a smooth cap.
+const GRAIN_GLSL = `
+    vec3 grainN = normalize(vRest - vec3(0.0, 0.12, -0.012));
+    float grainTop = smoothstep(0.3, 0.7, grainN.y);
+    vec3 grainAt = mix(vec3(2300.0, 170.0, 2300.0), vec3(2300.0, 2300.0, 170.0), grainTop);
+    float grainV = hearthNoise(vRest * grainAt) * 0.6 + hearthNoise(vRest * grainAt * 2.0 + 3.0) * 0.4;
+    float grainNear = hearthNear(vRest.x * 2300.0 + vRest.y * 2300.0 + vRest.z * 2300.0);
+    diffuseColor.rgb *= 1.0 + (grainV - 0.5) * 0.4 * grainNear;
+    hearthBump = (grainV - 0.5) * 0.08 * grainNear;`;
 
 /**
  * Hair painted on the scalp: under every style the skin of the scalp takes the
@@ -402,11 +460,12 @@ const SCALP_GLSL = `
     // large enough to read from across a room, finer and sparser toward the line.
     float stubble = 1.0 - step(0.985, uScalp.y);
     // (One fine, even grain: from further off it settles to one even tone, never blotches.)
-    float stubDots = hearthNoise(vRest * 1700.0) * 0.6 + hearthNoise(vRest * 3400.0 + 5.0) * 0.4;
-    float stubNear = hearthNear(vRest.x * 1700.0 + vRest.y * 1700.0 + vRest.z * 1700.0);
-    // (Crisp dots, the cut ends of single hairs, not soft blotches.)
-    float stubDot = mix(0.5, smoothstep(0.42, 0.62, stubDots), stubNear);
-    scalpTone = mix(scalpTone, mix(diffuseColor.rgb, scalpTone * 0.82, 0.96) * (0.5 + 0.7 * stubDot), stubble);
+    // (Fine and soft: the cut ends of single hairs, a third the size of a freckle, so close up it is
+    // an even stubble and from across a room one even tone, never a sandpaper speckle.)
+    float stubDots = hearthNoise(vRest * 2600.0) * 0.6 + hearthNoise(vRest * 5200.0 + 5.0) * 0.4;
+    float stubNear = hearthNear(vRest.x * 2600.0 + vRest.y * 2600.0 + vRest.z * 2600.0);
+    float stubDot = mix(0.5, smoothstep(0.3, 0.7, stubDots), stubNear);
+    scalpTone = mix(scalpTone, mix(diffuseColor.rgb, scalpTone * 0.82, 0.96) * (0.64 + 0.5 * stubDot), stubble);
     // Thinner toward the edge, where the skin shows between the hairs.
     // (Stubble already shows the skin between its dots: there the edge only thins, it never pales.)
     scalpTone = mix(scalpTone, mix(scalpTone, diffuseColor.rgb, mix(0.3, 0.08, stubble)), 1.0 - smoothstep(0.0, uScalp.z * 1.2, scalpEdge));
@@ -415,15 +474,15 @@ const SCALP_GLSL = `
     // it, it stays the colour of the hair rather than falling to black.
     // (More under a short cut, where the tufts over it would otherwise leave it a dark band.)
     scalpGlow = scalpTone * scalpCov * 0.22 * uScalp.x;
-    hearthBump = mix(hearthBump, (scalpHairs - 0.5) * 0.12 * scalpNear, scalpCov);`;
+    hearthBump = mix(hearthBump, (scalpHairs - 0.5) * 0.12 * scalpNear + (stubDots - 0.5) * 0.1 * stubNear * stubble, scalpCov);`;
 
-type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp; headSpace?: boolean };
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp; headSpace?: boolean; grain?: boolean };
 
 /** Add position-based drawing and sway to a standard surface. */
 function decorate<T extends THREE.Material>(material: T, options: Options): T {
-  const { weave = "plain", detail, sway, skin, locks } = options;
+  const { weave = "plain", detail, sway, skin, locks, grain } = options;
   const hasDetail = Boolean(detail);
-  const draws = weave !== "plain" || hasDetail || skin || locks;
+  const draws = weave !== "plain" || hasDetail || skin || locks || grain;
   if (!draws && !sway) return material;
 
   const rows = [-99, -99, -99, -99];
@@ -453,14 +512,14 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;${options.headSpace ? "\nattribute vec3 headRest;\nattribute float mouthShut;\nvarying float vShut;" : ""}\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
+    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;${options.headSpace ? "\nattribute vec3 headRest;\nattribute float mouthShut;\nvarying float vShut;" : ""}\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nattribute float hairEdge;\nvarying float vEdge;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
     vertex = vertex.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vRest = ${options.headSpace ? "headRest;\n      vShut = mouthShut" : "position"};
       ${options.face ? "vFaceUv = faceUv;\n      vFaceMask = faceMask;" : ""}
       ${options.scalp ? "vScalp = scalpLine;" : ""}
-      ${locks ? "vStrand = hairStrand;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.8 + 0.2 * hairLock.y;" : ""}
+      ${locks ? "vStrand = hairStrand;\n      vEdge = hairEdge;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.8 + 0.2 * hairLock.y;" : ""}
       ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
     );
     if (sway?.kind === "cloth") vertex = vertex.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${CLOTH_TURN}`);
@@ -480,7 +539,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       ${options.face ? "uniform sampler2D uFace;\n      varying vec2 vFaceUv;\n      varying float vFaceMask;" : ""}
       ${options.headSpace ? "varying float vShut;" : ""}
       ${options.scalp ? "varying float vScalp;\n      uniform vec4 uScalp;\n      uniform vec3 uScalpColor;" : ""}
-      ${locks ? "varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;\n      uniform float uHairLong;" : ""}
+      ${locks ? "varying float vEdge;\n      varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;\n      uniform float uHairLong;" : ""}
       float hearthBump = 0.0;
       float paintTone = 1.0;
       float hairGlint = 0.0;
@@ -498,6 +557,8 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       {${skin ? SKIN_GLSL : ""}
       }
       {${locks ? LOCK_GLSL : ""}
+      }
+      {${grain ? GRAIN_GLSL : ""}
       }
       {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);\n        paintTone = clamp(dot(mix(vec3(1.0), paint, vFaceMask), vec3(0.3, 0.45, 0.25)), 0.0, 1.0);" : ""}
       }
@@ -528,9 +589,10 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       normal = normalize(normal - vec3(dFdx(hearthBump), dFdy(hearthBump), 0.0) * 0.55);`,
     );
     if (locks) fragment = fragment.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>${LOCK_LIGHT}`);
+    if (skin) fragment = fragment.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>${SKIN_WRAP}`);
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}${options.headSpace ? "r" : ""}`;
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}${options.headSpace ? "r" : ""}${grain ? "g" : ""}`;
   return material;
 }
 
@@ -544,7 +606,10 @@ export function skinTone(hex: string): THREE.Color {
   const c = new THREE.Color(hex);
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
   const fair = Math.min(1, Math.max(0, (hsl.l - 0.62) / 0.22));
-  return c.setHSL(hsl.h, Math.min(1, hsl.s * (1 + 0.9 * fair)), hsl.l * (1 - 0.07 * fair));
+  // The deepest tones lose their form to a red-black under warm light: lift them a little toward a
+  // warm brown, with less red saturation, so the planes of the face still read.
+  const deep = Math.min(1, Math.max(0, (0.3 - hsl.l) / 0.1));
+  return c.setHSL(hsl.h + 0.012 * deep, Math.min(1, hsl.s * (1 + 1.2 * fair) * (1 - 0.22 * deep)), hsl.l * (1 - 0.07 * fair) * (1 + 0.16 * deep));
 }
 
 export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp, headSpace = false): THREE.MeshPhysicalMaterial {
@@ -584,7 +649,7 @@ export function clothMaterial(weave: Weave, roughness: number, detail?: ClothDet
  * whatever is behind it, then the thinning ends and edges blended softly over
  * that, so the outline is a smooth fade rather than a scatter of dots.
  */
-export function hairMaterial(sway: Sway, locks = false, fringe = false, long = true): THREE.MeshPhysicalMaterial {
+export function hairMaterial(sway: Sway, locks = false, fringe = false, long = true, grain = false): THREE.MeshPhysicalMaterial {
   const material = decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
@@ -595,7 +660,7 @@ export function hairMaterial(sway: Sway, locks = false, fringe = false, long = t
       sheenRoughness: 0.55,
       sheenColor: new THREE.Color("#c8b8a0"),
     }),
-    { sway, locks, long },
+    { sway, locks, long, grain },
   );
   if (locks) {
     if (fringe) {

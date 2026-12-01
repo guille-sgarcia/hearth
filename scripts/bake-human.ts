@@ -195,6 +195,43 @@ pair("lowerlip-volume", "mouth", "mouth-lowerlip-volume", ["decr", "incr"]);
 pair("mouth-scale-horiz", "mouth", "mouth-scale-horiz", ["decr", "incr"]);
 pair("mouth-angles", "mouth", "mouth-angles", ["down", "up"]);
 pair("ear-scale", "ears", "ear-scale", ["decr", "incr"], true);
+// Finer face targets, for Hearth's house face and for faces that differ from person to person.
+pair("nose-point-width", "nose", "nose-point-width", ["decr", "incr"]);
+pair("nose-volume", "nose", "nose-volume", ["decr", "incr"]);
+pair("nose-hump", "nose", "nose-hump", ["decr", "incr"]);
+pair("nose-base", "nose", "nose-base", ["down", "up"]);
+pair("nose-point", "nose", "nose-point", ["down", "up"]);
+pair("nose-flaring", "nose", "nose-flaring", ["decr", "incr"]);
+pair("nose-width1", "nose", "nose-width1", ["decr", "incr"]);
+pair("cupidsbow", "mouth", "mouth-cupidsbow", ["decr", "incr"]);
+pair("upperlip-height", "mouth", "mouth-upperlip-height", ["decr", "incr"]);
+pair("lowerlip-height", "mouth", "mouth-lowerlip-height", ["decr", "incr"]);
+pair("philtrum-volume", "mouth", "mouth-philtrum-volume", ["decr", "incr"]);
+pair("eye-height1", "eyes", "eye-height1", ["decr", "incr"], true);
+pair("eye-height2", "eyes", "eye-height2", ["decr", "incr"], true);
+pair("eye-height3", "eyes", "eye-height3", ["decr", "incr"], true);
+pair("eye-bag", "eyes", "eye-bag", ["decr", "incr"], true);
+pair("eye-eyefold", "eyes", "eye-eyefold", ["down", "up"], true);
+pair("eye-epicanthus", "eyes", "eye-epicanthus", ["in", "out"], true);
+pair("chin-jaw-drop", "chin", "chin-jaw-drop", ["decr", "incr"]);
+pair("chin-bones", "chin", "chin-bones", ["decr", "incr"]);
+details.push(["chin-triangle", one("chin", "chin-triangle")]);
+details.push(["head-invertedtriangular", one("head", "head-invertedtriangular")]);
+details.push(["head-diamond", one("head", "head-diamond")]);
+pair("head-fat", "head", "head-fat", ["decr", "incr"]);
+pair("eyebrows-trans", "eyebrows", "eyebrows-trans", ["backward", "forward"]);
+pair("eyebrows-height", "eyebrows", "eyebrows-trans", ["down", "up"]);
+pair("forehead-temple", "forehead", "forehead-temple", ["decr", "incr"]);
+pair("cheek-inner", "cheek", "cheek-inner", ["decr", "incr"], true);
+pair("mouth-trans", "mouth", "mouth-trans", ["down", "up"]);
+pair("mouth-scale-vert", "mouth", "mouth-scale-vert", ["decr", "incr"]);
+// Depth in profile: how far the lips stand forward of the line from the nose tip to the chin.
+pair("mouth-depth", "mouth", "mouth-trans", ["backward", "forward"]);
+pair("mouth-scale-depth", "mouth", "mouth-scale-depth", ["decr", "incr"]);
+pair("chin-prognathism", "chin", "chin-prognathism", ["decr", "incr"]);
+pair("upperlip-ext", "mouth", "mouth-upperlip-ext", ["down", "up"]);
+pair("lowerlip-ext", "mouth", "mouth-lowerlip-ext", ["down", "up"]);
+pair("cheek-trans", "cheek", "cheek-trans", ["down", "up"], true);
 for (const [name, parts] of details) specs.push({ name, group: "detail", parts });
 
 const expr = (name: string, files: string[]) =>
@@ -378,7 +415,105 @@ function repose(pos: Float64Array, R: M3[]): { pos: Float64Array; joints: V3[] }
     }
   }
   const moved = jointDefs.map((def, i) => (i < BONES.length ? T.head[i] : add(mulMV(T.R[def.via], joints[i]), T.c[def.via])));
+  if (FINGERS) relaxFingers(out, FINGERS);
   return { pos: out, joints: moved };
+}
+
+// ---------------------------------------------------------------- relaxed fingers
+// MakeHuman's rest hand is flat with the fingers spread. Hearth's rest curls each finger a
+// little at every joint (more toward the little finger), draws the fingers together and
+// brings the thumb in toward the palm, using MakeHuman's own finger weights. The rotations
+// are fixed (found once on the default human) and each joint turns about its own head as
+// carried by the joint before it, so this too is affine and the targets stay additive.
+type Segment = { head: number[]; verts: number[]; w: number[]; R: M3 };
+type Finger = Segment[];
+let FINGERS: Finger[] | null = null;
+const centre = (pos: Float64Array, verts: number[]): V3 => {
+  const p: V3 = [0, 0, 0];
+  for (const v of verts) for (let k = 0; k < 3; k++) p[k] += pos[v * 3 + k] / verts.length;
+  return p;
+};
+function relaxFingers(pos: Float64Array, fingers: Finger[]): void {
+  const src = Float64Array.from(pos);
+  for (const finger of fingers) {
+    // Each segment's map p -> R p + c, chained: a joint's head goes where the segment before put it.
+    let prev: { R: M3; c: V3 } = { R: IDENTITY, c: [0, 0, 0] };
+    for (const seg of finger) {
+      const h = centre(src, seg.head);
+      const moved = add(mulMV(prev.R, h), prev.c);
+      const c = sub(moved, mulMV(seg.R, h));
+      for (let i = 0; i < seg.verts.length; i++) {
+        const v = seg.verts[i], w = seg.w[i];
+        const p: V3 = [src[v * 3], src[v * 3 + 1], src[v * 3 + 2]];
+        const q = add(mulMV(seg.R, p), c);
+        for (let k = 0; k < 3; k++) pos[v * 3 + k] += w * (q[k] - p[k]);
+      }
+      prev = { R: seg.R, c };
+    }
+  }
+}
+/** Curl per joint (radians), index to little finger; the thumb is handled apart. */
+const CURL = [[0.1, 0.2, 0.12], [0.13, 0.24, 0.14], [0.17, 0.28, 0.16], [0.21, 0.32, 0.18]];
+function fingerRotations(posed: Float64Array): Finger[] {
+  const fingers: Finger[] = [];
+  const jp = (name: string) => centre(posed, J(name));
+  for (const [side, sx] of [["L", 1], ["R", -1]] as const) {
+    const bone = (f: number, s: number) => `finger${f}-${s}.${side}`;
+    const dir = (f: number, s: number) => norm(sub(jp(`${bone(f, s)}____tail`), jp(`${bone(f, s)}____head`)));
+    const d3 = dir(3, 1);
+    const across = sub(jp(`${bone(5, 1)}____head`), jp(`${bone(2, 1)}____head`));
+    let n = norm(cross(across, d3));
+    // The palm is the side the rest fingers already lean toward.
+    const lean = sub(jp(`${bone(3, 3)}____tail`), jp(`${bone(3, 1)}____head`));
+    if (dot(lean, n) < 0) n = [-n[0], -n[1], -n[2]];
+    console.log(`palm ${side}: normal ${n.map((x) => x.toFixed(2)).join(",")} (lean ${dot(lean, n).toFixed(3)}), down-in ${dot(n, norm([-sx, -1, 0])).toFixed(2)}`);
+    /** A rotation about `axis` by `angle`, its sign chosen so that `d` turns toward `toward`. */
+    const toward = (axis: V3, angle: number, d: V3, to: V3): M3 => {
+      const plus = mulMV(axisAngle(axis, angle), d);
+      return axisAngle(axis, dot(plus, to) >= dot(d, to) ? angle : -angle);
+    };
+    const weightsOf = (name: string): [number[], number[]] => {
+      const list = mhw.weights[name] ?? [];
+      const verts: number[] = [], w: number[] = [];
+      for (const [v, raw] of list) {
+        const k = raw / rawSum[v];
+        if (k > 1e-4) {
+          verts.push(v);
+          w.push(k);
+        }
+      }
+      return [verts, w];
+    };
+    for (let f = 2; f <= 5; f++) {
+      const d = dir(f, 1);
+      // Draw the finger most of the way to the middle finger's line, about the palm's normal.
+      const off = Math.atan2(dot(cross(d3, d), n), dot(d3, d));
+      const adduct = f === 3 ? IDENTITY : axisAngle(n, -off * 0.7);
+      const axis = norm(cross(mulMV(adduct, d), n));
+      let total = 0;
+      const chain: Finger = [];
+      for (let s = 1; s <= 3; s++) {
+        total += CURL[f - 2][s - 1];
+        const [verts, w] = weightsOf(bone(f, s));
+        chain.push({ head: J(`${bone(f, s)}____head`), verts, w, R: mulMM(toward(axis, total, mulMV(adduct, d), n), adduct) });
+      }
+      fingers.push(chain);
+    }
+    // The thumb: turned in toward the palm about the hand's length, then bent a little at each joint.
+    const dt = dir(1, 1);
+    const thumbOff = Math.atan2(dot(cross(d3, dt), n), dot(d3, dt));
+    const inward = mulMM(toward(d3, 0.08, dt, n), axisAngle(n, -thumbOff * 0.3));
+    const tAxis = norm(cross(mulMV(inward, dir(1, 2)), n));
+    const thumb: Finger = [];
+    let bend = 0;
+    [0, 0.1, 0.16].forEach((angle, i) => {
+      bend += angle;
+      const [verts, w] = weightsOf(bone(1, i + 1));
+      thumb.push({ head: J(`${bone(1, i + 1)}____head`), verts, w, R: bend ? mulMM(toward(tAxis, bend, mulMV(inward, dir(1, 2)), n), inward) : inward });
+    });
+    fingers.push(thumb);
+  }
+  return fingers;
 }
 
 console.log(`loading ${specs.length} targets`);
@@ -397,40 +532,13 @@ const R = restRotations(jointsOf(defaultShape));
   const a = sub(j[B.foreL], j[B.armL]), f = sub(j[B.handL], j[B.foreL]);
   console.log(`MakeHuman rest: upper arm ${(Math.atan2(a[0], -a[1])).toFixed(3)} rad out, elbow bend ${(Math.acos(dot(norm(a), norm(f)))).toFixed(3)} rad`);
 }
+FINGERS = fingerRotations(repose(defaultShape, R).pos);
 const base = repose(obj.pos, R);
 {
   const j = base.joints;
   const a = sub(j[B.foreL], j[B.armL]), f = sub(j[B.handL], j[B.foreL]);
   console.log(`re-posed base: upper arm ${(Math.atan2(a[0], -a[1])).toFixed(3)} rad out (z ${a[2].toFixed(3)}), elbow bend ${(Math.acos(dot(norm(a), norm(f)))).toFixed(3)} rad`);
 }
-
-// ---------------------------------------------------------------- render mesh
-const renderKey = new Map<number, number>();
-const remap: number[] = [];
-const uvs: number[] = [];
-const corner = (v: number, t: number): number => {
-  const key = v * 32768 + t;
-  let r = renderKey.get(key);
-  if (r === undefined) {
-    r = remap.length;
-    renderKey.set(key, r);
-    remap.push(v);
-    uvs.push(obj.uv[t * 2], obj.uv[t * 2 + 1]);
-  }
-  return r;
-};
-const tris: number[] = [];
-const P = (v: number): V3 => [base.pos[v * 3], base.pos[v * 3 + 1], base.pos[v * 3 + 2]];
-const dist = (a: number, b: number) => Math.hypot(...sub(P(a), P(b)));
-for (let f = 0; f < BODY_FACES; f++) {
-  const { v, t } = obj.faces[f];
-  const c = v.map((vi, k) => corner(vi, t[k]));
-  // Split along the shorter diagonal.
-  if (dist(v[0], v[2]) <= dist(v[1], v[3])) tris.push(c[0], c[1], c[2], c[0], c[2], c[3]);
-  else tris.push(c[0], c[1], c[3], c[1], c[2], c[3]);
-}
-for (const v of remap) if (v >= BODY_VERTS) throw new Error("body face uses a helper vertex");
-console.log(`render mesh: ${remap.length} vertices, ${tris.length / 3} triangles`);
 
 // UV islands of the body (faces joined when they share a uv), to find seams.
 const parentOf = new Int32Array(obj.uv.length / 2).map((_, i) => i);
@@ -483,12 +591,6 @@ const regionOfFace = new Uint8Array(BODY_FACES);
 [headI, socketL, socketR, mouthI, handL, handR, footL, footR].forEach((i, k) => {
   for (const f of i.faces) regionOfFace[f] = k + 1;
 });
-const region = new Uint8Array(remap.length);
-for (let f = 0; f < BODY_FACES; f++) {
-  const { v, t } = obj.faces[f];
-  for (let k = 0; k < 4; k++) region[renderKey.get(v[k] * 32768 + t[k])!] = regionOfFace[f];
-}
-
 const seam = (a: Set<number>, b: Set<number>) => [...a].filter((v) => b.has(v));
 /** Order a closed loop of vertices by angle about its centre in the x-y plane, starting at the outer (+|x|) end. */
 function ringOrder(verts: number[], sx: number): number[] {
@@ -556,40 +658,274 @@ const landmarks: Record<string, number[]> = {
 };
 for (const [k, list] of Object.entries(landmarks)) if (!list.length) throw new Error(`empty landmark ${k}`);
 
-// ---------------------------------------------------------------- re-posed targets
-type Packed = { name: string; group: string; count: number; scale: number; index: Uint16Array; delta: Int16Array; joints: Float32Array };
-const packed: Packed[] = specs.map((spec, t) => {
+// ---------------------------------------------------------------- re-posed targets (float, on the base mesh)
+const posedDeltas: Float64Array[] = [];
+const posedJoints: Float32Array[] = [];
+specs.forEach((_, t) => {
   const shape = Float64Array.from(obj.pos);
   const d = raw[t];
   for (let i = 0; i < shape.length; i++) shape[i] += d[i];
   const posed = repose(shape, R);
-  let maxAbs = 0;
   const delta = new Float64Array(BODY_VERTS * 3);
-  for (let i = 0; i < BODY_VERTS * 3; i++) {
-    delta[i] = (posed.pos[i] - base.pos[i]) * TO_M;
-    maxAbs = Math.max(maxAbs, Math.abs(delta[i]));
-  }
-  const scale = maxAbs / 32767 || 1;
-  const idx: number[] = [];
-  const q: number[] = [];
-  for (let v = 0; v < BODY_VERTS; v++) {
-    const x = Math.round(delta[v * 3] / scale), y = Math.round(delta[v * 3 + 1] / scale), z = Math.round(delta[v * 3 + 2] / scale);
-    // Drop movements under 0.02 mm.
-    if (Math.max(Math.abs(delta[v * 3]), Math.abs(delta[v * 3 + 1]), Math.abs(delta[v * 3 + 2])) < 2e-5) continue;
-    idx.push(v);
-    q.push(x, y, z);
-  }
+  for (let i = 0; i < BODY_VERTS * 3; i++) delta[i] = (posed.pos[i] - base.pos[i]) * TO_M;
+  posedDeltas.push(delta);
   const joints = new Float32Array(NJ * 3);
   posed.joints.forEach((j, i) => {
     for (let k = 0; k < 3; k++) joints[i * 3 + k] = (j[k] - base.joints[i][k]) * TO_M;
   });
-  return { name: spec.name, group: spec.group, count: idx.length, scale, index: Uint16Array.from(idx), delta: Int16Array.from(q), joints };
+  posedJoints.push(joints);
+});
+
+// ---------------------------------------------------------------- one Catmull-Clark level over the head
+// The head (with the eye sockets and the inside of the mouth) is subdivided once, so its
+// silhouette and shading are smooth close up. Subdivision is linear in the control points,
+// so every new point is a fixed stencil (a weighted sum) of base vertices: the same stencil
+// carries the rest positions, every target's delta and the skin weights, and targets stay
+// exactly additive. Vertices on the region's edge (where it meets the unsubdivided neck)
+// stay put and the edge points there are midpoints; the neck faces along that edge take
+// those midpoints into their own triangles, so no crack or T-junction can open.
+const inRegion = new Uint8Array(BODY_FACES);
+for (let f = 0; f < BODY_FACES; f++) inRegion[f] = regionOfFace[f] >= 1 && regionOfFace[f] <= 4 ? 1 : 0;
+const edgeKey = (a: number, b: number) => (a < b ? a * BODY_VERTS + b : b * BODY_VERTS + a);
+const edgeFaces = new Map<number, number[]>();
+for (let f = 0; f < BODY_FACES; f++) {
+  const { v } = obj.faces[f];
+  for (let k = 0; k < 4; k++) {
+    const key = edgeKey(v[k], v[(k + 1) % 4]);
+    let list = edgeFaces.get(key);
+    if (!list) edgeFaces.set(key, (list = []));
+    list.push(f);
+  }
+}
+type Stencil = Map<number, number>;
+const stencils: Stencil[] = []; // the new vertices, numbered from BODY_VERTS on
+const facePoint = new Int32Array(BODY_FACES).fill(-1);
+const edgePoint = new Map<number, number>();
+const touchesOutside = new Uint8Array(BODY_VERTS);
+const regionVert = new Uint8Array(BODY_VERTS);
+for (let f = 0; f < BODY_FACES; f++) for (const v of obj.faces[f].v) (inRegion[f] ? regionVert : touchesOutside)[v] = 1;
+const addTo = (s: Stencil, v: number, w: number) => s.set(v, (s.get(v) ?? 0) + w);
+const faceStencil = (f: number): Stencil => {
+  const s: Stencil = new Map();
+  for (const v of obj.faces[f].v) addTo(s, v, 0.25);
+  return s;
+};
+for (let f = 0; f < BODY_FACES; f++) {
+  if (!inRegion[f]) continue;
+  facePoint[f] = BODY_VERTS + stencils.length;
+  stencils.push(faceStencil(f));
+}
+for (let f = 0; f < BODY_FACES; f++) {
+  if (!inRegion[f]) continue;
+  const { v } = obj.faces[f];
+  for (let k = 0; k < 4; k++) {
+    const a = v[k], b = v[(k + 1) % 4], key = edgeKey(a, b);
+    if (edgePoint.has(key)) continue;
+    const faces = edgeFaces.get(key)!;
+    const s: Stencil = new Map();
+    if (faces.length === 2 && inRegion[faces[0]] && inRegion[faces[1]]) {
+      // Inside: the mean of the two ends and the two face points.
+      addTo(s, a, 0.25);
+      addTo(s, b, 0.25);
+      for (const g of faces) for (const [u, w] of faceStencil(g)) addTo(s, u, w * 0.25);
+    } else {
+      // On the mesh's own boundary, or the edge of the region: the midpoint.
+      addTo(s, a, 0.5);
+      addTo(s, b, 0.5);
+    }
+    edgePoint.set(key, BODY_VERTS + stencils.length);
+    stencils.push(s);
+  }
+}
+// Base vertices inside the region move by the vertex rule, or the crease rule on the mesh's boundary.
+const vertexStencil = new Map<number, Stencil>();
+const facesOf: number[][] = Array.from({ length: BODY_VERTS }, () => []);
+for (let f = 0; f < BODY_FACES; f++) for (const v of obj.faces[f].v) facesOf[v].push(f);
+let creased = 0;
+for (let v = 0; v < BODY_VERTS; v++) {
+  if (!regionVert[v] || touchesOutside[v]) continue;
+  const around = [...neighbours[v]];
+  const open = around.filter((u) => edgeFaces.get(edgeKey(v, u))!.length === 1);
+  const s: Stencil = new Map();
+  if (open.length) {
+    if (open.length !== 2) continue; // a corner stays
+    addTo(s, v, 0.75);
+    addTo(s, open[0], 0.125);
+    addTo(s, open[1], 0.125);
+    creased++;
+  } else {
+    const n = around.length;
+    const fs = facesOf[v];
+    // (F + 2R + (n - 3) P) / n, with F the mean face point and R the mean edge midpoint.
+    for (const f of fs) for (const [u, w] of faceStencil(f)) addTo(s, u, w / fs.length / n);
+    for (const u of around) {
+      addTo(s, v, 1 / around.length / n);
+      addTo(s, u, 1 / around.length / n);
+    }
+    addTo(s, v, (n - 3) / n);
+  }
+  vertexStencil.set(v, s);
+}
+const NW = BODY_VERTS + stencils.length;
+if (NW > 65535) throw new Error(`subdivided mesh has ${NW} vertices, over u16`);
+console.log(`subdivision: ${stencils.length} new vertices (${NW} welded), ${vertexStencil.size} moved, ${creased} on a crease`);
+/** Apply the subdivision to one per-vertex array of `dim` values. */
+function subdivide(src: ArrayLike<number>, dim: number): Float64Array {
+  const out = new Float64Array(NW * dim);
+  for (let v = 0; v < BODY_VERTS; v++) {
+    const s = vertexStencil.get(v);
+    if (!s) for (let k = 0; k < dim; k++) out[v * dim + k] = src[v * dim + k];
+    else for (const [u, w] of s) for (let k = 0; k < dim; k++) out[v * dim + k] += src[u * dim + k] * w;
+  }
+  stencils.forEach((s, i) => {
+    const o = (BODY_VERTS + i) * dim;
+    for (const [u, w] of s) for (let k = 0; k < dim; k++) out[o + k] += src[u * dim + k] * w;
+  });
+  return out;
+}
+const finePos = subdivide(base.pos, 3);
+
+// Skin weights: subdivided as dense per-bone weights, then the top 4 again, quantised to sum to 255.
+const dense = new Float64Array(BODY_VERTS * BONES.length);
+for (let v = 0; v < BODY_VERTS; v++) for (let k = 0; k < 4; k++) dense[v * BONES.length + skinIdx[v * 4 + k]] += skinW8[v * 4 + k] / 255;
+const fineDense = subdivide(dense, BONES.length);
+const fineSkinIndex = new Uint8Array(NW * 4);
+const fineSkinWeight = new Uint8Array(NW * 4);
+for (let v = 0; v < NW; v++) {
+  if (v < BODY_VERTS && !vertexStencil.has(v)) {
+    fineSkinIndex.set(skinIdx.subarray(v * 4, v * 4 + 4), v * 4);
+    fineSkinWeight.set(skinW8.subarray(v * 4, v * 4 + 4), v * 4);
+    continue;
+  }
+  const row = Array.from(fineDense.subarray(v * BONES.length, (v + 1) * BONES.length), (w, b) => [b, w] as [number, number]).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const sum = row.reduce((s, e) => s + e[1], 0);
+  const q = row.map((e) => Math.round((e[1] / sum) * 255));
+  q[0] += 255 - q.reduce((s, x) => s + x, 0);
+  row.forEach(([b], k) => {
+    fineSkinIndex[v * 4 + k] = q[k] ? b : row[0][0];
+    fineSkinWeight[v * 4 + k] = q[k];
+  });
+}
+
+// ---------------------------------------------------------------- render mesh
+// Corners are split by (vertex, uv) into render vertices. The uvs of new points are taken
+// per face, so the uv seams stay seams.
+const renderKey = new Map<string, number>();
+const remap: number[] = [];
+const uvs: number[] = [];
+const region: number[] = [];
+const uvOf = (t: number): [number, number] => [obj.uv[t * 2], obj.uv[t * 2 + 1]];
+const corner = (w: number, key: string, uv: [number, number], reg: number): number => {
+  let r = renderKey.get(key);
+  if (r === undefined) {
+    r = remap.length;
+    renderKey.set(key, r);
+    remap.push(w);
+    uvs.push(uv[0], uv[1]);
+    region.push(reg);
+  }
+  return r;
+};
+const tris: number[] = [];
+const FP = (w: number): V3 => [finePos[w * 3], finePos[w * 3 + 1], finePos[w * 3 + 2]];
+const dist = (a: number, b: number) => Math.hypot(...sub(FP(a), FP(b)));
+/** A quad (welded w, render c), split along its shorter diagonal. */
+const quad = (w: number[], c: number[]) => {
+  if (dist(w[0], w[2]) <= dist(w[1], w[3])) tris.push(c[0], c[1], c[2], c[0], c[2], c[3]);
+  else tris.push(c[0], c[1], c[3], c[1], c[2], c[3]);
+};
+const edgeCorner = (f: number, k: number): [number, number] => {
+  const { v, t } = obj.faces[f];
+  const a = v[k], b = v[(k + 1) % 4], ta = t[k], tb = t[(k + 1) % 4];
+  const w = edgePoint.get(edgeKey(a, b))!;
+  const [ua, va] = uvOf(ta), [ub, vb] = uvOf(tb);
+  return [w, corner(w, `e${w}:${Math.min(ta, tb)}:${Math.max(ta, tb)}`, [(ua + ub) / 2, (va + vb) / 2], regionOfFace[f])];
+};
+for (let f = 0; f < BODY_FACES; f++) {
+  const { v, t } = obj.faces[f];
+  const reg = regionOfFace[f];
+  const cv = v.map((vi, k) => corner(vi, `${vi}:${t[k]}`, uvOf(t[k]), reg));
+  if (inRegion[f]) {
+    const fw = facePoint[f];
+    const uv: [number, number] = [0, 0];
+    for (const tk of t) {
+      uv[0] += obj.uv[tk * 2] / 4;
+      uv[1] += obj.uv[tk * 2 + 1] / 4;
+    }
+    const cf = corner(fw, `f${fw}`, uv, reg);
+    const e = [0, 1, 2, 3].map((k) => edgeCorner(f, k));
+    for (let k = 0; k < 4; k++) {
+      const p = (k + 3) % 4;
+      quad([v[k], e[k][0], fw, e[p][0]], [cv[k], e[k][1], cf, e[p][1]]);
+    }
+    continue;
+  }
+  // A face outside the region takes in the midpoints of the edges it shares with the region.
+  const ring: [number, number][] = [];
+  let first = -1;
+  for (let k = 0; k < 4; k++) {
+    ring.push([v[k], cv[k]]);
+    if (edgePoint.has(edgeKey(v[k], v[(k + 1) % 4]))) {
+      if (first < 0) first = ring.length;
+      ring.push(edgeCorner(f, k));
+    }
+  }
+  if (first < 0) {
+    quad(v, cv);
+    continue;
+  }
+  // Fanned from the first midpoint, so no triangle lies flat along a split edge.
+  for (let k = 1; k < ring.length - 1; k++) tris.push(ring[first][1], ring[(first + k) % ring.length][1], ring[(first + k + 1) % ring.length][1]);
+}
+for (const w of remap) if (w >= NW) throw new Error("render vertex past the welded mesh");
+if (remap.length > 65535) throw new Error(`render mesh has ${remap.length} vertices, over u16`);
+console.log(`render mesh: ${remap.length} vertices, ${tris.length / 3} triangles`);
+
+// Landmarks on the finer mesh: loops take the midpoints of their own edges, islands their new points.
+const refineLoop = (loop: number[]) => {
+  const out: number[] = [];
+  loop.forEach((a, i) => {
+    out.push(a);
+    const b = loop[(i + 1) % loop.length];
+    const e = edgePoint.get(edgeKey(a, b));
+    if (e !== undefined && neighbours[a].has(b)) out.push(e);
+  });
+  return out;
+};
+for (const name of ["eyeLoopL", "eyeLoopR", "eyeLidL", "eyeLidR", "lipLoop"]) landmarks[name] = refineLoop(landmarks[name]);
+const islandNew = (faces: number[]) => {
+  const set = new Set(faces);
+  const out: number[] = [];
+  for (const f of faces) if (facePoint[f] >= 0) out.push(facePoint[f]);
+  for (const [key, w] of edgePoint) if (edgeFaces.get(key)!.some((f) => set.has(f))) out.push(w);
+  return out;
+};
+landmarks.socketL = [...landmarks.socketL, ...islandNew(socketL.faces)].sort((a, b) => a - b);
+landmarks.socketR = [...landmarks.socketR, ...islandNew(socketR.faces)].sort((a, b) => a - b);
+landmarks.mouthInterior = [...landmarks.mouthInterior, ...islandNew(mouthI.faces)].sort((a, b) => a - b);
+
+// ---------------------------------------------------------------- pack the targets
+type Packed = { name: string; group: string; count: number; scale: number; index: Uint16Array; delta: Int16Array; joints: Float32Array };
+const packed: Packed[] = specs.map((spec, t) => {
+  const delta = subdivide(posedDeltas[t], 3);
+  let maxAbs = 0;
+  for (let i = 0; i < delta.length; i++) maxAbs = Math.max(maxAbs, Math.abs(delta[i]));
+  const scale = maxAbs / 32767 || 1;
+  const idx: number[] = [];
+  const q: number[] = [];
+  for (let v = 0; v < NW; v++) {
+    // Drop movements under 0.02 mm.
+    if (Math.max(Math.abs(delta[v * 3]), Math.abs(delta[v * 3 + 1]), Math.abs(delta[v * 3 + 2])) < 2e-5) continue;
+    idx.push(v);
+    q.push(Math.round(delta[v * 3] / scale), Math.round(delta[v * 3 + 1] / scale), Math.round(delta[v * 3 + 2] / scale));
+  }
+  return { name: spec.name, group: spec.group, count: idx.length, scale, index: Uint16Array.from(idx), delta: Int16Array.from(q), joints: posedJoints[t] };
 });
 
 // ---------------------------------------------------------------- write
 const chunks: { name: string; data: ArrayBufferView }[] = [];
-const positions = new Float32Array(BODY_VERTS * 3);
-for (let i = 0; i < positions.length; i++) positions[i] = base.pos[i] * TO_M;
+const positions = new Float32Array(NW * 3);
+for (let i = 0; i < positions.length; i++) positions[i] = finePos[i] * TO_M;
 const jointBase = new Float32Array(NJ * 3);
 base.joints.forEach((j, i) => j.forEach((x, k) => (jointBase[i * 3 + k] = x * TO_M)));
 const landmarkPool: number[] = [];
@@ -612,15 +948,14 @@ packed.forEach((p, t) => {
   allDelta.set(p.delta, targetTable[t].offset * 3);
   allJoints.set(p.joints, t * NJ * 3);
 });
-const skinIndex = skinIdx.slice(0, BODY_VERTS * 4);
 chunks.push(
   { name: "positions", data: positions },
   { name: "remap", data: Uint16Array.from(remap) },
   { name: "uvs", data: Float32Array.from(uvs) },
-  { name: "region", data: region },
+  { name: "region", data: Uint8Array.from(region) },
   { name: "index", data: Uint16Array.from(tris) },
-  { name: "skinIndex", data: skinIndex },
-  { name: "skinWeight", data: skinW8 },
+  { name: "skinIndex", data: fineSkinIndex },
+  { name: "skinWeight", data: fineSkinWeight },
   { name: "jointBase", data: jointBase },
   { name: "targetIndex", data: allIndex },
   { name: "targetDelta", data: allDelta },
@@ -640,7 +975,7 @@ const header = {
   license: "CC0 1.0. MakeHuman assets released CC0 in September 2020 by Data Collection AB, Joel Palmius and Jonas Hauquier; original targets (C) 2014 Manuel Bastioni. Baked for Hearth by scripts/bake-human.ts.",
   units: "metres; +y up, +z forward, +x the person's left; rest is Hearth's A-pose, feet not yet on the ground",
   rest: { armAngle: ARM_ANGLE, elbowUnbend: ELBOW_UNBEND, age: "young adult (25)", race: "african, asian, caucasian 1/3 each" },
-  welded: BODY_VERTS,
+  welded: NW,
   render: remap.length,
   triangles: tris.length / 3,
   bones: BONES,

@@ -13,9 +13,9 @@ import { humanAsset, jointOf, morphHuman, weldedNormals, type HumanAsset, type M
 /**
  * Hearth's house style over MakeHuman's realistic proportions: the head (all
  * that the head bone carries, blending down the neck) a little larger, and the
- * eyes, with their lids and sockets, larger again.
+ * eyes, with their lids and sockets, larger again (a feminine face's more so).
  */
-export const HOUSE_STYLE = { head: 1.1, eyes: 1.22 };
+export const HOUSE_STYLE = { head: 1.22, eyes: 1.2, feminineEyes: 1.3 };
 
 export type Person = {
   look: Appearance;
@@ -119,16 +119,17 @@ function boneWeight(asset: HumanAsset, v: number, b: number): number {
  * lids and socket) about its centre with a soft falloff. Positions, joint
  * points and the local gain for the face moves all follow.
  */
-function applyHouseStyle(m: MorphedHuman, gain: Float32Array): void {
+function applyHouseStyle(m: MorphedHuman, gain: Float32Array, feminine: boolean): void {
   const { asset, positions: P, joints: J } = m;
   const head = jointOf(m, "head");
   const eyeL = jointOf(m, "eyeL"), eyeR = jointOf(m, "eyeR"), top = jointOf(m, "eyeTopL");
   const r = Math.hypot(top[0] - eyeL[0], top[1] - eyeL[1], top[2] - eyeL[2]);
-  const H = HOUSE_STYLE.head, E = HOUSE_STYLE.eyes;
+  const H = HOUSE_STYLE.head, E = feminine ? HOUSE_STYLE.feminineEyes : HOUSE_STYLE.eyes;
   const eyeWeight = (x: number, y: number, z: number, c: number[]): number => {
     const d = Math.hypot(x - c[0], (y - c[1]) * 1.15, z - c[2]);
     // Only the front of the socket: the brow and cheek round it grow less, the skull behind not at all.
-    return 1 - ease(r * 1.25, r * 2.7, d);
+    // (A wide, gentle falloff: a narrow one pinches a ring into the cheek and brow round the eye.)
+    return 1 - ease(r * 1.05, r * 3.6, d);
   };
   const move = (p: Float32Array, i: number, wHead: number): number => {
     let x = p[i], y = p[i + 1], z = p[i + 2];
@@ -181,7 +182,12 @@ function tuckMouth(m: MorphedHuman): void {
     if (onLoop.has(v)) continue;
     // Only the deep parts: near the lips it stays where it meets them.
     const d = Math.hypot(P[v * 3] - c[0], P[v * 3 + 1] - c[1], P[v * 3 + 2] - c[2]);
-    const k = 1 - 0.18 * ease(0.012, 0.03, d);
+    // Fuller, wider lips (the house face) leave the cheek's inner wall where it was, and near the
+    // corners it can poke through the skin as a dotted dark line: all of the inside a few
+    // millimetres past the lips is drawn in a little too.
+    let near = Infinity;
+    for (const u of lips) near = Math.min(near, Math.hypot(P[v * 3] - P[u * 3], P[v * 3 + 1] - P[u * 3 + 1], P[v * 3 + 2] - P[u * 3 + 2]));
+    const k = 1 - 0.18 * ease(0.012, 0.03, d) - 0.1 * ease(0.002, 0.008, near);
     for (let a = 0; a < 3; a++) P[v * 3 + a] = c[a] + (P[v * 3 + a] - c[a]) * k;
   }
 }
@@ -196,12 +202,81 @@ function shift(m: MorphedHuman, dx: number, dy: number, dz: number): void {
     }
 }
 
+/**
+ * Point both feet down at the ankle by the angle that lowers the ball of the foot by
+ * `drop`, blended by each vertex's weight on the foot bone (so the ankle bends
+ * smoothly), then turn the toes back level about the ball.
+ */
+function tipFeet(m: MorphedHuman, drop: number, major: Uint8Array): void {
+  const P = m.positions;
+  const n = m.asset.header.welded;
+  for (const [bone, name] of [[BONE.footL, "footL"], [BONE.footR, "footR"]] as const) {
+    const [, ay, az] = jointOf(m, name);
+    // The foot's length: the front of its vertices.
+    let front = -Infinity;
+    for (let v = 0; v < n; v++) if (major[v] === bone) front = Math.max(front, P[v * 3 + 2]);
+    const ballZ = front - 0.062;
+    // The ball's underside, before the turn.
+    let ballY = Infinity;
+    for (let v = 0; v < n; v++) if (major[v] === bone && Math.abs(P[v * 3 + 2] - ballZ) < 0.01) ballY = Math.min(ballY, P[v * 3 + 1]);
+    if (!Number.isFinite(ballY)) continue;
+    const dy = ballY - ay, dz = ballZ - az;
+    // (The ball drops fastest until it is straight under the ankle.)
+    let lo = 0, hi = Math.atan2(dz, -dy);
+    for (let i = 0; i < 30; i++) {
+      const t = (lo + hi) / 2;
+      if (dy * Math.cos(t) - dz * Math.sin(t) > dy - drop) lo = t;
+      else hi = t;
+    }
+    const turn = (lo + hi) / 2;
+    const by = ay + dy * Math.cos(turn) - dz * Math.sin(turn), bz = az + dy * Math.sin(turn) + dz * Math.cos(turn);
+    const w = new Float32Array(n);
+    for (let v = 0; v < n; v++) {
+      for (let q = 0; q < 4; q++) if (m.asset.skinIndex[v * 4 + q] === bone) w[v] += m.asset.skinWeight[v * 4 + q] / 255;
+    }
+    for (let v = 0; v < n; v++) {
+      if (w[v] <= 0) continue;
+      const t = turn * w[v];
+      const y = P[v * 3 + 1] - ay, z = P[v * 3 + 2] - az;
+      let ny = ay + y * Math.cos(t) - z * Math.sin(t), nz = az + y * Math.sin(t) + z * Math.cos(t);
+      // The toes: back up level, about the ball.
+      const k = Math.min(1, Math.max(0, (nz - (bz - 0.012)) / 0.03));
+      const back = -turn * k * k * (3 - 2 * k) * w[v];
+      if (back !== 0) {
+        const ry = ny - by, rz = nz - bz;
+        ny = by + ry * Math.cos(back) - rz * Math.sin(back);
+        nz = bz + ry * Math.sin(back) + rz * Math.cos(back);
+      }
+      P[v * 3 + 1] = ny;
+      P[v * 3 + 2] = nz;
+    }
+  }
+}
+
+/** The skin of one foot and the lower shin over it (welded), for shoes to be cut round. */
+export function footMesh(person: Person, side: 1 | -1): MeshInput & { top: number } {
+  const { asset, positions: P, normals } = person.human;
+  const ankle = person.plan.marks.ankle;
+  const top = ankle[1] + 0.13;
+  const all = skinTriangles(asset);
+  const kept: number[] = [];
+  for (let t = 0; t < all.length; t += 3) {
+    let keep = true;
+    for (let c = 0; c < 3; c++) {
+      const v = all[t + c];
+      if (P[v * 3 + 1] > top || P[v * 3] * side < 0.02) keep = false;
+    }
+    if (keep) kept.push(all[t], all[t + 1], all[t + 2]);
+  }
+  return { positions: P, normals, triangles: new Uint32Array(kept), top };
+}
+
 type Slab = { minX: number; maxX: number; minZ: number; maxZ: number; n: number };
 
 export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = humanAsset()): Person {
   const human = morphHuman(look, asset);
   const gain = new Float32Array(asset.header.welded);
-  applyHouseStyle(human, gain);
+  applyHouseStyle(human, gain, look.frame === "feminine");
   tuckMouth(human);
   // The bigger head may reach a little lower at the chin, never below the soles.
   const P = human.positions;
@@ -245,6 +320,9 @@ export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = huma
   const waist = slab(waistY, 0.006, isTorso);
   shift(human, 0, lift, -(waist.minZ + waist.maxZ) / 2);
   waistY += lift;
+  // In heels the foot points down from the ankle until the ball is back on the sole,
+  // and the toes bend up flat again from the ball.
+  if (lift > 0.03) tipFeet(human, lift - 0.0065, major);
   human.normals = weldedNormals(asset, P);
 
   const J = (name: string): V3 => jointOf(human, name);
@@ -314,7 +392,10 @@ export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = huma
     footMax = Math.max(footMax, P[v * 3 + 2]);
   }
   const toe: V3 = [ankle[0] + 0.012, 0.026, footMax - 0.012];
-  const heel: V3 = [ankle[0], 0.034 + lift, footMin + 0.032];
+  // The heel: its back, and how high its underside stands (raised in heels).
+  let heelLow = Infinity;
+  for (let v = 0; v < n; v++) if (major[v] === BONE.footL && P[v * 3 + 2] < footMin + 0.03) heelLow = Math.min(heelLow, P[v * 3 + 1]);
+  const heel: V3 = [ankle[0], 0.034 + (Number.isFinite(heelLow) ? Math.max(0, heelLow) : lift), footMin + 0.032];
 
   // Seated, the thighs lie level and the body rests on their backs: the hips' joint stands
   // above the seat by the depth of thigh behind the hip joint, plus the hips' own height over it.
@@ -455,6 +536,20 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
     const j1 = Math.min(ny - 1, Math.ceil((Math.max(tri[1], tri[4], tri[7]) + reach - f.oy) / cell));
     const k0 = Math.max(0, Math.floor((Math.min(tri[2], tri[5], tri[8]) - reach - f.oz) / cell));
     const k1 = Math.min(nz - 1, Math.ceil((Math.max(tri[2], tri[5], tri[8]) + reach - f.oz) / cell));
+    // The triangle's plane: no point is nearer the triangle than the plane, so cells
+    // further from the plane than the band (or than what they already hold) are skipped
+    // without the full closest-point test.
+    let px = (tri[4] - tri[1]) * (tri[8] - tri[2]) - (tri[5] - tri[2]) * (tri[7] - tri[1]);
+    let py = (tri[5] - tri[2]) * (tri[6] - tri[0]) - (tri[3] - tri[0]) * (tri[8] - tri[2]);
+    let pz = (tri[3] - tri[0]) * (tri[7] - tri[1]) - (tri[4] - tri[1]) * (tri[6] - tri[0]);
+    const pl = Math.sqrt(px * px + py * py + pz * pz);
+    const flat = pl > 1e-12;
+    if (flat) {
+      px /= pl;
+      py /= pl;
+      pz /= pl;
+    }
+    const pd = px * tri[0] + py * tri[1] + pz * tri[2];
     for (let k = k0; k <= k1; k++) {
       const z = f.oz + k * cell;
       for (let j = j0; j <= j1; j++) {
@@ -462,6 +557,10 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
         let at = i0 + j * sy + k * sz;
         for (let i = i0; i <= i1; i++, at++) {
           const x = f.ox + i * cell;
+          if (flat) {
+            const off = Math.abs(px * x + py * y + pz * z - pd);
+            if (off > reach || off >= Math.abs(data[at])) continue;
+          }
           closest(x, y, z, tri, bary);
           const u = bary[0], v = bary[1], w = bary[2];
           const qx = tri[0] * u + tri[3] * v + tri[6] * w, qy = tri[1] * u + tri[4] * v + tri[7] * w, qz = tri[2] * u + tri[5] * v + tri[8] * w;
@@ -610,11 +709,16 @@ export function smoothField(f: Field, passes = 2): Field {
   for (let p = 0; p < passes; p++)
     for (let axis = 0; axis < 3; axis++) {
       const s = strides[axis], c = counts[axis];
-      for (let at = 0; at < src.length; at++) {
-        const i = axis === 0 ? at % nx : axis === 1 ? ((at / nx) | 0) % ny : (at / (nx * ny)) | 0;
-        const lo = i > 0 ? src[at - s] : src[at], hi = i < c - 1 ? src[at + s] : src[at];
-        dst[at] = (lo + 2 * src[at] + hi) * 0.25;
-      }
+      // (Walked as nested rows, so each cell's place along the axis is known without a division.)
+      let at = 0;
+      for (let k = 0; k < nz; k++)
+        for (let j = 0; j < ny; j++)
+          for (let i0 = 0; i0 < nx; i0++, at++) {
+            const i = axis === 0 ? i0 : axis === 1 ? j : k;
+            const here = src[at];
+            const lo = i > 0 ? src[at - s] : here, hi = i < c - 1 ? src[at + s] : here;
+            dst[at] = (lo + 2 * here + hi) * 0.25;
+          }
       [src, dst] = [dst, src];
     }
   return { ...f, data: src };

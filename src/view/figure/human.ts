@@ -159,39 +159,77 @@ export const SLIDER_TARGETS: Partial<Record<keyof Appearance, Drive[]>> = {
   legs: [["upperleg-height", ["decr", "incr"], 0.2], ["lowerleg-height", ["decr", "incr"], 0.2]],
   // MakeHuman's face sliders at full reach are caricatures; Hearth's 0..1 spans a natural range.
   headSize: [["head-scale-horiz", ["decr", "incr"], 0.35], ["head-scale-vert", ["decr", "incr"], 0.35], ["head-scale-depth", ["decr", "incr"], 0.35]],
-  jaw: [["chin-width", ["decr", "incr"], 0.7], ["head-square", 1, 0.45], ["head-oval", -1, 0.45]],
-  chin: [["chin-prominent", ["decr", "incr"], 0.6], ["chin-height", ["decr", "incr"], 0.3]],
-  cheeks: [["cheek-bones", ["decr", "incr"], 0.6], ["cheek-volume", ["decr", "incr"], 0.4]],
+  jaw: [["chin-width", ["decr", "incr"], 1], ["chin-bones", ["decr", "incr"], 0.7], ["head-square", 1, 0.6], ["head-oval", -1, 0.5], ["head-invertedtriangular", -1, 0.35]],
+  chin: [["chin-prominent", ["decr", "incr"], 0.8], ["chin-height", ["decr", "incr"], 0.6]],
+  cheeks: [["cheek-bones", ["decr", "incr"], 0.9], ["cheek-volume", ["decr", "incr"], 0.6]],
   eyeSize: [["eye-scale", ["decr", "incr"], 0.8]],
   eyeSpacing: [["eye-trans", ["in", "out"], 0.7]],
-  eyeTilt: [["eye-eyefold-angle", ["down", "up"], 0.8]],
+  eyeTilt: [["eye-eyefold-angle", ["down", "up"], 1], ["eye-corner2", ["down", "up"], 0.5]],
   browArch: [["eyebrows-angle", ["down", "up"], 0.6]],
-  noseSize: [["nose-scale-vert", ["decr", "incr"], 0.6], ["nose-scale-depth", ["decr", "incr"], 0.6]],
-  noseWidth: [["nose-scale-horiz", ["decr", "incr"], 0.6], ["nose-nostrils-width", ["decr", "incr"], 0.5]],
-  lips: [["upperlip-volume", ["decr", "incr"], 0.8], ["lowerlip-volume", ["decr", "incr"], 0.8]],
-  mouthWidth: [["mouth-scale-horiz", ["decr", "incr"], 0.7]],
+  noseSize: [["nose-scale-vert", ["decr", "incr"], 0.8], ["nose-scale-depth", ["decr", "incr"], 0.7], ["nose-volume", ["decr", "incr"], 0.4]],
+  noseWidth: [["nose-scale-horiz", ["decr", "incr"], 0.7], ["nose-nostrils-width", ["decr", "incr"], 0.5]],
+  lips: [["upperlip-volume", ["decr", "incr"], 0.8], ["lowerlip-volume", ["decr", "incr"], 0.7], ["cupidsbow", ["decr", "incr"], 0.5]],
+  mouthWidth: [["mouth-scale-horiz", ["decr", "incr"], 0.9]],
   smile: [["mouth-angles", ["down", "up"], 0.7]],
   ears: [["ear-scale", ["decr", "incr"], 0.8]],
 };
 
 /** Face targets every person of a frame carries, under the face sliders. */
 export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>> = {
+  // Larger almond eyes whose upper lid covers the top of the iris; a short, narrow nose with a
+  // neat tip; full lips with a clear bow; a soft oval narrowing to a small chin.
   feminine: {
-    "eye-scale-incr": 0.35,
-    "eye-corner2-up": 0.25,
-    "nose-scale-vert-decr": 0.3,
-    "nose-scale-horiz-decr": 0.2,
-    "chin-width-decr": 0.25,
-    "head-oval": 0.3,
-    "upperlip-volume-incr": 0.2,
-    "lowerlip-volume-incr": 0.3,
-  },
-  masculine: {
-    "eye-scale-incr": 0.3,
-    "nose-scale-vert-decr": 0.25,
-    "head-square": 0.25,
-    "chin-width-incr": 0.15,
+    "eye-scale-incr": 0.6,
+    "eye-corner2-up": 0.3,
+    "eye-bag-decr": 0.8,
+    "nose-scale-vert-decr": 0.6,
+    "nose-volume-decr": 0.3,
+    "nose-point-width-decr": 0.4,
+    "nose-nostrils-width-decr": 0.3,
+    "nose-flaring-decr": 0.3,
+    "nose-hump-decr": 0.4,
+    "nose-point-up": 0.3,
+    "upperlip-volume-incr": 0.4,
+    "lowerlip-volume-incr": 0.4,
+    "cupidsbow-incr": 0.6,
+    "mouth-scale-horiz-incr": 0.12,
+    "mouth-angles-up": 0.8,
+    "chin-width-decr": 0.5,
+    "chin-height-decr": 0.25,
+    "chin-bones-decr": 0.3,
     "cheek-volume-decr": 0.2,
+    "head-scale-horiz-decr": 0.15,
+    "chin-prominent-incr": 0.6,
+    "mouth-depth-backward": 0.5,
+    "mouth-scale-depth-decr": 0.3,
+    "cheek-bones-incr": 0.15,
+    "head-fat-decr": 0.5,
+    "head-oval": 0.4,
+    "head-invertedtriangular": 0.55,
+  },
+  // A lean, square face: a heavier brow, a shorter, broader nose, natural lips, flat cheeks over
+  // a defined jaw angle, and a firm chin that stands forward of the lips in profile.
+  masculine: {
+    "eye-scale-incr": 0.4,
+    "eye-height2-decr": 0.1,
+    "eye-bag-decr": 0.5,
+    "nose-scale-vert-decr": 0.4,
+    "nose-scale-horiz-incr": 0.15,
+    "head-square": 0.15,
+    "head-scale-horiz-decr": 0.2,
+    "chin-bones-incr": 0.55,
+    "chin-prominent-incr": 0.5,
+    "mouth-depth-backward": 0.3,
+    "chin-width-incr": 0.1,
+    "chin-height-decr": 0.2,
+    "cheek-volume-decr": 0.3,
+    "head-fat-decr": 0.5,
+    "eyebrows-trans-forward": 0.4,
+    "upperlip-volume-incr": 0.65,
+    "lowerlip-volume-incr": 0.25,
+    "cupidsbow-incr": 0.4,
+    "mouth-scale-horiz-incr": 0.1,
+    "mouth-angles-up": 0.2,
   },
 };
 
@@ -254,10 +292,14 @@ const MOVE_UNITS: Record<HumanMove, [string, number][]> = {
   jaw: [["expr-jaw", 1]],
   smile: [["expr-smile", 1]],
   frown: [["expr-frown", 1], ["expr-browDown", 0.4]],
-  browUp: [["expr-browUp", 1.5]],
+  // (MakeHuman's brow raise furrows the forehead hard; a little over its unit lifts the brows
+  // well without ridging it.)
+  browUp: [["expr-browUp", 1.15]],
   browDown: [["expr-browDown", 1]],
   pucker: [["expr-pucker", 1]],
-  blink: [["expr-blink", 1]],
+  // (The house face opens the eyes wider than the closure unit was made for; a little of the
+  // lids-height target run with it brings the margins together.)
+  blink: [["expr-blink", 1], ["eye-height2-decr", 0.35]],
 };
 
 export type MorphedHuman = {

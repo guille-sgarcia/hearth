@@ -15,6 +15,9 @@ export const BONE_NAMES = [
 export type BoneName = (typeof BONE_NAMES)[number];
 
 export const BONE = Object.fromEntries(BONE_NAMES.map((name, index) => [name, index])) as Record<BoneName, number>;
+/** A hand on the hip rests this far below the waist, on the top of the hip bone (build.ts measures the hip's reach there). */
+export const HIP_REST_DROP = 0.065;
+
 export const BONE_PARENT: readonly number[] = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15];
 
 /** Slider at 0, 0.5, 1 gives lo, mid, hi. */
@@ -61,6 +64,8 @@ export type Landmarks = {
   armAngle: number;
   /** Seated, how high the hips' joint stands above the seat, before `scale`. */
   sitHeight: number;
+  /** How far out the side of the hip reaches, clothes included, where a hand rests on it (set when built). */
+  hipReach?: number;
   /** Uniform scale applied to the finished figure. */
   scale: number;
 };

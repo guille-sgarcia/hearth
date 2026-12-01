@@ -31,9 +31,9 @@ const look = (patch: Partial<Appearance>) => makeAppearance(patch);
 describe("baked MakeHuman asset", () => {
   it("parses into Hearth's 17-bone layout", () => {
     const h = asset.header;
-    expect(h.welded).toBe(13380);
-    expect(h.render).toBe(14517);
-    expect(h.triangles).toBe(26756);
+    expect(h.welded).toBe(25704);
+    expect(h.render).toBe(27029);
+    expect(h.triangles).toBe(51404);
     expect(h.bones).toEqual([...BONE_NAMES]);
     expect(h.parents).toEqual([...BONE_PARENT]);
     expect(h.license).toMatch(/CC0/);

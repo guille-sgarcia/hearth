@@ -10,7 +10,7 @@
 import type { Appearance } from "../../sim/appearance";
 import { tri } from "./body";
 import { sample, type Field, type Shape, type V3 } from "./field";
-import { jointOf } from "./human";
+import { jointOf, type HumanAsset } from "./human";
 import { meshDistanceField, skinTriangles, type Person } from "./person";
 
 export type HeadPlan = {
@@ -20,14 +20,29 @@ export type HeadPlan = {
   /** The skull and face as a distance field in head space, for hair to lie on. */
   scalp: Shape;
   /** Where the mouth is: `half` is the distance from the middle to a corner. */
-  mouth: { y: number; z: number; half: number; rise: number; full: number; wide: number };
+  mouth: {
+    y: number; z: number; half: number; rise: number; full: number; wide: number;
+    /**
+     * The lips as sculpted, from the front: `half` is the half-width of their red; `top`,
+     * `bottom` and `seam` are heights sampled at OUTLINE_STEPS points evenly from -half to half.
+     */
+    outline: { half: number; top: number[]; bottom: number[]; seam: number[] };
+  };
   browPath: { inner: V3; peak: V3; tail: V3; radius: number };
   /** The eye opening: half-width, its centre line's height, and the two arcs that bound it. */
   opening: { a: number; b: number; y: number; upOff: number; upR: number; lowOff: number; lowR: number };
   nose: { y: number; wide: number };
   /** The height of the bottom of the chin, below which the face painting stops. */
   chinY: number;
+  /**
+   * How far the face reaches to each side, seen from the front: at the cheekbones (`cheek`, a
+   * little under the eyes) and at the jaw (`jaw`, just under the mouth). The painted shading of
+   * the face's sides is placed by these, so it stays on the outline whatever its shape.
+   */
+  sides: { cheek: number; jaw: number };
   feminine: boolean;
+  /** The left ear (the pinna) measured off the mesh, as the box round it: centre and half-sizes. */
+  ear?: { c: V3; r: V3 };
 };
 
 /** Head space -> body metres: body = origin + scale * head. */
@@ -40,6 +55,43 @@ const REFERENCE = {
 };
 
 export const HEAD_FIELD_CELL = 0.003;
+/** How many points along the mouth the lip outline is sampled at. */
+export const OUTLINE_STEPS = 41;
+
+const ringCache = new WeakMap<object, Int16Array>();
+/**
+ * How many edges each welded vertex is from the line between the lips (the seam with
+ * the inside of the mouth), walking over the skin and never through the mouth: the
+ * lips' inner faces, then their fronts, then the skin round the mouth are rings round it.
+ * -1 far away. The same for everyone (it is topology), so it is worked out once.
+ */
+export function lipRings(asset: HumanAsset): Int16Array {
+  const cached = ringCache.get(asset);
+  if (cached) return cached;
+  const n = asset.header.welded;
+  const ring = new Int16Array(n).fill(-1);
+  const near: number[][] = Array.from({ length: n }, () => []);
+  const { index, remap } = asset;
+  for (let t = 0; t < index.length; t += 3) {
+    const a = remap[index[t]], b = remap[index[t + 1]], c = remap[index[t + 2]];
+    near[a].push(b, c);
+    near[b].push(a, c);
+    near[c].push(a, b);
+  }
+  const mouth = new Set(asset.landmarks.mouthInterior);
+  let front = Array.from(asset.landmarks.lipLoop);
+  for (const v of front) ring[v] = 0;
+  for (let d = 1; d < 40 && front.length; d++) {
+    const next: number[] = [];
+    for (const v of front) for (const u of near[v]) if (ring[u] < 0 && !mouth.has(u)) {
+      ring[u] = d;
+      next.push(u);
+    }
+    front = next;
+  }
+  ringCache.set(asset, ring);
+  return ring;
+}
 
 export function fitHeadSpace(person: Person): HeadSpace {
   const { human, major } = person;
@@ -147,11 +199,15 @@ export function planHeadFor(look: Appearance, person: Person, space: HeadSpace, 
   const browWeight = tri(look.browWeight, 0.6, 1, 1.5) * (fem ? 1.12 : 1.18);
   const ex = cx, ey = eyeC[1];
   const tailX = Math.min(browOut - 0.002, ex + (fem ? 0.0225 : 0.0215));
+  // A feminine brow sits a set height over the top of the open lid, so it follows the eye
+  // (larger in the house face): high enough to leave an open lid under it, its arch peaking about
+  // two thirds of the way out.
+  const lidTop = opening.y - opening.upOff + opening.upR;
   const browPath = {
-    inner: [ex - (fem ? 0.0195 : 0.0198), ey + (fem ? 0.0182 : 0.0128), 0] as V3,
-    peak: [ex + (fem ? 0.0045 : 0.002), ey + (fem ? 0.0238 : 0.0155) + arch * 0.7, 0] as V3,
-    tail: [tailX, ey + (fem ? 0.0172 : 0.0132) + arch * 0.3, 0] as V3,
-    radius: (fem ? 0.0026 : 0.0038) * browWeight,
+    inner: [ex - (fem ? 0.0185 : 0.0198), fem ? lidTop + 0.0108 : ey + 0.0128, 0] as V3,
+    peak: [ex + (fem ? 0.008 : 0.002), (fem ? lidTop + 0.0158 : ey + 0.0155) + arch * 0.7, 0] as V3,
+    tail: [tailX, (fem ? lidTop + 0.0105 : ey + 0.0132) + arch * 0.3, 0] as V3,
+    radius: (fem ? 0.003 : 0.0038) * browWeight,
   };
 
   // Mouth: the corners and the front of the lips.
@@ -163,6 +219,74 @@ export function planHeadFor(look: Appearance, person: Person, space: HeadSpace, 
   const lipMid = lips.filter((p) => Math.abs(p[0]) < half * 0.3);
   const midY = lipMid.length ? lipMid.reduce((s, p) => s + p[1], 0) / lipMid.length : mouthY;
   const smile = tri(look.smile, -0.04, 0.16, 0.38);
+  // The lips as sculpted, seen from the front: the rings of the mesh round the mouth (lipRings)
+  // follow the lips, so the line where they meet is the ring whose two halves come closest, and
+  // the edge of the red of the lips is a ring further out. The painting is drawn on these.
+  const rings = lipRings(asset);
+  const ringAt = (k: number): V3[] => {
+    const out: V3[] = [];
+    for (let v = 0; v < rings.length; v++) if (rings[v] === k) out.push(at(v));
+    return out;
+  };
+  /** One ring as two curves, upper and lower, sampled at OUTLINE_STEPS x from corner to corner. */
+  const halves = (pts: V3[]): { half: number; cy: number; top: number[]; bottom: number[] } => {
+    let l = pts[0], r = pts[0];
+    for (const p of pts) {
+      if (p[0] < l[0]) l = p;
+      if (p[0] > r[0]) r = p;
+    }
+    const h = (r[0] - l[0]) / 2, cy = (l[1] + r[1]) / 2;
+    const line = (x: number) => l[1] + ((x - l[0]) / (r[0] - l[0] || 1)) * (r[1] - l[1]);
+    const curve = (side: number): number[] => {
+      const list = pts.filter((p) => side * (p[1] - line(p[0])) >= 0).map((p) => [p[0], p[1]] as [number, number]);
+      list.push([l[0], l[1]], [r[0], r[1]]);
+      list.sort((a, b) => a[0] - b[0]);
+      return Array.from({ length: OUTLINE_STEPS }, (_, i) => {
+        const x = -h + (2 * h * i) / (OUTLINE_STEPS - 1);
+        // (Symmetric: the mean of the two sides.)
+        const y = (x2: number) => {
+          let j = 1;
+          while (j < list.length - 1 && list[j][0] < x2) j++;
+          const [x0, y0] = list[j - 1], [x1, y1] = list[j];
+          return y0 + ((x2 - x0) / (x1 - x0 || 1)) * (y1 - y0);
+        };
+        return (y(x) + y(-x)) / 2;
+      });
+    };
+    return { half: h, cy, top: curve(1), bottom: curve(-1) };
+  };
+  let seamRing = 6, gap = Infinity;
+  for (let k = 3; k <= 12; k++) {
+    const pts = ringAt(k).filter((p) => Math.abs(p[0]) < half * 0.25);
+    if (pts.length < 2) continue;
+    const g = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+    if (g < gap) [gap, seamRing] = [g, k];
+  }
+  const seamHalves = halves(ringAt(seamRing));
+  // The red of the lips ends this many rings past the line between them.
+  const red = halves(ringAt(seamRing + (fem ? 8 : 6)));
+  // The rings zig-zag a little from vertex to vertex; a painted line drawn through them would
+  // wobble, so each curve is smoothed (the corners stay where they are).
+  const smooth = (arr: number[], passes: number): number[] => {
+    let cur = arr;
+    for (let p = 0; p < passes; p++) cur = cur.map((y, i) => (i === 0 || i === cur.length - 1 ? y : (cur[i - 1] + 2 * y + cur[i + 1]) / 4));
+    return cur;
+  };
+  const outline = {
+    half: red.half,
+    top: smooth(red.top, 3),
+    bottom: smooth(red.bottom, 3),
+    seam: smooth(seamHalves.top.map((_, i) => {
+      // The seam ring is narrower than the red: sample it at the same fraction of its own width.
+      const t = i / (OUTLINE_STEPS - 1);
+      const x = -red.half + 2 * red.half * t;
+      const u = Math.min(1, Math.max(0, (x + seamHalves.half) / (2 * seamHalves.half))) * (OUTLINE_STEPS - 1);
+      const i0 = Math.floor(Math.min(u, OUTLINE_STEPS - 2));
+      const f = u - i0;
+      const at2 = (arr: number[]) => arr[i0] + (arr[i0 + 1] - arr[i0]) * f;
+      return (at2(seamHalves.top) + at2(seamHalves.bottom)) / 2;
+    }), 6),
+  };
   const mouth = {
     y: midY,
     z: lipZ,
@@ -171,6 +295,7 @@ export function planHeadFor(look: Appearance, person: Person, space: HeadSpace, 
     rise: Math.tan(smile) * 0.6,
     full: tri(look.lips, 0.62, 1, 1.42) * (fem ? 1.08 : 1.0),
     wide: half / 0.0222,
+    outline,
   };
 
   // Nose: the base of the columella, the lowest point of the profile between the tip and the lip.
@@ -202,6 +327,17 @@ export function planHeadFor(look: Appearance, person: Person, space: HeadSpace, 
     if (Math.abs(p[0]) < 0.02 && p[2] > lipZ - 0.04 && p[1] < chinY) chinY = p[1];
   }
 
+  // The face's half-width at the cheekbones and at the jaw: the widest skin in front of the ears.
+  let cheekSide = 0, jawSide = 0;
+  for (let v = 0; v < major.length; v++) {
+    if (major[v] !== 4) continue;
+    const p = at(v);
+    if (p[2] < eyeC[2] - 0.032) continue;
+    if (Math.abs(p[1] - (eyeC[1] - 0.03)) < 0.003) cheekSide = Math.max(cheekSide, Math.abs(p[0]));
+    if (Math.abs(p[1] - (mouthY - 0.012)) < 0.003) jawSide = Math.max(jawSide, Math.abs(p[0]));
+  }
+  const sides = { cheek: cheekSide || 0.062, jaw: jawSide || 0.05 };
+
   const inside = (x: number, y: number, z: number) =>
     x > field.ox && y > field.oy && z > field.oz && x < field.ox + (field.nx - 1) * field.cell && y < field.oy + (field.ny - 1) * field.cell && z < field.oz + (field.nz - 1) * field.cell;
   const scalp: Shape = {
@@ -209,8 +345,20 @@ export function planHeadFor(look: Appearance, person: Person, space: HeadSpace, 
     max: [field.ox + (field.nx - 1) * field.cell, field.oy + (field.ny - 1) * field.cell, field.oz + (field.nz - 1) * field.cell],
     dist: (x, y, z) => (inside(x, y, z) ? sample(field, x, y, z) : 0.05 + Math.max(field.oy - y, 0)),
   };
+  // The ear: the box round the pinna (the vertices the ear mask covers), on the left.
+  const e0 = [Infinity, Infinity, Infinity], e1 = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < person.ear.length; v++) {
+    if (person.ear[v] < 0.5 || P[v * 3] <= 0) continue;
+    const p = at(v);
+    for (let k = 0; k < 3; k++) {
+      e0[k] = Math.min(e0[k], p[k]);
+      e1[k] = Math.max(e1[k], p[k]);
+    }
+  }
+  const ear = e1[0] > e0[0] ? { c: [(e0[0] + e1[0]) / 2, (e0[1] + e1[1]) / 2, (e0[2] + e1[2]) / 2] as V3, r: [(e1[0] - e0[0]) / 2, (e1[1] - e0[1]) / 2, (e1[2] - e0[2]) / 2] as V3 } : undefined;
   const s = space.scale;
   return {
+    ear,
     scale: (s[0] + s[1] + s[2]) / 3,
     eye: { x: cx, y: eyeC[1], z: eyeC[2], radius: person.eyes.radius / s[0], tilt },
     scalp,
@@ -219,6 +367,7 @@ export function planHeadFor(look: Appearance, person: Person, space: HeadSpace, 
     opening,
     nose,
     chinY,
+    sides,
     feminine: fem,
   };
 }

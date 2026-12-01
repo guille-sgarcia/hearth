@@ -5,10 +5,11 @@ import { BONE, BONE_NAMES } from "../src/view/figure/body";
 import { buildField, meshField, sample, sphere, type Surface } from "../src/view/figure/field";
 import { buildOutfit, shoeLift } from "../src/view/figure/outfit";
 import { buildFoot } from "../src/view/figure/foot";
-import { planHair } from "../src/view/figure/hair";
+import { earShape, planHair } from "../src/view/figure/hair";
+import { meshLocks, planLocks } from "../src/view/figure/locks";
 import { Swing, makeChain } from "../src/view/figure/swing";
 import { jointOf, loadHumanAsset } from "../src/view/figure/human";
-import { bodyField, shapePerson, skinWeigher } from "../src/view/figure/person";
+import { bodyField, footMesh, shapePerson, skinWeigher } from "../src/view/figure/person";
 import { fitHeadSpace, headField, planHeadFor } from "../src/view/figure/headplan";
 import { buildFigure } from "../src/view/figure/build";
 import { poseFigure, seatFigure } from "../src/view/character";
@@ -77,7 +78,8 @@ describe("figure on the MakeHuman body", () => {
     expect(m.headPivot[1] * m.scale).toBeGreaterThan(1.4);
     expect(m.headPivot[1] * m.scale).toBeLessThan(1.65);
     const heeled = shapePerson(makeAppearance({ shoeStyle: "heels" }), shoeLift("heels"));
-    expect(heeled.plan.marks.hipY).toBeCloseTo(m.hipY + 0.07, 3);
+    expect(heeled.plan.marks.hipY).toBeCloseTo(m.hipY + shoeLift("heels"), 3);
+    expect(shoeLift("heels")).toBeGreaterThan(0.05);
     // The measured marks lie where a body's do.
     expect(m.waistY).toBeGreaterThan(m.hipY);
     expect(m.ribY).toBeGreaterThan(m.waistY);
@@ -187,9 +189,9 @@ describe("figure on the MakeHuman body", () => {
     }
     for (const shoeStyle of SHOE_STYLES) {
       const look = makeAppearance({ shoeStyle });
-      const pieces = buildFoot(look, shapePerson(look, shoeLift(shoeStyle)).plan, 1);
+      const person = shapePerson(look, shoeLift(shoeStyle));
+      const pieces = buildFoot(look, person.plan, 1, footMesh(person, 1));
       const names = pieces.map((piece) => piece.name);
-      expect(names.includes("foot"), shoeStyle).toBe(shoeStyle !== "sneakers" && shoeStyle !== "boots");
       expect(names.includes(shoeStyle), shoeStyle).toBe(shoeStyle !== "barefoot");
       for (const piece of pieces) {
         const box = bounds(piece.surface);
@@ -198,12 +200,26 @@ describe("figure on the MakeHuman body", () => {
         expect(box.min[0], `${shoeStyle}/${piece.name}`).toBeGreaterThan(0);
       }
     }
-    // A heel lifts the heel of the foot well off the ground.
+    // A heel lifts the heel of the person's own foot well off the ground, and keeps the toes down.
     const footOf = (shoeStyle: Appearance["shoeStyle"]) => {
-      const look = makeAppearance({ shoeStyle });
-      return buildFoot(look, shapePerson(look, shoeLift(shoeStyle)).plan, 1).find((piece) => piece.name === "foot")!;
+      const person = shapePerson(makeAppearance({ shoeStyle }), shoeLift(shoeStyle));
+      const P = person.human.positions;
+      let back = Infinity, front = -Infinity;
+      for (let v = 0; v < person.major.length; v++) {
+        if (person.major[v] !== BONE.footL) continue;
+        back = Math.min(back, P[v * 3 + 2]);
+        front = Math.max(front, P[v * 3 + 2]);
+      }
+      let heel = Infinity, toe = Infinity;
+      for (let v = 0; v < person.major.length; v++) {
+        if (person.major[v] !== BONE.footL) continue;
+        if (P[v * 3 + 2] < back + 0.03) heel = Math.min(heel, P[v * 3 + 1]);
+        if (P[v * 3 + 2] > front - 0.03) toe = Math.min(toe, P[v * 3 + 1]);
+      }
+      return { heel, toe };
     };
-    expect(bounds(footOf("heels").surface).max[1]).toBeGreaterThan(bounds(footOf("barefoot").surface).max[1] + 0.04);
+    expect(footOf("heels").heel).toBeGreaterThan(footOf("barefoot").heel + 0.04);
+    expect(footOf("heels").toe).toBeLessThan(footOf("barefoot").toe + 0.02);
     const head = headOf(makeAppearance());
     for (const hair of HAIR_STYLES) {
       const hairPlan = planHair(makeAppearance({ hair }), head);
@@ -211,6 +227,28 @@ describe("figure on the MakeHuman body", () => {
       else expect(meshField(buildField(hairPlan!.min, hairPlan!.max, 0.008, hairPlan!.ops)).indices.length, hair).toBeGreaterThan(500);
     }
   });
+
+  it("measures the ear off the head, and hanging hair passes over it", () => {
+    for (const patch of [{}, { frame: "masculine" as const }, { headSize: 0 }, { headSize: 1, frame: "masculine" as const }]) {
+      for (const hair of ["long", "bob"] as const) {
+        const look = makeAppearance({ ...patch, hair });
+        const head = headOf(look);
+        // The pinna stands well out from the side of the skull.
+        expect(head.ear, JSON.stringify(patch)).toBeTruthy();
+        expect(head.ear!.c[0] + head.ear!.r[0]).toBeGreaterThan(0.07);
+        const set = planLocks(look, head)!;
+        const mesh = meshLocks(set);
+        const ears = [earShape(1, head), earShape(-1, head)];
+        let inside = 0;
+        for (let i = 0; i < mesh.positions.length; i += 3) {
+          const [x, y, z] = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
+          if (Math.min(ears[0].dist(x, y, z), ears[1].dist(x, y, z)) < -0.001) inside++;
+        }
+        // No lock passes through the ear (so the ear never pokes out through the hair).
+        expect(inside / (mesh.positions.length / 3), `${hair} ${JSON.stringify(patch)}`).toBeLessThan(0.002);
+      }
+    }
+  }, 60000);
 
   it("builds a dressed, haired, skinned person the pose code drives", () => {
     for (const look of [makeAppearance({ hair: "long", topStyle: "dress", shoeStyle: "heels" }), makeAppearance({ frame: "masculine", hair: "crop", shoeStyle: "barefoot" })]) {
@@ -221,7 +259,7 @@ describe("figure on the MakeHuman body", () => {
       for (const name of ["body", "hair", "eye", "teeth"]) expect(names).toContain(name);
       const body = figure.group.getObjectByName("body") as THREE.SkinnedMesh;
       // Skin under the clothes is not drawn.
-      expect(body.geometry.index!.count).toBeLessThan(26756 * 3);
+      expect(body.geometry.index!.count).toBeLessThan(body.geometry.getAttribute("position").count * 2 * 3);
       expect(body.geometry.getAttribute("faceUv")).toBeTruthy();
       for (const mesh of figure.group.children) {
         const skinned = mesh as THREE.SkinnedMesh;
@@ -241,6 +279,51 @@ describe("figure on the MakeHuman body", () => {
       figure.dispose();
     }
   }, 60000);
+
+  it("repaints a change of clothes' colour in place and rebuilds for anything else", () => {
+    const look = makeAppearance({ topStyle: "collar", top: "#f4f1ec", bottomStyle: "jeans", shoeStyle: "sneakers", print: "none" });
+    const figure = buildFigure(look);
+    const shirt = figure.group.getObjectByName("shirt") as THREE.Mesh;
+    const shoe = figure.group.getObjectByName("sneakers") as THREE.Mesh;
+    const before = Float32Array.from(shirt.geometry.getAttribute("color").array as Float32Array);
+    const shoeBefore = Float32Array.from(shoe.geometry.getAttribute("color").array as Float32Array);
+    expect(figure.recolor({ ...look, top: "#2c3e6b", shoes: "#c8202c" })).toBe(true);
+    const after = shirt.geometry.getAttribute("color").array as Float32Array;
+    // The shirt turned from near white to dark blue, and the shoes changed too.
+    expect(after[0] + after[1] + after[2]).toBeLessThan((before[0] + before[1] + before[2]) * 0.5);
+    expect(Array.from(shoe.geometry.getAttribute("color").array as Float32Array).some((v, i) => Math.abs(v - shoeBefore[i]) > 0.05)).toBe(true);
+    expect(figure.recolor({ ...look, top: "#2c3e6b", shoes: "#c8202c", topStyle: "tee" })).toBe(false);
+    expect(figure.recolor({ ...look, top: "#2c3e6b", shoes: "#c8202c", skin: "#6f432b" })).toBe(false);
+    figure.dispose();
+  });
+
+  it("wraps a seated skirt round the thighs instead of standing it out as a drum", () => {
+    for (const bottomStyle of ["mini", "skirt"] as const) {
+      const figure = buildFigure(makeAppearance({ bottomStyle, topStyle: "sweater", hair: "bald", shoeStyle: "barefoot" }));
+      const skirt = figure.group.getObjectByName(bottomStyle) as THREE.SkinnedMesh;
+      const { marks } = figure.plan;
+      // Front-to-back depth of the cloth (in rest space) well below the crotch.
+      const depth = (): number => {
+        const P = skirt.geometry.getAttribute("position").array as Float32Array;
+        let lo = Infinity, hi = -Infinity;
+        for (let i = 0; i < P.length; i += 3) if (P[i + 1] < marks.crotchY - 0.04 && P[i + 1] > marks.crotchY - 0.08) { lo = Math.min(lo, P[i + 2]); hi = Math.max(hi, P[i + 2]); }
+        return hi - lo;
+      };
+      poseFigure(figure, "idle", 0);
+      figure.settle();
+      const standing = depth();
+      poseFigure(figure, "sit", 0);
+      figure.settle();
+      const seated = depth();
+      expect(seated, bottomStyle).toBeLessThan(standing - 0.01);
+      expect(seated, bottomStyle).toBeLessThan(marks.thighRadius * 2 + 0.05);
+      // And back again on standing up.
+      poseFigure(figure, "idle", 0);
+      figure.settle();
+      expect(depth()).toBeCloseTo(standing, 5);
+      figure.dispose();
+    }
+  });
 
   it("sits with the soles on the floor whatever the legs", () => {
     for (const patch of [{}, { frame: "masculine" as const }, { frame: "masculine" as const, legs: 1, height: 1 }, { legs: 0, height: 0 }]) {

@@ -22,6 +22,18 @@ export type HairPlan = {
 
 export const HAIR_CELL = 0.005;
 
+/**
+ * The ear, standing off the side of the head, in head space: measured off the
+ * person's own mesh (the box round the pinna), so hair clears the ear whatever
+ * the head's size and shape.
+ */
+export function earShape(s: 1 | -1, head: Pick<HeadPlan, "ear" | "feminine">): Shape {
+  const e = head.ear;
+  if (!e) return ellipsoid([s * (head.feminine ? 0.0605 : 0.0745), 0.092, -0.007], [0.0085, 0.029, 0.018]);
+  // (A little fuller than the box at the top and back, where an ellipsoid's round would leave the rim of the pinna out.)
+  return ellipsoid([s * e.c[0], e.c[1], e.c[2]], [e.r[0], e.r[1] * 1.12, e.r[2] * 1.12]);
+}
+
 function inflate(shape: Shape, by: number): Shape {
   return {
     min: [shape.min[0] - by, shape.min[1] - by, shape.min[2] - by],
@@ -96,12 +108,13 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
   const short = style === "crop" || style === "sidepart" || style === "buzz";
   // A masculine line recedes a little at the corners of the forehead; a feminine one is a rounder arch.
   // (Only a little: a short cut has a full front, not an M.)
-  const recede = !feminine && short ? (style === "buzz" ? 0.25 : 0.45) : !feminine ? 0.35 : 0;
+  const recede = !feminine && short ? 0.45 : !feminine ? 0.35 : 0;
   // A short cut's line sits low and full across the forehead; hair worn long or drawn back starts a little higher.
-  const top = (style === "buzz" ? 0.154 : short ? 0.157 : 0.168) - (style === "curls" ? 0.003 : 0) + (tied ? 0.002 : 0);
+  const top = (short ? 0.156 : 0.166) - (style === "curls" ? 0.003 : 0) + (tied ? 0.002 : 0);
   // Across the forehead, by distance from the middle.
   // A man's short cut: a rounded centre a touch forward, the corners over the temples drawn back.
-  const m = !feminine && short ? (style === "buzz" ? 0.85 : 1) : 0;
+  // (A buzz follows the same natural line as a crop: only its hair is shorter.)
+  const m = !feminine && short ? 1 : 0;
   const front = smoothCurve(
     m > 0
       ? [
@@ -110,8 +123,8 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
           [0, top - 0.007 * m],
           [0.016, top - 0.005 * m],
           [0.03, top + 0.001 * m],
-          [0.045, top + 0.008 * m],
-          [0.058, top + 0.002 * m],
+          [0.045, top + 0.005 * m],
+          [0.058, top - 0.001 * m],
           [0.07, top - 0.012],
           [0.082, top - 0.03],
         ]
@@ -127,35 +140,65 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
   );
   // Along the side, from the front of the head (as minus z) back to the nape.
   const fem = feminine;
-  const side = smoothCurve([
+  // (On the MakeHuman head the ear's front edge is at about z = -0.005 and its top about 0.104 up:
+  // the temple comes down close behind the end of the brow to a sideburn just in front of the ear,
+  // so no bare triangle shows at the temple.)
+  const side = smoothCurve(
+    fem && m === 0
+      ? [
+          [-0.075, top + 0.01],
+          [-0.06, top - 0.01],
+          [-0.048, Math.min(0.142, top - 0.008)],
+          [-0.038, 0.127],
+          [-0.028, 0.114],
+          [-0.018, 0.104],
+          // The sideburn, just in front of the ear.
+          [-0.01, 0.097],
+          [-0.003, 0.096],
+          // Up and over the ear, close round it.
+          [0.004, 0.105],
+          [0.01, 0.108],
+          [0.019, 0.107],
+          [0.026, 0.104],
+          [0.034, 0.097],
+          [0.045, 0.088],
+          [0.06, 0.075],
+          [0.08, 0.063],
+          [0.12, 0.056],
+        ]
+      : [
     [-0.075, top + 0.01],
     [-0.06, top - 0.01],
     // (A man's short cut comes down tight over the temple to the top of the ear, so its sides show from the front.)
     [-0.048, Math.min(fem ? 0.146 : m > 0 ? 0.143 : 0.15, top - 0.006)],
-    [-0.038, fem ? 0.131 : m > 0 ? 0.12 : 0.136],
-    // (A short cut's sideburn comes a little forward and down, so it shows from the front too.)
-    [-0.03, fem ? 0.117 : m > 0 ? 0.104 : 0.112],
-    // The sideburn, in front of the ear (a man's a little longer and broader, so it reads from the front).
+    // (A man's short cut recedes a little at the temple, then comes down to a narrow sideburn, about
+    // 1.5 cm wide, just in front of the ear: never a broad wedge down beside the eye.)
+    [-0.038, fem ? 0.131 : m > 0 ? 0.13 : 0.136],
+    [-0.03, fem ? 0.117 : m > 0 ? 0.121 : 0.112],
+    // The sideburn, in front of the ear.
     // (A short cut's is short: it ends about the top of the tragus.)
-    [-0.024, fem ? 0.104 : m > 0 ? 0.095 : 0.084],
-    [-0.012, fem ? 0.102 : m > 0 ? 0.093 : 0.08],
-    [-0.005, fem ? 0.111 : m > 0 ? 0.11 : 0.106],
+    // (Under hair worn long or drawn back it ends a little above that, so a tied cut shows no dark wedge down the cheek.)
+    [-0.024, fem ? 0.104 : m > 0 ? 0.108 : 0.095],
+    [-0.017, fem ? 0.103 : m > 0 ? 0.094 : 0.092],
+    [-0.012, fem ? 0.102 : m > 0 ? 0.092 : 0.091],
+    [-0.005, fem ? 0.111 : m > 0 ? 0.1 : 0.106],
     // Up and over the ear.
     // (A man's short cut wraps tight round the top and back of the ear, close behind it, then
     // runs down the occiput to a low nape well below the ear.)
     // (On the MakeHuman head the top of the ear is about 0.106 up; the line runs close round it,
     // and the ear itself is masked out of the paint, so the temple and the skin behind it are hair.)
-    [0.0, m > 0 ? 0.122 : 0.114],
-    [0.01, m > 0 ? 0.125 : 0.113],
-    [0.019, m > 0 ? 0.104 : 0.109],
+    [0.0, m > 0 ? 0.109 : 0.114],
+    [0.01, m > 0 ? 0.111 : 0.113],
+    [0.019, m > 0 ? 0.1 : 0.109],
     [0.026, m > 0 ? 0.066 : 0.104],
     // Down behind it to the nape.
-    [0.034, m > 0 ? 0.032 : 0.097],
-    [0.045, m > 0 ? 0.01 : 0.088],
-    [0.06, m > 0 ? -0.004 : 0.075],
-    [0.08, m > 0 ? -0.011 : 0.063],
-    [0.12, m > 0 ? -0.014 : 0.056],
-  ]);
+    [0.034, m > 0 ? 0.042 : 0.097],
+    [0.045, m > 0 ? 0.032 : 0.088],
+    [0.06, m > 0 ? 0.025 : 0.075],
+    [0.08, m > 0 ? 0.021 : 0.063],
+    [0.12, m > 0 ? 0.019 : 0.056],
+        ],
+  );
   return (x, y, z) => {
     const ax = Math.abs(x);
     const [fy, fs] = front(ax);
@@ -221,20 +264,50 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   // part between the two sides' roots and shows there as a fine darker line, never a gap.)
   const hangs = style === "long" || style === "waves" || style === "bob";
   const thick = curly ? 0.005 : style === "crop" || style === "sidepart" ? 0.002 : style === "buzz" ? 0.0008 : hangs ? 0.0028 : 0.0012;
-  // Under stubble the layer lies just under the skin, out of sight: the paint is the hair.
+  // Under stubble the layer lies well under the skin, out of sight: the paint is the hair.
+  // (Just under, it came out through the skin over the crown as a smooth, unspeckled dome.)
   const bulk = hairBulk(style);
   // (A short cut lies on the skull itself over the temples and sides, as the tufts do: see locks.ts.)
   const dome = crownShell(head);
   const closeCut = style === "crop" || style === "sidepart";
-  const shell: Shape = closeCut ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + 0.02 * Math.min(1, Math.max(0, (0.18 - y) / 0.045)) } : dome;
-  const under = style === "buzz" ? inflate(head.scalp, -0.0015) : inflate(unionOf([head.scalp, shell]), thick);
+  // (Under hair that hangs, the dome stops bridging below the back of the skull: carried on down as
+  // an ellipsoid it stood out behind the nape as a bulb, and the bob over it read as a helmet.)
+  const tuck = (y: number, z: number): number => 0.024 * Math.min(1, Math.max(0, (0.135 - y) / 0.07)) * Math.min(1, Math.max(0, (-0.02 - z) / 0.06));
+  const shell: Shape = closeCut
+    ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + 0.02 * Math.min(1, Math.max(0, (0.18 - y) / 0.045)) }
+    : hangs
+      ? { ...dome, dist: (x, y, z) => dome.dist(x, y, z) + tuck(y, z) }
+      : dome;
+  const under = style === "buzz" ? inflate(head.scalp, -0.006) : inflate(unionOf([head.scalp, shell]), thick);
   // (A side part is a fine groove down to the scalp, from the front of the head back toward the crown.)
   const groove = (x: number, y: number, z: number): number =>
     style !== "sidepart" ? 0 : 0.009 * Math.max(0, 1 - Math.abs(x - part) / 0.0042) ** 2 * Math.min(1, Math.max(0, (y - 0.165) / 0.02)) * Math.min(1, Math.max(0, (z + 0.05) / 0.03));
-  add(style === "buzz" ? under : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z), y) + groove(x, y, z) }, 0);
+  // (Under a short cut the body lies a few millimetres under the tufts, out of sight: it only fills
+  // any gap between them. Level with them it showed between the tufts as a smooth, flat cap.)
+  const sink = closeCut ? 0.0032 : 0;
+  // (Under curls the layer is a full rounded mass, most of the curls' depth, swelling up from
+  // the hairline over the first few centimetres: the coils sit in it, so no gap between them
+  // shows the sky or the scalp, and the whole reads as one rounded volume.)
+  const curlBody = (x: number, y: number, z: number): number => {
+    const t = Math.min(1, Math.max(0, (line(x, y, z) - 0.01) / 0.03));
+    return 0.017 * t * t * (3 - 2 * t);
+  };
+  add(
+    style === "buzz"
+      ? under
+      : curly
+        ? { ...inflate(under, 0.02), dist: (x, y, z) => under.dist(x, y, z) - curlBody(x, y, z) }
+        : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z), y) + groove(x, y, z) + sink },
+    0,
+  );
   // (Under a short cut the body comes out close to the line, so only a narrow soft band of painted hair shows beyond it.)
-  const inset = curly ? 0.012 : style === "buzz" ? 0.007 : closeCut ? 0.0085 : 0.009;
+  // (Under hair drawn back it stops well inside, under the locks' full hair: their front fades in
+  // over the painted line, and the layer's own edge would show through there as a step.)
+  const tiedBack = style === "pony" || style === "tie";
+  const inset = curly ? 0.012 : style === "buzz" ? 0.007 : closeCut ? 0.0085 : tiedBack ? 0.021 : 0.009;
   cut(region((x, y, z) => line(x, y, z) - inset), 0.004);
+  // (Under hanging hair the layer does not wrap the ears: grown over them it would stand out through the locks as a dark lump.)
+  if (hangs) for (const s of [1, -1] as const) cut(inflate(earShape(s, head), 0.003), 0.004);
   if (style === "pony") low = -0.1;
   if (style === "long" || style === "waves") low = -0.25;
   strands = 0;
