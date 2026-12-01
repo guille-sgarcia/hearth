@@ -164,6 +164,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  await placeComputer(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
@@ -263,6 +264,25 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const kit = await loadKit();
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
+}
+
+/** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
+async function placeComputer(city: THREE.Object3D): Promise<void> {
+  try {
+    const response = await fetch("/src/building/assets/computer.glb");
+    if (!response.ok) return;
+    const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+    const template = parsed.scene;
+    city.traverse((obj) => {
+      const id = String(obj.userData.hearth_id ?? "");
+      if (obj.name !== "ash-desk" && id !== "ash-desk") return;
+      const computer = template.clone(true);
+      computer.name = "Computer.ash-desk";
+      obj.add(computer);
+    });
+  } catch {
+    // The desk still works if the computer file is missing.
+  }
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {

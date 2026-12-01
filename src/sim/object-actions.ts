@@ -54,6 +54,7 @@ const LOUNGE: readonly ObjectOffer[] = [
 const DESK: readonly ObjectOffer[] = [
   { id: "sit", label: "Sit", verb: "sit", clip: "sit", hold: 12 },
   { id: "work", label: "Work", verb: "work", clip: "work", hold: 16 },
+  { id: "computer", label: "Use computer", verb: "work", clip: "work", hold: 16 },
 ];
 
 const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
