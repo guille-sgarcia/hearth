@@ -2974,8 +2974,10 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     side = spec.get("doorSide", "s")
-    step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
-    box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    # Ash uses a ground-level stone path instead of a raised step.
+    if spec["id"] != "ash-house":
+        step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
+        box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
     bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
     soil = material("Soil", "#6b4a32", 0.9)
     bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
@@ -3324,11 +3326,10 @@ def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
 
 
 def ash_yard(parent) -> None:
-    """Lawn around the Ash foundation, and pavers from the sidewalk to the door.
+    """Lawn around the Ash foundation, and a flat stone path to the door.
 
-    The lawn stops at the foundation so it does not run under the floor.
-    Pavers sit on the ground, cover the existing step, and the stoop rests on
-    that walk up to the floor at the door.
+    The lawn stops at the foundation. Pavers are a thin course on the ground
+    from the sidewalk through the gate to the door, with no raised stoop.
     """
     lawn = material("AshLawn", "#5c8a3a", 0.96)
     light = material("AshPath", "#c4baae", 0.72)
@@ -3338,7 +3339,7 @@ def ash_yard(parent) -> None:
     fz0, fz1 = 3.0 - 0.09, 13.0 + 0.09
     lot_x0, lot_x1 = 2.4, 17.6
     lot_z0, lot_z1 = 2.15, 15.2
-    path_x0, path_x1 = 9.35, 10.65
+    path_x0, path_x1 = 9.15, 10.85
     meet = 0.02
 
     def lawn_box(name, x0, x1, z0, z1):
@@ -3364,38 +3365,29 @@ def ash_yard(parent) -> None:
     lawn_box("ash_lawn_east", fx1 - meet, lot_x1, fz0 + meet, fz1 - meet)
     lawn_box("ash_lawn_back", lot_x0, lot_x1, fz1 - meet, lot_z1)
 
-    z = 2.04
+    # Sidewalk is z <= 2.15. Door wall is z=3. Stones stay on the ground and meet the threshold.
+    cols = (-0.48, 0.0, 0.48)
+    z = 1.20
+    limit = 3.14
     index = 0
-    while z < 2.90 - 0.02:
-        depth = min(0.26, 2.90 - z)
-        box_obj(
-            f"ash_path_{index}",
-            10.0,
-            z + depth * 0.5,
-            path_x1 - path_x0,
-            max(0.08, depth - 0.02),
-            0.14,
-            0.0,
-            light if index % 2 == 0 else dark,
-            parent,
-            "ground",
-            hearth_structure="ash-house",
-        )
-        z += 0.28
+    while z < limit - 0.08:
+        depth = min(0.32, limit - z)
+        for col, x in enumerate(cols):
+            box_obj(
+                f"ash_path_{index}_{col}",
+                10.0 + x,
+                z + depth * 0.5,
+                0.42,
+                depth - 0.045,
+                0.045,
+                0.0,
+                light if (index + col) % 2 == 0 else dark,
+                parent,
+                "ground",
+                hearth_structure="ash-house",
+            )
+        z += 0.34
         index += 1
-    box_obj(
-        "ash_path_stoop",
-        10.0,
-        (2.86 + 3.18) * 0.5,
-        1.2,
-        3.18 - 2.86,
-        0.20,
-        0.14,
-        light,
-        parent,
-        "ground",
-        hearth_structure="ash-house",
-    )
 
 
 def plant_yard(spec, parent) -> None:
