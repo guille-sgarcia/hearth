@@ -62,17 +62,18 @@ export function createActionMenu(handlers: {
       close();
       return;
     }
-    const spot = project(object.x, 0.95, object.z);
-    if (!spot) {
+    const box = screenBox(object, project);
+    if (!box) {
       root.hidden = true;
       return;
     }
     root.hidden = false;
     const margin = 8;
+    const gap = 22;
     const width = 188;
-    let left = spot.x + 18;
-    if (left + width > window.innerWidth - margin) left = spot.x - width - 18;
-    const top = Math.min(window.innerHeight - 160, Math.max(margin, spot.y - 28));
+    let left = box.right + gap;
+    if (left + width > window.innerWidth - margin) left = box.left - width - gap;
+    const top = Math.min(window.innerHeight - 180, Math.max(margin, box.top));
     root.style.left = `${Math.max(margin, left)}px`;
     root.style.top = `${top}px`;
 
@@ -139,6 +140,35 @@ export function createActionMenu(handlers: {
   }
 
   return { root: wrap(root, queue), open: (id) => { objectId = id; menuKey = ""; }, close, target: () => objectId, sync };
+}
+
+/** Screen bounds of the piece, so the menu sits beside the mesh instead of on it. */
+function screenBox(
+  object: { x: number; z: number; yaw: number; block: { sx: number; sz: number } | null },
+  project: (x: number, y: number, z: number) => { x: number; y: number } | null,
+): { left: number; right: number; top: number } | null {
+  const hx = Math.max(0.45, (object.block?.sx ?? 0.9) / 2);
+  const hz = Math.max(0.45, (object.block?.sz ?? 0.9) / 2);
+  const cos = Math.cos(object.yaw);
+  const sin = Math.sin(object.yaw);
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let seen = false;
+  for (const [lx, lz] of [[hx, hz], [hx, -hz], [-hx, hz], [-hx, -hz]] as const) {
+    const wx = object.x + lx * cos - lz * sin;
+    const wz = object.z + lx * sin + lz * cos;
+    for (const y of [0.2, 1.05]) {
+      const spot = project(wx, y, wz);
+      if (!spot) continue;
+      seen = true;
+      left = Math.min(left, spot.x);
+      right = Math.max(right, spot.x);
+      top = Math.min(top, spot.y);
+    }
+  }
+  if (!seen) return null;
+  return { left, right, top };
 }
 
 function wrap(menu: HTMLElement, queue: HTMLElement): HTMLElement {

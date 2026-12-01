@@ -242,12 +242,15 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   composer.addPass(new RenderPass(scene, camera.camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92));
   const outline = new OutlinePass(new THREE.Vector2(window.innerWidth, window.innerHeight), scene, camera.camera);
-  outline.edgeStrength = 2.4;
+  // Full resolution, no glow: a thin solid white line around the whole mesh.
+  outline.downSampleRatio = 1;
+  outline.edgeStrength = 6;
   outline.edgeGlow = 0;
   outline.edgeThickness = 1;
   outline.pulsePeriod = 0;
   outline.visibleEdgeColor.set("#ffffff");
-  outline.hiddenEdgeColor.set("#f4f4f4");
+  outline.hiddenEdgeColor.set("#ffffff");
+  outline.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(outline);
   composer.addPass(new OutputPass());
   const useMeshes = new Map<string, THREE.Object3D>();
