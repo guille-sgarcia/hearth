@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cancelAction, dropQueued, queueUse } from "../src/sim/actions";
 import { sampleClip } from "../src/view/action-clip";
+import { outlineTargets } from "../src/view/pick-object";
 import { EXIT_SECONDS, offersFor } from "../src/sim/object-actions";
 import { createWorld } from "../src/sim/world";
 import { simulate } from "../src/sim/simulate";
@@ -70,6 +71,15 @@ describe("object actions", () => {
     expect(sampleClip("cook", 1).to).toBe("chop");
     expect(sampleClip("snack", 1).to).toBe("bite");
     expect(sampleClip("dish", 1).to).toBe("bite");
+  });
+
+  it("traces the hovered piece and the open menu, and nothing while building", () => {
+    expect(outlineTargets("ash-bed", null, false)).toEqual(["ash-bed"]);
+    expect(outlineTargets(null, "ash-bed", false)).toEqual(["ash-bed"]);
+    expect(outlineTargets("ash-seat", "ash-bed", false)).toEqual(["ash-seat", "ash-bed"]);
+    expect(outlineTargets("ash-bed", "ash-bed", false)).toEqual(["ash-bed"]);
+    expect(outlineTargets("ash-bed", "ash-seat", true)).toEqual([]);
+    expect(outlineTargets(null, null, false)).toEqual([]);
   });
 
   it("queues a use, occupies the object, and frees it when cancelled", () => {

@@ -154,6 +154,7 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   object.position.set(piece.position.x, storyLift(piece.story), piece.position.z);
   object.rotation.y = piece.rotation;
   object.userData.hearth_build = 'piece';
+  object.userData.hearth_use = `raised-${piece.id}`;
   object.userData.hearth_story = piece.story ?? 0;
   tintPiece(object, piece.finish);
   if (piece.join) {

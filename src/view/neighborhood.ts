@@ -5,6 +5,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { OutlinePass } from "three/addons/postprocessing/OutlinePass.js";
 import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from "../building/assets.ts";
 import { localToCity } from "../building/geom.ts";
 import { syncHouseholdView } from "../building/view.ts";
@@ -47,6 +48,9 @@ export type View = {
   markSpin: number;
   /** Tops of the thin floors and rugs the city already drew. */
   floorPads: THREE.Box3[];
+  /** Furniture roots the play picker can trace. Keyed by the simulation id. */
+  useMeshes: Map<string, THREE.Object3D>;
+  outline: OutlinePass;
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -237,7 +241,18 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera.camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92));
+  const outline = new OutlinePass(new THREE.Vector2(window.innerWidth, window.innerHeight), scene, camera.camera);
+  outline.edgeStrength = 2.4;
+  outline.edgeGlow = 0;
+  outline.edgeThickness = 1;
+  outline.pulsePeriod = 0;
+  outline.visibleEdgeColor.set("#ffffff");
+  outline.hiddenEdgeColor.set("#f4f4f4");
+  composer.addPass(outline);
   composer.addPass(new OutputPass());
+  const useMeshes = new Map<string, THREE.Object3D>();
+  indexUseMeshes(city, useMeshes);
+  indexUseMeshes(scene, useMeshes);
 
   const tools = new THREE.Group();
   tools.name = "street-tools";
@@ -247,7 +262,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -289,6 +304,7 @@ function paintStreetTools(view: View, world: World): void {
     const shell = view.scene.getObjectByName("hearth-household");
     if (shell) restFeet(shell, view.floorPads);
   }
+  indexUseMeshes(view.scene, view.useMeshes);
   for (const patch of world.building.terrain ?? []) {
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(patch.radius, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
@@ -642,4 +658,55 @@ export function resizeView(view: View): void {
   view.camera.camera.updateProjectionMatrix();
   view.renderer.setSize(width, height);
   view.composer.setSize(width, height);
+  view.outline.setSize(width, height);
+}
+
+const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter)\.kit/;
+
+/** Remember a furniture root so a play highlight can follow its mesh. */
+function indexUseMeshes(root: THREE.Object3D, map: Map<string, THREE.Object3D>): void {
+  root.traverse((obj) => {
+    const kind = String(obj.userData.hearth_kind ?? "");
+    if (kind === "prop" && obj.name) map.set(obj.name, obj);
+    const piece = obj.userData.hearth_use;
+    if (typeof piece === "string" && piece) map.set(piece, obj);
+  });
+}
+
+/**
+ * Draw a thin white contour around the furniture under the pointer, or the
+ * one whose menu is open. An id with no mesh is left alone. Build mode clears it.
+ */
+export function setUseOutline(view: View, world: { objects: { id: string; x: number; z: number }[] }, ids: readonly string[], editing: boolean): void {
+  if (editing || ids.length === 0) {
+    view.outline.selectedObjects = [];
+    return;
+  }
+  const selected: THREE.Object3D[] = [];
+  for (const id of ids) {
+    const known = view.useMeshes.get(id);
+    const object = world.objects.find((item) => item.id === id);
+    const root = known ?? (object ? looseKitNear(view.scene, object.x, object.z) : null);
+    if (root) {
+      view.useMeshes.set(id, root);
+      selected.push(root);
+    }
+  }
+  view.outline.selectedObjects = selected;
+}
+
+/** A kit mesh that is not parented under a named prop, matched by where it stands. */
+function looseKitNear(scene: THREE.Object3D, x: number, z: number): THREE.Object3D | null {
+  let best: THREE.Object3D | null = null;
+  let bestD = 0.8;
+  scene.traverse((obj) => {
+    if (!KIT_NAME.test(obj.name) || obj.parent?.userData.hearth_kind === "prop") return;
+    obj.getWorldPosition(_seat);
+    const distance = Math.hypot(_seat.x - x, _seat.z - z);
+    if (distance < bestD) {
+      best = obj;
+      bestD = distance;
+    }
+  });
+  return best;
 }

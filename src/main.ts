@@ -3,14 +3,15 @@ import "./style.css";
 import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
 import { deserializeWorld, serializeWorld } from "./sim/save";
-import { createView, renderPortrait, resizeView, updateView } from "./view/neighborhood";
+import { createView, renderPortrait, resizeView, setUseOutline, updateView } from "./view/neighborhood";
 import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
 import { cancelAction, dropQueued, queueUse } from "./sim/actions";
+import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
-import { pickObject } from "./view/pick-object";
+import { outlineTargets, pickObject } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 
 const SAVE_KEY = "hearth.save.v1";
@@ -160,6 +161,18 @@ async function bootGame(): Promise<void> {
   let pressX = 0;
   let pressY = 0;
   let pressed = false;
+  let hoveredId: string | null = null;
+  const aim = (clientX: number, clientY: number) => {
+    const rect = view.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, view.camera.camera);
+    const hit = pickObject(raycaster.ray, world.objects);
+    return hit && offersFor(hit).length > 0 ? hit.id : null;
+  };
   view.renderer.domElement.addEventListener("pointerdown", (event) => {
     if (build.active() && event.button === 0) {
       build.pointerDown(event);
@@ -184,19 +197,17 @@ async function bootGame(): Promise<void> {
       return;
     }
     if (!click || event.button !== 0) return;
-    const rect = view.renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(ndc, view.camera.camera);
-    const hit = pickObject(raycaster.ray, world.objects);
-    if (hit) menu.open(hit.id);
+    hoveredId = aim(event.clientX, event.clientY);
+    if (hoveredId) menu.open(hoveredId);
     else menu.close();
   });
   window.addEventListener("pointermove", (event) => {
-    if (build.active()) build.pointerMove(event);
+    if (build.active()) {
+      hoveredId = null;
+      build.pointerMove(event);
+    } else if (!dragging) {
+      hoveredId = aim(event.clientX, event.clientY);
+    }
     if (!dragging) return;
     view.camera.yaw -= (event.clientX - lastX) * 0.005;
     const pitchMax = build.active() ? 1.35 : 1.05;
@@ -273,8 +284,12 @@ async function bootGame(): Promise<void> {
     simulate(world, dt);
     updateView(view, world, dt);
     hud.update(world);
-    if (build.active()) menu.close();
+    if (build.active()) {
+      menu.close();
+      hoveredId = null;
+    }
     menu.sync(world, projectPoint);
+    setUseOutline(view, world, outlineTargets(hoveredId, menu.target(), build.active()), build.active());
     const player = world.agents.find((agent) => agent.role === "player");
     const bed = world.objects.find((object) => object.id === "ash-bed");
     const use = player?.action?.type === "use" ? player.action : player?.action?.type === "go" && player.action.next.type === "use" ? player.action.next : null;
