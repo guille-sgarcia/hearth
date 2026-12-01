@@ -983,7 +983,36 @@ def build_covering(roof, suffix, primary, secondary):
     return new_object(f"Roof.{roof['id']}.{suffix}", bm, [primary, secondary], recalc=False)
 
 
-def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood):
+def add_eave_drainage(bm, wall, frame, roof, metal):
+    """A gutter on the fascia and a downspout from that gutter to the ground."""
+    eave = float(roof['eave'])
+    half = float(roof['depth']) / 2
+    length = frame['length']
+    for sign in roof_sides(roof):
+        edge = sign * (half + 0.06)
+        back = sign * (half + 0.09)
+        lip = sign * (half + 0.16)
+        add_prism(bm, oriented_corners(wall, frame, -0.04, length + 0.04, eave - 0.22, eave - 0.08, edge, back), metal)
+        add_prism(bm, oriented_corners(wall, frame, -0.04, length + 0.04, eave - 0.26, eave - 0.20, edge, lip), metal)
+        add_prism(bm, oriented_corners(wall, frame, -0.04, length + 0.04, eave - 0.26, eave - 0.10, back, lip), metal)
+        spout0 = 0.28
+        add_prism(
+            bm,
+            oriented_corners(
+                wall,
+                frame,
+                spout0,
+                spout0 + 0.08,
+                0.0,
+                eave - 0.12,
+                sign * (half + 0.07),
+                sign * (half + 0.15),
+            ),
+            metal,
+        )
+
+
+def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood, metal):
     wall = {'a': roof['a'], 'b': roof['b']}
     frame = wall_frame(wall)
     if frame is None:
@@ -1021,7 +1050,8 @@ def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood):
                 1,
             )
             tail += 0.55
-    root = new_object(f"Roof.{roof['id']}", bm, [fascia, wood], recalc=True)
+    add_eave_drainage(bm, wall, frame, roof, 2)
+    root = new_object(f"Roof.{roof['id']}", bm, [fascia, wood, metal], recalc=True)
     for suffix, primary, secondary in (('shingle', shingle, shingle_dark), ('slate', slate, slate_dark)):
         skin = build_covering(roof, suffix, primary, secondary)
         if skin is not None:
@@ -1292,7 +1322,7 @@ def build_layout(layout, mats):
         else:
             build_stair(stair, mats['tread'], mats['trim'], mats['door_wood'])
     for roof in layout.get('roofs', []):
-        build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'])
+        build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'], mats['gutter'])
     build_cottage_porch(layout, mats)
     build_front_path(layout, mats)
     build_yard(layout, mats)
@@ -1375,6 +1405,8 @@ def main():
     brick = principled('Brick', (0.62, 0.28, 0.18), 0.78)
     brick_dark = principled('BrickDark', (0.40, 0.16, 0.11), 0.82)
     fascia = principled('Fascia', (0.93, 0.90, 0.84), 0.5)
+    gutter = principled('Gutter', (0.45, 0.48, 0.50), 0.35)
+    gutter.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = 0.72
     hair = principled('Hair', (0.22, 0.14, 0.09), 0.7)
     trousers = principled('Trousers', (0.28, 0.33, 0.40), 0.8)
     shoe = principled('Shoe', (0.18, 0.14, 0.12), 0.6)
@@ -1428,6 +1460,7 @@ def main():
         'brick': brick,
         'brick_dark': brick_dark,
         'fascia': fascia,
+        'gutter': gutter,
         'hair': hair,
         'trousers': trousers,
         'shoe': shoe,
@@ -1895,6 +1928,7 @@ def export_unit_kits(out_dir, mats):
         mats['slate_dark'],
         mats['fascia'],
         mats['wood'],
+        mats['gutter'],
     )
     export_glb(os.path.join(out_dir, 'roof.glb'), [roof])
     shed = build_roof(
@@ -1914,6 +1948,7 @@ def export_unit_kits(out_dir, mats):
         mats['slate_dark'],
         mats['fascia'],
         mats['wood'],
+        mats['gutter'],
     )
     export_glb(os.path.join(out_dir, 'roof-shed.glb'), [shed])
     resident = build_resident(mats['skin'], mats['coat'], mats['hair'], mats['trousers'], mats['shoe'])
