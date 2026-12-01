@@ -3293,14 +3293,28 @@ YARD_BLOOM = ("#d45368", "#e2b03a", "#f4f1e8", "#7c4ea8", "#e07a32")
 
 
 def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
-    """A cone cluster, not a sphere. Visual only, so it does not enter the navmesh."""
+    """A rounded shrub on a short woody stem set in the ground. Visual only, so it does not enter the navmesh."""
     leaf = material(f"YardLeaf_{leaf_i % len(YARD_LEAF)}", YARD_LEAF[leaf_i % len(YARD_LEAF)], 0.62)
+    bark = material("YardStem", "#5c4030", 0.86)
     root = empty(name, parent, (x, -z, 0), "dressing", hearth_structure=structure)
 
+    def stem(bm, height=height):
+        # The shaft starts below the soil line and disappears into the crown.
+        stem_h = height * 0.36
+        put_cone(bm, max(0.028, height * 0.055), max(0.02, height * 0.038), stem_h + 0.08, (0, 0, stem_h * 0.5 - 0.04), 8)
+
+    trunk = new_mesh(name + "_stem", stem)
+    assign(trunk, bark)
+    mark(trunk, "dressing", hearth_structure=structure)
+    trunk.parent = root
+    link(trunk)
+
     def foliage(bm, height=height):
-        put_cone(bm, height * 0.36, height * 0.08, height * 0.62, (0, 0, height * 0.4), 8)
-        put_cone(bm, height * 0.24, height * 0.05, height * 0.42, (height * 0.18, 0.03, height * 0.55), 7)
-        put_cone(bm, height * 0.22, height * 0.04, height * 0.4, (-height * 0.16, -0.04, height * 0.48), 7)
+        crown = height * 0.58
+        put_ellipsoid(bm, height * 0.42, height * 0.38, height * 0.32, (0, 0, crown), 12, 8)
+        put_ellipsoid(bm, height * 0.24, height * 0.22, height * 0.2, (height * 0.2, -0.02, crown + height * 0.06), 10, 8)
+        put_ellipsoid(bm, height * 0.22, height * 0.2, height * 0.18, (-height * 0.18, 0.04, crown + height * 0.02), 10, 8)
+        put_ellipsoid(bm, height * 0.16, height * 0.15, height * 0.16, (0.02, -height * 0.12, crown + height * 0.12), 8, 6)
 
     mesh = new_mesh(name + "_leaf", foliage)
     assign(mesh, leaf)
@@ -3312,8 +3326,14 @@ def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
     bloom = material(f"YardBloom_{flower_i % len(YARD_BLOOM)}", YARD_BLOOM[flower_i % len(YARD_BLOOM)], 0.48)
 
     def flowers(bm, height=height):
-        for dx, dy, dz in ((0.0, -0.04, 0.78), (0.16, 0.05, 0.64), (-0.14, 0.02, 0.6), (0.04, 0.1, 0.7)):
-            put_cone(bm, 0.05, 0.012, 0.08, (dx * height, dy, dz * height), 6)
+        crown = height * 0.58
+        for dx, dy, dz, radius in (
+            (0.0, -0.02, crown + height * 0.28, 0.045),
+            (height * 0.22, 0.04, crown + height * 0.1, 0.04),
+            (-height * 0.16, -0.02, crown + height * 0.08, 0.038),
+            (0.04, height * 0.12, crown + height * 0.18, 0.042),
+        ):
+            put_sphere(bm, radius, (dx, dy, dz), 8, 6)
 
     blooms = new_mesh(name + "_bloom", flowers)
     assign(blooms, bloom)
