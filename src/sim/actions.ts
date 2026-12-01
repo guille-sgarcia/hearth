@@ -133,19 +133,35 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
   agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
 }
 
+/** Short enough that a fast pace cannot step over a chair or a counter. */
+const SLIDE_STEP = 0.08;
+
 function slide(agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
-  const story = agent.story ?? 0;
   const tryAt = (x: number, z: number) => {
-    if (bodyBlocked(x, z, 0.2, story)) return false;
+    if (bodyBlocked(x, z, 0.2, agent.story ?? 0)) return false;
     agent.x = x;
     agent.z = z;
     applyStairStep(agent);
     return true;
   };
-  if (tryAt(agent.x + dirX * distance, agent.z + dirZ * distance)) return true;
-  if (Math.abs(dirX) > 0.01 && tryAt(agent.x + Math.sign(dirX) * distance, agent.z)) return true;
-  if (Math.abs(dirZ) > 0.01 && tryAt(agent.x, agent.z + Math.sign(dirZ) * distance)) return true;
-  return false;
+  const steps = Math.max(1, Math.ceil(distance / SLIDE_STEP));
+  const sx = (dirX * distance) / steps;
+  const sz = (dirZ * distance) / steps;
+  let moved = false;
+  for (let i = 0; i < steps; i += 1) {
+    if (tryAt(agent.x + sx, agent.z + sz)) {
+      moved = true;
+      continue;
+    }
+    const alongX = Math.abs(sx) > 1e-6 && tryAt(agent.x + sx, agent.z);
+    const alongZ = !alongX && Math.abs(sz) > 1e-6 && tryAt(agent.x, agent.z + sz);
+    if (alongX || alongZ) {
+      moved = true;
+      continue;
+    }
+    break;
+  }
+  return moved;
 }
 
 export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds: number): void {
@@ -197,13 +213,24 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const distance = Math.hypot(dx, dz);
     const step = WALK_SPEED * realSeconds;
     if (distance <= Math.max(0.12, step)) {
-      agent.x = target.x;
-      agent.z = target.z;
-      if (target.story !== undefined) agent.story = target.story;
-      applyStairStep(agent);
-      action.waypoints.shift();
-      action.stuck = 0;
-      if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
+      if (distance > 0.12) slide(agent, dx / distance, dz / distance, distance);
+      const left = Math.hypot(target.x - agent.x, target.z - agent.z);
+      if (left <= 0.12 && !bodyBlocked(target.x, target.z, 0.05, agent.story ?? 0)) {
+        agent.x = target.x;
+        agent.z = target.z;
+        if (target.story !== undefined) agent.story = target.story;
+        applyStairStep(agent);
+        action.waypoints.shift();
+        action.stuck = 0;
+        if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
+        return;
+      }
+      action.stuck += 1;
+      if (action.stuck > 12) {
+        action.waypoints.shift();
+        action.stuck = 0;
+        if (action.waypoints.length === 0) agent.action = null;
+      }
       return;
     }
     const moved = slide(agent, dx / distance, dz / distance, step);
