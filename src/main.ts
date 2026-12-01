@@ -148,14 +148,15 @@ async function bootGame(): Promise<void> {
     const player = world.agents.find((agent) => agent.role === "player");
     if (player) {
       player.x = 10;
-      player.z = 0.72;
+      player.z = 1.45;
       player.yaw = 0;
       player.action = null;
     }
     view.camera.yaw = Math.PI;
-    view.camera.pitch = 0.52;
-    view.camera.distance = 8.6;
-    view.camera.targetDistance = 8.6;
+    view.camera.pitch = 0.95;
+    view.camera.distance = 11;
+    view.camera.targetDistance = 11;
+    view.lookAt = new THREE.Vector3(10, 0.3, 2.35);
   }
   if (new URLSearchParams(location.search).has("build")) {
     build.toggle();
