@@ -2415,6 +2415,8 @@ STRUCTURES = [
         "floor": "#b8885c",
         "doorX": 10,
         "floorTop": 0.34,
+        # Matches the floor underside (floorTop 0.34 minus the 0.08 slab) so the pad meets the floor.
+        "foundation": 0.26,
     },
     {
         "id": "birch-house",
@@ -2679,7 +2681,7 @@ def _cube(bm, x, z, sx, sz, h, base):
     put_box(bm, max(sx, 0.02), max(sz, 0.02), max(h, 0.02), (x, -z, base + h * 0.5))
 
 
-def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None):
+def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None, base: float = 0.0):
     name = f"{wall['structure']}_wall_{wall['facing']}_{index}"
     along = wall["sx"] >= wall["sz"]
     length = wall["sx"] if along else wall["sz"]
@@ -2702,7 +2704,7 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
         return wall["x"], wall["z"] + local
 
     def plaster(bm):
-        _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], sill, 0)
+        _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], max(sill - base, 0.02), base)
         _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], top_h, sill + win_h)
         cursor = -length * 0.5
         solids = []
@@ -2782,7 +2784,7 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
         ix, iz = wall["x"] - ox * inset, wall["z"] - oz * inset
 
         def lining(bm):
-            _cube(bm, ix, iz, sx0, sz0, sill, 0)
+            _cube(bm, ix, iz, sx0, sz0, max(sill - base, 0.02), base)
             above = max(0.06, cap - (sill + win_h))
             _cube(bm, ix, iz, sx0, sz0, above, sill + win_h)
             cursor = -length * 0.5
@@ -2809,7 +2811,7 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
     return first
 
 
-def interior_skin(wall: dict, inside, parent, index: int):
+def interior_skin(wall: dict, inside, parent, index: int, base: float = 0.0):
     """Plaster on the room side of an exterior wall, so the siding stays outside."""
     along = wall["sx"] >= wall["sz"]
     thick = wall["sz"] if along else wall["sx"]
@@ -2822,8 +2824,8 @@ def interior_skin(wall: dict, inside, parent, index: int):
         wall["z"] - oz * inset,
         wall["sx"] if along else 0.045,
         0.045 if along else wall["sz"],
-        2.48,
-        0,
+        max(2.48 - base, 0.02),
+        base,
         inside,
         parent,
         "wall",
@@ -2967,7 +2969,16 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     sx = spec["maxX"] - spec["minX"] + 0.18
     sz = spec["maxZ"] - spec["minZ"] + 0.18
     stone = material(f"Stone_{spec['id']}", "#8d7b6c", 0.84)
-    box_obj(f"{spec['id']}_foundation", cx, cz, sx, sz, 0.18, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    # A raised house sits on a pad that starts at the ground and sticks past the outer wall face (0.11).
+    found = float(spec.get("foundation") or 0.0)
+    if found > 0:
+        lip = 0.11 + 0.1
+        pad_sx = spec["maxX"] - spec["minX"] + lip * 2
+        pad_sz = spec["maxZ"] - spec["minZ"] + lip * 2
+        found_h = found
+    else:
+        pad_sx, pad_sz, found_h = sx, sz, 0.18
+    box_obj(f"{spec['id']}_foundation", cx, cz, pad_sx, pad_sz, found_h, 0, stone, parent, "trim", hearth_structure=spec["id"])
     eave = 2.58
     skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
@@ -3024,7 +3035,20 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     for i, (x, z) in enumerate(
         ((spec["minX"], spec["minZ"]), (spec["minX"], spec["maxZ"]), (spec["maxX"], spec["minZ"]), (spec["maxX"], spec["maxZ"]))
     ):
-        box_obj(f"{spec['id']}_corner_{i}", x, z, 0.14, 0.14, 2.7, 0, trim, parent, "trim", hearth_structure=spec["id"])
+        corner_base = float(spec.get("foundation") or 0.0)
+        box_obj(
+            f"{spec['id']}_corner_{i}",
+            x,
+            z,
+            0.14,
+            0.14,
+            2.7 - corner_base,
+            corner_base,
+            trim,
+            parent,
+            "trim",
+            hearth_structure=spec["id"],
+        )
     add_baseboards(spec, parent)
 
 
@@ -3635,13 +3659,14 @@ def build_city() -> None:
         mark(floor, "floor", hearth_structure=spec["id"])
         floor.parent = parent
         link(floor)
+        wall_base = float(spec.get("foundation") or 0.0)
         for index, wall in enumerate(house_walls(spec)):
             mat = hedge if wall["surface"] == "hedge" else plaster
             kind = "hedge" if wall["surface"] == "hedge" else "wall"
             if wall["surface"] == "hedge":
                 picket_span(wall, parent, hedge, index)
             elif wall["window"] and wall["surface"] == "plaster":
-                windowed_wall(wall, mat, glass, trim, parent, index, inside if wall["exterior"] else None)
+                windowed_wall(wall, mat, glass, trim, parent, index, inside if wall["exterior"] else None, wall_base)
             else:
                 wall_mat = inside if wall["surface"] == "plaster" and not wall["exterior"] else mat
                 skinned_box(
@@ -3650,8 +3675,8 @@ def build_city() -> None:
                     wall["z"],
                     wall["sx"],
                     wall["sz"],
-                    wall["h"],
-                    0,
+                    wall["h"] - wall_base,
+                    wall_base,
                     wall_mat,
                     parent,
                     kind,
@@ -3660,7 +3685,7 @@ def build_city() -> None:
                     hearth_exterior=1 if wall["exterior"] else 0,
                 )
                 if wall["exterior"] and wall["surface"] == "plaster":
-                    interior_skin(wall, inside, parent, index)
+                    interior_skin(wall, inside, parent, index, wall_base)
             if wall["surface"] == "plaster" and wall["exterior"]:
                 cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
                 cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
@@ -3700,10 +3725,12 @@ def build_city() -> None:
             build_roof(spec, parent, roof_mat, plaster)
             house_trim(spec, parent, trim, roof_mat)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
+            # Door bottom is 0.005 above the hinge. Sit it on the finished floor when the house is raised.
+            door_lift = float(spec["floorTop"]) - 0.005 if spec.get("foundation") else 0.0
             hinge = empty(
                 f"{spec['id']}_door",
                 parent,
-                (spec["doorX"] - 0.52, -door_z, 0),
+                (spec["doorX"] - 0.52, -door_z, door_lift),
                 "door",
                 hearth_structure=spec["id"],
             )
@@ -3856,8 +3883,21 @@ def build_city() -> None:
     part("ash_plant", ash, (15.15, -6.9, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
     # Doorway from the south room into the north room. The opening is the gap already in that wall.
     jamb = material("Jamb", "#f7f3ec", 0.55)
+    jamb_base = float(ash_spec["foundation"])
     for edge in (9.06, 10.94):
-        box_obj("ash_jamb_" + str(edge), edge, 8.15, 0.1, 0.28, 2.16, 0, jamb, ash, "trim", hearth_structure="ash-house")
+        box_obj(
+            "ash_jamb_" + str(edge),
+            edge,
+            8.15,
+            0.1,
+            0.28,
+            2.16 - jamb_base,
+            jamb_base,
+            jamb,
+            ash,
+            "trim",
+            hearth_structure="ash-house",
+        )
     box_obj("ash_door_head", 10.0, 8.15, 2.0, 0.28, 0.1, 2.16, jamb, ash, "trim", hearth_structure="ash-house")
     table_wood = material("TableWood", "#8a5a3a", 0.5)
     table_top = material("TableTop", "#c4a27a", 0.48)
