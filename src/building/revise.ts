@@ -22,7 +22,17 @@ import { furniturePrice, openingPrice, roofPrice, wallPrice } from './cost.ts';
 import { storyOf } from './stories.ts';
 import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddStair, tryAddWall, tryRemoveFurniture } from './validate.ts';
 
-const INTERIORS = new Set<InteriorFinish>(['plaster', 'limewash', 'paper', 'board']);
+const INTERIORS = new Set<InteriorFinish>([
+  'plaster',
+  'limewash',
+  'paper',
+  'board',
+  'clay',
+  'sage',
+  'milk',
+  'soot',
+  'ochre',
+]);
 const CLOTHS = new Set<PieceFinish>(['oak', 'walnut', 'cloth', 'paint']);
 
 function sameYaw(left: number, right: number): boolean {
@@ -124,7 +134,7 @@ export function tryTurnStair(model: HouseholdModel, stairId: string, rotation: n
 }
 
 export function trySetInterior(model: HouseholdModel, wallId: string, interior: InteriorFinish): BuildingResult<HouseholdModel> {
-  if (!INTERIORS.has(interior)) return fail('wall-interior', 'An inside wall is plaster, limewash, paper, or board');
+  if (!INTERIORS.has(interior)) return fail('wall-interior', 'That paint is not in the Hearth wall set');
   if (!model.walls.some((wall) => wall.id === wallId)) return fail('not-found', `No wall ${wallId}`);
   const next = cloneModel(model);
   const wall = next.walls.find((item) => item.id === wallId);
