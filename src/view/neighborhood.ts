@@ -261,20 +261,31 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  tuckAshPlanters(city);
   placeAshYard(chunks.get("ash-house") ?? scene, kit);
   indexUseMeshes(scene, useMeshes);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
 }
 
-/** Grill, planter, and bench on the ground in front of Ash House. Feet stay at y = 0. */
+/** The two long beds sit on the sidewalk. Slide them onto the grass behind the fence, beside the path. */
+function tuckAshPlanters(city: THREE.Object3D): void {
+  const lift = 0.73;
+  for (const name of ["ash-house_bed_l", "ash-house_bed_r", "ash-house_bloom_l", "ash-house_bloom_r"]) {
+    const bed = city.getObjectByName(name);
+    if (!bed) continue;
+    bed.position.z += lift;
+  }
+}
+
+/** Grill, planter, and bench on the grass behind the fence. Feet stay at y = 0. */
 function placeAshYard(parent: THREE.Object3D, kit: BuildingAssets | null): void {
   if (!kit?.grill || !kit.planter || !kit.yardBench) return;
   const yard = new THREE.Group();
   yard.name = "ash-yard";
   const pieces: { mesh: THREE.Object3D; name: string; x: number; z: number; yaw: number }[] = [
     { mesh: kit.grill, name: "ash-grill", x: 13.35, z: 2.6, yaw: 0 },
-    { mesh: kit.planter, name: "ash-planter", x: 7.45, z: 2.6, yaw: 0.1 },
+    { mesh: kit.planter, name: "ash-planter", x: 6.55, z: 2.6, yaw: 0.1 },
     { mesh: kit.yardBench, name: "ash-yard-bench", x: 5.35, z: 2.6, yaw: 0 },
   ];
   for (const piece of pieces) {
