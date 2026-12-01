@@ -91,6 +91,92 @@ function floorTopAt(pads: readonly THREE.Box3[], x: number, z: number): number {
   return top;
 }
 
+/** Asphalt and paint that share the lane plane, a hair above the lawn so the lines stay on the road. */
+function layRoad(parent: THREE.Object3D) {
+  const x0 = -40;
+  const x1 = 120;
+  const z0 = -9.5;
+  const z1 = -3.05;
+  const length = x1 - x0;
+  const width = z1 - z0;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  const y = 0.018;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = "#3a3e44";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < 2200; i += 1) {
+    const tone = 42 + Math.floor(Math.random() * 36);
+    ctx.fillStyle = `rgba(${tone},${tone + 1},${tone + 3},0.35)`;
+    ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 2, 1);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(48, 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const group = new THREE.Group();
+  group.name = "lane-road";
+  const asphalt = new THREE.Mesh(
+    new THREE.PlaneGeometry(length, width),
+    new THREE.MeshStandardMaterial({
+      map,
+      roughness: 0.94,
+      metalness: 0.03,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  asphalt.rotation.x = -Math.PI / 2;
+  asphalt.position.set(cx, y, cz);
+  asphalt.receiveShadow = true;
+  asphalt.renderOrder = 1;
+  group.add(asphalt);
+
+  const white = new THREE.MeshStandardMaterial({
+    color: "#f4f1e8",
+    roughness: 0.62,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  const yellow = white.clone();
+  yellow.color.set("#e2c04a");
+
+  const edgeInset = 0.28;
+  for (const z of [z0 + edgeInset, z1 - edgeInset]) {
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.8, 0.12), white);
+    edge.rotation.x = -Math.PI / 2;
+    edge.position.set(cx, y + 0.004, z);
+    edge.receiveShadow = true;
+    edge.renderOrder = 2;
+    group.add(edge);
+  }
+
+  const dash = 1.7;
+  const gap = 1.5;
+  const centerZ = (z0 + z1) / 2;
+  for (let x = x0 + 0.8; x < x1 - 0.6; x += dash + gap) {
+    const span = Math.min(dash, x1 - 0.4 - x);
+    if (span < 0.4) break;
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(span, 0.14), yellow);
+    mark.rotation.x = -Math.PI / 2;
+    mark.position.set(x + span / 2, y + 0.004, centerZ);
+    mark.receiveShadow = true;
+    mark.renderOrder = 2;
+    group.add(mark);
+  }
+  parent.add(group);
+}
+
 /** Move a floor-standing piece up until its origin, the feet, meets the surface. */
 function restFeet(root: THREE.Object3D, pads: readonly THREE.Box3[]) {
   root.updateMatrixWorld(true);
@@ -160,6 +246,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  layRoad(scene);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
