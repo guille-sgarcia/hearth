@@ -64,7 +64,16 @@ async function loadModel(url: string): Promise<THREE.Group> {
 }
 
 const _seat = new THREE.Vector3();
-const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
+const _local = new THREE.Vector3();
+/** glTF node names lose their dots once Three binds them, so the authored name is kept too. */
+const FLOOR_PIECE = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter|Bookcase|Bookshelf)(?:\.kit|kit)/;
+/** Beds, sofas, tables, bookcases, and desks stay off the plaster and the baseboard. */
+const WALL_CLEAR = /bed|sofa|table|desk|cupboard|bookcase|bookshelf|larder/i;
+const WALL_GAP = 0.04;
+
+function sourceName(obj: THREE.Object3D): string {
+  return String(obj.userData.name ?? obj.name);
+}
 
 /** Thin floors and rugs, in world space, so feet can meet the surface they draw. */
 function collectFloorPads(root: THREE.Object3D): THREE.Box3[] {
@@ -74,7 +83,8 @@ function collectFloorPads(root: THREE.Object3D): THREE.Box3[] {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     const kind = String(obj.userData.hearth_kind ?? "");
-    if (kind !== "floor" && !/rug/i.test(obj.name)) return;
+    const name = sourceName(obj);
+    if (kind !== "floor" && !/rug/i.test(name) && !/rug/i.test(obj.name)) return;
     const box = new THREE.Box3().setFromObject(mesh);
     if (box.max.y - box.min.y > 0.25) return;
     pads.push(box);
@@ -91,20 +101,148 @@ function floorTopAt(pads: readonly THREE.Box3[], x: number, z: number): number {
   return top;
 }
 
-/** Move a floor-standing piece up until its origin, the feet, meets the surface. */
+function isFloorPiece(obj: THREE.Object3D): boolean {
+  const kind = String(obj.userData.hearth_kind ?? "");
+  const build = String(obj.userData.hearth_build ?? "");
+  const parentKind = String(obj.parent?.userData.hearth_kind ?? "");
+  if (parentKind === "prop") return false;
+  if (kind === "prop" || build === "piece") return true;
+  return FLOOR_PIECE.test(sourceName(obj)) || FLOOR_PIECE.test(obj.name);
+}
+
+function ancestorIn(obj: THREE.Object3D, set: ReadonlySet<THREE.Object3D>): boolean {
+  let parent = obj.parent;
+  while (parent) {
+    if (set.has(parent)) return true;
+    parent = parent.parent;
+  }
+  return false;
+}
+
+function moveWorld(obj: THREE.Object3D, dx: number, dy: number, dz: number): void {
+  obj.getWorldPosition(_local);
+  _local.x += dx;
+  _local.y += dy;
+  _local.z += dz;
+  if (obj.parent) obj.parent.worldToLocal(_local);
+  obj.position.copy(_local);
+}
+
+function finiteBox(obj: THREE.Object3D): THREE.Box3 | null {
+  const box = new THREE.Box3().setFromObject(obj);
+  if (!Number.isFinite(box.min.y) || !Number.isFinite(box.max.y)) return null;
+  return box;
+}
+
+/** A lamp or other small object standing on the piece, not the room around it. */
+function ridersOf(root: THREE.Object3D, piece: THREE.Object3D, pieceBox: THREE.Box3): THREE.Object3D[] {
+  const found: THREE.Object3D[] = [];
+  const deck = pieceBox.max.y;
+  root.traverse((obj) => {
+    if (obj === piece || ancestorIn(obj, new Set([piece]))) return;
+    const kind = String(obj.userData.hearth_kind ?? "");
+    if (kind !== "furniture" && kind !== "light_socket") return;
+    if (kind === "light_socket") {
+      obj.getWorldPosition(_seat);
+      if (_seat.y < deck - 0.08 || _seat.y > deck + 0.85) return;
+      if (_seat.x < pieceBox.min.x - 0.02 || _seat.x > pieceBox.max.x + 0.02) return;
+      if (_seat.z < pieceBox.min.z - 0.02 || _seat.z > pieceBox.max.z + 0.02) return;
+      found.push(obj);
+      return;
+    }
+    const box = finiteBox(obj);
+    if (!box || box.min.y < deck - 0.08 || box.min.y > deck + 0.85) return;
+    const cx = (box.min.x + box.max.x) / 2;
+    const cz = (box.min.z + box.max.z) / 2;
+    if (cx < pieceBox.min.x - 0.02 || cx > pieceBox.max.x + 0.02) return;
+    if (cz < pieceBox.min.z - 0.02 || cz > pieceBox.max.z + 0.02) return;
+    found.push(obj);
+  });
+  return found.filter((obj) => !found.some((other) => other !== obj && ancestorIn(obj, new Set([other]))));
+}
+
+function plasterAndBoards(root: THREE.Object3D): THREE.Box3[] {
+  const boxes: THREE.Box3[] = [];
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const kind = String(obj.userData.hearth_kind ?? "");
+    const name = sourceName(obj);
+    const board = kind === "trim" && /_base/.test(name);
+    if (kind !== "wall" && !board) return;
+    const box = finiteBox(mesh);
+    if (box) boxes.push(box);
+  });
+  return boxes;
+}
+
+/** Slide a piece out of the plaster and the baseboard until a small gap shows. */
+function easeOffWalls(piece: THREE.Object3D, riders: readonly THREE.Object3D[], walls: readonly THREE.Box3[]): void {
+  if (!WALL_CLEAR.test(sourceName(piece)) && !WALL_CLEAR.test(piece.name)) return;
+  for (let pass = 0; pass < 4; pass += 1) {
+    piece.updateWorldMatrix(true, true);
+    const box = finiteBox(piece);
+    if (!box) return;
+    let pushX = 0;
+    let pushZ = 0;
+    let deepest = 0;
+    const cx = (box.min.x + box.max.x) / 2;
+    const cz = (box.min.z + box.max.z) / 2;
+    for (const wall of walls) {
+      const overlapX = Math.min(box.max.x, wall.max.x) - Math.max(box.min.x, wall.min.x);
+      const overlapY = Math.min(box.max.y, wall.max.y) - Math.max(box.min.y, wall.min.y);
+      const overlapZ = Math.min(box.max.z, wall.max.z) - Math.max(box.min.z, wall.min.z);
+      if (overlapX <= 0.001 || overlapY <= 0.001 || overlapZ <= 0.001) continue;
+      const wx = (wall.min.x + wall.max.x) / 2;
+      const wz = (wall.min.z + wall.max.z) / 2;
+      if (overlapX < overlapZ) {
+        if (overlapX <= deepest) continue;
+        deepest = overlapX;
+        pushX = (cx < wx ? -1 : 1) * (overlapX + WALL_GAP);
+        pushZ = 0;
+      } else {
+        if (overlapZ <= deepest) continue;
+        deepest = overlapZ;
+        pushZ = (cz < wz ? -1 : 1) * (overlapZ + WALL_GAP);
+        pushX = 0;
+      }
+    }
+    if (deepest <= 0) return;
+    moveWorld(piece, pushX, 0, pushZ);
+    for (const rider of riders) moveWorld(rider, pushX, 0, pushZ);
+  }
+}
+
+/**
+ * Sit a floor-standing piece on the finished floor (or the rug on it).
+ * The mesh bottom is the feet, not the object origin. A hood or a microwave
+ * that already lives well above the boards is left where it was hung.
+ */
 function restFeet(root: THREE.Object3D, pads: readonly THREE.Box3[]) {
   root.updateMatrixWorld(true);
+  const found: THREE.Object3D[] = [];
   root.traverse((obj) => {
-    const kind = String(obj.userData.hearth_kind ?? "");
-    const parentKind = String(obj.parent?.userData.hearth_kind ?? "");
-    const build = String(obj.userData.hearth_build ?? "");
-    const loose = LOOSE_FEET.test(obj.name) && parentKind !== "prop";
-    if (kind !== "prop" && !loose && build !== "piece") return;
-    obj.getWorldPosition(_seat);
-    const top = floorTopAt(pads, _seat.x, _seat.z);
-    if (top <= 0.02 || _seat.y >= top - 0.01) return;
-    obj.position.y += top - _seat.y;
+    if (isFloorPiece(obj)) found.push(obj);
   });
+  const pieces = found.filter((obj) => !ancestorIn(obj, new Set(found)));
+  const walls = plasterAndBoards(root);
+  for (const piece of pieces) {
+    const box = finiteBox(piece);
+    if (!box) continue;
+    piece.getWorldPosition(_seat);
+    const top = floorTopAt(pads, _seat.x, _seat.z);
+    if (top <= 0.02) continue;
+    const delta = top - box.min.y;
+    const settle = delta > 0.01 || (delta < -0.01 && delta > -0.15);
+    const clear = WALL_CLEAR.test(sourceName(piece)) || WALL_CLEAR.test(piece.name);
+    const riders = settle || clear ? ridersOf(root, piece, box) : [];
+    if (settle) {
+      moveWorld(piece, 0, delta, 0);
+      for (const rider of riders) moveWorld(rider, 0, delta, 0);
+      root.updateMatrixWorld(true);
+    }
+    if (clear) easeOffWalls(piece, riders, walls);
+  }
 }
 
 export async function createView(host: HTMLElement, world: World): Promise<View> {
