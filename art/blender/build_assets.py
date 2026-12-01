@@ -2679,6 +2679,148 @@ def _cube(bm, x, z, sx, sz, h, base):
     put_box(bm, max(sx, 0.02), max(sz, 0.02), max(h, 0.02), (x, -z, base + h * 0.5))
 
 
+def _lap_board(bm, wall: dict, along: bool, a: float, b: float, y0: float, y1: float, ox: float, oz: float, thick: float, tone: float) -> None:
+    """One clapboard: flat on the room side, lip proud at the bottom, tucked under the course above."""
+    lip = 0.02
+    tuck = 0.012
+    outer = thick * 0.5
+
+    def at(local: float, y: float, signed: float):
+        x, z = (wall["x"] + local, wall["z"]) if along else (wall["x"], wall["z"] + local)
+        return bm.verts.new((x + ox * signed, -(z + oz * signed), y))
+
+    inner = -outer
+    verts = [
+        at(a, y0, inner),
+        at(b, y0, inner),
+        at(b, y1, inner),
+        at(a, y1, inner),
+        at(a, y0, outer + lip),
+        at(b, y0, outer + lip),
+        at(b, y1, outer - tuck),
+        at(a, y1, outer - tuck),
+    ]
+    faces = (
+        (0, 3, 2, 1),
+        (4, 5, 6, 7),
+        (0, 4, 7, 3),
+        (1, 2, 6, 5),
+        (0, 1, 5, 4),
+        (3, 7, 6, 2),
+    )
+    color = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+    shadow = 0.62
+    for quad in faces:
+        face = bm.faces.new(tuple(verts[i] for i in quad))
+        for loop in face.loops:
+            shade = tone * (shadow if loop.vert in (verts[4], verts[5]) else 1.0)
+            loop[color] = (0.91 * shade, 0.8 * shade, 0.66 * shade, 1.0)
+        del dark
+
+
+def _fill_laps(bm, wall: dict, along: bool, length: float, centers: list[float], sill: float, win_h: float, win_w: float, ox: float, oz: float, thick: float) -> None:
+    course = 0.15
+    overlap = 0.038
+    joint = 1.5
+    row = 0
+    y = 0.0
+    while y < wall["h"] - 0.02:
+        y0 = y
+        y1 = min(wall["h"], y + course + overlap)
+        spans = [(-length * 0.5, length * 0.5)]
+        if y1 > sill and y0 < sill + win_h:
+            for center in centers:
+                nxt = []
+                cut_a, cut_b = center - win_w * 0.5, center + win_w * 0.5
+                for a, b in spans:
+                    if b <= cut_a or a >= cut_b:
+                        nxt.append((a, b))
+                    else:
+                        if a < cut_a - 0.02:
+                            nxt.append((a, cut_a))
+                        if b > cut_b + 0.02:
+                            nxt.append((cut_b, b))
+                spans = nxt
+        origin = -length * 0.5 + (joint * 0.5 if row % 2 else 0.0)
+        for a, b in spans:
+            cursor = a
+            while cursor < b - 0.05:
+                step = math.floor((cursor - origin) / joint + 1e-6) + 1
+                end = min(b, origin + step * joint - 0.01)
+                if end - cursor > 0.08:
+                    tone = 0.9 + 0.12 * (((row * 5 + int((cursor + 8) * 3)) % 5) / 4)
+                    _lap_board(bm, wall, along, cursor, end, y0, y1, ox, oz, thick, tone)
+                cursor = end + 0.01
+        row += 1
+        y += course
+
+
+def wood_gable(spec: dict, parent, mat) -> None:
+    """Vertical boards across each gable end, in front of the roof triangle."""
+    if spec.get("roofShape", "gable") != "gable" or spec["id"] != "ash-house":
+        return
+    overhang = 0.48
+    base = 2.64
+    rise = float(spec.get("rise", 1.3))
+    hx0, hx1 = spec["minX"] - overhang, spec["maxX"] + overhang
+    z0, z1 = spec["minZ"] - overhang, spec["maxZ"] + overhang
+    mid = (z0 + z1) * 0.5
+    half = (z1 - z0) * 0.5
+    board_w = 0.18
+    gap = 0.012
+    thick = 0.045
+    proud = 0.05
+
+    def height_at(z: float) -> float:
+        return base + rise * (1.0 - abs(z - mid) / half)
+
+    def end(bm, x_plane: float, outward: float):
+        color = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+        z = z0
+        index = 0
+        while z < z1 - 0.04:
+            a = z
+            b = min(z1, z + board_w)
+            # Split at the ridge so each board's top is a straight cut.
+            slices = [(a, b)]
+            if a < mid < b:
+                slices = [(a, mid), (mid, b)]
+            for s0, s1 in slices:
+                if s1 - s0 < 0.04:
+                    continue
+                h0, h1 = height_at(s0), height_at(s1)
+                x_in = x_plane - outward * 0.004
+                x_out = x_plane + outward * (thick + proud)
+                foot = base - 0.16
+                verts = [
+                    bm.verts.new((x_in, -s0, foot)),
+                    bm.verts.new((x_in, -s1, foot)),
+                    bm.verts.new((x_in, -s1, h1)),
+                    bm.verts.new((x_in, -s0, h0)),
+                    bm.verts.new((x_out, -s0, foot)),
+                    bm.verts.new((x_out, -s1, foot)),
+                    bm.verts.new((x_out, -s1, h1)),
+                    bm.verts.new((x_out, -s0, h0)),
+                ]
+                tone = 0.86 + 0.16 * ((index * 3) % 5) / 4
+                for quad in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 4, 7, 3), (1, 2, 6, 5), (0, 1, 5, 4), (3, 7, 6, 2)):
+                    face = bm.faces.new(tuple(verts[i] for i in quad))
+                    for loop in face.loops:
+                        shade = tone * (0.7 if loop.vert in (verts[4], verts[5]) else 1.0)
+                        loop[color] = (0.72 * shade, 0.48 * shade, 0.3 * shade, 1.0)
+                index += 1
+            z = b + gap
+
+    for label, plane, outward in (("w", hx0, -1.0), ("e", hx1, 1.0)):
+        obj = new_mesh(f"{spec['id']}_gable_{label}", lambda bm, plane=plane, outward=outward: end(bm, plane, outward))
+        for poly in obj.data.polygons:
+            poly.use_smooth = False
+        assign(obj, mat)
+        mark(obj, "wall", hearth_structure=spec["id"], hearth_facing=label, hearth_exterior=1)
+        obj.parent = parent
+        link(obj)
+
+
 def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None):
     name = f"{wall['structure']}_wall_{wall['facing']}_{index}"
     along = wall["sx"] >= wall["sz"]
@@ -2702,6 +2844,9 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
         return wall["x"], wall["z"] + local
 
     def plaster(bm):
+        if wall["structure"] == "ash-house" and wall["exterior"]:
+            _fill_laps(bm, wall, along, length, centers, sill, win_h, win_w, ox, oz, thick)
+            return
         _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], sill, 0)
         _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], top_h, sill + win_h)
         cursor = -length * 0.5
@@ -2770,7 +2915,13 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
         obj.parent = parent
         return link(obj)
 
-    first = emit("solid", plaster, mat)
+    skin = mat
+    if wall["structure"] == "ash-house" and wall["exterior"]:
+        skin = material("AshLap", "#e7d2b8", 0.74)
+    first = emit("solid", plaster, skin)
+    if wall["structure"] == "ash-house" and wall["exterior"]:
+        for poly in first.data.polygons:
+            poly.use_smooth = False
     emit("trim", trim_mesh, trim)
     emit("glass", glass_mesh, glass)
     if inside is not None:
@@ -3698,6 +3849,8 @@ def build_city() -> None:
                 hearth_structure=spec["id"],
             )
             build_roof(spec, parent, roof_mat, plaster)
+            if spec["id"] == "ash-house":
+                wood_gable(spec, parent, material("AshGable", "#a56b3e", 0.66))
             house_trim(spec, parent, trim, roof_mat)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
             hinge = empty(
