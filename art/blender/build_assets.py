@@ -2968,11 +2968,6 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     sz = spec["maxZ"] - spec["minZ"] + 0.18
     stone = material(f"Stone_{spec['id']}", "#8d7b6c", 0.84)
     box_obj(f"{spec['id']}_foundation", cx, cz, sx, sz, 0.18, 0, stone, parent, "trim", hearth_structure=spec["id"])
-    eave = 2.58
-    skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     side = spec.get("doorSide", "s")
     step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
     box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
@@ -3049,35 +3044,270 @@ def street_edges(parent):
 
 
 
-def build_roof(spec: dict, parent, mat, gable_mat=None):
-    shape = spec.get("roofShape", "gable")
-    overhang = 0.48
-    base = 2.48 if shape == "aframe" else 2.64
-    rise = float(spec.get("rise", 1.3))
-    hx0, hx1 = spec["minX"] - overhang, spec["maxX"] + overhang
-    z0, z1 = spec["minZ"] - overhang, spec["maxZ"] + overhang
-    depth = z1 - z0
-    mid = (z0 + z1) * 0.5
+# The slope bears on the coping (houses) or the wall top (shops). The overhang
+# continues past that line, and the fascia hangs from the slope just outside it.
+ROOF_OVERHANG = 0.48
 
-    def build(bm):
+
+def roof_layout(spec: dict) -> dict:
+    shape = spec.get("roofShape", "gable")
+    rise = float(spec.get("rise", 1.3))
+    house = spec.get("kind") == "house"
+    lip = THICK * 0.5 + (0.02 if house else 0.0)
+    plate = 2.75 if house else 2.7
+    hx0, hx1 = spec["minX"] - ROOF_OVERHANG, spec["maxX"] + ROOF_OVERHANG
+    z0, z1 = spec["minZ"] - ROOF_OVERHANG, spec["maxZ"] + ROOF_OVERHANG
+    depth, width = z1 - z0, hx1 - hx0
+    contact = ROOF_OVERHANG - lip
+    if shape == "gambrel":
+        run = depth * 0.22
+        base_s = plate - rise * 0.58 * (contact / run)
+        base_n = base_s
+        ridge_z = (z0 + z1) * 0.5
+        ridge = base_s + rise
+    elif shape == "saltbox":
+        south_run, north_run = depth * 0.28, depth * 0.72
+        base_s = plate - rise * (contact / south_run)
+        ridge_z = z0 + south_run
+        ridge = base_s + rise
+        fraction = contact / north_run
+        base_n = (plate - ridge * fraction) / (1.0 - fraction)
+    else:
+        half = depth * 0.5
+        base_s = plate - rise * (contact / half)
+        base_n = base_s
+        ridge_z = (z0 + z1) * 0.5
+        ridge = base_s + rise
+    return {
+        "id": spec["id"],
+        "shape": shape,
+        "rise": rise,
+        "house": house,
+        "lip": lip,
+        "plate": plate,
+        "hx0": hx0,
+        "hx1": hx1,
+        "z0": z0,
+        "z1": z1,
+        "depth": depth,
+        "width": width,
+        "mid_z": (z0 + z1) * 0.5,
+        "base_s": base_s,
+        "base_n": base_n,
+        "ridge_z": ridge_z,
+        "ridge": ridge,
+        "inset": 0.9 if shape == "jerkin" else min(width, depth) * 0.28,
+        "minX": spec["minX"],
+        "maxX": spec["maxX"],
+        "minZ": spec["minZ"],
+        "maxZ": spec["maxZ"],
+    }
+
+
+def _gable_height(g: dict, z: float) -> float:
+    if z <= g["ridge_z"]:
+        span = g["ridge_z"] - g["z0"]
+        t = 0.0 if span <= 1e-6 else (z - g["z0"]) / span
+        return g["base_s"] + (g["ridge"] - g["base_s"]) * t
+    span = g["z1"] - g["ridge_z"]
+    t = 0.0 if span <= 1e-6 else (g["z1"] - z) / span
+    return g["base_n"] + (g["ridge"] - g["base_n"]) * t
+
+
+def _gambrel_height(g: dict, z: float) -> float:
+    d = g["depth"]
+    profile = (
+        (g["z0"], g["base_s"]),
+        (g["z0"] + d * 0.22, g["base_s"] + g["rise"] * 0.58),
+        (g["mid_z"], g["ridge"]),
+        (g["z1"] - d * 0.22, g["base_n"] + g["rise"] * 0.58),
+        (g["z1"], g["base_n"]),
+    )
+    if z <= profile[0][0]:
+        return profile[0][1]
+    for (z0, h0), (z1, h1) in zip(profile, profile[1:]):
+        if z <= z1:
+            t = 0.0 if z1 == z0 else (z - z0) / (z1 - z0)
+            return h0 + (h1 - h0) * t
+    return profile[-1][1]
+
+
+def _hip_height(g: dict, x: float, z: float) -> float:
+    span = g["ridge"] - g["base_s"]
+    half = g["depth"] * 0.5
+    inset = max(g["inset"], 1e-4)
+    south = g["base_s"] + span * max(0.0, (z - g["z0"]) / half)
+    north = g["base_s"] + span * max(0.0, (g["z1"] - z) / half)
+    west = g["base_s"] + span * max(0.0, (x - g["hx0"]) / inset)
+    east = g["base_s"] + span * max(0.0, (g["hx1"] - x) / inset)
+    return min(south, north, west, east)
+
+
+def roof_height(g: dict, x: float, z: float) -> float:
+    if g["shape"] == "gambrel":
+        return _gambrel_height(g, z)
+    if g["shape"] in ("hip", "jerkin"):
+        return _hip_height(g, x, z)
+    return _gable_height(g, z)
+
+
+def chimney_bottom(spec: dict, x: float, z: float, sx: float, sz: float) -> float:
+    """Bottom of a stack, 2 cm into the slope so it sits on the roof."""
+    g = roof_layout(spec)
+    samples = [
+        roof_height(g, x + dx, z + dz)
+        for dx in (-sx * 0.5, sx * 0.5)
+        for dz in (-sz * 0.5, sz * 0.5)
+    ]
+    return min(samples) - 0.02
+
+
+def _sorted_unique(values: list[float]) -> list[float]:
+    out: list[float] = []
+    for value in sorted(values):
+        if not out or abs(value - out[-1]) > 1e-4:
+            out.append(value)
+    return out
+
+
+def _link_roof(name: str, build, mat, parent, structure: str):
+    obj = new_mesh(name, build)
+    assign(obj, mat)
+    mark(obj, "roof", hearth_structure=structure, hearth_exterior=1)
+    obj.parent = parent
+    return link(obj)
+
+
+def _end_samples(g: dict, x: float, west: bool) -> list[float]:
+    z0, z1 = g["minZ"] - g["lip"], g["maxZ"] + g["lip"]
+    zs = [z0, z1]
+    if g["shape"] == "gambrel":
+        d = g["depth"]
+        zs += [g["z0"] + d * 0.22, g["mid_z"], g["z1"] - d * 0.22]
+    elif g["shape"] in ("hip", "jerkin"):
+        half = g["depth"] * 0.5
+        inset = max(g["inset"], 1e-4)
+        t = (x - g["hx0"]) / inset if west else (g["hx1"] - x) / inset
+        t = max(0.0, min(1.0, t))
+        zs += [g["z0"] + half * t, g["z1"] - half * t]
+    else:
+        zs.append(g["ridge_z"])
+    return [z for z in _sorted_unique(zs) if z0 - 1e-4 <= z <= z1 + 1e-4]
+
+
+def _add_cap(bm, g: dict, x_outer: float, inward: float, west: bool) -> None:
+    zs = _end_samples(g, x_outer, west)
+    hs = [roof_height(g, x_outer, z) for z in zs]
+    plate = g["plate"]
+    if max(hs) <= plate + 0.02:
+        return
+    x_inner = x_outer + inward
+
+    def v(x, z, h):
+        return bm.verts.new((x, -z, h))
+
+    outer_top = [v(x_outer, z, h) for z, h in zip(zs, hs)]
+    inner_top = [v(x_inner, z, h) for z, h in zip(zs, hs)]
+    outer_bot = [v(x_outer, z, plate) for z in zs]
+    inner_bot = [v(x_inner, z, plate) for z in zs]
+    for i in range(len(zs) - 1):
+        if max(hs[i], hs[i + 1]) <= plate + 0.01:
+            continue
+        bm.faces.new((outer_top[i], outer_top[i + 1], inner_top[i + 1], inner_top[i]))
+        bm.faces.new((outer_bot[i], inner_bot[i], inner_bot[i + 1], outer_bot[i + 1]))
+        bm.faces.new((outer_bot[i], outer_bot[i + 1], outer_top[i + 1], outer_top[i]))
+        bm.faces.new((inner_top[i], inner_top[i + 1], inner_bot[i + 1], inner_bot[i]))
+    bm.faces.new((outer_bot[0], outer_top[0], inner_top[0], inner_bot[0]))
+    bm.faces.new((outer_top[-1], outer_bot[-1], inner_bot[-1], inner_top[-1]))
+    tile_uv(bm, float(g.get("uv_u", 2.2)), float(g.get("uv_v", 1.28)))
+
+
+def _add_fascia(bm, g: dict, along: str, sign: float) -> None:
+    """A board whose top edge lies on the slope, just outside the wall."""
+    hang, thick, embed = 0.10, 0.09, 0.012
+    if along == "z":
+        lip_z = g["minZ"] - g["lip"] if sign < 0 else g["maxZ"] + g["lip"]
+        z_in = lip_z + sign * 0.012
+        z_out = z_in + sign * thick
+        xs = [g["hx0"], g["hx1"]]
+        if g["shape"] in ("hip", "jerkin"):
+            span = g["ridge"] - g["base_s"]
+            inset = max(g["inset"], 1e-4)
+            hs = roof_height(g, (g["hx0"] + g["hx1"]) * 0.5, z_in)
+            if span > 1e-4:
+                t = max(0.0, min(1.0, (hs - g["base_s"]) / span))
+                xs += [g["hx0"] + t * inset, g["hx1"] - t * inset]
+        xs = [x for x in _sorted_unique(xs) if g["hx0"] - 1e-4 <= x <= g["hx1"] + 1e-4]
+        edge_in = [(x, z_in, roof_height(g, x, z_in) - embed) for x in xs]
+        edge_out = [(x, z_out, roof_height(g, x, z_out) - embed) for x in xs]
+    else:
+        lip_x = g["minX"] - g["lip"] if sign < 0 else g["maxX"] + g["lip"]
+        x_in = lip_x + sign * 0.012
+        x_out = x_in + sign * thick
+        zs = _end_samples(g, x_in, sign < 0)
+        edge_in = [(x_in, z, roof_height(g, x_in, z) - embed) for z in zs]
+        edge_out = [(x_out, z, roof_height(g, x_out, z) - embed) for z in zs]
+    if len(edge_in) < 2:
+        return
+
+    def v(p, drop):
+        return bm.verts.new((p[0], -p[1], p[2] - drop))
+
+    top_a = [v(p, 0.0) for p in edge_in]
+    top_b = [v(p, 0.0) for p in edge_out]
+    bot_a = [v(p, hang) for p in edge_in]
+    bot_b = [v(p, hang) for p in edge_out]
+    for i in range(len(edge_in) - 1):
+        bm.faces.new((top_a[i], top_b[i], top_b[i + 1], top_a[i + 1]))
+        bm.faces.new((bot_a[i], bot_a[i + 1], bot_b[i + 1], bot_b[i]))
+        bm.faces.new((top_a[i], top_a[i + 1], bot_a[i + 1], bot_a[i]))
+        bm.faces.new((top_b[i + 1], top_b[i], bot_b[i], bot_b[i + 1]))
+    bm.faces.new((top_a[0], bot_a[0], bot_b[0], top_b[0]))
+    bm.faces.new((top_a[-1], top_b[-1], bot_b[-1], bot_a[-1]))
+    tile_uv(bm, 1.76, 0.64)
+
+
+def _audit_eaves(g: dict) -> None:
+    worst = 0.0
+    span = g["maxX"] - g["minX"]
+    for z in (g["minZ"] - g["lip"], g["maxZ"] + g["lip"]):
+        for t in (0.2, 0.5, 0.8):
+            err = abs(roof_height(g, g["minX"] + span * t, z) - g["plate"])
+            worst = max(worst, err)
+    if worst > 0.02:
+        raise RuntimeError(f"{g['id']} roof misses the wall top by {worst:.3f} m")
+    print(f"roof-contact {g['id']} {worst:.4f}")
+
+
+def build_roof(spec: dict, parent, mat, gable_mat=None):
+    g = roof_layout(spec)
+    shape = g["shape"]
+    hx0, hx1, z0, z1 = g["hx0"], g["hx1"], g["z0"], g["z1"]
+    cap_mat = gable_mat if gable_mat is not None else mat
+    g["uv_u"] = float(cap_mat.get("hearth_u", 2.2))
+    g["uv_v"] = float(cap_mat.get("hearth_v", 1.28))
+
+    def build(bm, g=g, shape=shape):
         def v(x, z, h):
             return bm.verts.new((x, -z, h))
 
         if shape in ("hip", "jerkin"):
-            inset = 0.9 if shape == "jerkin" else min(hx1 - hx0, depth) * 0.28
-            sw, nw, ne, se = v(hx0, z0, base), v(hx0, z1, base), v(hx1, z1, base), v(hx1, z0, base)
-            r0, r1 = v(hx0 + inset, mid, base + rise), v(hx1 - inset, mid, base + rise)
+            inset = g["inset"]
+            mid = g["mid_z"]
+            sw, nw, ne, se = v(hx0, z0, g["base_s"]), v(hx0, z1, g["base_s"]), v(hx1, z1, g["base_s"]), v(hx1, z0, g["base_s"])
+            r0, r1 = v(hx0 + inset, mid, g["ridge"]), v(hx1 - inset, mid, g["ridge"])
             bm.faces.new((sw, se, r1, r0))
             bm.faces.new((nw, r0, r1, ne))
             bm.faces.new((sw, r0, nw))
             bm.faces.new((se, ne, r1))
         elif shape == "gambrel":
+            d = g["depth"]
             profile = [
-                (z0, base),
-                (z0 + depth * 0.22, base + rise * 0.58),
-                (mid, base + rise),
-                (z1 - depth * 0.22, base + rise * 0.58),
-                (z1, base),
+                (z0, g["base_s"]),
+                (z0 + d * 0.22, g["base_s"] + g["rise"] * 0.58),
+                (g["mid_z"], g["ridge"]),
+                (z1 - d * 0.22, g["base_n"] + g["rise"] * 0.58),
+                (z1, g["base_n"]),
             ]
             west = [v(hx0, z, h) for z, h in profile]
             east = [v(hx1, z, h) for z, h in profile]
@@ -3086,9 +3316,8 @@ def build_roof(spec: dict, parent, mat, gable_mat=None):
             bm.faces.new(tuple(west))
             bm.faces.new(tuple(reversed(east)))
         else:
-            ridge_z = z0 + depth * (0.28 if shape == "saltbox" else 0.5)
-            sw, nw, ne, se = v(hx0, z0, base), v(hx0, z1, base), v(hx1, z1, base), v(hx1, z0, base)
-            rw, re = v(hx0, ridge_z, base + rise), v(hx1, ridge_z, base + rise)
+            sw, nw, ne, se = v(hx0, z0, g["base_s"]), v(hx0, z1, g["base_n"]), v(hx1, z1, g["base_n"]), v(hx1, z0, g["base_s"])
+            rw, re = v(hx0, g["ridge_z"], g["ridge"]), v(hx1, g["ridge_z"], g["ridge"])
             bm.faces.new((sw, se, re, rw))
             bm.faces.new((nw, rw, re, ne))
             bm.faces.new((sw, rw, nw))
@@ -3107,20 +3336,35 @@ def build_roof(spec: dict, parent, mat, gable_mat=None):
     obj.parent = parent
     link(obj)
     if shape in ("gable", "saltbox", "aframe", "gambrel"):
-        ridge_z = mid if shape != "saltbox" else z0 + depth * 0.28
         skinned_box(
             f"{spec['id']}_ridge",
             (hx0 + hx1) * 0.5,
-            ridge_z,
+            g["ridge_z"],
             (hx1 - hx0) * 0.92,
             0.18,
             0.1,
-            base + rise - 0.02,
+            g["ridge"] - 0.02,
             mat,
             parent,
             "roof",
             hearth_structure=spec["id"],
         )
+    # Close the gable, hip, and gambrel ends so the slope meets the wall top.
+    for tag, x_outer, inward, west in (
+        ("w", g["minX"] - g["lip"], 0.08, True),
+        ("e", g["maxX"] + g["lip"], -0.08, False),
+    ):
+        _link_roof(f"{spec['id']}_gable_{tag}", lambda bm, x_outer=x_outer, inward=inward, west=west: _add_cap(bm, g, x_outer, inward, west), cap_mat, parent, spec["id"])
+    if g["house"]:
+        for tag, along, sign in (("s", "z", -1.0), ("n", "z", 1.0), ("w", "x", -1.0), ("e", "x", 1.0)):
+            _link_roof(
+                f"{spec['id']}_fascia_{tag}",
+                lambda bm, along=along, sign=sign: _add_fascia(bm, g, along, sign),
+                mat,
+                parent,
+                spec["id"],
+            )
+    _audit_eaves(g)
     return obj
 
 
@@ -3492,7 +3736,25 @@ def _dress_workplace(sid, parent, cx, min_z, max_z, min_x, max_x, trim, inside):
         glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.4
         box_obj(f"{sid}_oven", cx + 1.25, 7.5, 1.4, 1.0, 1.35, 0, brick, parent, "furniture", hearth_structure=sid)
         box_obj(f"{sid}_mouth", cx + 1.25, 7.05, 0.55, 0.08, 0.38, 0.4, glow, parent, "furniture", hearth_structure=sid)
-        box_obj(f"{sid}_chimney", max_x - 1.15, 6.4, 0.46, 0.46, 1.35, 2.55, brick, parent, "roof", hearth_structure=sid)
+        box_obj(
+            f"{sid}_chimney",
+            max_x - 1.15,
+            6.4,
+            0.46,
+            0.46,
+            1.35,
+            chimney_bottom(
+                {"id": sid, "minX": min_x, "maxX": max_x, "minZ": min_z, "maxZ": max_z, "roofShape": "gable", "rise": 1.55},
+                max_x - 1.15,
+                6.4,
+                0.46,
+                0.46,
+            ),
+            brick,
+            parent,
+            "roof",
+            hearth_structure=sid,
+        )
         box_obj(f"{sid}_table", min_x + 1.3, 5.15, 1.0, 0.58, 0.78, 0, trim, parent, "furniture", hearth_structure=sid)
         part(f"{sid}_loaf", parent, (min_x + 1.15, -5.15, 0.95), (0.32, 0.16, 0.12), loaf, lambda bm: uv_sphere(bm, 0.5, 12, 8))
         part(f"{sid}_loaf_b", parent, (min_x + 1.5, -5.2, 0.92), (0.26, 0.14, 0.1), crust, lambda bm: uv_sphere(bm, 0.5, 12, 8))
@@ -3734,7 +3996,7 @@ def build_city() -> None:
                     0.46,
                     0.46,
                     0.9,
-                    3.3,
+                    chimney_bottom(spec, spec["maxX"] - 1.6, (spec["minZ"] + spec["maxZ"]) * 0.5, 0.46, 0.46),
                     material(f"Chimney_{spec['id']}", "#6e5348", 0.8),
                     parent,
                     "roof",
@@ -3748,7 +4010,7 @@ def build_city() -> None:
                     1.3,
                     1.1,
                     0.9,
-                    3.15,
+                    chimney_bottom(spec, spec["doorX"], spec["maxZ"] - 2.2, 1.3, 1.1),
                     plaster,
                     parent,
                     "roof",
