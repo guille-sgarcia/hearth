@@ -47,6 +47,7 @@ export const KIT_SHELF: readonly ShelfEntry[] = [
   { id: 'sink', label: 'Sink', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'sink', footprint: { width: 1.3, depth: 0.58 } },
   { id: 'hood', label: 'Hood', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'hood', footprint: { width: 0.78, depth: 0.5 } },
   { id: 'bin', label: 'Bin', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'bin', footprint: { width: 0.42, depth: 0.42 } },
+  { id: 'grill', label: 'Grill', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'grill', footprint: { width: 0.7, depth: 0.62 } },
 ];
 
 /**
