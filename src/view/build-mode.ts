@@ -11,6 +11,7 @@ import {
   type InteriorFinish,
   type Opening,
   type PieceFinish,
+  type RoofColor,
   type RoofForm,
   type Vec2,
 } from "../building/model.ts";
@@ -37,7 +38,7 @@ import {
 } from "../building/revise.ts";
 import { BuildingSession } from "../building/session.ts";
 import { coverClosedRooms, raiseForStair } from "../building/stories.ts";
-import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofCovering, trySetRoofForm } from "../building/validate.ts";
+import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofColor, trySetRoofCovering, trySetRoofForm } from "../building/validate.ts";
 import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adoptStructure } from "../sim/build-life";
 import { insideClosedHouse } from "../sim/layout";
 import type { World } from "../sim/types";
@@ -266,7 +267,7 @@ export function attachBuildMode(options: {
       return;
     }
     if (pieceId) {
-      const entry = shelf.find((item) => item.id === pieceId) ?? FLOOR_CARDS.find((item) => item.id === pieceId);
+      const entry = shelf.find((item) => item.id === pieceId) ?? FLOOR_CARDS.find((item) => item.id === pieceId) ?? ROOF_CARDS.find((item) => item.id === pieceId);
       if (!entry) return;
       chooseHand("place", entry);
       return;
@@ -480,6 +481,27 @@ export function attachBuildMode(options: {
     }
     if (entry.tool === "roof") {
       const existing = roofAt(session.model, point);
+      const choice = ROOF_CARDS.find((card) => card.id === entry.id);
+      if (choice && existing) {
+        if (choice.form) {
+          commit(trySetRoofForm(session.model, existing.id, choice.form), `Roof is ${choice.form}`);
+          return;
+        }
+        if (choice.color) {
+          commit(trySetRoofColor(session.model, existing.id, choice.color), `Roof is ${choice.label.toLowerCase()}`);
+          return;
+        }
+        if (choice.covering) {
+          const covered = trySetRoofCovering(session.model, existing.id, choice.covering);
+          const shown = covered.ok && choice.covering === "shingle" ? trySetRoofColor(covered.value, existing.id, undefined) : covered;
+          commit(shown.ok ? shown : covered, `Roof is ${choice.covering}`);
+          return;
+        }
+      }
+      if (choice && !existing) {
+        options.toast("Click a roof");
+        return;
+      }
       if (existing && !draft) {
         const form = ROOF_FORMS[(ROOF_FORMS.indexOf(existing.form ?? "gable") + 1) % ROOF_FORMS.length] ?? "gable";
         const formed = trySetRoofForm(session.model, existing.id, form);
@@ -826,11 +848,20 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
     });
   if (cat === "shell") return [...pick(["wall", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
   if (cat === "openings") return pick(["door", "window"]);
-  if (cat === "cover") return pick(["roof"]);
+  if (cat === "cover") return [...pick(["roof"]), ...ROOF_CARDS];
   if (cat === "yard") return pick(["path", "rail", "plant"]);
   if (cat === "lane") return pick(["address"]);
   return shelf.filter((entry) => entry.kind !== undefined);
 }
+
+const ROOF_CARDS: (ShelfEntry & { covering?: "shingle" | "tile"; color?: RoofColor; form?: RoofForm })[] = [
+  { id: "roof-shingle", label: "Shingle", group: "structure", tool: "roof", price: 0, covering: "shingle" },
+  { id: "roof-tile", label: "Tile", group: "structure", tool: "roof", price: 0, covering: "tile" },
+  { id: "roof-flat", label: "Flat", group: "structure", tool: "roof", price: 0, form: "flat" },
+  { id: "roof-shingle-dark", label: "Dark shingle", group: "structure", tool: "roof", price: 0, color: "shingle-dark" },
+  { id: "roof-slate", label: "Slate", group: "structure", tool: "roof", price: 0, color: "slate" },
+  { id: "roof-grout", label: "Dark tile", group: "structure", tool: "roof", price: 0, color: "grout" },
+];
 
 const FLOOR_CARDS: ShelfEntry[] = [
   { id: "floor-oak", label: "Oak", group: "structure", tool: "floor", price: 0 },
