@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
-import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
+import { foundationAt, plateTopAt, stairVisual, terrainHeight } from "../building/occupy.ts";
+import { FINISHED_FLOOR, finishedFloorY } from "../building/stories.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
@@ -48,17 +49,14 @@ export const REST_JAW = -0.1;
 const ARM_DOWN = 0.47;
 
 export function surfaceY(x: number, z: number, story = 0): number {
+  const ground = terrainHeight(x, z) + foundationAt(x, z);
   const climb = stairVisual(x, z, story);
-  const raised = climb ?? story * STORY_HEIGHT;
-  let ground = terrainHeight(x, z) + foundationAt(x, z);
-  if (story === 0 && climb === undefined) {
-    if (insideClosedHouse(x, z)) ground += 0.34;
-    else {
-      const cafe = structureById("cinder-green");
-      if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) ground += 0.2;
-    }
-  }
-  return ground + raised;
+  if (climb !== undefined) return ground + climb;
+  if (story > 0) return ground + (plateTopAt(x, z, story) ?? finishedFloorY(story));
+  if (insideClosedHouse(x, z)) return ground + FINISHED_FLOOR;
+  const cafe = structureById("cinder-green");
+  if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) return ground + 0.2;
+  return ground;
 }
 
 function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, look: Appearance): Figure {
