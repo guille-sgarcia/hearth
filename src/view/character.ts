@@ -411,6 +411,7 @@ function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typ
     return 0.05;
   }
   if (clip === "eat") return 0.5;
+  if (clip === "wash" || clip === "dry") return 0.58;
   return 0.46;
 }
 

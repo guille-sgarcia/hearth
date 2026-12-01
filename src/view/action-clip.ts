@@ -75,6 +75,18 @@ const DISH: readonly Key[] = [
   { u: 1, pitch: 0, onto: 1, pose: "bite", drop: 0 },
 ];
 
+/** Standing at the machine. Drop stays 0 so the feet remain on the floor. */
+const WASH: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 0.45, pitch: 0.02, onto: 0.65, pose: "reach", drop: 0 },
+  { u: 1, pitch: -0.08, onto: 1, pose: "reach", drop: 0 },
+];
+
+const DRY: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: -0.1, onto: 1, pose: "chop", drop: 0 },
+];
+
 const CLIPS: Record<ClipId, readonly Key[]> = {
   sleep: SLEEP,
   nap: NAP,
@@ -86,6 +98,8 @@ const CLIPS: Record<ClipId, readonly Key[]> = {
   snack: SNACK,
   cook: COOK,
   dish: DISH,
+  wash: WASH,
+  dry: DRY,
 };
 
 export type ClipSample = {
