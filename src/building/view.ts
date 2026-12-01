@@ -145,9 +145,10 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   if (!piece) return undefined;
   const kit = FURNITURE_KIT[piece.kind];
   const custom = piece.kind === 'prop' && piece.catalog ? assets.props?.[piece.catalog] : undefined;
-  const source = custom ?? assets[kit.asset] ?? assets.table;
+  const larder = piece.catalog === 'larder' ? assets.larder : undefined;
+  const source = larder ?? custom ?? assets[kit.asset] ?? assets.table;
   const object = source.clone(true);
-  renamePrefix(object, kit.from, kit.to(piece.id));
+  renamePrefix(object, larder ? 'Larder.kit' : kit.from, larder ? `Larder.${piece.id}` : kit.to(piece.id));
   if (piece.kind === 'bed') renamePrefix(object, 'Sleeper.kit', `Sleeper.${piece.id}`);
   if (piece.kind === 'food_storage') renamePrefix(object, 'Food.kit.', `Food.${piece.id}.`);
   object.position.set(piece.position.x, storyLift(piece.story), piece.position.z);

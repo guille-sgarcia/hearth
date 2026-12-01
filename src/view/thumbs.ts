@@ -57,6 +57,12 @@ function bareBed(bed: THREE.Object3D): THREE.Object3D {
   return piece;
 }
 
+function bareStored(piece: THREE.Object3D): THREE.Object3D {
+  const copy = piece.clone(true);
+  hideNamed(copy, ["Food", "Sleeper"]);
+  return copy;
+}
+
 function floorPatch(tile: THREE.Object3D): THREE.Object3D {
   const group = new THREE.Group();
   for (const x of [-0.25, 0.25]) {
@@ -129,7 +135,8 @@ export function cardMesh(assets: BuildingAssets, entry: ShelfEntry): THREE.Objec
     return prop ? prop.clone(true) : null;
   }
   if (entry.kind === "bed" || entry.catalog === "bed") return bareBed(assets.bed);
-  if (entry.kind === "food_storage" || entry.catalog === "larder") return assets.pantry.clone(true);
+  if (entry.catalog === "larder") return bareStored(assets.larder ?? assets.pantry);
+  if (entry.kind === "food_storage") return bareStored(assets.pantry);
   if (entry.kind === "cupboard" || entry.catalog === "cupboard") return (assets.cupboard ?? assets.pantry).clone(true);
   if (entry.kind === "seat") return assets.seat.clone(true);
   if (entry.kind === "sofa" || entry.catalog === "sofa") return (assets.sofa ?? assets.seat).clone(true);
