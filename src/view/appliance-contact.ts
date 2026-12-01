@@ -2,12 +2,11 @@ import * as THREE from "three";
 
 /**
  * Floor appliances rest on the finished floor. The hood is not one of them:
- * it hangs on the plaster above the range, flush with that face.
+ * it hangs on the plaster directly above the range.
  */
 const FLOOR_APPLIANCES = new Set(["fridge", "range", "wall-oven", "dishwasher", "sink", "bin"]);
 
-/** A hood this far from a plaster face, or buried in it, is seated on that face. */
-const PLASTER_REACH = 0.25;
+const _point = new THREE.Vector3();
 
 function applianceKind(obj: THREE.Object3D): string | null {
   const id = String(obj.userData.hearth_id ?? "");
@@ -26,7 +25,7 @@ function floorTopAt(pads: readonly THREE.Box3[], x: number, z: number): number {
 
 /** Move `obj` by a world-space delta, even when its parent is rotated. */
 function shiftWorld(obj: THREE.Object3D, delta: THREE.Vector3): void {
-  if (delta.lengthSq() < 1e-12) return;
+  if (delta.lengthSq() < 1e-10) return;
   const parent = obj.parent;
   if (!parent) {
     obj.position.add(delta);
@@ -41,21 +40,64 @@ function shiftWorld(obj: THREE.Object3D, delta: THREE.Vector3): void {
   obj.updateMatrixWorld(true);
 }
 
+function worldPoints(obj: THREE.Object3D): THREE.Vector3[] {
+  const points: THREE.Vector3[] = [];
+  obj.updateMatrixWorld(true);
+  obj.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    const attr = mesh.geometry?.getAttribute("position");
+    if (!mesh.isMesh || !attr) return;
+    for (let i = 0; i < attr.count; i += 1) {
+      _point.fromBufferAttribute(attr as THREE.BufferAttribute, i);
+      points.push(mesh.localToWorld(_point.clone()));
+    }
+  });
+  return points;
+}
+
 /**
- * South face of the plaster the hood is already against.
- * A face across the room is left alone.
+ * Height of the base that should meet the floor. A wide cabinet bottom wins
+ * over a narrow foot or pedal, which otherwise leaves the body floating.
  */
-function plasterFace(hood: THREE.Box3, walls: readonly THREE.Box3[]): number | null {
+function baseY(points: readonly THREE.Vector3[]): number {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let maxX = -Infinity;
+  let minX = Infinity;
+  for (const point of points) {
+    if (point.y < minY) minY = point.y;
+    if (point.y > maxY) maxY = point.y;
+    if (point.x > maxX) maxX = point.x;
+    if (point.x < minX) minX = point.x;
+  }
+  const width = maxX - minX;
+  if (width < 0.05) return minY;
+  const need = width * 0.8;
+  for (let y = minY; y <= Math.min(maxY, minY + 0.25); y += 0.005) {
+    let bandMax = -Infinity;
+    let bandMin = Infinity;
+    let bandY = Infinity;
+    for (const point of points) {
+      if (point.y < y || point.y > y + 0.02) continue;
+      if (point.x > bandMax) bandMax = point.x;
+      if (point.x < bandMin) bandMin = point.x;
+      if (point.y < bandY) bandY = point.y;
+    }
+    if (bandMax - bandMin >= need) return bandY;
+  }
+  return minY;
+}
+
+/** South plaster face the piece should meet, including one it already intersects. */
+function plasterBehind(anchor: THREE.Box3, walls: readonly THREE.Box3[]): number | null {
   let face: number | null = null;
   let nearest = Infinity;
   for (const wall of walls) {
-    if (wall.max.x < hood.min.x || wall.min.x > hood.max.x) continue;
-    if (wall.max.y < hood.min.y || wall.min.y > hood.max.y) continue;
+    if (wall.max.x < anchor.min.x || wall.min.x > anchor.max.x) continue;
     const south = wall.min.z;
-    if (south < hood.min.z - PLASTER_REACH) continue;
-    const gap = Math.abs(south - hood.max.z);
-    const buried = hood.max.z > south + 1e-4 && hood.min.z < wall.max.z;
-    if (gap > PLASTER_REACH && !buried) continue;
+    if (south < anchor.min.z - 0.05) continue;
+    const gap = Math.abs(south - anchor.max.z);
+    if (gap > 0.35) continue;
     if (gap < nearest) {
       nearest = gap;
       face = south;
@@ -66,8 +108,8 @@ function plasterFace(hood: THREE.Box3, walls: readonly THREE.Box3[]): number | n
 
 /**
  * Put fridge, range, wall oven, dishwasher, sink, and bin bases on the
- * finished floor under them. Seat the hood's back on the plaster and do
- * not leave it inside the wall. The microwave stays on the counter.
+ * finished floor under them. Seat the hood on the plaster above the range.
+ * The microwave stays on the counter.
  */
 export function seatApplianceContact(root: THREE.Object3D, pads: readonly THREE.Box3[]): void {
   root.updateMatrixWorld(true);
@@ -83,22 +125,27 @@ export function seatApplianceContact(root: THREE.Object3D, pads: readonly THREE.
     if (applianceKind(obj)) pieces.push(obj);
   });
 
-  const box = new THREE.Box3();
-  const center = new THREE.Vector3();
+  let range: THREE.Object3D | undefined;
   for (const piece of pieces) {
     const kind = applianceKind(piece);
-    if (!kind) continue;
-    box.setFromObject(piece);
-    if (kind === "hood") {
-      const face = plasterFace(box, walls);
-      if (face === null) continue;
-      shiftWorld(piece, new THREE.Vector3(0, 0, face - box.max.z));
-      continue;
-    }
-    if (!FLOOR_APPLIANCES.has(kind)) continue;
-    box.getCenter(center);
-    const top = floorTopAt(pads, center.x, center.z);
+    if (!kind || kind === "hood" || !FLOOR_APPLIANCES.has(kind)) continue;
+    const points = worldPoints(piece);
+    if (points.length === 0) continue;
+    const box = new THREE.Box3().setFromPoints(points);
+    const top = floorTopAt(pads, (box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
     if (top <= 0.02) continue;
-    shiftWorld(piece, new THREE.Vector3(0, top - box.min.y, 0));
+    shiftWorld(piece, new THREE.Vector3(0, top - baseY(points), 0));
+    if (kind === "range") range = piece;
   }
+
+  const hood = pieces.find((piece) => applianceKind(piece) === "hood");
+  if (!hood) return;
+  const hoodBox = new THREE.Box3().setFromObject(hood);
+  const anchor = range ? new THREE.Box3().setFromObject(range) : hoodBox;
+  const face = plasterBehind(anchor, walls) ?? plasterBehind(hoodBox, walls);
+  if (face === null) return;
+  const centerX = range ? (anchor.min.x + anchor.max.x) / 2 - (hoodBox.min.x + hoodBox.max.x) / 2 : 0;
+  // Keep the canopy over the cooktop instead of up in the open wall.
+  const drop = range ? anchor.max.y + 0.42 - hoodBox.min.y : 0;
+  shiftWorld(hood, new THREE.Vector3(centerX, drop, face - hoodBox.max.z));
 }
