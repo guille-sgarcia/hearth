@@ -58,6 +58,8 @@ export interface BuildingAssets {
   path?: THREE.Object3D;
   rail?: THREE.Object3D;
   plant?: THREE.Object3D;
+  /** Double leaf filling the picket gap on the front walk. Posts extend below y=0. */
+  frontGate?: THREE.Object3D;
   desk?: THREE.Object3D;
   sofa?: THREE.Object3D;
   cupboard?: THREE.Object3D;
