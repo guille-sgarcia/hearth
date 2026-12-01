@@ -126,20 +126,22 @@ def front_gate():
     for sign in (-1, 1):
         post = 1.21 * sign
         box(posts, post - 0.045, post + 0.045, -0.025, 0.025, -0.22, 0.86)
-    # Rails span only the opening between the inner faces.
-    box(leaves, -1.16, 1.16, -0.02, 0.02, 0.0, 0.08)
-    box(leaves, -1.16, 1.16, -0.02, 0.02, 0.70, 0.78)
-    x = -1.10
-    while x <= 1.10:
-        box(leaves, x - 0.045, x + 0.045, -0.025, 0.025, 0.06, 0.72)
-        x += 0.105
-    # Short boards along the diagonal, each kept inside the posts.
-    steps = 16
+    # Open pickets, fence spacing (about 0.24 m), between a bottom rail and a top rail.
+    # No solid board behind them. Everything stays inside the posts.
+    box(leaves, -1.15, 1.15, -0.018, 0.018, 0.0, 0.06)
+    box(leaves, -1.15, 1.15, -0.018, 0.018, 0.72, 0.78)
+    span = 2.30
+    count = max(4, int(span / 0.24))
+    for i in range(count):
+        x = ((i + 0.5) / count - 0.5) * span
+        box(leaves, x - 0.025, x + 0.025, -0.025, 0.025, 0.04, 0.74)
+    # Brace meets each post and does not pass the outer face.
+    steps = 12
     for i in range(steps):
         t = (i + 0.5) / steps
-        bx = -1.12 + 2.24 * t
+        bx = -1.14 + 2.20 * t
         bz = 0.08 + 0.62 * t
-        box(hardware, bx - 0.03, bx + 0.03, -0.02, 0.02, bz - 0.025, bz + 0.025)
+        box(hardware, bx - 0.025, bx + 0.025, -0.018, 0.018, bz - 0.02, bz + 0.02)
     post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
     leaf_obj = new_object("FrontGate.leaves", leaves, (0.373, 0.518, 0.282))
     hard_obj = new_object("FrontGate.hardware", hardware, (0.55, 0.36, 0.20))
