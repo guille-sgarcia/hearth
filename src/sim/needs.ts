@@ -18,7 +18,7 @@ export function decayNeeds(agent: Agent, simMinutes: number): void {
   (Object.keys(DECAY) as NeedId[]).forEach((need) => {
     const paused =
       (need === "hunger" && verb === "eat") ||
-      (need === "energy" && verb === "sleep") ||
+      (need === "energy" && (verb === "sleep" || verb === "nap")) ||
       (need === "purpose" && verb === "work") ||
       (need === "social" && (verb === "sit" || talking));
     if (paused) return;

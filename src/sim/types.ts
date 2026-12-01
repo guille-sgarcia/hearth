@@ -23,7 +23,7 @@ export type Memory = {
 
 export type Followup =
   | { type: "idle" }
-  | { type: "use"; objectId: string; verb: "sleep" | "eat" | "work" | "sit" }
+  | { type: "use"; objectId: string; verb: "sleep" | "nap" | "eat" | "work" | "sit" }
   | { type: "talk"; partnerId: string };
 
 export type Action =
@@ -36,7 +36,7 @@ export type Action =
   | {
       type: "use";
       objectId: string;
-      verb: "sleep" | "eat" | "work" | "sit";
+      verb: "sleep" | "nap" | "eat" | "work" | "sit";
       remaining: number;
     }
   | { type: "talk"; partnerId: string; remaining: number }

@@ -6,6 +6,7 @@ import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
 import { buildFigure, type Figure } from "./figure/build";
+import type { Landmarks } from "./figure/body";
 
 /**
  * A person on screen. The figure is sculpted from the agent's appearance when
@@ -154,7 +155,14 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   figure.settle();
 }
 
-export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work";
+export type Pose = "idle" | "walk" | "sit" | "sleep" | "nap" | "talk" | "work";
+
+/**
+ * The made mattress under a sleeper's hips and feet, above the floor the bed
+ * stands on. The linen tops out at half a metre and the cover over the middle
+ * of the bed sits a little higher.
+ */
+export const MATTRESS_ABOVE_FLOOR = 0.53;
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -217,14 +225,45 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     foreR.rotation.x = -0.62;
     spine.rotation.x = 0.05;
     head.rotation.y = Math.sin(phase * 0.4) * 0.1;
-  } else if (pose === "sleep") {
-    legL.rotation.x = -0.3;
-    legR.rotation.x = -0.14;
-    shinL.rotation.x = 0.5;
-    shinR.rotation.x = 0.24;
-    armL.rotation.x = -0.2;
-    armR.rotation.x = -0.35;
-    head.rotation.z = 0.2;
+  } else if (pose === "sleep" || pose === "nap") {
+    // The clip lays the body down. Sleep is on the back. Nap is a shorter curl
+    // on the side. Turns are around the joints; the mesh is not moved.
+    hips.rotation.x = -Math.PI / 2;
+    if (pose === "nap") {
+      // Onto the side, knees drawn up, so the hip and both feet meet the mattress.
+      hips.rotation.y = 1.4;
+      spine.rotation.x = 0.35;
+      chest.rotation.x = 0.22;
+      neck.rotation.x = 0.16;
+      head.rotation.x = 0.12;
+      head.rotation.z = 0.2;
+      legL.rotation.x = -0.9;
+      legR.rotation.x = -0.78;
+      legL.rotation.z = 0.16;
+      legR.rotation.z = 0.06;
+      shinL.rotation.x = 2.14;
+      shinR.rotation.x = 2.04;
+      footL.rotation.x = 0.25;
+      footR.rotation.x = 0.2;
+      armL.rotation.set(-0.4, 0.15, -0.85);
+      armR.rotation.set(-0.2, 0.1, 0.25);
+      foreL.rotation.x = -1.2;
+      foreR.rotation.x = -0.85;
+    } else {
+      // On the back, knees a little up so the heels stay on the mattress.
+      legL.rotation.x = -0.9;
+      legR.rotation.x = -0.765;
+      shinL.rotation.x = 1.62;
+      shinR.rotation.x = 1.46;
+      footL.rotation.x = 0.2;
+      footR.rotation.x = 0.15;
+      armL.rotation.set(0.15, 0.25, -0.55);
+      armR.rotation.set(0.05, -0.2, 0.62);
+      foreL.rotation.x = -0.7;
+      foreR.rotation.x = -0.85;
+      head.rotation.x = 0.06;
+      head.rotation.z = 0.14;
+    }
   } else if (pose === "talk") {
     const beat = Math.sin(phase * 0.7);
     legL.rotation.z = 0.03;
@@ -301,6 +340,78 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   }
 }
 
+/** How far the seat reaches behind the hip joint, including a thin layer of cloth. */
+function seatReach(marks: Landmarks): number {
+  const fatUp = Math.max(marks.fat, 0);
+  const muscle = Math.max(marks.muscle, 0);
+  return 0.045 + 0.02 * fatUp + 0.075 * (1 + 0.4 * fatUp + 0.1 * muscle) - 0.004;
+}
+
+/** Points on a shoe, in the foot bone's rest frame, that can meet the mattress. */
+function footProbes(marks: Landmarks, side: 1 | -1): [number, number, number][] {
+  const ankleY = marks.ankle[1];
+  const ankleZ = marks.ankle[2];
+  const heelZ = marks.heel[2];
+  const toeZ = marks.toe[2];
+  const rel = (y: number, z: number, x = 0): [number, number, number] => [x, y - ankleY, z - ankleZ];
+  return [
+    rel(0.001, heelZ - 0.025),
+    rel(marks.lift + 0.02, heelZ - 0.03),
+    rel(0.015, toeZ - 0.07, side * 0.046),
+    rel(0.015, toeZ - 0.07, -side * 0.032),
+    rel(0.02, (heelZ + toeZ) * 0.5, side * 0.04),
+  ];
+}
+
+function probeGroup(group: THREE.Object3D, bone: THREE.Object3D, x: number, y: number, z: number): THREE.Vector3 {
+  const point = bone.localToWorld(new THREE.Vector3(x, y, z));
+  group.worldToLocal(point);
+  return point.multiplyScalar(group.scale.x || 1);
+}
+
+export type LieSupport = {
+  /** Metres from the figure origin down to where the hips and feet meet the bed. */
+  y: number;
+  hipX: number;
+  hipZ: number;
+  hipY: number;
+  footY: number;
+  /** Along the body, toward the feet, of the foot that meets the bed. */
+  footZ: number;
+};
+
+/**
+ * Where a posed sleep or nap clip meets a flat mattress, in the figure's own
+ * metres. Call after `poseFigure` and a matrix update.
+ */
+export function lieSupport(figure: Figure): LieSupport {
+  const marks = figure.plan.marks;
+  const group = figure.group;
+  const bone = (name: string): THREE.Object3D => figure.bones.find((item) => item.name === name)!;
+  const hips = bone("hips");
+  const reach = seatReach(marks);
+  const side = marks.hipHalf + 0.012;
+  const hipPts = [
+    probeGroup(group, hips, 0, -0.01, -reach),
+    probeGroup(group, hips, side, -0.02, -0.04),
+    probeGroup(group, hips, -side, -0.02, -0.04),
+  ];
+  const feet = (["footL", "footR"] as const).flatMap((name, index) =>
+    footProbes(marks, index === 0 ? 1 : -1).map((probe) => probeGroup(group, bone(name), probe[0], probe[1], probe[2])),
+  );
+  const hipY = Math.min(...hipPts.map((point) => point.y));
+  let footY = Infinity;
+  let footZ = 0;
+  for (const point of feet) {
+    if (point.y < footY) {
+      footY = point.y;
+      footZ = point.z;
+    }
+  }
+  const joint = probeGroup(group, hips, 0, 0, 0);
+  return { y: (hipY + footY) / 2, hipX: joint.x, hipZ: joint.z, hipY, footY, footZ };
+}
+
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
   applyLook(rig, agent);
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
@@ -311,38 +422,16 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   const action = agent.action;
   const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
   const sleeping = action?.type === "use" && action.verb === "sleep";
+  const napping = action?.type === "use" && action.verb === "nap";
   const sitting = action?.type === "use" && action.verb === "sit";
   const talking = action?.type === "talk";
   const working = action?.type === "shift" || (action?.type === "use" && (action.verb === "work" || action.verb === "eat"));
-
-  let x = agent.x;
-  let z = agent.z;
-  let y = surfaceY(agent.x, agent.z, agent.story ?? 0);
-  let lie = 0;
-  const bedSit = Boolean(sitting && using?.kind === "bed");
-  if (bedSit && using) {
-    const footX = using.useX - using.x;
-    const footZ = using.useZ - using.z;
-    const footLen = Math.hypot(footX, footZ) || 1;
-    x = using.x + (footX / footLen) * 0.5;
-    z = using.z + (footZ / footLen) * 0.5;
-    y = surfaceY(using.x, using.z, agent.story ?? 0);
-  } else if ((sleeping || sitting) && using) {
-    const blend = sleeping ? 0.82 : 0.4;
-    x = agent.x + (using.x - agent.x) * blend;
-    z = agent.z + (using.z - agent.z) * blend;
-    y = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0) + (sleeping ? 0.5 : 0);
-    if (sleeping) lie = -1.2;
-  }
-  rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
-  rig.wrapper.position.set(x, rig.visualY, z);
-  rig.wrapper.rotation.order = "YXZ";
-  rig.wrapper.rotation.y = agent.yaw;
-  rig.wrapper.rotation.x = lie;
+  const lying = Boolean((sleeping || napping) && using?.kind === "bed");
 
   const figure = rig.figure;
-  const pose: Pose = sleeping ? "sleep" : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
+  const pose: Pose = lying ? (napping ? "nap" : "sleep") : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
   poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
+  const bedSit = Boolean(sitting && using?.kind === "bed");
   if (sitting) {
     // Lower the hips to the seat.
     const seat = bedSit ? 0.41 : 0.46;
@@ -350,8 +439,46 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     hips.position.y = seat / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
   }
 
+  let x = agent.x;
+  let z = agent.z;
+  let y = surfaceY(agent.x, agent.z, agent.story ?? 0);
+  let yaw = agent.yaw;
+  if (lying && using) {
+    // Head toward the headboard, feet toward the side the person walked up to.
+    yaw = Math.atan2(using.useX - using.x, using.useZ - using.z);
+    rig.wrapper.rotation.order = "YXZ";
+    rig.wrapper.rotation.y = yaw;
+    rig.wrapper.rotation.x = 0;
+    rig.wrapper.updateMatrixWorld(true);
+    const support = lieSupport(figure);
+    const floor = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0);
+    y = floor + MATTRESS_ABOVE_FLOOR - support.y;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    x = using.x - (support.hipX * cos + support.hipZ * sin);
+    z = using.z - (-support.hipX * sin + support.hipZ * cos);
+    rig.visualY = y;
+  } else if (bedSit && using) {
+    const footX = using.useX - using.x;
+    const footZ = using.useZ - using.z;
+    const footLen = Math.hypot(footX, footZ) || 1;
+    x = using.x + (footX / footLen) * 0.5;
+    z = using.z + (footZ / footLen) * 0.5;
+    y = surfaceY(using.x, using.z, agent.story ?? 0);
+  } else if (sitting && using) {
+    const blend = 0.4;
+    x = agent.x + (using.x - agent.x) * blend;
+    z = agent.z + (using.z - agent.z) * blend;
+    y = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0);
+  }
+  if (!lying) rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
+  rig.wrapper.position.set(x, rig.visualY, z);
+  rig.wrapper.rotation.order = "YXZ";
+  rig.wrapper.rotation.y = yaw;
+  rig.wrapper.rotation.x = 0;
+
   rig.blink -= dt;
-  let closed = sleeping ? 1 : 0;
+  let closed = sleeping || napping ? 1 : 0;
   if (rig.blink <= 0) {
     rig.blinkHold -= dt;
     closed = 1;
@@ -372,7 +499,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   }
   rig.look.x += (rig.glance.x - rig.look.x) * Math.min(1, dt * 22);
   rig.look.y += (rig.glance.y - rig.look.y) * Math.min(1, dt * 22);
-  figure.gaze(rig.look.x, sleeping ? -0.3 : rig.look.y);
+  figure.gaze(rig.look.x, sleeping || napping ? -0.3 : rig.look.y);
 
   // The face: mood sets the resting look, and talking, eating, and working play over it.
   const mood = moodLabel(agent);
@@ -397,7 +524,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     want.pucker = 0.2;
   } else if (working) {
     want.browDown = Math.max(want.browDown, 0.3);
-  } else if (sleeping) {
+  } else if (sleeping || napping) {
     want.smile = 0;
     want.frown = 0;
     want.browDown = 0;
