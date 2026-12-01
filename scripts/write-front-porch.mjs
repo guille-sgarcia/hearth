@@ -4,7 +4,7 @@
  * +X runs along the facade. -Z runs out into the yard. Y is up.
  * The top landing's north face is z=0 (the door). The lowest tread's underside is y=0 (the ground).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -96,7 +96,7 @@ function glb(nodes) {
         },
       });
     }
-    const geometry = merge(node.boxes.map((item) => box(...item)));
+    const geometry = merge([...(node.boxes ?? []).map((item) => box(...item)), ...(node.parts ?? [])]);
     const position = pushArray(new Float32Array(geometry.positions), 5126, "VEC3", geometry.positions.length / 3);
     const normal = pushArray(new Float32Array(geometry.normals), 5126, "VEC3", geometry.normals.length / 3);
     const index = pushArray(new Uint16Array(geometry.indices), 5123, "SCALAR", geometry.indices.length);
@@ -218,88 +218,113 @@ if (postTop >= roofBottom) throw new Error("porch post enters the roof");
 
 writeFileSync(join(outDir, "front-steps.glb"), steps);
 writeFileSync(join(outDir, "porch.glb"), porch);
-seatBalconyBrackets(join(outDir, "balcony.glb"));
+writeFileSync(join(outDir, "balcony.glb"), balconyGlb());
 console.log("wrote", steps.length, porch.length);
 
-/**
- * The two balcony braces. Each lower end sits inside a wall plate and each
- * upper end sits inside the outer deck beam. Neither end is left in the air.
- */
-function seatBalconyBrackets(path) {
-  const file = readFileSync(path);
-  const jsonLength = file.readUInt32LE(12);
-  const json = JSON.parse(file.subarray(20, 20 + jsonLength).toString("utf8"));
-  const binStart = 20 + jsonLength;
-  const binLength = file.readUInt32LE(binStart);
-  const bin = file.subarray(binStart + 8, binStart + 8 + binLength);
-
-  const plate = { x0: -0.3, x1: -0.18, y0: -0.62, y1: -0.24, z0: -0.06, z1: 0.08 };
-  const beam = { x0: -0.455, x1: 0.455, y0: -0.275, y1: 0.015, z0: 0.85, z1: 0.94 };
-  const low = [-0.24, -0.5, 0.02];
-  const high = [-0.24, -0.22, 0.89];
-  const delta = [high[0] - low[0], high[1] - low[1], high[2] - low[2]];
+/** A box whose long axis runs from `a` to `b`. `rx` and `ry` are the half-widths. */
+function brace(a, b, rx, ry) {
+  const delta = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const length = Math.hypot(...delta);
-  const half = 0.3891015291668744;
-  const scaleZ = length / (half * 2);
-  const theta = Math.atan2(-delta[1] / length, delta[2] / length);
-  const rotation = [Math.sin(theta / 2), 0, 0, Math.cos(theta / 2)];
-  const mid = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
+  const uz = delta.map((value) => value / length);
+  const helper = Math.abs(uz[1]) < 0.85 ? [0, 1, 0] : [1, 0, 0];
+  const cross = [
+    helper[1] * uz[2] - helper[2] * uz[1],
+    helper[2] * uz[0] - helper[0] * uz[2],
+    helper[0] * uz[1] - helper[1] * uz[0],
+  ];
+  const scale = Math.hypot(...cross);
+  const ux = cross.map((value) => value / scale);
+  const uy = [
+    uz[1] * ux[2] - uz[2] * ux[1],
+    uz[2] * ux[0] - uz[0] * ux[2],
+    uz[0] * ux[1] - uz[1] * ux[0],
+  ];
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const half = length / 2;
+  const corner = (sx, sy, sz) => [
+    mid[0] + ux[0] * rx * sx + uy[0] * ry * sy + uz[0] * half * sz,
+    mid[1] + ux[1] * rx * sx + uy[1] * ry * sy + uz[1] * half * sz,
+    mid[2] + ux[2] * rx * sx + uy[2] * ry * sy + uz[2] * half * sz,
+  ];
+  const corners = [
+    corner(-1, -1, -1),
+    corner(1, -1, -1),
+    corner(1, 1, -1),
+    corner(-1, 1, -1),
+    corner(-1, -1, 1),
+    corner(1, -1, 1),
+    corner(1, 1, 1),
+    corner(-1, 1, 1),
+  ];
+  const neg = (v) => v.map((value) => -value);
+  const faces = [
+    [0, 3, 2, 1, neg(uz)],
+    [4, 5, 6, 7, uz],
+    [0, 4, 7, 3, neg(ux)],
+    [1, 2, 6, 5, ux],
+    [0, 1, 5, 4, neg(uy)],
+    [3, 7, 6, 2, uy],
+  ];
+  const positions = [];
+  const normals = [];
+  const indices = [];
+  for (const face of faces) {
+    const start = positions.length / 3;
+    for (const index of face.slice(0, 4)) positions.push(...corners[index]);
+    for (let i = 0; i < 4; i++) normals.push(...face[4]);
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  }
+  return { positions, normals, indices, ends: [corners.slice(0, 4), corners.slice(4)] };
+}
 
-  const cos = Math.cos(theta);
-  const sin = Math.sin(theta);
-  const turn = (x, y, z) => [x, y * cos - z * sin, y * sin + z * cos];
-  const corners = (zSign, xCenter) => {
-    const seats = [];
-    for (const x of [-0.045, 0.045]) {
-      for (const y of [-0.05, 0.05]) {
-        const local = turn(x, y, zSign * half * scaleZ);
-        seats.push([local[0] + xCenter, local[1] + mid[1], local[2] + mid[2]]);
+/**
+ * A solid balcony. +Z runs out from the wall; z = 0 is the wall face.
+ * The floor is one slab. Each bracket starts inside the wall and ends inside the outer beam.
+ */
+function balconyGlb() {
+  const boards = [];
+  for (let z = 0.04; z < 0.78; z += 0.12) boards.push([-0.44, 0.44, 0, 0.028, z, z + 0.08]);
+  const beam = { x0: -0.52, x1: 0.52, y0: -0.26, y1: -0.08, z0: 0.8, z1: 0.98 };
+  const brackets = [-0.28, 0.28].map((x) => {
+    const part = brace([x, -0.5, -0.2], [x, -0.16, 0.88], 0.055, 0.05);
+    for (const point of part.ends[0]) {
+      if (point[2] > -0.08) throw new Error(`bracket misses the wall ${point}`);
+    }
+    for (const point of part.ends[1]) {
+      if (point[0] < beam.x0 || point[0] > beam.x1 || point[1] < beam.y0 || point[1] > beam.y1 || point[2] < beam.z0 || point[2] > beam.z1) {
+        throw new Error(`bracket misses the outer beam ${point}`);
       }
     }
-    return seats;
-  };
-  const inside = (point, box, xShift) =>
-    point[0] >= box.x0 + xShift &&
-    point[0] <= box.x1 + xShift &&
-    point[1] >= box.y0 &&
-    point[1] <= box.y1 &&
-    point[2] >= box.z0 &&
-    point[2] <= box.z1;
-  for (const xCenter of [-0.24, 0.24]) {
-    const shift = xCenter - -0.24;
-    for (const point of corners(-1, xCenter)) {
-      if (!inside(point, plate, shift)) throw new Error(`bracket misses the wall plate ${point}`);
-    }
-    for (const point of corners(1, xCenter)) {
-      if (!inside(point, beam, 0)) throw new Error(`bracket misses the deck beam ${point}`);
-    }
-  }
-
-  for (const node of json.nodes) {
-    if (node.name !== "Balcony.bracket.l" && node.name !== "Balcony.bracket.r") continue;
-    const x = node.name.endsWith(".l") ? -0.24 : 0.24;
-    node.translation = [x, mid[1], mid[2]];
-    node.rotation = rotation;
-    node.scale = [1, 1, scaleZ];
-  }
-
-  const jsonBytes = Buffer.from(JSON.stringify(json));
-  const jsonPad = (4 - (jsonBytes.length % 4)) % 4;
-  const binPad = (4 - (bin.length % 4)) % 4;
-  const total = 12 + 8 + jsonBytes.length + jsonPad + 8 + bin.length + binPad;
-  const out = Buffer.alloc(total);
-  out.writeUInt32LE(0x46546c67, 0);
-  out.writeUInt32LE(2, 4);
-  out.writeUInt32LE(total, 8);
-  let cursor = 12;
-  out.writeUInt32LE(jsonBytes.length + jsonPad, cursor);
-  out.writeUInt32LE(0x4e4f534a, cursor + 4);
-  jsonBytes.copy(out, cursor + 8);
-  out.fill(0x20, cursor + 8 + jsonBytes.length, cursor + 8 + jsonBytes.length + jsonPad);
-  cursor += 8 + jsonBytes.length + jsonPad;
-  out.writeUInt32LE(bin.length + binPad, cursor);
-  out.writeUInt32LE(0x004e4942, cursor + 4);
-  bin.copy(out, cursor + 8);
-  writeFileSync(path, out);
-  console.log("seated balcony brackets", length.toFixed(3));
+    return part;
+  });
+  return glb([
+    {
+      name: "Balcony.deck",
+      material: "BalconyDeck",
+      color: wood,
+      roughness: 0.62,
+      boxes: [
+        [-0.48, 0.48, -0.16, 0, -0.1, 0.9],
+        [beam.x0, beam.x1, beam.y0, beam.y1, beam.z0, beam.z1],
+        [-0.52, -0.44, -0.16, 0.02, -0.04, 0.98],
+        [0.44, 0.52, -0.16, 0.02, -0.04, 0.98],
+        ...boards,
+        [-0.48, -0.4, 0, 0.68, -0.02, 0.06],
+        [0.4, 0.48, 0, 0.68, -0.02, 0.06],
+        [-0.48, -0.4, 0, 0.68, 0.86, 0.94],
+        [0.4, 0.48, 0, 0.68, 0.86, 0.94],
+        [-0.48, 0.48, 0.62, 0.68, 0.86, 0.94],
+        [-0.48, -0.4, 0.62, 0.68, 0, 0.94],
+        [0.4, 0.48, 0.62, 0.68, 0, 0.94],
+      ],
+    },
+    {
+      name: "Balcony.brackets",
+      material: "BalconyBracket",
+      color: [0.48, 0.3, 0.18],
+      roughness: 0.58,
+      boxes: [],
+      parts: brackets,
+    },
+  ]);
 }
