@@ -57,6 +57,16 @@ window.addEventListener("keyup", (event) => {
 });
 
 async function bootGame(): Promise<void> {
+  const params = new URLSearchParams(location.search);
+  if (params.has("birdbath")) {
+    const mira = world.agents.find((agent) => agent.id === "mira");
+    if (mira) {
+      mira.x = 8.85;
+      mira.z = 2.85;
+      mira.yaw = -2.4;
+    }
+    world.clock.timeScale = 0;
+  }
   const view = await createView(app, world);
   const hud = createHud();
   hud.onPace = setPace;
@@ -113,7 +123,14 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 2.2;
     view.lookAt = new THREE.Vector3(14.55, 0.42, 7.15);
   }
-  if (new URLSearchParams(location.search).has("kitchen")) {
+  if (params.has("birdbath")) {
+    view.camera.pitch = 0.42;
+    view.camera.yaw = Math.PI;
+    view.camera.distance = 3.6;
+    view.camera.targetDistance = 3.6;
+    view.lookAt = new THREE.Vector3(7.4, 0.42, 2.58);
+  }
+  if (params.has("kitchen")) {
     build.toggle();
     view.editing = build.active();
     view.wallCut = "up";
