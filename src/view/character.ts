@@ -6,6 +6,7 @@ import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
 import { buildFigure, type Figure } from "./figure/build";
+import { cushionAboveFloor, foldSeat } from "./seat-contact";
 
 /**
  * A person on screen. The figure is sculpted from the agent's appearance when
@@ -319,6 +320,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   let z = agent.z;
   let y = surfaceY(agent.x, agent.z, agent.story ?? 0);
   let lie = 0;
+  let yaw = agent.yaw;
   const bedSit = Boolean(sitting && using?.kind === "bed");
   if (bedSit && using) {
     const footX = using.useX - using.x;
@@ -327,27 +329,36 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     x = using.x + (footX / footLen) * 0.5;
     z = using.z + (footZ / footLen) * 0.5;
     y = surfaceY(using.x, using.z, agent.story ?? 0);
-  } else if ((sleeping || sitting) && using) {
-    const blend = sleeping ? 0.82 : 0.4;
+  } else if (sitting && using) {
+    // The lounge pad sits just in front of the back roll. A chair's pad is at its origin.
+    const along = using.id === "ash-sofa" ? 0.08 : 0;
+    x = using.x + Math.sin(using.yaw) * along;
+    z = using.z + Math.cos(using.yaw) * along;
+    y = surfaceY(x, z, using.story ?? agent.story ?? 0);
+    yaw = using.yaw;
+  } else if (sleeping && using) {
+    const blend = 0.82;
     x = agent.x + (using.x - agent.x) * blend;
     z = agent.z + (using.z - agent.z) * blend;
-    y = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0) + (sleeping ? 0.5 : 0);
-    if (sleeping) lie = -1.2;
+    y = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0) + 0.5;
+    lie = -1.2;
   }
-  rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
+  if (sitting) rig.visualY = y;
+  else rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
   rig.wrapper.position.set(x, rig.visualY, z);
   rig.wrapper.rotation.order = "YXZ";
-  rig.wrapper.rotation.y = agent.yaw;
+  rig.wrapper.rotation.y = yaw;
   rig.wrapper.rotation.x = lie;
 
   const figure = rig.figure;
   const pose: Pose = sleeping ? "sleep" : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
   poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
-  if (sitting) {
-    // Lower the hips to the seat.
-    const seat = bedSit ? 0.41 : 0.46;
+  if (bedSit) {
     const hips = figure.bones[0];
-    hips.position.y = seat / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
+    hips.position.y = 0.41 / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
+  } else if (sitting && using) {
+    rig.wrapper.updateMatrixWorld(true);
+    foldSeat(figure.bones, figure.plan, cushionAboveFloor(using));
   }
 
   rig.blink -= dt;
