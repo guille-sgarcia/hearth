@@ -63,6 +63,52 @@ async function loadModel(url: string): Promise<THREE.Group> {
   return gltf.scene;
 }
 
+/** Beside the east wall, clear of the eave and the tree at the green. */
+const ASH_PATIO = { x: 17.25, z: 6.15 };
+
+/** Pad on the ground, then the table and chairs so restFeet can set their feet on it. */
+async function placeAshPatio(city: THREE.Group): Promise<void> {
+  const pad = new THREE.Mesh(
+    new THREE.BoxGeometry(1.85, 0.06, 2.35),
+    new THREE.MeshStandardMaterial({ color: "#c2b5a4", roughness: 0.94 }),
+  );
+  pad.name = "Patio.pad";
+  pad.userData.hearth_kind = "floor";
+  pad.position.set(ASH_PATIO.x, 0.03, ASH_PATIO.z);
+  pad.receiveShadow = true;
+  city.add(pad);
+
+  const [tableFile, chairFile] = await Promise.all([
+    loader.loadAsync("/src/building/assets/patio-table.glb"),
+    loader.loadAsync("/src/building/assets/patio-chair.glb"),
+  ]);
+  const table = tableFile.scene;
+  table.name = "Patio.table";
+  table.position.set(ASH_PATIO.x, 0, ASH_PATIO.z);
+  table.userData.hearth_kind = "prop";
+  city.add(table);
+
+  const seat = (z: number, yaw: number, name: string) => {
+    const chair = chairFile.scene.clone(true);
+    chair.name = name;
+    chair.position.set(ASH_PATIO.x, 0, z);
+    chair.rotation.y = yaw;
+    chair.userData.hearth_kind = "prop";
+    city.add(chair);
+  };
+  seat(ASH_PATIO.z - 0.68, 0, "Patio.chair.south");
+  seat(ASH_PATIO.z + 0.68, Math.PI, "Patio.chair.north");
+
+  for (const name of ["Patio.table", "Patio.chair.south", "Patio.chair.north"]) {
+    city.getObjectByName(name)?.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+  }
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -160,6 +206,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  await placeAshPatio(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
