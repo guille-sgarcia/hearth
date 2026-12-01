@@ -23,12 +23,18 @@ export type GarmentMesh = {
   weights?: (x: number, y: number, z: number, bones: number[], weights: number[]) => void;
   roughness: number;
   /** Fine drawing on the cloth: stitched rows, side seams, a print. */
-  detail?: { rows?: number[]; seam?: number; goldThread?: boolean; print?: { y: number; size: number; half: number } };
+  detail?: { rows?: number[]; seam?: number; goldThread?: boolean; print?: { y: number; size: number; half: number }; jeans?: JeansCut; band?: Band };
   /** A single sheet (a collar), drawn from both sides. */
   twoSided?: boolean;
   /** Cloth below `from` swings; it is free by `length` further down. */
   sway?: { from: number; length: number };
 };
+
+/** Where a pair of jeans draws its fly, pockets and yoke (rest body space): see `ClothDetail.jeans`. */
+export type JeansCut = { band: number; crotch: number; front: number; back: number; side: number };
+
+/** A belt or sash round the cloth between two heights, drawn crisp by the material (vertex colour is too coarse); clear of a buckle `skip` wide at the front. */
+export type Band = { lo: number; hi: number; color: RGB; skip?: number };
 
 export type Outfit = {
   garments: GarmentMesh[];
@@ -38,7 +44,7 @@ export type Outfit = {
   palette: Palette;
 };
 
-const LIFT: Record<ShoeStyle, number> = { sneakers: 0.02, flats: 0.008, heels: 0.055, boots: 0.024, barefoot: 0 };
+const LIFT: Record<ShoeStyle, number> = { sneakers: 0.015, flats: 0.008, heels: 0.055, boots: 0.016, barefoot: 0 };
 
 /** How far the shoe raises the heel off the ground. */
 export function shoeLift(style: ShoeStyle): number {
@@ -118,16 +124,77 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     extras: { shape: Shape; k: number; inside?: boolean }[] = [],
     span: [low: number, high: number] = [-1, 9],
     hem = 0.004,
+    bridge = 0,
   ): Field => {
     // Only the slab of the body the garment covers is worked on.
     const f = sliceField(body, span[0] - 0.04, span[1] + 0.04);
     mapField(f, (d, x, y, z) => d - thick(x, y, z), 0.08);
     for (const extra of extras) if (extra.inside) applyOp(f, { shape: extra.shape, mode: "add", k: extra.k });
+    if (bridge > 0) bridgeChest(f, bridge);
     const shell = cloneField(f);
     mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), hem), 0.05);
     for (const extra of extras) if (!extra.inside) applyOp(f, { shape: extra.shape, mode: "add", k: extra.k });
-    cuts.set(f, { shell, outline });
+    // (Pieces added over the cut, like a hood's roll, are not snapped onto it: that drew points where they cross it.)
+    const over = extras.filter((extra) => !extra.inside);
+    const near = (shape: Shape, x: number, y: number, z: number, r: number): boolean =>
+      x > shape.min[0] - r && x < shape.max[0] + r && y > shape.min[1] - r && y < shape.max[1] + r && z > shape.min[2] - r && z < shape.max[2] + r && shape.dist(x, y, z) < r;
+    const snap = over.length ? (x: number, y: number, z: number): number => (over.some((extra) => near(extra.shape, x, y, z, extra.k + 0.006)) ? -1 : outline(x, y, z)) : outline;
+    cuts.set(f, { shell, outline: snap });
     return f;
+  };
+  /**
+   * Cloth over the chest is stretched across it, not painted on: it bridges the hollow between
+   * the breasts, falls from the fullest point instead of tucking under it, and is smoothed so
+   * no small form of the skin shows through.
+   */
+  const bridgeChest = (f: Field, fall: number): void => {
+    const { nx, ny, nz, cell, ox, oy, oz, data } = f;
+    const sxy = nx * ny;
+    const yLo = Math.max(m.waistY - 0.03, m.ribY - 0.16), yHi = sy - 0.06, zLo = -0.01, xHi = m.chestHalf * 0.92;
+    const j0 = Math.max(1, Math.ceil((yLo - oy) / cell)), j1 = Math.min(ny - 2, Math.floor((yHi - oy) / cell));
+    const k0 = Math.max(1, Math.ceil((zLo - oz) / cell)), k1 = nz - 2;
+    const i0 = Math.max(1, Math.ceil((-xHi - ox) / cell)), i1 = Math.min(nx - 2, Math.floor((xHi - ox) / cell));
+    if (j0 >= j1 || i0 >= i1) return;
+    // Smoothed, a few passes over the front of the chest, fading out toward the region's edges.
+    const tmp = new Float32Array(data.length);
+    const smooth = (passes: number): void => {
+      for (let pass = 0; pass < passes; pass++) {
+        tmp.set(data);
+        for (let k = k0; k <= k1; k++)
+          for (let j = j0; j <= j1; j++)
+            for (let i = i0; i <= i1; i++) {
+              const at = i + j * nx + k * sxy;
+              const d = tmp[at];
+              if (d > 0.03) continue;
+              const avg = (tmp[at - 1] + tmp[at + 1] + tmp[at - nx] + tmp[at + nx] + tmp[at - sxy] + tmp[at + sxy] + 2 * d) / 8;
+              const x = ox + i * cell, y = oy + j * cell;
+              const w = step(xHi, xHi - 0.03, Math.abs(x)) * step(yLo, yLo + 0.04, y) * step(yHi, yHi - 0.04, y);
+              data[at] = d + (avg - d) * w;
+            }
+      }
+    };
+    smooth(3);
+    // Across the cleavage: toward the centre line the cloth comes in no faster than this slope.
+    const across = 0.4 * cell;
+    // (Below the waist the cloth comes back to the body by the hips, so a long hem is not held off the lap.)
+    const downAt = Array.from({ length: ny }, (_, j) => cell * (fall + (1.4 - fall) * step(m.waistY, m.hipY + 0.02, oy + j * cell)));
+    for (let k = k0; k <= k1; k++)
+      for (let j = j0; j <= j1; j++) {
+        const row = j * nx + k * sxy;
+        const mid = Math.round(-ox / cell);
+        for (let i = i0 + 1; i <= mid; i++) data[row + i] = Math.min(data[row + i], data[row + i - 1] + across);
+        for (let i = i1 - 1; i >= mid; i--) data[row + i] = Math.min(data[row + i], data[row + i + 1] + across);
+      }
+    // Down from the fullest point: the cloth falls nearly straight instead of following the underside.
+    for (let k = k0; k <= k1; k++)
+      for (let i = i0; i <= i1; i++)
+        for (let j = j1 - 1; j >= 1; j--) {
+          const at = i + j * nx + k * sxy;
+          data[at] = Math.min(data[at], data[at + nx] + downAt[j]);
+        }
+    // And again after: the fall meets the upper slope of the bust in a corner, which read as a
+    // point at the apex; a few passes round it into one soft plane.
+    smooth(4);
   };
   /** The cloth's surface, its cut edges made crisp (see `crispEdges`). */
   const cuts = new Map<Field, { shell: Field; outline: (x: number, y: number, z: number) => number }>();
@@ -208,7 +275,9 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     };
     const loose = spec.loose ?? 0;
     const thick = (x: number, y: number, z: number): number => {
-      let t = spec.thick * (armZone(x, y, z) < 0 ? 0.8 : 1);
+      // (The arm's zone, worked out once per cell: it was the dearest part of cutting a top.)
+      const zone = armZone(x, y, z);
+      let t = spec.thick * (zone < 0 ? 0.8 : 1);
       if (y > sy - 0.16) {
         // A neckline lies close on the neck: the cloth thins to a turned edge over its last 2 cm,
         // so the cut's face is a fine line on the skin, not a raw rim.
@@ -219,9 +288,9 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
         t += 0.0015 * step(0.0005, 0.003, edge) * step(0.0135, 0.0105, edge);
       }
       // Cloth hangs off the chest and shoulders instead of clinging to the waist.
-      if (loose > 0) t += loose * step(m.ribY + 0.04, m.waistY - 0.02, y) * (armZone(x, y, z) > 0 ? 1 : 0);
+      if (loose > 0) t += loose * step(m.ribY + 0.04, m.waistY - 0.02, y) * (zone > 0 ? 1 : 0);
       // Folds: rings gathered at the elbow, and soft creases where the cloth settles at the hem.
-      const inArm = armZone(x, y, z) < 0;
+      const inArm = zone < 0;
       if (inArm && !sleeveless && spec.sleeve > 0.2) {
         const along = arm(x, y, z)[0];
         const bend = Math.exp(-((along - armLength * 0.52) ** 2) / (2 * 0.05 * 0.05));
@@ -233,8 +302,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
         t += spec.thick * 0.3 * Math.sin(y * 120 + Math.sin(x * 26) * 2.2 + z * 14) * settle;
       }
       if (spec.band > 0) {
-        t += spec.band * step(spec.hem + 0.034, spec.hem + 0.02, y) * (armZone(x, y, z) > 0 ? 1 : 0);
-        if (!sleeveless) t += spec.band * step(spec.sleeve - 0.034, spec.sleeve - 0.02, arm(x, y, z)[0]) * (armZone(x, y, z) < 0 ? 1 : 0);
+        t += spec.band * step(spec.hem + 0.034, spec.hem + 0.02, y) * (zone > 0 ? 1 : 0);
+        if (!sleeveless && zone < 0) t += spec.band * step(spec.sleeve - 0.034, spec.sleeve - 0.02, arm(x, y, z)[0]);
       }
       return t;
     };
@@ -261,7 +330,10 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
       });
     }
     // Sleeves hang below a cropped hem, so the slab reaches down to the cuffs.
-    const field = cutCloth(thick, outline, extras, [sleeveless ? spec.hem : Math.min(spec.hem, m.wrist[1] - 0.05), sy + 0.14]);
+    // (Thin, close tops and the layer under another follow the body more closely.)
+    // (The looser the top hangs, the straighter it falls from the chest: slope in per unit of drop.)
+    const bridge = spec.name !== "under" && spec.name !== "tank" ? 0.34 - 0.22 * drape : 0;
+    const field = cutCloth(thick, outline, extras, [sleeveless ? spec.hem : Math.min(spec.hem, m.wrist[1] - 0.05), sy + 0.14], 0.004, bridge);
     const ribbed = shade(spec.color, 0.86);
     garments.push({
       name: spec.name,
@@ -583,7 +655,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     const knee = m.knee[1];
     // A short leg closes onto the thigh at its hem (seated, the opening faces the eye).
     // A long leg turns under at its hem, so its edge is a fine line on the shoe, not a raw rim.
-    const closeIn = hem > knee ? (y: number) => 0.08 + 0.92 * step(hem, hem + 0.035, y) : (y: number) => 0.45 + 0.55 * step(hem, hem + 0.012, y);
+    const closeIn = hem > knee ? (y: number) => 0.3 + 0.7 * step(hem, hem + 0.012, y) : (y: number) => 0.45 + 0.55 * step(hem, hem + 0.012, y);
     const folds = (x: number, y: number, z: number): number => {
       const base = thick(y) * closeIn(y);
       if (base < 0.005) return base;
@@ -599,7 +671,10 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     const withBelt = (x: number, y: number, z: number): number => folds(x, y, z) + (belted ? 0.0035 * step(beltLow - 0.003, beltLow + 0.002, y) * step(beltTop + 0.003, beltTop - 0.002, y) : 0);
     const field = cutCloth(withBelt, outline, [], [hem, waistTop]);
     let buckleZ = 0;
-    if (belted) {
+    // (Under a top that hangs past the belt the buckle is hidden: drawn, it pushed through the cloth.)
+    const topHem = style === "croptop" ? hemAt.crop : style === "tee" || style === "tank" ? hemAt.hip : hemAt.low;
+    const buckled = belted && topHem > beltLow;
+    if (buckled) {
       // The buckle sits on the cloth at the front.
       buckleZ = 0.3;
       while (buckleZ > 0 && sample(field, 0, beltMid, buckleZ) > 0) buckleZ -= 0.002;
@@ -609,8 +684,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     const brass = { r: 0.72, g: 0.55, b: 0.2 };
     const paint: GarmentMesh["color"] = (x, y, z, out) => {
       color(x, y, z, out);
-      if (!belted || y < beltLow || y > beltTop) return;
-      put(out, leather);
+      if (!buckled || y < beltLow || y > beltTop) return;
+      // (The strap itself is drawn by the cloth material, crisp at its edges: see `band`.)
       if (z > buckleZ - 0.004 && Math.abs(x) < 0.0185 && Math.abs(y - beltMid) < 0.015) {
         // A frame with the strap showing through it.
         const inside = Math.abs(x) < 0.011 && Math.abs(y - beltMid) < 0.0075;
@@ -619,7 +694,12 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     };
     garments.push({
       name, surface: meshCloth(field), field: field, roughness, color: paint,
-      detail: { rows: [hem > m.knee[1] ? hem : -99, belted ? beltLow - 0.006 : waistTop - 0.026], seam: m.hip[0], goldThread: name === "jeans" || name === "shorts" },
+      detail: {
+        rows: [hem > m.knee[1] ? hem : -99, belted ? beltLow - 0.006 : waistTop - 0.026], seam: m.hip[0], goldThread: name === "jeans" || name === "shorts",
+        // (The fly and pockets are cut from the waistband down; the front and back split at the hip joints.)
+        band: belted ? { lo: beltLow, hi: beltTop, color: leather, skip: buckled ? 0.0185 : 0 } : undefined,
+        jeans: name === "jeans" || name === "shorts" ? { band: belted ? beltLow - 0.004 : waistTop - 0.028, crotch: m.crotchY, front: m.hip[2] + 0.03, back: m.hip[2] - 0.06, side: m.hipHalf } : undefined,
+      },
     });
     covers.push(outline);
   };
@@ -640,6 +720,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     };
     const f = sliceField(body, hem - 0.06, sy + 0.12);
     mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.0075 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
+    // (Fitted, but still stretched across the bust rather than tucked under it.)
+    bridgeChest(f, 0.3);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
     cuts.set(f, { shell: cloneField(f), outline });
     mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), 0.004), 0.06);
@@ -648,7 +730,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
       name: "dress",
       surface: meshCloth(f), field: f,
       roughness: 0.78,
-      detail: { rows: [hem] },
+      detail: { rows: [hem], band: { lo: m.waistY - 0.022, hi: m.waistY + 0.012, color: belt } },
       sway: { from: m.hipY - 0.04, length: m.hipY - 0.04 - hem },
       weights: (x, y, z, bones, weights) => {
         if (y > m.hipY) weigh(x, y, z, bones, weights);
@@ -656,7 +738,6 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
       },
       color: (x, y, z, out) => {
         put(out, top);
-        if (Math.abs(y - (m.waistY - 0.005)) < 0.017) put(out, belt);
         if (neck.scoop.dist(x, y, z) < 0.01 && y > sy - 0.12) put(out, shade(top, 0.86));
       },
     });
@@ -696,7 +777,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     } else if (kind === "leggings") {
       makeLegs("leggings", ankle + 0.04, () => 0.0035, (_x, _y, _z, out) => put(out, bottom), 0.6);
     } else {
-      makeLegs("shorts", m.hipY - 0.19, (y) => 0.008 + 0.01 * step(m.hipY - 0.04, m.hipY - 0.2, y), seamed(bottom, 0.08), 0.88);
+      // (Only a little looser down the leg: a wide flare closed at the hem read as a balloon.)
+      makeLegs("shorts", m.hipY - 0.19, (y) => 0.0075 + 0.0045 * step(m.hipY - 0.04, m.hipY - 0.2, y), seamed(bottom, 0.08), 0.88);
     }
   }
 
@@ -705,11 +787,13 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     // Under long trousers the shaft is short and slim, so its top never shows through the legs.
     const under = look.bottomStyle === "jeans" || look.bottomStyle === "trousers" || look.bottomStyle === "leggings";
     const cuff = under ? m.ankle[1] + 0.085 : m.knee[1] - 0.16;
-    const foot = m.ankle[1] + 0.035;
+    // (Its lower end tucks inside the collar of the boot's foot.)
+    const foot = m.ankle[1] + 0.03;
     const outline = (x: number, y: number): number => Math.max(y - cuff, foot - y, Math.abs(Math.abs(x) - m.ankle[0]) - 0.085);
     // (Thin where the boot's foot comes up over it, so the two meet without a step.)
-    const field = cutCloth((_x, y) => (under ? 0.005 : 0.0055 + 0.008 * step(m.ankle[1] + 0.055, cuff, y)), outline, [], [foot, cuff]);
-    garments.push({ name: "shaft", surface: meshCloth(field), field: field, roughness: 0.42, color: (_x, y, _z, out) => put(out, y > cuff - 0.012 ? shade(shoes, 0.7) : shoes) });
+    // (Close on the calf, like leather cut to the leg: a thick shaft read as a wide tube.)
+    const field = cutCloth((_x, y) => (under ? 0.005 : 0.0045 + 0.0035 * step(m.ankle[1] + 0.055, cuff, y)), outline, [], [foot, cuff]);
+    garments.push({ name: "shaft", surface: meshCloth(field), field: field, roughness: 0.6, color: (_x, y, _z, out) => put(out, y > cuff - 0.012 ? shade(shoes, 0.7) : shoes) });
     covers.push(outline);
   }
 

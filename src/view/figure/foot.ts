@@ -19,6 +19,8 @@ export type FootPiece = {
   color: (x: number, y: number, z: number, out: RGB) => void;
   roughness: number;
   kind: "shoe" | "metal";
+  /** The sole, drawn crisp by the material up to `hi` (vertex colour is too coarse for its line). */
+  band?: { lo: number; hi: number; color: RGB };
 };
 
 type Frame = {
@@ -95,12 +97,13 @@ export function buildFoot(look: Appearance, plan: BodyPlan, s: 1 | -1, skin: Mes
   const rubber = tone(shoe, 0.4);
 
   /** The foot pushed out by `thick`, kept where `outline` is negative, plus solid extras. */
-  const cut = (thick: number, outline: (x: number, y: number, z: number) => number, extras: { shape: Shape; k: number }[], hem = 0.0025, sole?: { welt: number; top: number }): Field => {
+  const cut = (thick: number, outline: (x: number, y: number, z: number) => number, extras: { shape: Shape; k: number }[], hem = 0.0025, sole?: { welt: number; top: number }, taper?: (y: number) => number): Field => {
     // A closed shoe bridges the toes and the small forms of the foot; a strap hugs them.
     // (Heels' straps bridge the toes too, so the vamp is one clean band, not a row of knuckles.)
     const field = smoothField(skinField, 5);
     const print = sole ? footprint(field) : null;
-    mapField(field, (d) => d - thick, 0.06);
+    // (`taper` draws the upper in toward the skin by that much at a height.)
+    mapField(field, taper ? (d, _x, y) => d - thick + taper(y) : (d) => d - thick, 0.06);
     // (Extras go on before the cut, so a toe box is trimmed by the same clean edge as the upper.)
     for (const extra of extras) applyOp(field, { shape: extra.shape, mode: "add", k: extra.k });
     edges.set(field, { shell: cloneField(field), outline });
@@ -153,8 +156,9 @@ export function buildFoot(look: Appearance, plan: BodyPlan, s: 1 | -1, skin: Mes
 
   if (style === "sneakers") {
     const cuff = ankleY + 0.012;
-    const soleTop = lift + 0.008;
-    const field = cut(0.0048, (_x, y) => y - cuff, [{ ...toeBox, shape: ellipsoid(at(0, lift + 0.011, ballZ + 0.016), [0.032, 0.014, 0.038]) }], 0.005, { welt: 0.002, top: soleTop });
+    const soleTop = lift + 0.004;
+    // (A wide, soft toe box hides the toes' knuckles; the upper sits close over the foot, so it reads as a shoe, not a blob.)
+    const field = cut(0.004, (_x, y) => y - cuff, [{ shape: ellipsoid(at(0, lift + 0.009, ballZ + 0.018), [0.034, 0.0135, 0.042]), k: 0.012 }], 0.005, { welt: 0.0018, top: soleTop });
     // A padded collar and a tongue standing up from the laces.
     applyOp(field, { shape: stretch(sphere(at(0, cuff - 0.004, ankleZ - 0.002), 0.031), at(0, cuff - 0.004, ankleZ), [1, 0.3, 1.1]), mode: "add", k: 0.006 });
     applyOp(field, { shape: cone(at(0, cuff + 0.006, ankleZ + 0.026), at(0, 0.05, ballZ - 0.03), 0.014, 0.012), mode: "add", k: 0.005 });
@@ -165,6 +169,7 @@ export function buildFoot(look: Appearance, plan: BodyPlan, s: 1 | -1, skin: Mes
       field,
       roughness: 0.62,
       kind: "shoe",
+      band: { lo: -1, hi: soleTop - 0.002, color: tone(white, 0.9) },
       color: (x, y, z, o) => {
         put(o, shoe);
         // On a pale shoe the laces and stitching show grey; on a dark one, white.
@@ -173,10 +178,7 @@ export function buildFoot(look: Appearance, plan: BodyPlan, s: 1 | -1, skin: Mes
         const across = out(x);
         const alongLace = (z - (ankleZ + 0.03)) / (ballZ - 0.012 - (ankleZ + 0.03));
         // A pale sole with a darker line where it meets the upper.
-        if (y < soleTop - 0.002) put(o, tone(white, 0.9));
-        else if (y < soleTop + 0.0015) put(o, tone(shoe, 0.55));
-        else if (Math.abs(z - (ballZ + 0.02)) < 0.0016 && y < 0.045) put(o, pale ? tone(white, 0.6) : tone(shoe, 0.6));
-        else if (z > ballZ + 0.02 && y < 0.04) put(o, pale ? tone(white, 0.94) : white);
+        if (y < soleTop + 0.001) put(o, tone(shoe, 0.55));
         else if (Math.abs(across) < 0.017 && alongLace > 0 && alongLace < 1 && y > 0.04) {
           // Laces: bars across the tongue, which is a shade off the shoe.
           put(o, pale ? tone(white, 0.8) : tone(shoe, 0.75));
@@ -190,13 +192,19 @@ export function buildFoot(look: Appearance, plan: BodyPlan, s: 1 | -1, skin: Mes
   } else if (style === "boots") {
     // (It stops low on the ankle: the shaft, cut from the leg itself, comes down over it,
     // so the two meet at the leg's own width instead of the foot's wider column.)
-    const field = cut(0.0085, (_x, y) => y - (ankleY + 0.06), [{ ...toeBox, shape: ellipsoid(at(0, lift + 0.011, ballZ + 0.018), [0.036, 0.015, 0.04]) }], 0.0025, { welt: 0.002, top: lift + 0.004 });
+    // Its top is drawn in close to the skin, under the shaft, so the shaft runs down into the
+    // boot's foot without a step; the toe is a slimmer, lower almond.
+    // (The foot's collar laps over the shaft's lower end with a fine, crisp edge: where the two
+    // surfaces crossed each other the coarse shaft drew a torn line.)
+    const field = cut(0.0065, (_x, y) => y - (ankleY + 0.058), [{ ...toeBox, shape: ellipsoid(at(0, lift + 0.009, ballZ + 0.02), [0.03, 0.013, 0.042]) }], 0.0025, { welt: 0.0015, top: lift + 0.003 }, (y) => 0.0012 * Math.min(1, Math.max(0, (y - ankleY - 0.02) / 0.03)));
     pieces.push({
       name: "boots",
       surface: meshShoe(field),
       field,
-      roughness: 0.66,
+      // (The same finish as the shaft, so where the two meet reads as one piece of leather.)
+      roughness: 0.6,
       kind: "shoe",
+      band: { lo: -1, hi: lift + 0.0025, color: tone(shoe, 0.45) },
       color: (x, y, z, o) => {
         put(o, shoe);
         if (y < lift - 0.004 || (z < heelZ + 0.03 && y < lift + 0.002)) put(o, rubber);

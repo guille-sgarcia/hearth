@@ -15,7 +15,7 @@ import { humanAsset, jointOf, morphHuman, weldedNormals, type HumanAsset, type M
  * that the head bone carries, blending down the neck) a little larger, and the
  * eyes, with their lids and sockets, larger again (a feminine face's more so).
  */
-export const HOUSE_STYLE = { head: 1.22, eyes: 1.2, feminineEyes: 1.3 };
+export const HOUSE_STYLE = { head: 1.17, eyes: 1.2, feminineEyes: 1.3 };
 
 export type Person = {
   look: Appearance;
@@ -323,7 +323,7 @@ export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = huma
   // In heels the foot points down from the ankle until the ball is back on the sole,
   // and the toes bend up flat again from the ball.
   if (lift > 0.03) tipFeet(human, lift - 0.0065, major);
-  human.normals = weldedNormals(asset, P);
+  human.normals = weldedNormals(asset, P, human.faceMask);
 
   const J = (name: string): V3 => jointOf(human, name);
   const fem = look.frame === "feminine";
@@ -692,7 +692,8 @@ export function bodyField(person: Person, cell: number): Field {
   }
   const k = 1 / lips.length;
   closers.push(ball([mx * k, my * k, mz * k - 0.012], 0.016));
-  return meshDistanceField({ positions: person.human.positions, normals: person.human.normals, triangles }, person.plan.min, person.plan.max, cell, closers);
+  // (A band of 1.5 cells is watertight for the sign flood and a third cheaper than 2.)
+  return meshDistanceField({ positions: person.human.positions, normals: person.human.normals, triangles }, person.plan.min, person.plan.max, cell, closers, 1.5);
 }
 
 /**

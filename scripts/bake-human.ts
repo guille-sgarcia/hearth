@@ -452,12 +452,56 @@ function relaxFingers(pos: Float64Array, fingers: Finger[]): void {
     }
   }
 }
-/** Curl per joint (radians), index to little finger; the thumb is handled apart. */
-const CURL = [[0.1, 0.2, 0.12], [0.13, 0.24, 0.14], [0.17, 0.28, 0.16], [0.21, 0.32, 0.18]];
-function fingerRotations(posed: Float64Array): Finger[] {
+/**
+ * A hand shape: curl per joint (radians) for the index to the little finger, how far each finger is
+ * drawn toward the middle finger's line (1 = onto it; below 0 fans them out), the thumb's straight
+ * line before its joints bend (along the hand, across it toward the little finger, toward the palm),
+ * and the bend at the thumb's two outer joints.
+ */
+type HandShape = { curl: number[][]; adduct: number; thumbAim: V3; thumbBend: [number, number] };
+const scale3 = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+/**
+ * Hearth's rest hand, relaxed as a hand hangs: the fingers curl more from the index to the little
+ * finger, most of it at the knuckles and the middle joints, and the thumb lies in front of the
+ * index finger with its pad toward it.
+ */
+const RELAXED: HandShape = {
+  curl: [[0.2, 0.3, 0.1], [0.25, 0.36, 0.13], [0.31, 0.42, 0.16], [0.39, 0.46, 0.2]],
+  // (The fingers touch along their length: drawn a little past parallel, so no gaps show between them.)
+  adduct: 1.05,
+  // (Turned in toward the palm at its root and bent at the outer joint, so from the side the thumb
+  // is short and tucked, not a second long finger hanging beside the index.)
+  thumbAim: [7.6, -1.2, 3.2],
+  thumbBend: [0.24, 0.42],
+};
+/** Open, for a gesture: the fingers nearly straight and a little fanned, the thumb out from the palm. */
+/** (A small, even flex down each finger: held straight or bent back, palm up the tips read as a claw.) */
+const OPEN: HandShape = {
+  curl: [[0.16, 0.13, 0.08], [0.17, 0.14, 0.09], [0.19, 0.15, 0.1], [0.22, 0.17, 0.11]],
+  adduct: 0.92,
+  thumbAim: [7, -5, 2.2],
+  thumbBend: [0.06, 0.1],
+};
+/** Flat, for a hand laid on the hip or the thigh: the fingers straight and together, the thumb along the index finger. */
+const FLAT: HandShape = {
+  // (Curled just enough that the fingertips meet a rounded surface: the hip, a thigh, the belly.)
+  curl: [[0.2, 0.16, 0.07], [0.21, 0.17, 0.08], [0.23, 0.18, 0.09], [0.26, 0.2, 0.1]],
+  adduct: 0.95,
+  thumbAim: [8.2, -3.6, 0.6],
+  thumbBend: [0.05, 0.1],
+};
+/** A loose grip, for working hands: the fingers curled round as if on a handle, the thumb over them. */
+const GRIP: HandShape = {
+  curl: [[0.72, 0.9, 0.4], [0.8, 0.95, 0.45], [0.86, 1.0, 0.45], [0.92, 1.0, 0.45]],
+  adduct: 0.9,
+  thumbAim: [8, -1.4, 1.8],
+  thumbBend: [0.2, 0.35],
+};
+/** Per side (L, then R), five fingers each: index to little finger, then the thumb. */
+function fingerRotations(posed: Float64Array, shape: HandShape): Finger[] {
   const fingers: Finger[] = [];
   const jp = (name: string) => centre(posed, J(name));
-  for (const [side, sx] of [["L", 1], ["R", -1]] as const) {
+  for (const [side] of [["L", 1], ["R", -1]] as const) {
     const bone = (f: number, s: number) => `finger${f}-${s}.${side}`;
     const dir = (f: number, s: number) => norm(sub(jp(`${bone(f, s)}____tail`), jp(`${bone(f, s)}____head`)));
     const d3 = dir(3, 1);
@@ -466,7 +510,6 @@ function fingerRotations(posed: Float64Array): Finger[] {
     // The palm is the side the rest fingers already lean toward.
     const lean = sub(jp(`${bone(3, 3)}____tail`), jp(`${bone(3, 1)}____head`));
     if (dot(lean, n) < 0) n = [-n[0], -n[1], -n[2]];
-    console.log(`palm ${side}: normal ${n.map((x) => x.toFixed(2)).join(",")} (lean ${dot(lean, n).toFixed(3)}), down-in ${dot(n, norm([-sx, -1, 0])).toFixed(2)}`);
     /** A rotation about `axis` by `angle`, its sign chosen so that `d` turns toward `toward`. */
     const toward = (axis: V3, angle: number, d: V3, to: V3): M3 => {
       const plus = mulMV(axisAngle(axis, angle), d);
@@ -486,27 +529,29 @@ function fingerRotations(posed: Float64Array): Finger[] {
     };
     for (let f = 2; f <= 5; f++) {
       const d = dir(f, 1);
-      // Draw the finger most of the way to the middle finger's line, about the palm's normal.
+      // Draw the finger toward the middle finger's line, about the palm's normal.
       const off = Math.atan2(dot(cross(d3, d), n), dot(d3, d));
-      const adduct = f === 3 ? IDENTITY : axisAngle(n, -off * 0.7);
+      const adduct = f === 3 ? IDENTITY : axisAngle(n, -off * shape.adduct);
       const axis = norm(cross(mulMV(adduct, d), n));
       let total = 0;
       const chain: Finger = [];
       for (let s = 1; s <= 3; s++) {
-        total += CURL[f - 2][s - 1];
+        total += shape.curl[f - 2][s - 1];
         const [verts, w] = weightsOf(bone(f, s));
         chain.push({ head: J(`${bone(f, s)}____head`), verts, w, R: mulMM(toward(axis, total, mulMV(adduct, d), n), adduct) });
       }
       fingers.push(chain);
     }
-    // The thumb: turned in toward the palm about the hand's length, then bent a little at each joint.
-    const dt = dir(1, 1);
-    const thumbOff = Math.atan2(dot(cross(d3, dt), n), dot(d3, dt));
-    const inward = mulMM(toward(d3, 0.08, dt, n), axisAngle(n, -thumbOff * 0.3));
+    // The thumb: MakeHuman's stands out of the palm, nearly square to it. It is turned at its root
+    // onto the shape's line (in the hand's own frame), then bent a little at each outer joint.
+    const ax = norm(across);
+    const aim = shape.thumbAim;
+    const want = norm(add(add(scale3(d3, aim[0]), scale3(ax, aim[1])), scale3(n, aim[2])));
+    const inward = rotateOnto(sub(jp(`${bone(1, 3)}____tail`), jp(`${bone(1, 1)}____head`)), want);
     const tAxis = norm(cross(mulMV(inward, dir(1, 2)), n));
     const thumb: Finger = [];
     let bend = 0;
-    [0, 0.1, 0.16].forEach((angle, i) => {
+    [0, ...shape.thumbBend].forEach((angle, i) => {
       bend += angle;
       const [verts, w] = weightsOf(bone(1, i + 1));
       thumb.push({ head: J(`${bone(1, i + 1)}____head`), verts, w, R: bend ? mulMM(toward(tAxis, bend, mulMV(inward, dir(1, 2)), n), inward) : inward });
@@ -532,7 +577,39 @@ const R = restRotations(jointsOf(defaultShape));
   const a = sub(j[B.foreL], j[B.armL]), f = sub(j[B.handL], j[B.foreL]);
   console.log(`MakeHuman rest: upper arm ${(Math.atan2(a[0], -a[1])).toFixed(3)} rad out, elbow bend ${(Math.acos(dot(norm(a), norm(f)))).toFixed(3)} rad`);
 }
-FINGERS = fingerRotations(repose(defaultShape, R).pos);
+const unrelaxed = repose(defaultShape, R).pos;
+FINGERS = fingerRotations(unrelaxed, RELAXED);
+const RELAXED_FINGERS = FINGERS;
+/** The other hand shapes, per side: one side takes the shape, the other keeps the relaxed hand. */
+const handShapes: [string, Finger[]][] = [];
+for (const [name, shape] of [["open", OPEN], ["flat", FLAT], ["grip", GRIP]] as const) {
+  const all = fingerRotations(unrelaxed, shape);
+  handShapes.push([`hand-${name}L`, [...all.slice(0, 5), ...RELAXED_FINGERS.slice(5)]]);
+  handShapes.push([`hand-${name}R`, [...RELAXED_FINGERS.slice(0, 5), ...all.slice(5)]]);
+}
+// Each is stored as an expression target: how far the shape moves the hand from the relaxed rest.
+const handFingers = new Map(handShapes);
+for (const [name] of handShapes) specs.push({ name, group: "expression", parts: [] });
+if (process.env.HAND_DEBUG) {
+  // Where the thumb and finger tips sit in the hand's frame (cm): along the middle finger, across, and toward the palm.
+  const flat = (() => { const f = FINGERS; FINGERS = null; const p = repose(defaultShape, R).pos; FINGERS = f; return p; })();
+  const at = (pos: Float64Array, n: string) => centre(pos, J(n));
+  const o = at(flat, "finger3-1.L____head");
+  const d3 = norm(sub(at(flat, "finger3-1.L____tail"), o));
+  const across = norm(sub(at(flat, "finger5-1.L____head"), at(flat, "finger2-1.L____head")));
+  const nrm = norm(cross(across, d3));
+  for (const [label, fingers] of [["relaxed", RELAXED_FINGERS], ...handShapes.filter(([n]) => n.endsWith("L"))] as const) {
+    FINGERS = fingers;
+    const shaped = repose(defaultShape, R).pos;
+    FINGERS = RELAXED_FINGERS;
+    console.log(` ${label}:`);
+    for (const n of ["finger1-1.L____head", "finger1-3.L____tail", "finger2-1.L____head", "finger2-2.L____head", "finger2-3.L____tail", "finger3-3.L____tail", "finger5-3.L____tail"]) {
+      const p = sub(at(shaped, n), o), q = sub(at(flat, n), o);
+      const f = (v: V3) => [dot(v, d3), dot(v, across), dot(v, nrm)].map((x) => (x * 10).toFixed(1)).join(",");
+      console.log(`  ${n}: ${f(p)}  (MakeHuman ${f(q)})`);
+    }
+  }
+}
 const base = repose(obj.pos, R);
 {
   const j = base.joints;
@@ -661,11 +738,14 @@ for (const [k, list] of Object.entries(landmarks)) if (!list.length) throw new E
 // ---------------------------------------------------------------- re-posed targets (float, on the base mesh)
 const posedDeltas: Float64Array[] = [];
 const posedJoints: Float32Array[] = [];
-specs.forEach((_, t) => {
+specs.forEach((spec, t) => {
   const shape = Float64Array.from(obj.pos);
   const d = raw[t];
-  for (let i = 0; i < shape.length; i++) shape[i] += d[i];
+  if (d) for (let i = 0; i < shape.length; i++) shape[i] += d[i];
+  const fingers = handFingers.get(spec.name);
+  if (fingers) FINGERS = fingers;
   const posed = repose(shape, R);
+  FINGERS = RELAXED_FINGERS;
   const delta = new Float64Array(BODY_VERTS * 3);
   for (let i = 0; i < BODY_VERTS * 3; i++) delta[i] = (posed.pos[i] - base.pos[i]) * TO_M;
   posedDeltas.push(delta);

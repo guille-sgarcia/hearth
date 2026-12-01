@@ -102,7 +102,11 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   // 0 on fair skin, 1 on deep: shading round the eyes is a multiply, and on deeper skin the same
   // multiply reads as a dark ring, so there it is laid on more lightly.
   const depth = Math.min(1, Math.max(0, (0.45 - (skin[0] + skin[1] + skin[2]) / 3) / 0.33));
-  const ring = 1 - 0.55 * depth;
+  const ring = 1 - 0.9 * depth;
+  // 1 on the fairest skin, 0 from mid tones down: on fair skin the same light and shade read twice
+  // as hard (a floodlit centre from nose to chin against grey sides), so there both are halved.
+  const pale = Math.min(1, Math.max(0, ((skin[0] + skin[1] + skin[2]) / 3 - 0.45) / 0.2));
+  const soft = fem ? 1 - 0.5 * pale : 1;
   const random = seeded(Math.round(eyeX * 1e6) + look.hairColor.charCodeAt(1) + look.skin.charCodeAt(2) * 7);
 
   // ---- Tone. Skin is warmer where blood is close (cheeks, nose, chin, lips),
@@ -137,9 +141,9 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     spot(s * (eyeX + 0.001), openY - 0.0105, 0.015, 0.0065, lift(0.55 + 0.25 * depth, 1.08), s * 0.1);
     if (fem) {
       // The jaw below the cheek: cooler, and a soft shadow under the cheekbone.
-      spot(s * jawX * 0.92, mouthY + 0.002, 0.012, 0.02, cool(0.3), s * -0.25);
+      spot(s * jawX * 0.92, mouthY + 0.002, 0.012, 0.02, cool(0.15), s * -0.25);
       // A soft warm hollow under the cheekbone, running down and in toward the mouth.
-      spot(s * cheekX * 0.82, noseY - 0.004, 0.013, 0.017, shade(0.3, 0.88), s * -0.45);
+      spot(s * cheekX * 0.82, noseY - 0.004, 0.013, 0.017, shade(0.12, 0.9), s * -0.45);
     } else {
       // On a man the cheek is lit evenly; the only hollow is a soft diagonal from in front of
       // the lobe of the ear down toward the corner of the mouth, low in contrast and feathered wide.
@@ -148,15 +152,15 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
       // (Its broad side shade is laid at the end, in one multiply pass.)
     }
     // The sides of the face turn from the light: a broad soft warm shade down from the temple past the cheek.
-    if (fem) spot(s * cheekX * 1.0, eyeY - 0.025, 0.014, 0.04, shade(0.35, 0.88));
+    if (fem) spot(s * cheekX * 1.0, eyeY - 0.025, 0.014, 0.04, shade(0.35 * soft, 0.88));
     spot(s * 0.056 * fw, eyeY + 0.02, 0.012, 0.022, shade(0.35, 0.9));
     // The whole outer band of the face, temple to jaw, rolls away from the light, so the
     // face reads as a rounded form lit from the front and not a flat mask. A man's face is
     // flat planes lit evenly, turning only near its edge.
-    if (fem) spot(s * cheekX * 1.18, eyeY - 0.02, 0.018, 0.07, shade(0.5, 0.86));
+    if (fem) spot(s * cheekX * 1.18, eyeY - 0.02, 0.018, 0.07, shade(0.35 * soft, 0.88));
 
     // The jaw line, from under the ear toward the chin, in soft shade.
-    if (fem) spot(s * jawX * 0.95, mouthY - 0.019, 0.018, 0.01, shade(0.4, 0.88), s * 0.5);
+    if (fem) spot(s * jawX * 0.95, mouthY - 0.019, 0.018, 0.01, shade(0.4 * soft, 0.88), s * 0.5);
     else {
       // A man's jaw: a firm dark band under its edge, from below the ear to the chin, and soft
       // vertical shade either side of the flat front of the chin.
@@ -178,7 +182,7 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   // ---- Planes. Light on the brow, the bridge and tip of the nose, the tops of the
   // cheekbones, the bow of the lip, and the chin; shadow beside the nose, in the
   // corners of the eyes, under the nose, the lower lip, and the cheekbones.
-  spot(0, eyeY + 0.04, 0.03, 0.026, lift(0.75, 1.1));
+  spot(0, eyeY + 0.04, 0.03, 0.026, lift(0.75 * soft, 1.1));
   for (const s of [1, -1]) {
     spot(s * 0.029, eyeY + 0.025, 0.017, 0.0055, lift(0.45, 1.07), s * -0.05);
     // The top of the cheekbone: a round soft light on a woman, a long one along the bone on a man.
@@ -203,7 +207,7 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   for (const s of [1, -1]) spot(s * (fem ? 0.011 : 0.0098), (eyeY + nose.y) / 2 + (fem ? 0 : 0.002), fem ? 0.007 : 0.0055, (eyeY - nose.y) / (fem ? 2.2 : 1.8), shade(fem ? 0.1 : 0.7, fem ? 0.96 : 0.86), s * (fem ? 0 : 0.1));
   if (fem) spot(0, (eyeY + nose.y) / 2 + 0.002, 0.0045, (eyeY - nose.y) / 2.6, shade(0.2, 0.94));
   else spot(0, (eyeY + nose.y) / 2 + 0.002, 0.0032, (eyeY - nose.y) / 2.2, lift(dark ? 0.45 : 0.7, 1.12));
-  spot(0, nose.y + 0.004, fem ? 0.0034 : 0.0045, fem ? 0.0028 : 0.0036, lift(fem ? 0.6 : 0.8, fem ? 1.14 : 1.26));
+  spot(0, nose.y + 0.004, fem ? 0.0034 : 0.0045, fem ? 0.0028 : 0.0036, lift(fem ? 0.6 * soft : 0.8, fem ? 1.14 : 1.26));
   if (!fem) spot(0.0006, nose.y + 0.0052, 0.0022, 0.0017, lift(0.9, 1.3));
   spot(0, nose.y - 0.0098, 0.0085, 0.003, shade(fem ? 0.35 : 0.55, 0.87));
   if (!fem) {
@@ -239,7 +243,13 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   }
   spot(0, plan.mouth.outline.bottom[(plan.mouth.outline.bottom.length - 1) / 2] - 0.002, 0.0115, 0.0055, shade(0.45, 0.88));
   // The front of the chin catches the light: a small round light on a woman, a broad flat one on a man.
-  if (fem) spot(0, mouthY - 0.024, 0.011, 0.0075, lift(dark ? 0.4 : 0.7, 1.1));
+  if (fem) {
+    spot(0, mouthY - 0.024, 0.011, 0.0075, lift(dark ? 0.2 : 0.35 * soft, 1.08));
+    // A faint warm flush across the cheeks and over the bridge of the nose, so on fair skin the
+    // middle of the face is not the palest part of it.
+    for (const s of [1, -1]) spot(s * 0.03, eyeY - 0.024, 0.024, 0.016, warm(0.35 * pale), s * 0.2);
+    spot(0, nose.y + 0.012, 0.02, 0.008, warm(0.3 * pale));
+  }
   else spot(0, mouthY - 0.034, 0.017, 0.011, lift(dark ? 0.35 : 0.55, 1.08));
 
   if (!fem) {
@@ -252,6 +262,18 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
       spot(s * 0.03, eyeY - 0.021, 0.021, 0.015, glow(0.8, 1.25, 1.08), s * 0.2);
       spot(s * 0.035, eyeY - 0.032, 0.027, 0.026, mult(1.9, 1.7, 1.86, 0.95), s * 0.15);
     }
+  }
+
+  // On the deepest skin the light planes need help to read at all: warm lights on the brow, the
+  // tops of the cheekbones, the bridge and tip of the nose and the chin, as the references keep.
+  if (depth > 0.5) {
+    const k = (depth - 0.5) / 0.5;
+    const glow = (amount: number, by: number): string => mult(by * 1.03, by, by * 0.94, amount * k);
+    spot(0, eyeY + 0.035, 0.03, 0.022, glow(0.8, 1.3));
+    for (const s of [1, -1]) spot(s * 0.034, eyeY - 0.02, 0.022, 0.013, glow(0.85, 1.35), s * 0.25);
+    spot(0, (eyeY + nose.y) / 2 + 0.002, 0.004, (eyeY - nose.y) / 2.4, glow(0.6, 1.2));
+    spot(0, nose.y + 0.004, 0.005, 0.0035, glow(0.6, 1.25));
+    spot(0, mouthY - 0.027, 0.012, 0.008, glow(0.6, 1.2));
   }
 
   // ---- Blush.
@@ -297,7 +319,7 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
 
     // The lid from lashes to fold: a soft warm shadow, deepest at the outer corner.
     blur(5);
-    const lidTone = fem ? mult(0.7, 0.55, 0.56, (0.6 + 0.3 * look.liner) * ring) : mult(0.74, 0.63, 0.6, 0.55 * ring);
+    const lidTone = fem ? mult(0.74, 0.6, 0.6, (0.55 + 0.3 * look.liner) * ring) : mult(0.76, 0.66, 0.62, 0.5 * ring);
     ctx.fillStyle = lidTone;
     ctx.beginPath();
     trace((u) => at(lxAt(u), rim(lxAt(u))));
@@ -335,8 +357,8 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     // (A feminine line is fuller than a man's: a dark band along the lashes, widest over the outer third.)
     const weight = (u: number): number => (fem ? (0.0009 + 0.0016 * Math.pow(u, 1.3)) * (0.8 + 0.3 * liner) : 0.0006 + 0.0010 * Math.pow(u, 1.2));
     // Painted soft, as smoky liner under the lashes, which stand out from the lid on their own.
-    blur(fem ? 1.2 : 0.9);
-    ctx.fillStyle = fem ? toward(linear("#1e120c"), 0.95) : toward(linear("#1c120d"), 0.9);
+    blur(fem ? 1.2 : 1.8);
+    ctx.fillStyle = fem ? toward(linear("#1e120c"), 0.95) : toward(linear("#4a3122"), 0.42);
     ctx.beginPath();
     // It starts at the tear duct, thin, and stops short of the inner corner of the opening.
     // A man's line stops at the corners of the opening as sculpted (about half the almond's
@@ -368,7 +390,8 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     });
     ctx.stroke();
     blur(0.8);
-    ctx.strokeStyle = mult(0.42, 0.32, 0.3, 0.3 + 0.25 * look.liner * (fem ? 1 : 0.3));
+    // (Light on a woman too: a dark line under the eye as well as over it rings the eye like a doll's.)
+    ctx.strokeStyle = mult(0.42, 0.32, 0.3, (fem ? 0.2 : 0.3) + 0.2 * look.liner * (fem ? 1 : 0.3));
     ctx.lineWidth = mm(0.0005);
     ctx.beginPath();
     trace((u) => {
@@ -381,8 +404,8 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     blur(2.2);
     const smudge = ctx.createLinearGradient(...at(-a * 0.4, 0), ...at(Math.min(a, edge), 0));
     smudge.addColorStop(0, mult(0.5, 0.4, 0.38, 0));
-    smudge.addColorStop(0.45, mult(0.5, 0.4, 0.38, fem ? 0.4 : 0.3));
-    smudge.addColorStop(1, mult(0.45, 0.36, 0.34, fem ? 0.6 : 0.4));
+    smudge.addColorStop(0.45, mult(0.5, 0.4, 0.38, fem ? 0.22 : 0.3));
+    smudge.addColorStop(1, mult(0.45, 0.36, 0.34, fem ? 0.36 : 0.4));
     ctx.strokeStyle = smudge;
     ctx.lineWidth = mm(fem ? 0.0015 : 0.0008);
     ctx.beginPath();
@@ -430,13 +453,14 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     };
     // A feminine brow is slimmer and tapers harder to its tail.
     // Both start soft and round at the inner end rather than in a square cut.
-    const thick = (t: number): number => radius * (fem ? 2.3 : 2.45) * (t < 0.22 ? 0.4 + 0.6 * Math.sin((t / 0.22) * Math.PI * 0.5) : 1.0 - Math.pow((t - 0.22) / 0.78, fem ? 1.4 : 1.5) * (fem ? 0.78 : 0.72));
+    const thick = (t: number): number => radius * (fem ? 2.3 : 2.0) * (t < 0.22 ? 0.4 + 0.6 * Math.sin((t / 0.22) * Math.PI * 0.5) : 1.0 - Math.pow((t - 0.22) / 0.78, fem ? 1.4 : 1.5) * (fem ? 0.78 : 0.72));
     blur(fem ? 3.0 : 2.8);
     // The base is lighter at the inner end, where the hairs are sparse.
     const base = ctx.createLinearGradient(px(s * inner[0]), 0, px(s * tail[0]), 0);
-    base.addColorStop(0, toward(browColor, fem ? 0.15 : 0.35));
-    base.addColorStop(0.3, toward(browColor, fem ? 0.62 : 0.78));
-    base.addColorStop(1, toward(browColor, fem ? 0.6 : 0.7));
+    // (A masculine brow is full but not a heavy bar: its base is about a quarter lighter than it was.)
+    base.addColorStop(0, toward(browColor, fem ? 0.15 : 0.25));
+    base.addColorStop(0.3, toward(browColor, fem ? 0.62 : 0.58));
+    base.addColorStop(1, toward(browColor, fem ? 0.6 : 0.52));
     ctx.fillStyle = base;
     ctx.beginPath();
     for (let i = 0; i <= 24; i++) {
@@ -453,7 +477,7 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     ctx.fill();
     blur(0);
     ctx.lineCap = "round";
-    const hairs = fem ? 140 : 200;
+    const hairs = fem ? 140 : 160;
     for (let i = 0; i < hairs; i++) {
       const t = Math.pow(random(), 0.85) * 0.99;
       const [x, y] = point(t);
@@ -505,10 +529,12 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   // little deeper: his mouth is drawn by the line between the lips and the shade under them.
   const natural: RGB = fem
     ? dark ? [skin[0] * 0.56, skin[1] * 0.36, skin[2] * 0.44] : [skin[0] * 0.52, skin[1] * 0.3, skin[2] * 0.4]
-    : dark ? [skin[0] * 0.72, skin[1] * 0.54, skin[2] * 0.56] : [skin[0] * 0.8, skin[1] * 0.61, skin[2] * 0.62];
+    : dark ? [skin[0] * 0.78, skin[1] * 0.5, skin[2] * 0.56] : [skin[0] * 0.74, skin[1] * 0.47, skin[2] * 0.55];
   const chosen = linear(look.lipColor);
   const tint = fem ? 0.25 + 0.6 * look.lipTint : 0.1 * look.lipTint;
   const lip = natural.map((v, i) => v + (chosen[i] * (dark ? 0.5 : 0.85) - v) * Math.min(1, tint * (dark ? 0.6 : 1))) as RGB;
+  // On the deepest skin the lips are a little lighter and redder than the skin round them, or they vanish.
+  if (depth > 0.5) for (let i = 0; i < 3; i++) lip[i] *= 1 + (depth - 0.5) * (fem ? [0.7, 0.45, 0.4] : [1.3, 0.8, 0.75])[i];
   const lineTone: RGB = [lip[0] * 0.32, lip[1] * 0.26, lip[2] * 0.26];
   // The lips are drawn on the sculpted lips (plan.mouth.outline): the colour fills the outline
   // corner to corner and the line between them follows the sculpted seam, so nothing runs on
@@ -534,9 +560,9 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
     }
   };
   // Upper lip: it faces down, so it is a little darker, darkest toward the line between the lips.
-  blur(fem ? 1.0 : 1.3);
+  blur(fem ? 1.0 : 2.0);
   const upFill = ctx.createLinearGradient(0, py(midY + upH), 0, py(midY));
-  upFill.addColorStop(0, toward(lip, fem ? 0.9 : 0.75, fem ? 0.9 : 0.9));
+  upFill.addColorStop(0, toward(lip, fem ? 0.9 : 0.85, fem ? 0.9 : 0.92));
   upFill.addColorStop(0.6, toward(lip, fem ? 0.95 : 0.9, fem ? 0.8 : 0.82));
   upFill.addColorStop(1, toward(lip, fem ? 0.95 : 0.9, fem ? 0.68 : 0.72));
   ctx.fillStyle = upFill;
@@ -545,7 +571,7 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   curve(seenY, cx, -cx, 0, false);
   ctx.fill();
   // Lower lip: fuller and lighter in its middle, its lower edge softer.
-  blur(fem ? 1.4 : 1.8);
+  blur(fem ? 1.4 : 2.4);
   const lowFill = ctx.createLinearGradient(0, py(midY), 0, py(midY - lowH));
   lowFill.addColorStop(0, toward(lip, fem ? 0.95 : 0.9, 0.74));
   lowFill.addColorStop(0.3, toward(lip, fem ? 0.95 : 0.9, fem ? 0.97 : 0.92));
@@ -589,7 +615,9 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   blur(0);
   // A matte lip: only a broad, faint lift across the middle of the lower lip, where it turns up
   // to the light (a small bright spot there reads as plastic).
-  spot(0, midY - lowH * 0.45, cx * (fem ? 0.45 : 0.36), lowH * 0.32, mult(1.06, 1.05, 1.05, fem ? 0.18 : 0.12));
+  // A satin sheen is the same light, only a little stronger: one wide, low-contrast gradient over
+  // the central part of the lower lip, never a spot (small lights read as plastic stickers).
+  spot(0, midY - lowH * 0.45, cx * (fem ? 0.5 : 0.4), lowH * 0.42, mult(1.08, 1.07, 1.07, fem ? 0.4 : 0.15));
   // The line between the lips: soft and dark, fullest in the middle, thinning out to nothing just
   // inside each corner, so no dark tick sits at the corners.
   ctx.lineCap = "round";
@@ -598,14 +626,17 @@ export function paintFace(look: Appearance, plan: HeadPlan, lidEdge?: (lx: numbe
   const lineFade = ctx.createLinearGradient(px(-cx), 0, px(cx), 0);
   lineFade.addColorStop(0, toward(lineTone, 0));
   lineFade.addColorStop(0.12, toward(lineTone, fem ? 0.35 : 0.3));
-  lineFade.addColorStop(0.35, toward(lineTone, fem ? 0.8 : 0.7));
-  lineFade.addColorStop(0.65, toward(lineTone, fem ? 0.8 : 0.7));
+  lineFade.addColorStop(0.35, toward(lineTone, fem ? 0.8 : 0.85));
+  lineFade.addColorStop(0.65, toward(lineTone, fem ? 0.8 : 0.85));
   lineFade.addColorStop(0.88, toward(lineTone, fem ? 0.35 : 0.3));
   lineFade.addColorStop(1, toward(lineTone, 0));
   ctx.strokeStyle = lineFade;
-  ctx.lineWidth = mm(fem ? 0.0013 : 0.0015);
+  // (A masculine mouth rests pressed shut, and the top of the lower lip, rolled up against the upper,
+  // faces the light just above the measured seam: there the line is broader and sits a little higher,
+  // over that roll, or it reads as a pale line along the lips.)
+  ctx.lineWidth = mm(fem ? 0.0013 : 0.0024);
   ctx.beginPath();
-  curve(seenY, -cx * 0.94, cx * 0.94, 0.0001);
+  curve(seenY, -cx * 0.94, cx * 0.94, fem ? 0.0001 : 0.0005);
   ctx.stroke();
   blur(0);
   // The shadow under the lower lip, where it turns in toward the chin.
@@ -632,9 +663,11 @@ export function paintLashes(seed: number, density: number, soft = false): HTMLCa
   ctx.clearRect(0, 0, w, h);
   // The root line: one solid dark mass hugging the lid, softening at its top edge.
   // A masculine line is near-black brown and thin, without long lashes.
-  const ink = soft ? "26,17,13" : "38,22,14";
-  const strength = soft ? 0.88 : 1;
-  const root = ctx.createLinearGradient(0, h, 0, h * 0.3);
+  // (A masculine line is a soft dark-brown lash shadow, half see-through, feathered at its top: a
+  // near-black one read as an inked outline round the eye.)
+  const ink = soft ? "58,38,28" : "38,22,14";
+  const strength = soft ? 0.62 : 1;
+  const root = ctx.createLinearGradient(0, h, 0, soft ? 0 : h * 0.3);
   root.addColorStop(0, `rgba(${ink},${strength})`);
   root.addColorStop(0.55, `rgba(${ink},${strength * 0.92})`);
   root.addColorStop(1, `rgba(${ink},0)`);
@@ -644,7 +677,8 @@ export function paintLashes(seed: number, density: number, soft = false): HTMLCa
   ctx.moveTo(0, h);
   for (let i = 0; i <= 40; i++) {
     const u = i / 40;
-    const thick = (soft ? 0.5 * Math.min(1, 0.35 + u * 1.6) : 0.5 * Math.min(1, 0.45 + u * 0.9)) * Math.min(1, (1 - u) / 0.12) ** 0.6;
+    // (A masculine line ends at the outer corner of the opening with no tail.)
+    const thick = soft ? 0.85 * Math.min(1, 0.3 + u * 1.4) * Math.min(1, Math.max(0, 0.9 - u) / 0.25) ** 0.8 : 0.5 * Math.min(1, 0.45 + u * 0.9) * Math.min(1, (1 - u) / 0.12) ** 0.6;
     ctx.lineTo(u * w, h * (1 - thick));
   }
   ctx.lineTo(w, h);

@@ -5,9 +5,9 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
-import { REST_JAW, poseFigure, seatFigure, swingFigure, type Pose } from "./view/character";
+import { REST_JAW, SLEEP_LIE, poseFigure, seatFigure, swingFigure, type Pose } from "./view/character";
 import { buildFigure, lastBuild } from "./view/figure/build";
-import { HOUSE_FACE, loadHumanAsset } from "./view/figure/human";
+import { FACE_SMOOTH, HOUSE_FACE, MOVE_UNITS, loadHumanAsset, type HumanMove } from "./view/figure/human";
 import { HOUSE_STYLE } from "./view/figure/person";
 
 const query = new URLSearchParams(window.location.search);
@@ -61,8 +61,8 @@ const hairPick = query.get("hair");
 // Each look has its own face (the face sliders), so no two faces in the studio are alike.
 const looks: Appearance[] = [
   makeAppearance({ eye: "#5d7a3c", hair: "long", hairColor: "#b5522a", topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#e8e4dc", belt: "pink", necklace: "pendant", freckles: 0.8, eyeSize: 0.75, noseSize: 0.3, lips: 0.55, jaw: 0.3, chin: 0.4, cheeks: 0.55, eyeTilt: 0.6, browArch: 0.7, lipColor: "#d98a7e", lipTint: 0.5, eyeSpacing: 0.55, noseWidth: 0.4, mouthWidth: 0.5 }),
-  makeAppearance({ eye: "#4f7fae", hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3, lips: 0.35, mouthWidth: 0.3, earrings: "hoops", print: "heart", topAccent: "#c9416b", eyeSize: 0.6, eyeSpacing: 0.35, noseSize: 0.2, noseWidth: 0.3, jaw: 0.25, cheeks: 0.7, headSize: 0.4, eyeTilt: 0.8, browArch: 0.35, lipColor: "#c9425a", lipTint: 0.75, chin: 0.55 }),
-  makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0", necklace: "pearls", earrings: "studs", eyeSize: 0.5, lips: 0.85, noseSize: 0.5, noseWidth: 0.6, cheeks: 0.3, chin: 0.2, jaw: 0.7, browArch: 0.85, smile: 0.7, mouthWidth: 0.7, eyeTilt: 0.35, lipColor: "#e06a8c", lipTint: 0.6 }),
+  makeAppearance({ eye: "#4f7fae", hair: "bob", hairColor: "#17120f", skin: "#f6d7c3", topStyle: "sweater", top: "#f2a7c0", bottomStyle: "mini", bottom: "#e86a9a", shoeStyle: "heels", shoes: "#c9416b", weight: 0.3, lips: 0.4, mouthWidth: 0.45, earrings: "hoops", print: "heart", topAccent: "#c9416b", eyeSize: 0.5, eyeSpacing: 0.35, noseSize: 0.2, noseWidth: 0.3, jaw: 0.42, cheeks: 0.7, headSize: 0.4, eyeTilt: 0.65, browArch: 0.35, lipColor: "#c9425a", lipTint: 0.75, chin: 0.4 }),
+  makeAppearance({ weight: 0.8, skin: "#f6d7c3", chest: 0.8, hips: 0.8, hair: "long", hairColor: "#efe0b4", topStyle: "cardigan", top: "#f2a7c0", topAccent: "#f4f1ec", bottomStyle: "mini", bottom: "#1f1d22", shoeStyle: "heels", shoes: "#f2a7c0", necklace: "pearls", earrings: "studs", eyeSize: 0.5, lips: 0.72, noseSize: 0.5, noseWidth: 0.6, cheeks: 0.3, chin: 0.2, jaw: 0.7, browArch: 0.85, smile: 0.7, mouthWidth: 0.7, eyeTilt: 0.35, lipColor: "#c4677a", lipTint: 0.55 }),
   makeAppearance({ eye: "#4a2c17", skin: "#6f432b", weight: 0.3, hair: "curls", hairColor: "#17120f", topStyle: "sweater", top: "#e86a9a", bottomStyle: "skirt", bottom: "#b0623a", shoeStyle: "flats", shoes: "#1f1d22", necklace: "chain", earrings: "hoops", eyeSize: 0.55, noseWidth: 0.85, noseSize: 0.55, lips: 0.95, mouthWidth: 0.75, jaw: 0.55, cheeks: 0.8, eyeSpacing: 0.7, eyeTilt: 0.45, browArch: 0.25, lipColor: "#8a3d52", lipTint: 0.45, chin: 0.5 }),
   makeAppearance({ frame: "masculine", skin: "#cf9468", hair: "crop", topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", bottomStyle: "trousers", bottom: "#3a3a40", shoeStyle: "sneakers", shoes: "#c8202c", belt: "brown", lipTint: 0.05, liner: 0.05, blush: 0.05, jaw: 0.7, chin: 0.75, noseSize: 0.6, noseWidth: 0.45, browWeight: 0.75, eyeSize: 0.35, lips: 0.4, cheeks: 0.2, eyeTilt: 0.35, browArch: 0.3 }),
   makeAppearance({ frame: "masculine", skin: "#94603c", hair: "sidepart", hairColor: "#17120f", topStyle: "hoodie", top: "#3f8a5c", bottomStyle: "shorts", bottom: "#8a7a66", shoeStyle: "boots", shoes: "#5a3a22", weight: 0.7, muscle: 0.7, jaw: 0.45, noseWidth: 0.9, noseSize: 0.3, lips: 0.85, eyeSize: 0.65, chin: 0.25, cheeks: 0.75, mouthWidth: 0.8, browArch: 0.65, eyeTilt: 0.7, browWeight: 0.45, headSize: 0.45 }),
@@ -98,6 +98,18 @@ for (const pair of (query.get("house") ?? "").split(",").filter(Boolean)) {
   if (Number(value)) HOUSE_FACE[frame][name] = Number(value);
   else delete HOUSE_FACE[frame][name];
 }
+if (query.has("smooth")) FACE_SMOOTH.rounds = Number(query.get("smooth"));
+if (query.has("nsmooth")) FACE_SMOOTH.normals = Number(query.get("nsmooth"));
+if (query.has("fsmooth")) FACE_SMOOTH.feminine = Number(query.get("fsmooth"));
+if (query.has("lowlid")) FACE_SMOOTH.lowLid = query.get("lowlid")!.split(":").map(Number) as [number, number];
+// ?units=smile:expr-smile*0.7+mouth-angles-up*0.5 sets what a face move is made of.
+for (const pair of (query.get("units") ?? "").split(",").filter(Boolean)) {
+  const [move, recipe] = pair.split(":") as [HumanMove, string];
+  MOVE_UNITS[move] = recipe.split("+").map((part) => {
+    const [name, k] = part.split("*");
+    return [name, Number(k ?? 1)] as [string, number];
+  });
+}
 for (const pair of (query.get("style") ?? "").split(",").filter(Boolean)) {
   const [key, value] = pair.split(":");
   (HOUSE_STYLE as Record<string, number>)[key] = Number(value);
@@ -119,17 +131,23 @@ chosen.forEach((look, i) => {
   const pose = (query.get("pose") ?? "idle") as Pose | "rest";
   if (pose !== "rest" && pose !== "idle") poseFigure(figure, pose, i * 2.3 + Number(query.get("phase") ?? 0), pose === "walk" ? 0.8 : 0, 0);
   if (pose === "sit") seatFigure(figure, 0.46);
+  // Sleep is drawn lying on the back, as the game lays the person down on a bed (here 0.45 m up).
+  if (pose === "sleep") {
+    figure.group.rotation.x = SLEEP_LIE;
+    figure.group.position.y = 0.45;
+  }
   if (pose === "idle") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
   // Turn hems with the legs under them, as the game does every frame.
   figure.settle();
   const expr = (query.get("expr") ?? "rest").split(",");
-  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 0.75 : REST_JAW);
+  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 0.2 : REST_JAW);
   figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
   figure.express("frown", expr.includes("frown") ? 1 : 0);
   figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
   figure.express("browDown", expr.includes("angry") ? 1 : 0);
-  // (An open "oh" rounds the lips only as far as talking does; a full pucker on an open jaw pinches.)
-  figure.express("pucker", expr.includes("pucker") ? 0.8 : expr.includes("oh") ? 0.45 : 0);
+  // (An "oh" is mostly rounded lips over a jaw only a third open: the jaw unit, opened far, everts
+  // the lips into a ring and bares both rows of teeth.)
+  figure.express("pucker", expr.includes("pucker") ? 0.8 : expr.includes("oh") ? 1 : 0);
   // ?blink shuts the lids, as a blink does at its middle.
   if (query.has("blink")) figure.blink(Number(query.get("blink") || 1));
   // ?hide=body,hair,... hides meshes by name (face = the head's skin); ?debug=normals|flat shows
@@ -174,6 +192,10 @@ if (shot === "face") {
   const zoom = Number(query.get("zoom") ?? 1) || 1;
   camera.position.set(0.5 / zoom, 0.08 + 0.34 / zoom, 1.25 / zoom);
   camera.lookAt(0, 0.08, 0);
+} else if (shot === "above") {
+  // ?shot=above: from above and a little to the foot end, for the lying sleeper.
+  camera.position.set(0.9, 2.6, 1.3);
+  camera.lookAt(0, 0.45, -0.75);
 } else if (shot === "bust") {
   camera.position.set(0.35, 1.5, 1.9);
   camera.lookAt(0, 1.4, 0);

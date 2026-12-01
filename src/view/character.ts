@@ -5,6 +5,7 @@ import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
 import { BONE, HIP_REST_DROP } from "./figure/body";
 import { FACE_MOVES, buildFigure, lastBuild, type FaceMove, type Figure } from "./figure/build";
+import type { HandShape } from "./figure/human";
 
 /**
  * A person on screen. The figure is built from the agent's appearance when
@@ -49,6 +50,13 @@ export const REST_JAW = -0.1;
  * hands clear the hips and the clothes over them.
  */
 const ARM_DOWN = 0.4;
+/** The hanging upper arm's angle out from straight down, and the forearm's further turn out at the elbow. */
+const ARM_HANG = 0.05;
+const CARRY = 0.13;
+/** Standing ankles sit this many hip-joint half-widths from the centre line. */
+const STANCE = 1.08;
+/** Seated, the knees are this many hip joints' widths apart. */
+const SIT_KNEES = 1.2;
 
 export function surfaceY(x: number, z: number): number {
   if (insideClosedHouse(x, z)) return 0.34;
@@ -272,6 +280,16 @@ export function seatFigure(figure: Figure, seat: number): void {
 export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work";
 
 /**
+ * Asleep, the person lies on the back: the wrapper is turned this far about its x axis (a
+ * little short of flat, the head raised on a pillow), and its origin raised by SLEEP_RISE
+ * over the bed so the back, about 13 cm behind it, rests on the mattress.
+ */
+export const SLEEP_LIE = -Math.PI / 2 + 0.06;
+const SLEEP_RISE = 0.56;
+/** Asleep, the crown of the head is this far inside the bed's head end (on the pillow). */
+const SLEEP_HEAD = 0.2;
+
+/**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
  * is 0 standing still and about 1 at a brisk walk.
  */
@@ -289,7 +307,11 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   const footL = bone("footL"), footR = bone("footR");
   const spine = bone("spine"), chest = bone("chest"), neck = bone("neck"), head = bone("head");
   const handL = bone("handL"), handR = bone("handR");
+  // (The standing pose turns a free leg out last; every other pose reads the legs' turns in the usual order.)
+  legL.rotation.order = legR.rotation.order = "XYZ";
   const joints = figure.plan.joints;
+  // The hands' shapes: relaxed unless the pose opens, lays flat or closes a hand.
+  let shapeL: HandShape = "relaxed", shapeR: HandShape = "relaxed";
   /**
    * Bend a forearm forward at the elbow by `bend` (negative is up in front), swing it in
    * across the body by `inward`, and turn it about its own length by `turn` first: positive
@@ -303,12 +325,28 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     fore.quaternion.setFromEuler(_euler).multiply(_twist);
   };
 
-  armL.rotation.z = -ARM_DOWN;
-  armR.rotation.z = ARM_DOWN;
-  foreL.rotation.x = -0.16;
-  foreR.rotation.x = -0.16;
-  handL.rotation.x = -0.06;
-  handR.rotation.x = -0.06;
+  // Arms hang: the upper arm nearly straight down by the waist, the elbow a little bent and the
+  // forearm angled out (the carrying angle) so the hand clears the hip, the fingers toward the thigh.
+  // (A masculine frame's narrower hips need less clearance: its arms hang closer in.)
+  const fem = figure.plan.marks.feminine;
+  const hang = figure.plan.marks.armAngle - (fem ? ARM_HANG : ARM_HANG * 0.4);
+  const carry = fem ? CARRY : CARRY * 0.45;
+  armL.rotation.z = -hang;
+  armR.rotation.z = hang;
+  foreL.rotation.set(-0.2, 0, carry);
+  foreR.rotation.set(-0.2, 0, -carry);
+  handL.rotation.set(-0.08, 0, -0.06);
+  handR.rotation.set(-0.08, 0, 0.06);
+  // Feet under the hips: the MakeHuman rest stands with the ankles well apart, so the legs come in
+  // until the ankles are about a hip joint's width apart, and the feet turn back to stand flat.
+  const stance = Math.max(0, Math.atan2(joints[BONE.footL][0] - joints[BONE.legL][0] * STANCE, joints[BONE.legL][1] - joints[BONE.footL][1]));
+  const legsIn = (l: number, r: number) => {
+    legL.rotation.z = -stance + l;
+    legR.rotation.z = stance + r;
+    footL.rotation.z = stance - l - hips.rotation.z;
+    footR.rotation.z = -stance - r - hips.rotation.z;
+  };
+  legsIn(0, 0);
   const breath = Math.sin(phase * 0.55);
   chest.rotation.x = breath * 0.012;
 
@@ -332,11 +370,26 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     chest.rotation.y = -swing * 0.08;
     spine.rotation.x = 0.035;
     hips.position.y = rest[1] - 0.012 + Math.abs(Math.cos(phase)) * 0.022;
+    legsIn(0, 0);
   } else if (pose === "sit") {
     legL.rotation.x = -1.5;
     legR.rotation.x = -1.5;
-    legL.rotation.z = 0.05;
-    legR.rotation.z = -0.05;
+    // The knees together, as people sit: the thighs turned in from MakeHuman's wide rest until the
+    // knees are about 1.2 hip joints' width apart, and the feet rolled back to stand flat.
+    const hipX = joints[BONE.legL][0];
+    const kx = joints[BONE.shinL][0] - hipX, ky = joints[BONE.legL][1] - joints[BONE.shinL][1];
+    const knees = Math.atan2(kx, ky) - Math.asin(Math.min(0.5, (hipX * SIT_KNEES - hipX) / Math.hypot(kx, ky)));
+    legL.rotation.z = -knees;
+    legR.rotation.z = knees;
+    // The shins keep MakeHuman's outward lean through the fold: tilt them in (about the thigh's
+    // own length, after the knee bends) so the feet stand a little inside the knees.
+    const ax = joints[BONE.footL][0] - joints[BONE.shinL][0], ay = joints[BONE.shinL][1] - joints[BONE.footL][1];
+    const shins = Math.atan2(ax, ay) + 0.04;
+    shinL.rotation.order = shinR.rotation.order = "YXZ";
+    shinL.rotation.y = shins;
+    shinR.rotation.y = -shins;
+    footL.rotation.z = 0;
+    footR.rotation.z = 0;
     shinL.rotation.x = 1.46;
     shinR.rotation.x = 1.46;
     // The hands rest on the thighs, palms down, the elbows by the sides.
@@ -348,21 +401,47 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     forearm(foreR, -1, -0.9, 0.1, 1.1);
     handL.rotation.x = 0.12;
     handR.rotation.x = 0.12;
+    shapeL = shapeR = "flat";
     spine.rotation.x = 0.05;
     head.rotation.y = Math.sin(phase * 0.4) * 0.1;
   } else if (pose === "sleep") {
-    legL.rotation.x = -0.3;
-    legR.rotation.x = -0.14;
-    shinL.rotation.x = 0.5;
-    shinR.rotation.x = 0.24;
-    armL.rotation.x = -0.2;
-    armR.rotation.x = -0.35;
-    head.rotation.z = 0.2;
+    // On the back: one knee drawn well up and fallen a little out, the other leg long with the
+    // foot turned out; one hand flat on the belly, the other arm loose on the mattress, palm
+    // down; the head turned to one side on the pillow.
+    // (In a skirt both legs lie nearly long: the skirt lies on the legs, from one thigh across to the
+    // other, and even a knee eased up a little tore it open over that thigh.)
+    const skirted = figure.swing.cloth !== null;
+    legL.rotation.x = skirted ? -0.06 : -0.62;
+    legL.rotation.y = 0.22;
+    legR.rotation.x = -0.08;
+    legR.rotation.y = -0.3;
+    shinL.rotation.x = skirted ? 0.12 : 1.15;
+    shinR.rotation.x = 0.12;
+    footL.rotation.x = skirted ? 0.3 : -0.35;
+    footR.rotation.x = 0.4;
+    footR.rotation.z = -stance;
+    legR.rotation.z = stance + (skirted ? 0 : 0.08);
+    legL.rotation.z = -stance + (skirted ? 0 : 0.12);
+    if (skirted) legL.rotation.y = legR.rotation.y = 0.04;
+    {
+      const m = figure.plan.marks;
+      // (The wrist just off the belly's front, the hand laid across it toward the other side.)
+      const wrist = new THREE.Vector3(0.07, m.waistY + 0.02, m.chestFront - 0.005);
+      placeArm(figure, 1, armL, foreL, handL, wrist, _v[3].set(1, -0.2, -0.5), _v[0].set(-0.9, -0.25, 0.05), _v[1].set(0, 0, -1));
+      shapeL = "flat";
+    }
+    // (The loose arm lies along the side, not flung out.)
+    armR.rotation.z = 0.3;
+    armR.rotation.x = 0.05;
+    forearm(foreR, -1, -0.15, -0.05, 0.9);
+    shapeR = "relaxed";
+    head.rotation.y = 0.4;
+    head.rotation.x = 0.1;
+    neck.rotation.x = 0.06;
   } else if (pose === "talk") {
     const beat = Math.sin(phase * 0.7);
-    legL.rotation.z = 0.03;
-    legR.rotation.z = -0.03;
     hips.rotation.z = 0.03;
+    legsIn(0.01, -0.01);
     spine.rotation.z = -0.03;
     armL.rotation.x = -0.06;
     forearm(foreL, 1, -0.35, 0.1, 0.3);
@@ -373,7 +452,8 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
       const S = joints[BONE.armR];
       const m = figure.plan.marks;
       const wrist = new THREE.Vector3(Math.abs(S[0]) + 0.1, m.waistY - 0.03 + beat * 0.03, S[2] + 0.22 + beat * 0.02);
-      placeArm(figure, -1, armR, foreR, handR, wrist, _v[3].set(0.55, -0.55, -0.6), _v[0].set(0.45, 0.05, 0.9), _v[1].set(-0.25, 0.95, 0.1));
+      placeArm(figure, -1, armR, foreR, handR, wrist, _v[3].set(0.55, -0.55, -0.6), _v[0].set(0.75, -0.2, 0.62), _v[1].set(-0.2, 0.9, 0.35));
+      shapeR = "open";
     }
     head.rotation.y = Math.sin(phase * 0.45) * 0.18;
     head.rotation.x = Math.sin(phase * 0.9) * 0.04;
@@ -381,34 +461,56 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     const tap = Math.sin(phase * 1.5);
     // Busy at a counter: leaning in a little, looking down at the hands, which work just in
     // front of the belly at its own height, the elbows bent near square and kept by the sides.
-    spine.rotation.x = 0.07;
-    chest.rotation.x = 0.04;
-    neck.rotation.x = 0.12;
+    // (The lean is taken at the hips, the legs kept upright under them, rather than as a hunch of the shoulders.)
+    hips.rotation.x = 0.07;
+    legL.rotation.x = legR.rotation.x = -0.07;
+    spine.rotation.x = 0.03;
+    chest.rotation.x = 0.01;
+    neck.rotation.x = 0.1;
     head.rotation.x = 0.16;
     const S = joints[BONE.armL], E = joints[BONE.foreL], W = joints[BONE.handL];
     const upper = Math.hypot(E[0] - S[0], E[1] - S[1], E[2] - S[2]), lower = Math.hypot(W[0] - E[0], W[1] - E[1], W[2] - E[2]);
-    // The elbow under the shoulder, the forearm forward and sloping down, the hands at the belt.
-    const y = S[1] - upper - 0.075;
-    const z = S[2] + 0.04 + lower * 0.7;
+    // The elbow a little in front of the shoulder, the forearm forward and level: the hands out over
+    // a counter at about the height of the belt.
+    const y = S[1] - upper - 0.05;
+    const z = S[2] + 0.1 + lower * 0.72;
     const fingers = _v[0].set(-0.3, 0.1, 0.95), palm = _v[1].set(-0.75, -0.62, 0.05);
     placeArm(figure, 1, armL, foreL, handL, _v[2].set(0.155, y, z), _v[3].set(0.35, -0.5, -0.8), fingers, palm);
     placeArm(figure, -1, armR, foreR, handR, new THREE.Vector3(0.145, y + 0.01 + tap * 0.012, z + 0.01), _v[3].set(0.35, -0.5, -0.8), fingers, palm);
+    shapeL = shapeR = "grip";
   } else {
-    // Standing: weight on one leg, a slow sway, the head a little off level.
+    // Standing in contrapposto: the weight on one leg, its hip high and over the foot; the other
+    // knee eased forward and its foot turned out; the chest tipped back the other way, the head
+    // a little off level, and a slow sway through it all.
     const sway = Math.sin(phase * 0.5);
-    hips.rotation.z = 0.05 + sway * 0.008;
-    hips.position.x = rest[0] + 0.016;
-    spine.rotation.z = -0.045 - sway * 0.006;
-    chest.rotation.z = -0.02;
-    legL.rotation.z = -0.045;
-    legR.rotation.z = -0.07;
-    legR.rotation.x = -0.14;
-    shinR.rotation.x = 0.26;
-    footR.rotation.x = -0.1;
+    /** Which leg bears the weight: 1 the left, -1 the right. */
+    const w = manner === 3 ? -1 : 1;
+    const roll = 0.085 + sway * 0.008;
+    const hipHalf = Math.abs(joints[BONE.legL][0]);
+    hips.rotation.z = w * roll;
+    hips.position.x = rest[0] + w * 0.028;
+    // (The standing hip rises with the roll: the body drops by as much so that foot stays down.)
+    hips.position.y = rest[1] - hipHalf * Math.sin(roll);
+    spine.rotation.z = -w * (0.06 + sway * 0.006);
+    chest.rotation.z = -w * 0.045;
+    const [free, bearing] = w > 0 ? [{ leg: legR, shin: shinR, foot: footR }, { leg: legL, shin: shinL, foot: footL }] : [{ leg: legL, shin: shinL, foot: footL }, { leg: legR, shin: shinR, foot: footR }];
+    // (The bearing leg comes back to straight under its hip; the free foot stands a little out.)
+    if (w > 0) legsIn(-roll - 0.008, -roll - 0.035);
+    else legsIn(roll + 0.035, roll + 0.008);
+    free.leg.rotation.x = -0.2;
+    free.shin.rotation.x = 0.4;
+    // (Foot flat, the toes a little more down than the heel: the weight is off it.)
+    free.foot.rotation.x = -0.17;
+    free.leg.rotation.order = "XZY";
+    free.leg.rotation.y = -w * 0.16;
+    bearing.leg.rotation.y = w * 0.04;
+    // The arms hang loose; the one on the high hip's side swings out a little to clear it.
     armL.rotation.x = 0.03 + sway * 0.012;
     armR.rotation.x = 0.02 - sway * 0.012;
+    if (w > 0) armL.rotation.z += 0.05;
+    else armR.rotation.z -= 0.05;
     head.rotation.y = Math.sin(phase * 0.37) * 0.1;
-    head.rotation.z = 0.04;
+    head.rotation.z = w * 0.06;
     neck.rotation.x = -0.02;
     if (manner === 1) {
       // A hand on the hip: the palm on the side of the hip over the cloth, the fingers
@@ -417,6 +519,7 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
       const y = m.waistY - HIP_REST_DROP;
       const side = (m.hipReach ?? m.waistHalf + (m.hipHalf - m.waistHalf) * 0.45 + 0.012) + 0.002;
       handOnHip(figure, armL, foreL, handL, [side, y, -0.005]);
+      shapeL = "flat";
       head.rotation.z = -0.07;
       head.rotation.y += 0.12;
     } else if (manner === 2) {
@@ -426,25 +529,17 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
       foreR.rotation.x = -1.45;
       handR.rotation.x = -0.3;
       handR.rotation.y = -0.6;
+      shapeR = "open";
       head.rotation.z = -0.09;
       chest.rotation.y = -0.08;
     } else if (manner === 3) {
-      // Weight on the other leg, hands loose, head tipped.
-      hips.rotation.z = -0.05;
-      hips.position.x = rest[0] - 0.016;
-      spine.rotation.z = 0.045;
-      legR.rotation.x = 0;
-      legR.rotation.z = 0.045;
-      shinR.rotation.x = 0.04;
-      footR.rotation.x = 0;
-      legL.rotation.z = 0.07;
-      legL.rotation.x = -0.14;
-      shinL.rotation.x = 0.26;
+      // Weight on the other leg (set above), one forearm a little lifted, head tipped.
       foreR.rotation.x = -0.35;
-      head.rotation.z = 0.1;
+      head.rotation.z = -0.1;
       head.rotation.y -= 0.12;
     }
   }
+  figure.hands(shapeL, shapeR);
 }
 
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
@@ -465,6 +560,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   let z = agent.z;
   let y = surfaceY(agent.x, agent.z);
   let lie = 0;
+  let headYaw: number | null = null;
   const bedSit = Boolean(sitting && using?.kind === "bed");
   if (bedSit && using) {
     const footX = using.useX - using.x;
@@ -473,17 +569,32 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     x = using.x + (footX / footLen) * 0.5;
     z = using.z + (footZ / footLen) * 0.5;
     y = surfaceY(using.x, using.z);
-  } else if ((sleeping || sitting) && using) {
-    const blend = sleeping ? 0.82 : 0.4;
+  } else if (sleeping && using) {
+    // Laid along the bed, the head toward the end away from where the sleeper got in (the pillow),
+    // the feet a little inside the foot end.
+    const along = using.block && using.block.sx > using.block.sz ? [Math.cos(using.yaw), -Math.sin(using.yaw)] : [Math.sin(using.yaw), Math.cos(using.yaw)];
+    const sign = along[0] * (using.x - agent.x) + along[1] * (using.z - agent.z) >= 0 ? 1 : -1;
+    const half = using.block ? Math.max(using.block.sx, using.block.sz) / 2 : 0.92;
+    const dx = along[0] * sign, dz = along[1] * sign;
+    // (The crown a little inside the head end, on the pillow; the feet wherever the person's height puts them.)
+    const tall = rig.figure.plan.max[1] * rig.figure.plan.marks.scale * rig.wrapper.scale.x;
+    const feet = half - SLEEP_HEAD - tall;
+    x = using.x + dx * feet;
+    z = using.z + dz * feet;
+    y = surfaceY(using.x, using.z) + SLEEP_RISE;
+    lie = SLEEP_LIE;
+    // (Lying, the body's up runs along the wrapper's -z: turned so it points at the pillow.)
+    headYaw = Math.atan2(-dx, -dz);
+  } else if (sitting && using) {
+    const blend = 0.4;
     x = agent.x + (using.x - agent.x) * blend;
     z = agent.z + (using.z - agent.z) * blend;
-    y = surfaceY(using.x, using.z) + (sleeping ? 0.5 : 0);
-    if (sleeping) lie = -1.2;
+    y = surfaceY(using.x, using.z);
   }
   rig.visualY += (y - rig.visualY) * Math.min(1, dt * 8);
   rig.wrapper.position.set(x, rig.visualY, z);
   rig.wrapper.rotation.order = "YXZ";
-  rig.wrapper.rotation.y = agent.yaw;
+  rig.wrapper.rotation.y = headYaw ?? agent.yaw;
   rig.wrapper.rotation.x = lie;
 
   const figure = rig.figure;
@@ -504,7 +615,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       rig.blinkHold = 0.11;
     }
   }
-  swingFigure(figure, rig.wrapper, agent.yaw, dt);
+  swingFigure(figure, rig.wrapper, headYaw ?? agent.yaw, dt);
 
   // Eyes: glance about in small jumps, and hold a partner's gaze while talking.
   rig.glanceAt -= dt;
