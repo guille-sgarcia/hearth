@@ -1,5 +1,12 @@
 import { heightStepBlocked, liveBlocked, omittedStructure } from "../building/occupy.ts";
-import { BOUNDS, CELL, LAMPS, pointBlocked, pointBlockedExcept, PROP_TEMPLATES, TREES, WALLS } from "./layout";
+import { BOUNDS, CELL, circleBlocked, LAMPS, pointBlocked, pointBlockedExcept, PROP_TEMPLATES, TREES, WALLS } from "./layout";
+
+/**
+ * Standing reach of the figure, from the root to the chest and the arms.
+ * Wide enough that the body stops on the room side of the plaster,
+ * narrow enough to pass Ash House doorways.
+ */
+export const BODY_RADIUS = 0.42;
 
 const COLS = Math.round((BOUNDS.maxX - BOUNDS.minX) / CELL);
 const ROWS = Math.round((BOUNDS.maxZ - BOUNDS.minZ) / CELL);
@@ -184,18 +191,8 @@ export function findPath(x0: number, z0: number, x1: number, z1: number, story =
   return points;
 }
 
-export function bodyBlocked(x: number, z: number, radius = 0.2, story = 0): boolean {
-  const samples: [number, number][] = [
-    [x, z],
-    [x + radius, z],
-    [x - radius, z],
-    [x, z + radius],
-    [x, z - radius],
-  ];
-  const omit = omittedStructure();
-  for (const [sx, sz] of samples) {
-    if (story === 0 && (omit ? pointBlockedExcept(sx, sz, omit) : pointBlocked(sx, sz))) return true;
-    if (liveBlocked({ x: sx, z: sz }, story)) return true;
-  }
-  return false;
+export function bodyBlocked(x: number, z: number, radius = BODY_RADIUS, story = 0): boolean {
+  if (liveBlocked({ x, z }, story, radius)) return true;
+  if (story !== 0) return false;
+  return circleBlocked(x, z, radius, omittedStructure());
 }

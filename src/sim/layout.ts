@@ -669,6 +669,36 @@ export function pointBlocked(x: number, z: number): boolean {
   return pointBlockedExcept(x, z, null);
 }
 
+function circleHits(x: number, z: number, radius: number, cx: number, cz: number, sx: number, sz: number): boolean {
+  const dx = Math.max(Math.abs(x - cx) - sx / 2, 0);
+  const dz = Math.max(Math.abs(z - cz) - sz / 2, 0);
+  return dx * dx + dz * dz <= radius * radius;
+}
+
+/**
+ * The figure's body overlaps a baked obstacle. Door gaps stay open:
+ * a circle at the middle of an Ash doorway does not reach the jambs.
+ */
+export function circleBlocked(x: number, z: number, radius: number, structureId: string | null = null): boolean {
+  if (radius <= 0) return pointBlockedExcept(x, z, structureId);
+  if (x < BOUNDS.minX || x >= BOUNDS.maxX || z < BOUNDS.minZ || z >= BOUNDS.maxZ) return true;
+  for (const w of WALLS) {
+    if (structureId && w.structureId === structureId) continue;
+    if (circleHits(x, z, radius, w.x, w.z, w.sx, w.sz)) return true;
+  }
+  for (const p of PROP_TEMPLATES) {
+    if (!p.block) continue;
+    if (circleHits(x, z, radius, p.x, p.z, p.block.sx, p.block.sz)) return true;
+  }
+  for (const tree of TREES) {
+    if (Math.hypot(x - tree.x, z - tree.z) < 0.32 + radius) return true;
+  }
+  for (const lamp of LAMPS) {
+    if (Math.hypot(x - lamp.x, z - lamp.z) < 0.18 + radius) return true;
+  }
+  return false;
+}
+
 /** Skip one structure's baked walls. The edited shell supplies those instead. */
 export function pointBlockedExcept(x: number, z: number, structureId: string | null): boolean {
   if (x < BOUNDS.minX || x >= BOUNDS.maxX || z < BOUNDS.minZ || z >= BOUNDS.maxZ) return true;
