@@ -243,12 +243,12 @@ def build_inkwell():
     tube(
         root,
         "shaft",
-        ((0.02, -0.01, 0.02), (0.045, 0.01, 0.045), (0.075, 0.02, 0.09), (0.09, 0.018, 0.13)),
+        ((0.018, -0.008, 0.008), (0.04, 0.004, 0.02), (0.062, 0.012, 0.05), (0.082, 0.01, 0.09)),
         0.0022,
         mat=cloth("#f3efe4"),
         segments=6,
     )
-    sphere(root, "vane", 0.02, loc=(0.078, 0.02, 0.105), mat=cloth("#f7f3ea"), scale=(0.45, 0.12, 1.6), segments=12, rings=8, rot=(0.4, 0.2, 0.6))
+    sphere(root, "vane", 0.02, loc=(0.068, 0.01, 0.062), mat=cloth("#f7f3ea"), scale=(0.45, 0.12, 1.6), segments=12, rings=8, rot=(0.4, 0.2, 0.6))
     return finish_prop(root)
 
 

@@ -148,8 +148,9 @@ def build_office_chair():
             ny = vert.co.y / 0.23
             vert.co.z -= 0.012 * max(0.0, 1.0 - (nx * nx + ny * ny))
     shell(root, "back", 0.42, 0.40, 0.028, 0.055, mat=seat_leather, loc=(0, 0.16, 0.70), rot=(-0.12, 0, 0), nx=14, nz=10)
+    # Posts run from inside the cushion up into the back shell.
     for x in (-0.09, 0.09):
-        cylinder(root, "back_post", 0.008, 0.16, loc=(x, 0.12, 0.52), mat=brass(), segments=10, rot=(-0.18, 0, 0))
+        beam(root, "back_post", (x, 0.02, 0.37), (x, 0.18, 0.66), 0.012, 0.012, mat=brass(), bevel=0.001)
     for x in (-0.24, 0.24):
         beam(root, "arm_post", (x, -0.02, 0.42), (x, -0.02, 0.62), 0.018, 0.03, mat=walnut, bevel=0.002)
         pad = box(root, "arm_pad", (0.06, 0.24, 0.02), loc=(x, -0.02, 0.64), mat=seat_leather, bevel=0.006, segments=2)
@@ -162,8 +163,11 @@ def build_bookshelf():
     oak = wood("oak")
     width, depth, height = 0.92, 0.32, 1.82
     box(root, "plinth", (width + 0.04, depth + 0.04, 0.07), loc=(0, 0, 0.035), mat=walnut, bevel=0.004, segments=2)
-    box(root, "side_l", (0.024, depth, height - 0.1), loc=(-width * 0.5 + 0.012, 0, 0.96), mat=walnut, bevel=0.002)
-    box(root, "side_r", (0.024, depth, height - 0.1), loc=(width * 0.5 - 0.012, 0, 0.96), mat=walnut, bevel=0.002)
+    # Sides continue down into the plinth instead of stopping above it.
+    side_h = height - 0.04
+    side_z = (height + 0.04) / 2
+    box(root, "side_l", (0.024, depth, side_h), loc=(-width * 0.5 + 0.012, 0, side_z), mat=walnut, bevel=0.002)
+    box(root, "side_r", (0.024, depth, side_h), loc=(width * 0.5 - 0.012, 0, side_z), mat=walnut, bevel=0.002)
     box(root, "stile", (0.02, depth - 0.02, height - 0.16), loc=(0, 0, 0.96), mat=walnut, bevel=0.0015)
     box(root, "back", (width - 0.04, 0.01, height - 0.16), loc=(0, depth * 0.5 - 0.012, 0.96), mat=cloth("#f3e6d4"), bevel=0.0)
     # crown
