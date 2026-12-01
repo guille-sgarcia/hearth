@@ -162,6 +162,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
+  await placeLeaningBicycle(scene);
 
   const solids: THREE.Object3D[] = [];
   const walls: THREE.Object3D[] = [];
@@ -248,6 +249,30 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const kit = await loadKit();
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+}
+
+/**
+ * Parked against Ash House's west wall. The mesh is upright with both tires
+ * on y = 0; rolling it around its length keeps those two points on the ground
+ * while the frame leans into the wall.
+ */
+async function placeLeaningBicycle(scene: THREE.Scene): Promise<void> {
+  const response = await fetch("/src/building/assets/bicycle.glb");
+  if (!response.ok) return;
+  const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+  const bike = parsed.scene;
+  bike.name = "bicycle";
+  const lean = new THREE.Group();
+  lean.rotation.x = 0.58;
+  lean.add(bike);
+  const stand = new THREE.Group();
+  stand.name = "yard-bicycle";
+  // Length runs north–south on the west lawn. Local +Z leans east, into the wall.
+  // Both tire bottoms are on the mesh origin, so a roll about X leaves them on the ground.
+  stand.rotation.y = Math.PI / 2;
+  stand.position.set(3.22, 0, 5.55);
+  stand.add(lean);
+  scene.add(stand);
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
