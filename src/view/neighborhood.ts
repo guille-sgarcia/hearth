@@ -64,9 +64,9 @@ async function loadModel(url: string): Promise<THREE.Group> {
 }
 
 /**
- * Two yard trees and a shrub on the north side of Ash House.
- * The lot runs to z 15.2; the house wall is z 13 and the street ends at z 2.7.
- * Models are authored with their trunks on y = 0, so they are not lifted.
+ * Two yard trees and a shrub on the east lawn of Ash House.
+ * The east wall is x 16. The floor stays inside the walls. The street is z ≤ 2.7.
+ * Trunks stay at y = 0, on the grass.
  */
 async function placeAshYard(scene: THREE.Scene): Promise<void> {
   const [treeFile, shrubFile] = await Promise.all([
@@ -81,9 +81,9 @@ async function placeAshYard(scene: THREE.Scene): Promise<void> {
   const yard = new THREE.Group();
   yard.name = "ash-yard";
   const spots: { source: THREE.Object3D; x: number; z: number; yaw: number; scale: number }[] = [
-    { source: treeGltf.scene, x: 6.4, z: 14.15, yaw: 0.6, scale: 1.08 },
-    { source: treeGltf.scene, x: 13.05, z: 14.2, yaw: 2.4, scale: 0.94 },
-    { source: shrubGltf.scene, x: 9.55, z: 13.7, yaw: 0.3, scale: 1.15 },
+    { source: treeGltf.scene, x: 17.55, z: 8.0, yaw: 0.6, scale: 1.05 },
+    { source: treeGltf.scene, x: 17.7, z: 11.15, yaw: 2.2, scale: 0.98 },
+    { source: shrubGltf.scene, x: 17.25, z: 9.5, yaw: 1.0, scale: 1.15 },
   ];
   for (const spot of spots) {
     const plant = spot.source.clone(true);
