@@ -113,6 +113,22 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 2.2;
     view.lookAt = new THREE.Vector3(14.55, 0.42, 7.15);
   }
+  if (new URLSearchParams(location.search).has("balcony")) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    const balcony = view.scene.getObjectByName("Balcony.ash");
+    if (player && balcony) {
+      const box = new THREE.Box3().setFromObject(balcony);
+      const center = box.getCenter(new THREE.Vector3());
+      player.x = center.x + 16;
+      player.z = 0.4;
+      player.yaw = Math.PI;
+      view.lookAt = new THREE.Vector3(center.x, center.y + 0.15, center.z);
+      view.camera.yaw = Math.PI;
+      view.camera.pitch = 0.16;
+      view.camera.distance = 5.4;
+      view.camera.targetDistance = 5.4;
+    }
+  }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();

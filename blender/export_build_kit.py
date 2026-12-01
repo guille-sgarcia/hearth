@@ -123,9 +123,34 @@ def plant():
     export(obj, "plant.glb")
 
 
+# Deck top is local y = 0 after glTF export (Blender z = 0). The inner edge is
+# local z = 0 and sits in the wall. The rail stands on that deck, 0.92 m tall,
+# and its side posts run back into the wall. Blender is z-up; glTF stores y-up.
+BALCONY_RAIL = 0.92
+
+
+def balcony():
+    bm = bmesh.new()
+    # Outward glTF +z is Blender -y. Narrow enough that the side posts can sit on a pier.
+    box(bm, -0.5, 0.5, -0.62, 0.04, -0.08, 0.0)
+    for x in (-0.28, 0.28):
+        box(bm, x - 0.035, x + 0.035, -0.56, -0.06, -0.16, -0.08)
+    for y0, y1 in ((-0.0, 0.04), (-0.62, -0.58)):
+        for x in (-0.5, 0.5):
+            box(bm, x - 0.04, x + 0.04, y0, y1, 0.0, BALCONY_RAIL)
+    for x in (-0.5, 0.5):
+        box(bm, x - 0.028, x + 0.028, -0.62, 0.04, 0.42, 0.48)
+        box(bm, x - 0.032, x + 0.032, -0.62, 0.04, BALCONY_RAIL - 0.05, BALCONY_RAIL)
+    box(bm, -0.5, 0.5, -0.62, -0.58, 0.42, 0.48)
+    box(bm, -0.5, 0.5, -0.62, -0.58, BALCONY_RAIL - 0.05, BALCONY_RAIL)
+    box(bm, -0.032, 0.032, -0.62, -0.58, 0.0, BALCONY_RAIL)
+    obj = new_object("Balcony", bm, (0.62, 0.42, 0.28))
+    export(obj, "balcony.glb")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for build in (hip, dormer, chimney, foundation, path, rail, plant):
+    for build in (hip, dormer, chimney, foundation, path, rail, plant, balcony):
         reset()
         build()
 
