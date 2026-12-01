@@ -107,10 +107,10 @@ async function bootGame(): Promise<void> {
     view.editing = build.active();
     view.wallCut = "down";
     view.editStory = 0;
-    view.camera.pitch = 0.4;
-    view.camera.yaw = 2.25;
-    view.camera.targetDistance = 3.4;
-    view.lookAt = new THREE.Vector3(8.9, 0.42, 10.85);
+    view.camera.pitch = 0.5;
+    view.camera.yaw = 2.05;
+    view.camera.targetDistance = 3.3;
+    view.lookAt = new THREE.Vector3(8.9, 0.4, 10.7);
   }
 
   let dragging = false;
