@@ -128,7 +128,7 @@ def front_gate():
     for i in range(5):
         x = ((i + 0.5) / 5 - 0.5) * span
         # Bottom stays on the fence ground line. Top is cut to the fence top.
-        box(leaves, x - 0.025, x + 0.025, -0.12, -0.06, -0.28, 0.10)
+        box(leaves, x - 0.025, x + 0.025, -0.12, -0.06, -0.28, 0.22)
     post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
     leaf_obj = new_object("FrontGate.leaves", leaves, (0.373, 0.518, 0.282))
     leaf_obj.parent = post_obj
