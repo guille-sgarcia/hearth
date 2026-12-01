@@ -2970,16 +2970,17 @@ def front_steps(spec: dict, parent, stone, side: str) -> None:
     width = 1.5
     run = 0.32
     nosing = 0.02
+    lap = 0.12
     door = spec["doorX"]
     if side == "s":
         outer = spec["minZ"] - lip
-        edge = spec["minZ"] + inset
+        edge = spec["minZ"] + inset + lap
         low_z = outer - run / 2
         high_z = (edge + (outer - nosing)) / 2
         high_d = edge - (outer - nosing)
     else:
         outer = spec["maxZ"] + lip
-        edge = spec["maxZ"] - inset
+        edge = spec["maxZ"] - inset - lap
         low_z = outer + run / 2
         high_z = (edge + (outer + nosing)) / 2
         high_d = (outer + nosing) - edge

@@ -52,8 +52,9 @@ describe("front steps meet the ground and the floor", () => {
       expect(overlap(flight.ground, flight.floor)).toBe(0);
       expect(overlap(flight.ground, foundationBox(flight.id))).toBe(0);
       expect(overlap(flight.floor, foundationBox(flight.id))).toBe(0);
-      expect(overlap(flight.floor, flight.slab)).toBe(0);
       expect(overlap(flight.ground, flight.slab)).toBe(0);
+      const meetsFloor = flight.floor.maxZ > flight.slab.minZ && flight.floor.minZ < flight.slab.maxZ;
+      expect(meetsFloor).toBe(true);
     }
   });
 
