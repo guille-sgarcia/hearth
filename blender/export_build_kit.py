@@ -132,6 +132,8 @@ BALCONY_RAIL = 0.92
 def balcony():
     bm = bmesh.new()
     # glTF is y-up. Blender z is up and Blender -y is glTF +z (out from the wall).
+    # The shipped balcony.glb adds two rotated bracket beams from these wall plates
+    # to the outer rim. There are no posts down to the ground.
 
     def gbox(x0, x1, y0, y1, z0, z1):
         box(bm, x0, x1, -z1, -z0, y0, y1)
@@ -143,11 +145,8 @@ def balcony():
         z0 = 0.04 + i * (run / 4)
         gbox(-w, w, -0.055, 0.0, z0 + 0.015, z0 + run / 4 - 0.012)
     gbox(-(w + 0.02), w + 0.02, -0.12, 0.015, depth - 0.06, depth)
-    for x in (-0.3, 0.3):
-        gbox(x - 0.04, x + 0.04, -0.14, -0.05, 0.0, depth - 0.05)
-        gbox(x - 0.05, x + 0.05, -0.28, -0.08, -0.06, 0.08)
-    for x in (-0.34, 0.34):
-        gbox(x - 0.045, x + 0.045, -1.72, 0.0, depth - 0.22, depth - 0.12)
+    for x in (-0.28, 0.28):
+        gbox(x - 0.055, x + 0.055, -0.62, -0.05, -0.06, 0.07)
     for x in (-w, w):
         gbox(x - 0.032, x + 0.032, 0.0, BALCONY_RAIL, -0.05, 0.0)
         gbox(x - 0.032, x + 0.032, 0.0, BALCONY_RAIL, depth - 0.07, depth - 0.02)
