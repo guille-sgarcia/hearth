@@ -659,6 +659,20 @@ def main():
             obj.location = (10.35, -11.05, 0.0)
         print("turned", obj.name)
 
+    # Front lawn of Ash House. The same seat and table meshes, feet on the ground.
+    # Blender +Y is glTF -Z, and the chair front opens toward +Y.
+    for name, source, loc, yaw in (
+        ("Table.kit.002", templates["table"], (10.0, -1.35, 0.0), 0.0),
+        ("Seat.kit.002", templates["seat"], (9.3, -1.35, 0.0), -math.pi / 2),
+        ("Seat.kit.003", templates["seat"], (10.7, -1.35, 0.0), math.pi / 2),
+    ):
+        copy = source.copy()
+        copy.data = source.data
+        copy.name = name
+        copy.location = loc
+        copy.rotation_euler = (0.0, 0.0, yaw)
+        bpy.context.scene.collection.objects.link(copy)
+
     for obj in templates.values():
         for child in list(obj.children):
             bpy.data.objects.remove(child, do_unlink=True)
