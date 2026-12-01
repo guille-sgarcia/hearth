@@ -10,7 +10,7 @@ import { localToCity } from "../building/geom.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
-import { insideClosedHouse } from "../sim/layout";
+import { insideClosedHouse, WALLS, type Facing } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
@@ -107,6 +107,88 @@ function restFeet(root: THREE.Object3D, pads: readonly THREE.Box3[]) {
   });
 }
 
+const OUTWARD: Record<Facing, [number, number]> = {
+  n: [0, 1],
+  s: [0, -1],
+  e: [1, 0],
+  w: [-1, 0],
+};
+
+/**
+ * A planted trough on every exterior sill. It sits on the sill rail, between
+ * the jambs, and in front of the glass, with its back a few millimetres into
+ * the siding.
+ */
+function plantWindowBoxes(city: THREE.Object3D): void {
+  const holder = new THREE.Group();
+  holder.name = "window-boxes";
+  const wood = new THREE.MeshStandardMaterial({ color: "#a24b2e", roughness: 0.7 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: "#3d2a1c", roughness: 0.95 });
+  const leaf = new THREE.MeshStandardMaterial({ color: "#2f7a34", roughness: 0.55 });
+  const leafDeep = new THREE.MeshStandardMaterial({ color: "#1f5a32", roughness: 0.6 });
+  const bloom = new THREE.MeshStandardMaterial({ color: "#e24b62", roughness: 0.45 });
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const ball = new THREE.SphereGeometry(0.1, 12, 8);
+  const sill = 0.92;
+  const frame = 0.07;
+  const ledge = sill - 0.015 + frame;
+  const winW = 0.92;
+  const boxW = winW - frame * 1.2;
+  const boxD = 0.2;
+  const boxH = 0.22;
+
+  for (const wall of WALLS) {
+    if (!wall.exterior || !wall.window || wall.surface !== "plaster") continue;
+    const along = wall.sx >= wall.sz;
+    const length = along ? wall.sx : wall.sz;
+    if (length < 2.2) continue;
+    const margin = 0.36;
+    const usable = Math.max(0.4, length - margin * 2);
+    const count = Math.max(1, Math.min(4, Math.floor(usable / 1.45)));
+    const slot = usable / count;
+    const thick = along ? wall.sz : wall.sx;
+    const out = thick * 0.5 - 0.008 + boxD * 0.5;
+    const [ox, oz] = OUTWARD[wall.facing];
+    for (let i = 0; i < count; i++) {
+      const local = -length * 0.5 + margin + slot * (i + 0.5);
+      const x = (along ? wall.x + local : wall.x) + ox * out;
+      const z = (along ? wall.z : wall.z + local) + oz * out;
+      const trough = new THREE.Mesh(boxGeo, wood);
+      trough.scale.set(along ? boxW : boxD, boxH, along ? boxD : boxW);
+      trough.position.set(x, ledge + boxH * 0.5, z);
+      trough.castShadow = true;
+      trough.receiveShadow = true;
+      trough.name = `WindowBox.${wall.structureId}.${wall.facing}.${i}`;
+      holder.add(trough);
+
+      const soil = new THREE.Mesh(boxGeo, soilMat);
+      const soilH = 0.045;
+      soil.scale.set(along ? boxW - 0.08 : boxD - 0.06, soilH, along ? boxD - 0.06 : boxW - 0.08);
+      soil.position.set(x, ledge + boxH - soilH * 0.35, z);
+      holder.add(soil);
+
+      const plants: [number, number, THREE.Material][] = [
+        [-0.24, 0.13, leaf],
+        [0.02, 0.18, leafDeep],
+        [0.22, 0.12, bloom],
+      ];
+      for (const [alongOff, radius, material] of plants) {
+        const plant = new THREE.Mesh(ball, material);
+        const scale = radius / 0.1;
+        plant.scale.setScalar(scale);
+        plant.position.set(
+          x + (along ? alongOff : ox * 0.02),
+          ledge + boxH + radius * 0.55,
+          z + (along ? oz * 0.02 : alongOff),
+        );
+        plant.castShadow = true;
+        holder.add(plant);
+      }
+    }
+  }
+  city.add(holder);
+}
+
 export async function createView(host: HTMLElement, world: World): Promise<View> {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -160,6 +242,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  plantWindowBoxes(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
