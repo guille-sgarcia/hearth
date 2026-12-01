@@ -59,6 +59,23 @@ describe("kitchen contact", () => {
     expect(bounds(city.getObjectByName("AshKitchen.fridge")!).min.y).toBeCloseTo(0.34, 4);
   });
 
+  it("drops a narrow-footed cabinet until the body meets the floor", () => {
+    const city = new THREE.Group();
+    const floor = new THREE.Box3(new THREE.Vector3(4, 0.26, 3), new THREE.Vector3(16, 0.34, 13));
+    const bin = new THREE.Group();
+    bin.name = "AshKitchen.bin";
+    bin.userData.hearth_id = "ash-kitchen-bin";
+    bin.position.set(8.49, 0.34, 7.84);
+    const foot = solid([0.28, 0.02, 0.24], [0, 0.01, 0]);
+    const body = solid([0.4, 0.5, 0.36], [0, 0.31, 0]);
+    bin.add(foot, body);
+    city.add(bin);
+
+    seatApplianceContact(city, [floor]);
+
+    expect(bounds(body).min.y).toBeCloseTo(0.34, 1);
+  });
+
   it("sits the hood on the plaster and pulls a buried hood back out", () => {
     const city = new THREE.Group();
     const wall = solid([5, 2.7, 0.22], [6.5, 1.35, 8.15], "wall");
