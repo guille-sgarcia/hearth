@@ -254,7 +254,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 /** The picket run breaks for the front walk. The gate fills that gap, posts in the ground. */
 function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
   city.updateMatrixWorld(true);
-  const spans: { id: string; z: number; minX: number; maxX: number; minY: number }[] = [];
+  const spans: { id: string; z: number; minX: number; maxX: number; minY: number; facing: "n" | "s" }[] = [];
   city.traverse((obj) => {
     const split = obj.name.indexOf("_fence_");
     if (split < 0) return;
@@ -266,6 +266,7 @@ function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
       minX: box.min.x,
       maxX: box.max.x,
       minY: box.min.y,
+      facing: obj.name.includes("_fence_n_") ? "n" : "s",
     });
   });
   const groups = new Map<string, typeof spans>();
@@ -282,7 +283,10 @@ function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
       if (gap < 1.2 || gap > 3.2) continue;
       const mesh = gate.clone(true);
       mesh.name = `FrontGate.${list[i].id}`;
-      const center = new THREE.Vector3((list[i].maxX + list[i + 1].minX) / 2, list[i].minY, list[i].z);
+      // A few centimeters toward the street, so the sidewalk lip does not
+      // cover the bottoms of the pickets.
+      const outward = list[i].facing === "n" ? 0.08 : -0.08;
+      const center = new THREE.Vector3((list[i].maxX + list[i + 1].minX) / 2, list[i].minY, list[i].z + outward);
       mesh.position.copy(city.worldToLocal(center));
       if (Math.abs(gap - 2.5) > 0.05) mesh.scale.x = gap / 2.5;
       mesh.traverse((child) => {
