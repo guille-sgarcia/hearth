@@ -173,6 +173,7 @@ function addAshRooms(rooms: FloorRoom[], doors: Doorway[], spots: RoomSpot[]): v
     { id: "ash-hall", x: 10, z: 8.15, a: "ash-east", b: "ash-north" },
   );
   addSpot(spots, "ash-fridge", "ash-house", "ash-west");
+  addSpot(spots, "ash-bookcase", "ash-house", "ash-north");
   addSpot(spots, "ash-bed", "ash-house", "ash-east");
   addSpot(spots, "ash-desk", "ash-house", "ash-east");
   addSpot(spots, "ash-sofa", "ash-house", "ash-north");

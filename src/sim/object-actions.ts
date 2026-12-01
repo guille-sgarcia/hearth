@@ -12,6 +12,7 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
   snack: 1.15,
   cook: 1.05,
   dish: 1.15,
+  read: 2.4,
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
@@ -25,6 +26,7 @@ export const EXIT_SECONDS: Record<ClipId, number> = {
   snack: 0.7,
   cook: 0.65,
   dish: 0.7,
+  read: 1.1,
 };
 
 export type ObjectOffer = {
@@ -66,6 +68,7 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
   larder: [{ id: "snack", label: "Get a snack", verb: "eat", clip: "snack", hold: 4 }],
   counter: [{ id: "cook", label: "Prepare a meal", verb: "work", clip: "cook", hold: 8 }],
   cupboard: [{ id: "dish", label: "Grab a dish", verb: "eat", clip: "dish", hold: 4 }],
+  bookcase: [{ id: "read", label: "Read", verb: "work", clip: "read", hold: 16 }],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
@@ -76,6 +79,7 @@ const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
   counter: "counter",
   bench: "bench",
   cupboard: "cupboard",
+  bookcase: "bookcase",
 };
 
 /** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */

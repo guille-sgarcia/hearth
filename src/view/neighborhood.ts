@@ -261,8 +261,28 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  placeBookcase(scene, kit, useMeshes);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
+}
+
+/** Ash west wall, standing on the 34 cm floor, open side toward the room. */
+function placeBookcase(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes: Map<string, THREE.Object3D>): void {
+  const source = kit?.bookcase;
+  if (!source) return;
+  const piece = source.clone(true);
+  piece.name = "Bookcase.kit";
+  piece.position.set(4.29, 0.34, 9.55);
+  piece.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  });
+  piece.userData.hearth_kind = "prop";
+  piece.userData.hearth_use = "ash-bookcase";
+  scene.add(piece);
+  indexUseMeshes(piece, useMeshes);
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -274,7 +294,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "bookcase"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;

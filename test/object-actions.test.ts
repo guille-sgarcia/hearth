@@ -43,6 +43,7 @@ describe("object actions", () => {
     expect(offersFor(find("ash-fridge")).map((offer) => offer.label)).toEqual(["Get a snack"]);
     expect(offersFor(find("green-counter")).map((offer) => offer.label)).toEqual(["Prepare a meal"]);
     expect(offersFor(find("birch-cupboard")).map((offer) => offer.label)).toEqual(["Grab a dish"]);
+    expect(offersFor(find("ash-bookcase")).map((offer) => offer.label)).toEqual(["Read"]);
 
     const standing = sampleClip("sleep", 0);
     const lying = sampleClip("sleep", 1);
@@ -71,6 +72,9 @@ describe("object actions", () => {
     expect(sampleClip("cook", 1).to).toBe("chop");
     expect(sampleClip("snack", 1).to).toBe("bite");
     expect(sampleClip("dish", 1).to).toBe("bite");
+    expect(sampleClip("read", 0.42).to).toBe("reach");
+    expect(sampleClip("read", 1).to).toBe("read");
+    expect(sampleClip("read", 1).drop).toBe(0);
   });
 
   it("traces the hovered piece and the open menu, and nothing while building", () => {
