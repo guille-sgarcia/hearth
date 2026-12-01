@@ -160,5 +160,6 @@ function fallback(verb: string): string {
   if (verb === "sleep") return "Sleep";
   if (verb === "sit") return "Sit";
   if (verb === "eat") return "Eat";
+  if (verb === "watch") return "Watch";
   return "Work";
 }

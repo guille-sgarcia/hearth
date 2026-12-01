@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cancelAction, dropQueued, queueUse } from "../src/sim/actions";
 import { sampleClip } from "../src/view/action-clip";
 import { outlineTargets } from "../src/view/pick-object";
-import { EXIT_SECONDS, offersFor } from "../src/sim/object-actions";
+import { EXIT_SECONDS, approachOf, offersFor } from "../src/sim/object-actions";
 import { createWorld } from "../src/sim/world";
 import { simulate } from "../src/sim/simulate";
 import type { World } from "../src/sim/types";
@@ -43,6 +43,9 @@ describe("object actions", () => {
     expect(offersFor(find("ash-fridge")).map((offer) => offer.label)).toEqual(["Get a snack"]);
     expect(offersFor(find("green-counter")).map((offer) => offer.label)).toEqual(["Prepare a meal"]);
     expect(offersFor(find("birch-cupboard")).map((offer) => offer.label)).toEqual(["Grab a dish"]);
+    expect(offersFor(find("ash-television")).map((offer) => offer.label)).toEqual(["Watch"]);
+    const seat = find("ash-seat");
+    expect(approachOf(world, find("ash-television"), "mira")).toEqual({ x: seat.useX, z: seat.useZ });
 
     const standing = sampleClip("sleep", 0);
     const lying = sampleClip("sleep", 1);
@@ -71,6 +74,10 @@ describe("object actions", () => {
     expect(sampleClip("cook", 1).to).toBe("chop");
     expect(sampleClip("snack", 1).to).toBe("bite");
     expect(sampleClip("dish", 1).to).toBe("bite");
+    const watch = sampleClip("watch", 1);
+    expect(watch.to).toBe("sit");
+    expect(watch.drop).toBe(1);
+    expect(watch.lie).toBe(false);
   });
 
   it("traces the hovered piece and the open menu, and nothing while building", () => {
