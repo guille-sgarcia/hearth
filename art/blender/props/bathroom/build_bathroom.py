@@ -1061,11 +1061,13 @@ def build_wall_hung_toilet():
 
     # Floating bowl in front of an arched in-wall shroud. The shroud is the
     # second toilet's silhouette: no tank on the floor.
-    outer = [(x, z + 0.48) for x, z in arch_loop(0.44, 0.58, 0.13, 8, 14)]
+    # Panel bottom shares the bowl's floor. The bowl, water, seat, and lid
+    # sit 10 cm farther back so the rear of the bowl enters the panel.
+    outer = [(x, z + 0.36) for x, z in arch_loop(0.44, 0.58, 0.13, 8, 14)]
     inner = inset_loop(outer, 0.038)
     add("shroud", MAT["porcelain"], lambda bm: add_arch_solid(bm, outer, -0.02, 0.04))
     add("shroud_panel", MAT["porcelain"], lambda bm: add_arch_solid(bm, inner, -0.032, -0.02))
-    oy = -0.36
+    oy = -0.26
     add("bowl", MAT["porcelain"], lambda bm: revolve(bm, bowl, sy=sy, origin=(0, oy, 0)))
     add("water", MAT["water"], lambda bm: add_water(bm, 0.065, 0.075, 0.45, origin=(0, oy, 0)))
     add(
@@ -1079,9 +1081,9 @@ def build_wall_hung_toilet():
         MAT["seat"],
         lambda bm: add_open_lid(bm, LID, 0.96, sy * 0.96, (0, oy, 0.59), (0, hinge_y, 0.61), -0.48),
     )
-    add("plate", MAT["porcelain"], lambda bm: add_rounded_box(bm, (0.18, 0.014, 0.16), (0, -0.05, 0.78), bevel=0.008, segs=2))
-    add("flush_l", MAT["brass"], lambda bm: add_cyl(bm, 0.032, 0.012, (-0.038, -0.062, 0.78), segments=18, axis="Y"))
-    add("flush_r", MAT["brass"], lambda bm: add_cyl(bm, 0.024, 0.012, (0.038, -0.062, 0.78), segments=18, axis="Y"))
+    add("plate", MAT["porcelain"], lambda bm: add_rounded_box(bm, (0.18, 0.014, 0.16), (0, -0.05, 0.66), bevel=0.008, segs=2))
+    add("flush_l", MAT["brass"], lambda bm: add_cyl(bm, 0.032, 0.012, (-0.038, -0.062, 0.66), segments=18, axis="Y"))
+    add("flush_r", MAT["brass"], lambda bm: add_cyl(bm, 0.024, 0.012, (0.038, -0.062, 0.66), segments=18, axis="Y"))
     return finalize(parts, "wall-hung-toilet", "Wall-hung toilet", wall=True)
 
 
@@ -1243,20 +1245,24 @@ def build_shower_stall():
     add("side_head_l", MAT["brass"], lambda bm: add_cyl(bm, 0.012, 0.92, (-hx, 0, 1.98), segments=12, axis="Y"))
     add("side_head_r", MAT["brass"], lambda bm: add_cyl(bm, 0.012, 0.92, (hx, 0, 1.98), segments=12, axis="Y"))
     # Glass returns and a door swung outward.
-    add("glass_l", MAT["glass"], lambda bm: add_rounded_box(bm, (0.012, 0.78, 1.78), (-hx, 0.02, 1.05), bevel=0.001, segs=1))
-    add("glass_r", MAT["glass"], lambda bm: add_rounded_box(bm, (0.012, 0.78, 1.78), (hx, 0.02, 1.05), bevel=0.001, segs=1))
+    # Glass bottoms at 8 cm, seated in the curb (curb top is 11.5 cm).
+    add("glass_l", MAT["glass"], lambda bm: add_rounded_box(bm, (0.012, 0.78, 1.86), (-hx, 0.02, 1.01), bevel=0.001, segs=1))
+    add("glass_r", MAT["glass"], lambda bm: add_rounded_box(bm, (0.012, 0.78, 1.86), (hx, 0.02, 1.01), bevel=0.001, segs=1))
+
+    swing = mathutils.Matrix.Rotation(-0.18, 3, "Z")
+    hinge = mathutils.Vector((-0.38, -hy, 0))
 
     def door(bm):
-        add_rounded_box(bm, (0.78, 0.012, 1.78), (0.02, -hy, 1.05), bevel=0.001, segs=1)
-        bmesh.ops.rotate(
-            bm,
-            verts=list(bm.verts),
-            cent=mathutils.Vector((-0.38, -hy, 0)),
-            matrix=mathutils.Matrix.Rotation(-0.18, 3, "Z"),
-        )
+        add_rounded_box(bm, (0.78, 0.012, 1.86), (0.02, -hy, 1.01), bevel=0.001, segs=1)
+        bmesh.ops.rotate(bm, verts=list(bm.verts), cent=hinge, matrix=swing)
+
+    def pull(bm):
+        # Placed on the closed door's latch side, 2 cm off the outer face, then swung with it.
+        add_cyl(bm, 0.01, 0.28, (0.32, -hy - 0.006 - 0.02, 1.0), segments=10)
+        bmesh.ops.rotate(bm, verts=list(bm.verts), cent=hinge, matrix=swing)
 
     add("door", MAT["glass"], door)
-    add("pull", MAT["brass"], lambda bm: add_cyl(bm, 0.01, 0.28, (0.34, -hy - 0.06, 1.0), segments=10))
+    add("pull", MAT["brass"], pull)
     # Ceiling rain head inside the stall, distinct from the wall-mounted one.
     add("arm", MAT["brass"], lambda bm: add_tube(bm, [(0, hy - 0.04, 1.9), (0, 0.05, 1.9), (0, 0.05, 1.84)], 0.01, sides=8))
     add("head", MAT["brass"], lambda bm: add_cyl(bm, 0.09, 0.02, (0, 0.05, 1.83), segments=24))
@@ -1554,8 +1560,8 @@ def build_linen_column():
         add_rounded_box(bm, (w - 0.16, 0.012, 0.12), (0, -d * 0.5 - 0.016, 0.98), bevel=0.003, segs=1),
     ))
     add("drawer_pull", MAT["brass"], lambda bm: add_cyl(bm, 0.006, 0.1, (0, -d * 0.5 - 0.026, 0.98), segments=10, axis="X"))
-    add("roll", MAT["towel"], lambda bm: add_cyl(bm, 0.045, 0.28, (0, -0.02, 0.62), segments=20, axis="Y", scale=(1, 1, 1)))
-    add("roll_end", MAT["sage"], lambda bm: add_sphere(bm, 0.045, (0, -0.16, 0.62), u=16, v=12))
+    add("roll", MAT["towel"], lambda bm: add_cyl(bm, 0.045, 0.28, (0, -0.02, 0.554), segments=20, axis="Y", scale=(1, 1, 1)))
+    add("roll_end", MAT["sage"], lambda bm: add_sphere(bm, 0.045, (0, -0.16, 0.554), u=16, v=12))
     add("crown", MAT["oak"], lambda bm: add_rounded_box(bm, (w + 0.04, d + 0.03, 0.04), (0, 0, 1.18), bevel=0.008, segs=2))
     add("crown_trim", MAT["oak_dark"], lambda bm: add_rounded_box(bm, (w + 0.015, d + 0.01, 0.02), (0, 0, 1.15), bevel=0.004, segs=1))
     return finalize(parts, "linen-column", "Linen column", angle=42)
@@ -1591,7 +1597,7 @@ def build_pedal_bin():
         )
 
     add("lid", MAT["porcelain"], lid)
-    add("pedal", MAT["brass"], lambda bm: add_rounded_box(bm, (0.07, 0.05, 0.012), (0, -0.12, 0.02), bevel=0.004, segs=1))
+    add("pedal", MAT["brass"], lambda bm: add_rounded_box(bm, (0.07, 0.05, 0.012), (0, -0.09, 0.006), bevel=0.004, segs=1))
     return finalize(parts, "pedal-bin", "Pedal bin")
 
 
@@ -1611,7 +1617,7 @@ def build_lidded_hamper():
         add(
             f"slat{i}",
             MAT["oak"],
-            lambda bm, x=x, y=y, ang=ang: add_rounded_box(bm, (0.012, 0.034, 0.4), (x, y, 0.28), bevel=0.002, segs=1, yaw=ang),
+            lambda bm, x=x, y=y, ang=ang: add_rounded_box(bm, (0.012, 0.034, 0.43), (x, y, 0.265), bevel=0.002, segs=1, yaw=ang),
         )
     add("rim", MAT["oak_dark"], lambda bm: add_torus(bm, 0.17, 0.012, (0, 0, 0.49), segments=40, sides=8, scale=(rx / 0.17, ry / 0.17, 1)))
     add("cloth", MAT["towel"], lambda bm: add_sphere(bm, 0.12, (0, -0.01, 0.46), u=20, v=14, scale=(1.2, 0.9, 0.7)))
@@ -1670,13 +1676,14 @@ def build_towel_shelf():
     for x in (-0.28, 0.28):
         def brace(bm, x=x):
             # A quarter-round bracket against the wall.
+            # Top end enters the shelf. The wall end passes through the rose.
             add_tube(
                 bm,
-                bezier((x, -0.01, 0.32), (x, -0.02, 0.16), (x, -0.14, 0.14), 8),
+                bezier((x, -0.04, 0.348), (x, -0.08, 0.24), (x, 0.0, 0.16), 8),
                 0.01,
                 sides=8,
             )
-            add_cyl(bm, 0.016, 0.008, (x, 0.0, 0.22), segments=12, axis="Y")
+            add_cyl(bm, 0.016, 0.008, (x, 0.0, 0.16), segments=12, axis="Y")
 
         add(f"brace{x}", MAT["oak_dark"], brace)
     add("towel_a", MAT["towel"], lambda bm: _folded_towel(bm, (-0.14, -0.08, 0.39), 0.26, 0.12, 0.05))
