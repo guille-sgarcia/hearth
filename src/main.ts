@@ -115,11 +115,19 @@ async function bootGame(): Promise<void> {
   }
   if (new URLSearchParams(location.search).has("yard")) {
     world.clock.timeScale = 0;
-    view.camera.pitch = 0.62;
-    view.camera.yaw = Math.PI;
-    view.camera.distance = 14;
-    view.camera.targetDistance = 14;
-    view.lookAt = new THREE.Vector3(10, 0.35, 4.2);
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 22;
+      player.z = 0.4;
+    }
+    // West of the row, looking across it so every piece and its feet are in frame.
+    view.camera.pitch = 0.55;
+    view.camera.yaw = -Math.PI / 2;
+    view.camera.distance = 3.4;
+    view.camera.targetDistance = 3.4;
+    view.camera.camera.fov = 80;
+    view.camera.camera.updateProjectionMatrix();
+    view.lookAt = new THREE.Vector3(3.0, 0.28, 6.2);
   }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
