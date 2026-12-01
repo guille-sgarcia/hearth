@@ -26,9 +26,11 @@ export function releaseObject(world: World, agent: Agent): void {
 }
 
 export function cancelAction(world: World, agent: Agent): void {
+  const calling = agent.action?.type === "use" && agent.action.clip === "call" ? agent.action.objectId : null;
   releaseObject(world, agent);
   agent.queue = [];
   agent.action = null;
+  if (calling) endAnswers(world, calling);
 }
 
 function releaseClaim(world: World, agent: Agent, objectId: string): void {
@@ -259,13 +261,55 @@ export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds:
   agent.yaw = Math.atan2(nx, nz);
 }
 
-function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string): void {
+/** Someone else in the house plays the short answer. No bond or talk bookkeeping. */
+function beginAnswer(world: World, caller: Agent, objectId: string): void {
+  let partner: Agent | null = null;
+  let best = 14;
+  for (const other of world.agents) {
+    if (other.id === caller.id || other.householdId !== caller.householdId) continue;
+    if (other.action?.type === "use" && other.action.clip === "answer") continue;
+    const distance = Math.hypot(other.x - caller.x, other.z - caller.z);
+    if (distance >= best) continue;
+    partner = other;
+    best = distance;
+  }
+  if (!partner) return;
+  releaseObject(world, partner);
+  partner.queue = [];
+  partner.yaw = Math.atan2(caller.x - partner.x, caller.z - partner.z);
+  partner.action = {
+    type: "use",
+    objectId,
+    verb: "sit",
+    clip: "answer",
+    remaining: 4,
+    stage: "enter",
+    stageTime: 0,
+    label: "Answer",
+  };
+}
+
+function endAnswers(world: World, objectId: string): void {
+  for (const other of world.agents) {
+    if (other.action?.type === "use" && other.action.clip === "answer" && other.action.objectId === objectId) {
+      other.action = null;
+    }
+  }
+}
+
+function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string, clip: string): void {
   const object = world.objects.find((item) => item.id === objectId);
+  if (clip === "call") endAnswers(world, objectId);
   releaseObject(world, agent);
-  if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
-  if (verb === "sleep") remember(world, agent, "Slept");
-  if (verb === "work") remember(world, agent, "Worked at the desk");
-  if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
+  if (clip === "answer") {
+    agent.action = null;
+    return;
+  }
+  if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`);
+  else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
+  else if (verb === "sleep") remember(world, agent, "Slept");
+  else if (verb === "work") remember(world, agent, "Worked at the desk");
+  else if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
   agent.action = null;
   promoteQueue(world, agent);
 }
@@ -339,12 +383,13 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
       if (action.stageTime >= ENTER_SECONDS[clip]) {
         action.stage = "hold";
         action.stageTime = 0;
+        if (clip === "call") beginAnswer(world, agent, action.objectId);
       }
       return;
     }
     if (stage === "exit") {
       action.stageTime = (action.stageTime ?? 0) + realSeconds;
-      if (action.stageTime >= EXIT_SECONDS[clip]) finishUse(world, agent, action.verb, action.objectId);
+      if (action.stageTime >= EXIT_SECONDS[clip]) finishUse(world, agent, action.verb, action.objectId, clip);
       return;
     }
     const gain = simMinutes;
