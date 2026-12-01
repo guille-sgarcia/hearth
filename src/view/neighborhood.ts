@@ -15,6 +15,7 @@ import { insideClosedHouse, insidePavilion } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
+import { clipAmount } from "./action-clip";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 
@@ -261,6 +262,26 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  const spot = world.objects.find((object) => object.id === "ash-phone");
+  if (kit?.phone && spot) {
+    const placed = kit.phone.clone(true);
+    placed.traverse((child) => {
+      const original = child.userData.name;
+      if (typeof original === "string" && original.length > 0) child.name = original;
+    });
+    placed.name = "Phone.kit";
+    placed.position.set(spot.x, 0, spot.z);
+    placed.rotation.y = spot.yaw;
+    placed.userData.hearth_use = spot.id;
+    placed.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    scene.add(placed);
+    indexUseMeshes(placed, useMeshes);
+  }
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
 }
@@ -274,7 +295,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "phone"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;
@@ -354,6 +375,39 @@ function paintStreetTools(view: View, world: World): void {
   }
 }
 
+function syncHeldPhone(view: View, world: World): void {
+  const table = view.scene.getObjectByName("Phone.kit");
+  const source = table?.getObjectByName("Phone.handset");
+  let callerHolding = false;
+  for (const agent of world.agents) {
+    const rig = view.characters.get(agent.id);
+    if (!rig) continue;
+    const action = agent.action;
+    const calling = action?.type === "use" && action.clip === "call";
+    const show = calling && clipAmount("call", action.stage, action.stageTime ?? 0) > 0.45;
+    if (show) callerHolding = true;
+    const existing = rig.figure.group.getObjectByName("held-phone");
+    if (!show) {
+      existing?.removeFromParent();
+      continue;
+    }
+    const hand = rig.figure.bones.find((bone) => bone.name === "handR");
+    if (!hand || !source) continue;
+    if (existing) continue;
+    const held = source.clone(true);
+    held.name = "held-phone";
+    held.visible = true;
+    held.position.set(0.01, 0.06, 0.02);
+    held.rotation.set(0.2, 0.4, 1.2);
+    held.scale.set(1, 1, 1);
+    held.traverse((child) => {
+      child.visible = true;
+    });
+    hand.add(held);
+  }
+  if (source) source.visible = !callerHolding;
+}
+
 export function updateView(view: View, world: World, dt: number): void {
   for (const agent of world.agents) {
     const rig = view.characters.get(agent.id);
@@ -363,6 +417,7 @@ export function updateView(view: View, world: World, dt: number): void {
       if (child.type === "Sprite") child.visible = agent.role !== "player";
     }
   }
+  syncHeldPhone(view, world);
 
   const player = world.agents.find((agent) => agent.role === "player");
   const playerRig = player ? view.characters.get(player.id) : undefined;
@@ -661,7 +716,7 @@ export function resizeView(view: View): void {
   view.outline.setSize(width, height);
 }
 
-const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter)\.kit/;
+const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter|Phone)\.kit/;
 
 /** Remember a furniture root so a play highlight can follow its mesh. */
 function indexUseMeshes(root: THREE.Object3D, map: Map<string, THREE.Object3D>): void {

@@ -1,7 +1,7 @@
 import { ENTER_SECONDS, EXIT_SECONDS, clipFor } from "../sim/object-actions";
 import type { ClipId, UseStage, UseVerb } from "../sim/types";
 
-type ClipPose = "idle" | "sit" | "sleep" | "curl" | "work" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type";
+type ClipPose = "idle" | "sit" | "sleep" | "curl" | "work" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type" | "call" | "answer";
 
 /**
  * Authored poses. `u` runs from 0 (standing at the use point) to 1 (settled on
@@ -75,6 +75,16 @@ const DISH: readonly Key[] = [
   { u: 1, pitch: 0, onto: 1, pose: "bite", drop: 0 },
 ];
 
+const CALL: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: 0, onto: 1, pose: "call", drop: 0 },
+];
+
+const ANSWER: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: 0, onto: 0, pose: "answer", drop: 0 },
+];
+
 const CLIPS: Record<ClipId, readonly Key[]> = {
   sleep: SLEEP,
   nap: NAP,
@@ -86,6 +96,8 @@ const CLIPS: Record<ClipId, readonly Key[]> = {
   snack: SNACK,
   cook: COOK,
   dish: DISH,
+  call: CALL,
+  answer: ANSWER,
 };
 
 export type ClipSample = {

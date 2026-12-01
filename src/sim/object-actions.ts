@@ -12,6 +12,8 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
   snack: 1.15,
   cook: 1.05,
   dish: 1.15,
+  call: 0.8,
+  answer: 0.55,
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
@@ -25,6 +27,8 @@ export const EXIT_SECONDS: Record<ClipId, number> = {
   snack: 0.7,
   cook: 0.65,
   dish: 0.7,
+  call: 0.6,
+  answer: 0.4,
 };
 
 export type ObjectOffer = {
@@ -66,6 +70,7 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
   larder: [{ id: "snack", label: "Get a snack", verb: "eat", clip: "snack", hold: 4 }],
   counter: [{ id: "cook", label: "Prepare a meal", verb: "work", clip: "cook", hold: 8 }],
   cupboard: [{ id: "dish", label: "Grab a dish", verb: "eat", clip: "dish", hold: 4 }],
+  phone: [{ id: "chat", label: "Chat", verb: "sit", clip: "call", hold: 5 }],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
@@ -76,6 +81,7 @@ const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
   counter: "counter",
   bench: "bench",
   cupboard: "cupboard",
+  phone: "phone",
 };
 
 /** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */
@@ -117,6 +123,8 @@ export function reservedBy(world: World, objectId: string, exceptId: string): bo
     if (agent.queue?.some((item) => item.objectId === objectId)) return true;
     const action = agent.action;
     if (!action) continue;
+    // Answering a call is a pose where they stand. It does not take the phone.
+    if (action.type === "use" && action.clip === "answer") continue;
     if (action.type === "use" && action.objectId === objectId) return true;
     if (action.type === "go" && action.next.type === "use" && action.next.objectId === objectId) return true;
   }
