@@ -1,3 +1,4 @@
+import { reservedBy } from "./object-actions";
 import { isDayWork, isNight } from "./time";
 import type { Agent, ObjectKind, SimObject, World } from "./types";
 import { affinityBetween } from "./relationships";
@@ -21,10 +22,10 @@ function dist(agent: Agent, x: number, z: number): number {
   return Math.hypot(agent.x - x, agent.z - z);
 }
 
-function usable(world: World, kind: ObjectKind[]): SimObject[] {
+function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
   return world.objects.filter((object) => {
     if (!kind.includes(object.kind)) return false;
-    if (object.occupantId) return false;
+    if (reservedBy(world, object.id, agent.id)) return false;
     if (object.servings !== null && object.servings <= 0) return false;
     return true;
   });
@@ -49,7 +50,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     }
   };
 
-  for (const object of usable(world, FOOD)) {
+  for (const object of usable(world, agent, FOOD)) {
     const hunger = urge(agent.needs.hunger);
     let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45;
     if (agent.needs.hunger < 35) score += 25;
@@ -57,7 +58,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     consider(score, { type: "eat", objectId: object.id });
   }
 
-  for (const object of usable(world, ["bed"])) {
+  for (const object of usable(world, agent, ["bed"])) {
     const tired = urge(agent.needs.energy);
     let score = tired * 1.2 - dist(agent, object.useX, object.useZ) * 0.35;
     if (night) score += 28;
@@ -67,7 +68,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     consider(score, { type: "sleep", objectId: object.id });
   }
 
-  for (const object of usable(world, ["desk"])) {
+  for (const object of usable(world, agent, ["desk"])) {
     const restless = urge(agent.needs.purpose);
     let score = restless * (0.55 + agent.traits.diligence) - dist(agent, object.useX, object.useZ) * 0.3;
     score += workHours ? 12 : -8;
@@ -85,7 +86,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       if (affinity >= 55) score += 22;
       consider(score, { type: "seek", partnerId: other.id });
     }
-    for (const object of usable(world, SOCIAL)) {
+    for (const object of usable(world, agent, SOCIAL)) {
       const score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
         6 -

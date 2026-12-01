@@ -70,9 +70,9 @@ export function createWorld(seed = 1): World {
       resident({
         id: "adele",
         name: "Adele Voss",
-        x: 13.55,
-        z: 6.2,
-        yaw: -1.342,
+        x: 7.1,
+        z: 10.05,
+        yaw: 0,
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,
@@ -131,9 +131,9 @@ export function createWorld(seed = 1): World {
     stuck: 0,
   };
   jonah.thinkAt = 1 * 1440 + 9 * 60 + 80;
-  adele.action = { type: "use", objectId: "ash-bed", verb: "sit", remaining: 40 };
-  const bed = world.objects.find((object) => object.id === "ash-bed");
-  if (bed) bed.occupantId = adele.id;
+  adele.action = { type: "use", objectId: "ash-sofa", verb: "sit", remaining: 40, stage: "hold", label: "Sit" };
+  const sofa = world.objects.find((object) => object.id === "ash-sofa");
+  if (sofa) sofa.occupantId = adele.id;
   ren.action = { type: "talk", partnerId: "adele", remaining: 25 };
   return world;
 }

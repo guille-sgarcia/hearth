@@ -555,3 +555,76 @@ canvas { display: block; }
   line-height: 1.2;
   padding-top: 4px;
 }
+
+.action-host { position: absolute; inset: 0; pointer-events: none; }
+
+.action-menu {
+  position: absolute;
+  z-index: 5;
+  width: 188px;
+  padding: 8px 8px 6px;
+  border-radius: 16px;
+  background: rgba(246, 239, 228, 0.96);
+  box-shadow: 0 14px 32px rgba(20, 16, 12, 0.22);
+  color: #2a211c;
+  pointer-events: auto;
+}
+
+.action-menu h3 {
+  margin: 2px 6px 4px;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 17px;
+  font-weight: 560;
+}
+
+.action-menu p {
+  margin: 0 6px 6px;
+  font-size: 12px;
+  opacity: 0.62;
+}
+
+.action-menu button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 560;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action-menu button:hover:not(:disabled) { background: rgba(42, 33, 28, 0.06); }
+
+.action-menu button:disabled { opacity: 0.38; cursor: default; }
+
+.action-queue {
+  position: absolute;
+  left: 50%;
+  bottom: 112px;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.action-queue button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: rgba(246, 239, 228, 0.94);
+  color: #2a211c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(20, 16, 12, 0.16);
+}
+
+.action-queue button[data-stop] { background: #2a211c; color: #f6efe4; }

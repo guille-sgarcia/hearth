@@ -21,9 +21,23 @@ export type Memory = {
   text: string;
 };
 
+export type UseVerb = "sleep" | "eat" | "work" | "sit";
+
+/** Authored clip. Enter lies down or sits, hold stays, exit gets up. */
+export type UseStage = "enter" | "hold" | "exit";
+
+export type QueuedUse = {
+  objectId: string;
+  verb: UseVerb;
+  label: string;
+  /** Sim-minutes to hold the pose before the authored get-up. */
+  hold: number;
+  untilRested?: boolean;
+};
+
 export type Followup =
   | { type: "idle" }
-  | { type: "use"; objectId: string; verb: "sleep" | "eat" | "work" | "sit" }
+  | { type: "use"; objectId: string; verb: UseVerb; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string };
 
 export type Action =
@@ -36,8 +50,13 @@ export type Action =
   | {
       type: "use";
       objectId: string;
-      verb: "sleep" | "eat" | "work" | "sit";
+      verb: UseVerb;
       remaining: number;
+      stage?: UseStage;
+      /** Real seconds into enter or exit. */
+      stageTime?: number;
+      untilRested?: boolean;
+      label?: string;
     }
   | { type: "talk"; partnerId: string; remaining: number }
   | {
@@ -62,6 +81,8 @@ export type Agent = {
   /** Ground is 0. A stair the player climbs sets the next story. */
   story?: number;
   action: Action | null;
+  /** Player-directed uses waiting behind the one already underway. */
+  queue?: QueuedUse[];
   memory: Memory[];
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
