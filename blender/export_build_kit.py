@@ -114,30 +114,45 @@ def rail():
 
 
 def front_gate():
-    """A closed picket leaf in the 2.5 m gap on the front walk.
+    """A shut picket gate in the 2.5 m gap on the front walk.
 
-    Posts run below local Z=0 so they sit in the ground. Pickets and rails
-    match the fence: 0.78 tall, green, and continuous between the posts.
+    Posts run below local Z=0. The leaf matches the fence. A diagonal brace
+    and a latch, both wood and proud of the pickets, make it a gate.
     """
     posts = bmesh.new()
     leaves = bmesh.new()
+    hardware = bmesh.new()
     for sign in (-1, 1):
         post = 1.205 * sign
         box(posts, post - 0.045, post + 0.045, -0.045, 0.045, -0.24, 0.98)
         box(posts, post - 0.055, post + 0.055, -0.055, 0.055, 0.92, 0.98)
-    # Inner faces of the posts sit near x = ±1.16. The leaf fills that span.
     box(leaves, -1.12, 1.12, -0.02, 0.02, 0.30, 0.34)
     box(leaves, -1.12, 1.12, -0.02, 0.02, 0.60, 0.64)
-    x = -1.08
-    while x <= 1.08:
-        box(leaves, x - 0.028, x + 0.028, -0.028, 0.028, 0.0, 0.78)
-        x += 0.18
+    x = -1.05
+    while x <= 1.05:
+        box(leaves, x - 0.03, x + 0.03, -0.03, 0.03, 0.0, 0.78)
+        x += 0.16
+    # Brace from the lower hinge side up to the latch side.
+    steps = 14
+    for i in range(steps):
+        t = (i + 0.5) / steps
+        bx = -1.0 + 2.0 * t
+        bz = 0.12 + 0.54 * t
+        box(hardware, bx - 0.07, bx + 0.07, -0.06, 0.06, bz - 0.045, bz + 0.045)
+    # Latch on the right stile, mid-height, sticking past the pickets.
+    box(hardware, 0.92, 1.14, -0.07, 0.07, 0.40, 0.48)
+    box(hardware, 1.02, 1.12, -0.08, 0.08, 0.36, 0.52)
     post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
     leaf_obj = new_object("FrontGate.leaves", leaves, (0.373, 0.518, 0.282))
+    hard_obj = new_object("FrontGate.hardware", hardware, (0.55, 0.36, 0.20))
     leaf_obj.parent = post_obj
+    hard_obj.parent = post_obj
+    for obj in (post_obj, leaf_obj, hard_obj):
+        obj.select_set(False)
     bpy.ops.object.select_all(action="DESELECT")
     post_obj.select_set(True)
     leaf_obj.select_set(True)
+    hard_obj.select_set(True)
     bpy.context.view_layer.objects.active = post_obj
     path = os.path.join(OUT, "front-gate.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True)

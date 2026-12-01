@@ -254,7 +254,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 /** The picket run breaks for the front walk. The gate fills that gap, posts in the ground. */
 function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
   city.updateMatrixWorld(true);
-  const spans: { id: string; z: number; minX: number; maxX: number }[] = [];
+  const spans: { id: string; z: number; minX: number; maxX: number; minY: number; facing: "n" | "s" }[] = [];
   city.traverse((obj) => {
     const split = obj.name.indexOf("_fence_");
     if (split < 0) return;
@@ -265,6 +265,8 @@ function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
       z: (box.min.z + box.max.z) / 2,
       minX: box.min.x,
       maxX: box.max.x,
+      minY: box.min.y,
+      facing: obj.name.includes("_fence_n_") ? "n" : "s",
     });
   });
   const groups = new Map<string, typeof spans>();
@@ -281,7 +283,11 @@ function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
       if (gap < 1.2 || gap > 3.2) continue;
       const mesh = gate.clone(true);
       mesh.name = `FrontGate.${list[i].id}`;
-      mesh.position.set((list[i].maxX + list[i + 1].minX) / 2, 0, list[i].z);
+      // Sit the leaf on the fence line, nudged toward the street so the walk
+      // does not hide the pickets, brace, or latch.
+      const outward = list[i].facing === "n" ? 0.2 : -0.2;
+      const center = new THREE.Vector3((list[i].maxX + list[i + 1].minX) / 2, list[i].minY, list[i].z + outward);
+      mesh.position.copy(city.worldToLocal(center));
       if (Math.abs(gap - 2.5) > 0.05) mesh.scale.x = gap / 2.5;
       mesh.traverse((child) => {
         const part = child as THREE.Mesh;
