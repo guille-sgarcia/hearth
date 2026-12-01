@@ -283,12 +283,12 @@ function brace(a, b, rx, ry) {
  */
 function balconyGlb() {
   const boards = [];
-  for (let z = 0.04; z < 0.78; z += 0.12) boards.push([-0.44, 0.44, 0, 0.028, z, z + 0.08]);
+  for (let z = -0.06; z < 0.78; z += 0.12) boards.push([-0.44, 0.44, 0, 0.028, z, Math.min(0.86, z + 0.08)]);
   const beam = { x0: -0.52, x1: 0.52, y0: -0.26, y1: -0.08, z0: 0.8, z1: 0.98 };
   const brackets = [-0.28, 0.28].map((x) => {
-    const part = brace([x, -0.5, -0.2], [x, -0.16, 0.88], 0.055, 0.05);
+    const part = brace([x, -0.5, -0.12], [x, -0.16, 0.88], 0.055, 0.05);
     for (const point of part.ends[0]) {
-      if (point[2] > -0.08) throw new Error(`bracket misses the wall ${point}`);
+      if (point[2] > -0.02) throw new Error(`bracket misses the wall ${point}`);
     }
     for (const point of part.ends[1]) {
       if (point[0] < beam.x0 || point[0] > beam.x1 || point[1] < beam.y0 || point[1] > beam.y1 || point[2] < beam.z0 || point[2] > beam.z1) {
@@ -304,13 +304,13 @@ function balconyGlb() {
       color: wood,
       roughness: 0.62,
       boxes: [
-        [-0.48, 0.48, -0.16, 0, -0.1, 0.9],
+        [-0.48, 0.48, -0.16, 0, -0.18, 0.9],
         [beam.x0, beam.x1, beam.y0, beam.y1, beam.z0, beam.z1],
-        [-0.52, -0.44, -0.16, 0.02, -0.04, 0.98],
-        [0.44, 0.52, -0.16, 0.02, -0.04, 0.98],
+        [-0.52, -0.44, -0.16, 0.02, -0.16, 0.98],
+        [0.44, 0.52, -0.16, 0.02, -0.16, 0.98],
         ...boards,
-        [-0.48, -0.4, 0, 0.68, -0.02, 0.06],
-        [0.4, 0.48, 0, 0.68, -0.02, 0.06],
+        [-0.48, -0.4, 0, 0.68, -0.14, 0.06],
+        [0.4, 0.48, 0, 0.68, -0.14, 0.06],
         [-0.48, -0.4, 0, 0.68, 0.86, 0.94],
         [0.4, 0.48, 0, 0.68, 0.86, 0.94],
         [-0.48, 0.48, 0.62, 0.68, 0.86, 0.94],
