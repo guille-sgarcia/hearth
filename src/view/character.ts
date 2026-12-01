@@ -47,10 +47,24 @@ export const REST_JAW = -0.1;
 /** Arms are sculpted held out from the sides; this turn lets them hang. */
 const ARM_DOWN = 0.47;
 
+/** Matches the curb slab in art/blender/build_assets.py (street lip, then the walk). */
+const WALK_X0 = -42;
+const WALK_X1 = 120;
+const NORTH_WALK = { near: -3.18 + 0.32 + 0.045, far: -3.18 + 2.18 };
+const SOUTH_WALK = { near: -9.5 - 0.32 - 0.045, far: -9.5 - 2.18 };
+const WALK_TOP = 0.2;
+
+function sidewalkTop(x: number, z: number): number {
+  if (x < WALK_X0 || x > WALK_X1) return 0;
+  if (z >= NORTH_WALK.near && z <= NORTH_WALK.far) return WALK_TOP;
+  if (z <= SOUTH_WALK.near && z >= SOUTH_WALK.far) return WALK_TOP;
+  return 0;
+}
+
 export function surfaceY(x: number, z: number, story = 0): number {
   const climb = stairVisual(x, z, story);
   const raised = climb ?? story * STORY_HEIGHT;
-  let ground = terrainHeight(x, z) + foundationAt(x, z);
+  let ground = terrainHeight(x, z) + foundationAt(x, z) + (story === 0 ? sidewalkTop(x, z) : 0);
   if (story === 0 && climb === undefined) {
     if (insideClosedHouse(x, z)) ground += 0.34;
     else {
