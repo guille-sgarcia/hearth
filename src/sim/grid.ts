@@ -1,5 +1,5 @@
 import { heightStepBlocked, liveBlocked, omittedStructure } from "../building/occupy.ts";
-import { BOUNDS, CELL, LAMPS, pointBlocked, pointBlockedExcept, PROP_TEMPLATES, TREES, WALLS } from "./layout";
+import { ASH_SOLIDS, BOUNDS, CELL, footprintBlocks, LAMPS, pointBlocked, pointBlockedExcept, PROP_TEMPLATES, TREES, WALLS } from "./layout";
 
 const COLS = Math.round((BOUNDS.maxX - BOUNDS.minX) / CELL);
 const ROWS = Math.round((BOUNDS.maxZ - BOUNDS.minZ) / CELL);
@@ -39,6 +39,14 @@ function buildGrid(): Uint8Array {
         for (const p of PROP_TEMPLATES) {
           if (!p.block) continue;
           if (rectHits(x0, z0, x1, z1, p.x, p.z, p.block.sx, p.block.sz)) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      if (!blocked) {
+        for (const solid of ASH_SOLIDS) {
+          if (rectHits(x0, z0, x1, z1, solid.x, solid.z, solid.sx, solid.sz)) {
             blocked = true;
             break;
           }
@@ -197,5 +205,7 @@ export function bodyBlocked(x: number, z: number, radius = 0.2, story = 0): bool
     if (story === 0 && (omit ? pointBlockedExcept(sx, sz, omit) : pointBlocked(sx, sz))) return true;
     if (liveBlocked({ x: sx, z: sz }, story)) return true;
   }
+  // A round body meets a furnishing on the flat faces and on the corners.
+  if (story === 0 && footprintBlocks(x, z, radius)) return true;
   return false;
 }

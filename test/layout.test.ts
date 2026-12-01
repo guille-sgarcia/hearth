@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cellBlocked, cellOf, findPath } from "../src/sim/grid";
+import { moveAgent } from "../src/sim/actions";
+import { bodyBlocked, cellBlocked, cellOf, findPath } from "../src/sim/grid";
 import { CHUNKS, PROP_TEMPLATES, insideClosedHouse, pointBlocked } from "../src/sim/layout";
 import { nextActiveChunks } from "../src/sim/stream";
 import { createWorld } from "../src/sim/world";
@@ -47,5 +48,56 @@ describe("continuous neighborhood", () => {
 
     const held = nextActiveChunks(atAsh, 10, 8 + 0.2, 9, 4);
     expect(held).toEqual(atAsh);
+  });
+
+  it("keeps a walker out of Ash House beds, sofas, tables, chairs, and counters", () => {
+    const inside = [
+      [13.55, 4.55, "bed"],
+      [7.1, 11.35, "sofa"],
+      [14.55, 7.15, "desk"],
+      [10.35, 10.25, "table"],
+      [10.35, 11.05, "chair"],
+      [6.83, 7.725, "counter"],
+    ] as const;
+    for (const [x, z, name] of inside) {
+      expect(pointBlocked(x, z), name).toBe(true);
+      expect(bodyBlocked(x, z, 0.2), name).toBe(true);
+    }
+    expect(pointBlocked(13.55, 6.35)).toBe(false);
+    expect(pointBlocked(7.1, 10.05)).toBe(false);
+    expect(pointBlocked(13.15, 7.15)).toBe(false);
+
+    const world = createWorld(1);
+    const walker = world.agents.find((agent) => agent.role === "player")!;
+    walker.action = null;
+    walker.story = 0;
+
+    walker.x = 7.1;
+    walker.z = 9.5;
+    moveAgent(walker, 0, 1, 4);
+    expect(walker.z).toBeGreaterThan(9.5);
+    expect(walker.z).toBeLessThan(10.91);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
+
+    walker.x = 10.35;
+    walker.z = 9.2;
+    moveAgent(walker, 0, 1, 4);
+    expect(walker.z).toBeGreaterThan(9.2);
+    expect(walker.z).toBeLessThan(9.9);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
+
+    walker.x = 10.35;
+    walker.z = 11.7;
+    moveAgent(walker, 0, -1, 4);
+    expect(walker.z).toBeLessThan(11.7);
+    expect(walker.z).toBeGreaterThan(11.26);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
+
+    walker.x = 6.83;
+    walker.z = 6.6;
+    moveAgent(walker, 0, 1, 4);
+    expect(walker.z).toBeGreaterThan(6.6);
+    expect(walker.z).toBeLessThan(7.43);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
   });
 });
