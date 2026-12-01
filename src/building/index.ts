@@ -72,6 +72,7 @@ export { applyEdit, redoEdit, undoEdit } from './play.ts';
 export { fieldFromModel, liveBlocked, publishModel, terrainHeight } from './occupy.ts';
 export { coverClosedRooms, raiseForStair, STORY_HEIGHT } from './stories.ts';
 export {
+  tryAddHedge,
   tryAddPath,
   tryAddRail,
   tryAddTerrain,

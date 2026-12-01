@@ -127,6 +127,7 @@ export function cardMesh(assets: BuildingAssets, entry: ShelfEntry): THREE.Objec
   if (entry.id === "foundation") return assets.foundationPad ? assets.foundationPad.clone(true) : null;
   if (entry.id === "path") return assets.path ? assets.path.clone(true) : null;
   if (entry.id === "rail") return assets.rail ? assets.rail.clone(true) : null;
+  if (entry.id === "hedge") return assets.hedge ? assets.hedge.clone(true) : null;
   if (entry.id === "plant") return assets.plant ? assets.plant.clone(true) : null;
   if (entry.id === "copy") return walled(assets, false);
   if (entry.id === "address") return walled(assets, true);

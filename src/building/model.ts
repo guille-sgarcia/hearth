@@ -158,9 +158,18 @@ export interface YardRail {
   paid?: number;
 }
 
+/** A trimmed hedge run. The mesh sits on the ground and can edge a yard. */
+export interface YardHedge {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+  paid?: number;
+}
+
 export interface Yard {
   paths: YardPath[];
   rails: YardRail[];
+  hedges?: YardHedge[];
   /** Missing means the yard is still bare ground. */
   plant?: 'lawn' | 'herb';
   plantPaid?: number;
@@ -258,6 +267,7 @@ export type BuildTool =
   | 'foundation'
   | 'path'
   | 'rail'
+  | 'hedge'
   | 'plant'
   | 'terrain'
   | 'address'
