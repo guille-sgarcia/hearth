@@ -3050,17 +3050,19 @@ def street_edges(parent):
 
 
 def add_eave_drainage(spec: dict, parent):
-    """Gutter on the door-side roof edge, and one downspout from that gutter to the ground."""
-    metal = material("GutterMetal", "#8a9094", 0.32, 0.7)
+    """Gutter under the door-side eave, and a downspout with an elbow on the ground."""
+    metal = material("GutterMetal", "#4a5158", 0.28, 0.84)
     overhang = 0.48
     shape = spec.get("roofShape", "gable")
     base = 2.48 if shape == "aframe" else 2.64
     side = spec.get("doorSide", "s")
     edge_z = (spec["minZ"] - overhang) if side == "s" else (spec["maxZ"] + overhang)
     outward = -1.0 if side == "s" else 1.0
-    gutter_h = 0.12
-    gutter_d = 0.14
-    gutter_z = edge_z + outward * (gutter_d * 0.5)
+    gutter_h = 0.18
+    gutter_d = 0.2
+    # Inner lip tucks 4 cm under the roof edge so the gutter meets the eave.
+    gutter_z = edge_z + outward * (gutter_d * 0.5 - 0.04)
+    gutter_base = base - gutter_h + 0.05
     length = (spec["maxX"] + overhang) - (spec["minX"] - overhang)
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     box_obj(
@@ -3070,21 +3072,40 @@ def add_eave_drainage(spec: dict, parent):
         length,
         gutter_d,
         gutter_h,
-        base - gutter_h,
+        gutter_base,
         metal,
         parent,
         "roof",
         hearth_structure=spec["id"],
         hearth_exterior=1,
     )
-    spout = 0.08
+    # West end of the eave, outside the side wall (wall face is 0.11 m inside minX).
+    pipe = 0.16
+    spout_x = spec["minX"] - overhang + 0.34
+    spout_z = gutter_z
+    elbow_h = 0.12
     box_obj(
         f"{spec['id']}_downspout",
-        spec["minX"] + 0.55,
-        gutter_z,
-        spout,
-        spout,
-        base - gutter_h * 0.5,
+        spout_x,
+        spout_z,
+        pipe,
+        pipe,
+        gutter_base + 0.06 - elbow_h,
+        elbow_h,
+        metal,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+        hearth_exterior=1,
+    )
+    elbow_len = 0.46
+    box_obj(
+        f"{spec['id']}_downspout_elbow",
+        spout_x,
+        spout_z + outward * ((pipe + elbow_len) * 0.5 - 0.02),
+        pipe,
+        elbow_len,
+        elbow_h,
         0.0,
         metal,
         parent,
