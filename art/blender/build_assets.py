@@ -2414,9 +2414,10 @@ STRUCTURES = [
         "trim": "#f4efe6",
         "floor": "#b8885c",
         "doorX": 10,
-        "floorTop": 0.34,
-        # Matches the floor underside (floorTop 0.34 minus the 0.08 slab) so the pad meets the floor.
-        "foundation": 0.26,
+        "floorTop": 0.58,
+        # Finished floor is an 0.08 slab, so the pad top is floorTop minus that thickness.
+        # The course stands clear of the lawn and the siding starts on it.
+        "foundation": 0.50,
     },
     {
         "id": "birch-house",
@@ -2972,7 +2973,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     # A raised house sits on a pad that starts at the ground and sticks past the outer wall face (0.11).
     found = float(spec.get("foundation") or 0.0)
     if found > 0:
-        lip = 0.11 + 0.1
+        lip = 0.11 + 0.2
         pad_sx = spec["maxX"] - spec["minX"] + lip * 2
         pad_sz = spec["maxZ"] - spec["minZ"] + lip * 2
         found_h = found
@@ -3846,7 +3847,7 @@ def build_city() -> None:
     street_edges(street)
 
     ash = chunk("ash-house")
-    lay_rug("ash_rug", 10.2, 10.4, 3.4, 2.4, 0.34, "#8c3d45", "#f3e6c8", ash, "ash-house")
+    lay_rug("ash_rug", 10.2, 10.4, 3.4, 2.4, 0.58, "#8c3d45", "#f3e6c8", ash, "ash-house")
     # Visual dressing only. These are not simulation props, so they do not block the path.
     soft_block("ash_stand", ash, (12.35, -4.55, 0.28), (0.42, 0.38, 0.48), material("StandWood", "#7a5238", 0.55), 0.02)
     part("ash_stand_top", ash, (12.35, -4.55, 0.54), (0.46, 0.42, 0.04), material("StandTop", "#d8c4a4", 0.45))
