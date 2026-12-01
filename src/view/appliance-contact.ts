@@ -88,6 +88,43 @@ function baseY(points: readonly THREE.Vector3[]): number {
   return minY;
 }
 
+/**
+ * World Z of the canopy's back. The lowest rear edge can touch the wall while
+ * the body above it still sits forward, so use the most forward wide band.
+ */
+function canopyBackZ(points: readonly THREE.Vector3[]): number {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  for (const point of points) {
+    if (point.x < minX) minX = point.x;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.y > maxY) maxY = point.y;
+    if (point.z > maxZ) maxZ = point.z;
+  }
+  const width = maxX - minX;
+  let rear = Infinity;
+  for (let y = minY; y <= maxY; y += 0.04) {
+    let spanMax = -Infinity;
+    let spanMin = Infinity;
+    let bandZ = -Infinity;
+    let count = 0;
+    for (const point of points) {
+      if (point.y < y || point.y >= y + 0.04) continue;
+      count += 1;
+      if (point.x > spanMax) spanMax = point.x;
+      if (point.x < spanMin) spanMin = point.x;
+      if (point.z > bandZ) bandZ = point.z;
+    }
+    if (count < 8 || spanMax - spanMin < width * 0.45) continue;
+    if (bandZ < rear) rear = bandZ;
+  }
+  return Number.isFinite(rear) ? rear : maxZ;
+}
+
 /** South plaster face the piece should meet, including one it already intersects. */
 function plasterBehind(anchor: THREE.Box3, walls: readonly THREE.Box3[]): number | null {
   let face: number | null = null;
@@ -131,21 +168,23 @@ export function seatApplianceContact(root: THREE.Object3D, pads: readonly THREE.
     if (!kind || kind === "hood" || !FLOOR_APPLIANCES.has(kind)) continue;
     const points = worldPoints(piece);
     if (points.length === 0) continue;
+    if (kind === "range") range = piece;
     const box = new THREE.Box3().setFromPoints(points);
     const top = floorTopAt(pads, (box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
     if (top <= 0.02) continue;
     shiftWorld(piece, new THREE.Vector3(0, top - baseY(points), 0));
-    if (kind === "range") range = piece;
   }
 
   const hood = pieces.find((piece) => applianceKind(piece) === "hood");
   if (!hood) return;
-  const hoodBox = new THREE.Box3().setFromObject(hood);
+  const hoodPoints = worldPoints(hood);
+  if (hoodPoints.length === 0) return;
+  const hoodBox = new THREE.Box3().setFromPoints(hoodPoints);
   const anchor = range ? new THREE.Box3().setFromObject(range) : hoodBox;
   const face = plasterBehind(anchor, walls) ?? plasterBehind(hoodBox, walls);
   if (face === null) return;
   const centerX = range ? (anchor.min.x + anchor.max.x) / 2 - (hoodBox.min.x + hoodBox.max.x) / 2 : 0;
   // Keep the canopy over the cooktop instead of up in the open wall.
   const drop = range ? anchor.max.y + 0.42 - hoodBox.min.y : 0;
-  shiftWorld(hood, new THREE.Vector3(centerX, drop, face - hoodBox.max.z));
+  shiftWorld(hood, new THREE.Vector3(centerX, drop, face - canopyBackZ(hoodPoints)));
 }

@@ -94,6 +94,25 @@ describe("kitchen contact", () => {
     expect(seated.min.y).toBeCloseTo(2.02, 4);
   });
 
+  it("pushes the canopy body onto the plaster when only the lower lip touches", () => {
+    const city = new THREE.Group();
+    city.add(solid([5, 2.7, 0.22], [6.5, 1.35, 8.15], "wall"));
+    const range = appliance("range", [7.88, 0.34, 7.71], [0.76, 1.07, 0.66]);
+    const hood = new THREE.Group();
+    hood.userData.hearth_id = "ash-kitchen-hood";
+    hood.position.set(7.2, 1.7, 7.7);
+    const lip = solid([0.7, 0.04, 0.3], [0, 0.02, 0.08]);
+    const canopy = solid([0.7, 0.22, 0.36], [0, 0.2, -0.02]);
+    hood.add(lip, canopy);
+    city.add(range, hood);
+
+    seatApplianceContact(city, []);
+
+    const seated = bounds(canopy);
+    expect(seated.max.z).toBeCloseTo(8.04, 2);
+    expect((seated.min.x + seated.max.x) / 2).toBeCloseTo(7.88, 2);
+  });
+
   it("closes a small gap in front of the plaster and ignores a far wall", () => {
     const city = new THREE.Group();
     city.add(solid([5, 2.7, 0.22], [6.5, 1.35, 8.15], "wall"));
