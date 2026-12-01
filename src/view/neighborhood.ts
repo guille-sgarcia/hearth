@@ -63,6 +63,33 @@ async function loadModel(url: string): Promise<THREE.Group> {
   return gltf.scene;
 }
 
+/** Door panel center is (10, 1.08, 3) and 0.07 deep, so the south face is this plane. */
+const ASH_DOOR = { x: 10, y: 0, z: 2.965 };
+
+/** Covered stoop on Ash's front door. Steps run from that face down to the yard. */
+async function placeAshFront(city: THREE.Object3D): Promise<void> {
+  const [steps, porch] = await Promise.all([
+    loadModel("/src/building/assets/front-steps.glb"),
+    loadModel("/src/building/assets/porch.glb"),
+  ]);
+  const ash = city.getObjectByName("chunk_ash-house") ?? city;
+  const stoop = new THREE.Group();
+  stoop.name = "ash-front";
+  stoop.position.set(ASH_DOOR.x, ASH_DOOR.y, ASH_DOOR.z);
+  for (const piece of [steps, porch]) {
+    piece.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    stoop.add(piece);
+  }
+  ash.add(stoop);
+  const oldStep = city.getObjectByName("ash-house_step");
+  if (oldStep) oldStep.visible = false;
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -160,6 +187,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
 
   const city = await loadModel("/models/cinder-lane.glb");
   scene.add(city);
+  await placeAshFront(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
 
