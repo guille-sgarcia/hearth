@@ -246,8 +246,37 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  await plantAshFlowerBeds(scene);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+}
+
+/** Planters along Ash House's south face, on the grass between the wall and the sidewalk. */
+export const ASH_FLOWER_BEDS = [
+  { x: 5.1, z: 2.66 },
+  { x: 7.35, z: 2.66 },
+  { x: 12.65, z: 2.66 },
+  { x: 14.9, z: 2.66 },
+] as const;
+
+async function plantAshFlowerBeds(scene: THREE.Scene): Promise<void> {
+  const response = await fetch("/src/building/assets/flower-bed.glb");
+  if (!response.ok) return;
+  const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+  const beds = new THREE.Group();
+  beds.name = "ash-flower-beds";
+  for (const spot of ASH_FLOWER_BEDS) {
+    const bed = parsed.scene.clone(true);
+    bed.position.set(spot.x, 0, spot.z);
+    bed.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    beds.add(bed);
+  }
+  scene.add(beds);
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
