@@ -210,8 +210,22 @@ function hipEnds(roof: RoofSpan, length: number): THREE.Object3D {
 function ornament(kit: THREE.Object3D | undefined, kind: 'dormer' | 'chimney', roof: RoofSpan, length: number, color: string): THREE.Object3D {
   const object = kit ? kit.clone(true) : new THREE.Mesh(new THREE.BoxGeometry(kind === 'dormer' ? 0.7 : 0.34, kind === 'dormer' ? 0.55 : 0.8, kind === 'dormer' ? 0.55 : 0.34), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
   object.name = `Roof.${roof.id}.${kind}`;
+  const run = Math.max(0.2, length);
+  const parentScale = {
+    x: run / KIT_ROOF.length,
+    y: roof.rise / KIT_ROOF.rise,
+    z: roof.depth / KIT_ROOF.depth,
+  };
+  if (kind === 'chimney' && kit) {
+    // The kit is exported with its stack along local -Z and its base at the origin.
+    // Stand that stack on the ridge, and undo the roof's scale after the turn.
+    object.rotation.x = Math.PI / 2;
+    object.scale.set(1 / parentScale.x, 1 / parentScale.z, 1 / parentScale.y);
+    object.position.set(KIT_ROOF.length * 0.68, KIT_ROOF.rise, 0);
+    return object;
+  }
   object.position.set(length * (kind === 'dormer' ? 0.42 : 0.68), kind === 'dormer' ? 0.35 : 0.7, kind === 'dormer' ? 0.35 : 0);
-  object.scale.set(KIT_ROOF.length / Math.max(0.2, length), KIT_ROOF.rise / roof.rise, KIT_ROOF.depth / roof.depth);
+  object.scale.set(1 / parentScale.x, 1 / parentScale.y, 1 / parentScale.z);
   return object;
 }
 
