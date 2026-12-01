@@ -26,16 +26,18 @@ WOOD_DARK = (0.30, 0.17, 0.10, 1)
 STONE = (0.80, 0.77, 0.70, 1)
 COPPER = (0.62, 0.38, 0.24, 1)
 
-# glTF Y-up positions. Yaw is degrees about Y. The hood is mounted above the range.
+# glTF Y-up. The run is the north wall of the Ash House kitchen (z = 8.15),
+# facing into the room. Backs meet that wall. The microwave sits on the counter.
+# The hood is mounted on the wall above the range. Yaw 180 turns the front south.
 PLACEMENTS = (
-    ("fridge", 4.50, 0.0, 6.55, 90),
-    ("wall-oven", 4.50, 0.0, 5.20, 90),
-    ("microwave", 4.50, 0.0, 7.45, 90),
-    ("bin", 8.55, 0.0, 4.55, 0),
-    ("sink", 6.40, 0.0, 3.48, 0),
-    ("dishwasher", 7.30, 0.0, 3.48, 0),
-    ("range", 8.20, 0.0, 3.48, 0),
-    ("hood", 8.20, 1.84, 3.48, 0),
+    ("fridge", 4.55, 0.0, 7.695, 180),
+    ("wall-oven", 5.23, 0.0, 7.74, 180),
+    ("dishwasher", 5.86, 0.0, 7.74, 180),
+    ("sink", 6.83, 0.0, 7.74, 180),
+    ("microwave", 7.17, 1.24, 7.72, 180),
+    ("range", 7.88, 0.0, 7.71, 180),
+    ("hood", 7.88, 1.68, 7.802, 180),
+    ("bin", 8.49, 0.0, 7.84, 180),
 )
 
 
@@ -262,35 +264,31 @@ def build_dishwasher():
 
 
 def build_microwave():
-    """A heat box on its own shelf, so the stand meets the floor."""
-    wood = principled("HeatWood", WOOD, 0.48)
-    dark = principled("HeatDark", WOOD_DARK, 0.45)
+    """A countertop heat box. The origin is the bottom, so it sits on a counter."""
     iron = principled("HeatIron", IRON, 0.4, 0.25)
     glass = principled("HeatGlass", GLASS, 0.14, 0.1)
     brass = principled("HeatBrass", BRASS, 0.32, 0.6)
+    dark = principled("HeatDark", WOOD_DARK, 0.45)
 
     def build(bm):
-        for x in (-0.22, 0.22):
-            cube(bm, (x, 0.0, 0.46), (0.04, 0.36, 0.92), 0)
-        cube(bm, (0, 0.0, 0.90), (0.50, 0.38, 0.035), 1)
-        cube(bm, (0, 0.0, 0.04), (0.48, 0.34, 0.04), 1)
-        box = cube(bm, (0, 0.0, 1.08), (0.48, 0.34, 0.30), 2)
+        for x in (-0.18, 0.18):
+            for y in (-0.12, 0.12):
+                cube(bm, (x, y, 0.008), (0.04, 0.04, 0.016), 3)
+        box = cube(bm, (0, 0.0, 0.16), (0.46, 0.34, 0.28), 0)
         bevel(bm, box, 0.006)
-        door = cube(bm, (-0.04, -0.178, 1.08), (0.32, 0.016, 0.24), 3)
+        door = cube(bm, (-0.04, -0.178, 0.16), (0.30, 0.016, 0.22), 1)
         bevel(bm, door, 0.004)
-        cube(bm, (0.16, -0.176, 1.08), (0.10, 0.012, 0.24), 2)
-        for row, z in enumerate((1.15, 1.08, 1.01)):
-            for col, x in enumerate((0.13, 0.17)):
-                if row == 2 and col == 1:
-                    continue
-                cube(bm, (x, -0.186, z), (0.022, 0.006, 0.018), 4)
-        cylinder(bm, (0.06, -0.195, 1.02), (0.06, -0.195, 1.14), 0.008, 4, 8)
+        cube(bm, (0.15, -0.176, 0.16), (0.09, 0.012, 0.22), 0)
+        for row, z in enumerate((0.22, 0.16, 0.10)):
+            for x in (0.125, 0.175):
+                cube(bm, (x, -0.186, z), (0.022, 0.006, 0.018), 2)
+        cylinder(bm, (0.05, -0.195, 0.10), (0.05, -0.195, 0.22), 0.008, 2, 8)
 
-    return new_mesh("Heatbox.kit", build, [wood, dark, iron, glass, brass])
+    return new_mesh("Heatbox.kit", build, [iron, glass, brass, dark])
 
 
 def build_sink():
-    """Basin cut into a stone top, on a wood cupboard, with a brass faucet."""
+    """A counter with the basin set in one end and a landing for the heat box."""
     wood = principled("SinkWood", WOOD, 0.48)
     dark = principled("SinkDark", WOOD_DARK, 0.45)
     stone = principled("SinkStone", STONE, 0.55)
@@ -298,29 +296,31 @@ def build_sink():
     brass = principled("SinkBrass", BRASS, 0.28, 0.7)
 
     def build(bm):
-        cube(bm, (0, 0.02, 0.04), (0.74, 0.46, 0.08), 1)
-        body = cube(bm, (0, 0.01, 0.46), (0.82, 0.54, 0.76), 0)
+        cube(bm, (0, 0.02, 0.04), (1.18, 0.46, 0.08), 1)
+        body = cube(bm, (0, 0.01, 0.46), (1.30, 0.54, 0.76), 0)
         bevel(bm, body, 0.005)
-        for x in (-0.2, 0.2):
-            door = cube(bm, (x, -0.272, 0.46), (0.32, 0.02, 0.58), 0)
+        # Landing on the left, basin cupboard on the right.
+        for x, width in ((-0.34, 0.48), (0.16, 0.28), (0.42, 0.22)):
+            door = cube(bm, (x, -0.272, 0.46), (width, 0.02, 0.58), 0)
             bevel(bm, door, 0.004)
-            cube(bm, (x, -0.286, 0.46), (0.22, 0.008, 0.42), 1)
-            cylinder(bm, (x + (0.1 if x < 0 else -0.1), -0.30, 0.46), (x + (0.1 if x < 0 else -0.1), -0.275, 0.46), 0.01, 4, 8)
-        # Stone top as a frame around the basin.
-        cube(bm, (-0.30, 0.0, 0.86), (0.22, 0.56, 0.04), 2)
-        cube(bm, (0.30, 0.0, 0.86), (0.22, 0.56, 0.04), 2)
-        cube(bm, (0.0, -0.20, 0.86), (0.38, 0.16, 0.04), 2)
-        cube(bm, (0.0, 0.20, 0.86), (0.38, 0.16, 0.04), 2)
-        cube(bm, (0.0, 0.0, 0.74), (0.34, 0.22, 0.02), 3)
-        cube(bm, (-0.17, 0.0, 0.80), (0.02, 0.22, 0.12), 3)
-        cube(bm, (0.17, 0.0, 0.80), (0.02, 0.22, 0.12), 3)
-        cube(bm, (0.0, -0.11, 0.80), (0.34, 0.02, 0.12), 3)
-        cube(bm, (0.0, 0.11, 0.80), (0.34, 0.02, 0.12), 3)
-        cylinder(bm, (0.0, 0.16, 0.88), (0.0, 0.16, 1.08), 0.016, 4, 10)
-        cylinder(bm, (0.0, 0.16, 1.08), (0.0, -0.06, 1.08), 0.014, 4, 10)
-        cylinder(bm, (0.0, -0.06, 1.08), (0.0, -0.06, 0.98), 0.012, 4, 10)
-        cylinder(bm, (-0.08, 0.16, 0.88), (-0.08, 0.16, 0.93), 0.012, 4, 8)
-        cylinder(bm, (0.08, 0.16, 0.88), (0.08, 0.16, 0.93), 0.012, 4, 8)
+            cube(bm, (x, -0.286, 0.46), (width - 0.08, 0.008, 0.42), 1)
+        cube(bm, (-0.34, -0.30, 0.46), (0.012, 0.02, 0.16), 4)
+        # Stone top. The landing is solid. The basin is a hole with walls.
+        cube(bm, (-0.34, 0.0, 0.88), (0.62, 0.56, 0.04), 2)
+        cube(bm, (0.55, 0.0, 0.88), (0.20, 0.56, 0.04), 2)
+        cube(bm, (0.24, -0.20, 0.88), (0.42, 0.16, 0.04), 2)
+        cube(bm, (0.24, 0.20, 0.88), (0.42, 0.16, 0.04), 2)
+        cube(bm, (0.24, 0.0, 0.76), (0.36, 0.22, 0.02), 3)
+        cube(bm, (0.06, 0.0, 0.82), (0.02, 0.22, 0.12), 3)
+        cube(bm, (0.42, 0.0, 0.82), (0.02, 0.22, 0.12), 3)
+        cube(bm, (0.24, -0.11, 0.82), (0.36, 0.02, 0.12), 3)
+        cube(bm, (0.24, 0.11, 0.82), (0.36, 0.02, 0.12), 3)
+        cube(bm, (0, 0.25, 0.96), (1.26, 0.04, 0.10), 0)
+        cylinder(bm, (0.24, 0.16, 0.90), (0.24, 0.16, 1.08), 0.016, 4, 10)
+        cylinder(bm, (0.24, 0.16, 1.08), (0.24, -0.02, 1.08), 0.014, 4, 10)
+        cylinder(bm, (0.24, -0.02, 1.08), (0.24, -0.02, 0.98), 0.012, 4, 10)
+        cylinder(bm, (0.16, 0.16, 0.90), (0.16, 0.16, 0.95), 0.012, 4, 8)
+        cylinder(bm, (0.32, 0.16, 0.90), (0.32, 0.16, 0.95), 0.012, 4, 8)
 
     return new_mesh("Sink.kit", build, [wood, dark, stone, basin, brass])
 
