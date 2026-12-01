@@ -74,6 +74,19 @@ export type PropTemplate = {
 
 const THICK = 0.22;
 
+/**
+ * Clear ground between the outside face of the siding and a fence.
+ * The porch eave is not that face. Ash House is the one this is applied to.
+ * The picket mesh is 5 cm thick, so half of that sits on the wall side of the centerline.
+ */
+const FENCE_CLEARANCE = 0.7;
+const FENCE_HALF = 0.025;
+
+function fenceOffset(structureId: string): number {
+  if (structureId !== "ash-house") return 0.7;
+  return THICK / 2 + FENCE_CLEARANCE + FENCE_HALF;
+}
+
 function alongX(
   structureId: string,
   z: number,
@@ -295,7 +308,7 @@ export const STRUCTURES: Structure[] = [
 
 function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
-  const hedgeZ = doorSide === "s" ? s.minZ - 0.7 : s.maxZ + 0.7;
+  const hedgeZ = doorSide === "s" ? s.minZ - fenceOffset(s.id) : s.maxZ + fenceOffset(s.id);
   return [
     ...alongX(s.id, s.minZ, s.minX, s.maxX, doorSide === "s" ? door : null, "s", true, "plaster", true),
     ...alongX(s.id, s.maxZ, s.minX, s.maxX, doorSide === "n" ? door : null, "n", true, "plaster", true),
