@@ -46,7 +46,39 @@ boot.textContent = "Opening Cinder Lane…";
 document.body.appendChild(boot);
 
 let world = createWorld(1);
+stageBathroomFrame(world);
 let paceMemory = DEFAULT_TIMESCALE;
+
+/** A held use in the Ash bathroom, for a play frame. Ordinary play never calls this. */
+function stageBathroomFrame(target: typeof world): void {
+  if (new URLSearchParams(location.search).get("frame") !== "bathroom") return;
+  target.clock.timeScale = 0;
+  const player = target.agents.find((agent) => agent.role === "player");
+  const toilet = target.objects.find((object) => object.id === "ash-toilet");
+  if (!player || !toilet) return;
+  player.x = toilet.useX;
+  player.z = toilet.useZ;
+  player.yaw = Math.atan2(toilet.x - toilet.useX, toilet.z - toilet.useZ);
+  player.action = {
+    type: "use",
+    objectId: toilet.id,
+    verb: "sit",
+    clip: "toilet",
+    remaining: 30,
+    stage: "hold",
+    stageTime: 0,
+    label: "Use",
+  };
+  toilet.occupantId = player.id;
+  const sofa = target.objects.find((object) => object.id === "ash-sofa");
+  if (sofa) sofa.occupantId = null;
+  for (const agent of target.agents) {
+    if (agent.id === player.id) continue;
+    agent.action = { type: "talk", partnerId: player.id, remaining: 400 };
+    agent.x = 6.2;
+    agent.z = 5.2;
+  }
+}
 const keys = new Set<string>();
 
 function setPace(scale: number): void {
@@ -80,6 +112,12 @@ async function bootGame(): Promise<void> {
   hud.onPace = setPace;
   app.appendChild(hud.root);
   boot.remove();
+  if (new URLSearchParams(location.search).get("frame") === "bathroom") {
+    view.camera.yaw = -2.2;
+    view.camera.pitch = 0.62;
+    view.camera.distance = 4.8;
+    view.camera.targetDistance = 4.8;
+  }
 
   const build = attachBuildMode({
     world: () => world,

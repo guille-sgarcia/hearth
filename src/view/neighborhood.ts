@@ -11,7 +11,7 @@ import { localToCity } from "../building/geom.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
-import { insideClosedHouse, insidePavilion } from "../sim/layout";
+import { insideClosedHouse, insidePavilion, PROP_TEMPLATES } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
@@ -261,8 +261,57 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  if (kit) placeBathroom(scene, kit, floorPads);
+  indexUseMeshes(scene, useMeshes);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
+}
+
+const BATH_MESH = {
+  "ash-toilet": "toilet",
+  "ash-sink": "sink",
+  "ash-shower": "shower",
+  "ash-tub": "tub",
+} as const;
+
+/** The Ash bathroom: four fixtures on the raised floor, and the wall that closes the room. */
+function placeBathroom(scene: THREE.Scene, kit: BuildingAssets, pads: readonly THREE.Box3[]) {
+  const group = new THREE.Group();
+  group.name = "ash-bathroom";
+  for (const prop of PROP_TEMPLATES) {
+    const key = BATH_MESH[prop.id as keyof typeof BATH_MESH];
+    const source = key ? kit[key] : undefined;
+    if (!source) continue;
+    const mesh = source.clone(true);
+    mesh.name = prop.id;
+    mesh.userData.hearth_kind = "prop";
+    mesh.userData.hearth_use = prop.id;
+    mesh.position.set(prop.x, 0, prop.z);
+    mesh.rotation.y = prop.yaw;
+    group.add(mesh);
+  }
+  const plaster = new THREE.MeshStandardMaterial({ color: "#f7f3ec", roughness: 0.92 });
+  for (const span of [
+    [9.9, 10.35],
+    [11.25, 12.5],
+  ] as const) {
+    const length = span[1] - span[0];
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.15, length), plaster);
+    piece.position.set(12.75, 0.34 + 1.075, (span[0] + span[1]) / 2);
+    piece.name = "bathroom-wall";
+    piece.castShadow = true;
+    piece.receiveShadow = true;
+    group.add(piece);
+  }
+  scene.add(group);
+  group.updateMatrixWorld(true);
+  for (const mesh of group.children) {
+    if (mesh.userData.hearth_use == null) continue;
+    mesh.getWorldPosition(_seat);
+    const drawn = floorTopAt(pads, mesh.position.x, mesh.position.z);
+    const surface = drawn > 0.2 ? drawn : 0.34;
+    if (_seat.y < surface - 0.005) mesh.position.y += surface - _seat.y;
+  }
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -274,7 +323,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "toilet", "sink", "shower", "tub"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;

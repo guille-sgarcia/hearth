@@ -56,7 +56,7 @@ export type Structure = {
   doorX: number | null;
 };
 
-export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard";
+export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard" | "toilet" | "sink" | "shower" | "tub";
 
 export type PropTemplate = {
   id: string;
@@ -319,6 +319,7 @@ export const WALLS: Wall[] = [
   ...houseWalls(ash, 10, [
     ...alongX("ash-house", 8.15, ash.minX, ash.maxX, [9.0, 11.0], "n", false, "plaster", false),
     ...alongZ("ash-house", 9.05, ash.minZ, 8.15, [4.85, 6.85], "e", false, "plaster", false),
+    ...alongZ("ash-house", 12.75, 9.9, 12.5, [10.35, 11.25], "e", false, "plaster", false),
   ]),
   ...houseWalls(birch, -12.5, [
     ...alongX("birch-house", 8.0, birch.minX, birch.maxX, [-13.5, -11.5], "n", false, "plaster", false),
@@ -424,6 +425,58 @@ export const PROP_TEMPLATES: PropTemplate[] = [
     useX: 10.35,
     useZ: 11.62,
     block: { sx: 0.46, sz: 0.46 },
+    servings: null,
+  },
+  {
+    id: "ash-toilet",
+    kind: "toilet",
+    chunkId: "ash-house",
+    label: "Toilet",
+    x: 14.7,
+    z: 12.15,
+    yaw: Math.PI,
+    useX: 14.7,
+    useZ: 11.35,
+    block: { sx: 0.42, sz: 0.62 },
+    servings: null,
+  },
+  {
+    id: "ash-sink",
+    kind: "sink",
+    chunkId: "ash-house",
+    label: "Sink",
+    x: 15.25,
+    z: 10.7,
+    yaw: -Math.PI / 2,
+    useX: 14.45,
+    useZ: 10.7,
+    block: { sx: 0.48, sz: 0.42 },
+    servings: null,
+  },
+  {
+    id: "ash-shower",
+    kind: "shower",
+    chunkId: "ash-house",
+    label: "Shower",
+    x: 13.35,
+    z: 11.85,
+    yaw: Math.PI,
+    useX: 13.35,
+    useZ: 11.15,
+    block: { sx: 0.78, sz: 0.55 },
+    servings: null,
+  },
+  {
+    id: "ash-tub",
+    kind: "tub",
+    chunkId: "ash-house",
+    label: "Tub",
+    x: 14.15,
+    z: 10.15,
+    yaw: 0,
+    useX: 14.15,
+    useZ: 10.55,
+    block: { sx: 1.45, sz: 0.62 },
     servings: null,
   },
   {

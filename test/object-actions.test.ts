@@ -43,6 +43,10 @@ describe("object actions", () => {
     expect(offersFor(find("ash-fridge")).map((offer) => offer.label)).toEqual(["Get a snack"]);
     expect(offersFor(find("green-counter")).map((offer) => offer.label)).toEqual(["Prepare a meal"]);
     expect(offersFor(find("birch-cupboard")).map((offer) => offer.label)).toEqual(["Grab a dish"]);
+    expect(offersFor(find("ash-toilet")).map((offer) => offer.label)).toEqual(["Use"]);
+    expect(offersFor(find("ash-sink")).map((offer) => offer.label)).toEqual(["Wash"]);
+    expect(offersFor(find("ash-shower")).map((offer) => offer.label)).toEqual(["Wash up"]);
+    expect(offersFor(find("ash-tub")).map((offer) => offer.label)).toEqual(["Wash up"]);
 
     const standing = sampleClip("sleep", 0);
     const lying = sampleClip("sleep", 1);
@@ -71,6 +75,13 @@ describe("object actions", () => {
     expect(sampleClip("cook", 1).to).toBe("chop");
     expect(sampleClip("snack", 1).to).toBe("bite");
     expect(sampleClip("dish", 1).to).toBe("bite");
+    expect(sampleClip("toilet", 1).to).toBe("sit");
+    expect(sampleClip("toilet", 1).lie).toBe(false);
+    expect(sampleClip("wash", 1).to).toBe("reach");
+    expect(sampleClip("wash", 1).lie).toBe(false);
+    expect(sampleClip("bathe", 1).lie).toBe(false);
+    expect(sampleClip("soak", 1).to).toBe("recline");
+    expect(sampleClip("soak", 1).lie).toBe(false);
   });
 
   it("traces the hovered piece and the open menu, and nothing while building", () => {
