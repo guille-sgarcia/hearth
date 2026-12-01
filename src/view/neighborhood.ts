@@ -26,6 +26,8 @@ export type View = {
   sun: THREE.DirectionalLight;
   fill: THREE.DirectionalLight;
   lamps: THREE.PointLight[];
+  /** Shared lantern glass. Intensity follows the night. */
+  streetGlow: THREE.MeshStandardMaterial[];
   sky: THREE.ShaderMaterial;
   solids: THREE.Object3D[];
   walls: THREE.Object3D[];
@@ -169,6 +171,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const doors: THREE.Object3D[] = [];
   const chunks = new Map<string, THREE.Object3D>();
   const lamps: THREE.PointLight[] = [];
+  const streetGlow: THREE.MeshStandardMaterial[] = [];
 
   city.traverse((obj) => {
     const kind = String(obj.userData.hearth_kind ?? "");
@@ -199,6 +202,12 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       light.userData.hearth_lamp = lampKind === "bed" || lampKind === "work" ? lampKind : "";
       obj.add(light);
       lamps.push(light);
+    }
+    if (mesh.isMesh && String(obj.userData.hearth_glow ?? "") === "street") {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial && !streetGlow.includes(mat)) streetGlow.push(mat);
+      }
     }
   });
 
@@ -247,7 +256,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -497,6 +506,11 @@ export function updateView(view: View, world: World, dt: number): void {
   const lampPower = 0.6 + dark * 11;
   for (const lamp of view.lamps) {
     lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lamp.userData.hearth_lamp === "work" ? 2.8 : lampPower;
+  }
+  const glow = 0.12 + dark * 5.5;
+  for (const glass of view.streetGlow) {
+    glass.emissive.set("#ffb15a");
+    glass.emissiveIntensity = glow;
   }
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
