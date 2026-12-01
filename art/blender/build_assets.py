@@ -2640,6 +2640,19 @@ def along_z(structure, x, z0, z1, gap, facing, exterior, surface, window, h=2.7)
     return walls
 
 
+# Clear grass between the outside face of the siding and a fence.
+# The porch eave is not that face. The pickets are 5 cm thick.
+# Applied to Ash House. Other houses keep the original line.
+FENCE_CLEARANCE = 0.7
+FENCE_HALF = 0.025
+
+
+def fence_offset(spec: dict) -> float:
+    if spec["id"] != "ash-house":
+        return 0.7
+    return THICK * 0.5 + FENCE_CLEARANCE + FENCE_HALF
+
+
 def house_walls(spec: dict) -> list[dict]:
     side = spec.get("doorSide", "s")
     door = None if spec["doorX"] is None else (spec["doorX"] - 1.05, spec["doorX"] + 1.05)
@@ -2653,7 +2666,7 @@ def house_walls(spec: dict) -> list[dict]:
     walls += along_x(spec["id"], spec["maxZ"], spec["minX"], spec["maxX"], door if side == "n" else None, "n", True, "plaster", True)
     walls += along_z(spec["id"], spec["minX"], spec["minZ"], spec["maxZ"], None, "w", True, "plaster", True)
     walls += along_z(spec["id"], spec["maxX"], spec["minZ"], spec["maxZ"], None, "e", True, "plaster", True)
-    hedge_z = spec["minZ"] - 0.7 if side == "s" else spec["maxZ"] + 0.7
+    hedge_z = spec["minZ"] - fence_offset(spec) if side == "s" else spec["maxZ"] + fence_offset(spec)
     walls += along_x(
         spec["id"],
         hedge_z,
@@ -3329,6 +3342,9 @@ def plant_yard(spec, parent) -> None:
     sign = -1.0 if spec.get("doorSide", "s") == "s" else 1.0
     front = spec["minZ"] if sign < 0 else spec["maxZ"]
     span = spec["maxX"] - spec["minX"]
+    # Ash's fence moved out from the siding. Slide the front shrubs with it
+    # so they stay on the street side of the pickets. Same meshes, new line.
+    shrub_extra = fence_offset(spec) - 0.7
     placed = 0
     for index, (t, height) in enumerate(((0.07, 0.78), (0.18, 0.5), (0.82, 0.58), (0.94, 0.86))):
         x = spec["minX"] + span * t
@@ -3338,7 +3354,7 @@ def plant_yard(spec, parent) -> None:
             f"{spec['id']}_shrub_{placed}",
             parent,
             x,
-            front + sign * 1.05,
+            front + sign * (1.05 + shrub_extra),
             height,
             index,
             index,
