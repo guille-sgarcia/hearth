@@ -579,7 +579,7 @@ def build_clock(root):
         part(root, hand, loc=(0.0, -0.036, spring), rot=(0.0, angle, 0.0))
     part(root, uv_sphere("pin", 0.006, brass, u=10, v=8), loc=(0.0, -0.04, spring))
     part(root, poly_tube("pendulum_rod", [(0.0, -0.03, spring - 0.03), (0.0, -0.032, 0.07)], 0.0025, brass, bevel=2))
-    part(root, torus("bob", 0.016, 0.005, brass, 16, 6), loc=(0.0, -0.034, 0.055), rot=(math.pi / 2, 0.0, 0.0))
+    part(root, torus("bob", 0.016, 0.005, brass, 16, 6), loc=(0.0, -0.034, 0.07), rot=(math.pi / 2, 0.0, 0.0))
     for sign in (-1, 1):
         part(
             root,
@@ -735,15 +735,26 @@ def build_toy_chest(root):
     bpy.context.view_layer.objects.active = lid
     lid.select_set(True)
     bpy.ops.object.modifier_apply(modifier=mod.name)
+    cutter = box_soft("chest_cut", (0.58, 0.28, 0.42), paint, bevel=0.0)
+    cutter.location = (0.0, 0.0, 0.32)
+    opening = body.modifiers.new("cavity", "BOOLEAN")
+    opening.operation = "DIFFERENCE"
+    opening.object = cutter
+    opening.solver = "EXACT"
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.modifier_apply(modifier=opening.name)
+    bpy.data.objects.remove(cutter, do_unlink=True)
     part(root, lid, loc=(0.0, 0.18, 0.36), rot=(-1.05, 0.0, 0.0))
     for sign in (-1, 1):
         part(root, torus(f"rope_{sign}", 0.045, 0.007, timber, 14, 5), loc=(sign * 0.36, 0.0, 0.22), rot=(0.0, math.pi / 2, 0.0))
-    part(root, uv_sphere("duck_body", 0.045, duck, u=14, v=10, scale=(0.9, 1.25, 0.75)), loc=(-0.1, -0.4, 0.3))
-    part(root, uv_sphere("duck_head", 0.026, duck, u=12, v=8), loc=(-0.07, -0.46, 0.34))
-    part(root, uv_sphere("duck_beak", 0.012, beak_mat, u=8, v=6, scale=(0.7, 1.5, 0.5)), loc=(-0.06, -0.5, 0.338))
-    part(root, uv_sphere("toy_ball", 0.04, ball_mat, u=16, v=12), loc=(0.12, -0.42, 0.3))
+    part(root, uv_sphere("duck_body", 0.045, duck, u=14, v=10, scale=(0.9, 1.25, 0.75)), loc=(-0.06, 0.02, 0.16))
+    part(root, uv_sphere("duck_head", 0.026, duck, u=12, v=8), loc=(-0.03, -0.02, 0.20))
+    part(root, uv_sphere("duck_beak", 0.012, beak_mat, u=8, v=6, scale=(0.7, 1.5, 0.5)), loc=(-0.02, -0.045, 0.198))
+    part(root, uv_sphere("toy_ball", 0.04, ball_mat, u=16, v=12), loc=(0.1, 0.04, 0.16))
     _uv_sphere_map(bpy.data.objects["toy_ball"])
-    part(root, _star("toy_star", pbr("Star", "#f0c14a", 0.45)), loc=(0.0, -0.36, 0.44), rot=(0.5, 0.2, 0.4))
+    part(root, _star("toy_star", pbr("Star", "#f0c14a", 0.45)), loc=(-0.16, 0.05, 0.125), rot=(math.pi / 2, 0.2, 0.5))
 
 
 def _uv_sphere_map(obj):
@@ -812,7 +823,7 @@ def build_ceiling(root):
     shade_mat = pbr("PendantShade", "#f6e2c4", 0.55, emission="#ffc891", strength=0.18)
     bulb_mat = pbr("Bulb", "#fff1d4", 0.2, emission="#ffd7a0", strength=6.0)
     part(root, lathe("canopy", [(0.0, 0.0), (-0.005, 0.06), (-0.02, 0.055), (-0.028, 0.02)], brass, steps=24))
-    for index in range(6):
+    for index in range(9):
         link = torus(f"chain_{index}", 0.016, 0.0035, brass, 12, 5)
         rot = (math.pi / 2 if index % 2 == 0 else 0.0, 0.0, 0.0)
         part(root, link, loc=(0.0, 0.0, -0.04 - index * 0.024), rot=rot)
@@ -824,7 +835,7 @@ def build_ceiling(root):
     )
     part(root, shade, loc=(0.0, 0.0, -0.2))
     part(root, uv_sphere("bulb", 0.028, bulb_mat, u=14, v=10), loc=(0.0, 0.0, -0.28))
-    part(root, lathe("finial", [(0.0, 0.01), (0.02, 0.014), (0.035, 0.004)], brass, steps=12), loc=(0.0, 0.0, -0.18))
+    part(root, lathe("finial", [(0.0, 0.01), (0.02, 0.014), (0.035, 0.004)], brass, steps=12), loc=(0.0, 0.0, -0.232))
 
 
 @piece("wall-sconce", "Wall sconce", "wall")
@@ -889,16 +900,16 @@ def build_sculpture(root):
     brass = pbr("PlinthRing", "#c6a15a", 0.3, 0.75)
     part(root, lathe("plinth", [(0.0, 0.09), (0.02, 0.1), (0.045, 0.09), (0.07, 0.045), (0.08, 0.04)], timber, steps=28))
     part(root, torus("plinth_ring", 0.07, 0.004, brass, 24, 5), loc=(0.0, 0.0, 0.055))
-    part(root, uv_sphere("body", 0.055, glaze, u=18, v=12, scale=(0.85, 1.35, 0.72)), loc=(0.0, 0.0, 0.14))
-    part(root, uv_sphere("head", 0.028, glaze, u=14, v=10), loc=(0.0, -0.07, 0.175))
-    part(root, lathe("beak", [(0.0, 0.008), (0.02, 0.006), (0.04, 0.001)], beak_mat, steps=10, fill="ends"), loc=(0.0, -0.09, 0.17), rot=(math.pi / 2, 0.0, 0.0))
-    part(root, uv_sphere("eye_l", 0.005, eye, u=8, v=6), loc=(-0.012, -0.09, 0.185))
-    part(root, uv_sphere("eye_r", 0.005, eye, u=8, v=6), loc=(0.012, -0.09, 0.185))
+    part(root, uv_sphere("body", 0.055, glaze, u=18, v=12, scale=(0.85, 1.35, 0.72)), loc=(0.0, 0.0, 0.115))
+    part(root, uv_sphere("head", 0.028, glaze, u=14, v=10), loc=(0.0, -0.07, 0.15))
+    part(root, lathe("beak", [(0.0, 0.008), (0.02, 0.006), (0.04, 0.001)], beak_mat, steps=10, fill="ends"), loc=(0.0, -0.09, 0.145), rot=(math.pi / 2, 0.0, 0.0))
+    part(root, uv_sphere("eye_l", 0.005, eye, u=8, v=6), loc=(-0.012, -0.09, 0.16))
+    part(root, uv_sphere("eye_r", 0.005, eye, u=8, v=6), loc=(0.012, -0.09, 0.16))
     for sign, name in ((-1, "l"), (1, "r")):
         wing = uv_sphere(f"wing_{name}", 0.045, wing_mat, u=14, v=10, scale=(0.42, 1.2, 0.62))
-        part(root, wing, loc=(sign * 0.05, 0.0, 0.15), rot=(0.35, sign * 0.35, sign * 0.9))
+        part(root, wing, loc=(sign * 0.05, 0.0, 0.125), rot=(0.35, sign * 0.35, sign * 0.9))
     tail = uv_sphere("tail", 0.032, wing_mat, u=12, v=8, scale=(0.55, 1.35, 0.4))
-    part(root, tail, loc=(0.0, 0.075, 0.135), rot=(1.15, 0.0, 0.0))
+    part(root, tail, loc=(0.0, 0.075, 0.11), rot=(1.15, 0.0, 0.0))
 
 
 @piece("window-box", "Window box", "wall")
@@ -967,7 +978,7 @@ def build_table_lamp(root):
     )
     part(root, shade, loc=(0.0, 0.0, 0.3))
     part(root, uv_sphere("lamp_bulb", 0.022, bulb, u=12, v=8), loc=(0.0, 0.0, 0.36))
-    part(root, lathe("lamp_finial", [(0.0, 0.008), (0.018, 0.012), (0.03, 0.003)], brass, steps=12), loc=(0.0, 0.0, 0.45))
+    part(root, lathe("lamp_finial", [(0.0, 0.052), (0.012, 0.046), (0.03, 0.016), (0.048, 0.004)], brass, steps=20), loc=(0.0, 0.0, 0.448))
 
 
 @piece("floor-lamp", "Floor lamp", "floor")
@@ -1240,7 +1251,12 @@ def build_one(item, out_dir, tile_dir, index, samples):
     cam_data.lens = 58
     cam = bpy.data.objects.new("cam", cam_data)
     bpy.context.scene.collection.objects.link(cam)
-    elevation = math.radians(-16 if item["mount"] == "ceiling" else 26)
+    if item["slug"] == "toy-chest":
+        elevation = math.radians(58)
+    elif item["mount"] == "ceiling":
+        elevation = math.radians(-16)
+    else:
+        elevation = math.radians(26)
     azimuth = math.radians(34)
     direction = Vector(
         (
