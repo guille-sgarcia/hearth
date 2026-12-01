@@ -2,7 +2,8 @@ import * as THREE from 'three';
 
 import { FLOOR_MODULE, KIT_DOOR, KIT_RETURN, KIT_ROOF, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
 import { pointInPolygon } from './geom.ts';
-import type { FloorFinish, FurnitureKind, HouseholdModel, InteriorFinish, Opening, PieceFinish, RoofSpan, StairRun, WallSegment } from './model.ts';
+import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, PieceFinish, RoofSpan, StairRun, WallSegment } from './model.ts';
+import { INTERIOR_COLOR } from './wall-materials.ts';
 import { deriveRooms, roomById, storiesOf } from './rooms.ts';
 import { STORY_HEIGHT } from './stories.ts';
 
@@ -102,13 +103,6 @@ const FURNITURE_KIT: Record<FurnitureKind, { asset: 'bed' | 'pantry' | 'seat' | 
   cupboard: { asset: 'cupboard', from: 'Cupboard.kit', to: (id) => `Cupboard.${id}` },
   sofa: { asset: 'sofa', from: 'Sofa.kit', to: (id) => `Sofa.${id}` },
   prop: { asset: 'table', from: 'Table.kit', to: (id) => `Prop.${id}` },
-};
-
-const INTERIOR_COLOR: Record<InteriorFinish, string> = {
-  plaster: '#efe6d8',
-  limewash: '#f7f3e6',
-  paper: '#d9c7b0',
-  board: '#c4a574',
 };
 
 const PIECE_COLOR: Record<PieceFinish, string> = {

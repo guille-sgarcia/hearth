@@ -491,7 +491,7 @@ canvas { display: block; }
   left: 196px;
   right: 16px;
   bottom: 86px;
-  height: 148px;
+  height: 188px;
   display: grid;
   grid-template-columns: 92px 1fr;
   gap: 8px;
@@ -501,7 +501,7 @@ canvas { display: block; }
   box-shadow: 0 10px 28px rgba(20, 16, 12, 0.16);
 }
 
-.build-cats { display: flex; flex-direction: column; gap: 2px; }
+.build-cats { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 
 .build-cats button {
   width: auto;
