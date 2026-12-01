@@ -114,34 +114,33 @@ def rail():
 
 
 def front_gate():
-    """A shut picket gate in the 2.5 m gap on the front walk.
+    """A rectangular picket leaf in the 2.5 m opening, between the posts.
 
-    Posts run below local Z=0. The leaf matches the fence. A diagonal brace
-    and a latch, both wood and proud of the pickets, make it a gate.
+    Posts run below local Z=0. Pickets match the fence. Top rail, bottom rail,
+    and the diagonal brace all stay inside the posts. The latch is on the right post.
     """
     posts = bmesh.new()
     leaves = bmesh.new()
     hardware = bmesh.new()
     for sign in (-1, 1):
-        post = 1.205 * sign
-        box(posts, post - 0.045, post + 0.045, -0.045, 0.045, -0.24, 0.98)
-        box(posts, post - 0.055, post + 0.055, -0.055, 0.055, 0.92, 0.98)
-    box(leaves, -1.12, 1.12, -0.02, 0.02, 0.30, 0.34)
-    box(leaves, -1.12, 1.12, -0.02, 0.02, 0.60, 0.64)
-    x = -1.05
-    while x <= 1.05:
-        box(leaves, x - 0.03, x + 0.03, -0.03, 0.03, 0.0, 0.78)
+        post = 1.21 * sign
+        box(posts, post - 0.04, post + 0.04, -0.025, 0.025, -0.22, 0.86)
+    # Leaf between the inner faces (x = ±1.17). Same height as the fence pickets.
+    box(leaves, -1.14, 1.14, -0.018, 0.018, 0.04, 0.10)
+    box(leaves, -1.14, 1.14, -0.018, 0.018, 0.68, 0.76)
+    x = -1.08
+    while x <= 1.08:
+        box(leaves, x - 0.025, x + 0.025, -0.025, 0.025, 0.0, 0.78)
         x += 0.16
-    # Brace from the lower hinge side up to the latch side.
-    steps = 14
+    # Brace stays inside the rails, in the same plane as the pickets.
+    steps = 11
     for i in range(steps):
         t = (i + 0.5) / steps
-        bx = -1.0 + 2.0 * t
-        bz = 0.12 + 0.54 * t
-        box(hardware, bx - 0.07, bx + 0.07, -0.06, 0.06, bz - 0.045, bz + 0.045)
-    # Latch on the right stile, mid-height, sticking past the pickets.
-    box(hardware, 0.92, 1.14, -0.07, 0.07, 0.40, 0.48)
-    box(hardware, 1.02, 1.12, -0.08, 0.08, 0.36, 0.52)
+        bx = -1.02 + 2.04 * t
+        bz = 0.14 + 0.50 * t
+        box(hardware, bx - 0.04, bx + 0.04, -0.02, 0.02, bz - 0.03, bz + 0.03)
+    # Small latch on the right post, not past its outer face.
+    box(hardware, 1.08, 1.20, -0.03, 0.03, 0.42, 0.48)
     post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
     leaf_obj = new_object("FrontGate.leaves", leaves, (0.373, 0.518, 0.282))
     hard_obj = new_object("FrontGate.hardware", hardware, (0.55, 0.36, 0.20))
