@@ -5,6 +5,8 @@ export type ActionMenu = {
   root: HTMLElement;
   open: (objectId: string) => void;
   close: () => void;
+  /** The object whose menu is open, if any. */
+  target: () => string | null;
   sync: (world: World, project: (x: number, y: number, z: number) => { x: number; y: number } | null) => void;
 };
 
@@ -136,7 +138,7 @@ export function createActionMenu(handlers: {
     });
   }
 
-  return { root: wrap(root, queue), open: (id) => { objectId = id; menuKey = ""; }, close, sync };
+  return { root: wrap(root, queue), open: (id) => { objectId = id; menuKey = ""; }, close, target: () => objectId, sync };
 }
 
 function wrap(menu: HTMLElement, queue: HTMLElement): HTMLElement {

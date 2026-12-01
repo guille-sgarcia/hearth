@@ -16,6 +16,18 @@ const _hit = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const _ray = new THREE.Ray();
 
+/**
+ * The pieces to trace. The one under the pointer, and the one whose menu is
+ * open. Build mode draws none. A caller only passes objects that have actions.
+ */
+export function outlineTargets(hover: string | null, selected: string | null, editing: boolean): string[] {
+  if (editing) return [];
+  const ids: string[] = [];
+  if (hover) ids.push(hover);
+  if (selected && selected !== hover) ids.push(selected);
+  return ids;
+}
+
 /** The use piece under a click, or null when the ray misses every footprint. */
 export function pickObject(ray: THREE.Ray, objects: readonly SimObject[]): SimObject | null {
   let best: SimObject | null = null;
