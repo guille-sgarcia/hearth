@@ -1,5 +1,5 @@
 import { heightStepBlocked, liveBlocked, omittedStructure } from "../building/occupy.ts";
-import { BOUNDS, CELL, LAMPS, pointBlocked, pointBlockedExcept, PROP_TEMPLATES, TREES, WALLS } from "./layout";
+import { BOUNDS, CELL, LAMPS, pointBlocked, pointBlockedExcept, PROP_TEMPLATES, SHRUBS, TREES, WALLS } from "./layout";
 
 const COLS = Math.round((BOUNDS.maxX - BOUNDS.minX) / CELL);
 const ROWS = Math.round((BOUNDS.maxZ - BOUNDS.minZ) / CELL);
@@ -47,6 +47,14 @@ function buildGrid(): Uint8Array {
       if (!blocked) {
         for (const tree of TREES) {
           if (rectHits(x0, z0, x1, z1, tree.x, tree.z, 0.64, 0.64)) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      if (!blocked) {
+        for (const shrub of SHRUBS) {
+          if (rectHits(x0, z0, x1, z1, shrub.x, shrub.z, 0.24, 0.24)) {
             blocked = true;
             break;
           }

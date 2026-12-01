@@ -505,17 +505,22 @@ def save_blend(path: str) -> None:
 
 def export_glb(path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        export_apply=True,
-        export_extras=True,
-        export_yup=True,
-        export_materials="EXPORT",
-        export_image_format="AUTO",
-        export_vertex_color="ACTIVE",
-        use_selection=False,
-    )
+    props = bpy.ops.export_scene.gltf.get_rna_type().properties
+    kwargs = {
+        "filepath": path,
+        "export_format": "GLB",
+        "export_apply": True,
+        "export_extras": True,
+        "export_yup": True,
+        "export_materials": "EXPORT",
+        "export_image_format": "AUTO",
+        "use_selection": False,
+    }
+    if "export_vertex_color" in props:
+        kwargs["export_vertex_color"] = "ACTIVE"
+    elif "export_colors" in props:
+        kwargs["export_colors"] = True
+    bpy.ops.export_scene.gltf(**kwargs)
 
 
 def enable_gltf() -> None:
@@ -2574,19 +2579,19 @@ TREES = [
     (34.2, 9.2, 1.25),
     (29.5, 18.4, 1.05),
     (37.2, 16.2, 0.9),
-    (6.4, -10.15, 1.05),
-    (14.2, -10.2, 0.9),
-    (-16.4, -10.2, 1.1),
-    (-8.2, -10.15, 0.95),
-    (-32.2, -10.2, 1.05),
-    (22.4, -10.15, 1.0),
-    (30.6, -10.2, 1.15),
-    (-40.0, 1.2, 1.2),
-    (44.0, 0.4, 1.1),
-    (56.0, -10.15, 1.05),
-    (72.0, -10.15, 0.95),
-    (88.0, -10.2, 1.1),
-    (104.0, -10.15, 1.0),
+    (6.4, -10.08, 1.05),
+    (14.2, -10.08, 0.9),
+    (-16.4, -10.08, 1.1),
+    (-8.2, -10.08, 0.95),
+    (-32.2, -10.08, 1.05),
+    (22.4, -10.08, 1.0),
+    (30.6, -10.08, 1.15),
+    (-40.0, -1.8, 1.2),
+    (44.0, -1.8, 1.1),
+    (56.0, -10.08, 1.05),
+    (72.0, -10.08, 0.95),
+    (88.0, -10.08, 1.1),
+    (104.0, -10.08, 1.0),
     (84.2, 9.35, 0.85),
     (89.2, 9.45, 0.95),
 ]
@@ -2653,7 +2658,7 @@ def house_walls(spec: dict) -> list[dict]:
     walls += along_x(spec["id"], spec["maxZ"], spec["minX"], spec["maxX"], door if side == "n" else None, "n", True, "plaster", True)
     walls += along_z(spec["id"], spec["minX"], spec["minZ"], spec["maxZ"], None, "w", True, "plaster", True)
     walls += along_z(spec["id"], spec["maxX"], spec["minZ"], spec["maxZ"], None, "e", True, "plaster", True)
-    hedge_z = spec["minZ"] - 0.7 if side == "s" else spec["maxZ"] + 0.7
+    hedge_z = spec["minZ"] - 0.55 if side == "s" else spec["maxZ"] + 0.55
     walls += along_x(
         spec["id"],
         hedge_z,
@@ -2841,10 +2846,9 @@ def picket_span(wall: dict, parent, mat, index: int):
         count = max(4, int(length / 0.24))
         for i in range(count):
             t = (i + 0.5) / count - 0.5
-            post = bmesh.ops.create_cube(bm, size=1.0)
-            bmesh.ops.scale(bm, vec=(0.05, 0.05, 0.78), verts=post["verts"])
             shift = t * length
-            bmesh.ops.translate(bm, vec=((shift, 0, 0.39) if along else (0, shift, 0.39)), verts=post["verts"])
+            # Each stem starts on the ground and holds the rails.
+            put_cone(bm, 0.035, 0.028, 0.78, ((shift, 0, 0.39) if along else (0, shift, 0.39)), 5)
         for height in (0.32, 0.62):
             rail = bmesh.ops.create_cube(bm, size=1.0)
             if along:
@@ -3162,7 +3166,8 @@ def build_ground():
         if -0.55 <= z <= 2.15 and -42 <= x <= 122:
             shade = 0.04 * noise(x, z)
             return (0.79 - shade, 0.75 - shade, 0.70 - shade)
-        if -11.35 <= z <= -9.55 and -42 <= x <= 122:
+        # House side of the south verge. The grass from here to the curb holds the street trees.
+        if -11.15 <= z <= -10.55 and -42 <= x <= 122:
             shade = 0.04 * noise(x, z)
             return (0.76 - shade, 0.73 - shade, 0.68 - shade)
         for door_x, z_top in ((10, 3.1), (-12.5, 3.1), (-29, 4.1), (25.6, 6.1)):
@@ -3293,14 +3298,24 @@ YARD_BLOOM = ("#d45368", "#e2b03a", "#f4f1e8", "#7c4ea8", "#e07a32")
 
 
 def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
-    """A cone cluster, not a sphere. Visual only, so it does not enter the navmesh."""
+    """A stem in the ground with the crown sitting on it. The stem is the blocker."""
     leaf = material(f"YardLeaf_{leaf_i % len(YARD_LEAF)}", YARD_LEAF[leaf_i % len(YARD_LEAF)], 0.62)
+    bark = material("ShrubStem", "#5a3e2c", 0.88)
     root = empty(name, parent, (x, -z, 0), "dressing", hearth_structure=structure)
 
+    def stem(bm, height=height):
+        put_cone(bm, height * 0.05, height * 0.08, height * 0.7, (0, 0, height * 0.35), 6)
+
+    stem_mesh = new_mesh(name + "_stem", stem)
+    assign(stem_mesh, bark)
+    mark(stem_mesh, "dressing", hearth_structure=structure)
+    stem_mesh.parent = root
+    link(stem_mesh)
+
     def foliage(bm, height=height):
-        put_cone(bm, height * 0.36, height * 0.08, height * 0.62, (0, 0, height * 0.4), 8)
-        put_cone(bm, height * 0.24, height * 0.05, height * 0.42, (height * 0.18, 0.03, height * 0.55), 7)
-        put_cone(bm, height * 0.22, height * 0.04, height * 0.4, (-height * 0.16, -0.04, height * 0.48), 7)
+        put_cone(bm, height * 0.36, height * 0.08, height * 0.62, (0, 0, height * 0.55), 8)
+        put_cone(bm, height * 0.24, height * 0.05, height * 0.42, (height * 0.18, 0.03, height * 0.62), 7)
+        put_cone(bm, height * 0.22, height * 0.04, height * 0.4, (-height * 0.16, -0.04, height * 0.58), 7)
 
     mesh = new_mesh(name + "_leaf", foliage)
     assign(mesh, leaf)
@@ -3338,7 +3353,7 @@ def plant_yard(spec, parent) -> None:
             f"{spec['id']}_shrub_{placed}",
             parent,
             x,
-            front + sign * 1.05,
+            front + sign * 0.42,
             height,
             index,
             index,
@@ -3350,7 +3365,7 @@ def plant_yard(spec, parent) -> None:
             f"{spec['id']}_shrub_{end}",
             parent,
             x,
-            front + sign * 0.35,
+            front + sign * 0.42,
             1.05,
             index + 1,
             index + 2,

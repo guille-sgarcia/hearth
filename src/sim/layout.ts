@@ -293,9 +293,13 @@ export const STRUCTURES: Structure[] = [
   },
 ];
 
+/** Hedge and shrub stems sit in the yard, off the sidewalk and off the rooms. */
+const HEDGE_SETBACK = 0.55;
+const SHRUB_SETBACK = 0.42;
+
 function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
-  const hedgeZ = doorSide === "s" ? s.minZ - 0.7 : s.maxZ + 0.7;
+  const hedgeZ = doorSide === "s" ? s.minZ - HEDGE_SETBACK : s.maxZ + HEDGE_SETBACK;
   return [
     ...alongX(s.id, s.minZ, s.minX, s.maxX, doorSide === "s" ? door : null, "s", true, "plaster", true),
     ...alongX(s.id, s.maxZ, s.minX, s.maxX, doorSide === "n" ? door : null, "n", true, "plaster", true),
@@ -584,7 +588,19 @@ export const PROP_TEMPLATES: PropTemplate[] = [
   },
 ];
 
-/** Trunks only. Canopies are visual. Kept off doorways and the lane. */
+/**
+ * Carriageway paint. Matches the ground in art/blender/build_assets.py.
+ * The verge is the grass between each sidewalk and this asphalt.
+ */
+export const ASPHALT = { minX: -40, maxX: 120, minZ: -9.5, maxZ: -3.05 };
+export const NORTH_WALK = { minZ: -0.55, maxZ: 2.15 };
+export const SOUTH_WALK = { minZ: -11.15, maxZ: -10.55 };
+/** Grass between the north sidewalk and the north curb. */
+export const NORTH_VERGE = { minZ: -2.9, maxZ: -0.7 };
+/** Grass between the south sidewalk and the south curb. */
+export const SOUTH_VERGE = { minZ: -10.4, maxZ: -9.78 };
+
+/** Trunks only. Canopies are visual. Street trunks sit on a verge, never in a room or on asphalt. */
 export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 1.6, z: 8.2, scale: 1.05 },
   { x: 18.4, z: 10.2, scale: 1.15 },
@@ -593,22 +609,40 @@ export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 34.2, z: 9.2, scale: 1.25 },
   { x: 29.5, z: 18.4, scale: 1.05 },
   { x: 37.2, z: 16.2, scale: 0.9 },
-  { x: 6.4, z: -10.15, scale: 1.05 },
-  { x: 14.2, z: -10.2, scale: 0.9 },
-  { x: -16.4, z: -10.2, scale: 1.1 },
-  { x: -8.2, z: -10.15, scale: 0.95 },
-  { x: -32.2, z: -10.2, scale: 1.05 },
-  { x: 22.4, z: -10.15, scale: 1 },
-  { x: 30.6, z: -10.2, scale: 1.15 },
-  { x: -40, z: 1.2, scale: 1.2 },
-  { x: 44, z: 0.4, scale: 1.1 },
-  { x: 56, z: -10.15, scale: 1.05 },
-  { x: 72, z: -10.15, scale: 0.95 },
-  { x: 88, z: -10.2, scale: 1.1 },
-  { x: 104, z: -10.15, scale: 1 },
+  { x: 6.4, z: -10.08, scale: 1.05 },
+  { x: 14.2, z: -10.08, scale: 0.9 },
+  { x: -16.4, z: -10.08, scale: 1.1 },
+  { x: -8.2, z: -10.08, scale: 0.95 },
+  { x: -32.2, z: -10.08, scale: 1.05 },
+  { x: 22.4, z: -10.08, scale: 1 },
+  { x: 30.6, z: -10.08, scale: 1.15 },
+  { x: -40, z: -1.8, scale: 1.2 },
+  { x: 44, z: -1.8, scale: 1.1 },
+  { x: 56, z: -10.08, scale: 1.05 },
+  { x: 72, z: -10.08, scale: 0.95 },
+  { x: 88, z: -10.08, scale: 1.1 },
+  { x: 104, z: -10.08, scale: 1 },
   { x: 84.2, z: 9.35, scale: 0.85 },
   { x: 89.2, z: 9.45, scale: 0.95 },
 ];
+
+/** Stem positions for yard shrubs. The mesh stem meets the ground at this point. */
+export const SHRUBS: { x: number; z: number }[] = STRUCTURES.flatMap((structure) => {
+  if (structure.kind !== "house" || structure.doorX === null) return [];
+  const south = structure.minZ < 0;
+  const sign = south ? 1 : -1;
+  const front = south ? structure.maxZ : structure.minZ;
+  const span = structure.maxX - structure.minX;
+  const spots: { x: number; z: number }[] = [];
+  for (const t of [0.07, 0.18, 0.82, 0.94]) {
+    const x = structure.minX + span * t;
+    if (Math.abs(x - structure.doorX) < 1.5) continue;
+    spots.push({ x, z: front + sign * SHRUB_SETBACK });
+  }
+  spots.push({ x: structure.minX - 0.55, z: front + sign * SHRUB_SETBACK });
+  spots.push({ x: structure.maxX + 0.55, z: front + sign * SHRUB_SETBACK });
+  return spots;
+});
 
 export const LAMPS: { x: number; z: number }[] = [
   { x: -26, z: -4.6 },
@@ -682,6 +716,9 @@ export function pointBlockedExcept(x: number, z: number, structureId: string | n
   }
   for (const tree of TREES) {
     if (Math.hypot(x - tree.x, z - tree.z) < 0.32) return true;
+  }
+  for (const shrub of SHRUBS) {
+    if (Math.hypot(x - shrub.x, z - shrub.z) < 0.12) return true;
   }
   for (const lamp of LAMPS) {
     if (Math.hypot(x - lamp.x, z - lamp.z) < 0.18) return true;
