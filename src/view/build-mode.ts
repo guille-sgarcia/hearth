@@ -827,7 +827,7 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
   if (cat === "shell") return [...pick(["wall", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
   if (cat === "openings") return pick(["door", "window"]);
   if (cat === "cover") return pick(["roof"]);
-  if (cat === "yard") return pick(["path", "rail", "plant"]);
+  if (cat === "yard") return pick(["path", "rail", "plant", "garden-bench"]);
   if (cat === "lane") return pick(["address"]);
   return shelf.filter((entry) => entry.kind !== undefined);
 }
