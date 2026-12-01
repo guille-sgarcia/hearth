@@ -371,44 +371,57 @@ def build_larder():
 
 
 def build_sofa():
+    """Cloth skirt to 6 cm, feet inside it, one roll over the back and the arms."""
     cloth = principled("SofaCloth", SOFA, 0.78)
-    pipe = principled("SofaPipe", (0.5, 0.26, 0.22, 1), 0.6)
-    wood = principled("SofaWood", WOOD_DARK, 0.5)
+    pipe = principled("SofaPipe", (0.48, 0.24, 0.2, 1), 0.55)
+    wood = principled("SofaWood", WOOD_DARK, 0.48)
 
-    def arm(bm, sign):
-        outer = sign * 0.85
-        front_y, back_y = -0.32, 0.18
-        verts = []
-        for y, thick, top in ((front_y, 0.16, 0.58), (back_y, 0.1, 0.5)):
-            inner = outer - sign * thick
-            for x, z in ((outer, 0.28), (inner, 0.28), (inner, top), (outer, top)):
-                verts.append(bm.verts.new((x, y, z)))
-        faces = []
-        order = (0, 1, 2, 3)
-        faces.append(bm.faces.new([verts[i] for i in order]))
-        faces.append(bm.faces.new([verts[i + 4] for i in reversed(order)]))
-        for index in range(4):
-            nxt = (index + 1) % 4
-            faces.append(bm.faces.new((verts[index], verts[nxt], verts[nxt + 4], verts[index + 4])))
-        mark(bm, faces, 0)
-        cylinder(bm, (outer - sign * 0.04, front_y, 0.36), (outer - sign * 0.04, front_y, 0.58), 0.07, 0)
+    def lean(y, z):
+        origin_y, origin_z = 0.22, 0.32
+        angle = math.radians(-15)
+        dy, dz = y - origin_y, z - origin_z
+        cosine, sine = math.cos(angle), math.sin(angle)
+        return origin_y + dy * cosine - dz * sine, origin_z + dy * sine + dz * cosine
+
+    def sheet(bm, pts, x0, x1):
+        rings = [[bm.verts.new((x, y, z)) for y, z in pts] for x in (x0, x1)]
+        faces = [bm.faces.new(rings[0]), bm.faces.new(list(reversed(rings[1])))]
+        count = len(pts)
+        for index in range(count):
+            nxt = (index + 1) % count
+            faces.append(bm.faces.new((rings[0][index], rings[1][index], rings[1][nxt], rings[0][nxt])))
+        return mark(bm, faces, 0)
+
+    def round_front(bm, faces):
+        verts = {vert for face in faces for vert in face.verts}
+        front = min(vert.co.y for vert in verts)
+        edges = [edge for edge in bm.edges if all(abs(vert.co.y - front) < 0.03 for vert in edge.verts)]
+        if edges:
+            bmesh.ops.bevel(bm, geom=edges, offset=0.03, segments=3, affect="EDGES")
 
     def build(bm):
-        for x in (-0.77, 0.77):
+        hem = 0.06
+        seat_z = 0.28
+        cube(bm, (0, 0, (hem + seat_z) * 0.5), (1.66, 0.82, seat_z - hem), 0)
+        for x in (-0.78, 0.78):
             for y in (-0.35, 0.35):
                 cube(bm, (x, y, 0.03), (0.05, 0.05, 0.06), 2)
-        cube(bm, (0, 0, 0.1), (1.7, 0.86, 0.08), 2)
-        cube(bm, (0, -0.02, 0.21), (1.52, 0.74, 0.14), 0)
-        for x in (-0.37, 0.37):
-            pad = cube(bm, (x, -0.06, 0.36), (0.7, 0.55, 0.16), 0)
-            bevel(bm, pad, 0.02)
-            cylinder(bm, (x - 0.28, -0.28, 0.3), (x + 0.28, -0.28, 0.3), 0.012, 1, 8)
-        back = cube(bm, (0, 0.24, 0.54), (1.5, 0.18, 0.44), 0)
-        pitch(bm, back, -15, (0, 0.24, 0.32))
-        bevel(bm, back, 0.012)
-        cylinder(bm, (-0.72, 0.34, 0.78), (0.72, 0.34, 0.78), 0.045, 0, 12)
-        arm(bm, -1)
-        arm(bm, 1)
+        for x in (-0.36, 0.36):
+            pad = cube(bm, (x, -0.08, 0.36), (0.68, 0.62, 0.16), 0)
+            round_front(bm, pad)
+            cylinder(bm, (x - 0.22, -0.37, 0.30), (x + 0.22, -0.37, 0.30), 0.005, 1, 12)
+        front = [(0.16, 0.32), (0.16, 0.70)]
+        center_y, center_z, radius = 0.22, 0.76, 0.06
+        for step in range(9):
+            angle = math.pi - step * math.pi / 8
+            front.append((center_y + radius * math.cos(angle), center_z + radius * math.sin(angle)))
+        front.append((center_y + radius, 0.34))
+        sheet(bm, [lean(y, z) for y, z in front], -0.70, 0.70)
+        for sign in (-1, 1):
+            x = sign * 0.77
+            cube(bm, (x, -0.08, 0.40), (0.16, 0.60, 0.24), 0)
+            cylinder(bm, (x, -0.38, 0.52), (x, 0.22, 0.52), 0.06, 0, 16)
+            cylinder(bm, (x, -0.38, 0.40), (x, -0.38, 0.52), 0.06, 0, 16)
 
     return new_mesh("Sofa.kit", build, [cloth, pipe, wood])
 
