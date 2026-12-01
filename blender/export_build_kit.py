@@ -1,4 +1,4 @@
-"""Extra build-kit meshes: hip roof, dormer, chimney, foundation, path, rail, planted yard.
+"""Extra build-kit meshes: hip roof, dormer, chimney, foundation, path, rail, hedge, planted yard.
 
 Run: blender --background --python blender/export_build_kit.py
 """
@@ -113,6 +113,15 @@ def rail():
     export(obj, "rail.glb")
 
 
+def hedge():
+    """One meter of trimmed hedge. Local +X is the run. The base sits on y=0."""
+    bm = bmesh.new()
+    box(bm, -0.5, 0.5, 0.0, 0.62, -0.22, 0.22)
+    box(bm, -0.47, 0.47, 0.62, 0.78, -0.16, 0.16)
+    obj = new_object("Hedge.kit", bm, (0.22, 0.40, 0.18))
+    export(obj, "hedge.glb")
+
+
 def plant():
     bm = bmesh.new()
     box(bm, -0.5, 0.5, 0.0, 0.04, -0.5, 0.5)
@@ -125,7 +134,7 @@ def plant():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for build in (hip, dormer, chimney, foundation, path, rail, plant):
+    for build in (hip, dormer, chimney, foundation, path, rail, hedge, plant):
         reset()
         build()
 

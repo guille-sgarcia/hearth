@@ -146,6 +146,7 @@ const hints: Record<BuildTool, string> = {
   foundation: 'Lift the house onto a foundation. The lane stays the shared street.',
   path: 'Click two points for a yard path.',
   rail: 'Click two points for a low rail.',
+  hedge: 'Click two points for a trimmed hedge.',
   plant: 'Plant the yard.',
   terrain: 'Shape the shared ground. A steep face changes the route.',
   address: 'Claim empty lane ground. It becomes an address other households can walk to.',
