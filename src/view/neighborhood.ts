@@ -79,7 +79,9 @@ async function addFrontWindowBoxes(city: THREE.Object3D): Promise<void> {
     for (const sill of sills) {
       const box = gltf.scene.clone(true);
       box.name = `WindowBox.${sill.id}`;
-      box.position.set(sill.x, 0.955, 2.86);
+      // Sill board tops out at 0.96 and projects to about z=2.85. The trough
+      // is 0.2 deep, so this center rests its bottom on that board.
+      box.position.set(sill.x, 0.96, 2.9);
       box.traverse((child) => {
         const mesh = child as THREE.Mesh;
         if (!mesh.isMesh) return;
