@@ -579,7 +579,7 @@ def build_clock(root):
         part(root, hand, loc=(0.0, -0.036, spring), rot=(0.0, angle, 0.0))
     part(root, uv_sphere("pin", 0.006, brass, u=10, v=8), loc=(0.0, -0.04, spring))
     part(root, poly_tube("pendulum_rod", [(0.0, -0.03, spring - 0.03), (0.0, -0.032, 0.07)], 0.0025, brass, bevel=2))
-    part(root, torus("bob", 0.016, 0.005, brass, 16, 6), loc=(0.0, -0.034, 0.07), rot=(math.pi / 2, 0.0, 0.0))
+    part(root, torus("bob", 0.004, 0.005, brass, 12, 8), loc=(0.0, -0.034, 0.07), rot=(math.pi / 2, 0.0, 0.0))
     for sign in (-1, 1):
         part(
             root,
