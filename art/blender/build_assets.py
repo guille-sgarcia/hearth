@@ -3049,6 +3049,51 @@ def street_edges(parent):
 
 
 
+def add_eave_drainage(spec: dict, parent):
+    """Gutter on the door-side roof edge, and one downspout from that gutter to the ground."""
+    metal = material("GutterMetal", "#8a9094", 0.32, 0.7)
+    overhang = 0.48
+    shape = spec.get("roofShape", "gable")
+    base = 2.48 if shape == "aframe" else 2.64
+    side = spec.get("doorSide", "s")
+    edge_z = (spec["minZ"] - overhang) if side == "s" else (spec["maxZ"] + overhang)
+    outward = -1.0 if side == "s" else 1.0
+    gutter_h = 0.12
+    gutter_d = 0.14
+    gutter_z = edge_z + outward * (gutter_d * 0.5)
+    length = (spec["maxX"] + overhang) - (spec["minX"] - overhang)
+    cx = (spec["minX"] + spec["maxX"]) * 0.5
+    box_obj(
+        f"{spec['id']}_gutter",
+        cx,
+        gutter_z,
+        length,
+        gutter_d,
+        gutter_h,
+        base - gutter_h,
+        metal,
+        parent,
+        "roof",
+        hearth_structure=spec["id"],
+        hearth_exterior=1,
+    )
+    spout = 0.08
+    box_obj(
+        f"{spec['id']}_downspout",
+        spec["minX"] + 0.55,
+        gutter_z,
+        spout,
+        spout,
+        base - gutter_h * 0.5,
+        0.0,
+        metal,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+        hearth_exterior=1,
+    )
+
+
 def build_roof(spec: dict, parent, mat, gable_mat=None):
     shape = spec.get("roofShape", "gable")
     overhang = 0.48
@@ -3699,6 +3744,7 @@ def build_city() -> None:
             )
             build_roof(spec, parent, roof_mat, plaster)
             house_trim(spec, parent, trim, roof_mat)
+            add_eave_drainage(spec, parent)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
             hinge = empty(
                 f"{spec['id']}_door",
