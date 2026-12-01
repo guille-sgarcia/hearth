@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Action, Agent, SimObject, World } from "../sim/types";
-import { clipAmount, sampleClip } from "./action-clip";
+import { fixtureOf } from "../sim/object-actions";
+import { clipAmount, resolveClip, sampleClip } from "./action-clip";
 import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
@@ -155,7 +156,7 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   figure.settle();
 }
 
-export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work";
+export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type";
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -252,6 +253,75 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     foreR.rotation.x = -0.86 - tap * 0.1;
     spine.rotation.x = 0.08;
     neck.rotation.x = 0.14;
+  } else if (pose === "type") {
+    const tap = Math.sin(phase * 1.6);
+    legL.rotation.x = -1.45;
+    legR.rotation.x = -1.45;
+    shinL.rotation.x = 1.4;
+    shinR.rotation.x = 1.4;
+    spine.rotation.x = 0.12;
+    neck.rotation.x = 0.16;
+    armL.rotation.x = -0.72;
+    armR.rotation.x = -0.78 + tap * 0.08;
+    foreL.rotation.x = -0.9;
+    foreR.rotation.x = -0.95 - tap * 0.1;
+    head.rotation.x = 0.08;
+  } else if (pose === "curl") {
+    legL.rotation.x = -1.15;
+    legR.rotation.x = -0.95;
+    shinL.rotation.x = 1.4;
+    shinR.rotation.x = 1.2;
+    armL.rotation.x = -0.45;
+    armR.rotation.x = -0.6;
+    armL.rotation.z = -0.2;
+    head.rotation.z = 0.28;
+    head.rotation.x = 0.12;
+    chest.rotation.x = Math.sin(phase * 0.7) * 0.03;
+  } else if (pose === "recline") {
+    legL.rotation.x = -1.15;
+    legR.rotation.x = -1.05;
+    shinL.rotation.x = 0.55;
+    shinR.rotation.x = 0.4;
+    spine.rotation.x = -0.55;
+    chest.rotation.x = -0.16;
+    head.rotation.x = -0.08;
+    armL.rotation.x = -0.2;
+    armR.rotation.x = -0.25;
+    armL.rotation.z = -0.4;
+    armR.rotation.z = 0.4;
+  } else if (pose === "sweep") {
+    const sweep = Math.sin(phase * 1.4);
+    spine.rotation.x = 0.62;
+    neck.rotation.x = 0.22;
+    armL.rotation.x = -1.25;
+    armR.rotation.x = -1.32;
+    armL.rotation.z = -0.12 + sweep * 0.4;
+    armR.rotation.z = 0.12 + sweep * 0.4;
+    foreL.rotation.x = -0.55;
+    foreR.rotation.x = -0.6;
+  } else if (pose === "chop") {
+    const chop = Math.sin(phase * 2.4);
+    spine.rotation.x = 0.28;
+    neck.rotation.x = 0.12;
+    armL.rotation.x = -0.7;
+    armR.rotation.x = -0.85 + chop * 0.18;
+    foreL.rotation.x = -0.9;
+    foreR.rotation.x = -1.05 - chop * 0.2;
+  } else if (pose === "bite") {
+    const chew = Math.sin(phase * 2.2);
+    armR.rotation.x = -1.15;
+    armR.rotation.z = 0.35;
+    foreR.rotation.x = -1.35 + chew * 0.12;
+    handR.rotation.x = -0.4;
+    armL.rotation.x = -0.2;
+    head.rotation.x = 0.06;
+  } else if (pose === "reach") {
+    const pull = Math.sin(phase * 1.1);
+    spine.rotation.x = 0.12;
+    armR.rotation.x = -1.25 + pull * 0.15;
+    armR.rotation.z = 0.15;
+    foreR.rotation.x = -0.35;
+    armL.rotation.x = -0.35;
   } else {
     // Standing: weight on one leg, a slow sway, the head a little off level.
     const sway = Math.sin(phase * 0.5);
@@ -329,31 +399,73 @@ function blendPose(figure: Figure, from: Pose, to: Pose, mix: number, phase: num
   });
 }
 
-/** Root motion for a preset use clip. The hips land on the mattress as the body tips back. */
+/** How far from the object's center the hips stop, so a chair is sat on and a desk is sat at. */
+function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typeof fixtureOf>): number {
+  if (clip === "sleep" || clip === "nap") return 0.22;
+  if (clip === "tidy") return 0.95;
+  if (clip === "recline") return 0.16;
+  if (clip === "sit" || clip === "work") {
+    if (fixture === "desk") return 0.62;
+    if (fixture === "lounge") return 0.2;
+    if (fixture === "bench") return 0.1;
+    return 0.05;
+  }
+  if (clip === "eat") return 0.5;
+  return 0.46;
+}
+
+/** Metres above the floor the body rests on. The floor itself is already in `surfaceY`. */
+function contactHeight(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typeof fixtureOf>): number {
+  if (clip === "sleep" || clip === "nap") return 0.5;
+  if (clip === "recline" || fixture === "lounge") return 0.42;
+  if (fixture === "bench") return 0.44;
+  return 0.46;
+}
+
+/**
+ * Root motion for a preset clip. A lie keeps the back and the feet on the
+ * mattress. Everything else keeps the feet on the floor, and a sit lowers the
+ * hips onto the cushion instead of dropping the whole body through it.
+ */
 function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, agent: Agent, figure: Figure) {
-  const u = clipAmount(action.verb, action.stage, action.stageTime ?? 0);
-  const sample = sampleClip(action.verb, u);
+  const clip = resolveClip(action.clip, action.verb);
+  const u = clipAmount(clip, action.stage, action.stageTime ?? 0);
+  const sample = sampleClip(clip, u);
   const dx = object.x - object.useX;
   const dz = object.z - object.useZ;
   const len = Math.hypot(dx, dz) || 1;
+  const fx = dx / len;
+  const fz = dz / len;
   const hipH = figure.plan.joints[0][1] * figure.plan.marks.scale;
-  const hipX = object.useX + dx * sample.onto;
-  const hipZ = object.useZ + dz * sample.onto;
+  const gap = len;
+  const holdBack = stopShort(clip, fixtureOf(object));
+  const travel = Math.max(0, gap - holdBack) * sample.onto;
+  const hipX = object.useX + fx * travel;
+  const hipZ = object.useZ + fz * travel;
   const floor = surfaceY(hipX, hipZ, object.story ?? agent.story ?? 0);
-  const mattress = floor + (object.kind === "bed" ? 0.46 : 0);
-  const hipTarget = floor + hipH + (mattress + 0.16 - (floor + hipH)) * sample.onto;
-  const shift = hipH * Math.sin(sample.pitch);
+  const support = contactHeight(clip, fixtureOf(object));
+  const along = sample.lie ? hipH * Math.sin(sample.pitch) : 0;
+  let y = floor;
+  if (sample.lie) {
+    // Feet on the mattress top, back a hand's width above it, never under the floor.
+    const back = 0.12;
+    y = floor + support + back - hipH * Math.cos(sample.pitch);
+    if (y < floor + support) y = floor + support;
+    if (y < floor) y = floor;
+  }
   return {
     u,
-    x: hipX - (dx / len) * shift,
-    z: hipZ - (dz / len) * shift,
-    y: hipTarget - hipH * Math.cos(sample.pitch),
+    clip,
+    x: hipX - fx * along,
+    z: hipZ - fz * along,
+    y,
     pitch: sample.pitch,
     yaw: Math.atan2(dx, dz),
     from: sample.from,
     to: sample.to,
     mix: sample.mix,
     drop: sample.drop,
+    cushion: support,
   };
 }
 
@@ -367,9 +479,11 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   const action = agent.action;
   const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
   const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure) : null;
-  const sleeping = Boolean(action?.type === "use" && action.verb === "sleep" && (clip?.u ?? 0) > 0.58);
+  const sleeping = Boolean(clip && (clip.clip === "sleep" || clip.clip === "nap" || clip.clip === "recline") && clip.u > 0.62);
   const talking = action?.type === "talk";
-  const working = action?.type === "shift" || (action?.type === "use" && (action.verb === "work" || action.verb === "eat") && (clip?.u ?? 1) > 0.35);
+  const working =
+    action?.type === "shift" ||
+    (clip != null && (clip.clip === "work" || clip.clip === "cook" || clip.clip === "tidy") && clip.u > 0.35);
 
   let x = agent.x;
   let z = agent.z;
@@ -382,8 +496,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     y = clip.y;
     lie = clip.pitch;
     yaw = clip.yaw;
-    if (action?.type === "use" && action.verb === "sleep" && (action.stage ?? "hold") === "hold") {
-      lie += Math.sin(rig.phase * 0.55) * 0.018;
+    if (clip.clip === "sleep" && (action?.type !== "use" || (action.stage ?? "hold") === "hold")) {
+      lie += Math.sin(rig.phase * 0.55) * 0.012;
     }
   }
   rig.visualY += (y - rig.visualY) * Math.min(1, dt * (clip ? 14 : 8));
@@ -397,11 +511,10 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   if (clip) {
     blendPose(figure, clip.from, clip.to, clip.mix, rig.phase, rig.manner);
     if (clip.drop > 0.001) {
-      const seat = using?.kind === "bed" ? 0.48 : 0.46;
       const hips = figure.bones[0];
       const rest = figure.plan.joints[0][1];
-      const dropped = seat / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.6;
-      hips.position.y = rest + (dropped - rest) * clip.drop;
+      const seated = clip.cushion / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.55;
+      hips.position.y = rest + (seated - rest) * clip.drop;
     }
   } else {
     const pose: Pose = talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";

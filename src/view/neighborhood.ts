@@ -10,7 +10,7 @@ import { localToCity } from "../building/geom.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
-import { insideClosedHouse } from "../sim/layout";
+import { insideClosedHouse, insidePavilion } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
@@ -181,7 +181,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       if (kind === "wall" && Number(obj.userData.hearth_exterior) === 1) solids.push(mesh);
     }
     if (kind === "wall") walls.push(obj);
-    if (kind === "roof" || kind === "ceiling") roofs.push(obj);
+    if (kind === "roof" || kind === "ceiling" || kind === "awning") roofs.push(obj);
     if (kind === "door") doors.push(obj);
     if (kind === "chunk") {
       const id = String(obj.userData.hearth_chunk ?? "");
@@ -366,8 +366,9 @@ export function updateView(view: View, world: World, dt: number): void {
   }
 
   const house = player ? insideClosedHouse(player.x, player.z) : null;
-  const shop = player && !house ? insideWorkplace(player.x, player.z) : null;
-  const insideId = house?.id ?? shop?.id ?? null;
+  const pavilion = player && !house ? insidePavilion(player.x, player.z) : null;
+  const shop = player && !house && !pavilion ? insideWorkplace(player.x, player.z) : null;
+  const insideId = house?.id ?? pavilion?.id ?? shop?.id ?? null;
   view.camera.camera.getWorldPosition(_cam);
 
   const adopted = world.building.adoptedStructureId;

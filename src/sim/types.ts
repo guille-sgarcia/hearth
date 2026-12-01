@@ -23,12 +23,19 @@ export type Memory = {
 
 export type UseVerb = "sleep" | "eat" | "work" | "sit";
 
+/** Which authored clip plays. The verb still decides the need it feeds. */
+export type ClipId = "sleep" | "nap" | "tidy" | "sit" | "recline" | "eat" | "work" | "snack" | "cook" | "dish";
+
+/** What the piece is for, when several pieces share one simulation kind. */
+export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard";
+
 /** Authored clip. Enter lies down or sits, hold stays, exit gets up. */
 export type UseStage = "enter" | "hold" | "exit";
 
 export type QueuedUse = {
   objectId: string;
   verb: UseVerb;
+  clip: ClipId;
   label: string;
   /** Sim-minutes to hold the pose before the authored get-up. */
   hold: number;
@@ -37,7 +44,7 @@ export type QueuedUse = {
 
 export type Followup =
   | { type: "idle" }
-  | { type: "use"; objectId: string; verb: UseVerb; hold?: number; untilRested?: boolean; label?: string }
+  | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string };
 
 export type Action =
@@ -51,6 +58,7 @@ export type Action =
       type: "use";
       objectId: string;
       verb: UseVerb;
+      clip?: ClipId;
       remaining: number;
       stage?: UseStage;
       /** Real seconds into enter or exit. */
@@ -97,6 +105,8 @@ export type SimObject = {
   kind: ObjectKind;
   chunkId: string;
   label: string;
+  /** Seat, lounge, and table share kinds. This picks the menu. */
+  fixture?: Fixture;
   x: number;
   z: number;
   yaw: number;
