@@ -116,13 +116,13 @@ async function bootGame(): Promise<void> {
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();
-    view.wallCut = "down";
+    view.wallCut = "up";
     view.editStory = 0;
-    view.camera.pitch = 0.34;
-    view.camera.yaw = 0.62;
-    view.camera.distance = 5.4;
-    view.camera.targetDistance = 5.4;
-    view.lookAt = new THREE.Vector3(6.35, 0.9, 4.7);
+    view.camera.pitch = 0.26;
+    view.camera.yaw = 2.5;
+    view.camera.distance = 3.5;
+    view.camera.targetDistance = 3.5;
+    view.lookAt = new THREE.Vector3(6.3, 1.0, 7.2);
   }
 
   let dragging = false;

@@ -43,8 +43,8 @@ export const KIT_SHELF: readonly ShelfEntry[] = [
   { id: 'range', label: 'Range', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'range', footprint: { width: 0.76, depth: 0.66 } },
   { id: 'wall-oven', label: 'Wall oven', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'wall-oven', footprint: { width: 0.62, depth: 0.62 } },
   { id: 'dishwasher', label: 'Dishwasher', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'dishwasher', footprint: { width: 0.6, depth: 0.6 } },
-  { id: 'microwave', label: 'Microwave', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'microwave', footprint: { width: 0.5, depth: 0.42 } },
-  { id: 'sink', label: 'Sink', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'sink', footprint: { width: 0.84, depth: 0.58 } },
+  { id: 'microwave', label: 'Microwave', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'microwave', footprint: { width: 0.48, depth: 0.42 } },
+  { id: 'sink', label: 'Sink', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'sink', footprint: { width: 1.3, depth: 0.58 } },
   { id: 'hood', label: 'Hood', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'hood', footprint: { width: 0.78, depth: 0.5 } },
   { id: 'bin', label: 'Bin', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'bin', footprint: { width: 0.42, depth: 0.42 } },
 ];
