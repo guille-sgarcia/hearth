@@ -123,11 +123,19 @@ def plant():
     export(obj, "plant.glb")
 
 
+def planter_pot():
+    """Rim, soil, and leaves. The city copies src/building/assets/planter-pot.glb."""
+    from planter_pot import write_planter_pot
+
+    write_planter_pot(os.path.join(OUT, "planter-pot.glb"))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for build in (hip, dormer, chimney, foundation, path, rail, plant):
         reset()
         build()
+    planter_pot()
 
 
 if __name__ == "__main__":

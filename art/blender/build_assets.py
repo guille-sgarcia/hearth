@@ -2961,6 +2961,22 @@ def hang_curtains(name: str, x: float, z: float, axis: str, ix: float, iz: float
     part(name + "_rod", parent, (ox, -oz, 0), (1, 1, 1), rod_mat, rod_mesh)
 
 
+def place_planter_pot(name: str, x: float, z: float, parent, structure: str):
+    """A copy of src/building/assets/planter-pot.glb, base on the ground."""
+    path = os.path.join(ROOT, "src", "building", "assets", "planter-pot.glb")
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    brought = [obj for obj in bpy.data.objects if obj not in before]
+    roots = [obj for obj in brought if obj.parent is None or obj.parent not in brought]
+    root = roots[0]
+    root.name = name
+    root.location = (x, -z, 0)
+    root.parent = parent
+    for obj in brought:
+        mark(obj, "trim", hearth_structure=structure)
+    return root
+
+
 def house_trim(spec: dict, parent, trim, roof_mat):
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     cz = (spec["minZ"] + spec["maxZ"]) * 0.5
@@ -2977,11 +2993,8 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
     box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
     bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
-    soil = material("Soil", "#6b4a32", 0.9)
-    bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
     for sign, dx in (("l", -2.2), ("r", 2.2)):
-        box_obj(f"{spec['id']}_bed_{sign}", spec["doorX"] + dx, bed_z, 1.1, 0.45, 0.16, 0.02, soil, parent, "trim", hearth_structure=spec["id"])
-        box_obj(f"{spec['id']}_bloom_{sign}", spec["doorX"] + dx, bed_z, 0.9, 0.28, 0.22, 0.16, bloom, parent, "trim", hearth_structure=spec["id"])
+        place_planter_pot(f"{spec['id']}_planter_{sign}", spec["doorX"] + dx, bed_z, parent, spec["id"])
     rug_z = spec["minZ"] + 0.9 if side == "s" else spec["maxZ"] - 0.9
     lay_rug(
         f"{spec['id']}_rug",
