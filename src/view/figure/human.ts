@@ -163,8 +163,9 @@ export const SLIDER_TARGETS: Partial<Record<keyof Appearance, Drive[]>> = {
   // chin, and chin 0 into a weak chin with lumps below the mouth corners.)
   jaw: [["chin-width-incr", 1, 0.7], ["chin-width-decr", -1, 0.3], ["chin-bones-incr", 1, 0.5], ["chin-bones-decr", -1, 0.3], ["head-square", 1, 0.6], ["head-oval", -1, 0.4]],
   chin: [["chin-prominent-incr", 1, 0.6], ["chin-prominent-decr", -1, 0.3], ["chin-height-incr", 1, 0.6], ["chin-height-decr", -1, 0.3]],
-  // (Full cheeks come mostly from the bones standing out and less from volume, which bulged into a ball.)
-  cheeks: [["cheek-bones", ["decr", "incr"], 0.8], ["cheek-volume-incr", 1, 0.28], ["cheek-volume-decr", -1, 0.4]],
+  // (Full cheeks come mostly from the bones standing out and less from volume, which bulged into a ball.
+  // The face smoothing takes some of either back, so they reach a little further than they look.)
+  cheeks: [["cheek-bones", ["decr", "incr"], 1], ["cheek-volume-incr", 1, 0.36], ["cheek-volume-decr", -1, 0.4]],
   eyeSize: [["eye-scale", ["decr", "incr"], 0.8]],
   eyeSpacing: [["eye-trans", ["in", "out"], 0.7]],
   eyeTilt: [["eye-eyefold-angle", ["down", "up"], 1], ["eye-corner2", ["down", "up"], 0.5]],
@@ -187,7 +188,13 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
     "eye-scale-incr": 0.5,
     // (The upper lid rests on the top of the iris and the outer corner lifts: without them the eyes
     // stared round, white showing above the iris.)
-    "eye-height1-decr": 1,
+    // (Only a touch over the top of the iris: at 1 with eye-height2-decr 0.35 on top the eyes read
+    // half-lidded, drowsy and sullen.)
+    // (Then back over the top of the iris: with the lid only touching it every face stared.)
+    "eye-height1-decr": 0.9,
+    "eye-height2-decr": 0.15,
+    // (The lower lid a little higher, over the bottom edge of the iris, so no white rings it.)
+    "eye-height3-decr": 0.25,
     "eye-corner2-up": 0.45,
     "eye-bag-decr": 0.8,
     "nose-scale-vert-decr": 0.3,
@@ -197,17 +204,23 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
     "nose-flaring-decr": 0.3,
     "nose-hump-decr": 0.4,
     "nose-point-up": 0.3,
-    "upperlip-volume-incr": 0.4,
-    "lowerlip-volume-incr": 0.45,
+    // (The lower lip fuller and a little taller, so the mouth rests soft and full, not pressed.)
+    "upperlip-volume-incr": 0.5,
+    "lowerlip-volume-incr": 0.75,
+    "lowerlip-height-incr": 0.3,
     "cupidsbow-incr": 0.6,
-    "mouth-scale-horiz-incr": 0.2,
-    "mouth-angles-up": 0.7,
+    // (A relaxed mouth: wider, the lips resting together rather than the upper pushed out over a
+    // tight lower; tighter and narrower, the feminine faces read stiff and pursed.)
+    // (A touch narrower and less lifted again: wide and turned up, the mouth read stretched and tight.)
+    "mouth-scale-horiz-incr": 0.15,
+    // (The corners sit level to a touch up, at rest: at 0.7 they still read turned down and sulky.)
+    "mouth-angles-up": 0.8,
     "chin-width-decr": 0.2,
     "chin-height-decr": 0.15,
     "head-scale-horiz-decr": 0.15,
     "chin-prominent-incr": 0.2,
-    "mouth-depth-backward": 0.9,
-    "mouth-scale-depth-decr": 1,
+    "mouth-depth-backward": 0.7,
+    "mouth-scale-depth-decr": 0.8,
     "cheek-inner-incr": 0.4,
     "cheek-bones-incr": 0.15,
     "head-fat-decr": 0.2,
@@ -219,39 +232,65 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
   masculine: {
     // (Almond, not round: at eye-scale 0.95 with the lids opened wide the eyes stared and bulged.
     // The upper lid comes down over the top of the iris, and the outer corner lifts a little.)
-    "eye-scale-incr": 0.8,
-    "eye-height2-incr": 0.35,
-    "eye-height1-decr": 0.5,
+    // (Open almonds a step larger than before, the lid touching only the top of the iris: at
+    // eye-scale 0.8 with the lid at 0.9 they read small and heavy-lidded at game distance.)
+    // (Then the lid back over the top of the iris: opened to just touch it, with a larger iris, the
+    // eyes stared bug-eyed; face_ref_m's are calm and a little hooded.)
+    "eye-scale-incr": 1,
+    "eye-height2-incr": 0.1,
+    "eye-height1-decr": 0.9,
+    // (The lower lid higher, over the bottom edge of the iris: low, it left a heavy roll and a
+    // white rim under the iris, a goggled look at game distance.)
+    "eye-height3-decr": 0.5,
     "eye-corner2-up": 0.25,
     "eye-eyefold-angle-up": 0.2,
     "eye-bag-decr": 0.8,
-    "nose-scale-vert-decr": 0.25,
-    "nose-point-width-decr": 0.5,
-    "nose-volume-decr": 0.25,
-    "nose-flaring-decr": 0.5,
+    // (A straight nose of natural length with a defined, rounded tip and wings: the shortened,
+    // pinched nose of earlier passes read blunt and small.)
+    // (Narrower at the bridge, tip and wings than MakeHuman's: at its own width it read a broad bulb.)
+    // (Narrower again, with the base lifted a little, so the tip reads defined and not a blunt ball.)
+    "nose-point-width-decr": 1,
+    "nose-volume-decr": 0.6,
+    "nose-scale-horiz-decr": 0.5,
+    "nose-nostrils-width-decr": 0.5,
+    "nose-base-up": 0.3,
+    "nose-hump-decr": 0.3,
+    "nose-flaring-decr": 0.6,
+    "nose-width1-decr": 0.6,
     "head-scale-horiz-decr": 0.1,
     "head-scale-vert-decr": 0.45,
     "forehead-temple-incr": 0.5,
     // (Little cheek-bone and some oval: more bone bent the outline at mid-cheek into a box.)
     "cheek-bones-incr": 0.1,
     "head-oval": 0.35,
-    "head-invertedtriangular": 0.35,
-    "chin-prominent-incr": 0.3,
+    // The lower face tapers from the cheekbones to a firm chin, with the jaw angle defined and the
+    // soft fill beside the mouth (the jowl corners) taken in.
+    "head-invertedtriangular": 0.6,
+    "chin-bones-incr": 0.3,
+    "chin-prominent-incr": 0.6,
     "mouth-depth-backward": 0.3,
-    "mouth-trans-up": 0.55,
-    "chin-width-decr": 0.3,
+    "mouth-trans-up": 0.3,
+    // (The chin kept at its own width, so it reads square and firm, not pointed; the soft fill
+    // under the cheekbones and along the jaw taken in further, the jaw line raised.)
     "chin-height-decr": 0.6,
-    "chin-jaw-drop-decr": 0.6,
-    "cheek-inner-decr": 0.5,
-    "cheek-volume-decr": 0.3,
-    "head-fat-decr": 0.5,
+    "chin-jaw-drop-decr": 1,
+    "cheek-inner-decr": 0.8,
+    "cheek-volume-decr": 0.85,
+    "cheek-trans-up": 0.4,
+    "head-fat-decr": 0.7,
     "eyebrows-trans-forward": 0.15,
     "eyebrows-height-up": 0.6,
-    "upperlip-volume-incr": 0.65,
-    "lowerlip-volume-incr": 0.45,
+    // Natural lips, as wide as the gap between the pupils, the upper a little thinner than the lower,
+    // the corners level.
+    // (Not thinner: a thinner upper lip pressed the mouth into a tight, flat seam.)
+    // (Then the lower lip fuller than the upper, as in face_ref_m: with the upper at full volume
+    // the mouth read as a pale slab.)
+    "upperlip-volume-incr": 0.5,
+    "upperlip-height-incr": 0.3,
+    "lowerlip-volume-incr": 0.6,
     "cupidsbow-incr": 0.7,
-    "mouth-scale-horiz-decr": 0.15,
-    "mouth-angles-up": 0.2,
+    "mouth-scale-horiz-incr": 0.3,
+    "mouth-angles-up": 0.5,
   },
 };
 
@@ -261,8 +300,8 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
  * masculine, so the default people read long-limbed rather than boxy.
  */
 export const HOUSE_BODY: Record<"feminine" | "masculine", Record<string, number>> = {
-  feminine: { "upperleg-height-incr": 0.55, "lowerleg-height-incr": 0.42, "waist-circ-decr": 0.3, "hips-circ-incr": 0.12 },
-  masculine: { "shoulder-dist-incr": 0.5, "upperleg-height-incr": 0.1, "lowerleg-height-incr": 0.08, "waist-circ-decr": 0.15 },
+  feminine: { "upperleg-height-incr": 0.95, "lowerleg-height-incr": 0.95, "waist-circ-decr": 0.3, "hips-circ-incr": 0.12 },
+  masculine: { "shoulder-dist-incr": 0.6, "upperleg-height-incr": 0.35, "lowerleg-height-incr": 0.3, "waist-circ-decr": 0.15 },
 };
 
 /** Weight of every shape target (and the closed rest mouth) for a look. */
@@ -328,7 +367,13 @@ export const MOVE_UNITS: Record<HumanMove, [string, number][]> = {
   // from the corners' own shape target and a little cheek fill, so the smile stays soft.)
   // (Less of the puller and the corner lift, and more width: at 0.6 of each the folds dug hard and
   // the mouth curled into a U; a smile mostly widens the mouth and lifts its corners up and out.)
-  smile: [["expr-smile", 0.35], ["mouth-angles-up", 0.25], ["mouth-scale-horiz-incr", 0.6], ["cheek-volume-incr", 0.15]],
+  // (No corner-lift target at all: over the house face's own lifted corners it curled the mouth
+  // into a U. The smile widens, rises a little as a whole and lifts the cheeks; the lower lip thins
+  // as it stretches.)
+  // (Then the smile carried in the cheeks and eyes: the cheeks fill and rise, the lower lids lift a
+  // little, and the corners come up only gently; a smile made of the mouth alone stretched it into a
+  // thin banana or a flat line.)
+  smile: [["expr-smile", 0.35], ["mouth-scale-horiz-incr", 0.6], ["cheek-volume-incr", 0.5], ["cheek-trans-up", 0.6], ["mouth-trans-up", 0.2], ["eye-height3-decr", 0.6], ["mouth-angles-up", 0.5], ["upperlip-volume-decr", 0.2]],
   frown: [["expr-frown", 1], ["expr-browDown", 0.4]],
   // (MakeHuman's brow raise furrows the forehead hard; a little over its unit lifts the brows
   // well without ridging it.)
@@ -338,7 +383,13 @@ export const MOVE_UNITS: Record<HumanMove, [string, number][]> = {
   // corners toward the middle, so the mouth rounds into a small "o" instead of opening.)
   // (MakeHuman's pursing unit pushes the lips out into a ring, so only a little of it; the rest is
   // thinner lips and the corners drawn well in, with the opening a little taller than wide.)
-  pucker: [["expr-pucker", 0.3], ["upperlip-volume-decr", 1.2], ["lowerlip-volume-decr", 1.2], ["mouth-scale-horiz-decr", 1.5], ["mouth-scale-vert-incr", 0.5]],
+  // (The corners come in further and the opening is taller, so over the small jaw drop the mouth is
+  // a small dark oval rather than a wide slit; the teeth go back out of sight with it, build.ts.)
+  // (Less of the pursing unit and a shorter opening again: the lips everted into a pink funnel.)
+  // (The lower lip thinner and shorter, not the mouth squeezed narrow: squeezed to 2.2 the lower lip
+  // stood out below the opening as a long pink tongue. A touch of the jaw is part of the move, so the
+  // lips part into an oval of their own.)
+  pucker: [["expr-pucker", 0.1], ["upperlip-volume-decr", 1], ["lowerlip-volume-decr", 2], ["lowerlip-height-decr", 2], ["mouth-scale-horiz-decr", 1.6], ["expr-jaw", 0.06]],
   // (The house face opens the eyes wider than the closure unit was made for; a little of the
   // lids-height target run with it brings the margins together.)
   blink: [["expr-blink", 1], ["eye-height2-decr", 0.35]],
@@ -386,7 +437,8 @@ export function morphHuman(look: Appearance, asset: HumanAsset = humanAsset()): 
     if (t === undefined) throw new Error(`human.bin has no target ${name}`);
     addTarget(asset, t, w, positions, joints);
   }
-  const faceMask = smoothFace(asset, positions, joints, look.frame === "feminine" ? FACE_SMOOTH.feminine : 1);
+  const fem = look.frame === "feminine";
+  const faceMask = smoothFace(asset, positions, joints, fem ? FACE_SMOOTH.feminine : 1);
   // Stand on the soles.
   let sole = Infinity, crown = -Infinity;
   for (let i = 1; i < positions.length; i += 3) {
@@ -429,8 +481,13 @@ function faceSkin(asset: HumanAsset): Float32Array {
   const n = asset.header.welded;
   hit = new Float32Array(n);
   const head = asset.header.bones.indexOf("head");
-  for (let v = 0; v < n; v++)
-    for (let k = 0; k < 4; k++) if (asset.skinIndex[v * 4 + k] === head) hit[v] = (asset.skinWeight[v * 4 + k] / 255) ** 2;
+  // (Summed over the four slots: unused slots are padded with bone index 4, the head, at weight 0,
+  // and taking the last match zeroed nearly the whole face, so the smoothing never reached it.)
+  for (let v = 0; v < n; v++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (asset.skinIndex[v * 4 + k] === head) w += asset.skinWeight[v * 4 + k] / 255;
+    hit[v] = w * w;
+  }
   const regions = asset.header.regions;
   for (let r = 0; r < asset.remap.length; r++) {
     const name = regions[asset.region[r]];
@@ -458,6 +515,12 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
+  // The tip of the nose: the face's most forward point between the eyes and the mouth.
+  const tip = [0, 0, -Infinity];
+  for (let v = 0; v < n; v++) {
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    if (skin[v] > 0 && Math.abs(x - joints[mouth]) < 0.004 && y < eyes[0][1] - 0.01 && y > joints[mouth + 1] + 0.008 && z > tip[2]) tip.splice(0, 3, x, y, z);
+  }
   const active: number[] = [];
   for (let v = 0; v < n; v++) {
     if (skin[v] <= 0) continue;
@@ -474,6 +537,10 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
     }
     // The lips keep their edges and bow; only their surroundings are evened out.
     m *= 0.35 + 0.65 * ease(0.006, 0.016, Math.hypot((x - joints[mouth]) * 0.55, y - joints[mouth + 1], (z - joints[mouth + 2]) * 0.5));
+    // So do the tip and wings of the nose, and the jaw's edge below the cheek: smoothed with the
+    // rest, the crease round each wing and the angle of the jaw melted into soft, rounded masses.
+    m *= 1 - FACE_SMOOTH.keep * (1 - ease(0.011, 0.02, Math.hypot(x - tip[0], (y - tip[1]) * 1.3, (z - tip[2]) * 0.8)));
+    m *= 1 - FACE_SMOOTH.keep * ease(joints[mouth + 1] - 0.008, joints[mouth + 1] - 0.026, y) * ease(0.018, 0.04, Math.abs(x - joints[mouth]));
     if (m > 0) {
       mask[v] = m;
       active.push(v);
@@ -507,10 +574,22 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
   }
   // The shading is softened over the whole front of the face, the lids and lips included, so the
   // light turns over it as over an airbrushed form; the silhouette keeps the mesh's own shape.
+  // Round each eye the shading is softened further (the part of the mask over 1, see softenNormals):
+  // the lower lid's roll, the groove below it and the fold above drew a dark ring round the eye at
+  // game distance, like a pair of glasses, even where the close-up read smooth.
+  const radius = asset.joint.eyeTopL !== undefined ? Math.hypot(...[0, 1, 2].map((k) => joints[asset.joint.eyeTopL * 3 + k] - eyes[0][k])) : 0.012;
+  const [ringIn, ringOut] = FACE_SMOOTH.eyeRing;
   const shade = new Float32Array(n);
   for (let v = 0; v < n; v++) {
     if (skin[v] <= 0) continue;
-    shade[v] = skin[v] * strength * ease(eyes[0][2] - 0.075, eyes[0][2] - 0.055, positions[v * 3 + 2]);
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    shade[v] = skin[v] * strength * ease(eyes[0][2] - 0.075, eyes[0][2] - 0.055, z);
+    let ring = 0;
+    for (const e of eyes) {
+      const d = Math.hypot(x - e[0], (y - e[1]) * 1.1, z - e[2]) - radius;
+      ring = Math.max(ring, ease(ringIn - 0.003, ringIn + 0.001, d) * (1 - ease(ringOut - 0.006, ringOut, d)));
+    }
+    shade[v] += ring * skin[v];
   }
   return shade;
 }
@@ -520,7 +599,94 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
  * strength: at full strength its cheekbones, jaw and the turn from nose to cheek melted into one
  * soft, puffy mass.
  */
-export const FACE_SMOOTH = { rounds: 14, normals: 14, feminine: 0.75, lowLid: [0.012, 0.0165] as [number, number] };
+export const FACE_SMOOTH = {
+  rounds: 14,
+  /** How much of the smoothing the nose tip and wings and the jaw's edge are spared, 0..1; studio ?keep=. */
+  keep: 0.6,
+  normals: 14,
+  feminine: 0.75,
+  lowLid: [0.012, 0.0165] as [number, number],
+  /** How far the under-eye is flattened (masculine, feminine), 0..1; studio ?undereye=m:f. */
+  underEye: [1, 0.85] as [number, number],
+  /**
+   * The under-eye patch below each eye centre (metres, before the house style): its centre's drop,
+   * half-width, half-height and where it starts below the centre; then where its edge starts to fade
+   * (0..1), the rounds, and the mode (-1: all three axes evenly; 0..1: depth only, weighted that much
+   * toward upright edges). Studio ?uepatch=.
+   */
+  underEyePatch: [0.02, 0.021, 0.016, 0.0045, 0.55, 40, -1] as number[],
+  /** The ring round each eye whose shading is softened further: from and to this far out of the eyeball (metres), and how many more rounds; studio ?eyering=in:out:rounds. */
+  eyeRing: [0.002, 0.02, 24] as [number, number, number],
+};
+
+/**
+ * MakeHuman's lower lid stands about 4 mm proud of the eyeball, and below it the face falls into a
+ * groove (the tear trough) before rising onto the cheek: under a larger house eye that reads as a
+ * puffy bag over a dark crease. The references' under-eye is one flat plane from the lash line to
+ * the cheek. Over a patch below each eye the skin is relaxed toward a membrane spanning its rim,
+ * Jacobi rounds of a Laplacian with the lid's seam to the eyeball pinned. It runs after the house
+ * style has grown the eye (person.ts): run before, the larger eye grew the lid's roll back into a bag.
+ * (Depth only, as an earlier pass did, left the bag's crease and rippled; all three axes together
+ * even it out.)
+ */
+export function relaxUnderEye(m: MorphedHuman, scale: number, feminine: boolean): void {
+  flattenUnderEye(m.asset, m.positions, m.joints, faceSkin(m.asset), FACE_SMOOTH.underEye[feminine ? 1 : 0], scale);
+}
+function flattenUnderEye(asset: HumanAsset, positions: Float32Array, joints: Float32Array, skin: Float32Array, strength: number, scale = 1): void {
+  if (strength <= 0) return;
+  const { start, list } = neighbours(asset);
+  const n = asset.header.welded;
+  const [drop, rx, ry, top, soft = 0.55, rounds = 120, upright = 1] = FACE_SMOOTH.underEyePatch.map((v, i) => (i < 4 ? v * scale : v));
+  const ease = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const mask = new Float32Array(n);
+  const pinned = new Set<number>([...asset.landmarks.eyeLoopL, ...asset.landmarks.eyeLoopR]);
+  const active: number[] = [];
+  for (const [name, side] of [["eyeL", 1], ["eyeR", -1]] as const) {
+    const j = asset.joint[name] * 3;
+    const ex = joints[j], ey = joints[j + 1], ez = joints[j + 2];
+    for (let v = 0; v < n; v++) {
+      if (skin[v] <= 0 || pinned.has(v)) continue;
+      // (side: + is toward the outer corner; the patch reaches a little further out than in.)
+      const dx = (positions[v * 3] - ex) * side, dy = positions[v * 3 + 1] - ey, dz = positions[v * 3 + 2] - ez;
+      if (dz < -0.004) continue;
+      const q = Math.hypot((dx - 0.0015) / rx, (dy + drop) / ry);
+      const m = (1 - ease(soft, 1, q)) * ease(-top, -top - 0.0035, dy) * skin[v];
+      if (m > 0) {
+        mask[v] = Math.max(mask[v], m * strength);
+        active.push(v);
+      }
+    }
+  }
+  // Neighbours weigh by how upright the edge between them is: the depth is evened out down each
+  // column from the lid to the cheek, so the face keeps its curve round from the nose to the temple.
+  const weight = new Float32Array(list.length);
+  for (const v of active)
+    for (let i = start[v]; i < start[v + 1]; i++) {
+      const u = list[i];
+      const dx = positions[u * 3] - positions[v * 3], dy = positions[u * 3 + 1] - positions[v * 3 + 1];
+      weight[i] = upright > 0 ? upright * (dy * dy) / (dx * dx + dy * dy + 1e-12) + (1 - upright) : 1;
+    }
+  for (const axis of upright < 0 ? [0, 1, 2] : [2]) {
+    const z = new Float32Array(n);
+    for (let v = 0; v < n; v++) z[v] = positions[v * 3 + axis];
+    const next = Float32Array.from(z);
+    for (let round = 0; round < rounds; round++) {
+      for (const v of active) {
+        let s = 0, w = 0;
+        for (let i = start[v]; i < start[v + 1]; i++) {
+          s += z[list[i]] * weight[i];
+          w += weight[i];
+        }
+        if (w > 1e-6) next[v] = z[v] + (s / w - z[v]) * mask[v] * 0.9;
+      }
+      for (const v of active) z[v] = next[v];
+    }
+    for (const v of active) positions[v * 3 + axis] = z[v];
+  }
+}
 
 /** Area-weighted smooth normals on the welded mesh, so uv seams do not show. */
 export function weldedNormals(asset: HumanAsset, positions: Float32Array, soften?: Float32Array): Float32Array {
@@ -556,10 +722,13 @@ export function weldedNormals(asset: HumanAsset, positions: Float32Array, soften
 function softenNormals(asset: HumanAsset, normals: Float32Array, mask: Float32Array): void {
   const { start, list } = neighbours(asset);
   const next = new Float32Array(normals.length);
-  for (let round = 0; round < FACE_SMOOTH.normals; round++) {
+  // (A mask over 1 marks the ring round the eyes, which takes more rounds after the face's own.)
+  const rounds = FACE_SMOOTH.normals + FACE_SMOOTH.eyeRing[2];
+  for (let round = 0; round < rounds; round++) {
     next.set(normals);
+    const extra = round >= FACE_SMOOTH.normals;
     for (let v = 0; v < mask.length; v++) {
-      const w = mask[v] * 0.8;
+      const w = (extra ? mask[v] - 1 : Math.min(1, mask[v])) * 0.8;
       if (w <= 0) continue;
       let sx = 0, sy = 0, sz = 0;
       for (let i = start[v]; i < start[v + 1]; i++) {
@@ -597,6 +766,18 @@ export function moveDeltas(move: HumanMove, asset: HumanAsset = humanAsset(), we
   for (const [name, k] of MOVE_UNITS[move]) addTarget(asset, asset.targetByName.get(name)!, k, out);
   const opened = move === "blink" ? weights?.get("eye-height2-incr") ?? 0 : 0;
   if (opened > 0) addTarget(asset, asset.targetByName.get("eye-height2-incr")!, -opened, out);
+  // Lids the house face already lowered (a feminine eye rests with the lid over the iris) have
+  // that much less to close.
+  const lowered = move === "blink" ? Math.min(weights?.get("eye-height2-decr") ?? 0, 0.35) : 0;
+  if (lowered > 0) addTarget(asset, asset.targetByName.get("eye-height2-decr")!, -lowered, out);
+  // A masculine smile is broad and level: over his own lifted corners the puller hooked them up
+  // into a U, a smirk, so part of the lift is taken back.
+  const male = move === "smile" ? weights?.get("race-male") ?? 0 : 0;
+  if (male > 0) addTarget(asset, asset.targetByName.get("mouth-angles-down")!, 0.4 * male, out);
+  // A masculine mouth rests closed further (lookWeights); pursed, it opens that much more, or his
+  // "oh" barely parts the lips.
+  const shut = move === "pucker" ? weights?.get("race-male") ?? 0 : 0;
+  if (shut > 0) addTarget(asset, asset.targetByName.get("expr-jaw")!, 0.13 * shut, out);
   return out;
 }
 

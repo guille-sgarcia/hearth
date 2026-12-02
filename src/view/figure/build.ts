@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Appearance } from "../../sim/appearance";
+import { BODY_SLIDERS, MAKEUP_SLIDERS, type Appearance } from "../../sim/appearance";
 import { BONE, HIP_REST_DROP, type BodyPlan } from "./body";
 import { buildField, dropCrumbs, mapField, meshField, occlusion, sample, type Field, type Surface } from "./field";
 import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, skinTone, type ClothDetail, type Scalp, type Sway, type Weave } from "./materials";
@@ -7,10 +7,11 @@ import { Swing, makeChain } from "./swing";
 import { faceUv, paintFace, paintIris, paintLashes, paintTeeth } from "./facepaint";
 import { buildFoot, type FootPiece } from "./foot";
 import { HAIR_CELL, combDepth, hairline, planHair, strandRidge } from "./hair";
-import { meshLocks, planLocks, stampMantle, type Obstacle } from "./locks";
+import { meshLocks, planLocks, type Obstacle } from "./locks";
 import { buildOutfit, paletteOf, shoeLift, type Weigh } from "./outfit";
 import { HUMAN_MOVES, handMorph, humanBones, humanGeometry, jointOf, moveDeltas, type HandMorph, type HandShape, type HumanMove } from "./human";
-import { bodyField, footMesh, shapePerson, skinWeigher, smoothField, type Person } from "./person";
+import { bodyField, bodyFieldInput, footMesh, shapePerson, skinWeigher, smoothField, worldScale, type Person } from "./person";
+import type { FieldJob } from "./fieldworker";
 import { fitHeadSpace, headField, planHeadFor, type HeadPlan, type HeadSpace } from "./headplan";
 
 /** The face's moves, in the order `express` takes them. */
@@ -59,9 +60,12 @@ export function toGeometry(
   color: (x: number, y: number, z: number, out: THREE.Color) => void,
   weigh?: Weigh,
   shade?: Shade,
+  shut?: Float32Array,
 ): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   const count = surface.positions.length / 3;
+  // (A crease shade already worked out for this surface, kept with it.)
+  if (shut) geometry.userData.shut = shut;
   geometry.setAttribute("position", new THREE.BufferAttribute(surface.positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(surface.normals, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
@@ -92,12 +96,91 @@ function skinAttributes(positions: Float32Array, weigh: Weigh): [THREE.BufferAtt
 }
 
 /**
+ * Seated, the seat is pressed flat onto the chair. Without it the buttocks, carried by the hips
+ * while the thighs come forward, hang below the backs of the thighs as a round bag, and every
+ * skirt or pair of trousers over them follows. For each vertex of a skinned geometry (in rest
+ * space) whose weight is the hips' rather than the legs', and that lies behind the hip joints
+ * and below the plane the backs of the level thighs make, the lift up to that plane (`below`
+ * metres under it for cloth, which lies between the skin and the chair). Sparse: vertex, lift.
+ */
+function seatPress(geometry: THREE.BufferGeometry, plan: BodyPlan, below: number): { verts: Uint32Array; lift: Float32Array } {
+  const P = geometry.getAttribute("position").array as Float32Array;
+  const bones = geometry.getAttribute("skinIndex").array as ArrayLike<number>;
+  const weights = geometry.getAttribute("skinWeight").array as ArrayLike<number>;
+  const hip = plan.joints[BONE.legL];
+  const seat = plan.joints[BONE.hips][1] - plan.marks.sitHeight - below;
+  const legBones = new Set<number>([BONE.legL, BONE.legR, BONE.shinL, BONE.shinR, BONE.footL, BONE.footR]);
+  const verts: number[] = [], lift: number[] = [];
+  for (let i = 0; i < P.length / 3; i++) {
+    const y = P[i * 3 + 1], z = P[i * 3 + 2];
+    if (y >= seat) continue;
+    const b0 = Math.min(1, Math.max(0, (hip[2] + 0.01 - z) / 0.05));
+    const behind = b0 * b0 * (3 - 2 * b0);
+    if (behind <= 0) continue;
+    let legs = 0;
+    for (let k = 0; k < 4; k++) if (legBones.has(bones[i * 4 + k])) legs += weights[i * 4 + k];
+    const up = (seat - y) * Math.max(0, 1 - legs) * behind;
+    if (up < 1e-4) continue;
+    verts.push(i);
+    lift.push(up);
+  }
+  return { verts: Uint32Array.from(verts), lift: Float32Array.from(lift) };
+}
+
+/**
+ * Seated, a skirt below the hips goes with the thigh under it, wholly, and the cloth between the
+ * thighs half with each: the body's own weights there are partly the hips' and the spine's, and
+ * cloth carried by them stayed upright as the thighs came forward, standing out at the sides
+ * below the lap as a flared rim.
+ */
+function lapWeigher(plan: BodyPlan, weigh: Weigh): Weigh {
+  const hip = plan.joints[BONE.legL];
+  const hx = Math.abs(hip[0]);
+  const crotch = plan.marks.crotchY;
+  const share = new Map<number, number>();
+  return (x, y, z, bones, weights) => {
+    weigh(x, y, z, bones, weights);
+    // (The seat, behind the hip joints, stays with the hips on the chair: only the backs of the
+    // thighs, below the crotch, go with them.)
+    const f0 = Math.min(1, Math.max(0, (z - hip[2] + 0.05) / 0.07));
+    const front = f0 * f0 * (3 - 2 * f0);
+    // (Behind, the change from the hips to the leg is short and just under the crotch: cloth there
+    // shared between them hung below the thighs as a bag.)
+    const top = crotch + (hip[1] + 0.03 - crotch) * front;
+    const full = crotch - 0.03 + (hip[1] - 0.05 - crotch + 0.03) * front;
+    const u = Math.min(1, Math.max(0, (top - y) / (top - full)));
+    // (Cloth well behind the hip joints lies on the buttocks, which stay with the hips, pressed
+    // onto the seat: given to the leg it swung down under the thigh, a bag below the lap.)
+    // (Wholly the hips', not the skin's mix there: half carried by the leg, it still sagged.)
+    const b0 = Math.min(1, Math.max(0, (z - (hip[2] - 0.115)) / 0.045));
+    const seatOnly = y < hip[1] ? 1 - Math.max(front, b0 * b0 * (3 - 2 * b0)) : 0;
+    const t = u * u * (3 - 2 * u) * (1 - seatOnly);
+    if (t <= 0 && seatOnly <= 0) return;
+    share.clear();
+    for (let k = 0; k < 4; k++) if (weights[k] > 0) share.set(bones[k], (share.get(bones[k]) ?? 0) + weights[k] * (1 - t) * (1 - seatOnly));
+    share.set(BONE.hips, (share.get(BONE.hips) ?? 0) + seatOnly);
+    // (Half and half on the centre line, all to one side by about two thirds of the way out to the hip joint.)
+    const c = Math.min(1, Math.max(0, x / (hx * 1.3) + 0.5));
+    const left = hip[0] > 0 ? c : 1 - c;
+    share.set(BONE.legL, (share.get(BONE.legL) ?? 0) + t * left);
+    share.set(BONE.legR, (share.get(BONE.legR) ?? 0) + t * (1 - left));
+    const top4 = [...share].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = top4.reduce((acc, [, w]) => acc + w, 0) || 1;
+    for (let k = 0; k < 4; k++) {
+      bones[k] = top4[k]?.[0] ?? 0;
+      weights[k] = (top4[k]?.[1] ?? 0) / sum;
+    }
+  };
+}
+
+/**
  * A skirt's seated shape, in rest space: below the crotch the cloth is wrapped round the thighs
  * (a few millimetres off the skin, closer at the hem), with a web across between them that sags
  * toward the knees; the hem's underside outside that web is dropped. Skinned to the legs, it
  * then lies on the lap instead of standing out from it as a drum.
  */
 const _lieQ = new THREE.Quaternion();
+const _bent = new THREE.Vector3();
 const _lieUp = new THREE.Vector3();
 
 function lapShape(geometry: THREE.BufferGeometry, plan: BodyPlan, field: Field): { position: Float32Array; normal: Float32Array; index: Uint32Array } {
@@ -177,6 +260,36 @@ function lapShape(geometry: THREE.BufferGeometry, plan: BodyPlan, field: Field):
     out[i * 3] = x + (px - x) * w;
     out[i * 3 + 1] = y + (py - y) * w;
     out[i * 3 + 2] = z + (pz - z) * w;
+  }
+  // Below the crotch the cloth over both thighs is laid on a rounded box round them: a flat top
+  // across the fronts of the thighs (the lap, seated), straight sides falling from their outer
+  // edges (down to the chair, seated), and a flat underside on the plane of their backs (the seat).
+  // Wrapped round each thigh, the skirt read as a padded pair of shorts. The inner face keeps its
+  // depth under the outer; the hem's underside stays dropped.
+  {
+    // (From just under the hip joints: higher up, the flare of the hips stood out at the seat's sides as a cushion.)
+    const lean = (y: number): number => Math.min(1, Math.max(0, (hip[1] - 0.01 - y) / Math.max(0.02, hip[1] - 0.01 - m.crotchY)));
+    for (let i = 0; i < count; i++) {
+      const y = P[i * 3 + 1];
+      const k = lean(y);
+      if (k <= 0 || cap[i]) continue;
+      const [cx, cz] = axis(y);
+      const acx = Math.abs(cx);
+      const front = radius(y, 0, 1), back = radius(y, 0, -1), side = radius(y, 1, 0);
+      const halfW = acx + side + 0.008;
+      const top = cz + front + 0.0065, bottom = cz - back - 0.002;
+      const zc = (top + bottom) / 2, halfH = (top - bottom) / 2;
+      const x = out[i * 3], z = out[i * 3 + 2];
+      const dx = x, dz = z - zc;
+      // (The inner face: its normal points back toward the middle.)
+      const inner = N[i * 3] * dx + N[i * 3 + 2] * dz < 0;
+      const shrink = inner ? 0.0035 : 0;
+      const a = halfW - shrink, b = halfH - shrink;
+      const pw = 4;
+      const l = Math.pow(Math.pow(Math.abs(dx) / a, pw) + Math.pow(Math.abs(dz) / b, pw), 1 / pw) || 1;
+      out[i * 3] = x + (dx / l - x) * k;
+      out[i * 3 + 2] = z + (zc + dz / l - z) * k;
+    }
   }
   // (Same length as the standing index, so it can be copied into the same buffer: dropped triangles collapse to a point.)
   const kept = new Uint32Array(I.length);
@@ -440,23 +553,25 @@ function buildEye(look: Appearance, r: number, feminine: boolean, owned: Disposa
   const ball = new THREE.Group();
   eye.add(ball);
   // A large iris, in the house style: it fills most of the opening's height.
-  const reach = feminine ? 0.6 : 0.55;
+  // (Larger again, so the eyes read as eyes and not white ovals at game distance.)
+  // (Then back a step: at 0.67 / 0.62 with the lids raised, every face stared, white all round.)
+  const reach = feminine ? 0.61 : 0.58;
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
   const at = whiteGeometry.getAttribute("position");
   const tones = new Float32Array(at.count * 3);
-  const clear = new THREE.Color("#f1ece6"), corner = new THREE.Color("#dcb3ac"), rim = new THREE.Color("#b9aeb0"), tone = new THREE.Color();
+  const clear = new THREE.Color("#ddd5cc"), corner = new THREE.Color("#cfa9a2"), rim = new THREE.Color("#ab9fa0"), tone = new THREE.Color();
   // On the deepest skin a pure white glares as two bright ovals: there the white is a little
   // deeper and warmer, as it is in life, and so is its catch-light.
   const deepSkin = Math.min(1, Math.max(0, (0.45 - new THREE.Color(look.skin).getHSL({ h: 0, s: 0, l: 0 }).l) / 0.25));
-  for (const c of [clear, corner, rim]) c.multiplyScalar(1 - 0.17 * deepSkin).lerp(new THREE.Color("#c9b08e"), 0.14 * deepSkin);
+  for (const c of [clear, corner, rim]) c.multiplyScalar(1 - 0.3 * deepSkin).lerp(new THREE.Color("#c9b08e"), 0.18 * deepSkin);
   for (let i = 0; i < at.count; i++) {
     const out = Math.abs(at.getX(i)) / r, front = at.getZ(i) / r;
     tone.copy(clear).lerp(corner, Math.max(0, out - 0.5) * 1.1).lerp(rim, Math.max(0, 0.75 - front) * 0.5);
     tones.set([tone.r, tone.g, tone.b], i * 3);
   }
   whiteGeometry.setAttribute("color", new THREE.BufferAttribute(tones, 3));
-  const white = new THREE.Mesh(whiteGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: "#efe8e2", emissiveIntensity: 0.06 * (1 - 0.7 * deepSkin) }));
+  const white = new THREE.Mesh(whiteGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: "#efe8e2", emissiveIntensity: 0.03 * (1 - 0.7 * deepSkin) }));
   ball.add(white);
 
   const irisGeometry = new THREE.SphereGeometry(r, 48, 12, 0, Math.PI * 2, 0, reach);
@@ -494,8 +609,10 @@ function buildEye(look: Appearance, r: number, feminine: boolean, owned: Disposa
     const shades = new Float32Array(shadeAt.count * 4);
     for (let i = 0; i < shadeAt.count; i++) {
       const up = shadeAt.getY(i) / r, out = Math.abs(shadeAt.getX(i)) / r;
-      const fromLid = Math.min(1, Math.max(0, (up + 0.05) / 0.45));
-      const alpha = Math.min(0.8, fromLid * fromLid * 0.6 + Math.max(0, out - 0.6) * 0.5);
+      // (Deeper and reaching further down: the upper lid casts a soft shadow over the top of the
+      // iris and the white, which sets the eye under the lid instead of on the face.)
+      const fromLid = Math.min(1, Math.max(0, (up + 0.2) / 0.5));
+      const alpha = Math.min(0.85, fromLid * fromLid * 0.72 + Math.max(0, out - 0.6) * 0.5);
       shades.set([0.16, 0.1, 0.09, alpha], i * 4);
     }
     shadowGeometry.setAttribute("color", new THREE.BufferAttribute(shades, 4));
@@ -538,7 +655,7 @@ function buildLashes(look: Appearance, person: Person, side: 1 | -1, headAt: rea
   const lineY = (x: number) => ay + ((x - ax) / (bx - ax)) * (by - ay);
   const upper = loop.filter((v) => P[v * 3 + 1] >= lineY(P[v * 3]) - 1e-5).sort((a, b) => side * (P[a * 3] - P[b * 3]));
   if (upper.length < 3) return null;
-  const length = fem ? 0.0066 + 0.0012 * look.liner : 0.0011;
+  const length = fem ? 0.0074 + 0.0012 * look.liner : 0.0011;
   const rows = 4;
   const positions: number[] = [];
   const deltas: number[] = [];
@@ -552,10 +669,15 @@ function buildLashes(look: Appearance, person: Person, side: 1 | -1, headAt: rea
     out.copy(root).sub(c).normalize().multiplyScalar(0.7);
     out.z += 0.55;
     out.y += 0.45;
-    out.x += side * ((u - 0.45) * 0.05 + (fem ? 0.15 * Math.max(0, u - 0.6) ** 2 : 0));
+    out.x += side * ((u - 0.45) * 0.05 + (fem ? 0.6 * Math.max(0, u - 0.6) ** 2 : 0));
     out.normalize();
     const end = Math.min(1, Math.max(0, (u - 0.82) / 0.18));
-    const grow = (0.3 + 0.7 * Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.62)) * length * (1 - (fem ? 0.25 : 0.45) * end * end);
+    // (A feminine fringe is short and sparse at the inner corner and longest over the outer third,
+    // where it sweeps up and out: lashes of one length read as a thick black bar along the lid.)
+    const rise = Math.min(1, Math.max(0, (u - 0.05) / 0.7));
+    const grow = fem
+      ? (0.16 + 0.84 * rise * rise * (3 - 2 * rise)) * length * (1 - 0.15 * end * end)
+      : (0.3 + 0.7 * Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.62)) * length * (1 - 0.45 * end * end);
     const pts = [line, root.clone(), root.clone().addScaledVector(out, grow * 0.45), root.clone().addScaledVector(out, grow)];
     pts[2].y += grow * 0.08;
     pts[3].y += grow * (0.4 + (fem ? 0.35 * end : 0));
@@ -587,7 +709,7 @@ function buildLashes(look: Appearance, person: Person, side: 1 | -1, headAt: rea
   map.flipY = false;
   map.anisotropy = 4;
   // (A man's strip is fainter: over a closed lid a darker one read as a drawn seam.)
-  const material = new THREE.MeshBasicMaterial({ map, color: fem ? "#404040" : "#9a9086", opacity: fem ? 1 : 0.7, transparent: true, alphaTest: 0.04, side: THREE.DoubleSide, depthWrite: false });
+  const material = new THREE.MeshBasicMaterial({ map, color: fem ? "#404040" : "#8a7466", opacity: fem ? 1 : 0.38, transparent: true, alphaTest: 0.04, side: THREE.DoubleSide, depthWrite: false });
   owned.push(geometry, map, material);
   const lashes = new THREE.Mesh(geometry, material);
   lashes.renderOrder = 3;
@@ -599,11 +721,19 @@ function buildLashes(look: Appearance, person: Person, side: 1 | -1, headAt: rea
 /** The hair, in head space: the layer over the scalp and the locks over it, and their pendulums. */
 type HairBuild = { meshes: THREE.Mesh[]; field: Field | null; scalp?: Scalp; swing: Swing | null; bends: { bend: THREE.Vector3; mid: THREE.Vector3; tip: THREE.Vector3 }[] };
 
-function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obstacle: Obstacle, skullDist: Obstacle, owned: Disposable[]): HairBuild {
+/**
+ * The hair's form (its field, the locks and their meshes) for one key: everything the hair's shape
+ * depends on (see `hairKey`). Kept across builds, so a change of clothes, shoes, paint or legs
+ * reuses the hair; its colours are worked out again each build. What is kept is only read.
+ */
+type HairForm = { field: Field; lockSet: ReturnType<typeof planLocks>; cap: Surface; mesh: ReturnType<typeof meshLocks> | null; capShut?: Float32Array; near?: Float32Array };
+
+function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obstacle: Obstacle, skullDist: Obstacle, owned: Disposable[], formKey = ""): HairBuild {
   const dark = new THREE.Color(0, 0, 0);
   const hairPlan = planHair(look, headPlan);
   if (!hairPlan) return { meshes: [], field: null, swing: null, bends: [] };
   const meshes: THREE.Mesh[] = [];
+  const make = (): HairForm => {
   const field = buildField(hairPlan.min, hairPlan.max, HAIR_CELL, hairPlan.ops);
   if (hairPlan.strands > 0 || hairPlan.wave > 0) mapField(field, (d, x, y, z) => d - combDepth(hairPlan, x, y, z), 0.03);
   if (look.hair === "crop" || look.hair === "sidepart" || look.hair === "buzz") {
@@ -621,6 +751,11 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
       return d + 0.01 * side;
     }, 0.03);
   }
+  const lockSet = planLocks(look, headPlan, obstacle, skullDist);
+  return { field, lockSet, cap: meshField(field), mesh: lockSet ? meshLocks(lockSet) : null };
+  };
+  const form = formKey ? remember("hair", 4, formKey, make) : make();
+  const { field, lockSet } = form;
   const tone = new THREE.Color(look.hairColor);
   {
     // Very dark hair is never quite black, so its form shades.
@@ -641,10 +776,6 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
   }
   const scalp: Scalp = { color: root, cover: buzz ? 0.97 : 1, soft: buzz ? 0.008 : shortCut ? 0.0085 : tied ? 0.0055 : 0.008, reach: buzz ? 0.0065 : shortCut ? 0.002 : tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
 
-  const lockSet = planLocks(look, headPlan, obstacle, skullDist);
-  if (lockSet && (look.hair === "long" || look.hair === "waves" || look.hair === "bob")) {
-    stampMantle(field, lockSet, (p) => (p[2] < 0.012 || Math.abs(p[0]) > 0.085 || p[1] < -0.05));
-  }
   const fair = Math.min(1, Math.max(0, (lum - 0.35) / 0.4));
   const hangs = look.hair === "long" || look.hair === "waves" || look.hair === "bob";
   const short = look.hair === "crop" || look.hair === "sidepart";
@@ -675,11 +806,14 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     if (ridge > 0) out.lerp(light, ridge * 0.45);
     else out.lerp(deep, -ridge * 0.7);
   };
-  const hairGeometry = toGeometry(meshField(field), capColor, undefined, { fields: [field], reach: 0.03, into: dark, depth: lockSet ? 0.3 : 0.75 });
+  // (The kept form's arrays are shared, read only, by every figure built from it.)
+  const hairGeometry = toGeometry(form.cap, capColor, undefined, { fields: [field], reach: 0.03, into: dark, depth: lockSet ? 0.3 : 0.75 }, form.capShut);
+  form.capShut = hairGeometry.userData.shut as Float32Array;
   let lockGeometry: THREE.BufferGeometry | null = null;
   let lowest = hairPlan.min[1];
-  if (lockSet) {
-    const mesh = meshLocks(lockSet);
+  if (lockSet && form.mesh) {
+    const mesh = form.mesh;
+    const nearSkull = (form.near ??= Float32Array.from({ length: mesh.positions.length / 3 }, (_, i) => skullDist(mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2])));
     lockGeometry = new THREE.BufferGeometry();
     lockGeometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
     lockGeometry.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
@@ -695,10 +829,10 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     const under = fair > 0 ? tone.clone().multiply(new THREE.Color(0.8, 0.66, 0.56)).lerp(deep, 1 - fair) : deep;
     for (let i = 0; i < count; i++) {
       const seed = mesh.lock[i * 4], layer = mesh.lock[i * 4 + 1];
-      const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
+      const y = mesh.positions[i * 3 + 1];
       lowest = Math.min(lowest, y);
       tint.copy(tone).lerp(seed > 0.5 ? warm : under, Math.abs(seed - 0.5) * (0.06 + 0.3 * fair) * (short ? 0.4 : 1));
-      const near = skullDist(x, y, z);
+      const near = nearSkull[i];
       const shut = (1 - Math.min(1, Math.max(0, near / 0.014))) * (hangs ? 0.35 : short ? 0.35 : 1);
       const along = mesh.strand[i * 4 + 1];
       if (!buzz) tint.lerp(under, fair * Math.min(1, 0.18 + 0.5 * Math.max(shut, 1 - layer) + 0.35 * Math.max(0, 1 - along / 0.25)));
@@ -813,19 +947,293 @@ function lidEdgeOf(person: Person, space: HeadSpace, plan: HeadPlan, lower = fal
 /** Milliseconds each stage of the last buildFigure took, and the total. */
 export const lastBuild: Record<string, number> = {};
 
+/**
+ * Recent build stages, kept for the next build that needs the same one: a change in the look
+ * editor usually leaves most of a person as it was (a new hairstyle keeps the body, its field,
+ * the clothes and the head space; new clothes keep the body, its field and the head space).
+ * Each kind keeps its last few, oldest dropped first. What is kept is only read afterwards.
+ */
+const memos = new Map<string, Map<string, unknown>>();
+function remember<T>(kind: string, size: number, key: string, make: () => T): T {
+  let memo = memos.get(kind);
+  if (!memo) memos.set(kind, (memo = new Map()));
+  if (memo.has(key)) {
+    const hit = memo.get(key) as T;
+    memo.delete(key);
+    memo.set(key, hit);
+    return hit;
+  }
+  const made = make();
+  memo.set(key, made);
+  while (memo.size > size) memo.delete(memo.keys().next().value as string);
+  return made;
+}
+/** A kept build stage, if there is one (it is not marked as used). */
+function recall(kind: string, key: string): unknown {
+  return memos.get(kind)?.get(key);
+}
+
+/**
+ * Field bakes in a worker: the job's field and softened copy arrive in `field` and `soft`, and
+ * `done` is set (also when the worker failed, with no field: the caller bakes it itself).
+ */
+type Bake = { done: boolean; field?: Field; soft?: Field };
+let bakers: Worker[] | null = null;
+let bakeTurn = 0;
+const bakes = new Map<number, Bake>();
+function bakeAway(person: Person, cell: number): Bake | null {
+  if (typeof Worker === "undefined" || typeof window === "undefined") return null;
+  if (!bakers) {
+    try {
+      // (Two, so two people's fields bake at once at the game's start.)
+      bakers = [0, 1].map(() => {
+        const worker = new Worker(new URL("./fieldworker.ts", import.meta.url), { type: "module" });
+        worker.onmessage = (event: MessageEvent<{ id: number; field: Field; soft: Field }>) => {
+          const bake = bakes.get(event.data.id);
+          bakes.delete(event.data.id);
+          if (bake) Object.assign(bake, { done: true, field: event.data.field, soft: event.data.soft });
+        };
+        worker.onerror = () => {
+          for (const bake of bakes.values()) bake.done = true;
+          bakes.clear();
+        };
+        return worker;
+      });
+    } catch {
+      bakers = [];
+    }
+  }
+  if (!bakers.length) return null;
+  const { mesh, balls, band } = bodyFieldInput(person);
+  const id = bakeTurn++;
+  const bake: Bake = { done: false };
+  bakes.set(id, bake);
+  const positions = mesh.positions.slice(), normals = mesh.normals.slice();
+  const job: FieldJob = { id, positions, normals, triangles: mesh.triangles, min: person.plan.min, max: person.plan.max, cell, band, balls, soften: 3 };
+  bakers[id % bakers.length].postMessage(job, [positions.buffer, normals.buffer]);
+  return bake;
+}
+
+/** Look keys that never change the body's shape (colours, paint, hair, clothes, jewellery; height only scales the figure in the world). */
+const NOT_SHAPE = new Set<string>([
+  "blush", "lipTint", "liner", "freckles", "print", "belt", "necklace", "earrings", "skin", "eye", "lipColor",
+  "hair", "hairColor", "topStyle", "top", "topAccent", "bottomStyle", "bottom", "shoeStyle", "shoes", "height",
+]);
+/** Look keys the clothes are cut by (their colours are repainted, not cut). */
+const CUT = ["topStyle", "bottomStyle", "shoeStyle", "print", "belt"] as const;
+function shapeKey(look: Appearance, lift: number): string {
+  const parts: string[] = [String(lift)];
+  for (const key of Object.keys(look).sort()) if (!NOT_SHAPE.has(key)) parts.push(`${key}=${String(look[key as keyof Appearance])}`);
+  return parts.join("|");
+}
+/**
+ * The skull's field is in head space, so it is kept while the head's own shape there is unchanged
+ * (to a fifth of a millimetre), whatever the body below it does: a new lift, longer legs.
+ */
+const skulls: { shape: Float32Array; field: Field }[] = [];
+function skullFor(person: Person, space: HeadSpace): Field {
+  const P = person.human.positions;
+  const n = P.length / 3;
+  const shape = new Float32Array(n * 3 + 7);
+  for (let v = 0; v < n; v++) shape.set(space.toHead(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), v * 3);
+  person.eyes.centre.forEach((c, i) => shape.set(space.toHead(c[0], c[1], c[2]), n * 3 + i * 3));
+  shape[n * 3 + 6] = person.eyes.radius / Math.min(...space.scale);
+  const same = (other: Float32Array): boolean => {
+    if (other.length !== shape.length) return false;
+    for (let v = 0; v < n; v++) {
+      const at = v * 3;
+      // (Only the head and neck count: the field is cut off below them.)
+      if (shape[at + 1] < -0.07 && other[at + 1] < -0.07) continue;
+      if (Math.abs(shape[at] - other[at]) > 2e-4 || Math.abs(shape[at + 1] - other[at + 1]) > 2e-4 || Math.abs(shape[at + 2] - other[at + 2]) > 2e-4) return false;
+    }
+    for (let i = n * 3; i < shape.length; i++) if (Math.abs(shape[i] - other[i]) > 2e-4) return false;
+    return true;
+  };
+  const at = skulls.findIndex((kept) => same(kept.shape));
+  if (at >= 0) {
+    const [kept] = skulls.splice(at, 1);
+    skulls.push(kept);
+    return kept.field;
+  }
+  const field = headField(person, space);
+  skulls.push({ shape, field });
+  if (skulls.length > 3) skulls.shift();
+  return field;
+}
+
+/**
+ * Look keys the hair's form never depends on: the body below the shoulders, paint, colours and
+ * clothes other than the top. (The body near the head is hashed instead, see `hairKey`.)
+ */
+const NOT_HAIR = new Set<string>([
+  ...BODY_SLIDERS, ...MAKEUP_SLIDERS, "eye", "lipColor", "top", "topAccent", "print", "belt", "necklace", "bottomStyle", "bottom", "shoeStyle", "shoes",
+]);
+/**
+ * What the hair's form depends on: the look's own hair, head and top keys, and the shape of the
+ * body from the chest up, taken from the head's joint (to a quarter millimetre). So longer legs,
+ * a heel or new trousers keep the hair; a heavier body that broadens the shoulders does not.
+ */
+/**
+ * A number for a shape (an array of coordinates), the same for any shape within `tolerance` of
+ * it in every coordinate: the last few shapes are remembered in `store`. (A hash of rounded
+ * values would split on micron-sized noise across a rounding edge.)
+ */
+type ShapeIds = { kept: { shape: Float32Array; id: number }[]; next: number };
+function shapeId(store: ShapeIds, shape: Float32Array, tolerance: number): number {
+  let kept = store.kept.find((other) => {
+    if (other.shape.length !== shape.length) return false;
+    for (let i = 0; i < shape.length; i++) if (Math.abs(other.shape[i] - shape[i]) > tolerance) return false;
+    return true;
+  });
+  if (!kept) {
+    store.kept.push((kept = { shape, id: store.next++ }));
+    if (store.kept.length > 4) store.kept.shift();
+  }
+  return kept.id;
+}
+const uppers: ShapeIds = { kept: [], next: 0 };
+const footShapes: ShapeIds = { kept: [], next: 0 };
+function hairKey(look: Appearance, person: Person): string {
+  const P = person.human.positions;
+  const head = jointOf(person.human, "head");
+  const n = P.length / 3;
+  const shape = new Float32Array(n * 3);
+  for (let v = 0; v < n; v++) {
+    // (Below the chest every point counts as the same.)
+    if (P[v * 3 + 1] - head[1] < -0.5) continue;
+    for (let a = 0; a < 3; a++) shape[v * 3 + a] = P[v * 3 + a] - head[a];
+  }
+  const id = shapeId(uppers, shape, 2.5e-4);
+  const parts: string[] = [String(id)];
+  for (const key of Object.keys(look).sort()) if (!NOT_HAIR.has(key)) parts.push(`${key}=${String(look[key as keyof Appearance])}`);
+  return parts.join("|");
+}
+
+/** The shoes for a look on a person: kept by style, lift and the foot's own shape (to 0.3 mm; the shoe is cut on a 3 mm grid). */
+function feetFor(look: Appearance, person: Person): { pieces: FootPiece[]; color: { r: number; g: number; b: number } } {
+  // (A boot's shaft is made round the leg up to below the knee.)
+  const boots = look.shoeStyle === "boots";
+  const skin = footMesh(person, 1, boots ? person.plan.marks.knee[1] - 0.08 : undefined);
+  const P = skin.positions, T = skin.triangles;
+  const m = person.plan.marks;
+  const shape: number[] = [];
+  for (let t = 0; t < T.length; t++) for (let a = 0; a < 3; a++) shape.push(P[T[t] * 3 + a]);
+  shape.push(...m.ankle, ...m.toe, ...m.heel, m.ankleRadius, m.lift, skin.top);
+  const id = shapeId(footShapes, Float32Array.from(shape), 3e-4);
+  const under = boots && (look.bottomStyle === "jeans" || look.bottomStyle === "trousers" || look.bottomStyle === "leggings");
+  return remember("feet", 4, `${look.shoeStyle}|${under}|${id}`, () => {
+    const color = { ...paletteOf(look).shoes };
+    return { pieces: buildFoot(look, person.plan, 1, skin, color), color };
+  });
+}
+
+/** A skirt's shapes seated and lying down: skin, weights and triangles. */
+type LapState = { position: Float32Array; normal: Float32Array; skinIndex: Float32Array | Uint16Array; skinWeight: Float32Array | Uint16Array; index: Uint32Array };
+/** A garment's geometry as built (read only), kept with the garment for the next figure that wears it. */
+type ClothForm = { position: Float32Array; normal: Float32Array; skinIndex: Uint16Array; skinWeight: Float32Array; index: Uint32Array; shut: Float32Array; shapes?: { sit: LapState; lie: LapState }; fixes?: Float32Array[] };
+const clothForms = new WeakMap<object, ClothForm>();
+
+/**
+ * Joint correctives: the skin round a hinge, where it is shared between the two bones, is given a
+ * shape for the joint fully bent, so a bent elbow or knee keeps a point and a crease instead of
+ * folding like a rubber hose. `back` is the side (in rest space) the joint points to when bent:
+ * there the skin is pushed out into the point; on the other side the crease is drawn in.
+ */
+type Corrective = { upper: number; lower: number; back: readonly [number, number, number]; point: number; crease: number };
+const CORRECTIVES: Corrective[] = [
+  // The elbows bend the forearm forward: the point is behind.
+  { upper: BONE.armL, lower: BONE.foreL, back: [0, 0, -1], point: 0.009, crease: 0.005 },
+  { upper: BONE.armR, lower: BONE.foreR, back: [0, 0, -1], point: 0.009, crease: 0.005 },
+  // The knees bend the shin back: the kneecap is in front.
+  { upper: BONE.legL, lower: BONE.shinL, back: [0, 0, 1], point: 0.007, crease: 0.006 },
+  { upper: BONE.legR, lower: BONE.shinR, back: [0, 0, 1], point: 0.007, crease: 0.006 },
+];
+function correctiveMorph(geometry: THREE.BufferGeometry, fix: Corrective, centre: readonly number[], axis: readonly number[]): THREE.BufferAttribute {
+  const P = geometry.getAttribute("position").array as Float32Array;
+  const N = geometry.getAttribute("normal").array as Float32Array;
+  const bones = geometry.getAttribute("skinIndex").array as ArrayLike<number>;
+  const weights = geometry.getAttribute("skinWeight").array as ArrayLike<number>;
+  const count = P.length / 3;
+  const out = new Float32Array(count * 3);
+  const [bx, by, bz] = fix.back;
+  for (let i = 0; i < count; i++) {
+    let wu = 0, wl = 0;
+    for (let k = 0; k < 4; k++) {
+      if (bones[i * 4 + k] === fix.upper) wu += weights[i * 4 + k];
+      if (bones[i * 4 + k] === fix.lower) wl += weights[i * 4 + k];
+    }
+    if (wu + wl < 0.6 || wl <= 0 || wu <= 0) continue;
+    const f = wl / (wu + wl);
+    // (Most where the two bones share the skin evenly, nothing where one carries it all.)
+    const mix = Math.min(1, 4 * f * (1 - f) * 1.15);
+    // (And only near the joint itself: shared weights can run far up a limb.)
+    const along = (P[i * 3] - centre[0]) * axis[0] + (P[i * 3 + 1] - centre[1]) * axis[1] + (P[i * 3 + 2] - centre[2]) * axis[2];
+    const near = Math.max(0, 1 - (along / 0.06) ** 2);
+    const k = mix * near;
+    if (k <= 0) continue;
+    const facing = N[i * 3] * bx + N[i * 3 + 1] * by + N[i * 3 + 2] * bz;
+    if (facing > 0) {
+      const t = facing * facing;
+      out[i * 3] = bx * fix.point * k * t;
+      out[i * 3 + 1] = by * fix.point * k * t;
+      out[i * 3 + 2] = bz * fix.point * k * t;
+    } else {
+      const t = facing * facing;
+      out[i * 3] = N[i * 3] * -fix.crease * k * t;
+      out[i * 3 + 1] = N[i * 3 + 1] * -fix.crease * k * t;
+      out[i * 3 + 2] = N[i * 3 + 2] * -fix.crease * k * t;
+    }
+  }
+  return new THREE.BufferAttribute(out, 3);
+}
+
+/** A surface's own copy: a figure's geometry takes over its arrays (seated skirts rewrite them). */
+function copySurface(surface: Surface): Surface {
+  return { ...surface, positions: surface.positions.slice(), normals: surface.normals.slice(), indices: surface.indices.slice() };
+}
+
+/** Forget every kept build stage. */
+export function forgetBuilds(): void {
+  memos.clear();
+  skulls.length = 0;
+  uppers.kept.length = 0;
+  footShapes.kept.length = 0;
+}
+
 export function buildFigure(look: Appearance): Figure {
+  const steps = figureSteps(look, false);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * Build a figure a stage at a time: each `next()` runs one stage (from a few tens to a few
+ * hundred milliseconds), so a caller can spread a build over frames and keep showing the old
+ * figure until the new one is done. With `away` (where workers exist), the body's field is
+ * baked off the main thread while the head space and the shoes are worked out; until it is back
+ * each `next()` yields "wait" at once.
+ */
+export function* figureSteps(look: Appearance, away = true): Generator<string, Figure, void> {
   const started = performance.now();
   // The look this figure shows now (a recolour moves it on).
   const built: Appearance = { ...look };
   let lap = started;
-  for (const key of Object.keys(lastBuild)) delete lastBuild[key];
+  // (Time between steps, spent elsewhere, is not counted.)
+  const stages: Record<string, number> = {};
+  let spent = 0;
   const mark = (stage: string) => {
     const now = performance.now();
-    lastBuild[stage] = Math.round(now - lap);
+    stages[stage] = Math.round(now - lap);
+    spent += now - lap;
     lap = now;
   };
   const lift = shoeLift(look.shoeStyle);
-  const person = shapePerson(look, lift);
+  const shaped = shapeKey(look, lift);
+  const kept = remember("person", 8, shaped, () => shapePerson(look, lift));
+  // (Its plan is the figure's own: the hand's rest on the hip is measured into it below.)
+  const person: Person = { ...kept, plan: { ...kept.plan, marks: { ...kept.plan.marks, scale: worldScale(look) } } };
   const { human } = person;
   const { asset } = human;
   const plan = person.plan;
@@ -844,26 +1252,60 @@ export function buildFigure(look: Appearance): Figure {
   const hems: THREE.Vector3[] = [];
   // Skirts seated: skinned to the body like the rest of the clothes (they follow the thighs onto the lap),
   // in place of hanging from the hips with the hem turned by the shader.
-  type LapState = { position: Float32Array; normal: Float32Array; skinIndex: Float32Array | Uint16Array; skinWeight: Float32Array | Uint16Array; index: Uint32Array };
   const laps: { geometry: THREE.BufferGeometry; stand: LapState; sit: LapState; lie: LapState }[] = [];
   // Standing, seated, or lying down (asleep): which shape the skirts are in.
   let seated: "stand" | "sit" | "lie" = "stand";
 
-  // ------------------------------------------------------------- the body's field, and clothes cut from it
   mark("shape");
-  const field = bodyField(person, BODY_CELL);
-  const weigh = skinWeigher(person);
+  yield "shape";
+  lap = performance.now();
   // Cloth bridges the body's small forms, so it is cut from a softened copy of the body.
-  mark("body field");
-  const outfit = buildOutfit(look, plan, smoothField(field, 3), weigh);
+  // (A shoe's lift raises the whole body; below a heel's it changes nothing else, so the body's
+  // field is shared across flat shoes and moved up or down to this lift.)
+  const flatKey = lift > 0.03 ? shaped : shapeKey(look, -1);
+  // (Baked by a worker while the head space and the shoes, which need only the body's shape, are done here.)
+  const baking = away && !recall("field", flatKey) ? bakeAway(person, BODY_CELL) : null;
 
-  // ------------------------------------------------------------- head space: the hair and the face painting
-  mark("outfit");
+  // ------------------------------------------------------------- head space, for the hair and the face painting
   const space = fitHeadSpace(person);
-  const skull = headField(person, space);
+  const skull = skullFor(person, space);
   const headPlan = planHeadFor(look, person, space, skull);
   const hs = (space.scale[0] + space.scale[1] + space.scale[2]) / 3;
   const headAt = jointOf(human, "head");
+  mark("head space");
+  yield "head space";
+  lap = performance.now();
+  // (Kept by the foot's own shape, so a new top, longer legs or a new face keep the shoes. Their
+  // colour is a copy of the palette's, followed on a recolour.)
+  const shod = look.shoeStyle !== "barefoot";
+  const shoeKit = shod ? feetFor(look, person) : null;
+  mark("shoes");
+  yield "shoes";
+
+  // ------------------------------------------------------------- the body's field, and clothes cut from it
+  while (baking && !baking.done) yield "wait";
+  lap = performance.now();
+  const bodies = remember("field", 3, flatKey, () => {
+    if (baking?.field && baking.soft) return { field: baking.field, soft: baking.soft, lift };
+    const field = bodyField(person, BODY_CELL);
+    return { field, soft: smoothField(field, 3), lift };
+  });
+  const raise = (f: Field): Field => (bodies.lift === lift ? f : { ...f, oy: f.oy + lift - bodies.lift });
+  const field = raise(bodies.field);
+  const weigh = remember("weigh", 3, shaped, () => skinWeigher(person));
+  mark("body field");
+  yield "body field";
+  lap = performance.now();
+  const cutKey = shaped + CUT.map((key) => `|${key}=${look[key]}`).join("");
+  const outfit = remember("outfit", 4, cutKey, () => buildOutfit(look, plan, raise(bodies.soft), weigh));
+  // (Kept clothes take this look's colours: the garments' colours are live views of the palette.)
+  const palette = paletteOf(look);
+  for (const key of ["top", "accent", "bottom", "shoes"] as const) Object.assign(outfit.palette[key], palette[key]);
+
+  // ------------------------------------------------------------- the hair
+  mark("outfit");
+  yield "outfit";
+  lap = performance.now();
   const solids = [field, ...outfit.garments.filter((garment) => garment.name !== "shaft").map((garment) => garment.field)];
   {
     // Where a hand rests on the hip: the outside of the body or of the clothes over it.
@@ -888,8 +1330,7 @@ export function buildFigure(look: Appearance): Figure {
     const [bx, by, bz] = space.toBody(x, y, z);
     return sample(field, bx, by, bz) / hs;
   };
-  mark("head space");
-  const hair = buildHair(look, headPlan, skin, obstacle, skullDist, owned);
+  const hair = buildHair(look, headPlan, skin, obstacle, skullDist, owned, hairKey(look, person));
   const headSpaceGroup = new THREE.Group();
   headSpaceGroup.name = "head-shape";
   headSpaceGroup.position.set(space.origin[0] - headAt[0], space.origin[1] - headAt[1], space.origin[2] - headAt[2]);
@@ -903,27 +1344,38 @@ export function buildFigure(look: Appearance): Figure {
 
   // ------------------------------------------------------------- the skin
   mark("hair");
+  yield "hair";
+  lap = performance.now();
   const geometry = humanGeometry(human, person.gain);
   owned.push(geometry);
+  // The joint correctives go after the face's moves, driven each frame by how far each joint is bent (`settle`).
+  const fixAt = HUMAN_MOVES.length;
+  const fixRest = CORRECTIVES.map((fix) => {
+    const centre = plan.joints[fix.lower];
+    const next = plan.joints[fix.lower + 1];
+    const axis = [next[0] - centre[0], next[1] - centre[1], next[2] - centre[2]];
+    const l = Math.hypot(axis[0], axis[1], axis[2]) || 1;
+    return axis.map((v) => v / l);
+  });
+  CORRECTIVES.forEach((fix, k) => {
+    geometry.morphAttributes.position.push(correctiveMorph(geometry, fix, plan.joints[fix.lower], fixRest[k]));
+    geometry.morphAttributes.normal.push(new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("normal").count * 3), 3));
+  });
   const n = asset.remap.length;
   const P = human.positions, N = human.normals;
   const regions = asset.header.regions;
   const regionOf = (r: number) => regions[asset.region[r]];
   // Skin well under cloth, and feet in shoes, are not drawn.
   const covered = new Uint8Array(asset.header.welded);
-  const shod = look.shoeStyle !== "barefoot";
   // Closed shoes hide the foot; heels and flats show the person's own foot in them.
   const enclosed = look.shoeStyle === "sneakers" || look.shoeStyle === "boots";
   const ankleTop = plan.marks.ankle[1] + 0.03;
   // (Cut round the left foot; the right is its mirror.)
-  const footPieces = shod ? buildFoot(look, plan, 1, footMesh(person, 1), outfit.palette.shoes) : [];
+  if (shoeKit) Object.assign(shoeKit.color, outfit.palette.shoes);
+  const footPieces = shoeKit ? shoeKit.pieces : [];
   // In heels and flats, the foot's skin inside the shoe is not drawn, so it never shows through the shoe's edge.
-  const inShoe = (x: number, y: number, z: number): boolean =>
-    !enclosed && y < ankleTop + 0.03 && footPieces.some(({ field: f }) => {
-      const ax = Math.abs(x);
-      const within = ax > f.ox && y > f.oy && z > f.oz && ax < f.ox + (f.nx - 1) * f.cell && y < f.oy + (f.ny - 1) * f.cell && z < f.oz + (f.nz - 1) * f.cell;
-      return within && sample(f, ax, y, z) < 0.0015;
-    });
+  // (And the leg's skin inside a boot's shaft.)
+  const inShoe = (x: number, y: number, z: number): boolean => y < plan.marks.knee[1] && Boolean(footPieces[0]?.inside?.(Math.abs(x), y, z));
   for (let v = 0; v < covered.length; v++) {
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
     covered[v] = outfit.covered(x, y, z) || (enclosed && y < ankleTop) || inShoe(x, y, z) ? 1 : 0;
@@ -951,7 +1403,10 @@ export function buildFigure(look: Appearance): Figure {
   const line = hair.scalp ? hairline(look.hair, headPlan.feminine) : null;
   const tint = new THREE.Color();
   // (A masculine mouth wears no lip colour: its inner lip is the skin's own deeper rose.)
-  const lipInside = headPlan.feminine ? new THREE.Color(look.lipColor).lerp(skin, 0.5).multiplyScalar(0.8) : skin.clone().multiply(new THREE.Color(0.74, 0.54, 0.58));
+  // (Deep: an open "oh" showed the inner faces as a pink band round the opening, not a dark oval.)
+  // (Darker again, and from nearer the front: the rolled inner face of the upper lip still showed as a
+  // rose band over the opening of an "oh".)
+  const lipInside = headPlan.feminine ? new THREE.Color(look.lipColor).lerp(skin, 0.5).multiplyScalar(0.3) : skin.clone().multiply(new THREE.Color(0.34, 0.22, 0.23));
   const lipFront = headPlan.feminine ? new THREE.Color(look.lipColor).lerp(skin, 0.45).multiplyScalar(0.85) : skin.clone().multiply(new THREE.Color(0.72, 0.5, 0.55));
   const o = headPlan.opening, e = headPlan.eye;
   const sn = Math.sin(e.tilt);
@@ -985,7 +1440,7 @@ export function buildFigure(look: Appearance): Figure {
     const innerLip = onHead && region === "head" && Math.abs(hx) < headPlan.mouth.half * 0.95 && Math.abs(hy - headPlan.mouth.y) < 0.006 && Math.abs(ny) > 0.4;
     // (Not in the corners: there the lips' inner faces show at rest, and dark they read as ticks.)
     const cornerOut = Math.min(1, Math.max(0, (Math.abs(hx) / headPlan.mouth.half - 0.72) / 0.22));
-    const deep = region === "mouth" || innerLip ? Math.min(1, Math.max(0, (headPlan.mouth.z - hz - 0.003) / 0.005)) : 0;
+    const deep = region === "mouth" || innerLip ? Math.min(1, Math.max(0, (headPlan.mouth.z - hz - 0.0012) / 0.003)) : 0;
     const inside = region === "mouth" ? deep : deep * (1 - cornerOut * cornerOut * (3 - 2 * cornerOut));
     // The front of a lip's inner face, which full lips roll out past the painted line, takes the lip's
     // own colour rather than the skin's (the painting does not reach faces turned up or down).
@@ -1022,9 +1477,11 @@ export function buildFigure(look: Appearance): Figure {
       // round it; it carries the lid's own soft warm shade in its colour instead (hidden while open).
       if (lidFade > 0) {
         const k = lidFade * (headPlan.feminine ? 0.85 : 0.7);
-        colors[r * 3] *= 1 - k * 0.12;
-        colors[r * 3 + 1] *= 1 - k * 0.2;
-        colors[r * 3 + 2] *= 1 - k * 0.21;
+        // (Deeper than it was: a closed lid still showed as a paler almond under the painted socket.)
+        // (Then lighter again, a few percent: deeper, the closed lid read as a dark almond of eyeshadow.)
+        colors[r * 3] *= 1 - k * 0.05;
+        colors[r * 3 + 1] *= 1 - k * 0.08;
+        colors[r * 3 + 2] *= 1 - k * 0.08;
       }
       const px = Math.abs(hx);
       // The nostrils face down but carry their paint from the front.
@@ -1067,7 +1524,7 @@ export function buildFigure(look: Appearance): Figure {
     faceMap.anisotropy = 8;
     owned.push(faceMap);
   }
-  const material = skinMaterial(look.freckles, faceMap, hair.scalp, true);
+  const material = skinMaterial(look.freckles, faceMap, hair.scalp, true, look.skin);
   owned.push(material);
   const body = new THREE.SkinnedMesh(geometry, material);
   body.name = "body";
@@ -1084,13 +1541,41 @@ export function buildFigure(look: Appearance): Figure {
   const handMorphs = new Map<string, HandMorph>();
 
   mark("skin");
+  yield "skin";
+  lap = performance.now();
   // ------------------------------------------------------------- clothes
   const repaints: (() => void)[] = [];
+  // Skinned cloth whose seat is pressed flat when seated.
+  const pressable: THREE.BufferGeometry[] = [];
+  // Cloth that bends at the joints with the skin's correctives.
+  const fixed: THREE.SkinnedMesh[] = [];
   for (const garment of outfit.garments) {
     // (Legs: the inner thighs shade each other at rest, which reads as a stain once the legs part.)
     const legged = garment.name === "jeans" || garment.name === "trousers" || garment.name === "shorts" || garment.name === "leggings";
     const clothShade: Shade = { fields: [garment.field], reach: legged ? 0.03 : 0.05, into: dark, depth: legged ? 0.35 : 0.6 };
-    const clothGeometry = toGeometry(dropCrumbs(garment.surface), (x, y, z, out) => garment.color(x, y, z, out), garment.weights ?? weigh, clothShade);
+    // (Up to 3% of the garment: a cuff ring left round the hand by the sleeve's cut is about 1.5-2%.)
+    // (Kept with the garment, which is kept with the outfit: a rebuild that keeps the clothes copies
+    // their geometry instead of cutting, weighting and shading it again.)
+    let form = clothForms.get(garment);
+    let clothGeometry: THREE.BufferGeometry;
+    if (form) {
+      clothGeometry = new THREE.BufferGeometry();
+      const count = form.position.length / 3;
+      clothGeometry.setAttribute("position", new THREE.BufferAttribute(form.position.slice(), 3));
+      clothGeometry.setAttribute("normal", new THREE.BufferAttribute(form.normal.slice(), 3));
+      clothGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+      clothGeometry.setAttribute("skinIndex", new THREE.BufferAttribute(form.skinIndex.slice(), 4));
+      clothGeometry.setAttribute("skinWeight", new THREE.BufferAttribute(form.skinWeight.slice(), 4));
+      clothGeometry.setIndex(new THREE.BufferAttribute(form.index.slice(), 1));
+      clothGeometry.userData.shut = form.shut;
+      paintGeometry(clothGeometry, (x, y, z, out) => garment.color(x, y, z, out), clothShade);
+      clothGeometry.computeBoundingSphere();
+    } else {
+      clothGeometry = toGeometry(copySurface(dropCrumbs(garment.surface, 0.03, 4000)), (x, y, z, out) => garment.color(x, y, z, out), garment.weights ?? weigh, clothShade);
+      const array = (name: string) => (clothGeometry.getAttribute(name).array as Float32Array).slice();
+      form = { position: array("position"), normal: array("normal"), skinIndex: clothGeometry.getAttribute("skinIndex").array.slice() as Uint16Array, skinWeight: array("skinWeight"), index: (clothGeometry.getIndex()!.array as Uint32Array).slice(), shut: clothGeometry.userData.shut as Float32Array };
+      clothForms.set(garment, form);
+    }
     const spec = garment.detail;
     const detail: ClothDetail | undefined = spec && {
       rows: spec.rows,
@@ -1127,22 +1612,37 @@ export function buildFigure(look: Appearance): Figure {
       const seat = new THREE.Vector3(Math.min(plan.marks.seatHalf + 0.025, Math.abs(hip[0]) + plan.marks.thighRadius + 0.02), plan.marks.thighRadius + 0.012, Math.abs(hip[0]));
       hemSway = { kind: "cloth", offsets: [...chains.map((chain) => chain.offsets[0]), legs, thigh, seat], from, length };
       // Both shapes, standing and seated, are kept as data; a change copies one into the same buffers.
-      const lap = lapShape(clothGeometry, plan, field);
-      const [sitIndex, sitWeight] = skinAttributes(lap.position, weigh);
-      const lain = lieShape(clothGeometry, plan, field);
-      const [lieIndex, lieWeight] = skinAttributes(lain.position, weigh);
-      const now = (name: string) => clothGeometry.getAttribute(name).array as Float32Array | Uint16Array;
-      const keep = (name: string) => now(name).slice();
-      clothGeometry.userData.paintAt = keep("position");
-      clothGeometry.userData.paintNormals = keep("normal");
+      // (The kept form's arrays are only read: copied into the geometry's own buffers on a change.)
+      const kept = form;
+      kept.shapes ??= (() => {
+        const lap = lapShape(clothGeometry, plan, field);
+        const [sitIndex, sitWeight] = skinAttributes(lap.position, lapWeigher(plan, weigh));
+        const lain = lieShape(clothGeometry, plan, field);
+        const [lieIndex, lieWeight] = skinAttributes(lain.position, weigh);
+        return {
+          sit: { position: lap.position, normal: lap.normal, skinIndex: sitIndex.array as Uint16Array, skinWeight: sitWeight.array as Float32Array, index: lap.index },
+          lie: { position: lain.position, normal: lain.normal, skinIndex: lieIndex.array as Uint16Array, skinWeight: lieWeight.array as Float32Array, index: lain.index },
+        };
+      })();
+      clothGeometry.userData.paintAt = kept.position;
+      clothGeometry.userData.paintNormals = kept.normal;
       laps.push({
         geometry: clothGeometry,
-        stand: { position: keep("position") as Float32Array, normal: keep("normal") as Float32Array, skinIndex: keep("skinIndex"), skinWeight: keep("skinWeight"), index: (clothGeometry.getIndex()!.array as Uint32Array).slice() },
-        sit: { position: lap.position, normal: lap.normal, skinIndex: sitIndex.array as Uint16Array, skinWeight: sitWeight.array as Float32Array, index: lap.index },
-        lie: { position: lain.position, normal: lain.normal, skinIndex: lieIndex.array as Uint16Array, skinWeight: lieWeight.array as Float32Array, index: lain.index },
+        stand: { position: kept.position, normal: kept.normal, skinIndex: kept.skinIndex, skinWeight: kept.skinWeight, index: kept.index },
+        ...kept.shapes,
       });
     }
+    pressable.push(clothGeometry);
+    // Sleeves and trouser legs take the joints' correctives too (not a skirt: its shapes are swapped seated).
+    if (!garment.sway) {
+      const kept = form;
+      kept.fixes ??= CORRECTIVES.map((fix, k) => correctiveMorph(clothGeometry, fix, plan.joints[fix.lower], fixRest[k]).array as Float32Array);
+      clothGeometry.morphAttributes.position = kept.fixes.map((d) => new THREE.BufferAttribute(d, 3));
+      clothGeometry.morphAttributes.normal = kept.fixes.map((d) => new THREE.BufferAttribute(new Float32Array(d.length), 3));
+      clothGeometry.morphTargetsRelative = true;
+    }
     const cloth = new THREE.SkinnedMesh(clothGeometry, clothMaterial(WEAVES[garment.name] ?? "plain", garment.roughness, detail, hemSway));
+    if (!garment.sway) fixed.push(cloth);
     owned.push(clothGeometry, cloth.material as THREE.Material);
     cloth.name = garment.name;
     if (garment.twoSided) (cloth.material as THREE.Material).side = THREE.DoubleSide;
@@ -1154,31 +1654,39 @@ export function buildFigure(look: Appearance): Figure {
   }
 
   mark("clothes");
+  yield "clothes";
+  lap = performance.now();
   // ------------------------------------------------------------- feet in shoes
   if (shod) {
-    // The left shoe is cut round the left foot; the right is its mirror image (the body is
-    // symmetric), which halves the cost of the feet.
-    const material = (roughness: number, band?: FootPiece["band"]): THREE.Material => {
-      // (A sole band's colour is a live view of the shoe's: the material's copy follows a recolour.)
-      const color = band && new THREE.Color(band.color.r, band.color.g, band.color.b);
-      if (band && color) repaints.push(() => color.setRGB(band.color.r, band.color.g, band.color.b));
-      const made = clothMaterial("plain", roughness, band && color ? { band: { lo: band.lo, hi: band.hi, skip: 0, color } } : undefined);
-      owned.push(made);
+    // (The kept shoes' colour follows this figure's palette on a recolour, before they repaint.)
+    if (shoeKit) repaints.push(() => Object.assign(shoeKit.color, outfit.palette.shoes));
+    // The left shoe is made round the left foot; the right is its mirror image (the body is
+    // symmetric), which halves the cost of the feet. Both are skinned to the body as its
+    // clothes are, so a collar or a boot's shaft goes with the ankle and the shin.
+    const materials = new Map<string, THREE.Material>();
+    const material = (roughness: number, twoSided: boolean): THREE.Material => {
+      const key = `${roughness}|${twoSided}`;
+      let made = materials.get(key);
+      if (!made) {
+        made = clothMaterial("plain", roughness);
+        if (twoSided) made.side = THREE.DoubleSide;
+        owned.push(made);
+        materials.set(key, made);
+      }
       return made;
     };
-    const place = (geometry: THREE.BufferGeometry, name: string, made: THREE.Material, bone: number): void => {
-      const joint = plan.joints[bone];
-      const foot = new THREE.Mesh(geometry, made);
-      foot.name = name;
-      foot.position.set(-joint[0], -joint[1], -joint[2]);
-      foot.castShadow = true;
-      foot.receiveShadow = true;
-      bones[bone].add(foot);
+    const place = (geometry: THREE.BufferGeometry, name: string, made: THREE.Material): void => {
+      const shoe = new THREE.SkinnedMesh(geometry, made);
+      shoe.name = name;
+      shoe.castShadow = true;
+      shoe.receiveShadow = true;
+      shoe.frustumCulled = false;
+      group.add(shoe);
+      shoe.bind(skeleton);
     };
     for (const piece of footPieces) {
-      const shoeShade: Shade = { fields: [piece.field], reach: 0.014, into: dark, depth: 0.6 };
-      const left = toGeometry(piece.surface, (x, y, z, out) => piece.color(x, y, z, out), undefined, shoeShade);
-      repaints.push(() => paintGeometry(left, (x, y, z, out) => piece.color(x, y, z, out), shoeShade));
+      const left = toGeometry(copySurface(piece.surface), (x, y, z, out) => piece.color(x, y, z, out), weigh);
+      repaints.push(() => paintGeometry(left, (x, y, z, out) => piece.color(x, y, z, out)));
       const { positions, normals, indices } = piece.surface;
       const mirror = { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
       for (let i = 0; i < mirror.positions.length; i += 3) {
@@ -1190,16 +1698,13 @@ export function buildFigure(look: Appearance): Figure {
         mirror.indices[t + 2] = indices[t + 1];
       }
       const mirrored = (x: number, y: number, z: number, out: THREE.Color) => piece.color(-x, y, z, out);
-      const right = toGeometry(mirror, mirrored, undefined);
-      // (The crease shade is the left's, vertex for vertex.)
-      right.userData.shut = left.userData.shut;
-      paintGeometry(right, mirrored, shoeShade);
-      repaints.push(() => paintGeometry(right, mirrored, shoeShade));
+      const right = toGeometry(mirror, mirrored, weigh);
+      repaints.push(() => paintGeometry(right, mirrored));
       owned.push(left, right);
       // (Both shoes share one material.)
-      const made = material(piece.roughness, piece.band);
-      place(left, piece.name, made, BONE.footL);
-      place(right, piece.name, made, BONE.footR);
+      const made = material(piece.roughness, Boolean(piece.twoSided));
+      place(left, piece.name, made);
+      place(right, piece.name, made);
     }
   }
 
@@ -1225,7 +1730,11 @@ export function buildFigure(look: Appearance): Figure {
       const x = Math.sin(turn) * r * (1.25 + 0.5 * fall);
       const y = top - drop * fall ** 1.4;
       const rest = Math.max(front(x, y), front(x, y - 0.01), front(x, y + 0.008), front(x + 0.008, y), front(x - 0.008, y));
-      const z = Math.max(base[2] - Math.cos(turn) * r * 1.3, fall > 0.15 ? rest + 0.011 : -1);
+      // (Lying on the skin or the top: from the sides round the front it rests 3.5 mm off the
+      // surface under it. Held 11 mm off, or at the ring round the neck, it stood off as a hoop.)
+      const ring = base[2] - Math.cos(turn) * r * 1.3;
+      const w = Math.min(1, Math.max(0, (fall - 0.1) / 0.2));
+      const z = ring + (rest + 0.0035 - ring) * w;
       points.push(new THREE.Vector3(x - chest[0], y - chest[1], z - chest[2]));
     }
     const loop = new THREE.CatmullRomCurve3(points, true);
@@ -1305,7 +1814,8 @@ export function buildFigure(look: Appearance): Figure {
   lowerTeeth.name = "teeth";
   lowerTeeth.scale.set(0.9, 0.8, 0.9);
   const tongueGeometry = new THREE.SphereGeometry(1, 16, 10);
-  const tongueMaterial = new THREE.MeshStandardMaterial({ color: "#4a1a1e", roughness: 0.6 });
+  // (Matte and shaded: a glossier tongue caught the room's light as a pale lilac blob in an open mouth.)
+  const tongueMaterial = new THREE.MeshStandardMaterial({ color: "#3a1418", roughness: 0.9, envMapIntensity: 0.15 });
   owned.push(tongueGeometry, tongueMaterial);
   const tongue = new THREE.Mesh(tongueGeometry, tongueMaterial);
   tongue.name = "teeth";
@@ -1329,21 +1839,36 @@ export function buildFigure(look: Appearance): Figure {
     const drop = new THREE.Vector3(jawMove[low * 3] * g, jawMove[low * 3 + 1] * g, jawMove[low * 3 + 2] * g);
     // (Back behind the lower lip, so the lip covers the lower gum however far the jaw opens.)
     const rest = teeth.position.clone().add(new THREE.Vector3(0, -0.0165, -0.0075));
+    // Pursed lips round an "oh" over the teeth: the upper row goes back and up into the dark of the
+    // mouth with the pucker, so the opening reads as a dark oval, not a strip of teeth.
+    const upperRest = teeth.position.clone();
+    const puckerAt = moveAt("pucker");
+    teeth.onBeforeRender = () => {
+      teeth.position.copy(upperRest).add(new THREE.Vector3(0, 0.0025, -0.007).multiplyScalar(Math.min(1, influences[puckerAt] ?? 0)));
+      // (The renderer has already taken the world matrix this frame; bring it up to date, or the
+      // move shows one frame late, and never in a single still.)
+      teeth.updateMatrixWorld();
+    };
     lowerTeeth.position.copy(rest);
     lowerTeeth.onBeforeRender = () => {
-      lowerTeeth.position.copy(rest).addScaledVector(drop, influences[jawAt] ?? 0);
+      lowerTeeth.position.copy(rest).addScaledVector(drop, influences[jawAt] ?? 0).add(new THREE.Vector3(0, -0.001, -0.006).multiplyScalar(Math.min(1, influences[puckerAt] ?? 0)));
+      lowerTeeth.updateMatrixWorld();
     };
     // The tongue: a dark, soft mass lying in the floor of the mouth behind the lower teeth.
     const tongueRest = rest.clone().add(new THREE.Vector3(0, 0.0015, -0.002));
     tongue.position.copy(tongueRest);
     tongue.scale.set(arch * 0.6, 0.0045, arch * 0.8);
     tongue.onBeforeRender = () => {
-      tongue.position.copy(tongueRest).addScaledVector(drop, (influences[jawAt] ?? 0) * 0.8);
+      tongue.position.copy(tongueRest).addScaledVector(drop, (influences[jawAt] ?? 0) * 0.8).add(new THREE.Vector3(0, -0.001, -0.006).multiplyScalar(Math.min(1, influences[puckerAt] ?? 0)));
+      tongue.updateMatrixWorld();
     };
   }
-  Object.defineProperty(teeth, "visible", { get: () => (influences[jawAt] ?? 0) > 0.06, set: () => {} });
-  Object.defineProperty(lowerTeeth, "visible", { get: () => (influences[jawAt] ?? 0) > 0.2, set: () => {} });
-  Object.defineProperty(tongue, "visible", { get: () => (influences[jawAt] ?? 0) > 0.15, set: () => {} });
+  // (Behind pursed lips the teeth and tongue are out of sight: an "oh" is a dark oval, and their rims
+  // showed in it as a strip.)
+  const pursed = () => (influences[moveAt("pucker")] ?? 0) > 0.6;
+  Object.defineProperty(teeth, "visible", { get: () => (influences[jawAt] ?? 0) > 0.06 && !pursed(), set: () => {} });
+  Object.defineProperty(lowerTeeth, "visible", { get: () => (influences[jawAt] ?? 0) > 0.2 && !pursed(), set: () => {} });
+  Object.defineProperty(tongue, "visible", { get: () => (influences[jawAt] ?? 0) > 0.15 && !pursed(), set: () => {} });
   headBone.add(teeth, lowerTeeth, tongue);
   if (look.earrings !== "none") {
     const gold = metalMaterial("#e2b64e");
@@ -1366,9 +1891,24 @@ export function buildFigure(look: Appearance): Figure {
     }
   }
 
+  // Seated, the seat of the body and of the clothes over it is pressed flat (made the first time).
+  let presses: { geometry: THREE.BufferGeometry; verts: Uint32Array; lift: Float32Array }[] | null = null;
+  const pressSeat = (sign: number): void => {
+    presses ??= [body.geometry, ...pressable].map((g) => ({ geometry: g, ...seatPress(g, plan, g === body.geometry ? 0 : 0.006) }));
+    for (const { geometry: g, verts, lift } of presses) {
+      if (!verts.length) continue;
+      const position = g.getAttribute("position") as THREE.BufferAttribute;
+      const array = position.array as Float32Array;
+      for (let k = 0; k < verts.length; k++) array[verts[k] * 3 + 1] += sign * lift[k];
+      position.needsUpdate = true;
+    }
+  };
+
   const blinkAt = moveAt("blink");
   mark("feet, jewellery, eyes");
-  lastBuild.total = Math.round(performance.now() - started);
+  for (const key of Object.keys(lastBuild)) delete lastBuild[key];
+  // (`wall`: from the first step to the last, waits and other work between steps included.)
+  Object.assign(lastBuild, stages, { total: Math.round(spent), wall: Math.round(performance.now() - started) });
   return {
     group,
     bones,
@@ -1386,6 +1926,15 @@ export function buildFigure(look: Appearance): Figure {
     swing,
     settle: () => {
       for (const { bend, mid, tip } of hair.bends) bend.copy(mid).multiplyScalar(2).addScaledVector(tip, -0.5);
+      // How far each hinge is bent: the angle its lower bone has turned from its rest direction
+      // (a turn about the bone's own length, as the forearm's, does not count).
+      CORRECTIVES.forEach((fix, k) => {
+        _bent.set(fixRest[k][0], fixRest[k][1], fixRest[k][2]).applyQuaternion(bones[fix.lower].quaternion);
+        const angle = Math.acos(Math.min(1, Math.max(-1, _bent.x * fixRest[k][0] + _bent.y * fixRest[k][1] + _bent.z * fixRest[k][2])));
+        const t = Math.min(1, Math.max(0, (angle - 0.25) / 1.3));
+        influences[fixAt + k] = t * t * (3 - 2 * t);
+        for (const cloth of fixed) cloth.morphTargetInfluences![k] = influences[fixAt + k];
+      });
       const left = bones[BONE.legL].rotation.x, right = bones[BONE.legR].rotation.x;
       // Seated (both thighs well forward), skirts ride the thighs and the shader leaves them be.
       // Lying down (the figure turned well off upright), they fall onto the legs.
@@ -1399,6 +1948,7 @@ export function buildFigure(look: Appearance): Figure {
       }
       const state = lying ? "lie" : sitting ? "sit" : "stand";
       if (state !== seated) {
+        if (seated === "sit") pressSeat(-1);
         seated = state;
         for (const lap of laps) {
           const shape = lap[state];
@@ -1411,6 +1961,7 @@ export function buildFigure(look: Appearance): Figure {
           (index.array as Uint32Array).set(shape.index);
           index.needsUpdate = true;
         }
+        if (state === "sit") pressSeat(1);
       }
     },
     express: (move, amount) => {

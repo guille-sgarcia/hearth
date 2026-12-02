@@ -140,6 +140,9 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
   );
   // Along the side, from the front of the head (as minus z) back to the nape.
   const fem = feminine;
+  // (Under a man's long hair, which is swept back off the face, the sideburn ends high, about the top
+  // of the ear: lower, its paint showed between the face and the hair as a dark wedge at the temple.)
+  const mh = !fem && (style === "long" || style === "waves" || style === "bob") ? 0.014 : 0;
   // (On the MakeHuman head the ear's front edge is at about z = -0.005 and its top about 0.104 up:
   // the temple comes down close behind the end of the brow to a sideburn just in front of the ear,
   // so no bare triangle shows at the temple.)
@@ -154,13 +157,15 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
           [-0.06, top - 0.01],
           [-0.048, 0.143],
           [-0.037, 0.133],
-          [-0.027, 0.125],
-          [-0.021, 0.114],
-          [-0.018, 0.1],
-          [-0.015, 0.09],
-          [-0.009, 0.086],
-          [-0.002, 0.087],
-          [0.003, 0.093],
+          // (Ending a little above the middle of the ear: lower, the sideburn read as a dark wedge.)
+          // (Ending at about the top of the tragus: lower, it read as a dark wedge down the cheek.)
+          [-0.027, 0.127],
+          [-0.021, 0.119],
+          [-0.018, 0.11],
+          [-0.015, 0.103],
+          [-0.009, 0.1],
+          [-0.002, 0.099],
+          [0.003, 0.099],
           [0.008, 0.106],
           [0.013, 0.111],
           [0.019, 0.1],
@@ -200,14 +205,14 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     [-0.048, Math.min(fem ? 0.146 : m > 0 ? 0.143 : 0.15, top - 0.006)],
     // (A man's short cut recedes a little at the temple, then comes down to a narrow sideburn, about
     // 1.5 cm wide, just in front of the ear: never a broad wedge down beside the eye.)
-    [-0.038, fem ? 0.131 : m > 0 ? 0.13 : 0.136],
-    [-0.03, fem ? 0.117 : m > 0 ? 0.121 : 0.112],
+    [-0.038, fem ? 0.131 : m > 0 ? 0.13 : 0.136 + mh * 0.5],
+    [-0.03, fem ? 0.117 : m > 0 ? 0.121 : 0.112 + mh],
     // The sideburn, in front of the ear.
     // (A short cut's is short: it ends about the top of the tragus.)
     // (Under hair worn long or drawn back it ends a little above that, so a tied cut shows no dark wedge down the cheek.)
-    [-0.024, fem ? 0.104 : m > 0 ? 0.108 : 0.095],
-    [-0.017, fem ? 0.103 : m > 0 ? 0.094 : 0.092],
-    [-0.012, fem ? 0.102 : m > 0 ? 0.092 : 0.091],
+    [-0.024, fem ? 0.104 : m > 0 ? 0.108 : 0.095 + mh],
+    [-0.017, fem ? 0.103 : m > 0 ? 0.094 : 0.092 + mh],
+    [-0.012, fem ? 0.102 : m > 0 ? 0.092 : 0.091 + mh],
     [-0.005, fem ? 0.111 : m > 0 ? 0.1 : 0.106],
     // Up and over the ear.
     // (A man's short cut wraps tight round the top and back of the ear, close behind it, then
@@ -241,14 +246,26 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     const d = dSide + (dFront - dSide) * h + k * h * (1 - h);
     // A short cut fades out at the sideburns and the nape: low on the head its edge is a long,
     // soft thinning of short hairs into the skin, not a line.
+    // (Under curls the paint thins over the temple and sideburn, where the coils are held up off the
+    // cheek: full there it showed as a flat painted wedge beside the coils.)
+    if (style === "curls" && d > 0) {
+      const t = Math.min(1, Math.max(0, (0.15 - y) / 0.035)) * Math.min(1, Math.max(0, (z + 0.01) / 0.025));
+      return d * (1 - 0.6 * t * t * (3 - 2 * t));
+    }
     if (!short || style === "buzz") return d;
     // (Only a little at the sideburn, in front of the ear: there the edge is soft but clear, never a smear down the cheek.)
-    const fade = Math.min(1, Math.max(0, (0.13 - y) / 0.05)) * (m > 0 ? 0.35 + 0.65 * Math.min(1, Math.max(0, (-z - 0.005) / 0.025)) : 1);
+    // (A woman's starts lower, below where the tufts end, so the full painted hair meets their ends
+    // and the fade runs on below them: no lighter band across the back where the tufts stop.)
+    const fade = Math.min(1, Math.max(0, ((m > 0 ? 0.13 : 0.114) - y) / (m > 0 ? 0.05 : 0.045))) * (m > 0 ? 0.6 + 0.4 * Math.min(1, Math.max(0, (-z - 0.005) / 0.025)) : 1);
     // (A man's short cut is faded at the sides and back: from the round of the head down to the ears
     // and nape the painted hair thins toward a close stubble, so the sides read shorter than the top.)
     const sides = m > 0 && d > 0 ? Math.min(1, Math.max(0, (0.155 - y) / 0.045)) * Math.min(1, Math.max(0, (Math.abs(x) - 0.035) / 0.03 + Math.max(0, -z - 0.04) / 0.04)) : 0;
     const eased = sides * sides * (3 - 2 * sides);
-    return d * (1 - 0.6 * fade * fade * (3 - 2 * fade)) * (1 - 0.55 * eased);
+    // (Over the temple and the sideburn, in front of the ear, a man's short cut thins out as well, so
+    // the sideburn fades into the faded sides instead of standing as a dark block in front of the ear.)
+    const temple = m > 0 && d > 0 ? Math.min(1, Math.max(0, (0.158 - y) / 0.04)) * Math.min(1, Math.max(0, (z + 0.008) / 0.02)) : 0;
+    const templeE = temple * temple * (3 - 2 * temple);
+    return d * (1 - 0.65 * fade * fade * (3 - 2 * fade)) * (1 - 0.65 * eased) * (1 - 0.55 * templeE);
   };
 }
 
@@ -321,14 +338,20 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   // the hairline over the first few centimetres: the coils sit in it, so no gap between them
   // shows the sky or the scalp, and the whole reads as one rounded volume.)
   const curlBody = (x: number, y: number, z: number): number => {
-    const t = Math.min(1, Math.max(0, (line(x, y, z) - 0.01) / 0.03));
-    return 0.017 * t * t * (3 - 2 * t);
+    // (Swelling slowly from the line, so the front of the curls is a soft rising edge, never a cut wall.)
+    const t = Math.min(1, Math.max(0, (line(x, y, z) - 0.012) / 0.045));
+    // (A little under the coils' own depth, so the coils on top are never sunk into a smooth dome.)
+    return 0.0125 * t * t * (3 - 2 * t);
   };
+  // (Low over the temple, in front of the ear, where the coils are kept up off the cheek, the layer
+  // under them sinks under the skin: standing out there it showed as a smooth flat patch.)
+  const curlTemple = (x: number, y: number, z: number): number =>
+    0.007 * Math.min(1, Math.max(0, (0.148 - y) / 0.025)) * Math.min(1, Math.max(0, (z + 0.035) / 0.02)) * Math.min(1, Math.max(0, (Math.abs(x) - 0.04) / 0.015));
   add(
     style === "buzz"
       ? under
       : curly
-        ? { ...inflate(under, 0.02), dist: (x, y, z) => under.dist(x, y, z) - curlBody(x, y, z) }
+        ? { ...inflate(under, 0.02), dist: (x, y, z) => under.dist(x, y, z) - curlBody(x, y, z) + curlTemple(x, y, z) }
         : { ...inflate(under, 0.012), dist: (x, y, z) => under.dist(x, y, z) - bulk(line(x, y, z), y) + groove(x, y, z) + sink },
     0,
   );

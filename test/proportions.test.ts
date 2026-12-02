@@ -31,13 +31,29 @@ function measure(patch: Partial<Appearance>) {
 }
 
 describe("house proportions", () => {
-  it("stands about seven heads tall (head 1:6.5 or smaller), the crotch a little under half the height", () => {
+  it("stands about seven and a quarter heads tall, as the references do, the crotch about half the height", () => {
     for (const frame of ["feminine", "masculine"] as const) {
       const r = measure({ frame });
-      expect(r.heads).toBeGreaterThan(6.5);
+      expect(r.heads).toBeGreaterThan(7.1);
       expect(r.heads).toBeLessThan(7.8);
-      expect(r.crotch).toBeGreaterThan(0.465);
+      // (The references' crotch is a little under half the height, about 0.48.)
+      expect(r.crotch).toBeGreaterThan(0.47);
       expect(r.crotch).toBeLessThan(0.5);
+    }
+  });
+
+  it("keeps about MakeHuman's height in the world (the long legs are scaled back)", () => {
+    for (const [frame, lo, hi] of [["feminine", 1.66, 1.76], ["masculine", 1.72, 1.82]] as const) {
+      const person = shapePerson(makeAppearance({ frame }));
+      let crown = -Infinity, ground = Infinity;
+      const P = person.human.positions;
+      for (let i = 1; i < P.length; i += 3) {
+        crown = Math.max(crown, P[i]);
+        ground = Math.min(ground, P[i]);
+      }
+      const tall = (crown - ground) * person.plan.marks.scale;
+      expect(tall).toBeGreaterThan(lo);
+      expect(tall).toBeLessThan(hi);
     }
   });
 });

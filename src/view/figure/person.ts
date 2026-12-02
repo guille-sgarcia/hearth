@@ -8,14 +8,20 @@
 import type { Appearance } from "../../sim/appearance";
 import { BONE, BONE_NAMES, tri, type BodyPlan, type Landmarks } from "./body";
 import { createField, sample, type Field, type Shape, type V3 } from "./field";
-import { humanAsset, jointOf, morphHuman, weldedNormals, type HumanAsset, type MorphedHuman } from "./human";
+import { humanAsset, jointOf, morphHuman, relaxUnderEye, weldedNormals, type HumanAsset, type MorphedHuman } from "./human";
 
 /**
  * Hearth's house style over MakeHuman's realistic proportions: the head (all
  * that the head bone carries, blending down the neck) a little larger, and the
  * eyes, with their lids and sockets, larger again (a feminine face's more so).
  */
-export const HOUSE_STYLE = { head: 1.17, eyes: 1.2, feminineEyes: 1.3 };
+export const HOUSE_STYLE = { head: 1.17, eyes: 1.32, feminineEyes: 1.36 };
+/**
+ * The house body's long legs (HOUSE_BODY) and trunk (HOUSE_TRUNK) make people about seven and a quarter heads tall, as
+ * in the references, but also some 10 cm taller than MakeHuman's; each frame is scaled back to
+ * about its old height in the world (beds, doors and seats were laid out for that).
+ */
+export const HOUSE_SCALE = { feminine: 0.945, masculine: 0.95 };
 
 export type Person = {
   look: Appearance;
@@ -254,10 +260,8 @@ function tipFeet(m: MorphedHuman, drop: number, major: Uint8Array): void {
 }
 
 /** The skin of one foot and the lower shin over it (welded), for shoes to be cut round. */
-export function footMesh(person: Person, side: 1 | -1): MeshInput & { top: number } {
+export function footMesh(person: Person, side: 1 | -1, top = person.plan.marks.ankle[1] + 0.13): MeshInput & { top: number } {
   const { asset, positions: P, normals } = person.human;
-  const ankle = person.plan.marks.ankle;
-  const top = ankle[1] + 0.13;
   const all = skinTriangles(asset);
   const kept: number[] = [];
   for (let t = 0; t < all.length; t += 3) {
@@ -271,12 +275,66 @@ export function footMesh(person: Person, side: 1 | -1): MeshInput & { top: numbe
   return { positions: P, normals, triangles: new Uint32Array(kept), top };
 }
 
+/**
+ * The house trunk: how much longer (metres, before HOUSE_SCALE) the body is from the tops of the
+ * thighs to the base of the neck, and the neck itself. MakeHuman has no clean target for a longer
+ * trunk; with only longer legs, the people read as short above the waist on stilts. The references
+ * are about seven and a quarter heads tall with the crotch a little under half way up.
+ * (A neck stretch moves the underside of the jaw, carried partly by the neck, less than the crown:
+ * it would squash the chin, so it is left at 0.)
+ */
+export const HOUSE_TRUNK = { feminine: { trunk: 0.05, neck: 0 }, masculine: { trunk: 0.045, neck: 0 } };
+
+/**
+ * Lengthen the trunk and neck in place: a vertical stretch from the hip joints up to the neck's
+ * base and again up the neck, carried by the skin weights, so the arms and head ride up whole
+ * with the shoulders and skull and the legs stay as they are. The joint points move with it.
+ */
+export function stretchTrunk(human: MorphedHuman, trunk: number, neck: number): void {
+  if (trunk === 0 && neck === 0) return;
+  const { asset, positions: P, joints: J } = human;
+  const y0 = jointOf(human, "legL")[1] + 0.015;
+  const y1 = jointOf(human, "neck")[1];
+  const y2 = jointOf(human, "head")[1];
+  const ys = jointOf(human, "armL")[1];
+  const lift = (y: number): number => (y <= y0 ? 0 : y < y1 ? (trunk * (y - y0)) / (y1 - y0) : y < y2 ? trunk + (neck * (y - y1)) / (y2 - y1) : trunk + neck);
+  const shoulder = lift(ys), crown = trunk + neck;
+  const byBone = (bone: number, y: number): number =>
+    bone <= BONE.neck ? lift(y) : bone === BONE.head ? crown : bone <= BONE.handR ? shoulder : 0;
+  const n = asset.header.welded;
+  for (let v = 0; v < n; v++) {
+    const y = P[v * 3 + 1];
+    let d = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = asset.skinWeight[v * 4 + k];
+      if (w) d += (w / 255) * byBone(asset.skinIndex[v * 4 + k], y);
+    }
+    P[v * 3 + 1] = y + d;
+  }
+  // The joint points: a bone's own head moves as its bone does; landmarks with the head, hands or feet.
+  for (const [name, i] of Object.entries(asset.joint)) {
+    const bone = (BONE as Record<string, number>)[name];
+    const y = J[i * 3 + 1];
+    let d: number;
+    if (bone !== undefined) d = bone <= BONE.neck ? lift(y) : byBone(bone, y);
+    else if (/^(handTip)/.test(name)) d = shoulder;
+    else if (/^(toe)/.test(name)) d = 0;
+    else d = crown;
+    J[i * 3 + 1] = y + d;
+  }
+  human.height += crown;
+}
+
 type Slab = { minX: number; maxX: number; minZ: number; maxZ: number; n: number };
 
 export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = humanAsset()): Person {
   const human = morphHuman(look, asset);
+  stretchTrunk(human, HOUSE_TRUNK[look.frame].trunk, HOUSE_TRUNK[look.frame].neck);
   const gain = new Float32Array(asset.header.welded);
   applyHouseStyle(human, gain, look.frame === "feminine");
+  // The under-eye is evened out after the house eye has grown: evened out before, the lower lid's
+  // roll came back larger with the eye, a bag over a groove (see relaxUnderEye).
+  relaxUnderEye(human, HOUSE_STYLE.head * (look.frame === "feminine" ? HOUSE_STYLE.feminineEyes : HOUSE_STYLE.eyes), look.frame === "feminine");
   tuckMouth(human);
   // The bigger head may reach a little lower at the chin, never below the soles.
   const P = human.positions;
@@ -436,7 +494,7 @@ export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = huma
     chestFront,
     chestBack: -rib.minZ,
     sitHeight,
-    scale: tri(look.height, 0.92, 1, 1.08),
+    scale: worldScale(look),
   };
   const joints = BONE_NAMES.map((name) => J(name));
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -514,14 +572,24 @@ export type MeshInput = {
  * sweep, its sign by a flood from the box's sides. `closers` (negative inside)
  * are joined in to seal holes such as the eyes. `openBottom` leaves the floor
  * of the box out of the flood, for a mesh cut through there (a head's neck).
+ *
+ * Triangles are measured exactly only within `exact` cells; from there out to `band` each cell
+ * takes the nearest of its neighbours' nearest points on the skin (and that point's normal for
+ * its sign). For a fine mesh that is the same field to within a few microns, at a fraction of
+ * the cost: each small triangle no longer visits every cell within the whole band of it.
  */
-export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: number, closers: Shape[] = [], band = 2, openBottom = false): Field {
+export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: number, closers: Shape[] = [], band = 2, openBottom = false, exact = 1.5): Field {
   const f = createField(min, max, cell);
   const { nx, ny, nz, data } = f;
   const sy = nx, sz = nx * ny;
   const FAR = 1e3;
-  const reach = band * cell;
+  const full = band * cell;
+  const extend = band > exact;
+  const reach = (extend ? exact : band) * cell;
   const known = new Uint8Array(data.length);
+  // For the cells measured exactly: the nearest point on the skin, and the smooth normal there.
+  const near = extend ? new Float32Array(data.length * 3) : null;
+  const facing = extend ? new Float32Array(data.length * 3) : null;
   const P = mesh.positions, N = mesh.normals, T = mesh.triangles;
   const tri = new Float64Array(9);
   const bary = new Float64Array(3);
@@ -571,20 +639,89 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
           const sx = N[a] * u + N[b] * v + N[c] * w, sY = N[a + 1] * u + N[b + 1] * v + N[c + 1] * w, sZ = N[a + 2] * u + N[b + 2] * v + N[c + 2] * w;
           data[at] = dx * sx + dy * sY + dz * sZ < 0 ? -d : d;
           known[at] = 1;
+          if (near && facing) {
+            near[at * 3] = qx;
+            near[at * 3 + 1] = qy;
+            near[at * 3 + 2] = qz;
+            facing[at * 3] = sx;
+            facing[at * 3 + 1] = sY;
+            facing[at * 3 + 2] = sZ;
+          }
         }
       }
     }
   }
+  if (near && facing) {
+    // Out from the exact shell a layer at a time, each new cell taking the nearest of its
+    // neighbours' nearest points.
+    const offsets: number[] = [];
+    for (let dk = -1; dk <= 1; dk++) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (di || dj || dk) offsets.push(di, dj, dk);
+    let front: number[] = [];
+    for (let at = 0; at < data.length; at++) if (known[at]) front.push(at);
+    const queued = new Uint8Array(data.length);
+    const layers = Math.ceil(band - exact) + 1;
+    for (let layer = 0; layer < layers && front.length; layer++) {
+      const candidates: number[] = [];
+      for (const at of front) {
+        const i = at % nx, j = ((at / nx) | 0) % ny, k = (at / sz) | 0;
+        for (let o = 0; o < offsets.length; o += 3) {
+          const ii = i + offsets[o], jj = j + offsets[o + 1], kk = k + offsets[o + 2];
+          if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
+          const nb = ii + jj * sy + kk * sz;
+          if (known[nb] || queued[nb]) continue;
+          queued[nb] = 1;
+          candidates.push(nb);
+        }
+      }
+      const next: number[] = [];
+      const found: number[] = [];
+      for (const at of candidates) {
+        const i = at % nx, j = ((at / nx) | 0) % ny, k = (at / sz) | 0;
+        const x = f.ox + i * cell, y = f.oy + j * cell, z = f.oz + k * cell;
+        let best = Infinity, from = -1;
+        for (let o = 0; o < offsets.length; o += 3) {
+          const ii = i + offsets[o], jj = j + offsets[o + 1], kk = k + offsets[o + 2];
+          if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
+          const nb = ii + jj * sy + kk * sz;
+          if (!known[nb]) continue;
+          const dx = x - near[nb * 3], dy = y - near[nb * 3 + 1], dz = z - near[nb * 3 + 2];
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < best) {
+            best = d2;
+            from = nb;
+          }
+        }
+        const d = Math.sqrt(best);
+        if (from < 0 || !(d <= full)) continue;
+        found.push(at, from);
+      }
+      // (Written after the layer is measured, so a layer never reads its own cells.)
+      for (let q = 0; q < found.length; q += 2) {
+        const at = found[q], from = found[q + 1];
+        const i = at % nx, j = ((at / nx) | 0) % ny, k = (at / sz) | 0;
+        const dx = f.ox + i * cell - near[from * 3], dy = f.oy + j * cell - near[from * 3 + 1], dz = f.oz + k * cell - near[from * 3 + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        data[at] = dx * facing[from * 3] + dy * facing[from * 3 + 1] + dz * facing[from * 3 + 2] < 0 ? -d : d;
+        known[at] = 1;
+        for (let c = 0; c < 3; c++) {
+          near[at * 3 + c] = near[from * 3 + c];
+          facing[at * 3 + c] = facing[from * 3 + c];
+        }
+        next.push(at);
+      }
+      front = next;
+    }
+  }
   for (const shape of closers) {
-    const i0 = Math.max(0, Math.floor((shape.min[0] - reach - f.ox) / cell)), i1 = Math.min(nx - 1, Math.ceil((shape.max[0] + reach - f.ox) / cell));
-    const j0 = Math.max(0, Math.floor((shape.min[1] - reach - f.oy) / cell)), j1 = Math.min(ny - 1, Math.ceil((shape.max[1] + reach - f.oy) / cell));
-    const k0 = Math.max(0, Math.floor((shape.min[2] - reach - f.oz) / cell)), k1 = Math.min(nz - 1, Math.ceil((shape.max[2] + reach - f.oz) / cell));
+    const i0 = Math.max(0, Math.floor((shape.min[0] - full - f.ox) / cell)), i1 = Math.min(nx - 1, Math.ceil((shape.max[0] + full - f.ox) / cell));
+    const j0 = Math.max(0, Math.floor((shape.min[1] - full - f.oy) / cell)), j1 = Math.min(ny - 1, Math.ceil((shape.max[1] + full - f.oy) / cell));
+    const k0 = Math.max(0, Math.floor((shape.min[2] - full - f.oz) / cell)), k1 = Math.min(nz - 1, Math.ceil((shape.max[2] + full - f.oz) / cell));
     for (let k = k0; k <= k1; k++)
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
           const at = i + j * sy + k * sz;
           const d = shape.dist(f.ox + i * cell, f.oy + j * cell, f.oz + k * cell);
-          if (d > reach) continue;
+          if (d > full) continue;
           if (!known[at] || d < data[at]) {
             data[at] = known[at] ? Math.min(data[at], d) : d;
             known[at] = 1;
@@ -592,31 +729,7 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
         }
   }
   // Outside: everything the box's sides reach without crossing the band.
-  const outside = new Uint8Array(data.length);
-  const queue = new Int32Array(data.length);
-  let head = 0, tail = 0;
-  const seed = (at: number) => {
-    if (!known[at] && !outside[at]) {
-      outside[at] = 1;
-      queue[tail++] = at;
-    }
-  };
-  for (let k = 0; k < nz; k++)
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++) {
-        const edge = i === 0 || i === nx - 1 || k === 0 || k === nz - 1 || j === ny - 1 || (j === 0 && !openBottom);
-        if (edge) seed(i + j * sy + k * sz);
-      }
-  while (head < tail) {
-    const at = queue[head++];
-    const i = at % nx, j = ((at / nx) | 0) % ny, k = (at / sz) | 0;
-    if (i > 0) seed(at - 1);
-    if (i < nx - 1) seed(at + 1);
-    if (j > 0) seed(at - sy);
-    if (j < ny - 1) seed(at + sy);
-    if (k > 0) seed(at - sz);
-    if (k < nz - 1) seed(at + sz);
-  }
+  const outside = floodOutside(known, nx, ny, nz, openBottom);
   // Magnitudes beyond the band by a two-pass chamfer from the band.
   const mag = new Float32Array(data.length);
   for (let at = 0; at < data.length; at++) mag[at] = known[at] ? Math.abs(data[at]) : FAR;
@@ -633,10 +746,12 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
         cost.push(m === 1 ? c1 : m === 2 ? c2 : c3);
       }
   const steps = Int32Array.from(step), costs = Float32Array.from(cost);
-  const count = steps.length;
   // Cells on the box's faces keep what they have; the sweeps run inside them.
+  // (The 13 neighbours are held in locals rather than looked up from the arrays: about twice as fast.)
   const pass = (forward: boolean) => {
     const dir = forward ? 1 : -1;
+    const [o0, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12] = Array.from(steps, (o) => o * dir);
+    const [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12] = costs;
     for (let kk = 1; kk < nz - 1; kk++) {
       const k = forward ? kk : nz - 1 - kk;
       for (let jj = 1; jj < ny - 1; jj++) {
@@ -644,11 +759,20 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
         let at = (forward ? 1 : nx - 2) + j * sy + k * sz;
         for (let ii = 1; ii < nx - 1; ii++, at += dir) {
           if (known[at]) continue;
-          let best = mag[at];
-          for (let q = 0; q < count; q++) {
-            const m = mag[at + dir * steps[q]] + costs[q];
-            if (m < best) best = m;
-          }
+          let best = mag[at], m: number;
+          if ((m = mag[at + o0] + c0) < best) best = m;
+          if ((m = mag[at + o1] + c1) < best) best = m;
+          if ((m = mag[at + o2] + c2) < best) best = m;
+          if ((m = mag[at + o3] + c3) < best) best = m;
+          if ((m = mag[at + o4] + c4) < best) best = m;
+          if ((m = mag[at + o5] + c5) < best) best = m;
+          if ((m = mag[at + o6] + c6) < best) best = m;
+          if ((m = mag[at + o7] + c7) < best) best = m;
+          if ((m = mag[at + o8] + c8) < best) best = m;
+          if ((m = mag[at + o9] + c9) < best) best = m;
+          if ((m = mag[at + o10] + c10) < best) best = m;
+          if ((m = mag[at + o11] + c11) < best) best = m;
+          if ((m = mag[at + o12] + c12) < best) best = m;
           mag[at] = best;
         }
       }
@@ -658,6 +782,58 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
   pass(false);
   for (let at = 0; at < data.length; at++) if (!known[at]) data[at] = outside[at] ? mag[at] : -mag[at];
   return f;
+}
+
+/**
+ * The cells the box's sides reach without crossing a known (band) cell: a flood from the faces
+ * (all but the bottom when `openBottom`). The faces are expanded with bounds checks; every cell
+ * they lead into lies inside the box, so the rest of the flood needs none (and no divisions).
+ */
+function floodOutside(known: Uint8Array, nx: number, ny: number, nz: number, openBottom: boolean): Uint8Array {
+  const sy = nx, sz = nx * ny;
+  const outside = new Uint8Array(known.length);
+  const queue = new Int32Array(known.length);
+  let tail = 0;
+  const faces: number[] = [];
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < ny; j++) {
+      const rowFace = k === 0 || k === nz - 1 || j === ny - 1 || (j === 0 && !openBottom);
+      for (let i = 0; i < nx; i++) {
+        if (!rowFace && i !== 0 && i !== nx - 1) continue;
+        const at = i + j * sy + k * sz;
+        if (known[at] || outside[at]) continue;
+        outside[at] = 1;
+        faces.push(at);
+      }
+    }
+  for (const at of faces) {
+    const i = at % nx, j = ((at / nx) | 0) % ny, k = (at / sz) | 0;
+    const near = [i > 0 ? at - 1 : -1, i < nx - 1 ? at + 1 : -1, j > 0 ? at - sy : -1, j < ny - 1 ? at + sy : -1, k > 0 ? at - sz : -1, k < nz - 1 ? at + sz : -1];
+    for (const nb of near) {
+      if (nb < 0 || known[nb] || outside[nb]) continue;
+      outside[nb] = 1;
+      queue[tail++] = nb;
+    }
+  }
+  // (Everything queued from here is off the faces: with an open bottom, the bottom row's cells are
+  // not seeded, but are only ever reached from inside, and their neighbour below is checked.)
+  const bottom = openBottom ? sy : 0;
+  for (let head = 0; head < tail; head++) {
+    const at = queue[head];
+    let nb = at - 1;
+    if (!known[nb] && !outside[nb]) (outside[nb] = 1), (queue[tail++] = nb);
+    nb = at + 1;
+    if (!known[nb] && !outside[nb]) (outside[nb] = 1), (queue[tail++] = nb);
+    nb = at + sy;
+    if (!known[nb] && !outside[nb]) (outside[nb] = 1), (queue[tail++] = nb);
+    nb = at + sz;
+    if (!known[nb] && !outside[nb]) (outside[nb] = 1), (queue[tail++] = nb);
+    nb = at - sz;
+    if (!known[nb] && !outside[nb]) (outside[nb] = 1), (queue[tail++] = nb);
+    nb = at - sy;
+    if ((bottom === 0 || (at % sz) >= sy) && !known[nb] && !outside[nb]) (outside[nb] = 1), (queue[tail++] = nb);
+  }
+  return outside;
 }
 
 /** The welded triangles of the skin, leaving out the regions listed (by render-vertex region of each corner). */
@@ -677,12 +853,12 @@ export function ball(c: V3, r: number): Shape {
   return { min: [c[0] - r, c[1] - r, c[2] - r], max: [c[0] + r, c[1] + r, c[2] + r], dist: (x, y, z) => Math.hypot(x - c[0], y - c[1], z - c[2]) - r };
 }
 
-/** The person's body as a distance field in body metres, eyes and mouth sealed, for clothes and hair to be cut against. */
-export function bodyField(person: Person, cell: number): Field {
+/** What the body's field is measured from: the skin without the eye sockets and mouth, and balls sealing them. */
+export function bodyFieldInput(person: Person): { mesh: MeshInput; balls: { c: V3; r: number }[]; band: number } {
   const { asset } = person.human;
   const triangles = skinTriangles(asset, ["socketL", "socketR", "mouth"]);
   const r = person.eyes.radius * 1.12;
-  const closers = person.eyes.centre.map((c) => ball(c, r));
+  const balls = person.eyes.centre.map((c) => ({ c, r }));
   const lips = asset.landmarks.lipLoop;
   let mx = 0, my = 0, mz = 0;
   for (const v of lips) {
@@ -691,9 +867,15 @@ export function bodyField(person: Person, cell: number): Field {
     mz += person.human.positions[v * 3 + 2];
   }
   const k = 1 / lips.length;
-  closers.push(ball([mx * k, my * k, mz * k - 0.012], 0.016));
+  balls.push({ c: [mx * k, my * k, mz * k - 0.012], r: 0.016 });
   // (A band of 1.5 cells is watertight for the sign flood and a third cheaper than 2.)
-  return meshDistanceField({ positions: person.human.positions, normals: person.human.normals, triangles }, person.plan.min, person.plan.max, cell, closers, 1.5);
+  return { mesh: { positions: person.human.positions, normals: person.human.normals, triangles }, balls, band: 1.5 };
+}
+
+/** The person's body as a distance field in body metres, eyes and mouth sealed, for clothes and hair to be cut against. */
+export function bodyField(person: Person, cell: number): Field {
+  const { mesh, balls, band } = bodyFieldInput(person);
+  return meshDistanceField(mesh, person.plan.min, person.plan.max, cell, balls.map(({ c, r }) => ball(c, r)), band);
 }
 
 /**
@@ -710,16 +892,24 @@ export function smoothField(f: Field, passes = 2): Field {
   for (let p = 0; p < passes; p++)
     for (let axis = 0; axis < 3; axis++) {
       const s = strides[axis], c = counts[axis];
-      // (Walked as nested rows, so each cell's place along the axis is known without a division.)
-      let at = 0;
+      // (Whole rows along x at a time; the cells at the two ends of the axis are done apart, so
+      // the inner loop has no tests.)
       for (let k = 0; k < nz; k++)
-        for (let j = 0; j < ny; j++)
-          for (let i0 = 0; i0 < nx; i0++, at++) {
-            const i = axis === 0 ? i0 : axis === 1 ? j : k;
-            const here = src[at];
-            const lo = i > 0 ? src[at - s] : here, hi = i < c - 1 ? src[at + s] : here;
-            dst[at] = (lo + 2 * here + hi) * 0.25;
+        for (let j = 0; j < ny; j++) {
+          const row = j * nx + k * nx * ny;
+          if (axis === 0) {
+            const end = row + nx - 1;
+            dst[row] = (3 * src[row] + src[row + 1]) * 0.25;
+            for (let at = row + 1; at < end; at++) dst[at] = (src[at - 1] + 2 * src[at] + src[at + 1]) * 0.25;
+            dst[end] = (src[end - 1] + 3 * src[end]) * 0.25;
+            continue;
           }
+          const i = axis === 1 ? j : k;
+          const end = row + nx;
+          if (i === 0) for (let at = row; at < end; at++) dst[at] = (3 * src[at] + src[at + s]) * 0.25;
+          else if (i === c - 1) for (let at = row; at < end; at++) dst[at] = (src[at - s] + 3 * src[at]) * 0.25;
+          else for (let at = row; at < end; at++) dst[at] = (src[at - s] + 2 * src[at] + src[at + s]) * 0.25;
+        }
       [src, dst] = [dst, src];
     }
   return { ...f, data: src };
@@ -799,4 +989,9 @@ export function skinWeigher(person: Person): (x: number, y: number, z: number, b
 /** How far a point lies inside the body (negative) or out from it, by the field. */
 export function bodyDistance(field: Field): (x: number, y: number, z: number) => number {
   return (x, y, z) => sample(field, x, y, z);
+}
+
+/** How much the figure is scaled in the world: the height slider and the frame's house scale (the body's own shape does not change with it). */
+export function worldScale(look: Appearance): number {
+  return tri(look.height, 0.92, 1, 1.08) * HOUSE_SCALE[look.frame];
 }

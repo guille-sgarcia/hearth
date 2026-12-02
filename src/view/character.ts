@@ -4,7 +4,7 @@ import type { Agent, World } from "../sim/types";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
 import { BONE, HIP_REST_DROP } from "./figure/body";
-import { FACE_MOVES, buildFigure, lastBuild, type FaceMove, type Figure } from "./figure/build";
+import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
 import type { HandShape } from "./figure/human";
 
 /**
@@ -13,7 +13,10 @@ import type { HandShape } from "./figure/human";
  */
 export type Rig = {
   wrapper: THREE.Group;
-  figure: Figure;
+  /** Null until the first build is done (builds are spread over frames). */
+  figure: Figure | null;
+  /** A build in progress: the figure on screen stays until it is done. */
+  pending: Generator<string, Figure, void> | null;
   /** Bones by name, for anything that wants to follow a joint. */
   nodes: Map<string, THREE.Object3D>;
   lookKey: string;
@@ -65,14 +68,56 @@ export function surfaceY(x: number, z: number): number {
   return 0;
 }
 
-function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, look: Appearance): Figure {
-  const figure = buildFigure(look);
-  console.debug(`figure ${rig.wrapper.name} built in ${lastBuild.total} ms`, lastBuild);
+function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, figure: Figure): Figure {
+  console.debug(`figure ${rig.wrapper.name} built in ${lastBuild.total} ms (${lastBuild.wall} ms from start to end)`, JSON.stringify(lastBuild));
   rig.wrapper.add(figure.group);
   rig.nodes.clear();
   for (const bone of figure.bones) rig.nodes.set(bone.name, bone);
   placeTag(rig.wrapper, figure);
   return figure;
+}
+
+/**
+ * Builds run a stage at a time, one stage per frame across everyone (a stage takes a few tens to a
+ * few hundred milliseconds), so neither the game's start nor a change in the look editor stops the
+ * screen for the whole build. Who has waited longest goes first; at the start the player is first.
+ */
+const building: Rig[] = [];
+let stepEnded = -Infinity;
+/** Least time between the end of one build step and the start of the next (lets a frame through). */
+const STEP_GAP = 12;
+
+function queueBuild(rig: Rig, look: Appearance): void {
+  rig.pending = figureSteps(look);
+  if (!building.includes(rig)) building.push(rig);
+}
+
+function pumpBuilds(): void {
+  const start = performance.now();
+  if (start - stepEnded < STEP_GAP) return;
+  // Steps until about 20 ms are used (a kept stage takes a few), at least one.
+  // (A build waiting on its body's field from a worker lets the next in the queue step meanwhile,
+  // keeping its place; when everyone is waiting, the frame goes on.)
+  let at = 0;
+  while (at < building.length && performance.now() - start < 20) {
+    const rig = building[at];
+    const step = rig.pending ? rig.pending.next() : null;
+    stepEnded = performance.now();
+    if (step && !step.done && step.value === "wait") {
+      at++;
+      continue;
+    }
+    if (step && !step.done) continue;
+    building.splice(at, 1);
+    rig.pending = null;
+    if (!step) continue;
+    // The old figure stays on screen until the new one is ready; they swap in one frame.
+    if (rig.figure) {
+      rig.wrapper.remove(rig.figure.group);
+      rig.figure.dispose();
+    }
+    rig.figure = attachFigure(rig, step.value);
+  }
 }
 
 const _top = new THREE.Box3();
@@ -89,20 +134,23 @@ function placeTag(wrapper: THREE.Object3D, figure: Figure): void {
   _top.setFromObject(group);
   parent?.add(group);
   tag.position.y = (Number.isFinite(_top.max.y) ? _top.max.y : 1.8) + 0.2;
+  tag.visible = true;
 }
 
 export function bindCharacter(agent: Agent): Rig {
   const wrapper = new THREE.Group();
   wrapper.name = agent.id;
   const nodes = new Map<string, THREE.Object3D>();
-  const figure = attachFigure({ wrapper, nodes }, agent.appearance);
   const tag = nameTag(agent.name.split(" ")[0]);
   tag.name = "tag";
+  tag.position.y = 1.9;
+  // (Hidden until the person is built: a tag hanging over nobody read as a ghost.)
+  tag.visible = false;
   wrapper.add(tag);
-  placeTag(wrapper, figure);
-  return {
+  const rig: Rig = {
     wrapper,
-    figure,
+    figure: null,
+    pending: null,
     nodes,
     lookKey: appearanceKey(agent.appearance, LOOK_KEYS),
     phase: agent.name.length,
@@ -117,6 +165,10 @@ export function bindCharacter(agent: Agent): Rig {
     prevZ: agent.z,
     visualY: surfaceY(agent.x, agent.z),
   };
+  queueBuild(rig, { ...agent.appearance });
+  // (The player is drawn first.)
+  if (agent.role === "player") building.unshift(building.splice(building.indexOf(rig), 1)[0]);
+  return rig;
 }
 
 /** Sculpt the figure again if the look has changed since it was built. */
@@ -124,11 +176,10 @@ export function applyLook(rig: Rig, agent: Agent): void {
   const key = appearanceKey(agent.appearance, LOOK_KEYS);
   if (key === rig.lookKey) return;
   rig.lookKey = key;
-  // A change of clothes' colour only is repainted in place; anything else is built again.
-  if (rig.figure.recolor(agent.appearance)) return;
-  rig.wrapper.remove(rig.figure.group);
-  rig.figure.dispose();
-  rig.figure = attachFigure(rig, agent.appearance);
+  // A change of clothes' colour only is repainted in place; anything else is built again
+  // (stages the last build shares with this one are kept, see figureSteps).
+  if (!rig.pending && rig.figure?.recolor(agent.appearance)) return;
+  queueBuild(rig, { ...agent.appearance });
 }
 
 function nameTag(label: string): THREE.Sprite {
@@ -281,13 +332,15 @@ export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work";
 
 /**
  * Asleep, the person lies on the back: the wrapper is turned this far about its x axis (a
- * little short of flat, the head raised on a pillow), and its origin raised by SLEEP_RISE
- * over the bed so the back, about 13 cm behind it, rests on the mattress.
+ * little short of flat, the head raised on a pillow), and its origin raised to SLEEP_RISE so
+ * the back, about 13 cm behind it, rests on the duvet. (The beds in the world model stand at
+ * y 0 with the duvet's top at 0.53, sunk through a house's raised floor: the height is the
+ * bed's own, not the floor's plus a bed's.)
  */
 export const SLEEP_LIE = -Math.PI / 2 + 0.06;
-const SLEEP_RISE = 0.56;
-/** Asleep, the crown of the head is this far inside the bed's head end (on the pillow). */
-const SLEEP_HEAD = 0.2;
+const SLEEP_RISE = 0.53 + 0.12;
+/** Asleep, the crown of the head is this far inside the bed's head end (the head on the pillow, not pressed to the headboard). */
+const SLEEP_HEAD = 0.09;
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -356,14 +409,17 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     legL.rotation.x = -swing;
     legR.rotation.x = swing;
     // The knee folds as the leg comes through, then straightens to land.
-    shinL.rotation.x = Math.max(0, -lift) * 0.85 * Math.min(1, stride + 0.4) + 0.05;
-    shinR.rotation.x = Math.max(0, lift) * 0.85 * Math.min(1, stride + 0.4) + 0.05;
+    // (The left leg comes forward while cos(phase) > 0: folded the other half, the knee bent under
+    // the planted foot and the swinging foot dragged along the ground, sliding at twice the walk.)
+    shinL.rotation.x = Math.max(0, lift) * 0.85 * Math.min(1, stride + 0.4) + 0.05;
+    shinR.rotation.x = Math.max(0, -lift) * 0.85 * Math.min(1, stride + 0.4) + 0.05;
     footL.rotation.x = swing * 0.3;
     footR.rotation.x = -swing * 0.3;
-    armL.rotation.x = swing * 0.62;
-    armR.rotation.x = -swing * 0.62;
-    foreL.rotation.x = -0.28 - Math.max(0, -swing) * 0.5;
-    foreR.rotation.x = -0.28 - Math.max(0, swing) * 0.5;
+    // (The arms swing about as far as the legs, opposite them, the forearm following through forward.)
+    armL.rotation.x = swing * 0.85;
+    armR.rotation.x = -swing * 0.85;
+    foreL.rotation.x = -0.26 - Math.max(0, -swing) * 0.62;
+    foreR.rotation.x = -0.26 - Math.max(0, swing) * 0.62;
     hips.rotation.y = swing * 0.1;
     hips.rotation.z = Math.sin(phase) * 0.025;
     spine.rotation.y = -swing * 0.12;
@@ -411,17 +467,19 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     // (In a skirt both legs lie nearly long: the skirt lies on the legs, from one thigh across to the
     // other, and even a knee eased up a little tore it open over that thigh.)
     const skirted = figure.swing.cloth !== null;
-    legL.rotation.x = skirted ? -0.06 : -0.62;
-    legL.rotation.y = 0.22;
-    legR.rotation.x = -0.08;
-    legR.rotation.y = -0.3;
-    shinL.rotation.x = skirted ? 0.12 : 1.15;
-    shinR.rotation.x = 0.12;
-    footL.rotation.x = skirted ? 0.3 : -0.35;
+    // (The knee only a little up, and neither leg turned out at the hip: a knee drawn well up and
+    // fallen out read from the game camera as the body lying across the bed on a slant.)
+    legL.rotation.x = skirted ? -0.06 : -0.34;
+    legL.rotation.y = 0.04;
+    legR.rotation.x = -0.06;
+    legR.rotation.y = -0.1;
+    shinL.rotation.x = skirted ? 0.12 : 0.62;
+    shinR.rotation.x = 0.1;
+    footL.rotation.x = skirted ? 0.3 : 0.05;
     footR.rotation.x = 0.4;
     footR.rotation.z = -stance;
-    legR.rotation.z = stance + (skirted ? 0 : 0.08);
-    legL.rotation.z = -stance + (skirted ? 0 : 0.12);
+    legR.rotation.z = stance;
+    legL.rotation.z = -stance;
     if (skirted) legL.rotation.y = legR.rotation.y = 0.04;
     {
       const m = figure.plan.marks;
@@ -485,7 +543,9 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     const sway = Math.sin(phase * 0.5);
     /** Which leg bears the weight: 1 the left, -1 the right. */
     const w = manner === 3 ? -1 : 1;
-    const roll = 0.085 + sway * 0.008;
+    // (A skirt hangs from the pelvis: rolled as far as the bare hips are, its hem swung about 4 cm
+    // toward the bearing side and the free leg showed through its other side as a slit.)
+    const roll = (figure.swing.cloth !== null ? 0.035 : 0.085) + sway * 0.008;
     const hipHalf = Math.abs(joints[BONE.legL][0]);
     hips.rotation.z = w * roll;
     hips.position.x = rest[0] + w * 0.028;
@@ -544,6 +604,7 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
 
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
   applyLook(rig, agent);
+  pumpBuilds();
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
   rig.prevX = agent.x;
   rig.prevZ = agent.z;
@@ -577,11 +638,12 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const half = using.block ? Math.max(using.block.sx, using.block.sz) / 2 : 0.92;
     const dx = along[0] * sign, dz = along[1] * sign;
     // (The crown a little inside the head end, on the pillow; the feet wherever the person's height puts them.)
-    const tall = rig.figure.plan.max[1] * rig.figure.plan.marks.scale * rig.wrapper.scale.x;
+    // (The plan's box stands 6 cm clear of the crown.)
+    const tall = rig.figure ? (rig.figure.plan.max[1] - 0.06) * rig.figure.plan.marks.scale * rig.wrapper.scale.x : 1.75;
     const feet = half - SLEEP_HEAD - tall;
     x = using.x + dx * feet;
     z = using.z + dz * feet;
-    y = surfaceY(using.x, using.z) + SLEEP_RISE;
+    y = SLEEP_RISE;
     lie = SLEEP_LIE;
     // (Lying, the body's up runs along the wrapper's -z: turned so it points at the pillow.)
     headYaw = Math.atan2(-dx, -dz);
@@ -598,6 +660,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.wrapper.rotation.x = lie;
 
   const figure = rig.figure;
+  // (Not built yet: nothing to pose.)
+  if (!figure) return;
   const pose: Pose = sleeping ? "sleep" : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
   poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
   if (sitting) {

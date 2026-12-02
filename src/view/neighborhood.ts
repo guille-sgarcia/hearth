@@ -142,6 +142,34 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
     }
   });
 
+  // The model's beds are about 1.72 m long, shorter than their place in the world (the bed's
+  // block) and shorter than a tall sleeper: each is stretched along its length to fill its block.
+  for (const object of world.objects) {
+    if (object.kind !== "bed" || !object.block) continue;
+    const bed = city.getObjectByName(object.id);
+    if (!bed) continue;
+    const box = new THREE.Box3().setFromObject(bed);
+    const size = box.getSize(new THREE.Vector3());
+    const long = size.z >= size.x ? "z" : "x";
+    const want = Math.max(object.block.sx, object.block.sz);
+    if (size[long] > 0.5 && size[long] < want) {
+      const centre = box.getCenter(new THREE.Vector3());
+      const k = want / size[long];
+      // (Scaled about the bed's middle in the world, whatever its own origin.)
+      bed.updateMatrixWorld(true);
+      // (The bed's own axis that lies along the world's long one, if it or its parents are turned.)
+      const q = bed.getWorldQuaternion(new THREE.Quaternion());
+      const alongX = Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(q)[long]);
+      const own = alongX > 0.7 ? "x" : "z";
+      bed.scale[own] *= k;
+      bed.updateMatrixWorld(true);
+      const moved = new THREE.Box3().setFromObject(bed).getCenter(new THREE.Vector3());
+      const shift = bed.parent ? bed.parent.worldToLocal(centre.clone()).sub(bed.parent.worldToLocal(moved)) : centre.clone().sub(moved);
+      bed.position.add(shift);
+      bed.updateMatrixWorld(true);
+    }
+  }
+
   const characters = new Map<string, Rig>();
   for (const agent of world.agents) {
     const rig = bindCharacter(agent);
@@ -235,7 +263,8 @@ export function updateView(view: View, world: World, dt: number): void {
     if (!rig) continue;
     updateCharacter(rig, agent, world, dt);
     for (const child of rig.wrapper.children) {
-      if (child.type === "Sprite") child.visible = agent.role !== "player";
+      // (No tag until the person is built: a tag over nobody read as a ghost.)
+      if (child.type === "Sprite") child.visible = agent.role !== "player" && rig.figure !== null;
     }
   }
 

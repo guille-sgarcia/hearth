@@ -205,7 +205,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
   };
 
   const palette = paletteOf(look);
-  const { top, accent, bottom, shoes } = palette;
+  const { top, accent, bottom } = palette;
 
   // ---------------------------------------------------------------- tops
   const style = look.topStyle;
@@ -631,10 +631,13 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
 
   const makeSkirt = (name: string, top: number, hem: number, flare: number, color: RGB, paint?: GarmentMesh["color"]): void => {
     const deep = Math.max(m.hipHalf * 0.66 + 0.02 * Math.max(m.fat, 0) + 0.012, m.thighRadius * 1.06 + 0.05) + 0.018;
+    // (A little wider at the sides below the seat: the bearing leg of the standing pose, rolled out
+    // with the pelvis, otherwise showed through the side of a straight skirt.)
+    const side = m.seatHalf + 0.022;
     const bell = loft([
-      { y: hem - 0.02, rx: (m.seatHalf + 0.014) * flare, rz: deep * flare * 1.04, cz: -0.006 },
-      { y: hem + 0.05, rx: (m.seatHalf + 0.014) * (1 + (flare - 1) * 0.8), rz: deep * (1 + (flare - 1) * 0.8), cz: -0.006 },
-      { y: m.hipY - 0.05, rx: m.seatHalf + 0.014, rz: deep, cz: -0.008 },
+      { y: hem - 0.02, rx: side * flare, rz: deep * flare * 1.04, cz: -0.006 },
+      { y: hem + 0.05, rx: side * (1 + (flare - 1) * 0.8), rz: deep * (1 + (flare - 1) * 0.8), cz: -0.006 },
+      { y: m.hipY - 0.05, rx: m.seatHalf + 0.017, rz: deep, cz: -0.008 },
       { y: m.hipY + 0.03, rx: m.hipHalf + 0.001, rz: m.hipHalf * 0.58, cz: -0.006 },
       { y: top + 0.03, rx: m.waistHalf, rz: m.waistHalf * 0.6, cz: 0 },
     ]);
@@ -778,24 +781,15 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
       makeLegs("leggings", ankle + 0.04, () => 0.0035, (_x, _y, _z, out) => put(out, bottom), 0.6);
     } else {
       // (Only a little looser down the leg: a wide flare closed at the hem read as a balloon.)
-      makeLegs("shorts", m.hipY - 0.19, (y) => 0.0075 + 0.0045 * step(m.hipY - 0.04, m.hipY - 0.2, y), seamed(bottom, 0.08), 0.88);
+      // (The hem a set share of the way down the thigh, from the crotch to the knee: a fixed drop
+      // from the hip joints left them at the top of the thigh once the legs were lengthened.)
+      // (Near the hem the cloth comes back in to a close, even fit: a looser hem bulged out at the sides.)
+      const hem = m.crotchY - 0.36 * (m.crotchY - m.knee[1]);
+      makeLegs("shorts", hem, (y) => 0.0075 + 0.0035 * step(m.hipY - 0.04, m.crotchY - 0.04, y) - 0.003 * step(hem + 0.06, hem + 0.01, y), seamed(bottom, 0.08), 0.88);
     }
   }
 
-  // The foot of a shoe is sculpted with the foot itself. A boot's shaft is cloth-like and is cut here.
-  if (look.shoeStyle === "boots") {
-    // Under long trousers the shaft is short and slim, so its top never shows through the legs.
-    const under = look.bottomStyle === "jeans" || look.bottomStyle === "trousers" || look.bottomStyle === "leggings";
-    const cuff = under ? m.ankle[1] + 0.085 : m.knee[1] - 0.16;
-    // (Its lower end tucks inside the collar of the boot's foot.)
-    const foot = m.ankle[1] + 0.03;
-    const outline = (x: number, y: number): number => Math.max(y - cuff, foot - y, Math.abs(Math.abs(x) - m.ankle[0]) - 0.085);
-    // (Thin where the boot's foot comes up over it, so the two meet without a step.)
-    // (Close on the calf, like leather cut to the leg: a thick shaft read as a wide tube.)
-    const field = cutCloth((_x, y) => (under ? 0.005 : 0.0045 + 0.0035 * step(m.ankle[1] + 0.055, cuff, y)), outline, [], [foot, cuff]);
-    garments.push({ name: "shaft", surface: meshCloth(field), field: field, roughness: 0.6, color: (_x, y, _z, out) => put(out, y > cuff - 0.012 ? shade(shoes, 0.7) : shoes) });
-    covers.push(outline);
-  }
+  // (Shoes, a boot's shaft too, are made round the foot and the leg: see shoes.ts.)
 
   const margin = 0.016;
   return {
