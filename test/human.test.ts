@@ -47,11 +47,12 @@ describe("baked MakeHuman asset", () => {
     const fem = morphHuman(look({ frame: "feminine" }));
     const masc = morphHuman(look({ frame: "masculine" }));
     expect(fem.height).toBeGreaterThan(1.56);
-    // (The house body lengthens the legs over MakeHuman's average: the feminine by about 7 cm,
-    // the masculine by about 1, so both stand nearer seven heads tall; see proportions.test.ts.)
-    expect(fem.height).toBeLessThan(1.7);
+    // (The house body lengthens the legs over MakeHuman's average: the feminine by about 16 cm,
+    // the masculine by about 11, so both stand about seven and a quarter heads tall; see
+    // proportions.test.ts. The figure is scaled back to about MakeHuman's height in the world.)
+    expect(fem.height).toBeLessThan(1.82);
     expect(masc.height).toBeGreaterThan(1.7);
-    expect(masc.height).toBeLessThan(1.76);
+    expect(masc.height).toBeLessThan(1.86);
     for (const m of [fem, masc]) {
       let lo = Infinity, sx = 0;
       for (let v = 0; v < asset.header.welded; v++) {
@@ -60,9 +61,10 @@ describe("baked MakeHuman asset", () => {
       }
       expect(lo).toBeCloseTo(0, 6);
       expect(Math.abs(sx / asset.header.welded)).toBeLessThan(0.005);
-      // The head pivot sits where Hearth's fixed offsets expect it (about 1.44-1.6 m).
+      // The head pivot sits where Hearth's fixed offsets expect it (about 1.44-1.6 m once the
+      // figure is scaled back to its height in the world, HOUSE_SCALE; up to 1.75 before).
       expect(jointOf(m, "head")[1]).toBeGreaterThan(1.4);
-      expect(jointOf(m, "head")[1]).toBeLessThan(1.62);
+      expect(jointOf(m, "head")[1]).toBeLessThan(1.75);
     }
     // Rest arms hang 0.56 rad out in the frontal plane, elbows nearly straight. (The bake fits
     // the re-pose on a gender-0.5 shape, so each frame keeps a 4-5 degree bend: see human-asset.md.)

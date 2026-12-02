@@ -679,18 +679,23 @@ export function skinTone(hex: string): THREE.Color {
   // warm brown, with less red saturation, so the planes of the face still read.
   // (Lifted further and kept warmer than before: at x1.42 with a quarter of the saturation gone the
   // deepest tone still read as a flat, muddy brown-black.)
-  const deep = Math.min(1, Math.max(0, (0.33 - hsl.l) / 0.12));
-  return c.setHSL(hsl.h + 0.004 * deep, Math.min(1, hsl.s * (1 + 1.2 * fair) * (1 - 0.06 * deep)), hsl.l * (1 - 0.07 * fair) * (1 + 0.7 * deep));
+  // (Lifted further again, x1.95 at the deepest: with the face smoothed its planes turn only
+  // gently, and on a near-black base that modelling did not read at all.)
+  const deep = Math.min(1, Math.max(0, (0.34 - hsl.l) / 0.13));
+  return c.setHSL(hsl.h + 0.006 * deep, Math.min(1, hsl.s * (1 + 1.2 * fair) * (1 - 0.04 * deep)), hsl.l * (1 - 0.07 * fair) * (1 + 0.95 * deep));
 }
 
-export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp, headSpace = false): THREE.MeshPhysicalMaterial {
+export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp, headSpace = false, hex?: string): THREE.MeshPhysicalMaterial {
+  // On the deepest tones a broader, brighter sheen carries the form: with fair skin's matte finish
+  // the deepest face read as a flat brown mask.
+  const deep = hex ? Math.min(1, Math.max(0, (0.4 - new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }).l) / 0.2)) : 0;
   return decorate(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
       // (A warm, low, broad specular and no clearcoat: a white sheen over light skin greys it.)
-      roughness: 0.62,
+      roughness: 0.62 - 0.14 * deep,
       metalness: 0,
-      specularIntensity: 0.35,
+      specularIntensity: 0.35 + 0.3 * deep,
       specularColor: new THREE.Color("#ffd9c4"),
       sheen: 0.3,
       sheenRoughness: 0.5,

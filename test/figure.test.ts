@@ -102,7 +102,8 @@ describe("figure on the MakeHuman body", () => {
       const P = person.human.positions, y0 = person.plan.marks.hipY + 0.12;
       let lo = Infinity, hi = -Infinity;
       for (let i = 0; i < P.length; i += 3) {
-        if (Math.abs(P[i + 1] - y0) > 0.01 || Math.abs(P[i]) > 0.05) continue;
+        // (A slab a few rows of the mesh deep: on a heavy belly its rows are up to 5 cm apart.)
+        if (Math.abs(P[i + 1] - y0) > 0.025 || Math.abs(P[i]) > 0.05) continue;
         lo = Math.min(lo, P[i + 2]);
         hi = Math.max(hi, P[i + 2]);
       }
@@ -283,8 +284,9 @@ describe("figure on the MakeHuman body", () => {
     }
   }, 120000);
 
-  it("hides the ear under feminine hanging hair from the studio's front camera", () => {
-    for (const patch of [{}, { headSize: 1, jaw: 1 }, { headSize: 0 }]) {
+  it("hides the ear under hanging hair from the studio's front camera, on both frames", () => {
+    const masculine = { frame: "masculine" as const };
+    for (const patch of [{}, { headSize: 1, jaw: 1 }, { headSize: 0 }, masculine, { ...masculine, headSize: 1, jaw: 1 }, { ...masculine, headSize: 0 }]) {
       for (const hair of ["long", "waves", "bob"] as const) {
         const look = makeAppearance({ ...patch, hair });
         const head = headOf(look);
@@ -315,7 +317,7 @@ describe("figure on the MakeHuman body", () => {
               if (ray.intersectObject(hairMesh).length === 0) seen++;
             }
           }
-          expect(seen / total, `${hair} ${JSON.stringify(patch)} ${s}`).toBeLessThan(hair === "bob" ? 0.08 : 0.2);
+          expect(seen / total, `${hair} ${JSON.stringify(patch)} ${s}`).toBeLessThan(hair === "bob" ? 0.08 : 0.13);
         }
       }
     }

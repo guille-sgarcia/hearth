@@ -93,12 +93,17 @@ const AXIS_Z = -0.014;
 type Surface = { P: Vec[][]; N: Vec[][]; rings: number; /** Where the columns going forward over the chest give way to those going down the back. */ split: number };
 
 export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
-  const { style, head, rnd } = ctx;
+  const { style, head } = ctx;
   const bob = style === "bob";
   const wavy = style === "waves";
   const fem = ctx.feminine;
   const out: RibbonLock[] = [];
+  // (A bob is cut the same on both sides: one set of random numbers serves both, so its hem and
+  // layers mirror and neither side shows a ragged hem or a lump the other lacks.)
+  const pool = Array.from({ length: 400 }, () => ctx.rnd());
   for (const s of [1, -1] as const) {
+    let drawn = 0;
+    const rnd = bob ? () => pool[drawn++ % pool.length] : ctx.rnd;
     const surface = buildSurface(ctx, s);
     const lay = (lock: LockSpec) => {
       const made = cutLock(surface, lock);
@@ -108,12 +113,47 @@ export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
     // How the hem runs round the head (as a height), by where a lock lies round it (0 at the face, 1 behind).
     const hem = (v: number): number => {
       // (A bob reaches the jaw all round, a little longer at the front: a soft A-line.)
-      if (bob) return 0.006 + 0.018 * smooth(0.3, 1, v);
+      // (Graduated: shorter behind, so the back rounds in under the skull to a short nape.)
+      if (bob) return bobHem(v);
       // (A man's long hair is cut to the shoulder, longer behind.)
-      if (!fem) return -0.035 - 0.03 * smooth(0.3, 1, v) + 0.015 * smooth(0.25, 0.0, v);
+      // (Above the shoulder at the side, so it never folds over the shoulder into a gap behind the jaw.)
+      if (!fem) return -0.012 - 0.04 * smooth(0.5, 1, v) + 0.012 * smooth(0.25, 0.0, v);
       // Long hair: a soft V behind, and the front a little shorter, cut in layers.
       return -0.215 - 0.05 * smooth(0.3, 1, v) + 0.03 * smooth(0.25, 0.0, v);
     };
+    if (fem && !bob) {
+      // A backing layer under everything: a few very broad, slightly darker sheets that keep their
+      // share of the columns however far apart they spread, ending a little above the hem. Wherever the
+      // locks over them part low on the fall, hair shows between them, never the background, so at a
+      // distance long hair is one soft mass with the lock ends only at its hem.
+      // (Never across the parting over the shoulder: a sheet spanning columns that go forward and back
+      // was stretched over the shoulder as loose strands. So the front and back are filled apart.)
+      const split = Math.min(M, surface.split);
+      const parts: [number, number, number][] = split < M - 1 ? [[0, split - 2.2, 2], [split + 2.2, M, 4]] : [[0, M, 6]];
+      for (const [a, b, n] of parts) for (let i = 0; i < n; i++) {
+        if (b - a < 2) continue;
+        const piece = (b - a) / n;
+        const v = (a + piece * (i + 0.5)) / M;
+        lay({
+          column: v * M,
+          half: 0.03,
+          span: Math.min(piece * 0.9, Math.min(v * M - a, b - v * M)),
+          endY: hem(v) + 0.012,
+          cut: hem,
+          off: -0.0004,
+          layer: 0.0,
+          flat: 0.08,
+          taper: 0.9,
+          tipLen: 0.03,
+          point: 1.0,
+          tipMin: 0.3,
+          relief: 0.1,
+          soft: 0.6,
+          under: 0,
+          seed: rnd(),
+        });
+      }
+    }
     // The under layer: broad locks, edge to edge with plenty of overlap.
     // (A man's long hair: fewer, broader locks, so it reads as chunky pointed locks, never strings.)
     const nUnder = bob ? 13 : fem ? 11 : 13;
@@ -123,9 +163,12 @@ export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
       lay({
         column: clamp(v) * M,
         half: w * (0.92 + 0.16 * rnd()),
-        endY: hem(v) - (bob ? 0.002 : 0.01) - rnd() * (bob ? 0.004 : 0.03),
+        // (A man's locks are each their own length, a good deal either way, so their points overlap unevenly, never in a row.)
+        // (A bob's hem is one continuous bevelled line round the head: no lock is cut to a length of its own.)
+        endY: hem(v) - (bob ? 0.002 : 0.006) - (bob ? 0 : fem ? rnd() * 0.018 : (rnd() - 0.5) * 0.06),
+        cut: bob ? bobHem : undefined,
         // (Alternate locks lie at two depths, so neighbours overlap like tiles and their edges read.)
-        off: 0.0004 + (bob ? 0.0026 : 0.0008) * (i % 2),
+        off: 0.0004 + (bob ? 0.0012 : 0.0008) * (i % 2),
         layer: 0.15 + 0.1 * (i % 2),
         // (Flat, so the layer over it clears it everywhere: where the two met at a shallow angle
         // their strand lines interleaved in a dotted moire.)
@@ -133,39 +176,52 @@ export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
         // (A bob's locks end round and blunt, tucked under, never in pointed teeth.)
         // (A man's locks draw in to a real point in the mesh, solid to the end, not a fade.)
         taper: bob ? 0.93 : fem ? 0.74 : 0.84,
-        point: bob ? 0.4 : fem ? 1.0 : 0.8,
-        tipMin: 0,
-        relief: bob ? 0.6 : 0.36,
-        soft: bob ? 0.05 : fem ? 0.6 : 0.12,
+        // (Long hair keeps its full width to within a few centimetres of the end, so the fall reads
+        // as one soft mass with a slightly uneven hem, never a fringe of long pointed strings.)
+        // (A bob's ends thin over their last centimetre or two, in thickness and alpha, so neighbouring ends merge into one edge.)
+        // (A bob's ends stay nearly full width, rounded only at their corners, and fade over their last
+        // centimetre: thinned to 40% they showed as a torn fringe of sticks from behind.)
+        // (A man's locks draw in to their points in the mesh over their last 6-7 cm and stay opaque:
+        // faded in alpha they showed as a see-through saw edge with the background through it.)
+        tipLen: bob ? 0.012 : fem ? 0.035 : 0.065,
+        point: bob ? 0.6 : fem ? 1.0 : 1.15,
+        tipMin: bob ? 0.82 : 0,
+        relief: bob ? 0.3 : 0.36,
+        soft: bob ? 0.08 : fem ? 0.3 : 0.1,
         under: 0,
         seed: rnd(),
       });
     }
     // The outer layer, laid over the joins of the one under it, each cut a little shorter so the
     // layers show at the hem.
-    const nOuter = bob ? 12 : fem ? 10 : 9;
+    // (A man's outer layer is a few broad clumps, each wide at the root and drawn to its own point.)
+    const nOuter = bob ? 12 : fem ? 10 : 7;
     for (let i = 0; i < nOuter; i++) {
       const v = (i + 0.85) / (nOuter + 0.1);
       const front = smooth(0.25, 0.0, v);
       // (A man's long hair falls as separate pointed locks: narrower, each its own length.)
-      const w = bob ? 0.016 : fem ? 0.021 : 0.03;
+      const w = bob ? 0.016 : fem ? 0.021 : 0.037;
       // (On a bob every other lock of the outer layer is cut a good step shorter, so its edge shows as layers.)
-      const shorter = bob ? 0.004 + 0.016 * (i % 2) + 0.005 * rnd() : (fem ? 0.02 : 0.008) + rnd() * (fem ? 0.05 : 0.03) + front * (fem ? 0.04 : 0.01);
+      // (A man's outer locks are cut about as long as those under them, each its own length, so no tier line shows halfway down.)
+      // (On a bob, each a little shorter by its own small amount: a step on every other lock showed its ends as scales.)
+      const shorter = bob ? 0.0015 : fem ? 0.012 + rnd() * 0.025 + front * 0.03 : -0.012 + rnd() * 0.05 + front * 0.01;
       lay({
         column: clamp(v) * M,
         half: w * (0.9 + 0.2 * rnd()),
         endY: hem(v) + shorter,
+        cut: bob ? bobHem : undefined,
         // (Toward the face the outer layer stands further off the layer under it, which lies close on the
         // cheek: so the hair in front of the ear has depth, and hides it from three-quarter as well.)
-        off: (bob ? 0.0044 : 0.0056) + (bob ? 0.0024 : 0.0008) * (i % 2),
-        offLow: bob ? 0 : 0.012 * (1 - smooth(0.2, 0.4, v)),
+        off: (bob ? 0.0044 : 0.0056) + (bob ? 0.001 : 0.0008) * (i % 2),
+        offLow: bob || !fem ? 0 : 0.01 * (1 - smooth(0.2, 0.4, v)),
         layer: 0.62 + 0.25 * (i % 2),
         flat: bob ? 0.2 : 0.22,
         taper: bob ? 0.92 : fem ? 0.55 : 0.72,
-        point: bob ? 0.45 : fem ? 1.5 : 0.85,
-        tipMin: 0,
-        relief: bob ? 0.6 : 0.5,
-        soft: bob ? 0.06 : fem ? 0.7 : 0.15,
+        tipLen: bob ? 0.012 : fem ? 0.045 : 0.075,
+        point: bob ? 0.6 : fem ? 1.2 : 1.2,
+        tipMin: bob ? 0.82 : 0,
+        relief: bob ? 0.3 : 0.5,
+        soft: bob ? 0.08 : fem ? 0.35 : 0.1,
         under: 0,
         seed: rnd(),
       });
@@ -173,43 +229,57 @@ export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
     if (!bob) {
       // Face-framing pieces: narrower locks at the very front, cut to the cheekbone, the jaw and
       // the collarbone, each tapering to its own soft point, so the front reads as separate locks.
-      const ends = fem ? [0.06, 0.0, -0.12] : [0.05, 0.025, -0.005];
+      // (A man's are a fringe of five, cut from the cheekbone down to the jaw, so the front falls in
+      // separate pointed locks from the part over the temple and out past the cheekbone.)
+      const ends = fem ? [0.06, 0.0, -0.12] : [0.085, 0.06, 0.04, 0.02, 0.005];
       for (let k = 0; k < ends.length; k++) {
         lay({
-          column: (0.012 + 0.03 * k) * M + 1.2,
-          half: (fem ? 0.0125 : 0.015) + 0.0015 * k,
+          column: (fem ? 0.012 + 0.03 * k : 0.01 + 0.022 * k) * M + 1.2,
+          half: (fem ? (wavy ? 0.02 : 0.016) : 0.015) + 0.002 * k,
           endY: ends[k] + rnd() * 0.012,
-          off: 0.0095 - 0.0012 * k,
+          // (Close over the hair under them, so they never stand off it as loose strings.)
+          off: 0.0082 - 0.0008 * k,
           layer: 0.97 - 0.1 * k,
           flat: 0.24,
           taper: fem ? 0.45 : 0.55,
-          point: fem ? 1.6 : 0.9,
+          tipLen: fem ? 0.04 : 0.055,
+          point: fem ? 1.2 : 1.15,
           tipMin: 0,
-          soft: fem ? 0.75 : 0.2,
+          soft: fem ? 0.4 : 0.1,
           under: 0,
           seed: rnd(),
         });
       }
     }
     if (bob) {
-      // The top layer of a bob: a few short locks over the crown and sides that end above the
-      // hem, so the cut shows its layers in profile, not one shell.
-      for (let i = 0; i < 8; i++) {
-        const v = (i + 0.5) / 8;
-        lay({
-          column: clamp(v) * M,
-          half: 0.015 * (0.9 + 0.2 * rnd()),
-          endY: 0.06 + 0.015 * rnd() + 0.01 * smooth(0.5, 1, v),
-          off: 0.0064,
-          layer: 0.95,
-          flat: 0.26,
-          relief: 0.6,
-          taper: 0.6,
-          point: 1.4,
-          soft: 0.8,
-          under: 0,
-          seed: rnd(),
-        });
+      // The layers of a bob: two tiers of shorter locks over the crown and sides, each ending above
+      // the one under it in a rounded, turned-under end, so the cut shows its layers from the side
+      // and behind (stacked toward the nape), not one shell.
+      for (const tier of [1]) {
+        // (Many broad locks, overlapping well, ending full width: the layer's edge is one soft line, not a row of separate notched ends.)
+        const n = 12;
+        for (let i = 0; i < n; i++) {
+          const v = (i + (tier ? 0.9 : 0.4)) / n;
+          lay({
+            column: clamp(v) * M,
+            half: 0.022 * (0.95 + 0.1 * rnd()),
+            // (Cut on one continuous line following the hem a few centimetres above it, so the layer
+            // reads as one soft step round the head, never a row of ends at lengths of their own like scales.)
+            endY: bobHem(v) + 0.052,
+            cut: (u) => bobHem(u) + 0.052,
+            off: tier ? 0.0062 : 0.0075,
+            layer: tier ? 0.98 : 0.9,
+            flat: 0.22,
+            relief: 0.3,
+            taper: 0.86,
+            tipLen: 0.015,
+            point: 0.8,
+            tipMin: 0.85,
+            soft: 0.6,
+            under: 0,
+            seed: rnd(),
+          });
+        }
       }
     }
     void wavy;
@@ -217,6 +287,20 @@ export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
   void head;
   return out;
 }
+
+/** The height a bob is cut to round the head (0 at the face, 1 behind): to the jaw at the sides, a
+ * little longer at the front, and graduated up behind, shortest at the middle of the nape, so from
+ * behind its hem is a convex curve and in profile it rounds in under the skull. */
+// (Still rising across the back, and only rounding off over the last few columns, so from behind the
+// hem is one arch over the nape, not flat across it with steep corners.)
+const bobHem = (v: number): number => {
+  const f = (u: number) => smooth(0.3, 1.25, u);
+  const k = 0.9;
+  const slope = (f(k + 0.001) - f(k - 0.001)) / 0.002;
+  const g = v <= k ? f(v) : f(k) + slope * (v - k) - (slope * (v - k) * (v - k)) / (2 * (1 - k));
+  const top = f(k) + slope * (1 - k) * 0.5;
+  return 0.004 + 0.044 * g / top;
+};
 
 type LockSpec = {
   /** Which guide column the lock's middle follows (fractional). */
@@ -235,10 +319,19 @@ type LockSpec = {
   soft: number;
   under: number;
   seed: number;
+  /** If set, the lock keeps its full width until this far (in metres) from its end, whatever its length. */
+  tipLen?: number;
   /** The narrowest the tip draws in to, as a share of the full width (the alpha softens the rest). */
   tipMin?: number;
   /** How much of its own roundness the lock shows in its shading, over the hair surface's. */
   relief?: number;
+  /** If set, the cut runs on round the head with this hem (by column, 0 at the face, 1 behind): each
+   * point across the lock ends at `endY` plus the hem's rise from the lock's middle, so a sloping hem
+   * is one continuous line, never a stair of level cuts. */
+  cut?: (v: number) => number;
+  /** If set, the lock spans this many guide columns either side of its middle all the way down,
+   * however far they spread apart, instead of a fixed width in metres. */
+  span?: number;
 };
 
 /** One side's hair surface: guide columns, smoothed, waved, with their normals. */
@@ -252,6 +345,11 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
   const exit = (from: V3, dir: V3, start: number, stride: number): number => {
     let r = start;
     let p = add(from, dir, r);
+    // (A start that is already inside the head gives no bracket: search from well outside instead.)
+    if (obstacle(p[0], p[1], p[2]) < 0) {
+      r = 0.16;
+      p = add(from, dir, r);
+    }
     let guard = 0;
     while (obstacle(p[0], p[1], p[2]) > 0 && r > 0 && guard++ < 200) {
       r -= stride;
@@ -270,9 +368,12 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
   // How much the hair stands off the head: a little at the roots, fuller once it leaves them.
   // (Enough that the hair has body at the crown and temples and stands off the head as a mass,
   // not a thin shell combed tight on the skull.)
-  const crownLift = bob ? 0.0042 : wavy ? 0.015 : fem ? 0.013 : 0.019;
-  const sideLift = bob ? 0.007 : wavy ? 0.022 : fem ? 0.019 : 0.024;
+  // (A man's shorter hanging hair lies closer to the head, so it tapers with the skull instead of standing out as a helmet.)
+  // (But lifted a little at the part, so the crown is not flat-topped in profile.)
+  const crownLift = bob ? 0.0042 : !fem ? (wavy ? 0.016 : 0.014) : wavy ? 0.015 : 0.013;
+  const sideLift = bob ? 0.007 : !fem ? (wavy ? 0.017 : 0.015) : wavy ? 0.022 : 0.019;
   const bottom = bob ? -0.02 : -0.33;
+  const splitAz = fem && !bob ? 1.85 : 1.5;
   const columns: Vec[][] = [];
   const azimuths: number[] = [];
   for (let m = 0; m < COLUMNS; m++) {
@@ -280,7 +381,11 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
     const root = partAt(clamp(v * 1.3), s);
     // (The front columns come down beside the cheekbone, in front of the ear, so the ears are covered.)
     // (Past the middle of the back by a little, so the two sides overlap there and no gap opens down the nape.)
-    const around0 = fem ? 0.8 : 0.9;
+    // (A man's long hair is swept back off the face from the part: its front columns land behind the
+    // temple, so it frames the face beside the cheekbones instead of hanging over them as a curtain.)
+    // (A man's long hair comes down from a centre part over the corners of the forehead and the
+    // temples, as a fringe of locks framing the face, then clears the cheekbones.)
+    const around0 = fem ? 0.8 : bob ? 0.9 : 0.82;
     const around = around0 + (Math.PI + 0.06 - around0) * v;
     const front = 1 - smooth(0.0, 0.25, v);
     const landY = 0.15 - 0.025 * v - (bob ? 0.012 : 0.028) * front;
@@ -290,6 +395,7 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
     // Over the dome, from the part to where the column lands.
     let travel = 0;
     let prev: Vec | null = null;
+    let prevR = 0;
     const N = 48;
     for (let k = 0; k <= N; k++) {
       const u = k / N;
@@ -297,7 +403,10 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
       // so the hair sweeps from the part across the hairline rather than standing back from it.)
       const dip = Math.sin(Math.PI * u) * front * (bob ? 0.05 : 0.045);
       const d = norm(add(mix(dRoot, dLand, u), [0, -0.7, 0.7], dip));
-      const r = exit(centre, d, 0.16, 0.004);
+      // (Searched inward from just outside where the last point along the column met the head, not
+      // from far out each time: the path over the dome is smooth, so this saves most of the search.)
+      const r = exit(centre, d, prevR > 0 ? Math.min(0.16, prevR + 0.012) : 0.16, 0.004);
+      prevR = r;
       const bare = add(centre, d, r);
       if (prev) travel += len(sub(bare, prev));
       prev = bare;
@@ -315,45 +424,85 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
     // shoulder like a wing, and in front it falls straight down the chest.
     const last = pts[pts.length - 1];
     const azimuth0 = Math.atan2(s * last[0], last[2] - AXIS_Z);
-    const way = azimuth0 < 1.5 ? 1 : -1;
+    // (A woman's long hair at the side goes forward over the shoulder, parting behind it, so in profile
+    // the side of the neck is covered by hair falling over the front of the shoulder, not a slot between two falls.)
+    const way = azimuth0 < splitAz ? 1 : -1;
     // A bob is drawn in under the back of the skull to the nape (only behind: at the sides and front
     // it falls straight to the jaw and frames the face), and its hem curls under toward the neck.
-    const nape = bob ? 0.85 * smooth(0.45, 1, v) : 0;
-    const hemY = 0.006 + 0.018 * smooth(0.3, 1, v);
+    // (Not over the ear at the side: pulled in there the hair draped over the pinna as a lump.)
+    // (Drawn in more, and from further round, so from behind the bob narrows to the nape instead of hanging as a box.)
+    const nape = bob ? 1.9 * smooth(0.45, 1, v) : 0;
+    const hemY = bobHem(v);
     let p: Vec = [...last] as Vec;
+    // (At the sides a bob falls straight past the ear and only eases back in slowly below it, so its
+    // sides frame the face in one clean fall instead of following the head back in under the ear.)
+    const held = bob ? 1 - smooth(0.45, 0.7, v) : 0;
+    let reach = Math.hypot(p[0], p[2] - AXIS_Z);
+    let wideX = s * p[0];
     for (let k = 0; k < 160 && p[1] > bottom; k++) {
       const radial = norm([p[0], 0, p[2] - AXIS_Z]);
       // (Long hair spreads a little as it falls, so it hangs as a full shape, not strings down the cheeks;
       // a man's shorter long hair flares out more, so its ends clear the cheekbones.)
-      const spread = bob ? 0 : (wavy ? 0.12 : fem ? 0.09 : 0.2) * smooth(0.12, 0.07, p[1]) * (1 - (fem ? 1 : 0.3) * front * smooth(0.12, 0.08, p[1]) * smooth(0.0, 0.04, p[1]));
+      const spread = bob ? 0 : (!fem ? 0.1 : wavy ? 0.12 : 0.09) * smooth(0.12, 0.07, p[1]) * (1 - (fem ? 1 : 0.3) * front * smooth(0.12, 0.08, p[1]) * smooth(0.0, 0.04, p[1]));
       // (Below the jaw the front drifts a little forward and the back a little back, so the hair parts over the shoulder.)
       // (The hair right over the shoulder starts to part from below the jaw, so it falls either side
       // of the shoulder in a gentle slope instead of landing on top of it and rolling over it.)
-      const overShoulder = smooth(1.2, 0.2, Math.abs(azimuth0 - 1.5));
-      const drift = bob ? 0 : 0.18 * smooth(-0.02, -0.07, p[1]) + (fem ? 0.32 : 0) * overShoulder * smooth(0.05, -0.03, p[1]);
+      const overShoulder = smooth(1.2, 0.2, Math.abs(azimuth0 - splitAz));
+      const drift = bob || !fem ? 0 : 0.18 * smooth(-0.02, -0.07, p[1]) + 0.32 * overShoulder * smooth(0.0, -0.06, p[1]);
       // (The hair nearest the face is drawn in a little beside the cheek as it falls, so it covers the ear.)
       // (Strongly enough that it lies on the cheek in front of the ear: seen from a little to one side,
       // a gap between the cheek and the hair showed the far ear.)
-      // (Strongly enough that it lies on the cheek in front of the ear: seen from a little to one side,
-      // a gap between the cheek and the hair showed the far ear.)
-      const hug = (bob ? (fem ? 0.7 : 0.45) : fem ? 0.7 : 0.6) * (1 - smooth(0.0, 0.25, v)) * smooth(0.15, 0.115, p[1]) * smooth(0.03, 0.055, p[1]);
+      const lift = (bob ? sideLift : sideLift + (sideLift * 0.45 + 0.003 - sideLift) * smooth(0.06, 0.01, p[1])) * (1 - 0.78 * front * smooth(0.125, 0.095, p[1]));
+      // (A man's hair is drawn in only while there is air between it and the head: once it lies on the
+      // side of the head it is drawn in no further, or it slid on round the jaw and hung across the
+      // cheek as a curtain. Drawn in firmly over the ear, so the fall itself hides the ear from the front.)
+      const gap = fem || bob ? 1 : obstacle(p[0], p[1], p[2]);
+      const hug = (bob ? (fem ? 0.7 : 0.85) : fem ? 0.7 : 1.4) * (1 - smooth(0.0, 0.25, v)) * smooth(0.15, 0.115, p[1]) * smooth(0.03, 0.055, p[1]) * smooth(0.006, 0.014, gap);
       // (Only beside the ear and cheekbone: lower down, beside a narrow jaw, it slid round onto the front of the face.)
       const curl = bob ? 0.0016 * smooth(hemY + 0.05, hemY, p[1]) * (1 + 0.5 * smooth(0.0, 0.3, v)) : 0;
-      let q: Vec = add(add([p[0] - s * hug * FALL_STEP, p[1] - FALL_STEP, p[2]], radial, (spread - nape) * FALL_STEP - curl), [0, 0, way], drift * FALL_STEP);
+      // (A man's hair spreads out to the side and back, never forward: spread out along its own radius,
+      // the front of it hung forward of the cheek as a curtain in profile. Below the cheekbone the
+      // front sweeps back and out, so it clears the cheek and the eyes.)
+      const outward: Vec = fem || bob ? radial : norm(mix(radial, [s, 0, -0.35], front));
+      // (From the cheekbone down, out as well as back, so the edge beside the face runs on a diagonal
+      // from the temple out toward the jaw, never a straight vertical curtain edge down the cheek.)
+      // (Only below the ear lobe: higher, it opened the hair over the ear and showed it from the front.)
+      const sweep = fem || bob ? 0 : 0.55 * front * smooth(0.07, 0.015, p[1]);
+      // (And its ends flick out a little, as cut hair at the shoulder does.)
+      const flick = fem || bob ? 0 : 0.3 * smooth(0.02, -0.05, p[1]);
+      let q: Vec = add(add(add([p[0] - s * hug * FALL_STEP, p[1] - FALL_STEP, p[2]], outward, (spread + flick - nape) * FALL_STEP), radial, -curl), [0.45 * s * sweep, 0, way * drift - 0.85 * sweep], FALL_STEP);
       // Off the head it lies a little closer over the body than it stands off the skull.
       // (Beside the cheek it lies close: it stands off the skull, not off the face.)
       // (Eased in over a few centimetres, never a step, which would show as a ridge round the hair.)
-      const lift = (bob ? sideLift : sideLift + (sideLift * 0.45 + 0.003 - sideLift) * smooth(0.06, 0.01, p[1])) * (1 - 0.78 * front * smooth(0.125, 0.095, p[1]));
       for (let it = 0; it < 3; it++) {
         const d = obstacle(q[0], q[1], q[2]);
         if (d >= lift) break;
         const g = gradient(obstacle, q);
         q = add(q, g, lift - d);
         // Sliding off: a push up (onto a shoulder) is turned into a slide forward or back along it.
-        if (g[1] > 0.3) {
+        // (Not on a man's hair cut about the shoulder: it only rests on the top of the shoulder, and
+        // neighbouring columns sliding off different ways tore its side into crossing locks.)
+        if (g[1] > 0.3 && (fem || bob)) {
           const slideT = norm(sub([0, 0, way], scaleV(g, way * g[2])));
-          q = add(q, slideT, (lift - d) * 1.8 + FALL_STEP * g[1]);
+          // (Never more than about a step at a time: a larger shove zigzagged the path into stair-stepped ridges.)
+          q = add(q, slideT, Math.min((lift - d) * 1.8 + FALL_STEP * g[1], 1.4 * FALL_STEP));
         }
+      }
+      if (held > 0) {
+        // (Nor does it slide round a narrowing jaw toward the chin: from the front the sides of a bob
+        // fall straight, never tucking in to a V under the face.)
+        // (Only below the ear lobe, so the hair beside the ear still lies in on the cheek and hides it.)
+        if (p[1] < 0.055) {
+          if (s * q[0] < wideX - 0.0001) q[0] += s * held * (wideX - 0.0001 - s * q[0]);
+          wideX = Math.max(wideX - 0.0001, s * q[0]);
+        } else wideX = s * q[0];
+        const r = Math.hypot(q[0], q[2] - AXIS_Z);
+        const keep = reach - 0.12 * FALL_STEP;
+        if (r < keep) {
+          const t = held * (keep - r) / Math.max(r, 1e-4);
+          q = [q[0] * (1 + t), q[1], AXIS_Z + (q[2] - AXIS_Z) * (1 + t)];
+        }
+        reach = Math.max(keep, Math.hypot(q[0], q[2] - AXIS_Z));
       }
       p = q;
       pts.push(p);
@@ -401,7 +550,9 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
         // (Rising gently from the temple, so the wave runs the whole length, not only below the jaw.)
         const below = 0.135 - p[1];
         if (below <= 0) continue;
-        const grow = smooth(0, 0.14, below) * (0.45 + 0.55 * smooth(0.04, -0.01, p[2]));
+        // (Less at the very front, beside the face, where a full wave parted the front locks into strings
+        // with the sky between them, seen past the far cheek.)
+        const grow = smooth(0, 0.14, below) * (0.45 + 0.55 * smooth(0.04, -0.01, p[2])) * (0.45 + 0.55 * smooth(0.04, 0.22, v));
         const a = (below / period) * Math.PI * 2 + phase;
         // (Round the head and out from it, measured from the upright axis: well defined everywhere,
         // even where the hair parts over the shoulder and neighbouring columns go different ways.)
@@ -424,7 +575,7 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
     }
   }
   let split = COLUMNS;
-  for (let m = 1; m < COLUMNS; m++) if (azimuths[m - 1] < 1.5 && azimuths[m] >= 1.5) split = m - 1 + (1.5 - azimuths[m - 1]) / (azimuths[m] - azimuths[m - 1]);
+  for (let m = 1; m < COLUMNS; m++) if (azimuths[m - 1] < splitAz && azimuths[m] >= splitAz) split = m - 1 + (splitAz - azimuths[m - 1]) / (azimuths[m] - azimuths[m - 1]);
   return { P, N: normals(P, rings), rings, split };
 }
 
@@ -489,7 +640,7 @@ function sampleAt(S: Surface, m: number, ring: number): { p: Vec; n: Vec } {
 
 const SIDES = 10;
 /** Where a lock that straddles the parting over the shoulder ends: above the shoulder, so its end never lies on it as a roll. */
-const STRADDLE_END = -0.02;
+const STRADDLE_END = -0.045;
 
 /** Cut one lock from the surface and sweep it into rings. */
 function cutLock(S: Surface, spec: LockSpec): RibbonLock | null {
@@ -498,14 +649,20 @@ function cutLock(S: Surface, spec: LockSpec): RibbonLock | null {
   // runs down its own column to the same height, so the end is cut level, never slanted into a saw.
   // (Below the jaw the hair over the side of the neck parts, some forward over the chest, the rest down
   // the back: a lock that would straddle the parting ends at the jaw, never stretched across the shoulder.)
-  const straddle = Math.abs(spec.column - S.split) < spec.half / 0.0065 + 0.6;
+  // (Only a lock that reaches well down past the shoulder: hair cut about the shoulder, as a man's long
+  // hair is, ends where it is cut, or the side behind the jaw showed a square notch in profile.)
+  const straddle = spec.endY < STRADDLE_END - 0.035 && Math.abs(spec.column - S.split) < spec.half / 0.0065 + 0.6;
   const endY = straddle ? Math.max(spec.endY, STRADDLE_END) : spec.endY;
   // (Such a lock, cut short over the shoulder, draws in to a long soft point, so its end never shows as a square notch.)
-  const taper = straddle && !(spec.endY > STRADDLE_END) ? Math.min(spec.taper, 0.4) : spec.taper;
+  const shortened = straddle && !(spec.endY > STRADDLE_END);
+  let taper = shortened ? Math.min(spec.taper, 0.4) : spec.taper;
   const point = straddle && !(spec.endY > STRADDLE_END) ? Math.max(spec.point, 1.4) : spec.point;
-  const ends = S.P.map((col) => {
+  const cut = spec.cut;
+  const cutMid = cut ? cut(spec.column / (M - 1)) : 0;
+  const ends = S.P.map((col, m) => {
+    const y = cut ? endY + cut(m / (M - 1)) - cutMid : endY;
     for (let i = 8; i < S.rings; i++) {
-      if (col[i][1] < endY) return i - 1 + (col[i - 1][1] - endY) / Math.max(1e-6, col[i - 1][1] - col[i][1]);
+      if (col[i][1] < y) return i - 1 + (col[i - 1][1] - y) / Math.max(1e-6, col[i - 1][1] - col[i][1]);
     }
     return S.rings - 1;
   });
@@ -517,6 +674,9 @@ function cutLock(S: Surface, spec: LockSpec): RibbonLock | null {
   const reach = endAt(spec.column);
   const rings = Math.round(reach) + 1;
   if (rings < 8) return null;
+  // (A lock cut short over the shoulder keeps its width nearly as long, or its long taper opened a V
+  // down the side of the neck, seen in profile as a slot between the front and back hair.)
+  if (spec.tipLen) taper = clamp(1 - (shortened ? spec.tipLen * 1.6 : spec.tipLen) / Math.max(reach * STEP, 1e-3), 0.3, 0.97);
   const pos: Vec[] = [], nrm: Vec[] = [], tan: Vec[] = [], xs: number[] = [], cs: number[] = [], ss: number[] = [];
   const points: Vec[] = [], normals: Vec[] = [];
   for (let j = 0; j < rings; j++) {
@@ -532,7 +692,7 @@ function cutLock(S: Surface, spec: LockSpec): RibbonLock | null {
     const tipT = (v - taper) / Math.max(1e-3, 1 - taper);
     const tip = tipT <= 0 ? 1 : Math.pow(Math.max(0, 1 - tipT), point) * (1 - 0.2 * tipT * (1 - tipT));
     const half = Math.max(0.00015, spec.half * rootGrow * Math.max(tip, spec.tipMin ?? 0));
-    const cols = half / gap;
+    const cols = spec.span ? spec.span * (half / Math.max(spec.half, 1e-6)) : half / gap;
     const h = Math.max(0.0001, Math.min(half, spec.half * 0.7) * spec.flat * smooth(0, 0.02, travel + 0.004));
     const side = norm(cross(t, mid.n));
     points.push(add(mid.p, mid.n, spec.off));

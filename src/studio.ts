@@ -31,7 +31,7 @@ scene.environmentIntensity = 0.3;
 scene.add(new THREE.HemisphereLight("#f4f8ff", "#b9c8a0", 0.95));
 const sun = new THREE.DirectionalLight("#fff0d8", 1.35);
 sun.position.set(2.5, 4, 3.5);
-sun.castShadow = true;
+sun.castShadow = !query.has("noshadow");
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -3;
 sun.shadow.camera.right = 3;
@@ -101,7 +101,11 @@ for (const pair of (query.get("house") ?? "").split(",").filter(Boolean)) {
 if (query.has("smooth")) FACE_SMOOTH.rounds = Number(query.get("smooth"));
 if (query.has("nsmooth")) FACE_SMOOTH.normals = Number(query.get("nsmooth"));
 if (query.has("fsmooth")) FACE_SMOOTH.feminine = Number(query.get("fsmooth"));
-if (query.has("lowlid")) FACE_SMOOTH.lowLid = query.get("lowlid")!.split(":").map(Number) as [number, number];
+if (query.has("undereye")) FACE_SMOOTH.underEye = query.get("undereye")!.split(":").map(Number) as [number, number];
+if (query.has("uepatch")) FACE_SMOOTH.underEyePatch = query.get("uepatch")!.split(":").map(Number);
+if (query.has("keep")) FACE_SMOOTH.keep = Number(query.get("keep"));
+if (query.has("eyering")) FACE_SMOOTH.eyeRing = query.get("eyering")!.split(":").map(Number) as [number, number, number];
+if (query.has("lowlid"))FACE_SMOOTH.lowLid = query.get("lowlid")!.split(":").map(Number) as [number, number];
 // ?units=smile:expr-smile*0.7+mouth-angles-up*0.5 sets what a face move is made of.
 for (const pair of (query.get("units") ?? "").split(",").filter(Boolean)) {
   const [move, recipe] = pair.split(":") as [HumanMove, string];
@@ -140,7 +144,7 @@ chosen.forEach((look, i) => {
   // Turn hems with the legs under them, as the game does every frame.
   figure.settle();
   const expr = (query.get("expr") ?? "rest").split(",");
-  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 0.2 : REST_JAW);
+  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 0.28 : REST_JAW);
   figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
   figure.express("frown", expr.includes("frown") ? 1 : 0);
   figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
@@ -170,6 +174,25 @@ chosen.forEach((look, i) => {
   ((window as unknown as { __figures: unknown[] }).__figures ??= []).push(figure);
 });
 console.log(`built ${chosen.length} in ${(performance.now() - t0).toFixed(0)} ms`);
+// ?retime times rebuilds of the first person after the kinds of change the look editor makes.
+if (query.has("retime")) {
+  const base = chosen[0];
+  const changes: [string, Partial<Appearance>][] = [
+    ["same look", {}],
+    ["hair", { hair: base.hair === "bob" ? "long" : "bob" }],
+    ["hair colour", { hairColor: "#3a2a20" }],
+    ["top style", { topStyle: base.topStyle === "tee" ? "sweater" : "tee" }],
+    ["shoes", { shoeStyle: base.shoeStyle === "boots" ? "sneakers" : "boots" }],
+    ["weight", { weight: Math.min(1, base.weight + 0.2) }],
+    ["legs", { legs: Math.max(0, base.legs - 0.2) }],
+    ["jaw", { jaw: Math.max(0, base.jaw - 0.2) }],
+  ];
+  for (const [name, change] of changes) {
+    const figure = buildFigure({ ...base, ...change });
+    console.log(`buildFigure retime ${name}: ${JSON.stringify(lastBuild)}`);
+    figure.dispose();
+  }
+}
 
 const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.05, 50);
 if (shot === "face") {
@@ -253,6 +276,12 @@ if (shot === "hand" && chosen.length === 1) {
   const zoom = Number(query.get("zoom") ?? 1) || 1;
   camera.position.set(at.x + Math.sin(az) * 0.45 / zoom, at.y + 0.08 / zoom, at.z + Math.cos(az) * 0.45 / zoom);
   camera.lookAt(at);
+}
+// ?cam=x,y,z,tx,ty,tz puts the camera anywhere, looking at a point (metres).
+if (query.has("cam")) {
+  const [x, y, z, tx, ty, tz] = query.get("cam")!.split(",").map(Number);
+  camera.position.set(x, y, z);
+  camera.lookAt(tx, ty, tz);
 }
 renderer.render(scene, camera);
 
