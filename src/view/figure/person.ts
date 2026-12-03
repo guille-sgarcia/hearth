@@ -783,6 +783,20 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
   };
   pass(true);
   pass(false);
+  // The sweeps leave the box's faces alone, so a face cell the band never reached kept FAR. That is
+  // harmless outside, but where the mesh is cut through a face (a heavy neck at the floor of the head
+  // box) it read as a kilometre inside, and anything pushed out along the field (hanging hair) was
+  // thrown hundreds of metres. Such a cell takes its inward neighbour's distance plus a cell.
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        if (i > 0 && j > 0 && k > 0 && i < nx - 1 && j < ny - 1 && k < nz - 1) continue;
+        const at = i + j * sy + k * sz;
+        if (known[at] || mag[at] < FAR) continue;
+        const ii = Math.min(nx - 2, Math.max(1, i)), jj = Math.min(ny - 2, Math.max(1, j)), kk = Math.min(nz - 2, Math.max(1, k));
+        const inner = mag[ii + jj * sy + kk * sz];
+        if (inner < FAR) mag[at] = inner + c1;
+      }
   for (let at = 0; at < data.length; at++) if (!known[at]) data[at] = outside[at] ? mag[at] : -mag[at];
   return f;
 }

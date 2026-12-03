@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { appearanceKey, type Appearance } from "../sim/appearance";
+import type { Appearance } from "../sim/appearance";
+import { DEFAULT_RENDER, RENDER_KEYS, type RenderKey, type RenderLook } from "../sim/look/render";
 import type { Agent, World } from "../sim/types";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
@@ -36,13 +37,20 @@ export type Rig = {
   visualY: number;
 };
 
-const LOOK_KEYS = Object.keys({
-  frame: 0, height: 0, weight: 0, muscle: 0, shoulders: 0, chest: 0, waist: 0, hips: 0, legs: 0,
-  headSize: 0, jaw: 0, chin: 0, cheeks: 0, eyeSize: 0, eyeSpacing: 0, eyeTilt: 0, browWeight: 0, browArch: 0,
-  noseSize: 0, noseWidth: 0, lips: 0, mouthWidth: 0, smile: 0, ears: 0, blush: 0, lipTint: 0, liner: 0, freckles: 0, print: 0, belt: 0, necklace: 0, earrings: 0,
-  skin: 0, eye: 0, lipColor: 0, hair: 0, hairColor: 0, topStyle: 0, top: 0, topAccent: 0,
-  bottomStyle: 0, bottom: 0, shoeStyle: 0, shoes: 0,
-} satisfies Record<keyof Appearance, 0>) as (keyof Appearance)[];
+/**
+ * Every key the figure is built from: today's flat look and the extra render keys. A key missing
+ * from an agent's look (a plain `Appearance`) counts as its "off" value, so it keys as before.
+ */
+const LOOK_KEYS: readonly RenderKey[] = RENDER_KEYS;
+
+/** A string that changes whenever any render key of the look changes. */
+export function lookKeyOf(look: Appearance): string {
+  const full = look as Partial<RenderLook>;
+  return LOOK_KEYS.map((key) => {
+    const value = full[key] ?? DEFAULT_RENDER[key];
+    return typeof value === "number" ? value.toFixed(3) : value;
+  }).join("|");
+}
 
 /** The lips meet at rest; the figure holds the jaw shut for anything at or below this. */
 export const REST_JAW = -0.1;
@@ -154,7 +162,7 @@ export function bindCharacter(agent: Agent): Rig {
     figure: null,
     pending: null,
     nodes,
-    lookKey: appearanceKey(agent.appearance, LOOK_KEYS),
+    lookKey: lookKeyOf(agent.appearance),
     phase: agent.name.length,
     manner: agent.role === "player" ? 0 : agent.name.length % 4,
     look: { x: 0, y: 0 },
@@ -173,14 +181,33 @@ export function bindCharacter(agent: Agent): Rig {
   return rig;
 }
 
+/** Take a rig out of the scene for good: its pending build, figure and name tag are released. */
+export function unbindCharacter(rig: Rig): void {
+  const at = building.indexOf(rig);
+  if (at >= 0) building.splice(at, 1);
+  rig.pending = null;
+  rig.wrapper.parent?.remove(rig.wrapper);
+  if (rig.figure) {
+    rig.wrapper.remove(rig.figure.group);
+    rig.figure.dispose();
+    rig.figure = null;
+  }
+  const tag = rig.wrapper.getObjectByName("tag");
+  if (tag instanceof THREE.Sprite) {
+    tag.material.map?.dispose();
+    tag.material.dispose();
+  }
+}
+
 /** Sculpt the figure again if the look has changed since it was built. */
 export function applyLook(rig: Rig, agent: Agent): void {
-  const key = appearanceKey(agent.appearance, LOOK_KEYS);
+  const key = lookKeyOf(agent.appearance);
   if (key === rig.lookKey) return;
   rig.lookKey = key;
-  // A change of clothes' colour only is repainted in place; anything else is built again
-  // (stages the last build shares with this one are kept, see figureSteps).
-  if (!rig.pending && rig.figure?.recolor(agent.appearance)) return;
+  // A change of clothes' colour only is repainted in place, and a change of jewellery or
+  // piercings only puts those on again; anything else is built again (stages the last build
+  // shares with this one are kept, see figureSteps).
+  if (!rig.pending && rig.figure && (rig.figure.recolor(agent.appearance) || rig.figure.dress(agent.appearance))) return;
   queueBuild(rig, { ...agent.appearance });
 }
 

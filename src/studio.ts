@@ -1,12 +1,16 @@
 /**
  * Figure studio: a plain backdrop for looking at people up close.
  * Open /studio.html. Query: ?shot=body|face|side|back, ?who=0..n, ?pose=rest|stand.
+ * ?render={"earL":"hoop","upperArmFat":1} lays a flat render look (any RenderLook keys, JSON) over
+ * each chosen look; ?set=key:value does the same one key at a time.
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
 import { REST_JAW, SLEEP_LIE, poseFigure, seatFigure, swingFigure, walkRate, type Pose } from "./view/character";
-import { buildFigure, lastBuild } from "./view/figure/build";
+import { buildFigure, lastBuild, type LookInput } from "./view/figure/build";
+import { previewShape } from "./view/figure/preview";
+import { FIGURE_REGIONS, regionOfVertex } from "./view/figure/regions";
 import { FACE_ROLL } from "./view/figure/facepaint";
 import { AIRBRUSH, FACE_SMOOTH, HOUSE_FACE, MOVE_UNITS, loadHumanAsset, type HumanMove } from "./view/figure/human";
 import { HOUSE_STYLE } from "./view/figure/person";
@@ -77,9 +81,17 @@ const looks: Appearance[] = [
 const who = query.get("who");
 const from = Number(query.get("from") ?? 0);
 const vary = query.get("vary");
-const chosen = vary
+const chosen: LookInput[] = (vary
   ? [0, 1, 2].map(() => ({ ...looks[Number(who ?? 0) % looks.length] }))
-  : who === null ? looks.slice(from, from + 4) : [looks[Number(who) % looks.length]];
+  : who === null ? looks.slice(from, from + 4) : [looks[Number(who) % looks.length]]).map((look) => ({ ...look }));
+if (query.has("render")) {
+  try {
+    const render = JSON.parse(query.get("render")!) as Partial<LookInput>;
+    for (const look of chosen) Object.assign(look, render);
+  } catch (error) {
+    console.error(`?render is not JSON: ${String(error)}`);
+  }
+}
 if (hairPick) for (const look of chosen) look.hair = hairPick as Appearance["hair"];
 // ?set=weight:1,frame:masculine overrides appearance keys; ?vary=weight:0:1 spreads one slider across the row.
 for (const pair of (query.get("set") ?? "").split(",").filter(Boolean)) {
@@ -184,6 +196,22 @@ chosen.forEach((look, i) => {
       void skinned;
     }
   });
+  // ?regions paints the skin by sculpt region (regions.ts), one colour each.
+  if (query.has("regions")) {
+    const body = figure.group.getObjectByName("body") as THREE.SkinnedMesh;
+    const count = body.geometry.getAttribute("position").count;
+    const colors = new Float32Array(count * 3);
+    const tint = new THREE.Color();
+    for (let r = 0; r < count; r++) {
+      const at = FIGURE_REGIONS.indexOf(regionOfVertex(figure, r) ?? "neck");
+      tint.setHSL((at * 0.381) % 1, 0.65, 0.55);
+      colors.set([tint.r, tint.g, tint.b], r * 3);
+    }
+    body.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    body.material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  }
+  // ?preview={"upperArmFat":1} shows the body-only drag preview of a shape change (preview.ts).
+  if (query.has("preview")) previewShape(figure, { ...look, ...(JSON.parse(query.get("preview")!) as Partial<LookInput>) });
   figure.group.position.x = (i - (chosen.length - 1) / 2) * 0.85;
   scene.add(figure.group);
   ((window as unknown as { __figures: unknown[] }).__figures ??= []).push(figure);
@@ -192,7 +220,7 @@ console.log(`built ${chosen.length} in ${(performance.now() - t0).toFixed(0)} ms
 // ?retime times rebuilds of the first person after the kinds of change the look editor makes.
 if (query.has("retime")) {
   const base = chosen[0];
-  const changes: [string, Partial<Appearance>][] = [
+  const changes: [string, Partial<LookInput>][] = [
     ["same look", {}],
     ["hair", { hair: base.hair === "bob" ? "long" : "bob" }],
     ["hair colour", { hairColor: "#3a2a20" }],

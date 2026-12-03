@@ -551,7 +551,49 @@ const SCALP_GLSL = `
     scalpGlow = scalpTone * scalpCov * 0.22 * uScalp.x;
     hearthBump = mix(hearthBump, (scalpHairs - 0.5) * 0.12 * scalpNear + (stubDots - 0.5) * 0.1 * stubNear * stubble, scalpCov);`;
 
-type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp; headSpace?: boolean; grain?: boolean };
+/**
+ * Facial hair painted on the skin: per vertex, how fully a style covers it (the attribute
+ * beardCover, worked out in facepaint.ts from the head's plan); here, the hair drawn there.
+ */
+export type Beard = {
+  color: THREE.Color;
+  /** 1 for a grown beard; less for stubble, a stipple of hair ends with skin between them. */
+  cover: number;
+};
+
+// Facial hair: short hairs that lie down and forward, thinning at the edge of their region into
+// single hairs; stubble is the cut ends of hairs, a fine even stipple with skin between.
+const BEARD_GLSL = `
+    float beardD = vBeard;
+    if (beardD > 0.001) {
+      vec3 beardAt = vRest * vec3(1300.0, 420.0, 1300.0);
+      float beardHairs = hearthNoise(beardAt) * 0.6 + hearthNoise(beardAt * 2.3 + 11.0) * 0.4;
+      float beardNear = hearthNear(vRest.x * 1300.0 + vRest.z * 1300.0);
+      float beardDots = hearthNoise(vRest * 2100.0) * 0.6 + hearthNoise(vRest * 4200.0 + 5.0) * 0.4;
+      float dotNear = hearthNear(vRest.x * 2100.0 + vRest.y * 2100.0 + vRest.z * 2100.0);
+      // The edge breaks up into single hairs rather than stopping in a line.
+      float beardEdge = beardD + (mix(0.5, beardHairs, beardNear) - 0.5) * 0.7;
+      float stubbly = 1.0 - step(0.985, uBeard.y);
+      beardCov = smoothstep(0.25, 0.75, beardEdge) * mix(1.0, 0.92, stubbly);
+      vec3 beardTone = uBeardColor * (0.82 + 0.32 * mix(0.5, beardHairs, beardNear));
+      float beardDot = mix(0.5, smoothstep(0.3, 0.7, beardDots), dotNear);
+      // Stubble: the skin shows between the hair ends, so it is a darkening of the skin toward the
+      // hair's colour, one even tone from across a room.
+      vec3 stubTone = mix(diffuseColor.rgb, beardTone * 0.85, uBeard.y) * (0.78 + 0.3 * beardDot);
+      beardTone = mix(beardTone, stubTone, stubbly);
+      diffuseColor.rgb = mix(diffuseColor.rgb, beardTone, beardCov);
+      beardCov *= mix(1.0, uBeard.y, stubbly);
+      hearthBump = mix(hearthBump, (beardHairs - 0.5) * 0.14 * beardNear + (beardDots - 0.5) * 0.1 * dotNear * stubbly, beardCov);
+    }`;
+
+// Makeup in colours of its own (facepaint.ts, FacePainting.over), laid over the skin with its alpha,
+// placed as the face's painting is, but worn on the lid itself (the attribute overMask): eyeshadow
+// and liner stay on the lid as it rolls up open and comes down in a blink.
+const OVER_GLSL = `
+    vec4 overPaint = texture2D(uOver, vFaceUv);
+    diffuseColor.rgb = mix(diffuseColor.rgb, overPaint.rgb, overPaint.a * vOverMask);`;
+
+type Options = { weave?: Weave; detail?: ClothDetail; sway?: Sway; skin?: boolean; freckles?: number; face?: THREE.Texture | null; locks?: boolean; long?: boolean; scalp?: Scalp; headSpace?: boolean; grain?: boolean; beard?: Beard; over?: THREE.Texture | null };
 
 /** Add position-based drawing and sway to a standard surface. */
 function decorate<T extends THREE.Material>(material: T, options: Options): T {
@@ -581,6 +623,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uPrintColor: { value: print?.color ?? new THREE.Color("#ffffff") },
     uFreckles: { value: options.freckles ?? 0 },
     uFace: { value: options.face ?? null },
+    uOver: { value: options.over ?? null },
     uLidBlink: { value: 0 },
     uSway: { value: sway?.offsets ?? [new THREE.Vector3()] },
     uSwayFrom: { value: sway?.from ?? 0 },
@@ -590,17 +633,23 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uHairShine: { value: new THREE.Vector4(48, 8, 0.22, 0.08) },
     uScalp: { value: new THREE.Vector4(options.scalp ? (options.scalp.glow ?? 1) : 0, options.scalp?.cover ?? 0, options.scalp?.soft ?? 0.004, options.scalp?.reach ?? 0.002) },
     uScalpColor: { value: options.scalp?.color ?? new THREE.Color() },
+    uBeard: { value: new THREE.Vector2(options.beard ? 1 : 0, options.beard?.cover ?? 0) },
+    uBeardColor: { value: options.beard?.color ?? new THREE.Color() },
   };
+  const beard = Boolean(options.beard);
+  const overPaint = Boolean(options.face && options.over);
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;${options.headSpace ? "\nattribute vec3 headRest;\nattribute float mouthShut;\nvarying float vShut;" : ""}\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nattribute float lidBlink;\nattribute vec4 lidUv;\nattribute float lidMix;\nuniform float uLidBlink;\nvarying vec4 vLidUv;\nvarying float vLidMix;\nvarying float vLidOn;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nattribute float hairEdge;\nvarying float vEdge;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
+    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;${options.headSpace ? "\nattribute vec3 headRest;\nattribute float mouthShut;\nvarying float vShut;" : ""}\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nattribute float lidBlink;\nattribute vec4 lidUv;\nattribute float lidMix;\nuniform float uLidBlink;\nvarying vec4 vLidUv;\nvarying float vLidMix;\nvarying float vLidOn;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${beard ? "\nattribute float beardCover;\nvarying float vBeard;" : ""}${overPaint ? "\nattribute float overMask;\nvarying float vOverMask;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nattribute float hairEdge;\nvarying float vEdge;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
     vertex = vertex.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vRest = ${options.headSpace ? "headRest;\n      vShut = mouthShut" : "position"};
       ${options.face ? "vFaceUv = faceUv;\n      vLidUv = lidUv;\n      vLidMix = lidMix;\n      vLidOn = uLidBlink * lidBlink;\n      vFaceMask = mix(faceMask, 0.8, vLidOn);" : ""}
       ${options.scalp ? "vScalp = scalpLine;" : ""}
+      ${beard ? "vBeard = beardCover;" : ""}
+      ${overPaint ? "vOverMask = overMask;" : ""}
       ${locks ? "vStrand = hairStrand;\n      vEdge = hairEdge;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.8 + 0.2 * hairLock.y;" : ""}
       ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
     );
@@ -625,11 +674,14 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       ${options.face ? "uniform sampler2D uFace;\n      varying vec2 vFaceUv;\n      varying float vFaceMask;\n      varying vec4 vLidUv;\n      varying float vLidMix;\n      varying float vLidOn;" : ""}
       ${options.headSpace ? "varying float vShut;" : ""}
       ${options.scalp ? "varying float vScalp;\n      uniform vec4 uScalp;\n      uniform vec3 uScalpColor;" : ""}
+      ${overPaint ? "uniform sampler2D uOver;\n      varying float vOverMask;" : ""}
+      ${beard ? "varying float vBeard;\n      uniform vec2 uBeard;\n      uniform vec3 uBeardColor;" : ""}
       ${locks ? "varying float vEdge;\n      varying vec4 vStrand;\n      varying vec4 vLock;\n      varying vec3 vHairT;\n      varying float vLockShade;\n      uniform vec2 uHairShift;\n      uniform vec4 uHairShine;\n      uniform float uHairLong;" : ""}
       float hearthBump = 0.0;
       float paintTone = 1.0;
       float hairGlint = 0.0;
       float scalpCov = 0.0;
+      float beardCov = 0.0;
       vec3 scalpGlow = vec3(0.0);
       ${NOISE}`,
     );
@@ -646,7 +698,11 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       }
       {${grain ? GRAIN_GLSL : ""}
       }
+      {${beard ? BEARD_GLSL : ""}
+      }
       {${options.face ? "// The painted face multiplies the skin: mid grey leaves it alone.\n        vec3 paint = texture2D(uFace, vFaceUv).rgb * 2.0;\n        // A closed lid takes the painting of the skin round the closed eye (lidUv in build.ts).\n        if (vLidOn > 0.001) paint = mix(paint, mix(texture2D(uFace, vLidUv.xy).rgb, texture2D(uFace, vLidUv.zw).rgb, vLidMix) * 2.0, vLidOn);\n        diffuseColor.rgb *= mix(vec3(1.0), paint, vFaceMask);\n        paintTone = clamp(dot(mix(vec3(1.0), paint, vFaceMask), vec3(0.3, 0.45, 0.25)), 0.0, 1.0);" : ""}
+      }
+      {${overPaint ? OVER_GLSL : ""}
       }
       {${options.headSpace ? "// Inside the mouth the skin goes dark, without its sheen or gloss.\n        diffuseColor.rgb *= 1.0 - 0.86 * vShut;\n        paintTone *= 1.0 - vShut;" : ""}
       }
@@ -654,7 +710,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       }`,
     );
     // Light scatters under skin and comes back out warm, so its shadows are never grey.
-    if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007) * (1.0 - scalpCov) + scalpGlow;");
+    if (skin) fragment = fragment.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.055, 0.014, 0.007) * (1.0 - max(scalpCov, beardCov)) + scalpGlow + diffuseColor.rgb * 0.22 * beardCov;");
     // Where the face is painted dark (lash line, brows, the line between the lips) the skin's
     // sheen and gloss go with it, or dark paint reads as a pale brown film.
     if (options.face || options.headSpace)
@@ -668,6 +724,12 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
         "#include <lights_physical_fragment>",
         "#include <lights_physical_fragment>\n      material.roughness = mix(material.roughness, 0.85, scalpCov);\n      #ifdef USE_SHEEN\n      material.sheenColor *= 1.0 - scalpCov;\n      #endif\n      #ifdef USE_CLEARCOAT\n      material.clearcoat *= 1.0 - scalpCov;\n      #endif",
       );
+    // Facial hair is matte, like the scalp's.
+    if (beard)
+      fragment = fragment.replace(
+        "#include <lights_physical_fragment>",
+        "#include <lights_physical_fragment>\n      material.roughness = mix(material.roughness, 0.85, beardCov);\n      #ifdef USE_SHEEN\n      material.sheenColor *= 1.0 - beardCov;\n      #endif\n      material.specularColor *= 1.0 - 0.7 * beardCov;",
+      );
     // Tip the normal by the slope of the drawn pattern, so threads and pores catch light.
     fragment = fragment.replace(
       "#include <normal_fragment_maps>",
@@ -680,7 +742,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
   };
   // A blink fades the painted lid off the lid it closes (see the lidBlink attribute in build.ts).
   if (options.face) material.userData.lidBlink = uniforms.uLidBlink;
-  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}${options.headSpace ? "r" : ""}${grain ? "g" : ""}`;
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}${options.headSpace ? "r" : ""}${grain ? "g" : ""}${beard ? "b" : ""}${overPaint ? "o" : ""}`;
   return material;
 }
 
@@ -716,7 +778,7 @@ export function skinTone(hex: string): THREE.Color {
   return c;
 }
 
-export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp, headSpace = false, hex?: string): THREE.MeshPhysicalMaterial {
+export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, scalp?: Scalp, headSpace = false, hex?: string, beard?: Beard, over: THREE.Texture | null = null): THREE.MeshPhysicalMaterial {
   // On the deepest tones a broader, brighter sheen carries the form: with fair skin's matte finish
   // the deepest face read as a flat brown mask.
   const deep = hex ? Math.min(1, Math.max(0, (0.4 - new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }).l) / 0.2)) : 0;
@@ -732,7 +794,7 @@ export function skinMaterial(freckles = 0, face: THREE.Texture | null = null, sc
       sheenRoughness: 0.5,
       sheenColor: new THREE.Color("#c0563c"),
     }),
-    { skin: true, freckles, face, scalp, headSpace },
+    { skin: true, freckles, face, scalp, headSpace, beard, over },
   );
 }
 

@@ -77,8 +77,36 @@ export function purseMarks(world: World): number {
 
 /** Label from the relationship graph, for the existing bonds list. */
 export function bondTitle(world: World, fromId: string, toId: string): string {
-  const label = influenceOn(world.bondCity, fromId, toId).label;
+  let label: string;
+  try {
+    label = influenceOn(world.bondCity, fromId, toId).label;
+  } catch {
+    // Someone the graph does not know yet: a neutral label rather than a stopped frame.
+    return "Acquaintance";
+  }
   return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function bondTraits(agent: Agent) {
+  return {
+    sociability: agent.traits.sociability * 2 - 1,
+    diligence: agent.traits.diligence * 2 - 1,
+    nightOwl: agent.traits.nightOwl ? 0.6 : -0.4,
+  };
+}
+
+/** Put a new resident into the relationship graph, at home. A person already there is left alone. */
+export function addBondPerson(world: World, agent: Agent): void {
+  if (!world.bondCity) return;
+  if (world.bondCity.people.some((p) => p.id === agent.id)) return;
+  let city = addPerson(world.bondCity, { id: agent.id, householdId: HOUSEHOLD_ID, traits: bondTraits(agent) });
+  city = arrive(city, agent.id, "ash-house", clockSeconds(world));
+  world.bondCity = city;
+}
+
+/** Every agent of the world is in the relationship graph (repairs saves made before residents were added to it). */
+export function ensureBondPeople(world: World): void {
+  for (const agent of world.agents) addBondPerson(world, agent);
 }
 
 /** Record a conversation where the two people already are. */
@@ -86,6 +114,8 @@ export function noteMeeting(world: World, actorId: string, targetId: string): vo
   const actor = world.agents.find((agent) => agent.id === actorId);
   const target = world.agents.find((agent) => agent.id === targetId);
   if (!actor || !target) return;
+  addBondPerson(world, actor);
+  addBondPerson(world, target);
   const placeId = meetingPlace(actor, target);
   const simSeconds = clockSeconds(world);
   let city = arrive(world.bondCity, actorId, placeId, simSeconds);
@@ -230,15 +260,7 @@ function createNeighborhoodBonds(world: World): CityRelationships {
   city = addPlace(city, { id: STREET_PLACE, name: "Cinder Lane", kind: "park" });
   city = addPlace(city, { id: "cinder-green", name: "Cinder Green", kind: "park" });
   for (const agent of world.agents) {
-    city = addPerson(city, {
-      id: agent.id,
-      householdId: HOUSEHOLD_ID,
-      traits: {
-        sociability: agent.traits.sociability * 2 - 1,
-        diligence: agent.traits.diligence * 2 - 1,
-        nightOwl: agent.traits.nightOwl ? 0.6 : -0.4,
-      },
-    });
+    city = addPerson(city, { id: agent.id, householdId: HOUSEHOLD_ID, traits: bondTraits(agent) });
     city = arrive(city, agent.id, "ash-house", 0);
   }
   const meet = (actorId: string, targetId: string, kind: InteractionKind, simSeconds: number) => {

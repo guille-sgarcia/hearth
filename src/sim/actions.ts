@@ -7,6 +7,7 @@ import type { Agent, Followup, World } from "./types";
 import { shiftAffinity, willAcceptTalk } from "./relationships";
 import type { Intent } from "./decisions";
 import { accrueShift, beginShift } from "./shift";
+import { changeInto, redress } from "./dress";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
 const WALK_SPEED = 1.65;
@@ -23,8 +24,11 @@ export function releaseObject(world: World, agent: Agent): void {
 }
 
 export function cancelAction(world: World, agent: Agent): void {
+  const was = agent.action;
   releaseObject(world, agent);
   agent.action = null;
+  if (was?.type === "use" && was.verb === "sleep") changeInto(world, agent, "everyday", "wake");
+  else if (was?.type === "shift") redress(world, agent);
 }
 
 function go(agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null): void {
@@ -109,6 +113,7 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
   const remaining = next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10;
   agent.action = { type: "use", objectId: object.id, verb: next.verb, remaining };
   agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
+  redress(world, agent);
 }
 
 function slide(agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
@@ -138,6 +143,7 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   releaseObject(world, agent);
   if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
   if (verb === "sleep") remember(world, agent, "Slept");
+  if (verb === "sleep") changeInto(world, agent, "everyday", "wake");
   if (verb === "work") remember(world, agent, "Worked at the desk");
   if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
   agent.action = null;
@@ -255,7 +261,7 @@ export function startPlayerUse(world: World): void {
   if (!best) return;
   cancelAction(world, player);
   if (best.kind === "shift") {
-    beginShift(player, best.id);
+    beginShift(player, best.id, world);
     return;
   }
   if (best.kind === "agent") {

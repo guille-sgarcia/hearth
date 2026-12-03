@@ -2,8 +2,10 @@ import type { HouseholdModel } from "../building/model.ts";
 import type { EconomyState } from "../economy/types.ts";
 import type { CityRelationships } from "../../relationships/src/types.ts";
 import type { Appearance } from "./appearance";
+import type { LookV2, Occasion, Wearing } from "./look/types";
 
-export const SCHEMA_VERSION = 1 as const;
+/** 2: agents carry `look` and `wearing` (Appearance v2); `appearance` is derived and not saved. */
+export const SCHEMA_VERSION = 2 as const;
 
 export type NeedId = "hunger" | "energy" | "social" | "purpose";
 
@@ -64,8 +66,23 @@ export type Agent = {
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
   thinkAt: number;
+  /** What the person looks like and owns to wear. Saved; the truth. */
+  look: LookV2;
+  /** What the person has on now. Saved. */
+  wearing: Wearing;
+  /** Last outfit id worn per occasion, so a random rotation avoids repeats. Saved. */
+  lastWorn?: Partial<Record<Occasion, string>>;
+  /** Absolute sim-minute until which context will not redress (a player's choice). Saved. */
+  dressLock?: number;
+  /**
+   * Derived: wornLook(look, wearing). Not saved. Holds a full RenderLook object; written only by
+   * src/sim/look/apply.ts (setLook, setWearing).
+   */
   appearance: Appearance;
 };
+
+/** An agent as stored in a save: the derived appearance is left out. */
+export type SavedAgent = Omit<Agent, "appearance">;
 
 export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard";
 
@@ -136,5 +153,5 @@ export type World = {
 export type SaveEnvelope = {
   schemaVersion: typeof SCHEMA_VERSION;
   savedAt: string;
-  world: Omit<World, "control">;
+  world: Omit<World, "control" | "agents"> & { agents: SavedAgent[] };
 };

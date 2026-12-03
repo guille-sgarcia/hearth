@@ -1,10 +1,12 @@
 import * as THREE from "three";
-import { BODY_SLIDERS, FACE_SLIDERS, MAKEUP_SLIDERS, type Appearance } from "../../sim/appearance";
+import type { Appearance } from "../../sim/appearance";
+import { DEFAULT_RENDER, RENDER_KEYS, type RenderExtras, type RenderKey, type RenderLook } from "../../sim/look/render";
+import { KEY_STAGE, keysAt, type KeyStage } from "../../sim/look/stages";
 import { BONE, HIP_REST_DROP, type BodyPlan } from "./body";
 import { buildField, dropCrumbs, mapField, meshField, occlusion, sample, type Field, type Surface } from "./field";
-import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, skinTone, type ClothDetail, type Scalp, type Sway, type Weave } from "./materials";
+import { clothMaterial, hairMaterial, skinMaterial, skinTone, type ClothDetail, type Scalp, type Sway, type Weave } from "./materials";
 import { Swing, makeChain } from "./swing";
-import { faceUv, paintFace, paintIris, paintLashes, paintTeeth } from "./facepaint";
+import { beardCover, beardOf, faceUv, paintFace, paintIris, paintLashes, paintTeeth } from "./facepaint";
 import { buildFoot, type FootPiece } from "./foot";
 import { HAIR_CELL, combDepth, hairline, planHair, strandRidge } from "./hair";
 import { meshLocks, planLocks, type Obstacle } from "./locks";
@@ -13,6 +15,7 @@ import { HUMAN_MOVES, handMorph, humanBones, humanGeometry, jointOf, moveDeltas,
 import { bodyField, bodyFieldInput, footMesh, shapePerson, skinWeigher, smoothField, worldScale, type Person } from "./person";
 import type { FieldJob } from "./fieldworker";
 import { fitHeadSpace, headField, planHeadFor, type HeadPlan, type HeadSpace } from "./headplan";
+import { buildWear, type WearContext } from "./wear";
 
 /** The face's moves, in the order `express` takes them. */
 export const FACE_MOVES = ["jaw", "smile", "frown", "browUp", "browDown", "pucker"] as const;
@@ -38,7 +41,13 @@ export type Figure = {
    * Take a new look by repainting the clothes and shoes in place, when only their colours
    * changed. Returns false (and changes nothing) when the look needs a rebuild.
    */
-  recolor: (look: Appearance) => boolean;
+  recolor: (look: LookInput) => boolean;
+  /**
+   * Take a new look by putting on other jewellery or piercings (or the same in another metal),
+   * when only those changed: they alone are made again. Returns false (and changes nothing) when
+   * the look needs more than that.
+   */
+  dress: (look: LookInput) => boolean;
   dispose: () => void;
 };
 
@@ -692,7 +701,9 @@ function paintGeometry(geometry: THREE.BufferGeometry, color: (x: number, y: num
 }
 
 /** Look keys a figure can take by repainting its cloth, without being built again. */
-const CLOTH_COLOURS = ["top", "topAccent", "bottom", "shoes"] as const;
+export const CLOTH_COLOURS: ReadonlySet<string> = keysAt("colour");
+/** Look keys a figure can take by making its jewellery and piercings again (Figure.dress). */
+export const JEWEL: ReadonlySet<string> = keysAt("jewel");
 
 type Disposable = { dispose: () => void };
 
@@ -1128,7 +1139,16 @@ export const lastBuild: Record<string, number> = {};
  * Each kind keeps its last few, oldest dropped first. What is kept is only read afterwards.
  */
 const memos = new Map<string, Map<string, unknown>>();
+let cacheScale = 1;
+/**
+ * Keep `k` times as many of each build stage (at least 1): the person creator raises it while it
+ * is open, so stepping back and forth between looks rebuilds less; `forgetBuilds` frees them.
+ */
+export function setBuildCacheScale(k: number): void {
+  cacheScale = Math.max(1, Math.round(k));
+}
 function remember<T>(kind: string, size: number, key: string, make: () => T): T {
+  size *= cacheScale;
   let memo = memos.get(kind);
   if (!memo) memos.set(kind, (memo = new Map()));
   if (memo.has(key)) {
@@ -1188,16 +1208,29 @@ function bakeAway(person: Person, cell: number): Bake | null {
   return bake;
 }
 
-/** Look keys that never change the body's shape (colours, paint, hair, clothes, jewellery; height only scales the figure in the world). */
-const NOT_SHAPE = new Set<string>([
-  "blush", "lipTint", "liner", "freckles", "print", "belt", "necklace", "earrings", "skin", "eye", "lipColor",
-  "hair", "hairColor", "topStyle", "top", "topAccent", "bottomStyle", "bottom", "shoeStyle", "shoes", "height",
-]);
-/** Look keys the clothes are cut by (their colours are repainted, not cut). */
-const CUT = ["topStyle", "bottomStyle", "shoeStyle", "print", "belt"] as const;
-function shapeKey(look: Appearance, lift: number): string {
+/**
+ * What the figure is built from: today's flat look, with any of the extra render keys (a key left
+ * out takes its "off" value, so a plain `Appearance` builds exactly as before).
+ */
+export type LookInput = Appearance & Partial<RenderExtras>;
+/** The full flat look for an input: every render key present. */
+export function renderLookOf(look: LookInput): RenderLook {
+  return { ...DEFAULT_RENDER, ...look };
+}
+const notAt = (...stages: KeyStage[]): Set<string> => {
+  const skip = new Set(stages);
+  return new Set(RENDER_KEYS.filter((key) => !skip.has(KEY_STAGE[key])));
+};
+/**
+ * Look keys that never change the body's shape: every key whose stage is not a morph (colours,
+ * paint, hair, clothes, jewellery), and height, which only scales the figure in the world.
+ */
+export const NOT_SHAPE: ReadonlySet<string> = new Set([...notAt("shape", "head"), "height"]);
+/** Look keys the clothes are cut by (their colours are repainted, not cut): the cut and the shoes. */
+export const CUT: readonly RenderKey[] = [...keysAt("cut", "feet")];
+function shapeKey(look: RenderLook, lift: number): string {
   const parts: string[] = [String(lift)];
-  for (const key of Object.keys(look).sort()) if (!NOT_SHAPE.has(key)) parts.push(`${key}=${String(look[key as keyof Appearance])}`);
+  for (const key of Object.keys(look).sort()) if (!NOT_SHAPE.has(key)) parts.push(`${key}=${String(look[key as RenderKey])}`);
   return parts.join("|");
 }
 /**
@@ -1238,12 +1271,15 @@ function skullFor(person: Person, space: HeadSpace): Field {
 }
 
 /**
+ * Keys outside the hair's own stage that its form still reads by name: the frame, the skin (the
+ * scalp's colour), the top (the hair rests on its collar) and, as before, the earrings.
+ */
+const HAIR_READS: ReadonlySet<string> = new Set(["frame", "skin", "topStyle", "earrings", "topSleeve", "topNeck", "topLength", "topFit"]);
+/**
  * Look keys the hair's form never depends on by name: the body and face sliders (their shapes are
  * measured instead, see `hairKey`), paint, colours and clothes other than the top.
  */
-const NOT_HAIR = new Set<string>([
-  ...BODY_SLIDERS, ...MAKEUP_SLIDERS, ...FACE_SLIDERS, "eye", "lipColor", "top", "topAccent", "print", "belt", "necklace", "bottomStyle", "bottom", "shoeStyle", "shoes",
-]);
+export const NOT_HAIR: ReadonlySet<string> = new Set([...notAt("hair")].filter((key) => !HAIR_READS.has(key)));
 /**
  * What the hair's form depends on: the look's own hair, head and top keys, and the shape of the
  * body from the chest up, taken from the head's joint (to a quarter millimetre). So longer legs,
@@ -1309,7 +1345,8 @@ function hairPartsOf(person: Person): Uint8Array {
   hairParts.set(asset, parts);
   return parts;
 }
-export function hairKey(look: Appearance, person: Person, space: HeadSpace = fitHeadSpace(person)): string {
+export function hairKey(input: LookInput, person: Person, space: HeadSpace = fitHeadSpace(person)): string {
+  const look = renderLookOf(input);
   const P = person.human.positions;
   const head = jointOf(person.human, "head");
   const n = P.length / 3;
@@ -1324,7 +1361,7 @@ export function hairKey(look: Appearance, person: Person, space: HeadSpace = fit
     for (let a = 0; a < 3; a++) target[v * 3 + a] = P[v * 3 + a] - head[a];
   }
   const parts: string[] = [`${shapeId(crania, cranium, 2.5e-4)}.${shapeId(napes, nape, 1.5e-3)}.${shoulder ? shapeId(shoulders, shoulder, 8e-3) : "-"}`];
-  for (const key of Object.keys(look).sort()) if (!NOT_HAIR.has(key)) parts.push(`${key}=${String(look[key as keyof Appearance])}`);
+  for (const key of Object.keys(look).sort()) if (!NOT_HAIR.has(key)) parts.push(`${key}=${String(look[key as RenderKey])}`);
   return parts.join("|");
 }
 
@@ -1436,7 +1473,7 @@ export function forgetBuilds(): void {
   footShapes.kept.length = 0;
 }
 
-export function buildFigure(look: Appearance): Figure {
+export function buildFigure(look: LookInput): Figure {
   const steps = figureSteps(look, false);
   for (;;) {
     const step = steps.next();
@@ -1451,10 +1488,11 @@ export function buildFigure(look: Appearance): Figure {
  * baked off the main thread while the head space and the shoes are worked out; until it is back
  * each `next()` yields "wait" at once.
  */
-export function* figureSteps(look: Appearance, away = true): Generator<string, Figure, void> {
+export function* figureSteps(input: LookInput, away = true): Generator<string, Figure, void> {
   const started = performance.now();
+  const look = renderLookOf(input);
   // The look this figure shows now (a recolour moves it on).
-  const built: Appearance = { ...look };
+  const built: RenderLook = { ...look };
   let lap = started;
   // (Time between steps, spent elsewhere, is not counted.)
   const stages: Record<string, number> = {};
@@ -1671,6 +1709,7 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   const headRest = new Float32Array(n * 3);
   const paintUv = new Float32Array(n * 2);
   const paintMask = new Float32Array(n);
+  const overMask = new Float32Array(n);
   const lidBlink = new Float32Array(n);
   const lidUv = new Float32Array(n * 4);
   const lidMix = new Float32Array(n);
@@ -1678,6 +1717,9 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   // How far a blink moves each welded vertex (the lid), for the face painting.
   const lidMove = moveDeltas("blink", asset, human.weights);
   const scalpLine = new Float32Array(n).fill(-0.03);
+  // Facial hair painted on the skin (facepaint.ts beardCover; materials.ts).
+  const beardStyle = look.facialHair;
+  const beardAt = beardStyle !== "none" ? new Float32Array(n) : null;
   const line = hair.scalp ? hairline(look.hair, headPlan.feminine) : null;
   const tint = new THREE.Color();
   // (A masculine mouth wears no lip colour: its inner lip is the skin's own deeper rose.)
@@ -1696,6 +1738,7 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     const [hx, hy, hz] = space.toHead(x, y, z);
     headRest.set([hx, hy, hz], r * 3);
     const region = regionOf(r);
+    if (beardAt && (person.major[v] === BONE.head || person.major[v] === BONE.neck) && region !== "mouth") beardAt[r] = beardCover(beardStyle, headPlan, hx, hy, hz) * (1 - person.ear[v]);
     const onHead = person.major[v] === BONE.head || region === "head";
     // Normal in head space.
     let nx = N[v * 3] * s[0], ny = N[v * 3 + 1] * s[1], nz = N[v * 3 + 2] * s[2];
@@ -1803,9 +1846,11 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
       }
       // The lips' line carries the paint of the mouth, but not the lips' inner faces behind it.
       if (px < headPlan.mouth.half * 1.1 && Math.abs(hy - headPlan.mouth.y) < 0.004 && hz > headPlan.mouth.z - 0.004) turned = Math.max(turned, 0.6);
-      let mask = Math.min(1, Math.max(0, (hz - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned) * (1 - lidFade);
+      let mask = Math.min(1, Math.max(0, (hz - 0.014) / 0.02)) * turned * turned * (3 - 2 * turned);
       mask *= Math.min(1, Math.max(0, (hy - headPlan.chinY + 0.004) / 0.01));
-      paintMask[r] = mask;
+      paintMask[r] = mask * (1 - lidFade);
+      // Makeup is worn on the lid itself, so its painting stays on the lid as it rolls and blinks.
+      overMask[r] = mask;
     }
     // Hair painted on the scalp, never on the ears.
     if (line && (onHead || person.major[v] === BONE.neck) && hy > -0.06) {
@@ -1822,18 +1867,30 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   geometry.setAttribute("lidMix", new THREE.BufferAttribute(lidMix, 1));
   geometry.setAttribute("mouthShut", new THREE.BufferAttribute(mouthShut, 1));
   if (hair.scalp) geometry.setAttribute("scalpLine", new THREE.BufferAttribute(scalpLine, 1));
+  if (beardAt) geometry.setAttribute("beardCover", new THREE.BufferAttribute(beardAt, 1));
   const painted = paintFace(look, headPlan, lidEdgeOf(person, space, headPlan), lidEdgeOf(person, space, headPlan, true));
   let faceMap: THREE.CanvasTexture | null = null;
+  let overMap: THREE.CanvasTexture | null = null;
   if (painted) {
-    faceMap = new THREE.CanvasTexture(painted);
+    faceMap = new THREE.CanvasTexture(painted.base);
     faceMap.colorSpace = THREE.NoColorSpace;
     faceMap.anisotropy = 8;
     owned.push(faceMap);
+    if (painted.over) {
+      // (Makeup in its own colours, laid over the skin: an sRGB painting with alpha.)
+      overMap = new THREE.CanvasTexture(painted.over);
+      overMap.colorSpace = THREE.SRGBColorSpace;
+      overMap.anisotropy = 8;
+      owned.push(overMap);
+      geometry.setAttribute("overMask", new THREE.BufferAttribute(overMask, 1));
+    }
   }
-  const material = skinMaterial(look.freckles, faceMap, hair.scalp, true, look.skin);
+  const material = skinMaterial(look.freckles, faceMap, hair.scalp, true, look.skin, beardAt ? beardOf(look) : undefined, overMap);
   owned.push(material);
   const body = new THREE.SkinnedMesh(geometry, material);
   body.name = "body";
+  // (The head's measured plan, for pieces and tools that place things on the face.)
+  body.userData.headPlan = headPlan;
   body.castShadow = true;
   body.receiveShadow = true;
   body.frustumCulled = false;
@@ -2031,71 +2088,7 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     }
   }
 
-  // ------------------------------------------------------------- jewellery
-  if (look.necklace !== "none") {
-    const chest = plan.joints[BONE.chest];
-    const layers = solids;
-    const front = (x: number, y: number): number => {
-      let z = 0.3;
-      const inside = (): boolean => layers.some((layer) => y > layer.oy + layer.cell && y < layer.oy + (layer.ny - 2) * layer.cell && sample(layer, x, y, z) < 0);
-      while (z > -0.05 && !inside()) z -= 0.002;
-      return z;
-    };
-    // (Hanging lower, and falling mostly at the front: a short drop with a broad bottom read from the
-    // front as a stiff straight bar across the collarbones.)
-    const drop = look.necklace === "pendant" ? 0.09 : look.necklace === "chain" ? 0.072 : 0.064;
-    const r = plan.marks.neckRadius;
-    const base = plan.marks.neckBase;
-    const top = base[1] + 0.012;
-    const points: THREE.Vector3[] = [];
-    const count = 44;
-    for (let i = 0; i < count; i++) {
-      const turn = (i / count) * Math.PI * 2;
-      const fall = (1 - Math.cos(turn)) / 2;
-      const x = Math.sin(turn) * r * (1.25 + 0.5 * fall);
-      const y = top - drop * fall ** 2.1;
-      const rest = Math.max(front(x, y), front(x, y - 0.01), front(x, y + 0.008), front(x + 0.008, y), front(x - 0.008, y));
-      // (Lying on the skin or the top: from the sides round the front it rests 3.5 mm off the
-      // surface under it. Held 11 mm off, or at the ring round the neck, it stood off as a hoop.)
-      const ring = base[2] - Math.cos(turn) * r * 1.3;
-      const w = Math.min(1, Math.max(0, (fall - 0.1) / 0.2));
-      const z = ring + (rest + 0.0035 - ring) * w;
-      points.push(new THREE.Vector3(x - chest[0], y - chest[1], z - chest[2]));
-    }
-    const loop = new THREE.CatmullRomCurve3(points, true);
-    const gold = metalMaterial("#e2b64e");
-    owned.push(gold);
-    const chestBone = bones[BONE.chest];
-    if (look.necklace === "pearls") {
-      const pearl = pearlMaterial();
-      const bead = new THREE.SphereGeometry(0.0054, 12, 8);
-      owned.push(pearl, bead);
-      const strand = new THREE.InstancedMesh(bead, pearl, 46);
-      const place = new THREE.Matrix4();
-      for (let i = 0; i < 46; i++) {
-        const at = loop.getPointAt(i / 46);
-        strand.setMatrixAt(i, place.makeTranslation(at.x, at.y, at.z));
-      }
-      strand.castShadow = true;
-      owned.push(strand);
-      chestBone.add(strand);
-    } else {
-      const chainGeometry = new THREE.TubeGeometry(loop, 96, 0.0019, 6, true);
-      owned.push(chainGeometry);
-      chestBone.add(new THREE.Mesh(chainGeometry, gold));
-      if (look.necklace === "pendant") {
-        const low = points[count / 2];
-        const charmGeometry = new THREE.OctahedronGeometry(0.0075);
-        owned.push(charmGeometry);
-        const charm = new THREE.Mesh(charmGeometry, gold);
-        charm.position.set(low.x, low.y - 0.008, low.z + 0.003);
-        charm.scale.set(0.8, 1.2, 0.5);
-        chestBone.add(charm);
-      }
-    }
-  }
-
-  // ------------------------------------------------------------- eyes, lashes, teeth, earrings: rigid on the head bone
+  // ------------------------------------------------------------- eyes, lashes, teeth: rigid on the head bone
   const headBone = bones[BONE.head];
   const balls: THREE.Group[] = [];
   const glints: THREE.Mesh[] = [];
@@ -2197,26 +2190,9 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   Object.defineProperty(lowerTeeth, "visible", { get: () => (influences[jawAt] ?? 0) > 0.2 && !pursed(), set: () => {} });
   Object.defineProperty(tongue, "visible", { get: () => (influences[jawAt] ?? 0) > 0.15 && !pursed(), set: () => {} });
   headBone.add(teeth, lowerTeeth, tongue);
-  if (look.earrings !== "none") {
-    const gold = metalMaterial("#e2b64e");
-    const hoop = look.earrings === "hoops";
-    const earGeometry = hoop ? new THREE.TorusGeometry(0.0095, 0.0011, 8, 24) : new THREE.SphereGeometry(0.0034, 12, 8);
-    owned.push(gold, earGeometry);
-    for (const [side, name] of [[1, "earLobeL"], [-1, "earLobeR"]] as const) {
-      const lobe = asset.landmarks[name];
-      let x = 0, y = 0, z = 0;
-      for (const v of lobe) {
-        x += P[v * 3];
-        y += P[v * 3 + 1];
-        z += P[v * 3 + 2];
-      }
-      const k = 1 / lobe.length;
-      const ring = new THREE.Mesh(earGeometry, gold);
-      ring.position.set(x * k - headAt[0] + side * 0.001, y * k - headAt[1] - (hoop ? 0.009 : 0.001), z * k - headAt[2]);
-      if (hoop) ring.rotation.y = Math.PI / 2 - side * 0.25;
-      headBone.add(ring);
-    }
-  }
+  // ------------------------------------------------------------- jewellery and piercings (wear/)
+  const wearOn: WearContext = { person, plan, bones, solids, influences: () => influences };
+  let worn = buildWear(look, wearOn);
 
   // Seated, the seat of the body and of the clothes over it is pressed flat (made the first time).
   let presses: { geometry: THREE.BufferGeometry; verts: Uint32Array; lift: Float32Array }[] | null = null;
@@ -2339,9 +2315,9 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
         geometry.getAttribute("normal").needsUpdate = true;
       }
     },
-    recolor: (next) => {
-      const keys = Object.keys(built) as (keyof Appearance)[];
-      for (const key of keys) if (built[key] !== next[key] && !(CLOTH_COLOURS as readonly string[]).includes(key)) return false;
+    recolor: (input) => {
+      const next = renderLookOf(input);
+      for (const key of RENDER_KEYS) if (built[key] !== next[key] && !CLOTH_COLOURS.has(key)) return false;
       // (A print is drawn in the accent colour by the cloth material: rebuild for that.)
       if (built.topAccent !== next.topAccent && look.print !== "none") return false;
       const fresh = paletteOf(next);
@@ -2350,7 +2326,24 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
       Object.assign(built, next);
       return true;
     },
+    dress: (input) => {
+      const next = renderLookOf(input);
+      // The hair is shaped around the earrings (locks.ts): a change there rebuilds the hair too.
+      if (built.earrings !== next.earrings) return false;
+      let changed = false;
+      for (const key of RENDER_KEYS) {
+        if (built[key] === next[key]) continue;
+        if (!JEWEL.has(key)) return false;
+        changed = true;
+      }
+      if (!changed) return true;
+      worn.dispose();
+      worn = buildWear(next, wearOn);
+      Object.assign(built, next);
+      return true;
+    },
     dispose: () => {
+      worn.dispose();
       for (const item of owned) item.dispose();
     },
   };

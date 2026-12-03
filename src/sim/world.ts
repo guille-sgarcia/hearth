@@ -2,9 +2,26 @@ import { attachModules } from "./link";
 import { PROP_TEMPLATES } from "./layout";
 import { DEFAULT_TIMESCALE } from "./time";
 import { applyStream } from "./stream";
-import { makeAppearance } from "./appearance";
+import { makeAppearance, type Appearance } from "./appearance";
+import { CATALOGUE } from "./look/catalogue";
+import { lookFromV1 } from "./look/migrate";
+import { wornLook } from "./look/project";
+import { streamFrom } from "./look/rand";
 import type { Agent, Household, Relationship, World } from "./types";
 import { SCHEMA_VERSION } from "./types";
+
+/**
+ * A starting person's look, wearing and appearance from a v1 flat look: what they wear becomes
+ * their Everyday outfit, and the other occasions are filled with defaults. The outfit choices use
+ * their own stream (not world.rng), so the world's random stream is unchanged.
+ */
+function dressed(seed: number, id: string, flat: Appearance): Pick<Agent, "look" | "wearing" | "appearance"> {
+  let h = (seed >>> 0) || 1;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
+  const look = lookFromV1(flat, CATALOGUE, streamFrom(h).next);
+  const wearing = { occasion: "everyday" as const, outfit: look.outfits.everyday[0].id };
+  return { look, wearing, appearance: wornLook(look, wearing, CATALOGUE) };
+}
 
 const HOUSEHOLD: Household = {
   id: "ash",
@@ -43,13 +60,13 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 72, energy: 78, social: 64, purpose: 70 },
         traits: { sociability: 0.55, diligence: 0.62, nightOwl: false },
         money: 24,
-        appearance: makeAppearance({
+        ...dressed(seed, "mira", makeAppearance({
           frame: "feminine", height: 0.48, weight: 0.42, muscle: 0.35, chest: 0.55, waist: 0.42, hips: 0.6,
           skin: "#e2ab85", eye: "#5d7a3c", hair: "long", hairColor: "#b5522a",
           eyeSize: 0.62, lips: 0.6, cheeks: 0.55, jaw: 0.42, browArch: 0.6, blush: 0.4, lipTint: 0.5, liner: 0.5, lipColor: "#b8615c",
           topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#f4f1ec",
           belt: "pink", necklace: "pendant", earrings: "studs", freckles: 0.7, smile: 0.6,
-        }),
+        })),
       }),
       resident({
         id: "jonah",
@@ -60,12 +77,12 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 38, energy: 74, social: 58, purpose: 66 },
         traits: { sociability: 0.86, diligence: 0.34, nightOwl: false },
         money: 18,
-        appearance: makeAppearance({
+        ...dressed(seed, "jonah", makeAppearance({
           frame: "masculine", height: 0.72, weight: 0.36, muscle: 0.7, shoulders: 0.68, chest: 0.6, waist: 0.42, hips: 0.4,
           skin: "#efc4a4", eye: "#4f7fae", hair: "sidepart", hairColor: "#d9a860",
           jaw: 0.62, chin: 0.6, browWeight: 0.6, noseSize: 0.55, lips: 0.45, blush: 0.05, lipTint: 0.05, liner: 0.05,
           topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", belt: "brown", bottomStyle: "trousers", bottom: "#4b4f44", shoeStyle: "sneakers", shoes: "#2a2a2e",
-        }),
+        })),
       }),
       resident({
         id: "adele",
@@ -76,13 +93,13 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,
-        appearance: makeAppearance({
+        ...dressed(seed, "adele", makeAppearance({
           frame: "feminine", height: 0.3, weight: 0.3, muscle: 0.45, shoulders: 0.4, chest: 0.4, waist: 0.4, hips: 0.45,
           skin: "#94603c", eye: "#4a2c17", hair: "bob", hairColor: "#17120f",
           jaw: 0.36, cheeks: 0.42, eyeSize: 0.55, eyeTilt: 0.62, noseWidth: 0.55, lips: 0.66, blush: 0.2, lipTint: 0.6, liner: 0.6, lipColor: "#8a3d52",
           topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "skirt", bottom: "#2c3e6b", shoeStyle: "flats", shoes: "#1f1d22",
           necklace: "pearls", earrings: "hoops",
-        }),
+        })),
       }),
       resident({
         id: "ren",
@@ -93,12 +110,12 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 64, energy: 68, social: 36, purpose: 60 },
         traits: { sociability: 0.58, diligence: 0.48, nightOwl: true },
         money: 15,
-        appearance: makeAppearance({
+        ...dressed(seed, "ren", makeAppearance({
           frame: "masculine", height: 0.5, weight: 0.5, muscle: 0.4, shoulders: 0.5, chest: 0.45, waist: 0.52, hips: 0.5,
           skin: "#e8c4a4", eye: "#3f7f6a", hair: "crop", hairColor: "#3a2619",
           jaw: 0.5, cheeks: 0.58, eyeSize: 0.5, eyeTilt: 0.58, noseSize: 0.42, lips: 0.5, blush: 0.05, lipTint: 0.05, liner: 0.05,
           topStyle: "hoodie", top: "#f0c94a", topAccent: "#f4f1ec", bottomStyle: "shorts", bottom: "#4a5a7a", shoeStyle: "boots", shoes: "#5a3a22",
-        }),
+        })),
       }),
     ],
     objects: PROP_TEMPLATES.map((prop) => ({ ...prop, block: prop.block ? { ...prop.block } : null, occupantId: null })),

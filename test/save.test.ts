@@ -3,7 +3,86 @@ import { deserializeWorld, serializeWorld } from "../src/sim/save";
 import { simulate } from "../src/sim/simulate";
 import { applyStream } from "../src/sim/stream";
 import { createWorld } from "../src/sim/world";
-import { SCHEMA_VERSION } from "../src/sim/types";
+import { SCHEMA_VERSION, type World } from "../src/sim/types";
+import { normalizeAppearance, randomAppearance, type Appearance } from "../src/sim/appearance";
+import { setLook } from "../src/sim/look/apply";
+import { CATALOGUE } from "../src/sim/look/catalogue";
+import { editLook } from "../src/sim/look/edit";
+import { V1_KEYS } from "../src/sim/look/render";
+import { seq } from "./look-fixture";
+
+/** A schema-1 save as the game wrote it before looks: a flat `appearance` per agent and no look. */
+function v1Envelope(world: World, looks?: Appearance[]) {
+  const envelope = JSON.parse(serializeWorld(world));
+  envelope.schemaVersion = 1;
+  envelope.world.schemaVersion = 1;
+  envelope.world.agents.forEach((agent: Record<string, unknown>, i: number) => {
+    agent.appearance = looks?.[i] ?? pickV1(world.agents[i].appearance);
+    delete agent.look;
+    delete agent.wearing;
+    delete agent.lastWorn;
+    delete agent.dressLock;
+  });
+  return envelope;
+}
+
+function pickV1(look: Appearance): Appearance {
+  return Object.fromEntries(V1_KEYS.map((key) => [key, look[key]])) as Appearance;
+}
+
+describe("save schema 2", () => {
+  it("loads a v1 envelope with each person looking exactly as before", () => {
+    const world = createWorld(3);
+    const next = seq(7);
+    const looks = world.agents.map((_, i) => (i === 0 ? pickV1(world.agents[0].appearance) : randomAppearance(next)));
+    const loaded = deserializeWorld(JSON.stringify(v1Envelope(world, looks)));
+    expect(loaded.schemaVersion).toBe(2);
+    loaded.agents.forEach((agent, i) => {
+      expect(pickV1(agent.appearance)).toEqual(normalizeAppearance(looks[i]));
+      expect(agent.wearing).toEqual({ occasion: "everyday", outfit: agent.look.outfits.everyday[0].id });
+      expect(agent.look.v).toBe(2);
+    });
+    // and saving again keeps them identical
+    const again = deserializeWorld(serializeWorld(loaded));
+    again.agents.forEach((agent, i) => expect(pickV1(agent.appearance)).toEqual(normalizeAppearance(looks[i])));
+  });
+
+  it("round-trips look, wearing and lastWorn, and never saves the appearance", () => {
+    const world = createWorld(4);
+    const mira = world.agents[0];
+    mira.lastWorn = { sleep: mira.look.outfits.sleep[0].id };
+    setLook(mira, mira.look);
+    const raw = serializeWorld(world);
+    const parsed = JSON.parse(raw);
+    for (const agent of parsed.world.agents) expect(agent).not.toHaveProperty("appearance");
+    const loaded = deserializeWorld(raw);
+    loaded.agents.forEach((agent, i) => {
+      expect(agent.look).toEqual(world.agents[i].look);
+      expect(agent.wearing).toEqual(world.agents[i].wearing);
+      expect(agent.appearance).toEqual(world.agents[i].appearance);
+    });
+    expect(loaded.agents[0].lastWorn).toEqual(mira.lastWorn);
+  });
+
+  it("repairs a broken look and wearing in a v2 save instead of failing", () => {
+    const world = createWorld(5);
+    const envelope = JSON.parse(serializeWorld(world));
+    envelope.world.agents[0].look = { v: 2, person: null, outfits: 7 };
+    envelope.world.agents[1].wearing = { occasion: "moon", outfit: 3 };
+    const loaded = deserializeWorld(JSON.stringify(envelope));
+    expect(loaded.agents[0].look.outfits.everyday.length).toBeGreaterThan(0);
+    expect(loaded.agents[0].appearance.topStyle).toBeTruthy();
+    expect(loaded.agents[1].wearing.occasion).toBe("everyday");
+  });
+
+  it("still rejects an unknown version", () => {
+    const envelope = JSON.parse(serializeWorld(createWorld(1)));
+    envelope.schemaVersion = 0;
+    expect(() => deserializeWorld(JSON.stringify(envelope))).toThrow(/schema/i);
+    envelope.schemaVersion = 3;
+    expect(() => deserializeWorld(JSON.stringify(envelope))).toThrow(/schema/i);
+  });
+});
 
 describe("persistence", () => {
   it("round-trips needs, bonds, money, and household after time passes", () => {
@@ -24,10 +103,13 @@ describe("persistence", () => {
     );
     expect(loaded.control).toEqual({ wishX: 0, wishZ: 0, interact: false });
     const mira = world.agents.find((agent) => agent.id === "mira")!;
-    mira.appearance.height = 0.9;
-    mira.appearance.hair = "crop";
-    mira.appearance.eyeSize = 0.15;
-    mira.appearance.topStyle = "hoodie";
+    // The look is the saved truth; the appearance is derived from it.
+    let look = mira.look;
+    look = editLook(look, { k: "shape", key: "height", value: 0.9 }, CATALOGUE);
+    look = editLook(look, { k: "shape", key: "eyeSize", value: 0.15 }, CATALOGUE);
+    look = editLook(look, { k: "hair", scope: "person", pick: { id: "hair.crop" } }, CATALOGUE);
+    look = editLook(look, { k: "wear", at: mira.wearing, slot: "top", pick: { id: "top.hoodie" } }, CATALOGUE);
+    setLook(mira, look);
     const again = deserializeWorld(serializeWorld(world, "2026-11-10T00:00:00.000Z"));
     expect(again.agents.find((agent) => agent.id === "mira")?.appearance).toMatchObject({
       height: 0.9,
@@ -39,7 +121,7 @@ describe("persistence", () => {
 
   it("carries a look saved in words over to sliders", () => {
     const world = createWorld(1);
-    const envelope = JSON.parse(serializeWorld(world));
+    const envelope = v1Envelope(world);
     envelope.world.agents[0].appearance = {
       skin: "#8c5a3c", hair: "bob", hairColor: "#1c1a1a", top: "#2c3e6b", bottom: "#4a3a32", shoes: "#241c18", eye: "#6a4328",
       face: "angular", clothes: "collar", build: "slight", height: "tall", sex: "male", fat: "heavy", muscle: "muscular",
