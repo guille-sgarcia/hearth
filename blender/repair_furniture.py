@@ -659,6 +659,22 @@ def main():
             obj.location = (10.35, -11.05, 0.0)
         print("turned", obj.name)
 
+    # An outdoor set on the back-yard grass behind Ash House (the strip inside the
+    # front fence holds the bench, planter, flower beds and grill). The same table
+    # and seat meshes as the parlor, feet on the ground, the two chairs facing the
+    # table. Blender +Y is glTF -Z; a seat at yaw 0 faces glTF -Z.
+    for name, source, loc, yaw in (
+        ("Table.kit.002", templates["table"], (10.0, -14.2, 0.0), 0.0),
+        ("Seat.kit.002", templates["seat"], (9.1, -14.2, 0.0), -math.pi / 2),
+        ("Seat.kit.003", templates["seat"], (10.9, -14.2, 0.0), math.pi / 2),
+    ):
+        copy = source.copy()
+        copy.data = source.data
+        copy.name = name
+        copy.location = loc
+        copy.rotation_euler = (0.0, 0.0, yaw)
+        bpy.context.scene.collection.objects.link(copy)
+
     for obj in templates.values():
         for child in list(obj.children):
             bpy.data.objects.remove(child, do_unlink=True)
