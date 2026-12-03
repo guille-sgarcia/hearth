@@ -1,7 +1,7 @@
 import { applyStairStep, walkField } from "../building/occupy.ts";
 import { blockedByBody, bodiesOverlap, touchingBody } from "./bodies";
 import { publishHousehold } from "./build-life";
-import { bodyBlocked, findPath } from "./grid";
+import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
 import { BOUNDS } from "./layout";
 import { applyUseNeeds } from "./needs";
@@ -247,7 +247,7 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
 
 /** A step may leave an overlap only by walking further apart. */
 function stepFree(world: World, agent: Agent, x: number, z: number): boolean {
-  if (bodyBlocked(x, z, 0.2, agent.story ?? 0)) return false;
+  if (bodyBlocked(x, z, BODY_RADIUS, agent.story ?? 0)) return false;
   for (const other of world.agents) {
     if (!bodiesOverlap(agent, other, x, z)) continue;
     const now = (agent.x - other.x) ** 2 + (agent.z - other.z) ** 2;
@@ -281,26 +281,42 @@ function hitsBody(world: World, agent: Agent, x: number, z: number): boolean {
   return false;
 }
 
+const SLIDE_STEP = 0.08;
+
 function slide(world: World, agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
-  const slices = Math.max(1, Math.ceil(distance / 0.08));
-  const step = distance / slices;
+  const tryAt = (x: number, z: number) => {
+    if (!stepFree(world, agent, x, z)) return false;
+    agent.x = x;
+    agent.z = z;
+    settle(world, agent);
+    return true;
+  };
+  const steps = Math.max(1, Math.ceil(distance / SLIDE_STEP));
+  const sx = (dirX * distance) / steps;
+  const sz = (dirZ * distance) / steps;
+  // Close the last gap to a wall or a body in halving steps, so the body rests against it.
+  const creep = (dx: number, dz: number): boolean => {
+    let scale = 0.5;
+    for (let h = 0; h < 6; h += 1) {
+      if (tryAt(agent.x + dx * scale, agent.z + dz * scale)) return true;
+      scale *= 0.5;
+    }
+    return false;
+  };
   let moved = false;
-  for (let i = 0; i < slices; i += 1) {
-    const tryAt = (x: number, z: number) => {
-      if (!stepFree(world, agent, x, z)) return false;
-      agent.x = x;
-      agent.z = z;
-      settle(world, agent);
-      return true;
-    };
-    if (tryAt(agent.x + dirX * step, agent.z + dirZ * step)) {
+  for (let i = 0; i < steps; i += 1) {
+    if (tryAt(agent.x + sx, agent.z + sz)) {
       moved = true;
       continue;
     }
-    const alongX = Math.abs(dirX) > 0.01 && tryAt(agent.x + Math.sign(dirX) * step, agent.z);
-    const alongZ = !alongX && Math.abs(dirZ) > 0.01 && tryAt(agent.x, agent.z + Math.sign(dirZ) * step);
-    if (!alongX && !alongZ) break;
-    moved = true;
+    const alongX = Math.abs(sx) > 0.0001 && tryAt(agent.x + sx, agent.z);
+    const alongZ = !alongX && Math.abs(sz) > 0.0001 && tryAt(agent.x, agent.z + sz);
+    if (alongX || alongZ) {
+      moved = true;
+      continue;
+    }
+    if (creep(sx, sz) || (Math.abs(sx) > 0.0001 && creep(sx, 0)) || (Math.abs(sz) > 0.0001 && creep(0, sz))) return true;
+    break;
   }
   return moved;
 }
@@ -398,7 +414,8 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const distance = Math.hypot(dx, dz);
     const step = WALK_SPEED * realSeconds;
     const occupied = blockedByBody(world, agent, target.x, target.z);
-    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z)) {
+    const arriveStory = target.story ?? agent.story ?? 0;
+    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z) && !bodyBlocked(target.x, target.z, BODY_RADIUS, arriveStory)) {
       agent.x = target.x;
       agent.z = target.z;
       if (target.story !== undefined) agent.story = target.story;
