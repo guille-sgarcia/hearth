@@ -9,6 +9,7 @@ import { insideClosedHouse, structureById } from "../sim/layout";
 import { FLOOR_FINISH } from "../building/occupy.ts";
 import { entryContact, frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
+import { foldSeat, namedCushion } from "./seat-contact";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
 import { buildFigure, type Figure } from "./figure/build";
 
@@ -721,6 +722,31 @@ function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, 
   };
 }
 
+const LYING = new Set(["sleep", "nap", "recline"]);
+const SEAT_BONES = ["hips", "legL", "legR", "shinL", "shinR"] as const;
+
+/** Fold the seat onto `cushion`, then ease from the clip pose toward it by `drop`. */
+function blendSeat(figure: Figure, cushion: number, drop: number): void {
+  const bones = figure.bones as THREE.Bone[];
+  const pick = (name: string) => bones.find((item) => item.name === name);
+  const before = SEAT_BONES.map((name) => {
+    const bone = pick(name);
+    return bone ? { bone, y: bone.position.y, rot: bone.rotation.clone() } : null;
+  });
+  foldSeat(bones, figure.plan, cushion);
+  if (drop >= 0.999) return;
+  for (const entry of before) {
+    if (!entry) continue;
+    const { bone, y, rot } = entry;
+    bone.position.y = y + (bone.position.y - y) * drop;
+    bone.rotation.set(
+      rot.x + (bone.rotation.x - rot.x) * drop,
+      rot.y + (bone.rotation.y - rot.y) * drop,
+      rot.z + (bone.rotation.z - rot.z) * drop,
+    );
+  }
+}
+
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
   applyLook(rig, agent);
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
@@ -762,7 +788,13 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   const figure = rig.figure;
   if (clip) {
     blendPose(figure, clip.from, clip.to, clip.mix, rig.phase, rig.manner);
-    if (clip.drop > 0.001) {
+    const named = using && !LYING.has(clip.clip) ? namedCushion(using) : undefined;
+    if (clip.drop > 0.001 && named !== undefined) {
+      // The lounge and the chairs: the clothed seat meets the measured pad and the
+      // knee folds so the sole stays on the floor, eased in with the drop.
+      rig.wrapper.updateMatrixWorld(true);
+      blendSeat(figure, named, clip.drop);
+    } else if (clip.drop > 0.001) {
       const hips = figure.bones[0];
       const rest = figure.plan.joints[0][1];
       const seated = clip.cushion / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.55;
