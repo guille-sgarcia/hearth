@@ -173,9 +173,20 @@ function addAshRooms(rooms: FloorRoom[], doors: Doorway[], spots: RoomSpot[]): v
     { id: "ash-hall", x: 10, z: 8.15, a: "ash-east", b: "ash-north" },
   );
   addSpot(spots, "ash-fridge", "ash-house", "ash-west");
+  addSpot(spots, "ash-washer", "ash-house", "ash-west");
+  addSpot(spots, "ash-dryer", "ash-house", "ash-west");
+  addSpot(spots, "ash-bookcase", "ash-house", "ash-north");
   addSpot(spots, "ash-bed", "ash-house", "ash-east");
   addSpot(spots, "ash-desk", "ash-house", "ash-east");
+  addSpot(spots, "ash-desk-chair", "ash-house", "ash-east");
   addSpot(spots, "ash-sofa", "ash-house", "ash-north");
+  addSpot(spots, "ash-toilet", "ash-house", "ash-north");
+  addSpot(spots, "ash-sink", "ash-house", "ash-north");
+  addSpot(spots, "ash-shower", "ash-house", "ash-north");
+  addSpot(spots, "ash-tub", "ash-house", "ash-north");
+  addSpot(spots, "ash-television", "ash-house", "ash-north");
+  addSpot(spots, "ash-phone", "ash-house", "ash-north");
+  addSpot(spots, "ash-seat", "ash-house", "ash-north");
 }
 
 function addBirchRooms(rooms: FloorRoom[], doors: Doorway[], spots: RoomSpot[]): void {

@@ -1,6 +1,11 @@
-import { bodyBlocked, findPath } from "./grid";
+import { applyStairStep, walkField } from "../building/occupy.ts";
+import { blockedByBody, bodiesOverlap, touchingBody } from "./bodies";
+import { publishHousehold } from "./build-life";
+import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
-import { BOUNDS, pointBlocked } from "./layout";
+import { BOUNDS } from "./layout";
+import { applyUseNeeds } from "./needs";
+import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, clipFor, fixtureOf, offersFor, reservedBy, toQueued } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
@@ -25,19 +30,133 @@ export function releaseObject(world: World, agent: Agent): void {
 
 export function cancelAction(world: World, agent: Agent): void {
   const was = agent.action;
+  const calling = was?.type === "use" && was.clip === "call" ? was.objectId : null;
   releaseObject(world, agent);
+  agent.queue = [];
   agent.action = null;
+  if (calling) endAnswers(world, calling);
   if (was?.type === "use" && was.verb === "sleep") changeInto(world, agent, "everyday", "wake");
   else if (was?.type === "shift") redress(world, agent);
 }
 
-function go(agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null): void {
-  const waypoints = routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId) ?? findPath(agent.x, agent.z, x, z);
+function releaseClaim(world: World, agent: Agent, objectId: string): void {
+  const object = world.objects.find((item) => item.id === objectId);
+  if (object?.occupantId === agent.id) object.occupantId = null;
+}
+
+function failRoute(world: World, agent: Agent, next: Followup): void {
+  if (next.type === "use") releaseClaim(world, agent, next.objectId);
+  agent.action = null;
+  promoteQueue(world, agent);
+}
+
+function go(world: World, agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null, story = 0): void {
+  publishHousehold(world);
+  if (next.type === "use") {
+    const object = world.objects.find((item) => item.id === next.objectId);
+    if (!object || (object.occupantId && object.occupantId !== agent.id) || (object.servings !== null && object.servings <= 0)) {
+      agent.action = null;
+      promoteQueue(world, agent);
+      return;
+    }
+    object.occupantId = agent.id;
+  }
+  const fromStory = agent.story ?? 0;
+  let waypoints = fromStory === story ? routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId) ?? findPath(agent.x, agent.z, x, z, story) : null;
+  // A spot the street graph does not know is just the destination. Walk the floor grid.
+  if (waypoints && waypoints.length === 1 && Math.hypot(waypoints[0].x - agent.x, waypoints[0].z - agent.z) > 1.2) {
+    const around = findPath(agent.x, agent.z, x, z, story);
+    if (around && around.length > 1) waypoints = around.map((point) => ({ ...point, story }));
+  }
+  if (fromStory !== story) {
+    const stair = walkField().stairs.find((item) => item.fromStory === fromStory && item.toStory === story);
+    if (!stair) {
+      failRoute(world, agent, next);
+      return;
+    }
+    const climb = findPath(agent.x, agent.z, stair.foot.x, stair.foot.z, fromStory);
+    const onward = findPath(stair.land.x, stair.land.z, x, z, story);
+    if (!climb || !onward) {
+      failRoute(world, agent, next);
+      return;
+    }
+    waypoints = [
+      ...climb.map((point) => ({ ...point, story: fromStory })),
+      { x: stair.land.x, z: stair.land.z, story },
+      ...onward.map((point) => ({ ...point, story })),
+    ];
+  }
   if (!waypoints || waypoints.length === 0) {
-    agent.action = null;
+    failRoute(world, agent, next);
     return;
   }
   agent.action = { type: "go", waypoints, next, stuck: 0 };
+}
+
+/** Start the next queued use once the person is free. The object is taken as the walk begins. */
+export function promoteQueue(world: World, agent: Agent): void {
+  if (agent.action) return;
+  const queue = agent.queue ?? [];
+  while (queue.length > 0) {
+    const next = queue[0];
+    const object = next ? world.objects.find((item) => item.id === next.objectId) : undefined;
+    const blocked =
+      !next ||
+      !object ||
+      (object.occupantId && object.occupantId !== agent.id) ||
+      (object.servings !== null && object.servings <= 0);
+    if (blocked) {
+      queue.shift();
+      continue;
+    }
+    queue.shift();
+    agent.queue = queue;
+    const approach = approachOf(world, object, agent.id);
+    go(
+      world,
+      agent,
+      approach.x,
+      approach.z,
+      {
+        type: "use",
+        objectId: object.id,
+        verb: next.verb,
+        clip: next.clip,
+        hold: next.hold,
+        untilRested: next.untilRested,
+        label: next.label,
+      },
+      object.id,
+      object.story ?? 0,
+    );
+    return;
+  }
+  agent.queue = queue;
+}
+
+export function dropQueued(agent: Agent, index: number): void {
+  agent.queue = (agent.queue ?? []).filter((_, at) => at !== index);
+}
+
+/** Append a use of this object. If the person is free, they set off at once. */
+export function queueUse(
+  world: World,
+  agent: Agent,
+  objectId: string,
+  actionId: string,
+): { ok: true } | { ok: false; reason: string } {
+  const object = world.objects.find((item) => item.id === objectId);
+  if (!object) return { ok: false, reason: "That is not here" };
+  const offer = offersFor(object).find((item) => item.id === actionId);
+  if (!offer) return { ok: false, reason: "Nothing to do there" };
+  if (applyOffer(object, offer)) return { ok: true };
+  if (offer.verb === "eat" && object.servings !== null && object.servings <= 0) {
+    return { ok: false, reason: `${object.label} is empty` };
+  }
+  if (reservedBy(world, object.id, agent.id)) return { ok: false, reason: "Someone is already using that" };
+  agent.queue = [...(agent.queue ?? []), toQueued(object, offer)];
+  if (!agent.action) promoteQueue(world, agent);
+  return { ok: true };
 }
 
 export function beginIntent(world: World, agent: Agent, intent: Intent): void {
@@ -48,9 +167,9 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
       state = rollX.state;
       const rollZ = rangeRng(state, Math.max(BOUNDS.minZ + 1, agent.z - 7), Math.min(BOUNDS.maxZ - 1, agent.z + 7));
       state = rollZ.state;
-      if (!pointBlocked(rollX.value, rollZ.value)) {
+      if (!bodyBlocked(rollX.value, rollZ.value, 0.05, agent.story ?? 0)) {
         world.rng = state;
-        go(agent, rollX.value, rollZ.value, { type: "idle" });
+        go(world, agent, rollX.value, rollZ.value, { type: "idle" });
         return;
       }
     }
@@ -61,13 +180,13 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
   if (intent.type === "seek") {
     const partner = world.agents.find((item) => item.id === intent.partnerId);
     if (!partner) return;
-    go(agent, partner.x, partner.z, { type: "talk", partnerId: partner.id });
+    go(world, agent, partner.x, partner.z, { type: "talk", partnerId: partner.id }, null, partner.story ?? 0);
     return;
   }
   const object = world.objects.find((item) => item.id === intent.objectId);
-  if (!object) return;
+  if (!object || reservedBy(world, object.id, agent.id)) return;
   const verb = intent.type === "eat" ? "eat" : intent.type === "sleep" ? "sleep" : intent.type === "work" ? "work" : "sit";
-  go(agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb }, object.id);
+  go(world, agent, object.useX, object.useZ, { type: "use", objectId: object.id, verb, clip: clipFor(verb) }, object.id, object.story ?? 0);
 }
 
 function startFollowup(world: World, agent: Agent, next: Followup): void {
@@ -102,51 +221,176 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
   const object = world.objects.find((item) => item.id === next.objectId);
   if (!object || (object.occupantId && object.occupantId !== agent.id)) {
     agent.action = null;
+    promoteQueue(world, agent);
     return;
   }
   if (object.servings !== null && object.servings <= 0) {
+    releaseClaim(world, agent, object.id);
     agent.action = null;
+    promoteQueue(world, agent);
     return;
   }
   object.occupantId = agent.id;
   if (next.verb === "eat" && object.servings !== null) object.servings -= 1;
-  const remaining = next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10;
-  agent.action = { type: "use", objectId: object.id, verb: next.verb, remaining };
+  const remaining =
+    next.hold ??
+    (next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10);
+  agent.action = {
+    type: "use",
+    objectId: object.id,
+    verb: next.verb,
+    clip: next.clip ?? clipFor(next.verb),
+    remaining,
+    stage: "enter",
+    stageTime: 0,
+    untilRested: next.untilRested,
+    label: next.label,
+  };
   agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
   redress(world, agent);
 }
 
-function slide(agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
-  const tryAt = (x: number, z: number) => {
-    if (bodyBlocked(x, z)) return false;
+/** A step may leave an overlap only by walking further apart. */
+function stepFree(world: World, agent: Agent, x: number, z: number): boolean {
+  if (bodyBlocked(x, z, BODY_RADIUS, agent.story ?? 0)) return false;
+  for (const other of world.agents) {
+    if (!bodiesOverlap(agent, other, x, z)) continue;
+    const now = (agent.x - other.x) ** 2 + (agent.z - other.z) ** 2;
+    const next = (x - other.x) ** 2 + (z - other.z) ** 2;
+    // Already overlapping: a step that opens the gap is allowed.
+    if (next > now + 1e-10) continue;
+    return false;
+  }
+  return true;
+}
+
+function settle(world: World, agent: Agent): void {
+  const x = agent.x;
+  const z = agent.z;
+  const story = agent.story;
+  applyStairStep(agent);
+  if ((agent.x !== x || agent.z !== z) && blockedByBody(world, agent, agent.x, agent.z)) {
     agent.x = x;
     agent.z = z;
-    return true;
-  };
-  if (tryAt(agent.x + dirX * distance, agent.z + dirZ * distance)) return true;
-  if (Math.abs(dirX) > 0.01 && tryAt(agent.x + Math.sign(dirX) * distance, agent.z)) return true;
-  if (Math.abs(dirZ) > 0.01 && tryAt(agent.x, agent.z + Math.sign(dirZ) * distance)) return true;
+    agent.story = story;
+  }
+}
+
+function hitsBody(world: World, agent: Agent, x: number, z: number): boolean {
+  const dist = Math.hypot(x - agent.x, z - agent.z);
+  const slices = Math.max(1, Math.ceil(dist / 0.08));
+  for (let i = 1; i <= slices; i += 1) {
+    const t = i / slices;
+    if (blockedByBody(world, agent, agent.x + (x - agent.x) * t, agent.z + (z - agent.z) * t)) return true;
+  }
   return false;
 }
 
-export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds: number): void {
+const SLIDE_STEP = 0.08;
+
+function slide(world: World, agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
+  const tryAt = (x: number, z: number) => {
+    if (!stepFree(world, agent, x, z)) return false;
+    agent.x = x;
+    agent.z = z;
+    settle(world, agent);
+    return true;
+  };
+  const steps = Math.max(1, Math.ceil(distance / SLIDE_STEP));
+  const sx = (dirX * distance) / steps;
+  const sz = (dirZ * distance) / steps;
+  // Close the last gap to a wall or a body in halving steps, so the body rests against it.
+  const creep = (dx: number, dz: number): boolean => {
+    let scale = 0.5;
+    for (let h = 0; h < 6; h += 1) {
+      if (tryAt(agent.x + dx * scale, agent.z + dz * scale)) return true;
+      scale *= 0.5;
+    }
+    return false;
+  };
+  let moved = false;
+  for (let i = 0; i < steps; i += 1) {
+    if (tryAt(agent.x + sx, agent.z + sz)) {
+      moved = true;
+      continue;
+    }
+    const alongX = Math.abs(sx) > 0.0001 && tryAt(agent.x + sx, agent.z);
+    const alongZ = !alongX && Math.abs(sz) > 0.0001 && tryAt(agent.x, agent.z + sz);
+    if (alongX || alongZ) {
+      moved = true;
+      continue;
+    }
+    if (creep(sx, sz) || (Math.abs(sx) > 0.0001 && creep(sx, 0)) || (Math.abs(sz) > 0.0001 && creep(0, sz))) return true;
+    break;
+  }
+  return moved;
+}
+
+export function moveAgent(world: World, agent: Agent, dirX: number, dirZ: number, realSeconds: number): void {
   const length = Math.hypot(dirX, dirZ);
   if (length < 1e-5) return;
   const nx = dirX / length;
   const nz = dirZ / length;
-  slide(agent, nx, nz, WALK_SPEED * realSeconds);
+  slide(world, agent, nx, nz, WALK_SPEED * realSeconds);
+  settle(world, agent);
   agent.yaw = Math.atan2(nx, nz);
 }
 
-function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string): void {
+/** Someone else in the house plays the short answer. No bond or talk bookkeeping. */
+function beginAnswer(world: World, caller: Agent, objectId: string): void {
+  let partner: Agent | null = null;
+  let best = 14;
+  for (const other of world.agents) {
+    if (other.id === caller.id || other.householdId !== caller.householdId) continue;
+    if (other.action?.type === "use" && other.action.clip === "answer") continue;
+    const distance = Math.hypot(other.x - caller.x, other.z - caller.z);
+    if (distance >= best) continue;
+    partner = other;
+    best = distance;
+  }
+  if (!partner) return;
+  releaseObject(world, partner);
+  partner.queue = [];
+  partner.yaw = Math.atan2(caller.x - partner.x, caller.z - partner.z);
+  partner.action = {
+    type: "use",
+    objectId,
+    verb: "sit",
+    clip: "answer",
+    remaining: 4,
+    stage: "enter",
+    stageTime: 0,
+    label: "Answer",
+  };
+}
+
+function endAnswers(world: World, objectId: string): void {
+  for (const other of world.agents) {
+    if (other.action?.type === "use" && other.action.clip === "answer" && other.action.objectId === objectId) {
+      other.action = null;
+    }
+  }
+}
+
+function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string, clip: string, label?: string): void {
   const object = world.objects.find((item) => item.id === objectId);
+  if (clip === "call") endAnswers(world, objectId);
   releaseObject(world, agent);
-  if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
-  if (verb === "sleep") remember(world, agent, "Slept");
-  if (verb === "sleep") changeInto(world, agent, "everyday", "wake");
-  if (verb === "work") remember(world, agent, "Worked at the desk");
-  if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
+  if (clip === "answer") {
+    agent.action = null;
+    return;
+  }
+  if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`);
+  else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
+  else if (verb === "sleep") {
+    remember(world, agent, "Slept");
+    changeInto(world, agent, "everyday", "wake");
+  }
+  else if (verb === "work") remember(world, agent, label ?? "Worked at the desk");
+  else if (verb === "sit" && object && fixtureOf(object) === "television") remember(world, agent, "Watched the television");
+  else if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
   agent.action = null;
+  promoteQueue(world, agent);
 }
 
 function finishTalk(world: World, agent: Agent, partnerId: string): void {
@@ -177,22 +421,43 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const dz = target.z - agent.z;
     const distance = Math.hypot(dx, dz);
     const step = WALK_SPEED * realSeconds;
-    if (distance <= Math.max(0.12, step)) {
+    const occupied = blockedByBody(world, agent, target.x, target.z);
+    const arriveStory = target.story ?? agent.story ?? 0;
+    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z) && !bodyBlocked(target.x, target.z, BODY_RADIUS, arriveStory)) {
       agent.x = target.x;
       agent.z = target.z;
+      if (target.story !== undefined) agent.story = target.story;
+      settle(world, agent);
       action.waypoints.shift();
       action.stuck = 0;
       if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
       return;
     }
-    const moved = slide(agent, dx / distance, dz / distance, step);
+    slide(world, agent, dx / Math.max(distance, 1e-6), dz / Math.max(distance, 1e-6), Math.min(step, distance));
+    const closer = Math.hypot(target.x - agent.x, target.z - agent.z) < distance - 1e-4;
     agent.yaw = Math.atan2(dx, dz);
-    if (!moved) {
+    // Meeting someone is standing against them, not stepping into their body.
+    if (action.next.type === "talk") {
+      const partnerId = action.next.partnerId;
+      const partner = world.agents.find((item) => item.id === partnerId);
+      if (partner && touchingBody(agent, partner)) {
+        action.waypoints = [];
+        startFollowup(world, agent, action.next);
+        return;
+      }
+    }
+    if (!closer && occupied) {
+      action.waypoints.shift();
+      action.stuck = 0;
+      if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
+      return;
+    }
+    if (!closer) {
       action.stuck += 1;
       if (action.stuck > 12) {
         action.waypoints.shift();
         action.stuck = 0;
-        if (action.waypoints.length === 0) agent.action = null;
+        if (action.waypoints.length === 0) failRoute(world, agent, action.next);
       }
     } else {
       action.stuck = 0;
@@ -208,16 +473,31 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     return;
   }
   if (action.type === "use") {
-    const gain = simMinutes;
-    if (action.verb === "eat") agent.needs.hunger = Math.min(100, agent.needs.hunger + 8.4 * gain);
-    if (action.verb === "sleep") agent.needs.energy = Math.min(100, agent.needs.energy + 2.2 * gain);
-    if (action.verb === "work") agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * gain);
-    if (action.verb === "sit") agent.needs.social = Math.min(100, agent.needs.social + 1.3 * gain);
+    const clip = action.clip ?? clipFor(action.verb);
+    const stage = action.stage ?? "hold";
+    if (stage === "enter") {
+      action.stage = "enter";
+      action.stageTime = (action.stageTime ?? 0) + realSeconds;
+      if (action.stageTime >= ENTER_SECONDS[clip]) {
+        action.stage = "hold";
+        action.stageTime = 0;
+        if (clip === "call") beginAnswer(world, agent, action.objectId);
+      }
+      return;
+    }
+    if (stage === "exit") {
+      action.stageTime = (action.stageTime ?? 0) + realSeconds;
+      if (action.stageTime >= EXIT_SECONDS[clip]) finishUse(world, agent, action.verb, action.objectId, clip, action.label);
+      return;
+    }
+    applyUseNeeds(agent, action.verb, clip, simMinutes);
     action.remaining -= simMinutes;
-    const full =
-      (action.verb === "sleep" && agent.needs.energy >= 96) ||
-      (action.verb === "eat" && agent.needs.hunger >= 96);
-    if (action.remaining <= 0 || full) finishUse(world, agent, action.verb, action.objectId);
+    const rested = action.verb === "sleep" && action.untilRested !== false && agent.needs.energy >= 96;
+    const fed = action.verb === "eat" && agent.needs.hunger >= 96;
+    if (action.remaining <= 0 || rested || fed) {
+      action.stage = "exit";
+      action.stageTime = 0;
+    }
     return;
   }
   agent.needs.social = Math.min(100, agent.needs.social + 1.6 * simMinutes);
@@ -269,10 +549,8 @@ export function startPlayerUse(world: World): void {
     return;
   }
   const object = world.objects.find((item) => item.id === best.id);
-  if (!object) return;
-  if (object.kind === "bed") beginIntent(world, player, { type: "sleep", objectId: object.id });
-  else if (object.kind === "fridge" || object.kind === "cupboard") beginIntent(world, player, { type: "eat", objectId: object.id });
-  else if (object.kind === "desk") beginIntent(world, player, { type: "work", objectId: object.id });
-  else beginIntent(world, player, { type: "social", objectId: object.id });
+  const offer = object ? offersFor(object)[0] : undefined;
+  if (!object || !offer) return;
+  queueUse(world, player, object.id, offer.id);
 }
 

@@ -6,7 +6,8 @@ import { lookFromV1 } from "./look/migrate";
 import { streamFrom } from "./look/rand";
 import { validateLook, validateWearing } from "./look/validate";
 import { OCCASIONS, type Occasion } from "./look/types";
-import { SCHEMA_VERSION, type Agent, type SaveEnvelope, type SavedAgent, type World } from "./types";
+import { SCHEMA_VERSION, type Agent, type SaveEnvelope, type SavedAgent, type SimObject, type World } from "./types";
+import { templateObjects } from "./world";
 
 function strip(world: World): SaveEnvelope["world"] {
   return {
@@ -109,6 +110,7 @@ export function deserializeWorld(raw: string): World {
     if (typeof agent.dressLock !== "number" || !Number.isFinite(agent.dressLock)) delete agent.dressLock;
     setLook(agent, look, CATALOGUE);
   }
+  world.objects = refreshFurniture(world.objects as SimObject[]) as typeof world.objects;
   const loaded = {
     ...world,
     schemaVersion: SCHEMA_VERSION,
@@ -119,6 +121,29 @@ export function deserializeWorld(raw: string): World {
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
   return loaded;
+}
+
+/**
+ * The authored furniture follows the current layout: a save keeps only what happened to each
+ * piece (servings left, who is using it, a lamp's switch), and pieces added since the save was
+ * made (an older save's house had no washer, lamp, tub, ...) are put in. Pieces raised in build
+ * mode, which the layout does not know, are kept as saved.
+ */
+function refreshFurniture(saved: SimObject[]): SimObject[] {
+  const fresh = templateObjects();
+  const byId = new Map(saved.map((object) => [object.id, object]));
+  const known = new Set(fresh.map((object) => object.id));
+  const authored = fresh.map((piece): SimObject => {
+    const was = byId.get(piece.id);
+    if (!was) return piece;
+    return {
+      ...piece,
+      servings: was.servings === null || typeof was.servings === "number" ? was.servings : piece.servings,
+      occupantId: typeof was.occupantId === "string" ? was.occupantId : null,
+      ...(piece.lit !== undefined ? { lit: typeof was.lit === "boolean" ? was.lit : piece.lit } : {}),
+    };
+  });
+  return [...authored, ...saved.filter((object) => !known.has(object.id))];
 }
 
 function cleanLastWorn(raw: unknown): Agent["lastWorn"] {

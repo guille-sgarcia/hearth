@@ -1,4 +1,4 @@
-import { collinearOverlap, dist, distToSegment, finite, finitePoint, pointAlong, pointInPolygon, segmentsCross } from './geom.ts';
+import { collinearOverlap, dist, distToSegment, finite, finitePoint, pointAlong, pointInPolygon, segmentsCross, wallFrame } from './geom.ts';
 import {
   cloneModel,
   fail,
@@ -10,13 +10,14 @@ import {
   type FurniturePiece,
   type HouseholdModel,
   type Opening,
+  type RoofColor,
   type RoofCovering,
   type RoofSpan,
   type StairRun,
   type Vec2,
   type WallSegment,
 } from './model.ts';
-import { deriveRooms } from './rooms.ts';
+import { deriveRooms, roomById } from './rooms.ts';
 
 const LIMITS = {
   minLength: 0.35,
@@ -30,7 +31,8 @@ const LIMITS = {
   doorMinHeight: 1.8,
   windowMinSill: 0.4,
   topGap: 0.08,
-  furnitureMargin: 0.08,
+  /** Overlap past this is inside the wall. Flush contact with the face is still a place. */
+  wallPenetration: 0.012,
   doorKeepOut: 0.32,
 };
 
@@ -65,7 +67,8 @@ function wallIssues(wall: WallSegment, others: readonly WallSegment[]): Building
   ) {
     return [issue('wall-exterior', `${wall.id} needs clapboard, stone, timber, or brick`)];
   }
-  for (const other of others) {
+  const peers = others.filter((other) => (other.story ?? 0) === (wall.story ?? 0));
+  for (const other of peers) {
     if (segmentsCross(wall.a, wall.b, other.a, other.b)) {
       return [issue('wall-crosses', `${wall.id} crosses ${other.id}`)];
     }
@@ -144,6 +147,68 @@ export function tryAddOpening(model: HouseholdModel, opening: Opening): Building
   return { ok: true, value: next };
 }
 
+function intervalOverlap(loA: number, hiA: number, loB: number, hiB: number): number {
+  return Math.min(hiA, hiB) - Math.max(loA, loB);
+}
+
+/**
+ * True when the piece's footprint enters a solid run of the wall.
+ * A door gap is not solid. Touching the face is not inside.
+ */
+function footprintInsideWall(piece: FurniturePiece, wall: WallSegment, openings: readonly Opening[]): boolean {
+  const frame = wallFrame(wall.a, wall.b);
+  if (!frame) return false;
+  const ux = frame.ux;
+  const uz = frame.uz;
+  const px = -uz;
+  const pz = ux;
+  const half = wall.thickness / 2;
+  const c = Math.cos(piece.rotation);
+  const s = Math.sin(piece.rotation);
+  const ax = c;
+  const az = -s;
+  const bx = s;
+  const bz = c;
+  const hw = piece.footprint.width / 2;
+  const hd = piece.footprint.depth / 2;
+  const doors = openings
+    .filter((opening) => opening.wallId === wall.id && opening.kind === 'door')
+    .map((opening) => ({ lo: opening.along, hi: opening.along + opening.width }))
+    .sort((left, right) => left.lo - right.lo);
+  const spans: { lo: number; hi: number }[] = [];
+  let cursor = 0;
+  for (const door of doors) {
+    if (door.lo > cursor) spans.push({ lo: cursor, hi: door.lo });
+    cursor = Math.max(cursor, door.hi);
+  }
+  if (cursor < frame.length) spans.push({ lo: cursor, hi: frame.length });
+  const axes: [number, number][] = [
+    [ux, uz],
+    [px, pz],
+    [ax, az],
+    [bx, bz],
+  ];
+  for (const span of spans) {
+    if (span.hi - span.lo < 1e-4) continue;
+    const mid = (span.lo + span.hi) / 2;
+    const wallCenter = { x: wall.a.x + ux * mid, z: wall.a.z + uz * mid };
+    const halfAlong = (span.hi - span.lo) / 2;
+    let inside = true;
+    for (const [axisX, axisZ] of axes) {
+      const pieceCenter = piece.position.x * axisX + piece.position.z * axisZ;
+      const pieceRadius = Math.abs(ax * axisX + az * axisZ) * hw + Math.abs(bx * axisX + bz * axisZ) * hd;
+      const wallCenterProj = wallCenter.x * axisX + wallCenter.z * axisZ;
+      const wallRadius = Math.abs(ux * axisX + uz * axisZ) * halfAlong + Math.abs(px * axisX + pz * axisZ) * half;
+      if (intervalOverlap(pieceCenter - pieceRadius, pieceCenter + pieceRadius, wallCenterProj - wallRadius, wallCenterProj + wallRadius) <= LIMITS.wallPenetration) {
+        inside = false;
+        break;
+      }
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
 function cornersOf(piece: FurniturePiece): Vec2[] {
   const hx = piece.footprint.width / 2;
   const hz = piece.footprint.depth / 2;
@@ -163,39 +228,56 @@ function cornersOf(piece: FurniturePiece): Vec2[] {
 
 function furnitureIssues(model: HouseholdModel, piece: FurniturePiece): BuildingIssue[] | undefined {
   if (!piece.id.trim()) return [issue('furniture-id', 'Furniture needs an id')];
-  if (piece.kind !== 'bed' && piece.kind !== 'food_storage' && piece.kind !== 'seat' && piece.kind !== 'table') {
+  const known =
+    piece.kind === 'bed' ||
+    piece.kind === 'food_storage' ||
+    piece.kind === 'seat' ||
+    piece.kind === 'table' ||
+    piece.kind === 'desk' ||
+    piece.kind === 'counter' ||
+    piece.kind === 'bench' ||
+    piece.kind === 'cupboard' ||
+    piece.kind === 'sofa' ||
+    piece.kind === 'prop';
+  if (!known) {
     return [issue('furniture-kind', `${piece.id} is not a known furnishing`)];
   }
   if (!finitePoint(piece.position) || !finite(piece.rotation)) return [issue('furniture-outside', `${piece.id} is not on the floor`)];
   if (piece.footprint.width < 0.4 || piece.footprint.depth < 0.4 || piece.footprint.width > 4 || piece.footprint.depth > 4) {
     return [issue('furniture-kind', `${piece.id} footprint is not a household piece`)];
   }
-  const rooms = deriveRooms(model);
-  if (rooms.length === 0) return [issue('furniture-outside', 'Furniture needs a closed room')];
+  const story = piece.story ?? 0;
+  const rooms = deriveRooms(model, story);
+  const outdoors = piece.kind === 'prop';
+  if (!outdoors && rooms.length === 0) return [issue('furniture-outside', 'Furniture needs a closed room')];
   const samples = [...cornersOf(piece), piece.position];
-  const hits = new Set<string>();
-  for (const sample of samples) {
-    const room = rooms.find((item) => pointInPolygon(sample, item.polygon));
-    if (!room) return [issue('furniture-outside', `${piece.id} leaves the room`)];
-    hits.add(room.id);
-  }
-  if (hits.size !== 1) return [issue('furniture-outside', `${piece.id} crosses a wall`)];
-  for (const wall of model.walls) {
+  if (!outdoors) {
+    const hits = new Set<string>();
     for (const sample of samples) {
-      if (distToSegment(wall.a, wall.b, sample) < wall.thickness / 2 + LIMITS.furnitureMargin) {
-        return [issue('furniture-outside', `${piece.id} intersects ${wall.id}`)];
-      }
+      const room = rooms.find((item) => pointInPolygon(sample, item.polygon));
+      if (!room) return [issue('furniture-outside', `${piece.id} leaves the room`)];
+      hits.add(room.id);
+    }
+    if (hits.size !== 1) return [issue('furniture-outside', `${piece.id} crosses a wall`)];
+  }
+  for (const wall of model.walls) {
+    if ((wall.story ?? 0) !== story) continue;
+    if (footprintInsideWall(piece, wall, model.openings)) {
+      return [issue('furniture-outside', `${piece.id} intersects ${wall.id}`)];
     }
   }
   for (const other of model.furniture) {
+    if ((other.story ?? 0) !== story) continue;
     if (footprintsOverlap(piece, other)) return [issue('furniture-overlap', `${piece.id} overlaps ${other.id}`)];
   }
   for (const stair of model.stairs) {
+    if ((stair.story ?? 0) !== story) continue;
     if (footprintsOverlap(piece, stairPiece(stair))) return [issue('furniture-overlap', `${piece.id} overlaps ${stair.id}`)];
   }
   for (const opening of model.openings) {
     if (opening.kind !== 'door') continue;
     const wall = model.walls.find((item) => item.id === opening.wallId);
+    if (wall && (wall.story ?? 0) !== story) continue;
     if (!wall) continue;
     const start = pointAlong(wall.a, wall.b, opening.along);
     const end = pointAlong(wall.a, wall.b, opening.along + opening.width);
@@ -244,7 +326,7 @@ export function tryAddFurniture(model: HouseholdModel, piece: FurniturePiece): B
     footprint: { ...piece.footprint },
   });
   if (piece.kind === 'bed') next.beds[piece.id] = { occupantId: null, restPerMinute: 4 };
-  if (piece.kind === 'food_storage') next.storage[piece.id] = { capacity: 12, items: [] };
+  if (piece.kind === 'food_storage' || piece.kind === 'cupboard') next.storage[piece.id] = { capacity: 12, items: [] };
   return { ok: true, value: next };
 }
 
@@ -252,7 +334,7 @@ const FLOOR_FINISHES = new Set<FloorFinish>(['oak', 'tile', 'painted', 'brick'])
 
 export function trySetFloor(model: HouseholdModel, roomId: string, finish: FloorFinish): BuildingResult<HouseholdModel> {
   if (!FLOOR_FINISHES.has(finish)) return fail('floor-finish', `${finish} is not a floor finish`);
-  const room = deriveRooms(model).find((item) => item.id === roomId);
+  const room = roomById(model, roomId);
   if (!room) return fail('floor-room', `No room ${roomId}`);
   const next = cloneModel(model);
   next.floorFinishes[roomId] = finish;
@@ -266,6 +348,7 @@ function stairPiece(stair: StairRun): FurniturePiece {
     position: stair.position,
     rotation: stair.rotation,
     footprint: { width: stair.run, depth: stair.width },
+    story: stair.story,
   };
 }
 
@@ -277,6 +360,9 @@ function stairIssues(model: HouseholdModel, stair: StairRun): BuildingIssue[] | 
   }
   if (stair.form !== undefined && stair.form !== 'straight' && stair.form !== 'return') {
     return [issue('stair-size', `${stair.id} is not a straight run or a return`)];
+  }
+  if (stair.direction !== undefined && stair.direction !== 'up' && stair.direction !== 'down') {
+    return [issue('stair-size', `${stair.id} climbs or descends`)];
   }
   if (!Number.isInteger(stair.steps) || stair.steps < 4 || stair.steps > 18) {
     return [issue('stair-size', `${stair.id} needs a whole number of steps`)];
@@ -315,11 +401,17 @@ function roofIssues(roof: RoofSpan): BuildingIssue[] | undefined {
   const length = dist(roof.a, roof.b);
   if (length < 1.2 || length > 30) return [issue('roof-size', `${roof.id} span must sit between 1.2 and 30 m`)];
   if (!finite(roof.depth) || roof.depth < 2 || roof.depth > 16) return [issue('roof-size', `${roof.id} depth must sit between 2 and 16 m`)];
-  if (!finite(roof.rise) || roof.rise < 0.45 || roof.rise > 3.2) return [issue('roof-size', `${roof.id} rise must sit between 0.45 and 3.2 m`)];
-  if (!finite(roof.eave) || roof.eave < 0.8 || roof.eave > 4.2) return [issue('roof-size', `${roof.id} eave must sit between 0.8 and 4.2 m`)];
-  if (roof.covering !== 'shingle' && roof.covering !== 'slate') return [issue('roof-covering', `${roof.id} needs shingle or slate`)];
-  if (roof.form !== undefined && roof.form !== 'gable' && roof.form !== 'shed') {
-    return [issue('roof-covering', `${roof.id} is not a gable or a shed`)];
+  const flat = roof.form === 'flat';
+  if (!finite(roof.rise) || (flat ? roof.rise < 0.08 || roof.rise > 0.4 : roof.rise < 0.45 || roof.rise > 3.2)) {
+    return [issue('roof-size', flat ? `${roof.id} flat rise must sit between 0.08 and 0.4 m` : `${roof.id} rise must sit between 0.45 and 3.2 m`)];
+  }
+  if (!finite(roof.eave) || roof.eave < 0.8 || roof.eave > 14) return [issue('roof-size', `${roof.id} eave must sit between 0.8 and 14 m`)];
+  if (roof.covering !== 'shingle' && roof.covering !== 'slate' && roof.covering !== 'tile') {
+    return [issue('roof-covering', `${roof.id} needs shingle, slate, or tile`)];
+  }
+  if (roof.color !== undefined && !ROOF_COLORS.has(roof.color)) return [issue('roof-covering', `${roof.id} color is not a kit material`)];
+  if (roof.form !== undefined && roof.form !== 'gable' && roof.form !== 'shed' && roof.form !== 'hip' && roof.form !== 'flat') {
+    return [issue('roof-covering', `${roof.id} is not a gable, a shed, a hip, or flat`)];
   }
   return undefined;
 }
@@ -341,13 +433,31 @@ export function tryRemoveRoof(model: HouseholdModel, roofId: string): BuildingRe
   return { ok: true, value: next };
 }
 
+const ROOF_COLORS = new Set<RoofColor>(['shingle', 'shingle-dark', 'slate', 'slate-dark', 'tile', 'grout']);
+
 export function trySetRoofCovering(model: HouseholdModel, roofId: string, covering: RoofCovering): BuildingResult<HouseholdModel> {
-  if (covering !== 'shingle' && covering !== 'slate') return fail('roof-covering', 'A roof is shingle or slate');
+  if (covering !== 'shingle' && covering !== 'slate' && covering !== 'tile') return fail('roof-covering', 'A roof is shingle, slate, or tile');
   if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
   const next = cloneModel(model);
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
   roof.covering = covering;
+  if (covering === 'tile' && !roof.color) roof.color = 'tile';
+  if (covering !== 'tile' && (roof.color === 'tile' || roof.color === 'grout')) delete roof.color;
+  return { ok: true, value: next };
+}
+
+export function trySetRoofColor(model: HouseholdModel, roofId: string, color: RoofColor | undefined): BuildingResult<HouseholdModel> {
+  if (color !== undefined && !ROOF_COLORS.has(color)) return fail('roof-covering', 'That color is not a kit material');
+  if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
+  const next = cloneModel(model);
+  const roof = next.roofs.find((item) => item.id === roofId);
+  if (!roof) return fail('not-found', `No roof ${roofId}`);
+  if (color === undefined) delete roof.color;
+  else roof.color = color;
+  if (color === 'tile' || color === 'grout') roof.covering = 'tile';
+  if (color === 'slate' || color === 'slate-dark') roof.covering = 'slate';
+  if (color === 'shingle' || color === 'shingle-dark') roof.covering = 'shingle';
   return { ok: true, value: next };
 }
 
@@ -388,12 +498,17 @@ export function trySetOpeningStyle(model: HouseholdModel, openingId: string, sty
 }
 
 export function trySetRoofForm(model: HouseholdModel, roofId: string, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
-  if (form !== undefined && form !== 'gable' && form !== 'shed') return fail('roof-covering', 'A roof is a gable or a shed');
+  if (form !== undefined && form !== 'gable' && form !== 'shed' && form !== 'hip' && form !== 'flat') {
+    return fail('roof-covering', 'A roof is a gable, a shed, a hip, or flat');
+  }
   if (!model.roofs.some((roof) => roof.id === roofId)) return fail('not-found', `No roof ${roofId}`);
   const next = cloneModel(model);
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
+  const wasFlat = roof.form === 'flat';
   roof.form = form;
+  if (form === 'flat') roof.rise = 0.16;
+  else if (wasFlat) roof.rise = 1.2;
   return { ok: true, value: next };
 }
 

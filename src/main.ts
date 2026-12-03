@@ -1,11 +1,18 @@
+import * as THREE from "three";
 import "./style.css";
 import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
 import { deserializeWorld, serializeWorld } from "./sim/save";
-import { createView, renderPortrait, resizeView, syncCharacters, updateView } from "./view/neighborhood";
-import { callStreetTool } from "./sim/link";
+import { createView, renderPortrait, resizeView, setUseOutline, syncCharacters, updateView } from "./view/neighborhood";
+import { attachGraphics } from "./view/graphics";
+import { attachBuildMode } from "./view/build-mode";
+import { discoveredProps } from "./view/prop-files";
+import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
+import { cancelAction, dropQueued, queueUse } from "./sim/actions";
+import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
+import { outlineTargets, pickObject } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
@@ -15,7 +22,22 @@ const SAVE_KEY = "hearth.save.v1";
 
 declare global {
   interface Window {
-    __hearth?: { fps: number; ready: boolean; mode?: "live" | "create" };
+    __hearth?: {
+      fps: number;
+      ready: boolean;
+      mode?: "live" | "create";
+      project?: (x: number, y: number, z: number) => { x: number; y: number } | null;
+      play?: {
+        x: number;
+        z: number;
+        verb: string | null;
+        stage: string | null;
+        queue: string[];
+        bed: string | null;
+        minute: number;
+        scale: number;
+      };
+    };
   }
 }
 
@@ -29,7 +51,39 @@ boot.textContent = "Opening Cinder Lane…";
 document.body.appendChild(boot);
 
 let world = createWorld(1);
+stageBathroomFrame(world);
 let paceMemory = DEFAULT_TIMESCALE;
+
+/** A held use in the Ash bathroom, for a play frame. Ordinary play never calls this. */
+function stageBathroomFrame(target: typeof world): void {
+  if (new URLSearchParams(location.search).get("frame") !== "bathroom") return;
+  target.clock.timeScale = 0;
+  const player = target.agents.find((agent) => agent.role === "player");
+  const toilet = target.objects.find((object) => object.id === "ash-toilet");
+  if (!player || !toilet) return;
+  player.x = toilet.useX;
+  player.z = toilet.useZ;
+  player.yaw = Math.atan2(toilet.x - toilet.useX, toilet.z - toilet.useZ);
+  player.action = {
+    type: "use",
+    objectId: toilet.id,
+    verb: "sit",
+    clip: "toilet",
+    remaining: 30,
+    stage: "hold",
+    stageTime: 0,
+    label: "Use",
+  };
+  toilet.occupantId = player.id;
+  const sofa = target.objects.find((object) => object.id === "ash-sofa");
+  if (sofa) sofa.occupantId = null;
+  for (const agent of target.agents) {
+    if (agent.id === player.id) continue;
+    agent.action = { type: "talk", partnerId: player.id, remaining: 400 };
+    agent.x = 6.2;
+    agent.z = 5.2;
+  }
+}
 const keys = new Set<string>();
 /** "create" while the person creator is open: the sim is held and game keys do nothing. */
 let mode: "live" | "create" = "live";
@@ -62,28 +116,401 @@ window.addEventListener("keyup", (event) => {
 async function bootGame(): Promise<void> {
   // People are built on the baked MakeHuman mesh; it must be loaded before the first figure.
   await loadHumanAsset();
+  const params = new URLSearchParams(location.search);
+  if (params.has("birdbath")) {
+    const mira = world.agents.find((agent) => agent.id === "mira");
+    if (mira) {
+      mira.x = 3.15;
+      mira.z = 5.1;
+      mira.yaw = Math.PI;
+    }
+    world.clock.timeScale = 0;
+  }
+  const loft = params.has("loft");
+  if (loft) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 15.28;
+      player.z = 7.59;
+      player.story = 0;
+      player.yaw = Math.PI;
+      player.action = null;
+    }
+    world.clock.timeScale = 0;
+  }
   const view = await createView(app, world);
+  const graphics = attachGraphics(view);
+  if (loft) {
+    view.camera.yaw = -1.91;
+    view.camera.pitch = 0.48;
+    view.camera.distance = 4.6;
+    view.camera.targetDistance = 4.6;
+  }
   const hud = createHud();
   hud.onPace = setPace;
+  hud.onGraphics = (settings) => graphics.apply(settings);
   app.appendChild(hud.root);
   boot.remove();
+  if (new URLSearchParams(location.search).get("frame") === "bathroom") {
+    view.camera.yaw = -2.2;
+    view.camera.pitch = 0.62;
+    view.camera.distance = 4.8;
+    view.camera.targetDistance = 4.8;
+  }
+
+  const build = attachBuildMode({
+    world: () => world,
+    camera: () => view.camera.camera,
+    dom: view.renderer.domElement,
+    propStems: discoveredProps().map((prop) => prop.stem),
+    kit: view.kit,
+    toast: (text) => hud.toast(text),
+    onChange: () => {
+      view.editing = build.active();
+    },
+    onGlance: (state) => {
+      view.editing = true;
+      view.editStory = state.story;
+      view.wallCut = state.walls;
+      if (view.lookAt) return;
+      if (state.camera === "down") {
+        view.camera.pitch = 1.15;
+        view.camera.targetDistance = 16;
+      } else {
+        view.camera.pitch = 0.72;
+        view.camera.targetDistance = 11;
+      }
+    },
+  });
+  const menu = createActionMenu({
+    onChoose: (objectId, actionId) => {
+      const player = world.agents.find((agent) => agent.role === "player");
+      if (!player) return;
+      const result = queueUse(world, player, objectId, actionId);
+      if (!result.ok) hud.toast(result.reason);
+    },
+    onStop: () => {
+      const player = world.agents.find((agent) => agent.role === "player");
+      if (player) cancelAction(world, player);
+    },
+    onDrop: (index) => {
+      const player = world.agents.find((agent) => agent.role === "player");
+      if (player) dropQueued(player, index);
+    },
+  });
+  hud.root.append(build.root, menu.root);
+  const projectPoint = (x: number, y: number, z: number) => {
+    const width = view.renderer.domElement.clientWidth;
+    const height = view.renderer.domElement.clientHeight;
+    const point = new THREE.Vector3(x, y, z).project(view.camera.camera);
+    if (point.z > 1) return null;
+    return { x: (point.x * 0.5 + 0.5) * width, y: (-point.y * 0.5 + 0.5) * height };
+  };
+  window.addEventListener("keydown", (event) => {
+    if (event.repeat || mode === "create") return;
+    const key = event.key.toLowerCase();
+    if (key === "b") {
+      event.preventDefault();
+      build.toggle();
+      view.editing = build.active();
+      if (build.active()) {
+        view.camera.pitch = 0.85;
+        view.camera.targetDistance = 12;
+      }
+      return;
+    }
+    if (build.key(event)) event.preventDefault();
+  });
+  if (new URLSearchParams(location.search).has("yard")) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 10;
+      player.z = 1.45;
+      player.yaw = 0;
+      player.action = null;
+    }
+    view.camera.yaw = Math.PI;
+    view.camera.pitch = 0.95;
+    view.camera.distance = 11;
+    view.camera.targetDistance = 11;
+    view.lookAt = new THREE.Vector3(10, 0.3, 2.35);
+  }
+  if (new URLSearchParams(location.search).has("night")) {
+    world.clock.minute = 22 * 60;
+    world.clock.timeScale = 0;
+    view.lookAt = new THREE.Vector3(16, 1.7, -3.2);
+    view.camera.yaw = Math.PI;
+    view.camera.pitch = 0.22;
+    view.camera.distance = 11;
+    view.camera.targetDistance = 11;
+  }
+  if (new URLSearchParams(location.search).has("build")) {
+    build.toggle();
+    view.editing = build.active();
+    view.wallCut = "down";
+    view.editStory = 0;
+    view.camera.pitch = 0.16;
+    view.camera.yaw = -1.15;
+    view.camera.targetDistance = 2.2;
+    view.lookAt = new THREE.Vector3(14.55, 0.42, 7.15);
+  }
+  if (new URLSearchParams(location.search).has("plaque")) {
+    const mira = world.agents.find((agent) => agent.role === "player");
+    if (mira) {
+      mira.x = 10.2;
+      mira.z = 1.35;
+      mira.yaw = 0.15;
+    }
+    view.camera.yaw = 2.85;
+    view.camera.pitch = 0.4;
+    view.camera.distance = 3.4;
+    view.camera.targetDistance = 3.4;
+    view.lookAt = new THREE.Vector3(10.7, 1.45, 2.72);
+    hud.root.style.display = "none";
+  }
+  if (new URLSearchParams(location.search).has("porch")) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 14.2;
+      player.z = 0.6;
+      player.yaw = Math.PI;
+    }
+    view.lookAt = new THREE.Vector3(7.05, 1.28, 2.25);
+    view.camera.yaw = -2.25;
+    view.camera.pitch = 0.16;
+    view.camera.distance = 5.1;
+    view.camera.targetDistance = 5.1;
+  }
+  if (new URLSearchParams(location.search).has("patio")) {
+    view.camera.pitch = 0.48;
+    view.camera.yaw = 1.35;
+    view.camera.distance = 6.4;
+    view.camera.targetDistance = 6.4;
+    view.lookAt = new THREE.Vector3(17.25, 0.7, 6.15);
+  }
+  if (new URLSearchParams(location.search).has("balcony")) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    const balcony = view.scene.getObjectByName("Balcony.ash");
+    if (player && balcony) {
+      const box = new THREE.Box3().setFromObject(balcony);
+      const center = box.getCenter(new THREE.Vector3());
+      player.x = center.x + 16;
+      player.z = 0.4;
+      player.yaw = Math.PI;
+      view.lookAt = new THREE.Vector3(center.x, box.max.y - 0.45, box.min.z + 0.25);
+      view.camera.yaw = Math.PI + 0.48;
+      view.camera.pitch = 0.12;
+      view.camera.distance = 5.4;
+      view.camera.targetDistance = 5.4;
+    }
+  }
+  if (new URLSearchParams(location.search).has("front")) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 16.8;
+      player.z = 1.05;
+      player.yaw = Math.PI;
+    }
+    world.clock.timeScale = 0;
+    view.camera.pitch = 0.4;
+    view.camera.yaw = Math.PI;
+    view.camera.distance = 8.4;
+    view.camera.targetDistance = 8.4;
+    view.lookAt = new THREE.Vector3(10, 0.7, 2.05);
+  }
+  if (new URLSearchParams(location.search).has("beds")) {
+    view.camera.pitch = 0.48;
+    view.camera.yaw = Math.PI;
+    view.camera.distance = 12;
+    view.camera.targetDistance = 12;
+    view.lookAt = new THREE.Vector3(10, 0.45, 2.7);
+  }
+  if (new URLSearchParams(location.search).has("grill")) {
+    // The yard grill stands east of the path, on the grass strip inside the fence.
+    view.camera.pitch = 0.48;
+    view.camera.yaw = -1.57;
+    view.camera.distance = 2.8;
+    view.camera.targetDistance = 2.8;
+    view.lookAt = new THREE.Vector3(13.35, 0.5, 2.6);
+  }
+  if (new URLSearchParams(location.search).has("backyard")) {
+    // The outdoor table and chairs on the back-yard grass.
+    view.camera.pitch = 0.62;
+    view.camera.yaw = 0;
+    view.camera.distance = 6.4;
+    view.camera.targetDistance = 6.4;
+    view.lookAt = new THREE.Vector3(10, 0.45, 14.2);
+  }
+  if (new URLSearchParams(location.search).has("road")) {
+    view.camera.pitch = 0.62;
+    view.camera.yaw = 0.35;
+    view.camera.distance = 16;
+    view.camera.targetDistance = 16;
+    view.lookAt = new THREE.Vector3(6, 0.35, -6.2);
+  }
+  if (new URLSearchParams(location.search).has("door")) {
+    view.camera.pitch = 0.38;
+    view.camera.yaw = Math.PI;
+    view.camera.distance = 5.4;
+    view.camera.targetDistance = 5.4;
+    view.lookAt = new THREE.Vector3(10, 0.45, 2.6);
+  }
+  if (params.has("birdbath")) {
+    view.camera.pitch = 0.42;
+    view.camera.yaw = Math.PI;
+    view.camera.distance = 3.6;
+    view.camera.targetDistance = 3.6;
+    view.lookAt = new THREE.Vector3(3.15, 0.42, 3.7);
+  }
+  if (new URLSearchParams(location.search).has("hose")) {
+    world.clock.timeScale = 0;
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 20.5;
+      player.z = 14.5;
+    }
+    view.camera.pitch = 0.42;
+    view.camera.yaw = 2.55;
+    view.camera.distance = 3.2;
+    view.camera.targetDistance = 3.2;
+    view.lookAt = new THREE.Vector3(16.37, 0.32, 8.15);
+  }
+  if (new URLSearchParams(location.search).has("gate")) {
+    // Ash has no picket line any more; this frames the Maple House gate from the street.
+    world.clock.timeScale = 0;
+    view.camera.yaw = 0;
+    view.camera.pitch = 0.16;
+    view.camera.distance = 2.8;
+    view.camera.targetDistance = 2.8;
+    view.lookAt = new THREE.Vector3(10, 0.4, -11.3);
+  }
+  if (new URLSearchParams(location.search).has("bicycle")) {
+    const mira = world.agents.find((agent) => agent.id === "mira");
+    if (mira) {
+      mira.x = 2.35;
+      mira.z = 11.7;
+      mira.yaw = 2.4;
+    }
+    view.camera.pitch = 0.38;
+    view.camera.yaw = -0.9;
+    view.camera.distance = 5.5;
+    view.camera.targetDistance = 5.5;
+    view.lookAt = new THREE.Vector3(3.5, 0.55, 9.6);
+  }
+  if (new URLSearchParams(location.search).has("yard")) {
+    world.clock.timeScale = 0;
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 22;
+      player.z = 0.4;
+    }
+    // West of the row, looking across it so every piece and its feet are in frame.
+    view.camera.pitch = 0.55;
+    view.camera.yaw = -Math.PI / 2;
+    view.camera.distance = 3.4;
+    view.camera.targetDistance = 3.4;
+    view.camera.camera.fov = 80;
+    view.camera.camera.updateProjectionMatrix();
+    view.lookAt = new THREE.Vector3(3.0, 0.28, 6.2);
+  }
+  const rest = new URLSearchParams(location.search).get("rest");
+  if (rest === "sleep" || rest === "nap") {
+    const player = world.agents.find((agent) => agent.role === "player");
+    const bed = world.objects.find((object) => object.id === "ash-bed");
+    if (player && bed) {
+      for (const agent of world.agents) {
+        if (agent.id === player.id) continue;
+        if (agent.action?.type === "use" && agent.action.objectId === bed.id) {
+          agent.action = null;
+          agent.x = 10.2;
+          agent.z = 8.4;
+        }
+      }
+      bed.occupantId = player.id;
+      // Settled in the clip's hold, so the body lies on the mattress at once.
+      player.action = { type: "use", objectId: bed.id, verb: "sleep", clip: rest, remaining: 40, stage: "hold", stageTime: 0, untilRested: false };
+      player.x = bed.useX;
+      player.z = bed.useZ;
+      world.clock.timeScale = 0;
+      view.camera.yaw = 0.35;
+      view.camera.pitch = 1.02;
+      view.camera.distance = 4.6;
+      view.camera.targetDistance = 4.6;
+      view.lookAt = new THREE.Vector3(bed.x, 0.7, bed.z);
+    }
+  }
+  if (new URLSearchParams(location.search).has("kitchen")) {
+    build.toggle();
+    view.editing = build.active();
+    view.wallCut = "up";
+    view.editStory = 0;
+    view.camera.pitch = 0.26;
+    view.camera.yaw = 2.5;
+    view.camera.distance = 3.5;
+    view.camera.targetDistance = 3.5;
+    view.lookAt = new THREE.Vector3(6.3, 1.0, 7.2);
+  }
 
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
+  let pressX = 0;
+  let pressY = 0;
+  let pressed = false;
+  let hoveredId: string | null = null;
+  const aim = (clientX: number, clientY: number) => {
+    const rect = view.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, view.camera.camera);
+    const hit = pickObject(raycaster.ray, world.objects);
+    return hit && offersFor(hit).length > 0 ? hit.id : null;
+  };
   view.renderer.domElement.addEventListener("pointerdown", (event) => {
     if (mode === "create") return;
+    if (build.active() && event.button === 0) {
+      build.pointerDown(event);
+      return;
+    }
+    if (event.button === 0) {
+      pressed = true;
+      pressX = event.clientX;
+      pressY = event.clientY;
+    }
     dragging = true;
     lastX = event.clientX;
     lastY = event.clientY;
   });
-  window.addEventListener("pointerup", () => {
+  window.addEventListener("pointerup", (event) => {
+    const click = pressed && Math.hypot(event.clientX - pressX, event.clientY - pressY) < 6;
+    pressed = false;
     dragging = false;
+    if (build.active()) {
+      build.pointerUp(event);
+      menu.close();
+      return;
+    }
+    if (!click || event.button !== 0) return;
+    hoveredId = aim(event.clientX, event.clientY);
+    if (hoveredId) menu.open(hoveredId);
+    else menu.close();
   });
   window.addEventListener("pointermove", (event) => {
-    if (!dragging || mode === "create") return;
+    if (mode === "create") return;
+    if (build.active()) {
+      hoveredId = null;
+      build.pointerMove(event);
+    } else if (!dragging) {
+      hoveredId = aim(event.clientX, event.clientY);
+    }
+    if (!dragging) return;
     view.camera.yaw -= (event.clientX - lastX) * 0.005;
-    view.camera.pitch = Math.min(1.05, Math.max(0.34, view.camera.pitch + (event.clientY - lastY) * 0.0035));
+    const pitchMax = build.active() ? 1.35 : 1.05;
+    const pitchMin = build.active() ? 0.15 : 0.34;
+    view.camera.pitch = Math.min(pitchMax, Math.max(pitchMin, view.camera.pitch + (event.clientY - lastY) * 0.0035));
     lastX = event.clientX;
     lastY = event.clientY;
   });
@@ -92,7 +519,9 @@ async function bootGame(): Promise<void> {
     (event) => {
       if (mode === "create") return;
       event.preventDefault();
-      view.camera.targetDistance = Math.min(16, Math.max(3.6, view.camera.targetDistance + Math.sign(event.deltaY) * 0.45));
+      const far = build.active() ? 28 : 16;
+      const near = build.active() ? 4 : 3.6;
+      view.camera.targetDistance = Math.min(far, Math.max(near, view.camera.targetDistance + Math.sign(event.deltaY) * 0.45));
     },
     { passive: false },
   );
@@ -100,11 +529,6 @@ async function bootGame(): Promise<void> {
     if (mode !== "create") resizeView(view);
   });
   window.addEventListener("contextmenu", (event) => event.preventDefault());
-
-  window.addEventListener("keydown", (event) => {
-    if (event.repeat || mode === "create" || event.key.toLowerCase() !== "b") return;
-    hud.toast(callStreetTool(world));
-  });
 
   // The person creator ("Make over", a member's "Change look", ?create, and ?look as an alias).
   const creator = createCreatorMode({
@@ -119,6 +543,15 @@ async function bootGame(): Promise<void> {
       world.control.wishX = 0;
       world.control.wishZ = 0;
       hud.setHidden(hidden);
+      if (hidden) {
+        if (build.active()) {
+          build.toggle();
+          view.editing = false;
+        }
+        menu.close();
+        hoveredId = null;
+        pressed = false;
+      }
       if (window.__hearth) window.__hearth.mode = mode;
     },
     agentsAdded() {
@@ -150,6 +583,7 @@ async function bootGame(): Promise<void> {
     try {
       world = deserializeWorld(raw);
       syncCharacters(view, world);
+      build.reload();
       paceMemory = world.clock.timeScale > 0 ? world.clock.timeScale : DEFAULT_TIMESCALE;
       hud.toast("Loaded");
     } catch (error) {
@@ -177,6 +611,30 @@ async function bootGame(): Promise<void> {
     simulate(world, dt);
     updateView(view, world, dt);
     hud.update(world);
+    if (build.active()) {
+      menu.close();
+      hoveredId = null;
+    }
+    menu.sync(world, projectPoint);
+    setUseOutline(view, world, outlineTargets(hoveredId, menu.target(), build.active()), build.active());
+    const player = world.agents.find((agent) => agent.role === "player");
+    const bed = world.objects.find((object) => object.id === "ash-bed");
+    const use = player?.action?.type === "use" ? player.action : player?.action?.type === "go" && player.action.next.type === "use" ? player.action.next : null;
+    window.__hearth = {
+      ...(window.__hearth ?? { fps: 0, ready: true }),
+      mode,
+      project: projectPoint,
+      play: {
+        x: player?.x ?? 0,
+        z: player?.z ?? 0,
+        verb: use && "verb" in use ? use.verb : null,
+        stage: player?.action?.type === "use" ? (player.action.stage ?? "hold") : player?.action?.type === "go" ? "walk" : null,
+        queue: (player?.queue ?? []).map((item) => item.label),
+        bed: bed?.occupantId ?? null,
+        minute: world.clock.minute,
+        scale: world.clock.timeScale,
+      },
+    };
     // The portrait is a real view of the person, refreshed a few times a second.
     if (now - portraitStamp > 350) {
       portraitStamp = now;
@@ -185,7 +643,7 @@ async function bootGame(): Promise<void> {
     view.composer.render();
     frames += 1;
     if (now - fpsStamp > 1000) {
-      window.__hearth = { fps: Math.round((frames * 1000) / (now - fpsStamp)), ready: true, mode };
+      window.__hearth = { ...(window.__hearth ?? { ready: true }), fps: Math.round((frames * 1000) / (now - fpsStamp)), ready: true, mode };
       frames = 0;
       fpsStamp = now;
     }

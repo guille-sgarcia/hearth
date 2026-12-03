@@ -50,6 +50,36 @@ export interface BuildingAssets {
   seat: THREE.Object3D;
   table: THREE.Object3D;
   person: THREE.Object3D;
+  /** Extra kit pieces. Missing files fall back to a mesh built in the view. */
+  hip?: THREE.Object3D;
+  dormer?: THREE.Object3D;
+  chimney?: THREE.Object3D;
+  foundationPad?: THREE.Object3D;
+  path?: THREE.Object3D;
+  rail?: THREE.Object3D;
+  picketFence?: THREE.Object3D;
+  woodFence?: THREE.Object3D;
+  /** Trimmed hedge, 1 m along local +X, sitting on y=0. */
+  hedge?: THREE.Object3D;
+  plant?: THREE.Object3D;
+  /** Double leaf filling the picket gap on the front walk. Posts extend below y=0. */
+  frontGate?: THREE.Object3D;
+  desk?: THREE.Object3D;
+  sofa?: THREE.Object3D;
+  cupboard?: THREE.Object3D;
+  counter?: THREE.Object3D;
+  bench?: THREE.Object3D;
+  larder?: THREE.Object3D;
+  grill?: THREE.Object3D;
+  planter?: THREE.Object3D;
+  yardBench?: THREE.Object3D;
+  toilet?: THREE.Object3D;
+  sink?: THREE.Object3D;
+  shower?: THREE.Object3D;
+  tub?: THREE.Object3D;
+  phone?: THREE.Object3D;
+  bookcase?: THREE.Object3D;
+  props?: Record<string, THREE.Object3D>;
 }
 
 /** Unit wall exported along city +X: 1 m long, 2.4 m tall, 0.22 m thick. */
