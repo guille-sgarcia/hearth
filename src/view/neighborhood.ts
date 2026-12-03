@@ -160,6 +160,47 @@ async function placeAshYardPlants(scene: THREE.Scene): Promise<void> {
   scene.add(yard);
 }
 
+/** Door leaf's outer face on Ash: the foundation face just south of the wall at z 3. */
+const ASH_STOOP = { x: 10, y: 0, z: 2.965 };
+/** Ash's finished floor stands on a raised foundation; the stoop's deck climbs to it. */
+const ASH_THRESHOLD = 0.335;
+/** Top of the porch deck as authored in porch.glb (landing 0.18 plus a 6 cm deck). */
+const STOOP_DECK_TOP = 0.24;
+
+/** Covered stoop on Ash's front door. Steps run from that face down to the yard. */
+async function placeAshFront(city: THREE.Object3D): Promise<void> {
+  const [steps, porch] = await Promise.all([
+    loadModel("/src/building/assets/front-steps.glb"),
+    loadModel("/src/building/assets/porch.glb"),
+  ]);
+  const ash = city.getObjectByName("chunk_ash-house") ?? city;
+  const stoop = new THREE.Group();
+  stoop.name = "ash-front";
+  stoop.position.set(ASH_STOOP.x, ASH_STOOP.y, ASH_STOOP.z);
+  // Treads and deck are solid from the ground, so stretching them keeps them seated
+  // while the top landing meets the raised threshold. Posts and roof keep their size.
+  const lift = ASH_THRESHOLD / STOOP_DECK_TOP;
+  // The glTF loader drops the dot from node names, so match either spelling.
+  const lifted = new Set(["Steps.front", "Stepsfront", "Porch.deck", "Porchdeck"]);
+  for (const piece of [steps, porch]) {
+    piece.traverse((child) => {
+      if (lifted.has(child.name)) child.scale.y *= lift;
+    });
+  }
+  for (const piece of [steps, porch]) {
+    piece.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    stoop.add(piece);
+  }
+  ash.add(stoop);
+  const oldStep = city.getObjectByName("ash-house_step");
+  if (oldStep) oldStep.visible = false;
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -270,6 +311,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   await hangBalcony(city);
   await placeGarageAndDriveway(scene);
   await placeAshYardPlants(scene);
+  await placeAshFront(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
   const laundry = await placeLaundry();
