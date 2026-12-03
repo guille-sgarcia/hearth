@@ -150,6 +150,34 @@ function nameTag(label: string): THREE.Sprite {
 }
 
 const _place = new THREE.Vector3();
+const _sole = new THREE.Vector3();
+
+/**
+ * How far the lower shoe sits above the wrapper origin after the pose.
+ * Idle and the walk move the shoes off the origin the body stands on.
+ * Negative means a shoe is already through the floor.
+ */
+export function soleAboveOrigin(wrapper: THREE.Object3D, bones: readonly THREE.Object3D[]): number {
+  wrapper.updateMatrixWorld(true);
+  let min = Infinity;
+  for (const bone of bones) {
+    if (bone.name !== "footL" && bone.name !== "footR") continue;
+    for (const child of bone.children) {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) continue;
+      const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+      if (!pos) continue;
+      for (let i = 0; i < pos.count; i++) {
+        // The sole is the bottom of the shoe. A vertex up the ankle cannot be the contact.
+        if (pos.getY(i) > 0.03) continue;
+        _sole.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        if (_sole.y < min) min = _sole.y;
+      }
+    }
+  }
+  if (!Number.isFinite(min)) return 0;
+  return min - wrapper.position.y;
+}
 
 /**
  * Let the hair and hems swing. Call once a frame after the person has been
@@ -689,6 +717,9 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     showBook(figure, false);
     const pose: Pose = talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
+    // The pose leaves the shoes above or below the surface. Shift the whole
+    // body so the lower shoe rests on it: interior floor 0.34, ground and sidewalk 0.
+    rig.wrapper.position.y = rig.visualY - soleAboveOrigin(rig.wrapper, figure.bones);
   }
 
   rig.blink -= dt;
