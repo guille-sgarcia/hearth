@@ -11,6 +11,7 @@ import {
   SHRUBS,
   SOUTH_VERGE,
   SOUTH_WALK,
+  STRUCTURES,
   TREES,
   WALLS,
   insideClosedHouse,
@@ -79,6 +80,25 @@ describe("continuous neighborhood", () => {
     for (let i = 0; i < 50; i += 1) moveAgent(world, mira, 0, 1, 0.3);
     expect(mira.z).toBeGreaterThan(9);
     expect(mira.z).toBeLessThan(12.7);
+  });
+
+  it("keeps the Ash fence at least 0.6 m off the siding, with the gate on the walk", () => {
+    const ash = STRUCTURES.find((structure) => structure.id === "ash-house");
+    expect(ash).toBeTruthy();
+    const siding = WALLS.filter(
+      (wall) => wall.structureId === "ash-house" && wall.exterior && wall.surface === "plaster" && wall.facing === "s",
+    );
+    const fences = WALLS.filter((wall) => wall.structureId === "ash-house" && wall.surface === "hedge");
+    expect(siding.length).toBeGreaterThan(0);
+    expect(fences.length).toBeGreaterThan(1);
+    const wallFace = Math.min(...siding.map((wall) => wall.z - wall.sz / 2));
+    for (const fence of fences) {
+      const nearFace = fence.z + fence.sz / 2;
+      expect(wallFace - nearFace).toBeGreaterThanOrEqual(0.6);
+    }
+    const doorX = ash!.doorX ?? 10;
+    expect(fences.some((fence) => Math.abs(doorX - fence.x) <= fence.sx / 2)).toBe(false);
+    expect(pointBlocked(doorX, wallFace - 0.3)).toBe(false);
   });
 
   it("walks from the Ash interior to the cafe without a lot change", () => {

@@ -74,6 +74,19 @@ export type PropTemplate = {
 
 const THICK = 0.22;
 
+/**
+ * Clear ground between the outside face of the siding and a fence.
+ * The porch eave is not that face. Ash House is the one this is applied to.
+ * The picket mesh is 5 cm thick, so half of that sits on the wall side of the centerline.
+ */
+const FENCE_CLEARANCE = 0.7;
+const FENCE_HALF = 0.025;
+
+function fenceOffset(structureId: string): number {
+  if (structureId !== "ash-house") return HEDGE_SETBACK;
+  return THICK / 2 + FENCE_CLEARANCE + FENCE_HALF;
+}
+
 function alongX(
   structureId: string,
   z: number,
@@ -308,7 +321,7 @@ const OPEN_YARD_SHRUB: Record<string, { dx: number; out: number }> = {
 
 function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
-  const hedgeZ = doorSide === "s" ? s.minZ - HEDGE_SETBACK : s.maxZ + HEDGE_SETBACK;
+  const hedgeZ = doorSide === "s" ? s.minZ - fenceOffset(s.id) : s.maxZ + fenceOffset(s.id);
   return [
     ...alongX(s.id, s.minZ, s.minX, s.maxX, doorSide === "s" ? door : null, "s", true, "plaster", true),
     ...alongX(s.id, s.maxZ, s.minX, s.maxX, doorSide === "n" ? door : null, "n", true, "plaster", true),
@@ -978,7 +991,7 @@ export const SHRUBS: { x: number; z: number }[] = STRUCTURES.flatMap((structure)
   for (const t of [0.07, 0.18, 0.82, 0.94]) {
     const x = structure.minX + span * t;
     if (Math.abs(x - structure.doorX) < 1.5) continue;
-    spots.push({ x, z: front + sign * SHRUB_SETBACK });
+    spots.push({ x, z: front + sign * (SHRUB_SETBACK + fenceOffset(structure.id) - HEDGE_SETBACK) });
   }
   spots.push({ x: structure.minX - 0.55, z: front + sign * SHRUB_END_SETBACK });
   spots.push({ x: structure.maxX + 0.55, z: front + sign * SHRUB_END_SETBACK });
