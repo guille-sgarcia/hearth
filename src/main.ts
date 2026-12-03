@@ -290,13 +290,20 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 2.8;
     view.lookAt = new THREE.Vector3(13.35, 0.5, 2.6);
   }
-  if (new URLSearchParams(location.search).has("yard")) {
+  if (new URLSearchParams(location.search).has("backyard")) {
     // The outdoor table and chairs on the back-yard grass.
     view.camera.pitch = 0.62;
     view.camera.yaw = 0;
     view.camera.distance = 6.4;
     view.camera.targetDistance = 6.4;
     view.lookAt = new THREE.Vector3(10, 0.45, 14.2);
+  }
+  if (new URLSearchParams(location.search).has("road")) {
+    view.camera.pitch = 0.62;
+    view.camera.yaw = 0.35;
+    view.camera.distance = 16;
+    view.camera.targetDistance = 16;
+    view.lookAt = new THREE.Vector3(6, 0.35, -6.2);
   }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
