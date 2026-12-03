@@ -2593,7 +2593,8 @@ TREES = [
     (89.2, 9.45, 0.95),
 ]
 
-LAMPS = [(-26, -4.6), (-8, -4.6), (6, -4.6), (20, -4.6), (34, -4.6), (48, -4.6), (62, -4.6), (76, -4.6), (90, -4.6), (104, -4.6), (118, -4.6)]
+# Grass between the north curb (z -2.94) and the south sidewalk (z -0.55). The poles used to stand in the roadway.
+LAMPS = [(-26, -1.8), (-8, -1.8), (6, -1.8), (20, -1.8), (34, -1.8), (48, -1.8), (62, -1.8), (76, -1.8), (90, -1.8), (104, -1.8), (118, -1.8)]
 
 
 def along_x(structure, z, x0, x1, gap, facing, exterior, surface, window, h=2.7):
@@ -3193,11 +3194,19 @@ def house_trim(spec: dict, parent, trim, roof_mat):
         skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
         skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
         skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    # The stone stops at the foundation face. The tread is as wide as the doorway.
-    # On Ash it is the last course of the flat stone path, up to the door sill.
-    foundation_face = spec["minZ"] - lip if side == "s" else spec["maxZ"] + lip
-    step_z = foundation_face - 0.35 if side == "s" else foundation_face + 0.35
-    box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 2.1, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    if found > 0:
+        # The stone stops at the foundation face. The tread is as wide as the doorway.
+        # On Ash it is the last course of the flat stone path, up to the door sill.
+        foundation_face = spec["minZ"] - lip if side == "s" else spec["maxZ"] + lip
+        step_z = foundation_face - 0.35 if side == "s" else foundation_face + 0.35
+        box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 2.1, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    else:
+        # The tread meets the foundation face (a few centimetres into it) and stops
+        # short of the pickets, so the step neither floats off the stoop nor cuts the fence.
+        edge = spec["minZ"] if side == "s" else spec["maxZ"]
+        sign = -1.0 if side == "s" else 1.0
+        step_z = edge + sign * 0.35
+        box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.58, 0.16, 0, stone, parent, "trim", hearth_structure=spec["id"])
     bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
     soil = material("Soil", "#6b4a32", 0.9)
     bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
