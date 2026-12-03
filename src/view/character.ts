@@ -54,7 +54,8 @@ const ARM_DOWN = 0.47;
 const WALK_X0 = -42;
 const WALK_X1 = 120;
 const NORTH_WALK = { near: -3.18 + 0.32 + 0.045, far: -3.18 + 2.18 };
-const SOUTH_WALK = { near: -9.5 - 0.32 - 0.045, far: -9.5 - 2.18 };
+// The south walk is shorter (SOUTH_WALK_REACH): the south facades stand at z -12.
+const SOUTH_WALK = { near: -9.5 - 0.32 - 0.045, far: -9.5 - 1.05 };
 const WALK_TOP = 0.2;
 
 function sidewalkTop(x: number, z: number): number {

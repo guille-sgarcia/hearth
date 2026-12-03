@@ -522,6 +522,9 @@ def export_glb(path: str) -> None:
         "use_selection": False,
     }
     known = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+    if "export_vertex_color" not in known and "export_colors" in known:
+        # Older exporters name the vertex-color switch differently.
+        props["export_colors"] = True
     bpy.ops.export_scene.gltf(**{key: value for key, value in props.items() if key in known})
 
 
@@ -3047,10 +3050,9 @@ def picket_span(wall: dict, parent, mat, index: int):
         count = max(4, int(length / 0.24))
         for i in range(count):
             t = (i + 0.5) / count - 0.5
-            post = bmesh.ops.create_cube(bm, size=1.0)
-            bmesh.ops.scale(bm, vec=(0.05, 0.05, 0.78), verts=post["verts"])
             shift = t * length
-            bmesh.ops.translate(bm, vec=((shift, 0, 0.39) if along else (0, shift, 0.39)), verts=post["verts"])
+            # Each stem starts on the ground and holds the rails.
+            put_cone(bm, 0.035, 0.028, 0.78, ((shift, 0, 0.39) if along else (0, shift, 0.39)), 5)
         for height in (0.32, 0.62):
             rail = bmesh.ops.create_cube(bm, size=1.0)
             if along:
@@ -3305,10 +3307,17 @@ SOUTH_LIP = -9.50
 GUTTER_W = 0.32
 CURB_RISE = 0.2
 WALK_REACH = 2.18  # from the lip to the lawn edge
+# The south houses' facades stand at z -12.0, so the south walk stops at
+# z -10.55 and leaves their steps, planters, fences and shrubs in the yard.
+SOUTH_WALK_REACH = 1.05
+
+
+def _reach(sign: int) -> float:
+    return WALK_REACH if sign > 0 else SOUTH_WALK_REACH
 
 
 def _walk_back(lip: float, sign: int) -> float:
-    return lip + sign * WALK_REACH
+    return lip + sign * _reach(sign)
 
 
 def street_edges(parent):
@@ -3317,6 +3326,7 @@ def street_edges(parent):
 
     def band(name: str, lip: float, sign: int):
         def build(bm, lip=lip, sign=sign):
+            reach = _reach(sign)
             # t is distance from the asphalt lip toward the lawn. y is height.
             top = (
                 (0.00, 0.016),
@@ -3324,7 +3334,7 @@ def street_edges(parent):
                 (GUTTER_W, 0.02),
                 (GUTTER_W + 0.045, CURB_RISE),
                 (GUTTER_W + 0.18, CURB_RISE + 0.01),
-                (WALK_REACH, CURB_RISE - 0.008),
+                (reach, CURB_RISE - 0.008),
             )
             step = 1.52
             xs = [STREET_X0]
@@ -3339,7 +3349,7 @@ def street_edges(parent):
                 for t, y in top:
                     drop = groove if t > GUTTER_W + 0.18 else 0.0
                     ring.append(bm.verts.new((x, -(lip + sign * t), max(0.0, y - drop))))
-                ring.append(bm.verts.new((x, -(lip + sign * WALK_REACH), 0.0)))
+                ring.append(bm.verts.new((x, -(lip + sign * reach), 0.0)))
                 ring.append(bm.verts.new((x, -lip, 0.0)))
                 rings.append(ring)
             n = len(top) + 2
