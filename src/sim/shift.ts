@@ -1,4 +1,5 @@
 import { CAREERS } from "../economy/catalog.ts";
+import { redress } from "./dress";
 import { depositWage } from "./link";
 import type { Agent, World } from "./types";
 import { workSiteById } from "./workplaces";
@@ -62,9 +63,11 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   return paid;
 }
 
-export function beginShift(agent: Agent, workplaceId: string): void {
+/** `world`, when given, lets the person change for the shift (active wear at physical sites). */
+export function beginShift(agent: Agent, workplaceId: string, world?: World): void {
   const site = workSiteById(workplaceId);
   agent.action = { type: "shift", workplaceId, banked: 0 };
+  if (world) redress(world, agent);
   if (!site) return;
   agent.yaw = Math.atan2(site.focusX - agent.x, site.focusZ - agent.z);
 }

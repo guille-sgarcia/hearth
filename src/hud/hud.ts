@@ -1,11 +1,11 @@
-import type { Appearance, World } from "../sim/types";
+import type { Agent, Appearance, World } from "../sim/types";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
-import { createLookPanel } from "./look";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
+import { OCCASIONS, OCCASION_LABELS, type Occasion, type Wearing } from "../sim/look/types";
 
 export type Hud = {
   root: HTMLElement;
@@ -14,12 +14,15 @@ export type Hud = {
   onSave: (() => void) | null;
   onLoad: (() => void) | null;
   onPace: ((scale: number) => void) | null;
-  onLook: ((patch: Partial<Appearance>) => void) | null;
   /** The portrait canvas. Once `livePortrait` is set, the HUD stops drawing on it. */
   portrait: HTMLCanvasElement;
   livePortrait: boolean;
-  /** The look panel opened or closed. */
-  onLookOpen: ((open: boolean) => void) | null;
+  /** Open the person creator on a household member (null: the player). */
+  onMakeOver: ((agentId: string | null) => void) | null;
+  /** Have a household member change into an occasion's outfit now. */
+  onChangeInto: ((agentId: string, occasion: Occasion) => void) | null;
+  /** Show or hide the whole HUD (the creator hides it). */
+  setHidden: (hidden: boolean) => void;
 };
 
 const NEED_LABELS = [
@@ -87,7 +90,8 @@ export function createHud(): Hud {
         <h2>Bonds</h2>
         <ul class="bonds"></ul>
         <div class="journal">
-          <button type="button" data-act="look">Look</button>
+          <button type="button" data-act="makeover">Make over</button>
+          <button type="button" data-act="people" aria-haspopup="menu" aria-expanded="false">People</button>
           <button type="button" data-act="save">Save</button>
           <button type="button" data-act="load">Load</button>
         </div>
@@ -95,6 +99,7 @@ export function createHud(): Hud {
     </div>
     <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
+    <div class="people-menu" role="menu" aria-label="Household" hidden></div>
   `;
   const hud: Hud = {
     root,
@@ -105,8 +110,11 @@ export function createHud(): Hud {
     onSave: null,
     onLoad: null,
     onPace: null,
-    onLook: null,
-    onLookOpen: null,
+    onMakeOver: null,
+    onChangeInto: null,
+    setHidden: (hidden) => {
+      root.style.display = hidden ? "none" : "";
+    },
   };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
@@ -118,12 +126,10 @@ export function createHud(): Hud {
       toastEl.hidden = true;
     }, 2200);
   };
-  const look = createLookPanel();
-  root.appendChild(look.root);
-  look.onChange = (patch) => hud.onLook?.(patch);
-  look.onToggle = (open) => hud.onLookOpen?.(open);
-  root.querySelector("[data-act=look]")?.addEventListener("click", () => look.toggle());
-  if (new URLSearchParams(window.location.search).has("look")) window.setTimeout(() => look.toggle(true), 0);
+  const makeOver = root.querySelector("[data-act=makeover]") as HTMLButtonElement;
+  makeOver.addEventListener("click", () => hud.onMakeOver?.(null));
+  let lastWorld: World | null = null;
+  const people = createPeopleMenu(root, () => lastWorld, hud);
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
@@ -136,11 +142,95 @@ export function createHud(): Hud {
   });
   const portrait = root.querySelector(".portrait") as HTMLCanvasElement;
   hud.update = (world: World) => {
+    lastWorld = world;
+    if (root.style.display === "none") return;
     paint(root, hud.livePortrait ? null : portrait, world);
-    const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
-    look.sync(player.appearance);
+    people.refresh();
   };
   return hud;
+}
+
+/** What a member wears now, once agents carry it (look v2). */
+function wearingOf(agent: Agent): Wearing | undefined {
+  return (agent as Agent & { wearing?: Wearing }).wearing;
+}
+
+/**
+ * The household menu: every member of the player's household, each with "Change look" (opens the
+ * creator on them) and "Change into" (an occasion's outfit, now).
+ */
+function createPeopleMenu(root: HTMLElement, world: () => World | null, hud: Hud): { refresh: () => void } {
+  const button = root.querySelector("[data-act=people]") as HTMLButtonElement;
+  const menu = root.querySelector(".people-menu") as HTMLElement;
+  Object.assign(menu.style, {
+    position: "absolute", right: "16px", bottom: "92px", zIndex: "5", pointerEvents: "auto",
+    padding: "12px 14px", borderRadius: "14px", background: "rgba(250, 246, 240, 0.97)", boxShadow: "0 8px 28px rgba(28, 22, 18, 0.18)",
+    maxHeight: "60vh", overflow: "auto", maxWidth: "calc(100vw - 32px)", font: "12px/1.3 system-ui, sans-serif", color: "#2a211c",
+  } satisfies Partial<CSSStyleDeclaration>);
+  let key = "";
+  const membersOf = (w: World): Agent[] => {
+    const player = w.agents.find((agent) => agent.role === "player") ?? w.agents[0];
+    const home = w.households.find((h) => h.id === player?.householdId);
+    const ids = home?.memberIds ?? (player ? [player.id] : []);
+    return ids.map((id) => w.agents.find((agent) => agent.id === id)).filter((agent): agent is Agent => !!agent);
+  };
+  const membersKey = (w: World): string => membersOf(w).map((agent) => `${agent.id}:${agent.name}:${wearingOf(agent)?.occasion ?? ""}`).join("|");
+  const pill = "border:1px solid rgba(42,33,28,.18);background:#fffaf3;border-radius:999px;padding:3px 9px;font:inherit;cursor:pointer;color:inherit";
+  const draw = (): void => {
+    const w = world();
+    if (!w) return;
+    menu.innerHTML = membersOf(w).map((agent) => {
+      const now = wearingOf(agent);
+      return `<section data-agent="${agent.id}" style="display:grid;gap:5px;margin:0 0 10px">
+        <div><strong>${escapeHtml(agent.name)}</strong>${now ? ` <em style="opacity:.6;font-style:normal">· ${OCCASION_LABELS[now.occasion]}</em>` : ""}</div>
+        <div><button type="button" role="menuitem" data-person="look" style="${pill}">Change look</button></div>
+        <div role="group" aria-label="Change into" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">
+          <span style="opacity:.6">Change into</span>
+          ${OCCASIONS.map((o) => `<button type="button" role="menuitem" data-into="${o}" aria-pressed="${now?.occasion === o}" style="${pill}">${OCCASION_LABELS[o]}</button>`).join("")}
+        </div>
+      </section>`;
+    }).join("");
+    key = membersKey(w);
+  };
+  const toggle = (open: boolean): void => {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) draw();
+  };
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggle(menu.hidden);
+  });
+  menu.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+    const agentId = target?.closest<HTMLElement>("[data-agent]")?.dataset.agent;
+    if (!target || !agentId) return;
+    if (target.dataset.person === "look") {
+      toggle(false);
+      hud.onMakeOver?.(agentId);
+    } else if (target.dataset.into) {
+      hud.onChangeInto?.(agentId, target.dataset.into as Occasion);
+      draw();
+    }
+  });
+  menu.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") toggle(false);
+  });
+  document.addEventListener("click", () => {
+    if (!menu.hidden) toggle(false);
+  });
+  return {
+    refresh() {
+      const w = world();
+      if (!menu.hidden && w && membersKey(w) !== key) draw();
+    },
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 }
 
 function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: World): void {

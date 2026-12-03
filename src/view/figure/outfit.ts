@@ -1,4 +1,5 @@
 import type { Appearance, ShoeStyle } from "../../sim/appearance";
+import type { RenderLook } from "../../sim/look/render";
 import { BONE, type BodyPlan } from "./body";
 import {
   applyOp, box, cloneField, cone, crispEdges, ellipsoid, loft, mapField, meshField, sample, sliceField, smax, smin, unionOf,
@@ -106,7 +107,11 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     const along = dx * sin - dy * cos;
     return [along, Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along))];
   };
-  const tube = 0.066 + 0.02 * Math.max(m.fat, 0);
+  // (The upper arm's own soft and muscle keys thicken it past what the weight slider allows for:
+  // about 11 and 8 mm of radius at full reach. Without the room the sleeve's hem was cut as torso.)
+  const regional = look as Partial<RenderLook>;
+  const armGrow = Math.max(0, 0.022 * ((regional.upperArmFat ?? 0.5) - 0.5) + 0.017 * ((regional.upperArmMuscle ?? 0.5) - 0.5));
+  const tube = 0.066 + 0.02 * Math.max(m.fat, 0) + armGrow * 1.2;
   const armZone = (x: number, y: number, z: number): number => {
     const [along, radial] = arm(x, y, z);
     return Math.max(radial - tube, -(along + 0.004));
@@ -680,12 +685,14 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     const belted = look.belt !== "none" && name !== "leggings";
     const beltTop = waistTop - 0.004, beltLow = waistTop - 0.032;
     const beltMid = (beltTop + beltLow) / 2;
-    const withBelt = (x: number, y: number, z: number): number => folds(x, y, z) + (belted ? 0.0035 * step(beltLow - 0.003, beltLow + 0.002, y) * step(beltTop + 0.003, beltTop - 0.002, y) : 0);
-    const field = cutCloth(withBelt, outline, extras, [hem, waistTop]);
-    let buckleZ = 0;
     // (Under a top that hangs past the belt the buckle is hidden: drawn, it pushed through the cloth.)
     const topHem = style === "croptop" ? hemAt.crop : style === "tee" || style === "tank" ? hemAt.hip : hemAt.low;
     const buckled = belted && topHem > beltLow;
+    // (The strap stands out from the cloth only where it shows: under a top that hangs past it, on a
+    // heavy body or a full belly, its thickness pushed through the top as a dark band.)
+    const withBelt = (x: number, y: number, z: number): number => folds(x, y, z) + (buckled ? 0.0035 * step(beltLow - 0.003, beltLow + 0.002, y) * step(beltTop + 0.003, beltTop - 0.002, y) : 0);
+    const field = cutCloth(withBelt, outline, extras, [hem, waistTop]);
+    let buckleZ = 0;
     if (buckled) {
       // The buckle sits on the cloth at the front.
       buckleZ = 0.3;

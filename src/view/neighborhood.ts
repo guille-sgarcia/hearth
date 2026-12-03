@@ -10,7 +10,7 @@ import type { World } from "../sim/types";
 import { insideClosedHouse } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
-import { bindCharacter, updateCharacter, type Rig } from "./character";
+import { bindCharacter, unbindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 
@@ -254,6 +254,25 @@ function paintStreetTools(view: View, world: World): void {
     mesh.rotation.y = piece.rotation;
     mesh.castShadow = true;
     view.tools.add(mesh);
+  }
+}
+
+/**
+ * Make the drawn people match the world's agents: rigs for agents that have none (a loaded save
+ * with residents made in the creator) and none for agents that are gone (an older save).
+ */
+export function syncCharacters(view: View, world: World): void {
+  const ids = new Set(world.agents.map((a) => a.id));
+  for (const [id, rig] of view.characters) {
+    if (ids.has(id)) continue;
+    unbindCharacter(rig);
+    view.characters.delete(id);
+  }
+  for (const agent of world.agents) {
+    if (view.characters.has(agent.id)) continue;
+    const rig = bindCharacter(agent);
+    view.characters.set(agent.id, rig);
+    view.scene.add(rig.wrapper);
   }
 }
 

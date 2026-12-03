@@ -2,6 +2,52 @@
 
 Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open.
 
+## Make a Person, review fixes, 3 Dec 2026
+
+Fixes from the two reviews of the integrated creator, worst first:
+
+- Adding a person in the creator no longer stops the game after Done. New residents join the relationship graph (`addBondPerson` in `src/sim/link.ts`); a save made before the fix is repaired on load (`ensureBondPeople`), `noteMeeting` adds anyone missing, and `bondTitle` falls back to a neutral label instead of throwing inside the frame loop. A new resident no longer copies the template's `dressLock` and `lastWorn`.
+- Load reconciles the drawn people with the world (`syncCharacters` in `src/view/neighborhood.ts`): residents made in the creator are drawn after a reload, and rigs of people not in the loaded save are removed and disposed.
+- Shape drags (the build pad, sliders, sculpt) morph the skin live (`stage.previewShape` now calls the figure's `previewShape`, once a frame) and build the person once, on release. The duplicate stage subscriber and sculpt handler in `mode.ts` are gone; the shell is the one owner of sculpt drags.
+- Alt-click in sculpt mode puts the region's keys back to their defaults (it set them to 0). Turning sculpt on from the whole-body view moves to the upper body, the hint says which way makes a part more, and picking a part opens its drawer tab.
+- Occasion defaults: the gown, sleep set and swimsuit are live (drawn with the dress over a long slip, a tee over long legs, a vest over shorts), the jumper is no longer sleepwear, the short top and short skirt no longer swimwear, the open knit and ankle boots no longer dressy, and a masculine "Lace-up shoes" (drawn as the closed flat in black leather) fills dressy shoes.
+- A styled look says where it went ("Applied to Dressy, Going out"), moves the view to an occasion it changed, and its chip shows as chosen. Switching frame now keeps the outfits of occasions the player changed (the session's `occasion:<o>` marks were never matched).
+- Earrings: a new "ear" framing turns the head three-quarters and sets the hair aside while an ear tab is open; Overview says "Earrings (both)". In the world, an earrings change rebuilds the hair (the hair is shaped round them); jewellery edits in the creator use the figure's `dress()` fast path instead of a full build.
+- The Hairstyle tab uses the upper-body framing and the head framing stands back to 1.1 m.
+- Tabs with nothing live to choose (wrists, rings, hats, nails, legwear, tattoos) are hidden outside `?create=dev`.
+- The hair "pole": the head's distance field kept 1000 m in face cells where a heavy neck is cut by the box floor, and the hanging hair was pushed out along it. Face cells now take their inward neighbour's distance (`meshDistanceField`); the stage also rebuilds once without caches if hair ever lands outside the body's bounds.
+- Esc on an unchanged creator asks for a second Esc within 1.5 s. Arrow-key nudges within 600 ms are one undo step. The pad's dot stays inside the pad at the corners. The members row keeps its room from 900 to 1399 px (Shuffle and Looks drop their words); at 390 px the frame toggle wraps under the names. The creator's room environment is disposed after use.
+
+Not done: thumbnails rendered from the figure for hair, face, body and styled presets (tiles are still drawn icons and text pills); Hot and Cold weather occasions; hover previews on swatch and jewellery tiles (the stage could take them now, the tiles do not send them); a wider fat range; a check of `renderer.info.memory` across long sessions.
+
+## Make a Person (the person creator), integrated, 3 Dec 2026
+
+The five creator packages (look model and saves, catalogue and presets, creator engine and stage, creator UI, figure wear and shape keys) are merged and wired together. "Make over" in the HUD, a member's "Change look", `?create` and `?look` open it. The old Look panel (`src/hud/look.ts`) and its direct write to `player.appearance` are gone; only `src/sim/look/apply.ts` writes `agent.appearance` now, and the guard test has no exemptions.
+
+What a player can do, checked in headless Chrome on software WebGL (screenshots in the session scratchpad, `cas/accept/`):
+
+- Edit any member of the household (four chips: Mira, Jonah, Adele, Ren), names and frame. The sim is held and the world hidden while the creator is open.
+- Body: a softness-by-muscle pad, height and proportion sliders, presets, and regional detail (neck, torso, bust on the feminine frame, upper arm and forearm soft/muscle, legs, hands and feet). "Shape by hand" picks a region on the figure (it glows and names its two sliders) and drags them.
+- Face: presets, and feature tabs with preset chips and sliders; the nose has ten sliders (length, width, projection, bridge width and profile, tip, nostrils, position).
+- Hair: ten styles, a shared colour row with a custom picker, brow shapes and painted facial hair.
+- Outfits for six occasions (Everyday, Dressy, Active, Sleepwear, Going out, Swim), one to five each, with prints, colours, full-body pieces and shoes; add, copy, rename, delete, re-roll.
+- Accessories: earrings per ear (stud, hoop, small ring, long drop, ear chain), upper-ear pieces, face piercings (nose, septum, brow, lip) worn in every outfit, necklaces with a metal colour, glasses, belt.
+- Makeup (shadow, liner styles and colour, blush colour, lip colour and finish, face art, contour), freckles.
+- Shuffle per section or for the whole person with locks; undo and redo (a hair shuffle four times, then four undos and four redos, walked back and forward exactly).
+- Done writes the look and outfit back; Save keeps `look`, `wearing` and `lastWorn` (schema 2, `appearance` not saved). After reload and Load the look was identical.
+- A schema 1 save (flat `appearance`, as written before looks) loads and migrates: red waves, the dotted day dress over shorts, boots, pearls, hoops, black belt, lip colour, blush and liner all came through, and the person looked as before.
+
+Integration fixes: migration now finds makeup, freckle and right-ear items that carry no `v1` flag; colour channels whose key may be empty (necklace, liner, blush, brow and beard colour) stay empty, meaning today's look, until a colour is picked; the library drops entries with no person or outfits instead of letting the validator invent one; the stage sits in the shell's stage frame (it was drawn behind the shell's opaque background, so the stage was black); the upper-body framing no longer cuts off the head; the sculpt hint uses slider labels; unselected member chips show initials so four members fit.
+
+Not done or not checked:
+
+- Hats, wrist pieces, rings, nails, tattoos, skin marks other than freckles, skin shade, odd eyes, garment sleeve/neck/length/fit and bottom length/cut variants, socks and tights: in the catalogue as planned and hidden, because the figure does not draw them yet. Tier C shape keys (neck length, arm length, bust firmness) are not baked.
+- Changing makeup, brows or beard rebuilds the whole figure (no fast path). On software WebGL a creator rebuild took about 2.5 s of work, 6.5 s wall time; hover previews only exist for cloth colour and jewellery.
+- The world figure updates only after its own rebuild; just after Done the old figure (with new jewellery) shows for some seconds on software WebGL.
+- Not checked in a browser: going to bed and waking (sleepwear), the HUD "Change into" menu, Cancel's confirm, add-member-then-Done, Looks/library save, import and export, presets in use, the colour picker, keyboard-only use. These are covered only by unit tests.
+- At 390 px the layout has no horizontal scroll, but the top bar and bottom sheet leave a small stage.
+- Times are from software rendering here, not a GPU.
+
 ## Faces and skin on the MakeHuman mesh, twelfth pass, 2 Dec 2026
 
 Seen in studio renders (the standard set, both rows cropped before/after, all eight tones on who=1 and who=4, cheeks/jaw/chin at 0 and 1 on who=1 and who=4, "oh", blink and smile on who=1, 4, 5 and 7, closed eyes on six people; scratchpad mh5/face3: rows_before_after.png, faces.png, tones.png, sliders.png, ex.png, closed.png):

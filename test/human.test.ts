@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeAppearance, type Appearance } from "../src/sim/appearance";
 import { BONE, BONE_NAMES, BONE_PARENT } from "../src/view/figure/body";
-import { HUMAN_MOVES, humanGeometry, jointOf, loadHumanAsset, lookWeights, moveDeltas, morphHuman, type HumanAsset, type MorphedHuman } from "../src/view/figure/human";
+import { HUMAN_MOVES, SLIDER_TARGETS, humanGeometry, jointOf, loadHumanAsset, lookWeights, moveDeltas, morphHuman, type HumanAsset, type MorphedHuman, type ShapeLook } from "../src/view/figure/human";
+import { DEFAULT_RENDER, EXTRA_DEFAULTS } from "../src/sim/look/render";
+import { NEW_SHAPE_KEYS, SHAPE_DEF, type ShapeKey } from "../src/sim/look/shape-keys";
+import { LIVE_KEYS, shapeLive } from "../src/sim/look/support";
 
 let asset: HumanAsset;
 beforeAll(async () => {
@@ -207,4 +210,80 @@ describe("baked MakeHuman asset", () => {
     }
   });
 
+});
+
+describe("regional shape keys", () => {
+  const shaped = (patch: Partial<ShapeLook>) => ({ ...makeAppearance({ frame: patch.frame ?? "feminine" }), ...patch }) as ShapeLook;
+  const names = () => new Set(asset.targets.map((t) => t.name));
+
+  it("drives only targets that are baked, and every live shape key has a row", () => {
+    const baked = names();
+    for (const [key, drives] of Object.entries(SLIDER_TARGETS)) {
+      for (const drive of drives!) {
+        const ends = Array.isArray(drive[1]) ? drive[1].map((end) => `${drive[0]}-${end}`) : [drive[0]];
+        for (const name of ends) expect(baked.has(name), `${key}: ${name}`).toBe(true);
+      }
+    }
+    for (const key of NEW_SHAPE_KEYS) if (shapeLive(key)) expect(SLIDER_TARGETS[key], key).toBeTruthy();
+    for (const key of NEW_SHAPE_KEYS) if (SLIDER_TARGETS[key]) expect(LIVE_KEYS.has(key), `${key} has a row but is not live`).toBe(true);
+    // Tier C keys need targets that are not baked yet.
+    for (const key of NEW_SHAPE_KEYS) if (SHAPE_DEF.get(key)!.tier === "C") expect(shapeLive(key), key).toBe(false);
+  });
+
+  it("leaves the default person exactly as before when every new key is at its default", () => {
+    for (const frame of ["feminine", "masculine"] as const) {
+      const plain = makeAppearance({ frame });
+      const full = { ...DEFAULT_RENDER, ...plain, ...EXTRA_DEFAULTS };
+      expect([...lookWeights(full)].sort()).toEqual([...lookWeights(plain)].sort());
+      const a = morphHuman(plain), b = morphHuman(full);
+      expect(Array.from(b.positions)).toEqual(Array.from(a.positions));
+    }
+  });
+
+  it("grows each limb, the belly and the seat with its soft and muscle keys", () => {
+    const radius = (m: MorphedHuman, bone: number, a: string, b: string) => {
+      const list = verts((v) => major(v) === bone);
+      const A = jointOf(m, a), B = jointOf(m, b);
+      let sum = 0;
+      for (const v of list) sum += fromAxis(at(m, v), A, B);
+      return sum / list.length;
+    };
+    const cases: [ShapeKey, (m: MorphedHuman) => number][] = [
+      ["upperArmFat", (m) => radius(m, BONE.armL, "armL", "foreL")],
+      ["upperArmMuscle", (m) => radius(m, BONE.armL, "armL", "foreL")],
+      ["forearmFat", (m) => radius(m, BONE.foreL, "foreL", "handL")],
+      ["forearmMuscle", (m) => radius(m, BONE.foreL, "foreL", "handL")],
+      ["thighFat", (m) => radius(m, BONE.legL, "legL", "shinL")],
+      ["thighMuscle", (m) => radius(m, BONE.legL, "legL", "shinL")],
+      ["calfFat", (m) => radius(m, BONE.shinL, "shinL", "footL")],
+      ["calfMuscle", (m) => radius(m, BONE.shinL, "shinL", "footL")],
+      ["neckWidth", (m) => radius(m, BONE.neck, "neck", "head")],
+      ["belly", (m) => maxOver(m, verts((v) => major(v) === BONE.spine || major(v) === BONE.hips), (p) => p[2])],
+      ["buttocks", (m) => -Math.min(...verts((v) => major(v) === BONE.hips).map((v) => at(m, v)[2]))],
+      ["handSize", (m) => dist(jointOf(m, "handL"), at(m, verts((v) => major(v) === BONE.handL).reduce((best, v) => (at(m, v)[1] < at(m, best)[1] ? v : best))))],
+    ];
+    for (const frame of ["feminine", "masculine"] as const)
+      for (const [key, measure] of cases) {
+        const lo = measure(morphHuman(shaped({ frame, [key]: 0 })));
+        const mid = measure(morphHuman(shaped({ frame, [key]: 0.5 })));
+        const hi = measure(morphHuman(shaped({ frame, [key]: 1 })));
+        expect(mid, `${key} (${frame}) 0 → 0.5`).toBeGreaterThan(lo);
+        expect(hi, `${key} (${frame}) 0.5 → 1`).toBeGreaterThan(mid);
+      }
+  });
+
+  it("moves the face where each face key says", () => {
+    const ear = (m: MorphedHuman) => at(m, asset.landmarks.earLobeL[0]);
+    const lift = (m: MorphedHuman) => jointOf(m, "eyeL")[1] - jointOf(m, "head")[1];
+    expect(ear(morphHuman(shaped({ earHeight: 1 })))[1]).toBeGreaterThan(ear(morphHuman(shaped({ earHeight: 0 })))[1]);
+    expect(lift(morphHuman(shaped({ eyeHeight: 1 })))).toBeGreaterThan(lift(morphHuman(shaped({ eyeHeight: 0 }))));
+    // Unipolar keys add nothing at 0 and something at 1.
+    for (const key of ["dimples", "chinCleft", "earPoint", "outlineLong", "outlineTriangle", "outlineRound"] as const) {
+      expect([...lookWeights(shaped({ [key]: 0 }))].sort(), key).toEqual([...lookWeights(shaped({}))].sort());
+      expect(lookWeights(shaped({ [key]: 1 })).size, key).toBeGreaterThan(lookWeights(shaped({})).size);
+    }
+    // Bust keys move only the feminine frame.
+    expect([...lookWeights(shaped({ frame: "masculine", breastLift: 1 }))].sort()).toEqual([...lookWeights(shaped({ frame: "masculine" }))].sort());
+    expect([...lookWeights(shaped({ breastLift: 1 }))].sort()).not.toEqual([...lookWeights(shaped({}))].sort());
+  });
 });

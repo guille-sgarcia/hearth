@@ -11,6 +11,11 @@
  */
 import * as THREE from "three";
 import type { Appearance } from "../../sim/appearance";
+import type { RenderExtras } from "../../sim/look/render";
+import { UNIPOLAR, type ShapeKey } from "../../sim/look/shape-keys";
+
+/** A look as the body reads it: today's sliders plus any of the extra shape keys (missing = untouched). */
+export type ShapeLook = Appearance & Partial<RenderExtras>;
 
 export type HumanTarget = { name: string; group: "macro" | "breast" | "detail" | "expression"; offset: number; count: number; scale: number };
 
@@ -151,7 +156,7 @@ function levels(value: number): Record<"min" | "average" | "max", number> {
 
 /** Each shape slider, as MakeHuman targets: a bipolar pair (from 2s-1) or a single target on one side. */
 type Drive = [stem: string, ends: [string, string], k: number] | [single: string, side: 1 | -1, k: number];
-export const SLIDER_TARGETS: Partial<Record<keyof Appearance, Drive[]>> = {
+export const SLIDER_TARGETS: Partial<Record<ShapeKey, Drive[]>> = {
   shoulders: [["shoulder-dist", ["decr", "incr"], 1]],
   waist: [["waist-circ", ["decr", "incr"], 1]],
   hips: [["hips-circ", ["decr", "incr"], 1], ["hip-scale-horiz", ["decr", "incr"], 0.5]],
@@ -180,7 +185,89 @@ export const SLIDER_TARGETS: Partial<Record<keyof Appearance, Drive[]>> = {
   mouthWidth: [["mouth-scale-horiz", ["decr", "incr"], 0.6]],
   smile: [["mouth-angles", ["down", "up"], 0.7]],
   ears: [["ear-scale", ["decr", "incr"], 0.8]],
+
+  // ---- regional body shape (tier A). Each adds on top of the weight and muscle macros.
+  neckWidth: [["neck-circ", ["decr", "incr"], 0.6], ["neck-scale-horiz", ["decr", "incr"], 0.3]],
+  doubleChin: [["neck-double", ["decr", "incr"], 0.8]],
+  torsoLength: [["waisttohip", ["decr", "incr"], 0.5]],
+  vShape: [["torso-vshape", ["decr", "incr"], 0.6], ["dorsi-incr", 1, 0.4]],
+  ribcage: [["underbust-circ", ["decr", "incr"], 0.6]],
+  // (A flat, toned belly one way; a soft, rounded one the other.)
+  belly: [["stomach-pregnant-decr", -1, 0.6], ["stomach-tone-incr", -1, 0.5], ["stomach-pregnant-incr", 1, 0.35], ["stomach-tone-decr", 1, 0.6]],
+  buttocks: [["buttocks-volume", ["decr", "incr"], 0.8]],
+  waistHeight: [["hip-waist", ["down", "up"], 0.6]],
+  breastLift: [["breast-trans", ["down", "up"], 0.7]],
+  breastSpacing: [["breast-dist", ["decr", "incr"], 0.7]],
+  breastShape: [["breast-point", ["decr", "incr"], 0.7], ["breast-volume-vert", ["down", "up"], 0.35]],
+  upperArmFat: [["upperarm-fat", ["decr", "incr"], 0.9]],
+  upperArmMuscle: [["upperarm-muscle", ["decr", "incr"], 0.9], ["upperarm-shoulder-muscle-decr", -1, 0.45], ["upperarm-shoulder-muscle-incr", 1, 0.63]],
+  forearmFat: [["lowerarm-fat", ["decr", "incr"], 0.8]],
+  forearmMuscle: [["lowerarm-muscle", ["decr", "incr"], 0.8]],
+  thighFat: [["upperleg-fat", ["decr", "incr"], 0.9]],
+  thighMuscle: [["upperleg-muscle", ["decr", "incr"], 0.9]],
+  calfFat: [["lowerleg-fat", ["decr", "incr"], 0.9]],
+  calfMuscle: [["lowerleg-muscle", ["decr", "incr"], 0.9]],
+  handSize: [["hand-scale", ["decr", "incr"], 0.5]],
+  footSize: [["foot-scale", ["decr", "incr"], 0.5]],
+
+  // ---- the face in detail, from targets the house face already uses.
+  temples: [["forehead-temple", ["decr", "incr"], 0.6]],
+  faceFat: [["head-fat", ["decr", "incr"], 0.6]],
+  cheekHeight: [["cheek-trans", ["down", "up"], 0.7]],
+  cheekHollow: [["cheek-inner", ["decr", "incr"], 0.6]],
+  browHeight: [["eyebrows-height", ["down", "up"], 0.6]],
+  browDepth: [["eyebrows-trans", ["backward", "forward"], 0.6]],
+  lidHeight: [["eye-height1", ["decr", "incr"], 0.6], ["eye-height2", ["decr", "incr"], 0.3]],
+  lidFold: [["eye-eyefold", ["down", "up"], 0.7]],
+  eyeInner: [["eye-epicanthus", ["in", "out"], 0.7], ["eye-corner1", ["down", "up"], 0.4]],
+  underEye: [["eye-bag", ["decr", "incr"], 0.7], ["eye-bag-height", ["decr", "incr"], 0.3]],
+  noseProjection: [["nose-trans-depth", ["backward", "forward"], 0.5]],
+  bridgeWidth: [["nose-width1", ["decr", "incr"], 0.7], ["nose-width2", ["decr", "incr"], 0.5]],
+  bridgeProfile: [["nose-hump", ["decr", "incr"], 0.6], ["nose-curve", ["concave", "convex"], 0.3]],
+  // (Down only half as far as up: at the full target the tip hooked down over the lip.)
+  tipLift: [["nose-point-down", -1, 0.35], ["nose-point-up", 1, 0.7]],
+  tipWidth: [["nose-point-width", ["decr", "incr"], 0.7], ["nose-volume", ["decr", "incr"], 0.3]],
+  nostrilFlare: [["nose-flaring", ["decr", "incr"], 0.7]],
+  mouthHeight: [["mouth-trans", ["down", "up"], 0.5]],
+  mouthDepth: [["mouth-depth", ["backward", "forward"], 0.5]],
+  upperLip: [["upperlip-volume", ["decr", "incr"], 0.8], ["upperlip-height", ["decr", "incr"], 0.4]],
+  lowerLip: [["lowerlip-volume", ["decr", "incr"], 0.8], ["lowerlip-height", ["decr", "incr"], 0.4]],
+  bowShape: [["cupidsbow", ["decr", "incr"], 0.7], ["cupidsbow-width", ["decr", "incr"], 0.4]],
+  philtrum: [["philtrum-volume", ["decr", "incr"], 0.8]],
+  chinWidth: [["chin-width", ["decr", "incr"], 0.6]],
+  chinLength: [["chin-height", ["decr", "incr"], 0.6]],
+  jawAngle: [["chin-bones", ["decr", "incr"], 0.6]],
+  jawLine: [["chin-jaw-drop", ["decr", "incr"], 0.7]],
+  underbite: [["chin-prognathism", ["decr", "incr"], 0.5]],
+  // (Outlines are unipolar: 0 adds nothing, 1 the outline at 0.6 of MakeHuman's reach.)
+  outlineOval: [["head-oval", 1, 0.6]],
+  outlineRound: [["head-round", 1, 0.6]],
+  outlineSquare: [["head-square", 1, 0.6]],
+  outlineDiamond: [["head-diamond", 1, 0.6]],
+  outlineHeart: [["head-invertedtriangular", 1, 0.6]],
+
+  // ---- the face in detail, from the second bake (tier B).
+  // (Taller by less than shorter: at 0.6 the full height read as a domed, egg-shaped skull.)
+  foreheadHeight: [["forehead-scale-vert-decr", -1, 0.6], ["forehead-scale-vert-incr", 1, 0.35]],
+  foreheadSlope: [["forehead-trans", ["backward", "forward"], 0.6]],
+  skullBack: [["head-back-scale-depth", ["decr", "incr"], 0.5]],
+  eyeHeight: [["eye-trans-vert", ["down", "up"], 0.5]],
+  eyeDepth: [["eye-push1", ["in", "out"], 0.6]],
+  noseHeight: [["nose-trans-vert", ["down", "up"], 0.4]],
+  nostrilTilt: [["nose-nostrils-angle", ["down", "up"], 0.6]],
+  earHeight: [["ear-trans-vert", ["down", "up"], 0.5]],
+  earAngle: [["ear-wing", ["decr", "incr"], 0.7]],
+  earTilt: [["ear-rot", ["backward", "forward"], 0.5]],
+  earLobe: [["ear-lobe", ["decr", "incr"], 0.8]],
+  dimples: [["dimples-in", 1, 1]],
+  chinCleft: [["chin-cleft-incr", 1, 1]],
+  earPoint: [["ear-shape-pointed", 1, 1]],
+  outlineLong: [["head-rectangular", 1, 0.6]],
+  outlineTriangle: [["head-triangular", 1, 0.6]],
 };
+
+/** Shape keys that only the feminine frame carries (MakeHuman's breast targets, times gender.female). */
+const FEMININE_ONLY: ReadonlySet<ShapeKey> = new Set<ShapeKey>(["breastLift", "breastSpacing", "breastShape"]);
 
 /** Face targets every person of a frame carries, under the face sliders. */
 export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>> = {
@@ -323,7 +410,7 @@ export const HOUSE_BODY: Record<"feminine" | "masculine", Record<string, number>
 };
 
 /** Weight of every shape target (and the closed rest mouth) for a look. */
-export function lookWeights(look: Appearance): Map<string, number> {
+export function lookWeights(look: ShapeLook): Map<string, number> {
   const out = new Map<string, number>();
   const put = (name: string, w: number) => {
     if (w) out.set(name, (out.get(name) ?? 0) + w);
@@ -360,11 +447,16 @@ export function lookWeights(look: Appearance): Map<string, number> {
   // A masculine chest is the pectoral muscle.
   const chest = 2 * look.chest - 1;
   put(chest < 0 ? "pectoral-decr" : "pectoral-incr", gender.male * Math.abs(chest));
-  for (const [key, drives] of Object.entries(SLIDER_TARGETS) as [keyof Appearance, Drive[]][]) {
-    const v = 2 * (look[key] as number) - 1;
+  for (const [key, drives] of Object.entries(SLIDER_TARGETS) as [ShapeKey, Drive[]][]) {
+    const value = (look as Partial<Record<ShapeKey, number>>)[key];
+    // (A key the look does not carry is untouched: a plain Appearance has none of the extra keys.)
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    // Bipolar keys centre on 0.5; unipolar keys (outlines, dimples...) start at 0.
+    const v = UNIPOLAR.has(key) ? Math.min(1, Math.max(0, value)) : 2 * Math.min(1, Math.max(0, value)) - 1;
+    const k = FEMININE_ONLY.has(key) ? gender.female : 1;
     for (const drive of drives) {
-      if (Array.isArray(drive[1])) put(`${drive[0]}-${v < 0 ? drive[1][0] : drive[1][1]}`, Math.abs(v) * drive[2]);
-      else if (Math.sign(v) === drive[1]) put(drive[0], Math.abs(v) * drive[2]);
+      if (Array.isArray(drive[1])) put(`${drive[0]}-${v < 0 ? drive[1][0] : drive[1][1]}`, Math.abs(v) * drive[2] * k);
+      else if (Math.sign(v) === drive[1]) put(drive[0], Math.abs(v) * drive[2] * k);
     }
   }
   // MakeHuman's neutral face rests with the lips a little apart (a masculine one more so).
@@ -449,7 +541,7 @@ function addTarget(asset: HumanAsset, t: number, amount: number, positions: Floa
   }
 }
 
-export function morphHuman(look: Appearance, asset: HumanAsset = humanAsset()): MorphedHuman {
+export function morphHuman(look: ShapeLook, asset: HumanAsset = humanAsset()): MorphedHuman {
   const positions = Float32Array.from(asset.positions);
   const joints = Float32Array.from(asset.jointBase);
   const weights = lookWeights(look);
