@@ -662,7 +662,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   tuckAshPlanters(city);
   trimCornerShrub(city);
   placeAshYard(chunks.get("ash-house") ?? scene, kit);
-  if (kit) placeBathroom(scene, kit, floorPads);
+  if (kit) placeBathroom(scene, kit);
   await placeTelevision(scene, useMeshes);
   const spot = world.objects.find((object) => object.id === "ash-phone");
   if (kit?.phone && spot) {
@@ -818,8 +818,20 @@ const BATH_MESH = {
   "ash-tub": "tub",
 } as const;
 
-/** The Ash bathroom: four fixtures on the raised floor, and the wall that closes the room. */
-function placeBathroom(scene: THREE.Scene, kit: BuildingAssets, pads: readonly THREE.Box3[]) {
+/** Finished oak in the Ash House. Fixtures stand on this, not on the joists. */
+const FINISHED_FLOOR = 0.34;
+
+/** Drop a fixture until its lowest vertex meets the finished floor. */
+function seatOnFloor(mesh: THREE.Object3D): void {
+  mesh.position.y = FINISHED_FLOOR;
+  mesh.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(mesh);
+  const gap = box.min.y - FINISHED_FLOOR;
+  if (Math.abs(gap) > 0.0005) mesh.position.y -= gap;
+}
+
+/** The Ash bathroom: four fixtures on the finished floor, and the wall that closes the room. */
+function placeBathroom(scene: THREE.Scene, kit: BuildingAssets) {
   const group = new THREE.Group();
   group.name = "ash-bathroom";
   for (const prop of PROP_TEMPLATES) {
@@ -830,7 +842,7 @@ function placeBathroom(scene: THREE.Scene, kit: BuildingAssets, pads: readonly T
     mesh.name = prop.id;
     mesh.userData.hearth_kind = "prop";
     mesh.userData.hearth_use = prop.id;
-    mesh.position.set(prop.x, 0, prop.z);
+    mesh.position.set(prop.x, FINISHED_FLOOR, prop.z);
     mesh.rotation.y = prop.yaw;
     group.add(mesh);
   }
@@ -840,8 +852,8 @@ function placeBathroom(scene: THREE.Scene, kit: BuildingAssets, pads: readonly T
     [11.25, 12.5],
   ] as const) {
     const length = span[1] - span[0];
-    const piece = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.15, length), plaster);
-    piece.position.set(12.75, 0.34 + 1.075, (span[0] + span[1]) / 2);
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.15, length), plaster);
+    piece.position.set(12.75, FINISHED_FLOOR + 1.075, (span[0] + span[1]) / 2);
     piece.name = "bathroom-wall";
     piece.castShadow = true;
     piece.receiveShadow = true;
@@ -851,10 +863,7 @@ function placeBathroom(scene: THREE.Scene, kit: BuildingAssets, pads: readonly T
   group.updateMatrixWorld(true);
   for (const mesh of group.children) {
     if (mesh.userData.hearth_use == null) continue;
-    mesh.getWorldPosition(_seat);
-    const drawn = floorTopAt(pads, mesh.position.x, mesh.position.z);
-    const surface = drawn > 0.2 ? drawn : 0.34;
-    if (_seat.y < surface - 0.005) mesh.position.y += surface - _seat.y;
+    seatOnFloor(mesh);
   }
 }
 

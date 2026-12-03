@@ -171,7 +171,7 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   figure.settle();
 }
 
-export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type" | "call" | "answer" | "read" | "listen";
+export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "rinse" | "type" | "call" | "answer" | "read" | "listen";
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -382,6 +382,17 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     handR.rotation.x = -0.2;
     armL.rotation.x = 0.04 + beat * 0.1;
     armL.rotation.z = -ARM_DOWN + beat * 0.04;
+  } else if (pose === "rinse") {
+    // Lean over the basin and put both hands in it. The chest stays above the rim.
+    const swish = Math.sin(phase * 1.4);
+    spine.rotation.x = 0.42;
+    neck.rotation.x = 0.18;
+    armL.rotation.x = -0.95;
+    armR.rotation.x = -1.05 + swish * 0.06;
+    armL.rotation.z = -0.15;
+    armR.rotation.z = 0.15;
+    foreL.rotation.x = -0.85;
+    foreR.rotation.x = -0.95;
   } else {
     // Standing: weight on one leg, a slow sway, the head a little off level.
     const sway = Math.sin(phase * 0.5);
@@ -495,8 +506,10 @@ function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typ
   }
   if (clip === "eat") return 0.5;
   if (clip === "wash" || clip === "dry") return 0.58;
-  if (clip === "toilet") return 0.06;
-  if (clip === "rinse") return 0.5;
+  // On the seat, a little toward the front rim, not down in the bowl.
+  if (clip === "toilet") return 0.12;
+  // In front of the basin. The rinse lean reaches the bowl; the chest does not.
+  if (clip === "rinse") return 0.4;
   if (clip === "bathe") return 0.18;
   if (clip === "soak") return 0.02;
   if (clip === "call") return 0.55;
@@ -509,7 +522,8 @@ function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typ
 function contactHeight(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typeof fixtureOf>): number {
   if (clip === "sleep" || clip === "nap") return 0.5;
   if (clip === "soak" || fixture === "tub") return 0.3;
-  if (clip === "toilet" || fixture === "toilet") return 0.42;
+  // Seat rim is 0.46 above the floor. The hip mesh hangs below the joint, so the joint sits higher.
+  if (clip === "toilet" || fixture === "toilet") return 0.53;
   if (clip === "recline" || fixture === "lounge") return 0.42;
   if (fixture === "bench") return 0.44;
   return 0.46;
