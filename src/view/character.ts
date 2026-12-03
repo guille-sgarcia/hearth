@@ -12,6 +12,7 @@ import { moodLabel } from "../sim/needs";
 import { foldSeat, namedCushion } from "./seat-contact";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
 import { buildFigure, type Figure } from "./figure/build";
+import type { Landmarks } from "./figure/body";
 
 /**
  * A person on screen. The figure is sculpted from the agent's appearance when
@@ -257,7 +258,14 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   figure.settle();
 }
 
-export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "rinse" | "type" | "call" | "answer" | "read" | "listen";
+export type Pose = "idle" | "walk" | "sit" | "sleep" | "nap" | "lie" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "rinse" | "type" | "call" | "answer" | "read" | "listen";
+
+/**
+ * The made mattress under a sleeper's hips and feet, above the floor the bed
+ * stands on. The linen tops out at half a metre and the cover over the middle
+ * of the bed sits a little higher.
+ */
+export const MATTRESS_ABOVE_FLOOR = 0.53;
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -320,7 +328,8 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     foreR.rotation.x = -0.62;
     spine.rotation.x = 0.05;
     head.rotation.y = Math.sin(phase * 0.4) * 0.1;
-  } else if (pose === "sleep") {
+  } else if (pose === "lie") {
+    // Upright frame of a lie: the sleep clip pitches the whole body back onto the bed.
     legL.rotation.x = -0.22;
     legR.rotation.x = -0.08;
     shinL.rotation.x = 0.35;
@@ -332,6 +341,45 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     head.rotation.z = 0.18;
     head.rotation.x = 0.08;
     chest.rotation.x = Math.sin(phase * 0.55) * 0.04;
+  } else if (pose === "sleep" || pose === "nap") {
+    // The clip lays the body down. Sleep is on the back. Nap is a shorter curl
+    // on the side. Turns are around the joints; the mesh is not moved.
+    hips.rotation.x = -Math.PI / 2;
+    if (pose === "nap") {
+      // Onto the side, knees drawn up, so the hip and both feet meet the mattress.
+      hips.rotation.y = 1.4;
+      spine.rotation.x = 0.35;
+      chest.rotation.x = 0.22;
+      neck.rotation.x = 0.16;
+      head.rotation.x = 0.12;
+      head.rotation.z = 0.2;
+      legL.rotation.x = -0.9;
+      legR.rotation.x = -0.78;
+      legL.rotation.z = 0.16;
+      legR.rotation.z = 0.06;
+      shinL.rotation.x = 2.14;
+      shinR.rotation.x = 2.04;
+      footL.rotation.x = 0.25;
+      footR.rotation.x = 0.2;
+      armL.rotation.set(-0.4, 0.15, -0.85);
+      armR.rotation.set(-0.2, 0.1, 0.25);
+      foreL.rotation.x = -1.2;
+      foreR.rotation.x = -0.85;
+    } else {
+      // On the back, knees a little up so the heels stay on the mattress.
+      legL.rotation.x = -0.9;
+      legR.rotation.x = -0.765;
+      shinL.rotation.x = 1.62;
+      shinR.rotation.x = 1.46;
+      footL.rotation.x = 0.2;
+      footR.rotation.x = 0.15;
+      armL.rotation.set(0.15, 0.25, -0.55);
+      armR.rotation.set(0.05, -0.2, 0.62);
+      foreL.rotation.x = -0.7;
+      foreR.rotation.x = -0.85;
+      head.rotation.x = 0.06;
+      head.rotation.z = 0.14;
+    }
   } else if (pose === "talk") {
     const beat = Math.sin(phase * 0.7);
     legL.rotation.z = 0.03;
@@ -747,6 +795,78 @@ function blendSeat(figure: Figure, cushion: number, drop: number): void {
   }
 }
 
+/** How far the seat reaches behind the hip joint, including a thin layer of cloth. */
+function seatReach(marks: Landmarks): number {
+  const fatUp = Math.max(marks.fat, 0);
+  const muscle = Math.max(marks.muscle, 0);
+  return 0.045 + 0.02 * fatUp + 0.075 * (1 + 0.4 * fatUp + 0.1 * muscle) - 0.004;
+}
+
+/** Points on a shoe, in the foot bone's rest frame, that can meet the mattress. */
+function footProbes(marks: Landmarks, side: 1 | -1): [number, number, number][] {
+  const ankleY = marks.ankle[1];
+  const ankleZ = marks.ankle[2];
+  const heelZ = marks.heel[2];
+  const toeZ = marks.toe[2];
+  const rel = (y: number, z: number, x = 0): [number, number, number] => [x, y - ankleY, z - ankleZ];
+  return [
+    rel(0.001, heelZ - 0.025),
+    rel(marks.lift + 0.02, heelZ - 0.03),
+    rel(0.015, toeZ - 0.07, side * 0.046),
+    rel(0.015, toeZ - 0.07, -side * 0.032),
+    rel(0.02, (heelZ + toeZ) * 0.5, side * 0.04),
+  ];
+}
+
+function probeGroup(group: THREE.Object3D, bone: THREE.Object3D, x: number, y: number, z: number): THREE.Vector3 {
+  const point = bone.localToWorld(new THREE.Vector3(x, y, z));
+  group.worldToLocal(point);
+  return point.multiplyScalar(group.scale.x || 1);
+}
+
+export type LieSupport = {
+  /** Metres from the figure origin down to where the hips and feet meet the bed. */
+  y: number;
+  hipX: number;
+  hipZ: number;
+  hipY: number;
+  footY: number;
+  /** Along the body, toward the feet, of the foot that meets the bed. */
+  footZ: number;
+};
+
+/**
+ * Where a posed sleep or nap clip meets a flat mattress, in the figure's own
+ * metres. Call after `poseFigure` and a matrix update.
+ */
+export function lieSupport(figure: Figure): LieSupport {
+  const marks = figure.plan.marks;
+  const group = figure.group;
+  const bone = (name: string): THREE.Object3D => figure.bones.find((item) => item.name === name)!;
+  const hips = bone("hips");
+  const reach = seatReach(marks);
+  const side = marks.hipHalf + 0.012;
+  const hipPts = [
+    probeGroup(group, hips, 0, -0.01, -reach),
+    probeGroup(group, hips, side, -0.02, -0.04),
+    probeGroup(group, hips, -side, -0.02, -0.04),
+  ];
+  const feet = (["footL", "footR"] as const).flatMap((name, index) =>
+    footProbes(marks, index === 0 ? 1 : -1).map((probe) => probeGroup(group, bone(name), probe[0], probe[1], probe[2])),
+  );
+  const hipY = Math.min(...hipPts.map((point) => point.y));
+  let footY = Infinity;
+  let footZ = 0;
+  for (const point of feet) {
+    if (point.y < footY) {
+      footY = point.y;
+      footZ = point.z;
+    }
+  }
+  const joint = probeGroup(group, hips, 0, 0, 0);
+  return { y: (hipY + footY) / 2, hipX: joint.x, hipZ: joint.z, hipY, footY, footZ };
+}
+
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
   applyLook(rig, agent);
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
@@ -786,8 +906,37 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.wrapper.rotation.z = 0;
 
   const figure = rig.figure;
-  if (clip) {
-    blendPose(figure, clip.from, clip.to, clip.mix, rig.phase, rig.manner);
+  // Settled on a bed: the lying pose itself puts the hips and the feet on one
+  // plane, and that plane is set down on the mattress instead of pitching the
+  // whole body through the bed. Getting in and out stays the authored clip.
+  const onMattress =
+    clip != null &&
+    using?.kind === "bed" &&
+    (clip.clip === "sleep" || clip.clip === "nap") &&
+    action?.type === "use" &&
+    (action.stage ?? "hold") === "hold";
+  if (onMattress && using && clip) {
+    poseFigure(figure, clip.clip === "nap" ? "nap" : "sleep", rig.phase, 0, 0);
+    // Head toward the headboard, feet toward the side the person walked up to.
+    const bedYaw = Math.atan2(using.useX - using.x, using.useZ - using.z);
+    rig.wrapper.rotation.y = bedYaw;
+    rig.wrapper.rotation.x = 0;
+    rig.wrapper.updateMatrixWorld(true);
+    const support = lieSupport(figure);
+    const floor = surfaceY(using.x, using.z, using.story ?? agent.story ?? 0);
+    const cos = Math.cos(bedYaw);
+    const sin = Math.sin(bedYaw);
+    rig.visualY = floor + MATTRESS_ABOVE_FLOOR - support.y;
+    rig.wrapper.position.set(
+      using.x - (support.hipX * cos + support.hipZ * sin),
+      rig.visualY,
+      using.z - (-support.hipX * sin + support.hipZ * cos),
+    );
+    showBook(figure, false);
+  } else if (clip) {
+    // The clip pitches the wrapper back, so its sleep key is the upright-frame lie.
+    const frame = (pose: Pose): Pose => (pose === "sleep" ? "lie" : pose);
+    blendPose(figure, frame(clip.from), frame(clip.to), clip.mix, rig.phase, rig.manner);
     const named = using && !LYING.has(clip.clip) ? namedCushion(using) : undefined;
     if (clip.drop > 0.001 && named !== undefined) {
       // The lounge and the chairs: the clothed seat meets the measured pad and the
