@@ -267,6 +267,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   terrain.name = "shaped-ground";
   scene.add(terrain);
   const kit = await loadKit();
+  seatAshChimney(city, kit?.chimney, roofs);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
 }
@@ -288,6 +289,36 @@ async function placeComputer(city: THREE.Object3D): Promise<void> {
   } catch {
     // The desk still works if the computer file is missing.
   }
+}
+
+/** The masonry stack from chimney.glb, seated on the Ash House ridge. */
+function seatAshChimney(city: THREE.Object3D, chimney: THREE.Object3D | undefined, roofs: THREE.Object3D[]): void {
+  const block = city.getObjectByName("ash-house_chimney");
+  if (!chimney) return;
+  if (block) {
+    const index = roofs.indexOf(block);
+    if (index >= 0) roofs.splice(index, 1);
+    block.removeFromParent();
+  }
+  const stack = chimney.clone(true);
+  stack.name = "ash-house_masonry_chimney";
+  stack.userData.hearth_kind = "roof";
+  stack.userData.hearth_structure = "ash-house";
+  stack.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  });
+  const x = 14.4;
+  const z = 8;
+  const surfaces = roofs.filter((roof) => roof.userData.hearth_structure === "ash-house" && (roof as THREE.Mesh).isMesh);
+  city.updateMatrixWorld(true);
+  const hits = new THREE.Raycaster(new THREE.Vector3(x, 12, z), new THREE.Vector3(0, -1, 0)).intersectObjects(surfaces, false);
+  const seat = hits[0]?.point.y ?? 4.02;
+  stack.position.set(x, seat - 0.18, z);
+  city.add(stack);
+  roofs.push(stack);
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
