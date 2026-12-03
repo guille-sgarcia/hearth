@@ -245,17 +245,15 @@ async function bootGame(): Promise<void> {
   if (new URLSearchParams(location.search).has("porch")) {
     const player = world.agents.find((agent) => agent.role === "player");
     if (player) {
-      player.x = 10;
-      player.z = 1.2;
-      player.yaw = 0;
+      player.x = 14.2;
+      player.z = 0.6;
+      player.yaw = Math.PI;
     }
-    world.clock.minute = 21 * 60;
-    world.clock.timeScale = 0;
-    view.lookAt = new THREE.Vector3(10, 1.55, 2.9);
-    view.camera.yaw = Math.PI;
-    view.camera.pitch = 0.4;
-    view.camera.distance = 3.6;
-    view.camera.targetDistance = 3.6;
+    view.lookAt = new THREE.Vector3(7.05, 1.28, 2.25);
+    view.camera.yaw = -2.25;
+    view.camera.pitch = 0.16;
+    view.camera.distance = 5.1;
+    view.camera.targetDistance = 5.1;
   }
   if (new URLSearchParams(location.search).has("patio")) {
     view.camera.pitch = 0.48;
