@@ -254,7 +254,8 @@ function layRoad(parent: THREE.Object3D) {
   const x0 = -40;
   const x1 = 120;
   const z0 = -9.5;
-  const z1 = -3.05;
+  // Matches NORTH_LIP in build_assets.py, where the gutter starts.
+  const z1 = -3.18;
   const length = x1 - x0;
   const width = z1 - z0;
   const cx = (x0 + x1) / 2;
