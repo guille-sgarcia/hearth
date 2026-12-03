@@ -282,6 +282,14 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 12;
     view.lookAt = new THREE.Vector3(10, 0.45, 2.7);
   }
+  if (new URLSearchParams(location.search).has("grill")) {
+    // The yard grill stands east of the path, on the grass strip inside the fence.
+    view.camera.pitch = 0.48;
+    view.camera.yaw = -1.57;
+    view.camera.distance = 2.8;
+    view.camera.targetDistance = 2.8;
+    view.lookAt = new THREE.Vector3(13.35, 0.5, 2.6);
+  }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();
