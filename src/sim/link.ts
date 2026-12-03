@@ -10,7 +10,7 @@ import {
   DEFAULT_BUDGET_SHARES,
   ELLISON_STARTING_MARKS,
 } from "../economy/catalog.ts";
-import { buildHousehold } from "../economy/money.ts";
+import { addEnvelopes, allocate, buildHousehold } from "../economy/money.ts";
 import { advance, createEconomy } from "../economy/simulate.ts";
 import type { EconomyState, Presence } from "../economy/types.ts";
 import { influenceOn } from "../../relationships/src/behavior.ts";
@@ -63,11 +63,14 @@ export function depositWage(world: World, agent: Agent, marks: number): void {
     agent.money += marks;
     return;
   }
+  const paid = {
+    ...household,
+    marks: household.marks + marks,
+    envelopes: addEnvelopes(household.envelopes, allocate(marks, household.budgetShares)),
+  };
   world.economy = {
     ...world.economy,
-    households: world.economy.households.map((item) =>
-      item.id === household.id ? { ...item, marks: item.marks + marks } : item,
-    ),
+    households: world.economy.households.map((item) => (item.id === household.id ? paid : item)),
   };
   mirrorPurse(world);
 }

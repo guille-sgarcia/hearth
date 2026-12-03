@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cellBlocked, cellOf, findPath } from "../src/sim/grid";
+import { moveAgent } from "../src/sim/actions";
+import { BODY_RADIUS, bodyBlocked, cellBlocked, cellOf, findPath } from "../src/sim/grid";
 import { CHUNKS, PROP_TEMPLATES, WALLS, insideClosedHouse, pointBlocked } from "../src/sim/layout";
 import { nextActiveChunks } from "../src/sim/stream";
 import { createWorld } from "../src/sim/world";
@@ -20,6 +21,40 @@ describe("continuous neighborhood", () => {
     expect(cellBlocked(door.ix, door.iz)).toBe(false);
     const wall = cellOf(6, 3);
     expect(cellBlocked(wall.ix, wall.iz)).toBe(true);
+  });
+
+  it("stops a body on the plaster and still walks the Ash doorways", () => {
+    expect(bodyBlocked(12, 3.05, BODY_RADIUS)).toBe(true);
+    expect(bodyBlocked(10, 3.05, BODY_RADIUS)).toBe(false);
+    expect(bodyBlocked(10, 8.15, BODY_RADIUS)).toBe(false);
+    expect(bodyBlocked(9.05, 5.85, BODY_RADIUS)).toBe(false);
+    expect(bodyBlocked(6, 8.15, BODY_RADIUS)).toBe(true);
+
+    const world = createWorld(1);
+    const mira = world.agents.find((agent) => agent.id === "mira");
+    if (!mira) throw new Error("missing mira");
+    mira.action = null;
+    mira.x = 15.2;
+    mira.z = 6;
+    for (let i = 0; i < 80; i += 1) moveAgent(world, mira, 0, -1, 0.05);
+    expect(mira.z).toBeGreaterThan(3.45);
+    expect(bodyBlocked(mira.x, mira.z - 0.02, BODY_RADIUS)).toBe(true);
+
+    mira.x = 10;
+    mira.z = 5;
+    for (let i = 0; i < 80; i += 1) moveAgent(world, mira, 0, -1, 0.05);
+    expect(mira.z).toBeLessThan(2.2);
+
+    mira.x = 7;
+    mira.z = 5.85;
+    for (let i = 0; i < 40; i += 1) moveAgent(world, mira, 1, 0, 0.05);
+    expect(mira.x).toBeGreaterThan(10);
+
+    mira.x = 10;
+    mira.z = 6.4;
+    for (let i = 0; i < 50; i += 1) moveAgent(world, mira, 0, 1, 0.3);
+    expect(mira.z).toBeGreaterThan(9);
+    expect(mira.z).toBeLessThan(12.7);
   });
 
   it("walks from the Ash interior to the cafe without a lot change", () => {
