@@ -411,6 +411,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   placeBookcase(scene, kit, useMeshes);
   indexUseMeshes(scene, useMeshes);
   const porch = await mountPorchLights(scene);
+  await plantAshFlowerBeds(scene, city);
 
   const lookAt = frameGarage(camera, null);
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
@@ -723,6 +724,42 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
   balcony.rotation.y = Math.PI;
   city.add(balcony);
   ash.attach(balcony);
+}
+
+/**
+ * Planters along Ash House's south face, on the grass between the wall and the sidewalk.
+ * The strip also holds the yard bench (x 5.35), the planter pot (x 6.55) and the grill
+ * (x 13.35), so the beds take the two spots of the old soil boxes beside the path and
+ * the open lawn east of the grill. Each bed is 1.7 m long.
+ */
+export const ASH_FLOWER_BEDS = [
+  { x: 7.8, z: 2.66 },
+  { x: 12.15, z: 2.66 },
+  { x: 14.75, z: 2.66 },
+] as const;
+
+/** The flat soil boxes the city export plants beside the path. The timber beds replace them. */
+const OLD_SOIL_BEDS = ["ash-house_bed_l", "ash-house_bed_r", "ash-house_bloom_l", "ash-house_bloom_r"];
+
+async function plantAshFlowerBeds(scene: THREE.Scene, city?: THREE.Object3D): Promise<void> {
+  const response = await fetch("/src/building/assets/flower-bed.glb");
+  if (!response.ok) return;
+  const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+  for (const name of OLD_SOIL_BEDS) city?.getObjectByName(name)?.removeFromParent();
+  const beds = new THREE.Group();
+  beds.name = "ash-flower-beds";
+  for (const spot of ASH_FLOWER_BEDS) {
+    const bed = parsed.scene.clone(true);
+    bed.position.set(spot.x, 0, spot.z);
+    bed.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    beds.add(bed);
+  }
+  scene.add(beds);
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
