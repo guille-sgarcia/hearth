@@ -21,9 +21,30 @@ export type Memory = {
   text: string;
 };
 
+export type UseVerb = "sleep" | "eat" | "work" | "sit";
+
+/** Which authored clip plays. The verb still decides the need it feeds. */
+export type ClipId = "sleep" | "nap" | "tidy" | "sit" | "recline" | "eat" | "work" | "snack" | "cook" | "dish";
+
+/** What the piece is for, when several pieces share one simulation kind. */
+export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard";
+
+/** Authored clip. Enter lies down or sits, hold stays, exit gets up. */
+export type UseStage = "enter" | "hold" | "exit";
+
+export type QueuedUse = {
+  objectId: string;
+  verb: UseVerb;
+  clip: ClipId;
+  label: string;
+  /** Sim-minutes to hold the pose before the authored get-up. */
+  hold: number;
+  untilRested?: boolean;
+};
+
 export type Followup =
   | { type: "idle" }
-  | { type: "use"; objectId: string; verb: "sleep" | "eat" | "work" | "sit" }
+  | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string };
 
 export type Action =
@@ -36,8 +57,14 @@ export type Action =
   | {
       type: "use";
       objectId: string;
-      verb: "sleep" | "eat" | "work" | "sit";
+      verb: UseVerb;
+      clip?: ClipId;
       remaining: number;
+      stage?: UseStage;
+      /** Real seconds into enter or exit. */
+      stageTime?: number;
+      untilRested?: boolean;
+      label?: string;
     }
   | { type: "talk"; partnerId: string; remaining: number }
   | {
@@ -62,6 +89,8 @@ export type Agent = {
   /** Ground is 0. A stair the player climbs sets the next story. */
   story?: number;
   action: Action | null;
+  /** Player-directed uses waiting behind the one already underway. */
+  queue?: QueuedUse[];
   memory: Memory[];
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
@@ -76,6 +105,8 @@ export type SimObject = {
   kind: ObjectKind;
   chunkId: string;
   label: string;
+  /** Seat, lounge, and table share kinds. This picks the menu. */
+  fixture?: Fixture;
   x: number;
   z: number;
   yaw: number;

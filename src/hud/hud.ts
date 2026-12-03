@@ -5,6 +5,7 @@ import { relationshipsFor } from "../sim/relationships";
 import { moodLabel } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
 import { createLookPanel } from "./look";
+import { offersFor, reservedBy } from "../sim/object-actions";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
 
 export type Hud = {
@@ -211,12 +212,13 @@ function promptFor(world: World, x: number, z: number): string {
     text = `E · ${site.verb} · ${site.name}`;
   }
   for (const object of world.objects) {
+    if (object.id.includes("address-")) continue;
     const distance = Math.min(Math.hypot(object.x - x, object.z - z), Math.hypot(object.useX - x, object.useZ - z));
     if (distance < best) {
       best = distance;
-      const verb =
-        object.kind === "bed" ? "Rest" : object.kind === "fridge" || object.kind === "cupboard" ? "Eat" : object.kind === "desk" ? "Work" : "Sit";
-      text = object.servings === 0 ? `${object.label} is empty` : `E · ${verb} · ${object.label}`;
+      const names = offersFor(object).map((offer) => offer.label).join(" · ");
+      const taken = player ? reservedBy(world, object.id, player.id) : false;
+      text = taken ? `${object.label} is in use` : object.servings === 0 ? `${object.label} is empty` : `Click · ${names}`;
     }
   }
   for (const agent of world.agents) {

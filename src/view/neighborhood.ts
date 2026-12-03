@@ -5,12 +5,13 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { OutlinePass } from "three/addons/postprocessing/OutlinePass.js";
 import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from "../building/assets.ts";
 import { localToCity } from "../building/geom.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
-import { insideClosedHouse } from "../sim/layout";
+import { insideClosedHouse, insidePavilion } from "../sim/layout";
 import { insideWorkplace } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
@@ -47,6 +48,9 @@ export type View = {
   markSpin: number;
   /** Tops of the thin floors and rugs the city already drew. */
   floorPads: THREE.Box3[];
+  /** Furniture roots the play picker can trace. Keyed by the simulation id. */
+  useMeshes: Map<string, THREE.Object3D>;
+  outline: OutlinePass;
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -181,7 +185,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       if (kind === "wall" && Number(obj.userData.hearth_exterior) === 1) solids.push(mesh);
     }
     if (kind === "wall") walls.push(obj);
-    if (kind === "roof" || kind === "ceiling") roofs.push(obj);
+    if (kind === "roof" || kind === "ceiling" || kind === "awning") roofs.push(obj);
     if (kind === "door") doors.push(obj);
     if (kind === "chunk") {
       const id = String(obj.userData.hearth_chunk ?? "");
@@ -237,7 +241,21 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera.camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92));
+  const outline = new OutlinePass(new THREE.Vector2(window.innerWidth, window.innerHeight), scene, camera.camera);
+  // Full resolution, no glow: a thin solid white line around the whole mesh.
+  outline.downSampleRatio = 1;
+  outline.edgeStrength = 6;
+  outline.edgeGlow = 0;
+  outline.edgeThickness = 1;
+  outline.pulsePeriod = 0;
+  outline.visibleEdgeColor.set("#ffffff");
+  outline.hiddenEdgeColor.set("#ffffff");
+  outline.setSize(window.innerWidth, window.innerHeight);
+  composer.addPass(outline);
   composer.addPass(new OutputPass());
+  const useMeshes = new Map<string, THREE.Object3D>();
+  indexUseMeshes(city, useMeshes);
+  indexUseMeshes(scene, useMeshes);
 
   const tools = new THREE.Group();
   tools.name = "street-tools";
@@ -247,7 +265,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
 }
 
 async function loadKit(): Promise<BuildingAssets | null> {
@@ -297,6 +315,7 @@ function paintStreetTools(view: View, world: World): void {
     const shell = view.scene.getObjectByName("hearth-household");
     if (shell) restFeet(shell, view.floorPads);
   }
+  indexUseMeshes(view.scene, view.useMeshes);
   for (const patch of world.building.terrain ?? []) {
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(patch.radius, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
@@ -374,8 +393,9 @@ export function updateView(view: View, world: World, dt: number): void {
   }
 
   const house = player ? insideClosedHouse(player.x, player.z) : null;
-  const shop = player && !house ? insideWorkplace(player.x, player.z) : null;
-  const insideId = house?.id ?? shop?.id ?? null;
+  const pavilion = player && !house ? insidePavilion(player.x, player.z) : null;
+  const shop = player && !house && !pavilion ? insideWorkplace(player.x, player.z) : null;
+  const insideId = house?.id ?? pavilion?.id ?? shop?.id ?? null;
   view.camera.camera.getWorldPosition(_cam);
 
   const adopted = world.building.adoptedStructureId;
@@ -518,6 +538,16 @@ export function updateView(view: View, world: World, dt: number): void {
   if (player) {
     const rig = view.characters.get(player.id);
     const life = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
+    const asleep = player.action?.type === "use" && player.action.verb === "sleep" ? player.action : null;
+    if (asleep && !view.lookAt) {
+      const lying = (asleep.stage ?? "hold") !== "enter" || (asleep.stageTime ?? 0) > 0.75;
+      const bed = lying ? world.objects.find((object) => object.id === asleep.objectId) : undefined;
+      if (bed) {
+        life.x += (bed.x - life.x) * 0.72;
+        life.z += (bed.z - life.z) * 0.72;
+        life.y -= 0.72;
+      }
+    }
     let focus = view.lookAt ? view.lookAt.clone() : life;
     if (!view.lookAt && view.editing && world.building.walls.length > 0) {
       let sx = 0;
@@ -639,4 +669,55 @@ export function resizeView(view: View): void {
   view.camera.camera.updateProjectionMatrix();
   view.renderer.setSize(width, height);
   view.composer.setSize(width, height);
+  view.outline.setSize(width, height);
+}
+
+const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter)\.kit/;
+
+/** Remember a furniture root so a play highlight can follow its mesh. */
+function indexUseMeshes(root: THREE.Object3D, map: Map<string, THREE.Object3D>): void {
+  root.traverse((obj) => {
+    const kind = String(obj.userData.hearth_kind ?? "");
+    if (kind === "prop" && obj.name) map.set(obj.name, obj);
+    const piece = obj.userData.hearth_use;
+    if (typeof piece === "string" && piece) map.set(piece, obj);
+  });
+}
+
+/**
+ * Draw a thin white contour around the furniture under the pointer, or the
+ * one whose menu is open. An id with no mesh is left alone. Build mode clears it.
+ */
+export function setUseOutline(view: View, world: { objects: { id: string; x: number; z: number }[] }, ids: readonly string[], editing: boolean): void {
+  if (editing || ids.length === 0) {
+    view.outline.selectedObjects = [];
+    return;
+  }
+  const selected: THREE.Object3D[] = [];
+  for (const id of ids) {
+    const known = view.useMeshes.get(id);
+    const object = world.objects.find((item) => item.id === id);
+    const root = known ?? (object ? looseKitNear(view.scene, object.x, object.z) : null);
+    if (root) {
+      view.useMeshes.set(id, root);
+      selected.push(root);
+    }
+  }
+  view.outline.selectedObjects = selected;
+}
+
+/** A kit mesh that is not parented under a named prop, matched by where it stands. */
+function looseKitNear(scene: THREE.Object3D, x: number, z: number): THREE.Object3D | null {
+  let best: THREE.Object3D | null = null;
+  let bestD = 0.8;
+  scene.traverse((obj) => {
+    if (!KIT_NAME.test(obj.name) || obj.parent?.userData.hearth_kind === "prop") return;
+    obj.getWorldPosition(_seat);
+    const distance = Math.hypot(_seat.x - x, _seat.z - z);
+    if (distance < bestD) {
+      best = obj;
+      bestD = distance;
+    }
+  });
+  return best;
 }
