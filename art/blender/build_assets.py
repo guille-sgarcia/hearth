@@ -3417,10 +3417,95 @@ def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang
     fill(f"{spec['id']}_gable_e", spec["maxX"])
 
 
+def add_eave_drainage(spec: dict, parent):
+    """Gutter under the door-side eave, and a downspout with an elbow on the ground."""
+    metal = material("GutterMetal", "#4a5158", 0.28, 0.84)
+    overhang = 0.48
+    shape = spec.get("roofShape", "gable")
+    base = 2.48 if shape == "aframe" else 2.64
+    if spec["id"] == "ash-house":
+        # Ash's roof edge is lower: its fascia top sits on house_trim's eave line.
+        run = ((spec["maxZ"] - spec["minZ"]) + 2 * overhang) * 0.5
+        base = 2.7 - float(spec["rise"]) * ((overhang - THICK * 0.5) / run)
+    side = spec.get("doorSide", "s")
+    edge_z = (spec["minZ"] - overhang) if side == "s" else (spec["maxZ"] + overhang)
+    outward = -1.0 if side == "s" else 1.0
+    gutter_h = 0.18
+    gutter_d = 0.2
+    # Inner lip tucks 4 cm under the roof edge so the gutter meets the eave.
+    gutter_z = edge_z + outward * (gutter_d * 0.5 - 0.04)
+    gutter_base = base - gutter_h + 0.05
+    x0, x1 = spec["minX"] - overhang, spec["maxX"] + overhang
+    runs = [(x0, x1)]
+    if spec["id"] == "ash-house":
+        # The covered stoop's roof (porch.glb, 2.96 m wide, centered on the door)
+        # runs under this eave, so the gutter stops at either side of it.
+        porch = 1.5
+        runs = [(x0, spec["doorX"] - porch), (spec["doorX"] + porch, x1)]
+    for i, (rx0, rx1) in enumerate(runs):
+        box_obj(
+            f"{spec['id']}_gutter" if i == 0 else f"{spec['id']}_gutter_{i}",
+            (rx0 + rx1) * 0.5,
+            gutter_z,
+            rx1 - rx0,
+            gutter_d,
+            gutter_h,
+            gutter_base,
+            metal,
+            parent,
+            "roof",
+            hearth_structure=spec["id"],
+            hearth_exterior=1,
+        )
+    # West end of the eave, outside the side wall (wall face is 0.11 m inside minX).
+    # Ash's west front corner holds the trimmed corner shrub and the garage front,
+    # so its downspout drops at the east end instead.
+    pipe = 0.16
+    if spec["id"] == "ash-house":
+        spout_x = spec["maxX"] + overhang - 0.34
+    else:
+        spout_x = spec["minX"] - overhang + 0.34
+    spout_z = gutter_z
+    elbow_h = 0.12
+    box_obj(
+        f"{spec['id']}_downspout",
+        spout_x,
+        spout_z,
+        pipe,
+        pipe,
+        gutter_base + 0.06 - elbow_h,
+        elbow_h,
+        metal,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+        hearth_exterior=1,
+    )
+    elbow_len = 0.46
+    box_obj(
+        f"{spec['id']}_downspout_elbow",
+        spout_x,
+        spout_z + outward * ((pipe + elbow_len) * 0.5 - 0.02),
+        pipe,
+        elbow_len,
+        elbow_h,
+        0.0,
+        metal,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+        hearth_exterior=1,
+    )
+
+
 def build_roof(spec: dict, parent, mat, gable_mat=None):
     shape = spec.get("roofShape", "gable")
     overhang = 0.48
     base = 2.48 if shape == "aframe" else 2.64
+    if spec["id"] == "ash-house":
+        # Ash's roof edge is lower: its fascia top sits on house_trim's eave line.
+        run = ((spec["maxZ"] - spec["minZ"]) + 2 * overhang) * 0.5
+        base = 2.7 - float(spec["rise"]) * ((overhang - THICK * 0.5) / run)
     rise = float(spec.get("rise", 1.3))
     # Ash's eave is lowered so the slope meets the wall top instead of cutting the coping.
     if spec.get("id") == "ash-house":
@@ -4294,6 +4379,7 @@ def build_city() -> None:
             if spec["id"] == "ash-house":
                 wood_gable(spec, parent, material("AshGable", "#a56b3e", 0.66))
             house_trim(spec, parent, trim, roof_mat)
+            add_eave_drainage(spec, parent)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
             door_side = spec.get("doorSide", "s")
             # Positive local Y is toward the street on a south door. The leaf's outer face
