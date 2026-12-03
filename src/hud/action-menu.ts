@@ -79,7 +79,7 @@ export function createActionMenu(handlers: {
 
     const taken = reservedBy(world, object.id, player.id);
     const offers = offersFor(object);
-    const key = `${object.id}:${taken}:${object.servings}:${offers.map((item) => item.id).join()}`;
+    const key = `${object.id}:${taken}:${object.servings}:${object.lit}:${offers.map((item) => item.id).join()}`;
     if (key === menuKey) return;
     menuKey = key;
     const note = taken ? "Someone is already there" : object.servings === 0 ? "Nothing left in it" : "";

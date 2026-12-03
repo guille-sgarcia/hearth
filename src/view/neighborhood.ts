@@ -53,6 +53,8 @@ export type View = {
   /** Furniture roots the play picker can trace. Keyed by the simulation id. */
   useMeshes: Map<string, THREE.Object3D>;
   outline: OutlinePass;
+  /** Shade meshes whose glow follows a lamp switch. */
+  shades: THREE.Mesh[];
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -186,6 +188,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const doors: THREE.Object3D[] = [];
   const chunks = new Map<string, THREE.Object3D>();
   const lamps: THREE.PointLight[] = [];
+  const shades: THREE.Mesh[] = [];
 
   city.traverse((obj) => {
     const kind = String(obj.userData.hearth_kind ?? "");
@@ -204,6 +207,14 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       const id = String(obj.userData.hearth_chunk ?? "");
       if (id) chunks.set(id, obj);
     }
+    if (obj.name === "ash_lamp" && mesh.isMesh) {
+      obj.userData.hearth_use = "ash-lamp";
+      const material = mesh.material;
+      if (!Array.isArray(material) && material instanceof THREE.MeshStandardMaterial) {
+        material.userData.restEmissive = material.emissive.clone();
+        shades.push(mesh);
+      }
+    }
     if (kind === "light_socket") {
       const lampKind = String(obj.userData.hearth_lamp ?? "");
       const light =
@@ -214,6 +225,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
             : new THREE.PointLight("#ffd2a8", 0, 14, 2);
       light.castShadow = false;
       light.userData.hearth_lamp = lampKind === "bed" || lampKind === "work" ? lampKind : "";
+      if (lampKind === "bed") light.userData.hearth_switch = "ash-lamp";
       obj.add(light);
       lamps.push(light);
     }
@@ -279,7 +291,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const kit = await loadKit();
   seatAshChimney(city, kit?.chimney, roofs);
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline, shades };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -425,6 +437,27 @@ function paintStreetTools(view: View, world: World): void {
     mesh.rotation.y = piece.rotation;
     mesh.castShadow = true;
     view.tools.add(mesh);
+  }
+}
+
+function lampLit(world: World, id: string): boolean {
+  if (!id) return true;
+  const piece = world.objects.find((object) => object.id === id);
+  return piece ? piece.lit !== false : true;
+}
+
+/** The shade keeps its authored glow while the switch is on, and goes dark when it is off. */
+function paintShade(mesh: THREE.Mesh, on: boolean): void {
+  const material = mesh.material;
+  if (Array.isArray(material) || !(material instanceof THREE.MeshStandardMaterial)) return;
+  const rest = material.userData.restEmissive as THREE.Color | undefined;
+  if (!rest) return;
+  if (on) {
+    material.emissive.copy(rest);
+    material.emissiveIntensity = 1.4;
+  } else {
+    material.emissive.setRGB(0, 0, 0);
+    material.emissiveIntensity = 0;
   }
 }
 
@@ -579,7 +612,13 @@ export function updateView(view: View, world: World, dt: number): void {
   view.fill.intensity = 0.08 + (1 - dark) * 0.1;
   const lampPower = 0.6 + dark * 11;
   for (const lamp of view.lamps) {
-    lamp.intensity = lamp.userData.hearth_lamp === "bed" ? 8 : lamp.userData.hearth_lamp === "work" ? 2.8 : lampPower;
+    const switched = String(lamp.userData.hearth_switch ?? "");
+    const on = switched === "" || lampLit(world, switched);
+    const bed = lamp.userData.hearth_lamp === "bed" ? 8 : lamp.userData.hearth_lamp === "work" ? 2.8 : lampPower;
+    lamp.intensity = on ? bed : 0;
+  }
+  for (const shade of view.shades) {
+    paintShade(shade, lampLit(world, String(shade.userData.hearth_use ?? "")));
   }
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;

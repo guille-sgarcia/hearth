@@ -27,7 +27,7 @@ export type UseVerb = "sleep" | "eat" | "work" | "sit";
 export type ClipId = "sleep" | "nap" | "tidy" | "sit" | "recline" | "eat" | "work" | "snack" | "cook" | "dish" | "wash" | "dry";
 
 /** What the piece is for, when several pieces share one simulation kind. */
-export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard" | "washer" | "dryer";
+export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard" | "washer" | "dryer" | "lamp";
 
 /** Authored clip. Enter lies down or sits, hold stays, exit gets up. */
 export type UseStage = "enter" | "hold" | "exit";
@@ -98,7 +98,7 @@ export type Agent = {
   appearance: Appearance;
 };
 
-export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard" | "washer" | "dryer";
+export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard" | "washer" | "dryer" | "lamp";
 
 export type SimObject = {
   id: string;
@@ -114,6 +114,8 @@ export type SimObject = {
   useZ: number;
   block: { sx: number; sz: number } | null;
   servings: number | null;
+  /** House lamps. Absent means the piece has no switch. True is lit. */
+  lit?: boolean;
   occupantId: string | null;
   story?: number;
 };
