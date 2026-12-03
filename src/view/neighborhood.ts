@@ -551,6 +551,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const porch = await mountPorchLights(scene);
   await plantAshFlowerBeds(scene, city);
   await swapAshFrontDoor(doors, city, solids, walls);
+  if (kit?.hedge) plantTrimmedHedges(city, kit.hedge);
 
   const lookAt = frameGarage(camera, null);
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
@@ -968,7 +969,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "grill", "planter", "yard-bench", "toilet", "bathroom-sink", "shower", "tub", "phone", "bookcase"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "hedge", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "grill", "planter", "yard-bench", "toilet", "bathroom-sink", "shower", "tub", "phone", "bookcase"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;
@@ -1001,6 +1002,68 @@ async function loadKit(): Promise<BuildingAssets | null> {
     return null;
   }
 }
+
+const _hedgeBox = new THREE.Box3();
+const _hedgeSize = new THREE.Vector3();
+const _hedgeCenter = new THREE.Vector3();
+
+/** The street kit used pickets. Play uses the trimmed mesh, sitting on the ground. */
+function plantTrimmedHedges(city: THREE.Object3D, hedge: THREE.Object3D): void {
+  city.updateMatrixWorld(true);
+  const found: THREE.Object3D[] = [];
+  city.traverse((obj) => {
+    if (obj.userData.hearth_kind === "hedge") found.push(obj);
+  });
+  for (const obj of found) {
+    _hedgeBox.setFromObject(obj);
+    obj.visible = false;
+    if (String(obj.userData.hearth_structure ?? "") === "ash-house") continue;
+    if (_hedgeBox.isEmpty()) continue;
+    _hedgeBox.getSize(_hedgeSize);
+    _hedgeBox.getCenter(_hedgeCenter);
+    const alongX = _hedgeSize.x >= _hedgeSize.z;
+    const length = Math.max(0.4, alongX ? _hedgeSize.x : _hedgeSize.z);
+    layHedge(city, hedge, _hedgeCenter.x, _hedgeCenter.z, alongX ? 0 : Math.PI / 2, length, String(obj.userData.hearth_structure ?? ""));
+  }
+  // A short run on the Ash lawn, in front of the south rooms, on the old fence line.
+  // It starts east of the curb bin (x 12.82) and stays south of the grill and the
+  // flower beds (z 2.36), so it ends at 15.4 and is 2.4 m long.
+  layHedge(city, hedge, 14.2, 2.12, 0, 2.4, "ash-house");
+}
+
+function layHedge(
+  city: THREE.Object3D,
+  hedge: THREE.Object3D,
+  x: number,
+  z: number,
+  rotation: number,
+  length: number,
+  structure: string,
+): void {
+  let source: THREE.Mesh | undefined;
+  hedge.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh && !source) source = mesh;
+  });
+  const copy = (source ?? hedge).clone(true);
+  copy.position.set(x, 0, z);
+  copy.rotation.y = rotation;
+  copy.scale.set(length, 1.15, 1);
+  copy.frustumCulled = false;
+  copy.traverse((child) => {
+    child.userData.hearth_kind = "hedge";
+    child.userData.hearth_structure = structure;
+    child.frustumCulled = false;
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+  });
+  city.add(copy);
+}
+
+
 
 const _pos = new THREE.Vector3();
 const _cam = new THREE.Vector3();

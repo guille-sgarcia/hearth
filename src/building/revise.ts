@@ -16,6 +16,7 @@ import {
   type WallSegment,
   type YardFence,
   type YardPath,
+  type YardHedge,
   type YardRail,
 } from './model.ts';
 import { deriveRooms, roomById, type Room } from './rooms.ts';
@@ -176,7 +177,8 @@ export function tryAddPath(
   if (onSharedLane(mid)) return fail('lane-shared', 'The lane stays the shared street');
   if (model.yard?.paths.some((item) => item.id === path.id)) return fail('duplicate-id', `${path.id} is already in this house`);
   const next = cloneModel(model);
-  const yard = next.yard ?? { paths: [], rails: [] };
+  const yard = next.yard ?? { paths: [], rails: [], hedges: [] };
+  yard.hedges = yard.hedges ?? [];
   yard.paths = [...yard.paths, { ...path, a: { ...path.a }, b: { ...path.b } }];
   next.yard = yard;
   return { ok: true, value: next };
@@ -193,7 +195,8 @@ export function tryAddRail(
   if (onSharedLane(mid)) return fail('lane-shared', 'The lane stays the shared street');
   if (model.yard?.rails.some((item) => item.id === rail.id)) return fail('duplicate-id', `${rail.id} is already in this house`);
   const next = cloneModel(model);
-  const yard = next.yard ?? { paths: [], rails: [] };
+  const yard = next.yard ?? { paths: [], rails: [], hedges: [] };
+  yard.hedges = yard.hedges ?? [];
   yard.rails = [...yard.rails, { ...rail, a: { ...rail.a }, b: { ...rail.b } }];
   next.yard = yard;
   return { ok: true, value: next };
@@ -217,9 +220,27 @@ export function tryAddFence(
   return { ok: true, value: next };
 }
 
+export function tryAddHedge(
+  model: HouseholdModel,
+  hedge: YardHedge,
+  onSharedLane: (point: Vec2) => boolean,
+): BuildingResult<HouseholdModel> {
+  if (!hedge.id.trim()) return fail('hedge', 'A hedge needs an id');
+  if (dist(hedge.a, hedge.b) < 0.4) return fail('hedge', `${hedge.id} is shorter than a hedge`);
+  const mid = { x: (hedge.a.x + hedge.b.x) / 2, z: (hedge.a.z + hedge.b.z) / 2 };
+  if (onSharedLane(mid)) return fail('lane-shared', 'The lane stays the shared street');
+  if (model.yard?.hedges?.some((item) => item.id === hedge.id)) return fail('duplicate-id', `${hedge.id} is already in this house`);
+  const next = cloneModel(model);
+  const yard = next.yard ?? { paths: [], rails: [], hedges: [] };
+  yard.hedges = [...(yard.hedges ?? []), { ...hedge, a: { ...hedge.a }, b: { ...hedge.b } }];
+  next.yard = yard;
+  return { ok: true, value: next };
+}
+
 export function trySetPlant(model: HouseholdModel, plant: 'lawn' | 'herb' | null): BuildingResult<HouseholdModel> {
   const next = cloneModel(model);
-  const yard = next.yard ?? { paths: [], rails: [] };
+  const yard = next.yard ?? { paths: [], rails: [], hedges: [] };
+  yard.hedges = yard.hedges ?? [];
   if (plant === null) {
     yard.plant = undefined;
     yard.plantPaid = 0;

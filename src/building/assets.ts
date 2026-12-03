@@ -59,6 +59,8 @@ export interface BuildingAssets {
   rail?: THREE.Object3D;
   picketFence?: THREE.Object3D;
   woodFence?: THREE.Object3D;
+  /** Trimmed hedge, 1 m along local +X, sitting on y=0. */
+  hedge?: THREE.Object3D;
   plant?: THREE.Object3D;
   desk?: THREE.Object3D;
   sofa?: THREE.Object3D;

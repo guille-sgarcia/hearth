@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { BuildingAssets } from "../building/assets.ts";
 import { buildShelf, type ShelfEntry } from "../building/catalog.ts";
-import { fencePrice, furniturePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
+import { fencePrice, furniturePrice, hedgePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
 import { EXTERIOR_COLOR, EXTERIOR_MATERIALS, INTERIOR_COLOR, INTERIOR_PAINTS, WALL_LABEL } from "../building/wall-materials.ts";
 import { hitWall, openingAt, roofAt, roomAt, snap, stairAt, furnitureAt, type Ray } from "../building/edit.ts";
 import { cityToLocal } from "../building/geom.ts";
@@ -21,6 +21,7 @@ import { applyEdit, redoEdit, undoEdit } from "../building/play.ts";
 import {
   tryAddPath,
   tryAddFence,
+  tryAddHedge,
   tryAddRail,
   tryAddTerrain,
   tryClaimAddress,
@@ -580,7 +581,7 @@ export function attachBuildMode(options: {
       commit(result, height ? "House lifted" : "Foundation removed");
       return;
     }
-    if (entry.tool === "path" || entry.tool === "rail" || entry.tool === "picket" || entry.tool === "wood-fence") {
+    if (entry.tool === "path" || entry.tool === "rail" || entry.tool === "picket" || entry.tool === "wood-fence" || entry.tool === "hedge") {
       if (!draft) {
         draft = point;
         return;
@@ -593,9 +594,20 @@ export function attachBuildMode(options: {
           ? tryAddPath(session.model, { id, a: draft, b: point, width: 0.9, paid: pathPrice() }, city)
           : entry.tool === "rail"
             ? tryAddRail(session.model, { id, a: draft, b: point, paid: railPrice() }, city)
-            : tryAddFence(session.model, { id, a: draft, b: point, kind, paid: fencePrice(kind) }, city);
+            : entry.tool === "hedge"
+              ? tryAddHedge(session.model, { id, a: draft, b: point, paid: hedgePrice() }, city)
+              : tryAddFence(session.model, { id, a: draft, b: point, kind, paid: fencePrice(kind) }, city);
       draft = undefined;
-      const said = entry.tool === "path" ? "Path laid" : entry.tool === "rail" ? "Rail set" : entry.tool === "picket" ? "Picket fence set" : "Wood fence set";
+      const said =
+        entry.tool === "path"
+          ? "Path laid"
+          : entry.tool === "rail"
+            ? "Rail set"
+            : entry.tool === "hedge"
+              ? "Hedge planted"
+              : entry.tool === "picket"
+                ? "Picket fence set"
+                : "Wood fence set";
       commit(result, said);
       return;
     }
@@ -862,7 +874,7 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
   if (cat === "walls") return WALL_CARDS;
   if (cat === "openings") return pick(["door", "window"]);
   if (cat === "cover") return [...pick(["roof"]), ...ROOF_CARDS];
-  if (cat === "yard") return pick(["path", "rail", "picket", "wood-fence", "plant", "garden-bench"]);
+  if (cat === "yard") return pick(["path", "rail", "picket", "wood-fence", "hedge", "plant", "garden-bench"]);
   if (cat === "lane") return pick(["address"]);
   return shelf.filter((entry) => entry.kind !== undefined);
 }
