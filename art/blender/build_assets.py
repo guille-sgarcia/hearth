@@ -505,17 +505,19 @@ def save_blend(path: str) -> None:
 
 def export_glb(path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        export_apply=True,
-        export_extras=True,
-        export_yup=True,
-        export_materials="EXPORT",
-        export_image_format="AUTO",
-        export_vertex_color="ACTIVE",
-        use_selection=False,
-    )
+    props = {
+        "filepath": path,
+        "export_format": "GLB",
+        "export_apply": True,
+        "export_extras": True,
+        "export_yup": True,
+        "export_materials": "EXPORT",
+        "export_image_format": "AUTO",
+        "use_selection": False,
+    }
+    if "export_vertex_color" in bpy.ops.export_scene.gltf.get_rna_type().properties.keys():
+        props["export_vertex_color"] = "ACTIVE"
+    bpy.ops.export_scene.gltf(**props)
 
 
 def enable_gltf() -> None:
@@ -3562,25 +3564,52 @@ def build_tree(parent, x: float, z: float, scale: float, index: int):
 
 
 def build_lamp(parent, x: float, z: float, index: int):
-    metal = material("LampMetal", "#2e343c", 0.35, 0.45)
-    glow = material("LampGlow", "#ffd7a8", 0.4)
-    glow.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#ffd2a8")
-    glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.4
+    """A lamp post: footing sunk in the verge, a tapered shaft, and a lantern head."""
+    metal = material("LampMetal", "#3c434c", 0.38, 0.72)
+    glow = material("LampGlow", "#ffd7a8", 0.28)
+    bsdf = glow.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Emission Color"].default_value = hex_color("#ffb15a")
+    bsdf.inputs["Emission Strength"].default_value = 2.6
     root = empty(f"lamp_{index}", parent, (x, -z, 0), "lamp")
-    pole = new_mesh(f"lamp_{index}_pole", lambda bm: cylinder(bm, 0.06, 3.1, 10))
-    pole.location = (0, 0, 1.55)
+
+    def post(bm):
+        # Footing sits below the grass so the post reads as planted.
+        put_cone(bm, 0.22, 0.22, 0.18, (0, 0, -0.04), 14)
+        put_box(bm, 0.36, 0.36, 0.07, (0, 0, 0.08))
+        put_cone(bm, 0.13, 0.048, 0.28, (0, 0, 0.26), 12)
+        put_cone(bm, 0.042, 0.03, 2.22, (0, 0, 1.51), 12)
+        put_cone(bm, 0.058, 0.058, 0.05, (0, 0, 2.65), 12)
+        put_box(bm, 0.32, 0.32, 0.04, (0, 0, 2.74))
+        for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            put_box(bm, 0.026, 0.026, 0.34, (sx * 0.125, sy * 0.125, 2.93))
+        put_box(bm, 0.32, 0.32, 0.035, (0, 0, 3.12))
+        put_cone(bm, 0.24, 0.02, 0.16, (0, 0, 3.22), 4)
+        put_sphere(bm, 0.035, (0, 0, 3.33), 8, 6)
+
+    pole = new_mesh(f"lamp_{index}_post", post)
     assign(pole, metal)
     mark(pole, "lamp")
     pole.parent = root
     link(pole)
-    head = new_mesh(f"lamp_{index}_head", lambda bm: uv_sphere(bm, 0.16, 12, 10))
-    head.location = (0, 0, 3.15)
-    head.scale = (1, 1, 0.7)
+
+    def glass(bm):
+        put_box(bm, 0.2, 0.2, 0.26, (0, 0, 2.93))
+
+    head = new_mesh(f"lamp_{index}_head", glass)
     assign(head, glow)
-    mark(head, "lamp")
+    mark(head, "lamp", hearth_glow="street")
     head.parent = root
     link(head)
-    empty(f"lamp_{index}_socket", root, (0, 0, 3.15), "light_socket", hearth_structure="cinder-street")
+
+    def core(bm):
+        put_sphere(bm, 0.055, (0, 0, 2.93), 10, 8)
+
+    bulb = new_mesh(f"lamp_{index}_bulb", core)
+    assign(bulb, glow)
+    mark(bulb, "lamp", hearth_glow="street")
+    bulb.parent = root
+    link(bulb)
+    empty(f"lamp_{index}_socket", root, (0, 0, 2.93), "light_socket", hearth_structure="cinder-street")
     return root
 
 

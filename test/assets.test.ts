@@ -61,6 +61,8 @@ describe("Blender art path", () => {
       expect(Math.abs((at[0] ?? 0) - 10)).toBeGreaterThan(1.5);
       expect(at[2] ?? 99).toBeLessThan(2.4);
     }
+    expect(cityNodes.some((node) => node.name === "lamp_0_post")).toBe(true);
+    expect(cityNodes.some((node) => node.extras?.hearth_glow === "street" && node.name === "lamp_0_head")).toBe(true);
     expect((city.meshes ?? []).length).toBeGreaterThan(80);
     expect(cityNodes.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
   });
