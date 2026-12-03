@@ -1,7 +1,8 @@
+import { ASH_STAIR, ASH_WALL_TOP, ashLoftPolygon, ashSlabTop, ashUpperWalls } from './ash-loft.ts';
 import { dist, distToSegment, localToCity, pointInPolygon } from './geom.ts';
 import type { HouseholdModel, StairRun, Vec2, WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
-import { destinationStory, storyOf, STORY_HEIGHT } from './stories.ts';
+import { destinationStory, finishedFloorY, groundWallTop, storyOf, STORY_HEIGHT } from './stories.ts';
 
 export { STORY_HEIGHT };
 
@@ -21,6 +22,8 @@ export interface SolidSpan {
 export interface FloorPlate {
   story: number;
   polygon: Vec2[];
+  /** Finished surface, metres. A person stands here, on top of the slab. */
+  top: number;
 }
 
 export interface StairPortal {
@@ -31,8 +34,11 @@ export interface StairPortal {
   rotation: number;
   run: number;
   width: number;
-  /** How many level treads the flight draws. */
-  treads: number;
+  steps: number;
+  /** Finished floor at the foot of the run. */
+  fromY: number;
+  /** Finished floor at the top of the run. The last tread is flush with this. */
+  toY: number;
   foot: Vec2;
   land: Vec2;
 }
@@ -60,8 +66,46 @@ const EMPTY: WalkField = { solids: [], floors: [], stairs: [], terrain: [], addr
 
 let field: WalkField = EMPTY;
 
+function ashPortal(): StairPortal {
+  const yaw = ASH_STAIR.rotation;
+  const reach = ASH_STAIR.run / 2 + 0.45;
+  const foot = yawPoint(ASH_STAIR.position, yaw, -reach, 0);
+  const land = yawPoint(ASH_STAIR.position, yaw, reach, 0);
+  return {
+    id: ASH_STAIR.id,
+    fromStory: 0,
+    toStory: 1,
+    position: { ...ASH_STAIR.position },
+    rotation: yaw,
+    run: ASH_STAIR.run,
+    width: ASH_STAIR.width,
+    steps: ASH_STAIR.steps,
+    fromY: finishedFloorY(0, ASH_WALL_TOP),
+    toY: ashSlabTop(),
+    foot,
+    land,
+  };
+}
+
+/** The playable Ash loft stays walkable until the edited shell carries the same stair. */
+function withAshLoft(base: WalkField): WalkField {
+  if (base.stairs.some((stair) => stair.id === ASH_STAIR.id)) return base;
+  const solids = ashUpperWalls().map((wall) => ({
+    story: 1,
+    a: { ...wall.a },
+    b: { ...wall.b },
+    thickness: wall.thickness,
+  }));
+  return {
+    ...base,
+    floors: base.floors.concat([{ story: 1, polygon: ashLoftPolygon(), top: ashSlabTop() }]),
+    stairs: base.stairs.concat([ashPortal()]),
+    solids: base.solids.concat(solids),
+  };
+}
+
 export function setWalkField(next: WalkField | null): void {
-  field = next ?? EMPTY;
+  field = withAshLoft(next ?? { ...EMPTY, solids: [], floors: [], stairs: [], terrain: [], addresses: [] });
 }
 
 export function walkField(): WalkField {
@@ -96,8 +140,9 @@ function solidSpans(wall: WallSegment, doors: { along: number; width: number }[]
   return spans;
 }
 
-function portalFor(model: HouseholdModel, stair: StairRun): StairPortal {
+function portalFor(model: HouseholdModel, stair: StairRun, groundTop: number): StairPortal {
   const fromStory = storyOf(stair.story);
+  const toStory = destinationStory(stair);
   const yaw = stair.rotation;
   const reach = stair.run / 2 + 0.45;
   const foot = localToCity(model.cityAnchor, yawPoint(stair.position, yaw, -reach, 0));
@@ -106,15 +151,37 @@ function portalFor(model: HouseholdModel, stair: StairRun): StairPortal {
   return {
     id: stair.id,
     fromStory,
-    toStory: destinationStory(stair),
+    toStory,
     position,
     rotation: yaw,
     run: stair.run,
     width: stair.width,
-    treads: FLIGHT_TREADS,
+    steps: Math.max(1, stair.steps),
+    fromY: finishedFloorY(fromStory, groundTop),
+    toY: finishedFloorY(toStory, groundTop),
     foot,
     land,
   };
+}
+
+/** 0 at the nosing of the first tread, 1 at the back of the last. The foot and landing sit outside that. */
+export function treadAlong(stair: StairPortal, t: number): number {
+  const reach = stair.run / 2 + 0.45;
+  const total = reach * 2;
+  const start = 0.45 / total;
+  const end = 1 - start;
+  if (t <= start) return 0;
+  if (t >= end) return 1;
+  return (t - start) / (end - start);
+}
+
+/** Top of the tread under `along`, flush with the upper floor on the last step. */
+export function treadHeight(fromY: number, toY: number, steps: number, along: number): number {
+  if (along <= 0) return fromY;
+  if (along >= 1) return toY;
+  const count = Math.max(1, steps);
+  const index = Math.min(count - 1, Math.floor(along * count));
+  return fromY + ((index + 1) * (toY - fromY)) / count;
 }
 
 /** City-space obstacles, floors, and stair landings for one shell. */
@@ -133,6 +200,7 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
       });
     }
   }
+  const groundTop = groundWallTop(model);
   const floors: FloorPlate[] = [];
   const stories = new Set<number>();
   for (const wall of model.walls) stories.add(storyOf(wall.story));
@@ -142,6 +210,7 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
       floors.push({
         story,
         polygon: room.polygon.map((point) => localToCity(model.cityAnchor, point)),
+        top: finishedFloorY(story, groundTop),
       });
     }
   }
@@ -149,7 +218,7 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
     omitStructureId: model.adoptedStructureId,
     solids,
     floors,
-    stairs: model.stairs.map((stair) => portalFor(model, stair)),
+    stairs: model.stairs.map((stair) => portalFor(model, stair, groundTop)),
     terrain: (model.terrain ?? []).map((patch) => ({
       id: patch.id,
       kind: patch.kind,
@@ -231,22 +300,33 @@ export function foundationAt(x: number, z: number): number {
   return 0;
 }
 
+function progress(stair: StairPortal, point: Vec2): number {
+  const dx = stair.land.x - stair.foot.x;
+  const dz = stair.land.z - stair.foot.z;
+  const len2 = dx * dx + dz * dz || 1;
+  return ((point.x - stair.foot.x) * dx + (point.z - stair.foot.z) * dz) / len2;
+}
+
 /**
- * Standing in the top of a run changes story and steps onto the landing.
- * The landing sits just past the footprint so the climb does not repeat.
+ * Reaching the last tread, which is flush with the upper floor, changes story
+ * in place. Walking back off the bottom tread returns to the lower floor.
  */
 export function applyStairStep(person: { x: number; z: number; story?: number }): void {
   const story = person.story ?? 0;
   const stair = onStair({ x: person.x, z: person.z }, story);
-  if (!stair || stair.fromStory !== story) return;
-  const dx = stair.land.x - stair.foot.x;
-  const dz = stair.land.z - stair.foot.z;
-  const len2 = dx * dx + dz * dz || 1;
-  const t = ((person.x - stair.foot.x) * dx + (person.z - stair.foot.z) * dz) / len2;
-  if (t < 0.84) return;
-  person.story = stair.toStory;
-  person.x = stair.land.x;
-  person.z = stair.land.z;
+  if (!stair) return;
+  const along = treadAlong(stair, progress(stair, person));
+  const last = (Math.max(1, stair.steps) - 1) / Math.max(1, stair.steps);
+  if (story === stair.fromStory && along >= last) person.story = stair.toStory;
+  else if (story === stair.toStory && along <= 0) person.story = stair.fromStory;
+}
+
+export function plateTopAt(x: number, z: number, story: number): number | undefined {
+  for (const plate of field.floors) {
+    if (plate.story !== story) continue;
+    if (pointInPolygon({ x, z }, plate.polygon)) return plate.top;
+  }
+  return undefined;
 }
 
 /**
@@ -257,15 +337,8 @@ export function applyStairStep(person: { x: number; z: number; story?: number })
 export function stairVisual(x: number, z: number, story: number): number | undefined {
   const stair = onStair({ x, z }, story);
   if (!stair) return undefined;
-  const dx = stair.land.x - stair.foot.x;
-  const dz = stair.land.z - stair.foot.z;
-  const span = Math.hypot(dx, dz) || 1;
-  const along = ((x - stair.foot.x) * dx + (z - stair.foot.z) * dz) / span;
-  const into = along - (span - stair.run) / 2;
-  const fromY = field.foundation + stair.fromStory * STORY_HEIGHT + FLOOR_FINISH;
-  const toY = field.foundation + stair.toStory * STORY_HEIGHT + FLOOR_FINISH;
-  if (into <= 0) return fromY;
-  if (into >= stair.run) return toY;
-  const index = Math.min(stair.treads - 1, Math.floor((into / stair.run) * stair.treads));
-  return fromY + ((index + 1) / stair.treads) * (toY - fromY);
+  const t = Math.max(0, Math.min(1, progress(stair, { x, z })));
+  return treadHeight(stair.fromY, stair.toY, stair.steps, treadAlong(stair, t));
 }
+
+setWalkField(null);

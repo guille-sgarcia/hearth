@@ -4,9 +4,9 @@ import type { Action, Agent, SimObject, World } from "../sim/types";
 import { fixtureOf, seatBeside } from "../sim/object-actions";
 import { clipAmount, resolveClip, sampleClip } from "./action-clip";
 import { BONE } from "./figure/body";
-import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
+import { foundationAt, plateTopAt, stairVisual, terrainHeight } from "../building/occupy.ts";
+import { FINISHED_FLOOR, finishedFloorY } from "../building/stories.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
-import { FLOOR_FINISH } from "../building/occupy.ts";
 import { entryContact, frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
 import { foldSeat, namedCushion } from "./seat-contact";
@@ -70,22 +70,20 @@ function sidewalkTop(x: number, z: number): number {
 }
 
 export function surfaceY(x: number, z: number, story = 0): number {
+  const ground = terrainHeight(x, z) + foundationAt(x, z);
   const climb = stairVisual(x, z, story);
-  let ground = terrainHeight(x, z) + foundationAt(x, z);
   if (climb !== undefined) return ground + climb;
-  if (story === 0) {
-    // A house's own entry (Ash's stoop, the seated pads), then the front treads and floor slab.
-    const entry = entryContact(x, z);
-    if (entry !== undefined) return ground + entry;
-    const contact = frontContact(x, z);
-    if (contact !== undefined) return ground + contact;
-    ground += sidewalkTop(x, z);
-    if (insideClosedHouse(x, z)) return ground + 0.34;
-    const cafe = structureById("cinder-green");
-    if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) ground += 0.2;
-    return ground;
-  }
-  return ground + story * STORY_HEIGHT + FLOOR_FINISH;
+  if (story > 0) return ground + (plateTopAt(x, z, story) ?? finishedFloorY(story));
+  // A house's own entry (Ash's stoop, the seated pads), then the front treads and floor slab.
+  const entry = entryContact(x, z);
+  if (entry !== undefined) return ground + entry;
+  const contact = frontContact(x, z);
+  if (contact !== undefined) return ground + contact;
+  const walk = ground + sidewalkTop(x, z);
+  if (insideClosedHouse(x, z)) return walk + FINISHED_FLOOR;
+  const cafe = structureById("cinder-green");
+  if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) return walk + 0.2;
+  return walk;
 }
 
 function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, look: Appearance): Figure {

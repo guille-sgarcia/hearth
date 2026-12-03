@@ -10,6 +10,7 @@ import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from ".
 import { localToCity } from "../building/geom.ts";
 import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
+import { mountAshUpper } from "./ash-upper.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
 import { BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
@@ -827,6 +828,10 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       }
     }
   });
+
+  const loft = mountAshUpper(city);
+  walls.push(...loft.walls);
+  roofs.push(...loft.roofs);
 
   const characters = new Map<string, Rig>();
   for (const agent of world.agents) {
@@ -1705,6 +1710,8 @@ export function updateView(view: View, world: World, dt: number): void {
   view.camera.camera.getWorldPosition(_cam);
 
   const adopted = world.building.adoptedStructureId;
+  const loft = view.scene.getObjectByName("ash-upper");
+  if (loft) loft.visible = adopted !== "ash-house";
   if (adopted) {
     for (const wall of view.walls) {
       if (wall.userData.hearth_structure === adopted) wall.visible = false;
@@ -1792,6 +1799,10 @@ export function updateView(view: View, world: World, dt: number): void {
   }
   for (const roof of view.roofs) {
     const structure = String(roof.userData.hearth_structure ?? "");
+    if (structure === "ash-house" && roof.userData.hearth_upper !== 1) {
+      roof.visible = false;
+      continue;
+    }
     if (adopted && structure === adopted) {
       roof.visible = false;
       continue;

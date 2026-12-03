@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach } from "vitest";
-import { FLOOR_FINISH, FLIGHT_TREADS, publishModel, setWalkField, stairVisual, STORY_HEIGHT } from "../src/building/occupy";
+import { publishModel, setWalkField, stairVisual } from "../src/building/occupy";
+import { finishedFloorY, groundWallTop } from "../src/building/stories";
 import { sampleHousehold } from "../src/building/sample";
 import { STRUCTURES } from "../src/sim/layout";
 import {
@@ -78,11 +79,15 @@ describe("interior stairs", () => {
   afterEach(() => setWalkField(null));
 
   it("uses level treads from the lower finished floor to the upper one", () => {
-    publishModel(sampleHousehold());
-    const stair = sampleHousehold().stairs[0];
+    const model = sampleHousehold();
+    publishModel(model);
+    const stair = model.stairs[0];
     if (!stair) throw new Error("stair");
-    const fromY = FLOOR_FINISH;
-    const toY = STORY_HEIGHT + FLOOR_FINISH;
+    // The flight climbs from the ground finished floor to the slab top above the ground walls.
+    const groundTop = groundWallTop(model);
+    const fromY = finishedFloorY(0, groundTop);
+    const toY = finishedFloorY(1, groundTop);
+    const FLIGHT_TREADS = Math.max(1, stair.steps);
     const tops = new Set<number>([fromY, toY]);
     for (let tread = 1; tread <= FLIGHT_TREADS; tread += 1) {
       tops.add(fromY + (tread / FLIGHT_TREADS) * (toY - fromY));
