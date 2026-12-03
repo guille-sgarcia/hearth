@@ -259,12 +259,12 @@ export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds:
   agent.yaw = Math.atan2(nx, nz);
 }
 
-function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string): void {
+function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string, label?: string): void {
   const object = world.objects.find((item) => item.id === objectId);
   releaseObject(world, agent);
   if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
   if (verb === "sleep") remember(world, agent, "Slept");
-  if (verb === "work") remember(world, agent, "Worked at the desk");
+  if (verb === "work") remember(world, agent, label ?? "Worked at the desk");
   if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
   agent.action = null;
   promoteQueue(world, agent);
@@ -344,7 +344,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     }
     if (stage === "exit") {
       action.stageTime = (action.stageTime ?? 0) + realSeconds;
-      if (action.stageTime >= EXIT_SECONDS[clip]) finishUse(world, agent, action.verb, action.objectId);
+      if (action.stageTime >= EXIT_SECONDS[clip]) finishUse(world, agent, action.verb, action.objectId, action.label);
       return;
     }
     const gain = simMinutes;

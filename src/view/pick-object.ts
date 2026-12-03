@@ -9,6 +9,8 @@ const HEIGHT: Record<SimObject["kind"], number> = {
   counter: 0.78,
   sofa: 0.62,
   bench: 0.55,
+  washer: 0.95,
+  dryer: 0.95,
 };
 
 const _box = new THREE.Box3();

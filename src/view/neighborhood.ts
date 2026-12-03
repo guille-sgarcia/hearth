@@ -166,6 +166,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(city);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
+  const laundry = await placeLaundry();
+  if (laundry) scene.add(laundry);
 
   const solids: THREE.Object3D[] = [];
   const walls: THREE.Object3D[] = [];
@@ -672,7 +674,37 @@ export function resizeView(view: View): void {
   view.outline.setSize(width, height);
 }
 
-const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter)\.kit/;
+const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter|Washer|Dryer)\.kit/;
+
+/** Raised house floor the person already stands on. The pair sits on that surface. */
+const LAUNDRY_FLOOR = 0.34;
+
+const LAUNDRY = [
+  { file: "washer.glb", id: "ash-washer", x: 4.55, z: 5.45 },
+  { file: "dryer.glb", id: "ash-dryer", x: 4.55, z: 6.15 },
+] as const;
+
+async function placeLaundry(): Promise<THREE.Group | null> {
+  const group = new THREE.Group();
+  group.name = "laundry";
+  for (const piece of LAUNDRY) {
+    const response = await fetch(`/src/building/assets/${piece.file}`);
+    if (!response.ok) return null;
+    const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+    const root = parsed.scene;
+    root.name = piece.id;
+    root.userData.hearth_kind = "prop";
+    root.position.set(piece.x, LAUNDRY_FLOOR, piece.z);
+    root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    group.add(root);
+  }
+  return group;
+}
 
 /** Remember a furniture root so a play highlight can follow its mesh. */
 function indexUseMeshes(root: THREE.Object3D, map: Map<string, THREE.Object3D>): void {
