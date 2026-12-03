@@ -27,6 +27,12 @@ MINX, MAXX = -46.0, 126.0
 MINZ, MAXZ = -32.0, 36.0
 THICK = 0.22
 STATUS = "stylized"
+# Birch and Cedar: the pad meets the lawn, and the shell sits on the pad.
+SEATED = frozenset({"birch-house", "cedar-house"})
+FOUNDATION_H = 0.18
+SEAT_LIFT = FOUNDATION_H - 0.01
+SKIRT = 0.12
+SIDEWALK_NORTH = 2.15
 
 # The verge is the lawn north of the walk slab (back edge z -1.0) and past the
 # shared lane (z 0.7), where the lamp posts stand upright with the footing
@@ -3169,6 +3175,26 @@ def hang_curtains(name: str, x: float, z: float, axis: str, ix: float, iz: float
     part(name + "_rod", parent, (ox, -oz, 0), (1, 1, 1), rod_mat, rod_mesh)
 
 
+def lay_seated_path(spec: dict, parent, stone) -> None:
+    """Yard path from the sidewalk onto the foundation, with no lawn between them."""
+    front = spec["minZ"] - (THICK * 0.5 + SKIRT)
+    z0 = SIDEWALK_NORTH - 0.12
+    z1 = front
+    box_obj(
+        f"{spec['id']}_step",
+        spec["doorX"],
+        (z0 + z1) * 0.5,
+        1.5,
+        z1 - z0,
+        0.04,
+        0,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+
+
 def place_planter_pot(name: str, x: float, z: float, parent, structure: str):
     """A copy of src/building/assets/planter-pot.glb, base on the ground."""
     path = os.path.join(ROOT, "src", "building", "assets", "planter-pot.glb")
@@ -3185,9 +3211,13 @@ def place_planter_pot(name: str, x: float, z: float, parent, structure: str):
     return root
 
 
-def house_trim(spec: dict, parent, trim, roof_mat):
+def house_trim(spec: dict, parent, trim, roof_mat, shell=None):
+    shell = parent if shell is None else shell
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     cz = (spec["minZ"] + spec["maxZ"]) * 0.5
+    extend = (THICK * 0.5 + SKIRT) if spec["id"] in SEATED else 0.09
+    pad_x = spec["maxX"] - spec["minX"] + extend * 2
+    pad_z = spec["maxZ"] - spec["minZ"] + extend * 2
     sx = spec["maxX"] - spec["minX"] + 0.18
     sz = spec["maxZ"] - spec["minZ"] + 0.18
     stone = material(f"Stone_{spec['id']}", "#8d7b6c", 0.84)
@@ -3200,6 +3230,9 @@ def house_trim(spec: dict, parent, trim, roof_mat):
         pad_sx = spec["maxX"] - spec["minX"] + lip * 2
         pad_sz = spec["maxZ"] - spec["minZ"] + lip * 2
         found_h = found
+    elif spec["id"] in SEATED:
+        # The pad runs past the outer wall face, so the lifted shell sits on its top.
+        pad_sx, pad_sz, found_h = pad_x, pad_z, FOUNDATION_H
     else:
         pad_sx, pad_sz, found_h = sx, sz, 0.18
     box_obj(f"{spec['id']}_foundation", cx, cz, pad_sx, pad_sz, found_h, 0, stone, parent, "trim", hearth_structure=spec["id"])
@@ -3219,16 +3252,18 @@ def house_trim(spec: dict, parent, trim, roof_mat):
         skinned_box(f"{spec['id']}_eave_e", hx1 - board * 0.5, (z0 + z1) * 0.5, board, z1 - z0, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
     else:
         eave = 2.58
-        skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-        skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-        skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-        skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, shell, "roof", hearth_structure=spec["id"])
     if found > 0:
         # The stone stops at the foundation face. The tread is as wide as the doorway.
         # On Ash it is the last course of the flat stone path, up to the door sill.
         foundation_face = spec["minZ"] - lip if side == "s" else spec["maxZ"] + lip
         step_z = foundation_face - 0.35 if side == "s" else foundation_face + 0.35
         box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 2.1, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    elif spec["id"] in SEATED and side == "s":
+        lay_seated_path(spec, parent, stone)
     else:
         # The tread's inner face butts the wall's outer face without entering it,
         # and the tread stops short of the pickets.
@@ -3273,7 +3308,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
             0.07,
             2.5,
             trim,
-            parent,
+            shell,
             "wall",
             hearth_structure=spec["id"],
             hearth_facing=facing,
@@ -3292,7 +3327,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
             2.7 - corner_base,
             corner_base,
             trim,
-            parent,
+            shell,
             "trim",
             hearth_structure=spec["id"],
         )
@@ -3432,12 +3467,15 @@ def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang
     fill(f"{spec['id']}_gable_e", spec["maxX"])
 
 
-def add_eave_drainage(spec: dict, parent):
-    """Gutter under the door-side eave, and a downspout with an elbow on the ground."""
+def add_eave_drainage(spec: dict, parent, lift: float = 0.0):
+    """Gutter under the door-side eave, and a downspout with an elbow on the ground.
+
+    `lift` raises the eave line for a shell set on its pad; the downspout still reaches the ground.
+    """
     metal = material("GutterMetal", "#4a5158", 0.28, 0.84)
     overhang = 0.48
     shape = spec.get("roofShape", "gable")
-    base = 2.48 if shape == "aframe" else 2.64
+    base = (2.48 if shape == "aframe" else 2.64) + lift
     if spec["id"] == "ash-house":
         # Ash's roof edge is lower: its fascia top sits on house_trim's eave line.
         run = ((spec["maxZ"] - spec["minZ"]) + 2 * overhang) * 0.5
@@ -4479,8 +4517,11 @@ def _span_box(name, x0, x1, y0, y1, z0, z1, mat, parent, kind, structure):
     )
 
 
-def build_front_door(spec: dict, parent, trim) -> None:
-    """Frame the rough opening and hinge the leaf so it swings into the room."""
+def build_front_door(spec: dict, parent, trim, lift: float = 0.0) -> None:
+    """Frame the rough opening and hinge the leaf so it swings into the room.
+
+    `lift` is how far the walls are raised onto their pad; the lintel reaches their top.
+    """
     plan = _front_door_plan(spec)
     _assert_front_door(spec, plan)
     sid = spec["id"]
@@ -4542,7 +4583,7 @@ def build_front_door(spec: dict, parent, trim) -> None:
         gap0 + 0.06,
         gap1 - 0.06,
         _FRAME_TOP,
-        2.70,
+        2.70 + lift,
         uz0,
         uz1,
         trim,
@@ -4584,8 +4625,18 @@ def build_city() -> None:
         glass = material(f"Glass_{spec['id']}", "#b7d4e2", 0.08, 0.0, 0.35)
         hedge = material("Hedge", "#5f8448", 0.9)
         plaster_cache[spec["id"]] = plaster
-        floor_h = 0.08
+        seated = spec["id"] in SEATED
+        shell = parent
+        if seated:
+            shell = empty(f"{spec['id']}_seat", parent, (0, 0, SEAT_LIFT), "trim", hearth_structure=spec["id"])
         top = spec["floorTop"]
+        if seated:
+            floor_bottom = FOUNDATION_H - 0.01
+            floor_h = top - floor_bottom
+            floor_z = (top + floor_bottom) * 0.5
+        else:
+            floor_h = 0.08
+            floor_z = top - floor_h * 0.5
         floor_sx = spec["maxX"] - spec["minX"] - 0.28
         floor_sz = spec["maxZ"] - spec["minZ"] - 0.28
 
@@ -4597,7 +4648,7 @@ def build_city() -> None:
                     loop[layer].uv = (loop.vert.co.x * 0.45, loop.vert.co.y * 0.45)
 
         floor = new_mesh(f"{spec['id']}_floor", lay_floor)
-        floor.location = ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), top - floor_h * 0.5)
+        floor.location = ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), floor_z)
         assign(floor, floor_mat)
         mark(floor, "floor", hearth_structure=spec["id"])
         floor.parent = parent
@@ -4606,10 +4657,11 @@ def build_city() -> None:
         for index, wall in enumerate(house_walls(spec)):
             mat = hedge if wall["surface"] == "hedge" else plaster
             kind = "hedge" if wall["surface"] == "hedge" else "wall"
+            hold = parent if wall["surface"] == "hedge" else shell
             if wall["surface"] == "hedge":
-                picket_span(wall, parent, hedge, index)
+                picket_span(wall, hold, hedge, index)
             elif wall["window"] and wall["surface"] == "plaster":
-                windowed_wall(wall, mat, glass, trim, parent, index, inside if wall["exterior"] else None, wall_base)
+                windowed_wall(wall, mat, glass, trim, hold, index, inside if wall["exterior"] else None, wall_base)
             else:
                 wall_mat = inside if wall["surface"] == "plaster" and not wall["exterior"] else mat
                 skinned_box(
@@ -4621,14 +4673,14 @@ def build_city() -> None:
                     wall["h"] - wall_base,
                     wall_base,
                     wall_mat,
-                    parent,
+                    hold,
                     kind,
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
                     hearth_exterior=1 if wall["exterior"] else 0,
                 )
                 if wall["exterior"] and wall["surface"] == "plaster":
-                    interior_skin(wall, inside, parent, index, wall_base)
+                    interior_skin(wall, inside, hold, index, wall_base)
             if wall["surface"] == "plaster" and wall["exterior"]:
                 # Ash's cap stays inside the siding and under the roof plane.
                 if spec["id"] == "ash-house":
@@ -4646,7 +4698,7 @@ def build_city() -> None:
                     cap_h,
                     cap_base,
                     trim,
-                    parent,
+                    hold,
                     "wall",
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
@@ -4666,15 +4718,15 @@ def build_city() -> None:
                 0.06,
                 2.5,
                 ceil,
-                parent,
+                shell,
                 "ceiling",
                 hearth_structure=spec["id"],
             )
-            build_roof(spec, parent, roof_mat, plaster)
+            build_roof(spec, shell, roof_mat, plaster)
             if spec["id"] == "ash-house":
                 wood_gable(spec, parent, material("AshGable", "#a56b3e", 0.66))
-            house_trim(spec, parent, trim, roof_mat)
-            add_eave_drainage(spec, parent)
+            house_trim(spec, parent, trim, roof_mat, shell)
+            add_eave_drainage(spec, parent, SEAT_LIFT if seated else 0.0)
             if spec["id"] == "ash-house":
                 # Ash's leaf and frame come from front-door.glb in the view, which hides
                 # this hinge's children and lifts the jamb and head fills below.
@@ -4753,7 +4805,9 @@ def build_city() -> None:
                         hearth_exterior=1,
                     )
             else:
-                build_front_door(spec, parent, trim)
+                # The frame and sill rest on the finished floor, which is not lifted;
+                # the lintel grows to meet the lifted wall top.
+                build_front_door(spec, parent, trim, SEAT_LIFT if seated else 0.0)
             if spec["id"] in ("ash-house", "cedar-house"):
                 box_obj(
                     f"{spec['id']}_chimney",
@@ -4764,7 +4818,7 @@ def build_city() -> None:
                     0.9,
                     3.3,
                     material(f"Chimney_{spec['id']}", "#6e5348", 0.8),
-                    parent,
+                    shell,
                     "roof",
                     hearth_structure=spec["id"],
                 )
@@ -4790,7 +4844,7 @@ def build_city() -> None:
                 ash_yard(parent)
             empty(
                 f"{spec['id']}_light",
-                parent,
+                shell,
                 ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), 2.4),
                 "light_socket",
                 hearth_structure=spec["id"],
