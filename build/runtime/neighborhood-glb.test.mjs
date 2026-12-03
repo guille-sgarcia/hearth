@@ -21,6 +21,13 @@ test('the desktop package uses the Cinder Lane Blender exports', () => {
   assert.ok(chunks.includes('cinder-street'))
   assert.ok(chunks.includes('ash-house'))
   assert.ok(chunks.includes('cinder-green'))
+  const bath = city.nodes.find((node) => node.name === 'AshYard.bird-bath')
+  assert.ok(bath, 'the Ash House yard is missing its bird bath')
+  assert.equal(bath.translation[1], 0, 'the bird bath base sits on the ground')
+  const kit = assertBlenderExport(readFileSync(new URL('src/building/assets/bird-bath.glb', repo)), 'bird-bath.glb')
+  const kitNames = new Set(kit.nodes.map((node) => node.name))
+  assert.ok(kitNames.has('bird-bath.pedestal'))
+  assert.ok(kitNames.has('bird-bath.basin'))
   for (const file of models) {
     const doc = assertBlenderExport(readFileSync(new URL(file, repo)), file)
     assert.match(doc.asset.generator, /Blender/)
