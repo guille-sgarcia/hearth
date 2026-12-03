@@ -27,6 +27,17 @@ MINX, MAXX = -46.0, 126.0
 MINZ, MAXZ = -32.0, 36.0
 THICK = 0.22
 STATUS = "stylized"
+# Birch and Cedar: the pad meets the lawn, and the shell sits on the pad.
+SEATED = frozenset({"birch-house", "cedar-house"})
+FOUNDATION_H = 0.18
+SEAT_LIFT = FOUNDATION_H - 0.01
+SKIRT = 0.12
+SIDEWALK_NORTH = 2.15
+
+# The verge is the lawn north of the walk slab (back edge z -1.0) and past the
+# shared lane (z 0.7), where the lamp posts stand upright with the footing
+# sunk in the ground, clear of the front-yard shrubs (z 1.77 and up).
+LAMP_Z = 1.35
 
 
 def hex_color(value: str) -> tuple[float, float, float, float]:
@@ -505,17 +516,22 @@ def save_blend(path: str) -> None:
 
 def export_glb(path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        export_apply=True,
-        export_extras=True,
-        export_yup=True,
-        export_materials="EXPORT",
-        export_image_format="AUTO",
-        export_vertex_color="ACTIVE",
-        use_selection=False,
-    )
+    props = {
+        "filepath": path,
+        "export_format": "GLB",
+        "export_apply": True,
+        "export_extras": True,
+        "export_yup": True,
+        "export_materials": "EXPORT",
+        "export_image_format": "AUTO",
+        "export_vertex_color": "ACTIVE",
+        "use_selection": False,
+    }
+    known = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+    if "export_vertex_color" not in known and "export_colors" in known:
+        # Older exporters name the vertex-color switch differently.
+        props["export_colors"] = True
+    bpy.ops.export_scene.gltf(**{key: value for key, value in props.items() if key in known})
 
 
 def enable_gltf() -> None:
@@ -2415,6 +2431,8 @@ STRUCTURES = [
         "floor": "#b8885c",
         "doorX": 10,
         "floorTop": 0.34,
+        # One course above the lawn. Siding starts on this face; the wall top stays put.
+        "foundation": 0.15,
     },
     {
         "id": "birch-house",
@@ -2574,24 +2592,27 @@ TREES = [
     (34.2, 9.2, 1.25),
     (29.5, 18.4, 1.05),
     (37.2, 16.2, 0.9),
-    (6.4, -10.15, 1.05),
-    (14.2, -10.2, 0.9),
-    (-16.4, -10.2, 1.1),
-    (-8.2, -10.15, 0.95),
-    (-32.2, -10.2, 1.05),
-    (22.4, -10.15, 1.0),
-    (30.6, -10.2, 1.15),
-    (-40.0, 1.2, 1.2),
-    (44.0, 0.4, 1.1),
-    (56.0, -10.15, 1.05),
-    (72.0, -10.15, 0.95),
-    (88.0, -10.2, 1.1),
-    (104.0, -10.15, 1.0),
+    # Lawn strip just behind the north walk slab (its back edge is z -1.0, see
+    # NORTH_LIP and WALK_REACH), a couple of metres clear of the LAMPS posts.
+    (8.6, -0.1, 1.05),
+    (14.2, -0.4, 0.9),
+    (-16.4, 0.05, 1.1),
+    (-10.6, -0.3, 0.95),
+    (-32.2, 0.0, 1.05),
+    (22.4, -0.2, 1.0),
+    (30.6, -0.4, 1.15),
+    (-40.0, -0.05, 1.2),
+    (44.0, 0.1, 1.1),
+    (56.0, -0.25, 1.05),
+    (72.0, 0.05, 0.95),
+    (88.0, -0.45, 1.1),
+    (106.4, -0.15, 1.0),
     (84.2, 9.35, 0.85),
     (89.2, 9.45, 0.95),
 ]
 
-LAMPS = [(-26, -4.6), (-8, -4.6), (6, -4.6), (20, -4.6), (34, -4.6), (48, -4.6), (62, -4.6), (76, -4.6), (90, -4.6), (104, -4.6), (118, -4.6)]
+# On the verge, clear of the paving. The poles used to stand in the roadway.
+LAMPS = [(x, LAMP_Z) for x in (-26, -8, 6, 20, 34, 48, 62, 76, 90, 104, 118)]
 
 
 def along_x(structure, z, x0, x1, gap, facing, exterior, surface, window, h=2.7):
@@ -2640,6 +2661,19 @@ def along_z(structure, x, z0, z1, gap, facing, exterior, surface, window, h=2.7)
     return walls
 
 
+# Clear grass between the outside face of the siding and a fence.
+# The porch eave is not that face. The pickets are 5 cm thick.
+# Applied to Ash House. Other houses keep the original line.
+FENCE_CLEARANCE = 0.7
+FENCE_HALF = 0.025
+
+
+def fence_offset(spec: dict) -> float:
+    if spec["id"] != "ash-house":
+        return 0.7
+    return THICK * 0.5 + FENCE_CLEARANCE + FENCE_HALF
+
+
 def house_walls(spec: dict) -> list[dict]:
     side = spec.get("doorSide", "s")
     door = None if spec["doorX"] is None else (spec["doorX"] - 1.05, spec["doorX"] + 1.05)
@@ -2653,19 +2687,21 @@ def house_walls(spec: dict) -> list[dict]:
     walls += along_x(spec["id"], spec["maxZ"], spec["minX"], spec["maxX"], door if side == "n" else None, "n", True, "plaster", True)
     walls += along_z(spec["id"], spec["minX"], spec["minZ"], spec["maxZ"], None, "w", True, "plaster", True)
     walls += along_z(spec["id"], spec["maxX"], spec["minZ"], spec["maxZ"], None, "e", True, "plaster", True)
-    hedge_z = spec["minZ"] - 0.7 if side == "s" else spec["maxZ"] + 0.7
-    walls += along_x(
-        spec["id"],
-        hedge_z,
-        spec["minX"],
-        spec["maxX"],
-        (spec["doorX"] - 1.25, spec["doorX"] + 1.25),
-        side,
-        True,
-        "hedge",
-        False,
-        0.82,
-    )
+    # Birch and Cedar get an open lawn instead of Ash's picket fence.
+    if spec["id"] not in SIMPLE_YARDS:
+        hedge_z = spec["minZ"] - fence_offset(spec) if side == "s" else spec["maxZ"] + fence_offset(spec)
+        walls += along_x(
+            spec["id"],
+            hedge_z,
+            spec["minX"],
+            spec["maxX"],
+            (spec["doorX"] - 1.25, spec["doorX"] + 1.25),
+            side,
+            True,
+            "hedge",
+            False,
+            0.82,
+        )
     if spec["id"] == "ash-house":
         walls += along_x(spec["id"], 8.15, spec["minX"], spec["maxX"], (9.0, 11.0), "n", False, "plaster", False)
         walls += along_z(spec["id"], 9.05, spec["minZ"], 8.15, (4.85, 6.85), "e", False, "plaster", False)
@@ -2679,7 +2715,148 @@ def _cube(bm, x, z, sx, sz, h, base):
     put_box(bm, max(sx, 0.02), max(sz, 0.02), max(h, 0.02), (x, -z, base + h * 0.5))
 
 
-def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None):
+def _lap_board(bm, wall: dict, along: bool, a: float, b: float, y0: float, y1: float, ox: float, oz: float, thick: float, tone: float) -> None:
+    """One clapboard: flat on the room side, lip proud at the bottom, tucked under the course above."""
+    lip = 0.02
+    tuck = 0.012
+    outer = thick * 0.5
+
+    def at(local: float, y: float, signed: float):
+        x, z = (wall["x"] + local, wall["z"]) if along else (wall["x"], wall["z"] + local)
+        return bm.verts.new((x + ox * signed, -(z + oz * signed), y))
+
+    inner = -outer
+    verts = [
+        at(a, y0, inner),
+        at(b, y0, inner),
+        at(b, y1, inner),
+        at(a, y1, inner),
+        at(a, y0, outer + lip),
+        at(b, y0, outer + lip),
+        at(b, y1, outer - tuck),
+        at(a, y1, outer - tuck),
+    ]
+    faces = (
+        (0, 3, 2, 1),
+        (4, 5, 6, 7),
+        (0, 4, 7, 3),
+        (1, 2, 6, 5),
+        (0, 1, 5, 4),
+        (3, 7, 6, 2),
+    )
+    color = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+    shadow = 0.62
+    for quad in faces:
+        face = bm.faces.new(tuple(verts[i] for i in quad))
+        for loop in face.loops:
+            shade = tone * (shadow if loop.vert in (verts[4], verts[5]) else 1.0)
+            loop[color] = (0.91 * shade, 0.8 * shade, 0.66 * shade, 1.0)
+
+
+def _fill_laps(bm, wall: dict, along: bool, length: float, centers: list[float], sill: float, win_h: float, win_w: float, ox: float, oz: float, thick: float, base: float = 0.0) -> None:
+    course = 0.15
+    overlap = 0.038
+    joint = 1.5
+    row = 0
+    y = base
+    while y < wall["h"] - 0.02:
+        y0 = y
+        y1 = min(wall["h"], y + course + overlap)
+        spans = [(-length * 0.5, length * 0.5)]
+        if y1 > sill and y0 < sill + win_h:
+            for center in centers:
+                nxt = []
+                cut_a, cut_b = center - win_w * 0.5, center + win_w * 0.5
+                for a, b in spans:
+                    if b <= cut_a or a >= cut_b:
+                        nxt.append((a, b))
+                    else:
+                        if a < cut_a - 0.02:
+                            nxt.append((a, cut_a))
+                        if b > cut_b + 0.02:
+                            nxt.append((cut_b, b))
+                spans = nxt
+        origin = -length * 0.5 + (joint * 0.5 if row % 2 else 0.0)
+        for a, b in spans:
+            cursor = a
+            while cursor < b - 0.05:
+                step = math.floor((cursor - origin) / joint + 1e-6) + 1
+                end = min(b, origin + step * joint - 0.01)
+                if end - cursor > 0.08:
+                    tone = 0.9 + 0.12 * (((row * 5 + int((cursor + 8) * 3)) % 5) / 4)
+                    _lap_board(bm, wall, along, cursor, end, y0, y1, ox, oz, thick, tone)
+                cursor = end + 0.01
+        row += 1
+        y += course
+
+
+def wood_gable(spec: dict, parent, mat) -> None:
+    """Vertical boards across each gable end, in front of the roof triangle."""
+    if spec.get("roofShape", "gable") != "gable" or spec["id"] != "ash-house":
+        return
+    overhang = 0.48
+    base = 2.64
+    rise = float(spec.get("rise", 1.3))
+    hx0, hx1 = spec["minX"] - overhang, spec["maxX"] + overhang
+    z0, z1 = spec["minZ"] - overhang, spec["maxZ"] + overhang
+    mid = (z0 + z1) * 0.5
+    half = (z1 - z0) * 0.5
+    board_w = 0.18
+    gap = 0.012
+    thick = 0.045
+    proud = 0.05
+
+    def height_at(z: float) -> float:
+        return base + rise * (1.0 - abs(z - mid) / half)
+
+    def end(bm, x_plane: float, outward: float):
+        color = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+        z = z0
+        index = 0
+        while z < z1 - 0.04:
+            a = z
+            b = min(z1, z + board_w)
+            # Split at the ridge so each board's top is a straight cut.
+            slices = [(a, b)]
+            if a < mid < b:
+                slices = [(a, mid), (mid, b)]
+            for s0, s1 in slices:
+                if s1 - s0 < 0.04:
+                    continue
+                h0, h1 = height_at(s0), height_at(s1)
+                x_in = x_plane - outward * 0.004
+                x_out = x_plane + outward * (thick + proud)
+                foot = base - 0.16
+                verts = [
+                    bm.verts.new((x_in, -s0, foot)),
+                    bm.verts.new((x_in, -s1, foot)),
+                    bm.verts.new((x_in, -s1, h1)),
+                    bm.verts.new((x_in, -s0, h0)),
+                    bm.verts.new((x_out, -s0, foot)),
+                    bm.verts.new((x_out, -s1, foot)),
+                    bm.verts.new((x_out, -s1, h1)),
+                    bm.verts.new((x_out, -s0, h0)),
+                ]
+                tone = 0.86 + 0.16 * ((index * 3) % 5) / 4
+                for quad in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 4, 7, 3), (1, 2, 6, 5), (0, 1, 5, 4), (3, 7, 6, 2)):
+                    face = bm.faces.new(tuple(verts[i] for i in quad))
+                    for loop in face.loops:
+                        shade = tone * (0.7 if loop.vert in (verts[4], verts[5]) else 1.0)
+                        loop[color] = (0.72 * shade, 0.48 * shade, 0.3 * shade, 1.0)
+                index += 1
+            z = b + gap
+
+    for label, plane, outward in (("w", hx0, -1.0), ("e", hx1, 1.0)):
+        obj = new_mesh(f"{spec['id']}_gable_{label}", lambda bm, plane=plane, outward=outward: end(bm, plane, outward))
+        for poly in obj.data.polygons:
+            poly.use_smooth = False
+        assign(obj, mat)
+        mark(obj, "wall", hearth_structure=spec["id"], hearth_facing=label, hearth_exterior=1)
+        obj.parent = parent
+        link(obj)
+
+
+def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None, base: float = 0.0):
     name = f"{wall['structure']}_wall_{wall['facing']}_{index}"
     along = wall["sx"] >= wall["sz"]
     length = wall["sx"] if along else wall["sz"]
@@ -2702,7 +2879,11 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
         return wall["x"], wall["z"] + local
 
     def plaster(bm):
-        _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], sill, 0)
+        if wall["structure"] == "ash-house" and wall["exterior"]:
+            # Courses start on the foundation.
+            _fill_laps(bm, wall, along, length, centers, sill, win_h, win_w, ox, oz, thick, base)
+            return
+        _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], max(sill - base, 0.02), base)
         _cube(bm, wall["x"], wall["z"], wall["sx"], wall["sz"], top_h, sill + win_h)
         cursor = -length * 0.5
         solids = []
@@ -2725,29 +2906,70 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
             tile_uv(bm, float(mat["hearth_u"]), float(mat["hearth_v"]))
 
     def trim_mesh(bm):
-        frame = 0.07
-        proud = 0.035
+        """Line the cut so the sash sits in the wall: jamb, casing, and a sill."""
+        jamb = 0.08
+        casing = 0.09
+        face = thick * 0.5
+        reveal = thick + 0.012
+        board = 0.045
         for center in centers:
             x, z = world(center)
-            px, pz = x + ox * proud, z + oz * proud
+            # Jambs fill the opening through the wall, up to the glass.
+            for edge in (-1, 1):
+                ex, ez = world(center + edge * (win_w * 0.5 - jamb * 0.5))
+                if along:
+                    _cube(bm, ex, ez, jamb, reveal, win_h, sill)
+                else:
+                    _cube(bm, ex, ez, reveal, jamb, win_h, sill)
+            head_y = sill + win_h - jamb
             if along:
-                _cube(bm, px, pz, win_w + 0.16, thick + 0.06, frame, sill + win_h - frame * 0.15)
-                _cube(bm, px, pz, win_w + 0.16, thick + 0.06, frame, sill - 0.015)
-                for edge in (-win_w * 0.5, win_w * 0.5):
-                    ex, ez = world(center + edge)
-                    _cube(bm, ex + ox * proud, ez + oz * proud, frame, thick + 0.06, win_h, sill)
-                _cube(bm, px, pz, 0.04, thick + 0.05, win_h * 0.82, sill + 0.08)
-                _cube(bm, px, pz, win_w * 0.78, thick + 0.05, 0.04, sill + win_h * 0.45)
-                _cube(bm, x + ox * 0.09, z + oz * 0.09, win_w + 0.2, 0.12, 0.05, sill - 0.01)
+                _cube(bm, x, z, win_w, reveal, jamb, head_y)
+                _cube(bm, x, z, win_w, reveal, jamb, sill)
             else:
-                _cube(bm, px, pz, thick + 0.06, win_w + 0.16, frame, sill + win_h - frame * 0.15)
-                _cube(bm, px, pz, thick + 0.06, win_w + 0.16, frame, sill - 0.015)
-                for edge in (-win_w * 0.5, win_w * 0.5):
-                    ex, ez = world(center + edge)
-                    _cube(bm, ex + ox * proud, ez + oz * proud, thick + 0.06, frame, win_h, sill)
-                _cube(bm, px, pz, thick + 0.05, 0.04, win_h * 0.82, sill + 0.08)
-                _cube(bm, px, pz, thick + 0.05, win_w * 0.78, 0.04, sill + win_h * 0.45)
-                _cube(bm, x + ox * 0.09, z + oz * 0.09, 0.12, win_w + 0.2, 0.05, sill - 0.01)
+                _cube(bm, x, z, reveal, win_w, jamb, head_y)
+                _cube(bm, x, z, reveal, win_w, jamb, sill)
+            # Casing on the siding, proud of the boards.
+            fx, fz = x + ox * (face + board * 0.55), z + oz * (face + board * 0.55)
+            if along:
+                _cube(bm, fx, fz, win_w + casing * 2, board, casing, sill + win_h)
+                _cube(bm, fx, fz, win_w + casing * 2, board, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex + ox * (face + board * 0.55), ez + oz * (face + board * 0.55), casing, board, win_h, sill)
+                _cube(bm, fx, fz, 0.045, board + 0.01, win_h - jamb * 2, sill + jamb)
+                _cube(bm, fx, fz, win_w - jamb * 2, board + 0.01, 0.04, sill + win_h * 0.48)
+            else:
+                _cube(bm, fx, fz, board, win_w + casing * 2, casing, sill + win_h)
+                _cube(bm, fx, fz, board, win_w + casing * 2, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex + ox * (face + board * 0.55), ez + oz * (face + board * 0.55), board, casing, win_h, sill)
+                _cube(bm, fx, fz, board + 0.01, 0.045, win_h - jamb * 2, sill + jamb)
+                _cube(bm, fx, fz, board + 0.01, win_w - jamb * 2, 0.04, sill + win_h * 0.48)
+            # Sill and apron, standing out from the siding.
+            sx, sz = x + ox * (face + 0.07), z + oz * (face + 0.07)
+            if along:
+                _cube(bm, sx, sz, win_w + casing * 2 + 0.1, 0.16, 0.055, sill - 0.02)
+                _cube(bm, x + ox * (face + board * 0.4), z + oz * (face + board * 0.4), win_w + casing * 2, board, 0.07, sill - casing - 0.05)
+            else:
+                _cube(bm, sx, sz, 0.16, win_w + casing * 2 + 0.1, 0.055, sill - 0.02)
+                _cube(bm, x + ox * (face + board * 0.4), z + oz * (face + board * 0.4), board, win_w + casing * 2, 0.07, sill - casing - 0.05)
+            # Matching casing on the room side, so the opening is not a raw cut.
+            ix, iz = x - ox * (face + board * 0.55), z - oz * (face + board * 0.55)
+            if along:
+                _cube(bm, ix, iz, win_w + casing * 2, board, casing, sill + win_h)
+                _cube(bm, ix, iz, win_w + casing * 2, board, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex - ox * (face + board * 0.55), ez - oz * (face + board * 0.55), casing, board, win_h, sill)
+                _cube(bm, x - ox * (face + 0.05), z - oz * (face + 0.05), win_w + casing * 2 + 0.06, 0.12, 0.045, sill - 0.015)
+            else:
+                _cube(bm, ix, iz, board, win_w + casing * 2, casing, sill + win_h)
+                _cube(bm, ix, iz, board, win_w + casing * 2, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex - ox * (face + board * 0.55), ez - oz * (face + board * 0.55), board, casing, win_h, sill)
+                _cube(bm, x - ox * (face + 0.05), z - oz * (face + 0.05), 0.12, win_w + casing * 2 + 0.06, 0.045, sill - 0.015)
 
     def glass_mesh(bm):
         for center in centers:
@@ -2770,7 +2992,13 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
         obj.parent = parent
         return link(obj)
 
-    first = emit("solid", plaster, mat)
+    skin = mat
+    if wall["structure"] == "ash-house" and wall["exterior"]:
+        skin = material("AshLap", "#e7d2b8", 0.74)
+    first = emit("solid", plaster, skin)
+    if wall["structure"] == "ash-house" and wall["exterior"]:
+        for poly in first.data.polygons:
+            poly.use_smooth = False
     emit("trim", trim_mesh, trim)
     emit("glass", glass_mesh, glass)
     if inside is not None:
@@ -2782,7 +3010,7 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
         ix, iz = wall["x"] - ox * inset, wall["z"] - oz * inset
 
         def lining(bm):
-            _cube(bm, ix, iz, sx0, sz0, sill, 0)
+            _cube(bm, ix, iz, sx0, sz0, max(sill - base, 0.02), base)
             above = max(0.06, cap - (sill + win_h))
             _cube(bm, ix, iz, sx0, sz0, above, sill + win_h)
             cursor = -length * 0.5
@@ -2809,7 +3037,7 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
     return first
 
 
-def interior_skin(wall: dict, inside, parent, index: int):
+def interior_skin(wall: dict, inside, parent, index: int, base: float = 0.0):
     """Plaster on the room side of an exterior wall, so the siding stays outside."""
     along = wall["sx"] >= wall["sz"]
     thick = wall["sz"] if along else wall["sx"]
@@ -2822,8 +3050,8 @@ def interior_skin(wall: dict, inside, parent, index: int):
         wall["z"] - oz * inset,
         wall["sx"] if along else 0.045,
         0.045 if along else wall["sz"],
-        2.48,
-        0,
+        max(2.48 - base, 0.02),
+        base,
         inside,
         parent,
         "wall",
@@ -2833,26 +3061,55 @@ def interior_skin(wall: dict, inside, parent, index: int):
     )
 
 
+def fence_posts(length: float, post: float = 0.08, step: float = 1.35) -> list[float]:
+    """Post centers along a span, each post kept inside the span.
+
+    The ends are the jambs of a gate opening. A leaf in that opening sits
+    between those faces and does not reach the pickets.
+    """
+    if length <= post + 0.02:
+        return [length * 0.5]
+    centers = [post * 0.5]
+    cursor = post * 0.5 + step
+    limit = length - post * 0.5
+    while cursor < limit - 0.25:
+        centers.append(cursor)
+        cursor += step
+    if limit - centers[-1] > post * 0.9:
+        centers.append(limit)
+    if len(centers) >= 3 and centers[-1] - centers[-2] < post + 0.05:
+        centers.pop(-2)
+    return centers
+
+
 def picket_span(wall: dict, parent, mat, index: int):
+    """Picket run. Posts and pickets start at the ground. Rails end in the posts."""
     along = wall["sx"] >= wall["sz"]
     length = wall["sx"] if along else wall["sz"]
+    post_w, post_d, post_h = 0.08, 0.08, 0.9
+    picket_w, picket_d, picket_h = 0.034, 0.05, 0.78
 
     def build(bm):
-        count = max(4, int(length / 0.24))
-        for i in range(count):
-            t = (i + 0.5) / count - 0.5
-            post = bmesh.ops.create_cube(bm, size=1.0)
-            bmesh.ops.scale(bm, vec=(0.05, 0.05, 0.78), verts=post["verts"])
-            shift = t * length
-            bmesh.ops.translate(bm, vec=((shift, 0, 0.39) if along else (0, shift, 0.39)), verts=post["verts"])
-        for height in (0.32, 0.62):
-            rail = bmesh.ops.create_cube(bm, size=1.0)
+        def put(size_along, size_across, size_up, center_along, center_up):
             if along:
-                bmesh.ops.scale(bm, vec=(length, 0.03, 0.04), verts=rail["verts"])
-                bmesh.ops.translate(bm, vec=(0, 0, height), verts=rail["verts"])
+                put_box(bm, size_along, size_across, size_up, (center_along, 0, center_up))
             else:
-                bmesh.ops.scale(bm, vec=(0.03, length, 0.04), verts=rail["verts"])
-                bmesh.ops.translate(bm, vec=(0, 0, height), verts=rail["verts"])
+                put_box(bm, size_across, size_along, size_up, (0, center_along, center_up))
+
+        centers = [c - length * 0.5 for c in fence_posts(length, post_w)]
+        for center in centers:
+            put(post_w, post_d, post_h, center, post_h * 0.5)
+        if len(centers) >= 2:
+            span = centers[-1] - centers[0]
+            for height in (0.32, 0.62):
+                put(span, 0.03, 0.04, (centers[0] + centers[-1]) * 0.5, height)
+        for i in range(len(centers) - 1):
+            lo = centers[i] + post_w * 0.5 + 0.015
+            hi = centers[i + 1] - post_w * 0.5 - 0.015
+            cursor = lo
+            while cursor + picket_w <= hi + 1e-6:
+                put(picket_w, picket_d, picket_h, cursor + picket_w * 0.5, picket_h * 0.5)
+                cursor += 0.11
 
     obj = new_mesh(f"{wall['structure']}_fence_{wall['facing']}_{index}", build)
     obj.location = (wall["x"], -wall["z"], 0)
@@ -2961,27 +3218,139 @@ def hang_curtains(name: str, x: float, z: float, axis: str, ix: float, iz: float
     part(name + "_rod", parent, (ox, -oz, 0), (1, 1, 1), rod_mat, rod_mesh)
 
 
-def house_trim(spec: dict, parent, trim, roof_mat):
+def front_steps(spec: dict, parent, stone, side: str) -> None:
+    """Two treads. The lower riser starts on the ground. The upper tread ends on the finished floor.
+
+    Matches frontFlights in src/sim/steps.ts, which the walker stands on.
+    """
+    floor_top = float(spec["floorTop"])
+    foundation = 0.18
+    lip = 0.09
+    inset = 0.14
+    width = 2.05
+    run = 0.32
+    nosing = 0.02
+    lap = 0.55
+    door = spec["doorX"]
+    if side == "s":
+        outer = spec["minZ"] - lip
+        edge = spec["minZ"] + inset + lap
+        low_z = outer - run / 2
+        high_z = (edge + (outer - nosing)) / 2
+        high_d = edge - (outer - nosing)
+    else:
+        outer = spec["maxZ"] + lip
+        edge = spec["maxZ"] - inset - lap
+        low_z = outer + run / 2
+        high_z = (edge + (outer + nosing)) / 2
+        high_d = (outer + nosing) - edge
+    box_obj(f"{spec['id']}_step_ground", door, low_z, width, run, foundation, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    box_obj(
+        f"{spec['id']}_step_floor",
+        door,
+        high_z,
+        width,
+        high_d,
+        floor_top - foundation,
+        foundation,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+
+
+def lay_seated_path(spec: dict, parent, stone) -> None:
+    """Yard path from the sidewalk onto the foundation, with no lawn between them."""
+    front = spec["minZ"] - (THICK * 0.5 + SKIRT)
+    z0 = SIDEWALK_NORTH - 0.12
+    z1 = front
+    box_obj(
+        f"{spec['id']}_step",
+        spec["doorX"],
+        (z0 + z1) * 0.5,
+        1.5,
+        z1 - z0,
+        0.04,
+        0,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+
+
+def place_planter_pot(name: str, x: float, z: float, parent, structure: str):
+    """A copy of src/building/assets/planter-pot.glb, base on the ground."""
+    path = os.path.join(ROOT, "src", "building", "assets", "planter-pot.glb")
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    brought = [obj for obj in bpy.data.objects if obj not in before]
+    roots = [obj for obj in brought if obj.parent is None or obj.parent not in brought]
+    root = roots[0]
+    root.name = name
+    root.location = (x, -z, 0)
+    root.parent = parent
+    for obj in brought:
+        mark(obj, "trim", hearth_structure=structure)
+    return root
+
+
+def house_trim(spec: dict, parent, trim, roof_mat, shell=None):
+    shell = parent if shell is None else shell
     cx = (spec["minX"] + spec["maxX"]) * 0.5
     cz = (spec["minZ"] + spec["maxZ"]) * 0.5
+    extend = (THICK * 0.5 + SKIRT) if spec["id"] in SEATED else 0.09
+    pad_x = spec["maxX"] - spec["minX"] + extend * 2
+    pad_z = spec["maxZ"] - spec["minZ"] + extend * 2
     sx = spec["maxX"] - spec["minX"] + 0.18
     sz = spec["maxZ"] - spec["minZ"] + 0.18
     stone = material(f"Stone_{spec['id']}", "#8d7b6c", 0.84)
-    box_obj(f"{spec['id']}_foundation", cx, cz, sx, sz, 0.18, 0, stone, parent, "trim", hearth_structure=spec["id"])
-    eave = 2.58
-    skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    # A raised house sits on a pad that starts at the ground and sticks past the outer wall face (0.11).
+    # The lip is kept narrow: on Ash the strip between the wall and the front fence (z 2.3)
+    # holds the yard bench, the grill, the planter and the flower beds.
+    found = float(spec.get("foundation") or 0.0)
+    lip = 0.11 + 0.04 if found > 0 else 0.09
+    if found > 0:
+        pad_sx = spec["maxX"] - spec["minX"] + lip * 2
+        pad_sz = spec["maxZ"] - spec["minZ"] + lip * 2
+        found_h = found
+    elif spec["id"] in SEATED:
+        # The pad runs past the outer wall face, so the lifted shell sits on its top.
+        pad_sx, pad_sz, found_h = pad_x, pad_z, FOUNDATION_H
+    else:
+        pad_sx, pad_sz, found_h = sx, sz, 0.18
+    box_obj(f"{spec['id']}_foundation", cx, cz, pad_sx, pad_sz, found_h, 0, stone, parent, "trim", hearth_structure=spec["id"])
     side = spec.get("doorSide", "s")
-    step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
-    box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
-    bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
-    soil = material("Soil", "#6b4a32", 0.9)
-    bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
-    for sign, dx in (("l", -2.2), ("r", 2.2)):
-        box_obj(f"{spec['id']}_bed_{sign}", spec["doorX"] + dx, bed_z, 1.1, 0.45, 0.16, 0.02, soil, parent, "trim", hearth_structure=spec["id"])
-        box_obj(f"{spec['id']}_bloom_{sign}", spec["doorX"] + dx, bed_z, 0.9, 0.28, 0.22, 0.16, bloom, parent, "trim", hearth_structure=spec["id"])
+    if spec["id"] == "ash-house":
+        # Fascia sits on the roof edge, outside the siding, top flush with the eave.
+        overhang = 0.48
+        rise = float(spec["rise"])
+        run = ((spec["maxZ"] - spec["minZ"]) + 2 * overhang) * 0.5
+        eave = 2.7 - rise * ((overhang - THICK * 0.5) / run)
+        board = 0.14
+        hx0, hx1 = spec["minX"] - overhang, spec["maxX"] + overhang
+        z0, z1 = spec["minZ"] - overhang, spec["maxZ"] + overhang
+        skinned_box(f"{spec['id']}_eave_s", (hx0 + hx1) * 0.5, z0 + board * 0.5, hx1 - hx0, board, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_n", (hx0 + hx1) * 0.5, z1 - board * 0.5, hx1 - hx0, board, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_w", hx0 + board * 0.5, (z0 + z1) * 0.5, board, z1 - z0, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_e", hx1 - board * 0.5, (z0 + z1) * 0.5, board, z1 - z0, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    # Other houses: build_roof hangs the fascia from the slope just outside the coping.
+    if found > 0:
+        # The stone stops at the foundation face. The tread is as wide as the doorway.
+        # On Ash it is the last course of the flat stone path, up to the door sill.
+        foundation_face = spec["minZ"] - lip if side == "s" else spec["maxZ"] + lip
+        step_z = foundation_face - 0.35 if side == "s" else foundation_face + 0.35
+        box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 2.1, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    elif spec["id"] in SEATED and side == "s":
+        lay_seated_path(spec, parent, stone)
+    else:
+        # Two treads from the ground up to the finished floor (see frontFlights in src/sim/steps.ts).
+        front_steps(spec, parent, stone, side)
+    if spec["id"] not in SIMPLE_YARDS:
+        bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
+        for sign, dx in (("l", -2.2), ("r", 2.2)):
+            place_planter_pot(f"{spec['id']}_planter_{sign}", spec["doorX"] + dx, bed_z, parent, spec["id"])
     rug_z = spec["minZ"] + 0.9 if side == "s" else spec["maxZ"] - 0.9
     lay_rug(
         f"{spec['id']}_rug",
@@ -3015,7 +3384,7 @@ def house_trim(spec: dict, parent, trim, roof_mat):
             0.07,
             2.5,
             trim,
-            parent,
+            shell,
             "wall",
             hearth_structure=spec["id"],
             hearth_facing=facing,
@@ -3024,60 +3393,505 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     for i, (x, z) in enumerate(
         ((spec["minX"], spec["minZ"]), (spec["minX"], spec["maxZ"]), (spec["maxX"], spec["minZ"]), (spec["maxX"], spec["maxZ"]))
     ):
-        box_obj(f"{spec['id']}_corner_{i}", x, z, 0.14, 0.14, 2.7, 0, trim, parent, "trim", hearth_structure=spec["id"])
+        corner_base = float(spec.get("foundation") or 0.0)
+        box_obj(
+            f"{spec['id']}_corner_{i}",
+            x,
+            z,
+            0.14,
+            0.14,
+            2.7 - corner_base,
+            corner_base,
+            trim,
+            shell,
+            "trim",
+            hearth_structure=spec["id"],
+        )
     add_baseboards(spec, parent)
 
 
-def street_edges(parent):
-    concrete = material("Curb", "#cfc6ba", 0.78)
-    spans = (("main", 1.0, 86.0), ("works", 82.0, 76.0))
-    for name, z in (("south", -9.55), ("north", -3.02)):
-        for tag, x, width in spans:
-            box_obj(
-                f"curb_{name}_{tag}",
-                x,
-                z,
-                width,
-                0.16,
-                0.14,
-                0,
-                concrete,
-                parent,
-                "trim",
-                hearth_structure="cinder-street",
-            )
+# Street lip, then a gutter, a vertical curb, and a slab whose far edge sits on the lawn.
+# North sidewalk grows in +z; south grows in -z. surfaceY in the view uses the same band.
+STREET_X0, STREET_X1 = -42.0, 120.0
+NORTH_LIP = -3.18
+SOUTH_LIP = -9.50
+GUTTER_W = 0.32
+CURB_RISE = 0.2
+WALK_REACH = 2.18  # from the lip to the lawn edge
+# The south houses' facades stand at z -12.0, so the south walk stops at
+# z -10.55 and leaves their steps, planters, fences and shrubs in the yard.
+SOUTH_WALK_REACH = 1.05
 
+
+def _reach(sign: int) -> float:
+    return WALK_REACH if sign > 0 else SOUTH_WALK_REACH
+
+
+def _walk_back(lip: float, sign: int) -> float:
+    return lip + sign * _reach(sign)
+
+
+def street_edges(parent):
+    concrete = material("Curb", "#e4ddd2", 0.84)
+    face_mat = material("CurbFace", "#b3aa9e", 0.9)
+
+    def band(name: str, lip: float, sign: int):
+        def build(bm, lip=lip, sign=sign):
+            reach = _reach(sign)
+            # t is distance from the asphalt lip toward the lawn. y is height.
+            top = (
+                (0.00, 0.016),
+                (GUTTER_W * 0.7, 0.006),
+                (GUTTER_W, 0.02),
+                (GUTTER_W + 0.045, CURB_RISE),
+                (GUTTER_W + 0.18, CURB_RISE + 0.01),
+                (reach, CURB_RISE - 0.008),
+            )
+            step = 1.52
+            xs = [STREET_X0]
+            x = STREET_X0
+            while x < STREET_X1 - 0.04:
+                x = min(STREET_X1, x + step)
+                xs.append(x)
+            rings = []
+            for index, x in enumerate(xs):
+                groove = 0.009 if index not in (0, len(xs) - 1) else 0.0
+                ring = []
+                for t, y in top:
+                    drop = groove if t > GUTTER_W + 0.18 else 0.0
+                    ring.append(bm.verts.new((x, -(lip + sign * t), max(0.0, y - drop))))
+                ring.append(bm.verts.new((x, -(lip + sign * reach), 0.0)))
+                ring.append(bm.verts.new((x, -lip, 0.0)))
+                rings.append(ring)
+            n = len(top) + 2
+            for a, b in zip(rings, rings[1:]):
+                for i in range(n - 1):
+                    bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+                bm.faces.new((a[0], b[0], b[n - 1], a[n - 1]))
+            bm.normal_update()
+            if bm.faces:
+                # Tops face up. Vertical faces, the curb and the lawn edge, take the darker material.
+                center = mathutils.Vector((0.0, 0.0, 0.0))
+                for face in bm.faces:
+                    center += face.calc_center_median()
+                center /= len(bm.faces)
+                outward = 0
+                for face in bm.faces:
+                    if face.normal.dot(face.calc_center_median() - center) > 0:
+                        outward += 1
+                if outward < len(bm.faces) * 0.5:
+                    bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+                    bm.normal_update()
+                for face in bm.faces:
+                    face.material_index = 1 if abs(face.normal.z) < 0.45 else 0
+
+        obj = new_mesh(f"curb_{name}", build)
+        assign(obj, concrete)
+        obj.data.materials.append(face_mat)
+        mark(obj, "trim", hearth_structure="cinder-street")
+        obj.parent = parent
+        link(obj)
+
+    band("north", NORTH_LIP, 1)
+    band("south", SOUTH_LIP, -1)
+
+
+
+def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang: float) -> None:
+    """Close the triangle under the gable so the roof edge meets the end walls."""
+    z0 = spec["minZ"] - overhang
+    z1 = spec["maxZ"] + overhang
+    mid = (z0 + z1) * 0.5
+    run = mid - z0
+
+    def height(z: float) -> float:
+        return base + rise * (1 - abs(z - mid) / run)
+
+    def fill(name: str, x: float) -> None:
+        def build(bm, x=x):
+            steps = 12
+            z_start, z_end = spec["minZ"], spec["maxZ"]
+            band = THICK * 0.5
+
+            def v(px, pz, h):
+                return bm.verts.new((px, -pz, h))
+
+            row = []
+            for i in range(steps + 1):
+                z = z_start + (z_end - z_start) * i / steps
+                top = height(z)
+                row.append((v(x - band, z, 2.68), v(x + band, z, 2.68), v(x - band, z, top), v(x + band, z, top)))
+            for i in range(steps):
+                a0, b0, c0, d0 = row[i]
+                a1, b1, c1, d1 = row[i + 1]
+                bm.faces.new((a0, a1, b1, b0))
+                bm.faces.new((c0, d0, d1, c1))
+                bm.faces.new((a0, c0, c1, a1))
+                bm.faces.new((b0, b1, d1, d0))
+            a0, b0, c0, d0 = row[0]
+            a1, b1, c1, d1 = row[-1]
+            bm.faces.new((a0, b0, d0, c0))
+            bm.faces.new((a1, c1, d1, b1))
+
+        skinned = new_mesh(name, build)
+        assign(skinned, mat)
+        mark(skinned, "wall", hearth_structure=spec["id"], hearth_exterior=1)
+        skinned.parent = parent
+        link(skinned)
+
+    fill(f"{spec['id']}_gable_w", spec["minX"])
+    fill(f"{spec['id']}_gable_e", spec["maxX"])
+
+
+def add_eave_drainage(spec: dict, parent, lift: float = 0.0):
+    """Gutter under the door-side eave, and a downspout with an elbow on the ground.
+
+    `lift` raises the eave line for a shell set on its pad; the downspout still reaches the ground.
+    """
+    metal = material("GutterMetal", "#4a5158", 0.28, 0.84)
+    overhang = ROOF_OVERHANG
+    side = spec.get("doorSide", "s")
+    # The roof edge on the door side, from the same layout the roof is built from.
+    # Ash's layout gives its lowered eave, the fascia top on house_trim's eave line.
+    layout = roof_layout(spec)
+    base = (layout["base_s"] if side == "s" else layout["base_n"]) + lift
+    edge_z = (spec["minZ"] - overhang) if side == "s" else (spec["maxZ"] + overhang)
+    outward = -1.0 if side == "s" else 1.0
+    gutter_h = 0.18
+    gutter_d = 0.2
+    # Inner lip tucks 4 cm under the roof edge so the gutter meets the eave.
+    gutter_z = edge_z + outward * (gutter_d * 0.5 - 0.04)
+    gutter_base = base - gutter_h + 0.05
+    x0, x1 = spec["minX"] - overhang, spec["maxX"] + overhang
+    runs = [(x0, x1)]
+    if spec["id"] == "ash-house":
+        # The covered stoop's roof (porch.glb, 2.96 m wide, centered on the door)
+        # runs under this eave, so the gutter stops at either side of it.
+        porch = 1.5
+        runs = [(x0, spec["doorX"] - porch), (spec["doorX"] + porch, x1)]
+    for i, (rx0, rx1) in enumerate(runs):
+        box_obj(
+            f"{spec['id']}_gutter" if i == 0 else f"{spec['id']}_gutter_{i}",
+            (rx0 + rx1) * 0.5,
+            gutter_z,
+            rx1 - rx0,
+            gutter_d,
+            gutter_h,
+            gutter_base,
+            metal,
+            parent,
+            "roof",
+            hearth_structure=spec["id"],
+            hearth_exterior=1,
+        )
+    # West end of the eave, outside the side wall (wall face is 0.11 m inside minX).
+    # Ash's west front corner holds the trimmed corner shrub and the garage front,
+    # so its downspout drops at the east end instead.
+    pipe = 0.16
+    if spec["id"] == "ash-house":
+        spout_x = spec["maxX"] + overhang - 0.34
+    else:
+        spout_x = spec["minX"] - overhang + 0.34
+    spout_z = gutter_z
+    elbow_h = 0.12
+    box_obj(
+        f"{spec['id']}_downspout",
+        spout_x,
+        spout_z,
+        pipe,
+        pipe,
+        gutter_base + 0.06 - elbow_h,
+        elbow_h,
+        metal,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+        hearth_exterior=1,
+    )
+    elbow_len = 0.46
+    box_obj(
+        f"{spec['id']}_downspout_elbow",
+        spout_x,
+        spout_z + outward * ((pipe + elbow_len) * 0.5 - 0.02),
+        pipe,
+        elbow_len,
+        elbow_h,
+        0.0,
+        metal,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+        hearth_exterior=1,
+    )
+
+
+# The slope bears on the coping (houses) or the wall top (shops). The overhang
+# continues past that line, and the fascia hangs from the slope just outside it.
+ROOF_OVERHANG = 0.48
+
+
+def roof_layout(spec: dict) -> dict:
+    shape = spec.get("roofShape", "gable")
+    rise = float(spec.get("rise", 1.3))
+    house = spec.get("kind") == "house"
+    # Ash's coping stays inside the siding and under the roof plane, so its slope
+    # bears on the 2.7 wall top at the wall face. Other houses bear on the coping.
+    ash = spec.get("id") == "ash-house"
+    lip = THICK * 0.5 + (0.02 if house and not ash else 0.0)
+    plate = 2.75 if house and not ash else 2.7
+    hx0, hx1 = spec["minX"] - ROOF_OVERHANG, spec["maxX"] + ROOF_OVERHANG
+    z0, z1 = spec["minZ"] - ROOF_OVERHANG, spec["maxZ"] + ROOF_OVERHANG
+    depth, width = z1 - z0, hx1 - hx0
+    contact = ROOF_OVERHANG - lip
+    if shape == "gambrel":
+        run = depth * 0.22
+        base_s = plate - rise * 0.58 * (contact / run)
+        base_n = base_s
+        ridge_z = (z0 + z1) * 0.5
+        ridge = base_s + rise
+    elif shape == "saltbox":
+        south_run, north_run = depth * 0.28, depth * 0.72
+        base_s = plate - rise * (contact / south_run)
+        ridge_z = z0 + south_run
+        ridge = base_s + rise
+        fraction = contact / north_run
+        base_n = (plate - ridge * fraction) / (1.0 - fraction)
+    else:
+        half = depth * 0.5
+        base_s = plate - rise * (contact / half)
+        base_n = base_s
+        ridge_z = (z0 + z1) * 0.5
+        ridge = base_s + rise
+    return {
+        "id": spec["id"],
+        "shape": shape,
+        "rise": rise,
+        "house": house,
+        "lip": lip,
+        "plate": plate,
+        "hx0": hx0,
+        "hx1": hx1,
+        "z0": z0,
+        "z1": z1,
+        "depth": depth,
+        "width": width,
+        "mid_z": (z0 + z1) * 0.5,
+        "base_s": base_s,
+        "base_n": base_n,
+        "ridge_z": ridge_z,
+        "ridge": ridge,
+        "inset": 0.9 if shape == "jerkin" else min(width, depth) * 0.28,
+        "minX": spec["minX"],
+        "maxX": spec["maxX"],
+        "minZ": spec["minZ"],
+        "maxZ": spec["maxZ"],
+    }
+
+
+def _gable_height(g: dict, z: float) -> float:
+    if z <= g["ridge_z"]:
+        span = g["ridge_z"] - g["z0"]
+        t = 0.0 if span <= 1e-6 else (z - g["z0"]) / span
+        return g["base_s"] + (g["ridge"] - g["base_s"]) * t
+    span = g["z1"] - g["ridge_z"]
+    t = 0.0 if span <= 1e-6 else (g["z1"] - z) / span
+    return g["base_n"] + (g["ridge"] - g["base_n"]) * t
+
+
+def _gambrel_height(g: dict, z: float) -> float:
+    d = g["depth"]
+    profile = (
+        (g["z0"], g["base_s"]),
+        (g["z0"] + d * 0.22, g["base_s"] + g["rise"] * 0.58),
+        (g["mid_z"], g["ridge"]),
+        (g["z1"] - d * 0.22, g["base_n"] + g["rise"] * 0.58),
+        (g["z1"], g["base_n"]),
+    )
+    if z <= profile[0][0]:
+        return profile[0][1]
+    for (z0, h0), (z1, h1) in zip(profile, profile[1:]):
+        if z <= z1:
+            t = 0.0 if z1 == z0 else (z - z0) / (z1 - z0)
+            return h0 + (h1 - h0) * t
+    return profile[-1][1]
+
+
+def _hip_height(g: dict, x: float, z: float) -> float:
+    span = g["ridge"] - g["base_s"]
+    half = g["depth"] * 0.5
+    inset = max(g["inset"], 1e-4)
+    south = g["base_s"] + span * max(0.0, (z - g["z0"]) / half)
+    north = g["base_s"] + span * max(0.0, (g["z1"] - z) / half)
+    west = g["base_s"] + span * max(0.0, (x - g["hx0"]) / inset)
+    east = g["base_s"] + span * max(0.0, (g["hx1"] - x) / inset)
+    return min(south, north, west, east)
+
+
+def roof_height(g: dict, x: float, z: float) -> float:
+    if g["shape"] == "gambrel":
+        return _gambrel_height(g, z)
+    if g["shape"] in ("hip", "jerkin"):
+        return _hip_height(g, x, z)
+    return _gable_height(g, z)
+
+
+def chimney_bottom(spec: dict, x: float, z: float, sx: float, sz: float) -> float:
+    """Bottom of a stack, 2 cm into the slope so it sits on the roof."""
+    g = roof_layout(spec)
+    samples = [
+        roof_height(g, x + dx, z + dz)
+        for dx in (-sx * 0.5, sx * 0.5)
+        for dz in (-sz * 0.5, sz * 0.5)
+    ]
+    return min(samples) - 0.02
+
+
+def _sorted_unique(values: list[float]) -> list[float]:
+    out: list[float] = []
+    for value in sorted(values):
+        if not out or abs(value - out[-1]) > 1e-4:
+            out.append(value)
+    return out
+
+
+def _link_roof(name: str, build, mat, parent, structure: str):
+    obj = new_mesh(name, build)
+    assign(obj, mat)
+    mark(obj, "roof", hearth_structure=structure, hearth_exterior=1)
+    obj.parent = parent
+    return link(obj)
+
+
+def _end_samples(g: dict, x: float, west: bool) -> list[float]:
+    z0, z1 = g["minZ"] - g["lip"], g["maxZ"] + g["lip"]
+    zs = [z0, z1]
+    if g["shape"] == "gambrel":
+        d = g["depth"]
+        zs += [g["z0"] + d * 0.22, g["mid_z"], g["z1"] - d * 0.22]
+    elif g["shape"] in ("hip", "jerkin"):
+        half = g["depth"] * 0.5
+        inset = max(g["inset"], 1e-4)
+        t = (x - g["hx0"]) / inset if west else (g["hx1"] - x) / inset
+        t = max(0.0, min(1.0, t))
+        zs += [g["z0"] + half * t, g["z1"] - half * t]
+    else:
+        zs.append(g["ridge_z"])
+    return [z for z in _sorted_unique(zs) if z0 - 1e-4 <= z <= z1 + 1e-4]
+
+
+def _add_cap(bm, g: dict, x_outer: float, inward: float, west: bool) -> None:
+    zs = _end_samples(g, x_outer, west)
+    hs = [roof_height(g, x_outer, z) for z in zs]
+    plate = g["plate"]
+    if max(hs) <= plate + 0.02:
+        return
+    x_inner = x_outer + inward
+
+    def v(x, z, h):
+        return bm.verts.new((x, -z, h))
+
+    outer_top = [v(x_outer, z, h) for z, h in zip(zs, hs)]
+    inner_top = [v(x_inner, z, h) for z, h in zip(zs, hs)]
+    outer_bot = [v(x_outer, z, plate) for z in zs]
+    inner_bot = [v(x_inner, z, plate) for z in zs]
+    for i in range(len(zs) - 1):
+        if max(hs[i], hs[i + 1]) <= plate + 0.01:
+            continue
+        bm.faces.new((outer_top[i], outer_top[i + 1], inner_top[i + 1], inner_top[i]))
+        bm.faces.new((outer_bot[i], inner_bot[i], inner_bot[i + 1], outer_bot[i + 1]))
+        bm.faces.new((outer_bot[i], outer_bot[i + 1], outer_top[i + 1], outer_top[i]))
+        bm.faces.new((inner_top[i], inner_top[i + 1], inner_bot[i + 1], inner_bot[i]))
+    bm.faces.new((outer_bot[0], outer_top[0], inner_top[0], inner_bot[0]))
+    bm.faces.new((outer_top[-1], outer_bot[-1], inner_bot[-1], inner_top[-1]))
+    tile_uv(bm, float(g.get("uv_u", 2.2)), float(g.get("uv_v", 1.28)))
+
+
+def _add_fascia(bm, g: dict, along: str, sign: float) -> None:
+    """A board whose top edge lies on the slope, just outside the wall."""
+    hang, thick, embed = 0.10, 0.09, 0.012
+    if along == "z":
+        lip_z = g["minZ"] - g["lip"] if sign < 0 else g["maxZ"] + g["lip"]
+        z_in = lip_z + sign * 0.012
+        z_out = z_in + sign * thick
+        xs = [g["hx0"], g["hx1"]]
+        if g["shape"] in ("hip", "jerkin"):
+            span = g["ridge"] - g["base_s"]
+            inset = max(g["inset"], 1e-4)
+            hs = roof_height(g, (g["hx0"] + g["hx1"]) * 0.5, z_in)
+            if span > 1e-4:
+                t = max(0.0, min(1.0, (hs - g["base_s"]) / span))
+                xs += [g["hx0"] + t * inset, g["hx1"] - t * inset]
+        xs = [x for x in _sorted_unique(xs) if g["hx0"] - 1e-4 <= x <= g["hx1"] + 1e-4]
+        edge_in = [(x, z_in, roof_height(g, x, z_in) - embed) for x in xs]
+        edge_out = [(x, z_out, roof_height(g, x, z_out) - embed) for x in xs]
+    else:
+        lip_x = g["minX"] - g["lip"] if sign < 0 else g["maxX"] + g["lip"]
+        x_in = lip_x + sign * 0.012
+        x_out = x_in + sign * thick
+        zs = _end_samples(g, x_in, sign < 0)
+        edge_in = [(x_in, z, roof_height(g, x_in, z) - embed) for z in zs]
+        edge_out = [(x_out, z, roof_height(g, x_out, z) - embed) for z in zs]
+    if len(edge_in) < 2:
+        return
+
+    def v(p, drop):
+        return bm.verts.new((p[0], -p[1], p[2] - drop))
+
+    top_a = [v(p, 0.0) for p in edge_in]
+    top_b = [v(p, 0.0) for p in edge_out]
+    bot_a = [v(p, hang) for p in edge_in]
+    bot_b = [v(p, hang) for p in edge_out]
+    for i in range(len(edge_in) - 1):
+        bm.faces.new((top_a[i], top_b[i], top_b[i + 1], top_a[i + 1]))
+        bm.faces.new((bot_a[i], bot_a[i + 1], bot_b[i + 1], bot_b[i]))
+        bm.faces.new((top_a[i], top_a[i + 1], bot_a[i + 1], bot_a[i]))
+        bm.faces.new((top_b[i + 1], top_b[i], bot_b[i], bot_b[i + 1]))
+    bm.faces.new((top_a[0], bot_a[0], bot_b[0], top_b[0]))
+    bm.faces.new((top_a[-1], top_b[-1], bot_b[-1], bot_a[-1]))
+    tile_uv(bm, 1.76, 0.64)
+
+
+def _audit_eaves(g: dict) -> None:
+    worst = 0.0
+    span = g["maxX"] - g["minX"]
+    for z in (g["minZ"] - g["lip"], g["maxZ"] + g["lip"]):
+        for t in (0.2, 0.5, 0.8):
+            err = abs(roof_height(g, g["minX"] + span * t, z) - g["plate"])
+            worst = max(worst, err)
+    if worst > 0.02:
+        raise RuntimeError(f"{g['id']} roof misses the wall top by {worst:.3f} m")
+    print(f"roof-contact {g['id']} {worst:.4f}")
 
 
 def build_roof(spec: dict, parent, mat, gable_mat=None):
-    shape = spec.get("roofShape", "gable")
-    overhang = 0.48
-    base = 2.48 if shape == "aframe" else 2.64
-    rise = float(spec.get("rise", 1.3))
-    hx0, hx1 = spec["minX"] - overhang, spec["maxX"] + overhang
-    z0, z1 = spec["minZ"] - overhang, spec["maxZ"] + overhang
-    depth = z1 - z0
-    mid = (z0 + z1) * 0.5
+    g = roof_layout(spec)
+    shape = g["shape"]
+    hx0, hx1, z0, z1 = g["hx0"], g["hx1"], g["z0"], g["z1"]
+    cap_mat = gable_mat if gable_mat is not None else mat
+    g["uv_u"] = float(cap_mat.get("hearth_u", 2.2))
+    g["uv_v"] = float(cap_mat.get("hearth_v", 1.28))
 
-    def build(bm):
+    def build(bm, g=g, shape=shape):
         def v(x, z, h):
             return bm.verts.new((x, -z, h))
 
         if shape in ("hip", "jerkin"):
-            inset = 0.9 if shape == "jerkin" else min(hx1 - hx0, depth) * 0.28
-            sw, nw, ne, se = v(hx0, z0, base), v(hx0, z1, base), v(hx1, z1, base), v(hx1, z0, base)
-            r0, r1 = v(hx0 + inset, mid, base + rise), v(hx1 - inset, mid, base + rise)
+            inset = g["inset"]
+            mid = g["mid_z"]
+            sw, nw, ne, se = v(hx0, z0, g["base_s"]), v(hx0, z1, g["base_s"]), v(hx1, z1, g["base_s"]), v(hx1, z0, g["base_s"])
+            r0, r1 = v(hx0 + inset, mid, g["ridge"]), v(hx1 - inset, mid, g["ridge"])
             bm.faces.new((sw, se, r1, r0))
             bm.faces.new((nw, r0, r1, ne))
             bm.faces.new((sw, r0, nw))
             bm.faces.new((se, ne, r1))
         elif shape == "gambrel":
+            d = g["depth"]
             profile = [
-                (z0, base),
-                (z0 + depth * 0.22, base + rise * 0.58),
-                (mid, base + rise),
-                (z1 - depth * 0.22, base + rise * 0.58),
-                (z1, base),
+                (z0, g["base_s"]),
+                (z0 + d * 0.22, g["base_s"] + g["rise"] * 0.58),
+                (g["mid_z"], g["ridge"]),
+                (z1 - d * 0.22, g["base_n"] + g["rise"] * 0.58),
+                (z1, g["base_n"]),
             ]
             west = [v(hx0, z, h) for z, h in profile]
             east = [v(hx1, z, h) for z, h in profile]
@@ -3086,9 +3900,8 @@ def build_roof(spec: dict, parent, mat, gable_mat=None):
             bm.faces.new(tuple(west))
             bm.faces.new(tuple(reversed(east)))
         else:
-            ridge_z = z0 + depth * (0.28 if shape == "saltbox" else 0.5)
-            sw, nw, ne, se = v(hx0, z0, base), v(hx0, z1, base), v(hx1, z1, base), v(hx1, z0, base)
-            rw, re = v(hx0, ridge_z, base + rise), v(hx1, ridge_z, base + rise)
+            sw, nw, ne, se = v(hx0, z0, g["base_s"]), v(hx0, z1, g["base_n"]), v(hx1, z1, g["base_n"]), v(hx1, z0, g["base_s"])
+            rw, re = v(hx0, g["ridge_z"], g["ridge"]), v(hx1, g["ridge_z"], g["ridge"])
             bm.faces.new((sw, se, re, rw))
             bm.faces.new((nw, rw, re, ne))
             bm.faces.new((sw, rw, nw))
@@ -3106,21 +3919,42 @@ def build_roof(spec: dict, parent, mat, gable_mat=None):
     mark(obj, "roof", hearth_structure=spec["id"], hearth_exterior=1)
     obj.parent = parent
     link(obj)
+    ash = spec.get("id") == "ash-house"
+    if ash and gable_mat is not None:
+        _ash_gable_walls(spec, parent, gable_mat, g["base_s"], g["rise"], ROOF_OVERHANG)
     if shape in ("gable", "saltbox", "aframe", "gambrel"):
-        ridge_z = mid if shape != "saltbox" else z0 + depth * 0.28
         skinned_box(
             f"{spec['id']}_ridge",
             (hx0 + hx1) * 0.5,
-            ridge_z,
+            g["ridge_z"],
             (hx1 - hx0) * 0.92,
             0.18,
             0.1,
-            base + rise - 0.02,
+            g["ridge"] - 0.02,
             mat,
             parent,
             "roof",
             hearth_structure=spec["id"],
         )
+    # Close the gable, hip, and gambrel ends so the slope meets the wall top.
+    # Ash already has its gable walls and the fascia from house_trim.
+    for tag, x_outer, inward, west in (
+        ("w", g["minX"] - g["lip"], 0.08, True),
+        ("e", g["maxX"] + g["lip"], -0.08, False),
+    ):
+        if ash:
+            continue
+        _link_roof(f"{spec['id']}_gable_{tag}", lambda bm, x_outer=x_outer, inward=inward, west=west: _add_cap(bm, g, x_outer, inward, west), cap_mat, parent, spec["id"])
+    if g["house"] and not ash:
+        for tag, along, sign in (("s", "z", -1.0), ("n", "z", 1.0), ("w", "x", -1.0), ("e", "x", 1.0)):
+            _link_roof(
+                f"{spec['id']}_fascia_{tag}",
+                lambda bm, along=along, sign=sign: _add_fascia(bm, g, along, sign),
+                mat,
+                parent,
+                spec["id"],
+            )
+    _audit_eaves(g)
     return obj
 
 
@@ -3154,22 +3988,18 @@ def build_ground():
         return fine * 0.35 + speckle * 0.2
 
     def tone(x: float, z: float) -> tuple[float, float, float]:
-        if -9.5 <= z <= -3.05 and -40 <= x <= 120:
+        if SOUTH_LIP <= z <= NORTH_LIP and STREET_X0 <= x <= STREET_X1:
             if abs(z + 6.2) < 0.12 and int(math.floor(x)) % 4 in (0, 1):
                 return (0.86, 0.84, 0.78)
             grain = 0.03 * (noise(x * 3, z * 3) - 0.5)
             return (0.24 + grain, 0.26 + grain, 0.3 + grain)
-        if -0.55 <= z <= 2.15 and -42 <= x <= 122:
-            shade = 0.04 * noise(x, z)
-            return (0.79 - shade, 0.75 - shade, 0.70 - shade)
-        if -11.35 <= z <= -9.55 and -42 <= x <= 122:
-            shade = 0.04 * noise(x, z)
-            return (0.76 - shade, 0.73 - shade, 0.68 - shade)
+        north_back = _walk_back(NORTH_LIP, 1)
+        south_back = _walk_back(SOUTH_LIP, -1)
         for door_x, z_top in ((10, 3.1), (-12.5, 3.1), (-29, 4.1), (25.6, 6.1)):
-            if abs(x - door_x) < 0.7 and -0.2 <= z <= z_top:
+            if abs(x - door_x) < 0.7 and north_back <= z <= z_top:
                 return (0.72, 0.67, 0.62)
-        for door_x in (10, -12.5, -29, 26):
-            if abs(x - door_x) < 0.7 and -12.3 <= z <= -9.4:
+        for door_x, z_door in ((10, -12.15), (-12.5, -12.15), (-29, -12.15), (26, -12.15)):
+            if abs(x - door_x) < 0.7 and z_door <= z <= south_back:
                 return (0.72, 0.67, 0.62)
         if 18 <= x <= 36 and 3 <= z <= 18:
             return (0.85, 0.80, 0.71)
@@ -3219,7 +4049,75 @@ def build_ground():
 
 
 
+def build_street_tree(parent, x: float, z: float, scale: float, index: int):
+    """A trunk in the verge, limbs, and a leafy crown. Not a cone standing on the asphalt."""
+    kind = index % 3
+    bark = material("StreetBark", "#5c4030", 0.9)
+    greens = ("#3a6a38", "#2f6240", "#4a7a36")
+    leaf = material(f"StreetFoliage_{kind}", greens[kind], 0.72)
+    root = empty(f"tree_{index}", parent, (x, -z, 0), "tree")
+    lean = 0.08 * scale if kind == 1 else (-0.06 * scale if kind == 2 else 0.0)
+
+    def trunk(bm, scale=scale, lean=lean):
+        put_capsule(bm, 0.14 * scale, (0.0, 0.0, -0.06), (lean, 0.0, 1.55 * scale), 8, 0.07 * scale)
+        for ang in (0.6, 2.5, 4.4):
+            ox = math.cos(ang) * 0.28 * scale
+            oy = math.sin(ang) * 0.28 * scale
+            put_capsule(bm, 0.07 * scale, (ox * 0.2, oy * 0.2, -0.04), (ox, oy, 0.22 * scale), 6, 0.03 * scale)
+        limbs = (
+            ((lean, 0.0, 1.15 * scale), (0.62 * scale, 0.16 * scale, 1.9 * scale)),
+            ((lean, 0.0, 1.22 * scale), (-0.55 * scale, -0.2 * scale, 1.82 * scale)),
+            ((lean, 0.0, 1.38 * scale), (0.14 * scale, 0.48 * scale, 2.12 * scale)),
+            ((lean, 0.0, 1.32 * scale), (-0.12 * scale, -0.42 * scale, 2.02 * scale)),
+        )
+        for start, end in limbs:
+            put_capsule(bm, 0.045 * scale, start, end, 6, 0.02 * scale)
+
+    mesh = new_mesh(f"tree_{index}_trunk", trunk)
+    assign(mesh, bark)
+    mark(mesh, "tree")
+    mesh.parent = root
+    link(mesh)
+
+    def canopy(bm, scale=scale, lean=lean, kind=kind):
+        clumps = (
+            (lean, 0.0, 2.05, 0.62, 0.48, 0.55),
+            (0.48, 0.12, 1.82, 0.42, 0.34, 0.36),
+            (-0.46, -0.14, 1.78, 0.4, 0.32, 0.34),
+            (0.1, 0.4, 1.95, 0.36, 0.3, 0.32),
+            (-0.08, -0.38, 1.88, 0.34, 0.28, 0.3),
+            (lean * 0.5, 0.05, 2.35, 0.28, 0.24, 0.26),
+        )
+        spin = 0.35 * kind
+        for ox, oy, oz, rx, ry, rz in clumps:
+            put_ellipsoid(
+                bm,
+                rx * scale,
+                ry * scale,
+                rz * scale,
+                ((ox + lean) * scale, oy * scale, oz * scale),
+                10,
+                8,
+            )
+        if spin:
+            bmesh.ops.rotate(
+                bm,
+                verts=list(bm.verts),
+                cent=mathutils.Vector((0.0, 0.0, 0.0)),
+                matrix=mathutils.Matrix.Rotation(spin, 3, "Z"),
+            )
+
+    leaves = new_mesh(f"tree_{index}_crown", canopy)
+    assign(leaves, leaf)
+    mark(leaves, "tree")
+    leaves.parent = root
+    link(leaves)
+    return root
+
+
 def build_tree(parent, x: float, z: float, scale: float, index: int):
+    if z < 2:
+        return build_street_tree(parent, x, z, scale, index)
     kind = index % 4
     bark = material("Bark", "#5a3e2c", 0.88)
     greens = ("#3d6b32", "#2f6844", "#4e8238", "#356848")
@@ -3266,41 +4164,87 @@ def build_tree(parent, x: float, z: float, scale: float, index: int):
 
 
 def build_lamp(parent, x: float, z: float, index: int):
-    metal = material("LampMetal", "#2e343c", 0.35, 0.45)
-    glow = material("LampGlow", "#ffd7a8", 0.4)
-    glow.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_color("#ffd2a8")
-    glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.4
+    """A lamp post: footing sunk in the verge, a tapered shaft, and a lantern head."""
+    metal = material("LampMetal", "#3c434c", 0.38, 0.72)
+    glow = material("LampGlow", "#ffd7a8", 0.28)
+    bsdf = glow.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Emission Color"].default_value = hex_color("#ffb15a")
+    bsdf.inputs["Emission Strength"].default_value = 2.6
     root = empty(f"lamp_{index}", parent, (x, -z, 0), "lamp")
-    pole = new_mesh(f"lamp_{index}_pole", lambda bm: cylinder(bm, 0.06, 3.1, 10))
-    pole.location = (0, 0, 1.55)
+    # Upright: the root carries no tilt.
+    root.rotation_euler = (0.0, 0.0, 0.0)
+
+    def post(bm):
+        # Footing sits below the grass so the post reads as planted.
+        put_cone(bm, 0.22, 0.22, 0.18, (0, 0, -0.04), 14)
+        put_box(bm, 0.36, 0.36, 0.07, (0, 0, 0.08))
+        put_cone(bm, 0.13, 0.048, 0.28, (0, 0, 0.26), 12)
+        put_cone(bm, 0.042, 0.03, 2.22, (0, 0, 1.51), 12)
+        put_cone(bm, 0.058, 0.058, 0.05, (0, 0, 2.65), 12)
+        put_box(bm, 0.32, 0.32, 0.04, (0, 0, 2.74))
+        for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            put_box(bm, 0.026, 0.026, 0.34, (sx * 0.125, sy * 0.125, 2.93))
+        put_box(bm, 0.32, 0.32, 0.035, (0, 0, 3.12))
+        put_cone(bm, 0.24, 0.02, 0.16, (0, 0, 3.22), 4)
+        put_sphere(bm, 0.035, (0, 0, 3.33), 8, 6)
+
+    pole = new_mesh(f"lamp_{index}_post", post)
     assign(pole, metal)
     mark(pole, "lamp")
     pole.parent = root
     link(pole)
-    head = new_mesh(f"lamp_{index}_head", lambda bm: uv_sphere(bm, 0.16, 12, 10))
-    head.location = (0, 0, 3.15)
-    head.scale = (1, 1, 0.7)
+
+    def glass(bm):
+        put_box(bm, 0.2, 0.2, 0.26, (0, 0, 2.93))
+
+    head = new_mesh(f"lamp_{index}_head", glass)
     assign(head, glow)
-    mark(head, "lamp")
+    mark(head, "lamp", hearth_glow="street")
     head.parent = root
     link(head)
-    empty(f"lamp_{index}_socket", root, (0, 0, 3.15), "light_socket", hearth_structure="cinder-street")
+
+    def core(bm):
+        put_sphere(bm, 0.055, (0, 0, 2.93), 10, 8)
+
+    bulb = new_mesh(f"lamp_{index}_bulb", core)
+    assign(bulb, glow)
+    mark(bulb, "lamp", hearth_glow="street")
+    bulb.parent = root
+    link(bulb)
+    empty(f"lamp_{index}_socket", root, (0, 0, 2.93), "light_socket", hearth_structure="cinder-street")
     return root
 
+
+# Open yards: grass to the foundation, one walk, one shrub. Not Ash's fence and beds.
+SIMPLE_YARDS = frozenset({"birch-house", "cedar-house"})
 
 YARD_LEAF = ("#3c6b38", "#4e7c40", "#2d6244", "#6a8f3e")
 YARD_BLOOM = ("#d45368", "#e2b03a", "#f4f1e8", "#7c4ea8", "#e07a32")
 
 
 def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
-    """A cone cluster, not a sphere. Visual only, so it does not enter the navmesh."""
+    """A rounded shrub on a short woody stem set in the ground. Visual only, so it does not enter the navmesh."""
     leaf = material(f"YardLeaf_{leaf_i % len(YARD_LEAF)}", YARD_LEAF[leaf_i % len(YARD_LEAF)], 0.62)
+    bark = material("YardStem", "#5c4030", 0.86)
     root = empty(name, parent, (x, -z, 0), "dressing", hearth_structure=structure)
 
+    def stem(bm, height=height):
+        # The shaft starts below the soil line and disappears into the crown.
+        stem_h = height * 0.36
+        put_cone(bm, max(0.028, height * 0.055), max(0.02, height * 0.038), stem_h + 0.08, (0, 0, stem_h * 0.5 - 0.04), 8)
+
+    trunk = new_mesh(name + "_stem", stem)
+    assign(trunk, bark)
+    mark(trunk, "dressing", hearth_structure=structure)
+    trunk.parent = root
+    link(trunk)
+
     def foliage(bm, height=height):
-        put_cone(bm, height * 0.36, height * 0.08, height * 0.62, (0, 0, height * 0.4), 8)
-        put_cone(bm, height * 0.24, height * 0.05, height * 0.42, (height * 0.18, 0.03, height * 0.55), 7)
-        put_cone(bm, height * 0.22, height * 0.04, height * 0.4, (-height * 0.16, -0.04, height * 0.48), 7)
+        crown = height * 0.58
+        put_ellipsoid(bm, height * 0.42, height * 0.38, height * 0.32, (0, 0, crown), 12, 8)
+        put_ellipsoid(bm, height * 0.24, height * 0.22, height * 0.2, (height * 0.2, -0.02, crown + height * 0.06), 10, 8)
+        put_ellipsoid(bm, height * 0.22, height * 0.2, height * 0.18, (-height * 0.18, 0.04, crown + height * 0.02), 10, 8)
+        put_ellipsoid(bm, height * 0.16, height * 0.15, height * 0.16, (0.02, -height * 0.12, crown + height * 0.12), 8, 6)
 
     mesh = new_mesh(name + "_leaf", foliage)
     assign(mesh, leaf)
@@ -3312,8 +4256,14 @@ def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
     bloom = material(f"YardBloom_{flower_i % len(YARD_BLOOM)}", YARD_BLOOM[flower_i % len(YARD_BLOOM)], 0.48)
 
     def flowers(bm, height=height):
-        for dx, dy, dz in ((0.0, -0.04, 0.78), (0.16, 0.05, 0.64), (-0.14, 0.02, 0.6), (0.04, 0.1, 0.7)):
-            put_cone(bm, 0.05, 0.012, 0.08, (dx * height, dy, dz * height), 6)
+        crown = height * 0.58
+        for dx, dy, dz, radius in (
+            (0.0, -0.02, crown + height * 0.28, 0.045),
+            (height * 0.22, 0.04, crown + height * 0.1, 0.04),
+            (-height * 0.16, -0.02, crown + height * 0.08, 0.038),
+            (0.04, height * 0.12, crown + height * 0.18, 0.042),
+        ):
+            put_sphere(bm, radius, (dx, dy, dz), 8, 6)
 
     blooms = new_mesh(name + "_bloom", flowers)
     assign(blooms, bloom)
@@ -3323,12 +4273,134 @@ def yard_shrub(name, parent, x, z, height, leaf_i, flower_i, structure):
     return root
 
 
+def ash_yard(parent) -> None:
+    """Lawn around the Ash foundation, and a flat stone path to the door.
+
+    The lawn stops at the foundation. Pavers are a thin course on the ground
+    from the sidewalk through the gate to the door, with no raised stoop.
+    """
+    lawn = material("AshLawn", "#5c8a3a", 0.96)
+    light = material("AshPath", "#c4baae", 0.72)
+    dark = material("AshPathDark", "#8a8176", 0.8)
+    # house_trim foundation: half a metre of stone past each wall, 0.09 m.
+    fx0, fx1 = 4.0 - 0.09, 16.0 + 0.09
+    fz0, fz1 = 3.0 - 0.09, 13.0 + 0.09
+    lot_x0, lot_x1 = 2.4, 17.6
+    lot_z0, lot_z1 = 2.15, 15.2
+    path_x0, path_x1 = 9.15, 10.85
+    meet = 0.02
+
+    def lawn_box(name, x0, x1, z0, z1):
+        if x1 - x0 < 0.08 or z1 - z0 < 0.08:
+            return
+        box_obj(
+            name,
+            (x0 + x1) * 0.5,
+            (z0 + z1) * 0.5,
+            x1 - x0,
+            z1 - z0,
+            0.03,
+            0.0,
+            lawn,
+            parent,
+            "ground",
+            hearth_structure="ash-house",
+        )
+
+    lawn_box("ash_lawn_front_w", lot_x0, path_x0, lot_z0, fz0 + meet)
+    lawn_box("ash_lawn_front_e", path_x1, lot_x1, lot_z0, fz0 + meet)
+    lawn_box("ash_lawn_west", lot_x0, fx0 + meet, fz0 + meet, fz1 - meet)
+    lawn_box("ash_lawn_east", fx1 - meet, lot_x1, fz0 + meet, fz1 - meet)
+    lawn_box("ash_lawn_back", lot_x0, lot_x1, fz1 - meet, lot_z1)
+
+    # Sidewalk is z <= 2.15. Door wall is z=3. Stones stay on the ground and meet the threshold.
+    cols = (-0.48, 0.0, 0.48)
+    z = 1.20
+    limit = 3.14
+    index = 0
+    while z < limit - 0.08:
+        depth = min(0.32, limit - z)
+        for col, x in enumerate(cols):
+            box_obj(
+                f"ash_path_{index}_{col}",
+                10.0 + x,
+                z + depth * 0.5,
+                0.42,
+                depth - 0.045,
+                0.045,
+                0.0,
+                light if (index + col) % 2 == 0 else dark,
+                parent,
+                "ground",
+                hearth_structure="ash-house",
+            )
+        z += 0.34
+        index += 1
+
+
+def simple_yard(spec, parent) -> None:
+    """Lawn that meets the foundation, a path to the walk, and one shrub."""
+    sign = -1.0 if spec.get("doorSide", "s") == "s" else 1.0
+    front = spec["minZ"] if sign < 0 else spec["maxZ"]
+    # The yard runs out to the back edge of the raised sidewalk slab.
+    walk = _walk_back(NORTH_LIP, 1) if sign < 0 else _walk_back(SOUTH_LIP, -1)
+    face = front - 0.02 if sign < 0 else front + 0.02
+    z0, z1 = (walk, face) if walk < face else (face, walk)
+    cx = (spec["minX"] + spec["maxX"]) * 0.5
+    width = spec["maxX"] - spec["minX"] + 0.9
+    lawn = material(f"YardLawn_{spec['id']}", "#7ea85a" if spec["id"] == "birch-house" else "#6e9a52", 0.96)
+    box_obj(
+        f"{spec['id']}_lawn",
+        cx,
+        (z0 + z1) * 0.5,
+        width,
+        z1 - z0,
+        0.04,
+        0.0,
+        lawn,
+        parent,
+        "ground",
+        hearth_structure=spec["id"],
+    )
+    stone = material(f"YardPath_{spec['id']}", "#cbbfae" if spec["id"] == "birch-house" else "#b7ad9e", 0.9)
+    path_z0, path_z1 = (walk, front - 0.15 * sign) if sign < 0 else (front - 0.15 * sign, walk)
+    if path_z0 > path_z1:
+        path_z0, path_z1 = path_z1, path_z0
+    box_obj(
+        f"{spec['id']}_path",
+        spec["doorX"],
+        (path_z0 + path_z1) * 0.5,
+        1.05,
+        max(0.4, path_z1 - path_z0),
+        0.05,
+        0.012,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+    shrub_x = spec["doorX"] + (2.35 if spec["id"] == "birch-house" else 2.05)
+    yard_shrub(
+        f"{spec['id']}_shrub_0",
+        parent,
+        shrub_x,
+        front + sign * (0.55 if spec["id"] == "birch-house" else 0.85),
+        0.72 if spec["id"] == "birch-house" else 0.58,
+        0 if spec["id"] == "birch-house" else 2,
+        1 if spec["id"] == "birch-house" else None,
+        spec["id"],
+    )
+
+
 def plant_yard(spec, parent) -> None:
     if spec.get("kind") != "house" or spec.get("doorX") is None:
         return
     sign = -1.0 if spec.get("doorSide", "s") == "s" else 1.0
     front = spec["minZ"] if sign < 0 else spec["maxZ"]
     span = spec["maxX"] - spec["minX"]
+    # Ash's fence moved out from the siding. Slide the front shrubs with it
+    # so they stay on the street side of the pickets. Same meshes, new line.
+    shrub_extra = fence_offset(spec) - 0.7
     placed = 0
     for index, (t, height) in enumerate(((0.07, 0.78), (0.18, 0.5), (0.82, 0.58), (0.94, 0.86))):
         x = spec["minX"] + span * t
@@ -3338,7 +4410,7 @@ def plant_yard(spec, parent) -> None:
             f"{spec['id']}_shrub_{placed}",
             parent,
             x,
-            front + sign * 1.05,
+            front + sign * (1.05 + shrub_extra),
             height,
             index,
             index,
@@ -3492,7 +4564,25 @@ def _dress_workplace(sid, parent, cx, min_z, max_z, min_x, max_x, trim, inside):
         glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.4
         box_obj(f"{sid}_oven", cx + 1.25, 7.5, 1.4, 1.0, 1.35, 0, brick, parent, "furniture", hearth_structure=sid)
         box_obj(f"{sid}_mouth", cx + 1.25, 7.05, 0.55, 0.08, 0.38, 0.4, glow, parent, "furniture", hearth_structure=sid)
-        box_obj(f"{sid}_chimney", max_x - 1.15, 6.4, 0.46, 0.46, 1.35, 2.55, brick, parent, "roof", hearth_structure=sid)
+        box_obj(
+            f"{sid}_chimney",
+            max_x - 1.15,
+            6.4,
+            0.46,
+            0.46,
+            1.35,
+            chimney_bottom(
+                {"id": sid, "minX": min_x, "maxX": max_x, "minZ": min_z, "maxZ": max_z, "roofShape": "gable", "rise": 1.55},
+                max_x - 1.15,
+                6.4,
+                0.46,
+                0.46,
+            ),
+            brick,
+            parent,
+            "roof",
+            hearth_structure=sid,
+        )
         box_obj(f"{sid}_table", min_x + 1.3, 5.15, 1.0, 0.58, 0.78, 0, trim, parent, "furniture", hearth_structure=sid)
         part(f"{sid}_loaf", parent, (min_x + 1.15, -5.15, 0.95), (0.32, 0.16, 0.12), loaf, lambda bm: uv_sphere(bm, 0.5, 12, 8))
         part(f"{sid}_loaf_b", parent, (min_x + 1.5, -5.2, 0.92), (0.26, 0.14, 0.1), crust, lambda bm: uv_sphere(bm, 0.5, 12, 8))
@@ -3585,6 +4675,267 @@ def _dress_workplace(sid, parent, cx, min_z, max_z, min_x, max_x, trim, inside):
         return
 
 
+# The leaf is narrower than the rough opening and hinged on the interior
+# corner of one jamb, so a closed door sits in the hole and a swing into the
+# room misses the jamb, the head, the wall, and the step. The sill top is the
+# finished floor.
+_LEAF_W = 1.02
+_LEAF_T = 0.044
+_REVEAL = 0.008
+_HEAD = 2.36
+_FRAME_TOP = 2.55
+_CLEAR = 0.010
+_GAP = 1.05
+
+
+def _door_side(spec: dict) -> tuple[str, float, float]:
+    side = spec.get("doorSide", "s")
+    door_z = spec["minZ"] if side == "s" else spec["maxZ"]
+    inn = 1.0 if side == "s" else -1.0
+    return side, door_z, inn
+
+
+def _door_outer_face(spec: dict) -> float:
+    _side, door_z, inn = _door_side(spec)
+    return door_z - inn * (THICK / 2)
+
+
+def _door_step_z(spec: dict) -> float:
+    """Step center. The inner face butts the wall and does not enter it."""
+    side, _door_z, _inn = _door_side(spec)
+    outer = _door_outer_face(spec)
+    return outer - 0.35 if side == "s" else outer + 0.35
+
+
+def _ry(x: float, z: float, yaw: float) -> tuple[float, float]:
+    c, s = math.cos(yaw), math.sin(yaw)
+    return (x * c + z * s, -x * s + z * c)
+
+
+def _obb_hits(center, half, yaw, aabb) -> bool:
+    """True when a yaw-only box intersects an AABB. A shared face does not count."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    ax = (c, 0.0, -s)
+    ay = (0.0, 1.0, 0.0)
+    az = (s, 0.0, c)
+    amin, amax = aabb[:3], aabb[3:]
+    ac = tuple((amin[i] + amax[i]) * 0.5 for i in range(3))
+    ah = tuple((amax[i] - amin[i]) * 0.5 for i in range(3))
+    delta = tuple(center[i] - ac[i] for i in range(3))
+    for axis in (ax, ay, az, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
+        dist = abs(sum(delta[i] * axis[i] for i in range(3)))
+        reach = (
+            abs(sum(ax[i] * axis[i] for i in range(3))) * half[0]
+            + abs(sum(ay[i] * axis[i] for i in range(3))) * half[1]
+            + abs(sum(az[i] * axis[i] for i in range(3))) * half[2]
+        )
+        reach += ah[0] * abs(axis[0]) + ah[1] * abs(axis[1]) + ah[2] * abs(axis[2])
+        if dist >= reach - 1e-4:
+            return False
+    return True
+
+
+def _front_door_plan(spec: dict) -> dict:
+    side, door_z, inn = _door_side(spec)
+    door_x = float(spec["doorX"])
+    floor = float(spec["floorTop"])
+    gap0, gap1 = door_x - _GAP, door_x + _GAP
+    bottom = floor + _CLEAR
+    top = _HEAD - _CLEAR
+    mid_y = (bottom + top) * 0.5
+    height = top - bottom
+    if side == "s":
+        pivot_x = door_x - _LEAF_W / 2
+        leaf = (_LEAF_W / 2, mid_y, -_LEAF_T / 2)
+        pane = (_LEAF_W / 2, 1.78, -_LEAF_T / 2)
+        hand = (_LEAF_W - 0.14, 1.05, 0.008)
+        jambs = [(gap0, pivot_x - _REVEAL), (pivot_x + _LEAF_W + _REVEAL, gap1)]
+    else:
+        pivot_x = door_x + _LEAF_W / 2
+        leaf = (-_LEAF_W / 2, mid_y, _LEAF_T / 2)
+        pane = (-_LEAF_W / 2, 1.78, _LEAF_T / 2)
+        hand = (-(_LEAF_W - 0.14), 1.05, -0.008)
+        jambs = [(gap0, pivot_x - _LEAF_W - _REVEAL), (pivot_x + _REVEAL, gap1)]
+    pivot_z = door_z + inn * (THICK / 2 - 0.006)
+    outer = _door_outer_face(spec)
+    meet = door_z + inn * 0.14 - inn * 0.0005
+    z0, z1 = (outer, meet) if outer < meet else (meet, outer)
+    if side == "s":
+        step = (outer - 0.70, outer)
+    else:
+        step = (outer, outer + 0.70)
+    return {
+        "side": side,
+        "inn": inn,
+        "door_x": door_x,
+        "door_z": door_z,
+        "floor": floor,
+        "gap": (gap0, gap1),
+        "bottom": bottom,
+        "top": top,
+        "height": height,
+        "pivot": (pivot_x, pivot_z),
+        "leaf": leaf,
+        "pane": pane,
+        "hand": hand,
+        "jambs": jambs,
+        "sill_z": (z0, z1),
+        "step_z": step,
+        "half": {
+            "leaf": (_LEAF_W / 2, height / 2, _LEAF_T / 2),
+            "pane": ((_LEAF_W - 0.28) / 2, 0.31, 0.008),
+            "hand": (0.03, 0.06, 0.015),
+        },
+    }
+
+
+def _assert_front_door(spec: dict, plan: dict) -> None:
+    """The swinging leaf, pane, and handle stay out of the frame, wall, step, and floor."""
+    door_x, door_z = plan["door_x"], plan["door_z"]
+    floor = plan["floor"]
+    gap0, gap1 = plan["gap"]
+    half_w = THICK / 2
+    solids = []
+
+    def add(name, x0, x1, y0, y1, a, b):
+        solids.append((name, (min(x0, x1), min(y0, y1), min(a, b), max(x0, x1), max(y0, y1), max(a, b))))
+
+    for index, (x0, x1) in enumerate(plan["jambs"]):
+        add(f"jamb{index}", x0, x1, floor - 0.002, _FRAME_TOP, door_z - half_w, door_z + half_w)
+    left, right = sorted(plan["jambs"], key=lambda span: span[0])
+    add("head", left[1], right[0], _HEAD, _FRAME_TOP, door_z - half_w, door_z + half_w)
+    z0, z1 = plan["sill_z"]
+    add("sill", gap0, gap1, 0.178, floor, z0, z1)
+    inn = plan["inn"]
+    uz0, uz1 = sorted((door_z - inn * 0.06, door_z + inn * half_w))
+    add("upper", gap0 + 0.06, gap1 - 0.06, _FRAME_TOP, 2.70, uz0, uz1)
+    sz0, sz1 = plan["step_z"]
+    add("step", door_x - 0.75, door_x + 0.75, 0.0, 0.12, sz0, sz1)
+    add("wall", door_x - 8, gap0, 0.0, 2.70, door_z - half_w, door_z + half_w)
+    add("wall", gap1, door_x + 8, 0.0, 2.70, door_z - half_w, door_z + half_w)
+    add("foundation", door_x - 3, door_x + 3, 0.0, 0.18, door_z - 3, door_z + 3)
+    edge = door_z + inn * 0.14
+    if inn > 0:
+        add("floor", door_x - 5, door_x + 5, floor - 0.08, floor, edge, door_z + 6)
+    else:
+        add("floor", door_x - 5, door_x + 5, floor - 0.08, floor, door_z - 6, edge)
+    sill_inner = z1 if inn > 0 else z0
+    if abs((edge - sill_inner) - plan["inn"] * 0.0005) > 1e-6:
+        raise RuntimeError(f"{spec['id']} threshold misses the finished floor")
+    if abs(z1 - z0) < 0.05:
+        raise RuntimeError(f"{spec['id']} threshold does not reach the floor")
+    px, pz = plan["pivot"]
+    parts = (
+        ("leaf", plan["leaf"], plan["half"]["leaf"]),
+        ("pane", plan["pane"], plan["half"]["pane"]),
+        ("hand", plan["hand"], plan["half"]["hand"]),
+    )
+    for step in range(24):
+        yaw = -1.15 * step / 23
+        for name, local, half in parts:
+            x, z = _ry(local[0], local[2], yaw)
+            center = (px + x, local[1], pz + z)
+            for solid, aabb in solids:
+                if _obb_hits(center, half, yaw, aabb):
+                    raise RuntimeError(f"{spec['id']} {name} hits {solid} at yaw {yaw:.3f}")
+
+
+def _to_blender(gx: float, gy: float, gz: float) -> tuple[float, float, float]:
+    return (gx, -gz, gy)
+
+
+def _span_box(name, x0, x1, y0, y1, z0, z1, mat, parent, kind, structure):
+    box_obj(
+        name,
+        (x0 + x1) * 0.5,
+        (z0 + z1) * 0.5,
+        abs(x1 - x0),
+        abs(z1 - z0),
+        abs(y1 - y0),
+        min(y0, y1),
+        mat,
+        parent,
+        kind,
+        hearth_structure=structure,
+    )
+
+
+def build_front_door(spec: dict, parent, trim, lift: float = 0.0) -> None:
+    """Frame the rough opening and hinge the leaf so it swings into the room.
+
+    `lift` is how far the walls are raised onto their pad; the lintel reaches their top.
+    """
+    plan = _front_door_plan(spec)
+    _assert_front_door(spec, plan)
+    sid = spec["id"]
+    door_z = plan["door_z"]
+    floor = plan["floor"]
+    gap0, gap1 = plan["gap"]
+    half_w = THICK / 2
+    wood = material(f"Door_{sid}", spec["door"], 0.5)
+    glass = material(f"DoorGlass_{sid}", "#d5e7ef", 0.08, 0.0, 0.4)
+    brass = material("Brass", "#c6a15a", 0.3, 0.6)
+    px, pz = plan["pivot"]
+    hinge = empty(f"{sid}_door", parent, (px, -pz, 0), "door", hearth_structure=sid)
+
+    def hang(name, gltf_center, gltf_size, mat):
+        mesh = new_mesh(name, lambda bm, size=gltf_size: box(bm, size[0], size[2], size[1]))
+        mesh.location = _to_blender(*gltf_center)
+        assign(mesh, mat)
+        mark(mesh, "door_panel", hearth_structure=sid)
+        mesh.parent = hinge
+        link(mesh)
+
+    hang(f"{sid}_door_panel", plan["leaf"], (_LEAF_W, plan["height"], _LEAF_T), wood)
+    hang(f"{sid}_door_pane", plan["pane"], (_LEAF_W - 0.28, 0.62, 0.016), glass)
+    hang(f"{sid}_door_handle", plan["hand"], (0.06, 0.12, 0.03), brass)
+    for index, (x0, x1) in enumerate(plan["jambs"]):
+        _span_box(
+            f"{sid}_frame_{index}",
+            x0,
+            x1,
+            floor - 0.002,
+            _FRAME_TOP,
+            door_z - half_w,
+            door_z + half_w,
+            trim,
+            parent,
+            "trim",
+            sid,
+        )
+    left, right = sorted(plan["jambs"], key=lambda span: span[0])
+    _span_box(
+        f"{sid}_frame_head",
+        left[1],
+        right[0],
+        _HEAD,
+        _FRAME_TOP,
+        door_z - half_w,
+        door_z + half_w,
+        trim,
+        parent,
+        "trim",
+        sid,
+    )
+    z0, z1 = plan["sill_z"]
+    _span_box(f"{sid}_threshold", gap0, gap1, 0.178, floor, z0, z1, trim, parent, "trim", sid)
+    inn = plan["inn"]
+    uz0, uz1 = sorted((door_z - inn * 0.06, door_z + inn * half_w))
+    _span_box(
+        f"{sid}_frame_lintel",
+        gap0 + 0.06,
+        gap1 - 0.06,
+        _FRAME_TOP,
+        2.70 + lift,
+        uz0,
+        uz1,
+        trim,
+        parent,
+        "trim",
+        sid,
+    )
+
+
 def width_of(min_x: float, max_x: float) -> float:
     return max_x - min_x
 
@@ -3617,8 +4968,18 @@ def build_city() -> None:
         glass = material(f"Glass_{spec['id']}", "#b7d4e2", 0.08, 0.0, 0.35)
         hedge = material("Hedge", "#5f8448", 0.9)
         plaster_cache[spec["id"]] = plaster
-        floor_h = 0.08
+        seated = spec["id"] in SEATED
+        shell = parent
+        if seated:
+            shell = empty(f"{spec['id']}_seat", parent, (0, 0, SEAT_LIFT), "trim", hearth_structure=spec["id"])
         top = spec["floorTop"]
+        if seated:
+            floor_bottom = FOUNDATION_H - 0.01
+            floor_h = top - floor_bottom
+            floor_z = (top + floor_bottom) * 0.5
+        else:
+            floor_h = 0.08
+            floor_z = top - floor_h * 0.5
         floor_sx = spec["maxX"] - spec["minX"] - 0.28
         floor_sz = spec["maxZ"] - spec["minZ"] - 0.28
 
@@ -3630,18 +4991,20 @@ def build_city() -> None:
                     loop[layer].uv = (loop.vert.co.x * 0.45, loop.vert.co.y * 0.45)
 
         floor = new_mesh(f"{spec['id']}_floor", lay_floor)
-        floor.location = ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), top - floor_h * 0.5)
+        floor.location = ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), floor_z)
         assign(floor, floor_mat)
         mark(floor, "floor", hearth_structure=spec["id"])
         floor.parent = parent
         link(floor)
+        wall_base = float(spec.get("foundation") or 0.0)
         for index, wall in enumerate(house_walls(spec)):
             mat = hedge if wall["surface"] == "hedge" else plaster
             kind = "hedge" if wall["surface"] == "hedge" else "wall"
+            hold = parent if wall["surface"] == "hedge" else shell
             if wall["surface"] == "hedge":
-                picket_span(wall, parent, hedge, index)
+                picket_span(wall, hold, hedge, index)
             elif wall["window"] and wall["surface"] == "plaster":
-                windowed_wall(wall, mat, glass, trim, parent, index, inside if wall["exterior"] else None)
+                windowed_wall(wall, mat, glass, trim, hold, index, inside if wall["exterior"] else None, wall_base)
             else:
                 wall_mat = inside if wall["surface"] == "plaster" and not wall["exterior"] else mat
                 skinned_box(
@@ -3650,30 +5013,35 @@ def build_city() -> None:
                     wall["z"],
                     wall["sx"],
                     wall["sz"],
-                    wall["h"],
-                    0,
+                    wall["h"] - wall_base,
+                    wall_base,
                     wall_mat,
-                    parent,
+                    hold,
                     kind,
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
                     hearth_exterior=1 if wall["exterior"] else 0,
                 )
                 if wall["exterior"] and wall["surface"] == "plaster":
-                    interior_skin(wall, inside, parent, index)
+                    interior_skin(wall, inside, hold, index, wall_base)
             if wall["surface"] == "plaster" and wall["exterior"]:
-                cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
-                cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
+                # Ash's cap stays inside the siding and under the roof plane.
+                if spec["id"] == "ash-house":
+                    cap_x, cap_z, cap_h, cap_base = wall["sx"], wall["sz"], 0.06, wall["h"] - 0.08
+                else:
+                    cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
+                    cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
+                    cap_h, cap_base = 0.07, wall["h"] - 0.02
                 box_obj(
                     f"{spec['id']}_coping_{index}",
                     wall["x"],
                     wall["z"],
                     cap_x,
                     cap_z,
-                    0.07,
-                    wall["h"] - 0.02,
+                    cap_h,
+                    cap_base,
                     trim,
-                    parent,
+                    hold,
                     "wall",
                     hearth_structure=spec["id"],
                     hearth_facing=wall["facing"],
@@ -3693,39 +5061,96 @@ def build_city() -> None:
                 0.06,
                 2.5,
                 ceil,
-                parent,
+                shell,
                 "ceiling",
                 hearth_structure=spec["id"],
             )
-            build_roof(spec, parent, roof_mat, plaster)
-            house_trim(spec, parent, trim, roof_mat)
-            door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
-            hinge = empty(
-                f"{spec['id']}_door",
-                parent,
-                (spec["doorX"] - 0.52, -door_z, 0),
-                "door",
-                hearth_structure=spec["id"],
-            )
-            door = new_mesh(f"{spec['id']}_door_panel", lambda bm: box(bm, 1.05, 0.07, 2.15))
-            door.location = (0.52, 0, 1.08)
-            assign(door, material(f"Door_{spec['id']}", spec["door"], 0.5))
-            mark(door, "door_panel", hearth_structure=spec["id"])
-            door.parent = hinge
-            link(door)
-            glass_door = material(f"DoorGlass_{spec['id']}", "#d5e7ef", 0.08, 0.0, 0.4)
-            pane = new_mesh(f"{spec['id']}_door_pane", lambda bm: box(bm, 0.38, 0.02, 0.7))
-            pane.location = (0.52, -0.02, 1.45)
-            assign(pane, glass_door)
-            mark(pane, "door_panel", hearth_structure=spec["id"])
-            pane.parent = hinge
-            link(pane)
-            handle = new_mesh(f"{spec['id']}_door_handle", lambda bm: box(bm, 0.08, 0.04, 0.04))
-            handle.location = (0.86, -0.05, 1.05)
-            assign(handle, material("Brass", "#c6a15a", 0.3, 0.6))
-            mark(handle, "door_panel", hearth_structure=spec["id"])
-            handle.parent = hinge
-            link(handle)
+            build_roof(spec, shell, roof_mat, plaster)
+            if spec["id"] == "ash-house":
+                wood_gable(spec, parent, material("AshGable", "#a56b3e", 0.66))
+            house_trim(spec, parent, trim, roof_mat, shell)
+            add_eave_drainage(spec, parent, SEAT_LIFT if seated else 0.0)
+            if spec["id"] == "ash-house":
+                # Ash's leaf and frame come from front-door.glb in the view, which hides
+                # this hinge's children and lifts the jamb and head fills below.
+                door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
+                door_side = spec.get("doorSide", "s")
+                # Positive local Y is toward the street on a south door. The leaf's outer face
+                # is the foundation face, and the leaf sits on that stone.
+                street = 1.0 if door_side == "s" else -1.0
+                leaf_w, leaf_h, leaf_t = 1.05, 2.10, 0.07
+                # On a raised house the leaf sits on the finished floor, not the stone.
+                threshold = float(spec["floorTop"]) - 0.005 if spec.get("foundation") else 0.18
+                out = street * 0.055
+                hinge_x = spec["doorX"] - 0.52
+                hinge = empty(
+                    f"{spec['id']}_door",
+                    parent,
+                    (hinge_x, -door_z, 0),
+                    "door",
+                    hearth_structure=spec["id"],
+                )
+                door = new_mesh(f"{spec['id']}_door_panel", lambda bm, leaf_w=leaf_w, leaf_t=leaf_t, leaf_h=leaf_h: box(bm, leaf_w, leaf_t, leaf_h))
+                door.location = (leaf_w * 0.5, out, threshold + leaf_h * 0.5)
+                assign(door, material(f"Door_{spec['id']}", spec["door"], 0.5))
+                mark(door, "door_panel", hearth_structure=spec["id"])
+                door.parent = hinge
+                link(door)
+                glass_door = material(f"DoorGlass_{spec['id']}", "#d5e7ef", 0.08, 0.0, 0.4)
+                pane = new_mesh(f"{spec['id']}_door_pane", lambda bm: box(bm, 0.38, 0.02, 0.7))
+                pane.location = (leaf_w * 0.5, out + street * (leaf_t * 0.5 + 0.01), threshold + leaf_h * 0.62)
+                assign(pane, glass_door)
+                mark(pane, "door_panel", hearth_structure=spec["id"])
+                pane.parent = hinge
+                link(pane)
+                handle = new_mesh(f"{spec['id']}_door_handle", lambda bm: box(bm, 0.08, 0.04, 0.04))
+                handle.location = (leaf_w - 0.16, out + street * (leaf_t * 0.5 + 0.02), threshold + leaf_h * 0.45)
+                assign(handle, material("Brass", "#c6a15a", 0.3, 0.6))
+                mark(handle, "door_panel", hearth_structure=spec["id"])
+                handle.parent = hinge
+                link(handle)
+                if spec["id"] == "ash-house":
+                    # Jambs and a head close the wall onto the leaf so the door is not floating in the opening.
+                    opening_left = spec["doorX"] - 1.05
+                    leaf_left = hinge_x
+                    leaf_right = hinge_x + leaf_w
+                    opening_right = spec["doorX"] + 1.05
+                    head = threshold + leaf_h
+                    for tag, edge_a, edge_b in (("l", opening_left, leaf_left), ("r", leaf_right, opening_right)):
+                        skinned_box(
+                            f"{spec['id']}_jamb_{tag}",
+                            (edge_a + edge_b) * 0.5,
+                            door_z,
+                            edge_b - edge_a,
+                            THICK,
+                            2.7 - wall_base,
+                            wall_base,
+                            plaster,
+                            parent,
+                            "wall",
+                            hearth_structure=spec["id"],
+                            hearth_facing=door_side,
+                            hearth_exterior=1,
+                        )
+                    skinned_box(
+                        f"{spec['id']}_door_head",
+                        (leaf_left + leaf_right) * 0.5,
+                        door_z,
+                        leaf_w,
+                        THICK,
+                        2.7 - head,
+                        head,
+                        plaster,
+                        parent,
+                        "wall",
+                        hearth_structure=spec["id"],
+                        hearth_facing=door_side,
+                        hearth_exterior=1,
+                    )
+            else:
+                # The frame and sill rest on the finished floor, which is not lifted;
+                # the lintel grows to meet the lifted wall top.
+                build_front_door(spec, parent, trim, SEAT_LIFT if seated else 0.0)
             if spec["id"] in ("ash-house", "cedar-house"):
                 box_obj(
                     f"{spec['id']}_chimney",
@@ -3734,9 +5159,9 @@ def build_city() -> None:
                     0.46,
                     0.46,
                     0.9,
-                    3.3,
+                    chimney_bottom(spec, spec["maxX"] - 1.6, (spec["minZ"] + spec["maxZ"]) * 0.5, 0.46, 0.46),
                     material(f"Chimney_{spec['id']}", "#6e5348", 0.8),
-                    parent,
+                    shell,
                     "roof",
                     hearth_structure=spec["id"],
                 )
@@ -3748,16 +5173,21 @@ def build_city() -> None:
                     1.3,
                     1.1,
                     0.9,
-                    3.15,
+                    chimney_bottom(spec, spec["doorX"], spec["maxZ"] - 2.2, 1.3, 1.1),
                     plaster,
                     parent,
                     "roof",
                     hearth_structure=spec["id"],
                 )
-            plant_yard(spec, parent)
+            if spec["id"] in SIMPLE_YARDS:
+                simple_yard(spec, parent)
+            else:
+                plant_yard(spec, parent)
+            if spec["id"] == "ash-house":
+                ash_yard(parent)
             empty(
                 f"{spec['id']}_light",
-                parent,
+                shell,
                 ((spec["minX"] + spec["maxX"]) * 0.5, -((spec["minZ"] + spec["maxZ"]) * 0.5), 2.4),
                 "light_socket",
                 hearth_structure=spec["id"],
@@ -3852,12 +5282,25 @@ def build_city() -> None:
             if wx < 9.2 or wz > 8.05:
                 continue
             hang_curtains(f"ash_curtain_{wall['facing']}_{spot}", wx, wz, axis, ix, iz, ash, cloth, rod_mat)
-    part("ash_plant_pot", ash, (15.15, -6.9, 0.2), (1, 1, 1), material("Pot", "#a15a3c", 0.6), lambda bm: put_cone(bm, 0.12, 0.09, 0.16, (0, 0, 0), 10))
-    part("ash_plant", ash, (15.15, -6.9, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
+    part("ash_plant_pot", ash, (12.4, -7.75, 0.2), (1, 1, 1), material("Pot", "#a15a3c", 0.6), lambda bm: put_cone(bm, 0.12, 0.09, 0.16, (0, 0, 0), 10))
+    part("ash_plant", ash, (12.4, -7.75, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
     # Doorway from the south room into the north room. The opening is the gap already in that wall.
     jamb = material("Jamb", "#f7f3ec", 0.55)
+    jamb_base = float(ash_spec["foundation"])
     for edge in (9.06, 10.94):
-        box_obj("ash_jamb_" + str(edge), edge, 8.15, 0.1, 0.28, 2.16, 0, jamb, ash, "trim", hearth_structure="ash-house")
+        box_obj(
+            "ash_jamb_" + str(edge),
+            edge,
+            8.15,
+            0.1,
+            0.28,
+            2.16 - jamb_base,
+            jamb_base,
+            jamb,
+            ash,
+            "trim",
+            hearth_structure="ash-house",
+        )
     box_obj("ash_door_head", 10.0, 8.15, 2.0, 0.28, 0.1, 2.16, jamb, ash, "trim", hearth_structure="ash-house")
     table_wood = material("TableWood", "#8a5a3a", 0.5)
     table_top = material("TableTop", "#c4a27a", 0.48)

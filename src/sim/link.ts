@@ -1,4 +1,5 @@
 import { localToCity } from "../building/geom.ts";
+import { publishHousehold } from "./build-life";
 import { createHousehold } from "../building/sample.ts";
 import { BuildingSession } from "../building/session.ts";
 import type { FloorFinish, HouseholdModel, WallSegment } from "../building/model.ts";
@@ -9,7 +10,7 @@ import {
   DEFAULT_BUDGET_SHARES,
   ELLISON_STARTING_MARKS,
 } from "../economy/catalog.ts";
-import { buildHousehold } from "../economy/money.ts";
+import { addEnvelopes, allocate, buildHousehold } from "../economy/money.ts";
 import { advance, createEconomy } from "../economy/simulate.ts";
 import type { EconomyState, Presence } from "../economy/types.ts";
 import { influenceOn } from "../../relationships/src/behavior.ts";
@@ -62,11 +63,14 @@ export function depositWage(world: World, agent: Agent, marks: number): void {
     agent.money += marks;
     return;
   }
+  const paid = {
+    ...household,
+    marks: household.marks + marks,
+    envelopes: addEnvelopes(household.envelopes, allocate(marks, household.budgetShares)),
+  };
   world.economy = {
     ...world.economy,
-    households: world.economy.households.map((item) =>
-      item.id === household.id ? { ...item, marks: item.marks + marks } : item,
-    ),
+    households: world.economy.households.map((item) => (item.id === household.id ? paid : item)),
   };
   mirrorPurse(world);
 }
@@ -181,6 +185,7 @@ export function callStreetTool(world: World): string {
   }
   world.building = session.model;
   world.buildRevision += 1;
+  publishHousehold(world);
   return message;
 }
 

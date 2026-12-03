@@ -34,7 +34,10 @@ describe("dress", () => {
     expect(redress(world, mira)).toBe(true);
     expect(mira.wearing.occasion).toBe("sleep");
     expect(mira.appearance.shoeStyle).toBe("barefoot");
-    progressAction(world, mira, 0.1, 5);   // the sleep ends
+    progressAction(world, mira, 0.1, 5);   // the sleep ends: the get-up clip plays, still in sleepwear
+    expect(mira.action?.type === "use" && mira.action.stage).toBe("exit");
+    expect(mira.wearing.occasion).toBe("sleep");
+    for (let i = 0; i < 100 && mira.action; i++) progressAction(world, mira, 0.1, 0);
     expect(mira.action).toBeNull();
     expect(mira.wearing.occasion).toBe("everyday");
     expect(mira.appearance).toEqual(before);

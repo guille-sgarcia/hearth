@@ -75,6 +75,32 @@ describe("save schema 2", () => {
     expect(loaded.agents[1].wearing.occasion).toBe("everyday");
   });
 
+  it("brings an older save's furniture up to the current house, keeping what happened to it", () => {
+    const world = createWorld(3);
+    const envelope = v1Envelope(world);
+    // An older house: no washer, lamp or tub yet, the bed's old block, and no fixtures or lamp switches.
+    envelope.world.objects = envelope.world.objects
+      .filter((object: { id: string }) => !["ash-washer", "ash-lamp", "ash-tub"].includes(object.id))
+      .map((object: Record<string, unknown>) => {
+        const { fixture: _fixture, lit: _lit, ...rest } = object;
+        return object.id === "ash-bed" ? { ...rest, block: { sx: 1.15, sz: 1.85 }, occupantId: "mira" } : rest;
+      });
+    envelope.world.objects.push({ id: "raised-shelf", kind: "cupboard", chunkId: "ash-house", label: "Shelf", x: 1, z: 1, yaw: 0, useX: 1, useZ: 2, block: null, servings: 3, occupantId: null });
+    const loaded = deserializeWorld(JSON.stringify(envelope));
+    const ids = loaded.objects.map((object) => object.id);
+    for (const id of ["ash-washer", "ash-lamp", "ash-tub", "raised-shelf"]) expect(ids).toContain(id);
+    const bed = loaded.objects.find((object) => object.id === "ash-bed")!;
+    expect(bed.block).toEqual(world.objects.find((object) => object.id === "ash-bed")!.block);
+    expect(bed.occupantId).toBe("mira");
+    expect(bed.fixture).toBe(world.objects.find((object) => object.id === "ash-bed")!.fixture);
+    expect(loaded.objects.find((object) => object.id === "ash-lamp")!.lit).toBe(true);
+    // and a v2 save keeps a lamp switched off
+    loaded.objects.find((object) => object.id === "ash-lamp")!.lit = false;
+    const again = deserializeWorld(serializeWorld(loaded));
+    expect(again.objects.find((object) => object.id === "ash-lamp")!.lit).toBe(false);
+    expect(again.objects.filter((object) => object.id === "raised-shelf")).toHaveLength(1);
+  });
+
   it("still rejects an unknown version", () => {
     const envelope = JSON.parse(serializeWorld(createWorld(1)));
     envelope.schemaVersion = 0;
