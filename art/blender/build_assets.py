@@ -2725,29 +2725,70 @@ def windowed_wall(wall: dict, mat, glass, trim, parent, index: int, inside=None)
             tile_uv(bm, float(mat["hearth_u"]), float(mat["hearth_v"]))
 
     def trim_mesh(bm):
-        frame = 0.07
-        proud = 0.035
+        """Line the cut so the sash sits in the wall: jamb, casing, and a sill."""
+        jamb = 0.08
+        casing = 0.09
+        face = thick * 0.5
+        reveal = thick + 0.012
+        board = 0.045
         for center in centers:
             x, z = world(center)
-            px, pz = x + ox * proud, z + oz * proud
+            # Jambs fill the opening through the wall, up to the glass.
+            for edge in (-1, 1):
+                ex, ez = world(center + edge * (win_w * 0.5 - jamb * 0.5))
+                if along:
+                    _cube(bm, ex, ez, jamb, reveal, win_h, sill)
+                else:
+                    _cube(bm, ex, ez, reveal, jamb, win_h, sill)
+            head_y = sill + win_h - jamb
             if along:
-                _cube(bm, px, pz, win_w + 0.16, thick + 0.06, frame, sill + win_h - frame * 0.15)
-                _cube(bm, px, pz, win_w + 0.16, thick + 0.06, frame, sill - 0.015)
-                for edge in (-win_w * 0.5, win_w * 0.5):
-                    ex, ez = world(center + edge)
-                    _cube(bm, ex + ox * proud, ez + oz * proud, frame, thick + 0.06, win_h, sill)
-                _cube(bm, px, pz, 0.04, thick + 0.05, win_h * 0.82, sill + 0.08)
-                _cube(bm, px, pz, win_w * 0.78, thick + 0.05, 0.04, sill + win_h * 0.45)
-                _cube(bm, x + ox * 0.09, z + oz * 0.09, win_w + 0.2, 0.12, 0.05, sill - 0.01)
+                _cube(bm, x, z, win_w, reveal, jamb, head_y)
+                _cube(bm, x, z, win_w, reveal, jamb, sill)
             else:
-                _cube(bm, px, pz, thick + 0.06, win_w + 0.16, frame, sill + win_h - frame * 0.15)
-                _cube(bm, px, pz, thick + 0.06, win_w + 0.16, frame, sill - 0.015)
-                for edge in (-win_w * 0.5, win_w * 0.5):
-                    ex, ez = world(center + edge)
-                    _cube(bm, ex + ox * proud, ez + oz * proud, thick + 0.06, frame, win_h, sill)
-                _cube(bm, px, pz, thick + 0.05, 0.04, win_h * 0.82, sill + 0.08)
-                _cube(bm, px, pz, thick + 0.05, win_w * 0.78, 0.04, sill + win_h * 0.45)
-                _cube(bm, x + ox * 0.09, z + oz * 0.09, 0.12, win_w + 0.2, 0.05, sill - 0.01)
+                _cube(bm, x, z, reveal, win_w, jamb, head_y)
+                _cube(bm, x, z, reveal, win_w, jamb, sill)
+            # Casing on the siding, proud of the boards.
+            fx, fz = x + ox * (face + board * 0.55), z + oz * (face + board * 0.55)
+            if along:
+                _cube(bm, fx, fz, win_w + casing * 2, board, casing, sill + win_h)
+                _cube(bm, fx, fz, win_w + casing * 2, board, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex + ox * (face + board * 0.55), ez + oz * (face + board * 0.55), casing, board, win_h, sill)
+                _cube(bm, fx, fz, 0.045, board + 0.01, win_h - jamb * 2, sill + jamb)
+                _cube(bm, fx, fz, win_w - jamb * 2, board + 0.01, 0.04, sill + win_h * 0.48)
+            else:
+                _cube(bm, fx, fz, board, win_w + casing * 2, casing, sill + win_h)
+                _cube(bm, fx, fz, board, win_w + casing * 2, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex + ox * (face + board * 0.55), ez + oz * (face + board * 0.55), board, casing, win_h, sill)
+                _cube(bm, fx, fz, board + 0.01, 0.045, win_h - jamb * 2, sill + jamb)
+                _cube(bm, fx, fz, board + 0.01, win_w - jamb * 2, 0.04, sill + win_h * 0.48)
+            # Sill and apron, standing out from the siding.
+            sx, sz = x + ox * (face + 0.07), z + oz * (face + 0.07)
+            if along:
+                _cube(bm, sx, sz, win_w + casing * 2 + 0.1, 0.16, 0.055, sill - 0.02)
+                _cube(bm, x + ox * (face + board * 0.4), z + oz * (face + board * 0.4), win_w + casing * 2, board, 0.07, sill - casing - 0.05)
+            else:
+                _cube(bm, sx, sz, 0.16, win_w + casing * 2 + 0.1, 0.055, sill - 0.02)
+                _cube(bm, x + ox * (face + board * 0.4), z + oz * (face + board * 0.4), board, win_w + casing * 2, 0.07, sill - casing - 0.05)
+            # Matching casing on the room side, so the opening is not a raw cut.
+            ix, iz = x - ox * (face + board * 0.55), z - oz * (face + board * 0.55)
+            if along:
+                _cube(bm, ix, iz, win_w + casing * 2, board, casing, sill + win_h)
+                _cube(bm, ix, iz, win_w + casing * 2, board, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex - ox * (face + board * 0.55), ez - oz * (face + board * 0.55), casing, board, win_h, sill)
+                _cube(bm, x - ox * (face + 0.05), z - oz * (face + 0.05), win_w + casing * 2 + 0.06, 0.12, 0.045, sill - 0.015)
+            else:
+                _cube(bm, ix, iz, board, win_w + casing * 2, casing, sill + win_h)
+                _cube(bm, ix, iz, board, win_w + casing * 2, casing, sill - casing)
+                for edge in (-1, 1):
+                    ex, ez = world(center + edge * (win_w * 0.5 + casing * 0.5))
+                    _cube(bm, ex - ox * (face + board * 0.55), ez - oz * (face + board * 0.55), board, casing, win_h, sill)
+                _cube(bm, x - ox * (face + 0.05), z - oz * (face + 0.05), 0.12, win_w + casing * 2 + 0.06, 0.045, sill - 0.015)
 
     def glass_mesh(bm):
         for center in centers:
