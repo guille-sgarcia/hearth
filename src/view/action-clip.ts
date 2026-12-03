@@ -1,7 +1,7 @@
 import { ENTER_SECONDS, EXIT_SECONDS, clipFor } from "../sim/object-actions";
 import type { ClipId, UseStage, UseVerb } from "../sim/types";
 
-type ClipPose = "idle" | "sit" | "sleep" | "curl" | "work" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type" | "call" | "answer" | "read" | "listen";
+type ClipPose = "idle" | "sit" | "sleep" | "curl" | "work" | "recline" | "sweep" | "chop" | "bite" | "reach" | "rinse" | "type" | "call" | "answer" | "read" | "listen";
 
 /**
  * Authored poses. `u` runs from 0 (standing at the use point) to 1 (settled on
@@ -95,7 +95,7 @@ const TOILET: readonly Key[] = [
 /** At the basin: lean in over the sink. */
 const RINSE: readonly Key[] = [
   { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
-  { u: 1, pitch: -0.42, onto: 1, pose: "reach", drop: 0 },
+  { u: 1, pitch: -0.12, onto: 1, pose: "rinse", drop: 0 },
 ];
 
 const BATHE: readonly Key[] = [
