@@ -329,7 +329,7 @@ async function bootGame(): Promise<void> {
     view.camera.yaw = Math.PI;
     view.camera.distance = 5.4;
     view.camera.targetDistance = 5.4;
-    view.lookAt = new THREE.Vector3(10, 0.28, 2.5);
+    view.lookAt = new THREE.Vector3(10, 0.45, 2.6);
   }
   if (params.has("birdbath")) {
     view.camera.pitch = 0.42;

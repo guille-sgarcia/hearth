@@ -14,9 +14,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CITY = os.path.join(ROOT, "public", "models", "cinder-lane.glb")
 KIT = os.path.join(ROOT, "src", "building", "assets", "doormat.glb")
 
-# Ash House door is at x=10 on the south wall (z=3). The step is 1.5 by 0.7,
-# centered at z=2.5 (after the raised foundation), and its top is 12 cm off the ground.
-PLACE = (10.0, 0.122, 2.5)
+# Ash House door is at x=10 on the south wall (z=3). In play the old stone step
+# is hidden and the covered stoop (porch.glb) stands at the door; its deck is
+# lifted to the raised threshold, 0.335 m, and runs from z 1.73 to 3.07. The
+# mat lies on that deck just outside the door.
+PLACE = (10.0, 0.335, 2.6)
 
 WOOL = (0.55, 0.16, 0.14, 1)
 CREAM = (0.90, 0.84, 0.72, 1)
