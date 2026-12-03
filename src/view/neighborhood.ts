@@ -21,6 +21,7 @@ import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 import { mountHouseNumbers } from "./house-number";
+import { tuneMaterials } from "./graphics";
 
 export type View = {
   renderer: THREE.WebGLRenderer;
@@ -60,6 +61,8 @@ export type View = {
   outline: OutlinePass;
   /** Shade meshes whose glow follows a lamp switch. */
   shades: THREE.Mesh[];
+  /** Picture settings, once the graphics control is attached. */
+  graphics?: { syncSize: () => void; settings: { highQuality: boolean } };
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -1214,6 +1217,7 @@ export function updateView(view: View, world: World, dt: number): void {
     view.markSpin = spinActiveCrystal(view.mark, dt, view.markSpin);
   }
   paintStreetTools(view, world);
+  if (view.graphics?.settings.highQuality) tuneMaterials(view, true);
 
   for (const [id, chunk] of view.chunks) {
     chunk.visible = world.activeChunks.includes(id);
@@ -1508,6 +1512,7 @@ export function resizeView(view: View): void {
   view.renderer.setSize(width, height);
   view.composer.setSize(width, height);
   view.outline.setSize(width, height);
+  view.graphics?.syncSize();
 }
 
 const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter|Washer|Dryer|Phone)\.kit/;
