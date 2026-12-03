@@ -5282,8 +5282,8 @@ def build_city() -> None:
             if wx < 9.2 or wz > 8.05:
                 continue
             hang_curtains(f"ash_curtain_{wall['facing']}_{spot}", wx, wz, axis, ix, iz, ash, cloth, rod_mat)
-    part("ash_plant_pot", ash, (15.15, -6.9, 0.2), (1, 1, 1), material("Pot", "#a15a3c", 0.6), lambda bm: put_cone(bm, 0.12, 0.09, 0.16, (0, 0, 0), 10))
-    part("ash_plant", ash, (15.15, -6.9, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
+    part("ash_plant_pot", ash, (12.4, -7.75, 0.2), (1, 1, 1), material("Pot", "#a15a3c", 0.6), lambda bm: put_cone(bm, 0.12, 0.09, 0.16, (0, 0, 0), 10))
+    part("ash_plant", ash, (12.4, -7.75, 0.42), (0.22, 0.22, 0.28), material("Houseplant", "#3f6b45", 0.6), lambda bm: uv_sphere(bm, 1, 10, 8))
     # Doorway from the south room into the north room. The opening is the gap already in that wall.
     jamb = material("Jamb", "#f7f3ec", 0.55)
     jamb_base = float(ash_spec["foundation"])

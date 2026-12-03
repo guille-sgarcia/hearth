@@ -118,8 +118,26 @@ async function bootGame(): Promise<void> {
     }
     world.clock.timeScale = 0;
   }
+  const loft = params.has("loft");
+  if (loft) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 15.28;
+      player.z = 7.59;
+      player.story = 0;
+      player.yaw = Math.PI;
+      player.action = null;
+    }
+    world.clock.timeScale = 0;
+  }
   const view = await createView(app, world);
   const graphics = attachGraphics(view);
+  if (loft) {
+    view.camera.yaw = -1.91;
+    view.camera.pitch = 0.48;
+    view.camera.distance = 4.6;
+    view.camera.targetDistance = 4.6;
+  }
   const hud = createHud();
   hud.onPace = setPace;
   hud.onGraphics = (settings) => graphics.apply(settings);

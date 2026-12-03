@@ -41,7 +41,7 @@ import {
   tryTurnStair,
 } from "../building/revise.ts";
 import { BuildingSession } from "../building/session.ts";
-import { coverClosedRooms, raiseForStair } from "../building/stories.ts";
+import { coverClosedRooms, flightRise, flightSteps, groundWallTop, raiseForStair } from "../building/stories.ts";
 import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofColor, trySetRoofCovering, trySetRoofForm } from "../building/validate.ts";
 import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adoptStructure } from "../sim/build-life";
 import { insideClosedHouse } from "../sim/layout";
@@ -444,17 +444,21 @@ export function attachBuildMode(options: {
       return;
     }
     if (entry.tool === "stairs") {
+      const from = level < 0 ? level + 1 : level;
+      const direction = level < 0 ? ("down" as const) : ("up" as const);
+      const to = from + (direction === "down" ? -1 : 1);
+      const rise = flightRise(from, to, groundWallTop(session.model));
       const stair = {
         id: nextId("stair"),
         position: point,
         rotation: yaw,
-        width: 0.9,
-        run: 2.2,
-        rise: 2.4,
-        steps: 12,
+        width: 1,
+        run: 3.2,
+        rise,
+        steps: flightSteps(rise),
         form: "straight" as const,
-        direction: level < 0 ? ("down" as const) : ("up" as const),
-        story: level < 0 ? level + 1 : level,
+        direction,
+        story: from,
         paid: stairPrice(),
       };
       const added = tryAddStair(session.model, stair);
