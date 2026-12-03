@@ -18,6 +18,7 @@ const HEIGHT: Record<SimObject["kind"], number> = {
   shower: 1.9,
   tub: 0.6,
   television: 0.55,
+  phone: 0.9,
 };
 
 const _box = new THREE.Box3();

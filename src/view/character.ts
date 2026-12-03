@@ -156,7 +156,7 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   figure.settle();
 }
 
-export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type";
+export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type" | "call" | "answer";
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -322,6 +322,26 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     armR.rotation.z = 0.15;
     foreR.rotation.x = -0.35;
     armL.rotation.x = -0.35;
+  } else if (pose === "call") {
+    const talk = Math.sin(phase * 1.4);
+    armR.rotation.x = -0.35;
+    armR.rotation.z = -0.55;
+    foreR.rotation.x = -2.35;
+    handR.rotation.x = -0.4;
+    head.rotation.z = 0.22;
+    head.rotation.y = -0.28;
+    head.rotation.x = talk * 0.04;
+    armL.rotation.x = -0.12;
+  } else if (pose === "answer") {
+    const nod = Math.sin(phase * 1.8);
+    armL.rotation.x = -0.35;
+    armL.rotation.z = -1.15;
+    foreL.rotation.x = -2.35;
+    handL.rotation.x = -0.4;
+    head.rotation.z = -0.18;
+    head.rotation.y = 0.22;
+    head.rotation.x = 0.04 + nod * 0.08;
+    spine.rotation.y = 0.05;
   } else {
     // Standing: weight on one leg, a slow sway, the head a little off level.
     const sway = Math.sin(phase * 0.5);
@@ -416,6 +436,7 @@ function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typ
   if (clip === "rinse") return 0.5;
   if (clip === "bathe") return 0.18;
   if (clip === "soak") return 0.02;
+  if (clip === "call") return 0.55;
   return 0.46;
 }
 
@@ -479,6 +500,23 @@ function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, 
   const u = clipAmount(clip, action.stage, action.stageTime ?? 0);
   const sample = sampleClip(clip, u);
   if (clip === "watch") return placeWatch(object, agent, world, u, sample);
+  if (clip === "answer") {
+    const floor = surfaceY(agent.x, agent.z, agent.story ?? 0);
+    return {
+      u,
+      clip,
+      x: agent.x,
+      z: agent.z,
+      y: floor,
+      pitch: 0,
+      yaw: agent.yaw,
+      from: sample.from,
+      to: sample.to,
+      mix: sample.mix,
+      drop: 0,
+      cushion: 0,
+    };
+  }
   const dx = object.x - object.useX;
   const dz = object.z - object.useZ;
   const len = Math.hypot(dx, dz) || 1;
