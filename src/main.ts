@@ -3,18 +3,36 @@ import "./style.css";
 import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
 import { deserializeWorld, serializeWorld } from "./sim/save";
-import { createView, renderPortrait, resizeView, updateView } from "./view/neighborhood";
+import { createView, renderPortrait, resizeView, setUseOutline, updateView } from "./view/neighborhood";
 import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
+import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
+import { cancelAction, dropQueued, queueUse } from "./sim/actions";
+import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
+import { outlineTargets, pickObject } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 
 const SAVE_KEY = "hearth.save.v1";
 
 declare global {
   interface Window {
-    __hearth?: { fps: number; ready: boolean };
+    __hearth?: {
+      fps: number;
+      ready: boolean;
+      project?: (x: number, y: number, z: number) => { x: number; y: number } | null;
+      play?: {
+        x: number;
+        z: number;
+        verb: string | null;
+        stage: string | null;
+        queue: string[];
+        bed: string | null;
+        minute: number;
+        scale: number;
+      };
+    };
   }
 }
 
@@ -87,7 +105,30 @@ async function bootGame(): Promise<void> {
       }
     },
   });
-  hud.root.append(build.root);
+  const menu = createActionMenu({
+    onChoose: (objectId, actionId) => {
+      const player = world.agents.find((agent) => agent.role === "player");
+      if (!player) return;
+      const result = queueUse(world, player, objectId, actionId);
+      if (!result.ok) hud.toast(result.reason);
+    },
+    onStop: () => {
+      const player = world.agents.find((agent) => agent.role === "player");
+      if (player) cancelAction(world, player);
+    },
+    onDrop: (index) => {
+      const player = world.agents.find((agent) => agent.role === "player");
+      if (player) dropQueued(player, index);
+    },
+  });
+  hud.root.append(build.root, menu.root);
+  const projectPoint = (x: number, y: number, z: number) => {
+    const width = view.renderer.domElement.clientWidth;
+    const height = view.renderer.domElement.clientHeight;
+    const point = new THREE.Vector3(x, y, z).project(view.camera.camera);
+    if (point.z > 1) return null;
+    return { x: (point.x * 0.5 + 0.5) * width, y: (-point.y * 0.5 + 0.5) * height };
+  };
   window.addEventListener("keydown", (event) => {
     if (event.repeat) return;
     const key = event.key.toLowerCase();
@@ -128,21 +169,56 @@ async function bootGame(): Promise<void> {
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
+  let pressX = 0;
+  let pressY = 0;
+  let pressed = false;
+  let hoveredId: string | null = null;
+  const aim = (clientX: number, clientY: number) => {
+    const rect = view.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, view.camera.camera);
+    const hit = pickObject(raycaster.ray, world.objects);
+    return hit && offersFor(hit).length > 0 ? hit.id : null;
+  };
   view.renderer.domElement.addEventListener("pointerdown", (event) => {
     if (build.active() && event.button === 0) {
       build.pointerDown(event);
       return;
+    }
+    if (event.button === 0) {
+      pressed = true;
+      pressX = event.clientX;
+      pressY = event.clientY;
     }
     dragging = true;
     lastX = event.clientX;
     lastY = event.clientY;
   });
   window.addEventListener("pointerup", (event) => {
+    const click = pressed && Math.hypot(event.clientX - pressX, event.clientY - pressY) < 6;
+    pressed = false;
     dragging = false;
-    if (build.active()) build.pointerUp(event);
+    if (build.active()) {
+      build.pointerUp(event);
+      menu.close();
+      return;
+    }
+    if (!click || event.button !== 0) return;
+    hoveredId = aim(event.clientX, event.clientY);
+    if (hoveredId) menu.open(hoveredId);
+    else menu.close();
   });
   window.addEventListener("pointermove", (event) => {
-    if (build.active()) build.pointerMove(event);
+    if (build.active()) {
+      hoveredId = null;
+      build.pointerMove(event);
+    } else if (!dragging) {
+      hoveredId = aim(event.clientX, event.clientY);
+    }
     if (!dragging) return;
     view.camera.yaw -= (event.clientX - lastX) * 0.005;
     const pitchMax = build.active() ? 1.35 : 1.05;
@@ -219,6 +295,29 @@ async function bootGame(): Promise<void> {
     simulate(world, dt);
     updateView(view, world, dt);
     hud.update(world);
+    if (build.active()) {
+      menu.close();
+      hoveredId = null;
+    }
+    menu.sync(world, projectPoint);
+    setUseOutline(view, world, outlineTargets(hoveredId, menu.target(), build.active()), build.active());
+    const player = world.agents.find((agent) => agent.role === "player");
+    const bed = world.objects.find((object) => object.id === "ash-bed");
+    const use = player?.action?.type === "use" ? player.action : player?.action?.type === "go" && player.action.next.type === "use" ? player.action.next : null;
+    window.__hearth = {
+      ...(window.__hearth ?? { fps: 0, ready: true }),
+      project: projectPoint,
+      play: {
+        x: player?.x ?? 0,
+        z: player?.z ?? 0,
+        verb: use && "verb" in use ? use.verb : null,
+        stage: player?.action?.type === "use" ? (player.action.stage ?? "hold") : player?.action?.type === "go" ? "walk" : null,
+        queue: (player?.queue ?? []).map((item) => item.label),
+        bed: bed?.occupantId ?? null,
+        minute: world.clock.minute,
+        scale: world.clock.timeScale,
+      },
+    };
     // The portrait is a real view of the person, refreshed a few times a second.
     if (now - portraitStamp > 350) {
       portraitStamp = now;
@@ -227,7 +326,7 @@ async function bootGame(): Promise<void> {
     view.composer.render();
     frames += 1;
     if (now - fpsStamp > 1000) {
-      window.__hearth = { fps: Math.round((frames * 1000) / (now - fpsStamp)), ready: true };
+      window.__hearth = { ...(window.__hearth ?? { ready: true }), fps: Math.round((frames * 1000) / (now - fpsStamp)), ready: true };
       frames = 0;
       fpsStamp = now;
     }

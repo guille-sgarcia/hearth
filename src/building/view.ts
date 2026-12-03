@@ -157,6 +157,7 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   if (piece.catalog === 'hood') object.position.y += 1.84;
   object.rotation.y = piece.rotation;
   object.userData.hearth_build = 'piece';
+  object.userData.hearth_use = `raised-${piece.id}`;
   object.userData.hearth_story = piece.story ?? 0;
   if (!custom) tintPiece(object, piece.finish);
   if (piece.join) {

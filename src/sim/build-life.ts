@@ -6,22 +6,22 @@ import { tryAddWall } from "../building/validate.ts";
 import type { PursePort } from "../building/play.ts";
 import { creditMarks, drawMarks } from "../economy/money.ts";
 import { BOUNDS, STRUCTURES, WALLS, type Wall } from "./layout";
-import type { ObjectKind, SimObject, World } from "./types";
+import type { Fixture, ObjectKind, SimObject, World } from "./types";
 
 const HOUSEHOLD_ID = "ash";
 const BUILT = "raised-";
 
-const USE: Record<FurnitureKind, { kind: ObjectKind; servings: number | null; verbLabel: string }> = {
-  bed: { kind: "bed", servings: null, verbLabel: "Bed" },
-  food_storage: { kind: "fridge", servings: 8, verbLabel: "Larder" },
-  seat: { kind: "sofa", servings: null, verbLabel: "Seat" },
-  table: { kind: "counter", servings: null, verbLabel: "Table" },
-  desk: { kind: "desk", servings: null, verbLabel: "Desk" },
-  counter: { kind: "counter", servings: null, verbLabel: "Counter" },
-  bench: { kind: "bench", servings: null, verbLabel: "Bench" },
-  cupboard: { kind: "cupboard", servings: 6, verbLabel: "Cupboard" },
-  sofa: { kind: "sofa", servings: null, verbLabel: "Lounge" },
-  prop: { kind: "bench", servings: null, verbLabel: "Prop" },
+const USE: Record<FurnitureKind, { kind: ObjectKind; fixture: Fixture; servings: number | null; verbLabel: string }> = {
+  bed: { kind: "bed", fixture: "bed", servings: null, verbLabel: "Bed" },
+  food_storage: { kind: "fridge", fixture: "larder", servings: 8, verbLabel: "Larder" },
+  seat: { kind: "sofa", fixture: "seat", servings: null, verbLabel: "Seat" },
+  table: { kind: "counter", fixture: "table", servings: null, verbLabel: "Table" },
+  desk: { kind: "desk", fixture: "desk", servings: null, verbLabel: "Desk" },
+  counter: { kind: "counter", fixture: "counter", servings: null, verbLabel: "Counter" },
+  bench: { kind: "bench", fixture: "bench", servings: null, verbLabel: "Bench" },
+  cupboard: { kind: "cupboard", fixture: "cupboard", servings: 6, verbLabel: "Cupboard" },
+  sofa: { kind: "sofa", fixture: "lounge", servings: null, verbLabel: "Lounge" },
+  prop: { kind: "bench", fixture: "bench", servings: null, verbLabel: "Prop" },
 };
 
 function useOffset(piece: FurniturePiece): { x: number; z: number } {
@@ -103,6 +103,7 @@ function objectFromPiece(model: HouseholdModel, piece: FurniturePiece): SimObjec
     kind: spec.kind,
     chunkId: model.adoptedStructureId ?? model.residencePlaceId,
     label: piece.catalog ? `${spec.verbLabel}` : spec.verbLabel,
+    fixture: spec.fixture,
     x: at.x,
     z: at.z,
     yaw: piece.rotation + model.cityAnchor.yaw,
