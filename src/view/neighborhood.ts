@@ -15,6 +15,7 @@ import type { World } from "../sim/types";
 import { BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES } from "../sim/layout";
 import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
+import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { clipAmount } from "./action-clip";
 import { frameGarage, placeGarageAndDriveway } from "./garage";
@@ -538,6 +539,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   restFeet(city, floorPads);
   clearWalls(city);
   restFeet(city, floorPads);
+  seatApplianceContact(city, floorPads);
   const laundry = await placeLaundry();
   if (laundry) scene.add(laundry);
   await placeLeaningBicycle(scene);
