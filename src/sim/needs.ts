@@ -47,9 +47,12 @@ function raise(agent: Agent, motive: MotiveId, amount: number): void {
   side[motive] = clampNeed(side[motive] + amount);
 }
 
+/** Clips that keep a person clean: the laundry wash, the sink, the shower, and the tub. */
+const WASHING = new Set(["wash", "rinse", "bathe", "soak"]);
+
 /**
  * Object actions feed the motive they match.
- * Eat and snack fill hunger, sleep and nap fill energy, wash fills hygiene.
+ * Eat and snack fill hunger, sleep and nap fill energy, washing up fills hygiene.
  * Sitting and reclining fill fun.
  */
 export function applyUseNeeds(agent: Agent, verb: UseVerb, clip: ClipId | UseVerb | string, simMinutes: number): void {
@@ -57,7 +60,7 @@ export function applyUseNeeds(agent: Agent, verb: UseVerb, clip: ClipId | UseVer
   if (pose === "eat" || pose === "snack" || verb === "eat") raise(agent, "hunger", 8.4 * simMinutes);
   if (pose === "cook") raise(agent, "hunger", 1.6 * simMinutes);
   if (pose === "sleep" || pose === "nap" || verb === "sleep") raise(agent, "energy", 2.2 * simMinutes);
-  if (pose === "wash") raise(agent, "hygiene", 6 * simMinutes);
+  if (WASHING.has(pose)) raise(agent, "hygiene", 6 * simMinutes);
   if (pose === "sit" || pose === "recline" || verb === "sit") raise(agent, "fun", 2.1 * simMinutes);
   if (verb === "work") agent.needs.purpose = clampNeed(agent.needs.purpose + 2.4 * simMinutes);
   if (verb === "sit") agent.needs.social = clampNeed(agent.needs.social + 1.3 * simMinutes);
@@ -82,7 +85,7 @@ export function decayNeeds(agent: Agent, simMinutes: number): void {
   });
   const side = sideMotives(agent);
   const clip = agent.action?.type === "use" ? (agent.action.clip ?? agent.action.verb) : null;
-  const washing = clip !== null && String(clip) === "wash";
+  const washing = clip !== null && WASHING.has(String(clip));
   const playing = clip === "sit" || clip === "recline" || verb === "sit";
   if (!playing) side.fun = clampNeed(side.fun - MOTIVE_DECAY.fun * simMinutes);
   if (!washing) side.hygiene = clampNeed(side.hygiene - MOTIVE_DECAY.hygiene * simMinutes);
