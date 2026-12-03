@@ -122,6 +122,44 @@ async function placeAshPatio(city: THREE.Group): Promise<void> {
   }
 }
 
+/**
+ * Two yard trees and a shrub on the east lawn of Ash House.
+ * The east wall is x 16. The floor stays inside the walls. The street is z ≤ 2.7.
+ * Trunks stay at y = 0, on the grass.
+ */
+async function placeAshYardPlants(scene: THREE.Scene): Promise<void> {
+  const [treeFile, shrubFile] = await Promise.all([
+    fetch("/src/building/assets/yard-tree.glb"),
+    fetch("/src/building/assets/shrub.glb"),
+  ]);
+  if (!treeFile.ok || !shrubFile.ok) return;
+  const [treeGltf, shrubGltf] = await Promise.all([
+    loader.parseAsync(await treeFile.arrayBuffer(), ""),
+    loader.parseAsync(await shrubFile.arrayBuffer(), ""),
+  ]);
+  const yard = new THREE.Group();
+  yard.name = "ash-yard-plants";
+  const spots: { source: THREE.Object3D; x: number; z: number; yaw: number; scale: number }[] = [
+    { source: treeGltf.scene, x: 17.55, z: 8.0, yaw: 0.6, scale: 1.05 },
+    { source: treeGltf.scene, x: 17.7, z: 11.15, yaw: 2.2, scale: 0.98 },
+    { source: shrubGltf.scene, x: 17.25, z: 9.5, yaw: 1.0, scale: 1.15 },
+  ];
+  for (const spot of spots) {
+    const plant = spot.source.clone(true);
+    plant.position.set(spot.x, 0, spot.z);
+    plant.rotation.y = spot.yaw;
+    plant.scale.setScalar(spot.scale);
+    plant.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    yard.add(plant);
+  }
+  scene.add(yard);
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -231,6 +269,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   await placeAshPatio(city);
   await hangBalcony(city);
   await placeGarageAndDriveway(scene);
+  await placeAshYardPlants(scene);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
   const laundry = await placeLaundry();
