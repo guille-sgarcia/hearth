@@ -17,6 +17,7 @@ import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
+import { mountHouseNumbers } from "./house-number";
 
 export type View = {
   renderer: THREE.WebGLRenderer;
@@ -163,6 +164,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(skyDome);
 
   const city = await loadModel("/models/cinder-lane.glb");
+  mountHouseNumbers(city);
   scene.add(city);
   await placeComputer(city);
   const floorPads = collectFloorPads(city);
