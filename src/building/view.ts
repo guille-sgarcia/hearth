@@ -148,7 +148,10 @@ function placeFurniture(assets: BuildingAssets, model: HouseholdModel, id: strin
   if (piece.kind === 'food_storage') renamePrefix(object, 'Food.kit.', `Food.${piece.id}.`);
   object.position.set(piece.position.x, storyLift(piece.story), piece.position.z);
   // The hood mounts above a range. Its origin is the underside of the canopy.
-  if (piece.catalog === 'hood') object.position.y += 1.84;
+  if (piece.catalog === 'hood') {
+    object.position.y += 1.84;
+    object.userData.hearth_mount = 'wall';
+  }
   object.rotation.y = piece.rotation;
   object.userData.hearth_build = 'piece';
   object.userData.hearth_use = `raised-${piece.id}`;

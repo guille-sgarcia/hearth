@@ -6,8 +6,19 @@ import { tryAddRoof, tryAddWall } from './validate.ts';
 
 export const STORY_HEIGHT = 2.4;
 
+/** The boards inside a house. The slab tops out here, above the mesh origin. */
+export const FINISHED_FLOOR = 0.34;
+
 export function storyOf(value: number | undefined): number {
   return value ?? 0;
+}
+
+/**
+ * Height of the surface a moved piece rests on, above the shell origin.
+ * The ground story is the finished floor. A story above that is the plane people stand on.
+ */
+export function floorRest(story = 0): number {
+  return story * STORY_HEIGHT + (story === 0 ? FINISHED_FLOOR : 0);
 }
 
 export function destinationStory(stair: StairRun): number {

@@ -1,4 +1,4 @@
-import { collinearOverlap, dist, distToSegment, finite, finitePoint, pointAlong, pointInPolygon, segmentsCross } from './geom.ts';
+import { collinearOverlap, dist, distToSegment, finite, finitePoint, pointAlong, pointInPolygon, segmentsCross, wallFrame } from './geom.ts';
 import {
   cloneModel,
   fail,
@@ -30,7 +30,8 @@ const LIMITS = {
   doorMinHeight: 1.8,
   windowMinSill: 0.4,
   topGap: 0.08,
-  furnitureMargin: 0.08,
+  /** Overlap past this is inside the wall. Flush contact with the face is still a place. */
+  wallPenetration: 0.012,
   doorKeepOut: 0.32,
 };
 
@@ -145,6 +146,68 @@ export function tryAddOpening(model: HouseholdModel, opening: Opening): Building
   return { ok: true, value: next };
 }
 
+function intervalOverlap(loA: number, hiA: number, loB: number, hiB: number): number {
+  return Math.min(hiA, hiB) - Math.max(loA, loB);
+}
+
+/**
+ * True when the piece's footprint enters a solid run of the wall.
+ * A door gap is not solid. Touching the face is not inside.
+ */
+function footprintInsideWall(piece: FurniturePiece, wall: WallSegment, openings: readonly Opening[]): boolean {
+  const frame = wallFrame(wall.a, wall.b);
+  if (!frame) return false;
+  const ux = frame.ux;
+  const uz = frame.uz;
+  const px = -uz;
+  const pz = ux;
+  const half = wall.thickness / 2;
+  const c = Math.cos(piece.rotation);
+  const s = Math.sin(piece.rotation);
+  const ax = c;
+  const az = -s;
+  const bx = s;
+  const bz = c;
+  const hw = piece.footprint.width / 2;
+  const hd = piece.footprint.depth / 2;
+  const doors = openings
+    .filter((opening) => opening.wallId === wall.id && opening.kind === 'door')
+    .map((opening) => ({ lo: opening.along, hi: opening.along + opening.width }))
+    .sort((left, right) => left.lo - right.lo);
+  const spans: { lo: number; hi: number }[] = [];
+  let cursor = 0;
+  for (const door of doors) {
+    if (door.lo > cursor) spans.push({ lo: cursor, hi: door.lo });
+    cursor = Math.max(cursor, door.hi);
+  }
+  if (cursor < frame.length) spans.push({ lo: cursor, hi: frame.length });
+  const axes: [number, number][] = [
+    [ux, uz],
+    [px, pz],
+    [ax, az],
+    [bx, bz],
+  ];
+  for (const span of spans) {
+    if (span.hi - span.lo < 1e-4) continue;
+    const mid = (span.lo + span.hi) / 2;
+    const wallCenter = { x: wall.a.x + ux * mid, z: wall.a.z + uz * mid };
+    const halfAlong = (span.hi - span.lo) / 2;
+    let inside = true;
+    for (const [axisX, axisZ] of axes) {
+      const pieceCenter = piece.position.x * axisX + piece.position.z * axisZ;
+      const pieceRadius = Math.abs(ax * axisX + az * axisZ) * hw + Math.abs(bx * axisX + bz * axisZ) * hd;
+      const wallCenterProj = wallCenter.x * axisX + wallCenter.z * axisZ;
+      const wallRadius = Math.abs(ux * axisX + uz * axisZ) * halfAlong + Math.abs(px * axisX + pz * axisZ) * half;
+      if (intervalOverlap(pieceCenter - pieceRadius, pieceCenter + pieceRadius, wallCenterProj - wallRadius, wallCenterProj + wallRadius) <= LIMITS.wallPenetration) {
+        inside = false;
+        break;
+      }
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
 function cornersOf(piece: FurniturePiece): Vec2[] {
   const hx = piece.footprint.width / 2;
   const hz = piece.footprint.depth / 2;
@@ -198,10 +261,8 @@ function furnitureIssues(model: HouseholdModel, piece: FurniturePiece): Building
   }
   for (const wall of model.walls) {
     if ((wall.story ?? 0) !== story) continue;
-    for (const sample of samples) {
-      if (distToSegment(wall.a, wall.b, sample) < wall.thickness / 2 + LIMITS.furnitureMargin) {
-        return [issue('furniture-outside', `${piece.id} intersects ${wall.id}`)];
-      }
+    if (footprintInsideWall(piece, wall, model.openings)) {
+      return [issue('furniture-outside', `${piece.id} intersects ${wall.id}`)];
     }
   }
   for (const other of model.furniture) {
