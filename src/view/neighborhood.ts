@@ -12,7 +12,7 @@ import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
-import { BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES } from "../sim/layout";
+import { BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
 import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { seatApplianceContact } from "./appliance-contact";
@@ -209,6 +209,12 @@ async function placeAshFront(city: THREE.Object3D): Promise<void> {
   if (oldStep) oldStep.visible = false;
 }
 
+/** Ash House's right front windows, which carry the authored planter mesh. */
+const FRONT_BOX_SILLS = [
+  { id: "front-a", x: 12.4675, z: 2.785 },
+  { id: "front-b", x: 14.5825, z: 2.785 },
+];
+
 /**
  * Two boxes on the sills of Ash House's right front windows.
  * The mesh origin is the bottom center of the trough.
@@ -218,11 +224,7 @@ async function addFrontWindowBoxes(city: THREE.Object3D): Promise<void> {
     const response = await fetch("/src/building/assets/window-box.glb");
     if (!response.ok) return;
     const gltf = await loader.parseAsync(await response.arrayBuffer(), "");
-    const sills = [
-      { id: "front-a", x: 12.4675 },
-      { id: "front-b", x: 14.5825 },
-    ];
-    for (const sill of sills) {
+    for (const sill of FRONT_BOX_SILLS) {
       const box = gltf.scene.clone(true);
       box.name = `WindowBox.${sill.id}`;
       // The deeper sill board tops out at 0.955 and runs from z 2.74 to 2.90,
@@ -607,6 +609,95 @@ function clearWalls(root: THREE.Object3D) {
   });
 }
 
+const OUTWARD: Record<Facing, [number, number]> = {
+  n: [0, 1],
+  s: [0, -1],
+  e: [1, 0],
+  w: [-1, 0],
+};
+
+/**
+ * A planted trough on every exterior sill. It sits on the sill rail, between
+ * the jambs, and in front of the glass, with its back a few millimetres into
+ * the siding.
+ */
+function plantWindowBoxes(city: THREE.Object3D): void {
+  const holder = new THREE.Group();
+  holder.name = "window-boxes";
+  const wood = new THREE.MeshStandardMaterial({ color: "#a24b2e", roughness: 0.7 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: "#3d2a1c", roughness: 0.95 });
+  const leaf = new THREE.MeshStandardMaterial({ color: "#2f7a34", roughness: 0.55 });
+  const leafDeep = new THREE.MeshStandardMaterial({ color: "#1f5a32", roughness: 0.6 });
+  const bloom = new THREE.MeshStandardMaterial({ color: "#e24b62", roughness: 0.45 });
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const ball = new THREE.SphereGeometry(0.1, 12, 8);
+  // Matches windowed_wall in art/blender/build_assets.py: the sill board is
+  // 0.055 thick with its base 0.02 under the opening, and the jambs are 0.08.
+  const sill = 0.92;
+  const sillTop = sill - 0.02 + 0.055;
+  const jamb = 0.08;
+  const winW = 0.92;
+  const boxW = winW - jamb * 2;
+  const boxD = 0.2;
+  const boxH = 0.22;
+
+  for (const wall of WALLS) {
+    if (!wall.exterior || !wall.window || wall.surface !== "plaster") continue;
+    // Birch and Cedar shells stand on a foundation; their seat node carries that lift.
+    const seat = city.getObjectByName(`${wall.structureId}_seat`);
+    const ledge = sillTop + (seat ? seat.position.y : 0);
+    const along = wall.sx >= wall.sz;
+    const length = along ? wall.sx : wall.sz;
+    if (length < 2.2) continue;
+    const margin = 0.36;
+    const usable = Math.max(0.4, length - margin * 2);
+    const count = Math.max(1, Math.min(4, Math.floor(usable / 1.45)));
+    const slot = usable / count;
+    const thick = along ? wall.sz : wall.sx;
+    const out = thick * 0.5 - 0.008 + boxD * 0.5;
+    const [ox, oz] = OUTWARD[wall.facing];
+    for (let i = 0; i < count; i++) {
+      const local = -length * 0.5 + margin + slot * (i + 0.5);
+      const x = (along ? wall.x + local : wall.x) + ox * out;
+      const z = (along ? wall.z : wall.z + local) + oz * out;
+      // The authored planter already sits on these sills.
+      if (FRONT_BOX_SILLS.some((front) => Math.hypot(front.x - x, front.z - z) < 0.4)) continue;
+      const trough = new THREE.Mesh(boxGeo, wood);
+      trough.scale.set(along ? boxW : boxD, boxH, along ? boxD : boxW);
+      trough.position.set(x, ledge + boxH * 0.5, z);
+      trough.castShadow = true;
+      trough.receiveShadow = true;
+      trough.name = `WindowBox.${wall.structureId}.${wall.facing}.${i}`;
+      holder.add(trough);
+
+      const soil = new THREE.Mesh(boxGeo, soilMat);
+      const soilH = 0.045;
+      soil.scale.set(along ? boxW - 0.08 : boxD - 0.06, soilH, along ? boxD - 0.06 : boxW - 0.08);
+      soil.position.set(x, ledge + boxH - soilH * 0.35, z);
+      holder.add(soil);
+
+      const plants: [number, number, THREE.Material][] = [
+        [-0.24, 0.13, leaf],
+        [0.02, 0.18, leafDeep],
+        [0.22, 0.12, bloom],
+      ];
+      for (const [alongOff, radius, material] of plants) {
+        const plant = new THREE.Mesh(ball, material);
+        const scale = radius / 0.1;
+        plant.scale.setScalar(scale);
+        plant.position.set(
+          x + (along ? alongOff : ox * 0.02),
+          ledge + boxH + radius * 0.55,
+          z + (along ? oz * 0.02 : alongOff),
+        );
+        plant.castShadow = true;
+        holder.add(plant);
+      }
+    }
+  }
+  city.add(holder);
+}
+
 export async function createView(host: HTMLElement, world: World): Promise<View> {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -670,6 +761,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   await placeAshFront(city);
   layRoad(scene);
   await addFrontWindowBoxes(city);
+  plantWindowBoxes(city);
   const floorPads = collectFloorPads(city);
   placeSeatedProps(city);
   restFeet(city, floorPads);
