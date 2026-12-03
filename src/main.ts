@@ -4,6 +4,7 @@ import { createWorld } from "./sim/world";
 import { simulate } from "./sim/simulate";
 import { deserializeWorld, serializeWorld } from "./sim/save";
 import { createView, renderPortrait, resizeView, setUseOutline, updateView } from "./view/neighborhood";
+import { attachGraphics } from "./view/graphics";
 import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
@@ -108,8 +109,10 @@ window.addEventListener("keyup", (event) => {
 
 async function bootGame(): Promise<void> {
   const view = await createView(app, world);
+  const graphics = attachGraphics(view);
   const hud = createHud();
   hud.onPace = setPace;
+  hud.onGraphics = (settings) => graphics.apply(settings);
   app.appendChild(hud.root);
   boot.remove();
   if (new URLSearchParams(location.search).get("frame") === "bathroom") {
