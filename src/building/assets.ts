@@ -57,6 +57,8 @@ export interface BuildingAssets {
   foundationPad?: THREE.Object3D;
   path?: THREE.Object3D;
   rail?: THREE.Object3D;
+  picketFence?: THREE.Object3D;
+  woodFence?: THREE.Object3D;
   plant?: THREE.Object3D;
   desk?: THREE.Object3D;
   sofa?: THREE.Object3D;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { FLOOR_MODULE, KIT_DOOR, KIT_RETURN, KIT_ROOF, KIT_STAIR, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
 import { pointInPolygon } from './geom.ts';
-import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, PieceFinish, RoofColor, RoofSpan, StairRun, WallSegment } from './model.ts';
+import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, PieceFinish, RoofColor, RoofSpan, StairRun, WallSegment, YardFence } from './model.ts';
 import { INTERIOR_COLOR } from './wall-materials.ts';
 import { deriveRooms, roomById, storiesOf } from './rooms.ts';
 import { STORY_HEIGHT } from './stories.ts';
@@ -443,6 +443,69 @@ export interface HouseholdViewOptions {
   house?: THREE.Object3D;
 }
 
+function shade(object: THREE.Object3D) {
+  object.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  });
+}
+
+/** Repeat a 1 m bay. Posts stay square and keep the part of the mesh below y=0. */
+function placeFence(assets: BuildingAssets, fence: YardFence): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `Fence.${fence.id}`;
+  const dx = fence.b.x - fence.a.x;
+  const dz = fence.b.z - fence.a.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const yaw = Math.atan2(-dz, dx);
+  const ux = dx / length;
+  const uz = dz / length;
+  const source = fence.kind === 'picket' ? assets.picketFence : assets.woodFence;
+  const postSrc = source?.getObjectByName('Post');
+  const baySrc = source?.getObjectByName('Bay');
+  const bays = Math.max(1, Math.round(length));
+  const step = length / bays;
+  if (postSrc && baySrc) {
+    for (let i = 0; i <= bays; i += 1) {
+      const post = postSrc.clone(true);
+      post.position.set(fence.a.x + ux * step * i, post.position.y, fence.a.z + uz * step * i);
+      post.rotation.y = yaw;
+      shade(post);
+      group.add(post);
+    }
+    for (let i = 0; i < bays; i += 1) {
+      const bay = baySrc.clone(true);
+      const t = step * (i + 0.5);
+      bay.position.set(fence.a.x + ux * t, bay.position.y, fence.a.z + uz * t);
+      bay.rotation.y = yaw;
+      bay.scale.x = step;
+      shade(bay);
+      group.add(bay);
+    }
+    return group;
+  }
+  const posts = Math.max(2, bays + 1);
+  const wood = fence.kind === 'wood';
+  const material = new THREE.MeshStandardMaterial({ color: wood ? '#8a5a32' : '#f4f1ea', roughness: 0.7 });
+  for (let i = 0; i < posts; i += 1) {
+    const height = wood ? 0.86 : 1.12;
+    const bury = wood ? 0.22 : 0.2;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, height, 0.1), material);
+    const t = (length * i) / (posts - 1);
+    post.position.set(fence.a.x + ux * t, -bury + height / 2, fence.a.z + uz * t);
+    shade(post);
+    group.add(post);
+  }
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(length, wood ? 0.12 : 0.04, 0.03), material);
+  rail.position.set(fence.a.x + ux * length * 0.5, wood ? 0.34 : 0.55, fence.a.z + uz * length * 0.5);
+  rail.rotation.y = yaw;
+  shade(rail);
+  group.add(rail);
+  return group;
+}
+
 function placeYard(assets: BuildingAssets, model: HouseholdModel): THREE.Group {
   const yard = new THREE.Group();
   yard.name = 'Yard';
@@ -491,6 +554,7 @@ function placeYard(assets: BuildingAssets, model: HouseholdModel): THREE.Group {
     mesh.scale.set(length, 1, 1);
     yard.add(mesh);
   }
+  for (const fence of model.yard?.fences ?? []) yard.add(placeFence(assets, fence));
   if (model.yard?.plant) {
     const mesh = assets.plant
       ? assets.plant.clone(true)
