@@ -412,7 +412,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   indexUseMeshes(scene, useMeshes);
   const porch = await mountPorchLights(scene);
   await plantAshFlowerBeds(scene, city);
-  await swapAshFrontDoor(doors);
+  await swapAshFrontDoor(doors, city, solids, walls);
 
   const lookAt = frameGarage(camera, null);
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
@@ -766,7 +766,13 @@ async function plantAshFlowerBeds(scene: THREE.Scene, city?: THREE.Object3D): Pr
 /** Ash's street opening is 2.1 m wide, centered at x=10 on the south wall (z=3). The flat slab sat in the middle of that hole. */
 const ASH_DOOR = { x: 10, z: 3, hingeX: 9.04 };
 
-async function swapAshFrontDoor(doors: THREE.Object3D[]) {
+/**
+ * Plaster jambs and a head the city export uses to close the opening around its plain
+ * slab. The framed door fills the whole 2.1 m opening itself, so they come out with it.
+ */
+const ASH_OPENING_FILL = ["ash-house_jamb_l", "ash-house_jamb_r", "ash-house_door_head"];
+
+async function swapAshFrontDoor(doors: THREE.Object3D[], city?: THREE.Object3D, solids?: THREE.Object3D[], walls?: THREE.Object3D[]) {
   const hinge = doors.find((door) => String(door.userData.hearth_structure ?? "") === "ash-house");
   if (!hinge?.parent) return;
   const response = await fetch("/src/building/assets/front-door.glb");
@@ -791,6 +797,19 @@ async function swapAshFrontDoor(doors: THREE.Object3D[]) {
     }
   });
   for (const child of hinge.children) child.visible = false;
+  for (const name of ASH_OPENING_FILL) {
+    const fill = city?.getObjectByName(name);
+    if (!fill) continue;
+    for (const list of [solids, walls]) {
+      if (!list) continue;
+      for (let i = list.length - 1; i >= 0; i--) {
+        let node: THREE.Object3D | null = list[i];
+        while (node && node !== fill) node = node.parent;
+        if (node) list.splice(i, 1);
+      }
+    }
+    fill.removeFromParent();
+  }
   frame.position.set(ASH_DOOR.x, 0, ASH_DOOR.z);
   hinge.parent.add(frame);
   hinge.userData.hearth_frame = frame;

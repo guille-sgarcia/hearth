@@ -3009,16 +3009,31 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     sz = spec["maxZ"] - spec["minZ"] + 0.18
     stone = material(f"Stone_{spec['id']}", "#8d7b6c", 0.84)
     box_obj(f"{spec['id']}_foundation", cx, cz, sx, sz, 0.18, 0, stone, parent, "trim", hearth_structure=spec["id"])
-    eave = 2.58
-    skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
-    skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
     side = spec.get("doorSide", "s")
-    # Ash uses a ground-level stone path instead of a raised step.
-    if spec["id"] != "ash-house":
-        step_z = spec["minZ"] - 0.45 if side == "s" else spec["maxZ"] + 0.45
-        box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    if spec["id"] == "ash-house":
+        # Fascia sits on the roof edge, outside the siding, top flush with the eave.
+        overhang = 0.48
+        rise = float(spec["rise"])
+        run = ((spec["maxZ"] - spec["minZ"]) + 2 * overhang) * 0.5
+        eave = 2.7 - rise * ((overhang - THICK * 0.5) / run)
+        board = 0.14
+        hx0, hx1 = spec["minX"] - overhang, spec["maxX"] + overhang
+        z0, z1 = spec["minZ"] - overhang, spec["maxZ"] + overhang
+        skinned_box(f"{spec['id']}_eave_s", (hx0 + hx1) * 0.5, z0 + board * 0.5, hx1 - hx0, board, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_n", (hx0 + hx1) * 0.5, z1 - board * 0.5, hx1 - hx0, board, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_w", hx0 + board * 0.5, (z0 + z1) * 0.5, board, z1 - z0, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_e", hx1 - board * 0.5, (z0 + z1) * 0.5, board, z1 - z0, 0.12, eave - 0.12, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    else:
+        eave = 2.58
+        skinned_box(f"{spec['id']}_eave_s", cx, spec["minZ"] - 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_n", cx, spec["maxZ"] + 0.16, sx + 0.2, 0.18, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_w", spec["minX"] - 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+        skinned_box(f"{spec['id']}_eave_e", spec["maxX"] + 0.16, cz, 0.18, sz + 0.2, 0.1, eave, roof_mat, parent, "roof", hearth_structure=spec["id"])
+    # The stone stops at the foundation face. The tread is as wide as the doorway.
+    # On Ash it is the last course of the flat stone path, up to the door sill.
+    foundation_face = spec["minZ"] - 0.09 if side == "s" else spec["maxZ"] + 0.09
+    step_z = foundation_face - 0.35 if side == "s" else foundation_face + 0.35
+    box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 2.1, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
     bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
     soil = material("Soil", "#6b4a32", 0.9)
     bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
@@ -3092,11 +3107,61 @@ def street_edges(parent):
 
 
 
+def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang: float) -> None:
+    """Close the triangle under the gable so the roof edge meets the end walls."""
+    z0 = spec["minZ"] - overhang
+    z1 = spec["maxZ"] + overhang
+    mid = (z0 + z1) * 0.5
+    run = mid - z0
+
+    def height(z: float) -> float:
+        return base + rise * (1 - abs(z - mid) / run)
+
+    def fill(name: str, x: float) -> None:
+        def build(bm, x=x):
+            steps = 12
+            z_start, z_end = spec["minZ"], spec["maxZ"]
+            band = THICK * 0.5
+
+            def v(px, pz, h):
+                return bm.verts.new((px, -pz, h))
+
+            row = []
+            for i in range(steps + 1):
+                z = z_start + (z_end - z_start) * i / steps
+                top = height(z)
+                row.append((v(x - band, z, 2.68), v(x + band, z, 2.68), v(x - band, z, top), v(x + band, z, top)))
+            for i in range(steps):
+                a0, b0, c0, d0 = row[i]
+                a1, b1, c1, d1 = row[i + 1]
+                bm.faces.new((a0, a1, b1, b0))
+                bm.faces.new((c0, d0, d1, c1))
+                bm.faces.new((a0, c0, c1, a1))
+                bm.faces.new((b0, b1, d1, d0))
+            a0, b0, c0, d0 = row[0]
+            a1, b1, c1, d1 = row[-1]
+            bm.faces.new((a0, b0, d0, c0))
+            bm.faces.new((a1, c1, d1, b1))
+
+        skinned = new_mesh(name, build)
+        assign(skinned, mat)
+        mark(skinned, "wall", hearth_structure=spec["id"], hearth_exterior=1)
+        skinned.parent = parent
+        link(skinned)
+
+    fill(f"{spec['id']}_gable_w", spec["minX"])
+    fill(f"{spec['id']}_gable_e", spec["maxX"])
+
+
 def build_roof(spec: dict, parent, mat, gable_mat=None):
     shape = spec.get("roofShape", "gable")
     overhang = 0.48
     base = 2.48 if shape == "aframe" else 2.64
     rise = float(spec.get("rise", 1.3))
+    # Ash's eave is lowered so the slope meets the wall top instead of cutting the coping.
+    if spec.get("id") == "ash-house":
+        run = ((spec["maxZ"] - spec["minZ"]) + 2 * overhang) * 0.5
+        base = 2.7 - rise * ((overhang - THICK * 0.5) / run)
     hx0, hx1 = spec["minX"] - overhang, spec["maxX"] + overhang
     z0, z1 = spec["minZ"] - overhang, spec["maxZ"] + overhang
     depth = z1 - z0
@@ -3149,6 +3214,8 @@ def build_roof(spec: dict, parent, mat, gable_mat=None):
     mark(obj, "roof", hearth_structure=spec["id"], hearth_exterior=1)
     obj.parent = parent
     link(obj)
+    if spec.get("id") == "ash-house" and gable_mat is not None:
+        _ash_gable_walls(spec, parent, gable_mat, base, rise, overhang)
     if shape in ("gable", "saltbox", "aframe", "gambrel"):
         ridge_z = mid if shape != "saltbox" else z0 + depth * 0.28
         skinned_box(
@@ -3770,16 +3837,21 @@ def build_city() -> None:
                 if wall["exterior"] and wall["surface"] == "plaster":
                     interior_skin(wall, inside, parent, index)
             if wall["surface"] == "plaster" and wall["exterior"]:
-                cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
-                cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
+                # Ash's cap stays inside the siding and under the roof plane.
+                if spec["id"] == "ash-house":
+                    cap_x, cap_z, cap_h, cap_base = wall["sx"], wall["sz"], 0.06, wall["h"] - 0.08
+                else:
+                    cap_x = wall["sx"] + (0.1 if wall["sx"] >= wall["sz"] else 0.04)
+                    cap_z = wall["sz"] + (0.1 if wall["sz"] > wall["sx"] else 0.04)
+                    cap_h, cap_base = 0.07, wall["h"] - 0.02
                 box_obj(
                     f"{spec['id']}_coping_{index}",
                     wall["x"],
                     wall["z"],
                     cap_x,
                     cap_z,
-                    0.07,
-                    wall["h"] - 0.02,
+                    cap_h,
+                    cap_base,
                     trim,
                     parent,
                     "wall",
@@ -3808,32 +3880,78 @@ def build_city() -> None:
             build_roof(spec, parent, roof_mat, plaster)
             house_trim(spec, parent, trim, roof_mat)
             door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
+            door_side = spec.get("doorSide", "s")
+            # Positive local Y is toward the street on a south door. The leaf's outer face
+            # is the foundation face, and the leaf sits on that stone.
+            street = 1.0 if door_side == "s" else -1.0
+            leaf_w, leaf_h, leaf_t = 1.05, 2.10, 0.07
+            threshold = 0.18
+            out = street * 0.055
+            hinge_x = spec["doorX"] - 0.52
             hinge = empty(
                 f"{spec['id']}_door",
                 parent,
-                (spec["doorX"] - 0.52, -door_z, 0),
+                (hinge_x, -door_z, 0),
                 "door",
                 hearth_structure=spec["id"],
             )
-            door = new_mesh(f"{spec['id']}_door_panel", lambda bm: box(bm, 1.05, 0.07, 2.15))
-            door.location = (0.52, 0, 1.08)
+            door = new_mesh(f"{spec['id']}_door_panel", lambda bm, leaf_w=leaf_w, leaf_t=leaf_t, leaf_h=leaf_h: box(bm, leaf_w, leaf_t, leaf_h))
+            door.location = (leaf_w * 0.5, out, threshold + leaf_h * 0.5)
             assign(door, material(f"Door_{spec['id']}", spec["door"], 0.5))
             mark(door, "door_panel", hearth_structure=spec["id"])
             door.parent = hinge
             link(door)
             glass_door = material(f"DoorGlass_{spec['id']}", "#d5e7ef", 0.08, 0.0, 0.4)
             pane = new_mesh(f"{spec['id']}_door_pane", lambda bm: box(bm, 0.38, 0.02, 0.7))
-            pane.location = (0.52, -0.02, 1.45)
+            pane.location = (leaf_w * 0.5, out + street * (leaf_t * 0.5 + 0.01), threshold + leaf_h * 0.62)
             assign(pane, glass_door)
             mark(pane, "door_panel", hearth_structure=spec["id"])
             pane.parent = hinge
             link(pane)
             handle = new_mesh(f"{spec['id']}_door_handle", lambda bm: box(bm, 0.08, 0.04, 0.04))
-            handle.location = (0.86, -0.05, 1.05)
+            handle.location = (leaf_w - 0.16, out + street * (leaf_t * 0.5 + 0.02), threshold + leaf_h * 0.45)
             assign(handle, material("Brass", "#c6a15a", 0.3, 0.6))
             mark(handle, "door_panel", hearth_structure=spec["id"])
             handle.parent = hinge
             link(handle)
+            if spec["id"] == "ash-house":
+                # Jambs and a head close the wall onto the leaf so the door is not floating in the opening.
+                opening_left = spec["doorX"] - 1.05
+                leaf_left = hinge_x
+                leaf_right = hinge_x + leaf_w
+                opening_right = spec["doorX"] + 1.05
+                head = threshold + leaf_h
+                for tag, edge_a, edge_b in (("l", opening_left, leaf_left), ("r", leaf_right, opening_right)):
+                    skinned_box(
+                        f"{spec['id']}_jamb_{tag}",
+                        (edge_a + edge_b) * 0.5,
+                        door_z,
+                        edge_b - edge_a,
+                        THICK,
+                        2.7,
+                        0,
+                        plaster,
+                        parent,
+                        "wall",
+                        hearth_structure=spec["id"],
+                        hearth_facing=door_side,
+                        hearth_exterior=1,
+                    )
+                skinned_box(
+                    f"{spec['id']}_door_head",
+                    (leaf_left + leaf_right) * 0.5,
+                    door_z,
+                    leaf_w,
+                    THICK,
+                    2.7 - head,
+                    head,
+                    plaster,
+                    parent,
+                    "wall",
+                    hearth_structure=spec["id"],
+                    hearth_facing=door_side,
+                    hearth_exterior=1,
+                )
             if spec["id"] in ("ash-house", "cedar-house"):
                 box_obj(
                     f"{spec['id']}_chimney",
