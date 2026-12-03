@@ -12,7 +12,7 @@ import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
-import { insideClosedHouse, insidePavilion, PROP_TEMPLATES, STRUCTURES } from "../sim/layout";
+import { BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES } from "../sim/layout";
 import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
@@ -229,26 +229,119 @@ function floorTopAt(pads: readonly THREE.Box3[], x: number, z: number): number {
   return top;
 }
 
+const _box = new THREE.Box3();
+
+function standsOnFloor(obj: THREE.Object3D): boolean {
+  const kind = String(obj.userData.hearth_kind ?? "");
+  const parentKind = String(obj.parent?.userData.hearth_kind ?? "");
+  const build = String(obj.userData.hearth_build ?? "");
+  const loose = LOOSE_FEET.test(obj.name) && parentKind !== "prop";
+  if (kind !== "prop" && !loose && build !== "piece") return false;
+  return true;
+}
+
 /**
- * City props rise until their origin meets the floor already drawn.
+ * City props rise until the bottom of their mesh meets the floor already drawn.
  * A piece moved in build mode settles by its mesh base, up or down, onto the finished floor.
  */
 function restFeet(root: THREE.Object3D, pads: readonly THREE.Box3[]) {
   root.updateMatrixWorld(true);
   root.traverse((obj) => {
-    const kind = String(obj.userData.hearth_kind ?? "");
-    const parentKind = String(obj.parent?.userData.hearth_kind ?? "");
-    const build = String(obj.userData.hearth_build ?? "");
-    if (build === "piece") {
+    if (!standsOnFloor(obj)) return;
+    if (String(obj.userData.hearth_build ?? "") === "piece") {
       settlePieceBase(obj, Number(obj.userData.hearth_story ?? 0));
       return;
     }
-    const loose = LOOSE_FEET.test(obj.name) && parentKind !== "prop";
-    if (kind !== "prop" && !loose) return;
-    obj.getWorldPosition(_seat);
-    const top = floorTopAt(pads, _seat.x, _seat.z);
-    if (top <= 0.02 || _seat.y >= top - 0.01) return;
-    obj.position.y += top - _seat.y;
+    _box.setFromObject(obj);
+    if (_box.isEmpty()) return;
+    const top = floorTopAt(pads, (_box.min.x + _box.max.x) / 2, (_box.min.z + _box.max.z) / 2);
+    if (top <= 0.02) return;
+    const lift = top - _box.min.y;
+    if (lift > 0.01) obj.position.y += lift;
+  });
+}
+
+/** Move authored pieces onto the seated plan, then build the bookcase there. */
+function placeSeatedProps(root: THREE.Object3D) {
+  for (const prop of PROP_TEMPLATES) {
+    const node = root.getObjectByName(prop.id);
+    if (node) {
+      node.position.x = prop.x;
+      node.position.z = prop.z;
+      continue;
+    }
+    if (prop.id !== "ash-bedroom-bookcase") continue;
+    const caseMesh = makeBookcase();
+    caseMesh.position.set(prop.x, 0, prop.z);
+    root.add(caseMesh);
+  }
+}
+
+function makeBookcase(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "ash-bedroom-bookcase";
+  group.userData.hearth_kind = "prop";
+  group.userData.hearth_use = "ash-bedroom-bookcase";
+  const wood = new THREE.MeshStandardMaterial({ color: "#c49a62", roughness: 0.62 });
+  const backMat = new THREE.MeshStandardMaterial({ color: "#a67c48", roughness: 0.7 });
+  const { sx, sz } = BOOKCASE;
+  const height = 1.68;
+  const thick = 0.028;
+  const add = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  add(thick, height, sz, sx / 2 - thick / 2, height / 2, 0, backMat);
+  add(sx, height, thick, 0, height / 2, sz / 2 - thick / 2, wood);
+  add(sx, height, thick, 0, height / 2, -sz / 2 + thick / 2, wood);
+  const shelfCount = 5;
+  for (let i = 0; i < shelfCount; i += 1) {
+    const y = 0.05 + (i * (height - 0.1)) / (shelfCount - 1);
+    add(sx - 0.02, 0.02, sz - thick * 2, -0.006, y, 0, wood);
+  }
+  const colors = ["#6ea8c9", "#d36b8a", "#7d9a62", "#efe4c8", "#c9844a", "#3f5e86", "#b5523a", "#8a6bb5"];
+  const shelfY = [0.05, 0.44, 0.83, 1.22];
+  shelfY.forEach((base, row) => {
+    let z = -sz / 2 + 0.08;
+    for (let n = 0; n < 4; n += 1) {
+      const w = 0.06 + ((row + n) % 3) * 0.012;
+      const h = 0.22 + ((row * 3 + n) % 4) * 0.02;
+      const color = colors[(row * 3 + n) % colors.length] ?? "#efe4c8";
+      add(0.05, h, w, -0.04, base + 0.02 + h / 2, z + w / 2, new THREE.MeshStandardMaterial({ color, roughness: 0.55 }));
+      z += w + 0.012;
+    }
+  });
+  return group;
+}
+
+/** Pull a mesh that still intersects a wall back into the room. */
+function clearWalls(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const moved: THREE.Object3D[] = [];
+  root.traverse((obj) => {
+    if (moved.some((parent) => obj.parent === parent || parent === obj)) return;
+    const kind = String(obj.userData.hearth_kind ?? "");
+    const plant = kind === "furniture" && /plant$/i.test(obj.name);
+    if (!standsOnFloor(obj) && !plant) return;
+    if (/curtain|rod|banner/i.test(obj.name)) return;
+    _box.setFromObject(obj);
+    if (_box.isEmpty()) return;
+    const sx = _box.max.x - _box.min.x;
+    const sz = _box.max.z - _box.min.z;
+    const cx = (_box.min.x + _box.max.x) / 2;
+    const cz = (_box.min.z + _box.max.z) / 2;
+    const shell = STRUCTURES.find((item) => cx >= item.minX - 0.2 && cx <= item.maxX + 0.2 && cz >= item.minZ - 0.2 && cz <= item.maxZ + 0.2);
+    if (!shell) return;
+    const next = seatFootprint(cx, cz, sx, sz, shell.id);
+    const dx = next.x - cx;
+    const dz = next.z - cz;
+    if (Math.abs(dx) < 0.005 && Math.abs(dz) < 0.005) return;
+    obj.position.x += dx;
+    obj.position.z += dz;
+    moved.push(obj);
   });
 }
 
@@ -313,6 +406,9 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   await placeAshYardPlants(scene);
   await placeAshFront(city);
   const floorPads = collectFloorPads(city);
+  placeSeatedProps(city);
+  restFeet(city, floorPads);
+  clearWalls(city);
   restFeet(city, floorPads);
   const laundry = await placeLaundry();
   if (laundry) scene.add(laundry);
@@ -651,7 +747,9 @@ function placeBookcase(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes
   if (!source) return;
   const piece = source.clone(true);
   piece.name = "Bookcase.kit";
-  piece.position.set(4.29, 0.34, 9.55);
+  // Stand it on the seated footprint, clear of the baseboard, where the sim uses it.
+  const seat = PROP_TEMPLATES.find((prop) => prop.id === "ash-bookcase");
+  piece.position.set(seat?.x ?? 4.29, 0.34, seat?.z ?? 9.55);
   piece.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
