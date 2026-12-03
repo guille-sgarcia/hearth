@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { TREES } from "../src/sim/layout";
 
 function glbJson(path: string): { asset?: { generator?: string }; nodes?: { name?: string; extras?: Record<string, unknown> }[]; meshes?: unknown[] } {
   const buf = readFileSync(path);
@@ -76,6 +77,60 @@ describe("Blender art path", () => {
     expect((hoseKit.nodes ?? []).some((node) => node.name === "HoseReel.kit")).toBe(true);
     expect((city.meshes ?? []).length).toBeGreaterThan(80);
     expect(cityNodes.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
+  });
+
+  it("plants trunks and stems on the ground and keeps street trunks on the verge", () => {
+    const city = glbJson("public/models/cinder-lane.glb") as {
+      nodes?: {
+        name?: string;
+        translation?: number[];
+        mesh?: number;
+        children?: number[];
+        extras?: { hearth_kind?: string };
+      }[];
+      meshes?: { primitives: { attributes: { POSITION?: number } }[] }[];
+      accessors?: { min: number[]; max: number[] }[];
+    };
+    const nodes = city.nodes ?? [];
+    const meshMinY = (node: (typeof nodes)[number], parentY = 0) => {
+      if (node.mesh == null) return null;
+      const y = parentY + (node.translation?.[1] ?? 0);
+      let min = Infinity;
+      let max = -Infinity;
+      for (const prim of city.meshes?.[node.mesh]?.primitives ?? []) {
+        const acc = city.accessors?.[prim.attributes.POSITION ?? -1];
+        if (!acc) continue;
+        min = Math.min(min, acc.min[1] + y);
+        max = Math.max(max, acc.max[1] + y);
+      }
+      return { min, max };
+    };
+    for (const [index, tree] of TREES.entries()) {
+      const root = nodes.find((node) => node.name === `tree_${index}`);
+      expect(root?.translation?.[0]).toBeCloseTo(tree.x, 2);
+      expect(root?.translation?.[2]).toBeCloseTo(tree.z, 2);
+      const trunk = nodes.find((node) => node.name === `tree_${index}_trunk`);
+      const crown = nodes.find((node) => node.name === `tree_${index}_crown`);
+      const trunkBox = trunk ? meshMinY(trunk, root?.translation?.[1] ?? 0) : null;
+      const crownBox = crown ? meshMinY(crown, root?.translation?.[1] ?? 0) : null;
+      expect(trunkBox?.min ?? 1).toBeLessThanOrEqual(0.02);
+      expect(crownBox && trunkBox ? crownBox.min : 1).toBeLessThan(trunkBox?.max ?? 0);
+    }
+    const shrubs = nodes.filter((node) => /_shrub_/.test(node.name ?? "") && node.children);
+    expect(shrubs.length).toBeGreaterThan(20);
+    for (const shrub of shrubs) {
+      const stem = nodes.find((node) => node.name === `${shrub.name}_stem`);
+      const leaf = nodes.find((node) => node.name === `${shrub.name}_leaf`);
+      const stemBox = stem ? meshMinY(stem, shrub.translation?.[1] ?? 0) : null;
+      const leafBox = leaf ? meshMinY(leaf, shrub.translation?.[1] ?? 0) : null;
+      expect(stemBox?.min ?? 1, shrub.name).toBeLessThanOrEqual(0.02);
+      expect(leafBox && stemBox ? leafBox.min : 99, shrub.name).toBeLessThan(stemBox?.max ?? 0);
+    }
+    const hedges = nodes.filter((node) => node.extras?.hearth_kind === "hedge");
+    expect(hedges.length).toBeGreaterThan(0);
+    for (const hedge of hedges) {
+      expect(meshMinY(hedge)?.min ?? 1, hedge.name).toBeLessThanOrEqual(0.02);
+    }
   });
 
   it("exports a soft original skin material from Blender", () => {

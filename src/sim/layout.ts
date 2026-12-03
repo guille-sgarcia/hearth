@@ -293,9 +293,22 @@ export const STRUCTURES: Structure[] = [
   },
 ];
 
+/**
+ * Hedge and shrub stems sit in the yard, off the sidewalk and off the rooms.
+ * The hedge stays 0.7 m out so it clears the Ash flower beds against the facade.
+ */
+const HEDGE_SETBACK = 0.7;
+const SHRUB_SETBACK = 1.05;
+const SHRUB_END_SETBACK = 0.35;
+/** Birch and Cedar have open yards with one shrub beside the path. */
+const OPEN_YARD_SHRUB: Record<string, { dx: number; out: number }> = {
+  "birch-house": { dx: 2.35, out: 0.55 },
+  "cedar-house": { dx: 2.05, out: 0.85 },
+};
+
 function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
-  const hedgeZ = doorSide === "s" ? s.minZ - 0.7 : s.maxZ + 0.7;
+  const hedgeZ = doorSide === "s" ? s.minZ - HEDGE_SETBACK : s.maxZ + HEDGE_SETBACK;
   return [
     ...alongX(s.id, s.minZ, s.minX, s.maxX, doorSide === "s" ? door : null, "s", true, "plaster", true),
     ...alongX(s.id, s.maxZ, s.minX, s.maxX, doorSide === "n" ? door : null, "n", true, "plaster", true),
@@ -858,7 +871,21 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
   },
 ] satisfies PropTemplate[]).map(seatProp);
 
-/** Trunks only. Canopies are visual. Street trunks sit in the lawn strip just behind the north walk slab, clear of the lamp posts. */
+/**
+ * The street, matching art/blender/build_assets.py: asphalt from lip to lip
+ * (NORTH_LIP, SOUTH_LIP), then a gutter, the curb and the walk slab out to the
+ * lawn (WALK_REACH 2.18 m north, SOUTH_WALK_REACH 1.05 m south). The verge is
+ * the lawn strip just behind each walk.
+ */
+export const ASPHALT = { minX: -42, maxX: 120, minZ: -9.5, maxZ: -3.18 };
+export const NORTH_WALK = { minZ: -3.18, maxZ: -1.0 };
+export const SOUTH_WALK = { minZ: -10.55, maxZ: -9.5 };
+/** Lawn between the back of the north walk and the shared lane's edge. */
+export const NORTH_VERGE = { minZ: -1.0, maxZ: 0.7 };
+/** Lawn between the back of the south walk and the south facades. */
+export const SOUTH_VERGE = { minZ: -11.85, maxZ: -10.6 };
+
+/** Trunks only. Canopies are visual. Street trunks sit in the lawn strip just behind the north walk slab, clear of the lamp posts, never in a room or on asphalt. */
 export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 1.6, z: 8.2, scale: 1.05 },
   { x: 18.4, z: 10.2, scale: 1.15 },
@@ -883,6 +910,29 @@ export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 84.2, z: 9.35, scale: 0.85 },
   { x: 89.2, z: 9.45, scale: 0.95 },
 ];
+
+/**
+ * Stem positions for yard shrubs, as plant_yard and the open yards in
+ * art/blender/build_assets.py place them. The mesh stem meets the ground here.
+ */
+export const SHRUBS: { x: number; z: number }[] = STRUCTURES.flatMap((structure) => {
+  if (structure.kind !== "house" || structure.doorX === null) return [];
+  const south = structure.minZ < 0;
+  const sign = south ? 1 : -1;
+  const front = south ? structure.maxZ : structure.minZ;
+  const open = OPEN_YARD_SHRUB[structure.id];
+  if (open) return [{ x: structure.doorX + open.dx, z: front + sign * open.out }];
+  const span = structure.maxX - structure.minX;
+  const spots: { x: number; z: number }[] = [];
+  for (const t of [0.07, 0.18, 0.82, 0.94]) {
+    const x = structure.minX + span * t;
+    if (Math.abs(x - structure.doorX) < 1.5) continue;
+    spots.push({ x, z: front + sign * SHRUB_SETBACK });
+  }
+  spots.push({ x: structure.minX - 0.55, z: front + sign * SHRUB_END_SETBACK });
+  spots.push({ x: structure.maxX + 0.55, z: front + sign * SHRUB_END_SETBACK });
+  return spots;
+});
 
 /** On the verge, north of the walk and the shared lane. Kept in step with art/blender/build_assets.py. */
 export const LAMPS: { x: number; z: number }[] = [
@@ -995,6 +1045,9 @@ export function pointBlockedExcept(x: number, z: number, structureId: string | n
   }
   for (const tree of TREES) {
     if (Math.hypot(x - tree.x, z - tree.z) < 0.32) return true;
+  }
+  for (const shrub of SHRUBS) {
+    if (Math.hypot(x - shrub.x, z - shrub.z) < 0.12) return true;
   }
   for (const lamp of LAMPS) {
     if (Math.hypot(x - lamp.x, z - lamp.z) < 0.18) return true;
