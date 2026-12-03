@@ -17,6 +17,7 @@ import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { clipAmount } from "./action-clip";
+import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 import { mountHouseNumbers } from "./house-number";
@@ -229,6 +230,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   await placeComputer(city);
   await placeAshPatio(city);
   await hangBalcony(city);
+  await placeGarageAndDriveway(scene);
   const floorPads = collectFloorPads(city);
   restFeet(city, floorPads);
   const laundry = await placeLaundry();
@@ -343,6 +345,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const kit = await loadKit();
   seatAshChimney(city, kit?.chimney, roofs);
   tuckAshPlanters(city);
+  trimCornerShrub(city);
   placeAshYard(chunks.get("ash-house") ?? scene, kit);
   if (kit) placeBathroom(scene, kit, floorPads);
   await placeTelevision(scene, useMeshes);
@@ -370,7 +373,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   indexUseMeshes(scene, useMeshes);
   const porch = await mountPorchLights(scene);
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline, shades };
+  const lookAt = frameGarage(camera, null);
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -429,6 +433,32 @@ function tuckAshPlanters(city: THREE.Object3D): void {
     const bed = city.getObjectByName(name);
     if (!bed) continue;
     bed.position.z += lift;
+  }
+}
+
+/**
+ * The west corner shrub stood where the garage front and the driveway now run.
+ * Shrink it in place and set it in the gap between the fence end, the house
+ * corner, the garage, and the driveway edge.
+ */
+function trimCornerShrub(city: THREE.Object3D): void {
+  const parts = ["ash-house_shrub_w_leaf", "ash-house_shrub_w_bloom"]
+    .map((name) => city.getObjectByName(name))
+    .filter((part): part is THREE.Object3D => part != null);
+  const leaf = parts[0];
+  if (!leaf || leaf.name !== "ash-house_shrub_w_leaf") return;
+  city.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(leaf);
+  const pivot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
+  const target = new THREE.Vector3(3.66, pivot.y, 2.58);
+  const k = 0.6;
+  for (const part of parts) {
+    const parent = part.parent;
+    if (!parent) continue;
+    const world = part.getWorldPosition(new THREE.Vector3());
+    world.sub(pivot).multiplyScalar(k).add(target);
+    part.position.copy(parent.worldToLocal(world));
+    part.scale.multiplyScalar(k);
   }
 }
 
@@ -596,7 +626,6 @@ async function mountPorchLights(scene: THREE.Scene): Promise<{ lights: THREE.Poi
   scene.add(group);
   return { lights, glass };
 }
-
 
 /** Rail height of src/building/assets/balcony.glb. Deck top is local y = 0. */
 const BALCONY_RAIL = 0.68;
