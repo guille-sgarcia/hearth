@@ -387,6 +387,32 @@ async function bootGame(): Promise<void> {
     view.camera.camera.updateProjectionMatrix();
     view.lookAt = new THREE.Vector3(3.0, 0.28, 6.2);
   }
+  const rest = new URLSearchParams(location.search).get("rest");
+  if (rest === "sleep" || rest === "nap") {
+    const player = world.agents.find((agent) => agent.role === "player");
+    const bed = world.objects.find((object) => object.id === "ash-bed");
+    if (player && bed) {
+      for (const agent of world.agents) {
+        if (agent.id === player.id) continue;
+        if (agent.action?.type === "use" && agent.action.objectId === bed.id) {
+          agent.action = null;
+          agent.x = 10.2;
+          agent.z = 8.4;
+        }
+      }
+      bed.occupantId = player.id;
+      // Settled in the clip's hold, so the body lies on the mattress at once.
+      player.action = { type: "use", objectId: bed.id, verb: "sleep", clip: rest, remaining: 40, stage: "hold", stageTime: 0, untilRested: false };
+      player.x = bed.useX;
+      player.z = bed.useZ;
+      world.clock.timeScale = 0;
+      view.camera.yaw = 0.35;
+      view.camera.pitch = 1.02;
+      view.camera.distance = 4.6;
+      view.camera.targetDistance = 4.6;
+      view.lookAt = new THREE.Vector3(bed.x, 0.7, bed.z);
+    }
+  }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();
