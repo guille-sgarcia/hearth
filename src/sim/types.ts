@@ -24,10 +24,10 @@ export type Memory = {
 export type UseVerb = "sleep" | "eat" | "work" | "sit";
 
 /** Which authored clip plays. The verb still decides the need it feeds. */
-export type ClipId = "sleep" | "nap" | "tidy" | "sit" | "recline" | "eat" | "work" | "snack" | "cook" | "dish" | "wash" | "dry" | "toilet" | "rinse" | "bathe" | "soak" | "watch" | "call" | "answer" | "read";
+export type ClipId = "sleep" | "nap" | "tidy" | "sit" | "recline" | "eat" | "work" | "snack" | "cook" | "dish" | "wash" | "dry" | "toilet" | "rinse" | "bathe" | "soak" | "watch" | "call" | "answer" | "read" | "listen";
 
 /** What the piece is for, when several pieces share one simulation kind. */
-export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard" | "washer" | "dryer" | "lamp" | "grill" | "toilet" | "sink" | "shower" | "tub" | "television" | "phone" | "bookcase";
+export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard" | "washer" | "dryer" | "lamp" | "grill" | "toilet" | "sink" | "shower" | "tub" | "television" | "phone" | "bookcase" | "stereo";
 
 /** Authored clip. Enter lies down or sits, hold stays, exit gets up. */
 export type UseStage = "enter" | "hold" | "exit";

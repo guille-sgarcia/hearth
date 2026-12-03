@@ -59,6 +59,11 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
   }
   const fromStory = agent.story ?? 0;
   let waypoints = fromStory === story ? routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId) ?? findPath(agent.x, agent.z, x, z, story) : null;
+  // A spot the street graph does not know is just the destination. Walk the floor grid.
+  if (waypoints && waypoints.length === 1 && Math.hypot(waypoints[0].x - agent.x, waypoints[0].z - agent.z) > 1.2) {
+    const around = findPath(agent.x, agent.z, x, z, story);
+    if (around && around.length > 1) waypoints = around.map((point) => ({ ...point, story }));
+  }
   if (fromStory !== story) {
     const stair = walkField().stairs.find((item) => item.fromStory === fromStory && item.toStory === story);
     if (!stair) {

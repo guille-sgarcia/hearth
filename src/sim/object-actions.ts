@@ -22,6 +22,7 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
   call: 0.8,
   answer: 0.55,
   read: 2.4,
+  listen: 0.9,
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
@@ -45,6 +46,7 @@ export const EXIT_SECONDS: Record<ClipId, number> = {
   call: 0.6,
   answer: 0.4,
   read: 1.1,
+  listen: 0.7,
 };
 
 export type ObjectOffer = {
@@ -103,6 +105,7 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
   television: [{ id: "watch", label: "Watch", verb: "sit", clip: "watch", hold: 12 }],
   phone: [{ id: "chat", label: "Chat", verb: "sit", clip: "call", hold: 5 }],
   bookcase: [{ id: "read", label: "Read", verb: "work", clip: "read", hold: 16 }],
+  stereo: [{ id: "listen", label: "Listen", verb: "sit", clip: "listen", hold: 12 }],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {

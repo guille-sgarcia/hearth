@@ -58,6 +58,7 @@ describe("object actions", () => {
     expect(approachOf(world, find("ash-television"), "mira")).toEqual({ x: seat.useX, z: seat.useZ });
     expect(offersFor(find("ash-phone")).map((offer) => offer.label)).toEqual(["Chat"]);
     expect(offersFor(find("ash-bookcase")).map((offer) => offer.label)).toEqual(["Read"]);
+    expect(offersFor(find("ash-stereo")).map((offer) => offer.label)).toEqual(["Listen"]);
 
     const standing = sampleClip("sleep", 0);
     const lying = sampleClip("sleep", 1);
@@ -114,6 +115,11 @@ describe("object actions", () => {
     expect(sampleClip("read", 0.42).to).toBe("reach");
     expect(sampleClip("read", 1).to).toBe("read");
     expect(sampleClip("read", 1).drop).toBe(0);
+    const listen = sampleClip("listen", 1);
+    expect(listen.to).toBe("listen");
+    expect(listen.lie).toBe(false);
+    expect(listen.drop).toBe(0);
+    expect(listen.pitch).toBeLessThan(0);
   });
 
   it("traces the hovered piece and the open menu, and nothing while building", () => {
