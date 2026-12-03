@@ -655,6 +655,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   if (kit?.hedge) plantTrimmedHedges(city, kit.hedge);
   await placeLivingRoomStereo(scene, floorPads);
   indexUseMeshes(scene, useMeshes);
+  if (kit?.frontGate) placeFrontGates(city, kit.frontGate);
 
   const lookAt = frameGarage(camera, null);
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
@@ -1081,6 +1082,58 @@ async function placeLivingRoomStereo(scene: THREE.Scene, pads: readonly THREE.Bo
   }
 }
 
+/** The picket run breaks for the front walk. The gate fills that gap, posts in the ground. */
+function placeFrontGates(city: THREE.Object3D, gate: THREE.Object3D): void {
+  city.updateMatrixWorld(true);
+  const spans: { id: string; z: number; minX: number; maxX: number; minY: number; facing: "n" | "s" }[] = [];
+  city.traverse((obj) => {
+    const split = obj.name.indexOf("_fence_");
+    if (split < 0) return;
+    // Ash's picket line is gone (plantTrimmedHedges keeps only a short hedge east of
+    // the walk), so a gate there would stand alone across the stone path.
+    if (obj.name.slice(0, split) === "ash-house") return;
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) return;
+    spans.push({
+      id: obj.name.slice(0, split),
+      z: (box.min.z + box.max.z) / 2,
+      minX: box.min.x,
+      maxX: box.max.x,
+      minY: box.min.y,
+      facing: obj.name.includes("_fence_n_") ? "n" : "s",
+    });
+  });
+  const groups = new Map<string, typeof spans>();
+  for (const span of spans) {
+    const key = `${span.id}@${span.z.toFixed(2)}`;
+    const list = groups.get(key) ?? [];
+    list.push(span);
+    groups.set(key, list);
+  }
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.minX - b.minX);
+    for (let i = 0; i < list.length - 1; i += 1) {
+      const gap = list[i + 1].minX - list[i].maxX;
+      if (gap < 1.2 || gap > 3.2) continue;
+      const mesh = gate.clone(true);
+      mesh.name = `FrontGate.${list[i].id}`;
+      // A few centimeters toward the street, so the sidewalk lip does not
+      // cover the bottoms of the pickets.
+      const outward = list[i].facing === "n" ? 0.08 : -0.08;
+      const center = new THREE.Vector3((list[i].maxX + list[i + 1].minX) / 2, list[i].minY, list[i].z + outward);
+      mesh.position.copy(city.worldToLocal(center));
+      if (Math.abs(gap - 2.5) > 0.05) mesh.scale.x = gap / 2.5;
+      mesh.traverse((child) => {
+        const part = child as THREE.Mesh;
+        if (!part.isMesh) return;
+        part.castShadow = true;
+        part.receiveShadow = true;
+      });
+      city.add(mesh);
+    }
+  }
+}
+
 async function loadKit(): Promise<BuildingAssets | null> {
   try {
     const files = {} as Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>;
@@ -1090,7 +1143,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "hedge", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "grill", "planter", "yard-bench", "toilet", "bathroom-sink", "shower", "tub", "phone", "bookcase"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "hedge", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "grill", "planter", "yard-bench", "toilet", "bathroom-sink", "shower", "tub", "phone", "bookcase", "front-gate"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;
@@ -1098,6 +1151,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       if (name === "foundation") assets.foundationPad = parsed.scene;
       else if (name === "yard-bench") assets.yardBench = parsed.scene;
       else if (name === "bathroom-sink") assets.sink = parsed.scene;
+      else if (name === "front-gate") assets.frontGate = parsed.scene;
       else assets[name] = parsed.scene;
     }
     const fences = [

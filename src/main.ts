@@ -351,6 +351,15 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 3.2;
     view.lookAt = new THREE.Vector3(16.37, 0.32, 8.15);
   }
+  if (new URLSearchParams(location.search).has("gate")) {
+    // Ash has no picket line any more; this frames the Maple House gate from the street.
+    world.clock.timeScale = 0;
+    view.camera.yaw = 0;
+    view.camera.pitch = 0.16;
+    view.camera.distance = 2.8;
+    view.camera.targetDistance = 2.8;
+    view.lookAt = new THREE.Vector3(10, 0.4, -11.3);
+  }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();
