@@ -258,6 +258,20 @@ async function bootGame(): Promise<void> {
       view.camera.targetDistance = 5.4;
     }
   }
+  if (new URLSearchParams(location.search).has("front")) {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (player) {
+      player.x = 16.8;
+      player.z = 1.05;
+      player.yaw = Math.PI;
+    }
+    world.clock.timeScale = 0;
+    view.camera.pitch = 0.4;
+    view.camera.yaw = Math.PI;
+    view.camera.distance = 8.4;
+    view.camera.targetDistance = 8.4;
+    view.lookAt = new THREE.Vector3(10, 0.7, 2.05);
+  }
   if (new URLSearchParams(location.search).has("kitchen")) {
     build.toggle();
     view.editing = build.active();

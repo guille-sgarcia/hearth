@@ -52,6 +52,15 @@ describe("Blender art path", () => {
     expect(cityNodes.some((node) => node.extras?.hearth_kind === "ground")).toBe(true);
     expect(cityNodes.some((node) => node.extras?.hearth_kind === "door" && node.extras?.hearth_structure === "ash-house")).toBe(true);
     expect(cityNodes.some((node) => node.extras?.hearth_kind === "hedge")).toBe(true);
+    for (const id of ["ash-front-mailbox", "ash-front-curb-bin"]) {
+      const node = cityNodes.find((entry) => entry.extras?.hearth_id === id);
+      expect(node?.extras?.hearth_kind).toBe("prop");
+      expect(node?.extras?.hearth_structure).toBe("ash-house");
+      const at = (node as { translation?: number[] }).translation ?? [];
+      expect(at[1] ?? 0).toBe(0);
+      expect(Math.abs((at[0] ?? 0) - 10)).toBeGreaterThan(1.5);
+      expect(at[2] ?? 99).toBeLessThan(2.4);
+    }
     expect((city.meshes ?? []).length).toBeGreaterThan(80);
     expect(cityNodes.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
   });
