@@ -204,9 +204,12 @@ export function planHeadFor(look: Appearance, person: Person, space: HeadSpace, 
   // two thirds of the way out.
   const lidTop = opening.y - opening.upOff + opening.upR;
   const browPath = {
-    inner: [ex - (fem ? 0.0185 : 0.0198), fem ? lidTop + 0.0108 : ey + 0.0128, 0] as V3,
-    peak: [ex + (fem ? 0.008 : 0.002), (fem ? lidTop + 0.0158 : ey + 0.0155) + arch * 0.7, 0] as V3,
-    tail: [tailX, (fem ? lidTop + 0.0105 : ey + 0.0132) + arch * 0.3, 0] as V3,
+    // (A feminine brow 1.5-2 mm higher than it was: with the larger eye it sat on the lashes.)
+    // (A masculine brow back low, flat and full, as it was: lifted, arched and slimmed it read as a
+    // thin surprised arc on the masculine face.)
+    inner: [ex - (fem ? 0.0185 : 0.0198), fem ? lidTop + 0.0123 : ey + 0.0128, 0] as V3,
+    peak: [ex + (fem ? 0.008 : 0.002), (fem ? lidTop + 0.0178 : ey + 0.0155) + arch * 0.7, 0] as V3,
+    tail: [tailX, (fem ? lidTop + 0.0122 : ey + 0.0132) + arch * 0.3, 0] as V3,
     radius: (fem ? 0.003 : 0.0038) * browWeight,
   };
 

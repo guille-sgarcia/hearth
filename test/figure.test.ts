@@ -11,7 +11,7 @@ import { Swing, makeChain } from "../src/view/figure/swing";
 import { jointOf, loadHumanAsset } from "../src/view/figure/human";
 import { bodyField, footMesh, shapePerson, skinWeigher } from "../src/view/figure/person";
 import { fitHeadSpace, headField, planHeadFor } from "../src/view/figure/headplan";
-import { buildFigure } from "../src/view/figure/build";
+import { buildFigure, hairKey } from "../src/view/figure/build";
 import { poseFigure, seatFigure } from "../src/view/character";
 
 beforeAll(async () => {
@@ -504,6 +504,22 @@ describe("figure on the MakeHuman body", () => {
     for (const key of ["height", "weight", "eyeSize", "lips"] as const) {
       expect(look[key]).toBeGreaterThanOrEqual(0);
       expect(look[key]).toBeLessThanOrEqual(1);
+    }
+  });
+  it("keeps the hair's form through chin, nose and weight changes, but not a new skull or hairstyle", () => {
+    for (const hair of ["crop", "long"] as const) {
+      const base = makeAppearance({ frame: hair === "long" ? "feminine" : "masculine", hair });
+      const key = (patch: Partial<Appearance>) => {
+        const look = { ...base, ...patch };
+        return hairKey(look, shapePerson(look));
+      };
+      const k0 = key({});
+      expect(key({ chin: 0.9 })).toBe(k0);
+      expect(key({ noseSize: 0.9 })).toBe(k0);
+      expect(key({ weight: base.weight + 0.25 })).toBe(k0);
+      expect(key({ headSize: 0.95 })).not.toBe(k0);
+      expect(key({ ears: 0.9 })).not.toBe(k0);
+      expect(key({ hair: hair === "long" ? "bob" : "sidepart" })).not.toBe(k0);
     }
   });
 });

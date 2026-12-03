@@ -165,7 +165,11 @@ export const SLIDER_TARGETS: Partial<Record<keyof Appearance, Drive[]>> = {
   chin: [["chin-prominent-incr", 1, 0.6], ["chin-prominent-decr", -1, 0.3], ["chin-height-incr", 1, 0.6], ["chin-height-decr", -1, 0.3]],
   // (Full cheeks come mostly from the bones standing out and less from volume, which bulged into a ball.
   // The face smoothing takes some of either back, so they reach a little further than they look.)
-  cheeks: [["cheek-bones", ["decr", "incr"], 1], ["cheek-volume-incr", 1, 0.36], ["cheek-volume-decr", -1, 0.4]],
+  // (Then less bone and a little more volume at the full end: the bone target at 1 bent the outline
+  // at mid-cheek into a corner.)
+  // (Then less bone again, 0.4: over the broader masculine house cheekbones the
+  // bone target at 1 still bent the outline at mid-cheek. Not more volume either: the fuller cheek pushed into the bob.)
+  cheeks: [["cheek-bones-decr", -1, 1], ["cheek-bones-incr", 1, 0.4], ["cheek-volume-incr", 1, 0.6], ["cheek-volume-decr", -1, 0.4]],
   eyeSize: [["eye-scale", ["decr", "incr"], 0.8]],
   eyeSpacing: [["eye-trans", ["in", "out"], 0.7]],
   eyeTilt: [["eye-eyefold-angle", ["down", "up"], 1], ["eye-corner2", ["down", "up"], 0.5]],
@@ -192,12 +196,18 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
     // half-lidded, drowsy and sullen.)
     // (Then back over the top of the iris: with the lid only touching it every face stared.)
     "eye-height1-decr": 0.9,
-    "eye-height2-decr": 0.15,
+    // (Then lower again, over the top eighth of the iris, with a smaller house eye (1.45, was 1.52):
+    // round and opened wide, the eyes read bulging and pasted on, white all round the iris.)
+    "eye-height2-decr": 0.32,
     // (The lower lid a little higher, over the bottom edge of the iris, so no white rings it.)
-    "eye-height3-decr": 0.25,
-    "eye-corner2-up": 0.45,
+    "eye-height3-decr": 0.35,
+    "eye-corner2-up": 0.6,
     "eye-bag-decr": 0.8,
-    "nose-scale-vert-decr": 0.3,
+    "nose-scale-vert-decr": 0.6,
+    // (A shorter midface and a rounder, fuller lower face, as face_ref_f: the mouth closer under the
+    // nose, the chin shorter, fuller cheeks. Without them the feminine faces read long and plain.)
+    "mouth-trans-up": 0.3,
+    "cheek-volume-incr": 0.4,
     "nose-volume-decr": 0.3,
     "nose-point-width-decr": 0.4,
     "nose-nostrils-width-decr": 0.3,
@@ -216,7 +226,7 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
     // (The corners sit level to a touch up, at rest: at 0.7 they still read turned down and sulky.)
     "mouth-angles-up": 0.8,
     "chin-width-decr": 0.2,
-    "chin-height-decr": 0.15,
+    "chin-height-decr": 0.4,
     "head-scale-horiz-decr": 0.15,
     "chin-prominent-incr": 0.2,
     "mouth-depth-backward": 0.7,
@@ -236,12 +246,16 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
     // eye-scale 0.8 with the lid at 0.9 they read small and heavy-lidded at game distance.)
     // (Then the lid back over the top of the iris: opened to just touch it, with a larger iris, the
     // eyes stared bug-eyed; face_ref_m's are calm and a little hooded.)
+    // (Then opened a step again, with a larger house eye (HOUSE_STYLE.eyes): with the lid at 0.9 and
+    // the lower lid at 0.5 they read small, sleepy and half-closed next to face_ref_m.)
     "eye-scale-incr": 1,
-    "eye-height2-incr": 0.1,
-    "eye-height1-decr": 0.9,
+    // (Opened only a step past where they were, 0.1 / 0.9 / 0.5 with a 1.32 house eye: opened to
+    // 0.55 / 0.5 / 0.2 with a 1.48 eye, they sat in pale lid patches on a flat face.)
+    "eye-height2-incr": 0.2,
+    "eye-height1-decr": 0.8,
     // (The lower lid higher, over the bottom edge of the iris: low, it left a heavy roll and a
     // white rim under the iris, a goggled look at game distance.)
-    "eye-height3-decr": 0.5,
+    "eye-height3-decr": 0.45,
     "eye-corner2-up": 0.25,
     "eye-eyefold-angle-up": 0.2,
     "eye-bag-decr": 0.8,
@@ -257,6 +271,9 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
     "nose-hump-decr": 0.3,
     "nose-flaring-decr": 0.6,
     "nose-width1-decr": 0.6,
+    // (Back to the narrower head and tapered jaw it had: a fifth wider, with the jaw untapered and the
+    // hollows under the cheekbones filled, the masculine face read pudgy, flat and lumpy, its
+    // cheekbones bulging out of the outline at the temple.)
     "head-scale-horiz-decr": 0.1,
     "head-scale-vert-decr": 0.45,
     "forehead-temple-incr": 0.5,
@@ -287,7 +304,8 @@ export const HOUSE_FACE: Record<"feminine" | "masculine", Record<string, number>
     // the mouth read as a pale slab.)
     "upperlip-volume-incr": 0.5,
     "upperlip-height-incr": 0.3,
-    "lowerlip-volume-incr": 0.6,
+    "lowerlip-volume-incr": 0.85,
+    "lowerlip-height-incr": 0.3,
     "cupidsbow-incr": 0.7,
     "mouth-scale-horiz-incr": 0.3,
     "mouth-angles-up": 0.5,
@@ -408,7 +426,10 @@ export type MorphedHuman = {
   weights: Map<string, number>;
   /** Per welded vertex, 0..1: how much of it is the front of the face, whose shading normals are softened. */
   faceMask: Float32Array;
+  /** The airbrushed face (see airbrushField): a low-frequency normal per vertex and how far to turn to it. */
+  airbrush?: Airbrush;
 };
+export type Airbrush = { normals: Float32Array; weight: Float32Array };
 
 /** Add `amount` of target `t` into welded positions and joint points. */
 function addTarget(asset: HumanAsset, t: number, amount: number, positions: Float32Array, joints?: Float32Array): void {
@@ -509,7 +530,11 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
   const skin = faceSkin(asset);
   const n = asset.header.welded;
   const eyes = ["eyeL", "eyeR"].map((name) => asset.joint[name] * 3).map((j) => [joints[j], joints[j + 1], joints[j + 2]]);
-  const mouth = asset.joint.mouth * 3;
+  // The middle of the line between the lips. (Not MakeHuman's mouth joint, which sits nearly 4 cm
+  // lower, in the chin: the lips' lightly smoothed patch lay over the chin, which kept MakeHuman's
+  // small forms and a seam round them, and the lips were smoothed flat.)
+  const mouthAt = [0, 0, 0];
+  for (const v of asset.landmarks.lipLoop) for (let k = 0; k < 3; k++) mouthAt[k] += positions[v * 3 + k] / asset.landmarks.lipLoop.length;
   const mask = new Float32Array(n);
   const ease = (a: number, b: number, x: number) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -519,7 +544,7 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
   const tip = [0, 0, -Infinity];
   for (let v = 0; v < n; v++) {
     const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
-    if (skin[v] > 0 && Math.abs(x - joints[mouth]) < 0.004 && y < eyes[0][1] - 0.01 && y > joints[mouth + 1] + 0.008 && z > tip[2]) tip.splice(0, 3, x, y, z);
+    if (skin[v] > 0 && Math.abs(x - mouthAt[0]) < 0.004 && y < eyes[0][1] - 0.01 && y > mouthAt[1] + 0.008 && z > tip[2]) tip.splice(0, 3, x, y, z);
   }
   const active: number[] = [];
   for (let v = 0; v < n; v++) {
@@ -536,11 +561,12 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
       m *= ease(r0, r1, Math.hypot(x - e[0], (y - e[1]) * 1.2, z - e[2]));
     }
     // The lips keep their edges and bow; only their surroundings are evened out.
-    m *= 0.35 + 0.65 * ease(0.006, 0.016, Math.hypot((x - joints[mouth]) * 0.55, y - joints[mouth + 1], (z - joints[mouth + 2]) * 0.5));
+    m *= 0.35 + 0.65 * ease(FACE_SMOOTH.lips[0], FACE_SMOOTH.lips[1], Math.hypot((x - mouthAt[0]) * FACE_SMOOTH.lips[2], y - mouthAt[1], (z - mouthAt[2]) * 0.5));
     // So do the tip and wings of the nose, and the jaw's edge below the cheek: smoothed with the
     // rest, the crease round each wing and the angle of the jaw melted into soft, rounded masses.
     m *= 1 - FACE_SMOOTH.keep * (1 - ease(0.011, 0.02, Math.hypot(x - tip[0], (y - tip[1]) * 1.3, (z - tip[2]) * 0.8)));
-    m *= 1 - FACE_SMOOTH.keep * ease(joints[mouth + 1] - 0.008, joints[mouth + 1] - 0.026, y) * ease(0.018, 0.04, Math.abs(x - joints[mouth]));
+    // (The jaw's edge is no longer spared: with stronger smoothing the edge of that spared patch
+    // stood as a crease from each mouth corner down to the jaw, a muzzle box round the mouth.)
     if (m > 0) {
       mask[v] = m;
       active.push(v);
@@ -600,11 +626,15 @@ function smoothFace(asset: HumanAsset, positions: Float32Array, joints: Float32A
  * soft, puffy mass.
  */
 export const FACE_SMOOTH = {
-  rounds: 14,
+  // (Stronger again, 24 rounds of each and the feminine face at 0.85: at 14 and 0.75 the cheeks,
+  // forehead and chin still carried MakeHuman's small real-life forms, not airbrushed planes.)
+  rounds: 24,
   /** How much of the smoothing the nose tip and wings and the jaw's edge are spared, 0..1; studio ?keep=. */
   keep: 0.6,
-  normals: 14,
-  feminine: 0.75,
+  /** The lips' lightly smoothed patch: from and to this far from the mouth (metres), and the weight of the sideways distance; studio ?lips=. */
+  lips: [0.006, 0.016, 0.55] as [number, number, number],
+  normals: 24,
+  feminine: 0.85,
   lowLid: [0.012, 0.0165] as [number, number],
   /** How far the under-eye is flattened (masculine, feminine), 0..1; studio ?undereye=m:f. */
   underEye: [1, 0.85] as [number, number],
@@ -689,7 +719,7 @@ function flattenUnderEye(asset: HumanAsset, positions: Float32Array, joints: Flo
 }
 
 /** Area-weighted smooth normals on the welded mesh, so uv seams do not show. */
-export function weldedNormals(asset: HumanAsset, positions: Float32Array, soften?: Float32Array): Float32Array {
+export function weldedNormals(asset: HumanAsset, positions: Float32Array, soften?: Float32Array, airbrush?: Airbrush): Float32Array {
   const normals = new Float32Array(positions.length);
   const { index, remap } = asset;
   for (let t = 0; t < index.length; t += 3) {
@@ -715,8 +745,231 @@ export function weldedNormals(asset: HumanAsset, positions: Float32Array, soften
     normals[i + 2] /= l;
   }
   if (soften) softenNormals(asset, normals, soften);
+  if (airbrush) {
+    const { normals: low, weight } = airbrush;
+    for (let v = 0; v < weight.length; v++) {
+      const w = weight[v];
+      if (w <= 0) continue;
+      const i = v * 3;
+      const x = normals[i] + (low[i] - normals[i]) * w, y = normals[i + 1] + (low[i + 1] - normals[i + 1]) * w, z = normals[i + 2] + (low[i + 2] - normals[i + 2]) * w;
+      const l = Math.hypot(x, y, z) || 1;
+      normals[i] = x / l;
+      normals[i + 1] = y / l;
+      normals[i + 2] = z / l;
+    }
+  }
   return normals;
 }
+
+/**
+ * The references' faces are lit as one simple airbrushed form: forehead, cheeks and chin turn
+ * from the light as smooth planes, and only the lids, the nose and the lips carry their own
+ * shading. Smoothing the mesh itself harder never got there (MakeHuman's real-life forms are
+ * larger than a smoothing step can reach without melting the features). Instead the face's shading
+ * normals are taken from a heavily relaxed copy of the head, a smooth egg with the face's broad
+ * planes, and every vertex outside the lids, the nose and the lips turns fully onto it.
+ * Run on the final rest positions (person.ts); the face moves keep the same field.
+ */
+export function airbrushField(m: MorphedHuman, feminine: boolean): Airbrush {
+  const { asset, positions } = m;
+  const skin = faceSkin(asset);
+  const n = asset.header.welded;
+  const ease = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const eye = jointOf(m, "eyeL");
+  // The mouth: the middle of the line between the lips. (Not the mouth joint, which after the trunk
+  // and head are reshaped sits some 4 cm below the lips: the lips' mask never reached them, and the
+  // airbrush flattened them into a painted sticker.)
+  const mouth: [number, number, number] = [0, 0, 0];
+  for (const v of asset.landmarks.lipLoop) for (let a = 0; a < 3; a++) mouth[a] += positions[v * 3 + a] / asset.landmarks.lipLoop.length;
+  // The region relaxed: the skin of the head, front and sides.
+  const region: number[] = [];
+  for (let v = 0; v < n; v++) if (skin[v] > 0.05) region.push(v);
+  // The insides of the mouth and the sockets are left out of the averaging altogether (not held
+  // fixed): held, they anchor the lips and lids deep in the head and the relaxed face keeps its muzzle.
+  const inside = new Uint8Array(n);
+  const regions = asset.header.regions;
+  for (let r = 0; r < asset.remap.length; r++) {
+    const name = regions[asset.region[r]];
+    if (name !== "head" && name !== "body") inside[asset.remap[r]] = 1;
+  }
+  // The shading normal of the airbrushed form is the head's own surface direction averaged over a
+  // ball a few centimetres across (area-weighted, Gaussian), so the muzzle, the cheek pads and the
+  // chin's corners melt into one rounded form. (Not by relaxing the mesh, which drags its vertices
+  // sideways and crumples it, and not by diffusing normals along the mesh: round the mouth the mesh
+  // is so fine that a few hundred rounds still reached only a centimetre, and the muzzle stayed a box.)
+  const raw = new Float32Array(n * 3);
+  {
+    const { index, remap } = asset;
+    for (let t = 0; t < index.length; t += 3) {
+      const a = remap[index[t]], b = remap[index[t + 1]], c = remap[index[t + 2]];
+      if (inside[a] || inside[b] || inside[c] || (skin[a] <= 0.05 && skin[b] <= 0.05 && skin[c] <= 0.05)) continue;
+      const ux = positions[b * 3] - positions[a * 3], uy = positions[b * 3 + 1] - positions[a * 3 + 1], uz = positions[b * 3 + 2] - positions[a * 3 + 2];
+      const vx = positions[c * 3] - positions[a * 3], vy = positions[c * 3 + 1] - positions[a * 3 + 1], vz = positions[c * 3 + 2] - positions[a * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const v of [a, b, c]) {
+        raw[v * 3] += nx;
+        raw[v * 3 + 1] += ny;
+        raw[v * 3 + 2] += nz;
+      }
+    }
+  }
+  // How far each vertex turns onto the relaxed form: all of the front of the face, but none of the
+  // lids, little of the lips and only part of the nose, which keep their crisp edges.
+  const weight = new Float32Array(n);
+  // The front of the face before the lids, lips and nose are spared: the broad form is worked out over
+  // all of it, so a closed lid can be shaded as a smooth part of the socket (humanGeometry).
+  const front = new Float32Array(n);
+  const near = (v: number, loop: Uint16Array): number => {
+    let d = Infinity;
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    for (const u of loop) {
+      const dx = positions[u * 3] - x, dy = positions[u * 3 + 1] - y, dz = positions[u * 3 + 2] - z;
+      d = Math.min(d, dx * dx + dy * dy + dz * dz);
+    }
+    return Math.sqrt(d);
+  };
+  // The tip of the nose: the face's most forward point between the eyes and the mouth.
+  let tip = -1;
+  for (const v of region) {
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    if (Math.abs(x - mouth[0]) < 0.004 && y < eye[1] - 0.01 && y > mouth[1] + 0.008 && (tip < 0 || z > positions[tip * 3 + 2])) tip = v;
+  }
+  const L = asset.landmarks;
+  const [lidIn, lidOut, lipUp, lipDown, noseKeep] = AIRBRUSH.masks;
+  // The lips are spared inside an oval from corner to corner, as tall as the upper and the lower lip.
+  // (Spared by distance from the line between the lips, the cheek beside each corner kept its own
+  // normals too, and the masculine fold from the corner down to the jaw stood out.)
+  let lipHalf = 0;
+  for (const v of L.mouthCorners) lipHalf = Math.max(lipHalf, Math.abs(positions[v * 3] - mouth[0]));
+  for (const v of region) {
+    const z = positions[v * 3 + 2];
+    let w = Math.min(1, skin[v] * 1.5) * ease(eye[2] - AIRBRUSH.front[0], eye[2] - AIRBRUSH.front[1], z) * (feminine ? AIRBRUSH.feminine : 1);
+    front[v] = w;
+    if (w <= 0) continue;
+    // (The loops are only searched near the eyes and the mouth.)
+    const x = positions[v * 3], y = positions[v * 3 + 1];
+    if (Math.abs(y - eye[1]) < 0.04) w *= ease(lidIn, lidOut, Math.min(near(v, L.eyeLoopL), near(v, L.eyeLoopR)));
+    if (Math.abs(y - mouth[1]) < 0.035 && Math.abs(x - mouth[0]) < 0.05) {
+      const dy = y - mouth[1];
+      w *= 0.1 + 0.9 * ease(0.72, 1.08, Math.hypot((x - mouth[0]) / lipHalf, dy / (dy > 0 ? lipUp : lipDown)));
+    }
+    if (tip >= 0) {
+      const d = Math.hypot(positions[v * 3] - positions[tip * 3], (positions[v * 3 + 1] - positions[tip * 3 + 1]) * 1.2, positions[v * 3 + 2] - positions[tip * 3 + 2]);
+      w *= 1 - noseKeep * (1 - ease(0.012, 0.026, d));
+    }
+    weight[v] = w * AIRBRUSH.strength;
+  }
+  // (Summed first into small cells, each a few millimetres across: the broad average runs from cell
+  // to cell, and each vertex then takes the average of the cells round it.)
+  const R = AIRBRUSH.radius, c = R / 4;
+  const key = (x: number, y: number, z: number): number => (x + 1024) * 4194304 + (y + 1024) * 2048 + (z + 1024);
+  const cells = new Map<number, number>();
+  const sums: number[] = [];
+  for (const v of region) {
+    if (inside[v]) continue;
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    const k = key(Math.floor(x / c), Math.floor(y / c), Math.floor(z / c));
+    let i = cells.get(k);
+    if (i === undefined) {
+      i = sums.length;
+      cells.set(k, i);
+      sums.push(0, 0, 0, 0, 0, 0, 0, 0); // normal, centre, count, spare
+    }
+    sums[i] += raw[v * 3];
+    sums[i + 1] += raw[v * 3 + 1];
+    sums[i + 2] += raw[v * 3 + 2];
+    sums[i + 3] += x;
+    sums[i + 4] += y;
+    sums[i + 5] += z;
+    sums[i + 6]++;
+  }
+  // The cells, by coarse buckets one radius across.
+  const buckets = new Map<number, number[]>();
+  for (let i = 0; i < sums.length; i += 8) {
+    const x = (sums[i + 3] /= sums[i + 6]), y = (sums[i + 4] /= sums[i + 6]), z = (sums[i + 5] /= sums[i + 6]);
+    const k = key(Math.floor(x / R), Math.floor(y / R), Math.floor(z / R));
+    let l = buckets.get(k);
+    if (!l) buckets.set(k, (l = []));
+    l.push(i);
+  }
+  // Each cell's broad direction, worked out when a vertex of the airbrushed face first asks for it.
+  const broad = new Float32Array((sums.length / 8) * 3);
+  const done = new Uint8Array(sums.length / 8);
+  const s2 = 1 / (2 * (R / 2) ** 2);
+  const broadOf = (p: number): number => {
+    const b = (p / 8) * 3;
+    if (done[p / 8]) return b;
+    done[p / 8] = 1;
+    const x = sums[p + 3], y = sums[p + 4], z = sums[p + 5];
+    const bx = Math.floor(x / R), by = Math.floor(y / R), bz = Math.floor(z / R);
+    let sx = 0, sy = 0, sz = 0;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        for (let k = -1; k <= 1; k++) {
+          const l = buckets.get(key(bx + i, by + j, bz + k));
+          if (!l) continue;
+          for (const q of l) {
+            const dx = sums[q + 3] - x, dy = sums[q + 4] - y, dz = sums[q + 5] - z;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > R * R) continue;
+            const g = Math.exp(-d2 * s2);
+            sx += sums[q] * g;
+            sy += sums[q + 1] * g;
+            sz += sums[q + 2] * g;
+          }
+        }
+    const l = Math.hypot(sx, sy, sz) || 1;
+    broad[b] = sx / l;
+    broad[b + 1] = sy / l;
+    broad[b + 2] = sz / l;
+    return b;
+  };
+  const low = new Float32Array(n * 3);
+  const f2 = 1 / (2 * c * c);
+  for (const v of region) {
+    if (front[v] <= 0) continue;
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    const cx = Math.floor(x / c), cy = Math.floor(y / c), cz = Math.floor(z / c);
+    let sx = 0, sy = 0, sz = 0;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        for (let k = -1; k <= 1; k++) {
+          const q = cells.get(key(cx + i, cy + j, cz + k));
+          if (q === undefined) continue;
+          const dx = sums[q + 3] - x, dy = sums[q + 4] - y, dz = sums[q + 5] - z;
+          const g = Math.exp(-(dx * dx + dy * dy + dz * dz) * f2) * sums[q + 6];
+          const b = broadOf(q);
+          sx += broad[b] * g;
+          sy += broad[b + 1] * g;
+          sz += broad[b + 2] * g;
+        }
+    const l = Math.hypot(sx, sy, sz);
+    if (l > 0) {
+      low[v * 3] = sx / l;
+      low[v * 3 + 1] = sy / l;
+      low[v * 3 + 2] = sz / l;
+    }
+  }
+  return { normals: low, weight };
+}
+
+/**
+ * The airbrushed face (airbrushField): the radius it averages over (metres), overall strength, the
+ * feminine share, and the masks (lid from/to, the lips' oval above and below the line between them,
+ * in metres, and how much of the nose is kept, 0..1; all of it now, or the nostrils and wings melted
+ * into a blob); studio ?airbrush=, ?abmask=.
+ */
+export const AIRBRUSH = {
+  radius: 0.026,
+  strength: 1,
+  feminine: 1,
+  masks: [0.005, 0.015, 0.0085, 0.0105, 1] as number[],
+  /** How far behind the eyes the airbrushed front fades out, from and to (metres); studio ?abfront=. */
+  front: [0.085, 0.06] as [number, number],
+};
 
 /** Average each masked normal with its neighbours' a few times (Laplacian smoothing of the normals). */
 function softenNormals(asset: HumanAsset, normals: Float32Array, mask: Float32Array): void {
@@ -777,7 +1030,12 @@ export function moveDeltas(move: HumanMove, asset: HumanAsset = humanAsset(), we
   // A masculine mouth rests closed further (lookWeights); pursed, it opens that much more, or his
   // "oh" barely parts the lips.
   const shut = move === "pucker" ? weights?.get("race-male") ?? 0 : 0;
-  if (shut > 0) addTarget(asset, asset.targetByName.get("expr-jaw")!, 0.13 * shut, out);
+  // (Less than it was, 0.13, and the corners in less, 0.9: the masculine "oh" dropped the chin into a
+  // long face with hollow cheeks.)
+  if (shut > 0) addTarget(asset, asset.targetByName.get("expr-jaw")!, 0.1 * shut, out);
+  // (And his corners come in further: over his wider house mouth the opening read as a wide slot,
+  // not an "o".)
+  if (shut > 0) addTarget(asset, asset.targetByName.get("mouth-scale-horiz-decr")!, 0.9 * shut, out);
   return out;
 }
 
@@ -830,7 +1088,62 @@ export function humanGeometry(m: MorphedHuman, gain?: Float32Array): THREE.Buffe
     if (gain) for (let i = 0; i < d.length; i++) d[i] *= gain[(i / 3) | 0];
     const moved = new Float32Array(m.positions.length);
     for (let i = 0; i < moved.length; i++) moved[i] = m.positions[i] + d[i];
-    const normals = weldedNormals(asset, moved, m.faceMask);
+    const normals = weldedNormals(asset, moved, m.faceMask, m.airbrush);
+    // A closed lid is shaded as a smooth continuation of the socket round it: it takes the face's
+    // broad airbrushed form there (airbrushField), not its own folded normals (a masculine lid sat
+    // recessed and facing down, a dark almond) nor a dome over the ball (a puffy, outlined bulge).
+    if (move === "blink" && m.airbrush) {
+      const low = m.airbrush.normals;
+      // (The broad form where the lid closes, not where it lies rolled up under the brow while open:
+      // the form there faces down, and the closed lid read as a darker almond than the skin round it.
+      // It is the broad normal of the still skin nearest each lid vertex's closed place, averaged.)
+      const lid: number[] = [], still: number[] = [];
+      const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (let v = 0; v < asset.header.welded; v++) {
+        if (low[v * 3] === 0 && low[v * 3 + 1] === 0 && low[v * 3 + 2] === 0) continue;
+        const len = Math.hypot(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
+        if (len > 0.0005) {
+          lid.push(v);
+          for (let k = 0; k < 3; k++) {
+            box[k] = Math.min(box[k], moved[v * 3 + k] - 0.012);
+            box[k + 3] = Math.max(box[k + 3], moved[v * 3 + k] + 0.012);
+          }
+        }
+      }
+      for (let v = 0; v < asset.header.welded; v++) {
+        if (low[v * 3] === 0 && low[v * 3 + 1] === 0 && low[v * 3 + 2] === 0) continue;
+        if (Math.hypot(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]) > 0.0003) continue;
+        let inside = true;
+        for (let k = 0; k < 3; k++) if (moved[v * 3 + k] < box[k] || moved[v * 3 + k] > box[k + 3]) inside = false;
+        if (inside) still.push(v);
+      }
+      for (const v of lid) {
+        const len = Math.hypot(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
+        // (Fading in over the lid's own travel, so the brow and the skin under it, which a blink moves
+        // only a little, keep their own shading.)
+        const w = Math.min(1, Math.max(0, (len - 0.0008) / 0.0017));
+        if (w <= 0) continue;
+        let bx = 0, by = 0, bz = 0;
+        for (const u of still) {
+          const dx = moved[u * 3] - moved[v * 3], dy = moved[u * 3 + 1] - moved[v * 3 + 1], dz = moved[u * 3 + 2] - moved[v * 3 + 2];
+          const g = Math.exp(-(dx * dx + dy * dy + dz * dz) / (2 * 0.006 * 0.006));
+          bx += low[u * 3] * g;
+          by += low[u * 3 + 1] * g;
+          bz += low[u * 3 + 2] * g;
+        }
+        const bl = Math.hypot(bx, by, bz);
+        if (bl > 1e-9) [bx, by, bz] = [bx / bl, by / bl, bz / bl];
+        else [bx, by, bz] = [low[v * 3], low[v * 3 + 1], low[v * 3 + 2]];
+        let x = normals[v * 3], y = normals[v * 3 + 1], z = normals[v * 3 + 2];
+        x += (bx - x) * w;
+        y += (by - y) * w;
+        z += (bz - z) * w;
+        const l = Math.hypot(x, y, z) || 1;
+        normals[v * 3] = x / l;
+        normals[v * 3 + 1] = y / l;
+        normals[v * 3 + 2] = z / l;
+      }
+    }
     for (let i = 0; i < normals.length; i++) normals[i] -= m.normals[i];
     morphPositions.push(new THREE.BufferAttribute(scatter(d), 3));
     morphNormals.push(new THREE.BufferAttribute(scatter(normals), 3));
@@ -883,11 +1196,15 @@ export function handMorph(m: MorphedHuman, shape: Exclude<HandShape, "relaxed">,
   addTarget(asset, t, 1, d);
   const moved = Float32Array.from(m.positions);
   for (let i = 0; i < moved.length; i++) moved[i] += d[i];
+  // The normals' change is taken between plain normals of the moved and the rest hand. (Against the
+  // person's own rest normals, every vertex of the smoothed, airbrushed face differed, and a person
+  // with a hand shape showed MakeHuman's raw, creased face: three of every four people in a row.)
   const normals = weldedNormals(asset, moved);
+  const plain = weldedNormals(asset, m.positions);
   const verts: number[] = [], position: number[] = [], normal: number[] = [];
   for (let r = 0; r < asset.remap.length; r++) {
     const v = asset.remap[r] * 3;
-    const dn = [normals[v] - m.normals[v], normals[v + 1] - m.normals[v + 1], normals[v + 2] - m.normals[v + 2]];
+    const dn = [normals[v] - plain[v], normals[v + 1] - plain[v + 1], normals[v + 2] - plain[v + 2]];
     if (!d[v] && !d[v + 1] && !d[v + 2] && Math.abs(dn[0]) + Math.abs(dn[1]) + Math.abs(dn[2]) < 1e-5) continue;
     verts.push(r);
     position.push(d[v], d[v + 1], d[v + 2]);

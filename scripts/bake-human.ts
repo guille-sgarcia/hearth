@@ -142,6 +142,14 @@ const raceAverage = (fn: (race: string) => string): [string, number][] => RACES.
 const both = (dir: string, name: string): [string, number][] => [[`${dir}/l-${name}.target`, 1], [`${dir}/r-${name}.target`, 1]];
 const one = (dir: string, name: string): [string, number][] => [[`${dir}/${name}.target`, 1]];
 
+// The house hand: MakeHuman's fingers are long for Hearth's people (the open hand read as a claw),
+// so a part of its own finger-length target is folded into the base mesh.
+const HOUSE_FINGERS = 0.45;
+{
+  const d = sumTargets(both("armslegs", "hand-fingers-length-decr"));
+  for (let i = 0; i < d.length; i++) obj.pos[i] += d[i] * HOUSE_FINGERS;
+}
+
 type Spec = { name: string; group: "macro" | "breast" | "detail" | "expression"; parts: [string, number][] };
 const specs: Spec[] = [];
 for (const gender of ["female", "male"]) specs.push({ name: `race-${gender}`, group: "macro", parts: raceAverage((race) => `macrodetails/${race}-${gender}-young.target`) });
@@ -466,28 +474,37 @@ const scale3 = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
  * index finger with its pad toward it.
  */
 const RELAXED: HandShape = {
-  curl: [[0.2, 0.3, 0.1], [0.25, 0.36, 0.13], [0.31, 0.42, 0.16], [0.39, 0.46, 0.2]],
-  // (The fingers touch along their length: drawn a little past parallel, so no gaps show between them.)
-  adduct: 1.05,
+  // (A cascade: the index nearly straight, each finger toward the little one curled further, the
+  // middle joint about 1.5 times the knuckle and the outer joint a little over half the middle.
+  // An even curl with the fingers drawn tight read as one paddle cupped into a scoop.)
+  curl: [[0.16, 0.24, 0.13], [0.24, 0.34, 0.19], [0.33, 0.44, 0.24], [0.42, 0.52, 0.28]],
+  // (Nearly together, with a little of MakeHuman's fan left so each finger reads on its own.)
+  adduct: 0.88,
   // (Turned in toward the palm at its root and bent at the outer joint, so from the side the thumb
   // is short and tucked, not a second long finger hanging beside the index.)
-  thumbAim: [7.6, -1.2, 3.2],
-  thumbBend: [0.24, 0.42],
+  thumbAim: [8.8, -3, -1.5],
+  thumbBend: [0.12, 0.2],
 };
 /** Open, for a gesture: the fingers nearly straight and a little fanned, the thumb out from the palm. */
 /** (A small, even flex down each finger: held straight or bent back, palm up the tips read as a claw.) */
 const OPEN: HandShape = {
-  curl: [[0.16, 0.13, 0.08], [0.17, 0.14, 0.09], [0.19, 0.15, 0.1], [0.22, 0.17, 0.11]],
-  adduct: 0.92,
-  thumbAim: [7, -5, 2.2],
-  thumbBend: [0.06, 0.1],
+  // (MakeHuman's own fingers are already a little curled: the open hand only eases the knuckles,
+  // more toward the little finger, and takes back some of that curl at the outer joints. The
+  // even flex of every joint, seen palm up, read as a claw.)
+  // (Held quite straight and fanned, the open hand read as a stiff paddle: here each finger keeps a
+  // soft bend at the knuckle and the middle joint, a little more toward the little finger, and the
+  // fingers stay loosely together.)
+  curl: [[0.1, 0.1, 0.03], [0.13, 0.13, 0.04], [0.17, 0.17, 0.05], [0.22, 0.21, 0.07]],
+  adduct: 0.72,
+  thumbAim: [7.6, -5.4, -0.8],
+  thumbBend: [0.07, 0.1],
 };
 /** Flat, for a hand laid on the hip or the thigh: the fingers straight and together, the thumb along the index finger. */
 const FLAT: HandShape = {
   // (Curled just enough that the fingertips meet a rounded surface: the hip, a thigh, the belly.)
   curl: [[0.2, 0.16, 0.07], [0.21, 0.17, 0.08], [0.23, 0.18, 0.09], [0.26, 0.2, 0.1]],
   adduct: 0.95,
-  thumbAim: [8.2, -3.6, 0.6],
+  thumbAim: [9.3, -3.4, -1.2],
   thumbBend: [0.05, 0.1],
 };
 /** A loose grip, for working hands: the fingers curled round as if on a handle, the thumb over them. */

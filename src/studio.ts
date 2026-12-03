@@ -5,9 +5,10 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
-import { REST_JAW, SLEEP_LIE, poseFigure, seatFigure, swingFigure, type Pose } from "./view/character";
+import { REST_JAW, SLEEP_LIE, poseFigure, seatFigure, swingFigure, walkRate, type Pose } from "./view/character";
 import { buildFigure, lastBuild } from "./view/figure/build";
-import { FACE_SMOOTH, HOUSE_FACE, MOVE_UNITS, loadHumanAsset, type HumanMove } from "./view/figure/human";
+import { FACE_ROLL } from "./view/figure/facepaint";
+import { AIRBRUSH, FACE_SMOOTH, HOUSE_FACE, MOVE_UNITS, loadHumanAsset, type HumanMove } from "./view/figure/human";
 import { HOUSE_STYLE } from "./view/figure/person";
 
 const query = new URLSearchParams(window.location.search);
@@ -98,12 +99,19 @@ for (const pair of (query.get("house") ?? "").split(",").filter(Boolean)) {
   if (Number(value)) HOUSE_FACE[frame][name] = Number(value);
   else delete HOUSE_FACE[frame][name];
 }
+// ?airbrush=radius:strength:feminine and ?abmask=lidIn:lidOut:lipIn:lipOut:noseKeep tune the airbrushed face (human.ts).
+if (query.has("airbrush")) [AIRBRUSH.radius, AIRBRUSH.strength, AIRBRUSH.feminine = AIRBRUSH.feminine] = query.get("airbrush")!.split(":").map(Number);
+if (query.has("abmask")) AIRBRUSH.masks = query.get("abmask")!.split(":").map(Number);
+if (query.has("abfront")) AIRBRUSH.front = query.get("abfront")!.split(":").map(Number) as [number, number];
+// ?roll=width:tall:depth tunes the face's broad radial falloff (facepaint.ts).
+if (query.has("roll")) [FACE_ROLL.width, FACE_ROLL.tall, FACE_ROLL.depth] = query.get("roll")!.split(":").map(Number);
 if (query.has("smooth")) FACE_SMOOTH.rounds = Number(query.get("smooth"));
 if (query.has("nsmooth")) FACE_SMOOTH.normals = Number(query.get("nsmooth"));
 if (query.has("fsmooth")) FACE_SMOOTH.feminine = Number(query.get("fsmooth"));
 if (query.has("undereye")) FACE_SMOOTH.underEye = query.get("undereye")!.split(":").map(Number) as [number, number];
 if (query.has("uepatch")) FACE_SMOOTH.underEyePatch = query.get("uepatch")!.split(":").map(Number);
 if (query.has("keep")) FACE_SMOOTH.keep = Number(query.get("keep"));
+if (query.has("lips")) FACE_SMOOTH.lips = query.get("lips")!.split(":").map(Number) as [number, number, number];
 if (query.has("eyering")) FACE_SMOOTH.eyeRing = query.get("eyering")!.split(":").map(Number) as [number, number, number];
 if (query.has("lowlid"))FACE_SMOOTH.lowLid = query.get("lowlid")!.split(":").map(Number) as [number, number];
 // ?units=smile:expr-smile*0.7+mouth-angles-up*0.5 sets what a face move is made of.
@@ -141,13 +149,19 @@ chosen.forEach((look, i) => {
     figure.group.position.y = 0.45;
   }
   if (pose === "idle") poseFigure(figure, "idle", i * 2.3, 0, Number(query.get("manner") ?? (i + from) % 4));
+  // ?arm=1.2 raises both arms out to the sides by that much (radians), to look at the shoulders.
+  if (query.has("arm")) {
+    figure.bones[5].rotation.z += Number(query.get("arm"));
+    figure.bones[8].rotation.z -= Number(query.get("arm"));
+  }
   // Turn hems with the legs under them, as the game does every frame.
   figure.settle();
   const expr = (query.get("expr") ?? "rest").split(",");
-  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 0.28 : REST_JAW);
+  figure.express("jaw", query.has("jaw") ? Number(query.get("jaw")) : expr.includes("talk") ? 0.6 : expr.includes("oh") ? 0.2 : REST_JAW);
   figure.express("smile", expr.includes("smile") ? 1 : expr.includes("talk") ? 0.4 : 0);
   figure.express("frown", expr.includes("frown") ? 1 : 0);
-  figure.express("browUp", expr.includes("up") || expr.includes("oh") ? 1 : 0);
+  // (An "oh" lifts the brows only a little: fully raised it read surprised and caricatured.)
+  figure.express("browUp", expr.includes("up") ? 1 : expr.includes("oh") ? 0.3 : 0);
   figure.express("browDown", expr.includes("angry") ? 1 : 0);
   // (An "oh" is mostly rounded lips over a jaw only a third open: the jaw unit, opened far, everts
   // the lips into a ring and bares both rows of teeth.)
@@ -160,6 +174,7 @@ chosen.forEach((look, i) => {
   const debug = query.get("debug");
   figure.group.traverse((o) => {
     const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh && o.name && hide.includes(o.name)) o.visible = false;
     if (!mesh.isMesh) return;
     const name = mesh.name || (mesh.geometry.getAttribute("faceUv") ? "face" : "");
     if (hide.includes(name)) mesh.visible = false;
@@ -194,7 +209,7 @@ if (query.has("retime")) {
   }
 }
 
-const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.05, 50);
+const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, Number(query.get("near") ?? 0.05), 50);
 if (shot === "face") {
   camera.position.set(0.14, 1.62, 0.8);
   camera.lookAt(0, 1.6, 0);
@@ -303,7 +318,7 @@ if (query.has("demo")) {
     const walking = t < 1.5;
     const speed = walking ? 1.7 : 0;
     x += speed * dt;
-    phase += dt * (1.6 + speed * 2.6);
+    phase += dt * walkRate(figure, speed);
     // After stopping, turn to face the camera, then speak.
     const turned = Math.min(1, Math.max(0, (t - 1.7) / 0.5));
     yaw = Math.PI / 2 * (1 - turned * turned * (3 - 2 * turned));

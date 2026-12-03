@@ -250,7 +250,14 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     // cheek: full there it showed as a flat painted wedge beside the coils.)
     if (style === "curls" && d > 0) {
       const t = Math.min(1, Math.max(0, (0.15 - y) / 0.035)) * Math.min(1, Math.max(0, (z + 0.01) / 0.025));
-      return d * (1 - 0.6 * t * t * (3 - 2 * t));
+      return d * (1 - 0.8 * t * t * (3 - 2 * t));
+    }
+    // (A buzz thins out over a wider band across the forehead and at the nape, so its edge is a soft
+    // fade of stubble into the skin, never a hard painted line or a straight band across the neck.)
+    if (style === "buzz" && d > 0) {
+      const fore = Math.min(1, Math.max(0, (z - 0.015) / 0.03)) * Math.min(1, Math.max(0, (y - 0.115) / 0.03));
+      const nape = Math.min(1, Math.max(0, (0.1 - y) / 0.04)) * Math.min(1, Math.max(0, (-z - 0.02) / 0.03));
+      return d * (1 - 0.45 * fore * fore * (3 - 2 * fore)) * (1 - 0.45 * nape * nape * (3 - 2 * nape));
     }
     if (!short || style === "buzz") return d;
     // (Only a little at the sideburn, in front of the ear: there the edge is soft but clear, never a smear down the cheek.)
@@ -265,7 +272,11 @@ export function hairline(style: HairStyle, feminine: boolean): Hairline {
     // the sideburn fades into the faded sides instead of standing as a dark block in front of the ear.)
     const temple = m > 0 && d > 0 ? Math.min(1, Math.max(0, (0.158 - y) / 0.04)) * Math.min(1, Math.max(0, (z + 0.008) / 0.02)) : 0;
     const templeE = temple * temple * (3 - 2 * temple);
-    return d * (1 - 0.65 * fade * fade * (3 - 2 * fade)) * (1 - 0.65 * eased) * (1 - 0.55 * templeE);
+    // (Across the front the line is drawn out over a wider band, so the hair thins into the forehead
+    // over most of a centimetre, as a real hairline does, never a firm painted band.)
+    const fore = Math.min(1, Math.max(0, (z - 0.015) / 0.03)) * Math.min(1, Math.max(0, (y - 0.115) / 0.03));
+    const foreE = d > 0 ? fore * fore * (3 - 2 * fore) : 0;
+    return d * (1 - 0.65 * fade * fade * (3 - 2 * fade)) * (1 - 0.65 * eased) * (1 - 0.55 * templeE) * (1 - 0.45 * foreE);
   };
 }
 
@@ -339,9 +350,14 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   // shows the sky or the scalp, and the whole reads as one rounded volume.)
   const curlBody = (x: number, y: number, z: number): number => {
     // (Swelling slowly from the line, so the front of the curls is a soft rising edge, never a cut wall.)
-    const t = Math.min(1, Math.max(0, (line(x, y, z) - 0.012) / 0.045));
+    // (Rising sooner behind the line, so at the front of the crown the gaps between coils show this dark
+    // mass, never the scalp.)
+    const t = Math.min(1, Math.max(0, (line(x, y, z) - 0.008) / 0.03));
+    // (Its surface is a close packed knobbling the size of a small coil, never a smooth dome: between
+    // the coils over it, it reads as more coils deep in the shade.)
+    const knob = Math.sin(x * 450 + y * 130) * Math.sin(y * 440 + z * 140) * Math.sin(z * 470 + x * 120);
     // (A little under the coils' own depth, so the coils on top are never sunk into a smooth dome.)
-    return 0.0125 * t * t * (3 - 2 * t);
+    return (0.0135 + 0.0035 * knob) * t * t * (3 - 2 * t);
   };
   // (Low over the temple, in front of the ear, where the coils are kept up off the cheek, the layer
   // under them sinks under the skin: standing out there it showed as a smooth flat patch.)

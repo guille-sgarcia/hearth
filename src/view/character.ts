@@ -3,7 +3,7 @@ import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
-import { BONE, HIP_REST_DROP } from "./figure/body";
+import { BONE, HIP_REST_DROP, SIT_KNEES_SKIRT } from "./figure/body";
 import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
 import type { HandShape } from "./figure/human";
 
@@ -60,6 +60,8 @@ const CARRY = 0.13;
 const STANCE = 1.08;
 /** Seated, the knees are this many hip joints' widths apart. */
 const SIT_KNEES = 1.2;
+/** How far a hanging forearm is turned palm-back about its length (radians). */
+const HANG_TURN = 0.35;
 
 export function surfaceY(x: number, z: number): number {
   if (insideClosedHouse(x, z)) return 0.34;
@@ -390,6 +392,14 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   foreR.rotation.set(-0.2, 0, -carry);
   handL.rotation.set(-0.08, 0, -0.06);
   handR.rotation.set(-0.08, 0, 0.06);
+  // (The forearms turned a little palm-back about their length, as arms hang: the palms face the
+  // thighs and the fingers curl in toward them. In the rest turn the palms faced half forward and
+  // the curled fingers read as a scoop from the front.)
+  for (const [fore, side] of [[foreL, 1], [foreR, -1]] as const) {
+    const f = joints[side > 0 ? BONE.foreL : BONE.foreR], h = joints[side > 0 ? BONE.handL : BONE.handR];
+    _axis.set(h[0] - f[0], h[1] - f[1], h[2] - f[2]).normalize();
+    fore.quaternion.multiply(_twist.setFromAxisAngle(_axis, HANG_TURN * side));
+  }
   // Feet under the hips: the MakeHuman rest stands with the ankles well apart, so the legs come in
   // until the ankles are about a hip joint's width apart, and the feet turn back to stand flat.
   const stance = Math.max(0, Math.atan2(joints[BONE.footL][0] - joints[BONE.legL][0] * STANCE, joints[BONE.legL][1] - joints[BONE.footL][1]));
@@ -432,9 +442,11 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     legR.rotation.x = -1.5;
     // The knees together, as people sit: the thighs turned in from MakeHuman's wide rest until the
     // knees are about 1.2 hip joints' width apart, and the feet rolled back to stand flat.
+    // (In a skirt or a dress the knees come closer still, so no gap opens between them to look into the skirt.)
     const hipX = joints[BONE.legL][0];
     const kx = joints[BONE.shinL][0] - hipX, ky = joints[BONE.legL][1] - joints[BONE.shinL][1];
-    const knees = Math.atan2(kx, ky) - Math.asin(Math.min(0.5, (hipX * SIT_KNEES - hipX) / Math.hypot(kx, ky)));
+    const together = figure.swing.cloth !== null ? SIT_KNEES_SKIRT : SIT_KNEES;
+    const knees = Math.atan2(kx, ky) - Math.asin(Math.max(-0.5, Math.min(0.5, (hipX * together - hipX) / Math.hypot(kx, ky))));
     legL.rotation.z = -knees;
     legR.rotation.z = knees;
     // The shins keep MakeHuman's outward lean through the fold: tilt them in (about the thigh's
@@ -473,8 +485,8 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     legL.rotation.y = 0.04;
     legR.rotation.x = -0.06;
     legR.rotation.y = -0.1;
-    shinL.rotation.x = skirted ? 0.12 : 0.62;
-    shinR.rotation.x = 0.1;
+    shinL.rotation.x = skirted ? 0.04 : 0.62;
+    shinR.rotation.x = skirted ? 0.04 : 0.1;
     footL.rotation.x = skirted ? 0.3 : 0.05;
     footR.rotation.x = 0.4;
     footR.rotation.z = -stance;
@@ -602,13 +614,35 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   figure.hands(shapeL, shapeR);
 }
 
+/** The walking speed (m/s) at which the stride is 1 (`poseFigure`'s `stride`). */
+export const WALK_STRIDE_SPEED = 2.2;
+/**
+ * How fast the walk's phase turns (radians a second) for a figure moving at `speed` m/s (`scale`:
+ * any further scale on the figure). Each half turn is one step, in which the planted leg sweeps
+ * back through twice its swing: the phase turns just fast enough that the foot on the ground keeps
+ * pace with the ground. (Turned at a set rate for every person, a planted foot slid about 8 cm a
+ * step at the game's walking speed, and more on short legs.)
+ */
+export function walkRate(figure: Figure, speed: number, scale = 1): number {
+  const { joints, marks } = figure.plan;
+  const leg = (joints[BONE.legL][1] - joints[BONE.footL][1]) * marks.scale * scale;
+  const stride = Math.min(1.4, speed / WALK_STRIDE_SPEED);
+  const swing = Math.min(0.5, 0.18 + stride * 0.34);
+  // (The planted foot sweeps further than the thigh's swing alone carries it: the hips turn and roll
+  // with the step and the foot rocks. 0.67 is that, measured: see test/walk.test.ts.)
+  const pace = (0.67 * Math.PI * Math.min(speed, 4)) / (2 * Math.max(0.3, leg) * Math.sin(swing));
+  // (Standing about, the phase still turns slowly for the idle sway.)
+  const walking = Math.min(1, Math.max(0, (speed - 0.2) / 0.3));
+  return 1.6 + (Math.max(1.6, pace) - 1.6) * walking;
+}
+
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
   applyLook(rig, agent);
   pumpBuilds();
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
   rig.prevX = agent.x;
   rig.prevZ = agent.z;
-  rig.phase += dt * (1.6 + Math.min(speed, 4) * 2.6);
+  rig.phase += dt * (rig.figure ? walkRate(rig.figure, speed, rig.wrapper.scale.x) : 1.6 + Math.min(speed, 4) * 2.6);
 
   const action = agent.action;
   const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
@@ -663,7 +697,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   // (Not built yet: nothing to pose.)
   if (!figure) return;
   const pose: Pose = sleeping ? "sleep" : sitting ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
-  poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
+  poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
   if (sitting) {
     // Lower the hips to the seat.
     seatFigure(figure, bedSit ? 0.41 : 0.46);

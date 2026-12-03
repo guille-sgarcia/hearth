@@ -8,14 +8,16 @@
 import type { Appearance } from "../../sim/appearance";
 import { BONE, BONE_NAMES, tri, type BodyPlan, type Landmarks } from "./body";
 import { createField, sample, type Field, type Shape, type V3 } from "./field";
-import { humanAsset, jointOf, morphHuman, relaxUnderEye, weldedNormals, type HumanAsset, type MorphedHuman } from "./human";
+import { airbrushField, humanAsset, jointOf, morphHuman, relaxUnderEye, weldedNormals, type HumanAsset, type MorphedHuman } from "./human";
 
 /**
  * Hearth's house style over MakeHuman's realistic proportions: the head (all
  * that the head bone carries, blending down the neck) a little larger, and the
  * eyes, with their lids and sockets, larger again (a feminine face's more so).
  */
-export const HOUSE_STYLE = { head: 1.17, eyes: 1.32, feminineEyes: 1.36 };
+// (Masculine eyes 1.36, a step past 1.32: at 1.48 they sat large and pasted on in a broad, flat face.)
+export const HOUSE_STYLE = { head: 1.17, eyes: 1.36, feminineEyes: 1.45 };
+// (Feminine eyes at 1.52, was 1.36: at game distance they still read small next to face_ref_f's.)
 /**
  * The house body's long legs (HOUSE_BODY) and trunk (HOUSE_TRUNK) make people about seven and a quarter heads tall, as
  * in the references, but also some 10 cm taller than MakeHuman's; each frame is scaled back to
@@ -381,7 +383,8 @@ export function shapePerson(look: Appearance, lift = 0, asset: HumanAsset = huma
   // In heels the foot points down from the ankle until the ball is back on the sole,
   // and the toes bend up flat again from the ball.
   if (lift > 0.03) tipFeet(human, lift - 0.0065, major);
-  human.normals = weldedNormals(asset, P, human.faceMask);
+  human.airbrush = airbrushField(human, look.frame === "feminine");
+  human.normals = weldedNormals(asset, P, human.faceMask, human.airbrush);
 
   const J = (name: string): V3 => jointOf(human, name);
   const fem = look.frame === "feminine";
