@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { moveAgent } from "../src/sim/actions";
 import { BODY_RADIUS, bodyBlocked, cellBlocked, cellOf, findPath } from "../src/sim/grid";
-import { CHUNKS, PROP_TEMPLATES, WALLS, insideClosedHouse, pointBlocked } from "../src/sim/layout";
+import { CHUNKS, LAMPS, PROP_TEMPLATES, WALLS, insideClosedHouse, pointBlocked } from "../src/sim/layout";
+import { onSharedLane } from "../src/sim/build-life";
 import { nextActiveChunks } from "../src/sim/stream";
 import { createWorld } from "../src/sim/world";
 
 describe("continuous neighborhood", () => {
+  it("stands the lamp posts on the verge, off the carriageway", () => {
+    for (const lamp of LAMPS) {
+      expect(onSharedLane(lamp)).toBe(false);
+      expect(lamp.z).toBeGreaterThan(1.3);
+      expect(lamp.z).toBeLessThan(2.1);
+      expect(pointBlocked(lamp.x, lamp.z)).toBe(true);
+    }
+  });
+
   it("keeps every spawn and use-point on open ground", () => {
     const world = createWorld(3);
     for (const agent of world.agents) {

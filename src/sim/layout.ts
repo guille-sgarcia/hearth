@@ -884,18 +884,19 @@ export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 89.2, z: 9.45, scale: 0.95 },
 ];
 
+/** On the verge, north of the walk and the shared lane. Kept in step with art/blender/build_assets.py. */
 export const LAMPS: { x: number; z: number }[] = [
-  { x: -26, z: -0.55 },
-  { x: -8, z: -0.55 },
-  { x: 6, z: -0.55 },
-  { x: 20, z: -0.55 },
-  { x: 34, z: -0.55 },
-  { x: 48, z: -0.55 },
-  { x: 62, z: -0.55 },
-  { x: 76, z: -0.55 },
-  { x: 90, z: -0.55 },
-  { x: 104, z: -0.55 },
-  { x: 118, z: -0.55 },
+  { x: -26, z: 1.35 },
+  { x: -8, z: 1.35 },
+  { x: 6, z: 1.35 },
+  { x: 20, z: 1.35 },
+  { x: 34, z: 1.35 },
+  { x: 48, z: 1.35 },
+  { x: 62, z: 1.35 },
+  { x: 76, z: 1.35 },
+  { x: 90, z: 1.35 },
+  { x: 104, z: 1.35 },
+  { x: 118, z: 1.35 },
 ];
 
 export const PLAY_STREAM_RADIUS = 70;

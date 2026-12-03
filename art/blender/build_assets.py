@@ -28,6 +28,11 @@ MINZ, MAXZ = -32.0, 36.0
 THICK = 0.22
 STATUS = "stylized"
 
+# The verge is the lawn north of the walk slab (back edge z -1.0) and past the
+# shared lane (z 0.7), where the lamp posts stand upright with the footing
+# sunk in the ground, clear of the front-yard shrubs (z 1.77 and up).
+LAMP_Z = 1.35
+
 
 def hex_color(value: str) -> tuple[float, float, float, float]:
     value = value.lstrip("#")
@@ -2597,8 +2602,8 @@ TREES = [
     (89.2, 9.45, 0.95),
 ]
 
-# Lawn just behind the north walk slab (back edge z -1.0), clear of the paving. The poles used to stand in the roadway.
-LAMPS = [(-26, -0.55), (-8, -0.55), (6, -0.55), (20, -0.55), (34, -0.55), (48, -0.55), (62, -0.55), (76, -0.55), (90, -0.55), (104, -0.55), (118, -0.55)]
+# On the verge, clear of the paving. The poles used to stand in the roadway.
+LAMPS = [(x, LAMP_Z) for x in (-26, -8, 6, 20, 34, 48, 62, 76, 90, 104, 118)]
 
 
 def along_x(structure, z, x0, x1, gap, facing, exterior, surface, window, h=2.7):
@@ -3796,6 +3801,8 @@ def build_lamp(parent, x: float, z: float, index: int):
     bsdf.inputs["Emission Color"].default_value = hex_color("#ffb15a")
     bsdf.inputs["Emission Strength"].default_value = 2.6
     root = empty(f"lamp_{index}", parent, (x, -z, 0), "lamp")
+    # Upright: the root carries no tilt.
+    root.rotation_euler = (0.0, 0.0, 0.0)
 
     def post(bm):
         # Footing sits below the grass so the post reads as planted.
