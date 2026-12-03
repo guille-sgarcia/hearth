@@ -64,6 +64,9 @@ export interface BuildingAssets {
   counter?: THREE.Object3D;
   bench?: THREE.Object3D;
   larder?: THREE.Object3D;
+  grill?: THREE.Object3D;
+  planter?: THREE.Object3D;
+  yardBench?: THREE.Object3D;
   props?: Record<string, THREE.Object3D>;
 }
 

@@ -290,6 +290,9 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
   seatAshChimney(city, kit?.chimney, roofs);
+  tuckAshPlanters(city);
+  placeAshYard(chunks.get("ash-house") ?? scene, kit);
+  indexUseMeshes(scene, useMeshes);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline, shades };
 }
@@ -343,6 +346,44 @@ function seatAshChimney(city: THREE.Object3D, chimney: THREE.Object3D | undefine
   roofs.push(stack);
 }
 
+/** The two long beds sit on the sidewalk. Slide them onto the grass behind the fence, beside the path. */
+function tuckAshPlanters(city: THREE.Object3D): void {
+  const lift = 0.73;
+  for (const name of ["ash-house_bed_l", "ash-house_bed_r", "ash-house_bloom_l", "ash-house_bloom_r"]) {
+    const bed = city.getObjectByName(name);
+    if (!bed) continue;
+    bed.position.z += lift;
+  }
+}
+
+/** Grill, planter, and bench on the grass behind the fence. Feet stay at y = 0. */
+function placeAshYard(parent: THREE.Object3D, kit: BuildingAssets | null): void {
+  if (!kit?.grill || !kit.planter || !kit.yardBench) return;
+  const yard = new THREE.Group();
+  yard.name = "ash-yard";
+  const pieces: { mesh: THREE.Object3D; name: string; x: number; z: number; yaw: number }[] = [
+    { mesh: kit.grill, name: "ash-grill", x: 13.35, z: 2.6, yaw: 0 },
+    { mesh: kit.planter, name: "ash-planter", x: 6.55, z: 2.6, yaw: 0.1 },
+    { mesh: kit.yardBench, name: "ash-yard-bench", x: 5.35, z: 2.6, yaw: 0 },
+  ];
+  for (const piece of pieces) {
+    const object = piece.mesh.clone(true);
+    object.name = piece.name;
+    object.position.set(piece.x, 0, piece.z);
+    object.rotation.y = piece.yaw;
+    object.userData.hearth_kind = "prop";
+    object.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
+    });
+    yard.add(object);
+  }
+  parent.add(yard);
+}
+
 async function loadKit(): Promise<BuildingAssets | null> {
   try {
     const files = {} as Record<keyof typeof BUILDING_ASSET_FILES, ArrayBuffer>;
@@ -352,12 +393,13 @@ async function loadKit(): Promise<BuildingAssets | null> {
       files[key] = await response.arrayBuffer();
     }
     const assets = await loadBuildingAssets(files);
-    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder"] as const;
+    const extras = ["hip", "dormer", "chimney", "foundation", "path", "rail", "plant", "desk", "sofa", "cupboard", "counter", "bench", "larder", "grill", "planter", "yard-bench"] as const;
     for (const name of extras) {
       const response = await fetch(`/src/building/assets/${name}.glb`);
       if (!response.ok) continue;
       const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
       if (name === "foundation") assets.foundationPad = parsed.scene;
+      else if (name === "yard-bench") assets.yardBench = parsed.scene;
       else assets[name] = parsed.scene;
     }
     const appliances = ["fridge", "range", "wall-oven", "dishwasher", "microwave", "sink", "hood", "bin", "garden-bench"] as const;
