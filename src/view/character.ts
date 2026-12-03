@@ -6,6 +6,8 @@ import { clipAmount, resolveClip, sampleClip } from "./action-clip";
 import { BONE } from "./figure/body";
 import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
+import { FLOOR_FINISH } from "../building/occupy.ts";
+import { entryContact, frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
 import { FACE_MOVES, type FaceMove } from "./figure/head";
 import { buildFigure, type Figure } from "./figure/build";
@@ -67,16 +69,21 @@ function sidewalkTop(x: number, z: number): number {
 
 export function surfaceY(x: number, z: number, story = 0): number {
   const climb = stairVisual(x, z, story);
-  const raised = climb ?? story * STORY_HEIGHT;
-  let ground = terrainHeight(x, z) + foundationAt(x, z) + (story === 0 ? sidewalkTop(x, z) : 0);
-  if (story === 0 && climb === undefined) {
-    if (insideClosedHouse(x, z)) ground += 0.34;
-    else {
-      const cafe = structureById("cinder-green");
-      if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) ground += 0.2;
-    }
+  let ground = terrainHeight(x, z) + foundationAt(x, z);
+  if (climb !== undefined) return ground + climb;
+  if (story === 0) {
+    // A house's own entry (Ash's stoop, the seated pads), then the front treads and floor slab.
+    const entry = entryContact(x, z);
+    if (entry !== undefined) return ground + entry;
+    const contact = frontContact(x, z);
+    if (contact !== undefined) return ground + contact;
+    ground += sidewalkTop(x, z);
+    if (insideClosedHouse(x, z)) return ground + 0.34;
+    const cafe = structureById("cinder-green");
+    if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) ground += 0.2;
+    return ground;
   }
-  return ground + raised;
+  return ground + story * STORY_HEIGHT + FLOOR_FINISH;
 }
 
 function attachFigure(rig: Pick<Rig, "wrapper" | "nodes">, look: Appearance): Figure {
@@ -177,6 +184,55 @@ export function soleAboveOrigin(wrapper: THREE.Object3D, bones: readonly THREE.O
   }
   if (!Number.isFinite(min)) return 0;
   return min - wrapper.position.y;
+}
+
+const _shoeBox = new THREE.Box3();
+
+/** Lowest point of a foot mesh, in world space. */
+function shoeBottom(bone: THREE.Object3D): number | null {
+  let bottom: number | null = null;
+  bone.updateMatrixWorld(true);
+  bone.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const bounds = mesh.geometry.boundingBox;
+    if (!bounds) return;
+    _shoeBox.copy(bounds).applyMatrix4(mesh.matrixWorld);
+    bottom = bottom === null ? _shoeBox.min.y : Math.min(bottom, _shoeBox.min.y);
+  });
+  return bottom;
+}
+
+/**
+ * On a front tread, both soles sit on that tread. The walk and the idle cock
+ * otherwise hold the shoes above the stone.
+ */
+function plantFeet(rig: Rig, story: number): void {
+  const x = rig.wrapper.position.x;
+  const z = rig.wrapper.position.z;
+  if (!onFrontTread(x, z)) return;
+  const tread = surfaceY(x, z, story);
+  for (const side of ["L", "R"]) {
+    const leg = rig.nodes.get(`leg${side}`);
+    const shin = rig.nodes.get(`shin${side}`);
+    const foot = rig.nodes.get(`foot${side}`);
+    if (leg) leg.rotation.set(0, 0, 0);
+    if (shin) shin.rotation.set(0, 0, 0);
+    if (foot) foot.rotation.set(0, 0, 0);
+  }
+  rig.wrapper.updateMatrixWorld(true);
+  let bottom: number | null = null;
+  for (const side of ["L", "R"]) {
+    const foot = rig.nodes.get(`foot${side}`);
+    if (!foot) continue;
+    const shoe = shoeBottom(foot);
+    if (shoe === null) continue;
+    bottom = bottom === null ? shoe : Math.min(bottom, shoe);
+  }
+  if (bottom === null) return;
+  // Sit the sole on the stone. The mesh bound is the lowest vertex; a hair of press keeps the shoe from reading as airborne.
+  rig.wrapper.position.y -= bottom - tread + 0.012;
 }
 
 /**
@@ -720,6 +776,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     // The pose leaves the shoes above or below the surface. Shift the whole
     // body so the lower shoe rests on it: interior floor 0.34, ground and sidewalk 0.
     rig.wrapper.position.y = rig.visualY - soleAboveOrigin(rig.wrapper, figure.bones);
+    // On a front tread both soles stand on that tread.
+    if (pose === "walk" || pose === "idle") plantFeet(rig, agent.story ?? 0);
   }
 
   rig.blink -= dt;
