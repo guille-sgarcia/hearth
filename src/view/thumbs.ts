@@ -51,6 +51,29 @@ function shingle(roof: THREE.Object3D): THREE.Object3D {
   return piece;
 }
 
+function materialNamed(root: THREE.Object3D, name: string): THREE.Material | undefined {
+  let found: THREE.Material | undefined;
+  root.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (found || !mesh.isMesh) return;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    found = list.find((entry) => entry.name === name);
+  });
+  return found;
+}
+
+function paintSlope(root: THREE.Object3D, source: THREE.Material | undefined): THREE.Object3D {
+  if (!source) return root;
+  root.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || child.name.includes(".slate")) return;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const clones = list.map(() => source.clone());
+    mesh.material = clones.length === 1 ? clones[0]! : clones;
+  });
+  return root;
+}
+
 function bareBed(bed: THREE.Object3D): THREE.Object3D {
   const piece = bed.clone(true);
   hideNamed(piece, ["Sleeper"]);
@@ -118,8 +141,35 @@ export function cardMesh(assets: BuildingAssets, entry: ShelfEntry): THREE.Objec
   if (entry.id === "floor-brick") return floorPatch(assets.brickFloor);
   if (entry.id === "door") return assets.door.clone(true);
   if (entry.id === "window") return assets.window.clone(true);
-  if (entry.id === "roof") {
+  if (entry.id === "roof" || entry.id === "roof-shingle") {
     const roof = shingle(assets.roof);
+    roof.rotation.y = -0.65;
+    return roof;
+  }
+  if (entry.id === "roof-tile") {
+    const roof = paintSlope(shingle(assets.roof), materialNamed(assets.tile, "Tile"));
+    roof.rotation.y = -0.65;
+    return roof;
+  }
+  if (entry.id === "roof-flat") {
+    const roof = shingle(assets.roof);
+    roof.scale.y = 0.14;
+    roof.rotation.y = -0.65;
+    return roof;
+  }
+  if (entry.id === "roof-shingle-dark") {
+    const roof = paintSlope(shingle(assets.roof), materialNamed(assets.roof, "ShingleDark"));
+    roof.rotation.y = -0.65;
+    return roof;
+  }
+  if (entry.id === "roof-slate") {
+    const roof = assets.roof.clone(true);
+    hideNamed(roof, [".shingle"]);
+    roof.rotation.y = -0.65;
+    return roof;
+  }
+  if (entry.id === "roof-grout") {
+    const roof = paintSlope(shingle(assets.roof), materialNamed(assets.tile, "Grout"));
     roof.rotation.y = -0.65;
     return roof;
   }
