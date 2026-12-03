@@ -12,8 +12,8 @@ import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
-import { insideClosedHouse, insidePavilion, PROP_TEMPLATES } from "../sim/layout";
-import { insideWorkplace } from "../sim/workplaces";
+import { insideClosedHouse, insidePavilion, PROP_TEMPLATES, STRUCTURES } from "../sim/layout";
+import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { clipAmount } from "./action-clip";
@@ -30,6 +30,9 @@ export type View = {
   sun: THREE.DirectionalLight;
   fill: THREE.DirectionalLight;
   lamps: THREE.PointLight[];
+  /** Exterior sconces beside front doors. Glass brightens with the night. */
+  porchLights: THREE.PointLight[];
+  porchGlass: THREE.MeshStandardMaterial[];
   sky: THREE.ShaderMaterial;
   solids: THREE.Object3D[];
   walls: THREE.Object3D[];
@@ -317,8 +320,9 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   }
   placeBookcase(scene, kit, useMeshes);
   indexUseMeshes(scene, useMeshes);
+  const porch = await mountPorchLights(scene);
 
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline, shades };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline, shades };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -498,6 +502,53 @@ function placeBookcase(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes
   scene.add(piece);
   indexUseMeshes(piece, useMeshes);
 }
+
+/** Two wall sconces flanking each front door. Local +Z of the mesh points away from the wall. */
+async function mountPorchLights(scene: THREE.Scene): Promise<{ lights: THREE.PointLight[]; glass: THREE.MeshStandardMaterial[] }> {
+  const lights: THREE.PointLight[] = [];
+  const glass: THREE.MeshStandardMaterial[] = [];
+  const response = await fetch("/src/building/assets/porch-light.glb");
+  if (!response.ok) return { lights, glass };
+  const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+  const template = parsed.scene;
+  template.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+      if (child.name.includes("glass") && !glass.includes(material)) glass.push(material);
+    }
+  });
+
+  const group = new THREE.Group();
+  group.name = "porch-lights";
+  const place = (x: number, faceZ: number, yaw: number) => {
+    for (const side of [-1.18, 1.18]) {
+      const fixture = template.clone(true);
+      fixture.position.set(x + side, 1.72, faceZ);
+      fixture.rotation.y = yaw;
+      const light = new THREE.PointLight("#ffd2a8", 0, 5.2, 2);
+      light.position.set(0, 0.02, 0.2);
+      light.castShadow = false;
+      fixture.add(light);
+      lights.push(light);
+      group.add(fixture);
+    }
+  };
+  for (const structure of STRUCTURES) {
+    if (structure.kind !== "house" || structure.doorX == null) continue;
+    const north = (structure.minZ + structure.maxZ) / 2 < 0;
+    if (north) place(structure.doorX, structure.maxZ + 0.12, 0);
+    else place(structure.doorX, structure.minZ - 0.12, Math.PI);
+  }
+  for (const site of WORK_SITES) place(site.doorX, site.minZ - 0.12, Math.PI);
+  scene.add(group);
+  return { lights, glass };
+}
+
 
 async function loadKit(): Promise<BuildingAssets | null> {
   try {
@@ -812,6 +863,9 @@ export function updateView(view: View, world: World, dt: number): void {
   for (const shade of view.shades) {
     paintShade(shade, lampLit(world, String(shade.userData.hearth_use ?? "")));
   }
+  const porchGlow = dark * 2.6;
+  for (const material of view.porchGlass) material.emissiveIntensity = porchGlow;
+  for (const light of view.porchLights) light.intensity = dark * 7.5;
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
   const horizon = view.sky.uniforms.uHorizon.value as THREE.Color;

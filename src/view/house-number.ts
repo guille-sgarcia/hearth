@@ -67,7 +67,7 @@ export function houseNumberPlaque(label: string): THREE.Group {
   return group;
 }
 
-/** Mount one plaque on the exterior wall, just beside each front door. */
+/** Mount one plaque on the exterior wall, just beside each front door, below the porch sconce. */
 export function mountHouseNumbers(root: THREE.Object3D): void {
   const byId = new Map<string, Structure>(STRUCTURES.map((item) => [item.id, item]));
   root.updateMatrixWorld(true);
@@ -82,7 +82,7 @@ export function mountHouseNumbers(root: THREE.Object3D): void {
     const south = hinge.z < (house.minZ + house.maxZ) / 2;
     const plaque = houseNumberPlaque(label);
     const outward = south ? -1 : 1;
-    plaque.position.set(hinge.x + 1.78, 1.52, hinge.z + outward * (WALL / 2 + 0.02));
+    plaque.position.set(hinge.x + 1.78, 1.36, hinge.z + outward * (WALL / 2 + 0.02));
     if (!south) plaque.rotation.y = Math.PI;
     root.add(plaque);
   });
