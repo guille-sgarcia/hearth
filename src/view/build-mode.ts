@@ -2,10 +2,12 @@ import * as THREE from "three";
 import type { BuildingAssets } from "../building/assets.ts";
 import { buildShelf, type ShelfEntry } from "../building/catalog.ts";
 import { furniturePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
+import { EXTERIOR_COLOR, EXTERIOR_MATERIALS, INTERIOR_COLOR, INTERIOR_PAINTS, WALL_LABEL } from "../building/wall-materials.ts";
 import { hitWall, openingAt, roofAt, roomAt, snap, stairAt, furnitureAt, type Ray } from "../building/edit.ts";
 import { cityToLocal } from "../building/geom.ts";
 import {
   cloneModel,
+  type Exterior,
   type FloorFinish,
   type HouseholdModel,
   type InteriorFinish,
@@ -62,6 +64,7 @@ const HANDS: { id: HandId; label: string }[] = [
 
 const CATALOG = [
   { id: "shell", label: "Shell" },
+  { id: "walls", label: "Walls" },
   { id: "openings", label: "Openings" },
   { id: "cover", label: "Cover" },
   { id: "yard", label: "Yard" },
@@ -83,6 +86,7 @@ const ICON: Record<string, string> = {
   down: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   camera: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 7l1.5-2h3L15 7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`,
   shell: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V10l8-6 8 6v8H4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`,
+  walls: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z" fill="currentColor"/></svg>`,
   openings: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v16H8zM8 12h8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`,
   cover: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14 12 6l9 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
   yard: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V9M8 13c0-3 4-6 4-6s4 3 4 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
@@ -91,8 +95,8 @@ const ICON: Record<string, string> = {
 };
 
 const FLOORS: FloorFinish[] = ["oak", "tile", "painted", "brick"];
-const EXTERIORS = ["clapboard", "stone", "timber", "brick"] as const;
-const INTERIORS: InteriorFinish[] = ["plaster", "limewash", "paper", "board"];
+const EXTERIORS = EXTERIOR_MATERIALS;
+const INTERIORS: InteriorFinish[] = [...INTERIOR_PAINTS];
 const CLOTHS: PieceFinish[] = ["oak", "walnut", "cloth", "paint"];
 const ROOF_FORMS: RoofForm[] = ["gable", "shed", "hip"];
 const GROUND = ["rise", "dip", "terrace"] as const;
@@ -218,12 +222,13 @@ export function attachBuildMode(options: {
       button.type = "button";
       button.className = "build-card";
       button.dataset.tool = entry.id;
-      const mesh = options.kit ? cardMesh(options.kit, entry) : null;
+      const chip = wallChip(entry.id);
+      const mesh = chip ? null : options.kit ? cardMesh(options.kit, entry) : null;
       const shot = mesh ? renderCard(mesh) : null;
-      if (!shot) continue;
+      if (!chip && !shot) continue;
       const picture = document.createElement("span");
       picture.className = "build-picture";
-      picture.append(shot);
+      picture.append(chip ?? shot!);
       const name = document.createElement("span");
       name.textContent = entry.label;
       button.append(picture, name);
@@ -266,7 +271,7 @@ export function attachBuildMode(options: {
       return;
     }
     if (pieceId) {
-      const entry = shelf.find((item) => item.id === pieceId) ?? FLOOR_CARDS.find((item) => item.id === pieceId);
+      const entry = shelf.find((item) => item.id === pieceId) ?? FLOOR_CARDS.find((item) => item.id === pieceId) ?? WALL_CARDS.find((item) => item.id === pieceId);
       if (!entry) return;
       chooseHand("place", entry);
       return;
@@ -522,18 +527,20 @@ export function attachBuildMode(options: {
     }
     if (entry.tool === "exterior") {
       if (!wallHit) return;
+      const named = namedExterior(entry.id);
       const wall = session.model.walls.find((item) => item.id === wallHit.wallId);
       const current = wall?.exterior ?? "clapboard";
-      const finish = EXTERIORS[(EXTERIORS.indexOf(current) + 1) % EXTERIORS.length] ?? "clapboard";
-      commit(trySetExterior(session.model, wallHit.wallId, finish), `Outside is ${finish}`);
+      const finish = named ?? (EXTERIORS[(EXTERIORS.indexOf(current) + 1) % EXTERIORS.length] ?? "clapboard");
+      commit(trySetExterior(session.model, wallHit.wallId, finish), `Outside is ${WALL_LABEL[finish]}`);
       return;
     }
     if (entry.tool === "interior") {
       if (!wallHit) return;
+      const named = namedInterior(entry.id);
       const wall = session.model.walls.find((item) => item.id === wallHit.wallId);
       const current = wall?.interior ?? "plaster";
-      const finish = INTERIORS[(INTERIORS.indexOf(current) + 1) % INTERIORS.length] ?? "plaster";
-      commit(trySetInterior(session.model, wallHit.wallId, finish), `Inside is ${finish}`);
+      const finish = named ?? (INTERIORS[(INTERIORS.indexOf(current) + 1) % INTERIORS.length] ?? "plaster");
+      commit(trySetInterior(session.model, wallHit.wallId, finish), `Inside is ${WALL_LABEL[finish]}`);
       return;
     }
     if (entry.tool === "cloth") {
@@ -825,12 +832,30 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
       return found ? [found] : [];
     });
   if (cat === "shell") return [...pick(["wall", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
+  if (cat === "walls") return WALL_CARDS;
   if (cat === "openings") return pick(["door", "window"]);
   if (cat === "cover") return pick(["roof"]);
   if (cat === "yard") return pick(["path", "rail", "plant"]);
   if (cat === "lane") return pick(["address"]);
   return shelf.filter((entry) => entry.kind !== undefined);
 }
+
+const WALL_CARDS: ShelfEntry[] = [
+  ...EXTERIOR_MATERIALS.map((finish) => ({
+    id: `exterior-${finish}`,
+    label: WALL_LABEL[finish],
+    group: "structure" as const,
+    tool: "exterior" as const,
+    price: 0,
+  })),
+  ...INTERIOR_PAINTS.map((finish) => ({
+    id: `interior-${finish}`,
+    label: WALL_LABEL[finish],
+    group: "structure" as const,
+    tool: "interior" as const,
+    price: 0,
+  })),
+];
 
 const FLOOR_CARDS: ShelfEntry[] = [
   { id: "floor-oak", label: "Oak", group: "structure", tool: "floor", price: 0 },
@@ -844,13 +869,18 @@ const FINISH_COLOR: Record<string, string> = {
   tile: "#d7ddd8",
   painted: "#efe6c9",
   brick: "#a85e4a",
-  clapboard: "#e4d0bc",
-  stone: "#b7b2a8",
-  timber: "#6b4226",
-  plaster: "#efe6d8",
-  limewash: "#f7f3e6",
-  paper: "#d9c7b0",
-  board: "#c4a574",
+  clapboard: EXTERIOR_COLOR.clapboard,
+  stone: EXTERIOR_COLOR.stone,
+  timber: EXTERIOR_COLOR.timber,
+  plaster: INTERIOR_COLOR.plaster,
+  limewash: INTERIOR_COLOR.limewash,
+  paper: INTERIOR_COLOR.paper,
+  board: INTERIOR_COLOR.board,
+  clay: INTERIOR_COLOR.clay,
+  sage: INTERIOR_COLOR.sage,
+  milk: INTERIOR_COLOR.milk,
+  soot: INTERIOR_COLOR.soot,
+  ochre: INTERIOR_COLOR.ochre,
   walnut: "#6b4226",
   cloth: "#6e8f86",
   paint: "#efe6c9",
@@ -875,6 +905,67 @@ function readSample(model: HouseholdModel, ray: Ray, point: Vec2): Sample | null
     return { kind: "floor", floor, label: floor, color: FINISH_COLOR[floor] ?? "#c4922a" };
   }
   return null;
+}
+
+function namedExterior(id: string): Exterior | undefined {
+  if (!id.startsWith("exterior-")) return undefined;
+  const finish = id.slice("exterior-".length);
+  return EXTERIOR_MATERIALS.find((item) => item === finish);
+}
+
+function namedInterior(id: string): InteriorFinish | undefined {
+  if (!id.startsWith("interior-")) return undefined;
+  const finish = id.slice("interior-".length);
+  return INTERIOR_PAINTS.find((item) => item === finish);
+}
+
+/** A flat chip for a wall skin or an inside paint. Original marks, not a copied texture. */
+function wallChip(id: string): HTMLCanvasElement | null {
+  const exterior = namedExterior(id);
+  const interior = namedInterior(id);
+  const color = exterior ? EXTERIOR_COLOR[exterior] : interior ? INTERIOR_COLOR[interior] : "";
+  if (!color) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 176;
+  const pen = canvas.getContext("2d");
+  if (!pen) return canvas;
+  pen.fillStyle = "#f3ecdf";
+  pen.fillRect(0, 0, 256, 176);
+  pen.fillStyle = color;
+  pen.fillRect(28, 18, 200, 140);
+  pen.strokeStyle = "rgba(42, 33, 28, 0.35)";
+  pen.lineWidth = 2;
+  if (exterior === "clapboard") {
+    for (let y = 36; y < 150; y += 16) {
+      pen.beginPath();
+      pen.moveTo(28, y);
+      pen.lineTo(228, y);
+      pen.stroke();
+    }
+  } else if (exterior === "stone") {
+    pen.strokeRect(48, 36, 70, 48);
+    pen.strokeRect(118, 36, 86, 48);
+    pen.strokeRect(40, 84, 90, 52);
+    pen.strokeRect(130, 84, 78, 52);
+  } else if (exterior === "timber") {
+    pen.strokeRect(48, 34, 160, 108);
+    pen.beginPath();
+    pen.moveTo(48, 34);
+    pen.lineTo(208, 142);
+    pen.moveTo(208, 34);
+    pen.lineTo(48, 142);
+    pen.stroke();
+  } else if (exterior === "brick") {
+    for (let row = 0; row < 6; row += 1) {
+      const y = 28 + row * 20;
+      const offset = row % 2 === 0 ? 28 : 48;
+      for (let x = offset; x < 220; x += 40) {
+        pen.strokeRect(x, y, 36, 16);
+      }
+    }
+  }
+  return canvas;
 }
 
 function projectAlong(model: HouseholdModel, wallId: string, point: Vec2): number {
