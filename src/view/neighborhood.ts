@@ -880,6 +880,16 @@ async function loadKit(): Promise<BuildingAssets | null> {
       else if (name === "bathroom-sink") assets.sink = parsed.scene;
       else assets[name] = parsed.scene;
     }
+    const fences = [
+      ["picket-fence", "picketFence"],
+      ["wood-fence", "woodFence"],
+    ] as const;
+    for (const [file, key] of fences) {
+      const response = await fetch(`/src/building/assets/${file}.glb`);
+      if (!response.ok) continue;
+      const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+      assets[key] = parsed.scene;
+    }
     const appliances = ["fridge", "range", "wall-oven", "dishwasher", "microwave", "sink", "hood", "bin", "garden-bench"] as const;
     assets.props = { ...assets.props };
     for (const name of appliances) {
@@ -905,7 +915,13 @@ function paintStreetTools(view: View, world: World): void {
   view.terrain.clear();
   const previous = view.scene.getObjectByName("hearth-household");
   if (previous) previous.removeFromParent();
-  if (view.kit && world.building.walls.length > 0) {
+  const yard = world.building.yard;
+  const hasBuild =
+    world.building.walls.length > 0 ||
+    (yard?.fences?.length ?? 0) > 0 ||
+    (yard?.paths?.length ?? 0) > 0 ||
+    (yard?.rails?.length ?? 0) > 0;
+  if (view.kit && hasBuild) {
     syncHouseholdView(view.scene, world.building, view.kit);
     const shell = view.scene.getObjectByName("hearth-household");
     if (shell) restFeet(shell, view.floorPads);

@@ -14,6 +14,7 @@ import {
   type TerrainPatch,
   type Vec2,
   type WallSegment,
+  type YardFence,
   type YardPath,
   type YardRail,
 } from './model.ts';
@@ -194,6 +195,24 @@ export function tryAddRail(
   const next = cloneModel(model);
   const yard = next.yard ?? { paths: [], rails: [] };
   yard.rails = [...yard.rails, { ...rail, a: { ...rail.a }, b: { ...rail.b } }];
+  next.yard = yard;
+  return { ok: true, value: next };
+}
+
+export function tryAddFence(
+  model: HouseholdModel,
+  fence: YardFence,
+  onSharedLane: (point: Vec2) => boolean,
+): BuildingResult<HouseholdModel> {
+  if (!fence.id.trim()) return fail('fence', 'A fence needs an id');
+  if (fence.kind !== 'picket' && fence.kind !== 'wood') return fail('fence', 'A fence is picket or wood');
+  if (dist(fence.a, fence.b) < 0.4) return fail('fence', `${fence.id} is shorter than a fence`);
+  const mid = { x: (fence.a.x + fence.b.x) / 2, z: (fence.a.z + fence.b.z) / 2 };
+  if (onSharedLane(mid)) return fail('lane-shared', 'The lane stays the shared street');
+  if (model.yard?.fences?.some((item) => item.id === fence.id)) return fail('duplicate-id', `${fence.id} is already in this house`);
+  const next = cloneModel(model);
+  const yard = next.yard ?? { paths: [], rails: [] };
+  yard.fences = [...(yard.fences ?? []), { ...fence, a: { ...fence.a }, b: { ...fence.b } }];
   next.yard = yard;
   return { ok: true, value: next };
 }
