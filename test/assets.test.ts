@@ -63,6 +63,17 @@ describe("Blender art path", () => {
     }
     expect(cityNodes.some((node) => node.name === "lamp_0_post")).toBe(true);
     expect(cityNodes.some((node) => node.extras?.hearth_glow === "street" && node.name === "lamp_0_head")).toBe(true);
+    const hose = cityNodes.find((node) => node.extras?.hearth_id === "ash-hose-reel");
+    expect(hose?.extras?.hearth_kind).toBe("prop");
+    expect(hose?.extras?.hearth_structure).toBe("ash-house");
+    const hoseAt = (hose as { translation?: number[] } | undefined)?.translation ?? [];
+    expect(hoseAt[1] ?? 99).toBe(0);
+    expect(hoseAt[0] ?? 0).toBeGreaterThan(16);
+    expect(hoseAt[2] ?? 0).toBeGreaterThan(4);
+    expect(hoseAt[2] ?? 99).toBeLessThan(12);
+    const hoseKit = glbJson("src/building/assets/hose-reel.glb");
+    expect(hoseKit.asset?.generator ?? "").toMatch(/Blender/i);
+    expect((hoseKit.nodes ?? []).some((node) => node.name === "HoseReel.kit")).toBe(true);
     expect((city.meshes ?? []).length).toBeGreaterThan(80);
     expect(cityNodes.every((node) => node.extras?.hearth_status === "stylized")).toBe(true);
   });
