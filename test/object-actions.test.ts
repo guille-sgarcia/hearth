@@ -56,6 +56,7 @@ describe("object actions", () => {
     expect(offersFor(find("ash-television")).map((offer) => offer.label)).toEqual(["Watch"]);
     const seat = find("ash-seat");
     expect(approachOf(world, find("ash-television"), "mira")).toEqual({ x: seat.useX, z: seat.useZ });
+    expect(offersFor(find("ash-phone")).map((offer) => offer.label)).toEqual(["Chat"]);
 
     const standing = sampleClip("sleep", 0);
     const lying = sampleClip("sleep", 1);
@@ -105,6 +106,10 @@ describe("object actions", () => {
     expect(watch.to).toBe("sit");
     expect(watch.drop).toBe(1);
     expect(watch.lie).toBe(false);
+    expect(sampleClip("call", 1).to).toBe("call");
+    expect(sampleClip("call", 1).lie).toBe(false);
+    expect(sampleClip("answer", 1).to).toBe("answer");
+    expect(sampleClip("answer", 1).onto).toBe(0);
   });
 
   it("traces the hovered piece and the open menu, and nothing while building", () => {
@@ -204,5 +209,32 @@ describe("object actions", () => {
     simulate(world, EXIT_SECONDS.sleep + 0.15);
     expect(mira.action).toBeNull();
     expect(bed.occupantId).toBeNull();
+  });
+
+  it("holds the phone, and someone in the house answers", () => {
+    const world = createWorld(5);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    const phone = world.objects.find((object) => object.id === "ash-phone");
+    if (!phone) throw new Error("missing phone");
+    phone.occupantId = mira.id;
+    mira.x = phone.useX;
+    mira.z = phone.useZ;
+    mira.action = {
+      type: "use",
+      objectId: phone.id,
+      verb: "sit",
+      clip: "call",
+      label: "Chat",
+      remaining: 5,
+      stage: "enter",
+      stageTime: 0,
+    };
+    simulate(world, 1.1);
+    expect(mira.action?.type).toBe("use");
+    if (mira.action?.type === "use") expect(mira.action.stage).toBe("hold");
+    const answering = world.agents.find((agent) => agent.action?.type === "use" && agent.action.clip === "answer");
+    expect(answering?.id).toBe("adele");
+    expect(phone.occupantId).toBe(mira.id);
   });
 });
