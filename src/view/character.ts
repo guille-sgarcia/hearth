@@ -3,6 +3,7 @@ import { appearanceKey, type Appearance } from "../sim/appearance";
 import type { Action, Agent, SimObject, World } from "../sim/types";
 import { fixtureOf, seatBeside } from "../sim/object-actions";
 import { clipAmount, resolveClip, sampleClip } from "./action-clip";
+import { BONE } from "./figure/body";
 import { foundationAt, stairVisual, STORY_HEIGHT, terrainHeight } from "../building/occupy.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { moodLabel } from "../sim/needs";
@@ -156,7 +157,7 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   figure.settle();
 }
 
-export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type" | "call" | "answer";
+export type Pose = "idle" | "walk" | "sit" | "sleep" | "talk" | "work" | "curl" | "recline" | "sweep" | "chop" | "bite" | "reach" | "type" | "call" | "answer" | "read";
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -342,6 +343,18 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     head.rotation.y = 0.22;
     head.rotation.x = 0.04 + nod * 0.08;
     spine.rotation.y = 0.05;
+  } else if (pose === "read") {
+    spine.rotation.x = 0.12;
+    neck.rotation.x = 0.28;
+    head.rotation.x = 0.55;
+    armL.rotation.x = -0.55;
+    armL.rotation.z = -0.35;
+    armR.rotation.x = -0.62;
+    armR.rotation.z = 0.28;
+    foreL.rotation.x = -1.45;
+    foreR.rotation.x = -1.4;
+    handL.rotation.x = -0.2;
+    handR.rotation.x = -0.25;
   } else {
     // Standing: weight on one leg, a slow sway, the head a little off level.
     const sway = Math.sin(phase * 0.5);
@@ -396,6 +409,29 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
   }
 }
 
+function showBook(figure: Figure, open: boolean): void {
+  const hand = figure.bones[BONE.handR];
+  let book = hand.getObjectByName("held-book");
+  if (!book && open) {
+    book = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.17, 0.028),
+      new THREE.MeshStandardMaterial({ color: "#8d2f2a", roughness: 0.62 }),
+    );
+    book.name = "held-book";
+    book.castShadow = true;
+    book.position.set(0.06, 0.14, 0.02);
+    book.rotation.set(1.15, 0.2, -0.2);
+    const page = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.15, 0.008),
+      new THREE.MeshStandardMaterial({ color: "#f4efe4", roughness: 0.85 }),
+    );
+    page.position.set(0, 0, 0.012);
+    book.add(page);
+    hand.add(book);
+  }
+  if (book) book.visible = open;
+}
+
 function blendPose(figure: Figure, from: Pose, to: Pose, mix: number, phase: number, manner: number): void {
   const mannerOf = (pose: Pose) => (pose === "idle" ? manner : 0);
   if (mix >= 0.999) {
@@ -437,6 +473,7 @@ function stopShort(clip: ReturnType<typeof resolveClip>, fixture: ReturnType<typ
   if (clip === "bathe") return 0.18;
   if (clip === "soak") return 0.02;
   if (clip === "call") return 0.55;
+  if (clip === "read") return 0.62;
   return 0.46;
 }
 
@@ -604,7 +641,9 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       const seated = clip.cushion / figure.plan.marks.scale + figure.plan.marks.thighRadius * 0.55;
       hips.position.y = rest + (seated - rest) * clip.drop;
     }
+    showBook(figure, clip.clip === "read" && clip.u > 0.55);
   } else {
+    showBook(figure, false);
     const pose: Pose = talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / 2.2), rig.manner);
   }
