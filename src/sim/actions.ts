@@ -5,7 +5,7 @@ import { bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
 import { BOUNDS } from "./layout";
 import { applyUseNeeds } from "./needs";
-import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, clipFor, offersFor, reservedBy, toQueued } from "./object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, clipFor, fixtureOf, offersFor, reservedBy, toQueued } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
@@ -100,11 +100,12 @@ export function promoteQueue(world: World, agent: Agent): void {
     }
     queue.shift();
     agent.queue = queue;
+    const approach = approachOf(world, object, agent.id);
     go(
       world,
       agent,
-      object.useX,
-      object.useZ,
+      approach.x,
+      approach.z,
       {
         type: "use",
         objectId: object.id,
@@ -313,7 +314,8 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
   if (verb === "sleep") remember(world, agent, "Slept");
   if (verb === "work") remember(world, agent, label ?? "Worked at the desk");
-  if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
+  if (verb === "sit" && object && fixtureOf(object) === "television") remember(world, agent, "Watched the television");
+  else if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
   agent.action = null;
   promoteQueue(world, agent);
 }

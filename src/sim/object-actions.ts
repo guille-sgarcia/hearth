@@ -18,6 +18,7 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
   rinse: 0.85,
   bathe: 1.05,
   soak: 1.35,
+  watch: 0.9,
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
@@ -37,6 +38,7 @@ export const EXIT_SECONDS: Record<ClipId, number> = {
   rinse: 0.65,
   bathe: 0.8,
   soak: 1.05,
+  watch: 0.75,
 };
 
 export type ObjectOffer = {
@@ -92,6 +94,7 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
   sink: [{ id: "wash", label: "Wash", verb: "work", clip: "rinse", hold: 5 }],
   shower: [{ id: "wash-up", label: "Wash up", verb: "work", clip: "bathe", hold: 8 }],
   tub: [{ id: "wash-up", label: "Wash up", verb: "work", clip: "soak", hold: 8 }],
+  television: [{ id: "watch", label: "Watch", verb: "sit", clip: "watch", hold: 12 }],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
@@ -110,6 +113,7 @@ const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
   sink: "sink",
   shower: "shower",
   tub: "tub",
+  television: "television",
 };
 
 /** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */
@@ -132,6 +136,33 @@ export function applyOffer(object: SimObject, offer: ObjectOffer): boolean {
   if (offer.light === undefined) return false;
   object.lit = offer.light;
   return true;
+}
+
+const SEAT_FIXTURES: readonly Fixture[] = ["seat", "bench", "lounge"];
+
+/** A free chair, bench, or lounge close enough to watch from. */
+export function seatBeside(world: World, screen: SimObject, exceptId: string): SimObject | null {
+  let best: SimObject | null = null;
+  let bestDistance = 2.5;
+  for (const object of world.objects) {
+    if (object.id === screen.id) continue;
+    if (!SEAT_FIXTURES.includes(fixtureOf(object))) continue;
+    if (object.occupantId && object.occupantId !== exceptId) continue;
+    const distance = Math.hypot(object.x - screen.x, object.z - screen.z);
+    if (distance >= bestDistance) continue;
+    best = object;
+    bestDistance = distance;
+  }
+  return best;
+}
+
+/** Where a use begins. Watching sits down when a seat is close. */
+export function approachOf(world: World, object: SimObject, agentId: string): { x: number; z: number } {
+  if (fixtureOf(object) === "television") {
+    const seat = seatBeside(world, object, agentId);
+    if (seat) return { x: seat.useX, z: seat.useZ };
+  }
+  return { x: object.useX, z: object.useZ };
 }
 
 export function clipFor(verb: UseVerb): ClipId {

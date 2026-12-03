@@ -293,6 +293,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   tuckAshPlanters(city);
   placeAshYard(chunks.get("ash-house") ?? scene, kit);
   if (kit) placeBathroom(scene, kit, floorPads);
+  await placeTelevision(scene, useMeshes);
   indexUseMeshes(scene, useMeshes);
 
   return { renderer, composer, scene, camera, characters, sun, fill, lamps, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt: null, terrain, floorPads, useMeshes, outline, shades };
@@ -429,6 +430,31 @@ function placeBathroom(scene: THREE.Scene, kit: BuildingAssets, pads: readonly T
     const drawn = floorTopAt(pads, mesh.position.x, mesh.position.z);
     const surface = drawn > 0.2 ? drawn : 0.34;
     if (_seat.y < surface - 0.005) mesh.position.y += surface - _seat.y;
+  }
+}
+
+/** The living-room set, standing on the 34 cm floor with its screen toward the seat. */
+async function placeTelevision(scene: THREE.Scene, useMeshes: Map<string, THREE.Object3D>): Promise<void> {
+  try {
+    const response = await fetch("/src/building/assets/television.glb");
+    if (!response.ok) return;
+    const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
+    const set = parsed.scene;
+    set.name = "ash-television";
+    set.userData.hearth_kind = "prop";
+    set.userData.hearth_use = "ash-television";
+    set.position.set(11.9, 0.34, 12.25);
+    set.rotation.y = Math.PI;
+    set.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    scene.add(set);
+    indexUseMeshes(set, useMeshes);
+  } catch {
+    // The house still plays if the set cannot be read.
   }
 }
 

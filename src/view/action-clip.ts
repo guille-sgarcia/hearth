@@ -109,6 +109,11 @@ const SOAK: readonly Key[] = [
   { u: 1, pitch: 0.32, onto: 1, pose: "recline", drop: 1 },
 ];
 
+const WATCH: readonly Key[] = [
+  { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
+  { u: 1, pitch: 0.06, onto: 1, pose: "sit", drop: 1 },
+];
+
 const CLIPS: Record<ClipId, readonly Key[]> = {
   sleep: SLEEP,
   nap: NAP,
@@ -126,6 +131,7 @@ const CLIPS: Record<ClipId, readonly Key[]> = {
   rinse: RINSE,
   bathe: BATHE,
   soak: SOAK,
+  watch: WATCH,
 };
 
 export type ClipSample = {
