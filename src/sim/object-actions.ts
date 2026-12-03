@@ -14,6 +14,10 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
   dish: 1.15,
   wash: 1.05,
   dry: 1.0,
+  toilet: 0.95,
+  rinse: 0.85,
+  bathe: 1.05,
+  soak: 1.35,
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
@@ -29,6 +33,10 @@ export const EXIT_SECONDS: Record<ClipId, number> = {
   dish: 0.7,
   wash: 0.7,
   dry: 0.65,
+  toilet: 0.75,
+  rinse: 0.65,
+  bathe: 0.8,
+  soak: 1.05,
 };
 
 export type ObjectOffer = {
@@ -80,6 +88,10 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
     { id: "turn-off", label: "Turn off", verb: "work", clip: "work", hold: 0, light: false },
   ],
   grill: [{ id: "cook-out", label: "Cook out", verb: "work", clip: "cook", hold: 8 }],
+  toilet: [{ id: "use", label: "Use", verb: "sit", clip: "toilet", hold: 6 }],
+  sink: [{ id: "wash", label: "Wash", verb: "work", clip: "rinse", hold: 5 }],
+  shower: [{ id: "wash-up", label: "Wash up", verb: "work", clip: "bathe", hold: 8 }],
+  tub: [{ id: "wash-up", label: "Wash up", verb: "work", clip: "soak", hold: 8 }],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
@@ -94,6 +106,10 @@ const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
   dryer: "dryer",
   lamp: "lamp",
   grill: "grill",
+  toilet: "toilet",
+  sink: "sink",
+  shower: "shower",
+  tub: "tub",
 };
 
 /** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */
