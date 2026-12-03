@@ -8,6 +8,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { OutlinePass } from "three/addons/postprocessing/OutlinePass.js";
 import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from "../building/assets.ts";
 import { localToCity } from "../building/geom.ts";
+import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { terrainHeight } from "../building/occupy.ts";
 import type { World } from "../sim/types";
@@ -96,15 +97,22 @@ function floorTopAt(pads: readonly THREE.Box3[], x: number, z: number): number {
   return top;
 }
 
-/** Move a floor-standing piece up until its origin, the feet, meets the surface. */
+/**
+ * City props rise until their origin meets the floor already drawn.
+ * A piece moved in build mode settles by its mesh base, up or down, onto the finished floor.
+ */
 function restFeet(root: THREE.Object3D, pads: readonly THREE.Box3[]) {
   root.updateMatrixWorld(true);
   root.traverse((obj) => {
     const kind = String(obj.userData.hearth_kind ?? "");
     const parentKind = String(obj.parent?.userData.hearth_kind ?? "");
     const build = String(obj.userData.hearth_build ?? "");
+    if (build === "piece") {
+      settlePieceBase(obj, Number(obj.userData.hearth_story ?? 0));
+      return;
+    }
     const loose = LOOSE_FEET.test(obj.name) && parentKind !== "prop";
-    if (kind !== "prop" && !loose && build !== "piece") return;
+    if (kind !== "prop" && !loose) return;
     obj.getWorldPosition(_seat);
     const top = floorTopAt(pads, _seat.x, _seat.z);
     if (top <= 0.02 || _seat.y >= top - 0.01) return;
