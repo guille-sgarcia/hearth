@@ -985,8 +985,11 @@ export const ASH_FLOWER_BEDS = [
   { x: 14.75, z: 2.6 },
 ] as const;
 
-/** The flat soil boxes the city export plants beside the path. The timber beds replace them. */
-const OLD_SOIL_BEDS = ["ash-house_bed_l", "ash-house_bed_r", "ash-house_bloom_l", "ash-house_bloom_r"];
+/**
+ * The soil boxes (older exports) or clay pots the city export plants beside the path.
+ * The timber beds replace them on Ash; the pots would otherwise sit on the mailbox and curb bin.
+ */
+const OLD_SOIL_BEDS = ["ash-house_bed_l", "ash-house_bed_r", "ash-house_bloom_l", "ash-house_bloom_r", "ash-house_planter_l", "ash-house_planter_r"];
 
 async function plantAshFlowerBeds(scene: THREE.Scene, city?: THREE.Object3D): Promise<void> {
   const response = await fetch("/src/building/assets/flower-bed.glb");
