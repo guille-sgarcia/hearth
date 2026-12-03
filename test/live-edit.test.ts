@@ -29,6 +29,8 @@ import {
   tryAddOpening,
   tryAddWall,
   trySetFloor,
+  trySetRoofColor,
+  trySetRoofCovering,
   trySetRoofForm,
 } from '../src/building/validate.ts';
 import { creditMarks } from '../src/economy/money.ts';
@@ -196,6 +198,21 @@ describe('live build mode', () => {
     assert.equal(session.model.roofs[0]?.form, 'hip');
     assert.equal(session.model.roofs[0]?.dormer, true);
     assert.equal(session.model.roofs[0]?.chimney, true);
+    const tile = applyEdit(session, trySetRoofCovering(session.model, roofId, 'tile'), purse);
+    assert.equal(tile.ok, true);
+    assert.equal(session.model.roofs[0]?.covering, 'tile');
+    assert.equal(session.model.roofs[0]?.color, 'tile');
+    const dark = applyEdit(session, trySetRoofColor(session.model, roofId, 'grout'), purse);
+    assert.equal(dark.ok, true);
+    assert.equal(session.model.roofs[0]?.color, 'grout');
+    const flat = applyEdit(session, trySetRoofForm(session.model, roofId, 'flat'), purse);
+    assert.equal(flat.ok, true);
+    assert.equal(session.model.roofs[0]?.form, 'flat');
+    assert.ok((session.model.roofs[0]?.rise ?? 1) < 0.4);
+    const shingle = applyEdit(session, trySetRoofColor(session.model, roofId, 'shingle-dark'), purse);
+    assert.equal(shingle.ok, true);
+    assert.equal(session.model.roofs[0]?.covering, 'shingle');
+    assert.equal(session.model.roofs[0]?.color, 'shingle-dark');
   });
 
   it('keeps the lane, claims an address, and follows shaped ground', () => {
