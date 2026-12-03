@@ -67,8 +67,8 @@ export type FurnitureKind =
 
 export type FloorFinish = 'oak' | 'tile' | 'painted' | 'brick';
 
-/** The face you see from inside the room. */
-export type InteriorFinish = 'plaster' | 'limewash' | 'paper' | 'board';
+/** The face you see from inside the room. Paints are Hearth mixes, named for the pigment. */
+export type InteriorFinish = 'plaster' | 'limewash' | 'paper' | 'board' | 'clay' | 'sage' | 'milk' | 'soot' | 'ochre';
 
 /** Wood or cloth on a placed piece. */
 export type PieceFinish = 'oak' | 'walnut' | 'cloth' | 'paint';
