@@ -1,4 +1,5 @@
 import { applyStairStep, walkField } from "../building/occupy.ts";
+import { blockedByBody, bodiesOverlap, touchingBody } from "./bodies";
 import { publishHousehold } from "./build-life";
 import { bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
@@ -235,28 +236,73 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
   agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
 }
 
-function slide(agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
-  const story = agent.story ?? 0;
-  const tryAt = (x: number, z: number) => {
-    if (bodyBlocked(x, z, 0.2, story)) return false;
+/** A step may leave an overlap only by walking further apart. */
+function stepFree(world: World, agent: Agent, x: number, z: number): boolean {
+  if (bodyBlocked(x, z, 0.2, agent.story ?? 0)) return false;
+  for (const other of world.agents) {
+    if (!bodiesOverlap(agent, other, x, z)) continue;
+    const now = (agent.x - other.x) ** 2 + (agent.z - other.z) ** 2;
+    const next = (x - other.x) ** 2 + (z - other.z) ** 2;
+    // Already overlapping: a step that opens the gap is allowed.
+    if (next > now + 1e-10) continue;
+    return false;
+  }
+  return true;
+}
+
+function settle(world: World, agent: Agent): void {
+  const x = agent.x;
+  const z = agent.z;
+  const story = agent.story;
+  applyStairStep(agent);
+  if ((agent.x !== x || agent.z !== z) && blockedByBody(world, agent, agent.x, agent.z)) {
     agent.x = x;
     agent.z = z;
-    applyStairStep(agent);
-    return true;
-  };
-  if (tryAt(agent.x + dirX * distance, agent.z + dirZ * distance)) return true;
-  if (Math.abs(dirX) > 0.01 && tryAt(agent.x + Math.sign(dirX) * distance, agent.z)) return true;
-  if (Math.abs(dirZ) > 0.01 && tryAt(agent.x, agent.z + Math.sign(dirZ) * distance)) return true;
+    agent.story = story;
+  }
+}
+
+function hitsBody(world: World, agent: Agent, x: number, z: number): boolean {
+  const dist = Math.hypot(x - agent.x, z - agent.z);
+  const slices = Math.max(1, Math.ceil(dist / 0.08));
+  for (let i = 1; i <= slices; i += 1) {
+    const t = i / slices;
+    if (blockedByBody(world, agent, agent.x + (x - agent.x) * t, agent.z + (z - agent.z) * t)) return true;
+  }
   return false;
 }
 
-export function moveAgent(agent: Agent, dirX: number, dirZ: number, realSeconds: number): void {
+function slide(world: World, agent: Agent, dirX: number, dirZ: number, distance: number): boolean {
+  const slices = Math.max(1, Math.ceil(distance / 0.08));
+  const step = distance / slices;
+  let moved = false;
+  for (let i = 0; i < slices; i += 1) {
+    const tryAt = (x: number, z: number) => {
+      if (!stepFree(world, agent, x, z)) return false;
+      agent.x = x;
+      agent.z = z;
+      settle(world, agent);
+      return true;
+    };
+    if (tryAt(agent.x + dirX * step, agent.z + dirZ * step)) {
+      moved = true;
+      continue;
+    }
+    const alongX = Math.abs(dirX) > 0.01 && tryAt(agent.x + Math.sign(dirX) * step, agent.z);
+    const alongZ = !alongX && Math.abs(dirZ) > 0.01 && tryAt(agent.x, agent.z + Math.sign(dirZ) * step);
+    if (!alongX && !alongZ) break;
+    moved = true;
+  }
+  return moved;
+}
+
+export function moveAgent(world: World, agent: Agent, dirX: number, dirZ: number, realSeconds: number): void {
   const length = Math.hypot(dirX, dirZ);
   if (length < 1e-5) return;
   const nx = dirX / length;
   const nz = dirZ / length;
-  slide(agent, nx, nz, WALK_SPEED * realSeconds);
-  applyStairStep(agent);
+  slide(world, agent, nx, nz, WALK_SPEED * realSeconds);
+  settle(world, agent);
   agent.yaw = Math.atan2(nx, nz);
 }
 
@@ -299,19 +345,37 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const dz = target.z - agent.z;
     const distance = Math.hypot(dx, dz);
     const step = WALK_SPEED * realSeconds;
-    if (distance <= Math.max(0.12, step)) {
+    const occupied = blockedByBody(world, agent, target.x, target.z);
+    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z)) {
       agent.x = target.x;
       agent.z = target.z;
       if (target.story !== undefined) agent.story = target.story;
-      applyStairStep(agent);
+      settle(world, agent);
       action.waypoints.shift();
       action.stuck = 0;
       if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
       return;
     }
-    const moved = slide(agent, dx / distance, dz / distance, step);
+    slide(world, agent, dx / Math.max(distance, 1e-6), dz / Math.max(distance, 1e-6), Math.min(step, distance));
+    const closer = Math.hypot(target.x - agent.x, target.z - agent.z) < distance - 1e-4;
     agent.yaw = Math.atan2(dx, dz);
-    if (!moved) {
+    // Meeting someone is standing against them, not stepping into their body.
+    if (action.next.type === "talk") {
+      const partnerId = action.next.partnerId;
+      const partner = world.agents.find((item) => item.id === partnerId);
+      if (partner && touchingBody(agent, partner)) {
+        action.waypoints = [];
+        startFollowup(world, agent, action.next);
+        return;
+      }
+    }
+    if (!closer && occupied) {
+      action.waypoints.shift();
+      action.stuck = 0;
+      if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
+      return;
+    }
+    if (!closer) {
       action.stuck += 1;
       if (action.stuck > 12) {
         action.waypoints.shift();
