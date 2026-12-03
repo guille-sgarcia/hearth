@@ -25,6 +25,7 @@ export const STRUCTURE_SHELF: readonly ShelfEntry[] = [
   { id: 'rail', label: 'Rail', group: 'structure', tool: 'rail', price: MARKS.rail },
   { id: 'picket', label: 'Picket fence', group: 'structure', tool: 'picket', price: MARKS.picket },
   { id: 'wood-fence', label: 'Wood fence', group: 'structure', tool: 'wood-fence', price: MARKS.woodFence },
+  { id: 'hedge', label: 'Hedge', group: 'structure', tool: 'hedge', price: MARKS.hedge },
   { id: 'plant', label: 'Plant', group: 'structure', tool: 'plant', price: MARKS.plant },
   { id: 'terrain', label: 'Ground', group: 'structure', tool: 'terrain', price: MARKS.terrain },
   { id: 'address', label: 'Address', group: 'structure', tool: 'address', price: MARKS.address },

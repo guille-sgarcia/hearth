@@ -75,6 +75,7 @@ export { fieldFromModel, liveBlocked, publishModel, terrainHeight } from './occu
 export { coverClosedRooms, raiseForStair, STORY_HEIGHT } from './stories.ts';
 export {
   tryAddFence,
+  tryAddHedge,
   tryAddPath,
   tryAddRail,
   tryAddTerrain,

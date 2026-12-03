@@ -148,6 +148,7 @@ const hints: Record<BuildTool, string> = {
   rail: 'Click two points for a low rail.',
   picket: 'Click two points for a picket fence. The posts go into the ground.',
   'wood-fence': 'Click two points for a low wood fence. The posts go into the ground.',
+  hedge: 'Click two points for a trimmed hedge.',
   plant: 'Plant the yard.',
   terrain: 'Shape the shared ground. A steep face changes the route.',
   address: 'Claim empty lane ground. It becomes an address other households can walk to.',

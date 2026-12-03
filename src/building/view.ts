@@ -555,6 +555,20 @@ function placeYard(assets: BuildingAssets, model: HouseholdModel): THREE.Group {
     yard.add(mesh);
   }
   for (const fence of model.yard?.fences ?? []) yard.add(placeFence(assets, fence));
+  for (const hedge of model.yard?.hedges ?? []) {
+    const length = Math.hypot(hedge.b.x - hedge.a.x, hedge.b.z - hedge.a.z) || 1;
+    const mesh = assets.hedge
+      ? assets.hedge.clone(true)
+      : new THREE.Mesh(
+          new THREE.BoxGeometry(1, 0.78, 0.44),
+          new THREE.MeshStandardMaterial({ color: '#386632', roughness: 0.92 }),
+        );
+    mesh.name = `Hedge.${hedge.id}`;
+    mesh.position.set((hedge.a.x + hedge.b.x) / 2, assets.hedge ? 0 : 0.39, (hedge.a.z + hedge.b.z) / 2);
+    mesh.rotation.y = Math.atan2(-(hedge.b.z - hedge.a.z), hedge.b.x - hedge.a.x);
+    mesh.scale.set(length, 1, 1);
+    yard.add(mesh);
+  }
   if (model.yard?.plant) {
     const mesh = assets.plant
       ? assets.plant.clone(true)

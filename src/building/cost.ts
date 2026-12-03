@@ -10,6 +10,7 @@ import type {
   WallSegment,
   YardFence,
   YardPath,
+  YardHedge,
   YardRail,
 } from './model.ts';
 import { dist } from './geom.ts';
@@ -39,6 +40,7 @@ export const MARKS = {
   rail: 4,
   picket: 6,
   woodFence: 5,
+  hedge: 4,
   plant: 5,
   terrain: 8,
   address: 15,
@@ -86,6 +88,10 @@ export function fencePrice(kind: YardFence['kind']): number {
   return kind === 'picket' ? MARKS.picket : MARKS.woodFence;
 }
 
+export function hedgePrice(): number {
+  return MARKS.hedge;
+}
+
 export function piecePaid(piece: { paid?: number }, price: number): number {
   return piece.paid ?? price;
 }
@@ -102,6 +108,7 @@ export function chargedTotal(model: HouseholdModel): number {
   for (const path of model.yard?.paths ?? []) sum += path.paid ?? 0;
   for (const rail of model.yard?.rails ?? []) sum += rail.paid ?? 0;
   for (const fence of model.yard?.fences ?? []) sum += fence.paid ?? 0;
+  for (const hedge of model.yard?.hedges ?? []) sum += hedge.paid ?? 0;
   sum += model.yard?.plantPaid ?? 0;
   for (const patch of model.terrain ?? []) sum += patch.paid ?? 0;
   for (const claim of model.addresses ?? []) sum += claim.paid ?? 0;
@@ -121,5 +128,6 @@ export type Priced =
   | YardFence
   | YardPath
   | YardRail
+  | YardHedge
   | TerrainPatch
   | AddressClaim;
