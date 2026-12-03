@@ -3048,25 +3048,55 @@ def interior_skin(wall: dict, inside, parent, index: int, base: float = 0.0):
     )
 
 
+def fence_posts(length: float, post: float = 0.08, step: float = 1.35) -> list[float]:
+    """Post centers along a span, each post kept inside the span.
+
+    The ends are the jambs of a gate opening. A leaf in that opening sits
+    between those faces and does not reach the pickets.
+    """
+    if length <= post + 0.02:
+        return [length * 0.5]
+    centers = [post * 0.5]
+    cursor = post * 0.5 + step
+    limit = length - post * 0.5
+    while cursor < limit - 0.25:
+        centers.append(cursor)
+        cursor += step
+    if limit - centers[-1] > post * 0.9:
+        centers.append(limit)
+    if len(centers) >= 3 and centers[-1] - centers[-2] < post + 0.05:
+        centers.pop(-2)
+    return centers
+
+
 def picket_span(wall: dict, parent, mat, index: int):
+    """Picket run. Posts and pickets start at the ground. Rails end in the posts."""
     along = wall["sx"] >= wall["sz"]
     length = wall["sx"] if along else wall["sz"]
+    post_w, post_d, post_h = 0.08, 0.08, 0.9
+    picket_w, picket_d, picket_h = 0.034, 0.05, 0.78
 
     def build(bm):
-        count = max(4, int(length / 0.24))
-        for i in range(count):
-            t = (i + 0.5) / count - 0.5
-            shift = t * length
-            # Each stem starts on the ground and holds the rails.
-            put_cone(bm, 0.035, 0.028, 0.78, ((shift, 0, 0.39) if along else (0, shift, 0.39)), 5)
-        for height in (0.32, 0.62):
-            rail = bmesh.ops.create_cube(bm, size=1.0)
+        def put(size_along, size_across, size_up, center_along, center_up):
             if along:
-                bmesh.ops.scale(bm, vec=(length, 0.03, 0.04), verts=rail["verts"])
-                bmesh.ops.translate(bm, vec=(0, 0, height), verts=rail["verts"])
+                put_box(bm, size_along, size_across, size_up, (center_along, 0, center_up))
             else:
-                bmesh.ops.scale(bm, vec=(0.03, length, 0.04), verts=rail["verts"])
-                bmesh.ops.translate(bm, vec=(0, 0, height), verts=rail["verts"])
+                put_box(bm, size_across, size_along, size_up, (0, center_along, center_up))
+
+        centers = [c - length * 0.5 for c in fence_posts(length, post_w)]
+        for center in centers:
+            put(post_w, post_d, post_h, center, post_h * 0.5)
+        if len(centers) >= 2:
+            span = centers[-1] - centers[0]
+            for height in (0.32, 0.62):
+                put(span, 0.03, 0.04, (centers[0] + centers[-1]) * 0.5, height)
+        for i in range(len(centers) - 1):
+            lo = centers[i] + post_w * 0.5 + 0.015
+            hi = centers[i + 1] - post_w * 0.5 - 0.015
+            cursor = lo
+            while cursor + picket_w <= hi + 1e-6:
+                put(picket_w, picket_d, picket_h, cursor + picket_w * 0.5, picket_h * 0.5)
+                cursor += 0.11
 
     obj = new_mesh(f"{wall['structure']}_fence_{wall['facing']}_{index}", build)
     obj.location = (wall["x"], -wall["z"], 0)
