@@ -1,4 +1,4 @@
-"""Extra build-kit meshes: hip roof, dormer, chimney, foundation, path, rail, hedge, planted yard.
+"""Extra build-kit meshes: hip roof, dormer, chimney, foundation, path, rail, hedge, planted yard, front gate.
 
 Run: blender --background --python blender/export_build_kit.py
 """
@@ -149,6 +149,34 @@ def hedge():
     export(obj, "hedge.glb")
 
 
+def front_gate():
+    """Five fence pickets between two posts. No brace and no backing board.
+
+    Posts run below local Z=0. Pickets match the fence: 0.05 m square, from
+    the ground to 0.78 m, and they stay inside the posts.
+    """
+    posts = bmesh.new()
+    leaves = bmesh.new()
+    for sign in (-1, 1):
+        post = 1.21 * sign
+        box(posts, post - 0.045, post + 0.045, -0.025, 0.025, -0.22, 0.86)
+    span = 2.2
+    for i in range(5):
+        x = ((i + 0.5) / 5 - 0.5) * span
+        # Bottom stays on the fence ground line. Top is cut to the fence top.
+        box(leaves, x - 0.025, x + 0.025, -0.12, -0.06, -0.28, 0.22)
+    post_obj = new_object("FrontGate.posts", posts, (0.42, 0.29, 0.18))
+    leaf_obj = new_object("FrontGate.leaves", leaves, (0.373, 0.518, 0.282))
+    leaf_obj.parent = post_obj
+    bpy.ops.object.select_all(action="DESELECT")
+    post_obj.select_set(True)
+    leaf_obj.select_set(True)
+    bpy.context.view_layer.objects.active = post_obj
+    path = os.path.join(OUT, "front-gate.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True)
+    print("exported", path)
+
+
 def plant():
     bm = bmesh.new()
     box(bm, -0.5, 0.5, 0.0, 0.04, -0.5, 0.5)
@@ -197,7 +225,7 @@ def balcony():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for build in (hip, dormer, chimney, foundation, path, rail, hedge, plant, balcony):
+    for build in (hip, dormer, chimney, foundation, path, rail, hedge, plant, balcony, front_gate):
         reset()
         build()
 

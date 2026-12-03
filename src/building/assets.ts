@@ -62,6 +62,8 @@ export interface BuildingAssets {
   /** Trimmed hedge, 1 m along local +X, sitting on y=0. */
   hedge?: THREE.Object3D;
   plant?: THREE.Object3D;
+  /** Double leaf filling the picket gap on the front walk. Posts extend below y=0. */
+  frontGate?: THREE.Object3D;
   desk?: THREE.Object3D;
   sofa?: THREE.Object3D;
   cupboard?: THREE.Object3D;
