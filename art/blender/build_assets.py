@@ -3230,11 +3230,11 @@ def house_trim(spec: dict, parent, trim, roof_mat):
         step_z = foundation_face - 0.35 if side == "s" else foundation_face + 0.35
         box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 2.1, 0.7, 0.12, 0, stone, parent, "trim", hearth_structure=spec["id"])
     else:
-        # The tread meets the foundation face (a few centimetres into it) and stops
-        # short of the pickets, so the step neither floats off the stoop nor cuts the fence.
-        edge = spec["minZ"] if side == "s" else spec["maxZ"]
+        # The tread's inner face butts the wall's outer face without entering it,
+        # and the tread stops short of the pickets.
+        edge = _door_outer_face(spec)
         sign = -1.0 if side == "s" else 1.0
-        step_z = edge + sign * 0.35
+        step_z = edge + sign * 0.29
         box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.58, 0.16, 0, stone, parent, "trim", hearth_structure=spec["id"])
     if spec["id"] not in SIMPLE_YARDS:
         bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
@@ -4294,6 +4294,264 @@ def _dress_workplace(sid, parent, cx, min_z, max_z, min_x, max_x, trim, inside):
         return
 
 
+# The leaf is narrower than the rough opening and hinged on the interior
+# corner of one jamb, so a closed door sits in the hole and a swing into the
+# room misses the jamb, the head, the wall, and the step. The sill top is the
+# finished floor.
+_LEAF_W = 1.02
+_LEAF_T = 0.044
+_REVEAL = 0.008
+_HEAD = 2.36
+_FRAME_TOP = 2.55
+_CLEAR = 0.010
+_GAP = 1.05
+
+
+def _door_side(spec: dict) -> tuple[str, float, float]:
+    side = spec.get("doorSide", "s")
+    door_z = spec["minZ"] if side == "s" else spec["maxZ"]
+    inn = 1.0 if side == "s" else -1.0
+    return side, door_z, inn
+
+
+def _door_outer_face(spec: dict) -> float:
+    _side, door_z, inn = _door_side(spec)
+    return door_z - inn * (THICK / 2)
+
+
+def _door_step_z(spec: dict) -> float:
+    """Step center. The inner face butts the wall and does not enter it."""
+    side, _door_z, _inn = _door_side(spec)
+    outer = _door_outer_face(spec)
+    return outer - 0.35 if side == "s" else outer + 0.35
+
+
+def _ry(x: float, z: float, yaw: float) -> tuple[float, float]:
+    c, s = math.cos(yaw), math.sin(yaw)
+    return (x * c + z * s, -x * s + z * c)
+
+
+def _obb_hits(center, half, yaw, aabb) -> bool:
+    """True when a yaw-only box intersects an AABB. A shared face does not count."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    ax = (c, 0.0, -s)
+    ay = (0.0, 1.0, 0.0)
+    az = (s, 0.0, c)
+    amin, amax = aabb[:3], aabb[3:]
+    ac = tuple((amin[i] + amax[i]) * 0.5 for i in range(3))
+    ah = tuple((amax[i] - amin[i]) * 0.5 for i in range(3))
+    delta = tuple(center[i] - ac[i] for i in range(3))
+    for axis in (ax, ay, az, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
+        dist = abs(sum(delta[i] * axis[i] for i in range(3)))
+        reach = (
+            abs(sum(ax[i] * axis[i] for i in range(3))) * half[0]
+            + abs(sum(ay[i] * axis[i] for i in range(3))) * half[1]
+            + abs(sum(az[i] * axis[i] for i in range(3))) * half[2]
+        )
+        reach += ah[0] * abs(axis[0]) + ah[1] * abs(axis[1]) + ah[2] * abs(axis[2])
+        if dist >= reach - 1e-4:
+            return False
+    return True
+
+
+def _front_door_plan(spec: dict) -> dict:
+    side, door_z, inn = _door_side(spec)
+    door_x = float(spec["doorX"])
+    floor = float(spec["floorTop"])
+    gap0, gap1 = door_x - _GAP, door_x + _GAP
+    bottom = floor + _CLEAR
+    top = _HEAD - _CLEAR
+    mid_y = (bottom + top) * 0.5
+    height = top - bottom
+    if side == "s":
+        pivot_x = door_x - _LEAF_W / 2
+        leaf = (_LEAF_W / 2, mid_y, -_LEAF_T / 2)
+        pane = (_LEAF_W / 2, 1.78, -_LEAF_T / 2)
+        hand = (_LEAF_W - 0.14, 1.05, 0.008)
+        jambs = [(gap0, pivot_x - _REVEAL), (pivot_x + _LEAF_W + _REVEAL, gap1)]
+    else:
+        pivot_x = door_x + _LEAF_W / 2
+        leaf = (-_LEAF_W / 2, mid_y, _LEAF_T / 2)
+        pane = (-_LEAF_W / 2, 1.78, _LEAF_T / 2)
+        hand = (-(_LEAF_W - 0.14), 1.05, -0.008)
+        jambs = [(gap0, pivot_x - _LEAF_W - _REVEAL), (pivot_x + _REVEAL, gap1)]
+    pivot_z = door_z + inn * (THICK / 2 - 0.006)
+    outer = _door_outer_face(spec)
+    meet = door_z + inn * 0.14 - inn * 0.0005
+    z0, z1 = (outer, meet) if outer < meet else (meet, outer)
+    if side == "s":
+        step = (outer - 0.70, outer)
+    else:
+        step = (outer, outer + 0.70)
+    return {
+        "side": side,
+        "inn": inn,
+        "door_x": door_x,
+        "door_z": door_z,
+        "floor": floor,
+        "gap": (gap0, gap1),
+        "bottom": bottom,
+        "top": top,
+        "height": height,
+        "pivot": (pivot_x, pivot_z),
+        "leaf": leaf,
+        "pane": pane,
+        "hand": hand,
+        "jambs": jambs,
+        "sill_z": (z0, z1),
+        "step_z": step,
+        "half": {
+            "leaf": (_LEAF_W / 2, height / 2, _LEAF_T / 2),
+            "pane": ((_LEAF_W - 0.28) / 2, 0.31, 0.008),
+            "hand": (0.03, 0.06, 0.015),
+        },
+    }
+
+
+def _assert_front_door(spec: dict, plan: dict) -> None:
+    """The swinging leaf, pane, and handle stay out of the frame, wall, step, and floor."""
+    door_x, door_z = plan["door_x"], plan["door_z"]
+    floor = plan["floor"]
+    gap0, gap1 = plan["gap"]
+    half_w = THICK / 2
+    solids = []
+
+    def add(name, x0, x1, y0, y1, a, b):
+        solids.append((name, (min(x0, x1), min(y0, y1), min(a, b), max(x0, x1), max(y0, y1), max(a, b))))
+
+    for index, (x0, x1) in enumerate(plan["jambs"]):
+        add(f"jamb{index}", x0, x1, floor - 0.002, _FRAME_TOP, door_z - half_w, door_z + half_w)
+    left, right = sorted(plan["jambs"], key=lambda span: span[0])
+    add("head", left[1], right[0], _HEAD, _FRAME_TOP, door_z - half_w, door_z + half_w)
+    z0, z1 = plan["sill_z"]
+    add("sill", gap0, gap1, 0.178, floor, z0, z1)
+    inn = plan["inn"]
+    uz0, uz1 = sorted((door_z - inn * 0.06, door_z + inn * half_w))
+    add("upper", gap0 + 0.06, gap1 - 0.06, _FRAME_TOP, 2.70, uz0, uz1)
+    sz0, sz1 = plan["step_z"]
+    add("step", door_x - 0.75, door_x + 0.75, 0.0, 0.12, sz0, sz1)
+    add("wall", door_x - 8, gap0, 0.0, 2.70, door_z - half_w, door_z + half_w)
+    add("wall", gap1, door_x + 8, 0.0, 2.70, door_z - half_w, door_z + half_w)
+    add("foundation", door_x - 3, door_x + 3, 0.0, 0.18, door_z - 3, door_z + 3)
+    edge = door_z + inn * 0.14
+    if inn > 0:
+        add("floor", door_x - 5, door_x + 5, floor - 0.08, floor, edge, door_z + 6)
+    else:
+        add("floor", door_x - 5, door_x + 5, floor - 0.08, floor, door_z - 6, edge)
+    sill_inner = z1 if inn > 0 else z0
+    if abs((edge - sill_inner) - plan["inn"] * 0.0005) > 1e-6:
+        raise RuntimeError(f"{spec['id']} threshold misses the finished floor")
+    if abs(z1 - z0) < 0.05:
+        raise RuntimeError(f"{spec['id']} threshold does not reach the floor")
+    px, pz = plan["pivot"]
+    parts = (
+        ("leaf", plan["leaf"], plan["half"]["leaf"]),
+        ("pane", plan["pane"], plan["half"]["pane"]),
+        ("hand", plan["hand"], plan["half"]["hand"]),
+    )
+    for step in range(24):
+        yaw = -1.15 * step / 23
+        for name, local, half in parts:
+            x, z = _ry(local[0], local[2], yaw)
+            center = (px + x, local[1], pz + z)
+            for solid, aabb in solids:
+                if _obb_hits(center, half, yaw, aabb):
+                    raise RuntimeError(f"{spec['id']} {name} hits {solid} at yaw {yaw:.3f}")
+
+
+def _to_blender(gx: float, gy: float, gz: float) -> tuple[float, float, float]:
+    return (gx, -gz, gy)
+
+
+def _span_box(name, x0, x1, y0, y1, z0, z1, mat, parent, kind, structure):
+    box_obj(
+        name,
+        (x0 + x1) * 0.5,
+        (z0 + z1) * 0.5,
+        abs(x1 - x0),
+        abs(z1 - z0),
+        abs(y1 - y0),
+        min(y0, y1),
+        mat,
+        parent,
+        kind,
+        hearth_structure=structure,
+    )
+
+
+def build_front_door(spec: dict, parent, trim) -> None:
+    """Frame the rough opening and hinge the leaf so it swings into the room."""
+    plan = _front_door_plan(spec)
+    _assert_front_door(spec, plan)
+    sid = spec["id"]
+    door_z = plan["door_z"]
+    floor = plan["floor"]
+    gap0, gap1 = plan["gap"]
+    half_w = THICK / 2
+    wood = material(f"Door_{sid}", spec["door"], 0.5)
+    glass = material(f"DoorGlass_{sid}", "#d5e7ef", 0.08, 0.0, 0.4)
+    brass = material("Brass", "#c6a15a", 0.3, 0.6)
+    px, pz = plan["pivot"]
+    hinge = empty(f"{sid}_door", parent, (px, -pz, 0), "door", hearth_structure=sid)
+
+    def hang(name, gltf_center, gltf_size, mat):
+        mesh = new_mesh(name, lambda bm, size=gltf_size: box(bm, size[0], size[2], size[1]))
+        mesh.location = _to_blender(*gltf_center)
+        assign(mesh, mat)
+        mark(mesh, "door_panel", hearth_structure=sid)
+        mesh.parent = hinge
+        link(mesh)
+
+    hang(f"{sid}_door_panel", plan["leaf"], (_LEAF_W, plan["height"], _LEAF_T), wood)
+    hang(f"{sid}_door_pane", plan["pane"], (_LEAF_W - 0.28, 0.62, 0.016), glass)
+    hang(f"{sid}_door_handle", plan["hand"], (0.06, 0.12, 0.03), brass)
+    for index, (x0, x1) in enumerate(plan["jambs"]):
+        _span_box(
+            f"{sid}_frame_{index}",
+            x0,
+            x1,
+            floor - 0.002,
+            _FRAME_TOP,
+            door_z - half_w,
+            door_z + half_w,
+            trim,
+            parent,
+            "trim",
+            sid,
+        )
+    left, right = sorted(plan["jambs"], key=lambda span: span[0])
+    _span_box(
+        f"{sid}_frame_head",
+        left[1],
+        right[0],
+        _HEAD,
+        _FRAME_TOP,
+        door_z - half_w,
+        door_z + half_w,
+        trim,
+        parent,
+        "trim",
+        sid,
+    )
+    z0, z1 = plan["sill_z"]
+    _span_box(f"{sid}_threshold", gap0, gap1, 0.178, floor, z0, z1, trim, parent, "trim", sid)
+    inn = plan["inn"]
+    uz0, uz1 = sorted((door_z - inn * 0.06, door_z + inn * half_w))
+    _span_box(
+        f"{sid}_frame_lintel",
+        gap0 + 0.06,
+        gap1 - 0.06,
+        _FRAME_TOP,
+        2.70,
+        uz0,
+        uz1,
+        trim,
+        parent,
+        "trim",
+        sid,
+    )
+
+
 def width_of(min_x: float, max_x: float) -> float:
     return max_x - min_x
 
@@ -4417,58 +4675,76 @@ def build_city() -> None:
                 wood_gable(spec, parent, material("AshGable", "#a56b3e", 0.66))
             house_trim(spec, parent, trim, roof_mat)
             add_eave_drainage(spec, parent)
-            door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
-            door_side = spec.get("doorSide", "s")
-            # Positive local Y is toward the street on a south door. The leaf's outer face
-            # is the foundation face, and the leaf sits on that stone.
-            street = 1.0 if door_side == "s" else -1.0
-            leaf_w, leaf_h, leaf_t = 1.05, 2.10, 0.07
-            # On a raised house the leaf sits on the finished floor, not the stone.
-            threshold = float(spec["floorTop"]) - 0.005 if spec.get("foundation") else 0.18
-            out = street * 0.055
-            hinge_x = spec["doorX"] - 0.52
-            hinge = empty(
-                f"{spec['id']}_door",
-                parent,
-                (hinge_x, -door_z, 0),
-                "door",
-                hearth_structure=spec["id"],
-            )
-            door = new_mesh(f"{spec['id']}_door_panel", lambda bm, leaf_w=leaf_w, leaf_t=leaf_t, leaf_h=leaf_h: box(bm, leaf_w, leaf_t, leaf_h))
-            door.location = (leaf_w * 0.5, out, threshold + leaf_h * 0.5)
-            assign(door, material(f"Door_{spec['id']}", spec["door"], 0.5))
-            mark(door, "door_panel", hearth_structure=spec["id"])
-            door.parent = hinge
-            link(door)
-            glass_door = material(f"DoorGlass_{spec['id']}", "#d5e7ef", 0.08, 0.0, 0.4)
-            pane = new_mesh(f"{spec['id']}_door_pane", lambda bm: box(bm, 0.38, 0.02, 0.7))
-            pane.location = (leaf_w * 0.5, out + street * (leaf_t * 0.5 + 0.01), threshold + leaf_h * 0.62)
-            assign(pane, glass_door)
-            mark(pane, "door_panel", hearth_structure=spec["id"])
-            pane.parent = hinge
-            link(pane)
-            handle = new_mesh(f"{spec['id']}_door_handle", lambda bm: box(bm, 0.08, 0.04, 0.04))
-            handle.location = (leaf_w - 0.16, out + street * (leaf_t * 0.5 + 0.02), threshold + leaf_h * 0.45)
-            assign(handle, material("Brass", "#c6a15a", 0.3, 0.6))
-            mark(handle, "door_panel", hearth_structure=spec["id"])
-            handle.parent = hinge
-            link(handle)
             if spec["id"] == "ash-house":
-                # Jambs and a head close the wall onto the leaf so the door is not floating in the opening.
-                opening_left = spec["doorX"] - 1.05
-                leaf_left = hinge_x
-                leaf_right = hinge_x + leaf_w
-                opening_right = spec["doorX"] + 1.05
-                head = threshold + leaf_h
-                for tag, edge_a, edge_b in (("l", opening_left, leaf_left), ("r", leaf_right, opening_right)):
+                # Ash's leaf and frame come from front-door.glb in the view, which hides
+                # this hinge's children and lifts the jamb and head fills below.
+                door_z = spec["minZ"] if spec.get("doorSide", "s") == "s" else spec["maxZ"]
+                door_side = spec.get("doorSide", "s")
+                # Positive local Y is toward the street on a south door. The leaf's outer face
+                # is the foundation face, and the leaf sits on that stone.
+                street = 1.0 if door_side == "s" else -1.0
+                leaf_w, leaf_h, leaf_t = 1.05, 2.10, 0.07
+                # On a raised house the leaf sits on the finished floor, not the stone.
+                threshold = float(spec["floorTop"]) - 0.005 if spec.get("foundation") else 0.18
+                out = street * 0.055
+                hinge_x = spec["doorX"] - 0.52
+                hinge = empty(
+                    f"{spec['id']}_door",
+                    parent,
+                    (hinge_x, -door_z, 0),
+                    "door",
+                    hearth_structure=spec["id"],
+                )
+                door = new_mesh(f"{spec['id']}_door_panel", lambda bm, leaf_w=leaf_w, leaf_t=leaf_t, leaf_h=leaf_h: box(bm, leaf_w, leaf_t, leaf_h))
+                door.location = (leaf_w * 0.5, out, threshold + leaf_h * 0.5)
+                assign(door, material(f"Door_{spec['id']}", spec["door"], 0.5))
+                mark(door, "door_panel", hearth_structure=spec["id"])
+                door.parent = hinge
+                link(door)
+                glass_door = material(f"DoorGlass_{spec['id']}", "#d5e7ef", 0.08, 0.0, 0.4)
+                pane = new_mesh(f"{spec['id']}_door_pane", lambda bm: box(bm, 0.38, 0.02, 0.7))
+                pane.location = (leaf_w * 0.5, out + street * (leaf_t * 0.5 + 0.01), threshold + leaf_h * 0.62)
+                assign(pane, glass_door)
+                mark(pane, "door_panel", hearth_structure=spec["id"])
+                pane.parent = hinge
+                link(pane)
+                handle = new_mesh(f"{spec['id']}_door_handle", lambda bm: box(bm, 0.08, 0.04, 0.04))
+                handle.location = (leaf_w - 0.16, out + street * (leaf_t * 0.5 + 0.02), threshold + leaf_h * 0.45)
+                assign(handle, material("Brass", "#c6a15a", 0.3, 0.6))
+                mark(handle, "door_panel", hearth_structure=spec["id"])
+                handle.parent = hinge
+                link(handle)
+                if spec["id"] == "ash-house":
+                    # Jambs and a head close the wall onto the leaf so the door is not floating in the opening.
+                    opening_left = spec["doorX"] - 1.05
+                    leaf_left = hinge_x
+                    leaf_right = hinge_x + leaf_w
+                    opening_right = spec["doorX"] + 1.05
+                    head = threshold + leaf_h
+                    for tag, edge_a, edge_b in (("l", opening_left, leaf_left), ("r", leaf_right, opening_right)):
+                        skinned_box(
+                            f"{spec['id']}_jamb_{tag}",
+                            (edge_a + edge_b) * 0.5,
+                            door_z,
+                            edge_b - edge_a,
+                            THICK,
+                            2.7 - wall_base,
+                            wall_base,
+                            plaster,
+                            parent,
+                            "wall",
+                            hearth_structure=spec["id"],
+                            hearth_facing=door_side,
+                            hearth_exterior=1,
+                        )
                     skinned_box(
-                        f"{spec['id']}_jamb_{tag}",
-                        (edge_a + edge_b) * 0.5,
+                        f"{spec['id']}_door_head",
+                        (leaf_left + leaf_right) * 0.5,
                         door_z,
-                        edge_b - edge_a,
+                        leaf_w,
                         THICK,
-                        2.7 - wall_base,
-                        wall_base,
+                        2.7 - head,
+                        head,
                         plaster,
                         parent,
                         "wall",
@@ -4476,21 +4752,8 @@ def build_city() -> None:
                         hearth_facing=door_side,
                         hearth_exterior=1,
                     )
-                skinned_box(
-                    f"{spec['id']}_door_head",
-                    (leaf_left + leaf_right) * 0.5,
-                    door_z,
-                    leaf_w,
-                    THICK,
-                    2.7 - head,
-                    head,
-                    plaster,
-                    parent,
-                    "wall",
-                    hearth_structure=spec["id"],
-                    hearth_facing=door_side,
-                    hearth_exterior=1,
-                )
+            else:
+                build_front_door(spec, parent, trim)
             if spec["id"] in ("ash-house", "cedar-house"):
                 box_obj(
                     f"{spec['id']}_chimney",
