@@ -33,6 +33,7 @@ function fixtureFor(prop: PropTemplate): Fixture {
   if (prop.kind === "bed") return "bed";
   if (prop.kind === "fridge") return "larder";
   if (prop.kind === "desk") return "desk";
+  if (prop.kind === "grill") return "grill";
   if (prop.kind === "bench") return "bench";
   if (prop.kind === "cupboard") return "cupboard";
   if (prop.kind === "washer") return "washer";
