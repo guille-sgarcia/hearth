@@ -182,6 +182,7 @@ function addAshRooms(rooms: FloorRoom[], doors: Doorway[], spots: RoomSpot[]): v
   addSpot(spots, "ash-sink", "ash-house", "ash-north");
   addSpot(spots, "ash-shower", "ash-house", "ash-north");
   addSpot(spots, "ash-tub", "ash-house", "ash-north");
+  addSpot(spots, "ash-television", "ash-house", "ash-north");
 }
 
 function addBirchRooms(rooms: FloorRoom[], doors: Doorway[], spots: RoomSpot[]): void {
