@@ -23,6 +23,7 @@ import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 import { mountHouseNumbers } from "./house-number";
 import { tuneMaterials } from "./graphics";
+import { dressYard } from "./yard-contact.ts";
 
 export type View = {
   renderer: THREE.WebGLRenderer;
@@ -688,6 +689,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   indexUseMeshes(scene, useMeshes);
   const porch = await mountPorchLights(scene);
   await plantAshFlowerBeds(scene, city);
+  // Seat the yard set on the grass inside the fence. Pieces the street already has are kept where they stand.
+  await dressYard(city, async (url) => (await loader.loadAsync(url)).scene, scene);
   await swapAshFrontDoor(doors, city, solids, walls);
   if (kit?.hedge) plantTrimmedHedges(city, kit.hedge);
   await placeLivingRoomStereo(scene, floorPads);
