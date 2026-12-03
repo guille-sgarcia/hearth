@@ -35,6 +35,8 @@ export type View = {
   /** Exterior sconces beside front doors. Glass brightens with the night. */
   porchLights: THREE.PointLight[];
   porchGlass: THREE.MeshStandardMaterial[];
+  /** Shared lantern glass. Intensity follows the night. */
+  streetGlow: THREE.MeshStandardMaterial[];
   sky: THREE.ShaderMaterial;
   solids: THREE.Object3D[];
   walls: THREE.Object3D[];
@@ -511,6 +513,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const chunks = new Map<string, THREE.Object3D>();
   const lamps: THREE.PointLight[] = [];
   const shades: THREE.Mesh[] = [];
+  const streetGlow: THREE.MeshStandardMaterial[] = [];
 
   city.traverse((obj) => {
     const kind = String(obj.userData.hearth_kind ?? "");
@@ -550,6 +553,12 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
       if (lampKind === "bed") light.userData.hearth_switch = "ash-lamp";
       obj.add(light);
       lamps.push(light);
+    }
+    if (mesh.isMesh && String(obj.userData.hearth_glow ?? "") === "street") {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial && !streetGlow.includes(mat)) streetGlow.push(mat);
+      }
     }
   });
 
@@ -647,7 +656,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   indexUseMeshes(scene, useMeshes);
 
   const lookAt = frameGarage(camera, null);
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -1468,6 +1477,11 @@ export function updateView(view: View, world: World, dt: number): void {
   const porchGlow = dark * 2.6;
   for (const material of view.porchGlass) material.emissiveIntensity = porchGlow;
   for (const light of view.porchLights) light.intensity = dark * 7.5;
+  const glow = 0.12 + dark * 5.5;
+  for (const glass of view.streetGlow) {
+    glass.emissive.set("#ffb15a");
+    glass.emissiveIntensity = glow;
+  }
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
   const horizon = view.sky.uniforms.uHorizon.value as THREE.Color;
