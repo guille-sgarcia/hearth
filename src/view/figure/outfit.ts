@@ -147,7 +147,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
    * the breasts, falls from the fullest point instead of tucking under it, and is smoothed so
    * no small form of the skin shows through.
    */
-  const bridgeChest = (f: Field, fall: number): void => {
+  const bridgeChest = (f: Field, fall: number, passes = 3): void => {
     const { nx, ny, nz, cell, ox, oy, oz, data } = f;
     const sxy = nx * ny;
     const yLo = Math.max(m.waistY - 0.03, m.ribY - 0.16), yHi = sy - 0.06, zLo = -0.01, xHi = m.chestHalf * 0.92;
@@ -173,7 +173,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
             }
       }
     };
-    smooth(3);
+    smooth(passes);
     // Across the cleavage: toward the centre line the cloth comes in no faster than this slope.
     const across = 0.4 * cell;
     // (Below the waist the cloth comes back to the body by the hips, so a long hem is not held off the lap.)
@@ -297,6 +297,11 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
         const cuff = Math.exp(-((along - spec.sleeve + 0.05) ** 2) / (2 * 0.035 * 0.035));
         // (A thick knit folds in softer, shallower rings.)
         t += spec.thick * (spec.thick > 0.012 ? 0.23 : 0.38) * Math.sin(along * 110 + z * 30) * (bend + cuff * 0.8);
+      } else if (inArm && !sleeveless && spec.sleeve > 0) {
+        // A short sleeve stands a little off the arm toward its hem, a flat flared edge: following
+        // the arm's taper to the end it gripped it like an elastic band.
+        const along = arm(x, y, z)[0];
+        t += 0.0045 * step(spec.sleeve - 0.07, spec.sleeve, along);
       } else if (!inArm && spec.thick > 0.008) {
         const settle = Math.exp(-((y - spec.hem - 0.07) ** 2) / (2 * 0.045 * 0.045));
         t += spec.thick * 0.3 * Math.sin(y * 120 + Math.sin(x * 26) * 2.2 + z * 14) * settle;
@@ -648,31 +653,35 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.003 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
     cuts.set(f, { shell: cloneField(f), outline });
-    mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), 0.004), 0.06);
+    mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), 0.0018), 0.06);
     garments.push({ name, surface: meshCloth(f), field: f, roughness: 0.85, detail: { rows: [hem, top - 0.02] }, sway: { from: m.hipY - 0.04, length: Math.max(0.08, m.hipY - 0.04 - hem) }, weights: skirtWeights, color: paint ?? ((_x, _y, _z, out) => put(out, color)) });
     covers.push((x, y, z) => Math.max(y - top, m.crotchY + 0.03 - y, noHands(x), -armZone(x, y, z)));
   };
 
-  const makeLegs = (name: string, hem: number, thick: (y: number) => number, color: GarmentMesh["color"], roughness: number): void => {
+  const makeLegs = (name: string, hem: number, thick: (y: number) => number, color: GarmentMesh["color"], roughness: number, extras: { shape: Shape; k: number; inside?: boolean }[] = []): void => {
     const outline = (x: number, y: number, z: number): number => Math.max(y - waistTop, hem - y, noHands(x), -armZone(x, y, z));
     const knee = m.knee[1];
     // A short leg closes onto the thigh at its hem (seated, the opening faces the eye).
     // A long leg turns under at its hem, so its edge is a fine line on the shoe, not a raw rim.
-    const closeIn = hem > knee ? (y: number) => 0.3 + 0.7 * step(hem, hem + 0.012, y) : (y: number) => 0.45 + 0.55 * step(hem, hem + 0.012, y);
+    // (Shorts keep their ease to the hem and end square, the opening shaded: closed onto the thigh
+    // they read as boxer briefs, and drawn in over the last centimetre as a rolled, bulging rim.)
+    const closeIn = hem > knee ? () => 1 : (y: number) => 0.6 + 0.4 * step(hem, hem + 0.012, y);
+    const kneeZ = m.knee[2];
     const folds = (x: number, y: number, z: number): number => {
       const base = thick(y) * closeIn(y);
       if (base < 0.005) return base;
-      // Creases behind the knee and where the leg stacks on the shoe.
-      const atKnee = Math.exp(-((y - knee) ** 2) / (2 * 0.05 * 0.05));
-      // (Only a long leg stacks: on shorts these read as puffed rings.)
-      const atHem = hem > knee ? 0 : Math.exp(-((y - hem - 0.05) ** 2) / (2 * 0.04 * 0.04));
-      return base + 0.0026 * Math.sin(y * 115 + x * 30 + z * 22) * atKnee + 0.003 * Math.sin(y * 130 + z * 18) * atHem;
+      // Soft creases behind the knee and where the leg breaks on the shoe.
+      // (Only behind the knee, and shallow: rings all round the leg read as a tube.)
+      const atKnee = Math.exp(-((y - knee) ** 2) / (2 * 0.045 * 0.045)) * step(kneeZ + 0.01, kneeZ - 0.04, z);
+      // (Only a long leg breaks: on shorts these read as puffed rings. A deep stack bunched at the ankle.)
+      const atHem = hem > knee ? 0 : Math.exp(-((y - hem - 0.04) ** 2) / (2 * 0.03 * 0.03));
+      return base + 0.0014 * Math.sin(y * 115 + x * 30 + z * 22) * atKnee + 0.0013 * Math.sin(y * 130 + z * 18) * atHem;
     };
     const belted = look.belt !== "none" && name !== "leggings";
     const beltTop = waistTop - 0.004, beltLow = waistTop - 0.032;
     const beltMid = (beltTop + beltLow) / 2;
     const withBelt = (x: number, y: number, z: number): number => folds(x, y, z) + (belted ? 0.0035 * step(beltLow - 0.003, beltLow + 0.002, y) * step(beltTop + 0.003, beltTop - 0.002, y) : 0);
-    const field = cutCloth(withBelt, outline, [], [hem, waistTop]);
+    const field = cutCloth(withBelt, outline, extras, [hem, waistTop]);
     let buckleZ = 0;
     // (Under a top that hangs past the belt the buckle is hidden: drawn, it pushed through the cloth.)
     const topHem = style === "croptop" ? hemAt.crop : style === "tee" || style === "tank" ? hemAt.hip : hemAt.low;
@@ -717,14 +726,19 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
       { y: m.hipY + 0.04, rx: m.hipHalf + 0.004, rz: m.hipHalf * 0.6, cz: -0.006 },
     ]);
     const outline = (x: number, y: number, z: number): number => {
-      let d = Math.max(hem - y, -armZone(x, y, z), -armhole(x, y, z), y - collarTop, -neck.scoop.dist(x, y, z));
+      // (The straps end on the top of the shoulder: cut at the collar's height they ran on up the
+      // side of the neck and stood there as two points.)
+      // (Its corners with the neckline and the armhole rounded, so a strap ends square, not in a tip.)
+      let d = Math.max(hem - y, -armZone(x, y, z), smax(smax(y - strapTop, -neck.scoop.dist(x, y, z), 0.012), -armhole(x, y, z), 0.012));
       if (y < m.hipY + 0.05) d = Math.max(d, noHands(x));
       return d;
     };
+    const strapTop = Math.min(collarTop, sy + 0.022);
     const f = sliceField(body, hem - 0.06, sy + 0.12);
     mapField(f, (d, _x, y) => (y > m.crotchY + 0.02 ? d - 0.0075 : d + 0.5 * step(m.crotchY + 0.02, m.crotchY - 0.02, y) + 0.004), 0.08);
     // (Fitted, but still stretched across the bust rather than tucked under it.)
-    bridgeChest(f, 0.3);
+    // (Smoothed longer: a fitted dress showed the point of the bust through it.)
+    bridgeChest(f, 0.3, 8);
     applyOp(f, { shape: bell, mode: "add", k: 0.012 });
     cuts.set(f, { shell: cloneField(f), outline });
     mapField(f, (d, x, y, z) => smax(d, outline(x, y, z), 0.004), 0.06);
@@ -744,7 +758,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
         if (neck.scoop.dist(x, y, z) < 0.01 && y > sy - 0.12) put(out, shade(top, 0.86));
       },
     });
-    covers.push((x, y, z) => Math.max(m.crotchY + 0.03 - y, -armZone(x, y, z), -armhole(x, y, z), y - collarTop, -neck.scoop.dist(x, y, z)));
+    covers.push((x, y, z) => Math.max(m.crotchY + 0.03 - y, -armZone(x, y, z), -armhole(x, y, z), y - strapTop, -neck.scoop.dist(x, y, z)));
   } else if (look.bottomStyle === "mini") {
     makeSkirt("mini", waistTop, m.hipY - 0.235, 1.06, bottom);
   } else if (look.bottomStyle === "skirt") {
@@ -774,7 +788,8 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     if (kind === "jeans") {
       // Close on the thigh, opening below the knee.
       // (The hem breaks over the shoe, down onto the instep in front.)
-      makeLegs("jeans", ankle - 0.016, (y) => 0.0065 + 0.02 * step(knee - 0.04, ankle + 0.02, y), seamed(bottom, 0.16), 0.9);
+      // (A straight leg: flared wide to the ankle, the leg read as an inflated tube.)
+      makeLegs("jeans", ankle - 0.016, (y) => 0.007 + 0.015 * step(knee + 0.02, ankle + 0.05, y), seamed(bottom, 0.16), 0.9);
     } else if (kind === "trousers") {
       makeLegs("trousers", ankle + 0.004, (y) => 0.0075 + 0.013 * step(m.hipY, knee, y), seamed(bottom, 0), 0.8);
     } else if (kind === "leggings") {
@@ -784,8 +799,27 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
       // (The hem a set share of the way down the thigh, from the crotch to the knee: a fixed drop
       // from the hip joints left them at the top of the thigh once the legs were lengthened.)
       // (Near the hem the cloth comes back in to a close, even fit: a looser hem bulged out at the sides.)
+      // (Some ease down the leg, more toward the hem, as cut shorts have: an even close fit read as
+      // boxer briefs.)
       const hem = m.crotchY - 0.36 * (m.crotchY - m.knee[1]);
-      makeLegs("shorts", hem, (y) => 0.0075 + 0.0035 * step(m.hipY - 0.04, m.crotchY - 0.04, y) - 0.003 * step(hem + 0.06, hem + 0.01, y), seamed(bottom, 0.08), 0.88);
+      const plain = seamed(bottom, 0.08);
+      // (The turned edge inside the opening is in the shade of the leg.)
+      // (Only the inside of the opening, and not so dark: drawn up 2 mm on the outside, the hem read
+      // as a thick dark band round each leg.)
+      const opening = shade(bottom, 0.7);
+      // Each leg of the shorts falls nearly straight from the seat to the hem, standing off the thigh
+      // as it tapers (a tube on the skin read as boxer briefs), clear of the other leg at the crotch.
+      const legs = ([1, -1] as const).map((side) => {
+        const t = (m.crotchY - hem) / Math.max(0.05, m.hip[1] - m.knee[1]);
+        const x0 = Math.abs(m.hip[0]) + 0.006, x1 = Math.abs(m.hip[0]) + (Math.abs(m.knee[0]) - Math.abs(m.hip[0])) * t + 0.008;
+        const ra = Math.min(m.thighRadius + 0.012, x0 - 0.012), rb = Math.min(m.thighRadius * 0.9 + 0.016, ra + 0.004);
+        const z0 = m.hip[2] - 0.006, z1 = m.hip[2] + (m.knee[2] - m.hip[2]) * t;
+        return { shape: cone([side * x0, m.crotchY + 0.015, z0], [side * x1, hem - 0.01, z1], ra, rb), k: 0.02, inside: true };
+      });
+      makeLegs("shorts", hem, (y) => 0.0075 + 0.0035 * step(m.hipY - 0.04, m.crotchY - 0.04, y) + 0.006 * step(m.crotchY, hem, y), (x, y, z, out) => {
+        plain(x, y, z, out);
+        if (y < hem + 0.0006) put(out, opening);
+      }, 0.88, legs);
     }
   }
 

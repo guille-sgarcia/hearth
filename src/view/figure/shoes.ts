@@ -367,12 +367,110 @@ export function makeShoe(input: ShoeInput): Shoe {
   // (Smoothed along the shoe: near where the topline meets the top of the last a small change in
   // its height turns the cut a long way, and the edge would zigzag from row to row.)
   // (Not a boot's: its cut is level, and its shaft starts from the cut edge as it is.)
+  if (open) {
+    // (Along an open shoe's sides, wherever the last is shallow the topline passed over its top and
+    // the row closed, standing up from the edge as a prong: such rows take their open neighbours' cut.)
+    const iEnd = Math.round(NU * (style === "heels" ? 0.56 : 0.58));
+    let a = 0;
+    while (a < iEnd && cut[a] <= 1e-4) a++;
+    for (let i = a + 1; i < iEnd; i++) {
+      if (cut[i] > 1e-4) continue;
+      let b = i;
+      while (b < iEnd && cut[b] <= 1e-4) b++;
+      const left = cut[i - 1], right = b < iEnd ? cut[b] : left;
+      for (let k = i; k < b; k++) cut[k] = left + ((right - left) * (k - i + 1)) / (b - i + 1);
+      i = b;
+    }
+    // (And a running median along the sides takes out rows that stood up alone.)
+    const c = cut.slice();
+    for (let i = a; i < iEnd; i++) {
+      const win = c.slice(Math.max(a, i - 5), Math.min(iEnd, i + 6)).sort((p, q) => p - q);
+      cut[i] = win[win.length >> 1];
+    }
+  }
   for (let pass = 0; pass < (style === "boots" ? 0 : 6); pass++) {
     const c = cut.slice();
     for (let i = 1; i < NU; i++) cut[i] = c[i] > 0 || c[i - 1] > 0 || c[i + 1] > 0 ? (c[i - 1] + 2 * c[i] + c[i + 1]) / 4 : 0;
   }
+  if (open) {
+    // A pump's or a flat's vamp is one round curve across the foot. (Cut at a height, the line
+    // followed the toes' knuckles and dipped in the middle, a heart.) From where the sides start to
+    // rise toward the toes, the opening closes on a quarter ellipse.
+    // (From a set point to a set point: started where the cut happened to turn, the side's own
+    // edge met the curve in a tooth.)
+    const i0 = Math.round(NU * (style === "heels" ? 0.54 : 0.56)), iv = Math.round(NU * (style === "heels" ? 0.71 : 0.73));
+    const c0 = cut[i0];
+    for (let i = i0 + 1; i <= NU; i++) {
+      const t = (i - i0) / (iv - i0);
+      cut[i] = t >= 1 ? 0 : c0 * Math.sqrt(Math.max(0, 1 - t * t));
+    }
+  }
   const upperRows: number[][][] = rings.map((_, i) => Array.from({ length: NT + 1 }, (_, j) => point(i, cut[i] + ((Math.PI * 2 - 2 * cut[i]) * j) / NT)));
+  if (open) {
+    // The opening's edge, made one smooth line in space: the last's rings differ a little from row
+    // to row with the foot under them, so even a smooth cut angle left the topline torn into small
+    // tabs and steps along the sides and at the corner of the vamp. Each side's edge is smoothed
+    // along the shoe (its two ends held), and the rows next to it follow, fading over a few columns.
+    const rows = rings.map((_, i) => i).filter((i) => cut[i] > 1e-4);
+    if (rows.length > 4) {
+      for (const side of [0, NT]) {
+        const pts = rows.map((i) => upperRows[i][side].slice());
+        const sm = pts.map((p) => p.slice());
+        // (Its height smoothed over a longer run than its line across: smoothed only over about a
+        // centimetre, a flat's low side still waved up and down along the foot.)
+        for (let pass = 0; pass < 60; pass++) {
+          const c = sm.map((p) => p.slice());
+          for (let k = 1; k < sm.length - 1; k++) for (let a = 0; a < 3; a++) if (a === 1 || pass < 14) sm[k][a] = (c[k - 1][a] + 2 * c[k][a] + c[k + 1][a]) / 4;
+        }
+        rows.forEach((i, k) => {
+          const d = [sm[k][0] - pts[k][0], sm[k][1] - pts[k][1], sm[k][2] - pts[k][2]];
+          for (let jj = 0; jj < 6; jj++) {
+            const j = side === 0 ? jj : NT - jj;
+            const w = 1 - jj / 6;
+            for (let a = 0; a < 3; a++) upperRows[i][j][a] += d[a] * w;
+          }
+        });
+      }
+    }
+  }
   const upper = gridSurface(upperRows, false, false, centreOf);
+  if (style === "boots") {
+    // (Up to the shaft the boot's foot curls in over the top of the last, so it caught the light
+    // from above while the shaft did not: it read lighter than the shaft, with a line where they
+    // meet. Its shading is stood up toward the shaft's over the instep, up to the cut.)
+    const cutY = ankleY + 0.045;
+    const N = upper.normals, Pp = upper.positions;
+    // (The top two centimetres drawn in a little under where the shaft laps over them, so the two
+    // never lie in the same place and flicker through each other.)
+    {
+      let mx = 0, mz = 0, k = 0;
+      for (let v = 0; v < Pp.length / 3; v++) {
+        if (Math.abs(Pp[v * 3 + 1] - cutY) > 0.004) continue;
+        mx += Pp[v * 3];
+        mz += Pp[v * 3 + 2];
+        k++;
+      }
+      if (k) {
+        mx /= k;
+        mz /= k;
+        for (let v = 0; v < Pp.length / 3; v++) {
+          const t = smooth(cutY - 0.03, cutY - 0.008, Pp[v * 3 + 1]);
+          if (t <= 0) continue;
+          const dx = Pp[v * 3] - mx, dz = Pp[v * 3 + 2] - mz;
+          const l = Math.hypot(dx, dz) || 1;
+          Pp[v * 3] -= (dx / l) * 0.005 * t;
+          Pp[v * 3 + 2] -= (dz / l) * 0.005 * t;
+        }
+      }
+    }
+    for (let v = 0; v < Pp.length / 3; v++) {
+      const k = smooth(cutY - 0.05, cutY - 0.004, Pp[v * 3 + 1]);
+      if (k <= 0) continue;
+      N[v * 3 + 1] *= 1 - 0.85 * k;
+      const l = Math.hypot(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]) || 1;
+      for (let a = 0; a < 3; a++) N[v * 3 + a] /= l;
+    }
+  }
   // The opening's edge: down the outside from the heel to the throat, back up the inside.
   const openRows = rings.map((_, i) => i).filter((i) => cut[i] > 1e-4);
   const edge = [...openRows.map((i) => upperRows[i][0]), ...openRows.slice().reverse().map((i) => upperRows[i][NT])];
@@ -382,9 +480,20 @@ export function makeShoe(input: ShoeInput): Shoe {
   // ---------------------------------------------------------------- the sole
   // The upper's footprint, stood up as a wall `welt` outside it, from `bottom(u)` to `top(u)`.
   const welt = style === "sneakers" ? 0.0035 : style === "boots" ? 0.003 : 0.0012;
+  // (Each side's line smoothed along the shoe: taken ring by ring it followed every bulge of the
+  // foot, and the sole's top edge waved along a sneaker's side.)
+  const sideLine = (k: 1 | -1): number[] => {
+    const line = rings.map((r) => r.cx + k * s * r.w);
+    for (let pass = 0; pass < 12; pass++) {
+      const c = line.slice();
+      for (let i = 2; i < NU - 1; i++) line[i] = (c[i - 1] + 2 * c[i] + c[i + 1]) / 4;
+    }
+    return line;
+  };
+  const outer = sideLine(1), inner = sideLine(-1);
   const footprint: { x: number; z: number; u: number }[] = [];
-  for (let i = 0; i <= NU; i++) footprint.push({ x: rings[i].cx + s * rings[i].w, z: zAt(i / NU), u: i / NU });
-  for (let i = NU - 1; i >= 1; i--) footprint.push({ x: rings[i].cx - s * rings[i].w, z: zAt(i / NU), u: i / NU });
+  for (let i = 0; i <= NU; i++) footprint.push({ x: outer[i], z: zAt(i / NU), u: i / NU });
+  for (let i = NU - 1; i >= 1; i--) footprint.push({ x: inner[i], z: zAt(i / NU), u: i / NU });
   const outline = footprint.map((p, k) => {
     const a = footprint[(k - 1 + footprint.length) % footprint.length], b = footprint[(k + 1) % footprint.length];
     // (Outward: the outline runs round the foot one way on the left, the other on the right.)
@@ -406,16 +515,42 @@ export function makeShoe(input: ShoeInput): Shoe {
     }
   }
   const spring = (u: number): number => (style === "sneakers" ? 0.012 * smooth(0.72, 1.02, u) ** 1.5 : style === "flats" ? 0.003 * smooth(0.8, 1, u) : 0);
+  // The foot's underside, as an even line: the most it rises near each point, smoothed. (Taken
+  // as it is, the knuckles and the arch made the sole's top line wave.)
+  const loLine = (() => {
+    const raw = rings.map((r) => r.lo);
+    // (A sneaker's or a boot's deep sole shows its top line along the whole shoe: taken over a
+    // wider reach and smoothed longer, so the line is one gentle curve, not a wave.)
+    const deep = style === "sneakers" || style === "boots";
+    const reach = deep ? 12 : 5;
+    const env = raw.map((_, i) => Math.max(...raw.slice(Math.max(0, i - reach), i + reach + 1)));
+    for (let pass = 0; pass < (deep ? 40 : 8); pass++) {
+      const c = env.slice();
+      for (let i = 0; i <= NU; i++) env[i] = Math.max(raw[i], (c[Math.max(0, i - 1)] + 2 * c[i] + c[Math.min(NU, i + 1)]) / 4);
+    }
+    return env;
+  })();
+  const loAt = (u: number): number => {
+    const f = Math.min(NU, Math.max(0, u * NU));
+    const i = Math.min(NU - 1, Math.floor(f));
+    return loLine[i] + (loLine[i + 1] - loLine[i]) * (f - i);
+  };
+  /** The highest the foot's underside comes, from the heel to the ball (or the ground, if higher). */
+  const flat = Math.max(lift, ...loLine.slice(Math.round(NU * 0.05), Math.round(NU * 0.82)));
   const soleTop = (u: number): number => {
-    const lo = ring(Math.min(1, Math.max(0, u))).lo;
+    const lo = loAt(Math.min(1, Math.max(0, u)));
     // (Never under the upper's lower edge, wherever the foot's underside rises off the ground.)
-    if (style === "sneakers") return Math.max(lift, lo) + 0.007 + 0.004 * (1 - smooth(0.1, 0.25, u)) + 0.011 * smooth(0.86, 0.99, u);
+    // (A sneaker's midsole top is level from the heel to the ball, rising only into the toe's
+    // bumper: following the foot's underside it dipped and rose along the side like a wave.)
+    // (Rising only a little round the toe, over a longer run: the 11 mm rise over the last fifth
+    // kicked the midsole's line up at the toe.)
+    if (style === "sneakers") return flat + 0.007 + 0.005 * smooth(0.7, 1.0, u);
     if (style === "boots") return Math.max(lift, lo) + 0.006 + 0.003 * (1 - smooth(0.25, 0.32, u));
     // (Up over the upper's rounded lower edge, so no gap shows between the two.)
     return lo + 0.0045;
   };
   const soleBottom = (u: number): number => {
-    if (style === "heels") return Math.max(0, ring(Math.min(1, Math.max(0, u))).lo - 0.0045);
+    if (style === "heels") return Math.max(0, loAt(Math.min(1, Math.max(0, u))) - 0.0045);
     return spring(u);
   };
   /** The sole wall between two fractions of its height; `cap` closes the bottom. */
@@ -538,8 +673,24 @@ export function makeShoe(input: ShoeInput): Shoe {
     // (The lining inside the cuff, a little way down.)
     rows.push(topRing.r.map((rad, j) => [topRing.c[0] + Math.cos((j / N) * Math.PI * 2) * (rad - 0.002), cuff - 0.01, topRing.c[2] + Math.sin((j / N) * Math.PI * 2) * (rad - 0.002)]));
     // The first ring sits on the foot's opening, lapping just over its edge.
-    rows[0] = rows[0].map((p) => [mx + (p[0] - mx) * 1.03, p[1] - 0.003, mz + (p[2] - mz) * 1.03]);
-    surfaces.push(gridSurface(rows, false, true, (i) => (i < ringsUp.length ? ringsUp[i].c : topRing.c)));
+    // (Well over it, and lower: the foot's leather curls in over the last's top to the opening, and a
+    // shaft standing just on the edge left that curl as a ledge, a line round the ankle.)
+    rows[0] = rows[0].map((p) => [mx + (p[0] - mx) * 1.07, p[1] - 0.011, mz + (p[2] - mz) * 1.07]);
+    if (rows.length > 3) rows[1] = rows[1].map((p) => [mx + (p[0] - mx) * 1.03, p[1] - 0.002, mz + (p[2] - mz) * 1.03]);
+    const shaftSurface = gridSurface(rows, false, true, (i) => (i < ringsUp.length ? ringsUp[i].c : topRing.c));
+    {
+      // (Its lowest few centimetres tilted up a little, as the foot's leather is where they meet:
+      // the shaft, square to the light from above, read darker than the foot with a line between.)
+      const Nn = shaftSurface.normals, Pp = shaftSurface.positions;
+      for (let v = 0; v < Pp.length / 3; v++) {
+        const k = 1 - smooth(y0, y0 + 0.09, Pp[v * 3 + 1]);
+        if (k <= 0 || Pp[v * 3 + 1] > cuff - 0.012) continue;
+        Nn[v * 3 + 1] += 0.4 * k;
+        const l = Math.hypot(Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]) || 1;
+        for (let a = 0; a < 3; a++) Nn[v * 3 + a] /= l;
+      }
+    }
+    surfaces.push(shaftSurface);
     shaft = { y0, cuff, rings: ringsUp };
     // A seam up the back of the shaft.
     const back = ringsUp.map(({ c, r }) => {
@@ -600,6 +751,10 @@ export function makeShoe(input: ShoeInput): Shoe {
     parts.push({ name: "collar", surface: edgeTube(0.0035, 0.0045), color: paint(tone(0.62)), roughness: 0.7 });
   } else if (style === "flats" || style === "heels") {
     parts.push({ name: "edge", surface: edgeTube(0.0012), color: paint(tone(0.8)), roughness: 0.45 });
+  } else if (style === "boots") {
+    // A welt where the shaft is sewn onto the foot, so the join reads as made, not as a step.
+    // (Thin and in the boot's own tone: darker, it drew the join as a line round the ankle.)
+    parts.push({ name: "welt", surface: tube(edge.map((p) => [p[0], p[1] - 0.0025, p[2]]), 0.0009, true, 8, 0.0009), color: paint(tone(0.97)), roughness: 0.6 });
   }
   if (style === "flats") {
     // A small bow on the vamp.
@@ -654,6 +809,11 @@ export function makeShoe(input: ShoeInput): Shoe {
       const ringAt = legRing(skin, s, Math.min(y, strapY), N, 0.0016);
       stay.push([ringAt.c[0] + Math.cos((jBack / N) * Math.PI * 2) * ringAt.r[jBack], y, ringAt.c[2] + Math.sin((jBack / N) * Math.PI * 2) * ringAt.r[jBack]]);
     }
+    // (Each level's outline jitters: smoothed, the strip runs straight up the heel, not in kinks.)
+    for (let pass = 0; pass < 6; pass++) {
+      const c = stay.map((p) => p.slice());
+      for (let q = 1; q < stay.length - 1; q++) for (const a of [0, 2]) stay[q][a] = (c[q - 1][a] + 2 * c[q][a] + c[q + 1][a]) / 4;
+    }
     parts.push({ name: "stay", surface: tube(stay, 0.0055, false, 12, 0.0014, [0, 0, 1]), color: paint(shoe), roughness: 0.32 });
   }
 
@@ -666,15 +826,29 @@ export function makeShoe(input: ShoeInput): Shoe {
       const j = Math.round((((phi / (Math.PI * 2)) % 1) + 1) * r.length) % r.length;
       return Math.hypot(x - c[0], z - c[2]) < r[j] - 0.0015;
     }
-    const u = (z - z0) / (z1 - z0);
-    if (u <= 0 || u >= 1) return false;
+    // (A little behind the last's end too, taken as its first ring: the back of the heel stood just
+    // out of the fitted last and showed through a flat's heel in patches.)
+    // (Up to about a centimetre behind it: the heel's skin came out past a flat's counter.)
+    const u = Math.max(1e-4, (z - z0) / (z1 - z0));
+    if ((z - z0) / (z1 - z0) <= -0.1 || u >= 1) return false;
     if (y > topline(u) - 0.002) return false;
     const rr = ring(u);
     if (rr.w <= 0 || rr.hi <= rr.lo) return false;
     const mid = (rr.lo + rr.hi) / 2, hh = (rr.hi - rr.lo) / 2;
     const dy = (y - mid) / hh;
+    if (open) {
+      // (Under the opening, wherever the cut was rounded off: not hidden, or the lining showed through.)
+      const f = Math.min(NU, Math.max(0, u * NU));
+      const i = Math.min(NU - 1, Math.floor(f));
+      const c = cut[i] + (cut[i + 1] - cut[i]) * (f - i);
+      if (c > 1e-4 && Math.atan2(Math.abs(x - rr.cx) / rr.w, dy) < c + 0.15) return false;
+    }
     const v = Math.pow(Math.abs(x - rr.cx) / rr.w, dy > 0 ? NX : NXB) + Math.pow(Math.abs(dy), dy > 0 ? NTOP : NBOT);
-    return v < 0.97;
+    // (Somewhat past the last too: where the foot stood out of the fitted last, at the heel and the
+    // sides of a flat, its skin broke through the shoe in ragged patches.)
+    // (Further still low down, where the shoe's wall is: the heel and the outer side of the foot
+    // stand wider than the fitted last there, and broke through a flat's or a pump's counter.)
+    return v < (dy < 0.25 ? 8 : 1.3);
   };
   return { parts, inside };
 }

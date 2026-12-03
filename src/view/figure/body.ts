@@ -16,6 +16,8 @@ export type BoneName = (typeof BONE_NAMES)[number];
 
 export const BONE = Object.fromEntries(BONE_NAMES.map((name, index) => [name, index])) as Record<BoneName, number>;
 /** A hand on the hip rests this far below the waist, on the top of the hip bone (build.ts measures the hip's reach there). */
+/** Seated in a skirt or a dress, the knees are this many hip joints' widths apart (the seated skirt is laid on thighs at this spread). */
+export const SIT_KNEES_SKIRT = 0.75;
 export const HIP_REST_DROP = 0.065;
 
 export const BONE_PARENT: readonly number[] = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15];

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BODY_SLIDERS, MAKEUP_SLIDERS, type Appearance } from "../../sim/appearance";
+import { BODY_SLIDERS, FACE_SLIDERS, MAKEUP_SLIDERS, type Appearance } from "../../sim/appearance";
 import { BONE, HIP_REST_DROP, type BodyPlan } from "./body";
 import { buildField, dropCrumbs, mapField, meshField, occlusion, sample, type Field, type Surface } from "./field";
 import { clothMaterial, hairMaterial, metalMaterial, pearlMaterial, skinMaterial, skinTone, type ClothDetail, type Scalp, type Sway, type Weave } from "./materials";
@@ -183,21 +183,145 @@ const _lieQ = new THREE.Quaternion();
 const _bent = new THREE.Vector3();
 const _lieUp = new THREE.Vector3();
 
+/**
+ * A standing skirt is a shell, not a filled bell: the cloth field is solid, so its cut hem closed
+ * in a flat disc that read from any low view as a painted drum with the legs through it. Here the
+ * disc is kept only as a thin rim (a few millimetres in from the outside) and the rest of it is
+ * raised up inside the skirt to just under the crotch, so from below the hem is a fine edge round
+ * a shadowed opening. (Only the standing shape: the seated and lying shapes are made from the
+ * closed form and keep their own hem.) Works in place on `position` and `normal`.
+ */
+function hollowHem(position: Float32Array, normal: Float32Array, _index: ArrayLike<number>, roof: number): Float32Array | null {
+  const count = position.length / 3;
+  let hemY = Infinity;
+  for (let i = 0; i < count; i++) hemY = Math.min(hemY, position[i * 3 + 1]);
+  if (!(roof > hemY + 0.03)) return null;
+  const cap: number[] = [], rim: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const y = position[i * 3 + 1];
+    if (y > hemY + 0.02) continue;
+    if (normal[i * 3 + 1] < -0.7 && y < hemY + 0.012) cap.push(i);
+    else if (normal[i * 3 + 1] > -0.5) rim.push(i);
+  }
+  if (!cap.length || !rim.length) return null;
+  // The outer shell's radius round its axis at the roof's height, per direction. A flared skirt is
+  // narrower there than at its hem, so a cap point raised straight up came out through the shell
+  // (dark flaps down both hips of a midi, speckle down the sides of a mini). Each raised point is
+  // also drawn in toward the axis, along a straight line that stays inside the shell's cone.
+  const BINS = 72;
+  const shellR = new Float32Array(BINS);
+  let cx = 0, cz = 0, cn = 0;
+  const ring: number[] = [];
+  for (let i = 0; i < count; i++) {
+    if (Math.abs(position[i * 3 + 1] - roof) > 0.012 || normal[i * 3 + 1] < -0.5) continue;
+    ring.push(i);
+    cx += position[i * 3];
+    cz += position[i * 3 + 2];
+    cn++;
+  }
+  if (!cn) return null;
+  cx /= cn;
+  cz /= cn;
+  const binOf = (x: number, z: number): number => ((Math.round(((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) * BINS) % BINS) + BINS) % BINS);
+  for (const i of ring) {
+    const x = position[i * 3], z = position[i * 3 + 2];
+    const b = binOf(x, z);
+    shellR[b] = Math.max(shellR[b], Math.hypot(x - cx, z - cz));
+  }
+  // (Directions with no shell point at that height take their nearest neighbour's radius.)
+  for (let pass = 0; pass < BINS; pass++) {
+    let empty = false;
+    for (let b = 0; b < BINS; b++) {
+      if (shellR[b] > 0) continue;
+      const near = Math.max(shellR[(b + 1) % BINS], shellR[(b + BINS - 1) % BINS]);
+      if (near > 0) shellR[b] = near;
+      else empty = true;
+    }
+    if (!empty) break;
+  }
+  const moved = new Float32Array(count);
+  const inside = new Float32Array(count);
+  for (const i of cap) {
+    const x = position[i * 3], z = position[i * 3 + 2];
+    let d = Infinity;
+    for (const r of rim) d = Math.min(d, Math.hypot(position[r * 3] - x, position[r * 3 + 2] - z));
+    // (The whole cap is lining, fading in across the flat turned edge: left in the outside's pattern,
+    // each long inner-wall triangle shaded from it up to the dark, in pale streaks.)
+    const w = Math.min(1, Math.max(0, (d - 0.002) / 0.007));
+    inside[i] = w * w * (3 - 2 * w);
+    // (A flat turned edge about a centimetre wide stays at the hem, all round, between the outside
+    // and the lining: raised from the rim itself, the long faces between ran up the lining in spikes.)
+    const u = Math.min(1, Math.max(0, (d - 0.009) / 0.012));
+    const t = u * u * (3 - 2 * u);
+    if (t <= 0) continue;
+    const r = Math.hypot(x - cx, z - cz);
+    // (Six millimetres inside the shell: its cloth is about that thick at the roof.)
+    const s = r > 1e-6 ? Math.min(1, Math.max(0, shellR[binOf(x, z)] - 0.008) / r) : 1;
+    const k = 1 - t * (1 - s);
+    position[i * 3] = cx + (x - cx) * k;
+    position[i * 3 + 2] = cz + (z - cz) * k;
+    position[i * 3 + 1] += (roof - position[i * 3 + 1]) * t;
+    moved[i] = t;
+  }
+  // The lining's normals face down and in toward the axis, smoothly: from its own long, thin faces
+  // they came out in facets, lit as pale stripes up the inner wall.
+  for (let i = 0; i < count; i++) {
+    if (!moved[i]) continue;
+    const dx = position[i * 3] - cx, dz = position[i * 3 + 2] - cz;
+    const r = Math.hypot(dx, dz) || 1;
+    const nx = (-dx / r) * 0.35, nz = (-dz / r) * 0.35;
+    const m = Math.hypot(nx, 1, nz);
+    normal.set([nx / m, -1 / m, nz / m], i * 3);
+  }
+  return inside;
+}
+
 function lapShape(geometry: THREE.BufferGeometry, plan: BodyPlan, field: Field): { position: Float32Array; normal: Float32Array; index: Uint32Array } {
-  const P = geometry.getAttribute("position").array as Float32Array;
   const N = geometry.getAttribute("normal").array as Float32Array;
   const I = geometry.getIndex()!.array as ArrayLike<number>;
-  const count = P.length / 3;
   const m = plan.marks;
   const hip = plan.joints[BONE.legL], knee = plan.joints[BONE.shinL];
   const yTop = hip[1] + 0.03;
+  // A skirt longer than the thigh rides up when seated: below the crotch its length is taken in so
+  // the hem ends just short of the knee (past the knee it stood out in front of them as a box, its
+  // hem face hanging between the knees).
+  const P = Float32Array.from(geometry.getAttribute("position").array as Float32Array);
+  const count = P.length / 3;
   let hemY = Infinity;
   for (let i = 0; i < count; i++) hemY = Math.min(hemY, P[i * 3 + 1]);
+  const hemTo = knee[1] + 0.045;
+  if (hemY < hemTo && m.crotchY > hemTo + 0.05) {
+    const k = (m.crotchY - hemTo) / (m.crotchY - hemY);
+    for (let i = 0; i < count; i++) {
+      const y = P[i * 3 + 1];
+      if (y < m.crotchY) P[i * 3 + 1] = m.crotchY - (m.crotchY - y) * k;
+    }
+    hemY = hemTo;
+  }
   // The leg's axis (left side; the right is its mirror) at a height.
   const axis = (y: number): [number, number] => {
     const t = Math.min(1, Math.max(0, (hip[1] - y) / (hip[1] - knee[1])));
     return [hip[0] + (knee[0] - hip[0]) * t, hip[2] + (knee[2] - hip[2]) * t];
   };
+  // The hem's underside, told before the front is let down (below).
+  const underside = new Uint8Array(count);
+  for (let i = 0; i < count; i++) underside[i] = P[i * 3 + 1] < hemY + 0.03 ? (N[i * 3 + 1] < -0.55 ? 1 : 2) : 0;
+  // A short skirt's front is let down along the lap, to about the middle of the thigh: taken up as
+  // far as it hangs standing, seen from above it covered only the top of the thigh. (The back keeps
+  // its length, under the seat.)
+  if (hemY > hemTo + 0.02) {
+    const reach = Math.min(1.45, (m.crotchY - hemTo) / Math.max(0.02, m.crotchY - hemY));
+    let low = Infinity;
+    for (let i = 0; i < count; i++) {
+      const y = P[i * 3 + 1];
+      if (y >= m.crotchY) continue;
+      const f0 = Math.min(1, Math.max(0, (P[i * 3 + 2] - axis(y)[1] + 0.01) / 0.05));
+      const f = f0 * f0 * (3 - 2 * f0);
+      P[i * 3 + 1] = m.crotchY - (m.crotchY - y) * (1 + (reach - 1) * f);
+      low = Math.min(low, P[i * 3 + 1]);
+    }
+    hemY = low;
+  }
   // How far the thigh's skin lies from its axis, in a direction (cached by 5 mm and 10 degrees).
   const radii = new Map<number, number>();
   const radius = (y: number, dx: number, dz: number): number => {
@@ -219,7 +343,7 @@ function lapShape(geometry: THREE.BufferGeometry, plan: BodyPlan, field: Field):
   const cap = new Uint8Array(count);
   // How deep the hem's underside reaches from the leg axis, front and back, to map it onto the web.
   let depth = 0.05;
-  for (let i = 0; i < count; i++) if (P[i * 3 + 1] < hemY + 0.03 && N[i * 3 + 1] > -0.55) depth = Math.max(depth, Math.abs(P[i * 3 + 2] - axis(P[i * 3 + 1])[1]));
+  for (let i = 0; i < count; i++) if (underside[i] === 2 && N[i * 3 + 1] > -0.55) depth = Math.max(depth, Math.abs(P[i * 3 + 2] - axis(P[i * 3 + 1])[1]));
   for (let i = 0; i < count; i++) {
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
     const w = Math.min(1, Math.max(0, (yTop - y) / (yTop - m.crotchY)));
@@ -227,7 +351,7 @@ function lapShape(geometry: THREE.BufferGeometry, plan: BodyPlan, field: Field):
     const ax = Math.abs(x);
     const [cx, cz] = axis(y);
     const off = 0.0075 + 0.007 * Math.min(1, Math.max(0, (y - hemY) / Math.max(0.01, yTop - hemY)));
-    const under = N[i * 3 + 1] < -0.55 && y < hemY + 0.03;
+    const under = underside[i] === 1;
     if (ax < cx && y < m.crotchY) {
       // Between the thighs: the web across from one to the other, the front sagging toward the knees.
       const front = radius(y, 0, 1) + off, back = radius(y, 0, -1) + off;
@@ -261,44 +385,53 @@ function lapShape(geometry: THREE.BufferGeometry, plan: BodyPlan, field: Field):
     out[i * 3 + 1] = y + (py - y) * w;
     out[i * 3 + 2] = z + (pz - z) * w;
   }
-  // Below the crotch the cloth over both thighs is laid on a rounded box round them: a flat top
-  // across the fronts of the thighs (the lap, seated), straight sides falling from their outer
-  // edges (down to the chair, seated), and a flat underside on the plane of their backs (the seat).
-  // Wrapped round each thigh, the skirt read as a padded pair of shorts. The inner face keeps its
-  // depth under the outer; the hem's underside stays dropped.
+  // Below the crotch the cloth over both thighs is laid on the hull round them: a flat top across
+  // the fronts of the thighs (the lap, seated), round over their outer sides, and a flat underside
+  // on the plane of their backs (the seat). Wrapped round each thigh, the skirt read as a padded
+  // pair of shorts. The inner face keeps its depth under the outer.
   {
     // (From just under the hip joints: higher up, the flare of the hips stood out at the seat's sides as a cushion.)
     const lean = (y: number): number => Math.min(1, Math.max(0, (hip[1] - 0.01 - y) / Math.max(0.02, hip[1] - 0.01 - m.crotchY)));
     for (let i = 0; i < count; i++) {
       const y = P[i * 3 + 1];
       const k = lean(y);
-      if (k <= 0 || cap[i]) continue;
+      if (k <= 0) continue;
       const [cx, cz] = axis(y);
       const acx = Math.abs(cx);
       const front = radius(y, 0, 1), back = radius(y, 0, -1), side = radius(y, 1, 0);
-      const halfW = acx + side + 0.008;
-      const top = cz + front + 0.0065, bottom = cz - back - 0.002;
-      const zc = (top + bottom) / 2, halfH = (top - bottom) / 2;
       const x = out[i * 3], z = out[i * 3 + 2];
-      const dx = x, dz = z - zc;
-      // (The inner face: its normal points back toward the middle.)
-      const inner = N[i * 3] * dx + N[i * 3 + 2] * dz < 0;
-      const shrink = inner ? 0.0035 : 0;
-      const a = halfW - shrink, b = halfH - shrink;
-      const pw = 4;
-      const l = Math.pow(Math.pow(Math.abs(dx) / a, pw) + Math.pow(Math.abs(dz) / b, pw), 1 / pw) || 1;
-      out[i * 3] = x + (dx / l - x) * k;
-      out[i * 3 + 2] = z + (zc + dz / l - z) * k;
+      // (The inner face: its normal points back toward the middle. The hem's underside lies
+      // halfway between the faces, so the hem is a thin closed edge with no hole into the cloth.)
+      const c = Math.max(-acx, Math.min(acx, x));
+      const inner = N[i * 3] * (x - c) + N[i * 3 + 2] * (z - cz) < 0;
+      const shrink = cap[i] ? 0.0018 : inner ? 0.0035 : 0;
+      // The hull of the two thighs: flat across the lap and the seat between their middles, round
+      // over their outsides, close on the skin. (A box with square corners stood off the thighs as
+      // a padded slab.)
+      const dx = x - c, dz = z - cz;
+      const ex = side + 0.0065 - shrink, ez = (dz > 0 ? front + 0.006 : back + 0.008) - shrink;
+      const l = Math.hypot(dx / ex, dz / ez) || 1;
+      const tx = c + dx / l;
+      let tz = cz + dz / l;
+      // Between the thighs nothing holds the lap up: the front sags there, more toward the hem,
+      // but never below the thighs' own round fronts. (Sagging all the way out to the leg axes, the
+      // inner half of each thigh came up through the lap.)
+      if (Math.abs(x) < acx && dz > 0) {
+        const along = Math.min(1, Math.max(0, (m.crotchY - y) / Math.max(0.02, m.crotchY - hemY)));
+        const q = Math.abs(x) / acx;
+        const sag = front * 0.3 * along * (1 - q * q);
+        const inner = Math.max(0.02, radius(y, -1, 0));
+        const u = Math.min(1, (acx - Math.abs(x)) / inner);
+        const skinTop = cz + front * Math.sqrt(Math.max(0, 1 - u * u)) + 0.006 - shrink;
+        const k2 = Math.min(1, (dz / l) / ez);
+        tz = Math.max(tz - sag * k2, Math.min(tz, skinTop));
+      }
+      out[i * 3] = x + (tx - x) * k;
+      out[i * 3 + 2] = z + (tz - z) * k;
     }
   }
-  // (Same length as the standing index, so it can be copied into the same buffer: dropped triangles collapse to a point.)
-  const kept = new Uint32Array(I.length);
-  for (let t = 0; t < I.length; t += 3) {
-    const drop = cap[I[t]] && cap[I[t + 1]] && cap[I[t + 2]];
-    kept[t] = I[t];
-    kept[t + 1] = drop ? I[t] : I[t + 1];
-    kept[t + 2] = drop ? I[t] : I[t + 2];
-  }
+  // (The hem's underside is kept: laid between the two faces it closes the hem.)
+  const kept = Uint32Array.from(I);
   const temp = new THREE.BufferGeometry();
   temp.setAttribute("position", new THREE.BufferAttribute(out, 3));
   temp.setIndex(new THREE.BufferAttribute(kept, 1));
@@ -405,7 +538,7 @@ function lieShape(geometry: THREE.BufferGeometry, plan: BodyPlan, field: Field):
     const ax = Math.abs(x), sx = Math.sign(x) || 1;
     const under = N[i * 3 + 1] < -0.55 && y < hemY + 0.03;
     if (under && y < m.crotchY) cap[i] = 1;
-    const off = 0.0075 + 0.005 * Math.min(1, Math.max(0, (y - hemY) / Math.max(0.01, yTop - hemY)));
+    const off = 0.013 - 0.001 * Math.min(1, Math.max(0, (y - hemY) / Math.max(0.01, yTop - hemY)));
     const r = row(y);
     if (Number.isNaN(r.inner)) {
       moved[i] = 2;
@@ -517,6 +650,8 @@ function paintGeometry(geometry: THREE.BufferGeometry, color: (x: number, y: num
   const colors = attribute.array as Float32Array;
   const count = positions.length / 3;
   let shuts = geometry.userData.shut as Float32Array | undefined;
+  // (The inside of a hollow skirt: see `hollowHem`.)
+  const inside = geometry.userData.inside as Float32Array | undefined;
   if (shade && !shuts) {
     shuts = new Float32Array(count);
     for (let i = 0; i < count; i++) {
@@ -528,12 +663,30 @@ function paintGeometry(geometry: THREE.BufferGeometry, color: (x: number, y: num
     geometry.userData.shut = shuts;
   }
   const tint = new THREE.Color();
+  const mean = [0, 0, 0];
+  let seen = 0;
   for (let i = 0; i < count; i++) {
     color(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], tint);
+    if (inside && !inside[i]) {
+      mean[0] += tint.r;
+      mean[1] += tint.g;
+      mean[2] += tint.b;
+      seen++;
+    }
     if (shade && shuts) tint.lerp(shade.into, shuts[i] * shade.depth);
     colors[i * 3] = tint.r;
     colors[i * 3 + 1] = tint.g;
     colors[i * 3 + 2] = tint.b;
+  }
+  if (inside && seen) {
+    // The lining is one plain shaded tone: the outside's pattern, stretched up the inner wall, ran
+    // in streaks.
+    for (let a = 0; a < 3; a++) mean[a] *= 0.22 / seen;
+    for (let i = 0; i < count; i++) {
+      const t = inside[i];
+      if (!t) continue;
+      for (let a = 0; a < 3; a++) colors[i * 3 + a] += (mean[a] - colors[i * 3 + a]) * t;
+    }
   }
   attribute.needsUpdate = true;
 }
@@ -548,19 +701,21 @@ type Disposable = { dispose: () => void };
  * clear cornea over the iris, a soft shade under the upper lid, and a catch-light.
  * The ball turns to look about; the lids are the skin's own (they close by the blink morph).
  */
-function buildEye(look: Appearance, r: number, feminine: boolean, owned: Disposable[]): { eye: THREE.Group; ball: THREE.Group; glint: THREE.Mesh } {
+function buildEye(look: Appearance, r: number, feminine: boolean, owned: Disposable[]): { eye: THREE.Group; ball: THREE.Group; glint: THREE.Mesh; shadow: THREE.Mesh } {
   const eye = new THREE.Group();
   const ball = new THREE.Group();
   eye.add(ball);
   // A large iris, in the house style: it fills most of the opening's height.
   // (Larger again, so the eyes read as eyes and not white ovals at game distance.)
   // (Then back a step: at 0.67 / 0.62 with the lids raised, every face stared, white all round.)
-  const reach = feminine ? 0.61 : 0.58;
+  // (Then larger again, 0.65 / 0.63, now the lids cover the iris's top and bottom edges: at 0.61 /
+  // 0.58 the whites either side read as a pale band at game distance.)
+  const reach = feminine ? 0.65 : 0.63;
   const whiteGeometry = new THREE.SphereGeometry(r, 40, 24, 0, Math.PI * 2, reach - 0.01, Math.PI - reach + 0.01);
   whiteGeometry.rotateX(Math.PI / 2);
   const at = whiteGeometry.getAttribute("position");
   const tones = new Float32Array(at.count * 3);
-  const clear = new THREE.Color("#ddd5cc"), corner = new THREE.Color("#cfa9a2"), rim = new THREE.Color("#ab9fa0"), tone = new THREE.Color();
+  const clear = new THREE.Color("#ccc2b8"), corner = new THREE.Color("#c29a92"), rim = new THREE.Color("#9e9292"), tone = new THREE.Color();
   // On the deepest skin a pure white glares as two bright ovals: there the white is a little
   // deeper and warmer, as it is in life, and so is its catch-light.
   const deepSkin = Math.min(1, Math.max(0, (0.45 - new THREE.Color(look.skin).getHSL({ h: 0, s: 0, l: 0 }).l) / 0.25));
@@ -630,7 +785,7 @@ function buildEye(look: Appearance, r: number, feminine: boolean, owned: Disposa
   eye.add(glint);
   for (const mesh of [white, iris, cornea, shadow, glint]) owned.push(mesh.geometry);
   owned.push(white.material as THREE.Material, irisMaterial, cornea.material as THREE.Material, shadowMaterial, glintMaterial);
-  return { eye, ball, glint };
+  return { eye, ball, glint, shadow };
 }
 
 /**
@@ -709,7 +864,8 @@ function buildLashes(look: Appearance, person: Person, side: 1 | -1, headAt: rea
   map.flipY = false;
   map.anisotropy = 4;
   // (A man's strip is fainter: over a closed lid a darker one read as a drawn seam.)
-  const material = new THREE.MeshBasicMaterial({ map, color: fem ? "#404040" : "#8a7466", opacity: fem ? 1 : 0.38, transparent: true, alphaTest: 0.04, side: THREE.DoubleSide, depthWrite: false });
+  // (Then darker again: at 0.38 his eyes had no upper line at all and read as pale ovals at game distance.)
+  const material = new THREE.MeshBasicMaterial({ map, color: fem ? "#404040" : "#6a5446", opacity: fem ? 1 : 0.7, transparent: true, alphaTest: 0.04, side: THREE.DoubleSide, depthWrite: false });
   owned.push(geometry, map, material);
   const lashes = new THREE.Mesh(geometry, material);
   lashes.renderOrder = 3;
@@ -761,12 +917,17 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     // Very dark hair is never quite black, so its form shades.
     const lum = tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11;
     if (lum < 0.012) tone.lerp(new THREE.Color(0.012, 0.0105, 0.0105), 1 - lum / 0.012);
+    // (A short cut in black is drawn a dark brown-black: at the swatch it read as a flat plastic cap,
+    // with no strand direction or form showing.)
+    const cut = look.hair === "crop" || look.hair === "sidepart";
+    const l2 = tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11;
+    if (cut && l2 < 0.024) tone.lerp(new THREE.Color(0.03, 0.022, 0.017), 1 - l2 / 0.024);
   }
   const lum = tone.getHSL({ h: 0, s: 0, l: 0 }).l;
   const buzz = look.hair === "buzz";
   const shortCut = buzz || look.hair === "crop" || look.hair === "sidepart";
   const tied = look.hair === "pony" || look.hair === "tie";
-  const root = tone.clone().multiplyScalar(shortCut ? (buzz ? 0.2 : 1.12) - (buzz ? 0 : 0.15) * Math.min(1, Math.max(0, (lum - 0.1) / 0.4)) : (tied ? 1.45 : 2.1) - (tied ? 0.85 : 1.5) * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)) - (tied ? 0 : 0.18 * Math.min(1, Math.max(0, (lum - 0.35) / 0.4))));
+  const root = tone.clone().multiplyScalar(shortCut ? (buzz ? 0.2 : 1.3) - (buzz ? 0 : 0.15) * Math.min(1, Math.max(0, (lum - 0.1) / 0.4)) : (tied ? 1.45 : 2.1) - (tied ? 0.85 : 1.5) * Math.min(1, Math.max(0, (lum - 0.04) / 0.4)) - (tied ? 0 : 0.18 * Math.min(1, Math.max(0, (lum - 0.35) / 0.4))));
   // (Under fair hair that hangs from a part the scalp is drawn deeper still, so the part reads as a fine shadowed line, never a pale gap.)
   if (buzz) {
     // Stubble keeps the hair's own hue: darkened (the cut ends and the skin between them read
@@ -774,7 +935,10 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     const hsl = tone.getHSL({ h: 0, s: 0, l: 0 });
     root.setHSL(hsl.h, Math.min(1, hsl.s * 1.12), hsl.l * (0.62 - 0.12 * Math.min(1, Math.max(0, (hsl.l - 0.5) / 0.3))));
   }
-  const scalp: Scalp = { color: root, cover: buzz ? 0.97 : 1, soft: buzz ? 0.008 : shortCut ? 0.0085 : tied ? 0.0055 : 0.008, reach: buzz ? 0.0065 : shortCut ? 0.002 : tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
+  // (Painted under light curls, the short hair at the temple and sideburn takes on some of the skin's
+  // tone: in the hair's own pale colour it showed as a flat pale patch in front of the ear.)
+  if (look.hair === "curls") root.lerp(skin.clone().multiplyScalar(0.8), 0.55 * Math.min(1, Math.max(0, (lum - 0.2) / 0.35)));
+  const scalp: Scalp = { color: root, cover: buzz ? 0.97 : 1, soft: buzz ? 0.01 : shortCut ? 0.0085 : tied ? 0.0055 : 0.008, reach: buzz ? 0.004 : shortCut ? 0.002 : tied ? 0.0026 : 0.0032, glow: shortCut && !buzz ? 2.2 : 1 };
 
   const fair = Math.min(1, Math.max(0, (lum - 0.35) / 0.4));
   const hangs = look.hair === "long" || look.hair === "waves" || look.hair === "bob";
@@ -786,14 +950,16 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     if (lockSet && !buzz) {
       // (Under a short cut the body is the tufts' own colour, so the tufts over it read as brushed hair, not as scales on a paler cap.)
       // (A shade under the hair's own tone, as the tufts over it are once shaded: matched, the gaps between them never show as darker shapes.)
-      if (short) out.copy(tone).multiplyScalar(1.02 + 0.06 * fair);
+      if (short) out.copy(tone).multiplyScalar(1.14 + 0.06 * fair);
       else out.copy(scalp.color);
-      if (look.hair === "curls") out.copy(tone).multiplyScalar(0.78);
+      // (Under curls the body is deep, so between the coils it reads as shadowed depth, never a smooth dome.)
+      if (look.hair === "curls") out.copy(tone).multiplyScalar(0.42);
       if (hangs && y > 0.12) out.copy(tone).multiplyScalar(0.62 - 0.22 * fair);
       else if (hangs && skullDist(x, y, z) > 0.006) out.copy(tone).multiplyScalar(0.7 - 0.12 * fair);
       if (look.hair === "sidepart" && y > 0.16 && z > -0.04) {
-        const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.0035);
-        out.lerp(skin, 0.55 * t * t);
+        // (A fine line only, and deep: a wide pale stripe of scalp read as a cut.)
+        const t = Math.max(0, 1 - Math.abs(x - hairPlan.part) / 0.002);
+        out.lerp(skin.clone().multiplyScalar(0.55), 0.3 * t * t);
       }
       return;
     }
@@ -831,20 +997,25 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
       const seed = mesh.lock[i * 4], layer = mesh.lock[i * 4 + 1];
       const y = mesh.positions[i * 3 + 1];
       lowest = Math.min(lowest, y);
-      tint.copy(tone).lerp(seed > 0.5 ? warm : under, Math.abs(seed - 0.5) * (0.06 + 0.3 * fair) * (short ? 0.4 : 1));
+      tint.copy(tone).lerp(seed > 0.5 ? warm : under, Math.abs(seed - 0.5) * (0.06 + 0.3 * fair) * (short ? 0.4 : hangs ? 0.35 : 1));
+      // (Hanging hair varies only a little from lock to lock and layer to layer: more, and from across a
+      // room the fall read as streaks of light and dark locks instead of one soft mass.)
       const near = nearSkull[i];
       const shut = (1 - Math.min(1, Math.max(0, near / 0.014))) * (hangs ? 0.35 : short ? 0.35 : 1);
       const along = mesh.strand[i * 4 + 1];
-      if (!buzz) tint.lerp(under, fair * Math.min(1, 0.18 + 0.5 * Math.max(shut, 1 - layer) + 0.35 * Math.max(0, 1 - along / 0.25)));
+      if (!buzz) tint.lerp(under, fair * Math.min(1, 0.18 + (hangs ? 0.22 : 0.5) * Math.max(shut, 1 - layer) + 0.35 * Math.max(0, 1 - along / 0.25)));
       tint.multiplyScalar(buzz ? 0.95 + 0.15 * layer : (0.95 + 0.05 * layer) * (1 - (0.18 + 0.42 * fair) * shut) * (1 - 0.32 * fair));
-      tint.multiplyScalar(1 - (hangs ? 0.2 : 0.42) * fair * (1 - layer));
-      if (hangs) tint.multiplyScalar(0.92 + 0.08 * layer);
+      tint.multiplyScalar(1 - (hangs ? 0.08 : 0.42) * fair * (1 - layer));
+      if (hangs) tint.multiplyScalar(0.95 + 0.05 * layer);
+      // (Coils deep in the mass are in each other's shade: darker toward the head, so the curls show depth between them.)
+      if (look.hair === "curls") tint.multiplyScalar(0.5 + 0.5 * Math.min(1, Math.max(0, (near - 0.004) / 0.022)));
       // (A short cut's tufts are drawn up to the tone of the body under them, so none reads as a darker smudge on it.)
-      if (short) tint.multiplyScalar(1.1);
+      // (And a little lighter than the hair's swatch, so the top never reads darker than the faded sides.)
+      if (short) tint.multiplyScalar(1.22);
       // (Fair hair varies from lock to lock, or it reads as one flat pale sheet.)
       // (And it is drawn a little deeper and more golden than its swatch: under daylight a pale
       // blonde otherwise washes out to cream, with no tone left to show its form.)
-      if (fair > 0) tint.multiplyScalar(1 + fair * 0.16 * (seed - 0.5)).multiply(new THREE.Color(1 - 0.1 * fair, 1 - 0.16 * fair, 1 - 0.3 * fair));
+      if (fair > 0) tint.multiplyScalar(1 + fair * (hangs ? 0.06 : 0.16) * (seed - 0.5)).multiply(new THREE.Color(1 - 0.1 * fair, 1 - 0.16 * fair, 1 - 0.3 * fair));
       colors.set([tint.r, tint.g, tint.b], i * 3);
     }
     lockGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -858,10 +1029,13 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
         if (mesh.edge[i] < 0.5 && !short) continue;
         const x = mesh.positions[i * 3], y = mesh.positions[i * 3 + 1], z = mesh.positions[i * 3 + 2];
         const d = inside(x, y, z);
-        let e = d >= 0.017 ? 0 : (0.017 - d) / 0.013;
+        // (A short cut's front fades in over a wider band, so its hairline is soft, not a hard edge.)
+        const fadeIn = short ? 0.024 : 0.017;
+        let e = d >= fadeIn ? 0 : (fadeIn - d) / (short ? 0.02 : 0.013);
         // A short cut's tufts thin out low on the back and sides, where the short hair painted on
         // the scalp is the cut: their ends fade into it, never stopping on it as dark points.
-        if (short) e = Math.max(e * 0.8, Math.min(1, Math.max(0, (0.148 - y) / 0.03)) * Math.min(1, Math.max(0, (0.02 - z) / 0.04)));
+        // (Over a broad band, so where they stop no line shows across the back.)
+        if (short) e = Math.max(e * 0.8, Math.min(1, Math.max(0, (0.16 - y) / 0.045)) * Math.min(1, Math.max(0, (0.02 - z) / 0.04)));
         edge[i] = e <= 0 ? 0 : Math.min(1, Math.max(1e-3, e));
       }
     }
@@ -892,7 +1066,7 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
   const sway: Sway = { kind: "hair", offsets, from, length };
   const hair = new THREE.Mesh(hairGeometry, hairMaterial(sway, false, false, true, short && Boolean(lockSet)));
   // (As much light back out of it as the short hair painted on the scalp below, so where the body ends over the paint no edge shows.)
-  if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.52);
+  if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.75);
   else if (hangs && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.12).add(tone.clone().lerp(new THREE.Color("#fff4e0"), 0.25).multiplyScalar(0.05 * (1 - fair)));
   owned.push(hairGeometry, hair.material as THREE.Material);
   hair.name = "hair";
@@ -905,7 +1079,7 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     strands.name = "hair-locks";
     strands.castShadow = !short;
     strands.receiveShadow = !short;
-    const glow = tone.clone().multiplyScalar(short ? 0.38 : 0.14 * (1 - 0.7 * fair));
+    const glow = tone.clone().multiplyScalar(short ? 0.6 : 0.14 * (1 - 0.7 * fair));
     const blackish = 1 - Math.min(1, Math.max(0, (tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11 - 0.012) / 0.05));
     if (hangs) glow.add(tone.clone().lerp(new THREE.Color("#fff4e0"), 0.25).multiplyScalar((0.05 - 0.03 * blackish) * (1 - fair)));
     (strands.material as THREE.MeshPhysicalMaterial).emissive.copy(glow);
@@ -1031,6 +1205,8 @@ function shapeKey(look: Appearance, lift: number): string {
  * (to a fifth of a millimetre), whatever the body below it does: a new lift, longer legs.
  */
 const skulls: { shape: Float32Array; field: Field }[] = [];
+/** The last skull field made for each cranium (the first part of a hair key), newest last. */
+const skullsByCranium = new Map<string, Field>();
 function skullFor(person: Person, space: HeadSpace): Field {
   const P = person.human.positions;
   const n = P.length / 3;
@@ -1062,11 +1238,11 @@ function skullFor(person: Person, space: HeadSpace): Field {
 }
 
 /**
- * Look keys the hair's form never depends on: the body below the shoulders, paint, colours and
- * clothes other than the top. (The body near the head is hashed instead, see `hairKey`.)
+ * Look keys the hair's form never depends on by name: the body and face sliders (their shapes are
+ * measured instead, see `hairKey`), paint, colours and clothes other than the top.
  */
 const NOT_HAIR = new Set<string>([
-  ...BODY_SLIDERS, ...MAKEUP_SLIDERS, "eye", "lipColor", "top", "topAccent", "print", "belt", "necklace", "bottomStyle", "bottom", "shoeStyle", "shoes",
+  ...BODY_SLIDERS, ...MAKEUP_SLIDERS, ...FACE_SLIDERS, "eye", "lipColor", "top", "topAccent", "print", "belt", "necklace", "bottomStyle", "bottom", "shoeStyle", "shoes",
 ]);
 /**
  * What the hair's form depends on: the look's own hair, head and top keys, and the shape of the
@@ -1091,20 +1267,63 @@ function shapeId(store: ShapeIds, shape: Float32Array, tolerance: number): numbe
   }
   return kept.id;
 }
-const uppers: ShapeIds = { kept: [], next: 0 };
+const crania: ShapeIds = { kept: [], next: 0 };
+const napes: ShapeIds = { kept: [], next: 0 };
+const shoulders: ShapeIds = { kept: [], next: 0 };
 const footShapes: ShapeIds = { kept: [], next: 0 };
-function hairKey(look: Appearance, person: Person): string {
+/** Hairstyles that hang onto the shoulders and the back, and so are shaped round them. */
+const HANGING = new Set<string>(["long", "waves", "curls", "pony", "tie"]);
+/**
+ * What the hair's form depends on: the look's own hair, head and top keys, and the shape of the
+ * skull it sits on: the cranium, forehead, temples and ears in head space to a quarter millimetre, the
+ * back of the neck to a millimetre and a half, and for hair that hangs onto them the neck and
+ * shoulders to 8 mm (from the head's joint). The face below the brows, the jaw and the throat do not
+ * count, so a new chin, cheeks or nose or a heavier body (which moves the shoulders only a few
+ * millimetres) keep the hair. (Keyed on everything from the chest up, they rebuilt it every time.
+ * The jaw slider still does: its MakeHuman head-square and head-oval targets reshape the temples.)
+ */
+/**
+ * Which part of the hair's key each vertex belongs to (0 the skull, 1 the nape, 2 the neck and
+ * shoulders, 3 none), decided once on the rest mesh so that no vertex changes part with the shape.
+ */
+const hairParts = new WeakMap<object, Uint8Array>();
+function hairPartsOf(person: Person): Uint8Array {
+  const asset = person.human.asset;
+  let parts = hairParts.get(asset);
+  if (parts) return parts;
+  const R = asset.positions, J = asset.jointBase;
+  const at = (name: string): number[] => [0, 1, 2].map((a) => J[asset.joint[name] * 3 + a]);
+  const head = at("head"), eye = at("eyeL");
+  const n = R.length / 3;
+  parts = new Uint8Array(n);
+  for (let v = 0; v < n; v++) {
+    const y = R[v * 3 + 1], z = R[v * 3 + 2];
+    // (Above the brows, or well behind the face: the ears and the sides of the head, not the jaw.)
+    const skull = person.major[v] === BONE.head && (y > eye[1] + 0.02 || (y > eye[1] - 0.045 && z < eye[2] - 0.075));
+    // (The back of the neck under the skull, where short hair fades out.)
+    const back = y > head[1] - 0.06 && z < head[2] - 0.01;
+    // (Where hanging hair lies: the neck's sides and back and the shoulders, not the throat or the chin.)
+    const below = y - head[1] > -0.3 && (y < head[1] - 0.12 || z < head[2] - 0.01);
+    parts[v] = skull ? 0 : back ? 1 : below ? 2 : 3;
+  }
+  hairParts.set(asset, parts);
+  return parts;
+}
+export function hairKey(look: Appearance, person: Person, space: HeadSpace = fitHeadSpace(person)): string {
   const P = person.human.positions;
   const head = jointOf(person.human, "head");
   const n = P.length / 3;
-  const shape = new Float32Array(n * 3);
+  const part = hairPartsOf(person);
+  const cranium = new Float32Array(n * 3), nape = new Float32Array(n * 3);
+  const shoulder = HANGING.has(look.hair) ? new Float32Array(n * 3) : null;
   for (let v = 0; v < n; v++) {
-    // (Below the chest every point counts as the same.)
-    if (P[v * 3 + 1] - head[1] < -0.5) continue;
-    for (let a = 0; a < 3; a++) shape[v * 3 + a] = P[v * 3 + a] - head[a];
+    // (The skull in head space, where the hair is made; the rest from the head's joint, as the body.)
+    if (part[v] === 0) cranium.set(space.toHead(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), v * 3);
+    const target = part[v] === 1 ? nape : part[v] === 2 ? shoulder : null;
+    if (!target) continue;
+    for (let a = 0; a < 3; a++) target[v * 3 + a] = P[v * 3 + a] - head[a];
   }
-  const id = shapeId(uppers, shape, 2.5e-4);
-  const parts: string[] = [String(id)];
+  const parts: string[] = [`${shapeId(crania, cranium, 2.5e-4)}.${shapeId(napes, nape, 1.5e-3)}.${shoulder ? shapeId(shoulders, shoulder, 8e-3) : "-"}`];
   for (const key of Object.keys(look).sort()) if (!NOT_HAIR.has(key)) parts.push(`${key}=${String(look[key as keyof Appearance])}`);
   return parts.join("|");
 }
@@ -1130,7 +1349,7 @@ function feetFor(look: Appearance, person: Person): { pieces: FootPiece[]; color
 /** A skirt's shapes seated and lying down: skin, weights and triangles. */
 type LapState = { position: Float32Array; normal: Float32Array; skinIndex: Float32Array | Uint16Array; skinWeight: Float32Array | Uint16Array; index: Uint32Array };
 /** A garment's geometry as built (read only), kept with the garment for the next figure that wears it. */
-type ClothForm = { position: Float32Array; normal: Float32Array; skinIndex: Uint16Array; skinWeight: Float32Array; index: Uint32Array; shut: Float32Array; shapes?: { sit: LapState; lie: LapState }; fixes?: Float32Array[] };
+type ClothForm = { position: Float32Array; normal: Float32Array; skinIndex: Uint16Array; skinWeight: Float32Array; index: Uint32Array; shut: Float32Array; shapes?: { sit: LapState; lie: LapState }; fixes?: Float32Array[]; hollow?: boolean; inside?: Float32Array };
 const clothForms = new WeakMap<object, ClothForm>();
 
 /**
@@ -1139,7 +1358,17 @@ const clothForms = new WeakMap<object, ClothForm>();
  * folding like a rubber hose. `back` is the side (in rest space) the joint points to when bent:
  * there the skin is pushed out into the point; on the other side the crease is drawn in.
  */
-type Corrective = { upper: number; lower: number; back: readonly [number, number, number]; point: number; crease: number };
+type Corrective = {
+  upper: number;
+  lower: number;
+  back: readonly [number, number, number];
+  point: number;
+  crease: number;
+  /** What drives it: any bend of the joint (the default), the limb raised (y), or brought forward (z). */
+  drive?: "raise" | "forward";
+  /** How far from the joint, along the lower bone, it reaches (metres). */
+  reach?: number;
+};
 const CORRECTIVES: Corrective[] = [
   // The elbows bend the forearm forward: the point is behind.
   { upper: BONE.armL, lower: BONE.foreL, back: [0, 0, -1], point: 0.009, crease: 0.005 },
@@ -1147,6 +1376,12 @@ const CORRECTIVES: Corrective[] = [
   // The knees bend the shin back: the kneecap is in front.
   { upper: BONE.legL, lower: BONE.shinL, back: [0, 0, 1], point: 0.007, crease: 0.006 },
   { upper: BONE.legR, lower: BONE.shinR, back: [0, 0, 1], point: 0.007, crease: 0.006 },
+  // A raised arm: the top of the shoulder keeps its round (it caved in) and the armpit draws in.
+  { upper: BONE.chest, lower: BONE.armL, back: [0, 1, 0], point: 0.011, crease: 0.006, drive: "raise", reach: 0.09 },
+  { upper: BONE.chest, lower: BONE.armR, back: [0, 1, 0], point: 0.011, crease: 0.006, drive: "raise", reach: 0.09 },
+  // A thigh brought forward (seated): the fold at the front of the hip draws in, and the seat keeps a little round.
+  { upper: BONE.hips, lower: BONE.legL, back: [0, 0, -1], point: 0.003, crease: 0.008, drive: "forward", reach: 0.08 },
+  { upper: BONE.hips, lower: BONE.legR, back: [0, 0, -1], point: 0.003, crease: 0.008, drive: "forward", reach: 0.08 },
 ];
 function correctiveMorph(geometry: THREE.BufferGeometry, fix: Corrective, centre: readonly number[], axis: readonly number[]): THREE.BufferAttribute {
   const P = geometry.getAttribute("position").array as Float32Array;
@@ -1168,7 +1403,7 @@ function correctiveMorph(geometry: THREE.BufferGeometry, fix: Corrective, centre
     const mix = Math.min(1, 4 * f * (1 - f) * 1.15);
     // (And only near the joint itself: shared weights can run far up a limb.)
     const along = (P[i * 3] - centre[0]) * axis[0] + (P[i * 3 + 1] - centre[1]) * axis[1] + (P[i * 3 + 2] - centre[2]) * axis[2];
-    const near = Math.max(0, 1 - (along / 0.06) ** 2);
+    const near = Math.max(0, 1 - (along / (fix.reach ?? 0.06)) ** 2);
     const k = mix * near;
     if (k <= 0) continue;
     const facing = N[i * 3] * bx + N[i * 3 + 1] * by + N[i * 3 + 2] * bz;
@@ -1196,7 +1431,8 @@ function copySurface(surface: Surface): Surface {
 export function forgetBuilds(): void {
   memos.clear();
   skulls.length = 0;
-  uppers.kept.length = 0;
+  skullsByCranium.clear();
+  for (const ids of [crania, napes, shoulders]) ids.kept.length = 0;
   footShapes.kept.length = 0;
 }
 
@@ -1252,7 +1488,7 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   const hems: THREE.Vector3[] = [];
   // Skirts seated: skinned to the body like the rest of the clothes (they follow the thighs onto the lap),
   // in place of hanging from the hips with the hem turned by the shader.
-  const laps: { geometry: THREE.BufferGeometry; stand: LapState; sit: LapState; lie: LapState }[] = [];
+  const laps: { geometry: THREE.BufferGeometry; stand: LapState; sit: LapState; lie: LapState; rows?: number[]; hem?: number }[] = [];
   // Standing, seated, or lying down (asleep): which shape the skirts are in.
   let seated: "stand" | "sit" | "lie" = "stand";
 
@@ -1268,7 +1504,15 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
 
   // ------------------------------------------------------------- head space, for the hair and the face painting
   const space = fitHeadSpace(person);
-  const skull = skullFor(person, space);
+  // The skull's field serves only the hair. When the hair's form is kept for this look (its key
+  // measures the cranium), a kept skull of the same cranium does as well: the face and neck below
+  // it, which a weight change reshapes, made a new field of it every time (about 150 ms).
+  const hairFormKey = hairKey(look, person, space);
+  const cranium = hairFormKey.slice(0, hairFormKey.indexOf("."));
+  const keptSkull = recall("hair", hairFormKey) ? skullsByCranium.get(cranium) : undefined;
+  const skull = keptSkull ?? skullFor(person, space);
+  skullsByCranium.set(cranium, skull);
+  while (skullsByCranium.size > 4) skullsByCranium.delete(skullsByCranium.keys().next().value as string);
   const headPlan = planHeadFor(look, person, space, skull);
   const hs = (space.scale[0] + space.scale[1] + space.scale[2]) / 3;
   const headAt = jointOf(human, "head");
@@ -1315,9 +1559,26 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     while (x > 0.02 && !inside()) x -= 0.002;
     plan.marks.hipReach = x;
   }
+  // The upper arms as they hang in a standing pose: the body and clothes are measured with the arms
+  // out, so where a lowered arm's shoulder and sleeve swing in under the hair they were not in the
+  // field, and in three-quarter and profile the top cut notches through the hair over the shoulder.
+  // A rounded capsule per arm, from the shoulder joint down to the elbow as it hangs, sleeve included.
+  const hangingArms = (() => {
+    const m = plan.marks;
+    const s = m.shoulder, e = m.elbow;
+    const reach = Math.hypot(e[0] - s[0], e[1] - s[1]);
+    const out = m.feminine ? 0.05 : 0.02;
+    const r0 = m.armRadius * 1.3 + 0.008, r1 = m.armRadius + 0.006;
+    return (bx: number, by: number, bz: number): number => {
+      const ax = Math.abs(bx) - Math.abs(s[0]), ay = by - s[1], az = bz - s[2];
+      const ux = Math.sin(out) * reach, uy = -Math.cos(out) * reach, uz = e[2] - s[2];
+      const t = Math.min(1, Math.max(0, (ax * ux + ay * uy + az * uz) / (ux * ux + uy * uy + uz * uz)));
+      return Math.hypot(ax - ux * t, ay - uy * t, az - uz * t) - (r0 + (r1 - r0) * t);
+    };
+  })();
   const obstacle: Obstacle = (x, y, z) => {
     const [bx, by, bz] = space.toBody(x, y, z);
-    let d = 1;
+    let d = hangingArms(bx, by, bz);
     for (const solid of solids) {
       const inside = bx > solid.ox && by > solid.oy && bz > solid.oz && bx < solid.ox + (solid.nx - 1) * solid.cell && by < solid.oy + (solid.ny - 1) * solid.cell && bz < solid.oz + (solid.nz - 1) * solid.cell;
       if (inside) d = Math.min(d, sample(solid, bx, by, bz));
@@ -1330,7 +1591,7 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     const [bx, by, bz] = space.toBody(x, y, z);
     return sample(field, bx, by, bz) / hs;
   };
-  const hair = buildHair(look, headPlan, skin, obstacle, skullDist, owned, hairKey(look, person));
+  const hair = buildHair(look, headPlan, skin, obstacle, skullDist, owned, hairFormKey);
   const headSpaceGroup = new THREE.Group();
   headSpaceGroup.name = "head-shape";
   headSpaceGroup.position.set(space.origin[0] - headAt[0], space.origin[1] - headAt[1], space.origin[2] - headAt[2]);
@@ -1380,6 +1641,20 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
     covered[v] = outfit.covered(x, y, z) || (enclosed && y < ankleTop) || inShoe(x, y, z) ? 1 : 0;
   }
+  if (!enclosed && footPieces.length) {
+    // The foot's skin under an open shoe's upper is drawn in a few millimetres from it: a triangle
+    // reaching from under the topline to above it is still drawn, and its lower corner came out
+    // through the shoe as ragged patches at the heel and along the sides.
+    const at = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const A = at.array as Float32Array;
+    for (let r = 0; r < n; r++) {
+      const v = asset.remap[r];
+      if (!inShoe(P[v * 3], P[v * 3 + 1], P[v * 3 + 2])) continue;
+      // (Nine millimetres: at six the heel still came through a flat's counter in patches.)
+      for (let a = 0; a < 3; a++) A[r * 3 + a] -= N[v * 3 + a] * 0.009;
+    }
+    at.needsUpdate = true;
+  }
   {
     const kept: number[] = [];
     const idx = asset.index;
@@ -1396,6 +1671,9 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   const headRest = new Float32Array(n * 3);
   const paintUv = new Float32Array(n * 2);
   const paintMask = new Float32Array(n);
+  const lidBlink = new Float32Array(n);
+  const lidUv = new Float32Array(n * 4);
+  const lidMix = new Float32Array(n);
   const mouthShut = new Float32Array(n);
   // How far a blink moves each welded vertex (the lid), for the face painting.
   const lidMove = moveDeltas("blink", asset, human.weights);
@@ -1407,7 +1685,8 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   // (Darker again, and from nearer the front: the rolled inner face of the upper lip still showed as a
   // rose band over the opening of an "oh".)
   const lipInside = headPlan.feminine ? new THREE.Color(look.lipColor).lerp(skin, 0.5).multiplyScalar(0.3) : skin.clone().multiply(new THREE.Color(0.34, 0.22, 0.23));
-  const lipFront = headPlan.feminine ? new THREE.Color(look.lipColor).lerp(skin, 0.45).multiplyScalar(0.85) : skin.clone().multiply(new THREE.Color(0.72, 0.5, 0.55));
+  // (Deeper: the lower lip's inner rim, turned up to the light, read as a pale crescent along the mouth.)
+  const lipFront = headPlan.feminine ? new THREE.Color(look.lipColor).lerp(skin, 0.45).multiplyScalar(0.68) : skin.clone().multiply(new THREE.Color(0.6, 0.42, 0.46));
   const o = headPlan.opening, e = headPlan.eye;
   const sn = Math.sin(e.tilt);
   const s = space.scale;
@@ -1431,6 +1710,11 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
       // The front of the face is lit softly from all round in the references: the sockets round the
       // eyes and the sides of the nose keep only a little of their occlusion, or they ring the eyes dark.
       if (nz > 0) shut *= 1 - 0.7 * Math.min(1, nz / 0.6);
+      // The upper lid's skin that a blink unrolls lies deep in the fold while the eye is open, and
+      // took that fold's occlusion into its colour: closed, the lid read as a dark almond of
+      // eyeshadow. It keeps none of it (hidden while open, it needs none).
+      const blinkMove = Math.hypot(lidMove[v * 3], lidMove[v * 3 + 1], lidMove[v * 3 + 2]);
+      if (blinkMove > 0.0005 && hy > o.y + (Math.abs(hx) - e.x) * sn) shut *= 1 - Math.min(1, (blinkMove - 0.0005) / 0.001);
     } else shut = occlusion(field, x, y, z, N[v * 3], N[v * 3 + 1], N[v * 3 + 2], 0.05);
     tint.lerp(skinDeep, shut * 0.85);
     // The inner walls of the lids, behind the eyes, lie in shade.
@@ -1461,7 +1745,9 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     paintUv[r * 2] = u;
     paintUv[r * 2 + 1] = w;
     if (onHead && inside < 0.5 && region !== "mouth" && region !== "socketL" && region !== "socketR") {
-      let turned = Math.min(1, Math.max(0, (nz - 0.1) / 0.32));
+      // (Reaching round the turn of the face: cut off at nz 0.1-0.42 the paint's side shade stopped
+      // short of the outline, and a lighter band ran down each side of the face from cheek to jaw.)
+      let turned = Math.min(1, Math.max(0, (nz + 0.15) / 0.4));
       // The upper lid above its margin rolls up under the brow when open. Front-projected, that
       // hidden skin takes the paint of the fold, the socket and even the brow, and a blink unrolls
       // it as a dark band over the closed lid. So paint fades off skin a blink moves, above the margin.
@@ -1473,16 +1759,33 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
         const over = hy - (o.y + lx * sn - o.upOff + o.upR * arc);
         lidFade = Math.min(1, (moves - 0.0005) / 0.001) * Math.min(1, Math.max(0, (over + 0.004) / 0.002));
       }
-      // That skin, bare of paint, would close over the eye as a band paler than the painted lid
-      // round it; it carries the lid's own soft warm shade in its colour instead (hidden while open).
-      if (lidFade > 0) {
-        const k = lidFade * (headPlan.feminine ? 0.85 : 0.7);
-        // (Deeper than it was: a closed lid still showed as a paler almond under the painted socket.)
-        // (Then lighter again, a few percent: deeper, the closed lid read as a dark almond of eyeshadow.)
-        colors[r * 3] *= 1 - k * 0.05;
-        colors[r * 3 + 1] *= 1 - k * 0.08;
-        colors[r * 3 + 2] *= 1 - k * 0.08;
+      // The lid's margin and its inner face, painted from the front with whatever lies over the open
+      // eye (the liner, the lid's shade), turn forward as the lid closes and showed as a dark almond of
+      // eyeshadow: a blink fades the paint off everything it moves far (materials.ts, uLidBlink), so a
+      // closed lid is bare skin under the lash strip. (Not the brows, which a blink moves only a little.)
+      // (Not the brows, which a blink moves only a little: bare of paint, a man's brow lost its lower half.)
+      {
+        const lx = Math.abs(hx) - e.x;
+        const arc = Math.sqrt(Math.max(0, 1 - (lx / (o.a * 1.18)) ** 2));
+        const top = o.y + lx * sn - o.upOff + o.upR * arc, low = o.y + lx * sn + o.lowOff - o.lowR * arc;
+        const closedY = hy + lidMove[v * 3 + 1] * person.gain[v] * s[1];
+        // Only skin that closes over the opening: the lower lid and the skin under the eye, which a
+        // blink also moves a little, keep their own painting (taking the lid's, they framed it in a patch).
+        const over = Math.min(1, Math.max(0, (closedY - low + 0.0015) / 0.001)) * Math.min(1, Math.max(0, (top + 0.002 - closedY) / 0.001));
+        const across = Math.min(1, Math.max(0, (o.a * 1.2 - Math.abs(lx)) / (o.a * 0.15)));
+        lidBlink[r] = Math.min(1, Math.max(0, (moves - 0.0007) / 0.001)) * (1 - Math.min(1, Math.max(0, (hy - top - 0.007) / 0.003))) * over * across;
+        // A closed lid is not bare skin, which read as an almond darker or paler than the painted
+        // skin round it whatever its shade: it takes the painting of the skin round the closed eye,
+        // the socket just over the open lid for its upper part and the lower lid's skin for the rest,
+        // meeting under the lash line. (lidUv; materials.ts.)
+        const t = Math.min(1, Math.max(0, ((closedY - low) / Math.max(0.002, top - low) - 0.3) / 0.4));
+        // (Two samples blended, not one sample sliding between them, which ran over the painted lash
+        // line and liner of the open eye.)
+        lidUv.set([...faceUv(hx, top + 0.0035), ...faceUv(hx, low - 0.003)], r * 4);
+        lidMix[r] = 1 - t * t * (3 - 2 * t);
       }
+      // (No longer a darker shade of its own in the colour: with the painting of the skin round it, a
+      // closed lid matches that skin.)
       const px = Math.abs(hx);
       // The nostrils face down but carry their paint from the front.
       if (px < 0.017 && hy > headPlan.nose.y - 0.006 && hy < headPlan.nose.y + 0.004 && hz > e.z + 0.02) turned = Math.max(turned, 0.9);
@@ -1514,6 +1817,9 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   geometry.setAttribute("headRest", new THREE.BufferAttribute(headRest, 3));
   geometry.setAttribute("faceUv", new THREE.BufferAttribute(paintUv, 2));
   geometry.setAttribute("faceMask", new THREE.BufferAttribute(paintMask, 1));
+  geometry.setAttribute("lidBlink", new THREE.BufferAttribute(lidBlink, 1));
+  geometry.setAttribute("lidUv", new THREE.BufferAttribute(lidUv, 4));
+  geometry.setAttribute("lidMix", new THREE.BufferAttribute(lidMix, 1));
   geometry.setAttribute("mouthShut", new THREE.BufferAttribute(mouthShut, 1));
   if (hair.scalp) geometry.setAttribute("scalpLine", new THREE.BufferAttribute(scalpLine, 1));
   const painted = paintFace(look, headPlan, lidEdgeOf(person, space, headPlan), lidEdgeOf(person, space, headPlan, true));
@@ -1624,6 +1930,17 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
           lie: { position: lain.position, normal: lain.normal, skinIndex: lieIndex.array as Uint16Array, skinWeight: lieWeight.array as Float32Array, index: lain.index },
         };
       })();
+      if (!kept.hollow) {
+        const inside = hollowHem(kept.position, kept.normal, kept.index, plan.marks.crotchY - 0.012);
+        kept.hollow = true;
+        (clothGeometry.getAttribute("position").array as Float32Array).set(kept.position);
+        (clothGeometry.getAttribute("normal").array as Float32Array).set(kept.normal);
+        clothGeometry.computeBoundingSphere();
+        // (The inside of the skirt is in its own shadow.)
+        kept.inside = inside ?? undefined;
+      }
+      clothGeometry.userData.inside = kept.inside;
+      if (kept.inside) paintGeometry(clothGeometry, (x, y, z, out) => garment.color(x, y, z, out), clothShade);
       clothGeometry.userData.paintAt = kept.position;
       clothGeometry.userData.paintNormals = kept.normal;
       laps.push({
@@ -1643,6 +1960,12 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     }
     const cloth = new THREE.SkinnedMesh(clothGeometry, clothMaterial(WEAVES[garment.name] ?? "plain", garment.roughness, detail, hemSway));
     if (!garment.sway) fixed.push(cloth);
+    else {
+      // (Its hem's stitching, hidden while the skirt is in its seated or lying shape.)
+      const lap = laps[laps.length - 1];
+      lap.rows = (cloth.material as THREE.Material).userData.rows as number[] | undefined;
+      lap.hem = lap.rows?.[0];
+    }
     owned.push(clothGeometry, cloth.material as THREE.Material);
     cloth.name = garment.name;
     if (garment.twoSided) (cloth.material as THREE.Material).side = THREE.DoubleSide;
@@ -1718,7 +2041,9 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
       while (z > -0.05 && !inside()) z -= 0.002;
       return z;
     };
-    const drop = look.necklace === "pendant" ? 0.085 : look.necklace === "chain" ? 0.06 : 0.05;
+    // (Hanging lower, and falling mostly at the front: a short drop with a broad bottom read from the
+    // front as a stiff straight bar across the collarbones.)
+    const drop = look.necklace === "pendant" ? 0.09 : look.necklace === "chain" ? 0.072 : 0.064;
     const r = plan.marks.neckRadius;
     const base = plan.marks.neckBase;
     const top = base[1] + 0.012;
@@ -1728,7 +2053,7 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
       const turn = (i / count) * Math.PI * 2;
       const fall = (1 - Math.cos(turn)) / 2;
       const x = Math.sin(turn) * r * (1.25 + 0.5 * fall);
-      const y = top - drop * fall ** 1.4;
+      const y = top - drop * fall ** 2.1;
       const rest = Math.max(front(x, y), front(x, y - 0.01), front(x, y + 0.008), front(x + 0.008, y), front(x - 0.008, y));
       // (Lying on the skin or the top: from the sides round the front it rests 3.5 mm off the
       // surface under it. Held 11 mm off, or at the ring round the neck, it stood off as a hoop.)
@@ -1774,11 +2099,13 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
   const headBone = bones[BONE.head];
   const balls: THREE.Group[] = [];
   const glints: THREE.Mesh[] = [];
+  const lidShades: THREE.Mesh[] = [];
   const lashes: THREE.Mesh[] = [];
   const blinkDelta = moveDeltas("blink", asset, person.human.weights);
   for (let v = 0; v < person.gain.length; v++) for (let a = 0; a < 3; a++) blinkDelta[v * 3 + a] *= person.gain[v];
   person.eyes.centre.forEach((c, i) => {
-    const { eye, ball, glint } = buildEye(look, person.eyes.radius, plan.marks.feminine, owned);
+    const { eye, ball, glint, shadow } = buildEye(look, person.eyes.radius, plan.marks.feminine, owned);
+    lidShades.push(shadow);
     eye.position.set(c[0] - headAt[0], c[1] - headAt[1], c[2] - headAt[2]);
     eye.name = "eye";
     headBone.add(eye);
@@ -1916,9 +2243,17 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
     blink: (amount) => {
       const k = Math.min(1, Math.max(0, amount));
       influences[blinkAt] = k;
+      const lidPaint = (body.material as THREE.Material).userData.lidBlink as THREE.IUniform | undefined;
+      if (lidPaint) lidPaint.value = k;
       for (const strip of lashes) strip.morphTargetInfluences![0] = k;
       // The catch-light is on the wet ball: a shut lid hides it.
       for (const glint of glints) glint.visible = k < 0.6;
+      // So is the lid's shadow on the ball: it stands a little off the ball, and a closed lid that
+      // comes down closer than that showed it through as a dark almond of eyeshadow.
+      for (const shade of lidShades) {
+        (shade.material as THREE.MeshBasicMaterial).opacity = 1 - Math.min(1, k / 0.7);
+        shade.visible = k < 0.7;
+      }
     },
     gaze: (across, up) => {
       for (const ball of balls) ball.rotation.set(-up, across, 0);
@@ -1930,7 +2265,12 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
       // (a turn about the bone's own length, as the forearm's, does not count).
       CORRECTIVES.forEach((fix, k) => {
         _bent.set(fixRest[k][0], fixRest[k][1], fixRest[k][2]).applyQuaternion(bones[fix.lower].quaternion);
-        const angle = Math.acos(Math.min(1, Math.max(-1, _bent.x * fixRest[k][0] + _bent.y * fixRest[k][1] + _bent.z * fixRest[k][2])));
+        const r = fixRest[k];
+        // (A shoulder or a hip only by the way it goes: a hanging arm or a leg swung back is not helped by it.)
+        const angle =
+          fix.drive === "raise" ? Math.asin(Math.min(1, Math.max(-1, _bent.y))) - Math.asin(Math.min(1, Math.max(-1, r[1])))
+          : fix.drive === "forward" ? Math.asin(Math.min(1, Math.max(-1, _bent.z))) - Math.asin(Math.min(1, Math.max(-1, r[2])))
+          : Math.acos(Math.min(1, Math.max(-1, _bent.x * r[0] + _bent.y * r[1] + _bent.z * r[2])));
         const t = Math.min(1, Math.max(0, (angle - 0.25) / 1.3));
         influences[fixAt + k] = t * t * (3 - 2 * t);
         for (const cloth of fixed) cloth.morphTargetInfluences![k] = influences[fixAt + k];
@@ -1960,6 +2300,7 @@ export function* figureSteps(look: Appearance, away = true): Generator<string, F
           const index = lap.geometry.getIndex()!;
           (index.array as Uint32Array).set(shape.index);
           index.needsUpdate = true;
+          if (lap.rows && lap.hem !== undefined) lap.rows[0] = state === "stand" ? lap.hem : -99;
         }
         if (state === "sit") pressSeat(1);
       }

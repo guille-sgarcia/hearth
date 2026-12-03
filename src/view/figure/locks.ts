@@ -404,11 +404,13 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     // (Under a bob, which lies close, the ear is covered by a hood that rises well above it, so the
     // hair rides out over the ear in one long slope from the temple: blended over the bare pinna the
     // hair stepped out over its top and showed the ear as a lump in profile.)
+    // (Under long hair and waves too, a little fuller: without it the hair lying on the cheek in front
+    // of the ear and the hair standing out over it met in a ridge and dark groove over the temple.)
     const hoods = head.ear
       ? ([1, -1] as const).map((s) => ellipsoid([s * (head.ear!.c[0] - head.ear!.r[0] * 0.3), head.ear!.c[1] + head.ear!.r[1] * 0.7, head.ear!.c[2] - 0.002], [head.ear!.r[0], head.ear!.r[1] * 1.8, head.ear!.r[2] * 1.4]))
       : ears;
     const earAt = (x: number, y: number, z: number): number =>
-      style === "bob" ? Math.min(ears[0].dist(x, y, z), ears[1].dist(x, y, z), hoods[0].dist(x, y, z), hoods[1].dist(x, y, z)) : Math.min(ears[0].dist(x, y, z), ears[1].dist(x, y, z));
+      Math.min(ears[0].dist(x, y, z), ears[1].dist(x, y, z), hoods[0].dist(x, y, z) + (style === "bob" ? 0 : -0.002), hoods[1].dist(x, y, z) + (style === "bob" ? 0 : -0.002));
     const lies: Obstacle = (x, y, z) => Math.min(soften(onHead(x, y, z), earAt(x, y, z) - earRoom, 0.024), ring(x, y, z));
     for (const r of hangingLocks({ style, feminine: fem, head, scalp: lies, body, partAt, centre, rnd })) {
       locks.push({ points: r.points, normals: r.normals, width: r.width, flat: 0.2, split: 1, spread: 0, layer: r.layer, seed: rnd(), taper: r.taper, root: 1, soft: r.soft, under: r.under, fade: 0, ribbon: r.ribbon });
@@ -558,13 +560,16 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     // scalp shows between them, and a shorter set crowding the front.
     const front = [...roots(44, (p) => p[2] > 0.0), ...hairline(30, 0.15, 1.4, 0.0, 0.04)];
     // Right along the hairline, a row of small, tight curls, so the edge is soft and broken.
-    const edge = hairline(40, 0.0, 1.6, 0.0, 0.015);
+    const edge = hairline(30, 0.0, 1.6, 0.0, 0.028);
     // (Fewer, fuller coils over the mass under them, never a crowd of thin noodles.)
     // (More of them, each a finer wire on a slightly narrower turn: open springy spirals, not blobs.)
     // (Small coils over the temple and the sideburn too, lying back along the head, so no smooth
     // patch of the layer under them or bare painted hair shows there between the coils and the line.)
     const temples = roots(36, (p) => Math.abs(p[0]) > 0.045 && p[2] > -0.035 && p[2] < 0.035 && p[1] < 0.158 && line(p[0], p[1], p[2]) > 0.002);
-    const set = [...roots(390), ...front, ...temples, ...edge];
+    // (Many, so the ringlets crowd into one volume with no smooth dome showing between them.)
+    // (Fatter and shorter coils, packed close and overlapping, so the whole reads as one rounded
+    // cloud of ringlets, never separate corkscrews over a bare dome.)
+    const set = [...roots(650), ...front, ...temples, ...edge];
     set.forEach((r, i) => {
       const small = i >= set.length - edge.length - temples.length;
       const extra = !small && i >= set.length - edge.length - temples.length - front.length;
@@ -574,13 +579,15 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       const low = smooth(0.12, 0.075, r.p[1]);
       // At the temples, beside the face, they are cut shorter too, so none spring out there as a loose loop.
       const temple = smooth(0.045, 0.065, Math.abs(r.p[0])) * smooth(-0.03, 0.01, r.p[2]) * smooth(0.17, 0.14, r.p[1]);
-      const length = (small ? 0.009 + rnd() * 0.006 : (extra ? 0.022 + rnd() * 0.006 : 0.028 + rnd() * 0.006) * (1 - 0.45 * Math.max(burn, low * 0.8))) * (1 - 0.45 * temple);
+      const length = (small ? 0.009 + rnd() * 0.006 : (extra ? 0.02 + rnd() * 0.006 : 0.024 + rnd() * 0.006) * (1 - 0.45 * Math.max(burn, low * 0.8))) * (1 - 0.45 * temple);
       const sag = smooth(0.18, 0.06, r.p[1]);
       // (Only a little: a curl thrown far off the line of the head stood out past the round of the mass as a loose noodle.)
       const jitter: Vec = [(rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.16, (rnd() - 0.5) * 0.2];
       // (The small curls at the edge spring out and back from the skin, never down over it.)
       // (At the temples the small curls lie back along the head rather than springing out sideways.)
-      const out = small ? norm(add(add(scale(r.n, 0.4), [0, 0.5, -0.7]), jitter, 0.25)) : norm(add(add(r.n, [0, -1, 0], 0.3 + sag * 0.7), jitter));
+      // (Out from the head more than down it, even low behind: laid down along the back of the head the
+      // coils sank under the dark mass and the back showed a bare dome with a few coils on it.)
+      const out = small ? norm(add(add(scale(r.n, 0.4), [0, 0.5, -0.7]), jitter, 0.25)) : norm(add(add(r.n, [0, -1, 0], 0.15 + sag * 0.35), jitter));
       const points: Vec[] = [];
       const normals: Vec[] = [];
       const n = 30;
@@ -616,10 +623,10 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       for (const p of points) {
         const ex = p[0] / (fit.rx + 0.03), ey = (p[1] - fit.cy) / (fit.ry + 0.026), ez = (p[2] - fit.cz) / (fit.rz + 0.028);
         const e = Math.hypot(ex, ey, ez);
-        // (Held well inside: a coil reaching out to the rim of the volume still stood out of the outline at the temples.)
-        // (And the rim itself is soft but close: nothing reaches more than a coil's width past it.)
-        if (e > 0.88) {
-          const want = 0.88 + 0.03 * Math.tanh((e - 0.88) / 0.03);
+        // (The rim is soft but close: nothing reaches more than a coil's width past it.)
+        // (At the rim itself, not inside it: held further in, the coils behind were drawn under the mass.)
+        if (e > 1) {
+          const want = 1 + 0.03 * Math.tanh((e - 1) / 0.03);
           const k = want / e;
           p[0] *= k;
           p[1] = fit.cy + (p[1] - fit.cy) * k;
@@ -627,7 +634,9 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
         }
       }
       // (Tight springy coils: a narrow turn of a fine wire, close-pitched, so each reads as a spiral, not a blob.)
-      const pitch = 0.0072 + rnd() * 0.0012;
+      // (Rounded ringlets: a thicker wire on a close pitch, so the turns of each coil nearly touch and it
+      // reads as one springy corkscrew, never an open loop of flat ribbon.)
+      const pitch = 0.0054 + rnd() * 0.0008;
       if (small) {
         // (Smallest right at the line, so the edge of the curls is a soft fringe of tiny coils, never a hard cut.)
         const at = smooth(0.0, 0.012, line(r.p[0], r.p[1], r.p[2]));
@@ -636,7 +645,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       }
       // (Smaller toward the front hairline, so the coils grade down into the small ones along it and the front is a soft edge, not a hard band.)
       const nearLine = 0.62 + 0.38 * smooth(0.004, 0.022, line(r.p[0], r.p[1], r.p[2]));
-      push({ points, normals }, { width: 0.004, flat: 1, split: 1, spread: 0, layer: extra ? 0.8 + rnd() * 0.2 : rnd(), taper: 0.72, root: 0.8, coil: { radius: (0.0044 + rnd() * 0.0007) * nearLine, turns: length / (pitch * (0.8 + 0.2 * nearLine)), wire: 0.0021 + rnd() * 0.0004 } });
+      push({ points, normals }, { width: 0.004, flat: 1, split: 1, spread: 0, layer: extra ? 0.8 + rnd() * 0.2 : rnd(), taper: 0.72, root: 0.8, coil: { radius: (0.005 + rnd() * 0.0006) * nearLine, turns: length / (pitch * (0.8 + 0.2 * nearLine)), wire: 0.0036 + rnd() * 0.0004 } });
     });
   } else {
     // Short hair: crop and side part. One coherent brushed mass: the body of the cut
@@ -713,7 +722,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       // (Over the temples and above the ears too: there the cut lies flat, a smooth close outline.)
       if (r.p[1] < (r.p[2] > -0.03 ? 0.158 : 0.122 + 0.016 * rnd())) continue;
       // (Nor right on a side part: it stays a clean line.)
-      if (sidePart && Math.abs(r.p[0] - part) < 0.007 && r.p[2] > -0.05) continue;
+      if (sidePart && Math.abs(r.p[0] - part) < 0.0035 && r.p[2] > -0.05) continue;
       // (Deeper in, a layer lies over the one before: the tufts nearest the crown sit outermost.)
       const layer = clamp(0.35 + 0.35 * rnd() + 0.3 * top);
       const length = (0.03 + top * (sidePart ? 0.07 : 0.062) * (0.75 + 0.5 * rnd())) * (1 - 0.45 * low) * (0.9 + 0.2 * rnd());
@@ -736,9 +745,11 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
     }
     // On a side part, a row either side of the part, rooted right at it, so it shows as a fine line.
     if (sidePart) {
-      for (const r of partRow(14, 0.0032)) {
-        const grown = grow(r.p, r.n, tuft(1, 0.012, 0), 0.045 + rnd() * 0.015, 1);
-        push(grown, { width: 0.0085 + rnd() * 0.002, flat: 0.3, split: 1, spread: 0, layer: 1, taper: 0.3, root: 0.7, fade: 0.04, soft: 0.8, relief: 0.08, point: 1.25 });
+      // (Rooted just off the part, so only a hair-fine shadowed line shows down it, the heavy side lifting
+      // off it: rooted further off, with no tufts near it, the scalp showed as a wide pale stripe.)
+      for (const r of partRow(18, 0.0016)) {
+        const grown = grow(r.p, r.n, tuft(1, r.p[0] > part ? 0.016 : 0.01, 0), 0.045 + rnd() * 0.015, 1);
+        push(grown, { width: 0.0062 + rnd() * 0.0015, flat: 0.3, split: 1, spread: 0, layer: 1, taper: 0.3, root: 0.7, fade: 0.04, soft: 0.8, relief: 0.08, point: 1.25 });
       }
     }
     // Along the front of the hairline a row of short, narrow tufts rooted just inside the painted
@@ -753,14 +764,16 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       const way: Vec = sidePart ? (small ? [-0.55, 0.0, -0.8] : [0.8, 0.35 - 0.3 * corner, -0.6]) : [0.3 + 0.4 * Math.sign(r.p[0]) * corner, 0.4 - 0.3 * corner, -0.8];
       const up: Grower = {
         comb: (p) => mix(way, flow(p), smooth(0.0, 0.04, Math.abs(p[1] - r.p[1]) + Math.abs(p[2] - r.p[2]))),
-        lift: (travel, _l, p) => Math.max(0, bulk(line(p[0], p[1], p[2]), p[1])) + 0.0008 + 0.0012 * smooth(0, 0.01, travel) + Math.min(travel, 0.025) * (small ? 0.02 : 0.04 * (1 - corner)),
+        lift: (travel, _l, p) => Math.max(0, bulk(line(p[0], p[1], p[2]), p[1])) + 0.0008 + 0.0012 * smooth(0, 0.01, travel) + Math.min(travel, 0.025) * (small ? 0.015 : 0.022 * (1 - corner)),
         fall: () => 0,
         window: () => 0,
         hug: 1,
         cling: true,
       };
       const lay = 0.8 + rnd() * 0.2;
-      push(grow(r.p, r.n, up, (0.026 + rnd() * 0.018) * (1 - 0.4 * corner), lay), { width: 0.0064 + rnd() * 0.002, flat: 0.3, split: 1, spread: 0, layer: lay, taper: 0.22 + rnd() * 0.12, root: 0.35, fade: 0.22, soft: 0.8, relief: 0.1, point: 1.25 });
+      // (Broad, flat and blunt-ended, fading in over a long root out of the painted line, so the front
+      // is a soft line of short hair, never a fringe of separate spikes.)
+      push(grow(r.p, r.n, up, (0.026 + rnd() * 0.018) * (1 - 0.4 * corner), lay), { width: 0.0085 + rnd() * 0.002, flat: 0.22, split: 1, spread: 0, layer: lay, taper: 0.5 + rnd() * 0.12, root: 0.6, fade: 0.45, soft: 1, relief: 0.04, point: 0.8 });
     }
   }
   return { locks, mass, clear: drapes ? body : undefined, skin: drapes ? bare : undefined };
@@ -811,7 +824,7 @@ export function meshLocks(set: LockSet): LockMesh {
   const idx: number[] = [];
   const rnd = random(91);
 
-  const tube = (centre: Vec[], frameN: Vec[], widths: number[], thick: number[], across0: number, seed: number, layer: number, RING = 6, fade = 0, tipSoft = 1) => {
+  const tube = (centre: Vec[], frameN: Vec[], widths: number[], thick: number[], across0: number, seed: number, layer: number, RING = 6, fade = 0, tipSoft = 1, lean = 1.6) => {
     const n = centre.length;
     const base = pos.length / 3;
     for (let i = 0; i < n; i++) {
@@ -830,7 +843,7 @@ export function meshLocks(set: LockSet): LockMesh {
         // edges do not read as rims and neighbouring locks shade as one mass with one sheen.
         // The side toward the head faces out too: where locks pass through one another, whichever
         // shows is shaded alike, so there is no speckle where they cross.
-        const soft = s >= 0 ? norm(add(nl, up, 1.6)) : norm(add(scale(nl, 0.3), up, 1));
+        const soft = s >= 0 ? norm(add(nl, up, lean)) : norm(add(scale(nl, 0.3), up, lean / 1.6));
         pos.push(p[0], p[1], p[2]);
         nor.push(soft[0], soft[1], soft[2]);
         tan.push(t[0], t[1], t[2], 1);
@@ -1065,7 +1078,9 @@ export function meshLocks(set: LockSet): LockMesh {
         // (Closing to a rounded point over the last few turns, so no open, hollow end of the tube shows.)
         widths.push(lock.coil.wire * (1 - smooth(lock.taper, 1, v) * 0.45) * (0.25 + 0.75 * smooth(1, 0.95, v)) * (0.4 + 0.6 * smooth(0, 0.04, v)));
       }
-      tube(out, ns, widths, widths, 0, lock.seed, lock.layer, 6, -1);
+      // (Lit as the round wire it is, not leaned to the turn of the coil: leaned, every coil shaded as a
+      // flat ribbon and the curls read as pasta.)
+      tube(out, ns, widths, widths, 0, lock.seed, lock.layer, 8, -1, 1, 0.35);
       continue;
     }
     const total = lock.points.length;
