@@ -106,6 +106,16 @@ describe('placement validation', () => {
     assert.equal(outside.ok, false);
     if (!outside.ok) assert.equal(outside.issues[0]?.code, 'furniture-outside');
 
+    const yardBench = tryAddFurniture(model, {
+      id: 'garden-bench',
+      kind: 'prop',
+      catalog: 'garden-bench',
+      position: { x: 0, z: -6 },
+      rotation: 0,
+      footprint: { width: 1.4, depth: 0.62 },
+    });
+    assert.equal(yardBench.ok, true);
+
     const stacked = tryAddFurniture(model, {
       id: 'second-bed',
       kind: 'bed',

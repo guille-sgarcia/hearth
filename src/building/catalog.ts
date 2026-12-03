@@ -61,6 +61,7 @@ export const CITY_SHELF: readonly ShelfEntry[] = [
   { id: 'city-cupboard', label: 'Cupboard', group: 'city', tool: 'cupboard', price: MARKS.cupboard, kind: 'cupboard', catalog: 'cupboard', footprint: { width: 0.7, depth: 0.55 } },
   { id: 'city-counter', label: 'Counter', group: 'city', tool: 'counter', price: MARKS.counter, kind: 'counter', catalog: 'counter', footprint: { width: 1.4, depth: 0.62 } },
   { id: 'city-bench', label: 'Bench', group: 'city', tool: 'bench', price: MARKS.bench, kind: 'bench', catalog: 'bench', footprint: { width: 1.25, depth: 0.48 } },
+  { id: 'garden-bench', label: 'Garden bench', group: 'city', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'garden-bench', footprint: { width: 1.4, depth: 0.62 } },
 ];
 
 /** Every glTF stem under public/models/props. New files show up without a code change. */
