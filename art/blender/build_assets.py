@@ -2660,19 +2660,21 @@ def house_walls(spec: dict) -> list[dict]:
     walls += along_x(spec["id"], spec["maxZ"], spec["minX"], spec["maxX"], door if side == "n" else None, "n", True, "plaster", True)
     walls += along_z(spec["id"], spec["minX"], spec["minZ"], spec["maxZ"], None, "w", True, "plaster", True)
     walls += along_z(spec["id"], spec["maxX"], spec["minZ"], spec["maxZ"], None, "e", True, "plaster", True)
-    hedge_z = spec["minZ"] - 0.7 if side == "s" else spec["maxZ"] + 0.7
-    walls += along_x(
-        spec["id"],
-        hedge_z,
-        spec["minX"],
-        spec["maxX"],
-        (spec["doorX"] - 1.25, spec["doorX"] + 1.25),
-        side,
-        True,
-        "hedge",
-        False,
-        0.82,
-    )
+    # Birch and Cedar get an open lawn instead of Ash's picket fence.
+    if spec["id"] not in SIMPLE_YARDS:
+        hedge_z = spec["minZ"] - 0.7 if side == "s" else spec["maxZ"] + 0.7
+        walls += along_x(
+            spec["id"],
+            hedge_z,
+            spec["minX"],
+            spec["maxX"],
+            (spec["doorX"] - 1.25, spec["doorX"] + 1.25),
+            side,
+            True,
+            "hedge",
+            False,
+            0.82,
+        )
     if spec["id"] == "ash-house":
         walls += along_x(spec["id"], 8.15, spec["minX"], spec["maxX"], (9.0, 11.0), "n", False, "plaster", False)
         walls += along_z(spec["id"], 9.05, spec["minZ"], 8.15, (4.85, 6.85), "e", False, "plaster", False)
@@ -3211,12 +3213,13 @@ def house_trim(spec: dict, parent, trim, roof_mat):
         sign = -1.0 if side == "s" else 1.0
         step_z = edge + sign * 0.35
         box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.58, 0.16, 0, stone, parent, "trim", hearth_structure=spec["id"])
-    bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
-    soil = material("Soil", "#6b4a32", 0.9)
-    bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
-    for sign, dx in (("l", -2.2), ("r", 2.2)):
-        box_obj(f"{spec['id']}_bed_{sign}", spec["doorX"] + dx, bed_z, 1.1, 0.45, 0.16, 0.02, soil, parent, "trim", hearth_structure=spec["id"])
-        box_obj(f"{spec['id']}_bloom_{sign}", spec["doorX"] + dx, bed_z, 0.9, 0.28, 0.22, 0.16, bloom, parent, "trim", hearth_structure=spec["id"])
+    if spec["id"] not in SIMPLE_YARDS:
+        bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
+        soil = material("Soil", "#6b4a32", 0.9)
+        bloom = material(f"Bloom_{spec['id']}", spec["roof"], 0.55)
+        for sign, dx in (("l", -2.2), ("r", 2.2)):
+            box_obj(f"{spec['id']}_bed_{sign}", spec["doorX"] + dx, bed_z, 1.1, 0.45, 0.16, 0.02, soil, parent, "trim", hearth_structure=spec["id"])
+            box_obj(f"{spec['id']}_bloom_{sign}", spec["doorX"] + dx, bed_z, 0.9, 0.28, 0.22, 0.16, bloom, parent, "trim", hearth_structure=spec["id"])
     rug_z = spec["minZ"] + 0.9 if side == "s" else spec["maxZ"] - 0.9
     lay_rug(
         f"{spec['id']}_rug",
@@ -3737,6 +3740,9 @@ def build_lamp(parent, x: float, z: float, index: int):
     return root
 
 
+# Open yards: grass to the foundation, one walk, one shrub. Not Ash's fence and beds.
+SIMPLE_YARDS = frozenset({"birch-house", "cedar-house"})
+
 YARD_LEAF = ("#3c6b38", "#4e7c40", "#2d6244", "#6a8f3e")
 YARD_BLOOM = ("#d45368", "#e2b03a", "#f4f1e8", "#7c4ea8", "#e07a32")
 
@@ -3835,6 +3841,60 @@ def ash_yard(parent) -> None:
             )
         z += 0.34
         index += 1
+
+
+def simple_yard(spec, parent) -> None:
+    """Lawn that meets the foundation, a path to the walk, and one shrub."""
+    sign = -1.0 if spec.get("doorSide", "s") == "s" else 1.0
+    front = spec["minZ"] if sign < 0 else spec["maxZ"]
+    # The yard runs out to the back edge of the raised sidewalk slab.
+    walk = _walk_back(NORTH_LIP, 1) if sign < 0 else _walk_back(SOUTH_LIP, -1)
+    face = front - 0.02 if sign < 0 else front + 0.02
+    z0, z1 = (walk, face) if walk < face else (face, walk)
+    cx = (spec["minX"] + spec["maxX"]) * 0.5
+    width = spec["maxX"] - spec["minX"] + 0.9
+    lawn = material(f"YardLawn_{spec['id']}", "#7ea85a" if spec["id"] == "birch-house" else "#6e9a52", 0.96)
+    box_obj(
+        f"{spec['id']}_lawn",
+        cx,
+        (z0 + z1) * 0.5,
+        width,
+        z1 - z0,
+        0.04,
+        0.0,
+        lawn,
+        parent,
+        "ground",
+        hearth_structure=spec["id"],
+    )
+    stone = material(f"YardPath_{spec['id']}", "#cbbfae" if spec["id"] == "birch-house" else "#b7ad9e", 0.9)
+    path_z0, path_z1 = (walk, front - 0.15 * sign) if sign < 0 else (front - 0.15 * sign, walk)
+    if path_z0 > path_z1:
+        path_z0, path_z1 = path_z1, path_z0
+    box_obj(
+        f"{spec['id']}_path",
+        spec["doorX"],
+        (path_z0 + path_z1) * 0.5,
+        1.05,
+        max(0.4, path_z1 - path_z0),
+        0.05,
+        0.012,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+    shrub_x = spec["doorX"] + (2.35 if spec["id"] == "birch-house" else 2.05)
+    yard_shrub(
+        f"{spec['id']}_shrub_0",
+        parent,
+        shrub_x,
+        front + sign * (0.55 if spec["id"] == "birch-house" else 0.85),
+        0.72 if spec["id"] == "birch-house" else 0.58,
+        0 if spec["id"] == "birch-house" else 2,
+        1 if spec["id"] == "birch-house" else None,
+        spec["id"],
+    )
 
 
 def plant_yard(spec, parent) -> None:
@@ -4323,7 +4383,10 @@ def build_city() -> None:
                     "roof",
                     hearth_structure=spec["id"],
                 )
-            plant_yard(spec, parent)
+            if spec["id"] in SIMPLE_YARDS:
+                simple_yard(spec, parent)
+            else:
+                plant_yard(spec, parent)
             if spec["id"] == "ash-house":
                 ash_yard(parent)
             empty(
