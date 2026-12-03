@@ -731,12 +731,13 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
  * Planters along Ash House's south face, on the grass between the wall and the sidewalk.
  * The strip also holds the yard bench (x 5.35), the planter pot (x 6.55) and the grill
  * (x 13.35), so the beds take the two spots of the old soil boxes beside the path and
- * the open lawn east of the grill. Each bed is 1.7 m long.
+ * the open lawn east of the grill. Each bed is 1.7 m by 0.48 m, so at z 2.6 it clears the
+ * fence (z 2.33) and the foundation pad face (z 2.85).
  */
 export const ASH_FLOWER_BEDS = [
-  { x: 7.8, z: 2.66 },
-  { x: 12.15, z: 2.66 },
-  { x: 14.75, z: 2.66 },
+  { x: 7.8, z: 2.6 },
+  { x: 12.15, z: 2.6 },
+  { x: 14.75, z: 2.6 },
 ] as const;
 
 /** The flat soil boxes the city export plants beside the path. The timber beds replace them. */
