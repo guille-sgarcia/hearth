@@ -162,4 +162,57 @@ describe("continuous neighborhood", () => {
       expect(pointBlocked(hedge.x, hedge.z)).toBe(true);
     }
   });
+
+  it("keeps a walker out of Ash House beds, sofas, tables, chairs, and counters", () => {
+    const inside = [
+      [13.55, 4.55, "bed"],
+      [7.1, 11.35, "sofa"],
+      [14.55, 7.15, "desk"],
+      [10.35, 10.25, "table"],
+      [10.35, 11.05, "chair"],
+      [6.83, 7.725, "counter"],
+    ] as const;
+    for (const [x, z, name] of inside) {
+      expect(pointBlocked(x, z), name).toBe(true);
+      expect(bodyBlocked(x, z, 0.2), name).toBe(true);
+    }
+    expect(pointBlocked(13.55, 6.35)).toBe(false);
+    expect(pointBlocked(7.1, 10.05)).toBe(false);
+    expect(pointBlocked(13.15, 7.15)).toBe(false);
+
+    const world = createWorld(1);
+    const walker = world.agents.find((agent) => agent.role === "player")!;
+    walker.action = null;
+    walker.story = 0;
+
+    // Beside the stereo's reach, in front of the sofa.
+    walker.x = 6.6;
+    walker.z = 9.5;
+    moveAgent(world, walker, 0, 1, 4);
+    expect(walker.z).toBeGreaterThan(9.5);
+    expect(walker.z).toBeLessThan(10.91);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
+
+    walker.x = 10.35;
+    walker.z = 9.2;
+    moveAgent(world, walker, 0, 1, 4);
+    expect(walker.z).toBeGreaterThan(9.2);
+    expect(walker.z).toBeLessThan(9.9);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
+
+    // The television stands behind the chair, so walk into its side.
+    walker.x = 11.5;
+    walker.z = 11.05;
+    moveAgent(world, walker, -1, 0, 4);
+    expect(walker.x).toBeLessThan(11.5);
+    expect(walker.x).toBeGreaterThan(10.58);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
+
+    walker.x = 6.83;
+    walker.z = 6.6;
+    moveAgent(world, walker, 0, 1, 4);
+    expect(walker.z).toBeGreaterThan(6.6);
+    expect(walker.z).toBeLessThan(7.43);
+    expect(pointBlocked(walker.x, walker.z)).toBe(false);
+  });
 });

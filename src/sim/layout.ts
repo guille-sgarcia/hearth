@@ -476,7 +476,7 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     yaw: 0,
     useX: 13.55,
     useZ: 6.35,
-    block: { sx: 1.15, sz: 1.85 },
+    block: { sx: 1.16, sz: 1.72 },
     servings: null,
   },
   {
@@ -502,7 +502,7 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     yaw: Math.PI,
     useX: 13.15,
     useZ: 7.15,
-    block: { sx: 1.05, sz: 0.58 },
+    block: { sx: 0.56, sz: 1.08 },
     servings: null,
   },
   {
@@ -515,7 +515,7 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     yaw: Math.PI,
     useX: 7.1,
     useZ: 10.05,
-    block: { sx: 1.7, sz: 0.72 },
+    block: { sx: 1.7, sz: 0.88 },
     servings: null,
   },
   {
@@ -683,8 +683,10 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     x: 13.95,
     z: 7.15,
     yaw: Math.PI / 2,
-    useX: 13.95,
-    useZ: 6.45,
+    // Behind the chair: the clip turns the sitter along the approach, so it faces the desk,
+    // and a body standing beside the chair would overlap the desk.
+    useX: 13.3,
+    useZ: 7.15,
     block: { sx: 0.42, sz: 0.46 },
     servings: null,
   },
@@ -886,6 +888,41 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
 ] satisfies PropTemplate[]).map(seatProp);
 
 /**
+ * Ash House meshes that are not usable props, sized from the city-mesh
+ * footprints: the kitchen counter. The dining table and the chair pulled up
+ * to it are usable props now (ash-table, ash-seat) and block through their
+ * own footprints.
+ */
+export const ASH_SOLIDS: { x: number; z: number; sx: number; sz: number }[] = [
+  { x: 6.83, z: 7.725, sx: 1.3, sz: 0.59 },
+];
+
+type Footprint = { x: number; z: number; sx: number; sz: number };
+
+const SOLID_FOOTPRINTS: Footprint[] = [
+  ...PROP_TEMPLATES.flatMap((prop) => (prop.block ? [{ x: prop.x, z: prop.z, sx: prop.block.sx, sz: prop.block.sz }] : [])),
+  ...ASH_SOLIDS,
+];
+
+function circleHitsFootprint(x: number, z: number, radius: number, box: Footprint): boolean {
+  const nearestX = Math.max(box.x - box.sx / 2, Math.min(x, box.x + box.sx / 2));
+  const nearestZ = Math.max(box.z - box.sz / 2, Math.min(z, box.z + box.sz / 2));
+  const dx = x - nearestX;
+  const dz = z - nearestZ;
+  return dx * dx + dz * dz <= radius * radius;
+}
+
+/** True when a body overlaps a furnishing footprint. Radius 0 is the box itself. */
+export function footprintBlocks(x: number, z: number, radius = 0): boolean {
+  for (const box of SOLID_FOOTPRINTS) {
+    if (radius <= 0) {
+      if (Math.abs(x - box.x) <= box.sx / 2 && Math.abs(z - box.z) <= box.sz / 2) return true;
+    } else if (circleHitsFootprint(x, z, radius, box)) return true;
+  }
+  return false;
+}
+
+/**
  * The street, matching art/blender/build_assets.py: asphalt from lip to lip
  * (NORTH_LIP, SOUTH_LIP), then a gutter, the curb and the walk slab out to the
  * lawn (WALK_REACH 2.18 m north, SOUTH_WALK_REACH 1.05 m south). The verge is
@@ -1033,10 +1070,8 @@ export function circleBlocked(x: number, z: number, radius: number, structureId:
     if (structureId && w.structureId === structureId) continue;
     if (circleHits(x, z, radius, w.x, w.z, w.sx, w.sz)) return true;
   }
-  for (const p of PROP_TEMPLATES) {
-    if (!p.block) continue;
-    if (circleHits(x, z, radius, p.x, p.z, p.block.sx, p.block.sz)) return true;
-  }
+  // Prop blocks and the Ash House solids that are not usable props.
+  if (footprintBlocks(x, z, radius)) return true;
   for (const tree of TREES) {
     if (Math.hypot(x - tree.x, z - tree.z) < 0.32 + radius) return true;
   }
@@ -1053,10 +1088,7 @@ export function pointBlockedExcept(x: number, z: number, structureId: string | n
     if (structureId && w.structureId === structureId) continue;
     if (Math.abs(x - w.x) <= w.sx / 2 && Math.abs(z - w.z) <= w.sz / 2) return true;
   }
-  for (const p of PROP_TEMPLATES) {
-    if (!p.block) continue;
-    if (Math.abs(x - p.x) <= p.block.sx / 2 && Math.abs(z - p.z) <= p.block.sz / 2) return true;
-  }
+  if (footprintBlocks(x, z)) return true;
   for (const tree of TREES) {
     if (Math.hypot(x - tree.x, z - tree.z) < 0.32) return true;
   }
