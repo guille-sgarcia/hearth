@@ -513,11 +513,11 @@ def export_glb(path: str) -> None:
         "export_yup": True,
         "export_materials": "EXPORT",
         "export_image_format": "AUTO",
+        "export_vertex_color": "ACTIVE",
         "use_selection": False,
     }
-    if "export_vertex_color" in bpy.ops.export_scene.gltf.get_rna_type().properties.keys():
-        props["export_vertex_color"] = "ACTIVE"
-    bpy.ops.export_scene.gltf(**props)
+    known = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+    bpy.ops.export_scene.gltf(**{key: value for key, value in props.items() if key in known})
 
 
 def enable_gltf() -> None:
@@ -2578,19 +2578,21 @@ TREES = [
     (34.2, 9.2, 1.25),
     (29.5, 18.4, 1.05),
     (37.2, 16.2, 0.9),
-    (6.4, -10.15, 1.05),
-    (14.2, -10.2, 0.9),
-    (-16.4, -10.2, 1.1),
-    (-8.2, -10.15, 0.95),
-    (-32.2, -10.2, 1.05),
-    (22.4, -10.15, 1.0),
-    (30.6, -10.2, 1.15),
-    (-40.0, 1.2, 1.2),
-    (44.0, 0.4, 1.1),
-    (56.0, -10.15, 1.05),
-    (72.0, -10.15, 0.95),
-    (88.0, -10.2, 1.1),
-    (104.0, -10.15, 1.0),
+    # Grass between the asphalt (z >= -3.05) and the north sidewalk (z <= -0.55),
+    # a couple of metres clear of the LAMPS posts on the same verge.
+    (8.6, -1.85, 1.05),
+    (14.2, -2.15, 0.9),
+    (-16.4, -1.7, 1.1),
+    (-10.6, -2.05, 0.95),
+    (-32.2, -1.75, 1.05),
+    (22.4, -1.95, 1.0),
+    (30.6, -2.25, 1.15),
+    (-40.0, -1.8, 1.2),
+    (44.0, -1.65, 1.1),
+    (56.0, -2.0, 1.05),
+    (72.0, -1.7, 0.95),
+    (88.0, -2.2, 1.1),
+    (106.4, -1.9, 1.0),
     (84.2, 9.35, 0.85),
     (89.2, 9.45, 0.95),
 ]
@@ -3517,7 +3519,75 @@ def build_ground():
 
 
 
+def build_street_tree(parent, x: float, z: float, scale: float, index: int):
+    """A trunk in the verge, limbs, and a leafy crown. Not a cone standing on the asphalt."""
+    kind = index % 3
+    bark = material("StreetBark", "#5c4030", 0.9)
+    greens = ("#3a6a38", "#2f6240", "#4a7a36")
+    leaf = material(f"StreetFoliage_{kind}", greens[kind], 0.72)
+    root = empty(f"tree_{index}", parent, (x, -z, 0), "tree")
+    lean = 0.08 * scale if kind == 1 else (-0.06 * scale if kind == 2 else 0.0)
+
+    def trunk(bm, scale=scale, lean=lean):
+        put_capsule(bm, 0.14 * scale, (0.0, 0.0, -0.06), (lean, 0.0, 1.55 * scale), 8, 0.07 * scale)
+        for ang in (0.6, 2.5, 4.4):
+            ox = math.cos(ang) * 0.28 * scale
+            oy = math.sin(ang) * 0.28 * scale
+            put_capsule(bm, 0.07 * scale, (ox * 0.2, oy * 0.2, -0.04), (ox, oy, 0.22 * scale), 6, 0.03 * scale)
+        limbs = (
+            ((lean, 0.0, 1.15 * scale), (0.62 * scale, 0.16 * scale, 1.9 * scale)),
+            ((lean, 0.0, 1.22 * scale), (-0.55 * scale, -0.2 * scale, 1.82 * scale)),
+            ((lean, 0.0, 1.38 * scale), (0.14 * scale, 0.48 * scale, 2.12 * scale)),
+            ((lean, 0.0, 1.32 * scale), (-0.12 * scale, -0.42 * scale, 2.02 * scale)),
+        )
+        for start, end in limbs:
+            put_capsule(bm, 0.045 * scale, start, end, 6, 0.02 * scale)
+
+    mesh = new_mesh(f"tree_{index}_trunk", trunk)
+    assign(mesh, bark)
+    mark(mesh, "tree")
+    mesh.parent = root
+    link(mesh)
+
+    def canopy(bm, scale=scale, lean=lean, kind=kind):
+        clumps = (
+            (lean, 0.0, 2.05, 0.62, 0.48, 0.55),
+            (0.48, 0.12, 1.82, 0.42, 0.34, 0.36),
+            (-0.46, -0.14, 1.78, 0.4, 0.32, 0.34),
+            (0.1, 0.4, 1.95, 0.36, 0.3, 0.32),
+            (-0.08, -0.38, 1.88, 0.34, 0.28, 0.3),
+            (lean * 0.5, 0.05, 2.35, 0.28, 0.24, 0.26),
+        )
+        spin = 0.35 * kind
+        for ox, oy, oz, rx, ry, rz in clumps:
+            put_ellipsoid(
+                bm,
+                rx * scale,
+                ry * scale,
+                rz * scale,
+                ((ox + lean) * scale, oy * scale, oz * scale),
+                10,
+                8,
+            )
+        if spin:
+            bmesh.ops.rotate(
+                bm,
+                verts=list(bm.verts),
+                cent=mathutils.Vector((0.0, 0.0, 0.0)),
+                matrix=mathutils.Matrix.Rotation(spin, 3, "Z"),
+            )
+
+    leaves = new_mesh(f"tree_{index}_crown", canopy)
+    assign(leaves, leaf)
+    mark(leaves, "tree")
+    leaves.parent = root
+    link(leaves)
+    return root
+
+
 def build_tree(parent, x: float, z: float, scale: float, index: int):
+    if z < 2:
+        return build_street_tree(parent, x, z, scale, index)
     kind = index % 4
     bark = material("Bark", "#5a3e2c", 0.88)
     greens = ("#3d6b32", "#2f6844", "#4e8238", "#356848")
