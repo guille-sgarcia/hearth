@@ -206,6 +206,39 @@ async function placeAshFront(city: THREE.Object3D): Promise<void> {
   if (oldStep) oldStep.visible = false;
 }
 
+/**
+ * Two boxes on the sills of Ash House's right front windows.
+ * The mesh origin is the bottom center of the trough.
+ */
+async function addFrontWindowBoxes(city: THREE.Object3D): Promise<void> {
+  try {
+    const response = await fetch("/src/building/assets/window-box.glb");
+    if (!response.ok) return;
+    const gltf = await loader.parseAsync(await response.arrayBuffer(), "");
+    const sills = [
+      { id: "front-a", x: 12.4675 },
+      { id: "front-b", x: 14.5825 },
+    ];
+    for (const sill of sills) {
+      const box = gltf.scene.clone(true);
+      box.name = `WindowBox.${sill.id}`;
+      // The deeper sill board tops out at 0.955 and runs from z 2.74 to 2.90,
+      // with the siding face at about 2.89. The trough is 0.21 deep, so this
+      // center rests it on the board with its back against the siding.
+      box.position.set(sill.x, 0.955, 2.785);
+      box.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      });
+      city.add(box);
+    }
+  } catch {
+    // The street still loads if the planter mesh is missing.
+  }
+}
+
 const _seat = new THREE.Vector3();
 const LOOSE_FEET = /^(Seat|Table|Stand|Desk|Bed|Pantry|Larder|Sofa|Bench|Cupboard|Counter)\.kit/;
 
@@ -499,6 +532,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   await placeAshYardPlants(scene);
   await placeAshFront(city);
   layRoad(scene);
+  await addFrontWindowBoxes(city);
   const floorPads = collectFloorPads(city);
   placeSeatedProps(city);
   restFeet(city, floorPads);
