@@ -58,23 +58,44 @@ def tapered_leg(mesh, x, z, top):
 
 
 def table():
+    """One table: slats sit on the apron, the apron wraps the leg tops, feet at y=0."""
     mesh = Mesh()
-    for x in (-0.48, 0.48):
-        for z in (-0.28, 0.28):
-            tapered_leg(mesh, x, z, 0.7)
-    mesh.add(0, 0.68, 0.28, 0.96, 0.06, 0.035)
-    mesh.add(0, 0.68, -0.28, 0.96, 0.06, 0.035)
-    mesh.add(0.48, 0.68, 0, 0.035, 0.06, 0.52)
-    mesh.add(-0.48, 0.68, 0, 0.035, 0.06, 0.52)
-    span = 0.68
-    slat = 0.1
-    gap = 0.018
+    half_x = 0.58
+    half_z = 0.34
+    slat_h = 0.03
+    top = 0.74
+    slat_y = top - slat_h / 2
+    apron_h = 0.09
+    apron_t = 0.05
+    # Apron bites a few millimetres into the slats so the top is not floating.
+    apron_top = slat_y - slat_h / 2 + 0.008
+    apron_y = apron_top - apron_h / 2
+    rail_x = half_x - apron_t / 2
+    rail_z = half_z - apron_t / 2
+    mesh.add(0, apron_y, rail_z, half_x * 2, apron_h, apron_t)
+    mesh.add(0, apron_y, -rail_z, half_x * 2, apron_h, apron_t)
+    # Short rails run into the long rails so the four corners are solid.
+    mesh.add(rail_x, apron_y, 0, apron_t, apron_h, half_z * 2 - apron_t)
+    mesh.add(-rail_x, apron_y, 0, apron_t, apron_h, half_z * 2 - apron_t)
+    for x in (-rail_x, rail_x):
+        for z in (-rail_z, rail_z):
+            mesh.add(x, 0.035, z, 0.078, 0.07, 0.078)
+            shaft_top = apron_top
+            shaft_h = shaft_top - 0.06
+            mesh.add(x, 0.06 + shaft_h / 2, z, 0.046, shaft_h, 0.046)
+            mesh.add(x, shaft_top - 0.035, z, 0.064, 0.08, 0.064)
     count = 6
+    slat = 0.092
+    gap = 0.012
     width = count * slat + (count - 1) * gap
     start = -width / 2 + slat / 2
     for index in range(count):
-        mesh.add(0, 0.745, start + index * (slat + gap), 1.16, 0.035, slat)
-    mesh.add(0, 0.745, 0, span, 0.02, 0.02)
+        mesh.add(0, slat_y, start + index * (slat + gap), half_x * 2, slat_h, slat)
+    # Bearers under the boards, resting on the short aprons, so the slats are one top.
+    bearer_y = apron_top - 0.012
+    inner = half_z * 2 - apron_t
+    mesh.add(0.22, bearer_y, 0, 0.032, 0.028, inner)
+    mesh.add(-0.22, bearer_y, 0, 0.032, 0.028, inner)
     return mesh
 
 
