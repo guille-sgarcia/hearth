@@ -150,9 +150,45 @@ def plant():
     export(obj, "plant.glb")
 
 
+# Deck top is local y = 0 after glTF export (Blender z = 0). The inner edge is
+# local z = 0 and sits in the wall. The rail stands on that deck, 0.92 m tall,
+# and its side posts run back into the wall. Blender is z-up; glTF stores y-up.
+BALCONY_RAIL = 0.92
+
+
+def balcony():
+    bm = bmesh.new()
+    # glTF is y-up. Blender z is up and Blender -y is glTF +z (out from the wall).
+    # The shipped balcony.glb adds two rotated bracket beams from these wall plates
+    # to the outer rim. There are no posts down to the ground.
+
+    def gbox(x0, x1, y0, y1, z0, z1):
+        box(bm, x0, x1, -z1, -z0, y0, y1)
+
+    w, depth = 0.46, 1.15
+    gbox(-(w + 0.02), w + 0.02, -0.1, -0.02, -0.08, 0.06)
+    run = depth - 0.08
+    for i in range(4):
+        z0 = 0.04 + i * (run / 4)
+        gbox(-w, w, -0.055, 0.0, z0 + 0.015, z0 + run / 4 - 0.012)
+    gbox(-(w + 0.02), w + 0.02, -0.12, 0.015, depth - 0.06, depth)
+    for x in (-0.28, 0.28):
+        gbox(x - 0.055, x + 0.055, -0.62, -0.05, -0.06, 0.07)
+    for x in (-w, w):
+        gbox(x - 0.032, x + 0.032, 0.0, BALCONY_RAIL, -0.05, 0.0)
+        gbox(x - 0.032, x + 0.032, 0.0, BALCONY_RAIL, depth - 0.07, depth - 0.02)
+        gbox(x - 0.024, x + 0.024, 0.42, 0.48, -0.02, depth - 0.03)
+        gbox(x - 0.028, x + 0.028, BALCONY_RAIL - 0.045, BALCONY_RAIL, -0.02, depth - 0.03)
+    gbox(-w, w, 0.42, 0.48, depth - 0.06, depth - 0.015)
+    gbox(-w, w, BALCONY_RAIL - 0.045, BALCONY_RAIL, depth - 0.06, depth - 0.015)
+    gbox(-0.028, 0.028, 0.0, BALCONY_RAIL, depth - 0.06, depth - 0.015)
+    obj = new_object("Balcony", bm, (0.58, 0.39, 0.26))
+    export(obj, "balcony.glb")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for build in (hip, dormer, chimney, foundation, path, rail, plant):
+    for build in (hip, dormer, chimney, foundation, path, rail, plant, balcony):
         reset()
         build()
 
