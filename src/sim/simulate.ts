@@ -35,7 +35,7 @@ function substep(world: World, realSeconds: number): void {
     const moving = Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.12;
     if (moving) {
       cancelAction(world, player);
-      moveAgent(player, world.control.wishX, world.control.wishZ, realSeconds);
+      moveAgent(world, player, world.control.wishX, world.control.wishZ, realSeconds);
     }
     if (world.control.interact) {
       world.control.interact = false;
