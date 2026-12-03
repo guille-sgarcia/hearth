@@ -19,6 +19,7 @@ import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, updateCharacter, type Rig } from "./character";
 import { clipAmount } from "./action-clip";
 import { frameGarage, placeGarageAndDriveway } from "./garage";
+import { seatFrontSteps } from "./front-steps";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
 import { createActiveCrystal, spinActiveCrystal } from "./crystal";
 import { mountHouseNumbers } from "./house-number";
@@ -660,6 +661,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const city = await loadModel("/models/cinder-lane.glb");
   mountHouseNumbers(city);
   scene.add(city);
+  seatFrontSteps(city);
   await placeComputer(city);
   await placeAshPatio(city);
   await hangBalcony(city);

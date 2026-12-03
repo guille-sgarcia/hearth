@@ -5,6 +5,7 @@ import { pointInPolygon } from './geom.ts';
 import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, PieceFinish, RoofColor, RoofSpan, StairRun, WallSegment, YardFence } from './model.ts';
 import { INTERIOR_COLOR } from './wall-materials.ts';
 import { deriveRooms, roomById, storiesOf } from './rooms.ts';
+import { FLOOR_FINISH } from './occupy.ts';
 import { STORY_HEIGHT } from './stories.ts';
 
 const HOUSEHOLD = 'hearth-household';
@@ -280,11 +281,12 @@ function placeStair(assets: BuildingAssets, stair: StairRun): THREE.Object3D {
   const kit = returning ? KIT_RETURN : KIT_STAIR;
   const object = (returning ? assets.returnStair : assets.stair).clone(true);
   renamePrefix(object, returning ? 'Stair.return' : 'Stair.kit', `Stair.${stair.id}`);
-  object.position.set(stair.position.x, storyLift(stair.story), stair.position.z);
+  const direction = stair.direction === 'down' ? -1 : 1;
+  object.position.set(stair.position.x, storyLift(stair.story) + FLOOR_FINISH, stair.position.z);
   object.userData.hearth_build = 'stair';
   object.userData.hearth_story = stair.story ?? 0;
   object.rotation.y = stair.rotation;
-  object.scale.set(stair.run / kit.run, stair.rise / kit.rise, stair.width / kit.width);
+  object.scale.set(stair.run / kit.run, (direction * STORY_HEIGHT) / kit.rise, stair.width / kit.width);
   return object;
 }
 

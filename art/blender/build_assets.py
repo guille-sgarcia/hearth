@@ -3175,6 +3175,48 @@ def hang_curtains(name: str, x: float, z: float, axis: str, ix: float, iz: float
     part(name + "_rod", parent, (ox, -oz, 0), (1, 1, 1), rod_mat, rod_mesh)
 
 
+def front_steps(spec: dict, parent, stone, side: str) -> None:
+    """Two treads. The lower riser starts on the ground. The upper tread ends on the finished floor.
+
+    Matches frontFlights in src/sim/steps.ts, which the walker stands on.
+    """
+    floor_top = float(spec["floorTop"])
+    foundation = 0.18
+    lip = 0.09
+    inset = 0.14
+    width = 2.05
+    run = 0.32
+    nosing = 0.02
+    lap = 0.55
+    door = spec["doorX"]
+    if side == "s":
+        outer = spec["minZ"] - lip
+        edge = spec["minZ"] + inset + lap
+        low_z = outer - run / 2
+        high_z = (edge + (outer - nosing)) / 2
+        high_d = edge - (outer - nosing)
+    else:
+        outer = spec["maxZ"] + lip
+        edge = spec["maxZ"] - inset - lap
+        low_z = outer + run / 2
+        high_z = (edge + (outer + nosing)) / 2
+        high_d = (outer + nosing) - edge
+    box_obj(f"{spec['id']}_step_ground", door, low_z, width, run, foundation, 0, stone, parent, "trim", hearth_structure=spec["id"])
+    box_obj(
+        f"{spec['id']}_step_floor",
+        door,
+        high_z,
+        width,
+        high_d,
+        floor_top - foundation,
+        foundation,
+        stone,
+        parent,
+        "trim",
+        hearth_structure=spec["id"],
+    )
+
+
 def lay_seated_path(spec: dict, parent, stone) -> None:
     """Yard path from the sidewalk onto the foundation, with no lawn between them."""
     front = spec["minZ"] - (THICK * 0.5 + SKIRT)
@@ -3265,12 +3307,8 @@ def house_trim(spec: dict, parent, trim, roof_mat, shell=None):
     elif spec["id"] in SEATED and side == "s":
         lay_seated_path(spec, parent, stone)
     else:
-        # The tread's inner face butts the wall's outer face without entering it,
-        # and the tread stops short of the pickets.
-        edge = _door_outer_face(spec)
-        sign = -1.0 if side == "s" else 1.0
-        step_z = edge + sign * 0.29
-        box_obj(f"{spec['id']}_step", spec["doorX"], step_z, 1.5, 0.58, 0.16, 0, stone, parent, "trim", hearth_structure=spec["id"])
+        # Two treads from the ground up to the finished floor (see frontFlights in src/sim/steps.ts).
+        front_steps(spec, parent, stone, side)
     if spec["id"] not in SIMPLE_YARDS:
         bed_z = spec["minZ"] - 1.15 if side == "s" else spec["maxZ"] + 1.15
         for sign, dx in (("l", -2.2), ("r", 2.2)):
