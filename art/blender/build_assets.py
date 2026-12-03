@@ -2578,27 +2578,27 @@ TREES = [
     (34.2, 9.2, 1.25),
     (29.5, 18.4, 1.05),
     (37.2, 16.2, 0.9),
-    # Grass between the asphalt (z >= -3.05) and the north sidewalk (z <= -0.55),
-    # a couple of metres clear of the LAMPS posts on the same verge.
-    (8.6, -1.85, 1.05),
-    (14.2, -2.15, 0.9),
-    (-16.4, -1.7, 1.1),
-    (-10.6, -2.05, 0.95),
-    (-32.2, -1.75, 1.05),
-    (22.4, -1.95, 1.0),
-    (30.6, -2.25, 1.15),
-    (-40.0, -1.8, 1.2),
-    (44.0, -1.65, 1.1),
-    (56.0, -2.0, 1.05),
-    (72.0, -1.7, 0.95),
-    (88.0, -2.2, 1.1),
-    (106.4, -1.9, 1.0),
+    # Lawn strip just behind the north walk slab (its back edge is z -1.0, see
+    # NORTH_LIP and WALK_REACH), a couple of metres clear of the LAMPS posts.
+    (8.6, -0.1, 1.05),
+    (14.2, -0.4, 0.9),
+    (-16.4, 0.05, 1.1),
+    (-10.6, -0.3, 0.95),
+    (-32.2, 0.0, 1.05),
+    (22.4, -0.2, 1.0),
+    (30.6, -0.4, 1.15),
+    (-40.0, -0.05, 1.2),
+    (44.0, 0.1, 1.1),
+    (56.0, -0.25, 1.05),
+    (72.0, 0.05, 0.95),
+    (88.0, -0.45, 1.1),
+    (106.4, -0.15, 1.0),
     (84.2, 9.35, 0.85),
     (89.2, 9.45, 0.95),
 ]
 
-# Grass between the north curb (z -2.94) and the south sidewalk (z -0.55). The poles used to stand in the roadway.
-LAMPS = [(-26, -1.8), (-8, -1.8), (6, -1.8), (20, -1.8), (34, -1.8), (48, -1.8), (62, -1.8), (76, -1.8), (90, -1.8), (104, -1.8), (118, -1.8)]
+# Lawn just behind the north walk slab (back edge z -1.0), clear of the paving. The poles used to stand in the roadway.
+LAMPS = [(-26, -0.55), (-8, -0.55), (6, -0.55), (20, -0.55), (34, -0.55), (48, -0.55), (62, -0.55), (76, -0.55), (90, -0.55), (104, -0.55), (118, -0.55)]
 
 
 def along_x(structure, z, x0, x1, gap, facing, exterior, surface, window, h=2.7):
@@ -3276,24 +3276,82 @@ def house_trim(spec: dict, parent, trim, roof_mat):
     add_baseboards(spec, parent)
 
 
+# Street lip, then a gutter, a vertical curb, and a slab whose far edge sits on the lawn.
+# North sidewalk grows in +z; south grows in -z. surfaceY in the view uses the same band.
+STREET_X0, STREET_X1 = -42.0, 120.0
+NORTH_LIP = -3.18
+SOUTH_LIP = -9.50
+GUTTER_W = 0.32
+CURB_RISE = 0.2
+WALK_REACH = 2.18  # from the lip to the lawn edge
+
+
+def _walk_back(lip: float, sign: int) -> float:
+    return lip + sign * WALK_REACH
+
+
 def street_edges(parent):
-    concrete = material("Curb", "#cfc6ba", 0.78)
-    spans = (("main", 1.0, 86.0), ("works", 82.0, 76.0))
-    for name, z in (("south", -9.55), ("north", -3.02)):
-        for tag, x, width in spans:
-            box_obj(
-                f"curb_{name}_{tag}",
-                x,
-                z,
-                width,
-                0.16,
-                0.14,
-                0,
-                concrete,
-                parent,
-                "trim",
-                hearth_structure="cinder-street",
+    concrete = material("Curb", "#e4ddd2", 0.84)
+    face_mat = material("CurbFace", "#b3aa9e", 0.9)
+
+    def band(name: str, lip: float, sign: int):
+        def build(bm, lip=lip, sign=sign):
+            # t is distance from the asphalt lip toward the lawn. y is height.
+            top = (
+                (0.00, 0.016),
+                (GUTTER_W * 0.7, 0.006),
+                (GUTTER_W, 0.02),
+                (GUTTER_W + 0.045, CURB_RISE),
+                (GUTTER_W + 0.18, CURB_RISE + 0.01),
+                (WALK_REACH, CURB_RISE - 0.008),
             )
+            step = 1.52
+            xs = [STREET_X0]
+            x = STREET_X0
+            while x < STREET_X1 - 0.04:
+                x = min(STREET_X1, x + step)
+                xs.append(x)
+            rings = []
+            for index, x in enumerate(xs):
+                groove = 0.009 if index not in (0, len(xs) - 1) else 0.0
+                ring = []
+                for t, y in top:
+                    drop = groove if t > GUTTER_W + 0.18 else 0.0
+                    ring.append(bm.verts.new((x, -(lip + sign * t), max(0.0, y - drop))))
+                ring.append(bm.verts.new((x, -(lip + sign * WALK_REACH), 0.0)))
+                ring.append(bm.verts.new((x, -lip, 0.0)))
+                rings.append(ring)
+            n = len(top) + 2
+            for a, b in zip(rings, rings[1:]):
+                for i in range(n - 1):
+                    bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+                bm.faces.new((a[0], b[0], b[n - 1], a[n - 1]))
+            bm.normal_update()
+            if bm.faces:
+                # Tops face up. Vertical faces, the curb and the lawn edge, take the darker material.
+                center = mathutils.Vector((0.0, 0.0, 0.0))
+                for face in bm.faces:
+                    center += face.calc_center_median()
+                center /= len(bm.faces)
+                outward = 0
+                for face in bm.faces:
+                    if face.normal.dot(face.calc_center_median() - center) > 0:
+                        outward += 1
+                if outward < len(bm.faces) * 0.5:
+                    bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+                    bm.normal_update()
+                for face in bm.faces:
+                    face.material_index = 1 if abs(face.normal.z) < 0.45 else 0
+
+        obj = new_mesh(f"curb_{name}", build)
+        assign(obj, concrete)
+        obj.data.materials.append(face_mat)
+        mark(obj, "trim", hearth_structure="cinder-street")
+        obj.parent = parent
+        link(obj)
+
+    band("north", NORTH_LIP, 1)
+    band("south", SOUTH_LIP, -1)
 
 
 
@@ -3454,22 +3512,18 @@ def build_ground():
         return fine * 0.35 + speckle * 0.2
 
     def tone(x: float, z: float) -> tuple[float, float, float]:
-        if -9.5 <= z <= -3.05 and -40 <= x <= 120:
+        if SOUTH_LIP <= z <= NORTH_LIP and STREET_X0 <= x <= STREET_X1:
             if abs(z + 6.2) < 0.12 and int(math.floor(x)) % 4 in (0, 1):
                 return (0.86, 0.84, 0.78)
             grain = 0.03 * (noise(x * 3, z * 3) - 0.5)
             return (0.24 + grain, 0.26 + grain, 0.3 + grain)
-        if -0.55 <= z <= 2.15 and -42 <= x <= 122:
-            shade = 0.04 * noise(x, z)
-            return (0.79 - shade, 0.75 - shade, 0.70 - shade)
-        if -11.35 <= z <= -9.55 and -42 <= x <= 122:
-            shade = 0.04 * noise(x, z)
-            return (0.76 - shade, 0.73 - shade, 0.68 - shade)
+        north_back = _walk_back(NORTH_LIP, 1)
+        south_back = _walk_back(SOUTH_LIP, -1)
         for door_x, z_top in ((10, 3.1), (-12.5, 3.1), (-29, 4.1), (25.6, 6.1)):
-            if abs(x - door_x) < 0.7 and -0.2 <= z <= z_top:
+            if abs(x - door_x) < 0.7 and north_back <= z <= z_top:
                 return (0.72, 0.67, 0.62)
-        for door_x in (10, -12.5, -29, 26):
-            if abs(x - door_x) < 0.7 and -12.3 <= z <= -9.4:
+        for door_x, z_door in ((10, -12.15), (-12.5, -12.15), (-29, -12.15), (26, -12.15)):
+            if abs(x - door_x) < 0.7 and z_door <= z <= south_back:
                 return (0.72, 0.67, 0.62)
         if 18 <= x <= 36 and 3 <= z <= 18:
             return (0.85, 0.80, 0.71)

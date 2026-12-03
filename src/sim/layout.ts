@@ -858,7 +858,7 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
   },
 ] satisfies PropTemplate[]).map(seatProp);
 
-/** Trunks only. Canopies are visual. Street trunks sit in the grass between the road and the north sidewalk, clear of the lamp posts. */
+/** Trunks only. Canopies are visual. Street trunks sit in the lawn strip just behind the north walk slab, clear of the lamp posts. */
 export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 1.6, z: 8.2, scale: 1.05 },
   { x: 18.4, z: 10.2, scale: 1.15 },
@@ -867,35 +867,35 @@ export const TREES: { x: number; z: number; scale: number }[] = [
   { x: 34.2, z: 9.2, scale: 1.25 },
   { x: 29.5, z: 18.4, scale: 1.05 },
   { x: 37.2, z: 16.2, scale: 0.9 },
-  { x: 8.6, z: -1.85, scale: 1.05 },
-  { x: 14.2, z: -2.15, scale: 0.9 },
-  { x: -16.4, z: -1.7, scale: 1.1 },
-  { x: -10.6, z: -2.05, scale: 0.95 },
-  { x: -32.2, z: -1.75, scale: 1.05 },
-  { x: 22.4, z: -1.95, scale: 1 },
-  { x: 30.6, z: -2.25, scale: 1.15 },
-  { x: -40, z: -1.8, scale: 1.2 },
-  { x: 44, z: -1.65, scale: 1.1 },
-  { x: 56, z: -2.0, scale: 1.05 },
-  { x: 72, z: -1.7, scale: 0.95 },
-  { x: 88, z: -2.2, scale: 1.1 },
-  { x: 106.4, z: -1.9, scale: 1 },
+  { x: 8.6, z: -0.1, scale: 1.05 },
+  { x: 14.2, z: -0.4, scale: 0.9 },
+  { x: -16.4, z: 0.05, scale: 1.1 },
+  { x: -10.6, z: -0.3, scale: 0.95 },
+  { x: -32.2, z: 0, scale: 1.05 },
+  { x: 22.4, z: -0.2, scale: 1 },
+  { x: 30.6, z: -0.4, scale: 1.15 },
+  { x: -40, z: -0.05, scale: 1.2 },
+  { x: 44, z: 0.1, scale: 1.1 },
+  { x: 56, z: -0.25, scale: 1.05 },
+  { x: 72, z: 0.05, scale: 0.95 },
+  { x: 88, z: -0.45, scale: 1.1 },
+  { x: 106.4, z: -0.15, scale: 1 },
   { x: 84.2, z: 9.35, scale: 0.85 },
   { x: 89.2, z: 9.45, scale: 0.95 },
 ];
 
 export const LAMPS: { x: number; z: number }[] = [
-  { x: -26, z: -1.8 },
-  { x: -8, z: -1.8 },
-  { x: 6, z: -1.8 },
-  { x: 20, z: -1.8 },
-  { x: 34, z: -1.8 },
-  { x: 48, z: -1.8 },
-  { x: 62, z: -1.8 },
-  { x: 76, z: -1.8 },
-  { x: 90, z: -1.8 },
-  { x: 104, z: -1.8 },
-  { x: 118, z: -1.8 },
+  { x: -26, z: -0.55 },
+  { x: -8, z: -0.55 },
+  { x: 6, z: -0.55 },
+  { x: 20, z: -0.55 },
+  { x: 34, z: -0.55 },
+  { x: 48, z: -0.55 },
+  { x: 62, z: -0.55 },
+  { x: 76, z: -0.55 },
+  { x: 90, z: -0.55 },
+  { x: 104, z: -0.55 },
+  { x: 118, z: -0.55 },
 ];
 
 export const PLAY_STREAM_RADIUS = 70;
