@@ -38,6 +38,7 @@ function fixtureFor(prop: PropTemplate): Fixture {
   if (prop.kind === "washer") return "washer";
   if (prop.kind === "dryer") return "dryer";
   if (prop.kind === "sofa") return "lounge";
+  if (prop.kind === "lamp") return "lamp";
   return "counter";
 }
 
@@ -120,6 +121,7 @@ export function createWorld(seed = 1): World {
       ...prop,
       fixture: fixtureFor(prop),
       block: prop.block ? { ...prop.block } : null,
+      lit: prop.kind === "lamp" ? true : undefined,
       occupantId: null,
     })),
     relationships: [

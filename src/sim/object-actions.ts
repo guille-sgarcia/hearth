@@ -40,6 +40,8 @@ export type ObjectOffer = {
   hold: number;
   /** Sleep ends early once rest is full. A nap does not. */
   untilRested?: boolean;
+  /** Set the lamp. Present only on a switch, which does not walk anyone over. */
+  light?: boolean;
 };
 
 const BED: readonly ObjectOffer[] = [
@@ -73,6 +75,10 @@ const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
   cupboard: [{ id: "dish", label: "Grab a dish", verb: "eat", clip: "dish", hold: 4 }],
   washer: [{ id: "wash", label: "Wash clothes", verb: "work", clip: "wash", hold: 6 }],
   dryer: [{ id: "dry", label: "Dry clothes", verb: "work", clip: "dry", hold: 6 }],
+  lamp: [
+    { id: "turn-on", label: "Turn on", verb: "work", clip: "work", hold: 0, light: true },
+    { id: "turn-off", label: "Turn off", verb: "work", clip: "work", hold: 0, light: false },
+  ],
 };
 
 const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
@@ -85,6 +91,7 @@ const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
   cupboard: "cupboard",
   washer: "washer",
   dryer: "dryer",
+  lamp: "lamp",
 };
 
 /** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */
@@ -96,7 +103,17 @@ export function fixtureOf(object: SimObject): Fixture {
 }
 
 export function offersFor(object: SimObject): readonly ObjectOffer[] {
-  return OFFERS[fixtureOf(object)];
+  const offers = OFFERS[fixtureOf(object)];
+  if (fixtureOf(object) !== "lamp") return offers;
+  const on = object.lit !== false;
+  return offers.filter((offer) => offer.light !== on);
+}
+
+/** Flip a lamp switch. Other offers are walked to and played out. */
+export function applyOffer(object: SimObject, offer: ObjectOffer): boolean {
+  if (offer.light === undefined) return false;
+  object.lit = offer.light;
+  return true;
 }
 
 export function clipFor(verb: UseVerb): ClipId {
