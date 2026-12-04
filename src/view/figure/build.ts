@@ -1694,7 +1694,18 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
         cheek: true,
       },
     ];
-    swing.hair = new HairRig(hair.rig.spec, hair.rig.uniforms, headSpaceGroup, bones[BONE.chest], caps);
+    // (And the clothed body itself, over the chest and back: see HairRigBody.)
+    const clothed = (bx: number, by: number, bz: number): number => {
+      let d = 1;
+      for (const solid of solids) {
+        const within = bx > solid.ox && by > solid.oy && bz > solid.oz && bx < solid.ox + (solid.nx - 1) * solid.cell && by < solid.oy + (solid.ny - 1) * solid.cell && bz < solid.oz + (solid.nz - 1) * solid.cell;
+        if (within) d = Math.min(d, sample(solid, bx, by, bz));
+      }
+      return d;
+    };
+    const chestJoint = J("chest");
+    const body = { distance: clothed, chest: chestJoint, half: Math.abs(armL[0]), low: m.ribY - 0.08, high: m.shoulderY + 0.03 };
+    swing.hair = new HairRig(hair.rig.spec, hair.rig.uniforms, headSpaceGroup, bones[BONE.chest], caps, [bones[BONE.handL], bones[BONE.handR]], body);
     swing.headScale = hs;
   }
   // The frame's time for the jewellery that hangs (wear/hang.ts): passed every frame (character.ts
