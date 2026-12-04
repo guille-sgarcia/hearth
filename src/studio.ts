@@ -153,7 +153,9 @@ chosen.forEach((look, i) => {
     if (p && !(p.array as Float32Array).every(Number.isFinite)) console.error(`non-finite positions in ${o.name || o.type}`);
   });
   const pose = (query.get("pose") ?? "idle") as Pose | "rest";
-  if (pose !== "rest" && pose !== "idle") poseFigure(figure, pose, i * 2.3 + Number(query.get("phase") ?? 0), pose === "walk" ? 0.8 : 0, 0);
+  // Sleep here is the upright lying frame pitched back below, as the creator draws it
+  // ("sleep" itself already lays the body down, and the pitch would turn it over).
+  if (pose !== "rest" && pose !== "idle") poseFigure(figure, pose === "sleep" ? "lie" : pose, i * 2.3 + Number(query.get("phase") ?? 0), pose === "walk" ? 0.8 : 0, 0);
   if (pose === "sit") seatFigure(figure, 0.46);
   // Sleep is drawn lying on the back, as the game lays the person down on a bed (here 0.45 m up).
   if (pose === "sleep") {

@@ -11,6 +11,8 @@ import { entryContact, frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
 import { cushionAboveFloor, foldSeat, namedCushion, soleProbes } from "./seat-contact";
 import { BONE, HIP_REST_DROP, SIT_KNEES_SKIRT, type Landmarks } from "./figure/body";
+import { uprightness } from "./figure/swing";
+import { swingDangles } from "./figure/wear/earrings";
 import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
 import type { HandShape } from "./figure/human";
 
@@ -268,6 +270,11 @@ function nameTag(label: string): THREE.Sprite {
 }
 
 const _place = new THREE.Vector3();
+const _headTurn = new THREE.Quaternion();
+const _headMid = new THREE.Vector3();
+/** The middle of the skull above the head joint, and the back of the skull behind that, in head metres. */
+const HEAD_MID = 0.09;
+const HEAD_BACK = 0.1;
 const _sole = new THREE.Vector3();
 
 /**
@@ -517,9 +524,21 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   wrapper.updateMatrixWorld(true);
   const scale = figure.plan.marks.scale * wrapper.scale.x;
   if (hair) {
-    figure.bones[4].getWorldPosition(_place);
-    hair.update(dt, _place, yaw, scale * headScale);
+    const head = figure.bones[BONE.head];
+    head.getWorldPosition(_place);
+    head.getWorldQuaternion(_headTurn);
+    // Lying back or on the side, the back (or side) of the head rests on what is under it: the hair
+    // falls onto that, not through it. (The middle of the skull is about a hand above the head joint.)
+    const hs = scale * headScale;
+    let support: { ground: number } | undefined;
+    if (uprightness(_headTurn) < 0.6) {
+      _headMid.set(0, HEAD_MID, 0).multiplyScalar(hs).applyQuaternion(_headTurn).add(_place);
+      support = { ground: _headMid.y - HEAD_BACK * hs };
+    }
+    hair.update(dt, _place, yaw, hs, _headTurn, support);
   }
+  // Hoops, drops and chains hang from the lobes under the world's down.
+  swingDangles(figure.bones[BONE.head], dt);
   if (cloth) {
     figure.bones[0].getWorldPosition(_place);
     cloth.update(dt, _place, yaw, scale);
@@ -578,8 +597,11 @@ export const MATTRESS_ABOVE_FLOOR = 0.53;
  * bed's own, not the floor's plus a bed's.)
  */
 export const SLEEP_LIE = -Math.PI / 2 + 0.06;
-/** Asleep, the crown of the head is this far inside the bed's head end (the head on the pillow, not pressed to the headboard). */
-const SLEEP_HEAD = 0.09;
+/**
+ * Asleep, the crown of the head is this far inside the bed's head end: past the headboard and
+ * the pillow's top edge, so the head lies on the pillow, not on the headboard's rim above it.
+ */
+const SLEEP_HEAD = 0.24;
 
 /**
  * Set every joint for a pose. `phase` advances with time and stride; `stride`
@@ -1195,11 +1217,11 @@ function placeWatch(
 }
 
 /**
- * Root motion for a preset clip. A lie keeps the back and the feet on the
+ * Root motion for a preset clip (exported for the facing tests). A lie keeps the back and the feet on the
  * mattress. Everything else keeps the feet on the floor, and a sit lowers the
  * hips onto the cushion instead of dropping the whole body through it.
  */
-function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, agent: Agent, figure: Figure | null, world: World) {
+export function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, agent: Agent, figure: Figure | null, world: World) {
   const clip = resolveClip(action.clip, action.verb);
   const u = clipAmount(clip, action.stage, action.stageTime ?? 0);
   const sample = sampleClip(clip, u);
@@ -1230,7 +1252,10 @@ function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, 
   const hipH = figure ? figure.plan.joints[0][1] * figure.plan.marks.scale : 0.95;
   const gap = len;
   const holdBack = stopShort(clip, fixtureOf(object));
-  const travel = Math.max(0, gap - holdBack) * sample.onto;
+  // A soak lies along the tub from its far end: the back against that end, the legs toward the
+  // end the person climbed in at, so they stay in the tub rather than out through its side.
+  const farEnd = object.block ? len + Math.abs(fx) * (object.block.sx / 2) + Math.abs(fz) * (object.block.sz / 2) - SOAK_BACK : 0;
+  const travel = (clip === "soak" && object.block ? Math.max(0, farEnd) : Math.max(0, gap - holdBack)) * sample.onto;
   const hipX = object.useX + fx * travel;
   const hipZ = object.useZ + fz * travel;
   const floor = surfaceY(hipX, hipZ, object.story ?? agent.story ?? 0);
@@ -1273,6 +1298,8 @@ function placeClip(action: Extract<Action, { type: "use" }>, object: SimObject, 
 }
 
 const LYING = new Set(["sleep", "nap", "recline"]);
+/** Soaking, the hips are this far in from the tub's far end (the back against the end). */
+const SOAK_BACK = 0.42;
 /** Pieces a person sits or lies on from the front, with their back to the piece. */
 const SAT_ON = new Set<string>(["bed", "lounge", "bench", "toilet", "tub"]);
 const SEAT_BONES = ["hips", "legL", "legR", "shinL", "shinR"] as const;

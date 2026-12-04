@@ -1054,7 +1054,7 @@ function placeAshYard(parent: THREE.Object3D, kit: BuildingAssets | null): void 
   const pieces: { mesh: THREE.Object3D; name: string; x: number; z: number; yaw: number }[] = [
     { mesh: kit.grill, name: "ash-grill", x: 13.35, z: 2.6, yaw: 0 },
     { mesh: kit.planter, name: "ash-planter", x: 6.55, z: 2.6, yaw: 0.1 },
-    { mesh: kit.yardBench, name: "ash-yard-bench", x: 5.35, z: 2.6, yaw: 0 },
+    { mesh: kit.yardBench, name: "ash-yard-bench", x: 5.35, z: 2.6, yaw: PROP_TEMPLATES.find((prop) => prop.id === "ash-yard-bench")?.yaw ?? 0 },
   ];
   for (const piece of pieces) {
     const object = piece.mesh.clone(true);
@@ -1831,7 +1831,7 @@ export function updateView(view: View, world: World, dt: number): void {
       const kind = child.userData.hearth_build as string | undefined;
       if (!kind) return;
       const story = child.userData.hearth_story as number | undefined;
-      // (A rebuilt house keeps its own ground floor: the rooms' floors would sit in it.)
+      // (A rebuilt house's own ground floor is hidden: it would z-fight with the authored floor.)
       if ((adopted && kind === "floor" && story === 0) || (within && (kind === "roof" || (typeof story === "number" && story > standing)))) {
         child.visible = false;
         return;

@@ -47,7 +47,8 @@ function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" 
 function fixtureFor(prop: PropTemplate): Fixture {
   if (prop.id.includes("bookcase")) return "bookcase";
   if (prop.id.includes("stereo")) return "stereo";
-  if (prop.id.includes("seat")) return "seat";
+  // A chair (the dining chair, the desk chair) is sat on facing the table or desk it is drawn up to.
+  if (prop.id.includes("seat") || prop.id.includes("chair")) return "seat";
   if (prop.id.includes("table")) return "table";
   if (prop.kind === "bed") return "bed";
   if (prop.kind === "fridge") return "larder";

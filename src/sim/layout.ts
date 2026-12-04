@@ -539,8 +539,9 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     x: 8.85,
     z: 10.55,
     yaw: 0,
+    // In front of the stand, at arm's length, clear of the dining table and the stereo.
     useX: 8.85,
-    useZ: 9.55,
+    useZ: 9.9,
     block: { sx: 0.36, sz: 0.36 },
     servings: null,
   },
@@ -577,9 +578,12 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     label: "Yard bench",
     x: 5.35,
     z: 2.6,
-    yaw: 0,
-    useX: 6.4,
-    useZ: 2.6,
+    // Its back to the house, facing the street; sat on from the front, across the seat. (The strip
+    // between the fence and the house is too narrow for a body to stand in front of it: the walk
+    // stops at the bench's end and the sit slides along to the middle of the seat.)
+    yaw: Math.PI,
+    useX: 5.35,
+    useZ: 2.32,
     block: { sx: 1.22, sz: 0.42 },
     servings: null,
   },
@@ -658,7 +662,8 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     z: 11.85,
     yaw: Math.PI,
     useX: 13.55,
-    useZ: 11.15,
+    // A body's width clear of the stall, in the middle of the room.
+    useZ: 10.9,
     block: { sx: 1, sz: 0.92 },
     servings: null,
   },
@@ -667,11 +672,13 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     kind: "tub",
     chunkId: "ash-house",
     label: "Tub",
+    // Along the hall wall, so the room between it and the shower is wide enough to walk.
     x: 14.15,
-    z: 10.15,
+    z: 8.86,
     yaw: 0,
-    useX: 14.15,
-    useZ: 10.9,
+    // At its west end: the soak lies along the tub, legs toward this end, not out through a side.
+    useX: 12.85,
+    useZ: 8.86,
     block: { sx: 1.7, sz: 0.82 },
     servings: null,
   },

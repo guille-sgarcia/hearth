@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { cancelAction, dropQueued, queueUse } from "../src/sim/actions";
 import { sampleClip } from "../src/view/action-clip";
 import { loadHumanAsset } from "../src/view/figure/human";
-import { poseFigure, sitCushion } from "../src/view/character";
+import { placeClip, poseFigure, sitCushion } from "../src/view/character";
+import { applyUseNeeds, NAP_ENERGY } from "../src/sim/needs";
 import { foldSeat } from "../src/view/seat-contact";
 import { figureFor, inGroup, posedVertices, wrapped } from "./posed-figure";
 import { outlineTargets } from "../src/view/pick-object";
@@ -350,4 +351,113 @@ describe("object actions", () => {
     expect(reach).toBeGreaterThan(washStop);
     expect(washStop).toBeGreaterThan(basinFront);
   }, 120000);
+  it("walks to every Ash House piece from the player's spot and starts using it", () => {
+    const ids = createWorld(1).objects.filter((object) => object.id.startsWith("ash-")).map((object) => object.id);
+    for (const id of ids) {
+      const world = createWorld(1);
+      const player = playerOf(world);
+      // The others stay out of the way, far off, so only the furniture and the walls are in the path.
+      for (const agent of world.agents) if (agent !== player) agent.x += 60;
+      parkOthers(world, player.id);
+      const object = world.objects.find((item) => item.id === id);
+      const offer = object ? offersFor(object)[0] : undefined;
+      if (!object || !offer) throw new Error(`missing ${id}`);
+      // A lamp switch is flipped at once; nothing to walk to.
+      if (offer.light !== undefined) continue;
+      expect(queueUse(world, player, id, offer.id), id).toEqual({ ok: true });
+      let held = false;
+      for (let i = 0; i < 1600 && !held; i += 1) {
+        simulate(world, 0.05);
+        const action = player.action;
+        if (action?.type === "use" && action.objectId === id && action.stage === "hold") held = true;
+        if (!action) break;
+      }
+      expect(held, `${id} from (${player.x.toFixed(2)}, ${player.z.toFixed(2)})`).toBe(true);
+    }
+  }, 120000);
+
+  it("faces the desk from the desk chair, and turns the back to a sofa or a toilet", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    const find = (id: string) => {
+      const object = world.objects.find((item) => item.id === id);
+      if (!object) throw new Error(`missing ${id}`);
+      return object;
+    };
+    const facingAt = (id: string, clip: "sit" | "toilet") => {
+      const object = find(id);
+      const action = { type: "use" as const, objectId: id, verb: "sit" as const, clip, remaining: 5, stage: "hold" as const, stageTime: 0 };
+      const placed = placeClip(action, object, mira, null, world);
+      return { x: Math.sin(placed.yaw), z: Math.cos(placed.yaw), at: placed };
+    };
+    const chair = find("ash-desk-chair");
+    const desk = find("ash-desk");
+    expect(offersFor(chair).map((offer) => offer.label)).toEqual(["Sit"]);
+    const sat = facingAt("ash-desk-chair", "sit");
+    expect(sat.x * (desk.x - chair.x) + sat.z * (desk.z - chair.z)).toBeGreaterThan(0);
+    for (const [id, clip] of [["ash-sofa", "sit"], ["ash-toilet", "toilet"]] as const) {
+      const piece = find(id);
+      const face = facingAt(id, clip);
+      // Back to the piece: facing out toward where they walked up from.
+      expect(face.x * (piece.useX - piece.x) + face.z * (piece.useZ - piece.z), id).toBeGreaterThan(0);
+    }
+  });
+
+  it("soaks along the tub with the feet inside it, and sits across the yard bench with the feet off it", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    const find = (id: string) => {
+      const object = world.objects.find((item) => item.id === id);
+      if (!object?.block) throw new Error(`missing ${id}`);
+      return object as typeof object & { block: NonNullable<typeof object.block> };
+    };
+    const inside = (object: ReturnType<typeof find>, x: number, z: number, margin = 0) =>
+      Math.abs(x - object.x) <= object.block.sx / 2 - margin && Math.abs(z - object.z) <= object.block.sz / 2 - margin;
+    const hold = (object: ReturnType<typeof find>, clip: "sit" | "soak") =>
+      placeClip({ type: "use", objectId: object.id, verb: "sit", clip, remaining: 5, stage: "hold", stageTime: 0 }, object, mira, null, world);
+
+    const tub = find("ash-tub");
+    const soak = hold(tub, "soak");
+    const fx = Math.sin(soak.yaw);
+    const fz = Math.cos(soak.yaw);
+    // Lying along the tub's long side, not across it.
+    const long = tub.block.sx >= tub.block.sz ? [1, 0] : [0, 1];
+    expect(Math.abs(fx * long[0] + fz * long[1])).toBeGreaterThan(0.95);
+    expect(inside(tub, soak.x, soak.z, 0.1)).toBe(true);
+    // Legs a body's thigh and shin long, toward the end the person faces: still in the tub.
+    expect(inside(tub, soak.x + fx * 0.85, soak.z + fz * 0.85)).toBe(true);
+    // And the back against the far end, inside it too.
+    expect(inside(tub, soak.x - fx * 0.3, soak.z - fz * 0.3)).toBe(true);
+
+    const bench = find("ash-yard-bench");
+    const sat = hold(bench, "sit");
+    const bx = Math.sin(sat.yaw);
+    const bz = Math.cos(sat.yaw);
+    // Across the seat (facing out of its long side), the hips on it, the feet in front of it.
+    const across = bench.block.sx >= bench.block.sz ? [0, 1] : [1, 0];
+    expect(Math.abs(bx * across[0] + bz * across[1])).toBeGreaterThan(0.95);
+    expect(inside(bench, sat.x, sat.z)).toBe(true);
+    expect(inside(bench, sat.x + bx * 0.4, sat.z + bz * 0.4)).toBe(false);
+    // Along the seat, the hips stay well within its length (not on its end).
+    expect(Math.abs(sat.x - bench.x)).toBeLessThan(bench.block.sx / 2 - 0.3);
+  });
+
+  it("remembers a nap as a nap, and a nap rests less than a night's sleep", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    mira.memory = [];
+    mira.needs.energy = 20;
+    mira.action = { type: "use", objectId: "ash-bed", verb: "sleep", clip: "nap", label: "Nap", remaining: 0.01, stage: "exit", stageTime: 0 };
+    simulate(world, EXIT_SECONDS.nap + 0.2);
+    expect(mira.memory.map((item) => item.text)).toContain("Napped");
+    expect(mira.memory.map((item) => item.text)).not.toContain("Slept");
+
+    const napper = { ...mira, needs: { ...mira.needs, energy: 20 } };
+    const sleeper = { ...mira, needs: { ...mira.needs, energy: 20 } };
+    applyUseNeeds(napper, "sleep", "nap", 10);
+    applyUseNeeds(sleeper, "sleep", "sleep", 10);
+    expect(napper.needs.energy).toBeCloseTo(20 + NAP_ENERGY * 10, 5);
+    expect(sleeper.needs.energy).toBeGreaterThan(napper.needs.energy);
+  });
 });

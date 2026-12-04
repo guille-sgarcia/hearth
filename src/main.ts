@@ -12,7 +12,7 @@ import { createHud } from "./hud/hud";
 import { cancelAction, dropQueued, queueUse } from "./sim/actions";
 import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
-import { outlineTargets, pickObject } from "./view/pick-object";
+import { outlineTargets, pickUseMesh } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
@@ -397,7 +397,8 @@ async function bootGame(): Promise<void> {
     view.camera.targetDistance = 5.5;
     view.lookAt = new THREE.Vector3(3.5, 0.55, 9.6);
   }
-  if (new URLSearchParams(location.search).has("yard")) {
+  // (?yardrow: a second yard framing, kept apart from ?yard above so each still frames its own view.)
+  if (new URLSearchParams(location.search).has("yardrow")) {
     world.clock.timeScale = 0;
     const player = world.agents.find((agent) => agent.role === "player");
     if (player) {
@@ -466,7 +467,7 @@ async function bootGame(): Promise<void> {
     );
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, view.camera.camera);
-    const hit = pickObject(raycaster.ray, world.objects);
+    const hit = pickUseMesh(raycaster, view.useMeshes, world.objects);
     return hit && offersFor(hit).length > 0 ? hit.id : null;
   };
   view.renderer.domElement.addEventListener("pointerdown", (event) => {

@@ -47,6 +47,7 @@ import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adop
 import { insideClosedHouse } from "../sim/layout";
 import type { World } from "../sim/types";
 import { cardMesh, renderCard } from "./thumbs.ts";
+import { pickObject } from "./pick-object.ts";
 
 type HandId = "move" | "wall" | "room" | "sample" | "finish" | "clear" | "turn";
 type Sample =
@@ -348,6 +349,9 @@ export function attachBuildMode(options: {
     sync(message);
   }
 
+  /** The last pointer ray in the city's own frame, where the house's own pieces stand. */
+  const lastCityRay = new THREE.Ray();
+
   function rayOf(event: PointerEvent): Ray | undefined {
     const rect = options.dom.getBoundingClientRect();
     if (rect.width < 1) return undefined;
@@ -360,6 +364,7 @@ export function attachBuildMode(options: {
       origin: { x: origin.x, y: origin.y, z: origin.z },
       direction: { x: direction.x, y: direction.y, z: direction.z },
     };
+    lastCityRay.copy(raycaster.ray);
     const anchor = session.model.cityAnchor;
     const localOrigin = cityToLocal(anchor, city.origin);
     const yawCos = Math.cos(-anchor.yaw);
@@ -689,6 +694,23 @@ export function attachBuildMode(options: {
       const origin = cloneModel(session.model);
       selected = { kind: "stair", id: stair.id };
       drag = { origin, apply: (at) => tryMoveStair(origin, stair.id, at, stair.rotation) };
+      return true;
+    }
+    // A piece the house came with (the bed, the desk, the bath) is not a household piece: say so,
+    // rather than grabbing a wall end behind it or doing nothing.
+    // (The piece the pointer is on, not the floor point behind it: a bed's top is well in front
+    // of the floor the ray meets past it.)
+    const pieces = options.world().objects.filter((object) => object.block !== null && (object.story ?? 0) === level);
+    const fixed =
+      pickObject(lastCityRay, pieces) ??
+      pieces.find(
+        (object) =>
+          object.block !== null &&
+          Math.abs(point.x - object.x) <= object.block.sx / 2 + 0.05 &&
+          Math.abs(point.z - object.z) <= object.block.sz / 2 + 0.05,
+      );
+    if (fixed) {
+      options.toast(`The ${fixed.label.toLowerCase()} came with the house and can't be moved`);
       return true;
     }
     let nearest: { id: string; end: "a" | "b"; distance: number } | undefined;
