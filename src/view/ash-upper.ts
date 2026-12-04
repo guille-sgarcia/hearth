@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ashSlabBottom, ashSlabPolygon, ashSlabTop, ashUpperWalls, ASH_SHELL, ASH_STAIR } from "../building/ash-loft.ts";
+import { ashSlabBottom, ashSlabPolygon, ashSlabTop, ashStairRails, ashUpperWalls, ASH_SHELL, ASH_STAIR } from "../building/ash-loft.ts";
 import { FINISHED_FLOOR, stairOpening, STORY_HEIGHT } from "../building/stories.ts";
 import { createFloorSlab, createStairMesh } from "../building/view.ts";
 
@@ -43,6 +43,39 @@ function gable(eave: number, rise: number): THREE.Mesh {
   return mesh;
 }
 
+const RAIL_WOOD = "#8a5a36";
+const RAIL_HEIGHT = 0.92;
+
+/** The banister round the stair hole: a handrail on square posts, along the loft's rail lines. */
+function stairRailing(floor: number): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "ash-stair-rail";
+  group.userData.hearth_upper = 1;
+  group.userData.hearth_kind = "trim";
+  group.userData.hearth_structure = "ash-house";
+  const wood = new THREE.MeshStandardMaterial({ color: RAIL_WOOD, roughness: 0.7 });
+  for (const rail of ashStairRails()) {
+    const length = Math.hypot(rail.b.x - rail.a.x, rail.b.z - rail.a.z);
+    const yaw = Math.atan2(-(rail.b.z - rail.a.z), rail.b.x - rail.a.x);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(length + 0.06, 0.06, 0.07), wood);
+    hand.position.set((rail.a.x + rail.b.x) / 2, floor + RAIL_HEIGHT, (rail.a.z + rail.b.z) / 2);
+    hand.rotation.y = yaw;
+    hand.castShadow = true;
+    group.add(hand);
+    const posts = Math.max(2, Math.round(length / 0.16) + 1);
+    for (let i = 0; i < posts; i += 1) {
+      const t = i / (posts - 1);
+      const thick = i === 0 || i === posts - 1 ? 0.07 : 0.028;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(thick, RAIL_HEIGHT, thick), wood);
+      post.position.set(rail.a.x + (rail.b.x - rail.a.x) * t, floor + RAIL_HEIGHT / 2, rail.a.z + (rail.b.z - rail.a.z) * t);
+      post.rotation.y = yaw;
+      post.castShadow = true;
+      group.add(post);
+    }
+  }
+  return group;
+}
+
 /**
  * Second story of Ash House, drawn on the baked shell.
  * The slab bears on the existing walls. The stair starts on the ground floor.
@@ -59,6 +92,7 @@ export function mountAshUpper(parent: THREE.Object3D): { walls: THREE.Object3D[]
     group.add(slab);
   }
   group.add(createStairMesh(ASH_STAIR, FINISHED_FLOOR, top));
+  group.add(stairRailing(top));
   const walls: THREE.Object3D[] = [];
   const facing = ["s", "e", "n", "w"];
   ashUpperWalls().forEach((wall, index) => {

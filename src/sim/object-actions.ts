@@ -1,3 +1,4 @@
+import { BODY_RADIUS, bodyBlocked } from "./grid";
 import { PROP_TEMPLATES } from "./layout";
 import type { Agent, ClipId, Fixture, ObjectKind, QueuedUse, SimObject, UseVerb, World } from "./types";
 
@@ -173,13 +174,50 @@ export function seatBeside(world: World, screen: SimObject, exceptId: string): S
   return best;
 }
 
-/** Where a use begins. Watching sits down when a seat is close. */
-export function approachOf(world: World, object: SimObject, agentId: string): { x: number; z: number } {
+/**
+ * Where a use begins. Watching sits down when a seat is close; making a bed is done from beside
+ * the mattress, not from the foot where it is got into.
+ */
+export function approachOf(world: World, object: SimObject, agentId: string, clip?: ClipId): { x: number; z: number } {
   if (fixtureOf(object) === "television") {
     const seat = seatBeside(world, object, agentId);
     if (seat) return { x: seat.useX, z: seat.useZ };
   }
+  if (clip === "tidy") {
+    const side = bedSide(object);
+    if (side) return side;
+  }
   return { x: object.useX, z: object.useZ };
+}
+
+/** How far out from the mattress's edge the middle of a body stands to make the bed. */
+export const TIDY_OUT = BODY_RADIUS + 0.06;
+
+/**
+ * A spot beside a bed's long side, a body's width out from the mattress, a little toward the
+ * foot (clear of a bedside table at the head): the side with room for a body, the one nearer the
+ * get-in spot first. Null when neither side has room.
+ */
+export function bedSide(bed: SimObject): { x: number; z: number } | null {
+  const dx = bed.x - bed.useX;
+  const dz = bed.z - bed.useZ;
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return null;
+  // Toward the head, and across the bed.
+  const fx = dx / length;
+  const fz = dz / length;
+  const sx = -fz;
+  const sz = fx;
+  const across = bed.block ? Math.abs(sx) * (bed.block.sx / 2) + Math.abs(sz) * (bed.block.sz / 2) : 0.6;
+  const story = bed.story ?? 0;
+  for (const toFoot of [0.25, 0.05, 0.45]) {
+    for (const sign of [1, -1]) {
+      const x = bed.x + sx * sign * (across + TIDY_OUT) - fx * toFoot;
+      const z = bed.z + sz * sign * (across + TIDY_OUT) - fz * toFoot;
+      if (!bodyBlocked(x, z, BODY_RADIUS, story)) return { x, z };
+    }
+  }
+  return null;
 }
 
 export function clipFor(verb: UseVerb): ClipId {

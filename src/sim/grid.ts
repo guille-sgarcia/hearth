@@ -166,7 +166,22 @@ const DIRS = [
   [0, -1],
 ];
 
-export function findPath(x0: number, z0: number, x1: number, z1: number, story = 0): { x: number; z: number; story?: number }[] | null {
+/** A standing body a path keeps clear of: its centre and the centre-to-centre gap to keep. */
+export type Avoid = { x: number; z: number; r: number };
+
+/**
+ * A grid path from one point to another on a story. `avoid` names bodies standing in the way
+ * (people seated, waiting or walking towards the walker): cells whose centre falls inside one are
+ * treated as blocked, so the path goes round them where there is room.
+ */
+export function findPath(
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  story = 0,
+  avoid: readonly Avoid[] = [],
+): { x: number; z: number; story?: number }[] | null {
   const startCell = cellOf(x0, z0);
   const goalCell = cellOf(x1, z1);
   const start = nearestFree(startCell.ix, startCell.iz, story);
@@ -212,6 +227,10 @@ export function findPath(x0: number, z0: number, x1: number, z1: number, story =
       if (cellBlocked(nx, nz, story)) continue;
       if (story === 0 && heightStepBlocked(cellCenter(cx, cz), cellCenter(nx, nz))) continue;
       const nid = index(nx, nz);
+      if (avoid.length > 0 && nid !== goalI) {
+        const c = cellCenter(nx, nz);
+        if (avoid.some((body) => (c.x - body.x) ** 2 + (c.z - body.z) ** 2 < body.r * body.r)) continue;
+      }
       const room = cellRoom(nx, nz, story);
       const tentative = gScore[current] + 1 + (room === 1 ? TIGHT_COST : room === 2 ? PINCH_COST : 0);
       if (tentative < gScore[nid]) {

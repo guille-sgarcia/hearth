@@ -9,10 +9,10 @@ import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
-import { dropQueued, queueUse, stopAction } from "./sim/actions";
+import { dropQueued, queueUse, stopAction, takeNotices, takeStairs } from "./sim/actions";
 import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
-import { outlineTargets, pickUseMesh } from "./view/pick-object";
+import { menuPiece, outlineTargets, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
@@ -188,6 +188,10 @@ async function bootGame(): Promise<void> {
     onChoose: (objectId, actionId) => {
       const player = world.agents.find((agent) => agent.role === "player");
       if (!player) return;
+      if (objectId.startsWith(STAIR_TARGET)) {
+        takeStairs(world, player, objectId.slice(STAIR_TARGET.length));
+        return;
+      }
       const result = queueUse(world, player, objectId, actionId);
       if (!result.ok) hud.toast(result.reason);
     },
@@ -470,7 +474,10 @@ async function bootGame(): Promise<void> {
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, view.camera.camera);
     const hit = pickUseMesh(raycaster, view.useMeshes, world.objects);
-    return hit && offersFor(hit).length > 0 ? hit.id : null;
+    const piece = hit ? menuPiece(world, hit) : null;
+    if (piece && offersFor(piece).length > 0) return piece.id;
+    // The stairs are no piece of furniture, but a click on them offers the way up or down.
+    return pickStair(raycaster.ray);
   };
   view.renderer.domElement.addEventListener("pointerdown", (event) => {
     if (mode === "create") return;
@@ -612,6 +619,8 @@ async function bootGame(): Promise<void> {
     world.control.wishX = wish.x;
     world.control.wishZ = wish.z;
     simulate(world, dt);
+    // A walk that could not be finished says why (the last word wins if there are several).
+    for (const line of takeNotices(world)) hud.toast(line);
     updateView(view, world, dt);
     hud.update(world);
     if (build.active()) {

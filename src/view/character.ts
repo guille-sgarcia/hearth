@@ -1226,6 +1226,23 @@ export function placeClip(action: Extract<Action, { type: "use" }>, object: SimO
       cushion: 0,
     };
   }
+  if (clip === "tidy") {
+    // Made from beside the mattress where the person stopped (the sim's bed side), facing it.
+    return {
+      u,
+      clip,
+      x: agent.x,
+      z: agent.z,
+      y: surfaceY(agent.x, agent.z, agent.story ?? 0),
+      pitch: -sample.pitch,
+      yaw: Math.atan2(object.x - agent.x, object.z - agent.z),
+      from: sample.from,
+      to: sample.to,
+      mix: sample.mix,
+      drop: 0,
+      cushion: 0,
+    };
+  }
   const dx = object.x - object.useX;
   const dz = object.z - object.useZ;
   const len = Math.hypot(dx, dz) || 1;
@@ -1464,7 +1481,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.phase += dt * (rig.figure ? walkRate(rig.figure, speed, rig.wrapper.scale.x) : 1.6 + Math.min(speed, 4) * 2.6);
 
   const action = agent.action;
-  const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
+  const using = action?.type === "use" ? (action.from ?? world.objects.find((object) => object.id === action.objectId)) : undefined;
   const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure, world) : null;
   const sleeping = Boolean(clip && (clip.clip === "sleep" || clip.clip === "nap" || clip.clip === "recline") && clip.u > 0.62);
   const talking = action?.type === "talk";

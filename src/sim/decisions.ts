@@ -2,7 +2,7 @@ import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-act
 import { motiveLevels, useGain } from "./needs";
 import { isDayWork, isNight } from "./time";
 import type { Agent, Fixture, ObjectKind, SimObject, World } from "./types";
-import { affinityBetween } from "./relationships";
+import { affinityBetween, isBusy } from "./relationships";
 
 /**
  * What a resident sets out to do. An object intent names the piece and, where the piece has
@@ -19,6 +19,27 @@ export type Intent =
   | { type: "seek"; partnerId: string };
 
 const FOOD: ObjectKind[] = ["fridge", "cupboard"];
+
+/** Sim-minutes a piece just used stays less appealing, so a day is not one piece over and over. */
+const STALE_MINUTES = 150;
+const STALE_COST = 14;
+
+/** What each person used last, and when (absolute sim-minutes). Not saved: a reload starts fresh. */
+const RECENT = new WeakMap<Agent, Map<string, number>>();
+
+export function noteUsed(world: World, agent: Agent, objectId: string): void {
+  const map = RECENT.get(agent) ?? new Map<string, number>();
+  map.set(objectId, world.clock.day * 1440 + world.clock.minute);
+  RECENT.set(agent, map);
+}
+
+/** How much less a piece appeals because this person used it lately. */
+function staleness(world: World, agent: Agent, objectId: string): number {
+  const at = RECENT.get(agent)?.get(objectId);
+  if (at === undefined) return 0;
+  const ago = world.clock.day * 1440 + world.clock.minute - at;
+  return ago >= STALE_MINUTES ? 0 : STALE_COST * (1 - ago / STALE_MINUTES);
+}
 /** Public pieces a person sits at for company. */
 const PUBLIC_SEATS = new Set<Fixture>(["seat", "bench", "lounge", "counter", "table"]);
 
@@ -32,7 +53,7 @@ function dist(agent: Agent, x: number, z: number): number {
 
 /** A piece someone could start on now: nobody has it, and food is left in it. */
 function free(world: World, agent: Agent, object: SimObject): boolean {
-  if (reservedBy(world, object.id, agent.id)) return false;
+  if (object.unreachable || reservedBy(world, object.id, agent.id)) return false;
   if (object.servings !== null && object.servings <= 0) return false;
   return true;
 }
@@ -89,10 +110,23 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   for (const object of usable(world, agent, FOOD)) {
     if (object.fixture === "bookcase") continue;
     const hunger = urge(agent.needs.hunger);
-    let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45;
+    let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45 - staleness(world, agent, object.id);
     if (agent.needs.hunger < 35) score += 25;
+    // A snack tops up; a proper hunger wants a meal at the table.
+    if (agent.needs.hunger < 45) score -= 10;
     if (object.chunkId === agent.homeChunkId) score += 4;
     consider(score, { type: "eat", objectId: object.id });
+  }
+
+  // A meal sat at the table at home, when properly hungry.
+  for (const object of world.objects) {
+    if (object.chunkId !== agent.homeChunkId || fixtureOf(object) !== "table" || !free(world, agent, object)) continue;
+    const hunger = urge(agent.needs.hunger);
+    let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45 - staleness(world, agent, object.id);
+    if (agent.needs.hunger < 35) score += 25;
+    if (agent.needs.hunger < 45) score += 6;
+    else score -= 12;
+    consider(score, { type: "eat", objectId: object.id, offerId: "eat" });
   }
 
   // Rested: no getting straight back into bed (a sleep ends once rest is full).
@@ -117,7 +151,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
 
   // Something to enjoy when bored: the television, the stereo, a book, the computer.
   for (const { object, offer, gain } of feeding(world, agent, "fun", 1.5)) {
-    let score = urge(motives.fun) * (0.7 + gain * 0.15) - dist(agent, object.useX, object.useZ) * 0.35;
+    let score = urge(motives.fun) * (0.7 + gain * 0.15) - dist(agent, object.useX, object.useZ) * 0.35 - staleness(world, agent, object.id);
     if (motives.fun < 30) score += 18;
     if (night && !agent.traits.nightOwl) score -= 10;
     consider(score, { type: "fun", objectId: object.id, offerId: offer.id });
@@ -125,7 +159,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
 
   // A wash when grubby: the shower first, the tub, the sink for a quick one.
   for (const { object, offer, gain } of feeding(world, agent, "hygiene", 4)) {
-    let score = urge(motives.hygiene) * (0.75 + gain * 0.05) - dist(agent, object.useX, object.useZ) * 0.35;
+    let score = urge(motives.hygiene) * (0.75 + gain * 0.05) - dist(agent, object.useX, object.useZ) * 0.35 - staleness(world, agent, object.id) * 0.5;
     if (motives.hygiene < 30) score += 20;
     consider(score, { type: "wash", objectId: object.id, offerId: offer.id });
   }
@@ -133,8 +167,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   if (agent.socialCooldown <= 0) {
     for (const other of world.agents) {
       if (other.id === agent.id) continue;
-      // Not someone asleep, busy at something, or out at work.
-      if (other.action?.type === "use" || other.action?.type === "shift") continue;
+      // Not someone asleep, busy at something, on the way to something, or out at work.
+      if (isBusy(other)) continue;
       const affinity = affinityBetween(world, agent.id, other.id);
       let score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
@@ -154,7 +188,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       const score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
         6 -
-        dist(agent, object.useX, object.useZ) * 0.4;
+        dist(agent, object.useX, object.useZ) * 0.4 -
+        staleness(world, agent, object.id);
       consider(score, { type: "social", objectId: object.id, offerId: offer.id });
     }
   }

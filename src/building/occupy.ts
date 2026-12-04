@@ -1,4 +1,4 @@
-import { ASH_STAIR, ASH_WALL_TOP, ashLoftPolygon, ashSlabTop, ashUpperWalls } from './ash-loft.ts';
+import { ASH_STAIR, ASH_WALL_TOP, ashLoftPolygon, ashSlabTop, ashStairRails, ashUpperWalls } from './ash-loft.ts';
 import { dist, distToSegment, localToCity, pointInPolygon } from './geom.ts';
 import type { HouseholdModel, StairRun, Vec2, WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
@@ -96,6 +96,8 @@ function withAshLoft(base: WalkField): WalkField {
     b: { ...wall.b },
     thickness: wall.thickness,
   }));
+  // The railing round the stair hole, so no one walks off the loft floor into it.
+  for (const rail of ashStairRails()) solids.push({ story: 1, a: { ...rail.a }, b: { ...rail.b }, thickness: 0.06 });
   return {
     ...base,
     floors: base.floors.concat([{ story: 1, polygon: ashLoftPolygon(), top: ashSlabTop() }]),
@@ -309,7 +311,7 @@ function progress(stair: StairPortal, point: Vec2): number {
 
 /**
  * Reaching the last tread, which is flush with the upper floor, changes story
- * in place. Walking back off the bottom tread returns to the lower floor.
+ * in place. Walking back down past the top treads returns to the lower floor.
  */
 export function applyStairStep(person: { x: number; z: number; story?: number }): void {
   const story = person.story ?? 0;
@@ -318,7 +320,10 @@ export function applyStairStep(person: { x: number; z: number; story?: number })
   const along = treadAlong(stair, progress(stair, person));
   const last = (Math.max(1, stair.steps) - 1) / Math.max(1, stair.steps);
   if (story === stair.fromStory && along >= last) person.story = stair.toStory;
-  else if (story === stair.toStory && along <= 0) person.story = stair.fromStory;
+  // Going down, the person is on the lower story's flight once below the top treads (a tread
+  // short of where going up switches, so the two never flap), before the railing round the
+  // hole in the upper floor, which stands on that floor, would be in their way.
+  else if (story === stair.toStory && along <= last - 1.5 / Math.max(1, stair.steps)) person.story = stair.fromStory;
 }
 
 export function plateTopAt(x: number, z: number, story: number): number | undefined {
