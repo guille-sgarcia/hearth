@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import type { SimObject } from "../sim/types";
+import { walkField } from "../building/occupy.ts";
+import { offersFor, spotMates } from "../sim/object-actions";
+import type { SimObject, World } from "../sim/types";
 
 const HEIGHT: Record<SimObject["kind"], number> = {
   bed: 0.55,
@@ -44,16 +46,22 @@ function shown(object: THREE.Object3D | null): boolean {
   return true;
 }
 
-/**
- * The use piece the ray meets first. A piece with a drawn mesh is hit on that mesh; one the
- * scene has no mesh for (a piece baked into the house) on its footprint box. A small piece in
- * front no longer takes a click meant for the one behind it.
- */
-export function pickUseMesh(
-  raycaster: THREE.Raycaster,
-  meshes: ReadonlyMap<string, THREE.Object3D>,
-  objects: readonly SimObject[],
-): SimObject | null {
+/** Pieces small enough that their drawn mesh is a few pixels: a click on the box round them counts. */
+const SMALL: ReadonlySet<SimObject["kind"]> = new Set(["lamp", "phone", "television"]);
+
+/** Glass, a shower screen, a window: a click goes through it to the piece behind. */
+function seeThrough(object: THREE.Object3D): boolean {
+  const material = (object as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+  if (!material) return false;
+  const list = Array.isArray(material) ? material : [material];
+  return list.length > 0 && list.every((item) => item.transparent && item.opacity < 0.5);
+}
+
+/** The roots to trace and the piece each stands for, kept while the map and the objects stay the same. */
+let ownerCache: { meshes: ReadonlyMap<string, THREE.Object3D>; objects: readonly SimObject[]; size: number; owner: Map<THREE.Object3D, string>; roots: THREE.Object3D[]; byId: Map<string, SimObject> } | null = null;
+
+function owners(meshes: ReadonlyMap<string, THREE.Object3D>, objects: readonly SimObject[]) {
+  if (ownerCache && ownerCache.meshes === meshes && ownerCache.objects === objects && ownerCache.size === meshes.size) return ownerCache;
   const byId = new Map(objects.map((object) => [object.id, object] as const));
   const owner = new Map<THREE.Object3D, string>();
   const roots: THREE.Object3D[] = [];
@@ -62,10 +70,27 @@ export function pickUseMesh(
     owner.set(root, id);
     roots.push(root);
   }
+  ownerCache = { meshes, objects, size: meshes.size, owner, roots, byId };
+  return ownerCache;
+}
+
+/**
+ * The use piece the ray meets first. A piece with a drawn mesh is hit on that mesh; one the
+ * scene has no mesh for (a piece baked into the house) on its footprint box, and so is a small
+ * piece (a lamp, a phone), whose stem or handset alone is too thin to click. Glass is clicked
+ * through, so a piece seen through a shower screen is the one picked. A small piece in front no
+ * longer takes a click meant for the one behind it.
+ */
+export function pickUseMesh(
+  raycaster: THREE.Raycaster,
+  meshes: ReadonlyMap<string, THREE.Object3D>,
+  objects: readonly SimObject[],
+): SimObject | null {
+  const { owner, roots, byId } = owners(meshes, objects);
   let best: SimObject | null = null;
   let bestDist = Infinity;
   for (const hit of raycaster.intersectObjects(roots, true)) {
-    if (!shown(hit.object)) continue;
+    if (!shown(hit.object) || seeThrough(hit.object)) continue;
     let id: string | undefined;
     for (let at: THREE.Object3D | null = hit.object; at && !id; at = at.parent) id = owner.get(at);
     const object = id ? byId.get(id) : undefined;
@@ -75,7 +100,8 @@ export function pickUseMesh(
     break;
   }
   for (const object of objects) {
-    if (object.id.includes("address-") || meshes.has(object.id)) continue;
+    if (object.id.includes("address-")) continue;
+    if (meshes.has(object.id) && !SMALL.has(object.kind)) continue;
     const distance = footprintDistance(raycaster.ray, object);
     if (distance === null || distance >= bestDist) continue;
     best = object;
@@ -103,7 +129,8 @@ function footprintDistance(ray: THREE.Ray, object: SimObject): number | null {
   const hx = object.block ? object.block.sx / 2 : 0.3;
   const hz = object.block ? object.block.sz / 2 : 0.3;
   const hy = HEIGHT[object.kind];
-  _matrix.makeRotationY(object.yaw);
+  // An authored piece's block is drawn square to the world; a placed one's turns with the piece.
+  _matrix.makeRotationY(object.id.startsWith("raised-") ? object.yaw : 0);
   _matrix.setPosition(object.x, hy, object.z);
   _matrix.invert();
   _ray.copy(ray).applyMatrix4(_matrix);
@@ -111,4 +138,42 @@ function footprintDistance(ray: THREE.Ray, object: SimObject): number | null {
   _box.max.set(hx, hy, hz);
   if (!_ray.intersectBox(_box, _hit)) return null;
   return _ray.origin.distanceTo(_hit);
+}
+
+/**
+ * The piece whose menu a click opens. Pieces used from one spot (a desk and the chair drawn up
+ * to it) are one place: whichever is clicked, the menu with every use of the spot opens, which is
+ * the mate with the most uses (the desk's Sit, Work and Use computer, not the chair's Sit alone).
+ */
+export function menuPiece(world: World, object: SimObject): SimObject {
+  let best = object;
+  for (const mate of spotMates(world, object)) {
+    if (offersFor(mate).length > offersFor(best).length) best = mate;
+  }
+  return best;
+}
+
+/** A stair under the pointer, as the id its travel menu goes by ("stair:<id>"). */
+export const STAIR_TARGET = "stair:";
+
+/**
+ * The stair the ray meets first, if it meets one before `nearest` (the distance to a piece it
+ * already hit): its treads' box, turned with the flight, from the lower floor up to the upper.
+ */
+export function pickStair(ray: THREE.Ray, nearest = Infinity): string | null {
+  let best: string | null = null;
+  let bestDistance = nearest;
+  for (const stair of walkField().stairs) {
+    _matrix.makeRotationY(stair.rotation).setPosition(stair.position.x, 0, stair.position.z).invert();
+    _ray.copy(ray).applyMatrix4(_matrix);
+    _box.min.set(-stair.run / 2, stair.fromY, -stair.width / 2);
+    _box.max.set(stair.run / 2, stair.toY, stair.width / 2);
+    if (!_ray.intersectBox(_box, _hit)) continue;
+    const distance = _hit.distanceTo(_ray.origin);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = STAIR_TARGET + stair.id;
+    }
+  }
+  return best;
 }

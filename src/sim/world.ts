@@ -3,6 +3,7 @@ import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
 import { DEFAULT_TIMESCALE } from "./time";
 import { applyStream } from "./stream";
+import { startingMotives } from "./needs";
 import { makeAppearance, type Appearance } from "./appearance";
 import { CATALOGUE } from "./look/catalogue";
 import { lookFromV1 } from "./look/migrate";
@@ -174,6 +175,7 @@ export function createWorld(seed = 1): World {
     building: null!,
     buildRevision: 0,
   };
+  for (const agent of world.agents) agent.motives = startingMotives(agent);
   applyStream(world);
   attachModules(world);
   const jonah = world.agents.find((agent) => agent.id === "jonah")!;

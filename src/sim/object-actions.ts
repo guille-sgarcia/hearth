@@ -1,4 +1,6 @@
-import type { ClipId, Fixture, ObjectKind, QueuedUse, SimObject, UseVerb, World } from "./types";
+import { BODY_RADIUS, bodyBlocked } from "./grid";
+import { PROP_TEMPLATES } from "./layout";
+import type { Agent, ClipId, Fixture, ObjectKind, QueuedUse, SimObject, UseVerb, World } from "./types";
 
 /** Real seconds for the authored get-in and get-out. The hold between them is in sim-minutes. */
 export const ENTER_SECONDS: Record<ClipId, number> = {
@@ -78,7 +80,8 @@ const LOUNGE: readonly ObjectOffer[] = [
 const DESK: readonly ObjectOffer[] = [
   { id: "sit", label: "Sit", verb: "sit", clip: "sit", hold: 12 },
   { id: "work", label: "Work", verb: "work", clip: "work", hold: 16 },
-  { id: "computer", label: "Use computer", verb: "work", clip: "work", hold: 16 },
+  // Play on the computer: the same seat at the desk, for fun rather than work.
+  { id: "computer", label: "Use computer", verb: "sit", clip: "work", hold: 16 },
 ];
 
 const OFFERS: Record<Fixture, readonly ObjectOffer[]> = {
@@ -156,7 +159,10 @@ const SEAT_FIXTURES: readonly Fixture[] = ["seat", "bench", "lounge"];
 /** How near a chair must stand to a table to be sat at for a meal. */
 export const TABLE_SEAT_REACH = 1.3;
 
-/** A free chair, bench, or lounge close enough to watch from (or, nearer, to eat at a table from). */
+/**
+ * A free chair, bench, or lounge close enough to watch from (or, nearer, to eat at a table from);
+ * one the watcher has taken counts.
+ */
 export function seatBeside(world: World, screen: SimObject, exceptId: string, reach = 2.5): SimObject | null {
   let best: SimObject | null = null;
   let bestDistance = reach;
@@ -164,6 +170,8 @@ export function seatBeside(world: World, screen: SimObject, exceptId: string, re
     if (object.id === screen.id) continue;
     if (!SEAT_FIXTURES.includes(fixtureOf(object))) continue;
     if (object.occupantId && object.occupantId !== exceptId) continue;
+    // Somebody walking over to sit there has it too.
+    if (object.occupantId !== exceptId && world.agents.some((agent) => agent.id !== exceptId && agent.action?.type === "go" && agent.action.next.type === "use" && agent.action.next.objectId === object.id)) continue;
     const distance = Math.hypot(object.x - screen.x, object.z - screen.z);
     if (distance >= bestDistance) continue;
     best = object;
@@ -172,14 +180,51 @@ export function seatBeside(world: World, screen: SimObject, exceptId: string, re
   return best;
 }
 
-/** Where a use begins. Watching sits down when a seat is close, and so does a meal at a table. */
-export function approachOf(world: World, object: SimObject, agentId: string): { x: number; z: number } {
+/**
+ * Where a use begins. Watching sits down when a seat is close, and so does a meal at a table;
+ * making a bed is done from beside the mattress, not from the foot where it is got into.
+ */
+export function approachOf(world: World, object: SimObject, agentId: string, clip?: ClipId): { x: number; z: number } {
   const fixture = fixtureOf(object);
   if (fixture === "television" || fixture === "table") {
     const seat = seatBeside(world, object, agentId, fixture === "table" ? TABLE_SEAT_REACH : undefined);
     if (seat) return { x: seat.useX, z: seat.useZ };
   }
+  if (clip === "tidy") {
+    const side = bedSide(object);
+    if (side) return side;
+  }
   return { x: object.useX, z: object.useZ };
+}
+
+/** How far out from the mattress's edge the middle of a body stands to make the bed. */
+export const TIDY_OUT = BODY_RADIUS + 0.06;
+
+/**
+ * A spot beside a bed's long side, a body's width out from the mattress, a little toward the
+ * foot (clear of a bedside table at the head): the side with room for a body, the one nearer the
+ * get-in spot first. Null when neither side has room.
+ */
+export function bedSide(bed: SimObject): { x: number; z: number } | null {
+  const dx = bed.x - bed.useX;
+  const dz = bed.z - bed.useZ;
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return null;
+  // Toward the head, and across the bed.
+  const fx = dx / length;
+  const fz = dz / length;
+  const sx = -fz;
+  const sz = fx;
+  const across = bed.block ? Math.abs(sx) * (bed.block.sx / 2) + Math.abs(sz) * (bed.block.sz / 2) : 0.6;
+  const story = bed.story ?? 0;
+  for (const toFoot of [0.25, 0.05, 0.45]) {
+    for (const sign of [1, -1]) {
+      const x = bed.x + sx * sign * (across + TIDY_OUT) - fx * toFoot;
+      const z = bed.z + sz * sign * (across + TIDY_OUT) - fz * toFoot;
+      if (!bodyBlocked(x, z, BODY_RADIUS, story)) return { x, z };
+    }
+  }
+  return null;
 }
 
 export function clipFor(verb: UseVerb): ClipId {
@@ -200,19 +245,82 @@ export function toQueued(object: SimObject, offer: ObjectOffer): QueuedUse {
   };
 }
 
-/** True when someone else is walking to, queued for, or already using the object. */
+/** What a food piece holds when full: its authored servings, or a placed larder's or cupboard's. */
+export function servingsHeld(object: SimObject): number {
+  const authored = FULL.get(object.id);
+  if (authored !== undefined) return authored;
+  return object.kind === "fridge" ? 8 : object.kind === "cupboard" ? 6 : (object.servings ?? 0);
+}
+
+const FULL = new Map(PROP_TEMPLATES.filter((prop) => prop.servings !== null).map((prop) => [prop.id, prop.servings as number]));
+
+/** Two pieces whose use points are this close are used from the same spot (a desk and its chair). */
+const SHARED_SPOT = 0.45;
+
+/**
+ * The pieces used from the same spot as this one, itself first: the desk and the chair drawn up
+ * to it are one place to sit, so taking either takes both.
+ */
+export function spotMates(world: World, object: SimObject): SimObject[] {
+  const mates = [object];
+  for (const other of world.objects) {
+    if (other === object || (other.story ?? 0) !== (object.story ?? 0)) continue;
+    if (Math.abs(other.useX - object.useX) > SHARED_SPOT || Math.abs(other.useZ - object.useZ) > SHARED_SPOT) continue;
+    if (Math.hypot(other.useX - object.useX, other.useZ - object.useZ) <= SHARED_SPOT) mates.push(other);
+  }
+  return mates;
+}
+
+/**
+ * True when someone else is walking to, queued for, or already using the object, or a piece
+ * used from the same spot, or (for a seat) is sitting on it to watch the television.
+ */
 export function reservedBy(world: World, objectId: string, exceptId: string): boolean {
   const object = world.objects.find((item) => item.id === objectId);
-  if (object?.occupantId && object.occupantId !== exceptId) return true;
+  const ids = object ? spotMates(world, object).map((item) => item.id) : [objectId];
+  for (const id of ids) {
+    const piece = id === objectId ? object : world.objects.find((item) => item.id === id);
+    if (piece?.occupantId && piece.occupantId !== exceptId) return true;
+  }
   for (const agent of world.agents) {
     if (agent.id === exceptId) continue;
-    if (agent.queue?.some((item) => item.objectId === objectId)) return true;
+    if (agent.queue?.some((item) => ids.includes(item.objectId))) return true;
     const action = agent.action;
     if (!action) continue;
     // Answering a call is a pose where they stand. It does not take the phone.
     if (action.type === "use" && action.clip === "answer") continue;
-    if (action.type === "use" && action.objectId === objectId) return true;
-    if (action.type === "go" && action.next.type === "use" && action.next.objectId === objectId) return true;
+    if (action.type === "use" && ids.includes(action.objectId)) return true;
+    if (action.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return true;
   }
   return false;
+}
+
+/** Who else has the object (or a piece used from its spot): using it, walking to it, or queued for it. */
+export function usedBy(world: World, objectId: string, exceptId: string): Agent | null {
+  const object = world.objects.find((item) => item.id === objectId);
+  const ids = object ? spotMates(world, object).map((item) => item.id) : [objectId];
+  for (const agent of world.agents) {
+    if (agent.id === exceptId) continue;
+    const action = agent.action;
+    if (action?.type === "use" && action.clip !== "answer" && ids.includes(action.objectId)) return agent;
+    if (action?.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return agent;
+    if (agent.queue?.some((item) => ids.includes(item.objectId))) return agent;
+  }
+  for (const id of ids) {
+    const piece = world.objects.find((item) => item.id === id);
+    const holder = piece?.occupantId && piece.occupantId !== exceptId ? world.agents.find((agent) => agent.id === piece.occupantId) : undefined;
+    if (holder) return holder;
+  }
+  return null;
+}
+
+/**
+ * The seat a watcher takes (or a diner at a table), claimed with the screen or the table so nobody
+ * else sits down on it (let go with the rest at the use's end).
+ */
+export function claimWatchSeat(world: World, screen: SimObject, agentId: string): void {
+  const fixture = fixtureOf(screen);
+  if (fixture !== "television" && fixture !== "table") return;
+  const seat = seatBeside(world, screen, agentId, fixture === "table" ? TABLE_SEAT_REACH : undefined);
+  if (seat && !reservedBy(world, seat.id, agentId)) seat.occupantId = agentId;
 }

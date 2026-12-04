@@ -55,6 +55,8 @@ export type Action =
       waypoints: { x: number; z: number; story?: number }[];
       next: Followup;
       stuck: number;
+      /** Times this walk has found a new way round someone in the way. */
+      replans?: number;
     }
   | {
       type: "use";
@@ -67,6 +69,8 @@ export type Action =
       stageTime?: number;
       untilRested?: boolean;
       label?: string;
+      /** The piece as it stood when it was moved or taken away mid-use: the get-up plays there. */
+      from?: SimObject;
     }
   | { type: "talk"; partnerId: string; remaining: number }
   | {
@@ -86,6 +90,8 @@ export type Agent = {
   z: number;
   yaw: number;
   needs: Record<NeedId, number>;
+  /** Fun and hygiene, beside the needs. Saved; absent in older saves (then seeded from the needs). */
+  motives?: { fun: number; hygiene: number };
   traits: Traits;
   money: number;
   /** Ground is 0. A stair the player climbs sets the next story. */
@@ -135,6 +141,8 @@ export type SimObject = {
   lit?: boolean;
   occupantId: string | null;
   story?: number;
+  /** A placed piece with no room for a body on any side: it cannot be used where it stands. */
+  unreachable?: boolean;
 };
 
 export type Relationship = {
