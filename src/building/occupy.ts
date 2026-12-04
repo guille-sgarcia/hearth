@@ -1,4 +1,4 @@
-import { ASH_STAIR, ASH_WALL_TOP, ashLoftPolygon, ashSlabTop, ashStairRails, ashUpperWalls } from './ash-loft.ts';
+import { ASH_STAIR, ASH_WALL_TOP, ashLoftPolygon, ashLoftSolids, ashSlabTop, ashStairRails, ashUpperWalls } from './ash-loft.ts';
 import { dist, distToSegment, localToCity, pointInPolygon } from './geom.ts';
 import type { HouseholdModel, StairRun, Vec2, WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
@@ -98,6 +98,7 @@ function withAshLoft(base: WalkField): WalkField {
   }));
   // The railing round the stair hole, so no one walks off the loft floor into it.
   for (const rail of ashStairRails()) solids.push({ story: 1, a: { ...rail.a }, b: { ...rail.b }, thickness: 0.06 });
+  solids.push(...ashLoftSolids());
   return {
     ...base,
     floors: base.floors.concat([{ story: 1, polygon: ashLoftPolygon(), top: ashSlabTop() }]),
@@ -202,6 +203,8 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
       });
     }
   }
+  // The adopted Ash House keeps its loft's furniture where the authored loft has it.
+  if (model.adoptedStructureId === 'ash-house' && model.stairs.some((stair) => stair.id === ASH_STAIR.id)) solids.push(...ashLoftSolids());
   const groundTop = groundWallTop(model);
   const floors: FloorPlate[] = [];
   const stories = new Set<number>();

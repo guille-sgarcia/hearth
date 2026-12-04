@@ -117,6 +117,42 @@ export function addAshLoft(model: HouseholdModel): HouseholdModel {
   return covered;
 }
 
+/** A piece of the loft's furniture: where it stands, its footprint, and where a body uses it. */
+export type LoftPiece = {
+  id: string;
+  kind: 'sofa' | 'bookcase';
+  label: string;
+  x: number;
+  z: number;
+  yaw: number;
+  useX: number;
+  useZ: number;
+  block: { sx: number; sz: number };
+};
+
+/**
+ * The loft is a den under the roof: a sofa against the north wall and a bookcase beside it,
+ * clear of the stair hole (which runs along the east wall) and of the landing at its top. The
+ * reader stands with the play camera (which looks in from the west) to her side.
+ */
+export const ASH_LOFT_PIECES: readonly LoftPiece[] = [
+  { id: 'ash-loft-sofa', kind: 'sofa', label: 'Loft sofa', x: 7.2, z: 12.1, yaw: Math.PI, useX: 7.2, useZ: 10.8, block: { sx: 1.7, sz: 0.88 } },
+  { id: 'ash-loft-bookcase', kind: 'bookcase', label: 'Loft bookcase', x: 10.4, z: 12.67, yaw: 0, useX: 10.4, useZ: 11.85, block: { sx: 0.92, sz: 0.36 } },
+];
+
+/** The loft pieces as solid spans on the upper story: nobody walks through the sofa. */
+export function ashLoftSolids(): { story: number; a: Vec2; b: Vec2; thickness: number }[] {
+  return ASH_LOFT_PIECES.map((piece) => {
+    const alongX = piece.block.sx >= piece.block.sz;
+    const long = (alongX ? piece.block.sx : piece.block.sz) - (alongX ? piece.block.sz : piece.block.sx);
+    const thickness = alongX ? piece.block.sz : piece.block.sx;
+    const half = Math.max(0, long / 2);
+    return alongX
+      ? { story: 1, a: { x: piece.x - half, z: piece.z }, b: { x: piece.x + half, z: piece.z }, thickness }
+      : { story: 1, a: { x: piece.x, z: piece.z - half }, b: { x: piece.x, z: piece.z + half }, thickness };
+  });
+}
+
 /** How far out from the stair hole's edge its railing stands. */
 const RAIL_OUT = 0.06;
 

@@ -6,6 +6,7 @@
  * built to these same coordinates and exported to public/models.
  */
 import { workBlocks, WORK_SITES } from "./workplaces";
+import { ASH_LOFT_PIECES } from "../building/ash-loft.ts";
 
 export const CELL = 0.5;
 
@@ -70,6 +71,8 @@ export type PropTemplate = {
   useZ: number;
   block: { sx: number; sz: number } | null;
   servings: number | null;
+  /** The floor it stands on (the ground unless said); an upper floor's pieces block only up there. */
+  story?: number;
 };
 
 const THICK = 0.22;
@@ -640,12 +643,15 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     kind: "bookcase",
     chunkId: "ash-house",
     label: "Bookcase",
-    x: 4.29,
-    z: 9.55,
+    // Against the living room's side of the kitchen partition, its shelves to the north. The
+    // reader stands in the room with the play camera (which looks in from the west) to her side,
+    // so she is seen in profile at the shelves rather than hidden behind them.
+    x: 5.35,
+    z: 8.45,
     yaw: 0,
-    useX: 5.15,
-    useZ: 9.55,
-    block: { sx: 0.36, sz: 0.92 },
+    useX: 5.35,
+    useZ: 9.3,
+    block: { sx: 0.92, sz: 0.36 },
     servings: null,
   },
   {
@@ -942,7 +948,13 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     block: { sx: BOOKCASE.sx, sz: BOOKCASE.sz },
     servings: null,
   },
-] satisfies PropTemplate[]).map(seatProp);
+] satisfies PropTemplate[]).map(seatProp).concat(
+  // Up in the Ash loft (its footprints block the upper story's walk, not the ground grid).
+  ASH_LOFT_PIECES.map((piece) => ({ ...piece, chunkId: "ash-house", block: { ...piece.block }, servings: null, story: 1 })),
+);
+
+/** The authored pieces that stand on the ground story. */
+export const GROUND_PROPS: readonly PropTemplate[] = PROP_TEMPLATES.filter((prop) => (prop.story ?? 0) === 0);
 
 /**
  * Ash House meshes that are not usable props, sized from the city-mesh
@@ -962,7 +974,7 @@ export const ASH_SOLIDS: { x: number; z: number; sx: number; sz: number }[] = [
 type Footprint = { x: number; z: number; sx: number; sz: number };
 
 const SOLID_FOOTPRINTS: Footprint[] = [
-  ...PROP_TEMPLATES.flatMap((prop) => (prop.block ? [{ x: prop.x, z: prop.z, sx: prop.block.sx, sz: prop.block.sz }] : [])),
+  ...GROUND_PROPS.flatMap((prop) => (prop.block ? [{ x: prop.x, z: prop.z, sx: prop.block.sx, sz: prop.block.sz }] : [])),
   ...ASH_SOLIDS,
 ];
 

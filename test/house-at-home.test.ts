@@ -46,8 +46,9 @@ describe("Ash House with the household at home", () => {
             for (let t = 0; t < 240; t += 0.05) {
               simulate(world, 0.05);
               const now = action(me);
-              // (A few centimetres as someone steps off a piece beside the walk is not walking into them.)
-              if (now?.type === "go" && world.agents.some((other) => other.id !== me.id && Math.hypot(other.x - me.x, other.z - me.z) < bodyClearance(me.appearance, other.appearance) - 0.05)) overlaps++;
+              // (A few centimetres as someone steps off a piece beside the walk is not walking into them,
+              // and nor is crossing the loft over someone on the floor below.)
+              if (now?.type === "go" && world.agents.some((other) => other.id !== me.id && (other.story ?? 0) === (me.story ?? 0) && Math.hypot(other.x - me.x, other.z - me.z) < bodyClearance(me.appearance, other.appearance) - 0.05)) overlaps++;
               if (now?.type === "use" && now.objectId === piece.id && now.stage === "hold") {
                 held = true;
                 break;

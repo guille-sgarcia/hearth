@@ -19,6 +19,59 @@ function wallBox(a: { x: number; z: number }, b: { x: number; z: number }, thick
   return mesh;
 }
 
+/** The loft's windows, by distance along each wall from its first end: two to a wall, over the rooms below. */
+const LOFT_WINDOWS: Record<string, number[]> = {
+  "ash-loft-south": [2.5, 9.5],
+  "ash-loft-north": [2.5, 9.5],
+  "ash-loft-east": [2.5, 7.5],
+  "ash-loft-west": [2.5, 7.5],
+};
+const WINDOW_WIDTH = 1.1;
+const WINDOW_SILL = 0.9;
+const WINDOW_HEAD = 2.0;
+const TRIM = "#fbf6ee";
+
+/**
+ * A loft wall with its windows cut through: piers between the openings, a sill wall under and a
+ * head over each, a white frame and a pane of glass. One group, placed and turned as a plain
+ * wall box would be, so the cutaway lowers or hides it whole.
+ */
+function windowedWall(a: { x: number; z: number }, b: { x: number; z: number }, thickness: number, height: number, base: number, centers: number[]): THREE.Group {
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const group = new THREE.Group();
+  group.position.set((a.x + b.x) / 2, base, (a.z + b.z) / 2);
+  group.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
+  const plaster = new THREE.MeshStandardMaterial({ color: PLASTER, roughness: 0.86 });
+  const trim = new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: "#bcd6e4", roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.35 });
+  const box = (x0: number, x1: number, y0: number, y1: number, depth: number, material: THREE.Material): void => {
+    if (x1 - x0 < 1e-3 || y1 - y0 < 1e-3) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, depth), material);
+    mesh.position.set((x0 + x1) / 2 - length / 2, (y0 + y1) / 2, 0);
+    mesh.castShadow = material !== glass;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  const openings = [...centers].sort((p, q) => p - q).map((c) => [c - WINDOW_WIDTH / 2, c + WINDOW_WIDTH / 2] as const);
+  let from = 0;
+  for (const [x0, x1] of openings) {
+    box(from, x0, 0, height, thickness, plaster);
+    box(x0, x1, 0, WINDOW_SILL, thickness, plaster);
+    box(x0, x1, WINDOW_HEAD, height, thickness, plaster);
+    // Frame round the opening, standing a little proud of both faces, and the pane in the middle.
+    const frame = 0.06;
+    box(x0, x1, WINDOW_SILL - 0.02, WINDOW_SILL + frame, thickness + 0.06, trim);
+    box(x0, x1, WINDOW_HEAD - frame, WINDOW_HEAD, thickness + 0.04, trim);
+    box(x0, x0 + frame, WINDOW_SILL, WINDOW_HEAD, thickness + 0.04, trim);
+    box(x1 - frame, x1, WINDOW_SILL, WINDOW_HEAD, thickness + 0.04, trim);
+    box((x0 + x1) / 2 - 0.02, (x0 + x1) / 2 + 0.02, WINDOW_SILL, WINDOW_HEAD, thickness * 0.4, trim);
+    box(x0 + frame, x1 - frame, WINDOW_SILL + frame, WINDOW_HEAD - frame, 0.02, glass);
+    from = x1;
+  }
+  box(from, length, 0, height, thickness, plaster);
+  return group;
+}
+
 function gable(eave: number, rise: number): THREE.Mesh {
   const overhang = 0.45;
   const x0 = ASH_SHELL.minX - overhang;
@@ -96,7 +149,8 @@ export function mountAshUpper(parent: THREE.Object3D): { walls: THREE.Object3D[]
   const walls: THREE.Object3D[] = [];
   const facing = ["s", "e", "n", "w"];
   ashUpperWalls().forEach((wall, index) => {
-    const mesh = wallBox(wall.a, wall.b, wall.thickness, STORY_HEIGHT, top);
+    const centers = LOFT_WINDOWS[wall.id];
+    const mesh = centers ? windowedWall(wall.a, wall.b, wall.thickness, STORY_HEIGHT, top, centers) : wallBox(wall.a, wall.b, wall.thickness, STORY_HEIGHT, top);
     mesh.name = wall.id;
     mesh.userData.hearth_kind = "wall";
     mesh.userData.hearth_structure = "ash-house";

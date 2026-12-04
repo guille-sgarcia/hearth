@@ -226,7 +226,7 @@ function addShell(
     });
   }
   for (const prop of PROP_TEMPLATES) {
-    if (prop.chunkId !== placeId) continue;
+    if (prop.chunkId !== placeId || (prop.story ?? 0) !== 0) continue;
     if (prop.useX <= minX || prop.useX >= maxX || prop.useZ <= minZ || prop.useZ >= maxZ) continue;
     spots.push({ id: prop.id, placeId, roomId, name: prop.label, x: prop.useX, z: prop.useZ });
   }

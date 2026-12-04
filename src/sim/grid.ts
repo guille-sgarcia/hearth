@@ -44,7 +44,7 @@ function buildGrid(): Uint8Array {
       }
       if (!blocked) {
         for (const p of PROP_TEMPLATES) {
-          if (!p.block) continue;
+          if (!p.block || (p.story ?? 0) !== 0) continue;
           if (rectHits(x0, z0, x1, z1, p.x, p.z, p.block.sx, p.block.sz)) {
             blocked = true;
             break;
@@ -170,6 +170,14 @@ const DIRS = [
 export type Avoid = { x: number; z: number; r: number };
 
 /**
+ * The exact end of a walk is solid on its own story. The ground's baked footprints say nothing
+ * about an upper floor, whose solids are the live walk field's.
+ */
+function endBlocked(x: number, z: number, story: number): boolean {
+  return story === 0 ? pointBlocked(x, z) : liveBlocked({ x, z }, story, 0);
+}
+
+/**
  * A grid path from one point to another on a story. `avoid` names bodies standing in the way
  * (people seated, waiting or walking towards the walker): cells whose centre falls inside one are
  * treated as blocked, so the path goes round them where there is room.
@@ -188,7 +196,7 @@ export function findPath(
   const goal = nearestFree(goalCell.ix, goalCell.iz, story);
   if (!start || !goal) return null;
   if (start.ix === goal.ix && start.iz === goal.iz) {
-    return pointBlocked(x1, z1) ? [cellCenter(goal.ix, goal.iz)] : [{ x: x1, z: z1 }];
+    return endBlocked(x1, z1, story) ? [cellCenter(goal.ix, goal.iz)] : [{ x: x1, z: z1 }];
   }
 
   const startI = index(start.ix, start.iz);
@@ -254,7 +262,7 @@ export function findPath(
     if (cursor < 0) return null;
   }
   points.reverse();
-  if (!pointBlocked(x1, z1)) points.push({ x: x1, z: z1 });
+  if (!endBlocked(x1, z1, story)) points.push({ x: x1, z: z1 });
   return points;
 }
 

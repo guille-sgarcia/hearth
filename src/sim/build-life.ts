@@ -1,14 +1,15 @@
 import { localToCity } from "../building/geom.ts";
 import { cloneModel, type FurnitureKind, type FurniturePiece, type HouseholdModel, type Vec2, type WallSegment } from "../building/model.ts";
-import { fieldFromModel, publishModel, setWalkField } from "../building/occupy.ts";
+import { fieldFromModel, heightStepBlocked, publishModel, setWalkField } from "../building/occupy.ts";
 import { addAshLoft } from "../building/ash-loft.ts";
 import { coverClosedRooms } from "../building/stories.ts";
 import { tryAddWall } from "../building/validate.ts";
 import { CITY_SHELF, KIT_SHELF } from "../building/catalog.ts";
 import type { PursePort } from "../building/play.ts";
 import { creditMarks, drawMarks } from "../economy/money.ts";
-import { BOUNDS, STRUCTURES, WALLS, type Wall } from "./layout";
-import { BODY_RADIUS, bodyBlocked } from "./grid";
+import { BOUNDS, CELL, STRUCTURES, WALLS, type Wall } from "./layout";
+import { BODY_RADIUS, bodyBlocked, cellBlocked, cellCenter, cellOf } from "./grid";
+import { doorFacesNorth } from "./steps";
 import { promoteQueue, releaseObject, stopAction } from "./actions";
 import type { Fixture, ObjectKind, SimObject, World } from "./types";
 
@@ -60,7 +61,7 @@ const USE_REACH = 0.47;
  * published walls and pieces). Null when none has room: the piece stands in a corner nobody can
  * get to.
  */
-function useSpot(model: HouseholdModel, piece: FurniturePiece): Vec2 | null {
+function useSpot(model: HouseholdModel, piece: FurniturePiece, walkable: Reach | null): Vec2 | null {
   const story = piece.story ?? 0;
   const sin = Math.sin(piece.rotation);
   const cos = Math.cos(piece.rotation);
@@ -80,11 +81,71 @@ function useSpot(model: HouseholdModel, piece: FurniturePiece): Vec2 | null {
         const reach = half + USE_REACH + out;
         const local = { x: piece.position.x + dx * reach - dz * slide, z: piece.position.z + dz * reach + dx * slide };
         const city = localToCity(model.cityAnchor, local);
-        if (!bodyBlocked(city.x, city.z, BODY_RADIUS, story)) return local;
+        if (bodyBlocked(city.x, city.z, BODY_RADIUS, story)) continue;
+        // Room for a body is not enough: the spot must be one a walk from the door gets to
+        // (not the far side of a wall, nor a pocket closed in by other pieces).
+        if (walkable && story === 0 && !walkable.has(city.x, city.z)) continue;
+        return local;
       }
     }
   }
   return null;
+}
+
+/** The ground-story cells a walk from the house's door reaches, round one house. */
+export type Reach = { has(x: number, z: number): boolean };
+
+/** How far round the house's walls the reach is measured (its yard). */
+const REACH_YARD = 4;
+
+/**
+ * Flood the walk grid from just inside the adopted house's front door, over the house and its
+ * yard, with the same rules a path keeps (no blocked cell, no step too high). Null when the plan
+ * is no authored house with a door (its pieces are then judged by room for a body alone).
+ */
+export function houseReach(model: HouseholdModel): Reach | null {
+  const structure = STRUCTURES.find((item) => item.id === model.adoptedStructureId);
+  if (!structure || structure.doorX === null) return null;
+  const north = doorFacesNorth(structure);
+  const start = cellOf(structure.doorX, north ? structure.maxZ - 0.8 : structure.minZ + 0.8);
+  const lo = cellOf(structure.minX - REACH_YARD, structure.minZ - REACH_YARD);
+  const hi = cellOf(structure.maxX + REACH_YARD, structure.maxZ + REACH_YARD);
+  const cols = hi.ix - lo.ix + 1;
+  const rows = hi.iz - lo.iz + 1;
+  const seen = new Uint8Array(cols * rows);
+  const key = (ix: number, iz: number) => (ix < lo.ix || ix > hi.ix || iz < lo.iz || iz > hi.iz ? -1 : (iz - lo.iz) * cols + (ix - lo.ix));
+  const stack: [number, number][] = [];
+  // A cell is shut when a wall or piece comes within half a cell of its middle: a thin wall
+  // between two cell centres still cuts the flood (the walk itself checks the whole body).
+  const shut = (ix: number, iz: number) => {
+    if (cellBlocked(ix, iz)) return true;
+    const center = cellCenter(ix, iz);
+    return bodyBlocked(center.x, center.z, CELL / 2, 0);
+  };
+  if (!shut(start.ix, start.iz)) {
+    seen[key(start.ix, start.iz)] = 1;
+    stack.push([start.ix, start.iz]);
+  }
+  while (stack.length > 0) {
+    const [cx, cz] = stack.pop()!;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = cx + dx;
+      const nz = cz + dz;
+      const at = key(nx, nz);
+      if (at < 0 || seen[at] || shut(nx, nz)) continue;
+      if (heightStepBlocked(cellCenter(cx, cz), cellCenter(nx, nz))) continue;
+      seen[at] = 1;
+      stack.push([nx, nz]);
+    }
+  }
+  return {
+    has(x: number, z: number) {
+      const cell = cellOf(x, z);
+      const at = key(cell.ix, cell.iz);
+      // Off the measured yard: not judged here.
+      return at < 0 || seen[at] === 1;
+    },
+  };
 }
 
 /** The carriageway. Yard paths and rails stay off it. The verge can still be claimed. */
@@ -149,11 +210,11 @@ function mirror(world: World): void {
   }
 }
 
-function objectFromPiece(model: HouseholdModel, piece: FurniturePiece): SimObject | null {
+function objectFromPiece(model: HouseholdModel, piece: FurniturePiece, walkable: Reach | null): SimObject | null {
   const prop = piece.kind === "prop" ? PROP_USE[piece.catalog ?? ""] : undefined;
   if (piece.kind === "prop" && !prop) return null;
   const at = localToCity(model.cityAnchor, piece.position);
-  const spot = useSpot(model, piece);
+  const spot = useSpot(model, piece, walkable);
   const reach = piece.footprint.depth / 2 + USE_REACH;
   const use = localToCity(model.cityAnchor, spot ?? { x: piece.position.x + Math.sin(piece.rotation) * reach, z: piece.position.z + Math.cos(piece.rotation) * reach });
   const spec = prop ? { ...prop, verbLabel: USE.prop.verbLabel } : USE[piece.kind];
@@ -195,7 +256,8 @@ export function publishHousehold(world: World): void {
   }
   publishModel(model);
   const before = new Map(world.objects.filter((object) => object.id.startsWith(BUILT)).map((object) => [object.id, object]));
-  const built = model.furniture.map((piece) => objectFromPiece(model, piece)).filter((object): object is SimObject => object !== null);
+  const walkable = model.furniture.length > 0 ? houseReach(model) : null;
+  const built = model.furniture.map((piece) => objectFromPiece(model, piece, walkable)).filter((object): object is SimObject => object !== null);
   for (const claim of model.addresses ?? []) {
     built.push({
       id: `${BUILT}address-${claim.id}`,

@@ -8,6 +8,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { OutlinePass } from "three/addons/postprocessing/OutlinePass.js";
 import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from "../building/assets.ts";
 import { localToCity } from "../building/geom.ts";
+import { ASH_LOFT_PIECES, ashSlabTop } from "../building/ash-loft.ts";
 import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { mountAshUpper } from "./ash-upper.ts";
@@ -758,7 +759,11 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   await placeComputer(city);
   await placeAshPatio(city);
   await hangBalcony(city);
+  const beforeGarage = new Set(scene.children);
   await placeGarageAndDriveway(scene);
+  // The garage stands west of Ash House, right under the play camera's default line into the
+  // kitchen and laundry: it is put away like a porch canopy while it hides the person.
+  for (const child of scene.children) if (!beforeGarage.has(child)) child.userData.hearth_canopy = true;
   await placeAshYardPlants(scene);
   await placeAshFront(city);
   layRoad(scene);
@@ -951,6 +956,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
     indexUseMeshes(placed, useMeshes);
   }
   placeBookcase(scene, kit, useMeshes);
+  placeLoftDen(scene, kit, useMeshes);
   indexUseMeshes(scene, useMeshes);
   const porch = await mountPorchLights(scene);
   await plantAshFlowerBeds(scene, city);
@@ -1187,7 +1193,7 @@ async function placeTelevision(scene: THREE.Scene, useMeshes: Map<string, THREE.
   }
 }
 
-/** Ash west wall, standing on the 34 cm floor, open side toward the room. */
+/** Ash living room, against the kitchen partition, standing on the 34 cm floor, open side toward the room. */
 function placeBookcase(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes: Map<string, THREE.Object3D>): void {
   const source = kit?.bookcase;
   if (!source) return;
@@ -1195,7 +1201,9 @@ function placeBookcase(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes
   piece.name = "Bookcase.kit";
   // Stand it on the seated footprint, clear of the baseboard, where the sim uses it.
   const seat = PROP_TEMPLATES.find((prop) => prop.id === "ash-bookcase");
-  piece.position.set(seat?.x ?? 4.29, 0.34, seat?.z ?? 9.55);
+  piece.position.set(seat?.x ?? 5.35, 0.34, seat?.z ?? 8.62);
+  // The kit authors its open side to +x; turned a quarter it faces into the room (+z).
+  piece.rotation.y = -Math.PI / 2;
   piece.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -1206,6 +1214,39 @@ function placeBookcase(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes
   piece.userData.hearth_use = "ash-bookcase";
   scene.add(piece);
   indexUseMeshes(piece, useMeshes);
+}
+
+/**
+ * The loft den: the kit sofa and bookcase on the loft floor where the sim has them. Kept apart
+ * from the loft's shell (which an adopted house replaces with its own), and cut with the loft.
+ */
+function placeLoftDen(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes: Map<string, THREE.Object3D>): void {
+  const den = new THREE.Group();
+  den.name = "ash-loft-den";
+  den.userData.hearth_upper = 1;
+  den.userData.hearth_structure = "ash-house";
+  const floor = ashSlabTop();
+  for (const piece of ASH_LOFT_PIECES) {
+    const source = piece.kind === "sofa" ? kit?.sofa : kit?.bookcase;
+    if (!source) continue;
+    const mesh = source.clone(true);
+    mesh.name = piece.id;
+    // The kit sofa faces +z at no turn, the kit bookcase +x: each is turned to face its use point.
+    const facing = Math.atan2(piece.useX - piece.x, piece.useZ - piece.z);
+    mesh.rotation.y = piece.kind === "sofa" ? facing : facing - Math.PI / 2;
+    mesh.position.set(piece.x, floor, piece.z);
+    mesh.traverse((child) => {
+      const part = child as THREE.Mesh;
+      if (!part.isMesh) return;
+      part.castShadow = true;
+      part.receiveShadow = true;
+    });
+    mesh.userData.hearth_kind = "prop";
+    mesh.userData.hearth_use = piece.id;
+    den.add(mesh);
+  }
+  scene.add(den);
+  indexUseMeshes(den, useMeshes);
 }
 
 /** Two wall sconces flanking each front door. Local +Z of the mesh points away from the wall. */
@@ -1607,10 +1648,38 @@ const _hit = new THREE.Vector3();
 /** Porch roofs and awnings: low, flat, outside any house's cut, and right over the front path. */
 let canopies: { mesh: THREE.Object3D; box: THREE.Box3 }[] | null = null;
 
+/** Window boxes, each with the exterior wall it hangs on. */
+let dressings: { mesh: THREE.Object3D; wall: THREE.Object3D }[] | null = null;
+
+/** The furniture up in the Ash loft (one group), found once. */
+let loftDen: THREE.Object3D | null | undefined;
+
+function findDressings(scene: THREE.Object3D, walls: readonly THREE.Object3D[]): { mesh: THREE.Object3D; wall: THREE.Object3D }[] {
+  const found: { mesh: THREE.Object3D; wall: THREE.Object3D }[] = [];
+  const faces = walls
+    .filter((wall) => Number(wall.userData.hearth_exterior) === 1 && /_solid$/.test(wall.name))
+    .map((wall) => ({ wall, box: new THREE.Box3().setFromObject(wall).expandByScalar(0.45) }));
+  const center = new THREE.Vector3();
+  scene.traverse((obj) => {
+    if (!/^WindowBox\./.test(obj.name)) return;
+    new THREE.Box3().setFromObject(obj).getCenter(center);
+    const face = faces.find((item) => item.box.containsPoint(center));
+    if (face) found.push({ mesh: obj, wall: face.wall });
+  });
+  return found;
+}
+
+export function isCanopy(obj: THREE.Object3D): boolean {
+  if (!(obj as THREE.Mesh).isMesh) return false;
+  if (/porch ?(roof|posts)|awning|canopy|bay ?(cap|roof)/i.test(obj.name)) return true;
+  for (let at: THREE.Object3D | null = obj; at; at = at.parent) if (at.userData.hearth_canopy) return true;
+  return false;
+}
+
 function findCanopies(scene: THREE.Object3D): { mesh: THREE.Object3D; box: THREE.Box3 }[] {
   const found: { mesh: THREE.Object3D; box: THREE.Box3 }[] = [];
   scene.traverse((obj) => {
-    if (!(obj as THREE.Mesh).isMesh || !/porch ?(roof|posts)|awning|canopy/i.test(obj.name)) return;
+    if (!isCanopy(obj)) return;
     obj.updateWorldMatrix(true, false);
     const box = new THREE.Box3().setFromObject(obj);
     // A little skirt round it: a head just past the edge is still hidden by it from above.
@@ -1668,7 +1737,7 @@ const FLOOR_TOP = 0.34;
 /** How high above its floor a cut wall stands: a low stub that still draws the room's outline. */
 export const STUB_RISE = 0.36;
 
-type Rest = { sy: number; py: number; base: number; top: number; parentY: number };
+type Rest = { sy: number; py: number; base: number; top: number; parentY: number; span: number };
 
 /**
  * Lower a wall to a stub (or stand it back up): the mesh is squashed toward its own foot, so its
@@ -1681,6 +1750,11 @@ export function setStub(obj: THREE.Object3D, on: boolean, floorY?: number): void
       obj.scale.y = rest.sy;
       obj.position.y = rest.py;
       obj.userData.hearth_stubbed = false;
+      if (obj.userData.hearth_stub_hidden) {
+        obj.visible = true;
+        obj.userData.hearth_stub_hidden = false;
+      }
+      paintCut(obj, false);
     }
     return;
   }
@@ -1690,16 +1764,63 @@ export function setStub(obj: THREE.Object3D, on: boolean, floorY?: number): void
     const box = new THREE.Box3().setFromObject(obj);
     if (box.isEmpty()) return;
     if (obj.parent) obj.parent.getWorldPosition(_stubParent);
-    rest = { sy: obj.scale.y, py: obj.position.y, base: box.min.y, top: box.max.y, parentY: obj.parent ? _stubParent.y : 0 };
+    const span = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    rest = { sy: obj.scale.y, py: obj.position.y, base: box.min.y, top: box.max.y, parentY: obj.parent ? _stubParent.y : 0, span };
     obj.userData.hearth_rest = rest;
+  }
+  obj.userData.hearth_stubbed = true;
+  // Window trim, sill and glass (anything that starts above the stub's top) and a sliver of
+  // wall too short to read as one (a jamb, a stub beside a door) go away rather than being
+  // squashed into a floating sill or a loose block on the floor.
+  if ((floorY !== undefined && rest.base > floorY + STUB_RISE - 0.04) || rest.span < SHORT_STUB) {
+    obj.visible = false;
+    obj.userData.hearth_stub_hidden = true;
+    return;
   }
   const floor = Math.max(rest.base, floorY ?? rest.base);
   const k = Math.min(1, Math.max(0.02, (floor + STUB_RISE - rest.base) / Math.max(0.01, rest.top - rest.base)));
   obj.scale.y = rest.sy * k;
   obj.position.y = (rest.base - rest.parentY) * (1 - k) + k * rest.py;
-  obj.userData.hearth_stubbed = true;
+  paintCut(obj, true);
 }
 const _stubParent = new THREE.Vector3();
+
+/** A cut wall shorter than this along its run is put away, not kept as a block. */
+export const SHORT_STUB = 0.6;
+
+/** The colour a cut wall's stub takes on: a shade toward walnut, so it reads as cut, not as a bench. */
+const CUT_TINT = new THREE.Color("#8a7766");
+const cutMaterials = new WeakMap<THREE.Material, THREE.Material>();
+/** A stubbed mesh's own material(s), while it wears the cut colour. */
+const uncut = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
+
+function cutOf(material: THREE.Material): THREE.Material {
+  let cut = cutMaterials.get(material);
+  if (!cut) {
+    cut = material.clone();
+    const color = (cut as THREE.MeshStandardMaterial).color as THREE.Color | undefined;
+    if (color) color.lerp(CUT_TINT, 0.55);
+    cutMaterials.set(material, cut);
+  }
+  return cut;
+}
+
+/** Give a stubbed wall the cut colour (or its own back). */
+function paintCut(obj: THREE.Object3D, cut: boolean): void {
+  obj.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const own = uncut.get(mesh);
+    if (cut) {
+      if (own) return;
+      uncut.set(mesh, mesh.material);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cutOf) : cutOf(mesh.material);
+    } else if (own) {
+      mesh.material = own;
+      uncut.delete(mesh);
+    }
+  });
+}
 
 /** The interior door jambs of a house, which stand and fall with the partitions they frame. */
 const jambsOf = new Map<string, THREE.Object3D[]>();
@@ -1738,6 +1859,29 @@ function standsAtBack(wall: THREE.Object3D, house: { minX: number; maxX: number;
 /** Heights above the feet sighted at (knees, chest, crown) when deciding what hides a person. */
 const SIGHT_HEIGHTS = [0.5, 1.2, 1.75];
 
+/** Height above the floor of the hands at work on a piece (a grill's grate, a counter, a washer's lid). */
+const HANDS_HEIGHT = 1.0;
+
+/**
+ * The points a canopy, the garage or a porch cap must never hide: the person (knees, hands,
+ * chest and crown, over where the body is drawn) and, while they use a piece, the piece itself
+ * at hand height, so the work shows as well as the head.
+ */
+export function sightTargets(
+  world: Pick<World, "objects">,
+  player: Pick<World["agents"][number], "x" | "z" | "action">,
+  body: { x: number; y: number; z: number } | null,
+): THREE.Vector3[] {
+  const bx = body ? body.x : player.x;
+  const bz = body ? body.z : player.z;
+  const feet = body ? body.y : 0;
+  const points = [0.5, HANDS_HEIGHT, 1.5, 1.75].map((h) => new THREE.Vector3(bx, feet + h, bz));
+  const use = player.action?.type === "use" ? player.action : null;
+  const piece = use ? world.objects.find((object) => object.id === use.objectId) : undefined;
+  if (piece) points.push(new THREE.Vector3(piece.x, feet + HANDS_HEIGHT, piece.z));
+  return points;
+}
+
 /** The house whose yard the point is in (within a few metres of its walls), if any. */
 export function houseBeside(x: number, z: number): string | null {
   for (const structure of STRUCTURES) {
@@ -1764,6 +1908,17 @@ function meshHides(mesh: THREE.Object3D, cam: THREE.Vector3, x: number, y: numbe
   if (reach < 1e-6) return false;
   _meshRay.set(cam, _meshDir.multiplyScalar(1 / reach));
   _meshRay.far = reach - 0.05;
+  // The box first (measured once, at full height): most roofs and loft pieces are nowhere near
+  // the line, and a triangle trace of each, every frame, is dear on a slow renderer.
+  let box = mesh.userData.hearth_sight_box as THREE.Box3 | undefined;
+  if (!box) {
+    box = new THREE.Box3().setFromObject(mesh);
+    // (A wall that is down to its stub just now is measured again next time, not kept short.)
+    if (!mesh.userData.hearth_stubbed) mesh.userData.hearth_sight_box = box;
+  }
+  if (box.isEmpty()) return false;
+  const at = _meshRay.ray.intersectBox(box, _hit);
+  if (!at || _hit.distanceTo(cam) > reach) return false;
   return _meshRay.intersectObject(mesh, true).length > 0;
 }
 const _meshDir = new THREE.Vector3();
@@ -1960,10 +2115,15 @@ export function updateView(view: View, world: World, dt: number): void {
 
   const player = world.agents.find((agent) => agent.role === "player");
   const playerRig = player ? view.characters.get(player.id) : undefined;
-  view.mark.visible = Boolean(playerRig);
+  // No ring over nobody: it waits for the person's figure to be built.
+  view.mark.visible = Boolean(playerRig?.figure);
   if (playerRig && player) {
-    // On the floor round the person's feet (where they stand, or beside the piece they use).
-    view.mark.position.set(player.x, surfaceY(player.x, player.z, player.story ?? 0) + 0.015, player.z);
+    // On the floor round the person's body: where they stand, or, while they use a piece, under
+    // where the clip has put them (on the sofa, in the chair), not at the walk's end beside it.
+    const using = player.action?.type === "use";
+    const mx = using ? playerRig.wrapper.position.x : player.x;
+    const mz = using ? playerRig.wrapper.position.z : player.z;
+    view.mark.position.set(mx, surfaceY(mx, mz, player.story ?? 0) + 0.015, mz);
     view.markSpin = stirHearthMark(view.mark, dt, view.markSpin);
   }
   paintStreetTools(view, world);
@@ -2172,6 +2332,9 @@ export function updateView(view: View, world: World, dt: number): void {
       }
     }
   }
+  // The loft's den goes with the loft floor: away while the person (or build mode) is below.
+  if (loftDen === undefined) loftDen = view.scene.getObjectByName("ash-loft-den") ?? null;
+  if (loftDen) loftDen.visible = view.editing ? view.editStory === 1 : !(viewId === "ash-house" && (player?.story ?? 0) === 0);
   // Out in a yard beside a house: any wall, loft wall or roof of it that stands between the
   // camera and the person is put away (as a porch canopy is), so the camera never has to pull in
   // to a close-up or look at plaster.
@@ -2201,10 +2364,18 @@ export function updateView(view: View, world: World, dt: number): void {
       }
     }
   }
+  // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
+  dressings ??= findDressings(view.scene, view.walls);
+  for (const dressing of dressings) {
+    const structure = dressing.wall.userData.hearth_structure;
+    // An adopted house's authored walls are put away for the rebuilt ones: its boxes stay up
+    // from outside and go with the cut from inside.
+    dressing.mesh.visible = adopted && structure === adopted ? insideId !== adopted : dressing.wall.visible && !dressing.wall.userData.hearth_stubbed;
+  }
   canopies ??= findCanopies(view.scene);
-  const head = playerRig ? playerRig.wrapper.position.y : 0;
+  const targets = player && !view.editing ? sightTargets(world, player, playerRig ? playerRig.wrapper.position : null) : [];
   for (const canopy of canopies) {
-    canopy.mesh.visible = !(player && !view.editing && canopyHides(canopy.box, _cam.x, _cam.y, _cam.z, player.x, head + 1.5, player.z));
+    canopy.mesh.visible = !targets.some((target) => canopyHides(canopy.box, _cam.x, _cam.y, _cam.z, target.x, target.y, target.z));
   }
   for (const door of view.doors) {
     const structure = String(door.userData.hearth_structure ?? "");
@@ -2310,6 +2481,10 @@ let portraitTarget: THREE.WebGLRenderTarget | null = null;
 let portraitCamera: THREE.PerspectiveCamera | null = null;
 let portraitPixels: Uint8Array | null = null;
 const _head = new THREE.Vector3();
+const _headTurn = new THREE.Quaternion();
+const _face = new THREE.Vector3();
+const _faceUp = new THREE.Vector3();
+const faceAxes = new WeakMap<object, { forward: THREE.Vector3; up: THREE.Vector3 }>();
 
 /**
  * Draw the controlled person's head and shoulders into the HUD's canvas, as
@@ -2343,9 +2518,35 @@ export function renderPortrait(view: View, world: World, canvas: HTMLCanvasEleme
     });
   }
   head.getWorldPosition(_head);
-  const yaw = rig.wrapper.rotation.y + 0.32;
-  _head.y += 0.085;
-  camera.position.set(_head.x + Math.sin(yaw) * 1.02, _head.y + 0.04, _head.z + Math.cos(yaw) * 1.02);
+  head.getWorldQuaternion(_headTurn);
+  // The face's own forward and up, in the head bone's frame, measured once while the person
+  // stands upright: from then on the portrait is taken from in front of the face however the
+  // head is turned (reading with the back to the room, lying in bed), not from a fixed side.
+  let axes = rig.figure ? faceAxes.get(rig.figure) : undefined;
+  const upright = !player.action || player.action.type === "go";
+  if (!axes && rig.figure && upright) {
+    const yaw = rig.wrapper.rotation.y;
+    const inverse = _headTurn.clone().invert();
+    axes = {
+      forward: new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).applyQuaternion(inverse),
+      up: new THREE.Vector3(0, 1, 0).applyQuaternion(inverse),
+    };
+    faceAxes.set(rig.figure, axes);
+  }
+  if (axes) {
+    _face.copy(axes.forward).applyQuaternion(_headTurn);
+    _faceUp.copy(axes.up).applyQuaternion(_headTurn);
+    // A little to the person's side of straight on, as the fixed framing was.
+    _face.applyAxisAngle(_faceUp, 0.32).normalize();
+    _head.addScaledVector(_faceUp, 0.085);
+    camera.up.copy(_faceUp);
+    camera.position.copy(_head).addScaledVector(_face, 1.02).addScaledVector(_faceUp, 0.04);
+  } else {
+    const yaw = rig.wrapper.rotation.y + 0.32;
+    _head.y += 0.085;
+    camera.up.set(0, 1, 0);
+    camera.position.set(_head.x + Math.sin(yaw) * 1.02, _head.y + 0.04, _head.z + Math.cos(yaw) * 1.02);
+  }
   camera.lookAt(_head);
 
   const renderer = view.renderer;
