@@ -4,9 +4,13 @@ import { readFileSync } from "node:fs";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { makeAppearance, type Appearance } from "../src/sim/appearance";
 import type { Agent, ClipId, SimObject, UseStage, World } from "../src/sim/types";
+import type { FurniturePiece } from "../src/building/model";
 import { createWorld } from "../src/sim/world";
 import { EXIT_SECONDS, ENTER_SECONDS } from "../src/sim/object-actions";
-import { useOffset } from "../src/sim/build-life";
+import { publishHousehold, useOffset } from "../src/sim/build-life";
+import { callStreetTool } from "../src/sim/link";
+import { setWalkField } from "../src/building/occupy";
+import { FINISHED_FLOOR } from "../src/building/stories";
 import { loadHumanAsset } from "../src/view/figure/human";
 import { BONE } from "../src/view/figure/body";
 import type { Figure } from "../src/view/figure/build";
@@ -64,13 +68,19 @@ class Room {
     // (The residents kept off the pieces.)
     for (const agent of this.world.agents) agent.action = null;
   }
-  place(id: string, mesh: string, kind: string, fixture: string, x: number, z: number, yaw: number, use: { x: number; z: number }): SimObject {
+  place(id: string, mesh: string, kind: string, fixture: string, x: number, z: number, yaw: number, use: { x: number; z: number }, y = surfaceY(x, z, 0)): SimObject {
     const root = KIT.get(mesh)!.clone(true);
-    root.position.set(x, surfaceY(x, z, 0), z);
+    root.position.set(x, y, z);
     root.rotation.y = yaw;
     this.scene.add(root);
     this.scene.updateMatrixWorld(true);
     this.roots.set(id, root);
+    const known = this.world.objects.find((object) => object.id === id);
+    if (known) {
+      // (A piece the sim already has, as build mode lists it: drawn where it stands.)
+      Object.assign(known, { x, z, yaw, useX: use.x, useZ: use.z });
+      return known;
+    }
     const object = { id, kind, label: id, fixture, chunkId: "ash-house", x, z, yaw, useX: use.x, useZ: use.z, block: null, servings: null, occupantId: null, story: 0 } as unknown as SimObject;
     this.world.objects.push(object);
     return object;
@@ -243,6 +253,53 @@ describe("lounge nap", () => {
   }
 });
 
+describe("a placed lounge turned", () => {
+  for (const turn of [0, Math.PI / 2, -Math.PI / 2]) {
+    it(`naps inside its arms when turned ${turn.toFixed(2)}`, () => {
+      const room = new Room();
+      const piece = { id: "tl", kind: "sofa" as const, position: { x: 10, z: 7 }, rotation: turn, footprint: { width: 1.7, depth: 0.72 } };
+      const sofa = room.place("raised-tl", "sofa", "sofa", "lounge", 10, 7, turn, useOffset(piece as never));
+      const floor = surfaceY(10, 7, 0);
+      const plan = planLie(sofa, room.probe, floor, true)!;
+      expect(plan).not.toBeNull();
+      // The seat measured is its cushions' top, and its whole depth between the front and the back
+      // (not the seam between two cushions, nor a cushion's rounded front lip).
+      const cushions: number[] = [];
+      for (let t = -0.15; t <= 0.15; t += 0.05) {
+        for (const b of [-0.3, 0.3]) {
+          const h = room.probe("raised-tl", plan.headX + plan.ax * (0.5 + b) + plan.sx * t, plan.headZ + plan.az * (0.5 + b) + plan.sz * t, floor + 1.5, floor + 0.05);
+          if (h !== null) cushions.push(h);
+        }
+      }
+      cushions.sort((p, q) => p - q);
+      expect(Math.abs(plan.bed - cushions[cushions.length >> 1]), "the seat's top").toBeLessThan(0.03);
+      expect(plan.far + plan.edge, "the seat's depth").toBeGreaterThan(0.4);
+      // The lounge's long axis (its local x), and the arms' inner faces along it through the seat's
+      // middle (the line the head is laid on).
+      const ax = Math.cos(turn), az = -Math.sin(turn);
+      const along = (plan.headX - 10) * ax + (plan.headZ - 7) * az;
+      const ox = plan.headX - ax * along;
+      const oz = plan.headZ - az * along;
+      let inner = [Infinity, -Infinity];
+      for (let d = -1.2; d <= 1.2; d += 0.01) {
+        const h = room.probe("raised-tl", ox + ax * d, oz + az * d, floor + 1.5, floor + 0.05);
+        if (h !== null && h < plan.bed + 0.1) inner = [Math.min(inner[0], d), Math.max(inner[1], d)];
+      }
+      const agent = playerOf(room.world);
+      const rig = rigFor("mira", PEOPLE[0].look, agent);
+      // (A lounge's nap is its recline clip, as the game plays it.)
+      play(room, rig, agent, sofa, "recline", "hold", 0);
+      let outside = 0;
+      for (const vertex of posedVertices(rig.figure!)) {
+        const d = (vertex.world.x - ox) * ax + (vertex.world.z - oz) * az;
+        if (d < inner[0] - 0.05 || d > inner[1] + 0.05) outside++;
+      }
+      expect(outside, "vertices past an arm").toBe(0);
+      expect(seatLow(rig.figure!) - plan.bed, "the seat on the cushion").toBeLessThan(0.04);
+    }, 120000);
+  }
+});
+
 describe("getting out of bed", () => {
   it("walks forward back to the use point, never backwards", () => {
     const room = new Room();
@@ -398,6 +455,268 @@ describe("sitting down", () => {
     }
     expect(inside).toBe(0);
   });
+});
+
+/** A room walled and floored in build mode on the street lot, with `pieces` placed in it. */
+function builtRoom(pieces: FurniturePiece[]): Room {
+  const room = new Room();
+  expect(callStreetTool(room.world)).toMatch(/Seat placed/);
+  room.world.building = { ...room.world.building, furniture: pieces };
+  publishHousehold(room.world);
+  return room;
+}
+
+describe("a room built in build mode", () => {
+  it("stands people on its tiled floor, not on the lot under it", () => {
+    const room = builtRoom([{ id: "tb", kind: "bed", position: { x: 2, z: 2 }, rotation: 0, footprint: { width: 2, depth: 1.2 } }]);
+    try {
+      const bed = room.world.objects.find((object) => object.id === "raised-tb")!;
+      expect(bed).toBeDefined();
+      // (The build view tiles a ground-story room's floor at the finished floor.)
+      expect(surfaceY(bed.useX, bed.useZ, 0)).toBeCloseTo(FINISHED_FLOOR, 3);
+      expect(surfaceY(bed.x, bed.z, 0)).toBeCloseTo(FINISHED_FLOOR, 3);
+      // Outside the walls, the lot's own ground.
+      expect(surfaceY(bed.x, bed.z - 6, 0)).toBeLessThan(0.05);
+    } finally {
+      setWalkField(null);
+    }
+  });
+
+  for (const person of PEOPLE.slice(0, 2)) {
+    it(`${person.name} sleeps and naps on a kit bed placed in it, on the mattress with the head above the pillow`, () => {
+      const room = builtRoom([{ id: "tb", kind: "bed", position: { x: 2, z: 2 }, rotation: 0, footprint: { width: 2, depth: 1.2 } }]);
+      try {
+        const object = room.world.objects.find((item) => item.id === "raised-tb")!;
+        // Drawn as the build view draws it: on the tiled floor.
+        const bed = room.place(object.id, "bed", "bed", "bed", object.x, object.z, object.yaw, { x: object.useX, z: object.useZ }, FINISHED_FLOOR);
+        const plan = planLie(bed, room.probe, FINISHED_FLOOR, false)!;
+        expect(plan).not.toBeNull();
+        expect(plan.bed - FINISHED_FLOOR).toBeGreaterThan(0.45);
+        const agent = playerOf(room.world);
+        const rig = rigFor(person.name, person.look, agent);
+        for (const clip of ["sleep", "nap"] as const) {
+          play(room, rig, agent, bed, clip, "hold", 0);
+          const f = rig.figure!;
+          let low = Infinity;
+          for (const vertex of posedVertices(f)) if (vertex.world.y < low) low = vertex.world.y;
+          expect(low - plan.bed, `${clip}: lowest skin above the mattress`).toBeGreaterThan(-0.03);
+          expect(seatLow(f) - plan.bed, `${clip}: the seat on the mattress`).toBeLessThan(0.03);
+          expect(boneAt(f, BONE.head).y, `${clip}: head above the pillow`).toBeGreaterThan(plan.pillow - 0.02);
+          // Lying on the side, the shoulder rests on the mattress too: the body is not propped up on it.
+          let chest = Infinity;
+          for (const vertex of posedVertices(f)) if (["chest", "armL", "armR"].includes(vertex.bone) && vertex.world.y < chest) chest = vertex.world.y;
+          expect(chest - plan.bed, `${clip}: the chest or shoulder down on the mattress`).toBeLessThan(0.03);
+        }
+      } finally {
+        setWalkField(null);
+      }
+    }, 120000);
+  }
+
+  it("works at a desk with no chair standing on its floor, the hands on the top", () => {
+    const room = builtRoom([{ id: "td", kind: "desk", position: { x: 2, z: 2 }, rotation: 0, footprint: { width: 1.05, depth: 0.58 } }]);
+    try {
+      const object = room.world.objects.find((item) => item.id === "raised-td")!;
+      const desk = room.place(object.id, "desk", "desk", "desk", object.x, object.z, object.yaw, { x: object.useX, z: object.useZ }, FINISHED_FLOOR);
+      const placed = placeClip({ type: "use", objectId: desk.id, verb: "work", clip: "work", remaining: 5, stage: "hold", stageTime: 0 }, desk, playerOf(room.world), null, room.world, room.probe);
+      expect(placed.drop).toBe(0);
+      expect(placed.y).toBeCloseTo(FINISHED_FLOOR, 3);
+      expect(placed.hands.length).toBe(2);
+      for (const hand of placed.hands) expect(Math.abs(hand.y - (FINISHED_FLOOR + 0.75))).toBeLessThan(0.05);
+    } finally {
+      setWalkField(null);
+    }
+  });
+});
+
+describe("a piece drawn anew", () => {
+  it("is measured anew, and plans made on the old drawing are let go", () => {
+    const scene = new THREE.Scene();
+    const roots = new Map<string, THREE.Object3D>();
+    const box = (top: number): THREE.Object3D => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, top, 1));
+      mesh.position.y = top / 2;
+      const root = new THREE.Group();
+      root.add(mesh);
+      scene.add(root);
+      root.updateMatrixWorld(true);
+      return root;
+    };
+    roots.set("p", box(0.4));
+    const probe = createContactProbe(scene, (id) => roots.get(id), () => [], () => ({ x: 0, z: 0, yaw: 0 }));
+    expect(probe("p", 0, 0, 2, 0.05)).toBeCloseTo(0.4, 3);
+    const before = probe.generation;
+    // (Turned or moved in build mode: the old root goes, a new one is drawn for the same piece.)
+    scene.remove(roots.get("p")!);
+    roots.set("p", box(0.7));
+    expect(probe("p", 0, 0, 2, 0.05)).toBeCloseTo(0.7, 3);
+    expect(probe.generation).not.toBe(before);
+  });
+});
+
+describe("a tub", () => {
+  it("keeps the soles on the bathroom floor until the body is over it, in and out", () => {
+    const world = createWorld(1);
+    const tub = { id: "tub-t", kind: "tub", label: "tub", fixture: "tub", chunkId: "ash-house", x: 10, z: 7, yaw: 0, useX: 10, useZ: 8, block: { sx: 0.8, sz: 1.6 }, servings: null, occupantId: null, story: 0 } as unknown as SimObject;
+    world.objects.push(tub);
+    const agent = playerOf(world);
+    const floor = surfaceY(10, 8, 0);
+    const begin = placeClip({ type: "use", objectId: tub.id, verb: "work", clip: "soak", remaining: 5, stage: "enter", stageTime: 0 }, tub, agent, null, world, null);
+    expect(begin.y).toBeCloseTo(floor, 3);
+    const end = placeClip({ type: "use", objectId: tub.id, verb: "work", clip: "soak", remaining: 5, stage: "exit", stageTime: EXIT_SECONDS.soak }, tub, agent, null, world, null);
+    expect(end.y).toBeCloseTo(floor, 3);
+    const hold = placeClip({ type: "use", objectId: tub.id, verb: "work", clip: "soak", remaining: 5, stage: "hold", stageTime: 0 }, tub, agent, null, world, null);
+    expect(hold.y).toBeGreaterThan(floor + 0.05);
+  });
+});
+
+describe("getting off a lounge or a bed", () => {
+  for (const [what, mesh, fixture, clip, use] of [
+    ["the lounge after a nap", "sofa", "lounge", "recline", { x: 7.1, z: 10.05 }],
+    ["the bed after a nap", "bed", "bed", "nap", { x: 7.1, z: 11.35 + 1.375 }],
+  ] as const) {
+    it(`leaves ${what} with no slide or snap: the hips move less than 3 cm a sixtieth of a second`, () => {
+      const room = new Room();
+      const piece = room.place(`piece-${mesh}`, mesh, mesh === "sofa" ? "sofa" : "bed", fixture, 7.1, 11.35, mesh === "sofa" ? Math.PI : 0, use);
+      const agent = playerOf(room.world);
+      const rig = rigFor("jonah", PEOPLE[1].look, agent);
+      play(room, rig, agent, piece, clip, "hold", 0);
+      const total = EXIT_SECONDS[clip];
+      let last: THREE.Vector3 | null = null;
+      let worst = 0;
+      let at = "";
+      for (let t = 0; t <= total + 1e-6; t += 1 / 60) {
+        play(room, rig, agent, piece, clip, "exit", Math.min(t, total), 1);
+        const hips = boneAt(rig.figure!, BONE.hips);
+        if (last) {
+          const step = Math.hypot(hips.x - last.x, hips.z - last.z);
+          if (step > worst) {
+            worst = step;
+            at = t.toFixed(3);
+          }
+        }
+        last = hips;
+      }
+      expect(worst, `largest step at ${at} s`).toBeLessThan(0.03);
+      // And it ends at the use point.
+      expect(Math.hypot(rig.wrapper.position.x - use.x, rig.wrapper.position.z - use.z)).toBeLessThan(0.05);
+    }, 120000);
+  }
+});
+
+describe("getting up from a seat", () => {
+  it("stands with the hips ahead of the seat, over the feet, never upright over the seat", () => {
+    const room = new Room();
+    const piece = { id: "tu", kind: "seat" as const, position: { x: 10, z: 7 }, rotation: 0, footprint: { width: 0.6, depth: 0.6 } };
+    const seat = room.place("raised-tu", "seat", "sofa", "seat", 10, 7, 0, useOffset(piece as never));
+    const agent = playerOf(room.world);
+    const rig = rigFor("mira", PEOPLE[0].look, agent);
+    const action = (stage: UseStage, t: number) => ({ type: "use", objectId: seat.id, verb: "sit", clip: "sit", remaining: 5, stage, stageTime: t }) as const;
+    const hold = placeClip(action("hold", 0), seat, agent, rig.figure, room.world, room.probe);
+    const fx = Math.sin(hold.yaw), fz = Math.cos(hold.yaw);
+    let upright = 0;
+    for (let k = 0; k <= 40; k++) {
+      const placed = placeClip(action("exit", (EXIT_SECONDS.sit * k) / 40), seat, agent, rig.figure, room.world, room.probe);
+      const ahead = (placed.x - hold.x) * fx + (placed.z - hold.z) * fz;
+      // Nearly up, the hips (and the feet under them) are clear of the seat's front.
+      if (placed.drop < 0.05 && ahead < 0.25) upright++;
+    }
+    expect(upright).toBe(0);
+  });
+});
+
+describe("a lamp on a night table", () => {
+  it("is switched standing in front of the table, a hand at the lamp's foot", () => {
+    // A night table (top 0.55) and a lamp on it whose own meshes are only its shade.
+    const FLOOR = 0.34;
+    const table = { x0: -0.25, x1: 0.25, z0: -0.2, z1: 0.2, top: 0.55 };
+    const shade = { x0: -0.12, x1: 0.12, z0: -0.12, z1: 0.12, top: 1.12, bottom: 0.85 };
+    const probe: ContactProbe = (id, x, z, from, to) => {
+      let best: number | null = null;
+      const boxes = id === "lamp" ? [shade] : [table, shade];
+      for (const box of boxes) {
+        if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) continue;
+        const top = box.top + FLOOR;
+        if (top > from || top < to) continue;
+        if (best === null || top > best) best = top;
+      }
+      return best;
+    };
+    const lamp = { id: "lamp", kind: "lamp", label: "lamp", fixture: "lamp", x: 0, z: 0, useX: 0, useZ: 0.85 } as unknown as SimObject;
+    const plan = planContact("work", lamp, probe, FLOOR, Math.PI, { x: 0, z: 0.5 }, 0.12, true);
+    expect(plan.standing).toBe(true);
+    // The hips stand back from the table's front by more than the feet reach ahead of them.
+    expect(plan.hipZ - table.z1).toBeGreaterThan(0.22);
+    expect(plan.hands.length).toBeGreaterThan(0);
+    const hand = plan.hands[0];
+    expect(Math.hypot(hand.x - lamp.x, hand.z - lamp.z)).toBeLessThan(0.06);
+    expect(hand.y).toBeGreaterThan(FLOOR + table.top);
+    expect(hand.y).toBeLessThan(FLOOR + shade.bottom);
+  });
+});
+
+describe("a chair drawn with its seat off its centre", () => {
+  it("is sat on, not behind its backrest, and the meal is set on the table before it", () => {
+    // As the house's dining chair is drawn: its seat ahead of where it stands, the backrest at its
+    // centre, and the table beyond the seat. Used from behind the backrest, facing the table (-z).
+    const boxes = [
+      { x0: -0.22, x1: 0.22, z0: 10.7, z1: 11.0, top: 0.5 },
+      { x0: -0.22, x1: 0.22, z0: 11.0, z1: 11.07, top: 0.92 },
+      { x0: -0.6, x1: 0.6, z0: 9.8, z1: 10.7, top: 0.77 },
+    ];
+    const probe: ContactProbe = (_id, x, z, from, to) => {
+      let best: number | null = null;
+      for (const box of boxes) {
+        if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) continue;
+        if (box.top > from || box.top < to) continue;
+        if (best === null || box.top > best) best = box.top;
+      }
+      return best;
+    };
+    const chair = { id: "chair", kind: "sofa", label: "chair", fixture: "seat", x: 0, z: 11.05, useX: 0, useZ: 11.62 } as unknown as SimObject;
+    const plan = planContact("eat", chair, probe, 0, Math.PI, { x: 0, z: 11.15 }, 0.12, true);
+    expect(plan.seat).toBeCloseTo(0.5, 2);
+    expect(plan.hipZ).toBeGreaterThan(10.72);
+    expect(plan.hipZ).toBeLessThan(11.0);
+    expect(plan.hands.length).toBe(2);
+    for (const hand of plan.hands) {
+      expect(hand.z).toBeLessThan(10.7);
+      expect(Math.abs(hand.y - 0.77)).toBeLessThan(0.06);
+    }
+  });
+});
+
+describe("swinging into bed", () => {
+  for (const person of PEOPLE.slice(0, 2)) {
+    it(`${person.name}'s shoes stay out of the mattress while lying down`, () => {
+      const room = new Room();
+      const bed = room.place("raised-sw", "bed", "bed", "bed", 10, 7, 0, { x: 10, z: 7 + 1.375 });
+      const floor = surfaceY(10, 7, 0);
+      const plan = planLie(bed, room.probe, floor, false)!;
+      const agent = playerOf(room.world);
+      const rig = rigFor(person.name, person.look, agent);
+      for (const clip of ["nap", "sleep"] as const) {
+        let worst = 0;
+        let at = "";
+        for (let k = 0; k <= 20; k++) {
+          const t = ENTER_SECONDS[clip] * (0.5 + 0.5 * (k / 20));
+          play(room, rig, agent, bed, clip, "enter", t, 1);
+          for (const vertex of posedVertices(rig.figure!)) {
+            if (vertex.bone !== "footL" && vertex.bone !== "footR") continue;
+            const top = room.probe(bed.id, vertex.world.x, vertex.world.z, floor + 1.6, floor + 0.12);
+            // (Inside the bed's footprint, under its top: through the mattress or the frame.)
+            if (top === null || top > plan.bed + 0.05) continue;
+            const under = top - 0.02 - vertex.world.y;
+            if (under > worst) {
+              worst = under;
+              at = `${clip} ${t.toFixed(2)} s ${vertex.bone}`;
+            }
+          }
+        }
+        expect(worst, `deepest shoe point in the bed: ${at}`).toBeLessThan(0.03);
+      }
+    }, 120000);
+  }
 });
 
 void _v;
