@@ -68,6 +68,10 @@ export type Lock = {
   edge?: boolean;
   /** Already swept into rings, cut from the hanging hair's surface (see ribbons.ts). */
   ribbon?: Ribbon;
+  /** On a ribbon: where its hair parts over the shoulder (see `RibbonLock.split`). */
+  parting?: number;
+  /** Hangs free of the head (a ponytail's tail), to swing (see hairrig.ts). */
+  free?: boolean;
 };
 
 export type LockSet = {
@@ -413,7 +417,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
       Math.min(ears[0].dist(x, y, z), ears[1].dist(x, y, z), hoods[0].dist(x, y, z) + (style === "bob" ? 0 : -0.002), hoods[1].dist(x, y, z) + (style === "bob" ? 0 : -0.002));
     const lies: Obstacle = (x, y, z) => Math.min(soften(onHead(x, y, z), earAt(x, y, z) - earRoom, 0.024), ring(x, y, z));
     for (const r of hangingLocks({ style, feminine: fem, head, scalp: lies, body, partAt, centre, rnd })) {
-      locks.push({ points: r.points, normals: r.normals, width: r.width, flat: 0.2, split: 1, spread: 0, layer: r.layer, seed: rnd(), taper: r.taper, root: 1, soft: r.soft, under: r.under, fade: 0, ribbon: r.ribbon });
+      locks.push({ points: r.points, normals: r.normals, width: r.width, flat: 0.2, split: 1, spread: 0, layer: r.layer, seed: rnd(), taper: r.taper, root: 1, soft: r.soft, under: r.under, fade: 0, ribbon: r.ribbon, parting: r.split });
     }
     // Under the front edge of a woman's long hair, a short lock lies on the temple, from above the
     // ear down past its top, where it tucks back under the fall. (There the front edge of the fall
@@ -501,7 +505,7 @@ export function planLocks(look: Appearance, head: HeadPlan, body: Obstacle = rou
           points.push(p);
           normals.push(norm(add(dir, [0, 0, -1], 0.15)));
         }
-        push({ points, normals }, { width, flat: 0.4, split: 1, spread: 0, layer, taper: wisp ? 0.55 : 0.62 + rnd() * 0.08, root: 0.9, mass: 0, point: 1.1, soft: wisp ? 0.7 : 0.4, relief: 0.3, fade: 0 });
+        push({ points, normals }, { width, flat: 0.4, split: 1, spread: 0, layer, taper: wisp ? 0.55 : 0.62 + rnd() * 0.08, root: 0.9, mass: 0, point: 1.1, soft: wisp ? 0.7 : 0.4, relief: 0.3, fade: 0, free: true });
       };
       // A core, then the outer staves round it, overlapping.
       for (let i = 0; i < 5; i++) tailLock((i / 5) * Math.PI * 2 + rnd() * 0.4, 0.35, 0.93 + rnd() * 0.05, 0.013, 0.3);
@@ -790,6 +794,12 @@ export type LockMesh = {
   lock: Float32Array;
   /** 1 where the lock lies on the scalp and fades in at the hairline by where it lies, else 0. */
   edge: Float32Array;
+  /** 1 on a lock that hangs free of the head (`Lock.free`), else 0. */
+  free: Float32Array;
+  /** Where each vertex of hanging hair lies round the head (`Ribbon.col`), NaN on other locks. */
+  col: Float32Array;
+  /** Where hanging hair parts over the shoulder, in `col` (unsigned); NaN if there is none. */
+  parting: number;
   indices: Uint32Array;
 };
 
@@ -821,6 +831,9 @@ export function meshLocks(set: LockSet): LockMesh {
   const str: number[] = [];
   const data: number[] = [];
   const edges: number[] = [];
+  const frees: number[] = [];
+  const cols: number[] = [];
+  let parting = NaN;
   const idx: number[] = [];
   const rnd = random(91);
 
@@ -850,6 +863,8 @@ export function meshLocks(set: LockSet): LockMesh {
         str.push(across0 + c * w, i / (n - 1), c, s);
         data.push(seed, layer, fade, tipSoft);
         edges.push(0);
+        frees.push(0);
+        cols.push(NaN);
       }
     }
     for (let i = 0; i + 1 < n; i++) {
@@ -993,6 +1008,8 @@ export function meshLocks(set: LockSet): LockMesh {
         str.push(x, v, c, s);
         data.push(lock.seed, lock.layer, lock.fade ?? 0, lock.soft ?? 1);
         edges.push(lock.edge ? 1 : 0);
+        frees.push(lock.free ? 1 : 0);
+        cols.push(NaN);
       }
     }
     // Each point was pushed clear of the head and body on its own, so neighbours may be pushed
@@ -1049,7 +1066,10 @@ export function meshLocks(set: LockSet): LockMesh {
         str.push(r.x[j], i / (r.rings - 1), r.c[j], r.s[j]);
         data.push(lock.seed, lock.layer, lock.fade ?? 0, lock.soft ?? 1);
         edges.push(0);
+        frees.push(lock.free ? 1 : 0);
+        cols.push(r.col[j]);
       }
+      if (lock.parting !== undefined) parting = lock.parting;
       for (let i = 0; i + 1 < r.rings; i++) {
         for (let k = 0; k < r.sides; k++) {
           const a = base + i * r.sides + k, b = base + i * r.sides + ((k + 1) % r.sides);
@@ -1133,6 +1153,9 @@ export function meshLocks(set: LockSet): LockMesh {
     strand: new Float32Array(str),
     lock: new Float32Array(data),
     edge: new Float32Array(edges),
+    free: new Float32Array(frees),
+    col: new Float32Array(cols),
+    parting,
     indices: new Uint32Array(idx),
   };
 }

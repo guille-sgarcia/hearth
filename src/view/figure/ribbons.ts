@@ -35,6 +35,13 @@ export type Ribbon = {
   x: number[];
   c: number[];
   s: number[];
+  /**
+   * Where each point lies round the hair, per point: 0 at the middle of the back, rising to 1 at the
+   * face on the left side (+x) and falling to -1 on the right. The two sides meet at 0, so it runs
+   * on smoothly across the seam behind, and it separates hair that goes forward over a shoulder from
+   * hair beside it that goes down the back (see hairrig.ts).
+   */
+  col: number[];
   rings: number;
   sides: number;
 };
@@ -49,6 +56,8 @@ export type RibbonLock = {
   under: number;
   soft: number;
   ribbon: Ribbon;
+  /** Where (in `Ribbon.col`, unsigned) the hair going forward over the shoulder parts from the hair going down the back. */
+  split: number;
 };
 
 export type RibbonContext = {
@@ -90,7 +99,7 @@ const FALL_STEP = 0.003;
 /** The axis the falling columns are measured round. */
 const AXIS_Z = -0.014;
 
-type Surface = { P: Vec[][]; N: Vec[][]; rings: number; /** Where the columns going forward over the chest give way to those going down the back. */ split: number };
+type Surface = { P: Vec[][]; N: Vec[][]; rings: number; /** Where the columns going forward over the chest give way to those going down the back. */ split: number; s: 1 | -1 };
 
 export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
   const { style, head } = ctx;
@@ -107,7 +116,7 @@ export function hangingLocks(ctx: RibbonContext): RibbonLock[] {
     const surface = buildSurface(ctx, s);
     const lay = (lock: LockSpec) => {
       const made = cutLock(surface, lock);
-      if (made) out.push(made);
+      if (made) out.push({ ...made, split: 1 - Math.min(COLUMNS - 1, surface.split) / (COLUMNS - 1) });
     };
     const M = COLUMNS - 1;
     // How the hem runs round the head (as a height), by where a lock lies round it (0 at the face, 1 behind).
@@ -484,16 +493,23 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
     const held = bob ? 1 - smooth(0.45, 0.7, v) : 0;
     let reach = Math.hypot(p[0], p[2] - AXIS_Z);
     let wideX = s * p[0];
+    // (Behind, away from the shoulder, the hair falls from the back of the head and lies down the back:
+    // it neither drifts back nor spreads out behind, or in profile it stood 8 to 12 cm off the shoulder
+    // blades as a stiff lobe with daylight under it.)
+    const downBack = way < 0 ? smooth(splitAz + 0.2, splitAz + 0.7, azimuth0) : 0;
     for (let k = 0; k < 160 && p[1] > bottom; k++) {
       const radial = norm([p[0], 0, p[2] - AXIS_Z]);
       // (Long hair spreads a little as it falls, so it hangs as a full shape, not strings down the cheeks;
       // a man's shorter long hair flares out more, so its ends clear the cheekbones.)
-      const spread = bob ? 0 : (!fem ? 0.1 : wavy ? 0.12 : 0.09) * smooth(0.12, 0.07, p[1]) * (1 - (fem ? 1 : 0.3) * front * smooth(0.12, 0.08, p[1]) * smooth(0.0, 0.04, p[1]));
+      const spread = (1 - (fem ? 0.75 : 0.4) * downBack) * (bob ? 0 : (!fem ? 0.1 : wavy ? 0.12 : 0.09) * smooth(0.12, 0.07, p[1]) * (1 - (fem ? 1 : 0.3) * front * smooth(0.12, 0.08, p[1]) * smooth(0.0, 0.04, p[1])));
       // (Below the jaw the front drifts a little forward and the back a little back, so the hair parts over the shoulder.)
       // (The hair right over the shoulder starts to part from below the jaw, so it falls either side
       // of the shoulder in a gentle slope instead of landing on top of it and rolling over it.)
       const overShoulder = smooth(1.2, 0.2, Math.abs(azimuth0 - splitAz));
-      const drift = bob || !fem ? 0 : 0.18 * smooth(-0.02, -0.07, p[1]) + 0.32 * overShoulder * smooth(0.0, -0.06, p[1]);
+      // (Going back, it drifts only while the shoulder is under it: once clear of the shoulder it falls
+      // straight, or it went on drifting back all the way down and hung well off the back.)
+      const clearBehind = way < 0 && p[1] < 0.0 ? smooth(0.045, 0.02, obstacle(p[0], p[1], p[2])) : 1;
+      const drift = bob || !fem ? 0 : (1 - downBack) * clearBehind * (0.18 * smooth(-0.02, -0.07, p[1]) + 0.32 * overShoulder * smooth(0.0, -0.06, p[1]));
       // (The hair nearest the face is drawn in a little beside the cheek as it falls, so it covers the ear.)
       // (Strongly enough that it lies on the cheek in front of the ear: seen from a little to one side,
       // a gap between the cheek and the hair showed the far ear.)
@@ -629,7 +645,10 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
     for (let m = 0; m < COLUMNS; m++) {
       const v = m / (COLUMNS - 1);
       // (The phase drifts slowly round the head, so the waves run as separate locks, not level ripples.)
-      const phase = v * 2.2 + (s > 0 ? 0 : 1.3) + 1.1 * Math.sin(v * 8.5 + (s > 0 ? 0.7 : 2.9));
+      // (The two sides come to the same phase at the middle of the back, where they meet: waving
+      // apart there, they opened a see-through slot down the seam below the crown.)
+      const seam = smooth(0.72, 1, v);
+      const phase = v * 2.2 + (s > 0 ? 0 : 1.3) * (1 - seam) + 1.1 * Math.sin(v * 8.5 + (s > 0 ? 0.7 : 2.9) * (1 - seam) + 1.8 * seam);
       for (let i = 0; i < rings; i++) {
         const p = P[m][i];
         // (Rising gently from the temple, so the wave runs the whole length, not only below the jaw.)
@@ -650,7 +669,8 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
         // (Less across at the side of the head, where the hair over the ear and jaw would part from its neighbours and show the neck.)
         // (In and out from the head as much as round it, so the wave reads in the outline from every
         // side: round the head alone it showed from behind but not from the front.)
-        const side = 0.45 + 0.55 * Math.abs(radial[2]);
+        // (Not across at the seam behind, where the two sides wave across in opposite directions.)
+        const side = (0.45 + 0.55 * Math.abs(radial[2])) * (1 - seam);
         P[m][i] = add(add(p, across, Math.cos(a) * amp * grow * side * calm), radial, (0.55 + 0.35 * (1 - Math.abs(radial[2]))) * Math.sin(a) * amp * grow * calm);
       }
     }
@@ -684,7 +704,7 @@ function buildSurface(ctx: RibbonContext, s: 1 | -1): Surface {
       }
     }
   }
-  return { P, N, rings, split };
+  return { P, N, rings, split, s };
 }
 
 const scaleV = (a: V3, s: number): Vec => [a[0] * s, a[1] * s, a[2] * s];
@@ -751,7 +771,7 @@ const SIDES = 10;
 const STRADDLE_END = -0.045;
 
 /** Cut one lock from the surface and sweep it into rings. */
-function cutLock(S: Surface, spec0: LockSpec): RibbonLock | null {
+function cutLock(S: Surface, spec0: LockSpec): Omit<RibbonLock, "split"> | null {
   const M = S.P.length;
   // (A long lock that would straddle the parting over the shoulder is moved to whichever side it
   // mostly lies on, so it falls whole in front of or behind the shoulder: cut short across it, its end
@@ -796,7 +816,7 @@ function cutLock(S: Surface, spec0: LockSpec): RibbonLock | null {
   // (A lock cut short over the shoulder keeps its width nearly as long, or its long taper opened a V
   // down the side of the neck, seen in profile as a slot between the front and back hair.)
   if (spec.tipLen) taper = clamp(1 - (shortened ? spec.tipLen * 1.6 : spec.tipLen) / Math.max(reach * STEP, 1e-3), 0.3, 0.97);
-  const pos: Vec[] = [], nrm: Vec[] = [], tan: Vec[] = [], xs: number[] = [], cs: number[] = [], ss: number[] = [];
+  const pos: Vec[] = [], nrm: Vec[] = [], tan: Vec[] = [], xs: number[] = [], cs: number[] = [], ss: number[] = [], col: number[] = [];
   const points: Vec[] = [], normals: Vec[] = [];
   for (let j = 0; j < rings; j++) {
     const v = j / (rings - 1);
@@ -839,6 +859,10 @@ function cutLock(S: Surface, spec0: LockSpec): RibbonLock | null {
       xs.push(c * half);
       cs.push(c);
       ss.push(sn);
+      // (Across the lock by its width in metres at the columns' usual spacing, not by how many columns it
+      // spans: where the columns crowd together beside the face a narrow lock spans many, and its two
+      // edges were bent by different chains and tore it across.)
+      col.push(S.s * (1 - clamp(spec.column + c * Math.min(cols, spec.span ?? half / 0.0065), 0, M - 1) / (M - 1)));
     }
   }
   return {
@@ -849,6 +873,6 @@ function cutLock(S: Surface, spec0: LockSpec): RibbonLock | null {
     taper,
     under: spec.under,
     soft: spec.soft,
-    ribbon: { pos, nrm, tan, x: xs, c: cs, s: ss, rings, sides: SIDES },
+    ribbon: { pos, nrm, tan, x: xs, c: cs, s: ss, col, rings, sides: SIDES },
   };
 }

@@ -43,7 +43,12 @@ export type Outfit = {
   covered: (x: number, y: number, z: number) => boolean;
   /** The colours the garments are painted from (changed in place to recolour). */
   palette: Palette;
+  /** Each belt's buckle: its middle on the strap at the front (body frame), and the belt's leather. */
+  buckles: Buckle[];
 };
+
+/** A belt's buckle, made in metal over the strap (wear/buckle.ts). */
+export type Buckle = { at: [number, number, number]; width: number; height: number; belt: string };
 
 const LIFT: Record<ShoeStyle, number> = { sneakers: 0.015, flats: 0.008, heels: 0.055, boots: 0.016, barefoot: 0 };
 
@@ -118,6 +123,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
   };
 
   const garments: GarmentMesh[] = [];
+  const buckles: Buckle[] = [];
   /** Set by a collar: how much light reaches cloth under and just outside its edge. */
   let collarShade: ((x: number, y: number, z: number) => number) | null = null;
   const covers: ((x: number, y: number, z: number) => number)[] = [];
@@ -694,22 +700,21 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     const field = cutCloth(withBelt, outline, extras, [hem, waistTop]);
     let buckleZ = 0;
     if (buckled) {
-      // The buckle sits on the cloth at the front.
+      // The buckle sits on the cloth at the front: the strap's end doubled under it here, a thin
+      // pad of leather, and the buckle's metal frame on that (made as metal, not painted on).
       buckleZ = 0.3;
       while (buckleZ > 0 && sample(field, 0, beltMid, buckleZ) > 0) buckleZ -= 0.002;
-      applyOp(field, { shape: box([0, beltMid, buckleZ + 0.001], [0.017, 0.0135, 0.0045], 0.003), mode: "add", k: 0.001 });
+      applyOp(field, { shape: box([0, beltMid, buckleZ + 0.0005], [0.017, 0.0125, 0.0025], 0.002), mode: "add", k: 0.001 });
+      buckles.push({ at: [0, beltMid, buckleZ + 0.003], width: 0.031, height: 0.024, belt: look.belt });
     }
     const leather = hex(look.belt === "brown" ? "#6b4226" : look.belt === "black" ? "#1c1a1c" : look.belt === "white" ? "#f1eee8" : "#e889a8");
-    const brass = { r: 0.72, g: 0.55, b: 0.2 };
     const paint: GarmentMesh["color"] = (x, y, z, out) => {
       color(x, y, z, out);
       if (!buckled || y < beltLow || y > beltTop) return;
-      // (The strap itself is drawn by the cloth material, crisp at its edges: see `band`.)
-      if (z > buckleZ - 0.004 && Math.abs(x) < 0.0185 && Math.abs(y - beltMid) < 0.015) {
-        // A frame with the strap showing through it.
-        const inside = Math.abs(x) < 0.011 && Math.abs(y - beltMid) < 0.0075;
-        put(out, inside ? shade(leather, 0.8) : brass);
-      }
+      // (The strap itself is drawn by the cloth material, crisp at its edges: see `band`. Under the
+      // buckle's frame the strap's doubled end, a shade darker. Painted as a brass frame on the
+      // cloth it read as a blurred sticker.)
+      if (z > buckleZ - 0.004 && Math.abs(x) < 0.0185 && Math.abs(y - beltMid) < 0.015) put(out, shade(leather, 0.85));
     };
     garments.push({
       name, surface: meshCloth(field), field: field, roughness, color: paint,
@@ -836,6 +841,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
   return {
     garments,
     palette,
+    buckles,
     covered: (x, y, z) => {
       for (const cover of covers) if (cover(x, y, z) < -margin) return true;
       return false;
