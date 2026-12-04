@@ -17,6 +17,7 @@ import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
 import { changeInto } from "./sim/dress";
+import { frameStage, stageAct } from "./stage-frame";
 
 const SAVE_KEY = "hearth.save.v1";
 
@@ -52,6 +53,7 @@ document.body.appendChild(boot);
 
 let world = createWorld(1);
 stageBathroomFrame(world);
+stageAct(world);
 let paceMemory = DEFAULT_TIMESCALE;
 
 /** A held use in the Ash bathroom, for a play frame. Ordinary play never calls this. */
@@ -610,6 +612,7 @@ async function bootGame(): Promise<void> {
     world.control.wishX = wish.x;
     world.control.wishZ = wish.z;
     simulate(world, dt);
+    frameStage(view, world);
     updateView(view, world, dt);
     hud.update(world);
     if (build.active()) {

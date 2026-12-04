@@ -435,9 +435,22 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
     const rows: Row[] = [];
     // The stand, from the neckline up, leaning a little in toward the neck.
     const standEnd = Math.PI - gap;
+    // Where the stand is sewn on: down to where the cloth under it is, a few millimetres into it. (Begun
+    // at a set height over the shoulders, on a heavy body, whose cloth is cut lower round the back of the
+    // thick neck, it left a band of bare neck between the shirt and the collar, seen under the fall.)
+    // (Only a full stand: a collar laid flat over a neckline, its points alone showing, has none.)
+    const sewn = (a: number): number => {
+      const from = yBase(a);
+      if (standHeight < 1) return from;
+      for (let y = from; y > from - 0.07; y -= 0.003) {
+        if (reach(a, y, 0.0035, 0.0012) > reach(a, y, 0.0035, -1) + 0.0015) return Math.min(from, y - 0.004);
+      }
+      return from;
+    };
+    const sewnAt = Array.from({ length: cols }, (_, i) => sewn(angle(i, standEnd)));
     for (let v = 0; v <= 4; v++)
       rows.push(ring(cols, (i) => {
-        const a = angle(i, standEnd), y = yBase(a) + (stand(a) * v) / 4;
+        const a = angle(i, standEnd), y0 = sewnAt[i], y = y0 + ((yBase(a) + stand(a) - y0) * v) / 4;
         return [a, y, reach(a, y, 0.0035, 0.0012) + 0.0012 * (1 - v / 4)];
       }));
     // Over the fold and down: the fall, its front edge running out to the points.
@@ -450,7 +463,7 @@ export function buildOutfit(look: Appearance, plan: BodyPlan, body: Field, weigh
         const y0 = yBase(a) + stand(a);
         const y = y0 - (stand(a) + drop(a)) * (t < 0.15 ? t / 0.15 * 0.15 : t);
         const lift = t < 0.15 ? 0.006 * Math.sin((t / 0.15) * Math.PI * 0.5) : 0.006;
-        return [a, y, Math.max(reach(a, y, 0.0075, 0.0028 + clear), Math.hypot(top[i][0] - centre(top[i][1])[0], top[i][2] - centre(top[i][1])[1]) + lift) + 0.006 * t * front(a)];
+        return [a, y, Math.max(reach(a, y, 0.0075, (standHeight < 1 ? 0.0028 : 0.0036) + clear), Math.hypot(top[i][0] - centre(top[i][1])[0], top[i][2] - centre(top[i][1])[1]) + lift) + 0.006 * t * front(a)];
       }));
     }
     // Two-sided sheet: each quad faces out from the neck's axis.
