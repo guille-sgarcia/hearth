@@ -6,6 +6,7 @@
  * built to these same coordinates and exported to public/models.
  */
 import { workBlocks, WORK_SITES } from "./workplaces";
+import { ASH_LOFT_PIECES } from "../building/ash-loft.ts";
 
 export const CELL = 0.5;
 
@@ -70,6 +71,8 @@ export type PropTemplate = {
   useZ: number;
   block: { sx: number; sz: number } | null;
   servings: number | null;
+  /** The floor it stands on (the ground unless said); an upper floor's pieces block only up there. */
+  story?: number;
 };
 
 const THICK = 0.22;
@@ -319,15 +322,48 @@ const OPEN_YARD_SHRUB: Record<string, { dx: number; out: number }> = {
   "cedar-house": { dx: 2.05, out: 0.85 },
 };
 
+/**
+ * Ash's picket line is gone from the lawn: two short trimmed hedges flank the front walk on the
+ * old fence line (the view lays the same runs). West of the walk the run starts past the yard
+ * bench, east of it past the curb bin, so the bench and the grill are walked up to across open
+ * lawn instead of along a strip too narrow for a body.
+ */
+/** How far toward the street Ash's two west front shrubs stand, off the yard bench's front. */
+export const ASH_BENCH_SHRUB_SHIFT = 0.6;
+
+export const ASH_FRONT_HEDGES: readonly { x0: number; x1: number; z: number }[] = [
+  { x0: 6.75, x1: 8.6, z: 2.12 },
+  // East of the walk the run starts past the grill, so the grill is cooked at from the lawn.
+  { x0: 14.05, x1: 15.4, z: 2.12 },
+];
+
+/**
+ * Planters along Ash House's south face, on the grass between the wall and the sidewalk.
+ * The strip also holds the yard bench (x 5.35), the planter pot (x 6.55) and the grill
+ * (x 13.35), so the beds take the two spots of the old soil boxes beside the path and
+ * the open lawn east of the grill. Each bed is 1.7 m by 0.48 m, so at z 2.6 it clears the
+ * fence (z 2.33) and the foundation pad face (z 2.85).
+ */
+export const ASH_FLOWER_BEDS = [
+  { x: 7.8, z: 2.6 },
+  { x: 12.15, z: 2.6 },
+  { x: 14.75, z: 2.6 },
+] as const;
+export const FLOWER_BED_SIZE = { sx: 1.7, sz: 0.48 };
+
 function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
   const hedgeZ = doorSide === "s" ? s.minZ - fenceOffset(s.id) : s.maxZ + fenceOffset(s.id);
+  const hedge =
+    s.id === "ash-house"
+      ? ASH_FRONT_HEDGES.flatMap((run) => alongX(s.id, run.z, run.x0, run.x1, null, doorSide, true, "hedge", false, 0.82))
+      : alongX(s.id, hedgeZ, s.minX, s.maxX, [doorX - 1.25, doorX + 1.25], doorSide, true, "hedge", false, 0.82);
   return [
     ...alongX(s.id, s.minZ, s.minX, s.maxX, doorSide === "s" ? door : null, "s", true, "plaster", true),
     ...alongX(s.id, s.maxZ, s.minX, s.maxX, doorSide === "n" ? door : null, "n", true, "plaster", true),
     ...alongZ(s.id, s.minX, s.minZ, s.maxZ, null, "w", true, "plaster", true),
     ...alongZ(s.id, s.maxX, s.minZ, s.maxZ, null, "e", true, "plaster", true),
-    ...alongX(s.id, hedgeZ, s.minX, s.maxX, [doorX - 1.25, doorX + 1.25], doorSide, true, "hedge", false, 0.82),
+    ...hedge,
     ...inner,
   ];
 }
@@ -566,8 +602,9 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     x: 13.35,
     z: 2.6,
     yaw: 0,
-    useX: 12.35,
-    useZ: 2.6,
+    // On the lawn in front of the lid, between the curb bin and the hedge's end, facing the house.
+    useX: 13.25,
+    useZ: 1.88,
     block: { sx: 0.66, sz: 0.4 },
     servings: null,
   },
@@ -578,12 +615,12 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     label: "Yard bench",
     x: 5.35,
     z: 2.6,
-    // Its back to the house, facing the street; sat on from the front, across the seat. (The strip
-    // between the fence and the house is too narrow for a body to stand in front of it: the walk
-    // stops at the bench's end and the sit slides along to the middle of the seat.)
+    // Its back to the house, facing the street; sat on from the front, across the seat. The
+    // lawn in front of it is open (Ash's old fence line keeps only the short hedge east of the
+    // walk), so the walk ends a body's width in front of the seat, in its middle.
     yaw: Math.PI,
     useX: 5.35,
-    useZ: 2.32,
+    useZ: 1.95,
     block: { sx: 1.22, sz: 0.42 },
     servings: null,
   },
@@ -596,7 +633,8 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     z: 12.25,
     yaw: Math.PI,
     useX: 11.9,
-    useZ: 11.7,
+    // A body's width in front of the screen, clear of its stand.
+    useZ: 11.6,
     block: { sx: 0.96, sz: 0.36 },
     servings: null,
   },
@@ -605,12 +643,15 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     kind: "bookcase",
     chunkId: "ash-house",
     label: "Bookcase",
-    x: 4.29,
-    z: 9.55,
+    // Against the living room's side of the kitchen partition, its shelves to the north. The
+    // reader stands in the room with the play camera (which looks in from the west) to her side,
+    // so she is seen in profile at the shelves rather than hidden behind them.
+    x: 5.35,
+    z: 8.45,
     yaw: 0,
-    useX: 5.15,
-    useZ: 9.55,
-    block: { sx: 0.36, sz: 0.92 },
+    useX: 5.35,
+    useZ: 9.3,
+    block: { sx: 0.92, sz: 0.36 },
     servings: null,
   },
   {
@@ -623,7 +664,8 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     z: 11.05,
     yaw: Math.PI,
     useX: 10.35,
-    useZ: 11.62,
+    // Behind the chair with a body's room: the walk ends here and the sit draws it in.
+    useZ: 11.72,
     block: { sx: 0.46, sz: 0.46 },
     servings: null,
   },
@@ -691,7 +733,8 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     z: 9.55,
     yaw: 0,
     useX: 7.8,
-    useZ: 8.6,
+    // Clear of the hall partition behind (a body's width), facing the deck.
+    useZ: 8.7,
     block: { sx: 0.78, sz: 0.36 },
     servings: null,
   },
@@ -905,7 +948,13 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     block: { sx: BOOKCASE.sx, sz: BOOKCASE.sz },
     servings: null,
   },
-] satisfies PropTemplate[]).map(seatProp);
+] satisfies PropTemplate[]).map(seatProp).concat(
+  // Up in the Ash loft (its footprints block the upper story's walk, not the ground grid).
+  ASH_LOFT_PIECES.map((piece) => ({ ...piece, chunkId: "ash-house", block: { ...piece.block }, servings: null, story: 1 })),
+);
+
+/** The authored pieces that stand on the ground story. */
+export const GROUND_PROPS: readonly PropTemplate[] = PROP_TEMPLATES.filter((prop) => (prop.story ?? 0) === 0);
 
 /**
  * Ash House meshes that are not usable props, sized from the city-mesh
@@ -915,12 +964,17 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
  */
 export const ASH_SOLIDS: { x: number; z: number; sx: number; sz: number }[] = [
   { x: 6.83, z: 7.725, sx: 1.3, sz: 0.59 },
+  // The front lawn's flower beds, the curb bin and the planter pot: nobody walks through them
+  // or stands in them to use the grill or the bench.
+  ...ASH_FLOWER_BEDS.map((bed) => ({ x: bed.x, z: bed.z, ...FLOWER_BED_SIZE })),
+  { x: 12.55, z: 1.78, sx: 0.52, sz: 0.46 },
+  { x: 6.55, z: 2.6, sx: 0.5, sz: 0.5 },
 ];
 
 type Footprint = { x: number; z: number; sx: number; sz: number };
 
 const SOLID_FOOTPRINTS: Footprint[] = [
-  ...PROP_TEMPLATES.flatMap((prop) => (prop.block ? [{ x: prop.x, z: prop.z, sx: prop.block.sx, sz: prop.block.sz }] : [])),
+  ...GROUND_PROPS.flatMap((prop) => (prop.block ? [{ x: prop.x, z: prop.z, sx: prop.block.sx, sz: prop.block.sz }] : [])),
   ...ASH_SOLIDS,
 ];
 
@@ -998,7 +1052,9 @@ export const SHRUBS: { x: number; z: number }[] = STRUCTURES.flatMap((structure)
   for (const t of [0.07, 0.18, 0.82, 0.94]) {
     const x = structure.minX + span * t;
     if (Math.abs(x - structure.doorX) < 1.5) continue;
-    spots.push({ x, z: front + sign * (SHRUB_SETBACK + fenceOffset(structure.id) - HEDGE_SETBACK) });
+    // Ash's two west shrubs stand back from the yard bench (the view moves them the same).
+    const back = structure.id === "ash-house" && x < structure.doorX ? ASH_BENCH_SHRUB_SHIFT : 0;
+    spots.push({ x, z: front + sign * (SHRUB_SETBACK + fenceOffset(structure.id) - HEDGE_SETBACK + back) });
   }
   spots.push({ x: structure.minX - 0.55, z: front + sign * SHRUB_END_SETBACK });
   spots.push({ x: structure.maxX + 0.55, z: front + sign * SHRUB_END_SETBACK });

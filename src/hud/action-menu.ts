@@ -1,5 +1,9 @@
-import { offersFor, reservedBy } from "../sim/object-actions";
+import { alreadyListed, stairWay } from "../sim/actions";
+import { offersFor, reservedBy, spotMates, usedBy } from "../sim/object-actions";
 import type { Agent, World } from "../sim/types";
+
+/** The id a stair's card goes by, as the picker gives it. */
+const STAIR_PREFIX = "stair:";
 
 export type ActionMenu = {
   root: HTMLElement;
@@ -56,8 +60,13 @@ export function createActionMenu(handlers: {
   function sync(world: World, project: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
     paintQueue(world);
     if (!objectId) return;
-    const object = world.objects.find((item) => item.id === objectId);
     const player = world.agents.find((agent) => agent.role === "player");
+    if (objectId.startsWith(STAIR_PREFIX)) {
+      if (player) paintStair(player, objectId, project);
+      else close();
+      return;
+    }
+    const object = world.objects.find((item) => item.id === objectId);
     if (!object || !player) {
       close();
       return;
@@ -78,17 +87,32 @@ export function createActionMenu(handlers: {
     root.style.top = `${top}px`;
 
     const taken = reservedBy(world, object.id, player.id);
+    const holder = taken ? usedBy(world, object.id, player.id) : null;
     const offers = offersFor(object);
-    const key = `${object.id}:${taken}:${object.servings}:${object.lit}:${offers.map((item) => item.id).join()}`;
+    const mine = alreadyListed(world, player, object.id);
+    const key = `${object.id}:${object.unreachable}:${taken}:${holder?.id ?? ""}:${mine}:${object.servings}:${object.lit}:${offers.map((item) => item.id).join()}`;
     if (key === menuKey) return;
     menuKey = key;
-    const note = taken ? "Someone is already there" : object.servings === 0 ? "Nothing left in it" : "";
+    const empty = object.servings !== null && object.servings <= 0;
+    // Why the uses are greyed out, in words: who has it, or that it is empty.
+    const note = object.unreachable
+      ? "Nowhere to stand to use it"
+      : taken
+      ? holder
+        ? `${holder.name.split(" ")[0]} ${holderVerb(holder, spotMates(world, object).map((item) => item.id))}`
+        : "Someone is already using it"
+      : empty
+        ? "Nothing left in it for now"
+        : mine
+          ? "Already on your list"
+          : "";
     root.replaceChildren();
     const title = document.createElement("h3");
     title.textContent = object.label;
     root.append(title);
     if (note) {
       const line = document.createElement("p");
+      line.className = "action-note";
       line.textContent = note;
       root.append(line);
     }
@@ -97,10 +121,52 @@ export function createActionMenu(handlers: {
       button.type = "button";
       button.dataset.action = offer.id;
       button.textContent = offer.label;
-      const empty = offer.verb === "eat" && object.servings !== null && object.servings <= 0;
-      button.disabled = taken || empty;
+      const hungry = offer.verb === "eat" && empty;
+      // A switch is flipped from anywhere; anything else already on the list is not asked twice.
+      button.disabled = (offer.light === undefined && (taken || mine || object.unreachable === true)) || hungry;
+      if (button.disabled) button.title = hungry && !taken ? "Nothing left in it for now" : note;
       root.append(button);
     }
+  }
+
+  /** The stairs' card: the one way they go from the floor the person is on. */
+  function paintStair(player: Agent, id: string, project: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
+    const way = stairWay(player, id.slice(STAIR_PREFIX.length));
+    // Beside the end of the stair on the person's own floor (the foot below, the landing above).
+    const spot = way ? project(way.here.x, way.here.y + 0.9, way.here.z) : null;
+    if (!way || !spot) {
+      root.hidden = true;
+      return;
+    }
+    root.hidden = false;
+    const margin = 8;
+    const width = 188;
+    let left = spot.x + 22;
+    if (left + width > window.innerWidth - margin) left = spot.x - width - 22;
+    root.style.left = `${Math.max(margin, left)}px`;
+    root.style.top = `${Math.min(window.innerHeight - 180, Math.max(margin, spot.y - 40))}px`;
+    const busy = player.action?.type === "use" || player.action?.type === "shift";
+    const key = `${id}:${way.label}:${busy}`;
+    if (key === menuKey) return;
+    menuKey = key;
+    root.replaceChildren();
+    const title = document.createElement("h3");
+    title.textContent = "Stairs";
+    root.append(title);
+    const note = busy ? "Stop what you are doing first" : "";
+    if (note) {
+      const line = document.createElement("p");
+      line.className = "action-note";
+      line.textContent = note;
+      root.append(line);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.action = "travel";
+    button.textContent = way.label;
+    button.disabled = busy;
+    if (busy) button.title = note;
+    root.append(button);
   }
 
   function paintQueue(world: World): void {
@@ -110,33 +176,55 @@ export function createActionMenu(handlers: {
       return;
     }
     const active = activeLabel(player);
-    const pending = (player.queue ?? []).map((item) => item.label);
-    if (!active && pending.length === 0) {
+    const name = (id: string | null) => (id ? world.objects.find((item) => item.id === id)?.label ?? "" : "");
+    const talk = player.action?.type === "talk" ? player.action : null;
+    const partner = talk ? world.agents.find((agent) => agent.id === talk.partnerId) : undefined;
+    const current = active
+      ? { label: active, place: name(activeObject(player)), stage: activeStage(player) }
+      : partner
+        ? { label: "Chat", place: partner.name.split(" ")[0], stage: "talk" as const }
+        : null;
+    const pending = (player.queue ?? []).map((item) => ({ label: item.label, place: name(item.objectId) }));
+    if (!current && pending.length === 0) {
       queue.hidden = true;
       queueKey = "";
+      queue.replaceChildren();
       return;
     }
     queue.hidden = false;
-    const key = `${active ?? ""}|${pending.join("|")}`;
+    const key = `${current ? `${current.label}@${current.place}:${current.stage}` : ""}|${pending.map((item) => `${item.label}@${item.place}`).join("|")}`;
     if (key === queueKey) return;
     queueKey = key;
     queue.replaceChildren();
-    if (active) {
-      const button = document.createElement("button");
-      button.type = "button";
+    if (current) {
+      const button = pill(current.label, current.place);
       button.dataset.stop = "";
-      button.textContent = active;
-      button.title = "Stop";
+      // Getting up already: the pill stays until they are on their feet, but there is no Stop.
+      const leaving = current.stage === "exit";
+      button.disabled = leaving;
+      button.title = leaving ? "Getting up" : current.stage === "walk" ? "Stop walking there" : current.stage === "talk" ? "End the chat" : "Stop";
       queue.append(button);
     }
-    pending.forEach((label, index) => {
-      const button = document.createElement("button");
-      button.type = "button";
+    pending.forEach((item, index) => {
+      const button = pill(item.label, item.place);
       button.dataset.drop = String(index);
-      button.textContent = label;
       button.title = "Take this off the list";
       queue.append(button);
     });
+  }
+
+  function pill(label: string, place: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    const what = document.createElement("span");
+    what.textContent = label;
+    button.append(what);
+    if (place && place !== label) {
+      const where = document.createElement("small");
+      where.textContent = place;
+      button.append(where);
+    }
+    return button;
   }
 
   return { root: wrap(root, queue), open: (id) => { objectId = id; menuKey = ""; }, close, target: () => objectId, sync };
@@ -178,9 +266,37 @@ function wrap(menu: HTMLElement, queue: HTMLElement): HTMLElement {
   return host;
 }
 
+/** What the person is doing to the one who asks: using it, or on their way to it (or its spot). */
+function holderVerb(holder: Agent, ids: readonly string[]): string {
+  const action = holder.action;
+  if (action?.type === "use" && ids.includes(action.objectId)) return "is using it";
+  if (action?.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return "is on the way to it";
+  if (holder.queue?.some((item) => ids.includes(item.objectId))) return "is about to use it";
+  return "is using it";
+}
+
+function activeObject(agent: Agent): string | null {
+  const action = agent.action;
+  if (action?.type === "use") return action.objectId;
+  if (action?.type === "go" && action.next.type === "use") return action.next.objectId;
+  return null;
+}
+
+function activeStage(agent: Agent): "walk" | "enter" | "hold" | "exit" | null {
+  const action = agent.action;
+  if (action?.type === "go") return "walk";
+  if (action?.type === "use") return action.stage ?? "hold";
+  return null;
+}
+
 function activeLabel(agent: Agent): string | null {
   const action = agent.action;
   if (!action) return null;
+  if (action.type === "go" && action.next.type === "idle") {
+    const last = action.waypoints[action.waypoints.length - 1];
+    const story = agent.story ?? 0;
+    if (last?.story !== undefined && last.story !== story) return last.story > story ? "Go upstairs" : "Go downstairs";
+  }
   if (action.type === "use") return action.label ?? fallback(action.verb, action.clip);
   if (action.type === "go" && action.next.type === "use") return action.next.label ?? fallback(action.next.verb, action.next.clip);
   return null;

@@ -9,10 +9,10 @@ import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
-import { cancelAction, dropQueued, queueUse } from "./sim/actions";
+import { dropQueued, queueUse, stopAction, takeNotices, takeStairs } from "./sim/actions";
 import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
-import { outlineTargets, pickUseMesh } from "./view/pick-object";
+import { menuPiece, outlineTargets, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
@@ -142,6 +142,8 @@ async function bootGame(): Promise<void> {
   }
   const view = await createView(app, world);
   const graphics = attachGraphics(view);
+  // ?debug: the live world and view for a test script. Ordinary play never sets it.
+  if (params.has("debug")) (window as unknown as { __hearthDebug: unknown }).__hearthDebug = { world: () => world, view, THREE };
   if (loft) {
     view.camera.yaw = -1.91;
     view.camera.pitch = 0.48;
@@ -188,12 +190,16 @@ async function bootGame(): Promise<void> {
     onChoose: (objectId, actionId) => {
       const player = world.agents.find((agent) => agent.role === "player");
       if (!player) return;
+      if (objectId.startsWith(STAIR_TARGET)) {
+        takeStairs(world, player, objectId.slice(STAIR_TARGET.length));
+        return;
+      }
       const result = queueUse(world, player, objectId, actionId);
       if (!result.ok) hud.toast(result.reason);
     },
     onStop: () => {
       const player = world.agents.find((agent) => agent.role === "player");
-      if (player) cancelAction(world, player);
+      if (player) stopAction(world, player);
     },
     onDrop: (index) => {
       const player = world.agents.find((agent) => agent.role === "player");
@@ -497,6 +503,7 @@ async function bootGame(): Promise<void> {
   let pressY = 0;
   let pressed = false;
   let hoveredId: string | null = null;
+  let hoverAt: { x: number; y: number } | null = null;
   const aim = (clientX: number, clientY: number) => {
     const rect = view.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
@@ -506,7 +513,10 @@ async function bootGame(): Promise<void> {
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, view.camera.camera);
     const hit = pickUseMesh(raycaster, view.useMeshes, world.objects);
-    return hit && offersFor(hit).length > 0 ? hit.id : null;
+    const piece = hit ? menuPiece(world, hit) : null;
+    if (piece && offersFor(piece).length > 0) return piece.id;
+    // The stairs are no piece of furniture, but a click on them offers the way up or down.
+    return pickStair(raycaster.ray);
   };
   view.renderer.domElement.addEventListener("pointerdown", (event) => {
     if (mode === "create") return;
@@ -543,7 +553,8 @@ async function bootGame(): Promise<void> {
       hoveredId = null;
       build.pointerMove(event);
     } else if (!dragging) {
-      hoveredId = aim(event.clientX, event.clientY);
+      // Traced once a frame at most (a mouse sends many moves between two frames).
+      hoverAt = { x: event.clientX, y: event.clientY };
     }
     if (!dragging) return;
     view.camera.yaw -= (event.clientX - lastX) * 0.005;
@@ -651,7 +662,11 @@ async function bootGame(): Promise<void> {
     simulate(world, dt);
     frameStage(view, world);
     holdStage(world);
+    // A walk that could not be finished says why (the last word wins if there are several).
+    for (const line of takeNotices(world)) hud.toast(line);
     updateView(view, world, dt);
+    if (hoverAt && !build.active() && !dragging) hoveredId = aim(hoverAt.x, hoverAt.y);
+    hoverAt = null;
     hud.update(world);
     if (build.active()) {
       menu.close();

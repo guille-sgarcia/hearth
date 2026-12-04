@@ -72,6 +72,7 @@ function placeWall(assets: BuildingAssets, wall: WallSegment, groundTop: number)
   const span = length || 1;
   piece.userData.hearth_build = 'wall';
   piece.userData.hearth_story = wall.story ?? 0;
+  piece.userData.hearth_wall_id = wall.id;
   piece.userData.hearth_normal = new THREE.Vector3(-dz / span, 0, dx / span);
   // The room-side finish: one face just off the kit wall's inner side, facing into the room.
   // (A face, not a box: the household is drawn from kit meshes and faces, never boxes.)
@@ -93,7 +94,7 @@ function placeOpening(assets: BuildingAssets, opening: Opening, wall: WallSegmen
   const kit = door ? KIT_DOOR : KIT_WINDOW;
   const template = plank ? assets.plankDoor : casement ? assets.casement : door ? assets.door : assets.window;
   const from = plank ? 'Door.plank' : casement ? 'Window.casement' : door ? 'Door.kit' : 'Window.kit';
-  return placeKit(
+  const piece = placeKit(
     template,
     wall,
     opening.along,
@@ -102,6 +103,11 @@ function placeOpening(assets: BuildingAssets, opening: Opening, wall: WallSegmen
     from,
     door ? `Door.${opening.id}` : `Window.${opening.id}`,
   );
+  // Tagged with its wall, so a cutaway that lowers the wall puts the door or window away too.
+  piece.userData.hearth_build = 'opening';
+  piece.userData.hearth_story = wall.story ?? 0;
+  piece.userData.hearth_wall_id = wall.id;
+  return piece;
 }
 
 const FURNITURE_KIT: Record<FurnitureKind, { asset: 'bed' | 'pantry' | 'seat' | 'table' | 'desk' | 'sofa' | 'cupboard' | 'counter' | 'bench'; from: string; to: (id: string) => string }> = {

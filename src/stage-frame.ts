@@ -71,7 +71,7 @@ export function stageAct(world: World, params: URLSearchParams = query()): void 
     agent.x = -40;
     agent.z = -40;
   }
-  const at = approachOf(world, object, player.id);
+  const at = approachOf(world, object, player.id, clip);
   player.x = at.x;
   player.z = at.z;
   player.story = object.story ?? 0;

@@ -121,7 +121,12 @@ export function noteMeeting(world: World, actorId: string, targetId: string): vo
   addBondPerson(world, actor);
   addBondPerson(world, target);
   const placeId = meetingPlace(actor, target);
-  const simSeconds = clockSeconds(world);
+  // The graph's time only runs forward: a clock set back (a loaded save, a debug jump) is
+  // recorded at the latest time either person was placed, not before it.
+  let simSeconds = clockSeconds(world);
+  for (const person of world.bondCity.people) {
+    if (person.id === actorId || person.id === targetId) simSeconds = Math.max(simSeconds, person.placeSinceSeconds ?? 0);
+  }
   let city = arrive(world.bondCity, actorId, placeId, simSeconds);
   city = arrive(city, targetId, placeId, simSeconds);
   world.bondCity = applyInteraction(city, {

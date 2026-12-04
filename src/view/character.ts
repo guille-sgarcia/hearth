@@ -1678,6 +1678,32 @@ export function placeClip(
       seatId: null,
     };
   }
+  if (clip === "tidy") {
+    // Made from beside the mattress where the person stopped (the sim's bed side), facing it, the
+    // hands on the cover as measured from there.
+    const floor = surfaceY(agent.x, agent.z, agent.story ?? 0);
+    const yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
+    const plan = planOf(action, clip, object, figure, probe, floor, yaw, { x: agent.x, z: agent.z }, false);
+    return {
+      u,
+      clip,
+      x: agent.x,
+      z: agent.z,
+      y: floor,
+      pitch: 0,
+      yaw,
+      from: sample.from,
+      to: sample.to,
+      mix: sample.mix,
+      drop: 0,
+      cushion: 0,
+      lean: -sample.pitch,
+      hands: plan.hands,
+      reach: reachOf(u, clip),
+      work: plan.work,
+      seatId: null,
+    };
+  }
   const dx = object.x - object.useX;
   const dz = object.z - object.useZ;
   const len = Math.hypot(dx, dz) || 1;
@@ -1842,8 +1868,11 @@ const STAND_HINGE_HIGH = 0.5;
 /** The most the knees give to lower a standing body toward low work (radians at the hip). */
 const STAND_KNEE = 0.55;
 
-/** Clips whose hands go to the body itself (the ear, the head) rather than to the piece. */
-const REACH_CLIPS = new Set<string>(["call", "bathe"]);
+/**
+ * Clips whose hands go to the body itself (the head) rather than to the piece. (Not the call: its pose
+ * puts the hand by the jaw under the measured ear, where holdPhoneToEar hangs the handset.)
+ */
+const REACH_CLIPS = new Set<string>(["bathe"]);
 const _xAxis = new THREE.Vector3(1, 0, 0);
 const _hingeQ = new THREE.Quaternion();
 const _hipWas = new THREE.Quaternion();
@@ -1884,19 +1913,13 @@ function handGoal(figure: Figure, clip: ClipPlace, goal: HandGoal | null, side: 
   let ahead = 0, up = 0, across = 0;
   if (goal) out.set(goal.x, goal.y, goal.z);
   else {
-    // At the head: the ear for a call, both sides of the head for a wash in the shower.
+    // At the head: both sides of it for a wash in the shower.
     figure.bones[BONE.head].getWorldPosition(_headAt);
     out.copy(_headAt);
-    if (clip.clip === "call") {
-      across = side * 0.085;
-      ahead = 0.03;
-      up = 0.02;
-    } else {
-      across = side * 0.1;
-      up = 0.09;
-      ahead = -0.01 + Math.sin(phase * 3 + side) * 0.02;
-      up += Math.cos(phase * 3 + side) * 0.02;
-    }
+    across = side * 0.1;
+    up = 0.09;
+    ahead = -0.01 + Math.sin(phase * 3 + side) * 0.02;
+    up += Math.cos(phase * 3 + side) * 0.02;
   }
   if (clip.clip === "work") up += Math.max(0, Math.sin(phase * 7 + side * 1.7)) * 0.012;
   else if (clip.clip === "eat" && side < 0 && goal) {
@@ -1937,7 +1960,7 @@ function settleReach(rig: Rig, figure: Figure, clip: ClipPlace, standing: boolea
   rig.wrapper.updateMatrixWorld(true);
   const goals: [HandGoal | null, HandGoal | null] = [null, null];
   for (const goal of clip.hands) goals[goal.side > 0 ? 0 : 1] = goal;
-  const sides: (1 | -1)[] = REACH_CLIPS.has(clip.clip) ? (clip.clip === "call" ? [-1] : [1, -1]) : clip.hands.map((goal) => goal.side);
+  const sides: (1 | -1)[] = REACH_CLIPS.has(clip.clip) ? [1, -1] : clip.hands.map((goal) => goal.side);
   if (clip.hands.length > 0) {
     // The lean: the least bend that brings the shoulders within reach of the work.
     bones[BONE.hips].getWorldPosition(_hipAt);
@@ -2791,7 +2814,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.phase += dt * (rig.figure ? walkRate(rig.figure, speed, rig.wrapper.scale.x) : 1.6 + Math.min(speed, 4) * 2.6);
 
   const action = agent.action;
-  const using = action?.type === "use" ? world.objects.find((object) => object.id === action.objectId) : undefined;
+  const using = action?.type === "use" ? (action.from ?? world.objects.find((object) => object.id === action.objectId)) : undefined;
   const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure, world, probe) : null;
   const sleeping = Boolean(clip && (clip.clip === "sleep" || clip.clip === "nap" || clip.clip === "recline") && clip.u > 0.62);
   const talking = action?.type === "talk";

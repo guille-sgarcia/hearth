@@ -282,7 +282,7 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
     .join("");
 
   const prompt = root.querySelector(".prompt") as HTMLElement;
-  const hint = promptFor(world, player.x, player.z);
+  const hint = promptFor(world, player);
   prompt.hidden = hint.length === 0;
   prompt.textContent = hint;
 }
@@ -293,12 +293,15 @@ function moodTone(label: string): string {
   return "#b5523a";
 }
 
-function promptFor(world: World, x: number, z: number): string {
-  const player = world.agents.find((agent) => agent.role === "player");
-  if (player?.action?.type === "shift") {
+/** What E does from where the player stands: the same pick startPlayerUse makes. Quiet while busy. */
+export function promptFor(world: World, player: Agent): string {
+  const { x, z } = player;
+  if (player.action?.type === "shift") {
     const site = workSiteById(player.action.workplaceId);
     if (site) return `${site.verb} · ${site.name} · ${wageOf(site)} marks an hour`;
   }
+  if (player.action || (player.queue?.length ?? 0) > 0) return "";
+  const story = player.story ?? 0;
   let best = WORK_REACH;
   let text = "";
   const site = nearestWorkSite(x, z, WORK_REACH);
@@ -307,17 +310,18 @@ function promptFor(world: World, x: number, z: number): string {
     text = `E · ${site.verb} · ${site.name}`;
   }
   for (const object of world.objects) {
-    if (object.id.includes("address-")) continue;
+    if (object.id.includes("address-") || (object.story ?? 0) !== story) continue;
     const distance = Math.min(Math.hypot(object.x - x, object.z - z), Math.hypot(object.useX - x, object.useZ - z));
     if (distance < best) {
+      const first = offersFor(object)[0];
+      if (!first) continue;
       best = distance;
-      const names = offersFor(object).map((offer) => offer.label).join(" · ");
-      const taken = player ? reservedBy(world, object.id, player.id) : false;
-      text = taken ? `${object.label} is in use` : object.servings === 0 ? `${object.label} is empty` : `Click · ${names}`;
+      const taken = reservedBy(world, object.id, player.id);
+      text = taken ? `${object.label} is in use` : object.servings === 0 ? `${object.label} is empty` : `E · ${first.label} · ${object.label}`;
     }
   }
   for (const agent of world.agents) {
-    if (agent.role === "player") continue;
+    if (agent.role === "player" || (agent.story ?? 0) !== story) continue;
     const distance = Math.hypot(agent.x - x, agent.z - z);
     if (distance < best) {
       best = distance;

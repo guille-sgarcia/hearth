@@ -630,3 +630,12 @@ canvas { display: block; }
 }
 
 .action-queue button[data-stop] { background: #2a211c; color: #f6efe4; }
+
+/* What and where: "Wash up" over "Shower". The Stop pill carries a small cross. */
+.action-queue button { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.action-queue button small { font-size: 11px; font-weight: 450; opacity: 0.66; }
+.action-queue button[data-stop] span::after { content: " \00d7"; opacity: 0.7; }
+.action-queue button[data-stop]:disabled { cursor: default; opacity: 0.72; }
+.action-queue button[data-stop]:disabled span::after { content: ""; }
+.action-queue button[data-drop] span::after { content: " \2212"; opacity: 0.45; }
+.action-menu .action-note { font-style: italic; }
