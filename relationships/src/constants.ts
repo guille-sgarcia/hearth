@@ -168,6 +168,41 @@ export const INTERACTION_RULES: Record<InteractionKind, InteractionRule> = {
     intensity: 0,
     note: 'Jealous of a romance',
   },
+  introduce: {
+    actor: { familiarity: 2 },
+    target: { familiarity: 2 },
+    valence: 0.45,
+    intensity: 28,
+    note: 'Made an introduction',
+  },
+  snub: {
+    actor: { familiarity: 1, resentment: 2 },
+    target: { affection: -8, trust: -6, familiarity: 1, resentment: 12 },
+    valence: -0.55,
+    intensity: 40,
+    note: 'Snubbed',
+  },
+  reassure: {
+    actor: { familiarity: 2 },
+    target: { familiarity: 2, resentment: -2 },
+    valence: 0.7,
+    intensity: 42,
+    note: 'Reassured',
+  },
+  distance: {
+    actor: { affection: -2, familiarity: 2 },
+    target: { affection: -2, familiarity: 2 },
+    valence: -0.2,
+    intensity: 40,
+    note: 'Took some space',
+  },
+  reach_out: {
+    actor: { affection: 4, trust: 2, familiarity: 2 },
+    target: { affection: 4, trust: 2, familiarity: 2 },
+    valence: 0.55,
+    intensity: 36,
+    note: 'Reached out',
+  },
   reject_advance: {
     actor: { attraction: -2, familiarity: 1 },
     target: { attraction: -8, affection: -2, familiarity: 1 },
@@ -216,11 +251,17 @@ export function situationFor(kind: InteractionKind): 'social' | 'meal' | 'work' 
     case 'flirt':
     case 'romance':
     case 'marry':
+    case 'reassure':
+    case 'distance':
+    case 'reach_out':
     case 'reject_advance':
       return 'romance'
     case 'breakup':
     case 'jealousy':
+    case 'snub':
       return 'conflict'
+    case 'introduce':
+      return 'social'
     case 'argument':
     case 'insult':
     case 'betray':

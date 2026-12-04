@@ -10,8 +10,12 @@ export type CameraRig = {
 
 export function createCamera(aspect: number): CameraRig {
   const camera = new THREE.PerspectiveCamera(50, aspect, 0.12, 260);
-  return { camera, yaw: -1.752, pitch: 0.46, distance: 5.8, targetDistance: 5.8 };
+  // High enough to look into the rooms over the cut walls, near enough to read the person.
+  return { camera, yaw: -1.752, pitch: 0.62, distance: 6.2, targetDistance: 6.2 };
 }
+
+/** The nearest a wall may pull the camera to the person. */
+export const MIN_PULL = 3.2;
 
 export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, solids: THREE.Object3D[]): void {
   rig.distance += (rig.targetDistance - rig.distance) * Math.min(1, dt * 8);
@@ -27,7 +31,9 @@ export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, s
   const hits = ray.intersectObjects(solids, false);
   let goal = desired;
   if (hits.length > 0 && hits[0].distance < rig.distance - 0.3) {
-    goal = focus.clone().addScaledVector(direction, Math.max(1.4, hits[0].distance - 0.4));
+    // Never into a head-and-shoulders close-up: the house the person is at is cut away instead
+    // (the caller leaves its walls out of `solids`), so only a neighbour's wall pulls in at all.
+    goal = focus.clone().addScaledVector(direction, Math.max(MIN_PULL, hits[0].distance - 0.4));
   }
   const blend = 1 - Math.pow(0.0008, dt);
   if (rig.camera.position.distanceTo(goal) > 8) rig.camera.position.copy(goal);

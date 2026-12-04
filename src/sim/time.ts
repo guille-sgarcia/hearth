@@ -3,6 +3,13 @@ import type { Clock } from "./types";
 export const SUBSTEP = 0.05;
 export const DEFAULT_TIMESCALE = 1.5;
 
+/** Hold, then the normal day, then two faster paces. The normal day is the slice default. */
+export const PACE_SCALE = [0, DEFAULT_TIMESCALE, DEFAULT_TIMESCALE * 3, DEFAULT_TIMESCALE * 6] as const;
+
+export function matchingPace(timeScale: number): number {
+  return PACE_SCALE.findIndex((scale) => Math.abs(scale - timeScale) < 1e-6);
+}
+
 export type Phase = "night" | "dawn" | "morning" | "afternoon" | "dusk";
 
 export function advanceClock(clock: Clock, realSeconds: number): void {

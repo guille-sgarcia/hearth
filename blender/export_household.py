@@ -482,30 +482,49 @@ def build_brick_skin(wall, frame, openings, brick, mortar, brick_dark=None):
     return new_object(f"Wall.{wall['id']}.brick", bm, materials, recalc=False)
 
 
+def fence_posts(length, post=0.08, step=1.35):
+    """Post centers along a span. Each post stays inside the span.
+
+    The end faces are the gate jambs. A leaf in the opening between two spans
+    is between those faces, clear of the pickets.
+    """
+    if length <= post + 0.02:
+        return [length * 0.5]
+    centers = [post * 0.5]
+    cursor = post * 0.5 + step
+    limit = length - post * 0.5
+    while cursor < limit - 0.25:
+        centers.append(cursor)
+        cursor += step
+    if limit - centers[-1] > post * 0.9:
+        centers.append(limit)
+    if len(centers) >= 3 and centers[-1] - centers[-2] < post + 0.05:
+        centers.pop(-2)
+    return centers
+
+
 def build_fence(wall, frame, paint, wood):
-    """Picket fence for a low yard wall. Not a shortened house wall."""
+    """Picket fence for a low yard wall. Posts sit on the ground. Rails end in the posts."""
     bm = bmesh.new()
     length = frame['length']
     height = float(wall['height'])
-    post = 0.075
-    stations = [0.0]
-    step = 1.4
-    cursor = step
-    while cursor < length - 0.35:
-        stations.append(cursor)
-        cursor += step
-    if length - stations[-1] > 0.2:
-        stations.append(length)
-    for along in stations:
-        add_wall_span(bm, wall, frame, max(0.0, along - post / 2), min(length, along + post / 2), 0.0, height + 0.08, post / 2, 1)
-    rail_h = 0.04
-    add_wall_span(bm, wall, frame, 0.0, length, height * 0.34, height * 0.34 + rail_h, 0.022, 0)
-    add_wall_span(bm, wall, frame, 0.0, length, height * 0.72, height * 0.72 + rail_h, 0.022, 0)
-    picket = 0.09
-    while picket < length - 0.06:
-        add_wall_span(bm, wall, frame, picket, picket + 0.034, 0.05, height - 0.01, 0.011, 0)
-        add_wall_span(bm, wall, frame, picket + 0.008, picket + 0.026, height - 0.01, height + 0.045, 0.008, 0)
-        picket += 0.105
+    post = 0.08
+    centers = fence_posts(length, post)
+    for center in centers:
+        add_wall_span(bm, wall, frame, center - post / 2, center + post / 2, 0.0, height + 0.08, post / 2, 1)
+    if len(centers) >= 2:
+        rail_h = 0.04
+        add_wall_span(bm, wall, frame, centers[0], centers[-1], height * 0.34, height * 0.34 + rail_h, 0.02, 0)
+        add_wall_span(bm, wall, frame, centers[0], centers[-1], height * 0.72, height * 0.72 + rail_h, 0.02, 0)
+    for index in range(len(centers) - 1):
+        lo = centers[index] + post / 2 + 0.015
+        hi = centers[index + 1] - post / 2 - 0.015
+        picket = lo
+        while picket + 0.034 <= hi + 1e-6:
+            add_wall_span(bm, wall, frame, picket, picket + 0.034, 0.0, height - 0.01, 0.012, 0)
+            # Pointed tip on each picket.
+            add_wall_span(bm, wall, frame, picket + 0.008, picket + 0.026, height - 0.01, height + 0.045, 0.008, 0)
+            picket += 0.11
     return new_object(f"Wall.{wall['id']}", bm, [paint, wood], recalc=True)
 
 
@@ -983,7 +1002,36 @@ def build_covering(roof, suffix, primary, secondary):
     return new_object(f"Roof.{roof['id']}.{suffix}", bm, [primary, secondary], recalc=False)
 
 
-def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood):
+def add_eave_drainage(bm, wall, frame, roof, metal):
+    """A gutter on the fascia and a downspout from that gutter to the ground."""
+    eave = float(roof['eave'])
+    half = float(roof['depth']) / 2
+    length = frame['length']
+    for sign in roof_sides(roof):
+        edge = sign * (half + 0.06)
+        back = sign * (half + 0.09)
+        lip = sign * (half + 0.16)
+        add_prism(bm, oriented_corners(wall, frame, -0.04, length + 0.04, eave - 0.22, eave - 0.08, edge, back), metal)
+        add_prism(bm, oriented_corners(wall, frame, -0.04, length + 0.04, eave - 0.26, eave - 0.20, edge, lip), metal)
+        add_prism(bm, oriented_corners(wall, frame, -0.04, length + 0.04, eave - 0.26, eave - 0.10, back, lip), metal)
+        spout0 = 0.28
+        add_prism(
+            bm,
+            oriented_corners(
+                wall,
+                frame,
+                spout0,
+                spout0 + 0.08,
+                0.0,
+                eave - 0.12,
+                sign * (half + 0.07),
+                sign * (half + 0.15),
+            ),
+            metal,
+        )
+
+
+def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood, metal):
     wall = {'a': roof['a'], 'b': roof['b']}
     frame = wall_frame(wall)
     if frame is None:
@@ -1021,7 +1069,8 @@ def build_roof(roof, shingle, shingle_dark, slate, slate_dark, fascia, wood):
                 1,
             )
             tail += 0.55
-    root = new_object(f"Roof.{roof['id']}", bm, [fascia, wood], recalc=True)
+    add_eave_drainage(bm, wall, frame, roof, 2)
+    root = new_object(f"Roof.{roof['id']}", bm, [fascia, wood, metal], recalc=True)
     for suffix, primary, secondary in (('shingle', shingle, shingle_dark), ('slate', slate, slate_dark)):
         skin = build_covering(roof, suffix, primary, secondary)
         if skin is not None:
@@ -1079,7 +1128,7 @@ def build_cottage_porch(layout, mats):
         board += 0.2
     for side in (-1.48, 1.48):
         for out in (0.32, 1.38):
-            porch_box(bm, origin, ux, uz, ox, oz, side - 0.06, side + 0.06, out - 0.06, out + 0.06, 0.2, 2.22, 1)
+            porch_box(bm, origin, ux, uz, ox, oz, side - 0.06, side + 0.06, out - 0.06, out + 0.06, 0.0, 2.22, 1)
     porch_box(bm, origin, ux, uz, ox, oz, -1.6, 1.6, 0.24, 0.4, 2.08, 2.2, 1)
     porch_box(bm, origin, ux, uz, ox, oz, -1.6, 1.6, 1.28, 1.46, 2.08, 2.2, 1)
     porch_box(bm, origin, ux, uz, ox, oz, -1.54, -1.42, 0.32, 1.38, 0.92, 1.0, 1)
@@ -1164,7 +1213,7 @@ def build_front_path(layout, mats):
     ox, oz = frame['nx'] * ext, frame['nz'] * ext
     bm = bmesh.new()
     row = 0
-    out = 2.22
+    out = 2.08
     while out < 4.85:
         stagger = 0.16 if row % 2 else 0.0
         cursor = -0.5 + stagger
@@ -1181,8 +1230,8 @@ def build_front_path(layout, mats):
                 min(0.52, cursor + wide),
                 out,
                 out + 0.26,
-                0.055,
-                0.1,
+                0.0,
+                0.045,
                 row % 3 == 0,
             )
             cursor += wide + 0.035
@@ -1292,7 +1341,7 @@ def build_layout(layout, mats):
         else:
             build_stair(stair, mats['tread'], mats['trim'], mats['door_wood'])
     for roof in layout.get('roofs', []):
-        build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'])
+        build_roof(roof, mats['shingle'], mats['shingle_dark'], mats['slate'], mats['slate_dark'], mats['fascia'], mats['wood'], mats['gutter'])
     build_cottage_porch(layout, mats)
     build_front_path(layout, mats)
     build_yard(layout, mats)
@@ -1375,6 +1424,8 @@ def main():
     brick = principled('Brick', (0.62, 0.28, 0.18), 0.78)
     brick_dark = principled('BrickDark', (0.40, 0.16, 0.11), 0.82)
     fascia = principled('Fascia', (0.93, 0.90, 0.84), 0.5)
+    gutter = principled('Gutter', (0.45, 0.48, 0.50), 0.35)
+    gutter.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = 0.72
     hair = principled('Hair', (0.22, 0.14, 0.09), 0.7)
     trousers = principled('Trousers', (0.28, 0.33, 0.40), 0.8)
     shoe = principled('Shoe', (0.18, 0.14, 0.12), 0.6)
@@ -1428,6 +1479,7 @@ def main():
         'brick': brick,
         'brick_dark': brick_dark,
         'fascia': fascia,
+        'gutter': gutter,
         'hair': hair,
         'trousers': trousers,
         'shoe': shoe,
@@ -1895,6 +1947,7 @@ def export_unit_kits(out_dir, mats):
         mats['slate_dark'],
         mats['fascia'],
         mats['wood'],
+        mats['gutter'],
     )
     export_glb(os.path.join(out_dir, 'roof.glb'), [roof])
     shed = build_roof(
@@ -1914,6 +1967,7 @@ def export_unit_kits(out_dir, mats):
         mats['slate_dark'],
         mats['fascia'],
         mats['wood'],
+        mats['gutter'],
     )
     export_glb(os.path.join(out_dir, 'roof-shed.glb'), [shed])
     resident = build_resident(mats['skin'], mats['coat'], mats['hair'], mats['trousers'], mats['shoe'])

@@ -28,6 +28,28 @@ function add(model: HouseholdModel, id: string, x1: number, z1: number, x2: numb
 }
 
 describe('freeform rooms', () => {
+  it('closes a room across a doorway gap between two walls on one line', () => {
+    let model = shell();
+    model = add(model, 's1', 0, 0, 1.5, 0);
+    model = add(model, 's2', 2.4, 0, 4, 0);
+    model = add(model, 'e', 4, 0, 4, 3);
+    model = add(model, 'n', 4, 3, 0, 3);
+    model = add(model, 'w', 0, 3, 0, 0);
+    const rooms = deriveRooms(model);
+    assert.equal(rooms.length, 1);
+    assert.ok(Math.abs((rooms[0]?.area ?? 0) - 12) < 0.05);
+  });
+
+  it('leaves a side open past a doorway width (over 2.4 m)', () => {
+    let model = shell();
+    model = add(model, 's1', 0, 0, 0.6, 0);
+    model = add(model, 's2', 3.2, 0, 4, 0);
+    model = add(model, 'e', 4, 0, 4, 3);
+    model = add(model, 'n', 4, 3, 0, 3);
+    model = add(model, 'w', 0, 3, 0, 0);
+    assert.equal(deriveRooms(model).length, 0);
+  });
+
   it('closes a rectangle into one room', () => {
     let model = shell();
     model = add(model, 's', 0, 0, 4, 0);

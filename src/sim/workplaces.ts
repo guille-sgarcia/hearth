@@ -28,7 +28,12 @@ export type WorkSite = {
   focusX: number;
   focusZ: number;
   tools: WorkTool[];
+  /** What people change into for a shift here (src/sim/dress.ts). Missing = everyday clothes. */
+  dress?: "active";
 };
+
+/** Physical work: people change into active wear for a shift. */
+const ACTIVE_SITES: ReadonlySet<string> = new Set(["ferry", "dye-works", "orchard-rows", "kiln-market"]);
 
 export const WORK_REACH = 1.8;
 
@@ -49,6 +54,7 @@ function room(
   const maxX = minX + WIDTH;
   const doorX = (minX + maxX) / 2;
   return {
+    ...(ACTIVE_SITES.has(id) ? { dress: "active" as const } : {}),
     id,
     name,
     verb,

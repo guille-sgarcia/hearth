@@ -34,6 +34,9 @@ export function bondLabel(affinity: number): string {
 }
 
 export function willAcceptTalk(world: World, guest: Agent, host: Agent): boolean {
+  // Someone busy is not drawn into a chat: at something, on the way to something, with a list
+  // waiting, or at work. The player, steered by hand, neither.
+  if (isBusy(host)) return false;
   if (host.role === "player" && (Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.2)) return false;
   const affinity = affinityBetween(world, guest.id, host.id);
   if (host.needs.energy < 18 || host.needs.hunger < 16) return false;
@@ -52,4 +55,17 @@ export function relationshipsFor(world: World, agentId: string): { other: Agent;
   }
   rows.sort((a, b) => b.affinity - a.affinity);
   return rows;
+}
+
+/**
+ * At something, headed for something, with a list waiting, or at work. Standing about, ambling,
+ * looking for company or already chatting is not busy: a chat can be joined or changed.
+ */
+export function isBusy(agent: Agent): boolean {
+  if ((agent.queue?.length ?? 0) > 0) return true;
+  const action = agent.action;
+  if (!action) return false;
+  if (action.type === "use" || action.type === "shift") return true;
+  if (action.type === "go") return action.next.type === "use";
+  return false;
 }
