@@ -62,10 +62,20 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
     object.occupantId = agent.id;
   }
   const fromStory = agent.story ?? 0;
-  let waypoints = fromStory === story ? routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId) ?? findPath(agent.x, agent.z, x, z, story) : null;
+  if (next.type === "use") {
+    const object = world.objects.find((item) => item.id === next.objectId);
+    const stand = standPoint(agent, x, z, story, object ?? null);
+    x = stand.x;
+    z = stand.z;
+  }
+  let waypoints: { x: number; z: number; story?: number }[] | null = null;
+  if (fromStory === story) {
+    const street = streetRoute(agent, x, z, spotId, story);
+    waypoints = street ?? roomy(findPath(agent.x, agent.z, x, z, story), story);
+  }
   // A spot the street graph does not know is just the destination. Walk the floor grid.
   if (waypoints && waypoints.length === 1 && Math.hypot(waypoints[0].x - agent.x, waypoints[0].z - agent.z) > 1.2) {
-    const around = findPath(agent.x, agent.z, x, z, story);
+    const around = roomy(findPath(agent.x, agent.z, x, z, story), story);
     if (around && around.length > 1) waypoints = around.map((point) => ({ ...point, story }));
   }
   if (fromStory !== story) {
@@ -74,8 +84,8 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
       failRoute(world, agent, next);
       return;
     }
-    const climb = findPath(agent.x, agent.z, stair.foot.x, stair.foot.z, fromStory);
-    const onward = findPath(stair.land.x, stair.land.z, x, z, story);
+    const climb = roomy(findPath(agent.x, agent.z, stair.foot.x, stair.foot.z, fromStory), fromStory);
+    const onward = roomy(findPath(stair.land.x, stair.land.z, x, z, story), story);
     if (!climb || !onward) {
       failRoute(world, agent, next);
       return;
@@ -91,6 +101,123 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
     return;
   }
   agent.action = { type: "go", waypoints, next, stuck: 0 };
+}
+
+/** Narrow enough to slip past a door jamb, wide enough to catch a table or a wall in the way. */
+const LINE_RADIUS = 0.12;
+
+/** True when a straight walk from a to b stays off walls and furniture. */
+function segmentClear(ax: number, az: number, bx: number, bz: number, story: number): boolean {
+  const length = Math.hypot(bx - ax, bz - az);
+  const slices = Math.max(1, Math.ceil(length / 0.1));
+  for (let i = 1; i < slices; i += 1) {
+    const t = i / slices;
+    if (bodyBlocked(ax + (bx - ax) * t, az + (bz - az) * t, LINE_RADIUS, story)) return false;
+  }
+  return true;
+}
+
+/**
+ * Grid paths run through cell centres, which can sit closer to a door jamb than a body fits.
+ * Slide each such corner to the nearest spot with room for the body, so a doorway is walked
+ * through its middle. The last point is left as asked.
+ */
+function roomy<T extends { x: number; z: number }>(path: T[] | null, story: number): T[] | null {
+  if (!path) return path;
+  const near = (point: T, radius: number): T | null => {
+    for (let ring = 1; ring <= 8; ring += 1) {
+      const r = ring * 0.05;
+      for (let k = 0; k < 16; k += 1) {
+        const angle = (k / 16) * Math.PI * 2;
+        const cx = point.x + Math.cos(angle) * r;
+        const cz = point.z + Math.sin(angle) * r;
+        if (!bodyBlocked(cx, cz, radius, story)) return { ...point, x: cx, z: cz };
+      }
+    }
+    return null;
+  };
+  return path.map((point, i) => {
+    // A little more than a body's room, so the straight walk to the next corner clears a jamb too.
+    if (i === path.length - 1 || !bodyBlocked(point.x, point.z, BODY_RADIUS + ROOMY, story)) return point;
+    return near(point, BODY_RADIUS + ROOMY) ?? (bodyBlocked(point.x, point.z, BODY_RADIUS, story) ? near(point, BODY_RADIUS) : null) ?? point;
+  });
+}
+
+const ROOMY = 0.08;
+
+/**
+ * The street graph's room route, only when it can be walked: every waypoint has room for a body
+ * and no leg goes through a wall or a piece of furniture. Otherwise null, and the floor grid
+ * finds the way.
+ */
+function streetRoute(agent: Agent, x: number, z: number, spotId: string | null, story: number): { x: number; z: number }[] | null {
+  const route = routeTo({ x: agent.x, z: agent.z }, { x, z }, spotId);
+  if (!route) return null;
+  const last = route[route.length - 1];
+  // A room spot route ends on the authored use point; the walk ends where the body fits.
+  if (!last || Math.hypot(last.x - x, last.z - z) > 0.05) route.push({ x, z });
+  let ax = agent.x;
+  let az = agent.z;
+  for (let i = 0; i < route.length; i += 1) {
+    const point = route[i];
+    const final = i === route.length - 1;
+    if (!final && bodyBlocked(point.x, point.z, BODY_RADIUS, story)) return null;
+    if (!segmentClear(ax, az, point.x, point.z, story)) return null;
+    ax = point.x;
+    az = point.z;
+  }
+  return route;
+}
+
+/**
+ * Where a body can stand to use a piece. The authored use point when a body fits there;
+ * otherwise the nearest spot that does, preferring one with nothing between it and the piece,
+ * and that can be walked to from where the person is.
+ */
+export function standPoint(
+  agent: Agent,
+  x: number,
+  z: number,
+  story: number,
+  object: { x: number; z: number } | null,
+): { x: number; z: number } {
+  if (!bodyBlocked(x, z, BODY_RADIUS, story)) return { x, z };
+  const candidates: { x: number; z: number; d: number }[] = [];
+  for (let ring = 1; ring <= 14; ring += 1) {
+    const r = ring * 0.1;
+    const count = 8 + ring * 4;
+    for (let k = 0; k < count; k += 1) {
+      const angle = (k / count) * Math.PI * 2;
+      const cx = x + Math.cos(angle) * r;
+      const cz = z + Math.sin(angle) * r;
+      if (bodyBlocked(cx, cz, BODY_RADIUS, story)) continue;
+      candidates.push({ x: cx, z: cz, d: r });
+    }
+  }
+  candidates.sort((a, b) => a.d - b.d);
+  const reach = (point: { x: number; z: number }) =>
+    (story === (agent.story ?? 0) ? findPath(agent.x, agent.z, point.x, point.z, story) : true) !== null;
+  // In reach of the piece: nothing solid between the body and the piece's near edge.
+  const facing = (point: { x: number; z: number }) => {
+    if (!object) return true;
+    const length = Math.hypot(object.x - point.x, object.z - point.z);
+    const stop = Math.max(0, length - 0.45) / Math.max(length, 1e-6);
+    return segmentClear(point.x, point.z, point.x + (object.x - point.x) * stop, point.z + (object.z - point.z) * stop, story);
+  };
+  let tried = 0;
+  for (const point of candidates) {
+    if (!facing(point)) continue;
+    if (reach(point)) return { x: point.x, z: point.z };
+    tried += 1;
+    if (tried > 24) break;
+  }
+  tried = 0;
+  for (const point of candidates) {
+    if (reach(point)) return { x: point.x, z: point.z };
+    tried += 1;
+    if (tried > 24) break;
+  }
+  return { x, z };
 }
 
 /** Start the next queued use once the person is free. The object is taken as the walk begins. */
@@ -336,6 +463,8 @@ export function moveAgent(world: World, agent: Agent, dirX: number, dirZ: number
   agent.yaw = Math.atan2(nx, nz);
 }
 
+const ANSWER_APART = 0.9;
+
 /** Someone else in the house plays the short answer. No bond or talk bookkeeping. */
 function beginAnswer(world: World, caller: Agent, objectId: string): void {
   let partner: Agent | null = null;
@@ -351,6 +480,18 @@ function beginAnswer(world: World, caller: Agent, objectId: string): void {
   if (!partner) return;
   releaseObject(world, partner);
   partner.queue = [];
+  // Answering beside the caller, not inside them: step back to a body's width apart if there is room.
+  const apart = Math.hypot(partner.x - caller.x, partner.z - caller.z);
+  if (apart < ANSWER_APART) {
+    const ux = apart > 1e-4 ? (partner.x - caller.x) / apart : 1;
+    const uz = apart > 1e-4 ? (partner.z - caller.z) / apart : 0;
+    const x = caller.x + ux * ANSWER_APART;
+    const z = caller.z + uz * ANSWER_APART;
+    if (!bodyBlocked(x, z, BODY_RADIUS, partner.story ?? 0)) {
+      partner.x = x;
+      partner.z = z;
+    }
+  }
   partner.yaw = Math.atan2(caller.x - partner.x, caller.z - partner.z);
   partner.action = {
     type: "use",
@@ -383,7 +524,7 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`);
   else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
   else if (verb === "sleep") {
-    remember(world, agent, "Slept");
+    remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept");
     changeInto(world, agent, "everyday", "wake");
   }
   else if (verb === "work") remember(world, agent, label ?? "Worked at the desk");

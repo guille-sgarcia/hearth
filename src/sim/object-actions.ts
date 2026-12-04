@@ -132,7 +132,7 @@ const KIND_FIXTURE: Record<ObjectKind, Fixture> = {
 /** Seat, lounge, and table share a simulation kind. The fixture picks the menu. */
 export function fixtureOf(object: SimObject): Fixture {
   if (object.fixture) return object.fixture;
-  if (object.kind === "sofa" && /seat/i.test(object.label)) return "seat";
+  if (object.kind === "sofa" && /seat|chair/i.test(object.label)) return "seat";
   if (object.kind === "counter" && /table/i.test(object.label)) return "table";
   return KIND_FIXTURE[object.kind];
 }

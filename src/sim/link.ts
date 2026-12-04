@@ -137,6 +137,8 @@ export function noteMeeting(world: World, actorId: string, targetId: string): vo
  * Call the building tools without leaving the street.
  * The first call closes a room on Cinder Green and sets a seat in it.
  * Later calls add a table, then change the floor the player can see.
+ * (No key calls it any more: B opens build mode, which replaced it in play. It stays as the
+ * scripted path the link tests drive the building tools through.)
  */
 export function callStreetTool(world: World): string {
   const session = new BuildingSession("cinder-lane", world.building);

@@ -73,12 +73,15 @@ function placeWall(assets: BuildingAssets, wall: WallSegment, groundTop: number)
   piece.userData.hearth_build = 'wall';
   piece.userData.hearth_story = wall.story ?? 0;
   piece.userData.hearth_normal = new THREE.Vector3(-dz / span, 0, dx / span);
+  // The room-side finish: one face just off the kit wall's inner side, facing into the room.
+  // (A face, not a box: the household is drawn from kit meshes and faces, never boxes.)
   const interior = new THREE.Mesh(
-    new THREE.BoxGeometry(0.96, KIT_WALL.height * 0.92, 0.02),
+    new THREE.PlaneGeometry(0.96, KIT_WALL.height * 0.92),
     new THREE.MeshStandardMaterial({ color: INTERIOR_COLOR[wall.interior ?? 'plaster'], roughness: 0.92 }),
   );
   interior.name = `Wall.${wall.id}.inside`;
-  interior.position.set(KIT_WALL.length / 2, KIT_WALL.height * 0.48, -KIT_WALL.thickness / 2 - 0.01);
+  interior.rotation.y = Math.PI;
+  interior.position.set(KIT_WALL.length / 2, KIT_WALL.height * 0.48, -KIT_WALL.thickness / 2 - 0.02);
   piece.add(interior);
   return piece;
 }

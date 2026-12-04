@@ -5,7 +5,7 @@
  * keeps the old figure on screen until the new one is ready; colour-only changes repaint in place.
  */
 import * as THREE from "three";
-import { REST_JAW, SLEEP_LIE, poseFigure, seatFigure, swingFigure, walkRate } from "../../view/character";
+import { REST_JAW, lieSupport, poseFigure, seatFigure, swingFigure, walkRate } from "../../view/character";
 import { FACE_MOVES, figureSteps, forgetBuilds, lastBuild, type Figure } from "../../view/figure/build";
 import { previewShape } from "../../view/figure/preview";
 import { BONE } from "../../view/figure/body";
@@ -337,8 +337,14 @@ export function createStage(renderer: THREE.WebGLRenderer, host: HTMLElement): C
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.style.cursor = "grab";
 
+  /** The top of the studio's lying bench (lighting.ts). */
+  const BENCH_TOP = 0.5;
+
   // ── each frame ──
   function animate(fig: Figure, dt: number): void {
+    // Lying down is the game's sleep pose: it lays the body on its back about the hips itself,
+    // so the wrapper only turns it along the bench and sets the hips and heels on the bench top
+    // (as a bed does in play). Pitching the wrapper as well turned the body over.
     const bodyPose = pose === "stand" ? "idle" : pose === "lie" ? "sleep" : pose;
     if (pose === "walk") phase += dt * walkRate(fig, 1.1);
     else phase += dt;
@@ -351,9 +357,16 @@ export function createStage(renderer: THREE.WebGLRenderer, host: HTMLElement): C
       wrapper.position.set(0, 0, -0.12);
       studio.stool.position.set(0, 0, 0);
     } else if (pose === "lie") {
-      wrapper.rotation.set(SLEEP_LIE, turntable.yaw() + Math.PI / 2, 0, "YXZ");
-      wrapper.position.set(0, 0.62, 0);
-      studio.bench.rotation.y = turntable.yaw() + Math.PI / 2;
+      const turn = turntable.yaw() + Math.PI / 2;
+      wrapper.rotation.set(0, turn, 0);
+      wrapper.position.set(0, 0, 0);
+      wrapper.updateMatrixWorld(true);
+      const support = lieSupport(fig);
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
+      // The hips over the middle of the bench, the seat and heels on its top.
+      wrapper.position.set(-(support.hipX * cos + support.hipZ * sin), BENCH_TOP - support.y, -(-support.hipX * sin + support.hipZ * cos));
+      studio.bench.rotation.y = turn;
     } else {
       wrapper.rotation.set(0, turntable.yaw(), 0);
       wrapper.position.set(0, 0, 0);

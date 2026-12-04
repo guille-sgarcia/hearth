@@ -39,6 +39,51 @@ export function outlineTargets(hover: string | null, selected: string | null, ed
   return ids;
 }
 
+function shown(object: THREE.Object3D | null): boolean {
+  for (let at = object; at; at = at.parent) if (!at.visible) return false;
+  return true;
+}
+
+/**
+ * The use piece the ray meets first. A piece with a drawn mesh is hit on that mesh; one the
+ * scene has no mesh for (a piece baked into the house) on its footprint box. A small piece in
+ * front no longer takes a click meant for the one behind it.
+ */
+export function pickUseMesh(
+  raycaster: THREE.Raycaster,
+  meshes: ReadonlyMap<string, THREE.Object3D>,
+  objects: readonly SimObject[],
+): SimObject | null {
+  const byId = new Map(objects.map((object) => [object.id, object] as const));
+  const owner = new Map<THREE.Object3D, string>();
+  const roots: THREE.Object3D[] = [];
+  for (const [id, root] of meshes) {
+    if (!byId.has(id) || id.includes("address-")) continue;
+    owner.set(root, id);
+    roots.push(root);
+  }
+  let best: SimObject | null = null;
+  let bestDist = Infinity;
+  for (const hit of raycaster.intersectObjects(roots, true)) {
+    if (!shown(hit.object)) continue;
+    let id: string | undefined;
+    for (let at: THREE.Object3D | null = hit.object; at && !id; at = at.parent) id = owner.get(at);
+    const object = id ? byId.get(id) : undefined;
+    if (!object) continue;
+    best = object;
+    bestDist = hit.distance;
+    break;
+  }
+  for (const object of objects) {
+    if (object.id.includes("address-") || meshes.has(object.id)) continue;
+    const distance = footprintDistance(raycaster.ray, object);
+    if (distance === null || distance >= bestDist) continue;
+    best = object;
+    bestDist = distance;
+  }
+  return best;
+}
+
 /** The use piece under a click, or null when the ray misses every footprint. */
 export function pickObject(ray: THREE.Ray, objects: readonly SimObject[]): SimObject | null {
   let best: SimObject | null = null;
@@ -54,8 +99,9 @@ export function pickObject(ray: THREE.Ray, objects: readonly SimObject[]): SimOb
 }
 
 function footprintDistance(ray: THREE.Ray, object: SimObject): number | null {
-  const hx = Math.max(0.42, (object.block?.sx ?? 0.8) / 2);
-  const hz = Math.max(0.42, (object.block?.sz ?? 0.8) / 2);
+  // The piece's own footprint: a padded box let a small piece in front cover a big one behind.
+  const hx = object.block ? object.block.sx / 2 : 0.3;
+  const hz = object.block ? object.block.sz / 2 : 0.3;
   const hy = HEIGHT[object.kind];
   _matrix.makeRotationY(object.yaw);
   _matrix.setPosition(object.x, hy, object.z);

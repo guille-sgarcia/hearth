@@ -51,6 +51,23 @@ function planarize(walls: readonly WallSegment[]): WallSegment[] {
 /** The widest gap in a run of wall that still reads as a doorway (not an open side). */
 const DOORWAY_MAX = 2.4;
 
+/** True when some wall lies along the segment a-b and covers part of it. */
+function filled(walls: readonly WallSegment[], a: Vec2, b: Vec2): boolean {
+  const length = dist(a, b);
+  if (length < 1e-6) return true;
+  const ux = (b.x - a.x) / length;
+  const uz = (b.z - a.z) / length;
+  for (const wall of walls) {
+    const off = (p: Vec2) => Math.abs((p.x - a.x) * uz - (p.z - a.z) * ux);
+    if (off(wall.a) > 0.03 || off(wall.b) > 0.03) continue;
+    const ta = (wall.a.x - a.x) * ux + (wall.a.z - a.z) * uz;
+    const tb = (wall.b.x - a.x) * ux + (wall.b.z - a.z) * uz;
+    const overlap = Math.min(length, Math.max(ta, tb)) - Math.max(0, Math.min(ta, tb));
+    if (overlap > 0.05) return true;
+  }
+  return false;
+}
+
 /**
  * Doorways left as gaps in a wall line (two full-height walls end to end on one line, a
  * doorway's width apart, as an adopted house's walls stand either side of each door and arch)
@@ -83,6 +100,8 @@ function doorwaySpans(walls: readonly WallSegment[]): WallSegment[] {
       if (!best || gap < best.gap) best = { at: other.at, gap, id: other.wall.id };
     }
     if (!best) continue;
+    // A gap another wall already fills (a run split into pieces) is not a doorway.
+    if (filled(walls, end.at, best.at)) continue;
     const key = [end.wall.id, best.id].sort().join('|');
     if (seen.has(key)) continue;
     seen.add(key);

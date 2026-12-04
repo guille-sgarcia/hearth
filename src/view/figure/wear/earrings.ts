@@ -40,6 +40,11 @@ function lobePiece(kit: Kit, item: EarItem, color: string, side: 1 | -1): THREE.
   kit.owned.push(gold);
   const g = new THREE.Group();
   g.name = "earring";
+  // What hangs below the lobe swings from it: the per-frame swing turns this group toward the
+  // world's down (see swingDangles), so it hangs whatever the head does.
+  const hang = new THREE.Group();
+  hang.name = "earring-dangle";
+  hang.userData.dangle = { side, reach: item === "chain" ? 0.03 : item === "drop" ? 0.012 : 0.018 };
   if (item === "stud") {
     const s = mesh(kit, stud(0.0034), gold);
     s.position.set(side * 0.001, -0.001, 0);
@@ -48,7 +53,8 @@ function lobePiece(kit: Kit, item: EarItem, color: string, side: 1 | -1): THREE.
     const h = mesh(kit, new THREE.TorusGeometry(0.0095, 0.0011, 8, 24), gold);
     h.position.set(side * 0.001, -0.009, 0);
     h.rotation.y = Math.PI / 2 - side * 0.25;
-    g.add(h);
+    hang.add(h);
+    g.add(hang);
   } else if (item === "huggie") {
     // A small, thick ring hugging the lobe.
     const h = mesh(kit, ring(0.0042, 0.0014), gold);
@@ -65,14 +71,16 @@ function lobePiece(kit: Kit, item: EarItem, color: string, side: 1 | -1): THREE.
     d.position.set(side * 0.001, -0.0095, 0);
     const cap = mesh(kit, stud(0.0018), gold);
     cap.position.set(side * 0.001, -0.001, 0);
-    g.add(w, d, cap);
+    hang.add(w, d);
+    g.add(hang, cap);
   } else if (item === "chain") {
     // A fine chain falling a little way, a bead at its end.
     const w = mesh(kit, wire(0.028, 0.00045), gold);
     w.position.set(side * 0.001, -0.001, 0);
     const bead = mesh(kit, stud(0.0019), gold);
     bead.position.set(side * 0.001, -0.03, 0);
-    g.add(w, bead);
+    hang.add(w, bead);
+    g.add(hang);
   }
   return g;
 }
@@ -158,4 +166,48 @@ export function earAnchors(look: RenderLook, ctx: WearContext): V3[] {
     if (rim) out.push(vertexAt(ctx.person, (item === "helix" ? rim.top : item === "cuff" ? rim.outer : rim.tragus).v));
   }
   return out;
+}
+
+type Dangle = { side: 1 | -1; reach: number; dir?: THREE.Vector3; vel?: THREE.Vector3; last?: THREE.Vector3 };
+
+const _down = new THREE.Vector3(0, -1, 0);
+const _at = new THREE.Vector3();
+const _parentTurn = new THREE.Quaternion();
+const _local = new THREE.Vector3();
+const _pull = new THREE.Vector3();
+
+/**
+ * Swing every hanging earring under `head` toward the world's down: a hoop, a drop or a chain
+ * pendulum from its lobe, trailing a little as the head moves and settling back. Lying on the
+ * side, the one on the lower ear lies flat against the head rather than through it.
+ */
+export function swingDangles(head: THREE.Object3D, dt: number): void {
+  const step = Math.min(0.05, Math.max(0, dt));
+  head.traverse((object) => {
+    const state = object.userData.dangle as Dangle | undefined;
+    if (!state || !object.parent) return;
+    object.parent.updateMatrixWorld(true);
+    object.parent.getWorldPosition(_at);
+    object.parent.getWorldQuaternion(_parentTurn);
+    if (!state.dir || !state.vel || !state.last) {
+      state.dir = _down.clone();
+      state.vel = new THREE.Vector3();
+      state.last = _at.clone();
+    }
+    // The lobe moving drags the top of the pendulum; the piece below lags behind it.
+    _pull.copy(_at).sub(state.last).divideScalar(Math.max(state.reach, 0.005));
+    state.last.copy(_at);
+    if (step > 0) {
+      state.dir.addScaledVector(_pull, -0.6);
+      state.vel.addScaledVector(_down.clone().sub(state.dir), 120 * step).multiplyScalar(Math.max(0, 1 - 9 * step));
+      state.dir.addScaledVector(state.vel, step);
+    }
+    state.dir.normalize();
+    // In the ear's own frame; never into the head.
+    _local.copy(state.dir).applyQuaternion(_parentTurn.invert());
+    if (_local.x * state.side < 0) _local.x = 0;
+    if (_local.lengthSq() < 1e-8) _local.set(0, -1, 0);
+    _local.normalize();
+    object.quaternion.setFromUnitVectors(_down, _local);
+  });
 }

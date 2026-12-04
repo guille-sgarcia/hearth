@@ -181,12 +181,13 @@ function wrap(menu: HTMLElement, queue: HTMLElement): HTMLElement {
 function activeLabel(agent: Agent): string | null {
   const action = agent.action;
   if (!action) return null;
-  if (action.type === "use") return action.label ?? fallback(action.verb);
-  if (action.type === "go" && action.next.type === "use") return action.next.label ?? fallback(action.next.verb);
+  if (action.type === "use") return action.label ?? fallback(action.verb, action.clip);
+  if (action.type === "go" && action.next.type === "use") return action.next.label ?? fallback(action.next.verb, action.next.clip);
   return null;
 }
 
-function fallback(verb: string): string {
+function fallback(verb: string, clip?: string): string {
+  if (clip === "nap") return "Nap";
   if (verb === "sleep") return "Sleep";
   if (verb === "sit") return "Sit";
   if (verb === "eat") return "Eat";

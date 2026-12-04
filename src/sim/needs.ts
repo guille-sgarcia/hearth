@@ -47,6 +47,9 @@ function raise(agent: Agent, motive: MotiveId, amount: number): void {
   side[motive] = clampNeed(side[motive] + amount);
 }
 
+/** Energy per sim minute of a nap; a night's sleep gives 2.2. */
+export const NAP_ENERGY = 1.4;
+
 /** Clips that keep a person clean: the laundry wash, the sink, the shower, and the tub. */
 const WASHING = new Set(["wash", "rinse", "bathe", "soak"]);
 
@@ -59,7 +62,9 @@ export function applyUseNeeds(agent: Agent, verb: UseVerb, clip: ClipId | UseVer
   const pose = String(clip);
   if (pose === "eat" || pose === "snack" || verb === "eat") raise(agent, "hunger", 8.4 * simMinutes);
   if (pose === "cook") raise(agent, "hunger", 1.6 * simMinutes);
-  if (pose === "sleep" || pose === "nap" || verb === "sleep") raise(agent, "energy", 2.2 * simMinutes);
+  // A nap rests less than a night's sleep.
+  if (pose === "nap" || (verb === "sleep" && pose === "recline")) raise(agent, "energy", NAP_ENERGY * simMinutes);
+  else if (pose === "sleep" || verb === "sleep") raise(agent, "energy", 2.2 * simMinutes);
   if (WASHING.has(pose)) raise(agent, "hygiene", 6 * simMinutes);
   if (pose === "sit" || pose === "recline" || verb === "sit") raise(agent, "fun", 2.1 * simMinutes);
   if (verb === "work") agent.needs.purpose = clampNeed(agent.needs.purpose + 2.4 * simMinutes);
