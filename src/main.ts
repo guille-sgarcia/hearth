@@ -465,6 +465,7 @@ async function bootGame(): Promise<void> {
   let pressY = 0;
   let pressed = false;
   let hoveredId: string | null = null;
+  let hoverAt: { x: number; y: number } | null = null;
   const aim = (clientX: number, clientY: number) => {
     const rect = view.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
@@ -514,7 +515,8 @@ async function bootGame(): Promise<void> {
       hoveredId = null;
       build.pointerMove(event);
     } else if (!dragging) {
-      hoveredId = aim(event.clientX, event.clientY);
+      // Traced once a frame at most (a mouse sends many moves between two frames).
+      hoverAt = { x: event.clientX, y: event.clientY };
     }
     if (!dragging) return;
     view.camera.yaw -= (event.clientX - lastX) * 0.005;
@@ -622,6 +624,8 @@ async function bootGame(): Promise<void> {
     // A walk that could not be finished says why (the last word wins if there are several).
     for (const line of takeNotices(world)) hud.toast(line);
     updateView(view, world, dt);
+    if (hoverAt && !build.active() && !dragging) hoveredId = aim(hoverAt.x, hoverAt.y);
+    hoverAt = null;
     hud.update(world);
     if (build.active()) {
       menu.close();

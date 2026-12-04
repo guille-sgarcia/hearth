@@ -132,7 +132,8 @@ export function createActionMenu(handlers: {
   /** The stairs' card: the one way they go from the floor the person is on. */
   function paintStair(player: Agent, id: string, project: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
     const way = stairWay(player, id.slice(STAIR_PREFIX.length));
-    const spot = way ? project(way.x, (player.story ?? 0) === way.story ? 0.4 : 1.6, way.z) : null;
+    // Beside the end of the stair on the person's own floor (the foot below, the landing above).
+    const spot = way ? project(way.here.x, way.here.y + 0.9, way.here.z) : null;
     if (!way || !spot) {
       root.hidden = true;
       return;
