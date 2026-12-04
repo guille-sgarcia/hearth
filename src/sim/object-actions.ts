@@ -2,11 +2,11 @@ import type { ClipId, Fixture, ObjectKind, QueuedUse, SimObject, UseVerb, World 
 
 /** Real seconds for the authored get-in and get-out. The hold between them is in sim-minutes. */
 export const ENTER_SECONDS: Record<ClipId, number> = {
-  sleep: 2.2,
-  nap: 1.8,
+  sleep: 3.4,
+  nap: 3.0,
   tidy: 1.35,
   sit: 0.9,
-  recline: 1.45,
+  recline: 2.0,
   eat: 0.85,
   work: 0.95,
   snack: 1.15,
@@ -26,11 +26,11 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
-  sleep: 1.7,
-  nap: 1.4,
+  sleep: 2.8,
+  nap: 2.5,
   tidy: 0.85,
   sit: 0.75,
-  recline: 1.15,
+  recline: 1.8,
   eat: 0.65,
   work: 0.75,
   snack: 0.7,

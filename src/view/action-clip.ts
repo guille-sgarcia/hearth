@@ -34,7 +34,7 @@ const NAP: readonly Key[] = [
 
 const TIDY: readonly Key[] = [
   { u: 0, pitch: 0, onto: 0, pose: "idle", drop: 0 },
-  { u: 1, pitch: -0.52, onto: 1, pose: "sweep", drop: 0 },
+  { u: 1, pitch: -0.2, onto: 1, pose: "sweep", drop: 0 },
 ];
 
 const SIT: readonly Key[] = [
@@ -181,14 +181,23 @@ export function sampleClip(id: ClipId, u: number): ClipSample {
   const b = keys[Math.min(keys.length - 1, index + 1)];
   const span = Math.max(1e-4, b.u - a.u);
   const local = Math.min(1, Math.max(0, (t - a.u) / span));
-  const smooth = local * local * (3 - 2 * local);
+  const ease = (x: number) => {
+    const c = Math.min(1, Math.max(0, x));
+    return c * c * (3 - 2 * c);
+  };
+  const smooth = ease(local);
+  // Sitting down, the body comes over the seat first and only then lowers onto it (getting up, it
+  // rises first and then steps away): the hips never sink in front of the seat as onto a chair of air.
+  const lowers = b.drop > a.drop + 0.5 && !(id === "sleep" || id === "nap");
+  const onto = lowers ? ease(local / 0.72) : smooth;
+  const drop = lowers ? ease((local - 0.42) / 0.58) : smooth;
   return {
     pitch: a.pitch + (b.pitch - a.pitch) * smooth,
-    onto: a.onto + (b.onto - a.onto) * smooth,
+    onto: a.onto + (b.onto - a.onto) * onto,
     from: a.pose,
     to: b.pose,
-    mix: a.pose === b.pose ? 1 : smooth,
-    drop: a.drop + (b.drop - a.drop) * smooth,
+    mix: a.pose === b.pose ? 1 : lowers ? drop : smooth,
+    drop: a.drop + (b.drop - a.drop) * drop,
     lie: id === "sleep" || id === "nap",
   };
 }

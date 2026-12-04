@@ -1,45 +1,45 @@
 import * as THREE from "three";
 
 /**
- * A green quartz-like marker over the controlled person.
- * Drawn here from primitives. It is not a copied gem, icon, or character mesh.
+ * The mark over the controlled person: a small ember-coloured ring lying level over the head, with a
+ * spark of flame standing in it (the house's hearth fire). Drawn here from primitives.
  */
 export function createActiveCrystal(): THREE.Group {
   const group = new THREE.Group();
   group.name = "active-crystal";
 
-  const outer = new THREE.MeshStandardMaterial({
-    color: "#e9fff3",
-    emissive: "#1ea85a",
-    emissiveIntensity: 0.82,
-    roughness: 0.14,
-    metalness: 0.06,
-    transparent: true,
-    opacity: 0.94,
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: "#ffd9a8",
+    emissive: "#e8742a",
+    emissiveIntensity: 0.85,
+    roughness: 0.3,
+    metalness: 0.1,
   });
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: "#f7fff9",
-    emissive: "#c8ffdf",
-    emissiveIntensity: 0.7,
-    roughness: 0.2,
+  const flameMat = new THREE.MeshStandardMaterial({
+    color: "#fff1d6",
+    emissive: "#ffb347",
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
     metalness: 0,
+    transparent: true,
+    opacity: 0.95,
   });
 
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.092, 0.2, 6), outer);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.15, 6), outer);
-  cap.position.y = 0.16;
-  const root = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.09, 6), outer);
-  root.rotation.x = Math.PI;
-  root.position.y = -0.13;
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.16, 6), coreMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.016, 8, 28), ringMat);
+  ring.rotation.x = Math.PI / 2;
+  // The spark: a rounded drop drawn up to a point, standing in the ring.
+  const drop = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), flameMat);
+  drop.position.y = 0.035;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.08, 12), flameMat);
+  tip.position.y = 0.1;
 
-  for (const mesh of [body, cap, root, core]) {
+  for (const mesh of [ring, drop, tip]) {
     mesh.castShadow = false;
     mesh.receiveShadow = false;
   }
-  group.add(body, cap, root, core);
+  group.add(ring, drop, tip);
 
-  const light = new THREE.PointLight("#8dffb4", 0.45, 1.5, 2);
+  const light = new THREE.PointLight("#ffb46b", 0.45, 1.5, 2);
   light.castShadow = false;
   group.add(light);
   group.scale.setScalar(1.35);
@@ -48,7 +48,9 @@ export function createActiveCrystal(): THREE.Group {
 
 export function spinActiveCrystal(mark: THREE.Group, dt: number, spin: number): number {
   const next = spin + dt;
-  mark.rotation.y = next * 0.9;
-  mark.rotation.z = Math.sin(next * 1.6) * 0.06;
+  // (No tumbling gem: the ring stays level, turns slowly, and glows up and down a little like a banked fire.)
+  mark.rotation.y = next * 0.6;
+  mark.rotation.z = 0;
+  mark.scale.setScalar(1.35 * (1 + Math.sin(next * 2.2) * 0.04));
   return next;
 }

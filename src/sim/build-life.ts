@@ -25,8 +25,10 @@ const USE: Record<FurnitureKind, { kind: ObjectKind; fixture: Fixture; servings:
   prop: { kind: "bench", fixture: "bench", servings: null, verbLabel: "Prop" },
 };
 
-function useOffset(piece: FurniturePiece): { x: number; z: number } {
-  const reach = piece.footprint.depth / 2 + 0.45;
+/** Where a placed piece is used from (local to the plot): in front of its open side. */
+export function useOffset(piece: FurniturePiece): { x: number; z: number } {
+  // The kit seat's backrest stands on its local +z side: it is sat on from the other, open side.
+  const reach = (piece.footprint.depth / 2 + 0.45) * (piece.kind === "seat" ? -1 : 1);
   return {
     x: piece.position.x + Math.sin(piece.rotation) * reach,
     z: piece.position.z + Math.cos(piece.rotation) * reach,
