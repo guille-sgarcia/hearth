@@ -379,6 +379,10 @@ export function planHair(look: Appearance, head: HeadPlan): HairPlan | null {
   cut(region((x, y, z) => line(x, y, z) - inset), 0.004);
   // (Under hanging hair the layer does not wrap the ears: grown over them it would stand out through the locks as a dark lump.)
   if (hangs) for (const s of [1, -1] as const) cut(inflate(earShape(s, head), 0.003), 0.004);
+  // (Nothing low down and well out from the head's axis: there the scalp's sampled field reaches the top
+  // of a heavy, muscular body's trapezius at the edge of its box, and a short cut, whose line runs down to
+  // a low nape, grew two flat dark shards there, floating out beside the neck.)
+  cut(region((x, y, z) => Math.max(0.1 - Math.hypot(x, z + 0.014), y - 0.07)), 0.004);
   if (style === "pony") low = -0.1;
   if (style === "long" || style === "waves") low = -0.25;
   strands = 0;
