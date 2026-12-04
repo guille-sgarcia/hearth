@@ -977,14 +977,17 @@ export class HairRig {
       _e.subVectors(p, this.p[i - 1]);
       const l = _e.length();
       if (l > 1e-9) p.copy(this.p[i - 1]).addScaledVector(_e, this.len[k * L + j - 1] / l);
-      if (under) {
+      // (The hair in front too, lying on the back, lies on the chest and the tops of the shoulders, no
+      // more than a few centimetres past the shoulder joints: let go, it spread out over the mattress
+      // beside the shoulders as flat wings.)
+      if (under || (front && j >= 2 && this.onBack > 0.5 && this.pinned)) {
         // (And no wider than the shoulder joints: carried round by a turned head it went out into the arm.
         // The link is turned in, not slid in and shortened: the hair is drawn at its own length along it,
         // and a link chopped short pointing out still drew it out past the shoulder.)
         let most = Infinity;
         for (let c = 0; c < nc; c++) if (this.capsules[c].arm) most = Math.min(most, Math.abs(_right.dot(_a.subVectors(this.capsAt[c].a, _chestP))));
         if (Number.isFinite(most)) {
-          most = Math.max(0, most - 0.02 * s);
+          most = Math.max(0, most + (front ? 0.035 : -0.02) * s);
           const across = _right.dot(_a.subVectors(p, _chestP));
           if (Math.abs(across) > most) {
             const q = this.p[i - 1];

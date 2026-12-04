@@ -13,6 +13,7 @@ import { cushionAboveFloor, foldSeat, namedCushion, soleProbes } from "./seat-co
 import { BONE, HIP_REST_DROP, SIT_KNEES_SKIRT, type Landmarks } from "./figure/body";
 import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
 import type { HandShape } from "./figure/human";
+import { landmarkCentre, type WearContext } from "./figure/wear/pin";
 
 /**
  * A person on screen. The figure is built from the agent's appearance when
@@ -473,6 +474,48 @@ function handOnHip(figure: Figure, arm: THREE.Bone, fore: THREE.Bone, hand: THRE
 }
 
 /**
+ * The left ear lobe's middle in rest body space (the arm solver mirrors it for the right hand), measured
+ * once per built figure; a usual place if the figure carries no measured face.
+ */
+function callEar(figure: Figure): [number, number, number] {
+  const data = figure.group.userData as { callEar?: [number, number, number]; wear?: WearContext };
+  if (data.callEar) return data.callEar;
+  const head = figure.plan.joints[BONE.head];
+  let ear: [number, number, number] = [head[0] + 0.07, head[1] + 0.06, head[2] - 0.005];
+  if (data.wear?.person?.human?.asset?.landmarks?.earLobeL) ear = landmarkCentre(data.wear.person, "earLobeL") as [number, number, number];
+  data.callEar = ear;
+  return ear;
+}
+
+/**
+ * Hang a handset (its length along its own y, its face along z, in metres) on the head for a call, held
+ * in the right hand: the earpiece on the right ear a little over the lobe, the mouthpiece toward the
+ * corner of the mouth, its back just off the cheek. Placed by the head, not the hand, so it is at the ear
+ * whatever the arm's solve leaves the wrist doing. Returns the head bone it was hung on.
+ */
+export function holdPhoneToEar(figure: Figure, handset: THREE.Object3D): THREE.Object3D {
+  const head = figure.bones[BONE.head];
+  const [lx, ly, lz] = callEar(figure);
+  const joint = figure.plan.joints[BONE.head];
+  // (Rest body space, from the head joint: the right ear, mirrored from the left.)
+  const ear = new THREE.Vector3(-lx - joint[0], ly - joint[1] + 0.016, lz - joint[2] + 0.006);
+  const down = new THREE.Vector3(0.42, -0.62, 0.66).normalize();
+  const out = new THREE.Vector3(-1, 0, 0.12);
+  out.addScaledVector(down, -out.dot(down)).normalize();
+  const along = down.clone().negate();
+  const across = new THREE.Vector3().crossVectors(along, out);
+  handset.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, out));
+  head.updateWorldMatrix(true, false);
+  const scale = new THREE.Vector3().setFromMatrixScale(head.matrixWorld);
+  const s = (scale.x + scale.y + scale.z) / 3 || 1;
+  handset.scale.setScalar(1 / s);
+  // (Its middle half its length down from the earpiece, and its back 1.4 cm out from the ear.)
+  handset.position.copy(ear).addScaledVector(down, 0.055 / s).addScaledVector(out, 0.016 / s);
+  head.add(handset);
+  return head;
+}
+
+/**
  * Solve an arm (side 1 left, -1 right) so the wrist reaches `wrist` (rest body space, chest frame),
  * the elbow bending toward `pole`; the hand then points its fingers along `fingers` with its palm's
  * normal along `palm`. Directions are given for the left side and mirrored for the right.
@@ -915,13 +958,15 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     shapeR = "open";
   } else if (pose === "call") {
     const talk = Math.sin(phase * 1.4);
-    armR.rotation.x = -0.35;
-    armR.rotation.z = -0.55;
-    foreR.rotation.x = -2.35;
-    handR.rotation.x = -0.4;
-    head.rotation.z = 0.22;
-    head.rotation.y = -0.28;
-    head.rotation.x = talk * 0.04;
+    // The handset at the right ear: the hand by the jaw under the ear, a little out and forward, fingers
+    // up the side of the head, palm to the cheek, the elbow down and forward. (Swung up by fixed turns,
+    // the fist stood out 15 to 20 cm beside the head and the handset never reached the ear.)
+    const ear = callEar(figure);
+    placeArm(figure, -1, armR, foreR, handR, _v[2].set(ear[0] + 0.035, ear[1] - 0.105, ear[2] + 0.035), _v[3].set(0.35, -1, 0.45), _v[0].set(-0.05, 1, 0.25), _v[1].set(-1, 0, 0.1));
+    // (The head only a little turned and leaned toward the hand: turned away, the ear left the phone.)
+    head.rotation.z = 0.06;
+    head.rotation.y = -0.05;
+    head.rotation.x = talk * 0.03;
     armL.rotation.x = -0.12;
     shapeR = "grip";
   } else if (pose === "answer") {

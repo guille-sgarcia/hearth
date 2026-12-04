@@ -17,7 +17,7 @@ import { BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootpr
 import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { seatApplianceContact } from "./appliance-contact";
-import { bindCharacter, unbindCharacter, updateCharacter, type Rig } from "./character";
+import { bindCharacter, holdPhoneToEar, unbindCharacter, updateCharacter, type Rig } from "./character";
 import { clipAmount } from "./action-clip";
 import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { seatFrontSteps } from "./front-steps";
@@ -1705,19 +1705,15 @@ function syncHeldPhone(view: View, world: World): void {
       existing?.removeFromParent();
       continue;
     }
-    const hand = rig.figure.bones.find((bone) => bone.name === "handR");
-    if (!hand || !source) continue;
-    if (existing) continue;
+    if (!source || existing) continue;
     const held = source.clone(true);
     held.name = "held-phone";
     held.visible = true;
-    held.position.set(0.01, 0.06, 0.02);
-    held.rotation.set(0.2, 0.4, 1.2);
-    held.scale.set(1, 1, 1);
     held.traverse((child) => {
       child.visible = true;
     });
-    hand.add(held);
+    // (At the ear, placed by the head: hung on the hand it rode at the wrist, never near the ear.)
+    holdPhoneToEar(rig.figure, held);
   }
   if (source) source.visible = !callerHolding;
 }
