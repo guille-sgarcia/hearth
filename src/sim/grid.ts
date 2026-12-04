@@ -120,6 +120,45 @@ function nearestFree(ix: number, iz: number, story = 0): { ix: number; iz: numbe
   return null;
 }
 
+/** A cell where a body only just fits (a door, a gap between two pieces) costs this many steps. */
+const TIGHT_COST = 5;
+/** A cell a body does not fit at all (the grid's cells are smaller than a body) costs this many. */
+const PINCH_COST = 40;
+/** Squeezing past: the walk slides a body this close to a jamb and no closer. */
+const PINCH_RADIUS = 0.3;
+
+/** Static clearance per ground cell, measured when first asked: 0 open, 1 tight, 2 pinched, 255 not yet. */
+let roomCache = new Uint8Array(COLS * ROWS).fill(255);
+let roomOmit: string | null = null;
+
+/**
+ * How much room a body has at a cell's centre: 0 room to spare, 1 only just fits, 2 does not
+ * fit (a gap between two pieces narrower than a body). Paths keep to roomy cells and squeeze
+ * through a tight one only where there is no way round, as through a doorway.
+ */
+export function cellRoom(ix: number, iz: number, story = 0): number {
+  const center = cellCenter(ix, iz);
+  let room = 0;
+  if (story === 0) {
+    const omit = omittedStructure();
+    if (omit !== roomOmit) {
+      roomCache = new Uint8Array(COLS * ROWS).fill(255);
+      roomOmit = omit;
+    }
+    const at = index(ix, iz);
+    let cached = roomCache[at];
+    if (cached === 255) {
+      cached = !circleBlocked(center.x, center.z, BODY_RADIUS + 0.02, omit) ? 0 : !circleBlocked(center.x, center.z, PINCH_RADIUS, omit) ? 1 : 2;
+      roomCache[at] = cached;
+    }
+    room = cached;
+  }
+  if (room < 2 && liveBlocked(center, story, room === 0 ? BODY_RADIUS + 0.02 : PINCH_RADIUS)) {
+    room = liveBlocked(center, story, PINCH_RADIUS) ? 2 : 1;
+  }
+  return room;
+}
+
 const DIRS = [
   [1, 0],
   [-1, 0],
@@ -173,7 +212,8 @@ export function findPath(x0: number, z0: number, x1: number, z1: number, story =
       if (cellBlocked(nx, nz, story)) continue;
       if (story === 0 && heightStepBlocked(cellCenter(cx, cz), cellCenter(nx, nz))) continue;
       const nid = index(nx, nz);
-      const tentative = gScore[current] + 1;
+      const room = cellRoom(nx, nz, story);
+      const tentative = gScore[current] + 1 + (room === 1 ? TIGHT_COST : room === 2 ? PINCH_COST : 0);
       if (tentative < gScore[nid]) {
         came[nid] = current;
         gScore[nid] = tentative;

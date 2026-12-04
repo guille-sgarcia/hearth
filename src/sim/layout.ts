@@ -319,15 +319,33 @@ const OPEN_YARD_SHRUB: Record<string, { dx: number; out: number }> = {
   "cedar-house": { dx: 2.05, out: 0.85 },
 };
 
+/**
+ * Ash's picket line is gone from the lawn: two short trimmed hedges flank the front walk on the
+ * old fence line (the view lays the same runs). West of the walk the run starts past the yard
+ * bench, east of it past the curb bin, so the bench and the grill are walked up to across open
+ * lawn instead of along a strip too narrow for a body.
+ */
+/** How far toward the street Ash's two west front shrubs stand, off the yard bench's front. */
+export const ASH_BENCH_SHRUB_SHIFT = 0.6;
+
+export const ASH_FRONT_HEDGES: readonly { x0: number; x1: number; z: number }[] = [
+  { x0: 6.75, x1: 8.6, z: 2.12 },
+  { x0: 13.0, x1: 15.4, z: 2.12 },
+];
+
 function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
   const hedgeZ = doorSide === "s" ? s.minZ - fenceOffset(s.id) : s.maxZ + fenceOffset(s.id);
+  const hedge =
+    s.id === "ash-house"
+      ? ASH_FRONT_HEDGES.flatMap((run) => alongX(s.id, run.z, run.x0, run.x1, null, doorSide, true, "hedge", false, 0.82))
+      : alongX(s.id, hedgeZ, s.minX, s.maxX, [doorX - 1.25, doorX + 1.25], doorSide, true, "hedge", false, 0.82);
   return [
     ...alongX(s.id, s.minZ, s.minX, s.maxX, doorSide === "s" ? door : null, "s", true, "plaster", true),
     ...alongX(s.id, s.maxZ, s.minX, s.maxX, doorSide === "n" ? door : null, "n", true, "plaster", true),
     ...alongZ(s.id, s.minX, s.minZ, s.maxZ, null, "w", true, "plaster", true),
     ...alongZ(s.id, s.maxX, s.minZ, s.maxZ, null, "e", true, "plaster", true),
-    ...alongX(s.id, hedgeZ, s.minX, s.maxX, [doorX - 1.25, doorX + 1.25], doorSide, true, "hedge", false, 0.82),
+    ...hedge,
     ...inner,
   ];
 }
@@ -566,8 +584,9 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     x: 13.35,
     z: 2.6,
     yaw: 0,
-    useX: 12.35,
-    useZ: 2.6,
+    // West of the lid, out from the siding by a body's width (the grass strip is narrow here).
+    useX: 12.5,
+    useZ: 2.45,
     block: { sx: 0.66, sz: 0.4 },
     servings: null,
   },
@@ -578,12 +597,12 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     label: "Yard bench",
     x: 5.35,
     z: 2.6,
-    // Its back to the house, facing the street; sat on from the front, across the seat. (The strip
-    // between the fence and the house is too narrow for a body to stand in front of it: the walk
-    // stops at the bench's end and the sit slides along to the middle of the seat.)
+    // Its back to the house, facing the street; sat on from the front, across the seat. The
+    // lawn in front of it is open (Ash's old fence line keeps only the short hedge east of the
+    // walk), so the walk ends a body's width in front of the seat, in its middle.
     yaw: Math.PI,
     useX: 5.35,
-    useZ: 2.32,
+    useZ: 1.95,
     block: { sx: 1.22, sz: 0.42 },
     servings: null,
   },
@@ -596,7 +615,8 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     z: 12.25,
     yaw: Math.PI,
     useX: 11.9,
-    useZ: 11.7,
+    // A body's width in front of the screen, clear of its stand.
+    useZ: 11.6,
     block: { sx: 0.96, sz: 0.36 },
     servings: null,
   },
@@ -623,7 +643,8 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     z: 11.05,
     yaw: Math.PI,
     useX: 10.35,
-    useZ: 11.62,
+    // Behind the chair with a body's room: the walk ends here and the sit draws it in.
+    useZ: 11.72,
     block: { sx: 0.46, sz: 0.46 },
     servings: null,
   },
@@ -691,7 +712,8 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     z: 9.55,
     yaw: 0,
     useX: 7.8,
-    useZ: 8.6,
+    // Clear of the hall partition behind (a body's width), facing the deck.
+    useZ: 8.7,
     block: { sx: 0.78, sz: 0.36 },
     servings: null,
   },
@@ -998,7 +1020,9 @@ export const SHRUBS: { x: number; z: number }[] = STRUCTURES.flatMap((structure)
   for (const t of [0.07, 0.18, 0.82, 0.94]) {
     const x = structure.minX + span * t;
     if (Math.abs(x - structure.doorX) < 1.5) continue;
-    spots.push({ x, z: front + sign * (SHRUB_SETBACK + fenceOffset(structure.id) - HEDGE_SETBACK) });
+    // Ash's two west shrubs stand back from the yard bench (the view moves them the same).
+    const back = structure.id === "ash-house" && x < structure.doorX ? ASH_BENCH_SHRUB_SHIFT : 0;
+    spots.push({ x, z: front + sign * (SHRUB_SETBACK + fenceOffset(structure.id) - HEDGE_SETBACK + back) });
   }
   spots.push({ x: structure.minX - 0.55, z: front + sign * SHRUB_END_SETBACK });
   spots.push({ x: structure.maxX + 0.55, z: front + sign * SHRUB_END_SETBACK });

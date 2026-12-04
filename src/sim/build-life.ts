@@ -4,6 +4,7 @@ import { fieldFromModel, publishModel, setWalkField } from "../building/occupy.t
 import { addAshLoft } from "../building/ash-loft.ts";
 import { coverClosedRooms } from "../building/stories.ts";
 import { tryAddWall } from "../building/validate.ts";
+import { CITY_SHELF, KIT_SHELF } from "../building/catalog.ts";
 import type { PursePort } from "../building/play.ts";
 import { creditMarks, drawMarks } from "../economy/money.ts";
 import { BOUNDS, STRUCTURES, WALLS, type Wall } from "./layout";
@@ -24,6 +25,26 @@ const USE: Record<FurnitureKind, { kind: ObjectKind; fixture: Fixture; servings:
   sofa: { kind: "sofa", fixture: "lounge", servings: null, verbLabel: "Lounge" },
   prop: { kind: "bench", fixture: "bench", servings: null, verbLabel: "Prop" },
 };
+
+/**
+ * Placed kitchen and yard props that do something, by their shelf stem. A prop not listed here
+ * (a plant, a hood, a bin, a stem dropped into the props folder) is decor: it stands in the way
+ * but offers nothing, so it is not published as a usable piece.
+ */
+const PROP_USE: Record<string, { kind: ObjectKind; fixture: Fixture; servings: number | null }> = {
+  fridge: { kind: "fridge", fixture: "larder", servings: 8 },
+  range: { kind: "counter", fixture: "counter", servings: null },
+  microwave: { kind: "counter", fixture: "counter", servings: null },
+  sink: { kind: "sink", fixture: "sink", servings: null },
+  "lidded-grill": { kind: "grill", fixture: "grill", servings: null },
+  "garden-bench": { kind: "bench", fixture: "bench", servings: null },
+};
+
+/** The name the shelf gave the piece (Writing desk, Garden bench), else its kind's. */
+function pieceLabel(piece: FurniturePiece, fallback: string): string {
+  const entry = [...KIT_SHELF, ...CITY_SHELF].find((item) => item.kind === piece.kind && (item.catalog ?? item.id) === (piece.catalog ?? item.id));
+  return entry?.label ?? fallback;
+}
 
 function useOffset(piece: FurniturePiece): { x: number; z: number } {
   const reach = piece.footprint.depth / 2 + 0.45;
@@ -95,15 +116,17 @@ function mirror(world: World): void {
   }
 }
 
-function objectFromPiece(model: HouseholdModel, piece: FurniturePiece): SimObject {
+function objectFromPiece(model: HouseholdModel, piece: FurniturePiece): SimObject | null {
   const at = localToCity(model.cityAnchor, piece.position);
   const use = localToCity(model.cityAnchor, useOffset(piece));
-  const spec = USE[piece.kind];
+  const prop = piece.kind === "prop" ? PROP_USE[piece.catalog ?? ""] : undefined;
+  if (piece.kind === "prop" && !prop) return null;
+  const spec = prop ? { ...prop, verbLabel: USE.prop.verbLabel } : USE[piece.kind];
   return {
     id: `${BUILT}${piece.id}`,
     kind: spec.kind,
     chunkId: model.adoptedStructureId ?? model.residencePlaceId,
-    label: piece.catalog ? `${spec.verbLabel}` : spec.verbLabel,
+    label: pieceLabel(piece, spec.verbLabel),
     fixture: spec.fixture,
     x: at.x,
     z: at.z,
@@ -129,8 +152,8 @@ export function publishHousehold(world: World): void {
     return;
   }
   publishModel(model);
-  const kept = new Map(world.objects.filter((object) => object.id.startsWith(BUILT)).map((object) => [object.id, object.occupantId]));
-  const built = model.furniture.map((piece) => objectFromPiece(model, piece));
+  const before = new Map(world.objects.filter((object) => object.id.startsWith(BUILT)).map((object) => [object.id, object]));
+  const built = model.furniture.map((piece) => objectFromPiece(model, piece)).filter((object): object is SimObject => object !== null);
   for (const claim of model.addresses ?? []) {
     built.push({
       id: `${BUILT}address-${claim.id}`,
@@ -148,11 +171,30 @@ export function publishHousehold(world: World): void {
       story: 0,
     });
   }
+  const moved = new Set<string>();
   for (const object of built) {
-    const occupant = kept.get(object.id);
-    if (occupant) object.occupantId = occupant;
+    const was = before.get(object.id);
+    if (!was) continue;
+    const same = Math.abs(was.x - object.x) < 1e-6 && Math.abs(was.z - object.z) < 1e-6 && Math.abs(was.yaw - object.yaw) < 1e-6 && (was.story ?? 0) === (object.story ?? 0);
+    if (same) object.occupantId = was.occupantId;
+    else moved.add(object.id);
   }
+  for (const id of before.keys()) if (!built.some((object) => object.id === id)) moved.add(id);
   world.objects = world.objects.filter((object) => !object.id.startsWith(BUILT)).concat(built);
+  if (moved.size > 0) letGoOf(world, moved);
+}
+
+/**
+ * A placed piece was moved or taken away: whoever was walking to it, waiting for it, or using
+ * it stops where they are (no use is played out on a piece that is somewhere else now).
+ */
+function letGoOf(world: World, ids: ReadonlySet<string>): void {
+  for (const agent of world.agents) {
+    if (agent.queue?.some((item) => ids.has(item.objectId))) agent.queue = agent.queue.filter((item) => !ids.has(item.objectId));
+    const action = agent.action;
+    const target = action?.type === "use" ? action.objectId : action?.type === "go" && action.next.type === "use" ? action.next.objectId : null;
+    if (target && ids.has(target)) agent.action = null;
+  }
 }
 
 export function adoptWalls(structureId: string): Wall[] {

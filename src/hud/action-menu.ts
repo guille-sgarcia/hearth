@@ -1,4 +1,4 @@
-import { offersFor, reservedBy } from "../sim/object-actions";
+import { offersFor, reservedBy, usedBy } from "../sim/object-actions";
 import type { Agent, World } from "../sim/types";
 
 export type ActionMenu = {
@@ -78,17 +78,30 @@ export function createActionMenu(handlers: {
     root.style.top = `${top}px`;
 
     const taken = reservedBy(world, object.id, player.id);
+    const holder = taken ? usedBy(world, object.id, player.id) : null;
     const offers = offersFor(object);
-    const key = `${object.id}:${taken}:${object.servings}:${object.lit}:${offers.map((item) => item.id).join()}`;
+    const mine = (player.queue ?? []).some((item) => item.objectId === object.id) || activeObject(player) === object.id;
+    const key = `${object.id}:${taken}:${holder?.id ?? ""}:${mine}:${object.servings}:${object.lit}:${offers.map((item) => item.id).join()}`;
     if (key === menuKey) return;
     menuKey = key;
-    const note = taken ? "Someone is already there" : object.servings === 0 ? "Nothing left in it" : "";
+    const empty = object.servings !== null && object.servings <= 0;
+    // Why the uses are greyed out, in words: who has it, or that it is empty.
+    const note = taken
+      ? holder
+        ? `${holder.name.split(" ")[0]} ${holderVerb(holder, object.id)}`
+        : "Someone is already using it"
+      : empty
+        ? "Nothing left in it for now"
+        : mine
+          ? "Already on your list"
+          : "";
     root.replaceChildren();
     const title = document.createElement("h3");
     title.textContent = object.label;
     root.append(title);
     if (note) {
       const line = document.createElement("p");
+      line.className = "action-note";
       line.textContent = note;
       root.append(line);
     }
@@ -97,8 +110,9 @@ export function createActionMenu(handlers: {
       button.type = "button";
       button.dataset.action = offer.id;
       button.textContent = offer.label;
-      const empty = offer.verb === "eat" && object.servings !== null && object.servings <= 0;
-      button.disabled = taken || empty;
+      const hungry = offer.verb === "eat" && empty;
+      button.disabled = taken || hungry;
+      if (button.disabled) button.title = note;
       root.append(button);
     }
   }
@@ -110,33 +124,49 @@ export function createActionMenu(handlers: {
       return;
     }
     const active = activeLabel(player);
-    const pending = (player.queue ?? []).map((item) => item.label);
-    if (!active && pending.length === 0) {
+    const name = (id: string | null) => (id ? world.objects.find((item) => item.id === id)?.label ?? "" : "");
+    const current = active ? { label: active, place: name(activeObject(player)), stage: activeStage(player) } : null;
+    const pending = (player.queue ?? []).map((item) => ({ label: item.label, place: name(item.objectId) }));
+    if (!current && pending.length === 0) {
       queue.hidden = true;
       queueKey = "";
+      queue.replaceChildren();
       return;
     }
     queue.hidden = false;
-    const key = `${active ?? ""}|${pending.join("|")}`;
+    const key = `${current ? `${current.label}@${current.place}:${current.stage}` : ""}|${pending.map((item) => `${item.label}@${item.place}`).join("|")}`;
     if (key === queueKey) return;
     queueKey = key;
     queue.replaceChildren();
-    if (active) {
-      const button = document.createElement("button");
-      button.type = "button";
+    if (current) {
+      const button = pill(current.label, current.place);
       button.dataset.stop = "";
-      button.textContent = active;
-      button.title = "Stop";
+      // Getting up already: the pill stays until they are on their feet, but there is no Stop.
+      const leaving = current.stage === "exit";
+      button.disabled = leaving;
+      button.title = leaving ? "Getting up" : current.stage === "walk" ? "Stop walking there" : "Stop";
       queue.append(button);
     }
-    pending.forEach((label, index) => {
-      const button = document.createElement("button");
-      button.type = "button";
+    pending.forEach((item, index) => {
+      const button = pill(item.label, item.place);
       button.dataset.drop = String(index);
-      button.textContent = label;
       button.title = "Take this off the list";
       queue.append(button);
     });
+  }
+
+  function pill(label: string, place: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    const what = document.createElement("span");
+    what.textContent = label;
+    button.append(what);
+    if (place && place !== label) {
+      const where = document.createElement("small");
+      where.textContent = place;
+      button.append(where);
+    }
+    return button;
   }
 
   return { root: wrap(root, queue), open: (id) => { objectId = id; menuKey = ""; }, close, target: () => objectId, sync };
@@ -176,6 +206,28 @@ function wrap(menu: HTMLElement, queue: HTMLElement): HTMLElement {
   host.className = "action-host";
   host.append(menu, queue);
   return host;
+}
+
+/** What the person is doing to the one who asks: using it, or on their way to it. */
+function holderVerb(holder: Agent, objectId: string): string {
+  const action = holder.action;
+  if (action?.type === "go" && action.next.type === "use" && action.next.objectId === objectId) return "is on the way to it";
+  if (holder.queue?.some((item) => item.objectId === objectId)) return "is about to use it";
+  return "is using it";
+}
+
+function activeObject(agent: Agent): string | null {
+  const action = agent.action;
+  if (action?.type === "use") return action.objectId;
+  if (action?.type === "go" && action.next.type === "use") return action.next.objectId;
+  return null;
+}
+
+function activeStage(agent: Agent): "walk" | "enter" | "hold" | "exit" | null {
+  const action = agent.action;
+  if (action?.type === "go") return "walk";
+  if (action?.type === "use") return action.stage ?? "hold";
+  return null;
 }
 
 function activeLabel(agent: Agent): string | null {

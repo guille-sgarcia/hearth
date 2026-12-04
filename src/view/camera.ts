@@ -10,7 +10,8 @@ export type CameraRig = {
 
 export function createCamera(aspect: number): CameraRig {
   const camera = new THREE.PerspectiveCamera(50, aspect, 0.12, 260);
-  return { camera, yaw: -1.752, pitch: 0.42, distance: 4.7, targetDistance: 4.7 };
+  // High enough to look into the rooms over the cut walls, near enough to read the person.
+  return { camera, yaw: -1.752, pitch: 0.62, distance: 6.2, targetDistance: 6.2 };
 }
 
 export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, solids: THREE.Object3D[]): void {
