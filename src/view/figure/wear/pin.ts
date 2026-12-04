@@ -8,6 +8,7 @@ import type { BodyPlan } from "../body";
 import { BONE } from "../body";
 import type { Field } from "../field";
 import { HUMAN_MOVES, jointOf, moveDeltas } from "../human";
+import type { Buckle } from "../outfit";
 import type { Person } from "../person";
 
 export type V3 = [number, number, number];
@@ -19,8 +20,27 @@ export type WearContext = {
   bones: THREE.Bone[];
   /** The body's field and the garments' fields over it, for pieces that rest on them (a necklace). */
   solids: readonly Field[];
+  /** The garments' surfaces as they are drawn, at rest (body frame): triangles a necklace lies over. */
+  cloth?: readonly { name: string; position: ArrayLike<number>; index: ArrayLike<number> }[];
+  /**
+   * The figure's skeleton as its skin and clothes are bound to it, the group they hang in, and the
+   * drawn surfaces' rest positions and bone weights (the body's and each garment's): for a piece
+   * skinned as what it lies on is (a necklace).
+   */
+  skin?: {
+    skeleton: THREE.Skeleton;
+    bindMatrix: THREE.Matrix4;
+    group: THREE.Object3D;
+    pieces: readonly { position: ArrayLike<number>; skinIndex: ArrayLike<number>; skinWeight: ArrayLike<number> }[];
+  };
   /** The skin's morph influences, in HUMAN_MOVES order (the face's moves, then the blink). */
   influences: () => ArrayLike<number> | undefined;
+  /** Whether a point (body frame) is in the hair's mass as it falls at rest. Unset with no hair. */
+  hairInside?: (x: number, y: number, z: number) => boolean;
+  /** Whether the hair falls loose over the sides of the head (a bob, long hair), over the temples and ears. */
+  hairLies?: boolean;
+  /** The belts' buckles the outfit asks for. */
+  buckles?: readonly Buckle[];
 };
 
 /** A point on the skin and how it moves with the face. */
@@ -92,6 +112,9 @@ export function pinFront(person: Person, x: number, y: number, keep: (v: number)
       best = v;
     }
   }
+  // (None so near: wider, still the furthest forward. The nearest across the face alone could
+  // be one inside the mouth, a lip ring's hole taken 8 cm back in the head.)
+  if (best < 0 && reach < 0.008) return pinFront(person, x, y, keep, reach * 2);
   return pinVertex(person, Math.max(0, best >= 0 ? best : nearest));
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RIG_DECLARE, rigShaderUniforms, type HairRigUniforms } from "./hairrig";
 
 /**
  * Surfaces for a figure. Broad colour comes from the vertices. These add what
@@ -20,6 +21,8 @@ export type Sway = {
    */
   offsets: THREE.Vector3[];
   kind: "hair" | "cloth";
+  /** Hair that hangs: the rig that bends it (see hairrig.ts). Hair without one is drawn as built. */
+  rig?: HairRigUniforms;
   /** Height where the sway begins, and the distance over which it reaches full strength. */
   from: number;
   length: number;
@@ -222,24 +225,6 @@ const SKIN_WRAP = `
     }
     #endif`;
 
-// Eight locks hang round the head. Each bends along a curve through its two
-// weights; a point takes from the locks nearest it, and neighbouring strands
-// within a lock move by slightly different amounts.
-const HAIR_SWAY = `
-      float hang = clamp((uSwayFrom - position.y) / uSwayLength, 0.0, 1.0);
-      float around = atan(position.x, position.z + 0.01);
-      vec3 bend = vec3(0.0);
-      vec3 tip = vec3(0.0);
-      float total = 0.0001;
-      for (int i = 0; i < 8; i++) {
-        float near = pow(max(0.0, cos(around - float(i) * 0.7853982)), 8.0);
-        bend += uSway[i * 2] * near;
-        tip += uSway[i * 2 + 1] * near;
-        total += near;
-      }
-      float strand = 1.0 + 0.3 * sin(around * 41.0 + position.y * 9.0);
-      transformed += (bend * (2.0 * hang * (1.0 - hang)) + tip * (hang * hang)) / total * strand;`;
-
 // A hem has four sides that swing, and the whole skirt turns about the hips with
 // the legs under it: the front with the thigh that is further forward, the back
 // with the one further back. Seated, the front lies along the lap and hangs down
@@ -384,8 +369,17 @@ const LOCK_GLSL = `
     // Ends and edges thin out; hairline wisps fade in from the skin.
     // (A blunt cut, soft near 0, stays solid to its end: a neat edge, never faded points.)
     // (On hanging hair the sides of a lock thin out before its middle, so even a broad end fades to a soft point, never a cut band.)
-    float alongT = min(1.0, along + 0.14 * vLock.w * edge * edge * uHairLong * (1.0 - coiled));
-    float thin = 1.0 - smoothstep(mix(0.97, 0.8, vLock.w), 1.0, alongT) * mix(0.9, 0.5, coiled) * mix(smoothstep(0.0, 0.25, vLock.w), 1.0, coiled);
+    // (And each sub-lock across it ends at its own length, so a fading end is a ragged comb of clumps:
+    // faded evenly across, the blended ends showed as pale see-through rectangles hung below the hem.)
+    // (By a slow wave across the lock, a little: each sub-lock at a length of its own read as a saw-toothed
+    // hem of spikes.)
+    float endAt = hearthNoise(vec3(acrossS * 40.0 + lockSeed * 13.0, 0.5, lockSeed * 7.0));
+    float alongT = min(1.0, along + (0.14 * edge * edge + 0.16 * (endAt - 0.5)) * vLock.w * uHairLong * (1.0 - coiled));
+    // (Hanging hair that fades at all fades right out by its end: left a quarter solid, every lock ended
+    // in a pale see-through block cut square across at the end of its strip.)
+    float fadeTo = mix(0.9, 0.5, coiled) * mix(smoothstep(0.0, 0.25, vLock.w), 1.0, coiled);
+    fadeTo = mix(fadeTo, 1.0, uHairLong * (1.0 - coiled) * step(0.0001, vLock.w));
+    float thin = 1.0 - smoothstep(mix(0.97, 0.8, vLock.w), 1.0, alongT) * fadeTo;
     // Every lock fades in from nothing at its root, so where it starts out from under the
     // hair over it there is no edge to see; the rows that make the part start nearly solid.
     float rootAlpha = vLock.z < 0.025 ? 0.5 : 0.0;
@@ -625,7 +619,8 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
     uFace: { value: options.face ?? null },
     uOver: { value: options.over ?? null },
     uLidBlink: { value: 0 },
-    uSway: { value: sway?.offsets ?? [new THREE.Vector3()] },
+    uSway: { value: sway?.offsets.length ? sway.offsets : [new THREE.Vector3()] },
+    ...rigShaderUniforms(sway?.rig),
     uSwayFrom: { value: sway?.from ?? 0 },
     uSwayLength: { value: sway?.length ?? 1 },
     uHairShift: { value: new THREE.Vector2(0.12, -0.18) },
@@ -639,9 +634,10 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
   const beard = Boolean(options.beard);
   const overPaint = Boolean(options.face && options.over);
 
+  const rigged = sway?.kind === "hair" && Boolean(sway.rig);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;${options.headSpace ? "\nattribute vec3 headRest;\nattribute float mouthShut;\nvarying float vShut;" : ""}\nuniform vec3 uSway[${sway?.offsets.length ?? 1}];\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nattribute float lidBlink;\nattribute vec4 lidUv;\nattribute float lidMix;\nuniform float uLidBlink;\nvarying vec4 vLidUv;\nvarying float vLidMix;\nvarying float vLidOn;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${beard ? "\nattribute float beardCover;\nvarying float vBeard;" : ""}${overPaint ? "\nattribute float overMask;\nvarying float vOverMask;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nattribute float hairEdge;\nvarying float vEdge;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
+    let vertex = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vRest;${options.headSpace ? "\nattribute vec3 headRest;\nattribute float mouthShut;\nvarying float vShut;" : ""}\nuniform vec3 uSway[${Math.max(1, sway?.offsets.length ?? 1)}];${rigged ? RIG_DECLARE : ""}\nuniform float uSwayFrom;\nuniform float uSwayLength;${options.face ? "\nattribute vec2 faceUv;\nattribute float faceMask;\nattribute float lidBlink;\nattribute vec4 lidUv;\nattribute float lidMix;\nuniform float uLidBlink;\nvarying vec4 vLidUv;\nvarying float vLidMix;\nvarying float vLidOn;\nvarying vec2 vFaceUv;\nvarying float vFaceMask;" : ""}${options.scalp ? "\nattribute float scalpLine;\nvarying float vScalp;" : ""}${beard ? "\nattribute float beardCover;\nvarying float vBeard;" : ""}${overPaint ? "\nattribute float overMask;\nvarying float vOverMask;" : ""}${locks ? "\nattribute vec4 hairStrand;\nattribute vec4 hairLock;\nattribute vec3 hairTangent;\nattribute float hairEdge;\nvarying float vEdge;\nvarying vec4 vStrand;\nvarying vec4 vLock;\nvarying vec3 vHairT;\nvarying float vLockShade;" : ""}`);
     vertex = vertex.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
@@ -650,10 +646,12 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
       ${options.scalp ? "vScalp = scalpLine;" : ""}
       ${beard ? "vBeard = beardCover;" : ""}
       ${overPaint ? "vOverMask = overMask;" : ""}
-      ${locks ? "vStrand = hairStrand;\n      vEdge = hairEdge;\n      vLock = hairLock;\n      vHairT = normalMatrix * hairTangent;\n      vLockShade = 0.8 + 0.2 * hairLock.y;" : ""}
-      ${sway ? (sway.kind === "hair" ? HAIR_SWAY : CLOTH_SWAY) : ""}`,
+      ${locks ? "vStrand = hairStrand;\n      vEdge = hairEdge;\n      vLock = hairLock;\n      vHairT = normalMatrix * " + (rigged ? "rigTurn(hairRigQ, hairTangent)" : "hairTangent") + ";\n      vLockShade = 0.8 + 0.2 * hairLock.y;" : ""}
+      ${sway?.kind === "cloth" ? CLOTH_SWAY : rigged ? "transformed = hairRigPos;" : ""}`,
     );
     if (sway?.kind === "cloth") vertex = vertex.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${CLOTH_TURN}`);
+    // (Hair is bent first, so its normal turns with it.)
+    if (rigged) vertex = vertex.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>\n      hairRigDeform(position);\n      objectNormal = rigTurn(hairRigQ, objectNormal);`);
     shader.vertexShader = vertex;
     if (!draws) return;
     let fragment = shader.fragmentShader.replace(
@@ -742,7 +740,7 @@ function decorate<T extends THREE.Material>(material: T, options: Options): T {
   };
   // A blink fades the painted lid off the lid it closes (see the lidBlink attribute in build.ts).
   if (options.face) material.userData.lidBlink = uniforms.uLidBlink;
-  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}${options.headSpace ? "r" : ""}${grain ? "g" : ""}${beard ? "b" : ""}${overPaint ? "o" : ""}`;
+  material.customProgramCacheKey = () => `hearth-${weave}-${hasDetail ? "d" : ""}${skin ? "s" : ""}${sway ? sway.kind : ""}${rigged ? "R" : ""}${options.face ? "f" : ""}${locks ? "l" : ""}${options.scalp ? "h" : ""}${options.headSpace ? "r" : ""}${grain ? "g" : ""}${beard ? "b" : ""}${overPaint ? "o" : ""}`;
   return material;
 }
 
@@ -818,6 +816,19 @@ export function clothMaterial(weave: Weave, roughness: number, detail?: ClothDet
  * whatever is behind it, then the thinning ends and edges blended softly over
  * that, so the outline is a smooth fade rather than a scatter of dots.
  */
+/** The shadow a rigged hair mesh casts: bent as the hair is. */
+export function hairDepthMaterial(rig: HairRigUniforms): THREE.MeshDepthMaterial {
+  const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, rigShaderUniforms(rig));
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>${RIG_DECLARE}`)
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n      hairRigDeform(position);\n      transformed = hairRigPos;");
+  };
+  material.customProgramCacheKey = () => "hearth-hair-depth";
+  return material;
+}
+
 export function hairMaterial(sway: Sway, locks = false, fringe = false, long = true, grain = false): THREE.MeshPhysicalMaterial {
   const material = decorate(
     new THREE.MeshPhysicalMaterial({

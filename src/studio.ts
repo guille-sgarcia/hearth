@@ -9,10 +9,12 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
 import { REST_JAW, SLEEP_LIE, poseFigure, seatFigure, swingFigure, walkRate, type Pose } from "./view/character";
 import { buildFigure, lastBuild, type LookInput } from "./view/figure/build";
+import { deformHairPoint } from "./view/figure/hairrig";
 import { previewShape } from "./view/figure/preview";
+import { landmarkCentre, type WearContext } from "./view/figure/wear/pin";
 import { FIGURE_REGIONS, regionOfVertex } from "./view/figure/regions";
 import { FACE_ROLL } from "./view/figure/facepaint";
-import { AIRBRUSH, FACE_SMOOTH, HOUSE_FACE, MOVE_UNITS, loadHumanAsset, type HumanMove } from "./view/figure/human";
+import { AIRBRUSH, FACE_SMOOTH, HOUSE_FACE, MOVE_UNITS, jointOf, loadHumanAsset, type HumanMove } from "./view/figure/human";
 import { HOUSE_STYLE } from "./view/figure/person";
 
 const query = new URLSearchParams(window.location.search);
@@ -139,6 +141,22 @@ for (const pair of (query.get("style") ?? "").split(",").filter(Boolean)) {
   (HOUSE_STYLE as Record<string, number>)[key] = Number(value);
 }
 
+// ?head=pitch:yaw:roll turns the head (radians, shared between neck and head bones: + pitch looks
+// down, + yaw to the person's left, + roll drops the right ear), after the pose. In a ?strip,
+// ?wave=yaw:roll:rate shakes and rocks the head about that (amplitudes in radians, rate in Hz).
+const headTurn = (query.get("head") ?? "0:0:0").split(":").map(Number);
+const headWave = (query.get("wave") ?? "0:0:1").split(":").map(Number);
+function tiltHead(figure: ReturnType<typeof buildFigure>, t: number): void {
+  const wave = Math.sin(t * Math.PI * 2 * (headWave[2] || 1));
+  const pitch = headTurn[0] || 0, yaw = (headTurn[1] || 0) + (headWave[0] || 0) * wave, roll = (headTurn[2] || 0) + (headWave[1] || 0) * wave;
+  if (!pitch && !yaw && !roll) return;
+  for (const bone of [figure.bones[3], figure.bones[4]]) {
+    bone.rotation.x += pitch / 2;
+    bone.rotation.y += yaw / 2;
+    bone.rotation.z += roll / 2;
+  }
+}
+
 // The head bone sits at the jaw, a little below the middle of the face: aim the head shots up from it.
 const rawAim = new THREE.Vector3(0, -0.06, 0);
 loadHumanAsset().then(run, (error) => console.error(error));
@@ -168,6 +186,20 @@ chosen.forEach((look, i) => {
     figure.bones[5].rotation.z += Number(query.get("arm"));
     figure.bones[8].rotation.z -= Number(query.get("arm"));
   }
+  // ?turn=y,x,z turns the head (radians) on top of the pose, ?neck=y,x,z the neck: to see how the hair answers.
+  const turnHead = () => {
+    for (const [key, bone] of [["turn", 4], ["neck", 3]] as const) {
+      if (!query.has(key)) continue;
+      // (Missing angles are 0: "?turn=0.5" alone turned the head by NaN, and it vanished.)
+      const [ry = 0, rx = 0, rz = 0] = query.get(key)!.split(",").map((v) => Number(v) || 0);
+      figure.bones[bone].rotation.y += ry;
+      figure.bones[bone].rotation.x += rx;
+      figure.bones[bone].rotation.z += rz;
+    }
+  };
+  turnHead();
+  ((window as unknown as { __turns: (() => void)[] }).__turns ??= []).push(turnHead);
+  tiltHead(figure, 0);
   // Turn hems with the legs under them, as the game does every frame.
   figure.settle();
   const expr = (query.get("expr") ?? "rest").split(",");
@@ -322,13 +354,117 @@ if (shot === "hand" && chosen.length === 1) {
   camera.position.set(at.x + Math.sin(az) * 0.45 / zoom, at.y + 0.08 / zoom, at.z + Math.cos(az) * 0.45 / zoom);
   camera.lookAt(at);
 }
+// ?shot=ear (&side=r): one ear close, from its side and a little to the front (?az= degrees round
+// it toward the face, ?zoom=). ?shot=neck (&az= degrees: 0 the front, 90 the left side, 180 the
+// back): the neck and the collarbones, for a necklace.
+if ((shot === "ear" || shot === "neck") && chosen.length === 1) {
+  const first = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  first.group.updateMatrixWorld(true);
+  const zoom = Number(query.get("zoom") ?? 1) || 1;
+  const az = (Number(query.get("az") ?? (shot === "ear" ? 20 : 0)) * Math.PI) / 180;
+  let at: THREE.Vector3, dir: THREE.Vector3, far: number;
+  if (shot === "ear") {
+    const side = query.get("side") === "r" ? -1 : 1;
+    const wear = first.group.userData.wear as WearContext;
+    const lobe = landmarkCentre(wear.person, side === 1 ? "earLobeL" : "earLobeR");
+    const joint = jointOf(wear.person.human, "head");
+    at = new THREE.Vector3(lobe[0] - joint[0], lobe[1] - joint[1] + 0.012 + Number(query.get("dy") ?? 0), lobe[2] - joint[2]).applyMatrix4(first.bones[4].matrixWorld);
+    dir = new THREE.Vector3(side * Math.cos(az), 0.08, Math.sin(az));
+    far = 0.17;
+  } else {
+    at = first.bones[3].getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.05 + Number(query.get("dy") ?? 0), 0));
+    dir = new THREE.Vector3(Math.sin(az), 0.25, Math.cos(az));
+    far = 0.5;
+  }
+  camera.position.copy(at).addScaledVector(dir.normalize(), far / zoom);
+  camera.lookAt(at);
+}
 // ?cam=x,y,z,tx,ty,tz puts the camera anywhere, looking at a point (metres).
 if (query.has("cam")) {
   const [x, y, z, tx, ty, tz] = query.get("cam")!.split(",").map(Number);
   camera.position.set(x, y, z);
   camera.lookAt(tx, ty, tz);
 }
+// The hair and hems hang as the game leaves them a moment after the pose is taken: ?settle=N runs N
+// frames of their swing first (default 40; ?settle=0 shows them as built).
+{
+  const frames = Number(query.get("settle") ?? 40);
+  for (const figure of (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures) {
+    for (let i = 0; i < frames; i++) swingFigure(figure, figure.group, figure.group.rotation.y, 1 / 60);
+  }
+}
+// ?rigoff=caps,floor,push turns off, for this still, a part of how the rigged hair is kept out of the body:
+// each vertex pushed out of the proxies, or above the pillow, or the hair round each link moved out as one.
+for (const part of (query.get("rigoff") ?? "").split(",").filter(Boolean)) {
+  for (const figure of (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures) {
+    const u = figure.swing.hair?.uniforms;
+    if (!u) continue;
+    if (part === "caps") for (let i = 1; i < u.caps.length; i += 2) u.caps[i].w = 0;
+    if (part === "floor") u.floor.set(0, 1, 0, -1e4);
+    if (part === "push") for (const p of u.push) p.set(0, 0, 0, 0);
+  }
+}
+// ?rigjs bends the rigged hair on the CPU (deformHairPoint) instead of in its shader, to check the two agree.
+if (query.has("rigjs")) {
+  for (const figure of (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures) {
+    const rig = figure.swing.hair;
+    if (!rig) continue;
+    const u = rig.uniforms;
+    const v = new THREE.Vector3(), out = new THREE.Vector3();
+    for (const name of ["hair", "hair-locks"]) {
+      const mesh = figure.group.getObjectByName(name) as THREE.Mesh | undefined;
+      const att = mesh?.geometry.getAttribute("hairRig");
+      if (!mesh || !att) continue;
+      const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const bent = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        deformHairPoint(u, [att.getX(i), att.getY(i), att.getZ(i), att.getW(i)], v.fromBufferAttribute(pos, i), out);
+        bent.set([out.x, out.y, out.z], i * 3);
+      }
+      mesh.geometry.setAttribute("position", new THREE.BufferAttribute(bent, 3));
+      mesh.geometry.computeBoundingSphere();
+    }
+    // (And the shader then bends nothing.)
+    for (let i = 0; i < u.links.length; i += 2) {
+      u.links[i].set(0, 0, 0, 1);
+      u.links[i + 1].set(0, 0, 0, 0);
+    }
+    for (let i = 1; i < u.caps.length; i += 2) u.caps[i].w = 0;
+    u.floor.set(0, 1, 0, -1e4);
+  }
+}
 renderer.render(scene, camera);
+
+// ?play=N keeps N frames of the pose in motion (?fps=15, ?speed=m/s walks the person forward with the
+// camera following), each with the swing run between, into window.__frames: to look at motion as a strip.
+if (query.has("play")) {
+  const figures = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures;
+  const turns = (window as unknown as { __turns: (() => void)[] }).__turns;
+  const pose = (query.get("pose") ?? "walk") as Pose;
+  const fps = Number(query.get("fps") ?? 15);
+  const speed = Number(query.get("speed") ?? (pose === "walk" ? 1.3 : 0));
+  const total = Number(query.get("play") || 12);
+  const frames: string[] = [];
+  const phases = figures.map((_, i) => i * 2.3 + Number(query.get("phase") ?? 0));
+  for (let f = 0; f < total; f++) {
+    const dt = 1 / fps;
+    figures.forEach((figure, i) => {
+      phases[i] += dt * walkRate(figure, speed);
+      poseFigure(figure, pose, phases[i], pose === "walk" ? Math.min(1.4, speed / 1.2) : 0, 0);
+      if (pose === "sit") seatFigure(figure, 0.46);
+      turns[i]?.();
+      // (The walk carries the person on smoothly through the frame, as the game does each frame.)
+      for (let sub = 0; sub < 4; sub++) {
+        figure.group.position.z += (speed * dt) / 4;
+        swingFigure(figure, figure.group, figure.group.rotation.y, dt / 4);
+      }
+    });
+    camera.position.z += speed * dt;
+    renderer.render(scene, camera);
+    frames.push(renderer.domElement.toDataURL("image/jpeg", 0.85));
+  }
+  (window as unknown as { __frames: string[] }).__frames = frames;
+}
 
 // ?demo plays a short scripted scene and keeps each frame, to check motion: a
 // walk, a stop, a turn of the head, and a few words.
@@ -377,6 +513,42 @@ if (query.has("demo")) {
     }
     renderer.render(scene, camera);
     frames.push(renderer.domElement.toDataURL("image/jpeg", 0.85));
+  }
+  (window as unknown as { __frames: string[] }).__frames = frames;
+}
+// ?strip=12 steps the first person through its ?pose in place (?speed=1.4 m/s for a walk; ?fps=15,
+// ?warm=8 frames run first and not kept, ?every=1 keeps every frame), the swinging pieces running
+// as in the game, the camera held as the shot set it; with ?wave it shakes or rocks the head. The
+// frames are kept in window.__frames, to look at motion as a strip.
+if (query.has("strip")) {
+  const figure = (window as unknown as { __figures: ReturnType<typeof buildFigure>[] }).__figures[0];
+  const wrapper = new THREE.Group();
+  wrapper.position.copy(figure.group.position);
+  wrapper.rotation.copy(figure.group.rotation);
+  const lift = figure.group.position.y;
+  figure.group.position.set(0, 0, 0);
+  figure.group.rotation.set(0, 0, 0);
+  scene.add(wrapper);
+  wrapper.add(figure.group);
+  wrapper.position.y = lift;
+  const pose = (query.get("pose") ?? "idle") as Pose | "rest";
+  const fps = Number(query.get("fps") ?? 15);
+  const speed = pose === "walk" ? Number(query.get("speed") ?? 1.4) : 0;
+  const warm = Number(query.get("warm") ?? 8), every = Math.max(1, Number(query.get("every") ?? 1));
+  const total = Number(query.get("strip") || 12);
+  const frames: string[] = [];
+  let phase = Number(query.get("phase") ?? 0);
+  for (let i = -warm; i < total * every; i++) {
+    const dt = 1 / fps;
+    const t = (i + warm) * dt;
+    phase += dt * walkRate(figure, speed);
+    if (pose !== "rest") poseFigure(figure, pose, phase, pose === "walk" ? 0.8 : 0, 0);
+    if (pose === "sit") seatFigure(figure, 0.46);
+    tiltHead(figure, t);
+    for (let sub = 0; sub < 4; sub++) swingFigure(figure, wrapper, wrapper.rotation.y, dt / 4);
+    if (i < 0 || i % every) continue;
+    renderer.render(scene, camera);
+    frames.push(renderer.domElement.toDataURL("image/jpeg", 0.9));
   }
   (window as unknown as { __frames: string[] }).__frames = frames;
 }

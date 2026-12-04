@@ -732,7 +732,20 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
         }
   }
   // Outside: everything the box's sides reach without crossing the band.
-  const outside = floodOutside(known, nx, ny, nz, openBottom);
+  let outside = floodOutside(known, nx, ny, nz, openBottom, false);
+  // A mesh cut through the box's floor that also runs out through its sides low down (a very muscular
+  // neck's trapezius out of the head's box) lets the flood in through the cut, and the whole head read
+  // as outside: next to no cell inside (the eyes' closers leave a few), the hair's shapes built round
+  // it were NaN and the head drew black. Then the sides low down are left out of the flood too.
+  if (openBottom) {
+    let inside = 0, open = 0;
+    for (let at = 0; at < known.length; at++) {
+      if (known[at]) continue;
+      open++;
+      if (!outside[at]) inside++;
+    }
+    if (inside < open * 0.03) outside = floodOutside(known, nx, ny, nz, openBottom, true);
+  }
   // Magnitudes beyond the band by a two-pass chamfer from the band.
   const mag = new Float32Array(data.length);
   for (let at = 0; at < data.length; at++) mag[at] = known[at] ? Math.abs(data[at]) : FAR;
@@ -806,14 +819,21 @@ export function meshDistanceField(mesh: MeshInput, min: V3, max: V3, cell: numbe
  * (all but the bottom when `openBottom`). The faces are expanded with bounds checks; every cell
  * they lead into lies inside the box, so the rest of the flood needs none (and no divisions).
  */
-function floodOutside(known: Uint8Array, nx: number, ny: number, nz: number, openBottom: boolean): Uint8Array {
+function floodOutside(known: Uint8Array, nx: number, ny: number, nz: number, openBottom: boolean, lowSidesOpen: boolean): Uint8Array {
   const sy = nx, sz = nx * ny;
   const outside = new Uint8Array(known.length);
   const queue = new Int32Array(known.length);
   let tail = 0;
   const faces: number[] = [];
+  // (`lowSidesOpen`: the sides low down are not seeded either, the air there reached from above. Marked
+  // 2, as walls: never seeded and never entered, so the flood never steps off the box through them.)
+  const low = lowSidesOpen ? Math.floor(ny * 0.3) : 0;
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < low; j++)
+      for (let i = 0; i < nx; i++) if ((i === 0 || i === nx - 1 || k === 0 || k === nz - 1) && !known[i + j * sy + k * sz]) outside[i + j * sy + k * sz] = 2;
   for (let k = 0; k < nz; k++)
     for (let j = 0; j < ny; j++) {
+      if (j < low) continue;
       const rowFace = k === 0 || k === nz - 1 || j === ny - 1 || (j === 0 && !openBottom);
       for (let i = 0; i < nx; i++) {
         if (!rowFace && i !== 0 && i !== nx - 1) continue;
@@ -850,6 +870,7 @@ function floodOutside(known: Uint8Array, nx: number, ny: number, nz: number, ope
     nb = at - sy;
     if ((bottom === 0 || (at % sz) >= sy) && !known[nb] && !outside[nb]) (outside[nb] = 1), (queue[tail++] = nb);
   }
+  for (let at = 0; at < outside.length; at++) if (outside[at] === 2) outside[at] = 0;
   return outside;
 }
 

@@ -3,9 +3,10 @@ import type { Appearance } from "../../sim/appearance";
 import { DEFAULT_RENDER, RENDER_KEYS, type RenderExtras, type RenderKey, type RenderLook } from "../../sim/look/render";
 import { KEY_STAGE, keysAt, type KeyStage } from "../../sim/look/stages";
 import { BONE, HIP_REST_DROP, type BodyPlan } from "./body";
-import { buildField, dropCrumbs, mapField, meshField, occlusion, sample, type Field, type Surface } from "./field";
-import { clothMaterial, hairMaterial, skinMaterial, skinTone, type ClothDetail, type Scalp, type Sway, type Weave } from "./materials";
+import { buildField, dropCrumbs, mapField, meshField, occlusion, sample, type Field, type Surface, type V3 } from "./field";
+import { clothMaterial, hairDepthMaterial, hairMaterial, skinMaterial, skinTone, type ClothDetail, type Scalp, type Sway, type Weave } from "./materials";
 import { Swing, makeChain } from "./swing";
+import { HairRig, RIG_STYLES, fitRig, rigUniforms, type BoneCapsule, type HairRigSpec, type HairRigUniforms } from "./hairrig";
 import { beardCover, beardOf, faceUv, paintFace, paintIris, paintLashes, paintTeeth } from "./facepaint";
 import { buildFoot, type FootPiece } from "./foot";
 import { HAIR_CELL, combDepth, hairline, planHair, strandRidge } from "./hair";
@@ -35,8 +36,11 @@ export type Figure = {
   hands: (left: HandShape, right: HandShape) => void;
   /** Call after the pendulums move, to pass their positions to the surfaces. */
   settle: () => void;
-  /** Pendulums for the hair and for a skirt's hem, or null where there is nothing to swing. */
-  swing: { hair: Swing | null; cloth: Swing | null; headScale: number };
+  /**
+   * Pendulums for the hair (its rig, see hairrig.ts) and for a skirt's hem, or null where there is nothing
+   * to swing; tick takes the frame's time for the hanging jewellery (wear/hang.ts), hair or no hair.
+   */
+  swing: { hair: HairRig | null; cloth: Swing | null; headScale: number; tick: (dt: number) => void };
   /**
    * Take a new look by repainting the clothes and shoes in place, when only their colours
    * changed. Returns false (and changes nothing) when the look needs a rebuild.
@@ -886,19 +890,19 @@ function buildLashes(look: Appearance, person: Person, side: 1 | -1, headAt: rea
 }
 
 /** The hair, in head space: the layer over the scalp and the locks over it, and their pendulums. */
-type HairBuild = { meshes: THREE.Mesh[]; field: Field | null; scalp?: Scalp; swing: Swing | null; bends: { bend: THREE.Vector3; mid: THREE.Vector3; tip: THREE.Vector3 }[] };
+type HairBuild = { meshes: THREE.Mesh[]; field: Field | null; scalp?: Scalp; rig: { spec: HairRigSpec; uniforms: HairRigUniforms } | null };
 
 /**
  * The hair's form (its field, the locks and their meshes) for one key: everything the hair's shape
  * depends on (see `hairKey`). Kept across builds, so a change of clothes, shoes, paint or legs
  * reuses the hair; its colours are worked out again each build. What is kept is only read.
  */
-type HairForm = { field: Field; lockSet: ReturnType<typeof planLocks>; cap: Surface; mesh: ReturnType<typeof meshLocks> | null; capShut?: Float32Array; near?: Float32Array };
+type HairForm = { field: Field; lockSet: ReturnType<typeof planLocks>; cap: Surface; mesh: ReturnType<typeof meshLocks> | null; capShut?: Float32Array; near?: Float32Array; rig?: ReturnType<typeof fitRig> };
 
 function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obstacle: Obstacle, skullDist: Obstacle, owned: Disposable[], formKey = ""): HairBuild {
   const dark = new THREE.Color(0, 0, 0);
   const hairPlan = planHair(look, headPlan);
-  if (!hairPlan) return { meshes: [], field: null, swing: null, bends: [] };
+  if (!hairPlan) return { meshes: [], field: null, rig: null };
   const meshes: THREE.Mesh[] = [];
   const make = (): HairForm => {
   const field = buildField(hairPlan.min, hairPlan.max, HAIR_CELL, hairPlan.ops);
@@ -1054,27 +1058,23 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     lockGeometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     lockGeometry.computeBoundingSphere();
   }
-  // Eight locks round the head, each a chain of two weights, no two quite alike.
+  // Hair that hangs is rigged (see hairrig.ts): chains hung in it bend it as the head moves, and
+  // with gravity. Short hair, curls and a bun are drawn as built, held by the head.
   const from = 0.105;
-  const length = Math.max(0.05, from - lowest - 0.012);
-  const keepOut = (dx: number, dz: number) => (offset: THREE.Vector3) => {
-    const into = -(offset.x * dx + offset.z * dz);
-    if (into > 0.008) offset.addScaledVector(new THREE.Vector3(dx, 0, dz), into - 0.008);
-    offset.y = Math.max(-0.004, Math.min(length * 0.5, offset.y));
-  };
-  const around: [number, number][] = Array.from({ length: 8 }, (_, i) => [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)]);
-  const chains = around.map(([dx, dz], i) =>
-    makeChain(
-      new THREE.Vector3(dx * 0.07, from, dz * 0.08 - 0.01),
-      [new THREE.Vector3(dx * 0.08, from - length * 0.5, dz * 0.09 - 0.01), new THREE.Vector3(dx * 0.08, from - length, dz * 0.09 - 0.01)],
-      keepOut(dx, dz),
-      0.78 + 0.5 * Math.abs(Math.sin(i * 2.4 + 0.7)),
-    ),
-  );
-  const swing = new Swing(chains);
-  const bends = chains.map(() => new THREE.Vector3());
-  const offsets = chains.flatMap((chain, i) => [bends[i], chain.offsets[1]]);
-  const sway: Sway = { kind: "hair", offsets, from, length };
+  const rigKind = lockSet && form.mesh ? (hangs ? "hanging" : look.hair === "pony" ? "tail" : null) : null;
+  let rig: HairBuild["rig"] = null;
+  if (rigKind && form.mesh) {
+    const capPositions = hairGeometry.getAttribute("position").array as Float32Array;
+    // (Pony: the tail hangs from just behind its tie; see locks.ts. A bob ends above the shoulders, so
+    // nothing parts it front from back: it swings as one sheet, never torn open over the ear.)
+    form.rig ??= fitRig(rigKind, [{ positions: form.mesh.positions, free: form.mesh.free, col: form.mesh.col }, { positions: capPositions }], from, rigKind === "tail" ? { root: [0, 0.158, -0.116] } : { parting: look.hair === "bob" ? undefined : form.mesh.parting });
+    const uniforms = rigUniforms(form.rig.chains, form.rig.ends, form.rig.front);
+    const style = RIG_STYLES[rigKind === "tail" ? "tail" : look.hair === "bob" ? "bob" : headPlan.feminine ? "long" : "short"];
+    rig = { spec: { chains: form.rig.chains, ends: form.rig.ends, front: form.rig.front, joined: form.rig.joined, samples: form.rig.samples, style, centre: [0, 0.115, -0.014], radius: 0.068 }, uniforms };
+    hairGeometry.setAttribute("hairRig", new THREE.BufferAttribute(form.rig.rig[1], 4));
+    lockGeometry?.setAttribute("hairRig", new THREE.BufferAttribute(form.rig.rig[0], 4));
+  }
+  const sway: Sway = { kind: "hair", offsets: [], from, length: 1, rig: rig?.uniforms };
   const hair = new THREE.Mesh(hairGeometry, hairMaterial(sway, false, false, true, short && Boolean(lockSet)));
   // (As much light back out of it as the short hair painted on the scalp below, so where the body ends over the paint no edge shows.)
   if (short && lockSet) (hair.material as THREE.MeshPhysicalMaterial).emissive.copy(tone).multiplyScalar(0.75);
@@ -1082,6 +1082,10 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
   owned.push(hairGeometry, hair.material as THREE.Material);
   hair.name = "hair";
   hair.castShadow = true;
+  if (rig) {
+    hair.customDepthMaterial = hairDepthMaterial(rig.uniforms);
+    owned.push(hair.customDepthMaterial);
+  }
   hair.receiveShadow = !short;
   meshes.push(hair);
   if (lockGeometry) {
@@ -1089,6 +1093,10 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     owned.push(lockGeometry, strands.material as THREE.Material);
     strands.name = "hair-locks";
     strands.castShadow = !short;
+    if (rig) {
+      strands.customDepthMaterial = hairDepthMaterial(rig.uniforms);
+      owned.push(strands.customDepthMaterial);
+    }
     strands.receiveShadow = !short;
     const glow = tone.clone().multiplyScalar(short ? 0.6 : 0.14 * (1 - 0.7 * fair));
     const blackish = 1 - Math.min(1, Math.max(0, (tone.r * 0.3 + tone.g * 0.59 + tone.b * 0.11 - 0.012) / 0.05));
@@ -1105,7 +1113,7 @@ function buildHair(look: Appearance, headPlan: HeadPlan, skin: THREE.Color, obst
     (fringe.material as THREE.MeshPhysicalMaterial).emissive.copy(glow);
     meshes.push(fringe);
   }
-  return { meshes, field, scalp, swing, bends: chains.map((chain, i) => ({ bend: bends[i], mid: chain.offsets[0], tip: chain.offsets[1] })) };
+  return { meshes, field, scalp, rig };
 }
 
 /** The upper lid's margin as a curve in head space: its height at a point `lx` out from the opening's centre. */
@@ -1522,7 +1530,7 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
   const skin = skinTone(look.skin);
   const skinDeep = skin.clone().multiply(new THREE.Color(0.5, 0.3, 0.27));
   const dark = new THREE.Color(0, 0, 0);
-  const swing: Figure["swing"] = { hair: null, cloth: null, headScale: 1 };
+  const swing: Figure["swing"] = { hair: null, cloth: null, headScale: 1, tick: () => {} };
   const hems: THREE.Vector3[] = [];
   // Skirts seated: skinned to the body like the rest of the clothes (they follow the thighs onto the lap),
   // in place of hanging from the hips with the hem turned by the shader.
@@ -1636,10 +1644,65 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
   headSpaceGroup.scale.set(space.scale[0], space.scale[1], space.scale[2]);
   for (const mesh of hair.meshes) headSpaceGroup.add(mesh);
   bones[BONE.head].add(headSpaceGroup);
-  if (hair.swing) {
-    swing.hair = hair.swing;
+  if (hair.rig) {
+    // The body the hanging hair must not pass through, as capsules on the bones: the neck, a bar over
+    // the shoulders, the chest as two upright capsules side by side, and the upper arms. Each is a little
+    // inside the body, so hair lying on it at rest is not moved.
+    const m = plan.marks;
+    const J = (name: string) => jointOf(human, name);
+    const on = (bone: number, name: string, a: V3, b: V3, r: number): BoneCapsule => {
+      const j = J(name);
+      return { bone: bones[bone], a: new THREE.Vector3(a[0] - j[0], a[1] - j[1], a[2] - j[2]), b: new THREE.Vector3(b[0] - j[0], b[1] - j[1], b[2] - j[2]), r };
+    };
+    const neck = J("neck"), head = J("head"), armL = J("armL"), armR = J("armR"), foreL = J("foreL"), foreR = J("foreR");
+    const depth = (m.chestFront + m.chestBack) / 2;
+    const rc = depth * 0.8;
+    const zc = (m.chestFront - m.chestBack) / 2 - depth * 0.08;
+    const xc = Math.max(0.01, m.chestHalf * 0.92 - rc);
+    const topY = m.shoulderY - rc * 0.9;
+    const sr = Math.max(0.03, (m.shoulderY + 0.014 - armL[1]) * 0.9);
+    const caps: BoneCapsule[] = [
+      on(BONE.neck, "neck", [0, neck[1] - 0.02, m.neckBase[2]], [0, head[1], head[2]], m.neckRadius * 0.78),
+      { ...on(BONE.chest, "chest", [armL[0], armL[1], armL[2]], [armR[0], armR[1], armR[2]], sr * 1.12), bar: true },
+      { ...on(BONE.chest, "chest", [xc, m.ribY - 0.06, zc], [xc, topY, zc], rc), keep: true },
+      { ...on(BONE.chest, "chest", [-xc, m.ribY - 0.06, zc], [-xc, topY, zc], rc), keep: true },
+      { ...on(BONE.armL, "armL", armL, foreL, m.armRadius * 1.0), arm: true },
+      { ...on(BONE.armR, "armR", armR, foreR, m.armRadius * 1.0), arm: true },
+      // (The skull, in the hair's own head space: a tail swung down by a bowed head lies on it, not through it.)
+      // (Kept to only as far as the hair lay off it: the hair on the scalp lies in it, and pushed out of it
+      // vertex by vertex a bob laid on the pillow tore into shards.)
+      { bone: headSpaceGroup, a: new THREE.Vector3(0, 0.1, -0.02), b: new THREE.Vector3(0, 0.14, -0.02), r: 0.06, cheek: true },
+      // (The cheeks, from the jaw up to the cheekbone, head space: hair swinging in at the face on a tilt stays on it, not in it.)
+      ...([1, -1] as const).map((side): BoneCapsule => {
+        // (Its round at the skin of the cheek: a little inside, the cheek showed through the hair swung onto it.)
+        const r = 0.018;
+        return {
+          bone: headSpaceGroup,
+          a: new THREE.Vector3(side * Math.max(0.02, headPlan.sides.jaw - 0.019), headPlan.mouth.y - 0.012, headPlan.mouth.z - 0.05),
+          b: new THREE.Vector3(side * Math.max(0.02, headPlan.sides.cheek - 0.019), headPlan.eye.y - 0.03, headPlan.eye.z - 0.035),
+          r,
+          cheek: true,
+        };
+      }),
+      // (The face, brow to chin, its round as wide as the cheeks and its front at the face: hair at the
+      // temple swung in by a tilt slides round it to the side, never across the eyes and mouth.)
+      {
+        bone: headSpaceGroup,
+        a: new THREE.Vector3(0, headPlan.mouth.y - 0.025, headPlan.eye.z - Math.max(0.03, headPlan.sides.cheek - 0.012)),
+        b: new THREE.Vector3(0, headPlan.eye.y + 0.025, headPlan.eye.z - Math.max(0.03, headPlan.sides.cheek - 0.012)),
+        r: Math.max(0.03, headPlan.sides.cheek - 0.004),
+        cheek: true,
+      },
+    ];
+    swing.hair = new HairRig(hair.rig.spec, hair.rig.uniforms, headSpaceGroup, bones[BONE.chest], caps);
     swing.headScale = hs;
   }
+  // The frame's time for the jewellery that hangs (wear/hang.ts): passed every frame (character.ts
+  // swingFigure), with or without hair, and spent when the figure settles.
+  let wearTime = 0;
+  swing.tick = (dt) => {
+    wearTime += dt;
+  };
 
   // ------------------------------------------------------------- the skin
   mark("hair");
@@ -1912,6 +1975,8 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
   const pressable: THREE.BufferGeometry[] = [];
   // Cloth that bends at the joints with the skin's correctives.
   const fixed: THREE.SkinnedMesh[] = [];
+  // Each garment's surface as drawn, at rest (body frame): what a necklace lies on.
+  const clothRest: { name: string; position: Float32Array; index: Uint32Array; skinIndex: Uint16Array; skinWeight: Float32Array }[] = [];
   for (const garment of outfit.garments) {
     // (Legs: the inner thighs shade each other at rest, which reads as a stain once the legs part.)
     const legged = garment.name === "jeans" || garment.name === "trousers" || garment.name === "shorts" || garment.name === "leggings";
@@ -2031,6 +2096,7 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
     cloth.frustumCulled = false;
     group.add(cloth);
     cloth.bind(skeleton);
+    clothRest.push({ name: garment.name, position: form.position, index: form.index, skinIndex: form.skinIndex, skinWeight: form.skinWeight });
   }
 
   mark("clothes");
@@ -2191,7 +2257,41 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
   Object.defineProperty(tongue, "visible", { get: () => (influences[jawAt] ?? 0) > 0.15 && !pursed(), set: () => {} });
   headBone.add(teeth, lowerTeeth, tongue);
   // ------------------------------------------------------------- jewellery and piercings (wear/)
-  const wearOn: WearContext = { person, plan, bones, solids, influences: () => influences };
+  // Whether the hair, as it falls at rest, passes within a few millimetres of a point (body frame),
+  // for what goes under the hair (the glasses' arms): the hair's meshes (the cap, the locks, the
+  // fringe) binned into 3 mm cells round the head, made the first time it is asked.
+  const HAIR_CELL = 0.003;
+  let hairCells: Set<number> | null = null;
+  const cellKey = (x: number, y: number, z: number): number =>
+    ((Math.floor(x / HAIR_CELL) + 256) * 512 + (Math.floor((y - headAt[1]) / HAIR_CELL) + 256)) * 512 + (Math.floor((z - headAt[2]) / HAIR_CELL) + 256);
+  const hairInside = hair.meshes.length
+    ? (x: number, y: number, z: number): boolean => {
+        if (!hairCells) {
+          hairCells = new Set();
+          const p = new THREE.Vector3();
+          for (const mesh of hair.meshes) {
+            mesh.updateMatrix();
+            const position = mesh.geometry.getAttribute("position");
+            for (let i = 0; i < position.count; i++) {
+              p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
+              const [bx, by, bz] = space.toBody(p.x, p.y, p.z);
+              if (Math.abs(by - headAt[1]) > 0.2) continue;
+              // (A cell either way up and across too: a lock's vertices lie a few millimetres apart.)
+              for (const dy of [-HAIR_CELL, 0, HAIR_CELL]) for (const dz of [-HAIR_CELL, 0, HAIR_CELL]) hairCells.add(cellKey(bx, by + dy, bz + dz));
+            }
+          }
+        }
+        return hairCells.has(cellKey(x, y, z));
+      }
+    : undefined;
+  const skinRest = {
+    position: (geometry.getAttribute("position").array as Float32Array).slice(),
+    skinIndex: geometry.getAttribute("skinIndex").array as ArrayLike<number>,
+    skinWeight: geometry.getAttribute("skinWeight").array as ArrayLike<number>,
+  };
+  const skinOn: WearContext["skin"] = { skeleton, bindMatrix: body.bindMatrix.clone(), group, pieces: [skinRest, ...clothRest] };
+  const wearOn: WearContext = { person, plan, bones, solids, cloth: clothRest, skin: skinOn, influences: () => influences, hairInside, hairLies: look.hair === "bob" || look.hair === "long" || look.hair === "waves" || look.hair === "curls", buckles: outfit.buckles };
+  group.userData.wear = wearOn;
   let worn = buildWear(look, wearOn);
 
   // Seated, the seat of the body and of the clothes over it is pressed flat (made the first time).
@@ -2236,7 +2336,6 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
     },
     swing,
     settle: () => {
-      for (const { bend, mid, tip } of hair.bends) bend.copy(mid).multiplyScalar(2).addScaledVector(tip, -0.5);
       // How far each hinge is bent: the angle its lower bone has turned from its rest direction
       // (a turn about the bone's own length, as the forearm's, does not count).
       CORRECTIVES.forEach((fix, k) => {
@@ -2280,6 +2379,9 @@ export function* figureSteps(input: LookInput, away = true): Generator<string, F
         }
         if (state === "sit") pressSeat(1);
       }
+      // Hanging jewellery swings on by the time the pendulums were stepped since the last settle.
+      worn.hang(wearTime);
+      wearTime = 0;
     },
     express: (move, amount) => {
       influences[moveAt(move)] = move === "jaw" ? Math.max(0, amount - JAW_REST) : amount;

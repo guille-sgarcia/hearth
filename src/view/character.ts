@@ -11,8 +11,6 @@ import { entryContact, frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
 import { cushionAboveFloor, foldSeat, namedCushion, soleProbes } from "./seat-contact";
 import { BONE, HIP_REST_DROP, SIT_KNEES_SKIRT, type Landmarks } from "./figure/body";
-import { uprightness } from "./figure/swing";
-import { swingDangles } from "./figure/wear/earrings";
 import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
 import type { HandShape } from "./figure/human";
 
@@ -270,11 +268,6 @@ function nameTag(label: string): THREE.Sprite {
 }
 
 const _place = new THREE.Vector3();
-const _headTurn = new THREE.Quaternion();
-const _headMid = new THREE.Vector3();
-/** The middle of the skull above the head joint, and the back of the skull behind that, in head metres. */
-const HEAD_MID = 0.09;
-const HEAD_BACK = 0.1;
 const _sole = new THREE.Vector3();
 
 /**
@@ -524,25 +517,15 @@ export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number
   wrapper.updateMatrixWorld(true);
   const scale = figure.plan.marks.scale * wrapper.scale.x;
   if (hair) {
-    const head = figure.bones[BONE.head];
-    head.getWorldPosition(_place);
-    head.getWorldQuaternion(_headTurn);
-    // Lying back or on the side, the back (or side) of the head rests on what is under it: the hair
-    // falls onto that, not through it. (The middle of the skull is about a hand above the head joint.)
-    const hs = scale * headScale;
-    let support: { ground: number } | undefined;
-    if (uprightness(_headTurn) < 0.6) {
-      _headMid.set(0, HEAD_MID, 0).multiplyScalar(hs).applyQuaternion(_headTurn).add(_place);
-      support = { ground: _headMid.y - HEAD_BACK * hs };
-    }
-    hair.update(dt, _place, yaw, hs, _headTurn, support);
+    // (The hair's rig reads the bones' world frames itself: gravity, the body's capsules, the pillow.)
+    figure.bones[BONE.head].getWorldPosition(_place);
+    hair.update(dt, _place, yaw, scale * headScale);
   }
-  // Hoops, drops and chains hang from the lobes under the world's down.
-  swingDangles(figure.bones[BONE.head], dt);
   if (cloth) {
     figure.bones[0].getWorldPosition(_place);
     cloth.update(dt, _place, yaw, scale);
   }
+  figure.swing.tick(dt);
   figure.settle();
 }
 
