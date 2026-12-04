@@ -10,13 +10,14 @@ import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
 import { cancelAction, dropQueued, queueUse } from "./sim/actions";
-import { offersFor } from "./sim/object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
 import { outlineTargets, pickUseMesh } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
 import { changeInto } from "./sim/dress";
+import { setLook, setWearing } from "./sim/look/apply";
 
 const SAVE_KEY = "hearth.save.v1";
 
@@ -52,6 +53,64 @@ document.body.appendChild(boot);
 
 let world = createWorld(1);
 stageBathroomFrame(world);
+let staged = stageUseFrame(world, new URLSearchParams(location.search));
+
+/**
+ * A use frozen at one moment of its clip, for a pose frame: `?act=<objectId>/<offerId>` with
+ * `at=<enter|hold|exit>:<fraction of the stage>` and `who=<agentId>` (that person's look on the
+ * player). Ordinary play never calls this.
+ */
+function stageUseFrame(target: typeof world, query: URLSearchParams): { objectId: string; stage: "enter" | "hold" | "exit"; time: number } | null {
+  const act = query.get("act");
+  if (!act) return null;
+  const [objectId, offerId] = act.split("/");
+  const object = target.objects.find((item) => item.id === objectId);
+  const player = target.agents.find((agent) => agent.role === "player");
+  if (!object || !player) return null;
+  const offer = offersFor(object).find((item) => item.id === offerId) ?? offersFor(object)[0];
+  if (!offer) return null;
+  const who = target.agents.find((agent) => agent.id === query.get("who"));
+  if (who && who !== player) {
+    setLook(player, who.look);
+    setWearing(player, who.wearing);
+  }
+  const [stageName, fraction] = (query.get("at") ?? "hold").split(":");
+  const stage = stageName === "enter" || stageName === "exit" ? stageName : "hold";
+  const amount = Number(fraction ?? 0) || 0;
+  const time = stage === "enter" ? ENTER_SECONDS[offer.clip] * amount : stage === "exit" ? EXIT_SECONDS[offer.clip] * amount : 0;
+  target.clock.timeScale = 0;
+  for (const item of target.objects) if (item.occupantId) item.occupantId = null;
+  for (const agent of target.agents) {
+    if (agent === player) continue;
+    agent.action = { type: "talk", partnerId: player.id, remaining: 1e6 };
+    agent.x = 30 + agent.name.length;
+    agent.z = 18;
+  }
+  player.x = object.useX;
+  player.z = object.useZ;
+  player.story = object.story ?? 0;
+  player.yaw = Math.atan2(object.x - object.useX, object.z - object.useZ);
+  object.occupantId = player.id;
+  player.action = { type: "use", objectId: object.id, verb: offer.verb, clip: offer.clip, remaining: 1e6, stage, stageTime: time, label: offer.label, untilRested: false };
+  return { objectId: object.id, stage, time };
+}
+
+/** Keep the staged use where it was frozen (the stage clock runs on real seconds). */
+function holdStagedUse(): void {
+  const held = staged;
+  if (!held) return;
+  const player = world.agents.find((agent) => agent.role === "player");
+  const action = player?.action;
+  if (!player || action?.type !== "use" || action.objectId !== held.objectId) return;
+  action.stage = held.stage;
+  action.stageTime = held.time;
+  action.remaining = 1e6;
+  const object = world.objects.find((item) => item.id === held.objectId);
+  if (object) {
+    player.x = object.useX;
+    player.z = object.useZ;
+  }
+}
 let paceMemory = DEFAULT_TIMESCALE;
 
 /** A held use in the Ash bathroom, for a play frame. Ordinary play never calls this. */
@@ -414,6 +473,42 @@ async function bootGame(): Promise<void> {
     view.camera.camera.updateProjectionMatrix();
     view.lookAt = new THREE.Vector3(3.0, 0.28, 6.2);
   }
+  const frameStaged = (params: URLSearchParams): void => {
+    const held = staged;
+    if (!held) return;
+    // Framed across the use: `cam=<side|front|back|other>[,distance[,pitch[,height]]]`, where front
+    // looks back at the person from the piece's side and side looks across the line of approach.
+    const object = world.objects.find((item) => item.id === held.objectId);
+    if (object) {
+      const [aim, far, tilt, high] = (params.get("cam") ?? "side").split(",");
+      const length = Math.hypot(object.x - object.useX, object.z - object.useZ) || 1;
+      const dx = (object.x - object.useX) / length;
+      const dz = (object.z - object.useZ) / length;
+      const turn = aim === "front" ? 0 : aim === "back" ? Math.PI : aim === "other" ? -Math.PI / 2 : Number.isFinite(Number(aim)) ? Number(aim) : Math.PI / 2;
+      const ox = dx * Math.cos(turn) + dz * Math.sin(turn);
+      const oz = -dx * Math.sin(turn) + dz * Math.cos(turn);
+      const distance = Number(far) || 2.6;
+      view.camera.yaw = Math.atan2(ox, oz);
+      view.camera.pitch = Number(tilt) || 0.32;
+      view.camera.distance = distance;
+      view.camera.targetDistance = distance;
+      const floor = (object.story ?? 0) > 0 ? 2.9 * (object.story ?? 0) : 0;
+      view.lookAt = new THREE.Vector3((object.x + object.useX) / 2, floor + (Number(high) || 0.75), (object.z + object.useZ) / 2);
+    }
+    hud.root.style.display = "none";
+  };
+  frameStaged(params);
+  // (A pose frame can be staged again without a reload: `__poseFrame("act=...&at=...&cam=...")`.)
+  if (staged) {
+    // (And the scene, for measuring a piece against the body in a pose frame.)
+    Object.assign(window, { __poseScene: { THREE, view, world: () => world } });
+    (window as unknown as { __poseFrame: (query: string) => void }).__poseFrame = (query: string) => {
+      const next = new URLSearchParams(query);
+      for (const agent of world.agents) if (agent.role === "player") agent.action = null;
+      staged = stageUseFrame(world, next);
+      frameStaged(next);
+    };
+  }
   const rest = new URLSearchParams(location.search).get("rest");
   if (rest === "sleep" || rest === "nap") {
     const player = world.agents.find((agent) => agent.role === "player");
@@ -609,7 +704,9 @@ async function bootGame(): Promise<void> {
     const wish = wishFromCamera(view.camera.yaw, keys);
     world.control.wishX = wish.x;
     world.control.wishZ = wish.z;
+    holdStagedUse();
     simulate(world, dt);
+    holdStagedUse();
     updateView(view, world, dt);
     hud.update(world);
     if (build.active()) {
