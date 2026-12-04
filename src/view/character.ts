@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Appearance } from "../sim/appearance";
 import { DEFAULT_RENDER, RENDER_KEYS, type RenderKey, type RenderLook } from "../sim/look/render";
 import type { Action, Agent, SimObject, World } from "../sim/types";
-import { ENTER_SECONDS, EXIT_SECONDS, TABLE_SEAT_REACH, fixtureOf, seatBeside } from "../sim/object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, TABLE_SEAT_REACH, fixtureOf, seatBeside, seatFacing } from "../sim/object-actions";
 import { clipAmount, resolveClip, sampleClip } from "./action-clip";
 import { foundationAt, plateTopAt, stairVisual, terrainHeight } from "../building/occupy.ts";
 import { FINISHED_FLOOR, finishedFloorY } from "../building/stories.ts";
@@ -1599,9 +1599,16 @@ function placeAtSeat(
   const len = Math.hypot(dx, dz) || 1;
   const fx = dx / len;
   const fz = dz / len;
-  const holdBack = seat ? stopShort("sit", fixtureOf(seat)) : 0.42;
+  // With no seat, the watcher stays standing where the walk ended, a step back from the screen.
+  const holdBack = seat ? stopShort("sit", fixtureOf(seat)) : len;
   const full = Math.max(0, len - holdBack);
-  const yaw = Math.atan2(screen.x - anchor.x, screen.z - anchor.z);
+  // Sat down, the body keeps the seat's own facing (the sim only picks a seat that faces the
+  // screen, and a meal's chair faces its table), and the seat is measured along it.
+  let yaw = Math.atan2(screen.x - anchor.x, screen.z - anchor.z);
+  if (seat && clip === "watch") {
+    const facing = seatFacing(seat);
+    yaw = Math.atan2(facing.x, facing.z);
+  }
   const story = screen.story ?? agent.story ?? 0;
   const hold = { x: anchor.useX + fx * full, z: anchor.useZ + fz * full };
   const plan = seat ? planOf(action, clip === "eat" ? "eat" : "sit", seat, figure, probe, surfaceY(hold.x, hold.z, story), yaw, hold, true) : null;

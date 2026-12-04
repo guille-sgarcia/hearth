@@ -68,6 +68,20 @@ describe("Ash House with the household at home", () => {
     expect(walks).toBeGreaterThan(150);
   }, 900000);
 
+  it("starts a use queued while stepping aside once the step ends", () => {
+    const { world, me } = homeWith("jonah", 0);
+    // A short step to one side (as when someone comes over), with nothing after it.
+    me.action = { type: "go", waypoints: [{ x: 10.53, z: 9.06, story: 0 }], next: { type: "idle" }, stuck: 0 };
+    expect(queueUse(world, me, "ash-fridge", "snack").ok).toBe(true);
+    let started = false;
+    for (let t = 0; t < 30 && !started; t += 0.05) {
+      simulate(world, 0.05);
+      const now = action(me);
+      started = (now?.type === "go" && now.next.type === "use" && now.next.objectId === "ash-fridge") || (now?.type === "use" && now.objectId === "ash-fridge");
+    }
+    expect(started).toBe(true);
+  });
+
   it("starts a use queued during a chat once the chat ends", () => {
     const world = createWorld(1);
     const me = world.agents.find((agent) => agent.role === "player")!;

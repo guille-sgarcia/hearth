@@ -298,6 +298,11 @@ canvas { display: block; }
   opacity: 0.55;
 }
 
+/* Too narrow for the bonds beside the journal: they ran in over the clock. (The People menu lists them.) */
+@media (max-width: 1120px) {
+  .bonds { display: none; }
+}
+
 .journal { display: flex; gap: 2px; }
 
 .journal button {

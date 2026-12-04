@@ -440,13 +440,16 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
 
 function startFollowup(world: World, agent: Agent, next: Followup): void {
   if (next.type === "idle") {
+    // (A use queued while stepping aside starts now: left alone it waited forever.)
     agent.action = null;
+    promoteQueue(world, agent);
     return;
   }
   if (next.type === "talk") {
     const partner = world.agents.find((item) => item.id === next.partnerId);
     if (!partner || partner.id === agent.id) {
       agent.action = null;
+      promoteQueue(world, agent);
       return;
     }
     const near = Math.hypot(partner.x - agent.x, partner.z - agent.z) < 1.8;
@@ -463,6 +466,7 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
       agent.socialCooldown = 30;
       remember(world, agent, `${partner.name.split(" ")[0]} kept their distance`);
       agent.action = null;
+      promoteQueue(world, agent);
       return;
     }
     const minutes = 12;

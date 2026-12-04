@@ -937,6 +937,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   placeAshYard(chunks.get("ash-house") ?? scene, kit);
   if (kit) walls.push(...placeBathroom(scene, kit));
   await placeTelevision(scene, useMeshes);
+  placeKitchenCounter(scene, useMeshes);
+  groupDiningSet(city, useMeshes);
   const spot = world.objects.find((object) => object.id === "ash-phone");
   if (kit?.phone && spot) {
     const placed = kit.phone.clone(true);
@@ -1192,6 +1194,93 @@ async function placeTelevision(scene: THREE.Scene, useMeshes: Map<string, THREE.
     indexUseMeshes(set, useMeshes);
   } catch {
     // The house still plays if the set cannot be read.
+  }
+}
+
+/**
+ * The Ash kitchen counter and range, along the kitchen side of the partition: a run of white
+ * cupboards under a wooden worktop, a four-ring hob let into it, and a low upstand at the back.
+ * Its footprint is the sim's ash-counter block, cooked at from the kitchen floor in front.
+ */
+function placeKitchenCounter(scene: THREE.Scene, useMeshes: Map<string, THREE.Object3D>): void {
+  const prop = PROP_TEMPLATES.find((item) => item.id === "ash-counter");
+  if (!prop?.block) return;
+  const { sx, sz } = prop.block;
+  const group = new THREE.Group();
+  group.name = "ash-counter";
+  group.userData.hearth_kind = "prop";
+  group.userData.hearth_use = prop.id;
+  group.position.set(prop.x, FINISHED_FLOOR, prop.z);
+  // The front (doors and knobs) faces the use point.
+  const front = Math.sign(prop.useZ - prop.z) || -1;
+  const cupboard = new THREE.MeshStandardMaterial({ color: "#f2eee6", roughness: 0.7 });
+  const worktop = new THREE.MeshStandardMaterial({ color: "#a8784e", roughness: 0.5 });
+  const steel = new THREE.MeshStandardMaterial({ color: "#3a3a3c", roughness: 0.35, metalness: 0.4 });
+  const ring = new THREE.MeshStandardMaterial({ color: "#1c1c1e", roughness: 0.6 });
+  const knob = new THREE.MeshStandardMaterial({ color: "#c9c3b8", roughness: 0.4, metalness: 0.3 });
+  const add = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const top = 0.9;
+  const plinth = 0.08;
+  add(sx - 0.04, plinth, sz - 0.1, 0, plinth / 2, -front * 0.03, steel);
+  add(sx, top - plinth - 0.04, sz - 0.02, 0, plinth + (top - plinth - 0.04) / 2, 0, cupboard);
+  add(sx + 0.02, 0.04, sz + 0.02, 0, top - 0.02, 0, worktop);
+  add(sx + 0.02, 0.12, 0.03, 0, top + 0.06, -front * (sz / 2 - 0.005), worktop);
+  // Two cupboard doors on the left, the oven door under the hob on the right.
+  const face = front * (sz / 2 - 0.01) + front * 0.012;
+  for (const x of [-sx / 2 + 0.17, -sx / 2 + 0.5]) {
+    add(0.3, top - plinth - 0.14, 0.012, x, plinth + (top - plinth - 0.04) / 2, face, cupboard);
+    add(0.02, 0.1, 0.02, x + 0.11, top - 0.2, face + front * 0.015, knob);
+  }
+  const hobX = sx / 2 - 0.34;
+  add(0.56, 0.5, 0.012, hobX, plinth + 0.33, face, steel);
+  add(0.4, 0.03, 0.02, hobX, plinth + 0.55, face + front * 0.015, knob);
+  add(0.58, 0.012, sz - 0.14, hobX, top + 0.006, front * 0.02, steel);
+  for (const [dx, dz] of [[-0.13, -0.1], [0.13, -0.1], [-0.13, 0.12], [0.13, 0.12]] as const) {
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 18), ring);
+    burner.position.set(hobX + dx, top + 0.016, dz);
+    group.add(burner);
+  }
+  for (const dx of [-0.2, -0.07, 0.07, 0.2]) {
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.02, 10), knob);
+    dial.rotation.x = Math.PI / 2;
+    dial.position.set(hobX + dx, top - 0.09, face + front * 0.02);
+    group.add(dial);
+  }
+  scene.add(group);
+  indexUseMeshes(group, useMeshes);
+}
+
+/**
+ * The baked dining table and the chair drawn up to it are separate meshes in the city export:
+ * each is gathered under one group named for its sim piece, so a click on the chair is the
+ * chair's (Sit) and one on the table the table's (Eat), and the outline traces the whole piece.
+ */
+function groupDiningSet(city: THREE.Object3D, useMeshes: Map<string, THREE.Object3D>): void {
+  const sets: [string, RegExp][] = [
+    ["ash-table", /^ash_table_(top|leg_\d+)$/],
+    ["ash-seat", /^ash_table_chair(_back)?$/],
+  ];
+  for (const [id, pattern] of sets) {
+    const parts: THREE.Object3D[] = [];
+    city.traverse((obj) => {
+      if (pattern.test(obj.name)) parts.push(obj);
+    });
+    const parent = parts[0]?.parent;
+    if (!parent) continue;
+    const group = new THREE.Group();
+    group.name = id;
+    group.userData.hearth_use = id;
+    parent.add(group);
+    group.updateMatrixWorld(true);
+    for (const part of parts) group.attach(part);
+    indexUseMeshes(group, useMeshes);
   }
 }
 
@@ -1650,23 +1739,39 @@ const _hit = new THREE.Vector3();
 /** Porch roofs and awnings: low, flat, outside any house's cut, and right over the front path. */
 let canopies: { mesh: THREE.Object3D; box: THREE.Box3 }[] | null = null;
 
-/** Window boxes, each with the exterior wall it hangs on. */
-let dressings: { mesh: THREE.Object3D; wall: THREE.Object3D }[] | null = null;
+/** Window boxes, curtains and their rods, corner trims and downspouts, each with the exterior walls it hangs on. */
+let dressings: { mesh: THREE.Object3D; walls: THREE.Object3D[] }[] | null = null;
+
+/** The flight up to the Ash loft, found once. */
+let ashStair: THREE.Object3D | null | undefined;
+
+/** True when the stair (its treads, not just its box) lies between the camera and any of the points. */
+export function stairHides(stair: THREE.Object3D, cam: THREE.Vector3, points: readonly THREE.Vector3[]): boolean {
+  return points.some((point) => meshHides(stair, cam, point.x, point.y, point.z));
+}
 
 /** The furniture up in the Ash loft (one group), found once. */
 let loftDen: THREE.Object3D | null | undefined;
 
-function findDressings(scene: THREE.Object3D, walls: readonly THREE.Object3D[]): { mesh: THREE.Object3D; wall: THREE.Object3D }[] {
-  const found: { mesh: THREE.Object3D; wall: THREE.Object3D }[] = [];
+/**
+ * What hangs on an exterior wall and must go when the wall comes down to its stub: a window box,
+ * a curtain or its rod (inside, on the window), a corner trim (on two walls) or a downspout.
+ */
+export function isWallDressing(name: string): boolean {
+  return /^WindowBox\./.test(name) || /_curtain_[a-z]_\d+(_rod)?$/.test(name) || /_corner_\d+$/.test(name) || /_downspout$/.test(name);
+}
+
+function findDressings(scene: THREE.Object3D, walls: readonly THREE.Object3D[]): { mesh: THREE.Object3D; walls: THREE.Object3D[] }[] {
+  const found: { mesh: THREE.Object3D; walls: THREE.Object3D[] }[] = [];
   const faces = walls
     .filter((wall) => Number(wall.userData.hearth_exterior) === 1 && /_solid$/.test(wall.name))
     .map((wall) => ({ wall, box: new THREE.Box3().setFromObject(wall).expandByScalar(0.45) }));
   const center = new THREE.Vector3();
   scene.traverse((obj) => {
-    if (!/^WindowBox\./.test(obj.name)) return;
+    if (!isWallDressing(obj.name)) return;
     new THREE.Box3().setFromObject(obj).getCenter(center);
-    const face = faces.find((item) => item.box.containsPoint(center));
-    if (face) found.push({ mesh: obj, wall: face.wall });
+    const on = faces.filter((item) => item.box.containsPoint(center)).map((item) => item.wall);
+    if (on.length > 0) found.push({ mesh: obj, walls: on });
   });
   return found;
 }
@@ -2396,15 +2501,31 @@ export function updateView(view: View, world: World, dt: number): void {
   // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
   dressings ??= findDressings(view.scene, view.walls);
   for (const dressing of dressings) {
-    const structure = dressing.wall.userData.hearth_structure;
+    const structure = dressing.walls[0].userData.hearth_structure;
     // An adopted house's authored walls are put away for the rebuilt ones: its boxes stay up
-    // from outside and go with the cut from inside.
-    dressing.mesh.visible = adopted && structure === adopted ? insideId !== adopted : dressing.wall.visible && !dressing.wall.userData.hearth_stubbed;
+    // from outside and go with the cut from inside. A corner goes when either of its walls does.
+    dressing.mesh.visible = adopted && structure === adopted ? insideId !== adopted : dressing.walls.every((wall) => wall.visible && !wall.userData.hearth_stubbed);
   }
   canopies ??= findCanopies(view.scene);
   const targets = player && !view.editing ? sightTargets(world, player, playerRig ? playerRig.wrapper.position : null) : [];
   for (const canopy of canopies) {
     canopy.mesh.visible = !targets.some((target) => canopyHides(canopy.box, _cam.x, _cam.y, _cam.z, target.x, target.y, target.z));
+  }
+  // The flight up to the Ash loft stands in the bedroom: downstairs, when it is between the camera
+  // and the person (asleep in the bed, at the desk, in the tub), it is put away as a canopy is,
+  // unless they are on it or at its foot.
+  if (ashStair === undefined) ashStair = view.scene.getObjectByName("Stair.ash-stair") ?? null;
+  if (ashStair) {
+    ashStair.visible = true;
+    const downstairs = !view.editing && viewId === "ash-house" && (player?.story ?? 0) === 0;
+    if (downstairs && player && loft?.visible) {
+      const foot = (ashStair.userData.hearth_plan_box as THREE.Box3 | undefined) ?? new THREE.Box3().setFromObject(ashStair).expandByVector(new THREE.Vector3(0.35, 0, 0.35));
+      ashStair.userData.hearth_plan_box = foot;
+      const bx = playerRig ? playerRig.wrapper.position.x : player.x;
+      const bz = playerRig ? playerRig.wrapper.position.z : player.z;
+      const onIt = (x: number, z: number) => x >= foot.min.x && x <= foot.max.x && z >= foot.min.z && z <= foot.max.z;
+      if (!onIt(player.x, player.z) && !onIt(bx, bz) && stairHides(ashStair, _cam, targets)) ashStair.visible = false;
+    }
   }
   for (const door of view.doors) {
     const structure = String(door.userData.hearth_structure ?? "");

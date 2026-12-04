@@ -160,15 +160,46 @@ const SEAT_FIXTURES: readonly Fixture[] = ["seat", "bench", "lounge"];
 export const TABLE_SEAT_REACH = 1.3;
 
 /**
+ * The way a person sitting on the seat faces, as a unit plan vector. (The pieces' own yaws are
+ * not authored as facings, so the use point decides, as it does for the sit clip: the lounge, a
+ * bench and a placed chair are sat on from their front, so the sitter faces the use point; a
+ * chair drawn up to a table is got into from behind, so the sitter faces away from it.)
+ */
+export function seatFacing(seat: SimObject): { x: number; z: number } {
+  const dx = seat.x - seat.useX;
+  const dz = seat.z - seat.useZ;
+  const len = Math.hypot(dx, dz) || 1;
+  const fixture = fixtureOf(seat);
+  const fromFront = fixture === "lounge" || fixture === "bench" || (fixture === "seat" && seat.id.startsWith("raised-"));
+  return fromFront ? { x: -dx / len, z: -dz / len } : { x: dx / len, z: dz / len };
+}
+
+/** How far (radians) a seat may face away from a screen and still be watched from. */
+export const WATCH_SEAT_TURN = Math.PI / 3;
+
+/** True when someone sitting on the seat faces the screen (within WATCH_SEAT_TURN). */
+export function seatFaces(seat: SimObject, screen: SimObject): boolean {
+  const facing = seatFacing(seat);
+  const tx = screen.x - seat.x;
+  const tz = screen.z - seat.z;
+  const len = Math.hypot(tx, tz);
+  if (len < 1e-6) return false;
+  return (facing.x * tx + facing.z * tz) / len >= Math.cos(WATCH_SEAT_TURN);
+}
+
+/**
  * A free chair, bench, or lounge close enough to watch from (or, nearer, to eat at a table from);
- * one the watcher has taken counts.
+ * one the watcher has taken counts. A screen is watched only from a seat that faces it: a chair
+ * turned to the table is not sat on sideways to see the television.
  */
 export function seatBeside(world: World, screen: SimObject, exceptId: string, reach = 2.5): SimObject | null {
   let best: SimObject | null = null;
   let bestDistance = reach;
+  const watching = fixtureOf(screen) === "television";
   for (const object of world.objects) {
     if (object.id === screen.id) continue;
     if (!SEAT_FIXTURES.includes(fixtureOf(object))) continue;
+    if (watching && !seatFaces(object, screen)) continue;
     if (object.occupantId && object.occupantId !== exceptId) continue;
     // Somebody walking over to sit there has it too.
     if (object.occupantId !== exceptId && world.agents.some((agent) => agent.id !== exceptId && agent.action?.type === "go" && agent.action.next.type === "use" && agent.action.next.objectId === object.id)) continue;

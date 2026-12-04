@@ -490,6 +490,20 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     servings: 10,
   },
   {
+    id: "ash-counter",
+    kind: "counter",
+    chunkId: "ash-house",
+    // The kitchen counter and range along the partition: cooked at from the kitchen floor in front.
+    label: "Kitchen counter",
+    x: 6.83,
+    z: 7.725,
+    yaw: 0,
+    useX: 6.83,
+    useZ: 6.95,
+    block: { sx: 1.3, sz: 0.59 },
+    servings: null,
+  },
+  {
     id: "ash-washer",
     kind: "washer",
     chunkId: "ash-house",
@@ -957,13 +971,11 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
 export const GROUND_PROPS: readonly PropTemplate[] = PROP_TEMPLATES.filter((prop) => (prop.story ?? 0) === 0);
 
 /**
- * Ash House meshes that are not usable props, sized from the city-mesh
- * footprints: the kitchen counter. The dining table and the chair pulled up
- * to it are usable props now (ash-table, ash-seat) and block through their
- * own footprints.
+ * Ash House pieces that are not usable props. The kitchen counter, the dining table and the
+ * chair pulled up to it are usable props now (ash-counter, ash-table, ash-seat) and block
+ * through their own footprints.
  */
 export const ASH_SOLIDS: { x: number; z: number; sx: number; sz: number }[] = [
-  { x: 6.83, z: 7.725, sx: 1.3, sz: 0.59 },
   // The front lawn's flower beds, the curb bin and the planter pot: nobody walks through them
   // or stands in them to use the grill or the bench.
   ...ASH_FLOWER_BEDS.map((bed) => ({ x: bed.x, z: bed.z, ...FLOWER_BED_SIZE })),

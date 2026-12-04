@@ -7,7 +7,7 @@ import { applyUseNeeds, NAP_ENERGY } from "../src/sim/needs";
 import { foldSeat } from "../src/view/seat-contact";
 import { figureFor, inGroup, posedVertices, wrapped } from "./posed-figure";
 import { outlineTargets } from "../src/view/pick-object";
-import { EXIT_SECONDS, approachOf, offersFor } from "../src/sim/object-actions";
+import { EXIT_SECONDS, approachOf, offersFor, seatBeside, seatFaces, seatFacing } from "../src/sim/object-actions";
 import { createWorld } from "../src/sim/world";
 import { simulate } from "../src/sim/simulate";
 import { pointBlocked, PROP_TEMPLATES, WALLS } from "../src/sim/layout";
@@ -64,8 +64,11 @@ describe("object actions", () => {
     expect(offersFor(find("ash-shower")).map((offer) => offer.label)).toEqual(["Wash up"]);
     expect(offersFor(find("ash-tub")).map((offer) => offer.label)).toEqual(["Wash up"]);
     expect(offersFor(find("ash-television")).map((offer) => offer.label)).toEqual(["Watch"]);
-    const seat = find("ash-seat");
-    expect(approachOf(world, find("ash-television"), "mira")).toEqual({ x: seat.useX, z: seat.useZ });
+    // The dining chair faces the table, not the screen, so the television is watched standing.
+    const tv = find("ash-television");
+    expect(approachOf(world, tv, "mira")).toEqual({ x: tv.useX, z: tv.useZ });
+    expect(offersFor(find("ash-counter")).map((offer) => offer.label)).toEqual(["Prepare a meal"]);
+    expect(offersFor(find("ash-counter"))[0]?.clip).toBe("cook");
     expect(offersFor(find("ash-phone")).map((offer) => offer.label)).toEqual(["Chat"]);
     expect(offersFor(find("ash-bookcase")).map((offer) => offer.label)).toEqual(["Read"]);
     expect(offersFor(find("ash-stereo")).map((offer) => offer.label)).toEqual(["Listen"]);
@@ -459,5 +462,42 @@ describe("object actions", () => {
     applyUseNeeds(sleeper, "sleep", "sleep", 10);
     expect(napper.needs.energy).toBeCloseTo(20 + NAP_ENERGY * 10, 5);
     expect(sleeper.needs.energy).toBeGreaterThan(napper.needs.energy);
+  });
+});
+
+describe("watching the television", () => {
+  it("sits only on a seat that faces the screen, and keeps that seat's facing", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    const find = (id: string) => world.objects.find((item) => item.id === id)!;
+    const tv = find("ash-television");
+    const chair = find("ash-seat");
+    // The dining chair is drawn up to the table: someone on it faces the table (north is -z here).
+    expect(seatFacing(chair).z).toBeLessThan(-0.99);
+    expect(seatFaces(chair, tv)).toBe(false);
+    expect(seatBeside(world, tv, mira.id)).toBeNull();
+    // A meal at the table still sits on it.
+    expect(seatBeside(world, find("ash-table"), mira.id, 1.3)?.id).toBe("ash-seat");
+
+    // Watching with no facing seat: standing at the screen's use point, facing the screen.
+    mira.x = tv.useX;
+    mira.z = tv.useZ;
+    const action = { type: "use" as const, objectId: tv.id, verb: "sit" as const, clip: "watch" as const, label: "Watch", remaining: 10, stage: "hold" as const, stageTime: 0 };
+    const stand = placeClip(action, tv, mira, null, world);
+    expect(stand.seatId).toBeNull();
+    expect(Math.hypot(stand.x - tv.useX, stand.z - tv.useZ)).toBeLessThan(0.01);
+    expect(Math.cos(stand.yaw - Math.atan2(tv.x - tv.useX, tv.z - tv.useZ))).toBeGreaterThan(0.99);
+
+    // Turn the lounge to face the screen, a couple of metres back from it: now it is sat on, and
+    // the body keeps the lounge's own facing rather than turning sideways on it.
+    const lounge = find("ash-sofa");
+    Object.assign(lounge, { x: 11.9, z: 10.2, useX: 11.9, useZ: 10.95 });
+    expect(seatFaces(lounge, tv)).toBe(true);
+    expect(seatBeside(world, tv, mira.id)?.id).toBe("ash-sofa");
+    const sat = placeClip(action, tv, mira, null, world);
+    expect(sat.seatId).toBe("ash-sofa");
+    const facing = seatFacing(lounge);
+    expect(Math.cos(sat.yaw - Math.atan2(facing.x, facing.z))).toBeGreaterThan(0.99);
   });
 });
