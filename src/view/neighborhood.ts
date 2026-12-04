@@ -12,17 +12,18 @@ import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { mountAshUpper } from "./ash-upper.ts";
 import { terrainHeight } from "../building/occupy.ts";
+import { finishedFloorY, groundWallTop } from "../building/stories.ts";
 import type { World } from "../sim/types";
-import { ASH_BENCH_SHRUB_SHIFT, ASH_FRONT_HEDGES, BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
+import { ASH_BENCH_SHRUB_SHIFT, ASH_FLOWER_BEDS, ASH_FRONT_HEDGES, BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
 import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { seatApplianceContact } from "./appliance-contact";
-import { bindCharacter, unbindCharacter, updateCharacter, type Rig } from "./character";
+import { bindCharacter, surfaceY, unbindCharacter, updateCharacter, type Rig } from "./character";
 import { clipAmount } from "./action-clip";
 import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { seatFrontSteps } from "./front-steps";
 import { createCamera, updateCamera, type CameraRig } from "./camera";
-import { createActiveCrystal, spinActiveCrystal } from "./crystal";
+import { createHearthMark, stirHearthMark } from "./hearth-mark";
 import { mountHouseNumbers } from "./house-number";
 import { tuneMaterials } from "./graphics";
 import { dressYard } from "./yard-contact.ts";
@@ -888,7 +889,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   fill.position.set(-12, 8, 6);
   scene.add(fill);
 
-  const mark = createActiveCrystal();
+  const mark = createHearthMark();
   mark.visible = false;
   scene.add(mark);
 
@@ -920,6 +921,9 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.add(terrain);
   const kit = await loadKit();
   seatAshChimney(city, kit?.chimney, roofs);
+  // The export's bare foliage ball in the Ash bedroom hall (its pot sat under the raised floor):
+  // it read as a stray green ball in the way, and nobody walked round it.
+  city.getObjectByName("ash_plant")?.removeFromParent();
   tuckAshPlanters(city);
   trimCornerShrub(city);
   clearBenchFront(city);
@@ -1308,18 +1312,8 @@ async function hangBalcony(city: THREE.Object3D): Promise<void> {
   ash.attach(balcony);
 }
 
-/**
- * Planters along Ash House's south face, on the grass between the wall and the sidewalk.
- * The strip also holds the yard bench (x 5.35), the planter pot (x 6.55) and the grill
- * (x 13.35), so the beds take the two spots of the old soil boxes beside the path and
- * the open lawn east of the grill. Each bed is 1.7 m by 0.48 m, so at z 2.6 it clears the
- * fence (z 2.33) and the foundation pad face (z 2.85).
- */
-export const ASH_FLOWER_BEDS = [
-  { x: 7.8, z: 2.6 },
-  { x: 12.15, z: 2.6 },
-  { x: 14.75, z: 2.6 },
-] as const;
+/** Planters along Ash House's south face (laid out, and made solid, by the sim's layout). */
+export { ASH_FLOWER_BEDS };
 
 /**
  * The soil boxes (older exports) or clay pots the city export plants beside the path.
@@ -1565,8 +1559,8 @@ function plantTrimmedHedges(city: THREE.Object3D, hedge: THREE.Object3D): void {
     layHedge(city, hedge, _hedgeCenter.x, _hedgeCenter.z, alongX ? 0 : Math.PI / 2, length, String(obj.userData.hearth_structure ?? ""));
   }
   // A short run on the Ash lawn, in front of the south rooms, on the old fence line.
-  // It starts east of the curb bin (x 12.82) and stays south of the grill and the
-  // flower beds (z 2.36), so it ends at 15.4 and is 2.4 m long.
+  // It starts east of the grill (which is cooked at from the lawn) and stays south of the
+  // flower beds (z 2.36), so it ends at 15.4.
   for (const run of ASH_FRONT_HEDGES) layHedge(city, hedge, (run.x0 + run.x1) / 2, run.z, 0, run.x1 - run.x0, "ash-house");
 }
 
@@ -1667,6 +1661,112 @@ function wallSpanOf(wall: THREE.Object3D): WallSpan {
 export function wallCap(wall: THREE.Object3D): "gable" | "cap" | null {
   return wallSpanOf(wall).cap;
 }
+
+/** The finished floor of a house's ground story. */
+const FLOOR_TOP = 0.34;
+
+/** How high above its floor a cut wall stands: a low stub that still draws the room's outline. */
+export const STUB_RISE = 0.36;
+
+type Rest = { sy: number; py: number; base: number; top: number; parentY: number };
+
+/**
+ * Lower a wall to a stub (or stand it back up): the mesh is squashed toward its own foot, so its
+ * bottom stays where it was and its top comes down to a little above the floor it stands on.
+ */
+export function setStub(obj: THREE.Object3D, on: boolean, floorY?: number): void {
+  let rest = obj.userData.hearth_rest as Rest | undefined;
+  if (!on) {
+    if (rest && obj.userData.hearth_stubbed) {
+      obj.scale.y = rest.sy;
+      obj.position.y = rest.py;
+      obj.userData.hearth_stubbed = false;
+    }
+    return;
+  }
+  if (obj.userData.hearth_stubbed) return;
+  if (!rest) {
+    obj.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) return;
+    if (obj.parent) obj.parent.getWorldPosition(_stubParent);
+    rest = { sy: obj.scale.y, py: obj.position.y, base: box.min.y, top: box.max.y, parentY: obj.parent ? _stubParent.y : 0 };
+    obj.userData.hearth_rest = rest;
+  }
+  const floor = Math.max(rest.base, floorY ?? rest.base);
+  const k = Math.min(1, Math.max(0.02, (floor + STUB_RISE - rest.base) / Math.max(0.01, rest.top - rest.base)));
+  obj.scale.y = rest.sy * k;
+  obj.position.y = (rest.base - rest.parentY) * (1 - k) + k * rest.py;
+  obj.userData.hearth_stubbed = true;
+}
+const _stubParent = new THREE.Vector3();
+
+/** The interior door jambs of a house, which stand and fall with the partitions they frame. */
+const jambsOf = new Map<string, THREE.Object3D[]>();
+function houseJambs(scene: THREE.Object3D, structure: string): THREE.Object3D[] {
+  const known = jambsOf.get(structure);
+  if (known) return known;
+  const found: THREE.Object3D[] = [];
+  const chunk = scene.getObjectByName(`chunk_${structure}`);
+  chunk?.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && /_jamb_/.test(obj.name) && obj.userData.hearth_kind === "trim") found.push(obj);
+  });
+  jambsOf.set(structure, found);
+  return found;
+}
+
+/**
+ * True for a wall on the far side of a house from the camera: on the house's outline, with its
+ * outer face turned away from the camera (as an authored exterior wall that is left standing).
+ */
+function standsAtBack(wall: THREE.Object3D, house: { minX: number; maxX: number; minZ: number; maxZ: number }, cam: THREE.Vector3): boolean {
+  const span = wallSpanOf(wall);
+  const edge = 0.6;
+  let ox = 0;
+  let oz = 0;
+  if (span.nx === 1) {
+    if (Math.abs(span.cx - house.minX) < edge) ox = -1;
+    else if (Math.abs(span.cx - house.maxX) < edge) ox = 1;
+  } else {
+    if (Math.abs(span.cz - house.minZ) < edge) oz = -1;
+    else if (Math.abs(span.cz - house.maxZ) < edge) oz = 1;
+  }
+  if (ox === 0 && oz === 0) return false;
+  return ox * (cam.x - span.cx) + oz * (cam.z - span.cz) < 0.25;
+}
+
+/** Heights above the feet sighted at (knees, chest, crown) when deciding what hides a person. */
+const SIGHT_HEIGHTS = [0.5, 1.2, 1.75];
+
+/** The house whose yard the point is in (within a few metres of its walls), if any. */
+export function houseBeside(x: number, z: number): string | null {
+  for (const structure of STRUCTURES) {
+    if (structure.kind !== "house") continue;
+    if (x > structure.minX - YARD_REACH && x < structure.maxX + YARD_REACH && z > structure.minZ - YARD_REACH && z < structure.maxZ + YARD_REACH) return structure.id;
+  }
+  return null;
+}
+const YARD_REACH = 4;
+
+/** True when the camera stands over the house's footprint (within a little of its walls). */
+function cameraOver(id: string, cam: THREE.Vector3): boolean {
+  const structure = STRUCTURES.find((entry) => entry.id === id);
+  if (!structure) return false;
+  const pad = 0.4;
+  return cam.x > structure.minX - pad && cam.x < structure.maxX + pad && cam.z > structure.minZ - pad && cam.z < structure.maxZ + pad;
+}
+
+const _meshRay = new THREE.Raycaster();
+/** True when the mesh itself (not just its box) lies on the line from the camera to the point. */
+function meshHides(mesh: THREE.Object3D, cam: THREE.Vector3, x: number, y: number, z: number): boolean {
+  _meshDir.set(x - cam.x, y - cam.y, z - cam.z);
+  const reach = _meshDir.length();
+  if (reach < 1e-6) return false;
+  _meshRay.set(cam, _meshDir.multiplyScalar(1 / reach));
+  _meshRay.far = reach - 0.05;
+  return _meshRay.intersectObject(mesh, true).length > 0;
+}
+const _meshDir = new THREE.Vector3();
 
 /** How far past a partition's end the sightline may cross and still have it cut. */
 const CUT_MARGIN = 1.6;
@@ -1861,13 +1961,10 @@ export function updateView(view: View, world: World, dt: number): void {
   const player = world.agents.find((agent) => agent.role === "player");
   const playerRig = player ? view.characters.get(player.id) : undefined;
   view.mark.visible = Boolean(playerRig);
-  if (playerRig) {
-    const head = playerRig.nodes.get("head");
-    if (head) head.getWorldPosition(_pos);
-    else _pos.set(playerRig.wrapper.position.x, playerRig.wrapper.position.y + 1.7, playerRig.wrapper.position.z);
-    const bob = Math.sin(view.markSpin * 2.1) * 0.045;
-    view.mark.position.set(_pos.x, _pos.y + 0.42 + bob, _pos.z);
-    view.markSpin = spinActiveCrystal(view.mark, dt, view.markSpin);
+  if (playerRig && player) {
+    // On the floor round the person's feet (where they stand, or beside the piece they use).
+    view.mark.position.set(player.x, surfaceY(player.x, player.z, player.story ?? 0) + 0.015, player.z);
+    view.markSpin = stirHearthMark(view.mark, dt, view.markSpin);
   }
   paintStreetTools(view, world);
   if (view.graphics?.settings.highQuality) tuneMaterials(view, true);
@@ -1881,6 +1978,11 @@ export function updateView(view: View, world: World, dt: number): void {
   const shop = player && !house && !pavilion ? insideWorkplace(player.x, player.z) : null;
   const insideId = house?.id ?? pavilion?.id ?? shop?.id ?? null;
   view.camera.camera.getWorldPosition(_cam);
+  // Out in a yard beside a house, the camera may stand over that house (looking out at the
+  // person past it): then the house is cut away as it is for someone inside, so the camera looks
+  // down through its rooms rather than at a loft floor or a ceiling from above.
+  const beside = !insideId && player && !view.editing ? houseBeside(player.x, player.z) : null;
+  const viewId = insideId ?? (beside && cameraOver(beside, _cam) ? beside : null);
 
   const adopted = world.building.adoptedStructureId;
   const loft = view.scene.getObjectByName("ash-upper");
@@ -1918,6 +2020,8 @@ export function updateView(view: View, world: World, dt: number): void {
     shell.traverse((child) => {
       const kind = child.userData.hearth_build as string | undefined;
       if (!kind) return;
+      // Build mode shows walls whole (its own cut modes hide or show them).
+      if (kind === "wall") setStub(child, false);
       const story = child.userData.hearth_story as number | undefined;
       if (typeof story === "number" && story !== view.editStory && kind !== "roof") {
         child.visible = false;
@@ -1949,26 +2053,40 @@ export function updateView(view: View, world: World, dt: number): void {
     });
   } else if (shell) {
     // A rebuilt house the player is in is cut away as an authored one is: its roofs, and the
-    // stories above the one they stand on, are off.
+    // stories above the one they stand on, are off, and on their own story every wall but the
+    // ones on the far side of the house comes down to a stub (a door or window in it goes too).
     const within = Boolean(adopted && insideId === adopted);
     const standing = player?.story ?? 0;
+    const bounds = adopted ? STRUCTURES.find((structure) => structure.id === adopted) : undefined;
+    const lowered = new Set<string>();
     shell.traverse((child) => {
       const kind = child.userData.hearth_build as string | undefined;
       if (!kind) return;
       const story = child.userData.hearth_story as number | undefined;
       const authoredFloor = adopted && kind === "floor" && story === 0 && coveredFloors.length === 0;
+      if (kind === "wall") setStub(child, false);
       if (authoredFloor || (within && (kind === "roof" || (typeof story === "number" && story > standing)))) {
         child.visible = false;
         return;
       }
       if (kind === "wall" || kind === "roof" || typeof story === "number") child.visible = true;
+      if (kind === "wall" && within && (story ?? 0) === standing && !(bounds && standsAtBack(child, bounds, _cam))) {
+        setStub(child, true, standing === 0 ? FLOOR_TOP : undefined);
+        lowered.add(String(child.userData.hearth_wall_id ?? ""));
+      }
     });
+    if (lowered.size > 0) {
+      shell.traverse((child) => {
+        if (child.userData.hearth_build === "opening" && lowered.has(String(child.userData.hearth_wall_id ?? ""))) child.visible = false;
+      });
+    }
   }
 
   for (const wall of view.walls) {
     if (adopted && wall.userData.hearth_structure === adopted) continue;
     wall.visible = true;
-    if (!insideId || wall.userData.hearth_structure !== insideId || Number(wall.userData.hearth_exterior) !== 1) continue;
+    setStub(wall, false);
+    if (!viewId || wall.userData.hearth_structure !== viewId || Number(wall.userData.hearth_exterior) !== 1) continue;
     const facing = FACING[String(wall.userData.hearth_facing)] ?? FACING.n;
     // The street wall of a workplace is the one between the station and the lane.
     if (shop && String(wall.userData.hearth_facing) === "s") {
@@ -1985,22 +2103,33 @@ export function updateView(view: View, world: World, dt: number): void {
       _pos.copy(wall.userData.hearth_center as THREE.Vector3);
     }
     const dot = facing.x * (_cam.x - _pos.x) + facing.z * (_cam.z - _pos.z);
-    wall.visible = dot < 0.25;
+    // A wall the camera looks in through comes down to a stub: the rooms show, the house keeps
+    // its outline. The walls on the far side stand.
+    if (dot >= 0.25) {
+      if (wallCap(wall)) wall.visible = false;
+      else setStub(wall, true, wall.userData.hearth_upper === 1 ? undefined : FLOOR_TOP);
+    }
   }
   // The cutaway: inside a house, a partition between the camera and the person is down too,
   // and the ground story's gable ends and wall caps (which would stand in the loft or over the
   // rooms) are hidden with its roof.
-  if (insideId && player) {
+  // Every partition of the floor they are on comes down to a stub, so neither the person nor a
+  // piece in the next room is ever behind one; the jambs of its doorways come down with it.
+  const cutHouse = viewId && player && !(adopted && viewId === adopted) ? viewId : null;
+  for (const [structure, jambs] of jambsOf) {
+    if (structure !== cutHouse) for (const jamb of jambs) setStub(jamb, false);
+  }
+  if (cutHouse && player) {
     for (const wall of view.walls) {
-      if (wall.userData.hearth_structure !== insideId) continue;
-      if (adopted && insideId === adopted) continue;
+      if (wall.userData.hearth_structure !== cutHouse) continue;
       if (wall.userData.hearth_upper === 1) continue;
       if (Number(wall.userData.hearth_exterior) === 1) {
         if (wallCap(wall)) wall.visible = false;
         continue;
       }
-      if (cutsSightline(wall, _cam.x, _cam.z, player.x, player.z)) wall.visible = false;
+      setStub(wall, true, FLOOR_TOP);
     }
+    for (const jamb of houseJambs(view.scene, cutHouse)) setStub(jamb, true, FLOOR_TOP);
   }
   if (loft?.visible) {
     // The ground story's gables and caps never show beside the loft: the loft walls stand there.
@@ -2018,20 +2147,20 @@ export function updateView(view: View, world: World, dt: number): void {
       roof.visible = false;
       continue;
     }
-    roof.visible = !(insideId && structure === insideId);
+    roof.visible = !(viewId && structure === viewId);
   }
   // Downstairs in Ash House the loft above is cut away (its floor, walls and roof), as the roof
   // is for any house the player is in: otherwise the camera looks at the loft's underside
   // (in build mode, while the ground story is being edited.)
   if (loft?.visible) {
-    const below = view.editing ? view.editStory === 0 : insideId === "ash-house" && (player?.story ?? 0) === 0;
+    const below = view.editing ? view.editStory === 0 : viewId === "ash-house" && (player?.story ?? 0) === 0;
     for (const child of loft.children) {
       if (child.name !== "ash-loft-slab" && child.userData.hearth_upper !== 1) continue;
       // Up there, the walls and the roof keep the cut the loops above gave them (the roof is
       // off and the walls toward the camera are down while the person is in the loft), and in
       // build mode on the upper story the roof is off unless the walls are all up.
       if (below) child.visible = false;
-      else if (child.name === "ash-loft-slab") child.visible = true;
+      else if (child.name === "ash-loft-slab" || child.userData.hearth_kind === "trim") child.visible = true;
       else if (view.editing && child.userData.hearth_kind === "roof") child.visible = view.wallCut === "up";
       else if (view.editing && child.userData.hearth_kind === "wall") {
         if (view.wallCut === "down") child.visible = false;
@@ -2040,6 +2169,35 @@ export function updateView(view: View, world: World, dt: number): void {
           const span = wallSpanOf(child);
           child.visible = facing.x * (_cam.x - span.cx) + facing.z * (_cam.z - span.cz) < 0.25;
         }
+      }
+    }
+  }
+  // Out in a yard beside a house: any wall, loft wall or roof of it that stands between the
+  // camera and the person is put away (as a porch canopy is), so the camera never has to pull in
+  // to a close-up or look at plaster.
+  if (beside && player) {
+    const feet = playerRig ? playerRig.wrapper.position.y : 0;
+    for (const wall of view.walls) {
+      if (wall.userData.hearth_structure !== beside || !wall.visible || wall.userData.hearth_stubbed) continue;
+      if (adopted && beside === adopted) continue;
+      const box = (wall.userData.hearth_box as THREE.Box3 | undefined) ?? new THREE.Box3().setFromObject(wall).expandByScalar(0.05);
+      wall.userData.hearth_box = box;
+      if (!SIGHT_HEIGHTS.some((h) => canopyHides(box, _cam.x, _cam.y, _cam.z, player.x, feet + h, player.z))) continue;
+      // Seen from over the house, the wall the person stands behind comes down to its stub, as
+      // the near walls have; from out in the yard it is simply put away.
+      if (viewId === beside && !wallCap(wall)) setStub(wall, true, wall.userData.hearth_upper === 1 ? undefined : FLOOR_TOP);
+      else wall.visible = false;
+    }
+    for (const roof of view.roofs) {
+      if (String(roof.userData.hearth_structure ?? "") !== beside || !roof.visible) continue;
+      if (SIGHT_HEIGHTS.some((h) => meshHides(roof, _cam, player.x, feet + h, player.z))) roof.visible = false;
+    }
+    // The loft over Ash House (its floor slab, walls and roof) likewise, when the camera looks
+    // down on a yard past it.
+    if (beside === "ash-house" && loft?.visible) {
+      for (const child of loft.children) {
+        if (!child.visible) continue;
+        if (SIGHT_HEIGHTS.some((h) => meshHides(child, _cam, player.x, feet + h, player.z))) child.visible = false;
       }
     }
   }
@@ -2135,11 +2293,14 @@ export function updateView(view: View, world: World, dt: number): void {
       const lz = sz / count;
       focus = new THREE.Vector3(
         anchor.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
-        (world.building.foundation?.height ?? 0) + 1.2,
+        // On an upper story the camera looks at that floor, not at the slab under it from below.
+        (world.building.foundation?.height ?? 0) + (view.editStory > 0 ? finishedFloorY(view.editStory, groundWallTop(world.building)) : 0) + 1.2,
         anchor.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
       );
     }
-    const blocked = view.editing ? [] : insideId ? view.solids.filter((obj) => obj.userData.hearth_structure !== insideId) : view.solids;
+    // The house the person is in or beside never pulls the camera in: its walls are cut instead.
+    const own = insideId ?? beside;
+    const blocked = view.editing ? [] : own ? view.solids.filter((obj) => obj.userData.hearth_structure !== own) : view.solids;
     updateCamera(view.camera, focus, dt, blocked);
   }
 }

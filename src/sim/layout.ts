@@ -330,8 +330,23 @@ export const ASH_BENCH_SHRUB_SHIFT = 0.6;
 
 export const ASH_FRONT_HEDGES: readonly { x0: number; x1: number; z: number }[] = [
   { x0: 6.75, x1: 8.6, z: 2.12 },
-  { x0: 13.0, x1: 15.4, z: 2.12 },
+  // East of the walk the run starts past the grill, so the grill is cooked at from the lawn.
+  { x0: 14.05, x1: 15.4, z: 2.12 },
 ];
+
+/**
+ * Planters along Ash House's south face, on the grass between the wall and the sidewalk.
+ * The strip also holds the yard bench (x 5.35), the planter pot (x 6.55) and the grill
+ * (x 13.35), so the beds take the two spots of the old soil boxes beside the path and
+ * the open lawn east of the grill. Each bed is 1.7 m by 0.48 m, so at z 2.6 it clears the
+ * fence (z 2.33) and the foundation pad face (z 2.85).
+ */
+export const ASH_FLOWER_BEDS = [
+  { x: 7.8, z: 2.6 },
+  { x: 12.15, z: 2.6 },
+  { x: 14.75, z: 2.6 },
+] as const;
+export const FLOWER_BED_SIZE = { sx: 1.7, sz: 0.48 };
 
 function houseWalls(s: Structure, doorX: number, inner: Wall[] = [], doorSide: "s" | "n" = "s"): Wall[] {
   const door: [number, number] = [doorX - 1.05, doorX + 1.05];
@@ -584,9 +599,9 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     x: 13.35,
     z: 2.6,
     yaw: 0,
-    // West of the lid, out from the siding by a body's width (the grass strip is narrow here).
-    useX: 12.5,
-    useZ: 2.45,
+    // On the lawn in front of the lid, between the curb bin and the hedge's end, facing the house.
+    useX: 13.25,
+    useZ: 1.88,
     block: { sx: 0.66, sz: 0.4 },
     servings: null,
   },
@@ -937,6 +952,11 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
  */
 export const ASH_SOLIDS: { x: number; z: number; sx: number; sz: number }[] = [
   { x: 6.83, z: 7.725, sx: 1.3, sz: 0.59 },
+  // The front lawn's flower beds, the curb bin and the planter pot: nobody walks through them
+  // or stands in them to use the grill or the bench.
+  ...ASH_FLOWER_BEDS.map((bed) => ({ x: bed.x, z: bed.z, ...FLOWER_BED_SIZE })),
+  { x: 12.55, z: 1.78, sx: 0.52, sz: 0.46 },
+  { x: 6.55, z: 2.6, sx: 0.5, sz: 0.5 },
 ];
 
 type Footprint = { x: number; z: number; sx: number; sz: number };

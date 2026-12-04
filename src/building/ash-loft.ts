@@ -116,3 +116,34 @@ export function addAshLoft(model: HouseholdModel): HouseholdModel {
   }
   return covered;
 }
+
+/** How far out from the stair hole's edge its railing stands. */
+const RAIL_OUT = 0.06;
+
+/**
+ * The railing round the stair hole in the loft floor: along every edge of the opening that a
+ * loft floor (not the shell wall) borders, except the top end, where the flight comes up.
+ * The east edge is hard by the east wall, so the hole is closed on that side already.
+ */
+export function ashStairRails(): { a: Vec2; b: Vec2 }[] {
+  const { position, rotation, run, width } = ASH_STAIR;
+  const hx = run / 2 + 0.02 + RAIL_OUT;
+  const hz = width / 2 + 0.02 + RAIL_OUT;
+  const c = Math.cos(rotation);
+  const s = Math.sin(rotation);
+  const at = (x: number, z: number): Vec2 => ({ x: position.x + x * c + z * s, z: position.z - x * s + z * c });
+  const rails: { a: Vec2; b: Vec2 }[] = [];
+  // The low end (the flight's foot is below it) and both long sides; the top end stays open.
+  const edges: [Vec2, Vec2][] = [
+    [at(-hx, -hz), at(-hx, hz)],
+    [at(-hx, -hz), at(hx, -hz)],
+    [at(-hx, hz), at(hx, hz)],
+  ];
+  const inner = ASH_SHELL.maxX - THICK / 2;
+  for (const [a, b] of edges) {
+    // A side that runs along the inside face of the shell wall needs no rail.
+    if (Math.min(a.x, b.x) > inner - 0.45 && Math.abs(a.x - b.x) < 0.01) continue;
+    rails.push({ a, b });
+  }
+  return rails;
+}

@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import type { SimObject } from "../sim/types";
+import { walkField } from "../building/occupy.ts";
+import { offersFor, spotMates } from "../sim/object-actions";
+import type { SimObject, World } from "../sim/types";
 
 const HEIGHT: Record<SimObject["kind"], number> = {
   bed: 0.55,
@@ -111,4 +113,42 @@ function footprintDistance(ray: THREE.Ray, object: SimObject): number | null {
   _box.max.set(hx, hy, hz);
   if (!_ray.intersectBox(_box, _hit)) return null;
   return _ray.origin.distanceTo(_hit);
+}
+
+/**
+ * The piece whose menu a click opens. Pieces used from one spot (a desk and the chair drawn up
+ * to it) are one place: whichever is clicked, the menu with every use of the spot opens, which is
+ * the mate with the most uses (the desk's Sit, Work and Use computer, not the chair's Sit alone).
+ */
+export function menuPiece(world: World, object: SimObject): SimObject {
+  let best = object;
+  for (const mate of spotMates(world, object)) {
+    if (offersFor(mate).length > offersFor(best).length) best = mate;
+  }
+  return best;
+}
+
+/** A stair under the pointer, as the id its travel menu goes by ("stair:<id>"). */
+export const STAIR_TARGET = "stair:";
+
+/**
+ * The stair the ray meets first, if it meets one before `nearest` (the distance to a piece it
+ * already hit): its treads' box, turned with the flight, from the lower floor up to the upper.
+ */
+export function pickStair(ray: THREE.Ray, nearest = Infinity): string | null {
+  let best: string | null = null;
+  let bestDistance = nearest;
+  for (const stair of walkField().stairs) {
+    _matrix.makeRotationY(stair.rotation).setPosition(stair.position.x, 0, stair.position.z).invert();
+    _ray.copy(ray).applyMatrix4(_matrix);
+    _box.min.set(-stair.run / 2, stair.fromY, -stair.width / 2);
+    _box.max.set(stair.run / 2, stair.toY, stair.width / 2);
+    if (!_ray.intersectBox(_box, _hit)) continue;
+    const distance = _hit.distanceTo(_ray.origin);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = STAIR_TARGET + stair.id;
+    }
+  }
+  return best;
 }

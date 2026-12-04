@@ -5,12 +5,12 @@ import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
 import { BOUNDS } from "./layout";
 import { applyUseNeeds } from "./needs";
-import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, claimWatchSeat, clipFor, fixtureOf, offersFor, reservedBy, toQueued } from "./object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, claimWatchSeat, clipFor, fixtureOf, offersFor, reservedBy, spotMates, toQueued, usedBy } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
-import { shiftAffinity, willAcceptTalk } from "./relationships";
-import type { Intent } from "./decisions";
+import { isBusy, shiftAffinity, willAcceptTalk } from "./relationships";
+import { noteUsed, type Intent } from "./decisions";
 import { accrueShift, beginShift } from "./shift";
 import { changeInto, redress } from "./dress";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
@@ -29,6 +29,7 @@ export function releaseObject(world: World, agent: Agent): void {
 }
 
 export function cancelAction(world: World, agent: Agent): void {
+  leaveTalk(world, agent);
   const was = agent.action;
   const calling = was?.type === "use" && was.clip === "call" ? was.objectId : null;
   releaseObject(world, agent);
@@ -59,6 +60,30 @@ export function stopAction(world: World, agent: Agent): void {
     return;
   }
   cancelAction(world, agent);
+}
+
+/** Where a stair takes the person from the floor they are on: up from its foot, down from its top. */
+export function stairWay(agent: Agent, stairId: string): { label: string; story: number; x: number; z: number } | null {
+  const stair = walkField().stairs.find((item) => item.id === stairId);
+  if (!stair) return null;
+  const story = agent.story ?? 0;
+  if (story === stair.fromStory) return { label: "Go upstairs", story: stair.toStory, x: stair.land.x, z: stair.land.z };
+  if (story === stair.toStory) return { label: "Go downstairs", story: stair.fromStory, x: stair.foot.x, z: stair.foot.z };
+  return null;
+}
+
+/**
+ * The player's "Go upstairs" / "Go downstairs": a walk up or down the stair to the floor at its
+ * other end. A walk or a chat under way gives way to it; someone in the middle of a use is
+ * asked to stop first (the menu says so), so no get-up is ever skipped.
+ */
+export function takeStairs(world: World, agent: Agent, stairId: string): boolean {
+  const way = stairWay(agent, stairId);
+  if (!way || agent.action?.type === "use" || agent.action?.type === "shift") return false;
+  cancelAction(world, agent);
+  go(world, agent, way.x, way.z, { type: "idle" }, null, way.story);
+  if (!agent.action) notify(world, "Can't find a way to the stairs");
+  return agent.action !== null;
 }
 
 function releaseClaim(world: World, agent: Agent, objectId: string): void {
@@ -102,20 +127,25 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
     if (around && around.length > 1) waypoints = around.map((point) => ({ ...point, story }));
   }
   if (fromStory !== story) {
-    const stair = walkField().stairs.find((item) => item.fromStory === fromStory && item.toStory === story);
+    // Up a stair from its foot to its landing, or down one from its landing to its foot.
+    const up = walkField().stairs.find((item) => item.fromStory === fromStory && item.toStory === story);
+    const down = up ? undefined : walkField().stairs.find((item) => item.toStory === fromStory && item.fromStory === story);
+    const stair = up ?? down;
     if (!stair) {
       failRoute(world, agent, next);
       return;
     }
-    const climb = roomy(findPath(agent.x, agent.z, stair.foot.x, stair.foot.z, fromStory), fromStory);
-    const onward = roomy(findPath(stair.land.x, stair.land.z, x, z, story), story);
+    const enter = stairEnd(stair, up ? stair.foot : stair.land, fromStory);
+    const leave = stairEnd(stair, up ? stair.land : stair.foot, story);
+    const climb = roomy(findPath(agent.x, agent.z, enter.x, enter.z, fromStory), fromStory);
+    const onward = roomy(findPath(leave.x, leave.z, x, z, story), story);
     if (!climb || !onward) {
       failRoute(world, agent, next);
       return;
     }
     waypoints = [
       ...climb.map((point) => ({ ...point, story: fromStory })),
-      { x: stair.land.x, z: stair.land.z, story },
+      { x: leave.x, z: leave.z, story },
       ...onward.map((point) => ({ ...point, story })),
     ];
   }
@@ -124,6 +154,19 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
     return;
   }
   agent.action = { type: "go", waypoints, next, stuck: 0 };
+}
+
+/**
+ * Where a body steps on or off a stair: its foot or landing point, or, where a wall or a piece
+ * stands too close to that point for a whole body, the nearest clear spot back toward the treads.
+ */
+function stairEnd(stair: { position: { x: number; z: number } }, end: { x: number; z: number }, story: number): { x: number; z: number } {
+  for (const k of [1, 0.95, 0.9, 0.85, 0.8, 0.75]) {
+    const x = stair.position.x + (end.x - stair.position.x) * k;
+    const z = stair.position.z + (end.z - stair.position.z) * k;
+    if (!bodyBlocked(x, z, BODY_RADIUS, story)) return { x, z };
+  }
+  return end;
 }
 
 /** Narrow enough to slip past a door jamb, wide enough to catch a table or a wall in the way. */
@@ -247,25 +290,36 @@ export function standPoint(
   return { x, z };
 }
 
-/** Start the next queued use once the person is free. The object is taken as the walk begins. */
-export function promoteQueue(world: World, agent: Agent): void {
+/**
+ * Start the next queued use once the person is free. The object is taken as the walk begins.
+ * A queued use that cannot start (taken, empty, no way there) is dropped, and the player is told
+ * why unless `quiet` (their own click, which reports for itself).
+ */
+export function promoteQueue(world: World, agent: Agent, quiet = false): void {
   if (agent.action) return;
   const queue = agent.queue ?? [];
+  const tell = (text: string) => {
+    if (!quiet && agent.role === "player") notify(world, text);
+  };
   while (queue.length > 0) {
     const next = queue[0];
     const object = next ? world.objects.find((item) => item.id === next.objectId) : undefined;
+    const holder = object && reservedBy(world, object.id, agent.id) ? usedBy(world, object.id, agent.id) : null;
     const blocked =
       !next ||
       !object ||
+      holder !== null ||
       (object.occupantId && object.occupantId !== agent.id) ||
       (object.servings !== null && object.servings <= 0);
     if (blocked) {
+      if (object && holder) tell(`${holder.name.split(" ")[0]} is using the ${object.label.toLowerCase()}`);
+      else if (object && object.servings !== null && object.servings <= 0) tell(`${object.label} is empty`);
       queue.shift();
       continue;
     }
     queue.shift();
     agent.queue = queue;
-    const approach = approachOf(world, object, agent.id);
+    const approach = approachOf(world, object, agent.id, next.clip);
     go(
       world,
       agent,
@@ -285,8 +339,25 @@ export function promoteQueue(world: World, agent: Agent): void {
     );
     // No way there: that one is dropped and the next on the list is tried.
     if (agent.action) return;
+    tell(`Can't find a way to the ${object.label.toLowerCase()}`);
   }
   agent.queue = queue;
+}
+
+/** The pieces on the person's list or under way now (their current use or the walk to one). */
+function onList(agent: Agent): string[] {
+  const ids = (agent.queue ?? []).map((item) => item.objectId);
+  const action = agent.action;
+  if (action?.type === "use" && action.clip !== "answer") ids.push(action.objectId);
+  if (action?.type === "go" && action.next.type === "use") ids.push(action.next.objectId);
+  return ids;
+}
+
+/** True when this piece (or one used from the same spot) is already on the person's list. */
+export function alreadyListed(world: World, agent: Agent, objectId: string): boolean {
+  const object = world.objects.find((item) => item.id === objectId);
+  const ids = object ? spotMates(world, object).map((item) => item.id) : [objectId];
+  return onList(agent).some((id) => ids.includes(id));
 }
 
 export function dropQueued(agent: Agent, index: number): void {
@@ -305,13 +376,20 @@ export function queueUse(
   const offer = offersFor(object).find((item) => item.id === actionId);
   if (!offer) return { ok: false, reason: "Nothing to do there" };
   if (applyOffer(object, offer)) return { ok: true };
+  if (object.unreachable) return { ok: false, reason: `Nowhere to stand at the ${object.label.toLowerCase()}` };
   if (offer.verb === "eat" && object.servings !== null && object.servings <= 0) {
     return { ok: false, reason: `${object.label} is empty` };
   }
-  if (reservedBy(world, object.id, agent.id)) return { ok: false, reason: "Someone is already using that" };
+  if (alreadyListed(world, agent, object.id)) return { ok: false, reason: "Already on your list" };
+  if (reservedBy(world, object.id, agent.id)) {
+    const holder = usedBy(world, object.id, agent.id);
+    return { ok: false, reason: holder ? `${holder.name.split(" ")[0]} is using the ${object.label.toLowerCase()}` : "Someone is already using that" };
+  }
   agent.queue = [...(agent.queue ?? []), toQueued(object, offer)];
+  // The player's own click wins over a chat they were drawn into.
+  if (agent.role === "player" && agent.action?.type === "talk") leaveTalk(world, agent);
   if (!agent.action) {
-    promoteQueue(world, agent);
+    promoteQueue(world, agent, true);
     if (!agent.action) return { ok: false, reason: `Can't find a way to the ${object.label.toLowerCase()}` };
   }
   return { ok: true };
@@ -347,10 +425,10 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
   // The piece's own use, as the player would pick it from its menu: its clip, its hold, its label.
   const offers = offersFor(object).filter((offer) => offer.light === undefined);
   const offer = offers.find((item) => item.id === intent.offerId) ?? offers.find((item) => item.verb === verb) ?? offers[0];
-  const approach = approachOf(world, object, agent.id);
   const next: Followup = offer
     ? { type: "use", objectId: object.id, verb: offer.verb, clip: offer.clip, hold: offer.hold, untilRested: offer.untilRested, label: offer.label }
     : { type: "use", objectId: object.id, verb, clip: clipFor(verb) };
+  const approach = approachOf(world, object, agent.id, next.clip);
   go(world, agent, approach.x, approach.z, next, object.id, object.story ?? 0);
 }
 
@@ -366,6 +444,13 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
       return;
     }
     const near = Math.hypot(partner.x - agent.x, partner.z - agent.z) < 1.8;
+    if (near && isBusy(partner)) {
+      // Busy, not unfriendly: no hard feelings, they try again a little later.
+      agent.socialCooldown = Math.max(agent.socialCooldown, 15);
+      agent.action = null;
+      promoteQueue(world, agent);
+      return;
+    }
     if (!near || !willAcceptTalk(world, agent, partner)) {
       shiftAffinity(world, agent.id, partner.id, -1);
       // Turned away: they leave it a while before trying anyone again.
@@ -376,8 +461,10 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
     }
     const minutes = 12;
     agent.action = { type: "talk", partnerId: partner.id, remaining: minutes };
-    if (partner.action?.type !== "talk") {
-      cancelAction(world, partner);
+    if (partner.action?.type !== "talk" || partner.action.partnerId !== agent.id) {
+      // Only someone free is drawn into a chat (willAcceptTalk turns down anyone busy), so
+      // nothing of theirs is thrown away: an amble just ends where they stand.
+      leaveTalk(world, partner);
       partner.action = { type: "talk", partnerId: agent.id, remaining: minutes };
       partner.yaw = Math.atan2(agent.x - partner.x, agent.z - partner.z);
     }
@@ -536,16 +623,121 @@ export function moveAgent(world: World, agent: Agent, dirX: number, dirZ: number
 
 /** Steps (of the walk's tick) a walker waits for someone to clear the spot a use starts from. */
 const MAKE_WAY_WAIT = 60;
+/** Steps blocked before a walk looks for a way round, and how many times it may. */
+const REPLAN_EVERY = 8;
+const MAX_REPLANS = 8;
+/** Steps a walk waits behind somebody who does not move before it gives up and says so. */
+const BODY_WAIT = 160;
+
+/** The person standing in the way of a step in this direction, if any. */
+function bodyAhead(world: World, agent: Agent, nx: number, nz: number): Agent | null {
+  for (const probe of [0.12, 0.25, 0.4]) {
+    const x = agent.x + nx * probe;
+    const z = agent.z + nz * probe;
+    const other = world.agents.find((item) => bodiesOverlap(agent, item, x, z));
+    if (other) return other;
+  }
+  return null;
+}
+
+/** Who keeps on when two walkers meet head on: the player, then whoever has the earlier id. */
+function hasWay(a: Agent, b: Agent): boolean {
+  if (a.role !== b.role) return a.role === "player";
+  return a.id < b.id;
+}
+
+/**
+ * A walker meeting another walker who has the right of way steps to one side, out of the line
+ * between them, and carries on from there.
+ */
+function giveWay(blocker: Agent, walker: Agent): void {
+  const action = blocker.action;
+  if (action?.type !== "go" || action.waypoints.length === 0 || hasWay(blocker, walker)) return;
+  if ((action.replans ?? 0) >= MAX_REPLANS * 2) return;
+  const story = blocker.story ?? 0;
+  const ax = blocker.x - walker.x;
+  const az = blocker.z - walker.z;
+  const length = Math.max(Math.hypot(ax, az), 1e-6);
+  const apart = bodyClearance(blocker.appearance, walker.appearance) + 0.12;
+  // Sideways first, then sideways and back, then straight back.
+  for (const [side, back] of [[1, 0.2], [-1, 0.2], [1, 0.7], [-1, 0.7], [0, 1]] as const) {
+    const sx = (-az / length) * side + (ax / length) * back;
+    const sz = (ax / length) * side + (az / length) * back;
+    const norm = Math.max(Math.hypot(sx, sz), 1e-6);
+    for (const reach of [0.5, 0.75, 1.0]) {
+      const cx = blocker.x + (sx / norm) * reach;
+      const cz = blocker.z + (sz / norm) * reach;
+      if (bodyBlocked(cx, cz, BODY_RADIUS, story)) continue;
+      if (Math.hypot(cx - walker.x, cz - walker.z) < apart) continue;
+      if (!segmentClear(blocker.x, blocker.z, cx, cz, story)) continue;
+      action.waypoints.unshift({ x: cx, z: cz, story });
+      action.stuck = 0;
+      action.replans = (action.replans ?? 0) + 1;
+      return;
+    }
+  }
+}
+
+/**
+ * A new way to the end of this leg of the walk, round the people standing near. True when one
+ * was found and taken.
+ */
+function replanAround(world: World, agent: Agent, action: Extract<Agent["action"], { type: "go" }>): boolean {
+  const story = agent.story ?? 0;
+  const points = action.waypoints;
+  if (points.length === 0 || (points[0].story ?? story) !== story) return false;
+  let end = 0;
+  while (end + 1 < points.length && (points[end + 1].story ?? story) === story) end += 1;
+  const goal = points[end];
+  const avoid = world.agents
+    .filter((other) => other.id !== agent.id && (other.story ?? 0) === story && Math.hypot(other.x - agent.x, other.z - agent.z) < 5)
+    .filter((other) => Math.hypot(other.x - goal.x, other.z - goal.z) > 0.3)
+    .map((other) => ({ x: other.x, z: other.z, r: bodyClearance(agent.appearance, other.appearance) + 0.05 }));
+  const path = roomy(findPath(agent.x, agent.z, goal.x, goal.z, story, avoid), story);
+  action.replans = (action.replans ?? 0) + 1;
+  if (!path || path.length === 0) return false;
+  action.waypoints = [...path.map((point) => ({ x: point.x, z: point.z, story: goal.story })), ...points.slice(end + 1)];
+  action.stuck = 0;
+  return true;
+}
+
+/** The walk cannot go on: it ends where they are, the piece is let go, and the player is told why. */
+function giveUp(world: World, agent: Agent, next: Followup, blocker: Agent | null): void {
+  if (agent.role === "player" && next.type === "use") {
+    const object = world.objects.find((item) => item.id === next.objectId);
+    const name = object?.label.toLowerCase() ?? "there";
+    notify(world, blocker ? `${blocker.name.split(" ")[0]} is in the way of the ${name}` : `Can't find a way to the ${name}`);
+  }
+  failRoute(world, agent, next);
+}
+
+const NOTICES = new WeakMap<World, string[]>();
+
+/** A line for the player (a walk that could not be finished). The HUD shows and clears them. */
+export function notify(world: World, text: string): void {
+  const list = NOTICES.get(world) ?? [];
+  if (!list.includes(text)) list.push(text);
+  NOTICES.set(world, list);
+}
+
+export function takeNotices(world: World): string[] {
+  const list = NOTICES.get(world) ?? [];
+  NOTICES.delete(world);
+  return list;
+}
 
 /**
  * Someone idle or ambling who stands where another person needs to be steps aside: to the
  * nearest spot a body's width clear of that point and of the walker, that they can stand on.
  */
-function makeWay(blocker: Agent, walker: Agent, x: number, z: number): void {
+function makeWay(world: World, blocker: Agent, walker: Agent, x: number, z: number): void {
   const action = blocker.action;
-  const free = !action || (action.type === "go" && action.next.type === "idle");
+  const talking = action?.type === "talk" ? action : null;
+  const free = !action || talking !== null || (action.type === "go" && action.next.type === "idle");
   if (!free || (blocker.queue?.length ?? 0) > 0) return;
   if (action?.type === "go" && action.waypoints.length > 0) return;
+  // The player is moved only when standing about, never out of a chat they chose.
+  if (blocker.role === "player" && action) return;
   const story = blocker.story ?? 0;
   const apart = bodyClearance(blocker.appearance, walker.appearance) + 0.1;
   for (let ring = 1; ring <= 6; ring += 1) {
@@ -556,7 +748,11 @@ function makeWay(blocker: Agent, walker: Agent, x: number, z: number): void {
       const cz = z + Math.sin(angle) * r;
       if (bodyBlocked(cx, cz, BODY_RADIUS, story)) continue;
       if (Math.hypot(cx - walker.x, cz - walker.z) < apart) continue;
-      blocker.action = { type: "go", waypoints: [{ x: cx, z: cz, story }], next: { type: "idle" }, stuck: 0 };
+      if (world.agents.some((other) => other !== blocker && other !== walker && (other.story ?? 0) === story && Math.hypot(other.x - cx, other.z - cz) < apart)) continue;
+      if (!segmentClear(blocker.x, blocker.z, cx, cz, story)) continue;
+      // A chat carries on once they have stepped aside.
+      const next: Followup = talking ? { type: "talk", partnerId: talking.partnerId } : { type: "idle" };
+      blocker.action = { type: "go", waypoints: [{ x: cx, z: cz, story }], next, stuck: 0 };
       return;
     }
   }
@@ -572,9 +768,11 @@ function inPublic(world: World, objectId: string): boolean {
 /** Someone else in the house plays the short answer. No bond or talk bookkeeping. */
 function beginAnswer(world: World, caller: Agent, objectId: string): void {
   let partner: Agent | null = null;
-  let best = 14;
+  // Only someone standing by: the pose is played where they are, so a person rooms away (or the
+  // player, who decides for themselves) is never drafted.
+  let best = ANSWER_REACH;
   for (const other of world.agents) {
-    if (other.id === caller.id || other.householdId !== caller.householdId) continue;
+    if (other.id === caller.id || other.householdId !== caller.householdId || other.role === "player") continue;
     if ((other.story ?? 0) !== (caller.story ?? 0)) continue;
     // Only someone free to: standing about, ambling or chatting, not asleep or at something.
     const action = other.action;
@@ -588,9 +786,7 @@ function beginAnswer(world: World, caller: Agent, objectId: string): void {
   if (!partner) return;
   releaseObject(world, partner);
   // A chat they were in ends for the other person too.
-  const talk = partner.action?.type === "talk" ? partner.action : null;
-  const other = talk ? world.agents.find((item) => item.id === talk.partnerId) : undefined;
-  if (other?.action?.type === "talk" && other.action.partnerId === partner.id) other.action = null;
+  leaveTalk(world, partner);
   // They stop where they are (bodies never overlap, so they are already beside the caller).
   partner.yaw = Math.atan2(caller.x - partner.x, caller.z - partner.z);
   partner.action = {
@@ -609,9 +805,13 @@ function endAnswers(world: World, objectId: string): void {
   for (const other of world.agents) {
     if (other.action?.type === "use" && other.action.clip === "answer" && other.action.objectId === objectId) {
       other.action = null;
+      promoteQueue(world, other);
     }
   }
 }
+
+/** How near the caller someone must stand to be the one who answers. */
+const ANSWER_REACH = 2.2;
 
 function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string, clip: string, label?: string): void {
   const object = world.objects.find((item) => item.id === objectId);
@@ -619,8 +819,10 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   releaseObject(world, agent);
   if (clip === "answer") {
     agent.action = null;
+    promoteQueue(world, agent);
     return;
   }
+  noteUsed(world, agent, objectId);
   if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`);
   else if (clip === "listen") remember(world, agent, "Listened to music");
   else if (clip === "read") remember(world, agent, "Read a book");
@@ -648,6 +850,25 @@ function finishTalk(world: World, agent: Agent, partnerId: string): void {
     if (partner.action?.type === "talk" && partner.action.partnerId === agent.id) partner.action = null;
     remember(world, agent, `Talked with ${partner.name.split(" ")[0]}`);
     if (affinity >= 55) remember(world, agent, `Feeling closer to ${partner.name.split(" ")[0]}`);
+    // Whatever either of them asked for during the chat starts now.
+    promoteQueue(world, partner);
+  }
+  promoteQueue(world, agent);
+}
+
+/**
+ * End a chat this person is in, for the other person too, without throwing away anything
+ * either of them has waiting: each sets off on their own list.
+ */
+export function leaveTalk(world: World, agent: Agent): void {
+  const talk = agent.action?.type === "talk" ? agent.action : null;
+  if (!talk) return;
+  agent.action = null;
+  const other = world.agents.find((item) => item.id === talk.partnerId);
+  if (other?.action?.type === "talk" && other.action.partnerId === agent.id) {
+    other.action = null;
+    other.socialCooldown = Math.max(other.socialCooldown, 8);
+    promoteQueue(world, other);
   }
 }
 
@@ -697,7 +918,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
       if (last && action.stuck < MAKE_WAY_WAIT) {
         action.stuck += 1;
         const blocker = world.agents.find((other) => bodiesOverlap(agent, other, target.x, target.z));
-        if (blocker) makeWay(blocker, agent, target.x, target.z);
+        if (blocker) makeWay(world, blocker, agent, target.x, target.z);
         return;
       }
       action.waypoints.shift();
@@ -707,10 +928,27 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     }
     if (!closer) {
       action.stuck += 1;
-      if (action.stuck > 12) {
+      const blocker = bodyAhead(world, agent, dx / Math.max(distance, 1e-6), dz / Math.max(distance, 1e-6));
+      if (blocker) {
+        // Someone in the way: an idle or ambling person steps aside, a walker coming the other
+        // way gives way to whoever has the right of way; meanwhile this walk waits a moment, then
+        // looks for a way round them.
+        makeWay(world, blocker, agent, agent.x + dx * 0.5, agent.z + dz * 0.5);
+        giveWay(blocker, agent);
+        if (action.stuck % REPLAN_EVERY === 0 && (action.replans ?? 0) < MAX_REPLANS && replanAround(world, agent, action)) return;
+        if (action.stuck > BODY_WAIT) giveUp(world, agent, action.next, blocker);
+        return;
+      }
+      if (action.stuck === REPLAN_EVERY && (action.replans ?? 0) < MAX_REPLANS && replanAround(world, agent, action)) return;
+      if (action.stuck > 2 * REPLAN_EVERY) {
+        // A corner the grid cut too fine: let it go and carry on to the next one, unless it was
+        // the last, in which case the walk ends where it can (and the player is told).
         action.waypoints.shift();
         action.stuck = 0;
-        if (action.waypoints.length === 0) failRoute(world, agent, action.next);
+        if (action.waypoints.length === 0) {
+          if (action.next.type === "use" && Math.hypot(target.x - agent.x, target.z - agent.z) < 0.6) startFollowup(world, agent, action.next);
+          else giveUp(world, agent, action.next, null);
+        }
       }
     } else {
       action.stuck = 0;
@@ -760,7 +998,10 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
   if (action.remaining <= 0) {
     const partnerTalking = partner?.action?.type === "talk" && partner.action.partnerId === agent.id;
     if (!partnerTalking || agent.id < partner.id) finishTalk(world, agent, action.partnerId);
-    else agent.action = null;
+    else {
+      agent.action = null;
+      promoteQueue(world, agent);
+    }
   }
 }
 
@@ -792,6 +1033,11 @@ export function startPlayerUse(world: World): void {
       bestDist = d;
       best = { kind: "agent", id: other.id };
     }
+  }
+  // At something already: E gets up from it with its own get-up, as Stop does.
+  if (player.action?.type === "use" && player.action.clip !== "answer") {
+    stopAction(world, player);
+    return;
   }
   if (!best) return;
   cancelAction(world, player);

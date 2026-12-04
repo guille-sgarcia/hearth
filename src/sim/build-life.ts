@@ -8,6 +8,8 @@ import { CITY_SHELF, KIT_SHELF } from "../building/catalog.ts";
 import type { PursePort } from "../building/play.ts";
 import { creditMarks, drawMarks } from "../economy/money.ts";
 import { BOUNDS, STRUCTURES, WALLS, type Wall } from "./layout";
+import { BODY_RADIUS, bodyBlocked } from "./grid";
+import { promoteQueue, releaseObject, stopAction } from "./actions";
 import type { Fixture, ObjectKind, SimObject, World } from "./types";
 
 const HOUSEHOLD_ID = "ash";
@@ -40,18 +42,49 @@ const PROP_USE: Record<string, { kind: ObjectKind; fixture: Fixture; servings: n
   "garden-bench": { kind: "bench", fixture: "bench", servings: null },
 };
 
+let SHELF: readonly (typeof KIT_SHELF)[number][] | null = null;
+
 /** The name the shelf gave the piece (Writing desk, Garden bench), else its kind's. */
 function pieceLabel(piece: FurniturePiece, fallback: string): string {
-  const entry = [...KIT_SHELF, ...CITY_SHELF].find((item) => item.kind === piece.kind && (item.catalog ?? item.id) === (piece.catalog ?? item.id));
+  const shelf = (SHELF ??= [...KIT_SHELF, ...CITY_SHELF]);
+  const entry = shelf.find((item) => item.kind === piece.kind && (item.catalog ?? item.id) === (piece.catalog ?? item.id));
   return entry?.label ?? fallback;
 }
 
-function useOffset(piece: FurniturePiece): { x: number; z: number } {
-  const reach = piece.footprint.depth / 2 + 0.45;
-  return {
-    x: piece.position.x + Math.sin(piece.rotation) * reach,
-    z: piece.position.z + Math.cos(piece.rotation) * reach,
-  };
+/** How far out from the piece's edge the middle of a body stands to use it. */
+const USE_REACH = 0.47;
+
+/**
+ * Where a body stands to use a placed piece, in the plan's own frame: in front of it, else at
+ * either side, else behind it, the first spot with room for a whole body (checked against the
+ * published walls and pieces). Null when none has room: the piece stands in a corner nobody can
+ * get to.
+ */
+function useSpot(model: HouseholdModel, piece: FurniturePiece): Vec2 | null {
+  const story = piece.story ?? 0;
+  const sin = Math.sin(piece.rotation);
+  const cos = Math.cos(piece.rotation);
+  const halfD = piece.footprint.depth / 2;
+  const halfW = piece.footprint.width / 2;
+  // Front (the way it faces), then its sides, then the back.
+  const sides: [number, number, number][] = [
+    [sin, cos, halfD],
+    [cos, -sin, halfW],
+    [-cos, sin, halfW],
+    [-sin, -cos, halfD],
+  ];
+  // Square on to the middle of a side first; then a little further out, or slid along it.
+  for (const [dx, dz, half] of sides) {
+    for (const out of [0, 0.12, 0.25]) {
+      for (const slide of [0, -0.15, 0.15, -0.3, 0.3]) {
+        const reach = half + USE_REACH + out;
+        const local = { x: piece.position.x + dx * reach - dz * slide, z: piece.position.z + dz * reach + dx * slide };
+        const city = localToCity(model.cityAnchor, local);
+        if (!bodyBlocked(city.x, city.z, BODY_RADIUS, story)) return local;
+      }
+    }
+  }
+  return null;
 }
 
 /** The carriageway. Yard paths and rails stay off it. The verge can still be claimed. */
@@ -117,10 +150,12 @@ function mirror(world: World): void {
 }
 
 function objectFromPiece(model: HouseholdModel, piece: FurniturePiece): SimObject | null {
-  const at = localToCity(model.cityAnchor, piece.position);
-  const use = localToCity(model.cityAnchor, useOffset(piece));
   const prop = piece.kind === "prop" ? PROP_USE[piece.catalog ?? ""] : undefined;
   if (piece.kind === "prop" && !prop) return null;
+  const at = localToCity(model.cityAnchor, piece.position);
+  const spot = useSpot(model, piece);
+  const reach = piece.footprint.depth / 2 + USE_REACH;
+  const use = localToCity(model.cityAnchor, spot ?? { x: piece.position.x + Math.sin(piece.rotation) * reach, z: piece.position.z + Math.cos(piece.rotation) * reach });
   const spec = prop ? { ...prop, verbLabel: USE.prop.verbLabel } : USE[piece.kind];
   return {
     id: `${BUILT}${piece.id}`,
@@ -137,6 +172,7 @@ function objectFromPiece(model: HouseholdModel, piece: FurniturePiece): SimObjec
     servings: spec.servings,
     occupantId: null,
     story: piece.story ?? 0,
+    ...(spot ? {} : { unreachable: true }),
   };
 }
 
@@ -146,6 +182,12 @@ function objectFromPiece(model: HouseholdModel, piece: FurniturePiece): SimObjec
  */
 export function publishHousehold(world: World): void {
   const model = world.building;
+  // Nothing changed since this world last published (the same plan, at the same revision): the
+  // walls, the walk field and the placed pieces stand as they are.
+  const key = { world, model, revision: world.buildRevision, walls: model?.walls, furniture: model?.furniture, addresses: model?.addresses, terrain: model?.terrain };
+  const last = PUBLISHED;
+  if (last && (Object.keys(key) as (keyof typeof key)[]).every((name) => last[name] === key[name])) return;
+  PUBLISHED = key;
   if (!model || model.walls.length + (model.terrain?.length ?? 0) + (model.addresses?.length ?? 0) === 0) {
     setWalkField(null);
     world.objects = world.objects.filter((object) => !object.id.startsWith(BUILT));
@@ -181,21 +223,35 @@ export function publishHousehold(world: World): void {
   }
   for (const id of before.keys()) if (!built.some((object) => object.id === id)) moved.add(id);
   world.objects = world.objects.filter((object) => !object.id.startsWith(BUILT)).concat(built);
-  if (moved.size > 0) letGoOf(world, moved);
+  if (moved.size > 0) letGoOf(world, moved, before);
 }
 
 /**
  * A placed piece was moved or taken away: whoever was walking to it, waiting for it, or using
  * it stops where they are (no use is played out on a piece that is somewhere else now).
  */
-function letGoOf(world: World, ids: ReadonlySet<string>): void {
+function letGoOf(world: World, ids: ReadonlySet<string>, before: ReadonlyMap<string, SimObject>): void {
   for (const agent of world.agents) {
     if (agent.queue?.some((item) => ids.has(item.objectId))) agent.queue = agent.queue.filter((item) => !ids.has(item.objectId));
     const action = agent.action;
-    const target = action?.type === "use" ? action.objectId : action?.type === "go" && action.next.type === "use" ? action.next.objectId : null;
-    if (target && ids.has(target)) agent.action = null;
+    if (action?.type === "use" && ids.has(action.objectId)) {
+      // Got up from where they were with the piece's own get-up (a sleeper wakes and dresses),
+      // not snapped to standing; the piece is let go at once so it can be used where it is now.
+      const queue = agent.queue;
+      const was = before.get(action.objectId);
+      stopAction(world, agent);
+      agent.queue = queue;
+      releaseObject(world, agent);
+      if (agent.action?.type === "use" && was) agent.action.from = { ...was, occupantId: null };
+    } else if (action?.type === "go" && action.next.type === "use" && ids.has(action.next.objectId)) {
+      releaseObject(world, agent);
+      agent.action = null;
+      promoteQueue(world, agent);
+    }
   }
 }
+
+let PUBLISHED: Record<string, unknown> | null = null;
 
 export function adoptWalls(structureId: string): Wall[] {
   return WALLS.filter((wall) => wall.structureId === structureId);

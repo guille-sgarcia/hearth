@@ -73,7 +73,8 @@ export function useGain(verb: UseVerb, clip: ClipId | UseVerb | string): Gain {
       // The desk: work feeds purpose; the computer used for play feeds fun.
       return verb === "work" ? { purpose: 2.4 } : { fun: 2.3, purpose: 0.4 };
     case "wash":
-      return { purpose: 1.6, hygiene: 0.8 };
+      // Washing clothes is a chore: it does not wash the person.
+      return { purpose: 1.6 };
     case "dry":
       return { purpose: 1.6 };
     case "rinse":
