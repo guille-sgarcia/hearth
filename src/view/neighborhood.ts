@@ -19,6 +19,7 @@ import { darkness, sunDirection } from "../sim/time";
 import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, holdPhoneToEar, unbindCharacter, updateCharacter, type Rig } from "./character";
 import { hairQuality } from "./figure/hairrig";
+import { createContactProbe, type ContactProbe } from "./contact-probe";
 import { clipAmount } from "./action-clip";
 import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { seatFrontSteps } from "./front-steps";
@@ -1719,8 +1720,34 @@ function syncHeldPhone(view: View, world: World): void {
   if (source) source.visible = !callerHolding;
 }
 
+/** Each view's probe of the drawn furniture, for the people's contact with it. */
+const PROBES = new WeakMap<View, { probe: ContactProbe; world: World }>();
+
+function probeOf(view: View, world: World): ContactProbe {
+  let entry = PROBES.get(view);
+  if (!entry) {
+    const made: { probe: ContactProbe; world: World } = {
+      world,
+      probe: createContactProbe(
+        view.scene,
+        (id) => view.useMeshes.get(id),
+        () => [...view.characters.values()].map((rig) => rig.wrapper),
+        // (The world can be replaced by a load: the piece's stand is read from the current one.)
+        (id) => made.world.objects.find((object) => object.id === id),
+        () => made.world.buildRevision,
+      ),
+    };
+    entry = made;
+    PROBES.set(view, entry);
+  }
+  entry.world = world;
+  return entry.probe;
+}
+
 const _hairAt = new THREE.Vector3();
+
 export function updateView(view: View, world: World, dt: number): void {
+  const probe = probeOf(view, world);
   for (const agent of world.agents) {
     const rig = view.characters.get(agent.id);
     if (!rig) continue;
@@ -1728,7 +1755,7 @@ export function updateView(view: View, world: World, dt: number): void {
     let quality: number | undefined;
     const head = rig.figure?.bones[4];
     if (head) quality = hairQuality(head.getWorldPosition(_hairAt), view.camera.camera, view.renderer.domElement.clientHeight || 720);
-    updateCharacter(rig, agent, world, dt, quality);
+    updateCharacter(rig, agent, world, dt, probe, quality);
     for (const child of rig.wrapper.children) {
       // (No tag until the person is built: a tag over nobody read as a ghost.)
       if (child.type === "Sprite") child.visible = agent.role !== "player" && rig.figure !== null;
