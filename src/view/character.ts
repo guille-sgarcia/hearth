@@ -109,6 +109,9 @@ export function surfaceY(x: number, z: number, story = 0): number {
   if (contact !== undefined) return ground + contact;
   const walk = ground + sidewalkTop(x, z);
   if (insideClosedHouse(x, z)) return walk + FINISHED_FLOOR;
+  // A room built in build mode: its tiled floor, not the lot under it.
+  const built = plateTopAt(x, z, 0);
+  if (built !== undefined) return ground + built;
   const cafe = structureById("cinder-green");
   if (cafe && x > cafe.minX && x < cafe.maxX && z > cafe.minZ && z < cafe.maxZ) return walk + 0.2;
   return walk;
@@ -789,10 +792,12 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
         footR.rotation.z = -0.1;
         settleLyingLegs(figure, pose, "knee");
       }
-      // A sleeper's slow, deep breath, in the chest and the belly.
+      settleLyingBack(figure);
+      // A sleeper's slow, deep breath, in the chest and the belly. (Lying on the back, it eases the
+      // chest back onto the mattress and up to where it lay, never forward off it.)
       const deep = Math.sin(phase * 0.9);
-      chest.rotation.x += deep * 0.022;
-      spine.rotation.x += deep * 0.01;
+      chest.rotation.x += (deep - 1) * 0.011;
+      spine.rotation.x += (deep - 1) * 0.005;
     }
   } else if (pose === "nap") {
     // Onto the side, knees drawn up, so the hip and both feet meet the mattress.
@@ -820,6 +825,7 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     shapeL = "flat";
     chest.rotation.x += Math.sin(phase * 0.9) * 0.02;
     settleLyingLegs(figure, pose, "hip");
+    settleLyingArms(figure, pose);
   } else if (pose === "talk") {
     const beat = Math.sin(phase * 0.7);
     hips.rotation.z = 0.03;
@@ -963,17 +969,19 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     spine.rotation.y = 0.05;
     shapeL = "grip";
   } else if (pose === "read") {
-    spine.rotation.x = 0.12;
-    neck.rotation.x = 0.28;
-    head.rotation.x = 0.55;
-    armL.rotation.x = -0.55;
-    armL.rotation.z = -0.35;
-    armR.rotation.x = -0.62;
-    armR.rotation.z = 0.28;
-    foreL.rotation.x = -1.45;
-    foreR.rotation.x = -1.4;
-    handL.rotation.x = -0.2;
-    handR.rotation.x = -0.25;
+    // The book open in both hands before the chest, a hand at each edge; the head bowed to it only
+    // so far as keeps the face clear of the hair. A page is turned now and then, and the weight shifts.
+    const turn = Math.max(0, Math.sin(phase * 0.35) - 0.85) / 0.15;
+    spine.rotation.x = 0.06;
+    hips.rotation.z = Math.sin(phase * 0.2) * 0.02;
+    neck.rotation.x = 0.2;
+    head.rotation.x = 0.26 + Math.sin(phase * 0.5) * 0.02;
+    head.rotation.y = Math.sin(phase * 0.3) * 0.05;
+    const at = bookAt(figure);
+    const edge = BOOK_W / 2 / (figure.plan.marks.scale || 1);
+    const fingers = _v[0].set(-0.35, 0.55, 0.55), palm = _v[1].set(-1, 0, 0.15);
+    placeArm(figure, 1, armL, foreL, handL, _v[2].set(edge + 0.01 - turn * 0.06, at.y - 0.06 + turn * 0.03, at.z - 0.03), _v[3].set(0.5, -0.6, -0.4), fingers, palm);
+    placeArm(figure, -1, armR, foreR, handR, new THREE.Vector3(edge + 0.01, at.y - 0.06, at.z - 0.03), _v[3].set(0.5, -0.6, -0.4), fingers, palm);
     shapeL = shapeR = "grip";
   } else if (pose === "listen") {
     const beat = Math.sin(phase * 2.2);
@@ -1088,27 +1096,50 @@ export function walkRate(figure: Figure, speed: number, scale = 1): number {
   return 1.6 + (Math.max(1.6, pace) - 1.6) * walking;
 }
 
+/** An open book's size (metres): across both pages, and tall. */
+const BOOK_W = 0.26;
+const BOOK_H = 0.18;
+/** Where an open book is held: below the sternum and out in front of it (figure metres before scale). */
+function bookAt(figure: Figure): THREE.Vector3 {
+  const m = figure.plan.marks;
+  return new THREE.Vector3(0, m.ribY - 0.05, m.chestFront + 0.2);
+}
+
 function showBook(figure: Figure, open: boolean): void {
-  const hand = figure.bones[BONE.handR];
-  let book = hand.getObjectByName("held-book");
+  // Held open in both hands before the chest (carried by the chest, so it stays between the hands
+  // the read pose puts at its edges), its pages tipped up toward the face.
+  const chest = figure.bones[BONE.chest];
+  let book = chest.getObjectByName("held-book");
   if (!book && open) {
-    book = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.17, 0.028),
-      new THREE.MeshStandardMaterial({ color: "#8d2f2a", roughness: 0.62 }),
-    );
-    book.name = "held-book";
-    book.castShadow = true;
-    book.position.set(0.06, 0.14, 0.02);
-    book.rotation.set(1.15, 0.2, -0.2);
-    const page = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.15, 0.008),
-      new THREE.MeshStandardMaterial({ color: "#f4efe4", roughness: 0.85 }),
-    );
-    page.position.set(0, 0, 0.012);
-    book.add(page);
-    hand.add(book);
+    const cover = new THREE.MeshStandardMaterial({ color: 0x8d2f2a, roughness: 0.62 });
+    const paper = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.85 });
+    const group = new THREE.Group();
+    // (Two halves, a little V at the spine, so it reads as an open book.)
+    for (const side of [1, -1]) {
+      const half = new THREE.Group();
+      half.rotation.y = side * 0.14;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(BOOK_W / 2, BOOK_H, 0.012), cover);
+      board.position.set((side * BOOK_W) / 4, 0, 0);
+      board.castShadow = true;
+      const pages = new THREE.Mesh(new THREE.BoxGeometry(BOOK_W / 2 - 0.012, BOOK_H - 0.012, 0.014), paper);
+      pages.position.set((side * BOOK_W) / 4, 0, -0.012);
+      half.add(board, pages);
+      group.add(half);
+    }
+    group.name = "held-book";
+    chest.add(group);
+    book = group;
   }
-  if (book) book.visible = open;
+  if (!book) return;
+  book.visible = open;
+  if (!open) return;
+  const scale = figure.plan.marks.scale || 1;
+  const at = bookAt(figure);
+  const C = figure.plan.joints[BONE.chest];
+  book.position.set(at.x - C[0], at.y - C[1], at.z - C[2]);
+  // (The pages, on its near side, face up and back toward the eyes.)
+  book.rotation.set(0.95, 0, 0);
+  book.scale.setScalar(1 / scale);
 }
 
 /** A small thing held in a hand (made once, then shown or hidden). */
@@ -1143,6 +1174,29 @@ function makeApple(): THREE.Object3D {
   apple.position.set(0, 0.08, 0.045);
   apple.castShadow = true;
   return apple;
+}
+
+/** Cooking tongs: two long arms from the grip out past the fingers, slightly open. */
+function makeTongs(): THREE.Object3D {
+  const group = new THREE.Group();
+  for (const side of [1, -1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.26, 0.012), FORK_MATERIAL);
+    arm.position.set(side * 0.012, 0.13, 0);
+    arm.rotation.z = -side * 0.05;
+    group.add(arm);
+  }
+  group.position.set(0, 0.05, 0.03);
+  group.rotation.set(0.9, 0, 0);
+  return group;
+}
+
+/** A dish taken from the cupboard, held flat in the hand. */
+function makeDish(): THREE.Object3D {
+  const dish = new THREE.Mesh(PLATE_GEOMETRY, PLATE_MATERIAL);
+  dish.castShadow = true;
+  dish.position.set(0, 0.08, 0.06);
+  dish.rotation.set(1.3, 0, 0);
+  return dish;
 }
 
 /** A plate set down where the meal is (world), with food on it; carried by the rig, never by a hand. */
@@ -1207,6 +1261,23 @@ function blendPose(figure: Figure, from: Pose, to: Pose, mix: number, phase: num
   poseFigure(figure, from, phase, 0, mannerOf(from));
   const start = keptPose(figure);
   poseFigure(figure, to, phase, 0, mannerOf(to));
+  figure.bones.forEach((bone, index) => {
+    _blendQ.copy(bone.quaternion);
+    bone.quaternion.copy(start.q[index]).slerp(_blendQ, mix);
+    bone.position.lerp(start.p[index], 1 - mix);
+  });
+}
+
+/** The standing idle (at `phase`) blended by `mix` into the walk (at its own phase and stride). */
+function blendWalk(figure: Figure, phase: number, walkPhase: number, stride: number, mix: number, manner: number): void {
+  if (mix <= 0.001) {
+    poseFigure(figure, "idle", phase, 0, manner);
+    return;
+  }
+  poseFigure(figure, "idle", phase, 0, manner);
+  const start = keptPose(figure);
+  poseFigure(figure, "walk", walkPhase, stride, manner);
+  if (mix >= 0.999) return;
   figure.bones.forEach((bone, index) => {
     _blendQ.copy(bone.quaternion);
     bone.quaternion.copy(start.q[index]).slerp(_blendQ, mix);
@@ -1307,7 +1378,7 @@ export type ClipPlace = {
 type ClipPose = ReturnType<typeof sampleClip>["to"];
 
 /** The contact of a use, worked out once (per figure: the seat's depth is the body's own). */
-const PLANS = new WeakMap<object, { figure: Figure | null; seatId: string | null; plan: ContactPlan }>();
+const PLANS = new WeakMap<object, { figure: Figure | null; seatId: string | null; generation: number; plan: ContactPlan }>();
 
 function planOf(
   action: object,
@@ -1321,10 +1392,11 @@ function planOf(
   seated: boolean,
 ): ContactPlan {
   const known = PLANS.get(action);
-  if (known && known.figure === figure && known.seatId === piece.id) return known.plan;
+  const generation = probe?.generation ?? 0;
+  if (known && known.figure === figure && known.seatId === piece.id && known.generation === generation) return known.plan;
   const back = figure ? seatReach(figure.plan.marks) * figure.plan.marks.scale : 0.12;
   const plan = planContact(clip, piece, probe, floor, yaw, hold, back, seated);
-  PLANS.set(action, { figure, seatId: piece.id, plan });
+  PLANS.set(action, { figure, seatId: piece.id, generation, plan });
   return plan;
 }
 
@@ -1413,6 +1485,53 @@ function reachOf(u: number, clip?: ReturnType<typeof resolveClip>): number {
   return smooth((u - 0.45) / 0.5);
 }
 
+const _rise = { x: 0, z: 0 };
+/** The forward lean (radians at the hips) halfway between standing and sitting. */
+const RISE_LEAN = 0.45;
+/** How far ahead of the seated hips they may be while still most of the way down (metres). */
+const RISE_OVER = 0.11;
+
+/**
+ * Sitting down and getting up, the hips are over the feet while the body is upright: standing, they
+ * are ahead of the seat by most of a thigh, and they go back onto it only as they come down (and,
+ * getting up, come forward over the feet as they rise), so the shins never stand in the seat. The
+ * reach forward is the figure's own thigh, kept short of a table or desk edge ahead of the seat and of
+ * the way back out to the use point.
+ */
+function riseForward(
+  figure: Figure | null,
+  plan: ContactPlan | null,
+  sample: ReturnType<typeof sampleClip>,
+  yaw: number,
+  goalX: number,
+  goalZ: number,
+  useX: number,
+  useZ: number,
+  satOn: boolean,
+): { x: number; z: number } {
+  _rise.x = 0;
+  _rise.z = 0;
+  const marks = figure?.plan.marks;
+  const thigh = marks ? Math.hypot(marks.knee[0] - marks.hip[0], marks.knee[1] - marks.hip[1], marks.knee[2] - marks.hip[2]) * marks.scale : 0.42;
+  const gx = Math.sin(yaw);
+  const gz = Math.cos(yaw);
+  let reach = thigh * 0.85;
+  // (A table's or desk's edge ahead: the body stands clear of it.)
+  if (plan?.front !== undefined) reach = Math.min(reach, plan.front - 0.17);
+  // (Sat on with the back to it: never further out than the use point the person came in from.)
+  if (satOn) reach = Math.min(reach, (useX - goalX) * gx + (useZ - goalZ) * gz - 0.05);
+  if (!(reach > 0)) return _rise;
+  // (Most of the way down the hips are already over the seat's front, a hand's width ahead of where
+  // they settle; the rest of the reach is the last of the rise, as the knees straighten.)
+  const near = Math.min(reach, RISE_OVER);
+  const drop = sample.drop;
+  const ahead = drop >= 0.2 ? (near * (1 - drop)) / 0.8 : near + (reach - near) * smooth((0.2 - drop) / 0.2);
+  const k = ahead * smooth(sample.onto);
+  _rise.x = gx * k;
+  _rise.z = gz * k;
+  return _rise;
+}
+
 /**
  * The watch clip sits on a nearby chair when one is free, and stays standing in front of the
  * screen when the room has no seat close by. A meal at a table sits on the chair drawn up to it
@@ -1442,8 +1561,9 @@ function placeAtSeat(
   const hold = { x: anchor.useX + fx * full, z: anchor.useZ + fz * full };
   const plan = seat ? planOf(action, clip === "eat" ? "eat" : "sit", seat, figure, probe, surfaceY(hold.x, hold.z, story), yaw, hold, true) : null;
   const way = seatPath(plan, anchor.useX, anchor.useZ, plan?.hipX ?? hold.x, plan?.hipZ ?? hold.z, yaw, sample.onto, probe, surfaceY(hold.x, hold.z, story));
-  const hipX = way.x;
-  const hipZ = way.z;
+  const rise = seat ? riseForward(figure, plan, sample, yaw, plan?.hipX ?? hold.x, plan?.hipZ ?? hold.z, anchor.useX, anchor.useZ, false) : _rise;
+  const hipX = way.x + (seat ? rise.x : 0);
+  const hipZ = way.z + (seat ? rise.z : 0);
   const floor = surfaceY(hipX, hipZ, story);
   const support = seat ? (plan?.seat != null ? plan.seat - floor : sitCushion(seat, "sit")) : 0;
   const approach = Math.atan2(dx, dz);
@@ -1460,7 +1580,7 @@ function placeAtSeat(
     mix: sample.mix,
     drop: seat ? sample.drop : 0,
     cushion: support,
-    lean: seat ? -sample.pitch : 0,
+    lean: seat ? -sample.pitch + RISE_LEAN * 4 * sample.drop * (1 - sample.drop) : 0,
     hands: plan?.hands ?? NO_HANDS,
     reach: reachOf(u),
     work: plan?.work ?? null,
@@ -1543,8 +1663,16 @@ export function placeClip(
   const goalX = plan?.hipX ?? hold.x;
   const goalZ = plan?.hipZ ?? hold.z;
   const way = seatPath(plan, object.useX, object.useZ, goalX, goalZ, settled, sample.onto, probe, holdFloor);
-  const hipX = way.x;
-  const hipZ = way.z;
+  let hipX = way.x;
+  let hipZ = way.z;
+  // (Halfway down or up, the chest comes forward over the knees, as it does getting out of a chair.)
+  let riseLean = 0;
+  if (!sample.lie && clip !== "soak" && !plan?.standing && sampleClip(clip, 1).drop > 0.5) {
+    const rise = riseForward(figure, plan, sample, settled, goalX, goalZ, object.useX, object.useZ, satOn);
+    hipX += rise.x;
+    hipZ += rise.z;
+    riseLean = RISE_LEAN * 4 * sample.drop * (1 - sample.drop);
+  }
   const floor = surfaceY(hipX, hipZ, story);
   if (plan?.standing) {
     // At a desk with nothing to sit on: stood at it, the hands on its top, the legs straight.
@@ -1584,7 +1712,9 @@ export function placeClip(
   // leans it forward over the piece. Lying, the wrapper turns the other way about its x axis;
   // anything else bends at the hips instead, the feet staying flat where they stand.
   const along = sample.lie ? hipH * Math.sin(sample.pitch) : 0;
-  let y = floor + basin;
+  // (The feet stay on the room's floor until the body is over the tub: in from the use point, and
+  // back out to it, the basin's height comes and goes with the way onto the hold.)
+  let y = floor + basin * smooth(sample.onto);
   if (sample.lie) {
     // Feet on the mattress top, back a hand's width above it, never under the floor.
     const back = 0.12;
@@ -1606,7 +1736,7 @@ export function placeClip(
     mix: sample.mix,
     drop: sample.drop,
     cushion: clip === "soak" ? 0.02 : support,
-    lean: sample.lie ? 0 : -sample.pitch,
+    lean: sample.lie ? 0 : -sample.pitch + riseLean,
     hands: plan?.hands ?? NO_HANDS,
     reach: reachOf(u, clip),
     work: plan?.work ?? null,
@@ -1661,7 +1791,11 @@ function seatFold(figure: Figure, cushion: number): { hipY: number; legs: THREE.
 }
 
 /** The most a standing body bends at the hips to reach its work (radians, the clip's lean included). */
-const STAND_HINGE = 0.5;
+const STAND_HINGE = 0.72;
+/** The same for work at about the waist's height or above. */
+const STAND_HINGE_HIGH = 0.5;
+/** The most the knees give to lower a standing body toward low work (radians at the hip). */
+const STAND_KNEE = 0.55;
 
 /** Clips whose hands go to the body itself (the ear, the head) rather than to the piece. */
 const REACH_CLIPS = new Set<string>(["call", "bathe"]);
@@ -1790,7 +1924,9 @@ function settleReach(rig: Rig, figure: Figure, clip: ClipPlace, standing: boolea
     // Standing, the hips bend only so far (with the clip's own lean, about a third of a right angle
     // all told): what the hands still lack, the knees give, lowering the body with the back kept up,
     // as people stoop to a low drawer or a bed's cover rather than folding in two.
-    const room = standing ? Math.max(0, STAND_HINGE - Math.max(0, clip.lean)) : 0.45;
+    // (Work at the waist or above, a grill or a counter, takes a lesser bend: the head stays up.)
+    const low = clip.work !== null && clip.work < _hipAt.y - 0.3;
+    const room = standing ? Math.max(0, (low ? STAND_HINGE : STAND_HINGE_HIGH) - Math.max(0, clip.lean)) : 0.45;
     const hip = Math.min(best, room);
     hingeHips(figure, hip * weight);
     if (standing) {
@@ -1798,11 +1934,17 @@ function settleReach(rig: Rig, figure: Figure, clip: ClipPlace, standing: boolea
       bones[BONE.armL].getWorldPosition(_shoulder);
       bones[BONE.armR].getWorldPosition(_arm);
       _shoulder.add(_arm).multiplyScalar(0.5);
-      const short = _shoulder.distanceTo(_aim) - length * 0.9;
+      // Lowering only helps when the work is below the reach: how far the shoulders must come down
+      // for the hands, at the work's distance ahead, to get to it. (Work out of reach ahead is not
+      // squatted toward: the arms reach as far as they go.)
+      const ahead = Math.hypot(_aim.x - _shoulder.x, _aim.z - _shoulder.z);
+      const arm = length * 0.9;
+      const short = ahead < arm ? _shoulder.y - _aim.y - Math.sqrt(arm * arm - ahead * ahead) : 0;
       const thigh = Math.hypot(J[BONE.shinL][0] - J[BONE.legL][0], J[BONE.shinL][1] - J[BONE.legL][1], J[BONE.shinL][2] - J[BONE.legL][2]) * scale;
       // A knee bend of `a` (the thigh forward, the shin back twice as far, the foot level) lowers the
-      // hips by about twice the thigh's (1 - cos a), the feet staying under them.
-      const a = short > 0 ? Math.min(1.05, Math.acos(Math.max(-1, 1 - short / (2 * thigh)))) * weight : 0;
+      // hips by about twice the thigh's (1 - cos a), the feet staying under them. Only a give: a
+      // deeper stoop is the hips' hinge, never a squat with the back upright.
+      const a = short > 0 ? Math.min(STAND_KNEE, Math.acos(Math.max(-1, 1 - short / (2 * thigh)))) * weight : 0;
       if (a > 0.005) {
         for (const [leg, shin, foot] of [[BONE.legL, BONE.shinL, BONE.footL], [BONE.legR, BONE.shinR, BONE.footR]]) {
           bones[leg].rotateX(-a);
@@ -1974,6 +2116,170 @@ function settleLyingLegs(figure: Figure, pose: string, joint: "knee" | "hip"): v
   shins[1].set(solved[1]);
 }
 
+/** The backward bend of the spine and chest that lays each figure's shoulders on the mattress. */
+const LIE_BACK = new WeakMap<Figure, number>();
+
+/**
+ * Lying on the back, the shoulder blades rest on the mattress with the seat: a figure whose back
+ * curves forward off it (a round seat, a straight spine) is eased back at the spine and the chest,
+ * as little as does, until its chest comes down to the seat's plane.
+ */
+function settleLyingBack(figure: Figure): void {
+  const seat = seatSet(figure);
+  const upper = skinSet(figure, "chestBack", [figure.bones[BONE.chest]], () => true, 3);
+  if (!seat || !upper) return;
+  const spine = figure.bones[BONE.spine];
+  const chest = figure.bones[BONE.chest];
+  let turn = LIE_BACK.get(figure);
+  if (turn === undefined) {
+    const s0 = spine.rotation.x, c0 = chest.rotation.x;
+    const gap = (t: number): number => {
+      spine.rotation.x = s0 + t / 2;
+      chest.rotation.x = c0 + t / 2;
+      figure.group.updateMatrixWorld(true);
+      const frame = groupFrame(figure).clone();
+      const value = lowestIn(upper, frame).y - lowestIn(seat, frame).y;
+      spine.rotation.x = s0;
+      chest.rotation.x = c0;
+      return value;
+    };
+    turn = 0;
+    // (Backward is toward the mattress for a body on its back: the chest's turn about x the less.)
+    while (turn > -0.5 && gap(turn) > 0.012) turn -= 0.02;
+    LIE_BACK.set(figure, turn);
+  }
+  spine.rotation.x += turn / 2;
+  chest.rotation.x += turn / 2;
+}
+
+/** The turn each arm is given (about x and z at the shoulder, and the elbow's bend) to keep it off the mattress, per pose. */
+const LIE_ARMS = new WeakMap<Figure, Map<string, number[]>>();
+/** (Legs are turned at the hip in their own sideways swing, z; arms at the shoulder, x and z; both bend at the elbow or knee.) */
+
+/**
+ * Lying on the side, the lower arm lies on the mattress beside the body, never under it: an arm
+ * that reaches lower than the seat (a broad shoulder, a long arm) would prop the whole body up off
+ * the mattress. It is turned at the shoulder and the elbow, as little as does, until it rests no
+ * lower than the seat.
+ */
+function settleLyingArms(figure: Figure, pose: string): void {
+  const seat = seatSet(figure);
+  if (!seat) return;
+  const sides = [
+    [BONE.armL, BONE.foreL, BONE.handL],
+    [BONE.armR, BONE.foreR, BONE.handR],
+    [BONE.legL, BONE.shinL, BONE.footL],
+    [BONE.legR, BONE.shinR, BONE.footR],
+  ] as const;
+  const spine = figure.bones[BONE.spine];
+  const chest = figure.bones[BONE.chest];
+  let solved = LIE_ARMS.get(figure)?.get(pose);
+  if (!solved) {
+    const group = figure.group;
+    const result = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    // First the trunk: broad shoulders on narrow hips put the under shoulder lower than the hip, and
+    // the body would rest on the shoulder with the hips up in the air. The spine bends sideways
+    // (whichever of its turns does it) until the chest rests on the seat's plane; narrow shoulders on
+    // wide hips bend it the other way, so the shoulder comes down onto the mattress as well.
+    // (The chest and the shoulders: an upper arm's top is the shoulder a side-lying body rests on.)
+    const upper = skinSet(figure, "chestShoulders", [chest, figure.bones[BONE.armL], figure.bones[BONE.armR]], () => true, 3);
+    if (upper) {
+      const y0 = spine.rotation.y, z0 = spine.rotation.z, cy0 = chest.rotation.y, cz0 = chest.rotation.z;
+      const gap = (axis: "y" | "z", turn: number): number => {
+        spine.rotation[axis] = (axis === "y" ? y0 : z0) + turn / 2;
+        chest.rotation[axis] = (axis === "y" ? cy0 : cz0) + turn / 2;
+        group.updateMatrixWorld(true);
+        const frame = groupFrame(figure).clone();
+        const value = lowestIn(seat, frame).y - lowestIn(upper, frame).y;
+        spine.rotation.set(spine.rotation.x, y0, z0);
+        chest.rotation.set(chest.rotation.x, cy0, cz0);
+        return value;
+      };
+      if (Math.abs(gap("z", 0)) > 0.012) {
+        let best: [number, number] | null = null;
+        for (let step = 1; step <= 20 && !best; step++) {
+          for (const [axis, sign] of [[0, 1], [0, -1], [1, 1], [1, -1]] as const) {
+            if (Math.abs(gap(axis ? "y" : "z", sign * step * 0.03)) <= 0.012) {
+              best = [axis, sign * step * 0.03];
+              break;
+            }
+          }
+        }
+        if (best) result[12 + best[0]] = best[1];
+      }
+      spine.rotation[result[12] !== 0 ? "z" : "y"] += (result[12] || result[13]) / 2;
+      chest.rotation[result[12] !== 0 ? "z" : "y"] += (result[12] || result[13]) / 2;
+    }
+    sides.forEach((bones, index) => {
+      const set = skinSet(figure, `limb${bones[0]}`, bones.map((bone) => figure.bones[bone]), () => true, 3);
+      if (!set) return;
+      const arm = figure.bones[bones[0]];
+      const fore = figure.bones[bones[1]];
+      const x0 = arm.rotation.x;
+      const z0 = arm.rotation.z;
+      const f0 = fore.rotation.x;
+      // (A leg's shoe stays on the seat's plane, where the legs' own solve put it, when it can: only
+      // the thigh and the knee are drawn up off the mattress. Else the shoe may come up with them.)
+      const shoe = index < 2 ? null : skinSet(figure, `shoe${bones[2]}`, [figure.bones[bones[2]]], () => true, 3);
+      let keepShoe = shoe !== null;
+      const below = (dx: number, dz: number, df: number): number => {
+        arm.rotation.x = x0 + dx;
+        arm.rotation.z = z0 + dz;
+        fore.rotation.x = f0 + df;
+        group.updateMatrixWorld(true);
+        const frame = groupFrame(figure).clone();
+        const seatY = lowestIn(seat, frame).y;
+        const under = seatY - lowestIn(set, frame).y;
+        if (shoe && keepShoe && (dx !== 0 || dz !== 0 || df !== 0) && Math.abs(lowestIn(shoe, frame).y - seatY) > 0.015) return Infinity;
+        return under;
+      };
+      if (below(0, 0, 0) > (index < 2 ? 0.004 : 0.01)) {
+        let best: number[] | null = null;
+        for (let pass = 0; pass < 2 && !best; pass++) {
+          keepShoe = shoe !== null && pass === 0;
+          let bestCost = Infinity;
+          for (let i = -5; i <= 5; i++) {
+            for (let j = -5; j <= 5; j++) {
+              for (let k = -3; k <= 4; k++) {
+                const dx = i * 0.2, dz = j * 0.2, df = k * 0.25;
+                const cost = dx * dx + dz * dz + 0.5 * df * df;
+                if (cost >= bestCost) continue;
+                if (below(dx, dz, df) <= (index < 2 ? 0.004 : 0.01)) {
+                  best = [dx, dz, df];
+                  bestCost = cost;
+                }
+              }
+            }
+          }
+        }
+        if (best) result.splice(index * 3, 3, ...best);
+      }
+      arm.rotation.x = x0;
+      arm.rotation.z = z0;
+      fore.rotation.x = f0;
+    });
+    solved = result;
+    let poses = LIE_ARMS.get(figure);
+    if (!poses) {
+      poses = new Map();
+      LIE_ARMS.set(figure, poses);
+    }
+    poses.set(pose, solved);
+    // (The trunk's bend was left in place for the arms' solve: it is taken off, and all put on below.)
+    spine.rotation[solved[12] !== 0 ? "z" : "y"] -= (solved[12] || solved[13]) / 2;
+    chest.rotation[solved[12] !== 0 ? "z" : "y"] -= (solved[12] || solved[13]) / 2;
+  }
+  spine.rotation.z += solved[12] / 2;
+  chest.rotation.z += solved[12] / 2;
+  spine.rotation.y += solved[13] / 2;
+  chest.rotation.y += solved[13] / 2;
+  sides.forEach((bones, index) => {
+    figure.bones[bones[0]].rotation.x += solved[index * 3];
+    figure.bones[bones[0]].rotation.z += solved[index * 3 + 1];
+    figure.bones[bones[1]].rotation.x += solved[index * 3 + 2];
+  });
+}
+
 /**
  * Beds and lounges measured for lying (by where they stand and how they are turned): a moved or
  * turned piece is measured anew, and every plan is let go on a build edit (a wall or a neighbour moved).
@@ -1982,7 +2288,7 @@ const LIE_PLANS = new Map<string, LiePlan>();
 let lieRevision = -1;
 
 function liePlanOf(object: SimObject, probe: ContactProbe, floor: number, lounge: boolean): LiePlan | null {
-  const key = `${object.id}|${object.x.toFixed(2)},${object.z.toFixed(2)},${object.yaw.toFixed(2)}|${lounge ? 1 : 0}`;
+  const key = `${object.id}|${object.x.toFixed(2)},${object.z.toFixed(2)},${object.yaw.toFixed(2)}|${lounge ? 1 : 0}|${floor.toFixed(2)}|${probe.generation ?? 0}`;
   const known = LIE_PLANS.get(key);
   if (known) return known;
   const plan = planLie(object, probe, floor, lounge);
@@ -2031,7 +2337,10 @@ function curlLegs(figure: Figure, extra: number, settle = true): void {
     figure.bones[shin].rotation.x = Math.max(0.2, Math.min(2.5, figure.bones[shin].rotation.x + extra * (extra > 0 ? 0.4 : 1.2)));
   }
   // (The legs swung at the hip again so both feet still rest on the seat's plane.)
-  if (settle) settleLyingLegs(figure, `nap|${extra.toFixed(2)}`, "hip");
+  if (settle) {
+    settleLyingLegs(figure, `nap|${extra.toFixed(2)}`, "hip");
+    settleLyingArms(figure, `nap|${extra.toFixed(2)}`);
+  }
 }
 
 /** How the side-lying legs are let out (negative) or drawn up (positive), tried in turn. */
@@ -2142,7 +2451,7 @@ const BEDSIDE_PACE = 1.05;
 const SIT_DOWN = 0.6;
 const STAND_UP = 0.5;
 const LIE_DOWN_LEAST = 0.8;
-const LIE_UP = 0.9;
+const LIE_UP = 1.1;
 /** The heading each lying use began with (the walk in), so the first steps turn from it. */
 const LIE_FROM = new WeakMap<object, number>();
 
@@ -2185,12 +2494,18 @@ function lieStep(rig: Rig, agent: Agent, clip: ClipPlace, far: number): LieStep 
   }
   if (stage === "exit") {
     const total = EXIT_SECONDS[id];
-    if (time < LIE_UP) return { part: "lie", k: 1 - smooth(time / LIE_UP), t: time, span: LIE_UP, from, leaving: true };
-    if (time < LIE_UP + STAND_UP) return { part: "sit", k: 1 - smooth((time - LIE_UP) / STAND_UP), t: time - LIE_UP, span: STAND_UP, from, leaving: true };
-    const span = Math.max(0.3, total - LIE_UP - STAND_UP);
-    const t = time - LIE_UP - STAND_UP;
+    // (The walk back out gets the time its distance takes at a walking pace, with a turn first;
+    // sitting up and standing share what is left, so the last steps never rush to the use point.)
+    const walkT = walking ? Math.max(0.5, far / BEDSIDE_PACE + 0.15) : 0;
+    const squeeze = Math.min(1, Math.max(0.5, (total - walkT) / (LIE_UP + STAND_UP)));
+    const lieUp = LIE_UP * squeeze;
+    const standUp = STAND_UP * squeeze;
+    if (time < lieUp) return { part: "lie", k: 1 - smooth(time / lieUp), t: time, span: lieUp, from, leaving: true };
+    if (time < lieUp + standUp) return { part: "sit", k: 1 - smooth((time - lieUp) / standUp), t: time - lieUp, span: standUp, from, leaving: true };
+    const span = Math.max(0.3, total - lieUp - standUp);
+    const t = time - lieUp - standUp;
     // (The first steps wait for the turn toward the way out to be under way.)
-    return { part: walking ? "walk" : "sit", k: walking ? 1 - strideOut((t - 0.2) / Math.max(0.1, span - 0.2)) : 0, t, span, from, leaving: true };
+    return { part: walking ? "walk" : "sit", k: walking ? 1 - strideOut((t - 0.12) / Math.max(0.1, span - 0.12)) : 0, t, span, from, leaving: true };
   }
   return { part: "lie", k: 1, t: 0, span: 1, from, leaving: false };
 }
@@ -2315,10 +2630,12 @@ function placeLying(rig: Rig, figure: Figure, agent: Agent, using: SimObject, cl
     } else {
       yaw = yawOut + turnBetween(yawOut, travel) * smooth(step.t / 0.3);
     }
-    const moving = far > 0.05 ? Math.min(1, (step.t - (away ? 0.2 : 0)) / 0.2, (step.span - step.t) / 0.25) : 0;
+    const moving = far > 0.05 ? Math.min(1, (step.t - (away ? 0.12 : 0)) / 0.2, (step.span - step.t) / 0.25) : 0;
     const stride = Math.max(0, moving) * Math.min(1.4, 1 / WALK_STRIDE_SPEED);
     const covered = far * (away ? 1 - k : k);
-    poseFigure(figure, stride > 0.02 ? "walk" : "idle", walkRate(figure, 1, wrapper.scale.x) * covered, stride, rig.manner);
+    // (From the standing idle the sitting up ended in, into the walk as the stride grows, and back
+    // into the idle at the use point: never a switch of pose, which jolts the hips.)
+    blendWalk(figure, rig.phase, walkRate(figure, 1, wrapper.scale.x) * covered, stride, smooth(Math.max(0, moving) / 0.6), rig.manner);
     y = ground;
     rig.visualY = ground;
     wrapper.position.set(x, y, z);
@@ -2352,9 +2669,53 @@ function placeLying(rig: Rig, figure: Figure, agent: Agent, using: SimObject, cl
     rig.visualY = y;
     wrapper.position.set(x, y, z);
     wrapper.rotation.y = yaw;
+    // (Swinging round, a hanging leg would pass through the mattress's edge: it is drawn up over it.)
+    if (k < 1) liftFeetOver(rig, figure, plan);
   }
   rig.yaw = yaw;
   return true;
+}
+
+/**
+ * Draw up (at the hip and the knee) any leg whose shoe is in the piece (inside its measured top's
+ * outline and under that top), as a person lifts the legs onto a bed rather than dragging them through it.
+ */
+function liftFeetOver(rig: Rig, figure: Figure, plan: LiePlan): void {
+  for (const [side, leg, shin, foot] of [[1, BONE.legL, BONE.shinL, BONE.footL], [-1, BONE.legR, BONE.shinR, BONE.footR]] as const) {
+    const shoe = skinSet(figure, `shoe${side}`, [figure.bones[foot]], () => true, 6);
+    if (!shoe) continue;
+    for (let step = 0; step < 16; step++) {
+      rig.wrapper.updateMatrixWorld(true);
+      if (deepestIn(shoe, plan) < 0.01) break;
+      figure.bones[leg].rotation.x -= 0.1;
+      figure.bones[shin].rotation.x = Math.min(2.5, figure.bones[shin].rotation.x + 0.14);
+    }
+  }
+}
+
+/** How far the deepest of a set's posed points is under a lying plan's top, inside its outline (2 cm round it). */
+function deepestIn(set: SkinSet, plan: LiePlan): number {
+  const { bones, weights, points } = set;
+  let deepest = 0;
+  for (let v = 0; v < bones.length; v += 4) {
+    let x = 0, y = 0, z = 0;
+    for (let k = v; k < v + 4; k++) {
+      const w = weights[k];
+      if (w === 0) continue;
+      const e = bones[k].matrixWorld.elements;
+      const px = points[k * 3], py = points[k * 3 + 1], pz = points[k * 3 + 2];
+      x += w * (e[0] * px + e[4] * py + e[8] * pz + e[12]);
+      y += w * (e[1] * px + e[5] * py + e[9] * pz + e[13]);
+      z += w * (e[2] * px + e[6] * py + e[10] * pz + e[14]);
+    }
+    const under = plan.bed - y;
+    if (under <= deepest) continue;
+    const along = (x - plan.headX) * plan.ax + (z - plan.headZ) * plan.az;
+    const across = (x - plan.headX) * plan.sx + (z - plan.headZ) * plan.sz;
+    if (along < -plan.headRoom - 0.02 || along > plan.length + 0.02 || across < -plan.far - 0.02 || across > plan.edge + 0.02) continue;
+    deepest = under;
+  }
+  return deepest;
 }
 
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number, probe: ContactProbe | null = null): void {
@@ -2468,6 +2829,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       hips.position.y = rest + (seated - rest) * clip.drop;
     }
     const standing = clip.drop <= 0.001 && !LYING.has(clip.clip) && clip.pitch === 0;
+    // Listening, a hand goes back to the set now and then (the volume, the next track), and away again.
+    if (clip.clip === "listen" && clip.u >= 0.999 && clip.hands.length > 0) clip.reach = smooth((Math.sin(rig.phase * 0.22) - 0.45) / 0.4);
     if (Math.abs(clip.lean) > 0.001 || clip.hands.length > 0 || REACH_CLIPS.has(clip.clip)) settleReach(rig, figure, clip, standing);
     else if (standing) groundSoles(rig, figure);
     showBook(figure, clip.clip === "read" && clip.u > 0.55);
@@ -2476,12 +2839,17 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const plateGoal = eating ? clip.hands.find((goal) => goal.side < 0) ?? null : null;
     showPlate(rig, plateGoal ? { x: plateGoal.x, y: plateGoal.y - 0.035, z: plateGoal.z } : null);
     holdInHand(figure, -1, "held-fork", eating && plateGoal !== null, makeFork);
-    holdInHand(figure, -1, "held-snack", clip.clip === "snack" && clip.u > 0.62, makeApple);
+    // (The snack is in hand only once the door has been opened and the hand has come away from it.)
+    holdInHand(figure, -1, "held-snack", clip.clip === "snack" && clip.u > 0.82, makeApple);
+    holdInHand(figure, -1, "held-tongs", clip.clip === "cook" && clip.reach > 0.3, makeTongs);
+    holdInHand(figure, 1, "held-dish", clip.clip === "dish" && clip.u > 0.7, makeDish);
   } else {
     showBook(figure, false);
     showPlate(rig, null);
     holdInHand(figure, -1, "held-fork", false, makeFork);
     holdInHand(figure, -1, "held-snack", false, makeApple);
+    holdInHand(figure, -1, "held-tongs", false, makeTongs);
+    holdInHand(figure, 1, "held-dish", false, makeDish);
     const pose: Pose = talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
     // The pose leaves the shoes a little above or below the surface. Shift the whole

@@ -9,7 +9,14 @@ import * as THREE from "three";
  * edit, so a piece moved, turned or built round in build mode is measured anew. `ownOnly` measures
  * only the piece's own meshes (its front, not a flower bed or a rug before it).
  */
-export type ContactProbe = (objectId: string | null, x: number, z: number, from: number, to: number, ownOnly?: boolean) => number | null;
+export type ContactProbe = ((objectId: string | null, x: number, z: number, from: number, to: number, ownOnly?: boolean) => number | null) & {
+  /**
+   * Bumped whenever what was measured may have changed (a build edit, or a piece's drawn root
+   * replaced: a piece moved or turned is drawn anew a frame or more after the sim moves it). Plans
+   * worked out from the probe are kept only while this stays the same.
+   */
+  generation?: number;
+};
 
 const _origin = new THREE.Vector3();
 const _down = new THREE.Vector3(0, -1, 0);
@@ -52,11 +59,26 @@ export function createContactProbe(
     return best;
   };
   let seen: number | null = null;
-  return (objectId, x, z, from, to, ownOnly = false) => {
+  /** The drawn root each piece was measured on (a redraw replaces it). */
+  const drawn = new Map<string, THREE.Object3D | undefined>();
+  const probe: ContactProbe = (objectId, x, z, from, to, ownOnly = false) => {
     const now = revision();
     if (now !== seen) {
       seen = now;
       cache.clear();
+      drawn.clear();
+      probe.generation = (probe.generation ?? 0) + 1;
+    }
+    if (objectId) {
+      const root = pieces(objectId);
+      if (!drawn.has(objectId)) drawn.set(objectId, root);
+      else if (drawn.get(objectId) !== root) {
+        // (Drawn anew since it was measured: what was measured against the old drawing is let go.)
+        cache.clear();
+        drawn.clear();
+        drawn.set(objectId, root);
+        probe.generation = (probe.generation ?? 0) + 1;
+      }
     }
     const stand = objectId ? where(objectId) : undefined;
     const key = `${objectId ?? ""}${ownOnly ? "!" : ""}|${stand ? `${stand.x.toFixed(2)},${stand.z.toFixed(2)},${(stand.yaw ?? 0).toFixed(2)}` : ""}|${x.toFixed(2)},${z.toFixed(2)}|${from.toFixed(2)}|${to.toFixed(2)}`;
@@ -76,4 +98,6 @@ export function createContactProbe(
     cache.set(key, top);
     return top;
   };
+  probe.generation = 0;
+  return probe;
 }
