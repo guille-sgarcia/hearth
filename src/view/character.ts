@@ -512,14 +512,14 @@ const _euler = new THREE.Euler();
  * hips actually are in the world, so a bob in the walk or a tilt of the head
  * reaches them.
  */
-export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number, dt: number): void {
+export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number, dt: number, quality = 1): void {
   const { hair, cloth, headScale } = figure.swing;
   wrapper.updateMatrixWorld(true);
   const scale = figure.plan.marks.scale * wrapper.scale.x;
   if (hair) {
     // (The hair's rig reads the bones' world frames itself: gravity, the body's capsules, the pillow.)
     figure.bones[BONE.head].getWorldPosition(_place);
-    hair.update(dt, _place, yaw, scale * headScale);
+    hair.update(dt, _place, yaw, scale * headScale, quality);
   }
   if (cloth) {
     figure.bones[0].getWorldPosition(_place);
@@ -1568,7 +1568,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       rig.blinkHold = 0.11;
     }
   }
-  swingFigure(figure, rig.wrapper, yaw, dt);
+  swingFigure(figure, rig.wrapper, yaw, dt, agent.role === "player" ? 1 : 0.5);
 
   // Eyes: glance about in small jumps, and hold a partner's gaze while talking.
   rig.glanceAt -= dt;

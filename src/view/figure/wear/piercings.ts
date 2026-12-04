@@ -205,18 +205,24 @@ function ringAt(kit: Kit, material: THREE.Material, pin: Pin, r: number, along: 
 
 /** How far back from straight down a septum ring's lower arc leans, under the columella toward the lip. */
 export const SEPTUM_LEAN = (25 * Math.PI) / 180;
+/**
+ * How far over the skin under the columella a septum ring's top passes through the wall, as a share of
+ * its radius. (At about half, the ring's shoulders hung out under the nostrils and from the front it
+ * read as a whole circle hung from the nose, not a horseshoe coming out of it.)
+ */
+export const SEPTUM_IN = 0.8;
 
 /**
  * The septum ring: through the wall between the nostrils from side to side, so its plane faces
  * forward (leaning back at its foot), a horseshoe under the columella from the front and nearly
- * edge-on in profile. Its top passes through the wall well up (0.55 of its radius) above the skin under
+ * edge-on in profile. Its top passes through the wall well up (SEPTUM_IN of its radius) above the skin under
  * it, so the top of the ring is hidden in the nose and the nostrils.
  */
 export function septumRingFrame(pin: Pin, r: number): { centre: THREE.Vector3; quaternion: THREE.Quaternion } {
   const up = new THREE.Vector3(0, Math.cos(SEPTUM_LEAN), Math.sin(SEPTUM_LEAN));
   const x = new THREE.Vector3(1, 0, 0);
   const quaternion = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, new THREE.Vector3().crossVectors(x, up)));
-  const hole = new THREE.Vector3(...pin.at).add(new THREE.Vector3(0, 0.55 * r, -0.0015));
+  const hole = new THREE.Vector3(...pin.at).add(new THREE.Vector3(0, SEPTUM_IN * r, -0.0015));
   return { centre: hole.addScaledVector(up, -r), quaternion };
 }
 

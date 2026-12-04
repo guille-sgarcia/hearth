@@ -87,6 +87,11 @@ export type HairRigStyle = {
   swing?: number;
   /** Cut short of the shoulders: lying down, the hair in front falls back to the pillow as the rest does, never down the chest. */
   short?: boolean;
+  /**
+   * The most a link may bend from the one above it beyond how it bends at rest, radians: hair has some
+   * stiffness, so pushed up round a cheek or the jaw a lock's end curls, it never folds back up on itself.
+   */
+  bend?: number;
 };
 
 // (Long hair and a bob are damped close to critically, so a step off from standing makes them trail
@@ -98,7 +103,7 @@ export const RIG_STYLES: Record<"long" | "short" | "bob" | "tail", HairRigStyle>
   // (A bob is short and holds its shape: set off walking, a softer one swung its ends back several
   // centimetres and its hem rolled up into a puff behind.)
   // (Tilted, a bob hung half way to plumb swung its high side in across the cheek: it keeps more of the head's own shape.)
-  bob: { follow: [0.05, 0.15], hang: [0.15, 0.32], stiff: [400, 260], drag: [38, 31], sway: 0.12, swing: 0.12, short: true },
+  bob: { follow: [0.05, 0.15], hang: [0.15, 0.32], stiff: [400, 260], drag: [38, 31], sway: 0.12, swing: 0.12, short: true, bend: 0.6 },
   tail: { follow: [0, 0.1], hang: [0.55, 0.85], stiff: [110, 55], drag: [12, 9], swing: 0.5 },
 };
 
@@ -268,6 +273,8 @@ export class HairRig {
   private readonly restVec: THREE.Vector3[] = [];
   private readonly restDir: THREE.Vector3[] = [];
   private readonly len: number[] = [];
+  /** Per link (below the first): how far it bends from the link above it at rest, radians. */
+  private readonly restBend: number[] = [];
   /** Per chain: its joints in the world (root first), where they were a step ago, and where each link aims. */
   private readonly p: THREE.Vector3[] = [];
   private readonly prev: THREE.Vector3[] = [];
@@ -350,6 +357,7 @@ export class HairRig {
         const at = rest[k * (L + 1) + j];
         this.spacing.push(joined ? rest[(k + 1) * (L + 1) + j].distanceTo(at) : -1);
       }
+      for (let j = 0; j < L; j++) this.restBend.push(j > 0 ? this.restDir[k * L + j].angleTo(this.restDir[k * L + j - 1]) : 0);
       this.anchor.push(new THREE.Vector3());
       this.anchorWas.push(new THREE.Vector3());
       this.frame.push(new THREE.Vector3());
@@ -433,11 +441,13 @@ export class HairRig {
   }
 
   /**
-   * Step by `dt` seconds. (The other arguments are those of the cloth's pendulums, kept for the
+   * Step by `dt` seconds. (The middle arguments are those of the cloth's pendulums, kept for the
    * caller: the rig reads where the head and chest are from their world matrices, which the caller
-   * has brought up to date.)
+   * has brought up to date.) `quality` (a quarter to 1) is how finely the frame is stepped: 1 at
+   * RIG_STEP, a half at twice that, so a person in the background costs about half as much (never
+   * fewer than one step a frame).
    */
-  update(dt: number, _place?: THREE.Vector3, _yaw?: number, _scale?: number): void {
+  update(dt: number, _place?: THREE.Vector3, _yaw?: number, _scale?: number, quality = 1): void {
     const style = this.spec.style;
     this.headSpace.matrixWorld.decompose(_pos, _headQ, _scl);
     const s = (_scl.x + _scl.y + _scl.z) / 3;
@@ -539,6 +549,10 @@ export class HairRig {
     this.bobWas = _pos.y;
     // (Walking, the fall is held less to the back, so it swings.)
     const pin = (style.pin ?? 0) * (1 - lying) * (1 - 0.5 * Math.min(1, this.pace / 1.3));
+    // Lying on the back, the hair behind the shoulders lies where it was on the back, under the body. (Left
+    // free, it was pushed out of the shoulders and up off the mattress, the only way open, and stood out
+    // flat to either side of the shoulders like wings.)
+    const pinBack = style.pin ? Math.max(pin, 0.9 * lying) : pin;
 
     if (!this.started) {
       this.started = true;
@@ -552,7 +566,11 @@ export class HairRig {
       this.capsAtStep(1, 1, true);
       for (let it = 0; it < 4; it++) {
         this.hold(s);
-        for (let k = 0; k < this.n; k++) this.collide(k, s, lying, floorY, 0);
+        for (let k = 0; k < this.n; k++) {
+          this.unfold(k);
+          this.collide(k, s, lying, floorY, 0);
+          if (!this.underBody(k, lying)) this.unfold(k);
+        }
       }
       for (let i = 0; i < this.p.length; i++) {
         this.prev[i].copy(this.p[i]);
@@ -570,7 +588,8 @@ export class HairRig {
       // part of a step over from one frame to the next stuttered); never more than a tenth of a second
       // of it in one frame.
       const span = Math.min(dt, 0.1);
-      const steps = Math.max(1, Math.min(Math.round(0.1 / RIG_STEP), Math.round(span / RIG_STEP)));
+      const step = RIG_STEP / Math.min(1, Math.max(0.25, quality));
+      const steps = Math.max(1, Math.min(Math.round(0.1 / step), Math.round(span / step)));
       const h = span / steps;
       for (let step = 0; step < steps; step++) {
         const scaleV = h / this.hWas;
@@ -612,7 +631,8 @@ export class HairRig {
             // (Low down, eased toward where it lies on the body at rest: hair lying down the back stays
             // there when the head turns, twisting at the nape, instead of the whole fall swinging round
             // onto one shoulder; hair in front, hanging free, less so.)
-            if (pin > 0 && j >= 2) _t.lerp(_v.lerpVectors(this.onChestWas[i], this.onChestNow[i], (step + 1) / steps), pin * Math.min(1, (j - 1) / (L - 2)) * (this.spec.front[k] ? 0.5 : 1));
+            const pinK = this.spec.front[k] ? pin * 0.5 : pinBack;
+            if (pinK > 0 && j >= 2) _t.lerp(_v.lerpVectors(this.onChestWas[i], this.onChestNow[i], (step + 1) / steps), pinK * Math.min(1, (j - 1) / (L - 2)));
             // Verlet: the velocity is what the last step moved (for a step of this length). Only motion
             // against the body is damped (the hair is not dragged back by the air at a steady walk; it
             // swings when the body changes pace).
@@ -627,7 +647,11 @@ export class HairRig {
         }
         this.hWas = h;
         this.hold(s);
-        for (let k = 0; k < this.n; k++) this.collide(k, s, lying, floorY, steps);
+        for (let k = 0; k < this.n; k++) {
+          this.unfold(k);
+          this.collide(k, s, lying, floorY, steps);
+          if (!this.underBody(k, lying)) this.unfold(k);
+        }
       }
       for (let k = 0; k < this.n; k++) this.anchorWas[k].copy(this.anchor[k]);
       for (let i = 0; i < this.aim.length; i++) {
@@ -771,6 +795,8 @@ export class HairRig {
       const now = this.pushNow[l], want = _pushT[l];
       // (Never more than a few centimetres: deeper than that the chains are wrong, not the hair round them.)
       if (want.lengthSq() > RIG_PUSH * RIG_PUSH) want.setLength(RIG_PUSH);
+      // (Nor, lying down, the long hair behind that lies under the body: see collide.)
+      if (lying > 0 && l % L > 0 && !this.spec.front[Math.floor(l / L)] && this.spec.style.pin !== undefined) want.multiplyScalar(1 - lying);
       // Out at once, as far as it must; back in slowly, as it clears.
       if (want.lengthSq() >= now.lengthSq()) now.copy(want);
       else now.lerp(want, ease);
@@ -824,6 +850,40 @@ export class HairRig {
     }
   }
 
+  /**
+   * Keep each link of chain `k` from bending further from the link above it than the style allows
+   * (beyond its bend at rest): turned back toward it about their common joint, the link keeping its length.
+   */
+  /**
+   * Whether chain `k` is long hair behind, lying under the body (see collide). Its bend is kept before
+   * it is put there, never after: turned back out after, it went out past the shoulder again.
+   */
+  private underBody(k: number, lying: number): boolean {
+    return lying > 0.5 && !this.spec.front[k] && this.spec.style.pin !== undefined;
+  }
+
+  private unfold(k: number): void {
+    const most = this.spec.style.bend ?? 1.2;
+    const o = k * (L + 1);
+    for (let j = 2; j <= L; j++) {
+      const a = this.p[o + j - 2], b = this.p[o + j - 1], c = this.p[o + j];
+      _a.subVectors(b, a);
+      _b.subVectors(c, b);
+      const la = _a.length(), lb = _b.length();
+      if (la < 1e-9 || lb < 1e-9) continue;
+      _a.multiplyScalar(1 / la);
+      _b.multiplyScalar(1 / lb);
+      const limit = this.restBend[k * L + j - 1] + most;
+      const angle = Math.acos(Math.max(-1, Math.min(1, _a.dot(_b))));
+      if (angle <= limit) continue;
+      // (Straight back on itself the way round is not known: bent no further than the limit along whatever side it leans.)
+      _c.copy(_b).addScaledVector(_a, -_a.dot(_b));
+      if (_c.lengthSq() < 1e-12) continue;
+      _c.normalize();
+      c.copy(b).addScaledVector(_a, Math.cos(limit) * lb).addScaledVector(_c, Math.sin(limit) * lb);
+    }
+  }
+
   /** Keep the joints of chain `k` (and the middles of its links) out of the head, the body, and a pillow. */
   private collide(k: number, s: number, lying: number, floorY: number, steps: number): void {
     _c.copy(this.centre).applyMatrix4(_m);
@@ -848,7 +908,10 @@ export class HairRig {
         p.copy(_c).addScaledVector(_e, headR / Math.max(d, 1e-6));
         hit = true;
       }
-      for (let c = 0; c < nc; c++) {
+      // (Lying on the back, the long hair behind is under the body below the nape, out of sight: kept out
+      // of the shoulders and the back it could go nowhere but out to the side, over the mattress.)
+      const under = j >= 2 && this.underBody(k, lying);
+      for (let c = 0; c < nc && !under; c++) {
         if (this.far[c]) continue;
         const w = this.capsAt[c];
         const r = w.r * this.room[i * nc + c];
@@ -888,6 +951,32 @@ export class HairRig {
       _e.subVectors(p, this.p[i - 1]);
       const l = _e.length();
       if (l > 1e-9) p.copy(this.p[i - 1]).addScaledVector(_e, this.len[k * L + j - 1] / l);
+      if (under) {
+        // (And no wider than the shoulder joints: carried round by a turned head it went out into the arm.
+        // The link is turned in, not slid in and shortened: the hair is drawn at its own length along it,
+        // and a link chopped short pointing out still drew it out past the shoulder.)
+        let most = Infinity;
+        for (let c = 0; c < nc; c++) if (this.capsules[c].arm) most = Math.min(most, Math.abs(_right.dot(_a.subVectors(this.capsAt[c].a, _chestP))));
+        if (Number.isFinite(most)) {
+          most = Math.max(0, most - 0.02 * s);
+          const across = _right.dot(_a.subVectors(p, _chestP));
+          if (Math.abs(across) > most) {
+            const q = this.p[i - 1];
+            const len = this.len[k * L + j - 1];
+            const wall = Math.sign(across) * most;
+            // (How far across the link may go: to the wall, or no further out than the joint above it.)
+            const was = _right.dot(_a.subVectors(q, _chestP));
+            const side = Math.abs(was) >= most ? 0 : Math.max(-len, Math.min(len, wall - was));
+            // (On along the way the link above goes, never back up toward the head.)
+            _e.subVectors(q, this.p[i - 2]);
+            _e.addScaledVector(_right, -_right.dot(_e));
+            if (_e.lengthSq() < 1e-12) _e.copy(_chestDown);
+            _e.addScaledVector(_right, -_right.dot(_e)).normalize();
+            p.copy(q).addScaledVector(_right, side).addScaledVector(_e, Math.sqrt(Math.max(0, len * len - side * side)));
+            hit = true;
+          }
+        }
+      }
       // Touching, the hair is slowed (it rubs on what it lies on); struck by a swinging arm, stilled,
       // so it is carried aside rather than flung.
       // (Slowed against the body, not the world: dragged back to a standstill in the world, the hair
