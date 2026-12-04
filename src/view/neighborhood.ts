@@ -18,6 +18,7 @@ import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, holdPhoneToEar, unbindCharacter, updateCharacter, type Rig } from "./character";
+import { hairQuality } from "./figure/hairrig";
 import { clipAmount } from "./action-clip";
 import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { seatFrontSteps } from "./front-steps";
@@ -1718,11 +1719,16 @@ function syncHeldPhone(view: View, world: World): void {
   if (source) source.visible = !callerHolding;
 }
 
+const _hairAt = new THREE.Vector3();
 export function updateView(view: View, world: World, dt: number): void {
   for (const agent of world.agents) {
     const rig = view.characters.get(agent.id);
     if (!rig) continue;
-    updateCharacter(rig, agent, world, dt);
+    // (The hair stepped finely only where it is seen up close: see hairQuality.)
+    let quality: number | undefined;
+    const head = rig.figure?.bones[4];
+    if (head) quality = hairQuality(head.getWorldPosition(_hairAt), view.camera.camera, view.renderer.domElement.clientHeight || 720);
+    updateCharacter(rig, agent, world, dt, quality);
     for (const child of rig.wrapper.children) {
       // (No tag until the person is built: a tag over nobody read as a ghost.)
       if (child.type === "Sprite") child.visible = agent.role !== "player" && rig.figure !== null;

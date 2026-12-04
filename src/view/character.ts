@@ -1500,7 +1500,14 @@ function settleLyingLegs(figure: Figure, pose: string, joint: "knee" | "hip"): v
   shins[1].set(solved[1]);
 }
 
-export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
+/**
+ * How far the top of a bed's pillow stands above its made mattress (MATTRESS_ABOVE_FLOOR): the hair
+ * of a sleeper's head rests on it.
+ */
+export const PILLOW_ABOVE_MATTRESS = 0.04;
+
+/** `hairQuality`: how finely to step the person's hair (see HairRig.update); by role when not given. */
+export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number, hairQuality?: number): void {
   applyLook(rig, agent);
   pumpBuilds();
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
@@ -1548,6 +1555,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     (clip.clip === "sleep" || clip.clip === "nap") &&
     action?.type === "use" &&
     (action.stage ?? "hold") === "hold";
+  // (The top of the pillow under a sleeper's head, for the hair to lie on.)
+  let pillow: number | null = null;
   if (onMattress && using && clip) {
     poseFigure(figure, clip.clip === "nap" ? "nap" : "sleep", rig.phase, 0, 0);
     // Head toward the headboard, feet toward the side the person walked up to.
@@ -1570,6 +1579,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const cos = Math.cos(bedYaw);
     const sin = Math.sin(bedYaw);
     rig.visualY = floor + MATTRESS_ABOVE_FLOOR - support.y;
+    pillow = floor + MATTRESS_ABOVE_FLOOR + PILLOW_ABOVE_MATTRESS;
     rig.wrapper.position.set(
       using.x + hx * along - (support.hipX * cos + support.hipZ * sin),
       rig.visualY,
@@ -1613,7 +1623,10 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       rig.blinkHold = 0.11;
     }
   }
-  swingFigure(figure, rig.wrapper, yaw, dt, agent.role === "player" ? 1 : 0.5);
+  figure.swing.hair?.setSupport(pillow);
+  // (Leaning back on a lounge or in a tub, the hair behind lies on what the back rests on.)
+  figure.swing.hair?.setBackrest(Boolean(clip && (clip.clip === "recline" || clip.clip === "soak") && clip.drop > 0.5));
+  swingFigure(figure, rig.wrapper, yaw, dt, hairQuality ?? (agent.role === "player" ? 1 : 0.5));
 
   // Eyes: glance about in small jumps, and hold a partner's gaze while talking.
   rig.glanceAt -= dt;
