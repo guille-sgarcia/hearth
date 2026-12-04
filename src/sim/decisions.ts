@@ -1,18 +1,26 @@
-import { reservedBy } from "./object-actions";
+import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
+import { motiveLevels, useGain } from "./needs";
 import { isDayWork, isNight } from "./time";
-import type { Agent, ObjectKind, SimObject, World } from "./types";
+import type { Agent, Fixture, ObjectKind, SimObject, World } from "./types";
 import { affinityBetween } from "./relationships";
 
+/**
+ * What a resident sets out to do. An object intent names the piece and, where the piece has
+ * several uses, which one (its offer id); without one the first use that fits is taken.
+ */
 export type Intent =
   | { type: "wander" }
-  | { type: "eat"; objectId: string }
-  | { type: "sleep"; objectId: string }
-  | { type: "work"; objectId: string }
-  | { type: "social"; objectId: string }
+  | { type: "eat"; objectId: string; offerId?: string }
+  | { type: "sleep"; objectId: string; offerId?: string }
+  | { type: "work"; objectId: string; offerId?: string }
+  | { type: "social"; objectId: string; offerId?: string }
+  | { type: "fun"; objectId: string; offerId?: string }
+  | { type: "wash"; objectId: string; offerId?: string }
   | { type: "seek"; partnerId: string };
 
 const FOOD: ObjectKind[] = ["fridge", "cupboard"];
-const SOCIAL: ObjectKind[] = ["sofa", "bench", "counter"];
+/** Public pieces a person sits at for company. */
+const PUBLIC_SEATS = new Set<Fixture>(["seat", "bench", "lounge", "counter", "table"]);
 
 function urge(value: number): number {
   return 100 - value;
@@ -22,13 +30,40 @@ function dist(agent: Agent, x: number, z: number): number {
   return Math.hypot(agent.x - x, agent.z - z);
 }
 
+/** A piece someone could start on now: nobody has it, and food is left in it. */
+function free(world: World, agent: Agent, object: SimObject): boolean {
+  if (reservedBy(world, object.id, agent.id)) return false;
+  if (object.servings !== null && object.servings <= 0) return false;
+  return true;
+}
+
+/** The person's own lot and the shared places, not a neighbour's house. */
+function mayUse(agent: Agent, object: SimObject): boolean {
+  return object.chunkId === agent.homeChunkId || !object.chunkId.endsWith("-house");
+}
+
 function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
-  return world.objects.filter((object) => {
-    if (!kind.includes(object.kind)) return false;
-    if (reservedBy(world, object.id, agent.id)) return false;
-    if (object.servings !== null && object.servings <= 0) return false;
-    return true;
-  });
+  return world.objects.filter((object) => kind.includes(object.kind) && mayUse(agent, object) && free(world, agent, object));
+}
+
+/** Pieces whose use feeds one motive well, with the use that does it best. */
+function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
+  const found: { object: SimObject; offer: ObjectOffer; gain: number }[] = [];
+  for (const object of world.objects) {
+    if (!mayUse(agent, object)) continue;
+    let best: ObjectOffer | null = null;
+    let bestGain = least;
+    for (const offer of offersFor(object)) {
+      if (offer.light !== undefined) continue;
+      const gain = useGain(offer.verb, offer.clip)[motive] ?? 0;
+      if (gain >= bestGain) {
+        best = offer;
+        bestGain = gain;
+      }
+    }
+    if (best && free(world, agent, object)) found.push({ object, offer: best, gain: bestGain });
+  }
+  return found;
 }
 
 /**
@@ -40,6 +75,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   if (agent.role === "player") return { type: "wander" };
   const night = isNight(world.clock.minute);
   const workHours = isDayWork(world.clock.minute);
+  const motives = motiveLevels(agent);
   let best: Intent = { type: "wander" };
   let bestScore = 9;
 
@@ -59,26 +95,46 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     consider(score, { type: "eat", objectId: object.id });
   }
 
-  for (const object of usable(world, agent, ["bed"])) {
+  // Rested: no getting straight back into bed (a sleep ends once rest is full).
+  const rested = agent.needs.energy > 88;
+  for (const object of rested ? [] : usable(world, agent, ["bed"])) {
     const tired = urge(agent.needs.energy);
     let score = tired * 1.2 - dist(agent, object.useX, object.useZ) * 0.35;
     if (night) score += 28;
     if (agent.traits.nightOwl && night) score += 16;
     if (!night && agent.needs.energy > 45) score -= 22;
     if (object.chunkId === agent.homeChunkId) score += 10;
-    consider(score, { type: "sleep", objectId: object.id });
+    // A night's sleep at night; a nap through the day.
+    consider(score, { type: "sleep", objectId: object.id, offerId: night || agent.needs.energy < 25 ? "sleep" : "nap" });
   }
 
   for (const object of usable(world, agent, ["desk"])) {
     const restless = urge(agent.needs.purpose);
     let score = restless * (0.55 + agent.traits.diligence) - dist(agent, object.useX, object.useZ) * 0.3;
     score += workHours ? 12 : -8;
-    consider(score, { type: "work", objectId: object.id });
+    consider(score, { type: "work", objectId: object.id, offerId: "work" });
+  }
+
+  // Something to enjoy when bored: the television, the stereo, a book, the computer.
+  for (const { object, offer, gain } of feeding(world, agent, "fun", 1.5)) {
+    let score = urge(motives.fun) * (0.7 + gain * 0.15) - dist(agent, object.useX, object.useZ) * 0.35;
+    if (motives.fun < 30) score += 18;
+    if (night && !agent.traits.nightOwl) score -= 10;
+    consider(score, { type: "fun", objectId: object.id, offerId: offer.id });
+  }
+
+  // A wash when grubby: the shower first, the tub, the sink for a quick one.
+  for (const { object, offer, gain } of feeding(world, agent, "hygiene", 4)) {
+    let score = urge(motives.hygiene) * (0.75 + gain * 0.05) - dist(agent, object.useX, object.useZ) * 0.35;
+    if (motives.hygiene < 30) score += 20;
+    consider(score, { type: "wash", objectId: object.id, offerId: offer.id });
   }
 
   if (agent.socialCooldown <= 0) {
     for (const other of world.agents) {
       if (other.id === agent.id) continue;
+      // Not someone asleep, busy at something, or out at work.
+      if (other.action?.type === "use" || other.action?.type === "shift") continue;
       const affinity = affinityBetween(world, agent.id, other.id);
       let score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
@@ -87,12 +143,19 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       if (affinity >= 55) score += 22;
       consider(score, { type: "seek", partnerId: other.id });
     }
-    for (const object of usable(world, agent, SOCIAL)) {
+    // A call on the house phone, or a seat out on the green among people.
+    const company = [
+      ...feeding(world, agent, "social", 2),
+      ...world.objects
+        .filter((object) => !object.chunkId.endsWith("-house") && PUBLIC_SEATS.has(fixtureOf(object)) && free(world, agent, object))
+        .flatMap((object) => offersFor(object).filter((offer) => offer.verb === "sit").slice(0, 1).map((offer) => ({ object, offer }))),
+    ];
+    for (const { object, offer } of company) {
       const score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
         6 -
         dist(agent, object.useX, object.useZ) * 0.4;
-      consider(score, { type: "social", objectId: object.id });
+      consider(score, { type: "social", objectId: object.id, offerId: offer.id });
     }
   }
 

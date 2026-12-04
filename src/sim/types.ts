@@ -86,6 +86,8 @@ export type Agent = {
   z: number;
   yaw: number;
   needs: Record<NeedId, number>;
+  /** Fun and hygiene, beside the needs. Saved; absent in older saves (then seeded from the needs). */
+  motives?: { fun: number; hygiene: number };
   traits: Traits;
   money: number;
   /** Ground is 0. A stair the player climbs sets the next story. */

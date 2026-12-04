@@ -9,7 +9,7 @@ import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
-import { cancelAction, dropQueued, queueUse } from "./sim/actions";
+import { dropQueued, queueUse, stopAction } from "./sim/actions";
 import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
 import { outlineTargets, pickUseMesh } from "./view/pick-object";
@@ -140,6 +140,8 @@ async function bootGame(): Promise<void> {
   }
   const view = await createView(app, world);
   const graphics = attachGraphics(view);
+  // ?debug: the live world and view for a test script. Ordinary play never sets it.
+  if (params.has("debug")) (window as unknown as { __hearthDebug: unknown }).__hearthDebug = { world: () => world, view, THREE };
   if (loft) {
     view.camera.yaw = -1.91;
     view.camera.pitch = 0.48;
@@ -191,7 +193,7 @@ async function bootGame(): Promise<void> {
     },
     onStop: () => {
       const player = world.agents.find((agent) => agent.role === "player");
-      if (player) cancelAction(world, player);
+      if (player) stopAction(world, player);
     },
     onDrop: (index) => {
       const player = world.agents.find((agent) => agent.role === "player");

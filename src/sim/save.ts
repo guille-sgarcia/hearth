@@ -1,4 +1,5 @@
 import { normalizeAppearance } from "./appearance";
+import { startingMotives } from "./needs";
 import { attachModules, ensureBondPeople } from "./link";
 import { setLook } from "./look/apply";
 import { CATALOGUE } from "./look/catalogue";
@@ -21,6 +22,7 @@ function strip(world: World): SaveEnvelope["world"] {
       return {
         ...rest,
         needs: { ...agent.needs },
+        ...(agent.motives ? { motives: { ...agent.motives } } : {}),
         traits: { ...agent.traits },
         look: structuredClone(agent.look),
         wearing: { ...agent.wearing },
@@ -103,6 +105,14 @@ export function deserializeWorld(raw: string): World {
     agent.needs.energy = clamp(agent.needs.energy);
     agent.needs.social = clamp(agent.needs.social);
     agent.needs.purpose = clamp(agent.needs.purpose);
+    // Fun and hygiene: kept since schema 2's motives; a save without them seeds them on use.
+    const motives = agent.motives as unknown;
+    if (motives && typeof motives === "object") {
+      const raw = motives as Record<string, unknown>;
+      const seeded = startingMotives(agent);
+      const read = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? clamp(value) : fallback);
+      agent.motives = { fun: read(raw.fun, seeded.fun), hygiene: read(raw.hygiene, seeded.hygiene) };
+    } else delete agent.motives;
     const look = validateLook(agent.look, CATALOGUE).value;
     agent.wearing = validateWearing(agent.wearing, look);
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
