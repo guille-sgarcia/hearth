@@ -1737,6 +1737,7 @@ function probeOf(view: View, world: World): ContactProbe {
         () => [...view.characters.values()].map((rig) => rig.wrapper),
         // (The world can be replaced by a load: the piece's stand is read from the current one.)
         (id) => made.world.objects.find((object) => object.id === id),
+        () => made.world.buildRevision,
       ),
     };
     entry = made;

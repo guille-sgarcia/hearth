@@ -90,6 +90,25 @@ describe("lying contact", () => {
     expect(Math.abs(plan.headX)).toBeGreaterThan(0.55);
     expect(Math.abs(plan.headX)).toBeLessThan(0.9);
   });
+
+  it("lies along a two-cushion lounge, over the seam between the cushions, not down in it", () => {
+    // Two seat cushions with a 16 cm wide groove between them, down near the frame.
+    const lounge: Box[] = [
+      { x0: -0.9, x1: -0.08, z0: -0.1, z1: 0.45, top: 0.44 },
+      { x0: 0.08, x1: 0.9, z0: -0.1, z1: 0.45, top: 0.44 },
+      { x0: -0.08, x1: 0.08, z0: -0.1, z1: 0.45, top: 0.28 },
+      { x0: -0.9, x1: 0.9, z0: -0.45, z1: -0.1, top: 0.78 },
+      { x0: -1.05, x1: -0.9, z0: -0.45, z1: 0.45, top: 0.62 },
+      { x0: 0.9, x1: 1.05, z0: -0.45, z1: 0.45, top: 0.62 },
+    ];
+    const plan = planLie(piece("sofa", "sofa", 0, 1), boxProbe(lounge), FLOOR, true);
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+    expect(plan.bed).toBeCloseTo(FLOOR + 0.44, 3);
+    expect(Math.abs(plan.ax)).toBeCloseTo(1, 3);
+    // The whole seat, arm to arm, is lain along.
+    expect(plan.length + plan.headRoom).toBeGreaterThan(1.6);
+  });
 });
 
 describe("seat and stance contact", () => {

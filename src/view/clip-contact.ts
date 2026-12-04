@@ -1,4 +1,5 @@
 import type { ClipId, SimObject } from "../sim/types";
+import { fixtureOf } from "../sim/object-actions";
 import type { ContactProbe } from "./contact-probe";
 
 /**
@@ -19,6 +20,13 @@ export type ContactPlan = {
   hands: HandGoal[];
   /** The surface the hands work on (world y), or null. */
   work: number | null;
+  /**
+   * A use that would sit, at a piece with nothing measured to sit on (a desk with no chair): it is
+   * done standing at the piece instead, the hands on its top. The legs never fold onto air.
+   */
+  standing?: boolean;
+  /** How far behind the hips the backrest stands, when one was measured (metres). */
+  back?: number;
 };
 
 /** Clips that sit on something with the soles on the floor. */
@@ -26,14 +34,14 @@ export const SEATED_CLIPS = new Set<ClipId>(["sit", "toilet", "watch", "work"]);
 
 /** How far the toes keep off the front of the piece at a standing use (metres, ankle to face). */
 const STAND_OFF: Partial<Record<ClipId, number>> = {
-  rinse: 0.3,
-  cook: 0.3,
+  rinse: 0.24,
+  cook: 0.16,
   eat: 0.32,
   wash: 0.42,
   dry: 0.42,
-  tidy: 0.3,
+  tidy: 0.12,
   read: 0.55,
-  listen: 0.5,
+  listen: 0.3,
   snack: 0.45,
   dish: 0.42,
 };
@@ -74,14 +82,18 @@ export function planContact(
   const top = (x: number, z: number, high = 1.3, low = 0.05): number | null => probe(object.id, x, z, floor + high, floor + low);
   if (seated) {
     seatPlan(plan, clip, top, floor, f, seatBack);
-    return plan;
+    if (plan.seat !== null || (clip !== "work" && clip !== "sit") || fixtureOf(object) !== "desk") return plan;
+    // Nothing under the hips at a desk: stand at it instead.
+    plan.standing = true;
   }
-  const off = STAND_OFF[clip];
+  const off = plan.standing ? 0.2 : STAND_OFF[clip];
   if (off === undefined) return plan;
+  // Only the piece's own meshes: its front, not a flower bed, a rug or a sill before it.
+  const own = (x: number, z: number, high = 1.5, low = 0.06): number | null => probe(object.id, x, z, floor + high, floor + low, true);
   // The piece's front: the first thing above the floor walking from the use point toward it.
   let face: number | null = null;
   for (let d = 0; d <= len + 0.6; d += 0.02) {
-    if (top(object.useX + f.ax * d, object.useZ + f.az * d, 1.5, 0.06) !== null) {
+    if (own(object.useX + f.ax * d, object.useZ + f.az * d) !== null) {
       face = d;
       break;
     }
@@ -97,15 +109,32 @@ export function planContact(
   };
   const surface = (d: number, across = 0, high = 1.5) => {
     const [x, z] = at(d, across);
-    return top(x, z, high, 0.06);
+    return own(x, z, high, 0.06);
   };
-  if (clip === "rinse") {
-    // Into the basin: below its rim, above its bottom.
-    const rim = surface(face + 0.03);
-    const bowl = top(object.x - f.ax * 0.03, object.z - f.az * 0.03, 1.5, 0.06);
+  if (plan.standing) {
+    // Both hands on the top, just in from its front edge.
+    const y = surface(face + 0.12);
+    if (y === null) return plan;
+    plan.work = y;
+    goal(1, face + 0.13, 0.13, y + 0.025);
+    goal(-1, face + 0.13, -0.13, y + 0.025);
+  } else if (clip === "rinse") {
+    // Into the basin, in front of the tap: the rim is the front lip; the tap and a splashback stand
+    // well above it and are passed over; the hands go a little under the rim's height, over the bowl.
+    const rim = surface(face + 0.02);
     if (rim === null) return plan;
-    const y = Math.max((bowl ?? rim - 0.12) + 0.07, rim - 0.08);
-    const mid = Math.max(face + 0.08, Math.min(len - 0.04, face + 0.16));
+    let limit = face + 0.3;
+    let bowl: number | null = null;
+    for (let d = face + 0.04; d <= face + 0.3; d += 0.02) {
+      const h = surface(d);
+      if (h !== null && h > rim + 0.12) {
+        limit = d - 0.06;
+        break;
+      }
+      if (h !== null && d <= face + 0.2) bowl = bowl === null ? h : Math.min(bowl, h);
+    }
+    const y = Math.min(rim + 0.02, Math.max((bowl ?? rim - 0.12) + 0.05, rim - 0.07));
+    const mid = Math.max(face + 0.06, Math.min(limit, face + 0.12));
     goal(1, mid, 0.075, y);
     goal(-1, mid, -0.075, y);
     plan.work = y;
@@ -114,8 +143,9 @@ export function planContact(
     if (y === null) return plan;
     plan.work = y;
     if (clip === "cook") {
-      goal(-1, face + 0.17, -0.07, y + 0.05);
-      goal(1, face + 0.14, 0.16, y + 0.035);
+      // The tongs held a hand's height over the grate (or the pan on the hob), the other hand by it.
+      goal(-1, face + 0.17, -0.09, y + 0.1);
+      goal(1, face + 0.12, 0.17, y + 0.06);
     } else {
       // A hand on the table's edge; the other carries food to the mouth.
       goal(1, face + 0.08, 0.17, y + 0.02);
@@ -125,14 +155,27 @@ export function planContact(
     if (lid === null) return plan;
     plan.work = lid;
     // The door low on the front; the other hand steadies on the top's front edge.
-    goal(-1, face - 0.01, -0.03, floor + (lid - floor) * 0.5);
+    goal(-1, face - 0.01, -0.03, floor + (lid - floor) * 0.55);
     goal(1, face + 0.07, 0.17, lid + 0.015);
   } else if (clip === "tidy") {
-    const cover = surface(face + 0.3);
+    // Smoothing the cover just in from the foot: the body stands close and bends little.
+    const cover = surface(face + 0.16);
     if (cover === null) return plan;
     plan.work = cover;
-    goal(1, face + 0.3, 0.24, cover + 0.02);
-    goal(-1, face + 0.3, -0.24, cover + 0.02);
+    goal(1, face + 0.15, 0.22, cover + 0.03);
+    goal(-1, face + 0.15, -0.22, cover + 0.03);
+  } else if (clip === "snack") {
+    // The larder door's handle, at the side of its front, about waist to chest high.
+    const height = surface(face + 0.1, 0, 2.4);
+    if (height === null) return plan;
+    plan.work = height;
+    goal(-1, face - 0.03, -0.22, floor + Math.min(1.1, (height - floor) * 0.6));
+  } else if (clip === "listen") {
+    // A hand to the set's knob on its top.
+    const y = surface(face + 0.08);
+    if (y === null) return plan;
+    plan.work = y;
+    goal(-1, face + 0.08, -0.05, y + 0.02);
   }
   return plan;
 }
@@ -169,11 +212,13 @@ function seatPlan(
   // seat of the clothes meets it.
   for (let d = 0.02; d <= 0.5; d += 0.02) {
     let rise = -Infinity;
-    for (const side of [-0.1, 0.1]) rise = Math.max(rise, top(x - f.fx * d + f.lx * side, z - f.fz * d + f.lz * side, 1.3, 0.15) ?? -Infinity);
+    // (Across the seat's width: a slatted back shows the rays gaps between its slats.)
+    for (const side of [-0.18, -0.1, -0.03, 0.03, 0.1, 0.18]) rise = Math.max(rise, top(x - f.fx * d + f.lx * side, z - f.fz * d + f.lz * side, 1.3, 0.15) ?? -Infinity);
     if (rise > seat + 0.1) {
       const shift = Math.max(-0.15, Math.min(0.3, d - seatBack - 0.012));
       x -= f.fx * shift;
       z -= f.fz * shift;
+      plan.back = d - shift;
       break;
     }
   }
@@ -193,8 +238,15 @@ function seatPlan(
       const keys = median([0.1, 0.14, 0.18].map((ahead) => top(x + f.fx * (d + ahead), z + f.fz * (d + ahead), 1.3, 0.15))) ?? edge;
       plan.work = keys;
       if (clip === "eat") {
-        plan.hands.push({ side: 1, x: x + f.fx * (d + 0.07) + f.lx * 0.2, y: keys + 0.03, z: z + f.fz * (d + 0.07) + f.lz * 0.2 });
-        plan.hands.push({ side: -1, x: x + f.fx * (d + 0.2) - f.lx * 0.08, y: keys + 0.05, z: z + f.fz * (d + 0.2) - f.lz * 0.08 });
+        // Drawn up to the table: the hips come forward on the seat (a little) when its edge is far.
+        const scoot = Math.max(0, Math.min(0.1, d - 0.3));
+        x += f.fx * scoot;
+        z += f.fz * scoot;
+        plan.hipX = x;
+        plan.hipZ = z;
+        const near = d - scoot;
+        plan.hands.push({ side: 1, x: x + f.fx * (near + 0.07) + f.lx * 0.2, y: keys + 0.03, z: z + f.fz * (near + 0.07) + f.lz * 0.2 });
+        plan.hands.push({ side: -1, x: x + f.fx * (near + 0.14) - f.lx * 0.08, y: keys + 0.04, z: z + f.fz * (near + 0.14) - f.lz * 0.08 });
         break;
       }
       for (const side of [1, -1] as const) {
@@ -202,6 +254,12 @@ function seatPlan(
       }
       break;
     }
+  }
+  if (clip === "eat" && plan.hands.length === 0) {
+    // No table in reach: the plate is held in the lap, the other hand eating from it.
+    const lap = seat + 0.2;
+    plan.hands.push({ side: 1, x: x + f.fx * 0.3 + f.lx * 0.06, y: lap, z: z + f.fz * 0.3 + f.lz * 0.06 });
+    plan.hands.push({ side: -1, x: x + f.fx * 0.32 - f.lx * 0.06, y: lap + 0.03, z: z + f.fz * 0.32 - f.lz * 0.06 });
   }
 }
 
@@ -226,6 +284,10 @@ export type LiePlan = {
   edge: number;
   /** From the head point to the foot end (metres). */
   length: number;
+  /** From the head point back to the head end (the headboard's or the arm's inner face). */
+  headRoom: number;
+  /** From the lying line out to the far long edge (metres). */
+  far: number;
 };
 
 /** Rows in from the head end where pillows are looked for (metres). */
@@ -242,7 +304,10 @@ export function planLie(object: SimObject, probe: ContactProbe, floor: number, l
     let low = Infinity;
     const tops: (number | null)[] = [];
     for (let i = 0; i <= 40; i++) {
-      const h = top(cx + ux * (i * 0.03 - 0.6), cz + uz * (i * 0.03 - 0.6));
+      // (Off the middle to both sides, the higher of the two: a seam between two cushions is no seat.)
+      const d = i * 0.03 - 0.6;
+      const hs = [-0.22, 0.22].map((b) => top(cx + ux * d - uz * b, cz + uz * d + ux * b));
+      const h = hs[0] === null ? hs[1] : hs[1] === null ? hs[0] : Math.max(hs[0], hs[1]);
       tops.push(h);
       if (h !== null && h > floor + 0.25 && h < low) low = h;
     }
@@ -261,16 +326,34 @@ export function planLie(object: SimObject, probe: ContactProbe, floor: number, l
     }
   }
   // The surface: the median top round the middle (a lounge's seam and a bed's dip are passed over).
-  const offsets: [number, number][] = [[0, 0], [0.15, 0.1], [-0.15, 0.1], [0.15, -0.1], [-0.15, -0.1]];
-  const bed = median(offsets.map(([a, b]) => top(cx + ux * a - uz * b, cz + uz * a + ux * b)));
-  if (bed === null) return null;
+  // (Samples standing well above the rest, a pillow or a rolled cover, are dropped first.)
+  // (Spread both ways, and the upper part of what is found taken: a seam between cushions, or a dip
+  // between a mattress and its frame, is narrow, and the seat is the top the body rests on.)
+  const offsets: [number, number][] = [];
+  for (const a of [-0.15, 0, 0.15]) for (const b of [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36]) offsets.push([a, b]);
+  const middle = offsets.map(([a, b]) => top(cx + ux * a - uz * b, cz + uz * a + ux * b));
+  const rough = median(middle);
+  if (rough === null) return null;
+  const kept = middle.filter((h): h is number => h !== null && h <= rough + 0.1).sort((p, q) => p - q);
+  const bed = kept.length ? kept[Math.floor(kept.length * 0.7)] : rough;
+  // A bed whose top stands higher than a seat could be climbed onto is not what was measured.
+  if (bed - floor > 0.8 || bed - floor < 0.12) return null;
   // Its extent along a direction (from the middle out to where the top falls away).
   const reach = (dx: number, dz: number, ox = 0, oz = 0): number => {
     let d = 0;
+    let gap = 0;
     for (let at = 0.05; at <= 1.4; at += 0.03) {
       const h = top(cx + ox + dx * at, cz + oz + dz * at);
       // (A lounge's seat ends at its arm, which stands up from it.)
-      if (h === null || h < bed - 0.14 || (lounge && h > bed + 0.12)) break;
+      if (lounge && h !== null && h > bed + 0.12) break;
+      // (A narrow seam between cushions is stepped over; a wider fall is the edge.)
+      if (h === null || h < bed - 0.14) {
+        if (++gap > 3) break;
+        continue;
+      }
+      // (Past a seam the same seat goes on; anything else beyond a gap is another piece.)
+      if (gap > 0 && Math.abs(h - bed) > 0.06) break;
+      gap = 0;
       d = at;
     }
     return d;
@@ -289,8 +372,21 @@ export function planLie(object: SimObject, probe: ContactProbe, floor: number, l
     for (let d = out - 0.2; d <= out + 0.25; d += 0.03) high = Math.max(high, top(cx + ax * d * sign, cz + az * d * sign, 1.6, 0.12) ?? -Infinity);
     return high;
   };
-  // (ax, az) is turned to run from the head end toward the foot.
-  if (!lengthwise || rise(1) >= rise(-1) - 0.02) {
+  // (ax, az) is turned to run from the head end toward the foot. A bed's head end is the one with
+  // the taller headboard; when the rays cannot tell (a headboard drawn as a thin panel shows them no
+  // top), a placed piece's own facing says it (the kit bed's head is on its local -z side), and else
+  // the end away from where it is walked up to.
+  let flip: boolean;
+  if (lounge) flip = true;
+  else {
+    const near = rise(1);
+    const far = rise(-1);
+    if (Math.abs(near - far) > 0.08) flip = near > far;
+    else if (object.id.startsWith("raised-") && typeof object.yaw === "number") {
+      flip = -Math.sin(object.yaw) * ax - Math.cos(object.yaw) * az > 0;
+    } else flip = lengthwise;
+  }
+  if (flip) {
     ax = -ax;
     az = -az;
     ends = [ends[1], ends[0]];
@@ -366,5 +462,7 @@ export function planLie(object: SimObject, probe: ContactProbe, floor: number, l
     pillow: lounge ? bed : pillow,
     edge: Math.max(0.2, width[0] - line),
     length: headAt + footEnd,
+    headRoom: Math.max(0.05, headEnd - headAt),
+    far: Math.max(0.1, width[1] + line),
   };
 }

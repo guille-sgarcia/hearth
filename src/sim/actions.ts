@@ -5,7 +5,7 @@ import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
 import { BOUNDS } from "./layout";
 import { applyUseNeeds } from "./needs";
-import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, clipFor, fixtureOf, offersFor, reservedBy, toQueued } from "./object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, TABLE_SEAT_REACH, applyOffer, approachOf, clipFor, fixtureOf, offersFor, reservedBy, seatBeside, toQueued } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
 import type { Agent, Followup, World } from "./types";
@@ -374,6 +374,13 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
     label: next.label,
   };
   agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
+  // A meal at a table, or the television, is taken sitting on the seat by it: that seat is held
+  // for the use too (let go with the rest at its end), so no one else sits down in it meanwhile.
+  const fixture = fixtureOf(object);
+  if (fixture === "table" || fixture === "television") {
+    const seat = seatBeside(world, object, agent.id, fixture === "table" ? TABLE_SEAT_REACH : undefined);
+    if (seat) seat.occupantId = agent.id;
+  }
   redress(world, agent);
 }
 

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Appearance } from "../sim/appearance";
 import { DEFAULT_RENDER, RENDER_KEYS, type RenderKey, type RenderLook } from "../sim/look/render";
 import type { Action, Agent, SimObject, World } from "../sim/types";
-import { TABLE_SEAT_REACH, fixtureOf, seatBeside } from "../sim/object-actions";
+import { ENTER_SECONDS, EXIT_SECONDS, TABLE_SEAT_REACH, fixtureOf, seatBeside } from "../sim/object-actions";
 import { clipAmount, resolveClip, sampleClip } from "./action-clip";
 import { foundationAt, plateTopAt, stairVisual, terrainHeight } from "../building/occupy.ts";
 import { FINISHED_FLOOR, finishedFloorY } from "../building/stories.ts";
@@ -766,17 +766,33 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     if (pose === "sleep") {
       hips.rotation.x = -Math.PI / 2;
       if (!skirted) {
-        // Laid flat, both knees a little up so the heels stay on the mattress with the seat.
-        legL.rotation.x = -0.9;
-        legR.rotation.x = -0.765;
-        legL.rotation.y = legR.rotation.y = 0;
-        shinL.rotation.x = 1.62;
-        shinR.rotation.x = 1.46;
-        footL.rotation.x = 0.2;
-        footR.rotation.x = 0.15;
-        footR.rotation.z = 0;
+        // Laid out for the night: the legs out along the bed, the knees eased up only as far as keeps
+        // the feet within about two thirds of a metre of the hips (more for long legs), one knee
+        // fallen out a little; the heels on the mattress with the seat (the knees settle to that).
+        const sc = figure.plan.marks.scale;
+        const thigh = Math.hypot(joints[BONE.shinL][1] - joints[BONE.legL][1], joints[BONE.shinL][2] - joints[BONE.legL][2]) * sc;
+        const shank = Math.hypot(joints[BONE.footL][1] - joints[BONE.shinL][1], joints[BONE.footL][2] - joints[BONE.shinL][2]) * sc;
+        let up = 0.15;
+        for (; up < 1.0; up += 0.025) {
+          const rise = thigh * Math.sin(up);
+          if (thigh * Math.cos(up) + Math.sqrt(Math.max(0, shank * shank - rise * rise)) < 0.66) break;
+        }
+        legL.rotation.x = -up;
+        legR.rotation.x = -up - 0.08;
+        legL.rotation.y = 0;
+        legR.rotation.y = -0.12;
+        legR.rotation.z = stance + 0.12;
+        shinL.rotation.x = up * 1.6;
+        shinR.rotation.x = up * 1.6 + 0.15;
+        footL.rotation.x = 0.55;
+        footR.rotation.x = 0.5;
+        footR.rotation.z = -0.1;
         settleLyingLegs(figure, pose, "knee");
       }
+      // A sleeper's slow, deep breath, in the chest and the belly.
+      const deep = Math.sin(phase * 0.9);
+      chest.rotation.x += deep * 0.022;
+      spine.rotation.x += deep * 0.01;
     }
   } else if (pose === "nap") {
     // Onto the side, knees drawn up, so the hip and both feet meet the mattress.
@@ -796,11 +812,13 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     footL.rotation.x = 0.25;
     footR.rotation.x = 0.2;
     // The upper arm lies along the side over the hip, the lower one forward on the mattress by the face.
-    armL.rotation.set(-0.55, 0.15, -hang + 0.22 + Math.sin(phase * 0.5) * 0.015);
+    // (The lower arm is drawn in toward the chest, so its hand lies on the mattress rather than propping the body up.)
+    armL.rotation.set(-0.55, 0.15, -hang - 0.12 + Math.sin(phase * 0.5) * 0.015);
     armR.rotation.set(-0.35, 0.1, hang + 0.3);
     foreL.rotation.x = -0.9;
     foreR.rotation.x = -1.1;
     shapeL = "flat";
+    chest.rotation.x += Math.sin(phase * 0.9) * 0.02;
     settleLyingLegs(figure, pose, "hip");
   } else if (pose === "talk") {
     const beat = Math.sin(phase * 0.7);
@@ -884,8 +902,10 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     armR.rotation.z = hang + 0.4;
   } else if (pose === "sweep") {
     const sweep = Math.sin(phase * 1.4);
-    spine.rotation.x = 0.62;
-    neck.rotation.x = 0.22;
+    spine.rotation.x = 0.22;
+    chest.rotation.x = 0.06;
+    neck.rotation.x = 0.16;
+    head.rotation.x = 0.2;
     armL.rotation.x = -1.25;
     armR.rotation.x = -1.32;
     armL.rotation.z = -0.12 + sweep * 0.4;
@@ -895,7 +915,7 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     shapeL = shapeR = "grip";
   } else if (pose === "chop") {
     const chop = Math.sin(phase * 2.4);
-    spine.rotation.x = 0.28;
+    spine.rotation.x = 0.12;
     neck.rotation.x = 0.12;
     armL.rotation.x = -0.7;
     armR.rotation.x = -0.85 + chop * 0.18;
@@ -962,16 +982,16 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     neck.rotation.x = -0.06;
     head.rotation.z = 0.1 + beat * 0.05;
     head.rotation.y = 0.14;
-    armR.rotation.x = -0.85;
-    armR.rotation.z = ARM_DOWN - 0.22;
-    foreR.rotation.x = -1.55;
-    handR.rotation.x = -0.2;
-    armL.rotation.x = 0.04 + beat * 0.1;
-    armL.rotation.z = -ARM_DOWN + beat * 0.04;
+    // Both arms easy at the sides, one hand keeping time against the thigh; the head nods along.
+    head.rotation.x = 0.05 + Math.max(0, beat) * 0.09;
+    armR.rotation.x = 0.02;
+    foreR.rotation.x = -0.3 - Math.max(0, beat) * 0.12;
+    armL.rotation.x = 0.03;
+    foreL.rotation.x = -0.24;
   } else if (pose === "rinse") {
     // Lean over the basin and put both hands in it. The chest stays above the rim.
     const swish = Math.sin(phase * 1.4);
-    spine.rotation.x = 0.42;
+    spine.rotation.x = 0.26;
     neck.rotation.x = 0.18;
     armL.rotation.x = -0.95;
     armR.rotation.x = -1.05 + swish * 0.06;
@@ -1089,6 +1109,72 @@ function showBook(figure: Figure, open: boolean): void {
     hand.add(book);
   }
   if (book) book.visible = open;
+}
+
+/** A small thing held in a hand (made once, then shown or hidden). */
+function holdInHand(figure: Figure, side: 1 | -1, name: string, show: boolean, make: () => THREE.Object3D): void {
+  const hand = figure.bones[side > 0 ? BONE.handL : BONE.handR];
+  let held = hand.getObjectByName(name);
+  if (!held && show) {
+    held = make();
+    held.name = name;
+    hand.add(held);
+  }
+  if (held) held.visible = show;
+}
+
+const PLATE_GEOMETRY = new THREE.CylinderGeometry(0.105, 0.085, 0.016, 20);
+const PLATE_MATERIAL = new THREE.MeshStandardMaterial({ color: "#f3efe6", roughness: 0.45 });
+const FOOD_MATERIAL = new THREE.MeshStandardMaterial({ color: "#c8873e", roughness: 0.8 });
+const GREENS_MATERIAL = new THREE.MeshStandardMaterial({ color: "#6f9a4a", roughness: 0.8 });
+const FORK_MATERIAL = new THREE.MeshStandardMaterial({ color: "#c9ccd1", roughness: 0.3, metalness: 0.8 });
+const APPLE_MATERIAL = new THREE.MeshStandardMaterial({ color: "#b8312b", roughness: 0.5 });
+const _plateAt = new THREE.Vector3();
+
+function makeFork(): THREE.Object3D {
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.16, 0.006), FORK_MATERIAL);
+  fork.position.set(0, 0.09, 0.025);
+  fork.rotation.set(0.5, 0, 0);
+  return fork;
+}
+
+function makeApple(): THREE.Object3D {
+  const apple = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 10), APPLE_MATERIAL);
+  apple.position.set(0, 0.08, 0.045);
+  apple.castShadow = true;
+  return apple;
+}
+
+/** A plate set down where the meal is (world), with food on it; carried by the rig, never by a hand. */
+function showPlate(rig: Rig, at: { x: number; y: number; z: number } | null): void {
+  let plate = rig.wrapper.getObjectByName("meal-plate");
+  if (!plate && at) {
+    const group = new THREE.Group();
+    const dish = new THREE.Mesh(PLATE_GEOMETRY, PLATE_MATERIAL);
+    dish.castShadow = true;
+    dish.receiveShadow = true;
+    group.add(dish);
+    const food = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), FOOD_MATERIAL);
+    food.scale.set(1.3, 0.45, 1);
+    food.position.set(-0.02, 0.018, 0.01);
+    group.add(food);
+    const greens = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 6), GREENS_MATERIAL);
+    greens.scale.set(1.2, 0.5, 1);
+    greens.position.set(0.04, 0.016, -0.03);
+    group.add(greens);
+    group.name = "meal-plate";
+    rig.wrapper.add(group);
+    plate = group;
+  }
+  if (!plate) return;
+  plate.visible = at !== null;
+  if (!at) return;
+  rig.wrapper.updateMatrixWorld(true);
+  plate.position.copy(rig.wrapper.worldToLocal(_plateAt.set(at.x, at.y, at.z)));
+  plate.quaternion.copy(rig.wrapper.quaternion).invert();
+  // (Undo the wrapper's scale, so the plate keeps its own size for any body.)
+  const s = rig.wrapper.scale.x || 1;
+  plate.scale.setScalar(1 / s);
 }
 
 /** Each figure's bones' rotations and positions, kept for a blend (reused every frame). */
@@ -1244,8 +1330,86 @@ function planOf(
 
 const NO_HANDS: readonly HandGoal[] = [];
 
-/** How far the hands have reached their hold: from when the body arrives, all the way at the hold. */
-function reachOf(u: number): number {
+/** The side (+1 the person's left, -1 the right) each seat is gone round to, per plan. */
+const ROUND_SIDE = new WeakMap<ContactPlan, 1 | -1 | 0>();
+const _path = { x: 0, z: 0 };
+
+/**
+ * The hips' way from the use point onto the seat, `onto` of the way along. When the use point is
+ * behind the seat's backrest (a chair drawn up to a desk or a table), the body goes round beside the
+ * chair and sidesteps in at the end instead of passing through the back.
+ */
+function seatPath(
+  plan: ContactPlan | null,
+  useX: number,
+  useZ: number,
+  goalX: number,
+  goalZ: number,
+  yaw: number,
+  onto: number,
+  probe: ContactProbe | null,
+  floor: number,
+): { x: number; z: number } {
+  _path.x = useX + (goalX - useX) * onto;
+  _path.z = useZ + (goalZ - useZ) * onto;
+  if (!plan || plan.back === undefined || plan.seat === null) return _path;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const lx = Math.cos(yaw), lz = -Math.sin(yaw);
+  const behind = (goalX - useX) * fx + (goalZ - useZ) * fz;
+  if (behind < plan.back + 0.04) return _path;
+  let side = ROUND_SIDE.get(plan);
+  if (side === undefined) {
+    // The side with nothing standing there, else the nearer one.
+    const clutter = (s: 1 | -1): number => {
+      let count = 0;
+      for (const ahead of [-0.15, 0.1]) {
+        const x = goalX + lx * s * 0.46 + fx * ahead;
+        const z = goalZ + lz * s * 0.46 + fz * ahead;
+        if (probe && probe(null, x, z, floor + 1.4, floor + 0.12) !== null) count++;
+      }
+      return count;
+    };
+    const left = clutter(1), right = clutter(-1);
+    const across = (useX - goalX) * lx + (useZ - goalZ) * lz;
+    side = left < right ? 1 : right < left ? -1 : across >= 0 ? 1 : -1;
+    if (left > 0 && right > 0) side = 0;
+    ROUND_SIDE.set(plan, side);
+  }
+  if (side === 0) return _path;
+  // Out to the side first (still behind the chair), forward beside it, then in over the seat.
+  const wide = 0.48;
+  const ax = useX + lx * side * wide;
+  const az = useZ + lz * side * wide;
+  const bx = goalX + lx * side * wide + fx * 0.02;
+  const bz = goalZ + lz * side * wide + fz * 0.02;
+  const legs = [Math.hypot(ax - useX, az - useZ), Math.hypot(bx - ax, bz - az), Math.hypot(goalX - bx, goalZ - bz)];
+
+  // (The last leg, the sidestep in, takes the last 40% whatever its length: the drop is timed to it.)
+  const first = (0.6 * legs[0]) / (legs[0] + legs[1] || 1);
+
+  if (onto < first) {
+    const k = onto / first;
+    _path.x = useX + (ax - useX) * k;
+    _path.z = useZ + (az - useZ) * k;
+  } else if (onto < 0.6) {
+    const k = (onto - first) / (0.6 - first);
+    _path.x = ax + (bx - ax) * k;
+    _path.z = az + (bz - az) * k;
+  } else {
+    const k = (onto - 0.6) / 0.4;
+    _path.x = bx + (goalX - bx) * k;
+    _path.z = bz + (goalZ - bz) * k;
+  }
+  return _path;
+}
+
+/**
+ * How far the hands have reached their hold: from when the body arrives, all the way at the hold.
+ * A larder's door and a stereo's knob are only touched on the way in (the door opened, the music
+ * put on); the hand comes away again for the hold.
+ */
+function reachOf(u: number, clip?: ReturnType<typeof resolveClip>): number {
+  if (clip === "snack" || clip === "listen") return smooth((u - 0.12) / 0.3) * (1 - smooth((u - 0.6) / 0.3));
   return smooth((u - 0.45) / 0.5);
 }
 
@@ -1277,8 +1441,9 @@ function placeAtSeat(
   const story = screen.story ?? agent.story ?? 0;
   const hold = { x: anchor.useX + fx * full, z: anchor.useZ + fz * full };
   const plan = seat ? planOf(action, clip === "eat" ? "eat" : "sit", seat, figure, probe, surfaceY(hold.x, hold.z, story), yaw, hold, true) : null;
-  const hipX = anchor.useX + ((plan?.hipX ?? hold.x) - anchor.useX) * sample.onto;
-  const hipZ = anchor.useZ + ((plan?.hipZ ?? hold.z) - anchor.useZ) * sample.onto;
+  const way = seatPath(plan, anchor.useX, anchor.useZ, plan?.hipX ?? hold.x, plan?.hipZ ?? hold.z, yaw, sample.onto, probe, surfaceY(hold.x, hold.z, story));
+  const hipX = way.x;
+  const hipZ = way.z;
   const floor = surfaceY(hipX, hipZ, story);
   const support = seat ? (plan?.seat != null ? plan.seat - floor : sitCushion(seat, "sit")) : 0;
   const approach = Math.atan2(dx, dz);
@@ -1377,9 +1542,33 @@ export function placeClip(
   const plan = sample.lie ? null : planOf(action, clip, object, figure, probe, holdFloor, settled, hold, SEATED_CLIPS.has(clip));
   const goalX = plan?.hipX ?? hold.x;
   const goalZ = plan?.hipZ ?? hold.z;
-  const hipX = object.useX + (goalX - object.useX) * sample.onto;
-  const hipZ = object.useZ + (goalZ - object.useZ) * sample.onto;
+  const way = seatPath(plan, object.useX, object.useZ, goalX, goalZ, settled, sample.onto, probe, holdFloor);
+  const hipX = way.x;
+  const hipZ = way.z;
   const floor = surfaceY(hipX, hipZ, story);
+  if (plan?.standing) {
+    // At a desk with nothing to sit on: stood at it, the hands on its top, the legs straight.
+    const floorHere = surfaceY(hipX, hipZ, story);
+    return {
+      u,
+      clip,
+      x: hipX,
+      z: hipZ,
+      y: floorHere,
+      pitch: 0,
+      yaw,
+      from: "idle",
+      to: "work",
+      mix: smooth(u),
+      drop: 0,
+      cushion: 0,
+      lean: 0,
+      hands: plan.hands,
+      reach: reachOf(u),
+      work: plan.work,
+      seatId: null,
+    };
+  }
   let support = contactHeight(clip, fixture);
   if (plan?.seat != null) support = plan.seat - holdFloor;
   else if (!sample.lie && clip !== "soak") support = sitCushion(object, clip);
@@ -1419,7 +1608,7 @@ export function placeClip(
     cushion: clip === "soak" ? 0.02 : support,
     lean: sample.lie ? 0 : -sample.pitch,
     hands: plan?.hands ?? NO_HANDS,
-    reach: reachOf(u),
+    reach: reachOf(u, clip),
     work: plan?.work ?? null,
     seatId: null,
   };
@@ -1470,6 +1659,9 @@ function seatFold(figure: Figure, cushion: number): { hipY: number; legs: THREE.
   }
   return fold;
 }
+
+/** The most a standing body bends at the hips to reach its work (radians, the clip's lean included). */
+const STAND_HINGE = 0.5;
 
 /** Clips whose hands go to the body itself (the ear, the head) rather than to the piece. */
 const REACH_CLIPS = new Set<string>(["call", "bathe"]);
@@ -1595,15 +1787,27 @@ function settleReach(rig: Rig, figure: Figure, clip: ClipPlace, standing: boolea
       best = lean;
       if (_swing.distanceTo(_aim) <= length * 0.92) break;
     }
-    // (Bent far over, the knees give a little too, and the soles are set back on the floor.)
-    best = Math.min(best, standing ? 0.85 : 0.45);
-    hingeHips(figure, best * weight);
+    // Standing, the hips bend only so far (with the clip's own lean, about a third of a right angle
+    // all told): what the hands still lack, the knees give, lowering the body with the back kept up,
+    // as people stoop to a low drawer or a bed's cover rather than folding in two.
+    const room = standing ? Math.max(0, STAND_HINGE - Math.max(0, clip.lean)) : 0.45;
+    const hip = Math.min(best, room);
+    hingeHips(figure, hip * weight);
     if (standing) {
-      const give = Math.max(0, best * weight - 0.4) * 0.5;
-      if (give > 0) {
-        for (const [leg, shin] of [[BONE.legL, BONE.shinL], [BONE.legR, BONE.shinR]]) {
-          bones[leg].rotateX(-give);
-          bones[shin].rotateX(give * 1.6);
+      rig.wrapper.updateMatrixWorld(true);
+      bones[BONE.armL].getWorldPosition(_shoulder);
+      bones[BONE.armR].getWorldPosition(_arm);
+      _shoulder.add(_arm).multiplyScalar(0.5);
+      const short = _shoulder.distanceTo(_aim) - length * 0.9;
+      const thigh = Math.hypot(J[BONE.shinL][0] - J[BONE.legL][0], J[BONE.shinL][1] - J[BONE.legL][1], J[BONE.shinL][2] - J[BONE.legL][2]) * scale;
+      // A knee bend of `a` (the thigh forward, the shin back twice as far, the foot level) lowers the
+      // hips by about twice the thigh's (1 - cos a), the feet staying under them.
+      const a = short > 0 ? Math.min(1.05, Math.acos(Math.max(-1, 1 - short / (2 * thigh)))) * weight : 0;
+      if (a > 0.005) {
+        for (const [leg, shin, foot] of [[BONE.legL, BONE.shinL, BONE.footL], [BONE.legR, BONE.shinR, BONE.footR]]) {
+          bones[leg].rotateX(-a);
+          bones[shin].rotateX(a * 2);
+          bones[foot].rotateX(-a);
         }
       }
       groundSoles(rig, figure);
@@ -1770,11 +1974,15 @@ function settleLyingLegs(figure: Figure, pose: string, joint: "knee" | "hip"): v
   shins[1].set(solved[1]);
 }
 
-/** Beds and lounges measured for lying (by where they stand): a moved piece is measured anew. */
+/**
+ * Beds and lounges measured for lying (by where they stand and how they are turned): a moved or
+ * turned piece is measured anew, and every plan is let go on a build edit (a wall or a neighbour moved).
+ */
 const LIE_PLANS = new Map<string, LiePlan>();
+let lieRevision = -1;
 
 function liePlanOf(object: SimObject, probe: ContactProbe, floor: number, lounge: boolean): LiePlan | null {
-  const key = `${object.id}|${object.x.toFixed(2)},${object.z.toFixed(2)}|${lounge ? 1 : 0}`;
+  const key = `${object.id}|${object.x.toFixed(2)},${object.z.toFixed(2)},${object.yaw.toFixed(2)}|${lounge ? 1 : 0}`;
   const known = LIE_PLANS.get(key);
   if (known) return known;
   const plan = planLie(object, probe, floor, lounge);
@@ -1790,7 +1998,20 @@ function liePlanOf(object: SimObject, probe: ContactProbe, floor: number, lounge
  * the lowest point of the seat (what rests on the mattress), where the head touches down, and the
  * bend of the chest and neck that lifts the head onto a pillow standing `lift` above the mattress.
  */
-type LieFit = { seatY: number; seatX: number; seatZ: number; headX: number; headZ: number; axis: "x" | "z"; bend: number };
+type LieFit = {
+  seatY: number;
+  seatX: number;
+  seatZ: number;
+  headX: number;
+  headZ: number;
+  axis: "x" | "z";
+  bend: number;
+  /** The whole body's reach at yaw 0 (the wrapper at the origin): across (x) and along (z). */
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+};
 const LIE_FITS = new WeakMap<Figure, Map<string, LieFit>>();
 const LIFT_BONES = [BONE.neck, BONE.head] as const;
 
@@ -1799,8 +2020,47 @@ function bendHead(figure: Figure, axis: "x" | "z", bend: number): void {
   for (const index of LIFT_BONES) figure.bones[index].rotation[axis] += bend / LIFT_BONES.length;
 }
 
-function lieFit(rig: Rig, figure: Figure, pose: Pose, lift: number): LieFit | null {
-  const key = `${pose}|${Math.round(lift * 100)}|${rig.wrapper.scale.x.toFixed(3)}`;
+/**
+ * Draw the legs further up (more bend at the hips and the knees) for a seat too short to lie out on,
+ * or (negative) let them out longer, so the knees do not reach past a narrow seat's front.
+ */
+function curlLegs(figure: Figure, extra: number, settle = true): void {
+  if (extra === 0) return;
+  for (const [leg, shin] of [[BONE.legL, BONE.shinL], [BONE.legR, BONE.shinR]] as const) {
+    figure.bones[leg].rotation.x -= extra;
+    figure.bones[shin].rotation.x = Math.max(0.2, Math.min(2.5, figure.bones[shin].rotation.x + extra * (extra > 0 ? 0.4 : 1.2)));
+  }
+  // (The legs swung at the hip again so both feet still rest on the seat's plane.)
+  if (settle) settleLyingLegs(figure, `nap|${extra.toFixed(2)}`, "hip");
+}
+
+/** How the side-lying legs are let out (negative) or drawn up (positive), tried in turn. */
+const CURLS = [-0.55, -0.4, -0.25, 0, 0.25, 0.5] as const;
+
+/** Across (x) and along (z) the reach of a set's posed points (world space). */
+function extentOf(set: SkinSet): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  const { bones, weights, points } = set;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let v = 0; v < bones.length; v += 4) {
+    let x = 0, z = 0;
+    for (let k = v; k < v + 4; k++) {
+      const w = weights[k];
+      if (w === 0) continue;
+      const e = bones[k].matrixWorld.elements;
+      const px = points[k * 3], py = points[k * 3 + 1], pz = points[k * 3 + 2];
+      x += w * (e[0] * px + e[4] * py + e[8] * pz + e[12]);
+      z += w * (e[2] * px + e[6] * py + e[10] * pz + e[14]);
+    }
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+
+function lieFit(rig: Rig, figure: Figure, pose: Pose, lift: number, curl = 0): LieFit | null {
+  const key = `${pose}|${Math.round(lift * 100)}|${rig.wrapper.scale.x.toFixed(3)}|${curl.toFixed(2)}`;
   let fits = LIE_FITS.get(figure);
   const known = fits?.get(key);
   if (known) return known;
@@ -1847,7 +2107,14 @@ function lieFit(rig: Rig, figure: Figure, pose: Pose, lift: number): LieFit | nu
   bendHead(figure, axis, bend);
   wrapper.updateMatrixWorld(true);
   const low = lowestIn(seat);
-  const fit: LieFit = { seatY: low.y, seatX: low.x, seatZ: low.z, headX: 0, headZ: 0, axis, bend };
+  const all = skinSet(figure, "all", figure.bones, () => true, 7);
+  const reach = all ? extentOf(all) : { minX: -0.25, maxX: 0.25, minZ: -0.9, maxZ: 0.9 };
+  const fit: LieFit = { seatY: low.y, seatX: low.x, seatZ: low.z, headX: 0, headZ: 0, axis, bend, ...reach };
+  // (Lying on the side, the under arm, shoulder or knee can reach lower than the hip: the body rests
+  // on whatever is lowest, so nothing sinks into the mattress.)
+  // (The head and its hair are left out: the head rests on the pillow by its own bend.)
+  const body = skinSet(figure, "body", figure.bones.filter((bone) => bone !== figure.bones[BONE.head] && bone !== figure.bones[BONE.neck]), () => true, 5);
+  if (body) fit.seatY = Math.min(fit.seatY, lowestIn(body).y);
   const touch = lowestIn(head);
   fit.headX = touch.x;
   fit.headZ = touch.z;
@@ -1860,10 +2127,78 @@ function lieFit(rig: Rig, figure: Figure, pose: Pose, lift: number): LieFit | nu
   return fit;
 }
 
+/** A walk's distance covered by `s` of its time (0..1): a quarter to get going, a quarter to stop. */
+function strideOut(s: number): number {
+  const x = Math.min(1, Math.max(0, s));
+  const a = 0.25;
+  const v = 1 / (1 - a);
+  if (x < a) return (v * x * x) / (2 * a);
+  if (x > 1 - a) return 1 - (v * (1 - x) * (1 - x)) / (2 * a);
+  return v * (x - a / 2);
+}
+
+/** Walking pace round a bed to its side (metres a second). */
+const BEDSIDE_PACE = 1.05;
+const SIT_DOWN = 0.6;
+const STAND_UP = 0.5;
+const LIE_DOWN_LEAST = 0.8;
+const LIE_UP = 0.9;
+/** The heading each lying use began with (the walk in), so the first steps turn from it. */
+const LIE_FROM = new WeakMap<object, number>();
+
+type LieStep = {
+  part: "walk" | "sit" | "lie";
+  /** How far along the part: the walk from the use point (0) to the bedside (1); sat (1); lain (1). */
+  k: number;
+  /** Seconds into the part, and its length (the walk's). */
+  t: number;
+  span: number;
+  /** The heading the use began with. */
+  from: number;
+  /** Walking back out to the use point. */
+  leaving: boolean;
+};
+
+/**
+ * Where a lying use is, in the sim's own seconds: in, a walk to the bedside at a walking pace, sitting
+ * down on the edge, then lying back; out, sitting up, standing, and walking forward back to the use point.
+ */
+function lieStep(rig: Rig, agent: Agent, clip: ClipPlace, far: number): LieStep {
+  const action = agent.action?.type === "use" ? agent.action : null;
+  const stage = action?.stage ?? "hold";
+  const time = action?.stageTime ?? 0;
+  let from = rig.yaw;
+  if (action) {
+    const known = LIE_FROM.get(action);
+    if (known === undefined) LIE_FROM.set(action, rig.yaw);
+    else from = known;
+  }
+  const id = clip.clip;
+  const walking = far > 0.05;
+  if (stage === "enter") {
+    const total = ENTER_SECONDS[id];
+    const walkT = walking ? Math.max(0.35, Math.min(far / BEDSIDE_PACE, total - SIT_DOWN - LIE_DOWN_LEAST)) : 0;
+    if (time < walkT) return { part: "walk", k: strideOut(time / walkT), t: time, span: walkT, from, leaving: false };
+    if (time < walkT + SIT_DOWN) return { part: "sit", k: smooth((time - walkT) / SIT_DOWN), t: time - walkT, span: SIT_DOWN, from, leaving: false };
+    const lie = Math.max(0.3, total - walkT - SIT_DOWN - 0.05);
+    return { part: "lie", k: smooth((time - walkT - SIT_DOWN) / lie), t: 0, span: lie, from, leaving: false };
+  }
+  if (stage === "exit") {
+    const total = EXIT_SECONDS[id];
+    if (time < LIE_UP) return { part: "lie", k: 1 - smooth(time / LIE_UP), t: time, span: LIE_UP, from, leaving: true };
+    if (time < LIE_UP + STAND_UP) return { part: "sit", k: 1 - smooth((time - LIE_UP) / STAND_UP), t: time - LIE_UP, span: STAND_UP, from, leaving: true };
+    const span = Math.max(0.3, total - LIE_UP - STAND_UP);
+    const t = time - LIE_UP - STAND_UP;
+    // (The first steps wait for the turn toward the way out to be under way.)
+    return { part: walking ? "walk" : "sit", k: walking ? 1 - strideOut((t - 0.2) / Math.max(0.1, span - 0.2)) : 0, t, span, from, leaving: true };
+  }
+  return { part: "lie", k: 1, t: 0, span: 1, from, leaving: false };
+}
+
 /**
  * Getting into bed (or onto a lounge to nap) and lying there: walk round to the free side, sit on
  * its edge facing out, then lie back and swing the legs up, turning to lie along the bed with the
- * head on the pillow and the body on the mattress top. Getting up is the same played backwards.
+ * head on the pillow and the body on the mattress top. Getting up sits up, stands and walks forward back out.
  * Every placement comes from the measured piece and the figure's own measured pose, so a tall or
  * short body still lies on the mattress with its head on the pillow. False when the piece cannot
  * be measured (the older flat placement is used then).
@@ -1875,11 +2210,25 @@ function placeLying(rig: Rig, figure: Figure, agent: Agent, using: SimObject, cl
   const plan = liePlanOf(using, probe, floor, lounge);
   if (!plan) return false;
   const pose: Pose = clip.clip === "sleep" ? "sleep" : "nap";
-  poseFigure(figure, pose, rig.phase, 0, 0);
   // (The pillow takes a little of the head's weight: it sinks in a few centimetres.)
-  const fit = lieFit(rig, figure, pose, Math.max(0, plan.pillow - plan.bed - 0.03));
+  const lift = Math.max(0, plan.pillow - plan.bed - 0.03);
+  // From the head end's inner face to the foot end: the body, head to toes, fits in that, the legs
+  // drawn up further on a seat too short for the pose (a two-seat lounge).
+  const room = plan.headRoom + plan.length - 0.06;
+  let curl = 0;
+  let fit: LieFit | null = null;
+  // (Side-lying, the legs as long as the piece allows: a loose curl, drawn up further only as needed.)
+  for (const extra of pose === "sleep" ? [0] : CURLS) {
+    poseFigure(figure, pose, rig.phase, 0, 0);
+    curlLegs(figure, extra);
+    fit = lieFit(rig, figure, pose, lift, extra);
+    curl = extra;
+    if (!fit || fit.maxZ - fit.minZ <= room) break;
+  }
   if (!fit) return false;
-  const u = clip.u;
+  // (Posed again as the fit was measured: the lieFit leaves the figure as it found it.)
+  poseFigure(figure, pose, rig.phase, 0, 0);
+  curlLegs(figure, curl);
   const yawHold = Math.atan2(plan.ax, plan.az);
   const cos = Math.cos(yawHold);
   const sin = Math.sin(yawHold);
@@ -1897,6 +2246,30 @@ function placeLying(rig: Rig, figure: Figure, agent: Agent, using: SimObject, cl
   const off = (px + (head.x + seat.x) / 2 - plan.headX) * plan.sx + (pz + (head.z + seat.z) / 2 - plan.headZ) * plan.sz;
   px -= plan.sx * off;
   pz -= plan.sz * off;
+  {
+    // The whole body inside the piece: along, between the head end and the foot end; across,
+    // between the two long edges (a curled nap's knees and feet stay on the mattress).
+    const along = (px - plan.headX) * plan.ax + (pz - plan.headZ) * plan.az;
+    const lo = along + fit.minZ;
+    const hi = along + fit.maxZ;
+    let shift = 0;
+    if (hi > plan.length - 0.04) shift = plan.length - 0.04 - hi;
+    if (lo + shift < -plan.headRoom + 0.02) shift = -plan.headRoom + 0.02 - lo;
+    px += plan.ax * shift;
+    pz += plan.az * shift;
+    // (The fit's x runs across the body; turned to the hold it lies along +s or -s.)
+    const turn = Math.cos(yawHold) * plan.sx - Math.sin(yawHold) * plan.sz;
+    const side = (px - plan.headX) * plan.sx + (pz - plan.headZ) * plan.sz;
+    const a = side + (turn >= 0 ? fit.minX : -fit.maxX);
+    const b = side + (turn >= 0 ? fit.maxX : -fit.minX);
+    // (Too wide for both, the front edge wins: the back may settle into a lounge's back cushion or
+    // against a wall-side pillow, but nothing hangs off the front.)
+    let slide = 0;
+    if (a < -plan.far - (lounge ? 0.08 : -0.04)) slide = -plan.far - (lounge ? 0.08 : -0.04) - a;
+    if (b + slide > plan.edge - 0.04) slide = plan.edge - 0.04 - b;
+    px += plan.sx * slide;
+    pz += plan.sz * slide;
+  }
   const holdY = plan.bed - fit.seatY;
   // Where the hips come down on the edge, beside where they will lie, and where the person stands
   // to sit there (facing out from the bed).
@@ -1911,7 +2284,9 @@ function placeLying(rig: Rig, figure: Figure, agent: Agent, using: SimObject, cl
   const standZ = sitZ + plan.sz * 0.16;
   const yawOut = Math.atan2(plan.sx, plan.sz);
   const ground = surfaceY(standX, standZ, story);
-  const top = probe(using.id, sitX, sitZ, ground + 1.2, ground + 0.12) ?? plan.bed;
+  // The edge sat on: measured there, but never a headboard or a pillow standing above the mattress.
+  const edgeTop = probe(using.id, sitX, sitZ, ground + 1.2, ground + 0.12);
+  const top = edgeTop !== null && edgeTop <= plan.bed + 0.04 && edgeTop >= plan.bed - 0.15 ? edgeTop : plan.bed;
   const cushion = Math.max(0.2, top - 0.02 - ground);
   let x: number;
   let z: number;
@@ -1921,39 +2296,52 @@ function placeLying(rig: Rig, figure: Figure, agent: Agent, using: SimObject, cl
   wrapper.rotation.order = "YXZ";
   wrapper.rotation.x = 0;
   wrapper.rotation.z = 0;
-  if (u < 0.3) {
-    // Round to the side: a few steps, the feet keeping pace with the ground, turning to face out.
-    const k = smooth(u / 0.3);
-    const wx = standX - using.useX;
-    const wz = standZ - using.useZ;
-    const far = Math.hypot(wx, wz);
+  const step = lieStep(rig, agent, clip, Math.hypot(standX - using.useX, standZ - using.useZ));
+  const wx = standX - using.useX;
+  const wz = standZ - using.useZ;
+  const far = Math.hypot(wx, wz);
+  if (step.part === "walk") {
+    // Round to the side at a walk, facing the way the feet go (forward both ways: in from the use
+    // point, and out back to it), turning at the bedside to sit with the back to the bed.
+    const k = step.k;
     x = using.useX + wx * k;
     z = using.useZ + wz * k;
-    const travel = far > 0.05 ? Math.atan2(wx, wz) : yawOut;
-    yaw = travel + turnBetween(travel, yawOut) * smooth((u - 0.16) / 0.14);
-    const stride = far > 0.05 ? Math.min(1.4, 1 / WALK_STRIDE_SPEED) * (1 - smooth((u - 0.22) / 0.08)) : 0;
-    poseFigure(figure, stride > 0.02 ? "walk" : "idle", walkRate(figure, 1, wrapper.scale.x) * far * k, stride, rig.manner);
+    const away = step.leaving;
+    const travel = far > 0.05 ? Math.atan2(away ? -wx : wx, away ? -wz : wz) : yawOut;
+    if (!away) {
+      // From the heading the walk in arrived with, onto the path, then round to face out at the side.
+      const onto = travel + turnBetween(travel, step.from) * (1 - smooth(step.t / 0.3));
+      yaw = onto + turnBetween(onto, yawOut) * smooth((step.t - (step.span - 0.4)) / 0.4);
+    } else {
+      yaw = yawOut + turnBetween(yawOut, travel) * smooth(step.t / 0.3);
+    }
+    const moving = far > 0.05 ? Math.min(1, (step.t - (away ? 0.2 : 0)) / 0.2, (step.span - step.t) / 0.25) : 0;
+    const stride = Math.max(0, moving) * Math.min(1.4, 1 / WALK_STRIDE_SPEED);
+    const covered = far * (away ? 1 - k : k);
+    poseFigure(figure, stride > 0.02 ? "walk" : "idle", walkRate(figure, 1, wrapper.scale.x) * covered, stride, rig.manner);
     y = ground;
     rig.visualY = ground;
     wrapper.position.set(x, y, z);
     wrapper.rotation.y = yaw;
     groundSoles(rig, figure);
-  } else if (u < 0.5) {
-    // Sit down on the edge.
-    const k = smooth((u - 0.3) / 0.2);
+  } else if (step.part === "sit") {
+    // Sit down on the edge (or, getting up, stand from it).
+    const k = step.k;
     x = standX + (sitX - standX) * k;
     z = standZ + (sitZ - standZ) * k;
     yaw = yawOut;
     blendPose(figure, "idle", "sit", k, rig.phase, rig.manner);
-    blendSeat(figure, cushion, k);
+    blendSeat(figure, cushion, smooth((k - 0.15) / 0.85));
     y = ground;
     rig.visualY = ground;
     wrapper.position.set(x, y, z);
     wrapper.rotation.y = yaw;
   } else {
     // Lie back, swing the legs up and turn along the bed; then lie there.
-    const k = smooth((u - 0.5) / 0.42);
+    const k = step.k;
     blendPose(figure, "sit", pose, k, rig.phase, rig.manner);
+    // (The legs let out or drawn up as the fit was measured, coming into it as the body lies down.)
+    curlLegs(figure, curl * k, k >= 1);
     blendSeat(figure, cushion, 1 - k);
     bendHead(figure, fit.axis, fit.bend * k);
     x = sitX + (px - sitX) * k;
@@ -1970,6 +2358,10 @@ function placeLying(rig: Rig, figure: Figure, agent: Agent, using: SimObject, cl
 }
 
 export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number, probe: ContactProbe | null = null): void {
+  if (world.buildRevision !== lieRevision) {
+    lieRevision = world.buildRevision;
+    LIE_PLANS.clear();
+  }
   applyLook(rig, agent);
   pumpBuilds();
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
@@ -2079,8 +2471,17 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     if (Math.abs(clip.lean) > 0.001 || clip.hands.length > 0 || REACH_CLIPS.has(clip.clip)) settleReach(rig, figure, clip, standing);
     else if (standing) groundSoles(rig, figure);
     showBook(figure, clip.clip === "read" && clip.u > 0.55);
+    // A meal has its plate (on the table, or in the lap) and a fork; a snack, something to bite.
+    const eating = clip.clip === "eat" && clip.reach > 0.4;
+    const plateGoal = eating ? clip.hands.find((goal) => goal.side < 0) ?? null : null;
+    showPlate(rig, plateGoal ? { x: plateGoal.x, y: plateGoal.y - 0.035, z: plateGoal.z } : null);
+    holdInHand(figure, -1, "held-fork", eating && plateGoal !== null, makeFork);
+    holdInHand(figure, -1, "held-snack", clip.clip === "snack" && clip.u > 0.62, makeApple);
   } else {
     showBook(figure, false);
+    showPlate(rig, null);
+    holdInHand(figure, -1, "held-fork", false, makeFork);
+    holdInHand(figure, -1, "held-snack", false, makeApple);
     const pose: Pose = talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
     // The pose leaves the shoes a little above or below the surface. Shift the whole
