@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { makeAppearance, randomAppearance, type Appearance } from "./sim/appearance";
-import { REST_JAW, SLEEP_LIE, poseFigure, seatFigure, swingFigure, walkRate, type Pose } from "./view/character";
+import { MATTRESS_ABOVE_FLOOR, REST_JAW, SLEEP_LIE, lieSupport, poseFigure, seatFigure, swingFigure, walkRate, type Pose } from "./view/character";
 import { buildFigure, lastBuild, type LookInput } from "./view/figure/build";
 import { deformHairPoint } from "./view/figure/hairrig";
 import { previewShape } from "./view/figure/preview";
@@ -170,7 +170,23 @@ chosen.forEach((look, i) => {
     const p = (o as THREE.Mesh).geometry?.getAttribute("position");
     if (p && !(p.array as Float32Array).every(Number.isFinite)) console.error(`non-finite positions in ${o.name || o.type}`);
   });
-  const pose = (query.get("pose") ?? "idle") as Pose | "rest";
+  // ?pose=bed lays the person down as the game holds a sleeper on a mattress ("sleep" lays the body down
+  // about the hips, the wrapper level), on a mattress drawn here; ?pose=bednap on the side.
+  const posed = query.get("pose");
+  if (posed === "bed" || posed === "bednap") {
+    poseFigure(figure, posed === "bed" ? "sleep" : "nap", 0, 0, 0);
+    figure.group.updateMatrixWorld(true);
+    const support = lieSupport(figure);
+    figure.group.position.y = MATTRESS_ABOVE_FLOOR - support.y;
+    if (i === 0) {
+      const cloth = new THREE.MeshStandardMaterial({ color: "#f1ede6", roughness: 0.95 });
+      const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.0, MATTRESS_ABOVE_FLOOR, 2.1), cloth);
+      mattress.position.set(0, MATTRESS_ABOVE_FLOOR / 2, -0.3);
+      mattress.receiveShadow = true;
+      scene.add(mattress);
+    }
+  }
+  const pose = (posed === "bed" || posed === "bednap" ? "rest" : posed ?? "idle") as Pose | "rest";
   // Sleep here is the upright lying frame pitched back below, as the creator draws it
   // ("sleep" itself already lays the body down, and the pitch would turn it over).
   if (pose !== "rest" && pose !== "idle") poseFigure(figure, pose === "sleep" ? "lie" : pose, i * 2.3 + Number(query.get("phase") ?? 0), pose === "walk" ? 0.8 : 0, 0);

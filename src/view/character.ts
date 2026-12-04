@@ -13,6 +13,7 @@ import { cushionAboveFloor, foldSeat, namedCushion, soleProbes } from "./seat-co
 import { BONE, HIP_REST_DROP, SIT_KNEES_SKIRT, type Landmarks } from "./figure/body";
 import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
 import type { HandShape } from "./figure/human";
+import { landmarkCentre, type WearContext } from "./figure/wear/pin";
 
 /**
  * A person on screen. The figure is built from the agent's appearance when
@@ -473,6 +474,48 @@ function handOnHip(figure: Figure, arm: THREE.Bone, fore: THREE.Bone, hand: THRE
 }
 
 /**
+ * The left ear lobe's middle in rest body space (the arm solver mirrors it for the right hand), measured
+ * once per built figure; a usual place if the figure carries no measured face.
+ */
+function callEar(figure: Figure): [number, number, number] {
+  const data = figure.group.userData as { callEar?: [number, number, number]; wear?: WearContext };
+  if (data.callEar) return data.callEar;
+  const head = figure.plan.joints[BONE.head];
+  let ear: [number, number, number] = [head[0] + 0.07, head[1] + 0.06, head[2] - 0.005];
+  if (data.wear?.person?.human?.asset?.landmarks?.earLobeL) ear = landmarkCentre(data.wear.person, "earLobeL") as [number, number, number];
+  data.callEar = ear;
+  return ear;
+}
+
+/**
+ * Hang a handset (its length along its own y, its face along z, in metres) on the head for a call, held
+ * in the right hand: the earpiece on the right ear a little over the lobe, the mouthpiece toward the
+ * corner of the mouth, its back just off the cheek. Placed by the head, not the hand, so it is at the ear
+ * whatever the arm's solve leaves the wrist doing. Returns the head bone it was hung on.
+ */
+export function holdPhoneToEar(figure: Figure, handset: THREE.Object3D): THREE.Object3D {
+  const head = figure.bones[BONE.head];
+  const [lx, ly, lz] = callEar(figure);
+  const joint = figure.plan.joints[BONE.head];
+  // (Rest body space, from the head joint: the right ear, mirrored from the left.)
+  const ear = new THREE.Vector3(-lx - joint[0], ly - joint[1] + 0.016, lz - joint[2] + 0.006);
+  const down = new THREE.Vector3(0.42, -0.62, 0.66).normalize();
+  const out = new THREE.Vector3(-1, 0, 0.12);
+  out.addScaledVector(down, -out.dot(down)).normalize();
+  const along = down.clone().negate();
+  const across = new THREE.Vector3().crossVectors(along, out);
+  handset.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, out));
+  head.updateWorldMatrix(true, false);
+  const scale = new THREE.Vector3().setFromMatrixScale(head.matrixWorld);
+  const s = (scale.x + scale.y + scale.z) / 3 || 1;
+  handset.scale.setScalar(1 / s);
+  // (Its middle half its length down from the earpiece, and its back 1.4 cm out from the ear.)
+  handset.position.copy(ear).addScaledVector(down, 0.055 / s).addScaledVector(out, 0.016 / s);
+  head.add(handset);
+  return head;
+}
+
+/**
  * Solve an arm (side 1 left, -1 right) so the wrist reaches `wrist` (rest body space, chest frame),
  * the elbow bending toward `pole`; the hand then points its fingers along `fingers` with its palm's
  * normal along `palm`. Directions are given for the left side and mirrored for the right.
@@ -512,14 +555,14 @@ const _euler = new THREE.Euler();
  * hips actually are in the world, so a bob in the walk or a tilt of the head
  * reaches them.
  */
-export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number, dt: number): void {
+export function swingFigure(figure: Figure, wrapper: THREE.Object3D, yaw: number, dt: number, quality = 1): void {
   const { hair, cloth, headScale } = figure.swing;
   wrapper.updateMatrixWorld(true);
   const scale = figure.plan.marks.scale * wrapper.scale.x;
   if (hair) {
     // (The hair's rig reads the bones' world frames itself: gravity, the body's capsules, the pillow.)
     figure.bones[BONE.head].getWorldPosition(_place);
-    hair.update(dt, _place, yaw, scale * headScale);
+    hair.update(dt, _place, yaw, scale * headScale, quality);
   }
   if (cloth) {
     figure.bones[0].getWorldPosition(_place);
@@ -915,13 +958,15 @@ export function poseFigure(figure: Figure, pose: Pose, phase: number, stride = 0
     shapeR = "open";
   } else if (pose === "call") {
     const talk = Math.sin(phase * 1.4);
-    armR.rotation.x = -0.35;
-    armR.rotation.z = -0.55;
-    foreR.rotation.x = -2.35;
-    handR.rotation.x = -0.4;
-    head.rotation.z = 0.22;
-    head.rotation.y = -0.28;
-    head.rotation.x = talk * 0.04;
+    // The handset at the right ear: the hand by the jaw under the ear, a little out and forward, fingers
+    // up the side of the head, palm to the cheek, the elbow down and forward. (Swung up by fixed turns,
+    // the fist stood out 15 to 20 cm beside the head and the handset never reached the ear.)
+    const ear = callEar(figure);
+    placeArm(figure, -1, armR, foreR, handR, _v[2].set(ear[0] + 0.035, ear[1] - 0.105, ear[2] + 0.035), _v[3].set(0.35, -1, 0.45), _v[0].set(-0.05, 1, 0.25), _v[1].set(-1, 0, 0.1));
+    // (The head only a little turned and leaned toward the hand: turned away, the ear left the phone.)
+    head.rotation.z = 0.06;
+    head.rotation.y = -0.05;
+    head.rotation.x = talk * 0.03;
     armL.rotation.x = -0.12;
     shapeR = "grip";
   } else if (pose === "answer") {
@@ -1455,7 +1500,14 @@ function settleLyingLegs(figure: Figure, pose: string, joint: "knee" | "hip"): v
   shins[1].set(solved[1]);
 }
 
-export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number): void {
+/**
+ * How far the top of a bed's pillow stands above its made mattress (MATTRESS_ABOVE_FLOOR): the hair
+ * of a sleeper's head rests on it.
+ */
+export const PILLOW_ABOVE_MATTRESS = 0.04;
+
+/** `hairQuality`: how finely to step the person's hair (see HairRig.update); by role when not given. */
+export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number, hairQuality?: number): void {
   applyLook(rig, agent);
   pumpBuilds();
   const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
@@ -1503,6 +1555,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     (clip.clip === "sleep" || clip.clip === "nap") &&
     action?.type === "use" &&
     (action.stage ?? "hold") === "hold";
+  // (The top of the pillow under a sleeper's head, for the hair to lie on.)
+  let pillow: number | null = null;
   if (onMattress && using && clip) {
     poseFigure(figure, clip.clip === "nap" ? "nap" : "sleep", rig.phase, 0, 0);
     // Head toward the headboard, feet toward the side the person walked up to.
@@ -1525,6 +1579,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const cos = Math.cos(bedYaw);
     const sin = Math.sin(bedYaw);
     rig.visualY = floor + MATTRESS_ABOVE_FLOOR - support.y;
+    pillow = floor + MATTRESS_ABOVE_FLOOR + PILLOW_ABOVE_MATTRESS;
     rig.wrapper.position.set(
       using.x + hx * along - (support.hipX * cos + support.hipZ * sin),
       rig.visualY,
@@ -1568,7 +1623,10 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       rig.blinkHold = 0.11;
     }
   }
-  swingFigure(figure, rig.wrapper, yaw, dt);
+  figure.swing.hair?.setSupport(pillow);
+  // (Leaning back on a lounge or in a tub, the hair behind lies on what the back rests on.)
+  figure.swing.hair?.setBackrest(Boolean(clip && (clip.clip === "recline" || clip.clip === "soak") && clip.drop > 0.5));
+  swingFigure(figure, rig.wrapper, yaw, dt, hairQuality ?? (agent.role === "player" ? 1 : 0.5));
 
   // Eyes: glance about in small jumps, and hold a partner's gaze while talking.
   rig.glanceAt -= dt;
