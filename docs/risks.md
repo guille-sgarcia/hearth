@@ -2,7 +2,7 @@
 
 **The visual bar is easy to over-claim.** This environment cannot run Unreal or a Vulkan renderer, so the slice is WebGL2. The meshes are stylized Blender models and still simple: readable clothes, hair, roofs, windows, yards, and a street, not finished sculpts. Do not describe that as the visual bar being met.
 
-**Placeholder generation can quietly become the art path.** The authoring script builds the current stand-ins inside Blender so the sources are `.blend` files. Mitigation: the game only loads glTF. A failed load does not fall back to engine-built rooms or people. New final meshes should be sculpted in those Blend files, not added as a second generator in Three.js.
+**Placeholder generation can quietly become the art path.** The authoring script builds the current stand-ins inside Blender so the sources are `.blend` files. Mitigation: rooms and props load as glTF only; a failed load does not fall back to engine-built rooms. People are the exception and no longer sculpted in Three.js: they are the MakeHuman base mesh, rig and targets (CC0), baked offline by `scripts/bake-human.ts` into the committed `public/models/human.bin` and morphed per person. Only CC0 MakeHuman data is shipped (never its AGPL code, shaders or interface images); clothes, hair and the painted face are Hearth's own code fitted to that body.
 
 **A continuous city can turn into hidden lot loads.** Mitigation: one `World`, chunks as a visibility and later a LOD gate, and a test that two chunks are not both resident when the radius is small. The play radius is large on purpose for this slice.
 

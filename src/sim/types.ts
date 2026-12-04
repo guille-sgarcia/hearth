@@ -1,25 +1,15 @@
-export const SCHEMA_VERSION = 1 as const;
+import type { HouseholdModel } from "../building/model.ts";
+import type { EconomyState } from "../economy/types.ts";
+import type { CityRelationships } from "../../relationships/src/types.ts";
+import type { Appearance } from "./appearance";
+import type { LookV2, Occasion, Wearing } from "./look/types";
+
+/** 2: agents carry `look` and `wearing` (Appearance v2); `appearance` is derived and not saved. */
+export const SCHEMA_VERSION = 2 as const;
 
 export type NeedId = "hunger" | "energy" | "social" | "purpose";
 
-export type HairStyle = "crop" | "bob" | "waves" | "tie";
-export type FaceShape = "round" | "soft" | "angular";
-export type Clothes = "tee" | "collar" | "wrap";
-export type Build = "slight" | "steady" | "broad";
-
-/** Data a future create-a-sim flow can edit. The slice ships four authored looks. */
-export type Appearance = {
-  skin: string;
-  hair: HairStyle;
-  hairColor: string;
-  top: string;
-  bottom: string;
-  shoes: string;
-  eye: string;
-  face: FaceShape;
-  clothes: Clothes;
-  build: Build;
-};
+export type { Appearance } from "./appearance";
 
 export type Traits = {
   sociability: number;
@@ -33,23 +23,54 @@ export type Memory = {
   text: string;
 };
 
+export type UseVerb = "sleep" | "eat" | "work" | "sit";
+
+/** Which authored clip plays. The verb still decides the need it feeds. */
+export type ClipId = "sleep" | "nap" | "tidy" | "sit" | "recline" | "eat" | "work" | "snack" | "cook" | "dish" | "wash" | "dry" | "toilet" | "rinse" | "bathe" | "soak" | "watch" | "call" | "answer" | "read" | "listen";
+
+/** What the piece is for, when several pieces share one simulation kind. */
+export type Fixture = "bed" | "seat" | "bench" | "lounge" | "table" | "desk" | "larder" | "counter" | "cupboard" | "washer" | "dryer" | "lamp" | "grill" | "toilet" | "sink" | "shower" | "tub" | "television" | "phone" | "bookcase" | "stereo";
+
+/** Authored clip. Enter lies down or sits, hold stays, exit gets up. */
+export type UseStage = "enter" | "hold" | "exit";
+
+export type QueuedUse = {
+  objectId: string;
+  verb: UseVerb;
+  clip: ClipId;
+  label: string;
+  /** Sim-minutes to hold the pose before the authored get-up. */
+  hold: number;
+  untilRested?: boolean;
+};
+
 export type Followup =
   | { type: "idle" }
-  | { type: "use"; objectId: string; verb: "sleep" | "eat" | "work" | "sit" }
+  | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string };
 
 export type Action =
   | {
       type: "go";
-      waypoints: { x: number; z: number }[];
+      waypoints: { x: number; z: number; story?: number }[];
       next: Followup;
       stuck: number;
+      /** Times this walk has found a new way round someone in the way. */
+      replans?: number;
     }
   | {
       type: "use";
       objectId: string;
-      verb: "sleep" | "eat" | "work" | "sit";
+      verb: UseVerb;
+      clip?: ClipId;
       remaining: number;
+      stage?: UseStage;
+      /** Real seconds into enter or exit. */
+      stageTime?: number;
+      untilRested?: boolean;
+      label?: string;
+      /** The piece as it stood when it was moved or taken away mid-use: the get-up plays there. */
+      from?: SimObject;
     }
   | { type: "talk"; partnerId: string; remaining: number }
   | {
@@ -69,23 +90,46 @@ export type Agent = {
   z: number;
   yaw: number;
   needs: Record<NeedId, number>;
+  /** Fun and hygiene, beside the needs. Saved; absent in older saves (then seeded from the needs). */
+  motives?: { fun: number; hygiene: number };
   traits: Traits;
   money: number;
+  /** Ground is 0. A stair the player climbs sets the next story. */
+  story?: number;
   action: Action | null;
+  /** Player-directed uses waiting behind the one already underway. */
+  queue?: QueuedUse[];
   memory: Memory[];
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
   thinkAt: number;
+  /** What the person looks like and owns to wear. Saved; the truth. */
+  look: LookV2;
+  /** What the person has on now. Saved. */
+  wearing: Wearing;
+  /** Last outfit id worn per occasion, so a random rotation avoids repeats. Saved. */
+  lastWorn?: Partial<Record<Occasion, string>>;
+  /** Absolute sim-minute until which context will not redress (a player's choice). Saved. */
+  dressLock?: number;
+  /**
+   * Derived: wornLook(look, wearing). Not saved. Holds a full RenderLook object; written only by
+   * src/sim/look/apply.ts (setLook, setWearing).
+   */
   appearance: Appearance;
 };
 
-export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard";
+/** An agent as stored in a save: the derived appearance is left out. */
+export type SavedAgent = Omit<Agent, "appearance">;
+
+export type ObjectKind = "bed" | "fridge" | "desk" | "sofa" | "counter" | "bench" | "cupboard" | "washer" | "dryer" | "lamp" | "grill" | "toilet" | "sink" | "shower" | "tub" | "television" | "phone" | "bookcase";
 
 export type SimObject = {
   id: string;
   kind: ObjectKind;
   chunkId: string;
   label: string;
+  /** Seat, lounge, and table share kinds. This picks the menu. */
+  fixture?: Fixture;
   x: number;
   z: number;
   yaw: number;
@@ -93,7 +137,12 @@ export type SimObject = {
   useZ: number;
   block: { sx: number; sz: number } | null;
   servings: number | null;
+  /** House lamps. Absent means the piece has no switch. True is lit. */
+  lit?: boolean;
   occupantId: string | null;
+  story?: number;
+  /** A placed piece with no room for a body on any side: it cannot be used where it stands. */
+  unreachable?: boolean;
 };
 
 export type Relationship = {
@@ -134,10 +183,19 @@ export type World = {
   households: Household[];
   activeChunks: string[];
   control: Control;
+  /** Household purse, jobs, and the city clock from `src/economy`. */
+  economy: EconomyState;
+  /** Sim seconds not yet handed to the economy clock. */
+  economyRemainder: number;
+  /** Bonds the player reads, from `relationships/`. */
+  bondCity: CityRelationships;
+  /** Building session on this street. Empty until the player calls a tool. */
+  building: HouseholdModel;
+  buildRevision: number;
 };
 
 export type SaveEnvelope = {
   schemaVersion: typeof SCHEMA_VERSION;
   savedAt: string;
-  world: Omit<World, "control">;
+  world: Omit<World, "control" | "agents"> & { agents: SavedAgent[] };
 };

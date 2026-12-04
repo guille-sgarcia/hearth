@@ -1,4 +1,5 @@
 import { sleepInBed, storeFood, takeFood, wakeFromBed } from './interact.ts';
+import { cloneModel } from './model.ts';
 import type {
   BuildTool,
   BuildingResult,
@@ -42,11 +43,57 @@ export class BuildingSession {
   readonly worldId: string;
   model: HouseholdModel;
   tool: BuildTool;
+  private past: HouseholdModel[] = [];
+  private future: HouseholdModel[] = [];
 
   constructor(worldId: string, model: HouseholdModel) {
     this.worldId = worldId;
     this.model = model;
     this.tool = 'walk';
+  }
+
+  private keep<T extends HouseholdModel>(result: BuildingResult<T>): BuildingResult<T> {
+    if (!result.ok) return result;
+    this.past.push(cloneModel(this.model));
+    if (this.past.length > 60) this.past.shift();
+    this.future = [];
+    this.model = result.value;
+    return result;
+  }
+
+  /** Remember the shell as it is, then swap in a model the caller already priced. */
+  remember(): void {
+    this.past.push(cloneModel(this.model));
+    if (this.past.length > 60) this.past.shift();
+    this.future = [];
+  }
+
+  replace(model: HouseholdModel): void {
+    this.model = model;
+  }
+
+  canUndo(): boolean {
+    return this.past.length > 0;
+  }
+
+  canRedo(): boolean {
+    return this.future.length > 0;
+  }
+
+  undo(): boolean {
+    const prev = this.past.pop();
+    if (!prev) return false;
+    this.future.push(cloneModel(this.model));
+    this.model = prev;
+    return true;
+  }
+
+  redo(): boolean {
+    const next = this.future.pop();
+    if (!next) return false;
+    this.past.push(cloneModel(this.model));
+    this.model = next;
+    return true;
   }
 
   setTool(tool: BuildTool) {
@@ -55,104 +102,87 @@ export class BuildingSession {
 
   addRoom(id: string, a: Vec2, b: Vec2): BuildingResult<HouseholdModel> {
     const result = tryAddRoom(this.model, { id, a, b });
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   addWall(wall: WallSegment): BuildingResult<HouseholdModel> {
     const result = tryAddWall(this.model, wall);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   removeWall(wallId: string): BuildingResult<HouseholdModel> {
     const result = tryRemoveWall(this.model, wallId);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   addOpening(opening: Opening): BuildingResult<HouseholdModel> {
     const result = tryAddOpening(this.model, opening);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   removeOpening(openingId: string): BuildingResult<HouseholdModel> {
     const result = tryRemoveOpening(this.model, openingId);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   addStair(stair: StairRun): BuildingResult<HouseholdModel> {
     const result = tryAddStair(this.model, stair);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   removeStair(stairId: string): BuildingResult<HouseholdModel> {
     const result = tryRemoveStair(this.model, stairId);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   addRoof(roof: RoofSpan): BuildingResult<HouseholdModel> {
     const result = tryAddRoof(this.model, roof);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   removeRoof(roofId: string): BuildingResult<HouseholdModel> {
     const result = tryRemoveRoof(this.model, roofId);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   setOpeningStyle(openingId: string, style: Opening['style']): BuildingResult<HouseholdModel> {
     const result = trySetOpeningStyle(this.model, openingId, style);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   setRoofForm(roofId: string, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
     const result = trySetRoofForm(this.model, roofId, form);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   setStairForm(stairId: string, form: StairRun['form']): BuildingResult<HouseholdModel> {
     const result = trySetStairForm(this.model, stairId, form);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   setRoofCovering(roofId: string, covering: RoofCovering): BuildingResult<HouseholdModel> {
     const result = trySetRoofCovering(this.model, roofId, covering);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   setExterior(wallId: string, exterior: Exterior): BuildingResult<HouseholdModel> {
     const result = trySetExterior(this.model, wallId, exterior);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   setFloor(roomId: string, finish: FloorFinish): BuildingResult<HouseholdModel> {
     const result = trySetFloor(this.model, roomId, finish);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   addFurniture(piece: FurniturePiece): BuildingResult<HouseholdModel> {
     const result = tryAddFurniture(this.model, piece);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   removeFurniture(furnitureId: string): BuildingResult<HouseholdModel> {
     const result = tryRemoveFurniture(this.model, furnitureId);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   sleep(bedId: string, actorId: string, minutes: number) {
@@ -163,14 +193,12 @@ export class BuildingSession {
 
   wake(bedId: string, actorId: string) {
     const result = wakeFromBed(this.model, bedId, actorId);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   store(storageId: string, item: StoredFood) {
     const result = storeFood(this.model, storageId, item);
-    if (result.ok) this.model = result.value;
-    return result;
+    return this.keep(result);
   }
 
   take(storageId: string, itemId: string, portions: number) {

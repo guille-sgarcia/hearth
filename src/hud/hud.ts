@@ -1,9 +1,14 @@
-import type { World } from "../sim/types";
-import { formatClock, phaseLabel, phaseOf } from "../sim/time";
-import { bondLabel, relationshipsFor } from "../sim/relationships";
-import { moodLabel } from "../sim/needs";
+import type { Agent, Appearance, World } from "../sim/types";
+import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
+import { bondTitle } from "../sim/link";
+import { relationshipsFor } from "../sim/relationships";
+import { moodLabel, motiveLevels, type MotiveId } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
+import { offersFor, reservedBy } from "../sim/object-actions";
+import { createPicturePanel } from "./picture";
+import type { GraphicsSettings } from "../view/graphics";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
+import { OCCASIONS, OCCASION_LABELS, type Occasion, type Wearing } from "../sim/look/types";
 
 export type Hud = {
   root: HTMLElement;
@@ -11,50 +16,106 @@ export type Hud = {
   toast: (text: string) => void;
   onSave: (() => void) | null;
   onLoad: (() => void) | null;
+  onPace: ((scale: number) => void) | null;
+  /** The portrait canvas. Once `livePortrait` is set, the HUD stops drawing on it. */
+  portrait: HTMLCanvasElement;
+  livePortrait: boolean;
+  /** Open the person creator on a household member (null: the player). */
+  onMakeOver: ((agentId: string | null) => void) | null;
+  /** Have a household member change into an occasion's outfit now. */
+  onChangeInto: ((agentId: string, occasion: Occasion) => void) | null;
+  /** Show or hide the whole HUD (the creator hides it). */
+  setHidden: (hidden: boolean) => void;
+  /** Picture settings changed. */
+  onGraphics: ((settings: GraphicsSettings) => void) | null;
 };
 
-const NEED_LABELS = [
-  ["hunger", "Hunger"],
-  ["energy", "Rest"],
-  ["social", "Company"],
-  ["purpose", "Purpose"],
-] as const;
+const NEED_LABELS: readonly [MotiveId, string, string][] = [
+  ["hunger", "Hunger", "#3c9a62"],
+  ["energy", "Energy", "#c4922a"],
+  ["fun", "Fun", "#d36b8a"],
+  ["hygiene", "Hygiene", "#4c86c8"],
+];
+
+const HOLD_GLYPH = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/><rect x="13.8" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/></svg>`;
+
+/** Sum of the marks already stored on each member. Does not move money. */
+export function householdMarks(world: World, agentId: string): { household: string; marks: number } {
+  const agent = world.agents.find((person) => person.id === agentId);
+  const home = world.households.find((item) => item.id === agent?.householdId || item.memberIds.includes(agentId));
+  const ids = new Set(home?.memberIds ?? (agent ? [agent.id] : []));
+  // A household on the economy shares one purse; every member mirrors it.
+  const shared = world.economy?.households.find((item) => item.id === home?.id);
+  const marks = shared
+    ? shared.marks
+    : world.agents.reduce((sum, person) => (ids.has(person.id) ? sum + person.money : sum), 0);
+  return { household: home?.name ?? "Household", marks: Math.floor(marks) };
+}
 
 export function createHud(): Hud {
   const root = document.createElement("div");
   root.className = "hud";
   root.innerHTML = `
-    <section class="panel clock">
-      <div class="time"></div>
-      <div class="phase"></div>
-    </section>
-    <section class="panel funds">
-      <span class="coin" aria-hidden="true"></span>
-      <span>
-        <span class="purse-label">Funds</span>
-        <span class="purse-value"></span>
-      </span>
-    </section>
-    <aside class="panel life">
-      <header class="who">
-        <canvas class="portrait" width="72" height="72"></canvas>
-        <div>
-          <div class="name"></div>
-          <div class="mood"></div>
+    <div class="shelf">
+      <section class="who" aria-label="Household">
+        <div class="mood-word"></div>
+        <div class="portrait-col">
+          <canvas class="portrait" width="180" height="240"></canvas>
+          <div class="funds">
+            <span class="coin" aria-hidden="true"></span>
+            <span class="purse-value"></span>
+          </div>
         </div>
-      </header>
-      <div class="needs"></div>
-      <h2>Bonds</h2>
-      <ul class="bonds"></ul>
-    </aside>
-    <p class="prompt" hidden></p>
-    <div class="journal">
-      <button type="button" data-act="save">Save</button>
-      <button type="button" data-act="load">Load</button>
+        <div class="identity">
+          <div class="name"></div>
+          <div class="purse-label"></div>
+          <div class="needs"></div>
+        </div>
+      </section>
+      <section class="timebar" aria-label="Time">
+        <div class="paces">
+          <button type="button" data-pace="0" aria-label="Hold the day">${HOLD_GLYPH}</button>
+          <button type="button" data-pace="1" aria-label="Day pace">1</button>
+          <button type="button" data-pace="2" aria-label="Hurry">2</button>
+          <button type="button" data-pace="3" aria-label="Rush">3</button>
+        </div>
+        <div class="clock">
+          <div class="time"></div>
+          <div class="phase"></div>
+        </div>
+      </section>
+      <aside class="side" aria-label="Bonds">
+        <h2>Bonds</h2>
+        <ul class="bonds"></ul>
+        <div class="journal">
+          <button type="button" data-act="makeover">Make over</button>
+          <button type="button" data-act="people" aria-haspopup="menu" aria-expanded="false">People</button>
+          <button type="button" data-act="picture">Picture</button>
+          <button type="button" data-act="save">Save</button>
+          <button type="button" data-act="load">Load</button>
+        </div>
+      </aside>
     </div>
+    <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
+    <div class="people-menu" role="menu" aria-label="Household" hidden></div>
   `;
-  const hud: Hud = { root, update: () => undefined, toast: () => undefined, onSave: null, onLoad: null };
+  const hud: Hud = {
+    root,
+    portrait: root.querySelector(".portrait") as HTMLCanvasElement,
+    livePortrait: false,
+    update: () => undefined,
+    toast: () => undefined,
+    onSave: null,
+    onLoad: null,
+    onPace: null,
+    onMakeOver: null,
+    onChangeInto: null,
+    setHidden: (hidden) => {
+      root.style.display = hidden ? "none" : "";
+    },
+    onGraphics: null,
+  };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
   hud.toast = (text: string) => {
@@ -65,50 +126,182 @@ export function createHud(): Hud {
       toastEl.hidden = true;
     }, 2200);
   };
+  const makeOver = root.querySelector("[data-act=makeover]") as HTMLButtonElement;
+  makeOver.addEventListener("click", () => hud.onMakeOver?.(null));
+  let lastWorld: World | null = null;
+  const people = createPeopleMenu(root, () => lastWorld, hud);
+  const picture = createPicturePanel();
+  root.appendChild(picture.root);
+  picture.onChange = (settings) => hud.onGraphics?.(settings);
+  root.querySelector("[data-act=picture]")?.addEventListener("click", () => picture.toggle());
+  if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
+  root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = Number(button.dataset.pace);
+      const scale = PACE_SCALE[index];
+      if (scale === undefined) return;
+      hud.onPace?.(scale);
+    });
+  });
   const portrait = root.querySelector(".portrait") as HTMLCanvasElement;
-  hud.update = (world: World) => paint(root, portrait, world);
+  hud.update = (world: World) => {
+    lastWorld = world;
+    if (root.style.display === "none") return;
+    paint(root, hud.livePortrait ? null : portrait, world);
+    people.refresh();
+  };
   return hud;
 }
 
-function paint(root: HTMLElement, portrait: HTMLCanvasElement, world: World): void {
+/** What a member wears now, once agents carry it (look v2). */
+function wearingOf(agent: Agent): Wearing | undefined {
+  return (agent as Agent & { wearing?: Wearing }).wearing;
+}
+
+/**
+ * The household menu: every member of the player's household, each with "Change look" (opens the
+ * creator on them) and "Change into" (an occasion's outfit, now).
+ */
+function createPeopleMenu(root: HTMLElement, world: () => World | null, hud: Hud): { refresh: () => void } {
+  const button = root.querySelector("[data-act=people]") as HTMLButtonElement;
+  const menu = root.querySelector(".people-menu") as HTMLElement;
+  Object.assign(menu.style, {
+    position: "absolute", right: "16px", bottom: "92px", zIndex: "5", pointerEvents: "auto",
+    padding: "12px 14px", borderRadius: "14px", background: "rgba(250, 246, 240, 0.97)", boxShadow: "0 8px 28px rgba(28, 22, 18, 0.18)",
+    maxHeight: "60vh", overflow: "auto", maxWidth: "calc(100vw - 32px)", font: "12px/1.3 system-ui, sans-serif", color: "#2a211c",
+  } satisfies Partial<CSSStyleDeclaration>);
+  let key = "";
+  const membersOf = (w: World): Agent[] => {
+    const player = w.agents.find((agent) => agent.role === "player") ?? w.agents[0];
+    const home = w.households.find((h) => h.id === player?.householdId);
+    const ids = home?.memberIds ?? (player ? [player.id] : []);
+    return ids.map((id) => w.agents.find((agent) => agent.id === id)).filter((agent): agent is Agent => !!agent);
+  };
+  const membersKey = (w: World): string => membersOf(w).map((agent) => `${agent.id}:${agent.name}:${wearingOf(agent)?.occasion ?? ""}`).join("|");
+  const pill = "border:1px solid rgba(42,33,28,.18);background:#fffaf3;border-radius:999px;padding:3px 9px;font:inherit;cursor:pointer;color:inherit";
+  const draw = (): void => {
+    const w = world();
+    if (!w) return;
+    menu.innerHTML = membersOf(w).map((agent) => {
+      const now = wearingOf(agent);
+      return `<section data-agent="${agent.id}" style="display:grid;gap:5px;margin:0 0 10px">
+        <div><strong>${escapeHtml(agent.name)}</strong>${now ? ` <em style="opacity:.6;font-style:normal">· ${OCCASION_LABELS[now.occasion]}</em>` : ""}</div>
+        <div><button type="button" role="menuitem" data-person="look" style="${pill}">Change look</button></div>
+        <div role="group" aria-label="Change into" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">
+          <span style="opacity:.6">Change into</span>
+          ${OCCASIONS.map((o) => `<button type="button" role="menuitem" data-into="${o}" aria-pressed="${now?.occasion === o}" style="${pill}">${OCCASION_LABELS[o]}</button>`).join("")}
+        </div>
+      </section>`;
+    }).join("");
+    key = membersKey(w);
+  };
+  const toggle = (open: boolean): void => {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) draw();
+  };
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggle(menu.hidden);
+  });
+  menu.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+    const agentId = target?.closest<HTMLElement>("[data-agent]")?.dataset.agent;
+    if (!target || !agentId) return;
+    if (target.dataset.person === "look") {
+      toggle(false);
+      hud.onMakeOver?.(agentId);
+    } else if (target.dataset.into) {
+      hud.onChangeInto?.(agentId, target.dataset.into as Occasion);
+      draw();
+    }
+  });
+  menu.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") toggle(false);
+  });
+  document.addEventListener("click", () => {
+    if (!menu.hidden) toggle(false);
+  });
+  return {
+    refresh() {
+      const w = world();
+      if (!menu.hidden && w && membersKey(w) !== key) draw();
+    },
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+}
+
+function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: World): void {
   const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
   const name = root.querySelector(".name") as HTMLElement;
-  const mood = root.querySelector(".mood") as HTMLElement;
+  const moodWord = root.querySelector(".mood-word") as HTMLElement;
   const time = root.querySelector(".time") as HTMLElement;
   const phase = root.querySelector(".phase") as HTMLElement;
+  const mood = moodLabel(player);
   name.textContent = player.name;
-  mood.textContent = moodLabel(player);
+  moodWord.textContent = mood;
+  moodWord.style.color = moodTone(mood);
   time.textContent = formatClock(world.clock.minute);
   const place = chunkContaining(player.x, player.z)?.name ?? "Cinder Lane";
   phase.textContent = `${phaseLabel(phaseOf(world.clock.minute))} · Day ${world.clock.day} · ${place}`;
-  (root.querySelector(".purse-value") as HTMLElement).textContent = String(Math.floor(player.money));
-  drawPortrait(portrait, player.appearance.skin, player.appearance.hairColor, player.appearance.top);
+
+  const purse = householdMarks(world, player.id);
+  const funds = root.querySelector(".funds") as HTMLElement;
+  funds.setAttribute("aria-label", `${purse.household} funds ${purse.marks}`);
+  (root.querySelector(".purse-label") as HTMLElement).textContent = purse.household;
+  (root.querySelector(".purse-value") as HTMLElement).textContent = String(purse.marks);
+  if (portrait) drawPortrait(portrait, player.appearance);
+
+  const active = matchingPace(world.clock.timeScale);
+  root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
+    button.setAttribute("aria-pressed", Number(button.dataset.pace) === active ? "true" : "false");
+  });
 
   const needs = root.querySelector(".needs") as HTMLElement;
-  needs.innerHTML = NEED_LABELS.map(([key, label]) => {
-    const value = Math.round(player.needs[key]);
-    return `<label data-need="${key}" class="${value < 28 ? "is-low" : ""}"><span>${label}</span><span class="bar"><span style="width:${value}%"></span></span></label>`;
+  const levels = motiveLevels(player);
+  needs.innerHTML = NEED_LABELS.map(([key, label, tone]) => {
+    const value = Math.round(levels[key]);
+    const low = value < 28;
+    const color = low ? "#c4543a" : tone;
+    return `<div class="need${low ? " is-low" : ""}" data-need="${key}">
+      <span class="need-name">${label}</span>
+      <span class="meter" role="img" aria-label="${label} ${value}"><span class="meter-fill" style="width:${value}%;background:${color}"></span></span>
+    </div>`;
   }).join("");
 
   const list = root.querySelector(".bonds") as HTMLElement;
   list.innerHTML = relationshipsFor(world, player.id)
-    .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondLabel(row.affinity)}</em></li>`)
+    .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondTitle(world, player.id, row.other.id)}</em></li>`)
     .join("");
 
   const prompt = root.querySelector(".prompt") as HTMLElement;
-  const hint = promptFor(world, player.x, player.z);
+  const hint = promptFor(world, player);
   prompt.hidden = hint.length === 0;
   prompt.textContent = hint;
 }
 
-function promptFor(world: World, x: number, z: number): string {
-  const player = world.agents.find((agent) => agent.role === "player");
-  if (player?.action?.type === "shift") {
+function moodTone(label: string): string {
+  if (label === "Content") return "#2f8a52";
+  if (label === "Steady") return "#8a7344";
+  return "#b5523a";
+}
+
+/** What E does from where the player stands: the same pick startPlayerUse makes. Quiet while busy. */
+export function promptFor(world: World, player: Agent): string {
+  const { x, z } = player;
+  if (player.action?.type === "shift") {
     const site = workSiteById(player.action.workplaceId);
     if (site) return `${site.verb} · ${site.name} · ${wageOf(site)} marks an hour`;
   }
+  if (player.action || (player.queue?.length ?? 0) > 0) return "";
+  const story = player.story ?? 0;
   let best = WORK_REACH;
   let text = "";
   const site = nearestWorkSite(x, z, WORK_REACH);
@@ -117,16 +310,18 @@ function promptFor(world: World, x: number, z: number): string {
     text = `E · ${site.verb} · ${site.name}`;
   }
   for (const object of world.objects) {
+    if (object.id.includes("address-") || (object.story ?? 0) !== story) continue;
     const distance = Math.min(Math.hypot(object.x - x, object.z - z), Math.hypot(object.useX - x, object.useZ - z));
     if (distance < best) {
+      const first = offersFor(object)[0];
+      if (!first) continue;
       best = distance;
-      const verb =
-        object.kind === "bed" ? "Rest" : object.kind === "fridge" || object.kind === "cupboard" ? "Eat" : object.kind === "desk" ? "Work" : "Sit";
-      text = object.servings === 0 ? `${object.label} is empty` : `E · ${verb} · ${object.label}`;
+      const taken = reservedBy(world, object.id, player.id);
+      text = taken ? `${object.label} is in use` : object.servings === 0 ? `${object.label} is empty` : `E · ${first.label} · ${object.label}`;
     }
   }
   for (const agent of world.agents) {
-    if (agent.role === "player") continue;
+    if (agent.role === "player" || (agent.story ?? 0) !== story) continue;
     const distance = Math.hypot(agent.x - x, agent.z - z);
     if (distance < best) {
       best = distance;
@@ -136,29 +331,123 @@ function promptFor(world: World, x: number, z: number): string {
   return text;
 }
 
-function drawPortrait(canvas: HTMLCanvasElement, skin: string, hair: string, top: string): void {
+function drawPortrait(canvas: HTMLCanvasElement, look: Appearance): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  ctx.clearRect(0, 0, 72, 72);
-  ctx.fillStyle = "rgba(246, 239, 228, 0.08)";
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w / 2;
+  ctx.clearRect(0, 0, w, h);
+  const wash = ctx.createLinearGradient(0, 0, 0, h);
+  wash.addColorStop(0, "#f7f1e8");
+  wash.addColorStop(1, "#e6d5c2");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, w, h);
+
+  const faceY = h * 0.4;
+  const faceRx = w * (0.21 + 0.07 * look.jaw);
+  const faceRy = h * (0.215 - 0.02 * look.jaw);
+
+  ctx.fillStyle = look.top;
   ctx.beginPath();
-  ctx.arc(36, 36, 32, 0, Math.PI * 2);
+  ctx.ellipse(cx, h * 1.05, w * 0.72, h * 0.42, 0, Math.PI, 0);
   ctx.fill();
-  ctx.fillStyle = top;
+
+  ctx.fillStyle = look.skin;
   ctx.beginPath();
-  ctx.arc(36, 62, 22, Math.PI, 0);
+  ctx.moveTo(cx - w * 0.07, faceY + faceRy * 0.75);
+  ctx.lineTo(cx + w * 0.07, faceY + faceRy * 0.75);
+  ctx.lineTo(cx + w * 0.11, h * 0.78);
+  ctx.lineTo(cx - w * 0.11, h * 0.78);
   ctx.fill();
-  ctx.fillStyle = skin;
+
+  ctx.fillStyle = look.hairColor;
+  paintHairMass(ctx, cx, faceY, faceRx, faceRy, look.hair);
+
+  ctx.fillStyle = look.skin;
   ctx.beginPath();
-  ctx.arc(36, 32, 16, 0, Math.PI * 2);
+  ctx.ellipse(cx, faceY, faceRx, faceRy, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = hair;
+
+  ctx.fillStyle = look.hairColor;
+  paintFringe(ctx, cx, faceY, faceRx, faceRy, look.hair);
+
+  const eyeY = faceY + faceRy * 0.02;
+  const eyeDx = faceRx * 0.38;
+  ctx.fillStyle = "#fffaf6";
   ctx.beginPath();
-  ctx.arc(36, 26, 16, Math.PI, 0);
+  ctx.ellipse(cx - eyeDx, eyeY, w * 0.045, h * 0.022, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + eyeDx, eyeY, w * 0.045, h * 0.022, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#243028";
+  ctx.fillStyle = look.eye;
   ctx.beginPath();
-  ctx.arc(30, 32, 2, 0, Math.PI * 2);
-  ctx.arc(42, 32, 2, 0, Math.PI * 2);
+  ctx.arc(cx - eyeDx, eyeY, w * 0.022, 0, Math.PI * 2);
+  ctx.arc(cx + eyeDx, eyeY, w * 0.022, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.strokeStyle = "rgba(42, 28, 22, 0.5)";
+  ctx.lineWidth = Math.max(1.6, w * 0.018);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx, eyeY + h * 0.03);
+  ctx.quadraticCurveTo(cx - w * 0.012, faceY + faceRy * 0.32, cx - w * 0.02, faceY + faceRy * 0.4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, faceY + faceRy * 0.52, faceRx * 0.34, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(20, 12, 8, 0.22)";
+  ctx.lineWidth = Math.max(2, w * 0.025);
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.1, h * 0.8);
+  ctx.lineTo(cx, h * 0.9);
+  ctx.lineTo(cx + w * 0.1, h * 0.8);
+  ctx.stroke();
+}
+
+function paintHairMass(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  faceY: number,
+  faceRx: number,
+  faceRy: number,
+  hair: Appearance["hair"],
+): void {
+  if (hair === "bald") return;
+  const big = hair === "curls" ? 1.2 : hair === "buzz" ? 0.86 : 1;
+  ctx.beginPath();
+  ctx.ellipse(cx, faceY - faceRy * 0.05, faceRx * 1.38 * big, faceRy * 1.2 * big, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (hair === "waves" || hair === "bob" || hair === "long") {
+    const drop = hair === "bob" ? 0.72 : 1.3;
+    ctx.beginPath();
+    ctx.ellipse(cx - faceRx * 1.05, faceY + faceRy * drop * 0.9, faceRx * 0.48, faceRy * (0.4 + drop * 0.55), 0.1, 0, Math.PI * 2);
+    ctx.ellipse(cx + faceRx * 1.05, faceY + faceRy * drop * 0.9, faceRx * 0.48, faceRy * (0.4 + drop * 0.55), -0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (hair === "tie" || hair === "pony") {
+    ctx.beginPath();
+    ctx.arc(cx, faceY - faceRy * 1.2, faceRx * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function paintFringe(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  faceY: number,
+  faceRx: number,
+  faceRy: number,
+  hair: Appearance["hair"],
+): void {
+  if (hair === "bald") return;
+  const lift = hair === "crop" || hair === "buzz" ? 0.62 : 0.8;
+  ctx.beginPath();
+  ctx.ellipse(cx, faceY - faceRy * lift, faceRx * 1.12, faceRy * 0.4, 0, Math.PI, 0);
+  ctx.fill();
+  if (hair === "waves" || hair === "sidepart") {
+    ctx.beginPath();
+    ctx.ellipse(cx + faceRx * 0.2, faceY - faceRy * 0.48, faceRx * 0.62, faceRy * 0.16, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }

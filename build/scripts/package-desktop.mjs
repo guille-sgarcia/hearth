@@ -1,11 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import esbuild from 'esbuild'
 import packager from '@electron/packager'
 import { assertBlenderExport } from '../runtime/blender-glb.mjs'
-import { assertStreamCity } from '../runtime/city-stream.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.resolve(root, '..')
@@ -23,44 +21,56 @@ function parseArgs(argv) {
   return args
 }
 
-function layoutPath() {
-  const published = path.join(repo, 'world', 'layout.json')
-  if (existsSync(published)) return published
-  return path.join(root, 'runtime', 'placeholder-layout.json')
-}
+const PLACEHOLDER_MESHES = new Set([
+  'ground-chunk.glb',
+  'home-east.glb',
+  'home-south.glb',
+  'home-west.glb',
+  'plaza.glb',
+  'street-east.glb',
+  'street-west.glb',
+])
 
-function copyBlenderMeshes(layout) {
-  const source = path.join(root, 'assets', 'meshes')
-  const destination = path.join(root, 'renderer', 'meshes')
-  mkdirSync(destination, { recursive: true })
-  const names = [layout.groundMesh, ...layout.content.map((prop) => prop.mesh)]
-  const generators = new Set()
-  for (const name of names) {
-    const file = path.join(source, name)
-    if (!existsSync(file)) throw new Error(`Missing Blender mesh ${file}`)
-    const doc = assertBlenderExport(readFileSync(file), name, name.replace(/\.glb$/, ''))
-    generators.add(doc.asset.generator)
-    copyFileSync(file, path.join(destination, name))
+function neighborhoodModels() {
+  const manifest = JSON.parse(readFileSync(path.join(repo, 'art', 'manifest.json'), 'utf8'))
+  const files = manifest.files.filter((file) => file.endsWith('.glb'))
+  const expected = ['public/models/person.glb', 'public/models/furniture.glb', 'public/models/cinder-lane.glb']
+  if (files.join('|') !== expected.join('|')) {
+    throw new Error(`Refusing to package a mesh list other than the Cinder Lane exports: ${files.join(', ')}`)
   }
-  return [...generators]
+  const generators = []
+  for (const relative of files) {
+    if (relative.includes('build/assets') || PLACEHOLDER_MESHES.has(path.basename(relative))) {
+      throw new Error(`Refusing placeholder mesh ${relative}`)
+    }
+    const file = path.join(repo, relative)
+    const doc = assertBlenderExport(readFileSync(file), relative)
+    generators.push(`${relative}: ${doc.asset.generator}`)
+  }
+  return generators
 }
 
-function bundle(layoutFile, layout) {
+function bundleNeighborhood() {
+  const generators = neighborhoodModels()
+  console.log(generators.join('\n'))
+  // npm is a .cmd shim on Windows, which only a shell can start.
+  const built = spawnSync('npm', ['run', 'build'], { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' })
+  if (built.status !== 0) {
+    const why = built.error ? built.error.message : `exit ${built.status}`
+    throw new Error(`Neighborhood build failed (${why}). Run npm ci in the repository root first.`)
+  }
+  const dist = path.join(repo, 'dist')
   const renderer = path.join(root, 'renderer')
+  rmSync(renderer, { recursive: true, force: true })
   mkdirSync(renderer, { recursive: true })
-  copyFileSync(path.join(root, 'runtime', 'index.html'), path.join(renderer, 'index.html'))
-  const generators = copyBlenderMeshes(layout)
-  console.log(`Blender meshes: ${generators.join('; ')}`)
-  return esbuild.build({
-    entryPoints: [path.join(root, 'runtime', 'main.mjs')],
-    bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    target: 'es2022',
-    outfile: path.join(renderer, 'app.js'),
-    alias: { '@hearth-layout': layoutFile },
-    define: { 'process.env.NODE_ENV': '"production"' },
-  })
+  cpSync(dist, renderer, { recursive: true })
+  for (const name of ['cinder-lane.glb', 'person.glb', 'furniture.glb']) {
+    const packed = path.join(renderer, 'models', name)
+    if (!existsSync(packed)) throw new Error(`Built app is missing ${packed}`)
+    if (PLACEHOLDER_MESHES.has(name)) throw new Error(`Refusing placeholder mesh ${name}`)
+    assertBlenderExport(readFileSync(packed), packed)
+  }
+  console.log('Packaged renderer is the Cinder Lane build')
 }
 
 function binaryIn(appDir, platform) {
@@ -117,11 +127,7 @@ function assertTargetBinary(file, platform) {
 }
 
 const args = parseArgs(process.argv)
-const chosenLayout = layoutPath()
-const layout = assertStreamCity(JSON.parse(readFileSync(chosenLayout, 'utf8')))
-console.log(`Layout: ${chosenLayout} (placeholder=${Boolean(layout.placeholder)})`)
-await bundle(chosenLayout, layout)
-console.log('Bundled renderer to build/renderer')
+bundleNeighborhood()
 
 if (args.bundleOnly) process.exit(0)
 if (!args.platform || !args.arch) {

@@ -1,8 +1,29 @@
-import { PROP_TEMPLATES } from "./layout";
+import { attachModules } from "./link";
+import { PROP_TEMPLATES, type PropTemplate } from "./layout";
+import type { Fixture } from "./types";
 import { DEFAULT_TIMESCALE } from "./time";
 import { applyStream } from "./stream";
-import type { Agent, Appearance, Household, Relationship, World } from "./types";
+import { startingMotives } from "./needs";
+import { makeAppearance, type Appearance } from "./appearance";
+import { CATALOGUE } from "./look/catalogue";
+import { lookFromV1 } from "./look/migrate";
+import { wornLook } from "./look/project";
+import { streamFrom } from "./look/rand";
+import type { Agent, Household, Relationship, SimObject, World } from "./types";
 import { SCHEMA_VERSION } from "./types";
+
+/**
+ * A starting person's look, wearing and appearance from a v1 flat look: what they wear becomes
+ * their Everyday outfit, and the other occasions are filled with defaults. The outfit choices use
+ * their own stream (not world.rng), so the world's random stream is unchanged.
+ */
+function dressed(seed: number, id: string, flat: Appearance): Pick<Agent, "look" | "wearing" | "appearance"> {
+  let h = (seed >>> 0) || 1;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
+  const look = lookFromV1(flat, CATALOGUE, streamFrom(h).next);
+  const wearing = { occasion: "everyday" as const, outfit: look.outfits.everyday[0].id };
+  return { look, wearing, appearance: wornLook(look, wearing, CATALOGUE) };
+}
 
 const HOUSEHOLD: Household = {
   id: "ash",
@@ -10,21 +31,6 @@ const HOUSEHOLD: Household = {
   homeChunkId: "ash-house",
   memberIds: ["mira", "jonah", "adele", "ren"],
 };
-
-function look(
-  skin: string,
-  hair: Appearance["hair"],
-  hairColor: string,
-  top: string,
-  bottom: string,
-  shoes: string,
-  eye: string,
-  face: Appearance["face"],
-  clothes: Appearance["clothes"],
-  build: Appearance["build"],
-): Appearance {
-  return { skin, hair, hairColor, top, bottom, shoes, eye, face, clothes, build };
-}
 
 function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] }): Agent {
   return {
@@ -37,6 +43,43 @@ function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" 
     socialCooldown: 0,
     thinkAt: 0,
   };
+}
+
+function fixtureFor(prop: PropTemplate): Fixture {
+  if (prop.id.includes("bookcase")) return "bookcase";
+  if (prop.id.includes("stereo")) return "stereo";
+  // A chair (the dining chair, the desk chair) is sat on facing the table or desk it is drawn up to.
+  if (prop.id.includes("seat") || prop.id.includes("chair")) return "seat";
+  if (prop.id.includes("table")) return "table";
+  if (prop.kind === "bed") return "bed";
+  if (prop.kind === "fridge") return "larder";
+  if (prop.kind === "desk") return "desk";
+  if (prop.kind === "grill") return "grill";
+  if (prop.kind === "bench") return "bench";
+  if (prop.kind === "cupboard") return "cupboard";
+  if (prop.kind === "washer") return "washer";
+  if (prop.kind === "dryer") return "dryer";
+  if (prop.kind === "toilet") return "toilet";
+  if (prop.kind === "sink") return "sink";
+  if (prop.kind === "shower") return "shower";
+  if (prop.kind === "tub") return "tub";
+  if (prop.kind === "phone") return "phone";
+  if (prop.kind === "bookcase") return "bookcase";
+  if (prop.kind === "sofa") return "lounge";
+  if (prop.kind === "lamp") return "lamp";
+  if (prop.kind === "television") return "television";
+  return "counter";
+}
+
+/** The authored furniture of the lot, fresh: every piece free, lamps lit. */
+export function templateObjects(): SimObject[] {
+  return PROP_TEMPLATES.map((prop) => ({
+    ...prop,
+    fixture: fixtureFor(prop),
+    block: prop.block ? { ...prop.block } : null,
+    lit: prop.kind === "lamp" ? true : undefined,
+    occupantId: null,
+  }));
 }
 
 export function createWorld(seed = 1): World {
@@ -52,11 +95,17 @@ export function createWorld(seed = 1): World {
         role: "player",
         x: 12.9,
         z: 6.45,
-        yaw: 1.752,
+        yaw: -1.752,
         needs: { hunger: 72, energy: 78, social: 64, purpose: 70 },
         traits: { sociability: 0.55, diligence: 0.62, nightOwl: false },
         money: 24,
-        appearance: look("#e0a882", "waves", "#3a2a24", "#c4533a", "#2c3a4e", "#2a2420", "#3d6b4f", "soft", "wrap", "steady"),
+        ...dressed(seed, "mira", makeAppearance({
+          frame: "feminine", height: 0.48, weight: 0.42, muscle: 0.35, chest: 0.55, waist: 0.42, hips: 0.6,
+          skin: "#e2ab85", eye: "#5d7a3c", hair: "long", hairColor: "#b5522a",
+          eyeSize: 0.62, lips: 0.6, cheeks: 0.55, jaw: 0.42, browArch: 0.6, blush: 0.4, lipTint: 0.5, liner: 0.5, lipColor: "#b8615c",
+          topStyle: "croptop", top: "#c8202c", topAccent: "#f4f1ec", bottomStyle: "jeans", bottom: "#4a5a7a", shoeStyle: "sneakers", shoes: "#f4f1ec",
+          belt: "pink", necklace: "pendant", earrings: "studs", freckles: 0.7, smile: 0.6,
+        })),
       }),
       resident({
         id: "jonah",
@@ -67,18 +116,29 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 38, energy: 74, social: 58, purpose: 66 },
         traits: { sociability: 0.86, diligence: 0.34, nightOwl: false },
         money: 18,
-        appearance: look("#f0c7a8", "crop", "#d8a15a", "#2f6f6a", "#3e4a3a", "#2c2824", "#4a6a8a", "round", "tee", "broad"),
+        ...dressed(seed, "jonah", makeAppearance({
+          frame: "masculine", height: 0.72, weight: 0.36, muscle: 0.7, shoulders: 0.68, chest: 0.6, waist: 0.42, hips: 0.4,
+          skin: "#efc4a4", eye: "#4f7fae", hair: "sidepart", hairColor: "#d9a860",
+          jaw: 0.62, chin: 0.6, browWeight: 0.6, noseSize: 0.55, lips: 0.45, blush: 0.05, lipTint: 0.05, liner: 0.05,
+          topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", belt: "brown", bottomStyle: "trousers", bottom: "#4b4f44", shoeStyle: "sneakers", shoes: "#2a2a2e",
+        })),
       }),
       resident({
         id: "adele",
         name: "Adele Voss",
-        x: 13.55,
-        z: 6.2,
-        yaw: 1.342,
+        x: 7.1,
+        z: 10.05,
+        yaw: 0,
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,
-        appearance: look("#8c5a3c", "bob", "#1c1a1a", "#2c3e6b", "#4a3a32", "#241c18", "#6a4328", "angular", "collar", "slight"),
+        ...dressed(seed, "adele", makeAppearance({
+          frame: "feminine", height: 0.3, weight: 0.3, muscle: 0.45, shoulders: 0.4, chest: 0.4, waist: 0.4, hips: 0.45,
+          skin: "#94603c", eye: "#4a2c17", hair: "bob", hairColor: "#17120f",
+          jaw: 0.36, cheeks: 0.42, eyeSize: 0.55, eyeTilt: 0.62, noseWidth: 0.55, lips: 0.66, blush: 0.2, lipTint: 0.6, liner: 0.6, lipColor: "#8a3d52",
+          topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "skirt", bottom: "#2c3e6b", shoeStyle: "flats", shoes: "#1f1d22",
+          necklace: "pearls", earrings: "hoops",
+        })),
       }),
       resident({
         id: "ren",
@@ -89,10 +149,15 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 64, energy: 68, social: 36, purpose: 60 },
         traits: { sociability: 0.58, diligence: 0.48, nightOwl: true },
         money: 15,
-        appearance: look("#e8c4a4", "tie", "#4a2e28", "#c4962c", "#3a3e48", "#2a2424", "#3e5a48", "round", "tee", "steady"),
+        ...dressed(seed, "ren", makeAppearance({
+          frame: "masculine", height: 0.5, weight: 0.5, muscle: 0.4, shoulders: 0.5, chest: 0.45, waist: 0.52, hips: 0.5,
+          skin: "#e8c4a4", eye: "#3f7f6a", hair: "crop", hairColor: "#3a2619",
+          jaw: 0.5, cheeks: 0.58, eyeSize: 0.5, eyeTilt: 0.58, noseSize: 0.42, lips: 0.5, blush: 0.05, lipTint: 0.05, liner: 0.05,
+          topStyle: "hoodie", top: "#f0c94a", topAccent: "#f4f1ec", bottomStyle: "shorts", bottom: "#4a5a7a", shoeStyle: "boots", shoes: "#5a3a22",
+        })),
       }),
     ],
-    objects: PROP_TEMPLATES.map((prop) => ({ ...prop, block: prop.block ? { ...prop.block } : null, occupantId: null })),
+    objects: templateObjects(),
     relationships: [
       { a: "adele", b: "mira", affinity: 18, talks: 1 },
       { a: "jonah", b: "mira", affinity: 46, talks: 4 },
@@ -104,8 +169,15 @@ export function createWorld(seed = 1): World {
     households: [{ ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] }],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
+    economy: null!,
+    economyRemainder: 0,
+    bondCity: null!,
+    building: null!,
+    buildRevision: 0,
   };
+  for (const agent of world.agents) agent.motives = startingMotives(agent);
   applyStream(world);
+  attachModules(world);
   const jonah = world.agents.find((agent) => agent.id === "jonah")!;
   const adele = world.agents.find((agent) => agent.id === "adele")!;
   const ren = world.agents.find((agent) => agent.id === "ren")!;
@@ -116,9 +188,9 @@ export function createWorld(seed = 1): World {
     stuck: 0,
   };
   jonah.thinkAt = 1 * 1440 + 9 * 60 + 80;
-  adele.action = { type: "use", objectId: "ash-bed", verb: "sit", remaining: 40 };
-  const bed = world.objects.find((object) => object.id === "ash-bed");
-  if (bed) bed.occupantId = adele.id;
+  adele.action = { type: "use", objectId: "ash-sofa", verb: "sit", clip: "sit", remaining: 40, stage: "hold", label: "Sit" };
+  const sofa = world.objects.find((object) => object.id === "ash-sofa");
+  if (sofa) sofa.occupantId = adele.id;
   ren.action = { type: "talk", partnerId: "adele", remaining: 25 };
   return world;
 }

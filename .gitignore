@@ -10,3 +10,6 @@ src/building/assets/layout.json
 build/node_modules/
 build/renderer/
 build/out/
+
+# Temporary worktrees made by agent tooling
+.claude/worktrees/

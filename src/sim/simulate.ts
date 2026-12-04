@@ -1,9 +1,12 @@
-import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse } from "./actions";
+import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
 import { chooseIntent } from "./decisions";
+import { publishHousehold } from "./build-life";
+import { syncPurse } from "./link";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
-import { SUBSTEP, advanceClock } from "./time";
+import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock } from "./time";
 import type { Agent, World } from "./types";
+import { servingsHeld } from "./object-actions";
 
 function nowMinutes(world: World): number {
   return world.clock.day * 1440 + world.clock.minute;
@@ -20,15 +23,40 @@ function maybeDecide(world: World, agent: Agent): void {
   }
 }
 
+/** Sim-minutes for a larder or cupboard to get one serving back (the household shops). */
+export const RESTOCK_MINUTES = 40;
+
+/** Food pieces fill back up slowly, one serving at a time, to what they hold. */
+function restock(world: World, before: number): void {
+  const now = nowMinutes(world);
+  const crossed = Math.floor(now / RESTOCK_MINUTES) - Math.floor(before / RESTOCK_MINUTES);
+  if (crossed <= 0) return;
+  for (const object of world.objects) {
+    if (object.servings === null) continue;
+    const full = servingsHeld(object);
+    if (object.servings < full) object.servings = Math.min(full, object.servings + crossed);
+  }
+}
+
 function substep(world: World, realSeconds: number): void {
-  const simMinutes = realSeconds * world.clock.timeScale;
+  publishHousehold(world);
+  const pace = world.clock.timeScale;
+  if (pace <= 0) return;
+  const simMinutes = realSeconds * pace;
+  // Residents walk with the pace. The controlled person keeps a real-time step so steering stays usable.
+  const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
+  const before = nowMinutes(world);
   advanceClock(world.clock, realSeconds);
+  restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player) {
     const moving = Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.12;
-    if (moving) {
+    // Steering off a piece in use gets up first (its get-up clip), then walks.
+    const using = player.action?.type === "use" && player.action.clip !== "answer";
+    if (moving && using) stopAction(world, player);
+    else if (moving) {
       cancelAction(world, player);
-      moveAgent(player, world.control.wishX, world.control.wishZ, realSeconds);
+      moveAgent(world, player, world.control.wishX, world.control.wishZ, realSeconds);
     }
     if (world.control.interact) {
       world.control.interact = false;
@@ -38,14 +66,20 @@ function substep(world: World, realSeconds: number): void {
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
     maybeDecide(world, agent);
-    if (agent.action) progressAction(world, agent, realSeconds, simMinutes);
+    if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
     decayNeeds(agent, simMinutes);
   }
+  syncPurse(world, simMinutes * 60);
   applyStream(world);
 }
 
 export function simulate(world: World, realSeconds: number): void {
   if (realSeconds <= 0) return;
+  if (world.clock.timeScale <= 0) {
+    world.clock.accumulator = 0;
+    world.control.interact = false;
+    return;
+  }
   world.clock.accumulator += realSeconds;
   let guard = 0;
   const guardMax = Math.ceil(realSeconds / SUBSTEP) + 2;

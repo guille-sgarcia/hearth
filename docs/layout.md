@@ -5,8 +5,8 @@ art/blender/          .blend sources and the authoring script
 art/manifest.json     lists those sources; status is "stylized"
 public/models/        glTF the game loads
 src/sim/              world, time, needs, decisions, actions, pathing, streaming, save
-src/view/             camera, character rig driver, neighborhood loader
-src/hud/              needs, clock, relationships, save and load
+src/view/             camera, character rig driver, neighborhood loader, active-person crystal
+src/hud/              portrait, needs, household funds, clock, pace, bonds, save and load
 src/main.ts           input and the frame loop
 test/                 headless simulation tests and the glTF art-path test
 docs/                 this design set
