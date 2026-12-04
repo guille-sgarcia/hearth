@@ -205,7 +205,8 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
   const stories = new Set<number>();
   for (const wall of model.walls) stories.add(storyOf(wall.story));
   for (const story of stories) {
-    if (story === 0) continue;
+    // (Ground-story rooms too: their tiled floor stands the finished floor above the lot, and a person
+    // in a built room stands on it, not on the lot under it.)
     for (const room of deriveRooms(model, story)) {
       floors.push({
         story,
@@ -293,6 +294,7 @@ export function foundationAt(x: number, z: number): number {
   if (field.foundation <= 0) return 0;
   const home = field.floors.find((plate) => plate.story === 1) ?? null;
   if (home && pointInPolygon({ x, z }, home.polygon)) return field.foundation;
+  if (field.floors.some((plate) => plate.story === 0 && pointInPolygon({ x, z }, plate.polygon))) return field.foundation;
   for (const span of field.solids) {
     if (span.story !== 0) continue;
     if (hitsSpan(span, { x, z }, 1.4)) return field.foundation;

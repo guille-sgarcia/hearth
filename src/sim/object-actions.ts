@@ -2,11 +2,11 @@ import type { ClipId, Fixture, ObjectKind, QueuedUse, SimObject, UseVerb, World 
 
 /** Real seconds for the authored get-in and get-out. The hold between them is in sim-minutes. */
 export const ENTER_SECONDS: Record<ClipId, number> = {
-  sleep: 2.2,
-  nap: 1.8,
+  sleep: 3.4,
+  nap: 3.0,
   tidy: 1.35,
   sit: 0.9,
-  recline: 1.45,
+  recline: 2.0,
   eat: 0.85,
   work: 0.95,
   snack: 1.15,
@@ -26,11 +26,11 @@ export const ENTER_SECONDS: Record<ClipId, number> = {
 };
 
 export const EXIT_SECONDS: Record<ClipId, number> = {
-  sleep: 1.7,
-  nap: 1.4,
+  sleep: 2.8,
+  nap: 2.5,
   tidy: 0.85,
   sit: 0.75,
-  recline: 1.15,
+  recline: 1.8,
   eat: 0.65,
   work: 0.75,
   snack: 0.7,
@@ -153,10 +153,13 @@ export function applyOffer(object: SimObject, offer: ObjectOffer): boolean {
 
 const SEAT_FIXTURES: readonly Fixture[] = ["seat", "bench", "lounge"];
 
-/** A free chair, bench, or lounge close enough to watch from. */
-export function seatBeside(world: World, screen: SimObject, exceptId: string): SimObject | null {
+/** How near a chair must stand to a table to be sat at for a meal. */
+export const TABLE_SEAT_REACH = 1.3;
+
+/** A free chair, bench, or lounge close enough to watch from (or, nearer, to eat at a table from). */
+export function seatBeside(world: World, screen: SimObject, exceptId: string, reach = 2.5): SimObject | null {
   let best: SimObject | null = null;
-  let bestDistance = 2.5;
+  let bestDistance = reach;
   for (const object of world.objects) {
     if (object.id === screen.id) continue;
     if (!SEAT_FIXTURES.includes(fixtureOf(object))) continue;
@@ -169,10 +172,11 @@ export function seatBeside(world: World, screen: SimObject, exceptId: string): S
   return best;
 }
 
-/** Where a use begins. Watching sits down when a seat is close. */
+/** Where a use begins. Watching sits down when a seat is close, and so does a meal at a table. */
 export function approachOf(world: World, object: SimObject, agentId: string): { x: number; z: number } {
-  if (fixtureOf(object) === "television") {
-    const seat = seatBeside(world, object, agentId);
+  const fixture = fixtureOf(object);
+  if (fixture === "television" || fixture === "table") {
+    const seat = seatBeside(world, object, agentId, fixture === "table" ? TABLE_SEAT_REACH : undefined);
     if (seat) return { x: seat.useX, z: seat.useZ };
   }
   return { x: object.useX, z: object.useZ };

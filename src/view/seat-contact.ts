@@ -96,12 +96,16 @@ export function foldSeat(bones: THREE.Bone[], plan: BodyPlan, cushion: number): 
   const shinR = bone(bones, "shinR");
   hips.position.y = seatedHip(plan, cushion);
   let thigh = -1.5;
-  for (let pass = 0; pass < 6; pass++) {
-    thigh = Math.min(-1.0, Math.max(-1.7, thigh));
+  for (let pass = 0; pass < 8; pass++) {
+    thigh = Math.min(-1.0, Math.max(-1.85, thigh));
     legL.rotation.x = thigh;
     legR.rotation.x = thigh;
+    // The shin from well forward to a little past upright under the knee: across that the sole only
+    // rises as the knee opens, so the search finds the one fold with the foot flat in front (on a low
+    // lounge the knees come up, rather than the legs reaching out with the heels off the floor).
     let lo = 0.3;
-    let hi = 2.0;
+    const upright = Math.min(2.0, Math.max(0.6, -thigh + 0.12));
+    let hi = upright;
     for (let step = 0; step < 16; step++) {
       const mid = (lo + hi) / 2;
       shinL.rotation.x = mid;
@@ -116,7 +120,13 @@ export function foldSeat(bones: THREE.Bone[], plan: BodyPlan, cushion: number): 
     shinR.rotation.x = shin;
     hips.updateMatrixWorld(true);
     const sole = soleLocal(bones, plan) * plan.marks.scale;
-    if (Math.abs(sole) <= 0.008) return;
+    if (Math.abs(sole) <= 0.008) {
+      // The foot down, but far out in front with the leg near straight: the seat is low for these
+      // legs, so the knees come up until the shin stands nearer upright.
+      if (upright - shin < 0.5 || thigh <= -1.85) return;
+      thigh -= 0.08;
+      continue;
+    }
     thigh += sole > 0 ? 0.1 : -0.08;
   }
 }

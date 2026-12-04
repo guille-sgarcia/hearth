@@ -17,7 +17,7 @@ import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
 import { changeInto } from "./sim/dress";
-import { frameStage, stageAct } from "./stage-frame";
+import { frameStage, holdStage, stageAct, stagedPiece } from "./stage-frame";
 
 const SAVE_KEY = "hearth.save.v1";
 
@@ -416,6 +416,42 @@ async function bootGame(): Promise<void> {
     view.camera.camera.updateProjectionMatrix();
     view.lookAt = new THREE.Vector3(3.0, 0.28, 6.2);
   }
+  const frameStaged = (params: URLSearchParams): void => {
+    const piece = stagedPiece();
+    if (!piece) return;
+    // Framed across the use: `cam=<side|front|back|other>[,distance[,pitch[,height]]]`, where front
+    // looks back at the person from the piece's side and side looks across the line of approach.
+    const object = world.objects.find((item) => item.id === piece);
+    if (object) {
+      const [aim, far, tilt, high] = (params.get("cam") ?? "side").split(",");
+      const length = Math.hypot(object.x - object.useX, object.z - object.useZ) || 1;
+      const dx = (object.x - object.useX) / length;
+      const dz = (object.z - object.useZ) / length;
+      const turn = aim === "front" ? 0 : aim === "back" ? Math.PI : aim === "other" ? -Math.PI / 2 : Number.isFinite(Number(aim)) ? Number(aim) : Math.PI / 2;
+      const ox = dx * Math.cos(turn) + dz * Math.sin(turn);
+      const oz = -dx * Math.sin(turn) + dz * Math.cos(turn);
+      const distance = Number(far) || 2.6;
+      view.camera.yaw = Math.atan2(ox, oz);
+      view.camera.pitch = Number(tilt) || 0.32;
+      view.camera.distance = distance;
+      view.camera.targetDistance = distance;
+      const floor = (object.story ?? 0) > 0 ? 2.9 * (object.story ?? 0) : 0;
+      view.lookAt = new THREE.Vector3((object.x + object.useX) / 2, floor + (Number(high) || 0.75), (object.z + object.useZ) / 2);
+    }
+    hud.root.style.display = "none";
+  };
+  frameStaged(params);
+  // (A pose frame can be staged again without a reload: `__poseFrame("act=...&at=...&cam=...")`.)
+  if (stagedPiece()) {
+    // (And the scene, for measuring a piece against the body in a pose frame.)
+    Object.assign(window, { __poseScene: { THREE, view, world: () => world } });
+    (window as unknown as { __poseFrame: (query: string) => void }).__poseFrame = (query: string) => {
+      const next = new URLSearchParams(query);
+      for (const agent of world.agents) if (agent.role === "player") agent.action = null;
+      stageAct(world, next);
+      frameStaged(next);
+    };
+  }
   const rest = new URLSearchParams(location.search).get("rest");
   if (rest === "sleep" || rest === "nap") {
     const player = world.agents.find((agent) => agent.role === "player");
@@ -611,8 +647,10 @@ async function bootGame(): Promise<void> {
     const wish = wishFromCamera(view.camera.yaw, keys);
     world.control.wishX = wish.x;
     world.control.wishZ = wish.z;
+    holdStage(world);
     simulate(world, dt);
     frameStage(view, world);
+    holdStage(world);
     updateView(view, world, dt);
     hud.update(world);
     if (build.active()) {
