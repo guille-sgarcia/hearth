@@ -19,3 +19,11 @@ export function setWearing(agent: Agent, wearing: Wearing, cat: Catalogue = CATA
   agent.wearing = validateWearing(wearing, agent.look);
   agent.appearance = wornLook(agent.look, agent.wearing, cat);
 }
+
+/**
+ * For debug frames only (stage-frame.ts): lay render-look keys over the derived look until the next
+ * setLook or setWearing. Never used in play, and never saved (appearance is not).
+ */
+export function overlayLook(agent: Agent, patch: Partial<Agent["appearance"]>): void {
+  agent.appearance = { ...agent.appearance, ...patch };
+}

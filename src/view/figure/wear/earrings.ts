@@ -63,7 +63,17 @@ function earVerts(ctx: WearContext, side: 1 | -1, least: number): number[] {
 export const LOBE_HOLE = 0.0065;
 
 /** Where a lobe is pierced: the hole's middle, the outer face's point and normal, and the lobe's lowest point. */
-export type LobeSpot = { hole: V3; face: V3; normal: V3; bottom: number; v: number };
+export type LobeSpot = {
+  hole: V3;
+  face: V3;
+  normal: V3;
+  bottom: number;
+  v: number;
+  /** The lobe's edge straight under the hole (its height): the lowest point near the landmark can lie further back or forward. */
+  edge: number;
+  /** How thick the lobe is through, at the hole. */
+  thick: number;
+};
 
 export function lobeSpot(ctx: WearContext, side: 1 | -1): LobeSpot {
   const { person } = ctx;
@@ -96,7 +106,7 @@ export function lobeSpot(ctx: WearContext, side: 1 | -1): LobeSpot {
   }
   if (n === 0 || best < 0) {
     const v = person.human.asset.landmarks[side === 1 ? "earLobeL" : "earLobeR"][0];
-    return { hole: c, face: c, normal: [side, 0, 0], bottom, v };
+    return { hole: c, face: c, normal: [side, 0, 0], bottom, v, edge: bottom, thick: 0.003 };
   }
   // (Toward the landmark's own depth: the band's mean alone leaned to the lobe's back edge.)
   z = (z / n + c[2]) / 2;
@@ -114,7 +124,13 @@ export function lobeSpot(ctx: WearContext, side: 1 | -1): LobeSpot {
   // (A lobe is thin: the hole is halfway through it, a little in from its outer face.)
   const mid = Math.max(inner, outer - 0.003);
   const hole: V3 = [side * (outer + mid) / 2, y, z];
-  return { hole, face: [side * outer, y, z], normal: [nn.x, nn.y, nn.z], bottom, v: best };
+  // The edge under the hole: the lowest of the lobe within a couple of millimetres of it, front to back and through.
+  let edge = y;
+  for (const v of ear) {
+    if (Math.abs(P[v * 3 + 2] - z) > 0.0025 || Math.abs(P[v * 3]) < inner - 0.002 || Math.abs(P[v * 3]) > outer + 0.002) continue;
+    if (P[v * 3 + 1] < edge && P[v * 3 + 1] > bottom - 0.004) edge = P[v * 3 + 1];
+  }
+  return { hole, face: [side * outer, y, z], normal: [nn.x, nn.y, nn.z], bottom, v: best, edge, thick: Math.max(0.0015, Math.min(0.006, outer - inner)) };
 }
 
 /** One lobe piece, made about the hole; `hanging` is the part that swings, if any. */
@@ -145,14 +161,22 @@ function lobePiece(kit: Kit, item: EarItem, color: string, side: 1 | -1, spot: L
     // A slim ring through the hole, hugging the lobe's lower edge: the lobe fills the top of the
     // ring and its foot lies just under the edge. Rigid against the lobe: it does not swing.
     // (Hung from the hole a radius down it sat under the lobe as a loose C, neck inside it.)
-    const wire = 0.0007;
-    // (Its own hole lower than a hoop's, 4.5 mm over the edge: a huggie is small and close.)
-    const above = Math.min(0.0045, spot.hole[1] - spot.bottom);
-    const r = Math.min(0.0045, Math.max(0.0026, above / 2 + wire * 0.6));
+    // (Measured to the lowest point near the landmark, which lies off to the back of the lobe, the
+    // ring's foot hung a few millimetres under the edge below the hole: a C floating under the lobe.)
+    // (Sized to the lobe: a little wider than the lobe is thick, so it wraps the lobe's rounded edge
+    // closely, the band showing on the outer face, round under the edge and up the back. Sized to the
+    // hole's height over the edge instead, it was twice as wide as the lobe, and the half of it standing
+    // out from the lobe's face read as a loose C hung under the ear.)
+    const wire = 0.0008;
+    const r = Math.min(0.0032, Math.max(0.0019, 0.5 * spot.thick + wire + 0.0003));
     const h = mesh(kit, ring(r, wire), gold);
-    // Its middle halfway between the hole and the edge (inside the lobe), its foot just under the edge.
-    h.position.set(0, spot.bottom + r - wire * 0.3 - spot.hole[1], 0);
-    h.rotation.y = side * 0.5;
+    // Its middle in the middle of the lobe's thickness (the hole lies a little out from it), its top arc
+    // inside the lobe, its foot round the edge, close under it.
+    const middle = Math.min(0, -(spot.thick / 2 - Math.abs(spot.face[0] - spot.hole[0])));
+    h.position.set(side * middle, spot.edge - spot.hole[1] + r - wire, 0);
+    // (Its plane through the lobe, as the wire goes through the hole: turned off it, the side of the
+    // ring stood out of the lobe's face as an open loop.)
+    h.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(normal.x * side, 0, normal.z * side).normalize());
     still.add(h);
     return { still, hanging: null, length: 0 };
   }

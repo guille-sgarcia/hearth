@@ -90,6 +90,19 @@ function sheetStretch(figure: Figure): number {
   return worst;
 }
 
+/**
+ * Lay the person on the back as the game does: "clip" is the upright lying frame a clip pitches back
+ * onto the bed (as the studio draws sleep); "bed" is the sleep pose itself, which lays the body down
+ * about the hips with the wrapper level, as the person is held on the mattress.
+ */
+type LieFrame = "clip" | "bed";
+const LIE_FRAMES: LieFrame[] = ["clip", "bed"];
+function layDown(figure: Figure, how: LieFrame): void {
+  poseFigure(figure, how === "clip" ? "lie" : "sleep", 0, 0, 0);
+  figure.group.rotation.x = how === "clip" ? SLEEP_LIE : 0;
+  figure.group.position.y = 0.45;
+}
+
 function settle(figure: Figure, frames = 90): void {
   for (let i = 0; i < frames; i++) swingFigure(figure, figure.group, figure.group.rotation.y, 1 / 60);
 }
@@ -222,11 +235,9 @@ describe("hanging hair rig", () => {
   }, 240000);
 
   it("lays hair on the pillow when lying down, not through it", () => {
-    for (const [hair, frame, weight] of looks) {
+    for (const [hair, frame, weight] of looks) for (const how of LIE_FRAMES) {
       const figure = buildFigure(makeAppearance({ hair, frame, weight }));
-      poseFigure(figure, "sleep", 0, 0, 0);
-      figure.group.rotation.x = SLEEP_LIE;
-      figure.group.position.y = 0.45;
+      layDown(figure, how);
       settle(figure);
       const u = (figure.swing.hair as HairRig).uniforms;
       expect(u.floor.w, hair).toBeGreaterThan(-100);
@@ -245,11 +256,9 @@ describe("hanging hair rig", () => {
   }, 240000);
 
   it("lays the hair in front down the chest when lying on the back, on it, not through it or standing off it", () => {
-    for (const hair of ["long", "waves"] as const) {
+    for (const hair of ["long", "waves"] as const) for (const how of LIE_FRAMES) {
       const figure = buildFigure(makeAppearance({ hair, frame: "feminine", weight: 0.5 }));
-      poseFigure(figure, "sleep", 0, 0, 0);
-      figure.group.rotation.x = SLEEP_LIE;
-      figure.group.position.y = 0.45;
+      layDown(figure, how);
       settle(figure, 150);
       const rig = figure.swing.hair as HairRig;
       let count = 0;
@@ -566,18 +575,15 @@ describe("hanging hair rig", () => {
 
   it("keeps the hair out of the face and whole when the head is rolled, standing or lying", () => {
     for (const hair of ["bob", "long", "waves"] as const) {
-      for (const lying of [false, true]) {
+      for (const lying of [null, ...LIE_FRAMES] as (LieFrame | null)[]) {
         for (const roll of [0.2, 0.45]) {
           const figure = buildFigure(makeAppearance({ hair, frame: "feminine", weight: 0.5 }));
           const rig = figure.swing.hair as HairRig;
-          poseFigure(figure, lying ? "sleep" : "idle", 0, 0, 0);
-          if (lying) {
-            figure.group.rotation.x = SLEEP_LIE;
-            figure.group.position.y = 0.45;
-          }
+          if (lying) layDown(figure, lying);
+          else poseFigure(figure, "idle", 0, 0, 0);
           figure.bones[BONE.head].rotation.z += roll;
           settle(figure, 120);
-          const what = `${hair} ${lying ? "lying" : "standing"} rolled ${roll}`;
+          const what = `${hair} ${lying ? `lying (${lying})` : "standing"} rolled ${roll}`;
           // No hair in the cheeks or the face, further than it lay at rest.
           for (const { bent, rest, h, rig: r } of bentLocks(figure, 5)) {
             if (h < 0.05) continue;
@@ -639,6 +645,84 @@ describe("hanging hair rig", () => {
       expect(jerk([...dts]), name).toBeLessThan(smooth * 1.5);
     }
   }, 240000);
+
+  it("lays long hair behind the shoulders under the body lying down, not out to the side like wings", () => {
+    for (const [hair, frame, weight] of [["long", "feminine", 0.5], ["waves", "feminine", 0.5], ["waves", "feminine", 1], ["long", "masculine", 1]] as const) {
+      for (const how of LIE_FRAMES) {
+        const figure = buildFigure(makeAppearance({ hair, frame, weight }));
+        const rig = figure.swing.hair as HairRig;
+        layDown(figure, how);
+        settle(figure, 150);
+        figure.group.updateMatrixWorld(true);
+        const chest = figure.bones[BONE.chest];
+        const at = chest.getWorldPosition(new THREE.Vector3());
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(chest.getWorldQuaternion(new THREE.Quaternion()));
+        const across = (p: THREE.Vector3) => Math.abs(p.clone().sub(at).dot(right));
+        const shoulders = Math.max(across(figure.bones[BONE.armL].getWorldPosition(new THREE.Vector3())), across(figure.bones[BONE.armR].getWorldPosition(new THREE.Vector3())));
+        const head = figure.group.getObjectByName("head-shape")!;
+        rig.spec.chains.forEach((_, k) => {
+          // (The hair in front lies on the chest and over the tops of the shoulders: a few centimetres past them at most.)
+          const most = rig.spec.front[k] ? 0.04 : 0.01;
+          for (let j = 2; j <= L; j++) {
+            const p = rig.uniforms.joints[k * (L + 1) + j].clone().applyMatrix4(head.matrixWorld);
+            expect(across(p) - shoulders, `${hair} ${frame} ${weight} ${how}: chain ${k} joint ${j} out past the shoulder`).toBeLessThan(most);
+          }
+        });
+        figure.dispose();
+      }
+    }
+  }, 240000);
+
+  it("never folds a lock's end back up on itself, lying in bed with the head turned or rolled", () => {
+    for (const hair of ["bob", "long", "waves"] as const) {
+      for (const how of LIE_FRAMES) {
+        for (const roll of [0, 0.2, 0.45]) {
+          const figure = buildFigure(makeAppearance({ hair, frame: "feminine", weight: 0.5 }));
+          const rig = figure.swing.hair as HairRig;
+          layDown(figure, how);
+          figure.bones[BONE.head].rotation.z += roll;
+          settle(figure, 120);
+          const u = rig.uniforms;
+          // (The limit is kept at the end of each step; the tests' angles, read off the shader's links, a hair over.)
+          const most = (rig.spec.style.bend ?? 1.2) + 0.08;
+          rig.spec.chains.forEach((_, k) => {
+            for (let j = 1; j < L; j++) {
+              const o = k * (L + 1);
+              const was = u.rest[o + j].clone().sub(u.rest[o + j - 1]).angleTo(u.rest[o + j + 1].clone().sub(u.rest[o + j]));
+              const now = u.joints[o + j].clone().sub(u.joints[o + j - 1]).angleTo(u.joints[o + j + 1].clone().sub(u.joints[o + j]));
+              expect(now - was, `${hair} ${how} rolled ${roll}: chain ${k} link ${j}`).toBeLessThan(most);
+            }
+          });
+          figure.dispose();
+        }
+      }
+    }
+  }, 600000);
+
+  it("steps the hair of a person in the background half as finely, and it hangs and swings much the same", () => {
+    const tips: THREE.Vector3[][] = [];
+    for (const quality of [1, 0.5]) {
+      const figure = buildFigure(makeAppearance({ hair: "long", frame: "feminine", weight: 0.5 }));
+      const rig = figure.swing.hair as HairRig;
+      poseFigure(figure, "idle", 0, 0, 0);
+      // Walk a few steps, turning the head, then stop and settle.
+      const path: THREE.Vector3[] = [];
+      for (let i = 0; i < 150; i++) {
+        figure.group.position.x += i < 90 ? 1.3 / 60 : 0;
+        figure.bones[BONE.head].rotation.y = Math.sin(i / 20) * 0.5;
+        figure.group.updateMatrixWorld(true);
+        figure.swing.hair!.update(1 / 60, undefined, 0, 1, quality);
+        if (i === 60) path.push(...chainTips(figure));
+      }
+      path.push(...chainTips(figure));
+      tips.push(path);
+      for (const v of [...rig.uniforms.links, ...rig.uniforms.push]) expect(v.toArray().every(Number.isFinite)).toBe(true);
+      figure.dispose();
+    }
+    // Mid-walk every chain's tip within a few centimetres of where the finer step puts it, and at rest within one.
+    const n = tips[0].length / 2;
+    for (let i = 0; i < tips[0].length; i++) expect(tips[0][i].distanceTo(tips[1][i]), `tip ${i}`).toBeLessThan(i < n ? 0.04 : 0.01);
+  }, 120000);
 
   it("builds every frame and build with a finite head and hair, at the ends of the sliders", () => {
     for (const frame of ["feminine", "masculine"] as const) {
