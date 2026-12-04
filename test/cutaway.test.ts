@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { canopyHides, cutsSightline, wallCap } from "../src/view/neighborhood";
+import { canopyHides, cutsSightline, isWallDressing, stairHides, wallCap } from "../src/view/neighborhood";
+import { createStairMesh } from "../src/building/view";
+import { ASH_STAIR, ashSlabTop } from "../src/building/ash-loft";
+import { FINISHED_FLOOR } from "../src/building/stories";
 
 /** A partition 4 m long running north-south at x = 10, from z = 8 to z = 12. */
 function partition(name = "ash-house_wall_3"): THREE.Mesh {
@@ -38,5 +41,26 @@ describe("cutaway", () => {
     expect(wallCap(partition("ash-house_gable_e"))).toBe("gable");
     expect(wallCap(partition("ash-house_coping_s"))).toBe("cap");
     expect(wallCap(partition())).toBeNull();
+  });
+
+  it("ties the curtains, their rods, the corner trims and the downspout to the walls they hang on", () => {
+    for (const name of ["WindowBox.ash-3", "ash_curtain_e_0", "ash_curtain_s_1_rod", "ash-house_corner_2", "birch-house_corner_0", "ash-house_downspout"]) {
+      expect(isWallDressing(name), name).toBe(true);
+    }
+    for (const name of ["ash-house_wall_e_4_solid", "ash_curtain", "ash-house_gutter", "bed_head", "ash-house_coping_4"]) {
+      expect(isWallDressing(name), name).toBe(false);
+    }
+  });
+
+  it("puts the loft stair away only while it stands between the camera and the person", () => {
+    const stair = createStairMesh(ASH_STAIR, FINISHED_FLOOR, ashSlabTop());
+    stair.updateMatrixWorld(true);
+    // Asleep in the Ash bed: the head and the hips, a little over the mattress.
+    const sleeper = [new THREE.Vector3(13.37, 1.0, 3.95), new THREE.Vector3(13.37, 1.0, 4.55)];
+    // The camera out past the stair, low, looking across the flight at the bed.
+    expect(stairHides(stair, new THREE.Vector3(17.2, 1.4, 7.0), sleeper)).toBe(true);
+    // From the west, or from over the bed's foot, the flight is off to the side.
+    expect(stairHides(stair, new THREE.Vector3(9.5, 3.5, 4.2), sleeper)).toBe(false);
+    expect(stairHides(stair, new THREE.Vector3(13.4, 4.0, 8.5), sleeper)).toBe(false);
   });
 });

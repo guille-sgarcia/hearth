@@ -107,6 +107,9 @@ export const RIG_STYLES: Record<"long" | "short" | "bob" | "tail", HairRigStyle>
   tail: { follow: [0, 0.1], hang: [0.55, 0.85], stiff: [110, 55], drag: [12, 9], swing: 0.5 },
 };
 
+/** Lying on the side, how much less the hair in front falls toward plumb (it keeps to the head's shape). */
+export const SIDE_HOLD = 0.6;
+
 /** The shader's uniforms for these chains, at rest (nothing bent). */
 export function rigUniforms(chains: V3[][], ends: number[], front: boolean[] = []): HairRigUniforms {
   const rest = Array.from({ length: RIG_CHAINS * (RIG_LINKS + 1) }, (_, i) => {
@@ -666,6 +669,7 @@ export class HairRig {
     // the world by the whole of it, so at rest they lie exactly where the hair is.)
     _m3.setFromMatrix4(_m);
     _rel.copy(_headQ).invert().premultiply(_chestQ);
+    const sideLying = lying * (1 - this.onBack);
     for (let j = 0; j < L; j++) {
       const t = j / (L - 1);
       const follow = style.follow[0] + (style.follow[1] - style.follow[0]) * t;
@@ -683,8 +687,11 @@ export class HairRig {
         _b.copy(_a).applyQuaternion(_rel);
         _g.setFromUnitVectors(_fd, front && lying > 0 && !style.short ? _lieDown : _down);
         // (The hair in front, by the temple, keeps to the head as it tilts: hung plumb from there it swung
-        // in across the face.)
-        _q.copy(_id).slerp(_g, front && j < 2 ? hang * (1 - 0.5 * (1 - lying)) : hang);
+        // in across the face. Lying on the side, the front hair on the upper side keeps to the head
+        // too: let fall plumb it came down over the eye and cheek as a sheet.)
+        let fall = front && j < 2 ? hang * (1 - 0.5 * (1 - lying)) : hang;
+        if (front) fall *= 1 - SIDE_HOLD * sideLying;
+        _q.copy(_id).slerp(_g, fall);
         this.aim[i].copy(_a).lerp(_b, follow).normalize().applyQuaternion(_q);
       }
     }
