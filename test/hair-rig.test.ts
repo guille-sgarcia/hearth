@@ -647,9 +647,9 @@ describe("hanging hair rig", () => {
   }, 240000);
 
   it("lays long hair behind the shoulders under the body lying down, not out to the side like wings", () => {
-    for (const hair of ["long", "waves"] as const) {
+    for (const [hair, frame, weight] of [["long", "feminine", 0.5], ["waves", "feminine", 0.5], ["waves", "feminine", 1], ["long", "masculine", 1]] as const) {
       for (const how of LIE_FRAMES) {
-        const figure = buildFigure(makeAppearance({ hair, frame: "feminine", weight: 0.5 }));
+        const figure = buildFigure(makeAppearance({ hair, frame, weight }));
         const rig = figure.swing.hair as HairRig;
         layDown(figure, how);
         settle(figure, 150);
@@ -661,10 +661,11 @@ describe("hanging hair rig", () => {
         const shoulders = Math.max(across(figure.bones[BONE.armL].getWorldPosition(new THREE.Vector3())), across(figure.bones[BONE.armR].getWorldPosition(new THREE.Vector3())));
         const head = figure.group.getObjectByName("head-shape")!;
         rig.spec.chains.forEach((_, k) => {
-          if (rig.spec.front[k]) return;
+          // (The hair in front lies on the chest and over the tops of the shoulders: a few centimetres past them at most.)
+          const most = rig.spec.front[k] ? 0.04 : 0.01;
           for (let j = 2; j <= L; j++) {
             const p = rig.uniforms.joints[k * (L + 1) + j].clone().applyMatrix4(head.matrixWorld);
-            expect(across(p) - shoulders, `${hair} ${how}: chain ${k} joint ${j} out past the shoulder`).toBeLessThan(0.01);
+            expect(across(p) - shoulders, `${hair} ${frame} ${weight} ${how}: chain ${k} joint ${j} out past the shoulder`).toBeLessThan(most);
           }
         });
         figure.dispose();
