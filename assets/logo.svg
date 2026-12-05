@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">Hearth</title>
+  <defs>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2c14e"/>
+      <stop offset="1" stop-color="#c4543a"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#2a211c"/>
+  <path d="M36 100V62a28 28 0 0 1 56 0v38" fill="none" stroke="#f6efe4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 102h80" fill="none" stroke="#f6efe4" stroke-width="8" stroke-linecap="round"/>
+  <path d="M64 44c10 12 18 20 18 33a18 18 0 0 1-36 0c0-9 5-15 10-21 1 6 4 10 7 11-2-8-2-16 1-23z" fill="url(#flame)"/>
+  <path d="M64 70c5 6 9 10 9 15a9 9 0 0 1-18 0c0-5 4-9 9-15z" fill="#ffe7a3"/>
+</svg>
