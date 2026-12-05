@@ -1,28 +1,84 @@
-# Hearth
+<p align="center">
+  <img src="assets/logo.svg" alt="Hearth logo" width="112" height="112">
+</p>
 
-An original life simulation. One continuous neighborhood, not a stack of lots. People, buildings, furniture, yards, and the street are stylized Blender models, exported and loaded by the game. They are not finished sculpts.
+<h1 align="center">Hearth</h1>
 
-## Run
+<p align="center"><strong>An original life simulation in one continuous neighborhood.</strong></p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-c4543a"></a>
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white">
+  <img alt="Three.js r170" src="https://img.shields.io/badge/three.js-r170-2a211c?logo=threedotjs&logoColor=white">
+  <img alt="Node 22.18 or newer" src="https://img.shields.io/badge/node-%E2%89%A522.18-1f6b45?logo=nodedotjs&logoColor=white">
+</p>
+
+Hearth is a life simulation that runs in the browser. Households share one neighborhood, Cinder Lane, and you walk from a kitchen to the street to a public green without a lot switch or a loading screen. Days drift because people get hungry, tired, or lonely and like or avoid each other; stories come from that state rather than from scripted scenes.
+
+The simulation is TypeScript. The view is Three.js (WebGL2). People, buildings, furniture, yards, and the street are stylized Blender models exported to glTF. They are simple forms, not finished sculpts. Hearth is an early, actively developed prototype; see [docs/status.md](docs/status.md) for what has been verified and what is still open.
+
+## Features
+
+- **One continuous neighborhood.** Several homes, yards, and a shared green on one street, with no lot switch.
+- **Simulated people.** Needs, schedules, and utility-scored decisions drive what each person does next.
+- **Play a resident.** Walk, look around, and use the nearest bed, fridge, desk, seat, or person. Pause and change the pace of the day.
+- **Person creator.** Shape a person's body and face, pick hair, outfits for each occasion, accessories, and makeup.
+- **Build mode.** Edit a house's floors, interior, exterior, roof, and furniture, with undo and redo.
+- **Relationships and money.** A city-wide relationship graph and a household economy of wages, rent, and spending.
+- **Saves.** Save and Load keep a versioned snapshot in the browser.
+- **Blender asset pipeline.** Meshes are built by scripts in `art/blender/` and exported as glTF.
+- **Desktop builds.** Electron packages for macOS Apple Silicon and Windows x64 (unsigned). See [build/README.md](build/README.md).
+
+## Quick start
+
+Requires [Node.js](https://nodejs.org/) 22.18 or newer.
 
 ```bash
+git clone https://github.com/guille-sgarcia/hearth.git
+cd hearth
 npm install
 npm test
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. WASD or the arrow keys walk. Drag to look. The wheel zooms. E uses the nearest bed, fridge, desk, seat, or person. Space holds the day. 1, 2, and 3 set the pace. Save and Load keep a versioned snapshot in this browser. Look opens the panel that reshapes and dresses the person you control.
+Open <http://127.0.0.1:5173>.
 
-People are sculpted in the browser from sliders. http://127.0.0.1:5173/studio.html shows a row of them on a plain backdrop; add `?shot=face&who=0` for a close view.
+| Input | Action |
+| --- | --- |
+| WASD or arrow keys | Walk |
+| Drag | Look around |
+| Mouse wheel | Zoom |
+| E | Use the nearest bed, fridge, desk, seat, or person |
+| Space | Pause or resume the day |
+| 1, 2, 3 | Set the pace |
+| B | Toggle build mode |
 
-Rebuild the meshes after editing `art/blender/build_assets.py`:
+**Look** opens the panel that reshapes and dresses the person you control. <http://127.0.0.1:5173/studio.html> shows a row of people on a plain backdrop; add `?shot=face&who=0` for a close view.
 
-```bash
-npm run assets
-```
+### Other commands
 
-That runs Blender in the background and writes the `.blend` sources plus `public/models/*.glb`.
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Type-check and build the production bundle into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run test:economy` | Run the household economy tests |
+| `npm run test:building` | Run the building module tests |
+| `npm run assets` | Rebuild meshes with Blender (needs `blender` on your `PATH`) |
 
-Desktop packages for Apple Silicon and Windows load those same glTF files. See [build/README.md](build/README.md).
+`npm run assets` runs `art/blender/build_assets.py` in background Blender and writes the `.blend` sources plus `public/models/*.glb`.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/` | The app: simulation (`sim`), view (`view`), HUD, person creator, building, economy |
+| `character-mind/` | Needs, schedules, decisions, and street pathing (own `npm test`) |
+| `relationships/` | City-wide relationship graph (own `npm test`) |
+| `art/`, `blender/`, `scripts/` | Blender sources and asset build scripts |
+| `public/models/` | Exported glTF models loaded by the game |
+| `build/` | Desktop packaging for Apple Silicon and Windows |
+| `test/` | Vitest and Node test suites |
+| `docs/` | Design and status notes |
 
 ## Docs
 
@@ -34,13 +90,19 @@ Desktop packages for Apple Silicon and Windows load those same glTF files. See [
 - [Vertical slice](docs/vertical-slice.md)
 - [Risks](docs/risks.md)
 - [Status](docs/status.md)
+- [Human base mesh](docs/human-asset.md)
 
-## Also in this tree
+## Contributing
 
-The app you run is this neighborhood. These modules stay beside it:
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-- `src/economy` — household wages, rent, and spending (`npm run test:economy`)
-- `relationships/` — city-wide relationship graph (`npm test` in that directory)
-- `character-mind/` — needs, schedules, and decisions (`npm test` in that directory)
-- `src/building` — walls, floors, doors, windows, stairs, and furniture (`npm run test:building`)
-- `build/` — desktop packaging for Apple Silicon and Windows ([build/README.md](build/README.md))
+## License
+
+Hearth is **source-available**, not open source in the OSI sense.
+
+- **Noncommercial use is free** under the [PolyForm Noncommercial License 1.0.0](LICENSE): personal projects, study, research, teaching, and noncommercial organizations.
+- **Commercial use needs a separate written license** from Guillermo Sanchez Garcia, which includes a revenue or profit share. That covers using Hearth to make money or in a commercial product or service. See [COMMERCIAL.md](COMMERCIAL.md).
+
+Copyright 2026 Guillermo Sanchez Garcia.
+
+Third-party material keeps its own license: the human base mesh in `public/models/human.bin` is baked from MakeHuman data released as CC0 (see [docs/human-asset.md](docs/human-asset.md)), and npm dependencies such as Three.js are under their own licenses.
