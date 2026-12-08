@@ -119,7 +119,8 @@ export type Followup =
   | { type: "board"; aim: CommuteAim }
   /** The trip is over: start the shift, or stop at the front door. */
   | { type: "arrive"; aim: CommuteAim; by: "walk" | "ride" }
-  | { type: "shift"; workplaceId: string };
+  | { type: "shift"; workplaceId: string }
+  | { type: "visit"; hostHouseholdId: string };
 
 export type Action =
   | {
@@ -341,6 +342,12 @@ export type NeighborhoodRecord = {
   drift: string[];
 };
 
+/** A person from one household spending time in another household's rooms. */
+export type Visit = {
+  guestId: string;
+  hostHouseholdId: string;
+};
+
 export type Clock = {
   day: number;
   minute: number;
@@ -373,8 +380,19 @@ export type World = {
   /** Directional feelings, family, conversation groups, and news. */
   society: Society;
   households: Household[];
+  /** Guests currently welcomed into a household that is not their own. */
+  visits: Visit[];
   activeChunks: string[];
   control: Control;
+  /**
+   * simple: one purse. A shift pays its wage, and it can run without anyone standing there.
+   * tracked: envelopes and rent. Pay only while someone is inside their workplace.
+   */
+  moneyMode: "simple" | "tracked";
+  /** People whose job pays on its own. Everyone else plays the shift by going there. */
+  shiftRun: string[];
+  /** Unpaid economy-seconds toward the next hour, for a shift that is running on its own. */
+  shiftBank: Record<string, number>;
   /** Household purse, jobs, and the city clock from `src/economy`. */
   economy: EconomyState;
   /** Sim seconds not yet handed to the economy clock. */

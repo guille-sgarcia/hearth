@@ -133,6 +133,7 @@ canvas { display: block; }
   white-space: nowrap;
 }
 
+.job,
 .purse-label {
   font-size: 11px;
   line-height: 1.1;

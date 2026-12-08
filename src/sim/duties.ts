@@ -1,6 +1,7 @@
 import type { FurniturePiece } from "../building/model.ts";
 import { CAREERS } from "../economy/catalog.ts";
 import { depositWage } from "./link";
+import { LANE_JOBS } from "./lane-jobs";
 import { recordMemory } from "./memory";
 import type { Agent, World } from "./types";
 import { wageOf, WORK_SITES, workSiteById, type WorkSite } from "./workplaces";
@@ -342,13 +343,6 @@ export function dutyOpen(world: World, workplaceId: string, late = false): boole
   return minute >= window.open && minute < window.close;
 }
 
-function facesOf(site: WorkSite, board: Board): DutyFace[] {
-  return board.faces.map((face) => {
-    const spot = standingSpot(site, face.side);
-    return { name: face.name, role: face.role, x: spot.x, z: spot.z };
-  });
-}
-
 export function dutyView(world: World, workplaceId: string): DutyView | null {
   const site = workSiteById(workplaceId);
   const board = boardOf(workplaceId);
@@ -362,8 +356,8 @@ export function dutyView(world: World, workplaceId: string): DutyView | null {
     routine: board.routine,
     routineDone: post.routineDone,
     demand: board.text(post.carried, post.laid),
-    faces: facesOf(site, board),
-    choices: board.choices,
+    faces: dayFaces(site, board, post.carried),
+    choices: dayChoices(post.workplaceId, board, post.choice ? null : post.carried),
     choice: post.choice,
     running: post.running,
     open: dutyOpen(world, workplaceId, post.late),
@@ -451,17 +445,68 @@ export function settleLay(world: World): void {
   }
 }
 
-/** Midnight: yesterday's choice is what the place asks for today. */
+/** What yesterday's pick is called today. The id stays, so the place still knows which thread it is. */
+const NEXT_LABEL: Record<string, Record<string, Record<string, string>>> = {
+  harbor: {
+    clear: { clear: "File the new coaster slip", hold: "Wait on Nia" },
+    hold: { clear: "Close the late slip", hold: "Hold the boat again" },
+  },
+  bakery: {
+    ludo: { ludo: "Serve Ludo and the neighbor", sera: "Answer Sera's note" },
+    sera: { sera: "Bake Sera another tart", ludo: "Send a loaf after Ludo" },
+  },
+  ferry: {
+    take: { take: "Take Wynn across", hold: "Hold the rail" },
+    hold: { take: "Take Odell on the next boat", hold: "Hold again" },
+  },
+  press: {
+    notice: { notice: "Run the notice again", tide: "Set the tide table" },
+    tide: { tide: "Run the tide table again", notice: "Set the lane notice" },
+  },
+  "dye-works": {
+    blue: { blue: "Run the blue skein again", rust: "Switch the vat to rust" },
+    rust: { rust: "Run the rust skein again", blue: "Switch the vat to blue" },
+  },
+  "orchard-rows": {
+    apples: { apples: "Send apples to the bakery again", pears: "Send the pears this time" },
+    pears: { pears: "Send pears to the stall again", apples: "Send the apples this time" },
+  },
+};
+
+function dayChoices(workplaceId: string, board: Board, carried: string | null): DutyChoice[] {
+  const labels = carried ? NEXT_LABEL[workplaceId]?.[carried] : undefined;
+  if (!labels) return board.choices;
+  return board.choices.map((choice) => ({ id: choice.id, label: labels[choice.id] ?? choice.label }));
+}
+
+function dayFaces(site: WorkSite, board: Board, carried: string | null): DutyFace[] {
+  return board.faces.flatMap((face) => {
+    if (site.id === "bakery" && carried === "sera" && face.name === "Ludo") return [];
+    if (site.id === "bakery" && carried === "ludo" && face.name === "Sera") return [];
+    if (site.id === "ferry" && carried === "take" && face.name === "Odell") {
+      return [{ name: "Wynn", role: "passenger", side: face.side }];
+    }
+    if (site.id === "ferry" && carried === "hold") return [face];
+    return [face];
+  }).map((face) => {
+    const spot = standingSpot(site, face.side);
+    return { name: face.name, role: face.role, x: spot.x, z: spot.z };
+  });
+}
+
+/** Midnight: yesterday's choice is what the place asks for today. A held boat stays late. */
 export function rollDuties(world: World): void {
   for (const post of world.duties?.posts ?? []) {
     if (post.choice) post.carried = post.choice;
+    const carried = post.carried;
     post.choice = null;
     post.objective = null;
     post.routineDone = false;
     post.worked = 0;
     post.banked = 0;
-    post.late = false;
     post.wantsBuild = false;
+    const held = (post.workplaceId === "harbor" || post.workplaceId === "ferry") && carried === "hold";
+    post.late = held;
   }
 }
 
@@ -493,12 +538,13 @@ export function advanceDuties(world: World, simMinutes: number): void {
     const site = workSiteById(post.workplaceId);
     const wage = site ? wageOf(site) : 0;
     if (wage <= 0) continue;
+    const holderId = LANE_JOBS.find((job) => job.workplaceId === post.workplaceId)?.characterId;
+    const holder = world.agents.find((agent) => agent.id === holderId);
+    if (!holder) continue;
     post.banked += simMinutes;
-    const player = playerOf(world);
-    if (!player) continue;
     while (post.banked + 1e-2 >= 60) {
       post.banked -= 60;
-      depositWage(world, player, wage);
+      depositWage(world, holder, wage);
     }
   }
 }

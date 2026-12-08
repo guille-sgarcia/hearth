@@ -3,6 +3,7 @@ import { attendWork, queueWalk } from "../src/sim/actions";
 import {
   chooseDuty,
   dutyKind,
+  dutyOpen,
   dutyPost,
   dutyView,
   rollDuties,
@@ -43,6 +44,17 @@ describe("playable workplaces", () => {
     expect(next?.choice).toBeNull();
     expect(next?.demand).toContain("Sera is back");
     expect(next?.demand).toContain("Ludo");
+    expect(next?.choices.find((choice) => choice.id === "sera")?.label).toBe("Bake Sera another tart");
+    expect(next?.faces.some((face) => face.name === "Ludo")).toBe(false);
+    expect(next?.faces.some((face) => face.name === "Sera")).toBe(true);
+
+    chooseDuty(world, "harbor", "hold");
+    rollDuties(world);
+    world.clock.minute = 16 * 60 + 30;
+    expect(dutyPost(world, "harbor")?.late).toBe(true);
+    expect(dutyOpen(world, "harbor", true)).toBe(true);
+    expect(dutyOpen(world, "harbor", false)).toBe(false);
+    expect(dutyView(world, "harbor")?.open).toBe(true);
   });
 
   it("finishes routine work on its own after the player leaves, without paying a followed shift", () => {

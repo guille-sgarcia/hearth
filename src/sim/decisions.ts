@@ -1,5 +1,6 @@
 import { dayPlan, morningLean, morningWindow } from "./calendar";
 import { goalBias } from "./goals";
+import { doorStep, mayEnter } from "./households";
 import { tendOffer } from "./lane-shop";
 import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./needs";
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
@@ -20,6 +21,8 @@ export type Intent =
   | { type: "eat"; objectId: string; offerId?: string }
   | { type: "sleep"; objectId: string; offerId?: string }
   | { type: "work"; objectId: string; offerId?: string }
+  | { type: "job"; workplaceId: string }
+  | { type: "visit"; hostHouseholdId: string }
   | { type: "social"; objectId: string; offerId?: string }
   | { type: "fun"; objectId: string; offerId?: string }
   | { type: "wash"; objectId: string; offerId?: string }
@@ -74,20 +77,20 @@ function free(world: World, agent: Agent, object: SimObject): boolean {
   return true;
 }
 
-/** The person's own lot and the shared places, not a neighbour's house. */
-function mayUse(agent: Agent, object: SimObject): boolean {
-  return object.chunkId === agent.homeChunkId || !object.chunkId.endsWith("-house");
+/** The person's own rooms, a household they are visiting, and the shared places. */
+function mayUse(world: World, agent: Agent, object: SimObject): boolean {
+  return mayEnter(world, agent, object);
 }
 
 function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
-  return world.objects.filter((object) => kind.includes(object.kind) && mayUse(agent, object) && free(world, agent, object));
+  return world.objects.filter((object) => kind.includes(object.kind) && mayUse(world, agent, object) && free(world, agent, object));
 }
 
 /** Pieces whose use feeds one motive well, with the use that does it best. */
 function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social" | "comfort", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
   const found: { object: SimObject; offer: ObjectOffer; gain: number }[] = [];
   for (const object of world.objects) {
-    if (!mayUse(agent, object)) continue;
+    if (!mayUse(world, agent, object)) continue;
     let best: ObjectOffer | null = null;
     let bestGain = least;
     for (const offer of offersFor(object)) {
@@ -306,6 +309,26 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     if (motives.hygiene < 30) score += 20;
     score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
     consider(score, { type: "wash", objectId: object.id, offerId: offer.id });
+  }
+
+  if (agent.socialCooldown <= 0 && agent.needs.social < 70) {
+    for (const home of world.households) {
+      if (home.id === agent.householdId) continue;
+      if (world.visits.some((visit) => visit.guestId === agent.id && visit.hostHouseholdId === home.id)) continue;
+      const door = doorStep(home.homeChunkId);
+      if (!door) continue;
+      const hostNearby = home.memberIds.some((id) => {
+        const person = world.agents.find((person) => person.id === id);
+        return person !== undefined && dist(agent, person.x, person.z) < 12;
+      });
+      // Someone from that house is already here: talk, rather than walk over to knock.
+      if (hostNearby) continue;
+      let affinity = 0;
+      for (const id of home.memberIds) affinity = Math.max(affinity, affinityBetween(world, agent.id, id));
+      if (affinity < 8) continue;
+      const score = 90 + urge(agent.needs.social) * 0.35 + affinity * 0.15 - dist(agent, door.x, door.z) * 0.2;
+      consider(score, { type: "visit", hostHouseholdId: home.id });
+    }
   }
 
   if (full && motives.comfort < 62) {

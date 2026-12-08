@@ -104,7 +104,7 @@ describe("rent or own", () => {
     const before = marksOf(world, "ash");
     simulate(world, 1);
     expect(marksOf(world, "ash")).toBe(before);
-    expect(world.economy.ledger.some((entry) => entry.kind === "rent")).toBe(false);
+    expect(world.economy.ledger.some((entry) => entry.kind === "rent" && entry.householdId === "ash")).toBe(false);
   });
 
   it("refuses a house the purse cannot buy, and can go back to rent", () => {

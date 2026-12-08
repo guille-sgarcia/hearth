@@ -12,8 +12,10 @@ import { offersFor, reservedBy } from "../sim/object-actions";
 import { createPicturePanel } from "./picture";
 import type { GraphicsSettings } from "../view/graphics";
 import { dutyView, type Attendance, type DutyOrder } from "../sim/duties";
-import { insideWorkplace, nearestWorkSite, wageOf, WORK_REACH, WORK_SITES, workSiteById } from "../sim/workplaces";
+import { nearestHostDoor, switchHousehold } from "../sim/households";
+import { jobFor, moneyModeOf, setMoneyMode } from "../sim/jobs";
 import { purchaseMarks, rentMarks, rentNote, rentPeriodLabel } from "../sim/housing";
+import { insideWorkplace, nearestWorkSite, WORK_REACH, WORK_SITES, workSiteById } from "../sim/workplaces";
 import { OCCASIONS, OCCASION_LABELS, type Occasion, type Wearing } from "../sim/look/types";
 
 export type Hud = {
@@ -91,6 +93,7 @@ export function createHud(): Hud {
         </div>
         <div class="identity">
           <div class="name"></div>
+          <div class="job"></div>
           <div class="purse-label"></div>
           <div class="rent-note" hidden></div>
           <div class="home-row">
@@ -122,6 +125,8 @@ export function createHud(): Hud {
         <h2>Bonds</h2>
         <ul class="bonds"></ul>
         <div class="journal">
+          <button type="button" data-act="homes" aria-haspopup="menu" aria-expanded="false">Homes</button>
+          <button type="button" data-act="money">Tracked money</button>
           <button type="button" data-act="makeover">Make over</button>
           <button type="button" data-act="people" aria-haspopup="menu" aria-expanded="false">People</button>
           <button type="button" data-act="picture">Picture</button>
@@ -134,6 +139,7 @@ export function createHud(): Hud {
     <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
     <div class="people-menu" role="menu" aria-label="Household" hidden></div>
+    <div class="homes-menu" role="menu" aria-label="Homes" hidden></div>
   `;
   const hud: Hud = {
     root,
@@ -172,11 +178,18 @@ export function createHud(): Hud {
   makeOver.addEventListener("click", () => hud.onMakeOver?.(null));
   let lastWorld: World | null = null;
   const people = createPeopleMenu(root, () => lastWorld, hud);
+  const homes = createHomesMenu(root, () => lastWorld, hud);
   const picture = createPicturePanel();
   root.appendChild(picture.root);
   picture.onChange = (settings) => hud.onGraphics?.(settings);
   root.querySelector("[data-act=picture]")?.addEventListener("click", () => picture.toggle());
   if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
+  root.querySelector("[data-act=money]")?.addEventListener("click", () => {
+    if (!lastWorld) return;
+    const next = moneyModeOf(lastWorld) === "tracked" ? "simple" : "tracked";
+    setMoneyMode(lastWorld, next);
+    hud.toast(next === "simple" ? "Simple money: one purse" : "Tracked money: paid at the workplace");
+  });
   root.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement | null)?.closest("button");
     if (!button || !root.querySelector(".duty")?.contains(button)) return;
@@ -231,6 +244,7 @@ export function createHud(): Hud {
     paint(root, hud.livePortrait ? null : portrait, world);
     paintDuty(root, world);
     people.refresh();
+    homes.refresh();
   };
   return hud;
 }
@@ -312,6 +326,68 @@ function createPeopleMenu(root: HTMLElement, world: () => World | null, hud: Hud
       if (!menu.hidden && w && membersKey(w) !== key) draw();
     },
   };
+}
+
+/** Every household on the lane. Choosing one plays that home, in the same street. */
+function createHomesMenu(root: HTMLElement, world: () => World | null, hud: Hud): { refresh: () => void } {
+  const button = root.querySelector("[data-act=homes]") as HTMLButtonElement;
+  const menu = root.querySelector(".homes-menu") as HTMLElement;
+  Object.assign(menu.style, {
+    position: "absolute", right: "16px", bottom: "92px", zIndex: "5", pointerEvents: "auto",
+    padding: "12px 14px", borderRadius: "14px", background: "rgba(250, 246, 240, 0.97)", boxShadow: "0 8px 28px rgba(28, 22, 18, 0.18)",
+    font: "12px/1.3 system-ui, sans-serif", color: "#2a211c", display: "grid", gap: "6px",
+  } satisfies Partial<CSSStyleDeclaration>);
+  const pill = "border:1px solid rgba(42,33,28,.18);background:#fffaf3;border-radius:999px;padding:4px 10px;font:inherit;cursor:pointer;color:inherit;text-align:left";
+  let key = "";
+  const draw = (): void => {
+    const w = world();
+    if (!w) return;
+    const played = w.agents.find((agent) => agent.role === "player")?.householdId;
+    menu.innerHTML = w.households.map((home) => {
+      const on = home.id === played;
+      return `<button type="button" role="menuitem" data-home="${home.id}" aria-pressed="${on}" style="${pill}${on ? ";font-weight:700" : ""}">${escapeHtml(home.name)}</button>`;
+    }).join("");
+    key = w.households.map((home) => `${home.id}:${home.id === played}`).join("|");
+  };
+  const toggle = (open: boolean): void => {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) draw();
+  };
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggle(menu.hidden);
+  });
+  menu.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+    const homeId = target?.dataset.home;
+    const w = world();
+    if (!w || !homeId) return;
+    const played = switchHousehold(w, homeId);
+    toggle(false);
+    if (played) hud.toast(`Playing ${played.name.split(" ")[0]} at ${householdByName(w, homeId)}`);
+  });
+  menu.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") toggle(false);
+  });
+  document.addEventListener("click", () => {
+    if (!menu.hidden) toggle(false);
+  });
+  return {
+    refresh() {
+      const w = world();
+      if (!w) return;
+      const played = w.agents.find((agent) => agent.role === "player")?.householdId;
+      const next = w.households.map((home) => `${home.id}:${home.id === played}`).join("|");
+      if (!menu.hidden && next !== key) draw();
+    },
+  };
+}
+
+function householdByName(world: World, id: string): string {
+  return world.households.find((home) => home.id === id)?.name ?? "home";
 }
 
 function escapeHtml(text: string): string {
@@ -437,6 +513,15 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   const lane = root.querySelector(".lane") as HTMLElement;
   const mood = moodLabel(player);
   name.textContent = player.name;
+  const jobLine = root.querySelector(".job") as HTMLElement | null;
+  const ownJob = jobFor(player.id);
+  const ownDuty = ownJob ? dutyView(world, ownJob.workplaceId) : null;
+  if (jobLine) {
+    const picked = ownDuty?.choices.find((choice) => choice.id === ownDuty.choice);
+    jobLine.textContent = ownDuty ? (picked ? `${ownDuty.name} · ${picked.label}` : `${ownDuty.name} · choose the shift`) : "";
+  }
+  const moneyButton = root.querySelector("[data-act=money]") as HTMLButtonElement | null;
+  if (moneyButton) moneyButton.textContent = moneyModeOf(world) === "tracked" ? "Simple money" : "Tracked money";
   moodWord.textContent = mood;
   moodWord.style.color = moodTone(mood);
   time.textContent = formatClock(world.clock.minute);
@@ -511,18 +596,30 @@ function moodTone(label: string): string {
 /** What E does from where the player stands: the same pick startPlayerUse makes. Quiet while busy. */
 export function promptFor(world: World, player: Agent): string {
   const { x, z } = player;
+  const ownJob = jobFor(player.id);
   if (player.action?.type === "shift") {
-    const site = workSiteById(player.action.workplaceId);
-    if (site) return `${site.verb} · ${site.name} · ${wageOf(site)} marks an hour`;
+    const view = dutyView(world, player.action.workplaceId);
+    if (view) {
+      const picked = view.choices.find((choice) => choice.id === view.choice);
+      return picked ? `${view.name} · ${picked.label}` : `${view.name} · ${view.demand}`;
+    }
   }
   if (player.action || (player.queue?.length ?? 0) > 0) return "";
   const story = player.story ?? 0;
   let best = WORK_REACH;
   let text = "";
   const site = nearestWorkSite(x, z, WORK_REACH);
-  if (site) {
+  if (site && ownJob && site.id === ownJob.workplaceId) {
     best = Math.hypot(site.useX - x, site.useZ - z);
     text = `E · ${site.verb} · ${site.name}`;
+  }
+  const door = nearestHostDoor(world, player, WORK_REACH);
+  if (door) {
+    const distance = Math.hypot(door.x - x, door.z - z);
+    if (distance < best) {
+      best = distance;
+      text = `E · Visit ${door.name}`;
+    }
   }
   for (const object of world.objects) {
     if (object.id.includes("address-") || (object.story ?? 0) !== story) continue;

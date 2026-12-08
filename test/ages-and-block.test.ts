@@ -5,6 +5,7 @@ import { atHome } from "../src/sim/commute";
 import { applyTick, captureTick } from "../src/sim/live-tick";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
 import { simulate } from "../src/sim/simulate";
+import { STRUCTURES } from "../src/sim/layout";
 import { applyStream } from "../src/sim/stream";
 import { createWorld } from "../src/sim/world";
 import { WORK_SITES } from "../src/sim/workplaces";
@@ -186,8 +187,10 @@ describe("neighborhood record", () => {
     full.neighborhood.bustle = 0.36;
     for (const agent of full.agents) {
       if (atHome(agent)) continue;
-      agent.x = 8;
-      agent.z = 8;
+      const home = STRUCTURES.find((item) => item.id === agent.homeChunkId);
+      if (!home) continue;
+      agent.x = (home.minX + home.maxX) / 2;
+      agent.z = (home.minZ + home.maxZ) / 2;
     }
     expect(full.agents.filter((agent) => atHome(agent))).toHaveLength(full.agents.length);
     driftNeighborhood(full, 0, true);

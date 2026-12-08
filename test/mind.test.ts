@@ -32,6 +32,9 @@ describe("needs", () => {
     const jonah = resident(world, "jonah");
     jonah.needs.hunger = 80;
     jonah.motives = { fun: 80, hygiene: 80, comfort: 30 };
+    // The bakery shift is open at the usual morning. A sit gives way to that trip,
+    // so this check runs after the shift, when the sit is what he is doing.
+    world.clock.minute = 20 * 60;
     holdStill(jonah);
     const hunger = jonah.needs.hunger;
     const comfort = motiveLevels(jonah).comfort;

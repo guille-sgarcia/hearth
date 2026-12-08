@@ -30,11 +30,19 @@ function dressed(seed: number, id: string, flat: Appearance): Pick<Agent, "look"
   return { look, wearing, appearance: wornLook(look, wearing, CATALOGUE) };
 }
 
-const HOUSEHOLD: Household = {
+const ASH: Household = {
   id: "ash",
   name: "Ash House",
   homeChunkId: "ash-house",
-  memberIds: ["mira", "jonah", "adele", "ren"],
+  memberIds: ["mira", "jonah"],
+  tenure: "rent",
+};
+
+const BIRCH: Household = {
+  id: "birch",
+  name: "Birch House",
+  homeChunkId: "birch-house",
+  memberIds: ["adele", "ren"],
   tenure: "rent",
 };
 
@@ -48,7 +56,7 @@ const MAPLE: Household = {
 
 function resident(
   partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt" | "ageYears" | "lifeStage"> & { role?: Agent["role"] },
-  home: Household = HOUSEHOLD,
+  home: Household = ASH,
 ): Agent {
   const ageYears = knownAge(partial.id);
   return {
@@ -161,7 +169,7 @@ export function createWorld(seed = 1): World {
           topStyle: "collar", top: "#f4f1ec", topAccent: "#2c3e6b", bottomStyle: "skirt", bottom: "#2c3e6b", shoeStyle: "flats", shoes: "#1f1d22",
           necklace: "pearls", earrings: "hoops",
         })),
-      }),
+      }, BIRCH),
       resident({
         id: "ren",
         name: "Ren Park",
@@ -177,7 +185,7 @@ export function createWorld(seed = 1): World {
           jaw: 0.5, cheeks: 0.58, eyeSize: 0.5, eyeTilt: 0.58, noseSize: 0.42, lips: 0.5, blush: 0.05, lipTint: 0.05, liner: 0.05,
           topStyle: "hoodie", top: "#f0c94a", topAccent: "#f4f1ec", bottomStyle: "shorts", bottom: "#4a5a7a", shoeStyle: "boots", shoes: "#5a3a22",
         })),
-      }),
+      }, BIRCH),
       resident({
         id: "nia",
         name: "Nia Calder",
@@ -206,11 +214,20 @@ export function createWorld(seed = 1): World {
     ] satisfies Relationship[],
     society: null!,
     households: [
-      { ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] },
+      { ...ASH, memberIds: [...ASH.memberIds] },
+      { ...BIRCH, memberIds: [...BIRCH.memberIds] },
       { ...MAPLE, memberIds: [...MAPLE.memberIds] },
+    ],
+    // Adele and Ren live at Birch and are over at Ash when the lane opens.
+    visits: [
+      { guestId: "adele", hostHouseholdId: "ash" },
+      { guestId: "ren", hostHouseholdId: "ash" },
     ],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
+    moneyMode: "simple",
+    shiftRun: [],
+    shiftBank: {},
     economy: null!,
     economyRemainder: 0,
     bondCity: null!,

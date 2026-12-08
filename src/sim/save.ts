@@ -67,7 +67,11 @@ function strip(world: World): SaveEnvelope["world"] {
     relationships: world.relationships.map((rel) => ({ ...rel })),
     society: structuredClone(world.society),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
+    visits: world.visits.map((visit) => ({ ...visit })),
     activeChunks: [...world.activeChunks],
+    moneyMode: world.moneyMode === "tracked" ? "tracked" : "simple",
+    shiftRun: [...world.shiftRun],
+    shiftBank: { ...world.shiftBank },
     economy: structuredClone(world.economy),
     economyRemainder: world.economyRemainder,
     bondCity: structuredClone(world.bondCity),
@@ -183,6 +187,19 @@ export function deserializeWorld(raw: string): World {
     buildRevision: world.buildRevision ?? 0,
     shopBank: cleanShopBank(world.shopBank),
   } as unknown as World;
+  loaded.visits = Array.isArray(loaded.visits)
+    ? loaded.visits.filter((visit) => visit && typeof visit.guestId === "string" && typeof visit.hostHouseholdId === "string")
+    : [];
+  if (loaded.moneyMode !== "simple" && loaded.moneyMode !== "tracked") loaded.moneyMode = "simple";
+  loaded.shiftRun = Array.isArray(loaded.shiftRun) ? loaded.shiftRun.filter((id): id is string => typeof id === "string") : [];
+  const bank: Record<string, number> = {};
+  const rawBank = loaded.shiftBank;
+  if (rawBank && typeof rawBank === "object") {
+    for (const [key, value] of Object.entries(rawBank)) {
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0) bank[key] = value;
+    }
+  }
+  loaded.shiftBank = bank;
   delete loaded.watch;
   ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);

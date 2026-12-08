@@ -70,7 +70,10 @@ describe("body clearance", () => {
 
   it("ends a walk at body clearance when the waypoint is another person", () => {
     const world = createWorld(1);
+    // After the shift, so the approach is not cut short by leaving for work.
+    world.clock.minute = 20 * 60;
     const { mira, adele } = standInBedroom(world);
+    adele.needs = { hunger: 90, energy: 90, social: 90, purpose: 90 };
     for (const agent of world.agents) {
       if (agent.id === "adele" || agent.id === "mira") continue;
       agent.action = { type: "use", objectId: "ash-sofa", verb: "sit", remaining: 400 };

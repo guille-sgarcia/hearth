@@ -123,7 +123,12 @@ describe("persistence", () => {
     expect(loaded.agents.map((agent) => ({ id: agent.id, needs: agent.needs, money: agent.money, x: agent.x, z: agent.z }))).toEqual(
       world.agents.map((agent) => ({ id: agent.id, needs: agent.needs, money: agent.money, x: agent.x, z: agent.z })),
     );
-    expect(loaded.households[0].memberIds).toEqual(["mira", "jonah", "adele", "ren"]);
+    expect(loaded.households.map((home) => ({ id: home.id, memberIds: home.memberIds }))).toEqual([
+      { id: "ash", memberIds: ["mira", "jonah"] },
+      { id: "birch", memberIds: ["adele", "ren"] },
+      { id: "maple", memberIds: ["nia"] },
+    ]);
+    expect(loaded.visits).toEqual(world.visits);
     expect(loaded.objects.find((object) => object.id === "ash-fridge")?.servings).toBe(
       world.objects.find((object) => object.id === "ash-fridge")?.servings,
     );

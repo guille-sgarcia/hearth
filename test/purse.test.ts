@@ -14,13 +14,15 @@ function holdOthers(world: World, id: string): void {
   }
 }
 
-function hourAtDesk(alone: boolean): World {
+function hourAtWork(alone: boolean): World {
   const world = createWorld(1);
   const mira = world.agents.find((agent) => agent.id === "mira")!;
+  const harbor = WORK_SITES.find((site) => site.id === "harbor")!;
   holdOthers(world, "mira");
   if (alone) attendWork(world, mira, "harbor", "alone");
-  mira.x = 13.15;
-  mira.z = 7.15;
+  // The harbor station is the workplace. The writing desk is not.
+  mira.x = harbor.useX;
+  mira.z = harbor.useZ;
   mira.action = { type: "use", objectId: "ash-desk", verb: "work", remaining: 5000 };
   world.clock.timeScale = 60;
   simulate(world, 1);
@@ -35,8 +37,8 @@ describe("one purse per household", () => {
   it("pays a workplace hour once when the shift is also left running", () => {
     const harbor = WORK_SITES.find((site) => site.id === "harbor")!;
     const stall = WORK_SITES.find((site) => site.id === "ellison-stall")!;
-    const stood = hourAtDesk(false);
-    const both = hourAtDesk(true);
+    const stood = hourAtWork(false);
+    const both = hourAtWork(true);
     const hour = wageOf(harbor) + wageOf(stall);
     expect(purseMarks(stood) - 40).toBe(hour);
     expect(purseMarks(both) - 40).toBe(hour);
