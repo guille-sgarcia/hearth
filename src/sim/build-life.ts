@@ -260,11 +260,27 @@ export function publishHousehold(world: World): void {
   const model = world.building;
   // Nothing changed since this world last published (the same plan, at the same revision): the
   // walls, the walk field and the placed pieces stand as they are.
-  const key = { world, model, revision: world.buildRevision, walls: model?.walls, furniture: model?.furniture, addresses: model?.addresses, terrain: model?.terrain };
+  const key = {
+    world,
+    model,
+    revision: world.buildRevision,
+    walls: model?.walls,
+    furniture: model?.furniture,
+    addresses: model?.addresses,
+    terrain: model?.terrain,
+    floors: model?.floors,
+    stairs: model?.stairs,
+  };
   const last = PUBLISHED;
   if (last && (Object.keys(key) as (keyof typeof key)[]).every((name) => last[name] === key[name])) return;
   PUBLISHED = key;
-  if (!model || model.walls.length + (model.terrain?.length ?? 0) + (model.addresses?.length ?? 0) === 0) {
+  const shell =
+    (model?.walls.length ?? 0) +
+    (model?.terrain?.length ?? 0) +
+    (model?.addresses?.length ?? 0) +
+    (model?.floors?.length ?? 0) +
+    (model?.stairs.length ?? 0);
+  if (!model || shell === 0) {
     setWalkField(null);
     world.objects = world.objects.filter((object) => !object.id.startsWith(BUILT));
     return;

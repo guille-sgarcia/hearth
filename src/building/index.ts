@@ -30,6 +30,7 @@ export type {
   FoodStorageState,
   Exterior,
   FloorFinish,
+  FloorSpan,
   FurnitureKind,
   FurniturePiece,
   HouseholdModel,
@@ -52,11 +53,13 @@ export {
   tryAddOpening,
   tryAddRoom,
   tryAddRoof,
+  tryAddFloor,
   tryAddStair,
   tryAddWall,
   tryRemoveFurniture,
   tryRemoveOpening,
   tryRemoveRoof,
+  tryRemoveFloor,
   tryRemoveStair,
   tryRemoveWall,
   trySetExterior,
@@ -68,11 +71,11 @@ export {
   trySetStairForm,
 } from './validate.ts';
 export { ensureCityWalkSurface, syncHouseholdView } from './view.ts';
-export { MARKS, chargedTotal, furniturePrice, roofPrice, wallPrice } from './cost.ts';
+export { MARKS, chargedTotal, floorPrice, furniturePrice, roofPrice, stairPrice, wallPrice } from './cost.ts';
 export { buildShelf, propsOnShelf, CITY_SHELF, KIT_SHELF, STRUCTURE_SHELF } from './catalog.ts';
 export { applyEdit, redoEdit, undoEdit } from './play.ts';
 export { fieldFromModel, liveBlocked, publishModel, terrainHeight } from './occupy.ts';
-export { coverClosedRooms, raiseForStair, STORY_HEIGHT } from './stories.ts';
+export { canonicalFloorY, coverClosedRooms, EXTERIOR_GROUND, MAX_STORY, raiseForStair, STORY_HEIGHT, UPPER_SLAB_TOP } from './stories.ts';
 export {
   tryAddFence,
   tryAddHedge,
@@ -121,6 +124,7 @@ export function deserializeBuilding(raw: string): HouseholdModel {
   if (!model.storage || !model.beds) throw new Error('Invalid building save');
   const house = model as HouseholdModel;
   if (!Array.isArray(house.stairs)) house.stairs = [];
+  if (!Array.isArray(house.floors)) house.floors = [];
   if (!Array.isArray(house.roofs)) house.roofs = [];
   if (!house.floorFinishes || typeof house.floorFinishes !== 'object') house.floorFinishes = {};
   return house;

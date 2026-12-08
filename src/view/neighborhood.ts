@@ -13,7 +13,7 @@ import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { mountAshUpper } from "./ash-upper.ts";
 import { terrainHeight } from "../building/occupy.ts";
-import { finishedFloorY, groundWallTop } from "../building/stories.ts";
+import { storySurfaceY } from "../building/stories.ts";
 import type { World } from "../sim/types";
 import { ASH_BENCH_SHRUB_SHIFT, ASH_FLOWER_BEDS, ASH_FRONT_HEDGES, BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
 import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
@@ -2302,6 +2302,12 @@ export function updateView(view: View, world: World, dt: number): void {
       sz += (wall.a.z + wall.b.z) / 2;
       count += 1;
     }
+    for (const floor of world.building.floors ?? []) {
+      if ((floor.story ?? 0) !== view.editStory) continue;
+      sx += (floor.a.x + floor.b.x) / 2;
+      sz += (floor.a.z + floor.b.z) / 2;
+      count += 1;
+    }
     const anchor = world.building.cityAnchor;
     const lx = count > 0 ? sx / count : 0;
     const lz = count > 0 ? sz / count : 0;
@@ -2600,14 +2606,18 @@ export function updateView(view: View, world: World, dt: number): void {
       }
     }
     let focus = view.lookAt ? view.lookAt.clone() : life;
-    if (!view.lookAt && view.editing && world.building.walls.length > 0) {
+    if (!view.lookAt && view.editing && (world.building.walls.length > 0 || (world.building.floors?.length ?? 0) > 0)) {
       let sx = 0;
       let sz = 0;
       for (const wall of world.building.walls) {
         sx += wall.a.x + wall.b.x;
         sz += wall.a.z + wall.b.z;
       }
-      const count = world.building.walls.length * 2 || 1;
+      for (const floor of world.building.floors ?? []) {
+        sx += floor.a.x + floor.b.x;
+        sz += floor.a.z + floor.b.z;
+      }
+      const count = world.building.walls.length * 2 + (world.building.floors?.length ?? 0) * 2 || 1;
       const anchor = world.building.cityAnchor;
       const yaw = anchor.yaw;
       const lx = sx / count;
@@ -2615,7 +2625,7 @@ export function updateView(view: View, world: World, dt: number): void {
       focus = new THREE.Vector3(
         anchor.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
         // On an upper story the camera looks at that floor, not at the slab under it from below.
-        (world.building.foundation?.height ?? 0) + (view.editStory > 0 ? finishedFloorY(view.editStory, groundWallTop(world.building)) : 0) + 1.2,
+        (world.building.foundation?.height ?? 0) + (view.editStory > 0 ? storySurfaceY(world.building, view.editStory) : 0) + 1.2,
         anchor.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
       );
     }

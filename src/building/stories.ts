@@ -1,5 +1,5 @@
-import { centroid, dist, distToSegment } from './geom.ts';
-import { cloneModel, type HouseholdModel, type RoofSpan, type StairRun, type Vec2, type WallSegment } from './model.ts';
+import { centroid, dist, distToSegment, pointInPolygon } from './geom.ts';
+import { cloneModel, type FloorSpan, type HouseholdModel, type RoofSpan, type StairRun, type Vec2, type WallSegment } from './model.ts';
 import { deriveRooms, roomById, storiesOf, type Room } from './rooms.ts';
 import { roofPrice } from './cost.ts';
 import { tryAddRoof, tryAddWall } from './validate.ts';
@@ -9,8 +9,23 @@ export const STORY_HEIGHT = 2.4;
 /** Top of the finished ground floor inside a closed house. Ash House is this height. */
 export const FINISHED_FLOOR = 0.34;
 
+/** The lot outside a floor. People stand on this when they are not on a slab. */
+export const EXTERIOR_GROUND = 0;
+
 /** Structure between the top of one story's walls and the finished floor of the next. */
 export const SLAB_THICKNESS = 0.18;
+
+/**
+ * Top of the ground walls the first upper slab bears on.
+ * 2.70 m of wall plus the 0.18 m slab is the upper slab top, 2.88 m.
+ */
+export const GROUND_WALL_TOP = 2.7;
+
+/** Finished surface of the first upper floor. */
+export const UPPER_SLAB_TOP = GROUND_WALL_TOP + SLAB_THICKNESS;
+
+/** Ground is story 0. Story 2 is the third story a player can add. */
+export const MAX_STORY = 2;
 
 export function storyOf(value: number | undefined): number {
   return value ?? 0;
@@ -87,6 +102,83 @@ export function floorRest(story = 0, groundTop = STORY_HEIGHT): number {
 
 export function destinationStory(stair: StairRun): number {
   return storyOf(stair.story) + (stair.direction === 'down' ? -1 : 1);
+}
+
+/**
+ * Finished floor a player-built slab uses.
+ * Story 0 is the interior floor (0.34). Story 1 is the upper slab (2.88).
+ * Each story after that sits one wall and one slab higher.
+ */
+export function canonicalFloorY(story: number): number {
+  if (story <= 0) return FINISHED_FLOOR + story * STORY_HEIGHT;
+  return finishedFloorY(story, GROUND_WALL_TOP);
+}
+
+/** Height a person stands on for this story: a placed floor wins, otherwise the walls. */
+export function storySurfaceY(model: HouseholdModel, story: number): number {
+  if ((model.floors ?? []).some((floor) => storyOf(floor.story) === story)) return canonicalFloorY(story);
+  return finishedFloorY(story, groundWallTop(model));
+}
+
+/** Opposite corners become a rectangle, wound on the ground plane. */
+export function floorPolygon(span: Pick<FloorSpan, 'a' | 'b'>): Vec2[] {
+  const minX = Math.min(span.a.x, span.b.x);
+  const maxX = Math.max(span.a.x, span.b.x);
+  const minZ = Math.min(span.a.z, span.b.z);
+  const maxZ = Math.max(span.a.z, span.b.z);
+  return [
+    { x: minX, z: minZ },
+    { x: maxX, z: minZ },
+    { x: maxX, z: maxZ },
+    { x: minX, z: maxZ },
+  ];
+}
+
+/** Closed rooms and player-placed floors a person can stand on at this story. */
+export function walkablePolygons(model: HouseholdModel, story: number): Vec2[][] {
+  const placed = (model.floors ?? []).filter((floor) => storyOf(floor.story) === story).map((floor) => floorPolygon(floor));
+  const rooms = deriveRooms(model, story).map((room) => room.polygon);
+  return [...placed, ...rooms];
+}
+
+export function onWalkableFloor(model: HouseholdModel, story: number, point: Vec2): boolean {
+  return walkablePolygons(model, story).some((polygon) => pointInPolygon(point, polygon));
+}
+
+/** Foot and landing in household-local meters. Local +X climbs, so the foot is the low end. */
+export function stairEnds(stair: Pick<StairRun, 'position' | 'rotation' | 'run'>): { foot: Vec2; land: Vec2 } {
+  const reach = stair.run / 2 + 0.45;
+  const yaw = stair.rotation;
+  const at = (along: number): Vec2 => ({
+    x: stair.position.x + along * Math.cos(yaw),
+    z: stair.position.z - along * Math.sin(yaw),
+  });
+  return { foot: at(-reach), land: at(reach) };
+}
+
+/**
+ * Rails around a stair hole on the upper floor. The end the flight arrives
+ * through stays open so a person can step off onto that floor.
+ */
+export function stairGuardRails(
+  stair: Pick<StairRun, 'position' | 'rotation' | 'run' | 'width'>,
+  openHigh: boolean,
+): { a: Vec2; b: Vec2 }[] {
+  const hx = stair.run / 2 + 0.08;
+  const hz = stair.width / 2 + 0.08;
+  const c = Math.cos(stair.rotation);
+  const s = Math.sin(stair.rotation);
+  const at = (x: number, z: number): Vec2 => ({
+    x: stair.position.x + x * c + z * s,
+    z: stair.position.z - x * s + z * c,
+  });
+  const edges: [Vec2, Vec2][] = [
+    [at(-hx, -hz), at(hx, -hz)],
+    [at(-hx, hz), at(hx, hz)],
+  ];
+  if (openHigh) edges.push([at(-hx, -hz), at(-hx, hz)]);
+  else edges.push([at(hx, -hz), at(hx, hz)]);
+  return edges.map(([a, b]) => ({ a, b }));
 }
 
 function bounds(polygon: readonly Vec2[]) {
