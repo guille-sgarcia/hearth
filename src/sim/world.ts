@@ -182,6 +182,7 @@ export function createWorld(seed = 1): World {
     bondCity: null!,
     building: null!,
     buildRevision: 0,
+    shopBank: 0,
   };
   const opened = world.clock.day * 1440 + world.clock.minute;
   for (const agent of world.agents) {

@@ -4,10 +4,12 @@ import { driftNeighborhood } from "./block";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
+import { operateShop } from "./lane-shop";
 import { syncPurse } from "./link";
 import { fadeMemories } from "./memory";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
+import { practiceSkill } from "./study";
 import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock } from "./time";
 import type { Agent, World } from "./types";
 import { servingsHeld } from "./object-actions";
@@ -77,6 +79,8 @@ function substep(world: World, realSeconds: number): void {
     decayNeeds(agent, simMinutes);
     fadeMemories(agent, simMinutes);
   }
+  operateShop(world, simMinutes);
+  practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);
   applyStream(world);
 }

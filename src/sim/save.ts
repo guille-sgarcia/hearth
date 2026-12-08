@@ -16,6 +16,7 @@ import {
   type Agent,
   type EmotionName,
   type Goal,
+  type Skill,
   type GoalAction,
   type GoalHorizon,
   type Memory,
@@ -52,6 +53,7 @@ function strip(world: World): SaveEnvelope["world"] {
         wearing: { ...agent.wearing },
         ...(agent.lastWorn ? { lastWorn: { ...agent.lastWorn } } : {}),
         memory: agent.memory.map((item) => ({ ...item })),
+        ...(agent.skills ? { skills: agent.skills.map((skill) => ({ ...skill })) } : {}),
         action: agent.action ? structuredClone(agent.action) : null,
       };
     }),
@@ -64,6 +66,7 @@ function strip(world: World): SaveEnvelope["world"] {
     bondCity: structuredClone(world.bondCity),
     building: structuredClone(world.building),
     buildRevision: world.buildRevision,
+    ...(typeof world.shopBank === "number" ? { shopBank: world.shopBank } : {}),
   };
 }
 
@@ -146,6 +149,7 @@ export function deserializeWorld(raw: string): World {
     cleanMemory(agent);
     cleanGoals(agent, world);
     cleanMind(agent);
+    cleanSkills(agent);
     const look = validateLook(agent.look, CATALOGUE).value;
     agent.wearing = validateWearing(agent.wearing, look);
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
@@ -161,6 +165,7 @@ export function deserializeWorld(raw: string): World {
     control: { wishX: 0, wishZ: 0, interact: false },
     economyRemainder: world.economyRemainder ?? 0,
     buildRevision: world.buildRevision ?? 0,
+    shopBank: cleanShopBank(world.shopBank),
   } as unknown as World;
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
@@ -276,6 +281,28 @@ function cleanGoals(agent: Agent, world: RawWorld): void {
     next.push({ id: item.id, horizon, action, progress, weight, since });
   }
   agent.goals = next.length > 0 ? next : seedGoals(agent, now);
+}
+
+function cleanShopBank(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
+  return value;
+}
+
+function cleanSkills(agent: Agent): void {
+  if (!Array.isArray(agent.skills)) {
+    delete agent.skills;
+    return;
+  }
+  const next: Skill[] = [];
+  for (const raw of agent.skills as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.id !== "reading" || item.part !== "page") continue;
+    if (typeof item.tick !== "number" || !Number.isFinite(item.tick)) continue;
+    next.push({ id: "reading", part: "page", tick: clamp(item.tick) });
+  }
+  if (next.length === 0) delete agent.skills;
+  else agent.skills = next;
 }
 
 function cleanMind(agent: Agent): void {

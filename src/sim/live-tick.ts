@@ -1,5 +1,5 @@
 import { setWearing } from "./look/apply";
-import type { Action, Agent, Clock, Household, LifeStage, NeighborhoodRecord, QueuedUse, Relationship, SimObject, World } from "./types";
+import type { Action, Agent, Clock, Household, LifeStage, NeighborhoodRecord, QueuedUse, Relationship, SimObject, Skill, World } from "./types";
 import type { Wearing } from "./look/types";
 import type { EconomyState } from "../economy/types";
 import type { CityRelationships } from "../../relationships/src/types";
@@ -25,6 +25,7 @@ export type AgentTick = {
   lastWorn?: Agent["lastWorn"];
   dressLock?: number;
   memory: Agent["memory"];
+  skills?: Skill[];
 };
 
 /** One step of the simulation, sent from the worker to the window. */
@@ -45,6 +46,7 @@ export type SimTick = {
   bondCity: CityRelationships;
   building: HouseholdModel;
   buildRevision: number;
+  shopBank?: number;
   notices: string[];
 };
 
@@ -83,6 +85,7 @@ export function captureTick(world: World, generation: number, notices: string[],
       lastWorn: agent.lastWorn ? { ...agent.lastWorn } : undefined,
       dressLock: agent.dressLock,
       memory: agent.memory,
+      ...(agent.skills ? { skills: agent.skills.map((skill) => ({ ...skill })) } : {}),
     })),
     objects: world.objects,
     relationships: world.relationships,
@@ -91,6 +94,7 @@ export function captureTick(world: World, generation: number, notices: string[],
     bondCity: world.bondCity,
     building: world.building,
     buildRevision: world.buildRevision,
+    shopBank: world.shopBank,
     notices,
   };
 }
@@ -119,6 +123,7 @@ export function applyTick(world: World, tick: SimTick): void {
   world.bondCity = tick.bondCity;
   world.building = tick.building;
   world.buildRevision = tick.buildRevision;
+  world.shopBank = tick.shopBank;
   const byId = new Map(tick.agents.map((agent) => [agent.id, agent]));
   for (const agent of world.agents) {
     const next = byId.get(agent.id);
@@ -137,6 +142,8 @@ export function applyTick(world: World, tick: SimTick): void {
     agent.ageYears = next.ageYears;
     agent.lifeStage = next.lifeStage;
     agent.memory = next.memory;
+    if (next.skills) agent.skills = next.skills.map((skill) => ({ ...skill }));
+    else delete agent.skills;
     agent.dressLock = next.dressLock;
     agent.lastWorn = next.lastWorn;
     if (agent.wearing.occasion !== next.wearing.occasion || agent.wearing.outfit !== next.wearing.outfit) {
