@@ -35,6 +35,9 @@ function strip(world: World): SaveEnvelope["world"] {
     relationships: world.relationships.map((rel) => ({ ...rel })),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
     activeChunks: [...world.activeChunks],
+    moneyMode: world.moneyMode === "tracked" ? "tracked" : "simple",
+    shiftRun: [...world.shiftRun],
+    shiftBank: { ...world.shiftBank },
     economy: structuredClone(world.economy),
     economyRemainder: world.economyRemainder,
     bondCity: structuredClone(world.bondCity),
@@ -128,6 +131,16 @@ export function deserializeWorld(raw: string): World {
     economyRemainder: world.economyRemainder ?? 0,
     buildRevision: world.buildRevision ?? 0,
   } as unknown as World;
+  if (loaded.moneyMode !== "simple" && loaded.moneyMode !== "tracked") loaded.moneyMode = "simple";
+  loaded.shiftRun = Array.isArray(loaded.shiftRun) ? loaded.shiftRun.filter((id): id is string => typeof id === "string") : [];
+  const bank: Record<string, number> = {};
+  const rawBank = loaded.shiftBank;
+  if (rawBank && typeof rawBank === "object") {
+    for (const [key, value] of Object.entries(rawBank)) {
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0) bank[key] = value;
+    }
+  }
+  loaded.shiftBank = bank;
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
   return loaded;

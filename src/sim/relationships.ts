@@ -66,6 +66,6 @@ export function isBusy(agent: Agent): boolean {
   const action = agent.action;
   if (!action) return false;
   if (action.type === "use" || action.type === "shift") return true;
-  if (action.type === "go") return action.next.type === "use";
+  if (action.type === "go") return action.next.type === "use" || action.next.type === "shift";
   return false;
 }

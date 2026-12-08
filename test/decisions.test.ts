@@ -31,8 +31,9 @@ describe("utility decisions", () => {
     expect(chooseIntent(w, ren)).toMatchObject({ type: "sleep" });
   });
 
-  it("sends a diligent person to the desk during the day", () => {
+  it("sends a diligent person to the desk once the shift has closed", () => {
     const w = world();
+    w.clock.minute = 18 * 60;
     const adele = w.agents.find((agent) => agent.id === "adele")!;
     adele.x = 13.15;
     adele.z = 7.15;
@@ -44,6 +45,7 @@ describe("utility decisions", () => {
 
   it("crosses toward a close bond and otherwise uses a social object", () => {
     const w = world();
+    w.clock.minute = 19 * 60;
     const mira = w.agents.find((agent) => agent.id === "mira")!;
     const adele = w.agents.find((agent) => agent.id === "adele")!;
     const ren = w.agents.find((agent) => agent.id === "ren")!;
@@ -111,6 +113,7 @@ describe("utility decisions", () => {
         agent.needs = { hunger: 95, energy: 95, social: 95, purpose: 95 };
       }
     }
+    w.clock.minute = 19 * 60;
     const before = affinityBetween(w, "jonah", "ren");
     simulate(w, 14);
     expect(affinityBetween(w, "jonah", "ren")).toBeGreaterThan(before);

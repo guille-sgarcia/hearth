@@ -7,6 +7,8 @@ import { chunkContaining } from "../sim/layout";
 import { offersFor, reservedBy } from "../sim/object-actions";
 import { createPicturePanel } from "./picture";
 import type { GraphicsSettings } from "../view/graphics";
+import { jobFor, lettingShiftRun, moneyModeOf, setMoneyMode, setShiftRun } from "../sim/jobs";
+import { careerWindowOpen } from "../sim/shift";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
 import { OCCASIONS, OCCASION_LABELS, type Occasion, type Wearing } from "../sim/look/types";
 
@@ -68,6 +70,7 @@ export function createHud(): Hud {
         </div>
         <div class="identity">
           <div class="name"></div>
+          <div class="job"></div>
           <div class="purse-label"></div>
           <div class="needs"></div>
         </div>
@@ -88,6 +91,8 @@ export function createHud(): Hud {
         <h2>Bonds</h2>
         <ul class="bonds"></ul>
         <div class="journal">
+          <button type="button" data-act="shift">Let it run</button>
+          <button type="button" data-act="money">Tracked money</button>
           <button type="button" data-act="makeover">Make over</button>
           <button type="button" data-act="people" aria-haspopup="menu" aria-expanded="false">People</button>
           <button type="button" data-act="picture">Picture</button>
@@ -135,6 +140,20 @@ export function createHud(): Hud {
   picture.onChange = (settings) => hud.onGraphics?.(settings);
   root.querySelector("[data-act=picture]")?.addEventListener("click", () => picture.toggle());
   if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
+  root.querySelector("[data-act=shift]")?.addEventListener("click", () => {
+    if (!lastWorld) return;
+    const player = lastWorld.agents.find((agent) => agent.role === "player");
+    if (!player) return;
+    const run = !lettingShiftRun(lastWorld, player.id);
+    setShiftRun(lastWorld, player.id, run);
+    hud.toast(run ? "The shift runs on its own" : "You play the shift");
+  });
+  root.querySelector("[data-act=money]")?.addEventListener("click", () => {
+    if (!lastWorld) return;
+    const next = moneyModeOf(lastWorld) === "tracked" ? "simple" : "tracked";
+    setMoneyMode(lastWorld, next);
+    hud.toast(next === "simple" ? "Simple money: one purse" : "Tracked money: paid at the workplace");
+  });
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
@@ -246,6 +265,14 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   const phase = root.querySelector(".phase") as HTMLElement;
   const mood = moodLabel(player);
   name.textContent = player.name;
+  const jobLine = root.querySelector(".job") as HTMLElement;
+  const ownJob = jobFor(player.id);
+  const ownSite = ownJob ? workSiteById(ownJob.workplaceId) : undefined;
+  jobLine.textContent = ownSite ? `${ownSite.name} · ${lettingShiftRun(world, player.id) ? "letting it run" : "play the shift"}` : "";
+  const shiftButton = root.querySelector("[data-act=shift]") as HTMLButtonElement | null;
+  if (shiftButton) shiftButton.textContent = lettingShiftRun(world, player.id) ? "Play the shift" : "Let it run";
+  const moneyButton = root.querySelector("[data-act=money]") as HTMLButtonElement | null;
+  if (moneyButton) moneyButton.textContent = moneyModeOf(world) === "tracked" ? "Simple money" : "Tracked money";
   moodWord.textContent = mood;
   moodWord.style.color = moodTone(mood);
   time.textContent = formatClock(world.clock.minute);
@@ -296,16 +323,28 @@ function moodTone(label: string): string {
 /** What E does from where the player stands: the same pick startPlayerUse makes. Quiet while busy. */
 export function promptFor(world: World, player: Agent): string {
   const { x, z } = player;
+  const ownJob = jobFor(player.id);
+  const ownSite = ownJob ? workSiteById(ownJob.workplaceId) : undefined;
+  const running = lettingShiftRun(world, player.id);
   if (player.action?.type === "shift") {
     const site = workSiteById(player.action.workplaceId);
-    if (site) return `${site.verb} · ${site.name} · ${wageOf(site)} marks an hour`;
+    if (site) {
+      const wage = `${wageOf(site)} marks an hour`;
+      return running ? `${site.verb} · ${site.name} · shift running · ${wage}` : `${site.verb} · ${site.name} · ${wage}`;
+    }
+  }
+  if (running && ownSite && ownJob) {
+    const open = careerWindowOpen(world.clock.minute, ownJob.careerId);
+    return open
+      ? `${ownSite.name} shift running · ${wageOf(ownSite)} marks an hour`
+      : `${ownSite.name} · runs when the shift opens`;
   }
   if (player.action || (player.queue?.length ?? 0) > 0) return "";
   const story = player.story ?? 0;
   let best = WORK_REACH;
   let text = "";
   const site = nearestWorkSite(x, z, WORK_REACH);
-  if (site) {
+  if (site && ownJob && site.id === ownJob.workplaceId) {
     best = Math.hypot(site.useX - x, site.useZ - z);
     text = `E · ${site.verb} · ${site.name}`;
   }

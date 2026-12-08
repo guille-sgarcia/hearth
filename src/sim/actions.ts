@@ -11,7 +11,8 @@ import { routeTo } from "./street-map";
 import type { Agent, Followup, SimObject, World } from "./types";
 import { isBusy, shiftAffinity, willAcceptTalk } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
-import { accrueShift, beginShift } from "./shift";
+import { LANE_JOBS } from "./lane-jobs";
+import { accrueShift, beginShift, careerWindowOpen } from "./shift";
 import { changeInto, redress } from "./dress";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
@@ -425,6 +426,16 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
     go(world, agent, partner.x, partner.z, { type: "talk", partnerId: partner.id }, null, partner.story ?? 0);
     return;
   }
+  if (intent.type === "job") {
+    const site = workSiteById(intent.workplaceId);
+    if (!site) return;
+    if (Math.hypot(site.useX - agent.x, site.useZ - agent.z) <= 0.75) {
+      beginShift(agent, site.id, world);
+      return;
+    }
+    go(world, agent, site.useX, site.useZ, { type: "shift", workplaceId: site.id });
+    return;
+  }
   const object = world.objects.find((item) => item.id === intent.objectId);
   if (!object || reservedBy(world, object.id, agent.id)) return;
   const verb = intent.type === "eat" ? "eat" : intent.type === "sleep" ? "sleep" : intent.type === "work" ? "work" : "sit";
@@ -479,6 +490,10 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
       partner.yaw = Math.atan2(agent.x - partner.x, agent.z - partner.z);
     }
     agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+    return;
+  }
+  if (next.type === "shift") {
+    beginShift(agent, next.workplaceId, world);
     return;
   }
   if (next.clip === "answer") {
@@ -732,6 +747,10 @@ function giveUp(world: World, agent: Agent, next: Followup, blocker: Agent | nul
     const object = world.objects.find((item) => item.id === next.objectId);
     const name = object?.label.toLowerCase() ?? "there";
     notify(world, blocker ? `${blocker.name.split(" ")[0]} is in the way of the ${name}` : `Can't find a way to the ${name}`);
+  }
+  if (agent.role === "player" && next.type === "shift") {
+    const site = workSiteById(next.workplaceId);
+    notify(world, blocker ? `${blocker.name.split(" ")[0]} is in the way of the ${site?.name ?? "workplace"}` : `Can't find a way to the ${site?.name ?? "workplace"}`);
   }
   failRoute(world, agent, next);
 }
@@ -1062,6 +1081,12 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     return;
   }
   if (action.type === "shift") {
+    const site = workSiteById(action.workplaceId);
+    const open = site ? careerWindowOpen(world.clock.minute, site.careerId) : false;
+    if (!open && agent.role !== "player") {
+      cancelAction(world, agent);
+      return;
+    }
     const paid = accrueShift(world, agent, simMinutes);
     if (paid > 0) {
       const site = workSiteById(action.workplaceId);
@@ -1120,8 +1145,9 @@ export function startPlayerUse(world: World): void {
   if (!player) return;
   let bestDist = WORK_REACH;
   let best: { kind: "object"; id: string } | { kind: "agent"; id: string } | { kind: "shift"; id: string } | null = null;
+  const ownJob = LANE_JOBS.find((job) => job.characterId === player.id);
   const site = nearestWorkSite(player.x, player.z, WORK_REACH);
-  if (site) {
+  if (site && ownJob && site.id === ownJob.workplaceId) {
     bestDist = Math.hypot(site.useX - player.x, site.useZ - player.z);
     best = { kind: "shift", id: site.id };
   }

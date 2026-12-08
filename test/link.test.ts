@@ -6,20 +6,23 @@ import { simulate } from "../src/sim/simulate";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
 
 describe("neighborhood modules", () => {
-  it("shows the household purse and pays the desk from the economy", () => {
+  it("shows the household purse and does not pay the desk at home", () => {
     const world = createWorld(3);
     const mira = world.agents.find((agent) => agent.id === "mira")!;
     expect(purseMarks(world)).toBe(40);
     expect(mira.money).toBe(40);
+    expect(world.moneyMode).toBe("simple");
+    for (const agent of world.agents) {
+      if (agent.id === "mira") continue;
+      agent.action = { type: "talk", partnerId: "mira", remaining: 100000 };
+    }
     mira.x = 13.15;
     mira.z = 7.15;
     mira.action = { type: "use", objectId: "ash-desk", verb: "work", remaining: 5000 };
     world.clock.timeScale = 90;
     simulate(world, 1.2);
-    expect(mira.money).toBeGreaterThan(40);
-    expect(world.economy.ledger.some((entry) => entry.kind === "wage" && entry.characterId === "mira")).toBe(true);
-    const paid = world.economy.ledger.find((entry) => entry.kind === "wage" && entry.characterId === "mira");
-    expect(paid && paid.kind === "wage" ? paid.marks : 0).toBe(6);
+    expect(mira.money).toBe(40);
+    expect(world.economy.ledger.some((entry) => entry.kind === "wage")).toBe(false);
   });
 
   it("reads bonds from the relationship graph and changes them when people talk", () => {

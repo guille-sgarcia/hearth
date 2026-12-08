@@ -17,11 +17,11 @@ import { influenceOn } from "../../relationships/src/behavior.ts";
 import { addPerson, addPlace, arrive, createCity } from "../../relationships/src/city.ts";
 import { applyInteraction } from "../../relationships/src/interactions.ts";
 import type { CityRelationships, InteractionKind } from "../../relationships/src/types.ts";
+import { LANE_JOBS, WORKPLACE_PLACES } from "./lane-jobs";
 import { chunkContaining } from "./layout";
 import type { Agent, World } from "./types";
 
 const HOUSEHOLD_ID = "ash";
-const WORKPLACE_ID = "writing-desk";
 const STREET_PLACE = "cinder-street";
 
 const LOT_ANCHOR = { x: 34, z: 9, yaw: 0 };
@@ -39,9 +39,14 @@ export function attachModules(world: World): void {
   mirrorPurse(world);
 }
 
-/** Hand elapsed neighborhood time to the economy and copy the purse onto the player. */
+/** Hand elapsed neighborhood time to the economy and copy the purse onto the household. */
 export function syncPurse(world: World, elapsedSimSeconds: number): void {
   if (!Number.isFinite(elapsedSimSeconds) || elapsedSimSeconds < 0) return;
+  // Simple money is one purse. Wages come from the shift. Rent and presence pay stay off.
+  if (world.moneyMode !== "tracked") {
+    mirrorPurse(world);
+    return;
+  }
   world.economyRemainder += elapsedSimSeconds;
   const whole = Math.floor(world.economyRemainder);
   if (whole > 0) {
@@ -54,6 +59,36 @@ export function syncPurse(world: World, elapsedSimSeconds: number): void {
     world.economy = advance(world.economy, presences, whole);
   }
   mirrorPurse(world);
+}
+
+/**
+ * Pay a wage into the purse the agent's household shares, and write it on the ledger.
+ * `simSeconds` is the block of work the marks came from.
+ */
+export function creditWage(
+  world: World,
+  agent: Agent,
+  marks: number,
+  placeId: string,
+  stepId: string,
+  simSeconds: number,
+): void {
+  depositWage(world, agent, marks);
+  if (!world.economy || marks <= 0) return;
+  const at = Math.max(0, Math.floor(((world.clock.day - 1) * 1440 + world.clock.minute) * 60));
+  world.economy = {
+    ...world.economy,
+    ledger: world.economy.ledger.concat({
+      kind: "wage",
+      at,
+      householdId: agent.householdId,
+      characterId: agent.id,
+      placeId,
+      stepId,
+      marks,
+      simSeconds,
+    }),
+  };
 }
 
 /** Pay a wage earned on the street into the purse the agent's household shares. */
@@ -226,24 +261,14 @@ function createNeighborhoodEconomy(world: World): EconomyState {
     marks: ELLISON_STARTING_MARKS,
     weeklyRentMarks: CINDER_LANE_RENT,
     budgetShares: DEFAULT_BUDGET_SHARES,
-    employments: [
-      {
-        characterId: "mira",
-        careerId: "harbor-clerk",
-        workplacePlaceId: WORKPLACE_ID,
-        stepIndex: 0,
-        blocksOnStep: 0,
-        bankedSimSeconds: 0,
-      },
-      {
-        characterId: "adele",
-        careerId: "print-shop",
-        workplacePlaceId: WORKPLACE_ID,
-        stepIndex: 0,
-        blocksOnStep: 0,
-        bankedSimSeconds: 0,
-      },
-    ],
+    employments: LANE_JOBS.map((job) => ({
+      characterId: job.characterId,
+      careerId: job.careerId,
+      workplacePlaceId: job.workplaceId,
+      stepIndex: 0,
+      blocksOnStep: 0,
+      bankedSimSeconds: 0,
+    })),
   });
   return createEconomy({
     clockSimSeconds: Math.floor(minute),
@@ -252,7 +277,7 @@ function createNeighborhoodEconomy(world: World): EconomyState {
       name: "Cinder Lane",
       places: [
         { id: "ash-house", name: "Ash House", kind: "residence", x: 10, z: 8, radius: 8 },
-        { id: WORKPLACE_ID, name: "Writing desk", kind: "workplace", x: 13.15, z: 7.15, radius: 0.75 },
+        ...WORKPLACE_PLACES,
       ],
     },
     careers: CAREERS,

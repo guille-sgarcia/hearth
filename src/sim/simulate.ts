@@ -1,6 +1,7 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
+import { settleRunningShifts } from "./jobs";
 import { syncPurse } from "./link";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
@@ -69,6 +70,7 @@ function substep(world: World, realSeconds: number): void {
     if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
     decayNeeds(agent, simMinutes);
   }
+  settleRunningShifts(world, simMinutes);
   syncPurse(world, simMinutes * 60);
   applyStream(world);
 }

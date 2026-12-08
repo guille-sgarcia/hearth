@@ -47,7 +47,8 @@ export type QueuedUse = {
 export type Followup =
   | { type: "idle" }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
-  | { type: "talk"; partnerId: string };
+  | { type: "talk"; partnerId: string }
+  | { type: "shift"; workplaceId: string };
 
 export type Action =
   | {
@@ -183,6 +184,15 @@ export type World = {
   households: Household[];
   activeChunks: string[];
   control: Control;
+  /**
+   * simple: one purse. A shift pays its wage, and it can run without anyone standing there.
+   * tracked: envelopes and rent. Pay only while someone is inside their workplace.
+   */
+  moneyMode: "simple" | "tracked";
+  /** People whose job pays on its own. Everyone else plays the shift by going there. */
+  shiftRun: string[];
+  /** Unpaid economy-seconds toward the next hour, for a shift that is running on its own. */
+  shiftBank: Record<string, number>;
   /** Household purse, jobs, and the city clock from `src/economy`. */
   economy: EconomyState;
   /** Sim seconds not yet handed to the economy clock. */

@@ -1,8 +1,11 @@
+import { LANE_JOBS } from "./lane-jobs";
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
 import { motiveLevels, useGain } from "./needs";
+import { careerWindowOpen } from "./shift";
 import { isDayWork, isNight } from "./time";
 import type { Agent, Fixture, ObjectKind, SimObject, World } from "./types";
 import { affinityBetween, isBusy } from "./relationships";
+import { workSiteById } from "./workplaces";
 
 /**
  * What a resident sets out to do. An object intent names the piece and, where the piece has
@@ -13,6 +16,7 @@ export type Intent =
   | { type: "eat"; objectId: string; offerId?: string }
   | { type: "sleep"; objectId: string; offerId?: string }
   | { type: "work"; objectId: string; offerId?: string }
+  | { type: "job"; workplaceId: string }
   | { type: "social"; objectId: string; offerId?: string }
   | { type: "fun"; objectId: string; offerId?: string }
   | { type: "wash"; objectId: string; offerId?: string }
@@ -140,6 +144,24 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     if (object.chunkId === agent.homeChunkId) score += 10;
     // A night's sleep at night; a nap through the day.
     consider(score, { type: "sleep", objectId: object.id, offerId: night || agent.needs.energy < 25 ? "sleep" : "nap" });
+  }
+
+  const laneJob = LANE_JOBS.find((item) => item.characterId === agent.id);
+  const laneSite = laneJob ? workSiteById(laneJob.workplaceId) : undefined;
+  const attend =
+    laneJob &&
+    laneSite &&
+    !world.shiftRun.includes(agent.id) &&
+    // Still hungry or worn out: eat or rest before the walk to work.
+    agent.needs.hunger >= 60 &&
+    agent.needs.energy >= 40 &&
+    motives.fun >= 30 &&
+    motives.hygiene >= 30 &&
+    careerWindowOpen(world.clock.minute, laneJob.careerId);
+  if (attend && laneSite) {
+    const travel = dist(agent, laneSite.useX, laneSite.useZ);
+    const score = 168 + agent.traits.diligence * 24 - travel * 0.22;
+    consider(score, { type: "job", workplaceId: laneSite.id });
   }
 
   for (const object of usable(world, agent, ["desk"])) {
