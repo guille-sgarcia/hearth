@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attendWork } from "../src/sim/actions";
+import { attendWork, queueWalk } from "../src/sim/actions";
 import {
   chooseDuty,
   dutyKind,
@@ -54,10 +54,9 @@ describe("playable workplaces", () => {
     world.control.interact = true;
     simulate(world, 0.05);
     expect(player.action !== null && player.action.type === "shift").toBe(true);
-    world.control.wishX = 1;
-    world.control.wishZ = 0;
+    expect(queueWalk(world, player, player.x + 6, player.z, player.story ?? 0).ok).toBe(true);
     simulate(world, 0.25);
-    expect(player.action === null).toBe(true);
+    expect(player.action?.type).not.toBe("shift");
     const before = player.money;
     world.clock.timeScale = 30;
     simulate(world, 0.25);

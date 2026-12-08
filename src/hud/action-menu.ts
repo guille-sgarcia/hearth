@@ -6,9 +6,13 @@ import type { Action, Agent, World } from "../sim/types";
 /** The id a stair's card goes by, as the picker gives it. */
 const STAIR_PREFIX = "stair:";
 
+export type FloorSpot = { x: number; y: number; z: number; story: number };
+
 export type ActionMenu = {
   root: HTMLElement;
   open: (objectId: string) => void;
+  /** A one-line card on the floor: Go here. */
+  openGround: (spot: FloorSpot) => void;
   close: () => void;
   /** The object whose menu is open, if any. */
   target: () => string | null;
@@ -21,6 +25,7 @@ export type ActionMenu = {
  */
 export function createActionMenu(handlers: {
   onChoose: (objectId: string, actionId: string) => void;
+  onGoHere: (x: number, z: number, story: number) => void;
   onStop: () => void;
   onDrop: (index: number) => void;
 }): ActionMenu {
@@ -31,6 +36,7 @@ export function createActionMenu(handlers: {
   queue.className = "action-queue";
   queue.hidden = true;
   let objectId: string | null = null;
+  let ground: FloorSpot | null = null;
   let menuKey = "";
   let queueKey = "";
 
@@ -39,7 +45,8 @@ export function createActionMenu(handlers: {
     if (!(button instanceof HTMLButtonElement) || !objectId || button.disabled) return;
     const actionId = button.dataset.action;
     if (!actionId) return;
-    handlers.onChoose(objectId, actionId);
+    if (ground && actionId === "go") handlers.onGoHere(ground.x, ground.z, ground.story);
+    else handlers.onChoose(objectId, actionId);
     close();
   });
   queue.addEventListener("click", (event) => {
@@ -54,12 +61,18 @@ export function createActionMenu(handlers: {
 
   function close(): void {
     objectId = null;
+    ground = null;
+    root.classList.remove("is-here");
     root.hidden = true;
     menuKey = "";
   }
 
   function sync(world: World, project: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
     paintQueue(world);
+    if (ground && objectId === "ground") {
+      paintGround(project);
+      return;
+    }
     if (!objectId) return;
     const player = world.agents.find((agent) => agent.role === "player");
     if (objectId.startsWith(STAIR_PREFIX)) {
@@ -128,6 +141,32 @@ export function createActionMenu(handlers: {
       if (button.disabled) button.title = hungry && !taken ? "Nothing left in it for now" : note;
       root.append(button);
     }
+  }
+
+  /** A small card on the floor itself, with the one offer: walk there. */
+  function paintGround(project: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
+    if (!ground) return;
+    const spot = project(ground.x, ground.y + 0.2, ground.z);
+    if (!spot) {
+      root.hidden = true;
+      return;
+    }
+    root.hidden = false;
+    root.classList.add("is-here");
+    const margin = 8;
+    const width = 132;
+    let left = spot.x + 14;
+    if (left + width > window.innerWidth - margin) left = spot.x - width - 14;
+    root.style.left = `${Math.max(margin, left)}px`;
+    root.style.top = `${Math.min(window.innerHeight - 80, Math.max(margin, spot.y - 18))}px`;
+    if (menuKey === "ground") return;
+    menuKey = "ground";
+    root.replaceChildren();
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.action = "go";
+    button.textContent = "Go here";
+    root.append(button);
   }
 
   /** The stairs' card: the one way they go from the floor the person is on. */
@@ -224,7 +263,23 @@ export function createActionMenu(handlers: {
     return button;
   }
 
-  return { root: wrap(root, queue), open: (id) => { objectId = id; menuKey = ""; }, close, target: () => objectId, sync };
+  return {
+    root: wrap(root, queue),
+    open: (id) => {
+      objectId = id;
+      ground = null;
+      root.classList.remove("is-here");
+      menuKey = "";
+    },
+    openGround: (spot) => {
+      objectId = "ground";
+      ground = spot;
+      menuKey = "";
+    },
+    close,
+    target: () => objectId,
+    sync,
+  };
 }
 
 /** Screen bounds of the piece, so the menu sits beside the mesh instead of on it. */
@@ -289,6 +344,7 @@ function describeRunning(
     if (last?.story !== undefined && last.story !== story) {
       return { label: last.story > story ? "Go upstairs" : "Go downstairs", place: "", stage: "walk" };
     }
+    if (action.next.label) return { label: action.next.label, place: "", stage: "walk" };
     return null;
   }
   if (action.type === "go" && action.next.type === "use") {

@@ -1,4 +1,4 @@
-import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { progressAction, beginIntent, startPlayerUse } from "./actions";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
@@ -53,7 +53,7 @@ function substep(world: World, realSeconds: number): void {
   const pace = world.clock.timeScale;
   if (pace <= 0) return;
   const simMinutes = realSeconds * pace;
-  // Residents walk with the pace. The controlled person keeps a real-time step so steering stays usable.
+  // Residents walk with the pace. The controlled person keeps a real-time step.
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
   const day = world.clock.day;
@@ -64,19 +64,9 @@ function substep(world: World, realSeconds: number): void {
   maintainGoals(world);
   restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
-  if (player) {
-    const moving = Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.12;
-    // Steering off a piece in use gets up first (its get-up clip), then walks.
-    const using = player.action?.type === "use" && player.action.clip !== "answer";
-    if (moving && using) stopAction(world, player);
-    else if (moving) {
-      cancelAction(world, player);
-      moveAgent(world, player, world.control.wishX, world.control.wishZ, realSeconds);
-    }
-    if (world.control.interact) {
-      world.control.interact = false;
-      if (!moving) startPlayerUse(world);
-    }
+  if (player && world.control.interact) {
+    world.control.interact = false;
+    startPlayerUse(world);
   }
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);

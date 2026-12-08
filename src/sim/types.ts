@@ -95,10 +95,12 @@ export type QueuedUse = {
   /** Sim-minutes to hold the pose before the authored get-up. */
   hold: number;
   untilRested?: boolean;
+  /** A walk to a point on the floor, with nothing to use at the end. */
+  to?: { x: number; z: number; story: number };
 };
 
 export type Followup =
-  | { type: "idle" }
+  | { type: "idle"; label?: string }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string }
   | { type: "shift"; workplaceId: string };

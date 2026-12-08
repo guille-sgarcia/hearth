@@ -17,6 +17,7 @@ export type SimThread = {
   stop(agentId: string): void;
   drop(agentId: string, index: number): void;
   stairs(agentId: string, stairId: string): void;
+  walk(agentId: string, x: number, z: number, story: number): void;
   dress(agentId: string, occasion: Occasion): void;
   duty(order: DutyOrder): void;
   pause(): void;
@@ -83,6 +84,10 @@ export function startSimThread(raw: string, startPaused: boolean): SimThread {
     stairs(agentId, stairId) {
       if (paused) return;
       worker.postMessage({ type: "stairs", agentId, stairId });
+    },
+    walk(agentId, x, z, story) {
+      if (paused) return;
+      worker.postMessage({ type: "walk", agentId, x, z, story });
     },
     dress(agentId, occasion) {
       if (paused) return;

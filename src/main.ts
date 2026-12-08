@@ -11,11 +11,12 @@ import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
-import { performDuty, queueUse, stopAction, dropQueued, takeStairs } from "./sim/actions";
+import { ashSlabTop } from "./building/ash-loft.ts";
+import { FINISHED_FLOOR } from "./building/stories.ts";
+import { dropQueued, performDuty, queueUse, queueWalk, stopAction, takeStairs } from "./sim/actions";
 import { settleLay } from "./sim/duties";
 import { offersFor } from "./sim/object-actions";
-import { wishFromCamera } from "./view/camera";
-import { menuPiece, outlineTargets, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
+import { menuPiece, outlineTargets, pickFloor, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
@@ -91,7 +92,6 @@ function stageBathroomFrame(target: typeof world): void {
     agent.z = 5.2;
   }
 }
-const keys = new Set<string>();
 /** "create" while the person creator is open: the sim is held and game keys do nothing. */
 let mode: "live" | "create" = "live";
 
@@ -104,6 +104,11 @@ function setPace(scale: number): void {
 window.addEventListener("keydown", (event) => {
   if (event.repeat || mode === "create") return;
   const key = event.key.toLowerCase();
+  // The body is never driven from the keyboard. These keys used to walk; they do nothing now.
+  if (key === "w" || key === "a" || key === "s" || key === "d" || event.key.startsWith("Arrow")) {
+    event.preventDefault();
+    return;
+  }
   if (key === " " || key === "1" || key === "2" || key === "3") {
     event.preventDefault();
     if (key === " ") setPace(world.clock.timeScale <= 0 ? paceMemory : 0);
@@ -114,11 +119,11 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  keys.add(key);
-  if (key === "e") play.sim?.interact();
-});
-window.addEventListener("keyup", (event) => {
-  keys.delete(event.key.toLowerCase());
+  if (key === "e") {
+    event.preventDefault();
+    if (!play.sim || play.sim.paused) world.control.interact = true;
+    else play.sim.interact();
+  }
 });
 
 async function bootGame(): Promise<void> {
@@ -231,6 +236,16 @@ async function bootGame(): Promise<void> {
       if (!player) return;
       if (!play.sim || play.sim.paused) dropQueued(player, index);
       else play.sim.drop(player.id, index);
+    },
+    onGoHere: (x, z, story) => {
+      const player = world.agents.find((agent) => agent.role === "player");
+      if (!player) return;
+      if (!play.sim || play.sim.paused) {
+        const result = queueWalk(world, player, x, z, story);
+        if (!result.ok) hud.toast(result.reason);
+        return;
+      }
+      play.sim.walk(player.id, x, z, story);
     },
   });
   hud.root.append(build.root, menu.root);
@@ -529,6 +544,7 @@ async function bootGame(): Promise<void> {
   }
 
   let dragging = false;
+  let dragButton = -1;
   let lastX = 0;
   let lastY = 0;
   let pressX = 0;
@@ -536,7 +552,7 @@ async function bootGame(): Promise<void> {
   let pressed = false;
   let hoveredId: string | null = null;
   let hoverAt: { x: number; y: number } | null = null;
-  const aim = (clientX: number, clientY: number) => {
+  const rayFrom = (clientX: number, clientY: number) => {
     const rect = view.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -544,11 +560,26 @@ async function bootGame(): Promise<void> {
     );
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, view.camera.camera);
+    return raycaster;
+  };
+  const aim = (raycaster: THREE.Raycaster) => {
     const hit = pickUseMesh(raycaster, view.useMeshes, world.objects);
     const piece = hit ? menuPiece(world, hit) : null;
     if (piece && offersFor(piece).length > 0) return piece.id;
     // The stairs are no piece of furniture, but a click on them offers the way up or down.
     return pickStair(raycaster.ray);
+  };
+  const panBy = (dx: number, dy: number) => {
+    const yaw = view.camera.yaw;
+    const forwardX = -Math.sin(yaw);
+    const forwardZ = -Math.cos(yaw);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const scale = Math.max(2.2, view.camera.distance) * 0.0022;
+    view.orbit.x += (-dx * rightX + dy * forwardX) * scale;
+    view.orbit.z += (-dx * rightZ + dy * forwardZ) * scale;
+    view.follow = false;
+    hud.setFollow(false);
   };
   view.renderer.domElement.addEventListener("pointerdown", (event) => {
     if (mode === "create") return;
@@ -561,7 +592,9 @@ async function bootGame(): Promise<void> {
       pressX = event.clientX;
       pressY = event.clientY;
     }
+    if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
     dragging = true;
+    dragButton = event.button;
     lastX = event.clientX;
     lastY = event.clientY;
   });
@@ -569,15 +602,23 @@ async function bootGame(): Promise<void> {
     const click = pressed && Math.hypot(event.clientX - pressX, event.clientY - pressY) < 6;
     pressed = false;
     dragging = false;
+    dragButton = -1;
     if (build.active()) {
       build.pointerUp(event);
       menu.close();
       return;
     }
     if (!click || event.button !== 0) return;
-    hoveredId = aim(event.clientX, event.clientY);
+    const raycaster = rayFrom(event.clientX, event.clientY);
+    hoveredId = aim(raycaster);
     if (hoveredId) menu.open(hoveredId);
-    else menu.close();
+    else {
+      const player = world.agents.find((agent) => agent.role === "player");
+      const watched = view.floorWatch ?? player?.story ?? 0;
+      const floor = pickFloor(raycaster.ray, watched);
+      if (floor) menu.openGround(floor);
+      else menu.close();
+    }
   });
   window.addEventListener("pointermove", (event) => {
     if (mode === "create") return;
@@ -589,12 +630,19 @@ async function bootGame(): Promise<void> {
       hoverAt = { x: event.clientX, y: event.clientY };
     }
     if (!dragging) return;
-    view.camera.yaw -= (event.clientX - lastX) * 0.005;
-    const pitchMax = build.active() ? 1.35 : 1.05;
-    const pitchMin = build.active() ? 0.15 : 0.34;
-    view.camera.pitch = Math.min(pitchMax, Math.max(pitchMin, view.camera.pitch + (event.clientY - lastY) * 0.0035));
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
     lastX = event.clientX;
     lastY = event.clientY;
+    // Right or middle drag slides the view. Left drag only turns it. Neither drives the body.
+    if (!build.active() && (dragButton === 1 || dragButton === 2)) {
+      panBy(dx, dy);
+      return;
+    }
+    view.camera.yaw -= dx * 0.005;
+    const pitchMax = build.active() ? 1.35 : 1.05;
+    const pitchMin = build.active() ? 0.15 : 0.34;
+    view.camera.pitch = Math.min(pitchMax, Math.max(pitchMin, view.camera.pitch + dy * 0.0035));
   });
   view.renderer.domElement.addEventListener(
     "wheel",
@@ -620,7 +668,6 @@ async function bootGame(): Promise<void> {
     setPace,
     hideGame(hidden) {
       mode = hidden ? "create" : "live";
-      keys.clear();
       dragging = false;
       world.control.wishX = 0;
       world.control.wishZ = 0;
@@ -671,6 +718,19 @@ async function bootGame(): Promise<void> {
   const query = new URLSearchParams(window.location.search);
   if (query.has("create") || query.has("look")) creator.enter();
 
+  hud.onFollow = (on) => {
+    view.follow = on;
+    if (on) view.floorWatch = null;
+  };
+  hud.onFloor = (story) => {
+    view.follow = false;
+    view.floorWatch = story;
+    const y = (story > 0 ? ashSlabTop() : FINISHED_FLOOR) + 1.2;
+    view.orbit.set(10, y, 8);
+  };
+  hud.onWalls = (mode) => {
+    view.playWalls = mode;
+  };
   hud.onSave = () => {
     void writeSave(serializeWorld(world)).then(
       () => hud.toast("Saved"),
@@ -738,13 +798,11 @@ async function bootGame(): Promise<void> {
       requestAnimationFrame(frame);
       return;
     }
-    const wish = wishFromCamera(view.camera.yaw, keys);
-    play.sim?.input(wish.x, wish.z);
     holdStage(world);
     frameStage(view, world);
     holdStage(world);
     updateView(view, world, dt);
-    if (hoverAt && !build.active() && !dragging) hoveredId = aim(hoverAt.x, hoverAt.y);
+    if (hoverAt && !build.active() && !dragging) hoveredId = aim(rayFrom(hoverAt.x, hoverAt.y));
     hoverAt = null;
     hud.update(world);
     if (build.active()) {

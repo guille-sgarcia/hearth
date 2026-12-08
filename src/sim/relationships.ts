@@ -36,9 +36,8 @@ export function bondLabel(affinity: number): string {
 
 export function willAcceptTalk(world: World, guest: Agent, host: Agent): boolean {
   // Someone busy is not drawn into a chat: at something, on the way to something, with a list
-  // waiting, or at work. The player, steered by hand, neither.
+  // waiting, at work, or walking where the player sent them.
   if (isBusy(host)) return false;
-  if (host.role === "player" && (Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.2)) return false;
   const affinity = affinityBetween(world, guest.id, host.id);
   if (host.needs.energy < 18 || host.needs.hunger < 16) return false;
   if (affinity >= 48) return true;
@@ -67,6 +66,8 @@ export function isBusy(agent: Agent): boolean {
   for (const action of runningActivities(agent)) {
     if (action.type === "use" || action.type === "shift") return true;
     if (action.type === "go" && action.next.type === "use") return true;
+    // A walk the player asked for is theirs until it ends. A resident's wander is not.
+    if (action.type === "go" && agent.role === "player" && action.next.type === "idle") return true;
   }
   return false;
 }
