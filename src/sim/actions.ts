@@ -9,15 +9,32 @@ import { recordMemory } from "./memory";
 import { applyUseNeeds, useGain } from "./needs";
 import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, claimWatchSeat, clipFor, fixtureOf, offersFor, reservedBy, spotMates, toQueued, usedBy, type ObjectOffer } from "./object-actions";
 import { rangeRng } from "./rng";
-import { routeTo } from "./street-map";
-import type { Agent, Followup, SimObject, World } from "./types";
+import { LANE_Z, routeTo } from "./street-map";
+import type { Agent, CommuteAim, Followup, SimObject, World } from "./types";
 import { isBusy, shiftAffinity, willAcceptTalk } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
+import {
+  alightAt,
+  atHome,
+  atWorkplace,
+  chooseCommute,
+  commuteMeters,
+  laneIsWet,
+  laneJob,
+  minuteOfDay,
+  rideStops,
+  runningLate,
+  shiftPhase,
+  streetStop,
+  type CommuteMode,
+} from "./commute";
 import { accrueShift, beginShift } from "./shift";
 import { changeInto, redress } from "./dress";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
 const WALK_SPEED = 1.65;
+/** A cab along the carriageway, quicker than a walk and slow enough to watch. */
+const RIDE_SPEED = 5.4;
 
 function placeOf(agent: Agent, place?: string): string {
   if (place && place.length > 0) return place;
@@ -522,7 +539,153 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
   go(world, agent, approach.x, approach.z, next, object.id, object.story ?? 0);
 }
 
+function sameAim(a: CommuteAim, b: CommuteAim): boolean {
+  if (a.place !== b.place) return false;
+  return a.place === "home" || (b.place === "work" && a.workplaceId === b.workplaceId);
+}
+
+function goingTo(action: Agent["action"], aim: CommuteAim): boolean {
+  if (!action) return false;
+  if (action.type === "ride") return sameAim(action.aim, aim);
+  if (action.type === "shift" && aim.place === "work") return action.workplaceId === aim.workplaceId;
+  if (action.type === "go" && (action.next.type === "board" || action.next.type === "arrive")) return sameAim(action.next.aim, aim);
+  return false;
+}
+
+/**
+ * A conversation or a meal can finish. A sit gives way to the shift.
+ * An amble, or standing with nothing to do, gives way once they are due to choose again.
+ */
+function canLeaveForWork(world: World, agent: Agent): boolean {
+  if (world.agents.some((other) => other.action?.type === "talk" && other.action.partnerId === agent.id)) return false;
+  const action = agent.action;
+  const due = world.clock.day * 1440 + world.clock.minute >= agent.thinkAt;
+  if (!action) return due;
+  if (action.type === "talk") return false;
+  // An amble finishes. A new one can start only once they are due to think again.
+  if (action.type === "go" && action.next.type === "idle") return due;
+  if (action.type === "use") {
+    const clip = action.clip ?? action.verb;
+    return clip === "sit" || clip === "recline";
+  }
+  return false;
+}
+
+function startRide(world: World, agent: Agent, aim: CommuteAim): void {
+  const stop = streetStop(agent, aim);
+  const goal = alightAt(agent, aim);
+  if (!stop || !goal) {
+    agent.action = null;
+    return;
+  }
+  const stops = rideStops(agent.x, stop.x);
+  const only = stops.length === 1 ? stops[0] : undefined;
+  const already = only !== undefined && Math.hypot(only.x - agent.x, only.z - agent.z) < 0.7 && Math.abs(agent.z - LANE_Z) < 1.3;
+  if (stops.length === 0 || already) {
+    go(world, agent, goal.x, goal.z, { type: "arrive", aim, by: "ride" });
+    return;
+  }
+  agent.story = 0;
+  agent.yaw = Math.atan2(stops[0].x - agent.x, stops[0].z - agent.z);
+  agent.action = { type: "ride", waypoints: stops, aim };
+}
+
+function depart(world: World, agent: Agent, aim: CommuteAim, mode: CommuteMode): void {
+  const goal = alightAt(agent, aim);
+  if (!goal) return;
+  if (mode === "walk") {
+    go(world, agent, goal.x, goal.z, { type: "arrive", aim, by: "walk" });
+    return;
+  }
+  if (Math.abs(agent.z - LANE_Z) > 1.35) {
+    const board = { x: Math.max(-40, Math.min(118, agent.x)), z: LANE_Z };
+    go(world, agent, board.x, board.z, { type: "board", aim });
+    return;
+  }
+  startRide(world, agent, aim);
+}
+
+function tripChoice(world: World, agent: Agent, aim: CommuteAim, late: boolean): CommuteMode {
+  const goal = alightAt(agent, aim);
+  if (!goal) return "walk";
+  const meters = commuteMeters({ x: agent.x, z: agent.z }, goal);
+  const wet = laneIsWet(world.seed, world.clock.day, minuteOfDay(world.clock.minute));
+  return chooseCommute({ meters, wet, late });
+}
+
+/**
+ * Residents with a Cinder Lane job walk or ride there while the shift is open,
+ * and back home when it closes. The player is left to choose.
+ */
+export function updateCommutes(world: World): void {
+  for (const agent of world.agents) {
+    const job = laneJob(world, agent);
+    if (!job) continue;
+    const minute = minuteOfDay(world.clock.minute);
+    const phase = shiftPhase(minute, job.start, job.end);
+    const toWork: CommuteAim = { place: "work", workplaceId: job.site.id };
+    const toHome: CommuteAim = { place: "home" };
+    const there = atWorkplace(agent, job.site);
+    const home = atHome(agent);
+
+    if (phase === "closed") {
+      const leavingWork = agent.action?.type === "shift" || goingTo(agent.action, toWork) || (there && !home);
+      if (!leavingWork || home) continue;
+      if (agent.action?.type === "shift" || canLeaveForWork(world, agent) || goingTo(agent.action, toWork)) {
+        if (!goingTo(agent.action, toHome)) {
+          cancelAction(world, agent);
+          depart(world, agent, toHome, tripChoice(world, agent, toHome, false));
+        }
+      }
+      continue;
+    }
+
+    if (there) {
+      if (agent.action?.type === "shift" || goingTo(agent.action, toWork)) continue;
+      if (!canLeaveForWork(world, agent)) continue;
+      if (agent.action) cancelAction(world, agent);
+      beginShift(agent, job.site.id, world);
+      continue;
+    }
+
+    if (goingTo(agent.action, toWork)) continue;
+    if (!canLeaveForWork(world, agent)) continue;
+    if (agent.action) cancelAction(world, agent);
+    const late = phase === "open" && runningLate(minute, job.start, false);
+    depart(world, agent, toWork, tripChoice(world, agent, toWork, late));
+  }
+}
+
 function startFollowup(world: World, agent: Agent, next: Followup): void {
+  if (next.type === "board") {
+    startRide(world, agent, next.aim);
+    return;
+  }
+  if (next.type === "arrive") {
+    if (next.aim.place === "work") {
+      const site = workSiteById(next.aim.workplaceId);
+      if (site && atWorkplace(agent, site)) {
+        beginShift(agent, site.id, world);
+        remember(world, agent, next.by === "ride" ? `Took a ride to the ${site.name}` : `Walked to the ${site.name}`, {
+          place: site.id,
+          weight: 18,
+          slant: 0.15,
+        });
+        return;
+      }
+    } else if (atHome(agent)) {
+      agent.action = null;
+      remember(world, agent, next.by === "ride" ? "Rode home along Cinder Lane" : "Walked home", {
+        place: agent.homeChunkId,
+        weight: 16,
+        slant: 0.2,
+      });
+      promoteQueue(world, agent);
+      return;
+    }
+    agent.action = null;
+    return;
+  }
   if (next.type === "idle") {
     // (A use queued while stepping aside starts now: left alone it waited forever.)
     agent.action = null;
@@ -1178,6 +1341,33 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     } else {
       action.stuck = 0;
     }
+    return;
+  }
+  if (action.type === "ride") {
+    const target = action.waypoints[0];
+    if (!target) {
+      const goal = alightAt(agent, action.aim);
+      if (!goal) {
+        agent.action = null;
+        return;
+      }
+      go(world, agent, goal.x, goal.z, { type: "arrive", aim: action.aim, by: "ride" });
+      return;
+    }
+    const dx = target.x - agent.x;
+    const dz = target.z - agent.z;
+    const distance = Math.hypot(dx, dz);
+    const step = RIDE_SPEED * realSeconds;
+    if (distance <= Math.max(0.08, step)) {
+      agent.x = target.x;
+      agent.z = target.z;
+      action.waypoints.shift();
+    } else {
+      agent.x += (dx / distance) * step;
+      agent.z += (dz / distance) * step;
+    }
+    if (distance > 1e-4) agent.yaw = Math.atan2(dx, dz);
+    agent.story = 0;
     return;
   }
   if (action.type === "shift") {

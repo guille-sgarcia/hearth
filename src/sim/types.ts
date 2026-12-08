@@ -89,10 +89,17 @@ export type QueuedUse = {
   untilRested?: boolean;
 };
 
+/** Home, or a Cinder Lane workplace, for a walk or a street ride. */
+export type CommuteAim = { place: "work"; workplaceId: string } | { place: "home" };
+
 export type Followup =
   | { type: "idle" }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
-  | { type: "talk"; partnerId: string };
+  | { type: "talk"; partnerId: string }
+  /** Walk out to the carriageway, then take the ride. */
+  | { type: "board"; aim: CommuteAim }
+  /** The trip is over: start the shift, or stop at the front door. */
+  | { type: "arrive"; aim: CommuteAim; by: "walk" | "ride" };
 
 export type Action =
   | {
@@ -123,6 +130,12 @@ export type Action =
       type: "shift";
       workplaceId: string;
       banked: number;
+    }
+  | {
+      /** A cab on the carriageway. The person rides; they are not walking the grid. */
+      type: "ride";
+      waypoints: { x: number; z: number }[];
+      aim: CommuteAim;
     };
 
 export type Agent = {

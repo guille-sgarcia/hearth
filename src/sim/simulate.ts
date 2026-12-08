@@ -1,4 +1,4 @@
-import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction, updateCommutes } from "./actions";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
@@ -66,6 +66,7 @@ function substep(world: World, realSeconds: number): void {
       if (!moving) startPlayerUse(world);
     }
   }
+  updateCommutes(world);
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
     maybeDecide(world, agent);
