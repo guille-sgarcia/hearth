@@ -8,6 +8,8 @@ Unreal Engine 5 was the first choice for the visual bar. It is not installed in 
 
 The renderer is a client of the world, not the world. A native renderer can attach later without rewriting needs, pathing, or saves.
 
+The desktop app does not replace that renderer. [Tauri 2](../src-tauri) hosts this same WebGL2 page in the system webview: WebView2 on Windows, WKWebView on macOS. See [Desktop](desktop.md).
+
 ## What the view actually draws
 
 `GLTFLoader` loads `public/models/cinder-lane.glb` and `public/models/person.glb`. If a load fails, the page shows the error. It does not invent a replacement mesh.

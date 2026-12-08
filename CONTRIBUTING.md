@@ -27,10 +27,11 @@ Other checks, depending on what you touch:
 | `src/building` | `npm run test:building` |
 | `character-mind/` | `npm install && npm test` in that directory |
 | `relationships/` | `npm install && npm test` in that directory |
-| `build/` (desktop packaging) | `npm ci && npm test` in that directory |
+| `src-tauri/` (desktop window) | `npm test`, `npm run build`, and `cargo check --manifest-path src-tauri/Cargo.toml` |
+| `build/` (earlier Electron packager) | `npm ci && npm test` in that directory |
 | `art/blender/build_assets.py` | `npm run assets`, then commit the regenerated `.blend` and `public/models/*.glb` files |
 
-The `desktop` GitHub Actions workflow runs the `build/` tests and packages the macOS and Windows apps on every pull request.
+The `desktop` GitHub Actions workflow typechecks the game, checks the Tauri shell, and builds the unsigned macOS app and Windows installer on every pull request. It does not need a signing certificate.
 
 ## Pull requests
 

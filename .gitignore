@@ -11,5 +11,8 @@ build/node_modules/
 build/renderer/
 build/out/
 
+# Tauri compiles the desktop shell here.
+src-tauri/target/
+
 # Temporary worktrees made by agent tooling
 .claude/worktrees/

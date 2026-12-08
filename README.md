@@ -27,7 +27,7 @@ The simulation is TypeScript. The view is Three.js (WebGL2). People, buildings, 
 - **Relationships and money.** A city-wide relationship graph and a household economy of wages, rent, and spending.
 - **Saves.** Save and Load keep a versioned snapshot in the browser.
 - **Blender asset pipeline.** Meshes are built by scripts in `art/blender/` and exported as glTF.
-- **Desktop builds.** Electron packages for macOS Apple Silicon and Windows x64 (unsigned). See [build/README.md](build/README.md).
+- **Desktop window.** A Tauri 2 shell for macOS and Windows. The game is still the Vite app. See [docs/desktop.md](docs/desktop.md).
 
 ## Quick start
 
@@ -42,6 +42,8 @@ npm run dev
 ```
 
 Open <http://127.0.0.1:5173>.
+
+To open that same world in a native window (no browser chrome), install [Rust](https://rustup.rs/) and run `npm run dev:desktop`. macOS and Windows package commands are in [docs/desktop.md](docs/desktop.md).
 
 | Input | Action |
 | --- | --- |
@@ -59,7 +61,10 @@ Open <http://127.0.0.1:5173>.
 
 | Command | What it does |
 | --- | --- |
+| `npm run dev:desktop` | Open the Vite app in a native window |
 | `npm run build` | Type-check and build the production bundle into `dist/` |
+| `npm run build:desktop:mac` | Unsigned macOS `.app` and `.dmg` (run on a Mac) |
+| `npm run build:desktop:win` | Unsigned Windows installer (run on Windows) |
 | `npm run preview` | Serve the production build locally |
 | `npm run test:economy` | Run the household economy tests |
 | `npm run test:building` | Run the building module tests |
@@ -76,7 +81,8 @@ Open <http://127.0.0.1:5173>.
 | `relationships/` | City-wide relationship graph (own `npm test`) |
 | `art/`, `blender/`, `scripts/` | Blender sources and asset build scripts |
 | `public/models/` | Exported glTF models loaded by the game |
-| `build/` | Desktop packaging for Apple Silicon and Windows |
+| `src-tauri/` | Native window (Tauri 2) around the Vite app |
+| `build/` | Earlier Electron packager. The desktop app is `src-tauri/` |
 | `test/` | Vitest and Node test suites |
 | `docs/` | Design and status notes |
 
@@ -91,6 +97,7 @@ Open <http://127.0.0.1:5173>.
 - [Risks](docs/risks.md)
 - [Status](docs/status.md)
 - [Human base mesh](docs/human-asset.md)
+- [Desktop](docs/desktop.md)
 
 ## Contributing
 
