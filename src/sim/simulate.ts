@@ -81,9 +81,10 @@ function substep(world: World, realSeconds: number): void {
   const before = nowMinutes(world);
   const day = world.clock.day;
   advanceClock(world.clock, realSeconds);
-  if (world.clock.day !== day) rollDuties(world);
+  const newDay = world.clock.day !== day;
+  if (newDay) rollDuties(world);
   agePeople(world, simMinutes);
-  driftNeighborhood(world, simMinutes);
+  driftNeighborhood(world, simMinutes, newDay);
   maintainGoals(world);
   restock(world, before);
   markSpeaking(world);
