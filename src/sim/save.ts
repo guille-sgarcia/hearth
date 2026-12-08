@@ -158,6 +158,7 @@ export function deserializeWorld(raw: string): World {
     cleanGoals(agent, world);
     cleanMind(agent);
     cleanSkills(agent);
+    cleanVisit(agent);
     const look = validateLook(agent.look, CATALOGUE).value;
     agent.wearing = validateWearing(agent.wearing, look);
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
@@ -320,6 +321,15 @@ function cleanSkills(agent: Agent): void {
   }
   if (next.length === 0) delete agent.skills;
   else agent.skills = next;
+}
+
+function cleanVisit(agent: Agent): void {
+  const visit = agent.visit;
+  if (!visit || typeof visit.homeChunkId !== "string" || !visit.homeChunkId.endsWith("-house")) {
+    delete agent.visit;
+    return;
+  }
+  agent.visit = { homeChunkId: visit.homeChunkId };
 }
 
 function cleanMind(agent: Agent): void {

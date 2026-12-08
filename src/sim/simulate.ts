@@ -1,4 +1,4 @@
-import { applyGroupShift, finishSocial, progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
+import { applyGroupShift, cancelAction, finishSocial, progressAction, beginIntent, queueWalk, startPlayerUse, syncHands, updateCommutes } from "./actions";
 import { advanceAway, inCameraRange } from "./away";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
@@ -16,6 +16,7 @@ import { applyStream } from "./stream";
 import { practiceSkill } from "./study";
 import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock, isNight } from "./time";
 import type { Agent, World } from "./types";
+import { visitSteps } from "./visit";
 import { servingsHeld } from "./object-actions";
 
 function nowMinutes(world: World): number {
@@ -108,6 +109,12 @@ function substep(world: World, realSeconds: number): void {
   }
   for (const groupId of tickConversations(world, simMinutes)) finishSocial(world, groupId);
   applyGroupShift(world);
+  for (const step of visitSteps(world)) {
+    const agent = world.agents.find((item) => item.id === step.agentId);
+    if (!agent) continue;
+    cancelAction(world, agent);
+    queueWalk(world, agent, step.x, step.z, 0);
+  }
   operateShop(world, simMinutes);
   practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);

@@ -10,6 +10,7 @@ import { seekBias } from "./social/day";
 import { studyOffer } from "./study";
 import { isDayWork, isNight } from "./time";
 import type { Agent, EmotionName, Fixture, ObjectKind, SimObject, World } from "./types";
+import { welcomedAt } from "./visit";
 import { weatherAt } from "./weather";
 import { insideWorkplace } from "./workplaces";
 
@@ -76,9 +77,9 @@ function free(world: World, agent: Agent, object: SimObject): boolean {
   return true;
 }
 
-/** The person's own lot and the shared places, not a neighbour's house. */
+/** The person's own lot, a home they were asked into, and the shared places. */
 function mayUse(agent: Agent, object: SimObject): boolean {
-  return object.chunkId === agent.homeChunkId || !object.chunkId.endsWith("-house");
+  return welcomedAt(agent, object.chunkId) || !object.chunkId.endsWith("-house");
 }
 
 function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
@@ -222,7 +223,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
 
   // A meal sat at the table at home, when properly hungry.
   for (const object of world.objects) {
-    if (object.chunkId !== agent.homeChunkId || fixtureOf(object) !== "table" || !free(world, agent, object)) continue;
+    if (!welcomedAt(agent, object.chunkId) || fixtureOf(object) !== "table" || !free(world, agent, object)) continue;
     const hunger = urge(agent.needs.hunger);
     let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45 - staleness(world, agent, object.id);
     if (agent.needs.hunger < 35) score += 25;

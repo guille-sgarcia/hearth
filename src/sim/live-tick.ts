@@ -31,6 +31,7 @@ export type AgentTick = {
   dressLock?: number;
   memory: Agent["memory"];
   skills?: Skill[];
+  visit?: { homeChunkId: string };
 };
 
 /** One step of the simulation, sent from the worker to the window. */
@@ -95,6 +96,7 @@ export function captureTick(world: World, generation: number, notices: string[],
       dressLock: agent.dressLock,
       memory: agent.memory,
       ...(agent.skills ? { skills: agent.skills.map((skill) => ({ ...skill })) } : {}),
+      ...(agent.visit ? { visit: { homeChunkId: agent.visit.homeChunkId } } : {}),
     })),
     objects: world.objects,
     relationships: world.relationships,
@@ -159,6 +161,8 @@ export function applyTick(world: World, tick: SimTick): void {
     agent.memory = next.memory;
     if (next.skills) agent.skills = next.skills.map((skill) => ({ ...skill }));
     else delete agent.skills;
+    if (next.visit) agent.visit = { homeChunkId: next.visit.homeChunkId };
+    else delete agent.visit;
     agent.dressLock = next.dressLock;
     agent.lastWorn = next.lastWorn;
     if (agent.wearing.occasion !== next.wearing.occasion || agent.wearing.outfit !== next.wearing.outfit) {

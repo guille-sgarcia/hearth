@@ -184,6 +184,11 @@ export type Agent = {
   role: "player" | "resident";
   householdId: string;
   homeChunkId: string;
+  /**
+   * A neighbor asked into this house. They may use it until they leave.
+   * Absent when they are not visiting.
+   */
+  visit?: { homeChunkId: string };
   x: number;
   z: number;
   yaw: number;
