@@ -1,5 +1,5 @@
 import { setWearing } from "./look/apply";
-import type { Action, Agent, Clock, Household, QueuedUse, Relationship, SimObject, Skill, World } from "./types";
+import type { Action, Agent, Clock, Household, LifeStage, NeighborhoodRecord, QueuedUse, Relationship, SimObject, Skill, World } from "./types";
 import type { Wearing } from "./look/types";
 import type { EconomyState } from "../economy/types";
 import type { CityRelationships } from "../../relationships/src/types";
@@ -19,6 +19,8 @@ export type AgentTick = {
   socialCooldown: number;
   thinkAt: number;
   money: number;
+  ageYears: number;
+  lifeStage: LifeStage;
   wearing: Wearing;
   lastWorn?: Agent["lastWorn"];
   dressLock?: number;
@@ -31,6 +33,8 @@ export type SimTick = {
   generation: number;
   paceStamp: number;
   clock: Clock;
+  ageYearsPerDay: number;
+  neighborhood: NeighborhoodRecord;
   rng: number;
   economyRemainder: number;
   activeChunks: string[];
@@ -51,6 +55,14 @@ export function captureTick(world: World, generation: number, notices: string[],
     generation,
     paceStamp,
     clock: { ...world.clock },
+    ageYearsPerDay: world.ageYearsPerDay,
+    neighborhood: {
+      bustle: world.neighborhood.bustle,
+      pull: world.neighborhood.pull,
+      residentIds: [...world.neighborhood.residentIds],
+      openShopIds: [...world.neighborhood.openShopIds],
+      drift: [...world.neighborhood.drift],
+    },
     rng: world.rng,
     economyRemainder: world.economyRemainder,
     activeChunks: [...world.activeChunks],
@@ -67,6 +79,8 @@ export function captureTick(world: World, generation: number, notices: string[],
       socialCooldown: agent.socialCooldown,
       thinkAt: agent.thinkAt,
       money: agent.money,
+      ageYears: agent.ageYears,
+      lifeStage: agent.lifeStage,
       wearing: { ...agent.wearing },
       lastWorn: agent.lastWorn ? { ...agent.lastWorn } : undefined,
       dressLock: agent.dressLock,
@@ -91,6 +105,14 @@ export function applyTick(world: World, tick: SimTick): void {
   world.clock.minute = tick.clock.minute;
   world.clock.timeScale = tick.clock.timeScale;
   world.clock.accumulator = tick.clock.accumulator;
+  world.ageYearsPerDay = tick.ageYearsPerDay;
+  world.neighborhood = {
+    bustle: tick.neighborhood.bustle,
+    pull: tick.neighborhood.pull,
+    residentIds: [...tick.neighborhood.residentIds],
+    openShopIds: [...tick.neighborhood.openShopIds],
+    drift: [...tick.neighborhood.drift],
+  };
   world.rng = tick.rng;
   world.economyRemainder = tick.economyRemainder;
   world.activeChunks = tick.activeChunks;
@@ -117,6 +139,8 @@ export function applyTick(world: World, tick: SimTick): void {
     agent.socialCooldown = next.socialCooldown;
     agent.thinkAt = next.thinkAt;
     agent.money = next.money;
+    agent.ageYears = next.ageYears;
+    agent.lifeStage = next.lifeStage;
     agent.memory = next.memory;
     if (next.skills) agent.skills = next.skills.map((skill) => ({ ...skill }));
     else delete agent.skills;

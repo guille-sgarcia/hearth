@@ -253,7 +253,8 @@ canvas { display: block; }
   font-variant-numeric: tabular-nums;
 }
 
-.phase {
+.phase,
+.lane {
   font-size: 11px;
   line-height: 1.15;
   opacity: 0.55;
