@@ -17,6 +17,19 @@ export function createCamera(aspect: number): CameraRig {
 /** The nearest a wall may pull the camera to the person. */
 export const MIN_PULL = 3.2;
 
+/**
+ * Where the play camera looks.
+ * Free keeps the orbit the player set, even while someone walks.
+ * Follow puts that orbit back on the selected person.
+ */
+export function playFocus(follow: boolean, orbit: THREE.Vector3, life: THREE.Vector3): THREE.Vector3 {
+  if (follow) {
+    orbit.copy(life);
+    return life;
+  }
+  return orbit;
+}
+
 /** Distance last written here, so a framed shot that sets `distance` directly is honoured. */
 const writtenDistance = new WeakMap<CameraRig, number>();
 /** Offset actually used. Zoom eases. A wall eases in. The orbit itself does not lag behind a walk. */
