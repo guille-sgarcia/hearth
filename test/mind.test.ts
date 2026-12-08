@@ -32,6 +32,9 @@ describe("needs", () => {
     const jonah = resident(world, "jonah");
     jonah.needs.hunger = 80;
     jonah.motives = { fun: 80, hygiene: 80, comfort: 30 };
+    // The bakery shift is open at the usual morning. A sit gives way to that trip,
+    // so this check runs after the shift, when the sit is what he is doing.
+    world.clock.minute = 20 * 60;
     holdStill(jonah);
     const hunger = jonah.needs.hunger;
     const comfort = motiveLevels(jonah).comfort;
@@ -117,7 +120,8 @@ describe("goals", () => {
     expect(horizons).toEqual(["now", "today", "week", "month", "year", "life"]);
     expect(HORIZON_MINUTES.life).toBe(Number.POSITIVE_INFINITY);
 
-    world.clock.minute = 23 * 60;
+    // 6:30 is after the night and before the shift, so the week goal is what sends her to the desk.
+    world.clock.minute = 6 * 60 + 30;
     adele.x = 13.15;
     adele.z = 7.15;
     adele.action = null;

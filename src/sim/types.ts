@@ -1,6 +1,7 @@
 import type { HouseholdModel } from "../building/model.ts";
 import type { EconomyState } from "../economy/types.ts";
 import type { CityRelationships } from "../../relationships/src/types.ts";
+import type { Society } from "./social/types";
 import type { Appearance } from "./appearance";
 import type { DutyState } from "./duties";
 import type { LookV2, Occasion, Wearing } from "./look/types";
@@ -99,10 +100,25 @@ export type QueuedUse = {
   to?: { x: number; z: number; story: number };
 };
 
+/** Home, or a Cinder Lane workplace, for a walk or a street ride. */
+export type CommuteAim = { place: "work"; workplaceId: string } | { place: "home" };
+
+/** Whether today's trip to a workplace was finished. Left or missed means the shift does not pay. */
+export type CommuteTrip = {
+  day: number;
+  workplaceId: string;
+  status: "going" | "arrived" | "left" | "missed";
+  by: "walk" | "ride";
+};
+
 export type Followup =
   | { type: "idle"; label?: string }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string }
+  /** Walk out to the carriageway, then take the ride. */
+  | { type: "board"; aim: CommuteAim }
+  /** The trip is over: start the shift, or stop at the front door. */
+  | { type: "arrive"; aim: CommuteAim; by: "walk" | "ride" }
   | { type: "shift"; workplaceId: string }
   | { type: "visit"; hostHouseholdId: string };
 
@@ -135,6 +151,12 @@ export type Action =
       type: "shift";
       workplaceId: string;
       banked: number;
+    }
+  | {
+      /** A cab on the carriageway. The person rides; they are not walking the grid. */
+      type: "ride";
+      waypoints: { x: number; z: number }[];
+      aim: CommuteAim;
     };
 
 /**
@@ -192,6 +214,11 @@ export type Agent = {
    */
   action: Action | null;
   /**
+   * Today's trip between home and a Cinder Lane workplace.
+   * `left` or `missed` keeps that workplace from paying for the day.
+   */
+  commute?: CommuteTrip;
+  /**
    * Posture, hands, and attention. Absent on older saves: the single `action` is filed
    * into its channel the next time the person is stepped.
    */
@@ -226,6 +253,11 @@ export type Agent = {
    * src/sim/look/apply.ts (setLook, setWearing).
    */
   appearance: Appearance;
+  /**
+   * What the hands are holding while a use is underway. Cleared when that use
+   * ends, not when the camera arrives.
+   */
+  hands?: { objectId: string; clip: ClipId };
 };
 
 /** An agent as stored in a save: the derived appearance is left out. */
@@ -329,6 +361,8 @@ export type World = {
   agents: Agent[];
   objects: SimObject[];
   relationships: Relationship[];
+  /** Directional feelings, family, conversation groups, and news. */
+  society: Society;
   households: Household[];
   /** Guests currently welcomed into a household that is not their own. */
   visits: Visit[];
@@ -359,6 +393,11 @@ export type World = {
    * The stall pays the household purse (simple money). Older saves omit this.
    */
   shopBank?: number;
+  /**
+   * Camera on the ground plane. Absent in tests and in saves: everyone is then
+   * simulated in full. The view sends it to the sim each frame. It is not stored.
+   */
+  watch?: { x: number; z: number };
 };
 
 export type SaveEnvelope = {

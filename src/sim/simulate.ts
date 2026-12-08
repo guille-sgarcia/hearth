@@ -1,8 +1,10 @@
-import { progressAction, beginIntent, startPlayerUse } from "./actions";
+import { applyGroupShift, finishSocial, progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
+import { advanceAway, inCameraRange } from "./away";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
 import { runningActivities } from "./channels";
+import { markSpeaking, tickConversations } from "./social/model";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
@@ -63,18 +65,28 @@ function substep(world: World, realSeconds: number): void {
   driftNeighborhood(world, simMinutes);
   maintainGoals(world);
   restock(world, before);
+  markSpeaking(world);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player && world.control.interact) {
     world.control.interact = false;
     startPlayerUse(world);
   }
+  updateCommutes(world);
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
+    const seen = inCameraRange(world, agent);
     maybeDecide(world, agent);
-    if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
+    const step = agent.role === "player" ? realSeconds : residentMotion;
+    // Off camera, the current action is one timed event. On camera, the same action continues.
+    if (seen) {
+      if (agent.action) progressAction(world, agent, step, simMinutes);
+    } else advanceAway(world, agent, step, simMinutes);
+    syncHands(agent);
     decayNeeds(agent, simMinutes);
     fadeMemories(agent, simMinutes);
   }
+  for (const groupId of tickConversations(world, simMinutes)) finishSocial(world, groupId);
+  applyGroupShift(world);
   operateShop(world, simMinutes);
   practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);

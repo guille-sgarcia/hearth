@@ -11,6 +11,8 @@ export type SimThread = {
   readonly paused: boolean;
   readonly paceStamp: number;
   input(wishX: number, wishZ: number): void;
+  /** Where the camera is, so people far from it run as timed events. */
+  watch(x: number, z: number): void;
   interact(): void;
   pace(scale: number): void;
   use(agentId: string, objectId: string, actionId: string): void;
@@ -18,6 +20,7 @@ export type SimThread = {
   drop(agentId: string, index: number): void;
   stairs(agentId: string, stairId: string): void;
   walk(agentId: string, x: number, z: number, story: number): void;
+  social(agentId: string, targetId: string, offerId: string): void;
   dress(agentId: string, occasion: Occasion): void;
   duty(order: DutyOrder): void;
   pause(): void;
@@ -60,6 +63,9 @@ export function startSimThread(raw: string, startPaused: boolean): SimThread {
       if (paused) return;
       worker.postMessage({ type: "input", wishX, wishZ });
     },
+    watch(x, z) {
+      worker.postMessage({ type: "watch", x, z });
+    },
     interact() {
       if (paused) return;
       worker.postMessage({ type: "interact" });
@@ -88,6 +94,10 @@ export function startSimThread(raw: string, startPaused: boolean): SimThread {
     walk(agentId, x, z, story) {
       if (paused) return;
       worker.postMessage({ type: "walk", agentId, x, z, story });
+    },
+    social(agentId, targetId, offerId) {
+      if (paused) return;
+      worker.postMessage({ type: "social", agentId, targetId, offerId });
     },
     dress(agentId, occasion) {
       if (paused) return;

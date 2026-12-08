@@ -1,4 +1,4 @@
-import { cleanAgentLife, cleanAgeSpeed } from "./aging";
+import { cleanAgentLife, cleanAgeSpeed, knownAge } from "./aging";
 import { cleanNeighborhood } from "./block";
 import { normalizeAppearance } from "./appearance";
 import { seedGoals } from "./goals";
@@ -7,6 +7,7 @@ import { startingMotives } from "./needs";
 import { ensureDuties } from "./duties";
 import { ensureTenure } from "./housing";
 import { attachModules, ensureBondPeople } from "./link";
+import { ensureSociety } from "./social/model";
 import { setLook } from "./look/apply";
 import { CATALOGUE } from "./look/catalogue";
 import { lookFromV1 } from "./look/migrate";
@@ -16,6 +17,7 @@ import { OCCASIONS, type Occasion } from "./look/types";
 import {
   SCHEMA_VERSION,
   type Agent,
+  type ClipId,
   type EmotionName,
   type Goal,
   type Skill,
@@ -30,6 +32,7 @@ import {
 import { templateObjects } from "./world";
 
 function strip(world: World): SaveEnvelope["world"] {
+  ensureSociety(world);
   return {
     schemaVersion: world.schemaVersion,
     seed: world.seed,
@@ -62,6 +65,7 @@ function strip(world: World): SaveEnvelope["world"] {
     }),
     objects: world.objects.map((object) => ({ ...object, block: object.block ? { ...object.block } : null })),
     relationships: world.relationships.map((rel) => ({ ...rel })),
+    society: structuredClone(world.society),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
     visits: world.visits.map((visit) => ({ ...visit })),
     activeChunks: [...world.activeChunks],
@@ -163,6 +167,11 @@ export function deserializeWorld(raw: string): World {
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
     if (agent.lastWorn === undefined) delete agent.lastWorn;
     if (typeof agent.dressLock !== "number" || !Number.isFinite(agent.dressLock)) delete agent.dressLock;
+    if (typeof agent.ageYears !== "number" || !Number.isFinite(agent.ageYears)) agent.ageYears = knownAge(agent.id);
+    else agent.ageYears = Math.max(0, Math.min(120, agent.ageYears));
+    const hands = agent.hands as { objectId?: unknown; clip?: unknown } | undefined;
+    if (!hands || typeof hands.objectId !== "string" || typeof hands.clip !== "string") delete agent.hands;
+    else agent.hands = { objectId: hands.objectId, clip: hands.clip as ClipId };
     setLook(agent, look, CATALOGUE);
     cleanAgentLife(agent);
   }
@@ -188,9 +197,11 @@ export function deserializeWorld(raw: string): World {
     }
   }
   loaded.shiftBank = bank;
+  delete loaded.watch;
   ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  ensureSociety(loaded);
   loaded.duties = ensureDuties(loaded.duties);
   loaded.ageYearsPerDay = cleanAgeSpeed(world.ageYearsPerDay);
   loaded.neighborhood = cleanNeighborhood(loaded, world.neighborhood);

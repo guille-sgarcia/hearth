@@ -1,4 +1,4 @@
-import { dropQueued, performDuty, queueUse, queueWalk, stopAction, takeNotices, takeStairs } from "./actions";
+import { dropQueued, offerSocial, performDuty, queueUse, queueWalk, stopAction, takeNotices, takeStairs } from "./actions";
 import type { DutyOrder } from "./duties";
 import { changeInto } from "./dress";
 import { captureTick } from "./live-tick";
@@ -12,6 +12,7 @@ type Incoming =
   | { type: "replace"; raw: string; generation: number; paceStamp: number }
   | { type: "pause"; generation: number }
   | { type: "input"; wishX: number; wishZ: number }
+  | { type: "watch"; x: number; z: number }
   | { type: "interact" }
   | { type: "pace"; scale: number; stamp: number }
   | { type: "use"; agentId: string; objectId: string; actionId: string }
@@ -19,6 +20,7 @@ type Incoming =
   | { type: "drop"; agentId: string; index: number }
   | { type: "stairs"; agentId: string; stairId: string }
   | { type: "walk"; agentId: string; x: number; z: number; story: number }
+  | { type: "social"; agentId: string; targetId: string; offerId: string }
   | { type: "dress"; agentId: string; occasion: Occasion }
   | { type: "duty"; order: DutyOrder };
 
@@ -66,6 +68,10 @@ scope.onmessage = (event) => {
     wishZ = message.wishZ;
     return;
   }
+  if (message.type === "watch") {
+    world.watch = { x: message.x, z: message.z };
+    return;
+  }
   if (message.type === "interact") {
     interact = true;
     return;
@@ -100,6 +106,11 @@ scope.onmessage = (event) => {
     const agent = player(message.agentId);
     const result = agent ? queueWalk(world, agent, message.x, message.z, message.story) : { ok: false as const, reason: "Nobody to play" };
     scope.postMessage({ type: "result", result });
+    return;
+  }
+  if (message.type === "social") {
+    const agent = player(message.agentId);
+    if (agent) offerSocial(world, agent, message.targetId, message.offerId);
     return;
   }
   if (message.type === "dress") {

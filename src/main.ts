@@ -13,11 +13,14 @@ import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
 import { ashSlabTop } from "./building/ash-loft.ts";
 import { FINISHED_FLOOR } from "./building/stories.ts";
-import { dropQueued, performDuty, queueUse, queueWalk, stopAction, takeStairs } from "./sim/actions";
+import { dropQueued, offerSocial, performDuty, queueUse, queueWalk, stopAction, takeStairs } from "./sim/actions";
 import { settleLay } from "./sim/duties";
 import { offersFor } from "./sim/object-actions";
+import { PERSON_TARGET } from "./sim/social/offers";
 import { menuPiece, outlineTargets, pickFloor, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
+import { pickPerson } from "./view/pick-person";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
+import { weatherAt } from "./sim/weather";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
 import { changeInto } from "./sim/dress";
@@ -210,6 +213,12 @@ async function bootGame(): Promise<void> {
     onChoose: (objectId, actionId) => {
       const player = world.agents.find((agent) => agent.role === "player");
       if (!player) return;
+      if (objectId.startsWith(PERSON_TARGET)) {
+        const targetId = objectId.slice(PERSON_TARGET.length);
+        if (!play.sim || play.sim.paused) offerSocial(world, player, targetId, actionId);
+        else play.sim.social(player.id, targetId, actionId);
+        return;
+      }
       if (!play.sim || play.sim.paused) {
         if (objectId.startsWith(STAIR_TARGET)) {
           takeStairs(world, player, objectId.slice(STAIR_TARGET.length));
@@ -230,6 +239,12 @@ async function bootGame(): Promise<void> {
       if (!player) return;
       if (!play.sim || play.sim.paused) stopAction(world, player);
       else play.sim.stop(player.id);
+    },
+    onStopAgent: (agentId) => {
+      const agent = world.agents.find((person) => person.id === agentId);
+      if (!agent) return;
+      if (!play.sim || play.sim.paused) stopAction(world, agent);
+      else play.sim.stop(agent.id);
     },
     onDrop: (index) => {
       const player = world.agents.find((agent) => agent.role === "player");
@@ -289,6 +304,20 @@ async function bootGame(): Promise<void> {
     view.camera.distance = 11;
     view.camera.targetDistance = 11;
     view.lookAt = new THREE.Vector3(10, 0.3, 2.35);
+  }
+  if (new URLSearchParams(location.search).has("sky")) {
+    // A wet dusk, so the clock's light and the weather can be seen together.
+    world.clock.timeScale = 0;
+    world.clock.minute = 17 * 60 + 45;
+    for (let day = 1; day < 80; day++) {
+      world.clock.day = day;
+      if (weatherAt(world.seed, day, world.clock.minute).wet) break;
+    }
+    view.camera.pitch = 0.32;
+    view.camera.yaw = 0.45;
+    view.camera.distance = 16;
+    view.camera.targetDistance = 16;
+    view.lookAt = new THREE.Vector3(8, 1.4, -2.4);
   }
   if (new URLSearchParams(location.search).has("night")) {
     world.clock.minute = 22 * 60;
@@ -563,8 +592,16 @@ async function bootGame(): Promise<void> {
     return raycaster;
   };
   const aim = (raycaster: THREE.Raycaster) => {
+    const person = pickPerson(raycaster, world.agents, view.characters);
     const hit = pickUseMesh(raycaster, view.useMeshes, world.objects);
     const piece = hit ? menuPiece(world, hit) : null;
+    let objectDist = Infinity;
+    if (piece && offersFor(piece).length > 0) {
+      const root = view.useMeshes.get(piece.id);
+      const hits = root ? raycaster.intersectObject(root, true) : [];
+      objectDist = hits[0]?.distance ?? raycaster.ray.origin.distanceTo(new THREE.Vector3(piece.x, 0.6, piece.z));
+    }
+    if (person && person.distance <= objectDist) return `${PERSON_TARGET}${person.id}`;
     if (piece && offersFor(piece).length > 0) return piece.id;
     // The stairs are no piece of furniture, but a click on them offers the way up or down.
     return pickStair(raycaster.ray);
@@ -798,6 +835,8 @@ async function bootGame(): Promise<void> {
       requestAnimationFrame(frame);
       return;
     }
+    const cam = view.camera.camera.position;
+    play.sim?.watch(cam.x, cam.z);
     holdStage(world);
     frameStage(view, world);
     holdStage(world);

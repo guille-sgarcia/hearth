@@ -306,6 +306,16 @@ canvas { display: block; }
   white-space: nowrap;
 }
 
+.drift {
+  font-size: 10px;
+  line-height: 1.2;
+  opacity: 0.5;
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .side {
   justify-self: end;
   display: flex;

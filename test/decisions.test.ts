@@ -96,10 +96,11 @@ describe("utility decisions", () => {
     const w = world();
     const jonah = w.agents.find((agent) => agent.id === "jonah")!;
     const ren = w.agents.find((agent) => agent.id === "ren")!;
-    jonah.x = 0.2;
-    jonah.z = 0.4;
-    ren.x = 0.9;
-    ren.z = 0.4;
+    // Evening at the house favors the phone. Out on open ground, the person beside them is the conversation.
+    jonah.x = -10;
+    jonah.z = -18;
+    ren.x = -9.4;
+    ren.z = -18;
     jonah.action = null;
     ren.action = null;
     jonah.thinkAt = 0;

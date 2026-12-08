@@ -1,13 +1,18 @@
+import { dayPlan } from "./calendar";
 import { goalBias } from "./goals";
 import { doorStep, mayEnter } from "./households";
 import { tendOffer } from "./lane-shop";
+import { insideClosedHouse, insidePavilion } from "./layout";
 import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./needs";
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
 import { nextRng } from "./rng";
 import { affinityBetween, isBusy } from "./relationships";
+import { seekBias } from "./social/day";
 import { studyOffer } from "./study";
 import { isDayWork, isNight } from "./time";
 import type { Agent, EmotionName, Fixture, ObjectKind, SimObject, World } from "./types";
+import { weatherAt } from "./weather";
+import { insideWorkplace } from "./workplaces";
 
 /**
  * What a resident sets out to do. An object intent names the piece and, where the piece has
@@ -171,14 +176,27 @@ export function pickIntent(world: World, options: { score: number; intent: Inten
  * Need, personality, emotion, and unfinished goals raise a score. Distance and
  * doing the same thing again lower it. High scores close together may tie.
  */
+function sheltered(x: number, z: number): boolean {
+  return Boolean(insideClosedHouse(x, z) || insidePavilion(x, z) || insideWorkplace(x, z));
+}
+
 export function chooseIntent(world: World, agent: Agent): Intent {
   if (agent.role === "player") return { type: "wander" };
+  const plan = dayPlan(world.clock.day, world.clock.minute);
+  const weather = weatherAt(world.seed, world.clock.day, world.clock.minute);
   const night = isNight(world.clock.minute);
-  const workHours = isDayWork(world.clock.minute);
+  // A weekend afternoon is not a shift. Monday morning still is.
+  const workHours = !plan.weekend && isDayWork(world.clock.minute);
   const full = needSetOf(agent) === "wellbeing";
   const emotion = readEmotion(agent);
   agent.emotion = emotion;
   const motives = motiveLevels(agent);
+  const placeAdjust = (x: number, z: number, home: boolean) => {
+    let extra = home ? plan.home : plan.outing;
+    // A step already being taken in the rain stays. A walk out into it does not.
+    if (weather.indoor > 0 && !sheltered(x, z) && dist(agent, x, z) > 2) extra -= weather.indoor;
+    return extra;
+  };
   const options: { score: number; intent: Intent }[] = [];
 
   const adjust = (score: number, intent: Intent): number => {
@@ -201,6 +219,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     // A snack tops up; a proper hunger wants a meal at the table.
     if (agent.needs.hunger < 45) score -= 10;
     if (object.chunkId === agent.homeChunkId) score += 4;
+    score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
     consider(score, { type: "eat", objectId: object.id });
   }
 
@@ -212,6 +231,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     if (agent.needs.hunger < 35) score += 25;
     if (agent.needs.hunger < 45) score += 6;
     else score -= 12;
+    score += placeAdjust(object.useX, object.useZ, true);
     consider(score, { type: "eat", objectId: object.id, offerId: "eat" });
   }
 
@@ -220,10 +240,11 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   for (const object of rested ? [] : usable(world, agent, ["bed"])) {
     const tired = urge(agent.needs.energy);
     let score = tired * 1.2 - dist(agent, object.useX, object.useZ) * 0.35;
-    if (night) score += 28;
+    if (night) score += plan.nightRest;
     if (agent.traits.nightOwl && night) score += 16;
     if (!night && agent.needs.energy > 45) score -= 22;
     if (object.chunkId === agent.homeChunkId) score += 10;
+    score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
     // A night's sleep at night; a nap through the day.
     consider(score, { type: "sleep", objectId: object.id, offerId: night || agent.needs.energy < 25 ? "sleep" : "nap" });
   }
@@ -234,6 +255,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       const restless = urge(agent.needs.purpose);
       let score = restless * (0.55 + agent.traits.diligence) - dist(agent, object.useX, object.useZ) * 0.3;
       score += workHours ? 12 : -8;
+      score += plan.work + placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
       consider(score, { type: "work", objectId: object.id, offerId: "work" });
     }
   }
@@ -243,6 +265,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     let score = urge(motives.fun) * (0.7 + gain * 0.15) - dist(agent, object.useX, object.useZ) * 0.35 - staleness(world, agent, object.id);
     if (motives.fun < 30) score += 18;
     if (night && !agent.traits.nightOwl) score -= 10;
+    score += plan.fun + placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
     consider(score, { type: "fun", objectId: object.id, offerId: offer.id });
   }
 
@@ -250,6 +273,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   for (const { object, offer, gain } of feeding(world, agent, "hygiene", 4)) {
     let score = urge(motives.hygiene) * (0.75 + gain * 0.05) - dist(agent, object.useX, object.useZ) * 0.35 - staleness(world, agent, object.id) * 0.5;
     if (motives.hygiene < 30) score += 20;
+    score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
     consider(score, { type: "wash", objectId: object.id, offerId: offer.id });
   }
 
@@ -277,6 +301,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     for (const { object, offer } of feeding(world, agent, "comfort", 0.6)) {
       let score = urge(motives.comfort) * 0.8 - dist(agent, object.useX, object.useZ) * 0.35 - staleness(world, agent, object.id);
       if (motives.comfort < 30) score += 16;
+      score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
       consider(score, { type: "comfort", objectId: object.id, offerId: offer.id });
     }
   }
@@ -295,8 +320,11 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       let score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
         affinity * 0.35 -
-        dist(agent, other.x, other.z) * 0.32;
+        dist(agent, other.x, other.z) * 0.32 +
+        seekBias(world, agent.id, other.id);
       if (affinity >= 55) score += 22;
+      score += plan.social;
+      if (weather.indoor > 0 && !sheltered(other.x, other.z) && dist(agent, other.x, other.z) > 2) score -= weather.indoor;
       consider(score, { type: "seek", partnerId: other.id });
     }
     // A call on the house phone, or a seat out on the green among people.
@@ -312,7 +340,11 @@ export function chooseIntent(world: World, agent: Agent): Intent {
         6 -
         dist(agent, object.useX, object.useZ) * 0.4 -
         staleness(world, agent, object.id);
-      consider(score, { type: "social", objectId: object.id, offerId: offer.id });
+      consider(score + plan.social + placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId), {
+        type: "social",
+        objectId: object.id,
+        offerId: offer.id,
+      });
     }
   }
 
