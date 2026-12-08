@@ -1,4 +1,5 @@
 import { CAREERS } from "../economy/catalog.ts";
+import { wageAllowed } from "./commute";
 import { dutyPost, dutyWindow } from "./duties";
 import { ensureChannels, mirror, place } from "./channels";
 import { redress } from "./dress";
@@ -53,6 +54,8 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   const step = career?.steps[0];
   agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * simMinutes);
   if (!site || !career || !step) return 0;
+  // A trip that was left or missed does not pay, even if they stand the station later.
+  if (!wageAllowed(world, agent, action.workplaceId)) return 0;
   const now = world.clock.day * 1440 + world.clock.minute;
   const late = dutyPost(world, action.workplaceId)?.late ?? false;
   const window = dutyWindow(action.workplaceId, late);

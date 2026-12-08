@@ -1,7 +1,9 @@
 import type { Agent, Appearance, World } from "../sim/types";
 import { lifeStageOf, stageLabel, yearsOf } from "../sim/aging";
 import { blockToneLabel } from "../sim/block";
+import { weekdayName } from "../sim/calendar";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
+import { weatherAt } from "../sim/weather";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
 import { moodLabel, shownNeedIds, shownNeedValue, type ShownNeed } from "../sim/needs";
@@ -438,7 +440,8 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   moodWord.style.color = moodTone(mood);
   time.textContent = formatClock(world.clock.minute);
   const place = chunkContaining(player.x, player.z)?.name ?? "Cinder Lane";
-  phase.textContent = `${phaseLabel(phaseOf(world.clock.minute))} · Day ${world.clock.day} · ${place}`;
+  const sky = weatherAt(world.seed, world.clock.day, world.clock.minute);
+  phase.textContent = `${weekdayName(world.clock.day)} · ${phaseLabel(phaseOf(world.clock.minute))} · ${sky.label} · Day ${world.clock.day} · ${place}`;
   const stage = stageLabel(player.lifeStage ?? lifeStageOf(yearsOf(player)));
   lane.textContent = world.neighborhood ? `${stage} · ${blockToneLabel(world.neighborhood.bustle)}` : stage;
 

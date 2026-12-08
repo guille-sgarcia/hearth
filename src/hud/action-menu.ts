@@ -1,4 +1,5 @@
 import { alreadyListed, stairWay } from "../sim/actions";
+import { commuteLabel } from "../sim/commute";
 import { activitiesOf, readChannels } from "../sim/channels";
 import { offersFor, reservedBy, spotMates, usedBy } from "../sim/object-actions";
 import type { Action, Agent, World } from "../sim/types";
@@ -27,6 +28,8 @@ export function createActionMenu(handlers: {
   onChoose: (objectId: string, actionId: string) => void;
   onGoHere: (x: number, z: number, story: number) => void;
   onStop: () => void;
+  /** Stop one household member's trip. The shift does not pay if they had not arrived. */
+  onStopAgent?: (agentId: string) => void;
   onDrop: (index: number) => void;
 }): ActionMenu {
   const root = document.createElement("div");
@@ -52,7 +55,11 @@ export function createActionMenu(handlers: {
   queue.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("button") : null;
     if (!(button instanceof HTMLButtonElement)) return;
-    if (button.dataset.stop !== undefined) handlers.onStop();
+    if (button.dataset.stop !== undefined) {
+      const agentId = button.dataset.agent;
+      if (agentId && handlers.onStopAgent) handlers.onStopAgent(agentId);
+      else handlers.onStop();
+    }
     else if (button.dataset.drop !== undefined) handlers.onDrop(Number(button.dataset.drop));
   });
   window.addEventListener("keydown", (event) => {
@@ -221,24 +228,39 @@ export function createActionMenu(handlers: {
       .map((action) => (action ? describeRunning(world, player, action, name) : null))
       .filter((item): item is { label: string; place: string; stage: string } => item !== null);
     const pending = (player.queue ?? []).map((item) => ({ label: item.label, place: name(item.objectId) }));
-    if (currents.length === 0 && pending.length === 0) {
+    const trips = world.agents
+      .filter((agent) => agent.id !== player.id)
+      .flatMap((agent) => {
+        const action = agent.channels?.posture ?? agent.action;
+        const label = action ? commuteLabel(action) : null;
+        return label ? [{ id: agent.id, label, who: agent.name.split(" ")[0] }] : [];
+      });
+    if (currents.length === 0 && pending.length === 0 && trips.length === 0) {
       queue.hidden = true;
       queueKey = "";
       queue.replaceChildren();
       return;
     }
     queue.hidden = false;
-    const key = `${currents.map((item) => `${item.label}@${item.place}:${item.stage}`).join("+")}|${pending.map((item) => `${item.label}@${item.place}`).join("|")}`;
+    const key = `${currents.map((item) => `${item.label}@${item.place}:${item.stage}`).join("+")}|${pending.map((item) => `${item.label}@${item.place}`).join("|")}|${trips.map((item) => item.id + item.label).join(",")}`;
     if (key === queueKey) return;
     queueKey = key;
     queue.replaceChildren();
     for (const current of currents) {
       const button = pill(current.label, current.place);
       button.dataset.stop = "";
+      button.dataset.agent = player.id;
       // Getting up already: the pill stays until they are on their feet, but there is no Stop.
       const leaving = current.stage === "exit";
       button.disabled = leaving;
-      button.title = leaving ? "Getting up" : current.stage === "walk" ? "Stop walking there" : current.stage === "talk" ? "End the chat" : "Stop";
+      button.title = leaving ? "Getting up" : current.stage === "walk" || current.stage === "ride" ? "Stop the trip" : current.stage === "talk" ? "End the chat" : "Stop";
+      queue.append(button);
+    }
+    for (const trip of trips) {
+      const button = pill(trip.label, trip.who);
+      button.dataset.stop = "";
+      button.dataset.agent = trip.id;
+      button.title = "Stop the trip. Leaving before they arrive means the shift will not pay.";
       queue.append(button);
     }
     pending.forEach((item, index) => {
@@ -334,6 +356,8 @@ function describeRunning(
   action: Action,
   name: (id: string | null) => string,
 ): { label: string; place: string; stage: string } | null {
+  const trip = commuteLabel(action);
+  if (trip) return { label: trip, place: "", stage: action.type === "ride" ? "ride" : "walk" };
   if (action.type === "talk") {
     const partner = world.agents.find((item) => item.id === action.partnerId);
     return { label: "Chat", place: partner?.name.split(" ")[0] ?? "", stage: "talk" };
