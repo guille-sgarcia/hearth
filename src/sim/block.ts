@@ -27,6 +27,8 @@ const HOURS: Record<string, { day: Span; saturday?: Span }> = {
   "kiln-market": { day: { from: 8, to: 17 }, saturday: { from: 9, to: 16 } },
   "ellison-stall": { day: { from: 8, to: 17 }, saturday: { from: 9, to: 16 } },
   press: { day: { from: 8, to: 17 } },
+  clinic: { day: { from: 8, to: 17 } },
+  "reading-room": { day: { from: 8, to: 17 } },
 };
 
 function weekday(day: number): number {

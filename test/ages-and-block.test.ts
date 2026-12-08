@@ -114,7 +114,7 @@ describe("age on the clock", () => {
     expect(older.ageYearsPerDay).toBe(DEFAULT_YEARS_PER_DAY);
     expect(older.agents.find((agent) => agent.id === "mira")!.ageYears).toBe(29);
     expect(older.agents.every((agent) => agent.lifeStage === "adult")).toBe(true);
-    expect(older.neighborhood.residentIds).toEqual(["adele", "jonah", "mira", "ren"]);
+    expect(older.neighborhood.residentIds).toEqual(["adele", "jonah", "mira", "nia", "ren"]);
   });
 });
 
