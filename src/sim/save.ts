@@ -321,6 +321,12 @@ function cleanSkills(agent: Agent): void {
 function cleanMind(agent: Agent): void {
   if (agent.needSet !== "simple" && agent.needSet !== "wellbeing") delete agent.needSet;
   if (typeof agent.lastAct !== "string" || agent.lastAct.length === 0) delete agent.lastAct;
+  const dawn = agent.dawn;
+  if (!dawn || typeof dawn !== "object" || typeof dawn.day !== "number" || !Number.isFinite(dawn.day) || typeof dawn.kind !== "string" || dawn.kind.length === 0 || typeof dawn.objectId !== "string" || dawn.objectId.length === 0) {
+    delete agent.dawn;
+  } else {
+    agent.dawn = { day: Math.floor(dawn.day), kind: dawn.kind, objectId: dawn.objectId };
+  }
   const emotion = agent.emotion as { name?: unknown; strength?: unknown } | undefined;
   if (!emotion || typeof emotion.strength !== "number" || !Number.isFinite(emotion.strength) || !EMOTIONS.has(emotion.name as EmotionName)) {
     delete agent.emotion;

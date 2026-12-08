@@ -1,12 +1,17 @@
-import { progressAction, WALK_SPEED } from "./actions";
-import { emptyChannels, ensureChannels, mirror } from "./channels";
+import { beginIntent, progressAction, WALK_SPEED } from "./actions";
+import { dayPlan, hourClock } from "./calendar";
+import { emptyChannels, ensureChannels, mirror, runningActivities } from "./channels";
+import { workTrip } from "./commute";
+import { chooseIntent, noteDawn } from "./decisions";
 import type { Action, Agent, World } from "./types";
+import { isSheltered, weatherAt, type WeatherKind } from "./weather";
 
 /**
  * People the camera cannot see keep one life on the same ground. A walk is one
  * timed step along the route already chosen. A use keeps running, so a held
  * object stays in the hands. Crossing into view continues that same step.
- * It does not start a new route and it does not let go.
+ * When the hour or the sky changes, a pose that no longer fits is chosen again.
+ * A commute and a book still in the hands are left as they are.
  *
  * The city is still one world. This does not load a lot or remove a person.
  */
@@ -17,6 +22,89 @@ export const VIEW_FAR = 21;
 
 const presence = new WeakMap<Agent, boolean>();
 const CHANNELS = ["posture", "hands", "attention"] as const;
+
+type Stamp = { day: number; band: number; sky: WeatherKind };
+const posed = new WeakMap<Agent, Stamp>();
+
+function stampOf(world: World): Stamp {
+  return {
+    day: world.clock.day,
+    band: Math.floor(hourClock(world.clock.minute)),
+    sky: weatherAt(world.seed, world.clock.day, world.clock.minute).kind,
+  };
+}
+
+function spotOf(world: World, action: Action): { x: number; z: number } | null {
+  if (action.type === "use") {
+    const object = world.objects.find((item) => item.id === action.objectId);
+    return object ? { x: object.useX, z: object.useZ } : null;
+  }
+  if (action.type === "go") {
+    const next = action.next;
+    if (next.type === "use") {
+      const object = world.objects.find((item) => item.id === next.objectId);
+      return object ? { x: object.useX, z: object.useZ } : null;
+    }
+  }
+  if (action.type === "go" && action.waypoints.length > 0) {
+    const last = action.waypoints[action.waypoints.length - 1];
+    return last ? { x: last.x, z: last.z } : null;
+  }
+  return null;
+}
+
+function onCommute(action: Action): boolean {
+  return action.type === "ride" || action.type === "shift" || workTrip(action);
+}
+
+/** The pose still belongs to this hour and this sky. A wander does not. */
+function poseFits(world: World, agent: Agent): boolean {
+  const running = runningActivities(agent);
+  if (running.length === 0) return true;
+  if (running.some(onCommute)) return true;
+  const plan = dayPlan(world.clock.day, world.clock.minute);
+  const weather = weatherAt(world.seed, world.clock.day, world.clock.minute);
+  if (running.every((action) => action.type === "go" && action.next.type === "idle")) return false;
+  if (weather.wet) {
+    for (const action of running) {
+      const at = spotOf(world, action);
+      if (at && !isSheltered(at.x, at.z)) return false;
+    }
+  }
+  const sleeping = (action: Action): boolean =>
+    (action.type === "use" && action.verb === "sleep") ||
+    (action.type === "go" && action.next.type === "use" && action.next.verb === "sleep");
+  if (plan.nightRest > 10 && !running.some(sleeping)) return false;
+  for (const action of running) {
+    if (action.type === "use" && (action.clip === "read" || action.clip === "call") && action.stage === "hold" && action.remaining > 0) return true;
+    if (sleeping(action) && (plan.nightRest > 0 || agent.needs.energy < 40)) return true;
+  }
+  return true;
+}
+
+/**
+ * The hour or the sky changed while this person was off camera.
+ * A route already underway is kept until then. A held book is kept.
+ * A commute is left to the trip. Anything else is chosen again, so they are
+ * not still standing in the pose the camera last saw.
+ */
+export function catchUpDay(world: World, agent: Agent): void {
+  const now = stampOf(world);
+  const was = posed.get(agent);
+  if (!was) {
+    posed.set(agent, now);
+    return;
+  }
+  if (was.day === now.day && was.band === now.band && was.sky === now.sky) return;
+  if (poseFits(world, agent)) {
+    posed.set(agent, now);
+    return;
+  }
+  const intent = chooseIntent(world, agent);
+  beginIntent(world, agent, intent);
+  noteDawn(world, agent, intent);
+  posed.set(agent, now);
+}
 
 /**
  * True when this person should be simulated step by step. The player always is.

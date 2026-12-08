@@ -230,6 +230,12 @@ export type Agent = {
   emotion?: { name: EmotionName; strength: number };
   /** Kind of the last thing they finished. Doing it again scores lower for a while. */
   lastAct?: string;
+  /**
+   * The first place they set out for this morning.
+   * The next morning that same stop scores lower, so the day does not open as a copy.
+   * Omitted on older saves.
+   */
+  dawn?: { day: number; kind: string; objectId: string };
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
   thinkAt: number;
