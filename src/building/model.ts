@@ -308,6 +308,7 @@ export type BuildTool =
   | 'copy'
   | 'interior'
   | 'cloth'
+  | 'wall-height'
   | 'erase';
 
 export function issue(code: string, message: string): BuildingIssue {

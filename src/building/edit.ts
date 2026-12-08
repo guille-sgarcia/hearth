@@ -38,9 +38,10 @@ export function rayOnFloor(ray: Ray): Vec2 | undefined {
   };
 }
 
-export function hitWall(model: HouseholdModel, ray: Ray): WallHit | undefined {
+export function hitWall(model: HouseholdModel, ray: Ray, story?: number): WallHit | undefined {
   let best: WallHit | undefined;
   for (const wall of model.walls) {
+    if (story !== undefined && storyOf(wall.story) !== story) continue;
     const frame = wallFrame(wall.a, wall.b);
     if (!frame) continue;
     const nx = -frame.uz;

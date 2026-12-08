@@ -613,6 +613,126 @@ export function trySetOpeningStyle(model: HouseholdModel, openingId: string, sty
   return { ok: true, value: next };
 }
 
+const RUN_LINE = 0.08;
+const RUN_MEET = 0.2;
+const RUN_HEIGHT = 0.02;
+
+function lineGap(a: Vec2, b: Vec2, point: Vec2): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const px = -dz / len;
+  const pz = dx / len;
+  return Math.abs((point.x - a.x) * px + (point.z - a.z) * pz);
+}
+
+function endsMeet(left: WallSegment, right: WallSegment): boolean {
+  return [right.a, right.b].some((point) => dist(left.a, point) <= RUN_MEET || dist(left.b, point) <= RUN_MEET);
+}
+
+/**
+ * Walls on one story that share a straight line, meet end to end, and are already the same height.
+ * A corner is a different run. A short fence on the same line stays out.
+ */
+export function wallRun(model: HouseholdModel, wallId: string): string[] {
+  const start = model.walls.find((wall) => wall.id === wallId);
+  if (!start) return [];
+  const story = storyOf(start.story);
+  const line = model.walls.filter((wall) => {
+    if (storyOf(wall.story) !== story) return false;
+    if (Math.abs(wall.height - start.height) > RUN_HEIGHT) return false;
+    return lineGap(start.a, start.b, wall.a) <= RUN_LINE && lineGap(start.a, start.b, wall.b) <= RUN_LINE;
+  });
+  const ids = new Set<string>([start.id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const wall of line) {
+      if (ids.has(wall.id)) continue;
+      const touches = line.some((other) => ids.has(other.id) && endsMeet(wall, other));
+      if (!touches) continue;
+      ids.add(wall.id);
+      grew = true;
+    }
+  }
+  return [...ids];
+}
+
+/** Instant. The floor under the run does not move. */
+export function trySetWallRunHeight(model: HouseholdModel, wallId: string, height: number): BuildingResult<HouseholdModel> {
+  if (!finite(height) || height < LIMITS.minHeight || height > LIMITS.maxHeight) {
+    return fail('wall-size', `A wall run sits between ${LIMITS.minHeight} and ${LIMITS.maxHeight} m`);
+  }
+  const ids = wallRun(model, wallId);
+  if (ids.length === 0) return fail('not-found', `No wall ${wallId}`);
+  const next = cloneModel(model);
+  const members = new Set(ids);
+  for (const wall of next.walls) {
+    if (members.has(wall.id)) wall.height = height;
+  }
+  for (const opening of next.openings) {
+    if (!members.has(opening.wallId)) continue;
+    const problem = openingIssues(next, opening);
+    if (problem) return { ok: false, issues: problem };
+  }
+  return { ok: true, value: next };
+}
+
+function roofsOnStory(model: HouseholdModel, story: number): RoofSpan[] {
+  return (model.roofs ?? []).filter((roof) => storyOf(roof.story) === story);
+}
+
+/** Shingle, slate, or tile on every roof of one story. Other stories stay. */
+export function trySetStoryRoofCovering(model: HouseholdModel, story: number, covering: RoofCovering): BuildingResult<HouseholdModel> {
+  const roofs = roofsOnStory(model, story);
+  if (roofs.length === 0) return fail('not-found', 'This story has no roof');
+  let next: HouseholdModel = model;
+  for (const roof of roofs) {
+    const covered = trySetRoofCovering(next, roof.id, covering);
+    if (!covered.ok) return covered;
+    next = covered.value;
+    if (covering === 'shingle') {
+      const cleared = trySetRoofColor(next, roof.id, undefined);
+      if (!cleared.ok) return cleared;
+      next = cleared.value;
+    }
+  }
+  return { ok: true, value: next };
+}
+
+/** A kit color on every roof of one story. Other stories stay. */
+export function trySetStoryRoofColor(
+  model: HouseholdModel,
+  story: number,
+  color: RoofColor | undefined,
+): BuildingResult<HouseholdModel> {
+  const roofs = roofsOnStory(model, story);
+  if (roofs.length === 0) return fail('not-found', 'This story has no roof');
+  let next: HouseholdModel = model;
+  for (const roof of roofs) {
+    const painted = trySetRoofColor(next, roof.id, color);
+    if (!painted.ok) return painted;
+    next = painted.value;
+  }
+  return { ok: true, value: next };
+}
+
+/** Gable, shed, hip, or flat on every roof of one story. Other stories stay. */
+export function trySetStoryRoofForm(model: HouseholdModel, story: number, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
+  if (form !== undefined && form !== 'gable' && form !== 'shed' && form !== 'hip' && form !== 'flat') {
+    return fail('roof-covering', 'A roof is a gable, a shed, a hip, or flat');
+  }
+  const roofs = roofsOnStory(model, story);
+  if (roofs.length === 0) return fail('not-found', 'This story has no roof');
+  let next: HouseholdModel = model;
+  for (const roof of roofs) {
+    const formed = trySetRoofForm(next, roof.id, form);
+    if (!formed.ok) return formed;
+    next = formed.value;
+  }
+  return { ok: true, value: next };
+}
+
 export function trySetRoofForm(model: HouseholdModel, roofId: string, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
   if (form !== undefined && form !== 'gable' && form !== 'shed' && form !== 'hip' && form !== 'flat') {
     return fail('roof-covering', 'A roof is a gable, a shed, a hip, or flat');
