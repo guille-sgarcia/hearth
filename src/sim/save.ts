@@ -168,6 +168,9 @@ export function deserializeWorld(raw: string): World {
     const hands = agent.hands as { objectId?: unknown; clip?: unknown } | undefined;
     if (!hands || typeof hands.objectId !== "string" || typeof hands.clip !== "string") delete agent.hands;
     else agent.hands = { objectId: hands.objectId, clip: hands.clip as ClipId };
+    const carried = cleanCarried(agent.carried);
+    if (carried) agent.carried = carried;
+    else delete agent.carried;
     setLook(agent, look, CATALOGUE);
     cleanAgentLife(agent);
   }
@@ -212,6 +215,19 @@ function refreshFurniture(saved: SimObject[]): SimObject[] {
     };
   });
   return [...authored, ...saved.filter((object) => !known.has(object.id))];
+}
+
+/** Food in the hands, or a dirty dish. Anything else is dropped. */
+function cleanCarried(raw: unknown): Agent["carried"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const kind = (raw as { kind?: unknown }).kind;
+  if (kind === "food") {
+    const from = (raw as { from?: unknown }).from;
+    if (from !== "fridge" && from !== "counter") return undefined;
+    return { kind: "food", from };
+  }
+  if (kind === "dish" && (raw as { dirty?: unknown }).dirty === true) return { kind: "dish", dirty: true };
+  return undefined;
 }
 
 function cleanLastWorn(raw: unknown): Agent["lastWorn"] {
