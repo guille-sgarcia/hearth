@@ -20,6 +20,19 @@ describe("utility decisions", () => {
     expect(chooseIntent(w, jonah)).toMatchObject({ type: "eat" });
   });
 
+  it("eats food already in hand instead of taking more from the fridge", () => {
+    const w = world();
+    const jonah = w.agents.find((agent) => agent.id === "jonah")!;
+    jonah.x = 6.55;
+    jonah.z = 4.15;
+    jonah.needs = { hunger: 12, energy: 90, social: 90, purpose: 90 };
+    jonah.socialCooldown = 30;
+    jonah.carried = { kind: "food", from: "fridge" };
+    const intent = chooseIntent(w, jonah);
+    expect(intent.type).toBe("eat");
+    if (intent.type === "eat") expect(intent.objectId).not.toBe("ash-fridge");
+  });
+
   it("sends an exhausted person to a bed at night", () => {
     const w = world();
     w.clock.minute = 23 * 60;

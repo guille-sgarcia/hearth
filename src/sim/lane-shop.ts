@@ -1,11 +1,11 @@
 import { CAREERS } from "../economy/catalog.ts";
 import { shopSpan } from "./block";
 import { runningActivities } from "./channels";
-import { depositWage } from "./link";
+import { depositWage, spendPurse } from "./link";
 import { recordMemory } from "./memory";
 import { ECONOMY_SECONDS_PER_SIM_MINUTE, minutesInShift } from "./shift";
 import type { Agent, World } from "./types";
-import { workSiteById } from "./workplaces";
+import { insideWorkplace, workSiteById } from "./workplaces";
 
 /**
  * The Ellison stall already stands on Cinder Lane. Jonah keeps it.
@@ -88,6 +88,20 @@ function stallShiftStanding(world: World): boolean {
 /** Marks for one hour the stall is open. Zero when the career is missing. */
 export function shopHourlyMarks(): number {
   return keeperCareer()?.steps[0]?.marks ?? 0;
+}
+
+/**
+ * Buy one serving at the open stall. The price leaves the buyer's household purse.
+ * A closed stall, a buyer who is not inside it, or a short purse changes nothing.
+ * Returns the marks taken.
+ */
+export function buyFromOpenStall(world: World, agent: Agent): number {
+  if (!shopOpen(world.clock.day, world.clock.minute)) return 0;
+  const site = workSiteById(LANE_SHOP_ID);
+  if (!site || insideWorkplace(agent.x, agent.z)?.id !== site.id) return 0;
+  const price = shopHourlyMarks();
+  if (price <= 0 || !spendPurse(world, agent, price, site.id, "stall-broth")) return 0;
+  return price;
 }
 
 /**

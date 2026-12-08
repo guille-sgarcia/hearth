@@ -225,6 +225,7 @@ function remember(
 
 /** The kind a finished use counts as, for the repeat penalty and for goal progress. */
 function finishedKind(verb: "sleep" | "eat" | "work" | "sit", clip: string): string {
+  if (clip === "snack") return "take";
   if (verb === "eat") return "eat";
   if (verb === "sleep") return "sleep";
   if (verb === "work") return "work";
@@ -416,6 +417,11 @@ function climbChain(fromStory: number, toStory: number): StairPortal[] | null {
   return null;
 }
 
+/** A fridge with nothing left. Food already in the hands can still be eaten there. */
+function outOfFood(object: SimObject, agent: Agent): boolean {
+  return object.servings !== null && object.servings <= 0 && agent.carried?.kind !== "food";
+}
+
 /**
  * A new walk cancels the walk it replaces. That earlier use, and a seat it borrowed, are free
  * now, unless some other activity (a meal sleep has not cancelled) still needs the piece.
@@ -439,7 +445,7 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
   const answering = next.type === "use" && next.clip === "answer";
   if (next.type === "use" && !answering) {
     const object = world.objects.find((item) => item.id === next.objectId);
-    if (!object || reservedBy(world, object.id, agent.id) || (object.servings !== null && object.servings <= 0)) {
+    if (!object || reservedBy(world, object.id, agent.id) || outOfFood(object, agent)) {
       promoteQueue(world, agent);
       return;
     }
@@ -927,9 +933,9 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
       // It stays on the list until the piece is free, instead of being dropped under them.
       return;
     }
-    const blocked = !next || !object || (object.servings !== null && object.servings <= 0);
+    const blocked = !next || !object || outOfFood(object, agent);
     if (blocked) {
-      if (object && object.servings !== null && object.servings <= 0) tell(`${object.label} is empty`);
+      if (object && outOfFood(object, agent)) tell(`${object.label} is empty`);
       queue.shift();
       continue;
     }
@@ -1416,7 +1422,7 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     done();
     return;
   }
-  if (object.servings !== null && object.servings <= 0) {
+  if (outOfFood(object, agent)) {
     releaseClaim(world, agent, object.id);
     done();
     return;
@@ -1427,7 +1433,9 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     return;
   }
   object.occupantId = agent.id;
-  if (next.verb === "eat" && object.servings !== null) object.servings -= 1;
+  // A snack leaves the serving in the fridge until the food is actually in hand.
+  // Eating that food does not take a second serving.
+  if (next.verb === "eat" && next.clip !== "snack" && object.servings !== null && agent.carried?.kind !== "food") object.servings -= 1;
   const remaining =
     next.hold ??
     (next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10);
@@ -1885,6 +1893,7 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`, { place: at, weight: 30, slant: 0.15 });
   else if (clip === "listen") remember(world, agent, "Listened to music", { place: at, weight: 22, slant: 0.25 });
   else if (clip === "read") remember(world, agent, "Read a book", { place: at, weight: 26, slant: 0.2 });
+  else if (clip === "snack") remember(world, agent, `Took food from ${object?.label ?? "the fridge"}`, { place: at, weight: 18, slant: 0.1 });
   else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`, { place: at, weight: 24, slant: 0.1 });
   else if (verb === "sleep") {
     remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept", { place: at, weight: 20, slant: 0.15 });
@@ -2271,8 +2280,26 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     if (action.remaining <= 0 || rested || fed) {
       action.stage = "exit";
       action.stageTime = 0;
-      // A meal cooked to the end (at the counter or out at the grill) is then eaten.
-      if (clip === "cook" && action.remaining <= 0) serveMeal(world, agent, action.objectId);
+      const piece = world.objects.find((item) => item.id === action.objectId);
+      // Food from a fridge or a counter stays in the hands. Eating it is the next action.
+      if (clip === "snack") {
+        if (piece && piece.servings !== null && piece.servings > 0) piece.servings -= 1;
+        agent.carried = { kind: "food", from: "fridge" };
+        // Eat where they took it. A trip to the table is for a meal cooked at the counter.
+        if (agent.needs.hunger < 96) {
+          agent.queue = [
+            { objectId: action.objectId, verb: "eat", clip: "eat", label: "Eat", hold: 4 },
+            ...(agent.queue ?? []),
+          ];
+        }
+      }
+      if (clip === "cook" && action.remaining <= 0) {
+        if (piece && fixtureOf(piece) === "counter") agent.carried = { kind: "food", from: "counter" };
+        serveMeal(world, agent, action.objectId);
+      }
+      // A meal, or a dish just used, leaves that dish dirty until it is washed.
+      if (clip === "eat" || clip === "dish") agent.carried = { kind: "dish", dirty: true };
+      if (clip === "rinse" && agent.carried?.kind === "dish") delete agent.carried;
     }
     return;
   }

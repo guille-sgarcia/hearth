@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { queueUse, stairWay } from "../src/sim/actions";
+import { queueUse, stairWay, stopAction } from "../src/sim/actions";
+import { deserializeWorld, serializeWorld } from "../src/sim/save";
 import { adoptStructure, publishHousehold } from "../src/sim/build-life";
 import { simulate } from "../src/sim/simulate";
 import type { Agent, SimObject, World } from "../src/sim/types";
@@ -260,6 +261,96 @@ describe("a meal off the grill", () => {
     if (cooking?.type === "use") cooking.stage = "exit";
     for (let t = 0; t < 30 && me.action; t += 0.05) simulate(world, 0.05);
     expect(me.queue ?? []).toEqual([]);
+  });
+});
+
+function until(world: World, ready: () => boolean, seconds = 45): boolean {
+  for (let t = 0; t < seconds && !ready(); t += 0.25) simulate(world, 0.25);
+  return ready();
+}
+
+describe("food in hand", () => {
+  it("keeps fridge food in hand until a later meal, then leaves the dish dirty until it is washed", () => {
+    const world = createWorld(1);
+    const me = player(world);
+    quiet(world, me.id);
+    const fridge = piece(world, "ash-fridge");
+    const before = fridge.servings ?? 0;
+    me.x = fridge.useX;
+    me.z = fridge.useZ;
+    me.story = fridge.story ?? 0;
+    me.needs.hunger = 30;
+    expect(queueUse(world, me, fridge.id, "snack").ok).toBe(true);
+    expect(until(world, () => me.carried?.kind === "food")).toBe(true);
+    expect(me.carried).toEqual({ kind: "food", from: "fridge" });
+    expect(fridge.servings).toBe(before - 1);
+    expect(me.needs.hunger).toBeLessThan(34);
+    expect(until(world, () => me.carried?.kind === "dish" && me.action === null)).toBe(true);
+    expect(me.carried).toEqual({ kind: "dish", dirty: true });
+    expect(me.needs.hunger).toBeGreaterThan(45);
+
+    const loaded = deserializeWorld(serializeWorld(world));
+    expect(loaded.agents.find((agent) => agent.id === me.id)?.carried).toEqual({ kind: "dish", dirty: true });
+    const raw = JSON.parse(serializeWorld(world)) as { world: { agents: { id: string; carried?: unknown }[] } };
+    const saved = raw.world.agents.find((agent) => agent.id === me.id);
+    if (saved) saved.carried = { kind: "spoon" };
+    const cleaned = deserializeWorld(JSON.stringify(raw));
+    expect(cleaned.agents.find((agent) => agent.id === me.id)?.carried).toBeUndefined();
+
+    const sink = piece(world, "ash-sink");
+    me.x = sink.useX;
+    me.z = sink.useZ;
+    me.story = sink.story ?? 0;
+    expect(queueUse(world, me, sink.id, "wash").ok).toBe(true);
+    expect(until(world, () => me.carried === undefined && me.action === null)).toBe(true);
+    expect(me.carried).toBeUndefined();
+  });
+
+  it("keeps a meal from the counter in hand, and eating it is the next action", () => {
+    const world = createWorld(1);
+    const me = player(world);
+    quiet(world, me.id);
+    const counter = piece(world, "ash-counter");
+    me.x = counter.useX;
+    me.z = counter.useZ;
+    me.story = counter.story ?? 0;
+    me.needs.hunger = 40;
+    expect(queueUse(world, me, counter.id, "cook").ok).toBe(true);
+    expect(until(world, () => me.carried?.kind === "food")).toBe(true);
+    expect(me.carried).toEqual({ kind: "food", from: "counter" });
+    expect(me.needs.hunger).toBeLessThan(44);
+    const eating =
+      me.queue?.some((item) => item.label === "Eat the meal") ||
+      (me.action?.type === "go" && me.action.next.type === "use" && me.action.next.label === "Eat the meal") ||
+      (me.action?.type === "use" && me.action.label === "Eat the meal");
+    expect(eating).toBe(true);
+  });
+
+  it("does not take food when a snack is stopped, and a stopped wash leaves the dish dirty", () => {
+    const world = createWorld(1);
+    const me = player(world);
+    quiet(world, me.id);
+    const fridge = piece(world, "ash-fridge");
+    const before = fridge.servings;
+    me.x = fridge.useX;
+    me.z = fridge.useZ;
+    me.story = fridge.story ?? 0;
+    expect(queueUse(world, me, fridge.id, "snack").ok).toBe(true);
+    expect(until(world, () => me.action?.type === "use" && me.action.stage === "hold")).toBe(true);
+    stopAction(world, me);
+    expect(until(world, () => me.action === null)).toBe(true);
+    expect(me.carried).toBeUndefined();
+    expect(fridge.servings).toBe(before);
+
+    me.carried = { kind: "dish", dirty: true };
+    const sink = piece(world, "ash-sink");
+    me.x = sink.useX;
+    me.z = sink.useZ;
+    expect(queueUse(world, me, sink.id, "wash").ok).toBe(true);
+    expect(until(world, () => me.action?.type === "use" && me.action.stage === "hold")).toBe(true);
+    stopAction(world, me);
+    expect(until(world, () => me.action === null)).toBe(true);
+    expect(me.carried).toEqual({ kind: "dish", dirty: true });
   });
 });
 

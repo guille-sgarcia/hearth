@@ -1246,6 +1246,63 @@ function makeDish(): THREE.Object3D {
   return dish;
 }
 
+const DIRTY_PLATE = new THREE.MeshStandardMaterial({ color: "#c4b49a", roughness: 0.78 });
+const SCRAP = new THREE.MeshStandardMaterial({ color: "#8a5a32", roughness: 0.9 });
+
+/** A meal carried from the counter: a plate with food still on it. */
+function makeHeldMeal(): THREE.Object3D {
+  const group = new THREE.Group();
+  const dish = new THREE.Mesh(PLATE_GEOMETRY, PLATE_MATERIAL);
+  dish.castShadow = true;
+  group.add(dish);
+  const food = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), FOOD_MATERIAL);
+  food.scale.set(1.2, 0.45, 1);
+  food.position.set(0, 0.02, 0);
+  group.add(food);
+  group.position.set(0, 0.08, 0.06);
+  group.rotation.set(1.3, 0, 0);
+  return group;
+}
+
+/** A used dish. It stays in the hand, looking dirty, until it is washed. */
+function makeDirtyDish(): THREE.Object3D {
+  const group = new THREE.Group();
+  const dish = new THREE.Mesh(PLATE_GEOMETRY, DIRTY_PLATE);
+  dish.castShadow = true;
+  group.add(dish);
+  const scrap = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), SCRAP);
+  scrap.scale.set(1.2, 0.35, 0.9);
+  scrap.position.set(0.02, 0.012, 0.01);
+  group.add(scrap);
+  group.position.set(0, 0.08, 0.06);
+  group.rotation.set(1.3, 0, 0);
+  return group;
+}
+
+function clearHeld(figure: Figure): void {
+  holdInHand(figure, -1, "held-snack", false, makeApple);
+  holdInHand(figure, -1, "held-meal", false, makeHeldMeal);
+  holdInHand(figure, -1, "held-tongs", false, makeTongs);
+  holdInHand(figure, -1, "held-fork", false, makeFork);
+  holdInHand(figure, 1, "held-dish", false, makeDish);
+  holdInHand(figure, 1, "held-dirty", false, makeDirtyDish);
+}
+
+/** Food taken from a fridge or counter, and a dirty dish, stay in the hands after the clip. */
+function showHeld(figure: Figure, agent: Agent, clip: { clip: string; u: number; reach: number } | null): void {
+  const carried = agent.carried;
+  const eating = clip !== null && clip.clip === "eat" && clip.reach > 0.4;
+  const tongs = clip !== null && clip.clip === "cook" && clip.reach > 0.3;
+  const snackNow = clip !== null && clip.clip === "snack" && clip.u > 0.82;
+  const dishNow = clip !== null && clip.clip === "dish" && clip.u > 0.7;
+  const food = carried?.kind === "food" ? carried : null;
+  holdInHand(figure, -1, "held-snack", (snackNow || food?.from === "fridge") && !eating, makeApple);
+  holdInHand(figure, -1, "held-meal", food?.from === "counter" && !eating && !tongs, makeHeldMeal);
+  holdInHand(figure, -1, "held-tongs", tongs, makeTongs);
+  holdInHand(figure, 1, "held-dish", dishNow && carried?.kind !== "dish", makeDish);
+  holdInHand(figure, 1, "held-dirty", carried?.kind === "dish", makeDirtyDish);
+}
+
 /** A plate set down where the meal is (world), with food on it; carried by the rig, never by a hand. */
 function showPlate(rig: Rig, at: { x: number; y: number; z: number } | null): void {
   let plate = rig.wrapper.getObjectByName("meal-plate");
@@ -2899,6 +2956,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     yaw = rig.yaw;
     pillow = lying.pillow;
     showBook(figure, false);
+    clearHeld(figure);
   } else if (onMattress && using && clip) {
     poseFigure(figure, clip.clip === "nap" ? "nap" : "sleep", rig.phase, 0, 0);
     // Head toward the headboard, feet toward the side the person walked up to.
@@ -2929,6 +2987,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
       using.z + hz * along - (-support.hipX * sin + support.hipZ * cos),
     );
     showBook(figure, false);
+    clearHeld(figure);
   } else if (clip) {
     // The clip pitches the wrapper back, so its sleep key is the upright-frame lie.
     const frame = (pose: Pose): Pose => (pose === "sleep" ? "lie" : pose);
@@ -2955,10 +3014,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     const plateGoal = eating ? clip.hands.find((goal) => goal.side < 0) ?? null : null;
     showPlate(rig, plateGoal ? { x: plateGoal.x, y: plateGoal.y - 0.035, z: plateGoal.z } : null);
     holdInHand(figure, -1, "held-fork", eating && plateGoal !== null, makeFork);
-    // (The snack is in hand only once the door has been opened and the hand has come away from it.)
-    holdInHand(figure, -1, "held-snack", clip.clip === "snack" && clip.u > 0.82, makeApple);
-    holdInHand(figure, -1, "held-tongs", clip.clip === "cook" && clip.reach > 0.3, makeTongs);
-    holdInHand(figure, 1, "held-dish", clip.clip === "dish" && clip.u > 0.7, makeDish);
+    // Food taken from a fridge or counter stays in the hand. A used dish stays until it is washed.
+    showHeld(figure, agent, clip);
     // Sitting (or reclining) keeps the posture clip. Eating raises a hand to the mouth on top of it.
     if (layeredEat && (layeredEat.stage ?? "hold") !== "enter" && (clip.clip === "sit" || clip.clip === "recline" || clip.clip === "watch" || clip.clip === "listen")) {
       gesture(figure, "bite", rig.phase);
@@ -2968,9 +3025,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     showBook(figure, false);
     showPlate(rig, null);
     holdInHand(figure, -1, "held-fork", false, makeFork);
-    holdInHand(figure, -1, "held-snack", false, makeApple);
-    holdInHand(figure, -1, "held-tongs", false, makeTongs);
-    holdInHand(figure, 1, "held-dish", false, makeDish);
+    showHeld(figure, agent, null);
     const riding = body.posture?.type === "ride" || action?.type === "ride";
     const pose: Pose = riding ? "sit" : talking && body.posture?.type !== "go" ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, riding ? 0 : Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);

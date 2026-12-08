@@ -257,7 +257,17 @@ export type Agent = {
    * ends, not when the camera arrives.
    */
   hands?: { objectId: string; clip: ClipId };
+  /**
+   * Food taken from a fridge or a counter. It stays in the hands until a later
+   * meal. A dish from that meal stays dirty until it is washed.
+   */
+  carried?: Carried;
 };
+
+/** Food still in the hands, or a dish left dirty after it was used. */
+export type Carried =
+  | { kind: "food"; from: "fridge" | "counter" }
+  | { kind: "dish"; dirty: true };
 
 /** An agent as stored in a save: the derived appearance is left out. */
 export type SavedAgent = Omit<Agent, "appearance">;
