@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { BuildingAssets } from "../building/assets.ts";
 import { buildShelf, type ShelfEntry } from "../building/catalog.ts";
-import { fencePrice, furniturePrice, hedgePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
+import { fencePrice, floorPrice, furniturePrice, hedgePrice, openingPrice, pathPrice, railPrice, roofPrice, stairPrice, wallPrice, MARKS } from "../building/cost.ts";
 import { EXTERIOR_COLOR, EXTERIOR_MATERIALS, INTERIOR_COLOR, INTERIOR_PAINTS, WALL_LABEL } from "../building/wall-materials.ts";
-import { hitWall, openingAt, roofAt, roomAt, snap, stairAt, furnitureAt, type Ray } from "../building/edit.ts";
+import { floorAt, hitWall, openingAt, roofAt, roomAt, snap, stairAt, furnitureAt, type Ray } from "../building/edit.ts";
 import { cityToLocal } from "../building/geom.ts";
 import {
   cloneModel,
@@ -41,8 +41,8 @@ import {
   tryTurnStair,
 } from "../building/revise.ts";
 import { BuildingSession } from "../building/session.ts";
-import { coverClosedRooms, flightRise, flightSteps, groundWallTop, raiseForStair } from "../building/stories.ts";
-import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofColor, trySetRoofCovering, trySetRoofForm } from "../building/validate.ts";
+import { canonicalFloorY, coverClosedRooms, flightRise, flightSteps, groundWallTop, MAX_STORY, raiseForStair } from "../building/stories.ts";
+import { tryAddFloor, tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFloor, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofColor, trySetRoofCovering, trySetRoofForm } from "../building/validate.ts";
 import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adoptStructure } from "../sim/build-life";
 import { insideClosedHouse } from "../sim/layout";
 import type { World } from "../sim/types";
@@ -210,12 +210,24 @@ export function attachBuildMode(options: {
     if (wallsButton) wallsButton.textContent = walls === "up" ? "Walls" : walls === "down" ? "Open" : "Cut";
     const cameraButton = root.querySelector('[data-act="camera"]');
     if (cameraButton) cameraButton.classList.toggle("is-on", lotCamera === "down");
-    storyLabel.textContent = level === 0 ? "Ground" : level > 0 ? "Upstairs" : "Cellar";
+    storyLabel.textContent = level === 0 ? "Ground" : level === 1 ? "Second" : "Third";
     undoButton.disabled = !session.canUndo();
     redoButton.disabled = !session.canRedo();
     swatch.style.background = sample?.color ?? "transparent";
     swatch.hidden = !sample;
-    hint.textContent = hand === "move" ? "Move" : hand === "sample" ? "Sample" : hand === "finish" ? "Finish" : (tool?.label ?? "Place");
+    const placing = hand === "place" ? tool?.tool : undefined;
+    hint.textContent =
+      hand === "move"
+        ? "Move"
+        : hand === "sample"
+          ? "Sample"
+          : hand === "finish"
+            ? "Finish"
+            : placing === "slab"
+              ? "Click two corners. Ground, second, and third."
+              : placing === "stairs"
+                ? "Click a floor. The stair meets the floor above."
+                : (tool?.label ?? "Place");
   };
 
   const showCategory = (id: string) => {
@@ -290,8 +302,8 @@ export function attachBuildMode(options: {
       paint();
       return;
     }
-    if (act === "story-down") level -= 1;
-    if (act === "story-up") level += 1;
+    if (act === "story-down") level = Math.max(0, level - 1);
+    if (act === "story-up") level = Math.min(MAX_STORY, level + 1);
     if (act === "walls") walls = walls === "up" ? "cut" : walls === "cut" ? "down" : "up";
     if (act === "camera") lotCamera = lotCamera === "orbit" ? "down" : "orbit";
     if (act) {
@@ -381,7 +393,9 @@ export function attachBuildMode(options: {
 
   function floorPoint(ray: Ray | undefined): Vec2 | undefined {
     if (!ray || Math.abs(ray.direction.y) < 1e-8) return undefined;
-    const t = -ray.origin.y / ray.direction.y;
+    // Ground edits meet the lot. An upper story meets that floor, so the click lands where it looks.
+    const plane = level > 0 ? canonicalFloorY(level) : 0;
+    const t = (plane - ray.origin.y) / ray.direction.y;
     if (t < 0) return undefined;
     return snap({ x: ray.origin.x + ray.direction.x * t, z: ray.origin.z + ray.direction.z * t });
   }
@@ -448,11 +462,27 @@ export function attachBuildMode(options: {
       commit(tryAddOpening(session.model, opening), entry.tool === "door" ? "Door placed" : "Window placed");
       return;
     }
+    if (entry.tool === "slab") {
+      if (!draft) {
+        draft = point;
+        options.toast(level === 0 ? "Ground floor started" : level === 1 ? "Second floor started" : "Third floor started");
+        return;
+      }
+      const span = { id: nextId("floor"), a: draft, b: point, story: level, finish: "oak" as const, paid: 0 };
+      span.paid = floorPrice(span);
+      draft = undefined;
+      commit(tryAddFloor(session.model, span), level === 0 ? "Ground floor placed" : level === 1 ? "Second floor placed" : "Third floor placed");
+      return;
+    }
     if (entry.tool === "stairs") {
-      const from = level < 0 ? level + 1 : level;
-      const direction = level < 0 ? ("down" as const) : ("up" as const);
-      const to = from + (direction === "down" ? -1 : 1);
-      const rise = flightRise(from, to, groundWallTop(session.model));
+      if (level >= MAX_STORY) {
+        options.toast("The third story is the top. Place the stair on the floor below.");
+        return;
+      }
+      const from = level;
+      const to = from + 1;
+      const usesFloors = (session.model.floors ?? []).some((floor) => (floor.story ?? 0) === from || (floor.story ?? 0) === to);
+      const rise = usesFloors ? Math.abs(canonicalFloorY(to) - canonicalFloorY(from)) : flightRise(from, to, groundWallTop(session.model));
       const stair = {
         id: nextId("stair"),
         position: point,
@@ -462,7 +492,7 @@ export function attachBuildMode(options: {
         rise,
         steps: flightSteps(rise),
         form: "straight" as const,
-        direction,
+        direction: "up" as const,
         story: from,
         paid: stairPrice(),
       };
@@ -471,7 +501,7 @@ export function attachBuildMode(options: {
         options.toast(added.issues.map((issue) => issue.message).join("; "));
         return;
       }
-      commit({ ok: true, value: raiseForStair(added.value) }, "Stair opens a story");
+      commit(usesFloors ? added : { ok: true, value: raiseForStair(added.value) }, usesFloors ? "Stair connects the floors" : "Stair opens a story");
       return;
     }
     if (entry.kind) {
@@ -659,6 +689,13 @@ export function attachBuildMode(options: {
       if (stair) {
         commit(tryRemoveStair(session.model, stair.id), "Stair removed");
         return;
+      }
+      if (!wallHit) {
+        const floor = floorAt(session.model, point, level);
+        if (floor) {
+          commit(tryRemoveFloor(session.model, floor.id), "Floor removed");
+          return;
+        }
       }
       const roof = roofAt(session.model, point);
       if (roof && !wallHit) {
@@ -896,7 +933,7 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
       const found = shelf.find((entry) => entry.id === id);
       return found ? [found] : [];
     });
-  if (cat === "shell") return [...pick(["wall", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
+  if (cat === "shell") return [...pick(["wall", "slab", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
   if (cat === "walls") return WALL_CARDS;
   if (cat === "openings") return pick(["door", "window"]);
   if (cat === "cover") return [...pick(["roof"]), ...ROOF_CARDS];
@@ -993,8 +1030,31 @@ function namedInterior(id: string): InteriorFinish | undefined {
   return INTERIOR_PAINTS.find((item) => item === finish);
 }
 
+/** Oak boards, so the Floor tool has a card before a kit mesh is ready. */
+function floorChip(): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 176;
+  const pen = canvas.getContext("2d");
+  if (!pen) return canvas;
+  pen.fillStyle = "#f3ecdf";
+  pen.fillRect(0, 0, 256, 176);
+  pen.fillStyle = "#c4a574";
+  pen.fillRect(28, 36, 200, 104);
+  pen.strokeStyle = "rgba(42, 33, 28, 0.35)";
+  pen.lineWidth = 2;
+  for (let x = 28; x <= 228; x += 25) {
+    pen.beginPath();
+    pen.moveTo(x, 36);
+    pen.lineTo(x, 140);
+    pen.stroke();
+  }
+  return canvas;
+}
+
 /** A flat chip for a wall skin or an inside paint. Original marks, not a copied texture. */
 function wallChip(id: string): HTMLCanvasElement | null {
+  if (id === "slab") return floorChip();
   const exterior = namedExterior(id);
   const interior = namedInterior(id);
   const color = exterior ? EXTERIOR_COLOR[exterior] : interior ? INTERIOR_COLOR[interior] : "";

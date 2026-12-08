@@ -1,4 +1,4 @@
-import { applyStairStep, walkField } from "../building/occupy.ts";
+import { applyStairStep, walkField, type StairPortal } from "../building/occupy.ts";
 import { blockedByBody, bodiesOverlap, bodyClearance, touchingBody } from "./bodies";
 import { publishHousehold } from "./build-life";
 import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
@@ -101,6 +101,41 @@ function failRoute(world: World, agent: Agent, next: Followup): void {
   promoteQueue(world, agent);
 }
 
+/** The one stair that joins these two stories, preferring the climb that starts on `fromStory`. */
+function directStair(fromStory: number, toStory: number): StairPortal | undefined {
+  const stairs = walkField().stairs;
+  return (
+    stairs.find((item) => item.fromStory === fromStory && item.toStory === toStory) ??
+    stairs.find((item) => item.toStory === fromStory && item.fromStory === toStory)
+  );
+}
+
+/**
+ * Stairs that take a person from one walkable floor to another.
+ * One flight is used when the stories share a stair. A third story is reached
+ * by climbing the flight under it, then the next.
+ */
+function climbChain(fromStory: number, toStory: number): StairPortal[] | null {
+  const direct = directStair(fromStory, toStory);
+  if (direct) return [direct];
+  const stairs = walkField().stairs;
+  const queue: { story: number; chain: StairPortal[] }[] = [{ story: fromStory, chain: [] }];
+  const seen = new Set<number>([fromStory]);
+  while (queue.length > 0) {
+    const node = queue.shift();
+    if (!node || node.chain.length >= 4) continue;
+    for (const stair of stairs) {
+      const next = stair.fromStory === node.story ? stair.toStory : stair.toStory === node.story ? stair.fromStory : null;
+      if (next === null || seen.has(next)) continue;
+      const chain = [...node.chain, stair];
+      if (next === toStory) return chain;
+      seen.add(next);
+      queue.push({ story: next, chain });
+    }
+  }
+  return null;
+}
+
 function go(world: World, agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null, story = 0): void {
   publishHousehold(world);
   // A walk over to answer the phone claims nothing (the caller holds the handset).
@@ -133,27 +168,39 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
     if (around && around.length > 1) waypoints = around.map((point) => ({ ...point, story }));
   }
   if (fromStory !== story) {
-    // Up a stair from its foot to its landing, or down one from its landing to its foot.
-    const up = walkField().stairs.find((item) => item.fromStory === fromStory && item.toStory === story);
-    const down = up ? undefined : walkField().stairs.find((item) => item.toStory === fromStory && item.fromStory === story);
-    const stair = up ?? down;
-    if (!stair) {
+    // Up a stair from its foot to its landing, or down one, then on across that floor.
+    // A third story is two flights: the landing of the first is the floor the next stair stands on.
+    const chain = climbChain(fromStory, story);
+    if (!chain) {
       failRoute(world, agent, next);
       return;
     }
-    const enter = stairEnd(stair, up ? stair.foot : stair.land, fromStory);
-    const leave = stairEnd(stair, up ? stair.land : stair.foot, story);
-    const climb = roomy(findPath(agent.x, agent.z, enter.x, enter.z, fromStory), fromStory);
-    const onward = roomy(findPath(leave.x, leave.z, x, z, story), story);
-    if (!climb || !onward) {
+    let cx = agent.x;
+    let cz = agent.z;
+    let cs = fromStory;
+    const climbed: { x: number; z: number; story: number }[] = [];
+    for (const stair of chain) {
+      const up = stair.fromStory === cs;
+      const enter = stairEnd(stair, up ? stair.foot : stair.land, cs);
+      const leaveStory = up ? stair.toStory : stair.fromStory;
+      const leave = stairEnd(stair, up ? stair.land : stair.foot, leaveStory);
+      const climb = roomy(findPath(cx, cz, enter.x, enter.z, cs), cs);
+      if (!climb) {
+        failRoute(world, agent, next);
+        return;
+      }
+      climbed.push(...climb.map((point) => ({ x: point.x, z: point.z, story: cs })));
+      climbed.push({ x: leave.x, z: leave.z, story: leaveStory });
+      cx = leave.x;
+      cz = leave.z;
+      cs = leaveStory;
+    }
+    const onward = roomy(findPath(cx, cz, x, z, story), story);
+    if (!onward) {
       failRoute(world, agent, next);
       return;
     }
-    waypoints = [
-      ...climb.map((point) => ({ ...point, story: fromStory })),
-      { x: leave.x, z: leave.z, story },
-      ...onward.map((point) => ({ ...point, story })),
-    ];
+    waypoints = [...climbed, ...onward.map((point) => ({ x: point.x, z: point.z, story }))];
   }
   if (!waypoints || waypoints.length === 0) {
     failRoute(world, agent, next);

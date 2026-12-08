@@ -1,7 +1,8 @@
 import { wallFrame } from './geom.ts';
-import type { Exterior, FloorFinish, HouseholdModel, Opening, RoofSpan, StairRun, Vec2 } from './model.ts';
+import type { Exterior, FloorFinish, FloorSpan, HouseholdModel, Opening, RoofSpan, StairRun, Vec2 } from './model.ts';
 import { pointInPolygon } from './geom.ts';
 import { deriveRooms, type Room } from './rooms.ts';
+import { floorPolygon, storyOf } from './stories.ts';
 
 export const BUILD_GRID = 0.25;
 export const FLOOR_CYCLE: readonly FloorFinish[] = ['oak', 'tile', 'painted', 'brick'];
@@ -83,6 +84,11 @@ export function furnitureAt(model: HouseholdModel, point: Vec2) {
   return model.furniture.find((piece) =>
     inFootprint(point, piece.position, piece.rotation, piece.footprint.width, piece.footprint.depth),
   );
+}
+
+/** The player-placed floor under a point on this story. */
+export function floorAt(model: HouseholdModel, point: Vec2, story = 0): FloorSpan | undefined {
+  return (model.floors ?? []).find((span) => storyOf(span.story) === story && pointInPolygon(point, floorPolygon(span)));
 }
 
 export function stairAt(model: HouseholdModel, point: Vec2): StairRun | undefined {
