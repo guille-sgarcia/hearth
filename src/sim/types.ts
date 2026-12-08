@@ -99,10 +99,25 @@ export type QueuedUse = {
   to?: { x: number; z: number; story: number };
 };
 
+/** Home, or a Cinder Lane workplace, for a walk or a street ride. */
+export type CommuteAim = { place: "work"; workplaceId: string } | { place: "home" };
+
+/** Whether today's trip to a workplace was finished. Left or missed means the shift does not pay. */
+export type CommuteTrip = {
+  day: number;
+  workplaceId: string;
+  status: "going" | "arrived" | "left" | "missed";
+  by: "walk" | "ride";
+};
+
 export type Followup =
   | { type: "idle"; label?: string }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string }
+  /** Walk out to the carriageway, then take the ride. */
+  | { type: "board"; aim: CommuteAim }
+  /** The trip is over: start the shift, or stop at the front door. */
+  | { type: "arrive"; aim: CommuteAim; by: "walk" | "ride" }
   | { type: "shift"; workplaceId: string };
 
 export type Action =
@@ -134,6 +149,12 @@ export type Action =
       type: "shift";
       workplaceId: string;
       banked: number;
+    }
+  | {
+      /** A cab on the carriageway. The person rides; they are not walking the grid. */
+      type: "ride";
+      waypoints: { x: number; z: number }[];
+      aim: CommuteAim;
     };
 
 /**
@@ -190,6 +211,11 @@ export type Agent = {
    * Hands and attention live on `channels` and can run at the same time.
    */
   action: Action | null;
+  /**
+   * Today's trip between home and a Cinder Lane workplace.
+   * `left` or `missed` keeps that workplace from paying for the day.
+   */
+  commute?: CommuteTrip;
   /**
    * Posture, hands, and attention. Absent on older saves: the single `action` is filed
    * into its channel the next time the person is stepped.

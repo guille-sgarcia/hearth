@@ -31,6 +31,7 @@ function kinds(agent: Agent): { posture: string | null; hands: string | null; at
     if (action.type === "talk") return "talk";
     if (action.type === "go") return "walk";
     if (action.type === "shift") return "shift";
+    if (action.type === "ride") return "ride";
     return action.verb;
   };
   return {

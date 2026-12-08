@@ -1,4 +1,4 @@
-import { progressAction, beginIntent, startPlayerUse, syncHands } from "./actions";
+import { progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
 import { advanceAway, inCameraRange } from "./away";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
@@ -69,6 +69,7 @@ function substep(world: World, realSeconds: number): void {
     world.control.interact = false;
     startPlayerUse(world);
   }
+  updateCommutes(world);
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
     const seen = inCameraRange(world, agent);

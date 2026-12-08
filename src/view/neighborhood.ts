@@ -20,6 +20,7 @@ import { ASH_BENCH_SHRUB_SHIFT, ASH_FLOWER_BEDS, ASH_FRONT_HEDGES, BOOKCASE, ins
 import { insideWorkplace, WORK_SITES, workBlocks } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { skyLook, weatherAt } from "../sim/weather";
+import { syncStreetRides } from "./street-ride";
 import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, holdPhoneToEar, surfaceY, unbindCharacter, updateCharacter, type Rig } from "./character";
 import { hairQuality } from "./figure/hairrig";
@@ -2409,6 +2410,7 @@ export function updateView(view: View, world: World, dt: number): void {
     }
   }
   syncHeldPhone(view, world);
+  syncStreetRides(view.scene, world, dt);
 
   const player = world.agents.find((agent) => agent.role === "player");
   const playerRig = player ? view.characters.get(player.id) : undefined;

@@ -232,6 +232,12 @@ async function bootGame(): Promise<void> {
       if (!play.sim || play.sim.paused) stopAction(world, player);
       else play.sim.stop(player.id);
     },
+    onStopAgent: (agentId) => {
+      const agent = world.agents.find((person) => person.id === agentId);
+      if (!agent) return;
+      if (!play.sim || play.sim.paused) stopAction(world, agent);
+      else play.sim.stop(agent.id);
+    },
     onDrop: (index) => {
       const player = world.agents.find((agent) => agent.role === "player");
       if (!player) return;

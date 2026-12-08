@@ -2970,14 +2970,21 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     holdInHand(figure, -1, "held-snack", false, makeApple);
     holdInHand(figure, -1, "held-tongs", false, makeTongs);
     holdInHand(figure, 1, "held-dish", false, makeDish);
-    const pose: Pose = talking && body.posture?.type !== "go" ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
-    poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
+    const riding = body.posture?.type === "ride" || action?.type === "ride";
+    const pose: Pose = riding ? "sit" : talking && body.posture?.type !== "go" ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
+    poseFigure(figure, pose, rig.phase, riding ? 0 : Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
     if (talking && body.posture?.type === "go") gesture(figure, "talk", rig.phase);
-    // The pose leaves the shoes a little above or below the surface. Shift the whole
-    // body so the lower shoe rests on it.
-    rig.wrapper.position.y = rig.visualY - soleAboveOrigin(rig.wrapper, figure);
-    // On a front tread both soles stand on that tread.
-    if (pose === "walk" || pose === "idle") plantFeet(rig, figure, agent.story ?? 0);
+    if (riding) {
+      // Sit on the cab's bench instead of walking in place along the street.
+      blendSeat(figure, 0.46, 1);
+      rig.wrapper.position.y = rig.visualY + 0.42;
+    } else {
+      // The pose leaves the shoes a little above or below the surface. Shift the whole
+      // body so the lower shoe rests on it.
+      rig.wrapper.position.y = rig.visualY - soleAboveOrigin(rig.wrapper, figure);
+      // On a front tread both soles stand on that tread.
+      if (pose === "walk" || pose === "idle") plantFeet(rig, figure, agent.story ?? 0);
+    }
   }
 
   rig.blink -= dt;
