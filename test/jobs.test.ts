@@ -27,7 +27,7 @@ describe("jobs on Cinder Lane", () => {
       expect(site, job.workplaceId).toBeTruthy();
       expect(site!.careerId).toBe(job.careerId);
       expect(insideWorkplace(site!.useX, site!.useZ)?.id).toBe(site!.id);
-      const employment = world.economy.households[0]!.employments.find((item) => item.characterId === job.characterId);
+      const employment = world.economy.households.flatMap((home) => home.employments).find((item) => item.characterId === job.characterId);
       expect(employment?.workplacePlaceId).toBe(site!.id);
       expect(employment?.careerId).toBe(job.careerId);
     }

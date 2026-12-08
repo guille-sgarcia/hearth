@@ -7,6 +7,7 @@ import { chunkContaining } from "../sim/layout";
 import { offersFor, reservedBy } from "../sim/object-actions";
 import { createPicturePanel } from "./picture";
 import type { GraphicsSettings } from "../view/graphics";
+import { nearestHostDoor, switchHousehold } from "../sim/households";
 import { jobFor, lettingShiftRun, moneyModeOf, setMoneyMode, setShiftRun } from "../sim/jobs";
 import { careerWindowOpen } from "../sim/shift";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
@@ -91,6 +92,7 @@ export function createHud(): Hud {
         <h2>Bonds</h2>
         <ul class="bonds"></ul>
         <div class="journal">
+          <button type="button" data-act="homes" aria-haspopup="menu" aria-expanded="false">Homes</button>
           <button type="button" data-act="shift">Let it run</button>
           <button type="button" data-act="money">Tracked money</button>
           <button type="button" data-act="makeover">Make over</button>
@@ -104,6 +106,7 @@ export function createHud(): Hud {
     <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
     <div class="people-menu" role="menu" aria-label="Household" hidden></div>
+    <div class="homes-menu" role="menu" aria-label="Homes" hidden></div>
   `;
   const hud: Hud = {
     root,
@@ -135,6 +138,7 @@ export function createHud(): Hud {
   makeOver.addEventListener("click", () => hud.onMakeOver?.(null));
   let lastWorld: World | null = null;
   const people = createPeopleMenu(root, () => lastWorld, hud);
+  const homes = createHomesMenu(root, () => lastWorld, hud);
   const picture = createPicturePanel();
   root.appendChild(picture.root);
   picture.onChange = (settings) => hud.onGraphics?.(settings);
@@ -170,6 +174,7 @@ export function createHud(): Hud {
     if (root.style.display === "none") return;
     paint(root, hud.livePortrait ? null : portrait, world);
     people.refresh();
+    homes.refresh();
   };
   return hud;
 }
@@ -251,6 +256,68 @@ function createPeopleMenu(root: HTMLElement, world: () => World | null, hud: Hud
       if (!menu.hidden && w && membersKey(w) !== key) draw();
     },
   };
+}
+
+/** Every household on the lane. Choosing one plays that home, in the same street. */
+function createHomesMenu(root: HTMLElement, world: () => World | null, hud: Hud): { refresh: () => void } {
+  const button = root.querySelector("[data-act=homes]") as HTMLButtonElement;
+  const menu = root.querySelector(".homes-menu") as HTMLElement;
+  Object.assign(menu.style, {
+    position: "absolute", right: "16px", bottom: "92px", zIndex: "5", pointerEvents: "auto",
+    padding: "12px 14px", borderRadius: "14px", background: "rgba(250, 246, 240, 0.97)", boxShadow: "0 8px 28px rgba(28, 22, 18, 0.18)",
+    font: "12px/1.3 system-ui, sans-serif", color: "#2a211c", display: "grid", gap: "6px",
+  } satisfies Partial<CSSStyleDeclaration>);
+  const pill = "border:1px solid rgba(42,33,28,.18);background:#fffaf3;border-radius:999px;padding:4px 10px;font:inherit;cursor:pointer;color:inherit;text-align:left";
+  let key = "";
+  const draw = (): void => {
+    const w = world();
+    if (!w) return;
+    const played = w.agents.find((agent) => agent.role === "player")?.householdId;
+    menu.innerHTML = w.households.map((home) => {
+      const on = home.id === played;
+      return `<button type="button" role="menuitem" data-home="${home.id}" aria-pressed="${on}" style="${pill}${on ? ";font-weight:700" : ""}">${escapeHtml(home.name)}</button>`;
+    }).join("");
+    key = w.households.map((home) => `${home.id}:${home.id === played}`).join("|");
+  };
+  const toggle = (open: boolean): void => {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) draw();
+  };
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggle(menu.hidden);
+  });
+  menu.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+    const homeId = target?.dataset.home;
+    const w = world();
+    if (!w || !homeId) return;
+    const played = switchHousehold(w, homeId);
+    toggle(false);
+    if (played) hud.toast(`Playing ${played.name.split(" ")[0]} at ${householdByName(w, homeId)}`);
+  });
+  menu.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") toggle(false);
+  });
+  document.addEventListener("click", () => {
+    if (!menu.hidden) toggle(false);
+  });
+  return {
+    refresh() {
+      const w = world();
+      if (!w) return;
+      const played = w.agents.find((agent) => agent.role === "player")?.householdId;
+      const next = w.households.map((home) => `${home.id}:${home.id === played}`).join("|");
+      if (!menu.hidden && next !== key) draw();
+    },
+  };
+}
+
+function householdByName(world: World, id: string): string {
+  return world.households.find((home) => home.id === id)?.name ?? "home";
 }
 
 function escapeHtml(text: string): string {
@@ -347,6 +414,14 @@ export function promptFor(world: World, player: Agent): string {
   if (site && ownJob && site.id === ownJob.workplaceId) {
     best = Math.hypot(site.useX - x, site.useZ - z);
     text = `E · ${site.verb} · ${site.name}`;
+  }
+  const door = nearestHostDoor(world, player, WORK_REACH);
+  if (door) {
+    const distance = Math.hypot(door.x - x, door.z - z);
+    if (distance < best) {
+      best = distance;
+      text = `E · Visit ${door.name}`;
+    }
   }
   for (const object of world.objects) {
     if (object.id.includes("address-") || (object.story ?? 0) !== story) continue;

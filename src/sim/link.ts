@@ -138,7 +138,7 @@ function bondTraits(agent: Agent) {
 export function addBondPerson(world: World, agent: Agent): void {
   if (!world.bondCity) return;
   if (world.bondCity.people.some((p) => p.id === agent.id)) return;
-  let city = addPerson(world.bondCity, { id: agent.id, householdId: HOUSEHOLD_ID, traits: bondTraits(agent) });
+  let city = addPerson(world.bondCity, { id: agent.id, householdId: agent.householdId, traits: bondTraits(agent) });
   city = arrive(city, agent.id, "ash-house", clockSeconds(world));
   world.bondCity = city;
 }
@@ -236,9 +236,11 @@ export function streetPieceCity(model: HouseholdModel, local: { x: number; z: nu
 }
 
 function mirrorPurse(world: World): void {
-  const marks = purseMarks(world);
-  for (const agent of world.agents) {
-    if (agent.householdId === HOUSEHOLD_ID) agent.money = marks;
+  if (!world.economy) return;
+  for (const household of world.economy.households) {
+    for (const agent of world.agents) {
+      if (agent.householdId === household.id) agent.money = household.marks;
+    }
   }
 }
 
@@ -252,23 +254,40 @@ function meetingPlace(actor: Agent, target: Agent): string {
   return left === right ? left : STREET_PLACE;
 }
 
+const BIRCH_STARTING_MARKS = 22;
+
+function employmentFor(memberIds: readonly string[]) {
+  return LANE_JOBS.filter((job) => memberIds.includes(job.characterId)).map((job) => ({
+    characterId: job.characterId,
+    careerId: job.careerId,
+    workplacePlaceId: job.workplaceId,
+    stepIndex: 0,
+    blocksOnStep: 0,
+    bankedSimSeconds: 0,
+  }));
+}
+
 function createNeighborhoodEconomy(world: World): EconomyState {
   const minute = ((world.clock.day - 1) * 1440 + world.clock.minute) * 60;
-  const household = buildHousehold({
+  const ashMembers = ["mira", "jonah"];
+  const birchMembers = ["adele", "ren"];
+  const ash = buildHousehold({
     id: HOUSEHOLD_ID,
     residencePlaceId: "ash-house",
-    memberIds: ["mira", "jonah", "adele", "ren"],
+    memberIds: ashMembers,
     marks: ELLISON_STARTING_MARKS,
     weeklyRentMarks: CINDER_LANE_RENT,
     budgetShares: DEFAULT_BUDGET_SHARES,
-    employments: LANE_JOBS.map((job) => ({
-      characterId: job.characterId,
-      careerId: job.careerId,
-      workplacePlaceId: job.workplaceId,
-      stepIndex: 0,
-      blocksOnStep: 0,
-      bankedSimSeconds: 0,
-    })),
+    employments: employmentFor(ashMembers),
+  });
+  const birch = buildHousehold({
+    id: "birch",
+    residencePlaceId: "birch-house",
+    memberIds: birchMembers,
+    marks: BIRCH_STARTING_MARKS,
+    weeklyRentMarks: CINDER_LANE_RENT,
+    budgetShares: DEFAULT_BUDGET_SHARES,
+    employments: employmentFor(birchMembers),
   });
   return createEconomy({
     clockSimSeconds: Math.floor(minute),
@@ -277,13 +296,17 @@ function createNeighborhoodEconomy(world: World): EconomyState {
       name: "Cinder Lane",
       places: [
         { id: "ash-house", name: "Ash House", kind: "residence", x: 10, z: 8, radius: 8 },
+        { id: "birch-house", name: "Birch House", kind: "residence", x: -12.5, z: 8, radius: 8 },
         ...WORKPLACE_PLACES,
       ],
     },
     careers: CAREERS,
     actions: [],
-    households: [household],
-    leases: [{ placeId: "ash-house", weeklyRentMarks: CINDER_LANE_RENT, occupantHouseholdId: HOUSEHOLD_ID }],
+    households: [ash, birch],
+    leases: [
+      { placeId: "ash-house", weeklyRentMarks: CINDER_LANE_RENT, occupantHouseholdId: HOUSEHOLD_ID },
+      { placeId: "birch-house", weeklyRentMarks: CINDER_LANE_RENT, occupantHouseholdId: "birch" },
+    ],
     stalls: [],
   });
 }
@@ -292,12 +315,13 @@ function createNeighborhoodBonds(world: World): CityRelationships {
   let city = createCity("cinder-lane");
   const houses = ["ash-house", "birch-house", "cedar-house", "maple-house", "willow-house", "moss-house", "orchard-house"];
   for (const id of houses) {
-    city = addPlace(city, { id, name: id, kind: "residence", householdId: HOUSEHOLD_ID });
+    const played = world.households.find((home) => home.homeChunkId === id);
+    city = addPlace(city, { id, name: id, kind: "residence", householdId: played?.id ?? HOUSEHOLD_ID });
   }
   city = addPlace(city, { id: STREET_PLACE, name: "Cinder Lane", kind: "park" });
   city = addPlace(city, { id: "cinder-green", name: "Cinder Green", kind: "park" });
   for (const agent of world.agents) {
-    city = addPerson(city, { id: agent.id, householdId: HOUSEHOLD_ID, traits: bondTraits(agent) });
+    city = addPerson(city, { id: agent.id, householdId: agent.householdId, traits: bondTraits(agent) });
     city = arrive(city, agent.id, "ash-house", 0);
   }
   const meet = (actorId: string, targetId: string, kind: InteractionKind, simSeconds: number) => {

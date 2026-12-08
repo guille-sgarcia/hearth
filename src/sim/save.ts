@@ -34,6 +34,7 @@ function strip(world: World): SaveEnvelope["world"] {
     objects: world.objects.map((object) => ({ ...object, block: object.block ? { ...object.block } : null })),
     relationships: world.relationships.map((rel) => ({ ...rel })),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
+    visits: world.visits.map((visit) => ({ ...visit })),
     activeChunks: [...world.activeChunks],
     moneyMode: world.moneyMode === "tracked" ? "tracked" : "simple",
     shiftRun: [...world.shiftRun],
@@ -131,6 +132,9 @@ export function deserializeWorld(raw: string): World {
     economyRemainder: world.economyRemainder ?? 0,
     buildRevision: world.buildRevision ?? 0,
   } as unknown as World;
+  loaded.visits = Array.isArray(loaded.visits)
+    ? loaded.visits.filter((visit) => visit && typeof visit.guestId === "string" && typeof visit.hostHouseholdId === "string")
+    : [];
   if (loaded.moneyMode !== "simple" && loaded.moneyMode !== "tracked") loaded.moneyMode = "simple";
   loaded.shiftRun = Array.isArray(loaded.shiftRun) ? loaded.shiftRun.filter((id): id is string => typeof id === "string") : [];
   const bank: Record<string, number> = {};

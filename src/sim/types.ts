@@ -48,7 +48,8 @@ export type Followup =
   | { type: "idle" }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
   | { type: "talk"; partnerId: string }
-  | { type: "shift"; workplaceId: string };
+  | { type: "shift"; workplaceId: string }
+  | { type: "visit"; hostHouseholdId: string };
 
 export type Action =
   | {
@@ -160,6 +161,12 @@ export type Household = {
   memberIds: string[];
 };
 
+/** A person from one household spending time in another household's rooms. */
+export type Visit = {
+  guestId: string;
+  hostHouseholdId: string;
+};
+
 export type Clock = {
   day: number;
   minute: number;
@@ -182,6 +189,8 @@ export type World = {
   objects: SimObject[];
   relationships: Relationship[];
   households: Household[];
+  /** Guests currently welcomed into a household that is not their own. */
+  visits: Visit[];
   activeChunks: string[];
   control: Control;
   /**

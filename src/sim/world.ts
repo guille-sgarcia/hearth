@@ -25,19 +25,29 @@ function dressed(seed: number, id: string, flat: Appearance): Pick<Agent, "look"
   return { look, wearing, appearance: wornLook(look, wearing, CATALOGUE) };
 }
 
-const HOUSEHOLD: Household = {
+const ASH: Household = {
   id: "ash",
   name: "Ash House",
   homeChunkId: "ash-house",
-  memberIds: ["mira", "jonah", "adele", "ren"],
+  memberIds: ["mira", "jonah"],
 };
 
-function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] }): Agent {
+const BIRCH: Household = {
+  id: "birch",
+  name: "Birch House",
+  homeChunkId: "birch-house",
+  memberIds: ["adele", "ren"],
+};
+
+function resident(
+  home: Household,
+  partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] },
+): Agent {
   return {
     ...partial,
     role: partial.role ?? "resident",
-    householdId: HOUSEHOLD.id,
-    homeChunkId: HOUSEHOLD.homeChunkId,
+    householdId: home.id,
+    homeChunkId: home.homeChunkId,
     action: null,
     memory: [],
     socialCooldown: 0,
@@ -89,7 +99,7 @@ export function createWorld(seed = 1): World {
     rng: (seed >>> 0) || 1,
     clock: { day: 1, minute: 9 * 60 + 24, timeScale: DEFAULT_TIMESCALE, accumulator: 0 },
     agents: [
-      resident({
+      resident(ASH, {
         id: "mira",
         name: "Mira Ellison",
         role: "player",
@@ -107,7 +117,7 @@ export function createWorld(seed = 1): World {
           belt: "pink", necklace: "pendant", earrings: "studs", freckles: 0.7, smile: 0.6,
         })),
       }),
-      resident({
+      resident(ASH, {
         id: "jonah",
         name: "Jonah Ellison",
         x: 24.0,
@@ -123,7 +133,7 @@ export function createWorld(seed = 1): World {
           topStyle: "tee", top: "#2f6f8f", topAccent: "#f4f1ec", print: "star", belt: "brown", bottomStyle: "trousers", bottom: "#4b4f44", shoeStyle: "sneakers", shoes: "#2a2a2e",
         })),
       }),
-      resident({
+      resident(BIRCH, {
         id: "adele",
         name: "Adele Voss",
         x: 7.1,
@@ -140,7 +150,7 @@ export function createWorld(seed = 1): World {
           necklace: "pearls", earrings: "hoops",
         })),
       }),
-      resident({
+      resident(BIRCH, {
         id: "ren",
         name: "Ren Park",
         x: 21.15,
@@ -166,7 +176,15 @@ export function createWorld(seed = 1): World {
       { a: "jonah", b: "ren", affinity: 16, talks: 0 },
       { a: "adele", b: "ren", affinity: 11, talks: 0 },
     ] satisfies Relationship[],
-    households: [{ ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] }],
+    households: [
+      { ...ASH, memberIds: [...ASH.memberIds] },
+      { ...BIRCH, memberIds: [...BIRCH.memberIds] },
+    ],
+    // Adele and Ren live at Birch and are over at Ash when the lane opens.
+    visits: [
+      { guestId: "adele", hostHouseholdId: "ash" },
+      { guestId: "ren", hostHouseholdId: "ash" },
+    ],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
     moneyMode: "simple",
