@@ -10,6 +10,7 @@ src/hud/              portrait, needs, household funds, clock, pace, bonds, save
 src/main.ts           input and the frame loop
 test/                 headless simulation tests and the glTF art-path test
 docs/                 this design set
+src-tauri/            Tauri 2 window around the Vite app
 ```
 
 `src/sim` has no Three.js import. Appearance colors and hair styles live on the agent so a later create-a-person screen can write them without a renderer change. Household membership is already a list. Money is a number on the agent. Neither is an economy or a family tree yet.
