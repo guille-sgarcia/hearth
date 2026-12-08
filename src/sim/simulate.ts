@@ -1,6 +1,7 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
+import { runningActivities } from "./channels";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
@@ -20,8 +21,10 @@ function nowMinutes(world: World): number {
 
 function maybeDecide(world: World, agent: Agent): void {
   if (agent.role !== "resident") return;
-  const wandering = agent.action?.type === "go" && agent.action.next.type === "idle";
-  const idle = !agent.action || (wandering && nowMinutes(world) >= agent.thinkAt);
+  const running = runningActivities(agent);
+  const wandering = running.length === 1 && running[0].type === "go" && running[0].next.type === "idle";
+  // Walking and talking, or sitting and eating, is not a free moment to pick something else.
+  const idle = running.length === 0 || (wandering && nowMinutes(world) >= agent.thinkAt);
   if (!idle) return;
   beginIntent(world, agent, chooseIntent(world, agent));
   if (agent.action?.type === "go" && agent.action.next.type === "idle") {

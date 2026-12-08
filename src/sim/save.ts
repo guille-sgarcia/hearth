@@ -56,6 +56,7 @@ function strip(world: World): SaveEnvelope["world"] {
         memory: agent.memory.map((item) => ({ ...item })),
         ...(agent.skills ? { skills: agent.skills.map((skill) => ({ ...skill })) } : {}),
         action: agent.action ? structuredClone(agent.action) : null,
+        ...(agent.channels ? { channels: structuredClone(agent.channels) } : {}),
       };
     }),
     objects: world.objects.map((object) => ({ ...object, block: object.block ? { ...object.block } : null })),

@@ -132,6 +132,26 @@ export type Action =
       banked: number;
     };
 
+/**
+ * What a body can do at the same time.
+ * Posture is how they are planted or moving. Hands are what they hold and use.
+ * Attention is who or what they are with. Sleep takes posture and blocks the other two.
+ */
+export type ChannelId = "posture" | "hands" | "attention";
+
+export type PausedActivity = {
+  channel: ChannelId;
+  action: Action;
+};
+
+export type BodyChannels = {
+  posture: Action | null;
+  hands: Action | null;
+  attention: Action | null;
+  /** Set aside by something that needed the same channel, or by sleep. Oldest first. */
+  paused: PausedActivity[];
+};
+
 export type Agent = {
   id: string;
   name: string;
@@ -161,7 +181,16 @@ export type Agent = {
   lifeStage: LifeStage;
   /** Ground is 0. A stair the player climbs sets the next story. */
   story?: number;
+  /**
+   * The posture, or the only thing running when the other channels are empty.
+   * Hands and attention live on `channels` and can run at the same time.
+   */
   action: Action | null;
+  /**
+   * Posture, hands, and attention. Absent on older saves: the single `action` is filed
+   * into its channel the next time the person is stepped.
+   */
+  channels?: BodyChannels;
   /** Player-directed uses waiting behind the one already underway. */
   queue?: QueuedUse[];
   memory: Memory[];

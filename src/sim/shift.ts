@@ -1,4 +1,5 @@
 import { CAREERS } from "../economy/catalog.ts";
+import { ensureChannels, mirror, place } from "./channels";
 import { redress } from "./dress";
 import { depositWage } from "./link";
 import type { Agent, World } from "./types";
@@ -66,7 +67,9 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
 /** `world`, when given, lets the person change for the shift (active wear at physical sites). */
 export function beginShift(agent: Agent, workplaceId: string, world?: World): void {
   const site = workSiteById(workplaceId);
-  agent.action = { type: "shift", workplaceId, banked: 0 };
+  // A shift is a posture. A walk it replaces is dropped; a sit it interrupts can resume.
+  place(ensureChannels(agent), { type: "shift", workplaceId, banked: 0 }, true);
+  mirror(agent);
   if (world) redress(world, agent);
   if (!site) return;
   agent.yaw = Math.atan2(site.focusX - agent.x, site.focusZ - agent.z);

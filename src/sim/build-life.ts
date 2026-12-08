@@ -11,6 +11,7 @@ import { BOUNDS, CELL, STRUCTURES, WALLS, type Wall } from "./layout";
 import { BODY_RADIUS, bodyBlocked, cellBlocked, cellCenter, cellOf } from "./grid";
 import { doorFacesNorth } from "./steps";
 import { promoteQueue, releaseObject, stopAction } from "./actions";
+import { dropTargeted } from "./channels";
 import type { Fixture, ObjectKind, SimObject, World } from "./types";
 
 const HOUSEHOLD_ID = "ash";
@@ -348,8 +349,11 @@ function letGoOf(world: World, ids: ReadonlySet<string>, before: ReadonlyMap<str
       if (agent.action?.type === "use" && was) agent.action.from = { ...was, occupantId: null };
     } else if (action?.type === "go" && action.next.type === "use" && ids.has(action.next.objectId)) {
       releaseObject(world, agent);
-      agent.action = null;
+      dropTargeted(agent, ids);
       promoteQueue(world, agent);
+    } else {
+      // A meal in the hands can end when its table is taken away, and the sit stays.
+      dropTargeted(agent, ids);
     }
   }
 }
