@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { beginIntent } from "../src/sim/actions";
+import { beginIntent, queueUse } from "../src/sim/actions";
 import { chooseIntent } from "../src/sim/decisions";
 import { insideClosedHouse } from "../src/sim/layout";
 import { purseMarks } from "../src/sim/link";
-import { operateShop, shopHourlyMarks, shopOpen, SHOP_KEEPER_ID } from "../src/sim/lane-shop";
+import { operateShop, shopHourlyMarks, shopOpen, tendOffer, SHOP_KEEPER_ID } from "../src/sim/lane-shop";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
+import { accrueShift } from "../src/sim/shift";
 import { simulate } from "../src/sim/simulate";
-import { inTrainingRoom, practiceSkill, readingSkill, SKILL_FADE_PER_MINUTE, SKILL_GAIN_PER_MINUTE, STUDENT_ID, TRAINING_ROOM } from "../src/sim/study";
+import { bookcaseOpen, inTrainingRoom, practiceSkill, readingSkill, studyOffer, SKILL_FADE_PER_MINUTE, SKILL_GAIN_PER_MINUTE, STUDENT_ID, TRAINING_ROOM } from "../src/sim/study";
 import { createWorld } from "../src/sim/world";
 import { workSiteById } from "../src/sim/workplaces";
 
@@ -32,7 +33,7 @@ describe("Ellison stall", () => {
     jonah.z = 8;
     expect(insideClosedHouse(mira.x, mira.z)?.id).toBe("ash-house");
     expect(insideClosedHouse(jonah.x, jonah.z)?.id).toBe("ash-house");
-    expect(shopOpen(world.clock.minute)).toBe(true);
+    expect(shopOpen(world.clock.day, world.clock.minute)).toBe(true);
     expect(workSiteById("ellison-stall")?.name).toBe("Ellison stall");
 
     const before = purseMarks(world);
@@ -47,7 +48,7 @@ describe("Ellison stall", () => {
     expect(jonah.memory.some((item) => item.text === "The Ellison stall paid 3 marks")).toBe(true);
 
     world.clock.minute = 22 * 60;
-    expect(shopOpen(world.clock.minute)).toBe(false);
+    expect(shopOpen(world.clock.day, world.clock.minute)).toBe(false);
     expect(operateShop(world, 90)).toBe(0);
     expect(purseMarks(world)).toBe(before + paid);
   });
@@ -81,6 +82,32 @@ describe("Ellison stall", () => {
     const stall = workSiteById("ellison-stall")!;
     expect(last).toBeTruthy();
     expect(Math.hypot(last!.x - stall.useX, last!.z - stall.useZ)).toBeLessThan(1.5);
+  });
+
+  it("does not pay on Sunday or before Saturday opening, and does not pay a stood hour twice", () => {
+    const world = createWorld(8);
+    const keeper = settled(world, SHOP_KEEPER_ID);
+    keeper.x = 10;
+    keeper.z = 8;
+    world.clock.day = 7;
+    world.clock.minute = 10 * 60;
+    expect(shopOpen(world.clock.day, world.clock.minute)).toBe(false);
+    expect(operateShop(world, 60)).toBe(0);
+    expect(tendOffer(world, keeper)).toBeNull();
+
+    world.clock.day = 6;
+    world.clock.minute = 8 * 60 + 30;
+    expect(shopOpen(world.clock.day, world.clock.minute)).toBe(false);
+    expect(operateShop(world, 20)).toBe(0);
+
+    world.clock.day = 1;
+    world.clock.minute = 10 * 60;
+    const player = world.agents.find((agent) => agent.role === "player")!;
+    player.action = { type: "shift", workplaceId: "ellison-stall", banked: 0 };
+    const before = purseMarks(world);
+    expect(operateShop(world, 60)).toBe(0);
+    expect(accrueShift(world, player, 60)).toBe(shopHourlyMarks());
+    expect(purseMarks(world)).toBe(before + shopHourlyMarks());
   });
 });
 
@@ -130,6 +157,24 @@ describe("reading room", () => {
     expect(readingSkill(adele)?.tick).toBe(100);
   });
 
+  it("does not teach at the bookcase when it is shut", () => {
+    const world = createWorld(11);
+    const adele = settled(world, STUDENT_ID);
+    adele.x = TRAINING_ROOM.x;
+    adele.z = TRAINING_ROOM.z;
+    world.clock.minute = 22 * 60;
+    expect(bookcaseOpen(world.clock.day, world.clock.minute)).toBe(false);
+    practiceSkill(world, 10);
+    expect(readingSkill(adele)?.tick ?? 0).toBe(0);
+
+    world.clock.day = 7;
+    world.clock.minute = 11 * 60;
+    expect(bookcaseOpen(world.clock.day, world.clock.minute)).toBe(false);
+    expect(studyOffer(world, adele)).toBeNull();
+    practiceSkill(world, 10);
+    expect(readingSkill(adele)?.tick ?? 0).toBe(0);
+  });
+
   it("keeps the stall bank and the page tick in a save", () => {
     const world = createWorld(5);
     const adele = world.agents.find((agent) => agent.id === STUDENT_ID)!;
@@ -159,5 +204,44 @@ describe("reading room", () => {
     expect(cleaned.agents.find((agent) => agent.id === STUDENT_ID)?.skills).toEqual([
       { id: "reading", part: "page", tick: 4 },
     ]);
+  });
+});
+
+function actionType(agent: { action: { type: string } | null }): string | null {
+  return agent.action?.type ?? null;
+}
+
+describe("a closed counter", () => {
+  it("turns a person away and still lets the kitchen cook", () => {
+    const world = createWorld(12);
+    const player = world.agents.find((agent) => agent.role === "player")!;
+    world.clock.minute = 22 * 60;
+    const away = queueUse(world, player, "green-counter", "cook");
+    expect(away.ok).toBe(false);
+    if (!away.ok) expect(away.reason).toBe("The counter is closed");
+    expect(player.action?.type).not.toBe("use");
+
+    const counter = world.objects.find((object) => object.id === "green-counter")!;
+    player.x = counter.useX;
+    player.z = counter.useZ;
+    player.action = null;
+    const stood = queueUse(world, player, "green-counter", "cook");
+    expect(stood.ok).toBe(false);
+    expect(actionType(player)).toBe("go");
+    expect(player.memory.some((item) => item.text === "The counter is closed")).toBe(true);
+
+    player.action = null;
+    const kitchen = queueUse(world, player, "ash-counter", "cook");
+    expect(kitchen.ok).toBe(true);
+
+    const bakery = workSiteById("bakery")!;
+    player.x = bakery.useX;
+    player.z = bakery.useZ;
+    player.action = null;
+    player.memory = [];
+    world.control.interact = true;
+    simulate(world, 0.05);
+    expect(actionType(player)).not.toBe("shift");
+    expect(player.memory.some((item) => item.text === "The counter is closed")).toBe(true);
   });
 });

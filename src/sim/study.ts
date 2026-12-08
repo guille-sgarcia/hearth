@@ -1,10 +1,10 @@
-import { isDayWork } from "./time";
+import { shopOpen } from "./block";
 import type { Agent, Skill, World } from "./types";
 
 /**
  * The reading room is the Ash bookcase. Adele goes there.
  * The reading skill has one part, the page. Its tick rises while she is in
- * the room and fades slowly once she leaves.
+ * the room and the bookcase is open, and fades slowly once she leaves or it shuts.
  */
 export const TRAINING_ROOM = {
   id: "reading-room",
@@ -31,12 +31,17 @@ export function inTrainingRoom(agent: Agent): boolean {
   return Math.hypot(agent.x - TRAINING_ROOM.x, agent.z - TRAINING_ROOM.z) <= TRAINING_ROOM.radius;
 }
 
+/** The Ash bookcase teaches while the reading room's door is open. */
+export function bookcaseOpen(day: number, minute: number): boolean {
+  return shopOpen("reading-room", day, minute);
+}
+
 /**
- * How much the reading room appeals. Null for anyone else, at night, or when
- * hunger or sleep should win. Standing in the room is not a new errand.
+ * How much the reading room appeals. Null for anyone else, when the bookcase
+ * is shut, or when hunger or sleep should win. Standing in the room is not a new errand.
  */
 export function studyOffer(world: World, agent: Agent): number | null {
-  if (agent.id !== STUDENT_ID || !isDayWork(world.clock.minute)) return null;
+  if (agent.id !== STUDENT_ID || !bookcaseOpen(world.clock.day, world.clock.minute)) return null;
   if (agent.needs.hunger < 40 || agent.needs.energy < 35) return null;
   if (inTrainingRoom(agent)) return null;
   const distance = Math.hypot(TRAINING_ROOM.x - agent.x, TRAINING_ROOM.z - agent.z);
@@ -51,11 +56,12 @@ function ensureReading(agent: Agent): Skill {
   return skill;
 }
 
-/** Raise the page tick in the room. Fade it slowly everywhere else. */
+/** Raise the page tick in the room while the bookcase is open. Fade it slowly otherwise. */
 export function practiceSkill(world: World, simMinutes: number): void {
   if (!(simMinutes > 0)) return;
+  const teaching = bookcaseOpen(world.clock.day, world.clock.minute);
   for (const agent of world.agents) {
-    const present = agent.id === STUDENT_ID && inTrainingRoom(agent);
+    const present = agent.id === STUDENT_ID && inTrainingRoom(agent) && teaching;
     if (!present && !readingSkill(agent)) continue;
     const skill = ensureReading(agent);
     if (present) skill.tick = Math.min(100, skill.tick + simMinutes * SKILL_GAIN_PER_MINUTE);

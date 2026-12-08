@@ -28,7 +28,9 @@ import { LANE_Z, routeTo } from "./street-map";
 import type { Action, Agent, CommuteAim, Followup, SimObject, World } from "./types";
 import { affinityBetween, isBusy, shiftAffinity } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
-import { applyDuty, markAttendance, type Attendance, type DutyOrder } from "./duties";
+import { placeOpen } from "./calendar";
+import { shopOpen as doorOpen } from "./block";
+import { applyDuty, dutyKind, markAttendance, type Attendance, type DutyOrder } from "./duties";
 import {
   alightAt,
   atHome,
@@ -998,6 +1000,23 @@ export function dropQueued(agent: Agent, index: number): void {
   agent.queue = (agent.queue ?? []).filter((_, at) => at !== index);
 }
 
+/** The cafe counter serves only while the green is open. */
+function cafeShut(world: World, object: { id: string }): boolean {
+  return object.id === "green-counter" && !placeOpen("cinder-green", world.clock.day, world.clock.minute);
+}
+
+/** The bakery counter serves only while its door is open. */
+function counterWorkplaceShut(world: World, workplaceId: string): boolean {
+  return dutyKind(workplaceId) === "counter" && !doorOpen(workplaceId, world.clock.day, world.clock.minute);
+}
+
+/** A closed counter does not serve. The person steps away. */
+function turnFromCounter(world: World, agent: Agent, replacing: Action | null, x: number, z: number, place: string): void {
+  remember(world, agent, "The counter is closed", { place, weight: 24, slant: -0.25 });
+  if (replacing) commit(world, agent, replacing, null);
+  go(world, agent, x, z, { type: "idle" });
+}
+
 /** Append a use of this object. If the person is free, they set off at once. */
 export function queueUse(
   world: World,
@@ -1013,6 +1032,12 @@ export function queueUse(
   if (object.unreachable) return { ok: false, reason: `Nowhere to stand at the ${object.label.toLowerCase()}` };
   if (offer.verb === "eat" && object.servings !== null && object.servings <= 0) {
     return { ok: false, reason: `${object.label} is empty` };
+  }
+  if (cafeShut(world, object)) {
+    const atCounter = Math.hypot(agent.x - object.useX, agent.z - object.useZ) < 2.4;
+    if (atCounter) turnFromCounter(world, agent, null, object.useX, object.useZ - 2, "cinder-green");
+    else remember(world, agent, "The counter is closed", { place: "cinder-green", weight: 24, slant: -0.25 });
+    return { ok: false, reason: "The counter is closed" };
   }
   if (alreadyListed(world, agent, object.id)) return { ok: false, reason: "Already on your list" };
   if (reservedBy(world, object.id, agent.id)) {
@@ -1365,6 +1390,11 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     return;
   }
   if (next.type === "shift") {
+    if (counterWorkplaceShut(world, next.workplaceId)) {
+      const site = workSiteById(next.workplaceId);
+      turnFromCounter(world, agent, replacing, site?.doorX ?? agent.x, 1.7, next.workplaceId);
+      return;
+    }
     beginShift(agent, next.workplaceId, world);
     return;
   }
@@ -1389,6 +1419,11 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
   if (object.servings !== null && object.servings <= 0) {
     releaseClaim(world, agent, object.id);
     done();
+    return;
+  }
+  if (cafeShut(world, object)) {
+    releaseClaim(world, agent, object.id);
+    turnFromCounter(world, agent, replacing, object.useX, object.useZ - 2, "cinder-green");
     return;
   }
   object.occupantId = agent.id;
@@ -2327,6 +2362,12 @@ export function startPlayerUse(world: World): void {
     return;
   }
   if (!best) return;
+  if (best.kind === "shift" && counterWorkplaceShut(world, best.id)) {
+    const site = workSiteById(best.id);
+    cancelAction(world, player);
+    turnFromCounter(world, player, null, site?.doorX ?? player.x, 1.7, best.id);
+    return;
+  }
   cancelAction(world, player);
   if (best.kind === "shift") {
     markAttendance(world, best.id, "follow");
