@@ -16,7 +16,6 @@ import {
   channelOf,
   clearChannels,
   ensureChannels,
-  holdsObject,
   isBlocked,
   liveTalk,
   mirror,
@@ -81,10 +80,45 @@ function sleeping(action: Action | null): boolean {
   return action?.type === "use" && action.verb === "sleep";
 }
 
+/** The piece a use or the walk to it has claimed. Answering a call claims nothing. */
+function useTarget(action: Action): string | null {
+  if (action.type === "use" && action.clip !== "answer") return action.objectId;
+  if (action.type === "go" && action.next.type === "use" && action.next.clip !== "answer") return action.next.objectId;
+  return null;
+}
+
+/**
+ * True when a running or paused activity still needs this piece: it is the use,
+ * a piece used from the same spot, or the seat borrowed to eat or to watch.
+ */
+function stillHeld(world: World, agent: Agent, id: string): boolean {
+  for (const action of activitiesOf(agent)) {
+    const objectId = useTarget(action);
+    if (!objectId) continue;
+    if (objectId === id) return true;
+    const object = world.objects.find((item) => item.id === objectId);
+    if (!object) continue;
+    if (spotMates(world, object).some((item) => item.id === id)) return true;
+    const fixture = fixtureOf(object);
+    if (fixture !== "table" && fixture !== "television") continue;
+    const seat = seatBeside(world, object, agent.id, fixture === "table" ? TABLE_SEAT_REACH : undefined);
+    if (seat?.id === id) return true;
+  }
+  return false;
+}
+
+/** Drop claims no remaining activity needs, so a cancelled walk does not leave a seat taken. */
+function releaseUnheld(world: World, agent: Agent): void {
+  for (const object of world.objects) {
+    if (object.occupantId !== agent.id || stillHeld(world, agent, object.id)) continue;
+    object.occupantId = null;
+  }
+}
+
 /** Let go of a finished use's piece, and of a seat it borrowed, when no channel still needs them. */
 function releaseUse(world: World, agent: Agent, action: Extract<Action, { type: "use" }>): void {
   const releaseId = (id: string) => {
-    if (holdsObject(agent, id)) return;
+    if (stillHeld(world, agent, id)) return;
     const piece = world.objects.find((item) => item.id === id);
     if (piece?.occupantId === agent.id) piece.occupantId = null;
   };
@@ -298,6 +332,9 @@ export function stopAction(world: World, agent: Agent): void {
     }
     commit(world, agent, action, null);
   }
+  // A seat sleep paused, or a walk sleep replaced, is free once nothing left is using it.
+  // A get-up still under way keeps its piece until that clip finishes.
+  releaseUnheld(world, agent);
   mirror(agent);
 }
 
@@ -377,8 +414,25 @@ function climbChain(fromStory: number, toStory: number): StairPortal[] | null {
   return null;
 }
 
+/**
+ * A new walk cancels the walk it replaces. That earlier use, and a seat it borrowed, are free
+ * now, unless some other activity (a meal sleep has not cancelled) still needs the piece.
+ * The same use keeps its claim. A sit that is only paused is left for sleep to resume.
+ */
+function releaseSupersededWalk(world: World, agent: Agent, next: Followup): void {
+  const channels = agent.channels;
+  if (!channels || channels.posture?.type !== "go") return;
+  const previous = channels.posture;
+  if (previous.next.type !== "use" || previous.next.clip === "answer") return;
+  if (next.type === "use" && next.objectId === previous.next.objectId) return;
+  channels.posture = null;
+  mirror(agent);
+  releaseFollowup(world, agent, previous.next);
+}
+
 function go(world: World, agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null, story = 0): void {
   publishHousehold(world);
+  releaseSupersededWalk(world, agent, next);
   // A walk over to answer the phone claims nothing (the caller holds the handset).
   const answering = next.type === "use" && next.clip === "answer";
   if (next.type === "use" && !answering) {
@@ -562,31 +616,31 @@ function smoothRun(points: { x: number; z: number; story?: number }[], story: nu
   return cut;
 }
 
-/** Where a person is going, if they already have a point in mind. */
-function aimedAt(agent: Agent): { x: number; z: number; story: number } | null {
+/** Every standing spot already claimed: the walk under way, and each walk still waiting. */
+function standingClaims(agent: Agent): { x: number; z: number; story: number }[] {
+  const claims: { x: number; z: number; story: number }[] = [];
   const posture = agent.channels?.posture;
-  const action = posture?.type === "go" ? posture : agent.action;
+  const action = posture?.type === "go" ? posture : agent.action?.type === "go" ? agent.action : null;
   if (action?.type === "go" && action.waypoints.length > 0) {
     const last = action.waypoints[action.waypoints.length - 1];
-    return { x: last.x, z: last.z, story: last.story ?? agent.story ?? 0 };
+    claims.push({ x: last.x, z: last.z, story: last.story ?? agent.story ?? 0 });
   }
-  const queued = agent.queue ?? [];
-  for (let i = queued.length - 1; i >= 0; i -= 1) {
-    const to = queued[i]?.to;
-    if (to) return to;
+  for (const item of agent.queue ?? []) {
+    if (item.to) claims.push(item.to);
   }
-  return null;
+  return claims;
 }
 
-/** True when a body, or the spot another body is heading for, already has this point. */
+/** True when a body, or a standing spot another body has claimed, already has this point. */
 function spotTaken(world: World, agent: Agent, x: number, z: number, story: number): boolean {
   if (bodyBlocked(x, z, BODY_RADIUS, story)) return true;
   for (const other of world.agents) {
     if (other.id === agent.id || (other.story ?? 0) !== story) continue;
     const need = bodyClearance(agent.appearance, other.appearance);
     if (Math.hypot(other.x - x, other.z - z) < need) return true;
-    const aim = aimedAt(other);
-    if (aim && aim.story === story && Math.hypot(aim.x - x, aim.z - z) < need) return true;
+    for (const aim of standingClaims(other)) {
+      if (aim.story === story && Math.hypot(aim.x - x, aim.z - z) < need) return true;
+    }
   }
   return false;
 }
@@ -647,8 +701,8 @@ function standAside(
       return { x: cx, z: cz };
     }
   }
-  // Nowhere beside it is free. Walk to the piece anyway: someone standing there is asked to step aside.
-  return { x, z };
+  // Nowhere beside it is free. Do not send a second person onto the spot.
+  return null;
 }
 
 /** Other people on this floor, except someone already standing on the point we must reach. */
@@ -2059,13 +2113,17 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
       }
     }
     if (!closer && occupied) {
-      // Someone is standing on the spot this use starts from: they are asked to make way, and
-      // the walk waits a moment for them rather than starting the use inside their body.
+      // Someone is standing on the spot this use starts from: they are asked to make way.
+      // If they stay, the walk ends where it is and the piece is free. The use does not start in their place.
       const last = action.waypoints.length === 1 && action.next.type === "use";
+      const blocker = world.agents.find((other) => bodiesOverlap(agent, other, target.x, target.z)) ?? null;
       if (last && action.stuck < MAKE_WAY_WAIT) {
         action.stuck += 1;
-        const blocker = world.agents.find((other) => bodiesOverlap(agent, other, target.x, target.z));
         if (blocker) makeWay(world, blocker, agent, target.x, target.z);
+        return;
+      }
+      if (last) {
+        giveUp(world, agent, action, blocker);
         return;
       }
       action.waypoints.shift();
