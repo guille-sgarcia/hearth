@@ -1,11 +1,18 @@
-import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction, syncHands } from "./actions";
+import { progressAction, beginIntent, startPlayerUse, syncHands } from "./actions";
 import { advanceAway, inCameraRange } from "./away";
+import { advanceDuties, rollDuties } from "./duties";
+import { agePeople } from "./aging";
+import { driftNeighborhood } from "./block";
+import { runningActivities } from "./channels";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
-import { ageResidents, refreshDistrict } from "./life";
+import { maintainGoals } from "./goals";
+import { operateShop } from "./lane-shop";
 import { syncPurse } from "./link";
+import { fadeMemories } from "./memory";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
+import { practiceSkill } from "./study";
 import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock } from "./time";
 import type { Agent, World } from "./types";
 import { servingsHeld } from "./object-actions";
@@ -16,8 +23,10 @@ function nowMinutes(world: World): number {
 
 function maybeDecide(world: World, agent: Agent): void {
   if (agent.role !== "resident") return;
-  const wandering = agent.action?.type === "go" && agent.action.next.type === "idle";
-  const idle = !agent.action || (wandering && nowMinutes(world) >= agent.thinkAt);
+  const running = runningActivities(agent);
+  const wandering = running.length === 1 && running[0].type === "go" && running[0].next.type === "idle";
+  // Walking and talking, or sitting and eating, is not a free moment to pick something else.
+  const idle = running.length === 0 || (wandering && nowMinutes(world) >= agent.thinkAt);
   if (!idle) return;
   beginIntent(world, agent, chooseIntent(world, agent));
   if (agent.action?.type === "go" && agent.action.next.type === "idle") {
@@ -45,27 +54,20 @@ function substep(world: World, realSeconds: number): void {
   const pace = world.clock.timeScale;
   if (pace <= 0) return;
   const simMinutes = realSeconds * pace;
-  // Residents walk with the pace. The controlled person keeps a real-time step so steering stays usable.
+  // Residents walk with the pace. The controlled person keeps a real-time step.
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
-  const dayBefore = world.clock.day;
+  const day = world.clock.day;
   advanceClock(world.clock, realSeconds);
-  if (world.clock.day > dayBefore) ageResidents(world, world.clock.day - dayBefore);
+  if (world.clock.day !== day) rollDuties(world);
+  agePeople(world, simMinutes);
+  driftNeighborhood(world, simMinutes);
+  maintainGoals(world);
   restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
-  if (player) {
-    const moving = Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.12;
-    // Steering off a piece in use gets up first (its get-up clip), then walks.
-    const using = player.action?.type === "use" && player.action.clip !== "answer";
-    if (moving && using) stopAction(world, player);
-    else if (moving) {
-      cancelAction(world, player);
-      moveAgent(world, player, world.control.wishX, world.control.wishZ, realSeconds);
-    }
-    if (world.control.interact) {
-      world.control.interact = false;
-      if (!moving) startPlayerUse(world);
-    }
+  if (player && world.control.interact) {
+    world.control.interact = false;
+    startPlayerUse(world);
   }
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
@@ -78,25 +80,28 @@ function substep(world: World, realSeconds: number): void {
     } else advanceAway(world, agent, step, simMinutes);
     syncHands(agent);
     decayNeeds(agent, simMinutes);
+    fadeMemories(agent, simMinutes);
   }
+  operateShop(world, simMinutes);
+  practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);
+  advanceDuties(world, simMinutes);
   applyStream(world);
 }
 
 export function simulate(world: World, realSeconds: number): void {
-  if (realSeconds > 0 && world.clock.timeScale <= 0) {
+  if (realSeconds <= 0) return;
+  if (world.clock.timeScale <= 0) {
     world.clock.accumulator = 0;
     world.control.interact = false;
-  } else if (realSeconds > 0) {
-    world.clock.accumulator += realSeconds;
-    let guard = 0;
-    const guardMax = Math.ceil(realSeconds / SUBSTEP) + 2;
-    while (world.clock.accumulator >= SUBSTEP - 1e-9 && guard < guardMax) {
-      substep(world, SUBSTEP);
-      world.clock.accumulator -= SUBSTEP;
-      guard += 1;
-    }
+    return;
   }
-  // A held clock still rewrites who is open. A zero-length frame must not skip that.
-  refreshDistrict(world);
+  world.clock.accumulator += realSeconds;
+  let guard = 0;
+  const guardMax = Math.ceil(realSeconds / SUBSTEP) + 2;
+  while (world.clock.accumulator >= SUBSTEP - 1e-9 && guard < guardMax) {
+    substep(world, SUBSTEP);
+    world.clock.accumulator -= SUBSTEP;
+    guard += 1;
+  }
 }

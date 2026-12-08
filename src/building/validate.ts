@@ -1,4 +1,4 @@
-import { collinearOverlap, dist, distToSegment, finite, finitePoint, pointAlong, pointInPolygon, segmentsCross, wallFrame } from './geom.ts';
+import { centroid, collinearOverlap, dist, distToSegment, finite, finitePoint, pointAlong, pointInPolygon, segmentsCross, wallFrame } from './geom.ts';
 import {
   cloneModel,
   fail,
@@ -7,6 +7,7 @@ import {
   type BuildingResult,
   type Exterior,
   type FloorFinish,
+  type FloorSpan,
   type FurniturePiece,
   type HouseholdModel,
   type Opening,
@@ -18,6 +19,7 @@ import {
   type WallSegment,
 } from './model.ts';
 import { deriveRooms, roomById } from './rooms.ts';
+import { destinationStory, floorPolygon, MAX_STORY, onWalkableFloor, stairEnds, storyOf } from './stories.ts';
 
 const LIMITS = {
   minLength: 0.35,
@@ -42,6 +44,7 @@ function idsOf(model: HouseholdModel): Set<string> {
   for (const opening of model.openings) ids.add(opening.id);
   for (const piece of model.furniture) ids.add(piece.id);
   for (const stair of model.stairs) ids.add(stair.id);
+  for (const floor of model.floors ?? []) ids.add(floor.id);
   for (const roof of model.roofs ?? []) ids.add(roof.id);
   return ids;
 }
@@ -352,6 +355,113 @@ function stairPiece(stair: StairRun): FurniturePiece {
   };
 }
 
+function floorBounds(span: Pick<FloorSpan, 'a' | 'b'>) {
+  return {
+    minX: Math.min(span.a.x, span.b.x),
+    maxX: Math.max(span.a.x, span.b.x),
+    minZ: Math.min(span.a.z, span.b.z),
+    maxZ: Math.max(span.a.z, span.b.z),
+  };
+}
+
+function floorsOverlap(left: Pick<FloorSpan, 'a' | 'b'>, right: Pick<FloorSpan, 'a' | 'b'>): boolean {
+  const a = floorBounds(left);
+  const b = floorBounds(right);
+  const gap = 0.05;
+  return a.minX < b.maxX - gap && a.maxX > b.minX + gap && a.minZ < b.maxZ - gap && a.maxZ > b.minZ + gap;
+}
+
+function floorIssues(model: HouseholdModel, span: FloorSpan): BuildingIssue[] | undefined {
+  if (!span.id.trim()) return [issue('floor-id', 'A floor needs an id')];
+  if (!finitePoint(span.a) || !finitePoint(span.b)) return [issue('floor-outside', `${span.id} is not on the lot`)];
+  const story = storyOf(span.story);
+  if (!Number.isInteger(story) || story < 0 || story > MAX_STORY) {
+    return [issue('floor-story', 'Floors run from the ground to the third story')];
+  }
+  const width = Math.abs(span.b.x - span.a.x);
+  const depth = Math.abs(span.b.z - span.a.z);
+  if (width < 1.2 || depth < 1.2 || width > 40 || depth > 40) {
+    return [issue('floor-size', `${span.id} is not a walkable floor`)];
+  }
+  for (const other of model.floors ?? []) {
+    if (other.id === span.id || storyOf(other.story) !== story) continue;
+    if (floorsOverlap(span, other)) return [issue('floor-overlap', `${span.id} covers a floor already there`)];
+  }
+  if (story > 0 && !onWalkableFloor(model, story - 1, centroid(floorPolygon(span)))) {
+    return [issue('floor-support', `${span.id} needs a floor under it`)];
+  }
+  return undefined;
+}
+
+export function tryAddFloor(model: HouseholdModel, span: FloorSpan): BuildingResult<HouseholdModel> {
+  if (idsOf(model).has(span.id)) return fail('duplicate-id', `${span.id} is already in this house`);
+  const problem = floorIssues(model, span);
+  if (problem) return { ok: false, issues: problem };
+  const next = cloneModel(model);
+  next.floors = [...(next.floors ?? []), { ...span, a: { ...span.a }, b: { ...span.b }, story: storyOf(span.story) }];
+  return { ok: true, value: next };
+}
+
+export function tryRemoveFloor(model: HouseholdModel, floorId: string): BuildingResult<HouseholdModel> {
+  const span = (model.floors ?? []).find((floor) => floor.id === floorId);
+  if (!span) return fail('not-found', `No floor ${floorId}`);
+  const next = cloneModel(model);
+  next.floors = (next.floors ?? []).filter((floor) => floor.id !== floorId);
+  for (const higher of next.floors ?? []) {
+    const story = storyOf(higher.story);
+    if (story <= 0) continue;
+    if (!onWalkableFloor(next, story - 1, centroid(floorPolygon(higher)))) {
+      return fail('floor-support', `${span.id} is holding the floor above`);
+    }
+  }
+  for (const stair of next.stairs) {
+    const from = storyOf(stair.story);
+    const to = destinationStory(stair);
+    const had = (model.floors ?? []).some((floor) => storyOf(floor.story) === from || storyOf(floor.story) === to);
+    const still = (next.floors ?? []).some((floor) => storyOf(floor.story) === from || storyOf(floor.story) === to);
+    if (!had || !still) continue;
+    if (stairLinkIssues(next, stair)) return fail('floor-stair', `${span.id} is holding a stair`);
+  }
+  return { ok: true, value: next };
+}
+
+/** A stair that uses player-placed floors has to meet a walkable floor at both ends. */
+function stairLinkIssues(model: HouseholdModel, stair: StairRun): BuildingIssue[] | undefined {
+  const from = storyOf(stair.story);
+  const to = destinationStory(stair);
+  if (from < 0 || from > MAX_STORY || to < 0 || to > MAX_STORY || Math.abs(to - from) !== 1) {
+    return [issue('stair-story', `${stair.id} connects the next floor, up to the third story`)];
+  }
+  const ends = stairEnds(stair);
+  if (!onWalkableFloor(model, from, ends.foot)) {
+    return [issue('stair-floor', `${stair.id} does not meet a walkable floor`)];
+  }
+  if (!onWalkableFloor(model, to, ends.land)) {
+    return [issue('stair-floor', `${stair.id} does not reach the next floor`)];
+  }
+  return undefined;
+}
+
+function stairClashes(model: HouseholdModel, stair: StairRun): BuildingIssue[] | undefined {
+  const piece = stairPiece(stair);
+  const story = piece.story ?? 0;
+  for (const other of model.furniture) {
+    if ((other.story ?? 0) !== story) continue;
+    if (footprintsOverlap(piece, other)) return [issue('furniture-overlap', `${stair.id} overlaps ${other.id}`)];
+  }
+  for (const other of model.stairs) {
+    if (other.id === stair.id || (other.story ?? 0) !== story) continue;
+    if (footprintsOverlap(piece, stairPiece(other))) return [issue('furniture-overlap', `${stair.id} overlaps ${other.id}`)];
+  }
+  for (const wall of model.walls) {
+    if ((wall.story ?? 0) !== story) continue;
+    if (footprintInsideWall(piece, wall, model.openings)) {
+      return [issue('furniture-outside', `${stair.id} intersects ${wall.id}`)];
+    }
+  }
+  return undefined;
+}
+
 function stairIssues(model: HouseholdModel, stair: StairRun): BuildingIssue[] | undefined {
   if (!stair.id.trim()) return [issue('stair-id', 'A stair needs an id')];
   if (!finitePoint(stair.position) || !finite(stair.rotation)) return [issue('stair-outside', `${stair.id} is not on the floor`)];
@@ -366,6 +476,12 @@ function stairIssues(model: HouseholdModel, stair: StairRun): BuildingIssue[] | 
   }
   if (!Number.isInteger(stair.steps) || stair.steps < 4 || stair.steps > 18) {
     return [issue('stair-size', `${stair.id} needs a whole number of steps`)];
+  }
+  const from = storyOf(stair.story);
+  const to = destinationStory(stair);
+  const placed = (model.floors ?? []).some((floor) => storyOf(floor.story) === from || storyOf(floor.story) === to);
+  if (placed) {
+    return stairLinkIssues(model, stair) ?? stairClashes(model, stair);
   }
   return furnitureIssues(model, stairPiece(stair))?.map((item) =>
     item.code === 'furniture-kind' ? issue('stair-size', item.message) : item,
@@ -494,6 +610,126 @@ export function trySetOpeningStyle(model: HouseholdModel, openingId: string, sty
   target.style = style;
   const problem = openingIssues(next, target);
   if (problem) return { ok: false, issues: problem };
+  return { ok: true, value: next };
+}
+
+const RUN_LINE = 0.08;
+const RUN_MEET = 0.2;
+const RUN_HEIGHT = 0.02;
+
+function lineGap(a: Vec2, b: Vec2, point: Vec2): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const px = -dz / len;
+  const pz = dx / len;
+  return Math.abs((point.x - a.x) * px + (point.z - a.z) * pz);
+}
+
+function endsMeet(left: WallSegment, right: WallSegment): boolean {
+  return [right.a, right.b].some((point) => dist(left.a, point) <= RUN_MEET || dist(left.b, point) <= RUN_MEET);
+}
+
+/**
+ * Walls on one story that share a straight line, meet end to end, and are already the same height.
+ * A corner is a different run. A short fence on the same line stays out.
+ */
+export function wallRun(model: HouseholdModel, wallId: string): string[] {
+  const start = model.walls.find((wall) => wall.id === wallId);
+  if (!start) return [];
+  const story = storyOf(start.story);
+  const line = model.walls.filter((wall) => {
+    if (storyOf(wall.story) !== story) return false;
+    if (Math.abs(wall.height - start.height) > RUN_HEIGHT) return false;
+    return lineGap(start.a, start.b, wall.a) <= RUN_LINE && lineGap(start.a, start.b, wall.b) <= RUN_LINE;
+  });
+  const ids = new Set<string>([start.id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const wall of line) {
+      if (ids.has(wall.id)) continue;
+      const touches = line.some((other) => ids.has(other.id) && endsMeet(wall, other));
+      if (!touches) continue;
+      ids.add(wall.id);
+      grew = true;
+    }
+  }
+  return [...ids];
+}
+
+/** Instant. The floor under the run does not move. */
+export function trySetWallRunHeight(model: HouseholdModel, wallId: string, height: number): BuildingResult<HouseholdModel> {
+  if (!finite(height) || height < LIMITS.minHeight || height > LIMITS.maxHeight) {
+    return fail('wall-size', `A wall run sits between ${LIMITS.minHeight} and ${LIMITS.maxHeight} m`);
+  }
+  const ids = wallRun(model, wallId);
+  if (ids.length === 0) return fail('not-found', `No wall ${wallId}`);
+  const next = cloneModel(model);
+  const members = new Set(ids);
+  for (const wall of next.walls) {
+    if (members.has(wall.id)) wall.height = height;
+  }
+  for (const opening of next.openings) {
+    if (!members.has(opening.wallId)) continue;
+    const problem = openingIssues(next, opening);
+    if (problem) return { ok: false, issues: problem };
+  }
+  return { ok: true, value: next };
+}
+
+function roofsOnStory(model: HouseholdModel, story: number): RoofSpan[] {
+  return (model.roofs ?? []).filter((roof) => storyOf(roof.story) === story);
+}
+
+/** Shingle, slate, or tile on every roof of one story. Other stories stay. */
+export function trySetStoryRoofCovering(model: HouseholdModel, story: number, covering: RoofCovering): BuildingResult<HouseholdModel> {
+  const roofs = roofsOnStory(model, story);
+  if (roofs.length === 0) return fail('not-found', 'This story has no roof');
+  let next: HouseholdModel = model;
+  for (const roof of roofs) {
+    const covered = trySetRoofCovering(next, roof.id, covering);
+    if (!covered.ok) return covered;
+    next = covered.value;
+    if (covering === 'shingle') {
+      const cleared = trySetRoofColor(next, roof.id, undefined);
+      if (!cleared.ok) return cleared;
+      next = cleared.value;
+    }
+  }
+  return { ok: true, value: next };
+}
+
+/** A kit color on every roof of one story. Other stories stay. */
+export function trySetStoryRoofColor(
+  model: HouseholdModel,
+  story: number,
+  color: RoofColor | undefined,
+): BuildingResult<HouseholdModel> {
+  const roofs = roofsOnStory(model, story);
+  if (roofs.length === 0) return fail('not-found', 'This story has no roof');
+  let next: HouseholdModel = model;
+  for (const roof of roofs) {
+    const painted = trySetRoofColor(next, roof.id, color);
+    if (!painted.ok) return painted;
+    next = painted.value;
+  }
+  return { ok: true, value: next };
+}
+
+/** Gable, shed, hip, or flat on every roof of one story. Other stories stay. */
+export function trySetStoryRoofForm(model: HouseholdModel, story: number, form: RoofSpan['form']): BuildingResult<HouseholdModel> {
+  if (form !== undefined && form !== 'gable' && form !== 'shed' && form !== 'hip' && form !== 'flat') {
+    return fail('roof-covering', 'A roof is a gable, a shed, a hip, or flat');
+  }
+  const roofs = roofsOnStory(model, story);
+  if (roofs.length === 0) return fail('not-found', 'This story has no roof');
+  let next: HouseholdModel = model;
+  for (const roof of roofs) {
+    const formed = trySetRoofForm(next, roof.id, form);
+    if (!formed.ok) return formed;
+    next = formed.value;
+  }
   return { ok: true, value: next };
 }
 

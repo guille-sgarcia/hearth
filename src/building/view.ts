@@ -2,18 +2,22 @@ import * as THREE from 'three';
 
 import { FLOOR_MODULE, KIT_DOOR, KIT_RETURN, KIT_ROOF, KIT_WALL, KIT_WINDOW, type BuildingAssets } from './assets.ts';
 import { centroid, pointInPolygon } from './geom.ts';
-import type { FloorFinish, FurnitureKind, HouseholdModel, Opening, PieceFinish, RoofColor, RoofSpan, StairRun, Vec2, WallSegment, YardFence } from './model.ts';
+import type { FloorFinish, FloorSpan, FurnitureKind, HouseholdModel, Opening, PieceFinish, RoofColor, RoofSpan, StairRun, Vec2, WallSegment, YardFence } from './model.ts';
 import { INTERIOR_COLOR } from './wall-materials.ts';
 import { deriveRooms, roomById, storiesOf } from './rooms.ts';
 import {
+  canonicalFloorY,
   destinationStory,
+  EXTERIOR_GROUND,
   FINISHED_FLOOR,
   finishedFloorY,
+  floorPolygon,
   groundWallTop,
   SLAB_THICKNESS,
   stairOpening,
   storyBaseY,
   storyOf,
+  storySurfaceY,
 } from './stories.ts';
 
 const HOUSEHOLD = 'hearth-household';
@@ -329,13 +333,13 @@ export function createStairMesh(stair: StairRun, lowerY: number, upperY: number)
   return group;
 }
 
-function placeStair(assets: BuildingAssets, stair: StairRun, groundTop: number): THREE.Object3D {
+function placeStair(assets: BuildingAssets, stair: StairRun, model: HouseholdModel): THREE.Object3D {
   const from = storyOf(stair.story);
   const to = destinationStory(stair);
   const lower = Math.min(from, to);
   const upper = Math.max(from, to);
-  const lowerY = finishedFloorY(lower, groundTop);
-  const upperY = finishedFloorY(upper, groundTop);
+  const lowerY = storySurfaceY(model, lower);
+  const upperY = storySurfaceY(model, upper);
   if (stair.form === 'return') {
     const object = assets.returnStair.clone(true);
     renamePrefix(object, 'Stair.return', `Stair.${stair.id}`);
@@ -395,6 +399,26 @@ export function createFloorSlab(
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+function placeFloorSpan(model: HouseholdModel, span: FloorSpan): THREE.Object3D {
+  const story = storyOf(span.story);
+  const polygon = floorPolygon(span);
+  const top = canonicalFloorY(story);
+  const bottom = story <= 0 ? top - 0.18 : top - SLAB_THICKNESS;
+  const holes =
+    story <= 0
+      ? []
+      : model.stairs
+          .filter((stair) => Math.max(storyOf(stair.story), destinationStory(stair)) === story)
+          .map((stair) => stairOpening(stair))
+          .filter((hole) => pointInPolygon(centroid(hole), polygon));
+  const slab = createFloorSlab(polygon, holes, bottom, top, SLAB_COLOR[span.finish ?? 'oak']);
+  const holder = slab ?? new THREE.Group();
+  holder.name = `Slab.${span.id}`;
+  holder.userData.hearth_build = 'floor';
+  holder.userData.hearth_story = story;
+  return holder;
 }
 
 function floorTemplate(assets: BuildingAssets, finish: FloorFinish): THREE.Object3D {
@@ -787,7 +811,7 @@ export function syncHouseholdView(
   }
   for (const stair of model.stairs) {
     if (hasExactName(house, `Stair.${stair.id}`)) continue;
-    group.add(placeStair(assets, stair, groundTop));
+    group.add(placeStair(assets, stair, model));
   }
   for (const roof of model.roofs ?? []) {
     if (hasExactName(house, `Roof.${roof.id}`)) continue;
@@ -817,6 +841,7 @@ export function syncHouseholdView(
       if (floor) group.add(floor);
     }
   }
+  for (const span of model.floors ?? []) group.add(placeFloorSpan(model, span));
   group.add(placeYard(assets, model));
 
   applyUse(group, model);
@@ -837,6 +862,7 @@ export function ensureCityWalkSurface(city: THREE.Object3D): THREE.Mesh {
     new THREE.MeshStandardMaterial({ color: '#7ea35b', roughness: 0.95, metalness: 0 }),
   );
   mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = EXTERIOR_GROUND;
   mesh.name = GROUND;
   mesh.receiveShadow = true;
   city.add(mesh);

@@ -1,12 +1,14 @@
 # Engine and stack
 
-TypeScript for the simulation. Three.js r170 (WebGL2) for the view. Vite for the dev server and the production bundle. Vitest for headless simulation tests and for a check that the exported glTF was written by Blender.
+TypeScript for the simulation. Three.js r170 (WebGL2) for the view. The product is a Tauri window; Vite only bundles the page that window hosts. The simulation tick runs in a worker so the view can draw while the world steps. Vitest runs the headless simulation tests.
 
 ## Why this, here
 
 Unreal Engine 5 was the first choice for the visual bar. It is not installed in this environment, and the machine has no Vulkan device, so a native Forward+ project cannot be built or run here. Godot 4's Forward+ renderer has the same wall. WebGL2 can. The same build runs on Apple Silicon through ANGLE on Metal and on Windows through ANGLE on D3D. That is the portability claim. It is not a claim that this slice already matches a Lumen scene, and it is not a frame-rate measurement on those machines.
 
 The renderer is a client of the world, not the world. A native renderer can attach later without rewriting needs, pathing, or saves.
+
+The desktop window is that renderer. [Tauri 2](../src-tauri) hosts this WebGL2 page in the system webview: WebView2 on Windows, WKWebView on macOS. See [Desktop](desktop.md). The worker steps `simulate`; the window applies each tick and draws.
 
 ## What the view actually draws
 

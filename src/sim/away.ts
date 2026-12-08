@@ -1,11 +1,12 @@
 import { progressAction, WALK_SPEED } from "./actions";
-import type { Agent, World } from "./types";
+import { emptyChannels, ensureChannels, mirror } from "./channels";
+import type { Action, Agent, World } from "./types";
 
 /**
- * People the camera cannot see keep one life on the same ground. Each current
- * action is an event played out over sim time: a walk along the route already
- * chosen, or a use that keeps its object in the hands. Crossing into view
- * samples that event. It does not start a new route and it does not let go.
+ * People the camera cannot see keep one life on the same ground. A walk is one
+ * timed step along the route already chosen. A use keeps running, so a held
+ * object stays in the hands. Crossing into view continues that same step.
+ * It does not start a new route and it does not let go.
  *
  * The city is still one world. This does not load a lot or remove a person.
  */
@@ -15,6 +16,7 @@ export const VIEW_NEAR = 16;
 export const VIEW_FAR = 21;
 
 const presence = new WeakMap<Agent, boolean>();
+const CHANNELS = ["posture", "hands", "attention"] as const;
 
 /**
  * True when this person should be simulated step by step. The player always is.
@@ -35,23 +37,41 @@ export function inCameraRange(world: World, agent: Agent): boolean {
 }
 
 /**
- * Advance one off-screen event by the same step the full sim would walk.
- * Position stays on the route. A use in progress is the same action, so a
- * book, fork, or handset is still held when the camera arrives.
+ * Advance one off-screen moment by the same step the full sim would walk.
+ * Walks move along their waypoints. Other channels keep playing, so a book
+ * or a handset is still held when the camera arrives.
  */
 export function advanceAway(world: World, agent: Agent, realSeconds: number, simMinutes: number): void {
-  const action = agent.action;
-  if (!action) return;
-  if (action.type === "go") {
-    stepRoute(world, agent, realSeconds);
-    return;
+  ensureChannels(agent);
+  const channels = agent.channels ?? emptyChannels();
+  agent.channels = channels;
+  for (const id of CHANNELS) {
+    const action = channels[id];
+    if (action?.type === "go" && action.waypoints.length > 0) stepAlong(agent, action, realSeconds);
   }
-  progressAction(world, agent, realSeconds, simMinutes);
+  const parked: { id: (typeof CHANNELS)[number]; action: Action }[] = [];
+  for (const id of CHANNELS) {
+    const action = channels[id];
+    if (action?.type === "go" && action.waypoints.length > 0) {
+      channels[id] = null;
+      parked.push({ id, action });
+    }
+  }
+  const parkedActions = new Set(parked.map((item) => item.action));
+  if (agent.action && parkedActions.has(agent.action)) {
+    const other = CHANNELS.map((id) => channels[id]).find((action) => action && !parkedActions.has(action));
+    if (other) agent.action = other;
+  }
+  if (CHANNELS.some((id) => channels[id])) progressAction(world, agent, realSeconds, simMinutes);
+  const live = agent.channels ?? emptyChannels();
+  agent.channels = live;
+  for (const item of parked) {
+    if (!live[item.id]) live[item.id] = item.action;
+  }
+  mirror(agent);
 }
 
-function stepRoute(world: World, agent: Agent, realSeconds: number): void {
-  const action = agent.action;
-  if (!action || action.type !== "go") return;
+function stepAlong(agent: Agent, action: Extract<Action, { type: "go" }>, realSeconds: number): void {
   let left = WALK_SPEED * Math.max(0, realSeconds);
   while (left > 1e-6 && action.waypoints.length > 0) {
     const target = action.waypoints[0];
@@ -77,5 +97,4 @@ function stepRoute(world: World, agent: Agent, realSeconds: number): void {
       action.waypoints.shift();
     }
   }
-  if (agent.action === action && action.waypoints.length === 0) progressAction(world, agent, 0, 0);
 }

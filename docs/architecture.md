@@ -45,4 +45,4 @@ The face moves (jaw, smile, frown, brows up, brows down, rounded lips) and the b
 
 ## Persistence
 
-Schema version 1. A save is `{ schemaVersion, savedAt, world }`. Load rejects a different version, clamps needs, reads each look into sliders (older saves described a look in words), and clears the live control stick so a saved "walk forward" does not stick. The browser keeps it under `hearth.save.v1`.
+A save is `{ schemaVersion, savedAt, world }`. Load rejects an unsupported version, clamps needs, reads each look into sliders (older saves described a look in words), and clears the live control stick so a saved "walk forward" does not stick. Save and Load write `hearth-save.json` in the OS app data directory.

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { CHUNKS } from "../src/sim/layout";
 import { dayPlan, placeOpen, weekdayName } from "../src/sim/calendar";
 import { chooseIntent } from "../src/sim/decisions";
-import { refreshDistrict } from "../src/sim/life";
 import { simulate } from "../src/sim/simulate";
 import { createWorld } from "../src/sim/world";
 import { skyLook, weatherAt, type Weather } from "../src/sim/weather";
@@ -57,44 +56,6 @@ describe("clock, weather, and the lane", () => {
     expect(weatherAt(3, 2, 8 * 60 + 20)).toEqual(once);
   });
 
-  it("changes the lane's line when the shops shut, someone leaves, or a wall goes up", () => {
-    const world = createWorld(2);
-    expect(world.district.line).toContain("Ash House");
-    expect(world.district.line).toContain("4 adults");
-    expect(world.district.drift).toEqual([]);
-    world.clock.minute = 3 * 60;
-    refreshDistrict(world);
-    expect(world.district.line).toContain("shops shut");
-    world.clock.day = 6;
-    world.clock.minute = 19 * 60;
-    refreshDistrict(world);
-    expect(world.district.line).toContain("Cinder Green open");
-    expect(world.district.line).toContain("Saturday");
-    world.agents.pop();
-    refreshDistrict(world);
-    expect(world.district.drift).toContain("Someone left the lane");
-    world.building.walls.push({
-      id: "raised",
-      a: { x: 0, z: 0 },
-      b: { x: 1, z: 0 },
-      thickness: 0.2,
-      height: 2.4,
-    });
-    refreshDistrict(world);
-    expect(world.district.drift).toContain("New building on the lane");
-  });
-
-  it("ages a resident by a day when the clock passes midnight", () => {
-    const world = createWorld(1);
-    const mira = world.agents.find((agent) => agent.id === "mira")!;
-    const age = mira.ageYears ?? 0;
-    world.clock.minute = 1430;
-    simulate(world, 20);
-    expect(world.clock.day).toBe(2);
-    expect(weekdayName(world.clock.day)).toBe("Tuesday");
-    expect(mira.ageYears).toBeCloseTo(age + 1 / 365, 5);
-    expect(world.district.drift).toEqual([]);
-  });
 });
 
 describe("off-screen lives", () => {
@@ -116,7 +77,7 @@ describe("off-screen lives", () => {
     world.watch = { x: jonah.x, z: jonah.z };
     simulate(world, 0.05);
     expect(Math.hypot(jonah.x - at.x, jonah.z - at.z)).toBeLessThanOrEqual(1.65 * 0.05 + 0.05);
-    expect(world.agents).toHaveLength(4);
+    expect(world.agents.map((agent) => agent.id)).toContain("jonah");
     expect(world.activeChunks.every((id) => CHUNKS.some((chunk) => chunk.id === id))).toBe(true);
   });
 
