@@ -139,6 +139,29 @@ canvas { display: block; }
   opacity: 0.62;
 }
 
+.home-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.home-row button {
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(42, 33, 28, 0.18);
+  background: rgba(255, 250, 243, 0.75);
+  color: inherit;
+  cursor: pointer;
+}
+
+.home-row button:hover {
+  background: #fffaf3;
+}
+
 .needs {
   display: grid;
   grid-template-columns: 1fr 1fr;

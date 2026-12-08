@@ -212,11 +212,16 @@ export type Relationship = {
   talks: number;
 };
 
+/** Rent pays on the clock. Own paid once, and the clock leaves the purse alone. */
+export type Tenure = "rent" | "own";
+
 export type Household = {
   id: string;
   name: string;
   homeChunkId: string;
   memberIds: string[];
+  /** Missing on saves from before tenure. Load treats that as rent, unless the lease is already free. */
+  tenure?: Tenure;
 };
 
 export type Clock = {

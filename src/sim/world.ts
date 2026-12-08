@@ -31,14 +31,26 @@ const HOUSEHOLD: Household = {
   name: "Ash House",
   homeChunkId: "ash-house",
   memberIds: ["mira", "jonah", "adele", "ren"],
+  tenure: "rent",
 };
 
-function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] }): Agent {
+const MAPLE: Household = {
+  id: "maple",
+  name: "Maple House",
+  homeChunkId: "maple-house",
+  memberIds: ["nia"],
+  tenure: "own",
+};
+
+function resident(
+  partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] },
+  home: Household = HOUSEHOLD,
+): Agent {
   return {
     ...partial,
     role: partial.role ?? "resident",
-    householdId: HOUSEHOLD.id,
-    homeChunkId: HOUSEHOLD.homeChunkId,
+    householdId: home.id,
+    homeChunkId: home.homeChunkId,
     action: null,
     memory: [],
     socialCooldown: 0,
@@ -157,6 +169,22 @@ export function createWorld(seed = 1): World {
           topStyle: "hoodie", top: "#f0c94a", topAccent: "#f4f1ec", bottomStyle: "shorts", bottom: "#4a5a7a", shoeStyle: "boots", shoes: "#5a3a22",
         })),
       }),
+      resident({
+        id: "nia",
+        name: "Nia Calder",
+        x: 10,
+        z: -16,
+        yaw: Math.PI,
+        needs: { hunger: 70, energy: 74, social: 52, purpose: 64 },
+        traits: { sociability: 0.42, diligence: 0.58, nightOwl: false, playfulness: 0.4, neatness: 0.66 },
+        money: 22,
+        ...dressed(seed, "nia", makeAppearance({
+          frame: "feminine", height: 0.58, weight: 0.48, muscle: 0.4, shoulders: 0.46, chest: 0.5, waist: 0.46, hips: 0.55,
+          skin: "#c48862", eye: "#6a3a28", hair: "pony", hairColor: "#1c140f",
+          jaw: 0.4, cheeks: 0.5, eyeSize: 0.58, lips: 0.55, blush: 0.25, lipTint: 0.35,
+          topStyle: "sweater", top: "#6e8f72", topAccent: "#f4f1ec", bottomStyle: "trousers", bottom: "#3d342c", shoeStyle: "flats", shoes: "#2a2420",
+        })),
+      }, MAPLE),
     ],
     objects: templateObjects(),
     relationships: [
@@ -167,7 +195,10 @@ export function createWorld(seed = 1): World {
       { a: "jonah", b: "ren", affinity: 16, talks: 0 },
       { a: "adele", b: "ren", affinity: 11, talks: 0 },
     ] satisfies Relationship[],
-    households: [{ ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] }],
+    households: [
+      { ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] },
+      { ...MAPLE, memberIds: [...MAPLE.memberIds] },
+    ],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
     economy: null!,
