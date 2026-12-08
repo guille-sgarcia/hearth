@@ -188,4 +188,41 @@ describe("action channels", () => {
     expect(sit.remaining).toBeLessThan(afterSit);
     expect(eat.remaining).toBeLessThan(afterEat);
   });
+
+  it("keeps sitting while a later choice waits", () => {
+    const world = createWorld(6);
+    const mira = playerOf(world);
+    park(world, mira.id);
+    const seat = world.objects.find((object) => object.id === "ash-seat");
+    const desk = world.objects.find((object) => object.id === "ash-desk");
+    if (!seat || !desk) throw new Error("missing furniture");
+    const approach = approachOf(world, seat, mira.id, "sit");
+    mira.x = approach.x;
+    mira.z = approach.z;
+    mira.story = seat.story ?? 0;
+    mira.action = {
+      type: "use",
+      objectId: seat.id,
+      verb: "sit",
+      clip: "sit",
+      remaining: 20,
+      stage: "hold",
+      stageTime: 1,
+      label: "Sit",
+    };
+    seat.occupantId = mira.id;
+    expect(queueUse(world, mira, desk.id, "work").ok).toBe(true);
+    expect(kinds(mira)).toMatchObject({ posture: "sit", hands: null });
+    expect(mira.queue?.map((item) => item.label)).toEqual(["Work"]);
+    expect(desk.occupantId).toBeNull();
+    expect(seat.occupantId).toBe(mira.id);
+    const sit = mira.channels?.posture;
+    if (sit?.type !== "use") throw new Error("sit did not stay");
+    progressAction(world, mira, 0.2, 0.2);
+    expect(sit.stage).toBe("hold");
+    expect(kinds(mira).posture).toBe("sit");
+    expect(mira.queue?.map((item) => item.label)).toEqual(["Work"]);
+    expect(desk.occupantId).toBeNull();
+    expect(seat.occupantId).toBe(mira.id);
+  });
 });

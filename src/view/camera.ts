@@ -17,26 +17,36 @@ export function createCamera(aspect: number): CameraRig {
 /** The nearest a wall may pull the camera to the person. */
 export const MIN_PULL = 3.2;
 
+/** Distance last written here, so a framed shot that sets `distance` directly is honoured. */
+const writtenDistance = new WeakMap<CameraRig, number>();
+/** Offset actually used. Zoom eases. A wall eases in. The orbit itself does not lag behind a walk. */
+const framedDistance = new WeakMap<CameraRig, number>();
+
 export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, solids: THREE.Object3D[]): void {
-  rig.distance += (rig.targetDistance - rig.distance) * Math.min(1, dt * 8);
+  const written = writtenDistance.get(rig);
+  let framed = framedDistance.get(rig) ?? rig.distance;
+  if (written !== undefined && Math.abs(rig.distance - written) > 0.05) framed = rig.distance;
+  rig.distance += (rig.targetDistance - rig.distance) * Math.min(1, Math.max(0, dt) * 8);
   const planar = Math.cos(rig.pitch);
-  const offset = new THREE.Vector3(
-    Math.sin(rig.yaw) * planar * rig.distance,
-    Math.sin(rig.pitch) * rig.distance,
-    Math.cos(rig.yaw) * planar * rig.distance,
-  );
-  const desired = focus.clone().add(offset);
-  const direction = offset.clone().normalize();
-  const ray = new THREE.Raycaster(focus, direction, 0.4, rig.distance);
+  const direction = new THREE.Vector3(Math.sin(rig.yaw) * planar, Math.sin(rig.pitch), Math.cos(rig.yaw) * planar);
+  if (direction.lengthSq() < 1e-8) direction.set(0, 0.2, 1);
+  direction.normalize();
+  // The orbit stays on the yaw and pitch the player chose, glued to whoever is walking.
+  // Lerping the camera through world space while the focus moved made the view swing.
+  let limit = rig.distance;
+  const ray = new THREE.Raycaster(focus, direction, 0.4, Math.max(0.5, rig.distance));
   const hits = ray.intersectObjects(solids, false);
-  let goal = desired;
   if (hits.length > 0 && hits[0].distance < rig.distance - 0.3) {
     // Never into a head-and-shoulders close-up: the house the person is at is cut away instead
     // (the caller leaves its walls out of `solids`), so only a neighbour's wall pulls in at all.
-    goal = focus.clone().addScaledVector(direction, Math.max(MIN_PULL, hits[0].distance - 0.4));
+    // The pull eases. A wall beside a walking person does not yank the zoom for one frame.
+    limit = Math.max(MIN_PULL, hits[0].distance - 0.4);
   }
-  const blend = 1 - Math.pow(0.0008, dt);
-  if (rig.camera.position.distanceTo(goal) > 8) rig.camera.position.copy(goal);
-  else rig.camera.position.lerp(goal, blend);
+  const gap = limit - framed;
+  const rate = gap < -1.2 ? 6 : gap < 0 ? 3.2 : 1.8;
+  framed += gap * Math.min(1, Math.max(0, dt) * rate);
+  framedDistance.set(rig, framed);
+  writtenDistance.set(rig, rig.distance);
+  rig.camera.position.copy(focus).addScaledVector(direction, Math.max(0.4, framed));
   rig.camera.lookAt(focus.x, focus.y + 0.05, focus.z);
 }

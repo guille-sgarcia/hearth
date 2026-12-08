@@ -60,6 +60,18 @@ function releaseUse(world: World, agent: Agent, action: Extract<Action, { type: 
   if (seat) releaseId(seat.id);
 }
 
+/** Let go of a use the walk was heading for, including a seat borrowed to eat or to watch. */
+function releaseFollowup(world: World, agent: Agent, next: Followup): void {
+  if (next.type !== "use" || next.clip === "answer") return;
+  releaseUse(world, agent, {
+    type: "use",
+    objectId: next.objectId,
+    verb: next.verb,
+    clip: next.clip ?? clipFor(next.verb),
+    remaining: 0,
+  });
+}
+
 /**
  * `finished` has ended. `next`, when there is one, takes its channel (and any channel it blocks).
  * A paused activity comes back when its channel is free. Sleep sends a paused sit back to its seat.
@@ -71,6 +83,9 @@ function commit(world: World, agent: Agent, finished: Action | null, next: Actio
     if (channels[channel] === finished) channels[channel] = null;
     channels.paused = channels.paused.filter((item) => item.action !== finished);
     if (finished.type === "use") releaseUse(world, agent, finished);
+    // A walk that is cancelled lets the piece go. A walk that arrived hands it to the use,
+    // which already holds it, so the claim is not cleared out from under the clip.
+    if (!next && finished.type === "go" && finished.next.type === "use") releaseFollowup(world, agent, finished.next);
   }
   if (next) place(channels, next, next.type === "go");
   const wake = sleeping(finished);
@@ -175,6 +190,22 @@ export function cancelAction(world: World, agent: Agent): void {
   else if (shifted) redress(world, agent);
 }
 
+/** A chat that was only waiting (sleep had paused it) ends for the other person too. */
+function endPausedTalk(world: World, agent: Agent, talk: Extract<Action, { type: "talk" }>): void {
+  const other = world.agents.find((item) => item.id === talk.partnerId);
+  if (!other) return;
+  const running = other.channels?.attention;
+  if (running?.type === "talk" && running.partnerId === agent.id) {
+    commit(world, other, running, null);
+    other.socialCooldown = Math.max(other.socialCooldown, 8);
+    promoteQueue(world, other);
+    return;
+  }
+  if (other.channels) {
+    other.channels.paused = other.channels.paused.filter((item) => !(item.action.type === "talk" && item.action.partnerId === agent.id));
+  }
+}
+
 /** The other person's side of a chat, without bringing this person's paused activities back. */
 function endPartnerTalk(world: World, agent: Agent, talk: Extract<Action, { type: "talk" }>): void {
   const other = world.agents.find((item) => item.id === talk.partnerId);
@@ -193,7 +224,13 @@ function endPartnerTalk(world: World, agent: Agent, talk: Extract<Action, { type
 export function stopAction(world: World, agent: Agent): void {
   agent.queue = [];
   const channels = ensureChannels(agent);
-  channels.paused = [];
+  // A paused sit or meal is not coming back. Its piece is free now, not left taken by nobody.
+  const dropped = channels.paused.splice(0, channels.paused.length);
+  for (const item of dropped) {
+    if (item.action.type === "talk") endPausedTalk(world, agent, item.action);
+    else if (item.action.type === "use") releaseUse(world, agent, item.action);
+    else if (item.action.type === "go" && item.action.next.type === "use") releaseFollowup(world, agent, item.action.next);
+  }
   const running = [channels.posture, channels.hands, channels.attention].filter((action): action is Action => action !== null);
   for (const action of running) {
     if (action.type === "talk") {
@@ -250,9 +287,10 @@ function releaseClaim(world: World, agent: Agent, objectId: string): void {
 }
 
 function failRoute(world: World, agent: Agent, next: Followup, walk: Action | null = null): void {
-  if (next.type === "use") releaseClaim(world, agent, next.objectId);
   // A walk that already started and cannot finish is over. A route that never started leaves the body as it was.
+  // Either way the piece, and a seat it borrowed, are free.
   if (walk) commit(world, agent, walk, null);
+  else releaseFollowup(world, agent, next);
   promoteQueue(world, agent);
 }
 
@@ -308,17 +346,34 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
   if (next.type === "use" && !answering) {
     const object = world.objects.find((item) => item.id === next.objectId);
     const stand = standPoint(agent, x, z, story, object ?? null);
-    x = stand.x;
-    z = stand.z;
+    const fitted = standAside(world, agent, stand.x, stand.z, story, object ?? null);
+    if (!fitted) {
+      failRoute(world, agent, next);
+      return;
+    }
+    x = fitted.x;
+    z = fitted.z;
+  } else if (next.type === "idle" || next.type === "talk") {
+    const spot = clearSpot(world, agent, x, z, story);
+    if (!spot && next.type === "idle") {
+      failRoute(world, agent, next);
+      return;
+    }
+    if (spot && (next.type === "idle" || Math.hypot(spot.x - x, spot.z - z) < 1.5)) {
+      x = spot.x;
+      z = spot.z;
+    }
   }
   let waypoints: { x: number; z: number; story?: number }[] | null = null;
   if (fromStory === story) {
     const street = streetRoute(agent, x, z, spotId, story);
-    waypoints = street ?? roomy(findPath(agent.x, agent.z, x, z, story), story);
+    const open = street && !routeCrowded(world, agent, street, story) ? street : null;
+    const around = open ?? floorPath(world, agent, agent.x, agent.z, x, z, story);
+    waypoints = around ? around.map((point) => ({ ...point, story })) : null;
   }
   // A spot the street graph does not know is just the destination. Walk the floor grid.
   if (waypoints && waypoints.length === 1 && Math.hypot(waypoints[0].x - agent.x, waypoints[0].z - agent.z) > 1.2) {
-    const around = roomy(findPath(agent.x, agent.z, x, z, story), story);
+    const around = floorPath(world, agent, agent.x, agent.z, x, z, story);
     if (around && around.length > 1) waypoints = around.map((point) => ({ ...point, story }));
   }
   if (fromStory !== story) {
@@ -338,7 +393,7 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
       const enter = stairEnd(stair, up ? stair.foot : stair.land, cs);
       const leaveStory = up ? stair.toStory : stair.fromStory;
       const leave = stairEnd(stair, up ? stair.land : stair.foot, leaveStory);
-      const climb = roomy(findPath(cx, cz, enter.x, enter.z, cs), cs);
+      const climb = floorPath(world, agent, cx, cz, enter.x, enter.z, cs);
       if (!climb) {
         failRoute(world, agent, next);
         return;
@@ -349,7 +404,7 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
       cz = leave.z;
       cs = leaveStory;
     }
-    const onward = roomy(findPath(cx, cz, x, z, story), story);
+    const onward = floorPath(world, agent, cx, cz, x, z, story);
     if (!onward) {
       failRoute(world, agent, next);
       return;
@@ -374,8 +429,9 @@ function wrapAngle(delta: number): number {
 
 /**
  * Drop grid corners the body can see straight past, then shave a sharp corner into two points
- * so the walk bends instead of pivoting on a cell centre. A leg that would cut a wall or a
- * piece is left as the grid walked it. Stairs stay a link: each story is smoothed on its own.
+ * so the walk bends instead of pivoting on a cell centre. A leg is kept only when the whole
+ * body can walk it: a shortcut that would clip a jamb or a table stays on the grid. Stairs
+ * stay a link: each story is smoothed on its own.
  */
 function smoothWaypoints(points: { x: number; z: number; story?: number }[]): { x: number; z: number; story?: number }[] {
   const out: { x: number; z: number; story?: number }[] = [];
@@ -419,18 +475,24 @@ function smoothRun(points: { x: number; z: number; story?: number }[], story: nu
     const outDz = next.z - corner.z;
     const inLen = Math.hypot(inDx, inDz);
     const outLen = Math.hypot(outDx, outDz);
-    const trim = Math.min(0.34, inLen * 0.4, outLen * 0.4);
-    if (trim < 0.08 || inLen < 1e-4 || outLen < 1e-4) {
-      cut.push(corner);
-      continue;
+    if (inLen < 1e-4 || outLen < 1e-4) continue;
+    const dot = (inDx / inLen) * (outDx / outLen) + (inDz / inLen) * (outDz / outLen);
+    // Nearly straight: the kink was a cell centre, not a turn.
+    if (dot > 0.985 && segmentClear(prev.x, prev.z, next.x, next.z, story, BODY_RADIUS)) continue;
+    let placed = false;
+    for (const reach of [0.62, 0.34, 0.18]) {
+      const trim = Math.min(reach, inLen * 0.42, outLen * 0.42);
+      if (trim < 0.08) continue;
+      const a = { ...corner, x: corner.x - (inDx / inLen) * trim, z: corner.z - (inDz / inLen) * trim };
+      const b = { ...corner, x: corner.x + (outDx / outLen) * trim, z: corner.z + (outDz / outLen) * trim };
+      if (!segmentClear(prev.x, prev.z, a.x, a.z, story, BODY_RADIUS)) continue;
+      if (!segmentClear(a.x, a.z, b.x, b.z, story, BODY_RADIUS)) continue;
+      if (!segmentClear(b.x, b.z, next.x, next.z, story, BODY_RADIUS)) continue;
+      cut.push(a, b);
+      placed = true;
+      break;
     }
-    const a = { ...corner, x: corner.x - (inDx / inLen) * trim, z: corner.z - (inDz / inLen) * trim };
-    const b = { ...corner, x: corner.x + (outDx / outLen) * trim, z: corner.z + (outDz / outLen) * trim };
-    if (!segmentClear(a.x, a.z, b.x, b.z, story, BODY_RADIUS)) {
-      cut.push(corner);
-      continue;
-    }
-    cut.push(a, b);
+    if (!placed) cut.push(corner);
   }
   cut.push(pulled[pulled.length - 1]);
   return cut;
@@ -438,7 +500,8 @@ function smoothRun(points: { x: number; z: number; story?: number }[], story: nu
 
 /** Where a person is going, if they already have a point in mind. */
 function aimedAt(agent: Agent): { x: number; z: number; story: number } | null {
-  const action = agent.action;
+  const posture = agent.channels?.posture;
+  const action = posture?.type === "go" ? posture : agent.action;
   if (action?.type === "go" && action.waypoints.length > 0) {
     const last = action.waypoints[action.waypoints.length - 1];
     return { x: last.x, z: last.z, story: last.story ?? agent.story ?? 0 };
@@ -487,6 +550,93 @@ export function clearSpot(
     }
   }
   return null;
+}
+
+/**
+ * A stand for a use that nobody else is on or walking to. The authored point when it is free;
+ * otherwise a step aside that still faces the piece. Null when every nearby point is taken.
+ */
+function standAside(
+  world: World,
+  agent: Agent,
+  x: number,
+  z: number,
+  story: number,
+  object: { x: number; z: number } | null,
+): { x: number; z: number } | null {
+  const faces = (px: number, pz: number): boolean => {
+    if (!object) return true;
+    const length = Math.hypot(object.x - px, object.z - pz);
+    if (length < 0.2) return true;
+    const stop = Math.max(0, length - 0.4) / length;
+    return segmentClear(px, pz, px + (object.x - px) * stop, pz + (object.z - pz) * stop, story, LINE_RADIUS);
+  };
+  if (!spotTaken(world, agent, x, z, story)) return { x, z };
+  for (let ring = 1; ring <= 8; ring += 1) {
+    const radius = ring * 0.1;
+    const count = 10;
+    for (let k = 0; k < count; k += 1) {
+      const angle = (k / count) * Math.PI * 2;
+      const cx = x + Math.cos(angle) * radius;
+      const cz = z + Math.sin(angle) * radius;
+      if (spotTaken(world, agent, cx, cz, story) || !faces(cx, cz)) continue;
+      return { x: cx, z: cz };
+    }
+  }
+  // Nowhere beside it is free. Walk to the piece anyway: someone standing there is asked to step aside.
+  return { x, z };
+}
+
+/** Other people on this floor, except someone already standing on the point we must reach. */
+function bodiesToAvoid(world: World, agent: Agent, story: number, goalX: number, goalZ: number): { x: number; z: number; r: number }[] {
+  const avoid: { x: number; z: number; r: number }[] = [];
+  for (const other of world.agents) {
+    if (other.id === agent.id || (other.story ?? 0) !== story) continue;
+    if (Math.hypot(other.x - goalX, other.z - goalZ) < 0.35) continue;
+    avoid.push({ x: other.x, z: other.z, r: bodyClearance(agent.appearance, other.appearance) + 0.06 });
+  }
+  return avoid;
+}
+
+/** Grid route that prefers to go round other people, and falls back to the plain floor when it cannot. */
+function floorPath(
+  world: World,
+  agent: Agent,
+  fromX: number,
+  fromZ: number,
+  x: number,
+  z: number,
+  story: number,
+): { x: number; z: number }[] | null {
+  const avoid = bodiesToAvoid(world, agent, story, x, z);
+  const preferred = avoid.length > 0 ? roomy(findPath(fromX, fromZ, x, z, story, avoid), story) : null;
+  if (preferred && preferred.length > 0) return preferred;
+  return roomy(findPath(fromX, fromZ, x, z, story), story);
+}
+
+/** True when a street leg would walk through somebody who is not the person we are walking up to. */
+function routeCrowded(world: World, agent: Agent, points: { x: number; z: number }[], story: number): boolean {
+  const goal = points[points.length - 1];
+  for (const other of world.agents) {
+    if (other.id === agent.id || (other.story ?? 0) !== story) continue;
+    const need = bodyClearance(agent.appearance, other.appearance);
+    if (goal && Math.hypot(other.x - goal.x, other.z - goal.z) < need) continue;
+    let ax = agent.x;
+    let az = agent.z;
+    for (const point of points) {
+      const length = Math.hypot(point.x - ax, point.z - az);
+      const slices = Math.max(1, Math.ceil(length / 0.25));
+      for (let i = 1; i <= slices; i += 1) {
+        const t = i / slices;
+        const px = ax + (point.x - ax) * t;
+        const pz = az + (point.z - az) * t;
+        if (Math.hypot(px - other.x, pz - other.z) < need) return true;
+      }
+      ax = point.x;
+      az = point.z;
+    }
+  }
+  return false;
 }
 
 /**
@@ -651,15 +801,15 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
     }
     const object = next ? world.objects.find((item) => item.id === next.objectId) : undefined;
     const holder = object && reservedBy(world, object.id, agent.id) ? usedBy(world, object.id, agent.id) : null;
-    const blocked =
-      !next ||
-      !object ||
-      holder !== null ||
-      (object.occupantId && object.occupantId !== agent.id) ||
-      (object.servings !== null && object.servings <= 0);
+    const taken = holder !== null || Boolean(object && object.occupantId && object.occupantId !== agent.id);
+    if (taken) {
+      // Chosen while it was free, or while this person finishes what they are already doing.
+      // It stays on the list until the piece is free, instead of being dropped under them.
+      return;
+    }
+    const blocked = !next || !object || (object.servings !== null && object.servings <= 0);
     if (blocked) {
-      if (object && holder) tell(`${holder.name.split(" ")[0]} is using the ${object.label.toLowerCase()}`);
-      else if (object && object.servings !== null && object.servings <= 0) tell(`${object.label} is empty`);
+      if (object && object.servings !== null && object.servings <= 0) tell(`${object.label} is empty`);
       queue.shift();
       continue;
     }
@@ -1153,7 +1303,7 @@ function replanAround(world: World, agent: Agent, action: Extract<Agent["action"
   const path = roomy(findPath(agent.x, agent.z, goal.x, goal.z, story, avoid), story);
   action.replans = (action.replans ?? 0) + 1;
   if (!path || path.length === 0) return false;
-  action.waypoints = [...path.map((point) => ({ x: point.x, z: point.z, story: goal.story })), ...points.slice(end + 1)];
+  action.waypoints = smoothWaypoints([...path.map((point) => ({ x: point.x, z: point.z, story: goal.story })), ...points.slice(end + 1)]);
   action.stuck = 0;
   return true;
 }
@@ -1445,6 +1595,7 @@ export function leaveTalk(world: World, agent: Agent): void {
 }
 
 export function progressAction(world: World, agent: Agent, realSeconds: number, simMinutes: number): void {
+  if ((agent.queue?.length ?? 0) > 0) promoteQueue(world, agent, true);
   if (!agent.action && !agent.channels) return;
   ensureChannels(agent);
   for (const id of ["posture", "hands", "attention"] as const) {
@@ -1542,6 +1693,18 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
       if (action.stuck > 2 * REPLAN_EVERY) {
         // A corner the grid cut too fine: let it go and carry on to the next one, unless it was
         // the last, in which case the walk ends where it can (and the player is told).
+        // Dropping it must not cut a straight line through a wall or a piece.
+        const upcoming = action.waypoints[1];
+        const here = agent.story ?? 0;
+        if (
+          upcoming &&
+          (upcoming.story ?? here) === here &&
+          !segmentClear(agent.x, agent.z, upcoming.x, upcoming.z, here, 0.3)
+        ) {
+          if ((action.replans ?? 0) < MAX_REPLANS && replanAround(world, agent, action)) return;
+          giveUp(world, agent, action, null);
+          return;
+        }
         action.waypoints.shift();
         action.stuck = 0;
         if (action.waypoints.length === 0) {
