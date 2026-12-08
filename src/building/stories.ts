@@ -31,11 +31,14 @@ export function storyOf(value: number | undefined): number {
   return value ?? 0;
 }
 
-/** Top of the full-height walls on a story. Fences and rails stay out of it. */
+/**
+ * Top of the full-height walls on a story. Fences and rails stay out of it.
+ * A run set above the story module does not lift the floor.
+ */
 export function storyWallHeight(model: HouseholdModel, story: number): number {
   let top = 0;
   for (const wall of model.walls) {
-    if (storyOf(wall.story) !== story || wall.height < 2) continue;
+    if (storyOf(wall.story) !== story || wall.height < 2 || wall.height > GROUND_WALL_TOP) continue;
     top = Math.max(top, wall.height);
   }
   return top > 0 ? top : STORY_HEIGHT;

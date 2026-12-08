@@ -141,8 +141,18 @@ export function cardMesh(assets: BuildingAssets, entry: ShelfEntry): THREE.Objec
   if (entry.id === "floor-brick") return floorPatch(assets.brickFloor);
   if (entry.id === "door") return assets.door.clone(true);
   if (entry.id === "window") return assets.window.clone(true);
-  if (entry.id === "roof" || entry.id === "roof-shingle") {
+  if (entry.id === "roof" || entry.id === "roof-shingle" || entry.id === "roof-gable") {
     const roof = shingle(assets.roof);
+    roof.rotation.y = -0.65;
+    return roof;
+  }
+  if (entry.id === "roof-shed") {
+    const roof = shingle(assets.shed);
+    roof.rotation.y = -0.65;
+    return roof;
+  }
+  if (entry.id === "roof-hip") {
+    const roof = shingle(assets.hip ?? assets.roof);
     roof.rotation.y = -0.65;
     return roof;
   }

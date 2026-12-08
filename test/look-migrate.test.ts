@@ -37,6 +37,9 @@ const WORLD_PEOPLE: Partial<Appearance>[] = [
   { frame: "masculine", height: 0.5, weight: 0.5, muscle: 0.4, shoulders: 0.5, chest: 0.45, waist: 0.52, hips: 0.5, skin: "#e8c4a4", eye: "#3f7f6a", hair: "crop", hairColor: "#3a2619",
     jaw: 0.5, cheeks: 0.58, eyeSize: 0.5, eyeTilt: 0.58, noseSize: 0.42, lips: 0.5, blush: 0.05, lipTint: 0.05, liner: 0.05,
     topStyle: "hoodie", top: "#f0c94a", topAccent: "#f4f1ec", bottomStyle: "shorts", bottom: "#4a5a7a", shoeStyle: "boots", shoes: "#5a3a22" },
+  { frame: "feminine", height: 0.58, weight: 0.48, muscle: 0.4, shoulders: 0.46, chest: 0.5, waist: 0.46, hips: 0.55, skin: "#c48862", eye: "#6a3a28", hair: "pony", hairColor: "#1c140f",
+    jaw: 0.4, cheeks: 0.5, eyeSize: 0.58, lips: 0.55, blush: 0.25, lipTint: 0.35,
+    topStyle: "sweater", top: "#6e8f72", topAccent: "#f4f1ec", bottomStyle: "trousers", bottom: "#3d342c", shoeStyle: "flats", shoes: "#2a2420" },
 ];
 
 /** Studio looks (src/studio.ts), the dress one included. */

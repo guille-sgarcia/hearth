@@ -7,8 +7,8 @@ function cabMesh(): THREE.Group {
   const cab = new THREE.Group();
   cab.name = "lane-cab";
   const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.05, 0.42, 2.35),
-    new THREE.MeshStandardMaterial({ color: "#1f4d3a", roughness: 0.72, metalness: 0.04 }),
+    new THREE.BoxGeometry(1.15, 0.48, 2.55),
+    new THREE.MeshStandardMaterial({ color: "#c4552a", roughness: 0.62, metalness: 0.08 }),
   );
   body.position.set(0, 0.48, 0);
   body.castShadow = true;
@@ -29,7 +29,13 @@ function cabMesh(): THREE.Group {
     new THREE.BoxGeometry(0.18, 0.1, 0.08),
     new THREE.MeshStandardMaterial({ color: "#e6c56a", roughness: 0.35, metalness: 0.4, emissive: "#a67c2d", emissiveIntensity: 0.35 }),
   );
-  lamp.position.set(0, 0.62, 1.16);
+  lamp.position.set(0, 0.72, 1.22);
+  const pennant = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.55, 0.36),
+    new THREE.MeshStandardMaterial({ color: "#f0c94a", roughness: 0.55, emissive: "#8a6a18", emissiveIntensity: 0.25 }),
+  );
+  pennant.position.set(0, 1.62, -0.7);
+  pennant.castShadow = true;
   const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.12, 14);
   const wheelMat = new THREE.MeshStandardMaterial({ color: "#1a1c1e", roughness: 0.9 });
   const wheels: THREE.Mesh[] = [];
@@ -44,7 +50,7 @@ function cabMesh(): THREE.Group {
   }
   wheelGeo.dispose();
   wheelMat.dispose();
-  cab.add(body, cabin, roof, lamp);
+  cab.add(body, cabin, roof, lamp, pennant);
   cab.userData.wheels = wheels;
   return cab;
 }

@@ -11,6 +11,7 @@ import { BOUNDS, CELL, STRUCTURES, WALLS, type Wall } from "./layout";
 import { BODY_RADIUS, bodyBlocked, cellBlocked, cellCenter, cellOf } from "./grid";
 import { doorFacesNorth } from "./steps";
 import { promoteQueue, releaseObject, stopAction } from "./actions";
+import { dropTargeted } from "./channels";
 import type { Fixture, ObjectKind, SimObject, World } from "./types";
 
 const HOUSEHOLD_ID = "ash";
@@ -192,9 +193,18 @@ export function pursePort(world: World): PursePort {
   };
 }
 
+function purseHousehold(world: World) {
+  const player = world.agents.find((agent) => agent.role === "player");
+  const id = player?.householdId ?? HOUSEHOLD_ID;
+  return (
+    world.economy.households.find((item) => item.id === id) ??
+    world.economy.households.find((item) => item.id === HOUSEHOLD_ID)
+  );
+}
+
 export function chargePurse(world: World, marks: number): boolean {
   if (marks <= 0) return true;
-  const household = world.economy.households.find((item) => item.id === HOUSEHOLD_ID);
+  const household = purseHousehold(world);
   if (!household) return false;
   const drawn = drawMarks(household, marks);
   if (drawn.unpaid > 0) return false;
@@ -208,7 +218,7 @@ export function chargePurse(world: World, marks: number): boolean {
 
 export function refundPurse(world: World, marks: number): void {
   if (marks <= 0) return;
-  const household = world.economy.households.find((item) => item.id === HOUSEHOLD_ID);
+  const household = purseHousehold(world);
   if (!household) return;
   const next = creditMarks(household, marks);
   world.economy = {
@@ -219,9 +229,10 @@ export function refundPurse(world: World, marks: number): void {
 }
 
 function mirror(world: World): void {
-  const marks = world.economy.households.find((item) => item.id === HOUSEHOLD_ID)?.marks ?? 0;
-  for (const agent of world.agents) {
-    if (agent.householdId === HOUSEHOLD_ID) agent.money = marks;
+  for (const home of world.economy.households) {
+    for (const agent of world.agents) {
+      if (agent.householdId === home.id) agent.money = home.marks;
+    }
   }
 }
 
@@ -338,8 +349,11 @@ function letGoOf(world: World, ids: ReadonlySet<string>, before: ReadonlyMap<str
       if (agent.action?.type === "use" && was) agent.action.from = { ...was, occupantId: null };
     } else if (action?.type === "go" && action.next.type === "use" && ids.has(action.next.objectId)) {
       releaseObject(world, agent);
-      agent.action = null;
+      dropTargeted(agent, ids);
       promoteQueue(world, agent);
+    } else {
+      // A meal in the hands can end when its table is taken away, and the sit stays.
+      dropTargeted(agent, ids);
     }
   }
 }

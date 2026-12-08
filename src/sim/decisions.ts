@@ -1,8 +1,10 @@
 import { goalBias } from "./goals";
+import { tendOffer } from "./lane-shop";
 import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./needs";
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
 import { nextRng } from "./rng";
 import { affinityBetween, isBusy } from "./relationships";
+import { studyOffer } from "./study";
 import { isDayWork, isNight } from "./time";
 import type { Agent, EmotionName, Fixture, ObjectKind, SimObject, World } from "./types";
 
@@ -19,7 +21,9 @@ export type Intent =
   | { type: "fun"; objectId: string; offerId?: string }
   | { type: "wash"; objectId: string; offerId?: string }
   | { type: "comfort"; objectId: string; offerId?: string }
-  | { type: "seek"; partnerId: string };
+  | { type: "seek"; partnerId: string }
+  | { type: "tend" }
+  | { type: "study" };
 
 const FOOD: ObjectKind[] = ["fridge", "cupboard"];
 
@@ -253,6 +257,11 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       consider(score, { type: "comfort", objectId: object.id, offerId: offer.id });
     }
   }
+
+  const study = studyOffer(world, agent);
+  if (study !== null) consider(study, { type: "study" });
+  const tend = tendOffer(world, agent);
+  if (tend !== null) consider(tend, { type: "tend" });
 
   if (full && agent.socialCooldown <= 0) {
     for (const other of world.agents) {

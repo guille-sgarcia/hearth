@@ -1,4 +1,5 @@
-import { dropQueued, queueUse, stopAction, takeNotices, takeStairs } from "./actions";
+import { dropQueued, performDuty, queueUse, queueWalk, stopAction, takeNotices, takeStairs } from "./actions";
+import type { DutyOrder } from "./duties";
 import { changeInto } from "./dress";
 import { captureTick } from "./live-tick";
 import type { Occasion } from "./look/types";
@@ -17,7 +18,9 @@ type Incoming =
   | { type: "stop"; agentId: string }
   | { type: "drop"; agentId: string; index: number }
   | { type: "stairs"; agentId: string; stairId: string }
-  | { type: "dress"; agentId: string; occasion: Occasion };
+  | { type: "walk"; agentId: string; x: number; z: number; story: number }
+  | { type: "dress"; agentId: string; occasion: Occasion }
+  | { type: "duty"; order: DutyOrder };
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<Incoming>) => void) | null;
@@ -93,9 +96,20 @@ scope.onmessage = (event) => {
     if (agent) takeStairs(world, agent, message.stairId);
     return;
   }
+  if (message.type === "walk") {
+    const agent = player(message.agentId);
+    const result = agent ? queueWalk(world, agent, message.x, message.z, message.story) : { ok: false as const, reason: "Nobody to play" };
+    scope.postMessage({ type: "result", result });
+    return;
+  }
   if (message.type === "dress") {
     const agent = player(message.agentId);
     if (agent) changeInto(world, agent, message.occasion, "player");
+    return;
+  }
+  if (message.type === "duty") {
+    const agent = world.agents.find((person) => person.role === "player");
+    if (agent) performDuty(world, agent, message.order);
   }
 };
 

@@ -402,6 +402,36 @@ export const CAREERS: Career[] = [
       },
     ],
   },
+  {
+    id: 'clinic',
+    name: 'Lane clinic',
+    shiftStartSeconds: 9 * HOUR_SIM_SECONDS,
+    shiftEndSeconds: 17 * HOUR_SIM_SECONDS,
+    steps: [
+      {
+        id: 'visitor',
+        title: 'Visitor',
+        marks: 7,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: null,
+      },
+    ],
+  },
+  {
+    id: 'reading-room',
+    name: 'Reading room',
+    shiftStartSeconds: 10 * HOUR_SIM_SECONDS,
+    shiftEndSeconds: 16 * HOUR_SIM_SECONDS,
+    steps: [
+      {
+        id: 'reader',
+        title: 'Reader',
+        marks: 5,
+        blockSimSeconds: HOUR_SIM_SECONDS,
+        blocksToPromote: null,
+      },
+    ],
+  },
 ];
 
 export const SPEND_ACTIONS: SpendAction[] = [

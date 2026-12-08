@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { beginShift } from "../src/sim/shift";
+import { stopAction } from "../src/sim/actions";
 import {
   chooseCommute,
+  commuteLabel,
   commuteMeters,
   laneIsWet,
   rideStops,
@@ -138,6 +141,81 @@ describe("walk or ride", () => {
     const x = adele.x;
     simulate(world, 1.2);
     expect(adele.x).toBeLessThan(x - 2);
+  });
+
+  it("names the ride so it can be seen and stopped", () => {
+    expect(commuteLabel({ type: "ride", waypoints: [], aim: { place: "work", workplaceId: "press" } })).toBe("Ride to the Print shop");
+    expect(commuteLabel({ type: "go", waypoints: [], next: { type: "board", aim: { place: "work", workplaceId: "press" } }, stuck: 0 })).toBe("Walk out to the cab");
+    expect(commuteLabel({ type: "go", waypoints: [], next: { type: "idle" }, stuck: 0 })).toBeNull();
+  });
+
+  it("pays the print shop only after the trip is finished", () => {
+    const press = workSiteById("press")!;
+    const stand = (status: "arrived" | "left" | "missed") => {
+      const world = createWorld(1);
+      const adele = ready(world, "adele");
+      adele.x = press.useX;
+      adele.z = press.useZ;
+      adele.thinkAt = 1e9;
+      adele.commute = { day: world.clock.day, workplaceId: press.id, status, by: "ride" };
+      beginShift(adele, press.id, world);
+      const shift = adele.channels?.posture?.type === "shift" ? adele.channels.posture : adele.action;
+      if (shift?.type !== "shift") throw new Error("expected a shift");
+      shift.banked = 3500;
+      const before = adele.money;
+      simulate(world, 3);
+      return adele.money - before;
+    };
+    expect(stand("arrived")).toBeGreaterThan(0);
+    expect(stand("left")).toBe(0);
+    expect(stand("missed")).toBe(0);
+  });
+
+  it("stopping the cab forfeits the day's pay", () => {
+    const world = createWorld(1);
+    const adele = ready(world, "adele");
+    let rode = false;
+    for (let t = 0; t < 22 && !rode; t += 0.05) {
+      simulate(world, 0.05);
+      rode = actionOf(adele)?.type === "ride";
+    }
+    expect(actionOf(adele)?.type).toBe("ride");
+    stopAction(world, adele);
+    expect(adele.commute?.status).toBe("left");
+    expect(actionOf(adele)?.type === "ride").toBe(false);
+    const press = workSiteById("press")!;
+    adele.x = press.useX;
+    adele.z = press.useZ;
+    adele.thinkAt = 1e9;
+    beginShift(adele, press.id, world);
+    const shift = adele.channels?.posture;
+    if (shift?.type !== "shift") throw new Error("expected a shift");
+    shift.banked = 3500;
+    const before = adele.money;
+    simulate(world, 3);
+    expect(adele.money).toBe(before);
+  });
+
+  it("missing the trip keeps the shift from paying", () => {
+    const world = createWorld(1);
+    const adele = ready(world, "adele");
+    adele.thinkAt = 1e9;
+    world.clock.minute = 16 * 60 + 10;
+    simulate(world, 0.2);
+    expect(adele.commute?.status).toBe("missed");
+    const press = workSiteById("press")!;
+    world.clock.minute = 10 * 60;
+    adele.x = press.useX;
+    adele.z = press.useZ;
+    adele.thinkAt = 1e9;
+    beginShift(adele, press.id, world);
+    const shift = adele.channels?.posture;
+    if (shift?.type !== "shift") throw new Error("expected a shift");
+    shift.banked = 3500;
+    const before = adele.money;
+    simulate(world, 3);
+    expect(adele.money).toBe(before);
+    expect(adele.memory.some((item) => item.text.includes("will not pay"))).toBe(true);
   });
 
   it("draws the cab on the street and takes it away when the ride ends", () => {

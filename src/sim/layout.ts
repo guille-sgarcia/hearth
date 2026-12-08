@@ -10,7 +10,7 @@ import { ASH_LOFT_PIECES } from "../building/ash-loft.ts";
 
 export const CELL = 0.5;
 
-export const BOUNDS = { minX: -46, maxX: 126, minZ: -32, maxZ: 36 };
+export const BOUNDS = { minX: -46, maxX: 140, minZ: -32, maxZ: 36 };
 
 export type Aabb = { minX: number; minZ: number; maxX: number; maxZ: number };
 
@@ -161,7 +161,7 @@ function alongZ(
 }
 
 export const CHUNKS: Chunk[] = [
-  { id: "cinder-street", name: "Cinder Lane", kind: "street", bounds: { minX: -42, minZ: -11.6, maxX: 122, maxZ: 2.7 } },
+  { id: "cinder-street", name: "Cinder Lane", kind: "street", bounds: { minX: -42, minZ: -11.6, maxX: 140, maxZ: 2.7 } },
   ...WORK_SITES.map((site) => ({
     id: site.chunkId,
     name: site.name,

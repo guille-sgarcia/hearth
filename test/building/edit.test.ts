@@ -12,10 +12,16 @@ import {
   tryAddRoom,
   tryAddStair,
   tryAddWall,
+  tryAddOpening,
+  tryAddRoof,
   trySetExterior,
   trySetOpeningStyle,
   trySetRoofForm,
   trySetStairForm,
+  trySetStoryRoofCovering,
+  trySetStoryRoofForm,
+  trySetWallRunHeight,
+  wallRun,
 } from '../../src/building/index.ts';
 
 describe('in-world construction', () => {
@@ -124,5 +130,74 @@ describe('in-world construction', () => {
     const straight = trySetStairForm(withStair.value, 'turn', 'straight');
     assert.equal(straight.ok, true);
     if (straight.ok) assert.equal(straight.value.stairs[0]?.form, 'straight');
+  });
+
+  it('changes the height of a straight wall run and leaves the corner and the floor', () => {
+    let model = createHousehold('run', 'run');
+    const southA = tryAddWall(model, { id: 'south-a', a: { x: 0, z: 0 }, b: { x: 3, z: 0 }, thickness: 0.22, height: 2.4 });
+    assert.equal(southA.ok, true);
+    if (!southA.ok) return;
+    const southB = tryAddWall(southA.value, { id: 'south-b', a: { x: 3, z: 0 }, b: { x: 6, z: 0 }, thickness: 0.22, height: 2.4 });
+    assert.equal(southB.ok, true);
+    if (!southB.ok) return;
+    const east = tryAddWall(southB.value, { id: 'east', a: { x: 6, z: 0 }, b: { x: 6, z: 4 }, thickness: 0.22, height: 2.4 });
+    assert.equal(east.ok, true);
+    if (!east.ok) return;
+    const upstairs = tryAddWall(east.value, { id: 'up', a: { x: 0, z: 0 }, b: { x: 3, z: 0 }, thickness: 0.22, height: 2.4, story: 1 });
+    assert.equal(upstairs.ok, true);
+    if (!upstairs.ok) return;
+    model = upstairs.value;
+    assert.deepEqual(wallRun(model, 'south-a').sort(), ['south-a', 'south-b']);
+    const raised = trySetWallRunHeight(model, 'south-b', 3.6);
+    assert.equal(raised.ok, true);
+    if (!raised.ok) return;
+    assert.equal(raised.value.walls.find((wall) => wall.id === 'south-a')?.height, 3.6);
+    assert.equal(raised.value.walls.find((wall) => wall.id === 'south-b')?.height, 3.6);
+    assert.equal(raised.value.walls.find((wall) => wall.id === 'east')?.height, 2.4);
+    assert.equal(raised.value.walls.find((wall) => wall.id === 'up')?.height, 2.4);
+    assert.equal(model.walls.find((wall) => wall.id === 'south-a')?.height, 2.4);
+
+    const door = tryAddOpening(model, { id: 'front', wallId: 'south-a', kind: 'door', along: 0.4, width: 0.9, height: 2.05, sill: 0 });
+    assert.equal(door.ok, true);
+    if (!door.ok) return;
+    const low = trySetWallRunHeight(door.value, 'south-a', 1.1);
+    assert.equal(low.ok, false);
+    if (!low.ok) assert.equal(low.issues[0]?.code, 'opening-fit');
+  });
+
+  it('switches roof material or shape on one story and leaves the other', () => {
+    let model = createHousehold('roofs', 'roofs');
+    const span = (id: string, story: number, covering: 'shingle' | 'slate', form: 'gable' | 'shed') =>
+      tryAddRoof(model, {
+        id,
+        a: { x: 0, z: story * 8 },
+        b: { x: 4, z: story * 8 },
+        depth: 3,
+        rise: 1.2,
+        eave: 2.4 + story * 2.4,
+        covering,
+        form,
+        story,
+      });
+    const ground = span('ground', 0, 'shingle', 'gable');
+    assert.equal(ground.ok, true);
+    if (!ground.ok) return;
+    model = ground.value;
+    const upper = span('upper', 1, 'slate', 'shed');
+    assert.equal(upper.ok, true);
+    if (!upper.ok) return;
+    model = upper.value;
+    const tiled = trySetStoryRoofCovering(model, 1, 'tile');
+    assert.equal(tiled.ok, true);
+    if (!tiled.ok) return;
+    assert.equal(tiled.value.roofs.find((roof) => roof.id === 'upper')?.covering, 'tile');
+    assert.equal(tiled.value.roofs.find((roof) => roof.id === 'ground')?.covering, 'shingle');
+    const hip = trySetStoryRoofForm(tiled.value, 0, 'hip');
+    assert.equal(hip.ok, true);
+    if (!hip.ok) return;
+    assert.equal(hip.value.roofs.find((roof) => roof.id === 'ground')?.form, 'hip');
+    assert.equal(hip.value.roofs.find((roof) => roof.id === 'upper')?.form, 'shed');
+    const missing = trySetStoryRoofForm(hip.value, 2, 'flat');
+    assert.equal(missing.ok, false);
   });
 });

@@ -1,7 +1,7 @@
 import { CAREERS } from "../economy/catalog.ts";
 import { STRUCTURES } from "./layout";
 import { LANE_Z, routeTo, type Point } from "./street-map";
-import type { Agent, CommuteAim, World } from "./types";
+import type { Action, Agent, CommuteAim, CommuteTrip, World } from "./types";
 import { insideWorkplace, WORK_SITES, type WorkSite } from "./workplaces";
 
 /** A hop this short is a walk, in the rain and when they are late. */
@@ -158,13 +158,88 @@ export function minuteOfDay(minute: number): number {
   return ((minute % 1440) + 1440) % 1440;
 }
 
-export type ShiftPhase = "soon" | "open" | "closed";
+export type ShiftPhase = "early" | "soon" | "open" | "after";
 
 export function shiftPhase(minute: number, start: number, end: number): ShiftPhase {
   const now = minuteOfDay(minute);
   if (now >= start && now < end) return "open";
   if (now >= start - COMMUTE_LEAD_MINUTES && now < start) return "soon";
-  return "closed";
+  if (now >= end) return "after";
+  return "early";
+}
+
+/** A walk or ride that is the trip between home and work. */
+export function workTrip(action: Action | null | undefined): action is Action & { aim?: CommuteAim } {
+  if (!action) return false;
+  if (action.type === "ride") return action.aim.place === "work";
+  if (action.type === "go" && (action.next.type === "board" || action.next.type === "arrive")) return action.next.aim.place === "work";
+  return false;
+}
+
+/** What the queue should say, so the trip can be seen and stopped. */
+export function commuteLabel(action: Action): string | null {
+  if (action.type === "ride") {
+    return action.aim.place === "home" ? "Ride home" : `Ride to the ${placeName(action.aim)}`;
+  }
+  if (action.type === "go" && action.next.type === "board") return "Walk out to the cab";
+  if (action.type === "go" && action.next.type === "arrive") {
+    if (action.next.aim.place === "home") return action.next.by === "ride" ? "Step off at home" : "Walk home";
+    return action.next.by === "ride" ? `Step off at the ${placeName(action.next.aim)}` : `Walk to the ${placeName(action.next.aim)}`;
+  }
+  return null;
+}
+
+function placeName(aim: CommuteAim): string {
+  if (aim.place === "home") return "home";
+  return WORK_SITES.find((site) => site.id === aim.workplaceId)?.name ?? "workplace";
+}
+
+/**
+ * The standing wage counts only after today's trip has been finished.
+ * No record means this workplace was not a commute (the player already at a station).
+ * Leaving the trip, or missing it, pays nothing for that workplace today.
+ */
+export function wageAllowed(world: World, agent: Agent, workplaceId: string): boolean {
+  const trip = agent.commute;
+  if (!trip || trip.workplaceId !== workplaceId || trip.day !== world.clock.day) return true;
+  return trip.status === "arrived";
+}
+
+/** Start today's trip. A record already written today is left as it is. */
+export function markGoing(agent: Agent, day: number, workplaceId: string, by: "walk" | "ride"): void {
+  const trip = agent.commute;
+  if (trip && trip.day === day && trip.workplaceId === workplaceId) return;
+  agent.commute = { day, workplaceId, status: "going", by };
+}
+
+export function markArrived(agent: Agent, day: number, workplaceId: string, by: "walk" | "ride"): void {
+  const trip = agent.commute;
+  if (trip && trip.day === day && trip.workplaceId === workplaceId && (trip.status === "left" || trip.status === "missed")) return;
+  agent.commute = { day, workplaceId, status: "arrived", by };
+}
+
+/** Stopping a trip that has not arrived. False when there is nothing to forfeit. */
+export function markLeft(agent: Agent): boolean {
+  const trip = agent.commute;
+  if (!trip || trip.status !== "going") return false;
+  trip.status = "left";
+  return true;
+}
+
+/** The window closed and they were still on the way. A finished or forfeited day stays put. */
+export function markMissed(agent: Agent, day: number, workplaceId: string): boolean {
+  const trip = agent.commute;
+  if (!trip || trip.day !== day || trip.workplaceId !== workplaceId) {
+    agent.commute = { day, workplaceId, status: "missed", by: "walk" };
+    return true;
+  }
+  if (trip.status !== "going") return false;
+  trip.status = "missed";
+  return true;
+}
+
+export function tripBy(agent: Agent): CommuteTrip["by"] {
+  return agent.commute?.by ?? "walk";
 }
 
 export function runningLate(minute: number, start: number, atWork: boolean): boolean {

@@ -1,3 +1,6 @@
+import { seedDuties } from "./duties";
+import { knownAge, lifeStageOf, DEFAULT_YEARS_PER_DAY } from "./aging";
+import { freshNeighborhood } from "./block";
 import { attachModules } from "./link";
 import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
@@ -31,14 +34,29 @@ const HOUSEHOLD: Household = {
   name: "Ash House",
   homeChunkId: "ash-house",
   memberIds: ["mira", "jonah", "adele", "ren"],
+  tenure: "rent",
 };
 
-function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] }): Agent {
+const MAPLE: Household = {
+  id: "maple",
+  name: "Maple House",
+  homeChunkId: "maple-house",
+  memberIds: ["nia"],
+  tenure: "own",
+};
+
+function resident(
+  partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt" | "ageYears" | "lifeStage"> & { role?: Agent["role"] },
+  home: Household = HOUSEHOLD,
+): Agent {
+  const ageYears = knownAge(partial.id);
   return {
     ...partial,
     role: partial.role ?? "resident",
-    householdId: HOUSEHOLD.id,
-    homeChunkId: HOUSEHOLD.homeChunkId,
+    householdId: home.id,
+    homeChunkId: home.homeChunkId,
+    ageYears,
+    lifeStage: lifeStageOf(ageYears),
     action: null,
     memory: [],
     socialCooldown: 0,
@@ -89,6 +107,8 @@ export function createWorld(seed = 1): World {
     seed,
     rng: (seed >>> 0) || 1,
     clock: { day: 1, minute: 9 * 60 + 24, timeScale: DEFAULT_TIMESCALE, accumulator: 0 },
+    ageYearsPerDay: DEFAULT_YEARS_PER_DAY,
+    neighborhood: { bustle: 0, pull: 0, residentIds: [], openShopIds: [], drift: [] },
     agents: [
       resident({
         id: "mira",
@@ -157,6 +177,22 @@ export function createWorld(seed = 1): World {
           topStyle: "hoodie", top: "#f0c94a", topAccent: "#f4f1ec", bottomStyle: "shorts", bottom: "#4a5a7a", shoeStyle: "boots", shoes: "#5a3a22",
         })),
       }),
+      resident({
+        id: "nia",
+        name: "Nia Calder",
+        x: 10,
+        z: -16,
+        yaw: Math.PI,
+        needs: { hunger: 70, energy: 74, social: 52, purpose: 64 },
+        traits: { sociability: 0.42, diligence: 0.58, nightOwl: false, playfulness: 0.4, neatness: 0.66 },
+        money: 22,
+        ...dressed(seed, "nia", makeAppearance({
+          frame: "feminine", height: 0.58, weight: 0.48, muscle: 0.4, shoulders: 0.46, chest: 0.5, waist: 0.46, hips: 0.55,
+          skin: "#c48862", eye: "#6a3a28", hair: "pony", hairColor: "#1c140f",
+          jaw: 0.4, cheeks: 0.5, eyeSize: 0.58, lips: 0.55, blush: 0.25, lipTint: 0.35,
+          topStyle: "sweater", top: "#6e8f72", topAccent: "#f4f1ec", bottomStyle: "trousers", bottom: "#3d342c", shoeStyle: "flats", shoes: "#2a2420",
+        })),
+      }, MAPLE),
     ],
     objects: templateObjects(),
     relationships: [
@@ -167,7 +203,10 @@ export function createWorld(seed = 1): World {
       { a: "jonah", b: "ren", affinity: 16, talks: 0 },
       { a: "adele", b: "ren", affinity: 11, talks: 0 },
     ] satisfies Relationship[],
-    households: [{ ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] }],
+    households: [
+      { ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] },
+      { ...MAPLE, memberIds: [...MAPLE.memberIds] },
+    ],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
     economy: null!,
@@ -175,6 +214,8 @@ export function createWorld(seed = 1): World {
     bondCity: null!,
     building: null!,
     buildRevision: 0,
+    duties: seedDuties(),
+    shopBank: 0,
   };
   const opened = world.clock.day * 1440 + world.clock.minute;
   for (const agent of world.agents) {
@@ -182,6 +223,7 @@ export function createWorld(seed = 1): World {
     agent.needSet = agent.role === "player" ? "simple" : "wellbeing";
     agent.goals = seedGoals(agent, opened);
   }
+  world.neighborhood = freshNeighborhood(world);
   applyStream(world);
   attachModules(world);
   const jonah = world.agents.find((agent) => agent.id === "jonah")!;

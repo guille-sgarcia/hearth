@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Appearance } from "../sim/appearance";
 import { DEFAULT_RENDER, RENDER_KEYS, type RenderKey, type RenderLook } from "../sim/look/render";
+import { readChannels } from "../sim/channels";
 import type { Action, Agent, SimObject, World } from "../sim/types";
 import { ENTER_SECONDS, EXIT_SECONDS, TABLE_SEAT_REACH, fixtureOf, seatBeside, seatFacing } from "../sim/object-actions";
 import { clipAmount, resolveClip, sampleClip } from "./action-clip";
@@ -2804,6 +2805,24 @@ function deepestIn(set: SkinSet, plan: LiePlan): number {
  */
 export const PILLOW_ABOVE_MATTRESS = 0.04;
 
+/** A hand on top of a posture: eating while sitting, or talking while walking. */
+function gesture(figure: Figure, kind: "bite" | "talk", phase: number): void {
+  const armR = figure.bones.find((bone) => bone.name === "armR");
+  const foreR = figure.bones.find((bone) => bone.name === "foreR");
+  if (!armR || !foreR) return;
+  if (kind === "bite") {
+    const chew = Math.sin(phase * 2.2);
+    armR.rotation.x = -1.05;
+    armR.rotation.z = 0.28;
+    foreR.rotation.x = -1.2 + chew * 0.1;
+    return;
+  }
+  const beat = Math.sin(phase * 0.7);
+  armR.rotation.x = -0.35 + beat * 0.08;
+  armR.rotation.z = 0.55;
+  foreR.rotation.x = -0.7;
+}
+
 /**
  * `probe` measures the drawn furniture for the people's contact with it (the older flat placements
  * without one); `hairQuality`: how finely to step the person's hair (see HairRig.update), by role when not given.
@@ -2820,11 +2839,15 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.prevZ = agent.z;
   rig.phase += dt * (rig.figure ? walkRate(rig.figure, speed, rig.wrapper.scale.x) : 1.6 + Math.min(speed, 4) * 2.6);
 
-  const action = agent.action;
+  const body = readChannels(agent);
+  // Posture drives the body. Hands and attention can run on top of it.
+  const action = body.posture ?? body.hands ?? body.attention;
+  const layeredEat = body.hands?.type === "use" && body.hands.verb === "eat" ? body.hands : null;
   const using = action?.type === "use" ? (action.from ?? world.objects.find((object) => object.id === action.objectId)) : undefined;
   const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure, world, probe) : null;
   const sleeping = Boolean(clip && (clip.clip === "sleep" || clip.clip === "nap" || clip.clip === "recline") && clip.u > 0.62);
-  const talking = action?.type === "talk";
+  const talking = !sleeping && (body.attention?.type === "talk" || action?.type === "talk");
+  const eating = !sleeping && (layeredEat !== null || (action?.type === "use" && action.verb === "eat"));
   const working =
     action?.type === "shift" ||
     (clip != null && (clip.clip === "work" || clip.clip === "cook" || clip.clip === "tidy") && clip.u > 0.35);
@@ -2935,6 +2958,11 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     holdInHand(figure, -1, "held-snack", clip.clip === "snack" && clip.u > 0.82, makeApple);
     holdInHand(figure, -1, "held-tongs", clip.clip === "cook" && clip.reach > 0.3, makeTongs);
     holdInHand(figure, 1, "held-dish", clip.clip === "dish" && clip.u > 0.7, makeDish);
+    // Sitting (or reclining) keeps the posture clip. Eating raises a hand to the mouth on top of it.
+    if (layeredEat && (layeredEat.stage ?? "hold") !== "enter" && (clip.clip === "sit" || clip.clip === "recline" || clip.clip === "watch" || clip.clip === "listen")) {
+      gesture(figure, "bite", rig.phase);
+      holdInHand(figure, -1, "held-fork", true, makeFork);
+    }
   } else {
     showBook(figure, false);
     showPlate(rig, null);
@@ -2942,13 +2970,14 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     holdInHand(figure, -1, "held-snack", false, makeApple);
     holdInHand(figure, -1, "held-tongs", false, makeTongs);
     holdInHand(figure, 1, "held-dish", false, makeDish);
-    const riding = action?.type === "ride";
-    const pose: Pose = riding ? "sit" : talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
+    const riding = body.posture?.type === "ride" || action?.type === "ride";
+    const pose: Pose = riding ? "sit" : talking && body.posture?.type !== "go" ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, riding ? 0 : Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
+    if (talking && body.posture?.type === "go") gesture(figure, "talk", rig.phase);
     if (riding) {
       // Sit on the cab's bench instead of walking in place along the street.
       blendSeat(figure, 0.46, 1);
-      rig.wrapper.position.y = rig.visualY + 0.36;
+      rig.wrapper.position.y = rig.visualY + 0.42;
     } else {
       // The pose leaves the shoes a little above or below the surface. Shift the whole
       // body so the lower shoe rests on it.
@@ -3004,7 +3033,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     want.smile = Math.max(want.smile, 0.3);
     want.browUp = Math.max(0, Math.sin(t * 0.31)) * 0.6;
     want.frown *= 0.3;
-  } else if (action?.type === "use" && action.verb === "eat") {
+  } else if (eating) {
     want.jaw = REST_JAW + 0.22 * Math.max(0, Math.sin(rig.phase * 2.4));
     want.pucker = 0.2;
   } else if (working) {
