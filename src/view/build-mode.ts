@@ -41,8 +41,8 @@ import {
   tryTurnStair,
 } from "../building/revise.ts";
 import { BuildingSession } from "../building/session.ts";
-import { canonicalFloorY, coverClosedRooms, flightRise, flightSteps, groundWallTop, MAX_STORY, raiseForStair } from "../building/stories.ts";
-import { tryAddFloor, tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFloor, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofColor, trySetRoofCovering, trySetRoofForm } from "../building/validate.ts";
+import { canonicalFloorY, coverClosedRooms, flightRise, flightSteps, groundWallTop, MAX_STORY, raiseForStair, storyOf } from "../building/stories.ts";
+import { tryAddFloor, tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFloor, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofForm, trySetStoryRoofColor, trySetStoryRoofCovering, trySetStoryRoofForm, trySetWallRunHeight } from "../building/validate.ts";
 import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adoptStructure } from "../sim/build-life";
 import { insideClosedHouse } from "../sim/layout";
 import type { World } from "../sim/types";
@@ -50,6 +50,7 @@ import { cardMesh, renderCard } from "./thumbs.ts";
 import { pickObject } from "./pick-object.ts";
 
 type HandId = "move" | "wall" | "room" | "sample" | "finish" | "clear" | "turn";
+type ArmedTool = ShelfEntry & { covering?: "shingle" | "tile"; color?: RoofColor; form?: RoofForm; runHeight?: number };
 type Sample =
   | { kind: "floor"; floor: FloorFinish; label: string; color: string }
   | { kind: "exterior"; exterior: (typeof EXTERIORS)[number]; label: string; color: string }
@@ -180,13 +181,14 @@ export function attachBuildMode(options: {
   let session = new BuildingSession("cinder-lane", options.world().building);
   let open = false;
   let hand: HandId | "place" = "move";
-  let tool: ShelfEntry | undefined;
+  let tool: ArmedTool | undefined;
   let category = "pieces";
   let yaw = 0;
   let draft: Vec2 | undefined;
   let serial = 1;
   let ground: (typeof GROUND)[number] = "rise";
   let level = 0;
+  let runHeight = 2.4;
   let walls: "up" | "cut" | "down" = "cut";
   let lotCamera: "orbit" | "down" = "orbit";
   let sample: Sample | null = null;
@@ -227,7 +229,11 @@ export function attachBuildMode(options: {
               ? "Click two corners. Ground, second, and third."
               : placing === "stairs"
                 ? "Click a floor. The stair meets the floor above."
-                : (tool?.label ?? "Place");
+                : placing === "wall-height"
+                  ? "Click a wall on this story. The run changes height."
+                  : placing === "roof" && (tool?.form || tool?.covering || tool?.color)
+                    ? "Click. This story's roof changes."
+                    : (tool?.label ?? "Place");
   };
 
   const showCategory = (id: string) => {
@@ -263,7 +269,7 @@ export function attachBuildMode(options: {
   }
   showCategory("pieces");
 
-  const chooseHand = (next: HandId | "place", entry?: ShelfEntry) => {
+  const chooseHand = (next: HandId | "place", entry?: ArmedTool) => {
     hand = next;
     if (next === "place") tool = entry;
     draft = undefined;
@@ -287,7 +293,12 @@ export function attachBuildMode(options: {
       return;
     }
     if (pieceId) {
-      const entry = shelf.find((item) => item.id === pieceId) ?? FLOOR_CARDS.find((item) => item.id === pieceId) ?? WALL_CARDS.find((item) => item.id === pieceId) ?? ROOF_CARDS.find((item) => item.id === pieceId);
+      const entry =
+        shelf.find((item) => item.id === pieceId) ??
+        FLOOR_CARDS.find((item) => item.id === pieceId) ??
+        WALL_HEIGHT_CARDS.find((item) => item.id === pieceId) ??
+        WALL_CARDS.find((item) => item.id === pieceId) ??
+        ROOF_CARDS.find((item) => item.id === pieceId);
       if (!entry) return;
       chooseHand("place", entry);
       return;
@@ -400,15 +411,25 @@ export function attachBuildMode(options: {
     return snap({ x: ray.origin.x + ray.direction.x * t, z: ray.origin.z + ray.direction.z * t });
   }
 
-  function place(entry: ShelfEntry, point: Vec2, ray: Ray) {
+  function place(entry: ArmedTool, point: Vec2, ray: Ray) {
     const wallHit = hitWall(session.model, ray);
+    if (entry.tool === "wall-height") {
+      if (entry.runHeight) runHeight = entry.runHeight;
+      const onStory = hitWall(session.model, ray, level);
+      if (!onStory) {
+        options.toast("Click a wall on this story");
+        return;
+      }
+      commit(trySetWallRunHeight(session.model, onStory.wallId, runHeight), `Wall is ${runHeight} m`);
+      return;
+    }
     if (entry.tool === "wall") {
       if (!draft) {
         draft = point;
         options.toast("Wall started");
         return;
       }
-      const wall = { id: nextId("wall"), a: draft, b: point, thickness: 0.22, height: 2.4, exterior: "clapboard" as const, interior: "plaster" as const, story: level, paid: 0 };
+      const wall = { id: nextId("wall"), a: draft, b: point, thickness: 0.22, height: runHeight, exterior: "clapboard" as const, interior: "plaster" as const, story: level, paid: 0 };
       wall.paid = wallPrice(wall);
       draft = undefined;
       commit(coverClosedRoomsResult(tryAddWall(session.model, wall)), "Wall placed");
@@ -421,7 +442,7 @@ export function attachBuildMode(options: {
       }
       const id = nextId("room");
       let cursor = session.model;
-      const added = tryAddRoom(cursor, { id, a: draft, b: point });
+      const added = tryAddRoom(cursor, { id, a: draft, b: point, height: runHeight });
       draft = undefined;
       if (!added.ok) {
         options.toast(added.issues.map((issue) => issue.message).join("; "));
@@ -527,32 +548,37 @@ export function attachBuildMode(options: {
     }
     if (entry.tool === "roof") {
       const existing = roofAt(session.model, point);
+      const onStory = existing && storyOf(existing.story) === level ? existing : undefined;
       const choice = ROOF_CARDS.find((card) => card.id === entry.id);
-      if (choice && existing) {
+      if (choice && (choice.form || choice.color || choice.covering)) {
+        if (!(session.model.roofs ?? []).some((roof) => storyOf(roof.story) === level)) {
+          options.toast("This story has no roof");
+          return;
+        }
         if (choice.form) {
-          commit(trySetRoofForm(session.model, existing.id, choice.form), `Roof is ${choice.form}`);
+          const formed = trySetStoryRoofForm(session.model, level, choice.form);
+          if (formed.ok) {
+            for (const roof of formed.value.roofs) {
+              if (storyOf(roof.story) === level) roof.paid = roofPrice(roof);
+            }
+          }
+          commit(formed, `Roof is ${choice.form}`);
           return;
         }
         if (choice.color) {
-          commit(trySetRoofColor(session.model, existing.id, choice.color), `Roof is ${choice.label.toLowerCase()}`);
+          commit(trySetStoryRoofColor(session.model, level, choice.color), `Roof is ${choice.label.toLowerCase()}`);
           return;
         }
         if (choice.covering) {
-          const covered = trySetRoofCovering(session.model, existing.id, choice.covering);
-          const shown = covered.ok && choice.covering === "shingle" ? trySetRoofColor(covered.value, existing.id, undefined) : covered;
-          commit(shown.ok ? shown : covered, `Roof is ${choice.covering}`);
+          commit(trySetStoryRoofCovering(session.model, level, choice.covering), `Roof is ${choice.covering}`);
           return;
         }
       }
-      if (choice && !existing) {
-        options.toast("Click a roof");
-        return;
-      }
-      if (existing && !draft) {
-        const form = ROOF_FORMS[(ROOF_FORMS.indexOf(existing.form ?? "gable") + 1) % ROOF_FORMS.length] ?? "gable";
-        const formed = trySetRoofForm(session.model, existing.id, form);
+      if (onStory && !draft) {
+        const form = ROOF_FORMS[(ROOF_FORMS.indexOf(onStory.form ?? "gable") + 1) % ROOF_FORMS.length] ?? "gable";
+        const formed = trySetRoofForm(session.model, onStory.id, form);
         if (!formed.ok) return;
-        const roof = formed.value.roofs.find((item) => item.id === existing.id);
+        const roof = formed.value.roofs.find((item) => item.id === onStory.id);
         if (roof) roof.paid = roofPrice(roof);
         commit(formed, `Roof is a ${form}`);
         return;
@@ -821,10 +847,10 @@ export function attachBuildMode(options: {
           ground = GROUND[(GROUND.indexOf(ground) + 1) % GROUND.length] ?? "rise";
           options.toast(ground);
         } else if (tool?.tool === "roof") {
-          const roof = session.model.roofs.at(-1);
+          const roof = [...session.model.roofs].reverse().find((item) => storyOf(item.story) === level);
           if (roof) {
             const covering = roof.covering === "shingle" ? "slate" : "shingle";
-            const changed = trySetRoofCovering(session.model, roof.id, covering);
+            const changed = trySetStoryRoofCovering(session.model, level, covering);
             if (changed.ok) {
               const dormer = trySetDormer(changed.value, roof.id, !roof.dormer);
               commit(dormer.ok ? trySetChimney(dormer.value, roof.id, Boolean(roof.chimney)) : changed, covering);
@@ -834,17 +860,17 @@ export function attachBuildMode(options: {
         return true;
       }
       if (key === "h" && tool?.tool === "roof") {
-        const roof = session.model.roofs.at(-1);
-        if (roof) commit(trySetRoofForm(session.model, roof.id, roof.form === "hip" ? "gable" : "hip"), "Hip");
+        const roof = [...session.model.roofs].reverse().find((item) => storyOf(item.story) === level);
+        if (roof) commit(trySetStoryRoofForm(session.model, level, roof.form === "hip" ? "gable" : "hip"), "Hip");
         return true;
       }
       if (key === "c" && tool?.tool === "roof") {
-        const roof = session.model.roofs.at(-1);
+        const roof = [...session.model.roofs].reverse().find((item) => storyOf(item.story) === level);
         if (roof) commit(trySetChimney(session.model, roof.id, !roof.chimney), roof.chimney ? "Chimney off" : "Chimney");
         return true;
       }
       if (key === "d" && event.altKey && tool?.tool === "roof") {
-        const roof = session.model.roofs.at(-1);
+        const roof = [...session.model.roofs].reverse().find((item) => storyOf(item.story) === level);
         if (roof) commit(trySetDormer(session.model, roof.id, !roof.dormer), "Dormer");
         return true;
       }
@@ -934,13 +960,20 @@ function entriesIn(shelf: readonly ShelfEntry[], cat: string): ShelfEntry[] {
       return found ? [found] : [];
     });
   if (cat === "shell") return [...pick(["wall", "slab", "foundation", "stairs", "copy"]), ...FLOOR_CARDS];
-  if (cat === "walls") return WALL_CARDS;
+  if (cat === "walls") return [...WALL_HEIGHT_CARDS, ...WALL_CARDS];
   if (cat === "openings") return pick(["door", "window"]);
   if (cat === "cover") return [...pick(["roof"]), ...ROOF_CARDS];
   if (cat === "yard") return pick(["path", "rail", "picket", "wood-fence", "hedge", "plant", "garden-bench"]);
   if (cat === "lane") return pick(["address"]);
   return shelf.filter((entry) => entry.kind !== undefined);
 }
+
+const WALL_HEIGHT_CARDS: ArmedTool[] = [
+  { id: "wall-low", label: "Low", group: "structure", tool: "wall-height", price: 0, runHeight: 1.1 },
+  { id: "wall-story", label: "Story", group: "structure", tool: "wall-height", price: 0, runHeight: 2.4 },
+  { id: "wall-tall", label: "Tall", group: "structure", tool: "wall-height", price: 0, runHeight: 2.7 },
+  { id: "wall-high", label: "High", group: "structure", tool: "wall-height", price: 0, runHeight: 3.6 },
+];
 
 const WALL_CARDS: ShelfEntry[] = [
   ...EXTERIOR_MATERIALS.map((finish) => ({
@@ -959,12 +992,15 @@ const WALL_CARDS: ShelfEntry[] = [
   })),
 ];
 
-const ROOF_CARDS: (ShelfEntry & { covering?: "shingle" | "tile"; color?: RoofColor; form?: RoofForm })[] = [
+const ROOF_CARDS: ArmedTool[] = [
   { id: "roof-shingle", label: "Shingle", group: "structure", tool: "roof", price: 0, covering: "shingle" },
   { id: "roof-tile", label: "Tile", group: "structure", tool: "roof", price: 0, covering: "tile" },
+  { id: "roof-slate", label: "Slate", group: "structure", tool: "roof", price: 0, color: "slate" },
+  { id: "roof-gable", label: "Gable", group: "structure", tool: "roof", price: 0, form: "gable" },
+  { id: "roof-shed", label: "Shed", group: "structure", tool: "roof", price: 0, form: "shed" },
+  { id: "roof-hip", label: "Hip", group: "structure", tool: "roof", price: 0, form: "hip" },
   { id: "roof-flat", label: "Flat", group: "structure", tool: "roof", price: 0, form: "flat" },
   { id: "roof-shingle-dark", label: "Dark shingle", group: "structure", tool: "roof", price: 0, color: "shingle-dark" },
-  { id: "roof-slate", label: "Slate", group: "structure", tool: "roof", price: 0, color: "slate" },
   { id: "roof-grout", label: "Dark tile", group: "structure", tool: "roof", price: 0, color: "grout" },
 ];
 
@@ -1052,9 +1088,33 @@ function floorChip(): HTMLCanvasElement {
   return canvas;
 }
 
+/** A flat chip for a wall height. The bar is the run, measured from the floor line. */
+function riseChip(portion: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 176;
+  const pen = canvas.getContext("2d");
+  if (!pen) return canvas;
+  pen.fillStyle = "#f3ecdf";
+  pen.fillRect(0, 0, 256, 176);
+  const top = 156 - Math.round(124 * portion);
+  pen.fillStyle = "#e4d0bc";
+  pen.fillRect(78, top, 100, 156 - top);
+  pen.strokeStyle = "rgba(42, 33, 28, 0.45)";
+  pen.lineWidth = 2;
+  pen.strokeRect(78, top, 100, 156 - top);
+  pen.beginPath();
+  pen.moveTo(48, 156);
+  pen.lineTo(208, 156);
+  pen.stroke();
+  return canvas;
+}
+
 /** A flat chip for a wall skin or an inside paint. Original marks, not a copied texture. */
 function wallChip(id: string): HTMLCanvasElement | null {
   if (id === "slab") return floorChip();
+  const rise = id === "wall-low" ? 0.42 : id === "wall-story" ? 0.66 : id === "wall-tall" ? 0.78 : id === "wall-high" ? 0.92 : 0;
+  if (rise > 0) return riseChip(rise);
   const exterior = namedExterior(id);
   const interior = namedInterior(id);
   const color = exterior ? EXTERIOR_COLOR[exterior] : interior ? INTERIOR_COLOR[interior] : "";
