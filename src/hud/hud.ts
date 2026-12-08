@@ -1,4 +1,6 @@
 import type { Agent, Appearance, World } from "../sim/types";
+import { lifeStageOf, stageLabel, yearsOf } from "../sim/aging";
+import { blockToneLabel } from "../sim/block";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
@@ -94,6 +96,7 @@ export function createHud(): Hud {
         <div class="clock">
           <div class="time"></div>
           <div class="phase"></div>
+          <div class="lane"></div>
         </div>
       </section>
       <aside class="side" aria-label="Bonds">
@@ -260,6 +263,7 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   const moodWord = root.querySelector(".mood-word") as HTMLElement;
   const time = root.querySelector(".time") as HTMLElement;
   const phase = root.querySelector(".phase") as HTMLElement;
+  const lane = root.querySelector(".lane") as HTMLElement;
   const mood = moodLabel(player);
   name.textContent = player.name;
   moodWord.textContent = mood;
@@ -267,6 +271,8 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   time.textContent = formatClock(world.clock.minute);
   const place = chunkContaining(player.x, player.z)?.name ?? "Cinder Lane";
   phase.textContent = `${phaseLabel(phaseOf(world.clock.minute))} · Day ${world.clock.day} · ${place}`;
+  const stage = stageLabel(player.lifeStage ?? lifeStageOf(yearsOf(player)));
+  lane.textContent = world.neighborhood ? `${stage} · ${blockToneLabel(world.neighborhood.bustle)}` : stage;
 
   const purse = householdMarks(world, player.id);
   const funds = root.querySelector(".funds") as HTMLElement;

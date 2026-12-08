@@ -1,3 +1,5 @@
+import { knownAge, lifeStageOf, DEFAULT_YEARS_PER_DAY } from "./aging";
+import { freshNeighborhood } from "./block";
 import { attachModules } from "./link";
 import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
@@ -43,14 +45,17 @@ const MAPLE: Household = {
 };
 
 function resident(
-  partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] },
+  partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt" | "ageYears" | "lifeStage"> & { role?: Agent["role"] },
   home: Household = HOUSEHOLD,
 ): Agent {
+  const ageYears = knownAge(partial.id);
   return {
     ...partial,
     role: partial.role ?? "resident",
     householdId: home.id,
     homeChunkId: home.homeChunkId,
+    ageYears,
+    lifeStage: lifeStageOf(ageYears),
     action: null,
     memory: [],
     socialCooldown: 0,
@@ -101,6 +106,8 @@ export function createWorld(seed = 1): World {
     seed,
     rng: (seed >>> 0) || 1,
     clock: { day: 1, minute: 9 * 60 + 24, timeScale: DEFAULT_TIMESCALE, accumulator: 0 },
+    ageYearsPerDay: DEFAULT_YEARS_PER_DAY,
+    neighborhood: { bustle: 0, pull: 0, residentIds: [], openShopIds: [], drift: [] },
     agents: [
       resident({
         id: "mira",
@@ -206,6 +213,7 @@ export function createWorld(seed = 1): World {
     bondCity: null!,
     building: null!,
     buildRevision: 0,
+    shopBank: 0,
   };
   const opened = world.clock.day * 1440 + world.clock.minute;
   for (const agent of world.agents) {
@@ -213,6 +221,7 @@ export function createWorld(seed = 1): World {
     agent.needSet = agent.role === "player" ? "simple" : "wellbeing";
     agent.goals = seedGoals(agent, opened);
   }
+  world.neighborhood = freshNeighborhood(world);
   applyStream(world);
   attachModules(world);
   const jonah = world.agents.find((agent) => agent.id === "jonah")!;
