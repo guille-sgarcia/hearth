@@ -487,6 +487,8 @@ export function advanceDuties(world: World, simMinutes: number): void {
       const pick = post.objective ?? board?.alone;
       if (pick && pick !== "lay") applyChoice(world, post, pick);
     }
+    // The Ellison stall already pays through the lane shop. A second wage would double the hour.
+    if (post.workplaceId === "ellison-stall") continue;
     if (post.attendance !== "alone" || someoneStanding(world, post.workplaceId)) continue;
     const site = workSiteById(post.workplaceId);
     const wage = site ? wageOf(site) : 0;

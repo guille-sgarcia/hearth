@@ -74,7 +74,8 @@ describe("workplaces on Cinder Lane", () => {
     if (!banking || banking.type !== "shift") throw new Error("shift ended early");
     expect(banking.banked).toBeGreaterThan(1500);
     simulate(world, 20.5);
-    expect(player.money).toBe(before + wageOf(harbor));
+    const stall = WORK_SITES.find((site) => site.id === "ellison-stall")!;
+    expect(player.money).toBe(before + wageOf(harbor) + wageOf(stall));
     expect(player.memory.some((item) => item.text.includes("Harbor"))).toBe(true);
   });
 
@@ -101,7 +102,9 @@ describe("workplaces on Cinder Lane", () => {
     expect(player.action).toBeNull();
     const left = player.money;
     simulate(world, 40);
-    expect(player.money).toBe(left);
+    // The ferry shift has ended. The Ellison stall is open, so that hour still pays.
+    const stall = WORK_SITES.find((site) => site.id === "ellison-stall")!;
+    expect(player.money).toBe(left + wageOf(stall));
   });
 
   it("counts only the open hours of a shift", () => {

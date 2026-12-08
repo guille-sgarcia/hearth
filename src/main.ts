@@ -20,6 +20,7 @@ import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
 import { changeInto } from "./sim/dress";
+import { setTenure, switchHousehold } from "./sim/housing";
 import { frameStage, holdStage, stageAct, stagedPiece } from "./stage-frame";
 
 /** The sim worker, once the world has been staged. Null while booting. */
@@ -643,6 +644,22 @@ async function bootGame(): Promise<void> {
     restoreView: () => resizeView(view),
     toast: (text) => hud.toast(text),
   });
+  hud.onTenure = () => {
+    const player = world.agents.find((agent) => agent.role === "player");
+    const home = world.households.find((item) => item.id === player?.householdId);
+    if (!home) return;
+    const result = setTenure(world, home.id, home.tenure === "own" ? "rent" : "own");
+    hud.toast(result.ok ? result.detail : result.reason);
+    if (result.ok && play.sim && !play.sim.paused) play.sim.replace(serializeWorld(world));
+  };
+  hud.onSwitchHome = () => {
+    const player = world.agents.find((agent) => agent.role === "player");
+    const other = world.households.find((item) => item.id !== player?.householdId);
+    if (!other) return;
+    const result = switchHousehold(world, other.id);
+    hud.toast(result.ok ? result.detail : result.reason);
+    if (result.ok && play.sim && !play.sim.paused) play.sim.replace(serializeWorld(world));
+  };
   hud.onMakeOver = (agentId) => creator.enter(undefined, agentId ?? undefined);
   hud.onChangeInto = (agentId, occasion) => {
     const agent = world.agents.find((item) => item.id === agentId);

@@ -8,7 +8,8 @@
  *
  * Mount the result with `syncHouseholdView(city, model, assets)` on the streaming city scene.
  * Walls, floors, doors, windows, stairs, roofs, and furniture are edited in that same scene.
- * A wall is clapboard, stone, timber, or brick. A roof is a gable, a shed, a hip, or flat, in shingle, slate, or tile.
+ * A wall is clapboard, stone, timber, or brick. A straight wall run can change height.
+ * A roof is a gable, a shed, a hip, or flat, in shingle, slate, or tile, on the story being viewed.
  * The kit is still growing.
  * `loadBuildingAssets` reads the glTF Blender exports. The Cinder Lane sample sits at
  * the origin, the residence place `cinder-lane-house`.
@@ -69,6 +70,11 @@ export {
   trySetRoofCovering,
   trySetRoofForm,
   trySetStairForm,
+  trySetStoryRoofColor,
+  trySetStoryRoofCovering,
+  trySetStoryRoofForm,
+  trySetWallRunHeight,
+  wallRun,
 } from './validate.ts';
 export { ensureCityWalkSurface, syncHouseholdView } from './view.ts';
 export { MARKS, chargedTotal, floorPrice, furniturePrice, roofPrice, stairPrice, wallPrice } from './cost.ts';
