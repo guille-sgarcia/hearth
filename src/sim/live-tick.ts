@@ -1,5 +1,5 @@
 import { setWearing } from "./look/apply";
-import type { Action, Agent, Clock, Household, QueuedUse, Relationship, SimObject, World } from "./types";
+import type { Action, Agent, BodyChannels, Clock, Household, QueuedUse, Relationship, SimObject, World } from "./types";
 import type { Wearing } from "./look/types";
 import type { EconomyState } from "../economy/types";
 import type { CityRelationships } from "../../relationships/src/types";
@@ -15,6 +15,7 @@ export type AgentTick = {
   needs: Agent["needs"];
   motives?: Agent["motives"];
   action: Action | null;
+  channels?: BodyChannels;
   queue?: QueuedUse[];
   socialCooldown: number;
   thinkAt: number;
@@ -61,6 +62,7 @@ export function captureTick(world: World, generation: number, notices: string[],
       needs: { ...agent.needs },
       motives: agent.motives ? { ...agent.motives } : undefined,
       action: agent.action,
+      channels: agent.channels,
       queue: agent.queue,
       socialCooldown: agent.socialCooldown,
       thinkAt: agent.thinkAt,
@@ -108,6 +110,7 @@ export function applyTick(world: World, tick: SimTick): void {
     agent.needs = next.needs;
     agent.motives = next.motives;
     agent.action = next.action;
+    agent.channels = next.channels;
     agent.queue = next.queue;
     agent.socialCooldown = next.socialCooldown;
     agent.thinkAt = next.thinkAt;

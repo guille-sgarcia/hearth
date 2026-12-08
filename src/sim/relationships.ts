@@ -1,3 +1,4 @@
+import { runningActivities } from "./channels";
 import type { Agent, Relationship, World } from "./types";
 
 export function pairKey(a: string, b: string): [string, string] {
@@ -63,9 +64,9 @@ export function relationshipsFor(world: World, agentId: string): { other: Agent;
  */
 export function isBusy(agent: Agent): boolean {
   if ((agent.queue?.length ?? 0) > 0) return true;
-  const action = agent.action;
-  if (!action) return false;
-  if (action.type === "use" || action.type === "shift") return true;
-  if (action.type === "go") return action.next.type === "use";
+  for (const action of runningActivities(agent)) {
+    if (action.type === "use" || action.type === "shift") return true;
+    if (action.type === "go" && action.next.type === "use") return true;
+  }
   return false;
 }
