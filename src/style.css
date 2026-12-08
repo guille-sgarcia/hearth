@@ -340,6 +340,83 @@ canvas { display: block; }
 
 .journal button:hover { background: rgba(42, 33, 28, 0.06); color: #2a211c; }
 
+.duty {
+  position: absolute;
+  left: 16px;
+  bottom: 102px;
+  width: min(340px, calc(100vw - 32px));
+  pointer-events: auto;
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  background: rgba(255, 250, 244, 0.94);
+  border: 1px solid rgba(42, 33, 28, 0.08);
+  box-shadow: 0 10px 28px rgba(42, 33, 28, 0.12);
+  color: #2a211c;
+}
+
+.duty[hidden] { display: none; }
+
+.duty-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.duty-nav h2 {
+  flex: 1;
+  margin: 0;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 18px;
+  font-weight: 560;
+  text-align: center;
+}
+
+.duty-nav button {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: transparent;
+  color: #2a211c;
+  font-size: 18px;
+}
+
+.duty-demand, .duty-who, .duty-state {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.duty-who, .duty-state { color: rgba(42, 33, 28, 0.72); }
+
+.duty-modes, .duty-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.duty button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.duty-modes button, .duty-choices button, .duty > button {
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: rgba(42, 33, 28, 0.06);
+  color: #2a211c;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.duty button[aria-pressed="true"] {
+  background: #2f5c49;
+  color: #f6efe4;
+}
+
+.duty > button { margin-top: 8px; }
+
 .prompt {
   position: absolute;
   left: 50%;

@@ -4,6 +4,7 @@ import { normalizeAppearance } from "./appearance";
 import { seedGoals } from "./goals";
 import { clampSlant, clampWeight } from "./memory";
 import { startingMotives } from "./needs";
+import { ensureDuties } from "./duties";
 import { ensureTenure } from "./housing";
 import { attachModules, ensureBondPeople } from "./link";
 import { setLook } from "./look/apply";
@@ -68,6 +69,7 @@ function strip(world: World): SaveEnvelope["world"] {
     bondCity: structuredClone(world.bondCity),
     building: structuredClone(world.building),
     buildRevision: world.buildRevision,
+    duties: structuredClone(world.duties),
     ...(typeof world.shopBank === "number" ? { shopBank: world.shopBank } : {}),
   };
 }
@@ -172,6 +174,7 @@ export function deserializeWorld(raw: string): World {
   ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  loaded.duties = ensureDuties(loaded.duties);
   loaded.ageYearsPerDay = cleanAgeSpeed(world.ageYearsPerDay);
   loaded.neighborhood = cleanNeighborhood(loaded, world.neighborhood);
   return loaded;

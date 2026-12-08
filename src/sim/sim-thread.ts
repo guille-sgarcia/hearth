@@ -1,3 +1,4 @@
+import type { DutyOrder } from "./duties";
 import type { Occasion } from "./look/types";
 import type { SimTick } from "./live-tick";
 
@@ -17,6 +18,7 @@ export type SimThread = {
   drop(agentId: string, index: number): void;
   stairs(agentId: string, stairId: string): void;
   dress(agentId: string, occasion: Occasion): void;
+  duty(order: DutyOrder): void;
   pause(): void;
   replace(raw: string): void;
   onTick(handler: TickHandler): void;
@@ -85,6 +87,10 @@ export function startSimThread(raw: string, startPaused: boolean): SimThread {
     dress(agentId, occasion) {
       if (paused) return;
       worker.postMessage({ type: "dress", agentId, occasion });
+    },
+    duty(order) {
+      if (paused) return;
+      worker.postMessage({ type: "duty", order });
     },
     pause() {
       paused = true;

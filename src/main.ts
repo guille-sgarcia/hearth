@@ -11,7 +11,8 @@ import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
-import { queueUse, stopAction, dropQueued, takeStairs } from "./sim/actions";
+import { performDuty, queueUse, stopAction, dropQueued, takeStairs } from "./sim/actions";
+import { settleLay } from "./sim/duties";
 import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
 import { menuPiece, outlineTargets, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
@@ -158,6 +159,15 @@ async function bootGame(): Promise<void> {
   const hud = createHud();
   hud.onPace = setPace;
   hud.onGraphics = (settings) => graphics.apply(settings);
+  hud.onDuty = (order) => {
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (!player) return;
+    if (!play.sim || play.sim.paused) {
+      performDuty(world, player, order);
+      return;
+    }
+    play.sim.duty(order);
+  };
   app.appendChild(hud.root);
   boot.remove();
   if (new URLSearchParams(location.search).get("frame") === "bathroom") {
@@ -244,6 +254,7 @@ async function bootGame(): Promise<void> {
         view.camera.pitch = 0.85;
         view.camera.targetDistance = 12;
       } else {
+        settleLay(world);
         play.sim?.replace(serializeWorld(world));
       }
       return;
@@ -707,6 +718,13 @@ async function bootGame(): Promise<void> {
       syncCharacters(view, world);
     }
     for (const line of tick.notices) hud.toast(line);
+    if (world.duties?.posts.some((post) => post.wantsBuild) && !build.active()) {
+      play.sim?.pause();
+      build.toggle();
+      view.editing = true;
+      view.camera.pitch = 0.85;
+      view.camera.targetDistance = 12;
+    }
   });
   play.sim.onResult((result) => {
     if (!result.ok) hud.toast(result.reason);

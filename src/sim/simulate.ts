@@ -1,4 +1,5 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
 import { runningActivities } from "./channels";
@@ -55,7 +56,9 @@ function substep(world: World, realSeconds: number): void {
   // Residents walk with the pace. The controlled person keeps a real-time step so steering stays usable.
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
+  const day = world.clock.day;
   advanceClock(world.clock, realSeconds);
+  if (world.clock.day !== day) rollDuties(world);
   agePeople(world, simMinutes);
   driftNeighborhood(world, simMinutes);
   maintainGoals(world);
@@ -85,6 +88,7 @@ function substep(world: World, realSeconds: number): void {
   operateShop(world, simMinutes);
   practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);
+  advanceDuties(world, simMinutes);
   applyStream(world);
 }
 

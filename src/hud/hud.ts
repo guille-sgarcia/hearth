@@ -9,7 +9,8 @@ import { chunkContaining } from "../sim/layout";
 import { offersFor, reservedBy } from "../sim/object-actions";
 import { createPicturePanel } from "./picture";
 import type { GraphicsSettings } from "../view/graphics";
-import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
+import { dutyView, type Attendance, type DutyOrder } from "../sim/duties";
+import { insideWorkplace, nearestWorkSite, wageOf, WORK_REACH, WORK_SITES, workSiteById } from "../sim/workplaces";
 import { purchaseMarks, rentMarks, rentPeriodLabel } from "../sim/housing";
 import { OCCASIONS, OCCASION_LABELS, type Occasion, type Wearing } from "../sim/look/types";
 
@@ -35,6 +36,8 @@ export type Hud = {
   setHidden: (hidden: boolean) => void;
   /** Picture settings changed. */
   onGraphics: ((settings: GraphicsSettings) => void) | null;
+  /** A workplace board: follow, assign, leave it, watch, skip, or choose. */
+  onDuty: ((order: DutyOrder) => void) | null;
 };
 
 const NEED_ROWS: Record<ShownNeed, [string, string]> = {
@@ -111,6 +114,7 @@ export function createHud(): Hud {
         </div>
       </aside>
     </div>
+    <section class="duty" hidden></section>
     <p class="prompt" hidden></p>
     <p class="toast" hidden></p>
     <div class="people-menu" role="menu" aria-label="Household" hidden></div>
@@ -132,6 +136,7 @@ export function createHud(): Hud {
       root.style.display = hidden ? "none" : "";
     },
     onGraphics: null,
+    onDuty: null,
   };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
@@ -152,6 +157,14 @@ export function createHud(): Hud {
   picture.onChange = (settings) => hud.onGraphics?.(settings);
   root.querySelector("[data-act=picture]")?.addEventListener("click", () => picture.toggle());
   if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
+  root.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement | null)?.closest("button");
+    if (!button || !root.querySelector(".duty")?.contains(button)) return;
+    event.stopPropagation();
+    const order = dutyOrderFrom(button);
+    if (!order) return;
+    hud.onDuty?.(order);
+  });
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
   root.querySelector("[data-act=tenure]")?.addEventListener("click", () => hud.onTenure?.());
@@ -169,6 +182,7 @@ export function createHud(): Hud {
     lastWorld = world;
     if (root.style.display === "none") return;
     paint(root, hud.livePortrait ? null : portrait, world);
+    paintDuty(root, world);
     people.refresh();
   };
   return hud;
@@ -255,6 +269,116 @@ function createPeopleMenu(root: HTMLElement, world: () => World | null, hud: Hud
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+}
+
+const DUTY_MODES: { id: Attendance; label: string; hint: string }[] = [
+  { id: "follow", label: "Follow", hint: "Follow the shift" },
+  { id: "assign", label: "Step in", hint: "Assign an objective and step in" },
+  { id: "alone", label: "Alone", hint: "Let them work alone" },
+  { id: "watch", label: "Watch", hint: "Watch" },
+];
+
+let dutyPick: string | null = null;
+let dutyShown = "";
+let dutyStamp = "";
+let dutyHere = "";
+
+function dutyOrderFrom(button: HTMLButtonElement): DutyOrder | null {
+  const kind = button.dataset.duty;
+  const workplaceId = button.dataset.place || dutyShown;
+  if (!workplaceId) return null;
+  if (kind === "prev" || kind === "next") {
+    const ids = WORK_SITES.map((site) => site.id);
+    const index = Math.max(0, ids.indexOf(dutyShown));
+    const step = kind === "next" ? 1 : -1;
+    dutyPick = ids[(index + step + ids.length) % ids.length];
+    dutyStamp = "";
+    return null;
+  }
+  if (kind === "attend" && button.dataset.mode) {
+    return { kind: "attend", workplaceId, attendance: button.dataset.mode as Attendance };
+  }
+  if (kind === "skip") return { kind: "skip", workplaceId };
+  if (kind === "choose" && button.dataset.choice) return { kind: "choose", workplaceId, choiceId: button.dataset.choice };
+  return null;
+}
+
+function shownDutyId(world: World, player: Agent): string | null {
+  const onShift = player.action?.type === "shift" ? player.action.workplaceId : null;
+  const inside = insideWorkplace(player.x, player.z)?.id ?? null;
+  const here = onShift ?? inside ?? "";
+  if (here !== dutyHere) {
+    dutyHere = here;
+    if (here) dutyPick = here;
+  }
+  if (dutyPick && workSiteById(dutyPick)) return dutyPick;
+  if (here) return here;
+  const minute = ((world.clock.minute % 1440) + 1440) % 1440;
+  if (minute >= 5 * 60 && minute < 19 * 60) return WORK_SITES[0]?.id ?? null;
+  return null;
+}
+
+function paintDuty(root: HTMLElement, world: World): void {
+  const panel = root.querySelector(".duty") as HTMLElement | null;
+  if (!panel) return;
+  const player = world.agents.find((agent) => agent.role === "player") ?? world.agents[0];
+  const id = player ? shownDutyId(world, player) : null;
+  const view = id ? dutyView(world, id) : null;
+  if (!view) {
+    dutyStamp = "";
+    dutyShown = "";
+    panel.hidden = true;
+    return;
+  }
+  const stamp = [
+    view.workplaceId,
+    view.demand,
+    view.attendance,
+    view.routineDone ? "1" : "0",
+    view.choice ?? "",
+    view.running ? "1" : "0",
+    view.open ? "1" : "0",
+    view.faces.map((face) => face.name).join(","),
+    view.laid ?? "",
+  ].join("|");
+  dutyShown = view.workplaceId;
+  if (stamp === dutyStamp && !panel.hidden) return;
+  dutyStamp = stamp;
+  panel.hidden = false;
+  const who = view.faces.map((face) => `${face.name}, ${face.role}`).join(" · ");
+  const stance =
+    view.attendance === "alone"
+      ? "running without you"
+      : view.attendance === "watch"
+        ? "you are watching"
+        : view.attendance === "assign"
+          ? "you stepped in"
+          : "you are on the shift";
+  const state = [view.open ? "Open" : "Closed", stance, view.routineDone ? `${view.routine} is done` : view.routine].join(" · ");
+  const modes = DUTY_MODES.map((mode) => {
+    const pressed = view.attendance === mode.id ? "true" : "false";
+    return `<button type="button" data-duty="attend" data-place="${view.workplaceId}" data-mode="${mode.id}" aria-pressed="${pressed}" title="${escapeHtml(mode.hint)}">${mode.label}</button>`;
+  }).join("");
+  const choices = view.choices.map((choice) => {
+    const pressed = view.choice === choice.id ? "true" : "false";
+    return `<button type="button" data-duty="choose" data-place="${view.workplaceId}" data-choice="${choice.id}" aria-pressed="${pressed}">${escapeHtml(choice.label)}</button>`;
+  }).join("");
+  const skip = view.routineDone
+    ? ""
+    : `<button type="button" data-duty="skip" data-place="${view.workplaceId}">Skip ${escapeHtml(view.routine.toLowerCase())}</button>`;
+  panel.innerHTML = `
+    <div class="duty-nav">
+      <button type="button" data-duty="prev" aria-label="Previous workplace">‹</button>
+      <h2>${escapeHtml(view.name)}</h2>
+      <button type="button" data-duty="next" aria-label="Next workplace">›</button>
+    </div>
+    <p class="duty-demand">${escapeHtml(view.demand)}</p>
+    <p class="duty-who">${escapeHtml(who)}</p>
+    <p class="duty-state">${escapeHtml(state)}</p>
+    <div class="duty-modes">${modes}</div>
+    <div class="duty-choices">${choices}</div>
+    ${skip}
+  `;
 }
 
 function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: World): void {

@@ -1,4 +1,5 @@
 import { CAREERS } from "../economy/catalog.ts";
+import { dutyPost, dutyWindow } from "./duties";
 import { ensureChannels, mirror, place } from "./channels";
 import { redress } from "./dress";
 import { depositWage } from "./link";
@@ -53,7 +54,11 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * simMinutes);
   if (!site || !career || !step) return 0;
   const now = world.clock.day * 1440 + world.clock.minute;
-  const worked = minutesInShift(now - simMinutes, simMinutes, career.shiftStartSeconds / 60, career.shiftEndSeconds / 60);
+  const late = dutyPost(world, action.workplaceId)?.late ?? false;
+  const window = dutyWindow(action.workplaceId, late);
+  const open = window?.open ?? career.shiftStartSeconds / 60;
+  const close = window?.close ?? career.shiftEndSeconds / 60;
+  const worked = minutesInShift(now - simMinutes, simMinutes, open, close);
   action.banked += worked * ECONOMY_SECONDS_PER_SIM_MINUTE;
   let paid = 0;
   while (action.banked + 1e-2 >= step.blockSimSeconds) {

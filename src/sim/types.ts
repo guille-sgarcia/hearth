@@ -2,6 +2,7 @@ import type { HouseholdModel } from "../building/model.ts";
 import type { EconomyState } from "../economy/types.ts";
 import type { CityRelationships } from "../../relationships/src/types.ts";
 import type { Appearance } from "./appearance";
+import type { DutyState } from "./duties";
 import type { LookV2, Occasion, Wearing } from "./look/types";
 
 /** 2: agents carry `look` and `wearing` (Appearance v2); `appearance` is derived and not saved. */
@@ -99,7 +100,8 @@ export type QueuedUse = {
 export type Followup =
   | { type: "idle" }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
-  | { type: "talk"; partnerId: string };
+  | { type: "talk"; partnerId: string }
+  | { type: "shift"; workplaceId: string };
 
 export type Action =
   | {
@@ -330,6 +332,8 @@ export type World = {
   /** Building session on this street. Empty until the player calls a tool. */
   building: HouseholdModel;
   buildRevision: number;
+  /** What each workplace is asking for today, and how the household is attending it. */
+  duties: DutyState;
   /**
    * Unpaid seconds at the Ellison stall, toward the next hour.
    * The stall pays the household purse (simple money). Older saves omit this.

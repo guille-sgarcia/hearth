@@ -12,7 +12,7 @@ function readAction(action: Action | null): Action | null {
   return action;
 }
 
-const NAMED = ["Harbor", "Bakery", "Ferry", "Dye works", "Orchard", "Kiln market", "Ellison stall", "Print shop"];
+const NAMED = ["Harbor", "Bakery", "Ferry", "Dye works", "Orchard", "Kiln market", "Ellison stall", "Print shop", "Lane clinic", "Reading room"];
 
 describe("workplaces on Cinder Lane", () => {
   it("gives every catalog career a station inside its own building", () => {

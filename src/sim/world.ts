@@ -1,3 +1,4 @@
+import { seedDuties } from "./duties";
 import { knownAge, lifeStageOf, DEFAULT_YEARS_PER_DAY } from "./aging";
 import { freshNeighborhood } from "./block";
 import { attachModules } from "./link";
@@ -213,6 +214,7 @@ export function createWorld(seed = 1): World {
     bondCity: null!,
     building: null!,
     buildRevision: 0,
+    duties: seedDuties(),
     shopBank: 0,
   };
   const opened = world.clock.day * 1440 + world.clock.minute;
