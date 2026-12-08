@@ -1037,6 +1037,10 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
     const partner = world.agents.find((item) => item.id === intent.partnerId);
     if (!partner) return;
     const near = Math.hypot(partner.x - agent.x, partner.z - agent.z) < 1.8;
+    if (near && declinesDraft(agent, partner)) {
+      agent.socialCooldown = Math.max(agent.socialCooldown, 15);
+      return;
+    }
     // Close enough to ask now. They may accept, refuse, or change it.
     if (near) {
       offerSocial(world, agent, partner.id, "chat");
@@ -1072,6 +1076,14 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
     return;
   }
   go(world, agent, approach.x, approach.z, next, object.id, object.story ?? 0);
+}
+
+/**
+ * A resident does not put the player into a chat. The player joins by choosing the other person.
+ * Coming over while they have not chosen is the same as finding them busy: try later, no hard feelings.
+ */
+function declinesDraft(agent: Agent, partner: Agent): boolean {
+  return partner.role === "player" && agent.role !== "player";
 }
 
 function sameAim(a: CommuteAim, b: CommuteAim): boolean {
@@ -1284,8 +1296,8 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
       }
     }
     const pose = socialPosture(partner);
-    if (near && isBusy(partner) && pose !== "sit" && pose !== "eat") {
-      // Busy, not unfriendly: no hard feelings, they try again a little later.
+    if (near && ((isBusy(partner) && pose !== "sit" && pose !== "eat") || declinesDraft(agent, partner))) {
+      // Busy, or the player, who was not drafted: no hard feelings, they try again a little later.
       agent.socialCooldown = Math.max(agent.socialCooldown, 15);
       done();
       return;
