@@ -4,6 +4,7 @@ import { normalizeAppearance } from "./appearance";
 import { seedGoals } from "./goals";
 import { clampSlant, clampWeight } from "./memory";
 import { startingMotives } from "./needs";
+import { ensureTenure } from "./housing";
 import { attachModules, ensureBondPeople } from "./link";
 import { setLook } from "./look/apply";
 import { CATALOGUE } from "./look/catalogue";
@@ -167,6 +168,7 @@ export function deserializeWorld(raw: string): World {
     buildRevision: world.buildRevision ?? 0,
     shopBank: cleanShopBank(world.shopBank),
   } as unknown as World;
+  ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
   loaded.ageYearsPerDay = cleanAgeSpeed(world.ageYearsPerDay);

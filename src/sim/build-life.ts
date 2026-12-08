@@ -192,9 +192,18 @@ export function pursePort(world: World): PursePort {
   };
 }
 
+function purseHousehold(world: World) {
+  const player = world.agents.find((agent) => agent.role === "player");
+  const id = player?.householdId ?? HOUSEHOLD_ID;
+  return (
+    world.economy.households.find((item) => item.id === id) ??
+    world.economy.households.find((item) => item.id === HOUSEHOLD_ID)
+  );
+}
+
 export function chargePurse(world: World, marks: number): boolean {
   if (marks <= 0) return true;
-  const household = world.economy.households.find((item) => item.id === HOUSEHOLD_ID);
+  const household = purseHousehold(world);
   if (!household) return false;
   const drawn = drawMarks(household, marks);
   if (drawn.unpaid > 0) return false;
@@ -208,7 +217,7 @@ export function chargePurse(world: World, marks: number): boolean {
 
 export function refundPurse(world: World, marks: number): void {
   if (marks <= 0) return;
-  const household = world.economy.households.find((item) => item.id === HOUSEHOLD_ID);
+  const household = purseHousehold(world);
   if (!household) return;
   const next = creditMarks(household, marks);
   world.economy = {
@@ -219,9 +228,10 @@ export function refundPurse(world: World, marks: number): void {
 }
 
 function mirror(world: World): void {
-  const marks = world.economy.households.find((item) => item.id === HOUSEHOLD_ID)?.marks ?? 0;
-  for (const agent of world.agents) {
-    if (agent.householdId === HOUSEHOLD_ID) agent.money = marks;
+  for (const home of world.economy.households) {
+    for (const agent of world.agents) {
+      if (agent.householdId === home.id) agent.money = home.marks;
+    }
   }
 }
 
