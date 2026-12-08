@@ -125,7 +125,7 @@ const TIGHT_COST = 5;
 /** A cell a body does not fit at all (the grid's cells are smaller than a body) costs this many. */
 const PINCH_COST = 40;
 /** Squeezing past: the walk slides a body this close to a jamb and no closer. */
-const PINCH_RADIUS = 0.3;
+export const PINCH_RADIUS = 0.3;
 
 /** Static clearance per ground cell, measured when first asked: 0 open, 1 tight, 2 pinched, 255 not yet. */
 let roomCache = new Uint8Array(COLS * ROWS).fill(255);

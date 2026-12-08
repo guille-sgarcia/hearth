@@ -1,7 +1,7 @@
 import { applyStairStep, walkField, type StairPortal } from "../building/occupy.ts";
 import { blockedByBody, bodiesOverlap, bodyClearance, touchingBody } from "./bodies";
 import { publishHousehold } from "./build-life";
-import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
+import { BODY_RADIUS, bodyBlocked, findPath, PINCH_RADIUS } from "./grid";
 import { noteMeeting } from "./link";
 import { performSocial } from "./social/offers";
 import { closeGroup, conversationMoves, dropMember, groupOf, postureOf as socialPosture, sharedGroup } from "./social/model";
@@ -1367,14 +1367,22 @@ function clearRadius(x: number, z: number, story: number): number {
   return 0;
 }
 
-function stepFree(world: World, agent: Agent, x: number, z: number): boolean {
+/** A full body fits, or the gap is the squeeze a doorway and a stair rail already allow. */
+function gapFits(x: number, z: number, story: number): boolean {
+  return !bodyBlocked(x, z, BODY_RADIUS, story) || !bodyBlocked(x, z, PINCH_RADIUS, story);
+}
+
+function stepFree(world: World, agent: Agent, x: number, z: number, squeeze = false): boolean {
   const story = agent.story ?? 0;
   if (bodyBlocked(x, z, BODY_RADIUS, story)) {
-    // Wedged against furniture already (a load, a moved piece): a step that does not press in
-    // deeper is allowed, so they can walk out instead of standing stuck.
-    if (!bodyBlocked(agent.x, agent.z, BODY_RADIUS, story)) return false;
-    const there = clearRadius(x, z, story);
-    if (there < 0.05 || there < clearRadius(agent.x, agent.z, story)) return false;
+    // A routed walk may take a door or a rail tip that is narrower than the shoulders.
+    if (!(squeeze && !bodyBlocked(x, z, PINCH_RADIUS, story))) {
+      // Wedged against furniture already (a load, a moved piece): a step that does not press in
+      // deeper is allowed, so they can walk out instead of standing stuck.
+      if (!bodyBlocked(agent.x, agent.z, BODY_RADIUS, story)) return false;
+      const there = clearRadius(x, z, story);
+      if (there < 0.05 || there < clearRadius(agent.x, agent.z, story)) return false;
+    }
   }
   for (const other of world.agents) {
     if (!bodiesOverlap(agent, other, x, z)) continue;
@@ -1415,7 +1423,7 @@ const PASS_TURNS = [-0.6, -1.1, -1.5, 0.6, 1.1, 1.5];
 
 function slide(world: World, agent: Agent, dirX: number, dirZ: number, distance: number, pass = false): boolean {
   const tryAt = (x: number, z: number) => {
-    if (!stepFree(world, agent, x, z)) return false;
+    if (!stepFree(world, agent, x, z, pass)) return false;
     agent.x = x;
     agent.z = z;
     settle(world, agent);
@@ -1444,6 +1452,23 @@ function slide(world: World, agent: Agent, dirX: number, dirZ: number, distance:
     if (alongX || alongZ) {
       moved = true;
       continue;
+    }
+    // The straight step clips a jamb or the tip of a stair rail. Shift toward the gap.
+    if (pass) {
+      const span = Math.hypot(sx, sz) || 1;
+      const px = -sz / span;
+      const pz = sx / span;
+      let shifted = false;
+      for (const side of [0.1, -0.1, 0.22, -0.22, 0.36, -0.36]) {
+        if (tryAt(agent.x + sx + px * side, agent.z + sz + pz * side)) {
+          shifted = true;
+          break;
+        }
+      }
+      if (shifted) {
+        moved = true;
+        continue;
+      }
     }
     // A person in the way: step round them, keeping to one side (as two people passing in a
     // doorway both bear the same way), instead of pressing against them until the walk gives up.
@@ -2010,7 +2035,7 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     const step = WALK_SPEED * realSeconds * speedScale;
     const occupied = blockedByBody(world, agent, target.x, target.z);
     const arriveStory = target.story ?? agent.story ?? 0;
-    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z) && !bodyBlocked(target.x, target.z, BODY_RADIUS, arriveStory)) {
+    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z) && gapFits(target.x, target.z, arriveStory)) {
       agent.x = target.x;
       agent.z = target.z;
       if (target.story !== undefined) agent.story = target.story;
