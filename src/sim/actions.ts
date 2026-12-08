@@ -1,7 +1,7 @@
 import { applyStairStep, walkField, type StairPortal } from "../building/occupy.ts";
 import { blockedByBody, bodiesOverlap, bodyClearance, touchingBody } from "./bodies";
 import { publishHousehold } from "./build-life";
-import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
+import { BODY_RADIUS, bodyBlocked, findPath, PINCH_RADIUS } from "./grid";
 import { noteMeeting } from "./link";
 import { performSocial } from "./social/offers";
 import { closeGroup, conversationMoves, dropMember, groupOf, postureOf as socialPosture, sharedGroup } from "./social/model";
@@ -16,7 +16,6 @@ import {
   channelOf,
   clearChannels,
   ensureChannels,
-  holdsObject,
   isBlocked,
   liveTalk,
   mirror,
@@ -83,10 +82,45 @@ function sleeping(action: Action | null): boolean {
   return action?.type === "use" && action.verb === "sleep";
 }
 
+/** The piece a use or the walk to it has claimed. Answering a call claims nothing. */
+function useTarget(action: Action): string | null {
+  if (action.type === "use" && action.clip !== "answer") return action.objectId;
+  if (action.type === "go" && action.next.type === "use" && action.next.clip !== "answer") return action.next.objectId;
+  return null;
+}
+
+/**
+ * True when a running or paused activity still needs this piece: it is the use,
+ * a piece used from the same spot, or the seat borrowed to eat or to watch.
+ */
+function stillHeld(world: World, agent: Agent, id: string): boolean {
+  for (const action of activitiesOf(agent)) {
+    const objectId = useTarget(action);
+    if (!objectId) continue;
+    if (objectId === id) return true;
+    const object = world.objects.find((item) => item.id === objectId);
+    if (!object) continue;
+    if (spotMates(world, object).some((item) => item.id === id)) return true;
+    const fixture = fixtureOf(object);
+    if (fixture !== "table" && fixture !== "television") continue;
+    const seat = seatBeside(world, object, agent.id, fixture === "table" ? TABLE_SEAT_REACH : undefined);
+    if (seat?.id === id) return true;
+  }
+  return false;
+}
+
+/** Drop claims no remaining activity needs, so a cancelled walk does not leave a seat taken. */
+function releaseUnheld(world: World, agent: Agent): void {
+  for (const object of world.objects) {
+    if (object.occupantId !== agent.id || stillHeld(world, agent, object.id)) continue;
+    object.occupantId = null;
+  }
+}
+
 /** Let go of a finished use's piece, and of a seat it borrowed, when no channel still needs them. */
 function releaseUse(world: World, agent: Agent, action: Extract<Action, { type: "use" }>): void {
   const releaseId = (id: string) => {
-    if (holdsObject(agent, id)) return;
+    if (stillHeld(world, agent, id)) return;
     const piece = world.objects.find((item) => item.id === id);
     if (piece?.occupantId === agent.id) piece.occupantId = null;
   };
@@ -191,6 +225,7 @@ function remember(
 
 /** The kind a finished use counts as, for the repeat penalty and for goal progress. */
 function finishedKind(verb: "sleep" | "eat" | "work" | "sit", clip: string): string {
+  if (clip === "snack") return "take";
   if (verb === "eat") return "eat";
   if (verb === "sleep") return "sleep";
   if (verb === "work") return "work";
@@ -300,6 +335,9 @@ export function stopAction(world: World, agent: Agent): void {
     }
     commit(world, agent, action, null);
   }
+  // A seat sleep paused, or a walk sleep replaced, is free once nothing left is using it.
+  // A get-up still under way keeps its piece until that clip finishes.
+  releaseUnheld(world, agent);
   mirror(agent);
 }
 
@@ -379,13 +417,35 @@ function climbChain(fromStory: number, toStory: number): StairPortal[] | null {
   return null;
 }
 
+/** A fridge with nothing left. Food already in the hands can still be eaten there. */
+function outOfFood(object: SimObject, agent: Agent): boolean {
+  return object.servings !== null && object.servings <= 0 && agent.carried?.kind !== "food";
+}
+
+/**
+ * A new walk cancels the walk it replaces. That earlier use, and a seat it borrowed, are free
+ * now, unless some other activity (a meal sleep has not cancelled) still needs the piece.
+ * The same use keeps its claim. A sit that is only paused is left for sleep to resume.
+ */
+function releaseSupersededWalk(world: World, agent: Agent, next: Followup): void {
+  const channels = agent.channels;
+  if (!channels || channels.posture?.type !== "go") return;
+  const previous = channels.posture;
+  if (previous.next.type !== "use" || previous.next.clip === "answer") return;
+  if (next.type === "use" && next.objectId === previous.next.objectId) return;
+  channels.posture = null;
+  mirror(agent);
+  releaseFollowup(world, agent, previous.next);
+}
+
 function go(world: World, agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null, story = 0): void {
   publishHousehold(world);
+  releaseSupersededWalk(world, agent, next);
   // A walk over to answer the phone claims nothing (the caller holds the handset).
   const answering = next.type === "use" && next.clip === "answer";
   if (next.type === "use" && !answering) {
     const object = world.objects.find((item) => item.id === next.objectId);
-    if (!object || reservedBy(world, object.id, agent.id) || (object.servings !== null && object.servings <= 0)) {
+    if (!object || reservedBy(world, object.id, agent.id) || outOfFood(object, agent)) {
       promoteQueue(world, agent);
       return;
     }
@@ -564,31 +624,31 @@ function smoothRun(points: { x: number; z: number; story?: number }[], story: nu
   return cut;
 }
 
-/** Where a person is going, if they already have a point in mind. */
-function aimedAt(agent: Agent): { x: number; z: number; story: number } | null {
+/** Every standing spot already claimed: the walk under way, and each walk still waiting. */
+function standingClaims(agent: Agent): { x: number; z: number; story: number }[] {
+  const claims: { x: number; z: number; story: number }[] = [];
   const posture = agent.channels?.posture;
-  const action = posture?.type === "go" ? posture : agent.action;
+  const action = posture?.type === "go" ? posture : agent.action?.type === "go" ? agent.action : null;
   if (action?.type === "go" && action.waypoints.length > 0) {
     const last = action.waypoints[action.waypoints.length - 1];
-    return { x: last.x, z: last.z, story: last.story ?? agent.story ?? 0 };
+    claims.push({ x: last.x, z: last.z, story: last.story ?? agent.story ?? 0 });
   }
-  const queued = agent.queue ?? [];
-  for (let i = queued.length - 1; i >= 0; i -= 1) {
-    const to = queued[i]?.to;
-    if (to) return to;
+  for (const item of agent.queue ?? []) {
+    if (item.to) claims.push(item.to);
   }
-  return null;
+  return claims;
 }
 
-/** True when a body, or the spot another body is heading for, already has this point. */
+/** True when a body, or a standing spot another body has claimed, already has this point. */
 function spotTaken(world: World, agent: Agent, x: number, z: number, story: number): boolean {
   if (bodyBlocked(x, z, BODY_RADIUS, story)) return true;
   for (const other of world.agents) {
     if (other.id === agent.id || (other.story ?? 0) !== story) continue;
     const need = bodyClearance(agent.appearance, other.appearance);
     if (Math.hypot(other.x - x, other.z - z) < need) return true;
-    const aim = aimedAt(other);
-    if (aim && aim.story === story && Math.hypot(aim.x - x, aim.z - z) < need) return true;
+    for (const aim of standingClaims(other)) {
+      if (aim.story === story && Math.hypot(aim.x - x, aim.z - z) < need) return true;
+    }
   }
   return false;
 }
@@ -649,8 +709,8 @@ function standAside(
       return { x: cx, z: cz };
     }
   }
-  // Nowhere beside it is free. Walk to the piece anyway: someone standing there is asked to step aside.
-  return { x, z };
+  // Nowhere beside it is free. Do not send a second person onto the spot.
+  return null;
 }
 
 /** Other people on this floor, except someone already standing on the point we must reach. */
@@ -873,9 +933,9 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
       // It stays on the list until the piece is free, instead of being dropped under them.
       return;
     }
-    const blocked = !next || !object || (object.servings !== null && object.servings <= 0);
+    const blocked = !next || !object || outOfFood(object, agent);
     if (blocked) {
-      if (object && object.servings !== null && object.servings <= 0) tell(`${object.label} is empty`);
+      if (object && outOfFood(object, agent)) tell(`${object.label} is empty`);
       queue.shift();
       continue;
     }
@@ -1363,13 +1423,15 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     done();
     return;
   }
-  if (object.servings !== null && object.servings <= 0) {
+  if (outOfFood(object, agent)) {
     releaseClaim(world, agent, object.id);
     done();
     return;
   }
   object.occupantId = agent.id;
-  if (next.verb === "eat" && object.servings !== null) object.servings -= 1;
+  // A snack leaves the serving in the fridge until the food is actually in hand.
+  // Eating that food does not take a second serving.
+  if (next.verb === "eat" && next.clip !== "snack" && object.servings !== null && agent.carried?.kind !== "food") object.servings -= 1;
   const remaining =
     next.hold ??
     (next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10);
@@ -1398,14 +1460,22 @@ function clearRadius(x: number, z: number, story: number): number {
   return 0;
 }
 
-function stepFree(world: World, agent: Agent, x: number, z: number): boolean {
+/** A full body fits, or the gap is the squeeze a doorway and a stair rail already allow. */
+function gapFits(x: number, z: number, story: number): boolean {
+  return !bodyBlocked(x, z, BODY_RADIUS, story) || !bodyBlocked(x, z, PINCH_RADIUS, story);
+}
+
+function stepFree(world: World, agent: Agent, x: number, z: number, squeeze = false): boolean {
   const story = agent.story ?? 0;
   if (bodyBlocked(x, z, BODY_RADIUS, story)) {
-    // Wedged against furniture already (a load, a moved piece): a step that does not press in
-    // deeper is allowed, so they can walk out instead of standing stuck.
-    if (!bodyBlocked(agent.x, agent.z, BODY_RADIUS, story)) return false;
-    const there = clearRadius(x, z, story);
-    if (there < 0.05 || there < clearRadius(agent.x, agent.z, story)) return false;
+    // A routed walk may take a door or a rail tip that is narrower than the shoulders.
+    if (!(squeeze && !bodyBlocked(x, z, PINCH_RADIUS, story))) {
+      // Wedged against furniture already (a load, a moved piece): a step that does not press in
+      // deeper is allowed, so they can walk out instead of standing stuck.
+      if (!bodyBlocked(agent.x, agent.z, BODY_RADIUS, story)) return false;
+      const there = clearRadius(x, z, story);
+      if (there < 0.05 || there < clearRadius(agent.x, agent.z, story)) return false;
+    }
   }
   for (const other of world.agents) {
     if (!bodiesOverlap(agent, other, x, z)) continue;
@@ -1446,7 +1516,7 @@ const PASS_TURNS = [-0.6, -1.1, -1.5, 0.6, 1.1, 1.5];
 
 function slide(world: World, agent: Agent, dirX: number, dirZ: number, distance: number, pass = false): boolean {
   const tryAt = (x: number, z: number) => {
-    if (!stepFree(world, agent, x, z)) return false;
+    if (!stepFree(world, agent, x, z, pass)) return false;
     agent.x = x;
     agent.z = z;
     settle(world, agent);
@@ -1475,6 +1545,23 @@ function slide(world: World, agent: Agent, dirX: number, dirZ: number, distance:
     if (alongX || alongZ) {
       moved = true;
       continue;
+    }
+    // The straight step clips a jamb or the tip of a stair rail. Shift toward the gap.
+    if (pass) {
+      const span = Math.hypot(sx, sz) || 1;
+      const px = -sz / span;
+      const pz = sx / span;
+      let shifted = false;
+      for (const side of [0.1, -0.1, 0.22, -0.22, 0.36, -0.36]) {
+        if (tryAt(agent.x + sx + px * side, agent.z + sz + pz * side)) {
+          shifted = true;
+          break;
+        }
+      }
+      if (shifted) {
+        moved = true;
+        continue;
+      }
     }
     // A person in the way: step round them, keeping to one side (as two people passing in a
     // doorway both bear the same way), instead of pressing against them until the walk gives up.
@@ -1811,6 +1898,7 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`, { place: at, weight: 30, slant: 0.15 });
   else if (clip === "listen") remember(world, agent, "Listened to music", { place: at, weight: 22, slant: 0.25 });
   else if (clip === "read") remember(world, agent, "Read a book", { place: at, weight: 26, slant: 0.2 });
+  else if (clip === "snack") remember(world, agent, `Took food from ${object?.label ?? "the fridge"}`, { place: at, weight: 18, slant: 0.1 });
   else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`, { place: at, weight: 24, slant: 0.1 });
   else if (verb === "sleep") {
     remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept", { place: at, weight: 20, slant: 0.15 });
@@ -2050,7 +2138,7 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     const step = WALK_SPEED * realSeconds * speedScale;
     const occupied = blockedByBody(world, agent, target.x, target.z);
     const arriveStory = target.story ?? agent.story ?? 0;
-    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z) && !bodyBlocked(target.x, target.z, BODY_RADIUS, arriveStory)) {
+    if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z) && gapFits(target.x, target.z, arriveStory)) {
       agent.x = target.x;
       agent.z = target.z;
       if (target.story !== undefined) agent.story = target.story;
@@ -2073,14 +2161,29 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
         return;
       }
     }
+    // A body already on the last step of a use keeps the spot. Shuffling closer does not reset the wait.
+    if (occupied && action.waypoints.length === 1 && action.next.type === "use") {
+      const blocker = world.agents.find((other) => bodiesOverlap(agent, other, target.x, target.z)) ?? null;
+      if (action.stuck < MAKE_WAY_WAIT) {
+        action.stuck += 1;
+        if (blocker) makeWay(world, blocker, agent, target.x, target.z);
+        return;
+      }
+      giveUp(world, agent, action, blocker);
+      return;
+    }
     if (!closer && occupied) {
-      // Someone is standing on the spot this use starts from: they are asked to make way, and
-      // the walk waits a moment for them rather than starting the use inside their body.
+      // Someone is standing on the spot this use starts from: they are asked to make way.
+      // If they stay, the walk ends where it is and the piece is free. The use does not start in their place.
       const last = action.waypoints.length === 1 && action.next.type === "use";
+      const blocker = world.agents.find((other) => bodiesOverlap(agent, other, target.x, target.z)) ?? null;
       if (last && action.stuck < MAKE_WAY_WAIT) {
         action.stuck += 1;
-        const blocker = world.agents.find((other) => bodiesOverlap(agent, other, target.x, target.z));
         if (blocker) makeWay(world, blocker, agent, target.x, target.z);
+        return;
+      }
+      if (last) {
+        giveUp(world, agent, action, blocker);
         return;
       }
       action.waypoints.shift();
@@ -2142,14 +2245,14 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     const dz = target.z - agent.z;
     const distance = Math.hypot(dx, dz);
     const step = RIDE_SPEED * realSeconds;
-    if (distance <= Math.max(0.08, step)) {
-      agent.x = target.x;
-      agent.z = target.z;
-      action.waypoints.shift();
-    } else {
-      agent.x += (dx / distance) * step;
-      agent.z += (dz / distance) * step;
-    }
+    const arrive = distance <= Math.max(0.08, step);
+    const nextX = arrive ? target.x : agent.x + (dx / Math.max(distance, 1e-6)) * step;
+    const nextZ = arrive ? target.z : agent.z + (dz / Math.max(distance, 1e-6)) * step;
+    // A carriage does not set a rider down inside someone walking the street.
+    if (blockedByBody(world, agent, nextX, nextZ)) return;
+    agent.x = nextX;
+    agent.z = nextZ;
+    if (arrive) action.waypoints.shift();
     if (distance > 1e-4) agent.yaw = Math.atan2(dx, dz);
     agent.story = 0;
     return;
@@ -2199,8 +2302,26 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     if (action.remaining <= 0 || rested || fed) {
       action.stage = "exit";
       action.stageTime = 0;
-      // A meal cooked to the end (at the counter or out at the grill) is then eaten.
-      if (clip === "cook" && action.remaining <= 0) serveMeal(world, agent, action.objectId);
+      const piece = world.objects.find((item) => item.id === action.objectId);
+      // Food from a fridge or a counter stays in the hands. Eating it is the next action.
+      if (clip === "snack") {
+        if (piece && piece.servings !== null && piece.servings > 0) piece.servings -= 1;
+        agent.carried = { kind: "food", from: "fridge" };
+        // Eat where they took it. A trip to the table is for a meal cooked at the counter.
+        if (agent.needs.hunger < 96) {
+          agent.queue = [
+            { objectId: action.objectId, verb: "eat", clip: "eat", label: "Eat", hold: 4 },
+            ...(agent.queue ?? []),
+          ];
+        }
+      }
+      if (clip === "cook" && action.remaining <= 0) {
+        if (piece && fixtureOf(piece) === "counter") agent.carried = { kind: "food", from: "counter" };
+        serveMeal(world, agent, action.objectId);
+      }
+      // A meal, or a dish just used, leaves that dish dirty until it is washed.
+      if (clip === "eat" || clip === "dish") agent.carried = { kind: "dish", dirty: true };
+      if (clip === "rinse" && agent.carried?.kind === "dish") delete agent.carried;
     }
     return;
   }

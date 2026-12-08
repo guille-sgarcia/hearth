@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
 import { insideClosedHouse, pointBlocked } from "../src/sim/layout";
-import { purchaseMarks, rentMarks, setTenure, switchHousehold } from "../src/sim/housing";
+import { drawMarks } from "../src/economy/money";
+import { purchaseMarks, rentMarks, rentNote, setTenure, switchHousehold } from "../src/sim/housing";
 import { simulate } from "../src/sim/simulate";
 import { createWorld } from "../src/sim/world";
 import type { World } from "../src/sim/types";
@@ -58,7 +59,39 @@ describe("rent or own", () => {
     expect(marksOf(world, "maple")).toBe(mapleBefore);
     const bill = world.economy.ledger.find((entry) => entry.kind === "rent" && entry.householdId === "ash");
     expect(bill && bill.kind === "rent" ? bill.marks : 0).toBe(rent);
+    expect(bill && bill.kind === "rent" ? bill.unpaid : 1).toBe(0);
     expect(world.economy.ledger.some((entry) => entry.kind === "rent" && entry.householdId === "maple")).toBe(false);
+    expect(rentNote(world, "ash")).toBe("");
+    expect(rentNote(world, "maple")).toBe("");
+  });
+
+  it("shows a missed rent payment inside the rented home, and not on an owned one", () => {
+    const world = createWorld(7);
+    world.economy = {
+      ...world.economy,
+      households: world.economy.households.map((item) =>
+        item.id === "ash" ? drawMarks(item, item.marks).household : item,
+      ),
+    };
+    armRent(world, 20);
+    const mira = world.agents.find((agent) => agent.id === "mira")!;
+    simulate(world, 1);
+    const rent = rentMarks("ash-house");
+    const ash = world.economy.households.find((item) => item.id === "ash")!;
+    expect(ash.marks).toBe(0);
+    expect(ash.arrears).toBe(rent);
+    expect(ash.residencePlaceId).toBe("ash-house");
+    expect(world.households.find((item) => item.id === "ash")?.tenure).toBe("rent");
+    expect(rentNote(world, "ash")).toBe(`Rent unpaid · ${rent}`);
+    expect(rentNote(world, "maple")).toBe("");
+    const homeX = mira.x;
+    const homeZ = mira.z;
+    mira.x = 10;
+    mira.z = 0;
+    expect(rentNote(world, "ash")).toBe("");
+    mira.x = homeX;
+    mira.z = homeZ;
+    expect(rentNote(world, "ash")).toBe(`Rent unpaid · ${rent}`);
   });
 
   it("stops the clock bill after the purse buys the house", () => {

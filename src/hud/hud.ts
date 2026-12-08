@@ -14,7 +14,7 @@ import type { GraphicsSettings } from "../view/graphics";
 import { dutyView, type Attendance, type DutyOrder } from "../sim/duties";
 import { nearestHostDoor, switchHousehold } from "../sim/households";
 import { jobFor, moneyModeOf, setMoneyMode } from "../sim/jobs";
-import { purchaseMarks, rentMarks, rentPeriodLabel } from "../sim/housing";
+import { purchaseMarks, rentMarks, rentNote, rentPeriodLabel } from "../sim/housing";
 import { insideWorkplace, nearestWorkSite, WORK_REACH, WORK_SITES, workSiteById } from "../sim/workplaces";
 import { OCCASIONS, OCCASION_LABELS, type Occasion, type Wearing } from "../sim/look/types";
 
@@ -95,6 +95,7 @@ export function createHud(): Hud {
           <div class="name"></div>
           <div class="job"></div>
           <div class="purse-label"></div>
+          <div class="rent-note" hidden></div>
           <div class="home-row">
             <button type="button" data-act="tenure"></button>
             <button type="button" data-act="switch-home"></button>
@@ -538,10 +539,14 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   const rent = home ? rentMarks(home.homeChunkId) : 0;
   const billed = world.economy?.households.find((item) => item.id === home?.id)?.weeklyRentMarks ?? rent;
   const price = home ? purchaseMarks(home.homeChunkId) : 0;
-  funds.setAttribute("aria-label", `${purse.household} funds ${purse.marks}`);
+  const due = home ? rentNote(world, home.id) : "";
+  funds.setAttribute("aria-label", due ? `${purse.household} funds ${purse.marks}. ${due}` : `${purse.household} funds ${purse.marks}`);
   (root.querySelector(".purse-label") as HTMLElement).textContent = owned
     ? `${purse.household} · owns`
     : `${purse.household} · rents ${billed} ${cadence}`;
+  const note = root.querySelector(".rent-note") as HTMLElement;
+  note.hidden = due.length === 0;
+  note.textContent = due;
   (root.querySelector(".purse-value") as HTMLElement).textContent = String(purse.marks);
   const tenureButton = root.querySelector("[data-act=tenure]") as HTMLButtonElement;
   tenureButton.textContent = owned ? `Rent · ${rent} ${cadence}` : `Buy · ${price}`;

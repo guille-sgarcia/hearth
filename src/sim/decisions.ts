@@ -213,6 +213,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
 
   for (const object of usable(world, agent, FOOD)) {
     if (object.fixture === "bookcase") continue;
+    // Food already in the hands is eaten later, not taken again from the fridge.
+    if (agent.carried?.kind === "food" && object.kind === "fridge") continue;
     const hunger = urge(agent.needs.hunger);
     let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45 - staleness(world, agent, object.id);
     if (agent.needs.hunger < 35) score += 25;

@@ -140,6 +140,12 @@ canvas { display: block; }
   opacity: 0.62;
 }
 
+.rent-note:not([hidden]) {
+  font-size: 11px;
+  line-height: 1.15;
+  color: #9a3d2f;
+}
+
 .home-row {
   display: flex;
   flex-wrap: wrap;

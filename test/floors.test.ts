@@ -11,10 +11,11 @@ import {
   flightSteps,
   UPPER_SLAB_TOP,
 } from "../src/building/stories.ts";
-import { tryAddFloor, tryAddStair, tryRemoveFloor } from "../src/building/validate.ts";
-import { queueUse } from "../src/sim/actions.ts";
+import { tryAddFloor, tryAddOpening, tryAddStair, tryAddWall, tryRemoveFloor } from "../src/building/validate.ts";
+import { progressAction, queueUse, takeNotices } from "../src/sim/actions.ts";
+import type { Action } from "../src/sim/types.ts";
 import { createWorld } from "../src/sim/world.ts";
-import type { FloorSpan, HouseholdModel, StairRun } from "../src/building/model.ts";
+import type { FloorSpan, HouseholdModel, StairRun, WallSegment } from "../src/building/model.ts";
 import { surfaceY } from "../src/view/character.ts";
 
 const ANCHOR = { x: 48, z: -28, yaw: 0 };
@@ -151,5 +152,61 @@ describe("player-built floors and stairs", () => {
     expect(stories.has(0)).toBe(true);
     expect(stories.has(1)).toBe(true);
     expect(stories.has(2)).toBe(true);
+  });
+
+  it("walks through the door and both flights onto the third story", () => {
+    let model = stacked();
+    const edge = (id: string, x1: number, z1: number, x2: number, z2: number, story: number): WallSegment => ({
+      id, a: { x: x1, z: z1 }, b: { x: x2, z: z2 }, thickness: 0.22, height: 2.4, story,
+    });
+    for (const story of [0, 1, 2]) {
+      model = must(tryAddWall(model, edge(`s-${story}`, 0, 0, 10, 0, story)));
+      model = must(tryAddWall(model, edge(`n-${story}`, 0, 6, 10, 6, story)));
+      model = must(tryAddWall(model, edge(`w-${story}`, 0, 0, 0, 6, story)));
+      model = must(tryAddWall(model, edge(`e-${story}`, 10, 0, 10, 6, story)));
+    }
+    model = must(tryAddOpening(model, { id: "door", wallId: "s-0", kind: "door", along: 4.2, width: 0.9, height: 2.05, sill: 0 }));
+    const world = createWorld(3);
+    world.building = model;
+    world.buildRevision += 1;
+    const spot = localToCity(model.cityAnchor, { x: 5, z: 4.5 });
+    world.objects.push({
+      id: "third-bench",
+      kind: "bench",
+      chunkId: "stacked-house",
+      label: "Bench",
+      fixture: "bench",
+      x: spot.x,
+      z: spot.z,
+      yaw: 0,
+      useX: spot.x,
+      useZ: spot.z,
+      block: null,
+      servings: null,
+      occupantId: null,
+      story: 2,
+    });
+    const walker = world.agents.find((agent) => agent.id === "mira");
+    if (!walker) throw new Error("mira");
+    const start = localToCity(model.cityAnchor, { x: 5, z: -1.2 });
+    walker.x = start.x;
+    walker.z = start.z;
+    walker.story = 0;
+    walker.action = null;
+    walker.queue = [];
+    const sent = queueUse(world, walker, "third-bench", "sit");
+    if (!sent.ok) throw new Error(sent.reason);
+    let peak = 0;
+    for (let i = 0; i < 1600; i += 1) {
+      const going = walker.action as Action | null;
+      if (!going || going.type !== "go") break;
+      progressAction(world, walker, 0.05, 0);
+      const still = walker.action as Action | null;
+      if (still?.type === "go") peak = Math.max(peak, still.stuck);
+    }
+    expect(walker.story).toBe(2);
+    expect((walker.action as Action | null)?.type).toBe("use");
+    expect(peak).toBe(0);
+    expect(takeNotices(world)).toEqual([]);
   });
 });
