@@ -10,7 +10,7 @@ import {
   ELLISON_STARTING_MARKS,
 } from "../economy/catalog.ts";
 import { HOME_RENT_PERIOD, rentMarks } from "./housing";
-import { addEnvelopes, allocate, buildHousehold } from "../economy/money.ts";
+import { addEnvelopes, allocate, buildHousehold, drawMarks } from "../economy/money.ts";
 import { advance, createEconomy } from "../economy/simulate.ts";
 import type { EconomyState, Presence } from "../economy/types.ts";
 import { influenceOn } from "../../relationships/src/behavior.ts";
@@ -19,6 +19,7 @@ import { applyInteraction } from "../../relationships/src/interactions.ts";
 import type { CityRelationships, InteractionKind } from "../../relationships/src/types.ts";
 import { STRUCTURES, chunkContaining } from "./layout";
 import type { Agent, World } from "./types";
+import { workSiteById } from "./workplaces";
 
 const HOUSEHOLD_ID = "ash";
 const WORKPLACE_ID = "writing-desk";
@@ -39,19 +40,51 @@ export function attachModules(world: World): void {
   mirrorPurse(world);
 }
 
-/** Hand elapsed neighborhood time to the economy and copy the purse onto the player. */
+function careerAt(workplaceId: string): string | undefined {
+  return workSiteById(workplaceId)?.careerId;
+}
+
+/**
+ * The street already pays this career for the hour.
+ * Standing the station does, and so does leaving that shift running.
+ * The economy must not pay the same hour again for being in the room.
+ */
+function streetPaysCareer(world: World, careerId: string): boolean {
+  for (const agent of world.agents) {
+    const action = agent.action;
+    if (action?.type === "shift" && careerAt(action.workplaceId) === careerId) return true;
+  }
+  for (const post of world.duties?.posts ?? []) {
+    if (post.attendance !== "alone" || careerAt(post.workplaceId) !== careerId) continue;
+    const stood = world.agents.some(
+      (agent) => agent.action?.type === "shift" && agent.action.workplaceId === post.workplaceId,
+    );
+    if (!stood) return true;
+  }
+  return false;
+}
+
+/** Positions for economy wages. Skip a worker whose street shift already pays that career. */
+function wagePresences(world: World): Presence[] {
+  const paidOnStreet = new Set<string>();
+  for (const home of world.economy.households) {
+    for (const job of home.employments) {
+      if (streetPaysCareer(world, job.careerId)) paidOnStreet.add(job.characterId);
+    }
+  }
+  return world.agents
+    .filter((agent) => !paidOnStreet.has(agent.id))
+    .map((agent) => ({ characterId: agent.id, x: agent.x, z: agent.z }));
+}
+
+/** Hand elapsed neighborhood time to the economy and copy the purse onto the household. */
 export function syncPurse(world: World, elapsedSimSeconds: number): void {
   if (!Number.isFinite(elapsedSimSeconds) || elapsedSimSeconds < 0) return;
   world.economyRemainder += elapsedSimSeconds;
   const whole = Math.floor(world.economyRemainder);
   if (whole > 0) {
     world.economyRemainder -= whole;
-    const presences: Presence[] = world.agents.map((agent) => ({
-      characterId: agent.id,
-      x: agent.x,
-      z: agent.z,
-    }));
-    world.economy = advance(world.economy, presences, whole);
+    world.economy = advance(world.economy, wagePresences(world), whole);
   }
   mirrorPurse(world);
 }
@@ -73,6 +106,34 @@ export function depositWage(world: World, agent: Agent, marks: number): void {
     households: world.economy.households.map((item) => (item.id === household.id ? paid : item)),
   };
   mirrorPurse(world);
+}
+
+/**
+ * Take marks from the purse the agent's household shares.
+ * A short purse is left as it was.
+ */
+export function spendPurse(world: World, agent: Agent, marks: number, placeId: string, actionId: string): boolean {
+  if (!world.economy || !Number.isSafeInteger(marks) || marks <= 0) return false;
+  const household = world.economy.households.find((item) => item.id === agent.householdId);
+  if (!household) return false;
+  const drawn = drawMarks(household, marks);
+  if (drawn.unpaid > 0) return false;
+  const at = Math.max(0, Math.floor(((world.clock.day - 1) * 1440 + world.clock.minute) * 60));
+  world.economy = {
+    ...world.economy,
+    households: world.economy.households.map((item) => (item.id === household.id ? drawn.household : item)),
+    ledger: world.economy.ledger.concat({
+      kind: "spend",
+      at,
+      householdId: household.id,
+      characterId: agent.id,
+      actionId,
+      placeId,
+      marks,
+    }),
+  };
+  mirrorPurse(world);
+  return true;
 }
 
 export function purseMarks(world: World): number {
