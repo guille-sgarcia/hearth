@@ -4,6 +4,7 @@ import { moodLabel } from "../needs";
 import { shiftAffinity } from "../relationships";
 import type { Agent, World } from "../types";
 import { noteMeeting } from "../link";
+import { laterOffer, recordOffer, refusedYesterdayOffer } from "./day";
 import {
   dropMember,
   feelings,
@@ -34,7 +35,7 @@ export type SocialMenu = {
 
 export type SocialReply =
   | { kind: "accept"; line: string }
-  | { kind: "refuse"; line: string }
+  | { kind: "refuse"; line: string; snub?: boolean }
   | { kind: "change"; offerId: string; line: string };
 
 export type SocialMove = {
@@ -94,6 +95,12 @@ export function answerOffer(world: World, actor: Agent, target: Agent, offerId: 
   const base = offerId.startsWith("opening:") ? "opening" : offerId;
   if (pose === "sleep") return { kind: "refuse", line: `${name} is asleep.` };
   if (pose === "wash") return { kind: "refuse", line: `${name} is not free.` };
+  if (refusedYesterdayOffer(world, actor.id, target.id, base)) {
+    if (base === "chat" || base === "leave" || base === "join" || base === "apology") {
+      return { kind: "refuse", line: `${name} still wants some space.` };
+    }
+    return { kind: "change", offerId: "chat", line: `${name} remembers yesterday: "Not that again. A short word."` };
+  }
   if (target.role === "player" && Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.2) {
     return { kind: "refuse", line: `${name} is on the way somewhere.` };
   }
@@ -128,7 +135,7 @@ export function answerOffer(world: World, actor: Agent, target: Agent, offerId: 
   if (base === "confide" && toward.trust < 42) {
     return toward.friendship > 48
       ? { kind: "change", offerId: "chat", line: `${name} would rather keep it light.` }
-      : { kind: "refuse", line: `${name} doesn't know you well enough for that.` };
+      : { kind: "refuse", line: `${name} doesn't know you well enough for that.`, snub: true };
   }
   if (base === "confide" && !atHome(target) && toward.closeness < 70) {
     return { kind: "change", offerId: "chat", line: `${name} glances around: "Not out here."` };
@@ -136,18 +143,18 @@ export function answerOffer(world: World, actor: Agent, target: Agent, offerId: 
   if (base === "fond" && toward.attraction < 42) {
     return toward.friendship > 36
       ? { kind: "change", offerId: "joke", line: `${name} smiles it off: "A joke would land better."` }
-      : { kind: "refuse", line: `${name} lets that pass.` };
+      : { kind: "refuse", line: `${name} lets that pass.`, snub: true };
   }
   if (base === "argue") {
     if (toward.resentment < 22 && toward.closeness > 55) {
       return { kind: "change", offerId: "confide", line: `${name} would rather talk than fight.` };
     }
-    if (mood === "Content" && toward.resentment < 36) return { kind: "refuse", line: `${name} has nothing to fight about.` };
+    if (mood === "Content" && toward.resentment < 36) return { kind: "refuse", line: `${name} has nothing to fight about.`, snub: true };
     return { kind: "accept", line: `${name} squares up.` };
   }
   if (base === "opening") {
     if (toward.trust < 32 && !isKin(world, actor.id, target.id)) {
-      return { kind: "refuse", line: `${name} would rather hear that from someone closer.` };
+      return { kind: "refuse", line: `${name} would rather hear that from someone closer.`, snub: true };
     }
     if (pose === "eat") return { kind: "change", offerId: offerId, line: `${name} listens between bites.` };
     return { kind: "accept", line: `${name} listens.` };
@@ -158,11 +165,11 @@ export function answerOffer(world: World, actor: Agent, target: Agent, offerId: 
       : { kind: "change", offerId: "chat", line: `${name} shrugs: "There's nothing to apologize for."` };
   }
   if (base === "joke" && target.traits.sociability < 0.4 && toward.friendship < 50) {
-    return { kind: "refuse", line: `${name} is not in the mood.` };
+    return { kind: "refuse", line: `${name} is not in the mood.`, snub: true };
   }
   if ((base === "chat" || base === "joke" || base === "meal" || base === "sit" || base === "walk" || base === "kind") && !willing(world, actor, target)) {
     if (pose === "walk") return { kind: "change", offerId: "walk", line: `${name} doesn't stop, but you can walk along.` };
-    return { kind: "refuse", line: `${name} keeps their distance.` };
+    return { kind: "refuse", line: `${name} keeps their distance.`, snub: true };
   }
   if (base === "meal" && pose !== "eat" && mood !== "Hungry") {
     return { kind: "change", offerId: "chat", line: `${name} isn't eating. "We can just talk."` };
@@ -212,7 +219,15 @@ export function socialMenu(world: World, actor: Agent, target: Agent): SocialMen
       offers.push({ id: `opening:${opening.id}`, label: `Mention ${opening.place}` });
     }
   }
-  return { name, note, offers };
+  const revised: SocialOffer[] = [];
+  const seen = new Set<string>();
+  for (const offer of offers) {
+    const next = laterOffer(world, actor.id, target.id, offer);
+    if (!next || seen.has(next.id)) continue;
+    seen.add(next.id);
+    revised.push(next);
+  }
+  return { name, note, offers: revised };
 }
 
 function slotFor(group: { slots: { id: string; x: number; z: number }[] }, id: string, fallback: Agent): { x: number; z: number } {
@@ -378,8 +393,13 @@ function enact(
     if (!person) continue;
     const personPose = postureOf(person);
     if (personPose === "sit" || personPose === "eat" || personPose === "work" || personPose === "sleep" || personPose === "wash") continue;
-    const spot = slotFor(group, id, person);
     const partnerId = group.memberIds.find((item) => item !== id) ?? id;
+    const partner = world.agents.find((agent) => agent.id === partnerId);
+    const spot = slotFor(group, id, person);
+    if (partner && Math.hypot(person.x - partner.x, person.z - partner.z) < 1.7) {
+      moves.push({ agentId: id, kind: "talk", x: person.x, z: person.z, story: group.story, partnerId, minutes: group.remaining });
+      continue;
+    }
     moves.push(moveFor(person, spot, group.story, partnerId, group.remaining));
   }
   return { line, tell: actor.role === "player", refused: false, releaseIds, moves };
@@ -412,14 +432,20 @@ export function performSocial(world: World, actor: Agent, target: Agent, offerId
   if (offerId === "join") return joinIn(world, actor, target);
   const reply = answerOffer(world, actor, target, offerId);
   if (reply.kind === "refuse") {
-    nudge(world, actor.id, target.id, { familiarity: 1 });
-    nudge(world, target.id, actor.id, { familiarity: 1 });
-    if (offerId === "argue" || offerId === "fond") nudge(world, target.id, actor.id, { resentment: 3 });
-    shiftAffinity(world, actor.id, target.id, -1);
+    if (reply.snub) {
+      nudge(world, target.id, actor.id, { friendship: -8, closeness: -6, resentment: 10, familiarity: 2 });
+      nudge(world, actor.id, target.id, { friendship: -3, resentment: 4, familiarity: 1 });
+      shiftAffinity(world, actor.id, target.id, -4);
+      recordOffer(world, actor.id, target.id, offerId, "refused");
+    } else {
+      nudge(world, actor.id, target.id, { familiarity: 1 });
+      nudge(world, target.id, actor.id, { familiarity: 1 });
+    }
     recall(world, actor, `${first(target)} kept their distance`);
     return { line: reply.line, tell: actor.role === "player", refused: true, releaseIds: [], moves: [] };
   }
   const chosen = reply.kind === "change" ? reply.offerId : offerId;
+  recordOffer(world, actor.id, target.id, offerId, reply.kind === "change" ? "changed" : "accepted", reply.kind === "change" ? chosen : undefined);
   if (chosen === "join") return joinIn(world, actor, target);
   return enact(world, actor, target, chosen, reply.line);
 }

@@ -4,9 +4,12 @@ import { createWorld } from "../src/sim/world";
 import { simulate } from "../src/sim/simulate";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
 import { affinityBetween } from "../src/sim/relationships";
+import { chooseIntent } from "../src/sim/decisions";
 import { answerOffer, socialMenu } from "../src/sim/social/offers";
+import { seekBias } from "../src/sim/social/day";
 import {
   bondWord,
+  closeGroup,
   feelings,
   groupOf,
   isKin,
@@ -201,9 +204,9 @@ describe("conversation groups", () => {
     const after = groupOf(w, "mira");
     expect(after?.memberIds).toEqual(expect.arrayContaining(["mira", "jonah", "ren"]));
     expect(after!.slots.find((slot) => slot.id === "mira")).not.toEqual(before.find((slot) => slot.id === "mira"));
-    const miraAt = { x: mira.x, z: mira.z };
+    const renAt = { x: ren.x, z: ren.z };
     simulate(w, 1.5);
-    const moved = Math.hypot(mira.x - miraAt.x, mira.z - miraAt.z) > 0.05 || mira.action?.type === "go" || jonah.action?.type === "go";
+    const moved = Math.hypot(ren.x - renAt.x, ren.z - renAt.z) > 0.05 || ren.action?.type === "go" || jonah.action?.type === "go";
     expect(moved).toBe(true);
     offerSocial(w, ren, mira.id, "leave");
     expect(groupOf(w, "ren")).toBeUndefined();
@@ -265,6 +268,90 @@ describe("news and reputation", () => {
     offerSocial(w, adele, ren.id, "opening:harbor-hands");
     expect(w.society.openings.find((item) => item.id === "harbor-hands")?.knownBy).toContain("ren");
     expect(JSON.stringify(w.economy)).toBe(economy);
+  });
+});
+
+describe("the next day", () => {
+  it("turns a refused invite into a different offer and a cooler approach", () => {
+    const w = world();
+    clear(w);
+    const jonah = person(w, "jonah");
+    const ren = person(w, "ren");
+    const mira = person(w, "mira");
+    jonah.x = 28;
+    jonah.z = 8;
+    ren.x = 30;
+    ren.z = 8;
+    mira.x = 26;
+    mira.z = 8;
+    for (const agent of w.agents) {
+      agent.needs = { hunger: 90, energy: 90, social: 90, purpose: 90 };
+      agent.socialCooldown = 40;
+      if (agent.id !== "jonah" && agent.id !== "ren" && agent.id !== "mira") {
+        agent.x = 80;
+        agent.z = 20;
+        agent.action = { type: "use", objectId: "ash-bed", verb: "sleep", clip: "sleep", remaining: 30, stage: "hold" };
+      }
+    }
+    jonah.needs.social = 12;
+    jonah.socialCooldown = 0;
+    feelings(w, "ren", "jonah").friendship = 10;
+    feelings(w, "ren", "jonah").resentment = 0;
+    feelings(w, "ren", "jonah").closeness = 8;
+    const friendship = feelings(w, "ren", "jonah").friendship;
+    const before = seekBias(w, "jonah", "ren");
+    expect(answerOffer(w, jonah, ren, "walk").kind).toBe("refuse");
+    offerSocial(w, jonah, ren.id, "walk");
+    expect(feelings(w, "ren", "jonah").friendship).toBeLessThan(friendship);
+    expect(feelings(w, "ren", "jonah").resentment).toBeGreaterThan(0);
+    expect(socialMenu(w, jonah, ren).offers.some((item) => item.id === "walk")).toBe(true);
+
+    w.clock.day += 1;
+    jonah.socialCooldown = 0;
+    const tomorrow = socialMenu(w, jonah, ren);
+    expect(tomorrow.offers.some((item) => item.id === "walk")).toBe(false);
+    expect(tomorrow.offers.some((item) => item.id === "chat" && item.label === "A short word")).toBe(true);
+    expect(seekBias(w, "jonah", "ren")).toBeLessThan(before);
+    expect(answerOffer(w, jonah, ren, "walk").kind).toBe("change");
+    expect(chooseIntent(w, jonah)).toMatchObject({ type: "seek", partnerId: "mira" });
+  });
+
+  it("makes yesterday's conversation pull those two together", () => {
+    const w = world();
+    clear(w);
+    const mira = person(w, "mira");
+    const jonah = person(w, "jonah");
+    mira.x = 28;
+    mira.z = 8;
+    jonah.x = 29;
+    jonah.z = 8;
+    nudge(w, "jonah", "mira", { friendship: 70, resentment: -40 });
+    nudge(w, "mira", "jonah", { friendship: 60, resentment: -30 });
+    offerSocial(w, mira, jonah.id, "chat");
+    const group = sharedGroup(w, "mira", "jonah");
+    expect(group).toBeTruthy();
+    closeGroup(w, group!.id);
+    const sameDay = seekBias(w, "mira", "jonah");
+    w.clock.day += 1;
+    expect(seekBias(w, "mira", "jonah")).toBeGreaterThan(sameDay);
+  });
+
+  it("still carries a fight to the family, who keep their distance the next day", () => {
+    const w = world();
+    clear(w);
+    const adele = person(w, "adele");
+    const mira = person(w, "mira");
+    adele.x = 28;
+    adele.z = 8;
+    mira.x = 29;
+    mira.z = 8;
+    nudge(w, "mira", "adele", { resentment: 55, friendship: 20, closeness: 10, trust: 20 });
+    const before = seekBias(w, "jonah", "adele");
+    offerSocial(w, adele, mira.id, "argue");
+    expect(w.society.news.some((item) => item.kind === "fight" && item.heardBy.includes("jonah"))).toBe(true);
+    expect(isKin(w, "jonah", "mira", "sibling")).toBe(true);
+    w.clock.day += 1;
+    expect(seekBias(w, "jonah", "adele")).toBeLessThan(before);
   });
 });
 

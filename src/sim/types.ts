@@ -3,6 +3,7 @@ import type { EconomyState } from "../economy/types.ts";
 import type { CityRelationships } from "../../relationships/src/types.ts";
 import type { Society } from "./social/types";
 import type { Appearance } from "./appearance";
+import type { DutyState } from "./duties";
 import type { LookV2, Occasion, Wearing } from "./look/types";
 
 /** 2: agents carry `look` and `wearing` (Appearance v2); `appearance` is derived and not saved. */
@@ -10,18 +11,70 @@ export const SCHEMA_VERSION = 2 as const;
 
 export type NeedId = "hunger" | "energy" | "social" | "purpose";
 
+/** Hunger, energy, fun, and hygiene. The player starts here. */
+export type NeedSet = "simple" | "wellbeing";
+
+/** One practiced part of a skill. The tick rises with use and fades when that part is unused. */
+export type Skill = {
+  id: "reading";
+  part: "page";
+  tick: number;
+};
+
+/** How far ahead a goal looks. A life goal is not reset by the clock. */
+export type GoalHorizon = "now" | "today" | "week" | "month" | "year" | "life";
+
+export type GoalAction = "eat" | "sleep" | "work" | "fun" | "wash" | "social" | "comfort";
+
+export type Goal = {
+  id: string;
+  horizon: GoalHorizon;
+  action: GoalAction;
+  /** 0..1, inside the current period of this horizon. */
+  progress: number;
+  weight: number;
+  /** Absolute sim-minute (day * 1440 + minute) when this period opened. */
+  since: number;
+};
+
+export type EmotionName =
+  | "content"
+  | "cheerful"
+  | "hungry"
+  | "tired"
+  | "lonely"
+  | "bored"
+  | "grubby"
+  | "restless"
+  | "uneasy";
+
 export type { Appearance } from "./appearance";
 
 export type Traits = {
   sociability: number;
   diligence: number;
   nightOwl: boolean;
+  /** 0..1. How much a pastime outranks duty. Omitted on older saves. */
+  playfulness?: number;
+  /** 0..1. How much a wash outranks a pastime. Omitted on older saves. */
+  neatness?: number;
 };
 
 export type Memory = {
   minute: number;
   day: number;
   text: string;
+  /** People who were part of it, including the one who remembers. Older saves omit this. */
+  participants?: string[];
+  /** Object id or place id where it happened. */
+  place?: string;
+  /** 0..100. Fades as sim time passes. Older saves omit this. */
+  weight?: number;
+  /**
+   * This person's slant, from -1 to 1.
+   * Two people store their own record of one event, so the slant and the words can differ.
+   */
+  slant?: number;
 };
 
 export type UseVerb = "sleep" | "eat" | "work" | "sit";
@@ -43,12 +96,15 @@ export type QueuedUse = {
   /** Sim-minutes to hold the pose before the authored get-up. */
   hold: number;
   untilRested?: boolean;
+  /** A walk to a point on the floor, with nothing to use at the end. */
+  to?: { x: number; z: number; story: number };
 };
 
 export type Followup =
-  | { type: "idle" }
+  | { type: "idle"; label?: string }
   | { type: "use"; objectId: string; verb: UseVerb; clip?: ClipId; hold?: number; untilRested?: boolean; label?: string }
-  | { type: "talk"; partnerId: string };
+  | { type: "talk"; partnerId: string }
+  | { type: "shift"; workplaceId: string };
 
 export type Action =
   | {
@@ -81,6 +137,26 @@ export type Action =
       banked: number;
     };
 
+/**
+ * What a body can do at the same time.
+ * Posture is how they are planted or moving. Hands are what they hold and use.
+ * Attention is who or what they are with. Sleep takes posture and blocks the other two.
+ */
+export type ChannelId = "posture" | "hands" | "attention";
+
+export type PausedActivity = {
+  channel: ChannelId;
+  action: Action;
+};
+
+export type BodyChannels = {
+  posture: Action | null;
+  hands: Action | null;
+  attention: Action | null;
+  /** Set aside by something that needed the same channel, or by sleep. Oldest first. */
+  paused: PausedActivity[];
+};
+
 export type Agent = {
   id: string;
   name: string;
@@ -91,16 +167,44 @@ export type Agent = {
   z: number;
   yaw: number;
   needs: Record<NeedId, number>;
-  /** Fun and hygiene, beside the needs. Saved; absent in older saves (then seeded from the needs). */
-  motives?: { fun: number; hygiene: number };
+  /**
+   * Fun and hygiene, and comfort once the wellbeing set is in use.
+   * Saved. Absent in older saves, then seeded from the needs.
+   */
+  motives?: { fun: number; hygiene: number; comfort?: number };
+  /**
+   * Simple keeps hunger, energy, fun, and hygiene.
+   * Wellbeing also scores company, purpose, and comfort.
+   * Omitted on older saves: the player is simple, a resident is wellbeing.
+   */
+  needSet?: NeedSet;
   traits: Traits;
   money: number;
+  /** Years of age. The clock adds to this at `ageYearsPerDay`. */
+  ageYears: number;
+  /** Child, adult, or elder. Rewritten from `ageYears` whenever age moves. */
+  lifeStage: LifeStage;
   /** Ground is 0. A stair the player climbs sets the next story. */
   story?: number;
+  /**
+   * The posture, or the only thing running when the other channels are empty.
+   * Hands and attention live on `channels` and can run at the same time.
+   */
   action: Action | null;
+  /**
+   * Posture, hands, and attention. Absent on older saves: the single `action` is filed
+   * into its channel the next time the person is stepped.
+   */
+  channels?: BodyChannels;
   /** Player-directed uses waiting behind the one already underway. */
   queue?: QueuedUse[];
   memory: Memory[];
+  /** What this person is working toward, at each horizon. They pursue it with no click. */
+  goals?: Goal[];
+  /** Read from needs and from what they remember. Scoring uses it; it does not pick an action by itself. */
+  emotion?: { name: EmotionName; strength: number };
+  /** Kind of the last thing they finished. Doing it again scores lower for a while. */
+  lastAct?: string;
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
   thinkAt: number;
@@ -112,6 +216,11 @@ export type Agent = {
   lastWorn?: Partial<Record<Occasion, string>>;
   /** Absolute sim-minute until which context will not redress (a player's choice). Saved. */
   dressLock?: number;
+  /**
+   * Skills practiced at a training place. Omitted until the first tick.
+   * Simple money does not buy these.
+   */
+  skills?: Skill[];
   /**
    * Derived: wornLook(look, wearing). Not saved. Holds a full RenderLook object; written only by
    * src/sim/look/apply.ts (setLook, setWearing).
@@ -153,11 +262,36 @@ export type Relationship = {
   talks: number;
 };
 
+/** Rent pays on the clock. Own paid once, and the clock leaves the purse alone. */
+export type Tenure = "rent" | "own";
+
 export type Household = {
   id: string;
   name: string;
   homeChunkId: string;
   memberIds: string[];
+  /** Missing on saves from before tenure. Load treats that as rent, unless the lease is already free. */
+  tenure?: Tenure;
+};
+
+/** Age band. It follows years of age: under 18, from 18 until 65, and 65 on. */
+export type LifeStage = "child" | "adult" | "elder";
+
+/**
+ * How full the block feels. Bustle walks toward the life on the street.
+ * It is not rewritten the moment a door opens, and it never moves a person.
+ */
+export type NeighborhoodRecord = {
+  /** 0 is a still block, 1 is a full one. */
+  bustle: number;
+  /** Who lives here and which shops are open, as a pull bustle is walking toward. */
+  pull: number;
+  /** People counted as living on the block, in a stable order. */
+  residentIds: string[];
+  /** Shops open on the last reading. */
+  openShopIds: string[];
+  /** Newest last. A line when the block grows busier or quieter, or someone moves. */
+  drift: string[];
 };
 
 export type Clock = {
@@ -178,6 +312,14 @@ export type World = {
   seed: number;
   rng: number;
   clock: Clock;
+  /**
+   * Years of age gained across one sim day.
+   * The play pace still speeds the clock. This is how fast a year passes on that clock.
+   * 0 keeps everyone's age while the day keeps moving.
+   */
+  ageYearsPerDay: number;
+  /** Who lives on the block, which shops are open, and whether that has made it busier or quieter. */
+  neighborhood: NeighborhoodRecord;
   agents: Agent[];
   objects: SimObject[];
   relationships: Relationship[];
@@ -195,6 +337,13 @@ export type World = {
   /** Building session on this street. Empty until the player calls a tool. */
   building: HouseholdModel;
   buildRevision: number;
+  /** What each workplace is asking for today, and how the household is attending it. */
+  duties: DutyState;
+  /**
+   * Unpaid seconds at the Ellison stall, toward the next hour.
+   * The stall pays the household purse (simple money). Older saves omit this.
+   */
+  shopBank?: number;
 };
 
 export type SaveEnvelope = {

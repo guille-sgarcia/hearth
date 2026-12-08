@@ -40,31 +40,3 @@ export function updateCamera(rig: CameraRig, focus: THREE.Vector3, dt: number, s
   else rig.camera.position.lerp(goal, blend);
   rig.camera.lookAt(focus.x, focus.y + 0.05, focus.z);
 }
-
-export function wishFromCamera(yaw: number, keys: ReadonlySet<string>): { x: number; z: number } {
-  const lookX = -Math.sin(yaw);
-  const lookZ = -Math.cos(yaw);
-  const rightX = Math.cos(yaw);
-  const rightZ = -Math.sin(yaw);
-  let x = 0;
-  let z = 0;
-  if (keys.has("w") || keys.has("arrowup")) {
-    x += lookX;
-    z += lookZ;
-  }
-  if (keys.has("s") || keys.has("arrowdown")) {
-    x -= lookX;
-    z -= lookZ;
-  }
-  if (keys.has("d") || keys.has("arrowright")) {
-    x += rightX;
-    z += rightZ;
-  }
-  if (keys.has("a") || keys.has("arrowleft")) {
-    x -= rightX;
-    z -= rightZ;
-  }
-  const length = Math.hypot(x, z);
-  if (length < 0.001) return { x: 0, z: 0 };
-  return { x: x / length, z: z / length };
-}

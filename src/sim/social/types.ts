@@ -70,11 +70,31 @@ export type Conversation = {
   slots: { id: string; x: number; z: number }[];
 };
 
+/** What was asked, and how it landed. Tomorrow reads this. */
+export type SocialMark = {
+  day: number;
+  from: string;
+  to: string;
+  offerId: string;
+  result: "accepted" | "refused" | "changed";
+  /** The offer that replaced this one, when it was changed. */
+  instead?: string;
+};
+
+/** A conversation that finished. The next day, the people in it still feel it. */
+export type GatheringMark = {
+  day: number;
+  memberIds: string[];
+  tone: TalkTone;
+};
+
 export type Society = {
   feelings: DirectedFeelings[];
   kin: KinLink[];
   openings: Opening[];
   news: NewsItem[];
   groups: Conversation[];
+  marks: SocialMark[];
+  gatherings: GatheringMark[];
   nextId: number;
 };

@@ -67,6 +67,20 @@ export type FurnitureKind =
 
 export type FloorFinish = 'oak' | 'tile' | 'painted' | 'brick';
 
+/**
+ * A walkable floor the player placed. `a` and `b` are opposite corners, in
+ * household-local meters. Story 0 is the ground floor. Story 2 is the third.
+ */
+export interface FloorSpan {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+  /** Missing means the ground story. */
+  story?: StoryIndex;
+  finish?: FloorFinish;
+  paid?: number;
+}
+
 /** The face you see from inside the room. Paints are Hearth mixes, named for the pigment. */
 export type InteriorFinish = 'plaster' | 'limewash' | 'paper' | 'board' | 'clay' | 'sage' | 'milk' | 'soot' | 'ochre';
 
@@ -238,6 +252,8 @@ export interface HouseholdModel {
   openings: Opening[];
   furniture: FurniturePiece[];
   stairs: StairRun[];
+  /** Player-placed walkable floors. Missing on older saves. */
+  floors?: FloorSpan[];
   roofs: RoofSpan[];
   /** Finish for each derived room id. Missing rooms use oak planks. */
   floorFinishes: Record<string, FloorFinish>;
@@ -266,6 +282,7 @@ export type BuildTool =
   | 'roof'
   | 'exterior'
   | 'floor'
+  | 'slab'
   | 'door'
   | 'window'
   | 'stairs'
@@ -291,6 +308,7 @@ export type BuildTool =
   | 'copy'
   | 'interior'
   | 'cloth'
+  | 'wall-height'
   | 'erase';
 
 export function issue(code: string, message: string): BuildingIssue {

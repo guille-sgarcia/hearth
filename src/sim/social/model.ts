@@ -46,7 +46,7 @@ function mix(from: string, to: string, salt: number): number {
 }
 
 function blank(): Society {
-  return { feelings: [], kin: [], openings: [], news: [], groups: [], nextId: 1 };
+  return { feelings: [], kin: [], openings: [], news: [], groups: [], marks: [], gatherings: [], nextId: 1 };
 }
 
 const OPENINGS: readonly Omit<Opening, "knownBy">[] = [
@@ -129,6 +129,8 @@ export function ensureSociety(world: World): void {
   if (!Array.isArray(society.kin)) society.kin = [];
   if (!Array.isArray(society.news)) society.news = [];
   if (!Array.isArray(society.groups)) society.groups = [];
+  if (!Array.isArray(society.marks)) society.marks = [];
+  if (!Array.isArray(society.gatherings)) society.gatherings = [];
   if (!Array.isArray(society.openings)) society.openings = [];
   if (!Number.isFinite(society.nextId)) society.nextId = 1;
   society.feelings = society.feelings.filter((row) => row && typeof row.from === "string" && typeof row.to === "string" && row.from !== row.to);
@@ -424,9 +426,10 @@ export function tickConversations(world: World, simMinutes: number): string[] {
   const ended: string[] = [];
   for (const group of world.society.groups) {
     const people = members(world, group);
-    const talking = people.some((agent) => agent.action?.type === "talk");
+    const talking = people.some((agent) => agent.channels?.attention?.type === "talk" || agent.action?.type === "talk");
     for (const agent of people) {
-      if (agent.action?.type !== "talk") agent.needs.social = Math.min(100, agent.needs.social + 1.6 * simMinutes);
+      const onTalk = agent.channels?.attention?.type === "talk" || agent.action?.type === "talk";
+      if (!onTalk) agent.needs.social = Math.min(100, agent.needs.social + 1.6 * simMinutes);
     }
     if (!talking && gathered(world, group)) {
       group.remaining -= simMinutes;
@@ -447,6 +450,8 @@ export function closeGroup(world: World, groupId: string): GroupClose | null {
   const group = world.society?.groups.find((item) => item.id === groupId);
   if (!group) return null;
   const memberIds = [...group.memberIds];
+  world.society.gatherings.push({ day: world.clock.day, memberIds: [...memberIds], tone: group.tone });
+  if (world.society.gatherings.length > 40) world.society.gatherings.shift();
   const pleasant = group.tone !== "fight" && group.tone !== "apology" && group.tone !== "opening";
   const delta = !pleasant ? 0 : memberIds.length <= 2 ? 7 : 4;
   const pairs: GroupClose["pairs"] = [];

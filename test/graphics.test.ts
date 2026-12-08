@@ -6,6 +6,7 @@ describe("picture settings", () => {
     expect(resolutionScale(false, 2)).toBe(1.5);
     expect(resolutionScale(false, 1)).toBe(1);
     expect(resolutionScale(true, 2)).toBe(2);
+    expect(resolutionScale(true, 3)).toBe(3);
     expect(resolutionScale(true, 0)).toBe(1);
   });
 

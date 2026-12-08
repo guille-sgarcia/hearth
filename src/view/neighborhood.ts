@@ -13,10 +13,11 @@ import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { mountAshUpper } from "./ash-upper.ts";
 import { terrainHeight } from "../building/occupy.ts";
-import { finishedFloorY, groundWallTop } from "../building/stories.ts";
+import { storySurfaceY } from "../building/stories.ts";
+import { dutyFaces } from "../sim/duties";
 import type { World } from "../sim/types";
 import { ASH_BENCH_SHRUB_SHIFT, ASH_FLOWER_BEDS, ASH_FRONT_HEDGES, BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
-import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
+import { insideWorkplace, WORK_SITES, workBlocks } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, holdPhoneToEar, surfaceY, unbindCharacter, updateCharacter, type Rig } from "./character";
@@ -61,6 +62,14 @@ export type View = {
   wallCut: "up" | "cut" | "down";
   /** Story the build camera is looking at. Ground is 0. */
   editStory: number;
+  /** Play camera tracks the selected person. Panning turns this off. */
+  follow: boolean;
+  /** Where the camera looks while it is not following. */
+  orbit: THREE.Vector3;
+  /** Floor the play camera is opened onto. Null follows the person's own story. */
+  floorWatch: number | null;
+  /** Play-mode walls: the usual cut, hidden, or left standing. */
+  playWalls: "cut" | "down" | "up";
   terrain: THREE.Group;
   mark: THREE.Group;
   markSpin: number;
@@ -757,6 +766,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const city = await loadModel("/models/cinder-lane.glb");
   mountHouseNumbers(city);
   scene.add(city);
+  dressPlainWorkplaces(scene);
+  dressDutyFaces(scene, world);
   seatFrontSteps(city);
   await placeComputer(city);
   await placeAshPatio(city);
@@ -973,7 +984,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   if (kit?.frontGate) placeFrontGates(city, kit.frontGate);
 
   const lookAt = frameGarage(camera, null);
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, follow: true, orbit: new THREE.Vector3(10, 1.5, 8), floorWatch: null, playWalls: "cut", lookAt, terrain, floorPads, useMeshes, outline, shades };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -1338,6 +1349,112 @@ function placeLoftDen(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes:
   }
   scene.add(den);
   indexUseMeshes(den, useMeshes);
+}
+
+const PLAIN_SHELL: Record<string, { wall: string; roof: string; floor: string }> = {
+  clinic: { wall: "#f4f1ea", roof: "#5e8a84", floor: "#d9cbb8" },
+  "reading-room": { wall: "#efe4cf", roof: "#3e4c66", floor: "#c4a574" },
+};
+
+function signBoard(name: string, stripe: string): THREE.Mesh {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#f7f3ec";
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = stripe;
+    ctx.fillRect(0, 54, 256, 10);
+    ctx.fillStyle = "#2a211c";
+    ctx.font = "600 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(name, 128, 28);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 0.38, 0.06),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 }),
+  );
+}
+
+/** Rooms that are not in the baked lane yet: a floor, a shell, a counter, and a sign. */
+function dressPlainWorkplaces(scene: THREE.Scene): void {
+  const group = new THREE.Group();
+  group.name = "plain-work";
+  const ground = new THREE.Mesh(
+    new THREE.BoxGeometry(26, 0.05, 12),
+    new THREE.MeshStandardMaterial({ color: "#c8bfb2", roughness: 0.96 }),
+  );
+  ground.position.set(125, -0.02, 4.2);
+  ground.receiveShadow = true;
+  group.add(ground);
+  for (const site of WORK_SITES) {
+    if (!site.plain) continue;
+    const tone = PLAIN_SHELL[site.id] ?? { wall: "#f4f1ea", roof: "#5e8a84", floor: "#d9cbb8" };
+    const wallMat = new THREE.MeshStandardMaterial({ color: tone.wall, roughness: 0.9 });
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(site.maxX - site.minX - 0.28, 0.06, site.maxZ - site.minZ - 0.28),
+      new THREE.MeshStandardMaterial({ color: tone.floor, roughness: 0.86 }),
+    );
+    floor.position.set((site.minX + site.maxX) / 2, 0.03, (site.minZ + site.maxZ) / 2);
+    floor.receiveShadow = true;
+    group.add(floor);
+    for (const block of workBlocks(site)) {
+      if (Math.min(block.sx, block.sz) > 0.3) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(block.sx, 2.7, block.sz), wallMat);
+      mesh.position.set(block.x, 1.35, block.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(site.maxX - site.minX + 0.35, 0.12, site.maxZ - site.minZ + 0.35),
+      new THREE.MeshStandardMaterial({ color: tone.roof, roughness: 0.78 }),
+    );
+    roof.position.set((site.minX + site.maxX) / 2, 2.72, (site.minZ + site.maxZ) / 2);
+    roof.castShadow = true;
+    group.add(roof);
+    const sign = signBoard(site.name, tone.roof);
+    sign.position.set(site.doorX, 2.32, site.minZ - 0.1);
+    group.add(sign);
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.76, 0.6),
+      new THREE.MeshStandardMaterial({ color: "#8a5a3a", roughness: 0.7 }),
+    );
+    counter.position.set(site.focusX, 0.38, site.focusZ);
+    counter.castShadow = true;
+    group.add(counter);
+  }
+  scene.add(group);
+}
+
+/** A coworker or customer standing inside each workplace. Not a steered character. */
+function dressDutyFaces(scene: THREE.Scene, world: World): void {
+  const group = new THREE.Group();
+  group.name = "duty-faces";
+  const skin = new THREE.MeshStandardMaterial({ color: "#e2ab85", roughness: 0.62 });
+  const cloth = new THREE.MeshStandardMaterial({ color: "#2f5c49", roughness: 0.75 });
+  const legsMat = new THREE.MeshStandardMaterial({ color: "#3d342c", roughness: 0.8 });
+  for (const { face } of dutyFaces(world)) {
+    const person = new THREE.Group();
+    person.name = `duty-${face.name}`;
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.42, 8), legsMat);
+    legs.position.y = 0.21;
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.72, 10), cloth);
+    torso.position.y = 0.74;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
+    head.position.y = 1.24;
+    for (const part of [legs, torso, head]) {
+      part.castShadow = true;
+      person.add(part);
+    }
+    person.position.set(face.x, 0, face.z);
+    group.add(person);
+  }
+  scene.add(group);
 }
 
 /** Two wall sconces flanking each front door. Local +Z of the mesh points away from the wall. */
@@ -2271,12 +2388,14 @@ export function updateView(view: View, world: World, dt: number): void {
   const pavilion = player && !house ? insidePavilion(player.x, player.z) : null;
   const shop = player && !house && !pavilion ? insideWorkplace(player.x, player.z) : null;
   const insideId = house?.id ?? pavilion?.id ?? shop?.id ?? null;
+  const watchedStory = view.editing ? null : view.floorWatch;
   view.camera.camera.getWorldPosition(_cam);
   // Out in a yard beside a house, the camera may stand over that house (looking out at the
   // person past it): then the house is cut away as it is for someone inside, so the camera looks
   // down through its rooms rather than at a loft floor or a ceiling from above.
   const beside = !insideId && player && !view.editing ? houseBeside(player.x, player.z) : null;
-  const viewId = insideId ?? (beside && cameraOver(beside, _cam) ? beside : null);
+  let viewId = insideId ?? (beside && cameraOver(beside, _cam) ? beside : null);
+  if (watchedStory !== null) viewId = "ash-house";
 
   const adopted = world.building.adoptedStructureId;
   const loft = view.scene.getObjectByName("ash-upper");
@@ -2300,6 +2419,12 @@ export function updateView(view: View, world: World, dt: number): void {
       if ((wall.story ?? 0) !== view.editStory) continue;
       sx += (wall.a.x + wall.b.x) / 2;
       sz += (wall.a.z + wall.b.z) / 2;
+      count += 1;
+    }
+    for (const floor of world.building.floors ?? []) {
+      if ((floor.story ?? 0) !== view.editStory) continue;
+      sx += (floor.a.x + floor.b.x) / 2;
+      sz += (floor.a.z + floor.b.z) / 2;
       count += 1;
     }
     const anchor = world.building.cityAnchor;
@@ -2447,7 +2572,7 @@ export function updateView(view: View, world: World, dt: number): void {
   // is for any house the player is in: otherwise the camera looks at the loft's underside
   // (in build mode, while the ground story is being edited.)
   if (loft?.visible) {
-    const below = view.editing ? view.editStory === 0 : viewId === "ash-house" && (player?.story ?? 0) === 0;
+    const below = view.editing ? view.editStory === 0 : watchedStory !== null ? watchedStory === 0 : viewId === "ash-house" && (player?.story ?? 0) === 0;
     for (const child of loft.children) {
       if (child.name !== "ash-loft-slab" && child.userData.hearth_upper !== 1) continue;
       // Up there, the walls and the roof keep the cut the loops above gave them (the roof is
@@ -2468,7 +2593,7 @@ export function updateView(view: View, world: World, dt: number): void {
   }
   // The loft's den goes with the loft floor: away while the person (or build mode) is below.
   if (loftDen === undefined) loftDen = view.scene.getObjectByName("ash-loft-den") ?? null;
-  if (loftDen) loftDen.visible = view.editing ? view.editStory === 1 : !(viewId === "ash-house" && (player?.story ?? 0) === 0);
+  if (loftDen) loftDen.visible = view.editing ? view.editStory === 1 : watchedStory !== null ? watchedStory > 0 : !(viewId === "ash-house" && (player?.story ?? 0) === 0);
   // Out in a yard beside a house: any wall, loft wall or roof of it that stands between the
   // camera and the person is put away (as a porch canopy is), so the camera never has to pull in
   // to a close-up or look at plaster.
@@ -2586,6 +2711,34 @@ export function updateView(view: View, world: World, dt: number): void {
   const fog = view.scene.fog as THREE.Fog;
   fog.color.copy(horizon);
 
+  // Play mode can open a floor or put the walls away without entering build mode.
+  if (!view.editing && view.playWalls !== "cut" && viewId) {
+    const upper = view.scene.getObjectByName("ash-upper");
+    if (view.playWalls === "down") {
+      for (const wall of view.walls) {
+        if (wall.userData.hearth_structure === viewId) wall.visible = false;
+      }
+      if (upper && viewId === "ash-house") {
+        for (const child of upper.children) {
+          if (child.userData.hearth_kind === "wall") child.visible = false;
+        }
+      }
+    } else {
+      for (const wall of view.walls) {
+        if (wall.userData.hearth_structure !== viewId) continue;
+        setStub(wall, false);
+        wall.visible = true;
+      }
+      if (upper && viewId === "ash-house") {
+        for (const child of upper.children) {
+          if (child.userData.hearth_kind !== "wall") continue;
+          setStub(child, false);
+          child.visible = true;
+        }
+      }
+    }
+  }
+
   if (player) {
     const rig = view.characters.get(player.id);
     const life = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
@@ -2599,15 +2752,25 @@ export function updateView(view: View, world: World, dt: number): void {
         life.y -= 0.72;
       }
     }
-    let focus = view.lookAt ? view.lookAt.clone() : life;
-    if (!view.lookAt && view.editing && world.building.walls.length > 0) {
+    let focus: THREE.Vector3;
+    if (view.lookAt) focus = view.lookAt.clone();
+    else if (!view.editing && view.follow) {
+      focus = life;
+      view.orbit.copy(life);
+    } else if (!view.editing) focus = view.orbit;
+    else focus = life;
+    if (!view.lookAt && view.editing && (world.building.walls.length > 0 || (world.building.floors?.length ?? 0) > 0)) {
       let sx = 0;
       let sz = 0;
       for (const wall of world.building.walls) {
         sx += wall.a.x + wall.b.x;
         sz += wall.a.z + wall.b.z;
       }
-      const count = world.building.walls.length * 2 || 1;
+      for (const floor of world.building.floors ?? []) {
+        sx += floor.a.x + floor.b.x;
+        sz += floor.a.z + floor.b.z;
+      }
+      const count = world.building.walls.length * 2 + (world.building.floors?.length ?? 0) * 2 || 1;
       const anchor = world.building.cityAnchor;
       const yaw = anchor.yaw;
       const lx = sx / count;
@@ -2615,7 +2778,7 @@ export function updateView(view: View, world: World, dt: number): void {
       focus = new THREE.Vector3(
         anchor.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
         // On an upper story the camera looks at that floor, not at the slab under it from below.
-        (world.building.foundation?.height ?? 0) + (view.editStory > 0 ? finishedFloorY(view.editStory, groundWallTop(world.building)) : 0) + 1.2,
+        (world.building.foundation?.height ?? 0) + (view.editStory > 0 ? storySurfaceY(world.building, view.editStory) : 0) + 1.2,
         anchor.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
       );
     }
