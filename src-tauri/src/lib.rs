@@ -2,7 +2,31 @@
 use tauri::menu::PredefinedMenuItem;
 use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
+
+const SAVE_NAME: &str = "hearth-save.json";
+
+fn save_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|err| err.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    Ok(dir.join(SAVE_NAME))
+}
+
+/// Write the save into the OS app data directory (not the webview's storage).
+#[tauri::command]
+fn write_save(app: AppHandle, data: String) -> Result<(), String> {
+    std::fs::write(save_file(&app)?, data).map_err(|err| err.to_string())
+}
+
+/// Read that save. `None` when the player has not saved yet.
+#[tauri::command]
+fn read_save(app: AppHandle) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(save_file(&app)?) {
+        Ok(data) => Ok(Some(data)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err.to_string()),
+    }
+}
 
 /// Fills the display, or returns to the window, from the View menu and from F11.
 #[tauri::command]
@@ -27,7 +51,11 @@ const FULLSCREEN_HOOK: &str = r#"
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![toggle_fullscreen])
+        .invoke_handler(tauri::generate_handler![
+            toggle_fullscreen,
+            write_save,
+            read_save
+        ])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 let _ = webview.eval(FULLSCREEN_HOOK);

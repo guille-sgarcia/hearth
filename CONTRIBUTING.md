@@ -10,12 +10,12 @@ Thanks for your interest. Bug reports, ideas, and pull requests are welcome.
 
 ## Development setup
 
-You need Node.js 22.18 or newer. Blender is only needed if you change the meshes.
+You need Node.js 22.18 or newer and Rust (the game runs in a native window). Blender is only needed if you change the meshes.
 
 ```bash
 npm install
 npm test          # Vitest suites in test/
-npm run dev       # http://127.0.0.1:5173
+npm run dev       # opens the Hearth window
 ```
 
 Other checks, depending on what you touch:

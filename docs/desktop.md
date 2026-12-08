@@ -1,6 +1,6 @@
 # Desktop
 
-The desktop app is the same Vite game in a [Tauri 2](https://v2.tauri.app/) window. The simulation stays TypeScript. The view stays Three.js r170 on WebGL2. Tauri does not bundle a browser.
+Hearth plays in a [Tauri 2](https://v2.tauri.app/) window. That window is the product. The simulation stays TypeScript and steps on a worker. The view stays Three.js r170 on WebGL2. Tauri does not bundle a browser, and there is no browser build to play.
 
 On Windows the page runs in WebView2, and WebGL2 goes through ANGLE on Direct3D. On macOS it runs in WKWebView, and WebGL2 goes through ANGLE on Metal. Both are the GPU-backed system webviews. The window is a normal native window: no address bar and no tabs.
 
@@ -21,10 +21,10 @@ From the repository root:
 
 ```bash
 npm install
-npm run dev:desktop
+npm run dev
 ```
 
-That starts the existing Vite app and opens it in a Hearth window. `npm run dev` still opens the same world in a browser at <http://127.0.0.1:5173>.
+`npm run dev:desktop` is the same command. Save and Load write `hearth-save.json` in the OS app data directory for `com.hearth.desktop` (Application Support on macOS, `%APPDATA%` on Windows).
 
 ## Build
 

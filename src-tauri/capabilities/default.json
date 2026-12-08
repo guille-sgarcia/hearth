@@ -3,5 +3,10 @@
   "identifier": "default",
   "description": "The Hearth window can fill the display.",
   "windows": ["main"],
-  "permissions": ["core:default", "allow-toggle-fullscreen"]
+  "permissions": [
+    "core:default",
+    "allow-toggle-fullscreen",
+    "allow-write-save",
+    "allow-read-save"
+  ]
 }

@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import "./style.css";
 import { createWorld } from "./sim/world";
-import { simulate } from "./sim/simulate";
+import { readSave, writeSave } from "./sim/app-save";
+import { applyTick } from "./sim/live-tick";
+import { startSimThread, type SimThread } from "./sim/sim-thread";
 import { deserializeWorld, serializeWorld } from "./sim/save";
 import { createView, renderPortrait, resizeView, setUseOutline, syncCharacters, updateView } from "./view/neighborhood";
 import { attachGraphics } from "./view/graphics";
@@ -9,7 +11,7 @@ import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
-import { dropQueued, queueUse, stopAction, takeNotices, takeStairs } from "./sim/actions";
+import { queueUse, stopAction, dropQueued, takeStairs } from "./sim/actions";
 import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
 import { menuPiece, outlineTargets, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
@@ -19,7 +21,8 @@ import { createCreatorMode } from "./creator/mode";
 import { changeInto } from "./sim/dress";
 import { frameStage, holdStage, stageAct, stagedPiece } from "./stage-frame";
 
-const SAVE_KEY = "hearth.save.v1";
+/** The sim worker, once the world has been staged. Null while booting. */
+const play: { sim: SimThread | null } = { sim: null };
 
 declare global {
   interface Window {
@@ -93,6 +96,7 @@ let mode: "live" | "create" = "live";
 function setPace(scale: number): void {
   world.clock.timeScale = scale;
   if (scale > 0) paceMemory = scale;
+  play.sim?.pace(scale);
 }
 
 window.addEventListener("keydown", (event) => {
@@ -109,7 +113,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   keys.add(key);
-  if (key === "e") world.control.interact = true;
+  if (key === "e") play.sim?.interact();
 });
 window.addEventListener("keyup", (event) => {
   keys.delete(event.key.toLowerCase());
@@ -190,20 +194,32 @@ async function bootGame(): Promise<void> {
     onChoose: (objectId, actionId) => {
       const player = world.agents.find((agent) => agent.role === "player");
       if (!player) return;
-      if (objectId.startsWith(STAIR_TARGET)) {
-        takeStairs(world, player, objectId.slice(STAIR_TARGET.length));
+      if (!play.sim || play.sim.paused) {
+        if (objectId.startsWith(STAIR_TARGET)) {
+          takeStairs(world, player, objectId.slice(STAIR_TARGET.length));
+          return;
+        }
+        const result = queueUse(world, player, objectId, actionId);
+        if (!result.ok) hud.toast(result.reason);
         return;
       }
-      const result = queueUse(world, player, objectId, actionId);
-      if (!result.ok) hud.toast(result.reason);
+      if (objectId.startsWith(STAIR_TARGET)) {
+        play.sim.stairs(player.id, objectId.slice(STAIR_TARGET.length));
+        return;
+      }
+      play.sim.use(player.id, objectId, actionId);
     },
     onStop: () => {
       const player = world.agents.find((agent) => agent.role === "player");
-      if (player) stopAction(world, player);
+      if (!player) return;
+      if (!play.sim || play.sim.paused) stopAction(world, player);
+      else play.sim.stop(player.id);
     },
     onDrop: (index) => {
       const player = world.agents.find((agent) => agent.role === "player");
-      if (player) dropQueued(player, index);
+      if (!player) return;
+      if (!play.sim || play.sim.paused) dropQueued(player, index);
+      else play.sim.drop(player.id, index);
     },
   });
   hud.root.append(build.root, menu.root);
@@ -219,11 +235,15 @@ async function bootGame(): Promise<void> {
     const key = event.key.toLowerCase();
     if (key === "b") {
       event.preventDefault();
+      const entering = !build.active();
+      if (entering) play.sim?.pause();
       build.toggle();
       view.editing = build.active();
       if (build.active()) {
         view.camera.pitch = 0.85;
         view.camera.targetDistance = 12;
+      } else {
+        play.sim?.replace(serializeWorld(world));
       }
       return;
     }
@@ -592,6 +612,8 @@ async function bootGame(): Promise<void> {
       dragging = false;
       world.control.wishX = 0;
       world.control.wishZ = 0;
+      if (hidden) play.sim?.pause();
+      else play.sim?.replace(serializeWorld(world));
       hud.setHidden(hidden);
       if (hidden) {
         if (build.active()) {
@@ -614,38 +636,64 @@ async function bootGame(): Promise<void> {
   hud.onChangeInto = (agentId, occasion) => {
     const agent = world.agents.find((item) => item.id === agentId);
     if (!agent) return;
-    changeInto(world, agent, occasion, "player");
+    if (!play.sim || play.sim.paused) changeInto(world, agent, occasion, "player");
+    else play.sim.dress(agent.id, occasion);
     hud.toast(`${agent.name.split(" ")[0]} changed`);
   };
   const query = new URLSearchParams(window.location.search);
   if (query.has("create") || query.has("look")) creator.enter();
 
   hud.onSave = () => {
-    localStorage.setItem(SAVE_KEY, serializeWorld(world));
-    hud.toast("Saved");
+    void writeSave(serializeWorld(world)).then(
+      () => hud.toast("Saved"),
+      (error: unknown) => hud.toast(error instanceof Error ? error.message : "Could not save"),
+    );
   };
   hud.onLoad = () => {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) {
-      hud.toast("No saved day yet");
-      return;
-    }
-    try {
-      world = deserializeWorld(raw);
-      syncCharacters(view, world);
-      build.reload();
-      paceMemory = world.clock.timeScale > 0 ? world.clock.timeScale : DEFAULT_TIMESCALE;
-      hud.toast("Loaded");
-    } catch (error) {
-      hud.toast(error instanceof Error ? error.message : "Could not read that save");
-    }
+    void readSave().then(
+      (raw) => {
+        if (!raw) {
+          hud.toast("No saved day yet");
+          return;
+        }
+        try {
+          world = deserializeWorld(raw);
+          syncCharacters(view, world);
+          build.reload();
+          paceMemory = world.clock.timeScale > 0 ? world.clock.timeScale : DEFAULT_TIMESCALE;
+          play.sim?.replace(serializeWorld(world));
+          hud.toast("Loaded");
+        } catch (error) {
+          hud.toast(error instanceof Error ? error.message : "Could not read that save");
+        }
+      },
+      (error: unknown) => hud.toast(error instanceof Error ? error.message : "Could not read that save"),
+    );
   };
 
   let frames = 0;
   let portraitStamp = -1000;
   let fpsStamp = performance.now();
   let last = performance.now();
+  let seenIds = "";
   window.__hearth = { fps: 0, ready: true, mode };
+
+  play.sim = startSimThread(serializeWorld(world), build.active() || mode === "create" || stagedPiece() !== null);
+  play.sim.onTick((tick) => {
+    const scale = world.clock.timeScale;
+    const stamp = play.sim?.paceStamp ?? 0;
+    applyTick(world, tick);
+    if (tick.paceStamp < stamp) world.clock.timeScale = scale;
+    const ids = world.agents.map((agent) => agent.id).join("\n");
+    if (ids !== seenIds) {
+      seenIds = ids;
+      syncCharacters(view, world);
+    }
+    for (const line of tick.notices) hud.toast(line);
+  });
+  play.sim.onResult((result) => {
+    if (!result.ok) hud.toast(result.reason);
+  });
 
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -656,14 +704,10 @@ async function bootGame(): Promise<void> {
       return;
     }
     const wish = wishFromCamera(view.camera.yaw, keys);
-    world.control.wishX = wish.x;
-    world.control.wishZ = wish.z;
+    play.sim?.input(wish.x, wish.z);
     holdStage(world);
-    simulate(world, dt);
     frameStage(view, world);
     holdStage(world);
-    // A walk that could not be finished says why (the last word wins if there are several).
-    for (const line of takeNotices(world)) hud.toast(line);
     updateView(view, world, dt);
     if (hoverAt && !build.active() && !dragging) hoveredId = aim(hoverAt.x, hoverAt.y);
     hoverAt = null;

@@ -13,9 +13,9 @@
   <img alt="Node 22.18 or newer" src="https://img.shields.io/badge/node-%E2%89%A522.18-1f6b45?logo=nodedotjs&logoColor=white">
 </p>
 
-Hearth is a life simulation that runs in the browser. Households share one neighborhood, Cinder Lane, and you walk from a kitchen to the street to a public green without a lot switch or a loading screen. Days drift because people get hungry, tired, or lonely and like or avoid each other; stories come from that state rather than from scripted scenes.
+Hearth is a life simulation you play in a native window. Households share one neighborhood, Cinder Lane, and you walk from a kitchen to the street to a public green without a lot switch or a loading screen. Days drift because people get hungry, tired, or lonely and like or avoid each other; stories come from that state rather than from scripted scenes.
 
-The simulation is TypeScript. The view is Three.js (WebGL2). People, buildings, furniture, yards, and the street are stylized Blender models exported to glTF. They are simple forms, not finished sculpts. Hearth is an early, actively developed prototype; see [docs/status.md](docs/status.md) for what has been verified and what is still open.
+The simulation is TypeScript, and it steps on a worker so the view can keep drawing. The view is Three.js (WebGL2) inside a Tauri window: WebView2 on Windows, WKWebView on macOS. People, buildings, furniture, yards, and the street are stylized Blender models exported to glTF. They are simple forms, not finished sculpts. Hearth is an early, actively developed prototype; see [docs/status.md](docs/status.md) for what has been verified and what is still open.
 
 ## Features
 
@@ -25,13 +25,13 @@ The simulation is TypeScript. The view is Three.js (WebGL2). People, buildings, 
 - **Person creator.** Shape a person's body and face, pick hair, outfits for each occasion, accessories, and makeup.
 - **Build mode.** Edit a house's floors, interior, exterior, roof, and furniture, with undo and redo.
 - **Relationships and money.** A city-wide relationship graph and a household economy of wages, rent, and spending.
-- **Saves.** Save and Load keep a versioned snapshot in the browser.
+- **Saves.** Save and Load write a versioned snapshot in the operating system's app data directory.
 - **Blender asset pipeline.** Meshes are built by scripts in `art/blender/` and exported as glTF.
-- **Desktop window.** A Tauri 2 shell for macOS and Windows. The game is still the Vite app. See [docs/desktop.md](docs/desktop.md).
+- **Native window.** Tauri 2 is the way to play. See [docs/desktop.md](docs/desktop.md).
 
 ## Quick start
 
-Requires [Node.js](https://nodejs.org/) 22.18 or newer.
+Requires [Node.js](https://nodejs.org/) 22.18 or newer and [Rust](https://rustup.rs/).
 
 ```bash
 git clone https://github.com/guille-sgarcia/hearth.git
@@ -41,9 +41,7 @@ npm test
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>.
-
-To open that same world in a native window (no browser chrome), install [Rust](https://rustup.rs/) and run `npm run dev:desktop`. macOS and Windows package commands are in [docs/desktop.md](docs/desktop.md).
+`npm run dev` and `npm run dev:desktop` open the same Hearth window. Package commands are in [docs/desktop.md](docs/desktop.md).
 
 | Input | Action |
 | --- | --- |
@@ -55,17 +53,17 @@ To open that same world in a native window (no browser chrome), install [Rust](h
 | 1, 2, 3 | Set the pace |
 | B | Toggle build mode |
 
-**Look** opens the panel that reshapes and dresses the person you control. <http://127.0.0.1:5173/studio.html> shows a row of people on a plain backdrop; add `?shot=face&who=0` for a close view.
+**Look** opens the panel that reshapes and dresses the person you control.
 
 ### Other commands
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev:desktop` | Open the Vite app in a native window |
-| `npm run build` | Type-check and build the production bundle into `dist/` |
+| `npm run dev` | Open the game in a native window |
+| `npm run dev:desktop` | The same window |
+| `npm run build` | Type-check the game and bundle the page the window hosts |
 | `npm run build:desktop:mac` | Unsigned macOS `.app` and `.dmg` (run on a Mac) |
 | `npm run build:desktop:win` | Unsigned Windows installer (run on Windows) |
-| `npm run preview` | Serve the production build locally |
 | `npm run test:economy` | Run the household economy tests |
 | `npm run test:building` | Run the building module tests |
 | `npm run assets` | Rebuild meshes with Blender (needs `blender` on your `PATH`) |
