@@ -1,6 +1,8 @@
-import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction, syncHands } from "./actions";
+import { advanceAway, inCameraRange } from "./away";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
+import { ageResidents, refreshDistrict } from "./life";
 import { syncPurse } from "./link";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
@@ -46,7 +48,9 @@ function substep(world: World, realSeconds: number): void {
   // Residents walk with the pace. The controlled person keeps a real-time step so steering stays usable.
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
+  const dayBefore = world.clock.day;
   advanceClock(world.clock, realSeconds);
+  if (world.clock.day > dayBefore) ageResidents(world, world.clock.day - dayBefore);
   restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player) {
@@ -65,8 +69,14 @@ function substep(world: World, realSeconds: number): void {
   }
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
+    const seen = inCameraRange(world, agent);
     maybeDecide(world, agent);
-    if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
+    const step = agent.role === "player" ? realSeconds : residentMotion;
+    // Off camera, the current action is one timed event. On camera, the same action continues.
+    if (seen) {
+      if (agent.action) progressAction(world, agent, step, simMinutes);
+    } else advanceAway(world, agent, step, simMinutes);
+    syncHands(agent);
     decayNeeds(agent, simMinutes);
   }
   syncPurse(world, simMinutes * 60);
@@ -74,18 +84,19 @@ function substep(world: World, realSeconds: number): void {
 }
 
 export function simulate(world: World, realSeconds: number): void {
-  if (realSeconds <= 0) return;
-  if (world.clock.timeScale <= 0) {
+  if (realSeconds > 0 && world.clock.timeScale <= 0) {
     world.clock.accumulator = 0;
     world.control.interact = false;
-    return;
+  } else if (realSeconds > 0) {
+    world.clock.accumulator += realSeconds;
+    let guard = 0;
+    const guardMax = Math.ceil(realSeconds / SUBSTEP) + 2;
+    while (world.clock.accumulator >= SUBSTEP - 1e-9 && guard < guardMax) {
+      substep(world, SUBSTEP);
+      world.clock.accumulator -= SUBSTEP;
+      guard += 1;
+    }
   }
-  world.clock.accumulator += realSeconds;
-  let guard = 0;
-  const guardMax = Math.ceil(realSeconds / SUBSTEP) + 2;
-  while (world.clock.accumulator >= SUBSTEP - 1e-9 && guard < guardMax) {
-    substep(world, SUBSTEP);
-    world.clock.accumulator -= SUBSTEP;
-    guard += 1;
-  }
+  // A held clock still rewrites who is open. A zero-length frame must not skip that.
+  refreshDistrict(world);
 }

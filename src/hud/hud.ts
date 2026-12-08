@@ -1,5 +1,7 @@
 import type { Agent, Appearance, World } from "../sim/types";
+import { weekdayName } from "../sim/calendar";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
+import { weatherAt } from "../sim/weather";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
 import { moodLabel, motiveLevels, type MotiveId } from "../sim/needs";
@@ -82,6 +84,7 @@ export function createHud(): Hud {
         <div class="clock">
           <div class="time"></div>
           <div class="phase"></div>
+          <div class="drift"></div>
         </div>
       </section>
       <aside class="side" aria-label="Bonds">
@@ -250,7 +253,10 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   moodWord.style.color = moodTone(mood);
   time.textContent = formatClock(world.clock.minute);
   const place = chunkContaining(player.x, player.z)?.name ?? "Cinder Lane";
-  phase.textContent = `${phaseLabel(phaseOf(world.clock.minute))} · Day ${world.clock.day} · ${place}`;
+  const sky = weatherAt(world.seed, world.clock.day, world.clock.minute);
+  phase.textContent = `${weekdayName(world.clock.day)} · ${phaseLabel(phaseOf(world.clock.minute))} · ${sky.label} · Day ${world.clock.day} · ${place}`;
+  const drift = root.querySelector(".drift") as HTMLElement | null;
+  if (drift) drift.textContent = world.district?.line ?? "";
 
   const purse = householdMarks(world, player.id);
   const funds = root.querySelector(".funds") as HTMLElement;

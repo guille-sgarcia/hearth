@@ -116,6 +116,13 @@ export type Agent = {
    * src/sim/look/apply.ts (setLook, setWearing).
    */
   appearance: Appearance;
+  /** Years of age. A save from before aging leaves this out; the known ages fill it. */
+  ageYears?: number;
+  /**
+   * What the hands are holding while a use is underway. Cleared when that use
+   * ends, not when the camera arrives.
+   */
+  hands?: { objectId: string; clip: ClipId };
 };
 
 /** An agent as stored in a save: the derived appearance is left out. */
@@ -172,6 +179,17 @@ export type Control = {
   interact: boolean;
 };
 
+/** Who lives on the lane, what is open, and what has been built. */
+export type District = {
+  line: string;
+  drift: string[];
+  residents: number;
+  built: number;
+  stages: string;
+  /** residents|built|stages. Empty until the first portrait, so a load is not a move-in. */
+  stamp: string;
+};
+
 export type World = {
   schemaVersion: typeof SCHEMA_VERSION;
   seed: number;
@@ -192,6 +210,13 @@ export type World = {
   /** Building session on this street. Empty until the player calls a tool. */
   building: HouseholdModel;
   buildRevision: number;
+  /** Census of the lane. Recomputed as the clock, the household, and the build change. */
+  district: District;
+  /**
+   * Camera on the ground plane. Absent in tests and in saves: everyone is then
+   * simulated in full. The view sets it each frame. It is not stored.
+   */
+  watch?: { x: number; z: number };
 };
 
 export type SaveEnvelope = {

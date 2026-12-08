@@ -1,4 +1,5 @@
 import { normalizeAppearance } from "./appearance";
+import { knownAge, refreshDistrict } from "./life";
 import { startingMotives } from "./needs";
 import { attachModules, ensureBondPeople } from "./link";
 import { setLook } from "./look/apply";
@@ -7,7 +8,7 @@ import { lookFromV1 } from "./look/migrate";
 import { streamFrom } from "./look/rand";
 import { validateLook, validateWearing } from "./look/validate";
 import { OCCASIONS, type Occasion } from "./look/types";
-import { SCHEMA_VERSION, type Agent, type SaveEnvelope, type SavedAgent, type SimObject, type World } from "./types";
+import { SCHEMA_VERSION, type Agent, type ClipId, type District, type SaveEnvelope, type SavedAgent, type SimObject, type World } from "./types";
 import { templateObjects } from "./world";
 
 function strip(world: World): SaveEnvelope["world"] {
@@ -40,6 +41,18 @@ function strip(world: World): SaveEnvelope["world"] {
     bondCity: structuredClone(world.bondCity),
     building: structuredClone(world.building),
     buildRevision: world.buildRevision,
+    district: districtOf(world.district),
+  };
+}
+
+function districtOf(district: District): District {
+  return {
+    line: district?.line ?? "",
+    drift: Array.isArray(district?.drift) ? [...district.drift] : [],
+    residents: district?.residents ?? 0,
+    built: district?.built ?? 0,
+    stages: district?.stages ?? "",
+    stamp: district?.stamp ?? "",
   };
 }
 
@@ -118,6 +131,11 @@ export function deserializeWorld(raw: string): World {
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
     if (agent.lastWorn === undefined) delete agent.lastWorn;
     if (typeof agent.dressLock !== "number" || !Number.isFinite(agent.dressLock)) delete agent.dressLock;
+    if (typeof agent.ageYears !== "number" || !Number.isFinite(agent.ageYears)) agent.ageYears = knownAge(agent.id);
+    else agent.ageYears = Math.max(0, Math.min(120, agent.ageYears));
+    const hands = agent.hands as { objectId?: unknown; clip?: unknown } | undefined;
+    if (!hands || typeof hands.objectId !== "string" || typeof hands.clip !== "string") delete agent.hands;
+    else agent.hands = { objectId: hands.objectId, clip: hands.clip as ClipId };
     setLook(agent, look, CATALOGUE);
   }
   world.objects = refreshFurniture(world.objects as SimObject[]) as typeof world.objects;
@@ -128,8 +146,11 @@ export function deserializeWorld(raw: string): World {
     economyRemainder: world.economyRemainder ?? 0,
     buildRevision: world.buildRevision ?? 0,
   } as unknown as World;
+  delete loaded.watch;
+  if (!loaded.district) loaded.district = { line: "", drift: [], residents: 0, built: 0, stages: "", stamp: "" };
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  refreshDistrict(loaded);
   return loaded;
 }
 

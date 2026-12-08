@@ -1,3 +1,4 @@
+import { refreshDistrict } from "./life";
 import { attachModules } from "./link";
 import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
@@ -99,6 +100,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 72, energy: 78, social: 64, purpose: 70 },
         traits: { sociability: 0.55, diligence: 0.62, nightOwl: false },
         money: 24,
+        ageYears: 29,
         ...dressed(seed, "mira", makeAppearance({
           frame: "feminine", height: 0.48, weight: 0.42, muscle: 0.35, chest: 0.55, waist: 0.42, hips: 0.6,
           skin: "#e2ab85", eye: "#5d7a3c", hair: "long", hairColor: "#b5522a",
@@ -116,6 +118,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 38, energy: 74, social: 58, purpose: 66 },
         traits: { sociability: 0.86, diligence: 0.34, nightOwl: false },
         money: 18,
+        ageYears: 31,
         ...dressed(seed, "jonah", makeAppearance({
           frame: "masculine", height: 0.72, weight: 0.36, muscle: 0.7, shoulders: 0.68, chest: 0.6, waist: 0.42, hips: 0.4,
           skin: "#efc4a4", eye: "#4f7fae", hair: "sidepart", hairColor: "#d9a860",
@@ -132,6 +135,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
         traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
         money: 42,
+        ageYears: 44,
         ...dressed(seed, "adele", makeAppearance({
           frame: "feminine", height: 0.3, weight: 0.3, muscle: 0.45, shoulders: 0.4, chest: 0.4, waist: 0.4, hips: 0.45,
           skin: "#94603c", eye: "#4a2c17", hair: "bob", hairColor: "#17120f",
@@ -149,6 +153,7 @@ export function createWorld(seed = 1): World {
         needs: { hunger: 64, energy: 68, social: 36, purpose: 60 },
         traits: { sociability: 0.58, diligence: 0.48, nightOwl: true },
         money: 15,
+        ageYears: 27,
         ...dressed(seed, "ren", makeAppearance({
           frame: "masculine", height: 0.5, weight: 0.5, muscle: 0.4, shoulders: 0.5, chest: 0.45, waist: 0.52, hips: 0.5,
           skin: "#e8c4a4", eye: "#3f7f6a", hair: "crop", hairColor: "#3a2619",
@@ -174,10 +179,12 @@ export function createWorld(seed = 1): World {
     bondCity: null!,
     building: null!,
     buildRevision: 0,
+    district: { line: "", drift: [], residents: 0, built: 0, stages: "", stamp: "" },
   };
   for (const agent of world.agents) agent.motives = startingMotives(agent);
   applyStream(world);
   attachModules(world);
+  refreshDistrict(world);
   const jonah = world.agents.find((agent) => agent.id === "jonah")!;
   const adele = world.agents.find((agent) => agent.id === "adele")!;
   const ren = world.agents.find((agent) => agent.id === "ren")!;

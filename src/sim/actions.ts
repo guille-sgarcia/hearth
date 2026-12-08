@@ -15,7 +15,19 @@ import { accrueShift, beginShift } from "./shift";
 import { changeInto, redress } from "./dress";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
-const WALK_SPEED = 1.65;
+export const WALK_SPEED = 1.65;
+
+const HELD_CLIPS = new Set<string>(["read", "snack", "call", "cook", "dish", "eat"]);
+
+/** Keep or clear what the hands hold, from the action underway. A camera change does not call this. */
+export function syncHands(agent: Agent): void {
+  const action = agent.action;
+  if (action?.type === "use" && action.clip && HELD_CLIPS.has(action.clip) && (action.stage ?? "hold") !== "exit") {
+    agent.hands = { objectId: action.objectId, clip: action.clip };
+    return;
+  }
+  delete agent.hands;
+}
 
 function remember(world: World, agent: Agent, text: string): void {
   agent.memory.push({ minute: world.clock.minute, day: world.clock.day, text });
@@ -38,6 +50,7 @@ export function cancelAction(world: World, agent: Agent): void {
   if (calling) endAnswers(world, calling);
   if (was?.type === "use" && was.verb === "sleep") changeInto(world, agent, "everyday", "wake");
   else if (was?.type === "shift") redress(world, agent);
+  syncHands(agent);
 }
 
 /**
