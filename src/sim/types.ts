@@ -12,6 +12,13 @@ export type NeedId = "hunger" | "energy" | "social" | "purpose";
 /** Hunger, energy, fun, and hygiene. The player starts here. */
 export type NeedSet = "simple" | "wellbeing";
 
+/** One practiced part of a skill. The tick rises with use and fades when that part is unused. */
+export type Skill = {
+  id: "reading";
+  part: "page";
+  tick: number;
+};
+
 /** How far ahead a goal looks. A life goal is not reset by the clock. */
 export type GoalHorizon = "now" | "today" | "week" | "month" | "year" | "life";
 
@@ -172,6 +179,11 @@ export type Agent = {
   /** Absolute sim-minute until which context will not redress (a player's choice). Saved. */
   dressLock?: number;
   /**
+   * Skills practiced at a training place. Omitted until the first tick.
+   * Simple money does not buy these.
+   */
+  skills?: Skill[];
+  /**
    * Derived: wornLook(look, wearing). Not saved. Holds a full RenderLook object; written only by
    * src/sim/look/apply.ts (setLook, setWearing).
    */
@@ -252,6 +264,11 @@ export type World = {
   /** Building session on this street. Empty until the player calls a tool. */
   building: HouseholdModel;
   buildRevision: number;
+  /**
+   * Unpaid seconds at the Ellison stall, toward the next hour.
+   * The stall pays the household purse (simple money). Older saves omit this.
+   */
+  shopBank?: number;
 };
 
 export type SaveEnvelope = {
