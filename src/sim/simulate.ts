@@ -1,11 +1,11 @@
 import { applyGroupShift, finishSocial, progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
-import { advanceAway, inCameraRange } from "./away";
+import { advanceAway, catchUpDay, inCameraRange } from "./away";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
 import { runningActivities } from "./channels";
+import { chooseIntent, noteDawn } from "./decisions";
 import { markSpeaking, tickConversations } from "./social/model";
-import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
 import { operateShop } from "./lane-shop";
@@ -50,6 +50,7 @@ function maybeDecide(world: World, agent: Agent): void {
     return;
   }
   beginIntent(world, agent, intent);
+  noteDawn(world, agent, intent);
   if (stroll && agent.action === stroll) agent.thinkAt = nowMinutes(world) + 3;
   if (agent.action?.type === "go" && agent.action.next.type === "idle") {
     agent.thinkAt = nowMinutes(world) + 3;
@@ -102,7 +103,10 @@ function substep(world: World, realSeconds: number): void {
     // Off camera, the current action is one timed event. On camera, the same action continues.
     if (seen) {
       if (agent.action) progressAction(world, agent, step, simMinutes);
-    } else advanceAway(world, agent, step, simMinutes);
+    } else {
+      catchUpDay(world, agent);
+      advanceAway(world, agent, step, simMinutes);
+    }
     syncHands(agent);
     decayNeeds(agent, simMinutes);
     fadeMemories(agent, simMinutes);
