@@ -148,6 +148,10 @@ export type Agent = {
   needSet?: NeedSet;
   traits: Traits;
   money: number;
+  /** Years of age. The clock adds to this at `ageYearsPerDay`. */
+  ageYears: number;
+  /** Child, adult, or elder. Rewritten from `ageYears` whenever age moves. */
+  lifeStage: LifeStage;
   /** Ground is 0. A stair the player climbs sets the next story. */
   story?: number;
   action: Action | null;
@@ -219,6 +223,26 @@ export type Household = {
   memberIds: string[];
 };
 
+/** Age band. It follows years of age: under 18, from 18 until 65, and 65 on. */
+export type LifeStage = "child" | "adult" | "elder";
+
+/**
+ * How full the block feels. Bustle walks toward the life on the street.
+ * It is not rewritten the moment a door opens, and it never moves a person.
+ */
+export type NeighborhoodRecord = {
+  /** 0 is a still block, 1 is a full one. */
+  bustle: number;
+  /** Who lives here and which shops are open, as a pull bustle is walking toward. */
+  pull: number;
+  /** People counted as living on the block, in a stable order. */
+  residentIds: string[];
+  /** Shops open on the last reading. */
+  openShopIds: string[];
+  /** Newest last. A line when the block grows busier or quieter, or someone moves. */
+  drift: string[];
+};
+
 export type Clock = {
   day: number;
   minute: number;
@@ -237,6 +261,14 @@ export type World = {
   seed: number;
   rng: number;
   clock: Clock;
+  /**
+   * Years of age gained across one sim day.
+   * The play pace still speeds the clock. This is how fast a year passes on that clock.
+   * 0 keeps everyone's age while the day keeps moving.
+   */
+  ageYearsPerDay: number;
+  /** Who lives on the block, which shops are open, and whether that has made it busier or quieter. */
+  neighborhood: NeighborhoodRecord;
   agents: Agent[];
   objects: SimObject[];
   relationships: Relationship[];

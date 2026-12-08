@@ -1,3 +1,5 @@
+import { cleanAgentLife, cleanAgeSpeed } from "./aging";
+import { cleanNeighborhood } from "./block";
 import { normalizeAppearance } from "./appearance";
 import { seedGoals } from "./goals";
 import { clampSlant, clampWeight } from "./memory";
@@ -30,6 +32,14 @@ function strip(world: World): SaveEnvelope["world"] {
     seed: world.seed,
     rng: world.rng,
     clock: { ...world.clock },
+    ageYearsPerDay: world.ageYearsPerDay,
+    neighborhood: {
+      bustle: world.neighborhood.bustle,
+      pull: world.neighborhood.pull,
+      residentIds: [...world.neighborhood.residentIds],
+      openShopIds: [...world.neighborhood.openShopIds],
+      drift: [...world.neighborhood.drift],
+    },
     agents: world.agents.map((agent): SavedAgent => {
       // The appearance is derived from look + wearing and is never saved.
       const { appearance: _derived, ...rest } = agent;
@@ -142,6 +152,7 @@ export function deserializeWorld(raw: string): World {
     if (agent.lastWorn === undefined) delete agent.lastWorn;
     if (typeof agent.dressLock !== "number" || !Number.isFinite(agent.dressLock)) delete agent.dressLock;
     setLook(agent, look, CATALOGUE);
+    cleanAgentLife(agent);
   }
   world.objects = refreshFurniture(world.objects as SimObject[]) as typeof world.objects;
   const loaded = {
@@ -153,6 +164,8 @@ export function deserializeWorld(raw: string): World {
   } as unknown as World;
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  loaded.ageYearsPerDay = cleanAgeSpeed(world.ageYearsPerDay);
+  loaded.neighborhood = cleanNeighborhood(loaded, world.neighborhood);
   return loaded;
 }
 

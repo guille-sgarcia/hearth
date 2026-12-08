@@ -1,4 +1,6 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { agePeople } from "./aging";
+import { driftNeighborhood } from "./block";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
@@ -49,6 +51,8 @@ function substep(world: World, realSeconds: number): void {
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
   advanceClock(world.clock, realSeconds);
+  agePeople(world, simMinutes);
+  driftNeighborhood(world, simMinutes);
   maintainGoals(world);
   restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
