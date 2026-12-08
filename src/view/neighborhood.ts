@@ -13,10 +13,11 @@ import { settlePieceBase } from "../building/settle.ts";
 import { syncHouseholdView } from "../building/view.ts";
 import { mountAshUpper } from "./ash-upper.ts";
 import { terrainHeight } from "../building/occupy.ts";
-import { finishedFloorY, groundWallTop } from "../building/stories.ts";
+import { storySurfaceY } from "../building/stories.ts";
+import { dutyFaces } from "../sim/duties";
 import type { World } from "../sim/types";
 import { ASH_BENCH_SHRUB_SHIFT, ASH_FLOWER_BEDS, ASH_FRONT_HEDGES, BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
-import { insideWorkplace, WORK_SITES } from "../sim/workplaces";
+import { insideWorkplace, WORK_SITES, workBlocks } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
 import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, holdPhoneToEar, surfaceY, unbindCharacter, updateCharacter, type Rig } from "./character";
@@ -765,6 +766,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const city = await loadModel("/models/cinder-lane.glb");
   mountHouseNumbers(city);
   scene.add(city);
+  dressPlainWorkplaces(scene);
+  dressDutyFaces(scene, world);
   seatFrontSteps(city);
   await placeComputer(city);
   await placeAshPatio(city);
@@ -1346,6 +1349,112 @@ function placeLoftDen(scene: THREE.Scene, kit: BuildingAssets | null, useMeshes:
   }
   scene.add(den);
   indexUseMeshes(den, useMeshes);
+}
+
+const PLAIN_SHELL: Record<string, { wall: string; roof: string; floor: string }> = {
+  clinic: { wall: "#f4f1ea", roof: "#5e8a84", floor: "#d9cbb8" },
+  "reading-room": { wall: "#efe4cf", roof: "#3e4c66", floor: "#c4a574" },
+};
+
+function signBoard(name: string, stripe: string): THREE.Mesh {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#f7f3ec";
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = stripe;
+    ctx.fillRect(0, 54, 256, 10);
+    ctx.fillStyle = "#2a211c";
+    ctx.font = "600 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(name, 128, 28);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 0.38, 0.06),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 }),
+  );
+}
+
+/** Rooms that are not in the baked lane yet: a floor, a shell, a counter, and a sign. */
+function dressPlainWorkplaces(scene: THREE.Scene): void {
+  const group = new THREE.Group();
+  group.name = "plain-work";
+  const ground = new THREE.Mesh(
+    new THREE.BoxGeometry(26, 0.05, 12),
+    new THREE.MeshStandardMaterial({ color: "#c8bfb2", roughness: 0.96 }),
+  );
+  ground.position.set(125, -0.02, 4.2);
+  ground.receiveShadow = true;
+  group.add(ground);
+  for (const site of WORK_SITES) {
+    if (!site.plain) continue;
+    const tone = PLAIN_SHELL[site.id] ?? { wall: "#f4f1ea", roof: "#5e8a84", floor: "#d9cbb8" };
+    const wallMat = new THREE.MeshStandardMaterial({ color: tone.wall, roughness: 0.9 });
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(site.maxX - site.minX - 0.28, 0.06, site.maxZ - site.minZ - 0.28),
+      new THREE.MeshStandardMaterial({ color: tone.floor, roughness: 0.86 }),
+    );
+    floor.position.set((site.minX + site.maxX) / 2, 0.03, (site.minZ + site.maxZ) / 2);
+    floor.receiveShadow = true;
+    group.add(floor);
+    for (const block of workBlocks(site)) {
+      if (Math.min(block.sx, block.sz) > 0.3) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(block.sx, 2.7, block.sz), wallMat);
+      mesh.position.set(block.x, 1.35, block.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(site.maxX - site.minX + 0.35, 0.12, site.maxZ - site.minZ + 0.35),
+      new THREE.MeshStandardMaterial({ color: tone.roof, roughness: 0.78 }),
+    );
+    roof.position.set((site.minX + site.maxX) / 2, 2.72, (site.minZ + site.maxZ) / 2);
+    roof.castShadow = true;
+    group.add(roof);
+    const sign = signBoard(site.name, tone.roof);
+    sign.position.set(site.doorX, 2.32, site.minZ - 0.1);
+    group.add(sign);
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.76, 0.6),
+      new THREE.MeshStandardMaterial({ color: "#8a5a3a", roughness: 0.7 }),
+    );
+    counter.position.set(site.focusX, 0.38, site.focusZ);
+    counter.castShadow = true;
+    group.add(counter);
+  }
+  scene.add(group);
+}
+
+/** A coworker or customer standing inside each workplace. Not a steered character. */
+function dressDutyFaces(scene: THREE.Scene, world: World): void {
+  const group = new THREE.Group();
+  group.name = "duty-faces";
+  const skin = new THREE.MeshStandardMaterial({ color: "#e2ab85", roughness: 0.62 });
+  const cloth = new THREE.MeshStandardMaterial({ color: "#2f5c49", roughness: 0.75 });
+  const legsMat = new THREE.MeshStandardMaterial({ color: "#3d342c", roughness: 0.8 });
+  for (const { face } of dutyFaces(world)) {
+    const person = new THREE.Group();
+    person.name = `duty-${face.name}`;
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.42, 8), legsMat);
+    legs.position.y = 0.21;
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.72, 10), cloth);
+    torso.position.y = 0.74;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
+    head.position.y = 1.24;
+    for (const part of [legs, torso, head]) {
+      part.castShadow = true;
+      person.add(part);
+    }
+    person.position.set(face.x, 0, face.z);
+    group.add(person);
+  }
+  scene.add(group);
 }
 
 /** Two wall sconces flanking each front door. Local +Z of the mesh points away from the wall. */
@@ -2312,6 +2421,12 @@ export function updateView(view: View, world: World, dt: number): void {
       sz += (wall.a.z + wall.b.z) / 2;
       count += 1;
     }
+    for (const floor of world.building.floors ?? []) {
+      if ((floor.story ?? 0) !== view.editStory) continue;
+      sx += (floor.a.x + floor.b.x) / 2;
+      sz += (floor.a.z + floor.b.z) / 2;
+      count += 1;
+    }
     const anchor = world.building.cityAnchor;
     const lx = count > 0 ? sx / count : 0;
     const lz = count > 0 ? sz / count : 0;
@@ -2644,14 +2759,18 @@ export function updateView(view: View, world: World, dt: number): void {
       view.orbit.copy(life);
     } else if (!view.editing) focus = view.orbit;
     else focus = life;
-    if (!view.lookAt && view.editing && world.building.walls.length > 0) {
+    if (!view.lookAt && view.editing && (world.building.walls.length > 0 || (world.building.floors?.length ?? 0) > 0)) {
       let sx = 0;
       let sz = 0;
       for (const wall of world.building.walls) {
         sx += wall.a.x + wall.b.x;
         sz += wall.a.z + wall.b.z;
       }
-      const count = world.building.walls.length * 2 || 1;
+      for (const floor of world.building.floors ?? []) {
+        sx += floor.a.x + floor.b.x;
+        sz += floor.a.z + floor.b.z;
+      }
+      const count = world.building.walls.length * 2 + (world.building.floors?.length ?? 0) * 2 || 1;
       const anchor = world.building.cityAnchor;
       const yaw = anchor.yaw;
       const lx = sx / count;
@@ -2659,7 +2778,7 @@ export function updateView(view: View, world: World, dt: number): void {
       focus = new THREE.Vector3(
         anchor.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
         // On an upper story the camera looks at that floor, not at the slab under it from below.
-        (world.building.foundation?.height ?? 0) + (view.editStory > 0 ? finishedFloorY(view.editStory, groundWallTop(world.building)) : 0) + 1.2,
+        (world.building.foundation?.height ?? 0) + (view.editStory > 0 ? storySurfaceY(world.building, view.editStory) : 0) + 1.2,
         anchor.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
       );
     }

@@ -1,6 +1,7 @@
 import { alreadyListed, stairWay } from "../sim/actions";
+import { activitiesOf, readChannels } from "../sim/channels";
 import { offersFor, reservedBy, spotMates, usedBy } from "../sim/object-actions";
-import type { Agent, World } from "../sim/types";
+import type { Action, Agent, World } from "../sim/types";
 
 /** The id a stair's card goes by, as the picker gives it. */
 const STAIR_PREFIX = "stair:";
@@ -214,28 +215,24 @@ export function createActionMenu(handlers: {
       queue.hidden = true;
       return;
     }
-    const active = activeLabel(player);
     const name = (id: string | null) => (id ? world.objects.find((item) => item.id === id)?.label ?? "" : "");
-    const talk = player.action?.type === "talk" ? player.action : null;
-    const partner = talk ? world.agents.find((agent) => agent.id === talk.partnerId) : undefined;
-    const current = active
-      ? { label: active, place: name(activeObject(player)), stage: activeStage(player) }
-      : partner
-        ? { label: "Chat", place: partner.name.split(" ")[0], stage: "talk" as const }
-        : null;
+    const body = readChannels(player);
+    const currents = [body.posture, body.hands, body.attention]
+      .map((action) => (action ? describeRunning(world, player, action, name) : null))
+      .filter((item): item is { label: string; place: string; stage: string } => item !== null);
     const pending = (player.queue ?? []).map((item) => ({ label: item.label, place: name(item.objectId) }));
-    if (!current && pending.length === 0) {
+    if (currents.length === 0 && pending.length === 0) {
       queue.hidden = true;
       queueKey = "";
       queue.replaceChildren();
       return;
     }
     queue.hidden = false;
-    const key = `${current ? `${current.label}@${current.place}:${current.stage}` : ""}|${pending.map((item) => `${item.label}@${item.place}`).join("|")}`;
+    const key = `${currents.map((item) => `${item.label}@${item.place}:${item.stage}`).join("+")}|${pending.map((item) => `${item.label}@${item.place}`).join("|")}`;
     if (key === queueKey) return;
     queueKey = key;
     queue.replaceChildren();
-    if (current) {
+    for (const current of currents) {
       const button = pill(current.label, current.place);
       button.dataset.stop = "";
       // Getting up already: the pill stays until they are on their feet, but there is no Stop.
@@ -323,38 +320,37 @@ function wrap(menu: HTMLElement, queue: HTMLElement): HTMLElement {
 
 /** What the person is doing to the one who asks: using it, or on their way to it (or its spot). */
 function holderVerb(holder: Agent, ids: readonly string[]): string {
-  const action = holder.action;
-  if (action?.type === "use" && ids.includes(action.objectId)) return "is using it";
-  if (action?.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return "is on the way to it";
+  for (const action of activitiesOf(holder)) {
+    if (action.type === "use" && ids.includes(action.objectId)) return "is using it";
+    if (action.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return "is on the way to it";
+  }
   if (holder.queue?.some((item) => ids.includes(item.objectId))) return "is about to use it";
   return "is using it";
 }
 
-function activeObject(agent: Agent): string | null {
-  const action = agent.action;
-  if (action?.type === "use") return action.objectId;
-  if (action?.type === "go" && action.next.type === "use") return action.next.objectId;
-  return null;
-}
-
-function activeStage(agent: Agent): "walk" | "enter" | "hold" | "exit" | null {
-  const action = agent.action;
-  if (action?.type === "go") return "walk";
-  if (action?.type === "use") return action.stage ?? "hold";
-  return null;
-}
-
-function activeLabel(agent: Agent): string | null {
-  const action = agent.action;
-  if (!action) return null;
+function describeRunning(
+  world: World,
+  agent: Agent,
+  action: Action,
+  name: (id: string | null) => string,
+): { label: string; place: string; stage: string } | null {
+  if (action.type === "talk") {
+    const partner = world.agents.find((item) => item.id === action.partnerId);
+    return { label: "Chat", place: partner?.name.split(" ")[0] ?? "", stage: "talk" };
+  }
   if (action.type === "go" && action.next.type === "idle") {
     const last = action.waypoints[action.waypoints.length - 1];
     const story = agent.story ?? 0;
-    if (last?.story !== undefined && last.story !== story) return last.story > story ? "Go upstairs" : "Go downstairs";
-    return action.next.label ?? null;
+    if (last?.story !== undefined && last.story !== story) {
+      return { label: last.story > story ? "Go upstairs" : "Go downstairs", place: "", stage: "walk" };
+    }
+    if (action.next.label) return { label: action.next.label, place: "", stage: "walk" };
+    return null;
   }
-  if (action.type === "use") return action.label ?? fallback(action.verb, action.clip);
-  if (action.type === "go" && action.next.type === "use") return action.next.label ?? fallback(action.next.verb, action.next.clip);
+  if (action.type === "go" && action.next.type === "use") {
+    return { label: action.next.label ?? fallback(action.next.verb, action.next.clip), place: name(action.next.objectId), stage: "walk" };
+  }
+  if (action.type === "use") return { label: action.label ?? fallback(action.verb, action.clip), place: name(action.objectId), stage: action.stage ?? "hold" };
   return null;
 }
 

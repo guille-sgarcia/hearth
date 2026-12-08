@@ -3,16 +3,20 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Hearth. The playable app is the Cinder Lane neighborhood.",
+  "description": "Hearth. The playable app is the native window.",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "tauri dev",
+    "dev:desktop": "tauri dev",
+    "dev:renderer": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:desktop": "tauri build --no-sign",
+    "build:desktop:mac": "tauri build --bundles app,dmg --no-sign",
+    "build:desktop:win": "tauri build --bundles nsis --no-sign",
     "test": "vitest run",
     "assets": "blender --background --python art/blender/build_assets.py",
-    "preview": "vite preview --host 127.0.0.1",
     "test:economy": "node --experimental-strip-types --test test/economy/week.test.ts test/economy/city.test.ts test/economy/life.test.ts test/economy/ladder.test.ts test/economy/stall.test.ts test/economy/trades.test.ts",
     "test:building": "node --experimental-strip-types --test test/building/rooms.test.ts test/building/validate.test.ts test/building/interact.test.ts test/building/walk.test.ts test/building/edit.test.ts test/building/assets.test.ts test/building/view.test.ts",
     "preview:building": "esbuild src/building/preview.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=preview/building/app.js",
@@ -24,6 +28,7 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^22.20.5",
     "@types/three": "^0.170.0",
     "esbuild": "^0.25.0",

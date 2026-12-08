@@ -1,9 +1,17 @@
 import { progressAction, beginIntent, startPlayerUse } from "./actions";
+import { advanceDuties, rollDuties } from "./duties";
+import { agePeople } from "./aging";
+import { driftNeighborhood } from "./block";
+import { runningActivities } from "./channels";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
+import { maintainGoals } from "./goals";
+import { operateShop } from "./lane-shop";
 import { syncPurse } from "./link";
+import { fadeMemories } from "./memory";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
+import { practiceSkill } from "./study";
 import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock } from "./time";
 import type { Agent, World } from "./types";
 import { servingsHeld } from "./object-actions";
@@ -14,8 +22,10 @@ function nowMinutes(world: World): number {
 
 function maybeDecide(world: World, agent: Agent): void {
   if (agent.role !== "resident") return;
-  const wandering = agent.action?.type === "go" && agent.action.next.type === "idle";
-  const idle = !agent.action || (wandering && nowMinutes(world) >= agent.thinkAt);
+  const running = runningActivities(agent);
+  const wandering = running.length === 1 && running[0].type === "go" && running[0].next.type === "idle";
+  // Walking and talking, or sitting and eating, is not a free moment to pick something else.
+  const idle = running.length === 0 || (wandering && nowMinutes(world) >= agent.thinkAt);
   if (!idle) return;
   beginIntent(world, agent, chooseIntent(world, agent));
   if (agent.action?.type === "go" && agent.action.next.type === "idle") {
@@ -46,7 +56,12 @@ function substep(world: World, realSeconds: number): void {
   // Residents walk with the pace. The controlled person keeps a real-time step.
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
+  const day = world.clock.day;
   advanceClock(world.clock, realSeconds);
+  if (world.clock.day !== day) rollDuties(world);
+  agePeople(world, simMinutes);
+  driftNeighborhood(world, simMinutes);
+  maintainGoals(world);
   restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player && world.control.interact) {
@@ -58,8 +73,12 @@ function substep(world: World, realSeconds: number): void {
     maybeDecide(world, agent);
     if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
     decayNeeds(agent, simMinutes);
+    fadeMemories(agent, simMinutes);
   }
+  operateShop(world, simMinutes);
+  practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);
+  advanceDuties(world, simMinutes);
   applyStream(world);
 }
 

@@ -1,25 +1,157 @@
-import { applyStairStep, walkField } from "../building/occupy.ts";
+import { applyStairStep, walkField, type StairPortal } from "../building/occupy.ts";
 import { blockedByBody, bodiesOverlap, bodyClearance, touchingBody } from "./bodies";
 import { publishHousehold } from "./build-life";
 import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
-import { BOUNDS, insideClosedHouse } from "./layout";
-import { applyUseNeeds } from "./needs";
-import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, claimWatchSeat, clipFor, fixtureOf, offersFor, reservedBy, spotMates, toQueued, usedBy, type ObjectOffer } from "./object-actions";
+import { creditGoal } from "./goals";
+import { BOUNDS, chunkContaining, insideClosedHouse } from "./layout";
+import { recordMemory } from "./memory";
+import { applyUseNeeds, useGain } from "./needs";
+import { ENTER_SECONDS, EXIT_SECONDS, TABLE_SEAT_REACH, applyOffer, approachOf, claimWatchSeat, clipFor, fixtureOf, offersFor, reservedBy, seatBeside, spotMates, toQueued, usedBy, type ObjectOffer } from "./object-actions";
+import {
+  activitiesOf,
+  blocksOf,
+  channelOf,
+  clearChannels,
+  ensureChannels,
+  holdsObject,
+  isBlocked,
+  liveTalk,
+  mirror,
+  place,
+  resumePaused,
+  runningActivities,
+} from "./channels";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
-import type { Agent, Followup, SimObject, World } from "./types";
+import type { Action, Agent, Followup, SimObject, World } from "./types";
 import { isBusy, shiftAffinity, willAcceptTalk } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
+import { applyDuty, markAttendance, type Attendance, type DutyOrder } from "./duties";
 import { accrueShift, beginShift } from "./shift";
 import { changeInto, redress } from "./dress";
+import { LANE_SHOP_ID } from "./lane-shop";
+import { TRAINING_ROOM } from "./study";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
 const WALK_SPEED = 1.65;
 
-function remember(world: World, agent: Agent, text: string): void {
-  agent.memory.push({ minute: world.clock.minute, day: world.clock.day, text });
-  if (agent.memory.length > 10) agent.memory.shift();
+/** A posture use this far from its piece has been left behind, and does not resume. */
+const RESUME_REACH = 1.6;
+
+function sleeping(action: Action | null): boolean {
+  return action?.type === "use" && action.verb === "sleep";
+}
+
+/** Let go of a finished use's piece, and of a seat it borrowed, when no channel still needs them. */
+function releaseUse(world: World, agent: Agent, action: Extract<Action, { type: "use" }>): void {
+  const releaseId = (id: string) => {
+    if (holdsObject(agent, id)) return;
+    const piece = world.objects.find((item) => item.id === id);
+    if (piece?.occupantId === agent.id) piece.occupantId = null;
+  };
+  releaseId(action.objectId);
+  const object = world.objects.find((item) => item.id === action.objectId);
+  if (!object) return;
+  for (const mate of spotMates(world, object)) releaseId(mate.id);
+  const fixture = fixtureOf(object);
+  if (fixture !== "table" && fixture !== "television") return;
+  const seat = seatBeside(world, object, agent.id, fixture === "table" ? TABLE_SEAT_REACH : undefined);
+  if (seat) releaseId(seat.id);
+}
+
+/**
+ * `finished` has ended. `next`, when there is one, takes its channel (and any channel it blocks).
+ * A paused activity comes back when its channel is free. Sleep sends a paused sit back to its seat.
+ */
+function commit(world: World, agent: Agent, finished: Action | null, next: Action | null): void {
+  const channels = ensureChannels(agent);
+  if (finished) {
+    const channel = channelOf(finished);
+    if (channels[channel] === finished) channels[channel] = null;
+    channels.paused = channels.paused.filter((item) => item.action !== finished);
+    if (finished.type === "use") releaseUse(world, agent, finished);
+  }
+  if (next) place(channels, next, next.type === "go");
+  const wake = sleeping(finished);
+  resumePaused(
+    channels,
+    wake,
+    (action) => {
+      if (action.type !== "use") return false;
+      const object = world.objects.find((item) => item.id === action.objectId);
+      if (!object) return true;
+      if ((object.story ?? 0) !== (agent.story ?? 0)) return true;
+      return Math.hypot(agent.x - object.useX, agent.z - object.useZ) > RESUME_REACH;
+    },
+    (action) => {
+      if (action.type === "use") releaseUse(world, agent, action);
+    },
+  );
+  if (wake) {
+    const posture = channels.posture;
+    if (posture?.type === "use") {
+      const object = world.objects.find((item) => item.id === posture.objectId);
+      if (object) {
+        agent.x = object.useX;
+        agent.z = object.useZ;
+        agent.story = object.story ?? agent.story;
+      }
+    }
+  }
+  mirror(agent);
+}
+
+function take(agent: Agent, action: Action, redirect = false): void {
+  place(ensureChannels(agent), action, redirect);
+  mirror(agent);
+}
+
+/** Hands or attention can start where the person already stands. A posture still walks there. */
+function canLayerHere(agent: Agent, next: Followup, x: number, z: number, story: number): boolean {
+  if (next.type !== "use" || next.verb !== "eat") return false;
+  if ((agent.story ?? 0) !== story) return false;
+  return Math.hypot(agent.x - x, agent.z - z) < 1.15;
+}
+
+function placeOf(agent: Agent, place?: string): string {
+  if (place && place.length > 0) return place;
+  return chunkContaining(agent.x, agent.z)?.id ?? agent.homeChunkId;
+}
+
+function remember(
+  world: World,
+  agent: Agent,
+  text: string,
+  detail?: { participants?: string[]; place?: string; weight?: number; slant?: number },
+): void {
+  recordMemory(world, agent, {
+    text,
+    participants: detail?.participants,
+    place: placeOf(agent, detail?.place),
+    weight: detail?.weight,
+    slant: detail?.slant,
+  });
+}
+
+/** The kind a finished use counts as, for the repeat penalty and for goal progress. */
+function finishedKind(verb: "sleep" | "eat" | "work" | "sit", clip: string): string {
+  if (verb === "eat") return "eat";
+  if (verb === "sleep") return "sleep";
+  if (verb === "work") return "work";
+  const gain = useGain(verb, clip);
+  if ((gain.hygiene ?? 0) >= 3 && (gain.hygiene ?? 0) >= (gain.fun ?? 0)) return "wash";
+  if ((gain.social ?? 0) >= 2) return "social";
+  if ((gain.comfort ?? 0) > (gain.fun ?? 0)) return "comfort";
+  return "fun";
+}
+
+function noteFinished(agent: Agent, kind: string, also: string[] = []): void {
+  agent.lastAct = kind;
+  creditGoal(agent, kind);
+  for (const extra of also) {
+    if (extra !== kind) creditGoal(agent, extra);
+  }
 }
 
 export function releaseObject(world: World, agent: Agent): void {
@@ -29,15 +161,28 @@ export function releaseObject(world: World, agent: Agent): void {
 }
 
 export function cancelAction(world: World, agent: Agent): void {
-  leaveTalk(world, agent);
-  const was = agent.action;
-  const calling = was?.type === "use" && was.clip === "call" ? was.objectId : null;
+  const talk = liveTalk(agent);
+  const running = runningActivities(agent);
+  const calling = running.find((action) => action.type === "use" && action.clip === "call");
+  const slept = running.some((action) => action.type === "use" && action.verb === "sleep");
+  const shifted = running.some((action) => action.type === "shift");
+  if (talk) endPartnerTalk(world, agent, talk);
   releaseObject(world, agent);
   agent.queue = [];
-  agent.action = null;
-  if (calling) endAnswers(world, calling);
-  if (was?.type === "use" && was.verb === "sleep") changeInto(world, agent, "everyday", "wake");
-  else if (was?.type === "shift") redress(world, agent);
+  clearChannels(agent);
+  if (calling?.type === "use") endAnswers(world, calling.objectId);
+  if (slept) changeInto(world, agent, "everyday", "wake");
+  else if (shifted) redress(world, agent);
+}
+
+/** The other person's side of a chat, without bringing this person's paused activities back. */
+function endPartnerTalk(world: World, agent: Agent, talk: Extract<Action, { type: "talk" }>): void {
+  const other = world.agents.find((item) => item.id === talk.partnerId);
+  const otherTalk = other ? liveTalk(other) : null;
+  if (!other || !otherTalk || otherTalk.partnerId !== agent.id) return;
+  commit(world, other, otherTalk, null);
+  other.socialCooldown = Math.max(other.socialCooldown, 8);
+  promoteQueue(world, other);
 }
 
 /**
@@ -46,20 +191,29 @@ export function cancelAction(world: World, agent: Agent): void {
  * behind it is dropped. A get-up already under way plays out.
  */
 export function stopAction(world: World, agent: Agent): void {
-  const action = agent.action;
   agent.queue = [];
-  if (action?.type === "use" && action.clip !== "answer") {
-    const clip = action.clip ?? clipFor(action.verb);
-    const stage = action.stage ?? "hold";
-    if (stage === "exit") return;
-    const into = stage === "enter" ? Math.min(1, (action.stageTime ?? 0) / ENTER_SECONDS[clip]) : 1;
-    action.stage = "exit";
-    action.stageTime = EXIT_SECONDS[clip] * (1 - into);
-    action.remaining = 0;
-    if (clip === "call") endAnswers(world, action.objectId);
-    return;
+  const channels = ensureChannels(agent);
+  channels.paused = [];
+  const running = [channels.posture, channels.hands, channels.attention].filter((action): action is Action => action !== null);
+  for (const action of running) {
+    if (action.type === "talk") {
+      leaveTalk(world, agent);
+      continue;
+    }
+    if (action.type === "use" && action.clip !== "answer") {
+      const clip = action.clip ?? clipFor(action.verb);
+      const stage = action.stage ?? "hold";
+      if (stage === "exit") continue;
+      const into = stage === "enter" ? Math.min(1, (action.stageTime ?? 0) / ENTER_SECONDS[clip]) : 1;
+      action.stage = "exit";
+      action.stageTime = EXIT_SECONDS[clip] * (1 - into);
+      action.remaining = 0;
+      if (clip === "call") endAnswers(world, action.objectId);
+      continue;
+    }
+    commit(world, agent, action, null);
   }
-  cancelAction(world, agent);
+  mirror(agent);
 }
 
 /** Where a stair takes the person from the floor they are on: up from its foot, down from its top. */
@@ -95,10 +249,46 @@ function releaseClaim(world: World, agent: Agent, objectId: string): void {
   if (object?.occupantId === agent.id) object.occupantId = null;
 }
 
-function failRoute(world: World, agent: Agent, next: Followup): void {
+function failRoute(world: World, agent: Agent, next: Followup, walk: Action | null = null): void {
   if (next.type === "use") releaseClaim(world, agent, next.objectId);
-  agent.action = null;
+  // A walk that already started and cannot finish is over. A route that never started leaves the body as it was.
+  if (walk) commit(world, agent, walk, null);
   promoteQueue(world, agent);
+}
+
+/** The one stair that joins these two stories, preferring the climb that starts on `fromStory`. */
+function directStair(fromStory: number, toStory: number): StairPortal | undefined {
+  const stairs = walkField().stairs;
+  return (
+    stairs.find((item) => item.fromStory === fromStory && item.toStory === toStory) ??
+    stairs.find((item) => item.toStory === fromStory && item.fromStory === toStory)
+  );
+}
+
+/**
+ * Stairs that take a person from one walkable floor to another.
+ * One flight is used when the stories share a stair. A third story is reached
+ * by climbing the flight under it, then the next.
+ */
+function climbChain(fromStory: number, toStory: number): StairPortal[] | null {
+  const direct = directStair(fromStory, toStory);
+  if (direct) return [direct];
+  const stairs = walkField().stairs;
+  const queue: { story: number; chain: StairPortal[] }[] = [{ story: fromStory, chain: [] }];
+  const seen = new Set<number>([fromStory]);
+  while (queue.length > 0) {
+    const node = queue.shift();
+    if (!node || node.chain.length >= 4) continue;
+    for (const stair of stairs) {
+      const next = stair.fromStory === node.story ? stair.toStory : stair.toStory === node.story ? stair.fromStory : null;
+      if (next === null || seen.has(next)) continue;
+      const chain = [...node.chain, stair];
+      if (next === toStory) return chain;
+      seen.add(next);
+      queue.push({ story: next, chain });
+    }
+  }
+  return null;
 }
 
 function go(world: World, agent: Agent, x: number, z: number, next: Followup, spotId: string | null = null, story = 0): void {
@@ -108,7 +298,6 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
   if (next.type === "use" && !answering) {
     const object = world.objects.find((item) => item.id === next.objectId);
     if (!object || reservedBy(world, object.id, agent.id) || (object.servings !== null && object.servings <= 0)) {
-      agent.action = null;
       promoteQueue(world, agent);
       return;
     }
@@ -133,34 +322,47 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
     if (around && around.length > 1) waypoints = around.map((point) => ({ ...point, story }));
   }
   if (fromStory !== story) {
-    // Up a stair from its foot to its landing, or down one from its landing to its foot.
-    const up = walkField().stairs.find((item) => item.fromStory === fromStory && item.toStory === story);
-    const down = up ? undefined : walkField().stairs.find((item) => item.toStory === fromStory && item.fromStory === story);
-    const stair = up ?? down;
-    if (!stair) {
+    // Up a stair from its foot to its landing, or down one, then on across that floor.
+    // A third story is two flights: the landing of the first is the floor the next stair stands on.
+    const chain = climbChain(fromStory, story);
+    if (!chain) {
       failRoute(world, agent, next);
       return;
     }
-    const enter = stairEnd(stair, up ? stair.foot : stair.land, fromStory);
-    const leave = stairEnd(stair, up ? stair.land : stair.foot, story);
-    const climb = roomy(findPath(agent.x, agent.z, enter.x, enter.z, fromStory), fromStory);
-    const onward = roomy(findPath(leave.x, leave.z, x, z, story), story);
-    if (!climb || !onward) {
+    let cx = agent.x;
+    let cz = agent.z;
+    let cs = fromStory;
+    const climbed: { x: number; z: number; story: number }[] = [];
+    for (const stair of chain) {
+      const up = stair.fromStory === cs;
+      const enter = stairEnd(stair, up ? stair.foot : stair.land, cs);
+      const leaveStory = up ? stair.toStory : stair.fromStory;
+      const leave = stairEnd(stair, up ? stair.land : stair.foot, leaveStory);
+      const climb = roomy(findPath(cx, cz, enter.x, enter.z, cs), cs);
+      if (!climb) {
+        failRoute(world, agent, next);
+        return;
+      }
+      climbed.push(...climb.map((point) => ({ x: point.x, z: point.z, story: cs })));
+      climbed.push({ x: leave.x, z: leave.z, story: leaveStory });
+      cx = leave.x;
+      cz = leave.z;
+      cs = leaveStory;
+    }
+    const onward = roomy(findPath(cx, cz, x, z, story), story);
+    if (!onward) {
       failRoute(world, agent, next);
       return;
     }
-    waypoints = [
-      ...climb.map((point) => ({ ...point, story: fromStory })),
-      { x: leave.x, z: leave.z, story },
-      ...onward.map((point) => ({ ...point, story })),
-    ];
+    waypoints = [...climbed, ...onward.map((point) => ({ x: point.x, z: point.z, story }))];
   }
   if (!waypoints || waypoints.length === 0) {
     failRoute(world, agent, next);
     return;
   }
   waypoints = smoothWaypoints(waypoints);
-  agent.action = { type: "go", waypoints, next, stuck: 0 };
+  // A new walk replaces another walk. A sit it interrupts is paused, and comes back if they are still there.
+  take(agent, { type: "go", waypoints, next, stuck: 0 }, true);
 }
 
 function wrapAngle(delta: number): number {
@@ -427,7 +629,6 @@ export function standPoint(
  * why unless `quiet` (their own click, which reports for itself).
  */
 export function promoteQueue(world: World, agent: Agent, quiet = false): void {
-  if (agent.action) return;
   const queue = agent.queue ?? [];
   const tell = (text: string) => {
     if (!quiet && agent.role === "player") notify(world, text);
@@ -435,6 +636,8 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
   while (queue.length > 0) {
     const next = queue[0];
     if (next?.to) {
+      // The list waits while the body is already walking or using something.
+      if (ensureChannels(agent).posture) return;
       queue.shift();
       const spot = clearSpot(world, agent, next.to.x, next.to.z, next.to.story);
       if (!spot) {
@@ -460,28 +663,47 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
       queue.shift();
       continue;
     }
+    const followup: Followup = {
+      type: "use",
+      objectId: object.id,
+      verb: next.verb,
+      clip: next.clip,
+      hold: next.hold,
+      untilRested: next.untilRested,
+      label: next.label,
+    };
+    const probe: Action = {
+      type: "use",
+      objectId: object.id,
+      verb: next.verb,
+      clip: next.clip,
+      remaining: next.hold,
+      stage: "hold",
+    };
+    const channels = ensureChannels(agent);
+    const channel = channelOf(probe);
+    const blocking = blocksOf(probe);
+    // A walk needs the posture. If that is already in use, the list waits.
+    // Sleep does not wait: it pauses the posture, the hands, and the attention.
+    const approach = approachOf(world, object, agent.id, next.clip);
+    const here = canLayerHere(agent, followup, approach.x, approach.z, object.story ?? 0);
+    if (blocking.length === 0 && !here && channels.posture) return;
+    if (blocking.length === 0 && (channels[channel] || isBlocked(channels, channel))) return;
     queue.shift();
     agent.queue = queue;
-    const approach = approachOf(world, object, agent.id, next.clip);
-    go(
-      world,
-      agent,
-      approach.x,
-      approach.z,
-      {
-        type: "use",
-        objectId: object.id,
-        verb: next.verb,
-        clip: next.clip,
-        hold: next.hold,
-        untilRested: next.untilRested,
-        label: next.label,
-      },
-      object.id,
-      object.story ?? 0,
-    );
-    // No way there: that one is dropped and the next on the list is tried.
-    if (agent.action) return;
+    if (here) {
+      startFollowup(world, agent, followup, null);
+      const hands = agent.channels?.hands;
+      if (hands?.type === "use" && hands.objectId === object.id) return;
+      tell(`Can't find a way to the ${object.label.toLowerCase()}`);
+      continue;
+    }
+    go(world, agent, approach.x, approach.z, followup, object.id, object.story ?? 0);
+    const posture = agent.channels?.posture;
+    const started =
+      (posture?.type === "go" && posture.next.type === "use" && posture.next.objectId === object.id) ||
+      runningActivities(agent).some((action) => action.type === "use" && action.objectId === object.id);
+    if (started) return;
     tell(`Can't find a way to the ${object.label.toLowerCase()}`);
   }
   agent.queue = queue;
@@ -490,9 +712,10 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
 /** The pieces on the person's list or under way now (their current use or the walk to one). */
 function onList(agent: Agent): string[] {
   const ids = (agent.queue ?? []).map((item) => item.objectId);
-  const action = agent.action;
-  if (action?.type === "use" && action.clip !== "answer") ids.push(action.objectId);
-  if (action?.type === "go" && action.next.type === "use") ids.push(action.next.objectId);
+  for (const action of activitiesOf(agent)) {
+    if (action.type === "use" && action.clip !== "answer") ids.push(action.objectId);
+    if (action.type === "go" && action.next.type === "use") ids.push(action.next.objectId);
+  }
   return ids;
 }
 
@@ -530,23 +753,27 @@ export function queueUse(
   }
   agent.queue = [...(agent.queue ?? []), toQueued(object, offer)];
   // The player's own click wins over a chat they were drawn into.
-  if (agent.role === "player" && agent.action?.type === "talk") leaveTalk(world, agent);
-  // A shift has no end of its own. Standing up from it is a safe point: they stay where they are.
-  yieldShift(world, agent);
-  if (!agent.action) {
-    promoteQueue(world, agent, true);
-    if (!agent.action) return { ok: false, reason: `Can't find a way to the ${object.label.toLowerCase()}` };
-  }
+  if (agent.role === "player" && liveTalk(agent)) leaveTalk(world, agent);
+  promoteQueue(world, agent, true);
+  const started = activitiesOf(agent).some(
+    (action) =>
+      (action.type === "use" && action.objectId === object.id) ||
+      (action.type === "go" && action.next.type === "use" && action.next.objectId === object.id),
+  );
+  const listed = (agent.queue ?? []).some((item) => item.objectId === object.id);
+  if (!started && !listed) return { ok: false, reason: `Can't find a way to the ${object.label.toLowerCase()}` };
   return { ok: true };
 }
 
-/** A workplace shift ends where the person stands. The list waiting behind it is kept. */
-function yieldShift(world: World, agent: Agent): void {
-  if (agent.action?.type !== "shift") return;
-  const queue = agent.queue;
-  agent.action = null;
+/** A shift ends where the person stands. A paused copy is not kept, so arriving does not clock them back in. */
+function endShift(world: World, agent: Agent): void {
+  const channels = ensureChannels(agent);
+  const posture = channels.posture;
+  if (posture?.type !== "shift") return;
+  channels.posture = null;
+  channels.paused = channels.paused.filter((item) => item.action !== posture);
+  mirror(agent);
   redress(world, agent);
-  agent.queue = queue;
 }
 
 /**
@@ -562,13 +789,14 @@ export function queueWalk(
 ): { ok: true } | { ok: false; reason: string } {
   const spot = clearSpot(world, agent, x, z, story);
   if (!spot) return { ok: false, reason: "Nowhere to stand there" };
-  if (agent.role === "player" && agent.action?.type === "talk") leaveTalk(world, agent);
+  if (agent.role === "player" && liveTalk(agent)) leaveTalk(world, agent);
   agent.queue = [...(agent.queue ?? []), { objectId: "", verb: "sit", clip: "sit", label: "Go here", hold: 0, to: spot }];
-  yieldShift(world, agent);
-  if (!agent.action) {
-    promoteQueue(world, agent, true);
-    if (!agent.action) return { ok: false, reason: "Can't find a way there" };
-  }
+  // Choosing a place to walk ends a shift where they stand. It does not resume when they arrive.
+  endShift(world, agent);
+  promoteQueue(world, agent, true);
+  const started = activitiesOf(agent).some((action) => action.type === "go" && action.next.type === "idle");
+  const listed = (agent.queue ?? []).some((item) => item.to);
+  if (!started && !listed) return { ok: false, reason: "Can't find a way there" };
   return { ok: true };
 }
 
@@ -587,13 +815,31 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
       }
     }
     world.rng = state;
-    agent.action = null;
+    const posture = ensureChannels(agent).posture;
+    if (posture?.type === "go") commit(world, agent, posture, null);
     return;
   }
   if (intent.type === "seek") {
     const partner = world.agents.find((item) => item.id === intent.partnerId);
     if (!partner) return;
+    const near = Math.hypot(partner.x - agent.x, partner.z - agent.z) < 1.8;
+    // Close enough to talk now. A walk already under way stays on the posture channel.
+    if (near && !isBusy(partner) && willAcceptTalk(world, agent, partner)) {
+      joinTalk(agent, partner);
+      return;
+    }
+    // Still apart, or not accepted yet: walk over, and the arrival decides.
     go(world, agent, partner.x, partner.z, { type: "talk", partnerId: partner.id }, null, partner.story ?? 0);
+    return;
+  }
+  if (intent.type === "tend") {
+    const site = workSiteById(LANE_SHOP_ID);
+    if (!site) return;
+    go(world, agent, site.useX, site.useZ, { type: "idle" });
+    return;
+  }
+  if (intent.type === "study") {
+    beginIntent(world, agent, { type: "work", objectId: TRAINING_ROOM.objectId, offerId: "read" });
     return;
   }
   const object = world.objects.find((item) => item.id === intent.objectId);
@@ -606,74 +852,89 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
     ? { type: "use", objectId: object.id, verb: offer.verb, clip: offer.clip, hold: offer.hold, untilRested: offer.untilRested, label: offer.label }
     : { type: "use", objectId: object.id, verb, clip: clipFor(verb) };
   const approach = approachOf(world, object, agent.id, next.clip);
+  // Eating where they already are (in a seat, at the table) stays on the hands. The sit keeps going.
+  if (canLayerHere(agent, next, approach.x, approach.z, object.story ?? 0)) {
+    startFollowup(world, agent, next, null);
+    return;
+  }
   go(world, agent, approach.x, approach.z, next, object.id, object.story ?? 0);
 }
 
-function startFollowup(world: World, agent: Agent, next: Followup): void {
+/** Attention for both people. A walk or a sit on the posture channel is left where it is. */
+function joinTalk(agent: Agent, partner: Agent): void {
+  const minutes = 12;
+  take(agent, { type: "talk", partnerId: partner.id, remaining: minutes });
+  if (liveTalk(partner)?.partnerId !== agent.id) {
+    take(partner, { type: "talk", partnerId: agent.id, remaining: minutes });
+    partner.yaw = Math.atan2(agent.x - partner.x, agent.z - partner.z);
+  }
+  agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+}
+
+function startFollowup(world: World, agent: Agent, next: Followup, replacing: Action | null): void {
+  const done = () => {
+    commit(world, agent, replacing, null);
+    promoteQueue(world, agent);
+  };
   if (next.type === "idle") {
     // (A use queued while stepping aside starts now: left alone it waited forever.)
-    agent.action = null;
-    promoteQueue(world, agent);
+    done();
     return;
   }
   if (next.type === "talk") {
     const partner = world.agents.find((item) => item.id === next.partnerId);
     if (!partner || partner.id === agent.id) {
-      agent.action = null;
-      promoteQueue(world, agent);
+      done();
       return;
     }
     const near = Math.hypot(partner.x - agent.x, partner.z - agent.z) < 1.8;
     if (near && isBusy(partner)) {
       // Busy, not unfriendly: no hard feelings, they try again a little later.
       agent.socialCooldown = Math.max(agent.socialCooldown, 15);
-      agent.action = null;
-      promoteQueue(world, agent);
+      done();
       return;
     }
     if (!near || !willAcceptTalk(world, agent, partner)) {
       shiftAffinity(world, agent.id, partner.id, -1);
       // Turned away: they leave it a while before trying anyone again.
       agent.socialCooldown = 30;
-      remember(world, agent, `${partner.name.split(" ")[0]} kept their distance`);
-      agent.action = null;
-      promoteQueue(world, agent);
+      remember(world, agent, `${partner.name.split(" ")[0]} kept their distance`, {
+        participants: [agent.id, partner.id],
+        weight: 32,
+        slant: -0.65,
+      });
+      done();
       return;
     }
-    const minutes = 12;
-    agent.action = { type: "talk", partnerId: partner.id, remaining: minutes };
-    if (partner.action?.type !== "talk" || partner.action.partnerId !== agent.id) {
-      // Only someone free is drawn into a chat (willAcceptTalk turns down anyone busy), so
-      // nothing of theirs is thrown away: an amble just ends where they stand.
-      leaveTalk(world, partner);
-      partner.action = { type: "talk", partnerId: agent.id, remaining: minutes };
-      partner.yaw = Math.atan2(agent.x - partner.x, agent.z - partner.z);
-    }
-    agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+    commit(world, agent, replacing, null);
+    joinTalk(agent, partner);
+    return;
+  }
+  if (next.type === "shift") {
+    beginShift(agent, next.workplaceId, world);
     return;
   }
   if (next.clip === "answer") {
     // Came over to answer: the short answer is played where they now stand, if the call is on.
     const caller = callerOn(world, next.objectId);
-    agent.action = null;
+    commit(world, agent, replacing, null);
     if (caller) {
       playAnswer(agent, caller, next.objectId);
       // The call goes on long enough for the answer to be heard.
-      if (caller.action?.type === "use") caller.action.remaining = Math.max(caller.action.remaining, 3);
+      const call = runningActivities(caller).find((action) => action.type === "use" && action.clip === "call");
+      if (call?.type === "use") call.remaining = Math.max(call.remaining, 3);
     }
     else promoteQueue(world, agent);
     return;
   }
   const object = world.objects.find((item) => item.id === next.objectId);
   if (!object || (object.occupantId && object.occupantId !== agent.id)) {
-    agent.action = null;
-    promoteQueue(world, agent);
+    done();
     return;
   }
   if (object.servings !== null && object.servings <= 0) {
     releaseClaim(world, agent, object.id);
-    agent.action = null;
-    promoteQueue(world, agent);
+    done();
     return;
   }
   object.occupantId = agent.id;
@@ -681,7 +942,7 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
   const remaining =
     next.hold ??
     (next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10);
-  agent.action = {
+  commit(world, agent, replacing, {
     type: "use",
     objectId: object.id,
     verb: next.verb,
@@ -691,7 +952,7 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
     stageTime: 0,
     untilRested: next.untilRested,
     label: next.label,
-  };
+  });
   agent.yaw = Math.atan2(object.x - agent.x, object.z - agent.z);
   // A meal at a table, or the television, is taken sitting on the seat by it: that seat is held
   // for the use too (let go with the rest at its end), so no one else sits down in it meanwhile.
@@ -898,13 +1159,14 @@ function replanAround(world: World, agent: Agent, action: Extract<Agent["action"
 }
 
 /** The walk cannot go on: it ends where they are, the piece is let go, and the player is told why. */
-function giveUp(world: World, agent: Agent, next: Followup, blocker: Agent | null): void {
+function giveUp(world: World, agent: Agent, walk: Extract<Action, { type: "go" }>, blocker: Agent | null): void {
+  const next = walk.next;
   if (agent.role === "player" && next.type === "use") {
     const object = world.objects.find((item) => item.id === next.objectId);
     const name = object?.label.toLowerCase() ?? "there";
     notify(world, blocker ? `${blocker.name.split(" ")[0]} is in the way of the ${name}` : `Can't find a way to the ${name}`);
   }
-  failRoute(world, agent, next);
+  failRoute(world, agent, next, walk);
 }
 
 const NOTICES = new WeakMap<World, string[]>();
@@ -927,13 +1189,14 @@ export function takeNotices(world: World): string[] {
  * nearest spot a body's width clear of that point and of the walker, that they can stand on.
  */
 function makeWay(world: World, blocker: Agent, walker: Agent, x: number, z: number): void {
-  const action = blocker.action;
-  const talking = action?.type === "talk" ? action : null;
-  const free = !action || talking !== null || (action.type === "go" && action.next.type === "idle");
+  const channels = blocker.channels ?? ensureChannels(blocker);
+  const posture = channels.posture ?? (blocker.action?.type !== "talk" ? blocker.action : null);
+  const talking = liveTalk(blocker);
+  const free = !posture || (posture.type === "go" && posture.next.type === "idle");
   if (!free || (blocker.queue?.length ?? 0) > 0) return;
-  if (action?.type === "go" && action.waypoints.length > 0) return;
+  if (posture?.type === "go" && posture.waypoints.length > 0) return;
   // The player is moved only when standing about, never out of a chat they chose.
-  if (blocker.role === "player" && action) return;
+  if (blocker.role === "player" && (posture || talking)) return;
   const story = blocker.story ?? 0;
   const apart = bodyClearance(blocker.appearance, walker.appearance) + 0.1;
   for (let ring = 1; ring <= 6; ring += 1) {
@@ -946,9 +1209,8 @@ function makeWay(world: World, blocker: Agent, walker: Agent, x: number, z: numb
       if (Math.hypot(cx - walker.x, cz - walker.z) < apart) continue;
       if (world.agents.some((other) => other !== blocker && other !== walker && (other.story ?? 0) === story && Math.hypot(other.x - cx, other.z - cz) < apart)) continue;
       if (!segmentClear(blocker.x, blocker.z, cx, cz, story)) continue;
-      // A chat carries on once they have stepped aside.
-      const next: Followup = talking ? { type: "talk", partnerId: talking.partnerId } : { type: "idle" };
-      blocker.action = { type: "go", waypoints: [{ x: cx, z: cz, story }], next, stuck: 0 };
+      // A chat is attention, so it carries on while they step aside.
+      take(blocker, { type: "go", waypoints: [{ x: cx, z: cz, story }], next: { type: "idle" }, stuck: 0 }, true);
       return;
     }
   }
@@ -974,7 +1236,7 @@ function answererComing(world: World, objectId: string): boolean {
 /** Turned to the caller, the answerer plays the short answer where they stand. */
 function playAnswer(partner: Agent, caller: Agent, objectId: string): void {
   partner.yaw = Math.atan2(caller.x - partner.x, caller.z - partner.z);
-  partner.action = {
+  take(partner, {
     type: "use",
     objectId,
     verb: "sit",
@@ -983,15 +1245,15 @@ function playAnswer(partner: Agent, caller: Agent, objectId: string): void {
     stage: "enter",
     stageTime: 0,
     label: "Answer",
-  };
+  });
 }
 
 /** Free to answer: standing about, ambling or chatting, not asleep or at something, nothing listed. */
 function freeToAnswer(other: Agent, caller: Agent): boolean {
   if (other.id === caller.id || other.householdId !== caller.householdId || other.role === "player") return false;
   if ((other.story ?? 0) !== (caller.story ?? 0)) return false;
-  const action = other.action;
-  const free = !action || action.type === "talk" || (action.type === "go" && action.next.type === "idle");
+  const running = runningActivities(other);
+  const free = running.every((action) => action.type === "talk" || (action.type === "go" && action.next.type === "idle"));
   return free && (other.queue?.length ?? 0) === 0;
 }
 
@@ -1035,7 +1297,6 @@ function beginAnswer(world: World, caller: Agent, objectId: string): void {
   if (!spot) return;
   leaveTalk(world, walker);
   releaseObject(world, walker);
-  walker.action = null;
   go(world, walker, spot.x, spot.z, { type: "use", objectId, verb: "sit", clip: "answer", hold: 4, label: "Answer" }, null, caller.story ?? 0);
 }
 
@@ -1062,7 +1323,7 @@ function endAnswers(world: World, objectId: string): void {
     // One still on the way over to answer stops where they are.
     const coming = action?.type === "go" && action.next.type === "use" && action.next.clip === "answer" && action.next.objectId === objectId;
     if (answering || coming) {
-      other.action = null;
+      commit(world, other, action, null);
       promoteQueue(world, other);
     }
   }
@@ -1093,26 +1354,33 @@ function serveMeal(world: World, agent: Agent, cookedAt: string): void {
 function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | "sit", objectId: string, clip: string, label?: string): void {
   const object = world.objects.find((item) => item.id === objectId);
   if (clip === "call") endAnswers(world, objectId);
-  releaseObject(world, agent);
+  const finished = runningActivities(agent).find((action) => action.type === "use" && action.objectId === objectId && action.verb === verb);
   if (clip === "answer") {
-    agent.action = null;
+    commit(world, agent, finished ?? null, null);
     promoteQueue(world, agent);
     return;
   }
   noteUsed(world, agent, objectId);
-  if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`);
-  else if (clip === "listen") remember(world, agent, "Listened to music");
-  else if (clip === "read") remember(world, agent, "Read a book");
-  else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
+  const kind = finishedKind(verb, clip);
+  const gain = useGain(verb, clip);
+  const also: string[] = [];
+  if ((gain.comfort ?? 0) >= 0.3) also.push("comfort");
+  if ((gain.fun ?? 0) >= 1.4 && kind !== "fun") also.push("fun");
+  noteFinished(agent, kind, also);
+  const at = object?.id;
+  if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`, { place: at, weight: 30, slant: 0.15 });
+  else if (clip === "listen") remember(world, agent, "Listened to music", { place: at, weight: 22, slant: 0.25 });
+  else if (clip === "read") remember(world, agent, "Read a book", { place: at, weight: 26, slant: 0.2 });
+  else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`, { place: at, weight: 24, slant: 0.1 });
   else if (verb === "sleep") {
-    remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept");
+    remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept", { place: at, weight: 20, slant: 0.15 });
     changeInto(world, agent, "everyday", "wake");
   }
-  else if (verb === "work") remember(world, agent, label ?? "Worked at the desk");
-  else if (clip === "work") remember(world, agent, "Played on the computer");
-  else if (verb === "sit" && object && fixtureOf(object) === "television") remember(world, agent, "Watched the television");
-  else if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
-  agent.action = null;
+  else if (verb === "work") remember(world, agent, label ?? "Worked at the desk", { place: at, weight: 28, slant: 0.05 });
+  else if (clip === "work") remember(world, agent, "Played on the computer", { place: at, weight: 22, slant: 0.3 });
+  else if (verb === "sit" && object && fixtureOf(object) === "television") remember(world, agent, "Watched the television", { place: at, weight: 18, slant: 0.2 });
+  else if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`, { place: at, weight: 14, slant: 0.05 });
+  commit(world, agent, finished ?? null, null);
   promoteQueue(world, agent);
 }
 
@@ -1121,12 +1389,38 @@ function finishTalk(world: World, agent: Agent, partnerId: string): void {
   const affinity = shiftAffinity(world, agent.id, partnerId, 7);
   noteMeeting(world, agent.id, partnerId);
   agent.socialCooldown = 8;
-  agent.action = null;
+  const talk = liveTalk(agent);
+  commit(world, agent, talk, null);
   if (partner) {
     partner.socialCooldown = 8;
-    if (partner.action?.type === "talk" && partner.action.partnerId === agent.id) partner.action = null;
-    remember(world, agent, `Talked with ${partner.name.split(" ")[0]}`);
-    if (affinity >= 55) remember(world, agent, `Feeling closer to ${partner.name.split(" ")[0]}`);
+    const partnerTalk = liveTalk(partner);
+    if (partnerTalk && partnerTalk.partnerId === agent.id) commit(world, partner, partnerTalk, null);
+    const names = [agent.id, partner.id];
+    const where = placeOf(agent);
+    const warm = agent.traits.sociability >= 0.5;
+    remember(world, agent, warm ? `Enjoyed talking with ${partner.name.split(" ")[0]}` : `Talked with ${partner.name.split(" ")[0]}`, {
+      participants: names,
+      place: where,
+      weight: 28 + agent.traits.sociability * 34,
+      slant: (agent.traits.sociability - 0.4) * (affinity >= 40 ? 1 : 0.25),
+    });
+    const partnerWarm = partner.traits.sociability >= 0.55;
+    remember(world, partner, partnerWarm ? `Glad to see ${agent.name.split(" ")[0]}` : `${agent.name.split(" ")[0]} kept me talking`, {
+      participants: names,
+      place: placeOf(partner, where),
+      weight: 22 + partner.traits.sociability * 28,
+      slant: (partner.traits.sociability - 0.72) * (affinity >= 55 ? 0.85 : -0.55),
+    });
+    noteFinished(agent, "seek");
+    noteFinished(partner, "seek");
+    if (affinity >= 55) {
+      remember(world, agent, `Feeling closer to ${partner.name.split(" ")[0]}`, {
+        participants: names,
+        place: where,
+        weight: 40,
+        slant: 0.7,
+      });
+    }
     // Whatever either of them asked for during the chat starts now.
     promoteQueue(world, partner);
   }
@@ -1138,25 +1432,36 @@ function finishTalk(world: World, agent: Agent, partnerId: string): void {
  * either of them has waiting: each sets off on their own list.
  */
 export function leaveTalk(world: World, agent: Agent): void {
-  const talk = agent.action?.type === "talk" ? agent.action : null;
+  const talk = liveTalk(agent);
   if (!talk) return;
-  agent.action = null;
+  commit(world, agent, talk, null);
   const other = world.agents.find((item) => item.id === talk.partnerId);
-  if (other?.action?.type === "talk" && other.action.partnerId === agent.id) {
-    other.action = null;
+  const otherTalk = other ? liveTalk(other) : null;
+  if (other && otherTalk && otherTalk.partnerId === agent.id) {
+    commit(world, other, otherTalk, null);
     other.socialCooldown = Math.max(other.socialCooldown, 8);
     promoteQueue(world, other);
   }
 }
 
 export function progressAction(world: World, agent: Agent, realSeconds: number, simMinutes: number): void {
-  const action = agent.action;
-  if (!action) return;
+  if (!agent.action && !agent.channels) return;
+  ensureChannels(agent);
+  for (const id of ["posture", "hands", "attention"] as const) {
+    const action = agent.channels?.[id];
+    if (!action) continue;
+    progressOne(world, agent, action, realSeconds, simMinutes);
+  }
+  if (agent.channels) mirror(agent);
+}
+
+function progressOne(world: World, agent: Agent, action: Action, realSeconds: number, simMinutes: number): void {
+  if (agent.channels && agent.channels[channelOf(action)] !== action) return;
   if (action.type === "go") {
     const target = action.waypoints[0];
     if (!target) {
       const next = action.next;
-      startFollowup(world, agent, next);
+      startFollowup(world, agent, next, action);
       return;
     }
     const dx = target.x - agent.x;
@@ -1189,7 +1494,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
       settle(world, agent);
       action.waypoints.shift();
       action.stuck = 0;
-      if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
+      if (action.waypoints.length === 0) startFollowup(world, agent, action.next, action);
       return;
     }
     slide(world, agent, dx / Math.max(distance, 1e-6), dz / Math.max(distance, 1e-6), Math.min(step, distance), true);
@@ -1201,7 +1506,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
       const partner = world.agents.find((item) => item.id === partnerId);
       if (partner && touchingBody(agent, partner)) {
         action.waypoints = [];
-        startFollowup(world, agent, action.next);
+        startFollowup(world, agent, action.next, action);
         return;
       }
     }
@@ -1217,7 +1522,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
       }
       action.waypoints.shift();
       action.stuck = 0;
-      if (action.waypoints.length === 0) startFollowup(world, agent, action.next);
+      if (action.waypoints.length === 0) startFollowup(world, agent, action.next, action);
       return;
     }
     if (!closer) {
@@ -1230,7 +1535,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
         makeWay(world, blocker, agent, agent.x + dx * 0.5, agent.z + dz * 0.5);
         giveWay(blocker, agent);
         if (action.stuck % REPLAN_EVERY === 0 && (action.replans ?? 0) < MAX_REPLANS && replanAround(world, agent, action)) return;
-        if (action.stuck > BODY_WAIT) giveUp(world, agent, action.next, blocker);
+        if (action.stuck > BODY_WAIT) giveUp(world, agent, action, blocker);
         return;
       }
       if (action.stuck === REPLAN_EVERY && (action.replans ?? 0) < MAX_REPLANS && replanAround(world, agent, action)) return;
@@ -1240,8 +1545,8 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
         action.waypoints.shift();
         action.stuck = 0;
         if (action.waypoints.length === 0) {
-          if (action.next.type === "use" && Math.hypot(target.x - agent.x, target.z - agent.z) < 0.6) startFollowup(world, agent, action.next);
-          else giveUp(world, agent, action.next, null);
+          if (action.next.type === "use" && Math.hypot(target.x - agent.x, target.z - agent.z) < 0.6) startFollowup(world, agent, action.next, action);
+          else giveUp(world, agent, action, null);
         }
       }
     } else {
@@ -1253,7 +1558,11 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const paid = accrueShift(world, agent, simMinutes);
     if (paid > 0) {
       const site = workSiteById(action.workplaceId);
-      remember(world, agent, `Earned ${paid} marks at the ${site?.name ?? "workplace"}`);
+      remember(world, agent, `Earned ${paid} marks at the ${site?.name ?? "workplace"}`, {
+        place: site?.id ?? agent.homeChunkId,
+        weight: 22,
+        slant: 0.2,
+      });
     }
     return;
   }
@@ -1294,12 +1603,49 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
   if (partner) agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
   action.remaining -= simMinutes;
   if (action.remaining <= 0) {
-    const partnerTalking = partner?.action?.type === "talk" && partner.action.partnerId === agent.id;
-    if (!partnerTalking || agent.id < partner.id) finishTalk(world, agent, action.partnerId);
+    const partnerTalking = partner ? liveTalk(partner)?.partnerId === agent.id : false;
+    if (!partnerTalking || agent.id < (partner?.id ?? agent.id)) finishTalk(world, agent, action.partnerId);
     else {
-      agent.action = null;
+      commit(world, agent, action, null);
       promoteQueue(world, agent);
     }
+  }
+}
+
+/**
+ * How the player spends a workplace's day. Follow and assign step up to the station
+ * (walking there first when they are not already at it). Alone and watch leave the
+ * shift, and the place keeps the board.
+ */
+export function attendWork(world: World, agent: Agent, workplaceId: string, attendance: Attendance): void {
+  markAttendance(world, workplaceId, attendance);
+  const site = workSiteById(workplaceId);
+  if (!site) return;
+  const onThis = agent.action?.type === "shift" && agent.action.workplaceId === workplaceId;
+  const walkingThere = agent.action?.type === "go" && agent.action.next.type === "shift" && agent.action.next.workplaceId === workplaceId;
+  if (attendance === "watch" || attendance === "alone") {
+    if (onThis || walkingThere) cancelAction(world, agent);
+    return;
+  }
+  const near = Math.hypot(agent.x - site.useX, agent.z - site.useZ) <= WORK_REACH;
+  if (near) {
+    beginShift(agent, workplaceId, world);
+    return;
+  }
+  if (walkingThere) return;
+  cancelAction(world, agent);
+  go(world, agent, site.useX, site.useZ, { type: "shift", workplaceId });
+}
+
+/** Attendance, a skipped routine, or a choice. Leaving the stall steps the player off it. */
+export function performDuty(world: World, agent: Agent, order: DutyOrder): void {
+  if (order.kind === "attend") {
+    attendWork(world, agent, order.workplaceId, order.attendance);
+    return;
+  }
+  applyDuty(world, order);
+  if (order.kind === "choose" && order.choiceId === "leave" && agent.action?.type === "shift" && agent.action.workplaceId === order.workplaceId) {
+    cancelAction(world, agent);
   }
 }
 
@@ -1340,6 +1686,7 @@ export function startPlayerUse(world: World): void {
   if (!best) return;
   cancelAction(world, player);
   if (best.kind === "shift") {
+    markAttendance(world, best.id, "follow");
     beginShift(player, best.id, world);
     return;
   }

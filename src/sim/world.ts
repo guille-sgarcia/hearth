@@ -1,8 +1,12 @@
+import { seedDuties } from "./duties";
+import { knownAge, lifeStageOf, DEFAULT_YEARS_PER_DAY } from "./aging";
+import { freshNeighborhood } from "./block";
 import { attachModules } from "./link";
 import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
 import { DEFAULT_TIMESCALE } from "./time";
 import { applyStream } from "./stream";
+import { seedGoals } from "./goals";
 import { startingMotives } from "./needs";
 import { makeAppearance, type Appearance } from "./appearance";
 import { CATALOGUE } from "./look/catalogue";
@@ -30,14 +34,29 @@ const HOUSEHOLD: Household = {
   name: "Ash House",
   homeChunkId: "ash-house",
   memberIds: ["mira", "jonah", "adele", "ren"],
+  tenure: "rent",
 };
 
-function resident(partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt"> & { role?: Agent["role"] }): Agent {
+const MAPLE: Household = {
+  id: "maple",
+  name: "Maple House",
+  homeChunkId: "maple-house",
+  memberIds: ["nia"],
+  tenure: "own",
+};
+
+function resident(
+  partial: Omit<Agent, "householdId" | "homeChunkId" | "action" | "memory" | "socialCooldown" | "role" | "thinkAt" | "ageYears" | "lifeStage"> & { role?: Agent["role"] },
+  home: Household = HOUSEHOLD,
+): Agent {
+  const ageYears = knownAge(partial.id);
   return {
     ...partial,
     role: partial.role ?? "resident",
-    householdId: HOUSEHOLD.id,
-    homeChunkId: HOUSEHOLD.homeChunkId,
+    householdId: home.id,
+    homeChunkId: home.homeChunkId,
+    ageYears,
+    lifeStage: lifeStageOf(ageYears),
     action: null,
     memory: [],
     socialCooldown: 0,
@@ -88,6 +107,8 @@ export function createWorld(seed = 1): World {
     seed,
     rng: (seed >>> 0) || 1,
     clock: { day: 1, minute: 9 * 60 + 24, timeScale: DEFAULT_TIMESCALE, accumulator: 0 },
+    ageYearsPerDay: DEFAULT_YEARS_PER_DAY,
+    neighborhood: { bustle: 0, pull: 0, residentIds: [], openShopIds: [], drift: [] },
     agents: [
       resident({
         id: "mira",
@@ -97,7 +118,7 @@ export function createWorld(seed = 1): World {
         z: 6.45,
         yaw: -1.752,
         needs: { hunger: 72, energy: 78, social: 64, purpose: 70 },
-        traits: { sociability: 0.55, diligence: 0.62, nightOwl: false },
+        traits: { sociability: 0.55, diligence: 0.62, nightOwl: false, playfulness: 0.58, neatness: 0.5 },
         money: 24,
         ...dressed(seed, "mira", makeAppearance({
           frame: "feminine", height: 0.48, weight: 0.42, muscle: 0.35, chest: 0.55, waist: 0.42, hips: 0.6,
@@ -114,7 +135,7 @@ export function createWorld(seed = 1): World {
         z: 1.05,
         yaw: -0.87,
         needs: { hunger: 38, energy: 74, social: 58, purpose: 66 },
-        traits: { sociability: 0.86, diligence: 0.34, nightOwl: false },
+        traits: { sociability: 0.86, diligence: 0.34, nightOwl: false, playfulness: 0.88, neatness: 0.24 },
         money: 18,
         ...dressed(seed, "jonah", makeAppearance({
           frame: "masculine", height: 0.72, weight: 0.36, muscle: 0.7, shoulders: 0.68, chest: 0.6, waist: 0.42, hips: 0.4,
@@ -130,7 +151,7 @@ export function createWorld(seed = 1): World {
         z: 10.05,
         yaw: 0,
         needs: { hunger: 70, energy: 76, social: 62, purpose: 34 },
-        traits: { sociability: 0.36, diligence: 0.92, nightOwl: false },
+        traits: { sociability: 0.36, diligence: 0.92, nightOwl: false, playfulness: 0.2, neatness: 0.9 },
         money: 42,
         ...dressed(seed, "adele", makeAppearance({
           frame: "feminine", height: 0.3, weight: 0.3, muscle: 0.45, shoulders: 0.4, chest: 0.4, waist: 0.4, hips: 0.45,
@@ -147,7 +168,7 @@ export function createWorld(seed = 1): World {
         z: 4.55,
         yaw: 0.9,
         needs: { hunger: 64, energy: 68, social: 36, purpose: 60 },
-        traits: { sociability: 0.58, diligence: 0.48, nightOwl: true },
+        traits: { sociability: 0.48, diligence: 0.4, nightOwl: true, playfulness: 0.74, neatness: 0.36 },
         money: 15,
         ...dressed(seed, "ren", makeAppearance({
           frame: "masculine", height: 0.5, weight: 0.5, muscle: 0.4, shoulders: 0.5, chest: 0.45, waist: 0.52, hips: 0.5,
@@ -156,6 +177,22 @@ export function createWorld(seed = 1): World {
           topStyle: "hoodie", top: "#f0c94a", topAccent: "#f4f1ec", bottomStyle: "shorts", bottom: "#4a5a7a", shoeStyle: "boots", shoes: "#5a3a22",
         })),
       }),
+      resident({
+        id: "nia",
+        name: "Nia Calder",
+        x: 10,
+        z: -16,
+        yaw: Math.PI,
+        needs: { hunger: 70, energy: 74, social: 52, purpose: 64 },
+        traits: { sociability: 0.42, diligence: 0.58, nightOwl: false, playfulness: 0.4, neatness: 0.66 },
+        money: 22,
+        ...dressed(seed, "nia", makeAppearance({
+          frame: "feminine", height: 0.58, weight: 0.48, muscle: 0.4, shoulders: 0.46, chest: 0.5, waist: 0.46, hips: 0.55,
+          skin: "#c48862", eye: "#6a3a28", hair: "pony", hairColor: "#1c140f",
+          jaw: 0.4, cheeks: 0.5, eyeSize: 0.58, lips: 0.55, blush: 0.25, lipTint: 0.35,
+          topStyle: "sweater", top: "#6e8f72", topAccent: "#f4f1ec", bottomStyle: "trousers", bottom: "#3d342c", shoeStyle: "flats", shoes: "#2a2420",
+        })),
+      }, MAPLE),
     ],
     objects: templateObjects(),
     relationships: [
@@ -166,7 +203,10 @@ export function createWorld(seed = 1): World {
       { a: "jonah", b: "ren", affinity: 16, talks: 0 },
       { a: "adele", b: "ren", affinity: 11, talks: 0 },
     ] satisfies Relationship[],
-    households: [{ ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] }],
+    households: [
+      { ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] },
+      { ...MAPLE, memberIds: [...MAPLE.memberIds] },
+    ],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
     economy: null!,
@@ -174,8 +214,16 @@ export function createWorld(seed = 1): World {
     bondCity: null!,
     building: null!,
     buildRevision: 0,
+    duties: seedDuties(),
+    shopBank: 0,
   };
-  for (const agent of world.agents) agent.motives = startingMotives(agent);
+  const opened = world.clock.day * 1440 + world.clock.minute;
+  for (const agent of world.agents) {
+    agent.motives = startingMotives(agent);
+    agent.needSet = agent.role === "player" ? "simple" : "wellbeing";
+    agent.goals = seedGoals(agent, opened);
+  }
+  world.neighborhood = freshNeighborhood(world);
   applyStream(world);
   attachModules(world);
   const jonah = world.agents.find((agent) => agent.id === "jonah")!;

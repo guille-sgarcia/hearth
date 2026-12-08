@@ -1,5 +1,6 @@
 import { BODY_RADIUS, bodyBlocked } from "./grid";
 import { PROP_TEMPLATES } from "./layout";
+import { activitiesOf } from "./channels";
 import type { Agent, ClipId, Fixture, ObjectKind, QueuedUse, SimObject, UseVerb, World } from "./types";
 
 /** Real seconds for the authored get-in and get-out. The hold between them is in sim-minutes. */
@@ -202,7 +203,7 @@ export function seatBeside(world: World, screen: SimObject, exceptId: string, re
     if (watching && !seatFaces(object, screen)) continue;
     if (object.occupantId && object.occupantId !== exceptId) continue;
     // Somebody walking over to sit there has it too.
-    if (object.occupantId !== exceptId && world.agents.some((agent) => agent.id !== exceptId && agent.action?.type === "go" && agent.action.next.type === "use" && agent.action.next.objectId === object.id)) continue;
+    if (object.occupantId !== exceptId && world.agents.some((agent) => agent.id !== exceptId && activitiesOf(agent).some((action) => action.type === "go" && action.next.type === "use" && action.next.objectId === object.id))) continue;
     const distance = Math.hypot(object.x - screen.x, object.z - screen.z);
     if (distance >= bestDistance) continue;
     best = object;
@@ -316,12 +317,12 @@ export function reservedBy(world: World, objectId: string, exceptId: string): bo
   for (const agent of world.agents) {
     if (agent.id === exceptId) continue;
     if (agent.queue?.some((item) => ids.includes(item.objectId))) return true;
-    const action = agent.action;
-    if (!action) continue;
-    // Answering a call is a pose where they stand. It does not take the phone.
-    if (action.type === "use" && action.clip === "answer") continue;
-    if (action.type === "use" && ids.includes(action.objectId)) return true;
-    if (action.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return true;
+    for (const action of activitiesOf(agent)) {
+      // Answering a call is a pose where they stand. It does not take the phone.
+      if (action.type === "use" && action.clip === "answer") continue;
+      if (action.type === "use" && ids.includes(action.objectId)) return true;
+      if (action.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return true;
+    }
   }
   return false;
 }
@@ -332,9 +333,10 @@ export function usedBy(world: World, objectId: string, exceptId: string): Agent 
   const ids = object ? spotMates(world, object).map((item) => item.id) : [objectId];
   for (const agent of world.agents) {
     if (agent.id === exceptId) continue;
-    const action = agent.action;
-    if (action?.type === "use" && action.clip !== "answer" && ids.includes(action.objectId)) return agent;
-    if (action?.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return agent;
+    for (const action of activitiesOf(agent)) {
+      if (action.type === "use" && action.clip !== "answer" && ids.includes(action.objectId)) return agent;
+      if (action.type === "go" && action.next.type === "use" && ids.includes(action.next.objectId)) return agent;
+    }
     if (agent.queue?.some((item) => ids.includes(item.objectId))) return agent;
   }
   for (const id of ids) {

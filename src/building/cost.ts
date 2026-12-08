@@ -5,6 +5,7 @@ import type {
   HouseholdModel,
   Opening,
   RoofSpan,
+  FloorSpan,
   StairRun,
   TerrainPatch,
   WallSegment,
@@ -21,6 +22,7 @@ export const MARKS = {
   door: 8,
   window: 6,
   stair: 14,
+  floorPerSquare: 2,
   roofPerMeter: 3,
   hip: 4,
   dormer: 6,
@@ -56,6 +58,11 @@ export function openingPrice(opening: Pick<Opening, 'kind'>): number {
 
 export function stairPrice(): number {
   return MARKS.stair;
+}
+
+export function floorPrice(span: Pick<FloorSpan, 'a' | 'b'>): number {
+  const area = Math.abs(span.b.x - span.a.x) * Math.abs(span.b.z - span.a.z);
+  return Math.max(4, Math.round(area * MARKS.floorPerSquare));
 }
 
 export function roofPrice(roof: Pick<RoofSpan, 'a' | 'b' | 'form' | 'dormer' | 'chimney'>): number {
@@ -102,6 +109,7 @@ export function chargedTotal(model: HouseholdModel): number {
   for (const wall of model.walls) sum += wall.paid ?? 0;
   for (const opening of model.openings) sum += opening.paid ?? 0;
   for (const stair of model.stairs) sum += stair.paid ?? 0;
+  for (const floor of model.floors ?? []) sum += floor.paid ?? 0;
   for (const roof of model.roofs ?? []) sum += roof.paid ?? 0;
   for (const piece of model.furniture) sum += piece.paid ?? 0;
   sum += model.foundation?.paid ?? 0;
