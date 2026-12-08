@@ -2423,6 +2423,12 @@ export function startPlayerUse(world: World): void {
     best = { kind: "visit", id: door.householdId };
   }
   const site = nearestWorkSite(player.x, player.z, WORK_REACH);
+  // A shut counter turns you away, including one that is not your own job.
+  if (site && counterWorkplaceShut(world, site.id)) {
+    cancelAction(world, player);
+    turnFromCounter(world, player, null, site.doorX ?? player.x, 1.7, site.id);
+    return;
+  }
   if (site && ownJob && site.id === ownJob.workplaceId) {
     bestDist = Math.hypot(site.useX - player.x, site.useZ - player.z);
     best = { kind: "shift", id: site.id };
