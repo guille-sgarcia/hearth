@@ -12,6 +12,13 @@ export type NeedId = "hunger" | "energy" | "social" | "purpose";
 /** Hunger, energy, fun, and hygiene. The player starts here. */
 export type NeedSet = "simple" | "wellbeing";
 
+/** One practiced part of a skill. The tick rises with use and fades when that part is unused. */
+export type Skill = {
+  id: "reading";
+  part: "page";
+  tick: number;
+};
+
 /** How far ahead a goal looks. A life goal is not reset by the clock. */
 export type GoalHorizon = "now" | "today" | "week" | "month" | "year" | "life";
 
@@ -168,6 +175,10 @@ export type Agent = {
   needSet?: NeedSet;
   traits: Traits;
   money: number;
+  /** Years of age. The clock adds to this at `ageYearsPerDay`. */
+  ageYears: number;
+  /** Child, adult, or elder. Rewritten from `ageYears` whenever age moves. */
+  lifeStage: LifeStage;
   /** Ground is 0. A stair the player climbs sets the next story. */
   story?: number;
   /**
@@ -200,6 +211,11 @@ export type Agent = {
   lastWorn?: Partial<Record<Occasion, string>>;
   /** Absolute sim-minute until which context will not redress (a player's choice). Saved. */
   dressLock?: number;
+  /**
+   * Skills practiced at a training place. Omitted until the first tick.
+   * Simple money does not buy these.
+   */
+  skills?: Skill[];
   /**
    * Derived: wornLook(look, wearing). Not saved. Holds a full RenderLook object; written only by
    * src/sim/look/apply.ts (setLook, setWearing).
@@ -241,11 +257,36 @@ export type Relationship = {
   talks: number;
 };
 
+/** Rent pays on the clock. Own paid once, and the clock leaves the purse alone. */
+export type Tenure = "rent" | "own";
+
 export type Household = {
   id: string;
   name: string;
   homeChunkId: string;
   memberIds: string[];
+  /** Missing on saves from before tenure. Load treats that as rent, unless the lease is already free. */
+  tenure?: Tenure;
+};
+
+/** Age band. It follows years of age: under 18, from 18 until 65, and 65 on. */
+export type LifeStage = "child" | "adult" | "elder";
+
+/**
+ * How full the block feels. Bustle walks toward the life on the street.
+ * It is not rewritten the moment a door opens, and it never moves a person.
+ */
+export type NeighborhoodRecord = {
+  /** 0 is a still block, 1 is a full one. */
+  bustle: number;
+  /** Who lives here and which shops are open, as a pull bustle is walking toward. */
+  pull: number;
+  /** People counted as living on the block, in a stable order. */
+  residentIds: string[];
+  /** Shops open on the last reading. */
+  openShopIds: string[];
+  /** Newest last. A line when the block grows busier or quieter, or someone moves. */
+  drift: string[];
 };
 
 export type Clock = {
@@ -266,6 +307,14 @@ export type World = {
   seed: number;
   rng: number;
   clock: Clock;
+  /**
+   * Years of age gained across one sim day.
+   * The play pace still speeds the clock. This is how fast a year passes on that clock.
+   * 0 keeps everyone's age while the day keeps moving.
+   */
+  ageYearsPerDay: number;
+  /** Who lives on the block, which shops are open, and whether that has made it busier or quieter. */
+  neighborhood: NeighborhoodRecord;
   agents: Agent[];
   objects: SimObject[];
   relationships: Relationship[];
@@ -281,6 +330,11 @@ export type World = {
   /** Building session on this street. Empty until the player calls a tool. */
   building: HouseholdModel;
   buildRevision: number;
+  /**
+   * Unpaid seconds at the Ellison stall, toward the next hour.
+   * The stall pays the household purse (simple money). Older saves omit this.
+   */
+  shopBank?: number;
 };
 
 export type SaveEnvelope = {

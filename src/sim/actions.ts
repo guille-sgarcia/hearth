@@ -29,6 +29,8 @@ import { isBusy, shiftAffinity, willAcceptTalk } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
 import { accrueShift, beginShift } from "./shift";
 import { changeInto, redress } from "./dress";
+import { LANE_SHOP_ID } from "./lane-shop";
+import { TRAINING_ROOM } from "./study";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
 const WALK_SPEED = 1.65;
@@ -653,6 +655,16 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
     }
     // Still apart, or not accepted yet: walk over, and the arrival decides.
     go(world, agent, partner.x, partner.z, { type: "talk", partnerId: partner.id }, null, partner.story ?? 0);
+    return;
+  }
+  if (intent.type === "tend") {
+    const site = workSiteById(LANE_SHOP_ID);
+    if (!site) return;
+    go(world, agent, site.useX, site.useZ, { type: "idle" });
+    return;
+  }
+  if (intent.type === "study") {
+    beginIntent(world, agent, { type: "work", objectId: TRAINING_ROOM.objectId, offerId: "read" });
     return;
   }
   const object = world.objects.find((item) => item.id === intent.objectId);

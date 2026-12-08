@@ -1,4 +1,6 @@
 import type { Agent, Appearance, World } from "../sim/types";
+import { lifeStageOf, stageLabel, yearsOf } from "../sim/aging";
+import { blockToneLabel } from "../sim/block";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
@@ -8,6 +10,7 @@ import { offersFor, reservedBy } from "../sim/object-actions";
 import { createPicturePanel } from "./picture";
 import type { GraphicsSettings } from "../view/graphics";
 import { nearestWorkSite, wageOf, WORK_REACH, workSiteById } from "../sim/workplaces";
+import { purchaseMarks, rentMarks, rentPeriodLabel } from "../sim/housing";
 import { OCCASIONS, OCCASION_LABELS, type Occasion, type Wearing } from "../sim/look/types";
 
 export type Hud = {
@@ -24,6 +27,10 @@ export type Hud = {
   onMakeOver: ((agentId: string | null) => void) | null;
   /** Have a household member change into an occasion's outfit now. */
   onChangeInto: ((agentId: string, occasion: Occasion) => void) | null;
+  /** Buy the home the player lives in, or go back to renting it. */
+  onTenure: (() => void) | null;
+  /** Play the other household. The city stays loaded. */
+  onSwitchHome: (() => void) | null;
   /** Show or hide the whole HUD (the creator hides it). */
   setHidden: (hidden: boolean) => void;
   /** Picture settings changed. */
@@ -72,6 +79,10 @@ export function createHud(): Hud {
         <div class="identity">
           <div class="name"></div>
           <div class="purse-label"></div>
+          <div class="home-row">
+            <button type="button" data-act="tenure"></button>
+            <button type="button" data-act="switch-home"></button>
+          </div>
           <div class="needs"></div>
         </div>
       </section>
@@ -85,6 +96,7 @@ export function createHud(): Hud {
         <div class="clock">
           <div class="time"></div>
           <div class="phase"></div>
+          <div class="lane"></div>
         </div>
       </section>
       <aside class="side" aria-label="Bonds">
@@ -114,6 +126,8 @@ export function createHud(): Hud {
     onPace: null,
     onMakeOver: null,
     onChangeInto: null,
+    onTenure: null,
+    onSwitchHome: null,
     setHidden: (hidden) => {
       root.style.display = hidden ? "none" : "";
     },
@@ -140,6 +154,8 @@ export function createHud(): Hud {
   if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
+  root.querySelector("[data-act=tenure]")?.addEventListener("click", () => hud.onTenure?.());
+  root.querySelector("[data-act=switch-home]")?.addEventListener("click", () => hud.onSwitchHome?.());
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
     button.addEventListener("click", () => {
       const index = Number(button.dataset.pace);
@@ -247,6 +263,7 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   const moodWord = root.querySelector(".mood-word") as HTMLElement;
   const time = root.querySelector(".time") as HTMLElement;
   const phase = root.querySelector(".phase") as HTMLElement;
+  const lane = root.querySelector(".lane") as HTMLElement;
   const mood = moodLabel(player);
   name.textContent = player.name;
   moodWord.textContent = mood;
@@ -254,12 +271,28 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   time.textContent = formatClock(world.clock.minute);
   const place = chunkContaining(player.x, player.z)?.name ?? "Cinder Lane";
   phase.textContent = `${phaseLabel(phaseOf(world.clock.minute))} · Day ${world.clock.day} · ${place}`;
+  const stage = stageLabel(player.lifeStage ?? lifeStageOf(yearsOf(player)));
+  lane.textContent = world.neighborhood ? `${stage} · ${blockToneLabel(world.neighborhood.bustle)}` : stage;
 
   const purse = householdMarks(world, player.id);
   const funds = root.querySelector(".funds") as HTMLElement;
+  const home = world.households.find((item) => item.id === player.householdId);
+  const owned = home?.tenure === "own";
+  const cadence = rentPeriodLabel(world.economy?.rentPeriodSimSeconds ?? 0);
+  const rent = home ? rentMarks(home.homeChunkId) : 0;
+  const billed = world.economy?.households.find((item) => item.id === home?.id)?.weeklyRentMarks ?? rent;
+  const price = home ? purchaseMarks(home.homeChunkId) : 0;
   funds.setAttribute("aria-label", `${purse.household} funds ${purse.marks}`);
-  (root.querySelector(".purse-label") as HTMLElement).textContent = purse.household;
+  (root.querySelector(".purse-label") as HTMLElement).textContent = owned
+    ? `${purse.household} · owns`
+    : `${purse.household} · rents ${billed} ${cadence}`;
   (root.querySelector(".purse-value") as HTMLElement).textContent = String(purse.marks);
+  const tenureButton = root.querySelector("[data-act=tenure]") as HTMLButtonElement;
+  tenureButton.textContent = owned ? `Rent · ${rent} ${cadence}` : `Buy · ${price}`;
+  const other = world.households.find((item) => item.id !== player.householdId);
+  const switchButton = root.querySelector("[data-act=switch-home]") as HTMLButtonElement;
+  switchButton.hidden = !other;
+  switchButton.textContent = other ? `Play ${other.name.replace(/ House$/, "")}` : "";
   if (portrait) drawPortrait(portrait, player.appearance);
 
   const active = matchingPace(world.clock.timeScale);
