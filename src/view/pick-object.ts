@@ -1,5 +1,9 @@
 import * as THREE from "three";
+import { ashLoftPolygon, ashSlabTop } from "../building/ash-loft.ts";
+import { pointInPolygon } from "../building/geom.ts";
 import { walkField } from "../building/occupy.ts";
+import { FINISHED_FLOOR } from "../building/stories.ts";
+import { insideClosedHouse } from "../sim/layout";
 import { offersFor, spotMates } from "../sim/object-actions";
 import type { SimObject, World } from "../sim/types";
 
@@ -160,6 +164,39 @@ export const STAIR_TARGET = "stair:";
  * The stair the ray meets first, if it meets one before `nearest` (the distance to a piece it
  * already hit): its treads' box, turned with the flight, from the lower floor up to the upper.
  */
+export type FloorHit = { x: number; y: number; z: number; story: number };
+
+function planePoint(ray: THREE.Ray, y: number): { x: number; z: number; distance: number } | null {
+  const dy = ray.direction.y;
+  if (Math.abs(dy) < 1e-5) return null;
+  const t = (y - ray.origin.y) / dy;
+  if (t < 0.05) return null;
+  return { x: ray.origin.x + ray.direction.x * t, z: ray.origin.z + ray.direction.z * t, distance: t };
+}
+
+/**
+ * The floor under a click. Exterior ground is y=0, a closed house's floor is the finished
+ * interior, and the upper slab is used only while that floor is the one being looked at
+ * (otherwise the click falls through the hidden slab onto the room below).
+ */
+export function pickFloor(ray: THREE.Ray, watchedStory: number): FloorHit | null {
+  const loft = ashLoftPolygon();
+  const inLoft = (x: number, z: number) => pointInPolygon({ x, z }, loft);
+  const inside = (x: number, z: number) => insideClosedHouse(x, z) !== null;
+  const hits: (FloorHit & { distance: number })[] = [];
+  const add = (y: number, story: number, ok: (x: number, z: number) => boolean): void => {
+    const hit = planePoint(ray, y);
+    if (!hit || !ok(hit.x, hit.z)) return;
+    hits.push({ x: hit.x, y, z: hit.z, story, distance: hit.distance });
+  };
+  if (watchedStory >= 1) add(ashSlabTop(), 1, inLoft);
+  add(FINISHED_FLOOR, 0, (x, z) => inside(x, z) && (watchedStory < 1 || !inLoft(x, z)));
+  add(0, 0, (x, z) => !inside(x, z));
+  hits.sort((a, b) => a.distance - b.distance);
+  const first = hits[0];
+  return first ? { x: first.x, y: first.y, z: first.z, story: first.story } : null;
+}
+
 export function pickStair(ray: THREE.Ray, nearest = Infinity): string | null {
   let best: string | null = null;
   let bestDistance = nearest;

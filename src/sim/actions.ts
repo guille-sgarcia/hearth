@@ -159,7 +159,132 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
     failRoute(world, agent, next);
     return;
   }
+  waypoints = smoothWaypoints(waypoints);
   agent.action = { type: "go", waypoints, next, stuck: 0 };
+}
+
+function wrapAngle(delta: number): number {
+  let turn = delta;
+  while (turn > Math.PI) turn -= Math.PI * 2;
+  while (turn < -Math.PI) turn += Math.PI * 2;
+  return turn;
+}
+
+/**
+ * Drop grid corners the body can see straight past, then shave a sharp corner into two points
+ * so the walk bends instead of pivoting on a cell centre. A leg that would cut a wall or a
+ * piece is left as the grid walked it. Stairs stay a link: each story is smoothed on its own.
+ */
+function smoothWaypoints(points: { x: number; z: number; story?: number }[]): { x: number; z: number; story?: number }[] {
+  const out: { x: number; z: number; story?: number }[] = [];
+  let run: { x: number; z: number; story?: number }[] = [];
+  let story = points[0]?.story;
+  const flush = (): void => {
+    if (run.length === 0) return;
+    out.push(...smoothRun(run, story ?? 0));
+    run = [];
+  };
+  for (const point of points) {
+    if (run.length > 0 && point.story !== story) {
+      flush();
+      story = point.story;
+    }
+    run.push(point);
+  }
+  flush();
+  return out;
+}
+
+function smoothRun(points: { x: number; z: number; story?: number }[], story: number): { x: number; z: number; story?: number }[] {
+  if (points.length <= 2) return points;
+  const pulled: { x: number; z: number; story?: number }[] = [points[0]];
+  let i = 0;
+  while (i < points.length - 1) {
+    let j = points.length - 1;
+    while (j > i + 1 && !segmentClear(points[i].x, points[i].z, points[j].x, points[j].z, story, BODY_RADIUS)) j -= 1;
+    pulled.push(points[j]);
+    i = j;
+  }
+  if (pulled.length < 3) return pulled;
+  const cut: { x: number; z: number; story?: number }[] = [pulled[0]];
+  for (let k = 1; k < pulled.length - 1; k += 1) {
+    const prev = cut[cut.length - 1];
+    const corner = pulled[k];
+    const next = pulled[k + 1];
+    const inDx = corner.x - prev.x;
+    const inDz = corner.z - prev.z;
+    const outDx = next.x - corner.x;
+    const outDz = next.z - corner.z;
+    const inLen = Math.hypot(inDx, inDz);
+    const outLen = Math.hypot(outDx, outDz);
+    const trim = Math.min(0.34, inLen * 0.4, outLen * 0.4);
+    if (trim < 0.08 || inLen < 1e-4 || outLen < 1e-4) {
+      cut.push(corner);
+      continue;
+    }
+    const a = { ...corner, x: corner.x - (inDx / inLen) * trim, z: corner.z - (inDz / inLen) * trim };
+    const b = { ...corner, x: corner.x + (outDx / outLen) * trim, z: corner.z + (outDz / outLen) * trim };
+    if (!segmentClear(a.x, a.z, b.x, b.z, story, BODY_RADIUS)) {
+      cut.push(corner);
+      continue;
+    }
+    cut.push(a, b);
+  }
+  cut.push(pulled[pulled.length - 1]);
+  return cut;
+}
+
+/** Where a person is going, if they already have a point in mind. */
+function aimedAt(agent: Agent): { x: number; z: number; story: number } | null {
+  const action = agent.action;
+  if (action?.type === "go" && action.waypoints.length > 0) {
+    const last = action.waypoints[action.waypoints.length - 1];
+    return { x: last.x, z: last.z, story: last.story ?? agent.story ?? 0 };
+  }
+  const queued = agent.queue ?? [];
+  for (let i = queued.length - 1; i >= 0; i -= 1) {
+    const to = queued[i]?.to;
+    if (to) return to;
+  }
+  return null;
+}
+
+/** True when a body, or the spot another body is heading for, already has this point. */
+function spotTaken(world: World, agent: Agent, x: number, z: number, story: number): boolean {
+  if (bodyBlocked(x, z, BODY_RADIUS, story)) return true;
+  for (const other of world.agents) {
+    if (other.id === agent.id || (other.story ?? 0) !== story) continue;
+    const need = bodyClearance(agent.appearance, other.appearance);
+    if (Math.hypot(other.x - x, other.z - z) < need) return true;
+    const aim = aimedAt(other);
+    if (aim && aim.story === story && Math.hypot(aim.x - x, aim.z - z) < need) return true;
+  }
+  return false;
+}
+
+/**
+ * The clicked point when a body fits there and nobody else is bound for it. Otherwise the
+ * nearest clear point, using the same body-clearance radius two standing people keep apart.
+ */
+export function clearSpot(
+  world: World,
+  agent: Agent,
+  x: number,
+  z: number,
+  story: number,
+): { x: number; z: number; story: number } | null {
+  if (!spotTaken(world, agent, x, z, story)) return { x, z, story };
+  for (let ring = 1; ring <= 18; ring += 1) {
+    const radius = ring * 0.12;
+    const count = 8 + ring * 2;
+    for (let k = 0; k < count; k += 1) {
+      const angle = (k / count) * Math.PI * 2;
+      const cx = x + Math.cos(angle) * radius;
+      const cz = z + Math.sin(angle) * radius;
+      if (!spotTaken(world, agent, cx, cz, story)) return { x: cx, z: cz, story };
+    }
+  }
+  return null;
 }
 
 /**
@@ -309,6 +434,18 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
   };
   while (queue.length > 0) {
     const next = queue[0];
+    if (next?.to) {
+      queue.shift();
+      const spot = clearSpot(world, agent, next.to.x, next.to.z, next.to.story);
+      if (!spot) {
+        tell("Nowhere to stand there");
+        continue;
+      }
+      go(world, agent, spot.x, spot.z, { type: "idle", label: next.label || "Go here" }, null, spot.story);
+      if (agent.action) return;
+      tell("Can't find a way there");
+      continue;
+    }
     const object = next ? world.objects.find((item) => item.id === next.objectId) : undefined;
     const holder = object && reservedBy(world, object.id, agent.id) ? usedBy(world, object.id, agent.id) : null;
     const blocked =
@@ -394,9 +531,43 @@ export function queueUse(
   agent.queue = [...(agent.queue ?? []), toQueued(object, offer)];
   // The player's own click wins over a chat they were drawn into.
   if (agent.role === "player" && agent.action?.type === "talk") leaveTalk(world, agent);
+  // A shift has no end of its own. Standing up from it is a safe point: they stay where they are.
+  yieldShift(world, agent);
   if (!agent.action) {
     promoteQueue(world, agent, true);
     if (!agent.action) return { ok: false, reason: `Can't find a way to the ${object.label.toLowerCase()}` };
+  }
+  return { ok: true };
+}
+
+/** A workplace shift ends where the person stands. The list waiting behind it is kept. */
+function yieldShift(world: World, agent: Agent): void {
+  if (agent.action?.type !== "shift") return;
+  const queue = agent.queue;
+  agent.action = null;
+  redress(world, agent);
+  agent.queue = queue;
+}
+
+/**
+ * Queue a walk to a point on the floor. If the person is free they set off at once; otherwise
+ * it waits behind whatever they are already doing. Two people are not sent to the same spot.
+ */
+export function queueWalk(
+  world: World,
+  agent: Agent,
+  x: number,
+  z: number,
+  story = agent.story ?? 0,
+): { ok: true } | { ok: false; reason: string } {
+  const spot = clearSpot(world, agent, x, z, story);
+  if (!spot) return { ok: false, reason: "Nowhere to stand there" };
+  if (agent.role === "player" && agent.action?.type === "talk") leaveTalk(world, agent);
+  agent.queue = [...(agent.queue ?? []), { objectId: "", verb: "sit", clip: "sit", label: "Go here", hold: 0, to: spot }];
+  yieldShift(world, agent);
+  if (!agent.action) {
+    promoteQueue(world, agent, true);
+    if (!agent.action) return { ok: false, reason: "Can't find a way there" };
   }
   return { ok: true };
 }
@@ -991,7 +1162,24 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const dx = target.x - agent.x;
     const dz = target.z - agent.z;
     const distance = Math.hypot(dx, dz);
-    const step = WALK_SPEED * realSeconds;
+    let speedScale = 1;
+    // The player turns toward the next step before striding out, and eases to a stop at the end.
+    if (agent.role === "player" && distance > 1e-5) {
+      const heading = Math.atan2(dx, dz);
+      const delta = wrapAngle(heading - agent.yaw);
+      const turn = Math.min(Math.abs(delta), 5.5 * realSeconds);
+      if (delta !== 0) agent.yaw += Math.sign(delta) * turn;
+      const align = Math.cos(delta);
+      speedScale = align > 0.9 ? 1 : align > 0.4 ? 0.42 : 0.1;
+      let remain = distance;
+      for (let i = 1; i < action.waypoints.length; i += 1) {
+        const from = action.waypoints[i - 1];
+        const toward = action.waypoints[i];
+        remain += Math.hypot(toward.x - from.x, toward.z - from.z);
+      }
+      speedScale *= Math.min(1, Math.max(0.32, remain / 0.9));
+    }
+    const step = WALK_SPEED * realSeconds * speedScale;
     const occupied = blockedByBody(world, agent, target.x, target.z);
     const arriveStory = target.story ?? agent.story ?? 0;
     if (distance <= Math.max(0.12, step) && !hitsBody(world, agent, target.x, target.z) && !bodyBlocked(target.x, target.z, BODY_RADIUS, arriveStory)) {
@@ -1006,7 +1194,7 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     }
     slide(world, agent, dx / Math.max(distance, 1e-6), dz / Math.max(distance, 1e-6), Math.min(step, distance), true);
     const closer = Math.hypot(target.x - agent.x, target.z - agent.z) < distance - 1e-4;
-    agent.yaw = Math.atan2(dx, dz);
+    if (agent.role !== "player") agent.yaw = Math.atan2(dx, dz);
     // Meeting someone is standing against them, not stepping into their body.
     if (action.next.type === "talk") {
       const partnerId = action.next.partnerId;

@@ -28,6 +28,14 @@ export type Hud = {
   setHidden: (hidden: boolean) => void;
   /** Picture settings changed. */
   onGraphics: ((settings: GraphicsSettings) => void) | null;
+  /** Camera follows the selected person. */
+  onFollow: ((on: boolean) => void) | null;
+  /** Look at the ground floor (0) or the upper floor (1). */
+  onFloor: ((story: number) => void) | null;
+  /** How much of the walls stay up: the usual cut, hidden, or shown. */
+  onWalls: ((mode: "cut" | "down" | "up") => void) | null;
+  /** The Follow button, when the camera is panned free or brought back. */
+  setFollow: (on: boolean) => void;
 };
 
 const NEED_LABELS: readonly [MotiveId, string, string][] = [
@@ -83,6 +91,11 @@ export function createHud(): Hud {
           <div class="time"></div>
           <div class="phase"></div>
         </div>
+        <div class="glance" aria-label="Camera">
+          <button type="button" data-cam="follow" aria-pressed="true">Follow</button>
+          <button type="button" data-cam="floor">Upper</button>
+          <button type="button" data-cam="walls" data-mode="cut">Cut</button>
+        </div>
       </section>
       <aside class="side" aria-label="Bonds">
         <h2>Bonds</h2>
@@ -111,6 +124,10 @@ export function createHud(): Hud {
     onPace: null,
     onMakeOver: null,
     onChangeInto: null,
+    onFollow: null,
+    onFloor: null,
+    onWalls: null,
+    setFollow: () => undefined,
     setHidden: (hidden) => {
       root.style.display = hidden ? "none" : "";
     },
@@ -137,6 +154,33 @@ export function createHud(): Hud {
   if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
   root.querySelector("[data-act=save]")?.addEventListener("click", () => hud.onSave?.());
   root.querySelector("[data-act=load]")?.addEventListener("click", () => hud.onLoad?.());
+  const followBtn = root.querySelector<HTMLButtonElement>("[data-cam=follow]")!;
+  const floorBtn = root.querySelector<HTMLButtonElement>("[data-cam=floor]")!;
+  const wallsBtn = root.querySelector<HTMLButtonElement>("[data-cam=walls]")!;
+  const WALLS = ["cut", "down", "up"] as const;
+  const WALL_LABEL = { cut: "Cut", down: "Hide", up: "Show" } as const;
+  hud.setFollow = (on) => {
+    followBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on) floorBtn.textContent = "Upper";
+  };
+  followBtn.addEventListener("click", () => {
+    const on = followBtn.getAttribute("aria-pressed") !== "true";
+    hud.setFollow(on);
+    hud.onFollow?.(on);
+  });
+  floorBtn.addEventListener("click", () => {
+    const story = floorBtn.textContent === "Upper" ? 1 : 0;
+    floorBtn.textContent = story === 1 ? "Ground" : "Upper";
+    hud.setFollow(false);
+    hud.onFloor?.(story);
+  });
+  wallsBtn.addEventListener("click", () => {
+    const now = wallsBtn.dataset.mode === "down" || wallsBtn.dataset.mode === "up" ? wallsBtn.dataset.mode : "cut";
+    const next = WALLS[(WALLS.indexOf(now) + 1) % WALLS.length];
+    wallsBtn.dataset.mode = next;
+    wallsBtn.textContent = WALL_LABEL[next];
+    hud.onWalls?.(next);
+  });
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((button) => {
     button.addEventListener("click", () => {
       const index = Number(button.dataset.pace);

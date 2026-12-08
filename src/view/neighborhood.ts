@@ -61,6 +61,14 @@ export type View = {
   wallCut: "up" | "cut" | "down";
   /** Story the build camera is looking at. Ground is 0. */
   editStory: number;
+  /** Play camera tracks the selected person. Panning turns this off. */
+  follow: boolean;
+  /** Where the camera looks while it is not following. */
+  orbit: THREE.Vector3;
+  /** Floor the play camera is opened onto. Null follows the person's own story. */
+  floorWatch: number | null;
+  /** Play-mode walls: the usual cut, hidden, or left standing. */
+  playWalls: "cut" | "down" | "up";
   terrain: THREE.Group;
   mark: THREE.Group;
   markSpin: number;
@@ -973,7 +981,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   if (kit?.frontGate) placeFrontGates(city, kit.frontGate);
 
   const lookAt = frameGarage(camera, null);
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, lookAt, terrain, floorPads, useMeshes, outline, shades };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, follow: true, orbit: new THREE.Vector3(10, 1.5, 8), floorWatch: null, playWalls: "cut", lookAt, terrain, floorPads, useMeshes, outline, shades };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -2271,12 +2279,14 @@ export function updateView(view: View, world: World, dt: number): void {
   const pavilion = player && !house ? insidePavilion(player.x, player.z) : null;
   const shop = player && !house && !pavilion ? insideWorkplace(player.x, player.z) : null;
   const insideId = house?.id ?? pavilion?.id ?? shop?.id ?? null;
+  const watchedStory = view.editing ? null : view.floorWatch;
   view.camera.camera.getWorldPosition(_cam);
   // Out in a yard beside a house, the camera may stand over that house (looking out at the
   // person past it): then the house is cut away as it is for someone inside, so the camera looks
   // down through its rooms rather than at a loft floor or a ceiling from above.
   const beside = !insideId && player && !view.editing ? houseBeside(player.x, player.z) : null;
-  const viewId = insideId ?? (beside && cameraOver(beside, _cam) ? beside : null);
+  let viewId = insideId ?? (beside && cameraOver(beside, _cam) ? beside : null);
+  if (watchedStory !== null) viewId = "ash-house";
 
   const adopted = world.building.adoptedStructureId;
   const loft = view.scene.getObjectByName("ash-upper");
@@ -2447,7 +2457,7 @@ export function updateView(view: View, world: World, dt: number): void {
   // is for any house the player is in: otherwise the camera looks at the loft's underside
   // (in build mode, while the ground story is being edited.)
   if (loft?.visible) {
-    const below = view.editing ? view.editStory === 0 : viewId === "ash-house" && (player?.story ?? 0) === 0;
+    const below = view.editing ? view.editStory === 0 : watchedStory !== null ? watchedStory === 0 : viewId === "ash-house" && (player?.story ?? 0) === 0;
     for (const child of loft.children) {
       if (child.name !== "ash-loft-slab" && child.userData.hearth_upper !== 1) continue;
       // Up there, the walls and the roof keep the cut the loops above gave them (the roof is
@@ -2468,7 +2478,7 @@ export function updateView(view: View, world: World, dt: number): void {
   }
   // The loft's den goes with the loft floor: away while the person (or build mode) is below.
   if (loftDen === undefined) loftDen = view.scene.getObjectByName("ash-loft-den") ?? null;
-  if (loftDen) loftDen.visible = view.editing ? view.editStory === 1 : !(viewId === "ash-house" && (player?.story ?? 0) === 0);
+  if (loftDen) loftDen.visible = view.editing ? view.editStory === 1 : watchedStory !== null ? watchedStory > 0 : !(viewId === "ash-house" && (player?.story ?? 0) === 0);
   // Out in a yard beside a house: any wall, loft wall or roof of it that stands between the
   // camera and the person is put away (as a porch canopy is), so the camera never has to pull in
   // to a close-up or look at plaster.
@@ -2586,6 +2596,34 @@ export function updateView(view: View, world: World, dt: number): void {
   const fog = view.scene.fog as THREE.Fog;
   fog.color.copy(horizon);
 
+  // Play mode can open a floor or put the walls away without entering build mode.
+  if (!view.editing && view.playWalls !== "cut" && viewId) {
+    const upper = view.scene.getObjectByName("ash-upper");
+    if (view.playWalls === "down") {
+      for (const wall of view.walls) {
+        if (wall.userData.hearth_structure === viewId) wall.visible = false;
+      }
+      if (upper && viewId === "ash-house") {
+        for (const child of upper.children) {
+          if (child.userData.hearth_kind === "wall") child.visible = false;
+        }
+      }
+    } else {
+      for (const wall of view.walls) {
+        if (wall.userData.hearth_structure !== viewId) continue;
+        setStub(wall, false);
+        wall.visible = true;
+      }
+      if (upper && viewId === "ash-house") {
+        for (const child of upper.children) {
+          if (child.userData.hearth_kind !== "wall") continue;
+          setStub(child, false);
+          child.visible = true;
+        }
+      }
+    }
+  }
+
   if (player) {
     const rig = view.characters.get(player.id);
     const life = rig ? rig.wrapper.position.clone().add(new THREE.Vector3(0, 1.15, 0)) : new THREE.Vector3(player.x, 1.2, player.z);
@@ -2599,7 +2637,13 @@ export function updateView(view: View, world: World, dt: number): void {
         life.y -= 0.72;
       }
     }
-    let focus = view.lookAt ? view.lookAt.clone() : life;
+    let focus: THREE.Vector3;
+    if (view.lookAt) focus = view.lookAt.clone();
+    else if (!view.editing && view.follow) {
+      focus = life;
+      view.orbit.copy(life);
+    } else if (!view.editing) focus = view.orbit;
+    else focus = life;
     if (!view.lookAt && view.editing && world.building.walls.length > 0) {
       let sx = 0;
       let sz = 0;

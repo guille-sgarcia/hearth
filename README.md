@@ -45,9 +45,12 @@ Open <http://127.0.0.1:5173>.
 
 | Input | Action |
 | --- | --- |
-| WASD or arrow keys | Walk |
-| Drag | Look around |
+| Click the floor, then Go here | Walk there |
+| Click a bed, seat, or other piece | Choose what to do. It waits its turn |
+| Drag | Turn the camera |
+| Right-drag or middle-drag | Pan the camera |
 | Mouse wheel | Zoom |
+| Follow, Upper, Cut | Follow the person, switch floor, hide or show walls |
 | E | Use the nearest bed, fridge, desk, seat, or person |
 | Space | Pause or resume the day |
 | 1, 2, 3 | Set the pace |

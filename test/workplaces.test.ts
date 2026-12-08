@@ -1,3 +1,4 @@
+import { queueWalk } from "../src/sim/actions";
 import { describe, expect, it } from "vitest";
 import { CAREERS } from "../src/economy/catalog.ts";
 import { findPath } from "../src/sim/grid";
@@ -95,10 +96,11 @@ describe("workplaces on Cinder Lane", () => {
 
     world.clock.minute = 10 * 60;
     player.action = { type: "shift", workplaceId: "ferry", banked: 0 };
-    world.control.wishX = 1;
-    world.control.wishZ = 0;
+    const stood = player.x;
+    expect(queueWalk(world, player, player.x + 4, player.z, 0).ok).toBe(true);
     simulate(world, 0.2);
-    expect(player.action).toBeNull();
+    expect(player.action?.type).not.toBe("shift");
+    expect(Math.abs(player.x - stood)).toBeLessThan(2);
     const left = player.money;
     simulate(world, 40);
     expect(player.money).toBe(left);
