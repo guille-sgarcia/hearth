@@ -117,7 +117,8 @@ describe("goals", () => {
     expect(horizons).toEqual(["now", "today", "week", "month", "year", "life"]);
     expect(HORIZON_MINUTES.life).toBe(Number.POSITIVE_INFINITY);
 
-    world.clock.minute = 23 * 60;
+    // 6:30 is after the night and before the shift, so the week goal is what sends her to the desk.
+    world.clock.minute = 6 * 60 + 30;
     adele.x = 13.15;
     adele.z = 7.15;
     adele.action = null;

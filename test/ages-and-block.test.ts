@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_YEARS_PER_DAY, agePeople, lifeStageOf, setAgeSpeed, yearsOf } from "../src/sim/aging";
-import { BUSY_AT, QUIET_AT, blockToneLabel, bustleTone, driftNeighborhood, shopOpen } from "../src/sim/block";
+import { BUSY_AT, DAY_SHIFT, QUIET_AT, blockToneLabel, bustleTone, dayLine, driftNeighborhood, shopOpen } from "../src/sim/block";
+import { atHome } from "../src/sim/commute";
 import { applyTick, captureTick } from "../src/sim/live-tick";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
 import { simulate } from "../src/sim/simulate";
@@ -114,7 +115,7 @@ describe("age on the clock", () => {
     expect(older.ageYearsPerDay).toBe(DEFAULT_YEARS_PER_DAY);
     expect(older.agents.find((agent) => agent.id === "mira")!.ageYears).toBe(29);
     expect(older.agents.every((agent) => agent.lifeStage === "adult")).toBe(true);
-    expect(older.neighborhood.residentIds).toEqual(["adele", "jonah", "mira", "ren"]);
+    expect(older.neighborhood.residentIds).toEqual(["adele", "jonah", "mira", "nia", "ren"]);
   });
 });
 
@@ -152,6 +153,75 @@ describe("neighborhood record", () => {
     driftNeighborhood(world, 12 * 60);
     expect(bustleTone(world.neighborhood.bustle)).toBe("busy");
     expect(world.neighborhood.drift).toContain("The block grew busier");
+  });
+
+  it("lets a new day nudge bustle a little from who is home and which doors are open", () => {
+    expect(dayLine(0, 4, 0, 8)).toBe(0);
+    expect(dayLine(4, 4, 8, 8)).toBeCloseTo(1);
+    expect(dayLine(2, 4, 4, 8)).toBeCloseTo(0.5);
+
+    const shut = createWorld(1);
+    shut.clock.day = 7;
+    shut.clock.minute = 12 * 60;
+    shut.neighborhood.bustle = 0.36;
+    const ids = shut.agents.map((agent) => agent.id);
+    const spots = shut.agents.map((agent) => ({ id: agent.id, x: agent.x, z: agent.z }));
+    const homes = shut.households.map((home) => home.homeChunkId);
+    driftNeighborhood(shut, 0, true);
+    expect(shut.neighborhood.openShopIds).toHaveLength(0);
+    expect(shut.agents.filter((agent) => atHome(agent)).length).toBeLessThan(shut.agents.length);
+    expect(shut.neighborhood.bustle).toBeCloseTo(0.36 - DAY_SHIFT);
+    expect(shut.neighborhood.drift).toContain("A new day shifted the block");
+    expect(shut.agents.map((agent) => agent.id)).toEqual(ids);
+    expect(shut.households.map((home) => home.homeChunkId)).toEqual(homes);
+    for (const agent of shut.agents) {
+      const spot = spots.find((item) => item.id === agent.id)!;
+      expect(agent.x).toBe(spot.x);
+      expect(agent.z).toBe(spot.z);
+    }
+
+    const full = createWorld(1);
+    full.clock.day = 7;
+    full.clock.minute = 12 * 60;
+    full.neighborhood.bustle = 0.36;
+    for (const agent of full.agents) {
+      if (atHome(agent)) continue;
+      agent.x = 8;
+      agent.z = 8;
+    }
+    expect(full.agents.filter((agent) => atHome(agent))).toHaveLength(full.agents.length);
+    driftNeighborhood(full, 0, true);
+    expect(full.agents).toHaveLength(ids.length);
+    expect(full.neighborhood.bustle).toBeCloseTo(0.36 + DAY_SHIFT);
+
+    const open = createWorld(1);
+    open.clock.minute = 10 * 60;
+    open.neighborhood.bustle = 0.5;
+    driftNeighborhood(open, 0, true);
+    expect(open.neighborhood.openShopIds).toHaveLength(WORK_SITES.length);
+    expect(open.neighborhood.bustle).toBeCloseTo(0.5 + DAY_SHIFT);
+
+    const held = createWorld(1);
+    held.clock.day = 7;
+    held.clock.minute = 12 * 60;
+    held.neighborhood.bustle = 0.36;
+    driftNeighborhood(held, 0);
+    expect(held.neighborhood.bustle).toBeCloseTo(0.36);
+    expect(held.neighborhood.drift).toEqual([]);
+  });
+
+  it("nudges the block when the clock crosses midnight", () => {
+    const world = createWorld(1);
+    world.clock.minute = 1439;
+    world.neighborhood.bustle = 0.5;
+    const ids = world.agents.map((agent) => agent.id);
+    const homes = world.households.map((home) => home.homeChunkId);
+    simulate(world, 1);
+    expect(world.clock.day).toBe(2);
+    expect(world.agents.map((agent) => agent.id)).toEqual(ids);
+    expect(world.households.map((home) => home.homeChunkId)).toEqual(homes);
+    expect(world.neighborhood.bustle).toBeCloseTo(0.5 - DAY_SHIFT, 2);
+    expect(world.neighborhood.drift).toContain("A new day shifted the block");
   });
 
   it("notes who moved onto the block and who left", () => {

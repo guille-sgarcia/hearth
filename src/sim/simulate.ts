@@ -1,19 +1,20 @@
-import { progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
+import { applyGroupShift, finishSocial, progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
 import { advanceAway, catchUpDay, inCameraRange } from "./away";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
 import { runningActivities } from "./channels";
 import { chooseIntent, noteDawn } from "./decisions";
+import { markSpeaking, tickConversations } from "./social/model";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
 import { operateShop } from "./lane-shop";
 import { syncPurse } from "./link";
 import { fadeMemories } from "./memory";
-import { decayNeeds } from "./needs";
+import { decayNeeds, motiveLevels } from "./needs";
 import { applyStream } from "./stream";
 import { practiceSkill } from "./study";
-import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock } from "./time";
+import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock, isNight } from "./time";
 import type { Agent, World } from "./types";
 import { servingsHeld } from "./object-actions";
 
@@ -21,16 +22,36 @@ function nowMinutes(world: World): number {
   return world.clock.day * 1440 + world.clock.minute;
 }
 
+/**
+ * A stroll can be cut short for a meal, a bed, or something fun.
+ * The same lines the scores already use: hunger under 35, fun under 30,
+ * energy under 45 by day, and any energy that is not already full at night.
+ */
+function motivePull(world: World, agent: Agent): boolean {
+  if (agent.needs.hunger < 35) return true;
+  if (motiveLevels(agent).fun < 30) return true;
+  if (agent.needs.energy > 88) return false;
+  if (isNight(world.clock.minute)) return true;
+  return agent.needs.energy < 45;
+}
+
 function maybeDecide(world: World, agent: Agent): void {
   if (agent.role !== "resident") return;
   const running = runningActivities(agent);
-  const wandering = running.length === 1 && running[0].type === "go" && running[0].next.type === "idle";
+  const stroll = running.length === 1 && running[0].type === "go" && running[0].next.type === "idle" ? running[0] : null;
+  const due = nowMinutes(world) >= agent.thinkAt;
   // Walking and talking, or sitting and eating, is not a free moment to pick something else.
-  const idle = running.length === 0 || (wandering && nowMinutes(world) >= agent.thinkAt);
-  if (!idle) return;
+  // A stroll whose timer has not come up still gives way when hunger, energy, or fun is pressing.
+  if (running.length > 0 && !(stroll && (due || motivePull(world, agent)))) return;
   const intent = chooseIntent(world, agent);
+  // Work, company, weather, and the cab keep the stroll's timer. Only these three may end it early.
+  if (stroll && !due && intent.type !== "eat" && intent.type !== "sleep" && intent.type !== "fun") {
+    agent.thinkAt = nowMinutes(world) + 3;
+    return;
+  }
   beginIntent(world, agent, intent);
   noteDawn(world, agent, intent);
+  if (stroll && agent.action === stroll) agent.thinkAt = nowMinutes(world) + 3;
   if (agent.action?.type === "go" && agent.action.next.type === "idle") {
     agent.thinkAt = nowMinutes(world) + 3;
   }
@@ -61,11 +82,13 @@ function substep(world: World, realSeconds: number): void {
   const before = nowMinutes(world);
   const day = world.clock.day;
   advanceClock(world.clock, realSeconds);
-  if (world.clock.day !== day) rollDuties(world);
+  const newDay = world.clock.day !== day;
+  if (newDay) rollDuties(world);
   agePeople(world, simMinutes);
-  driftNeighborhood(world, simMinutes);
+  driftNeighborhood(world, simMinutes, newDay);
   maintainGoals(world);
   restock(world, before);
+  markSpeaking(world);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player && world.control.interact) {
     world.control.interact = false;
@@ -88,6 +111,8 @@ function substep(world: World, realSeconds: number): void {
     decayNeeds(agent, simMinutes);
     fadeMemories(agent, simMinutes);
   }
+  for (const groupId of tickConversations(world, simMinutes)) finishSocial(world, groupId);
+  applyGroupShift(world);
   operateShop(world, simMinutes);
   practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);

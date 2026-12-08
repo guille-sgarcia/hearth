@@ -1,6 +1,7 @@
 import type { HouseholdModel } from "../building/model.ts";
 import type { EconomyState } from "../economy/types.ts";
 import type { CityRelationships } from "../../relationships/src/types.ts";
+import type { Society } from "./social/types";
 import type { Appearance } from "./appearance";
 import type { DutyState } from "./duties";
 import type { LookV2, Occasion, Wearing } from "./look/types";
@@ -262,7 +263,17 @@ export type Agent = {
    * ends, not when the camera arrives.
    */
   hands?: { objectId: string; clip: ClipId };
+  /**
+   * Food taken from a fridge or a counter. It stays in the hands until a later
+   * meal. A dish from that meal stays dirty until it is washed.
+   */
+  carried?: Carried;
 };
+
+/** Food still in the hands, or a dish left dirty after it was used. */
+export type Carried =
+  | { kind: "food"; from: "fridge" | "counter" }
+  | { kind: "dish"; dirty: true };
 
 /** An agent as stored in a save: the derived appearance is left out. */
 export type SavedAgent = Omit<Agent, "appearance">;
@@ -359,6 +370,8 @@ export type World = {
   agents: Agent[];
   objects: SimObject[];
   relationships: Relationship[];
+  /** Directional feelings, family, conversation groups, and news. */
+  society: Society;
   households: Household[];
   activeChunks: string[];
   control: Control;

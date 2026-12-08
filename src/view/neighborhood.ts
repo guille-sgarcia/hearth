@@ -28,7 +28,7 @@ import { createContactProbe, type ContactProbe } from "./contact-probe";
 import { clipAmount } from "./action-clip";
 import { frameGarage, placeGarageAndDriveway } from "./garage";
 import { seatFrontSteps } from "./front-steps";
-import { createCamera, updateCamera, type CameraRig } from "./camera";
+import { createCamera, playFocus, updateCamera, type CameraRig } from "./camera";
 import { createHearthMark, stirHearthMark } from "./hearth-mark";
 import { mountHouseNumbers } from "./house-number";
 import { tuneMaterials } from "./graphics";
@@ -1969,11 +1969,23 @@ export const STUB_RISE = 0.36;
 
 type Rest = { sy: number; py: number; base: number; top: number; parentY: number; span: number };
 
+type WallGoal = { kind: "cut"; floorY?: number } | { kind: "hide" } | { kind: "show" };
+
+/** Goals for this frame. Null applies a cut at once, which the tests and build mode rely on. */
+let pictured: Map<THREE.Object3D, WallGoal> | null = null;
+
 /**
  * Lower a wall to a stub (or stand it back up): the mesh is squashed toward its own foot, so its
  * bottom stays where it was and its top comes down to a little above the floor it stands on.
  */
 export function setStub(obj: THREE.Object3D, on: boolean, floorY?: number): void {
+  if (pictured) {
+    // A wall that is already standing is left alone. One that is down, or on its way, keeps a goal.
+    if (!on && !obj.userData.hearth_stubbed && !obj.userData.hearth_easing && !awayFromRest(obj)) return;
+    pictured.set(obj, on ? { kind: "cut", floorY } : { kind: "show" });
+    if (on) obj.userData.hearth_stubbed = true;
+    return;
+  }
   let rest = obj.userData.hearth_rest as Rest | undefined;
   if (!on) {
     if (rest && obj.userData.hearth_stubbed) {
@@ -2017,6 +2029,120 @@ const _stubParent = new THREE.Vector3();
 
 /** A cut wall shorter than this along its run is put away, not kept as a block. */
 export const SHORT_STUB = 0.6;
+
+/** How fast a wall in view eases toward cut, hide, or show. About half a second to settle. */
+const PICTURE_RATE = 5.5;
+
+function openWallPicture(): void {
+  pictured = new Map();
+}
+
+function awayFromRest(obj: THREE.Object3D): boolean {
+  const rest = obj.userData.hearth_rest as Rest | undefined;
+  if (!rest) return false;
+  return Math.abs(obj.scale.y - rest.sy) > 0.001 || Boolean(obj.userData.hearth_stub_hidden);
+}
+
+function restOf(obj: THREE.Object3D): Rest | null {
+  const known = obj.userData.hearth_rest as Rest | undefined;
+  if (known) return known;
+  obj.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(obj);
+  if (box.isEmpty()) return null;
+  if (obj.parent) obj.parent.getWorldPosition(_stubParent);
+  const span = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+  const rest: Rest = { sy: obj.scale.y, py: obj.position.y, base: box.min.y, top: box.max.y, parentY: obj.parent ? _stubParent.y : 0, span };
+  obj.userData.hearth_rest = rest;
+  return rest;
+}
+
+function blendToward(obj: THREE.Object3D, sy: number, py: number, step: number): boolean {
+  obj.scale.y += (sy - obj.scale.y) * step;
+  obj.position.y += (py - obj.position.y) * step;
+  if (Math.abs(obj.scale.y - sy) < 0.012 && Math.abs(obj.position.y - py) < 0.012) {
+    obj.scale.y = sy;
+    obj.position.y = py;
+    return true;
+  }
+  return false;
+}
+
+function stepWall(obj: THREE.Object3D, goal: WallGoal, step: number): void {
+  const rest = restOf(obj);
+  if (!rest) return;
+  if (goal.kind === "hide") {
+    const k = 0.02;
+    const sy = rest.sy * k;
+    const py = (rest.base - rest.parentY) * (1 - k) + k * rest.py;
+    obj.userData.hearth_stub_hidden = true;
+    const there = blendToward(obj, sy, py, step);
+    obj.userData.hearth_easing = !there;
+    obj.visible = !there;
+    if (there) paintCut(obj, false);
+    return;
+  }
+  if (goal.kind === "show") {
+    const there = blendToward(obj, rest.sy, rest.py, step);
+    obj.visible = true;
+    paintCut(obj, false);
+    obj.userData.hearth_easing = !there;
+    if (there) {
+      obj.userData.hearth_stubbed = false;
+      obj.userData.hearth_stub_hidden = false;
+    }
+    return;
+  }
+  const floor = Math.max(rest.base, goal.floorY ?? rest.base);
+  const putAway = (goal.floorY !== undefined && rest.base > goal.floorY + STUB_RISE - 0.04) || rest.span < SHORT_STUB;
+  if (putAway) {
+    obj.visible = false;
+    obj.userData.hearth_stubbed = true;
+    obj.userData.hearth_stub_hidden = true;
+    obj.userData.hearth_easing = false;
+    return;
+  }
+  const k = Math.min(1, Math.max(0.02, (floor + STUB_RISE - rest.base) / Math.max(0.01, rest.top - rest.base)));
+  const sy = rest.sy * k;
+  const py = (rest.base - rest.parentY) * (1 - k) + k * rest.py;
+  const there = blendToward(obj, sy, py, step);
+  obj.visible = true;
+  obj.userData.hearth_stubbed = true;
+  obj.userData.hearth_easing = !there;
+  paintCut(obj, true);
+}
+
+/** Ease one wall toward cut, hide, or show. A short step does not finish the move. */
+export function easeWallPicture(obj: THREE.Object3D, picture: "cut" | "hide" | "show", dt: number, floorY?: number): void {
+  const goal: WallGoal = picture === "cut" ? { kind: "cut", floorY } : picture === "hide" ? { kind: "hide" } : { kind: "show" };
+  stepWall(obj, goal, 1 - Math.exp(-Math.max(0, dt) * PICTURE_RATE));
+}
+
+function closeWallPicture(dt: number): void {
+  const goals = pictured;
+  pictured = null;
+  if (!goals) return;
+  const step = 1 - Math.exp(-Math.max(0, dt) * PICTURE_RATE);
+  for (const [obj, goal] of goals) stepWall(obj, goal, step);
+}
+
+/** Put a wall away. While a picture is open, it lowers instead of vanishing. */
+function hideWall(obj: THREE.Object3D): void {
+  if (!pictured) {
+    obj.visible = false;
+    return;
+  }
+  pictured.set(obj, { kind: "hide" });
+}
+
+/** True once a cut or a hide has brought the wall down, so trim leaves with the picture. */
+function wallLowered(wall: THREE.Object3D): boolean {
+  if (!wall.visible) return true;
+  const rest = wall.userData.hearth_rest as Rest | undefined;
+  const marked = Boolean(wall.userData.hearth_stubbed || wall.userData.hearth_stub_hidden);
+  if (!marked) return false;
+  if (!rest) return true;
+  return wall.scale.y < rest.sy * 0.62;
+}
 
 /** The colour a cut wall's stub takes on: a shade toward walnut, so it reads as cut, not as a bench. */
 const CUT_TINT = new THREE.Color("#8a7766");
@@ -2457,6 +2583,8 @@ export function updateView(view: View, world: World, dt: number): void {
       if (roof.userData.hearth_structure === adopted) roof.visible = false;
     }
   }
+  if (view.editing) pictured = null;
+  else openWallPicture();
   const shell = view.scene.getObjectByName("hearth-household");
   if (shell && view.editing) {
     view.camera.camera.getWorldPosition(_cam);
@@ -2557,7 +2685,7 @@ export function updateView(view: View, world: World, dt: number): void {
     const facing = FACING[String(wall.userData.hearth_facing)] ?? FACING.n;
     // The street wall of a workplace is the one between the station and the lane.
     if (shop && String(wall.userData.hearth_facing) === "s") {
-      wall.visible = false;
+      hideWall(wall);
       continue;
     }
     // Windowed wall pieces keep their vertices in place and their object
@@ -2573,7 +2701,7 @@ export function updateView(view: View, world: World, dt: number): void {
     // A wall the camera looks in through comes down to a stub: the rooms show, the house keeps
     // its outline. The walls on the far side stand.
     if (dot >= 0.25) {
-      if (wallCap(wall)) wall.visible = false;
+      if (wallCap(wall)) hideWall(wall);
       else setStub(wall, true, wall.userData.hearth_upper === 1 ? undefined : FLOOR_TOP);
     }
   }
@@ -2591,7 +2719,7 @@ export function updateView(view: View, world: World, dt: number): void {
       if (wall.userData.hearth_structure !== cutHouse) continue;
       if (wall.userData.hearth_upper === 1) continue;
       if (Number(wall.userData.hearth_exterior) === 1) {
-        if (wallCap(wall)) wall.visible = false;
+        if (wallCap(wall)) hideWall(wall);
         continue;
       }
       setStub(wall, true, FLOOR_TOP);
@@ -2601,7 +2729,7 @@ export function updateView(view: View, world: World, dt: number): void {
   if (loft?.visible) {
     // The ground story's gables and caps never show beside the loft: the loft walls stand there.
     for (const wall of view.walls) {
-      if (wall.userData.hearth_structure === "ash-house" && wall.userData.hearth_upper !== 1 && wallCap(wall) === "gable") wall.visible = false;
+      if (wall.userData.hearth_structure === "ash-house" && wall.userData.hearth_upper !== 1 && wallCap(wall) === "gable") hideWall(wall);
     }
   }
   for (const roof of view.roofs) {
@@ -2656,7 +2784,7 @@ export function updateView(view: View, world: World, dt: number): void {
       // Seen from over the house, the wall the person stands behind comes down to its stub, as
       // the near walls have; from out in the yard it is simply put away.
       if (viewId === beside && !wallCap(wall)) setStub(wall, true, wall.userData.hearth_upper === 1 ? undefined : FLOOR_TOP);
-      else wall.visible = false;
+      else hideWall(wall);
     }
     for (const roof of view.roofs) {
       if (String(roof.userData.hearth_structure ?? "") !== beside || !roof.visible) continue;
@@ -2670,14 +2798,6 @@ export function updateView(view: View, world: World, dt: number): void {
         if (SIGHT_HEIGHTS.some((h) => meshHides(child, _cam, player.x, feet + h, player.z))) child.visible = false;
       }
     }
-  }
-  // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
-  dressings ??= findDressings(view.scene, view.walls);
-  for (const dressing of dressings) {
-    const structure = dressing.walls[0].userData.hearth_structure;
-    // An adopted house's authored walls are put away for the rebuilt ones: its boxes stay up
-    // from outside and go with the cut from inside. A corner goes when either of its walls does.
-    dressing.mesh.visible = adopted && structure === adopted ? insideId !== adopted : dressing.walls.every((wall) => wall.visible && !wall.userData.hearth_stubbed);
   }
   canopies ??= findCanopies(view.scene);
   const targets = player && !view.editing ? sightTargets(world, player, playerRig ? playerRig.wrapper.position : null) : [];
@@ -2764,11 +2884,11 @@ export function updateView(view: View, world: World, dt: number): void {
     const upper = view.scene.getObjectByName("ash-upper");
     if (view.playWalls === "down") {
       for (const wall of view.walls) {
-        if (wall.userData.hearth_structure === viewId) wall.visible = false;
+        if (wall.userData.hearth_structure === viewId) hideWall(wall);
       }
       if (upper && viewId === "ash-house") {
         for (const child of upper.children) {
-          if (child.userData.hearth_kind === "wall") child.visible = false;
+          if (child.userData.hearth_kind === "wall") hideWall(child);
         }
       }
     } else {
@@ -2786,6 +2906,16 @@ export function updateView(view: View, world: World, dt: number): void {
       }
     }
   }
+  closeWallPicture(dt);
+  // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
+  // Read after the picture eases, so the box leaves with the wall instead of a frame early.
+  dressings ??= findDressings(view.scene, view.walls);
+  for (const dressing of dressings) {
+    const structure = dressing.walls[0].userData.hearth_structure;
+    // An adopted house's authored walls are put away for the rebuilt ones: its boxes stay up
+    // from outside and go with the cut from inside. A corner goes when either of its walls does.
+    dressing.mesh.visible = adopted && structure === adopted ? insideId !== adopted : dressing.walls.every((wall) => !wallLowered(wall));
+  }
 
   if (player) {
     const rig = view.characters.get(player.id);
@@ -2802,11 +2932,8 @@ export function updateView(view: View, world: World, dt: number): void {
     }
     let focus: THREE.Vector3;
     if (view.lookAt) focus = view.lookAt.clone();
-    else if (!view.editing && view.follow) {
-      focus = life;
-      view.orbit.copy(life);
-    } else if (!view.editing) focus = view.orbit;
-    else focus = life;
+    else if (view.editing) focus = life;
+    else focus = playFocus(view.follow, view.orbit, life);
     if (!view.lookAt && view.editing && (world.building.walls.length > 0 || (world.building.floors?.length ?? 0) > 0)) {
       let sx = 0;
       let sz = 0;

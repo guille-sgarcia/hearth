@@ -15,4 +15,15 @@ describe("live tick", () => {
     expect(player.appearance).toBe(appearance);
     expect(tick.notices).toEqual(["The path is blocked"]);
   });
+
+  it("keeps food in hand and a dirty dish on the drawn world", () => {
+    const world = createWorld(1);
+    const player = world.agents.find((agent) => agent.role === "player");
+    if (!player) throw new Error("no player");
+    player.carried = { kind: "dish", dirty: true };
+    const tick = captureTick(world, 2, [], 0);
+    delete player.carried;
+    applyTick(world, tick);
+    expect(player.carried).toEqual({ kind: "dish", dirty: true });
+  });
 });

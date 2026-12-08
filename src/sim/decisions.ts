@@ -5,6 +5,7 @@ import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./need
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
 import { nextRng } from "./rng";
 import { affinityBetween, isBusy } from "./relationships";
+import { seekBias } from "./social/day";
 import { studyOffer } from "./study";
 import { isDayWork, isNight } from "./time";
 import type { Agent, EmotionName, Fixture, ObjectKind, SimObject, World } from "./types";
@@ -219,8 +220,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     let total = score + personalityBias(agent, intent.type, night) + emotionBias(emotion, intent.type);
     total += goalBias(agent, intent.type);
     if (agent.lastAct === intent.type) total -= REPEAT_COST;
-    if (lean && intent.type === lean.up) total += 11;
-    if (lean && intent.type === lean.down) total -= 9;
+    if (lean && intent.type === lean.up) total += 4;
+    if (lean && intent.type === lean.down) total -= 3;
     return total;
   };
   const consider = (score: number, intent: Intent) => {
@@ -236,6 +237,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
 
   for (const object of usable(world, agent, FOOD)) {
     if (object.fixture === "bookcase") continue;
+    // Food already in the hands is eaten later, not taken again from the fridge.
+    if (agent.carried?.kind === "food" && object.kind === "fridge") continue;
     const hunger = urge(agent.needs.hunger);
     let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45 - staleness(world, agent, object.id);
     if (agent.needs.hunger < 35) score += 25;
@@ -328,7 +331,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       let score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
         affinity * 0.35 -
-        dist(agent, other.x, other.z) * 0.32;
+        dist(agent, other.x, other.z) * 0.32 +
+        seekBias(world, agent.id, other.id);
       if (affinity >= 55) score += 22;
       score += plan.social;
       const soaked = wetCost(weather.kind);
