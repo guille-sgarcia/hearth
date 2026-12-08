@@ -225,6 +225,11 @@ export type Agent = {
    * src/sim/look/apply.ts (setLook, setWearing).
    */
   appearance: Appearance;
+  /**
+   * What the hands are holding while a use is underway. Cleared when that use
+   * ends, not when the camera arrives.
+   */
+  hands?: { objectId: string; clip: ClipId };
 };
 
 /** An agent as stored in a save: the derived appearance is left out. */
@@ -341,6 +346,11 @@ export type World = {
    * The stall pays the household purse (simple money). Older saves omit this.
    */
   shopBank?: number;
+  /**
+   * Camera on the ground plane. Absent in tests and in saves: everyone is then
+   * simulated in full. The view sends it to the sim each frame. It is not stored.
+   */
+  watch?: { x: number; z: number };
 };
 
 export type SaveEnvelope = {

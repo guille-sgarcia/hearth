@@ -34,7 +34,21 @@ import { LANE_SHOP_ID } from "./lane-shop";
 import { TRAINING_ROOM } from "./study";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
-const WALK_SPEED = 1.65;
+export const WALK_SPEED = 1.65;
+
+const HELD_CLIPS = new Set<string>(["read", "snack", "call", "cook", "dish", "eat"]);
+
+/** Keep or clear what the hands hold, from the action underway. A camera change does not call this. */
+export function syncHands(agent: Agent): void {
+  const running = [agent.channels?.posture, agent.channels?.hands, agent.channels?.attention, agent.action];
+  for (const action of running) {
+    if (action?.type === "use" && action.clip && HELD_CLIPS.has(action.clip) && (action.stage ?? "hold") !== "exit") {
+      agent.hands = { objectId: action.objectId, clip: action.clip };
+      return;
+    }
+  }
+  delete agent.hands;
+}
 
 /** A posture use this far from its piece has been left behind, and does not resume. */
 const RESUME_REACH = 1.6;
@@ -188,6 +202,7 @@ export function cancelAction(world: World, agent: Agent): void {
   if (calling?.type === "use") endAnswers(world, calling.objectId);
   if (slept) changeInto(world, agent, "everyday", "wake");
   else if (shifted) redress(world, agent);
+  syncHands(agent);
 }
 
 /** A chat that was only waiting (sleep had paused it) ends for the other person too. */

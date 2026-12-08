@@ -19,6 +19,7 @@ import type { World } from "../sim/types";
 import { ASH_BENCH_SHRUB_SHIFT, ASH_FLOWER_BEDS, ASH_FRONT_HEDGES, BOOKCASE, insideClosedHouse, insidePavilion, PROP_TEMPLATES, seatFootprint, STRUCTURES, WALLS, type Facing } from "../sim/layout";
 import { insideWorkplace, WORK_SITES, workBlocks } from "../sim/workplaces";
 import { darkness, sunDirection } from "../sim/time";
+import { skyLook, weatherAt } from "../sim/weather";
 import { seatApplianceContact } from "./appliance-contact";
 import { bindCharacter, holdPhoneToEar, surfaceY, unbindCharacter, updateCharacter, type Rig } from "./character";
 import { hairQuality } from "./figure/hairrig";
@@ -80,6 +81,8 @@ export type View = {
   outline: OutlinePass;
   /** Shade meshes whose glow follows a lamp switch. */
   shades: THREE.Mesh[];
+  /** Rain around the camera. Hidden in clear weather. */
+  rain: THREE.Points;
   /** Picture settings, once the graphics control is attached. */
   graphics?: { syncSize: () => void; settings: { highQuality: boolean } };
 };
@@ -762,6 +765,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 16), sky);
   skyDome.frustumCulled = false;
   scene.add(skyDome);
+  const rain = createRain();
+  scene.add(rain);
 
   const city = await loadModel("/models/cinder-lane.glb");
   mountHouseNumbers(city);
@@ -984,7 +989,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   if (kit?.frontGate) placeFrontGates(city, kit.frontGate);
 
   const lookAt = frameGarage(camera, null);
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, follow: true, orbit: new THREE.Vector3(10, 1.5, 8), floorWatch: null, playWalls: "cut", lookAt, terrain, floorPads, useMeshes, outline, shades };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, follow: true, orbit: new THREE.Vector3(10, 1.5, 8), floorWatch: null, playWalls: "cut", lookAt, terrain, floorPads, useMeshes, outline, shades, rain };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -2347,6 +2352,47 @@ function probeOf(view: View, world: World): ContactProbe {
 
 const _hairAt = new THREE.Vector3();
 
+const RAIN_COUNT = 420;
+
+function createRain(): THREE.Points {
+  const positions = new Float32Array(RAIN_COUNT * 3);
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 28;
+    positions[i * 3 + 1] = Math.random() * 14;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({
+    color: "#d5e2ee",
+    size: 0.05,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  points.visible = false;
+  points.name = "weather-rain";
+  return points;
+}
+
+/** Drops fall in a box that rides the camera, so the street stays wet wherever you look. */
+function stirRain(points: THREE.Points, x: number, z: number, dt: number, storm: boolean): void {
+  const attr = points.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const arr = attr.array as Float32Array;
+  const fall = (storm ? 24 : 14) * dt;
+  const material = points.material as THREE.PointsMaterial;
+  material.opacity = storm ? 0.72 : 0.48;
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    const y = arr[i * 3 + 1] - fall;
+    arr[i * 3 + 1] = y < 0.15 ? 6 + Math.random() * 8 : y;
+  }
+  attr.needsUpdate = true;
+  points.position.set(x, 0, z);
+}
+
 export function updateView(view: View, world: World, dt: number): void {
   const probe = probeOf(view, world);
   for (const agent of world.agents) {
@@ -2667,15 +2713,18 @@ export function updateView(view: View, world: World, dt: number): void {
   const minute = world.clock.minute;
   const sunDir = sunDirection(minute);
   const dark = darkness(minute);
+  const look = skyLook(minute, weatherAt(world.seed, world.clock.day, minute));
   const anchorX = player?.x ?? 0;
   const anchorZ = player?.z ?? 4;
   const lift = Math.max(sunDir.y, -0.15);
   view.sun.target.position.set(anchorX, 0, anchorZ);
   view.sun.position.set(anchorX + sunDir.x * 48, lift * 48, anchorZ + sunDir.z * 48);
   view.sun.target.updateMatrixWorld();
-  view.sun.intensity = sunDir.y > 0 ? 0.45 + sunDir.y * 0.85 : 0.04;
-  view.sun.color.set(sunDir.y > 0.45 ? "#fff6ea" : "#ffb07a");
-  view.fill.intensity = 0.08 + (1 - dark) * 0.1;
+  view.sun.intensity = look.sun;
+  view.sun.color.set(look.sunColor);
+  view.fill.intensity = look.fill;
+  view.renderer.toneMappingExposure = 0.92 * look.exposure;
+  view.scene.environmentIntensity = 0.4 * look.exposure;
   const lampPower = 0.6 + dark * 11;
   for (const lamp of view.lamps) {
     const switched = String(lamp.userData.hearth_switch ?? "");
@@ -2697,19 +2746,16 @@ export function updateView(view: View, world: World, dt: number): void {
 
   const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
   const horizon = view.sky.uniforms.uHorizon.value as THREE.Color;
-  if (dark > 0.75) {
-    zenith.set("#10182c");
-    horizon.set("#243044");
-  } else if (sunDir.y < 0.15) {
-    zenith.set("#5d7198");
-    horizon.set("#e48962");
-  } else {
-    zenith.set("#79b7e6");
-    horizon.set("#f2d7be").lerp(new THREE.Color("#d5e6f4"), Math.min(1, sunDir.y));
-  }
+  zenith.set(look.zenith);
+  horizon.set(look.horizon);
+  if (look.horizonTo) horizon.lerp(new THREE.Color(look.horizonTo), look.horizonT);
   (view.sky.uniforms.uSun.value as THREE.Vector3).set(sunDir.x, sunDir.y, sunDir.z);
   const fog = view.scene.fog as THREE.Fog;
   fog.color.copy(horizon);
+  fog.near = look.fogNear;
+  fog.far = look.fogFar;
+  view.rain.visible = look.wet;
+  if (look.wet) stirRain(view.rain, _cam.x, _cam.z, dt, look.storm);
 
   // Play mode can open a floor or put the walls away without entering build mode.
   if (!view.editing && view.playWalls !== "cut" && viewId) {
