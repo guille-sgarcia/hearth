@@ -1,4 +1,5 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { advanceDuties, rollDuties } from "./duties";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
@@ -48,7 +49,9 @@ function substep(world: World, realSeconds: number): void {
   // Residents walk with the pace. The controlled person keeps a real-time step so steering stays usable.
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
+  const day = world.clock.day;
   advanceClock(world.clock, realSeconds);
+  if (world.clock.day !== day) rollDuties(world);
   maintainGoals(world);
   restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
@@ -74,6 +77,7 @@ function substep(world: World, realSeconds: number): void {
     fadeMemories(agent, simMinutes);
   }
   syncPurse(world, simMinutes * 60);
+  advanceDuties(world, simMinutes);
   applyStream(world);
 }
 

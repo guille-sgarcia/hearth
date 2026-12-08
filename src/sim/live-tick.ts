@@ -1,3 +1,5 @@
+import type { DutyState } from "./duties";
+import { ensureDuties } from "./duties";
 import { setWearing } from "./look/apply";
 import type { Action, Agent, Clock, Household, QueuedUse, Relationship, SimObject, World } from "./types";
 import type { Wearing } from "./look/types";
@@ -41,6 +43,7 @@ export type SimTick = {
   bondCity: CityRelationships;
   building: HouseholdModel;
   buildRevision: number;
+  duties: DutyState;
   notices: string[];
 };
 
@@ -77,6 +80,7 @@ export function captureTick(world: World, generation: number, notices: string[],
     bondCity: world.bondCity,
     building: world.building,
     buildRevision: world.buildRevision,
+    duties: world.duties,
     notices,
   };
 }
@@ -97,6 +101,7 @@ export function applyTick(world: World, tick: SimTick): void {
   world.bondCity = tick.bondCity;
   world.building = tick.building;
   world.buildRevision = tick.buildRevision;
+  world.duties = ensureDuties(tick.duties);
   const byId = new Map(tick.agents.map((agent) => [agent.id, agent]));
   for (const agent of world.agents) {
     const next = byId.get(agent.id);

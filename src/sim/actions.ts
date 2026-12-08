@@ -13,6 +13,7 @@ import { routeTo } from "./street-map";
 import type { Agent, Followup, SimObject, World } from "./types";
 import { isBusy, shiftAffinity, willAcceptTalk } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
+import { applyDuty, markAttendance, type Attendance, type DutyOrder } from "./duties";
 import { accrueShift, beginShift } from "./shift";
 import { changeInto, redress } from "./dress";
 import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
@@ -567,6 +568,10 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
       partner.yaw = Math.atan2(agent.x - partner.x, agent.z - partner.z);
     }
     agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+    return;
+  }
+  if (next.type === "shift") {
+    beginShift(agent, next.workplaceId, world);
     return;
   }
   if (next.clip === "answer") {
@@ -1238,6 +1243,43 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
   }
 }
 
+/**
+ * How the player spends a workplace's day. Follow and assign step up to the station
+ * (walking there first when they are not already at it). Alone and watch leave the
+ * shift, and the place keeps the board.
+ */
+export function attendWork(world: World, agent: Agent, workplaceId: string, attendance: Attendance): void {
+  markAttendance(world, workplaceId, attendance);
+  const site = workSiteById(workplaceId);
+  if (!site) return;
+  const onThis = agent.action?.type === "shift" && agent.action.workplaceId === workplaceId;
+  const walkingThere = agent.action?.type === "go" && agent.action.next.type === "shift" && agent.action.next.workplaceId === workplaceId;
+  if (attendance === "watch" || attendance === "alone") {
+    if (onThis || walkingThere) cancelAction(world, agent);
+    return;
+  }
+  const near = Math.hypot(agent.x - site.useX, agent.z - site.useZ) <= WORK_REACH;
+  if (near) {
+    beginShift(agent, workplaceId, world);
+    return;
+  }
+  if (walkingThere) return;
+  cancelAction(world, agent);
+  go(world, agent, site.useX, site.useZ, { type: "shift", workplaceId });
+}
+
+/** Attendance, a skipped routine, or a choice. Leaving the stall steps the player off it. */
+export function performDuty(world: World, agent: Agent, order: DutyOrder): void {
+  if (order.kind === "attend") {
+    attendWork(world, agent, order.workplaceId, order.attendance);
+    return;
+  }
+  applyDuty(world, order);
+  if (order.kind === "choose" && order.choiceId === "leave" && agent.action?.type === "shift" && agent.action.workplaceId === order.workplaceId) {
+    cancelAction(world, agent);
+  }
+}
+
 export function startPlayerUse(world: World): void {
   const player = world.agents.find((agent) => agent.role === "player");
   if (!player) return;
@@ -1275,6 +1317,7 @@ export function startPlayerUse(world: World): void {
   if (!best) return;
   cancelAction(world, player);
   if (best.kind === "shift") {
+    markAttendance(world, best.id, "follow");
     beginShift(player, best.id, world);
     return;
   }

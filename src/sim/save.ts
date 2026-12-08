@@ -2,6 +2,7 @@ import { normalizeAppearance } from "./appearance";
 import { seedGoals } from "./goals";
 import { clampSlant, clampWeight } from "./memory";
 import { startingMotives } from "./needs";
+import { ensureDuties } from "./duties";
 import { attachModules, ensureBondPeople } from "./link";
 import { setLook } from "./look/apply";
 import { CATALOGUE } from "./look/catalogue";
@@ -54,6 +55,7 @@ function strip(world: World): SaveEnvelope["world"] {
     bondCity: structuredClone(world.bondCity),
     building: structuredClone(world.building),
     buildRevision: world.buildRevision,
+    duties: structuredClone(world.duties),
   };
 }
 
@@ -153,6 +155,7 @@ export function deserializeWorld(raw: string): World {
   } as unknown as World;
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  loaded.duties = ensureDuties(loaded.duties);
   return loaded;
 }
 

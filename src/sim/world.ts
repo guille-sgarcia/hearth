@@ -1,3 +1,4 @@
+import { seedDuties } from "./duties";
 import { attachModules } from "./link";
 import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
@@ -175,6 +176,7 @@ export function createWorld(seed = 1): World {
     bondCity: null!,
     building: null!,
     buildRevision: 0,
+    duties: seedDuties(),
   };
   const opened = world.clock.day * 1440 + world.clock.minute;
   for (const agent of world.agents) {

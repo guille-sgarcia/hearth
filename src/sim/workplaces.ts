@@ -30,6 +30,11 @@ export type WorkSite = {
   tools: WorkTool[];
   /** What people change into for a shift here (src/sim/dress.ts). Missing = everyday clothes. */
   dress?: "active";
+  /**
+   * No mesh in the lane model yet. The view builds a plain room from the footprint.
+   * Footprints still match `build_workplaces` once that bake is run.
+   */
+  plain?: boolean;
 };
 
 /** Physical work: people change into active wear for a shift. */
@@ -50,6 +55,7 @@ function room(
   focusX: number,
   focusZ: number,
   tools: WorkTool[],
+  plain = false,
 ): WorkSite {
   const maxX = minX + WIDTH;
   const doorX = (minX + maxX) / 2;
@@ -70,6 +76,7 @@ function room(
     focusX,
     focusZ,
     tools,
+    ...(plain ? { plain: true } : {}),
   };
 }
 
@@ -100,6 +107,12 @@ export const WORK_SITES: WorkSite[] = [
   room("press", "Print shop", "Run the press", "print-shop", "press", 108.8, 112, 7.45, [
     { x: 112, z: 7.45, sx: 1.65, sz: 0.85 },
   ]),
+  room("clinic", "Lane clinic", "See the visit", "clinic", "clinic", 117.2, 119.2, 6.4, [
+    { x: 119.2, z: 6.4, sx: 1.15, sz: 0.7 },
+  ], true),
+  room("reading-room", "Reading room", "Take the class", "reading-room", "reading-room", 125.6, 127.6, 6.5, [
+    { x: 127.6, z: 6.5, sx: 1.4, sz: 0.7 },
+  ], true),
 ];
 
 export type WorkBlock = { x: number; z: number; sx: number; sz: number };
