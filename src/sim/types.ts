@@ -9,18 +9,63 @@ export const SCHEMA_VERSION = 2 as const;
 
 export type NeedId = "hunger" | "energy" | "social" | "purpose";
 
+/** Hunger, energy, fun, and hygiene. The player starts here. */
+export type NeedSet = "simple" | "wellbeing";
+
+/** How far ahead a goal looks. A life goal is not reset by the clock. */
+export type GoalHorizon = "now" | "today" | "week" | "month" | "year" | "life";
+
+export type GoalAction = "eat" | "sleep" | "work" | "fun" | "wash" | "social" | "comfort";
+
+export type Goal = {
+  id: string;
+  horizon: GoalHorizon;
+  action: GoalAction;
+  /** 0..1, inside the current period of this horizon. */
+  progress: number;
+  weight: number;
+  /** Absolute sim-minute (day * 1440 + minute) when this period opened. */
+  since: number;
+};
+
+export type EmotionName =
+  | "content"
+  | "cheerful"
+  | "hungry"
+  | "tired"
+  | "lonely"
+  | "bored"
+  | "grubby"
+  | "restless"
+  | "uneasy";
+
 export type { Appearance } from "./appearance";
 
 export type Traits = {
   sociability: number;
   diligence: number;
   nightOwl: boolean;
+  /** 0..1. How much a pastime outranks duty. Omitted on older saves. */
+  playfulness?: number;
+  /** 0..1. How much a wash outranks a pastime. Omitted on older saves. */
+  neatness?: number;
 };
 
 export type Memory = {
   minute: number;
   day: number;
   text: string;
+  /** People who were part of it, including the one who remembers. Older saves omit this. */
+  participants?: string[];
+  /** Object id or place id where it happened. */
+  place?: string;
+  /** 0..100. Fades as sim time passes. Older saves omit this. */
+  weight?: number;
+  /**
+   * This person's slant, from -1 to 1.
+   * Two people store their own record of one event, so the slant and the words can differ.
+   */
+  slant?: number;
 };
 
 export type UseVerb = "sleep" | "eat" | "work" | "sit";
@@ -90,8 +135,17 @@ export type Agent = {
   z: number;
   yaw: number;
   needs: Record<NeedId, number>;
-  /** Fun and hygiene, beside the needs. Saved; absent in older saves (then seeded from the needs). */
-  motives?: { fun: number; hygiene: number };
+  /**
+   * Fun and hygiene, and comfort once the wellbeing set is in use.
+   * Saved. Absent in older saves, then seeded from the needs.
+   */
+  motives?: { fun: number; hygiene: number; comfort?: number };
+  /**
+   * Simple keeps hunger, energy, fun, and hygiene.
+   * Wellbeing also scores company, purpose, and comfort.
+   * Omitted on older saves: the player is simple, a resident is wellbeing.
+   */
+  needSet?: NeedSet;
   traits: Traits;
   money: number;
   /** Ground is 0. A stair the player climbs sets the next story. */
@@ -100,6 +154,12 @@ export type Agent = {
   /** Player-directed uses waiting behind the one already underway. */
   queue?: QueuedUse[];
   memory: Memory[];
+  /** What this person is working toward, at each horizon. They pursue it with no click. */
+  goals?: Goal[];
+  /** Read from needs and from what they remember. Scoring uses it; it does not pick an action by itself. */
+  emotion?: { name: EmotionName; strength: number };
+  /** Kind of the last thing they finished. Doing it again scores lower for a while. */
+  lastAct?: string;
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
   thinkAt: number;

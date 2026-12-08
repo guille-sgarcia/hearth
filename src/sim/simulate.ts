@@ -1,7 +1,9 @@
 import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
+import { maintainGoals } from "./goals";
 import { syncPurse } from "./link";
+import { fadeMemories } from "./memory";
 import { decayNeeds } from "./needs";
 import { applyStream } from "./stream";
 import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock } from "./time";
@@ -47,6 +49,7 @@ function substep(world: World, realSeconds: number): void {
   const residentMotion = realSeconds * (pace / DEFAULT_TIMESCALE);
   const before = nowMinutes(world);
   advanceClock(world.clock, realSeconds);
+  maintainGoals(world);
   restock(world, before);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player) {
@@ -68,6 +71,7 @@ function substep(world: World, realSeconds: number): void {
     maybeDecide(world, agent);
     if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
     decayNeeds(agent, simMinutes);
+    fadeMemories(agent, simMinutes);
   }
   syncPurse(world, simMinutes * 60);
   applyStream(world);
