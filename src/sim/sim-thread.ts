@@ -11,6 +11,8 @@ export type SimThread = {
   readonly paused: boolean;
   readonly paceStamp: number;
   input(wishX: number, wishZ: number): void;
+  /** Where the camera is, so people far from it run as timed events. */
+  watch(x: number, z: number): void;
   interact(): void;
   pace(scale: number): void;
   use(agentId: string, objectId: string, actionId: string): void;
@@ -60,6 +62,9 @@ export function startSimThread(raw: string, startPaused: boolean): SimThread {
     input(wishX, wishZ) {
       if (paused) return;
       worker.postMessage({ type: "input", wishX, wishZ });
+    },
+    watch(x, z) {
+      worker.postMessage({ type: "watch", x, z });
     },
     interact() {
       if (paused) return;

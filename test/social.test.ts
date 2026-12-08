@@ -140,6 +140,8 @@ describe("accept, refuse, and change", () => {
     expect(adele.action?.type).toBe("use");
     expect(postureOf(adele)).toBe("sit");
     expect(sharedGroup(w, mira.id, adele.id)?.mode).toBe("sit");
+    // Before the morning trip. A shift would stand her up; the chat should not.
+    w.clock.minute = 3 * 60;
     simulate(w, 1.2);
     expect(adele.x).toBeCloseTo(before.x, 5);
     expect(adele.z).toBeCloseTo(before.z, 5);

@@ -3,7 +3,8 @@ import { findRoomRoute, findRoute } from "../../character-mind/src/pathing.ts";
 import type { CityMap, CityPlace, CompiledCity, Doorway, FloorRoom, RoomSpot, WalkLink, WalkNode } from "../../character-mind/src/types.ts";
 import { PROP_TEMPLATES, STRUCTURES } from "./layout";
 
-const LANE_Z = -4.2;
+/** Carriageway the street graph follows. A ride stays on this line. */
+export const LANE_Z = -4.2;
 
 export interface Point {
   x: number;

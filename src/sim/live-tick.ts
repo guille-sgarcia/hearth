@@ -2,7 +2,7 @@ import type { DutyState } from "./duties";
 import { ensureDuties } from "./duties";
 import { setWearing } from "./look/apply";
 import type { Society } from "./social/types";
-import type { Action, Agent, BodyChannels, Clock, Household, LifeStage, NeighborhoodRecord, QueuedUse, Relationship, SimObject, Skill, World } from "./types";
+import type { Action, Agent, BodyChannels, Clock, CommuteTrip, Household, LifeStage, NeighborhoodRecord, QueuedUse, Relationship, SimObject, Skill, World } from "./types";
 import type { Wearing } from "./look/types";
 import type { EconomyState } from "../economy/types";
 import type { CityRelationships } from "../../relationships/src/types";
@@ -18,6 +18,7 @@ export type AgentTick = {
   needs: Agent["needs"];
   motives?: Agent["motives"];
   action: Action | null;
+  commute?: CommuteTrip;
   channels?: BodyChannels;
   queue?: QueuedUse[];
   socialCooldown: number;
@@ -81,6 +82,7 @@ export function captureTick(world: World, generation: number, notices: string[],
       needs: { ...agent.needs },
       motives: agent.motives ? { ...agent.motives } : undefined,
       action: agent.action,
+      commute: agent.commute ? { ...agent.commute } : undefined,
       channels: agent.channels,
       queue: agent.queue,
       socialCooldown: agent.socialCooldown,
@@ -146,6 +148,7 @@ export function applyTick(world: World, tick: SimTick): void {
     agent.needs = next.needs;
     agent.motives = next.motives;
     agent.action = next.action;
+    agent.commute = next.commute ? { ...next.commute } : undefined;
     agent.channels = next.channels;
     agent.queue = next.queue;
     agent.socialCooldown = next.socialCooldown;

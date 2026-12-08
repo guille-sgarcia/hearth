@@ -1,4 +1,5 @@
-import { applyGroupShift, finishSocial, progressAction, beginIntent, startPlayerUse } from "./actions";
+import { applyGroupShift, finishSocial, progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
+import { advanceAway, inCameraRange } from "./away";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
@@ -70,10 +71,17 @@ function substep(world: World, realSeconds: number): void {
     world.control.interact = false;
     startPlayerUse(world);
   }
+  updateCommutes(world);
   for (const agent of world.agents) {
     if (agent.socialCooldown > 0) agent.socialCooldown = Math.max(0, agent.socialCooldown - simMinutes);
+    const seen = inCameraRange(world, agent);
     maybeDecide(world, agent);
-    if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
+    const step = agent.role === "player" ? realSeconds : residentMotion;
+    // Off camera, the current action is one timed event. On camera, the same action continues.
+    if (seen) {
+      if (agent.action) progressAction(world, agent, step, simMinutes);
+    } else advanceAway(world, agent, step, simMinutes);
+    syncHands(agent);
     decayNeeds(agent, simMinutes);
     fadeMemories(agent, simMinutes);
   }

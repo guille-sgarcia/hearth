@@ -5,7 +5,7 @@ import { adoptStructure, publishHousehold } from "../src/sim/build-life";
 import { simulate } from "../src/sim/simulate";
 import type { Agent, SimObject, World } from "../src/sim/types";
 import { createWorld } from "../src/sim/world";
-import { createCamera } from "../src/view/camera";
+import { createCamera, updateCamera } from "../src/view/camera";
 import { canopyHides, isCanopy, setStub, SHORT_STUB, sightTargets, STUB_RISE } from "../src/view/neighborhood";
 import { pickUseMesh } from "../src/view/pick-object";
 import { walkField } from "../src/building/occupy";
@@ -49,6 +49,27 @@ function quiet(world: World, keep: string): void {
   }
   for (const object of world.objects) object.occupantId = null;
 }
+
+describe("the camera while someone walks", () => {
+  it("keeps the orbit on them, and eases past a wall instead of yanking", () => {
+    const rig = createCamera(1.6);
+    const focus = new THREE.Vector3(10, 1.5, 8);
+    updateCamera(rig, focus, 1, []);
+    const offset = rig.camera.position.clone().sub(focus);
+    const walked = new THREE.Vector3(11.4, 1.5, 8.3);
+    updateCamera(rig, walked, 0.016, []);
+    expect(rig.camera.position.clone().sub(walked).distanceTo(offset)).toBeLessThan(0.08);
+
+    const dist = rig.camera.position.distanceTo(walked);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3));
+    wall.position.copy(walked).add(offset.clone().normalize().multiplyScalar(dist * 0.45));
+    wall.updateMatrixWorld(true);
+    updateCamera(rig, walked, 0.016, [wall]);
+    const pulled = dist - rig.camera.position.distanceTo(walked);
+    expect(pulled).toBeGreaterThan(0);
+    expect(pulled).toBeLessThan(0.45);
+  });
+});
 
 describe("the reader at a bookcase", () => {
   it("is in sight of the default camera: the shelves never stand between it and her head", () => {
