@@ -1,4 +1,5 @@
-import { progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { applyGroupShift, finishSocial, progressAction, beginIntent, cancelAction, moveAgent, startPlayerUse, stopAction } from "./actions";
+import { markSpeaking, tickConversations } from "./social/model";
 import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { syncPurse } from "./link";
@@ -48,6 +49,7 @@ function substep(world: World, realSeconds: number): void {
   const before = nowMinutes(world);
   advanceClock(world.clock, realSeconds);
   restock(world, before);
+  markSpeaking(world);
   const player = world.agents.find((agent) => agent.role === "player");
   if (player) {
     const moving = Math.abs(world.control.wishX) + Math.abs(world.control.wishZ) > 0.12;
@@ -69,6 +71,8 @@ function substep(world: World, realSeconds: number): void {
     if (agent.action) progressAction(world, agent, agent.role === "player" ? realSeconds : residentMotion, simMinutes);
     decayNeeds(agent, simMinutes);
   }
+  for (const groupId of tickConversations(world, simMinutes)) finishSocial(world, groupId);
+  applyGroupShift(world);
   syncPurse(world, simMinutes * 60);
   applyStream(world);
 }

@@ -1,6 +1,7 @@
 import { normalizeAppearance } from "./appearance";
 import { startingMotives } from "./needs";
 import { attachModules, ensureBondPeople } from "./link";
+import { ensureSociety } from "./social/model";
 import { setLook } from "./look/apply";
 import { CATALOGUE } from "./look/catalogue";
 import { lookFromV1 } from "./look/migrate";
@@ -11,6 +12,7 @@ import { SCHEMA_VERSION, type Agent, type SaveEnvelope, type SavedAgent, type Si
 import { templateObjects } from "./world";
 
 function strip(world: World): SaveEnvelope["world"] {
+  ensureSociety(world);
   return {
     schemaVersion: world.schemaVersion,
     seed: world.seed,
@@ -33,6 +35,7 @@ function strip(world: World): SaveEnvelope["world"] {
     }),
     objects: world.objects.map((object) => ({ ...object, block: object.block ? { ...object.block } : null })),
     relationships: world.relationships.map((rel) => ({ ...rel })),
+    society: structuredClone(world.society),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
     activeChunks: [...world.activeChunks],
     economy: structuredClone(world.economy),
@@ -130,6 +133,7 @@ export function deserializeWorld(raw: string): World {
   } as unknown as World;
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  ensureSociety(loaded);
   return loaded;
 }
 

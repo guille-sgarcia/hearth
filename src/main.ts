@@ -9,10 +9,12 @@ import { attachBuildMode } from "./view/build-mode";
 import { discoveredProps } from "./view/prop-files";
 import { createActionMenu } from "./hud/action-menu";
 import { createHud } from "./hud/hud";
-import { dropQueued, queueUse, stopAction, takeNotices, takeStairs } from "./sim/actions";
+import { dropQueued, offerSocial, queueUse, stopAction, takeNotices, takeStairs } from "./sim/actions";
 import { offersFor } from "./sim/object-actions";
 import { wishFromCamera } from "./view/camera";
 import { menuPiece, outlineTargets, pickStair, pickUseMesh, STAIR_TARGET } from "./view/pick-object";
+import { pickPerson } from "./view/pick-person";
+import { PERSON_TARGET } from "./sim/social/offers";
 import { DEFAULT_TIMESCALE, PACE_SCALE } from "./sim/time";
 import { loadHumanAsset } from "./view/figure/human";
 import { createCreatorMode } from "./creator/mode";
@@ -190,6 +192,10 @@ async function bootGame(): Promise<void> {
     onChoose: (objectId, actionId) => {
       const player = world.agents.find((agent) => agent.role === "player");
       if (!player) return;
+      if (objectId.startsWith(PERSON_TARGET)) {
+        offerSocial(world, player, objectId.slice(PERSON_TARGET.length), actionId);
+        return;
+      }
       if (objectId.startsWith(STAIR_TARGET)) {
         takeStairs(world, player, objectId.slice(STAIR_TARGET.length));
         return;
@@ -512,8 +518,16 @@ async function bootGame(): Promise<void> {
     );
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, view.camera.camera);
+    const person = pickPerson(raycaster, world.agents, view.characters);
     const hit = pickUseMesh(raycaster, view.useMeshes, world.objects);
     const piece = hit ? menuPiece(world, hit) : null;
+    let objectDist = Infinity;
+    if (piece && offersFor(piece).length > 0) {
+      const root = view.useMeshes.get(piece.id);
+      const hits = root ? raycaster.intersectObject(root, true) : [];
+      objectDist = hits[0]?.distance ?? raycaster.ray.origin.distanceTo(new THREE.Vector3(piece.x, 0.6, piece.z));
+    }
+    if (person && person.distance <= objectDist) return `${PERSON_TARGET}${person.id}`;
     if (piece && offersFor(piece).length > 0) return piece.id;
     // The stairs are no piece of furniture, but a click on them offers the way up or down.
     return pickStair(raycaster.ray);

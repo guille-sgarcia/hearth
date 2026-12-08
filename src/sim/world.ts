@@ -1,4 +1,5 @@
 import { attachModules } from "./link";
+import { ensureSociety } from "./social/model";
 import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
 import { DEFAULT_TIMESCALE } from "./time";
@@ -166,6 +167,7 @@ export function createWorld(seed = 1): World {
       { a: "jonah", b: "ren", affinity: 16, talks: 0 },
       { a: "adele", b: "ren", affinity: 11, talks: 0 },
     ] satisfies Relationship[],
+    society: null!,
     households: [{ ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] }],
     activeChunks: [],
     control: { wishX: 0, wishZ: 0, interact: false },
@@ -192,5 +194,6 @@ export function createWorld(seed = 1): World {
   const sofa = world.objects.find((object) => object.id === "ash-sofa");
   if (sofa) sofa.occupantId = adele.id;
   ren.action = { type: "talk", partnerId: "adele", remaining: 25 };
+  ensureSociety(world);
   return world;
 }

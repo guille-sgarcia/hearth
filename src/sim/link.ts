@@ -113,8 +113,8 @@ export function ensureBondPeople(world: World): void {
   for (const agent of world.agents) addBondPerson(world, agent);
 }
 
-/** Record a conversation where the two people already are. */
-export function noteMeeting(world: World, actorId: string, targetId: string): void {
+/** Record a meeting where the two people already are. `kind` is the bond-graph name for it. */
+export function noteMeeting(world: World, actorId: string, targetId: string, kind: InteractionKind = "pleasant_talk"): void {
   const actor = world.agents.find((agent) => agent.id === actorId);
   const target = world.agents.find((agent) => agent.id === targetId);
   if (!actor || !target) return;
@@ -133,7 +133,7 @@ export function noteMeeting(world: World, actorId: string, targetId: string): vo
     placeId,
     actorId,
     targetId,
-    kind: "pleasant_talk",
+    kind,
     simSeconds,
   }).city;
 }

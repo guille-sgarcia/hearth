@@ -9,6 +9,7 @@ import { FINISHED_FLOOR, finishedFloorY } from "../building/stories.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { entryContact, frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
+import { isSpeaking } from "../sim/social/model";
 import { cushionAboveFloor, foldSeat, namedCushion, soleProbes } from "./seat-contact";
 import { BONE, HIP_REST_DROP, SIT_KNEES_SKIRT, type Landmarks } from "./figure/body";
 import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
@@ -2824,7 +2825,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   const using = action?.type === "use" ? (action.from ?? world.objects.find((object) => object.id === action.objectId)) : undefined;
   const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure, world, probe) : null;
   const sleeping = Boolean(clip && (clip.clip === "sleep" || clip.clip === "nap" || clip.clip === "recline") && clip.u > 0.62);
-  const talking = action?.type === "talk";
+  const talking = action?.type === "talk" || isSpeaking(agent);
   const working =
     action?.type === "shift" ||
     (clip != null && (clip.clip === "work" || clip.clip === "cook" || clip.clip === "tidy") && clip.u > 0.35);
@@ -2942,7 +2943,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     holdInHand(figure, -1, "held-snack", false, makeApple);
     holdInHand(figure, -1, "held-tongs", false, makeTongs);
     holdInHand(figure, 1, "held-dish", false, makeDish);
-    const pose: Pose = talking ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
+    const pose: Pose = action?.type === "talk" ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
     // The pose leaves the shoes a little above or below the surface. Shift the whole
     // body so the lower shoe rests on it.

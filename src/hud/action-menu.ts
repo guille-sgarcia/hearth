@@ -1,5 +1,6 @@
 import { alreadyListed, stairWay } from "../sim/actions";
 import { offersFor, reservedBy, spotMates, usedBy } from "../sim/object-actions";
+import { PERSON_TARGET, socialMenu } from "../sim/social/offers";
 import type { Agent, World } from "../sim/types";
 
 /** The id a stair's card goes by, as the picker gives it. */
@@ -66,6 +67,11 @@ export function createActionMenu(handlers: {
       else close();
       return;
     }
+    if (objectId.startsWith(PERSON_TARGET)) {
+      if (player) paintPerson(world, player, objectId.slice(PERSON_TARGET.length), project);
+      else close();
+      return;
+    }
     const object = world.objects.find((item) => item.id === objectId);
     if (!object || !player) {
       close();
@@ -125,6 +131,50 @@ export function createActionMenu(handlers: {
       // A switch is flipped from anywhere; anything else already on the list is not asked twice.
       button.disabled = (offer.light === undefined && (taken || mine || object.unreachable === true)) || hungry;
       if (button.disabled) button.title = hungry && !taken ? "Nothing left in it for now" : note;
+      root.append(button);
+    }
+  }
+
+  /** The card beside a person: what you can ask, given who you both are and what you're doing. */
+  function paintPerson(
+    world: World,
+    player: Agent,
+    personId: string,
+    project: (x: number, y: number, z: number) => { x: number; y: number } | null,
+  ): void {
+    const person = world.agents.find((agent) => agent.id === personId);
+    const y = (person?.story ?? 0) > 0 ? 4.4 : 1.6;
+    const spot = person ? project(person.x, y, person.z) : null;
+    if (!person || !spot) {
+      root.hidden = true;
+      return;
+    }
+    root.hidden = false;
+    const margin = 8;
+    const width = 188;
+    let left = spot.x + 28;
+    if (left + width > window.innerWidth - margin) left = spot.x - width - 28;
+    root.style.left = `${Math.max(margin, left)}px`;
+    root.style.top = `${Math.min(window.innerHeight - 220, Math.max(margin, spot.y - 36))}px`;
+    const menu = socialMenu(world, player, person);
+    const key = `${person.id}:${menu.note}:${menu.offers.map((item) => item.id).join()}`;
+    if (key === menuKey) return;
+    menuKey = key;
+    root.replaceChildren();
+    const title = document.createElement("h3");
+    title.textContent = menu.name;
+    root.append(title);
+    if (menu.note) {
+      const line = document.createElement("p");
+      line.className = "action-note";
+      line.textContent = menu.note;
+      root.append(line);
+    }
+    for (const offer of menu.offers) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.action = offer.id;
+      button.textContent = offer.label;
       root.append(button);
     }
   }

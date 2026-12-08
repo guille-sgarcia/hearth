@@ -1,3 +1,4 @@
+import { isSpeaking } from "./social/model";
 import type { Agent, ClipId, NeedId, UseVerb } from "./types";
 
 const DECAY: Record<NeedId, number> = {
@@ -132,7 +133,7 @@ export function clampNeed(value: number): number {
 
 export function decayNeeds(agent: Agent, simMinutes: number): void {
   const use = agent.action?.type === "use" ? agent.action : null;
-  const talking = agent.action?.type === "talk";
+  const talking = agent.action?.type === "talk" || isSpeaking(agent);
   // Only the hold feeds a motive, so only the hold pauses its decay.
   const gain = use && (use.stage ?? "hold") === "hold" ? useGain(use.verb, use.clip ?? use.verb) : null;
   (Object.keys(DECAY) as NeedId[]).forEach((need) => {
