@@ -13,6 +13,7 @@ import {
 } from "../src/building/stories.ts";
 import { tryAddFloor, tryAddOpening, tryAddStair, tryAddWall, tryRemoveFloor } from "../src/building/validate.ts";
 import { progressAction, queueUse, takeNotices } from "../src/sim/actions.ts";
+import type { Action } from "../src/sim/types.ts";
 import { createWorld } from "../src/sim/world.ts";
 import type { FloorSpan, HouseholdModel, StairRun, WallSegment } from "../src/building/model.ts";
 import { surfaceY } from "../src/view/character.ts";
@@ -196,12 +197,15 @@ describe("player-built floors and stairs", () => {
     const sent = queueUse(world, walker, "third-bench", "sit");
     if (!sent.ok) throw new Error(sent.reason);
     let peak = 0;
-    for (let i = 0; i < 1600 && walker.action?.type === "go"; i += 1) {
+    for (let i = 0; i < 1600; i += 1) {
+      const going = walker.action as Action | null;
+      if (!going || going.type !== "go") break;
       progressAction(world, walker, 0.05, 0);
-      if (walker.action?.type === "go") peak = Math.max(peak, walker.action.stuck);
+      const still = walker.action as Action | null;
+      if (still?.type === "go") peak = Math.max(peak, still.stuck);
     }
     expect(walker.story).toBe(2);
-    expect(walker.action?.type).toBe("use");
+    expect((walker.action as Action | null)?.type).toBe("use");
     expect(peak).toBe(0);
     expect(takeNotices(world)).toEqual([]);
   });
