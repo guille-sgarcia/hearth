@@ -197,6 +197,24 @@ function repeatedMorning(world: World, agent: Agent, kind: string, objectId: str
   return 18;
 }
 
+/** The piece, person, workplace, or household a stop is aimed at. */
+function morningStop(intent: Intent): string | undefined {
+  switch (intent.type) {
+    case "seek":
+      return intent.partnerId;
+    case "job":
+      return intent.workplaceId;
+    case "visit":
+      return intent.hostHouseholdId;
+    case "wander":
+    case "tend":
+    case "study":
+      return undefined;
+    default:
+      return intent.objectId;
+  }
+}
+
 export function chooseIntent(world: World, agent: Agent): Intent {
   if (agent.role === "player") return { type: "wander" };
   const plan = dayPlan(world.clock.day, world.clock.minute);
@@ -228,11 +246,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     return total;
   };
   const consider = (score: number, intent: Intent) => {
-    let next = score;
-    if (intent.type !== "wander" && intent.type !== "tend" && intent.type !== "study") {
-      const objectId = intent.type === "seek" ? intent.partnerId : intent.objectId;
-      if (objectId) next -= repeatedMorning(world, agent, intent.type, objectId);
-    }
+    const stop = morningStop(intent);
+    const next = stop ? score - repeatedMorning(world, agent, intent.type, stop) : score;
     options.push({ score: adjust(next, intent), intent });
   };
 
@@ -390,8 +405,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
 export function noteDawn(world: World, agent: Agent, intent: Intent): void {
   if (!morningWindow(world.clock.minute)) return;
   if (agent.dawn?.day === world.clock.day) return;
-  if (intent.type === "wander" || intent.type === "tend" || intent.type === "study") return;
-  const objectId = intent.type === "seek" ? intent.partnerId : intent.objectId;
+  const objectId = morningStop(intent);
   if (!objectId) return;
   agent.dawn = { day: world.clock.day, kind: intent.type, objectId };
 }
