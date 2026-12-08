@@ -3,8 +3,8 @@ import { lifeStageOf, stageLabel, yearsOf } from "../sim/aging";
 import { blockToneLabel } from "../sim/block";
 import { weekdayName } from "../sim/calendar";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
+import { describeBond } from "../sim/social/model";
 import { weatherAt } from "../sim/weather";
-import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
 import { moodLabel, shownNeedIds, shownNeedValue, type ShownNeed } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
@@ -485,7 +485,10 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
 
   const list = root.querySelector(".bonds") as HTMLElement;
   list.innerHTML = relationshipsFor(world, player.id)
-    .map((row) => `<li><span>${row.other.name.split(" ")[0]}</span><em>${bondTitle(world, player.id, row.other.id)}</em></li>`)
+    .map((row) => {
+      const bond = describeBond(world, player.id, row.other.id);
+      return `<li><span>${row.other.name.split(" ")[0]}</span><em title="${bond.title}">${bond.word}</em></li>`;
+    })
     .join("");
 
   const prompt = root.querySelector(".prompt") as HTMLElement;

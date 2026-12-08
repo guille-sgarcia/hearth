@@ -3,6 +3,8 @@ import { blockedByBody, bodiesOverlap, bodyClearance, touchingBody } from "./bod
 import { publishHousehold } from "./build-life";
 import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
+import { performSocial } from "./social/offers";
+import { closeGroup, conversationMoves, dropMember, groupOf, postureOf as socialPosture, sharedGroup } from "./social/model";
 import { creditGoal } from "./goals";
 import { BOUNDS, chunkContaining, insideClosedHouse } from "./layout";
 import { recordMemory } from "./memory";
@@ -25,7 +27,7 @@ import {
 import { rangeRng } from "./rng";
 import { LANE_Z, routeTo } from "./street-map";
 import type { Action, Agent, CommuteAim, Followup, SimObject, World } from "./types";
-import { isBusy, shiftAffinity, willAcceptTalk } from "./relationships";
+import { affinityBetween, isBusy, shiftAffinity } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
 import { applyDuty, markAttendance, type Attendance, type DutyOrder } from "./duties";
 import {
@@ -260,6 +262,7 @@ function endPartnerTalk(world: World, agent: Agent, talk: Extract<Action, { type
  */
 export function stopAction(world: World, agent: Agent): void {
   agent.queue = [];
+  dropMember(world, agent.id);
   const channels = ensureChannels(agent);
   // A paused sit or meal is not coming back. Its piece is free now, not left taken by nobody.
   const dropped = channels.paused.splice(0, channels.paused.length);
@@ -1038,9 +1041,9 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
       agent.socialCooldown = Math.max(agent.socialCooldown, 15);
       return;
     }
-    // Close enough to talk now. A walk already under way stays on the posture channel.
-    if (near && !isBusy(partner) && willAcceptTalk(world, agent, partner)) {
-      joinTalk(agent, partner);
+    // Close enough to ask now. They may accept, refuse, or change it.
+    if (near) {
+      offerSocial(world, agent, partner.id, "chat");
       return;
     }
     // Still apart, or not accepted yet: walk over, and the arrival decides.
@@ -1216,17 +1219,6 @@ export function updateCommutes(world: World): void {
   }
 }
 
-/** Attention for both people. A walk or a sit on the posture channel is left where it is. */
-function joinTalk(agent: Agent, partner: Agent): void {
-  const minutes = 12;
-  take(agent, { type: "talk", partnerId: partner.id, remaining: minutes });
-  if (liveTalk(partner)?.partnerId !== agent.id) {
-    take(partner, { type: "talk", partnerId: agent.id, remaining: minutes });
-    partner.yaw = Math.atan2(agent.x - partner.x, agent.z - partner.z);
-  }
-  agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
-}
-
 function startFollowup(world: World, agent: Agent, next: Followup, replacing: Action | null): void {
   const done = () => {
     commit(world, agent, replacing, null);
@@ -1266,6 +1258,15 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     return;
   }
   if (next.type === "idle") {
+    const group = groupOf(world, agent.id);
+    if (group && group.memberIds.length >= 2 && (agent.queue?.length ?? 0) === 0) {
+      const partnerId = group.memberIds.find((id) => id !== agent.id);
+      if (partnerId) {
+        take(agent, { type: "talk", partnerId, remaining: Math.max(1, group.remaining) });
+        agent.yaw = Math.atan2(group.center.x - agent.x, group.center.z - agent.z);
+        return;
+      }
+    }
     // (A use queued while stepping aside starts now: left alone it waited forever.)
     done();
     return;
@@ -1277,26 +1278,36 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
       return;
     }
     const near = Math.hypot(partner.x - agent.x, partner.z - agent.z) < 1.8;
-    if (near && (isBusy(partner) || declinesDraft(agent, partner))) {
+    const grouped = sharedGroup(world, agent.id, partner.id);
+    if (grouped) {
+      const slot = grouped.slots.find((item) => item.id === agent.id);
+      const atSlot = Boolean(slot && Math.hypot(agent.x - slot.x, agent.z - slot.z) < 1.1);
+      if (grouped.mode === "walk" && partner.action?.type === "go" && !atSlot && slot) {
+        go(world, agent, slot.x, slot.z, { type: "talk", partnerId: partner.id }, null, grouped.story);
+        return;
+      }
+      if (near || atSlot) {
+        const existing = liveTalk(agent);
+        if (!existing || existing.partnerId !== partner.id) {
+          take(agent, { type: "talk", partnerId: partner.id, remaining: Math.max(1, grouped.remaining) });
+        }
+        agent.yaw = Math.atan2(grouped.center.x - agent.x, grouped.center.z - agent.z);
+        return;
+      }
+    }
+    const pose = socialPosture(partner);
+    if (near && ((isBusy(partner) && pose !== "sit" && pose !== "eat") || declinesDraft(agent, partner))) {
       // Busy, or the player, who was not drafted: no hard feelings, they try again a little later.
       agent.socialCooldown = Math.max(agent.socialCooldown, 15);
       done();
       return;
     }
-    if (!near || !willAcceptTalk(world, agent, partner)) {
-      shiftAffinity(world, agent.id, partner.id, -1);
-      // Turned away: they leave it a while before trying anyone again.
-      agent.socialCooldown = 30;
-      remember(world, agent, `${partner.name.split(" ")[0]} kept their distance`, {
-        participants: [agent.id, partner.id],
-        weight: 32,
-        slant: -0.65,
-      });
+    if (!near) {
       done();
       return;
     }
-    commit(world, agent, replacing, null);
-    joinTalk(agent, partner);
+    // Close enough to ask. They may accept, refuse, or change the offer.
+    offerSocial(world, agent, partner.id, "chat");
     return;
   }
   if (next.type === "shift") {
@@ -1774,6 +1785,11 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
 }
 
 function finishTalk(world: World, agent: Agent, partnerId: string): void {
+  const group = sharedGroup(world, agent.id, partnerId) ?? groupOf(world, agent.id);
+  if (group) {
+    settleGroup(world, group.id);
+    return;
+  }
   const partner = world.agents.find((item) => item.id === partnerId);
   const affinity = shiftAffinity(world, agent.id, partnerId, 7);
   noteMeeting(world, agent.id, partnerId);
@@ -1816,11 +1832,128 @@ function finishTalk(world: World, agent: Agent, partnerId: string): void {
   promoteQueue(world, agent);
 }
 
+const SHIFTED = new WeakMap<Agent, number>();
+
+function headingTo(agent: Agent, x: number, z: number): boolean {
+  const action = agent.action;
+  if (action?.type !== "go") return false;
+  const last = action.waypoints[action.waypoints.length - 1];
+  return Boolean(last && Math.hypot(last.x - x, last.z - z) < 0.8);
+}
+
+/** Walk people onto the ring they share. Seated and eating members stay where they are. */
+export function applyGroupShift(world: World): void {
+  for (const move of conversationMoves(world)) {
+    const agent = world.agents.find((item) => item.id === move.agentId);
+    if (!agent || move.hold || agent.role === "player") continue;
+    if (agent.action?.type === "use" || agent.action?.type === "shift") continue;
+    if (agent.action?.type === "go" && agent.action.next.type === "use") continue;
+    const partner = world.agents.find((item) => item.id === move.partnerId);
+    const group = groupOf(world, agent.id);
+    // Two people talk where they meet. The ring opens when someone joins or they walk together.
+    if (group && group.memberIds.length < 3 && group.mode !== "walk") {
+      if (partner && (agent.channels?.attention?.type === "talk" || agent.action?.type === "talk")) {
+        agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+      }
+      continue;
+    }
+    const talking = agent.channels?.attention?.type === "talk";
+    if (talking && partner && Math.hypot(agent.x - partner.x, agent.z - partner.z) < 1.8) {
+      agent.yaw = Math.atan2(partner.x - agent.x, partner.z - agent.z);
+      continue;
+    }
+    const gap = Math.hypot(agent.x - move.x, agent.z - move.z);
+    if (gap < 0.45 || (agent.action?.type === "talk" && gap < 1.15 && SHIFTED.get(agent) === move.revision)) {
+      if (agent.action?.type !== "go") agent.yaw = move.yaw;
+      continue;
+    }
+    if (SHIFTED.get(agent) === move.revision && headingTo(agent, move.x, move.z)) continue;
+    const crowded = world.agents.some(
+      (other) => other.id !== agent.id && (other.story ?? 0) === move.story && Math.hypot(other.x - move.x, other.z - move.z) < 0.9,
+    );
+    if (crowded) continue;
+    SHIFTED.set(agent, move.revision);
+    go(world, agent, move.x, move.z, { type: "talk", partnerId: move.partnerId }, null, move.story);
+  }
+}
+
+/** Ask someone. They accept, refuse, or change the offer. The line is for the player. */
+export function offerSocial(world: World, actor: Agent, targetId: string, offerId: string): string {
+  const target = world.agents.find((agent) => agent.id === targetId);
+  if (!target || target.id === actor.id) return "They aren't here";
+  const result = performSocial(world, actor, target, offerId);
+  if (result.refused) {
+    actor.socialCooldown = 30;
+    for (const action of runningActivities(actor)) {
+      if (action.type === "talk" || (action.type === "go" && action.next.type === "talk")) commit(world, actor, action, null);
+    }
+    promoteQueue(world, actor);
+  }
+  for (const id of result.releaseIds) {
+    const person = world.agents.find((agent) => agent.id === id);
+    if (!person) continue;
+    for (const action of [...runningActivities(person)]) {
+      if (action.type === "use") commit(world, person, action, null);
+    }
+    releaseObject(world, person);
+  }
+  for (const move of result.moves) {
+    const person = world.agents.find((agent) => agent.id === move.agentId);
+    if (!person || (person.role === "player" && person.id !== actor.id)) continue;
+    if (move.kind === "talk") {
+      take(person, { type: "talk", partnerId: move.partnerId, remaining: move.minutes });
+      const face = world.agents.find((agent) => agent.id === move.partnerId);
+      if (face) person.yaw = Math.atan2(face.x - person.x, face.z - person.z);
+    } else {
+      go(world, person, move.x, move.z, { type: "talk", partnerId: move.partnerId }, null, move.story);
+    }
+  }
+  if (result.tell && result.line) notify(world, result.line);
+  return result.line;
+}
+
+function settleGroup(world: World, groupId: string): void {
+  const closed = closeGroup(world, groupId);
+  if (!closed) return;
+  const names = new Map(world.agents.map((agent) => [agent.id, agent.name.split(" ")[0]]));
+  for (const pair of closed.pairs) {
+    if (pair.delta !== 0) shiftAffinity(world, pair.a, pair.b, pair.delta);
+    if (pair.pleasant) noteMeeting(world, pair.a, pair.b);
+  }
+  for (const id of closed.memberIds) {
+    const person = world.agents.find((agent) => agent.id === id);
+    if (!person) continue;
+    const others = closed.memberIds.filter((item) => item !== id).map((item) => names.get(item) ?? "them");
+    const withWhom = others.join(" and ");
+    const talk = liveTalk(person);
+    if (talk) {
+      commit(world, person, talk, null);
+      promoteQueue(world, person);
+    }
+    person.socialCooldown = Math.max(person.socialCooldown, 8);
+    if (closed.tone === "fight") remember(world, person, `Had it out with ${withWhom}`);
+    else {
+      remember(world, person, `Talked with ${withWhom}`);
+      const pair = closed.pairs.find((item) => item.a === id || item.b === id);
+      const otherId = pair ? (pair.a === id ? pair.b : pair.a) : "";
+      if (pair && pair.delta > 0 && otherId && affinityBetween(world, id, otherId) >= 55) {
+        remember(world, person, `Feeling closer to ${withWhom}`);
+      }
+    }
+  }
+}
+
+/** Close conversations whose own timer ran out (a shared meal, with nobody on a talk timer). */
+export function finishSocial(world: World, groupId: string): void {
+  settleGroup(world, groupId);
+}
+
 /**
  * End a chat this person is in, for the other person too, without throwing away anything
  * either of them has waiting: each sets off on their own list.
  */
 export function leaveTalk(world: World, agent: Agent): void {
+  dropMember(world, agent.id);
   const talk = liveTalk(agent);
   if (!talk) return;
   commit(world, agent, talk, null);

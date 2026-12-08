@@ -1,6 +1,7 @@
 import type { HouseholdModel } from "../building/model.ts";
 import type { EconomyState } from "../economy/types.ts";
 import type { CityRelationships } from "../../relationships/src/types.ts";
+import type { Society } from "./social/types";
 import type { Appearance } from "./appearance";
 import type { DutyState } from "./duties";
 import type { LookV2, Occasion, Wearing } from "./look/types";
@@ -353,6 +354,8 @@ export type World = {
   agents: Agent[];
   objects: SimObject[];
   relationships: Relationship[];
+  /** Directional feelings, family, conversation groups, and news. */
+  society: Society;
   households: Household[];
   activeChunks: string[];
   control: Control;

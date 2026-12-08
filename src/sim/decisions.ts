@@ -6,6 +6,7 @@ import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./need
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
 import { nextRng } from "./rng";
 import { affinityBetween, isBusy } from "./relationships";
+import { seekBias } from "./social/day";
 import { studyOffer } from "./study";
 import { isDayWork, isNight } from "./time";
 import type { Agent, EmotionName, Fixture, ObjectKind, SimObject, World } from "./types";
@@ -296,7 +297,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       let score =
         urge(agent.needs.social) * (0.45 + agent.traits.sociability) +
         affinity * 0.35 -
-        dist(agent, other.x, other.z) * 0.32;
+        dist(agent, other.x, other.z) * 0.32 +
+        seekBias(world, agent.id, other.id);
       if (affinity >= 55) score += 22;
       score += plan.social;
       if (weather.indoor > 0 && !sheltered(other.x, other.z) && dist(agent, other.x, other.z) > 2) score -= weather.indoor;

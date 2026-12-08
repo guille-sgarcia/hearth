@@ -10,6 +10,7 @@ import { FINISHED_FLOOR, finishedFloorY } from "../building/stories.ts";
 import { insideClosedHouse, structureById } from "../sim/layout";
 import { entryContact, frontContact, onFrontTread } from "../sim/steps";
 import { moodLabel } from "../sim/needs";
+import { isSpeaking } from "../sim/social/model";
 import { cushionAboveFloor, foldSeat, namedCushion, soleProbes } from "./seat-contact";
 import { BONE, HIP_REST_DROP, SIT_KNEES_SKIRT, type Landmarks } from "./figure/body";
 import { FACE_MOVES, figureSteps, lastBuild, type FaceMove, type Figure } from "./figure/build";
@@ -2846,7 +2847,7 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   const using = action?.type === "use" ? (action.from ?? world.objects.find((object) => object.id === action.objectId)) : undefined;
   const clip = action?.type === "use" && using ? placeClip(action, using, agent, rig.figure, world, probe) : null;
   const sleeping = Boolean(clip && (clip.clip === "sleep" || clip.clip === "nap" || clip.clip === "recline") && clip.u > 0.62);
-  const talking = !sleeping && (body.attention?.type === "talk" || action?.type === "talk");
+  const talking = !sleeping && (body.attention?.type === "talk" || action?.type === "talk" || isSpeaking(agent));
   const eating = !sleeping && (layeredEat !== null || (action?.type === "use" && action.verb === "eat"));
   const working =
     action?.type === "shift" ||
