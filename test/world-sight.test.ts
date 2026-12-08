@@ -6,8 +6,8 @@ import { adoptStructure, publishHousehold } from "../src/sim/build-life";
 import { simulate } from "../src/sim/simulate";
 import type { Agent, SimObject, World } from "../src/sim/types";
 import { createWorld } from "../src/sim/world";
-import { createCamera, updateCamera } from "../src/view/camera";
-import { canopyHides, isCanopy, setStub, SHORT_STUB, sightTargets, STUB_RISE } from "../src/view/neighborhood";
+import { createCamera, playFocus, updateCamera } from "../src/view/camera";
+import { canopyHides, easeWallPicture, isCanopy, setStub, SHORT_STUB, sightTargets, STUB_RISE } from "../src/view/neighborhood";
 import { pickUseMesh } from "../src/view/pick-object";
 import { walkField } from "../src/building/occupy";
 import { BODY_RADIUS, bodyBlocked, findPath } from "../src/sim/grid";
@@ -69,6 +69,27 @@ describe("the camera while someone walks", () => {
     const pulled = dist - rig.camera.position.distanceTo(walked);
     expect(pulled).toBeGreaterThan(0);
     expect(pulled).toBeLessThan(0.45);
+  });
+
+  it("keeps a free orbit where the player set it while someone walks, and follow returns to them", () => {
+    const rig = createCamera(1.6);
+    const orbit = new THREE.Vector3(4, 1.5, 2);
+    const life = new THREE.Vector3(4, 1.5, 2);
+    const home = playFocus(false, orbit, life);
+    updateCamera(rig, home, 1, []);
+    const offset = rig.camera.position.clone().sub(home);
+    life.set(9, 1.6, 6);
+    const stayed = playFocus(false, orbit, life);
+    updateCamera(rig, stayed, 0.016, []);
+    expect(stayed.x).toBe(4);
+    expect(stayed.z).toBe(2);
+    expect(orbit.y).toBe(1.5);
+    expect(rig.camera.position.clone().sub(stayed).distanceTo(offset)).toBeLessThan(0.02);
+    const back = playFocus(true, orbit, life);
+    expect(back.x).toBe(life.x);
+    expect(back.z).toBe(life.z);
+    expect(orbit.x).toBe(life.x);
+    expect(orbit.y).toBe(life.y);
   });
 });
 
@@ -403,6 +424,34 @@ describe("cut walls", () => {
     expect(cut.getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan((own as THREE.MeshStandardMaterial).color.getHSL({ h: 0, s: 0, l: 0 }).l);
     setStub(mesh, false);
     expect(mesh.material).toBe(own);
+  });
+
+  it("eases cut, hide, and show instead of jumping the wall", () => {
+    const mesh = wall(3, FLOOR, 2.4);
+    const full = mesh.scale.y;
+    const fullPos = mesh.position.y;
+    easeWallPicture(mesh, "cut", 0.016, FLOOR);
+    expect(mesh.visible).toBe(true);
+    expect(mesh.scale.y).toBeLessThan(full);
+    expect(mesh.scale.y).toBeGreaterThan(full * 0.7);
+    for (let i = 0; i < 70; i++) easeWallPicture(mesh, "cut", 0.016, FLOOR);
+    mesh.updateMatrixWorld(true);
+    expect(new THREE.Box3().setFromObject(mesh).max.y).toBeCloseTo(FLOOR + STUB_RISE, 2);
+
+    const stubScale = mesh.scale.y;
+    easeWallPicture(mesh, "hide", 0.016);
+    expect(mesh.visible).toBe(true);
+    expect(mesh.scale.y).toBeLessThan(stubScale);
+    for (let i = 0; i < 70; i++) easeWallPicture(mesh, "hide", 0.016);
+    expect(mesh.visible).toBe(false);
+
+    easeWallPicture(mesh, "show", 0.016);
+    expect(mesh.visible).toBe(true);
+    expect(mesh.scale.y).toBeLessThan(full * 0.5);
+    for (let i = 0; i < 80; i++) easeWallPicture(mesh, "show", 0.016);
+    expect(mesh.scale.y).toBeCloseTo(full, 2);
+    expect(mesh.position.y).toBeCloseTo(fullPos, 2);
+    expect(mesh.visible).toBe(true);
   });
 
   it("put away a sliver too short to read as a wall, and window trim that starts above the stub", () => {

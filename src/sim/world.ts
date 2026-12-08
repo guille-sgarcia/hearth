@@ -2,6 +2,7 @@ import { seedDuties } from "./duties";
 import { knownAge, lifeStageOf, DEFAULT_YEARS_PER_DAY } from "./aging";
 import { freshNeighborhood } from "./block";
 import { attachModules } from "./link";
+import { ensureSociety } from "./social/model";
 import { PROP_TEMPLATES, type PropTemplate } from "./layout";
 import type { Fixture } from "./types";
 import { DEFAULT_TIMESCALE } from "./time";
@@ -203,6 +204,7 @@ export function createWorld(seed = 1): World {
       { a: "jonah", b: "ren", affinity: 16, talks: 0 },
       { a: "adele", b: "ren", affinity: 11, talks: 0 },
     ] satisfies Relationship[],
+    society: null!,
     households: [
       { ...HOUSEHOLD, memberIds: [...HOUSEHOLD.memberIds] },
       { ...MAPLE, memberIds: [...MAPLE.memberIds] },
@@ -240,5 +242,6 @@ export function createWorld(seed = 1): World {
   const sofa = world.objects.find((object) => object.id === "ash-sofa");
   if (sofa) sofa.occupantId = adele.id;
   ren.action = { type: "talk", partnerId: "adele", remaining: 25 };
+  ensureSociety(world);
   return world;
 }

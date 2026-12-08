@@ -6,6 +6,7 @@
 import { DEFAULT_APPEARANCE, type Frame } from "../sim/appearance";
 import type { Agent, World } from "../sim/types";
 import { addBondPerson } from "../sim/link";
+import { ensureSociety } from "../sim/social/model";
 import { setLook, setWearing } from "../sim/look/apply";
 import { CATALOGUE } from "../sim/look/catalogue";
 import { newLook } from "../sim/look/defaults";
@@ -125,6 +126,7 @@ export function addAgent(world: World, householdId: string, member: Member, cat:
     const [a, b] = [agent.id, other].sort();
     world.relationships.push({ a, b, affinity: 30, talks: 0 });
   }
+  ensureSociety(world);
   dressAgent(agent, member.look, member.wearing, cat);
   return agent;
 }

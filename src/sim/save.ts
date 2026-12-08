@@ -7,6 +7,7 @@ import { startingMotives } from "./needs";
 import { ensureDuties } from "./duties";
 import { ensureTenure } from "./housing";
 import { attachModules, ensureBondPeople } from "./link";
+import { ensureSociety } from "./social/model";
 import { setLook } from "./look/apply";
 import { CATALOGUE } from "./look/catalogue";
 import { lookFromV1 } from "./look/migrate";
@@ -31,6 +32,7 @@ import {
 import { templateObjects } from "./world";
 
 function strip(world: World): SaveEnvelope["world"] {
+  ensureSociety(world);
   return {
     schemaVersion: world.schemaVersion,
     seed: world.seed,
@@ -63,6 +65,7 @@ function strip(world: World): SaveEnvelope["world"] {
     }),
     objects: world.objects.map((object) => ({ ...object, block: object.block ? { ...object.block } : null })),
     relationships: world.relationships.map((rel) => ({ ...rel })),
+    society: structuredClone(world.society),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
     activeChunks: [...world.activeChunks],
     economy: structuredClone(world.economy),
@@ -184,6 +187,7 @@ export function deserializeWorld(raw: string): World {
   ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  ensureSociety(loaded);
   loaded.duties = ensureDuties(loaded.duties);
   loaded.ageYearsPerDay = cleanAgeSpeed(world.ageYearsPerDay);
   loaded.neighborhood = cleanNeighborhood(loaded, world.neighborhood);
