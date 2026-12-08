@@ -1,12 +1,13 @@
 import { drawMarks } from "../economy/money.ts";
 import { DAY_SIM_SECONDS, WEEK_SIM_SECONDS } from "../economy/time.ts";
-import { STRUCTURES } from "./layout";
+import { insideClosedHouse, STRUCTURES } from "./layout";
 import { applyStream } from "./stream";
 import type { Tenure, World } from "./types";
 
 /**
  * A household rents or owns the house it already lives in.
  * Rent leaves the purse when the city clock reaches the next due time.
+ * A bill the purse cannot meet stays visible inside that home.
  * A larger footprint costs more to rent and more to buy.
  * Playing another household stays in this city. Nothing loads a lot.
  */
@@ -39,6 +40,21 @@ export function rentPeriodLabel(periodSeconds: number): string {
   if (periodSeconds === DAY_SIM_SECONDS) return "a day";
   if (periodSeconds === WEEK_SIM_SECONDS) return "a week";
   return "each bill";
+}
+
+/**
+ * Missed rent, while the played member of that home is inside it.
+ * Empty when the purse met the bill, the home is owned, or they are not in the house.
+ * The amount is what the household purse still owes.
+ */
+export function rentNote(world: World, householdId: string): string {
+  const home = world.households.find((item) => item.id === householdId);
+  if (!home || home.tenure !== "rent") return "";
+  const shared = world.economy?.households.find((item) => item.id === householdId);
+  if (!shared || shared.weeklyRentMarks <= 0 || shared.arrears <= 0) return "";
+  const player = world.agents.find((agent) => agent.role === "player" && agent.householdId === householdId);
+  if (!player || insideClosedHouse(player.x, player.z)?.id !== home.homeChunkId) return "";
+  return `Rent unpaid · ${shared.arrears}`;
 }
 
 export type TenureResult = { ok: true; detail: string } | { ok: false; reason: string };
