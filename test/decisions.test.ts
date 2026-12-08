@@ -3,6 +3,7 @@ import { chooseIntent } from "../src/sim/decisions";
 import { createWorld } from "../src/sim/world";
 import { simulate } from "../src/sim/simulate";
 import { affinityBetween, willAcceptTalk } from "../src/sim/relationships";
+import type { Agent } from "../src/sim/types";
 
 function world() {
   return createWorld(11);
@@ -115,5 +116,69 @@ describe("utility decisions", () => {
     simulate(w, 14);
     expect(affinityBetween(w, "jonah", "ren")).toBeGreaterThan(before);
     expect(w.agents.map((agent) => agent.id)).toEqual(["mira", "jonah", "adele", "ren", "nia"]);
+  });
+
+  it("leaves a stroll for hunger, energy, or fun and keeps one when those are fine", () => {
+    function stroll(seed: number) {
+      const sim = createWorld(seed);
+      const ren = sim.agents.find((agent) => agent.id === "ren")!;
+      for (const other of sim.agents) {
+        if (other.id === "ren") continue;
+        other.action = { type: "talk", partnerId: "ren", remaining: 8000 };
+        delete other.channels;
+        other.queue = [];
+        other.thinkAt = 9_000_000;
+        other.x = 80;
+        other.z = 40;
+      }
+      ren.x = 13.55;
+      ren.z = 6.35;
+      ren.goals = [];
+      ren.socialCooldown = 400;
+      ren.queue = [];
+      ren.lastAct = undefined;
+      ren.traits.nightOwl = false;
+      ren.needs = { hunger: 92, energy: 92, social: 92, purpose: 92 };
+      ren.motives = { fun: 92, hygiene: 92, comfort: 92 };
+      ren.action = { type: "go", waypoints: [{ x: ren.x + 4, z: ren.z }], next: { type: "idle" }, stuck: 0 };
+      ren.thinkAt = 9_000_000;
+      delete ren.channels;
+      return { sim, ren };
+    }
+    function aim(ren: Agent): string {
+      const action = ren.action;
+      if (action?.type === "go" && action.next.type === "idle") return "wander";
+      if (action?.type === "go" && action.next.type === "use") {
+        if (action.next.verb === "eat" || action.next.verb === "sleep") return action.next.verb;
+        return action.next.clip ?? action.next.verb;
+      }
+      if (action?.type === "use") {
+        if (action.verb === "eat" || action.verb === "sleep") return action.verb;
+        return action.clip ?? action.verb;
+      }
+      return action?.type ?? "none";
+    }
+
+    const fed = stroll(2);
+    const same = fed.ren.action;
+    simulate(fed.sim, 1);
+    expect(fed.ren.action).toBe(same);
+    expect(aim(fed.ren)).toBe("wander");
+
+    const hungry = stroll(3);
+    hungry.ren.needs.hunger = 12;
+    simulate(hungry.sim, 1);
+    expect(aim(hungry.ren)).toBe("eat");
+
+    const tired = stroll(4);
+    tired.sim.clock.minute = 23 * 60;
+    tired.ren.needs.energy = 8;
+    simulate(tired.sim, 1);
+    expect(aim(tired.ren)).toBe("sleep");
+
+    const bored = stroll(5);
+    bored.ren.motives = { fun: 8, hygiene: 92, comfort: 92 };
+    simulate(bored.sim, 1);
+    expect(["watch", "listen", "read", "work"]).toContain(aim(bored.ren));
   });
 });
