@@ -44,13 +44,19 @@ function hourOfDay(minute: number): number {
   return wrapped / 60;
 }
 
+/** Posted hours that day, in hours after midnight. Null when the door stays shut. */
+export function shopSpan(id: string, day: number): { from: number; to: number } | null {
+  const hours = HOURS[id];
+  if (!hours) return null;
+  const week = weekday(day);
+  if (week === 6) return null;
+  const span = week === 5 ? hours.saturday : hours.day;
+  return span ?? null;
+}
+
 /** True when that shop's door is open at this clock reading. */
 export function shopOpen(id: string, day: number, minute: number): boolean {
-  const hours = HOURS[id];
-  if (!hours) return false;
-  const week = weekday(day);
-  if (week === 6) return false;
-  const span = week === 5 ? hours.saturday : hours.day;
+  const span = shopSpan(id, day);
   if (!span) return false;
   const hour = hourOfDay(minute);
   return hour >= span.from && hour < span.to;
