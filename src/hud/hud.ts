@@ -2,7 +2,7 @@ import type { Agent, Appearance, World } from "../sim/types";
 import { PACE_SCALE, formatClock, matchingPace, phaseLabel, phaseOf } from "../sim/time";
 import { bondTitle } from "../sim/link";
 import { relationshipsFor } from "../sim/relationships";
-import { moodLabel, motiveLevels, type MotiveId } from "../sim/needs";
+import { moodLabel, shownNeedIds, shownNeedValue, type ShownNeed } from "../sim/needs";
 import { chunkContaining } from "../sim/layout";
 import { offersFor, reservedBy } from "../sim/object-actions";
 import { createPicturePanel } from "./picture";
@@ -30,12 +30,15 @@ export type Hud = {
   onGraphics: ((settings: GraphicsSettings) => void) | null;
 };
 
-const NEED_LABELS: readonly [MotiveId, string, string][] = [
-  ["hunger", "Hunger", "#3c9a62"],
-  ["energy", "Energy", "#c4922a"],
-  ["fun", "Fun", "#d36b8a"],
-  ["hygiene", "Hygiene", "#4c86c8"],
-];
+const NEED_ROWS: Record<ShownNeed, [string, string]> = {
+  hunger: ["Hunger", "#3c9a62"],
+  energy: ["Energy", "#c4922a"],
+  fun: ["Fun", "#d36b8a"],
+  hygiene: ["Hygiene", "#4c86c8"],
+  social: ["Social", "#c47a3a"],
+  purpose: ["Purpose", "#6a8f3a"],
+  comfort: ["Comfort", "#8a6a4a"],
+};
 
 const HOLD_GLYPH = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/><rect x="13.8" y="5" width="3.2" height="14" rx="1.1" fill="currentColor"/></svg>`;
 
@@ -265,9 +268,9 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   });
 
   const needs = root.querySelector(".needs") as HTMLElement;
-  const levels = motiveLevels(player);
-  needs.innerHTML = NEED_LABELS.map(([key, label, tone]) => {
-    const value = Math.round(levels[key]);
+  needs.innerHTML = shownNeedIds(player).map((key) => {
+    const [label, tone] = NEED_ROWS[key];
+    const value = Math.round(shownNeedValue(player, key));
     const low = value < 28;
     const color = low ? "#c4543a" : tone;
     return `<div class="need${low ? " is-low" : ""}" data-need="${key}">

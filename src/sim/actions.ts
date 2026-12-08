@@ -3,8 +3,10 @@ import { blockedByBody, bodiesOverlap, bodyClearance, touchingBody } from "./bod
 import { publishHousehold } from "./build-life";
 import { BODY_RADIUS, bodyBlocked, findPath } from "./grid";
 import { noteMeeting } from "./link";
-import { BOUNDS, insideClosedHouse } from "./layout";
-import { applyUseNeeds } from "./needs";
+import { creditGoal } from "./goals";
+import { BOUNDS, chunkContaining, insideClosedHouse } from "./layout";
+import { recordMemory } from "./memory";
+import { applyUseNeeds, useGain } from "./needs";
 import { ENTER_SECONDS, EXIT_SECONDS, applyOffer, approachOf, claimWatchSeat, clipFor, fixtureOf, offersFor, reservedBy, spotMates, toQueued, usedBy, type ObjectOffer } from "./object-actions";
 import { rangeRng } from "./rng";
 import { routeTo } from "./street-map";
@@ -17,9 +19,44 @@ import { nearestWorkSite, WORK_REACH, workSiteById } from "./workplaces";
 
 const WALK_SPEED = 1.65;
 
-function remember(world: World, agent: Agent, text: string): void {
-  agent.memory.push({ minute: world.clock.minute, day: world.clock.day, text });
-  if (agent.memory.length > 10) agent.memory.shift();
+function placeOf(agent: Agent, place?: string): string {
+  if (place && place.length > 0) return place;
+  return chunkContaining(agent.x, agent.z)?.id ?? agent.homeChunkId;
+}
+
+function remember(
+  world: World,
+  agent: Agent,
+  text: string,
+  detail?: { participants?: string[]; place?: string; weight?: number; slant?: number },
+): void {
+  recordMemory(world, agent, {
+    text,
+    participants: detail?.participants,
+    place: placeOf(agent, detail?.place),
+    weight: detail?.weight,
+    slant: detail?.slant,
+  });
+}
+
+/** The kind a finished use counts as, for the repeat penalty and for goal progress. */
+function finishedKind(verb: "sleep" | "eat" | "work" | "sit", clip: string): string {
+  if (verb === "eat") return "eat";
+  if (verb === "sleep") return "sleep";
+  if (verb === "work") return "work";
+  const gain = useGain(verb, clip);
+  if ((gain.hygiene ?? 0) >= 3 && (gain.hygiene ?? 0) >= (gain.fun ?? 0)) return "wash";
+  if ((gain.social ?? 0) >= 2) return "social";
+  if ((gain.comfort ?? 0) > (gain.fun ?? 0)) return "comfort";
+  return "fun";
+}
+
+function noteFinished(agent: Agent, kind: string, also: string[] = []): void {
+  agent.lastAct = kind;
+  creditGoal(agent, kind);
+  for (const extra of also) {
+    if (extra !== kind) creditGoal(agent, extra);
+  }
 }
 
 export function releaseObject(world: World, agent: Agent): void {
@@ -464,7 +501,11 @@ function startFollowup(world: World, agent: Agent, next: Followup): void {
       shiftAffinity(world, agent.id, partner.id, -1);
       // Turned away: they leave it a while before trying anyone again.
       agent.socialCooldown = 30;
-      remember(world, agent, `${partner.name.split(" ")[0]} kept their distance`);
+      remember(world, agent, `${partner.name.split(" ")[0]} kept their distance`, {
+        participants: [agent.id, partner.id],
+        weight: 32,
+        slant: -0.65,
+      });
       agent.action = null;
       promoteQueue(world, agent);
       return;
@@ -929,18 +970,25 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
     return;
   }
   noteUsed(world, agent, objectId);
-  if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`);
-  else if (clip === "listen") remember(world, agent, "Listened to music");
-  else if (clip === "read") remember(world, agent, "Read a book");
-  else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`);
+  const kind = finishedKind(verb, clip);
+  const gain = useGain(verb, clip);
+  const also: string[] = [];
+  if ((gain.comfort ?? 0) >= 0.3) also.push("comfort");
+  if ((gain.fun ?? 0) >= 1.4 && kind !== "fun") also.push("fun");
+  noteFinished(agent, kind, also);
+  const at = object?.id;
+  if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`, { place: at, weight: 30, slant: 0.15 });
+  else if (clip === "listen") remember(world, agent, "Listened to music", { place: at, weight: 22, slant: 0.25 });
+  else if (clip === "read") remember(world, agent, "Read a book", { place: at, weight: 26, slant: 0.2 });
+  else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`, { place: at, weight: 24, slant: 0.1 });
   else if (verb === "sleep") {
-    remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept");
+    remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept", { place: at, weight: 20, slant: 0.15 });
     changeInto(world, agent, "everyday", "wake");
   }
-  else if (verb === "work") remember(world, agent, label ?? "Worked at the desk");
-  else if (clip === "work") remember(world, agent, "Played on the computer");
-  else if (verb === "sit" && object && fixtureOf(object) === "television") remember(world, agent, "Watched the television");
-  else if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`);
+  else if (verb === "work") remember(world, agent, label ?? "Worked at the desk", { place: at, weight: 28, slant: 0.05 });
+  else if (clip === "work") remember(world, agent, "Played on the computer", { place: at, weight: 22, slant: 0.3 });
+  else if (verb === "sit" && object && fixtureOf(object) === "television") remember(world, agent, "Watched the television", { place: at, weight: 18, slant: 0.2 });
+  else if (verb === "sit") remember(world, agent, `Sat at ${object?.label ?? "a seat"}`, { place: at, weight: 14, slant: 0.05 });
   agent.action = null;
   promoteQueue(world, agent);
 }
@@ -954,8 +1002,32 @@ function finishTalk(world: World, agent: Agent, partnerId: string): void {
   if (partner) {
     partner.socialCooldown = 8;
     if (partner.action?.type === "talk" && partner.action.partnerId === agent.id) partner.action = null;
-    remember(world, agent, `Talked with ${partner.name.split(" ")[0]}`);
-    if (affinity >= 55) remember(world, agent, `Feeling closer to ${partner.name.split(" ")[0]}`);
+    const names = [agent.id, partner.id];
+    const where = placeOf(agent);
+    const warm = agent.traits.sociability >= 0.5;
+    remember(world, agent, warm ? `Enjoyed talking with ${partner.name.split(" ")[0]}` : `Talked with ${partner.name.split(" ")[0]}`, {
+      participants: names,
+      place: where,
+      weight: 28 + agent.traits.sociability * 34,
+      slant: (agent.traits.sociability - 0.4) * (affinity >= 40 ? 1 : 0.25),
+    });
+    const partnerWarm = partner.traits.sociability >= 0.55;
+    remember(world, partner, partnerWarm ? `Glad to see ${agent.name.split(" ")[0]}` : `${agent.name.split(" ")[0]} kept me talking`, {
+      participants: names,
+      place: placeOf(partner, where),
+      weight: 22 + partner.traits.sociability * 28,
+      slant: (partner.traits.sociability - 0.72) * (affinity >= 55 ? 0.85 : -0.55),
+    });
+    noteFinished(agent, "seek");
+    noteFinished(partner, "seek");
+    if (affinity >= 55) {
+      remember(world, agent, `Feeling closer to ${partner.name.split(" ")[0]}`, {
+        participants: names,
+        place: where,
+        weight: 40,
+        slant: 0.7,
+      });
+    }
     // Whatever either of them asked for during the chat starts now.
     promoteQueue(world, partner);
   }
@@ -1065,7 +1137,11 @@ export function progressAction(world: World, agent: Agent, realSeconds: number, 
     const paid = accrueShift(world, agent, simMinutes);
     if (paid > 0) {
       const site = workSiteById(action.workplaceId);
-      remember(world, agent, `Earned ${paid} marks at the ${site?.name ?? "workplace"}`);
+      remember(world, agent, `Earned ${paid} marks at the ${site?.name ?? "workplace"}`, {
+        place: site?.id ?? agent.homeChunkId,
+        weight: 22,
+        slant: 0.2,
+      });
     }
     return;
   }
