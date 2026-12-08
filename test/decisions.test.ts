@@ -117,6 +117,6 @@ describe("utility decisions", () => {
     const before = affinityBetween(w, "jonah", "ren");
     simulate(w, 14);
     expect(affinityBetween(w, "jonah", "ren")).toBeGreaterThan(before);
-    expect(w.agents.map((agent) => agent.id)).toEqual(["mira", "jonah", "adele", "ren"]);
+    expect(w.agents.map((agent) => agent.id)).toEqual(["mira", "jonah", "adele", "ren", "nia"]);
   });
 });

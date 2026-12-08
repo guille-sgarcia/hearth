@@ -19,6 +19,7 @@ describe("neighborhood modules", () => {
     mira.x = 13.15;
     mira.z = 7.15;
     mira.action = { type: "use", objectId: "ash-desk", verb: "work", remaining: 5000 };
+    world.clock.minute = 20 * 60;
     world.clock.timeScale = 90;
     simulate(world, 1.2);
     expect(mira.money).toBe(40);

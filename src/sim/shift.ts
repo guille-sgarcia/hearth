@@ -1,4 +1,6 @@
 import { CAREERS } from "../economy/catalog.ts";
+import { dutyPost, dutyWindow } from "./duties";
+import { ensureChannels, mirror, place } from "./channels";
 import { redress } from "./dress";
 import { creditWage } from "./link";
 import type { Agent, World } from "./types";
@@ -65,7 +67,11 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   if (!site || !career || !step) return 0;
   if (world.moneyMode === "tracked" || world.shiftRun?.includes(agent.id)) return 0;
   const now = world.clock.day * 1440 + world.clock.minute;
-  const worked = minutesInShift(now - simMinutes, simMinutes, career.shiftStartSeconds / 60, career.shiftEndSeconds / 60);
+  const late = dutyPost(world, action.workplaceId)?.late ?? false;
+  const window = dutyWindow(action.workplaceId, late);
+  const open = window?.open ?? career.shiftStartSeconds / 60;
+  const close = window?.close ?? career.shiftEndSeconds / 60;
+  const worked = minutesInShift(now - simMinutes, simMinutes, open, close);
   action.banked += worked * ECONOMY_SECONDS_PER_SIM_MINUTE;
   let paid = 0;
   while (action.banked + 1e-2 >= step.blockSimSeconds) {
@@ -79,7 +85,9 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
 /** `world`, when given, lets the person change for the shift (active wear at physical sites). */
 export function beginShift(agent: Agent, workplaceId: string, world?: World): void {
   const site = workSiteById(workplaceId);
-  agent.action = { type: "shift", workplaceId, banked: 0 };
+  // A shift is a posture. A walk it replaces is dropped; a sit it interrupts can resume.
+  place(ensureChannels(agent), { type: "shift", workplaceId, banked: 0 }, true);
+  mirror(agent);
   if (world) redress(world, agent);
   if (!site) return;
   agent.yaw = Math.atan2(site.focusX - agent.x, site.focusZ - agent.z);

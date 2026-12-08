@@ -43,6 +43,7 @@ export function createHousehold(id: string, residencePlaceId: string): Household
     openings: [],
     furniture: [],
     stairs: [],
+    floors: [],
     roofs: [],
     floorFinishes: {},
     storage: {},

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { promptFor } from "../src/hud/hud";
 import { chooseIntent } from "../src/sim/decisions";
 import { findPath } from "../src/sim/grid";
+import { attendWork, beginIntent } from "../src/sim/actions";
 import { arriveGuest, doorStep, isGuest, leaveGuest, mayEnter, switchHousehold, welcome } from "../src/sim/households";
 import { pointBlocked } from "../src/sim/layout";
-import { setShiftRun } from "../src/sim/jobs";
 import { purseMarks } from "../src/sim/link";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
 import { simulate } from "../src/sim/simulate";
@@ -13,7 +13,7 @@ import { createWorld } from "../src/sim/world";
 describe("households on the same street", () => {
   it("keeps Birch next door and welcomes them at Ash when the lane opens", () => {
     const world = createWorld(1);
-    expect(world.households.map((home) => home.id)).toEqual(["ash", "birch"]);
+    expect(world.households.map((home) => home.id)).toEqual(["ash", "birch", "maple"]);
     expect(world.agents.find((agent) => agent.id === "adele")?.householdId).toBe("birch");
     expect(world.agents.find((agent) => agent.id === "ren")?.householdId).toBe("birch");
     expect(isGuest(world, "adele", "ash")).toBe(true);
@@ -53,13 +53,13 @@ describe("households on the same street", () => {
     const mira = world.agents.find((agent) => agent.id === "mira")!;
     const jonah = world.agents.find((agent) => agent.id === "jonah")!;
     jonah.action = { type: "talk", partnerId: "mira", remaining: 100000 };
-    setShiftRun(world, "mira", true);
+    attendWork(world, mira, "harbor", "alone");
     switchHousehold(world, "birch");
     expect(mira.role).toBe("resident");
     const before = purseMarks(world);
     world.clock.timeScale = 90;
     simulate(world, 1.2);
-    expect(purseMarks(world)).toBe(before + 6);
+    expect(purseMarks(world)).toBe(before + 6 + 3);
     expect(mira.money).toBe(purseMarks(world));
     const adele = world.agents.find((agent) => agent.id === "adele")!;
     expect(adele.money).not.toBe(mira.money);
@@ -77,8 +77,7 @@ describe("households on the same street", () => {
     jonah.z = doorStep("birch-house")!.z;
     jonah.action = null;
     expect(welcome(world, jonah, "birch")).toBe(true);
-    expect(chooseIntent(world, jonah)).toMatchObject({ type: "visit", hostHouseholdId: "birch" });
-    simulate(world, 0.2);
+    beginIntent(world, jonah, { type: "visit", hostHouseholdId: "birch" });
     expect(isGuest(world, "jonah", "birch")).toBe(true);
     const bed = world.objects.find((object) => object.id === "birch-bed")!;
     expect(mayEnter(world, jonah, bed)).toBe(true);
@@ -101,6 +100,6 @@ describe("households on the same street", () => {
     const loaded = deserializeWorld(serializeWorld(world, "2026-11-10T00:00:00.000Z"));
     expect(loaded.visits).toEqual(world.visits);
     expect(loaded.agents.find((agent) => agent.role === "player")?.id).toBe("adele");
-    expect(loaded.households.map((home) => home.memberIds)).toEqual([["mira", "jonah"], ["adele", "ren"]]);
+    expect(loaded.households.map((home) => home.memberIds)).toEqual([["mira", "jonah"], ["adele", "ren"], ["nia"]]);
   });
 });

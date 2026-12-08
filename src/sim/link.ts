@@ -6,10 +6,10 @@ import type { FloorFinish, HouseholdModel, WallSegment } from "../building/model
 import { deriveRooms } from "../building/rooms.ts";
 import {
   CAREERS,
-  CINDER_LANE_RENT,
   DEFAULT_BUDGET_SHARES,
   ELLISON_STARTING_MARKS,
 } from "../economy/catalog.ts";
+import { HOME_RENT_PERIOD, rentMarks } from "./housing";
 import { addEnvelopes, allocate, buildHousehold } from "../economy/money.ts";
 import { advance, createEconomy } from "../economy/simulate.ts";
 import type { EconomyState, Presence } from "../economy/types.ts";
@@ -18,7 +18,7 @@ import { addPerson, addPlace, arrive, createCity } from "../../relationships/src
 import { applyInteraction } from "../../relationships/src/interactions.ts";
 import type { CityRelationships, InteractionKind } from "../../relationships/src/types.ts";
 import { LANE_JOBS, WORKPLACE_PLACES } from "./lane-jobs";
-import { chunkContaining } from "./layout";
+import { STRUCTURES, chunkContaining } from "./layout";
 import type { Agent, World } from "./types";
 
 const HOUSEHOLD_ID = "ash";
@@ -42,20 +42,15 @@ export function attachModules(world: World): void {
 /** Hand elapsed neighborhood time to the economy and copy the purse onto the household. */
 export function syncPurse(world: World, elapsedSimSeconds: number): void {
   if (!Number.isFinite(elapsedSimSeconds) || elapsedSimSeconds < 0) return;
-  // Simple money is one purse. Wages come from the shift. Rent and presence pay stay off.
-  if (world.moneyMode !== "tracked") {
-    mirrorPurse(world);
-    return;
-  }
+  // Simple money is one purse. The shift pays the wage. Rent still comes due.
+  // Tracked money also pays for standing inside the workplace.
   world.economyRemainder += elapsedSimSeconds;
   const whole = Math.floor(world.economyRemainder);
   if (whole > 0) {
     world.economyRemainder -= whole;
-    const presences: Presence[] = world.agents.map((agent) => ({
-      characterId: agent.id,
-      x: agent.x,
-      z: agent.z,
-    }));
+    const presences: Presence[] = world.moneyMode === "tracked"
+      ? world.agents.map((agent) => ({ characterId: agent.id, x: agent.x, z: agent.z }))
+      : [];
     world.economy = advance(world.economy, presences, whole);
   }
   mirrorPurse(world);
@@ -139,7 +134,7 @@ export function addBondPerson(world: World, agent: Agent): void {
   if (!world.bondCity) return;
   if (world.bondCity.people.some((p) => p.id === agent.id)) return;
   let city = addPerson(world.bondCity, { id: agent.id, householdId: agent.householdId, traits: bondTraits(agent) });
-  city = arrive(city, agent.id, "ash-house", clockSeconds(world));
+  city = arrive(city, agent.id, agent.homeChunkId, clockSeconds(world));
   world.bondCity = city;
 }
 
@@ -237,9 +232,9 @@ export function streetPieceCity(model: HouseholdModel, local: { x: number; z: nu
 
 function mirrorPurse(world: World): void {
   if (!world.economy) return;
-  for (const household of world.economy.households) {
+  for (const home of world.economy.households) {
     for (const agent of world.agents) {
-      if (agent.householdId === household.id) agent.money = household.marks;
+      if (agent.householdId === home.id) agent.money = home.marks;
     }
   }
 }
@@ -255,6 +250,7 @@ function meetingPlace(actor: Agent, target: Agent): string {
 }
 
 const BIRCH_STARTING_MARKS = 22;
+const MAPLE_MARKS = 22;
 
 function employmentFor(memberIds: readonly string[]) {
   return LANE_JOBS.filter((job) => memberIds.includes(job.characterId)).map((job) => ({
@@ -267,16 +263,32 @@ function employmentFor(memberIds: readonly string[]) {
   }));
 }
 
+function billedRent(world: World, homeChunkId: string): number {
+  const home = world.households.find((item) => item.homeChunkId === homeChunkId);
+  if (home?.tenure === "own") return 0;
+  return rentMarks(homeChunkId);
+}
+
+function residencePoint(id: string): { x: number; z: number } {
+  const structure = STRUCTURES.find((item) => item.id === id);
+  if (!structure) return { x: 0, z: 0 };
+  return { x: (structure.minX + structure.maxX) / 2, z: (structure.minZ + structure.maxZ) / 2 };
+}
+
 function createNeighborhoodEconomy(world: World): EconomyState {
   const minute = ((world.clock.day - 1) * 1440 + world.clock.minute) * 60;
-  const ashMembers = ["mira", "jonah"];
-  const birchMembers = ["adele", "ren"];
+  const members = (id: string): string[] => world.households.find((item) => item.id === id)?.memberIds ?? [];
+  const ashRent = billedRent(world, "ash-house");
+  const birchRent = billedRent(world, "birch-house");
+  const mapleRent = billedRent(world, "maple-house");
+  const ashMembers = members(HOUSEHOLD_ID);
+  const birchMembers = members("birch");
   const ash = buildHousehold({
     id: HOUSEHOLD_ID,
     residencePlaceId: "ash-house",
     memberIds: ashMembers,
     marks: ELLISON_STARTING_MARKS,
-    weeklyRentMarks: CINDER_LANE_RENT,
+    weeklyRentMarks: ashRent,
     budgetShares: DEFAULT_BUDGET_SHARES,
     employments: employmentFor(ashMembers),
   });
@@ -285,27 +297,41 @@ function createNeighborhoodEconomy(world: World): EconomyState {
     residencePlaceId: "birch-house",
     memberIds: birchMembers,
     marks: BIRCH_STARTING_MARKS,
-    weeklyRentMarks: CINDER_LANE_RENT,
+    weeklyRentMarks: birchRent,
     budgetShares: DEFAULT_BUDGET_SHARES,
     employments: employmentFor(birchMembers),
   });
+  const maple = buildHousehold({
+    id: "maple",
+    residencePlaceId: "maple-house",
+    memberIds: members("maple"),
+    marks: MAPLE_MARKS,
+    weeklyRentMarks: mapleRent,
+    budgetShares: DEFAULT_BUDGET_SHARES,
+    employments: [],
+  });
+  const ashAt = residencePoint("ash-house");
+  const mapleAt = residencePoint("maple-house");
   return createEconomy({
     clockSimSeconds: Math.floor(minute),
+    rentPeriodSimSeconds: HOME_RENT_PERIOD,
     city: {
       id: "cinder-lane",
       name: "Cinder Lane",
       places: [
-        { id: "ash-house", name: "Ash House", kind: "residence", x: 10, z: 8, radius: 8 },
-        { id: "birch-house", name: "Birch House", kind: "residence", x: -12.5, z: 8, radius: 8 },
+        { id: "ash-house", name: "Ash House", kind: "residence", x: ashAt.x, z: ashAt.z, radius: 8 },
+        { id: "birch-house", name: "Birch House", kind: "residence", x: residencePoint("birch-house").x, z: residencePoint("birch-house").z, radius: 8 },
+        { id: "maple-house", name: "Maple House", kind: "residence", x: mapleAt.x, z: mapleAt.z, radius: 8 },
         ...WORKPLACE_PLACES,
       ],
     },
     careers: CAREERS,
     actions: [],
-    households: [ash, birch],
+    households: [ash, birch, maple],
     leases: [
-      { placeId: "ash-house", weeklyRentMarks: CINDER_LANE_RENT, occupantHouseholdId: HOUSEHOLD_ID },
-      { placeId: "birch-house", weeklyRentMarks: CINDER_LANE_RENT, occupantHouseholdId: "birch" },
+      { placeId: "ash-house", weeklyRentMarks: ashRent, occupantHouseholdId: HOUSEHOLD_ID },
+      { placeId: "birch-house", weeklyRentMarks: birchRent, occupantHouseholdId: "birch" },
+      { placeId: "maple-house", weeklyRentMarks: mapleRent, occupantHouseholdId: "maple" },
     ],
     stalls: [],
   });
@@ -315,14 +341,16 @@ function createNeighborhoodBonds(world: World): CityRelationships {
   let city = createCity("cinder-lane");
   const houses = ["ash-house", "birch-house", "cedar-house", "maple-house", "willow-house", "moss-house", "orchard-house"];
   for (const id of houses) {
-    const played = world.households.find((home) => home.homeChunkId === id);
-    city = addPlace(city, { id, name: id, kind: "residence", householdId: played?.id ?? HOUSEHOLD_ID });
+    const home = world.households.find((item) => item.homeChunkId === id);
+    city = addPlace(city, { id, name: id, kind: "residence", householdId: home?.id ?? HOUSEHOLD_ID });
   }
   city = addPlace(city, { id: STREET_PLACE, name: "Cinder Lane", kind: "park" });
   city = addPlace(city, { id: "cinder-green", name: "Cinder Green", kind: "park" });
   for (const agent of world.agents) {
     city = addPerson(city, { id: agent.id, householdId: agent.householdId, traits: bondTraits(agent) });
-    city = arrive(city, agent.id, "ash-house", 0);
+    const visiting = world.visits.find((visit) => visit.guestId === agent.id);
+    const host = visiting ? world.households.find((home) => home.id === visiting.hostHouseholdId) : undefined;
+    city = arrive(city, agent.id, host?.homeChunkId ?? agent.homeChunkId, 0);
   }
   const meet = (actorId: string, targetId: string, kind: InteractionKind, simSeconds: number) => {
     city = applyInteraction(city, { placeId: "ash-house", actorId, targetId, kind, simSeconds }).city;

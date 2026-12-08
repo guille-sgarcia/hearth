@@ -1,12 +1,13 @@
+import { goalBias } from "./goals";
 import { doorStep, mayEnter } from "./households";
-import { LANE_JOBS } from "./lane-jobs";
+import { tendOffer } from "./lane-shop";
+import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./needs";
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
-import { motiveLevels, useGain } from "./needs";
-import { careerWindowOpen } from "./shift";
-import { isDayWork, isNight } from "./time";
-import type { Agent, Fixture, ObjectKind, SimObject, World } from "./types";
+import { nextRng } from "./rng";
 import { affinityBetween, isBusy } from "./relationships";
-import { workSiteById } from "./workplaces";
+import { studyOffer } from "./study";
+import { isDayWork, isNight } from "./time";
+import type { Agent, EmotionName, Fixture, ObjectKind, SimObject, World } from "./types";
 
 /**
  * What a resident sets out to do. An object intent names the piece and, where the piece has
@@ -22,13 +23,22 @@ export type Intent =
   | { type: "social"; objectId: string; offerId?: string }
   | { type: "fun"; objectId: string; offerId?: string }
   | { type: "wash"; objectId: string; offerId?: string }
-  | { type: "seek"; partnerId: string };
+  | { type: "comfort"; objectId: string; offerId?: string }
+  | { type: "seek"; partnerId: string }
+  | { type: "tend" }
+  | { type: "study" };
 
 const FOOD: ObjectKind[] = ["fridge", "cupboard"];
 
 /** Sim-minutes a piece just used stays less appealing, so a day is not one piece over and over. */
 const STALE_MINUTES = 150;
 const STALE_COST = 14;
+
+/** Scores within this many points of the best can all be chosen. The top number does not always win. */
+const TIE_BAND = 3;
+
+/** Doing the same kind of thing again, on top of the per-piece staleness. */
+const REPEAT_COST = 9;
 
 /** What each person used last, and when (absolute sim-minutes). Not saved: a reload starts fresh. */
 const RECENT = new WeakMap<Agent, Map<string, number>>();
@@ -74,7 +84,7 @@ function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
 }
 
 /** Pieces whose use feeds one motive well, with the use that does it best. */
-function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
+function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social" | "comfort", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
   const found: { object: SimObject; offer: ObjectOffer; gain: number }[] = [];
   for (const object of world.objects) {
     if (!mayUse(world, agent, object)) continue;
@@ -94,24 +104,94 @@ function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social
 }
 
 /**
- * Local utility choice. No scripted story chain. Distance is a cost, so a
- * close fridge beats a far one, and a close bond can still pull someone
- * across Cinder Lane.
+ * Personality shifts which kind of action scores highest. Values sit around 0 at a middling
+ * trait, so two people in one room do not rank the same menu.
+ */
+function personalityBias(agent: Agent, kind: Intent["type"], night: boolean): number {
+  const sociability = traitAxis(agent.traits.sociability, 0.5);
+  const diligence = traitAxis(agent.traits.diligence, 0.5);
+  const play = traitAxis(agent.traits.playfulness, 1 - diligence * 0.45);
+  const neat = traitAxis(agent.traits.neatness, 0.5);
+  switch (kind) {
+    case "work":
+      return (diligence - 0.5) * 26;
+    case "fun":
+      return (play - 0.5) * 26;
+    case "wash":
+      return (neat - 0.5) * 26;
+    case "social":
+    case "seek":
+      return (sociability - 0.5) * 18;
+    case "sleep":
+      if (agent.traits.nightOwl && night) return 6;
+      if (agent.traits.nightOwl) return -4;
+      return 0;
+    default:
+      return 0;
+  }
+}
+
+/** Emotion nudges a kind. It is smaller than a need that is actually low. */
+function emotionBias(emotion: { name: EmotionName; strength: number }, kind: Intent["type"]): number {
+  if (emotion.strength < 0.35) return 0;
+  const table: Partial<Record<EmotionName, Partial<Record<Intent["type"], number>>>> = {
+    hungry: { eat: 6 },
+    tired: { sleep: 6 },
+    lonely: { social: 6, seek: 6 },
+    bored: { fun: 6 },
+    grubby: { wash: 6 },
+    restless: { work: 6 },
+    uneasy: { comfort: 6 },
+    cheerful: { fun: 3, work: -2 },
+  };
+  return (table[emotion.name]?.[kind] ?? 0) * emotion.strength;
+}
+
+/**
+ * Among scores near the best, any of them may be next. A lone leader is kept.
+ * Wander stays out of that band when a real action is up there with it.
+ * This is local arithmetic. A language model must not move the body, change money, or set an object.
+ */
+export function pickIntent(world: World, options: { score: number; intent: Intent }[]): Intent {
+  if (options.length === 0) return { type: "wander" };
+  let best = -Infinity;
+  for (const option of options) if (option.score > best) best = option.score;
+  let band = options.filter((option) => best - option.score <= TIE_BAND);
+  const acted = band.filter((option) => option.intent.type !== "wander" && option.score > 9);
+  if (acted.length > 0) band = acted;
+  if (band.length === 1) return band[0].intent;
+  const roll = nextRng(world.rng);
+  world.rng = roll.state;
+  const index = Math.min(band.length - 1, Math.floor(roll.value * band.length));
+  return band[index].intent;
+}
+
+/**
+ * Local utility choice. No scripted story chain and no language model.
+ * Need, personality, emotion, and unfinished goals raise a score. Distance and
+ * doing the same thing again lower it. High scores close together may tie.
  */
 export function chooseIntent(world: World, agent: Agent): Intent {
   if (agent.role === "player") return { type: "wander" };
   const night = isNight(world.clock.minute);
   const workHours = isDayWork(world.clock.minute);
+  const full = needSetOf(agent) === "wellbeing";
+  const emotion = readEmotion(agent);
+  agent.emotion = emotion;
   const motives = motiveLevels(agent);
-  let best: Intent = { type: "wander" };
-  let bestScore = 9;
+  const options: { score: number; intent: Intent }[] = [];
 
-  const consider = (score: number, intent: Intent) => {
-    if (score > bestScore) {
-      bestScore = score;
-      best = intent;
-    }
+  const adjust = (score: number, intent: Intent): number => {
+    let total = score + personalityBias(agent, intent.type, night) + emotionBias(emotion, intent.type);
+    total += goalBias(agent, intent.type);
+    if (agent.lastAct === intent.type) total -= REPEAT_COST;
+    return total;
   };
+  const consider = (score: number, intent: Intent) => {
+    options.push({ score: adjust(score, intent), intent });
+  };
+
+  consider(9, { type: "wander" });
 
   for (const object of usable(world, agent, FOOD)) {
     if (object.fixture === "bookcase") continue;
@@ -148,29 +228,14 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     consider(score, { type: "sleep", objectId: object.id, offerId: night || agent.needs.energy < 25 ? "sleep" : "nap" });
   }
 
-  const laneJob = LANE_JOBS.find((item) => item.characterId === agent.id);
-  const laneSite = laneJob ? workSiteById(laneJob.workplaceId) : undefined;
-  const attend =
-    laneJob &&
-    laneSite &&
-    !world.shiftRun.includes(agent.id) &&
-    // Still hungry or worn out: eat or rest before the walk to work.
-    agent.needs.hunger >= 60 &&
-    agent.needs.energy >= 40 &&
-    motives.fun >= 30 &&
-    motives.hygiene >= 30 &&
-    careerWindowOpen(world.clock.minute, laneJob.careerId);
-  if (attend && laneSite) {
-    const travel = dist(agent, laneSite.useX, laneSite.useZ);
-    const score = 168 + agent.traits.diligence * 24 - travel * 0.22;
-    consider(score, { type: "job", workplaceId: laneSite.id });
-  }
-
-  for (const object of usable(world, agent, ["desk"])) {
-    const restless = urge(agent.needs.purpose);
-    let score = restless * (0.55 + agent.traits.diligence) - dist(agent, object.useX, object.useZ) * 0.3;
-    score += workHours ? 12 : -8;
-    consider(score, { type: "work", objectId: object.id, offerId: "work" });
+  // Purpose, company, and comfort are the wellbeing set. A simple need set leaves them out.
+  if (full) {
+    for (const object of usable(world, agent, ["desk"])) {
+      const restless = urge(agent.needs.purpose);
+      let score = restless * (0.55 + agent.traits.diligence) - dist(agent, object.useX, object.useZ) * 0.3;
+      score += workHours ? 12 : -8;
+      consider(score, { type: "work", objectId: object.id, offerId: "work" });
+    }
   }
 
   // Something to enjoy when bored: the television, the stereo, a book, the computer.
@@ -195,7 +260,7 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       const door = doorStep(home.homeChunkId);
       if (!door) continue;
       const hostNearby = home.memberIds.some((id) => {
-        const person = world.agents.find((agent) => agent.id === id);
+        const person = world.agents.find((person) => person.id === id);
         return person !== undefined && dist(agent, person.x, person.z) < 12;
       });
       // Someone from that house is already here: talk, rather than walk over to knock.
@@ -208,7 +273,20 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     }
   }
 
-  if (agent.socialCooldown <= 0) {
+  if (full && motives.comfort < 62) {
+    for (const { object, offer } of feeding(world, agent, "comfort", 0.6)) {
+      let score = urge(motives.comfort) * 0.8 - dist(agent, object.useX, object.useZ) * 0.35 - staleness(world, agent, object.id);
+      if (motives.comfort < 30) score += 16;
+      consider(score, { type: "comfort", objectId: object.id, offerId: offer.id });
+    }
+  }
+
+  const study = studyOffer(world, agent);
+  if (study !== null) consider(study, { type: "study" });
+  const tend = tendOffer(world, agent);
+  if (tend !== null) consider(tend, { type: "tend" });
+
+  if (full && agent.socialCooldown <= 0) {
     for (const other of world.agents) {
       if (other.id === agent.id) continue;
       // Not someone asleep, busy at something, on the way to something, or out at work.
@@ -238,5 +316,5 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     }
   }
 
-  return best;
+  return pickIntent(world, options);
 }

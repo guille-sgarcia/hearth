@@ -11,6 +11,7 @@ import { BOUNDS, CELL, STRUCTURES, WALLS, type Wall } from "./layout";
 import { BODY_RADIUS, bodyBlocked, cellBlocked, cellCenter, cellOf } from "./grid";
 import { doorFacesNorth } from "./steps";
 import { promoteQueue, releaseObject, stopAction } from "./actions";
+import { dropTargeted } from "./channels";
 import type { Fixture, ObjectKind, SimObject, World } from "./types";
 
 const HOUSEHOLD_ID = "ash";
@@ -192,13 +193,18 @@ export function pursePort(world: World): PursePort {
   };
 }
 
-function playedHouseholdId(world: World): string {
-  return world.agents.find((agent) => agent.role === "player")?.householdId ?? HOUSEHOLD_ID;
+function purseHousehold(world: World) {
+  const player = world.agents.find((agent) => agent.role === "player");
+  const id = player?.householdId ?? HOUSEHOLD_ID;
+  return (
+    world.economy.households.find((item) => item.id === id) ??
+    world.economy.households.find((item) => item.id === HOUSEHOLD_ID)
+  );
 }
 
 export function chargePurse(world: World, marks: number): boolean {
   if (marks <= 0) return true;
-  const household = world.economy.households.find((item) => item.id === playedHouseholdId(world));
+  const household = purseHousehold(world);
   if (!household) return false;
   const drawn = drawMarks(household, marks);
   if (drawn.unpaid > 0) return false;
@@ -212,7 +218,7 @@ export function chargePurse(world: World, marks: number): boolean {
 
 export function refundPurse(world: World, marks: number): void {
   if (marks <= 0) return;
-  const household = world.economy.households.find((item) => item.id === playedHouseholdId(world));
+  const household = purseHousehold(world);
   if (!household) return;
   const next = creditMarks(household, marks);
   world.economy = {
@@ -223,9 +229,9 @@ export function refundPurse(world: World, marks: number): void {
 }
 
 function mirror(world: World): void {
-  for (const household of world.economy.households) {
+  for (const home of world.economy.households) {
     for (const agent of world.agents) {
-      if (agent.householdId === household.id) agent.money = household.marks;
+      if (agent.householdId === home.id) agent.money = home.marks;
     }
   }
 }
@@ -265,11 +271,27 @@ export function publishHousehold(world: World): void {
   const model = world.building;
   // Nothing changed since this world last published (the same plan, at the same revision): the
   // walls, the walk field and the placed pieces stand as they are.
-  const key = { world, model, revision: world.buildRevision, walls: model?.walls, furniture: model?.furniture, addresses: model?.addresses, terrain: model?.terrain };
+  const key = {
+    world,
+    model,
+    revision: world.buildRevision,
+    walls: model?.walls,
+    furniture: model?.furniture,
+    addresses: model?.addresses,
+    terrain: model?.terrain,
+    floors: model?.floors,
+    stairs: model?.stairs,
+  };
   const last = PUBLISHED;
   if (last && (Object.keys(key) as (keyof typeof key)[]).every((name) => last[name] === key[name])) return;
   PUBLISHED = key;
-  if (!model || model.walls.length + (model.terrain?.length ?? 0) + (model.addresses?.length ?? 0) === 0) {
+  const shell =
+    (model?.walls.length ?? 0) +
+    (model?.terrain?.length ?? 0) +
+    (model?.addresses?.length ?? 0) +
+    (model?.floors?.length ?? 0) +
+    (model?.stairs.length ?? 0);
+  if (!model || shell === 0) {
     setWalkField(null);
     world.objects = world.objects.filter((object) => !object.id.startsWith(BUILT));
     return;
@@ -327,8 +349,11 @@ function letGoOf(world: World, ids: ReadonlySet<string>, before: ReadonlyMap<str
       if (agent.action?.type === "use" && was) agent.action.from = { ...was, occupantId: null };
     } else if (action?.type === "go" && action.next.type === "use" && ids.has(action.next.objectId)) {
       releaseObject(world, agent);
-      agent.action = null;
+      dropTargeted(agent, ids);
       promoteQueue(world, agent);
+    } else {
+      // A meal in the hands can end when its table is taken away, and the sit stays.
+      dropTargeted(agent, ids);
     }
   }
 }

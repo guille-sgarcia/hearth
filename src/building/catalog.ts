@@ -15,6 +15,7 @@ export interface ShelfEntry {
 
 export const STRUCTURE_SHELF: readonly ShelfEntry[] = [
   { id: 'wall', label: 'Wall', group: 'structure', tool: 'wall', price: MARKS.wallPerMeter },
+  { id: 'slab', label: 'Floor', group: 'structure', tool: 'slab', price: MARKS.floorPerSquare },
   { id: 'room', label: 'Room', group: 'structure', tool: 'room', price: MARKS.wallPerMeter * 4 },
   { id: 'door', label: 'Door', group: 'structure', tool: 'door', price: MARKS.door },
   { id: 'window', label: 'Window', group: 'structure', tool: 'window', price: MARKS.window },

@@ -1,5 +1,11 @@
+import { cleanAgentLife, cleanAgeSpeed } from "./aging";
+import { cleanNeighborhood } from "./block";
 import { normalizeAppearance } from "./appearance";
+import { seedGoals } from "./goals";
+import { clampSlant, clampWeight } from "./memory";
 import { startingMotives } from "./needs";
+import { ensureDuties } from "./duties";
+import { ensureTenure } from "./housing";
 import { attachModules, ensureBondPeople } from "./link";
 import { setLook } from "./look/apply";
 import { CATALOGUE } from "./look/catalogue";
@@ -7,7 +13,20 @@ import { lookFromV1 } from "./look/migrate";
 import { streamFrom } from "./look/rand";
 import { validateLook, validateWearing } from "./look/validate";
 import { OCCASIONS, type Occasion } from "./look/types";
-import { SCHEMA_VERSION, type Agent, type SaveEnvelope, type SavedAgent, type SimObject, type World } from "./types";
+import {
+  SCHEMA_VERSION,
+  type Agent,
+  type EmotionName,
+  type Goal,
+  type Skill,
+  type GoalAction,
+  type GoalHorizon,
+  type Memory,
+  type SaveEnvelope,
+  type SavedAgent,
+  type SimObject,
+  type World,
+} from "./types";
 import { templateObjects } from "./world";
 
 function strip(world: World): SaveEnvelope["world"] {
@@ -16,6 +35,14 @@ function strip(world: World): SaveEnvelope["world"] {
     seed: world.seed,
     rng: world.rng,
     clock: { ...world.clock },
+    ageYearsPerDay: world.ageYearsPerDay,
+    neighborhood: {
+      bustle: world.neighborhood.bustle,
+      pull: world.neighborhood.pull,
+      residentIds: [...world.neighborhood.residentIds],
+      openShopIds: [...world.neighborhood.openShopIds],
+      drift: [...world.neighborhood.drift],
+    },
     agents: world.agents.map((agent): SavedAgent => {
       // The appearance is derived from look + wearing and is never saved.
       const { appearance: _derived, ...rest } = agent;
@@ -28,7 +55,9 @@ function strip(world: World): SaveEnvelope["world"] {
         wearing: { ...agent.wearing },
         ...(agent.lastWorn ? { lastWorn: { ...agent.lastWorn } } : {}),
         memory: agent.memory.map((item) => ({ ...item })),
+        ...(agent.skills ? { skills: agent.skills.map((skill) => ({ ...skill })) } : {}),
         action: agent.action ? structuredClone(agent.action) : null,
+        ...(agent.channels ? { channels: structuredClone(agent.channels) } : {}),
       };
     }),
     objects: world.objects.map((object) => ({ ...object, block: object.block ? { ...object.block } : null })),
@@ -44,6 +73,8 @@ function strip(world: World): SaveEnvelope["world"] {
     bondCity: structuredClone(world.bondCity),
     building: structuredClone(world.building),
     buildRevision: world.buildRevision,
+    duties: structuredClone(world.duties),
+    ...(typeof world.shopBank === "number" ? { shopBank: world.shopBank } : {}),
   };
 }
 
@@ -115,14 +146,25 @@ export function deserializeWorld(raw: string): World {
       const raw = motives as Record<string, unknown>;
       const seeded = startingMotives(agent);
       const read = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? clamp(value) : fallback);
-      agent.motives = { fun: read(raw.fun, seeded.fun), hygiene: read(raw.hygiene, seeded.hygiene) };
+      const comfort = typeof raw.comfort === "number" && Number.isFinite(raw.comfort) ? clamp(raw.comfort) : undefined;
+      agent.motives = {
+        fun: read(raw.fun, seeded.fun),
+        hygiene: read(raw.hygiene, seeded.hygiene),
+        ...(comfort !== undefined ? { comfort } : {}),
+      };
     } else delete agent.motives;
+    cleanTraits(agent);
+    cleanMemory(agent);
+    cleanGoals(agent, world);
+    cleanMind(agent);
+    cleanSkills(agent);
     const look = validateLook(agent.look, CATALOGUE).value;
     agent.wearing = validateWearing(agent.wearing, look);
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
     if (agent.lastWorn === undefined) delete agent.lastWorn;
     if (typeof agent.dressLock !== "number" || !Number.isFinite(agent.dressLock)) delete agent.dressLock;
     setLook(agent, look, CATALOGUE);
+    cleanAgentLife(agent);
   }
   world.objects = refreshFurniture(world.objects as SimObject[]) as typeof world.objects;
   const loaded = {
@@ -131,6 +173,7 @@ export function deserializeWorld(raw: string): World {
     control: { wishX: 0, wishZ: 0, interact: false },
     economyRemainder: world.economyRemainder ?? 0,
     buildRevision: world.buildRevision ?? 0,
+    shopBank: cleanShopBank(world.shopBank),
   } as unknown as World;
   loaded.visits = Array.isArray(loaded.visits)
     ? loaded.visits.filter((visit) => visit && typeof visit.guestId === "string" && typeof visit.hostHouseholdId === "string")
@@ -145,8 +188,12 @@ export function deserializeWorld(raw: string): World {
     }
   }
   loaded.shiftBank = bank;
+  ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
+  loaded.duties = ensureDuties(loaded.duties);
+  loaded.ageYearsPerDay = cleanAgeSpeed(world.ageYearsPerDay);
+  loaded.neighborhood = cleanNeighborhood(loaded, world.neighborhood);
   return loaded;
 }
 
@@ -181,6 +228,115 @@ function cleanLastWorn(raw: unknown): Agent["lastWorn"] {
     if (typeof id === "string") out[occasion] = id;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+const EMOTIONS = new Set<EmotionName>([
+  "content",
+  "cheerful",
+  "hungry",
+  "tired",
+  "lonely",
+  "bored",
+  "grubby",
+  "restless",
+  "uneasy",
+]);
+
+const HORIZONS = new Set<GoalHorizon>(["now", "today", "week", "month", "year", "life"]);
+const GOAL_ACTIONS = new Set<GoalAction>(["eat", "sleep", "work", "fun", "wash", "social", "comfort"]);
+
+function cleanTraits(agent: Agent): void {
+  const traits = agent.traits;
+  if (!traits || typeof traits !== "object") return;
+  if (typeof traits.playfulness === "number" && Number.isFinite(traits.playfulness)) {
+    traits.playfulness = Math.max(0, Math.min(1, traits.playfulness));
+  } else delete traits.playfulness;
+  if (typeof traits.neatness === "number" && Number.isFinite(traits.neatness)) {
+    traits.neatness = Math.max(0, Math.min(1, traits.neatness));
+  } else delete traits.neatness;
+}
+
+function cleanMemory(agent: Agent): void {
+  if (!Array.isArray(agent.memory)) {
+    agent.memory = [];
+    return;
+  }
+  const next: Memory[] = [];
+  for (const raw of agent.memory as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const memory: Memory = {
+      minute: typeof item.minute === "number" && Number.isFinite(item.minute) ? item.minute : 0,
+      day: typeof item.day === "number" && Number.isFinite(item.day) ? item.day : 1,
+      text: typeof item.text === "string" ? item.text : "",
+    };
+    if (Array.isArray(item.participants)) {
+      const participants = item.participants.filter((id): id is string => typeof id === "string" && id.length > 0);
+      if (participants.length > 0) memory.participants = participants;
+    }
+    if (typeof item.place === "string" && item.place.length > 0) memory.place = item.place;
+    if (typeof item.weight === "number") memory.weight = clampWeight(item.weight);
+    if (typeof item.slant === "number") memory.slant = clampSlant(item.slant);
+    next.push(memory);
+  }
+  agent.memory = next;
+}
+
+function cleanGoals(agent: Agent, world: RawWorld): void {
+  const clock = world.clock as { day?: unknown; minute?: unknown } | undefined;
+  const day = typeof clock?.day === "number" && Number.isFinite(clock.day) ? clock.day : 1;
+  const minute = typeof clock?.minute === "number" && Number.isFinite(clock.minute) ? clock.minute : 0;
+  const now = day * 1440 + minute;
+  if (!Array.isArray(agent.goals)) {
+    agent.goals = seedGoals(agent, now);
+    return;
+  }
+  const next: Goal[] = [];
+  for (const raw of agent.goals as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const horizon = item.horizon as GoalHorizon;
+    const action = item.action as GoalAction;
+    if (typeof item.id !== "string" || item.id.length === 0 || !HORIZONS.has(horizon) || !GOAL_ACTIONS.has(action)) continue;
+    const progress = typeof item.progress === "number" && Number.isFinite(item.progress) ? Math.max(0, Math.min(1, item.progress)) : 0;
+    const weight = typeof item.weight === "number" && Number.isFinite(item.weight) ? Math.max(0, item.weight) : 4;
+    const since = typeof item.since === "number" && Number.isFinite(item.since) ? item.since : now;
+    next.push({ id: item.id, horizon, action, progress, weight, since });
+  }
+  agent.goals = next.length > 0 ? next : seedGoals(agent, now);
+}
+
+function cleanShopBank(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
+  return value;
+}
+
+function cleanSkills(agent: Agent): void {
+  if (!Array.isArray(agent.skills)) {
+    delete agent.skills;
+    return;
+  }
+  const next: Skill[] = [];
+  for (const raw of agent.skills as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.id !== "reading" || item.part !== "page") continue;
+    if (typeof item.tick !== "number" || !Number.isFinite(item.tick)) continue;
+    next.push({ id: "reading", part: "page", tick: clamp(item.tick) });
+  }
+  if (next.length === 0) delete agent.skills;
+  else agent.skills = next;
+}
+
+function cleanMind(agent: Agent): void {
+  if (agent.needSet !== "simple" && agent.needSet !== "wellbeing") delete agent.needSet;
+  if (typeof agent.lastAct !== "string" || agent.lastAct.length === 0) delete agent.lastAct;
+  const emotion = agent.emotion as { name?: unknown; strength?: unknown } | undefined;
+  if (!emotion || typeof emotion.strength !== "number" || !Number.isFinite(emotion.strength) || !EMOTIONS.has(emotion.name as EmotionName)) {
+    delete agent.emotion;
+    return;
+  }
+  agent.emotion = { name: emotion.name as EmotionName, strength: Math.max(0, Math.min(1, emotion.strength)) };
 }
 
 function clamp(value: number): number {

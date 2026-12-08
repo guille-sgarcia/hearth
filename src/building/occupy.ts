@@ -2,7 +2,7 @@ import { ASH_STAIR, ASH_WALL_TOP, ashLoftPolygon, ashLoftSolids, ashSlabTop, ash
 import { dist, distToSegment, localToCity, pointInPolygon } from './geom.ts';
 import type { HouseholdModel, StairRun, Vec2, WallSegment } from './model.ts';
 import { deriveRooms } from './rooms.ts';
-import { destinationStory, finishedFloorY, groundWallTop, storyOf, STORY_HEIGHT } from './stories.ts';
+import { canonicalFloorY, destinationStory, finishedFloorY, floorPolygon, groundWallTop, stairEnds, stairGuardRails, storyOf, storySurfaceY, STORY_HEIGHT } from './stories.ts';
 
 export { STORY_HEIGHT };
 
@@ -143,25 +143,24 @@ function solidSpans(wall: WallSegment, doors: { along: number; width: number }[]
   return spans;
 }
 
-function portalFor(model: HouseholdModel, stair: StairRun, groundTop: number): StairPortal {
+function portalFor(model: HouseholdModel, stair: StairRun): StairPortal {
   const fromStory = storyOf(stair.story);
   const toStory = destinationStory(stair);
-  const yaw = stair.rotation;
-  const reach = stair.run / 2 + 0.45;
-  const foot = localToCity(model.cityAnchor, yawPoint(stair.position, yaw, -reach, 0));
-  const land = localToCity(model.cityAnchor, yawPoint(stair.position, yaw, reach, 0));
+  const ends = stairEnds(stair);
+  const foot = localToCity(model.cityAnchor, ends.foot);
+  const land = localToCity(model.cityAnchor, ends.land);
   const position = localToCity(model.cityAnchor, stair.position);
   return {
     id: stair.id,
     fromStory,
     toStory,
     position,
-    rotation: yaw,
+    rotation: stair.rotation,
     run: stair.run,
     width: stair.width,
     steps: Math.max(1, stair.steps),
-    fromY: finishedFloorY(fromStory, groundTop),
-    toY: finishedFloorY(toStory, groundTop),
+    fromY: storySurfaceY(model, fromStory),
+    toY: storySurfaceY(model, toStory),
     foot,
     land,
   };
@@ -205,8 +204,29 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
   }
   // The adopted Ash House keeps its loft's furniture where the authored loft has it.
   if (model.adoptedStructureId === 'ash-house' && model.stairs.some((stair) => stair.id === ASH_STAIR.id)) solids.push(...ashLoftSolids());
-  const groundTop = groundWallTop(model);
+  for (const stair of model.stairs) {
+    const from = storyOf(stair.story);
+    const to = destinationStory(stair);
+    const upper = Math.max(from, to);
+    if (!(model.floors ?? []).some((floor) => storyOf(floor.story) === upper)) continue;
+    for (const rail of stairGuardRails(stair, to >= from)) {
+      solids.push({
+        story: upper,
+        a: localToCity(model.cityAnchor, rail.a),
+        b: localToCity(model.cityAnchor, rail.b),
+        thickness: 0.06,
+      });
+    }
+  }
   const floors: FloorPlate[] = [];
+  for (const span of model.floors ?? []) {
+    const story = storyOf(span.story);
+    floors.push({
+      story,
+      polygon: floorPolygon(span).map((point) => localToCity(model.cityAnchor, point)),
+      top: canonicalFloorY(story),
+    });
+  }
   const stories = new Set<number>();
   for (const wall of model.walls) stories.add(storyOf(wall.story));
   for (const story of stories) {
@@ -216,7 +236,7 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
       floors.push({
         story,
         polygon: room.polygon.map((point) => localToCity(model.cityAnchor, point)),
-        top: finishedFloorY(story, groundTop),
+        top: finishedFloorY(story, groundWallTop(model)),
       });
     }
   }
@@ -224,7 +244,7 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
     omitStructureId: model.adoptedStructureId,
     solids,
     floors,
-    stairs: model.stairs.map((stair) => portalFor(model, stair, groundTop)),
+    stairs: model.stairs.map((stair) => portalFor(model, stair)),
     terrain: (model.terrain ?? []).map((patch) => ({
       id: patch.id,
       kind: patch.kind,
@@ -239,7 +259,10 @@ export function fieldFromModel(model: HouseholdModel): WalkField {
 }
 
 export function publishModel(model: HouseholdModel | null): void {
-  setWalkField(model && model.walls.length + (model.terrain?.length ?? 0) + (model.addresses?.length ?? 0) > 0 ? fieldFromModel(model) : null);
+  const placed =
+    model &&
+    model.walls.length + (model.terrain?.length ?? 0) + (model.addresses?.length ?? 0) + (model.floors?.length ?? 0) + model.stairs.length > 0;
+  setWalkField(placed && model ? fieldFromModel(model) : null);
 }
 
 function hitsSpan(span: SolidSpan, point: Vec2, radius: number): boolean {

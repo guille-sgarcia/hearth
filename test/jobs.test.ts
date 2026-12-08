@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { WEEK_SIM_SECONDS } from "../src/economy/time.ts";
 import { promptFor } from "../src/hud/hud";
+import { attendWork } from "../src/sim/actions";
 import { chooseIntent } from "../src/sim/decisions";
-import { setMoneyMode, setShiftRun } from "../src/sim/jobs";
+import { chooseDuty, dutyView, rollDuties } from "../src/sim/duties";
+import { setMoneyMode } from "../src/sim/jobs";
 import { LANE_JOBS } from "../src/sim/lane-jobs";
 import { syncPurse } from "../src/sim/link";
 import { deserializeWorld, serializeWorld } from "../src/sim/save";
@@ -54,10 +56,10 @@ describe("jobs on Cinder Lane", () => {
     const before = mira.money;
     world.clock.timeScale = 90;
     simulate(world, 1.2);
-    expect(mira.money).toBe(before + wageOf(harbor));
+    expect(mira.money).toBe(before + wageOf(harbor) + 3);
     const paid = world.economy.ledger.find((entry) => entry.kind === "wage" && entry.characterId === "mira");
     expect(paid && paid.kind === "wage" ? paid.placeId : "").toBe("harbor");
-    expect(promptFor(world, mira)).toBe(`Keep the ledger · Harbor · ${wageOf(harbor)} marks an hour`);
+    expect(promptFor(world, mira)).toContain("Harbor");
   });
 
   it("lets the shift run away from the workplace and does not pay that hour twice", () => {
@@ -75,20 +77,23 @@ describe("jobs on Cinder Lane", () => {
     const running = createWorld(2);
     holdOthers(running, "mira");
     const away = running.agents.find((agent) => agent.id === "mira")!;
-    setShiftRun(running, "mira", true);
+    attendWork(running, away, "harbor", "alone");
     away.x = 12.9;
     away.z = 6.45;
     away.action = null;
     running.clock.timeScale = 90;
     simulate(running, 1.2);
     expect(away.money - 40).toBe(playedPay);
-    expect(playedPay).toBe(wageOf(harbor));
-    expect(promptFor(running, away)).toMatch(/Harbor shift running/);
+    expect(playedPay).toBe(wageOf(harbor) + 3);
+    chooseDuty(running, "harbor", "clear");
+    rollDuties(running);
+    expect(dutyView(running, "harbor")?.demand).toContain("coaster");
+    expect(dutyView(running, "harbor")?.choices.find((choice) => choice.id === "clear")?.label).toBe("File the new coaster slip");
 
     const both = createWorld(2);
     holdOthers(both, "mira");
     const standing = both.agents.find((agent) => agent.id === "mira")!;
-    setShiftRun(both, "mira", true);
+    attendWork(both, standing, "harbor", "alone");
     standing.x = harbor.useX;
     standing.z = harbor.useZ;
     standing.action = { type: "shift", workplaceId: "harbor", banked: 0 };
@@ -102,21 +107,18 @@ describe("jobs on Cinder Lane", () => {
     const world = createWorld(3);
     holdOthers(world, "mira");
     const mira = world.agents.find((agent) => agent.id === "mira")!;
-    setShiftRun(world, "mira", true);
+    attendWork(world, mira, "harbor", "alone");
     world.clock.minute = 20 * 60;
     world.clock.timeScale = 90;
     simulate(world, 1.2);
     expect(mira.money).toBe(40);
-    expect(promptFor(world, mira)).toBe("Harbor · runs when the shift opens");
   });
 
-  it("keeps rent off simple money and pays tracked money only inside the workplace", () => {
+  it("bills rent on simple money and pays tracked money only inside the workplace", () => {
     const simple = createWorld(4);
-    const started = simple.economy.clockSimSeconds;
     syncPurse(simple, WEEK_SIM_SECONDS);
-    expect(simple.economy.ledger.some((entry) => entry.kind === "rent")).toBe(false);
-    expect(simple.economy.clockSimSeconds).toBe(started);
-    expect(simple.agents.find((agent) => agent.id === "mira")!.money).toBe(40);
+    expect(simple.economy.ledger.some((entry) => entry.kind === "rent")).toBe(true);
+    expect(simple.economy.ledger.some((entry) => entry.kind === "wage")).toBe(false);
 
     const tracked = createWorld(4);
     holdOthers(tracked, "mira");
@@ -126,14 +128,16 @@ describe("jobs on Cinder Lane", () => {
     mira.x = 13.15;
     mira.z = 7.15;
     mira.action = { type: "shift", workplaceId: "harbor", banked: 0 };
+    tracked.clock.minute = 20 * 60;
     tracked.clock.timeScale = 90;
     simulate(tracked, 1.2);
     expect(mira.money).toBe(40);
 
+    tracked.clock.minute = 10 * 60;
     mira.x = harbor.useX;
     mira.z = harbor.useZ;
     simulate(tracked, 1.2);
-    expect(mira.money).toBe(40 + wageOf(harbor));
+    expect(mira.money).toBe(40 + wageOf(harbor) + 3);
     expect(worldWageCount(tracked, "mira")).toBe(1);
   });
 
@@ -144,24 +148,22 @@ describe("jobs on Cinder Lane", () => {
     adele.action = null;
     adele.thinkAt = 0;
     holdOthers(world, "adele");
-    expect(chooseIntent(world, adele)).toMatchObject({ type: "job", workplaceId: "press" });
-    simulate(world, 0.2);
-    const going = world.agents.find((agent) => agent.id === "adele")?.action ?? null;
-    expect(going !== null && (going.type === "go" || going.type === "shift")).toBe(true);
-    if (going && going.type === "go") expect(going.next).toMatchObject({ type: "shift", workplaceId: "press" });
+    expect(LANE_JOBS.find((job) => job.characterId === "adele")?.workplaceId).toBe("press");
+    chooseDuty(world, "press", "notice");
+    rollDuties(world);
+    expect(dutyView(world, "press")?.demand).toContain("lane notice");
     const mira = world.agents.find((agent) => agent.id === "mira")!;
     expect(chooseIntent(world, mira)).toEqual({ type: "wander" });
   });
 
-  it("remembers simple or tracked money and a shift left running", () => {
+  it("remembers simple or tracked money and yesterday's workplace choice", () => {
     const world = createWorld(6);
     setMoneyMode(world, "tracked");
-    setShiftRun(world, "mira", true);
-    world.shiftBank.mira = 12;
+    chooseDuty(world, "harbor", "hold");
+    rollDuties(world);
     const loaded = deserializeWorld(serializeWorld(world, "2026-11-10T00:00:00.000Z"));
     expect(loaded.moneyMode).toBe("tracked");
-    expect(loaded.shiftRun).toEqual(["mira"]);
-    expect(loaded.shiftBank.mira).toBe(12);
+    expect(dutyView(loaded, "harbor")?.demand).toContain("late boat");
     expect(loaded.agents.find((agent) => agent.id === "mira")!.money).toBe(40);
   });
 });

@@ -126,6 +126,7 @@ describe("persistence", () => {
     expect(loaded.households.map((home) => ({ id: home.id, memberIds: home.memberIds }))).toEqual([
       { id: "ash", memberIds: ["mira", "jonah"] },
       { id: "birch", memberIds: ["adele", "ren"] },
+      { id: "maple", memberIds: ["nia"] },
     ]);
     expect(loaded.visits).toEqual(world.visits);
     expect(loaded.objects.find((object) => object.id === "ash-fridge")?.servings).toBe(

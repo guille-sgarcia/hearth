@@ -37,7 +37,7 @@ describe("simulation", () => {
     const elapsed = performance.now() - started;
     expect(world.clock.minute).toBeGreaterThan(9 * 60 + 24);
     expect(elapsed).toBeLessThan(8000);
-    expect(world.agents).toHaveLength(4);
+    expect(world.agents).toHaveLength(5);
     // Logged for the status note. Not a quality claim about the renderer.
     console.info(`sim 120s real (${(120 * world.clock.timeScale).toFixed(0)} sim-min) in ${elapsed.toFixed(1)} ms`);
   });

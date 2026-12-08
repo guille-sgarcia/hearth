@@ -4444,6 +4444,8 @@ def build_workplaces(chunk_fn) -> None:
         ("kiln-market", 92.0, "#e7c3a4", "#8d4b2c", "gable", 1.25, "#6a321c", "plaster", "#a87858"),
         ("ellison-stall", 100.4, "#f7f1e6", "#c4533a", "hip", 0.42, "#8a3a28", "siding", "#e2c48a"),
         ("press", 108.8, "#e4ddd2", "#2c3344", "hip", 0.95, "#1c2230", "board", "#5c5348"),
+        ("clinic", 117.2, "#f4f1ea", "#5e8a84", "gable", 1.15, "#2f4f4c", "plaster", "#d9cbb8"),
+        ("reading-room", 125.6, "#efe4cf", "#3e4c66", "hip", 1.05, "#2a3348", "board", "#c4a574"),
     ]
     for sid, min_x, wall_hex, roof_hex, shape, rise, door_hex, skin, floor_hex in shops:
         parent = chunk_fn(sid)
