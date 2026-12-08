@@ -1,5 +1,6 @@
 import { CAREERS } from "../economy/catalog.ts";
 import { STRUCTURES } from "./layout";
+import { weatherAt } from "./weather";
 import { LANE_Z, routeTo, type Point } from "./street-map";
 import type { Action, Agent, CommuteAim, CommuteTrip, World } from "./types";
 import { insideWorkplace, WORK_SITES, type WorkSite } from "./workplaces";
@@ -38,23 +39,9 @@ export function chooseCommute(choice: CommuteChoice): CommuteMode {
   return meters > WALK_WHEN_FAIR ? "ride" : "walk";
 }
 
-function mix(n: number): number {
-  let x = n >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
-  x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
-  return (x ^ (x >>> 16)) >>> 0;
-}
-
-/**
- * True when the street is rain or storm for this seed, day, and three-hour block.
- * The bands are the neighborhood weather roll (clear, cloudy, rain, storm, fog).
- * This only answers the commute. It does not draw the sky or replace that weather.
- */
+/** Rain or storm from the neighborhood sky. The commute does not keep a second roll. */
 export function laneIsWet(seed: number, day: number, minute: number): boolean {
-  const clock = ((minute % 1440) + 1440) % 1440;
-  const band = Math.floor(clock / 60 / 3);
-  const roll = mix((Math.floor(seed) * 1315423911) ^ (Math.floor(day) * 2654435761) ^ (band * 97531)) % 100;
-  return (roll >= 64 && roll < 82) || roll >= 92;
+  return weatherAt(seed, day, minute).wet;
 }
 
 export type LaneJob = {

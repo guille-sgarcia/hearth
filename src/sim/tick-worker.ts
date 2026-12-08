@@ -12,6 +12,7 @@ type Incoming =
   | { type: "replace"; raw: string; generation: number; paceStamp: number }
   | { type: "pause"; generation: number }
   | { type: "input"; wishX: number; wishZ: number }
+  | { type: "watch"; x: number; z: number }
   | { type: "interact" }
   | { type: "pace"; scale: number; stamp: number }
   | { type: "use"; agentId: string; objectId: string; actionId: string }
@@ -64,6 +65,10 @@ scope.onmessage = (event) => {
   if (message.type === "input") {
     wishX = message.wishX;
     wishZ = message.wishZ;
+    return;
+  }
+  if (message.type === "watch") {
+    world.watch = { x: message.x, z: message.z };
     return;
   }
   if (message.type === "interact") {

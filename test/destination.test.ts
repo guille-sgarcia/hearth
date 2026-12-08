@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { bodyClearance } from "../src/sim/bodies";
-import { dropQueued, queueUse, queueWalk, stopAction } from "../src/sim/actions";
+import { BODY_RADIUS, bodyBlocked } from "../src/sim/grid";
+import { beginIntent, dropQueued, queueUse, queueWalk, stopAction } from "../src/sim/actions";
+import { approachOf } from "../src/sim/object-actions";
 import { simulate } from "../src/sim/simulate";
 import { createWorld } from "../src/sim/world";
 import type { Agent, World } from "../src/sim/types";
+
+function lineClear(ax: number, az: number, bx: number, bz: number, radius = BODY_RADIUS): boolean {
+  const length = Math.hypot(bx - ax, bz - az);
+  const slices = Math.max(1, Math.ceil(length / 0.1));
+  for (let i = 1; i < slices; i += 1) {
+    const t = i / slices;
+    if (bodyBlocked(ax + (bx - ax) * t, az + (bz - az) * t, radius, 0)) return false;
+  }
+  return true;
+}
 
 function playerOf(world: World): Agent {
   const player = world.agents.find((agent) => agent.role === "player");
@@ -118,5 +130,176 @@ describe("destination movement", () => {
     dropQueued(mira, 0);
     expect(mira.queue?.map((item) => item.label)).toEqual(["Nap"]);
     expect(seat?.occupantId).toBe(mira.id);
+  });
+
+  it("crosses open floor in one straight walk", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    mira.action = null;
+    mira.queue = [];
+    const goalX = mira.x - 1.6;
+    const goalZ = mira.z + 0.35;
+    expect(lineClear(mira.x, mira.z, goalX, goalZ)).toBe(true);
+    expect(queueWalk(world, mira, goalX, goalZ, 0).ok).toBe(true);
+    const going = mira.action as Agent["action"];
+    if (!going || going.type !== "go") throw new Error("walk did not start");
+    expect(going.waypoints.length).toBeLessThanOrEqual(2);
+    let ax = mira.x;
+    let az = mira.z;
+    for (const point of going.waypoints) {
+      expect(lineClear(ax, az, point.x, point.z)).toBe(true);
+      ax = point.x;
+      az = point.z;
+    }
+  });
+
+  it("goes around the bed instead of cutting through it", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    mira.action = null;
+    mira.queue = [];
+    mira.x = 12.9;
+    mira.z = 6.5;
+    const goalX = 13.5;
+    const goalZ = 3.35;
+    expect(lineClear(mira.x, mira.z, goalX, goalZ, 0.2)).toBe(false);
+    expect(queueWalk(world, mira, goalX, goalZ, 0).ok).toBe(true);
+    const going = mira.action as Agent["action"];
+    if (!going || going.type !== "go") throw new Error("walk did not start");
+    let ax = mira.x;
+    let az = mira.z;
+    for (const point of going.waypoints) {
+      expect(lineClear(ax, az, point.x, point.z, 0.28), `${ax},${az} -> ${point.x},${point.z}`).toBe(true);
+      ax = point.x;
+      az = point.z;
+    }
+  });
+
+  it("frees the table and the chair when the walk to eat is stopped", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    mira.action = null;
+    mira.queue = [];
+    const table = world.objects.find((object) => object.id === "ash-table");
+    const seat = world.objects.find((object) => object.id === "ash-seat");
+    if (!table || !seat) throw new Error("missing dining furniture");
+    expect(queueUse(world, mira, table.id, "eat").ok).toBe(true);
+    expect(table.occupantId).toBe(mira.id);
+    expect(seat.occupantId).toBe(mira.id);
+    const x = mira.x;
+    const z = mira.z;
+    stopAction(world, mira);
+    expect(mira.x).toBe(x);
+    expect(mira.z).toBe(z);
+    expect(mira.action).toBeNull();
+    expect(mira.queue).toEqual([]);
+    expect(table.occupantId).toBeNull();
+    expect(seat.occupantId).toBeNull();
+  });
+
+  it("frees a paused seat and the bed when sleep is cancelled on the way", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    const table = world.objects.find((object) => object.id === "ash-table");
+    const seat = world.objects.find((object) => object.id === "ash-seat");
+    const bed = world.objects.find((object) => object.id === "ash-bed");
+    if (!table || !seat || !bed) throw new Error("missing furniture");
+    const approach = approachOf(world, table, mira.id, "eat");
+    mira.x = approach.x;
+    mira.z = approach.z;
+    mira.story = table.story ?? 0;
+    mira.action = null;
+    mira.queue = [];
+    expect(queueUse(world, mira, seat.id, "sit").ok).toBe(true);
+    expect(queueUse(world, mira, table.id, "eat").ok).toBe(true);
+    beginIntent(world, mira, { type: "sleep", objectId: bed.id, offerId: "sleep" });
+    expect(seat.occupantId).toBe(mira.id);
+    expect(bed.occupantId).toBe(mira.id);
+    stopAction(world, mira);
+    expect(seat.occupantId).toBeNull();
+    expect(table.occupantId).toBeNull();
+    expect(bed.occupantId).toBeNull();
+    expect(mira.queue).toEqual([]);
+  });
+
+  it("does not let a second person take a chair someone is walking to", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    const adele = world.agents.find((agent) => agent.id === "adele");
+    if (!adele) throw new Error("missing adele");
+    parkOthers(world, mira.id);
+    adele.action = null;
+    adele.queue = [];
+    adele.story = 0;
+    mira.action = null;
+    mira.queue = [];
+    expect(queueUse(world, mira, "ash-seat", "sit").ok).toBe(true);
+    const seat = world.objects.find((object) => object.id === "ash-seat");
+    expect(seat?.occupantId).toBe(mira.id);
+    const second = queueUse(world, adele, "ash-seat", "sit");
+    expect(second.ok).toBe(false);
+    expect(seat?.occupantId).toBe(mira.id);
+  });
+
+  it("does not stand a second person on the spot the chair is used from", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    const adele = world.agents.find((agent) => agent.id === "adele");
+    if (!adele) throw new Error("missing adele");
+    parkOthers(world, mira.id);
+    const seat = world.objects.find((object) => object.id === "ash-seat");
+    if (!seat) throw new Error("missing seat");
+    adele.action = null;
+    adele.queue = [];
+    adele.story = 0;
+    adele.x = seat.useX;
+    adele.z = seat.useZ;
+    mira.action = null;
+    mira.queue = [];
+    const sent = queueUse(world, mira, seat.id, "sit");
+    const apart = bodyClearance(mira.appearance, adele.appearance);
+    if (!sent.ok) {
+      expect(seat.occupantId).toBeNull();
+      return;
+    }
+    const going = mira.action as Agent["action"];
+    if (!going || going.type !== "go") throw new Error("walk did not start");
+    const last = going.waypoints[going.waypoints.length - 1];
+    expect(Math.hypot(last.x - adele.x, last.z - adele.z)).toBeGreaterThanOrEqual(apart - 0.02);
+  });
+
+  it("keeps the first walk while a second one waits, then does the second", () => {
+    const world = createWorld(1);
+    const mira = playerOf(world);
+    parkOthers(world, mira.id);
+    mira.action = null;
+    mira.queue = [];
+    const first = { x: mira.x - 1.4, z: mira.z + 0.2 };
+    const second = { x: mira.x + 1.5, z: mira.z + 0.15 };
+    expect(queueWalk(world, mira, first.x, first.z, 0).ok).toBe(true);
+    expect(queueWalk(world, mira, second.x, second.z, 0).ok).toBe(true);
+    expect(mira.queue?.map((item) => item.label)).toEqual(["Go here"]);
+    const going = mira.action as Agent["action"];
+    if (!going || going.type !== "go") throw new Error("walk did not start");
+    const last = going.waypoints[going.waypoints.length - 1];
+    expect(Math.hypot(last.x - first.x, last.z - first.z)).toBeLessThan(0.75);
+    expect(Math.hypot(last.x - second.x, last.z - second.z)).toBeGreaterThan(1);
+    let reachedFirst = false;
+    for (let t = 0; t < 80 && !reachedFirst; t += 1) {
+      simulate(world, 0.1);
+      reachedFirst = Math.hypot(mira.x - first.x, mira.z - first.z) < 0.75;
+      if (!reachedFirst) expect(Math.hypot(mira.x - second.x, mira.z - second.z)).toBeGreaterThan(1);
+    }
+    expect(reachedFirst).toBe(true);
+    let reachedSecond = false;
+    for (let t = 0; t < 80 && !reachedSecond; t += 1) {
+      simulate(world, 0.1);
+      reachedSecond = Math.hypot(mira.x - second.x, mira.z - second.z) < 0.75;
+    }
+    expect(reachedSecond).toBe(true);
   });
 });

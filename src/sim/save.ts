@@ -1,4 +1,4 @@
-import { cleanAgentLife, cleanAgeSpeed } from "./aging";
+import { cleanAgentLife, cleanAgeSpeed, knownAge } from "./aging";
 import { cleanNeighborhood } from "./block";
 import { normalizeAppearance } from "./appearance";
 import { seedGoals } from "./goals";
@@ -16,6 +16,7 @@ import { OCCASIONS, type Occasion } from "./look/types";
 import {
   SCHEMA_VERSION,
   type Agent,
+  type ClipId,
   type EmotionName,
   type Goal,
   type Skill,
@@ -159,6 +160,11 @@ export function deserializeWorld(raw: string): World {
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
     if (agent.lastWorn === undefined) delete agent.lastWorn;
     if (typeof agent.dressLock !== "number" || !Number.isFinite(agent.dressLock)) delete agent.dressLock;
+    if (typeof agent.ageYears !== "number" || !Number.isFinite(agent.ageYears)) agent.ageYears = knownAge(agent.id);
+    else agent.ageYears = Math.max(0, Math.min(120, agent.ageYears));
+    const hands = agent.hands as { objectId?: unknown; clip?: unknown } | undefined;
+    if (!hands || typeof hands.objectId !== "string" || typeof hands.clip !== "string") delete agent.hands;
+    else agent.hands = { objectId: hands.objectId, clip: hands.clip as ClipId };
     setLook(agent, look, CATALOGUE);
     cleanAgentLife(agent);
   }
@@ -171,6 +177,7 @@ export function deserializeWorld(raw: string): World {
     buildRevision: world.buildRevision ?? 0,
     shopBank: cleanShopBank(world.shopBank),
   } as unknown as World;
+  delete loaded.watch;
   ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
   else ensureBondPeople(loaded);
