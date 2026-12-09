@@ -152,6 +152,12 @@ function releaseFollowup(world: World, agent: Agent, next: Followup): void {
  * `finished` has ended. `next`, when there is one, takes its channel (and any channel it blocks).
  * A paused activity comes back when its channel is free. Sleep sends a paused sit back to its seat.
  */
+/** Seconds a walk may go without getting any closer before it is given up. */
+const WALK_PATIENCE = 8;
+
+/** Seconds a carriage waits behind someone in its way before the rider walks the rest. */
+const RIDE_GIVE_UP = 3;
+
 function commit(world: World, agent: Agent, finished: Action | null, next: Action | null): void {
   const channels = ensureChannels(agent);
   if (finished) {
@@ -1371,6 +1377,7 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     if (group && group.memberIds.length >= 2 && (agent.queue?.length ?? 0) === 0) {
       const partnerId = group.memberIds.find((id) => id !== agent.id);
       if (partnerId) {
+        commit(world, agent, replacing, null);
         take(agent, { type: "talk", partnerId, remaining: Math.max(1, group.remaining) });
         agent.yaw = Math.atan2(group.center.x - agent.x, group.center.z - agent.z);
         return;
@@ -1396,6 +1403,8 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
         return;
       }
       if (near || atSlot) {
+        // The walk is over: off the posture channel, or it was mirrored back and arrived again every step.
+        commit(world, agent, replacing, null);
         const existing = liveTalk(agent);
         if (!existing || existing.partnerId !== partner.id) {
           take(agent, { type: "talk", partnerId: partner.id, remaining: Math.max(1, grouped.remaining) });
@@ -1415,7 +1424,9 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
       done();
       return;
     }
-    // Close enough to ask. They may accept, refuse, or change the offer.
+    // Close enough to ask. They may accept, refuse, or change the offer. The walk ends here either way:
+    // left on its channel it arrived again every step and asked again, for ever.
+    commit(world, agent, replacing, null);
     offerSocial(world, agent, partner.id, "chat");
     return;
   }
@@ -1430,7 +1441,9 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
   }
   if (next.type === "visit") {
     const home = householdById(world, next.hostHouseholdId);
-    agent.action = null;
+    // Finished through commit, so the walk leaves the posture channel too: cleared by hand, the
+    // finished walk was mirrored back from its channel and the guest stood at the door for good.
+    commit(world, agent, replacing, null);
     if (home && !arriveGuest(world, agent, home.id) && agent.role === "player") notify(world, `${home.name} does not ask you in`);
     promoteQueue(world, agent);
     return;
@@ -2153,6 +2166,21 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     const dx = target.x - agent.x;
     const dz = target.z - agent.z;
     const distance = Math.hypot(dx, dz);
+    // The watchdog: a walk that has not got closer (a step passed, or 10 cm nearer the next) for
+    // WALK_PATIENCE seconds is given up. Rocking back and forth at a corner reset the stuck count
+    // every other step, and a resident starved walking at a piece they could never reach.
+    const left = action.waypoints.length;
+    if (action.bestLeft === undefined || left < action.bestLeft || distance < (action.best ?? Infinity) - 0.1) {
+      action.best = distance;
+      action.bestLeft = left;
+      action.idle = 0;
+    } else {
+      action.idle = (action.idle ?? 0) + realSeconds;
+      if (action.idle > WALK_PATIENCE) {
+        giveUp(world, agent, action, null);
+        return;
+      }
+    }
     let speedScale = 1;
     // The player turns toward the next step before striding out, and eases to a stop at the end.
     if (agent.role === "player" && distance > 1e-5) {
@@ -2283,8 +2311,19 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     const arrive = distance <= Math.max(0.08, step);
     const nextX = arrive ? target.x : agent.x + (dx / Math.max(distance, 1e-6)) * step;
     const nextZ = arrive ? target.z : agent.z + (dz / Math.max(distance, 1e-6)) * step;
-    // A carriage does not set a rider down inside someone walking the street.
-    if (blockedByBody(world, agent, nextX, nextZ)) return;
+    // A carriage does not set a rider down inside someone walking the street. Blocked for long (someone
+    // standing on the stop, another carriage stopped behind them), the rider gets down and walks on.
+    if (blockedByBody(world, agent, nextX, nextZ)) {
+      action.stuck = (action.stuck ?? 0) + realSeconds;
+      if (action.stuck > RIDE_GIVE_UP) {
+        const aim = action.aim;
+        const goal = alightAt(agent, aim);
+        commit(world, agent, action, null);
+        if (goal) go(world, agent, goal.x, goal.z, { type: "arrive", aim, by: "ride" });
+      }
+      return;
+    }
+    action.stuck = 0;
     agent.x = nextX;
     agent.z = nextZ;
     if (arrive) action.waypoints.shift();

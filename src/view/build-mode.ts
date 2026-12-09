@@ -361,7 +361,28 @@ export function attachBuildMode(options: {
   };
 
   const purse = () => pursePort(options.world());
-  const nextId = (prefix: string) => `${prefix}-${serial++}`;
+  /** Every id in the house, and the prefixes of the walls a room tool made (`room-3` of `room-3-south`). */
+  const takenIds = (): Set<string> => {
+    const ids = new Set<string>();
+    for (const value of Object.values(session.model)) {
+      if (!Array.isArray(value)) continue;
+      for (const item of value) {
+        const id = (item as { id?: unknown } | null)?.id;
+        if (typeof id !== "string") continue;
+        ids.add(id);
+        const cut = id.lastIndexOf("-");
+        if (cut > 0) ids.add(id.slice(0, cut));
+      }
+    }
+    return ids;
+  };
+  // (A loaded save already holds wall-1, room-3-south: the counter steps past whatever is taken.)
+  const nextId = (prefix: string) => {
+    const taken = takenIds();
+    let id = `${prefix}-${serial++}`;
+    while (taken.has(id)) id = `${prefix}-${serial++}`;
+    return id;
+  };
 
   function commit(result: ReturnType<typeof tryAddWall>, message: string) {
     const applied = applyEdit(session, result, purse());
@@ -442,7 +463,7 @@ export function attachBuildMode(options: {
       }
       const id = nextId("room");
       let cursor = session.model;
-      const added = tryAddRoom(cursor, { id, a: draft, b: point, height: runHeight });
+      const added = tryAddRoom(cursor, { id, a: draft, b: point, height: runHeight, story: level });
       draft = undefined;
       if (!added.ok) {
         options.toast(added.issues.map((issue) => issue.message).join("; "));
@@ -450,7 +471,7 @@ export function attachBuildMode(options: {
       }
       cursor = added.value;
       for (const wall of cursor.walls) {
-        if (wall.id.startsWith(id)) {
+        if (wall.id.startsWith(`${id}-`)) {
         wall.story = level;
         if (wall.paid === undefined) wall.paid = wallPrice(wall);
       }
@@ -825,6 +846,13 @@ export function attachBuildMode(options: {
     key: (event) => {
       if (!open) return false;
       const key = event.key.toLowerCase();
+      // A key in the middle of a drag first puts the dragged piece back: undone mid-drag, its release
+      // applied the move again on the undone house and refunded the same price twice.
+      if (drag && (key === "z" || key === "y" || key === "r" || key === "h")) {
+        session.replace(drag.origin);
+        drag = null;
+        sync();
+      }
       if (key === "z") {
         if (undoEdit(session, purse())) sync("Undone");
         else options.toast("Nothing to undo");

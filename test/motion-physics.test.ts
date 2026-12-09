@@ -35,6 +35,24 @@ describe("drawn body tracking", () => {
     expect(motion.vx).toBe(0);
   });
 
+  it("does not run past the spot where the sim stopped", () => {
+    const motion = freshMotion(0, 0);
+    let t = 0;
+    let simX = 0;
+    for (let i = 0; i < 120; i++) {
+      t += 1 / 60;
+      simX = Math.min(2, Math.floor(t / 0.016) * 0.016 * 1.4);
+      trackMotion(motion, simX, 0, 1 / 60);
+    }
+    let furthest = 0;
+    for (let i = 0; i < 120; i++) {
+      trackMotion(motion, 2, 0, 1 / 60);
+      furthest = Math.max(furthest, motion.x);
+    }
+    expect(furthest).toBeLessThan(2 + 0.03);
+    expect(motion.x).toBe(2);
+  });
+
   it("leans forward setting off, back stopping, and into a turn", () => {
     const go = freshMotion(0, 0);
     // Facing +z (yaw 0), speeding up along +z.

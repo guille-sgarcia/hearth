@@ -35,6 +35,14 @@ function motivePull(world: World, agent: Agent): boolean {
   return agent.needs.energy < 45;
 }
 
+/**
+ * When a stroller's pressing need last asked for a fresh plan that came to nothing (sim minutes).
+ * Without it, a stroll at night (when any energy short of full presses) re-planned every substep.
+ */
+const pulledAt = new Map<string, number>();
+/** How long (sim minutes) a pull that changed nothing waits before it asks again. */
+const PULL_WAIT = 1;
+
 function maybeDecide(world: World, agent: Agent): void {
   if (agent.role !== "resident") return;
   const running = runningActivities(agent);
@@ -42,11 +50,13 @@ function maybeDecide(world: World, agent: Agent): void {
   const due = nowMinutes(world) >= agent.thinkAt;
   // Walking and talking, or sitting and eating, is not a free moment to pick something else.
   // A stroll whose timer has not come up still gives way when hunger, energy, or fun is pressing.
-  if (running.length > 0 && !(stroll && (due || motivePull(world, agent)))) return;
+  const pulled = !due && stroll !== null && nowMinutes(world) >= (pulledAt.get(agent.id) ?? -Infinity) + PULL_WAIT && motivePull(world, agent);
+  if (running.length > 0 && !(stroll && (due || pulled))) return;
   const intent = chooseIntent(world, agent);
   // Work, company, weather, and the cab keep the stroll's timer. Only these three may end it early.
   if (stroll && !due && intent.type !== "eat" && intent.type !== "sleep" && intent.type !== "fun") {
     agent.thinkAt = nowMinutes(world) + 3;
+    pulledAt.set(agent.id, nowMinutes(world));
     return;
   }
   beginIntent(world, agent, intent);

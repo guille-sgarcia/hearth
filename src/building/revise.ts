@@ -77,6 +77,8 @@ export function tryMoveWallEnd(
     a: end === 'a' ? { ...point } : { ...wall.a },
     b: end === 'b' ? { ...point } : { ...wall.b },
   };
+  // A longer wall costs more, a shorter one is refunded: the price follows the new length.
+  if (wall.paid !== undefined) moved.paid = wallPrice(moved);
   return tryAddWall(next, moved);
 }
 
@@ -354,7 +356,8 @@ export function tryCopyRoom(model: HouseholdModel, roomId: string): BuildingResu
     next = added.value;
   }
   for (const roof of model.roofs ?? []) {
-    if (roof.roomId !== room.id && storyOf(roof.story) !== room.story) continue;
+    // Only the room's own roof: any roof on the story was copied (and charged) before.
+    if (roof.roomId !== room.id) continue;
     const copy: RoofSpan = {
       ...roof,
       id: `${stamp}-${roof.id}`,
@@ -397,6 +400,7 @@ export function trySetDormer(model: HouseholdModel, roofId: string, dormer: bool
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
   roof.dormer = dormer;
+  if (roof.paid !== undefined) roof.paid = roofPrice(roof);
   return { ok: true, value: next };
 }
 
@@ -406,5 +410,6 @@ export function trySetChimney(model: HouseholdModel, roofId: string, chimney: bo
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
   roof.chimney = chimney;
+  if (roof.paid !== undefined) roof.paid = roofPrice(roof);
   return { ok: true, value: next };
 }

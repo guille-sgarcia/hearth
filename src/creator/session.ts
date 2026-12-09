@@ -100,7 +100,9 @@ export function createSession(members: Member[], opts: { focus?: number; limit?:
     switch (op.t) {
       case "edit": {
         const look = edit(m.look, op.edit);
-        if (look === m.look) return d;
+        // An edit that changes nothing (the colour already chosen, a pad click without a move) is no
+        // step: it made an undo that undid nothing, and marked an unchanged creator as changed.
+        if (look === m.look || JSON.stringify(look) === JSON.stringify(m.look)) return d;
         for (const key of touchedBy(op.edit)) touched.add(key);
         const members = d.members.slice();
         members[i] = { ...m, look };
@@ -170,7 +172,11 @@ export function createSession(members: Member[], opts: { focus?: number; limit?:
       if (op.t === "view") {
         const after = apply(before, op);
         // (A member switch drops a preview of the old member.)
-        if (after.view.member !== before.view.member) preview = null;
+        if (after.view.member !== before.view.member) {
+          preview = null;
+          // Nudges of one member never merge into the same undo step as nudges of another.
+          history.endGroup();
+        }
         history.set(after);
         emit();
         return;

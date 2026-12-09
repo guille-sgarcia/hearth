@@ -138,7 +138,16 @@ function chargeRent(state: EconomyState, householdId: string, at: number): Econo
   const household = state.households.find((item) => item.id === householdId);
   if (!household || household.weeklyRentMarks <= 0) return state;
   const drawn = drawMarks(household, household.weeklyRentMarks);
-  const charged: Household = { ...drawn.household, arrears: drawn.household.arrears + drawn.unpaid };
+  let charged: Household = { ...drawn.household, arrears: drawn.household.arrears + drawn.unpaid };
+  // With this week paid in full, what is left in the purse goes to the back rent. (Arrears were only
+  // ever added to: a household that fell short once was barred from every non-essential purchase,
+  // and from moving, for good, however much it earned afterwards.)
+  let backPaid = 0;
+  if (drawn.unpaid === 0 && charged.arrears > 0) {
+    const back = drawMarks(charged, charged.arrears);
+    backPaid = back.paid;
+    charged = { ...back.household, arrears: back.unpaid };
+  }
   assertFunds(charged);
   const billed: EconomyState = {
     ...state,
@@ -148,7 +157,7 @@ function chargeRent(state: EconomyState, householdId: string, at: number): Econo
       at,
       householdId,
       residencePlaceId: household.residencePlaceId,
-      marks: drawn.paid,
+      marks: drawn.paid + backPaid,
       unpaid: drawn.unpaid,
     }),
   };

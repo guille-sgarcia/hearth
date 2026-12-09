@@ -118,6 +118,18 @@ export function addAgent(world: World, householdId: string, member: Member, cat:
   // What the template was made to wear is its own, not the newcomer's.
   delete agent.dressLock;
   delete agent.lastWorn;
+  // Nor is what the template was in the middle of: its walk, queue, the bed or sofa it holds, the
+  // food in its hand, its trip to work, its plans and mood. The newcomer starts with a free body.
+  delete agent.channels;
+  delete agent.queue;
+  delete agent.hands;
+  delete agent.carried;
+  delete agent.commute;
+  delete agent.goals;
+  delete agent.emotion;
+  delete agent.lastAct;
+  delete agent.dawn;
+  agent.story = template.story;
   world.agents.push(agent);
   addBondPerson(world, agent);
   home.memberIds.push(agent.id);

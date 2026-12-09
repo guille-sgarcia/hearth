@@ -64,6 +64,10 @@ export type Rig = {
  */
 export type Motion = {
   primed: boolean;
+  /** The sim's position last frame, and how long (s) it has not moved. */
+  tx: number;
+  tz: number;
+  still: number;
   x: number;
   z: number;
   vx: number;
@@ -79,11 +83,13 @@ export type Motion = {
 };
 
 export function freshMotion(x: number, z: number): Motion {
-  return { primed: true, x, z, vx: 0, vz: 0, ax: 0, az: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0 };
+  return { primed: true, tx: x, tz: z, still: 0, x, z, vx: 0, vz: 0, ax: 0, az: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0 };
 }
 
 /** Farther than this (m) from the sim in one frame is a jump (stairs, a load), not a step: the body is put there. */
 export const TRACK_SNAP = 0.75;
+/** Seconds the sim's position must hold still before the body treats it as a stop (its 50 ms substeps can arrive up to ~100 ms apart). */
+const STILL_AFTER = 0.11;
 /** How quickly the drawn body closes on the sim's position (s). */
 const TRACK_TIME = 0.07;
 /** Radians of lean per m/s² of acceleration, and the most it leans. */
@@ -104,6 +110,26 @@ export function trackMotion(motion: Motion, x: number, z: number, dt: number): M
     return motion;
   }
   const h = Math.min(dt, 0.1);
+  // Stopped: the sim's position has not moved for longer than its steps ever leave between them.
+  // Then the body only eases onto the spot; carried on by its velocity, it went past and slid back.
+  motion.still = Math.hypot(x - motion.tx, z - motion.tz) < 1e-6 ? motion.still + h : 0;
+  motion.tx = x;
+  motion.tz = z;
+  if (motion.still > STILL_AFTER) {
+    const ease = 1 - Math.exp(-h / TRACK_TIME);
+    const fade = Math.exp(-h / 0.05);
+    motion.ax += ((motion.vx * fade - motion.vx) / h - motion.ax) * (1 - Math.exp(-h / 0.12));
+    motion.az += ((motion.vz * fade - motion.vz) / h - motion.az) * (1 - Math.exp(-h / 0.12));
+    motion.vx *= fade;
+    motion.vz *= fade;
+    motion.x += (x - motion.x) * ease;
+    motion.z += (z - motion.z) * ease;
+    if (Math.hypot(x - motion.x, z - motion.z) < 0.002) {
+      motion.x = x;
+      motion.z = z;
+    }
+    return motion;
+  }
   // An alpha-beta filter: predict on at the current velocity, then correct position and velocity
   // by part of the miss.
   const alpha = 1 - Math.exp(-h / TRACK_TIME);
@@ -3017,8 +3043,10 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     action?.type === "shift" ||
     (clip != null && (clip.clip === "work" || clip.clip === "cook" || clip.clip === "tidy") && clip.u > 0.35);
 
-  let x = motion.x;
-  let z = motion.z;
+  const riding = body.posture?.type === "ride" || action?.type === "ride";
+  // (A rider sits where the cab is drawn, which is the sim's own position, not the smoothed walk's.)
+  let x = riding ? agent.x : motion.x;
+  let z = riding ? agent.z : motion.z;
   let y = surfaceY(agent.x, agent.z, agent.story ?? 0);
   let lie = 0;
   let yaw = agent.yaw;
@@ -3039,7 +3067,6 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.wrapper.rotation.y = yaw;
   rig.wrapper.rotation.x = lie;
   rig.wrapper.rotation.z = 0;
-  const riding = body.posture?.type === "ride" || action?.type === "ride";
   // Momentum leans a walking body (on the wrapper, about the feet); a clip or a ride holds it upright.
   leanMotion(motion, yaw, dt, !clip && !riding);
   if (!clip && !riding) {
@@ -3173,6 +3200,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   // The wind reaches someone out in the open; under a roof or upstairs, nobody feels it.
   setLocalWind((agent.story ?? 0) > 0 || isSheltered(agent.x, agent.z) ? 0 : 1);
   swingFigure(figure, rig.wrapper, yaw, dt, hairQuality ?? (agent.role === "player" ? 1 : 0.5));
+  // (Reset after, so a figure swung elsewhere (the creator's stage) never feels this person's wind.)
+  setLocalWind(0);
 
   // Eyes: glance about in small jumps, and hold a partner's gaze while talking.
   rig.glanceAt -= dt;

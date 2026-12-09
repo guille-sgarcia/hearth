@@ -92,7 +92,7 @@ export type View = {
   /** Rain around the camera. Hidden in clear weather. */
   rain: Rain;
   /** Picture settings, once the graphics control is attached. */
-  graphics?: { syncSize: () => void; settings: { highQuality: boolean } };
+  graphics?: { syncSize: () => void; refresh?: () => void; settings: { highQuality: boolean } };
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -2292,8 +2292,9 @@ const coveredFloors: THREE.Object3D[] = [];
 function paintStreetTools(view: View, world: World): void {
   if (view.toolRevision === world.buildRevision) return;
   view.toolRevision = world.buildRevision;
-  view.tools.clear();
-  view.terrain.clear();
+  // Their meshes are made here, one geometry and material each: let the GPU have them back.
+  disposeChildren(view.tools);
+  disposeChildren(view.terrain);
   const previous = view.scene.getObjectByName("hearth-household");
   if (previous) previous.removeFromParent();
   const yard = world.building.yard;
@@ -2363,6 +2364,16 @@ function paintStreetTools(view: View, world: World): void {
     mesh.castShadow = true;
     view.tools.add(mesh);
   }
+}
+
+function disposeChildren(group: THREE.Object3D): void {
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose();
+  });
+  group.clear();
 }
 
 /**
@@ -2462,10 +2473,13 @@ function probeOf(view: View, world: World): ContactProbe {
 const _hairAt = new THREE.Vector3();
 
 
+let tuneTick = 0;
 const HEMI_DAY = 0.42;
 const HEMI_GROUND = "#d2c2a8";
 const MOON_POWER = 0.34;
 const MOON_COLOR = "#9fb3e2";
+/** How far the moon is lifted above the point opposite the sun (shared with the sky's drawing of it). */
+const MOON_LIFT = 0.25;
 const _lightDir = new THREE.Vector3();
 const _shadowAt = new THREE.Vector3();
 const _white = new THREE.Color("#ffffff");
@@ -2536,7 +2550,9 @@ export function updateView(view: View, world: World, dt: number): void {
     view.markSpin = stirHearthMark(view.mark, dt, view.markSpin);
   }
   paintStreetTools(view, world);
-  if (view.graphics?.settings.highQuality) tuneMaterials(view, true);
+  // (New meshes pick up the sharper materials within a second or so: a walk over the whole scene
+  // every frame cost more than it was worth.)
+  if (view.graphics?.settings.highQuality && (tuneTick = (tuneTick + 1) % 45) === 0) tuneMaterials(view, true);
 
   for (const [id, chunk] of view.chunks) {
     chunk.visible = world.activeChunks.includes(id);
@@ -2829,16 +2845,19 @@ export function updateView(view: View, world: World, dt: number): void {
   const anchorX = player?.x ?? 0;
   const anchorZ = player?.z ?? 4;
   // By day the sun casts the shadows; once it is down, a cool moon does, from the other side.
-  const moonUp = smoothRange(0.55, 0.95, dark);
+  // The one shadow-casting light hands over at the horizon, where both are dark: the sun fades out
+  // as it sets and the moon fades in as the sun sinks below, so the shadows never jump sides lit.
+  const sunUp = smoothRange(0, 0.07, sunDir.y);
+  const moonUp = smoothRange(0, 0.12, -sunDir.y);
   const moonPower = MOON_POWER * moonUp * (weather.wet ? 0.35 : weather.kind === "cloudy" || weather.kind === "fog" ? 0.6 : 1);
-  const byMoon = sunDir.y < 0.02 && moonPower > look.sun;
-  if (byMoon) {
-    _lightDir.set(-sunDir.x, Math.abs(sunDir.y) + 0.55, -sunDir.z).normalize();
+  if (sunDir.y <= 0) {
+    // (Where the sky draws the moon: opposite the sun, lifted.)
+    _lightDir.set(-sunDir.x, Math.abs(sunDir.y) + MOON_LIFT, -sunDir.z).normalize();
     view.sun.intensity = moonPower;
     view.sun.color.set(MOON_COLOR);
   } else {
     _lightDir.set(sunDir.x, Math.max(sunDir.y, 0.06), sunDir.z).normalize();
-    view.sun.intensity = look.sun;
+    view.sun.intensity = look.sun * sunUp;
     view.sun.color.set(look.sunColor);
   }
   // The shadow map is spent where the camera looks: a near, steep view gets crisp shadows.
@@ -3060,10 +3079,10 @@ export function renderPortrait(view: View, world: World, canvas: HTMLCanvasEleme
   const shadows = renderer.shadowMap.autoUpdate;
   const clear = renderer.getClearAlpha();
   const background = view.scene.background;
-  const fog = view.scene.fog;
+  // (The fog stays on: it starts metres beyond the portrait's camera, and turning it off and on
+  // again re-compiled every material of the person, a few times a second.)
   renderer.shadowMap.autoUpdate = false;
   view.scene.background = null;
-  view.scene.fog = null;
   renderer.setClearAlpha(0);
   renderer.setRenderTarget(portraitTarget);
   renderer.clear();
@@ -3073,7 +3092,6 @@ export function renderPortrait(view: View, world: World, canvas: HTMLCanvasEleme
   renderer.setClearAlpha(clear);
   renderer.shadowMap.autoUpdate = shadows;
   view.scene.background = background;
-  view.scene.fog = fog;
 
   // The target holds linear light, bottom row first. Tone it, encode it, and flip it.
   const image = ctx.createImageData(width, height);
@@ -3109,9 +3127,12 @@ export function resizeView(view: View): void {
   view.camera.camera.aspect = width / Math.max(1, height);
   view.camera.camera.updateProjectionMatrix();
   view.renderer.setSize(width, height);
+  // (The composer sizes every pass, the outline included, at the pixel ratio: sized again here in CSS
+  // pixels, the outline went coarse on a high-density screen after any resize.)
   view.composer.setSize(width, height);
-  view.outline.setSize(width, height);
-  view.graphics?.syncSize();
+  // The window may have moved to a screen of another density: the pixel ratio is set again.
+  if (view.graphics?.refresh) view.graphics.refresh();
+  else view.graphics?.syncSize();
 }
 
 const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter|Washer|Dryer|Phone)\.kit/;

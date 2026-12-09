@@ -550,12 +550,16 @@ function tilesFor(c: Ctx, slot: Slot, title: string, filterable: boolean, ctxOve
     empty: realItems === 0 && !filterable ? TEXT.nothingYet : realItems === 0 && !c.ui.filters.text && c.ui.filters.facets.length === 0 ? TEXT.nothingYet : TEXT.noItems,
     choose: (id) => {
       const it = c.cat.byId.get(id);
-      if (!it || id === selId) return {};
+      if (!it) return {};
+      // (In "Both", the tile may match the left ear and still be news to the right: only a slot that
+      // already wears it is left alone.)
+      if (id === selId && slots.length === 1) return {};
       const list: Op[] = [];
       for (const s of slots) {
         const target = s === slot ? it : mirrorItem(c.cat, id, s);
         if (!target) continue;
         const prev = slotPick(c.look, c.wearing, s, c.view.scope);
+        if (prev?.id === target.id) continue;
         const next = target.none ? null : carry(prev, target);
         const e = pickEdit(c, s, next, prev);
         if (e) list.push(edit(e));

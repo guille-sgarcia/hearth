@@ -1,4 +1,4 @@
-import { applyPreset, DEFAULT_GRAPHICS, type AaMode, type GraphicsSettings } from "../view/graphics";
+import { applyPreset, loadGraphics, type AaMode, type GraphicsSettings } from "../view/graphics";
 
 export type PicturePanel = {
   root: HTMLElement;
@@ -45,7 +45,7 @@ export function createPicturePanel(): PicturePanel {
       <p>Full resolution, MSAA, ambient occlusion, sharper shadows, and tighter materials.</p>
     </section>
   `;
-  let settings: GraphicsSettings = { ...DEFAULT_GRAPHICS };
+  let settings: GraphicsSettings = loadGraphics();
   const panel: PicturePanel = { root, toggle: () => undefined, onChange: null };
   const paint = () => {
     root.querySelectorAll<HTMLButtonElement>("[data-flag]").forEach((button) => {

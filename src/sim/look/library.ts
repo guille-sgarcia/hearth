@@ -95,7 +95,11 @@ function checkPerson(raw: unknown, cat: Catalogue): LookV2 | null {
     // The validator repairs small damage; an entry without a person or outfits at all is junk, not a look.
     if (!isObj(raw) || raw.v !== 2 || !isObj(raw.person) || !isObj(raw.outfits)) return null;
     const { value, issues } = validateLook(raw, cat);
-    return issues.some((i) => i.code === "not-object" || i.code === "bad-version") ? null : value;
+    // Junk only when the look itself, its person or its outfits are not there: a bad frame or rotate
+    // flag is repaired by the validator, and dropping the saved person for it lost them silently.
+    const fatal = (i: { path: string; code: string }) =>
+      i.code === "bad-version" || (i.code === "not-object" && (i.path === "" || i.path === "person" || i.path === "outfits"));
+    return issues.some(fatal) ? null : value;
   } catch {
     // validateLook not available yet (WP1 stub): keep only looks that are already sound.
     return lookLooksSound(raw, cat) ? (JSON.parse(JSON.stringify(raw)) as LookV2) : null;

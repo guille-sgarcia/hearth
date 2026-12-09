@@ -1,5 +1,6 @@
 import { STRUCTURES } from "./layout";
 import { affinityBetween } from "./relationships";
+import { cancelAction } from "./actions";
 import type { Agent, Household, SimObject, World } from "./types";
 
 /** A neighbour lets you in when someone there already knows you at least this well. */
@@ -100,7 +101,8 @@ export function switchHousehold(world: World, householdId: string): Agent | null
     current.role = "resident";
     if (current.action?.type === "go" && current.action.next.type === "idle") current.action = null;
   }
-  if (next.action?.type === "go") next.action = null;
+  // (Through cancelAction, so a claimed piece at the walk's end is let go.)
+  if (next.action?.type === "go") cancelAction(world, next);
   next.role = "player";
   world.control.wishX = 0;
   world.control.wishZ = 0;

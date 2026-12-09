@@ -52,6 +52,10 @@ function idsOf(model: HouseholdModel): Set<string> {
 function wallIssues(wall: WallSegment, others: readonly WallSegment[]): BuildingIssue[] | undefined {
   if (!wall.id.trim()) return [issue('wall-id', 'A wall needs an id')];
   if (!finitePoint(wall.a) || !finitePoint(wall.b)) return [issue('wall-point', 'Wall endpoints must be finite')];
+  // (A NaN story slipped past every overlap check, and a far story moved every roof up to it.)
+  if (wall.story !== undefined && (!Number.isInteger(wall.story) || wall.story < 0 || wall.story > MAX_STORY)) {
+    return [issue('wall-story', `${wall.id} must stand on a story from 0 to ${MAX_STORY}`)];
+  }
   const length = dist(wall.a, wall.b);
   if (length < LIMITS.minLength) return [issue('wall-too-short', `${wall.id} is shorter than ${LIMITS.minLength} m`)];
   if (length > LIMITS.maxLength) return [issue('wall-too-long', `${wall.id} is longer than ${LIMITS.maxLength} m`)];
@@ -579,18 +583,20 @@ export function trySetRoofColor(model: HouseholdModel, roofId: string, color: Ro
 
 export function tryAddRoom(
   model: HouseholdModel,
-  room: { id: string; a: Vec2; b: Vec2; height?: number },
+  room: { id: string; a: Vec2; b: Vec2; height?: number; story?: number },
 ): BuildingResult<HouseholdModel> {
   const height = room.height ?? 2.4;
+  // (Checked on the story it is drawn on: against the walls there, not the ground floor's.)
+  const story = room.story ?? 0;
   const x0 = Math.min(room.a.x, room.b.x);
   const x1 = Math.max(room.a.x, room.b.x);
   const z0 = Math.min(room.a.z, room.b.z);
   const z1 = Math.max(room.a.z, room.b.z);
   const walls: WallSegment[] = [
-    { id: `${room.id}-south`, a: { x: x0, z: z0 }, b: { x: x1, z: z0 }, thickness: 0.22, height },
-    { id: `${room.id}-east`, a: { x: x1, z: z0 }, b: { x: x1, z: z1 }, thickness: 0.22, height },
-    { id: `${room.id}-north`, a: { x: x1, z: z1 }, b: { x: x0, z: z1 }, thickness: 0.22, height },
-    { id: `${room.id}-west`, a: { x: x0, z: z1 }, b: { x: x0, z: z0 }, thickness: 0.22, height },
+    { id: `${room.id}-south`, story, a: { x: x0, z: z0 }, b: { x: x1, z: z0 }, thickness: 0.22, height },
+    { id: `${room.id}-east`, story, a: { x: x1, z: z0 }, b: { x: x1, z: z1 }, thickness: 0.22, height },
+    { id: `${room.id}-north`, story, a: { x: x1, z: z1 }, b: { x: x0, z: z1 }, thickness: 0.22, height },
+    { id: `${room.id}-west`, story, a: { x: x0, z: z1 }, b: { x: x0, z: z0 }, thickness: 0.22, height },
   ];
   let next = model;
   for (const wall of walls) {

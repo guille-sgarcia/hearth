@@ -283,10 +283,10 @@ export function stirRain(rain: Rain, x: number, z: number, dt: number, storm: bo
   rain.position.set(x, 0, z);
 }
 
+/** Into [-half, half), however far out (the box can jump many sides at once when the camera does). */
 function wrap(value: number, half: number): number {
-  if (value > half) return value - half * 2;
-  if (value < -half) return value + half * 2;
-  return value;
+  const side = half * 2;
+  return ((((value + half) % side) + side) % side) - half;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -301,13 +301,16 @@ function wrap(value: number, half: number): number {
  */
 export function shadowReach(distance: number, pitch: number): number {
   const flat = 1 - Math.min(1, Math.max(0, Math.sin(pitch)));
-  return Math.min(48, Math.max(14, 7 + distance * 2.2 + flat * 16));
+  const reach = Math.min(48, Math.max(14, 7 + distance * 2.2 + flat * 16));
+  // In 2 m steps: a texel that changed size every frame of a zoom made the edges crawl anyway.
+  return Math.min(48, Math.ceil(reach / 2) * 2);
 }
 
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _worldUp = new THREE.Vector3(0, 1, 0);
 const _dir = new THREE.Vector3();
+const _snapped = new THREE.Vector3();
 
 /**
  * Point the shadow-casting light down `dir` (toward the light) at `centre`, with
@@ -328,7 +331,7 @@ export function fitShadow(light: THREE.DirectionalLight, centre: THREE.Vector3, 
   _up.crossVectors(_dir, _right).normalize();
   const a = centre.dot(_right);
   const b = centre.dot(_up);
-  const snapped = centre.clone()
+  const snapped = _snapped.copy(centre)
     .addScaledVector(_right, Math.round(a / texel) * texel - a)
     .addScaledVector(_up, Math.round(b / texel) * texel - b);
   light.target.position.copy(snapped);

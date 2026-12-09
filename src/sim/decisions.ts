@@ -87,7 +87,10 @@ function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
 }
 
 /** Pieces whose use feeds one motive well, with the use that does it best. */
-function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social" | "comfort", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
+/** Chores stand behind a desk to reach: they are for a home that has none, or when it is taken. */
+const CHORE_BELOW_DESK = 14;
+
+function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social" | "comfort" | "purpose", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
   const found: { object: SimObject; offer: ObjectOffer; gain: number }[] = [];
   for (const object of world.objects) {
     if (!mayUse(world, agent, object)) continue;
@@ -306,6 +309,15 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       score += workHours ? 12 : -8;
       score += plan.work + placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
       consider(score, { type: "work", objectId: object.id, offerId: "work" });
+    }
+    // Chores give purpose too (cooking, tidying, the laundry): a home with no desk still has work to do.
+    for (const { object, offer, gain } of feeding(world, agent, "purpose", 1.5)) {
+      if (object.kind === "desk") continue;
+      const restless = urge(agent.needs.purpose);
+      let score = restless * (0.45 + agent.traits.diligence * 0.8) * (gain / 2.4) - dist(agent, object.useX, object.useZ) * 0.3;
+      score -= staleness(world, agent, object.id) + CHORE_BELOW_DESK;
+      score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
+      consider(score, { type: "work", objectId: object.id, offerId: offer.id });
     }
   }
 

@@ -26,6 +26,41 @@ export const DEFAULT_GRAPHICS: GraphicsSettings = {
 };
 
 const QUALITY_KEY = "hearthQuality";
+const STORE_KEY = "hearth.picture";
+
+/** Picture settings kept from the last session; defaults where there are none or they do not read. */
+export function loadGraphics(storage: Pick<Storage, "getItem"> | null = safeStorage()): GraphicsSettings {
+  try {
+    const raw = storage?.getItem(STORE_KEY);
+    if (!raw) return { ...DEFAULT_GRAPHICS };
+    const read = JSON.parse(raw) as Partial<GraphicsSettings>;
+    const aa: AaMode[] = ["off", "fxaa", "msaa"];
+    return {
+      fullResolution: typeof read.fullResolution === "boolean" ? read.fullResolution : DEFAULT_GRAPHICS.fullResolution,
+      antialias: aa.includes(read.antialias as AaMode) ? (read.antialias as AaMode) : DEFAULT_GRAPHICS.antialias,
+      highQuality: typeof read.highQuality === "boolean" ? read.highQuality : DEFAULT_GRAPHICS.highQuality,
+      ambientOcclusion: typeof read.ambientOcclusion === "boolean" ? read.ambientOcclusion : DEFAULT_GRAPHICS.ambientOcclusion,
+    };
+  } catch {
+    return { ...DEFAULT_GRAPHICS };
+  }
+}
+
+export function saveGraphics(settings: GraphicsSettings, storage: Pick<Storage, "setItem"> | null = safeStorage()): void {
+  try {
+    storage?.setItem(STORE_KEY, JSON.stringify(settings));
+  } catch {
+    // (Private windows and full storage: the settings just last this session.)
+  }
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** Pixel ratio the renderer should use. Full resolution is the device ratio; otherwise it stays capped. */
 export function resolutionScale(fullResolution: boolean, devicePixelRatio: number): number {
@@ -53,6 +88,8 @@ export type GraphicsControl = {
   settings: GraphicsSettings;
   apply: (next: Partial<GraphicsSettings>) => GraphicsSettings;
   syncSize: () => void;
+  /** Set the pixel ratio and sizes again (the window moved to another screen, or was resized). */
+  refresh: () => void;
 };
 
 type Tuned = THREE.MeshStandardMaterial & {
@@ -72,9 +109,21 @@ export function attachGraphics(view: View): GraphicsControl {
   view.composer.insertPass(fxaa, output >= 0 ? output + 1 : passes.length);
 
   const control: GraphicsControl = {
-    settings: { ...DEFAULT_GRAPHICS },
-    apply: (next) => applyToView(view, fxaa, (control.settings = applyPreset(control.settings, next))),
+    settings: loadGraphics(),
+    apply: (next) => {
+      control.settings = applyPreset(control.settings, next);
+      saveGraphics(control.settings);
+      return applyToView(view, fxaa, control.settings);
+    },
     syncSize: () => syncSize(view, fxaa, control.settings),
+    refresh: () => {
+      const scale = resolutionScale(control.settings.fullResolution, window.devicePixelRatio || 1);
+      if (view.renderer.getPixelRatio() !== scale) {
+        view.renderer.setPixelRatio(scale);
+        view.composer.setPixelRatio(scale);
+      }
+      syncSize(view, fxaa, control.settings);
+    },
   };
   view.graphics = control;
   applyToView(view, fxaa, control.settings);
