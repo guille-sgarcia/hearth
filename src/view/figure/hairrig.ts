@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { V3 } from "./field";
+import { localWind, windTime } from "../wind";
 
 /**
  * Hanging hair, rigged.
@@ -311,6 +312,9 @@ function pushAlong(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, r: numb
   p.addScaledVector(dir, s);
   return true;
 }
+
+/** How far (m) the tip of a lock is blown out per m/s of wind on the person. */
+export const HAIR_WIND = 0.0055;
 
 export class HairRig {
   private readonly n: number;
@@ -769,6 +773,12 @@ export class HairRig {
       const step = RIG_STEP / Math.min(1, Math.max(0.25, quality));
       const steps = Math.max(1, Math.min(Math.round(0.1 / step), Math.round(span / step)));
       const h = span / steps;
+      // The wind on the person (none indoors), and its clock for the flutter of each lock.
+      const windNow = localWind();
+      const windX = windNow.x * HAIR_WIND * s * (1 - lying);
+      const windZ = windNow.z * HAIR_WIND * s * (1 - lying);
+      const windOn = windX * windX + windZ * windZ > 1e-10;
+      const gustAt = windTime();
       for (let step = 0; step < steps; step++) {
         const scaleV = h / this.hWas;
         this.capsAtStep(step, steps, false);
@@ -805,6 +815,14 @@ export class HairRig {
               const tip = t * t;
               if (style.sway) _t.addScaledVector(_fwd, -style.sway * this.bobVel * 0.12 * s * tip);
               if (style.swing) _t.addScaledVector(_right, -style.swing * this.latLag * s * tip * (1 - lying));
+              // Blown along by the wind, each lock fluttering on its own beat; a light lift with it.
+              if (windOn) {
+                const flutter = 0.7 + 0.3 * Math.sin(gustAt * 8.1 + k * 1.7 + j * 0.9);
+                const lift = Math.sqrt(windX * windX + windZ * windZ) * 0.25;
+                _t.x += windX * tip * flutter;
+                _t.y += lift * tip * flutter;
+                _t.z += windZ * tip * flutter;
+              }
             }
             // (Low down, eased toward where it lies on the body at rest: hair lying down the back stays
             // there when the head turns, twisting at the nape, instead of the whole fall swinging round

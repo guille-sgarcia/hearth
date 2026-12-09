@@ -19,6 +19,8 @@ import { landmarkCentre, type WearContext } from "./figure/wear/pin";
 import type { ContactProbe } from "./contact-probe";
 import { SEATED_CLIPS, planContact, planLie, type ContactPlan, type HandGoal, type LiePlan } from "./clip-contact";
 import { reachArm } from "./reach";
+import { isSheltered } from "../sim/weather";
+import { setLocalWind } from "./wind";
 
 /**
  * A person on screen. The figure is built from the agent's appearance when
@@ -49,7 +51,109 @@ export type Rig = {
   visualY: number;
   /** The way the body faces on screen, eased toward the sim's. */
   yaw: number;
+  /** Where the body is drawn as it walks, tracked smoothly after the sim's steps, and its momentum. Made on first use. */
+  motion?: Motion;
 };
+
+/**
+ * The drawn body's motion. The simulation steps on its own clock, so its
+ * positions arrive unevenly against the frames; drawn as they come, a walk
+ * shudders and its pace flickers. The body follows them with a tracking filter
+ * (position and velocity, no lag at a steady walk), and the change in its
+ * velocity leans it: forward as it sets off, back as it stops, into a turn.
+ */
+export type Motion = {
+  primed: boolean;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  /** Acceleration, eased (m/s²). */
+  ax: number;
+  az: number;
+  /** The lean now (radians: forward, and toward the body's right) and how fast it is changing. */
+  pitch: number;
+  roll: number;
+  pitchV: number;
+  rollV: number;
+};
+
+export function freshMotion(x: number, z: number): Motion {
+  return { primed: true, x, z, vx: 0, vz: 0, ax: 0, az: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0 };
+}
+
+/** Farther than this (m) from the sim in one frame is a jump (stairs, a load), not a step: the body is put there. */
+export const TRACK_SNAP = 0.75;
+/** How quickly the drawn body closes on the sim's position (s). */
+const TRACK_TIME = 0.07;
+/** Radians of lean per m/s² of acceleration, and the most it leans. */
+const LEAN_PER_ACCEL = 0.012;
+const LEAN_MOST = 0.11;
+/** The lean's spring: a little under critical damping, so a sharp stop rocks back once. */
+const LEAN_STIFF = 70;
+const LEAN_DAMP = 11;
+
+/**
+ * Move the drawn body toward the sim's position (`x`, `z`) over `dt` seconds.
+ * Returns the motion, changed in place.
+ */
+export function trackMotion(motion: Motion, x: number, z: number, dt: number): Motion {
+  const gap = Math.hypot(x - motion.x, z - motion.z);
+  if (!motion.primed || gap > TRACK_SNAP || !(dt > 0)) {
+    if (!motion.primed || gap > TRACK_SNAP) Object.assign(motion, freshMotion(x, z));
+    return motion;
+  }
+  const h = Math.min(dt, 0.1);
+  // An alpha-beta filter: predict on at the current velocity, then correct position and velocity
+  // by part of the miss.
+  const alpha = 1 - Math.exp(-h / TRACK_TIME);
+  const beta = (alpha * alpha) / (2 - alpha);
+  const px = motion.x + motion.vx * h;
+  const pz = motion.z + motion.vz * h;
+  const rx = x - px;
+  const rz = z - pz;
+  const vx = motion.vx + (beta / h) * rx;
+  const vz = motion.vz + (beta / h) * rz;
+  // The acceleration, eased: the sim's speed changes in steps.
+  const ease = 1 - Math.exp(-h / 0.12);
+  motion.ax += ((vx - motion.vx) / h - motion.ax) * ease;
+  motion.az += ((vz - motion.vz) / h - motion.az) * ease;
+  motion.vx = vx;
+  motion.vz = vz;
+  motion.x = px + alpha * rx;
+  motion.z = pz + alpha * rz;
+  // Arrived and still: settle exactly on the spot, so a standing body does not creep.
+  if (Math.hypot(x - motion.x, z - motion.z) < 0.002 && Math.hypot(vx, vz) < 0.05) {
+    motion.x = x;
+    motion.z = z;
+    motion.vx = 0;
+    motion.vz = 0;
+  }
+  return motion;
+}
+
+/** Ease the body's lean toward what its acceleration calls for, facing `yaw`. `free` is false while a clip holds the body. */
+export function leanMotion(motion: Motion, yaw: number, dt: number, free: boolean): Motion {
+  const h = Math.min(Math.max(dt, 0), 0.1);
+  if (h <= 0) return motion;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  // (In the body's own frame: forward is +z after the turn by `yaw`, its right is -x.)
+  const forward = motion.ax * sin + motion.az * cos;
+  const side = motion.ax * cos - motion.az * sin;
+  const clamp = (v: number) => Math.max(-LEAN_MOST, Math.min(LEAN_MOST, v));
+  const wantPitch = free ? clamp(forward * LEAN_PER_ACCEL) : 0;
+  const wantRoll = free ? clamp(-side * LEAN_PER_ACCEL) : 0;
+  const steps = Math.max(1, Math.ceil(h / 0.01));
+  const k = h / steps;
+  for (let i = 0; i < steps; i++) {
+    motion.pitchV += ((wantPitch - motion.pitch) * LEAN_STIFF - motion.pitchV * LEAN_DAMP) * k;
+    motion.rollV += ((wantRoll - motion.roll) * LEAN_STIFF - motion.rollV * LEAN_DAMP) * k;
+    motion.pitch += motion.pitchV * k;
+    motion.roll += motion.rollV * k;
+  }
+  return motion;
+}
 
 /**
  * Every key the figure is built from: today's flat look and the extra render keys. A key missing
@@ -217,6 +321,7 @@ export function bindCharacter(agent: Agent): Rig {
     prevZ: agent.z,
     visualY: surfaceY(agent.x, agent.z, agent.story ?? 0),
     yaw: agent.yaw,
+    motion: freshMotion(agent.x, agent.z),
   };
   queueBuild(rig, { ...agent.appearance });
   // (The player is drawn first.)
@@ -2892,7 +2997,9 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   }
   applyLook(rig, agent);
   pumpBuilds();
-  const speed = Math.hypot(agent.x - rig.prevX, agent.z - rig.prevZ) / Math.max(dt, 0.001);
+  // The drawn body tracks the sim smoothly; its pace is the tracked velocity, not one frame's jump.
+  const motion = trackMotion((rig.motion ??= freshMotion(agent.x, agent.z)), agent.x, agent.z, dt);
+  const speed = Math.hypot(motion.vx, motion.vz);
   rig.prevX = agent.x;
   rig.prevZ = agent.z;
   rig.phase += dt * (rig.figure ? walkRate(rig.figure, speed, rig.wrapper.scale.x) : 1.6 + Math.min(speed, 4) * 2.6);
@@ -2910,8 +3017,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     action?.type === "shift" ||
     (clip != null && (clip.clip === "work" || clip.clip === "cook" || clip.clip === "tidy") && clip.u > 0.35);
 
-  let x = agent.x;
-  let z = agent.z;
+  let x = motion.x;
+  let z = motion.z;
   let y = surfaceY(agent.x, agent.z, agent.story ?? 0);
   let lie = 0;
   let yaw = agent.yaw;
@@ -2932,6 +3039,13 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   rig.wrapper.rotation.y = yaw;
   rig.wrapper.rotation.x = lie;
   rig.wrapper.rotation.z = 0;
+  const riding = body.posture?.type === "ride" || action?.type === "ride";
+  // Momentum leans a walking body (on the wrapper, about the feet); a clip or a ride holds it upright.
+  leanMotion(motion, yaw, dt, !clip && !riding);
+  if (!clip && !riding) {
+    rig.wrapper.rotation.x = motion.pitch;
+    rig.wrapper.rotation.z = motion.roll;
+  }
 
   const figure = rig.figure;
   // (Not built yet: nothing to pose.)
@@ -3026,7 +3140,6 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
     showPlate(rig, null);
     holdInHand(figure, -1, "held-fork", false, makeFork);
     showHeld(figure, agent, null);
-    const riding = body.posture?.type === "ride" || action?.type === "ride";
     const pose: Pose = riding ? "sit" : talking && body.posture?.type !== "go" ? "talk" : working ? "work" : speed < 0.35 ? "idle" : "walk";
     poseFigure(figure, pose, rig.phase, riding ? 0 : Math.min(1.4, speed / WALK_STRIDE_SPEED), rig.manner);
     if (talking && body.posture?.type === "go") gesture(figure, "talk", rig.phase);
@@ -3057,6 +3170,8 @@ export function updateCharacter(rig: Rig, agent: Agent, world: World, dt: number
   // (Leaning back on a lounge or in a tub, the hair behind lies on what the back rests on.)
   // (A recline placed lying along a lounge has its head on the seat, not against a back.)
   figure.swing.hair?.setBackrest(Boolean(!lying && clip && (clip.clip === "recline" || clip.clip === "soak") && clip.drop > 0.5));
+  // The wind reaches someone out in the open; under a roof or upstairs, nobody feels it.
+  setLocalWind((agent.story ?? 0) > 0 || isSheltered(agent.x, agent.z) ? 0 : 1);
   swingFigure(figure, rig.wrapper, yaw, dt, hairQuality ?? (agent.role === "player" ? 1 : 0.5));
 
   // Eyes: glance about in small jumps, and hold a partner's gaze while talking.

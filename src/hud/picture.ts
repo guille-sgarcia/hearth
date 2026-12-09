@@ -12,6 +12,8 @@ const MODES: [AaMode, string][] = [
   ["msaa", "MSAA"],
 ];
 
+type Flag = "fullResolution" | "highQuality" | "ambientOcclusion";
+
 export function createPicturePanel(): PicturePanel {
   const root = document.createElement("aside");
   root.className = "panel picture";
@@ -33,16 +35,21 @@ export function createPicturePanel(): PicturePanel {
       </div>
     </section>
     <section>
+      <h3>Shading</h3>
+      <button type="button" data-flag="ambientOcclusion" aria-pressed="false">Ambient occlusion</button>
+      <p>Soft shadows in corners and under furniture.</p>
+    </section>
+    <section>
       <h3>Preset</h3>
       <button type="button" data-flag="highQuality" aria-pressed="false">High quality</button>
-      <p>Full resolution, MSAA, sharper shadows, and tighter materials.</p>
+      <p>Full resolution, MSAA, ambient occlusion, sharper shadows, and tighter materials.</p>
     </section>
   `;
   let settings: GraphicsSettings = { ...DEFAULT_GRAPHICS };
   const panel: PicturePanel = { root, toggle: () => undefined, onChange: null };
   const paint = () => {
     root.querySelectorAll<HTMLButtonElement>("[data-flag]").forEach((button) => {
-      const flag = button.dataset.flag as "fullResolution" | "highQuality";
+      const flag = button.dataset.flag as Flag;
       button.setAttribute("aria-pressed", settings[flag] ? "true" : "false");
     });
     root.querySelectorAll<HTMLButtonElement>("[data-aa]").forEach((button) => {
@@ -60,7 +67,7 @@ export function createPicturePanel(): PicturePanel {
   root.querySelector("[data-act=close]")?.addEventListener("click", () => panel.toggle(false));
   root.querySelectorAll<HTMLButtonElement>("[data-flag]").forEach((button) => {
     button.addEventListener("click", () => {
-      const flag = button.dataset.flag as "fullResolution" | "highQuality";
+      const flag = button.dataset.flag as Flag;
       commit({ [flag]: !settings[flag] });
     });
   });

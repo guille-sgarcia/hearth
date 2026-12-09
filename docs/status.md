@@ -2,6 +2,23 @@
 
 Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open.
 
+## Sky, light, and motion, 9 Dec 2026
+
+Seen in headless Chromium on software WebGL (before and after at the default view, a clear 22:00, and a wet dusk):
+
+- The sky (`src/view/atmosphere.ts`): a horizon haze band, a sun disc and glow (wider low down), drifting two-octave clouds whose cover and weight follow the weather, stars and a moon at night, and a dither against banding.
+- Night is dark now. The hemisphere light and the environment's reflections dim with the dark (they stayed at daylight strength, so 22:00 looked like noon), the hemisphere takes the sky's colours, and a cool moon casts the shadows once the sun is down. Bloom grows with the night, so lamps and porch lights glow.
+- The sun's shadow map covers only what the camera can see (`shadowReach`: about 27 m each way at the default view, 48 m when far or low), snapped to whole texels so edges do not crawl during a walk. At the default view shadows are about 1.75 times sharper.
+- A grade pass after tone mapping adds a light vignette, a touch of saturation and contrast, warmth at dusk, a cool tint late at night, and dither.
+- Ambient occlusion (GTAO at half resolution) is a Picture option, and the High quality preset turns it on. It is off by default.
+- Rain falls as streaks that the wind slants, in a box that wraps around the camera.
+- Wind (`src/view/wind.ts`): its strength follows the weather (still in fog, a gale in a storm), with gusts and a heading that slowly changes. It blows hair (each lock flutters on its own beat) and hems, but only on people outdoors on the ground floor. It also moves the clouds and slants the rain.
+- Walking: the drawn body follows the simulation's uneven steps with a tracking filter, so a walk no longer shudders and the stride does not flicker. The body leans with its momentum: forward when setting off, back when stopping, into a turn, on a slightly springy lean.
+- The pendulum hems use semi-implicit, exactly damped steps, and their speed is corrected after each length constraint, so the constraint no longer adds energy. Long frames are capped.
+- Doors swing on a sprung hinge: they overshoot once and settle, and never swing through the frame.
+
+Not done: ambient occlusion makes tree foliage seen from above too dark. The environment map is still the room environment, not one rendered from the sky. Rain does not splash, and no surface looks wet. Frame times were not measured on a GPU.
+
 ## Make a Person, review fixes, 3 Dec 2026
 
 Fixes from the two reviews of the integrated creator, worst first:

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import type { View } from "./neighborhood";
 
 /** Off leaves the frame unsmoothed. FXAA is a screen pass. MSAA is samples on the composer's targets. */
@@ -12,12 +14,15 @@ export type GraphicsSettings = {
   antialias: AaMode;
   /** Sharper shadow maps and tighter materials. Also turns on full resolution and MSAA. */
   highQuality: boolean;
+  /** Soft contact shadows in corners, under furniture, and where people stand (screen-space). */
+  ambientOcclusion: boolean;
 };
 
 export const DEFAULT_GRAPHICS: GraphicsSettings = {
   fullResolution: false,
   antialias: "off",
   highQuality: false,
+  ambientOcclusion: false,
 };
 
 const QUALITY_KEY = "hearthQuality";
@@ -34,10 +39,12 @@ export function applyPreset(current: GraphicsSettings, next: Partial<GraphicsSet
     fullResolution: next.fullResolution ?? current.fullResolution,
     antialias: next.antialias ?? current.antialias,
     highQuality: next.highQuality ?? current.highQuality,
+    ambientOcclusion: next.ambientOcclusion ?? current.ambientOcclusion,
   };
   if (next.highQuality === true) {
     merged.fullResolution = true;
     merged.antialias = "msaa";
+    merged.ambientOcclusion = true;
   }
   return merged;
 }
@@ -59,10 +66,10 @@ type Tuned = THREE.MeshStandardMaterial & {
 export function attachGraphics(view: View): GraphicsControl {
   const fxaa = new ShaderPass(FXAAShader);
   fxaa.enabled = false;
-  const output = view.composer.passes[view.composer.passes.length - 1];
-  if (output) view.composer.removePass(output);
-  view.composer.addPass(fxaa);
-  if (output) view.composer.addPass(output);
+  // FXAA works on the tone-mapped picture: right after the output pass, before the grade.
+  const passes = view.composer.passes;
+  const output = passes.findIndex((pass) => pass instanceof OutputPass);
+  view.composer.insertPass(fxaa, output >= 0 ? output + 1 : passes.length);
 
   const control: GraphicsControl = {
     settings: { ...DEFAULT_GRAPHICS },
@@ -80,10 +87,34 @@ function applyToView(view: View, fxaa: ShaderPass, settings: GraphicsSettings): 
   view.composer.setPixelRatio(scale);
   setComposerSamples(view, settings.antialias === "msaa" ? 4 : 0);
   fxaa.enabled = settings.antialias === "fxaa";
+  setOcclusion(view, settings.ambientOcclusion);
   syncSize(view, fxaa, settings);
   tuneShadows(view, settings.highQuality);
   tuneMaterials(view, settings.highQuality);
   return settings;
+}
+
+const occlusion = new WeakMap<object, GTAOPass>();
+
+/** Ambient occlusion at half resolution, right after the scene is drawn. Made the first time it is turned on. */
+function setOcclusion(view: View, on: boolean): void {
+  let pass = occlusion.get(view);
+  if (!pass && !on) return;
+  if (!pass) {
+    const size = new THREE.Vector2();
+    view.renderer.getDrawingBufferSize(size);
+    pass = new GTAOPass(view.scene, view.camera.camera, Math.max(1, size.x / 2), Math.max(1, size.y / 2));
+    const own = pass;
+    // (The composer sizes every pass to the full picture; the occlusion is soft, so half is plenty.)
+    const setSize = GTAOPass.prototype.setSize;
+    own.setSize = (width: number, height: number) => setSize.call(own, Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
+    own.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
+    own.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    own.blendIntensity = 0.85;
+    view.composer.insertPass(own, 1);
+    occlusion.set(view, own);
+  }
+  pass.enabled = on;
 }
 
 function setComposerSamples(view: View, samples: number): void {
