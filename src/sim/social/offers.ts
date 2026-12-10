@@ -1,3 +1,4 @@
+import { leaveTalk } from "../actions";
 import { bodyBlocked } from "../grid";
 import { chunkContaining } from "../layout";
 import { moodLabel } from "../needs";
@@ -6,7 +7,6 @@ import type { Agent, World } from "../types";
 import { noteMeeting } from "../link";
 import { laterOffer, recordOffer, refusedYesterdayOffer } from "./day";
 import {
-  dropMember,
   feelings,
   formGroup,
   groupOf,
@@ -425,8 +425,8 @@ function joinIn(world: World, actor: Agent, target: Agent): SocialResult {
 /** Ask, and let the other person accept, refuse, or change it. */
 export function performSocial(world: World, actor: Agent, target: Agent, offerId: string): SocialResult {
   if (offerId === "leave") {
-    dropMember(world, actor.id);
-    if (actor.action?.type === "talk") actor.action = null;
+    // Out of the group and the chat through commit (leaveTalk), not by clearing the action.
+    leaveTalk(world, actor);
     return { line: `You step away from ${first(target)}.`, tell: true, refused: false, releaseIds: [], moves: [] };
   }
   if (offerId === "join") return joinIn(world, actor, target);

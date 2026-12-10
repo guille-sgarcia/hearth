@@ -1,7 +1,8 @@
 import { STRUCTURES } from "./layout";
 import { affinityBetween } from "./relationships";
-import { cancelAction } from "./actions";
-import type { Agent, Household, SimObject, World } from "./types";
+import { cancelAction, notify } from "./actions";
+import { phaseOf } from "./time";
+import type { Agent, Household, SimObject, Visit, World } from "./types";
 
 /** A neighbour lets you in when someone there already knows you at least this well. */
 export const WELCOME_AFFINITY = 8;
@@ -51,7 +52,7 @@ export function arriveGuest(world: World, guest: Agent, hostHouseholdId: string)
   if (!welcome(world, guest, hostHouseholdId)) return false;
   const home = householdById(world, hostHouseholdId);
   world.visits = world.visits.filter((visit) => visit.guestId !== guest.id);
-  world.visits.push({ guestId: guest.id, hostHouseholdId });
+  world.visits.push({ guestId: guest.id, hostHouseholdId, since: nowMinutes(world) });
   guest.memory.push({
     minute: world.clock.minute,
     day: world.clock.day,
@@ -63,6 +64,40 @@ export function arriveGuest(world: World, guest: Agent, hostHouseholdId: string)
 
 export function leaveGuest(world: World, guestId: string): void {
   world.visits = world.visits.filter((visit) => visit.guestId !== guestId);
+}
+
+/** Sim-minutes a visit lasts before the guest is seen out. */
+export const VISIT_MINUTES = 180;
+
+function nowMinutes(world: World): number {
+  return world.clock.day * 1440 + world.clock.minute;
+}
+
+/** Late at night nobody is asked in, and every guest goes home. */
+export function visitingHours(minute: number): boolean {
+  return phaseOf(minute) !== "night";
+}
+
+/**
+ * Visits end after VISIT_MINUTES, and at night. Once over, the guest no longer chooses the
+ * host's beds or food; what they are doing there now is let finish. Deterministic: clock only.
+ */
+export function endVisits(world: World): void {
+  if (world.visits.length === 0) return;
+  const now = nowMinutes(world);
+  const late = !visitingHours(world.clock.minute);
+  const kept: Visit[] = [];
+  for (const visit of world.visits) {
+    // A visit from an older save, or seeded at the start, is timed from now.
+    if (typeof visit.since !== "number" || !Number.isFinite(visit.since)) visit.since = now;
+    if (!late && now - visit.since < VISIT_MINUTES) {
+      kept.push(visit);
+      continue;
+    }
+    const guest = world.agents.find((agent) => agent.id === visit.guestId);
+    if (guest?.role === "player") notify(world, `Time to head home from ${householdById(world, visit.hostHouseholdId)?.name ?? "the visit"}`);
+  }
+  if (kept.length !== world.visits.length) world.visits = kept;
 }
 
 export type HostDoor = { householdId: string; name: string; x: number; z: number };

@@ -352,6 +352,8 @@ export type NeighborhoodRecord = {
 export type Visit = {
   guestId: string;
   hostHouseholdId: string;
+  /** When the guest was let in (absolute sim-minutes). A visit without one is timed from when it is next seen. */
+  since?: number;
 };
 
 export type Clock = {

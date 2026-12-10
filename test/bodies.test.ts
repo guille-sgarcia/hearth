@@ -70,8 +70,10 @@ describe("body clearance", () => {
 
   it("ends a walk at body clearance when the waypoint is another person", () => {
     const world = createWorld(1);
-    // After the shift, so the approach is not cut short by leaving for work.
-    world.clock.minute = 20 * 60;
+    // After the shift, so the approach is not cut short by leaving for work. Still visiting hours,
+    // and Adele's visit at Ash is fresh: once it ends she goes home to Birch instead of staying.
+    world.clock.minute = 17 * 60;
+    for (const visit of world.visits) visit.since = world.clock.day * 1440 + world.clock.minute;
     const { mira, adele } = standInBedroom(world);
     adele.needs = { hunger: 90, energy: 90, social: 90, purpose: 90 };
     for (const agent of world.agents) {

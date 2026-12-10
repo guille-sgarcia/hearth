@@ -8,6 +8,8 @@ import { chooseIntent, noteDawn } from "./decisions";
 import { markSpeaking, tickConversations } from "./social/model";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
+import { endVisits } from "./households";
+import { settleRunningShifts } from "./jobs";
 import { operateShop } from "./lane-shop";
 import { syncPurse } from "./link";
 import { fadeMemories } from "./memory";
@@ -97,6 +99,7 @@ function substep(world: World, realSeconds: number): void {
   agePeople(world, simMinutes);
   driftNeighborhood(world, simMinutes, newDay);
   maintainGoals(world);
+  endVisits(world);
   restock(world, before);
   markSpeaking(world);
   const player = world.agents.find((agent) => agent.role === "player");
@@ -125,6 +128,8 @@ function substep(world: World, realSeconds: number): void {
   applyGroupShift(world);
   operateShop(world, simMinutes);
   practiceSkill(world, simMinutes);
+  // A shift left running pays here; accrueShift leaves it to this.
+  settleRunningShifts(world, simMinutes);
   syncPurse(world, simMinutes * 60);
   advanceDuties(world, simMinutes);
   applyStream(world);
