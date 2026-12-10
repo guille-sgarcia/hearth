@@ -1,43 +1,42 @@
 using Godot;
+using Hearth.View;
 
 namespace Hearth;
 
 /// <summary>
-/// The air over the lane on Godot's renderer: a physically based sky, a sun
-/// and moon that hand over at dusk, signed-distance-field global illumination,
-/// screen-space occlusion, indirect light and reflections, volumetric fog and
-/// a filmic tonemap. The look follows the clock (0..24 h) and the weather.
+/// The air over the lane on Godot's renderer: the sky dome (<see cref="LaneSky"/>:
+/// gradient, sun, moon, drifting clouds and stars), a sun and moon that hand
+/// over at dusk, signed-distance-field global illumination, screen-space
+/// occlusion, indirect light and reflections, volumetric fog and a filmic
+/// tonemap. The look follows the clock (0..24 h) and the weather: cloud dims
+/// and greys the sun, rain and storms darken the sky, fog closes in.
 /// </summary>
 public partial class Atmosphere : Node3D
 {
     public WorldEnvironment World { get; private set; } = null!;
     public DirectionalLight3D Sun { get; private set; } = null!;
     public DirectionalLight3D Moon { get; private set; } = null!;
+    public Environment Env => _env;
     Environment _env = null!;
-    PhysicalSkyMaterial _sky = null!;
+    LaneSky _sky = null!;
 
     /// <summary>Hour of day, 0 to 24.</summary>
     public float Hour { get; set; } = 10.5f;
-    /// <summary>0 clear to 1 storm.</summary>
+    /// <summary>Extra grey on top of the weather's own, 0 clear to 1 storm (the <c>--overcast</c> flag).</summary>
     public float Overcast { get; set; }
+    public WeatherKind Weather { get; set; } = WeatherKind.Clear;
+    /// <summary>The wind the clouds drift on (m/s).</summary>
+    public Vector3 WindNow { get; set; }
+
+    float _grey = -1;
 
     public override void _Ready()
     {
-        _sky = new PhysicalSkyMaterial
-        {
-            RayleighCoefficient = 2.2f,
-            MieCoefficient = 0.006f,
-            MieEccentricity = 0.78f,
-            Turbidity = 9f,
-            SunDiskScale = 1.4f,
-            GroundColor = new Color(0.32f, 0.3f, 0.26f),
-            EnergyMultiplier = 1f,
-            UseDebanding = true,
-        };
+        _sky = new LaneSky();
         _env = new Environment
         {
             BackgroundMode = Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = _sky, RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Incremental },
+            Sky = new Sky { SkyMaterial = _sky.Material, RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Incremental },
             AmbientLightSource = Environment.AmbientSource.Sky,
             ReflectedLightSource = Environment.ReflectionSource.Sky,
             TonemapMode = Environment.ToneMapper.Agx,
@@ -106,10 +105,10 @@ public partial class Atmosphere : Node3D
             SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
         };
         AddChild(Moon);
-        Apply();
+        Apply(0);
     }
 
-    public override void _Process(double delta) => Apply();
+    public override void _Process(double delta) => Apply((float)delta);
 
     static float Smooth(float a, float b, float x)
     {
@@ -129,32 +128,54 @@ public partial class Atmosphere : Node3D
         return new Vector3(Mathf.Sin(azimuth) * r, y, -Mathf.Cos(azimuth) * r).Normalized();
     }
 
-    void Apply()
+    /// <summary>How grey the weather makes the day, 0 clear to 1 storm.</summary>
+    static float GreyOf(WeatherKind kind) => kind switch
+    {
+        WeatherKind.Cloudy => 0.35f,
+        WeatherKind.Fog => 0.45f,
+        WeatherKind.Rain => 0.65f,
+        WeatherKind.Storm => 0.88f,
+        _ => 0f,
+    };
+
+    void Apply(float dt)
     {
         var toSun = SunDirection(Hour);
         var sunUp = Smooth(-0.02f, 0.08f, toSun.Y);
         var dusk = 1f - Smooth(0.05f, 0.35f, toSun.Y);
         var moonUp = Smooth(0f, 0.12f, -toSun.Y);
-        var grey = Mathf.Clamp(Overcast, 0f, 1f);
+        var look = WeatherLook.Of(Weather);
+        var wantGrey = Mathf.Clamp(Mathf.Max(Overcast, GreyOf(Weather)), 0f, 1f);
+        // A change of weather comes over in a few seconds rather than at once.
+        _grey = _grey < 0 ? wantGrey : _grey + (wantGrey - _grey) * Mathf.Min(1f, dt * 0.4f);
+        var grey = _grey;
+        var dark = LampClock.Darkness(Hour);
 
         Sun.LookAtFromPosition(Vector3.Zero, -toSun, Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
         Sun.LightEnergy = 1.7f * sunUp * (1f - grey * 0.75f);
-        Sun.LightColor = new Color(1f, 0.96f, 0.9f).Lerp(new Color(1f, 0.62f, 0.36f), dusk * sunUp);
+        var sunColor = new Color(1f, 0.96f, 0.9f).Lerp(new Color(1f, 0.62f, 0.36f), dusk * sunUp);
+        if (look.Wet) sunColor = sunColor.Lerp(new Color("#d5dde6"), 0.6f);
+        Sun.LightColor = sunColor;
         Sun.Visible = sunUp > 0.001f;
+        // Under heavy cloud the sun's shadows go soft.
+        Sun.ShadowBlur = 1.2f + grey * 3f;
+        Sun.LightAngularDistance = 0.6f + grey * 4f;
 
         var toMoon = new Vector3(-toSun.X, Mathf.Abs(toSun.Y) + 0.25f, -toSun.Z).Normalized();
         Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Vector3.Up);
         Moon.LightEnergy = 0.14f * moonUp * (1f - grey * 0.6f);
         Moon.Visible = moonUp > 0.001f;
 
-        _sky.EnergyMultiplier = Mathf.Lerp(0.04f, 1f, sunUp) * (1f - grey * 0.4f);
-        _sky.Turbidity = Mathf.Lerp(8f, 30f, grey);
-        _sky.MieColor = new Color(0.9f, 0.82f, 0.72f).Lerp(new Color(0.7f, 0.72f, 0.74f), grey);
+        _sky.Update(toSun, dark, Weather, sunColor, WindNow, dt, Mathf.Lerp(0.55f, 1.15f, sunUp) * (1f - grey * 0.25f));
         _env.AmbientLightEnergy = Mathf.Lerp(0.25f, 1f, sunUp);
-        _env.VolumetricFogDensity = Mathf.Lerp(0.003f, 0.02f, grey) + dusk * 0.002f;
+        _env.VolumetricFogDensity = Mathf.Lerp(0.003f, 0.02f, grey) + dusk * 0.002f + (Weather == WeatherKind.Fog ? 0.035f : 0f);
         _env.VolumetricFogAlbedo = new Color(0.9f, 0.92f, 0.95f);
         _env.FogLightColor = new Color(0.72f, 0.8f, 0.9f).Lerp(new Color(0.06f, 0.07f, 0.12f), 1f - sunUp);
+        // The distance haze closes in with the weather (the web build's fog near and far, a little longer).
+        _env.FogDepthBegin = look.FogNear * 1.25f;
+        _env.FogDepthEnd = look.FogFar * 1.8f;
+        _env.FogSkyAffect = Weather == WeatherKind.Fog ? 0.6f : 0.2f;
         _env.AdjustmentSaturation = Mathf.Lerp(1.08f, 0.85f, grey);
-        _env.TonemapExposure = Mathf.Lerp(1.9f, 1f, sunUp);
+        _env.TonemapExposure = Mathf.Lerp(1.9f, 1f, sunUp) * Mathf.Lerp(1f, look.Exposure, 0.6f);
     }
 }

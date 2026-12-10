@@ -1,0 +1,104 @@
+using System.Text.Json;
+using Godot;
+
+namespace Hearth.View;
+
+/// <summary>The picture presets (the web build's Picture panel, <c>graphics.ts</c>).</summary>
+public enum PictureQuality { Low, Medium, High }
+
+/// <summary>
+/// Picture settings: one preset that sets global illumination, screen-space
+/// light and reflections, volumetric fog, shadow sizes, anti-aliasing and the
+/// render scale. Kept in <c>user://picture.json</c> between sessions, as the web
+/// build kept them in local storage.
+/// </summary>
+public sealed class PictureSettings
+{
+    public const string Path = "user://picture.json";
+
+    public PictureQuality Quality { get; set; } = PictureQuality.High;
+    /// <summary>3D render scale (1 is full resolution). Null takes the preset's.</summary>
+    public float? Scale { get; set; }
+
+    /// <summary>Settings kept from the last session; defaults where there are none or they do not read.</summary>
+    public static PictureSettings Load()
+    {
+        try
+        {
+            if (!FileAccess.FileExists(Path)) return new PictureSettings();
+            using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Read);
+            var read = JsonSerializer.Deserialize<Stored>(file.GetAsText(), Json);
+            var settings = new PictureSettings();
+            if (read is null) return settings;
+            if (System.Enum.TryParse<PictureQuality>(read.Quality, true, out var q)) settings.Quality = q;
+            if (read.Scale is > 0.25f and <= 2f) settings.Scale = read.Scale;
+            return settings;
+        }
+        catch (System.Exception)
+        {
+            return new PictureSettings();
+        }
+    }
+
+    public void Save()
+    {
+        using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Write);
+        file?.StoreString(JsonSerializer.Serialize(new Stored { Quality = Quality.ToString().ToLowerInvariant(), Scale = Scale }, Json));
+    }
+
+    static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+
+    sealed class Stored
+    {
+        public string Quality { get; set; } = "high";
+        public float? Scale { get; set; }
+    }
+
+    /// <summary>Reads "low", "medium" or "high".</summary>
+    public static bool TryParse(string text, out PictureQuality quality) =>
+        System.Enum.TryParse(text.Trim(), true, out quality);
+
+    /// <summary>
+    /// Put the preset on the picture: the environment's effects, the viewport's anti-aliasing and
+    /// scale, and the shadow maps' sizes and filtering.
+    /// </summary>
+    public void Apply(Viewport viewport, Environment env, DirectionalLight3D? sun)
+    {
+        var q = Quality;
+        env.SdfgiEnabled = q != PictureQuality.Low;
+        env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;
+        env.SsilEnabled = q == PictureQuality.High;
+        env.SsrEnabled = q == PictureQuality.High;
+        env.SsaoEnabled = q != PictureQuality.Low;
+        env.VolumetricFogEnabled = q != PictureQuality.Low;
+        env.GlowEnabled = true;
+
+        viewport.Msaa3D = q switch
+        {
+            PictureQuality.High => Viewport.Msaa.Msaa4X,
+            PictureQuality.Medium => Viewport.Msaa.Msaa2X,
+            _ => Viewport.Msaa.Disabled,
+        };
+        viewport.ScreenSpaceAA = q == PictureQuality.Low ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
+        viewport.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+        viewport.Scaling3DScale = Scale ?? (q == PictureQuality.Low ? 0.75f : 1f);
+        viewport.PositionalShadowAtlasSize = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 2048, _ => 1024 };
+        viewport.PositionalShadowAtlas16Bits = q != PictureQuality.High;
+
+        var directional = q switch { PictureQuality.High => 8192, PictureQuality.Medium => 4096, _ => 2048 };
+        RenderingServer.DirectionalShadowAtlasSetSize(directional, q != PictureQuality.High);
+        var filter = q switch
+        {
+            PictureQuality.High => RenderingServer.ShadowQuality.SoftHigh,
+            PictureQuality.Medium => RenderingServer.ShadowQuality.SoftMedium,
+            _ => RenderingServer.ShadowQuality.SoftLow,
+        };
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(filter);
+        RenderingServer.PositionalSoftShadowFilterSetQuality(filter);
+        if (sun is not null)
+        {
+            sun.DirectionalShadowMode = q == PictureQuality.Low ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
+            sun.DirectionalShadowMaxDistance = q == PictureQuality.High ? 70f : 50f;
+        }
+    }
+}

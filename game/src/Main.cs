@@ -1,73 +1,91 @@
+using System.Globalization;
 using Godot;
+using Hearth.View;
 
 namespace Hearth;
 
 /// <summary>
-/// Hearth's root: lights the lane, loads Cinder Lane, gives its walls and
-/// floors collision for the camera and physics props, and runs the clock.
+/// Hearth's root: lights the lane, loads Cinder Lane and hands it to the world
+/// view (<see cref="LaneView"/>), applies the picture settings, and runs the clock.
 /// Command line: <c>--shot=PATH</c> renders a few frames, saves a PNG and quits;
-/// <c>--hour=H</c> sets the time of day.
+/// <c>--hour=H</c> sets the time of day; <c>--weather=clear|cloudy|fog|rain|storm</c>
+/// the sky; <c>--overcast=0..1</c> extra grey; <c>--picture=low|medium|high</c> the
+/// picture preset (kept in <c>user://picture.json</c>); <c>--walls=cut|down|up</c>
+/// play mode's walls; <c>--at=x,z</c> where the person stands; <c>--frames=N</c> how many
+/// frames a shot settles for (90).
 /// </summary>
 public partial class Main : Node3D
 {
+    /// <summary>Where Mira starts in the sim (<c>createWorld</c>): inside Ash House, in the front room.</summary>
+    static readonly Vector3 PlayerStart = new(12.9f, 0.34f, 6.45f);
+
     Atmosphere _air = null!;
     OrbitCamera _camera = null!;
+    LaneView _view = null!;
+    readonly LaneState _state = new();
     string? _shot;
     int _frames;
+    int _settle = 90;
 
     public override void _Ready()
     {
-        foreach (var arg in OS.GetCmdlineUserArgs())
-        {
-            if (arg.StartsWith("--shot=")) _shot = arg["--shot=".Length..];
-        }
+        var picture = PictureSettings.Load();
+        var pictureChanged = false;
+        var player = PlayerStart;
         _air = new Atmosphere { Name = "Atmosphere" };
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
-            if (arg.StartsWith("--hour=") && float.TryParse(arg["--hour=".Length..], System.Globalization.CultureInfo.InvariantCulture, out var h)) _air.Hour = h;
-            if (arg.StartsWith("--overcast=") && float.TryParse(arg["--overcast=".Length..], System.Globalization.CultureInfo.InvariantCulture, out var o)) _air.Overcast = o;
+            var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
+            switch (key)
+            {
+                case "--shot": _shot = value; break;
+                case "--frames" when int.TryParse(value, out var f): _settle = f; break;
+                case "--hour" when float.TryParse(value, CultureInfo.InvariantCulture, out var h): _state.Hour = h; break;
+                case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
+                case "--weather" when WeatherLook.TryParse(value, out var w): _state.Weather = w; break;
+                case "--picture" when PictureSettings.TryParse(value, out var q):
+                    picture.Quality = q;
+                    pictureChanged = true;
+                    break;
+                case "--walls":
+                    _state.Walls = value switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
+                    break;
+                case "--at":
+                    var parts = value.Split(',');
+                    if (parts.Length == 2 && float.TryParse(parts[0], CultureInfo.InvariantCulture, out var x) && float.TryParse(parts[1], CultureInfo.InvariantCulture, out var z))
+                        player = new Vector3(x, 0, z);
+                    break;
+            }
         }
+        _air.Hour = _state.Hour;
+        _air.Weather = _state.Weather;
         AddChild(_air);
 
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         AddChild(city);
-        Collide(city);
+
+        // Until the sim drives it, the person stands where Mira starts, and the doors open for her.
+        _state.Player = player;
+        _state.Bodies.Add(player);
 
         _camera = new OrbitCamera { Name = "Camera" };
+        _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
+        AddChild(_view);
         AddChild(_camera);
-        var ash = FindByName(city, "ash-house");
-        _camera.Focus = (ash is Node3D n ? n.GlobalPosition : Vector3.Zero) + new Vector3(0, 1.2f, 0);
+        _camera.Focus = player + new Vector3(0, LaneView.LifeHeight, 0);
         _camera.Current = true;
-    }
 
-    /// <summary>Static collision for every mesh of the city, so the camera and props meet walls and floors.</summary>
-    static void Collide(Node root)
-    {
-        foreach (var child in root.GetChildren())
-        {
-            if (child is MeshInstance3D mesh && mesh.Mesh is not null) mesh.CreateTrimeshCollision();
-            Collide(child);
-        }
-    }
-
-    static Node? FindByName(Node root, string name)
-    {
-        if (root.Name == name) return root;
-        foreach (var child in root.GetChildren())
-        {
-            var found = FindByName(child, name);
-            if (found is not null) return found;
-        }
-        return null;
+        picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        if (pictureChanged) picture.Save();
     }
 
     public override void _Process(double delta)
     {
         if (_shot is null) return;
         _frames++;
-        // SDFGI and the sky's radiance converge over a few frames.
-        if (_frames < 90) return;
+        // SDFGI, the probes and the sky's radiance converge over a few frames.
+        if (_frames < _settle) return;
         GetViewport().GetTexture().GetImage().SavePng(_shot);
         GetTree().Quit();
     }

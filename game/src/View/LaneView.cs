@@ -1,0 +1,96 @@
+using Godot;
+
+namespace Hearth.View;
+
+/// <summary>
+/// The world view of Cinder Lane: it indexes the imported city, gives it
+/// collision, better materials, lamps, sprung doors, reflection probes and
+/// rain, and each frame draws the state it is given (<see cref="LaneState"/>):
+/// the lamps by the clock, the wind and the wet, the doors, the cutaway of the
+/// house in view and the camera's framing of the person. It decides nothing
+/// for the sim.
+/// </summary>
+public partial class LaneView : Node3D
+{
+    public LaneState State { get; }
+    public Node3D City { get; }
+    public Atmosphere Air { get; }
+    public OrbitCamera Camera { get; }
+
+    public LaneIndex Lane { get; private set; } = null!;
+    public LaneMaterials Materials { get; private set; } = null!;
+    public LaneLights Lights { get; private set; } = null!;
+    public LaneDoors Doors { get; private set; } = null!;
+    public LaneCollision Collision { get; private set; } = null!;
+    public WallCutaway Cutaway { get; private set; } = null!;
+    public InteriorProbes Probes { get; private set; } = null!;
+    public Rain Rain { get; private set; } = null!;
+
+    /// <summary>How high over the feet the camera looks (the web build's chest height, 1.15 m).</summary>
+    public const float LifeHeight = 1.15f;
+
+    float _wet = -1;
+    float _lastDark = -1;
+
+    public LaneView(LaneState state, Node3D city, Atmosphere air, OrbitCamera camera)
+    {
+        State = state;
+        City = city;
+        Air = air;
+        Camera = camera;
+        Name = "LaneView";
+    }
+
+    public override void _Ready()
+    {
+        Lane = LaneIndex.Build(City);
+        Materials = new LaneMaterials(Lane);
+        Collision = new LaneCollision(Lane);
+        Doors = new LaneDoors(Lane);
+        Lights = new LaneLights(Lane, this);
+        Cutaway = new WallCutaway(Lane);
+        Probes = new InteriorProbes(Lane, this);
+        Rain = new Rain { Name = "Rain" };
+        AddChild(Rain);
+        Wind.Settle(State.Weather);
+        GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");
+    }
+
+    public override void _Process(double delta)
+    {
+        var dt = (float)delta;
+        Air.Hour = State.Hour;
+        Air.Weather = State.Weather;
+        Wind.Stir(dt, State.Weather);
+        Air.WindNow = Wind.Now;
+        var look = WeatherLook.Of(State.Weather);
+        var dark = LampClock.Darkness(State.Hour);
+
+        // The camera frames the person first, so the cutaway and doors read this frame's eye.
+        if (State.Player is { } feet) Camera.Focus = feet + new Vector3(0, LifeHeight, 0);
+        var eye = Camera.GlobalPosition;
+
+        var viewed = Cutaway.Update(State.Player, eye, State.Walls, dt);
+        var inside = State.Player is { } p ? Lane.Inside(p.X, p.Z)?.Id : null;
+        var beside = inside is null && State.Player is { } q ? Lane.HouseBeside(q.X, q.Z)?.Id : null;
+        // The house the person is in or beside never pulls the camera in: its walls are cut instead.
+        Camera.Ignore = new Godot.Collections.Array<Rid>(Collision.SolidsOf(inside ?? beside));
+
+        Doors.Update(State.Bodies, inside, eye, dt);
+        Lights.Update(State, dark, viewed ?? inside);
+        Materials.SetWindowGlow(dark);
+
+        // The street wets through over half a minute of rain and dries more slowly.
+        var wantWet = look.Wet ? 1f : 0f;
+        _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
+        Materials.SetWetness(_wet);
+        Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
+
+        // Day to night (or back) changes what the rooms reflect: redraw the probes.
+        if (_lastDark < 0 || Mathf.Abs(dark - _lastDark) > 0.35f)
+        {
+            if (_lastDark >= 0) Probes.Refresh();
+            _lastDark = dark;
+        }
+    }
+}

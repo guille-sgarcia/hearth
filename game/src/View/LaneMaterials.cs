@@ -1,0 +1,235 @@
+using System.Collections.Generic;
+using Godot;
+
+namespace Hearth.View;
+
+/// <summary>
+/// The city's surfaces, made physically sensible for Godot's renderer. The
+/// Blender export names every material after what it is (<c>Siding_ash-house</c>,
+/// <c>Glass_birch-house</c>, <c>Foliage_2</c>, <c>AshLawn</c>), so each is tuned by
+/// its name: glass clear and smooth, leaves lit through from behind, lawns with
+/// a fine grass grain, metals and timbers with sane roughness. Outdoor surfaces
+/// darken and shine when it rains (<see cref="SetWetness"/>). Small things fade
+/// out with distance.
+/// </summary>
+public sealed class LaneMaterials
+{
+    /// <summary>What a material is, read from its name.</summary>
+    public enum Surface { Other, Glass, Foliage, Lawn, Ground, Path, Siding, Plaster, Roof, Metal, Wood, Fabric, Interior, Water, Glow }
+
+    sealed class Outdoor
+    {
+        public required StandardMaterial3D Material;
+        public Color Albedo;
+        public float Roughness;
+        public float Darken;
+    }
+
+    readonly Dictionary<StandardMaterial3D, Surface> _seen = new();
+    readonly List<Outdoor> _outdoor = new();
+    readonly List<StandardMaterial3D> _windows = new();
+    float _wet = -1;
+
+    /// <summary>Window glass of the houses: it glows a little at night, as a lit room seen from the street.</summary>
+    public IReadOnlyList<StandardMaterial3D> Windows => _windows;
+
+    public LaneMaterials(LaneIndex lane)
+    {
+        var grain = GrassGrain();
+        foreach (var (mesh, kind) in lane.Meshes)
+        {
+            if (mesh.Mesh is null) continue;
+            for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
+            {
+                if (mesh.Mesh.SurfaceGetMaterial(i) is not StandardMaterial3D mat) continue;
+                if (!_seen.TryGetValue(mat, out var surface))
+                {
+                    surface = Classify(mat.ResourceName);
+                    _seen[mat] = surface;
+                    Tune(mat, surface, grain);
+                }
+                if (surface == Surface.Glass) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            }
+            if (kind is "ground" or "floor" or "ceiling") mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            FadeSmall(mesh, kind);
+        }
+    }
+
+    /// <summary>Sort a material by its exported name.</summary>
+    public static Surface Classify(string name)
+    {
+        bool Has(string part) => name.Contains(part, System.StringComparison.OrdinalIgnoreCase);
+        if (Has("Glass") || Has("Clerestory")) return Surface.Glass;
+        if (Has("Glow") || Has("LampShade")) return Surface.Glow;
+        if (Has("Water") || Has("Liquor")) return Surface.Water;
+        if (Has("Foliage") || Has("Leaf") || Has("Hedge") || Has("Houseplant") || Has("Bloom") || Has("Fruit")) return Surface.Foliage;
+        if (Has("Lawn") || name == "Field") return Surface.Lawn;
+        if (name == "Ground" || Has("Road") || Has("Asphalt")) return Surface.Ground;
+        if (Has("Path") || Has("Curb") || Has("Paving")) return Surface.Path;
+        if (Has("Siding") || Has("Board") || Has("Lap") || Has("Gable") || Has("Base_") || Has("BaseLip") || Has("Chimney")) return Surface.Siding;
+        if (Has("Plaster")) return Surface.Plaster;
+        if (Has("Roof") || Has("Gutter")) return Surface.Roof;
+        if (Has("Metal") || Has("Iron") || Has("Brass")) return Surface.Metal;
+        if (Has("Inside") || Has("Ceiling") || Has("Floor") || Has("Rug")) return Surface.Interior;
+        if (Has("Wood") || Has("Bark") || Has("Desk") || Has("Door") || Has("Jamb") || Has("Crate")) return Surface.Wood;
+        if (Has("Cloth") || Has("Duvet") || Has("Linen") || Has("Curtain") || Has("Awning") || Has("Stripe") || Has("Flag")) return Surface.Fabric;
+        return Surface.Other;
+    }
+
+    void Tune(StandardMaterial3D mat, Surface surface, Texture2D grain)
+    {
+        mat.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+        switch (surface)
+        {
+            case Surface.Glass:
+                // Clear float glass: smooth, a faint tint, seen through (and lit from within at night).
+                mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+                mat.AlbedoColor = new Color(mat.AlbedoColor.R, mat.AlbedoColor.G, mat.AlbedoColor.B, Mathf.Clamp(mat.AlbedoColor.A, 0.12f, 0.3f));
+                mat.Roughness = 0.04f;
+                mat.Metallic = 0f;
+                mat.MetallicSpecular = 0.7f;
+                mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                mat.EmissionEnabled = true;
+                mat.Emission = new Color("#ffc98a");
+                mat.EmissionEnergyMultiplier = 0f;
+                _windows.Add(mat);
+                break;
+            case Surface.Foliage:
+                // Leaves: matte, and the sun through them from behind.
+                mat.Roughness = 0.78f;
+                mat.Metallic = 0f;
+                mat.BacklightEnabled = true;
+                mat.Backlight = mat.AlbedoColor.Darkened(0.25f) * 0.6f;
+                mat.SubsurfScatterEnabled = true;
+                mat.SubsurfScatterStrength = 0.25f;
+                mat.SubsurfScatterSkinMode = false;
+                mat.SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx;
+                AddOutdoor(mat, 0.12f);
+                break;
+            case Surface.Lawn:
+                // Untextured lawns get a fine grass grain in world space, so close up they are not flat paint.
+                mat.Roughness = 0.97f;
+                mat.Uv1Triplanar = true;
+                mat.Uv1WorldTriplanar = true;
+                mat.Uv1Scale = new Vector3(0.5f, 0.5f, 0.5f);
+                mat.AlbedoTexture = grain;
+                mat.NormalEnabled = true;
+                mat.NormalTexture = GrassNormal();
+                mat.NormalScale = 0.35f;
+                AddOutdoor(mat, 0.15f);
+                break;
+            case Surface.Ground:
+                mat.Roughness = Mathf.Max(mat.Roughness, 0.9f);
+                AddOutdoor(mat, 0.28f);
+                break;
+            case Surface.Path:
+                mat.Roughness = Mathf.Clamp(mat.Roughness, 0.75f, 0.92f);
+                AddOutdoor(mat, 0.3f);
+                break;
+            case Surface.Siding:
+                mat.Roughness = Mathf.Clamp(mat.Roughness, 0.6f, 0.85f);
+                mat.Metallic = 0f;
+                if (mat.NormalTexture is not null) mat.NormalScale = 0.8f;
+                AddOutdoor(mat, 0.18f);
+                break;
+            case Surface.Plaster:
+                mat.Roughness = Mathf.Max(mat.Roughness, 0.88f);
+                AddOutdoor(mat, 0.15f);
+                break;
+            case Surface.Roof:
+                mat.Roughness = Mathf.Clamp(mat.Roughness, 0.45f, 0.85f);
+                AddOutdoor(mat, 0.25f);
+                break;
+            case Surface.Metal:
+                mat.Metallic = Mathf.Max(mat.Metallic, 0.6f);
+                mat.Roughness = Mathf.Clamp(mat.Roughness, 0.25f, 0.5f);
+                break;
+            case Surface.Wood:
+                mat.Metallic = 0f;
+                mat.Roughness = Mathf.Clamp(mat.Roughness, 0.45f, 0.8f);
+                break;
+            case Surface.Fabric:
+                mat.Metallic = 0f;
+                mat.Roughness = Mathf.Max(mat.Roughness, 0.8f);
+                mat.SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx;
+                mat.MetallicSpecular = 0.3f;
+                break;
+            case Surface.Interior:
+                mat.Metallic = 0f;
+                // Floors keep a soft sheen; walls and ceilings are flat paint.
+                if (!mat.ResourceName.Contains("Floor")) mat.Roughness = Mathf.Max(mat.Roughness, 0.9f);
+                break;
+            case Surface.Water:
+                mat.Roughness = 0.03f;
+                mat.Metallic = 0f;
+                mat.MetallicSpecular = 0.8f;
+                break;
+            case Surface.Glow:
+                if (mat.EmissionEnabled && mat.EmissionEnergyMultiplier <= 0) mat.EmissionEnergyMultiplier = 1.5f;
+                break;
+        }
+    }
+
+    void AddOutdoor(StandardMaterial3D mat, float darken) =>
+        _outdoor.Add(new Outdoor { Material = mat, Albedo = mat.AlbedoColor, Roughness = mat.Roughness, Darken = darken });
+
+    /// <summary>
+    /// Rain on the street: 0 dry to 1 soaked. Outdoor surfaces darken (water fills their
+    /// pores) and their roughness drops toward a wet sheen; leaves only darken a little.
+    /// </summary>
+    public void SetWetness(float wet)
+    {
+        wet = Mathf.Clamp(wet, 0f, 1f);
+        if (Mathf.Abs(wet - _wet) < 0.004f) return;
+        _wet = wet;
+        foreach (var o in _outdoor)
+        {
+            var dark = 1f - o.Darken * wet;
+            o.Material.AlbedoColor = new Color(o.Albedo.R * dark, o.Albedo.G * dark, o.Albedo.B * dark, o.Albedo.A);
+            o.Material.Roughness = Mathf.Lerp(o.Roughness, Mathf.Min(o.Roughness, 0.18f + o.Darken * 0.6f), wet);
+        }
+    }
+
+    /// <summary>Rooms behind the panes at night: a warm glow on the house windows, none by day.</summary>
+    public void SetWindowGlow(float dark)
+    {
+        foreach (var mat in _windows) mat.EmissionEnergyMultiplier = dark * 0.35f;
+    }
+
+    /// <summary>
+    /// Small pieces (furniture, dressing, props under a metre and a half) fade out past
+    /// 70 m: at the far end of the lane they are a few pixels, and the GPU keeps the time.
+    /// </summary>
+    static void FadeSmall(MeshInstance3D mesh, string kind)
+    {
+        if (kind is "wall" or "roof" or "ground" or "floor" or "ceiling" or "chunk" or "tree") return;
+        var size = mesh.GetAabb().Size * mesh.GlobalBasis.Scale.Abs();
+        if (size.Length() > 1.5f) return;
+        mesh.VisibilityRangeEnd = 70f;
+        mesh.VisibilityRangeEndMargin = 8f;
+        mesh.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+    }
+
+    static Texture2D? _grain;
+    static Texture2D? _grassNormal;
+
+    /// <summary>A pale, fine noise the lawn colour multiplies: blades and clumps without a texture file.</summary>
+    static Texture2D GrassGrain()
+    {
+        if (_grain is not null) return _grain;
+        var noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Frequency = 0.09f, Seed = 7 };
+        var ramp = new Gradient();
+        ramp.SetColor(0, new Color(0.78f, 0.8f, 0.74f));
+        ramp.SetColor(1, new Color(1.08f, 1.06f, 1f));
+        _grain = new NoiseTexture2D { Noise = noise, Width = 256, Height = 256, Seamless = true, ColorRamp = ramp, GenerateMipmaps = true };
+        return _grain;
+    }
+
+    static Texture2D GrassNormal()
+    {
+        if (_grassNormal is not null) return _grassNormal;
+        var noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Frequency = 0.2f, Seed = 11, FractalOctaves = 3 };
+        _grassNormal = new NoiseTexture2D { Noise = noise, Width = 256, Height = 256, Seamless = true, AsNormalMap = true, BumpStrength = 4f, GenerateMipmaps = true };
+        return _grassNormal;
+    }
+}
