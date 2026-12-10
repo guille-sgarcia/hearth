@@ -1177,6 +1177,8 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
   }
   const object = world.objects.find((item) => item.id === intent.objectId);
   if (!object || reservedBy(world, object.id, agent.id)) return;
+  // Off home to use something there: the visit is over.
+  if (object.chunkId === agent.homeChunkId) leaveGuest(world, agent.id);
   const verb = intent.type === "eat" ? "eat" : intent.type === "sleep" ? "sleep" : intent.type === "work" ? "work" : "sit";
   // The piece's own use, as the player would pick it from its menu: its clip, its hold, its label.
   const offers = offersFor(object).filter((offer) => offer.light === undefined);
@@ -2128,6 +2130,17 @@ export function finishSocial(world: World, groupId: string): void {
  * End a chat this person is in, for the other person too, without throwing away anything
  * either of them has waiting: each sets off on their own list.
  */
+/**
+ * End this person's own side of a chat through `commit`, so the talk leaves its channel and a
+ * paused sit or meal comes back (or lets its piece go). Setting `agent.action` by hand did not.
+ */
+export function endTalk(world: World, agent: Agent): void {
+  const talk = liveTalk(agent);
+  if (!talk) return;
+  commit(world, agent, talk, null);
+  promoteQueue(world, agent);
+}
+
 export function leaveTalk(world: World, agent: Agent): void {
   dropMember(world, agent.id);
   const talk = liveTalk(agent);
