@@ -34,3 +34,30 @@ dotnet test tests
 godot --path .                       # the game (Godot 4.5 .NET build)
 godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still and quit
 ```
+
+## People (`src/People/`)
+
+The figure pipeline from `../src/view/figure` and `../src/view/character.ts`. A body comes from the baked MakeHuman asset (`models/human.bin`):
+
+- `HumanAsset` loads it, `HumanMorph` applies the macro and slider targets, `PersonShape` shapes the body (house style, trunk, shoe lift) and measures its landmarks.
+- `BodyMesh` makes a `Skeleton3D` with 17 bones and a skinned `ArrayMesh`. The six face moves, the blink and the hand shapes are blend shapes.
+- `SkinPaint` paints the lips, brows, liner and blush as vertex colour. `Materials` holds the skin, cloth and hair shaders.
+- `Outfit`, `Shoes` and `Hair` cut clothes, shoes and hair from the body's distance field (`Field`).
+- `Posing` ports the poses. Hair and skirt hems swing on extra bones (`HairSwing`) in the `Wind`.
+
+`Person` is the node the game uses:
+
+```csharp
+var p = Person.Build(look);          // look: People.LookData.Appearance (Hearth.Core's type later)
+p.SetPose(PoseKind.Sit);             // Idle and Walk follow the speed by themselves
+p.MoveTo(x, z, heading);             // every frame: alpha-beta filtered, with a leaning spring
+p.Express("smile", 0.6f);            // jaw, smile, frown, browUp, browDown, pucker, blink
+Wind.Target = Wind.BaseFor("rain");  // scaled for each person by p.Shelter
+```
+
+`scenes/Studio.tscn` shows three figures on a plain backdrop, like the web `studio.html`:
+
+```bash
+godot --path . --fixed-fps 30 res://scenes/Studio.tscn -- --shot=out.png --view=three \
+  [--pose=walk --live --frames=60] [--pose=sit] [--only=1 --view=face --express=smile:0.6] [--set=bottomStyle:skirt]
+```
