@@ -183,7 +183,7 @@ public static class Parts
             var d = new Vector3(blinkDelta[v * 3], blinkDelta[v * 3 + 1], blinkDelta[v * 3 + 2]);
             for (int k = 0; k < rows; k++)
             {
-                verts.Add(pts[k]); moved.Add(pts[k] + d);
+                verts.Add(pts[k]); moved.Add(d);
                 cols.Add(new Color(0.03f, 0.022f, 0.02f, alpha[k] * (fem ? 1 : 0.75f)));
             }
         }

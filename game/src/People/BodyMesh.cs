@@ -8,7 +8,7 @@ namespace Hearth.People;
 /// The skinned body (humanGeometry and humanBones in human.ts) as Godot resources: a
 /// <see cref="Skeleton3D"/> of Hearth's 17 translation-only bones at the person's joints, and
 /// an <see cref="ArrayMesh"/> with four bone weights per vertex and the six face moves and the
-/// blink as relative blend shapes.
+/// blink as relative blend shapes (Godot takes a relative shape's arrays as offsets from the base).
 /// </summary>
 public static class BodyMesh
 {
@@ -101,7 +101,7 @@ public static class BodyMesh
             for (int r = 0; r < n; r++)
             {
                 int v = remap[r];
-                sv[r] = new Vector3(moved[v * 3], moved[v * 3 + 1], moved[v * 3 + 2]);
+                sv[r] = new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
                 sn[r] = new Vector3(mn[v * 3], mn[v * 3 + 1], mn[v * 3 + 2]);
             }
             var shape = new Godot.Collections.Array();
@@ -125,7 +125,7 @@ public static class BodyMesh
             for (int r = 0; r < n; r++)
             {
                 int v = remap[r];
-                sv[r] = new Vector3(moved[v * 3], moved[v * 3 + 1], moved[v * 3 + 2]);
+                sv[r] = new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
                 var dn = new Vector3(hn[v * 3] - plain[v * 3], hn[v * 3 + 1] - plain[v * 3 + 1], hn[v * 3 + 2] - plain[v * 3 + 2]);
                 sn[r] = (normals[r] + dn).Normalized();
             }

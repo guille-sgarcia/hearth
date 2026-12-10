@@ -97,6 +97,8 @@ public partial class Person : Node3D
     public Func<float, float, float> Ground = (_, _) => 0;
     /// <summary>How much of the open wind reaches this person (0 indoors, 1 outside).</summary>
     public float Shelter = 1;
+    /// <summary>The pace a still (Frozen) walking figure is drawn at, m/s.</summary>
+    public float StillWalkSpeed = 1.4f;
     /// <summary>The idle's variation 0..3 (weight shift, hand on hip, a raised hand, the other leg).</summary>
     public int Manner;
     /// <summary>Talking moves the jaw in syllables over the expression.</summary>
@@ -190,7 +192,7 @@ public partial class Person : Node3D
     /// <summary>The studio's still: the pose at <see cref="Phase"/>, grounded, no motion.</summary>
     void Hold()
     {
-        PoseNow(0);
+        PoseNow(Kind == PoseKind.Walk ? StillWalkSpeed : 0);
         if (Kind == PoseKind.Sit) Figure.Posing.Seat(SeatHeight);
         Figure.ApplyPose();
         if (Kind != PoseKind.Sit && Kind != PoseKind.Sleep) Figure.Position = new Vector3(0, -Figure.LowestSole(), 0);
