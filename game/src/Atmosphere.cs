@@ -1,0 +1,160 @@
+using Godot;
+
+namespace Hearth;
+
+/// <summary>
+/// The air over the lane on Godot's renderer: a physically based sky, a sun
+/// and moon that hand over at dusk, signed-distance-field global illumination,
+/// screen-space occlusion, indirect light and reflections, volumetric fog and
+/// a filmic tonemap. The look follows the clock (0..24 h) and the weather.
+/// </summary>
+public partial class Atmosphere : Node3D
+{
+    public WorldEnvironment World { get; private set; } = null!;
+    public DirectionalLight3D Sun { get; private set; } = null!;
+    public DirectionalLight3D Moon { get; private set; } = null!;
+    Environment _env = null!;
+    PhysicalSkyMaterial _sky = null!;
+
+    /// <summary>Hour of day, 0 to 24.</summary>
+    public float Hour { get; set; } = 10.5f;
+    /// <summary>0 clear to 1 storm.</summary>
+    public float Overcast { get; set; }
+
+    public override void _Ready()
+    {
+        _sky = new PhysicalSkyMaterial
+        {
+            RayleighCoefficient = 2.2f,
+            MieCoefficient = 0.006f,
+            MieEccentricity = 0.78f,
+            Turbidity = 9f,
+            SunDiskScale = 1.4f,
+            GroundColor = new Color(0.32f, 0.3f, 0.26f),
+            EnergyMultiplier = 1f,
+            UseDebanding = true,
+        };
+        _env = new Environment
+        {
+            BackgroundMode = Environment.BGMode.Sky,
+            Sky = new Sky { SkyMaterial = _sky, RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Incremental },
+            AmbientLightSource = Environment.AmbientSource.Sky,
+            ReflectedLightSource = Environment.ReflectionSource.Sky,
+            TonemapMode = Environment.ToneMapper.Agx,
+            TonemapExposure = 1.0f,
+            // Light that bounces off walls and grass into rooms and shade.
+            SdfgiEnabled = true,
+            SdfgiUseOcclusion = true,
+            SdfgiCascades = 4,
+            SdfgiMinCellSize = 0.15f,
+            SdfgiBounceFeedback = 0.6f,
+            SdfgiEnergy = 1.0f,
+            SsaoEnabled = true,
+            SsaoRadius = 0.9f,
+            SsaoIntensity = 1.6f,
+            SsaoDetail = 0.6f,
+            SsilEnabled = true,
+            SsilRadius = 3f,
+            SsilIntensity = 0.8f,
+            SsrEnabled = true,
+            SsrMaxSteps = 48,
+            SsrFadeIn = 0.15f,
+            SsrFadeOut = 2f,
+            GlowEnabled = true,
+            GlowIntensity = 0.35f,
+            GlowBloom = 0.02f,
+            GlowHdrThreshold = 1.1f,
+            GlowBlendMode = Environment.GlowBlendModeEnum.Softlight,
+            VolumetricFogEnabled = true,
+            VolumetricFogDensity = 0.004f,
+            VolumetricFogAnisotropy = 0.55f,
+            VolumetricFogLength = 90f,
+            VolumetricFogSkyAffect = 0.15f,
+            FogEnabled = true,
+            FogMode = Environment.FogModeEnum.Depth,
+            FogDepthBegin = 60f,
+            FogDepthEnd = 220f,
+            FogSkyAffect = 0.2f,
+            FogAerialPerspective = 0.6f,
+            AdjustmentEnabled = true,
+            AdjustmentSaturation = 1.06f,
+            AdjustmentContrast = 1.04f,
+        };
+        World = new WorldEnvironment { Environment = _env, CameraAttributes = new CameraAttributesPractical { AutoExposureEnabled = false } };
+        AddChild(World);
+
+        Sun = new DirectionalLight3D
+        {
+            Name = "Sun",
+            ShadowEnabled = true,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
+            DirectionalShadowMaxDistance = 70f,
+            DirectionalShadowBlendSplits = true,
+            ShadowBlur = 1.2f,
+            LightAngularDistance = 0.6f,
+            LightEnergy = 1.6f,
+        };
+        AddChild(Sun);
+        Moon = new DirectionalLight3D
+        {
+            Name = "Moon",
+            ShadowEnabled = true,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
+            DirectionalShadowMaxDistance = 40f,
+            LightColor = new Color(0.62f, 0.72f, 1f),
+            LightEnergy = 0f,
+            SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
+        };
+        AddChild(Moon);
+        Apply();
+    }
+
+    public override void _Process(double delta) => Apply();
+
+    static float Smooth(float a, float b, float x)
+    {
+        var t = Mathf.Clamp((x - a) / (b - a), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    /// <summary>Where the sun is for this hour: up at 6, highest at 13, down at 20, from the south-east.</summary>
+    public static Vector3 SunDirection(float hour)
+    {
+        var day = (hour - 6f) / 14f; // 0 at sunrise, 1 at sunset
+        var arc = day * Mathf.Pi;
+        var elevation = Mathf.Sin(arc) * 1.05f - 0.08f;
+        var azimuth = Mathf.Lerp(-1.9f, 1.9f, day);
+        var y = Mathf.Sin(elevation);
+        var r = Mathf.Cos(elevation);
+        return new Vector3(Mathf.Sin(azimuth) * r, y, -Mathf.Cos(azimuth) * r).Normalized();
+    }
+
+    void Apply()
+    {
+        var toSun = SunDirection(Hour);
+        var sunUp = Smooth(-0.02f, 0.08f, toSun.Y);
+        var dusk = 1f - Smooth(0.05f, 0.35f, toSun.Y);
+        var moonUp = Smooth(0f, 0.12f, -toSun.Y);
+        var grey = Mathf.Clamp(Overcast, 0f, 1f);
+
+        Sun.LookAtFromPosition(Vector3.Zero, -toSun, Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+        Sun.LightEnergy = 1.7f * sunUp * (1f - grey * 0.75f);
+        Sun.LightColor = new Color(1f, 0.96f, 0.9f).Lerp(new Color(1f, 0.62f, 0.36f), dusk * sunUp);
+        Sun.Visible = sunUp > 0.001f;
+
+        var toMoon = new Vector3(-toSun.X, Mathf.Abs(toSun.Y) + 0.25f, -toSun.Z).Normalized();
+        Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Vector3.Up);
+        Moon.LightEnergy = 0.14f * moonUp * (1f - grey * 0.6f);
+        Moon.Visible = moonUp > 0.001f;
+
+        _sky.EnergyMultiplier = Mathf.Lerp(0.04f, 1f, sunUp) * (1f - grey * 0.4f);
+        _sky.Turbidity = Mathf.Lerp(8f, 30f, grey);
+        _sky.MieColor = new Color(0.9f, 0.82f, 0.72f).Lerp(new Color(0.7f, 0.72f, 0.74f), grey);
+        _env.AmbientLightEnergy = Mathf.Lerp(0.25f, 1f, sunUp);
+        _env.VolumetricFogDensity = Mathf.Lerp(0.003f, 0.02f, grey) + dusk * 0.002f;
+        _env.VolumetricFogAlbedo = new Color(0.9f, 0.92f, 0.95f);
+        _env.FogLightColor = new Color(0.72f, 0.8f, 0.9f).Lerp(new Color(0.06f, 0.07f, 0.12f), 1f - sunUp);
+        _env.AdjustmentSaturation = Mathf.Lerp(1.08f, 0.85f, grey);
+        _env.TonemapExposure = Mathf.Lerp(1.9f, 1f, sunUp);
+    }
+}
