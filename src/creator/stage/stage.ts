@@ -210,6 +210,11 @@ export function createStage(renderer: THREE.WebGLRenderer, host: HTMLElement): C
         const st = changeStage(look, requested);
         if ((st === "colour" && next.recolor(requested)) || (st === "jewel" && next.dress(requested))) shown = requested;
       }
+      // The waiting request (show() queued it while this build ran) needs no build of its own when
+      // the figure now shows it: repainted or re-dressed just above, or the very look just built.
+      // (Building it again cost a whole build, about 2.5 s on software GL.)
+      const waiting = pump.queue().waiting;
+      if (waiting && (waiting === shown || changeStage(shown, waiting) === null)) pump.drop(waiting);
     },
   });
 
