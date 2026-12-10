@@ -1,0 +1,332 @@
+using System.Collections.Generic;
+using Godot;
+
+namespace Hearth.View;
+
+/// <summary>
+/// The play-mode cutaway (a port of the wall picture in <c>neighborhood.ts</c>).
+///
+/// While the person is inside a house, its exterior walls that face the camera
+/// come down to a low stub that still draws the room's outline, its partitions
+/// and door jambs come down too, its gable ends and wall caps go, and its roof and
+/// ceiling are off. Out in the yard beside a house, any wall or roof of it between
+/// the camera and the person is put away. Porch roofs and awnings go while they hide
+/// the person. Walls ease between standing, stub and away over about half a second,
+/// and a stub takes on a walnut tint so it reads as cut, not as a bench.
+/// </summary>
+public sealed class WallCutaway
+{
+    /// <summary>How high above its floor a cut wall stands.</summary>
+    public const float StubRise = 0.36f;
+    /// <summary>A cut wall shorter than this along its run is put away, not kept as a block.</summary>
+    public const float ShortStub = 0.6f;
+    /// <summary>How fast a wall eases toward cut, hide or show.</summary>
+    const float PictureRate = 5.5f;
+    /// <summary>Heights above the feet sighted at (knees, hands, chest, crown) when deciding what hides a person.</summary>
+    static readonly float[] SightHeights = { 0.5f, 1.0f, 1.5f, 1.75f };
+    static readonly Color CutTint = new("#8a7766");
+
+    enum Goal { Show, Cut, Hide }
+
+    sealed class Rest
+    {
+        public float Sy, Py, Base, Top, ParentY, Span;
+        public Vector3 Centre;
+        public Aabb Box;
+        public bool Stubbed, Hidden, Easing, Tinted;
+    }
+
+    readonly LaneIndex _lane;
+    readonly Dictionary<MeshInstance3D, Rest> _rest = new();
+    readonly Dictionary<MeshInstance3D, (Goal Goal, float Floor)> _goals = new();
+    readonly Dictionary<Material, Material> _cutOf = new();
+    readonly List<(MeshInstance3D Mesh, List<MeshInstance3D> Walls)> _dressings = new();
+    readonly List<(MeshInstance3D Mesh, Aabb Box)> _canopies = new();
+
+    public WallCutaway(LaneIndex lane)
+    {
+        _lane = lane;
+        foreach (var wall in lane.Walls) RestOf(wall);
+        foreach (var structure in lane.Structures.Values)
+            foreach (var jamb in structure.Jambs) RestOf(jamb);
+        // Window boxes, curtains and trims, each with the exterior walls it hangs on.
+        var faces = new List<(MeshInstance3D Wall, Aabb Box)>();
+        foreach (var wall in lane.Solids)
+        {
+            if (wall.Name.ToString().EndsWith("_solid")) faces.Add((wall, RestOf(wall).Box.Grow(0.45f)));
+        }
+        foreach (var dressing in lane.Dressings)
+        {
+            var centre = LaneIndex.WorldBox(dressing).GetCenter();
+            var on = faces.FindAll(f => f.Box.HasPoint(centre)).ConvertAll(f => f.Wall);
+            if (on.Count > 0) _dressings.Add((dressing, on));
+        }
+        foreach (var canopy in lane.Canopies)
+        {
+            var box = LaneIndex.WorldBox(canopy);
+            // A little skirt round it: a head just past the edge is still hidden by it from above.
+            _canopies.Add((canopy, box.Grow(0.05f).Expand(box.Position - new Vector3(0.3f, 0, 0.3f)).Expand(box.End + new Vector3(0.3f, 0, 0.3f))));
+        }
+    }
+
+    Rest RestOf(MeshInstance3D mesh)
+    {
+        if (_rest.TryGetValue(mesh, out var rest)) return rest;
+        var box = LaneIndex.WorldBox(mesh);
+        var parentY = mesh.GetParent() is Node3D p ? p.GlobalPosition.Y : 0f;
+        rest = new Rest
+        {
+            Sy = mesh.Scale.Y,
+            Py = mesh.Position.Y,
+            Base = box.Position.Y,
+            Top = box.End.Y,
+            ParentY = parentY,
+            Span = Mathf.Max(box.Size.X, box.Size.Z),
+            Centre = box.GetCenter(),
+            Box = box,
+        };
+        _rest[mesh] = rest;
+        return rest;
+    }
+
+    static Vector3 Facing(MeshInstance3D wall) => HearthMeta.Str(wall, "hearth_facing") switch
+    {
+        "s" => new Vector3(0, 0, -1),
+        "e" => new Vector3(1, 0, 0),
+        "w" => new Vector3(-1, 0, 0),
+        _ => new Vector3(0, 0, 1),
+    };
+
+    /// <summary>"gable" for a gable end, "cap" for a wall-top coping or crown, else null.</summary>
+    static string? Cap(MeshInstance3D wall)
+    {
+        var name = wall.Name.ToString();
+        if (name.Contains("_gable_")) return "gable";
+        if (name.Contains("_coping_") || name.Contains("_crown_")) return "cap";
+        return null;
+    }
+
+    void Show(MeshInstance3D m)
+    {
+        var rest = RestOf(m);
+        if (!rest.Stubbed && !rest.Easing && !rest.Hidden && Mathf.Abs(m.Scale.Y - rest.Sy) < 0.001f) return;
+        _goals[m] = (Goal.Show, 0);
+    }
+
+    void Cut(MeshInstance3D m, float floor)
+    {
+        _goals[m] = (Goal.Cut, floor);
+        RestOf(m).Stubbed = true;
+    }
+
+    void Hide(MeshInstance3D m) => _goals[m] = (Goal.Hide, 0);
+
+    /// <summary>
+    /// Picture the lane for this frame. <paramref name="player"/> is where the person's feet are
+    /// (null with nobody to follow); <paramref name="camera"/> is the eye.
+    /// </summary>
+    /// <returns>The structure in view (the one whose walls are cut), or null.</returns>
+    public string? Update(Vector3? player, Vector3 camera, WallMode mode, float dt)
+    {
+        _goals.Clear();
+        var inside = player is { } p ? _lane.Inside(p.X, p.Z) : null;
+        var beside = inside is null && player is { } q ? _lane.HouseBeside(q.X, q.Z) : null;
+        var viewed = inside ?? (beside is not null && beside.Plan.Grow(0.4f).HasPoint(new Vector2(camera.X, camera.Z)) ? beside : null);
+        var shop = inside is { Kind: StructureKind.Workplace };
+
+        foreach (var wall in _lane.Walls)
+        {
+            Show(wall);
+            if (viewed is null || HearthMeta.Structure(wall) != viewed.Id || HearthMeta.Num(wall, "hearth_exterior") != 1) continue;
+            // The street wall of a workplace is the one between the station and the lane.
+            if (shop && HearthMeta.Str(wall, "hearth_facing") == "s")
+            {
+                Hide(wall);
+                continue;
+            }
+            var facing = Facing(wall);
+            var c = RestOf(wall).Centre;
+            var dot = facing.X * (camera.X - c.X) + facing.Z * (camera.Z - c.Z);
+            // A wall the camera looks in through comes down to a stub: the rooms show, the house keeps its outline.
+            if (dot >= 0.25f)
+            {
+                if (Cap(wall) is not null) Hide(wall);
+                else Cut(wall, FloorOf(viewed));
+            }
+        }
+
+        // Inside, every partition of the floor comes down to a stub, and the jambs of its doorways with it;
+        // the gable ends and wall caps (which would stand over the open rooms) go with the roof.
+        foreach (var structure in _lane.Structures.Values)
+        {
+            var cutting = player is not null && viewed == structure;
+            foreach (var jamb in structure.Jambs)
+            {
+                if (cutting) Cut(jamb, FloorOf(structure));
+                else Show(jamb);
+            }
+            if (!cutting) continue;
+            foreach (var wall in structure.Walls)
+            {
+                if (HearthMeta.Num(wall, "hearth_exterior") == 1)
+                {
+                    if (Cap(wall) is not null) Hide(wall);
+                    continue;
+                }
+                Cut(wall, FloorOf(structure));
+            }
+        }
+
+        foreach (var roof in _lane.Roofs)
+            roof.Visible = !(viewed is not null && HearthMeta.Structure(roof) == viewed.Id);
+
+        // Out in a yard beside a house: any wall or roof of it between the camera and the person is put away.
+        if (beside is not null && player is { } feet)
+        {
+            foreach (var wall in beside.Walls)
+            {
+                if (_goals.TryGetValue(wall, out var g) && g.Goal != Goal.Show) continue;
+                if (!Hides(RestOf(wall).Box.Grow(0.05f), camera, feet)) continue;
+                if (viewed == beside && Cap(wall) is null) Cut(wall, FloorOf(beside));
+                else Hide(wall);
+            }
+            foreach (var roof in beside.Roofs)
+                if (roof.Visible && Hides(LaneIndex.WorldBox(roof), camera, feet)) roof.Visible = false;
+        }
+
+        foreach (var (canopy, box) in _canopies)
+            canopy.Visible = player is not { } at || !Hides(box, camera, at);
+
+        // Play mode can put the walls away, or leave them all standing.
+        if (viewed is not null && mode != WallMode.Cut)
+        {
+            foreach (var wall in viewed.Walls)
+            {
+                if (mode == WallMode.Down) Hide(wall);
+                else _goals[wall] = (Goal.Show, 0);
+            }
+        }
+
+        var step = 1f - Mathf.Exp(-Mathf.Max(0f, dt) * PictureRate);
+        foreach (var (mesh, goal) in _goals) Step(mesh, goal.Goal, goal.Floor, step);
+
+        // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
+        foreach (var (mesh, walls) in _dressings)
+            mesh.Visible = walls.TrueForAll(w => !Lowered(w));
+
+        return viewed?.Id;
+    }
+
+    static float FloorOf(LaneStructure s) => s.FloorTop > 0.05f ? s.FloorTop : 0.34f;
+
+    /// <summary>True when the box stands between the camera and any sight point over the feet.</summary>
+    static bool Hides(Aabb box, Vector3 camera, Vector3 feet)
+    {
+        foreach (var h in SightHeights)
+        {
+            var target = feet + new Vector3(0, h, 0);
+            if (box.IntersectsSegment(camera, target)) return true;
+        }
+        return false;
+    }
+
+    bool Lowered(MeshInstance3D wall)
+    {
+        if (!wall.Visible) return true;
+        var rest = RestOf(wall);
+        if (!rest.Stubbed && !rest.Hidden) return false;
+        return wall.Scale.Y < rest.Sy * 0.62f;
+    }
+
+    void Step(MeshInstance3D m, Goal goal, float floorY, float step)
+    {
+        var rest = RestOf(m);
+        switch (goal)
+        {
+            case Goal.Hide:
+            {
+                const float k = 0.02f;
+                rest.Hidden = true;
+                var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, step);
+                rest.Easing = !there;
+                m.Visible = !there;
+                if (there) Tint(m, rest, false);
+                return;
+            }
+            case Goal.Show:
+            {
+                var there = Blend(m, rest.Sy, rest.Py, step);
+                m.Visible = true;
+                Tint(m, rest, false);
+                rest.Easing = !there;
+                if (there)
+                {
+                    rest.Stubbed = false;
+                    rest.Hidden = false;
+                }
+                return;
+            }
+            default:
+            {
+                // Window trim, sill and glass (anything that starts above the stub's top) and a sliver of wall
+                // too short to read as one go away rather than being squashed into a floating sill.
+                if (rest.Base > floorY + StubRise - 0.04f || rest.Span < ShortStub)
+                {
+                    m.Visible = false;
+                    rest.Stubbed = true;
+                    rest.Hidden = true;
+                    rest.Easing = false;
+                    return;
+                }
+                var floor = Mathf.Max(rest.Base, floorY);
+                var k = Mathf.Clamp((floor + StubRise - rest.Base) / Mathf.Max(0.01f, rest.Top - rest.Base), 0.02f, 1f);
+                var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, step);
+                m.Visible = true;
+                rest.Stubbed = true;
+                rest.Easing = !there;
+                Tint(m, rest, true);
+                return;
+            }
+        }
+    }
+
+    static bool Blend(MeshInstance3D m, float sy, float py, float step)
+    {
+        var s = m.Scale;
+        var p = m.Position;
+        s.Y += (sy - s.Y) * step;
+        p.Y += (py - p.Y) * step;
+        var there = Mathf.Abs(s.Y - sy) < 0.012f && Mathf.Abs(p.Y - py) < 0.012f;
+        if (there)
+        {
+            s.Y = sy;
+            p.Y = py;
+        }
+        m.Scale = s;
+        m.Position = p;
+        return there;
+    }
+
+    /// <summary>Give a stubbed wall the cut colour (or its own back).</summary>
+    void Tint(MeshInstance3D m, Rest rest, bool cut)
+    {
+        if (rest.Tinted == cut || m.Mesh is null) return;
+        rest.Tinted = cut;
+        for (var i = 0; i < m.Mesh.GetSurfaceCount(); i++)
+        {
+            if (!cut)
+            {
+                m.SetSurfaceOverrideMaterial(i, null);
+                continue;
+            }
+            if (m.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D own) continue;
+            if (!_cutOf.TryGetValue(own, out var tinted))
+            {
+                var copy = (BaseMaterial3D)own.Duplicate();
+                copy.AlbedoColor = copy.AlbedoColor.Lerp(CutTint, 0.55f);
+                _cutOf[own] = tinted = copy;
+            }
+            m.SetSurfaceOverrideMaterial(i, tinted);
+        }
+    }
+}
