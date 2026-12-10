@@ -1,0 +1,36 @@
+# Hearth on Godot 4 (C#)
+
+This is the native rewrite of Hearth. The TypeScript and Three.js build in `../src` is the reference while the port runs. Once this build covers it, that build goes away.
+
+## Why
+
+The web build draws through WebGL2 inside a webview and steps the sim in a JavaScript worker. The native build gets:
+
+- **Rendering:** Vulkan Forward+, global illumination from signed distance fields (SDFGI), screen-space occlusion, indirect light and reflections, volumetric fog, a physical sky, 4-split shadows and the AgX tonemap.
+- **Physics:** Jolt, for bodies, doors and props, and SpringBoneSimulator3D for hair and hems.
+- **Simulation:** .NET 8 runs it compiled, on its own thread, with no worker message copies.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `project.godot`, `Hearth.csproj` | The Godot game: rendering, input, UI. |
+| `core/` (`Hearth.Core`) | The simulation, economy, building model, looks and saves. Pure C# that never references Godot. Ported file by file from `src/sim`, `src/economy` and `src/building`, with the same names in PascalCase. |
+| `tests/` | xUnit tests for `Hearth.Core`, ported from `../test`. Run `dotnet test tests`. |
+| `src/` | Godot nodes: `Main`, `Atmosphere` (sky, sun, moon, GI, fog), `OrbitCamera`, and later the view, people, HUD, build mode and creator. |
+| `models/` | A git-ignored copy of `../public/models`, filled by `tools/sync-models.sh`. Godot writes import files beside its sources, so it never imports straight from `public/`. |
+
+## Rules for the port
+
+- **Same behaviour.** The C# sim must produce the same world as the TypeScript one from the same seed. That holds because `rng` is ported bit for bit, steps use the same 50 ms substep, and floating-point maths uses `double`, as JavaScript does. Golden traces exported from the TypeScript build (`tests/golden/`) check this.
+- **Same saves.** `System.Text.Json` with camelCase names reads and writes the same `hearth-save.json` schema, so saves carry over.
+- **The view never decides for the sim**, as in `docs/architecture.md`.
+
+## Run
+
+```bash
+dotnet build
+dotnet test tests
+godot --path .                       # the game (Godot 4.5 .NET build)
+godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still and quit
+```

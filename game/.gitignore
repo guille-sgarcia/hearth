@@ -1,0 +1,9 @@
+.godot/
+bin/
+obj/
+core/bin/
+core/obj/
+tests/bin/
+tests/obj/
+models/
+mono_crash.*
