@@ -27,8 +27,38 @@ public static class Bodies
     static double Fit(double[] c, Appearance look) =>
         c[0] + c[1] * look.Weight + c[2] * look.Muscle + c[3] * look.Shoulders + c[4] * look.Chest + c[5] * look.Hips + c[6] * look.Waist;
 
+    sealed class Seen
+    {
+        public string Frame = "", Top = "", Bottom = "";
+        public double Height, Weight, Muscle, Shoulders, Chest, Waist, Hips, Legs, Radius;
+
+        public bool Same(Appearance a) =>
+            ReferenceEquals(Frame, a.Frame) && ReferenceEquals(Top, a.TopStyle) && ReferenceEquals(Bottom, a.BottomStyle) &&
+            Height == a.Height && Weight == a.Weight && Muscle == a.Muscle && Shoulders == a.Shoulders &&
+            Chest == a.Chest && Waist == a.Waist && Hips == a.Hips && Legs == a.Legs;
+
+        public void Take(Appearance a, double radius)
+        {
+            Frame = a.Frame; Top = a.TopStyle; Bottom = a.BottomStyle;
+            Height = a.Height; Weight = a.Weight; Muscle = a.Muscle; Shoulders = a.Shoulders;
+            Chest = a.Chest; Waist = a.Waist; Hips = a.Hips; Legs = a.Legs; Radius = radius;
+        }
+    }
+
+    /// <summary>The last radius worked out for each look object, checked against its body fields before use.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Appearance, Seen> SEEN = new();
+
     /// <summary>Standing exclusion radius in metres.</summary>
     public static double BodyRadius(Appearance look)
+    {
+        var seen = SEEN.GetValue(look, _ => new Seen { Radius = double.NaN });
+        if (!double.IsNaN(seen.Radius) && seen.Same(look)) return seen.Radius;
+        var radius = KeyedRadius(look);
+        seen.Take(look, radius);
+        return radius;
+    }
+
+    static double KeyedRadius(Appearance look)
     {
         var key = new StringBuilder();
         key.Append(look.Frame).Append('|').Append(look.TopStyle).Append('|').Append(look.BottomStyle).Append('|');

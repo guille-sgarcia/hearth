@@ -208,11 +208,94 @@ public static partial class Layout
         return dx * dx + dz * dz <= radius * radius;
     }
 
+    /// <summary>
+    /// A coarse grid over the city listing the baked obstacles near each cell, so a body test looks
+    /// at the few walls, pieces, trees and lamps near it instead of all of them. Every obstacle is
+    /// listed in each cell its box (grown by <see cref="NEAR_REACH"/>) touches, so for any radius up to
+    /// that reach the answer is the same as testing every obstacle.
+    /// </summary>
+    sealed class NearIndex
+    {
+        public const double CELL = 2;
+        public readonly int Cols, Rows;
+        public readonly int[][] Walls, Boxes, Trees, Shrubs, Lamps;
+
+        public NearIndex()
+        {
+            Cols = (int)Math.Ceiling((BOUNDS.MaxX - BOUNDS.MinX) / CELL);
+            Rows = (int)Math.Ceiling((BOUNDS.MaxZ - BOUNDS.MinZ) / CELL);
+            Walls = Fill(WALLS.Count, i => (WALLS[i].X, WALLS[i].Z, WALLS[i].Sx / 2, WALLS[i].Sz / 2));
+            Boxes = Fill(Derived.SolidFootprints.Length, i => (Derived.SolidFootprints[i].X, Derived.SolidFootprints[i].Z, Derived.SolidFootprints[i].Sx / 2, Derived.SolidFootprints[i].Sz / 2));
+            Trees = Fill(TREES.Count, i => (TREES[i].X, TREES[i].Z, 0.32, 0.32));
+            Shrubs = Fill(SHRUBS.Count, i => (SHRUBS[i].X, SHRUBS[i].Z, 0.12, 0.12));
+            Lamps = Fill(LAMPS.Count, i => (LAMPS[i].X, LAMPS[i].Z, 0.18, 0.18));
+        }
+
+        int[][] Fill(int count, Func<int, (double X, double Z, double HalfX, double HalfZ)> box)
+        {
+            var cells = new List<int>[Cols * Rows];
+            for (var i = 0; i < count; i++)
+            {
+                var (x, z, hx, hz) = box(i);
+                var c0 = Math.Max(0, (int)Math.Floor((x - hx - NEAR_REACH - BOUNDS.MinX) / CELL));
+                var c1 = Math.Min(Cols - 1, (int)Math.Floor((x + hx + NEAR_REACH - BOUNDS.MinX) / CELL));
+                var r0 = Math.Max(0, (int)Math.Floor((z - hz - NEAR_REACH - BOUNDS.MinZ) / CELL));
+                var r1 = Math.Min(Rows - 1, (int)Math.Floor((z + hz + NEAR_REACH - BOUNDS.MinZ) / CELL));
+                for (var r = r0; r <= r1; r++)
+                {
+                    for (var c = c0; c <= c1; c++) (cells[r * Cols + c] ??= new List<int>()).Add(i);
+                }
+            }
+            return cells.Select(list => list?.ToArray() ?? Array.Empty<int>()).ToArray();
+        }
+
+        /// <summary>The cell of a point inside BOUNDS.</summary>
+        public int CellOf(double x, double z)
+        {
+            var c = Math.Min(Cols - 1, (int)Math.Floor((x - BOUNDS.MinX) / CELL));
+            var r = Math.Min(Rows - 1, (int)Math.Floor((z - BOUNDS.MinZ) / CELL));
+            return r * Cols + c;
+        }
+    }
+
+    /// <summary>The widest radius the near index answers for; wider tests look at every obstacle.</summary>
+    const double NEAR_REACH = 1.0;
+
+    static NearIndex? near;
+    static NearIndex Near => near ??= new NearIndex();
+
     /// <summary>The figure's body overlaps a baked obstacle. Door gaps stay open.</summary>
     public static bool CircleBlocked(double x, double z, double radius, string? structureId = null)
     {
         if (radius <= 0) return PointBlockedExcept(x, z, structureId);
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
+        if (radius > NEAR_REACH) return CircleBlockedEverywhere(x, z, radius, structureId);
+        var index = Near;
+        var cell = index.CellOf(x, z);
+        var skip = !string.IsNullOrEmpty(structureId);
+        foreach (var i in index.Walls[cell])
+        {
+            var w = WALLS[i];
+            if (skip && w.StructureId == structureId) continue;
+            if (CircleHits(x, z, radius, w.X, w.Z, w.Sx, w.Sz)) return true;
+        }
+        foreach (var i in index.Boxes[cell])
+        {
+            if (CircleHitsFootprint(x, z, radius, Derived.SolidFootprints[i])) return true;
+        }
+        foreach (var i in index.Trees[cell])
+        {
+            if (JsMath.Hypot(x - TREES[i].X, z - TREES[i].Z) < 0.32 + radius) return true;
+        }
+        foreach (var i in index.Lamps[cell])
+        {
+            if (JsMath.Hypot(x - LAMPS[i].X, z - LAMPS[i].Z) < 0.18 + radius) return true;
+        }
+        return false;
+    }
+
+    static bool CircleBlockedEverywhere(double x, double z, double radius, string? structureId)
+    {
         foreach (var w in WALLS)
         {
             if (!string.IsNullOrEmpty(structureId) && w.StructureId == structureId) continue;
@@ -234,23 +317,31 @@ public static partial class Layout
     public static bool PointBlockedExcept(double x, double z, string? structureId)
     {
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
-        foreach (var w in WALLS)
+        var index = Near;
+        var cell = index.CellOf(x, z);
+        var skip = !string.IsNullOrEmpty(structureId);
+        foreach (var i in index.Walls[cell])
         {
-            if (!string.IsNullOrEmpty(structureId) && w.StructureId == structureId) continue;
+            var w = WALLS[i];
+            if (skip && w.StructureId == structureId) continue;
             if (Math.Abs(x - w.X) <= w.Sx / 2 && Math.Abs(z - w.Z) <= w.Sz / 2) return true;
         }
-        if (FootprintBlocks(x, z)) return true;
-        foreach (var tree in TREES)
+        foreach (var i in index.Boxes[cell])
         {
-            if (JsMath.Hypot(x - tree.X, z - tree.Z) < 0.32) return true;
+            var box = Derived.SolidFootprints[i];
+            if (Math.Abs(x - box.X) <= box.Sx / 2 && Math.Abs(z - box.Z) <= box.Sz / 2) return true;
         }
-        foreach (var shrub in SHRUBS)
+        foreach (var i in index.Trees[cell])
         {
-            if (JsMath.Hypot(x - shrub.X, z - shrub.Z) < 0.12) return true;
+            if (JsMath.Hypot(x - TREES[i].X, z - TREES[i].Z) < 0.32) return true;
         }
-        foreach (var lamp in LAMPS)
+        foreach (var i in index.Shrubs[cell])
         {
-            if (JsMath.Hypot(x - lamp.X, z - lamp.Z) < 0.18) return true;
+            if (JsMath.Hypot(x - SHRUBS[i].X, z - SHRUBS[i].Z) < 0.12) return true;
+        }
+        foreach (var i in index.Lamps[cell])
+        {
+            if (JsMath.Hypot(x - LAMPS[i].X, z - LAMPS[i].Z) < 0.18) return true;
         }
         return false;
     }
