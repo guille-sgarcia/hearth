@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Godot;
+using Hearth.People.LookData;
+
+namespace Hearth.People;
+
+/// <summary>
+/// Figures on a plain backdrop, like the web studio.html. Command line (after <c>--</c>):
+/// <list type="bullet">
+/// <item><c>--shot=PATH</c> render a few frames, save a PNG and quit.</item>
+/// <item><c>--pose=idle|walk|sit|sleep|talk|work</c>, <c>--phase=</c>, <c>--manner=0..3</c>.</item>
+/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>.</item>
+/// <item><c>--set=key:value,...</c> slider or style changes on every figure; <c>--only=N</c> one figure of the row.</item>
+/// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
+/// </list>
+/// </summary>
+public partial class Studio : Node3D
+{
+    string? _shot;
+    int _frames;
+    readonly List<Person> _people = new();
+    readonly List<float> _startX = new();
+    /// <summary>Frames before the shot (--frames=). A live walk reaches the origin at the shot: run with --fixed-fps 30.</summary>
+    int _shotFrames = 12;
+    Camera3D _camera = null!;
+    bool _live;
+    float _t;
+    PoseKind _pose = PoseKind.Idle;
+
+    public static List<Appearance> Row()
+    {
+        var a = new Appearance { Frame = "feminine", Hair = "long", HairColor = "#3a2619", Skin = "#e2ab85", TopStyle = "tee", Top = "#f2a7c0", BottomStyle = "jeans", Bottom = "#4a5a7a", ShoeStyle = "sneakers", Shoes = "#f4f1ec" };
+        var b = new Appearance { Frame = "masculine", Hair = "crop", HairColor = "#17120f", Skin = "#94603c", Eye = "#4a2c17", TopStyle = "tee", Top = "#3f8a5c", BottomStyle = "shorts", Bottom = "#8a7a66", ShoeStyle = "sneakers", Shoes = "#1f1d22", Blush = 0.1, LipTint = 0.05, Liner = 0.1, Weight = 0.5, Muscle = 0.55 };
+        var c = new Appearance { Frame = "feminine", Hair = "bob", HairColor = "#b5522a", Skin = "#f6d7c3", Eye = "#4f7fae", TopStyle = "tee", Top = "#f0c94a", BottomStyle = "trousers", Bottom = "#2c3e6b", ShoeStyle = "sneakers", Shoes = "#c8202c", Freckles = 0.6, Height = 0.4 };
+        return [a, b, c];
+    }
+
+    public override void _Ready()
+    {
+        var args = new Dictionary<string, string>();
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            var s = arg.TrimStart('-');
+            int eq = s.IndexOf('=');
+            if (eq < 0) args[s] = "1"; else args[s[..eq]] = s[(eq + 1)..];
+        }
+        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+        args.TryGetValue("shot", out _shot);
+        if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
+        _live = args.ContainsKey("live");
+        if (args.TryGetValue("pose", out var pose)) _pose = Enum.Parse<PoseKind>(pose, true);
+        float phase = args.TryGetValue("phase", out var ph) ? F(ph) : 0.6f;
+        int manner = args.TryGetValue("manner", out var mn) ? int.Parse(mn) : 0;
+        string view = args.TryGetValue("view", out var v) ? v : "front";
+        float zoom = args.TryGetValue("zoom", out var z) ? F(z) : 1;
+
+        Backdrop();
+        HumanAsset.Load();
+        var looks = Row();
+        if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
+        if (args.TryGetValue("set", out var set))
+            foreach (var look in looks) Apply(look, set);
+        float spacing = 0.75f;
+        for (int i = 0; i < looks.Count; i++)
+        {
+            var p = Person.Build(looks[i]);
+            GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
+            p.Frozen = !_live;
+            p.Phase = phase + i * 0.9f;
+            p.Manner = manner;
+            p.SetPose(_pose, 0);
+            p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
+            if (_pose == PoseKind.Sit) AddChild(Bench(p.Position, p.SeatHeight));
+            AddChild(p);
+            p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -1.3f * _shotFrames / 30f : p.Position.Z, 0);
+            if (args.TryGetValue("express", out var ex))
+                foreach (var kv in ex.Split(','))
+                {
+                    var parts = kv.Split(':');
+                    p.Express(parts[0], F(parts[1]));
+                }
+            _people.Add(p);
+            _startX.Add(p.Position.X);
+        }
+
+        _camera = new Camera3D { Name = "Camera", Fov = 30, Current = true };
+        AddChild(_camera);
+        float width = Math.Max(1, looks.Count) * spacing;
+        float dist = (2.4f + width * 1.1f) / zoom;
+        float yaw = view switch { "three" => 0.6f, "side" => MathF.PI / 2, "back" => MathF.PI, _ => 0 };
+        var focus = new Vector3(0, _pose == PoseKind.Sit ? 0.7f : 0.88f, 0);
+        if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
+        if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
+        if (view == "feet") { focus = new Vector3(_people[0].Position.X, 0.08f, 0); dist = 0.7f / zoom; yaw = 0.6f; }
+        if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
+        _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, 0.12f * dist, MathF.Cos(yaw) * dist);
+        _camera.LookAt(focus, Vector3.Up);
+    }
+
+    static void Apply(Appearance look, string set)
+    {
+        foreach (var kv in set.Split(','))
+        {
+            var parts = kv.Split(':');
+            if (parts.Length != 2) continue;
+            var prop = typeof(Appearance).GetProperty(char.ToUpperInvariant(parts[0][0]) + parts[0][1..]);
+            if (prop is null) { look.SetExtra(parts[0], double.Parse(parts[1], CultureInfo.InvariantCulture)); continue; }
+            if (prop.PropertyType == typeof(double)) prop.SetValue(look, double.Parse(parts[1], CultureInfo.InvariantCulture));
+            else prop.SetValue(look, parts[1]);
+        }
+    }
+
+    static Node3D Bench(Vector3 at, float height)
+    {
+        var bench = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.5f, height, 0.45f) },
+            Position = at + new Vector3(0, height / 2, -0.05f),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.36f, 0.28f), Roughness = 0.7f },
+        };
+        return bench;
+    }
+
+    void Backdrop()
+    {
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new Color(0.78f, 0.79f, 0.8f),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0.62f, 0.66f, 0.72f),
+            AmbientLightEnergy = 0.55f,
+            TonemapMode = Godot.Environment.ToneMapper.Agx,
+            TonemapExposure = 1.0f,
+            SsaoEnabled = true,
+            SsaoRadius = 0.25f,
+            SsaoIntensity = 1.2f,
+        };
+        AddChild(new WorldEnvironment { Environment = env });
+        var key = new DirectionalLight3D { Name = "Key", LightEnergy = 2.4f, LightColor = new Color(1, 0.96f, 0.9f), ShadowEnabled = true, ShadowBlur = 1.5f };
+        key.RotationDegrees = new Vector3(-38, 28, 0);
+        AddChild(key);
+        var fill = new DirectionalLight3D { Name = "Fill", LightEnergy = 0.6f, LightColor = new Color(0.8f, 0.86f, 1f) };
+        fill.RotationDegrees = new Vector3(-15, -130, 0);
+        AddChild(fill);
+        var floor = new MeshInstance3D
+        {
+            Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(30, 30) },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.72f, 0.7f), Roughness = 0.9f },
+        };
+        AddChild(floor);
+    }
+
+    public override void _Process(double delta)
+    {
+        _t += (float)delta;
+        if (_live)
+            foreach (var p in _people)
+                p.MoveTo(_startX[_people.IndexOf(p)], _pose == PoseKind.Walk ? 1.3f * (_t - _shotFrames / 30f) : 0, 0);
+        if (_shot is null) return;
+        _frames++;
+        if (_frames < _shotFrames) return;
+        GetViewport().GetTexture().GetImage().SavePng(_shot);
+        GD.Print($"saved {_shot}");
+        GetTree().Quit();
+    }
+}

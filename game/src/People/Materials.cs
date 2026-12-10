@@ -1,0 +1,171 @@
+using System;
+using Godot;
+using Hearth.People.LookData;
+
+namespace Hearth.People;
+
+/// <summary>
+/// The skin, cloth and hair surfaces (materials.ts). The skin is a ShaderMaterial: the painted
+/// vertex colour, a faint mottle and pores drawn from the rest position, freckles over the nose and
+/// cheeks, subsurface scattering, a warm wrap of light round the turn of a form, and a warm, low
+/// specular. Cloth gets a weave from its rest position; hair a strand grain along its length.
+/// </summary>
+public static class Materials
+{
+    const string Noise = @"
+float hearth_hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float hearth_noise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hearth_hash(i + vec3(0, 0, 0)), hearth_hash(i + vec3(1, 0, 0)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 0)), hearth_hash(i + vec3(1, 1, 0)), f.x), f.y),
+	           mix(mix(hearth_hash(i + vec3(0, 0, 1)), hearth_hash(i + vec3(1, 0, 1)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 1)), hearth_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+";
+
+    static Shader? _skin;
+    static Shader SkinShader => _skin ??= new Shader
+    {
+        Code = @"shader_type spatial;
+render_mode skip_vertex_transform;
+uniform float roughness_base = 0.62;
+uniform float specular_amount = 0.35;
+uniform float freckles = 0.0;
+uniform float sss = 0.35;
+uniform vec3 wrap_tint = vec3(0.55, 0.26, 0.16);
+varying vec3 rest;
+" + Noise + @"
+void vertex() {
+	rest = CUSTOM0.xyz;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 c = COLOR.rgb;
+	float mottle = hearth_noise(rest * 420.0) * 0.6 + hearth_noise(rest * 1300.0) * 0.4;
+	float pores = hearth_noise(rest * 3800.0);
+	c *= 1.0 + (mottle - 0.5) * 0.05 + (pores - 0.5) * 0.015;
+	if (freckles > 0.0) {
+		vec3 cell = rest * 470.0;
+		vec3 id = floor(cell);
+		vec3 at = fract(cell) - 0.5;
+		float pick = hearth_hash(id);
+		vec3 jitter = vec3(hearth_hash(id + 7.0), hearth_hash(id + 13.0), hearth_hash(id + 29.0)) - 0.5;
+		float spot = 1.0 - smoothstep(0.1 + pick * 0.14, 0.22 + pick * 0.14, length(at - jitter * 0.5));
+		float on = step(1.0 - freckles * 0.75, hearth_hash(id + 3.0));
+		float fair = smoothstep(0.08, 0.35, dot(c, vec3(0.33)));
+		vec3 fleck = mix(vec3(0.72, 0.64, 0.6), vec3(0.62, 0.42, 0.3), fair);
+		c = mix(c, c * fleck, spot * on * COLOR.a * mix(0.45, 0.75, fair));
+	}
+	ALBEDO = c;
+	ROUGHNESS = roughness_base + (pores - 0.5) * 0.08;
+	SPECULAR = specular_amount;
+	SSS_STRENGTH = sss;
+	BACKLIGHT = vec3(0.12, 0.03, 0.02);
+}
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float lambert = max(ndl, 0.0);
+	float wrapped = max(0.0, (ndl + 0.55) / 1.55);
+	vec3 wrap = wrap_tint * max(0.0, wrapped * wrapped - lambert * 0.82);
+	DIFFUSE_LIGHT += (lambert + wrap) * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float r = max(ROUGHNESS, 0.05);
+	float a = r * r;
+	float ndh = max(dot(NORMAL, h), 0.0);
+	float d = a * a / (PI * pow(ndh * ndh * (a * a - 1.0) + 1.0, 2.0));
+	SPECULAR_LIGHT += vec3(1.0, 0.85, 0.77) * d * lambert * ATTENUATION * LIGHT_COLOR * specular_amount * 0.25;
+}
+",
+    };
+
+    public static Material Skin(Appearance look)
+    {
+        float l = Hex.Linear(look.Skin).Luminance;
+        float deep = Math.Clamp((0.13f - l) / 0.1f, 0, 1);
+        var m = new ShaderMaterial { Shader = SkinShader };
+        m.SetShaderParameter("roughness_base", 0.62f - 0.14f * deep);
+        m.SetShaderParameter("specular_amount", 0.35f + 0.3f * deep);
+        m.SetShaderParameter("freckles", (float)look.Freckles);
+        return m;
+    }
+
+    public static Material Lashes() => new StandardMaterial3D
+    {
+        VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        Roughness = 0.8f, RenderPriority = 3,
+    };
+
+    static Shader? _cloth;
+    static Shader ClothShader => _cloth ??= new Shader
+    {
+        Code = @"shader_type spatial;
+render_mode skip_vertex_transform;
+uniform float roughness_base = 0.82;
+uniform float weave_scale = 900.0;
+uniform float weave_amount = 0.06;
+uniform float sheen = 0.2;
+varying vec3 rest;
+" + Noise + @"
+void vertex() {
+	rest = CUSTOM0.xyz;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	float wx = sin(rest.x * weave_scale + rest.z * weave_scale * 0.7) * 0.5 + 0.5;
+	float wy = sin(rest.y * weave_scale) * 0.5 + 0.5;
+	float grain = hearth_noise(rest * 300.0);
+	float weave = mix(wx, wy, step(0.5, fract(rest.y * weave_scale / 6.2832 * 0.5)));
+	ALBEDO = COLOR.rgb * (1.0 + (weave - 0.5) * weave_amount + (grain - 0.5) * 0.05);
+	ROUGHNESS = roughness_base;
+	SPECULAR = 0.3;
+	RIM = sheen;
+	RIM_TINT = 0.6;
+}
+",
+    };
+
+    public static Material Cloth(float roughness, string weave = "plain")
+    {
+        var m = new ShaderMaterial { Shader = ClothShader };
+        m.SetShaderParameter("roughness_base", roughness);
+        m.SetShaderParameter("weave_scale", weave == "denim" ? 1400f : weave == "knit" ? 700f : 1800f);
+        m.SetShaderParameter("weave_amount", weave == "denim" ? 0.12f : weave == "knit" ? 0.1f : 0.04f);
+        m.SetShaderParameter("sheen", weave == "knit" ? 0.35f : 0.15f);
+        return m;
+    }
+
+    static Shader? _hair;
+    static Shader HairShader => _hair ??= new Shader
+    {
+        Code = @"shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled;
+uniform float roughness_base = 0.72;
+varying vec3 rest;
+" + Noise + @"
+void vertex() {
+	rest = CUSTOM0.xyz;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	TANGENT = normalize((MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz);
+}
+void fragment() {
+	// Strands run along the mesh's u; their grain is fine across it.
+	float strand = hearth_noise(vec3(UV.x * 160.0, UV.y * 6.0, 0.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, UV.y * 14.0, 3.0)) * 0.4;
+	ALBEDO = COLOR.rgb * (0.78 + 0.44 * strand);
+	ROUGHNESS = roughness_base;
+	SPECULAR = 0.22;
+	ANISOTROPY_FLOW = vec2(0.0, 1.0);
+	ANISOTROPY = 0.35;
+	BACKLIGHT = COLOR.rgb * 0.3;
+}
+",
+    };
+
+    public static Material Hair()
+    {
+        var m = new ShaderMaterial { Shader = HairShader };
+        return m;
+    }
+}
