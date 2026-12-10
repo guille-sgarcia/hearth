@@ -42,7 +42,35 @@ Five read-only reviews (simulation, economy and building, HUD and input, 3D view
   - "Both" earrings can make the right ear match the left.
   - A saved person with a repairable bad flag is no longer dropped from the library.
 
-Found and not fixed: Maple House has no wash pieces, so its resident's hygiene stays at 0 (content). Visits never end. The window's tick drops visits, `shiftBank` and agent goals, `lastAct`, `dawn` and emotion, so a save or a worker reload reverts them. Room ids depend on position, so finishes and auto-roofs can move to another room after an edit. A gap between two buildings can be read as a room. Walls can be drawn through furniture. A stall that cannot cover payroll closes for good. The creator's Clothes padlock does not keep the current outfit in a whole shuffle. Undo leaves the changed-outfit marks. A saved style ignores "Apply to". `plainLook` is rebuilt on every validation. A failed Done can partly commit. The sky still shows the room environment map in reflections. AO darkens foliage seen from above.
+Fixed on 10 Dec 2026 (follow-up):
+
+- **Simulation.**
+  - Maple House and Birch House each got a sink sim object (`maple-sink`, `birch-sink`). Neither has a mesh yet.
+  - Visits now end after 180 sim-minutes, at night, or when the guest goes home. The visit score is now 30 plus the social urge.
+  - The window's tick now carries `visits`, `shiftRun`, `shiftBank`, and each agent's goals, `lastAct`, `dawn`, emotion and hands.
+  - Running shifts pay, through `settleRunningShifts` each substep.
+  - `dropMember`, a social "leave", and `resumePaused` free their seats.
+- **Building.**
+  - Room ids are stable, hashed from their walls, and old saves are migrated.
+  - A doorway span only joins walls of one connected run.
+  - Walls refuse furniture, stairs and doorways.
+  - Drag validation is throttled to 100 ms.
+- **Economy.** A short stall pays the keeper its purse and logs the shortfall. It reopens at midnight when the owner can stake a shift's wage.
+- **Creator.**
+  - Padlocks hold through a whole shuffle.
+  - Changed-outfit marks are per member and undoable.
+  - Saved styles respect "Apply to".
+  - The Eyes tab covers eye shape and colour.
+  - A redundant queued build is dropped.
+  - `plainLook` is memoized.
+  - Done checks every member first and rolls back on failure.
+
+Still open:
+
+- A room loses its finish when one of its own walls is redrawn.
+- A failed Done can leave a bond-graph entry.
+- The two new sinks have no mesh.
+- The web view's sky reflections and AO on foliage are left as they are, because the Godot build replaces that renderer. See `game/README.md`.
 
 ## Sky, light, and motion, 9 Dec 2026
 
