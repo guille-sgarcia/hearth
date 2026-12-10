@@ -2,8 +2,8 @@ import { CAREERS, CINDER_REACH, ellisonHousehold, keelHousehold, leasesFor, SPEN
 import { settleHousing } from './housing.ts';
 import { addEnvelopes, allocate, assertFunds, drawMarks } from './money.ts';
 import { isInsidePlace, placeById } from './places.ts';
-import { accrueStallWork, settleStallPayroll } from './stall.ts';
-import { rentDueTimes, shiftSecondsInInterval, WEEK_SIM_SECONDS } from './time.ts';
+import { accrueStallWork, reopenStalls, settleStallPayroll } from './stall.ts';
+import { DAY_SIM_SECONDS, rentDueTimes, shiftSecondsInInterval, WEEK_SIM_SECONDS } from './time.ts';
 import type { Career, CareerStep, EconomyState, Employment, Household, Marks, Presence, ResidenceLease, Stall } from './types.ts';
 import { ECONOMY_SCHEMA_VERSION } from './types.ts';
 import { validateEconomy } from './validate.ts';
@@ -186,15 +186,21 @@ export function advance(state: EconomyState, presences: readonly Presence[], ela
   if (elapsedSimSeconds === 0) return state;
 
   const end = state.clockSimSeconds + elapsedSimSeconds;
-  const dues = rentDueTimes(state.clockSimSeconds, end, state.rentPeriodSimSeconds);
+  const dues = new Set(rentDueTimes(state.clockSimSeconds, end, state.rentPeriodSimSeconds));
+  const mornings = new Set(rentDueTimes(state.clockSimSeconds, end, DAY_SIM_SECONDS));
+  const marks = [...new Set([...dues, ...mornings])].sort((a, b) => a - b);
   let next = state;
   let cursor = state.clockSimSeconds;
-  for (const due of dues) {
-    next = applyWork(next, presences, cursor, due);
-    next = accrueStallWork(next, presences, cursor, due);
-    next = applyRent(next, due);
-    next = settleStallPayroll(next, due);
-    cursor = due;
+  for (const at of marks) {
+    next = applyWork(next, presences, cursor, at);
+    next = accrueStallWork(next, presences, cursor, at);
+    // A stall shut by an earlier payroll opens again at the start of a day its owner can fund it.
+    if (mornings.has(at)) next = reopenStalls(next, at);
+    if (dues.has(at)) {
+      next = applyRent(next, at);
+      next = settleStallPayroll(next, at);
+    }
+    cursor = at;
   }
   next = applyWork(next, presences, cursor, end);
   next = accrueStallWork(next, presences, cursor, end);

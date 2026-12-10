@@ -223,3 +223,86 @@ describe('player-owned stall', () => {
     assert.equal(household(refused.state, 'buyer').marks, BUYER_MARKS - BRIAR_RENT);
   });
 });
+
+/** Marks in every household purse and every stall purse. */
+function heldMarks(state: EconomyState): number {
+  return (
+    state.households.reduce((sum, item) => sum + item.marks, 0) + state.stalls.reduce((sum, item) => sum + item.purse, 0)
+  );
+}
+
+/** Marks that came into or left the city's purses, from the ledger. Stall takings stay inside. */
+function ledgerFlow(state: EconomyState): number {
+  const stallPlaces = new Set(state.stalls.map((stall) => stall.placeId));
+  let flow = 0;
+  for (const entry of state.ledger) {
+    if (entry.kind === 'wage') flow += entry.marks;
+    else if (entry.kind === 'rent' || entry.kind === 'move') flow -= entry.marks;
+    else if (entry.kind === 'spend' && !stallPlaces.has(entry.placeId)) flow -= entry.marks;
+  }
+  return flow;
+}
+
+describe('a stall short of payroll', () => {
+  it('pays the keeper what the purse holds, closes, and reopens once its owner can fund it', () => {
+    const rich = ellisonHousehold();
+    const richMarks = 5000;
+    const start = createEconomy({
+      households: [
+        buildHousehold({ ...rich, marks: richMarks }),
+        keelHousehold(),
+        buyerHousehold(),
+      ],
+    });
+    const initial = heldMarks(start);
+    const broth = start.actions.find((action) => action.id === 'stall-broth');
+    const keeper = start.careers.find((item) => item.id === 'stall-keeper')?.steps[0];
+    assert.ok(broth && keeper);
+    const price = quotedPrice(start, broth);
+    const payroll = hourlyMarks(keeper) * 8 * 7;
+    const sales = Math.max(1, Math.floor(payroll / price / 2));
+    const revenue = sales * price;
+    assert.ok(revenue < payroll);
+
+    let state = workStallShifts(start, 7);
+    state = sellBroth(state, sales);
+    assert.equal(heldMarks(state), initial + ledgerFlow(state));
+    state = finishWeek(state);
+
+    const closed = stallOf(state);
+    assert.equal(closed.open, false);
+    assert.equal(closed.purse, 0);
+    // The keeper gets every mark the purse held, not nothing.
+    assert.equal(household(state, 'keel').marks, revenue);
+    const closing = state.ledger.find((entry) => entry.kind === 'close');
+    assert.ok(closing && closing.kind === 'close');
+    assert.equal(closing.purse, revenue);
+    assert.equal(closing.unpaid, payroll - revenue);
+    assert.equal(heldMarks(state), initial + ledgerFlow(state));
+
+    // The next morning the owners, who can still cover rent, stake a shift and it opens again.
+    state = advance(state, [], DAY_SIM_SECONDS);
+    const reopened = stallOf(state);
+    assert.equal(reopened.open, true);
+    assert.ok(reopened.purse > 0);
+    const reopen = state.ledger.find((entry) => entry.kind === 'reopen');
+    assert.ok(reopen && reopen.kind === 'reopen');
+    assert.equal(reopen.householdId, 'ellison');
+    assert.equal(reopen.marks, reopened.purse);
+    assert.equal(heldMarks(state), initial + ledgerFlow(state));
+
+    const place = placeById(state.city, 'ellison-stall');
+    assert.ok(place);
+    assert.equal(trySpend(state, 'ada-vell', 'stall-broth', { x: place.x, z: place.z }).accepted, true);
+  });
+
+  it('stays shut while its owner cannot fund it', () => {
+    let state = finishWeek(workStallShifts(world(), 7));
+    assert.equal(stallOf(state).open, false);
+    const before = heldMarks(state) - ledgerFlow(state);
+    state = advance(state, [], DAY_SIM_SECONDS * 3);
+    assert.equal(stallOf(state).open, false);
+    assert.equal(state.ledger.some((entry) => entry.kind === 'reopen'), false);
+    assert.equal(heldMarks(state) - ledgerFlow(state), before);
+  });
+});

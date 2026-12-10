@@ -43,6 +43,7 @@ import {
 import { BuildingSession } from "../building/session.ts";
 import { canonicalFloorY, coverClosedRooms, flightRise, flightSteps, groundWallTop, MAX_STORY, raiseForStair, storyOf } from "../building/stories.ts";
 import { tryAddFloor, tryAddFurniture, tryAddOpening, tryAddRoof, tryAddRoom, tryAddStair, tryAddWall, tryRemoveFloor, tryRemoveFurniture, tryRemoveOpening, tryRemoveRoof, tryRemoveStair, tryRemoveWall, trySetExterior, trySetFloor, trySetRoofForm, trySetStoryRoofColor, trySetStoryRoofCovering, trySetStoryRoofForm, trySetWallRunHeight } from "../building/validate.ts";
+import { latestThrottle } from "../building/throttle.ts";
 import { addressRefusal, onSharedLane, publishHousehold, pursePort, toCity, adoptStructure } from "../sim/build-life";
 import { insideClosedHouse } from "../sim/layout";
 import type { World } from "../sim/types";
@@ -105,6 +106,9 @@ const INTERIORS: InteriorFinish[] = [...INTERIOR_PAINTS];
 const CLOTHS: PieceFinish[] = ["oak", "walnut", "cloth", "paint"];
 const ROOF_FORMS: RoofForm[] = ["gable", "shed", "hip"];
 const GROUND = ["rise", "dip", "terrace"] as const;
+
+/** Fastest a drag re-validates and re-syncs the world while the pointer moves, in ms. */
+const DRAG_SYNC_MS = 100;
 
 export type BuildMode = {
   root: HTMLElement;
@@ -194,6 +198,24 @@ export function attachBuildMode(options: {
   let sample: Sample | null = null;
   let drag: { origin: HouseholdModel; apply: (point: Vec2) => ReturnType<typeof tryMoveFurniture> } | null = null;
   let selected: { kind: "furniture" | "stair"; id: string } | null = null;
+  /** Move a dragged piece to `point`. False when the move is refused. */
+  const applyDragPoint = (point: Vec2): boolean => {
+    if (!drag) return false;
+    const moved = drag.apply(point);
+    if (!moved.ok) return false;
+    session.replace(moved.value);
+    return true;
+  };
+  // Validation (rooms, wall splitting) and a sync (walk field, household view) are heavy: during
+  // a drag they run at most every DRAG_SYNC_MS, on the newest point. The release applies the last.
+  const dragMoves = latestThrottle<Vec2>((point) => {
+    if (applyDragPoint(point)) sync();
+  }, DRAG_SYNC_MS);
+
+  const dropDrag = () => {
+    dragMoves.cancel();
+    drag = null;
+  };
 
   const glance = () => options.onGlance?.({ story: level, walls, camera: lotCamera });
 
@@ -819,7 +841,7 @@ export function attachBuildMode(options: {
     active: () => open,
     reload: () => {
       session = new BuildingSession("cinder-lane", options.world().building);
-      drag = null;
+      dropDrag();
       draft = undefined;
     },
     toggle: () => {
@@ -850,7 +872,7 @@ export function attachBuildMode(options: {
       // applied the move again on the undone house and refunded the same price twice.
       if (drag && (key === "z" || key === "y" || key === "r" || key === "h")) {
         session.replace(drag.origin);
-        drag = null;
+        dropDrag();
         sync();
       }
       if (key === "z") {
@@ -959,17 +981,16 @@ export function attachBuildMode(options: {
       if (!drag) return;
       const point = floorPoint(rayOf(event));
       if (!point) return;
-      const moved = drag.apply(point);
-      if (!moved.ok) return;
-      session.replace(moved.value);
-      sync();
+      dragMoves.push(point);
     },
     pointerUp: () => {
       if (!drag) return;
+      const last = dragMoves.take();
+      if (last) applyDragPoint(last);
       const final = cloneModel(session.model);
       session.replace(drag.origin);
       const moved = applyEdit(session, { ok: true, value: final }, purse());
-      drag = null;
+      dropDrag();
       if (!moved.ok) {
         options.toast(moved.issues.map((issue) => issue.message).join("; "));
         sync();
