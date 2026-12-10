@@ -12,7 +12,7 @@ namespace Hearth;
 /// the sky; <c>--overcast=0..1</c> extra grey; <c>--picture=low|medium|high</c> the
 /// picture preset (kept in <c>user://picture.json</c>); <c>--walls=cut|down|up</c>
 /// play mode's walls; <c>--at=x,z</c> where the person stands; <c>--frames=N</c> how many
-/// frames a shot settles for (90).
+/// frames a shot settles for (90); <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -26,6 +26,7 @@ public partial class Main : Node3D
     string? _shot;
     int _frames;
     int _settle = 90;
+    float? _yaw, _pitch, _distance;
 
     public override void _Ready()
     {
@@ -47,6 +48,9 @@ public partial class Main : Node3D
                     picture.Quality = q;
                     pictureChanged = true;
                     break;
+                case "--yaw" when float.TryParse(value, CultureInfo.InvariantCulture, out var yaw): _yaw = yaw; break;
+                case "--pitch" when float.TryParse(value, CultureInfo.InvariantCulture, out var pitch): _pitch = pitch; break;
+                case "--distance" when float.TryParse(value, CultureInfo.InvariantCulture, out var d): _distance = d; break;
                 case "--walls":
                     _state.Walls = value switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
                     break;
@@ -75,6 +79,9 @@ public partial class Main : Node3D
         AddChild(_camera);
         _camera.Focus = player + new Vector3(0, LaneView.LifeHeight, 0);
         _camera.Current = true;
+        if (_yaw is { } y) _camera.Yaw = y;
+        if (_pitch is { } p) _camera.Pitch = p;
+        if (_distance is { } dist) _camera.TargetDistance = dist;
 
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
         if (pictureChanged) picture.Save();
@@ -86,7 +93,13 @@ public partial class Main : Node3D
         _frames++;
         // SDFGI, the probes and the sky's radiance converge over a few frames.
         if (_frames < _settle) return;
-        GetViewport().GetTexture().GetImage().SavePng(_shot);
-        GetTree().Quit();
+        if (_frames == _settle)
+        {
+            GetViewport().GetTexture().GetImage().SavePng(_shot);
+            GetTree().Quit();
+            // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
+            var pid = OS.GetProcessId();
+            _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        }
     }
 }
