@@ -36,7 +36,7 @@ public static class Dress
     /// <summary>Change into `occasion`. Reason "player" locks the choice; "sleep" clears it.</summary>
     public static bool ChangeInto(World world, Agent agent, string occasion, string reason, string? outfitId = null, Func<double>? next = null)
     {
-        if (reason == "sleep") agent.DressLock = null;
+        if (reason == "sleep") { agent.DressLock = null; JsJson.DeleteKey(agent, "dressLock"); }
         if (reason == "player") agent.DressLock = Now(world) + PLAYER_LOCK_MINUTES;
         if (!agent.Look.Outfits.TryGetValue(occasion, out var list) || list.Count == 0) return false;
         var named = outfitId == null ? null : list.FirstOrDefault((o) => o.Id == outfitId);

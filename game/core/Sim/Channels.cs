@@ -1,3 +1,4 @@
+using Hearth.Core.Js;
 using System;
 using System.Collections.Generic;
 
@@ -164,7 +165,7 @@ public static class Channels
         var channels = agent.Channels;
         if (channels == null) return;
         agent.Action = channels.Posture ?? channels.Hands ?? channels.Attention;
-        if (agent.Action == null && channels.Paused.Count == 0) agent.Channels = null;
+        if (agent.Action == null && channels.Paused.Count == 0) { agent.Channels = null; JsJson.DeleteKey(agent, "channels"); }
     }
 
     public static ChannelRead ReadChannels(Agent agent)
@@ -190,6 +191,7 @@ public static class Channels
     public static void ClearChannels(Agent agent)
     {
         agent.Channels = null;
+        JsJson.DeleteKey(agent, "channels");
         agent.Action = null;
     }
 

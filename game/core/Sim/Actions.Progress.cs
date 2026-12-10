@@ -973,7 +973,7 @@ public static partial class Actions
                 ServeMeal(world, agent, action.ObjectId!);
             }
             if (clip == "eat" || clip == "dish") agent.Carried = new Carried { Kind = "dish", Dirty = true };
-            if (clip == "rinse" && agent.Carried?.Kind == "dish") agent.Carried = null;
+            if (clip == "rinse" && agent.Carried?.Kind == "dish") { agent.Carried = null; JsJson.DeleteKey(agent, "carried"); }
         }
     }
 

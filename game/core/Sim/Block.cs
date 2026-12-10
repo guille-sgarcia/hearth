@@ -128,6 +128,27 @@ public static class BlockLife
         };
     }
 
+    /// <summary>cleanNeighborhood(world, raw): a saved record, repaired; a fresh one when it cannot be read.</summary>
+    public static NeighborhoodRecord CleanNeighborhood(World world, NeighborhoodRecord? raw)
+    {
+        if (raw == null) return FreshNeighborhood(world);
+        bool Has(string key) => raw.JsonKeyOrder == null || raw.JsonKeyOrder.Contains(key);
+        if (!Has("bustle") || !double.IsFinite(raw.Bustle)) return FreshNeighborhood(world);
+        var residentIds = (raw.ResidentIds ?? new List<string>()).Where((id) => !string.IsNullOrEmpty(id)).ToList();
+        var openShopIds = (raw.OpenShopIds ?? new List<string>()).Where((id) => !string.IsNullOrEmpty(id)).ToList();
+        var drift = (raw.Drift ?? new List<string>()).Where((line) => line != null).ToList();
+        if (drift.Count > DRIFT_CAP) drift = drift.Skip(drift.Count - DRIFT_CAP).ToList();
+        var pull = Has("pull") && double.IsFinite(raw.Pull) ? Clamp01(raw.Pull) : Clamp01(raw.Bustle);
+        return new NeighborhoodRecord
+        {
+            Bustle = Clamp01(raw.Bustle),
+            Pull = pull,
+            ResidentIds = residentIds,
+            OpenShopIds = openShopIds,
+            Drift = drift,
+        };
+    }
+
     public static void DriftNeighborhood(World world, double simMinutes, bool newDay = false)
     {
         world.Neighborhood ??= FreshNeighborhood(world);

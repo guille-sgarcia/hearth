@@ -12,6 +12,8 @@ public static class LookSlots
     public static readonly string[] OCCASIONS = { "everyday", "formal", "active", "sleep", "party", "swim" };
     public const int MIN_OUTFITS = 1;
     public const int MAX_OUTFITS = 5;
+    /// <summary>Shader projector budget.</summary>
+    public const int MAX_TATTOOS = 8;
     public static readonly string[] GARMENT_SLOTS = { "top", "bottom", "full", "shoes", "socks", "tights" };
     public static readonly string[] ACCESSORY_SLOTS = { "hat", "glasses", "earL", "earR", "neck", "wristL", "wristR", "ringL", "ringR", "belt" };
     public static readonly string[] PIERCING_SLOTS = { "earUpL", "earUpR", "noseL", "noseR", "septum", "browL", "browR", "lip" };
@@ -233,6 +235,14 @@ public static class LookProject
 /// <summary>look/apply.ts and validate.ts validateWearing.</summary>
 public static class LookApply
 {
+    /// <summary>setLook: the look, a wearing that fits it, and the appearance they make.</summary>
+    public static void SetLook(Agent agent, LookV2 look, Catalogue? cat = null)
+    {
+        agent.Look = look;
+        agent.Wearing = ValidateWearing(agent.Wearing, look);
+        agent.Appearance = LookProject.WornLook(look, agent.Wearing, cat ?? LookData.CATALOGUE);
+    }
+
     public static void SetWearing(Agent agent, Wearing wearing, Catalogue? cat = null)
     {
         agent.Wearing = ValidateWearing(wearing, agent.Look);

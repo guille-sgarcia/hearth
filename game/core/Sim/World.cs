@@ -28,7 +28,11 @@ public static class Worlds
     {
         var ageYears = Aging.KnownAge(id);
         var (look, wearing, appearance) = Dressed(seed, id, flat);
-        return new Agent
+        // `{ ...partial, role, householdId, ... }`: the player's partial names its role up front.
+        var keys = role != null
+            ? new[] { "id", "name", "role", "x", "z", "yaw", "needs", "traits", "money", "look", "wearing", "householdId", "homeChunkId", "ageYears", "lifeStage", "action", "memory", "socialCooldown", "thinkAt" }
+            : new[] { "id", "name", "x", "z", "yaw", "needs", "traits", "money", "look", "wearing", "role", "householdId", "homeChunkId", "ageYears", "lifeStage", "action", "memory", "socialCooldown", "thinkAt" };
+        return JsJson.WithKeys(new Agent
         {
             Id = id,
             Name = name,
@@ -50,7 +54,7 @@ public static class Worlds
             Memory = new List<Memory>(),
             SocialCooldown = 0,
             ThinkAt = 0,
-        };
+        }, keys);
     }
 
     static string FixtureFor(PropTemplate prop)
@@ -83,7 +87,11 @@ public static class Worlds
     }
 
     /// <summary>The authored furniture of the lot, fresh: every piece free, lamps lit.</summary>
-    public static List<SimObject> TemplateObjects() => Layout.PROP_TEMPLATES.Select(prop => new SimObject
+    static readonly string[] GROUND_KEYS = { "id", "kind", "chunkId", "label", "x", "z", "yaw", "useX", "useZ", "block", "servings", "fixture", "lit", "occupantId" };
+    /// <summary>The loft pieces: `{ ...piece, chunkId, block, servings: null, story: 1 }`.</summary>
+    static readonly string[] LOFT_KEYS = { "id", "kind", "label", "x", "z", "yaw", "useX", "useZ", "block", "chunkId", "servings", "story", "fixture", "lit", "occupantId" };
+
+    public static List<SimObject> TemplateObjects() => Layout.PROP_TEMPLATES.Select(prop => JsJson.WithKeys(new SimObject
     {
         Id = prop.Id,
         Kind = prop.Kind,
@@ -100,7 +108,7 @@ public static class Worlds
         Fixture = FixtureFor(prop),
         Lit = prop.Kind == "lamp" ? true : null,
         OccupantId = null,
-    }).ToList();
+    }, prop.Story != null ? LOFT_KEYS : GROUND_KEYS)).ToList();
 
     static NeedValues Needs4(double hunger, double energy, double social, double purpose) => new() { Hunger = hunger, Energy = energy, Social = social, Purpose = purpose };
 

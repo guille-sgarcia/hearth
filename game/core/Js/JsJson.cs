@@ -89,6 +89,27 @@ public static class JsJson
         record.JsonKeyOrder = keys.ToArray();
     }
 
+    /// <summary>
+    /// A property that may be missing was set: when the record keeps a key order (it was read from
+    /// JSON, or made with one), a key new to it goes after the keys it already has, as in JavaScript.
+    /// </summary>
+    public static void NoteKey(JsObject record, string key)
+    {
+        var order = record.JsonKeyOrder;
+        if (order == null || Array.IndexOf(order, key) >= 0) return;
+        var next = new string[order.Length + 1];
+        order.CopyTo(next, 0);
+        next[^1] = key;
+        record.JsonKeyOrder = next;
+    }
+
+    /// <summary>Give a record made in code the key order of the JavaScript literal it stands for.</summary>
+    public static T WithKeys<T>(T record, params string[] keys) where T : JsObject
+    {
+        record.JsonKeyOrder = keys;
+        return record;
+    }
+
     /// <summary>`delete record.key`: the key loses its place, and comes back at the end if set again.</summary>
     public static void DeleteKey(IJsonKeyed record, string key)
     {

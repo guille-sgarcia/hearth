@@ -133,18 +133,33 @@ public sealed class CommuteTrip : JsObject
 /// <summary>What a walk does when it arrives. `Type` says which fields it carries.</summary>
 public sealed class Followup : JsObject
 {
-    public string Type { get; set; } = "idle";
-    public string? Label { get; set; }
-    public string? ObjectId { get; set; }
-    public string? Verb { get; set; }
-    public string? Clip { get; set; }
-    public double? Hold { get; set; }
-    public bool? UntilRested { get; set; }
-    public string? PartnerId { get; set; }
-    public CommuteAim? Aim { get; set; }
-    public string? By { get; set; }
-    public string? WorkplaceId { get; set; }
-    public string? HostHouseholdId { get; set; }
+    /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
+    public Followup() { JsonKeyOrder = System.Array.Empty<string>(); }
+
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    string _type = "idle";
+    public string? Label { get => _label; set { if (value != null) JsJson.NoteKey(this, "label"); _label = value; } }
+    string? _label;
+    public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
+    string? _objectId;
+    public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
+    string? _verb;
+    public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
+    string? _clip;
+    public double? Hold { get => _hold; set { if (value != null) JsJson.NoteKey(this, "hold"); _hold = value; } }
+    double? _hold;
+    public bool? UntilRested { get => _untilRested; set { if (value != null) JsJson.NoteKey(this, "untilRested"); _untilRested = value; } }
+    bool? _untilRested;
+    public string? PartnerId { get => _partnerId; set { if (value != null) JsJson.NoteKey(this, "partnerId"); _partnerId = value; } }
+    string? _partnerId;
+    public CommuteAim? Aim { get => _aim; set { if (value != null) JsJson.NoteKey(this, "aim"); _aim = value; } }
+    CommuteAim? _aim;
+    public string? By { get => _by; set { if (value != null) JsJson.NoteKey(this, "by"); _by = value; } }
+    string? _by;
+    public string? WorkplaceId { get => _workplaceId; set { if (value != null) JsJson.NoteKey(this, "workplaceId"); _workplaceId = value; } }
+    string? _workplaceId;
+    public string? HostHouseholdId { get => _hostHouseholdId; set { if (value != null) JsJson.NoteKey(this, "hostHouseholdId"); _hostHouseholdId = value; } }
+    string? _hostHouseholdId;
 
     public static Followup Idle(string? label = null) => new() { Type = "idle", Label = label };
     public Followup Copy() => (Followup)MemberwiseClone();
@@ -164,33 +179,57 @@ public sealed class Waypoint : JsObject
 /// <summary>A go, use, talk, shift or ride. `Type` says which fields it carries.</summary>
 public sealed class Action : JsObject
 {
-    public string Type { get; set; } = "";
+    /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
+    public Action() { JsonKeyOrder = System.Array.Empty<string>(); }
+
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    string _type = "";
     // go / ride
-    public List<Waypoint>? Waypoints { get; set; }
-    public Followup? Next { get; set; }
-    public double? Stuck { get; set; }
-    public double? Replans { get; set; }
-    public double? Best { get; set; }
-    public double? BestLeft { get; set; }
-    public double? Idle { get; set; }
+    public List<Waypoint>? Waypoints { get => _waypoints; set { if (value != null) JsJson.NoteKey(this, "waypoints"); _waypoints = value; } }
+    List<Waypoint>? _waypoints;
+    public Followup? Next { get => _next; set { if (value != null) JsJson.NoteKey(this, "next"); _next = value; } }
+    Followup? _next;
+    public double? Stuck { get => _stuck; set { if (value != null) JsJson.NoteKey(this, "stuck"); _stuck = value; } }
+    double? _stuck;
+    public double? Replans { get => _replans; set { if (value != null) JsJson.NoteKey(this, "replans"); _replans = value; } }
+    double? _replans;
+    public double? Best { get => _best; set { if (value != null) JsJson.NoteKey(this, "best"); _best = value; } }
+    double? _best;
+    public double? BestLeft { get => _bestLeft; set { if (value != null) JsJson.NoteKey(this, "bestLeft"); _bestLeft = value; } }
+    double? _bestLeft;
+    public double? Idle { get => _idle; set { if (value != null) JsJson.NoteKey(this, "idle"); _idle = value; } }
+    double? _idle;
     // use
-    public string? ObjectId { get; set; }
-    public string? Verb { get; set; }
-    public string? Clip { get; set; }
+    public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
+    string? _objectId;
+    public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
+    string? _verb;
+    public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
+    string? _clip;
     // use / talk
-    public double? Remaining { get; set; }
-    public string? Stage { get; set; }
-    public double? StageTime { get; set; }
-    public bool? UntilRested { get; set; }
-    public string? Label { get; set; }
-    public SimObject? From { get; set; }
+    public double? Remaining { get => _remaining; set { if (value != null) JsJson.NoteKey(this, "remaining"); _remaining = value; } }
+    double? _remaining;
+    public string? Stage { get => _stage; set { if (value != null) JsJson.NoteKey(this, "stage"); _stage = value; } }
+    string? _stage;
+    public double? StageTime { get => _stageTime; set { if (value != null) JsJson.NoteKey(this, "stageTime"); _stageTime = value; } }
+    double? _stageTime;
+    public bool? UntilRested { get => _untilRested; set { if (value != null) JsJson.NoteKey(this, "untilRested"); _untilRested = value; } }
+    bool? _untilRested;
+    public string? Label { get => _label; set { if (value != null) JsJson.NoteKey(this, "label"); _label = value; } }
+    string? _label;
+    public SimObject? From { get => _from; set { if (value != null) JsJson.NoteKey(this, "from"); _from = value; } }
+    SimObject? _from;
     // talk
-    public string? PartnerId { get; set; }
+    public string? PartnerId { get => _partnerId; set { if (value != null) JsJson.NoteKey(this, "partnerId"); _partnerId = value; } }
+    string? _partnerId;
     // shift
-    public string? WorkplaceId { get; set; }
-    public double? Banked { get; set; }
+    public string? WorkplaceId { get => _workplaceId; set { if (value != null) JsJson.NoteKey(this, "workplaceId"); _workplaceId = value; } }
+    string? _workplaceId;
+    public double? Banked { get => _banked; set { if (value != null) JsJson.NoteKey(this, "banked"); _banked = value; } }
+    double? _banked;
     // ride
-    public CommuteAim? Aim { get; set; }
+    public CommuteAim? Aim { get => _aim; set { if (value != null) JsJson.NoteKey(this, "aim"); _aim = value; } }
+    CommuteAim? _aim;
 
     public Action Copy() => (Action)MemberwiseClone();
 }
@@ -250,6 +289,8 @@ public sealed class Carried : JsObject
 
 public sealed class Agent : JsObject
 {
+    // Optional keys note themselves when first set, so a save lists them in the order the
+    // TypeScript object gained them (see JsJson.NoteKey).
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     /// <summary>"player" | "resident".</summary>
@@ -260,35 +301,50 @@ public sealed class Agent : JsObject
     public double Z { get; set; }
     public double Yaw { get; set; }
     public NeedValues Needs { get; set; } = new();
-    public Motives? Motives { get; set; }
-    public string? NeedSet { get; set; }
+    public Motives? Motives { get => _motives; set { if (value != null) JsJson.NoteKey(this, "motives"); _motives = value; } }
+    Motives? _motives;
+    public string? NeedSet { get => _needSet; set { if (value != null) JsJson.NoteKey(this, "needSet"); _needSet = value; } }
+    string? _needSet;
     public Traits Traits { get; set; } = new();
     public double Money { get; set; }
     public double AgeYears { get; set; }
     public string LifeStage { get; set; } = "adult";
-    public double? Story { get; set; }
+    public double? Story { get => _story; set { if (value != null) JsJson.NoteKey(this, "story"); _story = value; } }
+    double? _story;
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public Action? Action { get; set; }
-    public CommuteTrip? Commute { get; set; }
-    public BodyChannels? Channels { get; set; }
-    public List<QueuedUse>? Queue { get; set; }
+    public CommuteTrip? Commute { get => _commute; set { if (value != null) JsJson.NoteKey(this, "commute"); _commute = value; } }
+    CommuteTrip? _commute;
+    public BodyChannels? Channels { get => _channels; set { if (value != null) JsJson.NoteKey(this, "channels"); _channels = value; } }
+    BodyChannels? _channels;
+    public List<QueuedUse>? Queue { get => _queue; set { if (value != null) JsJson.NoteKey(this, "queue"); _queue = value; } }
+    List<QueuedUse>? _queue;
     public List<Memory> Memory { get; set; } = new();
-    public List<Goal>? Goals { get; set; }
-    public Emotion? Emotion { get; set; }
-    public string? LastAct { get; set; }
-    public Dawn? Dawn { get; set; }
+    public List<Goal>? Goals { get => _goals; set { if (value != null) JsJson.NoteKey(this, "goals"); _goals = value; } }
+    List<Goal>? _goals;
+    public Emotion? Emotion { get => _emotion; set { if (value != null) JsJson.NoteKey(this, "emotion"); _emotion = value; } }
+    Emotion? _emotion;
+    public string? LastAct { get => _lastAct; set { if (value != null) JsJson.NoteKey(this, "lastAct"); _lastAct = value; } }
+    string? _lastAct;
+    public Dawn? Dawn { get => _dawn; set { if (value != null) JsJson.NoteKey(this, "dawn"); _dawn = value; } }
+    Dawn? _dawn;
     public double SocialCooldown { get; set; }
     public double ThinkAt { get; set; }
     public LookV2 Look { get; set; } = new();
     public Wearing Wearing { get; set; } = new();
-    public OrderedMap<string>? LastWorn { get; set; }
-    public double? DressLock { get; set; }
-    public List<Skill>? Skills { get; set; }
+    public OrderedMap<string>? LastWorn { get => _lastWorn; set { if (value != null) JsJson.NoteKey(this, "lastWorn"); _lastWorn = value; } }
+    OrderedMap<string>? _lastWorn;
+    public double? DressLock { get => _dressLock; set { if (value != null) JsJson.NoteKey(this, "dressLock"); _dressLock = value; } }
+    double? _dressLock;
+    public List<Skill>? Skills { get => _skills; set { if (value != null) JsJson.NoteKey(this, "skills"); _skills = value; } }
+    List<Skill>? _skills;
     /// <summary>Derived from look and wearing. Not saved.</summary>
     [JsonIgnore]
     public Appearance Appearance { get; set; } = new();
-    public Hands? Hands { get; set; }
-    public Carried? Carried { get; set; }
+    public Hands? Hands { get => _hands; set { if (value != null) JsJson.NoteKey(this, "hands"); _hands = value; } }
+    Hands? _hands;
+    public Carried? Carried { get => _carried; set { if (value != null) JsJson.NoteKey(this, "carried"); _carried = value; } }
+    Carried? _carried;
 }
 
 public sealed class Block : JsObject
@@ -317,11 +373,14 @@ public sealed class SimObject : JsObject
     public Block? Block { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public double? Servings { get; set; }
-    public bool? Lit { get; set; }
+    public bool? Lit { get => _lit; set { if (value != null) JsJson.NoteKey(this, "lit"); _lit = value; } }
+    bool? _lit;
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? OccupantId { get; set; }
-    public double? Story { get; set; }
-    public bool? Unreachable { get; set; }
+    public double? Story { get => _story; set { if (value != null) JsJson.NoteKey(this, "story"); _story = value; } }
+    double? _story;
+    public bool? Unreachable { get => _unreachable; set { if (value != null) JsJson.NoteKey(this, "unreachable"); _unreachable = value; } }
+    bool? _unreachable;
 
     public SimObject Copy()
     {

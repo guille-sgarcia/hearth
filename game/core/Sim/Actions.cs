@@ -43,6 +43,7 @@ public static partial class Actions
             }
         }
         agent.Hands = null;
+        JsJson.DeleteKey(agent, "hands");
     }
 
     /// <summary>A posture use this far from its piece has been left behind, and does not resume.</summary>
