@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Godot;
 using Hearth.People.LookData;
 
@@ -38,6 +39,18 @@ public partial class Studio : Node3D
     }
 
     public override void _Ready()
+    {
+        try { Setup(); }
+        catch (Exception e)
+        {
+            // A shot run must always end: a failed build quits with an error instead of hanging.
+            GD.PrintErr($"studio setup failed: {e}");
+            if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--shot"))) { _shot = null; GetTree().Quit(1); }
+            else throw;
+        }
+    }
+
+    void Setup()
     {
         var args = new Dictionary<string, string>();
         foreach (var arg in OS.GetCmdlineUserArgs())
@@ -162,8 +175,24 @@ public partial class Studio : Node3D
         if (_shot is null) return;
         _frames++;
         if (_frames < _shotFrames) return;
-        GetViewport().GetTexture().GetImage().SavePng(_shot);
-        GD.Print($"saved {_shot}");
-        GetTree().Quit();
+        string path = _shot;
+        _shot = null;
+        // With no renderer (--headless) the viewport has no texture to read: say so and quit all the same.
+        Image? image = null;
+        if (DisplayServer.GetName() != "headless" && RenderingServer.GetCurrentRenderingDriverName() != "dummy")
+        {
+            try { image = GetViewport().GetTexture()?.GetImage(); }
+            catch (Exception e) { GD.PushWarning($"no image: {e.Message}"); }
+        }
+        int code = 0;
+        // Headless is a known no-image mode (a build-only run): not an error.
+        if (image is null) { GD.Print($"no image in this display mode ({DisplayServer.GetName()}): {path} not written"); code = DisplayServer.GetName() == "headless" ? 0 : 1; }
+        else
+        {
+            var err = image.SavePng(path);
+            if (err == Error.Ok) GD.Print($"saved {path}");
+            else { GD.PrintErr($"could not save {path}: {err}"); code = 1; }
+        }
+        GetTree().Quit(code);
     }
 }
