@@ -141,7 +141,7 @@ void fragment() {
     {
         Code = @"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
-uniform float roughness_base = 0.6;
+uniform float roughness_base = 0.72;
 varying vec3 rest;
 " + Noise + @"
 void vertex() {
@@ -155,9 +155,9 @@ void fragment() {
 	float strand = hearth_noise(vec3(UV.x * 160.0, UV.y * 6.0, 0.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, UV.y * 14.0, 3.0)) * 0.4;
 	ALBEDO = COLOR.rgb * (0.78 + 0.44 * strand);
 	ROUGHNESS = roughness_base;
-	SPECULAR = 0.35;
+	SPECULAR = 0.22;
 	ANISOTROPY_FLOW = vec2(0.0, 1.0);
-	ANISOTROPY = 0.6;
+	ANISOTROPY = 0.35;
 	BACKLIGHT = COLOR.rgb * 0.3;
 }
 ",

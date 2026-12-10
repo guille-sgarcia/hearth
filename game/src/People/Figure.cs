@@ -117,6 +117,17 @@ public partial class Figure : Node3D
         var hair = HairBuilder.Build(person, outfit);
         if (hair is not null)
         {
+            foreach (var eb in hair.Bones)
+            {
+                int id = fig.Skeleton.GetBoneCount();
+                fig.Skeleton.AddBone(eb.Name);
+                fig.Skeleton.SetBoneParent(id, eb.Parent);
+                var parentAt = eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : hair.Bones[eb.Parent - Bone.Count].Rest;
+                fig.Skeleton.SetBoneRest(id, new Transform3D(Basis.Identity, eb.Rest - parentAt));
+                fig.Skeleton.SetBonePosePosition(id, eb.Rest - parentAt);
+                fig.Skeleton.SetBonePoseRotation(id, Quaternion.Identity);
+                skin.AddNamedBind(eb.Name, new Transform3D(Basis.Identity, -eb.Rest));
+            }
             foreach (var h in hair.Meshes)
             {
                 var mi = new MeshInstance3D { Name = h.Name, Mesh = h.Mesh, Skin = skin, MaterialOverride = h.Material };

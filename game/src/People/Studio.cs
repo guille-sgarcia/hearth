@@ -86,8 +86,10 @@ public partial class Studio : Node3D
         float dist = (2.4f + width * 1.1f) / zoom;
         float yaw = view switch { "three" => 0.6f, "side" => MathF.PI / 2, "back" => MathF.PI, _ => 0 };
         var focus = new Vector3(0, _pose == PoseKind.Sit ? 0.7f : 0.88f, 0);
+        if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
         if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
         if (view == "feet") { focus = new Vector3(_people[0].Position.X, 0.08f, 0); dist = 0.7f / zoom; yaw = 0.6f; }
+        if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
         _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, 0.12f * dist, MathF.Cos(yaw) * dist);
         _camera.LookAt(focus, Vector3.Up);
     }
