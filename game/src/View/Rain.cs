@@ -50,7 +50,7 @@ public partial class Rain : Node3D
             ProximityFadeDistance = 0.3f,
         };
         _streak.AlbedoTexture = StreakTexture();
-        var mesh = new QuadMesh { Size = new Vector2(0.014f, 0.42f), Material = _streak };
+        var mesh = new QuadMesh { Size = new Vector2(0.018f, 0.55f), Material = _streak };
 
         _splash = new GpuParticles3D
         {
@@ -115,6 +115,24 @@ public partial class Rain : Node3D
         Visible = false;
     }
 
+    /// <summary>
+    /// A box over each closed building up to its wall tops, so rain stops where the roof is even
+    /// while the cutaway has the roof hidden (the height field only sees what is drawn).
+    /// </summary>
+    public void Shelter(LaneIndex lane)
+    {
+        foreach (var s in lane.Structures.Values)
+        {
+            if (s.Kind is StructureKind.Street || s.Plan.Size == Vector2.Zero || s.Walls.Count == 0) continue;
+            var top = s.FloorTop;
+            foreach (var wall in s.Walls) top = Mathf.Max(top, LaneIndex.WorldBox(wall).End.Y);
+            var box = new GpuParticlesCollisionBox3D { Name = $"Shelter_{s.Id}", Size = new Vector3(s.Plan.Size.X + 0.6f, top, s.Plan.Size.Y + 0.6f) };
+            AddChild(box);
+            box.TopLevel = true;
+            box.GlobalPosition = new Vector3(s.Plan.GetCenter().X, top / 2, s.Plan.GetCenter().Y);
+        }
+    }
+
     /// <summary>A soft vertical streak: bright head, fading tail, feathered sides.</summary>
     static Texture2D StreakTexture()
     {
@@ -142,6 +160,6 @@ public partial class Rain : Node3D
         _fall.InitialVelocityMin = fall * 0.85f;
         _fall.InitialVelocityMax = fall * 1.15f;
         _drops.AmountRatio = storm ? 1f : 0.55f;
-        _streak.AlbedoColor = new Color(0.8f, 0.85f, 0.92f, storm ? 0.42f : 0.3f);
+        _streak.AlbedoColor = new Color(0.8f, 0.85f, 0.92f, storm ? 0.5f : 0.38f);
     }
 }

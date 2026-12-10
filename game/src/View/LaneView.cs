@@ -43,15 +43,24 @@ public partial class LaneView : Node3D
 
     public override void _Ready()
     {
+        // The export's bare foliage ball in the Ash bedroom hall (its pot sat under the raised floor):
+        // it read as a stray green ball in the way, as in the web build.
+        if (City.FindChild("ash_plant", true, false) is { } plant)
+        {
+            plant.GetParent().RemoveChild(plant);
+            plant.Free();
+        }
         Lane = LaneIndex.Build(City);
         Materials = new LaneMaterials(Lane);
         Collision = new LaneCollision(Lane);
         Doors = new LaneDoors(Lane);
         Lights = new LaneLights(Lane, this);
+        HouseNumbers.Mount(Lane, this);
         Cutaway = new WallCutaway(Lane);
         Probes = new InteriorProbes(Lane, this);
         Rain = new Rain { Name = "Rain" };
         AddChild(Rain);
+        Rain.Shelter(Lane);
         Wind.Settle(State.Weather);
         GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");
     }

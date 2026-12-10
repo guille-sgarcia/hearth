@@ -59,6 +59,8 @@ public sealed class LaneIndex
     public List<(MeshInstance3D Mesh, string Kind)> Meshes { get; } = new();
     /// <summary>Window boxes, curtains, corner trims and downspouts that go when their wall comes down.</summary>
     public List<MeshInstance3D> Dressings { get; } = new();
+    /// <summary>Furniture roots by their sim object id (<c>hearth_id</c>: ash-bed, ash-desk, birch-cupboard, ...).</summary>
+    public Dictionary<string, Node3D> Pieces { get; } = new();
     /// <summary>Porch roofs and awnings, put away while they hide the person.</summary>
     public List<MeshInstance3D> Canopies { get; } = new();
 
@@ -126,6 +128,8 @@ public sealed class LaneIndex
             }
         }
         var structure = structureId != "" ? StructureOf(structureId) : null;
+        var pieceId = HearthMeta.Str(node, "hearth_id");
+        if (pieceId != "" && node is Node3D piece) Pieces[pieceId] = piece;
         var name = node.Name.ToString();
         switch (node)
         {

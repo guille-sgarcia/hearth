@@ -23,6 +23,8 @@ public sealed class LaneMaterials
         public Color Albedo;
         public float Roughness;
         public float Darken;
+        /// <summary>The smoothest it gets when soaked.</summary>
+        public float WetRoughness;
     }
 
     readonly Dictionary<StandardMaterial3D, Surface> _seen = new();
@@ -104,7 +106,7 @@ public sealed class LaneMaterials
                 mat.SubsurfScatterStrength = 0.25f;
                 mat.SubsurfScatterSkinMode = false;
                 mat.SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx;
-                AddOutdoor(mat, 0.12f);
+                AddOutdoor(mat, 0.12f, 0.5f);
                 break;
             case Surface.Lawn:
                 // Untextured lawns get a fine grass grain in world space, so close up they are not flat paint.
@@ -116,7 +118,7 @@ public sealed class LaneMaterials
                 mat.NormalEnabled = true;
                 mat.NormalTexture = GrassNormal();
                 mat.NormalScale = 0.35f;
-                AddOutdoor(mat, 0.15f);
+                AddOutdoor(mat, 0.15f, 0.45f);
                 break;
             case Surface.Ground:
                 mat.Roughness = Mathf.Max(mat.Roughness, 0.9f);
@@ -170,8 +172,15 @@ public sealed class LaneMaterials
         }
     }
 
-    void AddOutdoor(StandardMaterial3D mat, float darken) =>
-        _outdoor.Add(new Outdoor { Material = mat, Albedo = mat.AlbedoColor, Roughness = mat.Roughness, Darken = darken });
+    void AddOutdoor(StandardMaterial3D mat, float darken, float wetRoughness = -1) =>
+        _outdoor.Add(new Outdoor
+        {
+            Material = mat,
+            Albedo = mat.AlbedoColor,
+            Roughness = mat.Roughness,
+            Darken = darken,
+            WetRoughness = wetRoughness >= 0 ? wetRoughness : 0.18f + darken * 0.6f,
+        });
 
     /// <summary>
     /// Rain on the street: 0 dry to 1 soaked. Outdoor surfaces darken (water fills their
@@ -186,7 +195,7 @@ public sealed class LaneMaterials
         {
             var dark = 1f - o.Darken * wet;
             o.Material.AlbedoColor = new Color(o.Albedo.R * dark, o.Albedo.G * dark, o.Albedo.B * dark, o.Albedo.A);
-            o.Material.Roughness = Mathf.Lerp(o.Roughness, Mathf.Min(o.Roughness, 0.18f + o.Darken * 0.6f), wet);
+            o.Material.Roughness = Mathf.Lerp(o.Roughness, Mathf.Min(o.Roughness, o.WetRoughness), wet);
         }
     }
 
