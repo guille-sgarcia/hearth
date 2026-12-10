@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The simulation is its own Godot-free library so it runs headless under dotnet test. -->
-    <Compile Remove="core/**;tests/**" />
+    <Compile Remove="core/**;tests/**;tools/**" />
     <ProjectReference Include="core/Hearth.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,418 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+public static partial class Actions
+{
+    public static void BeginIntent(World world, Agent agent, Intent intent)
+    {
+        if (intent.Type == "wander")
+        {
+            var state = world.Rng;
+            for (var i = 0; i < 8; i++)
+            {
+                var rollX = Rng.RangeRng(state, Math.Max(Layout.BOUNDS.MinX + 1, agent.X - 7), Math.Min(Layout.BOUNDS.MaxX - 1, agent.X + 7));
+                state = rollX.State;
+                var rollZ = Rng.RangeRng(state, Math.Max(Layout.BOUNDS.MinZ + 1, agent.Z - 7), Math.Min(Layout.BOUNDS.MaxZ - 1, agent.Z + 7));
+                state = rollZ.State;
+                if (!Grid.BodyBlocked(rollX.Value, rollZ.Value, 0.05, StoryOf(agent)))
+                {
+                    world.Rng = state;
+                    Go(world, agent, rollX.Value, rollZ.Value, Followup.Idle());
+                    return;
+                }
+            }
+            world.Rng = state;
+            var posture = Channels.EnsureChannels(agent).Posture;
+            if (posture?.Type == "go") Commit(world, agent, posture, null);
+            return;
+        }
+        if (intent.Type == "seek")
+        {
+            var partner = FindAgent(world, intent.PartnerId);
+            if (partner == null) return;
+            var near = JsMath.Hypot(partner.X - agent.X, partner.Z - agent.Z) < 1.8;
+            if (near && DeclinesDraft(agent, partner))
+            {
+                agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
+                return;
+            }
+            if (near)
+            {
+                OfferSocial(world, agent, partner.Id, "chat");
+                return;
+            }
+            Go(world, agent, partner.X, partner.Z, new Followup { Type = "talk", PartnerId = partner.Id }, null, StoryOf(partner));
+            return;
+        }
+        if (intent.Type == "job")
+        {
+            var site = Workplaces.WorkSiteById(intent.WorkplaceId!);
+            if (site == null) return;
+            Households.LeaveGuest(world, agent.Id);
+            if (JsMath.Hypot(site.UseX - agent.X, site.UseZ - agent.Z) <= 0.75)
+            {
+                Shift.BeginShift(agent, site.Id, world);
+                return;
+            }
+            Go(world, agent, site.UseX, site.UseZ, new Followup { Type = "shift", WorkplaceId = site.Id });
+            return;
+        }
+        if (intent.Type == "visit")
+        {
+            var home = Households.HouseholdById(world, intent.HostHouseholdId!);
+            var door = home != null ? Households.DoorStep(home.HomeChunkId) : null;
+            if (home == null || door == null) return;
+            if (JsMath.Hypot(door.Value.X - agent.X, door.Value.Z - agent.Z) <= 0.8)
+            {
+                if (!Households.ArriveGuest(world, agent, home.Id) && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+                return;
+            }
+            Go(world, agent, door.Value.X, door.Value.Z, new Followup { Type = "visit", HostHouseholdId = home.Id });
+            return;
+        }
+        if (intent.Type == "tend")
+        {
+            var site = Workplaces.WorkSiteById(LaneShop.LANE_SHOP_ID);
+            if (site == null) return;
+            Go(world, agent, site.UseX, site.UseZ, Followup.Idle());
+            return;
+        }
+        if (intent.Type == "study")
+        {
+            BeginIntent(world, agent, new Intent { Type = "work", ObjectId = Study.TRAINING_ROOM_OBJECT, OfferId = "read" });
+            return;
+        }
+        var obj = FindObject(world, intent.ObjectId);
+        if (obj == null || ObjectActions.ReservedBy(world, obj.Id, agent.Id)) return;
+        if (obj.ChunkId == agent.HomeChunkId) Households.LeaveGuest(world, agent.Id);
+        var verb = intent.Type == "eat" ? "eat" : intent.Type == "sleep" ? "sleep" : intent.Type == "work" ? "work" : "sit";
+        var offers = ObjectActions.OffersFor(obj).Where(offer => offer.Light == null).ToList();
+        var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
+        var next = chosen != null
+            ? new Followup { Type = "use", ObjectId = obj.Id, Verb = chosen.Verb, Clip = chosen.Clip, Hold = chosen.Hold, UntilRested = chosen.UntilRested, Label = chosen.Label }
+            : new Followup { Type = "use", ObjectId = obj.Id, Verb = verb, Clip = ObjectActions.ClipFor(verb) };
+        var approach = ObjectActions.ApproachOf(world, obj, agent.Id, next.Clip);
+        if (CanLayerHere(agent, next, approach.X, approach.Z, StoryOf(obj)))
+        {
+            StartFollowup(world, agent, next, null);
+            return;
+        }
+        Go(world, agent, approach.X, approach.Z, next, obj.Id, StoryOf(obj));
+    }
+
+    /// <summary>A resident does not put the player into a chat.</summary>
+    static bool DeclinesDraft(Agent agent, Agent partner) => partner.Role == "player" && agent.Role != "player";
+
+    static bool SameAim(CommuteAim a, CommuteAim b)
+    {
+        if (a.Place != b.Place) return false;
+        return a.Place == "home" || (b.Place == "work" && a.WorkplaceId == b.WorkplaceId);
+    }
+
+    static Action? PostureOf(Agent agent) => agent.Channels?.Posture ?? agent.Action;
+
+    static bool GoingTo(Agent agent, CommuteAim aim)
+    {
+        var action = PostureOf(agent);
+        if (action == null) return false;
+        if (action.Type == "ride") return SameAim(action.Aim!, aim);
+        if (action.Type == "shift" && aim.Place == "work") return action.WorkplaceId == aim.WorkplaceId;
+        if (action.Type == "go" && (action.Next!.Type == "board" || action.Next.Type == "arrive")) return SameAim(action.Next.Aim!, aim);
+        return false;
+    }
+
+    static bool CanLeaveForWork(World world, Agent agent)
+    {
+        if (Channels.LiveTalk(agent) != null) return false;
+        if (world.Agents.Any(other => Channels.LiveTalk(other)?.PartnerId == agent.Id)) return false;
+        var action = PostureOf(agent);
+        var due = world.Clock.Day * 1440 + world.Clock.Minute >= agent.ThinkAt;
+        if (action == null || action.Type == "talk") return due;
+        if (action.Type == "go" && action.Next!.Type == "idle") return due;
+        if (action.Type == "use")
+        {
+            var clip = action.Clip ?? action.Verb;
+            return clip == "sit" || clip == "recline";
+        }
+        return false;
+    }
+
+    static void StartRide(World world, Agent agent, CommuteAim aim)
+    {
+        var stop = Commute.StreetStop(agent, aim);
+        var goal = Commute.AlightAt(agent, aim);
+        if (stop == null || goal == null)
+        {
+            agent.Action = null;
+            return;
+        }
+        var stops = Commute.RideStops(agent.X, stop.Value.X);
+        Spot? only = stops.Count == 1 ? stops[0] : null;
+        var already = only != null && JsMath.Hypot(only.Value.X - agent.X, only.Value.Z - agent.Z) < 0.7 && Math.Abs(agent.Z - StreetMap.LANE_Z) < 1.3;
+        if (stops.Count == 0 || already)
+        {
+            Go(world, agent, goal.Value.X, goal.Value.Z, new Followup { Type = "arrive", Aim = aim, By = "ride" });
+            return;
+        }
+        var first = stops[0];
+        agent.Story = 0;
+        agent.Yaw = JsTrig.Atan2(first.X - agent.X, first.Z - agent.Z);
+        Take(agent, new Action { Type = "ride", Waypoints = stops.Select(item => new Waypoint(item.X, item.Z)).ToList(), Aim = aim });
+    }
+
+    static void Depart(World world, Agent agent, CommuteAim aim, string mode)
+    {
+        var goal = Commute.AlightAt(agent, aim);
+        if (goal == null) return;
+        if (mode == "walk")
+        {
+            Go(world, agent, goal.Value.X, goal.Value.Z, new Followup { Type = "arrive", Aim = aim, By = "walk" });
+            return;
+        }
+        if (Math.Abs(agent.Z - StreetMap.LANE_Z) > 1.35)
+        {
+            Go(world, agent, Math.Max(-40, Math.Min(118, agent.X)), StreetMap.LANE_Z, new Followup { Type = "board", Aim = aim });
+            return;
+        }
+        StartRide(world, agent, aim);
+    }
+
+    static string TripChoice(World world, Agent agent, CommuteAim aim, bool late)
+    {
+        var goal = Commute.AlightAt(agent, aim);
+        if (goal == null) return "walk";
+        var meters = Commute.CommuteMeters(new Spot(agent.X, agent.Z), goal.Value);
+        var wet = Commute.LaneIsWet(world.Seed, world.Clock.Day, Commute.MinuteOfDay(world.Clock.Minute));
+        return Commute.ChooseCommute(new CommuteChoice(meters, wet, late));
+    }
+
+    /// <summary>Residents with a Cinder Lane job walk or ride there while the shift is open, and back home when it closes.</summary>
+    public static void UpdateCommutes(World world)
+    {
+        foreach (var agent in world.Agents)
+        {
+            var job = Commute.LaneJob(world, agent);
+            if (job == null) continue;
+            var minute = Commute.MinuteOfDay(world.Clock.Minute);
+            var phase = Commute.ShiftPhase(minute, job.Start, job.End);
+            var toWork = CommuteAim.Work(job.Site.Id);
+            var toHome = CommuteAim.Home();
+            var there = Commute.AtWorkplace(agent, job.Site);
+            var home = Commute.AtHome(agent);
+
+            if (phase == "after")
+            {
+                if (Commute.MarkMissed(agent, world.Clock.Day, job.Site.Id))
+                {
+                    Remember(world, agent, $"Missed the trip to the {job.Site.Name}. The shift will not pay", place: job.Site.Id, weight: 36, slant: -0.7);
+                }
+                var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || (there && !home);
+                if (!leavingWork || home) continue;
+                if (!GoingTo(agent, toHome))
+                {
+                    CancelAction(world, agent);
+                    Depart(world, agent, toHome, TripChoice(world, agent, toHome, false));
+                }
+                continue;
+            }
+
+            if (phase == "early") continue;
+
+            if (there)
+            {
+                if (PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork)) continue;
+                if (!CanLeaveForWork(world, agent)) continue;
+                if (PostureOf(agent) != null) CancelAction(world, agent);
+                Commute.MarkArrived(agent, world.Clock.Day, job.Site.Id, "walk");
+                Shift.BeginShift(agent, job.Site.Id, world);
+                continue;
+            }
+
+            if (GoingTo(agent, toWork)) continue;
+            if (!CanLeaveForWork(world, agent)) continue;
+            if (PostureOf(agent) != null) CancelAction(world, agent);
+            var late = phase == "open" && Commute.RunningLate(minute, job.Start, false);
+            var mode = TripChoice(world, agent, toWork, late);
+            Commute.MarkGoing(agent, world.Clock.Day, job.Site.Id, mode);
+            Depart(world, agent, toWork, mode);
+        }
+    }
+
+    static void StartFollowup(World world, Agent agent, Followup next, Action? replacing)
+    {
+        void Done()
+        {
+            Commit(world, agent, replacing, null);
+            PromoteQueue(world, agent);
+        }
+        if (next.Type == "board")
+        {
+            Commit(world, agent, replacing, null);
+            StartRide(world, agent, next.Aim!);
+            return;
+        }
+        if (next.Type == "arrive")
+        {
+            if (next.Aim!.Place == "work")
+            {
+                var site = Workplaces.WorkSiteById(next.Aim.WorkplaceId!);
+                if (site != null && Commute.AtWorkplace(agent, site))
+                {
+                    Commit(world, agent, replacing, null);
+                    Commute.MarkArrived(agent, world.Clock.Day, site.Id, next.By!);
+                    Shift.BeginShift(agent, site.Id, world);
+                    var paid = agent.Commute?.Status == "arrived";
+                    Remember(world, agent, next.By == "ride" ? $"Took a ride to the {site.Name}" : $"Walked to the {site.Name}",
+                        place: site.Id, weight: 18, slant: paid ? 0.15 : -0.2);
+                    if (!paid) Remember(world, agent, $"The {site.Name} will not pay today", place: site.Id, weight: 30, slant: -0.55);
+                    return;
+                }
+            }
+            else if (Commute.AtHome(agent))
+            {
+                Commit(world, agent, replacing, null);
+                Remember(world, agent, next.By == "ride" ? "Rode home along Cinder Lane" : "Walked home", place: agent.HomeChunkId, weight: 16, slant: 0.2);
+                return;
+            }
+            Commit(world, agent, replacing, null);
+            return;
+        }
+        if (next.Type == "idle")
+        {
+            var group = SocialModel.GroupOf(world, agent.Id);
+            if (group != null && group.MemberIds.Count >= 2 && (agent.Queue?.Count ?? 0) == 0)
+            {
+                var partnerId = group.MemberIds.FirstOrDefault(id => id != agent.Id);
+                if (!string.IsNullOrEmpty(partnerId))
+                {
+                    Commit(world, agent, replacing, null);
+                    Take(agent, new Action { Type = "talk", PartnerId = partnerId, Remaining = Math.Max(1, group.Remaining) });
+                    agent.Yaw = JsTrig.Atan2(group.Center.X - agent.X, group.Center.Z - agent.Z);
+                    return;
+                }
+            }
+            Done();
+            return;
+        }
+        if (next.Type == "talk")
+        {
+            var partner = FindAgent(world, next.PartnerId);
+            if (partner == null || partner.Id == agent.Id)
+            {
+                Done();
+                return;
+            }
+            var near = JsMath.Hypot(partner.X - agent.X, partner.Z - agent.Z) < 1.8;
+            var grouped = SocialModel.SharedGroup(world, agent.Id, partner.Id);
+            if (grouped != null)
+            {
+                var slot = grouped.Slots.FirstOrDefault(item => item.Id == agent.Id);
+                var atSlot = slot != null && JsMath.Hypot(agent.X - slot.X, agent.Z - slot.Z) < 1.1;
+                if (grouped.Mode == "walk" && partner.Action?.Type == "go" && !atSlot && slot != null)
+                {
+                    Go(world, agent, slot.X, slot.Z, new Followup { Type = "talk", PartnerId = partner.Id }, null, grouped.Story);
+                    return;
+                }
+                if (near || atSlot)
+                {
+                    Commit(world, agent, replacing, null);
+                    var existing = Channels.LiveTalk(agent);
+                    if (existing == null || existing.PartnerId != partner.Id)
+                    {
+                        Take(agent, new Action { Type = "talk", PartnerId = partner.Id, Remaining = Math.Max(1, grouped.Remaining) });
+                    }
+                    agent.Yaw = JsTrig.Atan2(grouped.Center.X - agent.X, grouped.Center.Z - agent.Z);
+                    return;
+                }
+            }
+            var pose = SocialModel.PostureOf(partner);
+            if (near && ((Relationships.IsBusy(partner) && pose != "sit" && pose != "eat") || DeclinesDraft(agent, partner)))
+            {
+                agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
+                Done();
+                return;
+            }
+            if (!near)
+            {
+                Done();
+                return;
+            }
+            Commit(world, agent, replacing, null);
+            OfferSocial(world, agent, partner.Id, "chat");
+            return;
+        }
+        if (next.Type == "shift")
+        {
+            if (CounterWorkplaceShut(world, next.WorkplaceId!))
+            {
+                var site = Workplaces.WorkSiteById(next.WorkplaceId!);
+                TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
+                return;
+            }
+            Shift.BeginShift(agent, next.WorkplaceId!, world);
+            return;
+        }
+        if (next.Type == "visit")
+        {
+            var home = Households.HouseholdById(world, next.HostHouseholdId!);
+            Commit(world, agent, replacing, null);
+            if (home != null && !Households.ArriveGuest(world, agent, home.Id) && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+            PromoteQueue(world, agent);
+            return;
+        }
+        if (next.Clip == "answer")
+        {
+            var caller = CallerOn(world, next.ObjectId!);
+            Commit(world, agent, replacing, null);
+            if (caller != null)
+            {
+                PlayAnswer(agent, caller, next.ObjectId!);
+                var call = Channels.RunningActivities(caller).FirstOrDefault(action => action.Type == "use" && action.Clip == "call");
+                if (call?.Type == "use") call.Remaining = Math.Max(call.Remaining ?? 0, 3);
+            }
+            else PromoteQueue(world, agent);
+            return;
+        }
+        var obj = FindObject(world, next.ObjectId);
+        if (obj == null || (!string.IsNullOrEmpty(obj.OccupantId) && obj.OccupantId != agent.Id))
+        {
+            Done();
+            return;
+        }
+        if (OutOfFood(obj, agent))
+        {
+            ReleaseClaim(world, agent, obj.Id);
+            Done();
+            return;
+        }
+        if (CafeShut(world, obj))
+        {
+            ReleaseClaim(world, agent, obj.Id);
+            TurnFromCounter(world, agent, replacing, obj.UseX, obj.UseZ - 2, "cinder-green");
+            return;
+        }
+        obj.OccupantId = agent.Id;
+        if (next.Verb == "eat" && next.Clip != "snack" && obj.Servings != null && agent.Carried?.Kind != "food") obj.Servings -= 1;
+        var remaining = next.Hold ??
+            (next.Verb == "sleep" ? Math.Max(8, (96 - agent.Needs.Energy) / 2.2) : next.Verb == "eat" ? 6 : next.Verb == "work" ? 18 : 10);
+        Commit(world, agent, replacing, new Action
+        {
+            Type = "use",
+            ObjectId = obj.Id,
+            Verb = next.Verb,
+            Clip = next.Clip ?? ObjectActions.ClipFor(next.Verb!),
+            Remaining = remaining,
+            Stage = "enter",
+            StageTime = 0,
+            UntilRested = next.UntilRested,
+            Label = next.Label,
+        });
+        agent.Yaw = JsTrig.Atan2(obj.X - agent.X, obj.Z - agent.Z);
+        ObjectActions.ClaimWatchSeat(world, obj, agent.Id);
+        Dress.Redress(world, agent);
+    }
+}
