@@ -134,7 +134,7 @@ public sealed class JsonRecordConverterFactory : JsonConverterFactory
     public override bool CanConvert(Type typeToConvert) =>
         typeof(JsonRecord).IsAssignableFrom(typeToConvert)
         && !typeToConvert.IsAbstract
-        && typeToConvert.GetCustomAttribute<JsonConverterAttribute>() == null;
+        && typeToConvert.GetCustomAttribute<JsonConverterAttribute>(inherit: false) == null;
 
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
         (JsonConverter)Activator.CreateInstance(typeof(JsonRecordConverter<>).MakeGenericType(typeToConvert))!;
