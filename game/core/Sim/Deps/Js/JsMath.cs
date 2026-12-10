@@ -75,6 +75,9 @@ public static class JsMath
 
     public static double Hypot(double x, double y, double z) => Hypot(new[] { x, y, z });
 
+    /// <summary>`Math.sign`: NaN stays NaN and zeros keep their sign.</summary>
+    public static double Sign(double value) => value > 0 ? 1 : value < 0 ? -1 : value;
+
     /// <summary>`Number.isFinite`.</summary>
     public static bool IsFinite(double value) => double.IsFinite(value);
 
