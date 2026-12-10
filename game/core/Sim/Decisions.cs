@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>What a resident sets out to do. `Type` says which fields it carries.</summary>
+public sealed class Intent
+{
+    public string Type = "wander";
+    public string? ObjectId;
+    public string? OfferId;
+    public string? WorkplaceId;
+    public string? HostHouseholdId;
+    public string? PartnerId;
+
+    public static Intent Wander() => new() { Type = "wander" };
+    public static Intent Use(string type, string objectId, string? offerId = null) => new() { Type = type, ObjectId = objectId, OfferId = offerId };
+}
+
+public readonly record struct ScoredIntent(double Score, Intent Intent);
+
+/// <summary>decisions.ts: local utility choice.</summary>
+public static class Decisions
+{
+    static readonly string[] FOOD = { "fridge", "cupboard" };
+    static readonly string[] BED = { "bed" };
+    static readonly string[] DESK = { "desk" };
+
+    const double STALE_MINUTES = 150;
+    const double STALE_COST = 14;
+    const double TIE_BAND = 3;
+    public const double VISIT_BASE = 30;
+    const double REPEAT_COST = 9;
+    const double CHORE_BELOW_DESK = 14;
+
+    static readonly ConditionalWeakTable<Agent, Dictionary<string, double>> RECENT = new();
+
+    public static void NoteUsed(World world, Agent agent, string objectId)
+    {
+        var map = RECENT.GetValue(agent, (_) => new Dictionary<string, double>());
+        map[objectId] = world.Clock.Day * 1440 + world.Clock.Minute;
+    }
+
+    /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
+    public static void ResetRecent(Agent agent) => RECENT.Remove(agent);
+
+    static double Staleness(World world, Agent agent, string objectId)
+    {
+        if (!RECENT.TryGetValue(agent, out var map) || !map.TryGetValue(objectId, out var at)) return 0;
+        var ago = world.Clock.Day * 1440 + world.Clock.Minute - at;
+        return ago >= STALE_MINUTES ? 0 : STALE_COST * (1 - ago / STALE_MINUTES);
+    }
+
+    static readonly HashSet<string> PUBLIC_SEATS = new() { "seat", "bench", "lounge", "counter", "table" };
+
+    static double Urge(double value) => 100 - value;
+
+    static double Dist(Agent agent, double x, double z) => JsMath.Hypot(agent.X - x, agent.Z - z);
+
+    static bool Free(World world, Agent agent, SimObject obj)
+    {
+        if (obj.Unreachable == true || ObjectActions.ReservedBy(world, obj.Id, agent.Id)) return false;
+        if (obj.Servings != null && obj.Servings <= 0) return false;
+        return true;
+    }
+
+    static bool MayUse(World world, Agent agent, SimObject obj) => Households.MayEnter(world, agent, obj);
+
+    static List<SimObject> Usable(World world, Agent agent, string[] kind) =>
+        world.Objects.Where((obj) => Array.IndexOf(kind, obj.Kind) >= 0 && MayUse(world, agent, obj) && Free(world, agent, obj)).ToList();
+
+    readonly record struct Fed(SimObject Object, ObjectOffer Offer, double Gain);
+
+    static List<Fed> Feeding(World world, Agent agent, string motive, double least)
+    {
+        var found = new List<Fed>();
+        foreach (var obj in world.Objects)
+        {
+            if (!MayUse(world, agent, obj)) continue;
+            ObjectOffer? best = null;
+            var bestGain = least;
+            foreach (var offer in ObjectActions.OffersFor(obj))
+            {
+                if (offer.Light != null) continue;
+                var gain = Needs.UseGain(offer.Verb, offer.Clip).Of(motive);
+                if (gain >= bestGain)
+                {
+                    best = offer;
+                    bestGain = gain;
+                }
+            }
+            if (best != null && Free(world, agent, obj)) found.Add(new Fed(obj, best, bestGain));
+        }
+        return found;
+    }
+
+    static double PersonalityBias(Agent agent, string kind, bool night)
+    {
+        var sociability = Needs.TraitAxis(agent.Traits.Sociability, 0.5);
+        var diligence = Needs.TraitAxis(agent.Traits.Diligence, 0.5);
+        var play = Needs.TraitAxis(agent.Traits.Playfulness, 1 - diligence * 0.45);
+        var neat = Needs.TraitAxis(agent.Traits.Neatness, 0.5);
+        switch (kind)
+        {
+            case "work": return (diligence - 0.5) * 26;
+            case "fun": return (play - 0.5) * 26;
+            case "wash": return (neat - 0.5) * 26;
+            case "social":
+            case "seek": return (sociability - 0.5) * 18;
+            case "sleep":
+                if (agent.Traits.NightOwl && night) return 6;
+                if (agent.Traits.NightOwl) return -4;
+                return 0;
+            default: return 0;
+        }
+    }
+
+    static double EmotionBias(Emotion emotion, string kind)
+    {
+        if (emotion.Strength < 0.35) return 0;
+        double value = (emotion.Name, kind) switch
+        {
+            ("hungry", "eat") => 6,
+            ("tired", "sleep") => 6,
+            ("lonely", "social") => 6,
+            ("lonely", "seek") => 6,
+            ("bored", "fun") => 6,
+            ("grubby", "wash") => 6,
+            ("restless", "work") => 6,
+            ("uneasy", "comfort") => 6,
+            ("cheerful", "fun") => 3,
+            ("cheerful", "work") => -2,
+            _ => 0,
+        };
+        return value * emotion.Strength;
+    }
+
+    /// <summary>Among scores near the best, any of them may be next.</summary>
+    public static Intent PickIntent(World world, List<ScoredIntent> options)
+    {
+        if (options.Count == 0) return Intent.Wander();
+        var best = double.NegativeInfinity;
+        foreach (var option in options) if (option.Score > best) best = option.Score;
+        var band = options.Where((option) => best - option.Score <= TIE_BAND).ToList();
+        var acted = band.Where((option) => option.Intent.Type != "wander" && option.Score > 9).ToList();
+        if (acted.Count > 0) band = acted;
+        if (band.Count == 1) return band[0].Intent;
+        var roll = Rng.NextRng(world.Rng);
+        world.Rng = roll.State;
+        var index = Math.Min(band.Count - 1, (int)Math.Floor(roll.Value * band.Count));
+        return band[index].Intent;
+    }
+
+    static double WetCost(string kind) => kind == "storm" ? 28 : kind == "rain" ? 22 : 0;
+
+    static double RepeatedMorning(World world, Agent agent, string kind, string objectId)
+    {
+        if (!Calendar.MorningWindow(world.Clock.Minute)) return 0;
+        var dawn = agent.Dawn;
+        if (dawn == null || dawn.Day != world.Clock.Day - 1) return 0;
+        if (dawn.Kind != kind || dawn.ObjectId != objectId) return 0;
+        return 18;
+    }
+
+    static string? MorningStop(Intent intent) => intent.Type switch
+    {
+        "seek" => intent.PartnerId,
+        "job" => intent.WorkplaceId,
+        "visit" => intent.HostHouseholdId,
+        "wander" or "tend" or "study" => null,
+        _ => intent.ObjectId,
+    };
+
+    public static Intent ChooseIntent(World world, Agent agent)
+    {
+        if (agent.Role == "player") return Intent.Wander();
+        var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
+        var weather = Weathers.WeatherAt(world.Seed, world.Clock.Day, world.Clock.Minute);
+        var night = Time.IsNight(world.Clock.Minute);
+        var workHours = !plan.Weekend && Time.IsDayWork(world.Clock.Minute);
+        var full = Needs.NeedSetOf(agent) == "wellbeing";
+        var emotion = Needs.ReadEmotion(agent);
+        agent.Emotion = emotion;
+        var motives = Needs.MotiveLevelsOf(agent);
+        double PlaceAdjust(double x, double z, bool home)
+        {
+            var extra = home ? plan.Home : plan.Outing;
+            var soaked = WetCost(weather.Kind);
+            if (soaked > 0 && !Weathers.IsSheltered(x, z) && Dist(agent, x, z) > 2) extra -= soaked;
+            else if (weather.Kind == "clear" && !Weathers.IsSheltered(x, z) && Dist(agent, x, z) > 2) extra += 8;
+            return extra;
+        }
+        var options = new List<ScoredIntent>();
+
+        Calendar.MorningLean? lean = Calendar.MorningWindow(world.Clock.Minute) ? Calendar.MorningLeanOf(world.Seed, world.Clock.Day, agent.Id) : null;
+        double Adjust(double score, Intent intent)
+        {
+            var total = score + PersonalityBias(agent, intent.Type, night) + EmotionBias(emotion, intent.Type);
+            total += Goals.GoalBias(agent, intent.Type);
+            if (agent.LastAct == intent.Type) total -= REPEAT_COST;
+            if (lean != null && intent.Type == lean.Value.Up) total += 4;
+            if (lean != null && intent.Type == lean.Value.Down) total -= 3;
+            return total;
+        }
+        void Consider(double score, Intent intent)
+        {
+            var stop = MorningStop(intent);
+            var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
+            options.Add(new ScoredIntent(Adjust(next, intent), intent));
+        }
+
+        Consider(9, Intent.Wander());
+
+        foreach (var obj in Usable(world, agent, FOOD))
+        {
+            if (obj.Fixture == "bookcase") continue;
+            if (agent.Carried?.Kind == "food" && obj.Kind == "fridge") continue;
+            var hunger = Urge(agent.Needs.Hunger);
+            var score = hunger * 1.35 - Dist(agent, obj.UseX, obj.UseZ) * 0.45 - Staleness(world, agent, obj.Id);
+            if (agent.Needs.Hunger < 35) score += 25;
+            if (agent.Needs.Hunger < 45) score -= 10;
+            if (obj.ChunkId == agent.HomeChunkId) score += 4;
+            score += plan.Meal;
+            if (plan.Meal == 0 && agent.Needs.Hunger > 56) score -= 26;
+            score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
+            Consider(score, Intent.Use("eat", obj.Id));
+        }
+
+        foreach (var obj in world.Objects)
+        {
+            if (obj.ChunkId != agent.HomeChunkId || ObjectActions.FixtureOf(obj) != "table" || !Free(world, agent, obj)) continue;
+            var hunger = Urge(agent.Needs.Hunger);
+            var score = hunger * 1.35 - Dist(agent, obj.UseX, obj.UseZ) * 0.45 - Staleness(world, agent, obj.Id);
+            if (agent.Needs.Hunger < 35) score += 25;
+            if (agent.Needs.Hunger < 45) score += 6;
+            else score -= 12;
+            score += plan.Meal;
+            if (plan.Meal == 0 && agent.Needs.Hunger > 56) score -= 26;
+            score += PlaceAdjust(obj.UseX, obj.UseZ, true);
+            Consider(score, Intent.Use("eat", obj.Id, "eat"));
+        }
+
+        var rested = agent.Needs.Energy > 88;
+        foreach (var obj in rested ? new List<SimObject>() : Usable(world, agent, BED))
+        {
+            var tired = Urge(agent.Needs.Energy);
+            var score = tired * 1.2 - Dist(agent, obj.UseX, obj.UseZ) * 0.35;
+            if (night) score += plan.NightRest;
+            if (agent.Traits.NightOwl && night) score += 16;
+            if (!night && agent.Needs.Energy > 45) score -= 22;
+            if (obj.ChunkId == agent.HomeChunkId) score += 10;
+            score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
+            Consider(score, Intent.Use("sleep", obj.Id, night || agent.Needs.Energy < 25 ? "sleep" : "nap"));
+        }
+
+        if (full)
+        {
+            foreach (var obj in Usable(world, agent, DESK))
+            {
+                var restless = Urge(agent.Needs.Purpose);
+                var score = restless * (0.55 + agent.Traits.Diligence) - Dist(agent, obj.UseX, obj.UseZ) * 0.3;
+                score += workHours ? 12 : -8;
+                score += plan.Work + PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
+                Consider(score, Intent.Use("work", obj.Id, "work"));
+            }
+            foreach (var (obj, offer, gain) in Feeding(world, agent, "purpose", 1.5))
+            {
+                if (obj.Kind == "desk") continue;
+                var restless = Urge(agent.Needs.Purpose);
+                var score = restless * (0.45 + agent.Traits.Diligence * 0.8) * (gain / 2.4) - Dist(agent, obj.UseX, obj.UseZ) * 0.3;
+                score -= Staleness(world, agent, obj.Id) + CHORE_BELOW_DESK;
+                score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
+                Consider(score, Intent.Use("work", obj.Id, offer.Id));
+            }
+        }
+
+        foreach (var (obj, offer, gain) in Feeding(world, agent, "fun", 1.5))
+        {
+            var score = Urge(motives.Fun) * (0.7 + gain * 0.15) - Dist(agent, obj.UseX, obj.UseZ) * 0.35 - Staleness(world, agent, obj.Id);
+            if (motives.Fun < 30) score += 18;
+            if (night && !agent.Traits.NightOwl) score -= 10;
+            score += plan.Fun + PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
+            Consider(score, Intent.Use("fun", obj.Id, offer.Id));
+        }
+
+        foreach (var (obj, offer, gain) in Feeding(world, agent, "hygiene", 4))
+        {
+            var score = Urge(motives.Hygiene) * (0.75 + gain * 0.05) - Dist(agent, obj.UseX, obj.UseZ) * 0.35 - Staleness(world, agent, obj.Id) * 0.5;
+            if (motives.Hygiene < 30) score += 20;
+            score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
+            Consider(score, Intent.Use("wash", obj.Id, offer.Id));
+        }
+
+        if (agent.SocialCooldown <= 0 && agent.Needs.Social < 70 && Households.VisitingHours(world.Clock.Minute))
+        {
+            foreach (var home in world.Households)
+            {
+                if (home.Id == agent.HouseholdId) continue;
+                if (world.Visits.Any((visit) => visit.GuestId == agent.Id && visit.HostHouseholdId == home.Id)) continue;
+                var door = Households.DoorStep(home.HomeChunkId);
+                if (door == null) continue;
+                var hostNearby = home.MemberIds.Any((id) =>
+                {
+                    var person = world.Agents.FirstOrDefault((p) => p.Id == id);
+                    return person != null && Dist(agent, person.X, person.Z) < 12;
+                });
+                if (hostNearby) continue;
+                double affinity = 0;
+                foreach (var id in home.MemberIds) affinity = Math.Max(affinity, Relationships.AffinityBetween(world, agent.Id, id));
+                if (affinity < 8) continue;
+                var score = VISIT_BASE + Urge(agent.Needs.Social) * 0.6 + affinity * 0.15 - Dist(agent, door.Value.X, door.Value.Z) * 0.2;
+                Consider(score, new Intent { Type = "visit", HostHouseholdId = home.Id });
+            }
+        }
+
+        if (full && motives.Comfort < 62)
+        {
+            foreach (var (obj, offer, _) in Feeding(world, agent, "comfort", 0.6))
+            {
+                var score = Urge(motives.Comfort) * 0.8 - Dist(agent, obj.UseX, obj.UseZ) * 0.35 - Staleness(world, agent, obj.Id);
+                if (motives.Comfort < 30) score += 16;
+                score += PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId);
+                Consider(score, Intent.Use("comfort", obj.Id, offer.Id));
+            }
+        }
+
+        var study = Study.StudyOffer(world, agent);
+        if (study != null) Consider(study.Value, new Intent { Type = "study" });
+        var tend = LaneShop.TendOffer(world, agent);
+        if (tend != null) Consider(tend.Value, new Intent { Type = "tend" });
+
+        if (full && agent.SocialCooldown <= 0)
+        {
+            foreach (var other in world.Agents)
+            {
+                if (other.Id == agent.Id) continue;
+                if (Relationships.IsBusy(other)) continue;
+                var affinity = Relationships.AffinityBetween(world, agent.Id, other.Id);
+                var score =
+                    Urge(agent.Needs.Social) * (0.45 + agent.Traits.Sociability) +
+                    affinity * 0.35 -
+                    Dist(agent, other.X, other.Z) * 0.32 +
+                    SocialDay.SeekBias(world, agent.Id, other.Id);
+                if (affinity >= 55) score += 22;
+                score += plan.Social;
+                var soaked = WetCost(weather.Kind);
+                if (soaked > 0 && !Weathers.IsSheltered(other.X, other.Z) && Dist(agent, other.X, other.Z) > 2) score -= soaked;
+                Consider(score, new Intent { Type = "seek", PartnerId = other.Id });
+            }
+            var company = Feeding(world, agent, "social", 2).Select((fed) => (fed.Object, fed.Offer)).ToList();
+            foreach (var obj in world.Objects)
+            {
+                if (obj.ChunkId.EndsWith("-house", StringComparison.Ordinal) || !PUBLIC_SEATS.Contains(ObjectActions.FixtureOf(obj)) || !Free(world, agent, obj)) continue;
+                var sit = ObjectActions.OffersFor(obj).FirstOrDefault((offer) => offer.Verb == "sit");
+                if (sit != null) company.Add((obj, sit));
+            }
+            foreach (var (obj, offer) in company)
+            {
+                var score =
+                    Urge(agent.Needs.Social) * (0.45 + agent.Traits.Sociability) +
+                    6 -
+                    Dist(agent, obj.UseX, obj.UseZ) * 0.4 -
+                    Staleness(world, agent, obj.Id);
+                Consider(score + plan.Social + PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId), Intent.Use("social", obj.Id, offer.Id));
+            }
+        }
+
+        return PickIntent(world, options);
+    }
+
+    /// <summary>Remember the first real stop of this morning.</summary>
+    public static void NoteDawn(World world, Agent agent, Intent intent)
+    {
+        if (!Calendar.MorningWindow(world.Clock.Minute)) return;
+        if (agent.Dawn?.Day == world.Clock.Day) return;
+        var objectId = MorningStop(intent);
+        if (string.IsNullOrEmpty(objectId)) return;
+        agent.Dawn = new Dawn { Day = world.Clock.Day, Kind = intent.Type, ObjectId = objectId };
+    }
+}

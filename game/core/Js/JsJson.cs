@@ -47,6 +47,9 @@ public abstract class JsObject : IJsonKeyed
 
     string[]? IJsonKeyed.JsonKeyOrder { get => JsonKeyOrder; set => JsonKeyOrder = value; }
     OrderedMap<JsonElement>? IJsonKeyed.JsonExtra { get => JsonExtra; set => JsonExtra = value; }
+
+    /// <summary>`{ ...value }`: the same keys in the same order, members shared.</summary>
+    public JsObject ShallowCopy() => (JsObject)MemberwiseClone();
 }
 
 /// <summary>`JSON.stringify` / `JSON.parse` for the port: camelCase, undefined (null) omitted.</summary>
