@@ -117,9 +117,9 @@ public static class Streams
         foreach (var chunk in Layout.CHUNKS)
         {
             var distance = Layout.DistanceToAabb(x, z, chunk.Bounds);
-            var was = false;
-            foreach (var id in current) if (id == chunk.Id) { was = true; break; }
-            if (distance <= radius || (was && distance <= keep)) active.Add(chunk.Id);
+            if (distance <= radius) { active.Add(chunk.Id); continue; }
+            if (!(distance <= keep)) continue;
+            foreach (var id in current) if (id == chunk.Id) { active.Add(chunk.Id); break; }
         }
         return active;
     }

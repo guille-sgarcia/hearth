@@ -69,17 +69,19 @@ public static class Memories
     public static void FadeMemories(Agent agent, double simMinutes)
     {
         if (simMinutes <= 0 || agent.Memory.Count == 0) return;
-        var next = new List<Memory>();
-        foreach (var item in agent.Memory)
+        // The TypeScript maps to fresh objects; nothing else holds a memory, so fading in place is the same.
+        var memory = agent.Memory;
+        var kept = 0;
+        for (var i = 0; i < memory.Count; i++)
         {
+            var item = memory[i];
             var weight = ClampWeight((item.Weight ?? 40) - FADE_PER_MINUTE * simMinutes);
             if (weight <= 0.5) continue;
-            var copy = (Memory)item.ShallowCopy();
-            if (item.Weight == null) JsJson.AddKey(copy, "weight");
-            copy.Weight = weight;
-            next.Add(copy);
+            if (item.Weight == null) JsJson.AddKey(item, "weight");
+            item.Weight = weight;
+            memory[kept++] = item;
         }
-        agent.Memory = next;
+        if (kept < memory.Count) memory.RemoveRange(kept, memory.Count - kept);
         TrimMemories(agent);
     }
 

@@ -106,6 +106,17 @@ public static class Grid
     public static bool CellBlocked(int ix, int iz, double story = 0)
     {
         if (!Inside(ix, iz)) return true;
+        var cache = CacheFor(story);
+        var at = Index(ix, iz);
+        var known = cache.Blocked[at];
+        if (known != 255) return known == 1;
+        var blocked = CellBlockedUncached(ix, iz, story);
+        cache.Blocked[at] = (byte)(blocked ? 1 : 0);
+        return blocked;
+    }
+
+    static bool CellBlockedUncached(int ix, int iz, double story)
+    {
         var center = CellCenter(ix, iz);
         if (Occupy.LiveBlocked(center, story)) return true;
         if (story != 0) return false;
@@ -113,6 +124,63 @@ public static class Grid
         if (!string.IsNullOrEmpty(omit)) return Layout.PointBlockedExcept(center.X, center.Z, omit);
         return GRID[Index(ix, iz)] == 1;
     }
+
+    /// <summary>
+    /// Per-cell answers for one walk field and story. Every answer here depends only on the static
+    /// city and the published walk field, so they hold until the field is replaced.
+    /// </summary>
+    sealed class FieldCache
+    {
+        public readonly byte[] Blocked = Filled();
+        public readonly byte[] Room = Filled();
+        public readonly double[] Height = FilledHeights();
+
+        static byte[] Filled()
+        {
+            var cache = new byte[COLS * ROWS];
+            Array.Fill(cache, (byte)255);
+            return cache;
+        }
+
+        static double[] FilledHeights()
+        {
+            var cache = new double[COLS * ROWS];
+            Array.Fill(cache, double.NaN);
+            return cache;
+        }
+    }
+
+    [ThreadStatic] static WalkField? cachedField;
+    [ThreadStatic] static Dictionary<double, FieldCache>? fieldCaches;
+
+    static FieldCache CacheFor(double story)
+    {
+        var current = Occupy.WalkField();
+        if (!ReferenceEquals(current, cachedField) || fieldCaches == null)
+        {
+            cachedField = current;
+            fieldCaches = new Dictionary<double, FieldCache>();
+        }
+        if (!fieldCaches.TryGetValue(story, out var cache))
+        {
+            cache = new FieldCache();
+            fieldCaches[story] = cache;
+        }
+        return cache;
+    }
+
+    static double CellHeight(double[] heights, int id)
+    {
+        var known = heights[id];
+        if (!double.IsNaN(known)) return known;
+        var c = CellCenter(id % COLS, id / COLS);
+        var height = Occupy.TerrainHeight(c.X, c.Z);
+        heights[id] = height;
+        return height;
+    }
+
+    /// <summary>Occupy.HeightStepBlocked between two cell centres.</summary>
+    static bool CellStepBlocked(double[] heights, int from, int to) => Math.Abs(CellHeight(heights, to) - CellHeight(heights, from)) > Occupy.STEP_HEIGHT;
 
     static (int Ix, int Iz)? NearestFree(int ix, int iz, double story = 0)
     {
@@ -136,38 +204,27 @@ public static class Grid
     /// <summary>Squeezing past: the walk slides a body this close to a jamb and no closer.</summary>
     public const double PINCH_RADIUS = 0.3;
 
-    static byte[] roomCache = NewRoomCache();
-    static string? roomOmit;
-
-    static byte[] NewRoomCache()
-    {
-        var cache = new byte[COLS * ROWS];
-        Array.Fill(cache, (byte)255);
-        return cache;
-    }
-
     /// <summary>How much room a body has at a cell's centre: 0 to spare, 1 only just fits, 2 does not fit.</summary>
     public static int CellRoom(int ix, int iz, double story = 0)
+    {
+        var cache = CacheFor(story).Room;
+        var at = Index(ix, iz);
+        var known = cache[at];
+        if (known != 255) return known;
+        var room = CellRoomUncached(ix, iz, story);
+        cache[at] = (byte)room;
+        return room;
+    }
+
+    static int CellRoomUncached(int ix, int iz, double story)
     {
         var center = CellCenter(ix, iz);
         var room = 0;
         if (story == 0)
         {
             var omit = Occupy.OmittedStructure();
-            if (omit != roomOmit)
-            {
-                roomCache = NewRoomCache();
-                roomOmit = omit;
-            }
-            var at = Index(ix, iz);
-            var cached = roomCache[at];
-            if (cached == 255)
-            {
-                cached = (byte)(!Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit) ? 0
-                    : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit) ? 1 : 2);
-                roomCache[at] = cached;
-            }
-            room = cached;
+            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit) ? 0
+                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit) ? 1 : 2;
         }
         if (room < 2 && Occupy.LiveBlocked(center, story, room == 0 ? BODY_RADIUS + 0.02 : PINCH_RADIUS))
         {
@@ -185,6 +242,9 @@ public static class Grid
     [ThreadStatic] static float[]? gBuffer;
     [ThreadStatic] static byte[]? closedBuffer;
     [ThreadStatic] static bool[]? openBuffer;
+    [ThreadStatic] static long[]? seqBuffer;
+    [ThreadStatic] static List<int>? touchedBuffer;
+    [ThreadStatic] static PriorityQueue<int, (double F, long Seq)>? heap;
 
     /// <summary>A grid path from one point to another on a story, keeping clear of the bodies in `avoid`.</summary>
     public static List<PathPoint>? FindPath(double x0, double z0, double x1, double z1, double story = 0, IReadOnlyList<Avoid>? avoid = null)
@@ -210,39 +270,51 @@ public static class Grid
         var startI = Index(start.Ix, start.Iz);
         var goalI = Index(goal.Ix, goal.Iz);
         var size = GRID.Length;
-        var came = cameBuffer ??= new int[size];
-        var gScore = gBuffer ??= new float[size];
-        var closed = closedBuffer ??= new byte[size];
-        var inOpen = openBuffer ??= new bool[size];
-        Array.Fill(came, -1);
-        Array.Fill(gScore, float.PositiveInfinity);
-        Array.Clear(closed);
-        Array.Clear(inOpen);
-        var open = new List<int> { startI };
-        inOpen[startI] = true;
+        if (cameBuffer == null)
+        {
+            cameBuffer = new int[size];
+            gBuffer = new float[size];
+            closedBuffer = new byte[size];
+            openBuffer = new bool[size];
+            touchedBuffer = new List<int>();
+            Array.Fill(cameBuffer, -1);
+            Array.Fill(gBuffer, float.PositiveInfinity);
+        }
+        var came = cameBuffer;
+        var gScore = gBuffer!;
+        var closed = closedBuffer!;
+        var inOpen = openBuffer!;
+        // Reset only the cells the last search wrote (every write starts with its gScore).
+        var touched = touchedBuffer!;
+        foreach (var i in touched)
+        {
+            came[i] = -1;
+            gScore[i] = float.PositiveInfinity;
+            closed[i] = 0;
+            inOpen[i] = false;
+        }
+        touched.Clear();
+        // The TypeScript scans an open list for the first lowest f. The same pick, from a heap:
+        // order by f, then by the place in that list (a cell keeps its place while it stays open).
+        var seqOf = seqBuffer ??= new long[size];
+        var open = heap ??= new PriorityQueue<int, (double F, long Seq)>();
+        open.Clear();
+        long seq = 0;
+        double FOf(int id) => (double)gScore[id] + Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz);
         gScore[startI] = 0;
+        touched.Add(startI);
+        seqOf[startI] = seq;
+        open.Enqueue(startI, (FOf(startI), seq++));
+        inOpen[startI] = true;
 
+        var cache = CacheFor(story);
+        var bodies = avoid as Avoid[] ?? System.Linq.Enumerable.ToArray(avoid);
         var expansions = 0;
         while (open.Count > 0 && expansions < 20000)
         {
+            open.TryDequeue(out var current, out var key);
+            if (!inOpen[current] || seqOf[current] != key.Seq || FOf(current) != key.F) continue;
             expansions++;
-            var bestAt = 0;
-            var bestF = double.PositiveInfinity;
-            for (var i = 0; i < open.Count; i++)
-            {
-                var id = open[i];
-                var ix = id % COLS;
-                var iz = id / COLS;
-                var h = Math.Abs(ix - goal.Ix) + Math.Abs(iz - goal.Iz);
-                var f = (double)gScore[id] + h;
-                if (f < bestF)
-                {
-                    bestF = f;
-                    bestAt = i;
-                }
-            }
-            var current = open[bestAt];
-            open.RemoveAt(bestAt);
             inOpen[current] = false;
             if (current == goalI) break;
             if (closed[current] != 0) continue;
@@ -253,30 +325,36 @@ public static class Grid
             {
                 var nx = cx + dx;
                 var nz = cz + dz;
-                if (CellBlocked(nx, nz, story)) continue;
-                if (story == 0 && Occupy.HeightStepBlocked(CellCenter(cx, cz), CellCenter(nx, nz))) continue;
+                if (!Inside(nx, nz)) continue;
                 var nid = Index(nx, nz);
-                if (avoid.Count > 0 && nid != goalI)
+                var known = cache.Blocked[nid];
+                if (known == 255) known = (byte)(CellBlocked(nx, nz, story) ? 1 : 0);
+                if (known == 1) continue;
+                if (story == 0 && CellStepBlocked(cache.Height, current, nid)) continue;
+                if (bodies.Length > 0 && nid != goalI)
                 {
                     var c = CellCenter(nx, nz);
                     var hit = false;
-                    foreach (var body in avoid)
+                    foreach (var body in bodies)
                     {
                         if ((c.X - body.X) * (c.X - body.X) + (c.Z - body.Z) * (c.Z - body.Z) < body.R * body.R) { hit = true; break; }
                     }
                     if (hit) continue;
                 }
-                var room = CellRoom(nx, nz, story);
+                int room = cache.Room[nid];
+                if (room == 255) room = CellRoom(nx, nz, story);
                 var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0);
                 if (tentative < gScore[nid])
                 {
+                    if (float.IsPositiveInfinity(gScore[nid])) touched.Add(nid);
                     came[nid] = current;
                     gScore[nid] = (float)tentative;
                     if (!inOpen[nid])
                     {
-                        open.Add(nid);
+                        seqOf[nid] = seq++;
                         inOpen[nid] = true;
                     }
+                    open.Enqueue(nid, (FOf(nid), seqOf[nid]));
                 }
             }
         }

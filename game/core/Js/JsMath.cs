@@ -103,8 +103,9 @@ public static class JsMath
     /// <summary>`Array.prototype.sort()` with no comparator on strings: UTF-16 code unit order.</summary>
     public static List<string> SortStrings(IEnumerable<string> values)
     {
+        // Equal strings cannot be told apart, so an unstable ordinal sort gives the same list.
         var list = values.ToList();
-        StableSort(list, (left, right) => string.CompareOrdinal(left, right));
+        list.Sort(string.CompareOrdinal);
         return list;
     }
 
