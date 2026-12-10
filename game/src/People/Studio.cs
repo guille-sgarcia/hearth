@@ -21,6 +21,9 @@ public partial class Studio : Node3D
     string? _shot;
     int _frames;
     readonly List<Person> _people = new();
+    readonly List<float> _startX = new();
+    /// <summary>Frames before the shot (--frames=). A live walk reaches the origin at the shot: run with --fixed-fps 30.</summary>
+    int _shotFrames = 12;
     Camera3D _camera = null!;
     bool _live;
     float _t;
@@ -45,6 +48,7 @@ public partial class Studio : Node3D
         }
         static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
         args.TryGetValue("shot", out _shot);
+        if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
         _live = args.ContainsKey("live");
         if (args.TryGetValue("pose", out var pose)) _pose = Enum.Parse<PoseKind>(pose, true);
         float phase = args.TryGetValue("phase", out var ph) ? F(ph) : 0.6f;
@@ -70,7 +74,7 @@ public partial class Studio : Node3D
             p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
             if (_pose == PoseKind.Sit) AddChild(Bench(p.Position, p.SeatHeight));
             AddChild(p);
-            p.MoveTo(p.Position.X, p.Position.Z, 0);
+            p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -1.3f * _shotFrames / 30f : p.Position.Z, 0);
             if (args.TryGetValue("express", out var ex))
                 foreach (var kv in ex.Split(','))
                 {
@@ -78,6 +82,7 @@ public partial class Studio : Node3D
                     p.Express(parts[0], F(parts[1]));
                 }
             _people.Add(p);
+            _startX.Add(p.Position.X);
         }
 
         _camera = new Camera3D { Name = "Camera", Fov = 30, Current = true };
@@ -153,10 +158,10 @@ public partial class Studio : Node3D
         _t += (float)delta;
         if (_live)
             foreach (var p in _people)
-                p.MoveTo(p.Position.X, p.Position.Z + (_pose == PoseKind.Walk ? 1.2f * _t : 0), 0);
+                p.MoveTo(_startX[_people.IndexOf(p)], _pose == PoseKind.Walk ? 1.3f * (_t - _shotFrames / 30f) : 0, 0);
         if (_shot is null) return;
         _frames++;
-        if (_frames < 12) return;
+        if (_frames < _shotFrames) return;
         GetViewport().GetTexture().GetImage().SavePng(_shot);
         GD.Print($"saved {_shot}");
         GetTree().Quit();

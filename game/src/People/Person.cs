@@ -186,7 +186,7 @@ public partial class Person : Node3D
         if (Figure is null) return;
         if (!Frozen) Step(dt);
         else Hold();
-        Figure.Swing?.Tick(dt, this);
+        foreach (var swing in Figure.Swings) swing.Tick(dt, this);
     }
 
     /// <summary>The studio's still: the pose at <see cref="Phase"/>, grounded, no motion.</summary>

@@ -290,11 +290,32 @@ public static class Outfit
             f.Apply(bell, "add", 0.012f);
             cuts[f] = new CutOf { Shell = f.Clone(), Outline = Outline };
             f.Map((dd, x, y, z) => Field.Smax(dd, Outline(x, y, z), 0.0018f), 0.06f);
-            // The skirt hangs from the hips: the legs do not drag it.
-            Garment(name, f, (_, _, _) => bottomC, 0.85f, "plain", (_, _, _, b, w, o) =>
+            // The skirt hangs from the hips: the legs do not drag it. Its hem swings on four short
+            // bones round the hips (front, left, back, right), each a pendulum (HairSwing).
+            float swayFrom = m.HipY - 0.04f;
+            int first = Bone.Count + d.Bones.Count;
+            for (int q = 0; q < 4; q++)
             {
-                b[o] = Bone.Hips; w[o] = 1;
-                for (int i = 1; i < 4; i++) { b[o + i] = 0; w[o + i] = 0; }
+                float a = q * MathF.PI / 2;
+                var rest = new Vector3(MathF.Sin(a) * side * 0.5f, swayFrom, -0.006f + MathF.Cos(a) * deep * 0.5f);
+                d.Bones.Add(new ExtraBone($"{name}{q}", Bone.Hips, rest));
+                d.Swings.Add(new HairSwing([first + q], 0.6f, MathF.Max(0.08f, swayFrom - hem)));
+            }
+            Garment(name, f, (_, _, _) => bottomC, 0.85f, "plain", (x, y, z, b, w, o) =>
+            {
+                float sway = Step(swayFrom, hem, y);
+                float around = MathF.Atan2(x / side, (z + 0.006f) / deep);
+                if (around < 0) around += 2 * MathF.PI;
+                float slot = around / (MathF.PI / 2);
+                int q0 = (int)slot % 4, q1 = (q0 + 1) % 4;
+                float t = slot - MathF.Floor(slot);
+                // (A share of the hem goes with the thigh on its side, so a stride carries the cloth
+                // forward instead of the knee coming through it; the web build turns the hem in its shader.)
+                float leg = 0.35f * sway * Step(0.01f, 0.06f, MathF.Abs(x));
+                b[o] = Bone.Hips; w[o] = 1 - sway;
+                b[o + 1] = first + q0; w[o + 1] = (sway - leg) * (1 - t);
+                b[o + 2] = first + q1; w[o + 2] = (sway - leg) * t;
+                b[o + 3] = x * m.Hip.X > 0 ? Bone.LegL : Bone.LegR; w[o + 3] = leg;
             });
             covers.Add((x, y, z) => MathF.Max(MathF.Max(y - top, crotch + 0.03f - y), MathF.Max(NoHands(x), -ArmZone(x, y, z))));
         }

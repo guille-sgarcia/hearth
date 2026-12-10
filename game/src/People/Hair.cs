@@ -152,8 +152,9 @@ public static class HairBuilder
             {
                 float y = top - span * l / links;
                 var rest = pivot + new Vector3(0, y, cz - rz * 0.5f);
-                build.Bones.Add(new ExtraBone($"hair{l}", l == 0 ? Bone.Head : Bone.Count + l - 1, rest));
-                chain.Add(Bone.Count + l);
+                int first = Bone.Count + d.Bones.Count;
+                build.Bones.Add(new ExtraBone($"hair{l}", l == 0 ? Bone.Head : first + l - 1, rest));
+                chain.Add(first + l);
             }
         }
 
@@ -210,7 +211,7 @@ public sealed class HairSwing
 {
     readonly int[] _chain;
     readonly float _give;
-    Vector3[] _tip = [], _prev = [];
+    Vector3[] _tip = [], _prev = [], _root = [];
     bool _started;
     public const float Stiff = 38, Damp = 4.5f;
 
@@ -223,7 +224,7 @@ public sealed class HairSwing
         var sk = fig?.Skeleton;
         if (sk is null || dt <= 0) return;
         dt = MathF.Min(dt, 1 / 30f);
-        if (!_started) { _tip = new Vector3[_chain.Length]; _prev = new Vector3[_chain.Length]; }
+        if (!_started) { _tip = new Vector3[_chain.Length]; _prev = new Vector3[_chain.Length]; _root = new Vector3[_chain.Length]; }
         var world = sk.GlobalTransform;
         var wind = Wind.Now * person.Shelter;
         for (int l = 0; l < _chain.Length; l++)
@@ -237,10 +238,13 @@ public sealed class HairSwing
             var restDir = restLocal / len;
             var origin = self.Origin;
             var want = origin + self.Basis * restLocal;
-            if (!_started) { _tip[l] = _prev[l] = want; continue; }
+            if (!_started) { _tip[l] = _prev[l] = want; _root[l] = origin; continue; }
             var vel = (_tip[l] - _prev[l]) / dt;
+            // Damped against the root's own motion (else walking reads as a gale), plus a little air.
+            var carried = (origin - _root[l]) / dt;
+            _root[l] = origin;
             // Gravity hangs it, the wind blows it (drag grows with the wind's speed), stiffness holds the groom.
-            var force = (want - _tip[l]) * Stiff - vel * Damp + new Vector3(0, -2.5f, 0) + wind * (0.35f * _give) + wind * MathF.Abs(Wind.GustNoise(Wind.Time * 3.1f + l)) * 0.25f * _give;
+            var force = (want - _tip[l]) * Stiff - (vel - carried) * Damp - carried * (0.5f * _give) + new Vector3(0, -2.5f, 0) + wind * (0.35f * _give) + wind * MathF.Abs(Wind.GustNoise(Wind.Time * 3.1f + l)) * 0.25f * _give;
             _prev[l] = _tip[l];
             _tip[l] += vel * dt + force * dt * dt;
             // Kept at its length from the link's root.

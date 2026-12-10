@@ -33,7 +33,8 @@ public partial class Figure : Node3D
     public Vector3[] Soles = [];
     public int[] SoleBones = [];
     /// <summary>The hair and hem pendulums, if any; ticked by <see cref="Person"/>.</summary>
-    public HairSwing? Swing;
+    /// <summary>The hair's and the hems' swinging chains, ticked after the pose each frame.</summary>
+    public readonly List<HairSwing> Swings = new();
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
     readonly float[] _face = new float[7];
@@ -115,26 +116,29 @@ public partial class Figure : Node3D
         Mark("face parts");
 
         var hair = HairBuilder.Build(person, outfit);
+        var extra = new List<ExtraBone>(outfit.Bones);
+        if (hair is not null) extra.AddRange(hair.Bones);
+        foreach (var eb in extra)
+        {
+            int id = fig.Skeleton.GetBoneCount();
+            fig.Skeleton.AddBone(eb.Name);
+            fig.Skeleton.SetBoneParent(id, eb.Parent);
+            var parentAt = eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : extra[eb.Parent - Bone.Count].Rest;
+            fig.Skeleton.SetBoneRest(id, new Transform3D(Basis.Identity, eb.Rest - parentAt));
+            fig.Skeleton.SetBonePosePosition(id, eb.Rest - parentAt);
+            fig.Skeleton.SetBonePoseRotation(id, Quaternion.Identity);
+            skin.AddNamedBind(eb.Name, new Transform3D(Basis.Identity, -eb.Rest));
+        }
+        fig.Swings.AddRange(outfit.Swings);
         if (hair is not null)
         {
-            foreach (var eb in hair.Bones)
-            {
-                int id = fig.Skeleton.GetBoneCount();
-                fig.Skeleton.AddBone(eb.Name);
-                fig.Skeleton.SetBoneParent(id, eb.Parent);
-                var parentAt = eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : hair.Bones[eb.Parent - Bone.Count].Rest;
-                fig.Skeleton.SetBoneRest(id, new Transform3D(Basis.Identity, eb.Rest - parentAt));
-                fig.Skeleton.SetBonePosePosition(id, eb.Rest - parentAt);
-                fig.Skeleton.SetBonePoseRotation(id, Quaternion.Identity);
-                skin.AddNamedBind(eb.Name, new Transform3D(Basis.Identity, -eb.Rest));
-            }
             foreach (var h in hair.Meshes)
             {
                 var mi = new MeshInstance3D { Name = h.Name, Mesh = h.Mesh, Skin = skin, MaterialOverride = h.Material };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
             }
-            fig.Swing = hair.Swing;
+            if (hair.Swing is not null) fig.Swings.Add(hair.Swing);
         }
         Mark("hair");
         fig.Express(HumanMove.Jaw, RestJaw);

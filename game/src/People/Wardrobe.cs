@@ -21,6 +21,10 @@ public sealed class Dressing
     /// <summary>The body's distance field (body metres), once made.</summary>
     public Field? BodyField;
     public Func<float, float, float, int[], float[], int>? Weigh;
+    /// <summary>Bones the clothes add to the skeleton (a skirt's hem), indexed from Bone.Count on.</summary>
+    public readonly List<ExtraBone> Bones = new();
+    /// <summary>What swings those bones each frame.</summary>
+    public readonly List<HairSwing> Swings = new();
 }
 
 /// <summary>Dresses a shaped person: the clothes (Outfit), the shoes (Shoes) and the sole points.</summary>
