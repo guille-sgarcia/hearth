@@ -52,7 +52,28 @@ public static class JsMath
         return Math.Sqrt(sum) * max;
     }
 
-    public static double Hypot(double x, double z) => Hypot(new[] { x, z });
+    public static double Hypot(double x, double z)
+    {
+        if (double.IsInfinity(x) || double.IsInfinity(z)) return double.PositiveInfinity;
+        if (double.IsNaN(x) || double.IsNaN(z)) return double.NaN;
+        var ax = Math.Abs(x);
+        var az = Math.Abs(z);
+        var max = ax > az ? ax : az;
+        if (max == 0) return 0;
+        var a = ax / max;
+        var b = az / max;
+        double sum = 0;
+        double compensation = 0;
+        var summand = a * a - compensation;
+        var preliminary = sum + summand;
+        compensation = (preliminary - sum) - summand;
+        sum = preliminary;
+        summand = b * b - compensation;
+        sum += summand;
+        return Math.Sqrt(sum) * max;
+    }
+
+    public static double Hypot(double x, double y, double z) => Hypot(new[] { x, y, z });
 
     /// <summary>`Number.isFinite`.</summary>
     public static bool IsFinite(double value) => double.IsFinite(value);

@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>weather.ts: Kind is "clear", "cloudy", "rain", "storm" or "fog".</summary>
+public sealed record Weather(string Kind, double Sun, double Gloom, bool Wet, double Indoor, string Label);
+
+public sealed record SkyLook(
+    double Sun, string SunColor, string Zenith, string Horizon, string? HorizonTo, double HorizonT,
+    double FogNear, double FogFar, double Fill, double Exposure, bool Wet, bool Storm);
+
+public static class Weathers
+{
+    static readonly Dictionary<string, Weather> TABLE = new()
+    {
+        ["clear"] = new("clear", 1, 0, false, 0, "Clear"),
+        ["cloudy"] = new("cloudy", 0.74, 0.12, false, 0, "Cloudy"),
+        ["rain"] = new("rain", 0.46, 0.28, true, 6, "Rain"),
+        ["storm"] = new("storm", 0.3, 0.45, true, 8, "Storm"),
+        ["fog"] = new("fog", 0.58, 0.16, false, 2, "Fog"),
+    };
+
+    static uint Mix(double n)
+    {
+        var x = JsInt.ToUint32(n);
+        x = unchecked((uint)((int)(x ^ (x >> 16)) * 0x7feb352d));
+        x = unchecked((uint)((int)(x ^ (x >> 15)) * unchecked((int)0x846ca68b)));
+        return x ^ (x >> 16);
+    }
+
+    /// <summary>A roof: a house, the green's pavilion, or a workplace. The open lawn is not one.</summary>
+    public static bool IsSheltered(double x, double z) =>
+        Layout.InsideClosedHouse(x, z) != null || Layout.InsidePavilion(x, z) != null || Workplaces.InsideWorkplace(x, z) != null;
+
+    /// <summary>Weather for this seed, day, and three-hour block.</summary>
+    public static Weather WeatherAt(double seed, double day, double minute)
+    {
+        var band = Math.Floor(Calendar.HourClock(minute) / 3);
+        var bits = JsInt.ToInt32(Math.Floor(seed) * 1315423911) ^ JsInt.ToInt32(Math.Floor(day) * 2654435761) ^ JsInt.ToInt32(band * 97531);
+        var roll = Mix(bits) % 100;
+        var kind = "clear";
+        if (roll >= 92) kind = "storm";
+        else if (roll >= 82) kind = "fog";
+        else if (roll >= 64) kind = "rain";
+        else if (roll >= 40) kind = "cloudy";
+        return TABLE[kind];
+    }
+
+    public static SkyLook SkyLookOf(double minute, Weather weather)
+    {
+        var dir = Time.SunDirection(minute);
+        var dark = Time.Darkness(minute);
+        var clockSun = dir.Y > 0 ? 0.45 + dir.Y * 0.85 : 0.04;
+        var sunColor = weather.Wet ? (dir.Y > 0.45 ? "#d5dde6" : "#c48a68") : dir.Y > 0.45 ? "#fff6ea" : "#ffb07a";
+        var zenith = "#79b7e6";
+        var horizon = "#f2d7be";
+        string? horizonTo = "#d5e6f4";
+        var horizonT = Math.Min(1, Math.Max(0, dir.Y));
+        if (dark > 0.75)
+        {
+            zenith = weather.Wet ? "#070b16" : weather.Kind == "fog" ? "#1c2636" : "#10182c";
+            horizon = weather.Wet ? "#141822" : weather.Kind == "fog" ? "#3a4454" : "#243044";
+            horizonTo = null;
+            horizonT = 0;
+        }
+        else if (dir.Y < 0.15)
+        {
+            zenith = weather.Wet ? "#3a4258" : weather.Kind == "fog" ? "#6d7c90" : "#5d7198";
+            horizon = weather.Wet ? "#8a5a48" : weather.Kind == "cloudy" ? "#c4a090" : "#e48962";
+            horizonTo = null;
+            horizonT = 0;
+        }
+        else if (weather.Kind == "storm")
+        {
+            zenith = "#3e5168";
+            horizon = "#8d847c";
+            horizonTo = null;
+            horizonT = 0;
+        }
+        else if (weather.Wet)
+        {
+            zenith = "#5d7288";
+            horizon = "#b0a090";
+            horizonTo = null;
+            horizonT = 0;
+        }
+        else if (weather.Kind == "cloudy")
+        {
+            zenith = "#7f96ab";
+            horizon = "#d5dbe2";
+            horizonTo = null;
+            horizonT = 0;
+        }
+        else if (weather.Kind == "fog")
+        {
+            zenith = "#c5d0d8";
+            horizon = "#e7e4dc";
+            horizonTo = null;
+            horizonT = 0;
+        }
+        var fogNear = weather.Kind == "fog" ? 8 : weather.Wet ? 26 : 48;
+        var fogFar = weather.Kind == "fog" ? 42 : weather.Wet ? 76 : 120;
+        var exposure = weather.Kind == "storm" ? 0.7 : weather.Wet ? 0.8 : weather.Kind == "fog" ? 0.88 : weather.Kind == "cloudy" ? 0.92 : 1;
+        var fill = 0.08 + (1 - Math.Min(1, dark + weather.Gloom * 0.5)) * 0.1;
+        return new SkyLook(clockSun * weather.Sun, sunColor, zenith, horizon, horizonTo, horizonT, fogNear, fogFar, fill, exposure, weather.Wet, weather.Kind == "storm");
+    }
+}
+
+/// <summary>stream.ts: which chunks of the one city are resident.</summary>
+public static class Streams
+{
+    public static List<string> NextActiveChunks(IReadOnlyList<string> current, double x, double z, double radius = Layout.PLAY_STREAM_RADIUS, double margin = Layout.PLAY_STREAM_MARGIN)
+    {
+        var keep = radius + margin;
+        var active = new List<string>();
+        foreach (var chunk in Layout.CHUNKS)
+        {
+            var distance = Layout.DistanceToAabb(x, z, chunk.Bounds);
+            var was = false;
+            foreach (var id in current) if (id == chunk.Id) { was = true; break; }
+            if (distance <= radius || (was && distance <= keep)) active.Add(chunk.Id);
+        }
+        return active;
+    }
+
+    public static List<string> ApplyStream(World world, double radius = Layout.PLAY_STREAM_RADIUS, double margin = Layout.PLAY_STREAM_MARGIN)
+    {
+        Agent? player = null;
+        foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
+        player ??= world.Agents[0];
+        var next = NextActiveChunks(world.ActiveChunks, player.X, player.Z, radius, margin);
+        world.ActiveChunks = next;
+        return next;
+    }
+}
