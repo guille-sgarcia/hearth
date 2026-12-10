@@ -84,6 +84,8 @@ public static class AshLoft
             Interior = "plaster",
             Story = 1,
             Paid = 0,
+            // The object literal's key order, which differs from the type's.
+            JsonKeyOrder = new[] { "id", "a", "b", "thickness", "height", "exterior", "interior", "story", "paid" },
         };
         return new List<WallSegment>
         {
