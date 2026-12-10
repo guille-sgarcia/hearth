@@ -4,7 +4,7 @@ import { FLOOR_MODULE, KIT_DOOR, KIT_RETURN, KIT_ROOF, KIT_WALL, KIT_WINDOW, typ
 import { centroid, pointInPolygon } from './geom.ts';
 import type { FloorFinish, FloorSpan, FurnitureKind, HouseholdModel, Opening, PieceFinish, RoofColor, RoofSpan, StairRun, Vec2, WallSegment, YardFence } from './model.ts';
 import { INTERIOR_COLOR } from './wall-materials.ts';
-import { deriveRooms, roomById, storiesOf } from './rooms.ts';
+import { deriveRooms, roomById, roomFinish, storiesOf } from './rooms.ts';
 import {
   canonicalFloorY,
   destinationStory,
@@ -446,7 +446,7 @@ function stairHole(model: HouseholdModel, story: number, point: { x: number; z: 
 function tileRoomFloor(assets: BuildingAssets, model: HouseholdModel, roomId: string, groundTop: number): THREE.Group | undefined {
   const room = roomById(model, roomId);
   if (!room) return undefined;
-  const finish = model.floorFinishes[room.id] ?? 'oak';
+  const finish = roomFinish(model, room) ?? 'oak';
   const holder = new THREE.Group();
   holder.name = `Floor.${room.id}`;
   holder.userData.finish = finish;
@@ -828,7 +828,7 @@ export function syncHouseholdView(
             return pointInPolygon(mid, room.polygon);
           });
         const top = finishedFloorY(story, groundTop);
-        const slab = createFloorSlab(room.polygon, holes, top - SLAB_THICKNESS, top, SLAB_COLOR[model.floorFinishes[room.id] ?? 'oak']);
+        const slab = createFloorSlab(room.polygon, holes, top - SLAB_THICKNESS, top, SLAB_COLOR[roomFinish(model, room) ?? 'oak']);
         if (slab) {
           slab.name = `Slab.${room.id}`;
           slab.userData.hearth_build = 'floor';

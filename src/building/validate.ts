@@ -89,7 +89,7 @@ function wallIssues(wall: WallSegment, others: readonly WallSegment[]): Building
 
 export function tryAddWall(model: HouseholdModel, wall: WallSegment): BuildingResult<HouseholdModel> {
   if (idsOf(model).has(wall.id)) return fail('duplicate-id', `${wall.id} is already in this house`);
-  const problem = wallIssues(wall, model.walls);
+  const problem = wallIssues(wall, model.walls) ?? wallClashes(model, wall);
   if (problem) return { ok: false, issues: problem };
   const next = cloneModel(model);
   next.walls.push({ ...wall, a: { ...wall.a }, b: { ...wall.b } });
@@ -214,6 +214,36 @@ function footprintInsideWall(piece: FurniturePiece, wall: WallSegment, openings:
     if (inside) return true;
   }
   return false;
+}
+
+/**
+ * A new wall may not stand in a piece of furniture, a stair or a doorway on its story.
+ * (Only other walls were checked, so a wall could be drawn through a bed or across a door.)
+ */
+function wallClashes(model: HouseholdModel, wall: WallSegment): BuildingIssue[] | undefined {
+  const story = wall.story ?? 0;
+  for (const piece of model.furniture) {
+    if ((piece.story ?? 0) !== story) continue;
+    if (footprintInsideWall(piece, wall, [])) return [issue('wall-blocked', `${wall.id} runs through ${piece.id}`)];
+  }
+  for (const stair of model.stairs) {
+    if ((stair.story ?? 0) !== story) continue;
+    if (footprintInsideWall(stairPiece(stair), wall, [])) return [issue('wall-blocked', `${wall.id} runs through ${stair.id}`)];
+  }
+  for (const opening of model.openings) {
+    if (opening.kind !== 'door') continue;
+    const host = model.walls.find((item) => item.id === opening.wallId);
+    if (!host || host.id === wall.id || (host.story ?? 0) !== story) continue;
+    const start = pointAlong(host.a, host.b, opening.along);
+    const end = pointAlong(host.a, host.b, opening.along + opening.width);
+    if (!start || !end) continue;
+    const near =
+      segmentsCross(wall.a, wall.b, start, end) ||
+      distToSegment(start, end, wall.a) < 0.03 ||
+      distToSegment(start, end, wall.b) < 0.03;
+    if (near) return [issue('wall-blocked', `${wall.id} closes ${opening.id}`)];
+  }
+  return undefined;
 }
 
 function cornersOf(piece: FurniturePiece): Vec2[] {
@@ -344,7 +374,9 @@ export function trySetFloor(model: HouseholdModel, roomId: string, finish: Floor
   const room = roomById(model, roomId);
   if (!room) return fail('floor-room', `No room ${roomId}`);
   const next = cloneModel(model);
-  next.floorFinishes[roomId] = finish;
+  // Always under the room's stable id; an old positional key for it goes.
+  if (room.legacyId && room.legacyId !== room.id) delete next.floorFinishes[room.legacyId];
+  next.floorFinishes[room.id] = finish;
   return { ok: true, value: next };
 }
 

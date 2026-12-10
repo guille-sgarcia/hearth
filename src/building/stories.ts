@@ -267,10 +267,14 @@ export function coverClosedRooms(model: HouseholdModel): HouseholdModel {
     const center = centroid(room.polygon);
     const covered = (cursor.roofs ?? []).some((roof) => storyOf(roof.story) === top && roofCovers(roof, center));
     if (covered) continue;
-    const added = tryAddRoof(cursor, roofOver(cursor, room, foundation));
+    const span = roofOver(cursor, room, foundation);
+    // Never reuse a roof id (a save's `roof-room-0` may still stand over another room).
+    const ids = new Set((cursor.roofs ?? []).map((roof) => roof.id));
+    for (let n = 2; ids.has(span.id); n += 1) span.id = `roof-${room.id}-${n}`;
+    const added = tryAddRoof(cursor, span);
     if (added.ok) {
       cursor = added.value;
-      const roof = cursor.roofs.find((item) => item.id === `roof-${room.id}`);
+      const roof = cursor.roofs.find((item) => item.id === span.id);
       if (roof && roof.paid === undefined) roof.paid = roofPrice(roof);
     }
   }
