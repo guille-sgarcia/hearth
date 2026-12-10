@@ -5,7 +5,8 @@ namespace Hearth;
 /// <summary>
 /// The play camera: orbits a focus point at a chosen yaw, pitch and distance,
 /// eases toward wheel zoom, and pulls in when a wall stands between it and the
-/// focus (a sphere cast against the physics world, not a single ray).
+/// focus (a sphere cast against the physics world, not a single ray). Only
+/// <see cref="SightMask"/> pulls it in, never the walls in <see cref="Ignore"/>.
 /// </summary>
 public partial class OrbitCamera : Camera3D
 {
@@ -17,6 +18,10 @@ public partial class OrbitCamera : Camera3D
     public const float MinPull = 3.2f;
     public const float ZoomNear = 2.5f;
     public const float ZoomFar = 60f;
+    /// <summary>What pulls the camera in: by default exterior walls and door leaves (see <c>LaneCollision</c>).</summary>
+    public uint SightMask { get; set; } = 2 | 4;
+    /// <summary>Bodies the sight ignores: the walls of the house the person is in or beside, which are cut instead.</summary>
+    public Godot.Collections.Array<Rid> Ignore { get; set; } = new();
     float _framed;
     bool _dragging;
 
@@ -62,6 +67,8 @@ public partial class OrbitCamera : Camera3D
                 Shape = shape,
                 Transform = new Transform3D(Basis.Identity, Focus),
                 Motion = dir * Distance,
+                CollisionMask = SightMask,
+                Exclude = Ignore,
             };
             var hit = space.CastMotion(query);
             if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(MinPull, hit[0] * Distance - 0.2f);
