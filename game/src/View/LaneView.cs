@@ -56,6 +56,7 @@ public partial class LaneView : Node3D
         Doors = new LaneDoors(Lane);
         Lights = new LaneLights(Lane, this);
         HouseNumbers.Mount(Lane, this);
+        LaneFixtures.Place(Lane, this);
         Cutaway = new WallCutaway(Lane);
         Probes = new InteriorProbes(Lane, this);
         Rain = new Rain { Name = "Rain" };
