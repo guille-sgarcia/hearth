@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Hearth.Core.Sim.Deps.Economy;
-using Hearth.Core.Sim.Deps.Js;
+using Hearth.Core.Economy;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -119,7 +119,7 @@ public static class Workplaces
 
     public static double WageOf(WorkSite site)
     {
-        var career = Deps.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == site.CareerId);
+        var career = Hearth.Core.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == site.CareerId);
         if (career == null || career.Steps.Count == 0) return 0;
         return Prices.HourlyMarks(career.Steps[0]);
     }

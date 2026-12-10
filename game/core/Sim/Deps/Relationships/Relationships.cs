@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using Hearth.Core.Sim.Deps.Js;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim.Deps.Relationships;
 

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Hearth.Core.Sim.Deps.CharacterMind;
-using Hearth.Core.Sim.Deps.Js;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 

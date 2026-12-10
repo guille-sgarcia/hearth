@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
-using Hearth.Core.Sim.Deps.Js;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim.Look;
 

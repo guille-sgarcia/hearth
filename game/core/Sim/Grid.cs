@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Hearth.Core.Sim.Deps.Building;
+using Hearth.Core.Building;
 
 namespace Hearth.Core.Sim;
 

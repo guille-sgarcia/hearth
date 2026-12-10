@@ -14,8 +14,11 @@ namespace Hearth.Core.Js;
 /// the port does not know, so reading a save and writing it back gives the same text.
 /// A record copied with `with` keeps both, as a spread keeps keys in JavaScript.
 /// </summary>
-public abstract record JsonRecord
+public abstract record JsonRecord : IJsonKeyed
 {
+    string[]? IJsonKeyed.JsonKeyOrder { get => JsonKeyOrder; set => JsonKeyOrder = value; }
+    OrderedMap<JsonElement>? IJsonKeyed.JsonExtra { get => JsonExtra; set => JsonExtra = value; }
+
     [JsonIgnore]
     internal string[]? JsonKeyOrder { get; set; }
 
@@ -24,6 +27,26 @@ public abstract record JsonRecord
 
     /// <summary>Write these keys first, in this order, as the object literal that made it did.</summary>
     protected void KeyOrder(params string[] keys) => JsonKeyOrder = keys;
+}
+
+/// <summary>Anything read and written key by key, keeping the order its keys were read in.</summary>
+public interface IJsonKeyed
+{
+    string[]? JsonKeyOrder { get; set; }
+    OrderedMap<JsonElement>? JsonExtra { get; set; }
+}
+
+/// <summary>A mutable plain object: a class, compared by reference as JavaScript compares objects.</summary>
+public abstract class JsObject : IJsonKeyed
+{
+    [JsonIgnore]
+    internal string[]? JsonKeyOrder { get; set; }
+
+    [JsonIgnore]
+    internal OrderedMap<JsonElement>? JsonExtra { get; set; }
+
+    string[]? IJsonKeyed.JsonKeyOrder { get => JsonKeyOrder; set => JsonKeyOrder = value; }
+    OrderedMap<JsonElement>? IJsonKeyed.JsonExtra { get => JsonExtra; set => JsonExtra = value; }
 }
 
 /// <summary>`JSON.stringify` / `JSON.parse` for the port: camelCase, undefined (null) omitted.</summary>
@@ -56,7 +79,7 @@ public static class JsJson
     /// Call before setting a property that may be missing: JavaScript puts a key that is new to an
     /// object after the keys it already has, wherever the type declares it.
     /// </summary>
-    public static void AddKey(JsonRecord record, string key)
+    public static void AddKey(IJsonKeyed record, string key)
     {
         var keys = RecordShape.Of(record.GetType()).PresentKeys(record);
         if (!keys.Contains(key)) keys.Add(key);
@@ -64,7 +87,7 @@ public static class JsJson
     }
 
     /// <summary>`delete record.key`: the key loses its place, and comes back at the end if set again.</summary>
-    public static void DeleteKey(JsonRecord record, string key)
+    public static void DeleteKey(IJsonKeyed record, string key)
     {
         if (record.JsonKeyOrder == null) return;
         record.JsonKeyOrder = record.JsonKeyOrder.Where((item) => item != key).ToArray();
@@ -132,7 +155,7 @@ public sealed class OrderedMapConverter<TValue> : JsonConverter<OrderedMap<TValu
 public sealed class JsonRecordConverterFactory : JsonConverterFactory
 {
     public override bool CanConvert(Type typeToConvert) =>
-        typeof(JsonRecord).IsAssignableFrom(typeToConvert)
+        typeof(IJsonKeyed).IsAssignableFrom(typeToConvert)
         && !typeToConvert.IsAbstract
         && typeToConvert.GetCustomAttribute<JsonConverterAttribute>(inherit: false) == null;
 
@@ -190,7 +213,7 @@ internal sealed class RecordShape
     }
 
     /// <summary>The keys the record would write now, in the order it would write them.</summary>
-    public List<string> PresentKeys(JsonRecord value)
+    public List<string> PresentKeys(IJsonKeyed value)
     {
         var keys = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -222,7 +245,7 @@ internal sealed class RecordShape
 }
 
 /// <summary>Reads and writes a <see cref="JsonRecord"/> key by key, keeping the order it was read in.</summary>
-public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : JsonRecord
+public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : class, IJsonKeyed
 {
     private static readonly RecordShape Shape = RecordShape.Of(typeof(T));
     private static RecordShape.Slot[] Slots => Shape.Slots;

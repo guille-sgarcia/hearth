@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
-using Hearth.Core.Sim.Deps.Building;
-using Hearth.Core.Sim.Deps.Economy;
-using Hearth.Core.Sim.Deps.Js;
+using Hearth.Core.Building;
+using Hearth.Core.Economy;
+using Hearth.Core.Js;
 using Hearth.Core.Sim.Deps.Relationships;
 using Hearth.Core.Sim.Look;
 

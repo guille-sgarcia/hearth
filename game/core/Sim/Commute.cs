@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Hearth.Core.Sim.Deps.Economy;
-using Hearth.Core.Sim.Deps.Js;
+using Hearth.Core.Economy;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -33,7 +33,7 @@ public static class Commute
     public static CommuteJob? LaneJob(World world, Agent agent)
     {
         if (agent.Role == "player") return null;
-        var households = world.Economy?.Households ?? new List<Deps.Economy.Household>();
+        var households = world.Economy?.Households ?? new List<Hearth.Core.Economy.Household>();
         foreach (var household in households)
         {
             Employment? job = null;
