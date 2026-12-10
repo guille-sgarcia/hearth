@@ -8,7 +8,7 @@ using Hearth.Core.Tests.Building;
 using Xunit;
 using BuildingValidate = Hearth.Core.Building.Validate;
 
-namespace Hearth.Core.Tests.Fixtures;
+namespace Hearth.Core.Tests;
 
 /// <summary>
 /// Saves written by the TypeScript build (game/tools/export-fixtures.ts) read into the port and
