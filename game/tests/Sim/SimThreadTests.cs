@@ -77,7 +77,7 @@ public class SimThreadTests
         var save = sim.Save("2026-01-01T00:00:00.000Z");
         sim.Advance(0);
         Assert.True(save.IsCompleted);
-        Assert.Contains("\"savedAt\":\"2026-01-01T00:00:00.000Z\"", save.Result);
+        Assert.Contains("\"savedAt\":\"2026-01-01T00:00:00.000Z\"", save.GetAwaiter().GetResult());
     }
 
     [Fact]
