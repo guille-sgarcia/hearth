@@ -539,16 +539,26 @@ public sealed class Field
         }
         lap.Dispose();
         using var lap2 = Prof.Lap("field sweep");
+        // The sign from a flood in from the box's sides (the body has inner surfaces, the mouth's and
+        // the ears', so a band cell's own sign does not say which side of the skin a far cell is on),
+        // worked out while the distance is.
+        byte[] outside = [];
+        var flood = System.Threading.Tasks.Task.Run(() => outside = FloodOutside(known, nx, ny, nz));
         NearestBand(data, known, nx, ny, nz, cell);
+        flood.Wait();
+        System.Threading.Tasks.Parallel.For(0, nz, k =>
+        {
+            for (int at = k * sz, end = at + sz; at < end; at++)
+                if (known[at] == 0 && outside[at] == 0) data[at] = -data[at];
+        });
         return f;
     }
 
     /// <summary>
-    /// Beyond the band, the distance through the nearest band cell: that cell's own distance plus
-    /// the way to it, signed as that cell is (the band is two cells deep, so the inside meets only
-    /// its inner side). The nearest is found by three separable passes (the lower envelope of
-    /// parabolas, each row on its own core). The web build sweeps a chamfer and floods the sign in
-    /// from the sides; this is as near, and several times faster across the cores.
+    /// Beyond the band, the distance (unsigned) through the nearest band cell: that cell's own
+    /// distance plus the way to it. The nearest is found by three separable passes (the lower
+    /// envelope of parabolas, each row on its own core). The web build sweeps a chamfer; this is as
+    /// near, and several times faster across the cores.
     /// </summary>
     static void NearestBand(float[] data, byte[] known, int nx, int ny, int nz, float cell)
     {
@@ -628,9 +638,37 @@ public sealed class Field
             {
                 if (known[at] != 0) continue;
                 int p = src[at];
-                if (p >= 0) data[at] = data[p] + MathF.Sqrt(g[at]) * cell * MathF.Sign(data[p]);
+                data[at] = p >= 0 ? MathF.Abs(data[p]) + MathF.Sqrt(g[at]) * cell : Far;
             }
         });
+    }
+
+    static byte[] FloodOutside(byte[] known, int nx, int ny, int nz)
+    {
+        using var lap = Prof.Lap("sweep flood");
+        int sy = nx, sz = nx * ny;
+        var outside = new byte[known.Length];
+        var queue = new int[known.Length];
+        int tail = 0;
+        for (int k = 0; k < nz; k++)
+            for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    if (i != 0 && i != nx - 1 && j != 0 && j != ny - 1 && k != 0 && k != nz - 1) continue;
+                    int at = i + j * sy + k * sz;
+                    if (known[at] != 0 || outside[at] != 0) continue;
+                    outside[at] = 1; queue[tail++] = at;
+                }
+        for (int head = 0; head < tail; head++)
+        {
+            int at = queue[head];
+            int i = at % nx, j = at / nx % ny, k = at / sz;
+            if (i > 0) Visit(at - 1); if (i < nx - 1) Visit(at + 1);
+            if (j > 0) Visit(at - sy); if (j < ny - 1) Visit(at + sy);
+            if (k > 0) Visit(at - sz); if (k < nz - 1) Visit(at + sz);
+        }
+        void Visit(int nb) { if (known[nb] == 0 && outside[nb] == 0) { outside[nb] = 1; queue[tail++] = nb; } }
+        return outside;
     }
 
     /// <summary>The body as a field in body metres, eyes and mouth sealed with balls (bodyField).</summary>
