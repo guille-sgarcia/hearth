@@ -74,7 +74,7 @@ void light() {
 	float a = r * r;
 	float ndh = max(dot(NORMAL, h), 0.0);
 	float d = a * a / (PI * pow(ndh * ndh * (a * a - 1.0) + 1.0, 2.0));
-	SPECULAR_LIGHT += vec3(1.0, 0.85, 0.77) * d * lambert * ATTENUATION * LIGHT_COLOR * SPECULAR * 0.25;
+	SPECULAR_LIGHT += vec3(1.0, 0.85, 0.77) * d * lambert * ATTENUATION * LIGHT_COLOR * specular_amount * 0.25;
 }
 ",
     };

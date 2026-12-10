@@ -136,29 +136,43 @@ public static class SkinPaint
             if (r <= seamRing) colors[v] = colors[v].Lerp(lip * 0.55f, 0.6f * (1 - (float)r / (seamRing + 1)));
         }
 
-        // ---- the brows, round the vertices the brow target lifts most.
-        var browCol = Hex.Linear(look.HairColor).Lerp(new Color(0.02f, 0.015f, 0.012f), 0.35f) * 0.8f;
-        float browW = (float)(0.35 + 0.65 * look.BrowWeight) * (fem ? 0.85f : 1f);
-        foreach (var name in new[] { "browL", "browR" })
+        // ---- the brows: on the ridge over each eye, along a curve set from the eye (as headplan's
+        // browPath; the mesh's brow vertices spread far up the forehead and only say how far out it reaches).
+        var hair = Hex.Linear(look.HairColor);
+        var browCol = fem ? new Color(hair.R * 0.45f + 0.0165f, hair.G * 0.45f + 0.0099f, hair.B * 0.45f + 0.0066f)
+                          : new Color(hair.R * 0.58f + 0.0084f, hair.G * 0.58f + 0.005f, hair.B * 0.58f + 0.0034f);
+        float browWeight = (float)Bone.Tri(look.BrowWeight, 0.6, 1, 1.5) * (fem ? 1.12f : 1.18f);
+        float arch = (float)Bone.Tri(look.BrowArch, -0.003, 0.0015, 0.006);
+        float radius = (fem ? 0.003f : 0.0038f) * browWeight;
+        foreach (var (name, eye) in new[] { ("browL", person.EyeL), ("browR", person.EyeR) })
         {
-            var brow = asset.Landmarks[name];
-            if (brow.Length == 0) continue;
-            var pts = new Vector3[brow.Length];
-            for (int i = 0; i < brow.Length; i++) pts[i] = At(brow[i]);
-            float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
-            foreach (var p in pts) { minX = MathF.Min(minX, MathF.Abs(p.X)); maxX = MathF.Max(maxX, MathF.Abs(p.X)); }
-            float sign = MathF.Sign(pts[0].X);
+            float sign = MathF.Sign(eye.X);
+            float ex = MathF.Abs(eye.X), ey = eye.Y;
+            float browOut = ex + 0.03f;
+            if (asset.Landmarks.TryGetValue(name, out var bl) && bl.Length > 0) { browOut = 0; foreach (var v in bl) browOut = MathF.Max(browOut, MathF.Abs(P[v * 3])); }
+            float lidTop = ey + person.EyeRadius * 0.62f;
+            float tailX = MathF.Min(browOut - 0.002f, ex + (fem ? 0.0225f : 0.0215f));
+            var inner = new Vector2(ex - (fem ? 0.0185f : 0.0198f), fem ? lidTop + 0.0123f : ey + 0.0128f);
+            var peak = new Vector2(ex + (fem ? 0.008f : 0.002f), (fem ? lidTop + 0.0178f : ey + 0.0155f) + arch * 0.7f);
+            var tail = new Vector2(tailX, (fem ? lidTop + 0.0122f : ey + 0.0132f) + arch * 0.3f);
+            var curve = new Vector2[25];
+            for (int i = 0; i < curve.Length; i++)
+            {
+                float t = i / (curve.Length - 1f);
+                curve[i] = inner * (1 - t) * (1 - t) + peak * 2 * t * (1 - t) + tail * t * t;
+            }
             for (int v = 0; v < n; v++)
             {
-                if (face[v] < 0.3f || P[v * 3] * sign <= 0) continue;
-                var q = At(v);
-                float best = float.PositiveInfinity;
-                foreach (var p in pts) { float d = (p - q).LengthSquared(); if (d < best) best = d; }
+                if (face[v] < 0.3f || P[v * 3] * sign <= 0 || P[v * 3 + 2] < eye.Z - 0.004f) continue;
+                var q = new Vector2(MathF.Abs(P[v * 3]), P[v * 3 + 1]);
+                if (q.Y < inner.Y - 0.012f || q.Y > peak.Y + 0.012f) continue;
+                float best = float.PositiveInfinity; int at = 0;
+                for (int i = 0; i < curve.Length; i++) { float d = (curve[i] - q).LengthSquared(); if (d < best) { best = d; at = i; } }
                 best = MathF.Sqrt(best);
-                // Thicker at the inner end, thinning to the tail.
-                float u = Math.Clamp((MathF.Abs(q.X) - minX) / MathF.Max(1e-4f, maxX - minX), 0, 1);
-                float thick = (fem ? 0.0034f : 0.0046f) * (1.15f - 0.55f * u);
-                float w = (1 - Ease(thick * 0.6f, thick * 1.4f, best)) * browW;
+                float u = at / (curve.Length - 1f);
+                // Fuller at the inner end, thinning to the tail.
+                float thick = radius * (1.15f - 0.6f * u);
+                float w = (1 - Ease(thick * 0.55f, thick * 1.35f, best)) * (fem ? 0.82f : 0.9f) * (1 - Ease(0.85f, 1.05f, u) * 0.5f);
                 if (w > 0) colors[v] = colors[v].Lerp(browCol, w);
             }
         }
