@@ -151,7 +151,7 @@ public partial class Figure : Node3D
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
             }
-            if (hair.Swing is not null) fig.Swings.Add(hair.Swing);
+            fig.Swings.AddRange(hair.Swings);
         }
         Mark("meshes");
         fig.Express(HumanMove.Jaw, RestJaw);

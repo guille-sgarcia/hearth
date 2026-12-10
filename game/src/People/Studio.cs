@@ -30,6 +30,29 @@ public partial class Studio : Node3D
     float _t;
     PoseKind _pose = PoseKind.Idle;
 
+    /// <summary>A row of one look with one key varied: --row=hair (every hairstyle), --row=tops, --row=shoes.</summary>
+    public static List<Appearance> Rows(string which)
+    {
+        var a = Row();
+        Appearance Fem(int i) => a[i % 2 == 0 ? 0 : 2].Clone();
+        var list = new List<Appearance>();
+        switch (which)
+        {
+            case "hair":
+                string[] styles = ["long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz"];
+                for (int i = 0; i < styles.Length; i++)
+                {
+                    var l = i >= 6 ? a[1].Clone() : Fem(i);
+                    l.Hair = styles[i];
+                    list.Add(l);
+                }
+                break;
+            default:
+                return a;
+        }
+        return list;
+    }
+
     public static List<Appearance> Row()
     {
         var a = new Appearance { Frame = "feminine", Hair = "long", HairColor = "#3a2619", Skin = "#e2ab85", TopStyle = "tee", Top = "#f2a7c0", BottomStyle = "jeans", Bottom = "#4a5a7a", ShoeStyle = "sneakers", Shoes = "#f4f1ec" };
@@ -71,11 +94,11 @@ public partial class Studio : Node3D
 
         Backdrop();
         HumanAsset.Load();
-        var looks = Row();
+        var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
         if (args.TryGetValue("set", out var set))
             foreach (var look in looks) Apply(look, set);
-        float spacing = 0.75f;
+        float spacing = view == "heads" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {
             var p = Person.Build(looks[i]);
@@ -105,11 +128,13 @@ public partial class Studio : Node3D
         float dist = (2.4f + width * 1.1f) / zoom;
         float yaw = view switch { "three" => 0.6f, "side" => MathF.PI / 2, "back" => MathF.PI, _ => 0 };
         var focus = new Vector3(0, _pose == PoseKind.Sit ? 0.7f : 0.88f, 0);
+        float rise = 0.12f;
+        if (view == "heads") { focus = new Vector3(0, 1.4f, 0); dist = (0.7f + width * 1.12f) / zoom; yaw = 0.3f; rise = 0.04f; }
         if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
         if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
         if (view == "feet") { focus = new Vector3(_people[0].Position.X, 0.08f, 0); dist = 0.7f / zoom; yaw = 0.6f; }
         if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
-        _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, 0.12f * dist, MathF.Cos(yaw) * dist);
+        _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist);
         _camera.LookAt(focus, Vector3.Up);
     }
 

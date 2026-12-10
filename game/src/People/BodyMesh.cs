@@ -185,7 +185,7 @@ public static class BodyMesh
 
     /// <summary>A plain skinned mesh in body space: every vertex given its four bones and weights.</summary>
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
-        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null)
+        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null)
     {
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
@@ -193,6 +193,7 @@ public static class BodyMesh
         arrays[(int)Mesh.ArrayType.Normal] = normals;
         if (colors is not null) arrays[(int)Mesh.ArrayType.Color] = colors;
         if (uvs is not null) arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+        if (tangents is not null) arrays[(int)Mesh.ArrayType.Tangent] = tangents;
         arrays[(int)Mesh.ArrayType.Bones] = bones;
         arrays[(int)Mesh.ArrayType.Weights] = weights;
         arrays[(int)Mesh.ArrayType.Index] = index;
