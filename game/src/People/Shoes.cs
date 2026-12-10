@@ -29,9 +29,8 @@ public static class Shoes
         string style = look.ShoeStyle;
         if (style == "barefoot") return;
         var m = person.Plan.Marks;
-        var body = d.BodyField ?? Field.OfBody(person, Outfit.BodyCell);
-        d.BodyField = body;
-        var weigher = new SkinWeigher(person);
+        if (d.SoftField is null) BodyFields.For(person, d);
+        var weigher = d.Weigher!;
         var shoeC = Hex.Linear(look.Shoes);
         var white = Hex.Linear("#f3f0ea");
         float ankleY = m.Ankle.Y;
@@ -51,7 +50,7 @@ public static class Shoes
         float outer = style == "boots" ? 0.0075f : open ? 0.0045f : 0.0065f;
         float soleTop = style switch { "sneakers" => 0.009f, "boots" => 0.007f, _ => 0.003f };
         // The upper is cut round a softened foot, a last: the toes do not show through.
-        var last = body.Smoothed(3);
+        var last = d.SoftField!;
 
         var soles = new List<Vector3>(); var soleBones = new List<int>();
         var shoeCovers = new List<Func<float, float, float, bool>>();
@@ -142,14 +141,13 @@ public static class Shoes
             _ = shinBone;
             var index = new int[surface.Indices.Length];
             for (int t = 0; t < index.Length; t += 3) { index[t] = surface.Indices[t]; index[t + 1] = surface.Indices[t + 2]; index[t + 2] = surface.Indices[t + 1]; }
-            d.Meshes.Add(new SkinnedPiece(s > 0 ? "shoeL" : "shoeR", BodyMesh.Skinned(verts, normals, colors, index, bones, weights), Materials.Cloth(style == "sneakers" ? 0.75f : 0.5f, style == "sneakers" ? "knit" : "leather")));
-            d.Solids.Add(f);
+            d.Add(new SkinnedPiece(s > 0 ? "shoeL" : "shoeR", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights), () => Materials.Cloth(style == "sneakers" ? 0.75f : 0.5f, style == "sneakers" ? "knit" : "leather")));
+            d.AddSolid(f);
             float side = s;
             shoeCovers.Add((x, y, z) => x * side > 0 && y < Topline(U(z)) - 0.008f && z > z0 - 0.01f && y < ankleY + 0.2f);
         }
         d.Soles = soles.ToArray();
         d.SoleBones = soleBones.ToArray();
-        var before = d.Covered;
-        d.Covered = (x, y, z) => (before?.Invoke(x, y, z) ?? false) || (y < m.Knee.Y - 0.05f && shoeCovers.Exists(c => c(x, y, z)));
+        d.AddCover((x, y, z) => y < m.Knee.Y - 0.05f && shoeCovers.Exists(c => c(x, y, z)));
     }
 }

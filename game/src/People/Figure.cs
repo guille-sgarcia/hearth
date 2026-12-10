@@ -50,10 +50,11 @@ public partial class Figure : Node3D
         var clock = Stopwatch.StartNew();
         double lap = 0;
         LastBuild.Clear();
+        Prof.Spent.Clear();
         void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); lap = now; }
 
         float lift = PersonShape.ShoeLift(look.ShoeStyle);
-        var person = PersonShape.Shape(look, lift);
+        var person = PersonShape.ShapeKept(look, lift);
         Mark("shape");
         var plan = person.Plan;
         var fig = new Figure { Name = "Figure", Person = person, Plan = plan };
@@ -64,11 +65,24 @@ public partial class Figure : Node3D
         var skin = BodyMesh.Bind(plan.Joints);
         fig.Posing = new Posing(plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" };
 
-        // Clothes and shoes first: the skin they cover is not drawn.
-        var outfit = Wardrobe.Dress(person);
+        // Side by side, across the cores: the body's blend shapes and paint; the body's field (kept
+        // per shape), then the clothes, the shoes and the hair cut from it. Only the Godot resources
+        // are made here on the main thread, after.
+        var prepTask = System.Threading.Tasks.Task.Run(() => BodyMesh.Prepare(person));
+        var paintTask = System.Threading.Tasks.Task.Run(() => SkinPaint.Paint(person));
+        var outfit = new Dressing();
+        BodyFields.For(person, outfit);
+        Mark("body field");
+        int hairBase = Bone.Count + Outfit.BoneCount(look);
+        var hairTask = System.Threading.Tasks.Task.Run(() => { using (Prof.Lap("hair (worker)")) return HairBuilder.Build(person, outfit, hairBase); });
+        using (Prof.Lap("outfit (worker)")) Wardrobe.Dress(person, outfit);
+        if (outfit.Bones.Count != Outfit.BoneCount(look)) throw new InvalidOperationException("the clothes' bone count changed");
         Mark("outfit");
-        var colors = SkinPaint.Paint(person);
-        Mark("paint");
+        var hair = hairTask.Result;
+        Mark("hair");
+        var colors = paintTask.Result;
+        var prep = prepTask.Result;
+        Mark("paint+shapes");
         var asset = person.Human.Asset;
         Func<int, bool>? keep = null;
         if (outfit.Covered is not null)
@@ -78,7 +92,7 @@ public partial class Figure : Node3D
             for (int v = 0; v < asset.Welded; v++) hidden[v] = outfit.Covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
             keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
         }
-        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves);
+        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves, prep);
         fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look) };
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
@@ -115,7 +129,6 @@ public partial class Figure : Node3D
         fig.BuildTeeth(moves[HumanMove.Jaw]);
         Mark("face parts");
 
-        var hair = HairBuilder.Build(person, outfit);
         var extra = new List<ExtraBone>(outfit.Bones);
         if (hair is not null) extra.AddRange(hair.Bones);
         foreach (var eb in extra)
@@ -140,7 +153,7 @@ public partial class Figure : Node3D
             }
             if (hair.Swing is not null) fig.Swings.Add(hair.Swing);
         }
-        Mark("hair");
+        Mark("meshes");
         fig.Express(HumanMove.Jaw, RestJaw);
         LastBuild["total"] = Math.Round(clock.Elapsed.TotalMilliseconds, 1);
         return fig;

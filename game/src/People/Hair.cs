@@ -33,13 +33,14 @@ public static class HairBuilder
         return t * t * (3 - 2 * t);
     }
 
-    public static HairBuild? Build(ShapedPerson person, Dressing d)
+    public static HairBuild? Build(ShapedPerson person, Dressing d, int boneBase)
     {
         var look = person.Look;
         string style = look.Hair;
         if (style == "bald") return null;
         string kind = style is "long" or "waves" ? "long" : style is "bob" or "curls" ? "bob" : "short";
-        var body = d.BodyField ?? Field.OfBody(person, Outfit.BodyCell);
+        if (d.BodyField is null) BodyFields.For(person, d);
+        var body = d.BodyField!;
         var plan = person.Plan;
         var m = plan.Marks;
         // Head space (headplan.ts): origin at the top of the neck, the eyes 0.1 up and 0.047 behind the front.
@@ -152,7 +153,7 @@ public static class HairBuilder
             {
                 float y = top - span * l / links;
                 var rest = pivot + new Vector3(0, y, cz - rz * 0.5f);
-                int first = Bone.Count + d.Bones.Count;
+                int first = boneBase;
                 build.Bones.Add(new ExtraBone($"hair{l}", l == 0 ? Bone.Head : first + l - 1, rest));
                 chain.Add(first + l);
             }
@@ -195,9 +196,9 @@ public static class HairBuilder
         }
         var index = new int[surface.Indices.Length];
         for (int t = 0; t < index.Length; t += 3) { index[t] = surface.Indices[t]; index[t + 1] = surface.Indices[t + 2]; index[t + 2] = surface.Indices[t + 1]; }
-        build.Meshes.Add(new SkinnedPiece("hair", BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs), Materials.Hair()));
+        build.Meshes.Add(new SkinnedPiece("hair", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs), Materials.Hair));
         if (chain.Count > 0) build.Swing = new HairSwing(chain.ToArray(), kind == "long" ? 0.9f : 0.5f, (cy - 0.02f - bottom) / chain.Count);
-        d.Solids.Add(f);
+        d.AddSolid(f);
         return build;
     }
 }

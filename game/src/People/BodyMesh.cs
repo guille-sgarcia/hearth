@@ -36,28 +36,95 @@ public static class BodyMesh
         return skin;
     }
 
+    /// <summary>The body's blend shapes (face moves, then hand shapes) worked out off the main thread.</summary>
+    public sealed class Prepared
+    {
+        public required Dictionary<HumanMove, float[]> Moves;
+        public required Vector3[][] ShapeVerts, ShapeNormals;
+        public required Vector3[] Normals;
+    }
+
+    /// <summary>The blend shapes' arrays, each on its own core (pure: safe on any thread).</summary>
+    public static Prepared Prepare(ShapedPerson person)
+    {
+        using var lap = Prof.Lap("body: shapes");
+        var m = person.Human;
+        var asset = m.Asset;
+        int n = asset.Remap.Length;
+        var remap = asset.Remap;
+        var P = m.Positions; var N = m.Normals;
+        var normals = new Vector3[n];
+        for (int r = 0; r < n; r++) { int v = remap[r]; normals[r] = new Vector3(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); }
+        int faces = HumanMorph.MoveNames.Length, total = faces + HandShapes.Length;
+        var sv = new Vector3[total][]; var sn = new Vector3[total][];
+        var deltas = new float[faces][];
+        var plainReady = new Lazy<float[]>(() => HumanMorph.WeldedNormals(asset, P));
+        System.Threading.Tasks.Parallel.For(0, total, i =>
+        {
+            float[] d, dn;
+            if (i < faces)
+            {
+                var move = (HumanMove)i;
+                d = HumanMorph.MoveDeltas(move, asset, m.Weights);
+                for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+                deltas[i] = d;
+                var moved = new float[P.Length];
+                for (int k = 0; k < moved.Length; k++) moved[k] = P[k] + d[k];
+                dn = HumanMorph.MoveNormals(m, move, d, moved);
+                var a = new Vector3[n]; var b = new Vector3[n];
+                for (int r = 0; r < n; r++)
+                {
+                    int v = remap[r];
+                    a[r] = new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
+                    b[r] = new Vector3(dn[v * 3], dn[v * 3 + 1], dn[v * 3 + 2]);
+                }
+                sv[i] = a; sn[i] = b;
+                return;
+            }
+            // The hand shapes (hand-{open,flat,grip}{L,R}), baked the same for everyone; the normals' change
+            // is taken between plain normals of the moved and the rest hand (handMorph in human.ts).
+            var name = HandShapes[i - faces];
+            d = HumanMorph.HandDeltas(asset, name[..^1], name[^1..]);
+            var movedH = new float[P.Length];
+            for (int k = 0; k < movedH.Length; k++) movedH[k] = P[k] + d[k];
+            var hn = HumanMorph.WeldedNormals(asset, movedH);
+            var flat = plainReady.Value;
+            var av = new Vector3[n]; var an = new Vector3[n];
+            for (int r = 0; r < n; r++)
+            {
+                int v = remap[r];
+                av[r] = new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
+                var dv = new Vector3(hn[v * 3] - flat[v * 3], hn[v * 3 + 1] - flat[v * 3 + 1], hn[v * 3 + 2] - flat[v * 3 + 2]);
+                an[r] = (normals[r] + dv).Normalized();
+            }
+            sv[i] = av; sn[i] = an;
+        });
+        var moves = new Dictionary<HumanMove, float[]>();
+        for (int i = 0; i < faces; i++) moves[(HumanMove)i] = deltas[i];
+        return new Prepared { Moves = moves, ShapeVerts = sv, ShapeNormals = sn, Normals = normals };
+    }
+
     /// <summary>
-    /// The body mesh. <paramref name="keep"/> (per render triangle) drops skin hidden under cloth;
+    /// The body mesh. <paramref name="keepTriangle"/> (per render triangle) drops skin hidden under cloth;
     /// <paramref name="colors"/> is the painted skin per welded vertex.
     /// </summary>
-    public static ArrayMesh Build(ShapedPerson person, Color[] colors, Func<int, bool>? keepTriangle, out Dictionary<HumanMove, float[]> moves)
+    public static ArrayMesh Build(ShapedPerson person, Color[] colors, Func<int, bool>? keepTriangle, out Dictionary<HumanMove, float[]> moves, Prepared? prep = null)
     {
+        prep ??= Prepare(person);
         var m = person.Human;
         var asset = m.Asset;
         int n = asset.Remap.Length;
         var remap = asset.Remap;
         var verts = new Vector3[n];
-        var normals = new Vector3[n];
         var uvs = new Vector2[n];
         var cols = new Color[n];
         var bones = new int[n * 4];
         var weights = new float[n * 4];
-        var P = m.Positions; var N = m.Normals;
+        var P = m.Positions;
         for (int r = 0; r < n; r++)
         {
             int v = remap[r];
             verts[r] = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-            normals[r] = new Vector3(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
             uvs[r] = new Vector2(asset.Uvs[r * 2], 1 - asset.Uvs[r * 2 + 1]);
             cols[r] = colors[v];
             for (int k = 0; k < 4; k++)
@@ -73,10 +140,11 @@ public static class BodyMesh
             // (three.js winds counter-clockwise for the front; Godot's front faces are clockwise.)
             index.Add(asset.Index[t]); index.Add(asset.Index[t + 2]); index.Add(asset.Index[t + 1]);
         }
+        using var lap = Prof.Lap("body: upload");
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.Normal] = normals;
+        arrays[(int)Mesh.ArrayType.Normal] = prep.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
         arrays[(int)Mesh.ArrayType.Color] = cols;
         arrays[(int)Mesh.ArrayType.Bones] = bones;
@@ -86,56 +154,17 @@ public static class BodyMesh
 
         var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
         var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
-        moves = new Dictionary<HumanMove, float[]>();
-        for (int i = 0; i < HumanMorph.MoveNames.Length; i++)
+        int faces = HumanMorph.MoveNames.Length;
+        for (int i = 0; i < prep.ShapeVerts.Length; i++)
         {
-            var move = (HumanMove)i;
-            var d = HumanMorph.MoveDeltas(move, asset, m.Weights);
-            for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
-            moves[move] = d;
-            var moved = new float[P.Length];
-            for (int k = 0; k < moved.Length; k++) moved[k] = P[k] + d[k];
-            var mn = HumanMorph.MoveNormals(m, move, d, moved);
-            var sv = new Vector3[n];
-            var sn = new Vector3[n];
-            for (int r = 0; r < n; r++)
-            {
-                int v = remap[r];
-                sv[r] = new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
-                sn[r] = new Vector3(mn[v * 3], mn[v * 3 + 1], mn[v * 3 + 2]);
-            }
             var shape = new Godot.Collections.Array();
             shape.Resize((int)Mesh.ArrayType.Max);
-            shape[(int)Mesh.ArrayType.Vertex] = sv;
-            shape[(int)Mesh.ArrayType.Normal] = sn;
+            shape[(int)Mesh.ArrayType.Vertex] = prep.ShapeVerts[i];
+            shape[(int)Mesh.ArrayType.Normal] = prep.ShapeNormals[i];
             shapes.Add(shape);
-            mesh.AddBlendShape(HumanMorph.MoveNames[i]);
+            mesh.AddBlendShape(i < faces ? HumanMorph.MoveNames[i] : "hand-" + HandShapes[i - faces]);
         }
-        // The hand shapes (hand-{open,flat,grip}{L,R}), baked the same for everyone; the normals' change
-        // is taken between plain normals of the moved and the rest hand (handMorph in human.ts).
-        var plain = HumanMorph.WeldedNormals(asset, P);
-        foreach (var shapeName in HandShapes)
-        {
-            var d = HumanMorph.HandDeltas(asset, shapeName[..^1], shapeName[^1..]);
-            var moved = new float[P.Length];
-            for (int k = 0; k < moved.Length; k++) moved[k] = P[k] + d[k];
-            var hn = HumanMorph.WeldedNormals(asset, moved);
-            var sv = new Vector3[n];
-            var sn = new Vector3[n];
-            for (int r = 0; r < n; r++)
-            {
-                int v = remap[r];
-                sv[r] = new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
-                var dn = new Vector3(hn[v * 3] - plain[v * 3], hn[v * 3 + 1] - plain[v * 3 + 1], hn[v * 3 + 2] - plain[v * 3 + 2]);
-                sn[r] = (normals[r] + dn).Normalized();
-            }
-            var shape = new Godot.Collections.Array();
-            shape.Resize((int)Mesh.ArrayType.Max);
-            shape[(int)Mesh.ArrayType.Vertex] = sv;
-            shape[(int)Mesh.ArrayType.Normal] = sn;
-            shapes.Add(shape);
-            mesh.AddBlendShape("hand-" + shapeName);
-        }
+        moves = prep.Moves;
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, RestFormat);
         return mesh;
     }

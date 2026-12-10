@@ -44,11 +44,42 @@ public static class PersonShape
         return t * t * (3 - 2 * t);
     }
 
+    static readonly LinkedList<(string key, ShapedPerson person)> _kept = new();
+
+    /// <summary>
+    /// The shaped body, kept for the next build of the same shape (remember("person") in build.ts):
+    /// a new outfit, hair, colour or height reuses it. Its look and world scale are this look's.
+    /// </summary>
+    public static ShapedPerson ShapeKept(Appearance look, float lift)
+    {
+        string key = BodyFields.ShapeKey(look, lift);
+        ShapedPerson? kept = null;
+        lock (_kept)
+            for (var node = _kept.First; node is not null; node = node.Next)
+                if (node.Value.key == key) { kept = node.Value.person; _kept.Remove(node); _kept.AddLast(node); break; }
+        if (kept is null)
+        {
+            kept = Shape(look, lift);
+            lock (_kept) { _kept.AddLast((key, kept)); while (_kept.Count > 8) _kept.RemoveFirst(); }
+            return kept;
+        }
+        var marks = kept.Plan.Marks.Copy();
+        marks.Scale = WorldScale(look);
+        return new ShapedPerson
+        {
+            Look = look, Human = kept.Human, Gain = kept.Gain, Lift = kept.Lift, Major = kept.Major,
+            Plan = new BodyPlan { Marks = marks, Joints = kept.Plan.Joints, Min = kept.Plan.Min, Max = kept.Plan.Max },
+            EyeL = kept.EyeL, EyeR = kept.EyeR, EyeRadius = kept.EyeRadius,
+        };
+    }
+
     public static ShapedPerson Shape(Appearance look, float lift, HumanAsset? asset = null)
     {
         asset ??= HumanAsset.Shared;
         bool fem = look.Feminine;
-        var human = HumanMorph.Morph(look, asset);
+        MorphedHuman human;
+        using (Prof.Lap("shape: morph")) human = HumanMorph.Morph(look, asset);
+        var lapS = Prof.Lap("shape: style");
         StretchTrunk(human, HouseTrunk(fem), 0);
         var gain = new float[asset.Welded];
         ApplyHouseStyle(human, gain, fem);
@@ -89,8 +120,9 @@ public static class PersonShape
         Shift(human, 0, lift, -(waist.minZ + waist.maxZ) / 2);
         waistY += lift;
         if (lift > 0.03f) TipFeet(human, lift - 0.0065f);
-        human.Airbrush = HumanMorph.AirbrushField(human, fem);
-        human.Normals = HumanMorph.WeldedNormals(asset, P, human.FaceMask, human.Airbrush);
+        lapS.Dispose();
+        using (Prof.Lap("shape: airbrush")) human.Airbrush = HumanMorph.AirbrushField(human, fem);
+        using (Prof.Lap("shape: normals")) human.Normals = HumanMorph.WeldedNormals(asset, P, human.FaceMask, human.Airbrush);
 
         Vector3 J(string name) => human.Joint(name);
         float fat = (float)(look.Weight - 0.4) / 0.6f;

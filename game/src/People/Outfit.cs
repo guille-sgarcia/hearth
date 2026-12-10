@@ -33,13 +33,9 @@ public static class Outfit
     {
         var look = person.Look;
         var m = person.Plan.Marks;
-        var fieldClock = System.Diagnostics.Stopwatch.StartNew();
-        var bodyHard = Field.OfBody(person, BodyCell);
-        Figure.LastBuild["(body field)"] = Math.Round(fieldClock.Elapsed.TotalMilliseconds, 1);
-        var body = bodyHard.Smoothed(3);
-        d.BodyField = bodyHard;
-        var weigher = new SkinWeigher(person);
-        d.Weigh = (x, y, z, b, w) => { weigher.Weigh(x, y, z, b, w, 0); return 0; };
+        if (d.SoftField is null) BodyFields.For(person, d);
+        var body = d.SoftField!;
+        var weigher = d.Weigher!;
 
         float sin = MathF.Sin(m.ArmAngle), cos = MathF.Cos(m.ArmAngle);
         float sx = m.Shoulder.X, shoulderJointY = m.Shoulder.Y, sz = m.Shoulder.Z;
@@ -59,8 +55,10 @@ public static class Outfit
             return MathF.Max(radial - tube, -(along + 0.004f));
         }
 
-        var cuts = new Dictionary<Field, CutOf>();
+        // (The top and the bottom are cut side by side: these are shared under a lock.)
+        var cuts = new System.Collections.Concurrent.ConcurrentDictionary<Field, CutOf>();
         var covers = new List<Fn>();
+        void Cover(Fn outline) { lock (covers) covers.Add(outline); }
 
         Field CutCloth(Fn thick, Fn outline, (Shape shape, float k, bool inside)[] extras, float lo, float hi, float hem = 0.004f, float bridge = 0)
         {
@@ -133,8 +131,10 @@ public static class Outfit
             var surface = f.Mesh();
             if (cuts.TryGetValue(f, out var cut)) surface = Field.CrispEdges(surface, cut.Shell, (x, y, z) => cut.Outline(x, y, z), f);
             surface = Field.DropCrumbs(surface);
-            d.Meshes.Add(new SkinnedPiece(name, Mesh(surface, paint, weights ?? ((x, y, z, b, w, o) => weigher.Weigh(x, y, z, b, w, o))), Materials.Cloth(roughness, weave)));
-            d.Solids.Add(f);
+            using var lap = Prof.Lap("garment paint+weigh");
+            var mesh = Mesh(surface, paint, weights ?? ((x, y, z, b, w, o) => weigher.Weigh(x, y, z, b, w, o)));
+            d.Add(new SkinnedPiece(name, mesh, () => Materials.Cloth(roughness, weave)));
+            d.AddSolid(f);
         }
 
         var topC = Hex.Linear(look.Top);
@@ -221,9 +221,11 @@ public static class Outfit
                 foreach (var hole in neck) edge = MathF.Min(edge, hole.Dist(x, y, z));
                 return edge < 0.011f && y > sy - 0.12f ? trim : topC;
             }, roughness, weave);
-            covers.Add(Outline);
+            Cover(Outline);
         }
 
+        void Tops()
+        {
         switch (style)
         {
             case "tank":
@@ -239,6 +241,8 @@ public static class Outfit
                 // (Not yet ported: shirt, blouse, sweater, hoodie, jacket, dress. A long-sleeved top stands in.)
                 MakeTop(style, 0.011f, hemLow, armLength - 0.02f, [crew], 0.004f, 0.5f, 0.85f, "knit");
                 break;
+        }
+
         }
 
         // ------------------------------------------------------------- bottoms
@@ -262,7 +266,7 @@ public static class Outfit
             }
             var field = CutCloth(Folds, Outline, extras, hem, waistTop);
             Garment(name, field, paint, roughness, weave);
-            covers.Add(Outline);
+            Cover(Outline);
         }
 
         Paint Seamed(Color b, float fade) => (x, y, z) =>
@@ -317,9 +321,11 @@ public static class Outfit
                 b[o + 2] = first + q1; w[o + 2] = (sway - leg) * t;
                 b[o + 3] = x * m.Hip.X > 0 ? Bone.LegL : Bone.LegR; w[o + 3] = leg;
             });
-            covers.Add((x, y, z) => MathF.Max(MathF.Max(y - top, crotch + 0.03f - y), MathF.Max(NoHands(x), -ArmZone(x, y, z))));
+            Cover((x, y, z) => MathF.Max(MathF.Max(y - top, crotch + 0.03f - y), MathF.Max(NoHands(x), -ArmZone(x, y, z))));
         }
 
+        void Bottoms()
+        {
         switch (kind)
         {
             case "jeans":
@@ -358,16 +364,19 @@ public static class Outfit
             }
         }
 
+        }
+
+        System.Threading.Tasks.Parallel.Invoke(Tops, Bottoms);
         const float margin = 0.016f;
-        d.Covered = (x, y, z) =>
+        d.AddCover((x, y, z) =>
         {
             foreach (var c in covers) if (c(x, y, z) < -margin) return true;
             return false;
-        };
+        });
     }
 
     /// <summary>A surface as a skinned mesh: painted, weighted, wound for Godot.</summary>
-    static ArrayMesh Mesh(Surface s, Paint paint, WeighFn weigh)
+    static Func<ArrayMesh> Mesh(Surface s, Paint paint, WeighFn weigh)
     {
         int n = s.Positions.Length / 3;
         var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n];
@@ -382,6 +391,9 @@ public static class Outfit
         }
         var index = new int[s.Indices.Length];
         for (int t = 0; t < index.Length; t += 3) { index[t] = s.Indices[t]; index[t + 1] = s.Indices[t + 2]; index[t + 2] = s.Indices[t + 1]; }
-        return BodyMesh.Skinned(verts, normals, colors, index, bones, weights);
+        return () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights);
     }
+
+    /// <summary>How many bones the clothes add for this look (a skirt's four hem bones), known before they are cut.</summary>
+    public static int BoneCount(Appearance look) => look.BottomStyle is "skirt" or "mini" ? 4 : 0;
 }

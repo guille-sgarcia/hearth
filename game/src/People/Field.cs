@@ -83,6 +83,7 @@ public sealed class Field
     /// <summary>Change every cell nearer than <paramref name="reach"/>.</summary>
     public void Map(Func<float, float, float, float, float> fn, float reach = Far)
     {
+        using var lap = Prof.Lap("map");
         // (Each z layer apart, across the cores: fn must be pure.)
         System.Threading.Tasks.Parallel.For(0, Nz, k =>
         {
@@ -106,6 +107,7 @@ public sealed class Field
     /// <summary>Blend a shape in ("add"), cut it out ("sub"), or keep only inside it ("and").</summary>
     public void Apply(Shape shape, string mode, float k)
     {
+        using var lap = Prof.Lap("apply");
         float pad = k + Cell * 2;
         var (i0, i1) = Span(shape.Min.X - pad, shape.Max.X + pad, Ox, Nx);
         var (j0, j1) = Span(shape.Min.Y - pad, shape.Max.Y + pad, Oy, Ny);
@@ -135,6 +137,7 @@ public sealed class Field
     /// <summary>A softened copy (a 1-2-1 blur along each axis, <paramref name="passes"/> times).</summary>
     public Field Smoothed(int passes = 2)
     {
+        using var lap = Prof.Lap("smooth");
         var src = (float[])Data.Clone();
         var dst = new float[src.Length];
         int[] strides = [1, Nx, Nx * Ny];
@@ -143,7 +146,11 @@ public sealed class Field
             for (int axis = 0; axis < 3; axis++)
             {
                 int s = strides[axis], c = counts[axis];
-                for (int k = 0; k < Nz; k++)
+                var from = src; var to = dst;
+                // (Each z layer apart, across the cores.)
+                System.Threading.Tasks.Parallel.For(0, Nz, k =>
+                {
+                    var src = from; var dst = to;
                     for (int j = 0; j < Ny; j++)
                     {
                         int row = j * Nx + k * Nx * Ny;
@@ -161,6 +168,7 @@ public sealed class Field
                         else if (i == c - 1) for (int at = row; at < e2; at++) dst[at] = (src[at - s] + 3 * src[at]) * 0.25f;
                         else for (int at = row; at < e2; at++) dst[at] = (src[at - s] + 2 * src[at] + src[at + s]) * 0.25f;
                     }
+                });
                 (src, dst) = (dst, src);
             }
         return new Field { Nx = Nx, Ny = Ny, Nz = Nz, Cell = Cell, Ox = Ox, Oy = Oy, Oz = Oz, Data = src };
@@ -172,14 +180,17 @@ public sealed class Field
     /// <summary>Surface nets: one vertex per cell the surface crosses, at the mean of its edge crossings (meshField).</summary>
     public Surface Mesh()
     {
+        using var lap = Prof.Lap("mesh field");
         int sy = Nx, sz = Nx * Ny;
         var offsets = new int[8];
         for (int c = 0; c < 8; c++) offsets[c] = Corner[c, 0] + Corner[c, 1] * sy + Corner[c, 2] * sz;
         var cellVertex = new int[Nx * Ny * Nz];
-        Array.Fill(cellVertex, -1);
-        var pos = new List<float>();
-        Span<float> v = stackalloc float[8];
-        for (int k = 0; k < Nz - 1; k++)
+        // (Each z layer on its own core: its vertices numbered within the layer, then offset.)
+        var layerPos = new List<float>[Math.Max(1, Nz - 1)];
+        System.Threading.Tasks.Parallel.For(0, Nz - 1, k =>
+        {
+            var pos = new List<float>();
+            Span<float> v = stackalloc float[8];
             for (int j = 0; j < Ny - 1; j++)
             {
                 int b = j * sy + k * sz;
@@ -187,7 +198,7 @@ public sealed class Field
                 {
                     int mask = 0;
                     for (int c = 0; c < 8; c++) { float value = Data[b + offsets[c]]; v[c] = value; if (value < 0) mask |= 1 << c; }
-                    if (mask == 0 || mask == 255) continue;
+                    if (mask == 0 || mask == 255) { cellVertex[b] = -1; continue; }
                     float px = 0, py = 0, pz = 0; int count = 0;
                     for (int e = 0; e < 12; e++)
                     {
@@ -203,25 +214,43 @@ public sealed class Field
                     cellVertex[b] = pos.Count / 3;
                     pos.Add(Ox + (i + px / count) * Cell); pos.Add(Oy + (j + py / count) * Cell); pos.Add(Oz + (k + pz / count) * Cell);
                 }
+                cellVertex[j * sy + k * sz + Nx - 1] = -1;
             }
-        var positions = pos.ToArray();
+            for (int at = (Ny - 1) * sy + k * sz, e = at + Nx; at < e; at++) cellVertex[at] = -1;
+            layerPos[k] = pos;
+        });
+        for (int at = (Nz - 1) * sz; at < cellVertex.Length; at++) cellVertex[at] = -1;
+        var first = new int[layerPos.Length + 1];
+        for (int k = 0; k < Nz - 1; k++) first[k + 1] = first[k] + layerPos[k].Count / 3;
+        var positions = new float[first[Math.Max(0, Nz - 1)] * 3];
+        System.Threading.Tasks.Parallel.For(0, Nz - 1, k =>
+        {
+            int add = first[k];
+            if (add != 0) for (int at = k * sz, e = at + sz; at < e; at++) if (cellVertex[at] >= 0) cellVertex[at] += add;
+            layerPos[k].CopyTo(positions, add * 3);
+        });
         var normals = new float[positions.Length];
         float h = Cell;
-        for (int n = 0; n < positions.Length; n += 3)
+        System.Threading.Tasks.Parallel.For(0, (positions.Length / 3 + 1023) / 1024, block =>
         {
-            float x = positions[n], y = positions[n + 1], z = positions[n + 2];
-            float gx = Sample(x + h, y, z) - Sample(x - h, y, z), gy = Sample(x, y + h, z) - Sample(x, y - h, z), gz = Sample(x, y, z + h) - Sample(x, y, z - h);
-            float len = MathF.Sqrt(gx * gx + gy * gy + gz * gz); if (len == 0) len = 1;
-            normals[n] = gx / len; normals[n + 1] = gy / len; normals[n + 2] = gz / len;
-        }
-        var idx = new List<int>();
-        void Quad(int a, int b2, int c, int d, bool flip)
+            for (int n = block * 1024 * 3, e = Math.Min(positions.Length, n + 1024 * 3); n < e; n += 3)
+            {
+                float x = positions[n], y = positions[n + 1], z = positions[n + 2];
+                float gx = Sample(x + h, y, z) - Sample(x - h, y, z), gy = Sample(x, y + h, z) - Sample(x, y - h, z), gz = Sample(x, y, z + h) - Sample(x, y, z - h);
+                float len = MathF.Sqrt(gx * gx + gy * gy + gz * gz); if (len == 0) len = 1;
+                normals[n] = gx / len; normals[n + 1] = gy / len; normals[n + 2] = gz / len;
+            }
+        });
+        var layerIdx = new List<int>[Math.Max(1, Nz)];
+        System.Threading.Tasks.Parallel.For(1, Math.Max(1, Nz - 1), k =>
         {
-            if (a < 0 || b2 < 0 || c < 0 || d < 0) return;
-            if (flip) { idx.Add(a); idx.Add(c); idx.Add(b2); idx.Add(a); idx.Add(d); idx.Add(c); }
-            else { idx.Add(a); idx.Add(b2); idx.Add(c); idx.Add(a); idx.Add(c); idx.Add(d); }
-        }
-        for (int k = 1; k < Nz - 1; k++)
+            var idx = new List<int>();
+            void Quad(int a, int b2, int c, int d, bool flip)
+            {
+                if (a < 0 || b2 < 0 || c < 0 || d < 0) return;
+                if (flip) { idx.Add(a); idx.Add(c); idx.Add(b2); idx.Add(a); idx.Add(d); idx.Add(c); }
+                else { idx.Add(a); idx.Add(b2); idx.Add(c); idx.Add(a); idx.Add(c); idx.Add(d); }
+            }
             for (int j = 1; j < Ny - 1; j++)
             {
                 int at = 1 + j * sy + k * sz;
@@ -233,12 +262,20 @@ public sealed class Field
                     if (inside != Data[at + sz] < 0) Quad(cellVertex[at - 1 - sy], cellVertex[at - sy], cellVertex[at], cellVertex[at - 1], !inside);
                 }
             }
-        return new Surface { Positions = positions, Normals = normals, Indices = idx.ToArray() };
+            layerIdx[k] = idx;
+        });
+        int total = 0;
+        foreach (var l in layerIdx) total += l?.Count ?? 0;
+        var indices = new int[total];
+        int o = 0;
+        foreach (var l in layerIdx) if (l is not null) { l.CopyTo(indices, o); o += l.Count; }
+        return new Surface { Positions = positions, Normals = normals, Indices = indices };
     }
 
     /// <summary>Sharpen the cut edges of a surface meshed from final = smax(shell, cut) (crispEdges).</summary>
     public static Surface CrispEdges(Surface surface, Field shell, Func<float, float, float, float> cut, Field final)
     {
+        using var lap = Prof.Lap("crisp");
         var positions = surface.Positions; var normals = surface.Normals;
         float cell = final.Cell, h = cell * 0.25f, near = cell * 1.6f;
         Vector3 Grad(Func<float, float, float, float> fn, float x, float y, float z) =>
@@ -412,6 +449,7 @@ public sealed class Field
     /// </summary>
     public static Field FromMesh(float[] P, float[] N, int[] T, Vector3 min, Vector3 max, float cell, List<Shape> closers, float band = 1.5f)
     {
+        var lap = Prof.Lap("field raster");
         var f = Create(min, max, cell);
         int nx = f.Nx, ny = f.Ny, nz = f.Nz;
         int sy = nx, sz = nx * ny;
@@ -419,8 +457,8 @@ public sealed class Field
         float full = band * cell, reach = full;
         var known = new byte[data.Length];
         // In slabs of z, one per core: each cell is written by one slab only.
-        int slabs = Math.Max(1, Math.Min(System.Environment.ProcessorCount, nz / 8));
-        System.Threading.Tasks.Parallel.For(0, slabs, s => Raster(nz * s / slabs, nz * (s + 1) / slabs - 1));
+        int slabs = Math.Max(1, Math.Min(System.Environment.ProcessorCount * 3, nz / 3));
+        using (Prof.Lap("raster tris")) System.Threading.Tasks.Parallel.For(0, slabs, s => Raster(nz * s / slabs, nz * (s + 1) / slabs - 1));
         void Raster(int kLo, int kHi)
         {
         Span<float> tri = stackalloc float[9];
@@ -446,6 +484,12 @@ public sealed class Field
             bool flat = pl > 1e-12f;
             if (flat) { px /= pl; py /= pl; pz /= pl; }
             float pd = px * tri[0] + py * tri[1] + pz * tri[2];
+            // (A ball round the triangle: cells beyond it by more than the band are passed at once.)
+            float ccx = (tri[0] + tri[3] + tri[6]) / 3, ccy = (tri[1] + tri[4] + tri[7]) / 3, ccz = (tri[2] + tri[5] + tri[8]) / 3;
+            float rad = 0;
+            for (int q = 0; q < 9; q += 3) rad = MathF.Max(rad, (tri[q] - ccx) * (tri[q] - ccx) + (tri[q + 1] - ccy) * (tri[q + 1] - ccy) + (tri[q + 2] - ccz) * (tri[q + 2] - ccz));
+            float ball = MathF.Sqrt(rad) + reach;
+            ball *= ball;
             for (int k = k0; k <= k1; k++)
             {
                 float z = f.Oz + k * cell;
@@ -456,6 +500,8 @@ public sealed class Field
                     for (int i = i0; i <= i1; i++, at++)
                     {
                         float x = f.Ox + i * cell;
+                        float bx = x - ccx, by = y - ccy, bz = z - ccz;
+                        if (bx * bx + by * by + bz * bz > ball) continue;
                         if (flat)
                         {
                             float off = MathF.Abs(px * x + py * y + pz * z - pd);
@@ -475,6 +521,7 @@ public sealed class Field
             }
         }
         }
+        var lapCl = Prof.Lap("raster closers");
         foreach (var shape in closers)
         {
             int i0 = Math.Max(0, (int)MathF.Floor((shape.Min.X - full - f.Ox) / cell)), i1 = Math.Min(nx - 1, (int)MathF.Ceiling((shape.Max.X + full - f.Ox) / cell));
@@ -490,70 +537,100 @@ public sealed class Field
                         if (known[at] == 0 || d < data[at]) { data[at] = known[at] != 0 ? MathF.Min(data[at], d) : d; known[at] = 1; }
                     }
         }
-        var outside = FloodOutside(known, nx, ny, nz);
-        var mag = new float[data.Length];
-        for (int at = 0; at < data.Length; at++) mag[at] = known[at] != 0 ? MathF.Abs(data[at]) : Far;
-        var steps = new List<int>(); var costs = new List<float>();
-        for (int dk = -1; dk <= 1; dk++)
-            for (int dj = -1; dj <= 1; dj++)
-                for (int di = -1; di <= 1; di++)
-                {
-                    int o = di + dj * sy + dk * sz;
-                    if (o >= 0) continue;
-                    int m = Math.Abs(di) + Math.Abs(dj) + Math.Abs(dk);
-                    steps.Add(o); costs.Add(m == 1 ? cell : m == 2 ? cell * MathF.Sqrt(2) : cell * MathF.Sqrt(3));
-                }
-        var st = steps.ToArray(); var co = costs.ToArray();
-        void Pass(bool forward)
-        {
-            int dir = forward ? 1 : -1;
-            for (int kk = 1; kk < nz - 1; kk++)
-            {
-                int k = forward ? kk : nz - 1 - kk;
-                for (int jj = 1; jj < ny - 1; jj++)
-                {
-                    int j = forward ? jj : ny - 1 - jj;
-                    int at = (forward ? 1 : nx - 2) + j * sy + k * sz;
-                    for (int ii = 1; ii < nx - 1; ii++, at += dir)
-                    {
-                        if (known[at] != 0) continue;
-                        float best = mag[at];
-                        for (int q = 0; q < st.Length; q++) { float m = mag[at + st[q] * dir] + co[q]; if (m < best) best = m; }
-                        mag[at] = best;
-                    }
-                }
-            }
-        }
-        Pass(true); Pass(false);
-        for (int at = 0; at < data.Length; at++) if (known[at] == 0) data[at] = outside[at] != 0 ? mag[at] : -mag[at];
+        lap.Dispose();
+        using var lap2 = Prof.Lap("field sweep");
+        NearestBand(data, known, nx, ny, nz, cell);
         return f;
     }
 
-    static byte[] FloodOutside(byte[] known, int nx, int ny, int nz)
+    /// <summary>
+    /// Beyond the band, the distance through the nearest band cell: that cell's own distance plus
+    /// the way to it, signed as that cell is (the band is two cells deep, so the inside meets only
+    /// its inner side). The nearest is found by three separable passes (the lower envelope of
+    /// parabolas, each row on its own core). The web build sweeps a chamfer and floods the sign in
+    /// from the sides; this is as near, and several times faster across the cores.
+    /// </summary>
+    static void NearestBand(float[] data, byte[] known, int nx, int ny, int nz, float cell)
     {
-        int sy = nx, sz = nx * ny;
-        var outside = new byte[known.Length];
-        var queue = new int[known.Length];
-        int tail = 0;
-        for (int k = 0; k < nz; k++)
+        using var lap = Prof.Lap("sweep nearest");
+        int sy = nx, sz = nx * ny, n = data.Length;
+        const float Inf = 1e20f;
+        var g = new float[n];
+        var src = new int[n];
+        // Along x: the nearest known cell in the row, from both sides.
+        System.Threading.Tasks.Parallel.For(0, nz, k =>
+        {
             for (int j = 0; j < ny; j++)
+            {
+                int row = j * sy + k * sz;
+                int last = -1;
                 for (int i = 0; i < nx; i++)
                 {
-                    if (i != 0 && i != nx - 1 && j != 0 && j != ny - 1 && k != 0 && k != nz - 1) continue;
-                    int at = i + j * sy + k * sz;
-                    if (known[at] != 0 || outside[at] != 0) continue;
-                    outside[at] = 1; queue[tail++] = at;
+                    int at = row + i;
+                    if (known[at] != 0) last = i;
+                    if (last < 0) { g[at] = Inf; src[at] = -1; }
+                    else { float d = i - last; g[at] = d * d; src[at] = row + last; }
                 }
-        for (int head = 0; head < tail; head++)
+                last = -1;
+                for (int i = nx - 1; i >= 0; i--)
+                {
+                    int at = row + i;
+                    if (known[at] != 0) last = i;
+                    if (last < 0) continue;
+                    float d = last - i;
+                    if (d * d < g[at]) { g[at] = d * d; src[at] = row + last; }
+                }
+            }
+        });
+        // Along y, then z: each cell takes the row's best of (its own squared way) + (the way along).
+        void Envelope(int count, int stride, int lines, Func<int, int> start)
         {
-            int at = queue[head];
-            int i = at % nx, j = at / nx % ny, k = at / sz;
-            if (i > 0) Visit(at - 1); if (i < nx - 1) Visit(at + 1);
-            if (j > 0) Visit(at - sy); if (j < ny - 1) Visit(at + sy);
-            if (k > 0) Visit(at - sz); if (k < nz - 1) Visit(at + sz);
+            System.Threading.Tasks.Parallel.For(0, lines,
+                () => (new float[count], new int[count], new int[count], new float[count + 1]),
+                (line, _, buf) =>
+                {
+                    var (f, fs, v, z) = buf;
+                    int s0 = start(line);
+                    for (int q = 0; q < count; q++) { f[q] = g[s0 + q * stride]; fs[q] = src[s0 + q * stride]; }
+                    int kk = -1;
+                    for (int q = 0; q < count; q++)
+                    {
+                        if (f[q] >= Inf) continue;
+                        if (kk < 0) { kk = 0; v[0] = q; z[0] = -Inf; z[1] = Inf; continue; }
+                        float cross;
+                        while (true)
+                        {
+                            int p = v[kk];
+                            cross = ((f[q] + q * q) - (f[p] + p * p)) / (2f * (q - p));
+                            if (cross <= z[kk] && kk > 0) kk--; else break;
+                        }
+                        if (cross <= z[kk]) { v[0] = q; z[0] = -Inf; z[1] = Inf; kk = 0; continue; }
+                        kk++; v[kk] = q; z[kk] = cross; z[kk + 1] = Inf;
+                    }
+                    if (kk < 0) return buf;
+                    int e = 0;
+                    for (int q = 0; q < count; q++)
+                    {
+                        while (z[e + 1] < q) e++;
+                        int p = v[e];
+                        float d = q - p;
+                        g[s0 + q * stride] = d * d + f[p];
+                        src[s0 + q * stride] = fs[p];
+                    }
+                    return buf;
+                }, _ => { });
         }
-        void Visit(int nb) { if (known[nb] == 0 && outside[nb] == 0) { outside[nb] = 1; queue[tail++] = nb; } }
-        return outside;
+        Envelope(ny, sy, nx * nz, line => line % nx + line / nx * sz);
+        Envelope(nz, sz, nx * ny, line => line);
+        System.Threading.Tasks.Parallel.For(0, nz, k =>
+        {
+            for (int at = k * sz, end = at + sz; at < end; at++)
+            {
+                if (known[at] != 0) continue;
+                int p = src[at];
+                if (p >= 0) data[at] = data[p] + MathF.Sqrt(g[at]) * cell * MathF.Sign(data[p]);
+            }
+        });
     }
 
     /// <summary>The body as a field in body metres, eyes and mouth sealed with balls (bodyField).</summary>
@@ -591,17 +668,18 @@ public sealed class SkinWeigher
         }
     }
 
-    readonly int[] _best = new int[4];
-    readonly float[] _bestD = new float[4];
-    readonly double[] _per = new double[Bone.Count];
 
     /// <summary>Write 4 bones and weights for (x, y, z) at <paramref name="o"/> in the arrays.</summary>
     public void Weigh(float x, float y, float z, int[] bones, float[] weights, int o)
     {
-        Array.Fill(_bestD, float.PositiveInfinity);
-        Array.Fill(_best, -1);
+        // (Thread-safe: its scratch is on the stack.)
+        Span<int> best = stackalloc int[4];
+        Span<float> bestD = stackalloc float[4];
+        Span<double> per = stackalloc double[Bone.Count];
+        bestD.Fill(float.PositiveInfinity);
+        best.Fill(-1);
         int ci = (int)MathF.Floor(x / Size), cj = (int)MathF.Floor(y / Size), ck = (int)MathF.Floor(z / Size);
-        for (int ring = 1; ring <= 4 && _best[0] < 0; ring++)
+        for (int ring = 1; ring <= 4 && best[0] < 0; ring++)
             for (int k = ck - ring; k <= ck + ring; k++)
                 for (int j = cj - ring; j <= cj + ring; j++)
                     for (int i = ci - ring; i <= ci + ring; i++)
@@ -611,29 +689,29 @@ public sealed class SkinWeigher
                         {
                             float dx = _p[v * 3] - x, dy = _p[v * 3 + 1] - y, dz = _p[v * 3 + 2] - z;
                             float d = dx * dx + dy * dy + dz * dz;
-                            if (d >= _bestD[3]) continue;
+                            if (d >= bestD[3]) continue;
                             int s = 3;
-                            while (s > 0 && _bestD[s - 1] > d) { _bestD[s] = _bestD[s - 1]; _best[s] = _best[s - 1]; s--; }
-                            _bestD[s] = d; _best[s] = v;
+                            while (s > 0 && bestD[s - 1] > d) { bestD[s] = bestD[s - 1]; best[s] = best[s - 1]; s--; }
+                            bestD[s] = d; best[s] = v;
                         }
                     }
-        Array.Clear(_per);
+        per.Clear();
         double total = 0;
         for (int s = 0; s < 4; s++)
         {
-            int v = _best[s];
+            int v = best[s];
             if (v < 0) continue;
-            double w = 1 / (Math.Sqrt(_bestD[s]) + 0.004);
+            double w = 1 / (Math.Sqrt(bestD[s]) + 0.004);
             total += w;
-            for (int q = 0; q < 4; q++) _per[_a.SkinIndex[v * 4 + q]] += w * _a.SkinWeight[v * 4 + q] / 255;
+            for (int q = 0; q < 4; q++) per[_a.SkinIndex[v * 4 + q]] += w * _a.SkinWeight[v * 4 + q] / 255;
         }
-        if (total == 0) _per[0] = 1;
+        if (total == 0) per[0] = 1;
         double sum = 0;
         for (int slot = 0; slot < 4; slot++)
         {
             int b = 0;
-            for (int q = 1; q < _per.Length; q++) if (_per[q] > _per[b]) b = q;
-            bones[o + slot] = b; weights[o + slot] = (float)_per[b]; sum += _per[b]; _per[b] = 0;
+            for (int q = 1; q < per.Length; q++) if (per[q] > per[b]) b = q;
+            bones[o + slot] = b; weights[o + slot] = (float)per[b]; sum += per[b]; per[b] = 0;
         }
         for (int slot = 0; slot < 4; slot++)
         {

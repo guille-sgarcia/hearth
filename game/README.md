@@ -52,6 +52,8 @@ The figure pipeline from `../src/view/figure` and `../src/view/character.ts`. A 
 - `Outfit`, `Shoes` and `Hair` cut clothes, shoes and hair from the body's distance field (`Field`).
 - `Posing` ports the poses. Hair and skirt hems swing on extra bones (`HairSwing`) in the `Wind`.
 
+A build runs across the cores: the body's blend shapes and paint, the body's field, then the top, the bottom, the shoes and the hair side by side; only the Godot meshes and materials are made on the main thread (`SkinnedPiece` makes them on first use). The shaped body and its fields are kept per shape (`PersonShape.ShapeKept`, `BodyFields`, like `remember` in build.ts), so a new outfit, hair, colour or height rebuilds only what changed. The field's far side is the distance through the nearest band cell (separable, parallel) in place of the web build's serial chamfer and flood. `--stages` prints where the time went.
+
 `Person` is the node the game uses:
 
 ```csharp
