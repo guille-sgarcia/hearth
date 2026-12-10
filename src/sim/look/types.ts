@@ -254,7 +254,11 @@ export type StyledLook = {
 // ── randomizer parts (defined here so contracts need no service import; random.ts re-exports) ──
 export const RANDOM_PARTS = ["body", "face", "skin", "eyes", "hair", "brows", "facialHair", "makeup", "details",
   "tattoos", "piercings", "accessories", "outfits", "currentOutfit"] as const;
-export type RandomPart = (typeof RANDOM_PARTS)[number];
+/**
+ * A part the randomizer re-rolls and a padlock keeps. `eyeShape` (the eye-shape keys only) is a
+ * drawer part (the Eyes tab), not in the whole-person menu, where the face covers it.
+ */
+export type RandomPart = (typeof RANDOM_PARTS)[number] | "eyeShape";
 
 // ── library ─────────────────────────────────────────────────────────────────
 export type SavedLook =

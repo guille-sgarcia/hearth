@@ -9,7 +9,7 @@ import { filterItems, facetCounts, type ItemQuery } from "../../sim/look/filter"
 import { outfitOf, pickColour } from "../../sim/look/project";
 import { LIVE_KEYS, itemLive, optionLive, channelLive, shapeLive } from "../../sim/look/support";
 import {
-  BODY_KEYS, FACE_KEYS, SHAPE_DEF, SHAPE_DEFS, UNIPOLAR, shapeDefault, type ShapeGroup, type ShapeKey,
+  BODY_KEYS, FACE_KEYS, SHAPE_DEF, SHAPE_DEFS, UNIPOLAR, shapeDefault, shapesIn, type ShapeGroup, type ShapeKey,
 } from "../../sim/look/shape-keys";
 import {
   DETAIL_SLOTS, MAX_OUTFITS, MAX_TATTOOS, MIN_OUTFITS, OCCASIONS, OCCASION_LABELS, RANDOM_PARTS, SLOT_RULES,
@@ -74,11 +74,12 @@ export const TEXT = {
   libNoStore: "Saving looks needs browser storage, which is off here.", libSaved: "Saved to your looks.",
   libCopied: "Copied. Paste it anywhere to share.", libDeleteQ: "Delete “{0}”?", libDeleteBody: "It is removed from your saved looks.",
   libUnavailable: "Saved looks are not ready yet.", libName: "Name",
+  libOutfitsFull: "{0} already has {1} outfits. Remove one to add this.", libOutfitAdded: "Added to {0}",
   fitting: "Fitting…", turnLeft: "Turn left", turnRight: "Turn right", front: "Face front", sculpt: "Shape by hand",
   sculptHint: "Drag a part of the body: away from the middle makes it more, toward it less; up and down moves its second control. A drag follows one direction unless you go diagonally. Alt-click a part to reset it.",
   sculptHintFace: "Drag a feature: outward makes it more, inward less; up and down moves its second control. Alt-click to reset it.",
   sculptOut: "drag out for more", sculptUp: "drag up for more", sculptReset: "{0} back to default",
-  escAgain: "Press Esc again to leave", poses: "Pose",
+  escAgain: "Press Esc again to leave", poses: "Pose", doneFailed: "The new look could not be kept. Nothing was changed; try Done again or Cancel.",
   sheetGrow: "Show more", sheetShrink: "Show less",
   framings: { full: "Whole body", upper: "Upper body", head: "Head", ear: "Ear", legs: "Legs", feet: "Feet", hands: "Hands", back: "Back" } as Record<Framing, string>,
   poseNames: { stand: "Stand", walk: "Walk", sit: "Sit", lie: "Lie down" } as Record<string, string>,
@@ -95,7 +96,7 @@ export function fmt(s: string, ...args: (string | number)[]): string {
 export const PART_LABELS: Record<RandomPart, string> = {
   body: "Body shape", face: "Face", skin: "Skin tone", eyes: "Eye colour", hair: "Hairstyle and colour", brows: "Brows",
   facialHair: "Facial hair", makeup: "Makeup", details: "Skin details", tattoos: "Tattoos", piercings: "Piercings",
-  accessories: "Accessories", outfits: "Every outfit", currentOutfit: "This outfit",
+  accessories: "Accessories", outfits: "Every outfit", currentOutfit: "This outfit", eyeShape: "Eye shape",
 };
 
 export const MOOD_LABELS: Record<Mood, string> = {
@@ -188,6 +189,22 @@ export function partFor(zone: Zone, tab: string): RandomPart | null {
     case "extras": return tab === "piercings" ? "piercings" : tab === "ears" ? "accessories" : "accessories";
     case "looks": return null;
   }
+}
+
+/**
+ * Every part a section's dice re-rolls, its padlock keeps and its reset puts back. Most tabs have
+ * one; the Eyes tab has the eye shape (its sliders) and the eye colour.
+ */
+export function partsFor(zone: Zone, tab: string): readonly RandomPart[] {
+  if (zone === "face" && tab === "eyes") return ["eyeShape", "eyes"];
+  const part = partFor(zone, tab);
+  return part ? [part] : [];
+}
+
+/** The padlocked parts to keep in a shuffle of `parts` (a part being re-rolled is not kept). */
+function keepOp(locks: readonly RandomPart[], parts: readonly RandomPart[]): { keep?: RandomPart[] } {
+  const keep = locks.filter((p) => !parts.includes(p));
+  return keep.length ? { keep } : {};
 }
 
 /** Extras tabs: each row is one slot (or a left/right pair). */
@@ -983,22 +1000,27 @@ function looksSections(c: Ctx, tab: string, presets: Presets): Section[] {
       choose: (id) => {
         const styled = list.find((s) => s.id === id);
         if (!styled) return {};
-        const out: Action = { ...ops(edit({ k: "styled", styled, where: where === "all" ? "all" : c.wearing })), ui: { styledLast: styled.id } };
-        if (where !== "all") return { ...out, toast: fmt(TEXT.styledAppliedHere, OCCASION_LABELS[c.wearing.occasion]) };
-        const covered = OCCASIONS.filter((o) => styled.outfits[o]);
-        if (!covered.length) return { ...out, toast: TEXT.styledAppliedHair };
-        // (A look made for Dressy and Going out changes nothing on Everyday but the hair: show
-        // where it went.)
-        const go = covered.includes(c.wearing.occasion) ? c.wearing.occasion : covered[0];
-        const first = c.look.outfits[go][0];
-        return {
-          ...out,
-          view: go !== c.wearing.occasion && first ? { occasion: go, outfit: first.id } : undefined,
-          toast: fmt(TEXT.styledApplied, covered.map((o) => OCCASION_LABELS[o]).join(", ")),
-        };
+        return { ...styledAction(styled, c.look, c.wearing, where), ui: { styledLast: styled.id } };
       },
     },
   ];
+}
+
+/** Put a styled look on (everywhere it has an outfit for, or on the outfit on show), and say where it went. */
+function styledAction(styled: StyledLook, look: LookV2, at: Wearing, where: "all" | "here"): Action {
+  const out: Action = ops(edit({ k: "styled", styled, where: where === "all" ? "all" : at }));
+  if (where !== "all") return { ...out, toast: fmt(TEXT.styledAppliedHere, OCCASION_LABELS[at.occasion]) };
+  const covered = OCCASIONS.filter((o) => styled.outfits[o]);
+  if (!covered.length) return { ...out, toast: TEXT.styledAppliedHair };
+  // (A look made for Dressy and Going out changes nothing on Everyday but the hair: show
+  // where it went.)
+  const go = covered.includes(at.occasion) ? at.occasion : covered[0];
+  const first = look.outfits[go][0];
+  return {
+    ...out,
+    view: go !== at.occasion && first ? { occasion: go, outfit: first.id } : undefined,
+    toast: fmt(TEXT.styledApplied, covered.map((o) => OCCASION_LABELS[o]).join(", ")),
+  };
 }
 
 /** Is a tab shown for this person (live content, frame)? */
@@ -1033,8 +1055,21 @@ export function tabVisible(c: { look: LookV2; dev: boolean; cat?: Catalogue }, z
 }
 
 // ── library and resets ──────────────────────────────────────────────────────
-/** The op a saved look applies to the current member. */
-export function applySavedOp(e: SavedLook, look: LookV2, at: Wearing, asNewMember = false): Op | null {
+/**
+ * A saved style, ready for "Apply to": on "here" a style saved from another occasion puts its
+ * outfit on the outfit on show (the look model would otherwise find no outfit for this occasion).
+ */
+function savedStyled(e: Extract<SavedLook, { kind: "styled" }>, at: Wearing, where: "all" | "here"): StyledLook {
+  const styled = structuredClone(e.styled);
+  if (where === "here" && !styled.outfits[at.occasion] && !styled.outfits.everyday) {
+    const only = OCCASIONS.map((o) => styled.outfits[o]).find((o) => o);
+    if (only) styled.outfits = { [at.occasion]: only };
+  }
+  return styled;
+}
+
+/** The op a saved look applies to the current member (`where`: the Looks tab's "Apply to"). */
+export function applySavedOp(e: SavedLook, look: LookV2, at: Wearing, asNewMember = false, where: "all" | "here" = "all"): Op | null {
   if (e.kind === "person") return asNewMember ? { t: "member", op: "add", look: structuredClone(e.look) } : edit({ k: "replace", look: structuredClone(e.look) });
   if (e.kind === "outfit") {
     const replace = e.occasion === at.occasion ? at.outfit : undefined;
@@ -1042,7 +1077,24 @@ export function applySavedOp(e: SavedLook, look: LookV2, at: Wearing, asNewMembe
     return edit(replace ? { k: "outfitPut", occasion: e.occasion, outfit, replace } : { k: "outfitPut", occasion: e.occasion, outfit });
   }
   void look;
-  return edit({ k: "styled", styled: structuredClone(e.styled), where: "all" });
+  return edit({ k: "styled", styled: savedStyled(e, at, where), where: where === "all" ? "all" : at });
+}
+
+/**
+ * What "Use" on a saved look does: the op, plus where the view goes and what the toast says. A
+ * saved outfit for another occasion is added there and shown; when that occasion already has
+ * the most outfits it is refused, and the toast says so.
+ */
+export function applySavedAction(e: SavedLook, look: LookV2, at: Wearing, opts: { asNewMember?: boolean; where?: "all" | "here" } = {}): Action {
+  const where = opts.where ?? "all";
+  if (e.kind === "styled") return styledAction(savedStyled(e, at, where), look, at, where);
+  if (e.kind === "outfit" && e.occasion !== at.occasion) {
+    if (look.outfits[e.occasion].length >= MAX_OUTFITS) return { toast: fmt(TEXT.libOutfitsFull, OCCASION_LABELS[e.occasion], MAX_OUTFITS) };
+    const op = applySavedOp(e, look, at);
+    return op ? { ops: [op], selectNew: e.occasion, toast: fmt(TEXT.libOutfitAdded, OCCASION_LABELS[e.occasion]) } : {};
+  }
+  const op = applySavedOp(e, look, at, opts.asNewMember ?? false, where);
+  return op ? { ops: [op] } : {};
 }
 
 /** The current look with one part put back to how it was when the creator opened. */
@@ -1053,6 +1105,7 @@ export function resetPart(cur: LookV2, init: LookV2, part: RandomPart, at: Weari
   switch (part) {
     case "body": for (const k of BODY_KEYS) p.shape[k] = q.shape[k]; break;
     case "face": for (const k of FACE_KEYS) p.shape[k] = q.shape[k]; break;
+    case "eyeShape": for (const k of shapesIn("eyes")) p.shape[k] = q.shape[k]; break;
     case "skin": p.skin = copy(q.skin); break;
     case "eyes": p.eyes = copy(q.eyes); break;
     case "hair": p.hair = copy(q.hair); p.hairColor = copy(q.hairColor); break;
@@ -1107,9 +1160,10 @@ export function buildVM(draft: Draft, flags: SessionFlags, ui: UiState, ctx: VMC
   }
 
   const part = partFor(zone, tab);
-  const locked = !!part && ui.locks.includes(part);
+  const parts = partsFor(zone, tab);
+  const locked = parts.length > 0 && parts.every((p) => ui.locks.includes(p));
   const init = ctx.initial[at];
-  const resetLook = part && init ? resetPart(look, init, part, c.wearing) : null;
+  const resetLook = parts.length && init ? parts.reduce((l, p) => resetPart(l, init, p, c.wearing), look) : null;
   const canReset = !!resetLook && !sameJson(resetLook, look);
   const firstTiles = sections.find((s) => s.kind === "tiles" && s.filterable);
   const filters = firstTiles && firstTiles.kind === "tiles" ? filtersVM(c, firstTiles.slot) : null;
@@ -1117,9 +1171,11 @@ export function buildVM(draft: Draft, flags: SessionFlags, ui: UiState, ctx: VMC
 
   const drawer: DrawerVM = {
     zone, tab, title: tabLabel, crumb: TEXT.zones[zone], part, locked, canReset, filters, sections,
-    shuffle: part ? (seed) => ({ ops: [{ t: "randomize", parts: [part], seed }] }) : null,
+    shuffle: parts.length ? (seed) => ({ ops: [{ t: "randomize", parts, seed, ...keepOp(ui.locks, parts) }] }) : null,
     reset: canReset && resetLook ? ops(edit({ k: "replace", look: resetLook })) : null,
-    toggleLock: part ? { ui: { locks: locked ? ui.locks.filter((p) => p !== part) : [...ui.locks, part] } } : null,
+    toggleLock: parts.length
+      ? { ui: { locks: locked ? ui.locks.filter((p) => !parts.includes(p)) : [...ui.locks, ...parts.filter((p) => !ui.locks.includes(p))] } }
+      : null,
   };
 
   const stripShown = zone === "clothes" || (zone === "extras" && tab !== "piercings") || ((zone === "hair" || zone === "makeup") && view.scope === "outfit");
@@ -1147,7 +1203,7 @@ export function buildVM(draft: Draft, flags: SessionFlags, ui: UiState, ctx: VMC
       parts: RANDOM_PARTS.map((p) => ({ id: p, label: PART_LABELS[p], on: ui.shuffleParts.includes(p) && !ui.locks.includes(p), locked: ui.locks.includes(p) })),
       run: (seed) => {
         const parts = ui.shuffleParts.filter((p) => !ui.locks.includes(p));
-        return parts.length ? { ops: [{ t: "randomize", parts, seed }] } : {};
+        return parts.length ? { ops: [{ t: "randomize", parts, seed, ...keepOp(ui.locks, parts) }] } : {};
       },
     },
     goZone: (z) => {
@@ -1239,7 +1295,7 @@ function stripVM(c: Ctx): StripVM {
     },
     rename: (name) => (name.trim() === (c.outfit.name ?? "").trim() ? {} : ops(edit({ k: "outfitRename", occasion: occ, id: c.outfit.id, name: name.trim() }))),
     makeDefault: () => (index === 0 ? {} : ops(edit({ k: "outfitMove", occasion: occ, id: c.outfit.id, to: 0 }))),
-    reroll: (seed) => ({ ops: [{ t: "randomize", parts: ["currentOutfit"], seed }] }),
+    reroll: (seed) => ({ ops: [{ t: "randomize", parts: ["currentOutfit"], seed, ...keepOp(c.ui.locks, ["currentOutfit"]) }] }),
     setRotate: (r) => (r === look.rotate ? {} : ops(edit({ k: "replace", look: { ...look, rotate: r } }))),
   };
 }

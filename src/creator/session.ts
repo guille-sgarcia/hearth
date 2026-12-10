@@ -61,6 +61,15 @@ export function previewAllowed(a: RenderLook, b: RenderLook): boolean {
   return stage === null || (PREVIEWABLE.has(stage) && LIVE_FAST.has(stage));
 }
 
+const NO_MARKS: readonly string[] = [];
+
+/** The member's marks with `keys` added (the same list when nothing is new). */
+function marked(m: Member, keys: readonly string[]): readonly string[] {
+  const have = m.touched ?? NO_MARKS;
+  const fresh = keys.filter((k, i) => !have.includes(k) && keys.indexOf(k) === i);
+  return fresh.length ? [...have, ...fresh] : have;
+}
+
 const at = (d: Draft): number => Math.max(0, Math.min(d.view.member, d.members.length - 1));
 
 /** Point the view's outfit at one the member has (after an outfit was removed, or a member switch). */
@@ -81,11 +90,12 @@ export function createSession(members: Member[], opts: { focus?: number; limit?:
     view: { ...DEFAULT_VIEW, member: focus, occasion: first.wearing.occasion, outfit: first.wearing.outfit },
   };
   const history = createHistory<Draft>(settleView(start), opts.limit ?? HISTORY_LIMIT);
-  const touched = new Set<string>();
   const subs = new Set<(d: Draft) => void>();
   let preview: LookV2 | null = null;
   // Seeds for members added without a look (redo replays the stored state, so any seed is exact).
   let addSeed = 0x5eed + members.length * 7919;
+  // touched() as a set, for the marks list it was made from.
+  let touchedCache: { list: readonly string[]; set: ReadonlySet<string> } | null = null;
   // What current() last projected, by identity.
   let cache: { look: LookV2; occasion: Occasion; outfit: string; render: RenderLook } | null = null;
 
@@ -103,19 +113,19 @@ export function createSession(members: Member[], opts: { focus?: number; limit?:
         // An edit that changes nothing (the colour already chosen, a pad click without a move) is no
         // step: it made an undo that undid nothing, and marked an unchanged creator as changed.
         if (look === m.look || JSON.stringify(look) === JSON.stringify(m.look)) return d;
-        for (const key of touchedBy(op.edit)) touched.add(key);
         const members = d.members.slice();
-        members[i] = { ...m, look };
+        members[i] = { ...m, look, touched: marked(m, touchedBy(op.edit)) };
         return settleView({ members, view: d.view });
       }
       case "randomize": {
         const wearing: Wearing = { occasion: d.view.occasion, outfit: d.view.outfit };
-        const look = shuffle(m.look, new Set(op.parts), wearing, op.seed);
-        for (const part of op.parts) touched.add(`random:${part}`);
-        if (op.parts.includes("outfits")) for (const o of Object.keys(m.look.outfits)) touched.add(`occasion:${o}`);
-        if (op.parts.includes("currentOutfit")) touched.add(`occasion:${d.view.occasion}`);
+        const keep = new Set(op.keep ?? []);
+        const look = shuffle(m.look, new Set(op.parts), wearing, op.seed, undefined, keep);
+        const keys = op.parts.map((part) => `random:${part}`);
+        if (op.parts.includes("outfits")) keys.push(...Object.keys(m.look.outfits).map((o) => `occasion:${o}`));
+        if (op.parts.includes("currentOutfit") && !keep.has("currentOutfit")) keys.push(`occasion:${d.view.occasion}`);
         const members = d.members.slice();
-        members[i] = { ...m, look };
+        members[i] = { ...m, look, touched: marked(m, keys) };
         return settleView({ members, view: d.view });
       }
       case "member": {
@@ -132,13 +142,13 @@ export function createSession(members: Member[], opts: { focus?: number; limit?:
         let added: Member;
         if (op.op === "duplicate") {
           const src = members[op.index ?? i] ?? m;
+          // (The copy keeps the source's marks: its outfits are the ones the player changed.)
           added = { ...structuredClone(src), agentId: null, first: src.first };
         } else {
           const look = op.look ? structuredClone(op.look) : freshLook(m.look.person.frame, addSeed++);
           added = { agentId: null, first: "", family: m.family, look, wearing: { occasion: "everyday", outfit: look.outfits.everyday[0]?.id ?? "everyday-1" } };
         }
         members.push(added);
-        touched.add("members");
         return settleView({ members, view: { ...d.view, member: members.length - 1, occasion: added.wearing.occasion, outfit: added.wearing.outfit } });
       }
       case "name": {
@@ -211,7 +221,12 @@ export function createSession(members: Member[], opts: { focus?: number; limit?:
     undoLabel: () => history.undoLabel(),
     redoLabel: () => history.redoLabel(),
     dirty: () => history.depth() > 0 || history.trimmed(),
-    touched: () => touched,
+    touched() {
+      const d = history.present();
+      const list = d.members[at(d)]?.touched ?? NO_MARKS;
+      if (!touchedCache || touchedCache.list !== list) touchedCache = { list, set: new Set(list) };
+      return touchedCache.set;
+    },
     current() {
       const d = history.present();
       const m = d.members[at(d)];

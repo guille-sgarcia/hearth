@@ -32,7 +32,8 @@ export type CreatorMode = {
   active(): boolean;
   /** Open on a household (default: the player's), focused on one member (default: the player). */
   enter(householdId?: string, focusAgentId?: string): void;
-  exit(commit: boolean): void;
+  /** False when Done failed: nothing was written and the creator stays open. */
+  exit(commit: boolean): boolean;
   session(): Session | null;
   stage(): CreatorStage | null;
 };
@@ -116,23 +117,30 @@ export function createCreatorMode(host: CreatorHost): CreatorMode {
       root.focus({ preventScroll: true });
     },
     exit(commit) {
-      if (!open) return;
+      if (!open) return true;
       const o = open;
-      open = null;
+      let added: Agent[] = [];
       if (commit) {
         try {
-          const added = commitMembers(host.world(), o.householdId, o.session.commit());
-          if (added.length) host.agentsAdded(added);
+          // (commitMembers prepares every member before writing and puts back what it wrote if a
+          // write fails, so a failure leaves the world as it was.)
+          added = commitMembers(host.world(), o.householdId, o.session.commit());
         } catch (error) {
-          host.toast?.(error instanceof Error ? error.message : "The new look could not be kept");
+          // The creator stays open with the player's changes (the shell says so), so Done can be
+          // tried again or Cancel chosen.
+          console.error("creator: Done failed", error);
+          return false;
         }
       }
+      open = null;
+      if (added.length) host.agentsAdded(added);
       o.shell.dispose();
       o.stage.dispose();
       o.root.remove();
       host.restoreView();
       host.setPace(o.pace);
       host.hideGame(false);
+      return true;
     },
   };
   return mode;
