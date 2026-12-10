@@ -14,9 +14,10 @@ namespace Hearth.Core.Sim;
 /// serializeWorld for the same world; <see cref="LoadWorld"/> reads a TypeScript save and repairs it
 /// the way deserializeWorld does, so saving it again gives the TypeScript's text too.
 ///
-/// The C# reader is typed: a value of the wrong JSON type (a string where a number belongs) makes the
-/// load fail with a JsonException, where the TypeScript would repair it. Missing keys and nulls are
-/// repaired as in the TypeScript.
+/// The save is read with <see cref="JsJson.Lenient"/>: a value of the wrong JSON type (a string where
+/// a number belongs, `outfits: 7`) reads as NaN or null and is repaired as the TypeScript repairs it.
+/// Missing keys and nulls are repaired as in the TypeScript. A wrong-typed value the TypeScript keeps
+/// as it is (it checks nothing there) cannot be held by the typed world and reads as NaN or null.
 /// </summary>
 public static class SaveFormat
 {
@@ -148,7 +149,7 @@ public static class SaveFormat
                     throw new InvalidDataException("Save agent is missing needs");
                 }
             }
-            var world = worldElement.Deserialize<World>(JsJson.Options)!;
+            var world = worldElement.Deserialize<World>(JsJson.Lenient)!;
             while (version != SimSchema.SCHEMA_VERSION)
             {
                 UPGRADES[version](world);
