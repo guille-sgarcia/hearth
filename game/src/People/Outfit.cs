@@ -33,7 +33,9 @@ public static class Outfit
     {
         var look = person.Look;
         var m = person.Plan.Marks;
+        var fieldClock = System.Diagnostics.Stopwatch.StartNew();
         var bodyHard = Field.OfBody(person, BodyCell);
+        Figure.LastBuild["(body field)"] = Math.Round(fieldClock.Elapsed.TotalMilliseconds, 1);
         var body = bodyHard.Smoothed(3);
         d.BodyField = bodyHard;
         var weigher = new SkinWeigher(person);

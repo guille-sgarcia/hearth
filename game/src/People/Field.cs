@@ -83,10 +83,11 @@ public sealed class Field
     /// <summary>Change every cell nearer than <paramref name="reach"/>.</summary>
     public void Map(Func<float, float, float, float, float> fn, float reach = Far)
     {
-        int at = 0;
-        for (int k = 0; k < Nz; k++)
+        // (Each z layer apart, across the cores: fn must be pure.)
+        System.Threading.Tasks.Parallel.For(0, Nz, k =>
         {
             float z = Oz + k * Cell;
+            int at = k * Nx * Ny;
             for (int j = 0; j < Ny; j++)
             {
                 float y = Oy + j * Cell;
@@ -96,7 +97,7 @@ public sealed class Field
                     if (d < reach) Data[at] = fn(d, Ox + i * Cell, y, z);
                 }
             }
-        }
+        });
     }
 
     (int, int) Span(float lo, float hi, float origin, int count) =>
@@ -417,6 +418,11 @@ public sealed class Field
         var data = f.Data;
         float full = band * cell, reach = full;
         var known = new byte[data.Length];
+        // In slabs of z, one per core: each cell is written by one slab only.
+        int slabs = Math.Max(1, Math.Min(System.Environment.ProcessorCount, nz / 8));
+        System.Threading.Tasks.Parallel.For(0, slabs, s => Raster(nz * s / slabs, nz * (s + 1) / slabs - 1));
+        void Raster(int kLo, int kHi)
+        {
         Span<float> tri = stackalloc float[9];
         Span<float> bary = stackalloc float[3];
         for (int t = 0; t < T.Length; t += 3)
@@ -431,6 +437,8 @@ public sealed class Field
             int j1 = Math.Min(ny - 1, (int)MathF.Ceiling((MathF.Max(tri[1], MathF.Max(tri[4], tri[7])) + reach - f.Oy) / cell));
             int k0 = Math.Max(0, (int)MathF.Floor((MathF.Min(tri[2], MathF.Min(tri[5], tri[8])) - reach - f.Oz) / cell));
             int k1 = Math.Min(nz - 1, (int)MathF.Ceiling((MathF.Max(tri[2], MathF.Max(tri[5], tri[8])) + reach - f.Oz) / cell));
+            k0 = Math.Max(k0, kLo); k1 = Math.Min(k1, kHi);
+            if (k0 > k1) continue;
             float px = (tri[4] - tri[1]) * (tri[8] - tri[2]) - (tri[5] - tri[2]) * (tri[7] - tri[1]);
             float py = (tri[5] - tri[2]) * (tri[6] - tri[0]) - (tri[3] - tri[0]) * (tri[8] - tri[2]);
             float pz = (tri[3] - tri[0]) * (tri[7] - tri[1]) - (tri[4] - tri[1]) * (tri[6] - tri[0]);
@@ -465,6 +473,7 @@ public sealed class Field
                     }
                 }
             }
+        }
         }
         foreach (var shape in closers)
         {

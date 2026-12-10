@@ -126,8 +126,9 @@ public static class HairBuilder
         var min = pivot + new Vector3(-0.16f, low, -0.24f);
         var max = pivot + new Vector3(0.16f, cy + ry + 0.04f, 0.16f);
         var f = Field.Create(min, max, Cell);
-        int at = 0;
-        for (int k = 0; k < f.Nz; k++)
+        System.Threading.Tasks.Parallel.For(0, f.Nz, k =>
+        {
+            int at = k * f.Nx * f.Ny;
             for (int j = 0; j < f.Ny; j++)
                 for (int i = 0; i < f.Nx; i++, at++)
                 {
@@ -137,6 +138,7 @@ public static class HairBuilder
                     float dd = Dist(x - pivot.X, y - pivot.Y, z - pivot.Z, skin);
                     f.Data[at] = Field.Smax(dd, -(skin - 0.002f), 0.004f);
                 }
+        });
         var surface = Field.DropCrumbs(f.Mesh());
 
         var build = new HairBuild();
