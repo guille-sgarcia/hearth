@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using Godot;
+using Hearth.People.LookData;
+
+namespace Hearth.People;
+
+/// <summary>
+/// A built person (Figure in build.ts): the skeleton, the skinned body with its face moves, hand
+/// shapes and blink, clothes and shoes skinned to the same bones, hair, and the eyes, lashes and
+/// teeth on the head bone. Node layout:
+/// <code>
+/// Figure (Node3D)
+///   Scaled (Node3D, uniform world scale)
+///     Skeleton (Skeleton3D)
+///       Body, Lashes, garments, shoes (skinned MeshInstance3D)
+///       Head (BoneAttachment3D): Eye x2, teeth, tongue, hair
+/// </code>
+/// </summary>
+public partial class Figure : Node3D
+{
+    public ShapedPerson Person = null!;
+    public BodyPlan Plan = null!;
+    public Skeleton3D Skeleton = null!;
+    public MeshInstance3D Body = null!;
+    public Node3D Scaled = null!;
+    public BoneAttachment3D HeadAttach = null!;
+    public readonly List<MeshInstance3D> Lashes = new();
+    public readonly List<Node3D> EyeBalls = new();
+    public Posing Posing = null!;
+    /// <summary>Sole points (rest body space) and the bone each rides, for standing the figure on the ground.</summary>
+    public Vector3[] Soles = [];
+    public int[] SoleBones = [];
+    /// <summary>The hair and hem pendulums, if any; ticked by <see cref="Person"/>.</summary>
+    public HairSwing? Swing;
+    MeshInstance3D? _teeth, _lowerTeeth, _tongue;
+    Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
+    readonly float[] _face = new float[7];
+    /// <summary>How long each stage of the last build took (ms).</summary>
+    public static readonly Dictionary<string, double> LastBuild = new();
+
+    /// <summary>The lips meet at rest; the jaw holds shut at or below this.</summary>
+    public const float RestJaw = -0.1f;
+
+    public static Figure Build(Appearance look)
+    {
+        HumanAsset.Load();
+        var clock = Stopwatch.StartNew();
+        double lap = 0;
+        LastBuild.Clear();
+        void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); lap = now; }
+
+        float lift = PersonShape.ShoeLift(look.ShoeStyle);
+        var person = PersonShape.Shape(look, lift);
+        Mark("shape");
+        var plan = person.Plan;
+        var fig = new Figure { Name = "Figure", Person = person, Plan = plan };
+        fig.Scaled = new Node3D { Name = "Scaled", Scale = Vector3.One * plan.Marks.Scale };
+        fig.AddChild(fig.Scaled);
+        fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
+        fig.Scaled.AddChild(fig.Skeleton);
+        var skin = BodyMesh.Bind(plan.Joints);
+        fig.Posing = new Posing(plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" };
+
+        // Clothes and shoes first: the skin they cover is not drawn.
+        var outfit = Wardrobe.Dress(person);
+        Mark("outfit");
+        var colors = SkinPaint.Paint(person);
+        Mark("paint");
+        var asset = person.Human.Asset;
+        Func<int, bool>? keep = null;
+        if (outfit.Covered is not null)
+        {
+            var P = person.Human.Positions;
+            var hidden = new bool[asset.Welded];
+            for (int v = 0; v < asset.Welded; v++) hidden[v] = outfit.Covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+            keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
+        }
+        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves);
+        fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look) };
+        fig.Skeleton.AddChild(fig.Body);
+        fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
+        Mark("body mesh");
+        foreach (var g in outfit.Meshes)
+        {
+            var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
+            fig.Skeleton.AddChild(mi);
+            mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+        }
+        fig.Soles = outfit.Soles;
+        fig.SoleBones = outfit.SoleBones;
+
+        // Eyes, lashes, teeth: rigid on the head bone.
+        fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
+        fig.Skeleton.AddChild(fig.HeadAttach);
+        var headAt = plan.Joints[Bone.Head];
+        var blink = moves[HumanMove.Blink];
+        foreach (var (c, side) in new[] { (person.EyeL, 1), (person.EyeR, -1) })
+        {
+            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine);
+            eye.Position = c - headAt;
+            fig.HeadAttach.AddChild(eye);
+            fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));
+            var lashes = Parts.Lashes(person, side, blink);
+            if (lashes is not null)
+            {
+                var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes() };
+                fig.Skeleton.AddChild(mi);
+                mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+                fig.Lashes.Add(mi);
+            }
+        }
+        fig.BuildTeeth(moves[HumanMove.Jaw]);
+        Mark("face parts");
+
+        var hair = HairBuilder.Build(person, outfit);
+        if (hair is not null)
+        {
+            foreach (var h in hair.Meshes)
+            {
+                var mi = new MeshInstance3D { Name = h.Name, Mesh = h.Mesh, Skin = skin, MaterialOverride = h.Material };
+                fig.Skeleton.AddChild(mi);
+                mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+            }
+            fig.Swing = hair.Swing;
+        }
+        Mark("hair");
+        fig.Express(HumanMove.Jaw, RestJaw);
+        LastBuild["total"] = Math.Round(clock.Elapsed.TotalMilliseconds, 1);
+        return fig;
+    }
+
+    void BuildTeeth(float[] jawMove)
+    {
+        var person = Person; var human = person.Human; var asset = human.Asset; var P = human.Positions;
+        var headAt = Plan.Joints[Bone.Head];
+        var teethAt = human.Joint("teethUpper"); var teethFront = human.Joint("teethUpperFront");
+        float arch = MathF.Max(0.012f, teethFront.Z - teethAt.Z);
+        float cornerHalf = 0;
+        foreach (var v in asset.Landmarks["mouthCorners"]) cornerHalf = MathF.Max(cornerHalf, MathF.Abs(P[v * 3] - teethAt.X));
+        float wrap = MathF.Min(0.95f, MathF.Asin(MathF.Min(1, cornerHalf * 0.8f / arch)));
+        var lips = asset.Landmarks["lipLoop"];
+        float seam = 0, front = float.NegativeInfinity;
+        foreach (var v in lips) { seam += P[v * 3 + 1]; front = MathF.Max(front, P[v * 3 + 2]); }
+        seam /= lips.Length;
+        var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.008f, front - 0.001f) - arch - headAt.Z);
+        _teeth = new MeshInstance3D { Name = "Teeth", Mesh = Parts.TeethRow(arch, wrap, false), MaterialOverride = mat, Position = _teethRest, Visible = false };
+        _lowerTeeth = new MeshInstance3D { Name = "LowerTeeth", Mesh = Parts.TeethRow(arch, wrap, true), MaterialOverride = mat, Scale = new Vector3(0.9f, 0.8f, 0.9f), Visible = false };
+        int low = lips[0];
+        foreach (var v in lips) if (P[v * 3 + 1] < P[low * 3 + 1]) low = v;
+        _jawDrop = new Vector3(jawMove[low * 3], jawMove[low * 3 + 1], jawMove[low * 3 + 2]);
+        _lowerRest = _teethRest + new Vector3(0, -0.0165f, -0.0075f);
+        _lowerTeeth.Position = _lowerRest;
+        _tongueRest = _lowerRest + new Vector3(0, 0.0015f, -0.002f);
+        _tongue = new MeshInstance3D
+        {
+            Name = "Tongue", Mesh = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 16, Rings = 8 }, Position = _tongueRest,
+            Scale = new Vector3(arch * 0.6f, 0.0045f, arch * 0.8f), Visible = false,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.008f, 0.01f), Roughness = 0.9f },
+        };
+        HeadAttach.AddChild(_teeth);
+        HeadAttach.AddChild(_lowerTeeth);
+        HeadAttach.AddChild(_tongue);
+    }
+
+    /// <summary>Set a face move ("jaw" opens only past the resting -0.1).</summary>
+    public void Express(HumanMove move, float value)
+    {
+        _face[(int)move] = value;
+        float v = move == HumanMove.Jaw ? MathF.Max(0, value - RestJaw) : value;
+        Body.SetBlendShapeValue((int)move, v);
+        if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
+        float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
+        bool pursed = pucker > 0.6f;
+        if (_teeth is not null)
+        {
+            _teeth.Position = _teethRest + new Vector3(0, 0.0025f, -0.007f) * pucker;
+            _teeth.Visible = jaw > 0.06f && !pursed;
+            _lowerTeeth!.Position = _lowerRest + _jawDrop * jaw + new Vector3(0, -0.001f, -0.006f) * pucker;
+            _lowerTeeth.Visible = jaw > 0.2f && !pursed;
+            _tongue!.Position = _tongueRest + _jawDrop * jaw * 0.8f + new Vector3(0, -0.001f, -0.006f) * pucker;
+            _tongue.Visible = jaw > 0.15f && !pursed;
+        }
+    }
+
+    public float Face(HumanMove move) => _face[(int)move];
+
+    /// <summary>Close the eyes, 0..1.</summary>
+    public void Blink(float closed) => Express(HumanMove.Blink, closed);
+
+    /// <summary>Turn the eyeballs: x across (positive toward the figure's left), y up, radians.</summary>
+    public void Gaze(float x, float y)
+    {
+        foreach (var b in EyeBalls) b.Rotation = new Vector3(-y, x, 0);
+    }
+
+    /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>
+    public void Hands(HandShape left, HandShape right)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            var shape = (HandShape)(i % 3 + 1);
+            bool on = i < 3 ? shape == left : shape == right;
+            Body.SetBlendShapeValue(HumanMorph.MoveNames.Length + i, on ? 1 : 0);
+        }
+    }
+
+    /// <summary>Pose the skeleton now (and the hands with it).</summary>
+    public void ApplyPose()
+    {
+        Posing.Apply(Skeleton);
+        Hands(Posing.ShapeL, Posing.ShapeR);
+    }
+
+    /// <summary>The lowest posed sole point, in this node's (Figure's) frame.</summary>
+    public float LowestSole()
+    {
+        float low = float.PositiveInfinity;
+        var s = Plan.Marks.Scale;
+        for (int i = 0; i < Soles.Length; i++)
+        {
+            int b = SoleBones[i];
+            var p = Skeleton.GetBoneGlobalPose(b) * (Soles[i] - Plan.Joints[b]);
+            low = MathF.Min(low, p.Y * s);
+        }
+        return low;
+    }
+}
