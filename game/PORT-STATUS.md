@@ -30,9 +30,9 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
    - Done: B or the HUD's Build button opens build mode from play (`src/Play/PlayBuild.cs`). The sim holds, build mode edits a copy of its world, and on Done a changed house goes back with `ReplaceWorld`. `--build=OPS` takes a still of it.
    - Done: play draws the household's house with `HouseholdView` (`src/Play/PlayHouse.cs`), re-read from the sim whenever `buildRevision` or the world changes (an edit, a load, a switched home). The lane's own drawing of the adopted house is retired (`LaneView.Retire`: hidden each frame after the cutaway, out of physics). The house is cut for play like the lane's: inside, camera-side walls and partitions stub and the stories above go.
    - Done: the edited house has collision on the lane's layers (1 world: walls, floors and tile floors, stairs, roofs, window frames, pieces; 2 street walls, which the camera respects unless the person is in or beside the house; 4 door leaves on kinematic bodies). Added doors swing on the lane's sprung hinge. Hidden upper stories and put-away openings leave physics. The adopted house has no doors of its own (its doorways are gaps), so only doors placed in build mode swing.
-   - Hide lower stories while editing an upper one.
-   - Fix the roof, which looks flat and stripy from the second-story view with walls up.
-   - Fill the empty catalogue thumbnails. The second row (hood, bin, grill and others) renders blank.
+   - Done: only the story being edited shows, as in the web build (roofs with the walls up).
+   - Done: the roof's shingle or slate covering is laid as 1 m kit modules instead of one module stretched over the whole roof (which smeared its tabs into stripes with the deck between).
+   - Done: every catalogue card has its picture (the kit GLBs in `models/building/` were missing; `tools/sync-models.sh` copies them). The pictures render one at a time, so at very low frame rates they fill in over several seconds. `scroll:PX` scrolls the catalogue in scripts. Toasts and painting (inside paint, floor finishes) checked in stills.
 2. **Creator (Make a Person).**
    - Ported to `core/Creator/` with 40 tests: contracts, history, framing, regions, draft, session, build pump, turntable and fakes.
    - Still to port: the viewmodel (`src/creator/ui/viewmodel.ts`, 1367 lines, no DOM) and its 38 test cases (creator-viewmodel, creator-labels, creator-review-fixes).

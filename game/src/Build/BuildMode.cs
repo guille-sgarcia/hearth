@@ -285,8 +285,8 @@ public partial class BuildMode : Node3D
     }
 
     /// <summary>
-    /// Build view walls (the editing branch of neighborhood.ts): stories above the one being edited
-    /// are away; roofs show only with the walls up; with the walls cut, a wall between the camera and
+    /// Build view walls (the editing branch of neighborhood.ts): every story but the one being edited
+    /// is away; roofs show only with the walls up; with the walls cut, a wall between the camera and
     /// the house comes down to a stub; with the walls down every wall is a stub.
     /// </summary>
     void ApplyCut()
@@ -301,11 +301,12 @@ public partial class BuildMode : Node3D
             var story = node.GetMeta("hearth_story").AsDouble();
             if (kind == "roof")
             {
-                node.Visible = _walls == "up" && story <= _level;
+                node.Visible = _walls == "up";
                 continue;
             }
             if (kind is "opening" or "yard") continue;
-            if (story > _level)
+            // Only the story being edited shows (neighborhood.ts: the others would hide it or float under it).
+            if (story != _level)
             {
                 node.Visible = false;
                 continue;
@@ -335,7 +336,7 @@ public partial class BuildMode : Node3D
             var kind = node.GetMeta("hearth_build").AsString();
             if (kind != "opening") continue;
             var story = node.GetMeta("hearth_story").AsDouble();
-            node.Visible = story <= _level && !lowered.Contains(node.GetMeta("hearth_wall_id").AsString());
+            node.Visible = story == _level && !lowered.Contains(node.GetMeta("hearth_wall_id").AsString());
         }
     }
 
