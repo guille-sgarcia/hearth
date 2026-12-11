@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using Hearth.Core.Building;
 using Hearth.Core.Economy;
 using Hearth.Core.Js;
-using Hearth.Core.Sim.Deps.Relationships;
+using Hearth.Core.Relationships;
 using Hearth.Core.Sim.Look;
 
 namespace Hearth.Core.Sim;

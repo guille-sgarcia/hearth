@@ -4,7 +4,8 @@ using System.Linq;
 using Hearth.Core.Building;
 using Hearth.Core.Economy;
 using Hearth.Core.Js;
-using Hearth.Core.Sim.Deps.Relationships;
+using Hearth.Core.Relationships;
+using Presence = Hearth.Core.Economy.Presence;
 using EconHousehold = Hearth.Core.Economy.Household;
 using Catalog = Hearth.Core.Economy.Catalog;
 

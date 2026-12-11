@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Js;
 
-namespace Hearth.Core.Sim.Deps.CharacterMind;
+namespace Hearth.Core.CharacterMind;
 
-// Ported by the sim agent from the `character-mind/src` package (types, city, rooms, pathing):
+// character-mind/src types, city.ts, rooms.ts and pathing.ts (the rest of the package is in Life.cs, Schema.cs, Lane.cs):
 // the street and room graph `street-map.ts` routes on.
 
 public sealed class MindInputError : Exception
@@ -104,7 +104,7 @@ public sealed class Route
 }
 
 /// <summary>character-mind city.ts, rooms.ts and pathing.ts.</summary>
-public static class Mind
+public static partial class Mind
 {
     private static readonly string[] PLACE_KINDS = { "residence", "workplace", "shop", "commons" };
     public const string OUTSIDE = "outside";
