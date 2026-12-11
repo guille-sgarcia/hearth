@@ -80,8 +80,26 @@ public sealed partial class Appearance : JsObject
             if (property.GetIndexParameters().Length > 0 || !property.CanWrite) continue;
             if (property.PropertyType != typeof(double) && property.PropertyType != typeof(string)) continue;
             var name = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
-            var p = property;
-            map[name] = ((a) => p.GetValue(a)!, (a, v) => p.SetValue(a, v));
+            // Typed delegates rather than PropertyInfo.GetValue/SetValue: projection sets every field of every look.
+            if (property.PropertyType == typeof(double))
+            {
+                var get = property.GetGetMethod()!.CreateDelegate<Func<Appearance, double>>();
+                var set = property.GetSetMethod()!.CreateDelegate<Action<Appearance, double>>();
+                map[name] = ((a) => get(a), (a, v) => set(a, v switch
+                {
+                    double d => d,
+                    int i => i,
+                    long l => l,
+                    float f => f,
+                    _ => throw new ArgumentException($"{name} takes a number"),
+                }));
+            }
+            else
+            {
+                var get = property.GetGetMethod()!.CreateDelegate<Func<Appearance, string>>();
+                var set = property.GetSetMethod()!.CreateDelegate<Action<Appearance, string>>();
+                map[name] = ((a) => get(a), (a, v) => set(a, v as string ?? (v == null ? null! : throw new ArgumentException($"{name} takes a string"))));
+            }
         }
         return map;
     }

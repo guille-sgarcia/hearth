@@ -10,6 +10,11 @@ namespace Hearth.Core.Sim.Look;
 public static class LookSlots
 {
     public static readonly string[] OCCASIONS = { "everyday", "formal", "active", "sleep", "party", "swim" };
+    public static readonly string[] SWATCH_SETS =
+    {
+        "cloth", "clothBright", "denim", "leather", "knit", "metal", "hair", "eyes", "skin",
+        "lip", "shadow", "liner", "blush", "nail", "ink", "lens", "paint",
+    };
     public const int MIN_OUTFITS = 1;
     public const int MAX_OUTFITS = 5;
     /// <summary>Shader projector budget.</summary>

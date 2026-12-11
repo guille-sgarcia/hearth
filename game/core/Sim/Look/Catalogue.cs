@@ -114,7 +114,8 @@ public sealed class Catalogue
             var none = list.FirstOrDefault(item => item.None);
             if (none != null) nones[slot] = none;
         }
-        Items = items;
+        // Object.freeze(items): the list cannot be changed (the items themselves are plain classes).
+        Items = Array.AsReadOnly(items.ToArray());
         ById = byId;
         Sets = sets;
     }
@@ -126,6 +127,24 @@ public sealed class Catalogue
     /// <summary>The hex colours a channel offers (a named swatch set or an inline list).</summary>
     public IReadOnlyList<string> ChannelSwatches(string? set, IReadOnlyList<string>? list) =>
         set != null ? (Sets.Get(set) ?? new List<Swatch>()).Select(s => s.Hex).ToList() : list ?? (IReadOnlyList<string>)Array.Empty<string>();
+}
+
+/// <summary>
+/// catalogue/renames.ts: old item id → new id. Removing a shipped id is only allowed through an
+/// entry here, so saves and library entries that name it still resolve. Empty today.
+/// </summary>
+public static class LookRenames
+{
+    public static readonly IReadOnlyDictionary<string, string> RENAMES = new Dictionary<string, string>();
+
+    /// <summary>Follows renames to the current id (cycles stop where they repeat).</summary>
+    public static string ResolveId(string id)
+    {
+        var current = id;
+        var seen = new HashSet<string>();
+        while (RENAMES.TryGetValue(current, out var next) && seen.Add(current)) current = next;
+        return current;
+    }
 }
 
 /// <summary>The generated look data (LookData.g.json) and the catalogue built from it.</summary>
