@@ -229,7 +229,15 @@ public partial class PeopleView : Node3D
             if (person.Kind is not (PoseKind.Idle or PoseKind.Walk)) person.SetPose(PoseKind.Idle, 0.35f);
         }
         else person.SetPose(place.Kind, place.Kind is PoseKind.Sleep or PoseKind.Sit ? 0.5f : 0.3f);
-        person.MoveTo(x, z, place.Yaw);
+        // Talking, face where the partner is drawn (on their seat, not at its use point).
+        var yaw = place.Yaw;
+        if (place.Talking && place.Kind == PoseKind.Talk && agent.PartnerId is { } partner && _rigs.TryGetValue(partner, out var other) && other.Person is { Visible: true } them)
+        {
+            var tx = them.Position.X - x;
+            var tz = them.Position.Z - z;
+            if (tx * tx + tz * tz > 0.04f) yaw = MathF.Atan2(tx, tz);
+        }
+        person.MoveTo(x, z, yaw);
         person.Talking = place.Talking;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
 
