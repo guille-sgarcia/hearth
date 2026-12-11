@@ -101,3 +101,45 @@ hud.PortraitTexture = portraitViewport.GetTexture();   // optional live portrait
 godot --path . res://scenes/HudPreview.tscn -- --shot=out.png --hour=11 [--open=picture|people|homes|card] [--queue] \
   [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30] [--pace=2]
 ```
+
+## Build (`src/Build/`)
+
+Build mode is a port of `src/view/build-mode.ts` plus the Three.js parts of
+`src/building/` (view, preview, settle, kit loader). `tools/sync-models.sh` also
+copies the building kit (`src/building/assets/*.glb`) into `models/building/`.
+
+Entry point for Play (sim paused while it is open):
+
+```csharp
+var build = new BuildMode();            // Node3D; add it once under the lane scene
+AddChild(build);
+build.Closed += keep => { var changed = build.Exit(keep); /* resume sim */ };
+build.Enter(world, playCamera, laneView); // laneView optional
+```
+
+- `Enter(World world, Camera3D camera, LaneView? lane = null)` snapshots the
+  household model, economy and purse, adopts the house the player stands in when
+  the model has no walls (as the web build does), stands the lane's walls up and
+  pauses the `LaneView`, hides the baked mesh of the adopted house, and swaps to
+  its own `BuildCamera` and `BuildHud` (CanvasLayer 12).
+- `Exit(bool keep = true)` returns whether the world changed. `keep: false`
+  restores the snapshot (Cancel). It restores the play camera and the lane view.
+- `Closed(bool keep)` fires on Done / Cancel / Escape; the caller calls `Exit`.
+- Edits go through `Play.ApplyEdit/UndoEdit/RedoEdit` and bump
+  `world.BuildRevision` and `BuildLife.PublishHousehold`, so the sim sees them.
+- After exit, Play still needs to draw the edited house: `HouseholdView.Sync(model)`
+  plus `HouseholdView.HideAdopted(...)`, because `LaneView` only knows the baked house.
+
+Keys as in the web build: drag to draw a wall (0.25 m / 15° snap, Shift free),
+`z`/`y` undo/redo (also mid-drag: the dragged piece goes back first), `r` rotate,
+`h` cycle walls (hip roof with the roof tool), `c` chimney, `Alt+d` dormer,
+PageUp/PageDown story, `t` plan camera, Esc leave. Camera: right-drag orbit,
+Shift+right / middle drag pan, WASD/arrows, Q/E turn, wheel zoom. Ghosts are green
+or red from `Validate`, with the refusal and live `Cost` in the tooltip; the check
+is throttled at 100 ms with the core `Throttle`. Placed pieces drop in on a spring.
+
+Preview: `res://scenes/BuildPreview.tscn` opens build mode on Ash House in
+`createWorld(7)`. Flags after `--`: `--shot=PATH`, `--frames=N`, `--tool=ID`,
+`--hour=H`, `--picture=Q`, `--script="op;op;..."` with ops `tool:ID`, `cat:ID`, `hover:X,Z[,Y]`,
+`down:`/`up:`/`click:X,Z`, `drag:X,Z>X,Z` (held), `key:K`, `story:N`,
+`walls:up|cut|down`, `cam:top|free`, `view:YAW,PITCH[,DIST]`, `focus:X,Z`, `wait:N`, `shot:PATH`, `print`, `done`, `cancel`.
