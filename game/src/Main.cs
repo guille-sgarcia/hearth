@@ -152,6 +152,8 @@ public partial class Main : Node3D
         // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
         _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
         AddChild(_build);
+        // The household's house as build mode left it, drawn over the lane's.
+        AddChild(new PlayHouse(_session, _view, _build, _state));
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace Hearth.View;
@@ -28,6 +29,8 @@ public partial class LaneView : Node3D
 
     /// <summary>How high over the feet the camera looks (the web build's chest height, 1.15 m).</summary>
     public const float LifeHeight = 1.15f;
+
+    readonly List<(Node3D Node, bool Visible, ProcessModeEnum Mode)> _retired = new();
 
     float _wet = -1;
     float _lastDark = -1;
@@ -66,6 +69,34 @@ public partial class LaneView : Node3D
         GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");
     }
 
+    /// <summary>
+    /// Put lane nodes away while another view draws them (an adopted house the household view
+    /// draws after build mode): hidden every frame after the cutaway and doors have had their say,
+    /// and out of physics (their collision and door bodies stop with them).
+    /// </summary>
+    public void Retire(IEnumerable<Node3D> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (!GodotObject.IsInstanceValid(node) || _retired.Exists((r) => r.Node == node)) continue;
+            _retired.Add((node, node.Visible, node.ProcessMode));
+            node.Visible = false;
+            node.ProcessMode = ProcessModeEnum.Disabled;
+        }
+    }
+
+    /// <summary>Bring back everything <see cref="Retire"/> put away.</summary>
+    public void Unretire()
+    {
+        foreach (var (node, visible, mode) in _retired)
+        {
+            if (!GodotObject.IsInstanceValid(node)) continue;
+            node.Visible = visible;
+            node.ProcessMode = mode;
+        }
+        _retired.Clear();
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;
@@ -95,6 +126,8 @@ public partial class LaneView : Node3D
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
+
+        foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;
 
         // Day to night (or back) changes what the rooms reflect: redraw the probes.
         if (_lastDark < 0 || Mathf.Abs(dark - _lastDark) > 0.35f)
