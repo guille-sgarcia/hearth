@@ -2,7 +2,7 @@
 
 Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeScript build in `src/` is still the reference. It stays until everything below the "Left" heading is done. Then `src/`, `index.html`, Vite and the Tauri webview shell are removed.
 
-`cd game && dotnet build && dotnet test tests` passes with 360 C# tests.
+`cd game && dotnet build && dotnet test tests` passes with 536 C# tests.
 
 ## Done
 
@@ -33,13 +33,13 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
    - Hide lower stories while editing an upper one.
    - Fix the roof, which looks flat and stripy from the second-story view with walls up.
    - Fill the empty catalogue thumbnails. The second row (hood, bin, grill and others) renders blank.
-2. **Creator** (Make a Person).
-   - The model half, `src/creator` draft, session, history and viewmodel, is being ported into `core/Creator/`.
-   - Still to start: the UI half, meaning the panels, sliders, swatches, the outfit and occasion strip, the library drawer, and the stage with a live figure.
-   - The HUD's "Make over" shows a "not in this build yet" notice until this lands.
-3. **Look test suites.**
-   - About 130 vitest cases (edit, filter, library, random, presets, catalogue, types, colour, defaults, validate, migrate, project, encode, guard) are not yet xUnit cases.
-   - The code they test is covered by the TS fixture cross-check.
+2. **Creator (Make a Person).**
+   - Ported to `core/Creator/` with 40 tests: contracts, history, framing, regions, draft, session, build pump, turntable and fakes.
+   - Still to port: the viewmodel (`src/creator/ui/viewmodel.ts`, 1367 lines, no DOM) and its 38 test cases (creator-viewmodel, creator-labels, creator-review-fixes).
+   - Then the whole Godot UI: panels, sliders, swatches, the outfit and occasion strip, the library drawer, the stage with a live `Person`, and the hookup to Play. The HUD's "Make over" shows a "not in this build yet" notice until it lands.
+3. **Tests that need a renderer.**
+   - The look suites are ported: 87 TS cases became 111 C# tests.
+   - Still unported because they test three.js or the DOM: creator-hair-bounds, the creator mode and stage, and the figure suites (wear, wear-fit, wear-hang, human, key-stage). They need Godot-side tests against `src/People`, or render checks.
 4. **Desktop packaging and CI.**
    - Godot export presets for Windows and macOS.
    - A CI job that runs `dotnet test` and exports.
