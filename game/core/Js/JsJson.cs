@@ -36,6 +36,15 @@ public interface IJsonKeyed
     OrderedMap<JsonElement>? JsonExtra { get; set; }
 }
 
+/// <summary>
+/// A property whose null is a value, not a missing key: written as null when the record's key order
+/// holds its key (it was read as null, or set with <see cref="JsJson.AddKey"/>), and left out otherwise.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class JsKeepNullAttribute : Attribute
+{
+}
+
 /// <summary>A mutable plain object: a class, compared by reference as JavaScript compares objects.</summary>
 public abstract class JsObject : IJsonKeyed
 {
@@ -152,6 +161,10 @@ public static class JsJson
 
     /// <summary>`structuredClone` through the save format.</summary>
     public static T Clone<T>(T value) => Parse<T>(Stringify(value));
+
+    /// <summary>`structuredClone` keeping the value's runtime type (a Layer held as a Pick stays a Layer).</summary>
+    public static T CloneExact<T>(T value) where T : class =>
+        (T)JsonSerializer.Deserialize(JsonSerializer.Serialize(value, value.GetType(), Options), value.GetType(), Options)!;
 }
 
 /// <summary>Numbers as JavaScript writes them: 1 not 1.0, 1e-7, no -0, NaN and Infinity as null.</summary>
@@ -260,7 +273,7 @@ public sealed class JsonRecordConverterFactory : JsonConverterFactory
 /// <summary>The JSON keys of a record type, in declaration order (base type first).</summary>
 internal sealed class RecordShape
 {
-    internal sealed record Slot(string Name, PropertyInfo Property, bool AlwaysWrite)
+    internal sealed record Slot(string Name, PropertyInfo Property, bool AlwaysWrite, bool KeepNull = false)
     {
         public bool CanRead => Property.SetMethod is { IsPublic: true };
     }
@@ -300,7 +313,8 @@ internal sealed class RecordShape
                 var named = property.GetCustomAttribute<JsonPropertyNameAttribute>();
                 var name = named?.Name ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name);
                 if (!seen.Add(name)) continue;
-                slots.Add(new Slot(name, property, ignore != null && ignore.Condition == JsonIgnoreCondition.Never));
+                slots.Add(new Slot(name, property, ignore != null && ignore.Condition == JsonIgnoreCondition.Never,
+                    property.GetCustomAttribute<JsKeepNullAttribute>() != null));
             }
         }
         return slots.ToArray();
@@ -409,7 +423,7 @@ public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : class, I
             foreach (var key in value.JsonKeyOrder)
             {
                 if (!written.Add(key)) continue;
-                if (ByName.TryGetValue(key, out var slot)) WriteSlot(writer, value, slot, options);
+                if (ByName.TryGetValue(key, out var slot)) WriteSlot(writer, value, slot, options, true);
                 else if (value.JsonExtra != null && value.JsonExtra.TryGetValue(key, out var element))
                 {
                     writer.WritePropertyName(key);
@@ -433,10 +447,10 @@ public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : class, I
         writer.WriteEndObject();
     }
 
-    private static void WriteSlot(Utf8JsonWriter writer, T value, RecordShape.Slot slot, JsonSerializerOptions options)
+    private static void WriteSlot(Utf8JsonWriter writer, T value, RecordShape.Slot slot, JsonSerializerOptions options, bool keyed = false)
     {
         var item = slot.Property.GetValue(value);
-        if (item == null && !slot.AlwaysWrite) return;
+        if (item == null && !slot.AlwaysWrite && !(slot.KeepNull && keyed)) return;
         writer.WritePropertyName(slot.Name);
         JsonSerializer.Serialize(writer, item, slot.Property.PropertyType, options);
     }
