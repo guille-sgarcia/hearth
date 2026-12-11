@@ -47,6 +47,22 @@ public partial class Studio : Node3D
                     list.Add(l);
                 }
                 break;
+            case "tops":
+                // Every top: the masculine frame wears the shirt, the hoodie and the sweater.
+                (string style, string top, string accent, string belt, int who)[] tops =
+                [
+                    ("tee", "#f2a7c0", "#f4f1ec", "brown", 0), ("tank", "#3f8a5c", "#f4f1ec", "none", 2), ("sweater", "#8a5a3c", "#f4f1ec", "none", 1),
+                    ("croptop", "#c8202c", "#f4f1ec", "pink", 0), ("cardigan", "#e8d9b0", "#5a7a9a", "none", 2), ("collar", "#dfe8f2", "#2a3a5a", "black", 1),
+                    ("hoodie", "#5a6a7a", "#f4f1ec", "none", 1), ("dress", "#2f6f8f", "#f4f1ec", "none", 0),
+                ];
+                foreach (var (styleName, top, accent, belt, who) in tops)
+                {
+                    var l = a[who].Clone();
+                    l.TopStyle = styleName; l.Top = top; l.TopAccent = accent; l.Belt = belt;
+                    if (styleName == "croptop") l.BottomStyle = "jeans";
+                    list.Add(l);
+                }
+                break;
             default:
                 return a;
         }

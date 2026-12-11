@@ -360,6 +360,75 @@ public sealed class Field
         },
     };
 
+    /// <summary>Rotation by Euler angles (field.ts rotation): Z * Y * X, row-major.</summary>
+    static float[] Rotation(Vector3 rot)
+    {
+        float cx = MathF.Cos(rot.X), sx = MathF.Sin(rot.X), cy = MathF.Cos(rot.Y), sy = MathF.Sin(rot.Y), cz = MathF.Cos(rot.Z), sz = MathF.Sin(rot.Z);
+        return [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx, sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx, -sy, cy * sx, cy * cx];
+    }
+
+    /// <summary>An ellipsoid turned by Euler angles.</summary>
+    public static Shape Ellipsoid(Vector3 c, Vector3 r, Vector3 rot)
+    {
+        var m = Rotation(rot);
+        float ex = new Vector3(m[0] * r.X, m[1] * r.Y, m[2] * r.Z).Length();
+        float ey = new Vector3(m[3] * r.X, m[4] * r.Y, m[5] * r.Z).Length();
+        float ez = new Vector3(m[6] * r.X, m[7] * r.Y, m[8] * r.Z).Length();
+        float small = MathF.Min(r.X, MathF.Min(r.Y, r.Z));
+        float ix = 1 / r.X, iy = 1 / r.Y, iz = 1 / r.Z;
+        return new Shape
+        {
+            Min = c - new Vector3(ex, ey, ez), Max = c + new Vector3(ex, ey, ez),
+            Dist = (x, y, z) =>
+            {
+                float dx = x - c.X, dy = y - c.Y, dz = z - c.Z;
+                float lx = (m[0] * dx + m[3] * dy + m[6] * dz) * ix, ly = (m[1] * dx + m[4] * dy + m[7] * dz) * iy, lz = (m[2] * dx + m[5] * dy + m[8] * dz) * iz;
+                float k0 = MathF.Sqrt(lx * lx + ly * ly + lz * lz);
+                float k1 = MathF.Sqrt(lx * lx * ix * ix + ly * ly * iy * iy + lz * lz * iz * iz);
+                return k1 < 1e-9f ? -small : k0 * (k0 - 1) / k1;
+            },
+        };
+    }
+
+    /// <summary>A rounded box of half sizes <paramref name="half"/>, turned by Euler angles.</summary>
+    public static Shape Box(Vector3 c, Vector3 half, float round = 0, Vector3? rot = null)
+    {
+        var m = rot is { } r ? Rotation(r) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+        float hx = half.X - round, hy = half.Y - round, hz = half.Z - round;
+        float reach = half.Length();
+        return new Shape
+        {
+            Min = c - Vector3.One * reach, Max = c + Vector3.One * reach,
+            Dist = (x, y, z) =>
+            {
+                float dx = x - c.X, dy = y - c.Y, dz = z - c.Z;
+                float qx = MathF.Abs(m[0] * dx + m[3] * dy + m[6] * dz) - hx;
+                float qy = MathF.Abs(m[1] * dx + m[4] * dy + m[7] * dz) - hy;
+                float qz = MathF.Abs(m[2] * dx + m[5] * dy + m[8] * dz) - hz;
+                float ox = MathF.Max(qx, 0), oy = MathF.Max(qy, 0), oz = MathF.Max(qz, 0);
+                return MathF.Sqrt(ox * ox + oy * oy + oz * oz) + MathF.Min(MathF.Max(qx, MathF.Max(qy, qz)), 0) - round;
+            },
+        };
+    }
+
+    /// <summary>Shapes joined smoothly (unionOf).</summary>
+    public static Shape Union(IReadOnlyList<Shape> shapes, float k = 0)
+    {
+        var min = Vector3.One * Far; var max = -Vector3.One * Far;
+        foreach (var s in shapes) { min = min.Min(s.Min - Vector3.One * k); max = max.Max(s.Max + Vector3.One * k); }
+        var all = new List<Shape>(shapes);
+        return new Shape
+        {
+            Min = min, Max = max,
+            Dist = (x, y, z) =>
+            {
+                float d = Far;
+                foreach (var s in all) d = Smin(d, s.Dist(x, y, z), k);
+                return d;
+            },
+        };
+    }
+
     public static Shape Sphere(Vector3 c, float r) => new()
     {
         Min = c - Vector3.One * r, Max = c + Vector3.One * r,

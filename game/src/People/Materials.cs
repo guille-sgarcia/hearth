@@ -96,12 +96,19 @@ void light() {
         Roughness = 0.8f, RenderPriority = 3,
     };
 
-    static Shader? _cloth;
-    static Shader ClothShader => _cloth ??= new Shader
-    {
-        Code = @"shader_type spatial;
-render_mode skip_vertex_transform;
+    static Shader? _cloth, _clothTwo;
+    static Shader ClothShader => _cloth ??= new Shader { Code = ClothCode("skip_vertex_transform") };
+    static Shader ClothTwoSided => _clothTwo ??= new Shader { Code = ClothCode("skip_vertex_transform, cull_disabled") };
+    // (A belt or a sash is drawn here between two rest heights, crisp at its edges, clear of a
+    // buckle at the front: vertex colour on the cloth's cells stepped along it.)
+    static string ClothCode(string mode) => @"shader_type spatial;
+render_mode " + mode + @";
 uniform float roughness_base = 0.82;
+uniform float band_lo = 0.0;
+uniform float band_hi = 0.0;
+uniform float band_skip = 0.0;
+uniform vec3 band_color = vec3(0.0);
+uniform float band_roughness = 0.5;
 uniform float weave_scale = 900.0;
 uniform float weave_amount = 0.06;
 uniform float sheen = 0.2;
@@ -119,16 +126,32 @@ void fragment() {
 	float weave = mix(wx, wy, step(0.5, fract(rest.y * weave_scale / 6.2832 * 0.5)));
 	ALBEDO = COLOR.rgb * (1.0 + (weave - 0.5) * weave_amount + (grain - 0.5) * 0.05);
 	ROUGHNESS = roughness_base;
-	SPECULAR = 0.3;
 	RIM = sheen;
+	if (band_hi > band_lo && rest.y > band_lo && rest.y < band_hi && !(rest.z > 0.0 && abs(rest.x) < band_skip)) {
+		float edge = min(rest.y - band_lo, band_hi - rest.y);
+		ALBEDO = band_color * (0.82 + 0.18 * smoothstep(0.0, 0.0025, edge)) * (1.0 + (grain - 0.5) * 0.08);
+		ROUGHNESS = band_roughness;
+		RIM = 0.05;
+	}
+	SPECULAR = 0.3;
 	RIM_TINT = 0.6;
 }
-",
-    };
+";
 
-    public static Material Cloth(float roughness, string weave = "plain")
+    /// <summary>A band drawn round the cloth: between two rest heights, clear of <c>Skip</c> either side of the front.</summary>
+    public readonly record struct Band(float Lo, float Hi, Color Color, float Skip = 0, float Roughness = 0.5f);
+
+    public static Material Cloth(float roughness, string weave = "plain", bool twoSided = false, Band? band = null)
     {
-        var m = new ShaderMaterial { Shader = ClothShader };
+        var m = new ShaderMaterial { Shader = twoSided ? ClothTwoSided : ClothShader };
+        if (band is { } b)
+        {
+            m.SetShaderParameter("band_lo", b.Lo);
+            m.SetShaderParameter("band_hi", b.Hi);
+            m.SetShaderParameter("band_skip", b.Skip);
+            m.SetShaderParameter("band_color", new Vector3(b.Color.R, b.Color.G, b.Color.B));
+            m.SetShaderParameter("band_roughness", b.Roughness);
+        }
         m.SetShaderParameter("roughness_base", roughness);
         m.SetShaderParameter("weave_scale", weave == "denim" ? 1400f : weave == "knit" ? 700f : 1800f);
         m.SetShaderParameter("weave_amount", weave == "denim" ? 0.12f : weave == "knit" ? 0.1f : 0.04f);
