@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Hearth.Core.Js;
 
-namespace Hearth.Core.Sim.Deps.Relationships;
+namespace Hearth.Core.Relationships;
 
 // Ported by the sim agent from the `relationships/src` package (types, num, check, compatibility,
 // constants, city, behavior, romance, interactions): the bond graph `world.bondCity` holds.
@@ -127,7 +127,7 @@ public sealed record Interaction(string PlaceId, string ActorId, string TargetId
 public sealed record InteractionResult(CityRelationships City, SharedMemory Memory, BehaviorInfluence ActorBefore, BehaviorInfluence ActorAfter, BehaviorInfluence TargetBefore, BehaviorInfluence TargetAfter);
 
 /// <summary>relationships/src: the city graph and its operations.</summary>
-public static class Bonds
+public static partial class Bonds
 {
     // ---- num.ts
     public static double Clamp(double n, double min, double max) => Math.Min(max, Math.Max(min, n));

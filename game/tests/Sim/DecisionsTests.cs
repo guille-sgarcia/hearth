@@ -111,9 +111,9 @@ public class DecisionsTests
         ren.Needs = N(80, 80, 82, 80);
         var rel = w.Relationships.First((item) => item.A == "jonah" && item.B == "ren");
         rel.Affinity = 2;
-        Assert.False(Relationships.WillAcceptTalk(w, jonah, ren));
+        Assert.False(Hearth.Core.Sim.Relationships.WillAcceptTalk(w, jonah, ren));
         rel.Affinity = 70;
-        Assert.True(Relationships.WillAcceptTalk(w, jonah, ren));
+        Assert.True(Hearth.Core.Sim.Relationships.WillAcceptTalk(w, jonah, ren));
     }
 
     [Fact]
@@ -154,9 +154,9 @@ public class DecisionsTests
             }
         }
         w.Clock.Minute = 19 * 60;
-        var before = Relationships.AffinityBetween(w, "jonah", "ren");
+        var before = Hearth.Core.Sim.Relationships.AffinityBetween(w, "jonah", "ren");
         SimLoop.Simulate(w, 14);
-        Assert.True(Relationships.AffinityBetween(w, "jonah", "ren") > before);
+        Assert.True(Hearth.Core.Sim.Relationships.AffinityBetween(w, "jonah", "ren") > before);
         Assert.Equal(new[] { "mira", "jonah", "adele", "ren", "nia" }, w.Agents.Select((agent) => agent.Id));
     }
 

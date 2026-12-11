@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Hearth.Core.Sim.Deps.CharacterMind;
+using Hearth.Core.CharacterMind;
 using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Js;
 
-namespace Hearth.Core.Sim.Deps.CharacterMind;
+namespace Hearth.Core.CharacterMind;
 
 // Ported by the sim agent from the `character-mind/src` package (types, city, rooms, pathing):
 // the street and room graph `street-map.ts` routes on.

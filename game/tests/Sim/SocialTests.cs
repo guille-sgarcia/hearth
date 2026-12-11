@@ -381,6 +381,6 @@ public class SocialTests
         Assert.NotEqual(91, SocialModel.Feelings(loaded, "jonah", "mira").Friendship);
         Assert.True(SocialModel.IsKin(loaded, "mira", "jonah"));
         Assert.Contains("mira", loaded.Society.Openings.First((item) => item.Id == "harbor-hands").KnownBy);
-        Assert.Equal(Relationships.AffinityBetween(w, "mira", "jonah"), Relationships.AffinityBetween(loaded, "mira", "jonah"));
+        Assert.Equal(Hearth.Core.Sim.Relationships.AffinityBetween(w, "mira", "jonah"), Hearth.Core.Sim.Relationships.AffinityBetween(loaded, "mira", "jonah"));
     }
 }
