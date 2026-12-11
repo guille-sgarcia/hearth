@@ -159,6 +159,8 @@ public partial class Studio : Node3D
             p.SetPose(_pose, 0);
             p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
             if (_pose == PoseKind.Sit) AddChild(Bench(p.Position, p.SeatHeight));
+            if (_pose == PoseKind.Sleep) AddChild(Bed(p.Position, p.BedHeight));
+            if (args.TryGetValue("ground", out var ground)) AddChild(Uneven(p, ground));
             AddChild(p);
             p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -1.3f * _shotFrames / 30f : p.Position.Z, 0);
             if (args.TryGetValue("express", out var ex))
@@ -176,7 +178,7 @@ public partial class Studio : Node3D
         float width = Math.Max(1, looks.Count) * spacing;
         float dist = (2.4f + width * 1.1f) / zoom;
         float yaw = view switch { "three" => 0.6f, "side" => MathF.PI / 2, "back" => MathF.PI, _ => 0 };
-        var focus = new Vector3(0, _pose == PoseKind.Sit ? 0.7f : 0.88f, 0);
+        var focus = new Vector3(0, _pose == PoseKind.Sit ? 0.7f : _pose == PoseKind.Sleep ? 0.55f : 0.88f, _pose == PoseKind.Sleep ? -0.1f : 0);
         float rise = 0.12f;
         if (view == "heads") { focus = new Vector3(0, 1.4f, 0); dist = (0.7f + width * 1.12f) / zoom; yaw = 0.3f; rise = 0.04f; }
         if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
@@ -204,6 +206,40 @@ public partial class Studio : Node3D
             if (prop.PropertyType == typeof(double)) prop.SetValue(look, double.Parse(parts[1], CultureInfo.InvariantCulture));
             else prop.SetValue(look, parts[1]);
         }
+    }
+
+    /// <summary>A mattress on a low frame, its top <paramref name="height"/> up, the pillow at the head (toward -z).</summary>
+    static Node3D Bed(Vector3 at, float height)
+    {
+        var bed = new Node3D { Name = "Bed", Position = at };
+        var cloth = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.84f, 0.8f), Roughness = 0.95f };
+        bed.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.7f, height, 2.05f) }, Position = new Vector3(0, height / 2, -0.12f), MaterialOverride = cloth });
+        bed.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.5f, 0.06f, 0.32f) }, Position = new Vector3(0, height + 0.02f, -0.98f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.93f, 0.95f), Roughness = 0.95f } });
+        return bed;
+    }
+
+    /// <summary>
+    /// Uneven ground under a standing person, to test planting the feet: <c>step:h</c> (a step h metres up
+    /// under the figure's left foot) or <c>slope:s</c> (the ground rising s metres a metre toward its left).
+    /// </summary>
+    static Node3D Uneven(Person p, string spec)
+    {
+        var parts = spec.Split(':');
+        float v = parts.Length > 1 ? float.Parse(parts[1], CultureInfo.InvariantCulture) : 0.08f;
+        float px = p.Position.X;
+        var stone = new StandardMaterial3D { AlbedoColor = new Color(0.6f, 0.58f, 0.55f), Roughness = 0.85f };
+        if (parts[0] == "slope")
+        {
+            p.Ground = (x, _) => (x - px) * v;
+            float tilt = MathF.Atan(v);
+            return new MeshInstance3D
+            {
+                Name = "Slope", Mesh = new BoxMesh { Size = new Vector3(0.7f, 0.04f, 0.6f) }, MaterialOverride = stone,
+                Position = new Vector3(px + MathF.Sin(tilt) * 0.02f, -MathF.Cos(tilt) * 0.02f, 0), Rotation = new Vector3(0, 0, tilt),
+            };
+        }
+        p.Ground = (x, _) => x > px ? v : 0;
+        return new MeshInstance3D { Name = "Step", Mesh = new BoxMesh { Size = new Vector3(0.3f, v, 0.6f) }, Position = new Vector3(px + 0.15f, v / 2, 0), MaterialOverride = stone };
     }
 
     static Node3D Bench(Vector3 at, float height)
@@ -258,6 +294,12 @@ public partial class Studio : Node3D
         if (_frames < _shotFrames) return;
         string path = _shot;
         _shot = null;
+        if (_pose != PoseKind.Sleep && _pose != PoseKind.Sit)
+            foreach (var p in _people)
+            {
+                var (l, r) = p.SoleGaps();
+                GD.Print($"soles off the ground under them (mm): left {l * 1000:0.0}, right {r * 1000:0.0}");
+            }
         // With no renderer (--headless) the viewport has no texture to read: say so and quit all the same.
         Image? image = null;
         if (DisplayServer.GetName() != "headless" && RenderingServer.GetCurrentRenderingDriverName() != "dummy")

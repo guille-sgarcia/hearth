@@ -78,7 +78,7 @@ public enum HandShape { Relaxed, Open, Flat, Grip }
 /// One figure's pose: a turn per bone and the hips' position, in the figure's rest frame (body
 /// metres). Port of poseFigure, placeArm, handOnHip, seatFigure and walkRate in character.ts.
 /// </summary>
-public sealed class Posing
+public sealed partial class Posing
 {
     public readonly BoneRot[] R = new BoneRot[Bone.Count];
     public Vector3 HipsPos;
@@ -282,7 +282,9 @@ public sealed class Posing
                             legL.Y = 0; legR.Y = -0.12f; legR.Z = stance + 0.12f;
                             shinL.X = up * 1.6f; shinR.X = up * 1.6f + 0.15f;
                             footL.X = 0.55f; footR.X = 0.5f; footR.Z = -0.1f;
+                            SettleLyingLegs();
                         }
+                        SettleLyingBack();
                         float deep = MathF.Sin(phase * 0.9f);
                         chest.X += (deep - 1) * 0.011f;
                         spine.X += (deep - 1) * 0.005f;

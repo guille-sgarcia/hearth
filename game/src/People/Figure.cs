@@ -106,6 +106,7 @@ public partial class Figure : Node3D
         }
         fig.Soles = outfit.Soles;
         fig.SoleBones = outfit.SoleBones;
+        fig.Posing.Sets = BodySets.Of(person, fig.Soles, fig.SoleBones);
 
         // Eyes, lashes, teeth: rigid on the head bone.
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
@@ -242,6 +243,20 @@ public partial class Figure : Node3D
         Posing.Apply(Skeleton);
         Hands(Posing.ShapeL, Posing.ShapeR);
     }
+
+    /// <summary>The lowest posed point of the seat, in this node's (Figure's) frame: what rests on a mattress.</summary>
+    public float LowestSeat() => Posing.Sets is { } s && !s.Seat.Empty ? Posing.Lowest(s.Seat).Y * Plan.Marks.Scale : 0;
+
+    /// <summary>The lowest posed sole point of one foot (1 left, -1 right), in this node's frame.</summary>
+    public float LowestSole(int side)
+    {
+        if (Posing.Sets is not { } s) return LowestSole();
+        var set = side > 0 ? s.SoleL : s.SoleR;
+        return set.Empty ? LowestSole() : Posing.Lowest(set).Y * Plan.Marks.Scale;
+    }
+
+    /// <summary>The posed ankle of one foot (1 left, -1 right), in this node's frame.</summary>
+    public Vector3 Ankle(int side) => Posing.Frames()[side > 0 ? Bone.FootL : Bone.FootR].Origin * Plan.Marks.Scale;
 
     /// <summary>The lowest posed sole point, in this node's (Figure's) frame.</summary>
     public float LowestSole()

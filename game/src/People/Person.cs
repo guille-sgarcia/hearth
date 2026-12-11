@@ -195,8 +195,54 @@ public partial class Person : Node3D
         PoseNow(Kind == PoseKind.Walk ? StillWalkSpeed : 0);
         if (Kind == PoseKind.Sit) Figure.Posing.Seat(SeatHeight);
         Figure.ApplyPose();
-        if (Kind != PoseKind.Sit && Kind != PoseKind.Sleep) Figure.Position = new Vector3(0, -Figure.LowestSole(), 0);
-        else Figure.Position = Vector3.Zero;
+        PutDown(GlobalPosition.Y);
+    }
+
+    /// <summary>Lying (Sleep): the height of the mattress top above the person's ground (world metres).</summary>
+    public float BedHeight = 0.5f;
+    /// <summary>When the ground under the two feet differs (a step, a slope), each foot stands on its own ground.</summary>
+    public bool PlantFeet = true;
+
+    /// <summary>
+    /// Put the posed figure on what carries it: standing, the soles on the ground, each foot on the ground
+    /// under it where that is uneven (the leg on the higher ground bent at the knee); asleep, the seat on
+    /// the mattress; seated, where the seat put it. <paramref name="baseY"/> is the world height this node stands at.
+    /// </summary>
+    void PutDown(float baseY)
+    {
+        if (Kind == PoseKind.Sleep) { Figure.Position = new Vector3(0, BedHeight - Figure.LowestSeat(), 0); return; }
+        if (Kind is PoseKind.Sit or PoseKind.Lie) { Figure.Position = Vector3.Zero; return; }
+        float y = -Figure.LowestSole();
+        if (PlantFeet && Kind != PoseKind.Walk && IsInsideTree())
+        {
+            float s = Figure.Plan.Marks.Scale;
+            var at = GlobalTransform;
+            float riseL = Ground(ToWorld(at, Figure.Ankle(1)).X, ToWorld(at, Figure.Ankle(1)).Z) - baseY;
+            float riseR = Ground(ToWorld(at, Figure.Ankle(-1)).X, ToWorld(at, Figure.Ankle(-1)).Z) - baseY;
+            if (MathF.Abs(riseL - riseR) > 0.003f)
+            {
+                Figure.Posing.PlantFeet(riseL / s, riseR / s);
+                Figure.ApplyPose();
+                // (No sole below its own ground, and the lower one on it.)
+                y = MathF.Max(riseL - Figure.LowestSole(1), riseR - Figure.LowestSole(-1));
+            }
+            else y += riseL;
+        }
+        Figure.Position = new Vector3(0, y, 0);
+    }
+
+    static Vector3 ToWorld(Transform3D at, Vector3 local) => at * local;
+
+    /// <summary>How far each sole stands off the ground under it (world metres; left, right): 0 is planted.</summary>
+    public (float left, float right) SoleGaps()
+    {
+        var at = Figure.GlobalTransform;
+        float Gap(int side)
+        {
+            var ankle = at * Figure.Ankle(side);
+            return at.Origin.Y + Figure.LowestSole(side) - Ground(ankle.X, ankle.Z);
+        }
+        return (Gap(1), Gap(-1));
     }
 
     void PoseNow(float speed)
@@ -243,8 +289,7 @@ public partial class Person : Node3D
         if (Kind == PoseKind.Sit) Figure.Posing.Seat(SeatHeight);
         Figure.ApplyPose();
         // The pose leaves the shoes a little above or below the ground: the lower sole is put on it.
-        if (Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work) Figure.Position = new Vector3(0, -Figure.LowestSole(), 0);
-        else Figure.Position = Vector3.Zero;
+        PutDown(_visualY);
 
         // Blink, glance about, and the face's moves eased toward what is wanted.
         _blink -= dt;
