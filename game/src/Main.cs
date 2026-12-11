@@ -63,6 +63,7 @@ public partial class Main : Node3D
         var maxPeople = int.MaxValue;
         string? play = null;
         string? social = null;
+        string? walk = null;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -79,6 +80,7 @@ public partial class Main : Node3D
                 case "--max-people" when int.TryParse(value, out var most): maxPeople = most; break;
                 case "--play": play = value; break;
                 case "--social": social = value; break;
+                case "--walk": walk = value; break;
                 case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
@@ -108,13 +110,15 @@ public partial class Main : Node3D
         if (play != null) _session.Control(play);
         // --social=ID:OFFER: the played person offers that to someone (a conversation for a still).
         if (social?.Split(':') is [var target, var offer]) _session.Social(target, offer);
+        // --walk=x,z: the played person walks there (a walker for a still).
+        if (walk?.Split(',') is [var wx, var wz] && double.TryParse(wx, CultureInfo.InvariantCulture, out var walkX) && double.TryParse(wz, CultureInfo.InvariantCulture, out var walkZ)) _session.Walk(walkX, walkZ, 0);
         if (simMinutes > 0)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             _session.FastForward(simMinutes);
             GD.Print($"Sim: ran {simMinutes} minutes ahead in {clock.ElapsedMilliseconds} ms");
         }
-        else if (play != null || social != null) _session.Sim.Advance(0);
+        else if (play != null || social != null || walk != null) _session.Sim.Advance(0);
         _session.Notice += (line) => GD.Print($"Notice: {line}");
         ReadSim();
         _air.Hour = _state.Hour;
@@ -149,6 +153,8 @@ public partial class Main : Node3D
         if (pictureChanged) picture.Save();
 
         _people.Sync(_session.Snapshot, _session.ControlledId, focus, _state);
+        // A still holds the day until its figures are cut (see _Process).
+        if (_shot != null) _session.Sim.Pace = 0;
         _session.Start();
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
     }
