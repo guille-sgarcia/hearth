@@ -1,0 +1,741 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using BuildRay = Hearth.Core.Building.Ray;
+
+namespace Hearth.Build;
+
+public partial class BuildMode
+{
+    /// <summary>What a placing tool would do at the pointer: the checked result, its price, and a few words.</summary>
+    sealed record Proposal(BuildingResult<HouseholdModel> Result, double Price, string Label, string Done, string? NewPieceId = null);
+
+    static readonly HashSet<string> TwoPoint = new() { "wall", "room", "slab", "roof", "path", "rail", "picket", "wood-fence", "hedge" };
+
+    bool Drawing(Card card) => TwoPoint.Contains(card.Tool) && !(card.Tool == "roof" && (card.Form != null || card.Color != null || card.Covering != null));
+
+    // ---- Pointer -----------------------------------------------------------------------------
+
+    void PointerDown()
+    {
+        var ray = RayAt(_mouse);
+        var point = FloorPoint(ray);
+        if (ray is not { } r || point is not { } p) return;
+        switch (_hand)
+        {
+            case "sample":
+                _sample = ReadSample(_session.Model, r, p);
+                _hud.Paint();
+                Toast(_sample?.Label ?? "Nothing there to sample");
+                return;
+            case "finish":
+                ApplySample(p, r);
+                return;
+            case "clear":
+                if (Cards.Find("erase") is { } erase) Place(erase, p, r);
+                return;
+            case "turn":
+                Turn(p);
+                return;
+            case "move":
+                BeginMove(p, r);
+                return;
+        }
+        if (_tool == null) return;
+        if (Drawing(_tool) && _draft == null)
+        {
+            // A roof click on this story's roof changes its form instead of starting a new one.
+            if (_tool.Tool == "roof" && Edit.RoofAt(_session.Model, p) is { } roof && Stories.StoryOf(roof.Story) == _level)
+            {
+                Place(_tool, p, r);
+                return;
+            }
+            _draft = p;
+            _drawing = true;
+            if (_tool.Tool == "slab") Toast(_level == 0 ? "Ground floor started" : _level == 1 ? "Second floor started" : "Third floor started");
+            PointerMove();
+            return;
+        }
+        if (Drawing(_tool))
+        {
+            Place(_tool, DrawEnd(r, p), r);
+            return;
+        }
+        Place(_tool, p, r);
+    }
+
+    void PointerMove()
+    {
+        if (!Active) return;
+        var ray = RayAt(_mouse);
+        if (_drag != null)
+        {
+            if (FloorPoint(ray) is { } point) _dragMoves.Push(point);
+            return;
+        }
+        UpdateGhost(ray);
+    }
+
+    void PointerUp()
+    {
+        if (_drag != null)
+        {
+            ReleaseDrag();
+            return;
+        }
+        if (!_drawing || _draft is not { } start || _tool == null) return;
+        _drawing = false;
+        var ray = RayAt(_mouse);
+        if (ray is not { } r || FloorPoint(ray) is not { } p) return;
+        var end = DrawEnd(r, p);
+        // A drag draws at once; a click leaves the start down for a second click.
+        if (Geom.Dist(start, end) >= 0.24) Place(_tool, end, r);
+    }
+
+    /// <summary>
+    /// The far end of a wall (or any two-point run) being drawn: snapped to the build grid, held to
+    /// 15° steps from its start unless Shift is down, and pulled onto a wall end close by.
+    /// </summary>
+    Vec2 DrawEnd(BuildRay ray, Vec2 snapped)
+    {
+        if (_draft is not { } start || _tool == null) return snapped;
+        if (_tool.Tool is "room" or "slab" or "roof") return snapped;
+        var raw = RawFloor(ray, _level) ?? snapped;
+        foreach (var wall in _session.Model.Walls)
+        {
+            if (Stories.StoryOf(wall.Story) != _level) continue;
+            foreach (var end in new[] { wall.A, wall.B })
+                if (Geom.Dist(end, raw) < 0.3 && Geom.Dist(end, start) > 0.2) return end;
+        }
+        if (_shift) return snapped;
+        var dx = raw.X - start.X;
+        var dz = raw.Z - start.Z;
+        var length = Math.Round(Math.Sqrt(dx * dx + dz * dz) / Edit.BUILD_GRID) * Edit.BUILD_GRID;
+        var step = Math.PI / 12;
+        var angle = Math.Round(Math.Atan2(dz, dx) / step) * step;
+        var end2 = new Vec2(start.X + Math.Cos(angle) * length, start.Z + Math.Sin(angle) * length);
+        var square = Math.Abs(Math.IEEERemainder(angle, Math.PI / 2)) < 1e-6;
+        return square ? Edit.Snap(end2) : new Vec2(Math.Round(end2.X * 1000) / 1000, Math.Round(end2.Z * 1000) / 1000);
+    }
+
+    // ---- Commits -----------------------------------------------------------------------------
+
+    bool Commit(BuildingResult<HouseholdModel> result, string message)
+    {
+        var applied = Play.ApplyEdit(_session, result, Purse());
+        if (!applied.Ok)
+        {
+            Toast(string.Join("; ", applied.Issues.Select((issue) => issue.Message)));
+            return false;
+        }
+        Sync(message);
+        return true;
+    }
+
+    /// <summary>Every id in the house, and the prefixes of the walls a room tool made (`room-3` of `room-3-south`).</summary>
+    HashSet<string> TakenIds()
+    {
+        var model = _session.Model;
+        var ids = new HashSet<string>();
+        IEnumerable<string> all = model.Walls.Select((x) => x.Id)
+            .Concat(model.Openings.Select((x) => x.Id))
+            .Concat(model.Furniture.Select((x) => x.Id))
+            .Concat(model.Stairs.Select((x) => x.Id))
+            .Concat(model.Roofs.Select((x) => x.Id))
+            .Concat((model.Floors ?? new()).Select((x) => x.Id))
+            .Concat((model.Terrain ?? new()).Select((x) => x.Id))
+            .Concat((model.Addresses ?? new()).Select((x) => x.Id))
+            .Concat((model.Yard?.Paths ?? new()).Select((x) => x.Id))
+            .Concat((model.Yard?.Rails ?? new()).Select((x) => x.Id))
+            .Concat((model.Yard?.Fences ?? new()).Select((x) => x.Id))
+            .Concat((model.Yard?.Hedges ?? new()).Select((x) => x.Id));
+        foreach (var id in all)
+        {
+            ids.Add(id);
+            var cut = id.LastIndexOf('-');
+            if (cut > 0) ids.Add(id[..cut]);
+        }
+        return ids;
+    }
+
+    /// <summary>A fresh id (a loaded save already holds wall-1: the counter steps past whatever is taken). Peeking does not use it up.</summary>
+    string NextId(string prefix, bool peek = false)
+    {
+        var taken = TakenIds();
+        var serial = _serial;
+        var id = $"{prefix}-{serial++}";
+        while (taken.Contains(id)) id = $"{prefix}-{serial++}";
+        if (!peek) _serial = serial;
+        return id;
+    }
+
+    /// <summary>
+    /// The edit a placing tool makes at <paramref name="point"/> (with the drawn start, for a run),
+    /// checked by the core but not applied: the ghost shows it and a click applies it.
+    /// </summary>
+    Proposal? Propose(Card card, Vec2 point, BuildRay ray, bool peek)
+    {
+        var model = _session.Model;
+        if (card.Kind != null)
+        {
+            var piece = new FurniturePiece
+            {
+                Id = NextId(card.Kind, peek),
+                Kind = card.Kind,
+                Position = point,
+                Rotation = _yaw,
+                Footprint = card.Footprint ?? new Footprint(0.8, 0.6),
+                Catalog = card.Catalog,
+                Finish = "oak",
+                Story = _level,
+                Paid = Cost.FurniturePrice(card.Kind),
+            };
+            var added = Validate.TryAddFurniture(model, piece);
+            var joinable = card.Kind is "counter" or "seat" or "bench" or "sofa";
+            var joined = added.Ok && joinable ? Revise.TryJoinNeighbors(added.Value, piece.Id) : added;
+            return new Proposal(joined.Ok ? joined : added, Cost.FurniturePrice(card.Kind), card.Label, $"{card.Label} placed", piece.Id);
+        }
+        switch (card.Tool)
+        {
+            case "stairs":
+            {
+                if (_level >= Stories.MAX_STORY)
+                    return new Proposal(Model.Fail("story", "The third story is the top. Place the stair on the floor below."), Cost.StairPrice(), "Stair", "");
+                var from = _level;
+                var to = from + 1;
+                var usesFloors = (model.Floors ?? new()).Any((floor) => Stories.StoryOf(floor.Story) == from || Stories.StoryOf(floor.Story) == to);
+                var rise = usesFloors ? Math.Abs(Stories.CanonicalFloorY(to) - Stories.CanonicalFloorY(from)) : Stories.FlightRise(from, to, Stories.GroundWallTop(model));
+                var stair = new StairRun
+                {
+                    Id = NextId("stair", peek),
+                    Position = point,
+                    Rotation = _yaw,
+                    Width = 1,
+                    Run = 3.2,
+                    Rise = rise,
+                    Steps = Stories.FlightSteps(rise),
+                    Form = "straight",
+                    Direction = "up",
+                    Story = from,
+                    Paid = Cost.StairPrice(),
+                };
+                var added = Validate.TryAddStair(model, stair);
+                var result = added.Ok && !usesFloors ? Model.Ok(Stories.RaiseForStair(added.Value)) : added;
+                return new Proposal(result, Cost.StairPrice(), "Stair", usesFloors ? "Stair connects the floors" : "Stair opens a story", stair.Id);
+            }
+            case "door":
+            case "window":
+            {
+                var door = card.Tool == "door";
+                if (Edit.HitWall(model, ray, _level) is not { } hit) return null;
+                var opening = new Opening
+                {
+                    Id = NextId(card.Tool, peek),
+                    WallId = hit.WallId,
+                    Kind = door ? "door" : "window",
+                    Along = Math.Max(0.2, hit.Along - (door ? 0.45 : 0.4)),
+                    Width = door ? 0.9 : 0.8,
+                    Height = door ? 2.05 : 1,
+                    Sill = door ? 0 : 0.9,
+                    Style = door ? "glazed" : "sash",
+                    Paid = Cost.OpeningPrice(door ? "door" : "window"),
+                };
+                return new Proposal(Validate.TryAddOpening(model, opening), Cost.OpeningPrice(opening.Kind), card.Label, door ? "Door placed" : "Window placed", opening.Id);
+            }
+        }
+        if (_draft is not { } start || !Drawing(card)) return null;
+        switch (card.Tool)
+        {
+            case "wall":
+            {
+                var wall = new WallSegment { Id = NextId("wall", peek), A = start, B = point, Thickness = 0.22, Height = _runHeight, Exterior = "clapboard", Interior = "plaster", Story = _level, Paid = 0 };
+                wall.Paid = Cost.WallPrice(wall);
+                var added = Validate.TryAddWall(model, wall);
+                return new Proposal(added.Ok ? Model.Ok(Stories.CoverClosedRooms(added.Value)) : added, wall.Paid ?? 0, $"Wall {Geom.Dist(start, point):0.##} m", "Wall placed");
+            }
+            case "room":
+            {
+                var id = NextId("room", peek);
+                var added = Validate.TryAddRoom(model, id, start, point, _runHeight, _level);
+                var price = 2 * (Cost.WallPrice(start, new Vec2(point.X, start.Z)) + Cost.WallPrice(start, new Vec2(start.X, point.Z)));
+                var label = $"Room {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m";
+                if (!added.Ok) return new Proposal(added, price, label, "");
+                var cursor = added.Value;
+                foreach (var wall in cursor.Walls.Where((w) => w.Id.StartsWith($"{id}-")))
+                {
+                    wall.Story = _level;
+                    wall.Paid ??= Cost.WallPrice(wall);
+                }
+                return new Proposal(Model.Ok(Stories.CoverClosedRooms(cursor)), price, label, "Room closed");
+            }
+            case "slab":
+            {
+                var span = new FloorSpan { Id = NextId("floor", peek), A = start, B = point, Story = _level, Finish = "oak", Paid = 0 };
+                span.Paid = Cost.FloorPrice(span);
+                var said = _level == 0 ? "Ground floor placed" : _level == 1 ? "Second floor placed" : "Third floor placed";
+                return new Proposal(Validate.TryAddFloor(model, span), span.Paid ?? 0, $"Floor {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m", said);
+            }
+            case "roof":
+            {
+                var roof = new RoofSpan { Id = NextId("roof", peek), A = start, B = point, Depth = 4, Rise = 1.2, Eave = (Math.Max(0, _level) + 1) * 2.4, Story = Math.Max(0, _level), Covering = "shingle", Form = "gable", Paid = 0 };
+                roof.Paid = Cost.RoofPrice(roof);
+                return new Proposal(Validate.TryAddRoof(model, roof), roof.Paid ?? 0, $"Roof {Geom.Dist(start, point):0.##} m", "Roof placed");
+            }
+            case "path":
+            case "rail":
+            case "picket":
+            case "wood-fence":
+            case "hedge":
+            {
+                var id = NextId(card.Tool, peek);
+                bool City(Vec2 local) => BuildLife.OnSharedLane(BuildLife.ToCity(model, local));
+                var kind = card.Tool == "picket" ? "picket" : "wood";
+                var (result, price) = card.Tool switch
+                {
+                    "path" => (Revise.TryAddPath(model, new YardPath { Id = id, A = start, B = point, Width = 0.9, Paid = Cost.PathPrice() }, City), Cost.PathPrice()),
+                    "rail" => (Revise.TryAddRail(model, new YardRail { Id = id, A = start, B = point, Paid = Cost.RailPrice() }, City), Cost.RailPrice()),
+                    "hedge" => (Revise.TryAddHedge(model, new YardHedge { Id = id, A = start, B = point, Paid = Cost.HedgePrice() }, City), Cost.HedgePrice()),
+                    _ => (Revise.TryAddFence(model, new YardFence { Id = id, A = start, B = point, Kind = kind, Paid = Cost.FencePrice(kind) }, City), Cost.FencePrice(kind)),
+                };
+                var said = card.Tool switch { "path" => "Path laid", "rail" => "Rail set", "hedge" => "Hedge planted", "picket" => "Picket fence set", _ => "Wood fence set" };
+                return new Proposal(result, price, $"{card.Label} {Geom.Dist(start, point):0.##} m", said);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>One click of a placing tool (build-mode.ts place).</summary>
+    void Place(Card card, Vec2 point, BuildRay ray)
+    {
+        var model = _session.Model;
+        var wallHit = Edit.HitWall(model, ray);
+        if (card.Tool == "wall-height")
+        {
+            if (card.RunHeight is { } h) _runHeight = h;
+            if (Edit.HitWall(model, ray, _level) is not { } onStory)
+            {
+                Toast("Click a wall on this story");
+                return;
+            }
+            Commit(Validate.TrySetWallRunHeight(model, onStory.WallId, _runHeight), $"Wall is {_runHeight} m");
+            return;
+        }
+        if (card.Tool is "door" or "window" && wallHit != null)
+        {
+            var existing = Edit.OpeningAt(model, wallHit.WallId, wallHit.Along);
+            var kind = card.Tool == "door" ? "door" : "window";
+            if (existing != null && existing.Kind == kind)
+            {
+                var style = existing.Kind == "door" ? (existing.Style == "plank" ? "glazed" : "plank") : existing.Style == "casement" ? "sash" : "casement";
+                var next = Model.CloneModel(model);
+                var opening = next.Openings.First((item) => item.Id == existing.Id);
+                opening.Style = style;
+                Commit(Model.Ok(next), "Opening changed");
+                return;
+            }
+        }
+        if (card.Tool == "roof")
+        {
+            var existing = Edit.RoofAt(model, point);
+            var onStory = existing != null && Stories.StoryOf(existing.Story) == _level ? existing : null;
+            if (card.Form != null || card.Color != null || card.Covering != null)
+            {
+                if (!model.Roofs.Any((roof) => Stories.StoryOf(roof.Story) == _level))
+                {
+                    Toast("This story has no roof");
+                    return;
+                }
+                if (card.Form != null)
+                {
+                    var formed = Validate.TrySetStoryRoofForm(model, _level, card.Form);
+                    if (formed.Ok)
+                        foreach (var roof in formed.Value.Roofs.Where((roof) => Stories.StoryOf(roof.Story) == _level)) roof.Paid = Cost.RoofPrice(roof);
+                    Commit(formed, $"Roof is {card.Form}");
+                    return;
+                }
+                if (card.Color != null)
+                {
+                    Commit(Validate.TrySetStoryRoofColor(model, _level, card.Color), $"Roof is {card.Label.ToLowerInvariant()}");
+                    return;
+                }
+                Commit(Validate.TrySetStoryRoofCovering(model, _level, card.Covering!), $"Roof is {card.Covering}");
+                return;
+            }
+            if (onStory != null && _draft == null)
+            {
+                var forms = new[] { "gable", "shed", "hip" };
+                var form = forms[(Array.IndexOf(forms, onStory.Form ?? "gable") + 1) % forms.Length];
+                var formed = Validate.TrySetRoofForm(model, onStory.Id, form);
+                if (!formed.Ok) return;
+                var changed = formed.Value.Roofs.FirstOrDefault((item) => item.Id == onStory.Id);
+                if (changed != null) changed.Paid = Cost.RoofPrice(changed);
+                Commit(formed, $"Roof is a {form}");
+                return;
+            }
+        }
+        if (Drawing(card) && _draft == null)
+        {
+            _draft = point;
+            return;
+        }
+        if (Propose(card, point, ray, peek: false) is { } proposal)
+        {
+            _draft = null;
+            if (!proposal.Result.Ok)
+            {
+                Toast(string.Join("; ", proposal.Result.Issues.Select((issue) => issue.Message)));
+                return;
+            }
+            if (Commit(proposal.Result, proposal.Done) && card.Kind != null && proposal.NewPieceId != null) Settle(proposal.NewPieceId, 0.35f);
+            PointerMove();
+            return;
+        }
+        switch (card.Tool)
+        {
+            case "floor":
+            {
+                if (Edit.RoomAt(model, point) is not { } room) return;
+                var named = card.Id.StartsWith("floor-") ? card.Id["floor-".Length..] : "";
+                var finish = named is "tile" or "painted" or "brick" or "oak" ? named : Edit.CycleFinish(model.FloorFinishes.TryGetValue(room.Id, out var f) ? f : "oak");
+                Commit(Validate.TrySetFloor(model, room.Id, finish), $"Floor is {finish}");
+                return;
+            }
+            case "exterior":
+            {
+                if (wallHit == null) return;
+                var wall = model.Walls.FirstOrDefault((item) => item.Id == wallHit.WallId);
+                var finish = Cards.NamedExterior(card.Id) ?? Edit.NextExterior(wall?.Exterior);
+                Commit(Validate.TrySetExterior(model, wallHit.WallId, finish), $"Outside is {WallMaterials.WALL_LABEL[finish]}");
+                return;
+            }
+            case "interior":
+            {
+                if (wallHit == null) return;
+                var wall = model.Walls.FirstOrDefault((item) => item.Id == wallHit.WallId);
+                var paints = WallMaterials.INTERIOR_PAINTS;
+                var finish = Cards.NamedInterior(card.Id) ?? paints[(paints.ToList().IndexOf(wall?.Interior ?? "plaster") + 1) % paints.Count];
+                Commit(Revise.TrySetInterior(model, wallHit.WallId, finish), $"Inside is {WallMaterials.WALL_LABEL[finish]}");
+                return;
+            }
+            case "cloth":
+            {
+                if (Edit.FurnitureAt(model, point) is not { } piece) return;
+                var cloths = new[] { "oak", "walnut", "cloth", "paint" };
+                var finish = cloths[(Array.IndexOf(cloths, piece.Finish ?? "oak") + 1) % cloths.Length];
+                Commit(Revise.TrySetPieceFinish(model, piece.Id, finish), $"Piece is {finish}");
+                return;
+            }
+            case "foundation":
+            {
+                double? height = model.Foundation is { IsCleared: false, Height: > 0 } ? null : 0.4;
+                var result = Revise.TrySetFoundation(model, height);
+                if (result.Ok && result.Value.Foundation is { IsCleared: false } pad) pad.Paid = Cost.MARKS.foundation;
+                Commit(result, height != null ? "House lifted" : "Foundation removed");
+                return;
+            }
+            case "plant":
+            {
+                var result = Revise.TrySetPlant(model, model.Yard?.Plant == "lawn" ? "herb" : "lawn");
+                if (result.Ok && result.Value.Yard != null) result.Value.Yard.PlantPaid = Cost.MARKS.plant;
+                Commit(result, "Yard planted");
+                return;
+            }
+            case "terrain":
+            {
+                var city = BuildLife.ToCity(model, point);
+                var height = _ground == "dip" ? -0.7 : _ground == "terrace" ? 0.28 : 1.1;
+                Commit(Revise.TryAddTerrain(model, new TerrainPatch { Id = NextId("ground"), Kind = _ground, X = city.X, Z = city.Z, Radius = 3.2, Height = height, Paid = Cost.MARKS.terrain }), $"Ground {_ground}");
+                return;
+            }
+            case "address":
+            {
+                var city = BuildLife.ToCity(model, point);
+                Commit(Revise.TryClaimAddress(model, new AddressClaim { Id = NextId("address"), Name = "New address", X = city.X, Z = city.Z, Paid = Cost.MARKS.address }, BuildLife.AddressRefusal), "Address claimed");
+                return;
+            }
+            case "copy":
+            {
+                if (Edit.RoomAt(model, point) is not { } room) return;
+                Commit(Revise.TryCopyRoom(model, room.Id), "Room copied");
+                return;
+            }
+            case "erase":
+                Erase(point, wallHit);
+                return;
+        }
+    }
+
+    void Erase(Vec2 point, WallHit? wallHit)
+    {
+        var model = _session.Model;
+        if (Edit.FurnitureAt(model, point) is { } piece && Stories.StoryOf(piece.Story) == _level)
+        {
+            Commit(Validate.TryRemoveFurniture(model, piece.Id), "Removed");
+            return;
+        }
+        if (Edit.StairAt(model, point) is { } stair)
+        {
+            Commit(Validate.TryRemoveStair(model, stair.Id), "Stair removed");
+            return;
+        }
+        if (wallHit == null && Edit.FloorAt(model, point, _level) is { } floor)
+        {
+            Commit(Validate.TryRemoveFloor(model, floor.Id), "Floor removed");
+            return;
+        }
+        if (wallHit == null && Edit.RoofAt(model, point) is { } roof && _walls == "up")
+        {
+            Commit(Validate.TryRemoveRoof(model, roof.Id), "Roof removed");
+            return;
+        }
+        if (wallHit != null)
+        {
+            if (Edit.OpeningAt(model, wallHit.WallId, wallHit.Along) is { } opening)
+            {
+                Commit(Validate.TryRemoveOpening(model, opening.Id), "Opening removed");
+                return;
+            }
+            Commit(Validate.TryRemoveWall(model, wallHit.WallId), "Wall removed");
+        }
+    }
+
+    void Turn(Vec2 point)
+    {
+        var model = _session.Model;
+        if (Edit.FurnitureAt(model, point) is { } piece)
+        {
+            _selected = ("furniture", piece.Id);
+            if (Commit(Revise.TryTurnFurniture(model, piece.Id, piece.Rotation + Math.PI / 2), "Turned")) Settle(piece.Id, 0.12f);
+            return;
+        }
+        if (Edit.StairAt(model, point) is { } stair)
+        {
+            _selected = ("stair", stair.Id);
+            Commit(Revise.TryTurnStair(model, stair.Id, stair.Rotation + Math.PI / 2), "Turned");
+            return;
+        }
+        _yaw += Math.PI / 2;
+        Toast("The next piece is turned");
+    }
+
+    // ---- Moving ------------------------------------------------------------------------------
+
+    void BeginMove(Vec2 point, BuildRay ray)
+    {
+        var model = _session.Model;
+        var wallHit = Edit.HitWall(model, ray, _level);
+        if (wallHit != null && Edit.OpeningAt(model, wallHit.WallId, wallHit.Along) is { } opening)
+        {
+            var origin = Model.CloneModel(model);
+            _drag = new Drag { Origin = origin, Apply = (at) => Revise.TryMoveOpeningAlong(origin, opening.Id, Math.Max(0.2, ProjectAlong(origin, opening.WallId, at))) };
+            return;
+        }
+        if (!BeginDrag(point)) Toast("Nothing there to move");
+    }
+
+    bool BeginDrag(Vec2 point)
+    {
+        var model = _session.Model;
+        if (Edit.FurnitureAt(model, point) is { } furn && Stories.StoryOf(furn.Story) == _level)
+        {
+            var origin = Model.CloneModel(model);
+            _selected = ("furniture", furn.Id);
+            _drag = new Drag { Origin = origin, PieceId = furn.Id, Apply = (at) => Revise.TryMoveFurniture(origin, furn.Id, at, furn.Rotation) };
+            return true;
+        }
+        if (Edit.StairAt(model, point) is { } stair)
+        {
+            var origin = Model.CloneModel(model);
+            _selected = ("stair", stair.Id);
+            _drag = new Drag { Origin = origin, Apply = (at) => Revise.TryMoveStair(origin, stair.Id, at, stair.Rotation) };
+            return true;
+        }
+        // A piece the house came with (the bed, the desk, the bath) is not a household piece: say so,
+        // rather than grabbing a wall end behind it or doing nothing.
+        var city = BuildLife.ToCity(model, point);
+        var fixedPiece = _world.Objects.FirstOrDefault((obj) =>
+            obj.Block != null && (obj.Story ?? 0) == _level && !obj.Id.StartsWith("raised-") &&
+            Math.Abs(city.X - obj.X) <= obj.Block.Sx / 2 + 0.05 && Math.Abs(city.Z - obj.Z) <= obj.Block.Sz / 2 + 0.05);
+        if (fixedPiece != null)
+        {
+            Toast($"The {fixedPiece.Label.ToLowerInvariant()} came with the house and can't be moved");
+            return true;
+        }
+        (string Id, string End, double Distance)? nearest = null;
+        foreach (var wall in model.Walls)
+        {
+            if (Stories.StoryOf(wall.Story) != _level) continue;
+            foreach (var (end, at) in new[] { ("a", wall.A), ("b", wall.B) })
+            {
+                var distance = Geom.Dist(at, point);
+                if (distance < 0.45 && (nearest == null || distance < nearest.Value.Distance)) nearest = (wall.Id, end, distance);
+            }
+        }
+        if (nearest is { } near)
+        {
+            var origin = Model.CloneModel(model);
+            _drag = new Drag { Origin = origin, Apply = (at) => Revise.TryMoveWallEnd(origin, near.Id, near.End, at) };
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Move a dragged piece to <paramref name="point"/>. False when the move is refused (its reason is kept for the tooltip).</summary>
+    bool ApplyDragPoint(Vec2 point)
+    {
+        if (_drag == null) return false;
+        var moved = _drag.Apply(point);
+        if (!moved.Ok)
+        {
+            _drag.Refusal = string.Join("; ", moved.Issues.Select((issue) => issue.Message));
+            _hud.Tip(_drag.Refusal, false);
+            return false;
+        }
+        _drag.Refusal = null;
+        _hud.Tip(null, true);
+        _session.Replace(moved.Value);
+        return true;
+    }
+
+    void ReleaseDrag()
+    {
+        if (_drag == null) return;
+        var (had, last) = _dragMoves.Take();
+        if (had) ApplyDragPoint(last);
+        var piece = _drag.PieceId;
+        var final = Model.CloneModel(_session.Model);
+        _session.Replace(_drag.Origin);
+        var moved = Play.ApplyEdit(_session, Model.Ok(final), Purse());
+        DropDrag();
+        _hud.Tip(null, true);
+        if (!moved.Ok)
+        {
+            Toast(string.Join("; ", moved.Issues.Select((issue) => issue.Message)));
+            Sync();
+            return;
+        }
+        Sync("Moved");
+        if (piece != null) Settle(piece, 0.22f);
+    }
+
+    void DropDrag()
+    {
+        _dragMoves?.Cancel();
+        _drag = null;
+    }
+
+    static double ProjectAlong(HouseholdModel model, string wallId, Vec2 point)
+    {
+        var wall = model.Walls.FirstOrDefault((item) => item.Id == wallId);
+        if (wall == null) return 0.2;
+        var dx = wall.B.X - wall.A.X;
+        var dz = wall.B.Z - wall.A.Z;
+        var len = Math.Sqrt(dx * dx + dz * dz);
+        if (len < 1e-9) len = 1;
+        return ((point.X - wall.A.X) * dx + (point.Z - wall.A.Z) * dz) / len;
+    }
+
+    // ---- Sample and finish -------------------------------------------------------------------
+
+    static Sample? ReadSample(HouseholdModel model, BuildRay ray, Vec2 point)
+    {
+        Color Tone(string finish, string fallback) => Color.FromHtml(Cards.FinishColor.GetValueOrDefault(finish, fallback));
+        var piece = Edit.FurnitureAt(model, point);
+        if (piece?.Finish is { } pf) return new Sample("piece", pf, pf, Tone(pf, "#c4a574"));
+        var room = Edit.RoomAt(model, point);
+        var wallHit = Edit.HitWall(model, ray);
+        if (wallHit != null && wallHit.Y > 0.4)
+        {
+            var wall = model.Walls.FirstOrDefault((item) => item.Id == wallHit.WallId);
+            var exterior = wall?.Exterior ?? "clapboard";
+            var interior = wall?.Interior ?? "plaster";
+            if (wallHit.Y > 1.2) return new Sample("exterior", exterior, exterior, Tone(exterior, "#e4d0bc"));
+            return new Sample("interior", interior, interior, Tone(interior, "#efe6d8"));
+        }
+        if (room != null)
+        {
+            var floor = model.FloorFinishes.TryGetValue(room.Id, out var f) ? f : "oak";
+            return new Sample("floor", floor, floor, Tone(floor, "#c4922a"));
+        }
+        return null;
+    }
+
+    void ApplySample(Vec2 point, BuildRay ray)
+    {
+        if (_sample == null)
+        {
+            Toast("Sample a finish first");
+            return;
+        }
+        var model = _session.Model;
+        var wallHit = Edit.HitWall(model, ray);
+        switch (_sample.Kind)
+        {
+            case "floor":
+                if (Edit.RoomAt(model, point) is { } room) Commit(Validate.TrySetFloor(model, room.Id, _sample.Finish), _sample.Label);
+                return;
+            case "exterior" when wallHit != null:
+                Commit(Validate.TrySetExterior(model, wallHit.WallId, _sample.Finish), _sample.Label);
+                return;
+            case "interior" when wallHit != null:
+                Commit(Revise.TrySetInterior(model, wallHit.WallId, _sample.Finish), _sample.Label);
+                return;
+            case "piece":
+                if (Edit.FurnitureAt(model, point) is { } piece) Commit(Revise.TrySetPieceFinish(model, piece.Id, _sample.Finish), _sample.Label);
+                return;
+        }
+    }
+
+    // ---- Settling (settle.ts, with a little weight) ------------------------------------------
+
+    readonly Dictionary<string, (float Offset, float Speed)> _settles = new();
+
+    /// <summary>Drop a piece onto its floor from <paramref name="height"/> on a damped spring.</summary>
+    void Settle(string pieceId, float height)
+    {
+        if (!Household.Pieces.TryGetValue(pieceId, out var node) || node.HasMeta("hearth_mount")) return;
+        _settles[pieceId] = (height, 0);
+        ResumeSettles();
+    }
+
+    void ResumeSettles()
+    {
+        foreach (var (id, s) in _settles.ToArray())
+        {
+            if (!Household.Pieces.TryGetValue(id, out var node) || !Household.Rest.TryGetValue(id, out var rest))
+            {
+                _settles.Remove(id);
+                continue;
+            }
+            node.Position = new Vector3(node.Position.X, rest + s.Offset, node.Position.Z);
+        }
+    }
+
+    void StepSettles(float dt)
+    {
+        if (_settles.Count == 0) return;
+        const float stiffness = 260f, damping = 15f;
+        var steps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.005f));
+        var h = dt / steps;
+        foreach (var (id, start) in _settles.ToArray())
+        {
+            var (x, v) = start;
+            for (var i = 0; i < steps; i++)
+            {
+                v += (-stiffness * x - damping * v) * h;
+                x += v * h;
+            }
+            if (Mathf.Abs(x) < 0.0008f && Mathf.Abs(v) < 0.01f)
+            {
+                x = 0;
+                _settles.Remove(id);
+            }
+            else _settles[id] = (x, v);
+            if (Household.Pieces.TryGetValue(id, out var node) && Household.Rest.TryGetValue(id, out var rest))
+                node.Position = new Vector3(node.Position.X, rest + x, node.Position.Z);
+        }
+    }
+}

@@ -11,3 +11,7 @@ for f in cinder-lane.glb furniture.glb garage.glb driveway.glb person.glb human.
 done
 mkdir -p "$dst/props"
 cp -ru "$src/props/." "$dst/props/"
+# The building kit (src/building/assets): walls, roofs, openings, stairs, floors and the pieces
+# build mode places. Copied whole so a new kit file needs no change here.
+mkdir -p "$dst/building"
+cp -u "$here/../src/building/assets/"*.glb "$dst/building/"
