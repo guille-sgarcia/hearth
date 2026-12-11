@@ -466,13 +466,13 @@ public partial class BuildMode : Node3D
 
     public void Undo()
     {
-        if (Play.UndoEdit(_session, Purse())) Sync("Undone");
+        if (Hearth.Core.Building.Play.UndoEdit(_session, Purse())) Sync("Undone");
         else Toast("Nothing to undo");
     }
 
     public void Redo()
     {
-        if (Play.RedoEdit(_session, Purse())) Sync("Redone");
+        if (Hearth.Core.Building.Play.RedoEdit(_session, Purse())) Sync("Redone");
         else Toast("Nothing to redo");
     }
 

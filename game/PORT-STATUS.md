@@ -19,18 +19,19 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 | World view | `src/View/` | Lane index from glTF extras, lights by the clock, PBR materials, wet surfaces, interior reflection probes, sprung doors, wall cutaway, rain, wind, the sky shader, picture presets, house numbers, sinks, picking. |
 | People | `src/People/` | MakeHuman body with blend-shape face moves. Skin shader with painted face, makeup, glasses and jewellery. Clothes cut from the body field (tees, tops, sweater, cardigan, shirt, hoodie, dress, trousers, shorts, skirts, belts). Lofted shoes with real heels. Locks hair with swinging chains. Poses for idle, walk, sit, sleep, talk and work, with IK feet. Builds off the main thread. |
 | HUD | `src/Hud/`, `ui/hearth.theme` | Shelf, needs, mood, bonds, money, clock and pace, duty board, action cards, People and Homes menus, toasts, picture panel. Scales to 4K. Keyboard focus, Esc closes pop-ups. |
+| Build mode | `src/Build/`, `scenes/BuildPreview.tscn` | Every tool and key from build-mode.ts. Ghosts are green or red from `Validate`, with live cost. Throttled drag. Catalogue thumbnails. Kit GLBs synced to `models/building/`. Free and top-down build camera. Pieces drop in on a spring. |
 | Play | `src/Play/`, `src/Main.cs` | The sim drives the lane and people. Clicking opens HUD cards. Tab switches person, pace keys, F5/F9 quick save and load, follow camera, F3 debug overlay. |
 
 ## Left
 
 ### Must have before the web build can go
 
-1. **Build mode UI** (`src/view/build-mode.ts`, the Three.js half of `src/building`, and the build HUD). In progress in `src/Build/`.
-   - Drawing walls, rooms, roofs and stairs.
-   - Placing furniture with valid or invalid ghosts.
-   - Finishes, the catalogue, undo and redo.
-   - The build camera.
-   - The `Enter`/`Exit` hookup in Play.
+1. **Build mode hookup.** The build mode UI is ported (`src/Build/`, see the README's Build section). Still to do:
+   - Call `BuildMode.Enter`/`Exit` from Play, and pause the sim while it's open.
+   - After Exit, draw the edited house with `HouseholdView.Sync(model)` and `HideAdopted`. Without this, `LaneView` shows the baked house again.
+   - Give the edited house physics collision.
+   - Hide lower stories while editing an upper one.
+   - Fix the roof, which looks flat and stripy from the second-story view with walls up.
 2. **Creator** (Make a Person).
    - The model half, `src/creator` draft, session, history and viewmodel, is being ported into `core/Creator/`.
    - Still to start: the UI half, meaning the panels, sliders, swatches, the outfit and occasion strip, the library drawer, and the stage with a live figure.

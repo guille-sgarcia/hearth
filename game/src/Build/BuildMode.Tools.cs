@@ -135,7 +135,7 @@ public partial class BuildMode
 
     bool Commit(BuildingResult<HouseholdModel> result, string message)
     {
-        var applied = Play.ApplyEdit(_session, result, Purse());
+        var applied = Hearth.Core.Building.Play.ApplyEdit(_session, result, Purse());
         if (!applied.Ok)
         {
             Toast(string.Join("; ", applied.Issues.Select((issue) => issue.Message)));
@@ -618,7 +618,7 @@ public partial class BuildMode
         var piece = _drag.PieceId;
         var final = Model.CloneModel(_session.Model);
         _session.Replace(_drag.Origin);
-        var moved = Play.ApplyEdit(_session, Model.Ok(final), Purse());
+        var moved = Hearth.Core.Building.Play.ApplyEdit(_session, Model.Ok(final), Purse());
         DropDrag();
         _hud.Tip(null, true);
         if (!moved.Ok)
