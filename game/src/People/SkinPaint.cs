@@ -7,9 +7,9 @@ namespace Hearth.People;
 
 /// <summary>
 /// The painted skin, per welded vertex (linear colour; the material multiplies nothing more).
-/// A compact stand-in for facepaint.ts: the head subdivision makes the face fine enough
-/// (2-3 mm) to carry the lips' red, the brows, the liner, blush and the dark of the mouth and
-/// sockets as vertex colour. Port of skinTone (materials.ts) and lipRings (headplan.ts).
+/// The head subdivision makes the face fine enough (2-3 mm) to carry the lips' red and the dark of
+/// the mouth and sockets as vertex colour; the rest of the face's painting is FacePaint's image.
+/// Port of skinTone (materials.ts) and lipRings (headplan.ts).
 /// </summary>
 public static class SkinPaint
 {
@@ -136,86 +136,8 @@ public static class SkinPaint
             if (r <= seamRing) colors[v] = colors[v].Lerp(lip * 0.55f, 0.6f * (1 - (float)r / (seamRing + 1)));
         }
 
-        // ---- the brows: on the ridge over each eye, along a curve set from the eye (as headplan's
-        // browPath; the mesh's brow vertices spread far up the forehead and only say how far out it reaches).
-        var hair = Hex.Linear(look.HairColor);
-        var browCol = fem ? new Color(hair.R * 0.45f + 0.0165f, hair.G * 0.45f + 0.0099f, hair.B * 0.45f + 0.0066f)
-                          : new Color(hair.R * 0.58f + 0.0084f, hair.G * 0.58f + 0.005f, hair.B * 0.58f + 0.0034f);
-        float browWeight = (float)Bone.Tri(look.BrowWeight, 0.6, 1, 1.5) * (fem ? 1.12f : 1.18f);
-        float arch = (float)Bone.Tri(look.BrowArch, -0.003, 0.0015, 0.006);
-        float radius = (fem ? 0.003f : 0.0038f) * browWeight;
-        foreach (var (name, eye) in new[] { ("browL", person.EyeL), ("browR", person.EyeR) })
-        {
-            float sign = MathF.Sign(eye.X);
-            float ex = MathF.Abs(eye.X), ey = eye.Y;
-            float browOut = ex + 0.03f;
-            if (asset.Landmarks.TryGetValue(name, out var bl) && bl.Length > 0) { browOut = 0; foreach (var v in bl) browOut = MathF.Max(browOut, MathF.Abs(P[v * 3])); }
-            float lidTop = ey + person.EyeRadius * 0.62f;
-            float tailX = MathF.Min(browOut - 0.002f, ex + (fem ? 0.0225f : 0.0215f));
-            var inner = new Vector2(ex - (fem ? 0.0185f : 0.0198f), fem ? lidTop + 0.0123f : ey + 0.0128f);
-            var peak = new Vector2(ex + (fem ? 0.008f : 0.002f), (fem ? lidTop + 0.0178f : ey + 0.0155f) + arch * 0.7f);
-            var tail = new Vector2(tailX, (fem ? lidTop + 0.0122f : ey + 0.0132f) + arch * 0.3f);
-            var curve = new Vector2[25];
-            for (int i = 0; i < curve.Length; i++)
-            {
-                float t = i / (curve.Length - 1f);
-                curve[i] = inner * (1 - t) * (1 - t) + peak * 2 * t * (1 - t) + tail * t * t;
-            }
-            for (int v = 0; v < n; v++)
-            {
-                if (face[v] < 0.3f || P[v * 3] * sign <= 0 || P[v * 3 + 2] < eye.Z - 0.004f) continue;
-                var q = new Vector2(MathF.Abs(P[v * 3]), P[v * 3 + 1]);
-                if (q.Y < inner.Y - 0.012f || q.Y > peak.Y + 0.012f) continue;
-                float best = float.PositiveInfinity; int at = 0;
-                for (int i = 0; i < curve.Length; i++) { float d = (curve[i] - q).LengthSquared(); if (d < best) { best = d; at = i; } }
-                best = MathF.Sqrt(best);
-                float u = at / (curve.Length - 1f);
-                // Fuller at the inner end, thinning to the tail.
-                float thick = radius * (1.15f - 0.6f * u);
-                float w = (1 - Ease(thick * 0.55f, thick * 1.35f, best)) * (fem ? 0.82f : 0.9f) * (1 - Ease(0.85f, 1.05f, u) * 0.5f);
-                if (w > 0) colors[v] = colors[v].Lerp(browCol, w);
-            }
-        }
-
-        // ---- liner along the upper lid margin, and the lid's crease shade.
-        var liner = new Color(0.03f, 0.02f, 0.02f);
-        foreach (var (name, eyeAt) in new[] { ("eyeLidL", person.EyeL), ("eyeLidR", person.EyeR) })
-        {
-            var lid = asset.Landmarks[name];
-            var upper = new List<Vector3>();
-            foreach (var v in lid) if (P[v * 3 + 1] > eyeAt.Y - person.EyeRadius * 0.15f) upper.Add(At(v));
-            if (upper.Count == 0) continue;
-            float amount = (float)(fem ? 0.35 + 0.6 * look.Liner : 0.45);
-            float reach = fem ? 0.0022f + 0.0018f * (float)look.Liner : 0.0016f;
-            for (int v = 0; v < n; v++)
-            {
-                if (face[v] < 0.3f) continue;
-                var q = At(v);
-                if ((q - eyeAt).LengthSquared() > 0.03f * 0.03f) continue;
-                if (q.Y < eyeAt.Y - person.EyeRadius * 0.3f) continue;
-                float best = float.PositiveInfinity;
-                foreach (var p in upper) best = MathF.Min(best, (p - q).LengthSquared());
-                best = MathF.Sqrt(best);
-                float w = (1 - Ease(reach * 0.4f, reach, best)) * amount;
-                if (w > 0) colors[v] = colors[v].Lerp(liner, w);
-            }
-        }
-
-        // ---- blush on the cheeks, a warm flush on the nose and ears.
-        var blushCol = skin.Lerp(new Color(0.75f, 0.14f, 0.16f), 0.45f);
-        float blush = (float)look.Blush * (fem ? 0.55f : 0.25f);
-        foreach (var e in new[] { person.EyeL, person.EyeR })
-        {
-            var c = new Vector3(e.X * 1.08f, e.Y - 0.032f, e.Z - 0.004f);
-            for (int v = 0; v < n; v++)
-            {
-                if (face[v] <= 0) continue;
-                var q = At(v);
-                float d2 = ((q.X - c.X) * (q.X - c.X) + (q.Y - c.Y) * (q.Y - c.Y) * 1.6f) / (0.022f * 0.022f);
-                if (d2 > 9 || q.Z < c.Z - 0.03f) continue;
-                colors[v] = colors[v].Lerp(blushCol, blush * MathF.Exp(-d2) * face[v]);
-            }
-        }
+        // (The brows, the lids and liner, blush and the face's light and shade are painted into an
+        // image laid over this: FacePaint.)
 
         // ---- the inside of the mouth and the sockets behind the eyes are in shadow.
         var mouthDark = new Color(0.12f, 0.03f, 0.035f);

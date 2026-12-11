@@ -150,7 +150,11 @@ public static class BodyMesh
         arrays[(int)Mesh.ArrayType.Bones] = bones;
         arrays[(int)Mesh.ArrayType.Weights] = weights;
         arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
-        arrays[(int)Mesh.ArrayType.Custom0] = RestOf(verts);
+        // (The rest's fourth value carries how much a point is the face: the painting is laid there.)
+        var rest = RestOf(verts);
+        var faceSkin = asset.FaceSkin();
+        for (int r = 0; r < n; r++) rest[r * 4 + 3] = verts[r].Z > person.EyeL.Z - 0.07f ? faceSkin[remap[r]] : 0;
+        arrays[(int)Mesh.ArrayType.Custom0] = rest;
 
         var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
         var shapes = new Godot.Collections.Array<Godot.Collections.Array>();

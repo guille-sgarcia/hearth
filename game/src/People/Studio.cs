@@ -63,6 +63,31 @@ public partial class Studio : Node3D
                     list.Add(l);
                 }
                 break;
+            case "faces":
+            {
+                // Makeup styles, brows, glasses and jewellery, close up.
+                (int who, string set)[] faces =
+                [
+                    (0, "necklace=pendant,earrings=studs"),
+                    (2, "linerStyle=wing,shadowStyle=smoky,shadowAmount=0.8,shadowColor=#6a4a6a,blushColor=#e06a7a,glasses=cat,earrings=hoops,necklace=pearls,browShape=arched"),
+                    (1, "glasses=rect,browShape=full"),
+                    (0, "skin=#5a3524,linerStyle=graphic,linerColor=#2a5a9a,shadowStyle=cut,shadowAmount=0.7,shadowColor=#c8902a,glasses=aviator,lensShade=0.5,necklace=chain"),
+                ];
+                foreach (var (who, set) in faces)
+                {
+                    var l = a[who].Clone();
+                    foreach (var kv in set.Split(','))
+                    {
+                        var kvp = kv.Split('=');
+                        var prop = typeof(Appearance).GetProperty(char.ToUpperInvariant(kvp[0][0]) + kvp[0][1..]);
+                        if (prop is not null && prop.PropertyType == typeof(string)) prop.SetValue(l, kvp[1]);
+                        else if (double.TryParse(kvp[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var num)) l.SetExtra(kvp[0], num);
+                        else l.SetExtra(kvp[0], kvp[1]);
+                    }
+                    list.Add(l);
+                }
+                break;
+            }
             case "shoes":
                 foreach (var (shoeStyle, color, bottom) in new[] { ("sneakers", "#f4f1ec", "jeans"), ("boots", "#5a3a22", "skirt"), ("flats", "#c8202c", "trousers"), ("heels", "#1c1a1c", "mini"), ("heels", "#c8202c", "skirt") })
                 {
@@ -157,6 +182,7 @@ public partial class Studio : Node3D
         if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
         if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
         if (view == "feet") { focus = new Vector3(_people.Count > 1 ? 0 : _people[0].Position.X, 0.1f, 0); dist = (0.7f + (_people.Count > 1 ? width * 0.9f : 0)) / zoom; yaw = 0.6f; rise = 0.25f; }
+        if (args.TryGetValue("focusy", out var fy)) focus.Y = float.Parse(fy, CultureInfo.InvariantCulture);
         if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
         _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist);
         _camera.LookAt(focus, Vector3.Up);
@@ -169,7 +195,12 @@ public partial class Studio : Node3D
             var parts = kv.Split(':');
             if (parts.Length != 2) continue;
             var prop = typeof(Appearance).GetProperty(char.ToUpperInvariant(parts[0][0]) + parts[0][1..]);
-            if (prop is null) { look.SetExtra(parts[0], double.Parse(parts[1], CultureInfo.InvariantCulture)); continue; }
+            if (prop is null)
+            {
+                if (double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) look.SetExtra(parts[0], number);
+                else look.SetExtra(parts[0], parts[1]);
+                continue;
+            }
             if (prop.PropertyType == typeof(double)) prop.SetValue(look, double.Parse(parts[1], CultureInfo.InvariantCulture));
             else prop.SetValue(look, parts[1]);
         }

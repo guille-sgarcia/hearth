@@ -121,7 +121,7 @@ public static class Wardrobe
     /// <summary>Cut the clothes and make the shoes, side by side, on a dressing whose fields are filled (<see cref="BodyFields.For"/>).</summary>
     public static Dressing Dress(ShapedPerson person, Dressing d)
     {
-        Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d));
+        Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d), () => Wear.Make(person, d));
         if (d.Soles.Length == 0) SkinSoles(person, d);
         return d;
     }

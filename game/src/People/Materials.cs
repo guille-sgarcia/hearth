@@ -33,15 +33,32 @@ uniform float specular_amount = 0.35;
 uniform float freckles = 0.0;
 uniform float sss = 0.35;
 uniform vec3 wrap_tint = vec3(0.55, 0.26, 0.16);
+// The face's painting (FacePaint): a multiplier (halved) and makeup laid over, through the head's front.
+uniform bool face_on = false;
+uniform bool face_has_over = false;
+uniform vec3 face_rect = vec3(-0.1, 1.7, 0.2);
+uniform sampler2D face_base : filter_linear_mipmap, repeat_disable;
+uniform sampler2D face_over : filter_linear_mipmap, repeat_disable;
 varying vec3 rest;
+varying float face_w;
 " + Noise + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
+	face_w = CUSTOM0.w;
 	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
 	vec3 c = COLOR.rgb;
+	if (face_on && face_w > 0.001) {
+		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
+		float w = smoothstep(0.0, 0.3, face_w);
+		c *= mix(vec3(1.0), texture(face_base, uv).rgb * 2.0, w);
+		if (face_has_over) {
+			vec4 o = texture(face_over, uv);
+			c = mix(c, o.rgb, o.a * w);
+		}
+	}
 	float mottle = hearth_noise(rest * 420.0) * 0.6 + hearth_noise(rest * 1300.0) * 0.4;
 	float pores = hearth_noise(rest * 3800.0);
 	c *= 1.0 + (mottle - 0.5) * 0.05 + (pores - 0.5) * 0.015;
@@ -78,6 +95,22 @@ void light() {
 }
 ",
     };
+
+    public static Material Skin(Appearance look, FacePainting? face)
+    {
+        var m = Skin(look);
+        if (face is null) return m;
+        var sm = (ShaderMaterial)m;
+        sm.SetShaderParameter("face_on", true);
+        sm.SetShaderParameter("face_rect", new Vector3(face.Left, face.Top, face.Span));
+        sm.SetShaderParameter("face_base", ImageTexture.CreateFromImage(face.Base));
+        if (face.Over is { } o)
+        {
+            sm.SetShaderParameter("face_has_over", true);
+            sm.SetShaderParameter("face_over", ImageTexture.CreateFromImage(o));
+        }
+        return m;
+    }
 
     public static Material Skin(Appearance look)
     {

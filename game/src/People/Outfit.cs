@@ -26,7 +26,7 @@ public static class Outfit
 
     delegate float Fn(float x, float y, float z);
     delegate Color Paint(float x, float y, float z);
-    delegate void WeighFn(float x, float y, float z, int[] bones, float[] weights, int o);
+    internal delegate void WeighFn(float x, float y, float z, int[] bones, float[] weights, int o);
 
     sealed class CutOf { public required Field Shell; public required Fn Outline; }
 
@@ -751,7 +751,7 @@ public static class Outfit
     }
 
     /// <summary>Round tubes swept along paths (cords, a buckle's frame), wound for Godot.</summary>
-    sealed class Tubes
+    internal sealed class Tubes
     {
         public readonly List<Vector3> Positions = new(), Normals = new();
         public readonly List<int> Indices = new();

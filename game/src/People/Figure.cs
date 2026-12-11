@@ -70,6 +70,7 @@ public partial class Figure : Node3D
         // are made here on the main thread, after.
         var prepTask = System.Threading.Tasks.Task.Run(() => BodyMesh.Prepare(person));
         var paintTask = System.Threading.Tasks.Task.Run(() => SkinPaint.Paint(person));
+        var faceTask = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(person));
         var outfit = new Dressing();
         BodyFields.For(person, outfit);
         Mark("body field");
@@ -93,7 +94,7 @@ public partial class Figure : Node3D
             keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
         }
         var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves, prep);
-        fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look) };
+        fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look, faceTask.Result) };
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
         Mark("body mesh");
