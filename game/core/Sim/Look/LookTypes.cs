@@ -84,6 +84,33 @@ public sealed class Outfit : JsObject
     public OrderedMap<Layer?>? Makeup { get; set; }
 }
 
+/// <summary>`Omit&lt;Outfit, "id"&gt;`: an outfit kept in a style or the library, without its id.</summary>
+public sealed class OutfitPart : JsObject
+{
+    public string? Name { get; set; }
+    public OrderedMap<Pick> Wear { get; set; } = new();
+    public OrderedMap<Pick> Acc { get; set; } = new();
+    public Pick? Hair { get; set; }
+    public OrderedMap<Layer?>? Makeup { get; set; }
+
+    /// <summary>`{ ...structuredClone(part), id }`.</summary>
+    public Outfit ToOutfit(string id)
+    {
+        var outfit = JsJson.Parse<Outfit>(JsJson.Stringify(this));
+        outfit.Id = id;
+        JsJson.NoteKey(outfit, "id");
+        return outfit;
+    }
+
+    /// <summary>`const { id, ...rest } = outfit` (deep-copied).</summary>
+    public static OutfitPart Of(Outfit outfit)
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(JsJson.Stringify(outfit))!.AsObject();
+        json.Remove("id");
+        return JsJson.Parse<OutfitPart>(json.ToJsonString());
+    }
+}
+
 public sealed class LookV2 : JsObject
 {
     public double V { get; set; } = 2;

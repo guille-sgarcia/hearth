@@ -36,6 +36,15 @@ public interface IJsonKeyed
     OrderedMap<JsonElement>? JsonExtra { get; set; }
 }
 
+/// <summary>
+/// A property whose null is a value, not a missing key: written as null when the record's key order
+/// holds its key (it was read as null, or set with <see cref="JsJson.AddKey"/>), and left out otherwise.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class JsKeepNullAttribute : Attribute
+{
+}
+
 /// <summary>A mutable plain object: a class, compared by reference as JavaScript compares objects.</summary>
 public abstract class JsObject : IJsonKeyed
 {
@@ -55,9 +64,18 @@ public abstract class JsObject : IJsonKeyed
 /// <summary>`JSON.stringify` / `JSON.parse` for the port: camelCase, undefined (null) omitted.</summary>
 public static class JsJson
 {
-    public static readonly JsonSerializerOptions Options = Create();
+    public static readonly JsonSerializerOptions Options = Create(false);
 
-    private static JsonSerializerOptions Create()
+    /// <summary>
+    /// Reading a save as JavaScript would hold it: a value of the wrong JSON type (a string where a
+    /// number belongs, `outfits: 7`) does not fail the read. It reads as NaN for a number and null
+    /// otherwise, keeping its key's place, so the repairs that follow (which check `typeof` in the
+    /// TypeScript, and finiteness or null here) replace it as the TypeScript does. A list item or a map
+    /// entry of the wrong type reads as null on its own, as `typeof item !== "object"` skips it.
+    /// </summary>
+    public static readonly JsonSerializerOptions Lenient = Create(true);
+
+    private static JsonSerializerOptions Create(bool lenient)
     {
         var options = new JsonSerializerOptions
         {
@@ -67,9 +85,15 @@ public static class JsJson
             NumberHandling = JsonNumberHandling.Strict,
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
-        options.Converters.Add(new JsDoubleConverter());
-        options.Converters.Add(new OrderedMapConverterFactory());
-        options.Converters.Add(new JsonRecordConverterFactory());
+        options.Converters.Add(new JsDoubleConverter(lenient));
+        if (lenient)
+        {
+            options.Converters.Add(new LenientStringConverter());
+            options.Converters.Add(new LenientNullableConverterFactory());
+            options.Converters.Add(new LenientListConverterFactory());
+        }
+        options.Converters.Add(new OrderedMapConverterFactory(lenient));
+        options.Converters.Add(new JsonRecordConverterFactory(lenient));
         options.MakeReadOnly(populateMissingResolver: true);
         return options;
     }
@@ -117,15 +141,51 @@ public static class JsJson
         record.JsonKeyOrder = record.JsonKeyOrder.Where((item) => item != key).ToArray();
     }
 
+    /// <summary>A value of the wrong JSON type read leniently: NaN for a number, null otherwise.</summary>
+    internal static object? WrongType(Type type) =>
+        type == typeof(double) || type == typeof(double?) ? double.NaN : null;
+
+    /// <summary>Read one value leniently from a reader: a value that cannot be read becomes <see cref="WrongType"/>.</summary>
+    internal static T? ReadLenient<T>(ref Utf8JsonReader reader, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        try
+        {
+            return document.RootElement.Deserialize<T>(options);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
+        {
+            return (T?)WrongType(typeof(T));
+        }
+    }
+
     /// <summary>`structuredClone` through the save format.</summary>
     public static T Clone<T>(T value) => Parse<T>(Stringify(value));
+
+    /// <summary>`structuredClone` keeping the value's runtime type (a Layer held as a Pick stays a Layer).</summary>
+    public static T CloneExact<T>(T value) where T : class =>
+        (T)JsonSerializer.Deserialize(JsonSerializer.Serialize(value, value.GetType(), Options), value.GetType(), Options)!;
 }
 
 /// <summary>Numbers as JavaScript writes them: 1 not 1.0, 1e-7, no -0, NaN and Infinity as null.</summary>
 public sealed class JsDoubleConverter : JsonConverter<double>
 {
-    public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.TokenType == JsonTokenType.Null ? double.NaN : reader.GetDouble();
+    private readonly bool _lenient;
+
+    public JsDoubleConverter() : this(false) { }
+
+    public JsDoubleConverter(bool lenient) => _lenient = lenient;
+
+    public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null) return double.NaN;
+        if (_lenient && reader.TokenType != JsonTokenType.Number)
+        {
+            reader.Skip();
+            return double.NaN;
+        }
+        return reader.GetDouble();
+    }
 
     public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options)
     {
@@ -140,26 +200,43 @@ public sealed class JsDoubleConverter : JsonConverter<double>
 
 public sealed class OrderedMapConverterFactory : JsonConverterFactory
 {
+    private readonly bool _lenient;
+
+    public OrderedMapConverterFactory() : this(false) { }
+
+    public OrderedMapConverterFactory(bool lenient) => _lenient = lenient;
+
     public override bool CanConvert(Type typeToConvert) =>
         typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(OrderedMap<>);
 
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
-        (JsonConverter)Activator.CreateInstance(typeof(OrderedMapConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]))!;
+        (JsonConverter)Activator.CreateInstance(typeof(OrderedMapConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]), new object[] { _lenient })!;
 }
 
 public sealed class OrderedMapConverter<TValue> : JsonConverter<OrderedMap<TValue>>
 {
+    private readonly bool _lenient;
+
+    public OrderedMapConverter() : this(false) { }
+
+    public OrderedMapConverter(bool lenient) => _lenient = lenient;
+
     public override OrderedMap<TValue>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null) return null;
-        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("Expected an object");
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            if (!_lenient) throw new JsonException("Expected an object");
+            reader.Skip();
+            return null;
+        }
         var map = new OrderedMap<TValue>();
         while (reader.Read())
         {
             if (reader.TokenType == JsonTokenType.EndObject) return map;
             var key = reader.GetString()!;
             reader.Read();
-            map[key] = JsonSerializer.Deserialize<TValue>(ref reader, options)!;
+            map[key] = _lenient ? JsJson.ReadLenient<TValue>(ref reader, options)! : JsonSerializer.Deserialize<TValue>(ref reader, options)!;
         }
         throw new JsonException("Unterminated object");
     }
@@ -178,19 +255,25 @@ public sealed class OrderedMapConverter<TValue> : JsonConverter<OrderedMap<TValu
 
 public sealed class JsonRecordConverterFactory : JsonConverterFactory
 {
+    private readonly bool _lenient;
+
+    public JsonRecordConverterFactory() : this(false) { }
+
+    public JsonRecordConverterFactory(bool lenient) => _lenient = lenient;
+
     public override bool CanConvert(Type typeToConvert) =>
         typeof(IJsonKeyed).IsAssignableFrom(typeToConvert)
         && !typeToConvert.IsAbstract
         && typeToConvert.GetCustomAttribute<JsonConverterAttribute>(inherit: false) == null;
 
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
-        (JsonConverter)Activator.CreateInstance(typeof(JsonRecordConverter<>).MakeGenericType(typeToConvert))!;
+        (JsonConverter)Activator.CreateInstance(typeof(JsonRecordConverter<>).MakeGenericType(typeToConvert), new object[] { _lenient })!;
 }
 
 /// <summary>The JSON keys of a record type, in declaration order (base type first).</summary>
 internal sealed class RecordShape
 {
-    internal sealed record Slot(string Name, PropertyInfo Property, bool AlwaysWrite)
+    internal sealed record Slot(string Name, PropertyInfo Property, bool AlwaysWrite, bool KeepNull = false)
     {
         public bool CanRead => Property.SetMethod is { IsPublic: true };
     }
@@ -230,7 +313,8 @@ internal sealed class RecordShape
                 var named = property.GetCustomAttribute<JsonPropertyNameAttribute>();
                 var name = named?.Name ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name);
                 if (!seen.Add(name)) continue;
-                slots.Add(new Slot(name, property, ignore != null && ignore.Condition == JsonIgnoreCondition.Never));
+                slots.Add(new Slot(name, property, ignore != null && ignore.Condition == JsonIgnoreCondition.Never,
+                    property.GetCustomAttribute<JsKeepNullAttribute>() != null));
             }
         }
         return slots.ToArray();
@@ -274,11 +358,21 @@ public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : class, I
     private static readonly RecordShape Shape = RecordShape.Of(typeof(T));
     private static RecordShape.Slot[] Slots => Shape.Slots;
     private static Dictionary<string, RecordShape.Slot> ByName => Shape.ByName;
+    private readonly bool _lenient;
+
+    public JsonRecordConverter() : this(false) { }
+
+    public JsonRecordConverter(bool lenient) => _lenient = lenient;
 
     public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null) return null;
-        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException($"Expected an object for {typeof(T).Name}");
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            if (!_lenient) throw new JsonException($"Expected an object for {typeof(T).Name}");
+            reader.Skip();
+            return null;
+        }
         using var document = JsonDocument.ParseValue(ref reader);
         var value = (T)Activator.CreateInstance(typeof(T), nonPublic: true)!;
         var order = new List<string>();
@@ -288,7 +382,28 @@ public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : class, I
             order.Add(member.Name);
             if (ByName.TryGetValue(member.Name, out var slot))
             {
-                if (slot.CanRead) slot.Property.SetValue(value, member.Value.Deserialize(slot.Property.PropertyType, options));
+                if (!slot.CanRead) continue;
+                if (!_lenient)
+                {
+                    slot.Property.SetValue(value, member.Value.Deserialize(slot.Property.PropertyType, options));
+                    continue;
+                }
+                object? read;
+                try
+                {
+                    read = member.Value.Deserialize(slot.Property.PropertyType, options);
+                }
+                catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
+                {
+                    read = JsJson.WrongType(slot.Property.PropertyType);
+                }
+                if (read == null && slot.Property.PropertyType.IsValueType && Nullable.GetUnderlyingType(slot.Property.PropertyType) == null)
+                {
+                    // A boolean (or another plain value) of the wrong type: as if the key were missing.
+                    order.RemoveAt(order.Count - 1);
+                    continue;
+                }
+                slot.Property.SetValue(value, read);
                 continue;
             }
             extra ??= new OrderedMap<JsonElement>();
@@ -308,7 +423,7 @@ public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : class, I
             foreach (var key in value.JsonKeyOrder)
             {
                 if (!written.Add(key)) continue;
-                if (ByName.TryGetValue(key, out var slot)) WriteSlot(writer, value, slot, options);
+                if (ByName.TryGetValue(key, out var slot)) WriteSlot(writer, value, slot, options, true);
                 else if (value.JsonExtra != null && value.JsonExtra.TryGetValue(key, out var element))
                 {
                     writer.WritePropertyName(key);
@@ -332,11 +447,97 @@ public sealed class JsonRecordConverter<T> : JsonConverter<T> where T : class, I
         writer.WriteEndObject();
     }
 
-    private static void WriteSlot(Utf8JsonWriter writer, T value, RecordShape.Slot slot, JsonSerializerOptions options)
+    private static void WriteSlot(Utf8JsonWriter writer, T value, RecordShape.Slot slot, JsonSerializerOptions options, bool keyed = false)
     {
         var item = slot.Property.GetValue(value);
-        if (item == null && !slot.AlwaysWrite) return;
+        if (item == null && !slot.AlwaysWrite && !(slot.KeepNull && keyed)) return;
         writer.WritePropertyName(slot.Name);
         JsonSerializer.Serialize(writer, item, slot.Property.PropertyType, options);
+    }
+}
+
+/// <summary>Lenient reading: a string slot holding another JSON type reads as null.</summary>
+public sealed class LenientStringConverter : JsonConverter<string>
+{
+    public override bool HandleNull => true;
+
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return reader.GetString();
+        reader.Skip();
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
+}
+
+/// <summary>Lenient reading: a nullable value (bool?, int?) of the wrong JSON type reads as null.</summary>
+public sealed class LenientNullableConverterFactory : JsonConverterFactory
+{
+    public override bool CanConvert(Type typeToConvert) =>
+        Nullable.GetUnderlyingType(typeToConvert) is Type inner && inner != typeof(double);
+
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        (JsonConverter)Activator.CreateInstance(typeof(LenientNullableConverter<>).MakeGenericType(Nullable.GetUnderlyingType(typeToConvert)!))!;
+}
+
+public sealed class LenientNullableConverter<TValue> : JsonConverter<TValue?> where TValue : struct
+{
+    public override bool HandleNull => true;
+
+    public override TValue? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null) return null;
+        using var document = JsonDocument.ParseValue(ref reader);
+        try
+        {
+            return document.RootElement.Deserialize<TValue>(options);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, TValue? value, JsonSerializerOptions options)
+    {
+        if (value is TValue inner) JsonSerializer.Serialize(writer, inner, options);
+        else writer.WriteNullValue();
+    }
+}
+
+/// <summary>Lenient reading: a list that is not an array reads as null; an item that cannot be read as null.</summary>
+public sealed class LenientListConverterFactory : JsonConverterFactory
+{
+    public override bool CanConvert(Type typeToConvert) =>
+        typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(List<>);
+
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        (JsonConverter)Activator.CreateInstance(typeof(LenientListConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]))!;
+}
+
+public sealed class LenientListConverter<TItem> : JsonConverter<List<TItem>>
+{
+    public override List<TItem>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            reader.Skip();
+            return null;
+        }
+        var list = new List<TItem>();
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndArray) return list;
+            list.Add(JsJson.ReadLenient<TItem>(ref reader, options)!);
+        }
+        throw new JsonException("Unterminated array");
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<TItem> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (var item in value) JsonSerializer.Serialize(writer, item, options);
+        writer.WriteEndArray();
     }
 }

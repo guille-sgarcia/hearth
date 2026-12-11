@@ -107,6 +107,15 @@ public class SaveTests
         Same(expected, actual);
     }
 
+    /// <summary>game/tools/save-repair-fixture.ts: values of the wrong JSON type are repaired as the TypeScript repairs them.</summary>
+    [Fact]
+    public void ValuesOfTheWrongTypeAreRepairedLikeTheTypeScript()
+    {
+        var save = Fixture("save-seed7-6h-broken.json");
+        var expected = Fixture("save-seed7-6h-broken-reloaded.json");
+        Same(expected, SaveFormat.SaveWorld(SaveFormat.LoadWorld(save), SAVED_AT));
+    }
+
     [Fact]
     public void ALoadedSaveRoundTripsToIdenticalJson()
     {

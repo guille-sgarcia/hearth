@@ -14,6 +14,18 @@ public sealed class Wear : List<KeyValuePair<string, object>>
 
 public sealed record Swatch(string Key, string Hex, string Family);
 
+/// <summary>types.ts IconSpec: kind "garment" (shape, sleeve?, length?), "hair" (style), "glyph" (glyph) or "thumb" (file).</summary>
+public sealed class IconSpec
+{
+    public string Kind = "glyph";
+    public string? Shape;
+    public double? Sleeve;
+    public double? Length;
+    public string? Style;
+    public string? Glyph;
+    public string? File;
+}
+
 public sealed class Channel
 {
     public string Id = "";
@@ -62,6 +74,9 @@ public sealed class CatalogueItem
     public List<string>? Clears;
     public string? HatHair;
     public double? Weight;
+    /// <summary>Extra search words.</summary>
+    public List<string>? Words;
+    public IconSpec Icon = new();
     public bool V1;
     public bool None;
     /// <summary>support.ts itemLive(item) with every axis at its default, precomputed.</summary>
@@ -79,11 +94,13 @@ public sealed class Catalogue
     public OrderedMap<List<Swatch>> Sets { get; }
     readonly Dictionary<string, CatalogueItem> nones = new();
 
-    public Catalogue(IReadOnlyList<CatalogueItem> items, OrderedMap<List<Swatch>> sets)
+    /// <summary>catalogue/index.ts makeCatalogue. <paramref name="markLive"/> fills each item's live flags from support.ts (the generated catalogue has them already).</summary>
+    public Catalogue(IReadOnlyList<CatalogueItem> items, OrderedMap<List<Swatch>> sets, bool markLive = true)
     {
         var byId = new Dictionary<string, CatalogueItem>();
         foreach (var item in items)
         {
+            if (markLive) Support.MarkLive(item);
             if (byId.ContainsKey(item.Id)) throw new InvalidOperationException($"duplicate catalogue id {item.Id}");
             byId[item.Id] = item;
             var list = BySlot.Get(item.Slot);
@@ -125,7 +142,28 @@ public static class LookData
         public List<string> BodyKeysV1 = null!;
         public List<string> FaceKeysV1 = null!;
         public HashSet<string> ColourMayBeEmpty = null!;
+        public List<ShapeDef> ShapeDefs = null!;
+        public HashSet<string> LiveKeys = null!;
+        public HashSet<string> LiveFast = null!;
+        public OrderedMap<string> KeyStage = null!;
+        public List<string> NaturalHair = null!;
+        public List<ShapePreset> BodyPresets = null!;
+        public List<ShapePreset> FacePresets = null!;
+        public List<ShapePreset> FeaturePresets = null!;
+        public List<StyledLook> StyledLooks = null!;
     }
+
+    /// <summary>The swatch sets alone (for catalogues built in tests).</summary>
+    public static OrderedMap<List<Swatch>> SWATCHES => DATA.Value.Catalogue.Sets;
+    public static IReadOnlyList<ShapeDef> SHAPE_DEFS => DATA.Value.ShapeDefs;
+    public static IReadOnlySet<string> LIVE_KEYS => DATA.Value.LiveKeys;
+    public static IReadOnlySet<string> LIVE_FAST => DATA.Value.LiveFast;
+    public static OrderedMap<string> KEY_STAGE => DATA.Value.KeyStage;
+    public static IReadOnlyList<string> NATURAL_HAIR => DATA.Value.NaturalHair;
+    public static IReadOnlyList<ShapePreset> BODY_PRESETS => DATA.Value.BodyPresets;
+    public static IReadOnlyList<ShapePreset> FACE_PRESETS => DATA.Value.FacePresets;
+    public static IReadOnlyList<ShapePreset> FEATURE_PRESETS => DATA.Value.FeaturePresets;
+    public static IReadOnlyList<StyledLook> STYLED_LOOKS => DATA.Value.StyledLooks;
 
     public static Catalogue CATALOGUE => DATA.Value.Catalogue;
     public static IReadOnlyList<CatalogueItem> V1_ITEMS => DATA.Value.Bridge;
@@ -152,15 +190,37 @@ public static class LookData
         foreach (var p in root.GetProperty("defaultRender").EnumerateObject()) render[p.Name] = Value(p.Value);
         return new Loaded
         {
-            Catalogue = new Catalogue(items, sets),
+            Catalogue = new Catalogue(items, sets, markLive: false),
             Bridge = root.GetProperty("bridge").EnumerateArray().Select(ReadItem).ToList(),
             DefaultRender = render,
             ShapeKeys = root.GetProperty("shapeKeys").EnumerateArray().Select(e => (e[0].GetString()!, e[1].GetDouble())).ToList(),
             BodyKeysV1 = Strings(root.GetProperty("bodyKeysV1"))!,
             FaceKeysV1 = Strings(root.GetProperty("faceKeysV1"))!,
             ColourMayBeEmpty = new HashSet<string>(Strings(root.GetProperty("colourMayBeEmpty"))!),
+            ShapeDefs = root.GetProperty("shapeDefs").EnumerateArray().Select((d) => new ShapeDef(
+                Str(d, "key")!, Str(d, "label")!, Str(d, "group")!, Str(d, "tier")!,
+                d.TryGetProperty("frames", out var frames) ? Strings(frames) : null,
+                d.TryGetProperty("unipolar", out var uni) && uni.ValueKind == JsonValueKind.True,
+                d.GetProperty("spread").GetDouble(),
+                d.TryGetProperty("simple", out var simple) && simple.ValueKind == JsonValueKind.True)).ToList(),
+            LiveKeys = new HashSet<string>(Strings(root.GetProperty("liveKeys"))!),
+            LiveFast = new HashSet<string>(Strings(root.GetProperty("liveFast"))!),
+            KeyStage = new OrderedMap<string>(root.GetProperty("keyStage").EnumerateObject().Select((p) => new KeyValuePair<string, string>(p.Name, p.Value.GetString()!))),
+            NaturalHair = Strings(root.GetProperty("naturalHair"))!,
+            BodyPresets = Presets(root.GetProperty("bodyPresets")),
+            FacePresets = Presets(root.GetProperty("facePresets")),
+            FeaturePresets = Presets(root.GetProperty("featurePresets")),
+            StyledLooks = JsJson.Parse<List<StyledLook>>(root.GetProperty("styledLooks").GetRawText()),
         };
     }
+
+    static List<ShapePreset> Presets(JsonElement list) => list.EnumerateArray().Select((p) =>
+    {
+        var patch = new OrderedMap<double>();
+        foreach (var kv in p.GetProperty("patch").EnumerateObject()) patch[kv.Name] = kv.Value.GetDouble();
+        return new ShapePreset(Str(p, "id")!, Str(p, "label")!, Str(p, "scope")!, Str(p, "group"),
+            p.TryGetProperty("frames", out var frames) ? Strings(frames) : null, patch);
+    }).ToList();
 
     static object Value(JsonElement e) => e.ValueKind == JsonValueKind.Number ? e.GetDouble() : (object)(e.GetString() ?? "");
 
@@ -174,6 +234,17 @@ public static class LookData
     }
 
     static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    static IconSpec ReadIcon(JsonElement e) => new()
+    {
+        Kind = Str(e, "kind") ?? "glyph",
+        Shape = Str(e, "shape"),
+        Sleeve = e.TryGetProperty("sleeve", out var sleeve) ? sleeve.GetDouble() : null,
+        Length = e.TryGetProperty("length", out var length) ? length.GetDouble() : null,
+        Style = Str(e, "style"),
+        Glyph = Str(e, "glyph"),
+        File = Str(e, "file"),
+    };
 
     static CatalogueItem ReadItem(JsonElement e)
     {
@@ -192,6 +263,8 @@ public static class LookData
             Clears = e.TryGetProperty("clears", out var clears) ? Strings(clears) : null,
             HatHair = Str(e, "hatHair"),
             Weight = e.TryGetProperty("weight", out var weight) ? weight.GetDouble() : null,
+            Words = e.TryGetProperty("words", out var words) ? Strings(words) : null,
+            Icon = ReadIcon(e.GetProperty("icon")),
             V1 = e.TryGetProperty("v1", out var v1) && v1.ValueKind == JsonValueKind.True,
             None = e.TryGetProperty("none", out var none) && none.ValueKind == JsonValueKind.True,
             Live = e.GetProperty("live").GetBoolean(),

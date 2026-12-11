@@ -7,7 +7,7 @@ using Hearth.Core.Js;
 namespace Hearth.Core.Sim.Look;
 
 /// <summary>colour.ts: the colour maths the outfit drawer scores swatches with.</summary>
-public static class LookColour
+public static partial class LookColour
 {
     static double Clamp(double v, double lo, double hi) => Math.Min(hi, Math.Max(lo, v));
 
@@ -130,7 +130,7 @@ public static class LookColour
 }
 
 /// <summary>defaults.ts: default outfits drawn from the catalogue.</summary>
-public static class LookDefaults
+public static partial class LookDefaults
 {
     public sealed record Template(string[] Need, (string Slot, double P)[] Maybe, string[] Moods, double Lo, double Hi);
 
@@ -212,7 +212,7 @@ public static class LookDefaults
     public static List<CatalogueItem> Candidates(Catalogue cat, string slot, bool liveOnly) =>
         cat.SlotItems(slot).Where(item => !item.None && (item.Weight ?? 1) > 0 && (!liveOnly || item.Live)).ToList();
 
-    sealed class DrawContext
+    public sealed class DrawContext
     {
         public PersonLook Person = null!;
         public string Occasion = "";
@@ -224,7 +224,7 @@ public static class LookDefaults
         public DrawContext With(bool strict) => new() { Person = Person, Occasion = Occasion, Mood = Mood, LiveOnly = LiveOnly, Anchor = Anchor, Strict = strict };
     }
 
-    static CatalogueItem? DrawItem(Catalogue cat, string slot, DrawContext ctx, Func<double> next)
+    public static CatalogueItem? DrawItem(Catalogue cat, string slot, DrawContext ctx, Func<double> next)
     {
         var all = Candidates(cat, slot, ctx.LiveOnly);
         var tpl = OCCASION_TEMPLATE[ctx.Occasion];
@@ -244,7 +244,7 @@ public static class LookDefaults
         return Weighted(next, pool, i => (i.Weight ?? 1) * LeanWeight(i, ctx.Person.WearPref) * MoodWeight(i, ctx.Mood));
     }
 
-    sealed class Palette
+    public sealed class Palette
     {
         public LookColour.Scheme Scheme = null!;
         public string? Metal;
@@ -252,7 +252,7 @@ public static class LookDefaults
         public bool Soft;
     }
 
-    static Palette DrawPalette(Catalogue cat, Func<double> next, string occasion)
+    public static Palette DrawPalette(Catalogue cat, Func<double> next, string occasion)
     {
         var scheme = LookColour.DrawScheme(next);
         var metal = Chance(next, 0.85) ? OneOf(next, cat.Sets["metal"]).Hex : null;
@@ -275,7 +275,7 @@ public static class LookDefaults
         return hex;
     }
 
-    static Pick DressItem(Catalogue cat, CatalogueItem item, Palette pal, Func<double> next, bool liveOnly)
+    public static Pick DressItem(Catalogue cat, CatalogueItem item, Palette pal, Func<double> next, bool liveOnly)
     {
         var pick = new Pick { Id = item.Id };
         if (item.Channels.Count > 0)
@@ -312,7 +312,7 @@ public static class LookDefaults
         return pick;
     }
 
-    static OrderedMap<Pick> DrawGarments(PersonLook person, string occasion, Catalogue cat, Func<double> next, string mood, bool liveOnly, Palette pal)
+    public static OrderedMap<Pick> DrawGarments(PersonLook person, string occasion, Catalogue cat, Func<double> next, string mood, bool liveOnly, Palette pal)
     {
         var tpl = OCCASION_TEMPLATE[occasion];
         var ctx = new DrawContext { Person = person, Occasion = occasion, Mood = mood, LiveOnly = liveOnly };
@@ -357,7 +357,7 @@ public static class LookDefaults
 
     static readonly Dictionary<string, string> PAIRS = new() { ["earL"] = "earR", ["wristL"] = "wristR", ["ringL"] = "ringR" };
 
-    static OrderedMap<Pick> DrawAccessories(PersonLook person, string occasion, Catalogue cat, Func<double> next, string mood, bool liveOnly, Palette pal, double? anchor)
+    public static OrderedMap<Pick> DrawAccessories(PersonLook person, string occasion, Catalogue cat, Func<double> next, string mood, bool liveOnly, Palette pal, double? anchor)
     {
         var tpl = OCCASION_TEMPLATE[occasion];
         var ctx = new DrawContext { Person = person, Occasion = occasion, Mood = mood, LiveOnly = liveOnly, Anchor = anchor, Strict = true };
