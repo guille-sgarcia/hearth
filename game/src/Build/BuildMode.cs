@@ -1,0 +1,576 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.View;
+using BuildRay = Hearth.Core.Building.Ray;
+using World = Hearth.Core.Sim.World;
+
+namespace Hearth.Build;
+
+/// <summary>
+/// Build mode (a port of <c>src/view/build-mode.ts</c> and the build side of <c>main.ts</c>).
+///
+/// <code>
+/// var build = new BuildMode();             // once, anywhere in the 3D scene
+/// AddChild(build);
+/// build.Closed += (changed) => { ... };    // Done or Cancel was pressed (build mode has already exited)
+/// build.Enter(world, playCamera, laneView); // the sim must not step while build mode is open
+/// ...
+/// bool changed = build.Exit();             // or let Done / Cancel close it; Exit(keep: false) undoes everything
+/// </code>
+///
+/// While open it owns the camera (its own <see cref="BuildCamera"/>), the pointer and the keys,
+/// and edits <c>world.Building</c> through a <see cref="BuildingSession"/>: every edit is checked by
+/// the core validation (<c>Validate</c>, <c>Revise</c>), paid from the household's purse
+/// (<c>Play.ApplyEdit</c>), and published to the sim (<c>BuildLife.PublishHousehold</c>) as it lands.
+/// Cancel puts the house, the purse and the published objects back as they were on entering.
+/// </summary>
+public partial class BuildMode : Node3D
+{
+    /// <summary>Fastest a drag re-validates and re-syncs the world while the pointer moves, in ms.</summary>
+    public const double DragSyncMs = 100;
+
+    /// <summary>Raised after build mode closes from its own Done (true if the house changed) or Cancel (false).</summary>
+    public event Action<bool>? Closed;
+
+    public bool Active { get; private set; }
+    public HouseholdView Household { get; private set; } = null!;
+    public BuildCamera Camera { get; private set; } = null!;
+    public BuildHud Hud => _hud;
+    public BuildingSession Session => _session;
+    public int Level => _level;
+    public string Walls => _walls;
+    public string Hand => _hand;
+    public Card? Tool => _tool;
+    public string Category => _category;
+    public string? SampleLabel => _sample?.Label;
+    public Color? SampleColor => _sample?.Color;
+
+    World _world = null!;
+    BuildingSession _session = null!;
+    Camera3D? _playCamera;
+    LaneView? _lane;
+    ProcessModeEnum _laneProcess;
+    List<(Node3D Node, bool Was)> _laneHidden = new();
+    readonly FrameClock _clock = new();
+    ILatestThrottle<Vec2> _dragMoves = null!;
+    ILatestThrottle<Vector2> _checks = null!;
+    BuildHud _hud = null!;
+    Node3D _ghostRoot = null!;
+
+    HouseholdModel _entryModel = null!;
+    EconomySnapshot? _entryPurse;
+    double _entryRevision;
+
+    string _hand = "move";
+    Card? _tool;
+    string _category = "pieces";
+    double _yaw;
+    Vec2? _draft;
+    bool _drawing;
+    int _serial = 1;
+    string _ground = "rise";
+    int _level;
+    double _runHeight = 2.4;
+    string _walls = "cut";
+    Sample? _sample;
+    Drag? _drag;
+    (string Kind, string Id)? _selected;
+    Vector2 _mouse;
+    bool _shift;
+
+    sealed record Sample(string Kind, string Finish, string Label, Color Color);
+
+    sealed class Drag
+    {
+        public HouseholdModel Origin = null!;
+        public Func<Vec2, BuildingResult<HouseholdModel>> Apply = null!;
+        public string? PieceId;
+        public string? Refusal;
+    }
+
+    sealed record EconomySnapshot(Hearth.Core.Economy.EconomyState Economy, Dictionary<string, double> Money);
+
+    public override void _Ready()
+    {
+        Name = "BuildMode";
+        Household = new HouseholdView();
+        AddChild(Household);
+        _ghostRoot = new Node3D { Name = "Ghost" };
+        AddChild(_ghostRoot);
+        Camera = new BuildCamera { Name = "BuildCamera" };
+        AddChild(Camera);
+        _hud = new BuildHud(this) { Name = "BuildHud" };
+        AddChild(_hud);
+        _dragMoves = Throttle.LatestThrottle<Vec2>((point) =>
+        {
+            if (ApplyDragPoint(point)) Sync();
+        }, DragSyncMs, _clock);
+        _checks = Throttle.LatestThrottle<Vector2>(Check, DragSyncMs, _clock);
+        Visible = false;
+        _hud.Visible = false;
+        SetProcess(false);
+        SetProcessUnhandledInput(false);
+    }
+
+    // ---- Enter / Exit ------------------------------------------------------------------------
+
+    /// <summary>
+    /// Open build mode on <paramref name="world"/>'s household. <paramref name="camera"/> is the play
+    /// camera, given back on <see cref="Exit"/>. With <paramref name="lane"/> the lane's own drawing of
+    /// an adopted house is put away (the household draws it) and the lane's cutaway is paused.
+    /// If the household has no walls yet and the player stands in a closed house, that house is adopted.
+    /// </summary>
+    public void Enter(World world, Camera3D camera, LaneView? lane = null)
+    {
+        if (Active) Exit();
+        _world = world;
+        _playCamera = camera;
+        _lane = lane;
+        _entryModel = Model.CloneModel(world.Building);
+        _entryRevision = world.BuildRevision;
+        _entryPurse = new EconomySnapshot(world.Economy, world.Agents.ToDictionary((a) => a.Id, (a) => a.Money));
+        _session = new BuildingSession("cinder-lane", world.Building);
+        _hand = "move";
+        _tool = null;
+        _draft = null;
+        _drag = null;
+        _selected = null;
+        _level = 0;
+        _walls = "cut";
+        Active = true;
+        Visible = true;
+        _hud.Visible = true;
+        SetProcess(true);
+        SetProcessUnhandledInput(true);
+        string? said = "Editing the house";
+        if (_session.Model.Walls.Count == 0)
+        {
+            var player = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
+            var house = player != null ? Hearth.Core.Sim.Layout.InsideClosedHouse(player.X, player.Z) : null;
+            if (house != null)
+            {
+                _session.Replace(BuildLife.AdoptStructure(_session.Model, house.Id));
+                said = $"Editing {house.Name}";
+            }
+        }
+        if (_lane != null)
+        {
+            _laneProcess = _lane.ProcessMode;
+            // Stand every wall of the lane (the play cutaway is not build mode's), then pause it.
+            _lane.Cutaway.Update(null, camera.GlobalPosition, WallMode.Up, 10f);
+            _lane.ProcessMode = ProcessModeEnum.Disabled;
+        }
+        Sync(said);
+        FrameHouse();
+        Camera.Current = true;
+        Camera.Snap();
+    }
+
+    /// <summary>
+    /// Close build mode. <paramref name="keep"/> false puts the house and the purse back as they were
+    /// on <see cref="Enter"/>. Returns whether the world's household changed.
+    /// </summary>
+    public bool Exit(bool keep = true)
+    {
+        if (!Active) return false;
+        DropDrag();
+        ClearGhost();
+        if (!keep)
+        {
+            _world.Building = _entryModel;
+            if (_entryPurse != null)
+            {
+                _world.Economy = _entryPurse.Economy;
+                foreach (var agent in _world.Agents)
+                    if (_entryPurse.Money.TryGetValue(agent.Id, out var money)) agent.Money = money;
+            }
+            _world.BuildRevision += 1;
+            BuildLife.PublishHousehold(_world);
+        }
+        var changed = keep && _world.BuildRevision != _entryRevision && !SameModel(_entryModel, _world.Building);
+        foreach (var (node, was) in _laneHidden)
+            if (GodotObject.IsInstanceValid(node)) node.Visible = was;
+        _laneHidden.Clear();
+        if (_lane != null) _lane.ProcessMode = _laneProcess;
+        Active = false;
+        Visible = false;
+        _hud.Visible = false;
+        SetProcess(false);
+        SetProcessUnhandledInput(false);
+        Camera.Current = false;
+        if (_playCamera != null && GodotObject.IsInstanceValid(_playCamera)) _playCamera.Current = true;
+        return changed;
+    }
+
+    static bool SameModel(HouseholdModel a, HouseholdModel b) =>
+        System.Text.Json.JsonSerializer.Serialize(a, Hearth.Core.Js.JsJson.Options) == System.Text.Json.JsonSerializer.Serialize(b, Hearth.Core.Js.JsJson.Options);
+
+    public void Done()
+    {
+        var changed = Exit(true);
+        Closed?.Invoke(changed);
+    }
+
+    public void Cancel()
+    {
+        Exit(false);
+        Closed?.Invoke(false);
+    }
+
+    void FrameHouse()
+    {
+        var model = _session.Model;
+        var points = model.Walls.SelectMany((w) => new[] { w.A, w.B }).ToList();
+        var centre = points.Count > 0
+            ? new Vec2(points.Average((p) => p.X), points.Average((p) => p.Z))
+            : Geom.CityToLocal(model.CityAnchor, new Vec2(_playCamera?.GlobalPosition.X ?? 0, _playCamera?.GlobalPosition.Z ?? 0));
+        var city = Geom.LocalToCity(model.CityAnchor, centre);
+        Camera.Yaw = -0.35f;
+        Camera.Pitch = 0.78f;
+        Camera.Distance = 17f;
+        // The catalogue covers the foot of the screen: aim a little short of the house so it sits above it.
+        Camera.Focus = new Vector3((float)city.X, 1.2f, (float)city.Z) + new Vector3(Mathf.Sin(Camera.Yaw), 0, Mathf.Cos(Camera.Yaw)) * 2.6f;
+    }
+
+    // ---- Sync --------------------------------------------------------------------------------
+
+    /// <summary>Hand the session's house to the world (and the sim), redraw it, and say so.</summary>
+    void Sync(string? message = null)
+    {
+        _world.Building = _session.Model;
+        _world.BuildRevision += 1;
+        BuildLife.PublishHousehold(_world);
+        var covered = _session.Model.FloorFinishes.Count > 0;
+        Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && !covered;
+        Household.Sync(_session.Model);
+        _ghostRoot.Transform = Household.Transform;
+        if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
+        {
+            foreach (var (node, was) in _laneHidden)
+                if (GodotObject.IsInstanceValid(node)) node.Visible = was;
+            _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
+        }
+        ResumeSettles();
+        _hud.Paint();
+        if (message != null) Toast(message);
+    }
+
+    public void Toast(string text) => _hud.Toast(text);
+
+    PursePort Purse() => BuildLife.PursePort(_world);
+
+    /// <summary>The marks the player's household holds now.</summary>
+    public double Money => _world.Agents.FirstOrDefault((a) => a.Role == "player")?.Money ?? 0;
+
+    /// <summary>What this visit has cost so far (refunds count back).</summary>
+    public double Spent => (_entryPurse?.Money.GetValueOrDefault(_world.Agents.FirstOrDefault((a) => a.Role == "player")?.Id ?? "") ?? Money) - Money;
+
+    public bool CanUndo => _session.CanUndo();
+    public bool CanRedo => _session.CanRedo();
+
+    // ---- Per frame ---------------------------------------------------------------------------
+
+    public override void _Process(double delta)
+    {
+        if (!Active) return;
+        _clock.Tick();
+        StepSettles((float)delta);
+        ApplyCut();
+        _hud.Track(_mouse);
+    }
+
+    /// <summary>
+    /// Build view walls (the editing branch of neighborhood.ts): stories above the one being edited
+    /// are away; roofs show only with the walls up; with the walls cut, a wall between the camera and
+    /// the house comes down to a stub; with the walls down every wall is a stub.
+    /// </summary>
+    void ApplyCut()
+    {
+        var eye = Camera.GlobalPosition;
+        var focus = Camera.Focus;
+        var lowered = new HashSet<string>();
+        foreach (var child in Household.GetChildren())
+        {
+            if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
+            var kind = node.GetMeta("hearth_build").AsString();
+            var story = node.GetMeta("hearth_story").AsDouble();
+            if (kind == "roof")
+            {
+                node.Visible = _walls == "up" && story <= _level;
+                continue;
+            }
+            if (kind is "opening" or "yard") continue;
+            if (story > _level)
+            {
+                node.Visible = false;
+                continue;
+            }
+            node.Visible = true;
+            if (kind != "wall") continue;
+            var stub = false;
+            if (story == _level)
+            {
+                if (_walls == "down") stub = true;
+                else if (_walls == "cut")
+                {
+                    var mid = node.ToGlobal(new Vector3(WallLength(node) / 2, 0, 0));
+                    stub = (eye.X - mid.X) * (focus.X - mid.X) + (eye.Z - mid.Z) * (focus.Z - mid.Z) < 0;
+                }
+            }
+            else if (story < _level) stub = false;
+            var height = (float)WallHeight(node);
+            var goal = stub ? Mathf.Min(1f, WallCutaway.StubRise / Mathf.Max(0.1f, height)) : 1f;
+            var s = node.Scale;
+            node.Scale = new Vector3(1, s.Y + (goal - s.Y) * 0.35f, 1);
+            if (stub) lowered.Add(node.GetMeta("hearth_wall_id").AsString());
+        }
+        foreach (var child in Household.GetChildren())
+        {
+            if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
+            var kind = node.GetMeta("hearth_build").AsString();
+            if (kind != "opening") continue;
+            var story = node.GetMeta("hearth_story").AsDouble();
+            node.Visible = story <= _level && !lowered.Contains(node.GetMeta("hearth_wall_id").AsString());
+        }
+    }
+
+    float WallLength(Node3D node)
+    {
+        var id = node.GetMeta("hearth_wall_id").AsString();
+        var wall = _session.Model.Walls.FirstOrDefault((w) => w.Id == id);
+        return wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B);
+    }
+
+    double WallHeight(Node3D node)
+    {
+        var id = node.GetMeta("hearth_wall_id").AsString();
+        return _session.Model.Walls.FirstOrDefault((w) => w.Id == id)?.Height ?? 2.4;
+    }
+
+    // ---- Input -------------------------------------------------------------------------------
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!Active) return;
+        switch (e)
+        {
+            case InputEventMouseMotion m:
+                _mouse = m.Position;
+                _shift = m.ShiftPressed;
+                PointerMove();
+                break;
+            case InputEventMouseButton b when b.ButtonIndex == MouseButton.Left:
+                _mouse = b.Position;
+                _shift = b.ShiftPressed;
+                if (b.Pressed) PointerDown();
+                else PointerUp();
+                GetViewport().SetInputAsHandled();
+                break;
+            case InputEventKey k when k.Pressed && !k.Echo:
+                if (Key(k)) GetViewport().SetInputAsHandled();
+                break;
+        }
+    }
+
+    /// <summary>The keys of build-mode.ts, plus story (Page Up / Page Down), the plan camera (T) and Escape.</summary>
+    public bool Key(InputEventKey e)
+    {
+        var key = e.Keycode;
+        // A key in the middle of a drag first puts the dragged piece back: undone mid-drag, its release
+        // applied the move again on the undone house and refunded the same price twice.
+        if (_drag != null && key is Godot.Key.Z or Godot.Key.Y or Godot.Key.R or Godot.Key.H)
+        {
+            _session.Replace(_drag.Origin);
+            DropDrag();
+            Sync();
+        }
+        switch (key)
+        {
+            case Godot.Key.Z:
+                Undo();
+                return true;
+            case Godot.Key.Y:
+                Redo();
+                return true;
+            case Godot.Key.R:
+                Rotate();
+                return true;
+            case Godot.Key.H when _tool?.Tool == "roof":
+                if (StoryRoof() is { } hip) Commit(Validate.TrySetStoryRoofForm(_session.Model, _level, hip.Form == "hip" ? "gable" : "hip"), "Hip");
+                return true;
+            case Godot.Key.H:
+                CycleWalls();
+                return true;
+            case Godot.Key.C when _tool?.Tool == "roof":
+                if (StoryRoof() is { } stack) Commit(Revise.TrySetChimney(_session.Model, stack.Id, stack.Chimney != true), stack.Chimney == true ? "Chimney off" : "Chimney");
+                return true;
+            case Godot.Key.D when e.AltPressed && _tool?.Tool == "roof":
+                if (StoryRoof() is { } dormer) Commit(Revise.TrySetDormer(_session.Model, dormer.Id, dormer.Dormer != true), "Dormer");
+                return true;
+            case Godot.Key.Pageup:
+                StoryUp();
+                return true;
+            case Godot.Key.Pagedown:
+                StoryDown();
+                return true;
+            case Godot.Key.T:
+                ToggleCamera();
+                return true;
+            case Godot.Key.Escape:
+                if (_draft != null || _tool != null)
+                {
+                    _draft = null;
+                    _drawing = false;
+                    ChooseHand("move");
+                    return true;
+                }
+                return false;
+        }
+        return false;
+    }
+
+    RoofSpan? StoryRoof() => Enumerable.Reverse(_session.Model.Roofs).FirstOrDefault((roof) => Stories.StoryOf(roof.Story) == _level);
+
+    // ---- Commands the HUD calls --------------------------------------------------------------
+
+    public void ChooseHand(string hand, Card? card = null)
+    {
+        _hand = hand;
+        if (hand == "place") _tool = card;
+        else _tool = null;
+        _draft = null;
+        _drawing = false;
+        ClearGhost();
+        _hud.Paint();
+        PointerMove();
+    }
+
+    /// <summary>Pick a hand by id (move, wall, room, sample, finish, clear, turn) or a shelf card by id.</summary>
+    public void Choose(string id)
+    {
+        var hand = Cards.Hands.Any((h) => h.Id == id);
+        var card = Cards.Find(id);
+        if (hand && card == null) ChooseHand(id);
+        else if (card != null) ChooseHand("place", card);
+    }
+
+    public void ShowCategory(string id)
+    {
+        _category = id;
+        _hud.ShowCategory(id);
+    }
+
+    public void Undo()
+    {
+        if (Play.UndoEdit(_session, Purse())) Sync("Undone");
+        else Toast("Nothing to undo");
+    }
+
+    public void Redo()
+    {
+        if (Play.RedoEdit(_session, Purse())) Sync("Redone");
+        else Toast("Nothing to redo");
+    }
+
+    public void StoryUp() => SetLevel(Math.Min((int)Stories.MAX_STORY, _level + 1));
+
+    public void StoryDown() => SetLevel(Math.Max(0, _level - 1));
+
+    public void SetLevel(int level)
+    {
+        _level = level;
+        _draft = null;
+        ClearGhost();
+        var focus = Camera.Focus;
+        Camera.Focus = new Vector3(focus.X, 1.2f + (float)Stories.CanonicalFloorY(level) - 0.34f, focus.Z);
+        _hud.Paint();
+    }
+
+    public void CycleWalls()
+    {
+        _walls = _walls == "up" ? "cut" : _walls == "cut" ? "down" : "up";
+        _hud.Paint();
+    }
+
+    public void SetWalls(string walls)
+    {
+        _walls = walls;
+        _hud.Paint();
+    }
+
+    public void ToggleCamera()
+    {
+        Camera.TopDown = !Camera.TopDown;
+        if (Camera.TopDown) Camera.Distance = Mathf.Max(Camera.Distance, 16f);
+        _hud.Paint();
+    }
+
+    void Rotate()
+    {
+        _yaw += Math.PI / 2;
+        if (_selected is { Kind: "furniture" } sf && _session.Model.Furniture.FirstOrDefault((p) => p.Id == sf.Id) is { } piece)
+        {
+            Commit(Revise.TryTurnFurniture(_session.Model, piece.Id, piece.Rotation + Math.PI / 2), "Turned");
+            Settle(piece.Id, 0.12f);
+        }
+        else if (_selected is { Kind: "stair" } ss && _session.Model.Stairs.FirstOrDefault((s) => s.Id == ss.Id) is { } stair)
+            Commit(Revise.TryTurnStair(_session.Model, stair.Id, stair.Rotation + Math.PI / 2), "Turned");
+        else if (_tool?.Tool == "terrain")
+        {
+            _ground = _ground == "rise" ? "dip" : _ground == "dip" ? "terrace" : "rise";
+            Toast(_ground);
+        }
+        else if (_tool?.Tool == "roof" && StoryRoof() is { } roof)
+        {
+            var covering = roof.Covering == "shingle" ? "slate" : "shingle";
+            var changed = Validate.TrySetStoryRoofCovering(_session.Model, _level, covering);
+            if (changed.Ok)
+            {
+                var dormer = Revise.TrySetDormer(changed.Value, roof.Id, roof.Dormer != true);
+                Commit(dormer.Ok ? Revise.TrySetChimney(dormer.Value, roof.Id, roof.Chimney == true) : changed, covering);
+            }
+        }
+        PointerMove();
+    }
+
+    // ---- Rays --------------------------------------------------------------------------------
+
+    /// <summary>The pointer's ray in the household's own frame (build-mode.ts rayOf).</summary>
+    public BuildRay? RayAt(Vector2 screen)
+    {
+        if (!Camera.IsInsideTree()) return null;
+        var o = Camera.ProjectRayOrigin(screen);
+        var d = Camera.ProjectRayNormal(screen);
+        var anchor = _session.Model.CityAnchor;
+        var local = Geom.CityToLocal(anchor, new Vec2(o.X, o.Z));
+        var c = Math.Cos(-anchor.Yaw);
+        var s = Math.Sin(-anchor.Yaw);
+        return new BuildRay(
+            new Vec3(local.X, o.Y - (_session.Model.Foundation?.Height ?? 0), local.Z),
+            new Vec3(d.X * c + d.Z * s, d.Y, -d.X * s + d.Z * c));
+    }
+
+    /// <summary>Where the ray meets the floor being edited, unsnapped.</summary>
+    static Vec2? RawFloor(BuildRay? ray, int level)
+    {
+        if (ray is not { } r || Math.Abs(r.Direction.Y) < 1e-8) return null;
+        var plane = level > 0 ? Stories.CanonicalFloorY(level) : 0;
+        var t = (plane - r.Origin.Y) / r.Direction.Y;
+        if (t < 0) return null;
+        return new Vec2(r.Origin.X + r.Direction.X * t, r.Origin.Z + r.Direction.Z * t);
+    }
+
+    Vec2? FloorPoint(BuildRay? ray) => RawFloor(ray, _level) is { } p ? Edit.Snap(p) : null;
+
+    /// <summary>A screen point over a household-local floor point (for scripted pointers).</summary>
+    public Vector2 ScreenOf(Vec2 local, double? y = null)
+    {
+        var city = Geom.LocalToCity(_session.Model.CityAnchor, local);
+        var height = (y ?? (_level > 0 ? Stories.CanonicalFloorY(_level) : 0)) + (_session.Model.Foundation?.Height ?? 0);
+        return Camera.UnprojectPosition(new Vector3((float)city.X, (float)height, (float)city.Z));
+    }
+}
