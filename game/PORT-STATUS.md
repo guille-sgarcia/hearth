@@ -32,6 +32,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
    - Give the edited house physics collision.
    - Hide lower stories while editing an upper one.
    - Fix the roof, which looks flat and stripy from the second-story view with walls up.
+   - Fill the empty catalogue thumbnails. The second row (hood, bin, grill and others) renders blank.
 2. **Creator** (Make a Person).
    - The model half, `src/creator` draft, session, history and viewmodel, is being ported into `core/Creator/`.
    - Still to start: the UI half, meaning the panels, sliders, swatches, the outfit and occasion strip, the library drawer, and the stage with a live figure.
