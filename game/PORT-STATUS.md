@@ -27,7 +27,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 ### Must have before the web build can go
 
 1. **Build mode hookup.** The build mode UI is ported (`src/Build/`, see the README's Build section). Still to do:
-   - Call `BuildMode.Enter`/`Exit` from Play, and pause the sim while it's open.
+   - Done: B or the HUD's Build button opens build mode from play (`src/Play/PlayBuild.cs`). The sim holds, build mode edits a copy of its world, and on Done a changed house goes back with `ReplaceWorld`. `--build=OPS` takes a still of it.
    - After Exit, draw the edited house with `HouseholdView.Sync(model)` and `HideAdopted`. Without this, `LaneView` shows the baked house again.
    - Give the edited house physics collision.
    - Hide lower stories while editing an upper one.

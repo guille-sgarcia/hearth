@@ -38,7 +38,7 @@ public interface IHudSession
 public abstract record HudCommand(string Kind)
 {
     /// <summary>True for the commands <see cref="HudSimCommands.Apply"/> runs on the world; the rest are the view's or the app's.</summary>
-    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load);
+    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Build);
 
     /// <summary>Sim minutes per real second (<c>Time.PACE_SCALE</c>; 0 holds the day).</summary>
     public sealed record Pace(double Scale) : HudCommand("pace");
@@ -70,4 +70,6 @@ public abstract record HudCommand(string Kind)
     public sealed record Walls(string Mode) : HudCommand("walls");
     /// <summary>Open the person creator on a member (null: the controlled person).</summary>
     public sealed record MakeOver(string? AgentId) : HudCommand("makeOver");
+    /// <summary>Open build mode on the household's house (main.ts's B key).</summary>
+    public sealed record Build() : HudCommand("build");
 }

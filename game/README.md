@@ -117,7 +117,14 @@ Build mode is a port of `src/view/build-mode.ts` plus the Three.js parts of
 `src/building/` (view, preview, settle, kit loader). `tools/sync-models.sh` also
 copies the building kit (`src/building/assets/*.glb`) into `models/building/`.
 
-Entry point for Play (sim paused while it is open):
+In play, B or the HUD's Build button opens it (`Play/PlayBuild`): the sim holds (`SimThread.Pace` 0),
+build mode edits a copy of the sim's world taken between substeps (the save round trip of the web
+build's `play.sim.replace`), and on Done a changed house goes back with `SimThread.ReplaceWorld`.
+Play's input, HUD and camera rest meanwhile. `--build=OPS` on a play still opens it once the figures
+are cut and runs `BuildScript` ops (the preview's `--script` ops below), e.g.
+`--build="wait:20"` or `--build="tool:bed;click:8,6;done"`.
+
+Entry point (sim paused while it is open):
 
 ```csharp
 var build = new BuildMode();            // Node3D; add it once under the lane scene

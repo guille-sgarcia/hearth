@@ -331,7 +331,8 @@ public partial class GameHud : CanvasLayer
         pictureButton = Button("Button", "Picture", () => picture.Toggle(!picture.Root.Visible), "Picture settings");
         var save = Button("Button", "Save", () => Post(new HudCommand.Save()), "Save the day");
         var load = Button("Button", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
-        foreach (var b in new[] { homesButton, moneyButton, makeOver, peopleButton, pictureButton, save, load }) journal.AddChild(b);
+        var build = Button("Button", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
+        foreach (var b in new[] { homesButton, moneyButton, makeOver, peopleButton, pictureButton, save, load, build }) journal.AddChild(b);
         side.AddChild(journal);
     }
 

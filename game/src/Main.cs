@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
+using Hearth.Build;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
 using Hearth.Hud;
@@ -35,9 +36,14 @@ public partial class Main : Node3D
     PlaySession _session = null!;
     GameHud _hud = null!;
     PortraitView _portrait = null!;
+    PlayBuild _build = null!;
+    PlayInput _input = null!;
     readonly LaneState _state = new();
     readonly Dictionary<string, bool> _lit = new();
     string? _shot;
+    /// <summary>--build[=OPS]: a still opens build mode once the figures are cut and runs these ops (BuildScript).</summary>
+    string? _buildOps;
+    BuildScript? _buildScript;
     int _frames;
     int _settle = 90;
     int _waited;
@@ -70,6 +76,7 @@ public partial class Main : Node3D
             switch (key)
             {
                 case "--shot": _shot = value; break;
+                case "--build": _buildOps = value; break;
                 case "--frames" when int.TryParse(value, out var f): _settle = f; break;
                 case "--hour" when double.TryParse(value, CultureInfo.InvariantCulture, out var h): hour = h; break;
                 case "--sim-minutes" when double.TryParse(value, CultureInfo.InvariantCulture, out var m): simMinutes = m; break;
@@ -137,10 +144,14 @@ public partial class Main : Node3D
         AddChild(_people);
         _overlay = new DebugOverlay(_session, _people) { Visible = debug };
         AddChild(_overlay);
-        AddChild(new PlayInput(_session, _view, _people, _overlay));
+        _input = new PlayInput(_session, _view, _people, _overlay);
+        AddChild(_input);
         _portrait = new PortraitView(_people);
         AddChild(_portrait);
         AddHud(picture);
+        // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
+        _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
+        AddChild(_build);
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
@@ -195,6 +206,9 @@ public partial class Main : Node3D
                 case HudCommand.Walls walls:
                     _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
                     break;
+                case HudCommand.Build:
+                    _build.Open();
+                    break;
                 case HudCommand.MakeOver:
                     _session.Say("The person creator is not in this build yet");
                     break;
@@ -245,7 +259,15 @@ public partial class Main : Node3D
             _session.Sim.Pace = 0;
             return;
         }
-        _session.Sim.Pace = _shotPace;
+        if (_buildOps != null && _buildScript == null)
+        {
+            // A still of build mode: open it on the settled street, then run its ops a frame at a time.
+            _buildScript = new BuildScript(_build.Build, GetViewport, _buildOps);
+            _build.Open();
+            return;
+        }
+        if (_buildScript != null && (_build.Active && !_build.Build.Active || _buildScript.Step())) return;
+        if (!_build.Active) _session.Sim.Pace = _shotPace;
         _frames++;
         // SDFGI, the probes and the sky's radiance converge over a few frames.
         if (_frames < _settle) return;
