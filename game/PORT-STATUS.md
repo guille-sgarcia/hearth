@@ -1,0 +1,100 @@
+# Godot port: done and left to do
+
+Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeScript build in `src/` is still the reference. It stays until everything below the "Left" heading is done. Then `src/`, `index.html`, Vite and the Tauri webview shell are removed.
+
+`cd game && dotnet build && dotnet test tests` passes with 360 C# tests.
+
+## Done
+
+| Area | Where | Notes |
+| --- | --- | --- |
+| Project and renderer | `project.godot`, `src/Atmosphere.cs` | Forward+ on Vulkan, Jolt physics, SDFGI, SSAO, SSIL, SSR, volumetric fog, AgX. The sun follows the sim's `Time.SunDirection`. |
+| Simulation | `core/Sim/` | All of `src/sim`. The rng is bit-exact. Golden traces match the TS within 1e-6 for 2 days on 2 seeds. A sim day takes about 1.1 s in C# against 4 s in TS. |
+| Sim thread | `core/Sim/SimThread.cs` | Own thread, 50 ms substeps, lock-free snapshot, command queue. Replaces the web worker. |
+| Saves | `core/Sim/Save.cs` | Same JSON as `serializeWorld`, byte for byte, so old saves load. Wrong-typed values are repaired as the TS does. |
+| Building model | `core/Building/` | All of `src/building` except its Three.js files. |
+| Economy | `core/Economy/` | All of `src/economy`. |
+| Looks | `core/Sim/Look/` | Catalogue, project, validate, migrate, edit, filter, genetics, library, random, presets, stages and shape keys. Checked byte for byte against a TS fixture. |
+| Relationships, character mind | `core/` (Deps replaced) | Full ports with their node:test cases. |
+| World view | `src/View/` | Lane index from glTF extras, lights by the clock, PBR materials, wet surfaces, interior reflection probes, sprung doors, wall cutaway, rain, wind, the sky shader, picture presets, house numbers, sinks, picking. |
+| People | `src/People/` | MakeHuman body with blend-shape face moves. Skin shader with painted face, makeup, glasses and jewellery. Clothes cut from the body field (tees, tops, sweater, cardigan, shirt, hoodie, dress, trousers, shorts, skirts, belts). Lofted shoes with real heels. Locks hair with swinging chains. Poses for idle, walk, sit, sleep, talk and work, with IK feet. Builds off the main thread. |
+| HUD | `src/Hud/`, `ui/hearth.theme` | Shelf, needs, mood, bonds, money, clock and pace, duty board, action cards, People and Homes menus, toasts, picture panel. Scales to 4K. Keyboard focus, Esc closes pop-ups. |
+| Play | `src/Play/`, `src/Main.cs` | The sim drives the lane and people. Clicking opens HUD cards. Tab switches person, pace keys, F5/F9 quick save and load, follow camera, F3 debug overlay. |
+
+## Left
+
+### Must have before the web build can go
+
+1. **Build mode UI** (`src/view/build-mode.ts`, the Three.js half of `src/building`, and the build HUD). In progress in `src/Build/`.
+   - Drawing walls, rooms, roofs and stairs.
+   - Placing furniture with valid or invalid ghosts.
+   - Finishes, the catalogue, undo and redo.
+   - The build camera.
+   - The `Enter`/`Exit` hookup in Play.
+2. **Creator** (Make a Person).
+   - The model half, `src/creator` draft, session, history and viewmodel, is being ported into `core/Creator/`.
+   - Still to start: the UI half, meaning the panels, sliders, swatches, the outfit and occasion strip, the library drawer, and the stage with a live figure.
+   - The HUD's "Make over" shows a "not in this build yet" notice until this lands.
+3. **Look test suites.**
+   - About 130 vitest cases (edit, filter, library, random, presets, catalogue, types, colour, defaults, validate, migrate, project, encode, guard) are not yet xUnit cases.
+   - The code they test is covered by the TS fixture cross-check.
+4. **Desktop packaging and CI.**
+   - Godot export presets for Windows and macOS.
+   - A CI job that runs `dotnet test` and exports.
+   - The `models/` sync done in CI, since the art still lives in `public/models`. Move it into `game/` when the web build goes.
+   - Save-file location: `user://` against the Tauri app-data path. Migrate the existing `hearth-save.json`.
+5. **Remove the web build:** `src/`, `test/`, `index.html`, `studio.html`, Vite, `src-tauri`. Then rewrite `docs/engine.md`, `docs/architecture.md` and `docs/desktop.md` for Godot.
+
+### Play and view gaps
+
+- **Missing objects:**
+  - Ash House's upper floor, porch, stoop, stairs, bathroom and bookcase kit pieces from `src/building/assets`: copy them in through `tools/sync-models.sh`. The build-mode work is adding this.
+  - Furniture that vanishes in some views. The sofa disappeared in the conversation still.
+- **Not yet drawn:**
+  - Riders: there is no cab in the view yet (`src/view/street-ride.ts`).
+  - Front steps (`front-steps.ts`).
+- **People and objects:**
+  - Held and carried items aren't shown.
+  - Seat, appliance and yard contact probes are missing (`seat-contact.ts`, `appliance-contact.ts`, `yard-contact.ts`, `clip-contact.ts`).
+  - Stair picking.
+- **Bugs:**
+  - Rain draws indoors.
+  - Some cut-down partition walls draw as floating bars.
+- **Picture:** the play stills look washed out next to the plain view stills. Check exposure and fog with the HUD layered on top.
+- **Content:** with seed 7 the street is empty (5 residents). Add more walkers, or test a seed with more people.
+
+### People gaps
+
+- **Faces:**
+  - Deep skin renders lighter and shinier than the neck.
+  - Base-layer makeup is faint.
+- **Hair:** the buzz cut has a dark patch on the crown.
+- **Clothes:** the dress shows a slit on one side.
+- **Sleep:**
+  - The side-lying nap and its arm solver aren't ported.
+  - The head isn't fitted to the pillow (`LieFit`).
+  - Knees stand high.
+- **Feet:** planting runs only while standing, not while walking.
+- **Build time:** 0.5–1.1 s per figure on a quiet machine. Aim for under 0.5 s by caching more per shape.
+
+### Quality bar (after parity)
+
+- Authored or motion-captured animation clips in an AnimationTree, in place of procedural poses. Facial animation and lip shapes.
+- Baked lightmaps for the static street, keeping SDFGI for interiors. Hand-placed reflection probes.
+- Audio: an adaptive score, ambience, footsteps by surface, and a gibberish voice.
+- Telemetry, crash reports, controller support and accessibility options.
+- A frame-time budget, for example 60 fps at 1080p on a mid-range GPU, checked in CI.
+
+## How to check the port
+
+- **Golden traces:** `npx tsx game/tools/golden.ts` writes `tests/fixtures/golden-*.json`. The C# must match within 1e-6.
+- **Save fixtures:**
+  - `game/tools/save-fixture.ts`
+  - `game/tools/export-fixtures.ts`
+  - `game/tools/save-repair-fixture.ts`
+- **Look fixture:** `game/tools/look-modules-fixture.ts`.
+- **Stills:**
+  - Command: `godot --path game -- --shot=out.png --hour=H --weather=W --sim-minutes=N`
+  - `scenes/Studio.tscn` for people.
+  - `scenes/HudPreview.tscn` for the HUD.
+  - `scenes/BuildPreview.tscn` for build mode, once it lands.
