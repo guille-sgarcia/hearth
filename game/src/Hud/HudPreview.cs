@@ -15,6 +15,7 @@ namespace Hearth.Hud;
 /// <item><c>--open=picture|people|homes|card</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>).</item>
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first; <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue</c> give the person a few uses to do; <c>--scale=F</c> the HUD's scale.</item>
+/// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>
@@ -95,6 +96,17 @@ public partial class HudPreview : Node
         frame++;
         if (frame == 3) Open();
         if (frame == 4 && args.TryGetValue("toast", out var toast)) hud.Toast(toast);
+        if (args.TryGetValue("keys", out var keys))
+        {
+            foreach (var press in keys.Split(','))
+            {
+                var at = press.Split('@');
+                if (at.Length != 2 || int.Parse(at[1]) != frame) continue;
+                var key = OS.FindKeycodeFromString(at[0]);
+                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+            }
+        }
         if (shot != null && frame == frames)
         {
             var image = GetViewport().GetTexture().GetImage();

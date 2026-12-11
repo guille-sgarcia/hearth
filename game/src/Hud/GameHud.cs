@@ -579,6 +579,12 @@ public partial class GameHud : CanvasLayer
         if (key.CtrlPressed || key.AltPressed || key.MetaPressed) return;
         switch (key.Keycode)
         {
+            case Key.Tab when GetViewport().GuiGetFocusOwner() == null:
+                // Keyboard play starts at the shelf's first button (or the open pop-up's).
+                KeyboardNav = true;
+                var open = new Control[] { card.Root, picture.Root, menus.People, menus.Homes }.FirstOrDefault((c) => c.Visible);
+                (open != null ? FirstFocus(open) : FirstFocus(shelf))?.GrabFocus();
+                break;
             case Key.Space:
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);
                 break;
