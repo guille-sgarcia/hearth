@@ -161,7 +161,7 @@ public partial class Atmosphere : Node3D
         Sun.LightAngularDistance = 0.6f + grey * 4f;
 
         var toMoon = new Vector3(-toSun.X, Mathf.Abs(toSun.Y) + 0.25f, -toSun.Z).Normalized();
-        Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Vector3.Up);
+        Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Mathf.Abs(toMoon.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
         Moon.LightEnergy = 0.14f * moonUp * (1f - grey * 0.6f);
         Moon.Visible = moonUp > 0.001f;
 

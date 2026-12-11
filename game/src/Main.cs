@@ -58,6 +58,7 @@ public partial class Main : Node3D
         var fresh = false;
         var syncBuilds = false;
         var debug = false;
+        var maxPeople = int.MaxValue;
         string? play = null;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
@@ -72,6 +73,7 @@ public partial class Main : Node3D
                 case "--new": fresh = true; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
+                case "--max-people" when int.TryParse(value, out var most): maxPeople = most; break;
                 case "--play": play = value; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
@@ -120,7 +122,7 @@ public partial class Main : Node3D
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         AddChild(_view);
         AddChild(_camera);
-        _people = new PeopleView(!syncBuilds);
+        _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         AddChild(_people);
         _overlay = new DebugOverlay(_session, _people) { Visible = debug };
         AddChild(_overlay);
@@ -233,7 +235,9 @@ public partial class Main : Node3D
             GD.Print($"Shot at {_state.Hour:0.00} h, {_session.Snapshot.Agents.Count} agents, {Engine.GetFramesPerSecond():0} fps, sim {_session.Sim.SubstepMs:0.00} ms/substep");
             foreach (var agent in _session.Snapshot.Agents)
                 GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}");
-            GetViewport().GetTexture().GetImage().SavePng(_shot);
+            var image = GetViewport().GetTexture()?.GetImage();
+            if (image != null) image.SavePng(_shot);
+            else GD.PushWarning("No picture to save (headless?)");
             _session.Dispose();
             GetTree().Quit();
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)

@@ -43,7 +43,10 @@ public partial class PeopleView : Node3D
     public int BuildQueue => Volatile.Read(ref _pending);
     /// <summary>Agents with a figure in the world.</summary>
     public int Built { get; private set; }
-    public int Agents => _rigs.Count;
+    public int Agents => Math.Min(_rigs.Count, MaxFigures);
+    /// <summary>At most this many figures are built (a debugging and memory cap).</summary>
+    public int MaxFigures { get; set; } = int.MaxValue;
+    int _cut;
 
     public PeopleView(bool threaded = true)
     {
@@ -125,7 +128,12 @@ public partial class PeopleView : Node3D
         if (wanted != null)
         {
             wanted.Sort((a, b) => a.Item1.CompareTo(b.Item1));
-            foreach (var (_, rig, look) in wanted) Queue(rig, look);
+            foreach (var (_, rig, look) in wanted)
+            {
+                if (rig.Person == null && _cut >= MaxFigures) continue;
+                if (rig.Person == null) _cut++;
+                Queue(rig, look);
+            }
         }
         // Gone from the world: gone from the street.
         List<string>? gone = null;
