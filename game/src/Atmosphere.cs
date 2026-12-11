@@ -116,16 +116,15 @@ public partial class Atmosphere : Node3D
         return t * t * (3f - 2f * t);
     }
 
-    /// <summary>Where the sun is for this hour: up at 6, highest at 13, down at 20, from the south-east.</summary>
+    /// <summary>
+    /// Where the sun is for this hour: the sim's own sun (<c>Time.SunDirection</c>, time.ts
+    /// sunDirection), up at 6 in the east (+x), overhead at noon, down at 18 in the west, so the
+    /// drawn sun, the lamps (<c>LampClock</c>) and the sim's darkness and weather light all agree.
+    /// </summary>
     public static Vector3 SunDirection(float hour)
     {
-        var day = (hour - 6f) / 14f; // 0 at sunrise, 1 at sunset
-        var arc = day * Mathf.Pi;
-        var elevation = Mathf.Sin(arc) * 1.05f - 0.08f;
-        var azimuth = Mathf.Lerp(-1.9f, 1.9f, day);
-        var y = Mathf.Sin(elevation);
-        var r = Mathf.Cos(elevation);
-        return new Vector3(Mathf.Sin(azimuth) * r, y, -Mathf.Cos(azimuth) * r).Normalized();
+        var (x, y, z) = Hearth.Core.Sim.Time.SunDirection(hour * 60.0);
+        return new Vector3((float)x, (float)y, (float)z).Normalized();
     }
 
     /// <summary>How grey the weather makes the day, 0 clear to 1 storm.</summary>
