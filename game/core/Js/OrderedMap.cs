@@ -17,6 +17,12 @@ public sealed class OrderedMap<TValue> : IDictionary<string, TValue>, IReadOnlyD
 
     public OrderedMap() { }
 
+    private OrderedMap(int capacity)
+    {
+        _keys = new List<string>(capacity);
+        _values = new Dictionary<string, TValue>(capacity, StringComparer.Ordinal);
+    }
+
     public OrderedMap(IEnumerable<KeyValuePair<string, TValue>> items)
     {
         foreach (var (key, value) in items) this[key] = value;
@@ -27,8 +33,9 @@ public sealed class OrderedMap<TValue> : IDictionary<string, TValue>, IReadOnlyD
         get => _values[key];
         set
         {
-            if (!_values.ContainsKey(key)) _keys.Add(key);
-            _values[key] = value;
+            ref var slot = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_values, key, out var exists);
+            if (!exists) _keys.Add(key);
+            slot = value;
         }
     }
 
@@ -86,8 +93,9 @@ public sealed class OrderedMap<TValue> : IDictionary<string, TValue>, IReadOnlyD
 
     public OrderedMap<TValue> Clone(Func<TValue, TValue> copy)
     {
-        var next = new OrderedMap<TValue>();
-        foreach (var key in _keys) next[key] = copy(_values[key]);
+        var next = new OrderedMap<TValue>(_keys.Count);
+        next._keys.AddRange(_keys);
+        foreach (var key in _keys) next._values[key] = copy(_values[key]);
         return next;
     }
 }
