@@ -5,6 +5,7 @@ import { cycleFinish, furnitureAt, hitWall, nextExterior, openingAt, rayOnFloor,
 import { nearestFurniture, pointBlockedInCity, slideInCity } from './index.ts';
 import type { BuildTool, FloorFinish, FurnitureKind, Opening, RoofCovering, RoofSpan, StairRun, Vec2 } from './model.ts';
 import { brickHouse, sampleHousehold, stoneNeighbor, timberHouse } from './sample.ts';
+import { roomFinish } from './rooms.ts';
 import { BuildingSession } from './session.ts';
 import { syncHouseholdView } from './view.ts';
 
@@ -508,7 +509,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
       refresh();
       return;
     }
-    const finish: FloorFinish = cycleFinish(session.model.floorFinishes[room.id]);
+    const finish: FloorFinish = cycleFinish(roomFinish(session.model, room));
     const changed = session.setFloor(room.id, finish);
     placeResult(changed.ok, changed.ok ? undefined : changed.issues, `This room is now ${finish}.`);
     return;

@@ -794,6 +794,21 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     servings: 8,
   },
   {
+    // Birch's wash: a basin on the north room's east wall, clear of the bed. (No mesh yet: the
+    // view draws nothing here.)
+    id: "birch-sink",
+    kind: "sink",
+    chunkId: "birch-house",
+    label: "Birch sink",
+    x: -7.45,
+    z: 11.2,
+    yaw: -Math.PI / 2,
+    useX: -8.25,
+    useZ: 11.2,
+    block: { sx: 0.4, sz: 0.54 },
+    servings: null,
+  },
+  {
     id: "cedar-bench",
     kind: "bench",
     chunkId: "cedar-house",
@@ -870,6 +885,21 @@ export const PROP_TEMPLATES: PropTemplate[] = ([
     useZ: -21.6,
     block: { sx: 0.7, sz: 0.55 },
     servings: 6,
+  },
+  {
+    // Maple's wash: a basin on the west wall, between the door and the cupboard. (No mesh yet:
+    // the view draws nothing here.)
+    id: "maple-sink",
+    kind: "sink",
+    chunkId: "maple-house",
+    label: "Maple sink",
+    x: 4.55,
+    z: -17.4,
+    yaw: Math.PI / 2,
+    useX: 5.35,
+    useZ: -17.4,
+    block: { sx: 0.4, sz: 0.54 },
+    servings: null,
   },
   {
     id: "willow-bed",

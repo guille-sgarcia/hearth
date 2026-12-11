@@ -1,0 +1,103 @@
+# Hearth on Godot 4 (C#)
+
+This is the native rewrite of Hearth. The TypeScript and Three.js build in `../src` is the reference while the port runs. Once this build covers it, that build goes away.
+
+## Why
+
+The web build draws through WebGL2 inside a webview and steps the sim in a JavaScript worker. The native build gets:
+
+- **Rendering:** Vulkan Forward+, global illumination from signed distance fields (SDFGI), screen-space occlusion, indirect light and reflections, volumetric fog, a physical sky, 4-split shadows and the AgX tonemap.
+- **Physics:** Jolt, for bodies, doors and props, and SpringBoneSimulator3D for hair and hems.
+- **Simulation:** .NET 8 runs it compiled, on its own thread, with no worker message copies.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `project.godot`, `Hearth.csproj` | The Godot game: rendering, input, UI. |
+| `core/` (`Hearth.Core`) | The simulation, economy, building model, looks and saves. Pure C# that never references Godot. Ported file by file from `src/sim`, `src/economy` and `src/building`, with the same names in PascalCase. |
+| `tests/` | xUnit tests for `Hearth.Core`, ported from `../test`. Run `dotnet test tests`. |
+| `src/` | Godot nodes: `Main`, `Atmosphere` (sky, sun, moon, GI, fog), `OrbitCamera`, and later the view, people, HUD, build mode and creator. |
+| `models/` | A git-ignored copy of `../public/models`, filled by `tools/sync-models.sh`. Godot writes import files beside its sources, so it never imports straight from `public/`. |
+
+## Rules for the port
+
+- **Same behaviour.** The C# sim must produce the same world as the TypeScript one from the same seed. That holds because `rng` is ported bit for bit, steps use the same 50 ms substep, and floating-point maths uses `double`, as JavaScript does. Golden traces exported from the TypeScript build (`tests/golden/`) check this.
+- **Same saves.** `System.Text.Json` with camelCase names reads and writes the same `hearth-save.json` schema, so saves carry over.
+- **The view never decides for the sim**, as in `docs/architecture.md`.
+
+## Run
+
+```bash
+dotnet build
+dotnet test tests
+godot --path .                       # the game (Godot 4.5 .NET build)
+godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still and quit
+```
+
+## World view (`src/View`)
+
+`LaneView` takes the imported `cinder-lane.glb` and a `LaneState` (hour, weather, where the people stand, which lamps are switched on, play walls) and draws it. The sim will fill `LaneState` later; the view never writes back.
+
+- **Metadata.** Blender custom props reach Godot as one node meta entry, `extras` (a Dictionary; numbers arrive as floats, so `hearth_exterior` is `1.0`). `HearthMeta` reads them. Godot turns dots in node names into underscores (`Seat.kit.003` becomes `Seat_kit_003`). `LaneIndex` builds the lane from them: structures (plan rectangles from each `*_floor`), walls, roofs, doors, sockets, lanterns, panes, chunks and furniture by `hearth_id`.
+- **Pieces.** `LaneMaterials` (PBR by material name, wet streets, window glow, distance fade), `LaneLights` (sockets, porch sconces, lanterns, `LampClock.Darkness`), `LaneDoors` (sprung hinges, kinematic leaves), `LaneCollision` (layer 1 world, 2 exterior walls the camera respects, 4 doors), `WallCutaway`, `InteriorProbes`, `Rain`, `Wind`, `LaneSky` (the web build's sky as a sky shader), `HouseNumbers`, `LaneFixtures`, `LanePick`, `PictureSettings` (`user://picture.json`).
+- **Flags.** `--weather=clear|cloudy|fog|rain|storm`, `--picture=low|medium|high`, `--walls=cut|down|up`, `--at=x,z`, `--frames=N`, besides `--shot`, `--hour` and `--overcast`.
+## People (`src/People/`)
+
+The figure pipeline from `../src/view/figure` and `../src/view/character.ts`. A body comes from the baked MakeHuman asset (`models/human.bin`):
+
+- `HumanAsset` loads it, `HumanMorph` applies the macro and slider targets, `PersonShape` shapes the body (house style, trunk, shoe lift) and measures its landmarks.
+- `BodyMesh` makes a `Skeleton3D` with 17 bones and a skinned `ArrayMesh`. The six face moves, the blink and the hand shapes are blend shapes.
+- `SkinPaint` paints the lips, brows, liner and blush as vertex colour. `Materials` holds the skin, cloth and hair shaders.
+- `Outfit` and `Hair` cut clothes and hair from the body's distance field (`Field`). `Shoes` are lofted meshes as in shoes.ts: a last of rounded cross-sections fitted to the person's own (tipped) foot, the upper cut along a smooth topline, the sole the footprint stood up as a wall, patches, laces and straps as tubes, and a real stiletto under a pump. A shoe's parts are one mesh, each part's colour and finish picked in the shader by the part number in its UV (`Materials.Shoe`). `--row=shoes --view=feet` shows them.
+- `FacePaint` paints the face as in facepaint.ts, on a 1024² image over the face (a halved multiply layer and an RGBA over layer): light planes, blush, contour, lid shadow styles (wash, crease, halo, smoky, cut), liner styles (tight, wing, graphic, lower, classic), lashes, and brows hair by hair in five shapes. The skin shader reads it by rest position, masked to the front of the head. `Wear` adds glasses (round, rect, cat, aviator, with tinted lenses), studs and hoops at the ear lobes, and a chain, pendant or pearls laid on the body field. `--row=faces --view=heads` shows them; `HEARTH_FACE_DEBUG=<dir>` saves the paint layers.
+- Lying and standing are measured on the posed body (`Lying.cs`: point sets of the seat, the shoulder blades and each sole, carried by their bones). Asleep, each knee bends until its sole meets the seat's plane and the back eases down until the shoulder blades do (settleLyingLegs/Back in character.ts); the seat is put on the mattress (`Person.BedHeight`). Standing on uneven ground (`Person.Ground`), the leg over the higher ground is bent by two-bone IK so each sole stands on the ground under it. `--pose=sleep` lays the row on beds; `--ground=step:0.1` or `--ground=slope:0.25` tests the planting and prints each sole's gap.
+- `Posing` ports the poses. Hair and skirt hems swing on extra bones (`HairSwing`) in the `Wind`.
+- Every top and bottom of the web build is cut (`Outfit`): tee, tank, sweater, a cropped V over a collared layer, an open cardigan over a scoop top, a shirt with a stand-and-fall collar laid round the neck as a two-sided sheet (it shades the cloth under it), a hoodie with its hood rolled round the neck and two drawstring cords, and a dress that sways on four hem bones like a skirt. A belt is a leather band drawn crisp by the cloth shader between two rest heights (`Materials.Band`), standing out from the cloth where it shows, with a metal buckle (frame, bar, prong) on the hips. `--row=tops` shows them all.
+- Hair (`Hair`, `HairLocks`) is a groomed volume with clumped locks grown over it as locks.ts grows them: rooted on the head, combed from the part, falling and sliding over the hair, ears and shoulders, tapered, shaded leaning to the hair's mass; curls are coils, crop and side part brushed tufts. As in hairrig.ts, hanging hair rides a fan of five chains round the head (each vertex between its two nearest chains, at the link at its height) and a pony (tied high) or tie (tied low at the nape) hangs its tail, a sheaf of locks, on its own chain; each chain is a `HairSwing` kept out of the head, neck and back.
+
+A build runs across the cores: the body's blend shapes and paint, the body's field, then the top, the bottom, the shoes and the hair side by side; only the Godot meshes and materials are made on the main thread (`SkinnedPiece` makes them on first use). The shaped body and its fields are kept per shape (`PersonShape.ShapeKept`, `BodyFields`, like `remember` in build.ts), so a new outfit, hair, colour or height rebuilds only what changed. The field's far side is the distance through the nearest band cell (separable, parallel) in place of the web build's serial chamfer and flood. `--stages` prints where the time went.
+
+`Person` is the node the game uses:
+
+```csharp
+var p = Person.Build(look);          // look: People.LookData.Appearance (Hearth.Core's type later)
+p.SetPose(PoseKind.Sit);             // Idle and Walk follow the speed by themselves
+p.MoveTo(x, z, heading);             // every frame: alpha-beta filtered, with a leaning spring
+p.Express("smile", 0.6f);            // jaw, smile, frown, browUp, browDown, pucker, blink
+Wind.Target = Wind.BaseFor("rain");  // scaled for each person by p.Shelter
+```
+
+`scenes/Studio.tscn` shows three figures on a plain backdrop, like the web `studio.html`:
+
+```bash
+godot --path . --fixed-fps 30 res://scenes/Studio.tscn -- --shot=out.png --view=three \
+  [--pose=walk --live --frames=60] [--pose=sit] [--only=1 --view=face --express=smile:0.6] [--set=bottomStyle:skirt]
+```
+
+## HUD (`src/Hud/`)
+
+The play HUD from `../src/hud` (`hud.ts`, `action-menu.ts`, `picture.ts`) and the HUD side of `main.ts`, as Godot Control UI. `GameHud` is a `CanvasLayer`; add it, then `hud.Attach(session)`:
+
+```csharp
+var hud = new GameHud();
+AddChild(hud);
+hud.Attach(playSession);                       // any IHudSession
+hud.Project = (p) => camera.IsPositionBehind(p) ? null : camera.UnprojectPosition(p);   // places the action card
+hud.PictureChanged += (s) => s.Apply(GetViewport(), env, sun);
+hud.OpenCard("ash-bed");                      // or "person:nia", "stair:ID", or OpenCard("", floorPoint, story)
+hud.PortraitTexture = portraitViewport.GetTexture();   // optional live portrait; else a painted face
+```
+
+- **Session.** `IHudSession` is all the HUD needs: `State` (a `HudState`), `CardTarget`, `Post(HudCommand)` and the `Notice` event. Commands keep main.ts's names: `pace`, `use`, `stop`, `drop`, `stairs`, `walk`, `social`, `dress`, `duty`, `tenure`, `switchHome`, `money`, plus `save`, `load`, `follow`, `floor`, `walls` and `makeOver` for the app and view (`HudCommand.IsSim` tells them apart). A real session builds the state on the sim thread with `HudCapture.Capture(world, controlledId, CardTarget)` and runs sim commands there with `HudSimCommands.Apply(world, command, notice)`, so the HUD never touches the `World`. `FakeHudSession` does both in-process.
+- **Parts.** The shelf (mood, portrait, purse that counts, rent note, Buy/Play, need bars that ease, pace and clock, Follow/Upper/Cut, bonds, the journal), `DutyPanel` (the workplace board), `ActionCard` (object, person, stair and floor cards, and the Stop/Drop pills), toasts, `HouseholdMenus` (People and Homes) and `PicturePanel`.
+- **Pop-ups.** As in hud.ts: opening one closes the others, Escape closes them all, a click outside closes People and Homes. Tab starts keyboard focus on the shelf (or the open pop-up); focus rings show only while moving with the keyboard. Space holds or lets the day run, 1–3 set the pace.
+- **Look.** `ui/hearth.theme` is `HudTheme.Build()` saved: Outfit and Fraunces (`ui/fonts`, OFL), style.css's paper, ink and greens, rounded panels and pill buttons with hover, press and focus styles. Edit `HudTheme.cs`, then re-save with `godot --headless --path . res://scenes/HudPreview.tscn -- --write-theme`.
+- **Scale.** The layer scales with the window (height / 900, so 1.2 at 1080p and 2.4 at 4K; text stays sharp through Godot's font oversampling). The Picture panel's Interface size overrides it (`user://hud.json`); its Quality and Resolution edit `View.PictureSettings`.
+
+`scenes/HudPreview.tscn` shows the HUD alone over a still of the lane:
+
+```bash
+godot --path . res://scenes/HudPreview.tscn -- --shot=out.png --hour=11 [--open=picture|people|homes|card] [--queue] \
+  [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30] [--pace=2]
+```

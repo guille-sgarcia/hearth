@@ -28,6 +28,12 @@ export type Pump<L> = {
   busySince(): number | null;
   /** The look being built, then the one waiting. */
   queue(): { running: L | null; waiting: L | null };
+  /**
+   * Forget the waiting request (when `only` is given, only if it is that look). For a request the
+   * figure on screen already shows: a change a fast path covered, or the look just built. Called
+   * from `ready`, it stops the next build from starting. Returns whether one was dropped.
+   */
+  drop(only?: L): boolean;
   /** Drop the waiting request and stop stepping (a running generator is let go unrendered). */
   dispose(): void;
 };
@@ -74,6 +80,11 @@ export function createPump<L, F>(opts: PumpOptions<L, F>): Pump<L> {
     },
     busySince: () => running?.since ?? null,
     queue: () => ({ running: running?.look ?? null, waiting }),
+    drop(only) {
+      if (waiting === null || (only !== undefined && waiting !== only)) return false;
+      waiting = null;
+      return true;
+    },
     dispose() {
       disposed = true;
       running = null;

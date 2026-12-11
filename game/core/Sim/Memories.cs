@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+public sealed class MemoryInput
+{
+    public string Text = "";
+    public List<string>? Participants;
+    public string? Place;
+    public double? Weight;
+    public double? Slant;
+}
+
+public readonly record struct RelationshipRow(Agent Other, double Affinity, double Talks);
+
+/// <summary>memory.ts</summary>
+public static class Memories
+{
+    const double FADE_PER_MINUTE = 0.035;
+    const int MEMORY_CAP = 16;
+
+    public static double ClampWeight(double value)
+    {
+        if (!double.IsFinite(value)) return 0;
+        return Math.Max(0, Math.Min(100, value));
+    }
+
+    public static double ClampSlant(double value)
+    {
+        if (!double.IsFinite(value)) return 0;
+        return Math.Max(-1, Math.Min(1, value));
+    }
+
+    public static double MemorySlant(Agent agent)
+    {
+        double mass = 0;
+        double slant = 0;
+        foreach (var item in agent.Memory)
+        {
+            var weight = item.Weight ?? 0;
+            if (weight <= 0) continue;
+            mass += weight;
+            slant += weight * (item.Slant ?? 0);
+        }
+        return mass > 0 ? slant / mass : 0;
+    }
+
+    public static void RecordMemory(World world, Agent agent, MemoryInput input)
+    {
+        var slant = ClampSlant(input.Slant ?? 0);
+        var weight = ClampWeight(input.Weight ?? 34 + Math.Abs(slant) * 18);
+        var participants = (input.Participants ?? new List<string> { agent.Id }).FindAll((id) => id.Length > 0);
+        var place = !string.IsNullOrEmpty(input.Place) ? input.Place : agent.HomeChunkId;
+        agent.Memory.Add(new Memory
+        {
+            Minute = world.Clock.Minute,
+            Day = world.Clock.Day,
+            Text = input.Text,
+            Participants = participants.Count > 0 ? participants : new List<string> { agent.Id },
+            Place = place,
+            Weight = weight,
+            Slant = slant,
+        });
+        TrimMemories(agent);
+    }
+
+    public static void FadeMemories(Agent agent, double simMinutes)
+    {
+        if (simMinutes <= 0 || agent.Memory.Count == 0) return;
+        // The TypeScript maps to fresh objects; nothing else holds a memory, so fading in place is the same.
+        var memory = agent.Memory;
+        var kept = 0;
+        for (var i = 0; i < memory.Count; i++)
+        {
+            var item = memory[i];
+            var weight = ClampWeight((item.Weight ?? 40) - FADE_PER_MINUTE * simMinutes);
+            if (weight <= 0.5) continue;
+            if (item.Weight == null) JsJson.AddKey(item, "weight");
+            item.Weight = weight;
+            memory[kept++] = item;
+        }
+        if (kept < memory.Count) memory.RemoveRange(kept, memory.Count - kept);
+        TrimMemories(agent);
+    }
+
+    static void TrimMemories(Agent agent)
+    {
+        while (agent.Memory.Count > MEMORY_CAP)
+        {
+            var low = 0;
+            var last = agent.Memory.Count - 1;
+            for (var i = 1; i < last; i++)
+            {
+                if ((agent.Memory[i].Weight ?? 0) < (agent.Memory[low].Weight ?? 0)) low = i;
+            }
+            agent.Memory.RemoveAt(low);
+        }
+    }
+}
+
+/// <summary>relationships.ts: the simple affinity between two residents.</summary>
+public static class Relationships
+{
+    public static (string Lo, string Hi) PairKey(string a, string b) => string.CompareOrdinal(a, b) < 0 ? (a, b) : (b, a);
+
+    public static Relationship? FindRelationship(World world, string a, string b)
+    {
+        var (lo, hi) = PairKey(a, b);
+        foreach (var rel in world.Relationships) if (rel.A == lo && rel.B == hi) return rel;
+        return null;
+    }
+
+    public static double AffinityBetween(World world, string a, string b) => FindRelationship(world, a, b)?.Affinity ?? 0;
+
+    public static double ShiftAffinity(World world, string a, string b, double delta)
+    {
+        var (lo, hi) = PairKey(a, b);
+        var rel = FindRelationship(world, lo, hi);
+        if (rel == null)
+        {
+            rel = new Relationship { A = lo, B = hi, Affinity = 0, Talks = 0 };
+            world.Relationships.Add(rel);
+        }
+        rel.Affinity = Math.Max(-100, Math.Min(100, rel.Affinity + delta));
+        if (delta > 0) rel.Talks += 1;
+        return rel.Affinity;
+    }
+
+    public static string BondLabel(double affinity)
+    {
+        if (affinity < 8) return "Distant";
+        if (affinity < 28) return "Acquaintance";
+        if (affinity < 52) return "Familiar";
+        if (affinity < 74) return "Friendly";
+        return "Close";
+    }
+
+    public static bool WillAcceptTalk(World world, Agent guest, Agent host)
+    {
+        if (IsBusy(host)) return false;
+        var affinity = AffinityBetween(world, guest.Id, host.Id);
+        if (host.Needs.Energy < 18 || host.Needs.Hunger < 16) return false;
+        if (affinity >= 48) return true;
+        if (host.Needs.Social < 48) return true;
+        if (affinity < 8 && host.Needs.Social > 55) return false;
+        return host.Needs.Social < 70;
+    }
+
+    public static List<RelationshipRow> RelationshipsFor(World world, string agentId)
+    {
+        var rows = new List<RelationshipRow>();
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == agentId) continue;
+            var rel = FindRelationship(world, agentId, other.Id);
+            rows.Add(new RelationshipRow(other, rel?.Affinity ?? 0, rel?.Talks ?? 0));
+        }
+        JsMath.StableSort(rows, (a, b) => b.Affinity - a.Affinity);
+        return rows;
+    }
+
+    public static bool IsBusy(Agent agent)
+    {
+        if ((agent.Queue?.Count ?? 0) > 0) return true;
+        foreach (var action in Channels.RunningActivities(agent))
+        {
+            if (action.Type == "use" || action.Type == "shift" || action.Type == "ride") return true;
+            var next = action.Next?.Type;
+            if (action.Type == "go" && (next == "use" || next == "shift" || next == "visit" || next == "board" || next == "arrive")) return true;
+            if (action.Type == "go" && agent.Role == "player" && next == "idle") return true;
+        }
+        return false;
+    }
+}

@@ -2,6 +2,93 @@
 
 Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open.
 
+## Whole-game review fixes, 9 Dec 2026
+
+Five read-only reviews (simulation, economy and building, HUD and input, 3D view, person creator), then fixes for each finding confirmed by a run or a trace. Worst first:
+
+- Residents froze for good. A walk that arrived at a visit or a chat stayed on the posture channel and arrived again every substep. In a two-day headless run every resident stood frozen from about day 1, 15:00. One case re-asked for a chat for ever while starving at social 100. Walks to a visit, a chat or a group chat now end through `commit`. Every walk also has a progress watchdog: a walk that gets no closer for 8 s is given up. Before the watchdog, a resident rocked back and forth at a corner of the yard grill until starving. A carriage blocked for 3 s sets its rider down to walk the rest. `test/sim-liveness.test.ts` fails on the old code.
+- Switching the played household cleared the new player's action by hand, so the piece they were walking to stayed claimed (`housing.ts`, `households.ts`). Both paths now go through `cancelAction`.
+- The Homes menu and the Tracked/Simple money toggle changed only the window's copy of the world; the worker kept the old player and money mode. `hud.onWorldChanged` now sends the world to the worker.
+- Purpose could only be met at Ash House's desk. Chores (cooking, tidying, laundry) now count, ranked below a reachable desk. A stroller no longer re-plans on every substep at night.
+- Economy: arrears were only ever added to, which blocked every non-essential purchase, and moving, for good. Back rent is now paid from the purse once the week's rent is covered (`test/economy/arrears.test.ts`).
+- Building:
+  - Undo or redo pressed mid-drag no longer refunds a piece twice.
+  - The room tool validates on the story it draws on.
+  - New ids step past those a loaded save already holds, and the room-wall prefix match is exact (`room-1` no longer matches `room-12-*`).
+  - Walls must stand on a story from 0 to `MAX_STORY`.
+  - Copying a room copies only its own roof.
+  - Stretching a wall, and adding a dormer or a chimney, re-price it.
+  - Stair hit-boxes include the house's turn on the lane.
+- HUD and input:
+  - One exception no longer stops the frame loop for good.
+  - Drags end on pointer cancel, on blur, and when no button is held, and a second finger no longer restarts them.
+  - Keys held with Ctrl, Cmd or Alt, and keys typed into fields, are left alone. The context menu stays on text fields.
+  - Leaving build mode clamps the camera to play's range. Wheel zoom follows the scroll's size.
+  - The People, Homes and Picture pop-ups close each other, and Escape closes them from anywhere.
+  - Needs and bonds rebuild only when they change, and names are escaped. The toast is a live region.
+  - Picture settings persist in localStorage.
+- View:
+  - The sun and the moon hand over at the horizon, where both are dark: shadows no longer flip sides at 18:00 while lit. The moon light comes from where the sky draws the moon.
+  - The tracked body no longer overshoots a stop and slides back. A rider is drawn where the cab is.
+  - The wind on the last person updated no longer leaks into the creator's figure.
+  - The outline is no longer resized in CSS pixels after a resize. The pixel ratio is set again on resize.
+  - Build-tool and terrain meshes are disposed when rebuilt. The portrait no longer toggles fog (which recompiled the person's materials three times a second).
+  - High-quality material tuning runs every 45 frames, not every frame. The shadow reach is quantised to 2 m. Rain wraps correctly after a camera jump.
+  - The worker posts a snapshot only after a substep or a message (it posted every 16 ms against 50 ms substeps).
+- Creator:
+  - A new resident no longer copies the template's walk, queue, held piece, carried food, commute, goals and mood.
+  - An edit that changes nothing makes no undo step.
+  - Switching member ends the undo group.
+  - "Both" earrings can make the right ear match the left.
+  - A saved person with a repairable bad flag is no longer dropped from the library.
+
+Fixed on 10 Dec 2026 (follow-up):
+
+- **Simulation.**
+  - Maple House and Birch House each got a sink sim object (`maple-sink`, `birch-sink`). Neither has a mesh yet.
+  - Visits now end after 180 sim-minutes, at night, or when the guest goes home. The visit score is now 30 plus the social urge.
+  - The window's tick now carries `visits`, `shiftRun`, `shiftBank`, and each agent's goals, `lastAct`, `dawn`, emotion and hands.
+  - Running shifts pay, through `settleRunningShifts` each substep.
+  - `dropMember`, a social "leave", and `resumePaused` free their seats.
+- **Building.**
+  - Room ids are stable, hashed from their walls, and old saves are migrated.
+  - A doorway span only joins walls of one connected run.
+  - Walls refuse furniture, stairs and doorways.
+  - Drag validation is throttled to 100 ms.
+- **Economy.** A short stall pays the keeper its purse and logs the shortfall. It reopens at midnight when the owner can stake a shift's wage.
+- **Creator.**
+  - Padlocks hold through a whole shuffle.
+  - Changed-outfit marks are per member and undoable.
+  - Saved styles respect "Apply to".
+  - The Eyes tab covers eye shape and colour.
+  - A redundant queued build is dropped.
+  - `plainLook` is memoized.
+  - Done checks every member first and rolls back on failure.
+
+Still open:
+
+- A room loses its finish when one of its own walls is redrawn.
+- A failed Done can leave a bond-graph entry.
+- The two new sinks have no mesh.
+- The web view's sky reflections and AO on foliage are left as they are, because the Godot build replaces that renderer. See `game/README.md`.
+
+## Sky, light, and motion, 9 Dec 2026
+
+Seen in headless Chromium on software WebGL (before and after at the default view, a clear 22:00, and a wet dusk):
+
+- The sky (`src/view/atmosphere.ts`): a horizon haze band, a sun disc and glow (wider low down), drifting two-octave clouds whose cover and weight follow the weather, stars and a moon at night, and a dither against banding.
+- Night is dark now. The hemisphere light and the environment's reflections dim with the dark (they stayed at daylight strength, so 22:00 looked like noon), the hemisphere takes the sky's colours, and a cool moon casts the shadows once the sun is down. Bloom grows with the night, so lamps and porch lights glow.
+- The sun's shadow map covers only what the camera can see (`shadowReach`: about 27 m each way at the default view, 48 m when far or low), snapped to whole texels so edges do not crawl during a walk. At the default view shadows are about 1.75 times sharper.
+- A grade pass after tone mapping adds a light vignette, a touch of saturation and contrast, warmth at dusk, a cool tint late at night, and dither.
+- Ambient occlusion (GTAO at half resolution) is a Picture option, and the High quality preset turns it on. It is off by default.
+- Rain falls as streaks that the wind slants, in a box that wraps around the camera.
+- Wind (`src/view/wind.ts`): its strength follows the weather (still in fog, a gale in a storm), with gusts and a heading that slowly changes. It blows hair (each lock flutters on its own beat) and hems, but only on people outdoors on the ground floor. It also moves the clouds and slants the rain.
+- Walking: the drawn body follows the simulation's uneven steps with a tracking filter, so a walk no longer shudders and the stride does not flicker. The body leans with its momentum: forward when setting off, back when stopping, into a turn, on a slightly springy lean.
+- The pendulum hems use semi-implicit, exactly damped steps, and their speed is corrected after each length constraint, so the constraint no longer adds energy. Long frames are capped.
+- Doors swing on a sprung hinge: they overshoot once and settle, and never swing through the frame.
+
+Not done: ambient occlusion makes tree foliage seen from above too dark. The environment map is still the room environment, not one rendered from the sky. Rain does not splash, and no surface looks wet. Frame times were not measured on a GPU.
+
 ## Make a Person, review fixes, 3 Dec 2026
 
 Fixes from the two reviews of the integrated creator, worst first:

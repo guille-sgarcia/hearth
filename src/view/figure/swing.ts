@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { localWind, windTime } from "../wind";
 
 /**
  * Hair and loose cloth as pendulums.
@@ -43,6 +44,10 @@ const _link = new THREE.Vector3();
 const _turn = new THREE.Quaternion();
 const _back = new THREE.Quaternion();
 const _yAxis = new THREE.Vector3(0, 1, 0);
+const _wind = new THREE.Vector3();
+const _was = new THREE.Vector3();
+/** How far (m) a hem's weight is blown out, per m/s of wind on the person, at the lowest weight. */
+export const WIND_CLOTH = 0.0045;
 
 export class Swing {
   private started = false;
@@ -68,24 +73,41 @@ export class Swing {
       for (const chain of this.chains) for (const w of chain.weights) w.p.copy(w.home);
     }
     // Small fixed steps keep the springs stable whatever the frame rate.
-    const steps = Math.max(1, Math.min(8, Math.ceil(dt / 0.008)));
-    const h = dt / steps;
-    for (let step = 0; step < steps; step++) {
+    // (A long hitch is not swung through in full: past a tenth of a second the weights just catch up.)
+    const span = Math.min(Math.max(dt, 0), 0.1);
+    const steps = Math.max(1, Math.min(12, Math.ceil(span / 0.008)));
+    const h = span / steps;
+    // The wind pushes each weight out from where it hangs, the lower ones more, and flutters it.
+    const wind = localWind();
+    const time = windTime();
+    for (let step = 0; h > 0 && step < steps; step++) {
       for (const chain of this.chains) {
         _anchor.copy(chain.root).multiplyScalar(scale).applyQuaternion(_turn).add(place);
+        const count = chain.weights.length;
         chain.weights.forEach((w, i) => {
           const stiff = STIFF[Math.min(i, STIFF.length - 1)] * chain.soft;
           const drag = DRAG[Math.min(i, DRAG.length - 1)] * Math.sqrt(chain.soft);
-          w.v.x += ((w.home.x - w.p.x) * stiff - w.v.x * drag) * h;
-          w.v.y += ((w.home.y - w.p.y) * stiff * 1.6 - w.v.y * drag) * h;
-          w.v.z += ((w.home.z - w.p.z) * stiff - w.v.z * drag) * h;
+          const flutter = 0.75 + 0.25 * Math.sin(time * 7.3 + i * 1.9 + w.rest.x * 40);
+          _wind.copy(wind).multiplyScalar(WIND_CLOTH * scale * ((i + 1) / count) * flutter);
+          // Semi-implicit: the speed is updated first, and the damping taken exactly over the step,
+          // so a stiff spring with a long step loses energy instead of gaining it.
+          const fade = Math.exp(-drag * h);
+          w.v.x = (w.v.x + (w.home.x + _wind.x - w.p.x) * stiff * h) * fade;
+          w.v.y = (w.v.y + (w.home.y - w.p.y) * stiff * 1.6 * h) * fade;
+          w.v.z = (w.v.z + (w.home.z + _wind.z - w.p.z) * stiff * h) * fade;
+          _was.copy(w.p);
           w.p.addScaledVector(w.v, h);
           // A link does not stretch: put the weight back on the sphere around the one above.
           const above = i === 0 ? _anchor : chain.weights[i - 1].p;
           const length = (i === 0 ? w.rest.distanceTo(chain.root) : w.rest.distanceTo(chain.weights[i - 1].rest)) * scale;
           _link.copy(w.p).sub(above);
           const now = _link.length();
-          if (now > 1e-6) w.p.copy(above).addScaledVector(_link, length / now);
+          if (now > 1e-6) {
+            w.p.copy(above).addScaledVector(_link, length / now);
+            // The speed is what the weight actually moved: the part the link took away is gone,
+            // not stored to fling the weight back out on the next step.
+            w.v.subVectors(w.p, _was).divideScalar(h);
+          }
         });
       }
     }

@@ -1,4 +1,5 @@
 import { homeDoor } from "../commute";
+import { leaveTalk } from "../actions";
 import { bodyBlocked } from "../grid";
 import { arriveGuest, isGuest, leaveGuest } from "../households";
 import { chunkContaining, insideClosedHouse } from "../layout";
@@ -9,7 +10,6 @@ import type { Agent, World } from "../types";
 import { canAskIn, doorInside } from "../visit";
 import { laterOffer, recordOffer, refusedYesterdayOffer } from "./day";
 import {
-  dropMember,
   feelings,
   formGroup,
   groupOf,
@@ -470,8 +470,8 @@ function askInside(world: World, actor: Agent, target: Agent): SocialResult {
 /** Ask, and let the other person accept, refuse, or change it. */
 export function performSocial(world: World, actor: Agent, target: Agent, offerId: string): SocialResult {
   if (offerId === "leave") {
-    dropMember(world, actor.id);
-    if (actor.action?.type === "talk") actor.action = null;
+    // Out of the group and the chat through commit (leaveTalk), not by clearing the action.
+    leaveTalk(world, actor);
     const guest = guestLeaving(world, actor, target);
     const home = guest ? wayHome(world, guest, guest === actor ? target.householdId : actor.householdId) : null;
     return {

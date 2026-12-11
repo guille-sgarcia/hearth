@@ -2,6 +2,7 @@ import { drawMarks } from "../economy/money.ts";
 import { DAY_SIM_SECONDS, WEEK_SIM_SECONDS } from "../economy/time.ts";
 import { insideClosedHouse, STRUCTURES } from "./layout";
 import { applyStream } from "./stream";
+import { cancelAction } from "./actions";
 import type { Tenure, World } from "./types";
 
 /**
@@ -111,7 +112,8 @@ export function switchHousehold(world: World, householdId: string): TenureResult
       if (agent.role === "player") agent.role = "resident";
     }
     next.role = "player";
-    next.action = null;
+    // Cancelled properly: cleared by hand, the piece they were walking to stayed claimed for good.
+    cancelAction(world, next);
     next.queue = undefined;
   }
   applyStream(world);

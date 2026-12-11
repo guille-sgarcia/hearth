@@ -1,0 +1,153 @@
+using System;
+using System.Linq;
+using Hearth.Core.Economy;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>shift.ts: banking shift time and paying hour-blocks.</summary>
+public static class Shift
+{
+    public const double ECONOMY_SECONDS_PER_SIM_MINUTE = 60;
+
+    /// <summary>Minutes of [start, start + elapsed) inside the half-open daily window.</summary>
+    public static double MinutesInShift(double start, double elapsed, double open, double close)
+    {
+        if (!(elapsed > 0) || !(close > open)) return 0;
+        double total = 0;
+        var cursor = start;
+        var left = elapsed;
+        var guard = 0;
+        while (left > 1e-6 && guard < 64)
+        {
+            guard += 1;
+            var day = Math.Floor(cursor / 1440);
+            var openAt = day * 1440 + open;
+            var closeAt = day * 1440 + close;
+            if (cursor >= closeAt)
+            {
+                var skip = Math.Min(left, openAt + 1440 - cursor);
+                cursor += skip;
+                left -= skip;
+                continue;
+            }
+            if (cursor < openAt)
+            {
+                var skip = Math.Min(left, openAt - cursor);
+                cursor += skip;
+                left -= skip;
+                continue;
+            }
+            var slice = Math.Min(left, closeAt - cursor);
+            total += slice;
+            cursor += slice;
+            left -= slice;
+        }
+        return total;
+    }
+
+    public static bool CareerWindowOpen(double minuteOfDay, string careerId)
+    {
+        var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == careerId);
+        if (career == null) return false;
+        var minute = ((minuteOfDay % 1440) + 1440) % 1440;
+        return minute >= career.ShiftStartSeconds / 60 && minute < career.ShiftEndSeconds / 60;
+    }
+
+    /// <summary>Bank shift time and pay whole hour-blocks. Returns marks just paid.</summary>
+    public static double AccrueShift(World world, Agent agent, double simMinutes)
+    {
+        var action = agent.Action;
+        if (action?.Type != "shift") return 0;
+        var site = Workplaces.WorkSiteById(action.WorkplaceId);
+        var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == site?.CareerId);
+        var step = career?.Steps.Count > 0 ? career.Steps[0] : null;
+        agent.Needs.Purpose = Math.Min(100, agent.Needs.Purpose + 2.4 * simMinutes);
+        if (site == null || career == null || step == null) return 0;
+        if (world.MoneyMode == "tracked" || PaidWhileRunning(world, agent.Id)) return 0;
+        if (!Commute.WageAllowed(world, agent, action.WorkplaceId!)) return 0;
+        var now = world.Clock.Day * 1440 + world.Clock.Minute;
+        var late = Duties.DutyPostOf(world, action.WorkplaceId!)?.Late ?? false;
+        var window = Duties.DutyWindow(action.WorkplaceId!, late);
+        var open = window?.Open ?? career.ShiftStartSeconds / 60;
+        var close = window?.Close ?? career.ShiftEndSeconds / 60;
+        var worked = MinutesInShift(now - simMinutes, simMinutes, open, close);
+        action.Banked = (action.Banked ?? 0) + worked * ECONOMY_SECONDS_PER_SIM_MINUTE;
+        double paid = 0;
+        while (action.Banked + 1e-2 >= step.BlockSimSeconds)
+        {
+            action.Banked -= step.BlockSimSeconds;
+            Link.CreditWage(world, agent, step.Marks, site.Id, step.Id, step.BlockSimSeconds);
+            paid += step.Marks;
+        }
+        return paid;
+    }
+
+    static bool PaidWhileRunning(World world, string agentId) =>
+        (world.ShiftRun?.Contains(agentId) ?? false) && LaneJobs.LANE_JOBS.Any((job) => job.CharacterId == agentId);
+
+    /// <summary>`world`, when given, lets the person change for the shift.</summary>
+    public static void BeginShift(Agent agent, string workplaceId, World? world = null)
+    {
+        var site = Workplaces.WorkSiteById(workplaceId);
+        Channels.Place(Channels.EnsureChannels(agent), new Action { Type = "shift", WorkplaceId = workplaceId, Banked = 0 }, true);
+        Channels.Mirror(agent);
+        if (world != null) Dress.Redress(world, agent);
+        if (site == null) return;
+        agent.Yaw = Math.Atan2(site.FocusX - agent.X, site.FocusZ - agent.Z);
+    }
+}
+
+/// <summary>jobs.ts: the lane jobs and simple money.</summary>
+public static class Jobs
+{
+    public static LaneJob? JobFor(string characterId) => LaneJobs.LANE_JOBS.FirstOrDefault((job) => job.CharacterId == characterId);
+
+    /// <summary>"simple" or "tracked".</summary>
+    public static string MoneyModeOf(World world) => world.MoneyMode == "tracked" ? "tracked" : "simple";
+
+    public static void SetMoneyMode(World world, string mode) => world.MoneyMode = mode;
+
+    public static bool LettingShiftRun(World world, string characterId) => world.ShiftRun.Contains(characterId);
+
+    public static void SetShiftRun(World world, string characterId, bool run)
+    {
+        var has = world.ShiftRun.Contains(characterId);
+        if (run && !has) world.ShiftRun.Add(characterId);
+        if (!run && has) world.ShiftRun = world.ShiftRun.FindAll((id) => id != characterId);
+    }
+
+    public static void SettleRunningShifts(World world, double simMinutes)
+    {
+        if (MoneyModeOf(world) != "simple" || !(simMinutes > 0)) return;
+        foreach (var agent in world.Agents)
+        {
+            if (!LettingShiftRun(world, agent.Id)) continue;
+            var job = JobFor(agent.Id);
+            var site = job != null ? Workplaces.WorkSiteById(job.WorkplaceId) : null;
+            var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == job?.CareerId);
+            var step = career?.Steps.Count > 0 ? career.Steps[0] : null;
+            if (job == null || site == null || career == null || step == null) continue;
+            var now = world.Clock.Day * 1440 + world.Clock.Minute;
+            var worked = Shift.MinutesInShift(now - simMinutes, simMinutes, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
+            if (agent.Action?.Type != "shift" && worked > 0)
+            {
+                agent.Needs.Purpose = Math.Min(100, agent.Needs.Purpose + 1.2 * worked);
+            }
+            if (worked <= 0) continue;
+            var banked = (world.ShiftBank.TryGetValue(agent.Id, out var held) ? held : 0) + worked * Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
+            double paid = 0;
+            while (banked + 1e-2 >= step.BlockSimSeconds)
+            {
+                banked -= step.BlockSimSeconds;
+                paid += step.Marks;
+                Link.CreditWage(world, agent, step.Marks, site.Id, step.Id, step.BlockSimSeconds);
+            }
+            world.ShiftBank[agent.Id] = Math.Max(0, banked);
+            if (paid > 0)
+            {
+                agent.Memory.Add(new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = $"Earned {Hearth.Core.Js.JsNumber.Format(paid)} marks from the {site.Name}" });
+                if (agent.Memory.Count > 10) agent.Memory.RemoveAt(0);
+            }
+        }
+    }
+}
