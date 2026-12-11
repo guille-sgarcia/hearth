@@ -31,3 +31,7 @@ Sources:
 `npm run assets` runs `art/blender/build_assets.py` in background Blender and exports glTF. The city file contains the placed neighborhood: Ash, Birch, Cedar, Maple, Willow, Moss, Orchard, and Cinder Green, on one street. The furniture file is the same builders as a library row. Pieces in the city are copies from that script, not Blender links. That is a pipeline limit to fix when the meshes are sculpted by hand.
 
 Blender is Z-up. The script places props with `(worldX, -worldZ, up)` so a Y-up glTF export keeps the sim's X/Z ground plane. Characters face Blender -Y, which becomes world +Z.
+
+Hard-surface GLBs (buildings, furniture, the city, and props) are authored with [Sculta](https://github.com/wrong-nebula/sculta) Sculta-Pipe via `npx -y sculta-3d eval --strict`, in metres, and previewed with its renderer (`--render`). People are not modeled this way. Sculta is GPL-3.0-or-later. Call the published `sculta-3d` package. Do not vendor its source, WASM, or binary.
+
+`npm run model:step-stool` rebuilds `src/building/assets/step-stool.glb` from `art/sculta/step-stool.sculta`. The mesh bottom is local y = 0. The world lifts a placed piece onto the floor. The published CLI (sculta-3d 0.4.6) rejects `--pivot`. Build the bottom with `z0=0`. The glTF export is Y-up, so the mesh sits on y = 0.

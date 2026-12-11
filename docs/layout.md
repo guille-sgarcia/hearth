@@ -2,6 +2,7 @@
 
 ```
 art/blender/          .blend sources and the authoring script
+art/sculta/           Sculta-Pipe sources for hard-surface props
 art/manifest.json     lists those sources; status is "stylized"
 public/models/        glTF the game loads
 src/sim/              world, time, needs, decisions, actions, pathing, streaming, save

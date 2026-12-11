@@ -1,10 +1,13 @@
+import { homeDoor } from "../commute";
 import { leaveTalk } from "../actions";
 import { bodyBlocked } from "../grid";
-import { chunkContaining } from "../layout";
+import { arriveGuest, isGuest, leaveGuest } from "../households";
+import { chunkContaining, insideClosedHouse } from "../layout";
+import { noteMeeting } from "../link";
 import { moodLabel } from "../needs";
 import { shiftAffinity } from "../relationships";
 import type { Agent, World } from "../types";
-import { noteMeeting } from "../link";
+import { canAskIn, doorInside } from "../visit";
 import { laterOffer, recordOffer, refusedYesterdayOffer } from "./day";
 import {
   feelings,
@@ -46,6 +49,8 @@ export type SocialMove = {
   story: number;
   partnerId: string;
   minutes: number;
+  /** A walk home stops at the door. Anything else arrives as a talk. */
+  arrive?: "idle";
 };
 
 export type SocialResult = {
@@ -93,6 +98,11 @@ export function answerOffer(world: World, actor: Agent, target: Agent, offerId: 
   const pose = postureOf(target);
   const mood = moodLabel(target);
   const base = offerId.startsWith("opening:") ? "opening" : offerId;
+  if (base === "ask-in") {
+    return canAskIn(world, actor, target)
+      ? { kind: "accept", line: `${name} comes in.` }
+      : { kind: "refuse", line: `${name} is not asked in.` };
+  }
   if (pose === "sleep") return { kind: "refuse", line: `${name} is asleep.` };
   if (pose === "wash") return { kind: "refuse", line: `${name} is not free.` };
   if (refusedYesterdayOffer(world, actor.id, target.id, base)) {
@@ -197,6 +207,7 @@ export function socialMenu(world: World, actor: Agent, target: Agent): SocialMen
   if (theirs && !together) offers.push({ id: "join", label: "Join in" });
   const quiet = pose === "work";
   if (!theirs || together) offers.push({ id: "chat", label: pose === "work" ? "A quick word" : "Talk" });
+  if (canAskIn(world, actor, target)) offers.push({ id: "ask-in", label: "Ask in" });
   if (!quiet && mine.friendship >= 36 && actor.traits.sociability >= 0.4 && target.traits.sociability >= 0.35) {
     offers.push({ id: "joke", label: "Share a joke" });
   }
@@ -422,13 +433,56 @@ function joinIn(world: World, actor: Agent, target: Agent): SocialResult {
   };
 }
 
+/** The guest, when this leave is what ends their visit. */
+function guestLeaving(world: World, actor: Agent, target: Agent): Agent | null {
+  if (isGuest(world, actor.id, target.householdId)) return actor;
+  if (isGuest(world, target.id, actor.householdId)) return target;
+  return null;
+}
+
+function wayHome(world: World, guest: Agent, hostHouseholdId: string): SocialMove | null {
+  const host = world.households.find((home) => home.id === hostHouseholdId);
+  const inside = host !== undefined && insideClosedHouse(guest.x, guest.z)?.id === host.homeChunkId;
+  leaveGuest(world, guest.id);
+  if (!inside) return null;
+  const door = homeDoor(guest);
+  return { agentId: guest.id, kind: "go", x: door.x, z: door.z, story: 0, partnerId: guest.id, minutes: 0, arrive: "idle" };
+}
+
+function askInside(world: World, actor: Agent, target: Agent): SocialResult {
+  const name = first(target);
+  if (!canAskIn(world, actor, target)) {
+    return { line: `${name} is not asked in.`, tell: actor.role === "player", refused: true, releaseIds: [], moves: [] };
+  }
+  if (!arriveGuest(world, target, actor.householdId)) {
+    return { line: `${name} is not asked in.`, tell: actor.role === "player", refused: true, releaseIds: [], moves: [] };
+  }
+  recordOffer(world, actor.id, target.id, "ask-in", "accepted");
+  const spot = doorInside(actor.homeChunkId);
+  const already = insideClosedHouse(target.x, target.z)?.id === actor.homeChunkId;
+  const moves: SocialMove[] =
+    !spot || already
+      ? []
+      : [{ agentId: target.id, kind: "go", x: spot.x, z: spot.z, story: 0, partnerId: actor.id, minutes: 0, arrive: "idle" }];
+  return { line: `${name} comes in.`, tell: actor.role === "player", refused: false, releaseIds: [], moves };
+}
+
 /** Ask, and let the other person accept, refuse, or change it. */
 export function performSocial(world: World, actor: Agent, target: Agent, offerId: string): SocialResult {
   if (offerId === "leave") {
     // Out of the group and the chat through commit (leaveTalk), not by clearing the action.
     leaveTalk(world, actor);
-    return { line: `You step away from ${first(target)}.`, tell: true, refused: false, releaseIds: [], moves: [] };
+    const guest = guestLeaving(world, actor, target);
+    const home = guest ? wayHome(world, guest, guest === actor ? target.householdId : actor.householdId) : null;
+    return {
+      line: `You step away from ${first(target)}.`,
+      tell: true,
+      refused: false,
+      releaseIds: [],
+      moves: home ? [home] : [],
+    };
   }
+  if (offerId === "ask-in") return askInside(world, actor, target);
   if (offerId === "join") return joinIn(world, actor, target);
   const reply = answerOffer(world, actor, target, offerId);
   if (reply.kind === "refuse") {
