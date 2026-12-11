@@ -159,6 +159,47 @@ void fragment() {
         return m;
     }
 
+    static Shader? _shoe;
+    // A shoe's parts are one mesh: each part's number rides in UV.x and picks its colour and finish
+    // here, so the line between a sole and an upper is exact, not stepped across a vertex.
+    static Shader ShoeShader => _shoe ??= new Shader
+    {
+        Code = @"shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled;
+uniform vec3 part_color[16];
+uniform float part_rough[16];
+varying vec3 rest;
+" + Noise + @"
+void vertex() {
+	rest = CUSTOM0.xyz;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	int id = clamp(int(UV.x + 0.5), 0, 15);
+	float grain = hearth_noise(rest * 900.0);
+	ALBEDO = part_color[id] * (0.97 + 0.06 * grain);
+	ROUGHNESS = part_rough[id];
+	SPECULAR = 0.4;
+}
+",
+    };
+
+    public static Material Shoe(Color[] colors, float[] roughness)
+    {
+        var m = new ShaderMaterial { Shader = ShoeShader };
+        var c = new Vector3[16]; var r = new float[16];
+        for (int i = 0; i < 16; i++)
+        {
+            var k = colors[Math.Min(i, colors.Length - 1)];
+            c[i] = new Vector3(k.R, k.G, k.B);
+            r[i] = roughness[Math.Min(i, roughness.Length - 1)];
+        }
+        m.SetShaderParameter("part_color", c);
+        m.SetShaderParameter("part_rough", r);
+        return m;
+    }
+
     static Shader? _hair;
     static Shader HairShader => _hair ??= new Shader
     {

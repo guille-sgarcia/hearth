@@ -63,6 +63,14 @@ public partial class Studio : Node3D
                     list.Add(l);
                 }
                 break;
+            case "shoes":
+                foreach (var (shoeStyle, color, bottom) in new[] { ("sneakers", "#f4f1ec", "jeans"), ("boots", "#5a3a22", "skirt"), ("flats", "#c8202c", "trousers"), ("heels", "#1c1a1c", "mini"), ("heels", "#c8202c", "skirt") })
+                {
+                    var l = a[0].Clone();
+                    l.ShoeStyle = shoeStyle; l.Shoes = color; l.BottomStyle = bottom;
+                    list.Add(l);
+                }
+                break;
             default:
                 return a;
         }
@@ -114,7 +122,7 @@ public partial class Studio : Node3D
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
         if (args.TryGetValue("set", out var set))
             foreach (var look in looks) Apply(look, set);
-        float spacing = view == "heads" ? 0.42f : 0.75f;
+        float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {
             var p = Person.Build(looks[i]);
@@ -148,7 +156,7 @@ public partial class Studio : Node3D
         if (view == "heads") { focus = new Vector3(0, 1.4f, 0); dist = (0.7f + width * 1.12f) / zoom; yaw = 0.3f; rise = 0.04f; }
         if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
         if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
-        if (view == "feet") { focus = new Vector3(_people[0].Position.X, 0.08f, 0); dist = 0.7f / zoom; yaw = 0.6f; }
+        if (view == "feet") { focus = new Vector3(_people.Count > 1 ? 0 : _people[0].Position.X, 0.1f, 0); dist = (0.7f + (_people.Count > 1 ? width * 0.9f : 0)) / zoom; yaw = 0.6f; rise = 0.25f; }
         if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
         _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist);
         _camera.LookAt(focus, Vector3.Up);
