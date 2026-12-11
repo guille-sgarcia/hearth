@@ -143,8 +143,10 @@ build.Enter(world, playCamera, laneView); // laneView optional
 - `Closed(bool keep)` fires on Done / Cancel / Escape; the caller calls `Exit`.
 - Edits go through `Play.ApplyEdit/UndoEdit/RedoEdit` and bump
   `world.BuildRevision` and `BuildLife.PublishHousehold`, so the sim sees them.
-- After exit, Play still needs to draw the edited house: `HouseholdView.Sync(model)`
-  plus `HouseholdView.HideAdopted(...)`, because `LaneView` only knows the baked house.
+- In play, `Play/PlayHouse` draws the household's house: `HouseholdView.Sync(model)` on a copy
+  of `world.Building` each time the sim's `buildRevision` or world changes, plus
+  `HouseholdView.HideAdopted(...)` handed to `LaneView.Retire` (kept hidden and out of physics),
+  because `LaneView` only knows the baked house. It cuts the house for play as `WallCutaway` cuts the lane.
 
 Keys as in the web build: drag to draw a wall (0.25 m / 15° snap, Shift free),
 `z`/`y` undo/redo (also mid-drag: the dragged piece goes back first), `r` rotate,
