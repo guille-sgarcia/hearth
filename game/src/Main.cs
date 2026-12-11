@@ -45,6 +45,8 @@ public partial class Main : Node3D
     Vector3? _lookAt;
     WeatherKind? _weather;
     long _litFrame = -1;
+    /// <summary>A still's sim pace while it settles (slow, so the moment asked for holds).</summary>
+    double _shotPace = 0.25;
 
     public override void _Ready()
     {
@@ -60,6 +62,7 @@ public partial class Main : Node3D
         var debug = false;
         var maxPeople = int.MaxValue;
         string? play = null;
+        string? social = null;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -75,6 +78,8 @@ public partial class Main : Node3D
                 case "--debug": debug = true; break;
                 case "--max-people" when int.TryParse(value, out var most): maxPeople = most; break;
                 case "--play": play = value; break;
+                case "--social": social = value; break;
+                case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
                 case "--picture" when PictureSettings.TryParse(value, out var q):
@@ -101,13 +106,15 @@ public partial class Main : Node3D
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         _session = new PlaySession(world, saves);
         if (play != null) _session.Control(play);
+        // --social=ID:OFFER: the played person offers that to someone (a conversation for a still).
+        if (social?.Split(':') is [var target, var offer]) _session.Social(target, offer);
         if (simMinutes > 0)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             _session.FastForward(simMinutes);
             GD.Print($"Sim: ran {simMinutes} minutes ahead in {clock.ElapsedMilliseconds} ms");
         }
-        else if (play != null) _session.Sim.Advance(0);
+        else if (play != null || social != null) _session.Sim.Advance(0);
         _session.Notice += (line) => GD.Print($"Notice: {line}");
         ReadSim();
         _air.Hour = _state.Hour;
@@ -226,7 +233,13 @@ public partial class Main : Node3D
 
         if (_shot is null) return;
         // A still waits for every figure to be built, then for the picture to settle.
-        if ((_people.BuildQueue > 0 || _people.Built < _people.Agents) && _waited++ < 20000) return;
+        // (The day is held while they are cut, so the still shows the hour it was asked for.)
+        if ((_people.BuildQueue > 0 || _people.Built < _people.Agents) && _waited++ < 20000)
+        {
+            _session.Sim.Pace = 0;
+            return;
+        }
+        _session.Sim.Pace = _shotPace;
         _frames++;
         // SDFGI, the probes and the sky's radiance converge over a few frames.
         if (_frames < _settle) return;
@@ -234,7 +247,7 @@ public partial class Main : Node3D
         {
             GD.Print($"Shot at {_state.Hour:0.00} h, {_session.Snapshot.Agents.Count} agents, {Engine.GetFramesPerSecond():0} fps, sim {_session.Sim.SubstepMs:0.00} ms/substep");
             foreach (var agent in _session.Snapshot.Agents)
-                GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}");
+                GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}");
             var image = GetViewport().GetTexture()?.GetImage();
             if (image != null) image.SavePng(_shot);
             else GD.PushWarning("No picture to save (headless?)");

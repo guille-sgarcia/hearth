@@ -370,5 +370,11 @@ public sealed class PlaySession : IHudSession, IDisposable
         }
     }
 
-    public void Dispose() => Sim.Dispose();
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Sim.Dispose();
+    }
+    bool _disposed;
 }
