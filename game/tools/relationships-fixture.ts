@@ -48,7 +48,7 @@ const scenarios: { name: string; ops: Op[]; people: string[]; gathering?: { host
   { name: "talk", ops: [...blank, ...at("kiln-market", ["ada", "beck"], 100), meet("ada", "beck", "pleasant_talk", 110)], people: ["ada", "beck"] },
   { name: "greet-help", ops: [...blank, ...at("kiln-market", ["ada", "beck"], 90), meet("ada", "beck", "greet", 100), ...at("ada-home", ["ada", "beck"], 180), meet("beck", "ada", "help", 190, "ada-home")], people: ["ada", "beck"] },
   { name: "betrayal-fade", ops: [...blank, ...talks("ada", "beck", 100), meet("ada", "beck", "betray", 400), ["arrive", "ada", "ada-home", 420], ["arrive", "beck", "beck-home", 420], ["advance", 40 * 3600]], people: ["ada", "beck"] },
-  { name: "insult-apology", ops: [...blank, ...at("kiln-market", ["ada", "beck"], 100), meet("ada", "beck", "insult", 110), meet("ada", "beck", "apologize", 130), meet("ada", "beck", "deep_talk", 150), meet("ada", "beck", "shared_meal", 170)], people: ["ada", "beck"] },
+  { name: "insult-apology", ops: [...blank, ...at("kiln-market", ["ada", "beck"], 100), meet("ada", "beck", "insult", 110), meet("ada", "beck", "apologize", 130), meet("ada", "beck", "deep_talk", 150), meet("beck", "ada", "gift", 160), meet("ada", "beck", "shared_meal", 170)], people: ["ada", "beck"] },
   { name: "flirts", ops: [...blank, ...at("kiln-market", ["ada", "beck"], 100), meet("ada", "beck", "flirt", 110), meet("ada", "beck", "pleasant_talk", 120), meet("ada", "beck", "pleasant_talk", 150), meet("ada", "beck", "flirt", 180), ["advance", 7200]], people: ["ada", "beck"] },
   { name: "compliments", ops: [...blank, ...at("kiln-market", ["ada", "beck"], 10), ...Array.from({ length: 30 }, (_, i) => meet("ada", "beck", "compliment", 20 + i))], people: ["ada", "beck"] },
   { name: "romance", ops: [...blank, ...court("ada", "beck", 100)], people: ["ada", "beck"] },
@@ -61,7 +61,7 @@ const scenarios: { name: string; ops: Op[]; people: string[]; gathering?: { host
   { name: "introduce", ops: [...blank, ...talks("ada", "beck", 100), ...extra, ["arrive", "beck", "beck-home", 300], ...talks("ada", "cho", 400), ...at("kiln-market", ["ada", "beck", "cho"], 700), meet("ada", "beck", "introduce", 740)], people: ["ada", "beck", "cho"], gathering: { hostId: "beck", placeId: "cinder-park" } },
   { name: "work", ops: [...blank, ["person", "cho", "east-lane", 0.7], ["place", "harbor-desk", "Harbor desk", "workplace"], ["place", "cinder-park", "Cinder Park", "park"],
     ...[0, 1, 2, 3, 4].flatMap((s) => [...at("harbor-desk", ["ada", "cho"], 2000 + s * 400), meet("ada", "cho", "shared_work", 2030 + s * 400, "harbor-desk")]),
-    ...at("cinder-park", ["beck", "cho"], 5000), meet("cho", "beck", "insult", 5100, "cinder-park"), meet("cho", "beck", "insult", 5300, "cinder-park"), meet("beck", "cho", "argue", 5400, "cinder-park")],
+    ...at("cinder-park", ["beck", "cho"], 5000), meet("cho", "beck", "insult", 5100, "cinder-park"), meet("cho", "beck", "insult", 5300, "cinder-park"), meet("beck", "cho", "argument", 5400, "cinder-park")],
     people: ["ada", "beck", "cho"], gathering: { hostId: "ada", placeId: "cinder-park" } },
 ];
 

@@ -1,0 +1,4223 @@
+{
+ "scenarios": [
+  {
+   "name": "talk",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     110
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 40,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 10,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 110,\n      \"meetingCount\": 1,\n      \"resentment\": 0,\n      \"respect\": 39,\n      \"toId\": \"beck\",\n      \"trust\": 39\n    },\n    {\n      \"affection\": 40,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 10,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 110,\n      \"meetingCount\": 1,\n      \"resentment\": 0,\n      \"respect\": 39,\n      \"toId\": \"ada\",\n      \"trust\": 39\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 110,\n      \"valence\": 0.6\n    }\n  ],\n  \"nextMemorySeq\": 2,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4214,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4614,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4214,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4614,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>talk</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">talk</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"\"><circle cx=\"97.7\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"97.7\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg>"
+  },
+  {
+   "name": "greet-help",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     90
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     90
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "greet",
+     100
+    ],
+    [
+     "arrive",
+     "ada",
+     "ada-home",
+     180
+    ],
+    [
+     "arrive",
+     "beck",
+     "ada-home",
+     180
+    ],
+    [
+     "meet",
+     "ada-home",
+     "beck",
+     "ada",
+     "help",
+     190
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 29,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 7,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"ada-home\",\n      \"lastSimSeconds\": 190,\n      \"meetingCount\": 2,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 37.5\n    },\n    {\n      \"affection\": 21,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 6,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"ada-home\",\n      \"lastSimSeconds\": 190,\n      \"meetingCount\": 2,\n      \"resentment\": 0,\n      \"respect\": 36,\n      \"toId\": \"ada\",\n      \"trust\": 25.5\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 12,\n      \"kind\": \"greet\",\n      \"note\": \"Greeted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 100,\n      \"valence\": 0.2\n    },\n    {\n      \"actorId\": \"beck\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 50,\n      \"kind\": \"help\",\n      \"note\": \"Helped at North Walk house\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"ada-home\",\n      \"simSeconds\": 190,\n      \"valence\": 0.7\n    }\n  ],\n  \"nextMemorySeq\": 3,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"ada-home\",\n      \"placeSinceSeconds\": 180,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"ada-home\",\n      \"placeSinceSeconds\": 180,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "ada-home",
+      "willingness": 0.4118,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:help",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "ada-home",
+      "willingness": 0.4118,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:help",
+       "met"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "ada-home",
+      "willingness": 0.3404,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "acquaintance",
+      "reasons": [
+       "cross-household",
+       "memory:help",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "ada-home",
+      "willingness": 0.3404,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "acquaintance",
+      "reasons": [
+       "cross-household",
+       "memory:help",
+       "met"
+      ]
+     }
+    }
+   ],
+   "lines": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>greet-help</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">greet-help</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"\"><circle cx=\"97.7\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"97.7\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg>"
+  },
+  {
+   "name": "betrayal-fade",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "betray",
+     400
+    ],
+    [
+     "arrive",
+     "ada",
+     "ada-home",
+     420
+    ],
+    [
+     "arrive",
+     "beck",
+     "beck-home",
+     420
+    ],
+    [
+     "advance",
+     144000
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 43.6,\n      \"attraction\": 18,\n      \"compatibility\": 44,\n      \"familiarity\": 23,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 400,\n      \"meetingCount\": 3,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 47\n    },\n    {\n      \"affection\": 43.6,\n      \"attraction\": 18,\n      \"compatibility\": 44,\n      \"familiarity\": 24,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 400,\n      \"meetingCount\": 3,\n      \"resentment\": 0,\n      \"respect\": 33,\n      \"toId\": \"ada\",\n      \"trust\": 23\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [],\n  \"nextMemorySeq\": 4,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"ada-home\",\n      \"placeSinceSeconds\": 420,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"beck-home\",\n      \"placeSinceSeconds\": 420,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4132,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4132,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "met"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.3328,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "acquaintance",
+      "reasons": [
+       "cross-household",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.3328,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "acquaintance",
+      "reasons": [
+       "cross-household",
+       "met"
+      ]
+     }
+    }
+   ],
+   "lines": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>betrayal-fade</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">betrayal-fade</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"\"><circle cx=\"97.7\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"97.7\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg>"
+  },
+  {
+   "name": "insult-apology",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "insult",
+     110
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "apologize",
+     130
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "deep_talk",
+     150
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "beck",
+     "ada",
+     "gift",
+     160
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "shared_meal",
+     170
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 54,\n      \"attraction\": 18,\n      \"compatibility\": 50.5,\n      \"familiarity\": 25,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 170,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 48\n    },\n    {\n      \"affection\": 39,\n      \"attraction\": 18,\n      \"compatibility\": 50.5,\n      \"familiarity\": 24,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 170,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 37,\n      \"toId\": \"ada\",\n      \"trust\": 45\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 60,\n      \"kind\": \"insult\",\n      \"note\": \"Insulted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 110,\n      \"valence\": -0.8\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 35,\n      \"kind\": \"apologize\",\n      \"note\": \"Apologized at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 130,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 55,\n      \"kind\": \"deep_talk\",\n      \"note\": \"Talked at length at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 150,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"beck\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 32,\n      \"kind\": \"gift\",\n      \"note\": \"Gave a gift at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 160,\n      \"valence\": 0.5\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 42,\n      \"kind\": \"shared_meal\",\n      \"note\": \"Shared a meal at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 170,\n      \"valence\": 0.65\n    }\n  ],\n  \"nextMemorySeq\": 6,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.7126,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:deep_talk",
+       "memory:gift",
+       "memory:shared_meal",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8126,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:deep_talk",
+       "memory:gift",
+       "memory:shared_meal",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.5228,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:deep_talk",
+       "memory:gift",
+       "memory:insult",
+       "memory:shared_meal",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6228,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:deep_talk",
+       "memory:gift",
+       "memory:insult",
+       "memory:shared_meal",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>insult-apology</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">insult-apology</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"\"><circle cx=\"97.7\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"97.7\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg>"
+  },
+  {
+   "name": "flirts",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     110
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     150
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     180
+    ],
+    [
+     "advance",
+     7200
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 63.3,\n      \"attraction\": 32,\n      \"compatibility\": 50,\n      \"familiarity\": 23,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 180,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 53\n    },\n    {\n      \"affection\": 63.3,\n      \"attraction\": 31,\n      \"compatibility\": 50,\n      \"familiarity\": 23,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 180,\n      \"meetingCount\": 4,\n      \"resentment\": 5,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 53\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 42,\n      \"kind\": \"flirt\",\n      \"note\": \"Unwanted flirtation at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 110,\n      \"valence\": -0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 32,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 32,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 150,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 32,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.55\n    }\n  ],\n  \"nextMemorySeq\": 5,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6928,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.7328,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6497,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6897,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada sits with beck at Cinder Court house",
+    "ada visits beck at Cinder Court house"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>flirts</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">flirts</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><path data-visit=\"ada beck\" d=\"M 105.7 94.9 L 513.9 94.9\" fill=\"none\" stroke=\"#2f6f62\" stroke-width=\"2\" stroke-dasharray=\"5 4\"/><g data-person=\"ada\" data-posture=\"visiting\" data-beside=\"beck\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#2f6f62\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"hosting\" data-beside=\"ada\"><circle cx=\"521.9\" cy=\"102.9\" r=\"9\" fill=\"#e0a15a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"521.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg>"
+  },
+  {
+   "name": "compliments",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     10
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     10
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     20
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     21
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     22
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     23
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     24
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     25
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     26
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     27
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     28
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     29
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     30
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     31
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     32
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     33
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     34
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     35
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     36
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     37
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     38
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     39
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     40
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     41
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     42
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     43
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     44
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     45
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     46
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     47
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     48
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "compliment",
+     49
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 20,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 60,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 49,\n      \"meetingCount\": 30,\n      \"resentment\": 0,\n      \"respect\": 35,\n      \"toId\": \"beck\",\n      \"trust\": 25\n    },\n    {\n      \"affection\": 99.99,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 60,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 49,\n      \"meetingCount\": 30,\n      \"resentment\": 0,\n      \"respect\": 99.7,\n      \"toId\": \"ada\",\n      \"trust\": 25\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0007\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 26,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0008\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 27,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0009\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 28,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0010\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 29,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0011\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 30,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0012\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 31,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0013\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 32,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0014\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 33,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0015\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 34,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0016\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 35,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0017\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 36,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0018\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 37,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0019\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 38,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0020\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 39,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0021\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 40,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0022\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 41,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0023\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 42,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0024\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 43,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0025\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 44,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0026\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 45,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0027\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 46,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0028\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 47,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0029\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 48,\n      \"valence\": 0.45\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0030\",\n      \"intensity\": 28,\n      \"kind\": \"compliment\",\n      \"note\": \"Complimented at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 49,\n      \"valence\": 0.45\n    }\n  ],\n  \"nextMemorySeq\": 31,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 10,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 10,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4122,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4522,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8548,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8948,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>compliments</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">compliments</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"\"><circle cx=\"97.7\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"97.7\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg>"
+  },
+  {
+   "name": "romance",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     240
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "romance",
+     280
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 280,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 61\n    },\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 280,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 61\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 240,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 280,\n      \"valence\": 0.8\n    }\n  ],\n  \"nextMemorySeq\": 5,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8992,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9392,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8992,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9392,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada is romantic with beck at Cinder Court house",
+    "ada sits with beck at Cinder Court house",
+    "ada visits beck at Cinder Court house"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>romance</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">romance</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><path data-visit=\"ada beck\" d=\"M 105.7 94.9 L 513.9 94.9\" fill=\"none\" stroke=\"#2f6f62\" stroke-width=\"2\" stroke-dasharray=\"5 4\"/><g data-person=\"ada\" data-posture=\"visiting\" data-beside=\"beck\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#2f6f62\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"hosting\" data-beside=\"ada\"><circle cx=\"521.9\" cy=\"102.9\" r=\"9\" fill=\"#e0a15a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"521.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><text data-romance=\"ada beck\" x=\"24\" y=\"46\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d55\">ada is romantic with beck</text></svg>"
+  },
+  {
+   "name": "breakup",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     240
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "romance",
+     280
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "breakup",
+     400
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 66,\n      \"attraction\": 46,\n      \"compatibility\": 46,\n      \"familiarity\": 28,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 400,\n      \"meetingCount\": 5,\n      \"resentment\": 26,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 57\n    },\n    {\n      \"affection\": 56,\n      \"attraction\": 38,\n      \"compatibility\": 46,\n      \"familiarity\": 28,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 400,\n      \"meetingCount\": 5,\n      \"resentment\": 30,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 51\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 240,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 280,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 48,\n      \"kind\": \"breakup\",\n      \"note\": \"Ended the romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 400,\n      \"valence\": -0.7\n    }\n  ],\n  \"nextMemorySeq\": 6,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.5926,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6326,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4635,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "warm",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:breakup",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.5035,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:breakup",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada ended the romance with beck"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>breakup</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">breakup</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"\"><circle cx=\"97.7\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"97.7\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><text data-parting=\"ada beck\" x=\"24\" y=\"388\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d32\">ada ended the romance with beck</text></svg>"
+  },
+  {
+   "name": "distance",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     240
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "romance",
+     280
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     400
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     400
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "distance",
+     440
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 76,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 28,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 440,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 61\n    },\n    {\n      \"affection\": 76,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 28,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 440,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 61\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 240,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 280,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 40,\n      \"kind\": \"distance\",\n      \"note\": \"Took some space at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 440,\n      \"valence\": -0.2\n    }\n  ],\n  \"nextMemorySeq\": 6,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8589,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8989,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8457,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8857,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada is romantic with beck at Kiln market",
+    "ada sits with beck at Kiln market"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>distance</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">distance</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"gathered\" data-beside=\"beck\"><circle cx=\"301.8\" cy=\"212.8\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"234.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"gathered\" data-beside=\"ada\"><circle cx=\"317.8\" cy=\"212.8\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"317.8\" y=\"234.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><text data-romance=\"ada beck\" x=\"24\" y=\"46\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d55\">ada is romantic with beck</text></svg>"
+  },
+  {
+   "name": "marriage",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     240
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "romance",
+     280
+    ],
+    [
+     "arrive",
+     "ada",
+     "beck-home",
+     400
+    ],
+    [
+     "arrive",
+     "beck",
+     "beck-home",
+     400
+    ],
+    [
+     "meet",
+     "beck-home",
+     "ada",
+     "beck",
+     "marry",
+     430
+    ],
+    [
+     "home",
+     "beck",
+     "cinder-court"
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": null,
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 86,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 32,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"beck-home\",\n      \"lastSimSeconds\": 430,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 71\n    },\n    {\n      \"affection\": 86,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 32,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"beck-home\",\n      \"lastSimSeconds\": 430,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 71\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 240,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 280,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 70,\n      \"kind\": \"marry\",\n      \"note\": \"Married at Cinder Court house\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"beck-home\",\n      \"simSeconds\": 430,\n      \"valence\": 0.9\n    }\n  ],\n  \"nextMemorySeq\": 6,\n  \"people\": [\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"ada\",\n      \"placeId\": \"beck-home\",\n      \"placeSinceSeconds\": 400,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"beck-home\",\n      \"placeSinceSeconds\": 400,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": false,
+      "met": true,
+      "lastMetPlaceId": "beck-home",
+      "willingness": 1,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:marry",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "same-household"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": false,
+      "met": true,
+      "lastMetPlaceId": "beck-home",
+      "willingness": 1,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:marry",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "same-household"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": false,
+      "met": true,
+      "lastMetPlaceId": "beck-home",
+      "willingness": 1,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:marry",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "same-household"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": false,
+      "met": true,
+      "lastMetPlaceId": "beck-home",
+      "willingness": 1,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:marry",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "same-household"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada is romantic with beck at Cinder Court house",
+    "ada lives with beck at Cinder Court house",
+    "ada sits with beck at Cinder Court house"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>marriage</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">marriage</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"beck\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"ada\"><circle cx=\"521.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"521.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><text data-romance=\"ada beck\" x=\"24\" y=\"46\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d55\">ada is romantic with beck</text><text data-lives=\"ada beck\" x=\"24\" y=\"64\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#6a4a2a\">ada lives with beck</text></svg>"
+  },
+  {
+   "name": "snub",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "place",
+     "cinder-park",
+     "Cinder Park",
+     "park"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     400
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     400
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "snub",
+     440
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck"
+   ],
+   "gathering": {
+    "hostId": "ada",
+    "placeId": "cinder-park"
+   },
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 60,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 21,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 440,\n      \"meetingCount\": 3,\n      \"resentment\": 2,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 53\n    },\n    {\n      \"affection\": 52,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 21,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 440,\n      \"meetingCount\": 3,\n      \"resentment\": 12,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 47\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"snub\",\n      \"note\": \"Snubbed at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 440,\n      \"valence\": -0.55\n    }\n  ],\n  \"nextMemorySeq\": 4,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"cinder-park\",\n      \"kind\": \"park\",\n      \"name\": \"Cinder Park\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6357,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6757,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.5104,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "memory:snub",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.5504,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "memory:snub",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>snub</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">snub</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><g data-person=\"ada\" data-posture=\"gathered\" data-beside=\"\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g></svg>"
+  },
+  {
+   "name": "jealousy",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     240
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "romance",
+     280
+    ],
+    [
+     "person",
+     "cho",
+     "east-lane"
+    ],
+    [
+     "place",
+     "cho-home",
+     "East Lane house",
+     "residence",
+     "east-lane"
+    ],
+    [
+     "place",
+     "cinder-park",
+     "Cinder Park",
+     "park"
+    ],
+    [
+     "arrive",
+     "beck",
+     "beck-home",
+     400
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     500
+    ],
+    [
+     "arrive",
+     "cho",
+     "kiln-market",
+     500
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "pleasant_talk",
+     520
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "pleasant_talk",
+     580
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "flirt",
+     700
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     800
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "romance",
+     840
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck",
+    "cho"
+   ],
+   "gathering": {
+    "hostId": "ada",
+    "placeId": "cinder-park"
+   },
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 280,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 61\n    },\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 840,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"cho\",\n      \"trust\": 61\n    },\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 280,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 37\n    },\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"cho\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 840,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 61\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 240,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 280,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 520,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0006\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 580,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0007\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 700,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0008\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 840,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"beck\",\n      \"id\": \"mem-0009\",\n      \"intensity\": 36,\n      \"kind\": \"jealousy\",\n      \"note\": \"Jealous of a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 840,\n      \"valence\": -0.5\n    }\n  ],\n  \"nextMemorySeq\": 10,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 800,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"east-lane\",\n      \"id\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 500,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"householdId\": \"east-lane\",\n      \"id\": \"cho-home\",\n      \"kind\": \"residence\",\n      \"name\": \"East Lane house\"\n    },\n    {\n      \"id\": \"cinder-park\",\n      \"kind\": \"park\",\n      \"name\": \"Cinder Park\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8289,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:jealousy",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8689,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:jealousy",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "ada",
+     "b": "cho",
+     "social": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8992,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9392,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.7914,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8314,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "cho",
+     "social": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2878,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "ada",
+     "social": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8992,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9392,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "beck",
+     "social": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2878,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada gathers beck and cho at Cinder Park",
+    "ada is romantic with beck at Cinder Park",
+    "ada is romantic with cho at Cinder Park",
+    "ada sits with cho at Cinder Park",
+    "beck is jealous of ada"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>jealousy</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">jealousy</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"gathered\" data-beside=\"cho\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"cho\" data-posture=\"gathered\" data-beside=\"ada\"><circle cx=\"317.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"317.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">cho</text></g><g data-person=\"beck\" data-posture=\"gathered\" data-beside=\"\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><text data-romance=\"ada beck\" x=\"24\" y=\"46\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d55\">ada is romantic with beck</text><text data-romance=\"ada cho\" x=\"24\" y=\"60\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d55\">ada is romantic with cho</text><text data-jealous=\"beck ada\" x=\"220\" y=\"64\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d32\">beck is jealous of ada</text><text data-gather=\"ada beck cho\" x=\"24\" y=\"404\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3d6f8a\">ada gathers beck, cho</text></svg>"
+  },
+  {
+   "name": "reassured",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "flirt",
+     240
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "romance",
+     280
+    ],
+    [
+     "person",
+     "cho",
+     "east-lane"
+    ],
+    [
+     "place",
+     "cho-home",
+     "East Lane house",
+     "residence",
+     "east-lane"
+    ],
+    [
+     "place",
+     "cinder-park",
+     "Cinder Park",
+     "park"
+    ],
+    [
+     "arrive",
+     "beck",
+     "beck-home",
+     400
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     500
+    ],
+    [
+     "arrive",
+     "cho",
+     "kiln-market",
+     500
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "pleasant_talk",
+     520
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "pleasant_talk",
+     580
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "flirt",
+     700
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     800
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "romance",
+     840
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "reassure",
+     940
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck",
+    "cho"
+   ],
+   "gathering": {
+    "hostId": "ada",
+    "placeId": "cinder-park"
+   },
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 28,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 940,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 61\n    },\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 840,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"cho\",\n      \"trust\": 61\n    },\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 28,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 940,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 65\n    },\n    {\n      \"affection\": 78,\n      \"attraction\": 56,\n      \"compatibility\": 50,\n      \"familiarity\": 26,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"cho\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 840,\n      \"meetingCount\": 4,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 61\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 240,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 280,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 520,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0006\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 580,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0007\",\n      \"intensity\": 40,\n      \"kind\": \"flirt\",\n      \"note\": \"Flirted at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 700,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0008\",\n      \"intensity\": 58,\n      \"kind\": \"romance\",\n      \"note\": \"Began a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 840,\n      \"valence\": 0.8\n    },\n    {\n      \"actorId\": \"beck\",\n      \"id\": \"mem-0009\",\n      \"intensity\": 36,\n      \"kind\": \"jealousy\",\n      \"note\": \"Jealous of a romance at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 840,\n      \"valence\": -0.5\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0010\",\n      \"intensity\": 42,\n      \"kind\": \"reassure\",\n      \"note\": \"Reassured at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 940,\n      \"valence\": 0.7\n    }\n  ],\n  \"nextMemorySeq\": 11,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 800,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"east-lane\",\n      \"id\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 500,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"householdId\": \"east-lane\",\n      \"id\": \"cho-home\",\n      \"kind\": \"residence\",\n      \"name\": \"East Lane house\"\n    },\n    {\n      \"id\": \"cinder-park\",\n      \"kind\": \"park\",\n      \"name\": \"Cinder Park\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8692,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:jealousy",
+       "memory:reassure",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9092,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:jealousy",
+       "memory:reassure",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "ada",
+     "b": "cho",
+     "social": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8992,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9392,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9065,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:reassure",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9465,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:reassure",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "cho",
+     "social": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2878,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "ada",
+     "social": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.8992,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.9392,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:flirt",
+       "memory:pleasant_talk",
+       "memory:romance",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "beck",
+     "social": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2878,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada gathers beck and cho at Cinder Park",
+    "ada is romantic with beck at Cinder Park",
+    "ada is romantic with cho at Cinder Park",
+    "ada sits with beck at Cinder Park"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>reassured</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">reassured</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"gathered\" data-beside=\"beck\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"gathered\" data-beside=\"ada\"><circle cx=\"317.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"317.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><g data-person=\"cho\" data-posture=\"gathered\" data-beside=\"\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">cho</text></g><text data-romance=\"ada beck\" x=\"24\" y=\"46\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d55\">ada is romantic with beck</text><text data-romance=\"ada cho\" x=\"24\" y=\"60\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d55\">ada is romantic with cho</text><text data-gather=\"ada beck cho\" x=\"24\" y=\"404\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3d6f8a\">ada gathers beck, cho</text></svg>"
+  },
+  {
+   "name": "introduce",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     100
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     100
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     120
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "pleasant_talk",
+     180
+    ],
+    [
+     "person",
+     "cho",
+     "east-lane"
+    ],
+    [
+     "place",
+     "cho-home",
+     "East Lane house",
+     "residence",
+     "east-lane"
+    ],
+    [
+     "place",
+     "cinder-park",
+     "Cinder Park",
+     "park"
+    ],
+    [
+     "arrive",
+     "beck",
+     "beck-home",
+     300
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     400
+    ],
+    [
+     "arrive",
+     "cho",
+     "kiln-market",
+     400
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "pleasant_talk",
+     420
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "cho",
+     "pleasant_talk",
+     480
+    ],
+    [
+     "arrive",
+     "ada",
+     "kiln-market",
+     700
+    ],
+    [
+     "arrive",
+     "beck",
+     "kiln-market",
+     700
+    ],
+    [
+     "arrive",
+     "cho",
+     "kiln-market",
+     700
+    ],
+    [
+     "meet",
+     "kiln-market",
+     "ada",
+     "beck",
+     "introduce",
+     740
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck",
+    "cho"
+   ],
+   "gathering": {
+    "hostId": "beck",
+    "placeId": "cinder-park"
+   },
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 60,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 22,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 740,\n      \"meetingCount\": 3,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"beck\",\n      \"trust\": 53\n    },\n    {\n      \"affection\": 60,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 20,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 480,\n      \"meetingCount\": 2,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"cho\",\n      \"trust\": 53\n    },\n    {\n      \"affection\": 60,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 22,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 740,\n      \"meetingCount\": 3,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 53\n    },\n    {\n      \"affection\": 34,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 12,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 740,\n      \"meetingCount\": 1,\n      \"resentment\": 0,\n      \"respect\": 35,\n      \"toId\": \"cho\",\n      \"trust\": 35\n    },\n    {\n      \"affection\": 60,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 20,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"cho\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 480,\n      \"meetingCount\": 2,\n      \"resentment\": 0,\n      \"respect\": 43,\n      \"toId\": \"ada\",\n      \"trust\": 53\n    },\n    {\n      \"affection\": 34,\n      \"attraction\": 18,\n      \"compatibility\": 50,\n      \"familiarity\": 12,\n      \"firstMetPlaceId\": \"kiln-market\",\n      \"fromId\": \"cho\",\n      \"lastMetPlaceId\": \"kiln-market\",\n      \"lastSimSeconds\": 740,\n      \"meetingCount\": 1,\n      \"resentment\": 0,\n      \"respect\": 35,\n      \"toId\": \"beck\",\n      \"trust\": 35\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 120,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 180,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 420,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 40,\n      \"kind\": \"pleasant_talk\",\n      \"note\": \"Talked at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 480,\n      \"valence\": 0.6\n    },\n    {\n      \"actorId\": \"beck\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 42,\n      \"kind\": \"introduce\",\n      \"note\": \"Introduced by ada at Kiln market\",\n      \"participantA\": \"beck\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 740,\n      \"valence\": 0.55\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0006\",\n      \"intensity\": 28,\n      \"kind\": \"introduce\",\n      \"note\": \"Made an introduction at Kiln market\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"simSeconds\": 740,\n      \"valence\": 0.45\n    }\n  ],\n  \"nextMemorySeq\": 7,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 100,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 700,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"east-lane\",\n      \"id\": \"cho\",\n      \"placeId\": \"kiln-market\",\n      \"placeSinceSeconds\": 400,\n      \"traits\": {}\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"householdId\": \"east-lane\",\n      \"id\": \"cho-home\",\n      \"kind\": \"residence\",\n      \"name\": \"East Lane house\"\n    },\n    {\n      \"id\": \"cinder-park\",\n      \"kind\": \"park\",\n      \"name\": \"Cinder Park\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6853,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.7253,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "ada",
+     "b": "cho",
+     "social": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6687,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.7087,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6853,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.7253,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "cho",
+     "social": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.3838,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:introduce",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4238,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:introduce",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "ada",
+     "social": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.6687,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.7087,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "warm",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "familiarity-warmth",
+       "memory:pleasant_talk",
+       "met",
+       "together-now"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "beck",
+     "social": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.3838,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:introduce",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "kiln-market",
+      "willingness": 0.4238,
+      "acceptSocial": true,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "friendly",
+      "reasons": [
+       "cross-household",
+       "memory:introduce",
+       "met",
+       "together-now"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada sits with beck at Cinder Park",
+    "beck gathers ada and cho at Cinder Park"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>introduce</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">introduce</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"gathered\" data-beside=\"beck\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"gathered\" data-beside=\"ada\"><circle cx=\"317.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"317.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><g data-person=\"cho\" data-posture=\"gathered\" data-beside=\"\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">cho</text></g><text data-gather=\"ada beck cho\" x=\"24\" y=\"404\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3d6f8a\">beck gathers ada, cho</text></svg>"
+  },
+  {
+   "name": "work",
+   "ops": [
+    [
+     "city",
+     "cinder-reach"
+    ],
+    [
+     "person",
+     "ada",
+     "north-walk"
+    ],
+    [
+     "person",
+     "beck",
+     "cinder-court"
+    ],
+    [
+     "place",
+     "kiln-market",
+     "Kiln market",
+     "shop"
+    ],
+    [
+     "place",
+     "ada-home",
+     "North Walk house",
+     "residence",
+     "north-walk"
+    ],
+    [
+     "place",
+     "beck-home",
+     "Cinder Court house",
+     "residence",
+     "cinder-court"
+    ],
+    [
+     "person",
+     "cho",
+     "east-lane",
+     0.7
+    ],
+    [
+     "place",
+     "harbor-desk",
+     "Harbor desk",
+     "workplace"
+    ],
+    [
+     "place",
+     "cinder-park",
+     "Cinder Park",
+     "park"
+    ],
+    [
+     "arrive",
+     "ada",
+     "harbor-desk",
+     2000
+    ],
+    [
+     "arrive",
+     "cho",
+     "harbor-desk",
+     2000
+    ],
+    [
+     "meet",
+     "harbor-desk",
+     "ada",
+     "cho",
+     "shared_work",
+     2030
+    ],
+    [
+     "arrive",
+     "ada",
+     "harbor-desk",
+     2400
+    ],
+    [
+     "arrive",
+     "cho",
+     "harbor-desk",
+     2400
+    ],
+    [
+     "meet",
+     "harbor-desk",
+     "ada",
+     "cho",
+     "shared_work",
+     2430
+    ],
+    [
+     "arrive",
+     "ada",
+     "harbor-desk",
+     2800
+    ],
+    [
+     "arrive",
+     "cho",
+     "harbor-desk",
+     2800
+    ],
+    [
+     "meet",
+     "harbor-desk",
+     "ada",
+     "cho",
+     "shared_work",
+     2830
+    ],
+    [
+     "arrive",
+     "ada",
+     "harbor-desk",
+     3200
+    ],
+    [
+     "arrive",
+     "cho",
+     "harbor-desk",
+     3200
+    ],
+    [
+     "meet",
+     "harbor-desk",
+     "ada",
+     "cho",
+     "shared_work",
+     3230
+    ],
+    [
+     "arrive",
+     "ada",
+     "harbor-desk",
+     3600
+    ],
+    [
+     "arrive",
+     "cho",
+     "harbor-desk",
+     3600
+    ],
+    [
+     "meet",
+     "harbor-desk",
+     "ada",
+     "cho",
+     "shared_work",
+     3630
+    ],
+    [
+     "arrive",
+     "beck",
+     "cinder-park",
+     5000
+    ],
+    [
+     "arrive",
+     "cho",
+     "cinder-park",
+     5000
+    ],
+    [
+     "meet",
+     "cinder-park",
+     "cho",
+     "beck",
+     "insult",
+     5100
+    ],
+    [
+     "meet",
+     "cinder-park",
+     "cho",
+     "beck",
+     "insult",
+     5300
+    ],
+    [
+     "meet",
+     "cinder-park",
+     "beck",
+     "cho",
+     "argument",
+     5400
+    ]
+   ],
+   "people": [
+    "ada",
+    "beck",
+    "cho"
+   ],
+   "gathering": {
+    "hostId": "ada",
+    "placeId": "cinder-park"
+   },
+   "saved": "{\n  \"bonds\": [\n    {\n      \"affection\": 30,\n      \"attraction\": 21,\n      \"compatibility\": 70,\n      \"familiarity\": 35,\n      \"firstMetPlaceId\": \"harbor-desk\",\n      \"fromId\": \"ada\",\n      \"lastMetPlaceId\": \"harbor-desk\",\n      \"lastSimSeconds\": 3630,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 65,\n      \"toId\": \"cho\",\n      \"trust\": 50\n    },\n    {\n      \"affection\": 0,\n      \"attraction\": 21,\n      \"compatibility\": 65,\n      \"familiarity\": 9,\n      \"firstMetPlaceId\": \"cinder-park\",\n      \"fromId\": \"beck\",\n      \"lastMetPlaceId\": \"cinder-park\",\n      \"lastSimSeconds\": 5400,\n      \"meetingCount\": 3,\n      \"resentment\": 42,\n      \"respect\": 20,\n      \"toId\": \"cho\",\n      \"trust\": 9\n    },\n    {\n      \"affection\": 30,\n      \"attraction\": 21,\n      \"compatibility\": 70,\n      \"familiarity\": 35,\n      \"firstMetPlaceId\": \"harbor-desk\",\n      \"fromId\": \"cho\",\n      \"lastMetPlaceId\": \"harbor-desk\",\n      \"lastSimSeconds\": 3630,\n      \"meetingCount\": 5,\n      \"resentment\": 0,\n      \"respect\": 65,\n      \"toId\": \"ada\",\n      \"trust\": 50\n    },\n    {\n      \"affection\": 14,\n      \"attraction\": 21,\n      \"compatibility\": 65,\n      \"familiarity\": 9,\n      \"firstMetPlaceId\": \"cinder-park\",\n      \"fromId\": \"cho\",\n      \"lastMetPlaceId\": \"cinder-park\",\n      \"lastSimSeconds\": 5400,\n      \"meetingCount\": 3,\n      \"resentment\": 12,\n      \"respect\": 32,\n      \"toId\": \"beck\",\n      \"trust\": 21\n    }\n  ],\n  \"cityId\": \"cinder-reach\",\n  \"memories\": [\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0001\",\n      \"intensity\": 40,\n      \"kind\": \"shared_work\",\n      \"note\": \"Worked together at Harbor desk\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"harbor-desk\",\n      \"simSeconds\": 2030,\n      \"valence\": 0.5\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0002\",\n      \"intensity\": 40,\n      \"kind\": \"shared_work\",\n      \"note\": \"Worked together at Harbor desk\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"harbor-desk\",\n      \"simSeconds\": 2430,\n      \"valence\": 0.5\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0003\",\n      \"intensity\": 40,\n      \"kind\": \"shared_work\",\n      \"note\": \"Worked together at Harbor desk\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"harbor-desk\",\n      \"simSeconds\": 2830,\n      \"valence\": 0.5\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0004\",\n      \"intensity\": 40,\n      \"kind\": \"shared_work\",\n      \"note\": \"Worked together at Harbor desk\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"harbor-desk\",\n      \"simSeconds\": 3230,\n      \"valence\": 0.5\n    },\n    {\n      \"actorId\": \"ada\",\n      \"id\": \"mem-0005\",\n      \"intensity\": 40,\n      \"kind\": \"shared_work\",\n      \"note\": \"Worked together at Harbor desk\",\n      \"participantA\": \"ada\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"harbor-desk\",\n      \"simSeconds\": 3630,\n      \"valence\": 0.5\n    },\n    {\n      \"actorId\": \"cho\",\n      \"id\": \"mem-0006\",\n      \"intensity\": 60,\n      \"kind\": \"insult\",\n      \"note\": \"Insulted at Cinder Park\",\n      \"participantA\": \"beck\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"cinder-park\",\n      \"simSeconds\": 5100,\n      \"valence\": -0.8\n    },\n    {\n      \"actorId\": \"cho\",\n      \"id\": \"mem-0007\",\n      \"intensity\": 60,\n      \"kind\": \"insult\",\n      \"note\": \"Insulted at Cinder Park\",\n      \"participantA\": \"beck\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"cinder-park\",\n      \"simSeconds\": 5300,\n      \"valence\": -0.8\n    },\n    {\n      \"actorId\": \"beck\",\n      \"id\": \"mem-0008\",\n      \"intensity\": 48,\n      \"kind\": \"argument\",\n      \"note\": \"Argued at Cinder Park\",\n      \"participantA\": \"beck\",\n      \"participantB\": \"cho\",\n      \"placeId\": \"cinder-park\",\n      \"simSeconds\": 5400,\n      \"valence\": -0.55\n    }\n  ],\n  \"nextMemorySeq\": 9,\n  \"people\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada\",\n      \"placeId\": \"harbor-desk\",\n      \"placeSinceSeconds\": 2000,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck\",\n      \"placeId\": \"cinder-park\",\n      \"placeSinceSeconds\": 5000,\n      \"traits\": {}\n    },\n    {\n      \"householdId\": \"east-lane\",\n      \"id\": \"cho\",\n      \"placeId\": \"cinder-park\",\n      \"placeSinceSeconds\": 5000,\n      \"traits\": {\n        \"sociability\": 0.7\n      }\n    }\n  ],\n  \"places\": [\n    {\n      \"householdId\": \"north-walk\",\n      \"id\": \"ada-home\",\n      \"kind\": \"residence\",\n      \"name\": \"North Walk house\"\n    },\n    {\n      \"householdId\": \"cinder-court\",\n      \"id\": \"beck-home\",\n      \"kind\": \"residence\",\n      \"name\": \"Cinder Court house\"\n    },\n    {\n      \"id\": \"cinder-park\",\n      \"kind\": \"park\",\n      \"name\": \"Cinder Park\"\n    },\n    {\n      \"id\": \"harbor-desk\",\n      \"kind\": \"workplace\",\n      \"name\": \"Harbor desk\"\n    },\n    {\n      \"id\": \"kiln-market\",\n      \"kind\": \"shop\",\n      \"name\": \"Kiln market\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+   "influence": [
+    {
+     "a": "ada",
+     "b": "beck",
+     "social": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "beck",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     }
+    },
+    {
+     "a": "ada",
+     "b": "cho",
+     "social": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "harbor-desk",
+      "willingness": 0.6108,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:shared_work",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "ada",
+      "otherId": "cho",
+      "actorHouseholdId": "north-walk",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "harbor-desk",
+      "willingness": 0.6108,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:shared_work",
+       "met"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "ada",
+     "social": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "ada",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": false,
+      "lastMetPlaceId": null,
+      "willingness": 0.2478,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "stranger",
+      "reasons": [
+       "cross-household",
+       "never-met"
+      ]
+     }
+    },
+    {
+     "a": "beck",
+     "b": "cho",
+     "social": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "cinder-park",
+      "willingness": 0,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": true,
+      "tone": "wary",
+      "label": "strained",
+      "reasons": [
+       "cross-household",
+       "memory:insult",
+       "met",
+       "resentment"
+      ]
+     },
+     "meal": {
+      "actorId": "beck",
+      "otherId": "cho",
+      "actorHouseholdId": "cinder-court",
+      "otherHouseholdId": "east-lane",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "cinder-park",
+      "willingness": 0,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": true,
+      "tone": "wary",
+      "label": "strained",
+      "reasons": [
+       "cross-household",
+       "memory:insult",
+       "met",
+       "resentment"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "ada",
+     "social": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "harbor-desk",
+      "willingness": 0.6108,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:shared_work",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "ada",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "north-walk",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "harbor-desk",
+      "willingness": 0.6108,
+      "acceptSocial": true,
+      "seekCompany": true,
+      "avoid": false,
+      "tone": "neutral",
+      "label": "close",
+      "reasons": [
+       "cross-household",
+       "memory:shared_work",
+       "met"
+      ]
+     }
+    },
+    {
+     "a": "cho",
+     "b": "beck",
+     "social": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "cinder-park",
+      "willingness": 0.0806,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": true,
+      "tone": "wary",
+      "label": "strained",
+      "reasons": [
+       "cross-household",
+       "memory:argument",
+       "met"
+      ]
+     },
+     "meal": {
+      "actorId": "cho",
+      "otherId": "beck",
+      "actorHouseholdId": "east-lane",
+      "otherHouseholdId": "cinder-court",
+      "crossHousehold": true,
+      "met": true,
+      "lastMetPlaceId": "cinder-park",
+      "willingness": 0.0806,
+      "acceptSocial": false,
+      "seekCompany": false,
+      "avoid": true,
+      "tone": "wary",
+      "label": "strained",
+      "reasons": [
+       "cross-household",
+       "memory:argument",
+       "met"
+      ]
+     }
+    }
+   ],
+   "lines": [
+    "ada gathers cho at Cinder Park",
+    "ada sits with cho at Cinder Park",
+    "beck avoids cho",
+    "cho avoids beck"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>work</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">work</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><g data-person=\"ada\" data-posture=\"gathered\" data-beside=\"cho\"><circle cx=\"301.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"301.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"cho\" data-posture=\"gathered\" data-beside=\"ada\"><circle cx=\"317.8\" cy=\"347.1\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"317.8\" y=\"369.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">cho</text></g><text data-avoid=\"beck cho\" x=\"24\" y=\"404\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d32\">beck avoids cho</text><text data-avoid=\"cho beck\" x=\"24\" y=\"390\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d32\">cho avoids beck</text><text data-gather=\"ada cho\" x=\"24\" y=\"404\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3d6f8a\">ada gathers cho</text></svg>"
+  }
+ ],
+ "showcase": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1960\" height=\"420\" viewBox=\"0 0 1960 420\"><g transform=\"translate(0 0)\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>Who visits</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">Who visits</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><path data-visit=\"ada beck\" d=\"M 105.7 94.9 L 513.9 94.9\" fill=\"none\" stroke=\"#2f6f62\" stroke-width=\"2\" stroke-dasharray=\"5 4\"/><g data-person=\"ada\" data-posture=\"visiting\" data-beside=\"beck\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#2f6f62\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"hosting\" data-beside=\"ada\"><circle cx=\"521.9\" cy=\"102.9\" r=\"9\" fill=\"#e0a15a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"521.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg></g><g transform=\"translate(660 0)\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>Who avoids</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">Who avoids</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"home\" data-beside=\"\"><circle cx=\"97.7\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"97.7\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"home\" data-beside=\"\"><circle cx=\"505.9\" cy=\"102.9\" r=\"9\" fill=\"#c4b39a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"505.9\" y=\"124.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g><text data-avoid=\"beck ada\" x=\"24\" y=\"404\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#8a3d32\">beck avoids ada</text></svg></g><g transform=\"translate(1320 0)\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" role=\"img\"><title>Who sits together</title><rect width=\"100%\" height=\"100%\" fill=\"#f4efe6\"/><text x=\"24\" y=\"28\" font-family=\"Georgia, serif\" font-size=\"18\" fill=\"#2c241c\">Who sits together</text><g data-place=\"ada-home\"><circle cx=\"105.7\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">North Walk house</text></g><g data-place=\"beck-home\"><circle cx=\"513.9\" cy=\"94.9\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"513.9\" y=\"66.9\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Court house</text></g><g data-place=\"cho-home\"><circle cx=\"105.7\" cy=\"314.7\" r=\"46\" fill=\"#f3e2c8\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"105.7\" y=\"286.7\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">East Lane house</text></g><g data-place=\"kiln-market\"><circle cx=\"309.8\" cy=\"204.8\" r=\"46\" fill=\"#ead9bf\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"176.8\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Kiln market</text></g><g data-place=\"harbor-desk\"><circle cx=\"534.3\" cy=\"302.5\" r=\"46\" fill=\"#d5e2ea\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"534.3\" y=\"274.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Harbor desk</text></g><g data-place=\"cinder-park\"><circle cx=\"309.8\" cy=\"339.1\" r=\"46\" fill=\"#d7e6d4\" stroke=\"#8a7560\" stroke-width=\"1.5\"/><text x=\"309.8\" y=\"311.1\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"11\" fill=\"#3c3128\">Cinder Park</text></g><g data-person=\"ada\" data-posture=\"gathered\" data-beside=\"beck\"><circle cx=\"526.3\" cy=\"310.5\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"526.3\" y=\"332.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">ada</text></g><g data-person=\"beck\" data-posture=\"gathered\" data-beside=\"ada\"><circle cx=\"542.3\" cy=\"310.5\" r=\"9\" fill=\"#3d6f8a\" stroke=\"#2c241c\" stroke-width=\"1\"/><text x=\"542.3\" y=\"332.5\" text-anchor=\"middle\" font-family=\"Georgia, serif\" font-size=\"10\" fill=\"#2c241c\">beck</text></g></svg></g></svg>\n"
+}
