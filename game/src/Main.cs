@@ -196,7 +196,7 @@ public partial class Main : Node3D
                     _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
                     break;
                 case HudCommand.MakeOver:
-                    _session.Say("The person creator is not in this build yet");
+                    Hearth.Creator.CreatorMode.Open(this, _session, _hud);
                     break;
             }
         };

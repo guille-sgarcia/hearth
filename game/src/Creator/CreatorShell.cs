@@ -822,10 +822,10 @@ public partial class CreatorShell : Control
     {
         if (e is not InputEventKey { Pressed: true } k)
         {
-            AcceptEvent();
+            GetViewport().SetInputAsHandled();
             return;
         }
-        AcceptEvent();
+        GetViewport().SetInputAsHandled();
         var focus = GetViewport().GuiGetFocusOwner();
         bool typing = focus is LineEdit or TextEdit;
         bool mod = k.CtrlPressed || k.MetaPressed;
@@ -872,6 +872,14 @@ public partial class CreatorShell : Control
         if (k.Keycode == Key.F && !k.Echo) { FaceFront(); return; }
         if (k.Keycode is Key.Left or Key.Right) { Stage.Turn(k.Keycode == Key.Left ? -TurnStep : TurnStep); return; }
         if (k.Keycode is Key.Comma or Key.Period && lastVm.Strip != null) { Run(lastVm.Strip.Step(k.Keycode == Key.Comma ? -1 : 1)); return; }
+    }
+
+    /// <summary>Tab with nothing focused starts keyboard use at the rail (and never reaches the game).</summary>
+    public override void _ShortcutInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Keycode: Key.Tab }) return;
+        if (GetViewport().GuiGetFocusOwner() == null) HudParts.FirstFocus(rail)?.GrabFocus();
+        GetViewport().SetInputAsHandled();
     }
 
     public override void _Ready()
