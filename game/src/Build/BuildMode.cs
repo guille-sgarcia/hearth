@@ -229,10 +229,11 @@ public partial class BuildMode : Node3D
             ? new Vec2(points.Average((p) => p.X), points.Average((p) => p.Z))
             : Geom.CityToLocal(model.CityAnchor, new Vec2(_playCamera?.GlobalPosition.X ?? 0, _playCamera?.GlobalPosition.Z ?? 0));
         var city = Geom.LocalToCity(model.CityAnchor, centre);
-        Camera.Focus = new Vector3((float)city.X, 1.2f, (float)city.Z);
         Camera.Yaw = -0.35f;
         Camera.Pitch = 0.78f;
         Camera.Distance = 17f;
+        // The catalogue covers the foot of the screen: aim a little short of the house so it sits above it.
+        Camera.Focus = new Vector3((float)city.X, 1.2f, (float)city.Z) + new Vector3(Mathf.Sin(Camera.Yaw), 0, Mathf.Cos(Camera.Yaw)) * 2.6f;
     }
 
     // ---- Sync --------------------------------------------------------------------------------

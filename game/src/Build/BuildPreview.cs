@@ -125,9 +125,18 @@ public partial class BuildPreview : Node3D
         return new Vec2(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
     }
 
-    void Mouse(Vec2 at, bool? press, bool shift = false)
+    /// <summary>The height of a scripted point: a third number (X,Z,Y) aims at that height (a wall face), else the floor.</summary>
+    static double? Height(string text)
     {
-        var screen = _build.ScreenOf(at);
+        var parts = text.Split(',');
+        return parts.Length > 2 ? double.Parse(parts[2], CultureInfo.InvariantCulture) : null;
+    }
+
+    void Mouse(string text, bool? press) => Mouse(Point(text), press, false, Height(text));
+
+    void Mouse(Vec2 at, bool? press, bool shift = false, double? y = null)
+    {
+        var screen = _build.ScreenOf(at, y);
         Input.WarpMouse(screen);
         if (press is { } down)
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = screen, GlobalPosition = screen, ShiftPressed = shift });
@@ -146,13 +155,13 @@ public partial class BuildPreview : Node3D
         {
             case "tool": _build.Choose(value); break;
             case "cat": _build.ShowCategory(value); break;
-            case "hover": Mouse(Point(value), null); break;
-            case "down": Mouse(Point(value), true); break;
-            case "up": Mouse(Point(value), false); break;
+            case "hover": Mouse(value, null); break;
+            case "down": Mouse(value, true); break;
+            case "up": Mouse(value, false); break;
             case "click":
-                Mouse(Point(value), null);
-                Mouse(Point(value), true);
-                Mouse(Point(value), false);
+                Mouse(value, null);
+                Mouse(value, true);
+                Mouse(value, false);
                 break;
             case "drag":
             {

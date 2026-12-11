@@ -206,7 +206,7 @@ public partial class BuildMode
         var ok = proposal.Result.Ok;
         var price = proposal.Price;
         string text;
-        if (!ok) text = string.Join("\n", proposal.Result.Issues.Select((issue) => issue.Message));
+        if (!ok) text = proposal.Reasons(_tool.Label);
         else if (price > 0 && price > Money)
         {
             ok = false;

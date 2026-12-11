@@ -11,7 +11,17 @@ namespace Hearth.Build;
 public partial class BuildMode
 {
     /// <summary>What a placing tool would do at the pointer: the checked result, its price, and a few words.</summary>
-    sealed record Proposal(BuildingResult<HouseholdModel> Result, double Price, string Label, string Done, string? NewPieceId = null);
+    sealed record Proposal(BuildingResult<HouseholdModel> Result, double Price, string Label, string Done, string? NewPieceId = null)
+    {
+        /// <summary>The core's reasons, with the new piece's made-up id read as what it is ("the bed").</summary>
+        public string Reasons(string noun)
+        {
+            var text = string.Join("\n", Result.Issues.Select((issue) => issue.Message));
+            if (NewPieceId == null) return text;
+            text = text.Replace(NewPieceId, "the " + noun.ToLowerInvariant());
+            return text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
+        }
+    }
 
     static readonly HashSet<string> TwoPoint = new() { "wall", "room", "slab", "roof", "path", "rail", "picket", "wood-fence", "hedge" };
 
@@ -254,7 +264,7 @@ public partial class BuildMode
                 var wall = new WallSegment { Id = NextId("wall", peek), A = start, B = point, Thickness = 0.22, Height = _runHeight, Exterior = "clapboard", Interior = "plaster", Story = _level, Paid = 0 };
                 wall.Paid = Cost.WallPrice(wall);
                 var added = Validate.TryAddWall(model, wall);
-                return new Proposal(added.Ok ? Model.Ok(Stories.CoverClosedRooms(added.Value)) : added, wall.Paid ?? 0, $"Wall {Geom.Dist(start, point):0.##} m", "Wall placed");
+                return new Proposal(added.Ok ? Model.Ok(Stories.CoverClosedRooms(added.Value)) : added, wall.Paid ?? 0, $"Wall {Geom.Dist(start, point):0.##} m", "Wall placed", wall.Id);
             }
             case "room":
             {
@@ -262,27 +272,27 @@ public partial class BuildMode
                 var added = Validate.TryAddRoom(model, id, start, point, _runHeight, _level);
                 var price = 2 * (Cost.WallPrice(start, new Vec2(point.X, start.Z)) + Cost.WallPrice(start, new Vec2(start.X, point.Z)));
                 var label = $"Room {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m";
-                if (!added.Ok) return new Proposal(added, price, label, "");
+                if (!added.Ok) return new Proposal(added, price, label, "", id);
                 var cursor = added.Value;
                 foreach (var wall in cursor.Walls.Where((w) => w.Id.StartsWith($"{id}-")))
                 {
                     wall.Story = _level;
                     wall.Paid ??= Cost.WallPrice(wall);
                 }
-                return new Proposal(Model.Ok(Stories.CoverClosedRooms(cursor)), price, label, "Room closed");
+                return new Proposal(Model.Ok(Stories.CoverClosedRooms(cursor)), price, label, "Room closed", id);
             }
             case "slab":
             {
                 var span = new FloorSpan { Id = NextId("floor", peek), A = start, B = point, Story = _level, Finish = "oak", Paid = 0 };
                 span.Paid = Cost.FloorPrice(span);
                 var said = _level == 0 ? "Ground floor placed" : _level == 1 ? "Second floor placed" : "Third floor placed";
-                return new Proposal(Validate.TryAddFloor(model, span), span.Paid ?? 0, $"Floor {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m", said);
+                return new Proposal(Validate.TryAddFloor(model, span), span.Paid ?? 0, $"Floor {Math.Abs(point.X - start.X):0.##} × {Math.Abs(point.Z - start.Z):0.##} m", said, span.Id);
             }
             case "roof":
             {
                 var roof = new RoofSpan { Id = NextId("roof", peek), A = start, B = point, Depth = 4, Rise = 1.2, Eave = (Math.Max(0, _level) + 1) * 2.4, Story = Math.Max(0, _level), Covering = "shingle", Form = "gable", Paid = 0 };
                 roof.Paid = Cost.RoofPrice(roof);
-                return new Proposal(Validate.TryAddRoof(model, roof), roof.Paid ?? 0, $"Roof {Geom.Dist(start, point):0.##} m", "Roof placed");
+                return new Proposal(Validate.TryAddRoof(model, roof), roof.Paid ?? 0, $"Roof {Geom.Dist(start, point):0.##} m", "Roof placed", roof.Id);
             }
             case "path":
             case "rail":
@@ -301,7 +311,7 @@ public partial class BuildMode
                     _ => (Revise.TryAddFence(model, new YardFence { Id = id, A = start, B = point, Kind = kind, Paid = Cost.FencePrice(kind) }, City), Cost.FencePrice(kind)),
                 };
                 var said = card.Tool switch { "path" => "Path laid", "rail" => "Rail set", "hedge" => "Hedge planted", "picket" => "Picket fence set", _ => "Wood fence set" };
-                return new Proposal(result, price, $"{card.Label} {Geom.Dist(start, point):0.##} m", said);
+                return new Proposal(result, price, $"{card.Label} {Geom.Dist(start, point):0.##} m", said, id);
             }
         }
         return null;
@@ -386,7 +396,7 @@ public partial class BuildMode
             _draft = null;
             if (!proposal.Result.Ok)
             {
-                Toast(string.Join("; ", proposal.Result.Issues.Select((issue) => issue.Message)));
+                Toast(proposal.Reasons(card.Label).Replace("\n", "; "));
                 return;
             }
             if (Commit(proposal.Result, proposal.Done) && card.Kind != null && proposal.NewPieceId != null) Settle(proposal.NewPieceId, 0.35f);

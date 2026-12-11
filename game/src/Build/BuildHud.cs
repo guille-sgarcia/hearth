@@ -75,8 +75,8 @@ public partial class BuildHud : CanvasLayer
         var w = _frame.Size.X;
         _bar.Position = new Vector2(14, 12);
         _bar.Size = new Vector2(w - 28, 0);
-        _catalog.Position = new Vector2(14, _frame.Size.Y - 214);
-        _catalog.Size = new Vector2(w - 28, 202);
+        _catalog.Position = new Vector2(14, _frame.Size.Y - 252);
+        _catalog.Size = new Vector2(w - 28, 240);
         _toasts.Position = new Vector2(w / 2 - 160, 96);
         _toasts.Size = new Vector2(320, 0);
     }
@@ -335,7 +335,7 @@ public static class BuildTheme
         t.SetTypeVariation("BuildBar", "PanelContainer");
         t.SetStylebox("panel", "BuildBar", Box(new Color(1f, 250 / 255f, 244 / 255f, 0.95f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));
         Kind("BuildTool", "Button", Colors.Transparent, HudTheme.InkA(0.07f), green, HudTheme.InkA(0.78f), cream, 999, 10, 6, 12);
-        Kind("BuildCategory", "Button", Colors.Transparent, HudTheme.InkA(0.07f), ink, HudTheme.InkA(0.72f), cream, 10, 10, 6, 13, bold: false);
+        Kind("BuildCategory", "Button", Colors.Transparent, HudTheme.InkA(0.07f), ink, HudTheme.InkA(0.72f), cream, 10, 10, 4, 13, bold: false);
         Kind("BuildCard", "Button", new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0.9f), new Color(green, 0.16f), ink, ink, 12, 5, 5, 11, border: HudTheme.InkA(0.1f));
         t.SetStylebox("pressed", "BuildCard", Box(new Color(green, 0.16f), 12, 5, 5, green));
         t.SetStylebox("hover_pressed", "BuildCard", Box(new Color(green, 0.22f), 12, 5, 5, green));
