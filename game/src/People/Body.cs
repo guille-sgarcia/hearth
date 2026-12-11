@@ -32,6 +32,7 @@ public static class Bone
 /// <summary>The measurements clothes, shoes and poses are cut to (Landmarks in body.ts). Body metres before <see cref="Scale"/>.</summary>
 public sealed class Landmarks
 {
+    public Landmarks Copy() => (Landmarks)MemberwiseClone();
     public bool Feminine;
     public float Fat, Muscle, Lift;
     public float HipY, CrotchY, WaistY, RibY, ShoulderY;

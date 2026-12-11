@@ -12,16 +12,18 @@ public sealed class HairBuild
 {
     public readonly List<SkinnedPiece> Meshes = new();
     public readonly List<ExtraBone> Bones = new();
-    public HairSwing? Swing;
+    public readonly List<HairSwing> Swings = new();
 }
 
 /// <summary>
-/// Hair as a groomed volume round the head (hair.ts' planHair: a dome fitted to the skull, the
-/// hairline, the fall of hanging hair), meshed from a field at 4 mm and combed with fine ridges.
-/// The web build grows its hair as locks (locks.ts) over this body; the locks are not ported.
-/// Styles: long and waves (to the shoulder blades), bob and curls (to the jaw), and the short cuts
-/// (crop, sidepart, buzz; pony and tie are drawn back as a close cap, their tail not yet made).
-/// Hanging hair is skinned to a chain of bones off the head that <see cref="HairSwing"/> swings.
+/// Hair: a groomed volume round the head (hair.ts' planHair: a dome fitted to the skull, the
+/// hairline, the fall of hanging hair), meshed from a field at 4 mm, with clumped locks grown over
+/// it (<see cref="HairLocks"/>, locks.ts). Styles: long and waves (to the shoulder blades), bob
+/// and curls (to the jaw), the short cuts (crop, sidepart; buzz is the close volume alone), and
+/// the tied styles: pony (tied high at the crown) and tie (tied low at the nape), each with a tail.
+/// Rigged as hairrig.ts does it: hanging hair on a fan of chains round the head, each vertex skinned
+/// between its two nearest chains at the link at its height; a tail on its own chain. Each chain is
+/// a <see cref="HairSwing"/>.
 /// </summary>
 public static class HairBuilder
 {
@@ -33,13 +35,14 @@ public static class HairBuilder
         return t * t * (3 - 2 * t);
     }
 
-    public static HairBuild? Build(ShapedPerson person, Dressing d)
+    public static HairBuild? Build(ShapedPerson person, Dressing d, int boneBase)
     {
         var look = person.Look;
         string style = look.Hair;
         if (style == "bald") return null;
         string kind = style is "long" or "waves" ? "long" : style is "bob" or "curls" ? "bob" : "short";
-        var body = d.BodyField ?? Field.OfBody(person, Outfit.BodyCell);
+        if (d.BodyField is null) BodyFields.For(person, d);
+        var body = d.BodyField!;
         var plan = person.Plan;
         var m = plan.Marks;
         // Head space (headplan.ts): origin at the top of the neck, the eyes 0.1 up and 0.047 behind the front.
@@ -64,7 +67,9 @@ public static class HairBuilder
         float cz = -0.014f + (front - back) / 2;
         float rx = Reach(new Vector3(0, cy, cz), Vector3.Right), ry = Reach(new Vector3(0, cy, cz), Vector3.Up), rz = (front + back) / 2;
         if (OS.HasFeature("debug") && System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1")
+        {
             GD.Print($"hair crown: front {front:F3} back {back:F3} rx {rx:F3} ry {ry:F3} cz {cz:F3} centre d {body.Sample(pivot.X, pivot.Y + cy, pivot.Z + cz):F3} pivot {pivot}");
+        }
         var dome = Field.Ellipsoid(new Vector3(0, cy, cz), new Vector3(rx * 0.985f, ry - 0.001f, rz * 0.985f));
         float eyeY = (person.EyeL.Y + person.EyeR.Y) / 2 - pivot.Y;
         float faceHalf = MathF.Abs(person.EyeL.X - person.EyeR.X) / 2 + (fem ? 0.03f : 0.034f);
@@ -140,64 +145,180 @@ public static class HairBuilder
                 }
         });
         var surface = Field.DropCrumbs(f.Mesh());
+        d.AddSolid(f);
 
-        var build = new HairBuild();
-        // The chain the hanging hair swings on: from the back of the crown down to the ends.
-        var chain = new List<int>();
-        if (kind != "short")
+        // ------------------------------------------------------------- the locks over the volume
+        Vector3 Hit(Vector3 dir)
         {
-            int links = kind == "long" ? 3 : 2;
-            float top = cy - 0.02f, span = top - bottom;
-            for (int l = 0; l < links; l++)
+            var c = new Vector3(0, 0.125f, cz);
+            float lo = 0.02f, hi = 0.25f;
+            for (int i = 0; i < 24; i++)
             {
-                float y = top - span * l / links;
-                var rest = pivot + new Vector3(0, y, cz - rz * 0.5f);
-                int first = Bone.Count + d.Bones.Count;
-                build.Bones.Add(new ExtraBone($"hair{l}", l == 0 ? Bone.Head : first + l - 1, rest));
-                chain.Add(first + l);
+                float mid = (lo + hi) / 2;
+                var p = pivot + c + dir * mid;
+                if (MathF.Min(f.Sample(p.X, p.Y, p.Z), body.Sample(p.X, p.Y, p.Z)) < 0) lo = mid; else hi = mid;
             }
+            return c + dir * lo;
+        }
+        bool tied = style is "pony" or "tie";
+        // A pony is tied high at the back of the crown; a tie low at the nape. Both hang a tail.
+        var knot = tied ? Hit(new Vector3(0, style == "pony" ? 0.32f : -0.3f, -1).Normalized()) : Vector3.Zero;
+        float tailLength = style == "pony" ? 0.28f : 0.24f;
+        var tailStart = knot + new Vector3(0, 0, -0.01f);
+        Vector3 TailAt(float t) => new(
+            tailStart.X + 0.002f * MathF.Sin(t * 5),
+            tailStart.Y - t * tailLength * 0.95f + 0.012f * MathF.Sin(t * MathF.PI) * (style == "pony" ? 1 : 0.3f),
+            tailStart.Z - 0.03f * MathF.Sin(MathF.Min(1, t * 1.6f) * MathF.PI * 0.5f) * (style == "pony" ? 1 : 0.5f) - 0.012f * MathF.Sin(t * MathF.PI) + 0.012f * t * t);
+        if (tied && System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1") GD.Print($"knot {knot} tail end {TailAt(1)} eyeY {eyeY} cy {cy} cz {cz} rz {rz}");
+        var head = new HairLocks.Head
+        {
+            Style = style, Feminine = fem, Cy = cy, Cz = cz, Rx = rx, Ry = ry, Rz = rz,
+            EyeY = eyeY, ChinY = chinY, FaceHalf = faceHalf, FringeY = fringeY, Part = part, Bottom = bottom, ShoulderY = shoulderY,
+            Under = (x, y, z) => MathF.Min(f.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z), body.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z)),
+            Body = (x, y, z) => body.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z),
+            Line = (x, y, z) => y - ShortLine(x, z),
+            Knot = knot, Tail = tied ? TailAt : null, TailLength = tailLength,
+        };
+        int seed = (look.HairColor + "-" + style + "-" + look.Skin).GetHashCode() & 0x7fffffff;
+        // (string.GetHashCode is randomised per run: a fixed hash keeps a person's hair the same.)
+        seed = 0;
+        foreach (char ch in look.HairColor + "-" + style + "-" + look.Skin) seed = seed * 31 + ch;
+        List<HairLocks.Lock>? locks;
+        HairLocks.Swept? swept = null;
+        using (Prof.Lap("hair: locks"))
+        {
+            locks = HairLocks.Plan(head, seed & 0x7fffffff);
+            if (locks is not null) swept = HairLocks.Mesh(head, locks);
         }
 
-        int n = surface.Positions.Length / 3;
-        var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n];
-        var bones = new int[n * 4]; var weights = new float[n * 4];
+        // ------------------------------------------------------------- the rig: chains the hanging hair and tails swing on
+        var build = new HairBuild();
+        var chains = new List<int[]>();
+        float top = cy - 0.02f, span = top - bottom;
+        bool hangs = kind != "short";
+        float[] angles = kind == "long" ? [-2.1f, -1.05f, 0, 1.05f, 2.1f] : [-1.9f, -0.95f, 0, 0.95f, 1.9f];
+        int links = kind == "long" ? 3 : 2;
+        if (hangs)
+        {
+            for (int c = 0; c < angles.Length; c++)
+            {
+                var chain = new int[links];
+                for (int l = 0; l < links; l++)
+                {
+                    float y = top - span * l / links;
+                    var rest = pivot + new Vector3(MathF.Sin(angles[c]) * rx * 0.9f, y, cz - MathF.Cos(angles[c]) * rz * 0.9f);
+                    int id = boneBase + build.Bones.Count;
+                    build.Bones.Add(new ExtraBone($"hair{c}_{l}", l == 0 ? Bone.Head : id - 1, rest));
+                    chain[l] = id;
+                }
+                chains.Add(chain);
+                build.Swings.Add(new HairSwing(chain, kind == "long" ? 0.9f : 0.45f, span / links, kind == "long" ? 38 : 60, kind == "long" ? 4.5f : 7) { Collide = true });
+            }
+        }
+        int[]? tail = null;
+        const int TailLinks = 4;
+        if (tied)
+        {
+            tail = new int[TailLinks];
+            for (int l = 0; l < TailLinks; l++)
+            {
+                int id = boneBase + build.Bones.Count;
+                build.Bones.Add(new ExtraBone($"tail{l}", l == 0 ? Bone.Head : id - 1, pivot + TailAt(l / (float)TailLinks)));
+                tail[l] = id;
+            }
+            // A tail is freer to swing than hair on the head (RIG_STYLES.tail).
+            var last = TailAt(1) - TailAt((TailLinks - 1f) / TailLinks);
+            build.Swings.Add(new HairSwing(tail, 1.3f, last.Length(), 30, 3.6f) { Collide = true });
+        }
+
+        // Skinning: on the head; down the fall, between the two nearest chains at the link at that height; a tail along its chain.
+        void Weigh(Vector3 lp, bool free, float along, int[] bones, float[] weights, int o)
+        {
+            bones[o] = Bone.Head; weights[o] = 1;
+            for (int k = 1; k < 4; k++) { bones[o + k] = 0; weights[o + k] = 0; }
+            if (free && tail is not null)
+            {
+                float s = Math.Clamp(along * TailLinks, 0, TailLinks - 0.001f);
+                int l0 = (int)s;
+                float hold = Smooth(0.06f, 0, along);
+                bones[o] = Bone.Head; weights[o] = hold;
+                bones[o + 1] = tail[l0]; weights[o + 1] = 1 - hold;
+                return;
+            }
+            if (!hangs) return;
+            float ss = Math.Clamp((top - lp.Y) / span * links, 0, links);
+            float sway = Smooth(0, 0.6f, ss) * Smooth(chinY + 0.06f, chinY - 0.02f, lp.Y + (kind == "long" ? 0.06f : 0.04f));
+            if (sway <= 0) return;
+            int li = Math.Min(links - 1, (int)ss);
+            float a = MathF.Atan2(lp.X, -(lp.Z - cz));
+            int c0 = 0; float u = 0;
+            if (a <= angles[0]) { c0 = 0; u = 0; }
+            else if (a >= angles[^1]) { c0 = angles.Length - 2; u = 1; }
+            else
+            {
+                while (c0 < angles.Length - 2 && a > angles[c0 + 1]) c0++;
+                u = (a - angles[c0]) / (angles[c0 + 1] - angles[c0]);
+            }
+            bones[o] = Bone.Head; weights[o] = 1 - sway;
+            bones[o + 1] = chains[c0][li]; weights[o + 1] = sway * (1 - u);
+            bones[o + 2] = chains[c0 + 1][li]; weights[o + 2] = sway * u;
+        }
+
         var hair = Hex.Linear(look.HairColor);
         var root = hair * 0.6f; root.A = 1;
-        for (int v = 0; v < n; v++)
         {
-            float x = surface.Positions[v * 3], y = surface.Positions[v * 3 + 1], z = surface.Positions[v * 3 + 2];
-            verts[v] = new Vector3(x, y, z);
-            normals[v] = new Vector3(surface.Normals[v * 3], surface.Normals[v * 3 + 1], surface.Normals[v * 3 + 2]);
-            float ly = y - pivot.Y;
-            float around = MathF.Atan2(x - pivot.X - part, z - pivot.Z + 0.012f);
-            uvs[v] = new Vector2(around * 0.5f, ly * 4);
-            // Darker deep in the hair and at the line, lighter on top.
-            float lift = Smooth(0.08f, 0.2f, ly);
-            var c = root.Lerp(hair, 0.55f + 0.45f * lift); c.A = 1;
-            colors[v] = c;
-            bones[v * 4] = Bone.Head; weights[v * 4] = 1;
-            if (chain.Count > 0)
+            int n = surface.Positions.Length / 3;
+            var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n];
+            var bones = new int[n * 4]; var weights = new float[n * 4];
+            for (int v = 0; v < n; v++)
             {
-                // Down the fall the hair hangs from the chain: the nearer link, blended to the next.
-                float top = cy - 0.02f, span = top - bottom;
-                float s = Math.Clamp((top - ly) / span * chain.Count, 0, chain.Count);
-                float sway = Smooth(0, 0.6f, s) * Smooth(chinY + 0.06f, chinY - 0.02f, ly + (kind == "long" ? 0.06f : 0.04f));
-                if (sway > 0)
-                {
-                    int l0 = Math.Min(chain.Count - 1, (int)s);
-                    float t = s - l0;
-                    int l1 = Math.Min(chain.Count - 1, l0 + 1);
-                    bones[v * 4] = Bone.Head; weights[v * 4] = 1 - sway;
-                    bones[v * 4 + 1] = chain[l0]; weights[v * 4 + 1] = sway * (l1 == l0 ? 1 : 1 - t);
-                    bones[v * 4 + 2] = chain[l1]; weights[v * 4 + 2] = l1 == l0 ? 0 : sway * t;
-                }
+                float x = surface.Positions[v * 3], y = surface.Positions[v * 3 + 1], z = surface.Positions[v * 3 + 2];
+                verts[v] = new Vector3(x, y, z);
+                normals[v] = new Vector3(surface.Normals[v * 3], surface.Normals[v * 3 + 1], surface.Normals[v * 3 + 2]);
+                float ly = y - pivot.Y;
+                float around = MathF.Atan2(x - pivot.X - part, z - pivot.Z + 0.012f);
+                uvs[v] = new Vector2(around * 0.5f, ly * 4);
+                // The volume is the hair under the locks: darker, lighter on top where it shows.
+                float lift = Smooth(0.08f, 0.2f, ly);
+                var c = root.Lerp(hair, (locks is null ? 0.55f : 0.35f) + 0.45f * lift); c.A = 1;
+                colors[v] = c;
+                Weigh(verts[v] - pivot, false, 0, bones, weights, v * 4);
             }
+            var index = new int[surface.Indices.Length];
+            for (int t = 0; t < index.Length; t += 3) { index[t] = surface.Indices[t]; index[t + 1] = surface.Indices[t + 2]; index[t + 2] = surface.Indices[t + 1]; }
+            // (The strands' grain runs down the hair: the tangent is down, laid on the surface.)
+            var tangents = new float[n * 4];
+            for (int v = 0; v < n; v++)
+            {
+                var nv = normals[v];
+                var tv = (Vector3.Down - nv * Vector3.Down.Dot(nv));
+                tv = tv.LengthSquared() > 1e-8f ? tv.Normalized() : Vector3.Back;
+                tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1;
+            }
+            build.Meshes.Add(new SkinnedPiece("hair", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Hair));
         }
-        var index = new int[surface.Indices.Length];
-        for (int t = 0; t < index.Length; t += 3) { index[t] = surface.Indices[t]; index[t + 1] = surface.Indices[t + 2]; index[t + 2] = surface.Indices[t + 1]; }
-        build.Meshes.Add(new SkinnedPiece("hair", BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs), Materials.Hair()));
-        if (chain.Count > 0) build.Swing = new HairSwing(chain.ToArray(), kind == "long" ? 0.9f : 0.5f, (cy - 0.02f - bottom) / chain.Count);
-        d.Solids.Add(f);
+        if (swept is not null && locks is not null && swept.Indices.Count > 0)
+        {
+            int n = swept.Positions.Count;
+            var verts = new Vector3[n]; var normals = swept.Normals.ToArray(); var colors = new Color[n]; var uvs = swept.Uvs.ToArray();
+            var bones = new int[n * 4]; var weights = new float[n * 4];
+            var tip = hair * 1.25f;
+            System.Threading.Tasks.Parallel.For(0, n, v =>
+            {
+                var lp = swept.Positions[v];
+                verts[v] = lp + pivot;
+                float along = swept.Along[v];
+                var lk = locks[swept.LockOf[v]];
+                var c = root.Lerp(hair, 0.55f + 0.45f * Smooth(0, 0.35f, along)).Lerp(tip, Smooth(0.6f, 1, along) * 0.6f) * swept.Shade[v];
+                c.A = 1;
+                colors[v] = c;
+                Weigh(lp, lk.Free, along, bones, weights, v * 4);
+            });
+            var index = swept.Indices.ToArray();
+            var tangents = new float[n * 4];
+            for (int v = 0; v < n; v++) { var tv = swept.Tangents[v]; tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1; }
+            build.Meshes.Add(new SkinnedPiece("locks", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Hair));
+        }
         return build;
     }
 }
@@ -213,10 +334,42 @@ public sealed class HairSwing
     readonly float _give;
     Vector3[] _tip = [], _prev = [], _root = [];
     bool _started;
-    public const float Stiff = 38, Damp = 4.5f;
+    readonly float _stiff, _damp;
+    /// <summary>Kept out of the body's proxies (the head, neck and upper back).</summary>
+    public bool Collide;
+
+    static Vector3 Closest(Vector3 a, Vector3 b, Vector3 p)
+    {
+        var ab = b - a;
+        float t = Math.Clamp((p - a).Dot(ab) / MathF.Max(1e-9f, ab.LengthSquared()), 0, 1);
+        return a + ab * t;
+    }
+
+    /// <summary>Out of the proxies, but never further than where the link hangs at rest (<paramref name="rest"/>) is: hair that lies on the head at rest stays.</summary>
+    static Vector3 KeepOut(Vector3 p, Vector3 rest, Skeleton3D sk, Transform3D world, float scale)
+    {
+        var head = world * sk.GetBoneGlobalPose(Bone.Head);
+        var neck = (world * sk.GetBoneGlobalPose(Bone.Neck)).Origin;
+        var chest = (world * sk.GetBoneGlobalPose(Bone.Chest)).Origin;
+        var up = head.Basis.Y.Normalized();
+        var back = -head.Basis.Z.Normalized();
+        Vector3 Out(Vector3 q, Vector3 c, Vector3 cRest, float r)
+        {
+            r = MathF.Min(r, (rest - cRest).Length() - 0.002f * scale);
+            var d = q - c;
+            float l = d.Length();
+            return l < r && l > 1e-6f ? c + d / l * r : q;
+        }
+        var skull = head.Origin + up * (0.1f * scale) + back * (0.01f * scale);
+        p = Out(p, skull, skull, 0.1f * scale);
+        p = Out(p, Closest(neck, head.Origin, p), Closest(neck, head.Origin, rest), 0.062f * scale);
+        Vector3 b0 = chest + back * (0.01f * scale), b1 = neck + back * (0.01f * scale);
+        p = Out(p, Closest(b0, b1, p), Closest(b0, b1, rest), 0.115f * scale);
+        return p;
+    }
 
     readonly float _lastLen;
-    public HairSwing(int[] chain, float give, float lastLen) { _chain = chain; _give = give; _lastLen = lastLen; }
+    public HairSwing(int[] chain, float give, float lastLen, float stiff = 38, float damp = 4.5f) { _chain = chain; _give = give; _lastLen = lastLen; _stiff = stiff; _damp = damp; }
 
     public void Tick(float dt, Person person)
     {
@@ -244,9 +397,11 @@ public sealed class HairSwing
             var carried = (origin - _root[l]) / dt;
             _root[l] = origin;
             // Gravity hangs it, the wind blows it (drag grows with the wind's speed), stiffness holds the groom.
-            var force = (want - _tip[l]) * Stiff - (vel - carried) * Damp - carried * (0.5f * _give) + new Vector3(0, -2.5f, 0) + wind * (0.35f * _give) + wind * MathF.Abs(Wind.GustNoise(Wind.Time * 3.1f + l)) * 0.25f * _give;
+            var force = (want - _tip[l]) * _stiff - (vel - carried) * _damp - carried * (0.5f * _give) + new Vector3(0, -2.5f, 0) + wind * (0.35f * _give) + wind * MathF.Abs(Wind.GustNoise(Wind.Time * 3.1f + l)) * 0.25f * _give;
             _prev[l] = _tip[l];
             _tip[l] += vel * dt + force * dt * dt;
+            // Kept out of the head, the neck and the upper back (capsules on the bones, as hairrig.ts's proxies).
+            if (Collide) _tip[l] = KeepOut(_tip[l], want, sk, world, fig!.Scaled.Scale.X);
             // Kept at its length from the link's root.
             var off = _tip[l] - origin;
             if (off.LengthSquared() < 1e-10f) off = want - origin;

@@ -50,10 +50,11 @@ public partial class Figure : Node3D
         var clock = Stopwatch.StartNew();
         double lap = 0;
         LastBuild.Clear();
+        Prof.Spent.Clear();
         void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); lap = now; }
 
         float lift = PersonShape.ShoeLift(look.ShoeStyle);
-        var person = PersonShape.Shape(look, lift);
+        var person = PersonShape.ShapeKept(look, lift);
         Mark("shape");
         var plan = person.Plan;
         var fig = new Figure { Name = "Figure", Person = person, Plan = plan };
@@ -64,11 +65,25 @@ public partial class Figure : Node3D
         var skin = BodyMesh.Bind(plan.Joints);
         fig.Posing = new Posing(plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" };
 
-        // Clothes and shoes first: the skin they cover is not drawn.
-        var outfit = Wardrobe.Dress(person);
+        // Side by side, across the cores: the body's blend shapes and paint; the body's field (kept
+        // per shape), then the clothes, the shoes and the hair cut from it. Only the Godot resources
+        // are made here on the main thread, after.
+        var prepTask = System.Threading.Tasks.Task.Run(() => BodyMesh.Prepare(person));
+        var paintTask = System.Threading.Tasks.Task.Run(() => SkinPaint.Paint(person));
+        var faceTask = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(person));
+        var outfit = new Dressing();
+        BodyFields.For(person, outfit);
+        Mark("body field");
+        int hairBase = Bone.Count + Outfit.BoneCount(look);
+        var hairTask = System.Threading.Tasks.Task.Run(() => { using (Prof.Lap("hair (worker)")) return HairBuilder.Build(person, outfit, hairBase); });
+        using (Prof.Lap("outfit (worker)")) Wardrobe.Dress(person, outfit);
+        if (outfit.Bones.Count != Outfit.BoneCount(look)) throw new InvalidOperationException("the clothes' bone count changed");
         Mark("outfit");
-        var colors = SkinPaint.Paint(person);
-        Mark("paint");
+        var hair = hairTask.Result;
+        Mark("hair");
+        var colors = paintTask.Result;
+        var prep = prepTask.Result;
+        Mark("paint+shapes");
         var asset = person.Human.Asset;
         Func<int, bool>? keep = null;
         if (outfit.Covered is not null)
@@ -78,8 +93,8 @@ public partial class Figure : Node3D
             for (int v = 0; v < asset.Welded; v++) hidden[v] = outfit.Covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
             keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
         }
-        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves);
-        fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look) };
+        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves, prep);
+        fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look, faceTask.Result) };
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
         Mark("body mesh");
@@ -91,6 +106,7 @@ public partial class Figure : Node3D
         }
         fig.Soles = outfit.Soles;
         fig.SoleBones = outfit.SoleBones;
+        fig.Posing.Sets = BodySets.Of(person, fig.Soles, fig.SoleBones);
 
         // Eyes, lashes, teeth: rigid on the head bone.
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
@@ -115,7 +131,6 @@ public partial class Figure : Node3D
         fig.BuildTeeth(moves[HumanMove.Jaw]);
         Mark("face parts");
 
-        var hair = HairBuilder.Build(person, outfit);
         var extra = new List<ExtraBone>(outfit.Bones);
         if (hair is not null) extra.AddRange(hair.Bones);
         foreach (var eb in extra)
@@ -138,9 +153,9 @@ public partial class Figure : Node3D
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
             }
-            if (hair.Swing is not null) fig.Swings.Add(hair.Swing);
+            fig.Swings.AddRange(hair.Swings);
         }
-        Mark("hair");
+        Mark("meshes");
         fig.Express(HumanMove.Jaw, RestJaw);
         LastBuild["total"] = Math.Round(clock.Elapsed.TotalMilliseconds, 1);
         return fig;
@@ -228,6 +243,20 @@ public partial class Figure : Node3D
         Posing.Apply(Skeleton);
         Hands(Posing.ShapeL, Posing.ShapeR);
     }
+
+    /// <summary>The lowest posed point of the seat, in this node's (Figure's) frame: what rests on a mattress.</summary>
+    public float LowestSeat() => Posing.Sets is { } s && !s.Seat.Empty ? Posing.Lowest(s.Seat).Y * Plan.Marks.Scale : 0;
+
+    /// <summary>The lowest posed sole point of one foot (1 left, -1 right), in this node's frame.</summary>
+    public float LowestSole(int side)
+    {
+        if (Posing.Sets is not { } s) return LowestSole();
+        var set = side > 0 ? s.SoleL : s.SoleR;
+        return set.Empty ? LowestSole() : Posing.Lowest(set).Y * Plan.Marks.Scale;
+    }
+
+    /// <summary>The posed ankle of one foot (1 left, -1 right), in this node's frame.</summary>
+    public Vector3 Ankle(int side) => Posing.Frames()[side > 0 ? Bone.FootL : Bone.FootR].Origin * Plan.Marks.Scale;
 
     /// <summary>The lowest posed sole point, in this node's (Figure's) frame.</summary>
     public float LowestSole()

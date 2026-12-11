@@ -1,42 +1,136 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Hearth.People;
 
-/// <summary>A garment, shoe or hair mesh ready to skin to the figure's skeleton.</summary>
-public sealed record SkinnedPiece(string Name, ArrayMesh Mesh, Material Material);
+/// <summary>
+/// A garment, shoe or hair mesh ready to skin to the figure's skeleton. Its arrays are worked out
+/// on any thread; the Godot mesh and material are made on first use, on the main thread.
+/// </summary>
+public sealed class SkinnedPiece
+{
+    public readonly string Name;
+    readonly Func<ArrayMesh> _makeMesh;
+    readonly Func<Material> _makeMaterial;
+    ArrayMesh? _mesh;
+    Material? _material;
 
-/// <summary>What the clothes and shoes give the figure.</summary>
+    public SkinnedPiece(string name, Func<ArrayMesh> mesh, Func<Material> material) { Name = name; _makeMesh = mesh; _makeMaterial = material; }
+    public SkinnedPiece(string name, ArrayMesh mesh, Material material) : this(name, () => mesh, () => material) { _mesh = mesh; _material = material; }
+
+    public ArrayMesh Mesh => _mesh ??= _makeMesh();
+    public Material Material => _material ??= _makeMaterial();
+}
+
+/// <summary>What the clothes and shoes give the figure. Garments are cut side by side: add through the methods.</summary>
 public sealed class Dressing
 {
     public readonly List<SkinnedPiece> Meshes = new();
     /// <summary>True where skin is well under cloth and need not be drawn (body metres).</summary>
-    public Func<float, float, float, bool>? Covered;
+    public Func<float, float, float, bool>? Covered => _covers.Count == 0 ? null : (x, y, z) =>
+    {
+        foreach (var c in _covers) if (c(x, y, z)) return true;
+        return false;
+    };
+    readonly List<Func<float, float, float, bool>> _covers = new();
+    public void AddCover(Func<float, float, float, bool> cover) { lock (_sync) _covers.Add(cover); }
     /// <summary>Sole points (rest body space) and their bones.</summary>
     public Vector3[] Soles = [];
     public int[] SoleBones = [];
     /// <summary>Solid things (garment fields) the hair must lie outside of, body metres.</summary>
     public readonly List<Field> Solids = new();
-    /// <summary>The body's distance field (body metres), once made.</summary>
-    public Field? BodyField;
-    public Func<float, float, float, int[], float[], int>? Weigh;
+    /// <summary>The body's distance field (body metres), and the softened copy cloth is cut from.</summary>
+    public Field? BodyField, SoftField;
+    /// <summary>Bone weights for points near the skin (thread-safe).</summary>
+    public SkinWeigher? Weigher;
     /// <summary>Bones the clothes add to the skeleton (a skirt's hem), indexed from Bone.Count on.</summary>
     public readonly List<ExtraBone> Bones = new();
     /// <summary>What swings those bones each frame.</summary>
     public readonly List<HairSwing> Swings = new();
+
+    readonly object _sync = new();
+    public void Add(SkinnedPiece piece) { lock (_sync) Meshes.Add(piece); }
+    public void AddSolid(Field f) { lock (_sync) Solids.Add(f); }
+}
+
+/// <summary>
+/// The body's fields, kept for the next build of the same shape (the web build's remember("field")):
+/// a new top, hair or colour keeps them. Flat shoes share one field, moved to each lift.
+/// </summary>
+public static class BodyFields
+{
+    sealed record Kept(Field Hard, Field Soft, float Lift);
+    static readonly LinkedList<(string key, Kept kept)> _kept = new();
+    const int Most = 4;
+
+    /// <summary>The look keys that change the body's shape (not its world scale, paint or clothes).</summary>
+    static readonly HashSet<string> NotShape = new()
+    {
+        "height", "blush", "lipTint", "liner", "freckles", "skin", "eye", "lipColor", "hair", "hairColor",
+        "topStyle", "top", "topAccent", "print", "belt", "necklace", "earrings", "bottomStyle", "bottom", "shoeStyle", "shoes",
+        "makeup", "glasses", "brows",
+    };
+
+    public static string ShapeKey(LookData.Appearance look, float lift)
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(look.ToJson())!.AsObject();
+        var parts = new List<string> { lift.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        foreach (var kv in json) if (!NotShape.Contains(kv.Key)) parts.Add($"{kv.Key}={kv.Value?.ToJsonString()}");
+        parts.Sort(StringComparer.Ordinal);
+        return string.Join("|", parts);
+    }
+
+    /// <summary>Fill the dressing's fields and weigher for this person: kept, or made now.</summary>
+    public static void For(ShapedPerson person, Dressing d)
+    {
+        float lift = person.Lift;
+        // (A heel's lift tips the feet, so only flat shoes share.)
+        string key = ShapeKey(person.Look, lift > 0.03f ? lift : -1);
+        Kept? kept = null;
+        lock (_kept)
+            for (var node = _kept.First; node is not null; node = node.Next)
+                if (node.Value.key == key) { kept = node.Value.kept; _kept.Remove(node); _kept.AddLast(node); break; }
+        Figure.LastBuild["(field kept)"] = kept is null ? 0 : 1;
+        if (kept is null)
+        {
+            var hard = Field.OfBody(person, Outfit.BodyCell);
+            var soft = hard.Smoothed(3);
+            kept = new Kept(hard, soft, lift);
+            lock (_kept)
+            {
+                _kept.AddLast((key, kept));
+                while (_kept.Count > Most) _kept.RemoveFirst();
+            }
+        }
+        d.BodyField = Raise(kept.Hard, lift - kept.Lift);
+        d.SoftField = Raise(kept.Soft, lift - kept.Lift);
+        d.Weigher = new SkinWeigher(person);
+    }
+
+    /// <summary>The same field, moved up (it shares the data).</summary>
+    static Field Raise(Field f, float by) => by == 0 ? f : new Field { Nx = f.Nx, Ny = f.Ny, Nz = f.Nz, Cell = f.Cell, Ox = f.Ox, Oy = f.Oy + by, Oz = f.Oz, Data = f.Data };
+
+    public static void Forget() { lock (_kept) _kept.Clear(); }
 }
 
 /// <summary>Dresses a shaped person: the clothes (Outfit), the shoes (Shoes) and the sole points.</summary>
 public static class Wardrobe
 {
+    /// <summary>Cut the clothes and make the shoes, side by side, on a dressing whose fields are filled (<see cref="BodyFields.For"/>).</summary>
+    public static Dressing Dress(ShapedPerson person, Dressing d)
+    {
+        Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d), () => Wear.Make(person, d));
+        if (d.Soles.Length == 0) SkinSoles(person, d);
+        return d;
+    }
+
     public static Dressing Dress(ShapedPerson person)
     {
         var d = new Dressing();
-        Outfit.Cut(person, d);
-        Shoes.Make(person, d);
-        if (d.Soles.Length == 0) SkinSoles(person, d);
-        return d;
+        BodyFields.For(person, d);
+        return Dress(person, d);
     }
 
     /// <summary>The bare feet's soles: the lowest skin of each foot (SOLE_BAND).</summary>

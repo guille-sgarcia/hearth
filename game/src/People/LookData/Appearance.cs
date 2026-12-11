@@ -76,6 +76,19 @@ public sealed class Appearance
         return null;
     }
 
+    /// <summary>A text extra by its TypeScript name (a style or a colour), or the default when the look does not carry it.</summary>
+    public string Text(string key, string fallback = "")
+    {
+        if (Extra is not null && Extra.TryGetValue(key, out var e) && e.ValueKind == JsonValueKind.String) return e.GetString() ?? fallback;
+        return fallback;
+    }
+
+    public void SetExtra(string key, string value)
+    {
+        Extra ??= new Dictionary<string, JsonElement>();
+        Extra[key] = JsonSerializer.SerializeToElement(value);
+    }
+
     public void SetExtra(string key, double value)
     {
         Extra ??= new Dictionary<string, JsonElement>();
