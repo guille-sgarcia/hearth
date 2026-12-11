@@ -1,0 +1,642 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using SimTime = Hearth.Core.Sim.Time;
+using static Hearth.Hud.HudParts;
+
+namespace Hearth.Hud;
+
+/// <summary>
+/// The play HUD (src/hud/hud.ts, action-menu.ts and picture.ts): the shelf along the bottom (portrait,
+/// mood, money, needs, clock and pace, camera glance, bonds and the journal), the workplace board, the
+/// E prompt, the action card and queue, toasts, and the People, Homes and Picture pop-ups.
+///
+/// <para>Add it anywhere in the tree and <see cref="Attach"/> a session. It draws on its own canvas
+/// layer, scaled for the window (<see cref="UiScale"/>), so it reads the same at 1080p and 4K.</para>
+/// </summary>
+public partial class GameHud : CanvasLayer
+{
+    /// <summary>The design height: at 900 logical pixels tall the HUD is drawn 1:1.</summary>
+    public const float DesignHeight = 900f;
+    const float ShelfHeight = 92f;
+
+    IHudSession? session;
+    HudState? state;
+    long painted = -1;
+    readonly ConcurrentQueue<string> notices = new();
+    readonly HudPopups popups = new();
+
+    /// <summary>Screen point of a world point (the play camera's <c>UnprojectPosition</c>), or null behind it. Places the action card.</summary>
+    public Func<Vector3, Vector2?>? Project { get; set; }
+
+    /// <summary>Picture settings changed in the panel (already saved to user://picture.json): apply them.</summary>
+    public event Action<Hearth.View.PictureSettings>? PictureChanged;
+
+    /// <summary>The HUD's own scale; 0 follows the window (height / 900, at least 1).</summary>
+    public float UiScale
+    {
+        get => prefs.Scale;
+        set { prefs.Scale = value; prefs.Save(); Relayout(); }
+    }
+
+    /// <summary>The scale in use now.</summary>
+    public float AppliedScale { get; private set; } = 1;
+
+    internal HudPrefs prefs = HudPrefs.Load();
+
+    // ---- Parts
+    Control frame = null!;
+    PanelContainer shelf = null!;
+    Label moodWord = null!;
+    Portrait portrait = null!;
+    Label purseValue = null!;
+    Label nameLabel = null!, jobLabel = null!, purseLabel = null!, rentNote = null!;
+    Button tenureButton = null!, switchButton = null!;
+    GridContainer needsGrid = null!;
+    readonly Dictionary<string, (Label Name, ProgressBar Bar, StyleBoxFlat Fill)> needRows = new();
+    readonly Button[] paceButtons = new Button[4];
+    Label clockLabel = null!, phaseLabel = null!, laneLabel = null!;
+    Button followButton = null!, floorButton = null!, wallsButton = null!;
+    HBoxContainer bonds = null!;
+    string bondsKey = "";
+    Button moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
+    PanelContainer prompt = null!;
+    Label promptLabel = null!;
+    VBoxContainer toasts = null!;
+    double shownMarks = double.NaN;
+    Tween? marksTween;
+
+    internal DutyPanel duty = null!;
+    internal HouseholdMenus menus = null!;
+    internal PicturePanel picture = null!;
+    internal ActionCard card = null!;
+
+    /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
+    double paceMemory = SimTime.DEFAULT_TIMESCALE;
+    string walls = "cut";
+
+    public HudState? State => state;
+    public IHudSession? Session => session;
+
+    public void Attach(IHudSession next)
+    {
+        if (session != null) session.Notice -= OnNotice;
+        session = next;
+        session.Notice += OnNotice;
+        painted = -1;
+    }
+
+    void OnNotice(string line) => notices.Enqueue(line);
+
+    /// <summary>A live portrait texture; null for the painted one.</summary>
+    public Texture2D? PortraitTexture
+    {
+        get => portrait.Live;
+        set => portrait.Live = value;
+    }
+
+    public override void _Ready()
+    {
+        Layer = 10;
+        frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Ignore, Theme = HudTheme.Get() };
+        AddChild(frame);
+        BuildShelf();
+
+        prompt = Make<PanelContainer>("PromptPanel", "Prompt");
+        prompt.MouseFilter = Control.MouseFilterEnum.Ignore;
+        promptLabel = Text("PromptLabel");
+        prompt.AddChild(promptLabel);
+        prompt.Visible = false;
+        frame.AddChild(prompt);
+
+        toasts = Column(8);
+        toasts.Name = "Toasts";
+        toasts.Alignment = BoxContainer.AlignmentMode.Begin;
+        frame.AddChild(toasts);
+
+        duty = new DutyPanel(this);
+        frame.AddChild(duty.Root);
+        card = new ActionCard(this);
+        frame.AddChild(card.Queue);
+        frame.AddChild(card.Root);
+        menus = new HouseholdMenus(this);
+        frame.AddChild(menus.People);
+        frame.AddChild(menus.Homes);
+        picture = new PicturePanel(this);
+        frame.AddChild(picture.Root);
+
+        popups.Register(menus.People, (open) => menus.TogglePeople(open));
+        popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
+        popups.Register(picture.Root, (open) => picture.Toggle(open));
+        popups.Register(card.Root, (open) => { if (!open) card.Close(); });
+
+        GetViewport().SizeChanged += Relayout;
+        Relayout();
+    }
+
+    internal void ClosePopups(Control? except = null) => popups.CloseAll(except);
+
+    internal void Post(HudCommand command) => session?.Post(command);
+
+    internal void EmitPicture(Hearth.View.PictureSettings settings) => PictureChanged?.Invoke(settings);
+
+    void Relayout()
+    {
+        if (frame == null) return;
+        var size = GetViewport().GetVisibleRect().Size;
+        var scale = prefs.Scale > 0 ? prefs.Scale : Mathf.Max(1f, size.Y / DesignHeight);
+        // Never so large that the shelf cannot fit its three parts.
+        scale = Mathf.Min(scale, Mathf.Max(0.75f, size.X / 1180f));
+        AppliedScale = scale;
+        Scale = new Vector2(scale, scale);
+        frame.Position = Vector2.Zero;
+        frame.Size = size / scale;
+        LayoutFixed();
+    }
+
+    /// <summary>Places the parts that hang off the frame's edges.</summary>
+    void LayoutFixed()
+    {
+        var size = frame.Size;
+        shelf.Position = new Vector2(0, size.Y - ShelfHeight);
+        shelf.Size = new Vector2(size.X, ShelfHeight);
+        var promptSize = prompt.GetCombinedMinimumSize();
+        prompt.Size = promptSize;
+        prompt.Position = new Vector2((size.X - promptSize.X) / 2, size.Y - ShelfHeight - 14 - promptSize.Y);
+        var toastWidth = Mathf.Min(560, size.X - 32);
+        toasts.Size = new Vector2(toastWidth, 0);
+        toasts.Position = new Vector2((size.X - toastWidth) / 2, 22);
+        duty.Layout(size, ShelfHeight);
+        card.Layout(size, ShelfHeight, prompt.Visible ? promptSize.Y + 14 : 0);
+        menus.Layout(size, ShelfHeight);
+        picture.Layout(size);
+        // Too narrow for the bonds beside the journal (style.css hid them under 1120px).
+        bonds.Visible = size.X >= 1300;
+    }
+
+    void BuildShelf()
+    {
+        shelf = Make<PanelContainer>("Shelf", "Shelf");
+        frame.AddChild(shelf);
+        var columns = new HBoxContainer { Name = "Columns", MouseFilter = Control.MouseFilterEnum.Ignore };
+        columns.AddThemeConstantOverride("separation", 24);
+        shelf.AddChild(columns);
+
+        // ---- Who: mood, portrait and purse, identity, needs.
+        var who = Row(12);
+        who.Name = "Who";
+        who.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        who.SizeFlagsStretchRatio = 1;
+        columns.AddChild(who);
+
+        var moodHolder = new Control { CustomMinimumSize = new Vector2(14, ShelfHeight), MouseFilter = Control.MouseFilterEnum.Ignore };
+        moodWord = Text("MoodLabel");
+        moodWord.HorizontalAlignment = HorizontalAlignment.Center;
+        moodWord.VerticalAlignment = VerticalAlignment.Center;
+        moodWord.Size = new Vector2(76, 14);
+        moodWord.Rotation = -Mathf.Pi / 2;
+        moodWord.Position = new Vector2(0, ShelfHeight / 2 + 38 - 4);
+        moodWord.AddThemeFontOverride("font", Spaced(HudTheme.Face(false, 650), 1.4f));
+        moodHolder.AddChild(moodWord);
+        who.AddChild(moodHolder);
+
+        // The portrait rises out of the shelf, as on the web.
+        var portraitCol = new Control { CustomMinimumSize = new Vector2(74, ShelfHeight), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var portraitFrame = Make<PanelContainer>("PortraitFrame");
+        portraitFrame.ClipChildren = CanvasItem.ClipChildrenMode.AndDraw;
+        portraitFrame.Position = new Vector2(2, -26);
+        portraitFrame.Size = new Vector2(70, 92);
+        portraitFrame.MouseFilter = Control.MouseFilterEnum.Ignore;
+        portrait = new Portrait { CustomMinimumSize = new Vector2(70, 92), MouseFilter = Control.MouseFilterEnum.Ignore };
+        portraitFrame.AddChild(portrait);
+        portraitCol.AddChild(portraitFrame);
+        var funds = Row(6);
+        funds.Alignment = BoxContainer.AlignmentMode.Center;
+        funds.Position = new Vector2(0, 68);
+        funds.Size = new Vector2(74, 20);
+        funds.AddChild(new Coin { CustomMinimumSize = new Vector2(14, 14), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore });
+        purseValue = Text("PurseLabel");
+        funds.AddChild(purseValue);
+        portraitCol.AddChild(funds);
+        who.AddChild(portraitCol);
+
+        var identity = Column(1);
+        identity.Alignment = BoxContainer.AlignmentMode.Center;
+        identity.SizeFlagsVertical = Control.SizeFlags.Fill;
+        nameLabel = Text("NameLabel");
+        jobLabel = Text("MetaLabel");
+        purseLabel = Text("MetaLabel");
+        rentNote = Text("RentNote");
+        rentNote.Visible = false;
+        identity.AddChild(nameLabel);
+        identity.AddChild(jobLabel);
+        identity.AddChild(purseLabel);
+        identity.AddChild(rentNote);
+        var homeRow = Row(4);
+        homeRow.AddThemeConstantOverride("separation", 4);
+        tenureButton = Button("PillButton", "", () => Post(new HudCommand.Tenure()), "Buy the home, or go back to renting it");
+        switchButton = Button("PillButton", "", () => Post(new HudCommand.SwitchHome(null)), "Play the other household; the street stays as it is");
+        homeRow.AddChild(tenureButton);
+        homeRow.AddChild(switchButton);
+        var homeHolder = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        homeHolder.AddThemeConstantOverride("margin_top", 3);
+        homeHolder.AddChild(homeRow);
+        identity.AddChild(homeHolder);
+        who.AddChild(identity);
+
+        needsGrid = new GridContainer { Columns = 2, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        needsGrid.AddThemeConstantOverride("h_separation", 12);
+        needsGrid.AddThemeConstantOverride("v_separation", 5);
+        who.AddChild(needsGrid);
+
+        // ---- Time: pace, clock, camera glance.
+        var timebar = Row(10);
+        timebar.Name = "Timebar";
+        timebar.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        columns.AddChild(timebar);
+        var paces = Row(2);
+        paces.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        string[] paceTips = { "Hold the day (Space)", "Day pace (1)", "Hurry (2)", "Rush (3)" };
+        for (var i = 0; i < 4; i++)
+        {
+            var index = i;
+            var button = Button("PaceButton", i == 0 ? "" : i.ToString(), () => SetPace(SimTime.PACE_SCALE[index]), paceTips[i], toggle: true);
+            button.CustomMinimumSize = new Vector2(26, 26);
+            button.ActionMode = BaseButton.ActionModeEnum.Press;
+            if (i == 0)
+            {
+                var glyph = new HoldGlyph(button);
+                glyph.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                button.AddChild(glyph);
+            }
+            paceButtons[i] = button;
+            paces.AddChild(button);
+        }
+        timebar.AddChild(paces);
+        var clock = Column(1);
+        clock.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        clockLabel = Text("ClockLabel");
+        phaseLabel = Text("FaintLabel");
+        laneLabel = Text("FaintLabel");
+        clock.AddChild(clockLabel);
+        clock.AddChild(phaseLabel);
+        clock.AddChild(laneLabel);
+        timebar.AddChild(clock);
+        var glance = Row(2);
+        glance.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        followButton = Button("Button", "Follow", null, "The camera follows the person you play", toggle: true);
+        followButton.ButtonPressed = true;
+        followButton.Toggled += (on) => Post(new HudCommand.Follow(on));
+        floorButton = Button("Button", "Upper", () =>
+        {
+            var story = floorButton.Text == "Upper" ? 1 : 0;
+            floorButton.Text = story == 1 ? "Ground" : "Upper";
+            SetFollow(false);
+            Post(new HudCommand.Floor(story));
+        }, "Look at the other floor");
+        wallsButton = Button("Button", "Cut", () =>
+        {
+            walls = walls switch { "cut" => "down", "down" => "up", _ => "cut" };
+            wallsButton.Text = walls switch { "down" => "Hide", "up" => "Show", _ => "Cut" };
+            Post(new HudCommand.Walls(walls));
+        }, "Walls: cut away, hidden or shown");
+        glance.AddChild(followButton);
+        glance.AddChild(floorButton);
+        glance.AddChild(wallsButton);
+        timebar.AddChild(glance);
+
+        // ---- Side: bonds and the journal.
+        var side = Row(16);
+        side.Name = "Side";
+        side.Alignment = BoxContainer.AlignmentMode.End;
+        side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        side.SizeFlagsStretchRatio = 1;
+        columns.AddChild(side);
+        bonds = Row(14);
+        bonds.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        side.AddChild(bonds);
+        var journal = new GridContainer { Columns = 4, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        journal.AddThemeConstantOverride("h_separation", 2);
+        journal.AddThemeConstantOverride("v_separation", 2);
+        homesButton = Button("Button", "Homes", () => menus.TogglePeopleOrHomes(homes: true), "Play another household on the lane");
+        moneyButton = Button("Button", "Tracked money", () =>
+        {
+            var next = state?.MoneyMode == "tracked" ? "simple" : "tracked";
+            Post(new HudCommand.Money(next));
+        }, "Simple: one purse. Tracked: paid at the workplace");
+        var makeOver = Button("Button", "Make over", () => Post(new HudCommand.MakeOver(null)), "Change how they look");
+        peopleButton = Button("Button", "People", () => menus.TogglePeopleOrHomes(homes: false), "The household: looks and outfits");
+        pictureButton = Button("Button", "Picture", () => picture.Toggle(!picture.Root.Visible), "Picture settings");
+        var save = Button("Button", "Save", () => Post(new HudCommand.Save()), "Save the day");
+        var load = Button("Button", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
+        foreach (var b in new[] { homesButton, moneyButton, makeOver, peopleButton, pictureButton, save, load }) journal.AddChild(b);
+        side.AddChild(journal);
+    }
+
+    internal Button HomesButton => homesButton;
+    internal Button PeopleButton => peopleButton;
+    internal Button PictureButton => pictureButton;
+
+    static FontVariation Spaced(FontVariation face, float spacing)
+    {
+        face.SpacingGlyph = (int)Math.Round(spacing);
+        return face;
+    }
+
+    /// <summary>main.ts setPace: the pace buttons, Space and 1–3.</summary>
+    public void SetPace(double scale)
+    {
+        if (scale > 0) paceMemory = scale;
+        Post(new HudCommand.Pace(scale));
+        var index = SimTime.MatchingPace(scale);
+        for (var i = 0; i < 4; i++) paceButtons[i].SetPressedNoSignal(i == index);
+    }
+
+    /// <summary>The Follow button, when the camera is panned free or brought back (hud.setFollow).</summary>
+    public void SetFollow(bool on)
+    {
+        followButton.SetPressedNoSignal(on);
+        if (on) floorButton.Text = "Upper";
+    }
+
+    /// <summary>Show or hide the whole HUD (the creator hides it), eased.</summary>
+    public void SetHidden(bool hidden)
+    {
+        var tween = frame.CreateTween();
+        if (!hidden) frame.Visible = true;
+        tween.TweenProperty(frame, "modulate:a", hidden ? 0f : 1f, Ease);
+        if (hidden) tween.TweenCallback(Callable.From(() => frame.Visible = false));
+        if (hidden) ClosePopups();
+    }
+
+    /// <summary>Open the action card on an object id, "person:ID", "stair:ID", or the floor (with its point).</summary>
+    public void OpenCard(string target, Vector3? ground = null, int story = 0) => card.Open(target, ground, story);
+
+    public void CloseCard() => card.Close();
+
+    // ---- Toasts
+
+    /// <summary>A short line at the top (hud.toast). Repeats of the line on show restart its timer.</summary>
+    public void Toast(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        foreach (var child in toasts.GetChildren().OfType<PanelContainer>())
+        {
+            if (child.GetMeta("text", "").AsString() == text && !child.HasMeta("leaving"))
+            {
+                child.SetMeta("born", (double)Godot.Time.GetTicksMsec());
+                return;
+            }
+        }
+        var panel = Make<PanelContainer>("ToastPanel");
+        panel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        panel.MouseFilter = Control.MouseFilterEnum.Ignore;
+        panel.SetMeta("text", text);
+        panel.SetMeta("born", (double)Godot.Time.GetTicksMsec());
+        var label = Text("ToastLabel", text);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.AddChild(label);
+        panel.Modulate = new Color(1, 1, 1, 0);
+        toasts.AddChild(panel);
+        // At most three at once: the oldest goes first.
+        var live = toasts.GetChildren().OfType<PanelContainer>().Where((p) => !p.HasMeta("leaving")).ToList();
+        if (live.Count > 3) Dismiss(live[0]);
+        var tween = panel.CreateTween().SetParallel();
+        tween.TweenProperty(panel, "modulate:a", 1f, Ease).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        panel.PivotOffset = new Vector2(panel.GetCombinedMinimumSize().X / 2, 0);
+        tween.TweenProperty(panel, "scale", Vector2.One, Ease).From(new Vector2(0.9f, 0.9f)).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    }
+
+    void Dismiss(PanelContainer panel)
+    {
+        if (panel.HasMeta("leaving")) return;
+        panel.SetMeta("leaving", true);
+        var tween = panel.CreateTween();
+        tween.TweenProperty(panel, "modulate:a", 0f, 0.3f);
+        tween.TweenCallback(Callable.From(panel.QueueFree));
+    }
+
+    // ---- Every frame
+
+    public override void _Process(double delta)
+    {
+        while (notices.TryDequeue(out var line)) Toast(line);
+        var now = (double)Godot.Time.GetTicksMsec();
+        foreach (var child in toasts.GetChildren().OfType<PanelContainer>())
+        {
+            if (now - child.GetMeta("born", now).AsDouble() > 2600) Dismiss(child);
+        }
+        var next = session?.State;
+        if (next != null && next.Stamp != painted)
+        {
+            painted = next.Stamp;
+            state = next;
+            Paint(next);
+        }
+        card.Place();
+    }
+
+    void Paint(HudState s)
+    {
+        nameLabel.Text = s.Name;
+        jobLabel.Text = s.JobLine;
+        jobLabel.Visible = s.JobLine.Length > 0;
+        moodWord.Text = s.Mood.ToUpperInvariant();
+        moodWord.AddThemeColorOverride("font_color", HudTheme.MoodTone(s.Mood));
+        portrait.SetLook(s.Look);
+        purseLabel.Text = s.PurseLabel;
+        rentNote.Text = s.RentNote;
+        rentNote.Visible = s.RentNote.Length > 0;
+        CountMarks(s.Marks);
+        tenureButton.Text = s.TenureLabel;
+        switchButton.Text = s.SwitchLabel;
+        switchButton.Visible = s.SwitchLabel.Length > 0;
+        moneyButton.Text = s.MoneyMode == "tracked" ? "Simple money" : "Tracked money";
+
+        clockLabel.Text = s.Clock;
+        phaseLabel.Text = s.PhaseLine;
+        laneLabel.Text = s.LaneLine;
+        for (var i = 0; i < 4; i++) paceButtons[i].SetPressedNoSignal(i == s.Pace);
+        if (s.TimeScale > 0) paceMemory = s.TimeScale;
+
+        PaintNeeds(s.Needs);
+        PaintBonds(s.Bonds);
+
+        var hadPrompt = prompt.Visible;
+        if (s.Prompt != promptLabel.Text || s.Prompt.Length == 0 != !prompt.Visible)
+        {
+            promptLabel.Text = s.Prompt;
+            if (s.Prompt.Length > 0 && !hadPrompt) HudParts.Show(prompt, true);
+            else if (s.Prompt.Length == 0 && hadPrompt) HudParts.Show(prompt, false);
+        }
+        duty.Paint(s);
+        menus.Refresh(s);
+        card.Paint(s);
+        LayoutFixed();
+    }
+
+    /// <summary>The purse counts to its new value instead of jumping.</summary>
+    void CountMarks(double marks)
+    {
+        if (double.IsNaN(shownMarks) || Math.Abs(marks - shownMarks) > 5000)
+        {
+            shownMarks = marks;
+            purseValue.Text = ((long)marks).ToString();
+            return;
+        }
+        if (marks == shownMarks) return;
+        marksTween?.Kill();
+        var from = shownMarks;
+        shownMarks = marks;
+        marksTween = purseValue.CreateTween();
+        marksTween.TweenMethod(Callable.From<double>((v) => purseValue.Text = ((long)Math.Round(v)).ToString()), from, marks, 0.6)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+    }
+
+    void PaintNeeds(List<HudNeed> needs)
+    {
+        var ids = string.Join(",", needs.Select((n) => n.Id));
+        if (ids != string.Join(",", needRows.Keys))
+        {
+            Clear(needsGrid);
+            needRows.Clear();
+            foreach (var need in needs)
+            {
+                var row = Row(5);
+                var name = Text("NeedName", need.Label);
+                name.CustomMinimumSize = new Vector2(48, 0);
+                var bar = Make<ProgressBar>("NeedBar");
+                bar.ShowPercentage = false;
+                bar.MinValue = 0;
+                bar.MaxValue = 100;
+                bar.Value = need.Value;
+                bar.CustomMinimumSize = new Vector2(64, 6);
+                bar.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                bar.MouseFilter = Control.MouseFilterEnum.Pass;
+                var fill = (StyleBoxFlat)bar.GetThemeStylebox("fill").Duplicate();
+                bar.AddThemeStyleboxOverride("fill", fill);
+                row.AddChild(name);
+                row.AddChild(bar);
+                row.MouseFilter = Control.MouseFilterEnum.Pass;
+                needsGrid.AddChild(row);
+                needRows[need.Id] = (name, bar, fill);
+            }
+        }
+        foreach (var need in needs)
+        {
+            var (name, bar, fill) = needRows[need.Id];
+            var value = Math.Round(need.Value);
+            var low = value < 28;
+            var tone = low ? HudTheme.Low : HudTheme.NeedTone(need.Id);
+            if (fill.BgColor != tone) fill.BgColor = tone;
+            name.AddThemeColorOverride("font_color", low ? HudTheme.Low : HudTheme.InkA(0.72f));
+            bar.TooltipText = $"{need.Label} {value}";
+            if (Math.Abs(bar.Value - value) >= 0.5)
+            {
+                var tween = bar.CreateTween();
+                tween.TweenProperty(bar, "value", value, 0.45).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            }
+        }
+    }
+
+    void PaintBonds(List<HudBond> list)
+    {
+        var key = string.Join("|", list.Select((b) => $"{b.FirstName}:{b.Word}:{b.Title}"));
+        if (key == bondsKey) return;
+        bondsKey = key;
+        Clear(bonds);
+        foreach (var bond in list.Take(5))
+        {
+            var item = Column(0);
+            item.MouseFilter = Control.MouseFilterEnum.Pass;
+            item.TooltipText = bond.Title;
+            item.AddChild(Text("BondName", bond.FirstName));
+            item.AddChild(Text("BondWord", bond.Word));
+            bonds.AddChild(item);
+        }
+    }
+
+    // ---- Keys: Escape closes pop-ups; Space and 1–3 set the pace (main.ts).
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true } k && k.Keycode is Key.Tab or Key.Up or Key.Down or Key.Left or Key.Right) KeyboardNav = true;
+        else if (e is InputEventMouseButton { Pressed: true }) KeyboardNav = false;
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && popups.AnyOpen())
+        {
+            ClosePopups();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (e is InputEventMouseButton { Pressed: true } click) menus.ClickedAt(click.Position / AppliedScale);
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false } key || session == null) return;
+        if (key.CtrlPressed || key.AltPressed || key.MetaPressed) return;
+        switch (key.Keycode)
+        {
+            case Key.Tab when GetViewport().GuiGetFocusOwner() == null:
+                // Keyboard play starts at the shelf's first button (or the open pop-up's).
+                KeyboardNav = true;
+                var open = new Control[] { card.Root, picture.Root, menus.People, menus.Homes }.FirstOrDefault((c) => c.Visible);
+                (open != null ? FirstFocus(open) : FirstFocus(shelf))?.GrabFocus();
+                break;
+            case Key.Space:
+                SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);
+                break;
+            case Key.Key1:
+            case Key.Key2:
+            case Key.Key3:
+                SetPace(SimTime.PACE_SCALE[(int)(key.Keycode - Key.Key0)]);
+                break;
+            default:
+                return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The pause glyph of the first pace button (two rounded bars).</summary>
+    sealed partial class HoldGlyph : Control
+    {
+        readonly Button button;
+        public HoldGlyph() { button = null!; }
+        public HoldGlyph(Button owner)
+        {
+            button = owner;
+            MouseFilter = MouseFilterEnum.Ignore;
+            owner.Toggled += (_) => QueueRedraw();
+            owner.MouseEntered += QueueRedraw;
+            owner.MouseExited += QueueRedraw;
+        }
+
+        public override void _Draw()
+        {
+            var on = button.ButtonPressed;
+            var color = on ? HudTheme.Cream : button.IsHovered() ? HudTheme.Ink : HudTheme.InkA(0.55f);
+            var c = Size / 2;
+            var bar = new StyleBoxFlat { BgColor = color, AntiAliasing = true };
+            bar.SetCornerRadiusAll(1);
+            DrawStyleBox(bar, new Rect2(c.X - 4.2f, c.Y - 5.5f, 3.2f, 11));
+            DrawStyleBox(bar, new Rect2(c.X + 1f, c.Y - 5.5f, 3.2f, 11));
+        }
+
+        public override void _Process(double delta) => QueueRedraw();
+    }
+
+    /// <summary>The gold coin beside the purse.</summary>
+    sealed partial class Coin : Control
+    {
+        public override void _Draw()
+        {
+            var c = Size / 2;
+            var r = Mathf.Min(Size.X, Size.Y) / 2;
+            DrawCircle(c, r, Color.FromHtml("#a87a22"), true, -1, true);
+            DrawCircle(c + new Vector2(-0.4f, -0.4f), r - 1.2f, HudTheme.Coin, true, -1, true);
+            DrawCircle(c + new Vector2(-r * 0.3f, -r * 0.3f), r * 0.42f, Color.FromHtml("#ffe7a3"), true, -1, true);
+        }
+    }
+}
