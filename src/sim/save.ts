@@ -67,7 +67,11 @@ function strip(world: World): SaveEnvelope["world"] {
     relationships: world.relationships.map((rel) => ({ ...rel })),
     society: structuredClone(world.society),
     households: world.households.map((home) => ({ ...home, memberIds: [...home.memberIds] })),
+    visits: world.visits.map((visit) => ({ ...visit })),
     activeChunks: [...world.activeChunks],
+    moneyMode: world.moneyMode === "tracked" ? "tracked" : "simple",
+    shiftRun: [...world.shiftRun],
+    shiftBank: { ...world.shiftBank },
     economy: structuredClone(world.economy),
     economyRemainder: world.economyRemainder,
     bondCity: structuredClone(world.bondCity),
@@ -158,7 +162,6 @@ export function deserializeWorld(raw: string): World {
     cleanGoals(agent, world);
     cleanMind(agent);
     cleanSkills(agent);
-    cleanVisit(agent);
     const look = validateLook(agent.look, CATALOGUE).value;
     agent.wearing = validateWearing(agent.wearing, look);
     agent.lastWorn = cleanLastWorn(agent.lastWorn);
@@ -169,6 +172,9 @@ export function deserializeWorld(raw: string): World {
     const hands = agent.hands as { objectId?: unknown; clip?: unknown } | undefined;
     if (!hands || typeof hands.objectId !== "string" || typeof hands.clip !== "string") delete agent.hands;
     else agent.hands = { objectId: hands.objectId, clip: hands.clip as ClipId };
+    const carried = cleanCarried(agent.carried);
+    if (carried) agent.carried = carried;
+    else delete agent.carried;
     setLook(agent, look, CATALOGUE);
     cleanAgentLife(agent);
   }
@@ -181,6 +187,19 @@ export function deserializeWorld(raw: string): World {
     buildRevision: world.buildRevision ?? 0,
     shopBank: cleanShopBank(world.shopBank),
   } as unknown as World;
+  loaded.visits = Array.isArray(loaded.visits)
+    ? loaded.visits.filter((visit) => visit && typeof visit.guestId === "string" && typeof visit.hostHouseholdId === "string")
+    : [];
+  if (loaded.moneyMode !== "simple" && loaded.moneyMode !== "tracked") loaded.moneyMode = "simple";
+  loaded.shiftRun = Array.isArray(loaded.shiftRun) ? loaded.shiftRun.filter((id): id is string => typeof id === "string") : [];
+  const bank: Record<string, number> = {};
+  const rawBank = loaded.shiftBank;
+  if (rawBank && typeof rawBank === "object") {
+    for (const [key, value] of Object.entries(rawBank)) {
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0) bank[key] = value;
+    }
+  }
+  loaded.shiftBank = bank;
   delete loaded.watch;
   ensureTenure(loaded);
   if (!loaded.economy || !loaded.bondCity || !loaded.building) attachModules(loaded);
@@ -213,6 +232,19 @@ function refreshFurniture(saved: SimObject[]): SimObject[] {
     };
   });
   return [...authored, ...saved.filter((object) => !known.has(object.id))];
+}
+
+/** Food in the hands, or a dirty dish. Anything else is dropped. */
+function cleanCarried(raw: unknown): Agent["carried"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const kind = (raw as { kind?: unknown }).kind;
+  if (kind === "food") {
+    const from = (raw as { from?: unknown }).from;
+    if (from !== "fridge" && from !== "counter") return undefined;
+    return { kind: "food", from };
+  }
+  if (kind === "dish" && (raw as { dirty?: unknown }).dirty === true) return { kind: "dish", dirty: true };
+  return undefined;
 }
 
 function cleanLastWorn(raw: unknown): Agent["lastWorn"] {
@@ -323,18 +355,15 @@ function cleanSkills(agent: Agent): void {
   else agent.skills = next;
 }
 
-function cleanVisit(agent: Agent): void {
-  const visit = agent.visit;
-  if (!visit || typeof visit.homeChunkId !== "string" || !visit.homeChunkId.endsWith("-house")) {
-    delete agent.visit;
-    return;
-  }
-  agent.visit = { homeChunkId: visit.homeChunkId };
-}
-
 function cleanMind(agent: Agent): void {
   if (agent.needSet !== "simple" && agent.needSet !== "wellbeing") delete agent.needSet;
   if (typeof agent.lastAct !== "string" || agent.lastAct.length === 0) delete agent.lastAct;
+  const dawn = agent.dawn;
+  if (!dawn || typeof dawn !== "object" || typeof dawn.day !== "number" || !Number.isFinite(dawn.day) || typeof dawn.kind !== "string" || dawn.kind.length === 0 || typeof dawn.objectId !== "string" || dawn.objectId.length === 0) {
+    delete agent.dawn;
+  } else {
+    agent.dawn = { day: Math.floor(dawn.day), kind: dawn.kind, objectId: dawn.objectId };
+  }
   const emotion = agent.emotion as { name?: unknown; strength?: unknown } | undefined;
   if (!emotion || typeof emotion.strength !== "number" || !Number.isFinite(emotion.strength) || !EMOTIONS.has(emotion.name as EmotionName)) {
     delete agent.emotion;

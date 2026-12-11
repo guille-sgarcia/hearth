@@ -65,7 +65,7 @@ export function isBusy(agent: Agent): boolean {
   if ((agent.queue?.length ?? 0) > 0) return true;
   for (const action of runningActivities(agent)) {
     if (action.type === "use" || action.type === "shift" || action.type === "ride") return true;
-    if (action.type === "go" && (action.next.type === "use" || action.next.type === "board" || action.next.type === "arrive")) return true;
+    if (action.type === "go" && (action.next.type === "use" || action.next.type === "shift" || action.next.type === "visit" || action.next.type === "board" || action.next.type === "arrive")) return true;
     // A walk the player asked for is theirs until it ends. A resident's wander is not.
     if (action.type === "go" && agent.role === "player" && action.next.type === "idle") return true;
   }

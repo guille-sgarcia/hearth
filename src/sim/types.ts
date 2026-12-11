@@ -119,7 +119,8 @@ export type Followup =
   | { type: "board"; aim: CommuteAim }
   /** The trip is over: start the shift, or stop at the front door. */
   | { type: "arrive"; aim: CommuteAim; by: "walk" | "ride" }
-  | { type: "shift"; workplaceId: string };
+  | { type: "shift"; workplaceId: string }
+  | { type: "visit"; hostHouseholdId: string };
 
 export type Action =
   | {
@@ -184,11 +185,6 @@ export type Agent = {
   role: "player" | "resident";
   householdId: string;
   homeChunkId: string;
-  /**
-   * A neighbor asked into this house. They may use it until they leave.
-   * Absent when they are not visiting.
-   */
-  visit?: { homeChunkId: string };
   x: number;
   z: number;
   yaw: number;
@@ -236,6 +232,12 @@ export type Agent = {
   emotion?: { name: EmotionName; strength: number };
   /** Kind of the last thing they finished. Doing it again scores lower for a while. */
   lastAct?: string;
+  /**
+   * The first place they set out for this morning.
+   * The next morning that same stop scores lower, so the day does not open as a copy.
+   * Omitted on older saves.
+   */
+  dawn?: { day: number; kind: string; objectId: string };
   socialCooldown: number;
   /** Absolute sim-minute (day * 1440 + minute) when a wander may be reconsidered. */
   thinkAt: number;
@@ -262,7 +264,17 @@ export type Agent = {
    * ends, not when the camera arrives.
    */
   hands?: { objectId: string; clip: ClipId };
+  /**
+   * Food taken from a fridge or a counter. It stays in the hands until a later
+   * meal. A dish from that meal stays dirty until it is washed.
+   */
+  carried?: Carried;
 };
+
+/** Food still in the hands, or a dish left dirty after it was used. */
+export type Carried =
+  | { kind: "food"; from: "fridge" | "counter" }
+  | { kind: "dish"; dirty: true };
 
 /** An agent as stored in a save: the derived appearance is left out. */
 export type SavedAgent = Omit<Agent, "appearance">;
@@ -330,6 +342,12 @@ export type NeighborhoodRecord = {
   drift: string[];
 };
 
+/** A person from one household spending time in another household's rooms. */
+export type Visit = {
+  guestId: string;
+  hostHouseholdId: string;
+};
+
 export type Clock = {
   day: number;
   minute: number;
@@ -362,8 +380,19 @@ export type World = {
   /** Directional feelings, family, conversation groups, and news. */
   society: Society;
   households: Household[];
+  /** Guests currently welcomed into a household that is not their own. */
+  visits: Visit[];
   activeChunks: string[];
   control: Control;
+  /**
+   * simple: one purse. A shift pays its wage, and it can run without anyone standing there.
+   * tracked: envelopes and rent. Pay only while someone is inside their workplace.
+   */
+  moneyMode: "simple" | "tracked";
+  /** People whose job pays on its own. Everyone else plays the shift by going there. */
+  shiftRun: string[];
+  /** Unpaid economy-seconds toward the next hour, for a shift that is running on its own. */
+  shiftBank: Record<string, number>;
   /** Household purse, jobs, and the city clock from `src/economy`. */
   economy: EconomyState;
   /** Sim seconds not yet handed to the economy clock. */

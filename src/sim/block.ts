@@ -1,8 +1,12 @@
+import { atHome } from "./commute";
 import type { NeighborhoodRecord, World } from "./types";
 import { WORK_SITES } from "./workplaces";
 
 /** How far bustle may walk toward the street in one sim hour. */
 export const BUSTLE_PER_HOUR = 0.06;
+
+/** How far a new day may nudge bustle, past that hourly walk. */
+export const DAY_SHIFT = 0.02;
 
 /** At or above this, the block reads as busy. At or below `QUIET_AT`, it reads as quiet. */
 export const BUSY_AT = 0.62;
@@ -40,13 +44,19 @@ function hourOfDay(minute: number): number {
   return wrapped / 60;
 }
 
+/** Posted hours that day, in hours after midnight. Null when the door stays shut. */
+export function shopSpan(id: string, day: number): { from: number; to: number } | null {
+  const hours = HOURS[id];
+  if (!hours) return null;
+  const week = weekday(day);
+  if (week === 6) return null;
+  const span = week === 5 ? hours.saturday : hours.day;
+  return span ?? null;
+}
+
 /** True when that shop's door is open at this clock reading. */
 export function shopOpen(id: string, day: number, minute: number): boolean {
-  const hours = HOURS[id];
-  if (!hours) return false;
-  const week = weekday(day);
-  if (week === 6) return false;
-  const span = week === 5 ? hours.saturday : hours.day;
+  const span = shopSpan(id, day);
   if (!span) return false;
   const hour = hourOfDay(minute);
   return hour >= span.from && hour < span.to;
@@ -56,6 +66,16 @@ export function streetPull(residents: number, shopsOpen: number, shops: number):
   const people = residents <= 0 ? 0 : residents / (residents + 4);
   const doors = shops <= 0 ? 0 : Math.min(1, Math.max(0, shopsOpen) / shops);
   return clamp01(people * 0.45 + doors * 0.55);
+}
+
+/**
+ * Where a new day leans. Who is inside their own house, and which shop doors are open.
+ * The lean only nudges bustle. It does not add a person or a lot.
+ */
+export function dayLine(home: number, residents: number, doorsOpen: number, doors: number): number {
+  const housed = residents <= 0 ? 0 : clamp01(home / residents);
+  const open = doors <= 0 ? 0 : clamp01(doorsOpen / doors);
+  return clamp01(housed * 0.45 + open * 0.55);
 }
 
 export type BlockTone = "busy" | "steady" | "quiet";
@@ -137,9 +157,10 @@ export function cleanNeighborhood(world: World, raw: unknown): NeighborhoodRecor
  * Walk the block's bustle toward who lives here and which shops are open.
  * A door opening does not jump the record. An hour moves it a short step,
  * so a shut evening can leave the block quieter and a full morning can leave it busier.
+ * A new day adds one shorter step, from who is home and which doors are open.
  * Positions, routes, and held objects are left alone.
  */
-export function driftNeighborhood(world: World, simMinutes: number): void {
+export function driftNeighborhood(world: World, simMinutes: number, newDay = false): void {
   if (!world.neighborhood) world.neighborhood = freshNeighborhood(world);
   const record = world.neighborhood;
   const street = readStreet(world);
@@ -154,6 +175,16 @@ export function driftNeighborhood(world: World, simMinutes: number): void {
   const delta = street.pull - record.bustle;
   const step = Math.sign(delta) * Math.min(Math.abs(delta), room);
   record.bustle = clamp01(record.bustle + step);
+  if (newDay) {
+    const home = world.agents.filter((agent) => atHome(agent)).length;
+    const target = dayLine(home, street.residentIds.length, street.openShopIds.length, WORK_SITES.length);
+    const lean = target - record.bustle;
+    const nudge = Math.sign(lean) * Math.min(Math.abs(lean), DAY_SHIFT);
+    if (Math.abs(nudge) > 1e-6) {
+      record.bustle = clamp01(record.bustle + nudge);
+      pushDrift(record, "A new day shifted the block");
+    }
+  }
   record.pull = street.pull;
   record.residentIds = street.residentIds;
   record.openShopIds = street.openShopIds;

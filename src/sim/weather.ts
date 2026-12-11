@@ -1,5 +1,7 @@
-import { darkness, sunDirection } from "./time";
 import { hourClock } from "./calendar";
+import { insideClosedHouse, insidePavilion } from "./layout";
+import { darkness, sunDirection } from "./time";
+import { insideWorkplace } from "./workplaces";
 
 export type WeatherKind = "clear" | "cloudy" | "rain" | "storm" | "fog";
 
@@ -28,6 +30,11 @@ function mix(n: number): number {
   x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
   x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
   return (x ^ (x >>> 16)) >>> 0;
+}
+
+/** A roof: a house, the green's pavilion, or a workplace. The open lawn is not one. */
+export function isSheltered(x: number, z: number): boolean {
+  return Boolean(insideClosedHouse(x, z) || insidePavilion(x, z) || insideWorkplace(x, z));
 }
 
 /**

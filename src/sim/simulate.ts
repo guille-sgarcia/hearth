@@ -1,11 +1,11 @@
-import { applyGroupShift, cancelAction, finishSocial, progressAction, beginIntent, queueWalk, startPlayerUse, syncHands, updateCommutes } from "./actions";
-import { advanceAway, inCameraRange } from "./away";
+import { applyGroupShift, finishSocial, progressAction, beginIntent, startPlayerUse, syncHands, updateCommutes } from "./actions";
+import { advanceAway, catchUpDay, inCameraRange } from "./away";
 import { advanceDuties, rollDuties } from "./duties";
 import { agePeople } from "./aging";
 import { driftNeighborhood } from "./block";
 import { runningActivities } from "./channels";
+import { chooseIntent, noteDawn } from "./decisions";
 import { markSpeaking, tickConversations } from "./social/model";
-import { chooseIntent } from "./decisions";
 import { publishHousehold } from "./build-life";
 import { maintainGoals } from "./goals";
 import { operateShop } from "./lane-shop";
@@ -16,7 +16,6 @@ import { applyStream } from "./stream";
 import { practiceSkill } from "./study";
 import { DEFAULT_TIMESCALE, SUBSTEP, advanceClock, isNight } from "./time";
 import type { Agent, World } from "./types";
-import { visitSteps } from "./visit";
 import { servingsHeld } from "./object-actions";
 
 function nowMinutes(world: World): number {
@@ -51,6 +50,7 @@ function maybeDecide(world: World, agent: Agent): void {
     return;
   }
   beginIntent(world, agent, intent);
+  noteDawn(world, agent, intent);
   if (stroll && agent.action === stroll) agent.thinkAt = nowMinutes(world) + 3;
   if (agent.action?.type === "go" && agent.action.next.type === "idle") {
     agent.thinkAt = nowMinutes(world) + 3;
@@ -82,9 +82,10 @@ function substep(world: World, realSeconds: number): void {
   const before = nowMinutes(world);
   const day = world.clock.day;
   advanceClock(world.clock, realSeconds);
-  if (world.clock.day !== day) rollDuties(world);
+  const newDay = world.clock.day !== day;
+  if (newDay) rollDuties(world);
   agePeople(world, simMinutes);
-  driftNeighborhood(world, simMinutes);
+  driftNeighborhood(world, simMinutes, newDay);
   maintainGoals(world);
   restock(world, before);
   markSpeaking(world);
@@ -102,19 +103,16 @@ function substep(world: World, realSeconds: number): void {
     // Off camera, the current action is one timed event. On camera, the same action continues.
     if (seen) {
       if (agent.action) progressAction(world, agent, step, simMinutes);
-    } else advanceAway(world, agent, step, simMinutes);
+    } else {
+      catchUpDay(world, agent);
+      advanceAway(world, agent, step, simMinutes);
+    }
     syncHands(agent);
     decayNeeds(agent, simMinutes);
     fadeMemories(agent, simMinutes);
   }
   for (const groupId of tickConversations(world, simMinutes)) finishSocial(world, groupId);
   applyGroupShift(world);
-  for (const step of visitSteps(world)) {
-    const agent = world.agents.find((item) => item.id === step.agentId);
-    if (!agent) continue;
-    cancelAction(world, agent);
-    queueWalk(world, agent, step.x, step.z, 0);
-  }
   operateShop(world, simMinutes);
   practiceSkill(world, simMinutes);
   syncPurse(world, simMinutes * 60);

@@ -28,7 +28,9 @@ import { LANE_Z, routeTo } from "./street-map";
 import type { Action, Agent, CommuteAim, Followup, SimObject, World } from "./types";
 import { affinityBetween, isBusy, shiftAffinity } from "./relationships";
 import { noteUsed, type Intent } from "./decisions";
-import { applyDuty, markAttendance, type Attendance, type DutyOrder } from "./duties";
+import { placeOpen } from "./calendar";
+import { shopOpen as doorOpen } from "./block";
+import { applyDuty, dutyKind, markAttendance, type Attendance, type DutyOrder } from "./duties";
 import {
   alightAt,
   atHome,
@@ -49,7 +51,9 @@ import {
   workTrip,
   type CommuteMode,
 } from "./commute";
-import { accrueShift, beginShift } from "./shift";
+import { arriveGuest, isGuest, leaveGuest, nearestHostDoor, doorStep, householdById } from "./households";
+import { LANE_JOBS } from "./lane-jobs";
+import { accrueShift, beginShift, careerWindowOpen } from "./shift";
 import { changeInto, redress } from "./dress";
 import { LANE_SHOP_ID } from "./lane-shop";
 import { TRAINING_ROOM } from "./study";
@@ -223,6 +227,7 @@ function remember(
 
 /** The kind a finished use counts as, for the repeat penalty and for goal progress. */
 function finishedKind(verb: "sleep" | "eat" | "work" | "sit", clip: string): string {
+  if (clip === "snack") return "take";
   if (verb === "eat") return "eat";
   if (verb === "sleep") return "sleep";
   if (verb === "work") return "work";
@@ -414,6 +419,11 @@ function climbChain(fromStory: number, toStory: number): StairPortal[] | null {
   return null;
 }
 
+/** A fridge with nothing left. Food already in the hands can still be eaten there. */
+function outOfFood(object: SimObject, agent: Agent): boolean {
+  return object.servings !== null && object.servings <= 0 && agent.carried?.kind !== "food";
+}
+
 /**
  * A new walk cancels the walk it replaces. That earlier use, and a seat it borrowed, are free
  * now, unless some other activity (a meal sleep has not cancelled) still needs the piece.
@@ -437,7 +447,7 @@ function go(world: World, agent: Agent, x: number, z: number, next: Followup, sp
   const answering = next.type === "use" && next.clip === "answer";
   if (next.type === "use" && !answering) {
     const object = world.objects.find((item) => item.id === next.objectId);
-    if (!object || reservedBy(world, object.id, agent.id) || (object.servings !== null && object.servings <= 0)) {
+    if (!object || reservedBy(world, object.id, agent.id) || outOfFood(object, agent)) {
       promoteQueue(world, agent);
       return;
     }
@@ -925,9 +935,9 @@ export function promoteQueue(world: World, agent: Agent, quiet = false): void {
       // It stays on the list until the piece is free, instead of being dropped under them.
       return;
     }
-    const blocked = !next || !object || (object.servings !== null && object.servings <= 0);
+    const blocked = !next || !object || outOfFood(object, agent);
     if (blocked) {
-      if (object && object.servings !== null && object.servings <= 0) tell(`${object.label} is empty`);
+      if (object && outOfFood(object, agent)) tell(`${object.label} is empty`);
       queue.shift();
       continue;
     }
@@ -998,6 +1008,23 @@ export function dropQueued(agent: Agent, index: number): void {
   agent.queue = (agent.queue ?? []).filter((_, at) => at !== index);
 }
 
+/** The cafe counter serves only while the green is open. */
+function cafeShut(world: World, object: { id: string }): boolean {
+  return object.id === "green-counter" && !placeOpen("cinder-green", world.clock.day, world.clock.minute);
+}
+
+/** The bakery counter serves only while its door is open. */
+function counterWorkplaceShut(world: World, workplaceId: string): boolean {
+  return dutyKind(workplaceId) === "counter" && !doorOpen(workplaceId, world.clock.day, world.clock.minute);
+}
+
+/** A closed counter does not serve. The person steps away. */
+function turnFromCounter(world: World, agent: Agent, replacing: Action | null, x: number, z: number, place: string): void {
+  remember(world, agent, "The counter is closed", { place, weight: 24, slant: -0.25 });
+  if (replacing) commit(world, agent, replacing, null);
+  go(world, agent, x, z, { type: "idle" });
+}
+
 /** Append a use of this object. If the person is free, they set off at once. */
 export function queueUse(
   world: World,
@@ -1013,6 +1040,12 @@ export function queueUse(
   if (object.unreachable) return { ok: false, reason: `Nowhere to stand at the ${object.label.toLowerCase()}` };
   if (offer.verb === "eat" && object.servings !== null && object.servings <= 0) {
     return { ok: false, reason: `${object.label} is empty` };
+  }
+  if (cafeShut(world, object)) {
+    const atCounter = Math.hypot(agent.x - object.useX, agent.z - object.useZ) < 2.4;
+    if (atCounter) turnFromCounter(world, agent, null, object.useX, object.useZ - 2, "cinder-green");
+    else remember(world, agent, "The counter is closed", { place: "cinder-green", weight: 24, slant: -0.25 });
+    return { ok: false, reason: "The counter is closed" };
   }
   if (alreadyListed(world, agent, object.id)) return { ok: false, reason: "Already on your list" };
   if (reservedBy(world, object.id, agent.id)) {
@@ -1102,6 +1135,28 @@ export function beginIntent(world: World, agent: Agent, intent: Intent): void {
     }
     // Still apart, or not accepted yet: walk over, and the arrival decides.
     go(world, agent, partner.x, partner.z, { type: "talk", partnerId: partner.id }, null, partner.story ?? 0);
+    return;
+  }
+  if (intent.type === "job") {
+    const site = workSiteById(intent.workplaceId);
+    if (!site) return;
+    leaveGuest(world, agent.id);
+    if (Math.hypot(site.useX - agent.x, site.useZ - agent.z) <= 0.75) {
+      beginShift(agent, site.id, world);
+      return;
+    }
+    go(world, agent, site.useX, site.useZ, { type: "shift", workplaceId: site.id });
+    return;
+  }
+  if (intent.type === "visit") {
+    const home = householdById(world, intent.hostHouseholdId);
+    const door = home ? doorStep(home.homeChunkId) : null;
+    if (!home || !door) return;
+    if (Math.hypot(door.x - agent.x, door.z - agent.z) <= 0.8) {
+      if (!arriveGuest(world, agent, home.id) && agent.role === "player") notify(world, `${home.name} does not ask you in`);
+      return;
+    }
+    go(world, agent, door.x, door.z, { type: "visit", hostHouseholdId: home.id });
     return;
   }
   if (intent.type === "tend") {
@@ -1365,7 +1420,19 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     return;
   }
   if (next.type === "shift") {
+    if (counterWorkplaceShut(world, next.workplaceId)) {
+      const site = workSiteById(next.workplaceId);
+      turnFromCounter(world, agent, replacing, site?.doorX ?? agent.x, 1.7, next.workplaceId);
+      return;
+    }
     beginShift(agent, next.workplaceId, world);
+    return;
+  }
+  if (next.type === "visit") {
+    const home = householdById(world, next.hostHouseholdId);
+    agent.action = null;
+    if (home && !arriveGuest(world, agent, home.id) && agent.role === "player") notify(world, `${home.name} does not ask you in`);
+    promoteQueue(world, agent);
     return;
   }
   if (next.clip === "answer") {
@@ -1386,13 +1453,20 @@ function startFollowup(world: World, agent: Agent, next: Followup, replacing: Ac
     done();
     return;
   }
-  if (object.servings !== null && object.servings <= 0) {
+  if (outOfFood(object, agent)) {
     releaseClaim(world, agent, object.id);
     done();
     return;
   }
+  if (cafeShut(world, object)) {
+    releaseClaim(world, agent, object.id);
+    turnFromCounter(world, agent, replacing, object.useX, object.useZ - 2, "cinder-green");
+    return;
+  }
   object.occupantId = agent.id;
-  if (next.verb === "eat" && object.servings !== null) object.servings -= 1;
+  // A snack leaves the serving in the fridge until the food is actually in hand.
+  // Eating that food does not take a second serving.
+  if (next.verb === "eat" && next.clip !== "snack" && object.servings !== null && agent.carried?.kind !== "food") object.servings -= 1;
   const remaining =
     next.hold ??
     (next.verb === "sleep" ? Math.max(8, (96 - agent.needs.energy) / 2.2) : next.verb === "eat" ? 6 : next.verb === "work" ? 18 : 10);
@@ -1645,6 +1719,14 @@ function giveUp(world: World, agent: Agent, walk: Extract<Action, { type: "go" }
     const name = object?.label.toLowerCase() ?? "there";
     notify(world, blocker ? `${blocker.name.split(" ")[0]} is in the way of the ${name}` : `Can't find a way to the ${name}`);
   }
+  if (agent.role === "player" && next.type === "shift") {
+    const site = workSiteById(next.workplaceId);
+    notify(world, blocker ? `${blocker.name.split(" ")[0]} is in the way of the ${site?.name ?? "workplace"}` : `Can't find a way to the ${site?.name ?? "workplace"}`);
+  }
+  if (agent.role === "player" && next.type === "visit") {
+    const home = householdById(world, next.hostHouseholdId);
+    notify(world, blocker ? `${blocker.name.split(" ")[0]} is in the way` : `Can't find a way to ${home?.name ?? "the house"}`);
+  }
   failRoute(world, agent, next, walk);
 }
 
@@ -1728,8 +1810,9 @@ function playAnswer(partner: Agent, caller: Agent, objectId: string): void {
 }
 
 /** Free to answer: standing about, ambling or chatting, not asleep or at something, nothing listed. */
-function freeToAnswer(other: Agent, caller: Agent): boolean {
-  if (other.id === caller.id || other.householdId !== caller.householdId || other.role === "player") return false;
+function freeToAnswer(world: World, other: Agent, caller: Agent): boolean {
+  const withCaller = other.householdId === caller.householdId || isGuest(world, other.id, caller.householdId);
+  if (other.id === caller.id || !withCaller || other.role === "player") return false;
   if ((other.story ?? 0) !== (caller.story ?? 0)) return false;
   const running = runningActivities(other);
   const free = running.every((action) => action.type === "talk" || (action.type === "go" && action.next.type === "idle"));
@@ -1746,7 +1829,7 @@ function beginAnswer(world: World, caller: Agent, objectId: string): void {
   let partner: Agent | null = null;
   let best = ANSWER_REACH;
   for (const other of world.agents) {
-    if (!freeToAnswer(other, caller)) continue;
+    if (!freeToAnswer(world, other, caller)) continue;
     const distance = Math.hypot(other.x - caller.x, other.z - caller.z);
     if (distance >= best) continue;
     partner = other;
@@ -1764,7 +1847,7 @@ function beginAnswer(world: World, caller: Agent, objectId: string): void {
   let walker: Agent | null = null;
   let nearest = Infinity;
   for (const other of world.agents) {
-    if (!freeToAnswer(other, caller) || insideClosedHouse(other.x, other.z)?.id !== home) continue;
+    if (!freeToAnswer(world, other, caller) || insideClosedHouse(other.x, other.z)?.id !== home) continue;
     const distance = Math.hypot(other.x - caller.x, other.z - caller.z);
     if (distance < nearest) {
       walker = other;
@@ -1850,6 +1933,7 @@ function finishUse(world: World, agent: Agent, verb: "sleep" | "eat" | "work" | 
   if (clip === "call") remember(world, agent, `Called on the ${object?.label ?? "phone"}`, { place: at, weight: 30, slant: 0.15 });
   else if (clip === "listen") remember(world, agent, "Listened to music", { place: at, weight: 22, slant: 0.25 });
   else if (clip === "read") remember(world, agent, "Read a book", { place: at, weight: 26, slant: 0.2 });
+  else if (clip === "snack") remember(world, agent, `Took food from ${object?.label ?? "the fridge"}`, { place: at, weight: 18, slant: 0.1 });
   else if (verb === "eat") remember(world, agent, `Ate from ${object?.label ?? "the kitchen"}`, { place: at, weight: 24, slant: 0.1 });
   else if (verb === "sleep") {
     remember(world, agent, clip === "nap" || label === "Nap" ? "Napped" : "Slept", { place: at, weight: 20, slant: 0.15 });
@@ -2114,6 +2198,17 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
         return;
       }
     }
+    // A body already on the last step of a use keeps the spot. Shuffling closer does not reset the wait.
+    if (occupied && action.waypoints.length === 1 && action.next.type === "use") {
+      const blocker = world.agents.find((other) => bodiesOverlap(agent, other, target.x, target.z)) ?? null;
+      if (action.stuck < MAKE_WAY_WAIT) {
+        action.stuck += 1;
+        if (blocker) makeWay(world, blocker, agent, target.x, target.z);
+        return;
+      }
+      giveUp(world, agent, action, blocker);
+      return;
+    }
     if (!closer && occupied) {
       // Someone is standing on the spot this use starts from: they are asked to make way.
       // If they stay, the walk ends where it is and the piece is free. The use does not start in their place.
@@ -2187,19 +2282,25 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     const dz = target.z - agent.z;
     const distance = Math.hypot(dx, dz);
     const step = RIDE_SPEED * realSeconds;
-    if (distance <= Math.max(0.08, step)) {
-      agent.x = target.x;
-      agent.z = target.z;
-      action.waypoints.shift();
-    } else {
-      agent.x += (dx / distance) * step;
-      agent.z += (dz / distance) * step;
-    }
+    const arrive = distance <= Math.max(0.08, step);
+    const nextX = arrive ? target.x : agent.x + (dx / Math.max(distance, 1e-6)) * step;
+    const nextZ = arrive ? target.z : agent.z + (dz / Math.max(distance, 1e-6)) * step;
+    // A carriage does not set a rider down inside someone walking the street.
+    if (blockedByBody(world, agent, nextX, nextZ)) return;
+    agent.x = nextX;
+    agent.z = nextZ;
+    if (arrive) action.waypoints.shift();
     if (distance > 1e-4) agent.yaw = Math.atan2(dx, dz);
     agent.story = 0;
     return;
   }
   if (action.type === "shift") {
+    const site = workSiteById(action.workplaceId);
+    const open = site ? careerWindowOpen(world.clock.minute, site.careerId) : false;
+    if (!open && agent.role !== "player") {
+      cancelAction(world, agent);
+      return;
+    }
     const paid = accrueShift(world, agent, simMinutes);
     if (paid > 0) {
       const site = workSiteById(action.workplaceId);
@@ -2238,8 +2339,26 @@ function progressOne(world: World, agent: Agent, action: Action, realSeconds: nu
     if (action.remaining <= 0 || rested || fed) {
       action.stage = "exit";
       action.stageTime = 0;
-      // A meal cooked to the end (at the counter or out at the grill) is then eaten.
-      if (clip === "cook" && action.remaining <= 0) serveMeal(world, agent, action.objectId);
+      const piece = world.objects.find((item) => item.id === action.objectId);
+      // Food from a fridge or a counter stays in the hands. Eating it is the next action.
+      if (clip === "snack") {
+        if (piece && piece.servings !== null && piece.servings > 0) piece.servings -= 1;
+        agent.carried = { kind: "food", from: "fridge" };
+        // Eat where they took it. A trip to the table is for a meal cooked at the counter.
+        if (agent.needs.hunger < 96) {
+          agent.queue = [
+            { objectId: action.objectId, verb: "eat", clip: "eat", label: "Eat", hold: 4 },
+            ...(agent.queue ?? []),
+          ];
+        }
+      }
+      if (clip === "cook" && action.remaining <= 0) {
+        if (piece && fixtureOf(piece) === "counter") agent.carried = { kind: "food", from: "counter" };
+        serveMeal(world, agent, action.objectId);
+      }
+      // A meal, or a dish just used, leaves that dish dirty until it is washed.
+      if (clip === "eat" || clip === "dish") agent.carried = { kind: "dish", dirty: true };
+      if (clip === "rinse" && agent.carried?.kind === "dish") delete agent.carried;
     }
     return;
   }
@@ -2298,9 +2417,21 @@ export function startPlayerUse(world: World): void {
   const player = world.agents.find((agent) => agent.role === "player");
   if (!player) return;
   let bestDist = WORK_REACH;
-  let best: { kind: "object"; id: string } | { kind: "agent"; id: string } | { kind: "shift"; id: string } | null = null;
+  let best: { kind: "object"; id: string } | { kind: "agent"; id: string } | { kind: "shift"; id: string } | { kind: "visit"; id: string } | null = null;
+  const ownJob = LANE_JOBS.find((job) => job.characterId === player.id);
+  const door = nearestHostDoor(world, player, WORK_REACH);
+  if (door) {
+    bestDist = Math.hypot(door.x - player.x, door.z - player.z);
+    best = { kind: "visit", id: door.householdId };
+  }
   const site = nearestWorkSite(player.x, player.z, WORK_REACH);
-  if (site) {
+  // A shut counter turns you away, including one that is not your own job.
+  if (site && counterWorkplaceShut(world, site.id)) {
+    cancelAction(world, player);
+    turnFromCounter(world, player, null, site.doorX ?? player.x, 1.7, site.id);
+    return;
+  }
+  if (site && ownJob && site.id === ownJob.workplaceId) {
     bestDist = Math.hypot(site.useX - player.x, site.useZ - player.z);
     best = { kind: "shift", id: site.id };
   }
@@ -2329,10 +2460,20 @@ export function startPlayerUse(world: World): void {
     return;
   }
   if (!best) return;
+  if (best.kind === "shift" && counterWorkplaceShut(world, best.id)) {
+    const site = workSiteById(best.id);
+    cancelAction(world, player);
+    turnFromCounter(world, player, null, site?.doorX ?? player.x, 1.7, best.id);
+    return;
+  }
   cancelAction(world, player);
   if (best.kind === "shift") {
     markAttendance(world, best.id, "follow");
     beginShift(player, best.id, world);
+    return;
+  }
+  if (best.kind === "visit") {
+    beginIntent(world, player, { type: "visit", hostHouseholdId: best.id });
     return;
   }
   if (best.kind === "agent") {

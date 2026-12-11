@@ -88,18 +88,21 @@ export type Gain = Partial<Record<MotiveId | "social" | "purpose" | "comfort", n
 /**
  * What a minute of an activity gives, by the clip played (the verb decides only where the clip
  * alone does not: eating, sleeping, and a desk used for work or for play).
- * Eating fills hunger; sleep and naps fill energy; the sink, shower and tub fill hygiene;
+ * Eating fills hunger. Taking food from a fridge or cooking it does not: that food stays in the hands.
+ * Sleep and naps fill energy; the sink, shower and tub fill hygiene;
  * the television, stereo, books, a computer and sitting back fill fun; a call fills social;
  * chores and desk work fill purpose.
  */
 export function useGain(verb: UseVerb, clip: ClipId | UseVerb | string): Gain {
   switch (String(clip)) {
     case "eat":
-    case "snack":
     case "dish":
       return { hunger: 8.4 };
+    case "snack":
+      // The snack is only taken. Eating it is a later action.
+      return {};
     case "cook":
-      return { hunger: 1.6, purpose: 1.8 };
+      return { purpose: 1.8 };
     case "sleep":
       return verb === "sleep" ? { energy: 2.2, comfort: 0.35 } : { energy: 0.4, comfort: 0.2 };
     case "nap":

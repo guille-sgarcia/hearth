@@ -3,7 +3,7 @@ import { wageAllowed } from "./commute";
 import { dutyPost, dutyWindow } from "./duties";
 import { ensureChannels, mirror, place } from "./channels";
 import { redress } from "./dress";
-import { depositWage } from "./link";
+import { creditWage } from "./link";
 import type { Agent, World } from "./types";
 import { workSiteById } from "./workplaces";
 
@@ -45,7 +45,19 @@ export function minutesInShift(start: number, elapsed: number, open: number, clo
   return total;
 }
 
-/** Bank shift time and pay whole hour-blocks from the career's entry wage. Returns marks just paid. */
+/** True when `minuteOfDay` sits in the career's half-open shift. */
+export function careerWindowOpen(minuteOfDay: number, careerId: string): boolean {
+  const career = CAREERS.find((item) => item.id === careerId);
+  if (!career) return false;
+  const minute = ((minuteOfDay % 1440) + 1440) % 1440;
+  return minute >= career.shiftStartSeconds / 60 && minute < career.shiftEndSeconds / 60;
+}
+
+/**
+ * Bank shift time and pay whole hour-blocks from the career's entry wage.
+ * Returns marks just paid. Tracked money pays from presence instead, and a shift
+ * that is already running pays once in `settleRunningShifts`.
+ */
 export function accrueShift(world: World, agent: Agent, simMinutes: number): number {
   const action = agent.action;
   if (action?.type !== "shift") return 0;
@@ -54,7 +66,9 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   const step = career?.steps[0];
   agent.needs.purpose = Math.min(100, agent.needs.purpose + 2.4 * simMinutes);
   if (!site || !career || !step) return 0;
+  // Tracked money pays from presence. A shift left running pays once elsewhere.
   // A trip that was left or missed does not pay, even if they stand the station later.
+  if (world.moneyMode === "tracked" || world.shiftRun?.includes(agent.id)) return 0;
   if (!wageAllowed(world, agent, action.workplaceId)) return 0;
   const now = world.clock.day * 1440 + world.clock.minute;
   const late = dutyPost(world, action.workplaceId)?.late ?? false;
@@ -66,7 +80,7 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   let paid = 0;
   while (action.banked + 1e-2 >= step.blockSimSeconds) {
     action.banked -= step.blockSimSeconds;
-    depositWage(world, agent, step.marks);
+    creditWage(world, agent, step.marks, site.id, step.id, step.blockSimSeconds);
     paid += step.marks;
   }
   return paid;

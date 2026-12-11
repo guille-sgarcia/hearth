@@ -1,7 +1,7 @@
-import { dayPlan } from "./calendar";
+import { dayPlan, morningLean, morningWindow } from "./calendar";
 import { goalBias } from "./goals";
+import { doorStep, mayEnter } from "./households";
 import { tendOffer } from "./lane-shop";
-import { insideClosedHouse, insidePavilion } from "./layout";
 import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./needs";
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
 import { nextRng } from "./rng";
@@ -10,9 +10,7 @@ import { seekBias } from "./social/day";
 import { studyOffer } from "./study";
 import { isDayWork, isNight } from "./time";
 import type { Agent, EmotionName, Fixture, ObjectKind, SimObject, World } from "./types";
-import { welcomedAt } from "./visit";
-import { weatherAt } from "./weather";
-import { insideWorkplace } from "./workplaces";
+import { isSheltered, weatherAt } from "./weather";
 
 /**
  * What a resident sets out to do. An object intent names the piece and, where the piece has
@@ -23,6 +21,8 @@ export type Intent =
   | { type: "eat"; objectId: string; offerId?: string }
   | { type: "sleep"; objectId: string; offerId?: string }
   | { type: "work"; objectId: string; offerId?: string }
+  | { type: "job"; workplaceId: string }
+  | { type: "visit"; hostHouseholdId: string }
   | { type: "social"; objectId: string; offerId?: string }
   | { type: "fun"; objectId: string; offerId?: string }
   | { type: "wash"; objectId: string; offerId?: string }
@@ -77,20 +77,20 @@ function free(world: World, agent: Agent, object: SimObject): boolean {
   return true;
 }
 
-/** The person's own lot, a home they were asked into, and the shared places. */
-function mayUse(agent: Agent, object: SimObject): boolean {
-  return welcomedAt(agent, object.chunkId) || !object.chunkId.endsWith("-house");
+/** The person's own rooms, a household they are visiting, and the shared places. */
+function mayUse(world: World, agent: Agent, object: SimObject): boolean {
+  return mayEnter(world, agent, object);
 }
 
 function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
-  return world.objects.filter((object) => kind.includes(object.kind) && mayUse(agent, object) && free(world, agent, object));
+  return world.objects.filter((object) => kind.includes(object.kind) && mayUse(world, agent, object) && free(world, agent, object));
 }
 
 /** Pieces whose use feeds one motive well, with the use that does it best. */
 function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social" | "comfort", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
   const found: { object: SimObject; offer: ObjectOffer; gain: number }[] = [];
   for (const object of world.objects) {
-    if (!mayUse(agent, object)) continue;
+    if (!mayUse(world, agent, object)) continue;
     let best: ObjectOffer | null = null;
     let bestGain = least;
     for (const offer of offersFor(object)) {
@@ -175,7 +175,44 @@ export function pickIntent(world: World, options: { score: number; intent: Inten
  * doing the same thing again lower it. High scores close together may tie.
  */
 function sheltered(x: number, z: number): boolean {
-  return Boolean(insideClosedHouse(x, z) || insidePavilion(x, z) || insideWorkplace(x, z));
+  return isSheltered(x, z);
+}
+
+/** How much a walk out into rain or a storm costs. A step already underway is left alone. */
+function wetCost(kind: string): number {
+  if (kind === "storm") return 28;
+  if (kind === "rain") return 22;
+  return 0;
+}
+
+/**
+ * Yesterday's first stop of the morning. A different spot, or a real hunger, can still win.
+ * Outside the morning window this is nothing.
+ */
+function repeatedMorning(world: World, agent: Agent, kind: string, objectId: string): number {
+  if (!morningWindow(world.clock.minute)) return 0;
+  const dawn = agent.dawn;
+  if (!dawn || dawn.day !== world.clock.day - 1) return 0;
+  if (dawn.kind !== kind || dawn.objectId !== objectId) return 0;
+  return 18;
+}
+
+/** The piece, person, workplace, or household a stop is aimed at. */
+function morningStop(intent: Intent): string | undefined {
+  switch (intent.type) {
+    case "seek":
+      return intent.partnerId;
+    case "job":
+      return intent.workplaceId;
+    case "visit":
+      return intent.hostHouseholdId;
+    case "wander":
+    case "tend":
+    case "study":
+      return undefined;
+    default:
+      return intent.objectId;
+  }
 }
 
 export function chooseIntent(world: World, agent: Agent): Intent {
@@ -192,43 +229,57 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   const placeAdjust = (x: number, z: number, home: boolean) => {
     let extra = home ? plan.home : plan.outing;
     // A step already being taken in the rain stays. A walk out into it does not.
-    if (weather.indoor > 0 && !sheltered(x, z) && dist(agent, x, z) > 2) extra -= weather.indoor;
+    const soaked = wetCost(weather.kind);
+    if (soaked > 0 && !sheltered(x, z) && dist(agent, x, z) > 2) extra -= soaked;
+    else if (weather.kind === "clear" && !sheltered(x, z) && dist(agent, x, z) > 2) extra += 8;
     return extra;
   };
   const options: { score: number; intent: Intent }[] = [];
 
+  const lean = morningWindow(world.clock.minute) ? morningLean(world.seed, world.clock.day, agent.id) : null;
   const adjust = (score: number, intent: Intent): number => {
     let total = score + personalityBias(agent, intent.type, night) + emotionBias(emotion, intent.type);
     total += goalBias(agent, intent.type);
     if (agent.lastAct === intent.type) total -= REPEAT_COST;
+    if (lean && intent.type === lean.up) total += 4;
+    if (lean && intent.type === lean.down) total -= 3;
     return total;
   };
   const consider = (score: number, intent: Intent) => {
-    options.push({ score: adjust(score, intent), intent });
+    const stop = morningStop(intent);
+    const next = stop ? score - repeatedMorning(world, agent, intent.type, stop) : score;
+    options.push({ score: adjust(next, intent), intent });
   };
 
   consider(9, { type: "wander" });
 
   for (const object of usable(world, agent, FOOD)) {
     if (object.fixture === "bookcase") continue;
+    // Food already in the hands is eaten later, not taken again from the fridge.
+    if (agent.carried?.kind === "food" && object.kind === "fridge") continue;
     const hunger = urge(agent.needs.hunger);
     let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45 - staleness(world, agent, object.id);
     if (agent.needs.hunger < 35) score += 25;
     // A snack tops up; a proper hunger wants a meal at the table.
     if (agent.needs.hunger < 45) score -= 10;
     if (object.chunkId === agent.homeChunkId) score += 4;
+    score += plan.meal;
+    // Between meals a mild appetite waits. Breakfast, lunch, and supper do not.
+    if (plan.meal === 0 && agent.needs.hunger > 56) score -= 26;
     score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
     consider(score, { type: "eat", objectId: object.id });
   }
 
   // A meal sat at the table at home, when properly hungry.
   for (const object of world.objects) {
-    if (!welcomedAt(agent, object.chunkId) || fixtureOf(object) !== "table" || !free(world, agent, object)) continue;
+    if (object.chunkId !== agent.homeChunkId || fixtureOf(object) !== "table" || !free(world, agent, object)) continue;
     const hunger = urge(agent.needs.hunger);
     let score = hunger * 1.35 - dist(agent, object.useX, object.useZ) * 0.45 - staleness(world, agent, object.id);
     if (agent.needs.hunger < 35) score += 25;
     if (agent.needs.hunger < 45) score += 6;
     else score -= 12;
+    score += plan.meal;
+    if (plan.meal === 0 && agent.needs.hunger > 56) score -= 26;
     score += placeAdjust(object.useX, object.useZ, true);
     consider(score, { type: "eat", objectId: object.id, offerId: "eat" });
   }
@@ -275,6 +326,26 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     consider(score, { type: "wash", objectId: object.id, offerId: offer.id });
   }
 
+  if (agent.socialCooldown <= 0 && agent.needs.social < 70) {
+    for (const home of world.households) {
+      if (home.id === agent.householdId) continue;
+      if (world.visits.some((visit) => visit.guestId === agent.id && visit.hostHouseholdId === home.id)) continue;
+      const door = doorStep(home.homeChunkId);
+      if (!door) continue;
+      const hostNearby = home.memberIds.some((id) => {
+        const person = world.agents.find((person) => person.id === id);
+        return person !== undefined && dist(agent, person.x, person.z) < 12;
+      });
+      // Someone from that house is already here: talk, rather than walk over to knock.
+      if (hostNearby) continue;
+      let affinity = 0;
+      for (const id of home.memberIds) affinity = Math.max(affinity, affinityBetween(world, agent.id, id));
+      if (affinity < 8) continue;
+      const score = 90 + urge(agent.needs.social) * 0.35 + affinity * 0.15 - dist(agent, door.x, door.z) * 0.2;
+      consider(score, { type: "visit", hostHouseholdId: home.id });
+    }
+  }
+
   if (full && motives.comfort < 62) {
     for (const { object, offer } of feeding(world, agent, "comfort", 0.6)) {
       let score = urge(motives.comfort) * 0.8 - dist(agent, object.useX, object.useZ) * 0.35 - staleness(world, agent, object.id);
@@ -302,7 +373,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
         seekBias(world, agent.id, other.id);
       if (affinity >= 55) score += 22;
       score += plan.social;
-      if (weather.indoor > 0 && !sheltered(other.x, other.z) && dist(agent, other.x, other.z) > 2) score -= weather.indoor;
+      const soaked = wetCost(weather.kind);
+      if (soaked > 0 && !sheltered(other.x, other.z) && dist(agent, other.x, other.z) > 2) score -= soaked;
       consider(score, { type: "seek", partnerId: other.id });
     }
     // A call on the house phone, or a seat out on the green among people.
@@ -327,4 +399,13 @@ export function chooseIntent(world: World, agent: Agent): Intent {
   }
 
   return pickIntent(world, options);
+}
+
+/** Remember the first real stop of this morning, so tomorrow does not open on the same one. */
+export function noteDawn(world: World, agent: Agent, intent: Intent): void {
+  if (!morningWindow(world.clock.minute)) return;
+  if (agent.dawn?.day === world.clock.day) return;
+  const objectId = morningStop(intent);
+  if (!objectId) return;
+  agent.dawn = { day: world.clock.day, kind: intent.type, objectId };
 }

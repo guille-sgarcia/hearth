@@ -10,18 +10,19 @@ import {
   ELLISON_STARTING_MARKS,
 } from "../economy/catalog.ts";
 import { HOME_RENT_PERIOD, rentMarks } from "./housing";
-import { addEnvelopes, allocate, buildHousehold } from "../economy/money.ts";
+import { addEnvelopes, allocate, buildHousehold, drawMarks } from "../economy/money.ts";
 import { advance, createEconomy } from "../economy/simulate.ts";
 import type { EconomyState, Presence } from "../economy/types.ts";
 import { influenceOn } from "../../relationships/src/behavior.ts";
 import { addPerson, addPlace, arrive, createCity } from "../../relationships/src/city.ts";
 import { applyInteraction } from "../../relationships/src/interactions.ts";
 import type { CityRelationships, InteractionKind } from "../../relationships/src/types.ts";
+import { LANE_JOBS, WORKPLACE_PLACES } from "./lane-jobs";
 import { STRUCTURES, chunkContaining } from "./layout";
 import type { Agent, World } from "./types";
+import { workSiteById } from "./workplaces";
 
 const HOUSEHOLD_ID = "ash";
-const WORKPLACE_ID = "writing-desk";
 const STREET_PLACE = "cinder-street";
 
 const LOT_ANCHOR = { x: 34, z: 9, yaw: 0 };
@@ -39,21 +40,90 @@ export function attachModules(world: World): void {
   mirrorPurse(world);
 }
 
-/** Hand elapsed neighborhood time to the economy and copy the purse onto the player. */
+function careerAt(workplaceId: string): string | undefined {
+  return workSiteById(workplaceId)?.careerId;
+}
+
+/**
+ * The street already pays this career for the hour.
+ * Standing the station does, and so does leaving that shift running.
+ * The economy must not pay the same hour again for being in the room.
+ */
+function streetPaysCareer(world: World, careerId: string): boolean {
+  for (const agent of world.agents) {
+    const action = agent.action;
+    if (action?.type === "shift" && careerAt(action.workplaceId) === careerId) return true;
+  }
+  for (const post of world.duties?.posts ?? []) {
+    if (post.attendance !== "alone" || careerAt(post.workplaceId) !== careerId) continue;
+    const stood = world.agents.some(
+      (agent) => agent.action?.type === "shift" && agent.action.workplaceId === post.workplaceId,
+    );
+    if (!stood) return true;
+  }
+  return false;
+}
+
+/** Positions for economy wages. Skip a worker whose street shift already pays that career. */
+function wagePresences(world: World): Presence[] {
+  const paidOnStreet = new Set<string>();
+  for (const home of world.economy.households) {
+    for (const job of home.employments) {
+      if (streetPaysCareer(world, job.careerId)) paidOnStreet.add(job.characterId);
+    }
+  }
+  return world.agents
+    .filter((agent) => !paidOnStreet.has(agent.id))
+    .map((agent) => ({ characterId: agent.id, x: agent.x, z: agent.z }));
+}
+
+/** Hand elapsed neighborhood time to the economy and copy the purse onto the household. */
 export function syncPurse(world: World, elapsedSimSeconds: number): void {
   if (!Number.isFinite(elapsedSimSeconds) || elapsedSimSeconds < 0) return;
+  // Simple money is one purse. The shift pays the wage. Rent still comes due.
+  // Tracked money also pays for standing inside the workplace, once.
   world.economyRemainder += elapsedSimSeconds;
   const whole = Math.floor(world.economyRemainder);
   if (whole > 0) {
     world.economyRemainder -= whole;
-    const presences: Presence[] = world.agents.map((agent) => ({
-      characterId: agent.id,
-      x: agent.x,
-      z: agent.z,
-    }));
+    // Tracked money pays for standing inside the workplace.
+    // Simple money pays that same hour from the shift, so the economy skips a career the street already paid.
+    const presences = world.moneyMode === "tracked"
+      ? world.agents.map((agent) => ({ characterId: agent.id, x: agent.x, z: agent.z }))
+      : wagePresences(world);
     world.economy = advance(world.economy, presences, whole);
   }
   mirrorPurse(world);
+}
+
+/**
+ * Pay a wage into the purse the agent's household shares, and write it on the ledger.
+ * `simSeconds` is the block of work the marks came from.
+ */
+export function creditWage(
+  world: World,
+  agent: Agent,
+  marks: number,
+  placeId: string,
+  stepId: string,
+  simSeconds: number,
+): void {
+  depositWage(world, agent, marks);
+  if (!world.economy || marks <= 0) return;
+  const at = Math.max(0, Math.floor(((world.clock.day - 1) * 1440 + world.clock.minute) * 60));
+  world.economy = {
+    ...world.economy,
+    ledger: world.economy.ledger.concat({
+      kind: "wage",
+      at,
+      householdId: agent.householdId,
+      characterId: agent.id,
+      placeId,
+      stepId,
+      marks,
+      simSeconds,
+    }),
+  };
 }
 
 /** Pay a wage earned on the street into the purse the agent's household shares. */
@@ -73,6 +143,34 @@ export function depositWage(world: World, agent: Agent, marks: number): void {
     households: world.economy.households.map((item) => (item.id === household.id ? paid : item)),
   };
   mirrorPurse(world);
+}
+
+/**
+ * Take marks from the purse the agent's household shares.
+ * A short purse is left as it was.
+ */
+export function spendPurse(world: World, agent: Agent, marks: number, placeId: string, actionId: string): boolean {
+  if (!world.economy || !Number.isSafeInteger(marks) || marks <= 0) return false;
+  const household = world.economy.households.find((item) => item.id === agent.householdId);
+  if (!household) return false;
+  const drawn = drawMarks(household, marks);
+  if (drawn.unpaid > 0) return false;
+  const at = Math.max(0, Math.floor(((world.clock.day - 1) * 1440 + world.clock.minute) * 60));
+  world.economy = {
+    ...world.economy,
+    households: world.economy.households.map((item) => (item.id === household.id ? drawn.household : item)),
+    ledger: world.economy.ledger.concat({
+      kind: "spend",
+      at,
+      householdId: household.id,
+      characterId: agent.id,
+      actionId,
+      placeId,
+      marks,
+    }),
+  };
+  mirrorPurse(world);
+  return true;
 }
 
 export function purseMarks(world: World): number {
@@ -201,6 +299,7 @@ export function streetPieceCity(model: HouseholdModel, local: { x: number; z: nu
 }
 
 function mirrorPurse(world: World): void {
+  if (!world.economy) return;
   for (const home of world.economy.households) {
     for (const agent of world.agents) {
       if (agent.householdId === home.id) agent.money = home.marks;
@@ -218,7 +317,19 @@ function meetingPlace(actor: Agent, target: Agent): string {
   return left === right ? left : STREET_PLACE;
 }
 
+const BIRCH_STARTING_MARKS = 22;
 const MAPLE_MARKS = 22;
+
+function employmentFor(memberIds: readonly string[]) {
+  return LANE_JOBS.filter((job) => memberIds.includes(job.characterId)).map((job) => ({
+    characterId: job.characterId,
+    careerId: job.careerId,
+    workplacePlaceId: job.workplaceId,
+    stepIndex: 0,
+    blocksOnStep: 0,
+    bankedSimSeconds: 0,
+  }));
+}
 
 function billedRent(world: World, homeChunkId: string): number {
   const home = world.households.find((item) => item.homeChunkId === homeChunkId);
@@ -236,32 +347,27 @@ function createNeighborhoodEconomy(world: World): EconomyState {
   const minute = ((world.clock.day - 1) * 1440 + world.clock.minute) * 60;
   const members = (id: string): string[] => world.households.find((item) => item.id === id)?.memberIds ?? [];
   const ashRent = billedRent(world, "ash-house");
+  const birchRent = billedRent(world, "birch-house");
   const mapleRent = billedRent(world, "maple-house");
+  const ashMembers = members(HOUSEHOLD_ID);
+  const birchMembers = members("birch");
   const ash = buildHousehold({
     id: HOUSEHOLD_ID,
     residencePlaceId: "ash-house",
-    memberIds: members(HOUSEHOLD_ID),
+    memberIds: ashMembers,
     marks: ELLISON_STARTING_MARKS,
     weeklyRentMarks: ashRent,
     budgetShares: DEFAULT_BUDGET_SHARES,
-    employments: [
-      {
-        characterId: "mira",
-        careerId: "harbor-clerk",
-        workplacePlaceId: WORKPLACE_ID,
-        stepIndex: 0,
-        blocksOnStep: 0,
-        bankedSimSeconds: 0,
-      },
-      {
-        characterId: "adele",
-        careerId: "print-shop",
-        workplacePlaceId: WORKPLACE_ID,
-        stepIndex: 0,
-        blocksOnStep: 0,
-        bankedSimSeconds: 0,
-      },
-    ],
+    employments: employmentFor(ashMembers),
+  });
+  const birch = buildHousehold({
+    id: "birch",
+    residencePlaceId: "birch-house",
+    memberIds: birchMembers,
+    marks: BIRCH_STARTING_MARKS,
+    weeklyRentMarks: birchRent,
+    budgetShares: DEFAULT_BUDGET_SHARES,
+    employments: employmentFor(birchMembers),
   });
   const maple = buildHousehold({
     id: "maple",
@@ -282,15 +388,17 @@ function createNeighborhoodEconomy(world: World): EconomyState {
       name: "Cinder Lane",
       places: [
         { id: "ash-house", name: "Ash House", kind: "residence", x: ashAt.x, z: ashAt.z, radius: 8 },
+        { id: "birch-house", name: "Birch House", kind: "residence", x: residencePoint("birch-house").x, z: residencePoint("birch-house").z, radius: 8 },
         { id: "maple-house", name: "Maple House", kind: "residence", x: mapleAt.x, z: mapleAt.z, radius: 8 },
-        { id: WORKPLACE_ID, name: "Writing desk", kind: "workplace", x: 13.15, z: 7.15, radius: 0.75 },
+        ...WORKPLACE_PLACES,
       ],
     },
     careers: CAREERS,
     actions: [],
-    households: [ash, maple],
+    households: [ash, birch, maple],
     leases: [
       { placeId: "ash-house", weeklyRentMarks: ashRent, occupantHouseholdId: HOUSEHOLD_ID },
+      { placeId: "birch-house", weeklyRentMarks: birchRent, occupantHouseholdId: "birch" },
       { placeId: "maple-house", weeklyRentMarks: mapleRent, occupantHouseholdId: "maple" },
     ],
     stalls: [],
@@ -308,7 +416,9 @@ function createNeighborhoodBonds(world: World): CityRelationships {
   city = addPlace(city, { id: "cinder-green", name: "Cinder Green", kind: "park" });
   for (const agent of world.agents) {
     city = addPerson(city, { id: agent.id, householdId: agent.householdId, traits: bondTraits(agent) });
-    city = arrive(city, agent.id, agent.homeChunkId, 0);
+    const visiting = world.visits.find((visit) => visit.guestId === agent.id);
+    const host = visiting ? world.households.find((home) => home.id === visiting.hostHouseholdId) : undefined;
+    city = arrive(city, agent.id, host?.homeChunkId ?? agent.homeChunkId, 0);
   }
   const meet = (actorId: string, targetId: string, kind: InteractionKind, simSeconds: number) => {
     city = applyInteraction(city, { placeId: "ash-house", actorId, targetId, kind, simSeconds }).city;

@@ -133,10 +133,17 @@ canvas { display: block; }
   white-space: nowrap;
 }
 
+.job,
 .purse-label {
   font-size: 11px;
   line-height: 1.1;
   opacity: 0.62;
+}
+
+.rent-note:not([hidden]) {
+  font-size: 11px;
+  line-height: 1.15;
+  color: #9a3d2f;
 }
 
 .home-row {

@@ -1,11 +1,12 @@
 import { homeDoor } from "../commute";
 import { bodyBlocked } from "../grid";
+import { arriveGuest, isGuest, leaveGuest } from "../households";
 import { chunkContaining, insideClosedHouse } from "../layout";
 import { noteMeeting } from "../link";
 import { moodLabel } from "../needs";
 import { shiftAffinity } from "../relationships";
 import type { Agent, World } from "../types";
-import { canAskIn, doorInside, grantVisit } from "../visit";
+import { canAskIn, doorInside } from "../visit";
 import { laterOffer, recordOffer, refusedYesterdayOffer } from "./day";
 import {
   dropMember,
@@ -433,19 +434,17 @@ function joinIn(world: World, actor: Agent, target: Agent): SocialResult {
 }
 
 /** The guest, when this leave is what ends their visit. */
-function guestLeaving(actor: Agent, target: Agent): Agent | null {
-  if (actor.visit) return actor;
-  if (target.visit?.homeChunkId === actor.homeChunkId) return target;
+function guestLeaving(world: World, actor: Agent, target: Agent): Agent | null {
+  if (isGuest(world, actor.id, target.householdId)) return actor;
+  if (isGuest(world, target.id, actor.householdId)) return target;
   return null;
 }
 
-function wayHome(guest: Agent): SocialMove | null {
-  const home = guest.visit?.homeChunkId;
-  if (!home) return null;
-  if (insideClosedHouse(guest.x, guest.z)?.id !== home) {
-    delete guest.visit;
-    return null;
-  }
+function wayHome(world: World, guest: Agent, hostHouseholdId: string): SocialMove | null {
+  const host = world.households.find((home) => home.id === hostHouseholdId);
+  const inside = host !== undefined && insideClosedHouse(guest.x, guest.z)?.id === host.homeChunkId;
+  leaveGuest(world, guest.id);
+  if (!inside) return null;
   const door = homeDoor(guest);
   return { agentId: guest.id, kind: "go", x: door.x, z: door.z, story: 0, partnerId: guest.id, minutes: 0, arrive: "idle" };
 }
@@ -455,7 +454,9 @@ function askInside(world: World, actor: Agent, target: Agent): SocialResult {
   if (!canAskIn(world, actor, target)) {
     return { line: `${name} is not asked in.`, tell: actor.role === "player", refused: true, releaseIds: [], moves: [] };
   }
-  grantVisit(target, actor.homeChunkId);
+  if (!arriveGuest(world, target, actor.householdId)) {
+    return { line: `${name} is not asked in.`, tell: actor.role === "player", refused: true, releaseIds: [], moves: [] };
+  }
   recordOffer(world, actor.id, target.id, "ask-in", "accepted");
   const spot = doorInside(actor.homeChunkId);
   const already = insideClosedHouse(target.x, target.z)?.id === actor.homeChunkId;
@@ -471,8 +472,8 @@ export function performSocial(world: World, actor: Agent, target: Agent, offerId
   if (offerId === "leave") {
     dropMember(world, actor.id);
     if (actor.action?.type === "talk") actor.action = null;
-    const guest = guestLeaving(actor, target);
-    const home = guest ? wayHome(guest) : null;
+    const guest = guestLeaving(world, actor, target);
+    const home = guest ? wayHome(world, guest, guest === actor ? target.householdId : actor.householdId) : null;
     return {
       line: `You step away from ${first(target)}.`,
       tell: true,

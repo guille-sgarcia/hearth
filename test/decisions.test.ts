@@ -20,6 +20,19 @@ describe("utility decisions", () => {
     expect(chooseIntent(w, jonah)).toMatchObject({ type: "eat" });
   });
 
+  it("eats food already in hand instead of taking more from the fridge", () => {
+    const w = world();
+    const jonah = w.agents.find((agent) => agent.id === "jonah")!;
+    jonah.x = 6.55;
+    jonah.z = 4.15;
+    jonah.needs = { hunger: 12, energy: 90, social: 90, purpose: 90 };
+    jonah.socialCooldown = 30;
+    jonah.carried = { kind: "food", from: "fridge" };
+    const intent = chooseIntent(w, jonah);
+    expect(intent.type).toBe("eat");
+    if (intent.type === "eat") expect(intent.objectId).not.toBe("ash-fridge");
+  });
+
   it("sends an exhausted person to a bed at night", () => {
     const w = world();
     w.clock.minute = 23 * 60;
@@ -32,8 +45,9 @@ describe("utility decisions", () => {
     expect(chooseIntent(w, ren)).toMatchObject({ type: "sleep" });
   });
 
-  it("sends a diligent person to the desk during the day", () => {
+  it("sends a diligent person to the desk once the shift has closed", () => {
     const w = world();
+    w.clock.minute = 18 * 60;
     const adele = w.agents.find((agent) => agent.id === "adele")!;
     adele.x = 13.15;
     adele.z = 7.15;
@@ -45,6 +59,7 @@ describe("utility decisions", () => {
 
   it("crosses toward a close bond and otherwise uses a social object", () => {
     const w = world();
+    w.clock.minute = 19 * 60;
     const mira = w.agents.find((agent) => agent.id === "mira")!;
     const adele = w.agents.find((agent) => agent.id === "adele")!;
     const ren = w.agents.find((agent) => agent.id === "ren")!;
@@ -95,10 +110,11 @@ describe("utility decisions", () => {
     const w = world();
     const jonah = w.agents.find((agent) => agent.id === "jonah")!;
     const ren = w.agents.find((agent) => agent.id === "ren")!;
-    jonah.x = 0.2;
-    jonah.z = 0.4;
-    ren.x = 0.9;
-    ren.z = 0.4;
+    // Evening at the house favors the phone. Out on open ground, the person beside them is the conversation.
+    jonah.x = -10;
+    jonah.z = -18;
+    ren.x = -9.4;
+    ren.z = -18;
     jonah.action = null;
     ren.action = null;
     jonah.thinkAt = 0;
@@ -112,6 +128,7 @@ describe("utility decisions", () => {
         agent.needs = { hunger: 95, energy: 95, social: 95, purpose: 95 };
       }
     }
+    w.clock.minute = 19 * 60;
     const before = affinityBetween(w, "jonah", "ren");
     simulate(w, 14);
     expect(affinityBetween(w, "jonah", "ren")).toBeGreaterThan(before);
