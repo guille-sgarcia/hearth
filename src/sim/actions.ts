@@ -2067,6 +2067,8 @@ export function offerSocial(world: World, actor: Agent, targetId: string, offerI
       take(person, { type: "talk", partnerId: move.partnerId, remaining: move.minutes });
       const face = world.agents.find((agent) => agent.id === move.partnerId);
       if (face) person.yaw = Math.atan2(face.x - person.x, face.z - person.z);
+    } else if (move.arrive === "idle") {
+      go(world, person, move.x, move.z, { type: "idle" }, null, move.story);
     } else {
       go(world, person, move.x, move.z, { type: "talk", partnerId: move.partnerId }, null, move.story);
     }
