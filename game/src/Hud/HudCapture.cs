@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Sim;
+using SimAction = Hearth.Core.Sim.Action;
+
+namespace Hearth.Hud;
+
+/// <summary>
+/// Builds a <see cref="HudState"/> from a <see cref="World"/>: the reading half of hud.ts
+/// (<c>paint</c>, <c>promptFor</c>, <c>householdMarks</c>, the menus) and action-menu.ts
+/// (<c>paintQueue</c>, the cards). Pure Hearth.Core; call it wherever the world lives (the sim thread).
+/// </summary>
+public static class HudCapture
+{
+    public const string STAIR_PREFIX = "stair:";
+    public const string GROUND = "ground";
+
+    static long stamps;
+
+    /// <summary>
+    /// Read the world. <paramref name="controlledId"/> is the played person (null: the one whose role is
+    /// "player"); <paramref name="cardTarget"/> the open action card, if any (see <see cref="IHudSession.CardTarget"/>).
+    /// </summary>
+    public static HudState? Capture(World world, string? controlledId = null, string? cardTarget = null, (double X, double Y, double Z, double Story)? ground = null)
+    {
+        var player = (controlledId != null ? world.Agents.FirstOrDefault((a) => a.Id == controlledId) : null)
+            ?? world.Agents.FirstOrDefault((a) => a.Role == "player") ?? world.Agents.FirstOrDefault();
+        if (player == null) return null;
+
+        var minute = world.Clock.Minute;
+        var place = Layout.ChunkContaining(player.X, player.Z)?.Name ?? "Cinder Lane";
+        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute);
+        var stage = Aging.StageLabel(string.IsNullOrEmpty(player.LifeStage) ? Aging.LifeStageOf(Aging.YearsOf(player)) : player.LifeStage);
+        var lane = world.Neighborhood != null ? $"{stage} · {BlockLife.BlockToneLabel(world.Neighborhood.Bustle)}" : stage;
+
+        var ownJob = Jobs.JobFor(player.Id);
+        var ownDuty = ownJob != null ? Duties.DutyViewOf(world, ownJob.WorkplaceId) : null;
+        var picked = ownDuty?.Choices.FirstOrDefault((c) => c.Id == ownDuty.Choice);
+        var jobLine = ownDuty == null ? "" : picked != null ? $"{ownDuty.Name} · {picked.Label}" : $"{ownDuty.Name} · choose the shift";
+
+        var (householdName, marks) = HouseholdMarks(world, player.Id);
+        var home = world.Households.FirstOrDefault((h) => h.Id == player.HouseholdId);
+        var owned = home?.Tenure == "own";
+        var cadence = HomeHousing.RentPeriodLabel(world.Economy?.RentPeriodSimSeconds ?? 0);
+        var rent = home != null ? HomeHousing.RentMarks(home.HomeChunkId) : 0;
+        var billed = world.Economy?.Households.FirstOrDefault((h) => h.Id == home?.Id)?.WeeklyRentMarks ?? rent;
+        var price = home != null ? HomeHousing.PurchaseMarks(home.HomeChunkId) : 0;
+        var due = home != null ? HomeHousing.RentNote(world, home.Id) : "";
+        var other = world.Households.FirstOrDefault((h) => h.Id != player.HouseholdId);
+
+        var needs = Needs.ShownNeedIds(player)
+            .Select((id) => new HudNeed(id, NeedLabel(id), Math.Clamp(Needs.ShownNeedValue(player, id), 0, 100)))
+            .ToList();
+
+        var bonds = Relationships.RelationshipsFor(world, player.Id).Select((row) =>
+        {
+            var (word, title) = SocialModel.DescribeBond(world, player.Id, row.Other.Id);
+            return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title);
+        }).ToList();
+
+        var memberIds = home?.MemberIds ?? new List<string> { player.Id };
+        var members = memberIds.Select((id) => world.Agents.FirstOrDefault((a) => a.Id == id))
+            .Where((a) => a != null)
+            .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion))
+            .ToList();
+        var homes = world.Households.Select((h) => new HudHome(h.Id, h.Name, h.Id == player.HouseholdId)).ToList();
+
+        var duties = Workplaces.WORK_SITES.Select((site) => Duties.DutyViewOf(world, site.Id)).Where((v) => v != null).Select((v) => v!).ToList();
+        var onShift = player.Action?.Type == "shift" ? player.Action.WorkplaceId : null;
+        var here = onShift ?? Workplaces.InsideWorkplace(player.X, player.Z)?.Id ?? "";
+
+        return new HudState
+        {
+            Stamp = System.Threading.Interlocked.Increment(ref stamps),
+            AgentId = player.Id,
+            Name = player.Name,
+            Mood = Needs.MoodLabel(player),
+            Emotion = player.Emotion?.Name ?? "content",
+            JobLine = jobLine,
+            Look = player.Appearance,
+            Needs = needs,
+            Household = householdName,
+            Marks = marks,
+            PurseLabel = owned ? $"{householdName} · owns" : $"{householdName} · rents {Num(billed)} {cadence}",
+            RentNote = due,
+            Owned = owned,
+            TenureLabel = owned ? $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
+            SwitchLabel = other != null ? $"Play {StripHouse(other.Name)}" : "",
+            SwitchHomeId = other?.Id,
+            MoneyMode = Jobs.MoneyModeOf(world),
+            Day = world.Clock.Day,
+            Minute = minute,
+            TimeScale = world.Clock.TimeScale,
+            Pace = Time.MatchingPace(world.Clock.TimeScale),
+            Clock = Time.FormatClock(minute),
+            PhaseLine = $"{Calendar.WeekdayName(world.Clock.Day)} · {Time.PhaseLabel(Time.PhaseOf(minute))} · {sky.Label} · Day {Num(world.Clock.Day)} · {place}",
+            LaneLine = lane,
+            Bonds = bonds,
+            Members = members,
+            Homes = homes,
+            Prompt = PromptFor(world, player),
+            Duties = duties,
+            DutyHere = here,
+            Queue = QueueOf(world, player),
+            Card = cardTarget != null ? CardFor(world, player, cardTarget, ground) : null,
+        };
+    }
+
+    /// <summary>hud.ts NEED_ROWS labels.</summary>
+    public static string NeedLabel(string id) => id switch
+    {
+        "hunger" => "Hunger",
+        "energy" => "Energy",
+        "fun" => "Fun",
+        "hygiene" => "Hygiene",
+        "social" => "Social",
+        "purpose" => "Purpose",
+        "comfort" => "Comfort",
+        _ => id.Length > 0 ? char.ToUpperInvariant(id[0]) + id[1..] : id,
+    };
+
+    /// <summary>look/types.ts OCCASION_LABELS.</summary>
+    public static string OccasionLabel(string occasion) => occasion switch
+    {
+        "everyday" => "Everyday",
+        "formal" => "Dressy",
+        "active" => "Active",
+        "sleep" => "Sleepwear",
+        "party" => "Going out",
+        "swim" => "Swim",
+        _ => occasion,
+    };
+
+    static string FirstName(string name) => name.Split(' ')[0];
+    static string StripHouse(string name) => name.EndsWith(" House") ? name[..^" House".Length] : name;
+    static string Num(double value) => Math.Floor(value) == value ? ((long)value).ToString() : value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>hud.ts householdMarks: the shared purse, or the sum of the members' marks.</summary>
+    public static (string Household, double Marks) HouseholdMarks(World world, string agentId)
+    {
+        var agent = world.Agents.FirstOrDefault((a) => a.Id == agentId);
+        var home = world.Households.FirstOrDefault((h) => h.Id == agent?.HouseholdId || h.MemberIds.Contains(agentId));
+        var ids = new HashSet<string>(home?.MemberIds ?? (agent != null ? new List<string> { agent.Id } : new List<string>()));
+        var shared = world.Economy?.Households.FirstOrDefault((h) => h.Id == home?.Id);
+        var marks = shared != null ? shared.Marks : world.Agents.Where((a) => ids.Contains(a.Id)).Sum((a) => a.Money);
+        return (home?.Name ?? "Household", Math.Floor(marks));
+    }
+
+    /// <summary>hud.ts promptFor: what E does from where the person stands. Quiet while busy.</summary>
+    public static string PromptFor(World world, Agent player)
+    {
+        double x = player.X, z = player.Z;
+        var ownJob = Jobs.JobFor(player.Id);
+        if (player.Action?.Type == "shift" && player.Action.WorkplaceId != null)
+        {
+            var view = Duties.DutyViewOf(world, player.Action.WorkplaceId);
+            if (view != null)
+            {
+                var picked = view.Choices.FirstOrDefault((c) => c.Id == view.Choice);
+                return picked != null ? $"{view.Name} · {picked.Label}" : $"{view.Name} · {view.Demand}";
+            }
+        }
+        if (player.Action != null || (player.Queue?.Count ?? 0) > 0) return "";
+        var story = player.Story ?? 0;
+        var best = Workplaces.WORK_REACH;
+        var text = "";
+        var site = Workplaces.NearestWorkSite(x, z, Workplaces.WORK_REACH);
+        if (site != null && ownJob != null && site.Id == ownJob.WorkplaceId)
+        {
+            best = Hypot(site.UseX - x, site.UseZ - z);
+            text = $"E · {site.Verb} · {site.Name}";
+        }
+        var door = Households.NearestHostDoor(world, player, Workplaces.WORK_REACH);
+        if (door != null)
+        {
+            var d = Hypot(door.X - x, door.Z - z);
+            if (d < best)
+            {
+                best = d;
+                text = $"E · Visit {door.Name}";
+            }
+        }
+        foreach (var obj in world.Objects)
+        {
+            if (obj.Id.Contains("address-") || (obj.Story ?? 0) != story) continue;
+            var d = Math.Min(Hypot(obj.X - x, obj.Z - z), Hypot(obj.UseX - x, obj.UseZ - z));
+            if (d >= best) continue;
+            var offers = ObjectActions.OffersFor(obj);
+            if (offers.Count == 0) continue;
+            best = d;
+            var taken = ObjectActions.ReservedBy(world, obj.Id, player.Id);
+            text = taken ? $"{obj.Label} is in use" : obj.Servings == 0 ? $"{obj.Label} is empty" : $"E · {offers[0].Label} · {obj.Label}";
+        }
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Id == player.Id || agent.Role == "player" || (agent.Story ?? 0) != story) continue;
+            var d = Hypot(agent.X - x, agent.Z - z);
+            if (d < best)
+            {
+                best = d;
+                text = $"E · Talk with {FirstName(agent.Name)}";
+            }
+        }
+        return text;
+    }
+
+    static double Hypot(double a, double b) => Math.Sqrt(a * a + b * b);
+
+    /// <summary>action-menu.ts paintQueue: what runs (Stop), household trips (Stop) and waiting uses (Drop).</summary>
+    public static List<HudQueueItem> QueueOf(World world, Agent player)
+    {
+        string NameOf(string? id) => id != null ? world.Objects.FirstOrDefault((o) => o.Id == id)?.Label ?? "" : "";
+        var items = new List<HudQueueItem>();
+        var body = Channels.ReadChannels(player);
+        foreach (var action in new[] { body.Posture, body.Hands, body.Attention })
+        {
+            if (action == null) continue;
+            var run = DescribeRunning(world, player, action, NameOf);
+            if (run == null) continue;
+            var leaving = run.Value.Stage == "exit";
+            var hint = leaving ? "Getting up" : run.Value.Stage is "walk" or "ride" ? "Stop the trip" : run.Value.Stage == "talk" ? "End the chat" : "Stop";
+            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint));
+        }
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Id == player.Id) continue;
+            var action = agent.Channels?.Posture ?? agent.Action;
+            var label = action != null ? Commute.CommuteLabel(action) : null;
+            if (label == null) continue;
+            items.Add(new HudQueueItem("stop", agent.Id, -1, label, FirstName(agent.Name), false,
+                "Stop the trip. Leaving before they arrive means the shift will not pay."));
+        }
+        var queue = player.Queue ?? new List<QueuedUse>();
+        for (var i = 0; i < queue.Count; i++)
+        {
+            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, "Take this off the list"));
+        }
+        return items;
+    }
+
+    static (string Label, string Place, string Stage)? DescribeRunning(World world, Agent agent, SimAction action, Func<string?, string> name)
+    {
+        var trip = Commute.CommuteLabel(action);
+        if (trip != null) return (trip, "", action.Type == "ride" ? "ride" : "walk");
+        if (action.Type == "talk")
+        {
+            var partner = world.Agents.FirstOrDefault((a) => a.Id == action.PartnerId);
+            return ("Chat", partner != null ? FirstName(partner.Name) : "", "talk");
+        }
+        var next = action.Next;
+        if (action.Type == "go" && next?.Type == "idle")
+        {
+            var last = action.Waypoints is { Count: > 0 } w ? w[^1] : null;
+            var story = agent.Story ?? 0;
+            if (last?.Story != null && last.Story != story) return (last.Story > story ? "Go upstairs" : "Go downstairs", "", "walk");
+            if (!string.IsNullOrEmpty(next.Label)) return (next.Label!, "", "walk");
+            return null;
+        }
+        if (action.Type == "go" && next?.Type == "use")
+        {
+            return (next.Label ?? Fallback(next.Verb, next.Clip), name(next.ObjectId), "walk");
+        }
+        if (action.Type == "use") return (action.Label ?? Fallback(action.Verb, action.Clip), name(action.ObjectId), action.Stage ?? "hold");
+        return null;
+    }
+
+    static string Fallback(string? verb, string? clip) =>
+        clip == "nap" ? "Nap" : verb switch { "sleep" => "Sleep", "sit" => "Sit", "eat" => "Eat", "watch" => "Watch", _ => "Work" };
+
+    /// <summary>action-menu.ts: the card for an object, a person, a stair, or the floor.</summary>
+    public static HudCard? CardFor(World world, Agent player, string target, (double X, double Y, double Z, double Story)? ground)
+    {
+        if (target == GROUND)
+        {
+            if (ground == null) return null;
+            var g = ground.Value;
+            return new HudCard(target, "ground", "", "", new List<HudCardItem> { new("go", "Go here", false, "") }, g.X, g.Y + 0.2, g.Z, 0, 0, 0);
+        }
+        if (target.StartsWith(STAIR_PREFIX))
+        {
+            var way = Actions.StairWay(player, target[STAIR_PREFIX.Length..]);
+            if (way == null) return null;
+            var busy = player.Action?.Type is "use" or "shift";
+            var note = busy ? "Stop what you are doing first" : "";
+            return new HudCard(target, "stair", "Stairs", note, new List<HudCardItem> { new("travel", way.Value.Label, busy, note) },
+                way.Value.HereX, way.Value.HereY + 0.9, way.Value.HereZ, 0, 0, 0);
+        }
+        if (target.StartsWith(SocialOffers.PERSON_TARGET))
+        {
+            var person = world.Agents.FirstOrDefault((a) => a.Id == target[SocialOffers.PERSON_TARGET.Length..]);
+            if (person == null) return null;
+            var menu = SocialOffers.SocialMenuOf(world, player, person);
+            var y = (person.Story ?? 0) > 0 ? 4.4 : 1.6;
+            return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => new HudCardItem(o.Id, o.Label, false, "")).ToList(),
+                person.X, y, person.Z, 0, 0, 0);
+        }
+        var obj = world.Objects.FirstOrDefault((o) => o.Id == target);
+        if (obj == null) return null;
+        var taken = ObjectActions.ReservedBy(world, obj.Id, player.Id);
+        var holder = taken ? ObjectActions.UsedBy(world, obj.Id, player.Id) : null;
+        var offers = ObjectActions.OffersFor(obj);
+        var mine = Actions.AlreadyListed(world, player, obj.Id);
+        var empty = obj.Servings != null && obj.Servings <= 0;
+        var unreachable = obj.Unreachable == true;
+        var why = unreachable
+            ? "Nowhere to stand to use it"
+            : taken
+                ? holder != null
+                    ? $"{FirstName(holder.Name)} {HolderVerb(holder, ObjectActions.SpotMates(world, obj).Select((o) => o.Id).ToList())}"
+                    : "Someone is already using it"
+                : empty
+                    ? "Nothing left in it for now"
+                    : mine ? "Already on your list" : "";
+        var items = offers.Select((offer) =>
+        {
+            var hungry = offer.Verb == "eat" && empty;
+            var disabled = (offer.Light == null && (taken || mine || unreachable)) || hungry;
+            var hint = disabled ? (hungry && !taken ? "Nothing left in it for now" : why) : "";
+            return new HudCardItem(offer.Id, offer.Label, disabled, hint);
+        }).ToList();
+        return new HudCard(target, "object", obj.Label, why, items, obj.X, 0.6, obj.Z,
+            Math.Max(0.45, (obj.Block?.Sx ?? 0.9) / 2), Math.Max(0.45, (obj.Block?.Sz ?? 0.9) / 2), obj.Yaw);
+    }
+
+    static string HolderVerb(Agent holder, List<string> ids)
+    {
+        foreach (var action in Channels.ActivitiesOf(holder))
+        {
+            if (action.Type == "use" && action.ObjectId != null && ids.Contains(action.ObjectId)) return "is using it";
+            if (action.Type == "go" && action.Next?.Type == "use" && action.Next.ObjectId != null && ids.Contains(action.Next.ObjectId)) return "is on the way to it";
+        }
+        if (holder.Queue?.Any((q) => ids.Contains(q.ObjectId)) == true) return "is about to use it";
+        return "is using it";
+    }
+}
