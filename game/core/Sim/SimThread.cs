@@ -33,10 +33,37 @@ public readonly record struct AgentSnapshot(
     string? HandsObjectId,
     string? HandsClip,
     /// <summary>The derived render look. The sim replaces it whole (setLook / setWearing) and never edits it, so sharing it is safe.</summary>
-    Appearance Appearance);
+    Appearance Appearance)
+{
+    /// <summary>The running action's verb, stage ("enter", "hold", "exit") and seconds in that stage (a use).</summary>
+    public string? Verb { get; init; }
+    public string? Stage { get; init; }
+    public double StageTime { get; init; }
+    /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
+    public string? Posture { get; init; }
+    public string? Attention { get; init; }
+    /// <summary>In a conversation group (isSpeaking).</summary>
+    public bool Speaking { get; init; }
+    /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
+    public string Mood { get; init; } = "Steady";
+    public string HouseholdId { get; init; } = "";
+    /// <summary>The labels of the queued uses.</summary>
+    public string[] Queue { get; init; } = System.Array.Empty<string>();
+}
 
 /// <summary>A piece of furniture's live state.</summary>
-public readonly record struct ObjectSnapshot(string Id, double X, double Z, double Yaw, double Story, string? OccupantId, double? Servings, bool? Lit);
+public readonly record struct ObjectSnapshot(string Id, double X, double Z, double Yaw, double Story, string? OccupantId, double? Servings, bool? Lit)
+{
+    public string Kind { get; init; } = "";
+    /// <summary>fixtureOf: what the piece is used as ("seat", "bed", "table"...).</summary>
+    public string Fixture { get; init; } = "";
+    public string Label { get; init; } = "";
+    public double UseX { get; init; }
+    public double UseZ { get; init; }
+    /// <summary>The footprint (block sx, sz), 0 when it has none.</summary>
+    public double SizeX { get; init; }
+    public double SizeZ { get; init; }
+}
 
 /// <summary>
 /// What the view reads: the sim as it stood after a whole substep. A snapshot is only written by the
@@ -55,6 +82,8 @@ public sealed class SimSnapshot
     /// <summary>Changes whenever a world is put in with <see cref="SimThread.ReplaceWorld"/>.</summary>
     public long WorldVersion { get; internal set; }
     public double BuildRevision { get; internal set; }
+    /// <summary>The world's seed (for weatherAt).</summary>
+    public double Seed { get; internal set; }
     public List<AgentSnapshot> Agents { get; } = new();
     public List<ObjectSnapshot> Objects { get; } = new();
     public List<string> ActiveChunks { get; } = new();
@@ -69,11 +98,13 @@ public sealed class SimSnapshot
         Pace = pace;
         WorldVersion = worldVersion;
         BuildRevision = world.BuildRevision;
+        Seed = world.Seed;
         Agents.Clear();
         foreach (var agent in world.Agents)
         {
             var levels = Needs.MotiveLevelsOf(agent);
             var action = agent.Action;
+            var body = Channels.ReadChannels(agent);
             Agents.Add(new AgentSnapshot(
                 agent.Id,
                 agent.Name,
@@ -97,12 +128,32 @@ public sealed class SimSnapshot
                 agent.Emotion?.Name ?? "content",
                 agent.Hands?.ObjectId,
                 agent.Hands?.Clip,
-                agent.Appearance));
+                agent.Appearance)
+            {
+                Verb = action?.Verb,
+                Stage = action?.Stage,
+                StageTime = action?.StageTime ?? 0,
+                Posture = body.Posture?.Type,
+                Attention = body.Attention?.Type,
+                Speaking = SocialModel.IsSpeaking(agent),
+                Mood = Needs.MoodLabel(agent),
+                HouseholdId = agent.HouseholdId,
+                Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
+            });
         }
         Objects.Clear();
         foreach (var obj in world.Objects)
         {
-            Objects.Add(new ObjectSnapshot(obj.Id, obj.X, obj.Z, obj.Yaw, obj.Story ?? 0, obj.OccupantId, obj.Servings, obj.Lit));
+            Objects.Add(new ObjectSnapshot(obj.Id, obj.X, obj.Z, obj.Yaw, obj.Story ?? 0, obj.OccupantId, obj.Servings, obj.Lit)
+            {
+                Kind = obj.Kind,
+                Fixture = ObjectActions.FixtureOf(obj) ?? "",
+                Label = obj.Label,
+                UseX = obj.UseX,
+                UseZ = obj.UseZ,
+                SizeX = obj.Block?.Sx ?? 0,
+                SizeZ = obj.Block?.Sz ?? 0,
+            });
         }
         ActiveChunks.Clear();
         ActiveChunks.AddRange(world.ActiveChunks);
@@ -163,6 +214,11 @@ public sealed class SimThread : IDisposable
     }
 
     public bool IsRunning => running;
+
+    /// <summary>How long one substep of the sim takes on its thread, in milliseconds (an eased average).</summary>
+    public double SubstepMs => Volatile.Read(ref substepMs);
+    double substepMs;
+    readonly Stopwatch stepClock = new();
 
     /// <summary>The exception that stopped the thread, if one did.</summary>
     public Exception? Failure => failure;
@@ -288,7 +344,10 @@ public sealed class SimThread : IDisposable
         var ran = 0;
         while (owed >= SUBSTEP - 1e-9 && ran < MAX_CATCH_UP)
         {
+            stepClock.Restart();
             SimLoop.Simulate(world, SUBSTEP);
+            var ms = stepClock.Elapsed.TotalMilliseconds;
+            Volatile.Write(ref substepMs, substepMs <= 0 ? ms : substepMs + (ms - substepMs) * 0.1);
             owed -= SUBSTEP;
             substeps += 1;
             ran += 1;
