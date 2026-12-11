@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Hearth.Core.Sim;
+using Hearth.Hud;
 using Action = System.Action;
 
 namespace Hearth.Play;
@@ -17,6 +18,8 @@ public sealed class PlayClick
     public string? PersonId { get; init; }
     /// <summary>A walkable floor point (x, z, story), or null.</summary>
     public (double X, double Z, double Story)? Ground { get; init; }
+    /// <summary>Where the floor was hit (world metres), with <see cref="Ground"/>.</summary>
+    public Godot.Vector3 GroundPoint { get; init; }
     /// <summary>Screen position of the click, for a menu.</summary>
     public Godot.Vector2 Screen { get; init; }
     /// <summary>Set by a listener that took the click (a menu opened); otherwise play does the default.</summary>
@@ -29,7 +32,7 @@ public sealed class PlayClick
 /// Everything here is called on Godot's main thread; events fire there too, from <see cref="Refresh"/>.
 /// The HUD reads <see cref="Snapshot"/> and <see cref="Controlled"/>, and sends through the methods.
 /// </summary>
-public sealed class PlaySession : IDisposable
+public sealed class PlaySession : IHudSession, IDisposable
 {
     public SimThread Sim { get; private set; }
     /// <summary>The snapshot this frame reads (refreshed once a frame).</summary>
@@ -50,6 +53,19 @@ public sealed class PlaySession : IDisposable
     public event Action<string?>? ControlledChanged;
     /// <summary>A new world was put in (a load).</summary>
     public event Action? WorldReplaced;
+
+    /// <summary>A view or app command from the HUD (follow, floor, walls, makeOver); save and load are run here.</summary>
+    public event Action<HudCommand>? ViewCommand;
+
+    /// <summary>The HUD's state, captured on the sim thread a few times a second (<see cref="HudCapture.Capture"/>).</summary>
+    public HudState? State => System.Threading.Volatile.Read(ref _hudState);
+    HudState? _hudState;
+    /// <summary>The HUD's open card ("objectId", "person:ID", "stair:ID", "ground:..."), set by the HUD.</summary>
+    public string? CardTarget { get; set; }
+    /// <summary>Seconds between HUD captures.</summary>
+    public double CaptureEvery { get; set; } = 0.15;
+    double _captureClock;
+    bool _capturing;
 
     readonly ConcurrentQueue<string> _notices = new();
     double _noticeClock;
@@ -122,9 +138,58 @@ public sealed class PlaySession : IDisposable
                 return world;
             });
         }
+        _captureClock -= dt;
+        if (_captureClock <= 0 && !_capturing)
+        {
+            _captureClock = CaptureEvery;
+            CaptureHud();
+        }
         while (_notices.TryDequeue(out var line)) Notice?.Invoke(line);
     }
     bool _failed;
+
+    /// <summary>Build the HUD's state on the sim thread (now, before the next substep).</summary>
+    public void CaptureHud()
+    {
+        _capturing = true;
+        var controlled = ControlledId;
+        var card = CardTarget;
+        Sim.Post((world) =>
+        {
+            try
+            {
+                System.Threading.Volatile.Write(ref _hudState, HudCapture.Capture(world, controlled, card));
+            }
+            catch (Exception error)
+            {
+                Godot.GD.PushError($"HUD capture: {error.Message}");
+            }
+            _capturing = false;
+            return world;
+        });
+    }
+
+    /// <summary>A HUD command: sim ones run on the sim thread (<see cref="HudSimCommands.Apply"/>), the rest here.</summary>
+    public void Post(HudCommand command)
+    {
+        if (command.IsSim)
+        {
+            if (command is HudCommand.Pace pace && pace.Scale > 0) PaceMemory = pace.Scale;
+            Sim.Post((world) =>
+            {
+                HudSimCommands.Apply(world, command, Say);
+                return world;
+            });
+            _captureClock = 0;
+            return;
+        }
+        switch (command)
+        {
+            case HudCommand.Save: QuickSave(); break;
+            case HudCommand.Load: QuickLoad(); break;
+            default: ViewCommand?.Invoke(command); break;
+        }
+    }
 
     void ReadControlled()
     {

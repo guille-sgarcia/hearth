@@ -47,7 +47,6 @@ public partial class PlayInput : Node
         if (e is not InputEventKey { Pressed: true, Echo: false } key || key.CtrlPressed || key.AltPressed || key.MetaPressed) return;
         switch (key.Keycode)
         {
-            case Key.Tab: _session.ControlNext(key.ShiftPressed ? -1 : 1); break;
             case Key.Space or Key.P: _session.TogglePause(); break;
             case Key.Key1: _session.SetPaceIndex(1); break;
             case Key.Key2: _session.SetPaceIndex(2); break;
@@ -55,9 +54,17 @@ public partial class PlayInput : Node
             case Key.F5: _session.QuickSave(); break;
             case Key.F9: _session.QuickLoad(); break;
             case Key.F3: _overlay.Visible = !_overlay.Visible; break;
-            case Key.Escape: _session.Stop(); break;
             default: return;
         }
+        GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Tab plays the next person (Shift+Tab the one before) unless a HUD control has keyboard focus.</summary>
+    public override void _ShortcutInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab } key || key.CtrlPressed || key.AltPressed) return;
+        if (GetViewport().GuiGetFocusOwner() != null) return;
+        _session.ControlNext(key.ShiftPressed ? -1 : 1);
         GetViewport().SetInputAsHandled();
     }
 
@@ -91,7 +98,7 @@ public partial class PlayInput : Node
         if (hit.Count == 0) return new PlayClick { Screen = screen };
         var p = (Vector3)hit["position"];
         var upstairs = p.Y > Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - 0.6;
-        return new PlayClick { Ground = (p.X, p.Z, upstairs ? 1 : 0), Screen = screen };
+        return new PlayClick { Ground = (p.X, p.Z, upstairs ? 1 : 0), GroundPoint = p, Screen = screen };
     }
 
     void ClickAt(Vector2 screen) => _session.Clicked(Aim(screen));

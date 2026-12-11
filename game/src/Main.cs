@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
+using Hearth.Core.Building;
 using Hearth.Core.Sim;
+using Hearth.Hud;
 using Hearth.Play;
 using Hearth.View;
 
@@ -31,6 +33,8 @@ public partial class Main : Node3D
     PeopleView _people = null!;
     DebugOverlay _overlay = null!;
     PlaySession _session = null!;
+    GameHud _hud = null!;
+    PortraitView _portrait = null!;
     readonly LaneState _state = new();
     readonly Dictionary<string, bool> _lit = new();
     string? _shot;
@@ -121,6 +125,9 @@ public partial class Main : Node3D
         _overlay = new DebugOverlay(_session, _people) { Visible = debug };
         AddChild(_overlay);
         AddChild(new PlayInput(_session, _view, _people, _overlay));
+        _portrait = new PortraitView(_people);
+        AddChild(_portrait);
+        AddHud(picture);
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
@@ -136,6 +143,54 @@ public partial class Main : Node3D
         _session.Start();
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
     }
+
+    /// <summary>The play HUD on the session: cards from clicks, the view's commands, the live portrait.</summary>
+    void AddHud(PictureSettings picture)
+    {
+        _hud = new GameHud { Name = "Hud" };
+        AddChild(_hud);
+        _hud.Attach(_session);
+        _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
+        _hud.PictureChanged += (settings) => settings.Apply(GetViewport(), _air.Env, _air.Sun);
+        _hud.PortraitTexture = _portrait.Texture;
+        // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
+        _session.Click += (click) =>
+        {
+            click.Handled = true;
+            if (click.PersonId is { } person) _hud.OpenCard($"{SocialOffers.PERSON_TARGET}{person}");
+            else if (click.ObjectId is { } piece) _hud.OpenCard(piece);
+            else if (click.Ground is { } ground) _hud.OpenCard("", click.GroundPoint, (int)ground.Story);
+            else _hud.CloseCard();
+        };
+        _session.ViewCommand += (command) =>
+        {
+            switch (command)
+            {
+                case HudCommand.Follow follow:
+                    _follow = follow.On;
+                    _lookAt = follow.On ? null : _state.Player;
+                    break;
+                case HudCommand.Floor floor:
+                    // hud.onFloor: watch Ash House's ground or upper floor.
+                    _follow = false;
+                    _hud.SetFollow(false);
+                    var y = floor.Story > 0 ? (float)AshLoft.AshSlabTop() : (float)Stories.FINISHED_FLOOR;
+                    _lookAt = new Vector3(10, y, 8);
+                    break;
+                case HudCommand.Walls walls:
+                    _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
+                    break;
+                case HudCommand.MakeOver:
+                    _session.Say("The person creator is not in this build yet");
+                    break;
+            }
+        };
+        _session.ControlledChanged += (_) =>
+        {
+            if (_follow) _lookAt = null;
+        };
+    }
+    bool _follow = true;
 
     /// <summary>The snapshot into the view's state: the clock, the weather and the lamp switches.</summary>
     void ReadSim()
@@ -162,6 +217,7 @@ public partial class Main : Node3D
         ReadSim();
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
+        _portrait.Follow(_session.ControlledId, delta);
         if (_lookAt is { } look) _state.Player = look;
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
