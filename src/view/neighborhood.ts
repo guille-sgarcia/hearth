@@ -1777,7 +1777,7 @@ async function loadKit(): Promise<BuildingAssets | null> {
       const parsed = await loader.parseAsync(await response.arrayBuffer(), "");
       assets[key] = parsed.scene;
     }
-    const appliances = ["fridge", "range", "wall-oven", "dishwasher", "microwave", "sink", "hood", "bin", "garden-bench", "lidded-grill"] as const;
+    const appliances = ["fridge", "range", "wall-oven", "dishwasher", "microwave", "sink", "hood", "bin", "garden-bench", "lidded-grill", "step-stool"] as const;
     assets.props = { ...assets.props };
     for (const name of appliances) {
       const response = await fetch(`/src/building/assets/${name}.glb`);

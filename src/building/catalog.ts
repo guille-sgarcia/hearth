@@ -52,6 +52,7 @@ export const KIT_SHELF: readonly ShelfEntry[] = [
   { id: 'hood', label: 'Hood', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'hood', footprint: { width: 0.78, depth: 0.5 } },
   { id: 'bin', label: 'Bin', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'bin', footprint: { width: 0.42, depth: 0.42 } },
   { id: 'grill', label: 'Grill', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'lidded-grill', footprint: { width: 0.7, depth: 0.62 } },
+  { id: 'step-stool', label: 'Step stool', group: 'kit', tool: 'prop', price: MARKS.prop, kind: 'prop', catalog: 'step-stool', footprint: { width: 0.42, depth: 0.3 } },
 ];
 
 /**
