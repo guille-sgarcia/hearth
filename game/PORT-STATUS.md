@@ -29,7 +29,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 1. **Build mode hookup.** The build mode UI is ported (`src/Build/`, see the README's Build section). Still to do:
    - Done: B or the HUD's Build button opens build mode from play (`src/Play/PlayBuild.cs`). The sim holds, build mode edits a copy of its world, and on Done a changed house goes back with `ReplaceWorld`. `--build=OPS` takes a still of it.
    - Done: play draws the household's house with `HouseholdView` (`src/Play/PlayHouse.cs`), re-read from the sim whenever `buildRevision` or the world changes (an edit, a load, a switched home). The lane's own drawing of the adopted house is retired (`LaneView.Retire`: hidden each frame after the cutaway, out of physics). The house is cut for play like the lane's: inside, camera-side walls and partitions stub and the stories above go.
-   - Give the edited house physics collision.
+   - Done: the edited house has collision on the lane's layers (1 world: walls, floors and tile floors, stairs, roofs, window frames, pieces; 2 street walls, which the camera respects unless the person is in or beside the house; 4 door leaves on kinematic bodies). Added doors swing on the lane's sprung hinge. Hidden upper stories and put-away openings leave physics. The adopted house has no doors of its own (its doorways are gaps), so only doors placed in build mode swing.
    - Hide lower stories while editing an upper one.
    - Fix the roof, which looks flat and stripy from the second-story view with walls up.
    - Fill the empty catalogue thumbnails. The second row (hood, bin, grill and others) renders blank.
