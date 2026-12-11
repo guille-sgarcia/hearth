@@ -75,6 +75,15 @@ godot --path . --fixed-fps 30 res://scenes/Studio.tscn -- --shot=out.png --view=
   [--pose=walk --live --frames=60] [--pose=sit] [--only=1 --view=face --express=smile:0.6] [--set=bottomStyle:skirt]
 ```
 
+## Play (`src/Play/`)
+
+`Main` starts the sim and plays it: `PlaySession` runs a `SimThread` on `createWorld(7)` (or the save slot in `user://save.json`), and each frame its newest snapshot fills the `LaneState` (hour, `weatherAt`, lamp switches, bodies for the doors). The drawn sun is the sim's (`Time.SunDirection`).
+
+- **People.** `PeopleView` keeps one `Person` per agent. Figures take one to two seconds each, so they are cut on a builder thread, the played person and the nearest first, and cut again when a look changes. `Placing` poses them from the action and channels as `character.ts` does: walk and idle from the speed, a use played toward its hold point, sat on the seat's cushion with its facing, lying in bed, talking toward the partner, working at a desk or shift. `LookBridge` turns the sim's look into the figure's.
+- **Input.** Left click: a person, a piece or the floor opens the HUD's card (without a HUD: the piece's first offer, or a walk). Tab plays the next household member (Shift+Tab back). Space or P holds the day, 1-3 set the pace, F5 saves, F9 loads, F3 shows fps, the sim's substep time, the agents and the build queue. Right drag turns the camera, the wheel zooms; the camera follows the played person.
+- **HUD.** `PlaySession` is the HUD's `IHudSession`; it also gives `Snapshot`, `Controlled`/`ControlledId`, `Post(Func<World, World>)`, `Use`/`Walk`/`Stop`/..., `Control(id)`, `Click` and `Notice`.
+- **Flags.** `--sim-minutes=N` runs the sim ahead before the first frame, `--hour=H` sets its clock, `--new` skips the save, `--play=ID`, `--seed=S`, `--sync-builds`, `--debug`. A `--shot` waits for every figure before it settles.
+
 ## HUD (`src/Hud/`)
 
 The play HUD from `../src/hud` (`hud.ts`, `action-menu.ts`, `picture.ts`) and the HUD side of `main.ts`, as Godot Control UI. `GameHud` is a `CanvasLayer`; add it, then `hud.Attach(session)`:
