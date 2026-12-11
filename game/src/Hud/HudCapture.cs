@@ -14,7 +14,11 @@ namespace Hearth.Hud;
 public static class HudCapture
 {
     public const string STAIR_PREFIX = "stair:";
-    public const string GROUND = "ground";
+    public const string GROUND = "ground:";
+
+    /// <summary>The card target for a spot on the floor: "ground:x,y,z,story".</summary>
+    public static string GroundTarget(double x, double y, double z, double story) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{GROUND}{x},{y},{z},{story}");
 
     static long stamps;
 
@@ -22,7 +26,7 @@ public static class HudCapture
     /// Read the world. <paramref name="controlledId"/> is the played person (null: the one whose role is
     /// "player"); <paramref name="cardTarget"/> the open action card, if any (see <see cref="IHudSession.CardTarget"/>).
     /// </summary>
-    public static HudState? Capture(World world, string? controlledId = null, string? cardTarget = null, (double X, double Y, double Z, double Story)? ground = null)
+    public static HudState? Capture(World world, string? controlledId = null, string? cardTarget = null)
     {
         var player = (controlledId != null ? world.Agents.FirstOrDefault((a) => a.Id == controlledId) : null)
             ?? world.Agents.FirstOrDefault((a) => a.Role == "player") ?? world.Agents.FirstOrDefault();
@@ -103,7 +107,7 @@ public static class HudCapture
             Duties = duties,
             DutyHere = here,
             Queue = QueueOf(world, player),
-            Card = cardTarget != null ? CardFor(world, player, cardTarget, ground) : null,
+            Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
         };
     }
 
@@ -269,13 +273,14 @@ public static class HudCapture
         clip == "nap" ? "Nap" : verb switch { "sleep" => "Sleep", "sit" => "Sit", "eat" => "Eat", "watch" => "Watch", _ => "Work" };
 
     /// <summary>action-menu.ts: the card for an object, a person, a stair, or the floor.</summary>
-    public static HudCard? CardFor(World world, Agent player, string target, (double X, double Y, double Z, double Story)? ground)
+    public static HudCard? CardFor(World world, Agent player, string target)
     {
-        if (target == GROUND)
+        if (target.StartsWith(GROUND))
         {
-            if (ground == null) return null;
-            var g = ground.Value;
-            return new HudCard(target, "ground", "", "", new List<HudCardItem> { new("go", "Go here", false, "") }, g.X, g.Y + 0.2, g.Z, 0, 0, 0);
+            var parts = target[GROUND.Length..].Split(',');
+            if (parts.Length < 4) return null;
+            double P(int i) => double.Parse(parts[i], System.Globalization.CultureInfo.InvariantCulture);
+            return new HudCard(target, "ground", "", "", new List<HudCardItem> { new("go", "Go here", false, "") }, P(0), P(1) + 0.2, P(2), 0, 0, 0, P(3));
         }
         if (target.StartsWith(STAIR_PREFIX))
         {

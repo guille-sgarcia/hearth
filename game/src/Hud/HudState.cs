@@ -29,7 +29,7 @@ public sealed record HudCardItem(string Id, string Label, bool Disabled, string 
 /// point it hangs beside. <see cref="Kind"/> is "object", "person", "stair" or "ground".
 /// </summary>
 public sealed record HudCard(string Target, string Kind, string Title, string Note, List<HudCardItem> Items,
-    double X, double Y, double Z, double HalfX, double HalfZ, double Yaw);
+    double X, double Y, double Z, double HalfX, double HalfZ, double Yaw, double Story = 0);
 
 /// <summary>
 /// Everything the HUD shows, captured from a <see cref="World"/> in one go by <see cref="HudCapture.Capture"/>.

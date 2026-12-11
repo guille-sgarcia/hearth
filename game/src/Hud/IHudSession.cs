@@ -18,7 +18,7 @@ public interface IHudSession
     HudState? State { get; }
 
     /// <summary>
-    /// The thing whose action card is open ("objectId", "person:ID", "stair:ID", or "ground"), set by the
+    /// The thing whose action card is open ("objectId", "person:ID", "stair:ID", or <see cref="HudCapture.GroundTarget"/>), set by the
     /// HUD. Pass it to <see cref="HudCapture.Capture"/> so the state carries its <see cref="HudState.Card"/>.
     /// </summary>
     string? CardTarget { get; set; }
