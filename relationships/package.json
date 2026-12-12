@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "description": "Earlier TypeScript relationship graph. The Godot game keeps one affinity number in sim/Hearth.Sim. This package is not how you play.",
   "engines": {
     "node": ">=22"
   },

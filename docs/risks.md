@@ -1,6 +1,6 @@
 # Risks and mitigations
 
-**The visual bar is easy to over-claim.** This environment cannot run Unreal or a Vulkan renderer, so the slice is WebGL2. The meshes are stylized Blender models and still simple: readable clothes, hair, roofs, windows, yards, and a street, not finished sculpts. Do not describe that as the visual bar being met.
+**The visual bar is easy to over-claim.** The game you open is Godot 4.7 with the GL Compatibility renderer. This environment has no Vulkan device, so Forward+ is not what `project.godot` selects. The meshes are stylized and still simple. The Godot window draws the city glTF and marker people. It does not sculpt figures. Do not describe that as the visual bar being met. The earlier TypeScript view is still WebGL2 in `src/view`.
 
 **Placeholder generation can quietly become the art path.** The authoring script builds the current stand-ins inside Blender so the sources are `.blend` files. Mitigation: rooms and props load as glTF only; a failed load does not fall back to engine-built rooms. People are the exception and no longer sculpted in Three.js: they are the MakeHuman base mesh, rig and targets (CC0), baked offline by `scripts/bake-human.ts` into the committed `public/models/human.bin` and morphed per person. Only CC0 MakeHuman data is shipped (never its AGPL code, shaders or interface images); clothes, hair and the painted face are Hearth's own code fitted to that body.
 

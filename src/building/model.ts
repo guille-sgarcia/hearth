@@ -150,7 +150,7 @@ export interface FurniturePiece {
   kind: FurnitureKind;
   /** Center, in household-local meters. */
   position: Vec2;
-  /** Yaw in radians, same convention as a Three.js object rotation.y. */
+  /** Yaw in radians. This TypeScript module uses a Three.js object rotation.y. The Godot project does not. */
   rotation: number;
   footprint: { width: number; depth: number };
   story?: StoryIndex;

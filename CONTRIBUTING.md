@@ -10,28 +10,30 @@ Thanks for your interest. Bug reports, ideas, and pull requests are welcome.
 
 ## Development setup
 
-You need Node.js 22.18 or newer and Rust (the game runs in a native window). Blender is only needed if you change the meshes.
+The game is the Godot 4.7 C# project. You need the .NET 8 SDK and a Godot 4.7 .NET editor. Blender is only needed if you change the meshes.
 
 ```bash
-npm install
-npm test          # Vitest suites in test/
-npm run dev       # opens the Hearth window
+dotnet test sim/Hearth.Sim.Tests/Hearth.Sim.Tests.csproj
+dotnet build godot/Hearth.csproj
 ```
+
+Open `godot/project.godot` and press Play to run the window.
 
 Other checks, depending on what you touch:
 
 | You changed | Run |
 | --- | --- |
-| Anything in `src/` | `npm test` and `npm run build` (type-check plus bundle) |
+| `sim/` or `godot/` | `dotnet test` and `dotnet build godot/Hearth.csproj` |
+| Anything in `src/` (earlier TypeScript view) | `npm test` and `npm run build` |
 | `src/economy` | `npm run test:economy` |
 | `src/building` | `npm run test:building` |
 | `character-mind/` | `npm install && npm test` in that directory |
 | `relationships/` | `npm install && npm test` in that directory |
-| `src-tauri/` (desktop window) | `npm test`, `npm run build`, and `cargo check --manifest-path src-tauri/Cargo.toml` |
+| `src-tauri/` (earlier window) | `npm test`, `npm run build`, and `cargo check --manifest-path src-tauri/Cargo.toml` |
 | `build/` (earlier Electron packager) | `npm ci && npm test` in that directory |
 | `art/blender/build_assets.py` | `npm run assets`, then commit the regenerated `.blend` and `public/models/*.glb` files |
 
-The `desktop` GitHub Actions workflow typechecks the game, checks the Tauri shell, and builds the unsigned macOS app and Windows installer on every pull request. It does not need a signing certificate.
+The `godot` and `desktop` GitHub Actions workflows test the C# simulation and build the Godot project. They do not package a Tauri or Electron app. `npm run dev` does not start the game.
 
 ## Pull requests
 

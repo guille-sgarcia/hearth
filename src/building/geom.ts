@@ -103,7 +103,7 @@ export function pointInPolygon(point: Vec2, poly: readonly Vec2[]): boolean {
   return inside;
 }
 
-/** Local household point to the city plane. Yaw matches Three.js rotation.y. */
+/** Local household point to the city plane. This TypeScript module uses Three.js rotation.y. The Godot project does not. */
 export function localToCity(anchor: CityAnchor, point: Vec2): Vec2 {
   const c = Math.cos(anchor.yaw);
   const s = Math.sin(anchor.yaw);

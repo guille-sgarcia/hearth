@@ -4,7 +4,7 @@ Each phase depends on the one before it. Later systems are named so the slice do
 
 ## 1. Foundation and this slice
 
-A deterministic world, one continuous neighborhood, Blender-to-glTF art path, a playable camera, and headless tests. In progress. See [status](status.md) for what has actually been run.
+A deterministic world, one continuous neighborhood, Blender-to-glTF art path, a playable camera, and headless tests. The game you open is the Godot project. The earlier TypeScript view is still in `src/`. In progress. See [status](status.md) for what has actually been run.
 
 ## 2. Playable life sim
 

@@ -1,6 +1,6 @@
 # Earlier Electron packager
 
-The desktop app is the Tauri window in [docs/desktop.md](../docs/desktop.md). Run it with `npm run dev:desktop`. Package it with `npm run build:desktop:mac` or `npm run build:desktop:win`. Those commands do not use this folder.
+The game is the Godot 4 C# project in `godot/`. See [docs/desktop.md](../docs/desktop.md). This folder is an earlier Electron packager. `src-tauri/` is an earlier Tauri window. Neither is how you play.
 
 What follows is the earlier Electron packager. It ships a copy of Chromium. The `desktop` workflow no longer builds it.
 

@@ -1,20 +1,24 @@
 # Engine and stack
 
-TypeScript for the simulation. Three.js r170 (WebGL2) for the view. The product is a Tauri window; Vite only bundles the page that window hosts. The simulation tick runs in a worker so the view can draw while the world steps. Vitest runs the headless simulation tests.
+The game is Godot 4.7 with C#. `sim/Hearth.Sim` is the simulation (homes, needs, affinity, jobs, building, saves). `godot/` is the view. `dotnet test` runs the simulation without opening a window. The Godot project uses the GL Compatibility renderer, so Play does not need Vulkan.
 
-## Why this, here
+The simulation does not import Godot. A different view can attach later without rewriting needs or saves.
 
-Unreal Engine 5 was the first choice for the visual bar. It is not installed in this environment, and the machine has no Vulkan device, so a native Forward+ project cannot be built or run here. Godot 4's Forward+ renderer has the same wall. WebGL2 can. The same build runs on Apple Silicon through ANGLE on Metal and on Windows through ANGLE on D3D. That is the portability claim. It is not a claim that this slice already matches a Lumen scene, and it is not a frame-rate measurement on those machines.
+## Earlier TypeScript view
 
-The renderer is a client of the world, not the world. A native renderer can attach later without rewriting needs, pathing, or saves.
+The playable project is Godot. `npm run dev` does not start a window. The Three.js sources under `src/` are not a way to play, and the Tauri and Electron shells are not shipped.
 
-The desktop window is that renderer. [Tauri 2](../src-tauri) hosts this WebGL2 page in the system webview: WebView2 on Windows, WKWebView on macOS. See [Desktop](desktop.md). The worker steps `simulate`; the window applies each tick and draws.
+Unreal Engine 5 was the first visual target. It is not installed here, and this machine has no Vulkan device, so Godot Forward+ is not the renderer in `project.godot`. GL Compatibility is. That is not a claim that the slice matches a Lumen scene, and it is not a frame-rate measurement.
 
-## What the view actually draws
+## What the Godot view draws
 
-`GLTFLoader` loads `public/models/cinder-lane.glb` and `public/models/person.glb`. If a load fails, the page shows the error. It does not invent a replacement mesh.
+`Main.cs` loads `public/models/cinder-lane.glb` when that file is present. It does not edit `person.glb` and it does not load it. People are markers standing at y = 0.34 indoors, y = 0.00 on the street, and y = 2.88 on an upper floor. If the city mesh is missing, the scene draws the house footprints at those heights. One directional light follows the clock.
 
-People are clones of the Blender person. Material slots (Skin, Hair, Top, Bottom, Shoes, Eye) are tinted per character. Hair meshes stay in the file and the view shows the one that matches `appearance.hair`. Limb joints swing from the walk, and a bed or seat changes the pose. Those poses are driven in the engine. The surfaces are not.
+## What the earlier view draws
+
+`GLTFLoader` loads `public/models/cinder-lane.glb`. `public/models/person.glb` stays in the tree and this view does not load it. Figures come from `public/models/human.bin`. If a load fails, the page shows the error. It does not invent a replacement mesh.
+
+People in that view are morphed from the MakeHuman asset, not from `person.glb`. Limb joints swing from the walk, and a bed or seat changes the pose. Those poses are driven in that view. The surfaces are not.
 
 The sky, sun, fog, image-based ambient light, and point lights are lighting, not city models. The ground painting is packed inside the Blender ground material. A larger field mesh, also from Blender, continues the lawn so the neighborhood does not end in a hole.
 

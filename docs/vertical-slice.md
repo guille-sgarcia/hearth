@@ -1,5 +1,7 @@
 # Vertical slice
 
+The slice you run is the Godot project: Cinder Lane at 09:24, five people, needs, affinity, jobs, build mode, and a Godot save. The Look panel, the cutaway roof, and the skinned figures described later in this file are the earlier TypeScript view in `src/`. The Godot window does not draw them. `person.glb` is not edited.
+
 Cinder Lane on the morning of day 1, 09:24.
 
 The world is one place. North of the lane: Ash House, Birch House, Cedar House, and Cinder Green. South of the lane, facing the same street: Maple, Willow, Moss, and Orchard. Mira starts inside Ash House. You can path from Ash's living room through the front door, along the lane, and to the counter. That path is asserted in tests. There is no lot id to switch.

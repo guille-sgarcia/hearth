@@ -1,6 +1,8 @@
 # Architecture
 
-The simulation does not import the renderer. `src/sim` advances a `World`. `src/view` and `src/hud` read that world and never decide what an NPC wants.
+The running simulation is `sim/Hearth.Sim`, called from `godot/Main.cs`. It does not import Godot. The notes below describe the rules that C# port keeps, and name the TypeScript modules that still hold anything the port does not run.
+
+`src/sim` is the earlier simulation. `src/view` and `src/hud` read that world and never decide what an NPC wants. The Godot project does not use them.
 
 ## Time
 
@@ -10,7 +12,7 @@ Real time is chopped into 50 ms substeps. The default clock runs at 1.5 sim-minu
 
 The playable slice is one `World`. Chunks are distance gates around Ash House, Birch House, Cedar House, Cinder Lane, and Cinder Green. The resident set uses an enter radius and a slightly larger leave radius so a chunk does not flicker on the boundary. Play uses a wide radius, so this small neighborhood stays resident. Tests use a tight radius to prove the gate. Simulation stays full fidelity. Rendering hides chunk roots that are not resident. People are not culled with chunks yet.
 
-Movement is grid A* on half-meter cells. A cell is blocked when its rectangle meets a wall, a solid prop, a tree, or a lamp, so thin walls still stop a path. Door gaps stay open.
+Movement in the Godot simulation is grid A* on half-meter cells. House walls, door gaps, workplace shells, and furniture block cells. Door gaps stay open. A walk is those cell centers.
 
 ## Decisions
 
@@ -45,4 +47,6 @@ The face moves (jaw, smile, frown, brows up, brows down, rounded lips) and the b
 
 ## Persistence
 
-A save is `{ schemaVersion, savedAt, world }`. Load rejects an unsupported version, clamps needs, reads each look into sliders (older saves described a look in words), and clears the live control stick so a saved "walk forward" does not stick. Save and Load write `hearth-save.json` in the OS app data directory.
+The Godot save is `{ runtime: "godot", schemaVersion: 1, savedAt, world }`. Load rejects any other runtime or version, clamps needs, and clears a pending click so a saved walk does not stick. F5 writes `hearth-save.json` in Godot's user data directory.
+
+The earlier TypeScript save is `{ schemaVersion, savedAt, world }` at schema 2, including the look catalogue. It is a different file. The Godot project does not load it. Load there rejects an unsupported version, clamps needs, reads each look into sliders, and clears the live control stick.
