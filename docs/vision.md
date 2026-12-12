@@ -1,6 +1,6 @@
 # Vision
 
-Hearth is an original life simulation. Households share one city. You walk from a kitchen to the street to a public counter without a lot switch or a loading screen.
+Hearth is an original life simulation you open in Godot 4 with C#. Households share one city. You walk from a kitchen to the street to a public counter without a lot switch or a loading screen.
 
 The fantasy is ordinary days that drift because people are hungry, tired, lonely, or trying to get something done, and because they like or avoid each other. Stories come from that state. They are not authored as chains of scenes.
 

@@ -1,5 +1,7 @@
 # @hearth/character-mind
 
+Earlier TypeScript package. The game you open is the Godot 4 C# project in `godot/`, and its needs, schedules, and jobs live in `sim/Hearth.Sim`. This folder is not that project. `npm run life` still serves a browser preview of this package. It is not how you play Hearth.
+
 Needs, goals, schedules, and street pathing for people who live in one continuous city. A choice is a utility score over the actions the world offers. Nothing in this module calls a language model.
 
 Homes, workplaces, shops, and commons sit on one ground plane (`x` and `z` in meters, Y up). The clock is sim seconds, 3600 to the hour. A schedule names a place anywhere in that city. `findRoute` walks the directed street graph from the door of the place someone is standing in to the destination's radius. With no streets yet, the walk is the straight line on the same plane. A map that carries a lot or scene key is rejected.

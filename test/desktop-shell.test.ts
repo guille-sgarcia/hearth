@@ -6,7 +6,7 @@ const config = JSON.parse(readFileSync(new URL("src-tauri/tauri.conf.json", root
 const pkg = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
 
 describe("desktop shell", () => {
-  it("opens the Vite game in a native window that can use the whole display", () => {
+  it("the earlier Tauri shell still opens the Vite page in a window that can use the whole display", () => {
     expect(config.productName).toBe("Hearth");
     expect(config.build.beforeDevCommand).toBe("npm run dev:renderer");
     expect(config.build.devUrl).toBe("http://127.0.0.1:5173");

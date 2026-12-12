@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Needs, goals, schedules, and street pathing for people in one Hearth city. Pure TypeScript for macOS Apple Silicon and Windows.",
+  "description": "Earlier TypeScript needs package. The game's needs run in sim/Hearth.Sim under the Godot project. This package is not how you play.",
   "engines": {
     "node": ">=22.18"
   },

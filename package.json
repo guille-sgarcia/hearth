@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Hearth. The playable app is the native window.",
+  "description": "Earlier TypeScript view (Three.js and Tauri). The game you open is the Godot 4 C# project in godot/.",
   "engines": {
     "node": ">=22.18"
   },

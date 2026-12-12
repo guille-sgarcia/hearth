@@ -11,8 +11,13 @@ build/node_modules/
 build/renderer/
 build/out/
 
-# Tauri compiles the desktop shell here.
+# Tauri compiles the earlier desktop shell here.
 src-tauri/target/
+
+# Godot and the C# simulation.
+.godot/
+**/bin/
+**/obj/
 
 # Temporary worktrees made by agent tooling
 .claude/worktrees/

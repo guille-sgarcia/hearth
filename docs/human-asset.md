@@ -1,5 +1,7 @@
 # The human asset (`public/models/human.bin`)
 
+This note describes the earlier TypeScript figure path in `src/view/figure`. The Godot project does not morph `human.bin`, does not load `person.glb`, and does not edit it. Character sculpt stays paused.
+
 Hearth's people are moving from the in-browser sculpt to the MakeHuman base
 mesh, rig and targets. This file covers the baked asset and the runtime core
 that reads it. The clothes, hair and face paint still use the old sculpted

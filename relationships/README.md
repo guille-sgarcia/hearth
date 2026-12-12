@@ -1,5 +1,7 @@
 # Relationships
 
+Earlier TypeScript package. The Godot game in `godot/` stores one affinity number per pair in `sim/Hearth.Sim` (a talk adds 7; below 8 with company above 55 declines). This folder is the directed graph (affection, trust, attraction, and the rest). It is still TypeScript, and it is not what the Godot tick runs.
+
 City-wide relationship graph for Hearth. One save covers every household in one city (Cinder Reach and anywhere else on that same plane). People from different homes meet at a workplace, shop, or park. A visit to a residence is still the same graph. Going home does not unload a lot, because there is no lot switch.
 
 Feelings on each directed bond:

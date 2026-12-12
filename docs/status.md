@@ -1,6 +1,10 @@
 # Status
 
-Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open.
+The game you open is `godot/`. Its simulation is `sim/Hearth.Sim`. On 12 Dec 2026, `dotnet test sim/Hearth.Sim.Tests` passed 15 tests (clock, needs, affinity, a serving spent then eaten, a harbor hour paying 6 marks, floor heights 0.34 / 0.00 / 2.88, build undo, and a Godot save round-trip) and `dotnet build godot/Hearth.csproj` compiled the Godot 4.7 project. The editor window was not launched in that check. Anything the tests do not cover is open. The Godot project does not run the creator, the figure morphs, grid A*, weather, or the directed relationship graph.
+
+The rest of this file records earlier checks of the TypeScript, Three.js, and Tauri tree, which is still in the repository and is not what `godot/` runs.
+
+Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open for that earlier tree.
 
 ## Make a Person, review fixes, 3 Dec 2026
 
