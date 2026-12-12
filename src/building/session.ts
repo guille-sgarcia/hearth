@@ -1,5 +1,6 @@
 import { sleepInBed, storeFood, takeFood, wakeFromBed } from './interact.ts';
 import { cloneModel } from './model.ts';
+import { migrateRoomIds } from './rooms.ts';
 import type {
   BuildTool,
   BuildingResult,
@@ -48,6 +49,9 @@ export class BuildingSession {
 
   constructor(worldId: string, model: HouseholdModel) {
     this.worldId = worldId;
+    // A save from before stable room ids: move its floor finishes and roof rooms to the new ids
+    // before any edit renumbers the rooms under them.
+    migrateRoomIds(model);
     this.model = model;
     this.tool = 'walk';
   }

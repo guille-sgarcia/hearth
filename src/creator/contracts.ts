@@ -14,7 +14,15 @@ import type { ShapeKey } from "../sim/look/shape-keys";
 export type Zone = "body" | "face" | "hair" | "skin" | "makeup" | "clothes" | "extras" | "looks";
 export const ZONES: readonly Zone[] = ["body", "face", "hair", "skin", "makeup", "clothes", "extras", "looks"];
 
-export type Member = { agentId: string | null /* null = new */; first: string; family: string; look: LookV2; wearing: Wearing };
+export type Member = {
+  agentId: string | null /* null = new */; first: string; family: string; look: LookV2; wearing: Wearing;
+  /**
+   * What the player changed of this member in the session: shape keys, slot paths and
+   * `occasion:<o>` marks (a frame switch keeps those occasions' outfits). Part of the draft, so
+   * undo puts them back; dropped on commit.
+   */
+  touched?: readonly string[];
+};
 export type View = {
   member: number; zone: Zone; tab: string;            // tab = slot or shape group
   occasion: Occasion; outfit: string;                 // the outfit being edited and shown
@@ -25,7 +33,7 @@ export type Draft = { members: Member[]; view: View };
 
 export type Op =
   | { t: "edit"; edit: LookEdit }                                  // on the current member
-  | { t: "randomize"; parts: readonly RandomPart[]; seed: number } // seed ⇒ redo is exact
+  | { t: "randomize"; parts: readonly RandomPart[]; seed: number; keep?: readonly RandomPart[] } // seed ⇒ redo is exact; keep = padlocked parts
   | { t: "member"; op: "add" | "remove" | "duplicate"; index?: number; look?: LookV2 }
   | { t: "name"; first?: string; family?: string }
   | { t: "view"; view: Partial<View> };                            // never an undo step
@@ -38,7 +46,7 @@ export type Session = {
   undo(): void; redo(): void; canUndo(): boolean; canRedo(): boolean;
   undoLabel(): string | null; redoLabel(): string | null;
   dirty(): boolean;
-  touched(): ReadonlySet<string>;             // shape keys and slot paths changed this session
+  touched(): ReadonlySet<string>;             // the current member's marks (Member.touched)
   current(): { look: LookV2; wearing: Wearing; render: RenderLook };   // what the stage shows (preview wins)
   subscribe(fn: (d: Draft) => void): () => void;
   commit(): Member[];                         // validated members for exitCreator
@@ -65,6 +73,7 @@ export type Stage = {
 export type CreateStage = (renderer: THREE.WebGLRenderer, host: HTMLElement) => Stage;
 
 /** What the DOM shell receives (WP4 implements createShell). */
-export type ShellDeps = { session: Session; stage: Stage; library: Storage | null; onExit(commit: boolean): void };
+/** `onExit` returns false when it could not close (a failed Done: the creator stays open). */
+export type ShellDeps = { session: Session; stage: Stage; library: Storage | null; onExit(commit: boolean): void | boolean };
 export type Shell = { root: HTMLElement; dispose(): void };
 export type CreateShell = (deps: ShellDeps) => Shell;

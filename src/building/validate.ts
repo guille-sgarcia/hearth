@@ -52,6 +52,10 @@ function idsOf(model: HouseholdModel): Set<string> {
 function wallIssues(wall: WallSegment, others: readonly WallSegment[]): BuildingIssue[] | undefined {
   if (!wall.id.trim()) return [issue('wall-id', 'A wall needs an id')];
   if (!finitePoint(wall.a) || !finitePoint(wall.b)) return [issue('wall-point', 'Wall endpoints must be finite')];
+  // (A NaN story slipped past every overlap check, and a far story moved every roof up to it.)
+  if (wall.story !== undefined && (!Number.isInteger(wall.story) || wall.story < 0 || wall.story > MAX_STORY)) {
+    return [issue('wall-story', `${wall.id} must stand on a story from 0 to ${MAX_STORY}`)];
+  }
   const length = dist(wall.a, wall.b);
   if (length < LIMITS.minLength) return [issue('wall-too-short', `${wall.id} is shorter than ${LIMITS.minLength} m`)];
   if (length > LIMITS.maxLength) return [issue('wall-too-long', `${wall.id} is longer than ${LIMITS.maxLength} m`)];
@@ -85,7 +89,7 @@ function wallIssues(wall: WallSegment, others: readonly WallSegment[]): Building
 
 export function tryAddWall(model: HouseholdModel, wall: WallSegment): BuildingResult<HouseholdModel> {
   if (idsOf(model).has(wall.id)) return fail('duplicate-id', `${wall.id} is already in this house`);
-  const problem = wallIssues(wall, model.walls);
+  const problem = wallIssues(wall, model.walls) ?? wallClashes(model, wall);
   if (problem) return { ok: false, issues: problem };
   const next = cloneModel(model);
   next.walls.push({ ...wall, a: { ...wall.a }, b: { ...wall.b } });
@@ -210,6 +214,36 @@ function footprintInsideWall(piece: FurniturePiece, wall: WallSegment, openings:
     if (inside) return true;
   }
   return false;
+}
+
+/**
+ * A new wall may not stand in a piece of furniture, a stair or a doorway on its story.
+ * (Only other walls were checked, so a wall could be drawn through a bed or across a door.)
+ */
+function wallClashes(model: HouseholdModel, wall: WallSegment): BuildingIssue[] | undefined {
+  const story = wall.story ?? 0;
+  for (const piece of model.furniture) {
+    if ((piece.story ?? 0) !== story) continue;
+    if (footprintInsideWall(piece, wall, [])) return [issue('wall-blocked', `${wall.id} runs through ${piece.id}`)];
+  }
+  for (const stair of model.stairs) {
+    if ((stair.story ?? 0) !== story) continue;
+    if (footprintInsideWall(stairPiece(stair), wall, [])) return [issue('wall-blocked', `${wall.id} runs through ${stair.id}`)];
+  }
+  for (const opening of model.openings) {
+    if (opening.kind !== 'door') continue;
+    const host = model.walls.find((item) => item.id === opening.wallId);
+    if (!host || host.id === wall.id || (host.story ?? 0) !== story) continue;
+    const start = pointAlong(host.a, host.b, opening.along);
+    const end = pointAlong(host.a, host.b, opening.along + opening.width);
+    if (!start || !end) continue;
+    const near =
+      segmentsCross(wall.a, wall.b, start, end) ||
+      distToSegment(start, end, wall.a) < 0.03 ||
+      distToSegment(start, end, wall.b) < 0.03;
+    if (near) return [issue('wall-blocked', `${wall.id} closes ${opening.id}`)];
+  }
+  return undefined;
 }
 
 function cornersOf(piece: FurniturePiece): Vec2[] {
@@ -340,7 +374,9 @@ export function trySetFloor(model: HouseholdModel, roomId: string, finish: Floor
   const room = roomById(model, roomId);
   if (!room) return fail('floor-room', `No room ${roomId}`);
   const next = cloneModel(model);
-  next.floorFinishes[roomId] = finish;
+  // Always under the room's stable id; an old positional key for it goes.
+  if (room.legacyId && room.legacyId !== room.id) delete next.floorFinishes[room.legacyId];
+  next.floorFinishes[room.id] = finish;
   return { ok: true, value: next };
 }
 
@@ -579,18 +615,20 @@ export function trySetRoofColor(model: HouseholdModel, roofId: string, color: Ro
 
 export function tryAddRoom(
   model: HouseholdModel,
-  room: { id: string; a: Vec2; b: Vec2; height?: number },
+  room: { id: string; a: Vec2; b: Vec2; height?: number; story?: number },
 ): BuildingResult<HouseholdModel> {
   const height = room.height ?? 2.4;
+  // (Checked on the story it is drawn on: against the walls there, not the ground floor's.)
+  const story = room.story ?? 0;
   const x0 = Math.min(room.a.x, room.b.x);
   const x1 = Math.max(room.a.x, room.b.x);
   const z0 = Math.min(room.a.z, room.b.z);
   const z1 = Math.max(room.a.z, room.b.z);
   const walls: WallSegment[] = [
-    { id: `${room.id}-south`, a: { x: x0, z: z0 }, b: { x: x1, z: z0 }, thickness: 0.22, height },
-    { id: `${room.id}-east`, a: { x: x1, z: z0 }, b: { x: x1, z: z1 }, thickness: 0.22, height },
-    { id: `${room.id}-north`, a: { x: x1, z: z1 }, b: { x: x0, z: z1 }, thickness: 0.22, height },
-    { id: `${room.id}-west`, a: { x: x0, z: z1 }, b: { x: x0, z: z0 }, thickness: 0.22, height },
+    { id: `${room.id}-south`, story, a: { x: x0, z: z0 }, b: { x: x1, z: z0 }, thickness: 0.22, height },
+    { id: `${room.id}-east`, story, a: { x: x1, z: z0 }, b: { x: x1, z: z1 }, thickness: 0.22, height },
+    { id: `${room.id}-north`, story, a: { x: x1, z: z1 }, b: { x: x0, z: z1 }, thickness: 0.22, height },
+    { id: `${room.id}-west`, story, a: { x: x0, z: z1 }, b: { x: x0, z: z0 }, thickness: 0.22, height },
   ];
   let next = model;
   for (const wall of walls) {

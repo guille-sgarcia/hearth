@@ -1,3 +1,5 @@
+import { endTalk } from "../actions";
+import { liveTalk } from "../channels";
 import type { Agent, World } from "../types";
 import {
   FEELINGS,
@@ -341,14 +343,17 @@ export function dropMember(world: World, id: string): void {
     const last = group.memberIds[0];
     world.society.groups = world.society.groups.filter((item) => item.id !== group.id);
     const person = last ? world.agents.find((agent) => agent.id === last) : undefined;
-    if (person?.action?.type === "talk") person.action = null;
+    // Through commit (endTalk), so the talk leaves its channel and nothing it sat on stays taken.
+    if (person) endTalk(world, person);
     return;
   }
   for (const memberId of group.memberIds) {
     const person = world.agents.find((agent) => agent.id === memberId);
-    if (person?.action?.type === "talk" && !group.memberIds.includes(person.action.partnerId)) {
+    // The talk in its channel is the one the person runs: turn that one, in place.
+    const talk = person ? liveTalk(person) : null;
+    if (talk && !group.memberIds.includes(talk.partnerId)) {
       const other = group.memberIds.find((item) => item !== memberId);
-      if (other) person.action = { ...person.action, partnerId: other };
+      if (other) talk.partnerId = other;
     }
   }
   placeGroup(world, group);

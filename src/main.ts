@@ -98,14 +98,27 @@ function stageBathroomFrame(target: typeof world): void {
 /** "create" while the person creator is open: the sim is held and game keys do nothing. */
 let mode: "live" | "create" = "live";
 
+/** The play camera's range (build mode has its own, farther and steeper). */
+const PLAY_FAR = 16;
+const PLAY_NEAR = 3.6;
+const PLAY_PITCH_MAX = 1.05;
+const PLAY_PITCH_MIN = 0.34;
+
 function setPace(scale: number): void {
   world.clock.timeScale = scale;
   if (scale > 0) paceMemory = scale;
   play.sim?.pace(scale);
 }
 
+/** A key the game should leave alone: held with a modifier (the system's shortcuts), or typed into a field. */
+function notForGame(event: KeyboardEvent): boolean {
+  if (event.ctrlKey || event.metaKey || event.altKey) return true;
+  const target = event.target as HTMLElement | null;
+  return Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+}
+
 window.addEventListener("keydown", (event) => {
-  if (event.repeat || mode === "create") return;
+  if (event.repeat || mode === "create" || notForGame(event)) return;
   const key = event.key.toLowerCase();
   // The body is never driven from the keyboard. These keys used to walk; they do nothing now.
   if (key === "w" || key === "a" || key === "s" || key === "d" || event.key.startsWith("Arrow")) {
@@ -272,7 +285,7 @@ async function bootGame(): Promise<void> {
     return { x: (point.x * 0.5 + 0.5) * width, y: (-point.y * 0.5 + 0.5) * height };
   };
   window.addEventListener("keydown", (event) => {
-    if (event.repeat || mode === "create") return;
+    if (event.repeat || mode === "create" || notForGame(event)) return;
     const key = event.key.toLowerCase();
     if (key === "b") {
       event.preventDefault();
@@ -286,6 +299,9 @@ async function bootGame(): Promise<void> {
       } else {
         settleLay(world);
         play.sim?.replace(serializeWorld(world));
+        // Back to play's own camera range: build mode lets the view go farther and steeper.
+        view.camera.targetDistance = Math.min(PLAY_FAR, Math.max(PLAY_NEAR, view.camera.targetDistance));
+        view.camera.pitch = Math.min(PLAY_PITCH_MAX, Math.max(PLAY_PITCH_MIN, view.camera.pitch));
       }
       return;
     }
@@ -630,11 +646,27 @@ async function bootGame(): Promise<void> {
       pressY = event.clientY;
     }
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    // One pointer drives the camera; a second finger does not restart the drag (the view jumped).
+    if (!event.isPrimary) return;
     dragging = true;
     dragButton = event.button;
     lastX = event.clientX;
     lastY = event.clientY;
+    // Keep the drag's moves and its release even off the window's edge.
+    try {
+      view.renderer.domElement.setPointerCapture(event.pointerId);
+    } catch {
+      // (Some pointers cannot be captured; the window still hears their release.)
+    }
   });
+  // A drag cut short (Alt-Tab, a lost touch, a release the page never heard) must not leave the camera turning.
+  const endDrag = () => {
+    pressed = false;
+    dragging = false;
+    dragButton = -1;
+  };
+  window.addEventListener("pointercancel", endDrag);
+  window.addEventListener("blur", endDrag);
   window.addEventListener("pointerup", (event) => {
     const click = pressed && Math.hypot(event.clientX - pressX, event.clientY - pressY) < 6;
     pressed = false;
@@ -667,6 +699,10 @@ async function bootGame(): Promise<void> {
       hoverAt = { x: event.clientX, y: event.clientY };
     }
     if (!dragging) return;
+    if (event.buttons === 0) {
+      endDrag();
+      return;
+    }
     const dx = event.clientX - lastX;
     const dy = event.clientY - lastY;
     lastX = event.clientX;
@@ -677,8 +713,8 @@ async function bootGame(): Promise<void> {
       return;
     }
     view.camera.yaw -= dx * 0.005;
-    const pitchMax = build.active() ? 1.35 : 1.05;
-    const pitchMin = build.active() ? 0.15 : 0.34;
+    const pitchMax = build.active() ? 1.35 : PLAY_PITCH_MAX;
+    const pitchMin = build.active() ? 0.15 : PLAY_PITCH_MIN;
     view.camera.pitch = Math.min(pitchMax, Math.max(pitchMin, view.camera.pitch + dy * 0.0035));
   });
   view.renderer.domElement.addEventListener(
@@ -686,16 +722,27 @@ async function bootGame(): Promise<void> {
     (event) => {
       if (mode === "create") return;
       event.preventDefault();
-      const far = build.active() ? 28 : 16;
-      const near = build.active() ? 4 : 3.6;
-      view.camera.targetDistance = Math.min(far, Math.max(near, view.camera.targetDistance + Math.sign(event.deltaY) * 0.45));
+      const far = build.active() ? 28 : PLAY_FAR;
+      const near = build.active() ? 4 : PLAY_NEAR;
+      // In pixels whatever the device reports; a wheel notch (about 100 px) is the old 0.45 m step,
+      // and a trackpad's many small scrolls add up to the same per distance swiped.
+      const pixels = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 600 : 1);
+      const step = Math.max(-1.2, Math.min(1.2, pixels * 0.0045));
+      // (Farther out, a step goes farther, so the zoom feels even across the range.)
+      const scaled = step * Math.max(0.6, view.camera.targetDistance / 8);
+      view.camera.targetDistance = Math.min(far, Math.max(near, view.camera.targetDistance + scaled));
     },
     { passive: false },
   );
   window.addEventListener("resize", () => {
     if (mode !== "create") resizeView(view);
   });
-  window.addEventListener("contextmenu", (event) => event.preventDefault());
+  // The game's own right-drag: the page's menu stays away from the view, not from text fields.
+  window.addEventListener("contextmenu", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName))) return;
+    event.preventDefault();
+  });
 
   // The person creator ("Make over", a member's "Change look", ?create, and ?look as an alias).
   const creator = createCreatorMode({
@@ -743,6 +790,10 @@ async function bootGame(): Promise<void> {
     const result = switchHousehold(world, other.id);
     hud.toast(result.ok ? result.detail : result.reason);
     if (result.ok && play.sim && !play.sim.paused) play.sim.replace(serializeWorld(world));
+  };
+  // Money mode or the played home changed on the window's side: the sim's copy must follow.
+  hud.onWorldChanged = () => {
+    if (play.sim && !play.sim.paused) play.sim.replace(serializeWorld(world));
   };
   hud.onMakeOver = (agentId) => creator.enter(undefined, agentId ?? undefined);
   hud.onChangeInto = (agentId, occasion) => {
@@ -827,7 +878,21 @@ async function bootGame(): Promise<void> {
     if (!result.ok) hud.toast(result.reason);
   });
 
+  let frameFault = 0;
   const frame = (now: number) => {
+    try {
+      step(now);
+    } catch (error) {
+      // One bad frame must not stop the game for good: say so (once in a while) and carry on.
+      console.error(error);
+      if (now - frameFault > 10000) {
+        frameFault = now;
+        hud.toast("Something went wrong drawing the street; it carries on");
+      }
+      requestAnimationFrame(frame);
+    }
+  };
+  const step = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (mode === "create") {

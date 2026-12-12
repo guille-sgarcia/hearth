@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Hearth.People;
+
+/// <summary>
+/// Rest points (body space), each carried rigidly by one bone: the seat, the shoulder blades, the
+/// soles. The posed figure is measured by them (skinSet / lowestIn in character.ts, with each point
+/// on the bone that moves it most).
+/// </summary>
+public sealed class PointSet
+{
+    public readonly Vector3[] Points;
+    public readonly int[] Bones;
+    public PointSet(Vector3[] points, int[] bones) { Points = points; Bones = bones; }
+    public bool Empty => Points.Length == 0;
+
+    /// <summary>The body's welded rest vertices the given bones move most, kept by <paramref name="keep"/>, every <paramref name="stride"/>th.</summary>
+    public static PointSet OfBody(ShapedPerson person, Func<int, bool> owner, Func<Vector3, bool> keep, int stride = 3)
+    {
+        var P = person.Human.Positions;
+        var pts = new List<Vector3>(); var bones = new List<int>();
+        for (int v = 0; v < person.Human.Asset.Welded; v += stride)
+        {
+            int b = person.Major[v];
+            if (!owner(b)) continue;
+            var p = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+            if (!keep(p)) continue;
+            pts.Add(p); bones.Add(b);
+        }
+        return new PointSet(pts.ToArray(), bones.ToArray());
+    }
+
+    /// <summary>The lowest posed point (skeleton space, body units) under the bone frames <paramref name="g"/>.</summary>
+    public Vector3 Lowest(Transform3D[] g, Vector3[] joints)
+    {
+        var low = new Vector3(0, float.PositiveInfinity, 0);
+        for (int i = 0; i < Points.Length; i++)
+        {
+            int b = Bones[i];
+            var p = g[b] * (Points[i] - joints[b]);
+            if (p.Y < low.Y) low = p;
+        }
+        return low;
+    }
+}
+
+/// <summary>The point sets a figure is measured by when it lies down or plants its feet.</summary>
+public sealed class BodySets
+{
+    public required PointSet Seat, Back, SoleL, SoleR;
+
+    public static BodySets Of(ShapedPerson person, Vector3[] soles, int[] soleBones)
+    {
+        float hipY = person.Plan.Marks.HipY;
+        List<Vector3> l = new(), r = new();
+        for (int i = 0; i < soles.Length; i++) (soleBones[i] == Bone.FootL ? l : r).Add(soles[i]);
+        return new BodySets
+        {
+            // (The seat: what the hips' bone moves, from the waist down to the top of the thighs.)
+            Seat = PointSet.OfBody(person, b => b == Bone.Hips, p => p.Y > hipY - 0.3f && p.Y < hipY + 0.2f),
+            // (The shoulder blades: what the chest moves.)
+            Back = PointSet.OfBody(person, b => b == Bone.Chest, _ => true),
+            SoleL = new PointSet(l.ToArray(), Array.ConvertAll(l.ToArray(), _ => Bone.FootL)),
+            SoleR = new PointSet(r.ToArray(), Array.ConvertAll(r.ToArray(), _ => Bone.FootR)),
+        };
+    }
+}
+
+public sealed partial class Posing
+{
+    /// <summary>The figure's measuring sets (set by the figure once its clothes and shoes are cut).</summary>
+    public BodySets? Sets;
+    float[]? _lieKnees;
+    float? _lieBack;
+
+    /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it.</summary>
+    public Transform3D[] Frames()
+    {
+        var g = new Transform3D[Bone.Count];
+        g[0] = new Transform3D(new Basis(R[0].Q), HipsPos);
+        for (int b = 1; b < Bone.Count; b++)
+        {
+            int p = Bone.Parent[b];
+            g[b] = g[p] * new Transform3D(new Basis(R[b].Q), _j[b] - _j[p]);
+        }
+        return g;
+    }
+
+    /// <summary>The lowest posed point of a set (skeleton space, body units).</summary>
+    public Vector3 Lowest(PointSet set) => set.Lowest(Frames(), _j);
+
+    /// <summary>
+    /// Lying on the back: bend each knee until that foot's lowest point meets the plane the seat rests
+    /// on, so the hips and both feet lie on the mattress (settleLyingLegs, the knee). Solved once per figure.
+    /// </summary>
+    void SettleLyingLegs()
+    {
+        if (Sets is null || Sets.Seat.Empty) return;
+        if (_lieKnees is null)
+        {
+            var result = new float[2];
+            foreach (var (index, shin, sole) in new[] { (0, R[Bone.ShinL], Sets.SoleL), (1, R[Bone.ShinR], Sets.SoleR) })
+            {
+                float start = shin.X;
+                result[index] = start;
+                if (sole.Empty) continue;
+                float FootAt(float bend)
+                {
+                    shin.X = bend;
+                    var g = Frames();
+                    return sole.Lowest(g, _j).Y - Sets.Seat.Lowest(g, _j).Y;
+                }
+                // More bend brings the foot down toward the mattress while the thigh is raised.
+                float lo = MathF.Max(0, start - 1.2f), hi = MathF.Min(2.6f, start + 1.2f);
+                float fLo = FootAt(lo), fHi = FootAt(hi);
+                if (fLo * fHi > 0) result[index] = MathF.Abs(fLo) < MathF.Abs(fHi) ? lo : hi;
+                else
+                {
+                    bool rising = fLo < 0;
+                    for (int step = 0; step < 18; step++)
+                    {
+                        float mid = (lo + hi) / 2;
+                        if ((FootAt(mid) < 0) == rising) lo = mid; else hi = mid;
+                    }
+                    result[index] = (lo + hi) / 2;
+                }
+                shin.X = start;
+            }
+            _lieKnees = result;
+        }
+        R[Bone.ShinL].X = _lieKnees[0];
+        R[Bone.ShinR].X = _lieKnees[1];
+    }
+
+    /// <summary>
+    /// Lying on the back, the shoulder blades rest on the mattress with the seat: a back that curves
+    /// forward off it is eased back at the spine and the chest, as little as does, until the chest comes
+    /// down to the seat's plane; the neck keeps the head's lie (settleLyingBack).
+    /// </summary>
+    void SettleLyingBack()
+    {
+        if (Sets is null || Sets.Seat.Empty || Sets.Back.Empty) return;
+        BoneRot spine = R[Bone.Spine], chest = R[Bone.Chest];
+        if (_lieBack is null)
+        {
+            float s0 = spine.X, c0 = chest.X;
+            float Gap(float t)
+            {
+                spine.X = s0 + t / 2; chest.X = c0 + t / 2;
+                var g = Frames();
+                float v = Sets.Back.Lowest(g, _j).Y - Sets.Seat.Lowest(g, _j).Y;
+                spine.X = s0; chest.X = c0;
+                return v;
+            }
+            float turn = 0;
+            while (turn > -0.5f && Gap(turn) > 0.012f / _m.Scale) turn -= 0.02f;
+            _lieBack = turn;
+        }
+        spine.X += _lieBack.Value / 2;
+        chest.X += _lieBack.Value / 2;
+        R[Bone.Neck].X -= _lieBack.Value;
+    }
+
+    /// <summary>
+    /// Plant both feet on uneven ground. <paramref name="rise"/> gives, per side (0 left, 1 right), how far the
+    /// ground under that foot stands above the ground the figure was put on (body units). The leg over the
+    /// higher ground is bent at the knee (two-bone IK, the foot keeping its turn) to lift its sole by the
+    /// difference; the caller lowers the whole figure onto the lower foot's ground.
+    /// Returns the lower side's rise (what the figure must be moved by).
+    /// </summary>
+    public float PlantFeet(float riseL, float riseR)
+    {
+        float low = MathF.Min(riseL, riseR);
+        foreach (var (side, lift) in new[] { (1, riseL - low), (-1, riseR - low) })
+        {
+            if (lift < 1e-4f) continue;
+            var g = Frames();
+            int foot = side > 0 ? Bone.FootL : Bone.FootR;
+            var ankle = g[foot].Origin + new Vector3(0, lift, 0);
+            // (The hips' frame as PlaceFoot reads it: rest body space to the posed skeleton.)
+            var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
+            PlaceFoot(side, ankle, hipsFrame);
+        }
+        return low;
+    }
+}

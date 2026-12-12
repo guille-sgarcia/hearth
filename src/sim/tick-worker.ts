@@ -47,8 +47,12 @@ function postTick(): void {
   scope.postMessage({ type: "tick", tick: captureTick(world, generation, takeNotices(world), paceStamp) });
 }
 
+/** Something a message changed (an order, a pace): the window must hear it even if no substep runs. */
+let dirty = false;
+
 scope.onmessage = (event) => {
   const message = event.data;
+  dirty = true;
   if (message.type === "start" || message.type === "replace") {
     world = deserializeWorld(message.raw);
     generation = message.generation;
@@ -135,8 +139,14 @@ function loop(): void {
       world.control.interact = true;
       interact = false;
     }
+    const before = world.clock.day * 1440 + world.clock.minute;
     simulate(world, dt);
-    postTick();
+    // The sim moves in 50 ms substeps and this loop runs every 16: a snapshot (tens of KB, cloned and
+    // applied on the window's side) goes only when a substep ran or a message changed something.
+    if (dirty || world.clock.day * 1440 + world.clock.minute !== before) {
+      dirty = false;
+      postTick();
+    }
   }
   setTimeout(loop, 16);
 }

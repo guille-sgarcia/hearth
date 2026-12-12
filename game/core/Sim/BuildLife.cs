@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Economy;
+using Catalog = Hearth.Core.Building.Catalog;
+using Validate = Hearth.Core.Building.Validate;
+using Hearth.Core.Js;
+using EconomyHousehold = Hearth.Core.Economy.Household;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>The ground-story cells a walk from the house's door reaches, round one house.</summary>
+public interface IReach
+{
+    bool Has(double x, double z);
+}
+
+/// <summary>build-life.ts: the edited house becomes the walls, walk field and pieces the sim uses.</summary>
+public static class BuildLife
+{
+    const string HOUSEHOLD_ID = "ash";
+    const string BUILT = "raised-";
+
+    sealed record UseSpec(string Kind, string Fixture, double? Servings, string VerbLabel);
+
+    static readonly Dictionary<string, UseSpec> USE = new()
+    {
+        ["bed"] = new("bed", "bed", null, "Bed"),
+        ["food_storage"] = new("fridge", "larder", 8, "Larder"),
+        ["seat"] = new("sofa", "seat", null, "Seat"),
+        ["table"] = new("counter", "table", null, "Table"),
+        ["desk"] = new("desk", "desk", null, "Desk"),
+        ["counter"] = new("counter", "counter", null, "Counter"),
+        ["bench"] = new("bench", "bench", null, "Bench"),
+        ["cupboard"] = new("cupboard", "cupboard", 6, "Cupboard"),
+        ["sofa"] = new("sofa", "lounge", null, "Lounge"),
+        ["prop"] = new("bench", "bench", null, "Prop"),
+    };
+
+    static readonly Dictionary<string, (string Kind, string Fixture, double? Servings)> PROP_USE = new()
+    {
+        ["fridge"] = ("fridge", "larder", 8),
+        ["range"] = ("counter", "counter", null),
+        ["microwave"] = ("counter", "counter", null),
+        ["sink"] = ("sink", "sink", null),
+        ["lidded-grill"] = ("grill", "grill", null),
+        ["garden-bench"] = ("bench", "bench", null),
+    };
+
+    static List<ShelfEntry>? SHELF;
+
+    static string PieceLabel(FurniturePiece piece, string fallback)
+    {
+        var shelf = SHELF ??= Catalog.KIT_SHELF.Concat(Catalog.CITY_SHELF).ToList();
+        var entry = shelf.FirstOrDefault(item => item.Kind == piece.Kind && (item.Catalog ?? item.Id) == (piece.Catalog ?? item.Id));
+        return entry?.Label ?? fallback;
+    }
+
+    const double USE_REACH = 0.47;
+
+    static double OpenSide(FurniturePiece piece) => piece.Kind == "seat" ? -1 : 1;
+
+    /// <summary>Where a placed piece is used from (local to the plot) when there is room.</summary>
+    public static Vec2 UseOffset(FurniturePiece piece)
+    {
+        var reach = (piece.Footprint.Depth / 2 + USE_REACH) * OpenSide(piece);
+        return new Vec2(piece.Position.X + JsTrig.Sin(piece.Rotation) * reach, piece.Position.Z + JsTrig.Cos(piece.Rotation) * reach);
+    }
+
+    static readonly double[] OUTS = { 0, 0.12, 0.25 };
+    static readonly double[] SLIDES = { 0, -0.15, 0.15, -0.3, 0.3 };
+
+    static Vec2? UseSpot(HouseholdModel model, FurniturePiece piece, IReach? walkable)
+    {
+        var story = piece.Story ?? 0;
+        var sin = JsTrig.Sin(piece.Rotation);
+        var cos = JsTrig.Cos(piece.Rotation);
+        var halfD = piece.Footprint.Depth / 2;
+        var halfW = piece.Footprint.Width / 2;
+        var open = OpenSide(piece);
+        var sides = new[]
+        {
+            (sin * open, cos * open, halfD),
+            (cos, -sin, halfW),
+            (-cos, sin, halfW),
+            (-sin * open, -cos * open, halfD),
+        };
+        foreach (var (dx, dz, half) in sides)
+        {
+            foreach (var outward in OUTS)
+            {
+                foreach (var slide in SLIDES)
+                {
+                    var reach = half + USE_REACH + outward;
+                    var local = new Vec2(piece.Position.X + dx * reach - dz * slide, piece.Position.Z + dz * reach + dx * slide);
+                    var city = Geom.LocalToCity(model.CityAnchor, local);
+                    if (Grid.BodyBlocked(city.X, city.Z, Grid.BODY_RADIUS, story)) continue;
+                    if (walkable != null && story == 0 && !walkable.Has(city.X, city.Z)) continue;
+                    return local;
+                }
+            }
+        }
+        return null;
+    }
+
+    const double REACH_YARD = 4;
+
+    sealed class FloodReach : IReach
+    {
+        public int LoIx, LoIz, HiIx, HiIz, Cols;
+        public byte[] Seen = Array.Empty<byte>();
+
+        public int Key(int ix, int iz) => ix < LoIx || ix > HiIx || iz < LoIz || iz > HiIz ? -1 : (iz - LoIz) * Cols + (ix - LoIx);
+
+        public bool Has(double x, double z)
+        {
+            var cell = Grid.CellOf(x, z);
+            var at = Key(cell.Ix, cell.Iz);
+            return at < 0 || Seen[at] == 1;
+        }
+    }
+
+    /// <summary>Flood the walk grid from just inside the adopted house's front door, over the house and its yard.</summary>
+    public static IReach? HouseReach(HouseholdModel model)
+    {
+        var structure = Layout.STRUCTURES.FirstOrDefault(item => item.Id == model.AdoptedStructureId);
+        if (structure == null || structure.DoorX == null) return null;
+        var north = Steps.DoorFacesNorth(structure);
+        var start = Grid.CellOf(structure.DoorX.Value, north ? structure.MaxZ - 0.8 : structure.MinZ + 0.8);
+        var lo = Grid.CellOf(structure.MinX - REACH_YARD, structure.MinZ - REACH_YARD);
+        var hi = Grid.CellOf(structure.MaxX + REACH_YARD, structure.MaxZ + REACH_YARD);
+        var reach = new FloodReach { LoIx = lo.Ix, LoIz = lo.Iz, HiIx = hi.Ix, HiIz = hi.Iz, Cols = hi.Ix - lo.Ix + 1 };
+        var rows = hi.Iz - lo.Iz + 1;
+        reach.Seen = new byte[Math.Max(0, reach.Cols * rows)];
+        var stack = new Stack<(int, int)>();
+        bool Shut(int ix, int iz)
+        {
+            if (Grid.CellBlocked(ix, iz)) return true;
+            var center = Grid.CellCenter(ix, iz);
+            return Grid.BodyBlocked(center.X, center.Z, Layout.CELL / 2, 0);
+        }
+        if (!Shut(start.Ix, start.Iz))
+        {
+            reach.Seen[reach.Key(start.Ix, start.Iz)] = 1;
+            stack.Push((start.Ix, start.Iz));
+        }
+        var dirs = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) };
+        while (stack.Count > 0)
+        {
+            var (cx, cz) = stack.Pop();
+            foreach (var (dx, dz) in dirs)
+            {
+                var nx = cx + dx;
+                var nz = cz + dz;
+                var at = reach.Key(nx, nz);
+                if (at < 0 || reach.Seen[at] != 0 || Shut(nx, nz)) continue;
+                if (Occupy.HeightStepBlocked(Grid.CellCenter(cx, cz), Grid.CellCenter(nx, nz))) continue;
+                reach.Seen[at] = 1;
+                stack.Push((nx, nz));
+            }
+        }
+        return reach;
+    }
+
+    /// <summary>The carriageway. Yard paths and rails stay off it. The verge can still be claimed.</summary>
+    public static bool OnSharedLane(Vec2 point) => point.X >= -42 && point.X <= 122 && point.Z <= 0.7 && point.Z >= -9.2;
+
+    public static string? AddressRefusal(Vec2 point)
+    {
+        var b = Layout.BOUNDS;
+        if (point.X < b.MinX + 1 || point.X > b.MaxX - 1 || point.Z < b.MinZ + 1 || point.Z > b.MaxZ - 1) return "That ground is off the city";
+        if (OnSharedLane(point)) return "That is the shared lane";
+        foreach (var structure in Layout.STRUCTURES)
+        {
+            if (point.X > structure.MinX - 0.4 && point.X < structure.MaxX + 0.4 && point.Z > structure.MinZ - 0.4 && point.Z < structure.MaxZ + 0.4)
+                return "That ground already has a house";
+        }
+        return null;
+    }
+
+    public static Vec2 ToCity(HouseholdModel model, Vec2 point) => Geom.LocalToCity(model.CityAnchor, point);
+
+    public static PursePort PursePort(World world) => new(marks => ChargePurse(world, marks), marks => RefundPurse(world, marks));
+
+    static EconomyHousehold? PurseHousehold(World world)
+    {
+        var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
+        var id = player?.HouseholdId ?? HOUSEHOLD_ID;
+        return world.Economy.Households.FirstOrDefault(item => item.Id == id)
+            ?? world.Economy.Households.FirstOrDefault(item => item.Id == HOUSEHOLD_ID);
+    }
+
+    public static bool ChargePurse(World world, double marks)
+    {
+        if (marks <= 0) return true;
+        var household = PurseHousehold(world);
+        if (household == null) return false;
+        var drawn = Money.DrawMarks(household, marks);
+        if (drawn.Unpaid > 0) return false;
+        world.Economy = world.Economy with
+        {
+            Households = world.Economy.Households.Select(item => item.Id == household.Id ? drawn.Household : item).ToList(),
+        };
+        Mirror(world);
+        return true;
+    }
+
+    public static void RefundPurse(World world, double marks)
+    {
+        if (marks <= 0) return;
+        var household = PurseHousehold(world);
+        if (household == null) return;
+        var next = Money.CreditMarks(household, marks);
+        world.Economy = world.Economy with
+        {
+            Households = world.Economy.Households.Select(item => item.Id == household.Id ? next : item).ToList(),
+        };
+        Mirror(world);
+    }
+
+    static void Mirror(World world)
+    {
+        foreach (var home in world.Economy.Households)
+        {
+            foreach (var agent in world.Agents)
+            {
+                if (agent.HouseholdId == home.Id) agent.Money = home.Marks;
+            }
+        }
+    }
+
+    static SimObject? ObjectFromPiece(HouseholdModel model, FurniturePiece piece, IReach? walkable)
+    {
+        (string Kind, string Fixture, double? Servings)? prop = null;
+        if (piece.Kind == "prop" && PROP_USE.TryGetValue(piece.Catalog ?? "", out var found)) prop = found;
+        if (piece.Kind == "prop" && prop == null) return null;
+        var at = Geom.LocalToCity(model.CityAnchor, piece.Position);
+        var spot = UseSpot(model, piece, walkable);
+        var reach = piece.Footprint.Depth / 2 + USE_REACH;
+        var use = Geom.LocalToCity(model.CityAnchor, spot ?? new Vec2(piece.Position.X + JsTrig.Sin(piece.Rotation) * reach, piece.Position.Z + JsTrig.Cos(piece.Rotation) * reach));
+        var spec = prop != null ? new UseSpec(prop.Value.Kind, prop.Value.Fixture, prop.Value.Servings, USE["prop"].VerbLabel) : USE[piece.Kind];
+        return new SimObject
+        {
+            Id = BUILT + piece.Id,
+            Kind = spec.Kind,
+            ChunkId = model.AdoptedStructureId ?? model.ResidencePlaceId,
+            Label = PieceLabel(piece, spec.VerbLabel),
+            Fixture = spec.Fixture,
+            X = at.X,
+            Z = at.Z,
+            Yaw = piece.Rotation + model.CityAnchor.Yaw,
+            UseX = use.X,
+            UseZ = use.Z,
+            Block = new Block(piece.Footprint.Width, piece.Footprint.Depth),
+            Servings = spec.Servings,
+            OccupantId = null,
+            Story = piece.Story ?? 0,
+            Unreachable = spot == null ? true : null,
+        };
+    }
+
+    sealed class PublishKey
+    {
+        public World? World;
+        public HouseholdModel? Model;
+        public double Revision;
+        public object? Walls, Furniture, Addresses, Terrain, Floors, Stairs;
+
+        public bool Same(PublishKey other) =>
+            ReferenceEquals(World, other.World) && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
+            ReferenceEquals(Walls, other.Walls) && ReferenceEquals(Furniture, other.Furniture) && ReferenceEquals(Addresses, other.Addresses) &&
+            ReferenceEquals(Terrain, other.Terrain) && ReferenceEquals(Floors, other.Floors) && ReferenceEquals(Stairs, other.Stairs);
+    }
+
+    static PublishKey? PUBLISHED;
+
+    /// <summary>Forget what was last published (a fresh world, or a test that swaps worlds).</summary>
+    public static void ResetPublished() => PUBLISHED = null;
+
+    /// <summary>The edit is the house: walls block steps, doors stay open, and placed pieces can be walked to.</summary>
+    public static void PublishHousehold(World world)
+    {
+        var model = world.Building;
+        var key = new PublishKey
+        {
+            World = world,
+            Model = model,
+            Revision = world.BuildRevision,
+            Walls = model?.Walls,
+            Furniture = model?.Furniture,
+            Addresses = model?.Addresses,
+            Terrain = model?.Terrain,
+            Floors = model?.Floors,
+            Stairs = model?.Stairs,
+        };
+        var last = PUBLISHED;
+        if (last != null && last.Same(key)) return;
+        PUBLISHED = key;
+        var shell = (model?.Walls.Count ?? 0) + (model?.Terrain?.Count ?? 0) + (model?.Addresses?.Count ?? 0) + (model?.Floors?.Count ?? 0) + (model?.Stairs.Count ?? 0);
+        if (model == null || shell == 0)
+        {
+            Occupy.SetWalkField(null);
+            world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
+            return;
+        }
+        Occupy.PublishModel(model);
+        var before = new Dictionary<string, SimObject>();
+        foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
+        var walkable = model.Furniture.Count > 0 ? HouseReach(model) : null;
+        var built = model.Furniture.Select(piece => ObjectFromPiece(model, piece, walkable)).Where(obj => obj != null).Select(obj => obj!).ToList();
+        foreach (var claim in model.Addresses ?? new List<AddressClaim>())
+        {
+            built.Add(new SimObject
+            {
+                Id = $"{BUILT}address-{claim.Id}",
+                Kind = "bench",
+                ChunkId = "cinder-street",
+                Label = claim.Name,
+                X = claim.X,
+                Z = claim.Z,
+                Yaw = 0,
+                UseX = claim.X,
+                UseZ = claim.Z + 0.8,
+                Block = null,
+                Servings = null,
+                OccupantId = null,
+                Story = 0,
+            });
+        }
+        var moved = new HashSet<string>();
+        foreach (var obj in built)
+        {
+            if (!before.TryGetValue(obj.Id, out var was)) continue;
+            var same = Math.Abs(was.X - obj.X) < 1e-6 && Math.Abs(was.Z - obj.Z) < 1e-6 && Math.Abs(was.Yaw - obj.Yaw) < 1e-6 && (was.Story ?? 0) == (obj.Story ?? 0);
+            if (same) obj.OccupantId = was.OccupantId;
+            else moved.Add(obj.Id);
+        }
+        foreach (var id in before.Keys) if (!built.Any(obj => obj.Id == id)) moved.Add(id);
+        world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).Concat(built).ToList();
+        if (moved.Count > 0) LetGoOf(world, moved, before);
+    }
+
+    static void LetGoOf(World world, HashSet<string> ids, Dictionary<string, SimObject> before)
+    {
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Queue != null && agent.Queue.Any(item => ids.Contains(item.ObjectId))) agent.Queue = agent.Queue.Where(item => !ids.Contains(item.ObjectId)).ToList();
+            var action = agent.Action;
+            if (action?.Type == "use" && ids.Contains(action.ObjectId!))
+            {
+                var queue = agent.Queue;
+                before.TryGetValue(action.ObjectId!, out var was);
+                Actions.StopAction(world, agent);
+                agent.Queue = queue;
+                Actions.ReleaseObject(world, agent);
+                if (agent.Action?.Type == "use" && was != null)
+                {
+                    var from = was.Copy();
+                    from.OccupantId = null;
+                    agent.Action.From = from;
+                }
+            }
+            else if (action?.Type == "go" && action.Next!.Type == "use" && ids.Contains(action.Next.ObjectId!))
+            {
+                Actions.ReleaseObject(world, agent);
+                Channels.DropTargeted(agent, ids);
+                Actions.PromoteQueue(world, agent);
+            }
+            else
+            {
+                Channels.DropTargeted(agent, ids);
+            }
+        }
+    }
+
+    public static List<Wall> AdoptWalls(string structureId) => Layout.WALLS.Where(wall => wall.StructureId == structureId).ToList();
+
+    /// <summary>The baked house the player is standing in becomes the shell they edit.</summary>
+    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId)
+    {
+        var next = Model.CloneModel(model);
+        next.CityAnchor = new CityAnchor(0, 0, 0);
+        next.ResidencePlaceId = structureId;
+        next.Walls = new List<WallSegment>();
+        next.Openings = new List<Opening>();
+        next.AdoptedStructureId = structureId;
+        foreach (var wall in AdoptWalls(structureId))
+        {
+            var alongX = wall.Sx >= wall.Sz;
+            var a = alongX ? new Vec2(wall.X - wall.Sx / 2, wall.Z) : new Vec2(wall.X, wall.Z - wall.Sz / 2);
+            var b = alongX ? new Vec2(wall.X + wall.Sx / 2, wall.Z) : new Vec2(wall.X, wall.Z + wall.Sz / 2);
+            var length = JsMath.Hypot(b.X - a.X, b.Z - a.Z);
+            if (length < 0.35 || length > 40) continue;
+            var segment = new WallSegment
+            {
+                Id = $"kept-{structureId}-{next.Walls.Count}",
+                A = a,
+                B = b,
+                Thickness = Math.Min(0.4, Math.Max(0.12, Math.Min(wall.Sx, wall.Sz))),
+                Height = Math.Min(4.2, Math.Max(0.9, wall.H)),
+                Exterior = wall.Exterior ? "clapboard" : null,
+                Interior = "plaster",
+                Story = 0,
+                Paid = 0,
+            };
+            var added = Validate.TryAddWall(next, segment);
+            if (added.Ok) next = added.Value;
+        }
+        next.AdoptedStructureId = structureId;
+        var covered = Stories.CoverClosedRooms(next);
+        foreach (var roof in covered.Roofs ?? new List<RoofSpan>())
+        {
+            if (!string.IsNullOrEmpty(roof.RoomId)) roof.Paid = 0;
+        }
+        if (structureId == "ash-house") return AshLoft.AddAshLoft(covered);
+        return covered;
+    }
+
+    public static WalkField FieldFromModel(HouseholdModel model) => Occupy.FieldFromModel(model);
+}

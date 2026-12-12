@@ -82,7 +82,7 @@ export function createShell(deps: ShellDeps, opts: ShellOptions = {}): Shell {
     toast: (text) => toast(text),
   };
   const topbar = createTopbar(hooks, {
-    done: () => deps.onExit(true),
+    done: () => { if (deps.onExit(true) === false) toast(TEXT.doneFailed); },
     cancel: () => void cancel(),
     undo: () => { session.undo(); },
     redo: () => { session.redo(); },
@@ -227,7 +227,7 @@ export function createShell(deps: ShellDeps, opts: ShellOptions = {}): Shell {
     rail.render(vm);
     drawer.render(vm, {
       ui,
-      library: { store, cat, look: m.look, wearing: { occasion: d.view.occasion, outfit: d.view.outfit }, who: `${m.first} ${m.family}`.trim() },
+      library: { store, cat, look: m.look, wearing: { occasion: d.view.occasion, outfit: d.view.outfit }, who: `${m.first} ${m.family}`.trim(), where: ui.styledWhere },
     });
     strip.render(vm.strip);
     root.classList.toggle("has-strip", !!vm.strip);

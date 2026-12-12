@@ -12,7 +12,7 @@ describe("picture settings", () => {
 
   it("turns on full resolution and MSAA with the high quality preset", () => {
     const next = applyPreset(DEFAULT_GRAPHICS, { highQuality: true });
-    expect(next).toEqual({ fullResolution: true, antialias: "msaa", highQuality: true });
+    expect(next).toEqual({ fullResolution: true, antialias: "msaa", highQuality: true, ambientOcclusion: true });
     const eased = applyPreset(next, { highQuality: false, antialias: "fxaa" });
     expect(eased.highQuality).toBe(false);
     expect(eased.fullResolution).toBe(true);

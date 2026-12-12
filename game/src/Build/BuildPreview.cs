@@ -1,0 +1,111 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.View;
+using World = Hearth.Core.Sim.World;
+
+namespace Hearth.Build;
+
+/// <summary>
+/// <c>scenes/BuildPreview.tscn</c>: Cinder Lane with the sim's <c>createWorld(7)</c>, build mode
+/// opened on Ash House (Mira stands in it, so it is adopted). Command line (after <c>--</c>):
+/// <list type="bullet">
+/// <item><c>--shot=PATH</c> run the script, settle, save a PNG and quit; <c>--frames=N</c> settle frames (default 40).</item>
+/// <item><c>--tool=ID</c> arm a hand (move, wall, room, sample, finish, clear, turn) or a shelf card (bed, door, roof-hip, ...).</item>
+/// <item><c>--script=OPS</c> operations separated by <c>;</c>, one a frame: <c>tool:ID</c>, <c>cat:ID</c>,
+/// <c>hover:X,Z</c>, <c>down:X,Z</c>, <c>up:X,Z</c>, <c>click:X,Z</c>, <c>drag:X,Z&gt;X,Z</c> (pressed, not released),
+/// <c>key:R</c> (a Godot key name), <c>story:N</c>, <c>walls:cut|down|up</c>, <c>cam:top|orbit</c>,
+/// <c>view:YAW,PITCH,DISTANCE</c>, <c>focus:X,Z</c>, <c>wait:N</c>, <c>shot:PATH</c> (a still now), <c>print</c>, <c>done</c>, <c>cancel</c>.
+/// X and Z are household metres (Ash House is adopted at the city origin, so city metres).</item>
+/// <item><c>--hour=H</c>, <c>--picture=low|medium|high</c>.</item>
+/// </list>
+/// </summary>
+public partial class BuildPreview : Node3D
+{
+    readonly Dictionary<string, string> _args = new();
+    BuildScript _script = null!;
+    BuildMode _build = null!;
+    World _world = null!;
+    string? _shot;
+    int _settle = 40;
+    int _frame;
+    int _settled = -1;
+    bool _entered;
+
+    public override void _Ready()
+    {
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            var s = arg.TrimStart('-');
+            var eq = s.IndexOf('=');
+            if (eq < 0) _args[s] = "1"; else _args[s[..eq]] = s[(eq + 1)..];
+        }
+        _args.TryGetValue("shot", out _shot);
+        if (_args.TryGetValue("frames", out var f)) _settle = int.Parse(f);
+        var state = new LaneState { Hour = 11f };
+        if (_args.TryGetValue("hour", out var h)) state.Hour = float.Parse(h, CultureInfo.InvariantCulture);
+        var picture = PictureSettings.Load();
+        if (_args.TryGetValue("picture", out var q) && PictureSettings.TryParse(q, out var quality)) picture.Quality = quality;
+
+        var air = new Atmosphere { Name = "Atmosphere", Hour = state.Hour };
+        AddChild(air);
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        city.Name = "CinderLane";
+        AddChild(city);
+
+        _world = Worlds.CreateWorld(7);
+        var player = _world.Agents.First((agent) => agent.Role == "player");
+        var feet = new Vector3((float)player.X, 0.34f, (float)player.Z);
+        state.Player = feet;
+        state.Bodies.Add(feet);
+
+        var camera = new OrbitCamera { Name = "PlayCamera" };
+        var view = new LaneView(state, city, air, camera) { ProcessPriority = -10 };
+        AddChild(view);
+        AddChild(camera);
+        camera.Focus = feet + new Vector3(0, LaneView.LifeHeight, 0);
+        camera.Current = true;
+        picture.Apply(GetViewport(), air.Env, air.Sun);
+
+        _build = new BuildMode();
+        AddChild(_build);
+        _build.Closed += (keep) => GD.Print($"[build] closed, keep: {keep}, changed: {_build.Exit(keep)}");
+        _script = new BuildScript(_build, GetViewport, _args.GetValueOrDefault("script"));
+        if (_args.TryGetValue("tool", out var tool)) _script.Add("tool:" + tool);
+    }
+
+    public override void _Process(double delta)
+    {
+        _frame++;
+        if (!_entered)
+        {
+            // One frame for the lane to index itself and stand its walls.
+            if (_frame < 2) return;
+            var view = GetNode<LaneView>("LaneView");
+            _build.Enter(_world, GetNode<Camera3D>("PlayCamera"), view);
+            _entered = true;
+            GD.Print($"[build] entered: {_world.Building.Walls.Count} walls, {_world.Building.Roofs.Count} roofs, {_world.Building.Stairs.Count} stairs, money {_build.Money}");
+            return;
+        }
+        if (_script.Step()) return;
+        if (_shot == null) return;
+        if (_build.Hud.Pictures.Busy) return;
+        if (_settled < 0) _settled = _frame;
+        if (_frame - _settled < _settle) return;
+        Save(_shot);
+        GetTree().Quit();
+        var pid = OS.GetProcessId();
+        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        _shot = null;
+    }
+
+    void Save(string path)
+    {
+        GetViewport().GetTexture().GetImage().SavePng(path);
+        GD.Print($"[build] saved {path}");
+    }
+
+}

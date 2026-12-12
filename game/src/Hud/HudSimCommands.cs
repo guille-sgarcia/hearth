@@ -1,0 +1,83 @@
+using System;
+using System.Linq;
+using Hearth.Core.Sim;
+
+namespace Hearth.Hud;
+
+/// <summary>
+/// Runs a HUD command on the world, as main.ts does when the sim is held and as the tick worker does
+/// for its messages ("pace", "use", "stop", "drop", "stairs", "walk", "social", "dress", "duty") plus the
+/// HUD's own world edits (tenure, switching household, money mode). Call it where the world lives (the
+/// sim thread). View and app commands (<see cref="HudCommand.IsSim"/> false) are ignored here.
+/// </summary>
+public static class HudSimCommands
+{
+    /// <summary>Apply <paramref name="command"/>. Lines for the player go to <paramref name="notice"/>.</summary>
+    public static void Apply(World world, HudCommand command, Action<string>? notice = null)
+    {
+        Agent? Find(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
+        Agent? Player() => world.Agents.FirstOrDefault((a) => a.Role == "player");
+        switch (command)
+        {
+            case HudCommand.Pace pace:
+                world.Clock.TimeScale = double.IsFinite(pace.Scale) && pace.Scale > 0 ? pace.Scale : 0;
+                break;
+            case HudCommand.Use use when Find(use.AgentId) is { } agent:
+                var used = Actions.QueueUse(world, agent, use.ObjectId, use.ActionId);
+                if (!used.Ok && used.Reason != null) notice?.Invoke(used.Reason);
+                break;
+            case HudCommand.Stop stop when Find(stop.AgentId) is { } agent:
+                Actions.StopAction(world, agent);
+                break;
+            case HudCommand.Drop drop when Find(drop.AgentId) is { } agent:
+                Actions.DropQueued(agent, drop.Index);
+                break;
+            case HudCommand.Stairs stairs when Find(stairs.AgentId) is { } agent:
+                Actions.TakeStairs(world, agent, stairs.StairId);
+                break;
+            case HudCommand.Walk walk when Find(walk.AgentId) is { } agent:
+                var walked = Actions.QueueWalk(world, agent, walk.X, walk.Z, walk.Story);
+                if (!walked.Ok && walked.Reason != null) notice?.Invoke(walked.Reason);
+                break;
+            case HudCommand.Social social when Find(social.AgentId) is { } agent:
+                Actions.OfferSocial(world, agent, social.TargetId, social.OfferId);
+                break;
+            case HudCommand.Dress dress when Find(dress.AgentId) is { } agent:
+                Hearth.Core.Sim.Dress.ChangeInto(world, agent, dress.Occasion, "player");
+                notice?.Invoke($"{agent.Name.Split(' ')[0]} changed");
+                break;
+            case HudCommand.Duty duty when Player() is { } player:
+                Actions.PerformDuty(world, player, duty.Order);
+                break;
+            case HudCommand.Tenure:
+            {
+                var player = Player();
+                var home = world.Households.FirstOrDefault((h) => h.Id == player?.HouseholdId);
+                if (home == null) break;
+                var result = HomeHousing.SetTenure(world, home.Id, home.Tenure == "own" ? "rent" : "own");
+                notice?.Invoke((result.Ok ? result.Detail : result.Reason) ?? "");
+                break;
+            }
+            case HudCommand.SwitchHome switchHome:
+            {
+                var player = Player();
+                if (switchHome.HouseholdId == null)
+                {
+                    var other = world.Households.FirstOrDefault((h) => h.Id != player?.HouseholdId);
+                    if (other == null) break;
+                    var result = HomeHousing.SwitchHousehold(world, other.Id);
+                    notice?.Invoke((result.Ok ? result.Detail : result.Reason) ?? "");
+                    break;
+                }
+                var played = Households.SwitchHousehold(world, switchHome.HouseholdId);
+                var name = world.Households.FirstOrDefault((h) => h.Id == switchHome.HouseholdId)?.Name ?? "home";
+                if (played != null) notice?.Invoke($"Playing {played.Name.Split(' ')[0]} at {name}");
+                break;
+            }
+            case HudCommand.Money money:
+                Jobs.SetMoneyMode(world, money.Mode == "tracked" ? "tracked" : "simple");
+                notice?.Invoke(money.Mode == "tracked" ? "Tracked money: paid at the workplace" : "Simple money: one purse");
+                break;
+        }
+    }
+}

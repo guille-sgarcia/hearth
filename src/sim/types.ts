@@ -130,6 +130,10 @@ export type Action =
       stuck: number;
       /** Times this walk has found a new way round someone in the way. */
       replans?: number;
+      /** The watchdog: the closest it has come to the current step, how many steps were left then, and seconds since. */
+      best?: number;
+      bestLeft?: number;
+      idle?: number;
     }
   | {
       type: "use";
@@ -157,6 +161,8 @@ export type Action =
       type: "ride";
       waypoints: { x: number; z: number }[];
       aim: CommuteAim;
+      /** Seconds the carriage has stood blocked by someone in its way. */
+      stuck?: number;
     };
 
 /**
@@ -346,6 +352,8 @@ export type NeighborhoodRecord = {
 export type Visit = {
   guestId: string;
   hostHouseholdId: string;
+  /** When the guest was let in (absolute sim-minutes). A visit without one is timed from when it is next seen. */
+  since?: number;
 };
 
 export type Clock = {

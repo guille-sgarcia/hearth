@@ -155,7 +155,8 @@ function portalFor(model: HouseholdModel, stair: StairRun): StairPortal {
     fromStory,
     toStory,
     position,
-    rotation: stair.rotation,
+    // (In the city, like its position: the house's own turn on the lane added to the stair's.)
+    rotation: stair.rotation + model.cityAnchor.yaw,
     run: stair.run,
     width: stair.width,
     steps: Math.max(1, stair.steps),

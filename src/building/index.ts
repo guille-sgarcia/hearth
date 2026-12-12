@@ -45,7 +45,7 @@ export type {
   Vec2,
   WallSegment,
 } from './model.ts';
-export { deriveRooms } from './rooms.ts';
+export { deriveRooms, migrateRoomIds, roomFinish } from './rooms.ts';
 export type { Room } from './rooms.ts';
 export { brickHouse, createHousehold, sampleHousehold, stoneNeighbor, timberHouse } from './sample.ts';
 export { BuildingSession } from './session.ts';
@@ -105,6 +105,7 @@ export {
 
 import type { HouseholdModel } from './model.ts';
 import { BUILDING_SCHEMA } from './model.ts';
+import { migrateRoomIds } from './rooms.ts';
 
 export function serializeBuilding(model: HouseholdModel): string {
   return JSON.stringify(model);
@@ -133,5 +134,6 @@ export function deserializeBuilding(raw: string): HouseholdModel {
   if (!Array.isArray(house.floors)) house.floors = [];
   if (!Array.isArray(house.roofs)) house.roofs = [];
   if (!house.floorFinishes || typeof house.floorFinishes !== 'object') house.floorFinishes = {};
+  migrateRoomIds(house);
   return house;
 }

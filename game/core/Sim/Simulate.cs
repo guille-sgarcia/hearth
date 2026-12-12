@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>simulate.ts: the fixed-step loop.</summary>
+public static class SimLoop
+{
+    static double NowMinutes(World world) => world.Clock.Day * 1440 + world.Clock.Minute;
+
+    /// <summary>A stroll can be cut short for a meal, a bed, or something fun.</summary>
+    static bool MotivePull(World world, Agent agent)
+    {
+        if (agent.Needs.Hunger < 35) return true;
+        if (Needs.MotiveLevelsOf(agent).Fun < 30) return true;
+        if (agent.Needs.Energy > 88) return false;
+        if (Time.IsNight(world.Clock.Minute)) return true;
+        return agent.Needs.Energy < 45;
+    }
+
+    /// <summary>
+    /// When a stroller's pressing need last asked for a fresh plan that came to nothing (sim minutes).
+    /// Module state in the TypeScript (keyed by agent id, one per process); kept per world here.
+    /// </summary>
+    static readonly ConditionalWeakTable<World, Dictionary<string, double>> PULLED_AT = new();
+    const double PULL_WAIT = 1;
+
+    static void MaybeDecide(World world, Agent agent)
+    {
+        if (agent.Role != "resident") return;
+        var running = Channels.RunningActivities(agent);
+        var stroll = running.Count == 1 && running[0].Type == "go" && running[0].Next!.Type == "idle" ? running[0] : null;
+        var due = NowMinutes(world) >= agent.ThinkAt;
+        var pulledAt = PULLED_AT.GetValue(world, _ => new Dictionary<string, double>());
+        var last = pulledAt.TryGetValue(agent.Id, out var at) ? at : double.NegativeInfinity;
+        var pulled = !due && stroll != null && NowMinutes(world) >= last + PULL_WAIT && MotivePull(world, agent);
+        if (running.Count > 0 && !(stroll != null && (due || pulled))) return;
+        var intent = Decisions.ChooseIntent(world, agent);
+        if (stroll != null && !due && intent.Type != "eat" && intent.Type != "sleep" && intent.Type != "fun")
+        {
+            agent.ThinkAt = NowMinutes(world) + 3;
+            pulledAt[agent.Id] = NowMinutes(world);
+            return;
+        }
+        Actions.BeginIntent(world, agent, intent);
+        Decisions.NoteDawn(world, agent, intent);
+        if (stroll != null && agent.Action == stroll) agent.ThinkAt = NowMinutes(world) + 3;
+        if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "idle")
+        {
+            agent.ThinkAt = NowMinutes(world) + 3;
+        }
+    }
+
+    /// <summary>Sim-minutes for a larder or cupboard to get one serving back (the household shops).</summary>
+    public const double RESTOCK_MINUTES = 40;
+
+    static void Restock(World world, double before)
+    {
+        var now = NowMinutes(world);
+        var crossed = Math.Floor(now / RESTOCK_MINUTES) - Math.Floor(before / RESTOCK_MINUTES);
+        if (crossed <= 0) return;
+        foreach (var obj in world.Objects)
+        {
+            if (obj.Servings == null) continue;
+            var full = ObjectActions.ServingsHeld(obj);
+            if (obj.Servings < full) obj.Servings = Math.Min(full, obj.Servings.Value + crossed);
+        }
+    }
+
+    static void Substep(World world, double realSeconds)
+    {
+        BuildLife.PublishHousehold(world);
+        var pace = world.Clock.TimeScale;
+        if (pace <= 0) return;
+        var simMinutes = realSeconds * pace;
+        var residentMotion = realSeconds * (pace / Time.DEFAULT_TIMESCALE);
+        var before = NowMinutes(world);
+        var day = world.Clock.Day;
+        Time.AdvanceClock(world.Clock, realSeconds);
+        var newDay = world.Clock.Day != day;
+        if (newDay) Duties.RollDuties(world);
+        Aging.AgePeople(world, simMinutes);
+        BlockLife.DriftNeighborhood(world, simMinutes, newDay);
+        Goals.MaintainGoals(world);
+        Households.EndVisits(world);
+        Restock(world, before);
+        SocialModel.MarkSpeaking(world);
+        var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
+        if (player != null && world.Control != null && world.Control.Interact)
+        {
+            world.Control.Interact = false;
+            Actions.StartPlayerUse(world);
+        }
+        Actions.UpdateCommutes(world);
+        foreach (var agent in world.Agents)
+        {
+            if (agent.SocialCooldown > 0) agent.SocialCooldown = Math.Max(0, agent.SocialCooldown - simMinutes);
+            var seen = Away.InCameraRange(world, agent);
+            MaybeDecide(world, agent);
+            var step = agent.Role == "player" ? realSeconds : residentMotion;
+            if (seen)
+            {
+                if (agent.Action != null) Actions.ProgressAction(world, agent, step, simMinutes);
+            }
+            else
+            {
+                Away.CatchUpDay(world, agent);
+                Away.AdvanceAway(world, agent, step, simMinutes);
+            }
+            Actions.SyncHands(agent);
+            Needs.DecayNeeds(agent, simMinutes);
+            Memories.FadeMemories(agent, simMinutes);
+        }
+        foreach (var groupId in SocialModel.TickConversations(world, simMinutes)) Actions.FinishSocial(world, groupId);
+        Actions.ApplyGroupShift(world);
+        LaneShop.OperateShop(world, simMinutes);
+        Study.PracticeSkill(world, simMinutes);
+        Jobs.SettleRunningShifts(world, simMinutes);
+        Link.SyncPurse(world, simMinutes * 60);
+        Duties.AdvanceDuties(world, simMinutes);
+        Streams.ApplyStream(world);
+    }
+
+    /// <summary>simulate(world, realSeconds): run whole substeps of the real time given.</summary>
+    public static void Simulate(World world, double realSeconds)
+    {
+        if (realSeconds <= 0) return;
+        if (world.Clock.TimeScale <= 0)
+        {
+            world.Clock.Accumulator = 0;
+            if (world.Control != null) world.Control.Interact = false;
+            return;
+        }
+        world.Clock.Accumulator += realSeconds;
+        var guard = 0;
+        var guardMax = Math.Ceiling(realSeconds / Time.SUBSTEP) + 2;
+        while (world.Clock.Accumulator >= Time.SUBSTEP - 1e-9 && guard < guardMax)
+        {
+            Substep(world, Time.SUBSTEP);
+            world.Clock.Accumulator -= Time.SUBSTEP;
+            guard += 1;
+        }
+    }
+}

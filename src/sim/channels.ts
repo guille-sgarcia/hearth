@@ -218,6 +218,7 @@ export function resumePaused(
   drop: (action: Action) => void,
 ): void {
   const kept: PausedActivity[] = [];
+  const dropped: Action[] = [];
   for (let i = channels.paused.length - 1; i >= 0; i--) {
     const item = channels.paused[i];
     if (channels[item.channel] || isBlocked(channels, item.channel)) {
@@ -225,10 +226,12 @@ export function resumePaused(
       continue;
     }
     if (!wake && item.channel === "posture" && item.action.type === "use" && far(item.action)) {
-      drop(item.action);
+      dropped.push(item.action);
       continue;
     }
     channels[item.channel] = item.action;
   }
   channels.paused = kept.reverse();
+  // Only once it is off the paused list: while listed, the piece still counted as held and stayed taken.
+  for (const action of dropped) drop(action);
 }

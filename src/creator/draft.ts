@@ -30,18 +30,24 @@ export function edit(look: LookV2, e: LookEdit, cat: Catalogue = CATALOGUE): Loo
   return editLook(look, e, cat);
 }
 
-export function shuffle(look: LookV2, parts: ReadonlySet<RandomPart>, at: Wearing, seed: number, cat: Catalogue = CATALOGUE): LookV2 {
-  return randomize(look, parts, at, cat, streamFrom(seed).next, true);
+/** Re-roll `parts`; `keep` are the padlocked parts, which survive even inside a wider part. */
+export function shuffle(
+  look: LookV2, parts: ReadonlySet<RandomPart>, at: Wearing, seed: number, cat: Catalogue = CATALOGUE, keep?: ReadonlySet<RandomPart>,
+): LookV2 {
+  return randomize(look, parts, at, cat, streamFrom(seed).next, true, keep);
 }
 
 export function freshLook(frame: Frame, seed: number, cat: Catalogue = CATALOGUE): LookV2 {
   return newLook(frame, cat, streamFrom(seed).next);
 }
 
+/** The member as the world gets it: look and wearing validated, the session's marks dropped. */
 export function validated(member: Member, cat: Catalogue = CATALOGUE): Member {
   const look = validateLook(member.look, cat).value;
   const wearing = validateWearing(member.wearing, look);
-  return { ...member, look, wearing };
+  const { touched: _touched, ...rest } = member;
+  void _touched;
+  return { ...rest, look, wearing };
 }
 
 // ── members and the world ───────────────────────────────────────────────────
@@ -118,6 +124,18 @@ export function addAgent(world: World, householdId: string, member: Member, cat:
   // What the template was made to wear is its own, not the newcomer's.
   delete agent.dressLock;
   delete agent.lastWorn;
+  // Nor is what the template was in the middle of: its walk, queue, the bed or sofa it holds, the
+  // food in its hand, its trip to work, its plans and mood. The newcomer starts with a free body.
+  delete agent.channels;
+  delete agent.queue;
+  delete agent.hands;
+  delete agent.carried;
+  delete agent.commute;
+  delete agent.goals;
+  delete agent.emotion;
+  delete agent.lastAct;
+  delete agent.dawn;
+  agent.story = template.story;
   world.agents.push(agent);
   addBondPerson(world, agent);
   home.memberIds.push(agent.id);
@@ -136,17 +154,47 @@ export function addAgent(world: World, householdId: string, member: Member, cat:
  * agent become new residents (returned, so the view can draw them).
  */
 export function commitMembers(world: World, householdId: string, members: readonly Member[], cat: Catalogue = CATALOGUE): Agent[] {
+  // 1. Prepare every member before anything is written: what each will wear is worked out (this
+  //    is where a bad look throws), so one bad member cannot leave the others half changed.
+  const plans = members.map((m) => {
+    const wearing = validateWearing(m.wearing, m.look);
+    wornLook(m.look, wearing, cat);
+    return { m, agent: m.agentId ? world.agents.find((a) => a.id === m.agentId) : undefined };
+  });
+
+  // 2. Write. Should a write still fail, the members' looks and names, and the residents, homes
+  //    and relationships added, are put back before the error goes on (a bond-graph entry for a
+  //    newcomer may stay; it is harmless).
+  const home = world.households.find((h) => h.id === householdId);
+  const undo = plans.filter((p) => p.agent).map(({ agent }) => {
+    const a = agent as unknown as Record<string, unknown>;
+    const was = { look: a.look, wearing: a.wearing, appearance: a.appearance, name: a.name };
+    return () => {
+      for (const [k, v] of Object.entries(was)) {
+        if (v === undefined) delete a[k];
+        else a[k] = v;
+      }
+    };
+  });
+  const counts = { agents: world.agents.length, members: home?.memberIds.length ?? 0, relationships: world.relationships.length };
   const added: Agent[] = [];
-  for (const m of members) {
-    const agent = m.agentId ? world.agents.find((a) => a.id === m.agentId) : undefined;
-    if (!agent) {
-      const made = addAgent(world, householdId, m, cat);
-      if (made) added.push(made);
-      continue;
+  try {
+    for (const { m, agent } of plans) {
+      if (!agent) {
+        const made = addAgent(world, householdId, m, cat);
+        if (made) added.push(made);
+        continue;
+      }
+      dressAgent(agent, m.look, m.wearing, cat);
+      const name = [m.first.trim(), m.family.trim()].filter(Boolean).join(" ");
+      if (name) agent.name = name;
     }
-    dressAgent(agent, m.look, m.wearing, cat);
-    const name = [m.first.trim(), m.family.trim()].filter(Boolean).join(" ");
-    if (name) agent.name = name;
+  } catch (error) {
+    for (const put of undo) put();
+    world.agents.length = counts.agents;
+    if (home) home.memberIds.length = counts.members;
+    world.relationships.length = counts.relationships;
+    throw error;
   }
   return added;
 }

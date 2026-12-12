@@ -4,6 +4,7 @@ import { dutyPost, dutyWindow } from "./duties";
 import { ensureChannels, mirror, place } from "./channels";
 import { redress } from "./dress";
 import { creditWage } from "./link";
+import { LANE_JOBS } from "./lane-jobs";
 import type { Agent, World } from "./types";
 import { workSiteById } from "./workplaces";
 
@@ -68,7 +69,7 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
   if (!site || !career || !step) return 0;
   // Tracked money pays from presence. A shift left running pays once elsewhere.
   // A trip that was left or missed does not pay, even if they stand the station later.
-  if (world.moneyMode === "tracked" || world.shiftRun?.includes(agent.id)) return 0;
+  if (world.moneyMode === "tracked" || paidWhileRunning(world, agent.id)) return 0;
   if (!wageAllowed(world, agent, action.workplaceId)) return 0;
   const now = world.clock.day * 1440 + world.clock.minute;
   const late = dutyPost(world, action.workplaceId)?.late ?? false;
@@ -84,6 +85,14 @@ export function accrueShift(world: World, agent: Agent, simMinutes: number): num
     paid += step.marks;
   }
   return paid;
+}
+
+/**
+ * A shift left running is paid by `settleRunningShifts` (each substep), but only for a person with
+ * a lane job. Anyone else on the list is paid here as usual, so a running shift always pays.
+ */
+function paidWhileRunning(world: World, agentId: string): boolean {
+  return (world.shiftRun?.includes(agentId) ?? false) && LANE_JOBS.some((job) => job.characterId === agentId);
 }
 
 /** `world`, when given, lets the person change for the shift (active wear at physical sites). */

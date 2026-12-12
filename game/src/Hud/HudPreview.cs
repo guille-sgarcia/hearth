@@ -1,0 +1,142 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+using Hearth.Core.Sim;
+using Control = Godot.Control;
+
+namespace Hearth.Hud;
+
+/// <summary>
+/// <c>scenes/HudPreview.tscn</c>: the HUD alone over a still of the lane, driven by a
+/// <see cref="FakeHudSession"/>, like the web Studio for figures. Command line (after <c>--</c>):
+/// <list type="bullet">
+/// <item><c>--shot=PATH</c> settle, save a PNG and quit; <c>--frames=N</c> frames first (default 40).</item>
+/// <item><c>--open=picture|people|homes|card</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>).</item>
+/// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first; <c>--pace=0..3</c>.</item>
+/// <item><c>--toast=TEXT</c> show a notice; <c>--queue</c> give the person a few uses to do; <c>--scale=F</c> the HUD's scale.</item>
+/// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
+/// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
+/// </list>
+/// </summary>
+public partial class HudPreview : Node
+{
+    string? shot;
+    int frames = 40;
+    int frame;
+    GameHud hud = null!;
+    FakeHudSession session = null!;
+    readonly Dictionary<string, string> args = new();
+
+    public override void _Ready()
+    {
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            var s = arg.TrimStart('-');
+            var eq = s.IndexOf('=');
+            if (eq < 0) args[s] = "1"; else args[s[..eq]] = s[(eq + 1)..];
+        }
+        if (args.ContainsKey("write-theme"))
+        {
+            var error = ResourceSaver.Save(HudTheme.Build(), HudTheme.ThemePath);
+            GD.Print($"[hud] wrote {HudTheme.ThemePath}: {error}");
+            GetTree().Quit(error == Error.Ok ? 0 : 1);
+            return;
+        }
+        args.TryGetValue("shot", out shot);
+        if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
+
+        var backdrop = new TextureRect
+        {
+            Texture = GD.Load<Texture2D>("res://ui/preview/backdrop.jpg"),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        var under = new CanvasLayer { Layer = -1 };
+        under.AddChild(backdrop);
+        AddChild(under);
+
+        session = new FakeHudSession(args.TryGetValue("seed", out var seed) ? double.Parse(seed, CultureInfo.InvariantCulture) : 1) { Name = "Session" };
+        var world = session.World;
+        if (args.TryGetValue("hour", out var hour)) world.Clock.Minute = double.Parse(hour, CultureInfo.InvariantCulture) * 60;
+        if (args.TryGetValue("advance", out var advance)) session.Advance(double.Parse(advance, CultureInfo.InvariantCulture));
+        if (args.TryGetValue("pace", out var pace)) world.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[int.Parse(pace)];
+        if (shot != null) session.Running = false;
+        if (args.ContainsKey("queue")) Queue(world);
+        session.Capture();
+        AddChild(session);
+
+        hud = new GameHud { Name = "Hud" };
+        if (args.TryGetValue("scale", out var scale)) hud.prefs.Scale = float.Parse(scale, CultureInfo.InvariantCulture);
+        // A plain stand-in for the play camera, so the action card has somewhere to hang.
+        hud.Project = (p) =>
+        {
+            var size = GetViewport().GetVisibleRect().Size;
+            return new Vector2(size.X * 0.5f + (p.X - 8f) * size.Y * 0.06f, size.Y * 0.55f + (p.Z - 5f) * size.Y * 0.045f - p.Y * size.Y * 0.05f);
+        };
+        hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
+        AddChild(hud);
+        hud.Attach(session);
+    }
+
+    /// <summary>Give the person something to do, so the queue pills show.</summary>
+    static void Queue(World world)
+    {
+        var player = world.Agents.First((a) => a.Role == "player");
+        foreach (var obj in world.Objects.Where((o) => o.ChunkId == player.HomeChunkId && ObjectActions.OffersFor(o).Count > 0).Take(3))
+        {
+            Actions.QueueUse(world, player, obj.Id, ObjectActions.OffersFor(obj)[0].Id);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        frame++;
+        if (frame == 3) Open();
+        if (frame == 4 && args.TryGetValue("toast", out var toast)) hud.Toast(toast);
+        if (args.TryGetValue("keys", out var keys))
+        {
+            foreach (var press in keys.Split(','))
+            {
+                var at = press.Split('@');
+                if (at.Length != 2 || int.Parse(at[1]) != frame) continue;
+                var key = OS.FindKeycodeFromString(at[0]);
+                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+            }
+        }
+        if (shot != null && frame == frames)
+        {
+            var image = GetViewport().GetTexture().GetImage();
+            image.SavePng(shot);
+            GD.Print($"[hud] saved {shot}");
+            GetTree().Quit();
+        }
+    }
+
+    void Open()
+    {
+        if (!args.TryGetValue("open", out var open)) return;
+        foreach (var what in open.Split(','))
+        {
+            switch (what)
+            {
+                case "picture": hud.picture.Toggle(true); break;
+                case "people": hud.menus.TogglePeople(true); break;
+                case "homes": hud.menus.ToggleHomes(true); break;
+                case "card":
+                    var player = session.World.Agents.First((a) => a.Role == "player");
+                    var id = args.TryGetValue("card", out var c) ? c
+                        : session.World.Objects.Where((o) => o.ChunkId == player.HomeChunkId && ObjectActions.OffersFor(o).Count > 1).Select((o) => o.Id).FirstOrDefault();
+                    if (id != null)
+                    {
+                        hud.OpenCard(id);
+                        session.Capture();
+                    }
+                    break;
+            }
+        }
+    }
+}

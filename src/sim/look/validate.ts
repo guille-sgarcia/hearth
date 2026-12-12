@@ -301,7 +301,7 @@ export function validateLook(raw: unknown, cat: Catalogue): { value: LookV2; iss
   } catch (error) {
     // Defensive: anything unexpected (a getter that throws, a cyclic oddity) becomes a fresh look.
     check.flag("", "not-object", String(error));
-    return { value: plainLook("feminine", cat), issues: check.issues };
+    return { value: structuredClone(plainLook("feminine", cat)), issues: check.issues };
   }
 }
 
@@ -309,7 +309,7 @@ function run(check: Checker, raw: unknown, cat: Catalogue): LookV2 {
   const src = obj(raw);
   if (!src) {
     check.flag("", "not-object");
-    return plainLook("feminine", cat);
+    return structuredClone(plainLook("feminine", cat));
   }
   if (src.v !== 2) check.flag("v", "bad-version", String(src.v));
   const srcFrame = obj(src.person)?.frame === "masculine" ? "masculine" : "feminine";

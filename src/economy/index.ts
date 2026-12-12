@@ -40,6 +40,7 @@ export { addEnvelopes, allocate, assertFunds, buildHousehold, drawMarks, envelop
 export { distanceBetween, isInsidePlace, placeById } from './places.ts';
 export { cityHourlyWage, hourlyMarks, quotedPrice } from './prices.ts';
 export { blockReason, openActions, trySpend } from './spend.ts';
+export { reopenStall, reopenStalls, stallStake } from './stall.ts';
 export { advance, createEconomy } from './simulate.ts';
 export { DAY_SIM_SECONDS, HOUR_SIM_SECONDS, rentDueTimes, shiftSecondsInInterval, WEEK_SIM_SECONDS } from './time.ts';
 export { ECONOMY_SCHEMA_VERSION } from './types.ts';

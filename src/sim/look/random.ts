@@ -17,7 +17,7 @@ import {
 } from "./defaults";
 import { outfitOf } from "./project";
 import { FACE_PRESETS } from "./presets/face";
-import { BODY_KEYS, FACE_KEYS, SHAPE_DEF, UNIPOLAR, shapeDefault, type ShapeKey } from "./shape-keys";
+import { BODY_KEYS, FACE_KEYS, SHAPE_DEF, UNIPOLAR, shapeDefault, shapesIn, type ShapeKey } from "./shape-keys";
 import { LIVE_KEYS, itemLive, shapeLive } from "./support";
 import type {
   Catalogue, DetailSlot, Layer, LookV2, MakeupLayer, Mood, Occasion, Outfit, PersonLook, Pick, PiercingSlot, Slot,
@@ -63,11 +63,16 @@ function randomBody(shape: Record<ShapeKey, number>, frame: Frame, next: () => n
   }
 }
 
-function randomFace(shape: Record<ShapeKey, number>, frame: Frame, next: () => number, liveOnly: boolean): void {
+/** The eye-shape keys (the face's "eyes" group): what the `eyeShape` part re-rolls. */
+export const EYE_SHAPE_KEYS: ReadonlySet<ShapeKey> = new Set(shapesIn("eyes"));
+
+/** Re-roll the face keys that `only` lets through (all of them by default). */
+function randomFace(shape: Record<ShapeKey, number>, frame: Frame, next: () => number, liveOnly: boolean, only?: (key: ShapeKey) => boolean): void {
   const presets = FACE_PRESETS.filter((p) => !p.frames || p.frames.includes(frame));
   const preset = oneOf(next, presets);
   for (const key of FACE_KEYS) {
     if (liveOnly && !shapeLive(key)) continue;
+    if (only && !only(key)) continue;
     if (UNIPOLAR.has(key)) {
       shape[key] = chance(next, 0.2) ? clamp(next() * 0.6, 0, 1) : 0;
       continue;
@@ -178,16 +183,28 @@ function rerollAccessories(o: Outfit, person: PersonLook, occasion: Occasion, ca
 
 // ── public ──────────────────────────────────────────────────────────────────
 
-export function randomize(look: LookV2, parts: ReadonlySet<RandomPart>, at: Wearing, cat: Catalogue, next: () => number, liveOnly = true): LookV2 {
+const NO_PARTS: ReadonlySet<RandomPart> = new Set();
+
+/**
+ * Re-roll `parts` of the look. `keep` names padlocked parts: a kept part survives even where a
+ * wider part would re-roll it (a kept `currentOutfit` is skipped by `outfits` and `accessories`;
+ * kept `accessories` stay on a re-rolled current outfit; a kept `eyeShape` stays when the face is
+ * re-rolled).
+ */
+export function randomize(
+  look: LookV2, parts: ReadonlySet<RandomPart>, at: Wearing, cat: Catalogue, next: () => number, liveOnly = true,
+  keep: ReadonlySet<RandomPart> = NO_PARTS,
+): LookV2 {
   const before = look.person;
   const mood = personMood(before, next);
   const person: PersonLook = { ...before };
-  const has = (p: RandomPart): boolean => parts.has(p);
+  const has = (p: RandomPart): boolean => parts.has(p) && !keep.has(p);
 
-  if (has("body") || has("face")) {
+  if (has("body") || has("face") || has("eyeShape")) {
     const shape = { ...before.shape };
     if (has("body")) randomBody(shape, person.frame, next, liveOnly);
-    if (has("face")) randomFace(shape, person.frame, next, liveOnly);
+    if (has("face")) randomFace(shape, person.frame, next, liveOnly, keep.has("eyeShape") ? (k) => !EYE_SHAPE_KEYS.has(k) : undefined);
+    else if (has("eyeShape")) randomFace(shape, person.frame, next, liveOnly, (k) => EYE_SHAPE_KEYS.has(k));
     person.shape = shape;
   }
   if (has("skin")) {
@@ -226,10 +243,13 @@ export function randomize(look: LookV2, parts: ReadonlySet<RandomPart>, at: Wear
   let outfits = look.outfits;
   const garments = has("outfits");
   const accessories = has("accessories");
+  // The outfit on show, when its padlock keeps it out of a wider shuffle.
+  const kept = keep.has("currentOutfit") ? outfitOf(look, at) : null;
   if (garments || accessories) {
     outfits = { ...outfits };
     for (const occasion of OCCASIONS) {
       outfits[occasion] = outfits[occasion].map((o) => {
+        if (o === kept) return o;
         let out = o;
         if (garments) out = rerollGarments(out, person, occasion, cat, mood, next, liveOnly);
         if (accessories) out = rerollAccessories(out, person, occasion, cat, mood, next, liveOnly);
@@ -243,7 +263,7 @@ export function randomize(look: LookV2, parts: ReadonlySet<RandomPart>, at: Wear
       ? at.occasion
       : (OCCASIONS.find((occ) => outfits[occ].includes(current)) ?? "everyday");
     const fresh = makeOutfit(person, occasion, cat, next, current.id, { mood: outfitMood(occasion, next, mood), liveOnly });
-    const replaced: Outfit = { ...current, wear: fresh.wear, acc: fresh.acc };
+    const replaced: Outfit = { ...current, wear: fresh.wear, acc: keep.has("accessories") ? current.acc : fresh.acc };
     outfits = { ...outfits, [occasion]: outfits[occasion].map((o) => (o === current ? replaced : o)) };
   }
 

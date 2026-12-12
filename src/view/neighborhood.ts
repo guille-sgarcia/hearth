@@ -6,6 +6,9 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { OutlinePass } from "three/addons/postprocessing/OutlinePass.js";
+import type { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { createGradePass, createRain, createSky, fitShadow, shadowReach, stirRain, stirSky, type Rain, type SkyUniforms } from "./atmosphere";
+import { stirWind, windNow } from "./wind";
 import { BUILDING_ASSET_FILES, loadBuildingAssets, type BuildingAssets } from "../building/assets.ts";
 import { localToCity } from "../building/geom.ts";
 import { ASH_LOFT_PIECES, ashSlabTop } from "../building/ash-loft.ts";
@@ -48,7 +51,11 @@ export type View = {
   porchGlass: THREE.MeshStandardMaterial[];
   /** Shared lantern glass. Intensity follows the night. */
   streetGlow: THREE.MeshStandardMaterial[];
-  sky: THREE.ShaderMaterial;
+  sky: THREE.ShaderMaterial & { uniforms: SkyUniforms };
+  /** Sky and ground light; it follows the sky's colours and dims at night. */
+  hemi: THREE.HemisphereLight;
+  bloom: UnrealBloomPass;
+  grade: ShaderPass;
   solids: THREE.Object3D[];
   walls: THREE.Object3D[];
   roofs: THREE.Object3D[];
@@ -83,9 +90,9 @@ export type View = {
   /** Shade meshes whose glow follows a lamp switch. */
   shades: THREE.Mesh[];
   /** Rain around the camera. Hidden in clear weather. */
-  rain: THREE.Points;
+  rain: Rain;
   /** Picture settings, once the graphics control is attached. */
-  graphics?: { syncSize: () => void; settings: { highQuality: boolean } };
+  graphics?: { syncSize: () => void; refresh?: () => void; settings: { highQuality: boolean } };
 };
 
 const FACING: Record<string, THREE.Vector3> = {
@@ -733,37 +740,9 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   scene.environmentIntensity = 0.4;
   scene.fog = new THREE.Fog("#d5e4f2", 48, 120);
 
-  const sky = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      uZenith: { value: new THREE.Color("#79b7e6") },
-      uHorizon: { value: new THREE.Color("#f2d7be") },
-      uSun: { value: new THREE.Vector3(0, 1, 0) },
-    },
-    vertexShader: `
-      varying vec3 vPos;
-      void main() {
-        vPos = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vPos;
-      uniform vec3 uZenith;
-      uniform vec3 uHorizon;
-      uniform vec3 uSun;
-      void main() {
-        vec3 dir = normalize(vPos);
-        float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uZenith, pow(h, 0.65));
-        float sun = pow(max(dot(dir, normalize(uSun)), 0.0), 900.0);
-        col += vec3(1.0, 0.82, 0.55) * sun * 1.4;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 16), sky);
+  const sky = createSky();
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(160, 48, 24), sky);
+  skyDome.name = "sky-dome";
   skyDome.frustumCulled = false;
   scene.add(skyDome);
   const rain = createRain();
@@ -907,7 +886,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   sun.target.position.set(0, 0, 4);
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight("#d5e8f8", "#d2c2a8", 0.42);
+  const hemi = new THREE.HemisphereLight("#d5e8f8", "#d2c2a8", HEMI_DAY);
   scene.add(hemi);
   const fill = new THREE.DirectionalLight("#ffe0c2", 0.16);
   fill.position.set(-12, 8, 6);
@@ -920,7 +899,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   const camera = createCamera(window.innerWidth / window.innerHeight);
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera.camera));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.04, 0.35, 0.92);
+  composer.addPass(bloom);
   const outline = new OutlinePass(new THREE.Vector2(window.innerWidth, window.innerHeight), scene, camera.camera);
   // Full resolution, no glow: a thin solid white line around the whole mesh.
   outline.downSampleRatio = 1;
@@ -933,6 +913,8 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   outline.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(outline);
   composer.addPass(new OutputPass());
+  const grade = createGradePass();
+  composer.addPass(grade);
   const useMeshes = new Map<string, THREE.Object3D>();
   indexUseMeshes(city, useMeshes);
   indexUseMeshes(scene, useMeshes);
@@ -990,7 +972,7 @@ export async function createView(host: HTMLElement, world: World): Promise<View>
   if (kit?.frontGate) placeFrontGates(city, kit.frontGate);
 
   const lookAt = frameGarage(camera, null);
-  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, follow: true, orbit: new THREE.Vector3(10, 1.5, 8), floorWatch: null, playWalls: "cut", lookAt, terrain, floorPads, useMeshes, outline, shades, rain };
+  return { renderer, composer, scene, camera, characters, sun, fill, lamps, streetGlow, porchLights: porch.lights, porchGlass: porch.glass, sky, solids, walls, roofs, doors, chunks, tools, toolRevision: -1, mark, markSpin: 0, kit, editing: false, wallCut: "cut", editStory: 0, follow: true, orbit: new THREE.Vector3(10, 1.5, 8), floorWatch: null, playWalls: "cut", lookAt, terrain, floorPads, useMeshes, outline, shades, rain, hemi, bloom, grade };
 }
 
 /** Sets the computer on the writing desk. The desk mesh itself stays as exported. */
@@ -2310,8 +2292,9 @@ const coveredFloors: THREE.Object3D[] = [];
 function paintStreetTools(view: View, world: World): void {
   if (view.toolRevision === world.buildRevision) return;
   view.toolRevision = world.buildRevision;
-  view.tools.clear();
-  view.terrain.clear();
+  // Their meshes are made here, one geometry and material each: let the GPU have them back.
+  disposeChildren(view.tools);
+  disposeChildren(view.terrain);
   const previous = view.scene.getObjectByName("hearth-household");
   if (previous) previous.removeFromParent();
   const yard = world.building.yard;
@@ -2381,6 +2364,16 @@ function paintStreetTools(view: View, world: World): void {
     mesh.castShadow = true;
     view.tools.add(mesh);
   }
+}
+
+function disposeChildren(group: THREE.Object3D): void {
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose();
+  });
+  group.clear();
 }
 
 /**
@@ -2479,45 +2472,50 @@ function probeOf(view: View, world: World): ContactProbe {
 
 const _hairAt = new THREE.Vector3();
 
-const RAIN_COUNT = 420;
 
-function createRain(): THREE.Points {
-  const positions = new Float32Array(RAIN_COUNT * 3);
-  for (let i = 0; i < RAIN_COUNT; i++) {
-    positions[i * 3] = (Math.random() - 0.5) * 28;
-    positions[i * 3 + 1] = Math.random() * 14;
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 28;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const material = new THREE.PointsMaterial({
-    color: "#d5e2ee",
-    size: 0.05,
-    transparent: true,
-    opacity: 0.5,
-    depthWrite: false,
-    sizeAttenuation: true,
-  });
-  const points = new THREE.Points(geometry, material);
-  points.frustumCulled = false;
-  points.visible = false;
-  points.name = "weather-rain";
-  return points;
+let tuneTick = 0;
+const HEMI_DAY = 0.42;
+const HEMI_GROUND = "#d2c2a8";
+const MOON_POWER = 0.34;
+const MOON_COLOR = "#9fb3e2";
+/** How far the moon is lifted above the point opposite the sun (shared with the sky's drawing of it). */
+const MOON_LIFT = 0.25;
+const _lightDir = new THREE.Vector3();
+const _shadowAt = new THREE.Vector3();
+const _white = new THREE.Color("#ffffff");
+const _moonSky = new THREE.Color("#3d4f78");
+const _nightGround = new THREE.Color("#3a3530");
+
+function smoothRange(lo: number, hi: number, value: number): number {
+  const t = Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
 }
 
-/** Drops fall in a box that rides the camera, so the street stays wet wherever you look. */
-function stirRain(points: THREE.Points, x: number, z: number, dt: number, storm: boolean): void {
-  const attr = points.geometry.getAttribute("position") as THREE.BufferAttribute;
-  const arr = attr.array as Float32Array;
-  const fall = (storm ? 24 : 14) * dt;
-  const material = points.material as THREE.PointsMaterial;
-  material.opacity = storm ? 0.72 : 0.48;
-  for (let i = 0; i < RAIN_COUNT; i++) {
-    const y = arr[i * 3 + 1] - fall;
-    arr[i * 3 + 1] = y < 0.15 ? 6 + Math.random() * 8 : y;
+/** Door hinge stiffness (1/s²) and damping (1/s): a quick swing with one small overshoot. */
+const DOOR_STIFF = 90;
+const DOOR_DAMP = 11;
+
+/**
+ * One step of a door swinging on a sprung hinge toward `target` (radians).
+ * Returns the new angle and angular speed. Stable at any frame time: long frames
+ * are taken in short steps.
+ */
+export function swingDoor(angle: number, speed: number, target: number, dt: number): { angle: number; speed: number } {
+  let a = angle;
+  let v = Number.isFinite(speed) ? speed : 0;
+  const total = Math.min(Math.max(dt, 0), 0.1);
+  const steps = Math.max(1, Math.ceil(total / 0.01));
+  const h = total / steps;
+  for (let i = 0; i < steps; i++) {
+    v += ((target - a) * DOOR_STIFF - v * DOOR_DAMP) * h;
+    a += v * h;
   }
-  attr.needsUpdate = true;
-  points.position.set(x, 0, z);
+  // (A door does not swing on past its stop into the frame.)
+  if (a > 0.04) {
+    a = 0.04;
+    v = Math.min(0, v) * -0.3;
+  }
+  return { angle: a, speed: v };
 }
 
 export function updateView(view: View, world: World, dt: number): void {
@@ -2552,7 +2550,9 @@ export function updateView(view: View, world: World, dt: number): void {
     view.markSpin = stirHearthMark(view.mark, dt, view.markSpin);
   }
   paintStreetTools(view, world);
-  if (view.graphics?.settings.highQuality) tuneMaterials(view, true);
+  // (New meshes pick up the sharper materials within a second or so: a walk over the whole scene
+  // every frame cost more than it was worth.)
+  if (view.graphics?.settings.highQuality && (tuneTick = (tuneTick + 1) % 45) === 0) tuneMaterials(view, true);
 
   for (const [id, chunk] of view.chunks) {
     chunk.visible = world.activeChunks.includes(id);
@@ -2829,24 +2829,51 @@ export function updateView(view: View, world: World, dt: number): void {
     const frame = door.userData.hearth_frame as THREE.Object3D | undefined;
     if (frame) frame.visible = door.visible;
     const target = open && door.visible ? -1.15 : 0;
-    door.rotation.y += (target - door.rotation.y) * Math.min(1, dt * 7);
+    // A door on a spring hinge: it swings, overshoots a little, and settles.
+    const swing = swingDoor(door.rotation.y, Number(door.userData.hearth_swing ?? 0), target, dt);
+    door.rotation.y = swing.angle;
+    door.userData.hearth_swing = swing.speed;
   }
 
   const minute = world.clock.minute;
   const sunDir = sunDirection(minute);
   const dark = darkness(minute);
-  const look = skyLook(minute, weatherAt(world.seed, world.clock.day, minute));
+  const weather = weatherAt(world.seed, world.clock.day, minute);
+  const look = skyLook(minute, weather);
+  stirWind(dt, weather.kind);
+  const wind = windNow();
   const anchorX = player?.x ?? 0;
   const anchorZ = player?.z ?? 4;
-  const lift = Math.max(sunDir.y, -0.15);
-  view.sun.target.position.set(anchorX, 0, anchorZ);
-  view.sun.position.set(anchorX + sunDir.x * 48, lift * 48, anchorZ + sunDir.z * 48);
-  view.sun.target.updateMatrixWorld();
-  view.sun.intensity = look.sun;
-  view.sun.color.set(look.sunColor);
-  view.fill.intensity = look.fill;
+  // By day the sun casts the shadows; once it is down, a cool moon does, from the other side.
+  // The one shadow-casting light hands over at the horizon, where both are dark: the sun fades out
+  // as it sets and the moon fades in as the sun sinks below, so the shadows never jump sides lit.
+  const sunUp = smoothRange(0, 0.07, sunDir.y);
+  const moonUp = smoothRange(0, 0.12, -sunDir.y);
+  const moonPower = MOON_POWER * moonUp * (weather.wet ? 0.35 : weather.kind === "cloudy" || weather.kind === "fog" ? 0.6 : 1);
+  if (sunDir.y <= 0) {
+    // (Where the sky draws the moon: opposite the sun, lifted.)
+    _lightDir.set(-sunDir.x, Math.abs(sunDir.y) + MOON_LIFT, -sunDir.z).normalize();
+    view.sun.intensity = moonPower;
+    view.sun.color.set(MOON_COLOR);
+  } else {
+    _lightDir.set(sunDir.x, Math.max(sunDir.y, 0.06), sunDir.z).normalize();
+    view.sun.intensity = look.sun * sunUp;
+    view.sun.color.set(look.sunColor);
+  }
+  // The shadow map is spent where the camera looks: a near, steep view gets crisp shadows.
+  const reach = shadowReach(view.camera.distance, view.camera.pitch);
+  const camYaw = view.camera.yaw;
+  _shadowAt.set(anchorX - Math.sin(camYaw) * reach * 0.3, 0, anchorZ - Math.cos(camYaw) * reach * 0.3);
+  if (view.lookAt) _shadowAt.set(view.lookAt.x, 0, view.lookAt.z);
+  fitShadow(view.sun, _shadowAt, _lightDir, reach);
+  view.fill.intensity = look.fill * (1 - dark * 0.6);
   view.renderer.toneMappingExposure = 0.92 * look.exposure;
-  view.scene.environmentIntensity = 0.4 * look.exposure;
+  // Night takes the daylight out of the ambient: the sky's own glow and the environment's reflections.
+  const nightAmbient = 1 - dark * 0.72;
+  view.scene.environmentIntensity = 0.4 * look.exposure * nightAmbient;
+  view.hemi.intensity = HEMI_DAY * nightAmbient * (0.85 + 0.15 * look.exposure);
+  view.hemi.color.set(look.zenith).lerp(_white, 0.55 * (1 - dark)).lerp(_moonSky, dark * 0.6);
+  view.hemi.groundColor.set(HEMI_GROUND).lerp(_nightGround, dark);
   const lampPower = 0.6 + dark * 11;
   for (const lamp of view.lamps) {
     const switched = String(lamp.userData.hearth_switch ?? "");
@@ -2865,19 +2892,30 @@ export function updateView(view: View, world: World, dt: number): void {
     glass.emissive.set("#ffb15a");
     glass.emissiveIntensity = glow;
   }
+  // Lamps bloom at night; by day only the brightest highlights do.
+  view.bloom.strength = 0.04 + dark * 0.32;
+  view.bloom.radius = 0.35 + dark * 0.25;
+  view.bloom.threshold = 0.92 - dark * 0.12;
+  const grade = view.grade.uniforms;
+  grade.uTime.value = (grade.uTime.value + dt) % 1000;
+  // Golden at dusk and lamplit evenings, a little cool in the dead of night.
+  grade.uWarmth.value = Math.max(0, 1 - Math.abs(dark - 0.5) * 2.4) * (weather.wet ? 0.4 : 1) - smoothRange(0.85, 1, dark) * 0.6;
+  grade.uVignette.value = 0.2 + dark * 0.12;
 
-  const zenith = view.sky.uniforms.uZenith.value as THREE.Color;
-  const horizon = view.sky.uniforms.uHorizon.value as THREE.Color;
+  const zenith = view.sky.uniforms.uZenith.value;
+  const horizon = view.sky.uniforms.uHorizon.value;
   zenith.set(look.zenith);
   horizon.set(look.horizon);
   if (look.horizonTo) horizon.lerp(new THREE.Color(look.horizonTo), look.horizonT);
-  (view.sky.uniforms.uSun.value as THREE.Vector3).set(sunDir.x, sunDir.y, sunDir.z);
+  view.sky.uniforms.uSun.value.set(sunDir.x, sunDir.y, sunDir.z);
+  view.sky.uniforms.uSunColor.value.set(look.sunColor);
+  stirSky(view.sky, dt, weather.kind, smoothRange(0.6, 0.95, dark), wind);
   const fog = view.scene.fog as THREE.Fog;
   fog.color.copy(horizon);
   fog.near = look.fogNear;
   fog.far = look.fogFar;
   view.rain.visible = look.wet;
-  if (look.wet) stirRain(view.rain, _cam.x, _cam.z, dt, look.storm);
+  if (look.wet) stirRain(view.rain, _cam.x, _cam.z, dt, look.storm, wind);
 
   // Play mode can open a floor or put the walls away without entering build mode.
   if (!view.editing && view.playWalls !== "cut" && viewId) {
@@ -3041,10 +3079,10 @@ export function renderPortrait(view: View, world: World, canvas: HTMLCanvasEleme
   const shadows = renderer.shadowMap.autoUpdate;
   const clear = renderer.getClearAlpha();
   const background = view.scene.background;
-  const fog = view.scene.fog;
+  // (The fog stays on: it starts metres beyond the portrait's camera, and turning it off and on
+  // again re-compiled every material of the person, a few times a second.)
   renderer.shadowMap.autoUpdate = false;
   view.scene.background = null;
-  view.scene.fog = null;
   renderer.setClearAlpha(0);
   renderer.setRenderTarget(portraitTarget);
   renderer.clear();
@@ -3054,7 +3092,6 @@ export function renderPortrait(view: View, world: World, canvas: HTMLCanvasEleme
   renderer.setClearAlpha(clear);
   renderer.shadowMap.autoUpdate = shadows;
   view.scene.background = background;
-  view.scene.fog = fog;
 
   // The target holds linear light, bottom row first. Tone it, encode it, and flip it.
   const image = ctx.createImageData(width, height);
@@ -3090,9 +3127,12 @@ export function resizeView(view: View): void {
   view.camera.camera.aspect = width / Math.max(1, height);
   view.camera.camera.updateProjectionMatrix();
   view.renderer.setSize(width, height);
+  // (The composer sizes every pass, the outline included, at the pixel ratio: sized again here in CSS
+  // pixels, the outline went coarse on a high-density screen after any resize.)
   view.composer.setSize(width, height);
-  view.outline.setSize(width, height);
-  view.graphics?.syncSize();
+  // The window may have moved to a screen of another density: the pixel ratio is set again.
+  if (view.graphics?.refresh) view.graphics.refresh();
+  else view.graphics?.syncSize();
 }
 
 const KIT_NAME = /^(?:Bed|Sofa|Desk|Larder|Seat|Table|Bench|Cupboard|Counter|Washer|Dryer|Phone)\.kit/;

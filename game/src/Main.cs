@@ -1,0 +1,304 @@
+using System.Collections.Generic;
+using System.Globalization;
+using Godot;
+using Hearth.Build;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.Hud;
+using Hearth.Play;
+using Hearth.View;
+
+namespace Hearth;
+
+/// <summary>
+/// Hearth's root: starts the sim (<see cref="PlaySession"/>: <c>createWorld(7)</c>, or the save slot),
+/// lights the lane, loads Cinder Lane and hands it to the world view (<see cref="LaneView"/>), draws
+/// the people (<see cref="PeopleView"/>) and takes play's input (<see cref="PlayInput"/>).
+/// Each frame the newest sim snapshot fills the <see cref="LaneState"/>: the hour, the weather,
+/// the lamp switches, where the people are.
+/// Command line: <c>--shot=PATH</c> renders once the people are built and the picture settles, saves
+/// a PNG and quits; <c>--frames=N</c> how many frames a shot settles for (90); <c>--hour=H</c> sets the
+/// sim's clock at the start; <c>--sim-minutes=N</c> runs the sim N minutes ahead before the first frame;
+/// <c>--new</c> ignores the save slot (a shot always does); <c>--seed=S</c> (7);
+/// <c>--play=ID</c> plays that person; <c>--weather=clear|cloudy|fog|rain|storm</c> overrides the sim's
+/// sky; <c>--overcast=0..1</c> extra grey; <c>--picture=low|medium|high</c> the picture preset (kept in
+/// <c>user://picture.json</c>); <c>--walls=cut|down|up</c> play mode's walls; <c>--at=x,z</c> looks at
+/// that point instead of following; <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera;
+/// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
+/// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
+/// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD.
+/// </summary>
+public partial class Main : Node3D
+{
+    Atmosphere _air = null!;
+    OrbitCamera _camera = null!;
+    LaneView _view = null!;
+    PeopleView _people = null!;
+    DebugOverlay _overlay = null!;
+    PlaySession _session = null!;
+    GameHud _hud = null!;
+    PortraitView _portrait = null!;
+    PlayBuild _build = null!;
+    PlayInput _input = null!;
+    readonly LaneState _state = new();
+    readonly Dictionary<string, bool> _lit = new();
+    string? _shot;
+    /// <summary>--build[=OPS]: a still opens build mode once the figures are cut and runs these ops (BuildScript).</summary>
+    string? _buildOps;
+    BuildScript? _buildScript;
+    /// <summary>--hud=off: a still without the HUD (to compare the picture under it).</summary>
+    bool _hudOff;
+    int _frames;
+    int _settle = 90;
+    int _waited;
+    float? _yaw, _pitch, _distance;
+    Vector3? _lookAt;
+    WeatherKind? _weather;
+    long _litFrame = -1;
+    /// <summary>A still's sim pace while it settles (slow, so the moment asked for holds).</summary>
+    double _shotPace = 0.25;
+
+    public override void _Ready()
+    {
+        ProcessPriority = -20;
+        var picture = PictureSettings.Load();
+        var pictureChanged = false;
+        _air = new Atmosphere { Name = "Atmosphere" };
+        double? hour = null;
+        double simMinutes = 0;
+        double seed = 7;
+        var fresh = false;
+        var syncBuilds = false;
+        var debug = false;
+        var maxPeople = int.MaxValue;
+        string? play = null;
+        string? social = null;
+        string? walk = null;
+        string? use = null;
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
+            switch (key)
+            {
+                case "--shot": _shot = value; break;
+                case "--build": _buildOps = value; break;
+                case "--hud" when value == "off": _hudOff = true; break;
+                case "--frames" when int.TryParse(value, out var f): _settle = f; break;
+                case "--hour" when double.TryParse(value, CultureInfo.InvariantCulture, out var h): hour = h; break;
+                case "--sim-minutes" when double.TryParse(value, CultureInfo.InvariantCulture, out var m): simMinutes = m; break;
+                case "--seed" when double.TryParse(value, CultureInfo.InvariantCulture, out var s): seed = s; break;
+                case "--new": fresh = true; break;
+                case "--sync-builds": syncBuilds = true; break;
+                case "--debug": debug = true; break;
+                case "--max-people" when int.TryParse(value, out var most): maxPeople = most; break;
+                case "--play": play = value; break;
+                case "--social": social = value; break;
+                case "--walk": walk = value; break;
+                case "--use": use = value; break;
+                case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
+                case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
+                case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
+                case "--picture" when PictureSettings.TryParse(value, out var q):
+                    picture.Quality = q;
+                    pictureChanged = true;
+                    break;
+                case "--yaw" when float.TryParse(value, CultureInfo.InvariantCulture, out var yaw): _yaw = yaw; break;
+                case "--pitch" when float.TryParse(value, CultureInfo.InvariantCulture, out var pitch): _pitch = pitch; break;
+                case "--distance" when float.TryParse(value, CultureInfo.InvariantCulture, out var d): _distance = d; break;
+                case "--walls":
+                    _state.Walls = value switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
+                    break;
+                case "--at":
+                    var parts = value.Split(',');
+                    if (parts.Length == 2 && float.TryParse(parts[0], CultureInfo.InvariantCulture, out var x) && float.TryParse(parts[1], CultureInfo.InvariantCulture, out var z))
+                        _lookAt = new Vector3(x, 0, z);
+                    break;
+            }
+        }
+
+        // The sim first: the world it opens decides the hour the sky starts at.
+        var saves = ProjectSettings.GlobalizePath("user://");
+        var world = PlaySession.OpenWorld(saves, seed, fresh || _shot != null, (line) => GD.PushWarning(line));
+        if (hour is { } startHour) world.Clock.Minute = startHour * 60;
+        _session = new PlaySession(world, saves);
+        if (play != null) _session.Control(play);
+        // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
+        if (use != null) _session.UseDefault(use);
+        // --social=ID:OFFER: the played person offers that to someone (a conversation for a still).
+        if (social?.Split(':') is [var target, var offer]) _session.Social(target, offer);
+        // --walk=x,z: the played person walks there (a walker for a still).
+        if (walk?.Split(',') is [var wx, var wz] && double.TryParse(wx, CultureInfo.InvariantCulture, out var walkX) && double.TryParse(wz, CultureInfo.InvariantCulture, out var walkZ)) _session.Walk(walkX, walkZ, 0);
+        if (simMinutes > 0)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            _session.FastForward(simMinutes);
+            GD.Print($"Sim: ran {simMinutes} minutes ahead in {clock.ElapsedMilliseconds} ms");
+        }
+        else if (play != null || social != null || walk != null || use != null) _session.Sim.Advance(0);
+        _session.Notice += (line) => GD.Print($"Notice: {line}");
+        ReadSim();
+        _air.Hour = _state.Hour;
+        _air.Weather = _state.Weather;
+        AddChild(_air);
+
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        city.Name = "CinderLane";
+        AddChild(city);
+
+        _camera = new OrbitCamera { Name = "Camera" };
+        _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
+        AddChild(_view);
+        AddChild(_camera);
+        _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
+        AddChild(_people);
+        _overlay = new DebugOverlay(_session, _people) { Visible = debug };
+        AddChild(_overlay);
+        _input = new PlayInput(_session, _view, _people, _overlay);
+        AddChild(_input);
+        _portrait = new PortraitView(_people);
+        AddChild(_portrait);
+        AddHud(picture);
+        if (_hudOff) _hud.Visible = false;
+        // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
+        _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
+        AddChild(_build);
+        // The household's house as build mode left it, drawn over the lane's.
+        AddChild(new PlayHouse(_session, _view, _build, _state));
+
+        var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
+        _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
+        _camera.Current = true;
+        if (_yaw is { } y) _camera.Yaw = y;
+        if (_pitch is { } p) _camera.Pitch = p;
+        if (_distance is { } dist) _camera.TargetDistance = dist;
+
+        picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        // A still's --picture is for that still: it does not change the player's saved choice.
+        if (pictureChanged && _shot == null) picture.Save();
+
+        _people.Sync(_session.Snapshot, _session.ControlledId, focus, _state);
+        // A still holds the day until its figures are cut (see _Process).
+        if (_shot != null) _session.Sim.Pace = 0;
+        _session.Start();
+        GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
+    }
+
+    /// <summary>The play HUD on the session: cards from clicks, the view's commands, the live portrait.</summary>
+    void AddHud(PictureSettings picture)
+    {
+        _hud = new GameHud { Name = "Hud" };
+        AddChild(_hud);
+        _hud.Attach(_session);
+        _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
+        _hud.PictureChanged += (settings) => settings.Apply(GetViewport(), _air.Env, _air.Sun);
+        _hud.PortraitTexture = _portrait.Texture;
+        // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
+        _session.Click += (click) =>
+        {
+            click.Handled = true;
+            if (click.PersonId is { } person) _hud.OpenCard($"{SocialOffers.PERSON_TARGET}{person}");
+            else if (click.ObjectId is { } piece) _hud.OpenCard(piece);
+            else if (click.Ground is { } ground) _hud.OpenCard("", click.GroundPoint, (int)ground.Story);
+            else _hud.CloseCard();
+        };
+        _session.ViewCommand += (command) =>
+        {
+            switch (command)
+            {
+                case HudCommand.Follow follow:
+                    _follow = follow.On;
+                    _lookAt = follow.On ? null : _state.Player;
+                    break;
+                case HudCommand.Floor floor:
+                    // hud.onFloor: watch Ash House's ground or upper floor.
+                    _follow = false;
+                    _hud.SetFollow(false);
+                    var y = floor.Story > 0 ? (float)AshLoft.AshSlabTop() : (float)Stories.FINISHED_FLOOR;
+                    _lookAt = new Vector3(10, y, 8);
+                    break;
+                case HudCommand.Walls walls:
+                    _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
+                    break;
+                case HudCommand.Build:
+                    _build.Open();
+                    break;
+                case HudCommand.MakeOver:
+                    Hearth.Creator.CreatorMode.Open(this, _session, _hud);
+                    break;
+            }
+        };
+        _session.ControlledChanged += (_) =>
+        {
+            if (_follow) _lookAt = null;
+        };
+    }
+    bool _follow = true;
+
+    /// <summary>The snapshot into the view's state: the clock, the weather and the lamp switches.</summary>
+    void ReadSim()
+    {
+        var snap = _session.Snapshot;
+        var minute = ((snap.Minute % 1440) + 1440) % 1440;
+        _state.Hour = (float)(minute / 60);
+        if (_weather is { } forced) _state.Weather = forced;
+        else _state.Weather = WeatherLook.TryParse(Weathers.WeatherAt(snap.Seed, snap.Day, snap.Minute).Kind, out var kind) ? kind : WeatherKind.Clear;
+        if (snap.Frame != _litFrame)
+        {
+            _litFrame = snap.Frame;
+            _lit.Clear();
+            foreach (var obj in snap.Objects) if (obj.Lit is { } lit) _lit[obj.Id] = lit;
+            // lampLit: a piece is lit unless its switch says otherwise.
+            _state.LampSwitch = (id) => id == "" || !_lit.TryGetValue(id, out var on) || on;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        var eye = _camera.GlobalPosition;
+        _session.Refresh(delta, eye.X, eye.Z);
+        ReadSim();
+        var near = _lookAt ?? _state.Player ?? Vector3.Zero;
+        _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
+        _portrait.Follow(_session.ControlledId, delta);
+        if (_lookAt is { } look) _state.Player = look;
+        else if (_session.ControlledId is { } id)
+            _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
+
+        if (_shot is null) return;
+        // A still waits for every figure to be built, then for the picture to settle.
+        // (The day is held while they are cut, so the still shows the hour it was asked for.)
+        if ((_people.BuildQueue > 0 || _people.Built < _people.Agents) && _waited++ < 20000)
+        {
+            _session.Sim.Pace = 0;
+            return;
+        }
+        if (_buildOps != null && _buildScript == null)
+        {
+            // A still of build mode: open it on the settled street, then run its ops a frame at a time.
+            _buildScript = new BuildScript(_build.Build, GetViewport, _buildOps);
+            _build.Open();
+            return;
+        }
+        if (_buildScript != null && (_build.Active && !_build.Build.Active || _buildScript.Step())) return;
+        if (!_build.Active) _session.Sim.Pace = _shotPace;
+        _frames++;
+        // SDFGI, the probes and the sky's radiance converge over a few frames.
+        if (_frames < _settle) return;
+        if (_frames == _settle)
+        {
+            GD.Print($"Shot at {_state.Hour:0.00} h, {_session.Snapshot.Agents.Count} agents, {Engine.GetFramesPerSecond():0} fps, sim {_session.Sim.SubstepMs:0.00} ms/substep");
+            foreach (var agent in _session.Snapshot.Agents)
+                GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}");
+            var image = GetViewport().GetTexture()?.GetImage();
+            if (image != null) image.SavePng(_shot);
+            else GD.PushWarning("No picture to save (headless?)");
+            _session.Dispose();
+            GetTree().Quit();
+            // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
+            var pid = OS.GetProcessId();
+            _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        }
+    }
+
+    public override void _ExitTree() => _session?.Dispose();
+}

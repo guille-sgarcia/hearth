@@ -1,0 +1,380 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Hearth.Core.Sim;
+using Hearth.Hud;
+using Action = System.Action;
+
+namespace Hearth.Play;
+
+/// <summary>What a left click in play landed on (see <see cref="PlaySession.Click"/>).</summary>
+public sealed class PlayClick
+{
+    /// <summary>A sim object id (furniture with offers), or null.</summary>
+    public string? ObjectId { get; init; }
+    /// <summary>An agent id, or null.</summary>
+    public string? PersonId { get; init; }
+    /// <summary>A walkable floor point (x, z, story), or null.</summary>
+    public (double X, double Z, double Story)? Ground { get; init; }
+    /// <summary>Where the floor was hit (world metres), with <see cref="Ground"/>.</summary>
+    public Godot.Vector3 GroundPoint { get; init; }
+    /// <summary>Screen position of the click, for a menu.</summary>
+    public Godot.Vector2 Screen { get; init; }
+    /// <summary>Set by a listener that took the click (a menu opened); otherwise play does the default.</summary>
+    public bool Handled { get; set; }
+}
+
+/// <summary>
+/// The game's live session: the sim on its thread, the newest snapshot, who the player controls, and
+/// the commands the web build's worker took (use, walk, stop, drop, stairs, social, dress, duty, pace).
+/// Everything here is called on Godot's main thread; events fire there too, from <see cref="Refresh"/>.
+/// The HUD reads <see cref="Snapshot"/> and <see cref="Controlled"/>, and sends through the methods.
+/// </summary>
+public sealed class PlaySession : IHudSession, IDisposable
+{
+    public SimThread Sim { get; private set; }
+    /// <summary>The snapshot this frame reads (refreshed once a frame).</summary>
+    public SimSnapshot Snapshot { get; private set; }
+    /// <summary>The person the player controls (role "player"), or null.</summary>
+    public string? ControlledId { get; private set; }
+    public AgentSnapshot? Controlled { get; private set; }
+    /// <summary>Where the one save slot lives (Godot's user data directory).</summary>
+    public string SaveDirectory { get; }
+    /// <summary>Clock speed restored when unpausing.</summary>
+    public double PaceMemory { get; private set; } = Time.DEFAULT_TIMESCALE;
+
+    /// <summary>A line for the player: the sim's notices, refused commands, saves and loads.</summary>
+    public event Action<string>? Notice;
+    /// <summary>A left click in the world. Set <see cref="PlayClick.Handled"/> to stop the default (use the first offer, walk there).</summary>
+    public event Action<PlayClick>? Click;
+    /// <summary>The controlled person changed (Tab, a load, a switched household).</summary>
+    public event Action<string?>? ControlledChanged;
+    /// <summary>A new world was put in (a load).</summary>
+    public event Action? WorldReplaced;
+
+    /// <summary>A view or app command from the HUD (follow, floor, walls, makeOver); save and load are run here.</summary>
+    public event Action<HudCommand>? ViewCommand;
+
+    /// <summary>The HUD's state, captured on the sim thread a few times a second (<see cref="HudCapture.Capture"/>).</summary>
+    public HudState? State => System.Threading.Volatile.Read(ref _hudState);
+    HudState? _hudState;
+    /// <summary>The HUD's open card ("objectId", "person:ID", "stair:ID", "ground:..."), set by the HUD.</summary>
+    public string? CardTarget { get; set; }
+    /// <summary>Seconds between HUD captures.</summary>
+    public double CaptureEvery { get; set; } = 0.15;
+    double _captureClock;
+    bool _capturing;
+
+    readonly ConcurrentQueue<string> _notices = new();
+    double _noticeClock;
+    long _worldVersion;
+
+    public PlaySession(World world, string saveDirectory)
+    {
+        SaveDirectory = saveDirectory;
+        Sim = new SimThread(world);
+        Snapshot = Sim.Latest();
+        if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
+        ReadControlled();
+    }
+
+    /// <summary>A fresh world for this seed, or the save slot when there is one and <paramref name="fresh"/> is false.</summary>
+    public static World OpenWorld(string saveDirectory, double seed, bool fresh, Action<string>? say = null)
+    {
+        if (!fresh)
+        {
+            try
+            {
+                var raw = AppSave.ReadSave(saveDirectory);
+                if (raw != null) return SaveFormat.LoadWorld(raw);
+            }
+            catch (Exception error)
+            {
+                say?.Invoke($"Could not read the save: {error.Message}");
+            }
+        }
+        return Worlds.CreateWorld(seed);
+    }
+
+    public void Start() => Sim.Start();
+
+    /// <summary>Run the sim ahead by this many sim minutes on the calling thread, before <see cref="Start"/>.</summary>
+    public void FastForward(double simMinutes)
+    {
+        var scale = Snapshot.TimeScale > 0 ? Snapshot.TimeScale : Time.DEFAULT_TIMESCALE;
+        var real = simMinutes / scale;
+        var step = SimThread.SUBSTEP * (SimThread.MAX_CATCH_UP - 1);
+        for (var done = 0.0; done < real; done += step) Sim.Advance(Math.Min(step, real - done));
+        Snapshot = Sim.Latest();
+        ReadControlled();
+    }
+
+    /// <summary>Once a frame: take the newest snapshot, collect the sim's notices, fire events.</summary>
+    public void Refresh(double dt, float cameraX, float cameraZ)
+    {
+        if (Sim.Failure is { } failure && !_failed)
+        {
+            _failed = true;
+            Godot.GD.PushError($"The sim stopped: {failure}");
+            Say("The sim stopped");
+        }
+        Snapshot = Sim.Latest();
+        if (Snapshot.WorldVersion != _worldVersion)
+        {
+            _worldVersion = Snapshot.WorldVersion;
+            WorldReplaced?.Invoke();
+        }
+        ReadControlled();
+        _noticeClock -= dt;
+        if (_noticeClock <= 0)
+        {
+            _noticeClock = 0.25;
+            Sim.Post((world) =>
+            {
+                foreach (var line in Actions.TakeNotices(world)) _notices.Enqueue(line);
+                world.Watch = new Watch { X = cameraX, Z = cameraZ };
+                return world;
+            });
+        }
+        _captureClock -= dt;
+        if (_captureClock <= 0 && !_capturing)
+        {
+            _captureClock = CaptureEvery;
+            CaptureHud();
+        }
+        while (_notices.TryDequeue(out var line)) Notice?.Invoke(line);
+    }
+    bool _failed;
+
+    /// <summary>Build the HUD's state on the sim thread (now, before the next substep).</summary>
+    public void CaptureHud()
+    {
+        _capturing = true;
+        var controlled = ControlledId;
+        var card = CardTarget;
+        Sim.Post((world) =>
+        {
+            try
+            {
+                System.Threading.Volatile.Write(ref _hudState, HudCapture.Capture(world, controlled, card));
+            }
+            catch (Exception error)
+            {
+                Godot.GD.PushError($"HUD capture: {error.Message}");
+            }
+            _capturing = false;
+            return world;
+        });
+    }
+
+    /// <summary>A HUD command: sim ones run on the sim thread (<see cref="HudSimCommands.Apply"/>), the rest here.</summary>
+    public void Post(HudCommand command)
+    {
+        if (command.IsSim)
+        {
+            if (command is HudCommand.Pace pace && pace.Scale > 0) PaceMemory = pace.Scale;
+            Sim.Post((world) =>
+            {
+                HudSimCommands.Apply(world, command, Say);
+                return world;
+            });
+            _captureClock = 0;
+            return;
+        }
+        switch (command)
+        {
+            case HudCommand.Save: QuickSave(); break;
+            case HudCommand.Load: QuickLoad(); break;
+            default: ViewCommand?.Invoke(command); break;
+        }
+    }
+
+    void ReadControlled()
+    {
+        AgentSnapshot? found = null;
+        foreach (var agent in Snapshot.Agents)
+        {
+            if (agent.Role == "player")
+            {
+                found = agent;
+                break;
+            }
+        }
+        Controlled = found;
+        var id = found?.Id;
+        if (id != ControlledId)
+        {
+            ControlledId = id;
+            ControlledChanged?.Invoke(id);
+        }
+    }
+
+    public AgentSnapshot? Agent(string id)
+    {
+        foreach (var agent in Snapshot.Agents) if (agent.Id == id) return agent;
+        return null;
+    }
+
+    /// <summary>Say a line as a notice (from any thread).</summary>
+    public void Say(string line) => _notices.Enqueue(line);
+
+    /// <summary>Run `command` on the sim thread before its next substep.</summary>
+    public void Post(Func<World, World> command) => Sim.Post(command);
+
+    /// <summary>Run an action on the controlled person on the sim thread (nothing when nobody is controlled).</summary>
+    void OnPlayer(System.Action<World, Agent> act, string? agentId = null)
+    {
+        var id = agentId ?? ControlledId;
+        if (id == null) return;
+        Sim.Post((world) =>
+        {
+            var agent = world.Agents.FirstOrDefault((item) => item.Id == id);
+            if (agent != null) act(world, agent);
+            return world;
+        });
+    }
+
+    void Report(Outcome result)
+    {
+        if (!result.Ok && result.Reason != null) Say(result.Reason);
+    }
+
+    // The worker's commands (tick-worker.ts), aimed at the controlled person unless an agent is named.
+
+    public void Use(string objectId, string actionId) => OnPlayer((world, agent) => Report(Actions.QueueUse(world, agent, objectId, actionId)));
+
+    /// <summary>A click on a piece: its first offer, as the menu's top line.</summary>
+    public void UseDefault(string objectId) => OnPlayer((world, agent) =>
+    {
+        var obj = world.Objects.FirstOrDefault((item) => item.Id == objectId);
+        var offer = obj == null ? null : ObjectActions.OffersFor(obj).FirstOrDefault();
+        if (obj == null || offer == null)
+        {
+            Say("Nothing to do there");
+            return;
+        }
+        Report(Actions.QueueUse(world, agent, objectId, offer.Id));
+    });
+
+    public Task<IReadOnlyList<ObjectOffer>> OffersFor(string objectId) => Sim.Ask<IReadOnlyList<ObjectOffer>>((world) =>
+    {
+        var obj = world.Objects.FirstOrDefault((item) => item.Id == objectId);
+        return obj == null ? Array.Empty<ObjectOffer>() : ObjectActions.OffersFor(obj).ToArray();
+    });
+
+    public void Walk(double x, double z, double story) => OnPlayer((world, agent) => Report(Actions.QueueWalk(world, agent, x, z, story)));
+
+    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Actions.StopAction(world, agent), agentId);
+
+    public void Drop(int index) => OnPlayer((_, agent) => Actions.DropQueued(agent, index));
+
+    public void Stairs(string stairId) => OnPlayer((world, agent) => Actions.TakeStairs(world, agent, stairId));
+
+    public void Social(string targetId, string offerId) => OnPlayer((world, agent) => Actions.OfferSocial(world, agent, targetId, offerId));
+
+    public void ChangeInto(string agentId, string occasion) => OnPlayer((world, agent) => Dress.ChangeInto(world, agent, occasion, "player"), agentId);
+
+    public void Duty(DutyOrder order) => OnPlayer((world, agent) => Actions.PerformDuty(world, agent, order));
+
+    /// <summary>Control this person instead (their household's member, or anyone's): roles move as switchHousehold moves them.</summary>
+    public void Control(string agentId) => Sim.Post((world) =>
+    {
+        var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
+        if (next == null || next.Role == "player") return world;
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Role != "player") continue;
+            agent.Role = "resident";
+            if (agent.Action?.Type == "go" && agent.Action.Next?.Type == "idle") agent.Action = null;
+        }
+        if (next.Action?.Type == "go") Actions.CancelAction(world, next);
+        next.Role = "player";
+        world.Control ??= new Hearth.Core.Sim.Control();
+        world.Control.WishX = 0;
+        world.Control.WishZ = 0;
+        return world;
+    });
+
+    /// <summary>The next person in a household (Tab): the controlled household's members first, then the other households'.</summary>
+    public void ControlNext(int step = 1)
+    {
+        var people = Snapshot.Agents.Where((agent) => agent.HouseholdId != "").OrderBy((agent) => agent.HouseholdId == Controlled?.HouseholdId ? 0 : 1).ThenBy((agent) => agent.HouseholdId, StringComparer.Ordinal).ToList();
+        if (people.Count == 0) return;
+        var at = people.FindIndex((agent) => agent.Id == ControlledId);
+        var next = people[((at < 0 ? 0 : at + step) % people.Count + people.Count) % people.Count];
+        Control(next.Id);
+        ControlledId = next.Id;
+        ControlledChanged?.Invoke(next.Id);
+    }
+
+    /// <summary>The click's default: the first offer of a piece, or a walk to the floor point.</summary>
+    public void Clicked(PlayClick click)
+    {
+        Click?.Invoke(click);
+        if (click.Handled) return;
+        if (click.ObjectId != null) UseDefault(click.ObjectId);
+        else if (click.Ground is { } at) Walk(at.X, at.Z, at.Story);
+    }
+
+    // Pace (main.ts setPace): Space or P holds the clock, 1-3 the three speeds.
+
+    public void SetPace(double scale)
+    {
+        if (scale > 0) PaceMemory = scale;
+        Sim.SetTimeScale(scale);
+    }
+
+    public void SetPaceIndex(int index)
+    {
+        if (index >= 0 && index < Time.PACE_SCALE.Length) SetPace(Time.PACE_SCALE[index]);
+    }
+
+    public void TogglePause() => SetPace(Snapshot.TimeScale <= 0 ? PaceMemory : 0);
+
+    // The one save slot (app-save.ts).
+
+    public async void QuickSave()
+    {
+        try
+        {
+            var text = await Sim.Save(DateTime.UtcNow.ToString("o"));
+            await Task.Run(() => AppSave.WriteSave(SaveDirectory, text));
+            Say("Saved");
+        }
+        catch (Exception error)
+        {
+            Say(error.Message);
+        }
+    }
+
+    public async void QuickLoad()
+    {
+        try
+        {
+            var raw = await Task.Run(() => AppSave.ReadSave(SaveDirectory));
+            if (raw == null)
+            {
+                Say("No saved day yet");
+                return;
+            }
+            var world = await Task.Run(() => SaveFormat.LoadWorld(raw));
+            if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
+            Sim.ReplaceWorld(world);
+            Say("Loaded");
+        }
+        catch (Exception error)
+        {
+            Say(error.Message);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Sim.Dispose();
+    }
+    bool _disposed;
+}

@@ -241,8 +241,29 @@ export function lookFromV1(a: Appearance, cat: Catalogue, next: () => number): L
   return { v: 2, person, outfits: outfitsAround(person, everyday, cat, next), rotate: "random" };
 }
 
-/** A complete look for a fresh person of this frame (no catalogue randomness needed). */
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const v of Object.values(value)) deepFreeze(v);
+  }
+  return value;
+}
+
+/** plainLook's results, per catalogue and frame (it is the same look every time). */
+const PLAIN = new WeakMap<Catalogue, Partial<Record<Frame, LookV2>>>();
+
+/**
+ * A complete look for a fresh person of this frame (no catalogue randomness needed). Made once per
+ * catalogue and frame (validation and wear edits ask for it on every call) and deep-frozen:
+ * callers read it or `structuredClone` it, never change it.
+ */
 export function plainLook(frame: Frame, cat: Catalogue): LookV2 {
+  let byFrame = PLAIN.get(cat);
+  if (!byFrame) PLAIN.set(cat, (byFrame = {}));
+  return (byFrame[frame] ??= deepFreeze(makePlainLook(frame, cat)));
+}
+
+function makePlainLook(frame: Frame, cat: Catalogue): LookV2 {
   let s = 0x9e3779b9;
   const next = () => {
     s = (s * 1664525 + 1013904223) >>> 0;

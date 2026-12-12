@@ -4,7 +4,7 @@
  * is guarded and the panel says so instead of failing.
  */
 import { el, icon, type Hooks } from "./dom";
-import { applySavedOp, fmt, TEXT } from "./viewmodel";
+import { applySavedAction, fmt, TEXT } from "./viewmodel";
 import { exportLook, importLook, loadLibrary, removeFromLibrary, saveToLibrary, styledFrom, type LibraryStore } from "../../sim/look/library";
 import { LIBRARY_KEY, OCCASION_LABELS, type Catalogue, type LookV2, type SavedLook, type Wearing } from "../../sim/look/types";
 import { outfitOf } from "../../sim/look/project";
@@ -29,6 +29,8 @@ export function storeFrom(storage: Storage | null): LibraryStore | null {
 export type LibraryDeps = {
   store: LibraryStore | null; cat: Catalogue; look: LookV2; wearing: Wearing; who: string;
   kind: LibKind; setKind(k: LibKind): void; hooks: Hooks;
+  /** The Looks tab's "Apply to" for saved styles (default: everywhere). */
+  where?: "all" | "here";
 };
 
 /** Ask for a name and save the person, the current outfit or the style (hair, makeup, clothes). */
@@ -48,6 +50,7 @@ export async function saveFlow(d: Omit<LibraryDeps, "setKind" | "store"> & { sto
         : d.kind === "outfit" ? { kind: "outfit", name: name.trim(), occasion: d.wearing.occasion, outfit: structuredClone(rest) }
           : { kind: "styled", name: name.trim(), styled: styledFrom(d.look, d.wearing) };
     saveToLibrary(d.store, entry, new Date());
+    forgetLibrary(d.store);
     hooks.toast(TEXT.libSaved);
   } catch {
     hooks.toast(TEXT.libUnavailable);
@@ -55,12 +58,29 @@ export async function saveFlow(d: Omit<LibraryDeps, "setKind" | "store"> & { sto
   hooks.run({});
 }
 
-function safeLoad(store: LibraryStore, cat: Catalogue): SavedLook[] {
+/**
+ * The saved looks, read and validated once and kept until this panel saves, deletes or imports
+ * (the drawer renders on every change; reading storage and validating every saved person each
+ * time was most of a render).
+ */
+const loaded = new WeakMap<LibraryStore, { cat: Catalogue; entries: SavedLook[] }>();
+
+export function libraryEntries(store: LibraryStore, cat: Catalogue): SavedLook[] {
+  const hit = loaded.get(store);
+  if (hit && hit.cat === cat) return hit.entries;
+  let entries: SavedLook[];
   try {
-    return loadLibrary(store, cat);
+    entries = loadLibrary(store, cat);
   } catch {
-    return [];
+    entries = [];
   }
+  loaded.set(store, { cat, entries });
+  return entries;
+}
+
+/** Read the library again on the next render (after a write). */
+export function forgetLibrary(store: LibraryStore): void {
+  loaded.delete(store);
 }
 
 export function libraryPanel(d: LibraryDeps): HTMLElement {
@@ -84,7 +104,21 @@ export function libraryPanel(d: LibraryDeps): HTMLElement {
   save.addEventListener("click", () => void saveFlow({ ...d, store }));
   sec.append(save);
 
-  const entries = safeLoad(store, d.cat).filter((e) => e.kind === d.kind);
+  if (d.kind === "styled") {
+    const where = d.where ?? "all";
+    const row = el("div", { class: "cr-seg", role: "radiogroup", "aria-label": TEXT.styledApplyTo });
+    for (const [id, label] of [["all", TEXT.styledAll], ["here", TEXT.styledHere]] as const) {
+      const b = el("button", {
+        type: "button", role: "radio", class: `cr-seg-opt${id === where ? " is-on" : ""}`, "aria-checked": id === where ? "true" : "false",
+        "data-fk": `lib:where:${id}`, text: label,
+      });
+      b.addEventListener("click", () => hooks.run({ ui: { styledWhere: id } }));
+      row.append(b);
+    }
+    sec.append(el("section", { class: "cr-sec cr-sec-seg" }, [el("span", { class: "cr-field-label", text: TEXT.styledApplyTo }), row]));
+  }
+
+  const entries = libraryEntries(store, d.cat).filter((e) => e.kind === d.kind);
   if (!entries.length) sec.append(el("p", { class: "cr-empty", text: TEXT.libEmpty }));
   const list = el("ul", { class: "cr-lib-list" });
   for (const e of entries) {
@@ -92,15 +126,13 @@ export function libraryPanel(d: LibraryDeps): HTMLElement {
     const sub = e.kind === "outfit" ? OCCASION_LABELS[e.occasion] : when;
     const use = el("button", { type: "button", class: "cr-btn is-small", text: TEXT.libApply, "data-fk": `lib:use:${e.id}` });
     use.addEventListener("click", () => {
-      const op = applySavedOp(e, d.look, d.wearing);
-      if (op) hooks.run({ ops: [op] });
+      hooks.run(applySavedAction(e, d.look, d.wearing, { where: d.where }));
     });
     const actions: HTMLElement[] = [use];
     if (e.kind === "person") {
       const add = el("button", { type: "button", class: "cr-icon-btn", "aria-label": `${TEXT.libAddMember}: ${e.name}`, title: TEXT.libAddMember }, [icon("person")]);
       add.addEventListener("click", () => {
-        const op = applySavedOp(e, d.look, d.wearing, true);
-        if (op) hooks.run({ ops: [op] });
+        hooks.run(applySavedAction(e, d.look, d.wearing, { asNewMember: true }));
       });
       actions.push(add);
     }
@@ -124,6 +156,7 @@ export function libraryPanel(d: LibraryDeps): HTMLElement {
     del.addEventListener("click", async () => {
       if (!(await hooks.confirm({ title: fmt(TEXT.libDeleteQ, e.name), body: TEXT.libDeleteBody, ok: TEXT.confirmDelete, danger: true }))) return;
       try { removeFromLibrary(store, e.id); } catch { hooks.toast(TEXT.libUnavailable); }
+      forgetLibrary(store);
       hooks.run({});
     });
     actions.push(exp, del);
@@ -143,6 +176,7 @@ export function libraryPanel(d: LibraryDeps): HTMLElement {
       const { id: _i, savedAt: _s, ...rest } = res;
       void _i; void _s;
       saveToLibrary(store, rest, new Date());
+      forgetLibrary(store);
       hooks.toast(TEXT.libSaved);
       hooks.run({ ui: {} });
     } catch {

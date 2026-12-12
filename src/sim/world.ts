@@ -237,6 +237,8 @@ export function createWorld(seed = 1): World {
     shopBank: 0,
   };
   const opened = world.clock.day * 1440 + world.clock.minute;
+  // Their visit runs its course from the opening (VISIT_MINUTES), then they go home.
+  for (const visit of world.visits) visit.since = opened;
   for (const agent of world.agents) {
     agent.motives = startingMotives(agent);
     agent.needSet = agent.role === "player" ? "simple" : "wellbeing";

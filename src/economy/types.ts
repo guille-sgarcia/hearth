@@ -181,8 +181,19 @@ export type LedgerEntry =
       stallId: string;
       /** Wage the stall owed and could not pay. */
       owed: Marks;
-      /** Takings on hand when payroll failed. */
+      /** Takings on hand when payroll failed. They went to the clerk as part pay. */
       purse: Marks;
+      /** Wage the clerk worked for and was not paid. Older saves lack it. */
+      unpaid?: Marks;
+    }
+  | {
+      kind: 'reopen';
+      at: number;
+      stallId: string;
+      /** The owner household that staked the purse. */
+      householdId: string;
+      /** Marks moved from the owner's purse into the stall's. */
+      marks: Marks;
     };
 
 export interface EconomyState {

@@ -19,7 +19,7 @@ import {
   type YardHedge,
   type YardRail,
 } from './model.ts';
-import { deriveRooms, roomById, type Room } from './rooms.ts';
+import { roomById, type Room } from './rooms.ts';
 import { furniturePrice, openingPrice, roofPrice, wallPrice } from './cost.ts';
 import { storyOf } from './stories.ts';
 import { tryAddFurniture, tryAddOpening, tryAddRoof, tryAddStair, tryAddWall, tryRemoveFurniture } from './validate.ts';
@@ -77,6 +77,8 @@ export function tryMoveWallEnd(
     a: end === 'a' ? { ...point } : { ...wall.a },
     b: end === 'b' ? { ...point } : { ...wall.b },
   };
+  // A longer wall costs more, a shorter one is refunded: the price follows the new length.
+  if (wall.paid !== undefined) moved.paid = wallPrice(moved);
   return tryAddWall(next, moved);
 }
 
@@ -333,15 +335,13 @@ export function tryCopyRoom(model: HouseholdModel, roomId: string): BuildingResu
     if (!added.ok) return added;
     next = added.value;
   }
+  // (Worked out once: the rooms were derived again for every piece in the house.)
+  const center = centroid(room.polygon);
+  const minZ = Math.min(...room.polygon.map((point) => point.z));
+  const maxZ = Math.max(...room.polygon.map((point) => point.z));
   for (const piece of model.furniture) {
     if (storyOf(piece.story) !== room.story) continue;
-    const inside = deriveRooms(model, room.story).find((item) => item.id === room.id);
-    if (!inside) continue;
-    const center = centroid(inside.polygon);
     if (Math.hypot(piece.position.x - center.x, piece.position.z - center.z) > Math.max(4, shift)) continue;
-    const box = room.polygon;
-    const minZ = Math.min(...box.map((point) => point.z));
-    const maxZ = Math.max(...box.map((point) => point.z));
     if (piece.position.x < minX - 0.2 || piece.position.x > maxX + 0.2) continue;
     if (piece.position.z < minZ - 0.2 || piece.position.z > maxZ + 0.2) continue;
     const added = tryAddFurniture(next, {
@@ -354,7 +354,8 @@ export function tryCopyRoom(model: HouseholdModel, roomId: string): BuildingResu
     next = added.value;
   }
   for (const roof of model.roofs ?? []) {
-    if (roof.roomId !== room.id && storyOf(roof.story) !== room.story) continue;
+    // Only the room's own roof: any roof on the story was copied (and charged) before.
+    if (roof.roomId !== room.id) continue;
     const copy: RoofSpan = {
       ...roof,
       id: `${stamp}-${roof.id}`,
@@ -397,6 +398,7 @@ export function trySetDormer(model: HouseholdModel, roofId: string, dormer: bool
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
   roof.dormer = dormer;
+  if (roof.paid !== undefined) roof.paid = roofPrice(roof);
   return { ok: true, value: next };
 }
 
@@ -406,5 +408,6 @@ export function trySetChimney(model: HouseholdModel, roofId: string, chimney: bo
   const roof = next.roofs.find((item) => item.id === roofId);
   if (!roof) return fail('not-found', `No roof ${roofId}`);
   roof.chimney = chimney;
+  if (roof.paid !== undefined) roof.paid = roofPrice(roof);
   return { ok: true, value: next };
 }

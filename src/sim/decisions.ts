@@ -1,6 +1,6 @@
 import { dayPlan, morningLean, morningWindow } from "./calendar";
 import { goalBias } from "./goals";
-import { doorStep, mayEnter } from "./households";
+import { doorStep, mayEnter, visitingHours } from "./households";
 import { tendOffer } from "./lane-shop";
 import { motiveLevels, needSetOf, readEmotion, traitAxis, useGain } from "./needs";
 import { fixtureOf, offersFor, reservedBy, type ObjectOffer } from "./object-actions";
@@ -39,6 +39,9 @@ const STALE_COST = 14;
 
 /** Scores within this many points of the best can all be chosen. The top number does not always win. */
 const TIE_BAND = 3;
+
+/** What a visit to a neighbour scores before the social urge, closeness, and the walk. */
+export const VISIT_BASE = 30;
 
 /** Doing the same kind of thing again, on top of the per-piece staleness. */
 const REPEAT_COST = 9;
@@ -87,7 +90,10 @@ function usable(world: World, agent: Agent, kind: ObjectKind[]): SimObject[] {
 }
 
 /** Pieces whose use feeds one motive well, with the use that does it best. */
-function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social" | "comfort", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
+/** Chores stand behind a desk to reach: they are for a home that has none, or when it is taken. */
+const CHORE_BELOW_DESK = 14;
+
+function feeding(world: World, agent: Agent, motive: "fun" | "hygiene" | "social" | "comfort" | "purpose", least: number): { object: SimObject; offer: ObjectOffer; gain: number }[] {
   const found: { object: SimObject; offer: ObjectOffer; gain: number }[] = [];
   for (const object of world.objects) {
     if (!mayUse(world, agent, object)) continue;
@@ -307,6 +313,15 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       score += plan.work + placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
       consider(score, { type: "work", objectId: object.id, offerId: "work" });
     }
+    // Chores give purpose too (cooking, tidying, the laundry): a home with no desk still has work to do.
+    for (const { object, offer, gain } of feeding(world, agent, "purpose", 1.5)) {
+      if (object.kind === "desk") continue;
+      const restless = urge(agent.needs.purpose);
+      let score = restless * (0.45 + agent.traits.diligence * 0.8) * (gain / 2.4) - dist(agent, object.useX, object.useZ) * 0.3;
+      score -= staleness(world, agent, object.id) + CHORE_BELOW_DESK;
+      score += placeAdjust(object.useX, object.useZ, object.chunkId === agent.homeChunkId);
+      consider(score, { type: "work", objectId: object.id, offerId: offer.id });
+    }
   }
 
   // Something to enjoy when bored: the television, the stereo, a book, the computer.
@@ -326,7 +341,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
     consider(score, { type: "wash", objectId: object.id, offerId: offer.id });
   }
 
-  if (agent.socialCooldown <= 0 && agent.needs.social < 70) {
+  // Nobody goes knocking late at night (visits end then too: endVisits).
+  if (agent.socialCooldown <= 0 && agent.needs.social < 70 && visitingHours(world.clock.minute)) {
     for (const home of world.households) {
       if (home.id === agent.householdId) continue;
       if (world.visits.some((visit) => visit.guestId === agent.id && visit.hostHouseholdId === home.id)) continue;
@@ -341,7 +357,8 @@ export function chooseIntent(world: World, agent: Agent): Intent {
       let affinity = 0;
       for (const id of home.memberIds) affinity = Math.max(affinity, affinityBetween(world, agent.id, id));
       if (affinity < 8) continue;
-      const score = 90 + urge(agent.needs.social) * 0.35 + affinity * 0.15 - dist(agent, door.x, door.z) * 0.2;
+      // A base of 30 plus the social urge: company matters, but not over a real hunger or a bedtime.
+      const score = VISIT_BASE + urge(agent.needs.social) * 0.6 + affinity * 0.15 - dist(agent, door.x, door.z) * 0.2;
       consider(score, { type: "visit", hostHouseholdId: home.id });
     }
   }
