@@ -2,7 +2,7 @@
 
 Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeScript build in `src/` is still the reference. It stays until everything below the "Left" heading is done. Then `src/`, `index.html`, Vite and the Tauri webview shell are removed.
 
-`cd game && dotnet build && dotnet test tests` passes with 536 C# tests.
+`cd game && dotnet build && dotnet test tests` passes with 573 C# tests.
 
 ## Done
 
@@ -26,13 +26,12 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 
 ### Must have before the web build can go
 
-1. **Build mode hookup.** The build mode UI is ported (`src/Build/`, see the README's Build section). Still to do:
-   - Done: B or the HUD's Build button opens build mode from play (`src/Play/PlayBuild.cs`). The sim holds, build mode edits a copy of its world, and on Done a changed house goes back with `ReplaceWorld`. `--build=OPS` takes a still of it.
-   - Done: play draws the household's house with `HouseholdView` (`src/Play/PlayHouse.cs`), re-read from the sim whenever `buildRevision` or the world changes (an edit, a load, a switched home). The lane's own drawing of the adopted house is retired (`LaneView.Retire`: hidden each frame after the cutaway, out of physics). The house is cut for play like the lane's: inside, camera-side walls and partitions stub and the stories above go.
-   - Done: the edited house has collision on the lane's layers (1 world: walls, floors and tile floors, stairs, roofs, window frames, pieces; 2 street walls, which the camera respects unless the person is in or beside the house; 4 door leaves on kinematic bodies). Added doors swing on the lane's sprung hinge. Hidden upper stories and put-away openings leave physics. The adopted house has no doors of its own (its doorways are gaps), so only doors placed in build mode swing.
-   - Done: only the story being edited shows, as in the web build (roofs with the walls up).
-   - Done: the roof's shingle or slate covering is laid as 1 m kit modules instead of one module stretched over the whole roof (which smeared its tabs into stripes with the deck between).
-   - Done: every catalogue card has its picture (the kit GLBs in `models/building/` were missing; `tools/sync-models.sh` copies them). The pictures render one at a time, so at very low frame rates they fill in over several seconds. `scroll:PX` scrolls the catalogue in scripts. Toasts and painting (inside paint, floor finishes) checked in stills.
+1. **Build mode.**
+   - Done: it is wired into play. B or the HUD's Build button opens it and holds the sim. The edited house goes back to the sim, is drawn in play with collision, and doors placed in build mode swing.
+   - Fixed: the stripy roof, blank thumbnails, and lower stories showing. Details are in the README's Build and Play sections.
+   - Left:
+     - Pieces placed in build mode can't be clicked in play, because `LanePick` only knows the baked lane.
+     - A duty that needs a piece laid out doesn't open build mode by itself.
 2. **Creator (Make a Person).**
    - Done: the model in `core/Creator/` (40 tests), the viewmodel (`ViewModel*.cs`, from `viewmodel.ts`) with its 37 cases (creator-viewmodel, creator-labels, creator-review-fixes), the Godot UI and stage in `src/Creator/`, and the Play hookup: the HUD's "Make over" opens the creator for the played person's household, Done commits through `CreatorDraft.CommitMembers` on the sim thread, Cancel changes nothing.
    - Missing: colour changes rebuild the figure, because People bakes colours into vertex colours (no recolour fast path). Shape drags also rebuild once the drag rests (the web morphs the skin live). The old figure stays on show meanwhile.
