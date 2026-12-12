@@ -34,12 +34,14 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
    - Fix the roof, which looks flat and stripy from the second-story view with walls up.
    - Fill the empty catalogue thumbnails. The second row (hood, bin, grill and others) renders blank.
 2. **Creator (Make a Person).**
-   - Ported to `core/Creator/` with 40 tests: contracts, history, framing, regions, draft, session, build pump, turntable and fakes.
-   - Still to port: the viewmodel (`src/creator/ui/viewmodel.ts`, 1367 lines, no DOM) and its 38 test cases (creator-viewmodel, creator-labels, creator-review-fixes).
-   - Then the whole Godot UI: panels, sliders, swatches, the outfit and occasion strip, the library drawer, the stage with a live `Person`, and the hookup to Play. The HUD's "Make over" shows a "not in this build yet" notice until it lands.
+   - Done: the model in `core/Creator/` (40 tests), the viewmodel (`ViewModel*.cs`, from `viewmodel.ts`) with its 37 cases (creator-viewmodel, creator-labels, creator-review-fixes), the Godot UI and stage in `src/Creator/`, and the Play hookup: the HUD's "Make over" opens the creator for the played person's household, Done commits through `CreatorDraft.CommitMembers` on the sim thread, Cancel changes nothing.
+   - Missing: colour changes rebuild the figure, because People bakes colours into vertex colours (no recolour fast path). Shape drags also rebuild once the drag rests (the web morphs the skin live). The old figure stays on show meanwhile.
+   - Missing: shaping by hand on the body (sculpt), stage hotspots and region highlights, and the Lie pose.
+   - Missing: tile drawings for hair, makeup and accessories. Those tiles show a coloured disc; garments have silhouettes.
+   - Missing: the save slot does not keep the library. Saved looks live in `user://looks.json`.
 3. **Tests that need a renderer.**
    - The look suites are ported: 87 TS cases became 111 C# tests.
-   - Still unported because they test three.js or the DOM: creator-hair-bounds, the creator mode and stage, and the figure suites (wear, wear-fit, wear-hang, human, key-stage). They need Godot-side tests against `src/People`, or render checks.
+   - Still unported because they test three.js or the DOM: creator-hair-bounds, the creator mode and stage tests, and the figure suites (wear, wear-fit, wear-hang, human, key-stage). They need Godot-side tests against `src/People`, or render checks.
 4. **Desktop packaging and CI.**
    - Godot export presets for Windows and macOS.
    - A CI job that runs `dotnet test` and exports.

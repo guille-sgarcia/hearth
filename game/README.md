@@ -111,6 +111,29 @@ godot --path . res://scenes/HudPreview.tscn -- --shot=out.png --hour=11 [--open=
   [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30] [--pace=2]
 ```
 
+## Creator (`src/Creator/`)
+
+Make a Person, from `../src/creator` (`ui/shell.ts`, the panels, `library-panel.ts`, `stage/`, `mode.ts`). The model and viewmodel are in `core/Creator/` (no Godot). The Godot side only renders `CreatorVM.BuildVM(draft, flags, ui, ctx)` and runs the actions it returns.
+
+```csharp
+CreatorMode.Open(this, playSession, hud);   // Main's MakeOver: holds the pace, hides the HUD, commits on Done
+// or, on its own:
+var layer = CreatorLayer.Open(parent, members, focus, commit: (ms) => true, store: new FileLibraryStore());
+layer.Closed += (done) => { };
+```
+
+- **Shell.** `CreatorShell` has the top bar (members with add, copy and remove; names; frame; undo/redo; shuffle with its parts menu; saved looks; Cancel; Done), the zone rail, the stage with framing and pose bars and turn buttons, and the drawer. The drawer has the crumb, title, dice, padlock and reset, tabs, search and filters, and every section kind: build pad, sliders with live preview, tiles, swatches with a free colour picker, presets, layers, body map, chips and buttons. The library shows people, outfits and styles, with Apply to, Use, Add as new person, Copy as text and Paste a look. Below are the outfit strip, dialogs and toasts. `run()` follows shell.ts: several ops are one undo step, a new outfit gets selected, and changing zone resets the filters.
+- **Keys.** Ctrl+Z undo (Shift for redo), Ctrl+Y redo, 1–8 zones, R shuffle, F face front, ←/→ turn, `,`/`.` step outfits. Tab and the arrows move focus. Esc closes a menu or dialog first. Unchanged, it needs a second press within 1.5 s; with changes, it asks before leaving. No key reaches the game while the creator is open.
+- **Stage.** `CreatorStage` is a SubViewport with its own world: a studio backdrop and one `Person`. Looks go through the core `Pump`: one build runs on a worker, the newest look waits, and a waiting look that matches the finished one is dropped. Hover and drag previews wait 250 ms, then build. The camera is the core `Turntable`, with framings aimed at the figure's joints, drag to turn and the wheel to zoom.
+- **Look.** `CreatorStyle` copies the HUD theme and adds the creator's kinds (`Cr*`). Icons are drawn as strokes (`Glyph`), so they need no icon font.
+
+`scenes/CreatorPreview.tscn` shows the creator alone with a three-person household:
+
+```bash
+godot --path . res://scenes/CreatorPreview.tscn -- --shot=out.png [--zone=face] [--tab=eyes] [--framing=head] \
+  [--shuffle=4242] [--library[=outfit|styled]] [--filters] [--members=1..4] [--frames=20] [--dump]
+```
+
 ## Build (`src/Build/`)
 
 Build mode is a port of `src/view/build-mode.ts` plus the Three.js parts of
