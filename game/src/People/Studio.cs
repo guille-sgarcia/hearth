@@ -1,0 +1,321 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+using Hearth.People.LookData;
+
+namespace Hearth.People;
+
+/// <summary>
+/// Figures on a plain backdrop, like the web studio.html. Command line (after <c>--</c>):
+/// <list type="bullet">
+/// <item><c>--shot=PATH</c> render a few frames, save a PNG and quit.</item>
+/// <item><c>--pose=idle|walk|sit|sleep|talk|work</c>, <c>--phase=</c>, <c>--manner=0..3</c>.</item>
+/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>.</item>
+/// <item><c>--set=key:value,...</c> slider or style changes on every figure; <c>--only=N</c> one figure of the row.</item>
+/// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
+/// </list>
+/// </summary>
+public partial class Studio : Node3D
+{
+    string? _shot;
+    int _frames;
+    readonly List<Person> _people = new();
+    readonly List<float> _startX = new();
+    /// <summary>Frames before the shot (--frames=). A live walk reaches the origin at the shot: run with --fixed-fps 30.</summary>
+    int _shotFrames = 12;
+    Camera3D _camera = null!;
+    bool _live;
+    float _t;
+    PoseKind _pose = PoseKind.Idle;
+
+    /// <summary>A row of one look with one key varied: --row=hair (every hairstyle), --row=tops, --row=shoes.</summary>
+    public static List<Appearance> Rows(string which)
+    {
+        var a = Row();
+        Appearance Fem(int i) => a[i % 2 == 0 ? 0 : 2].Clone();
+        var list = new List<Appearance>();
+        switch (which)
+        {
+            case "hair":
+                string[] styles = ["long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz"];
+                for (int i = 0; i < styles.Length; i++)
+                {
+                    var l = i >= 6 ? a[1].Clone() : Fem(i);
+                    l.Hair = styles[i];
+                    list.Add(l);
+                }
+                break;
+            case "tops":
+                // Every top: the masculine frame wears the shirt, the hoodie and the sweater.
+                (string style, string top, string accent, string belt, int who)[] tops =
+                [
+                    ("tee", "#f2a7c0", "#f4f1ec", "brown", 0), ("tank", "#3f8a5c", "#f4f1ec", "none", 2), ("sweater", "#8a5a3c", "#f4f1ec", "none", 1),
+                    ("croptop", "#c8202c", "#f4f1ec", "pink", 0), ("cardigan", "#e8d9b0", "#5a7a9a", "none", 2), ("collar", "#dfe8f2", "#2a3a5a", "black", 1),
+                    ("hoodie", "#5a6a7a", "#f4f1ec", "none", 1), ("dress", "#2f6f8f", "#f4f1ec", "none", 0),
+                ];
+                foreach (var (styleName, top, accent, belt, who) in tops)
+                {
+                    var l = a[who].Clone();
+                    l.TopStyle = styleName; l.Top = top; l.TopAccent = accent; l.Belt = belt;
+                    if (styleName == "croptop") l.BottomStyle = "jeans";
+                    list.Add(l);
+                }
+                break;
+            case "faces":
+            {
+                // Makeup styles, brows, glasses and jewellery, close up.
+                (int who, string set)[] faces =
+                [
+                    (0, "necklace=pendant,earrings=studs"),
+                    (2, "linerStyle=wing,shadowStyle=smoky,shadowAmount=0.8,shadowColor=#6a4a6a,blushColor=#e06a7a,glasses=cat,earrings=hoops,necklace=pearls,browShape=arched"),
+                    (1, "glasses=rect,browShape=full"),
+                    (0, "skin=#5a3524,linerStyle=graphic,linerColor=#2a5a9a,shadowStyle=cut,shadowAmount=0.7,shadowColor=#c8902a,glasses=aviator,lensShade=0.5,necklace=chain"),
+                ];
+                foreach (var (who, set) in faces)
+                {
+                    var l = a[who].Clone();
+                    foreach (var kv in set.Split(','))
+                    {
+                        var kvp = kv.Split('=');
+                        var prop = typeof(Appearance).GetProperty(char.ToUpperInvariant(kvp[0][0]) + kvp[0][1..]);
+                        if (prop is not null && prop.PropertyType == typeof(string)) prop.SetValue(l, kvp[1]);
+                        else if (double.TryParse(kvp[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var num)) l.SetExtra(kvp[0], num);
+                        else l.SetExtra(kvp[0], kvp[1]);
+                    }
+                    list.Add(l);
+                }
+                break;
+            }
+            case "shoes":
+                foreach (var (shoeStyle, color, bottom) in new[] { ("sneakers", "#f4f1ec", "jeans"), ("boots", "#5a3a22", "skirt"), ("flats", "#c8202c", "trousers"), ("heels", "#1c1a1c", "mini"), ("heels", "#c8202c", "skirt") })
+                {
+                    var l = a[0].Clone();
+                    l.ShoeStyle = shoeStyle; l.Shoes = color; l.BottomStyle = bottom;
+                    list.Add(l);
+                }
+                break;
+            default:
+                return a;
+        }
+        return list;
+    }
+
+    public static List<Appearance> Row()
+    {
+        var a = new Appearance { Frame = "feminine", Hair = "long", HairColor = "#3a2619", Skin = "#e2ab85", TopStyle = "tee", Top = "#f2a7c0", BottomStyle = "jeans", Bottom = "#4a5a7a", ShoeStyle = "sneakers", Shoes = "#f4f1ec" };
+        var b = new Appearance { Frame = "masculine", Hair = "crop", HairColor = "#17120f", Skin = "#94603c", Eye = "#4a2c17", TopStyle = "tee", Top = "#3f8a5c", BottomStyle = "shorts", Bottom = "#8a7a66", ShoeStyle = "sneakers", Shoes = "#1f1d22", Blush = 0.1, LipTint = 0.05, Liner = 0.1, Weight = 0.5, Muscle = 0.55 };
+        var c = new Appearance { Frame = "feminine", Hair = "bob", HairColor = "#b5522a", Skin = "#f6d7c3", Eye = "#4f7fae", TopStyle = "tee", Top = "#f0c94a", BottomStyle = "trousers", Bottom = "#2c3e6b", ShoeStyle = "sneakers", Shoes = "#c8202c", Freckles = 0.6, Height = 0.4 };
+        return [a, b, c];
+    }
+
+    public override void _Ready()
+    {
+        try { Setup(); }
+        catch (Exception e)
+        {
+            // A shot run must always end: a failed build quits with an error instead of hanging.
+            GD.PrintErr($"studio setup failed: {e}");
+            if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--shot"))) { _shot = null; GetTree().Quit(1); }
+            else throw;
+        }
+    }
+
+    void Setup()
+    {
+        var args = new Dictionary<string, string>();
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            var s = arg.TrimStart('-');
+            int eq = s.IndexOf('=');
+            if (eq < 0) args[s] = "1"; else args[s[..eq]] = s[(eq + 1)..];
+        }
+        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+        args.TryGetValue("shot", out _shot);
+        if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
+        _live = args.ContainsKey("live");
+        if (args.TryGetValue("pose", out var pose)) _pose = Enum.Parse<PoseKind>(pose, true);
+        float phase = args.TryGetValue("phase", out var ph) ? F(ph) : 0.6f;
+        int manner = args.TryGetValue("manner", out var mn) ? int.Parse(mn) : 0;
+        string view = args.TryGetValue("view", out var v) ? v : "front";
+        float zoom = args.TryGetValue("zoom", out var z) ? F(z) : 1;
+
+        Backdrop();
+        HumanAsset.Load();
+        var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
+        if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
+        if (args.TryGetValue("set", out var set))
+            foreach (var look in looks) Apply(look, set);
+        float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
+        for (int i = 0; i < looks.Count; i++)
+        {
+            var p = Person.Build(looks[i]);
+            GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
+            if (args.ContainsKey("stages")) GD.Print("  stages (summed over threads): " + Prof.Report());
+            p.Frozen = !_live;
+            p.Phase = phase + i * 0.9f;
+            p.Manner = manner;
+            p.SetPose(_pose, 0);
+            p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
+            if (_pose == PoseKind.Sit) AddChild(Bench(p.Position, p.SeatHeight));
+            if (_pose == PoseKind.Sleep) AddChild(Bed(p.Position, p.BedHeight));
+            if (args.TryGetValue("ground", out var ground)) AddChild(Uneven(p, ground));
+            AddChild(p);
+            p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -1.3f * _shotFrames / 30f : p.Position.Z, 0);
+            if (args.TryGetValue("express", out var ex))
+                foreach (var kv in ex.Split(','))
+                {
+                    var parts = kv.Split(':');
+                    p.Express(parts[0], F(parts[1]));
+                }
+            _people.Add(p);
+            _startX.Add(p.Position.X);
+        }
+
+        _camera = new Camera3D { Name = "Camera", Fov = 30, Current = true };
+        AddChild(_camera);
+        float width = Math.Max(1, looks.Count) * spacing;
+        float dist = (2.4f + width * 1.1f) / zoom;
+        float yaw = view switch { "three" => 0.6f, "side" => MathF.PI / 2, "back" => MathF.PI, _ => 0 };
+        var focus = new Vector3(0, _pose == PoseKind.Sit ? 0.7f : _pose == PoseKind.Sleep ? 0.55f : 0.88f, _pose == PoseKind.Sleep ? -0.1f : 0);
+        float rise = 0.12f;
+        if (view == "heads") { focus = new Vector3(0, 1.4f, 0); dist = (0.7f + width * 1.12f) / zoom; yaw = 0.3f; rise = 0.04f; }
+        if (view == "head") { focus = new Vector3(_people[0].Position.X, 1.5f, 0); dist = 1.3f / zoom; yaw = 0.75f; }
+        if (view == "face") { focus = new Vector3(_people[0].Position.X, 1.52f, 0); dist = 0.75f / zoom; }
+        if (view == "feet") { focus = new Vector3(_people.Count > 1 ? 0 : _people[0].Position.X, 0.1f, 0); dist = (0.7f + (_people.Count > 1 ? width * 0.9f : 0)) / zoom; yaw = 0.6f; rise = 0.25f; }
+        if (args.TryGetValue("focusy", out var fy)) focus.Y = float.Parse(fy, CultureInfo.InvariantCulture);
+        if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
+        _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist);
+        _camera.LookAt(focus, Vector3.Up);
+    }
+
+    static void Apply(Appearance look, string set)
+    {
+        foreach (var kv in set.Split(','))
+        {
+            var parts = kv.Split(':');
+            if (parts.Length != 2) continue;
+            var prop = typeof(Appearance).GetProperty(char.ToUpperInvariant(parts[0][0]) + parts[0][1..]);
+            if (prop is null)
+            {
+                if (double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) look.SetExtra(parts[0], number);
+                else look.SetExtra(parts[0], parts[1]);
+                continue;
+            }
+            if (prop.PropertyType == typeof(double)) prop.SetValue(look, double.Parse(parts[1], CultureInfo.InvariantCulture));
+            else prop.SetValue(look, parts[1]);
+        }
+    }
+
+    /// <summary>A mattress on a low frame, its top <paramref name="height"/> up, the pillow at the head (toward -z).</summary>
+    static Node3D Bed(Vector3 at, float height)
+    {
+        var bed = new Node3D { Name = "Bed", Position = at };
+        var cloth = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.84f, 0.8f), Roughness = 0.95f };
+        bed.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.7f, height, 2.05f) }, Position = new Vector3(0, height / 2, -0.12f), MaterialOverride = cloth });
+        bed.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.5f, 0.06f, 0.32f) }, Position = new Vector3(0, height + 0.02f, -0.98f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.93f, 0.95f), Roughness = 0.95f } });
+        return bed;
+    }
+
+    /// <summary>
+    /// Uneven ground under a standing person, to test planting the feet: <c>step:h</c> (a step h metres up
+    /// under the figure's left foot) or <c>slope:s</c> (the ground rising s metres a metre toward its left).
+    /// </summary>
+    static Node3D Uneven(Person p, string spec)
+    {
+        var parts = spec.Split(':');
+        float v = parts.Length > 1 ? float.Parse(parts[1], CultureInfo.InvariantCulture) : 0.08f;
+        float px = p.Position.X;
+        var stone = new StandardMaterial3D { AlbedoColor = new Color(0.6f, 0.58f, 0.55f), Roughness = 0.85f };
+        if (parts[0] == "slope")
+        {
+            p.Ground = (x, _) => (x - px) * v;
+            float tilt = MathF.Atan(v);
+            return new MeshInstance3D
+            {
+                Name = "Slope", Mesh = new BoxMesh { Size = new Vector3(0.7f, 0.04f, 0.6f) }, MaterialOverride = stone,
+                Position = new Vector3(px + MathF.Sin(tilt) * 0.02f, -MathF.Cos(tilt) * 0.02f, 0), Rotation = new Vector3(0, 0, tilt),
+            };
+        }
+        p.Ground = (x, _) => x > px ? v : 0;
+        return new MeshInstance3D { Name = "Step", Mesh = new BoxMesh { Size = new Vector3(0.3f, v, 0.6f) }, Position = new Vector3(px + 0.15f, v / 2, 0), MaterialOverride = stone };
+    }
+
+    static Node3D Bench(Vector3 at, float height)
+    {
+        var bench = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.5f, height, 0.45f) },
+            Position = at + new Vector3(0, height / 2, -0.05f),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.36f, 0.28f), Roughness = 0.7f },
+        };
+        return bench;
+    }
+
+    void Backdrop()
+    {
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new Color(0.78f, 0.79f, 0.8f),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0.62f, 0.66f, 0.72f),
+            AmbientLightEnergy = 0.55f,
+            TonemapMode = Godot.Environment.ToneMapper.Agx,
+            TonemapExposure = 1.0f,
+            SsaoEnabled = true,
+            SsaoRadius = 0.25f,
+            SsaoIntensity = 1.2f,
+        };
+        AddChild(new WorldEnvironment { Environment = env });
+        var key = new DirectionalLight3D { Name = "Key", LightEnergy = 2.4f, LightColor = new Color(1, 0.96f, 0.9f), ShadowEnabled = true, ShadowBlur = 1.5f };
+        key.RotationDegrees = new Vector3(-38, 28, 0);
+        AddChild(key);
+        var fill = new DirectionalLight3D { Name = "Fill", LightEnergy = 0.6f, LightColor = new Color(0.8f, 0.86f, 1f) };
+        fill.RotationDegrees = new Vector3(-15, -130, 0);
+        AddChild(fill);
+        var floor = new MeshInstance3D
+        {
+            Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(30, 30) },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.72f, 0.7f), Roughness = 0.9f },
+        };
+        AddChild(floor);
+    }
+
+    public override void _Process(double delta)
+    {
+        _t += (float)delta;
+        if (_live)
+            foreach (var p in _people)
+                p.MoveTo(_startX[_people.IndexOf(p)], _pose == PoseKind.Walk ? 1.3f * (_t - _shotFrames / 30f) : 0, 0);
+        if (_shot is null) return;
+        _frames++;
+        if (_frames < _shotFrames) return;
+        string path = _shot;
+        _shot = null;
+        if (_pose != PoseKind.Sleep && _pose != PoseKind.Sit)
+            foreach (var p in _people)
+            {
+                var (l, r) = p.SoleGaps();
+                GD.Print($"soles off the ground under them (mm): left {l * 1000:0.0}, right {r * 1000:0.0}");
+            }
+        // With no renderer (--headless) the viewport has no texture to read: say so and quit all the same.
+        Image? image = null;
+        if (DisplayServer.GetName() != "headless" && RenderingServer.GetCurrentRenderingDriverName() != "dummy")
+        {
+            try { image = GetViewport().GetTexture()?.GetImage(); }
+            catch (Exception e) { GD.PushWarning($"no image: {e.Message}"); }
+        }
+        int code = 0;
+        // Headless is a known no-image mode (a build-only run): not an error.
+        if (image is null) { GD.Print($"no image in this display mode ({DisplayServer.GetName()}): {path} not written"); code = DisplayServer.GetName() == "headless" ? 0 : 1; }
+        else
+        {
+            var err = image.SavePng(path);
+            if (err == Error.Ok) GD.Print($"saved {path}");
+            else { GD.PrintErr($"could not save {path}: {err}"); code = 1; }
+        }
+        GetTree().Quit(code);
+    }
+}

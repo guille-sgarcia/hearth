@@ -1,0 +1,382 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>One person as the view draws them, copied out of the sim at the end of a step.</summary>
+public readonly record struct AgentSnapshot(
+    string Id,
+    string Name,
+    string Role,
+    double X,
+    double Z,
+    double Yaw,
+    double Story,
+    string? Action,
+    string? Clip,
+    string? ObjectId,
+    string? PartnerId,
+    double Hunger,
+    double Energy,
+    double Social,
+    double Purpose,
+    double Fun,
+    double Hygiene,
+    double Comfort,
+    double Money,
+    string Emotion,
+    string? HandsObjectId,
+    string? HandsClip,
+    /// <summary>The derived render look. The sim replaces it whole (setLook / setWearing) and never edits it, so sharing it is safe.</summary>
+    Appearance Appearance)
+{
+    /// <summary>The running action's verb, stage ("enter", "hold", "exit") and seconds in that stage (a use).</summary>
+    public string? Verb { get; init; }
+    public string? Stage { get; init; }
+    public double StageTime { get; init; }
+    /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
+    public string? Posture { get; init; }
+    public string? Attention { get; init; }
+    /// <summary>In a conversation group (isSpeaking).</summary>
+    public bool Speaking { get; init; }
+    /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
+    public string Mood { get; init; } = "Steady";
+    public string HouseholdId { get; init; } = "";
+    /// <summary>The labels of the queued uses.</summary>
+    public string[] Queue { get; init; } = System.Array.Empty<string>();
+}
+
+/// <summary>A piece of furniture's live state.</summary>
+public readonly record struct ObjectSnapshot(string Id, double X, double Z, double Yaw, double Story, string? OccupantId, double? Servings, bool? Lit)
+{
+    public string Kind { get; init; } = "";
+    /// <summary>fixtureOf: what the piece is used as ("seat", "bed", "table"...).</summary>
+    public string Fixture { get; init; } = "";
+    public string Label { get; init; } = "";
+    public double UseX { get; init; }
+    public double UseZ { get; init; }
+    /// <summary>The footprint (block sx, sz), 0 when it has none.</summary>
+    public double SizeX { get; init; }
+    public double SizeZ { get; init; }
+}
+
+/// <summary>
+/// What the view reads: the sim as it stood after a whole substep. A snapshot is only written by the
+/// sim thread while it is not published; once published it is read-only until the reader hands it back.
+/// </summary>
+public sealed class SimSnapshot
+{
+    /// <summary>Counts published snapshots; 0 before the first.</summary>
+    public long Frame { get; internal set; }
+    /// <summary>Whole substeps run since the thread started.</summary>
+    public long Substeps { get; internal set; }
+    public double Day { get; internal set; }
+    public double Minute { get; internal set; }
+    public double TimeScale { get; internal set; }
+    public double Pace { get; internal set; }
+    /// <summary>Changes whenever a world is put in with <see cref="SimThread.ReplaceWorld"/>.</summary>
+    public long WorldVersion { get; internal set; }
+    public double BuildRevision { get; internal set; }
+    /// <summary>The world's seed (for weatherAt).</summary>
+    public double Seed { get; internal set; }
+    public List<AgentSnapshot> Agents { get; } = new();
+    public List<ObjectSnapshot> Objects { get; } = new();
+    public List<string> ActiveChunks { get; } = new();
+
+    internal void Fill(World world, long frame, long substeps, double pace, long worldVersion)
+    {
+        Frame = frame;
+        Substeps = substeps;
+        Day = world.Clock.Day;
+        Minute = world.Clock.Minute;
+        TimeScale = world.Clock.TimeScale;
+        Pace = pace;
+        WorldVersion = worldVersion;
+        BuildRevision = world.BuildRevision;
+        Seed = world.Seed;
+        Agents.Clear();
+        foreach (var agent in world.Agents)
+        {
+            var levels = Needs.MotiveLevelsOf(agent);
+            var action = agent.Action;
+            var body = Channels.ReadChannels(agent);
+            Agents.Add(new AgentSnapshot(
+                agent.Id,
+                agent.Name,
+                agent.Role,
+                agent.X,
+                agent.Z,
+                agent.Yaw,
+                agent.Story ?? 0,
+                action?.Type,
+                action?.Clip,
+                action?.ObjectId ?? action?.Next?.ObjectId,
+                action?.PartnerId ?? action?.Next?.PartnerId,
+                agent.Needs.Hunger,
+                agent.Needs.Energy,
+                agent.Needs.Social,
+                agent.Needs.Purpose,
+                levels.Fun,
+                levels.Hygiene,
+                levels.Comfort,
+                agent.Money,
+                agent.Emotion?.Name ?? "content",
+                agent.Hands?.ObjectId,
+                agent.Hands?.Clip,
+                agent.Appearance)
+            {
+                Verb = action?.Verb,
+                Stage = action?.Stage,
+                StageTime = action?.StageTime ?? 0,
+                Posture = body.Posture?.Type,
+                Attention = body.Attention?.Type,
+                Speaking = SocialModel.IsSpeaking(agent),
+                Mood = Needs.MoodLabel(agent),
+                HouseholdId = agent.HouseholdId,
+                Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
+            });
+        }
+        Objects.Clear();
+        foreach (var obj in world.Objects)
+        {
+            Objects.Add(new ObjectSnapshot(obj.Id, obj.X, obj.Z, obj.Yaw, obj.Story ?? 0, obj.OccupantId, obj.Servings, obj.Lit)
+            {
+                Kind = obj.Kind,
+                Fixture = ObjectActions.FixtureOf(obj) ?? "",
+                Label = obj.Label,
+                UseX = obj.UseX,
+                UseZ = obj.UseZ,
+                SizeX = obj.Block?.Sx ?? 0,
+                SizeZ = obj.Block?.Sz ?? 0,
+            });
+        }
+        ActiveChunks.Clear();
+        ActiveChunks.AddRange(world.ActiveChunks);
+    }
+}
+
+/// <summary>
+/// The sim on its own .NET thread (in place of the browser's tick worker): fixed 50 ms substeps of
+/// <see cref="SimLoop.Simulate"/>, a pace multiplier on real time, player input and world
+/// replacement through a command queue, and a lock-free published snapshot for the view.
+///
+/// Publishing is a triple buffer, a double buffer with a hand-off slot: the sim fills its back
+/// buffer, then swaps it into the hand-off slot with one atomic exchange; the view takes the newest
+/// buffer from that slot with another. Neither side waits for the other, and a snapshot the view
+/// holds is never written while it holds it.
+///
+/// The <see cref="World"/> belongs to the sim thread while it runs. Touch it from elsewhere only
+/// through <see cref="Post"/> (or the helpers built on it), which run on the sim thread between substeps.
+/// </summary>
+public sealed class SimThread : IDisposable
+{
+    /// <summary>Real seconds per substep, as the TypeScript (time.ts SUBSTEP).</summary>
+    public const double SUBSTEP = Time.SUBSTEP;
+    /// <summary>Most substeps run for one wake-up; past that, time is dropped instead of spiralling.</summary>
+    public const int MAX_CATCH_UP = 40;
+
+    const int FRESH = 4;
+    const int INDEX = 3;
+
+    readonly SimSnapshot[] buffers = { new(), new(), new() };
+    int back = 0;
+    int ready = 1;
+    int front = 2;
+
+    readonly ConcurrentQueue<Func<World, World>> commands = new();
+    readonly AutoResetEvent wake = new(false);
+    World world;
+    Thread? thread;
+    volatile bool running;
+    long frame;
+    long substeps;
+    long worldVersion;
+    double owed;
+    double pace = 1;
+    Exception? failure;
+
+    public SimThread(World world)
+    {
+        this.world = world ?? throw new ArgumentNullException(nameof(world));
+        Publish();
+    }
+
+    /// <summary>Real time runs this many times faster in the sim (0 holds it; the clock's timeScale still sets sim minutes per second).</summary>
+    public double Pace
+    {
+        get => Volatile.Read(ref pace);
+        set => Volatile.Write(ref pace, double.IsFinite(value) && value > 0 ? value : 0);
+    }
+
+    public bool IsRunning => running;
+
+    /// <summary>How long one substep of the sim takes on its thread, in milliseconds (an eased average).</summary>
+    public double SubstepMs => Volatile.Read(ref substepMs);
+    double substepMs;
+    readonly Stopwatch stepClock = new();
+
+    /// <summary>The exception that stopped the thread, if one did.</summary>
+    public Exception? Failure => failure;
+
+    /// <summary>The newest published snapshot. Keep it until the next call: it is not written while you hold it.</summary>
+    public SimSnapshot Latest()
+    {
+        if ((Volatile.Read(ref ready) & FRESH) != 0)
+        {
+            front = Interlocked.Exchange(ref ready, front) & INDEX;
+        }
+        return buffers[front];
+    }
+
+    /// <summary>Run `command` on the sim thread before the next substep. It returns the world to keep.</summary>
+    public void Post(Func<World, World> command)
+    {
+        commands.Enqueue(command);
+        wake.Set();
+    }
+
+    /// <summary>Run `command` on the sim thread and hand its result back.</summary>
+    public Task<T> Ask<T>(Func<World, T> command)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post((current) =>
+        {
+            try
+            {
+                done.SetResult(command(current));
+            }
+            catch (Exception error)
+            {
+                done.SetException(error);
+            }
+            return current;
+        });
+        return done.Task;
+    }
+
+    /// <summary>The player's walk wish and the interact button (world.control).</summary>
+    public void SetControl(double wishX, double wishZ, bool interact = false) => Post((current) =>
+    {
+        current.Control ??= new Control();
+        current.Control.WishX = wishX;
+        current.Control.WishZ = wishZ;
+        if (interact) current.Control.Interact = true;
+        return current;
+    });
+
+    /// <summary>Sim minutes per real second (the clock's pace; 0 holds the clock).</summary>
+    public void SetTimeScale(double timeScale) => Post((current) =>
+    {
+        current.Clock.TimeScale = double.IsFinite(timeScale) && timeScale > 0 ? timeScale : 0;
+        return current;
+    });
+
+    /// <summary>Swap in another world (a load, a new game). Time owed to the old one is dropped.</summary>
+    public void ReplaceWorld(World next) => Post((_) =>
+    {
+        owed = 0;
+        return next;
+    });
+
+    /// <summary>The save text of the world as it stands between substeps.</summary>
+    public Task<string> Save(string? savedAt = null) => Ask((current) => SaveFormat.SaveWorld(current, savedAt));
+
+    public void Start()
+    {
+        if (thread != null) throw new InvalidOperationException("The sim thread is already started");
+        running = true;
+        thread = new Thread(Run) { IsBackground = true, Name = "Hearth sim" };
+        thread.Start();
+    }
+
+    public void Stop()
+    {
+        running = false;
+        wake.Set();
+        thread?.Join();
+        thread = null;
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        wake.Dispose();
+    }
+
+    void Run()
+    {
+        var clock = Stopwatch.StartNew();
+        var last = clock.Elapsed.TotalSeconds;
+        try
+        {
+            while (running)
+            {
+                var now = clock.Elapsed.TotalSeconds;
+                Advance(now - last);
+                last = now;
+                // Sleep to the next substep, or until a command arrives.
+                var pace = Pace;
+                var wait = pace > 0 ? Math.Max(0, (SUBSTEP - owed) / pace) : 0.1;
+                wake.WaitOne(TimeSpan.FromSeconds(Math.Min(wait, 0.1)));
+            }
+        }
+        catch (Exception error)
+        {
+            failure = error;
+            running = false;
+        }
+    }
+
+    /// <summary>
+    /// One wake-up: run the queued commands, then the whole substeps owed for `realSeconds` of wall
+    /// time at the current pace, then publish. The thread calls this; tests and headless tools may
+    /// call it directly instead of starting the thread.
+    /// </summary>
+    public void Advance(double realSeconds)
+    {
+        var changed = DrainCommands();
+        if (realSeconds > 0) owed += realSeconds * Pace;
+        var ran = 0;
+        while (owed >= SUBSTEP - 1e-9 && ran < MAX_CATCH_UP)
+        {
+            stepClock.Restart();
+            SimLoop.Simulate(world, SUBSTEP);
+            var ms = stepClock.Elapsed.TotalMilliseconds;
+            Volatile.Write(ref substepMs, substepMs <= 0 ? ms : substepMs + (ms - substepMs) * 0.1);
+            owed -= SUBSTEP;
+            substeps += 1;
+            ran += 1;
+        }
+        if (ran == MAX_CATCH_UP && owed >= SUBSTEP) owed = 0;
+        if (ran > 0 || changed) Publish();
+    }
+
+    bool DrainCommands()
+    {
+        var changed = false;
+        while (commands.TryDequeue(out var command))
+        {
+            var next = command(world) ?? world;
+            if (!ReferenceEquals(next, world))
+            {
+                world = next;
+                worldVersion += 1;
+            }
+            changed = true;
+        }
+        return changed;
+    }
+
+    void Publish()
+    {
+        frame += 1;
+        var snapshot = buffers[back];
+        snapshot.Fill(world, frame, substeps, Pace, worldVersion);
+        back = Interlocked.Exchange(ref ready, back | FRESH) & INDEX;
+    }
+}

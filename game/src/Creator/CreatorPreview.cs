@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearth.Core.Creator;
+using Hearth.Core.Js;
+using Hearth.Core.Sim.Look;
+
+namespace Hearth.Creator;
+
+/// <summary>
+/// The creator on its own, for screenshots (scenes/CreatorPreview.tscn). User args after <c>--</c>:
+/// <list type="bullet">
+/// <item><c>--shot=PATH</c> wait for the figure, save a PNG and quit.</item>
+/// <item><c>--zone=body|face|hair|skin|makeup|clothes|extras|looks</c>, <c>--tab=</c> (e.g. eyes), <c>--framing=</c>.</item>
+/// <item><c>--shuffle=SEED</c> shuffle the ticked parts once; <c>--library[=person|outfit|styled]</c> open the saved looks
+/// (a few entries are saved first, in memory); <c>--members=N</c> household size (default 3); <c>--filters</c> open the filter panel.</item>
+/// <item><c>--frames=N</c> frames to wait after the figure is shown (default 20).</item>
+/// </list>
+/// </summary>
+public partial class CreatorPreview : Node
+{
+    CreatorLayer? layer;
+    string? shot;
+    int frames = 20, waited, guard;
+
+    static Dictionary<string, string> Args()
+    {
+        var args = new Dictionary<string, string>();
+        foreach (var a in OS.GetCmdlineUserArgs())
+        {
+            var s = a.TrimStart('-');
+            var eq = s.IndexOf('=');
+            if (eq < 0) args[s] = "";
+            else args[s[..eq]] = s[(eq + 1)..];
+        }
+        return args;
+    }
+
+    static Member Fresh(string first, string family, string frame, double seed)
+    {
+        var look = CreatorDraft.FreshLook(frame, seed);
+        var wearing = new Wearing { Occasion = "everyday", Outfit = look.Outfits["everyday"][0].Id };
+        return new Member { AgentId = null, First = first, Family = family, Look = look, Wearing = wearing };
+    }
+
+    public override void _Ready()
+    {
+        var args = Args();
+        args.TryGetValue("shot", out shot);
+        if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
+        int n = args.TryGetValue("members", out var m) ? int.Parse(m) : 3;
+        var people = new List<Member>
+        {
+            Fresh("Ada", "Marsh", "feminine", 11), Fresh("Tom", "Marsh", "masculine", 23), Fresh("Lily", "Marsh", "feminine", 37),
+            Fresh("Sam", "Marsh", "masculine", 41),
+        }.Take(Math.Clamp(n, 1, 4)).ToList();
+
+        var memory = new Dictionary<string, string>();
+        var store = new StorageStore(memory);
+        if (args.ContainsKey("library"))
+        {
+            var now = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+            LookLibrary.SaveToLibrary(store, SavedLook.Person("Ada for the wedding", JsJson.CloneExact(people[0].Look), "Ada Marsh"), now);
+            LookLibrary.SaveToLibrary(store, SavedLook.Person("Gran Edie", Fresh("Edie", "Marsh", "feminine", 77).Look, "Edie Marsh"), now.AddDays(2));
+            LookLibrary.SaveToLibrary(store, SavedLook.Person("Uncle Pete", Fresh("Pete", "Marsh", "masculine", 91).Look, "Pete Marsh"), now.AddDays(5));
+            var at = people[0].Wearing;
+            LookLibrary.SaveToLibrary(store, SavedLook.OfOutfit("Everyday: Saturday", "everyday", OutfitPart.Of(LookProject.OutfitOf(people[0].Look, at))), now);
+            LookLibrary.SaveToLibrary(store, SavedLook.OfStyled("Ada, style", LookLibrary.StyledFrom(people[0].Look, at)), now);
+        }
+
+        layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store);
+        layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) GetTree().Quit(); };
+        var shell = layer.Shell;
+        Callable.From(() =>
+        {
+            var vm = shell.Vm!;
+            if (args.TryGetValue("zone", out var zone)) shell.Run(vm.GoZone(zone));
+            if (args.TryGetValue("tab", out var tab)) shell.Run(shell.Vm!.GoTab(tab));
+            if (args.TryGetValue("framing", out var framing)) shell.Run(new VmAction { View = new ViewPatch { Framing = framing } });
+            if (args.TryGetValue("shuffle", out var seed)) shell.Run(shell.Vm!.Shuffle.Run(double.Parse(seed)));
+            if (args.TryGetValue("library", out var kind)) shell.ShowLibrary(kind == "" ? "person" : kind);
+            if (args.ContainsKey("filters")) shell.OpenFilters();
+            if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
+        }).CallDeferred();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (shot == null || layer == null) return;
+        var stage = layer.Shell.Stage;
+        // A shot run always ends: give up on the figure after a while and take what is there.
+        if (++guard > 3000) { Take(); return; }
+        if (stage.Builds == 0 || stage.Fitting) { waited = 0; return; }
+        if (++waited >= frames) Take();
+    }
+
+    void Take()
+    {
+        var path = shot!;
+        shot = null;
+        Image? image = null;
+        if (DisplayServer.GetName() != "headless") image = GetViewport().GetTexture()?.GetImage();
+        if (image == null) { GD.Print($"no image in this display mode: {path} not written"); GetTree().Quit(); return; }
+        var err = image.SavePng(path);
+        GD.Print(err == Error.Ok ? $"saved {path}" : $"could not save {path}: {err}");
+        GetTree().Quit(err == Error.Ok ? 0 : 1);
+    }
+}

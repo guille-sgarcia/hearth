@@ -50,7 +50,15 @@ export type Hud = {
   setFollow: (on: boolean) => void;
   /** A workplace board: follow, assign, leave it, watch, skip, or choose. */
   onDuty: ((order: DutyOrder) => void) | null;
+  /** The HUD changed the window's world directly (money mode, the played home): the sim must be sent it. */
+  onWorldChanged: (() => void) | null;
 };
+
+/** Pop-up menus of the HUD. Opening one closes the others; Escape closes them all. */
+const popups: ((open: boolean) => void)[] = [];
+function closePopups(except?: (open: boolean) => void): void {
+  for (const toggle of popups) if (toggle !== except) toggle(false);
+}
 
 const NEED_ROWS: Record<ShownNeed, [string, string]> = {
   hunger: ["Hunger", "#3c9a62"],
@@ -137,7 +145,7 @@ export function createHud(): Hud {
     </div>
     <section class="duty" hidden></section>
     <p class="prompt" hidden></p>
-    <p class="toast" hidden></p>
+    <p class="toast" role="status" aria-live="polite" hidden></p>
     <div class="people-menu" role="menu" aria-label="Household" hidden></div>
     <div class="homes-menu" role="menu" aria-label="Homes" hidden></div>
   `;
@@ -163,6 +171,7 @@ export function createHud(): Hud {
     },
     onGraphics: null,
     onDuty: null,
+    onWorldChanged: null,
   };
   const toastEl = root.querySelector(".toast") as HTMLElement;
   let toastTimer = 0;
@@ -182,12 +191,22 @@ export function createHud(): Hud {
   const picture = createPicturePanel();
   root.appendChild(picture.root);
   picture.onChange = (settings) => hud.onGraphics?.(settings);
-  root.querySelector("[data-act=picture]")?.addEventListener("click", () => picture.toggle());
+  const showPicture = (open: boolean) => {
+    if (open) closePopups(showPicture);
+    picture.toggle(open);
+  };
+  popups.push(showPicture);
+  root.querySelector("[data-act=picture]")?.addEventListener("click", () => showPicture(picture.root.hidden));
+  // Escape closes whatever pop-up is open, wherever the focus is.
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closePopups();
+  });
   if (new URLSearchParams(window.location.search).has("picture")) window.setTimeout(() => picture.toggle(true), 0);
   root.querySelector("[data-act=money]")?.addEventListener("click", () => {
     if (!lastWorld) return;
     const next = moneyModeOf(lastWorld) === "tracked" ? "simple" : "tracked";
     setMoneyMode(lastWorld, next);
+    hud.onWorldChanged?.();
     hud.toast(next === "simple" ? "Simple money: one purse" : "Tracked money: paid at the workplace");
   });
   root.addEventListener("click", (event) => {
@@ -292,10 +311,12 @@ function createPeopleMenu(root: HTMLElement, world: () => World | null, hud: Hud
     key = membersKey(w);
   };
   const toggle = (open: boolean): void => {
+    if (open) closePopups(toggle);
     menu.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
     if (open) draw();
   };
+  popups.push(toggle);
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     toggle(menu.hidden);
@@ -350,10 +371,12 @@ function createHomesMenu(root: HTMLElement, world: () => World | null, hud: Hud)
     key = w.households.map((home) => `${home.id}:${home.id === played}`).join("|");
   };
   const toggle = (open: boolean): void => {
+    if (open) closePopups(toggle);
     menu.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
     if (open) draw();
   };
+  popups.push(toggle);
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     toggle(menu.hidden);
@@ -366,6 +389,7 @@ function createHomesMenu(root: HTMLElement, world: () => World | null, hud: Hud)
     if (!w || !homeId) return;
     const played = switchHousehold(w, homeId);
     toggle(false);
+    if (played) hud.onWorldChanged?.();
     if (played) hud.toast(`Playing ${played.name.split(" ")[0]} at ${householdByName(w, homeId)}`);
   });
   menu.addEventListener("keydown", (event) => {
@@ -562,7 +586,9 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
   });
 
   const needs = root.querySelector(".needs") as HTMLElement;
-  needs.innerHTML = shownNeedIds(player).map((key) => {
+  // Rebuilt only when a shown value changes: reparsed every frame, the page did needless layout work
+  // and a hover title never lasted long enough to show.
+  const needsHtml = shownNeedIds(player).map((key) => {
     const [label, tone] = NEED_ROWS[key];
     const value = Math.round(shownNeedValue(player, key));
     const low = value < 28;
@@ -572,20 +598,32 @@ function paint(root: HTMLElement, portrait: HTMLCanvasElement | null, world: Wor
       <span class="meter" role="img" aria-label="${label} ${value}"><span class="meter-fill" style="width:${value}%;background:${color}"></span></span>
     </div>`;
   }).join("");
+  if (shown.get(needs) !== needsHtml) {
+    shown.set(needs, needsHtml);
+    needs.innerHTML = needsHtml;
+  }
 
   const list = root.querySelector(".bonds") as HTMLElement;
-  list.innerHTML = relationshipsFor(world, player.id)
+  const bondsHtml = relationshipsFor(world, player.id)
     .map((row) => {
       const bond = describeBond(world, player.id, row.other.id);
-      return `<li><span>${row.other.name.split(" ")[0]}</span><em title="${bond.title}">${bond.word}</em></li>`;
+      // (Names come from the creator and from saves: never markup.)
+      return `<li><span>${escapeHtml(row.other.name.split(" ")[0])}</span><em title="${escapeHtml(bond.title)}">${escapeHtml(bond.word)}</em></li>`;
     })
     .join("");
+  if (shown.get(list) !== bondsHtml) {
+    shown.set(list, bondsHtml);
+    list.innerHTML = bondsHtml;
+  }
 
   const prompt = root.querySelector(".prompt") as HTMLElement;
   const hint = promptFor(world, player);
   prompt.hidden = hint.length === 0;
   prompt.textContent = hint;
 }
+
+/** What each rebuilt part of the HUD last showed. */
+const shown = new WeakMap<Element, string>();
 
 function moodTone(label: string): string {
   if (label === "Content") return "#2f8a52";

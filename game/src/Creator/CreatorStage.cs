@@ -1,0 +1,249 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+using Hearth.Core.Creator;
+using Hearth.People;
+using Hearth.Play;
+using CoreLook = Hearth.Core.Sim.Appearance;
+
+namespace Hearth.Creator;
+
+/// <summary>
+/// The creator's stage (stage/stage.ts): a <see cref="SubViewport"/> with its own world, a studio
+/// backdrop and one live <see cref="Person"/>. New looks go through the core build <see cref="Pump{L,F}"/>:
+/// one build runs (on a worker, as PeopleView does), the newest request waits, and a waiting look the
+/// finished build already shows is dropped. The figure on show stays until its replacement is ready.
+/// The camera is the core <see cref="Turntable"/>: framings per region, drag to turn, wheel to zoom.
+/// </summary>
+public partial class CreatorStage : SubViewport
+{
+    readonly Node3D root = new() { Name = "Studio" };
+    readonly Node3D turn = new() { Name = "Turn" };
+    readonly Camera3D camera = new() { Name = "Camera", Fov = 30, Current = true };
+    readonly Turntable table = new("full");
+    readonly Pump<CoreLook, (Person Person, string Key)> pump;
+    Person? person;
+    string shownKey = "", wantKey = "";
+    PoseKind pose = PoseKind.Idle;
+    MeshInstance3D? stool;
+    bool snapped;
+    static bool warm;
+    double busySince = -1;
+
+    /// <summary>Builds finished (for previews and tests).</summary>
+    public int Builds { get; private set; }
+
+    /// <summary>A figure is being cut (the shell shows "Fitting…" after a moment).</summary>
+    public bool Fitting => pump.Queue().Running != null || pump.Queue().Waiting != null;
+
+    /// <summary>Fired when a new figure goes on show.</summary>
+    public event Action? Shown;
+
+    public CreatorStage()
+    {
+        Name = "CreatorStage";
+        OwnWorld3D = true;
+        TransparentBg = false;
+        ScreenSpaceAA = ScreenSpaceAAEnum.Fxaa;
+        RenderTargetUpdateMode = UpdateMode.Always;
+        HandleInputLocally = false;
+        pump = new Pump<CoreLook, (Person, string)>(Start, Built, () => 8);
+    }
+
+    public override void _Ready()
+    {
+        AddChild(root);
+        Backdrop();
+        root.AddChild(turn);
+        root.AddChild(camera);
+        HumanAsset.Load();
+    }
+
+    public override void _ExitTree() => pump.Dispose();
+
+    IEnumerator<BuildStep<(Person, string)>> Start(CoreLook look)
+    {
+        var key = LookBridge.KeyOf(look);
+        var drawn = LookBridge.ToDrawn(look);
+        busySince = Time.GetTicksMsec();
+        if (!warm)
+        {
+            // The first figure is cut here, on the main thread: People makes its shaders lazily, and a
+            // shader first made on a worker can be drawn before it is ready (grey cloth, Vulkan errors).
+            warm = true;
+            Person first;
+            try { first = Person.Build(drawn); }
+            catch (Exception e)
+            {
+                GD.PushError($"creator: could not build the figure: {e.Message}");
+                first = null!;
+            }
+            yield return BuildStep<(Person, string)>.Finish((first, key));
+            yield break;
+        }
+        var task = Task.Run(() => Person.Build(drawn));
+        while (!task.IsCompleted) yield return BuildStep<(Person, string)>.Step("wait");
+        if (task.IsFaulted)
+        {
+            GD.PushError($"creator: could not build the figure: {task.Exception?.GetBaseException().Message}");
+            yield return BuildStep<(Person, string)>.Finish((null!, key));
+            yield break;
+        }
+        yield return BuildStep<(Person, string)>.Finish((task.Result, key));
+    }
+
+    void Built((Person Person, string Key) built, CoreLook look)
+    {
+        busySince = -1;
+        if (built.Person == null) return;
+        // (A waiting request for the look just built is redundant.)
+        if (pump.Queue().Waiting is { } waiting && LookBridge.KeyOf(waiting) == built.Key) pump.Drop(waiting);
+        if (person != null)
+        {
+            turn.RemoveChild(person);
+            person.QueueFree();
+        }
+        person = built.Person;
+        person.Frozen = true;
+        person.Phase = 0.6f;
+        person.StillWalkSpeed = 1.2f;
+        person.SetPose(pose, 0);
+        turn.AddChild(person);
+        shownKey = built.Key;
+        Builds++;
+        Shown?.Invoke();
+    }
+
+    /// <summary>Show this look (a build when it differs from what is on show or on its way).</summary>
+    public void Show(CoreLook look)
+    {
+        var key = LookBridge.KeyOf(look);
+        if (key == wantKey) return;
+        wantKey = key;
+        if (key == shownKey && pump.Queue().Running == null)
+        {
+            pump.Drop();
+            return;
+        }
+        pump.Request(look);
+    }
+
+    public void Frame(string framing, bool profile = false) => table.SetFraming(framing, profile);
+    public void Turn(double delta) => table.Turn(delta);
+    public void Drag(double dx) => table.Drag(dx);
+    public void Zoom(double wheel) => table.Zoom(wheel);
+    public void Front() => table.Front();
+
+    /// <summary>stand, walk or sit.</summary>
+    public void SetPose(string name)
+    {
+        pose = name switch { "walk" => PoseKind.Walk, "sit" => PoseKind.Sit, _ => PoseKind.Idle };
+        if (stool != null) stool.Visible = pose == PoseKind.Sit;
+        if (person == null) return;
+        person.Frozen = true;
+        person.SetPose(pose, 0.3f);
+    }
+
+    /// <summary>Seconds the current build has run (or -1).</summary>
+    public double BusySeconds => busySince < 0 ? -1 : (Time.GetTicksMsec() - busySince) / 1000.0;
+
+    static readonly Dictionary<string, (double, double, double)> AimDefault = new()
+    {
+        ["hips"] = (0, 0.92, 0), ["chest"] = (0, 1.3, 0), ["head"] = (0, 1.62, 0),
+        ["knee"] = (0, 0.5, 0), ["foot"] = (0, 0.1, 0.05), ["hand"] = (-0.25, 0.85, 0),
+    };
+
+    Vector3 At(Figure fig, int bone) => fig.Skeleton.GlobalTransform * fig.Skeleton.GetBoneGlobalPose(bone).Origin;
+
+    /// <summary>stage.ts aimOf: the framing's aim point in the world (the figure turned).</summary>
+    (double, double, double) Aim()
+    {
+        var spec = Framings.FRAMINGS[table.Framing()];
+        if (spec.Height is { } h) return (0, h, 0);
+        if (person?.Figure is not { } fig || fig.Skeleton == null || !fig.IsInsideTree()) return AimDefault[spec.Aim];
+        Vector3 p;
+        switch (spec.Aim)
+        {
+            case "chest": p = At(fig, Bone.Chest) + new Vector3(0, 0.02f, 0); break;
+            case "head":
+                // (People's head joint sits a little below the eyes.)
+                p = At(fig, Bone.Head) + new Vector3(0, 0.012f * fig.Plan.Marks.Scale, 0);
+                break;
+            case "knee": p = (At(fig, Bone.ShinL) + At(fig, Bone.ShinR)) / 2; break;
+            case "foot":
+            {
+                var m = (At(fig, Bone.FootL) + At(fig, Bone.FootR)) / 2;
+                p = new Vector3(m.X, Math.Max(0.06f, m.Y - 0.02f), m.Z + 0.04f);
+                break;
+            }
+            case "hand": p = At(fig, Bone.HandR); break;
+            default: p = At(fig, Bone.Hips); break;
+        }
+        return (p.X, p.Y, p.Z);
+    }
+
+    public override void _Process(double delta)
+    {
+        pump.Step();
+        var aim = Aim();
+        var p = snapped ? table.Step(delta, aim) : table.Snap(aim);
+        snapped = true;
+        turn.Rotation = new Vector3(0, (float)p.Yaw, 0);
+        camera.Position = new Vector3((float)p.Position.X, (float)p.Position.Y, (float)p.Position.Z);
+        camera.LookAt(new Vector3((float)p.Target.X, (float)p.Target.Y, (float)p.Target.Z), Vector3.Up);
+        if (person != null && pose == PoseKind.Walk) person.Phase += (float)delta * person.Figure.Posing.WalkRate(person.StillWalkSpeed, 1);
+    }
+
+    void Backdrop()
+    {
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new Color(0.86f, 0.82f, 0.77f),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0.72f, 0.68f, 0.66f),
+            AmbientLightEnergy = 0.6f,
+            TonemapMode = Godot.Environment.ToneMapper.Agx,
+            SsaoEnabled = true,
+            SsaoRadius = 0.25f,
+            SsaoIntensity = 1.1f,
+            FogEnabled = true,
+            FogLightColor = new Color(0.86f, 0.82f, 0.77f),
+            FogMode = Godot.Environment.FogModeEnum.Depth,
+            FogDepthBegin = 9,
+            FogDepthEnd = 30,
+            FogDensity = 1,
+            FogSkyAffect = 0,
+        };
+        root.AddChild(new WorldEnvironment { Environment = env });
+        var key = new DirectionalLight3D { Name = "Key", LightEnergy = 2.3f, LightColor = new Color(1, 0.95f, 0.88f), ShadowEnabled = true, ShadowBlur = 2f };
+        key.RotationDegrees = new Vector3(-40, 30, 0);
+        root.AddChild(key);
+        var fill = new DirectionalLight3D { Name = "Fill", LightEnergy = 0.7f, LightColor = new Color(0.82f, 0.88f, 1f) };
+        fill.RotationDegrees = new Vector3(-12, -125, 0);
+        root.AddChild(fill);
+        var rim = new DirectionalLight3D { Name = "Rim", LightEnergy = 0.9f, LightColor = new Color(1f, 0.92f, 0.85f) };
+        rim.RotationDegrees = new Vector3(-20, 180, 0);
+        root.AddChild(rim);
+        // A round dais on a warm floor that fades into the backdrop.
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(160, 160) },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.8f, 0.76f, 0.71f), Roughness = 0.95f },
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "Dais", Mesh = new CylinderMesh { TopRadius = 0.7f, BottomRadius = 0.72f, Height = 0.02f, RadialSegments = 64 },
+            Position = new Vector3(0, -0.009f, 0),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.9f, 0.85f), Roughness = 0.8f },
+        });
+        stool = new MeshInstance3D
+        {
+            Name = "Stool", Mesh = new CylinderMesh { TopRadius = 0.2f, BottomRadius = 0.18f, Height = 0.46f, RadialSegments = 32 },
+            Position = new Vector3(0, 0.23f, -0.08f), Visible = false,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.5f, 0.38f, 0.28f), Roughness = 0.6f },
+        };
+        turn.AddChild(stool);
+    }
+}
