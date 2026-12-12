@@ -6,7 +6,7 @@ The simulation does not import Godot. A different view can attach later without 
 
 ## Earlier TypeScript view
 
-`src/` is still TypeScript. Its view is Three.js r170 (WebGL2). `src-tauri/` is a Tauri 2 window around that page. Vite bundles the page. That tree is not what you open to play. Its tick can still run on a worker, and Vitest still tests it.
+The playable project is Godot. `npm run dev` does not start a window. The Three.js sources under `src/` are not a way to play, and the Tauri and Electron shells are not shipped.
 
 Unreal Engine 5 was the first visual target. It is not installed here, and this machine has no Vulkan device, so Godot Forward+ is not the renderer in `project.godot`. GL Compatibility is. That is not a claim that the slice matches a Lumen scene, and it is not a frame-rate measurement.
 

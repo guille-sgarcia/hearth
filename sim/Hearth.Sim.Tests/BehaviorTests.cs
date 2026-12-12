@@ -231,4 +231,82 @@ public class BehaviorTests
         mira.Story = 1;
         Assert.Equal(2.88, Rules.StandingY(world, mira), 5);
     }
+
+    [Fact]
+    public void A_path_around_a_wall_is_not_the_straight_line()
+    {
+        var path = Nav.FindPath(2, 1, 6.55, 4.15);
+        Assert.True(path.Count > 2);
+        Assert.Contains(path, point => point.X > 8.5 && point.Z < 3.4);
+        var straight = Rules.Hypot(6.55 - 2, 4.15 - 1);
+        double walked = 0;
+        var cursor = (X: 2.0, Z: 1.0);
+        foreach (var point in path)
+        {
+            walked += Rules.Hypot(point.X - cursor.X, point.Z - cursor.Z);
+            cursor = (point.X, point.Z);
+        }
+        Assert.True(walked > straight);
+    }
+
+    [Fact]
+    public void Weather_commute_shop_and_study_follow_the_lane_rules()
+    {
+        var first = Weather.At(1, 1, 9 * 60 + 24);
+        Assert.Equal(first, Weather.At(1, 1, 9 * 60 + 24));
+        Assert.Equal("walk", Commute.Choose(6, wet: true, late: true));
+        Assert.Equal("ride", Commute.Choose(20, wet: true, late: false));
+        Assert.Equal("walk", Commute.Choose(20, wet: false, late: false));
+        Assert.Equal("ride", Commute.Choose(50, wet: false, late: false));
+        Assert.False(Shop.Open("ellison-stall", 7, 10 * 60));
+        Assert.True(Shop.Open("ellison-stall", 1, 10 * 60));
+        var world = Lane.Create();
+        var adele = world.Agents.First(agent => agent.Id == "adele");
+        adele.Needs.Hunger = 80;
+        adele.Needs.Energy = 80;
+        adele.X = 0;
+        adele.Z = 0;
+        Assert.NotNull(Study.Offer(world, adele));
+        var jonah = world.Agents.First(agent => agent.Id == "jonah");
+        jonah.Needs.Hunger = 80;
+        jonah.Needs.Energy = 80;
+        jonah.X = 0;
+        jonah.Z = 0;
+        Assert.NotNull(Shop.TendOffer(world, jonah));
+    }
+
+    [Fact]
+    public void Duty_cards_talks_and_the_mind_change_the_record()
+    {
+        var world = Lane.Create();
+        world.Clock.Minute = 9 * 60;
+        var card = Duty.View(world, "harbor");
+        Assert.NotNull(card);
+        Assert.Contains(card!.Choices, choice => choice.Id == "clear");
+        Duty.Choose(world, "harbor", "hold");
+        Assert.True(Duty.View(world, "harbor")!.Late);
+        Duty.Skip(world, "bakery");
+        Assert.True(Duty.View(world, "bakery")!.RoutineDone);
+        var before = Bonds.Between(world, "mira", "jonah").Affection;
+        Bonds.Apply(world, "mira", "jonah", "pleasant_talk");
+        Assert.Equal(before + 20, Bonds.Between(world, "mira", "jonah").Affection);
+        Assert.Equal(before + 20, Bonds.Between(world, "jonah", "mira").Affection);
+        var jonah = world.Agents.First(agent => agent.Id == "jonah");
+        jonah.Needs.Hunger = 5;
+        var choice = Mind.Decide(jonah, 0, [new MindAction { Id = "ash-fridge", Need = "appetite", Effect = 1.2, X = jonah.X, Z = jonah.Z }]);
+        Assert.Equal("ash-fridge", choice);
+    }
+
+    [Fact]
+    public void Schema_two_keeps_a_look_and_rejects_another_runtime()
+    {
+        var world = Lane.Create();
+        world.Agents[0].Look.Height = 0.82;
+        world.Agents[0].Look.Hair = "bob";
+        var loaded = Lane.Deserialize(Lane.Serialize(world, "2026-12-12T18:00:00Z"));
+        Assert.Equal(2, loaded.SchemaVersion);
+        Assert.Equal(0.82, loaded.Agents[0].Look.Height);
+        Assert.Equal("bob", loaded.Agents[0].Look.Hair);
+        Assert.Throws<InvalidDataException>(() => Lane.Deserialize("{\"runtime\":\"typescript\",\"schemaVersion\":2,\"world\":{}}"));
+    }
 }

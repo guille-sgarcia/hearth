@@ -9,7 +9,9 @@ public static class Rules
     public const double Substep = 0.05;
     public const double DefaultTimescale = 1.5;
     public const double WalkSpeed = 1.65;
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
+
+    public static double Hypot(double x, double z) => Math.Sqrt(x * x + z * z);
     public const string Runtime = "godot";
 
     public const double StoryHeight = 2.4;

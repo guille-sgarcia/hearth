@@ -9,11 +9,11 @@ art/sculta/           Sculta-Pipe sources for hard-surface props
 art/manifest.json     lists those sources; status is "stylized"
 public/models/        glTF. The Godot view loads cinder-lane.glb and does not edit person.glb
 docs/                 this design set
-src/                  earlier TypeScript simulation, Three.js view, HUD, and creator
-src-tauri/            earlier Tauri 2 window around that view
-character-mind/       earlier TypeScript needs package
-relationships/        earlier TypeScript relationship graph
-build/                earlier Electron packager
+src/                  TypeScript sources. Not a way to play
+src-tauri/            Tauri shell. Not shipped
+character-mind/       TypeScript package. Decisions run in sim/Hearth.Sim
+relationships/        TypeScript package. Directed feelings run in sim/Hearth.Sim
+build/                Electron packager. Not shipped
 test/                 Vitest suites for the TypeScript tree
 ```
 

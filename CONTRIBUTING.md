@@ -33,7 +33,7 @@ Other checks, depending on what you touch:
 | `build/` (earlier Electron packager) | `npm ci && npm test` in that directory |
 | `art/blender/build_assets.py` | `npm run assets`, then commit the regenerated `.blend` and `public/models/*.glb` files |
 
-The `godot` GitHub Actions workflow tests the C# simulation and builds the Godot project. The `desktop` workflow still typechecks the earlier TypeScript view, checks the Tauri shell, and builds the unsigned macOS app and Windows installer. It does not package the Godot game, and it does not need a signing certificate. Node.js 22.18 or newer and Rust are only for that earlier tree.
+The `godot` and `desktop` GitHub Actions workflows test the C# simulation and build the Godot project. They do not package a Tauri or Electron app. `npm run dev` does not start the game.
 
 ## Pull requests
 

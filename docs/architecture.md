@@ -12,7 +12,7 @@ Real time is chopped into 50 ms substeps. The default clock runs at 1.5 sim-minu
 
 The playable slice is one `World`. Chunks are distance gates around Ash House, Birch House, Cedar House, Cinder Lane, and Cinder Green. The resident set uses an enter radius and a slightly larger leave radius so a chunk does not flicker on the boundary. Play uses a wide radius, so this small neighborhood stays resident. Tests use a tight radius to prove the gate. Simulation stays full fidelity. Rendering hides chunk roots that are not resident. People are not culled with chunks yet.
 
-In `src/sim/grid.ts`, movement is grid A* on half-meter cells. A cell is blocked when its rectangle meets a wall, a solid prop, a tree, or a lamp, so thin walls still stop a path. Door gaps stay open. The Godot simulation walks in a straight line to the use point. That router is not ported.
+Movement in the Godot simulation is grid A* on half-meter cells. House walls, door gaps, workplace shells, and furniture block cells. Door gaps stay open. A walk is those cell centers.
 
 ## Decisions
 

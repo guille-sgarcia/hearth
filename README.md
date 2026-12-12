@@ -15,7 +15,7 @@
 
 Hearth is a life simulation you play in [Godot 4.7](https://godotengine.org/) with C#. Households share one neighborhood, Cinder Lane, and the day moves because people get hungry, tired, or lonely and like or avoid each other. The simulation does not use the renderer. `sim/Hearth.Sim` steps the world. The Godot project in `godot/` draws it and reads that world.
 
-People, buildings, furniture, yards, and the street are stylized meshes exported to glTF. Hard-surface props stay Sculta-authored GLBs. `public/models/person.glb` is not edited, and the Godot view does not load it. Character sculpt stays paused. Hearth is an early prototype. See [docs/status.md](docs/status.md) for what has been run, and the end of this file for what is still the earlier TypeScript tree.
+People, buildings, furniture, yards, and the street are stylized meshes exported to glTF. Hard-surface props stay Sculta-authored GLBs. `public/models/person.glb` is not edited, and the Godot view does not load it. Character sculpt stays paused. Hearth is an early prototype. See [docs/status.md](docs/status.md) for what has been run.
 
 ## What the Godot project runs
 
@@ -24,7 +24,12 @@ People, buildings, furniture, yards, and the street are stylized meshes exported
 - **Social.** One affinity number between two people. A talk adds 7. Below 8, with company still above 55, a person declines. At 55 or higher, seeking that person scores higher.
 - **Jobs.** Mira, Jonah, Adele, and Ren each have a workplace and an entry wage. Standing a shift during its hours banks time and pays whole hours.
 - **Building.** Interior floors sit at y = 0.34, the street at y = 0.00, and the upper slab top at y = 2.88. Build mode places a floor or a wall and can undo it.
-- **Saves.** F5 writes `hearth-save.json` in Godot's user data folder. The envelope is `runtime: "godot"`, schema version 1. A save from the earlier TypeScript game is rejected.
+- **Movement.** Half-meter grid paths around house walls, door gaps, workplace shells, and furniture.
+- **Weather and rides.** The sky is a function of the seed, the day, and a three-hour block. A long or wet trip to work is a cab along the lane. A trip that was left does not pay.
+- **Duty cards, the stall, and study.** Workplaces show a choice. Jonah's stall pays while it is open. Adele's reading at the Ash bookcase raises a page skill.
+- **Relationships.** A talk writes directed affection, trust, familiarity, and respect both ways, and still adds 7 to the shared affinity.
+- **Decisions.** Character-mind scoring can send someone to the fridge, bed, or desk from need and distance.
+- **Saves.** F5 writes `hearth-save.json` in Godot's user data folder. The envelope is `runtime: "godot"`, schema version 2, including the look. A save from another runtime is rejected.
 
 ## Open and run
 
@@ -53,6 +58,10 @@ The neighborhood mesh is `public/models/cinder-lane.glb`. If that file is missin
 | Space | Pause or resume the day |
 | 1, 2, 3 | Set the pace |
 | B | Toggle build mode |
+| C | Toggle the creator (height, hair, colours) |
+| D | Choose on the nearest open duty card |
+| H | Cycle hair in the creator |
+| - = | Change height in the creator |
 | U | In build mode, switch between the ground floor and the upper slab |
 | Ctrl+Z / Ctrl+Y | Undo or redo a floor or wall |
 | F5 / F9 | Save or load |
@@ -81,17 +90,11 @@ The neighborhood mesh is `public/models/cinder-lane.glb`. If that file is missin
 - [Status](docs/status.md)
 - [Human base mesh](docs/human-asset.md)
 
-## Still the earlier tree
+## What did not move
 
-These pieces are still in the repository and still build with Node, Rust, and Vitest. The Godot project does not run them.
+The Three.js mesh baker in `src/view/figure` (cloth fields, groomed hair, face paint) builds WebGL meshes. It is not the Godot view. `person.glb` is not edited and is not loaded. Character sculpt stays paused. Press C in Godot to edit the saved look (height, hair, colours). The figure on screen uses those numbers.
 
-- The Three.js view, figure morphs, cloth, hair, and the person creator (`src/view`, `src/creator`, `studio.html`).
-- The Tauri window (`src-tauri/`) and the earlier Electron packager (`build/`). `npm run dev` still opens that window. It is not the game this README asks you to play.
-- Grid A* around walls, trees, and lamps (`src/sim/grid.ts`). In Godot, people walk in a straight line to the use point.
-- Weather, cab rides, the duty-card menu, shop tending, and the study offer.
-- The directed relationship graph in `relationships/` (affection, trust, attraction, and the rest). Godot keeps the single affinity number.
-- The `character-mind/` package and its browser preview.
-- Look catalogues and TypeScript saves (schema 2). Godot does not load them.
+`npm run dev` does not start a game. The browser page, the Electron packager, and the Tauri window are not how you play.
 
 ## Contributing
 

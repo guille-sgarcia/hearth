@@ -13,18 +13,6 @@ dotnet build godot/Hearth.csproj
 
 Save and Load (F5 and F9) write `hearth-save.json` in Godot's user data directory. The file is marked `runtime: "godot"` and schema version 1.
 
-## Earlier Tauri window
+`npm run dev` does not start Hearth. The browser page, the Electron packager, and the Tauri shell are not shipped as the game.
 
-`src-tauri/` is still a Tauri 2 shell around the TypeScript and Three.js view. It is not the game you open. `npm run dev` still starts it, on WebView2 on Windows and WKWebView on macOS. Its save is a different file, written for `com.hearth.desktop`.
-
-That window needs Node.js 22.18 or newer, Rust stable, and the system webview (WebKitGTK 4.1 on Linux for the shell check). Packaging commands, still for that earlier window only:
-
-```bash
-npm install
-npm run build:desktop:mac
-npm run build:desktop:win
-```
-
-Those write an unsigned macOS `.app` and `.dmg`, or a Windows NSIS installer, under `src-tauri/target/release/bundle/`. They do not package the Godot project.
-
-The GitHub Actions workflow `desktop` typechecks that TypeScript view, checks the Rust shell, and builds those unsigned installers. The workflow `godot` tests and builds the C# game.
+The GitHub Actions workflows `godot` and `desktop` test the C# simulation and build the Godot project. They do not produce a Tauri or Electron installer.

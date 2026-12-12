@@ -31,6 +31,9 @@ public sealed class Person
     public Emotion Emotion { get; set; } = new();
     public string Carried { get; set; } = "";
     public Dictionary<string, double> RecentUse { get; set; } = [];
+    public Look Look { get; set; } = new();
+    public List<Skill> Skills { get; set; } = [];
+    public CommuteTrip? Commute { get; set; }
 }
 
 public sealed class Bond
@@ -122,6 +125,9 @@ public sealed class World
     public List<string> ShiftRun { get; set; } = [];
     public Dictionary<string, double> ShiftBank { get; set; } = [];
     public BuildingState Building { get; set; } = new();
+    public List<DutyPost> Duties { get; set; } = [];
+    public List<Feeling> Feelings { get; set; } = [];
+    public double ShopBank { get; set; }
 }
 
 public static class Lane
@@ -171,6 +177,11 @@ public static class Lane
             Rules.SeedGoals(person, opened);
             person.Emotion = Rules.ReadEmotion(person);
         }
+        LookOf(world, "mira", 0.48, "#e2ab85", "long", "#b5522a", "#c8202c", "#4a5a7a");
+        LookOf(world, "jonah", 0.72, "#efc4a4", "sidepart", "#d9a860", "#2f6f8f", "#4b4f44");
+        LookOf(world, "adele", 0.30, "#94603c", "bob", "#17120f", "#f4f1ec", "#2c3e6b");
+        LookOf(world, "ren", 0.50, "#e8c4a4", "crop", "#3a2619", "#f0c94a", "#4a5a7a");
+        LookOf(world, "nia", 0.58, "#c48862", "pony", "#1c140f", "#6e8f72", "#3d342c");
         var jonah = world.Agents.First(agent => agent.Id == "jonah");
         jonah.Action = new Act
         {
@@ -266,6 +277,8 @@ public static class Lane
         {
             var stop = StopOf(intent);
             if (stop != null) score -= RepeatedMorning(world, person, intent.Type, stop);
+            var at = AimOf(world, person, intent);
+            if (at != null) score -= Weather.OutdoorCost(world, at.Value.X, at.Value.Z, person.X, person.Z);
             options.Add((Adjust(score, intent), intent));
         }
 
@@ -353,6 +366,12 @@ public static class Lane
                 Consider(score, new Intent { Type = "seek", PartnerId = other.Id });
             }
         }
+        var study = Study.Offer(world, person);
+        if (study is not null) Consider(study.Value, new Intent { Type = "study" });
+        var tend = Shop.TendOffer(world, person);
+        if (tend is not null) Consider(tend.Value, new Intent { Type = "tend" });
+        var mind = Mind.Decide(person, (world.Clock.Day * 1440 + world.Clock.Minute) * 60, LaneAffordances(world, person));
+        if (mind == "study" && study is not null) Consider(study.Value + 1, new Intent { Type = "study" });
         return Pick(world, options);
     }
 
@@ -384,13 +403,15 @@ public static class Lane
             case "job":
                 var site = Catalog.SiteById(intent.WorkplaceId);
                 if (site == null) { Wander(world, person); return; }
-                person.Action = new Act
-                {
-                    Type = "go",
-                    Waypoints = [new Point { X = site.UseX, Z = site.UseZ }],
-                    Next = "shift",
-                    WorkplaceId = site.Id,
-                };
+                StartCommute(world, person, site);
+                return;
+            case "study":
+                Go(person, Study.X, Study.Z, 0, "idle", "ash-bookcase", new Offer("read", "Read", "work", "read", 12));
+                return;
+            case "tend":
+                var stall = Catalog.SiteById(Shop.StallId);
+                if (stall == null) { Wander(world, person); return; }
+                StartCommute(world, person, stall);
                 return;
             case "seek":
                 var partner = world.Agents.FirstOrDefault(item => item.Id == intent.PartnerId);
@@ -414,7 +435,7 @@ public static class Lane
         person.Action = new Act
         {
             Type = "go",
-            Waypoints = [new Point { X = x, Z = z, Story = story }],
+            Waypoints = Nav.FindPath(person.X, person.Z, x, z, story).ToList(),
             Next = "idle",
         };
     }
@@ -492,8 +513,10 @@ public static class Lane
             person.Memory ??= [];
             person.Goals ??= [];
             person.Emotion ??= Rules.ReadEmotion(person);
-            person.RecentUse ??= [];
-            person.Needs.Hunger = Rules.ClampNeed(person.Needs.Hunger);
+        person.RecentUse ??= [];
+        person.Skills ??= [];
+        person.Look ??= new Look();
+        person.Needs.Hunger = Rules.ClampNeed(person.Needs.Hunger);
             person.Needs.Energy = Rules.ClampNeed(person.Needs.Energy);
             person.Needs.Social = Rules.ClampNeed(person.Needs.Social);
             person.Needs.Purpose = Rules.ClampNeed(person.Needs.Purpose);
@@ -502,6 +525,8 @@ public static class Lane
         world.Building ??= new BuildingState();
         world.ShiftBank ??= [];
         world.ShiftRun ??= [];
+        world.Duties ??= [];
+        world.Feelings ??= [];
         world.Control ??= new Control();
         world.Control.Interact = false;
         world.Control.HasWish = false;
@@ -606,6 +631,9 @@ public static class Lane
             Rules.DecayNeeds(person, simMinutes);
         }
         SettleRunningShifts(world, simMinutes);
+        Shop.Operate(world, simMinutes);
+        Study.Practice(world, simMinutes);
+        Duty.Advance(world, simMinutes);
     }
 
     static void MaybeDecide(World world, Person person)
@@ -691,6 +719,7 @@ public static class Lane
             action.Remaining -= simMinutes;
             if (action.Remaining > 0) return;
             var affinity = ShiftAffinity(world, person.Id, action.PartnerId, Rules.TalkAffinity);
+            Bonds.Apply(world, person.Id, action.PartnerId, "pleasant_talk");
             Remember(world, person, $"Spoke together ({Rules.BondLabel(affinity)})", action.PartnerId);
             var partner = world.Agents.FirstOrDefault(item => item.Id == action.PartnerId);
             if (partner != null)
@@ -700,6 +729,42 @@ public static class Lane
             }
             person.SocialCooldown = 8;
             person.Action = null;
+            return;
+        }
+        if (action.Type == "ride")
+        {
+            if (action.Waypoints.Count == 0)
+            {
+                var site = Catalog.SiteById(action.WorkplaceId);
+                if (site != null)
+                {
+                    person.Action = new Act
+                    {
+                        Type = "go",
+                        Waypoints = Nav.FindPath(person.X, person.Z, site.UseX, site.UseZ).ToList(),
+                        Next = "shift",
+                        WorkplaceId = site.Id,
+                    };
+                }
+                else person.Action = null;
+                return;
+            }
+            var point = action.Waypoints[0];
+            var dx = point.X - person.X;
+            var dz = point.Z - person.Z;
+            var distance = Math.Sqrt(dx * dx + dz * dz);
+            var step = Commute.RideSpeed * Math.Max(0, realSeconds);
+            if (distance <= step || distance < 0.08)
+            {
+                person.X = point.X;
+                person.Z = point.Z;
+                action.Waypoints.RemoveAt(0);
+            }
+            else
+            {
+                person.X += dx / distance * step;
+                person.Z += dz / distance * step;
+            }
             return;
         }
         if (action.Type == "shift")
@@ -720,7 +785,25 @@ public static class Lane
         }
         if (action.Next == "shift")
         {
+            Commute.MarkArrived(person, world.Clock.Day, action.WorkplaceId, person.Commute?.By ?? "walk");
+            if (!Commute.WageAllowed(person, world.Clock.Day, action.WorkplaceId))
+            {
+                person.Action = null;
+                return;
+            }
             person.Action = new Act { Type = "shift", WorkplaceId = action.WorkplaceId, Banked = 0, Label = "Shift" };
+            return;
+        }
+        if (action.Next == "ride")
+        {
+            var site = Catalog.SiteById(action.WorkplaceId);
+            person.Action = new Act
+            {
+                Type = "ride",
+                WorkplaceId = action.WorkplaceId,
+                Waypoints = site == null ? [] : Commute.RideStops(person.X, site.DoorX),
+                Label = "Ride",
+            };
             return;
         }
         if (action.Next == "talk")
@@ -759,6 +842,7 @@ public static class Lane
         if (action?.Type != "shift") return;
         person.Needs.Purpose = Rules.ClampNeed(person.Needs.Purpose + 2.4 * simMinutes);
         if (world.MoneyMode == "tracked" || world.ShiftRun.Contains(person.Id)) return;
+        if (!Commute.WageAllowed(person, world.Clock.Day, action.WorkplaceId)) return;
         var site = Catalog.SiteById(action.WorkplaceId);
         var career = site == null ? null : Catalog.CareerById(site.CareerId);
         if (site == null || career == null) return;
@@ -829,7 +913,7 @@ public static class Lane
         person.Action = new Act
         {
             Type = "go",
-            Waypoints = [new Point { X = x, Z = z, Story = story }],
+            Waypoints = Nav.FindPath(person.X, person.Z, x, z, story).ToList(),
             Next = next,
             ObjectId = objectId,
             Label = offer.Id,
@@ -837,6 +921,72 @@ public static class Lane
             Clip = offer.Clip,
             Story = story,
         };
+    }
+
+    static void StartCommute(World world, Person person, WorkSite site)
+    {
+        var wet = Weather.Wet(Weather.At(world.Seed, world.Clock.Day, world.Clock.Minute));
+        var meters = Rules.Hypot(site.UseX - person.X, site.UseZ - person.Z);
+        var career = Catalog.CareerById(site.CareerId);
+        var late = career != null && Rules.HourClock(world.Clock.Minute) > career.ShiftStartSeconds / 3600.0 + 0.1;
+        var mode = Commute.Choose(meters, wet, late);
+        Commute.MarkGoing(person, world.Clock.Day, site.Id, mode);
+        if (mode == "ride")
+        {
+            person.Action = new Act
+            {
+                Type = "go",
+                Waypoints = Nav.FindPath(person.X, person.Z, person.X, Nav.LaneZ).ToList(),
+                Next = "ride",
+                WorkplaceId = site.Id,
+            };
+            return;
+        }
+        person.Action = new Act
+        {
+            Type = "go",
+            Waypoints = Nav.FindPath(person.X, person.Z, site.UseX, site.UseZ).ToList(),
+            Next = "shift",
+            WorkplaceId = site.Id,
+        };
+    }
+
+    static (double X, double Z)? AimOf(World world, Person person, Intent intent)
+    {
+        if (!string.IsNullOrEmpty(intent.ObjectId))
+        {
+            var prop = world.Objects.FirstOrDefault(item => item.Id == intent.ObjectId);
+            if (prop != null) return (prop.UseX, prop.UseZ);
+        }
+        if (!string.IsNullOrEmpty(intent.PartnerId))
+        {
+            var other = world.Agents.FirstOrDefault(item => item.Id == intent.PartnerId);
+            if (other != null) return (other.X, other.Z);
+        }
+        if (!string.IsNullOrEmpty(intent.WorkplaceId))
+        {
+            var site = Catalog.SiteById(intent.WorkplaceId);
+            if (site != null) return (site.UseX, site.UseZ);
+        }
+        if (intent.Type == "study") return (Study.X, Study.Z);
+        return null;
+    }
+
+    static List<MindAction> LaneAffordances(World world, Person person)
+    {
+        var list = new List<MindAction>();
+        foreach (var prop in world.Objects.Where(item => item.Kind is "fridge" or "bed" or "desk" && MayEnter(world, person, item)))
+        {
+            list.Add(new MindAction
+            {
+                Id = prop.Id,
+                Need = prop.Kind == "fridge" ? "appetite" : prop.Kind == "bed" ? "stamina" : "purpose",
+                Effect = prop.Kind == "fridge" ? 1.2 : 1,
+                X = prop.UseX,
+                Z = prop.UseZ,
+            });
+        }
+        return list;
     }
 
     static Offer OfferOf(Prop prop, string offerId)
@@ -980,6 +1130,12 @@ public static class Lane
     {
         var (lo, hi) = string.CompareOrdinal(a, b) <= 0 ? (a, b) : (b, a);
         return world.Relationships.FirstOrDefault(item => item.A == lo && item.B == hi);
+    }
+
+    static void LookOf(World world, string id, double height, string skin, string hair, string hairColor, string top, string bottom)
+    {
+        var person = world.Agents.First(agent => agent.Id == id);
+        person.Look = new Look { Height = height, Skin = skin, Hair = hair, HairColor = hairColor, Top = top, Bottom = bottom };
     }
 
     static Person Person(World world, string id, string name, string role, string homeId, double x, double z, double yaw,

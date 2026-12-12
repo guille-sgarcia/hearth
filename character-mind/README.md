@@ -1,6 +1,6 @@
 # @hearth/character-mind
 
-Earlier TypeScript package. The game you open is the Godot 4 C# project in `godot/`, and its needs, schedules, and jobs live in `sim/Hearth.Sim`. This folder is not that project. `npm run life` still serves a browser preview of this package. It is not how you play Hearth.
+Not a way to play. Character-mind decisions run in `sim/Hearth.Sim` (`Mind.Decide`). Open `godot/project.godot`.
 
 Needs, goals, schedules, and street pathing for people who live in one continuous city. A choice is a utility score over the actions the world offers. Nothing in this module calls a language model.
 

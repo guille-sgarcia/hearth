@@ -11,6 +11,7 @@ public partial class Main : Node3D
 {
     World _world = Lane.Create();
     bool _buildMode;
+    bool _creator;
     int _buildStory;
     string _buildHouse = "ash";
     Camera3D _camera = null!;
@@ -104,6 +105,11 @@ public partial class Main : Node3D
                 case Key.Y when key.CtrlPressed: Lane.RedoBuild(_world); break;
                 case Key.F5: Save(); break;
                 case Key.F9: Load(); break;
+                case Key.C: _creator = !_creator; break;
+                case Key.D: NextDuty(); break;
+                case Key.Minus: NudgeHeight(-0.05); break;
+                case Key.Equal: NudgeHeight(0.05); break;
+                case Key.H: CycleHair(); break;
             }
         }
     }
@@ -204,7 +210,11 @@ public partial class Main : Node3D
         {
             if (!_people.TryGetValue(person.Id, out var body)) continue;
             var y = Rules.StandingY(_world, person) + 0.72;
+            var height = 0.85f + (float)person.Look.Height * 0.4f;
+            body.Scale = new Vector3(height, height, height);
             body.Position = new Vector3((float)person.X, (float)y, (float)person.Z);
+            if (body.MaterialOverride is StandardMaterial3D material)
+                material.AlbedoColor = new Color(person.Look.Top);
             body.Rotation = new Vector3(0, (float)person.Yaw, 0);
         }
     }
@@ -282,10 +292,56 @@ public partial class Main : Node3D
             var affinity = Lane.Affinity(_world, player.Id, agent.Id);
             return $"{agent.Name.Split(' ')[0]} {Rules.BondLabel(affinity)}";
         }));
-        var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (U story, Ctrl+Z undo)" : "Play";
-        return $"{player.Name}  {home.Name}  {Rules.MoodLabel(player)}  {Rules.FormatClock(_world.Clock.Minute)} {Rules.PhaseLabel(Rules.PhaseOf(_world.Clock.Minute))}  day {_world.Clock.Day} {Rules.WeekdayName(_world.Clock.Day)}\n" +
+        var sky = Weather.At(_world.Seed, _world.Clock.Day, _world.Clock.Minute);
+        var duty = NearestDuty();
+        var dutyLine = duty == null ? "" : $"\n{duty.Name}: {duty.Demand}  [{string.Join(" / ", duty.Choices.Select(choice => choice.Label))}]  D to choose";
+        var creator = _creator
+            ? $"\nCreator  height {player.Look.Height:0.00}  hair {player.Look.Hair}  skin {player.Look.Skin}  - = height  H hair"
+            : "";
+        var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (U story, Ctrl+Z undo)" : _creator ? "Creator" : "Play";
+        return $"{player.Name}  {home.Name}  {Rules.MoodLabel(player)}  {Rules.FormatClock(_world.Clock.Minute)} {Rules.PhaseLabel(Rules.PhaseOf(_world.Clock.Minute))}  {Weather.Label(sky)}  day {_world.Clock.Day} {Rules.WeekdayName(_world.Clock.Day)}\n" +
             $"Hunger {player.Needs.Hunger:0}   Energy {player.Needs.Energy:0}   Fun {player.Motives.Fun:0}   Hygiene {player.Motives.Hygiene:0}   Marks {player.Money:0}\n" +
-            $"{bonds}\n{mode}    Click ground to walk    E use    Space pause    1 2 3 pace    B build    F5 save    F9 load";
+            $"{bonds}{dutyLine}{creator}\n{mode}    Click walks the grid    E use    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
+    }
+
+    void NextDuty()
+    {
+        var card = NearestDuty();
+        if (card == null || card.Choices.Count == 0) return;
+        var index = card.Choices.FindIndex(choice => choice.Id == card.Choice);
+        Duty.Choose(_world, card.WorkplaceId, card.Choices[(index + 1) % card.Choices.Count].Id);
+    }
+
+    DutyCard? NearestDuty()
+    {
+        var player = Player();
+        if (player == null) return null;
+        DutyCard? best = null;
+        var distance = 30.0;
+        foreach (var site in Catalog.Sites)
+        {
+            var card = Duty.View(_world, site.Id);
+            if (card == null || !card.Open) continue;
+            var d = Rules.Hypot(site.UseX - player.X, site.UseZ - player.Z);
+            if (d < distance) { distance = d; best = card; }
+        }
+        return best;
+    }
+
+    void NudgeHeight(double delta)
+    {
+        var player = Player();
+        if (player == null) return;
+        player.Look.Height = Math.Clamp(player.Look.Height + delta, 0, 1);
+    }
+
+    void CycleHair()
+    {
+        var player = Player();
+        if (player == null) return;
+        string[] styles = ["long", "bob", "waves", "bun", "sidepart"];
+        var index = Array.IndexOf(styles, player.Look.Hair);
+        player.Look.Hair = styles[(index + 1) % styles.Length];
     }
 
     void Save()
