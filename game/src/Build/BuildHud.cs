@@ -38,6 +38,8 @@ public partial class BuildHud : CanvasLayer
     public BuildHud(BuildMode mode) => _mode = mode;
 
     public Thumbs Pictures => _thumbs;
+    /// <summary>The catalogue's scroller (scripted stills scroll it).</summary>
+    public ScrollContainer? CardScroll { get; private set; }
 
     public override void _Ready()
     {
@@ -158,7 +160,7 @@ public partial class BuildHud : CanvasLayer
             _cats[id] = button;
             cats.AddChild(button);
         }
-        var scroll = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var scroll = CardScroll = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         row.AddChild(scroll);
         _cards = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _cards.AddThemeConstantOverride("h_separation", 8);

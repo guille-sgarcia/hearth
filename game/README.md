@@ -82,7 +82,7 @@ godot --path . --fixed-fps 30 res://scenes/Studio.tscn -- --shot=out.png --view=
 - **People.** `PeopleView` keeps one `Person` per agent. Figures take one to two seconds each, so they are cut on a builder thread, the played person and the nearest first, and cut again when a look changes. `Placing` poses them from the action and channels as `character.ts` does: walk and idle from the speed, a use played toward its hold point, sat on the seat's cushion with its facing, lying in bed, talking toward the partner, working at a desk or shift. `LookBridge` turns the sim's look into the figure's.
 - **Input.** Left click: a person, a piece or the floor opens the HUD's card (without a HUD: the piece's first offer, or a walk). Tab plays the next household member (Shift+Tab back). Space or P holds the day, 1-3 set the pace, F5 saves, F9 loads, F3 shows fps, the sim's substep time, the agents and the build queue. Right drag turns the camera, the wheel zooms; the camera follows the played person.
 - **HUD.** `PlaySession` is the HUD's `IHudSession`; it also gives `Snapshot`, `Controlled`/`ControlledId`, `Post(Func<World, World>)`, `Use`/`Walk`/`Stop`/..., `Control(id)`, `Click` and `Notice`.
-- **Flags.** `--sim-minutes=N` runs the sim ahead before the first frame, `--hour=H` sets its clock, `--new` skips the save, `--play=ID`, `--seed=S`, `--sync-builds`, `--debug`. A `--shot` waits for every figure before it settles.
+- **Flags.** `--sim-minutes=N` runs the sim ahead before the first frame, `--hour=H` sets its clock, `--new` skips the save, `--play=ID`, `--seed=S`, `--sync-builds`, `--debug`. For stills: `--social=ID:OFFER`, `--walk=X,Z`, `--use=OBJECT` (the played person takes its first offer), `--build=OPS` (opens build mode and runs `BuildScript` ops), `--hud=off`. A still's `--picture` is not saved. A `--shot` waits for every figure before it settles.
 
 ## HUD (`src/Hud/`)
 
@@ -140,7 +140,14 @@ Build mode is a port of `src/view/build-mode.ts` plus the Three.js parts of
 `src/building/` (view, preview, settle, kit loader). `tools/sync-models.sh` also
 copies the building kit (`src/building/assets/*.glb`) into `models/building/`.
 
-Entry point for Play (sim paused while it is open):
+In play, B or the HUD's Build button opens it (`Play/PlayBuild`): the sim holds (`SimThread.Pace` 0),
+build mode edits a copy of the sim's world taken between substeps (the save round trip of the web
+build's `play.sim.replace`), and on Done a changed house goes back with `SimThread.ReplaceWorld`.
+Play's input, HUD and camera rest meanwhile. `--build=OPS` on a play still opens it once the figures
+are cut and runs `BuildScript` ops (the preview's `--script` ops below), e.g.
+`--build="wait:20"` or `--build="tool:bed;click:8,6;done"`.
+
+Entry point (sim paused while it is open):
 
 ```csharp
 var build = new BuildMode();            // Node3D; add it once under the lane scene
@@ -159,8 +166,10 @@ build.Enter(world, playCamera, laneView); // laneView optional
 - `Closed(bool keep)` fires on Done / Cancel / Escape; the caller calls `Exit`.
 - Edits go through `Play.ApplyEdit/UndoEdit/RedoEdit` and bump
   `world.BuildRevision` and `BuildLife.PublishHousehold`, so the sim sees them.
-- After exit, Play still needs to draw the edited house: `HouseholdView.Sync(model)`
-  plus `HouseholdView.HideAdopted(...)`, because `LaneView` only knows the baked house.
+- In play, `Play/PlayHouse` draws the household's house: `HouseholdView.Sync(model)` on a copy
+  of `world.Building` each time the sim's `buildRevision` or world changes, plus
+  `HouseholdView.HideAdopted(...)` handed to `LaneView.Retire` (kept hidden and out of physics),
+  because `LaneView` only knows the baked house. It cuts the house for play as `WallCutaway` cuts the lane.
 
 Keys as in the web build: drag to draw a wall (0.25 m / 15° snap, Shift free),
 `z`/`y` undo/redo (also mid-drag: the dragged piece goes back first), `r` rotate,

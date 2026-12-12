@@ -26,13 +26,12 @@ namespace Hearth.Build;
 public partial class BuildPreview : Node3D
 {
     readonly Dictionary<string, string> _args = new();
-    readonly Queue<string> _ops = new();
+    BuildScript _script = null!;
     BuildMode _build = null!;
     World _world = null!;
     string? _shot;
     int _settle = 40;
     int _frame;
-    int _wait;
     int _settled = -1;
     bool _entered;
 
@@ -73,10 +72,9 @@ public partial class BuildPreview : Node3D
 
         _build = new BuildMode();
         AddChild(_build);
-        _build.Closed += (changed) => GD.Print($"[build] closed, changed: {changed}");
-        if (_args.TryGetValue("script", out var script))
-            foreach (var op in script.Split(';', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries)) _ops.Enqueue(op);
-        if (_args.TryGetValue("tool", out var tool)) _ops.Enqueue("tool:" + tool);
+        _build.Closed += (keep) => GD.Print($"[build] closed, keep: {keep}, changed: {_build.Exit(keep)}");
+        _script = new BuildScript(_build, GetViewport, _args.GetValueOrDefault("script"));
+        if (_args.TryGetValue("tool", out var tool)) _script.Add("tool:" + tool);
     }
 
     public override void _Process(double delta)
@@ -92,16 +90,7 @@ public partial class BuildPreview : Node3D
             GD.Print($"[build] entered: {_world.Building.Walls.Count} walls, {_world.Building.Roofs.Count} roofs, {_world.Building.Stairs.Count} stairs, money {_build.Money}");
             return;
         }
-        if (_wait > 0)
-        {
-            _wait--;
-            return;
-        }
-        if (_ops.Count > 0)
-        {
-            Run(_ops.Dequeue());
-            return;
-        }
+        if (_script.Step()) return;
         if (_shot == null) return;
         if (_build.Hud.Pictures.Busy) return;
         if (_settled < 0) _settled = _frame;
@@ -119,106 +108,4 @@ public partial class BuildPreview : Node3D
         GD.Print($"[build] saved {path}");
     }
 
-    static Vec2 Point(string text)
-    {
-        var parts = text.Split(',');
-        return new Vec2(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>The height of a scripted point: a third number (X,Z,Y) aims at that height (a wall face), else the floor.</summary>
-    static double? Height(string text)
-    {
-        var parts = text.Split(',');
-        return parts.Length > 2 ? double.Parse(parts[2], CultureInfo.InvariantCulture) : null;
-    }
-
-    void Mouse(string text, bool? press) => Mouse(Point(text), press, false, Height(text));
-
-    void Mouse(Vec2 at, bool? press, bool shift = false, double? y = null)
-    {
-        var screen = _build.ScreenOf(at, y);
-        Input.WarpMouse(screen);
-        if (press is { } down)
-            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = screen, GlobalPosition = screen, ShiftPressed = shift });
-        else
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = screen, GlobalPosition = screen, ShiftPressed = shift });
-        Input.FlushBufferedEvents();
-    }
-
-    void Run(string op)
-    {
-        var colon = op.IndexOf(':');
-        var name = colon < 0 ? op : op[..colon];
-        var value = colon < 0 ? "" : op[(colon + 1)..];
-        GD.Print($"[build] {op}");
-        switch (name)
-        {
-            case "tool": _build.Choose(value); break;
-            case "cat": _build.ShowCategory(value); break;
-            case "hover": Mouse(value, null); break;
-            case "down": Mouse(value, true); break;
-            case "up": Mouse(value, false); break;
-            case "click":
-                Mouse(value, null);
-                Mouse(value, true);
-                Mouse(value, false);
-                break;
-            case "drag":
-            {
-                var ends = value.Split('>');
-                var a = Point(ends[0]);
-                var b = Point(ends[1]);
-                Mouse(a, null);
-                Mouse(a, true);
-                // The rest of the way over the next frames, so the throttle and the ghost see a real drag.
-                var queued = new List<string>();
-                for (var i = 1; i <= 4; i++)
-                {
-                    var t = i / 4.0;
-                    queued.Add(string.Create(CultureInfo.InvariantCulture, $"hover:{a.X + (b.X - a.X) * t},{a.Z + (b.Z - a.Z) * t}"));
-                }
-                foreach (var rest in _ops) queued.Add(rest);
-                _ops.Clear();
-                foreach (var q in queued) _ops.Enqueue(q);
-                break;
-            }
-            case "key":
-                var key = OS.FindKeycodeFromString(value);
-                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
-                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
-                Input.FlushBufferedEvents();
-                break;
-            case "story": _build.SetLevel(int.Parse(value)); break;
-            case "walls": _build.SetWalls(value); break;
-            case "cam":
-                if ((value == "top") != _build.Camera.TopDown) _build.ToggleCamera();
-                _build.Camera.Snap();
-                break;
-            case "view":
-            {
-                var p = value.Split(',').Select((v) => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
-                _build.Camera.Yaw = p[0];
-                _build.Camera.Pitch = p[1];
-                if (p.Length > 2) _build.Camera.Distance = p[2];
-                _build.Camera.Snap();
-                break;
-            }
-            case "focus":
-            {
-                var at = Point(value);
-                _build.Camera.Focus = new Vector3((float)at.X, _build.Camera.Focus.Y, (float)at.Z);
-                _build.Camera.Snap();
-                break;
-            }
-            case "wait": _wait = int.Parse(value); break;
-            case "shot":
-                Save(value);
-                break;
-            case "print":
-                GD.Print($"[build] money {_build.Money}, spent {_build.Spent}, undo {_build.CanUndo}, tip '{_build.Hud.TipText}', toasts [{string.Join(" | ", _build.Hud.Toasts)}], furniture {_world.Building.Furniture.Count}, walls {_world.Building.Walls.Count}");
-                break;
-            case "done": _build.Done(); break;
-            case "cancel": _build.Cancel(); break;
-        }
-    }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
+using Hearth.Build;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
 using Hearth.Hud;
@@ -23,7 +24,9 @@ namespace Hearth;
 /// sky; <c>--overcast=0..1</c> extra grey; <c>--picture=low|medium|high</c> the picture preset (kept in
 /// <c>user://picture.json</c>); <c>--walls=cut|down|up</c> play mode's walls; <c>--at=x,z</c> looks at
 /// that point instead of following; <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera;
-/// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay.
+/// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
+/// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
+/// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -35,9 +38,16 @@ public partial class Main : Node3D
     PlaySession _session = null!;
     GameHud _hud = null!;
     PortraitView _portrait = null!;
+    PlayBuild _build = null!;
+    PlayInput _input = null!;
     readonly LaneState _state = new();
     readonly Dictionary<string, bool> _lit = new();
     string? _shot;
+    /// <summary>--build[=OPS]: a still opens build mode once the figures are cut and runs these ops (BuildScript).</summary>
+    string? _buildOps;
+    BuildScript? _buildScript;
+    /// <summary>--hud=off: a still without the HUD (to compare the picture under it).</summary>
+    bool _hudOff;
     int _frames;
     int _settle = 90;
     int _waited;
@@ -64,12 +74,15 @@ public partial class Main : Node3D
         string? play = null;
         string? social = null;
         string? walk = null;
+        string? use = null;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
             switch (key)
             {
                 case "--shot": _shot = value; break;
+                case "--build": _buildOps = value; break;
+                case "--hud" when value == "off": _hudOff = true; break;
                 case "--frames" when int.TryParse(value, out var f): _settle = f; break;
                 case "--hour" when double.TryParse(value, CultureInfo.InvariantCulture, out var h): hour = h; break;
                 case "--sim-minutes" when double.TryParse(value, CultureInfo.InvariantCulture, out var m): simMinutes = m; break;
@@ -81,6 +94,7 @@ public partial class Main : Node3D
                 case "--play": play = value; break;
                 case "--social": social = value; break;
                 case "--walk": walk = value; break;
+                case "--use": use = value; break;
                 case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
@@ -108,6 +122,8 @@ public partial class Main : Node3D
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         _session = new PlaySession(world, saves);
         if (play != null) _session.Control(play);
+        // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
+        if (use != null) _session.UseDefault(use);
         // --social=ID:OFFER: the played person offers that to someone (a conversation for a still).
         if (social?.Split(':') is [var target, var offer]) _session.Social(target, offer);
         // --walk=x,z: the played person walks there (a walker for a still).
@@ -118,7 +134,7 @@ public partial class Main : Node3D
             _session.FastForward(simMinutes);
             GD.Print($"Sim: ran {simMinutes} minutes ahead in {clock.ElapsedMilliseconds} ms");
         }
-        else if (play != null || social != null || walk != null) _session.Sim.Advance(0);
+        else if (play != null || social != null || walk != null || use != null) _session.Sim.Advance(0);
         _session.Notice += (line) => GD.Print($"Notice: {line}");
         ReadSim();
         _air.Hour = _state.Hour;
@@ -137,10 +153,17 @@ public partial class Main : Node3D
         AddChild(_people);
         _overlay = new DebugOverlay(_session, _people) { Visible = debug };
         AddChild(_overlay);
-        AddChild(new PlayInput(_session, _view, _people, _overlay));
+        _input = new PlayInput(_session, _view, _people, _overlay);
+        AddChild(_input);
         _portrait = new PortraitView(_people);
         AddChild(_portrait);
         AddHud(picture);
+        if (_hudOff) _hud.Visible = false;
+        // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
+        _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
+        AddChild(_build);
+        // The household's house as build mode left it, drawn over the lane's.
+        AddChild(new PlayHouse(_session, _view, _build, _state));
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
@@ -150,7 +173,8 @@ public partial class Main : Node3D
         if (_distance is { } dist) _camera.TargetDistance = dist;
 
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
-        if (pictureChanged) picture.Save();
+        // A still's --picture is for that still: it does not change the player's saved choice.
+        if (pictureChanged && _shot == null) picture.Save();
 
         _people.Sync(_session.Snapshot, _session.ControlledId, focus, _state);
         // A still holds the day until its figures are cut (see _Process).
@@ -194,6 +218,9 @@ public partial class Main : Node3D
                     break;
                 case HudCommand.Walls walls:
                     _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
+                    break;
+                case HudCommand.Build:
+                    _build.Open();
                     break;
                 case HudCommand.MakeOver:
                     Hearth.Creator.CreatorMode.Open(this, _session, _hud);
@@ -245,7 +272,15 @@ public partial class Main : Node3D
             _session.Sim.Pace = 0;
             return;
         }
-        _session.Sim.Pace = _shotPace;
+        if (_buildOps != null && _buildScript == null)
+        {
+            // A still of build mode: open it on the settled street, then run its ops a frame at a time.
+            _buildScript = new BuildScript(_build.Build, GetViewport, _buildOps);
+            _build.Open();
+            return;
+        }
+        if (_buildScript != null && (_build.Active && !_build.Build.Active || _buildScript.Step())) return;
+        if (!_build.Active) _session.Sim.Pace = _shotPace;
         _frames++;
         // SDFGI, the probes and the sky's radiance converge over a few frames.
         if (_frames < _settle) return;

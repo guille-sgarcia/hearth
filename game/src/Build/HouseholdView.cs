@@ -534,6 +534,7 @@ void fragment() {
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
         DressRoof(node, roof);
+        if (!hip) TileSlope(node, length);
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
         if (roof.Chimney == true) node.AddChild(Ornament("chimney", roof, length, parent, "#6e5a52"));
@@ -554,6 +555,40 @@ void fragment() {
         if (material == null) return;
         if (slope is MeshInstance3D mesh) mesh.MaterialOverride = material;
         else if (slope == null && node is MeshInstance3D whole) whole.MaterialOverride = material;
+    }
+
+    /// <summary>
+    /// The kit's covering is a 1 m module of shingle (or slate) courses: stretched over a whole roof
+    /// its tabs smear into long stripes with the deck showing between them. Lay it as modules instead,
+    /// one about every metre along the roof (the fascia, gutter and deck stay stretched; they are plain).
+    /// </summary>
+    static void TileSlope(Node3D node, float length)
+    {
+        var count = Math.Max(1, Mathf.RoundToInt(length / BuildKit.RoofLength));
+        if (count == 1) return;
+        foreach (var suffix in new[] { "_shingle", "_slate" })
+        {
+            if (BuildKit.FindSuffix(node, suffix) is not MeshInstance3D slope || slope.Mesh == null || !slope.Visible) continue;
+            var parent = slope.GetParent();
+            // Each module is fitted to its own span (the kit's courses run past the module's ends).
+            var box = slope.Transform * slope.Mesh.GetAabb();
+            // A little longer than its span, so no deck shows at the joins; every other module sits
+            // a few millimetres proud so the overlap does not flicker.
+            var fit = BuildKit.RoofLength * 1.06f / Mathf.Max(0.01f, box.Size.X);
+            for (var i = 0; i < count; i++)
+            {
+                var module = new MeshInstance3D
+                {
+                    Name = $"{slope.Name}_{i}",
+                    Mesh = slope.Mesh,
+                    MaterialOverride = slope.MaterialOverride,
+                    CastShadow = slope.CastShadow,
+                    Transform = new Transform3D(Basis.FromScale(new Vector3(fit / count, 1, 1)), new Vector3((BuildKit.RoofLength * (i - 0.03f) - box.Position.X * fit) / count, i % 2 * 0.006f, 0)) * slope.Transform,
+                };
+                parent.AddChild(module);
+            }
+            slope.Visible = false;
+        }
     }
 
     Node3D Ornament(string kind, RoofSpan roof, float length, Vector3 parentScale, string color)

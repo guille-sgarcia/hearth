@@ -166,7 +166,7 @@ public partial class Atmosphere : Node3D
         Moon.Visible = moonUp > 0.001f;
 
         _sky.Update(toSun, dark, Weather, sunColor, WindNow, dt, Mathf.Lerp(0.55f, 1.15f, sunUp) * (1f - grey * 0.25f));
-        _env.AmbientLightEnergy = Mathf.Lerp(0.25f, 1f, sunUp);
+        _env.AmbientLightEnergy = Mathf.Lerp(0.25f, 1f, sunUp) * PictureSettings.AmbientScale;
         _env.VolumetricFogDensity = Mathf.Lerp(0.003f, 0.02f, grey) + dusk * 0.002f + (Weather == WeatherKind.Fog ? 0.035f : 0f);
         _env.VolumetricFogAlbedo = new Color(0.9f, 0.92f, 0.95f);
         _env.FogLightColor = new Color(0.72f, 0.8f, 0.9f).Lerp(new Color(0.06f, 0.07f, 0.12f), 1f - sunUp);

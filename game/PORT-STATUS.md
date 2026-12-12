@@ -27,12 +27,12 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 ### Must have before the web build can go
 
 1. **Build mode hookup.** The build mode UI is ported (`src/Build/`, see the README's Build section). Still to do:
-   - Call `BuildMode.Enter`/`Exit` from Play, and pause the sim while it's open.
-   - After Exit, draw the edited house with `HouseholdView.Sync(model)` and `HideAdopted`. Without this, `LaneView` shows the baked house again.
-   - Give the edited house physics collision.
-   - Hide lower stories while editing an upper one.
-   - Fix the roof, which looks flat and stripy from the second-story view with walls up.
-   - Fill the empty catalogue thumbnails. The second row (hood, bin, grill and others) renders blank.
+   - Done: B or the HUD's Build button opens build mode from play (`src/Play/PlayBuild.cs`). The sim holds, build mode edits a copy of its world, and on Done a changed house goes back with `ReplaceWorld`. `--build=OPS` takes a still of it.
+   - Done: play draws the household's house with `HouseholdView` (`src/Play/PlayHouse.cs`), re-read from the sim whenever `buildRevision` or the world changes (an edit, a load, a switched home). The lane's own drawing of the adopted house is retired (`LaneView.Retire`: hidden each frame after the cutaway, out of physics). The house is cut for play like the lane's: inside, camera-side walls and partitions stub and the stories above go.
+   - Done: the edited house has collision on the lane's layers (1 world: walls, floors and tile floors, stairs, roofs, window frames, pieces; 2 street walls, which the camera respects unless the person is in or beside the house; 4 door leaves on kinematic bodies). Added doors swing on the lane's sprung hinge. Hidden upper stories and put-away openings leave physics. The adopted house has no doors of its own (its doorways are gaps), so only doors placed in build mode swing.
+   - Done: only the story being edited shows, as in the web build (roofs with the walls up).
+   - Done: the roof's shingle or slate covering is laid as 1 m kit modules instead of one module stretched over the whole roof (which smeared its tabs into stripes with the deck between).
+   - Done: every catalogue card has its picture (the kit GLBs in `models/building/` were missing; `tools/sync-models.sh` copies them). The pictures render one at a time, so at very low frame rates they fill in over several seconds. `scroll:PX` scrolls the catalogue in scripts. Toasts and painting (inside paint, floor finishes) checked in stills.
 2. **Creator (Make a Person).**
    - Done: the model in `core/Creator/` (40 tests), the viewmodel (`ViewModel*.cs`, from `viewmodel.ts`) with its 37 cases (creator-viewmodel, creator-labels, creator-review-fixes), the Godot UI and stage in `src/Creator/`, and the Play hookup: the HUD's "Make over" opens the creator for the played person's household, Done commits through `CreatorDraft.CommitMembers` on the sim thread, Cancel changes nothing.
    - Missing: colour changes rebuild the figure, because People bakes colours into vertex colours (no recolour fast path). Shape drags also rebuild once the drag rests (the web morphs the skin live). The old figure stays on show meanwhile.
@@ -53,7 +53,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 
 - **Missing objects:**
   - Ash House's upper floor, porch, stoop, stairs, bathroom and bookcase kit pieces from `src/building/assets`: copy them in through `tools/sync-models.sh`. The build-mode work is adding this.
-  - Furniture that vanishes in some views. The sofa disappeared in the conversation still.
+  - Furniture that vanishes in some views: the sofa disappeared in an old conversation still. Not reproduced: with `--social=adele:chat --sim-minutes=0.4` (Adele on the sofa, Mira talking to her) and other conversation stills the sofa draws. `--use=OBJECT` stages a seated person for such stills.
 - **Not yet drawn:**
   - Riders: there is no cab in the view yet (`src/view/street-ride.ts`).
   - Front steps (`front-steps.ts`).
@@ -62,9 +62,9 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
   - Seat, appliance and yard contact probes are missing (`seat-contact.ts`, `appliance-contact.ts`, `yard-contact.ts`, `clip-contact.ts`).
   - Stair picking.
 - **Bugs:**
-  - Rain draws indoors.
-  - Some cut-down partition walls draw as floating bars.
-- **Picture:** the play stills look washed out next to the plain view stills. Check exposure and fog with the HUD layered on top.
+  - Fixed: rain drew indoors. The streak shader now drops any drop under a building's wall tops, whatever the particle collision did (fast drops stepped through the shelter boxes, and the height field saw the floor with the roof cut away). Drops above the wall line over a cut-away house still show, as they should.
+  - Fixed: the "floating bars" were doorway heads (`ash_door_head`, trim over the partition doorway at 2.2 m) left standing when the partitions round them came down. Door heads now cut with the jambs.
+- **Picture:** the washed-out play stills were the Low preset, not the HUD: a still's `--picture=low` was saved to the shared `user://picture.json`, so later stills ran on Low (no SDFGI or SSAO; the sky's full ambient flattened every surface). A still's `--picture` is no longer saved, and Low takes less sky ambient (`PictureSettings.AmbientScale`). Still to check: Low shows no sun shadows in stills. `--hud=off` takes a still without the HUD for comparisons.
 - **Content:** with seed 7 the street is empty (5 residents). Add more walkers, or test a seed with more people.
 
 ### People gaps

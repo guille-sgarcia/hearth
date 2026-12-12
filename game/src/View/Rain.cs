@@ -19,7 +19,45 @@ public partial class Rain : Node3D
     GpuParticles3D _splash = null!;
     ParticleProcessMaterial _fall = null!;
     GpuParticlesCollisionHeightField3D _ground = null!;
-    StandardMaterial3D _streak = null!;
+    ShaderMaterial _streak = null!;
+    /// <summary>Most shelters the streak shader tests a drop against.</summary>
+    const int MaxShelters = 48;
+
+    /// <summary>
+    /// The streak: the soft texture, tinted. A drop under a building's wall tops is not drawn, so rain
+    /// never shows inside a house however the particles' collision fared (fast drops can step through a
+    /// shelter box between two frames, and the height field sees the floor while the roof is cut away).
+    /// </summary>
+    const string StreakShader = @"
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform sampler2D streak : source_color, filter_linear, repeat_disable;
+uniform vec4 tint : source_color;
+uniform int count;
+uniform vec4 rects[48];
+uniform float tops[48];
+uniform sampler2D depth_texture : hint_depth_texture, filter_linear;
+varying float sheltered;
+void vertex() {
+	vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	sheltered = 0.0;
+	for (int i = 0; i < count; i++) {
+		vec4 r = rects[i];
+		if (at.x > r.x && at.x < r.z && at.z > r.y && at.z < r.w && at.y < tops[i]) sheltered = 1.0;
+	}
+}
+void fragment() {
+	if (sheltered > 0.5) discard;
+	vec4 t = texture(streak, UV);
+	// Proximity fade where a streak meets the ground (as the standard material's).
+	float depth = texture(depth_texture, SCREEN_UV).r;
+	vec4 world = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+	world.xyz /= world.w;
+	float fade = clamp((VERTEX.z - world.z) / 0.3, 0.0, 1.0);
+	ALBEDO = tint.rgb;
+	ALPHA = tint.a * t.a * fade;
+}
+";
 
     public override void _Ready()
     {
@@ -38,18 +76,10 @@ public partial class Rain : Node3D
             ScaleMin = 0.8f,
             ScaleMax = 1.2f,
         };
-        _streak = new StandardMaterial3D
-        {
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            AlbedoColor = new Color(0.8f, 0.85f, 0.92f, 0.32f),
-            VertexColorUseAsAlbedo = false,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            DisableReceiveShadows = true,
-            ProximityFadeEnabled = true,
-            ProximityFadeDistance = 0.3f,
-        };
-        _streak.AlbedoTexture = StreakTexture();
+        _streak = new ShaderMaterial { Shader = new Shader { Code = StreakShader } };
+        _streak.SetShaderParameter("streak", StreakTexture());
+        _streak.SetShaderParameter("tint", new Color(0.8f, 0.85f, 0.92f, 0.32f));
+        _streak.SetShaderParameter("count", 0);
         var mesh = new QuadMesh { Size = new Vector2(0.018f, 0.55f), Material = _streak };
 
         _splash = new GpuParticles3D
@@ -121,6 +151,8 @@ public partial class Rain : Node3D
     /// </summary>
     public void Shelter(LaneIndex lane)
     {
+        var rects = new Godot.Collections.Array<Vector4>();
+        var tops = new Godot.Collections.Array<float>();
         foreach (var s in lane.Structures.Values)
         {
             if (s.Kind is StructureKind.Street || s.Plan.Size == Vector2.Zero || s.Walls.Count == 0) continue;
@@ -130,7 +162,19 @@ public partial class Rain : Node3D
             AddChild(box);
             box.TopLevel = true;
             box.GlobalPosition = new Vector3(s.Plan.GetCenter().X, top / 2, s.Plan.GetCenter().Y);
+            if (rects.Count >= MaxShelters) continue;
+            rects.Add(new Vector4(s.Plan.Position.X, s.Plan.Position.Y, s.Plan.End.X, s.Plan.End.Y));
+            tops.Add(top);
         }
+        var used = tops.Count;
+        while (tops.Count < MaxShelters)
+        {
+            rects.Add(Vector4.Zero);
+            tops.Add(0);
+        }
+        _streak.SetShaderParameter("count", used);
+        _streak.SetShaderParameter("rects", rects);
+        _streak.SetShaderParameter("tops", tops);
     }
 
     /// <summary>A soft vertical streak: bright head, fading tail, feathered sides.</summary>
@@ -160,6 +204,6 @@ public partial class Rain : Node3D
         _fall.InitialVelocityMin = fall * 0.85f;
         _fall.InitialVelocityMax = fall * 1.15f;
         _drops.AmountRatio = storm ? 1f : 0.55f;
-        _streak.AlbedoColor = new Color(0.8f, 0.85f, 0.92f, storm ? 0.5f : 0.38f);
+        _streak.SetShaderParameter("tint", new Color(0.8f, 0.85f, 0.92f, storm ? 0.5f : 0.38f));
     }
 }

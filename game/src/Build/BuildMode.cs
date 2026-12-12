@@ -16,7 +16,7 @@ namespace Hearth.Build;
 /// <code>
 /// var build = new BuildMode();             // once, anywhere in the 3D scene
 /// AddChild(build);
-/// build.Closed += (changed) => { ... };    // Done or Cancel was pressed (build mode has already exited)
+/// build.Closed += (keep) => { var changed = build.Exit(keep); ... };    // Done (keep) or Cancel
 /// build.Enter(world, playCamera, laneView); // the sim must not step while build mode is open
 /// ...
 /// bool changed = build.Exit();             // or let Done / Cancel close it; Exit(keep: false) undoes everything
@@ -33,7 +33,7 @@ public partial class BuildMode : Node3D
     /// <summary>Fastest a drag re-validates and re-syncs the world while the pointer moves, in ms.</summary>
     public const double DragSyncMs = 100;
 
-    /// <summary>Raised after build mode closes from its own Done (true if the house changed) or Cancel (false).</summary>
+    /// <summary>Done (true: keep the edits) or Cancel (false) was asked for. The listener calls <see cref="Exit"/>(keep), which says whether the house changed.</summary>
     public event Action<bool>? Closed;
 
     public bool Active { get; private set; }
@@ -209,16 +209,17 @@ public partial class BuildMode : Node3D
     static bool SameModel(HouseholdModel a, HouseholdModel b) =>
         System.Text.Json.JsonSerializer.Serialize(a, Hearth.Core.Js.JsJson.Options) == System.Text.Json.JsonSerializer.Serialize(b, Hearth.Core.Js.JsJson.Options);
 
-    public void Done()
-    {
-        var changed = Exit(true);
-        Closed?.Invoke(changed);
-    }
+    /// <summary>Done: <see cref="Closed"/>(true). The listener calls <c>Exit(true)</c>; with none, build mode exits itself.</summary>
+    public void Done() => Close(true);
 
-    public void Cancel()
+    /// <summary>Cancel: <see cref="Closed"/>(false). The listener calls <c>Exit(false)</c>; with none, build mode exits itself.</summary>
+    public void Cancel() => Close(false);
+
+    void Close(bool keep)
     {
-        Exit(false);
-        Closed?.Invoke(false);
+        if (!Active) return;
+        Closed?.Invoke(keep);
+        if (Active) Exit(keep);
     }
 
     void FrameHouse()
@@ -284,8 +285,8 @@ public partial class BuildMode : Node3D
     }
 
     /// <summary>
-    /// Build view walls (the editing branch of neighborhood.ts): stories above the one being edited
-    /// are away; roofs show only with the walls up; with the walls cut, a wall between the camera and
+    /// Build view walls (the editing branch of neighborhood.ts): every story but the one being edited
+    /// is away; roofs show only with the walls up; with the walls cut, a wall between the camera and
     /// the house comes down to a stub; with the walls down every wall is a stub.
     /// </summary>
     void ApplyCut()
@@ -300,11 +301,12 @@ public partial class BuildMode : Node3D
             var story = node.GetMeta("hearth_story").AsDouble();
             if (kind == "roof")
             {
-                node.Visible = _walls == "up" && story <= _level;
+                node.Visible = _walls == "up";
                 continue;
             }
             if (kind is "opening" or "yard") continue;
-            if (story > _level)
+            // Only the story being edited shows (neighborhood.ts: the others would hide it or float under it).
+            if (story != _level)
             {
                 node.Visible = false;
                 continue;
@@ -334,7 +336,7 @@ public partial class BuildMode : Node3D
             var kind = node.GetMeta("hearth_build").AsString();
             if (kind != "opening") continue;
             var story = node.GetMeta("hearth_story").AsDouble();
-            node.Visible = story <= _level && !lowered.Contains(node.GetMeta("hearth_wall_id").AsString());
+            node.Visible = story == _level && !lowered.Contains(node.GetMeta("hearth_wall_id").AsString());
         }
     }
 
@@ -428,7 +430,9 @@ public partial class BuildMode : Node3D
                     ChooseHand("move");
                     return true;
                 }
-                return false;
+                // Nothing in hand: Escape leaves, keeping the house (main.ts).
+                Done();
+                return true;
         }
         return false;
     }
