@@ -64,6 +64,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
   - Fixed: rain drew indoors. The streak shader now drops any drop under a building's wall tops, whatever the particle collision did (fast drops stepped through the shelter boxes, and the height field saw the floor with the roof cut away). Drops above the wall line over a cut-away house still show, as they should.
   - Fixed: the "floating bars" were doorway heads (`ash_door_head`, trim over the partition doorway at 2.2 m) left standing when the partitions round them came down. Door heads now cut with the jambs.
 - **Picture:** the washed-out play stills were the Low preset, not the HUD: a still's `--picture=low` was saved to the shared `user://picture.json`, so later stills ran on Low (no SDFGI or SSAO; the sky's full ambient flattened every surface). A still's `--picture` is no longer saved, and Low takes less sky ambient (`PictureSettings.AmbientScale`). Still to check: Low shows no sun shadows in stills. `--hud=off` takes a still without the HUD for comparisons.
+- **HUD:** at 1280 px wide the button grid runs off the right edge, which can hide "People" and "Build".
 - **Content:** with seed 7 the street is empty (5 residents). Add more walkers, or test a seed with more people.
 
 ### People gaps
