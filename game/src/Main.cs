@@ -24,7 +24,9 @@ namespace Hearth;
 /// sky; <c>--overcast=0..1</c> extra grey; <c>--picture=low|medium|high</c> the picture preset (kept in
 /// <c>user://picture.json</c>); <c>--walls=cut|down|up</c> play mode's walls; <c>--at=x,z</c> looks at
 /// that point instead of following; <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera;
-/// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay.
+/// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
+/// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
+/// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD.
 /// </summary>
 public partial class Main : Node3D
 {
