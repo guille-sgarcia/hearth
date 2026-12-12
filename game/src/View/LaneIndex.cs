@@ -153,7 +153,9 @@ public sealed class LaneIndex
                     structure.Plan = new Rect2(box.Position.X, box.Position.Z, box.Size.X, box.Size.Z);
                     structure.FloorTop = box.End.Y;
                 }
-                if (kind == "trim" && name.Contains("_jamb_")) structure?.Jambs.Add(mesh);
+                // A doorway's jambs and the head over it come down with the partitions round them
+                // (left standing, the head floated over the cut rooms as a bar).
+                if (kind == "trim" && (name.Contains("_jamb_") || name.Contains("_door_head"))) structure?.Jambs.Add(mesh);
                 if (HearthMeta.Str(node, "hearth_glow") == "street") StreetGlow.Add(mesh);
                 if (name.EndsWith("_glass") || name.EndsWith("_pane") || name.Contains("clerestory"))
                 {

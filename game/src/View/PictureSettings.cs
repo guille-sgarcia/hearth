@@ -54,6 +54,14 @@ public sealed class PictureSettings
         public float? Scale { get; set; }
     }
 
+    /// <summary>
+    /// How much of the sky's ambient light the picture takes (<c>Atmosphere</c> multiplies by it).
+    /// Low has no SDFGI and no SSAO to shade the rooms, so the sky's full ambient lit every surface
+    /// alike and the picture went flat and milky (the washed-out play stills): it takes less.
+    /// </summary>
+    public static float AmbientScale { get; private set; } = 1f;
+    const float LowAmbient = 0.3f;
+
     /// <summary>Reads "low", "medium" or "high".</summary>
     public static bool TryParse(string text, out PictureQuality quality) =>
         System.Enum.TryParse(text.Trim(), true, out quality);
@@ -65,6 +73,7 @@ public sealed class PictureSettings
     public void Apply(Viewport viewport, Environment env, DirectionalLight3D? sun)
     {
         var q = Quality;
+        AmbientScale = q == PictureQuality.Low ? LowAmbient : 1f;
         env.SdfgiEnabled = q != PictureQuality.Low;
         env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;
         env.SsilEnabled = q == PictureQuality.High;

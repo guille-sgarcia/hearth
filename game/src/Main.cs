@@ -44,6 +44,8 @@ public partial class Main : Node3D
     /// <summary>--build[=OPS]: a still opens build mode once the figures are cut and runs these ops (BuildScript).</summary>
     string? _buildOps;
     BuildScript? _buildScript;
+    /// <summary>--hud=off: a still without the HUD (to compare the picture under it).</summary>
+    bool _hudOff;
     int _frames;
     int _settle = 90;
     int _waited;
@@ -70,6 +72,7 @@ public partial class Main : Node3D
         string? play = null;
         string? social = null;
         string? walk = null;
+        string? use = null;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -77,6 +80,7 @@ public partial class Main : Node3D
             {
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
+                case "--hud" when value == "off": _hudOff = true; break;
                 case "--frames" when int.TryParse(value, out var f): _settle = f; break;
                 case "--hour" when double.TryParse(value, CultureInfo.InvariantCulture, out var h): hour = h; break;
                 case "--sim-minutes" when double.TryParse(value, CultureInfo.InvariantCulture, out var m): simMinutes = m; break;
@@ -88,6 +92,7 @@ public partial class Main : Node3D
                 case "--play": play = value; break;
                 case "--social": social = value; break;
                 case "--walk": walk = value; break;
+                case "--use": use = value; break;
                 case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
@@ -115,6 +120,8 @@ public partial class Main : Node3D
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         _session = new PlaySession(world, saves);
         if (play != null) _session.Control(play);
+        // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
+        if (use != null) _session.UseDefault(use);
         // --social=ID:OFFER: the played person offers that to someone (a conversation for a still).
         if (social?.Split(':') is [var target, var offer]) _session.Social(target, offer);
         // --walk=x,z: the played person walks there (a walker for a still).
@@ -125,7 +132,7 @@ public partial class Main : Node3D
             _session.FastForward(simMinutes);
             GD.Print($"Sim: ran {simMinutes} minutes ahead in {clock.ElapsedMilliseconds} ms");
         }
-        else if (play != null || social != null || walk != null) _session.Sim.Advance(0);
+        else if (play != null || social != null || walk != null || use != null) _session.Sim.Advance(0);
         _session.Notice += (line) => GD.Print($"Notice: {line}");
         ReadSim();
         _air.Hour = _state.Hour;
@@ -149,6 +156,7 @@ public partial class Main : Node3D
         _portrait = new PortraitView(_people);
         AddChild(_portrait);
         AddHud(picture);
+        if (_hudOff) _hud.Visible = false;
         // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
         _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
         AddChild(_build);
@@ -163,7 +171,8 @@ public partial class Main : Node3D
         if (_distance is { } dist) _camera.TargetDistance = dist;
 
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
-        if (pictureChanged) picture.Save();
+        // A still's --picture is for that still: it does not change the player's saved choice.
+        if (pictureChanged && _shot == null) picture.Save();
 
         _people.Sync(_session.Snapshot, _session.ControlledId, focus, _state);
         // A still holds the day until its figures are cut (see _Process).

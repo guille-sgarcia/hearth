@@ -51,7 +51,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 
 - **Missing objects:**
   - Ash House's upper floor, porch, stoop, stairs, bathroom and bookcase kit pieces from `src/building/assets`: copy them in through `tools/sync-models.sh`. The build-mode work is adding this.
-  - Furniture that vanishes in some views. The sofa disappeared in the conversation still.
+  - Furniture that vanishes in some views: the sofa disappeared in an old conversation still. Not reproduced: with `--social=adele:chat --sim-minutes=0.4` (Adele on the sofa, Mira talking to her) and other conversation stills the sofa draws. `--use=OBJECT` stages a seated person for such stills.
 - **Not yet drawn:**
   - Riders: there is no cab in the view yet (`src/view/street-ride.ts`).
   - Front steps (`front-steps.ts`).
@@ -60,9 +60,9 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
   - Seat, appliance and yard contact probes are missing (`seat-contact.ts`, `appliance-contact.ts`, `yard-contact.ts`, `clip-contact.ts`).
   - Stair picking.
 - **Bugs:**
-  - Rain draws indoors.
-  - Some cut-down partition walls draw as floating bars.
-- **Picture:** the play stills look washed out next to the plain view stills. Check exposure and fog with the HUD layered on top.
+  - Fixed: rain drew indoors. The streak shader now drops any drop under a building's wall tops, whatever the particle collision did (fast drops stepped through the shelter boxes, and the height field saw the floor with the roof cut away). Drops above the wall line over a cut-away house still show, as they should.
+  - Fixed: the "floating bars" were doorway heads (`ash_door_head`, trim over the partition doorway at 2.2 m) left standing when the partitions round them came down. Door heads now cut with the jambs.
+- **Picture:** the washed-out play stills were the Low preset, not the HUD: a still's `--picture=low` was saved to the shared `user://picture.json`, so later stills ran on Low (no SDFGI or SSAO; the sky's full ambient flattened every surface). A still's `--picture` is no longer saved, and Low takes less sky ambient (`PictureSettings.AmbientScale`). Still to check: Low shows no sun shadows in stills. `--hud=off` takes a still without the HUD for comparisons.
 - **Content:** with seed 7 the street is empty (5 residents). Add more walkers, or test a seed with more people.
 
 ### People gaps
