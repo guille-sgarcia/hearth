@@ -222,15 +222,48 @@ public static class Lane
         return bond.Affinity;
     }
 
-    public static bool WillAcceptTalk(World world, Person guest, Person host)
+    public static bool WillAcceptTalk(World world, Person guest, Person host) =>
+        TalkBlock(world, guest, host) == null;
+
+    public static string? TalkBlock(World world, Person guest, Person host)
     {
-        if (IsBusy(host)) return false;
-        if (host.Needs.Energy < 18 || host.Needs.Hunger < 16) return false;
+        if (IsBusy(host)) return "busy";
+        if (host.Needs.Energy < 18) return "energy under 18";
+        if (host.Needs.Hunger < 16) return "hunger under 16";
         var affinity = Affinity(world, guest.Id, host.Id);
-        if (affinity >= 48) return true;
-        if (host.Needs.Social < 48) return true;
-        if (affinity < 8 && host.Needs.Social > 55) return false;
-        return host.Needs.Social < 70;
+        if (affinity >= 48) return null;
+        if (host.Needs.Social < 48) return null;
+        if (affinity < 8 && host.Needs.Social > 55) return "affinity under 8 with social above 55";
+        return host.Needs.Social < 70 ? null : "social at least 70";
+    }
+
+    public static Person? SwitchPlayed(World world)
+    {
+        var current = world.Agents.FirstOrDefault(agent => agent.Role == "player");
+        if (current == null) return null;
+        var home = world.Households.FirstOrDefault(item => item.Id == current.HouseholdId);
+        if (home == null) return current;
+        var members = new List<Person>();
+        foreach (var id in home.MemberIds)
+        {
+            var member = world.Agents.FirstOrDefault(agent => agent.Id == id);
+            if (member != null) members.Add(member);
+        }
+        var index = members.FindIndex(agent => agent.Id == current.Id);
+        if (index < 0 || members.Count < 2) return current;
+        var next = members[(index + 1) % members.Count];
+        FreeSeat(world, current);
+        current.Role = "resident";
+        current.NeedSet = "wellbeing";
+        BeginIntent(world, current, ChooseIntent(world, current));
+        var now = world.Clock.Day * 1440 + world.Clock.Minute;
+        if (current.Action is { Type: "go", Next: "idle" }) current.ThinkAt = now + 3;
+        FreeSeat(world, next);
+        next.Action = null;
+        next.Role = "player";
+        next.NeedSet = "simple";
+        next.ControlClear(world);
+        return next;
     }
 
     public static bool IsBusy(Person person)
@@ -1098,6 +1131,12 @@ public static class Lane
         world.Rng = roll.State;
         var index = Math.Min(band.Count - 1, (int)Math.Floor(roll.Value * band.Count));
         return band[index].Intent;
+    }
+
+    static void FreeSeat(World world, Person person)
+    {
+        foreach (var prop in world.Objects)
+            if (prop.OccupantId == person.Id) prop.OccupantId = null;
     }
 
     static void Remember(World world, Person person, string text, string otherId)
