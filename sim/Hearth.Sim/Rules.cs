@@ -496,6 +496,10 @@ public static class Rules
         "jonah" => 31,
         "adele" => 44,
         "ren" => 27,
+        "soren" => 36,
+        "maren" => 41,
+        "tess" => 33,
+        "hugo" => 52,
         _ => 32,
     };
 
