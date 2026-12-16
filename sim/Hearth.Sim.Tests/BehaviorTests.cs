@@ -309,4 +309,169 @@ public class BehaviorTests
         Assert.Equal("bob", loaded.Agents[0].Look.Hair);
         Assert.Throws<InvalidDataException>(() => Lane.Deserialize("{\"runtime\":\"typescript\",\"schemaVersion\":2,\"world\":{}}"));
     }
+
+    [Fact]
+    public void E_uses_the_offer_in_reach_not_the_first_one()
+    {
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        var bed = world.Objects.First(item => item.Id == "ash-bed");
+        mira.X = bed.UseX;
+        mira.Z = bed.UseZ;
+        mira.Action = null;
+        Park(world, "mira");
+        var offers = Lane.OffersInReach(world);
+        Assert.Equal(["sleep", "nap", "tidy"], offers.Select(offer => offer.OfferId).ToArray());
+        world.Control.UseTarget = bed.Id;
+        world.Control.UseIndex = 1;
+        world.Control.Interact = true;
+        Lane.Simulate(world, 0.05);
+        Assert.Equal("nap", mira.Action?.Clip);
+        Assert.Equal("", world.Control.Notice);
+    }
+
+    [Fact]
+    public void A_use_that_does_not_start_says_why()
+    {
+        var far = Lane.Create();
+        var mira = far.Agents.First(agent => agent.Id == "mira");
+        mira.X = 0;
+        mira.Z = -40;
+        mira.Action = null;
+        Park(far, "mira");
+        far.Control.Interact = true;
+        Lane.Simulate(far, 0.05);
+        Assert.Equal("Out of reach", far.Control.Notice);
+        Assert.Null(mira.Action);
+
+        var empty = Lane.Create();
+        var player = empty.Agents.First(agent => agent.Id == "mira");
+        var fridge = empty.Objects.First(item => item.Id == "ash-fridge");
+        fridge.Servings = 0;
+        player.X = fridge.UseX;
+        player.Z = fridge.UseZ;
+        player.Action = null;
+        Park(empty, "mira");
+        empty.Control.Interact = true;
+        Lane.Simulate(empty, 0.05);
+        Assert.Equal("No servings left", empty.Control.Notice);
+        Assert.Null(player.Action);
+        Assert.Equal(0, fridge.Servings);
+
+        var declined = Lane.Create();
+        var guest = declined.Agents.First(agent => agent.Id == "mira");
+        var ren = declined.Agents.First(agent => agent.Id == "ren");
+        guest.X = 0;
+        guest.Z = -40;
+        guest.Action = null;
+        ren.X = 0.4;
+        ren.Z = -40;
+        ren.Action = null;
+        ren.Needs.Social = 80;
+        ren.Needs.Energy = 80;
+        ren.Needs.Hunger = 80;
+        declined.Relationships.First(item => item.A == "mira" && item.B == "ren").Affinity = 7;
+        Park(declined, "mira", "ren");
+        Assert.False(Lane.WillAcceptTalk(declined, guest, ren));
+        declined.Control.Interact = true;
+        Lane.Simulate(declined, 0.05);
+        Assert.Equal("The other person declined", declined.Control.Notice);
+        Assert.NotEqual("talk", guest.Action?.Type);
+        Assert.Contains("The other person declined", Lane.ActionBar(declined));
+    }
+
+    [Fact]
+    public void A_snack_is_carried_food_and_the_table_eat_fills_hunger()
+    {
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        var fridge = world.Objects.First(item => item.Id == "ash-fridge");
+        var table = world.Objects.First(item => item.Id == "ash-table");
+        mira.X = fridge.UseX;
+        mira.Z = fridge.UseZ;
+        mira.Action = null;
+        mira.Needs.Hunger = 40;
+        Park(world, "mira");
+        var servings = fridge.Servings;
+        world.Control.Interact = true;
+        Lane.Simulate(world, 0.05);
+        Assert.Equal("snack", mira.Action?.Clip);
+        world.Clock.TimeScale = 1;
+        Lane.Simulate(world, 5);
+        Assert.Equal("food", mira.Carried);
+        Assert.Equal(servings - 1, fridge.Servings);
+        Assert.True(mira.Needs.Hunger <= 40);
+        var bar = Lane.ActionBar(world);
+        Assert.Contains("Carrying food", bar);
+        Assert.Contains("Table: [Eat]", bar);
+        Assert.Equal("eat", Lane.OffersInReach(world)[0].OfferId);
+        Assert.Equal("ash-table", Lane.OffersInReach(world)[0].TargetId);
+
+        world.Control.Interact = true;
+        Lane.Simulate(world, 0.05);
+        Assert.Equal("Out of reach", world.Control.Notice);
+        Assert.NotEqual("eat", mira.Action?.Clip);
+
+        mira.X = table.UseX;
+        mira.Z = table.UseZ;
+        var beforeEat = mira.Needs.Hunger;
+        world.Control.Interact = true;
+        Lane.Simulate(world, 0.05);
+        Assert.Equal("eat", mira.Action?.Clip);
+        Lane.Simulate(world, 8);
+        Assert.True(mira.Needs.Hunger > beforeEat + 20);
+        Assert.Equal("", mira.Carried);
+    }
+
+    [Fact]
+    public void A_new_morning_clears_the_duty_and_charges_rent()
+    {
+        var world = Lane.Create();
+        world.Clock.Minute = 1430;
+        world.Clock.TimeScale = 1;
+        Duty.Choose(world, "harbor", "hold");
+        Assert.Equal("hold", Duty.View(world, "harbor")!.Choice);
+        var money = world.Agents.ToDictionary(agent => agent.Id, agent => agent.Money);
+        Lane.Simulate(world, 20);
+        Assert.Equal(2, world.Clock.Day);
+        Assert.Equal("Tuesday", Rules.WeekdayName(world.Clock.Day));
+        Assert.Null(Duty.View(world, "harbor")!.Choice);
+        Duty.Choose(world, "harbor", "clear");
+        Assert.Equal("clear", Duty.View(world, "harbor")!.Choice);
+        Assert.Equal(money["mira"] - 10, world.Agents.First(agent => agent.Id == "mira").Money);
+        Assert.Equal(money["jonah"] - 10, world.Agents.First(agent => agent.Id == "jonah").Money);
+        Assert.Equal(money["adele"] - 8, world.Agents.First(agent => agent.Id == "adele").Money);
+        Assert.Equal(money["ren"] - 8, world.Agents.First(agent => agent.Id == "ren").Money);
+        Assert.Equal(money["nia"], world.Agents.First(agent => agent.Id == "nia").Money);
+    }
+
+    [Fact]
+    public void Starting_a_commute_aims_the_played_person_at_the_workplace()
+    {
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        var harbor = Catalog.SiteById("harbor");
+        Assert.NotNull(harbor);
+        Lane.StartCommute(world, mira, harbor);
+        Assert.Equal("go", mira.Action?.Type);
+        Assert.Equal("harbor", mira.Action?.WorkplaceId);
+        Assert.True(mira.Action?.Next is "shift" or "ride");
+    }
+
+    static void Park(World world, params string[] stay)
+    {
+        foreach (var other in world.Agents.Where(agent => !stay.Contains(agent.Id)))
+        {
+            other.X = 200;
+            other.Z = 200;
+            other.Needs.Hunger = 95;
+            other.Needs.Energy = 95;
+            other.Needs.Social = 95;
+            other.Needs.Purpose = 95;
+            other.Motives.Fun = 95;
+            other.SocialCooldown = 40;
+            other.ThinkAt = double.PositiveInfinity;
+            other.Action = new Act { Type = "use", Verb = "sit", Clip = "sit", Remaining = 500, Stage = "hold" };
+        }
+    }
 }

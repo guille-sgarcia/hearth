@@ -66,7 +66,12 @@ public sealed class Control
     public int WishStory { get; set; }
     public bool Interact { get; set; }
     public bool HasWish { get; set; }
+    public int UseIndex { get; set; }
+    public string UseTarget { get; set; } = "";
+    public string Notice { get; set; } = "";
 }
+
+public sealed record PlayerOffer(string TargetId, string TargetLabel, string OfferId, string Label);
 
 public sealed class FloorSpan
 {
@@ -443,33 +448,163 @@ public static class Lane
     public static bool StartPlayerUse(World world)
     {
         var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
-        if (player == null) return false;
-        Person? nearestPerson = null;
+        if (player == null)
+        {
+            world.Control.Notice = "Out of reach";
+            return false;
+        }
+        if (player.Carried == "food") return StartCarriedEat(world, player);
+        var (person, prop) = Closest(world, player);
+        if (person != null)
+        {
+            if (!WillAcceptTalk(world, player, person))
+            {
+                world.Control.Notice = "The other person declined";
+                return false;
+            }
+            world.Control.Notice = "";
+            player.Action = new Act { Type = "talk", PartnerId = person.Id, Remaining = 8, Label = "Talk" };
+            return true;
+        }
+        var offers = OffersInReach(world);
+        if (prop == null || offers.Count == 0)
+        {
+            world.Control.Notice = "Out of reach";
+            return false;
+        }
+        AlignOffer(world, offers);
+        var chosen = offers[world.Control.UseIndex];
+        var offer = Rules.OffersFor(prop.Fixture).First(item => item.Id == chosen.OfferId);
+        if (prop.Servings is <= 0 && offer.Clip is "snack" or "dish")
+        {
+            world.Control.Notice = "No servings left";
+            return false;
+        }
+        world.Control.Notice = "";
+        BeginUse(world, player, prop, offer);
+        return true;
+    }
+
+    public static IReadOnlyList<PlayerOffer> OffersInReach(World world)
+    {
+        var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
+        if (player == null) return [];
+        if (player.Carried == "food")
+        {
+            var table = TableFor(world, player);
+            if (table == null) return [];
+            var eat = Rules.OffersFor(table.Fixture).FirstOrDefault(item => item.Clip == "eat");
+            if (eat == null) return [];
+            return [new PlayerOffer(table.Id, table.Label, eat.Id, eat.Label)];
+        }
+        var (person, prop) = Closest(world, player);
+        if (person != null || prop == null) return [];
+        return Rules.OffersFor(prop.Fixture)
+            .Select(offer => new PlayerOffer(prop.Id, prop.Label, offer.Id, offer.Label))
+            .ToList();
+    }
+
+    public static void CycleOffer(World world, int delta)
+    {
+        var offers = OffersInReach(world);
+        if (offers.Count == 0) return;
+        AlignOffer(world, offers);
+        var count = offers.Count;
+        world.Control.UseIndex = ((world.Control.UseIndex + delta) % count + count) % count;
+    }
+
+    public static string ActionBar(World world)
+    {
+        var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
+        if (player == null) return "";
+        var lines = new List<string>();
+        if (player.Carried == "food") lines.Add("Carrying food");
+        var offers = OffersInReach(world);
+        if (offers.Count > 0)
+        {
+            AlignOffer(world, offers);
+            var labels = string.Join("  ", offers.Select((offer, index) =>
+                index == world.Control.UseIndex ? $"[{offer.Label}]" : offer.Label));
+            lines.Add($"{offers[0].TargetLabel}: {labels}");
+        }
+        else
+        {
+            var (person, _) = Closest(world, player);
+            if (person != null) lines.Add($"Talk with {person.Name.Split(' ')[0]}");
+        }
+        if (!string.IsNullOrEmpty(world.Control.Notice)) lines.Add(world.Control.Notice);
+        return string.Join("\n", lines);
+    }
+
+    static bool StartCarriedEat(World world, Person player)
+    {
+        var table = TableFor(world, player);
+        var offer = table == null ? null : Rules.OffersFor(table.Fixture).FirstOrDefault(item => item.Clip == "eat");
+        if (table == null || offer == null || Dist(player, table.UseX, table.UseZ) > 1.8)
+        {
+            world.Control.Notice = "Out of reach";
+            return false;
+        }
+        world.Control.Notice = "";
+        BeginUse(world, player, table, offer);
+        return true;
+    }
+
+    static (Person? Person, Prop? Prop) Closest(World world, Person player)
+    {
+        Person? person = null;
         var best = 1.8;
         foreach (var other in world.Agents)
         {
             if (other.Id == player.Id) continue;
             var distance = Dist(player, other.X, other.Z);
-            if (distance < best) { best = distance; nearestPerson = other; }
+            if (distance < best) { best = distance; person = other; }
         }
-        Prop? nearest = null;
+        Prop? prop = null;
         var objectDistance = best;
-        foreach (var prop in world.Objects)
+        foreach (var item in world.Objects)
         {
-            if (!MayEnter(world, player, prop)) continue;
-            var distance = Dist(player, prop.UseX, prop.UseZ);
-            if (distance < objectDistance) { objectDistance = distance; nearest = prop; }
+            if (!MayEnter(world, player, item)) continue;
+            var distance = Dist(player, item.UseX, item.UseZ);
+            if (distance < objectDistance) { objectDistance = distance; prop = item; }
         }
-        if (nearestPerson != null && best <= objectDistance && WillAcceptTalk(world, player, nearestPerson))
+        if (person != null && best <= objectDistance) return (person, null);
+        return (null, prop);
+    }
+
+    static void AlignOffer(World world, IReadOnlyList<PlayerOffer> offers)
+    {
+        if (offers.Count == 0) return;
+        if (world.Control.UseTarget != offers[0].TargetId)
         {
-            player.Action = new Act { Type = "talk", PartnerId = nearestPerson.Id, Remaining = 8, Label = "Talk" };
-            return true;
+            world.Control.UseTarget = offers[0].TargetId;
+            world.Control.UseIndex = 0;
         }
-        if (nearest == null) return false;
-        var offer = Rules.OffersFor(nearest.Fixture).FirstOrDefault();
-        if (offer == null) return false;
-        BeginUse(world, player, nearest, offer);
-        return true;
+        if (world.Control.UseIndex < 0 || world.Control.UseIndex >= offers.Count)
+            world.Control.UseIndex = 0;
+    }
+
+    static void ChargeRent(World world)
+    {
+        foreach (var home in world.Households)
+        {
+            if (home.Tenure != "rent") continue;
+            var rent = RentMarks(home);
+            foreach (var id in home.MemberIds)
+            {
+                var person = world.Agents.FirstOrDefault(agent => agent.Id == id);
+                if (person != null) person.Money -= rent;
+            }
+        }
+    }
+
+    static double RentMarks(Home home)
+    {
+        var house = Catalog.HouseById(home.HomeChunkId);
+        if (house == null || house.Kind != "house") return 1;
+        var span = Math.Round((house.MaxX - house.MinX) * (house.MaxZ - house.MinZ));
+        if (span <= 0) return 1;
+        return Math.Max(1, Math.Round(span / 12.0));
     }
 
     public static void Simulate(World world, double realSeconds)
@@ -603,7 +738,12 @@ public static class Lane
         var before = world.Clock.Day * 1440 + world.Clock.Minute;
         var day = world.Clock.Day;
         Rules.AdvanceClock(world.Clock, realSeconds);
-        if (world.Clock.Day != day) { /* a new morning; duties are not ported */ }
+        if (world.Clock.Day != day)
+        {
+            foreach (var post in world.Duties) post.Choice = null;
+            var mornings = world.Clock.Day - day;
+            for (var i = 0; i < mornings; i++) ChargeRent(world);
+        }
         foreach (var person in world.Agents)
         {
             person.AgeYears += simMinutes / 1440.0 * world.AgeYearsPerDay;
@@ -923,7 +1063,7 @@ public static class Lane
         };
     }
 
-    static void StartCommute(World world, Person person, WorkSite site)
+    public static void StartCommute(World world, Person person, WorkSite site)
     {
         var wet = Weather.Wet(Weather.At(world.Seed, world.Clock.Day, world.Clock.Minute));
         var meters = Rules.Hypot(site.UseX - person.X, site.UseZ - person.Z);

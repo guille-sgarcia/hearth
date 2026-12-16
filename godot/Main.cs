@@ -99,6 +99,8 @@ public partial class Main : Node3D
                 case Key.Key2: _world.Clock.TimeScale = Rules.PaceScale[2]; break;
                 case Key.Key3: _world.Clock.TimeScale = Rules.PaceScale[3]; break;
                 case Key.E: _world.Control.Interact = true; break;
+                case Key.Bracketleft: Lane.CycleOffer(_world, -1); break;
+                case Key.Bracketright: Lane.CycleOffer(_world, 1); break;
                 case Key.B: _buildMode = !_buildMode; break;
                 case Key.U: _buildStory = _buildStory == 0 ? 1 : 0; break;
                 case Key.Z when key.CtrlPressed: Lane.UndoBuild(_world); break;
@@ -132,6 +134,14 @@ public partial class Main : Node3D
         }
         var player = Player();
         if (player == null) return;
+        foreach (var site in Catalog.Sites)
+        {
+            if (hit.X < site.MinX || hit.X > site.MaxX || hit.Z < site.MinZ || hit.Z > site.MaxZ) continue;
+            _world.Control.Notice = "";
+            Lane.StartCommute(_world, player, site);
+            return;
+        }
+        _world.Control.Notice = "";
         _world.Control.WishX = hit.X;
         _world.Control.WishZ = hit.Z;
         _world.Control.WishStory = 0;
@@ -271,7 +281,7 @@ public partial class Main : Node3D
         AddChild(layer);
         var panel = new PanelContainer();
         panel.SetAnchorsPreset(Godot.Control.LayoutPreset.BottomWide);
-        panel.OffsetTop = -132;
+        panel.OffsetTop = -220;
         panel.OffsetBottom = -8;
         panel.OffsetLeft = 12;
         panel.OffsetRight = -12;
@@ -299,9 +309,11 @@ public partial class Main : Node3D
             ? $"\nCreator  height {player.Look.Height:0.00}  hair {player.Look.Hair}  skin {player.Look.Skin}  - = height  H hair"
             : "";
         var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (U story, Ctrl+Z undo)" : _creator ? "Creator" : "Play";
+        var bar = Lane.ActionBar(_world);
+        var barLine = bar.Length == 0 ? "" : $"\n{bar}";
         return $"{player.Name}  {home.Name}  {Rules.MoodLabel(player)}  {Rules.FormatClock(_world.Clock.Minute)} {Rules.PhaseLabel(Rules.PhaseOf(_world.Clock.Minute))}  {Weather.Label(sky)}  day {_world.Clock.Day} {Rules.WeekdayName(_world.Clock.Day)}\n" +
             $"Hunger {player.Needs.Hunger:0}   Energy {player.Needs.Energy:0}   Fun {player.Motives.Fun:0}   Hygiene {player.Motives.Hygiene:0}   Marks {player.Money:0}\n" +
-            $"{bonds}{dutyLine}{creator}\n{mode}    Click walks the grid    E use    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
+            $"{bonds}{dutyLine}{barLine}{creator}\n{mode}    Click walks the grid    [ ] choose    E use    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
     }
 
     void NextDuty()
