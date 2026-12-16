@@ -24,6 +24,9 @@ public partial class Main : Node3D
     double _pitch = 0.55;
     double _distance = 14;
     bool _dragging;
+    bool _wallDrag;
+    Vector3 _wallFrom;
+    MeshInstance3D? _wallGhost;
 
     public override void _Ready()
     {
@@ -52,6 +55,8 @@ public partial class Main : Node3D
         AddChild(ground);
 
         if (!LoadCity()) DrawHouses();
+        PlaceLoft();
+        PlaceStair();
         DrawPeople();
         BuildHud();
         PlaceCamera();
@@ -67,6 +72,7 @@ public partial class Main : Node3D
         }
         SyncPeople();
         SyncBuilt();
+        LoftCeiling.Apply(this, ViewingLoft());
         AimSun();
         PlaceCamera();
         _readout.Text = Readout();
@@ -80,13 +86,24 @@ public partial class Main : Node3D
                 _dragging = mouse.Pressed;
             if (mouse.ButtonIndex == MouseButton.WheelUp && mouse.Pressed) _distance = Math.Max(4, _distance - 1);
             if (mouse.ButtonIndex == MouseButton.WheelDown && mouse.Pressed) _distance = Math.Min(40, _distance + 1);
-            if (mouse.ButtonIndex == MouseButton.Left && mouse.Pressed)
-                Click(mouse.Position);
+            if (mouse.ButtonIndex == MouseButton.Left)
+            {
+                if (mouse.Pressed)
+                {
+                    if (_buildMode) BeginWall(mouse.Position);
+                    else Click(mouse.Position);
+                }
+                else if (_buildMode) EndWall(mouse.Position);
+            }
         }
-        else if (@event is InputEventMouseMotion motion && _dragging)
+        else if (@event is InputEventMouseMotion motion)
         {
-            _yaw -= motion.Relative.X * 0.005;
-            _pitch = Math.Clamp(_pitch - motion.Relative.Y * 0.005, 0.15, 1.2);
+            if (_dragging)
+            {
+                _yaw -= motion.Relative.X * 0.005;
+                _pitch = Math.Clamp(_pitch - motion.Relative.Y * 0.005, 0.15, 1.2);
+            }
+            if (_wallDrag) PreviewWall(motion.Position);
         }
         else if (@event is InputEventKey key && key.Pressed && !key.Echo)
         {
@@ -103,7 +120,10 @@ public partial class Main : Node3D
                     Lane.SwitchPlayed(_world);
                     GetViewport().SetInputAsHandled();
                     break;
-                case Key.B: _buildMode = !_buildMode; break;
+                case Key.B:
+                    _buildMode = !_buildMode;
+                    if (!_buildMode) CancelWall();
+                    break;
                 case Key.U: _buildStory = _buildStory == 0 ? 1 : 0; break;
                 case Key.Z when key.CtrlPressed: Lane.UndoBuild(_world); break;
                 case Key.Y when key.CtrlPressed: Lane.RedoBuild(_world); break;
@@ -120,26 +140,79 @@ public partial class Main : Node3D
 
     void Click(Vector2 screen)
     {
-        var from = _camera.ProjectRayOrigin(screen);
-        var dir = _camera.ProjectRayNormal(screen);
-        if (Math.Abs(dir.Y) < 1e-6) return;
-        var storyY = _buildStory <= 0 ? Rules.FinishedFloor : Rules.UpperSlabTop;
-        var y = _buildMode ? storyY : Rules.ExteriorGround;
-        var t = (y - from.Y) / dir.Y;
-        if (t < 0) return;
-        var hit = from + dir * (float)t;
-        if (_buildMode)
-        {
-            _buildHouse = NearestHouse(hit.X, hit.Z);
-            Lane.AddFloor(_world, _buildHouse, hit.X, hit.Z, _buildStory);
-            return;
-        }
         var player = Player();
         if (player == null) return;
+        var upstairs = ViewingLoft();
+        var plane = upstairs ? Rules.UpperSlabTop : Rules.ExteriorGround;
+        if (!TryHit(screen, plane, out var hit)) return;
+        var story = Loft.ClickStory(upstairs, hit.X, hit.Z);
+        if (story == 1 && !upstairs)
+            hit = new Vector3((float)Loft.HeadX, (float)Rules.UpperSlabTop, (float)Loft.HeadZ);
+        else if (story == 0 && upstairs && !TryHit(screen, Rules.ExteriorGround, out hit))
+            return;
         _world.Control.WishX = hit.X;
         _world.Control.WishZ = hit.Z;
-        _world.Control.WishStory = 0;
+        _world.Control.WishStory = story;
         _world.Control.HasWish = true;
+    }
+
+    void BeginWall(Vector2 screen)
+    {
+        var y = _buildStory <= 0 ? Rules.FinishedFloor : Rules.UpperSlabTop;
+        if (!TryHit(screen, y, out var hit)) return;
+        _wallDrag = true;
+        _wallFrom = hit;
+        _buildHouse = NearestHouse(hit.X, hit.Z);
+        ShowWallGhost(_wallFrom, hit);
+    }
+
+    void PreviewWall(Vector2 screen)
+    {
+        var y = _buildStory <= 0 ? Rules.FinishedFloor : Rules.UpperSlabTop;
+        if (!TryHit(screen, y, out var hit)) return;
+        ShowWallGhost(_wallFrom, hit);
+    }
+
+    void EndWall(Vector2 screen)
+    {
+        if (!_wallDrag) return;
+        _wallDrag = false;
+        ClearWallGhost();
+        if (!_buildMode) return;
+        var y = _buildStory <= 0 ? Rules.FinishedFloor : Rules.UpperSlabTop;
+        if (!TryHit(screen, y, out var hit)) return;
+        var a = Rules.Snap(_wallFrom.X, _wallFrom.Z);
+        var b = Rules.Snap(hit.X, hit.Z);
+        _buildHouse = NearestHouse((a.X + b.X) / 2, (a.Z + b.Z) / 2);
+        if (Math.Abs(a.X - b.X) < 1e-6 && Math.Abs(a.Z - b.Z) < 1e-6)
+            Lane.AddFloor(_world, _buildHouse, a.X, a.Z, _buildStory);
+        else
+            Lane.AddWall(_world, _buildHouse, a.X, a.Z, b.X, b.Z, _buildStory);
+    }
+
+    void CancelWall()
+    {
+        _wallDrag = false;
+        ClearWallGhost();
+    }
+
+    bool TryHit(Vector2 screen, double y, out Vector3 hit)
+    {
+        hit = default;
+        var from = _camera.ProjectRayOrigin(screen);
+        var dir = _camera.ProjectRayNormal(screen);
+        if (Math.Abs(dir.Y) < 1e-6) return false;
+        var t = (y - from.Y) / dir.Y;
+        if (t < 0) return false;
+        hit = from + dir * (float)t;
+        return true;
+    }
+
+    bool ViewingLoft()
+    {
+        var player = Player();
+        if (player != null && player.Story > 0) return true;
+        return _buildStory > 0;
     }
 
     bool LoadCity()
@@ -181,9 +254,15 @@ public partial class Main : Node3D
             walls.MaterialOverride = material;
             AddChild(walls);
         }
-        var loft = Catalog.Houses[0];
+    }
+
+    void PlaceLoft()
+    {
+        var loft = Catalog.HouseById("ash-house");
+        if (loft == null) return;
         var slab = new MeshInstance3D
         {
+            Name = "AshLoftSlab",
             Mesh = new BoxMesh
             {
                 Size = new Vector3((float)(loft.MaxX - loft.MinX - 0.64), (float)Rules.SlabThickness, (float)(loft.MaxZ - loft.MinZ - 0.64)),
@@ -195,6 +274,45 @@ public partial class Main : Node3D
         };
         slab.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(loft.Floor) };
         AddChild(slab);
+    }
+
+    void PlaceStair()
+    {
+        var path = ProjectSettings.GlobalizePath("res://");
+        var glb = Path.GetFullPath(Path.Combine(path, "..", "public", "models", "props", "ash-stair.glb"));
+        Node3D? stair = null;
+        if (File.Exists(glb))
+        {
+            var doc = new GltfDocument();
+            var state = new GltfState();
+            if (doc.AppendFromFile(glb, state) == Error.Ok)
+                stair = doc.GenerateScene(state) as Node3D;
+        }
+        stair ??= FallbackStair();
+        stair.Name = "AshStair";
+        stair.Position = new Vector3((float)Loft.CenterX, (float)Rules.FinishedFloor, (float)Loft.CenterZ);
+        stair.Rotation = new Vector3(0, -(float)Math.PI / 2, 0);
+        AddChild(stair);
+    }
+
+    static Node3D FallbackStair()
+    {
+        var root = new Node3D();
+        const int steps = 14;
+        var tread = (float)(Loft.Run / steps);
+        var riser = (float)((Rules.UpperSlabTop - Rules.FinishedFloor) / steps);
+        var material = new StandardMaterial3D { AlbedoColor = new Color("9a7048") };
+        for (var i = 0; i < steps; i++)
+        {
+            var step = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(tread, riser, (float)Loft.Width) },
+                Position = new Vector3((float)(-Loft.Run / 2 + tread / 2 + i * tread), riser / 2 + i * riser, 0),
+                MaterialOverride = material,
+            };
+            root.AddChild(step);
+        }
+        return root;
     }
 
     void DrawPeople()
@@ -242,6 +360,57 @@ public partial class Main : Node3D
             AddChild(mesh);
             _built.Add(mesh);
         }
+        foreach (var wall in _world.Building.Walls) DrawWall(wall);
+    }
+
+    void DrawWall(WallSpan wall)
+    {
+        var dx = wall.Bx - wall.Ax;
+        var dz = wall.Bz - wall.Az;
+        var length = Math.Sqrt(dx * dx + dz * dz);
+        if (length < 0.05) return;
+        var houseId = wall.HouseholdId.EndsWith("-house", StringComparison.Ordinal) ? wall.HouseholdId : wall.HouseholdId + "-house";
+        var house = Catalog.HouseById(houseId);
+        var baseY = wall.Story <= 0 ? 0 : Rules.UpperSlabTop;
+        var mesh = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3((float)Nav.WallThickness, (float)wall.Height, (float)length) },
+            Position = new Vector3((float)((wall.Ax + wall.Bx) / 2), (float)(baseY + wall.Height / 2), (float)((wall.Az + wall.Bz) / 2)),
+            Rotation = new Vector3(0, (float)Math.Atan2(dx, dz), 0),
+        };
+        mesh.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(house?.Plaster ?? "#e4d0bc") };
+        AddChild(mesh);
+        _built.Add(mesh);
+    }
+
+    void ShowWallGhost(Vector3 a, Vector3 b)
+    {
+        var dx = b.X - a.X;
+        var dz = b.Z - a.Z;
+        var length = Math.Sqrt(dx * dx + dz * dz);
+        if (_wallGhost == null)
+        {
+            _wallGhost = new MeshInstance3D { Name = "WallGhost" };
+            var material = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.89f, 0.82f, 0.74f, 0.45f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            };
+            _wallGhost.MaterialOverride = material;
+            AddChild(_wallGhost);
+        }
+        var height = _buildStory <= 0 ? (float)Rules.GroundWallTop : (float)Rules.StoryHeight;
+        var baseY = _buildStory <= 0 ? 0f : (float)Rules.UpperSlabTop;
+        _wallGhost.Mesh = new BoxMesh { Size = new Vector3((float)Nav.WallThickness, height, Math.Max((float)length, 0.05f)) };
+        _wallGhost.Position = new Vector3((a.X + b.X) / 2, baseY + height / 2, (a.Z + b.Z) / 2);
+        _wallGhost.Rotation = new Vector3(0, (float)Math.Atan2(dx, dz), 0);
+    }
+
+    void ClearWallGhost()
+    {
+        if (_wallGhost == null) return;
+        _wallGhost.QueueFree();
+        _wallGhost = null;
     }
 
     void AimSun()
@@ -307,10 +476,10 @@ public partial class Main : Node3D
         var creator = _creator
             ? $"\nCreator  height {player.Look.Height:0.00}  hair {player.Look.Hair}  skin {player.Look.Skin}  - = height  H hair"
             : "";
-        var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (U story, Ctrl+Z undo)" : _creator ? "Creator" : "Play";
+        var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (drag a wall, click a floor, U story, Ctrl+Z undo)" : _creator ? "Creator" : "Play";
         return $"{player.Name}  {home.Name}  {Rules.MoodLabel(player)}  {Rules.FormatClock(_world.Clock.Minute)} {Rules.PhaseLabel(Rules.PhaseOf(_world.Clock.Minute))}  {Weather.Label(sky)}  day {_world.Clock.Day} {Rules.WeekdayName(_world.Clock.Day)}\n" +
             $"Hunger {player.Needs.Hunger:0}   Energy {player.Needs.Energy:0}   Fun {player.Motives.Fun:0}   Hygiene {player.Motives.Hygiene:0}   Marks {player.Money:0}\n" +
-            $"{bonds}{memoryLine}{dutyLine}{creator}\n{mode}    Click walks the grid    E use    Tab switch    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
+            $"{bonds}{memoryLine}{dutyLine}{creator}\n{mode}    Click walks the grid    U upstairs    E use    Tab switch    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
     }
 
     void NextDuty()
