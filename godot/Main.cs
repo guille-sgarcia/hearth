@@ -100,6 +100,10 @@ public partial class Main : Node3D
                 case Key.Key2: _world.Clock.TimeScale = Rules.PaceScale[2]; break;
                 case Key.Key3: _world.Clock.TimeScale = Rules.PaceScale[3]; break;
                 case Key.E: _world.Control.Interact = true; break;
+                case Key.Tab:
+                    Lane.SwitchPlayed(_world);
+                    GetViewport().SetInputAsHandled();
+                    break;
                 case Key.B: _buildMode = !_buildMode; break;
                 case Key.U: _buildStory = _buildStory == 0 ? 1 : 0; break;
                 case Key.Z when key.CtrlPressed: Lane.UndoBuild(_world); break;
@@ -312,8 +316,13 @@ public partial class Main : Node3D
         var bonds = string.Join("  ", _world.Agents.Where(agent => agent.Id != player.Id).Select(agent =>
         {
             var affinity = Lane.Affinity(_world, player.Id, agent.Id);
-            return $"{agent.Name.Split(' ')[0]} {Rules.BondLabel(affinity)}";
+            var feeling = Bonds.Between(_world, player.Id, agent.Id);
+            var line = $"{agent.Name.Split(' ')[0]} {Bonds.Label(feeling)} {Rules.BondLabel(affinity)}";
+            var block = Lane.TalkBlock(_world, player, agent);
+            return block == null ? line : $"{line} - {block}";
         }));
+        var memory = player.Memory.LastOrDefault();
+        var memoryLine = memory == null || memory.Text.Length == 0 ? "" : $"\n{memory.Text}";
         var sky = Weather.At(_world.Seed, _world.Clock.Day, _world.Clock.Minute);
         var duty = NearestDuty();
         var dutyLine = duty == null ? "" : $"\n{duty.Name}: {duty.Demand}  [{string.Join(" / ", duty.Choices.Select(choice => choice.Label))}]  D to choose";
@@ -323,7 +332,7 @@ public partial class Main : Node3D
         var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (U story, Ctrl+Z undo)" : _creator ? "Creator" : "Play";
         return $"{player.Name}  {home.Name}  {Rules.MoodLabel(player)}  {Rules.FormatClock(_world.Clock.Minute)} {Rules.PhaseLabel(Rules.PhaseOf(_world.Clock.Minute))}  {Weather.Label(sky)}  day {_world.Clock.Day} {Rules.WeekdayName(_world.Clock.Day)}\n" +
             $"Hunger {player.Needs.Hunger:0}   Energy {player.Needs.Energy:0}   Fun {player.Motives.Fun:0}   Hygiene {player.Motives.Hygiene:0}   Marks {player.Money:0}\n" +
-            $"{bonds}{dutyLine}{creator}\n{mode}    Click walks the grid    E use    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
+            $"{bonds}{memoryLine}{dutyLine}{creator}\n{mode}    Click walks the grid    E use    Tab switch    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
     }
 
     void NextDuty()

@@ -395,4 +395,98 @@ public class BehaviorTests
         Lane.Simulate(world, 60);
         Assert.Equal(money + 7, tess.Money);
     }
+
+    [Fact]
+    public void Tab_plays_the_next_household_member_and_the_one_left_starts_an_intent()
+    {
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        var jonah = world.Agents.First(agent => agent.Id == "jonah");
+        var sofa = world.Objects.First(item => item.Id == "ash-sofa");
+        sofa.OccupantId = mira.Id;
+
+        var played = Lane.SwitchPlayed(world);
+        Assert.Same(jonah, played);
+        Assert.Equal("player", jonah.Role);
+        Assert.Equal("simple", jonah.NeedSet);
+        Assert.Null(jonah.Action);
+        Assert.Equal("resident", mira.Role);
+        Assert.Equal("wellbeing", mira.NeedSet);
+        Assert.NotNull(mira.Action);
+        Assert.False(string.IsNullOrEmpty(mira.LastAct));
+        Assert.NotEqual(mira.Id, sofa.OccupantId);
+        Assert.Equal(1, world.Agents.Count(agent => agent.Role == "player"));
+
+        var back = Lane.SwitchPlayed(world);
+        Assert.Same(mira, back);
+        Assert.Equal("player", mira.Role);
+        Assert.Equal("simple", mira.NeedSet);
+        Assert.Null(mira.Action);
+        Assert.Equal("resident", jonah.Role);
+        Assert.Equal("wellbeing", jonah.NeedSet);
+        Assert.NotNull(jonah.Action);
+
+        var maple = Lane.Create();
+        foreach (var person in maple.Agents)
+        {
+            person.Role = person.Id == "nia" ? "player" : "resident";
+            person.NeedSet = person.Role == "player" ? "simple" : "wellbeing";
+        }
+        var nia = maple.Agents.First(agent => agent.Id == "nia");
+        Assert.Same(nia, Lane.SwitchPlayed(maple));
+        Assert.Equal("player", nia.Role);
+        Assert.Equal("resident", maple.Agents.First(agent => agent.Id == "mira").Role);
+    }
+
+    [Fact]
+    public void A_refused_talk_names_the_check_that_failed()
+    {
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        var ren = world.Agents.First(agent => agent.Id == "ren");
+        ren.Needs.Energy = 80;
+        ren.Needs.Hunger = 80;
+        ren.Needs.Social = 40;
+        ren.Action = new Act { Type = "use", Verb = "sit", Clip = "sit", Remaining = 10, Stage = "hold" };
+        Assert.Equal("busy", Lane.TalkBlock(world, mira, ren));
+        Assert.False(Lane.WillAcceptTalk(world, mira, ren));
+
+        ren.Action = null;
+        ren.Needs.Energy = 17;
+        Assert.Equal("energy under 18", Lane.TalkBlock(world, mira, ren));
+
+        ren.Needs.Energy = 18;
+        ren.Needs.Hunger = 15;
+        Assert.Equal("hunger under 16", Lane.TalkBlock(world, mira, ren));
+
+        ren.Needs.Hunger = 16;
+        Assert.Null(Lane.TalkBlock(world, mira, ren));
+        Assert.True(Lane.WillAcceptTalk(world, mira, ren));
+
+        ren.Needs.Social = 80;
+        var bond = world.Relationships.First(item => item.A == "mira" && item.B == "ren");
+        bond.Affinity = 7;
+        Assert.Equal("affinity under 8 with social above 55", Lane.TalkBlock(world, mira, ren));
+        Assert.False(Lane.WillAcceptTalk(world, mira, ren));
+
+        bond.Affinity = 20;
+        Assert.Equal("social at least 70", Lane.TalkBlock(world, mira, ren));
+
+        bond.Affinity = 48;
+        Assert.Null(Lane.TalkBlock(world, mira, ren));
+        Assert.True(Lane.WillAcceptTalk(world, mira, ren));
+    }
+
+    [Fact]
+    public void A_finished_talk_keeps_the_memory_line_it_wrote()
+    {
+        var world = Lane.Create();
+        var ren = world.Agents.First(agent => agent.Id == "ren");
+        var adele = world.Agents.First(agent => agent.Id == "adele");
+        ren.Action = new Act { Type = "talk", PartnerId = "adele", Remaining = 0.1 };
+        Lane.Simulate(world, 1);
+        var affinity = Lane.Affinity(world, "adele", "ren");
+        Assert.Equal($"Spoke together ({Rules.BondLabel(affinity)})", ren.Memory[^1].Text);
+        Assert.Equal("Spoke with Ren Park", adele.Memory[^1].Text);
+    }
 }
