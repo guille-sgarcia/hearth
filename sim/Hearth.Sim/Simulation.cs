@@ -149,6 +149,10 @@ public static class Lane
                 new Home { Id = "ash", Name = "Ash House", HomeChunkId = "ash-house", MemberIds = ["mira", "jonah"], Tenure = "rent" },
                 new Home { Id = "birch", Name = "Birch House", HomeChunkId = "birch-house", MemberIds = ["adele", "ren"], Tenure = "rent" },
                 new Home { Id = "maple", Name = "Maple House", HomeChunkId = "maple-house", MemberIds = ["nia"], Tenure = "own" },
+                new Home { Id = "cedar", Name = "Cedar House", HomeChunkId = "cedar-house", MemberIds = ["soren"], Tenure = "own" },
+                new Home { Id = "willow", Name = "Willow House", HomeChunkId = "willow-house", MemberIds = ["maren"], Tenure = "own" },
+                new Home { Id = "moss", Name = "Moss House", HomeChunkId = "moss-house", MemberIds = ["tess"], Tenure = "own" },
+                new Home { Id = "orchard", Name = "Orchard House", HomeChunkId = "orchard-house", MemberIds = ["hugo"], Tenure = "own" },
             ],
             Objects = Catalog.TemplateObjects(),
             Relationships =
@@ -159,6 +163,11 @@ public static class Lane
                 Bond("adele", "jonah", 22, 1),
                 Bond("jonah", "ren", 16, 0),
                 Bond("adele", "ren", 11, 0),
+                Bond("nia", "soren", 14, 1),
+                Bond("maren", "soren", 11, 0),
+                Bond("maren", "tess", 18, 1),
+                Bond("hugo", "tess", 9, 0),
+                Bond("hugo", "nia", 16, 1),
             ],
             Visits =
             [
@@ -173,6 +182,10 @@ public static class Lane
             Person(world, "adele", "Adele Voss", "resident", "birch", 7.1, 10.05, 0, 70, 76, 62, 34, 0.36, 0.92, false, 0.2, 0.9, 42),
             Person(world, "ren", "Ren Park", "resident", "birch", 21.15, 4.55, 0.9, 64, 68, 36, 60, 0.48, 0.4, true, 0.74, 0.36, 15),
             Person(world, "nia", "Nia Calder", "resident", "maple", 10, -16, Math.PI, 70, 74, 52, 64, 0.42, 0.58, false, 0.4, 0.66, 22),
+            Person(world, "soren", "Soren Hale", "resident", "cedar", -27.2, 9.2, Math.PI, 62, 70, 48, 40, 0.35, 0.72, false, 0.55, 0.4, 18),
+            Person(world, "maren", "Maren Holt", "resident", "willow", -13.2, -16.5, 0, 66, 58, 44, 36, 0.28, 0.8, true, 0.33, 0.7, 27),
+            Person(world, "tess", "Tess Quinn", "resident", "moss", -29.2, -15.2, 0, 74, 72, 40, 48, 0.7, 0.64, false, 0.36, 0.78, 31),
+            Person(world, "hugo", "Hugo Pell", "resident", "orchard", 25.2, -15.4, 0, 68, 66, 55, 32, 0.22, 0.84, false, 0.48, 0.6, 16),
         ];
         var opened = world.Clock.Day * 1440 + world.Clock.Minute;
         foreach (var person in world.Agents)
@@ -187,6 +200,10 @@ public static class Lane
         LookOf(world, "adele", 0.30, "#94603c", "bob", "#17120f", "#f4f1ec", "#2c3e6b");
         LookOf(world, "ren", 0.50, "#e8c4a4", "crop", "#3a2619", "#f0c94a", "#4a5a7a");
         LookOf(world, "nia", 0.58, "#c48862", "pony", "#1c140f", "#6e8f72", "#3d342c");
+        LookOf(world, "soren", 0.62, "#d7a57a", "crop", "#3a2618", "#6a8f4a", "#4a4034");
+        LookOf(world, "maren", 0.44, "#e8c4a4", "long", "#6b3a28", "#c47a52", "#3d342c");
+        LookOf(world, "tess", 0.36, "#c48862", "bob", "#1c140f", "#f4f1ea", "#5e8a84");
+        LookOf(world, "hugo", 0.55, "#efc4a4", "sidepart", "#2a241c", "#3e4c66", "#c4a574");
         var jonah = world.Agents.First(agent => agent.Id == "jonah");
         jonah.Action = new Act
         {

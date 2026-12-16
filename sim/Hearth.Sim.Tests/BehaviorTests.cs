@@ -23,7 +23,7 @@ public class BehaviorTests
         Assert.Equal("09:24", Rules.FormatClock(world.Clock.Minute));
         Assert.Equal("morning", Rules.PhaseOf(world.Clock.Minute));
         Assert.Equal("Monday", Rules.WeekdayName(world.Clock.Day));
-        Assert.Equal(5, world.Agents.Count);
+        Assert.Equal(9, world.Agents.Count);
         Assert.Equal("Mira Ellison", world.Agents[0].Name);
         Assert.Equal(10, world.Objects.First(item => item.Id == "ash-fridge").Servings);
     }
@@ -308,6 +308,92 @@ public class BehaviorTests
         Assert.Equal(0.82, loaded.Agents[0].Look.Height);
         Assert.Equal("bob", loaded.Agents[0].Look.Hair);
         Assert.Throws<InvalidDataException>(() => Lane.Deserialize("{\"runtime\":\"typescript\",\"schemaVersion\":2,\"world\":{}}"));
+    }
+
+    [Fact]
+    public void The_empty_houses_leave_for_open_shifts()
+    {
+        var world = Lane.Create();
+        Assert.Equal(["soren"], world.Households.First(home => home.Id == "cedar").MemberIds);
+        Assert.Equal(["maren"], world.Households.First(home => home.Id == "willow").MemberIds);
+        Assert.Equal(["tess"], world.Households.First(home => home.Id == "moss").MemberIds);
+        Assert.Equal(["hugo"], world.Households.First(home => home.Id == "orchard").MemberIds);
+        var posts = new Dictionary<string, string>
+        {
+            ["nia"] = "ferry",
+            ["soren"] = "orchard-rows",
+            ["maren"] = "kiln-market",
+            ["tess"] = "clinic",
+            ["hugo"] = "reading-room",
+        };
+        world.Clock.Minute = 10 * 60;
+        foreach (var (id, workplace) in posts)
+        {
+            var person = world.Agents.First(agent => agent.Id == id);
+            person.Needs.Hunger = 90;
+            person.Needs.Energy = 90;
+            person.Needs.Social = 88;
+            person.Needs.Purpose = 12;
+            person.Motives.Fun = 90;
+            person.Motives.Hygiene = 90;
+            person.Motives.Comfort = 90;
+            person.Traits.Diligence = 0.92;
+            person.Traits.Sociability = 0.2;
+            person.Traits.Playfulness = 0.2;
+            person.SocialCooldown = 30;
+            person.Goals.Clear();
+            person.Action = null;
+            person.LastAct = "";
+            var intent = Lane.ChooseIntent(world, person);
+            Assert.Equal("job", intent.Type);
+            Assert.Equal(workplace, intent.WorkplaceId);
+            var site = Catalog.SiteById(workplace);
+            Assert.NotNull(site);
+            person.X = site!.DoorX;
+            person.Z = site.MinZ - 0.8;
+            Lane.BeginIntent(world, person, intent);
+            Assert.Equal("going", person.Commute?.Status);
+            Assert.Equal(workplace, person.Commute?.WorkplaceId);
+            Assert.Equal("go", person.Action?.Type);
+            Assert.Equal("shift", person.Action?.Next);
+        }
+
+        Lane.Simulate(world, 12);
+        foreach (var (id, workplace) in posts)
+        {
+            var person = world.Agents.First(agent => agent.Id == id);
+            Assert.Equal("shift", person.Action?.Type);
+            Assert.Equal(workplace, person.Action?.WorkplaceId);
+        }
+
+        var adele = world.Agents.First(agent => agent.Id == "adele");
+        adele.Action = null;
+        adele.Needs.Hunger = 80;
+        adele.Needs.Energy = 80;
+        adele.Needs.Social = 80;
+        adele.Needs.Purpose = 92;
+        adele.Motives.Fun = 90;
+        adele.Motives.Hygiene = 90;
+        adele.Motives.Comfort = 90;
+        adele.SocialCooldown = 40;
+        adele.Goals.Clear();
+        adele.LastAct = "";
+        adele.X = 0;
+        adele.Z = 0;
+        var study = Lane.ChooseIntent(world, adele);
+        Assert.Equal("study", study.Type);
+        Lane.BeginIntent(world, adele, study);
+        Assert.Equal("ash-bookcase", adele.Action?.ObjectId);
+        Assert.Equal(5.35, Study.X);
+        Assert.Equal(9.3, Study.Z);
+
+        var tess = world.Agents.First(agent => agent.Id == "tess");
+        world.Clock.Minute = 10 * 60;
+        world.Clock.TimeScale = 1;
+        tess.ThinkAt = double.PositiveInfinity;
+        var money = tess.Money;
+        Lane.Simulate(world, 60);
+        Assert.Equal(money + 7, tess.Money);
     }
 
     [Fact]

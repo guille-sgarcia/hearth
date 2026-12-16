@@ -52,6 +52,7 @@ public partial class Main : Node3D
         AddChild(ground);
 
         if (!LoadCity()) DrawHouses();
+        PlaceShells();
         DrawPeople();
         BuildHud();
         PlaceCamera();
@@ -165,6 +166,27 @@ public partial class Main : Node3D
         scene.Name = "CinderLane";
         AddChild(scene);
         return true;
+    }
+
+    void PlaceShells()
+    {
+        PlaceShell(Catalog.SiteById("clinic"));
+        PlaceShell(Catalog.SiteById("reading-room"));
+    }
+
+    void PlaceShell(WorkSite? site)
+    {
+        if (site == null) return;
+        var path = ProjectSettings.GlobalizePath("res://");
+        var glb = Path.GetFullPath(Path.Combine(path, "..", "public", "models", "shells", site.Id + ".glb"));
+        if (!File.Exists(glb)) return;
+        var doc = new GltfDocument();
+        var state = new GltfState();
+        if (doc.AppendFromFile(glb, state) != Error.Ok) return;
+        if (doc.GenerateScene(state) is not Node3D node) return;
+        node.Name = site.Id;
+        node.Position = new Vector3((float)((site.MinX + site.MaxX) / 2), 0, (float)((site.MinZ + site.MaxZ) / 2));
+        AddChild(node);
     }
 
     void DrawHouses()
@@ -409,6 +431,10 @@ public partial class Main : Node3D
         "jonah" => new Color("2f6f8f"),
         "adele" => new Color("2c3e6b"),
         "ren" => new Color("f0c94a"),
+        "soren" => new Color("6a8f4a"),
+        "maren" => new Color("c47a52"),
+        "tess" => new Color("5e8a84"),
+        "hugo" => new Color("3e4c66"),
         _ => new Color("6e8f72"),
     };
 }

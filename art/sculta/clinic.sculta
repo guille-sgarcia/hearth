@@ -1,0 +1,54 @@
+# Lane clinic shell. Metres, Z-up in Sculta, Y-up in the GLB.
+# Bottom is z0=0 (the CLI rejects --pivot). Street ground stays y=0.
+# Footprint centerlines match Catalog: 6.4 by 5.4, door on the south face.
+units("m")
+
+plaster = (0.957, 0.945, 0.918)
+shingle = (0.369, 0.541, 0.518)
+floor_c = (0.851, 0.796, 0.722)
+door_c = (0.184, 0.310, 0.298)
+trim_c = (0.969, 0.953, 0.925)
+glass_c = (0.835, 0.918, 0.949)
+cross_c = (0.706, 0.275, 0.255)
+brass_c = (0.776, 0.639, 0.353)
+cloth_c = (0.910, 0.925, 0.918)
+inside_c = (0.965, 0.949, 0.910)
+
+clinic_floor = box(6.50, 5.50, 0.06, z0=0) | mat("clinic_floor", color=floor_c, roughness=0.82)
+clinic_west = box(0.22, 5.62, 2.7, z0=0, at=(-3.2, 0, 0)) | cut(box(0.50, 1.20, 1.15, z0=0.80, at=(-3.2, 0.15, 0))) | mat("clinic_wall", color=plaster, roughness=0.88)
+clinic_east = box(0.22, 5.62, 2.7, z0=0, at=(3.2, 0, 0)) | cut(box(0.50, 1.20, 1.15, z0=0.90, at=(3.2, -0.35, 0))) | mat("clinic_wall_e", color=plaster, roughness=0.88)
+clinic_north = box(6.18, 0.22, 2.7, z0=0, at=(0, -2.7, 0)) | cut(box(1.40, 0.50, 0.62, z0=1.70, at=(0.2, -2.7, 0))) | mat("clinic_wall_n", color=plaster, roughness=0.88)
+clinic_south = box(6.18, 0.22, 2.7, z0=0, at=(0, 2.7, 0)) | cut(box(2.10, 0.60, 2.24, z0=0, at=(0, 2.7, 0))) | cut(box(1.35, 0.60, 1.55, z0=0.42, at=(-2.07, 2.7, 0))) | cut(box(1.35, 0.60, 1.15, z0=0.72, at=(2.07, 2.7, 0))) | mat("clinic_wall_s", color=plaster, roughness=0.88)
+clinic_ceiling = box(6.30, 5.30, 0.08, z0=2.52) | mat("clinic_ceiling", color=inside_c, roughness=0.9)
+clinic_roof = loft([(2.7, [(-3.59, -3.09), (3.59, -3.09), (3.59, 3.09), (-3.59, 3.09)]), (3.85, [(-3.59, -0.02), (3.59, -0.02), (3.59, 0.02), (-3.59, 0.02)])]) | mat("clinic_roof", color=shingle, roughness=0.74)
+
+clinic_corner_se = box(0.08, 0.08, 2.72, z0=0, at=(3.34, 2.84, 0)) | mat("clinic_trim", color=trim_c, roughness=0.5)
+clinic_corner_sw = box(0.08, 0.08, 2.72, z0=0, at=(-3.34, 2.84, 0)) | mat("clinic_trim_sw", color=trim_c, roughness=0.5)
+clinic_corner_ne = box(0.08, 0.08, 2.72, z0=0, at=(3.34, -2.84, 0)) | mat("clinic_trim_ne", color=trim_c, roughness=0.5)
+clinic_corner_nw = box(0.08, 0.08, 2.72, z0=0, at=(-3.34, -2.84, 0)) | mat("clinic_trim_nw", color=trim_c, roughness=0.5)
+
+clinic_glass_w = box(0.03, 1.08, 1.02, z0=0.86, at=(-3.2, 0.15, 0)) | mat("clinic_glass", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+clinic_glass_e = box(0.03, 1.08, 1.02, z0=0.96, at=(3.2, -0.35, 0)) | mat("clinic_glass_e", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+clinic_glass_n = box(1.26, 0.03, 0.50, z0=1.76, at=(0.2, -2.7, 0)) | mat("clinic_glass_n", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+clinic_glass_sl = box(1.22, 0.03, 1.42, z0=0.48, at=(-2.07, 2.7, 0)) | mat("clinic_glass_sl", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+clinic_glass_sr = box(1.22, 0.03, 1.02, z0=0.78, at=(2.07, 2.7, 0)) | mat("clinic_glass_sr", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+clinic_sill_l = box(1.52, 0.05, 0.07, z0=0.36, at=(-2.07, 2.815, 0)) | mat("clinic_sill", color=trim_c, roughness=0.48)
+clinic_head_l = box(1.52, 0.05, 0.07, z0=1.94, at=(-2.07, 2.815, 0)) | mat("clinic_head", color=trim_c, roughness=0.48)
+clinic_sill_r = box(1.52, 0.05, 0.07, z0=0.66, at=(2.07, 2.815, 0)) | mat("clinic_sill_r", color=trim_c, roughness=0.48)
+clinic_head_r = box(1.52, 0.05, 0.07, z0=1.84, at=(2.07, 2.815, 0)) | mat("clinic_head_r", color=trim_c, roughness=0.48)
+
+clinic_door_l = box(0.98, 0.046, 2.08, z0=0.04, at=(-0.52, 2.70, 0)) | cut(box(0.62, 0.14, 0.78, z0=1.16, at=(-0.52, 2.70, 0))) | mat("clinic_door", color=door_c, roughness=0.46)
+clinic_door_r = box(0.98, 0.046, 2.08, z0=0.04, at=(0.52, 2.70, 0)) | cut(box(0.62, 0.14, 0.78, z0=1.16, at=(0.52, 2.70, 0))) | mat("clinic_door_r", color=door_c, roughness=0.46)
+clinic_pane_l = box(0.52, 0.016, 0.66, z0=1.22, at=(-0.52, 2.70, 0)) | mat("clinic_pane", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+clinic_pane_r = box(0.52, 0.016, 0.66, z0=1.22, at=(0.52, 2.70, 0)) | mat("clinic_pane_r", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+clinic_handle_l = box(0.035, 0.03, 0.14, z0=0.96, at=(-0.10, 2.745, 0)) | mat("clinic_brass", color=brass_c, roughness=0.32, metallic=0.65)
+clinic_handle_r = box(0.035, 0.03, 0.14, z0=0.96, at=(0.10, 2.745, 0)) | mat("clinic_brass_r", color=brass_c, roughness=0.32, metallic=0.65)
+
+clinic_sign = box(1.55, 0.06, 0.40, z0=2.24, at=(0, 2.90, 0)) | mat("clinic_sign", color=trim_c, roughness=0.42)
+clinic_cross_v = box(0.08, 0.025, 0.28, z0=2.30, at=(0, 2.945, 0)) | mat("clinic_cross", color=cross_c, roughness=0.4)
+clinic_cross_h = box(0.26, 0.025, 0.08, z0=2.40, at=(0, 2.945, 0)) | mat("clinic_cross_h", color=cross_c, roughness=0.4)
+
+clinic_counter = box(0.62, 1.70, 0.90, z0=0.07, at=(-1.85, -0.15, 0)) | mat("clinic_counter", color=cloth_c, roughness=0.55)
+clinic_table = box(0.72, 1.65, 0.62, z0=0.07, at=(1.55, 0.35, 0)) | mat("clinic_table", color=cloth_c, roughness=0.6)
+clinic_stool = cyl(0.16, 0.48, segs=12, z0=0.07, at=(1.55, 1.55, 0)) | mat("clinic_stool", color=door_c, roughness=0.5)
+clinic_basin = cyl(0.14, 0.10, segs=12, z0=0.97, at=(-1.85, -0.55, 0)) | mat("clinic_basin", color=(0.82, 0.86, 0.86), roughness=0.25, metallic=0.15)
