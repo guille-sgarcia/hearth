@@ -19,6 +19,8 @@ public partial class Main : Node3D
     DirectionalLight3D _sun = null!;
     readonly Dictionary<string, MeshInstance3D> _people = [];
     readonly List<MeshInstance3D> _built = [];
+    HouseOpen? _house;
+    Godot.Environment _sky = null!;
     int _builtRevision = -1;
     double _yaw = 0.8;
     double _pitch = 0.55;
@@ -41,6 +43,7 @@ public partial class Main : Node3D
             AmbientLightEnergy = 0.45f,
         };
         fill.Environment = env;
+        _sky = env;
         AddChild(fill);
 
         var ground = new MeshInstance3D
@@ -52,6 +55,7 @@ public partial class Main : Node3D
         AddChild(ground);
 
         if (!LoadCity()) DrawHouses();
+        else _house = HouseOpen.Bind(GetNode<Node3D>("CinderLane"), this);
         DrawPeople();
         BuildHud();
         PlaceCamera();
@@ -69,6 +73,8 @@ public partial class Main : Node3D
         SyncBuilt();
         AimSun();
         PlaceCamera();
+        _house?.Picture(_world, _camera);
+        HouseOpen.Tint(_sky, _world);
         _readout.Text = Readout();
     }
 
@@ -209,13 +215,14 @@ public partial class Main : Node3D
         foreach (var person in _world.Agents)
         {
             if (!_people.TryGetValue(person.Id, out var body)) continue;
-            var y = Rules.StandingY(_world, person) + 0.72;
+            var pose = HouseOpen.PoseOf(_world, person);
+            var y = Rules.StandingY(_world, person) + 0.72 - pose.Drop;
             var height = 0.85f + (float)person.Look.Height * 0.4f;
-            body.Scale = new Vector3(height, height, height);
+            body.Scale = new Vector3(height, height * pose.HeightScale, height);
             body.Position = new Vector3((float)person.X, (float)y, (float)person.Z);
             if (body.MaterialOverride is StandardMaterial3D material)
                 material.AlbedoColor = new Color(person.Look.Top);
-            body.Rotation = new Vector3(0, (float)person.Yaw, 0);
+            body.Rotation = new Vector3(0, (float)pose.Yaw, 0);
         }
     }
 

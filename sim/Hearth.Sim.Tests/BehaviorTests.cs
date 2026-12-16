@@ -309,4 +309,35 @@ public class BehaviorTests
         Assert.Equal("bob", loaded.Agents[0].Look.Hair);
         Assert.Throws<InvalidDataException>(() => Lane.Deserialize("{\"runtime\":\"typescript\",\"schemaVersion\":2,\"world\":{}}"));
     }
+
+    [Fact]
+    public void Wander_follows_the_grid_instead_of_one_straight_waypoint()
+    {
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        mira.X = 2;
+        mira.Z = 1;
+        mira.Story = 0;
+        world.Rng = 1;
+        var roll = Rules.NextRng(1);
+        var next = Rules.NextRng(roll.State);
+        var house = Catalog.HouseById(mira.HomeChunkId)!;
+        var x = house.MinX + 1 + roll.Value * Math.Max(1, house.MaxX - house.MinX - 2);
+        var z = house.MinZ + 1 + next.Value * Math.Max(1, house.MaxZ - house.MinZ - 2);
+        var path = Nav.FindPath(mira.X, mira.Z, x, z, mira.Story);
+
+        Lane.BeginIntent(world, mira, new Intent { Type = "wander" });
+
+        var action = mira.Action;
+        Assert.NotNull(action);
+        Assert.Equal("go", action!.Type);
+        Assert.Equal("idle", action.Next);
+        Assert.True(path.Count > 1);
+        Assert.Equal(path.Count, action.Waypoints.Count);
+        Assert.Equal(path[0].X, action.Waypoints[0].X, 6);
+        Assert.Equal(path[0].Z, action.Waypoints[0].Z, 6);
+        Assert.Equal(x, action.Waypoints[^1].X, 6);
+        Assert.Equal(z, action.Waypoints[^1].Z, 6);
+        Assert.NotEqual(x, action.Waypoints[0].X);
+    }
 }
