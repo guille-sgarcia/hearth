@@ -69,6 +69,7 @@ public partial class GameHud : CanvasLayer
     Tween? marksTween;
 
     internal DutyPanel duty = null!;
+    internal LifePanel life = null!;
     internal HouseholdMenus menus = null!;
     internal PicturePanel picture = null!;
     internal ActionCard card = null!;
@@ -118,6 +119,8 @@ public partial class GameHud : CanvasLayer
 
         duty = new DutyPanel(this);
         frame.AddChild(duty.Root);
+        life = new LifePanel(this);
+        frame.AddChild(life.Root);
         card = new ActionCard(this);
         frame.AddChild(card.Queue);
         frame.AddChild(card.Root);
@@ -169,6 +172,7 @@ public partial class GameHud : CanvasLayer
         toasts.Size = new Vector2(toastWidth, 0);
         toasts.Position = new Vector2((size.X - toastWidth) / 2, 22);
         duty.Layout(size, ShelfHeight);
+        life.Layout(size);
         card.Layout(size, ShelfHeight, prompt.Visible ? promptSize.Y + 14 : 0);
         menus.Layout(size, ShelfHeight);
         picture.Layout(size);
@@ -444,8 +448,9 @@ public partial class GameHud : CanvasLayer
         nameLabel.Text = s.Name;
         jobLabel.Text = s.JobLine;
         jobLabel.Visible = s.JobLine.Length > 0;
-        moodWord.Text = s.Mood.ToUpperInvariant();
-        moodWord.AddThemeColorOverride("font_color", HudTheme.MoodTone(s.Mood));
+        // With a life, the shelf's word is the emotion (the life panel says why); without, the needs' mood.
+        moodWord.Text = (s.Life != null ? s.Life.EmotionLabel : s.Mood).ToUpperInvariant();
+        moodWord.AddThemeColorOverride("font_color", s.Life != null ? LifePanel.Tone(s.Life.Emotion) : HudTheme.MoodTone(s.Mood));
         portrait.SetLook(s.Look);
         purseLabel.Text = s.PurseLabel;
         rentNote.Text = s.RentNote;
@@ -473,6 +478,7 @@ public partial class GameHud : CanvasLayer
             else if (s.Prompt.Length == 0 && hadPrompt) HudParts.Show(prompt, false);
         }
         duty.Paint(s);
+        life.Paint(s);
         menus.Refresh(s);
         card.Paint(s);
         LayoutFixed();
@@ -544,7 +550,7 @@ public partial class GameHud : CanvasLayer
 
     void PaintBonds(List<HudBond> list)
     {
-        var key = string.Join("|", list.Select((b) => $"{b.FirstName}:{b.Word}:{b.Title}"));
+        var key = string.Join("|", list.Select((b) => $"{b.FirstName}:{b.Word}:{b.Title}:{b.Stage}"));
         if (key == bondsKey) return;
         bondsKey = key;
         Clear(bonds);
@@ -552,9 +558,13 @@ public partial class GameHud : CanvasLayer
         {
             var item = Column(0);
             item.MouseFilter = Control.MouseFilterEnum.Pass;
-            item.TooltipText = bond.Title;
+            // The life stage of the pair ("Dating", "Rivals") says more than the warmth word when there is one.
+            item.TooltipText = bond.Stage.Length > 0 ? $"{bond.Stage} · {bond.Title}" : bond.Title;
             item.AddChild(Text("BondName", bond.FirstName));
-            item.AddChild(Text("BondWord", bond.Word));
+            var word = Text("BondWord", bond.Stage.Length > 0 ? bond.Stage : bond.Word);
+            if (bond.Stage is "Rivals" or "Enemies") word.AddThemeColorOverride("font_color", HudTheme.RentRed);
+            else if (bond.Stage is "Crush" or "Flirting" or "Dating" or "Partners" or "Living together") word.AddThemeColorOverride("font_color", HudTheme.NeedTone("fun"));
+            item.AddChild(word);
             bonds.AddChild(item);
         }
     }

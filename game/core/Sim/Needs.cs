@@ -183,10 +183,10 @@ public static class Needs
         {
             var paused = (gain?.Of(need) ?? 0) != 0 || (need == "social" && talking);
             if (paused) continue;
-            agent.Needs[need] = ClampNeed(agent.Needs[need] - rate * simMinutes);
+            agent.Needs[need] = ClampNeed(agent.Needs[need] - rate * LifeStages.Rate(agent, need) * simMinutes);
         }
         var side = SideMotives(agent);
-        if ((gain?.Fun ?? 0) == 0) side.Fun = ClampNeed(side.Fun - FUN_DECAY * simMinutes);
+        if ((gain?.Fun ?? 0) == 0) side.Fun = ClampNeed(side.Fun - FUN_DECAY * LifeStages.Rate(agent, "fun") * simMinutes);
         if ((gain?.Hygiene ?? 0) == 0) side.Hygiene = ClampNeed(side.Hygiene - HYGIENE_DECAY * simMinutes);
         if ((gain?.Comfort ?? 0) == 0) side.Comfort = ClampNeed(side.Comfort!.Value - COMFORT_DECAY * simMinutes);
         agent.Emotion = ReadEmotion(agent);
@@ -211,6 +211,8 @@ public static class Needs
 
     public static Emotion ReadEmotion(Agent agent)
     {
+        // With a life, the emotion comes from the moodlets (Moods.Refresh, once a sim minute).
+        if (agent.Life?.Feeling is { } feeling) return new Emotion { Name = feeling.Name, Strength = feeling.Strength };
         var levels = MotiveLevelsOf(agent);
         var full = NeedSetOf(agent) == "wellbeing";
         var candidates = new List<(string, double)>
@@ -252,7 +254,7 @@ public static class Aging
     public const double DEFAULT_YEARS_PER_DAY = 1.0 / 365;
     public const double DEFAULT_ADULT_YEARS = 32;
 
-    static readonly Dictionary<string, double> KNOWN_AGE = new() { ["mira"] = 29, ["jonah"] = 31, ["adele"] = 44, ["ren"] = 27 };
+    static readonly Dictionary<string, double> KNOWN_AGE = new() { ["mira"] = 29, ["jonah"] = 31, ["adele"] = 44, ["ren"] = 27, ["soren"] = 36, ["maren"] = 41, ["tess"] = 33, ["hugo"] = 52 };
 
     public static double KnownAge(string id) => KNOWN_AGE.TryGetValue(id, out var age) ? age : DEFAULT_ADULT_YEARS;
 

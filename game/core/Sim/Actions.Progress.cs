@@ -483,6 +483,7 @@ public static partial class Actions
         else if (clip == "work") Remember(world, agent, "Played on the computer", place: at, weight: 22, slant: 0.3);
         else if (verb == "sit" && obj != null && ObjectActions.FixtureOf(obj) == "television") Remember(world, agent, "Watched the television", place: at, weight: 18, slant: 0.2);
         else if (verb == "sit") Remember(world, agent, $"Sat at {obj?.Label ?? "a seat"}", place: at, weight: 14, slant: 0.05);
+        Life.OnUseFinished(world, agent, verb, clip, obj);
         Commit(world, agent, finished, null);
         PromoteQueue(world, agent);
     }
@@ -626,6 +627,7 @@ public static partial class Actions
     {
         var closed = SocialModel.CloseGroup(world, groupId);
         if (closed == null) return;
+        Life.OnGroupClosed(world, closed);
         var names = new Dictionary<string, string>();
         foreach (var agent in world.Agents) names[agent.Id] = FirstName(agent);
         foreach (var pair in closed.Pairs)
@@ -719,6 +721,11 @@ public static partial class Actions
                 return;
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
+            if (agent.Role != "player" && Shift.TakeLunch(agent))
+            {
+                var at = Workplaces.WorkSiteById(action.WorkplaceId!);
+                Remember(world, agent, $"Ate lunch on the shift at the {at?.Name ?? "workplace"}", place: at?.Id ?? agent.HomeChunkId, weight: 6, slant: 0.1);
+            }
             if (paid > 0)
             {
                 var here = Workplaces.WorkSiteById(action.WorkplaceId!);

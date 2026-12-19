@@ -20,6 +20,8 @@ public static class Memories
 {
     const double FADE_PER_MINUTE = 0.035;
     const int MEMORY_CAP = 16;
+    /// <summary>Notable memories (the life layer's) are kept apart from the journal's plain lines, so chores never push them out.</summary>
+    public const int NOTABLE_CAP = 14;
 
     public static double ClampWeight(double value)
     {
@@ -75,7 +77,7 @@ public static class Memories
         for (var i = 0; i < memory.Count; i++)
         {
             var item = memory[i];
-            var weight = ClampWeight((item.Weight ?? 40) - FADE_PER_MINUTE * simMinutes);
+            var weight = ClampWeight((item.Weight ?? 40) - (item.Fade ?? FADE_PER_MINUTE) * simMinutes);
             if (weight <= 0.5) continue;
             if (item.Weight == null) JsJson.AddKey(item, "weight");
             item.Weight = weight;
@@ -85,17 +87,41 @@ public static class Memories
         TrimMemories(agent);
     }
 
+    /// <summary>Add a memory made whole by the caller (the life layer's notable ones) and trim.</summary>
+    public static void Keep(Agent agent, Memory memory)
+    {
+        agent.Memory.Add(memory);
+        TrimMemories(agent);
+    }
+
     static void TrimMemories(Agent agent)
     {
-        while (agent.Memory.Count > MEMORY_CAP)
+        Trim(agent, false, MEMORY_CAP);
+        Trim(agent, true, NOTABLE_CAP);
+    }
+
+    /// <summary>Over the cap, the faintest goes, never the newest. Plain lines and notable ones are counted apart.</summary>
+    static void Trim(Agent agent, bool notable, int cap)
+    {
+        var memory = agent.Memory;
+        while (true)
         {
-            var low = 0;
-            var last = agent.Memory.Count - 1;
-            for (var i = 1; i < last; i++)
+            var count = 0;
+            var last = -1;
+            for (var i = 0; i < memory.Count; i++)
             {
-                if ((agent.Memory[i].Weight ?? 0) < (agent.Memory[low].Weight ?? 0)) low = i;
+                if (memory[i].Notable != notable) continue;
+                count += 1;
+                last = i;
             }
-            agent.Memory.RemoveAt(low);
+            if (count <= cap) return;
+            var low = -1;
+            for (var i = 0; i < last; i++)
+            {
+                if (memory[i].Notable != notable) continue;
+                if (low < 0 || (memory[i].Weight ?? 0) < (memory[low].Weight ?? 0)) low = i;
+            }
+            memory.RemoveAt(low);
         }
     }
 }

@@ -1,8 +1,8 @@
 # Architecture
 
-The running simulation is `sim/Hearth.Sim`, called from `godot/Main.cs`. It does not import Godot. The notes below describe the rules that C# port keeps, and name the TypeScript modules that still hold anything the port does not run.
+The running simulation is `game/core` (`Hearth.Core`), stepped on its own thread by `SimThread` and played from `game/src/Play`. It does not import Godot. The view and the HUD read snapshots of the world and send commands; they never decide what an NPC wants. The notes below describe its rules. The modules they name in `src/` are the TypeScript the C# was ported from, file by file with the same names in PascalCase.
 
-`src/sim` is the earlier simulation. `src/view` and `src/hud` read that world and never decide what an NPC wants. The Godot project does not use them.
+`src/sim` is the earlier simulation. It is no longer the reference for the C# one. `src/view` and `src/hud` read that world. The Godot project does not use them.
 
 ## Time
 

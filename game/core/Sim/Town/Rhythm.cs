@@ -26,7 +26,6 @@ public static class Rhythm
     const double AWAKE_HUNGER = 0.04;
     /// <summary>Company on the job each sim minute of a shift (social decays 0.07).</summary>
     const double SHIFT_SOCIAL = 0.075;
-    const double LUNCH_MINUTES = 20, LUNCH_HUNGER = 2.6;
 
     public static bool On(World world) => world.Town?.Rhythm == true;
 
@@ -100,34 +99,9 @@ public static class Rhythm
             }
             agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy + AWAKE_ENERGY * simMinutes);
             agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + AWAKE_HUNGER * simMinutes);
-            if (posture?.Type == "shift")
-            {
-                agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + SHIFT_SOCIAL * simMinutes);
-                Lunch(world, town, agent, posture, minute, simMinutes);
-            }
+            // Colleagues on shift. (Lunch is the base sim's packed lunch, Shift.TakeLunch.)
+            if (posture?.Type == "shift") agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + SHIFT_SOCIAL * simMinutes);
         }
-    }
-
-    /// <summary>Half way through a shift (or once hungry), twenty minutes of lunch where they work.</summary>
-    static void Lunch(World world, TownState town, Agent agent, Action shift, double minute, double simMinutes)
-    {
-        var site = Workplaces.WorkSiteById(shift.WorkplaceId);
-        var career = site != null ? Hearth.Core.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == site.CareerId) : null;
-        if (career == null) return;
-        var start = career.ShiftStartSeconds / 60;
-        var end = career.ShiftEndSeconds / 60;
-        var today = Math.Floor(world.Clock.Day);
-        town.Lunch.TryGetValue(agent.Id, out var began);
-        if (began >= today * 1440)
-        {
-            var since = world.Clock.Day * 1440 + world.Clock.Minute - began;
-            if (since < LUNCH_MINUTES) agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + LUNCH_HUNGER * simMinutes);
-            return;
-        }
-        var midway = minute >= (start + end) / 2 - 30;
-        if (!(midway || agent.Needs.Hunger < 30) || minute < start + 60) return;
-        town.Lunch[agent.Id] = world.Clock.Day * 1440 + world.Clock.Minute;
-        town.Revision++;
     }
 
     /// <summary>

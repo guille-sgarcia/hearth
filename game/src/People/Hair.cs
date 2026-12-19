@@ -76,7 +76,8 @@ public static class HairBuilder
         float chinY = eyeY - (fem ? 0.105f : 0.115f);
         float shoulderY = m.ShoulderY - pivot.Y;
 
-        float thick = kind switch { "long" => 0.014f, "bob" => style == "curls" ? 0.022f : 0.017f, _ => style == "buzz" ? 0.003f : 0.011f };
+        // (A buzz is a close, even cap: thick enough to be a solid shell at the field's 4 mm cells, never shredded.)
+        float thick = kind switch { "long" => 0.014f, "bob" => style == "curls" ? 0.022f : 0.017f, _ => style == "buzz" ? 0.0085f : 0.011f };
         float fringeY = kind == "bob" && style != "curls" ? eyeY + 0.03f : eyeY + (fem ? 0.058f : 0.064f);
         float part = style == "sidepart" ? -0.028f : kind == "long" ? 0.016f : 0;
         float bottom = kind switch { "long" => shoulderY - (style == "waves" ? 0.14f : 0.17f), "bob" => chinY - 0.012f, _ => 0 };
@@ -92,7 +93,7 @@ public static class HairBuilder
         float Dist(float x, float y, float z, float skin)
         {
             // The dome, grown by the hair's depth: fuller on top, close over the sides of a short cut.
-            float dd = dome.Dist(x, y, z) - thick * (kind == "short" ? 0.35f + 0.65f * Smooth(0.1f, 0.18f, y) : 1);
+            float dd = dome.Dist(x, y, z) - thick * (style == "buzz" ? 1 : kind == "short" ? 0.35f + 0.65f * Smooth(0.1f, 0.18f, y) : 1);
             if (kind != "short")
             {
                 // The fall: from the crown down to the ends, a little fuller toward them; long hair
@@ -111,7 +112,7 @@ public static class HairBuilder
                 dd = Field.Smin(dd, fall, 0.03f);
             }
             // Close over the skull where the dome passes inside it (the back of the head, behind the ears).
-            float scalp = skin - (kind == "short" ? (style == "buzz" ? 0.003f : 0.0075f) : 0.008f);
+            float scalp = skin - (kind == "short" ? (style == "buzz" ? 0.0095f : 0.0075f) : 0.008f);
             scalp = MathF.Max(scalp, (kind == "short" ? eyeY - 0.08f : eyeY - 0.02f) - y);
             dd = Field.Smin(dd, scalp, 0.008f);
             // The face is left bare: in front, under the fringe, between the temples.
@@ -317,7 +318,7 @@ public static class HairBuilder
             var index = swept.Indices.ToArray();
             var tangents = new float[n * 4];
             for (int v = 0; v < n; v++) { var tv = swept.Tangents[v]; tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1; }
-            build.Meshes.Add(new SkinnedPiece("locks", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Hair));
+            build.Meshes.Add(new SkinnedPiece("locks", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Locks));
         }
         return build;
     }

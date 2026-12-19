@@ -53,6 +53,7 @@ public static class SocialOffers
     {
         if (target.Role == "player" && Steering(world)) return false;
         if (target.Needs.Energy < 18 || target.Needs.Hunger < 16) return false;
+        if (Life.Glad(target)) return true;
         var friendship = SocialModel.Feelings(world, target.Id, actor.Id).Friendship;
         if (friendship >= 48) return true;
         if (target.Needs.Social < 48) return true;
@@ -77,6 +78,7 @@ public static class SocialOffers
             return SocialReply.Change("chat", $"{name} remembers yesterday: \"Not that again. A short word.\"");
         }
         if (target.Role == "player" && Steering(world)) return SocialReply.Refuse($"{name} is on the way somewhere.");
+        if (Life.Answer(world, actor, target, b) is { } felt) return felt;
         if (mood == "Worn out" && b != "chat" && b != "apology")
         {
             return b is "walk" or "meal" or "sit"
@@ -170,6 +172,7 @@ public static class SocialOffers
         {
             if (mine.Friendship >= 40 || SocialModel.IsKin(world, actor.Id, target.Id)) offers.Add(new($"opening:{opening.Id}", $"Mention {opening.Place}"));
         }
+        Life.MoreOffers(world, actor, target, offers, pose);
         var revised = new List<SocialOffer>();
         var seen = new HashSet<string>();
         foreach (var offer in offers)
@@ -262,6 +265,30 @@ public static class SocialOffers
         {
             tone = "apology";
             minutes = 6;
+            mode = pose == "sit" || pose == "eat" ? pose : "stand";
+        }
+        else if (b is "fond" or "kiss")
+        {
+            tone = "fond";
+            minutes = b == "kiss" ? 8 : 10;
+            mode = pose == "sit" || pose == "eat" ? pose : "stand";
+        }
+        else if (b == "gift")
+        {
+            tone = "kind";
+            minutes = 8;
+            mode = pose == "sit" || pose == "eat" ? pose : "stand";
+        }
+        else if (b is "partner" or "movein")
+        {
+            tone = "confide";
+            minutes = 12;
+            mode = pose == "sit" || pose == "eat" ? pose : "stand";
+        }
+        else if (b == "breakup")
+        {
+            tone = "breakup";
+            minutes = 5;
             mode = pose == "sit" || pose == "eat" ? pose : "stand";
         }
         else if (b == "opening")
@@ -443,11 +470,13 @@ public static class SocialOffers
                 SocialModel.Nudge(world, target.Id, actor.Id, ("familiarity", 1));
             }
             SocialModel.Recall(world, actor, $"{First(target)} kept their distance");
+            Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
+        Life.OnAccepted(world, actor, target, BaseOf(chosen));
         return Enact(world, actor, target, chosen, reply.Line);
     }
 }

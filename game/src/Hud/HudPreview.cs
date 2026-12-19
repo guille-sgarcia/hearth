@@ -13,7 +13,7 @@ namespace Hearth.Hud;
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> settle, save a PNG and quit; <c>--frames=N</c> frames first (default 40).</item>
 /// <item><c>--open=picture|people|homes|card</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>).</item>
-/// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first; <c>--pace=0..3</c>.</item>
+/// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue</c> give the person a few uses to do; <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
@@ -61,7 +61,14 @@ public partial class HudPreview : Node
         session = new FakeHudSession(args.TryGetValue("seed", out var seed) ? double.Parse(seed, CultureInfo.InvariantCulture) : 1) { Name = "Session" };
         var world = session.World;
         if (args.TryGetValue("hour", out var hour)) world.Clock.Minute = double.Parse(hour, CultureInfo.InvariantCulture) * 60;
-        if (args.TryGetValue("advance", out var advance)) session.Advance(double.Parse(advance, CultureInfo.InvariantCulture));
+        if (args.TryGetValue("advance", out var advance))
+        {
+            // --lived: the played person runs their own day meanwhile, as a resident, so their life fills in.
+            var played = args.ContainsKey("lived") ? world.Agents.FirstOrDefault((a) => a.Role == "player") : null;
+            if (played != null) played.Role = "resident";
+            session.Advance(double.Parse(advance, CultureInfo.InvariantCulture));
+            if (played != null) played.Role = "player";
+        }
         if (args.TryGetValue("pace", out var pace)) world.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[int.Parse(pace)];
         if (shot != null) session.Running = false;
         if (args.ContainsKey("queue")) Queue(world);

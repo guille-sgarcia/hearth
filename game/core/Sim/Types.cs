@@ -89,6 +89,21 @@ public sealed class Memory : JsObject
     public string? Place { get; set; }
     public double? Weight { get; set; }
     public double? Slant { get; set; }
+    // Life (core/Sim/Life): a notable memory has a kind; the rest stay plain journal lines.
+    /// <summary>A notable memory's id ("m12"), so gossip can tell it has heard this one before.</summary>
+    public string? Id { get; set; }
+    /// <summary>"good_talk", "argument", "gift", "turned_away", "meal", "broken_promise", "kept_promise", "lost_job", "promoted", "first_kiss", "breakup", "moved_in", "moved_out", "arrived", "left", "birthday", "heard", "want", "feud", "friends", "flirt", "together", "confided"...</summary>
+    public string? Kind { get; set; }
+    /// <summary>The person the memory is about.</summary>
+    public string? About { get; set; }
+    /// <summary>Second-hand: who told it, and the memory it came from.</summary>
+    public string? Heard { get; set; }
+    public string? From { get; set; }
+    /// <summary>Weight lost per sim minute; notable memories fade slower than the journal's 0.035.</summary>
+    public double? Fade { get; set; }
+
+    [JsonIgnore]
+    public bool Notable => Kind != null;
 }
 
 public sealed class FloorPoint : JsObject
@@ -348,6 +363,9 @@ public sealed class Agent : JsObject
     Hands? _hands;
     public Carried? Carried { get => _carried; set { if (value != null) JsJson.NoteKey(this, "carried"); _carried = value; } }
     Carried? _carried;
+    /// <summary>Moodlets, wants, fears and standing (core/Sim/Life). Missing on old saves; made on the first life tick.</summary>
+    public AgentLife? Life { get => _life; set { if (value != null) JsJson.NoteKey(this, "life"); _life = value; } }
+    AgentLife? _life;
 }
 
 public sealed class Block : JsObject
@@ -475,6 +493,14 @@ public sealed class World : JsObject
     public double BuildRevision { get; set; }
     public DutyState Duties { get; set; } = new();
     public double? ShopBank { get; set; }
+    /// <summary>Bond stages, promises, house tidiness and the lane's story log (core/Sim/Life). Missing on old saves.</summary>
+    public LifeState? Life { get; set; }
+    /// <summary>
+    /// Runs the sim without the life layer (memories that matter, moodlets, wants, bond arcs, life
+    /// stages): the base sim as the TypeScript build ran it, for the parity traces. Not stored.
+    /// </summary>
+    [JsonIgnore]
+    public bool LifeOff { get; set; }
     /// <summary>The street's own life (Town): calendar, happenings and notices. Null on a save from before it.</summary>
     public TownState? Town { get; set; }
     /// <summary>Camera on the ground plane. Not stored.</summary>

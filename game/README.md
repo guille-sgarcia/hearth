@@ -1,6 +1,6 @@
 # Hearth on Godot 4 (C#)
 
-This is the native rewrite of Hearth. The TypeScript and Three.js build in `../src` is the reference while the port runs. Once this build covers it, that build goes away.
+This is the game. It was ported from the TypeScript and Three.js build in `../src`, which stays in the tree for reference. A smaller parallel Godot rewrite (`godot/` and `sim/`) was retired in its favour; what it had that this build lacked (residents for the four empty houses and their shifts, the clinic and reading-room shells) was ported here.
 
 ## Why
 
@@ -18,12 +18,17 @@ The web build draws through WebGL2 inside a webview and steps the sim in a JavaS
 | `core/` (`Hearth.Core`) | The simulation, economy, building model, looks and saves. Pure C# that never references Godot. Ported file by file from `src/sim`, `src/economy` and `src/building`, with the same names in PascalCase. |
 | `tests/` | xUnit tests for `Hearth.Core`, ported from `../test`. Run `dotnet test tests`. |
 | `src/` | Godot nodes: `Main`, `Atmosphere` (sky, sun, moon, GI, fog), `OrbitCamera`, and later the view, people, HUD, build mode and creator. |
-| `models/` | A git-ignored copy of `../public/models`, filled by `tools/sync-models.sh`. Godot writes import files beside its sources, so it never imports straight from `public/`. |
+| `models/` | A git-ignored copy of `../public/models` (with `shells/`) and of the building kit, filled by `tools/sync-models.sh`. Godot writes import files beside its sources, so it never imports straight from `public/`. |
 
-## Rules for the port
+## Rules
 
-- **Same behaviour.** The C# sim must produce the same world as the TypeScript one from the same seed. That holds because `rng` is ported bit for bit, steps use the same 50 ms substep, and floating-point maths uses `double`, as JavaScript does. Golden traces exported from the TypeScript build (`tests/golden/`) check this.
-- **Same saves.** `System.Text.Json` with camelCase names reads and writes the same `hearth-save.json` schema, so saves carry over.
+- **TypeScript parity is retired.** Until the lane got its nine residents, the C# sim matched the TypeScript one from the same seed within 1e-6, checked by golden traces the TypeScript exported. At that commit the traces in `tests/fixtures/golden-*.json` and the sim-made saves in `tests/fixtures/snapshot-save-*.json` became C#-owned regression snapshots. `rng` is still bit for bit, steps still use the 50 ms substep and the maths still uses `double`, so a snapshot only moves when the sim's rules do. When a change is meant to move them, rewrite them and read the diff before committing:
+
+  ```bash
+  HEARTH_REGEN_GOLDEN=1 dotnet test tests --filter "FullyQualifiedName~GoldenTests|FullyQualifiedName~SaveTests"
+  ```
+
+- **Same saves.** `System.Text.Json` with camelCase names reads and writes the `hearth-save` JSON schema (version 2) the TypeScript build wrote. The TypeScript saves in `tests/fixtures/save-seed*.json` stay as they were written and must keep loading: a save from before the nine residents loads with the five people it had.
 - **The view never decides for the sim**, as in `docs/architecture.md`.
 
 ## Run
@@ -31,7 +36,8 @@ The web build draws through WebGL2 inside a webview and steps the sim in a JavaS
 ```bash
 dotnet build
 dotnet test tests
-godot --path .                       # the game (Godot 4.5 .NET build)
+tools/sync-models.sh                 # copy ../public/models into models/ (git-ignored)
+godot --path .                       # the game (Godot 4.7 .NET build; Hearth.csproj targets 4.7.2)
 godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still and quit
 ```
 
@@ -40,8 +46,11 @@ godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still a
 `LaneView` takes the imported `cinder-lane.glb` and a `LaneState` (hour, weather, where the people stand, which lamps are switched on, play walls) and draws it. The sim will fill `LaneState` later; the view never writes back.
 
 - **Metadata.** Blender custom props reach Godot as one node meta entry, `extras` (a Dictionary; numbers arrive as floats, so `hearth_exterior` is `1.0`). `HearthMeta` reads them. Godot turns dots in node names into underscores (`Seat.kit.003` becomes `Seat_kit_003`). `LaneIndex` builds the lane from them: structures (plan rectangles from each `*_floor`), walls, roofs, doors, sockets, lanterns, panes, chunks and furniture by `hearth_id`.
+- **Workplace shells.** The baked lane stops at the print shop. `WorkplaceShells` stands the clinic and the reading room (Sculta shells from `../art/sculta`, exported to `../public/models/shells`) on their sites' centres past it.
 - **Pieces.** `LaneMaterials` (PBR by material name, wet streets, window glow, distance fade), `LaneLights` (sockets, porch sconces, lanterns, `LampClock.Darkness`), `LaneDoors` (sprung hinges, kinematic leaves), `LaneCollision` (layer 1 world, 2 exterior walls the camera respects, 4 doors), `WallCutaway`, `InteriorProbes`, `Rain`, `Wind`, `LaneSky` (the web build's sky as a sky shader), `HouseNumbers`, `LaneFixtures`, `LanePick`, `PictureSettings` (`user://picture.json`).
 - **Flags.** `--weather=clear|cloudy|fog|rain|storm`, `--picture=low|medium|high`, `--walls=cut|down|up`, `--at=x,z`, `--frames=N`, besides `--shot`, `--hour` and `--overcast`.
+- **Camera.** `OrbitCamera` chases the played person on a critically damped spring (`Anim.Spring`, 0.22 s half-life; a jump over 6 m snaps) and leans 0.45 s ahead of their walk, capped at 1.2 m. A sphere cast keeps it out of walls. C starts a slow cinematic orbit (a drag stops it). When the played person starts a talk, `Pull` leans the focus to the pair, closes in by about a fifth, lowers the angle and blurs the far distance for a few seconds.
+- **Sound (`src/Audio`).** `Soundscape` makes its buses at start (Music, Ambience, Outside with a low-pass that closes indoors, Effects, Interface) and plays: day and night beds (birds fade in with daylight, crickets at night, wind following `Wind.Now`, rain following the weather), footsteps by surface from each figure's `Footfall` (floor indoors, street, grass, by the ray-cast material), doors as `LaneDoors` swing and shut, a click on every button and a chime on notices, and a calm day and night score that crossfade. The rules are Godot-free (`SoundRules`, tested). Every sound is synthesized by `tools/make-audio.py` (numpy and ffmpeg, about 20 s) into `audio/*.ogg`, so nothing is licensed. Volumes (All, Music, Ambience, Steps and doors, Interface) are sliders in the Picture and sound panel, saved to `user://sound.json`, quiet by default.
 ## People (`src/People/`)
 
 The figure pipeline from `../src/view/figure` and `../src/view/character.ts`. A body comes from the baked MakeHuman asset (`models/human.bin`):
@@ -52,7 +61,10 @@ The figure pipeline from `../src/view/figure` and `../src/view/character.ts`. A 
 - `Outfit` and `Hair` cut clothes and hair from the body's distance field (`Field`). `Shoes` are lofted meshes as in shoes.ts: a last of rounded cross-sections fitted to the person's own (tipped) foot, the upper cut along a smooth topline, the sole the footprint stood up as a wall, patches, laces and straps as tubes, and a real stiletto under a pump. A shoe's parts are one mesh, each part's colour and finish picked in the shader by the part number in its UV (`Materials.Shoe`). `--row=shoes --view=feet` shows them.
 - `FacePaint` paints the face as in facepaint.ts, on a 1024² image over the face (a halved multiply layer and an RGBA over layer): light planes, blush, contour, lid shadow styles (wash, crease, halo, smoky, cut), liner styles (tight, wing, graphic, lower, classic), lashes, and brows hair by hair in five shapes. The skin shader reads it by rest position, masked to the front of the head. `Wear` adds glasses (round, rect, cat, aviator, with tinted lenses), studs and hoops at the ear lobes, and a chain, pendant or pearls laid on the body field. `--row=faces --view=heads` shows them; `HEARTH_FACE_DEBUG=<dir>` saves the paint layers.
 - Lying and standing are measured on the posed body (`Lying.cs`: point sets of the seat, the shoulder blades and each sole, carried by their bones). Asleep, each knee bends until its sole meets the seat's plane and the back eases down until the shoulder blades do (settleLyingLegs/Back in character.ts); the seat is put on the mattress (`Person.BedHeight`). Standing on uneven ground (`Person.Ground`), the leg over the higher ground is bent by two-bone IK so each sole stands on the ground under it. `--pose=sleep` lays the row on beds; `--ground=step:0.1` or `--ground=slope:0.25` tests the planting and prints each sole's gap.
-- `Posing` ports the poses. Hair and skirt hems swing on extra bones (`HairSwing`) in the `Wind`.
+- `Posing` ports the poses as the base each clip is added to. Hair and skirt hems swing on extra bones (`HairSwing`) in the `Wind`.
+- **Motion (`src/Anim`, Godot-free and tested; `People/Animator`).** Clips are keyframes authored in code (`Clips`): idle with weight shifts, stroll, walk and run in a 1-D blend space by speed, sit down and stand up, sitting, talking, working and sleeping loops, and gestures (beat, open hands, shrug, point, nod, tilt, laugh, sigh, look up, stretch, stir, rub neck, bite). `Mixer` crossfades base states, `OneShots` plays gestures with envelopes over them, and additive layers add breathing, a mood slump, and a spring-smoothed head and eye look-at (the talk partner's head, the object in use, a passer-by). `Gait` measures each walk clip's stride by forward kinematics, so the cycle runs at ground speed; the standing foot is locked by IK until it lifts, and each footfall raises `Person.Footfall`.
+- **Faces (`Anim/Face`).** `FaceMap` is the read-only table from the sim's emotion (content, cheerful, happy, flirty, hungry, tired, bored, grubby, lonely, sad, restless, uneasy, tense, angry, asleep) and its strength to an `Expression` (smile, frown, brows, pucker, jaw, lids, saccade rate, droop, slump, energy). Unknown emotions read as content, so new sim emotions plug in by adding a row. On top: blinks (sometimes doubled), saccades, lip flap from `Babble` while speaking (`Turns` takes turns in a talk), a listening smile, chewing, and a smile or a wince for a few seconds when a new memory lands (`AgentSnapshot.MemoryStamp`/`MemorySlant`).
+- **Skin and hair shading.** Skin wraps light with a tint of its own colour, has region roughness (T-zone shinier, body and cheeks duller), and deep skin keeps the face's sheen with the neck's. Hair has a two-lobe strand highlight with jitter along the strands, normals that face away bent to the view, and locks that thin out at their tips.
 - Every top and bottom of the web build is cut (`Outfit`): tee, tank, sweater, a cropped V over a collared layer, an open cardigan over a scoop top, a shirt with a stand-and-fall collar laid round the neck as a two-sided sheet (it shades the cloth under it), a hoodie with its hood rolled round the neck and two drawstring cords, and a dress that sways on four hem bones like a skirt. A belt is a leather band drawn crisp by the cloth shader between two rest heights (`Materials.Band`), standing out from the cloth where it shows, with a metal buckle (frame, bar, prong) on the hips. `--row=tops` shows them all.
 - Hair (`Hair`, `HairLocks`) is a groomed volume with clumped locks grown over it as locks.ts grows them: rooted on the head, combed from the part, falling and sliding over the hair, ears and shoulders, tapered, shaded leaning to the hair's mass; curls are coils, crop and side part brushed tufts. As in hairrig.ts, hanging hair rides a fan of five chains round the head (each vertex between its two nearest chains, at the link at its height) and a pony (tied high) or tie (tied low at the nape) hangs its tail, a sheaf of locks, on its own chain; each chain is a `HairSwing` kept out of the head, neck and back.
 
@@ -75,6 +87,8 @@ godot --path . --fixed-fps 30 res://scenes/Studio.tscn -- --shot=out.png --view=
   [--pose=walk --live --frames=60] [--pose=sit] [--only=1 --view=face --express=smile:0.6] [--set=bottomStyle:skirt]
 ```
 
+More studio flags: `--sheet=N,STEP` writes N frames STEP apart (`out-00.png`, ...), `--speed=M/S` and `--clip=NAME` (with `--live`), `--emotion=NAME:STRENGTH` and `--emotions=a,b,c` (one figure per emotion), `--look=x,y,z`, `--talk` (lip flap), and `--feet` (prints the ankles per frame of a live walk, to check for sliding).
+
 ## Play (`src/Play/`)
 
 `Main` starts the sim and plays it: `PlaySession` runs a `SimThread` on `CreateLane(7)` (see World) (or the save slot in `user://save.json`), and each frame its newest snapshot fills the `LaneState` (the hour at the season's sun, the sky, lamp switches, bodies for the doors). The drawn sun is the sim's (`Time.SunDirection` of `Seasons.SolarMinute`).
@@ -86,9 +100,9 @@ godot --path . --fixed-fps 30 res://scenes/Studio.tscn -- --shot=out.png --view=
 
 ## World (`core/Sim/Town/`, `src/View`, `src/Play/TownLife.cs`)
 
-The street lives on its own. Play opens `Worlds.CreateLane(seed)`: the TypeScript lane's five people plus Soren (Cedar), Maren (Willow), Tess (Moss) and Hugo (Orchard), so all seven houses are lived in and nine people work at eight Cinder Lane jobs. `createWorld(seed)` is unchanged and still replays the TypeScript golden traces.
+The street lives on its own. `createWorld(seed)` houses all nine people and stays the parity world the golden snapshots replay, with the base sim's compressed day. Play opens `Worlds.CreateLane(seed)`, which is the same world with the town's daily rhythm switched on and the beds and sinks the four newer houses lacked (`Furnish`). Lunch at work is the base sim's packed lunch (`Shift.TakeLunch`). The life layer's story lines (`Life.Tell`) also post to the town feed.
 
-- **A day for everyone** (`Rhythm`). Night sleep lasts until a wake time set by tomorrow's shift (about 100 minutes before it, or 6:30 and later at weekends). Needs drain slower asleep. Workers eat lunch and talk with colleagues on shift, and bed, breakfast and supper are offered as choices. An intent that starts nothing (for example, a desk someone else is using) is marked used and becomes a wander instead of a freeze. `Furnish` adds the beds and sinks the newcomers' houses were missing. Everyone runs the full sim. Headless, the nine-person lane runs about 1.1–1.4 sim days a second in Release, and the five-person TypeScript lane about 0.8–1.0 before and after these changes. At play pace that is under 1 ms of sim per real second, so no cheaper far tick was needed (`HEARTH_BENCH=1 dotnet test tests -c Release --filter TownBench`).
+- **A day for everyone** (`Rhythm`). Night sleep lasts until a wake time set by tomorrow's shift (about 100 minutes before it, or 6:30 and later at weekends). Needs drain slower asleep. Workers eat lunch and talk with colleagues on shift, and bed, breakfast and supper are offered as choices. An intent that starts nothing (for example, a desk someone else is using) is marked used and becomes a wander instead of a freeze. `Furnish` adds the beds and sinks the newcomers' houses were missing. Everyone runs the full sim. Headless, the nine-person lane runs about 1.1–1.4 sim days a second in Release, measured before the life layer merged in; the earlier five-person lane ran about 0.8–1.0 both before and after the town was added. At play pace that is under 1 ms of sim per real second, so no cheaper far tick was needed (`HEARTH_BENCH=1 dotnet test tests -c Release --filter TownBench`).
 - **Calendar and seasons** (`Seasons`). Each season lasts 7 days by default (`Town.SetSeasonDays`, 1–120, saved). Seasons set sunrise and sunset, how high the noon sun climbs, the temperature (a seasonal mean, a daily swing and the sky), the weather odds, and snow in winter. Spring keeps the TypeScript sky exactly. Cold and storms make outdoor choices score lower; a warm clear day makes them score higher. Below 2 °C, being outdoors costs comfort.
 - **Happenings** (`Happenings`). Each week has:
   - Wednesday: music under the pavilion.
@@ -108,7 +122,7 @@ The street lives on its own. Play opens `Worlds.CreateLane(seed)`: the TypeScrip
   - What a happening puts on the Green (`HappeningProps`: stalls, a ringed fire, lanterns, blankets, planting beds, all in-code geometry).
   - The houses' front flights (`FrontSteps`).
   - Passers-by. `Townsfolk.At` is a stateless, hashed schedule: more people in the morning and evening, fewer at night, in rain, snow or cold, and some stop by the Green when something is on. They are drawn through a second `PeopleView` from a fixed pool of ten figures, at most ten on the lane, and those over 70 m away are hidden.
-- **The board** (`TownBoard`, top left). It shows the date, the air and the sky, what's on now or next, and the last few notices. N (or a click) opens the week's calendar and the longer feed.
+- **The board** (`TownBoard`, top right; the life panel has the top left). It shows the date, the air and the sky, what's on now or next, and the last few notices. N (or a click) opens the week's calendar and the longer feed.
 - **Flags:**
   - `--day=N` starts on that day.
   - `--season-days=N` sets the season's length.
@@ -116,6 +130,21 @@ The street lives on its own. Play opens `Worlds.CreateLane(seed)`: the TypeScrip
   - `--weather=snow` forces the sky.
   - `--passers=off` hides the passers-by.
   - `--max-passers=N` caps them.
+## Life (`core/Sim/Life/`)
+
+People on the lane have lives on top of their needs. The life layer reads and nudges the base sim and never calls out: every choice is local, seeded and cheap. `World.LifeOff` turns it off (the TypeScript parity traces run that way).
+
+- **Memories that matter.** A notable `Memory` has a `Kind` (good talk, argument, gift, turned away, meal, promise kept or broken, raise, lost job, crush, first kiss, together, breakup, moved in or out, birthday, want met, heard), who it is `About`, a slant, a weight and its own slow `Fade`. Up to 14 are kept beside the journal's 16 plain lines. Once a day they settle into friendship, trust and resentment. They bias who a resident seeks out or avoids (`Life.SeekBias`) and what they raise (`Life.OfferFor`). In a talk, a strong memory about someone who is not there can pass on as gossip: a weaker second-hand memory (`Heard`, `From`) that shifts the listener's view. Each memory is passed on once.
+- **Moods with causes.** Mood is the sum of labelled moodlets: the needs, the strongest memories (one per line), the surroundings (rain, sunshine, the dark, a tidy or messy home, a cosy or dark house at night, company) and timed events (a birthday, a want met, a fear touched). The emotion keeps the nine base names and adds `happy`, `sad`, `angry`, `tense` and `flirty`. It leans the decision scores and how offers are answered: an angry person snaps, a sad one wants kindness more than a joke, a cheerful one says yes more easily.
+- **Wants and fears.** Each person has one or two fears from their traits (being alone, losing the job, being turned away, a messy home, the dark) and three rolling wants from traits, bonds and the day ("Talk to Jonah", "Cook something good", "Get promoted", "Fix up the house", "Flirt with Ren"...). A met want gives a moodlet and purpose. A pinned want stays until it is met, and meeting it gives a bigger moodlet and more purpose. Unpinned wants lapse after a day and a half.
+- **Bonds and romance.** `LifeState.Bonds` keeps where each pair stands: friendship stage (stranger → acquaintance → friend → good friend → close friend, with a drop margin), a feud (rivals, enemies), and a romance (crush → flirting → dating → partners → living together, or ex). Romance moves on offers (flirt, kiss, ask to be partners, ask to move in, break up) and on chemistry, a per-pair hash. It needs no kin, no children, teens only with teens, and an age gap of 16 years or less. Breakups come from soured memories. Moving in merges households through the economy: members, employment, purse and envelopes, and the lease. A breakup sends the one who moved back to their old home if it still stands. Promises made in a heart-to-heart are kept by talking again, or broken.
+- **Work.** Shifts kept build standing and missed ones cost it. A run of good weeks can bring a raise. Too many misses lose the job, which can be got back after two days. A resident on a long shift who is hungry eats lunch at work.
+- **Life stages.** `LifeStages`: child (under 13), teen, young adult (18–29), adult, elder (65+). Each stage has its own need rates. Children and teens have no job, and elders nap in the afternoon. `World.AgeYearsPerDay` is one lane year a sim week by default and can be changed with `Aging.SetAgeSpeed`. A birthday is noticed once, with a moodlet, a memory, and a want for friends and kin to wish them well.
+- **Saves.** Everything is optional in a save (`Agent.life`, `World.life`, the new `Memory` fields). An old save grows a life on its first tick. `LifeSave` repairs broken life data.
+- **For the view.** `AgentSnapshot.Emotion` is unchanged (now one of 14 names). `EmotionStrength`, `MoodScore`, `MoodCause`, `LifeStage` and `PartnerOf` are added. `HudState.Life` carries the emotion, its top causes, the wants, the fears, the stage and the age. `HudBond.Stage` and `HudCard.Memo` carry the pair's stage and the memories of a person. `HudCommand.PinWant` pins a want.
+- **HUD.** `LifePanel`, top left: the emotion and its top causes, stage and age, the wants (press one to pin it) and the fears. It folds to one line. The shelf's mood word shows the emotion. A person's card shows where the pair stands and the memories of them. The bonds list shows stages. `HudPreview --advance=S --lived` lets the played person live the time as a resident, for stills.
+- **Tests.** `tests/Sim/LifeTests.cs`: memories, gossip, moods and causes, answers by emotion, fears and wants, friendship stages, a full courtship through moving in and breaking up, kin and teens, enemies, promises, job loss and rehire, stages and birthdays, save migration and repair, determinism. `AWeekOnTheLaneTellsAStory` runs 7 days for seeds 7 and 42. It checks that nobody starves or freezes, that memories form, that a bond changes stage and that wants are met, and it prints the lane's log. `LifeGoldenTests` keeps two-day traces of the sim with lives. Regenerate them with `HEARTH_REGEN_GOLDEN=1` only after reading the new behaviour.
+- **Cost.** With every resident autonomous, a sim day took about 540 ms without lives and about 580 ms with them, on this machine. Both figures are noisy.
 
 ## HUD (`src/Hud/`)
 
@@ -141,7 +170,7 @@ hud.PortraitTexture = portraitViewport.GetTexture();   // optional live portrait
 
 ```bash
 godot --path . res://scenes/HudPreview.tscn -- --shot=out.png --hour=11 [--open=picture|people|homes|card] [--queue] \
-  [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30] [--pace=2]
+  [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30 [--lived]] [--pace=2] [--seed=S]
 ```
 
 ## Creator (`src/Creator/`)

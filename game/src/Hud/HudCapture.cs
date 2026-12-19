@@ -35,7 +35,9 @@ public static class HudCapture
         var minute = world.Clock.Minute;
         var place = Layout.ChunkContaining(player.X, player.Z)?.Name ?? "Cinder Lane";
         var sky = Weathers.WeatherOf(world);
-        var stage = Aging.StageLabel(string.IsNullOrEmpty(player.LifeStage) ? Aging.LifeStageOf(Aging.YearsOf(player)) : player.LifeStage);
+        var stage = player.Life != null
+            ? LifeStages.Label(LifeStages.StageOf(player))
+            : Aging.StageLabel(string.IsNullOrEmpty(player.LifeStage) ? Aging.LifeStageOf(Aging.YearsOf(player)) : player.LifeStage);
         var lane = world.Neighborhood != null ? $"{stage} · {BlockLife.BlockToneLabel(world.Neighborhood.Bustle)}" : stage;
 
         var ownJob = Jobs.JobFor(player.Id);
@@ -60,7 +62,7 @@ public static class HudCapture
         var bonds = Relationships.RelationshipsFor(world, player.Id).Select((row) =>
         {
             var (word, title) = SocialModel.DescribeBond(world, player.Id, row.Other.Id);
-            return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title);
+            return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id));
         }).ToList();
 
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
@@ -101,6 +103,7 @@ public static class HudCapture
             PhaseLine = $"{Calendar.WeekdayName(world.Clock.Day)} · {Time.PhaseLabel(Time.PhaseOf(minute))} · {sky.Label}{(world.Town != null ? $" {Math.Round(Seasons.TemperatureOf(world))}°" : "")} · {(world.Town != null ? $"{Seasons.DateOf(world).Name} {Seasons.DateOf(world).DayOfSeason}" : $"Day {Num(world.Clock.Day)}")} · {place}",
             LaneLine = lane,
             Bonds = bonds,
+            Life = LifeOf(world, player),
             Members = members,
             Homes = homes,
             Prompt = PromptFor(world, player),
@@ -109,6 +112,63 @@ public static class HudCapture
             Queue = QueueOf(world, player),
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
         };
+    }
+
+    /// <summary>The played person's inner life for the life panel, or null without one.</summary>
+    public static HudLife? LifeOf(World world, Agent player)
+    {
+        var life = player.Life;
+        if (life == null || world.LifeOff) return null;
+        var feeling = life.Feeling ?? player.Emotion;
+        var name = feeling?.Name ?? "content";
+        var years = Aging.YearsOf(player);
+        var perDay = world.AgeYearsPerDay > 0 ? world.AgeYearsPerDay : 0;
+        var whole = Math.Floor(years);
+        var age = $"{(long)whole}";
+        if (perDay > 0)
+        {
+            var days = (whole + 1 - years) / perDay;
+            age += days < 1 ? " · birthday today" : days < 1.5 ? " · birthday tomorrow" : $" · birthday in {Math.Ceiling(days)} days";
+        }
+        return new HudLife
+        {
+            Emotion = name,
+            EmotionLabel = EmotionLabel(name),
+            Strength = feeling?.Strength ?? 0,
+            Mood = Math.Round(life.Mood),
+            Causes = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(4).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
+            Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
+            Fears = life.Fears.Select(Life.FearLabel).ToList(),
+            Stage = LifeStages.Label(LifeStages.StageOf(player)),
+            Age = age,
+            Met = life.Met,
+        };
+    }
+
+    public static string EmotionLabel(string emotion) => emotion.Length > 0 ? char.ToUpperInvariant(emotion[0]) + emotion[1..] : "Content";
+
+    /// <summary>A person's card lines: where the pair stands, how the played person feels, and the memories of them that matter most.</summary>
+    public static List<string> MemoOf(World world, Agent player, Agent person)
+    {
+        var lines = new List<string>();
+        if (player.Life == null || world.LifeOff) return lines;
+        var stage = Life.PairLabel(world, player.Id, person.Id);
+        var feeling = person.Life?.Feeling?.Name;
+        var head = new List<string>();
+        if (stage.Length > 0) head.Add(stage);
+        if (feeling != null) head.Add($"seems {feeling}");
+        if (head.Count > 0) lines.Add(string.Join(" · ", head));
+        var notable = player.Memory
+            .Where((m) => m.Notable && m.About == person.Id && (m.Weight ?? 0) > 0.05)
+            .OrderByDescending((m) => Math.Abs(m.Slant ?? 0) * (m.Weight ?? 0))
+            .ThenByDescending((m) => m.Day * 1440 + m.Minute)
+            .Take(3);
+        foreach (var memory in notable)
+        {
+            var mark = (memory.Slant ?? 0) > 0.05 ? "+" : (memory.Slant ?? 0) < -0.05 ? "−" : "·";
+            lines.Add($"{mark} {memory.Text}");
+        }
+        return lines;
     }
 
     /// <summary>hud.ts NEED_ROWS labels.</summary>
@@ -298,7 +358,7 @@ public static class HudCapture
             var menu = SocialOffers.SocialMenuOf(world, player, person);
             var y = (person.Story ?? 0) > 0 ? 4.4 : 1.6;
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => new HudCardItem(o.Id, o.Label, false, "")).ToList(),
-                person.X, y, person.Z, 0, 0, 0);
+                person.X, y, person.Z, 0, 0, 0) { Memo = MemoOf(world, player, person) };
         }
         var obj = world.Objects.FirstOrDefault((o) => o.Id == target);
         if (obj == null) return null;

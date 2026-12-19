@@ -31,7 +31,7 @@ public class TownBenchTests
     {
         if (Environment.GetEnvironmentVariable("HEARTH_BENCH") != "1") return;
         DaysPerSecond(Worlds.CreateLane(1), 0.25, false); // warm up
-        output.WriteLine($"TypeScript lane, 5 people:          {DaysPerSecond(Worlds.CreateWorld(7), 2, false):0.00} sim days/s");
+        output.WriteLine($"Parity world (createWorld), 9:     {DaysPerSecond(Worlds.CreateWorld(7), 2, false):0.00} sim days/s");
         output.WriteLine($"Full lane, 9 people:                {DaysPerSecond(Worlds.CreateLane(7), 2, false):0.00} sim days/s");
         output.WriteLine($"Full lane, camera away from all:    {DaysPerSecond(Worlds.CreateLane(7), 2, true):0.00} sim days/s");
         var off = Worlds.CreateLane(7);

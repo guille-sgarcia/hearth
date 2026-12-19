@@ -11,7 +11,7 @@ using Calendar = Hearth.Core.Sim.Calendar;
 namespace Hearth.Play;
 
 /// <summary>
-/// The neighbourhood board, top left: the date and the air, what's on now (or next), and the latest
+/// The neighbourhood board, top right: the date and the air, what's on now (or next), and the latest
 /// notices from the lane, so the stories that happen off camera reach the player ("Maren and Soren
 /// are at the bonfire", "Hugo got promoted", "First snow on Cinder Lane"). N opens it out into the
 /// week's calendar and the longer feed. It reads the snapshot's <see cref="TownView"/> and only
@@ -124,7 +124,8 @@ public partial class TownBoard : CanvasLayer
         var size = GetViewport().GetVisibleRect().Size;
         var scale = Mathf.Max(0.85f, size.Y / 900f);
         _panel.Scale = new Vector2(scale, scale);
-        _panel.Position = new Vector2(16, 16);
+        // Top right: the life panel holds the top left.
+        _panel.Position = new Vector2(size.X - 16 - Width * scale, 16);
         _panel.Size = new Vector2(Width, 0);
         var air = $"{Math.Round(snap.Celsius).ToString(CultureInfo.InvariantCulture)}° · {Weathers.LabelOf(snap.Sky)}";
         if (!ReferenceEquals(snap.Town, _shown) || air != _airText)

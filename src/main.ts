@@ -1,4 +1,4 @@
-// Earlier TypeScript and Three.js view. Open godot/project.godot to play.
+// Earlier TypeScript and Three.js view. Open game/project.godot to play.
 import * as THREE from "three";
 import "./style.css";
 import { createWorld } from "./sim/world";

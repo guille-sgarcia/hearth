@@ -1,15 +1,16 @@
 # Godot port: done and left to do
 
-Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeScript build in `src/` is still the reference. It stays until everything below the "Left" heading is done. Then `src/`, `index.html`, Vite and the Tauri webview shell are removed.
+Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 19 Dec 2026 when `game/` became the game and the smaller `godot/` and `sim/` rewrite was removed. The TypeScript build in `src/` is no longer the reference for the sim: the golden traces are C#-owned snapshots now (see the README's Rules). It stays in the tree until everything below the "Left" heading is done.
 
-`cd game && dotnet build && dotnet test tests` passes with 573 C# tests.
+`cd game && dotnet build && dotnet test tests` passes with 581 C# tests on Godot.NET.Sdk 4.7.2.
 
 ## Done
 
 | Area | Where | Notes |
 | --- | --- | --- |
 | Project and renderer | `project.godot`, `src/Atmosphere.cs` | Forward+ on Vulkan, Jolt physics, SDFGI, SSAO, SSIL, SSR, volumetric fog, AgX. The sun follows the sim's `Time.SunDirection`. |
-| Simulation | `core/Sim/` | All of `src/sim`. The rng is bit-exact. Golden traces match the TS within 1e-6 for 2 days on 2 seeds. A sim day takes about 1.1 s in C# against 4 s in TS. |
+| Simulation | `core/Sim/` | All of `src/sim`. The rng is bit-exact. Golden traces matched the TS within 1e-6 for 2 days on 2 seeds until the lane got nine residents; they are C# snapshots since. A sim day takes about 1.1 s in C# against 4 s in TS. |
+| Residents | `core/Sim/World.cs`, `Workplaces.cs`, `Link.cs` | Soren (Cedar), Maren (Willow), Tess (Moss) and Hugo (Orchard), from the retired `sim/` rewrite. They and Nia work the ferry, orchard, kiln market, clinic and reading room. A hungry resident eats lunch on shift. |
 | Sim thread | `core/Sim/SimThread.cs` | Own thread, 50 ms substeps, lock-free snapshot, command queue. Replaces the web worker. |
 | Saves | `core/Sim/Save.cs` | Same JSON as `serializeWorld`, byte for byte, so old saves load. Wrong-typed values are repaired as the TS does. |
 | Building model | `core/Building/` | All of `src/building` except its Three.js files. |
@@ -65,34 +66,35 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
   - Fixed: the "floating bars" were doorway heads (`ash_door_head`, trim over the partition doorway at 2.2 m) left standing when the partitions round them came down. Door heads now cut with the jambs.
 - **Picture:** the washed-out play stills were the Low preset, not the HUD: a still's `--picture=low` was saved to the shared `user://picture.json`, so later stills ran on Low (no SDFGI or SSAO; the sky's full ambient flattened every surface). A still's `--picture` is no longer saved, and Low takes less sky ambient (`PictureSettings.AmbientScale`). Still to check: Low shows no sun shadows in stills. `--hud=off` takes a still without the HUD for comparisons.
 - **HUD:** at 1280 px wide the button grid runs off the right edge, which can hide "People" and "Build".
-- **Content:** with seed 7 the street is empty (5 residents). Add more walkers, or test a seed with more people.
+- **Content:** the lane has nine residents now. The clinic and reading-room shells stand past the end of the baked street and ground: the curb stops at x = 120 and the lawn at x = 126, so the reading room half stands on the field. They have no collision for the camera and no lights by the clock.
 
 ### People gaps
 
+- Fixed: deep skin's face rendered lighter and shinier than the neck; base-layer makeup was faint; the buzz cut had a dark patch on the crown; the dress showed a slit on one side (the thigh pushed through the front: the hem now rides the legs).
 - **Faces:**
-  - Deep skin renders lighter and shinier than the neck.
-  - Base-layer makeup is faint.
-- **Hair:** the buzz cut has a dark patch on the crown.
-- **Clothes:** the dress shows a slit on one side.
+  - Emotions have only the six face blend shapes to work with (no cheek raise, nose wrinkle or lip corners apart from the smile), so sad and tense read mostly through brows, lids and posture.
+  - Lips on deep skin look pale.
+- **Hair:** the buzz cut's hairline has a thin dark rim. Long locks still show stepped ends at the shoulder.
+- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh.
 - **Sleep:**
   - The side-lying nap and its arm solver aren't ported.
   - The head isn't fitted to the pillow (`LieFit`).
   - Knees stand high.
-- **Feet:** planting runs only while standing, not while walking.
+- **Feet:** the walking foot is locked by IK while it stands; on lift-off it can drag back a few centimetres for a frame.
 - **Build time:** 0.5–1.1 s per figure on a quiet machine. Aim for under 0.5 s by caching more per shape.
 
 ### Quality bar (after parity)
 
-- Authored or motion-captured animation clips in an AnimationTree, in place of procedural poses. Facial animation and lip shapes.
+- Partly done: clips authored in code with crossfades, additive layers and speed-matched walking (`src/Anim`), and facial animation from the sim's emotion with blinks, saccades and lip flap. Still to do: motion-captured or hand-animated clips, visemes, carry and use animations per object.
 - Baked lightmaps for the static street, keeping SDFGI for interiors. Hand-placed reflection probes.
-- Audio: an adaptive score, ambience, footsteps by surface, and a gibberish voice.
+- Partly done: ambience beds, weather sound, footsteps by surface, doors, UI sounds and a day and night score, all synthesized (`tools/make-audio.py`). Still to do: a gibberish voice, an adaptive score that follows the story, appliance and prop sounds.
 - Telemetry, crash reports, controller support and accessibility options.
 - A frame-time budget, for example 60 fps at 1080p on a mid-range GPU, checked in CI.
 
 ## How to check the port
 
-- **Golden traces:** `npx tsx game/tools/golden.ts` writes `tests/fixtures/golden-*.json`. The C# must match within 1e-6.
-- **Save fixtures:**
+- **Golden traces and sim-made saves:** C#-owned snapshots. `HEARTH_REGEN_GOLDEN=1 dotnet test tests --filter "FullyQualifiedName~GoldenTests|FullyQualifiedName~SaveTests"` rewrites them.
+- **Save fixtures (written by the TypeScript build; kept so old saves keep loading):**
   - `game/tools/save-fixture.ts`
   - `game/tools/export-fixtures.ts`
   - `game/tools/save-repair-fixture.ts`

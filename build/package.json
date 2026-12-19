@@ -3,7 +3,7 @@
   "productName": "Hearth",
   "version": "0.1.0",
   "private": true,
-  "description": "Earlier Electron packager. The game you open is the Godot 4 C# project in godot/.",
+  "description": "Earlier Electron packager. The game you open is the Godot 4 C# project in game/.",
   "main": "electron/main.cjs",
   "type": "module",
   "engines": {

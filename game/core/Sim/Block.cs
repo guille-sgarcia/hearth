@@ -55,9 +55,15 @@ public static class BlockLife
         return hour >= span.Value.From && hour < span.Value.To;
     }
 
+    /// <summary>
+    /// Residents at which the people half of the pull is half full. It was 4 while the lane had five
+    /// people; with nine, 4 kept a shut street above <see cref="QUIET_AT"/> all night.
+    /// </summary>
+    public const double PEOPLE_HALF = 12;
+
     public static double StreetPull(double residents, double shopsOpen, double shops)
     {
-        var people = residents <= 0 ? 0 : residents / (residents + 4);
+        var people = residents <= 0 ? 0 : residents / (residents + PEOPLE_HALF);
         var doors = shops <= 0 ? 0 : Math.Min(1, Math.Max(0, shopsOpen) / shops);
         return Clamp01(people * 0.45 + doors * 0.55);
     }

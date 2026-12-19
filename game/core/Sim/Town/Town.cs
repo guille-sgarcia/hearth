@@ -42,7 +42,6 @@ public static class Town
         foreach (var number in town.Events.Select((item) => item.Id.StartsWith("ev", StringComparison.Ordinal) && double.TryParse(item.Id[2..], out var n) ? n : 0))
             if (number >= town.Serial) town.Serial = number + 1;
         town.Notes = (town.Notes ?? new List<TownNote>()).Where((note) => note != null && !string.IsNullOrEmpty(note.Text)).ToList();
-        town.Lunch ??= new Dictionary<string, double>();
         town.Seen ??= new TownSeen();
         town.Seen.Steps ??= new Dictionary<string, double>();
         town.Seen.Friends ??= new List<string>();
@@ -148,7 +147,8 @@ public static class Town
             }
         }
         NoticeCareers(world);
-        NoticeFriends(world);
+        // With lives on, the life layer tells friendships by their stages (Life.Tell posts here too).
+        if (world.Life == null || world.LifeOff) NoticeFriends(world);
     }
 
     static string SeasonLine(SeasonDate date) => date.Index switch

@@ -3,15 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Earlier TypeScript view (Three.js and Tauri). The game you open is the Godot 4 C# project in godot/.",
+  "description": "Earlier TypeScript view (Three.js and Tauri). The game you open is the Godot 4 C# project in game/.",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "node -e \"console.error('Open godot/project.godot in Godot 4.7 with .NET. npm is not how you play Hearth.'); process.exit(1)\"",
-    "dev:desktop": "node -e \"console.error('Open godot/project.godot in Godot 4.7 with .NET. npm is not how you play Hearth.'); process.exit(1)\"",
-    "dev:renderer": "node -e \"console.error('There is no browser play path. Open godot/project.godot.'); process.exit(1)\"",
-    "build": "node -e \"console.error('Build the Godot project with: dotnet build godot/Hearth.csproj'); process.exit(1)\"",
+    "dev": "node -e \"console.error('Open game/project.godot in Godot 4.7 with .NET. npm is not how you play Hearth.'); process.exit(1)\"",
+    "dev:desktop": "node -e \"console.error('Open game/project.godot in Godot 4.7 with .NET. npm is not how you play Hearth.'); process.exit(1)\"",
+    "dev:renderer": "node -e \"console.error('There is no browser play path. Open game/project.godot.'); process.exit(1)\"",
+    "build": "node -e \"console.error('Build the Godot project with: dotnet build game/Hearth.csproj'); process.exit(1)\"",
     "build:desktop": "node -e \"console.error('Hearth is not packaged as a Tauri app. Open it in Godot.'); process.exit(1)\"",
     "build:desktop:mac": "node -e \"console.error('Hearth is not packaged as a Tauri app. Open it in Godot.'); process.exit(1)\"",
     "build:desktop:win": "node -e \"console.error('Hearth is not packaged as a Tauri app. Open it in Godot.'); process.exit(1)\"",

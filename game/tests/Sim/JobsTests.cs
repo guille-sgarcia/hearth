@@ -29,8 +29,8 @@ public class JobsTests
     [Fact]
     public void GivesEachPersonAWorkplaceThatAlreadyStandsOnTheLane()
     {
-        var world = Worlds.CreateLane(1);
-        Assert.Equal(new[] { "adele", "hugo", "jonah", "maren", "mira", "ren", "soren", "tess" }, LaneJobs.LANE_JOBS.Select((job) => job.CharacterId).OrderBy((id) => id, StringComparer.Ordinal));
+        var world = Worlds.CreateWorld(1);
+        Assert.Equal(new[] { "adele", "hugo", "jonah", "maren", "mira", "nia", "ren", "soren", "tess" }, LaneJobs.LANE_JOBS.Select((job) => job.CharacterId).OrderBy((id) => id, StringComparer.Ordinal));
         foreach (var job in LaneJobs.LANE_JOBS)
         {
             var site = Workplaces.WORK_SITES.FirstOrDefault((item) => item.Id == job.WorkplaceId);

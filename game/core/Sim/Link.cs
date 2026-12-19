@@ -285,6 +285,15 @@ public static class Link
         return new Spot((structure.MinX + structure.MaxX) / 2, (structure.MinZ + structure.MaxZ) / 2);
     }
 
+    /// <summary>The houses that stood empty until each got one resident (cedar, willow, moss, orchard): household id, house and starting marks.</summary>
+    static readonly (string Id, string House, string Name, double Marks)[] OWNER_HOMES =
+    {
+        ("cedar", "cedar-house", "Cedar House", 18),
+        ("willow", "willow-house", "Willow House", 27),
+        ("moss", "moss-house", "Moss House", 31),
+        ("orchard", "orchard-house", "Orchard House", 16),
+    };
+
     static EconomyState CreateNeighborhoodEconomy(World world)
     {
         var minute = ((world.Clock.Day - 1) * 1440 + world.Clock.Minute) * 60;
@@ -294,6 +303,7 @@ public static class Link
         var mapleRent = BilledRent(world, "maple-house");
         var ashMembers = Members(HOUSEHOLD_ID);
         var birchMembers = Members("birch");
+        var mapleMembers = Members("maple");
         var ash = Money.BuildHousehold(new HouseholdDraft
         {
             Id = HOUSEHOLD_ID, ResidencePlaceId = "ash-house", MemberIds = ashMembers.ToList(), Marks = Catalog.ELLISON_STARTING_MARKS,
@@ -306,8 +316,8 @@ public static class Link
         });
         var maple = Money.BuildHousehold(new HouseholdDraft
         {
-            Id = "maple", ResidencePlaceId = "maple-house", MemberIds = Members("maple").ToList(), Marks = MAPLE_MARKS,
-            WeeklyRentMarks = mapleRent, BudgetShares = Catalog.DEFAULT_BUDGET_SHARES, Employments = new List<Employment>(),
+            Id = "maple", ResidencePlaceId = "maple-house", MemberIds = mapleMembers.ToList(), Marks = MAPLE_MARKS,
+            WeeklyRentMarks = mapleRent, BudgetShares = Catalog.DEFAULT_BUDGET_SHARES, Employments = EmploymentFor(mapleMembers),
         });
         var ashAt = ResidencePoint("ash-house");
         var birchAt = ResidencePoint("birch-house");
@@ -318,27 +328,27 @@ public static class Link
             new() { Id = "birch-house", Name = "Birch House", Kind = "residence", X = birchAt.X, Z = birchAt.Z, Radius = 8 },
             new() { Id = "maple-house", Name = "Maple House", Kind = "residence", X = mapleAt.X, Z = mapleAt.Z, Radius = 8 },
         };
-        var homes = new List<EconHousehold> { ash, birch, maple };
+        var households = new List<EconHousehold> { ash, birch, maple };
         var leases = new List<ResidenceLease>
         {
             new() { PlaceId = "ash-house", WeeklyRentMarks = ashRent, OccupantHouseholdId = HOUSEHOLD_ID },
             new() { PlaceId = "birch-house", WeeklyRentMarks = birchRent, OccupantHouseholdId = "birch" },
             new() { PlaceId = "maple-house", WeeklyRentMarks = mapleRent, OccupantHouseholdId = "maple" },
         };
-        // The other houses of the lane, when someone lives in them (Worlds.CreateLane).
-        foreach (var home in world.Households)
+        foreach (var (id, house, name, marks) in OWNER_HOMES)
         {
-            if (home.Id is HOUSEHOLD_ID or "birch" or "maple") continue;
-            var members = home.MemberIds.ToList();
-            var marks = world.Agents.Where((agent) => agent.HouseholdId == home.Id).Sum((agent) => agent.Money);
-            homes.Add(Money.BuildHousehold(new HouseholdDraft
+            // Only a world that has the household (an older save may not) gets its purse and lease.
+            if (!world.Households.Any((item) => item.Id == id)) continue;
+            var members = Members(id);
+            var rent = BilledRent(world, house);
+            households.Add(Money.BuildHousehold(new HouseholdDraft
             {
-                Id = home.Id, ResidencePlaceId = home.HomeChunkId, MemberIds = members, Marks = marks,
-                WeeklyRentMarks = BilledRent(world, home.HomeChunkId), BudgetShares = Catalog.DEFAULT_BUDGET_SHARES, Employments = EmploymentFor(members),
+                Id = id, ResidencePlaceId = house, MemberIds = members.ToList(), Marks = marks,
+                WeeklyRentMarks = rent, BudgetShares = Catalog.DEFAULT_BUDGET_SHARES, Employments = EmploymentFor(members),
             }));
-            var at = ResidencePoint(home.HomeChunkId);
-            places.Add(new() { Id = home.HomeChunkId, Name = home.Name, Kind = "residence", X = at.X, Z = at.Z, Radius = 8 });
-            leases.Add(new() { PlaceId = home.HomeChunkId, WeeklyRentMarks = BilledRent(world, home.HomeChunkId), OccupantHouseholdId = home.Id });
+            var at = ResidencePoint(house);
+            places.Add(new CityPlace { Id = house, Name = name, Kind = "residence", X = at.X, Z = at.Z, Radius = 8 });
+            leases.Add(new ResidenceLease { PlaceId = house, WeeklyRentMarks = rent, OccupantHouseholdId = id });
         }
         places.AddRange(LaneJobs.WORKPLACE_PLACES);
         return Hearth.Core.Economy.Simulate.CreateEconomy(new EconomyOptions
@@ -348,7 +358,7 @@ public static class Link
             City = new City { Id = "cinder-lane", Name = "Cinder Lane", Places = places },
             Careers = Catalog.CAREERS,
             Actions = new List<SpendAction>(),
-            Households = homes,
+            Households = households,
             Leases = leases,
             Stalls = new List<Stall>(),
         });

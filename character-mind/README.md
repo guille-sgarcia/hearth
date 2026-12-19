@@ -1,6 +1,6 @@
 # @hearth/character-mind
 
-Not a way to play. Character-mind decisions run in `sim/Hearth.Sim` (`Mind.Decide`). Open `godot/project.godot`.
+Not a way to play. Character-mind decisions run in `game/core/CharacterMind`. Open `game/project.godot`.
 
 Needs, goals, schedules, and street pathing for people who live in one continuous city. A choice is a utility score over the actions the world offers. Nothing in this module calls a language model.
 
