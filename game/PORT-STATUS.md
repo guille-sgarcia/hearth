@@ -74,7 +74,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
   - Emotions have only the six face blend shapes to work with (no cheek raise, nose wrinkle or lip corners apart from the smile), so sad and tense read mostly through brows, lids and posture.
   - Lips on deep skin look pale.
 - **Hair:** the buzz cut's hairline has a thin dark rim. Long locks still show stepped ends at the shoulder.
-- **Clothes:** a dress or skirt on a seated person rides up and its hem bones can swing into the seat.
+- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh.
 - **Sleep:**
   - The side-lying nap and its arm solver aren't ported.
   - The head isn't fitted to the pillow (`LieFit`).
