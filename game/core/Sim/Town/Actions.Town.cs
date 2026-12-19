@@ -29,7 +29,7 @@ public static partial class Actions
         var label = item.Title;
         if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
-            Go(world, agent, spot.X, spot.Z, Followup.Idle($"To the {label.ToLowerInvariant()}"));
+            Go(world, agent, spot.X, spot.Z, Followup.Idle($"To {Happenings.Named(world, item)}"));
             return;
         }
         var running = Channels.EnsureChannels(agent).Posture;
@@ -45,7 +45,7 @@ public static partial class Actions
             world.Town!.Revision++;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
             var with = others.Count > 0 ? $" with {string.Join(" and ", others.Select((id) => FindAgent(world, id)?.Name.Split(' ')[0] ?? id))}" : "";
-            Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {label.ToLowerInvariant()}" : $"Went to the {label.ToLowerInvariant()}{with}",
+            Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {Happenings.Named(world, item)}" : $"Went to {Happenings.Named(world, item)}{with}",
                 participants: others.Count > 0 ? others : null, weight: 24, slant: 0.45);
         }
     }

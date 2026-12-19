@@ -239,9 +239,9 @@ public static class Happenings
                     item.X = PAVILION.X;
                     item.Z = PAVILION.Z;
                     item.Radius = 3.6;
-                    Town.Post(world, "event", $"{Weather(sky)} moved the {item.Title.ToLowerInvariant()} under the pavilion");
+                    Town.Post(world, "event", $"{Weather(sky)} moved {Named(world, item)} under the pavilion");
                 }
-                else Town.Post(world, "event", $"The {item.Title.ToLowerInvariant()} is on at {item.Place}");
+                else Town.Post(world, "event", $"{Capital(Named(world, item))} is on at {item.Place}");
                 town.Revision++;
             }
             else if (item.State == "on" && now >= item.EndsAt)
@@ -261,13 +261,24 @@ public static class Happenings
 
     static string FirstName(World world, string id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)?.Name.Split(' ')[0] ?? id;
 
+    /// <summary>How a sentence names a happening: "the midsummer bonfire", "supper at Moss House",
+    /// "Jonah's house party". Only the first letter drops, so house names keep their capitals.</summary>
+    public static string Named(World world, TownEvent item)
+    {
+        var title = item.Title;
+        if (item.HostId != null && title.StartsWith(FirstName(world, item.HostId), StringComparison.Ordinal)) return title;
+        var lower = title.Length > 0 ? char.ToLowerInvariant(title[0]) + title[1..] : title;
+        return item.HostId != null ? lower : "the " + lower;
+    }
+
+    static string Capital(string text) => text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
+
     /// <summary>"Maren, Soren and 3 others came to the bonfire" / "Nobody came to Hugo's supper".</summary>
     public static string Summary(World world, TownEvent item)
     {
-        var title = item.Title.ToLowerInvariant();
-        if (item.HostId != null && title.StartsWith(FirstName(world, item.HostId).ToLowerInvariant(), StringComparison.Ordinal)) title = item.Title;
+        var title = Named(world, item);
         var guests = item.Came.Where((id) => id != item.HostId).ToList();
-        if (guests.Count == 0) return item.HostId != null ? $"Nobody came to {title}" : $"The {title} came and went with nobody there";
+        if (guests.Count == 0) return item.HostId != null ? $"Nobody came to {title}" : $"{Capital(title)} came and went with nobody there";
         var names = guests.Take(2).Select((id) => FirstName(world, id)).ToList();
         var who = guests.Count switch
         {
@@ -276,7 +287,7 @@ public static class Happenings
             3 => $"{names[0]}, {names[1]} and one other",
             _ => $"{names[0]}, {names[1]} and {guests.Count - 2} others",
         };
-        return item.HostId != null ? $"{who} came to {title}" : $"{who} came to the {title}";
+        return $"{who} came to {title}";
     }
 
     static void EndLingers(World world, TownEvent item)
@@ -308,7 +319,7 @@ public static class Happenings
                 {
                     var names = here.Take(2).Select((agent) => agent.Name.Split(' ')[0]).ToList();
                     var who = here.Count == 2 ? $"{names[0]} and {names[1]} are" : $"{names[0]}, {names[1]} and {here.Count - 2} more are";
-                    Town.Post(world, "event", $"{who} at the {item.Title.ToLowerInvariant()}", here.Select((agent) => agent.Id).ToList());
+                    Town.Post(world, "event", $"{who} at {Named(world, item)}", here.Select((agent) => agent.Id).ToList());
                 }
             }
         }

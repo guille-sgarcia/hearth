@@ -141,7 +141,11 @@ public static class Town
                 town.Seen.SnowYear = date.Year;
                 Post(world, "weather", "First snow on Cinder Lane");
             }
-            else if (sky.Kind == "storm" && was != "") Post(world, "weather", "A storm is rolling in over the lane");
+            else if (sky.Kind == "storm" && was != "" && was != "storm" && town.Seen.StormDay != world.Clock.Day)
+            {
+                town.Seen.StormDay = world.Clock.Day;
+                Post(world, "weather", "A storm is rolling in over the lane");
+            }
         }
         NoticeCareers(world);
         NoticeFriends(world);

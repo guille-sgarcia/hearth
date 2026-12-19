@@ -92,6 +92,8 @@ public sealed class TownSeen
     public string Sky { get; set; } = "";
     public double Season { get; set; } = -1;
     public double SnowYear { get; set; }
+    /// <summary>The day a storm was last announced, so a squally day posts once.</summary>
+    public double StormDay { get; set; } = -1;
     /// <summary>Career steps by person, as last noticed.</summary>
     public Dictionary<string, double> Steps { get; set; } = new();
     /// <summary>Pairs ("a|b") already noticed as friends.</summary>
