@@ -63,6 +63,9 @@ public static partial class Worlds
         ("adele", "hugo", 15, 1),
     };
 
+    /// <summary>A look dressed the way a resident's is (for people who are drawn but not simulated).</summary>
+    internal static Appearance DressedLook(double seed, string id, Appearance flat) => Dressed(seed, id, flat).Appearance;
+
     /// <summary>The ids of the people <see cref="CreateLane"/> adds to <see cref="CreateWorld"/>.</summary>
     public static IReadOnlyList<string> NewcomerIds => NEWCOMERS.Select((item) => item.Id).ToList();
 

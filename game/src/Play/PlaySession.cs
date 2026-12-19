@@ -95,7 +95,7 @@ public sealed class PlaySession : IHudSession, IDisposable
                 say?.Invoke($"Could not read the save: {error.Message}");
             }
         }
-        return Worlds.CreateWorld(seed);
+        return Worlds.CreateLane(seed);
     }
 
     public void Start() => Sim.Start();

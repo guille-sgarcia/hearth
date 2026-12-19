@@ -22,6 +22,7 @@ public static class Wind
         WeatherKind.Fog => 0.5f,
         WeatherKind.Rain => 3.4f,
         WeatherKind.Storm => 7f,
+        WeatherKind.Snow => 1.8f,
         _ => 1.4f,
     };
 

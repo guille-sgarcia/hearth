@@ -40,6 +40,9 @@ public static class Weathers
         Layout.InsideClosedHouse(x, z) != null || Layout.InsidePavilion(x, z) != null || Workplaces.InsideWorkplace(x, z) != null;
 
     /// <summary>Weather for this seed, day, and three-hour block, with the default season length.</summary>
+    /// <summary>"Rain", "Snow"... for a kind ("rain", "snow").</summary>
+    public static string LabelOf(string kind) => TABLE.TryGetValue(kind, out var weather) ? weather.Label : kind;
+
     public static Weather WeatherAt(double seed, double day, double minute) => WeatherAt(seed, day, minute, Seasons.DEFAULT_SEASON_DAYS);
 
     /// <summary>The weather where the world stands: its seed, clock and season length.</summary>

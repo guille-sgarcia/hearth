@@ -201,4 +201,70 @@ public class TownTests
         broken["world"]!["town"]!["seasonDays"] = "lots";
         Assert.Equal(Seasons.DEFAULT_SEASON_DAYS, Seasons.SeasonDaysOf(SaveFormat.LoadWorld(broken.ToJsonString())));
     }
+
+    [Fact]
+    public void PassersByComeAndGoByTheHourAndTheSky()
+    {
+        Assert.Equal(Townsfolk.At(7, 3, 8 * 60, 7), Townsfolk.At(7, 3, 8 * 60, 7));
+        double Count(double from, double to, Func<double, bool>? when = null)
+        {
+            var total = 0.0;
+            var samples = 0;
+            for (var day = 1; day <= 28; day++)
+                for (var m = from; m < to; m += 20)
+                {
+                    if (when != null && !when(day)) continue;
+                    total += Townsfolk.At(3, day, m, 7).Count;
+                    samples++;
+                }
+            return total / Math.Max(1, samples);
+        }
+        var morning = Count(8 * 60, 10 * 60);
+        var night = Count(1 * 60, 4 * 60);
+        Assert.True(morning > night * 3, $"morning {morning:0.0} vs night {night:0.0}");
+        Assert.True(morning >= 2, $"only {morning:0.0} passers on a morning");
+        for (var day = 1; day <= 28; day++)
+            for (var m = 0; m < 1440; m += 30)
+            {
+                var passing = Townsfolk.At(5, day, m, 7);
+                Assert.True(passing.Count <= Townsfolk.CAP);
+                Assert.All(passing, (p) => Assert.InRange(p.X, Townsfolk.WEST, Townsfolk.EAST));
+                Assert.Equal(passing.Count, passing.Select((p) => p.Id).Distinct().Count());
+            }
+        Assert.True(Townsfolk.WeatherShare("rain", 12) < Townsfolk.WeatherShare("clear", 12));
+        Assert.True(Townsfolk.WeatherShare("snow", -3) < Townsfolk.WeatherShare("cloudy", 8));
+        Assert.Equal(6, Townsfolk.Looks.Count);
+    }
+
+    [Fact]
+    public void SnowLiesAfterItFallsAndMeltsInTheThaw()
+    {
+        for (var seed = 1; seed <= 30; seed++)
+        {
+            for (var day = 1; day <= 28; day++)
+            {
+                var cover = Seasons.SnowCover(seed, day, 12 * 60, 7);
+                Assert.InRange(cover, 0, 1);
+                if (Seasons.DateOf(day, 7).Id is "summer") Assert.Equal(0, cover);
+            }
+        }
+        var white = Enumerable.Range(1, 30).Any((seed) => Enumerable.Range(22, 7).Any((day) => Seasons.SnowCover(seed, day, 12 * 60, 7) > 0.5));
+        Assert.True(white, "no winter ever whitened the lane");
+    }
+
+    [Fact]
+    public void TheSnapshotCarriesTheTown()
+    {
+        var world = Worlds.CreateLane(3);
+        using var sim = new SimThread(world);
+        sim.Advance(0.2);
+        var snap = sim.Latest();
+        Assert.Equal(Seasons.DateOf(world.Clock.Day).Id, snap.Town.Date.Id);
+        Assert.NotEmpty(snap.Town.Events);
+        Assert.Equal(Weathers.WeatherOf(world).Kind, snap.Sky);
+        var first = snap.Town;
+        sim.Advance(0.05);
+        // Unchanged, the town view is shared rather than copied.
+        Assert.Same(first, sim.Latest().Town);
+    }
 }

@@ -26,7 +26,9 @@ namespace Hearth;
 /// that point instead of following; <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera;
 /// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
 /// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
-/// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD.
+/// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD;
+/// <c>--day=N</c> starts on that day; <c>--season-days=N</c> the season's length; <c>--snow=0..1</c> snow lying
+/// (a still); <c>--passers=off</c> no passers-by.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -75,6 +77,9 @@ public partial class Main : Node3D
         string? social = null;
         string? walk = null;
         string? use = null;
+        double? day = null, seasonDays = null;
+        float? snowCover = null;
+        var passers = true;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -95,6 +100,10 @@ public partial class Main : Node3D
                 case "--social": social = value; break;
                 case "--walk": walk = value; break;
                 case "--use": use = value; break;
+                case "--day" when double.TryParse(value, CultureInfo.InvariantCulture, out var dd): day = dd; break;
+                case "--season-days" when double.TryParse(value, CultureInfo.InvariantCulture, out var sd): seasonDays = sd; break;
+                case "--snow" when float.TryParse(value, CultureInfo.InvariantCulture, out var sc): snowCover = sc; break;
+                case "--passers" when value == "off": passers = false; break;
                 case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
@@ -120,6 +129,8 @@ public partial class Main : Node3D
         var saves = ProjectSettings.GlobalizePath("user://");
         var world = PlaySession.OpenWorld(saves, seed, fresh || _shot != null, (line) => GD.PushWarning(line));
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
+        if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
+        if (seasonDays is { } length) Town.SetSeasonDays(world, length);
         _session = new PlaySession(world, saves);
         if (play != null) _session.Control(play);
         // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
@@ -164,6 +175,8 @@ public partial class Main : Node3D
         AddChild(_build);
         // The household's house as build mode left it, drawn over the lane's.
         AddChild(new PlayHouse(_session, _view, _build, _state));
+        // The living street: seasons, snow, cabs, happenings, passers-by and the neighbourhood board.
+        AddChild(new TownLife(_session, _view, _state) { Passers = passers, ForceCover = snowCover });
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
@@ -239,9 +252,10 @@ public partial class Main : Node3D
     {
         var snap = _session.Snapshot;
         var minute = ((snap.Minute % 1440) + 1440) % 1440;
-        _state.Hour = (float)(minute / 60);
+        // The sky keeps the season's hours: the sun rises and sets with the date (Seasons.SolarMinute).
+        _state.Hour = (float)(Seasons.SolarMinute(snap.Day, minute, snap.Town.SeasonDays) / 60);
         if (_weather is { } forced) _state.Weather = forced;
-        else _state.Weather = WeatherLook.TryParse(Weathers.WeatherAt(snap.Seed, snap.Day, snap.Minute).Kind, out var kind) ? kind : WeatherKind.Clear;
+        else _state.Weather = WeatherLook.TryParse(snap.Sky, out var kind) ? kind : WeatherKind.Clear;
         if (snap.Frame != _litFrame)
         {
             _litFrame = snap.Frame;

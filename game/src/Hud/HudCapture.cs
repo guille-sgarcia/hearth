@@ -34,7 +34,7 @@ public static class HudCapture
 
         var minute = world.Clock.Minute;
         var place = Layout.ChunkContaining(player.X, player.Z)?.Name ?? "Cinder Lane";
-        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute);
+        var sky = Weathers.WeatherOf(world);
         var stage = Aging.StageLabel(string.IsNullOrEmpty(player.LifeStage) ? Aging.LifeStageOf(Aging.YearsOf(player)) : player.LifeStage);
         var lane = world.Neighborhood != null ? $"{stage} · {BlockLife.BlockToneLabel(world.Neighborhood.Bustle)}" : stage;
 
@@ -98,7 +98,7 @@ public static class HudCapture
             TimeScale = world.Clock.TimeScale,
             Pace = Time.MatchingPace(world.Clock.TimeScale),
             Clock = Time.FormatClock(minute),
-            PhaseLine = $"{Calendar.WeekdayName(world.Clock.Day)} · {Time.PhaseLabel(Time.PhaseOf(minute))} · {sky.Label} · Day {Num(world.Clock.Day)} · {place}",
+            PhaseLine = $"{Calendar.WeekdayName(world.Clock.Day)} · {Time.PhaseLabel(Time.PhaseOf(minute))} · {sky.Label}{(world.Town != null ? $" {Math.Round(Seasons.TemperatureOf(world))}°" : "")} · {(world.Town != null ? $"{Seasons.DateOf(world).Name} {Seasons.DateOf(world).DayOfSeason}" : $"Day {Num(world.Clock.Day)}")} · {place}",
             LaneLine = lane,
             Bonds = bonds,
             Members = members,

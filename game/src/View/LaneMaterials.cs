@@ -25,6 +25,7 @@ public sealed class LaneMaterials
         public float Darken;
         /// <summary>The smoothest it gets when soaked.</summary>
         public float WetRoughness;
+        public Surface Kind;
     }
 
     readonly Dictionary<StandardMaterial3D, Surface> _seen = new();
@@ -180,6 +181,7 @@ public sealed class LaneMaterials
             Roughness = mat.Roughness,
             Darken = darken,
             WetRoughness = wetRoughness >= 0 ? wetRoughness : 0.18f + darken * 0.6f,
+            Kind = Classify(mat.ResourceName),
         });
 
     /// <summary>
@@ -191,10 +193,38 @@ public sealed class LaneMaterials
         wet = Mathf.Clamp(wet, 0f, 1f);
         if (Mathf.Abs(wet - _wet) < 0.004f) return;
         _wet = wet;
+        Recolor();
+    }
+
+    Color _leafTint = Colors.White, _lawnTint = Colors.White;
+
+    /// <summary>
+    /// The season on the leaves and lawns (<see cref="SeasonLook"/>): a multiply on their own colour,
+    /// white for none. Kept with the wet, which darkens on top of it.
+    /// </summary>
+    public void SetSeasonTint(Color leaves, Color lawns)
+    {
+        if (leaves.IsEqualApprox(_leafTint) && lawns.IsEqualApprox(_lawnTint)) return;
+        _leafTint = leaves;
+        _lawnTint = lawns;
+        Recolor();
+    }
+
+    /// <summary>The materials that take snow on top (<see cref="SeasonLook"/>): lawns, ground, paths and roofs.</summary>
+    public IEnumerable<StandardMaterial3D> SnowCatchers()
+    {
+        foreach (var (mat, kind) in _seen)
+            if (kind is Surface.Lawn or Surface.Ground or Surface.Path or Surface.Roof) yield return mat;
+    }
+
+    void Recolor()
+    {
+        var wet = Mathf.Max(0f, _wet);
         foreach (var o in _outdoor)
         {
             var dark = 1f - o.Darken * wet;
-            o.Material.AlbedoColor = new Color(o.Albedo.R * dark, o.Albedo.G * dark, o.Albedo.B * dark, o.Albedo.A);
+            var tint = o.Kind == Surface.Foliage ? _leafTint : o.Kind == Surface.Lawn ? _lawnTint : Colors.White;
+            o.Material.AlbedoColor = new Color(o.Albedo.R * dark * tint.R, o.Albedo.G * dark * tint.G, o.Albedo.B * dark * tint.B, o.Albedo.A);
             o.Material.Roughness = Mathf.Lerp(o.Roughness, Mathf.Min(o.Roughness, o.WetRoughness), wet);
         }
     }

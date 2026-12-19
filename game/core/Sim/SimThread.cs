@@ -87,6 +87,11 @@ public sealed class SimSnapshot
     public List<AgentSnapshot> Agents { get; } = new();
     public List<ObjectSnapshot> Objects { get; } = new();
     public List<string> ActiveChunks { get; } = new();
+    /// <summary>The street's calendar, happenings and notices (Town). Shared between snapshots; never edited.</summary>
+    public TownView Town { get; internal set; } = TownView.Empty;
+    /// <summary>The sky now ("clear", "rain", "snow"...), with the season, and the air in °C.</summary>
+    public string Sky { get; internal set; } = "clear";
+    public double Celsius { get; internal set; } = 12;
 
     internal void Fill(World world, long frame, long substeps, double pace, long worldVersion)
     {
@@ -157,6 +162,9 @@ public sealed class SimSnapshot
         }
         ActiveChunks.Clear();
         ActiveChunks.AddRange(world.ActiveChunks);
+        Town = TownView.Of(world);
+        Sky = Weathers.WeatherOf(world).Kind;
+        Celsius = world.Town != null ? Seasons.TemperatureOf(world) : 12;
     }
 }
 
