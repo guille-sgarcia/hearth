@@ -50,14 +50,21 @@ void vertex() {
 }
 void fragment() {
 	vec3 c = COLOR.rgb;
+	// Body skin is a little rougher than the face.
+	float region = 0.04 * (1.0 - smoothstep(0.0, 0.3, face_w));
 	if (face_on && face_w > 0.001) {
 		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
 		float w = smoothstep(0.0, 0.3, face_w);
-		c *= mix(vec3(1.0), texture(face_base, uv).rgb * 2.0, w);
+		// (The painted layers a touch stronger than painted: at play distance they read faint.)
+		c *= mix(vec3(1.0), vec3(1.0) + (texture(face_base, uv).rgb * 2.0 - vec3(1.0)) * 1.2, w);
 		if (face_has_over) {
 			vec4 o = texture(face_over, uv);
-			c = mix(c, o.rgb, o.a * w);
+			c = mix(c, o.rgb, clamp(o.a * 1.3, 0.0, 1.0) * w);
 		}
+		// The T of the forehead and the nose is a little oilier; the cheeks a little drier.
+		float mid = 1.0 - smoothstep(0.08, 0.16, abs(uv.x - 0.5));
+		float tz = mid * smoothstep(0.08, 0.2, uv.y) * (1.0 - smoothstep(0.6, 0.72, uv.y));
+		region = (tz * -0.07 + (1.0 - mid) * 0.03) * w;
 	}
 	float mottle = hearth_noise(rest * 420.0) * 0.6 + hearth_noise(rest * 1300.0) * 0.4;
 	float pores = hearth_noise(rest * 3800.0);
@@ -75,7 +82,7 @@ void fragment() {
 		c = mix(c, c * fleck, spot * on * COLOR.a * mix(0.45, 0.75, fair));
 	}
 	ALBEDO = c;
-	ROUGHNESS = roughness_base + (pores - 0.5) * 0.08;
+	ROUGHNESS = roughness_base + region + (pores - 0.5) * 0.08;
 	SPECULAR = specular_amount;
 	SSS_STRENGTH = sss;
 	BACKLIGHT = vec3(0.12, 0.03, 0.02);
@@ -84,7 +91,9 @@ void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float lambert = max(ndl, 0.0);
 	float wrapped = max(0.0, (ndl + 0.55) / 1.55);
-	vec3 wrap = wrap_tint * max(0.0, wrapped * wrapped - lambert * 0.82);
+	// Light bleeding round the turn of a form, reddened by the skin it passes through (deep skin gets a deep warm, not an orange glow).
+	vec3 tint = mix(wrap_tint, clamp(ALBEDO * vec3(2.2, 1.0, 0.7), 0.0, 1.0), 0.5);
+	vec3 wrap = tint * max(0.0, wrapped * wrapped - lambert * 0.82);
 	DIFFUSE_LIGHT += (lambert + wrap) * ATTENUATION * LIGHT_COLOR / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	float r = max(ROUGHNESS, 0.05);
@@ -117,8 +126,9 @@ void light() {
         float l = Hex.Linear(look.Skin).Luminance;
         float deep = Math.Clamp((0.13f - l) / 0.1f, 0, 1);
         var m = new ShaderMaterial { Shader = SkinShader };
-        m.SetShaderParameter("roughness_base", 0.62f - 0.14f * deep);
-        m.SetShaderParameter("specular_amount", 0.35f + 0.3f * deep);
+        // Deep skin is a touch glossier than fair skin, not much: more read as a sheen lighter than the neck.
+        m.SetShaderParameter("roughness_base", 0.62f - 0.05f * deep);
+        m.SetShaderParameter("specular_amount", 0.35f + 0.08f * deep);
         m.SetShaderParameter("freckles", (float)look.Freckles);
         return m;
     }
@@ -233,36 +243,67 @@ void fragment() {
         return m;
     }
 
-    static Shader? _hair;
-    static Shader HairShader => _hair ??= new Shader
-    {
-        Code = @"shader_type spatial;
+    static Shader? _hair, _locks;
+    static Shader HairShader => _hair ??= new Shader { Code = HairCode(false) };
+    static Shader LocksShader => _locks ??= new Shader { Code = HairCode(true) };
+
+    /// <summary>
+    /// Hair: a strand grain along the hair; light wrapped through it (hair is never black on its shadow
+    /// side); two highlights along the strands, Kajiya-Kay style: a white one shifted toward the tip
+    /// and a coloured one toward the root; normals that face away bent back toward the eye. Locks end in
+    /// strand tips: the last part of a lock is cut strand by strand, not square.
+    /// </summary>
+    static string HairCode(bool locks) => @"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
 uniform float roughness_base = 0.72;
+uniform float shine = 0.4;
 varying vec3 rest;
+varying vec3 strand_t;
+varying float strand_n;
 " + Noise + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
 	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	TANGENT = normalize((MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz);
+	strand_t = TANGENT;
 }
 void fragment() {
-	// Strands run along the mesh's u; their grain is fine across it.
+	// Strands run along the mesh's v; their grain is fine across it.
 	float strand = hearth_noise(vec3(UV.x * 160.0, UV.y * 6.0, 0.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, UV.y * 14.0, 3.0)) * 0.4;
-	ALBEDO = COLOR.rgb * (0.78 + 0.44 * strand);
+	strand_n = strand;
+" + (locks ? @"	// The tip: strands end at their own lengths over the last part of the lock.
+	float along = UV.y * 0.25;
+	if (along > 0.8 + 0.22 * hearth_noise(vec3(UV.x * 90.0, 0.0, 7.0))) discard;
+" : "") + @"	ALBEDO = COLOR.rgb * (0.78 + 0.44 * strand);
+	// A normal turned away from the eye on a visible face is bent back toward it.
+	float away = dot(NORMAL, VIEW);
+	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3);
 	ROUGHNESS = roughness_base;
-	SPECULAR = 0.22;
-	ANISOTROPY_FLOW = vec2(0.0, 1.0);
-	ANISOTROPY = 0.35;
+	SPECULAR = 0.2;
 	BACKLIGHT = COLOR.rgb * 0.3;
 }
-",
-    };
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float wrapped = max(0.0, (ndl + 0.5) / 1.5);
+	DIFFUSE_LIGHT += wrapped * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 t = normalize(strand_t);
+	vec3 h = normalize(LIGHT + VIEW);
+	float jitter = (strand_n - 0.5) * 0.25;
+	vec3 t1 = normalize(t + NORMAL * (0.1 + jitter));
+	vec3 t2 = normalize(t + NORMAL * (-0.12 + jitter));
+	float d1 = dot(t1, h), d2 = dot(t2, h);
+	float s1 = pow(sqrt(max(0.0, 1.0 - d1 * d1)), 160.0);
+	float s2 = pow(sqrt(max(0.0, 1.0 - d2 * d2)), 40.0);
+	float lit = smoothstep(-0.1, 0.35, ndl);
+	// Broken up strand by strand, so the highlight reads as hair rather than as a sheen.
+	float grain = 0.35 + 1.3 * strand_n * strand_n;
+	SPECULAR_LIGHT += (vec3(1.0, 0.97, 0.92) * s1 * 0.16 + ALBEDO * s2 * 0.3) * grain * shine * lit * ATTENUATION * LIGHT_COLOR;
+}
+";
 
-    public static Material Hair()
-    {
-        var m = new ShaderMaterial { Shader = HairShader };
-        return m;
-    }
+    public static Material Hair() => new ShaderMaterial { Shader = HairShader };
+
+    /// <summary>The locks over the hair's volume: the hair's surface, with strand-cut tips.</summary>
+    public static Material Locks() => new ShaderMaterial { Shader = LocksShader };
 }

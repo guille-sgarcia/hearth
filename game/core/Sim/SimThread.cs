@@ -47,11 +47,14 @@ public readonly record struct AgentSnapshot(
     /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
     public string Mood { get; init; } = "Steady";
     public string HouseholdId { get; init; } = "";
+    /// <summary>How strongly <see cref="Emotion"/> is felt, 0..1.</summary>
+    public double EmotionStrength { get; init; }
+    /// <summary>When the newest memory was made (day * 1440 + minute; -1 with none) and its slant (-1..1): the view reacts to a fresh one.</summary>
+    public double MemoryStamp { get; init; } = -1;
+    public double MemorySlant { get; init; }
     /// <summary>The labels of the queued uses.</summary>
     public string[] Queue { get; init; } = System.Array.Empty<string>();
     // The life layer (added after Emotion; Emotion keeps its names, see Moods.EMOTIONS).
-    /// <summary>How strongly the emotion shows, 0..1 (for the face).</summary>
-    public double EmotionStrength { get; init; }
     /// <summary>The sum of the moodlets, about -100..100; 0 without a life.</summary>
     public double MoodScore { get; init; }
     /// <summary>The strongest moodlet's label ("Good talk with Jonah"), or empty.</summary>
@@ -149,8 +152,10 @@ public sealed class SimSnapshot
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,
-                Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
                 EmotionStrength = agent.Emotion?.Strength ?? 0,
+                MemoryStamp = Newest(agent) is { } memory ? memory.Day * 1440 + memory.Minute : -1,
+                MemorySlant = Newest(agent)?.Slant ?? 0,
+                Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
                 MoodScore = agent.Life?.Mood ?? 0,
                 MoodCause = agent.Life?.Shown is { Count: > 0 } shown ? shown[0].Label : "",
                 LifeStage = LifeStages.StageOf(agent),
@@ -173,6 +178,14 @@ public sealed class SimSnapshot
         }
         ActiveChunks.Clear();
         ActiveChunks.AddRange(world.ActiveChunks);
+    }
+
+    static Memory? Newest(Agent agent)
+    {
+        Memory? best = null;
+        foreach (var m in agent.Memory)
+            if (best is null || m.Day * 1440 + m.Minute >= best.Day * 1440 + best.Minute) best = m;
+        return best;
     }
 }
 

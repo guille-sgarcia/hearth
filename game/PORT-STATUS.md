@@ -70,23 +70,24 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 
 ### People gaps
 
+- Fixed: deep skin's face rendered lighter and shinier than the neck; base-layer makeup was faint; the buzz cut had a dark patch on the crown; the dress showed a slit on one side (the thigh pushed through the front: the hem now rides the legs).
 - **Faces:**
-  - Deep skin renders lighter and shinier than the neck.
-  - Base-layer makeup is faint.
-- **Hair:** the buzz cut has a dark patch on the crown.
-- **Clothes:** the dress shows a slit on one side.
+  - Emotions have only the six face blend shapes to work with (no cheek raise, nose wrinkle or lip corners apart from the smile), so sad and tense read mostly through brows, lids and posture.
+  - Lips on deep skin look pale.
+- **Hair:** the buzz cut's hairline has a thin dark rim. Long locks still show stepped ends at the shoulder.
+- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh.
 - **Sleep:**
   - The side-lying nap and its arm solver aren't ported.
   - The head isn't fitted to the pillow (`LieFit`).
   - Knees stand high.
-- **Feet:** planting runs only while standing, not while walking.
+- **Feet:** the walking foot is locked by IK while it stands; on lift-off it can drag back a few centimetres for a frame.
 - **Build time:** 0.5–1.1 s per figure on a quiet machine. Aim for under 0.5 s by caching more per shape.
 
 ### Quality bar (after parity)
 
-- Authored or motion-captured animation clips in an AnimationTree, in place of procedural poses. Facial animation and lip shapes.
+- Partly done: clips authored in code with crossfades, additive layers and speed-matched walking (`src/Anim`), and facial animation from the sim's emotion with blinks, saccades and lip flap. Still to do: motion-captured or hand-animated clips, visemes, carry and use animations per object.
 - Baked lightmaps for the static street, keeping SDFGI for interiors. Hand-placed reflection probes.
-- Audio: an adaptive score, ambience, footsteps by surface, and a gibberish voice.
+- Partly done: ambience beds, weather sound, footsteps by surface, doors, UI sounds and a day and night score, all synthesized (`tools/make-audio.py`). Still to do: a gibberish voice, an adaptive score that follows the story, appliance and prop sounds.
 - Telemetry, crash reports, controller support and accessibility options.
 - A frame-time budget, for example 60 fps at 1080p on a mid-range GPU, checked in CI.
 

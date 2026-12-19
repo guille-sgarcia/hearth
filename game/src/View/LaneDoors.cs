@@ -29,7 +29,11 @@ public sealed class LaneDoors
         public float Angle;
         public float Speed;
         public AnimatableBody3D? Body;
+        public bool Opening, Open;
     }
+
+    /// <summary>A door starts to open (true) or falls shut (false), at its hinge: for the sound.</summary>
+    public static event System.Action<Vector3, bool>? Moved;
 
     readonly List<Door> _doors = new();
 
@@ -123,6 +127,10 @@ public sealed class LaneDoors
             door.Node.Visible = !hidden;
             if (door.Body is not null) door.Body.ProcessMode = hidden ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
             var target = open && !hidden ? Open : 0f;
+            if (!hidden && open && !door.Opening) Moved?.Invoke(at, true);
+            door.Opening = open && !hidden;
+            if (door.Angle < Open * 0.5f) door.Open = true;
+            else if (door.Open && door.Angle > -0.04f && !door.Opening) { door.Open = false; Moved?.Invoke(at, false); }
             (door.Angle, door.Speed) = Swing(door.Angle, door.Speed, target, dt);
             var r = door.Node.Rotation;
             door.Node.Rotation = new Vector3(r.X, door.Rest + door.Angle, r.Z);

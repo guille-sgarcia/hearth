@@ -1,29 +1,46 @@
 using Godot;
+using Spring = Hearth.Anim.Spring;
 
 namespace Hearth;
 
 /// <summary>
-/// The play camera: orbits a focus point at a chosen yaw, pitch and distance,
-/// eases toward wheel zoom, and pulls in when a wall stands between it and the
-/// focus (a sphere cast against the physics world, not a single ray). Only
-/// <see cref="SightMask"/> pulls it in, never the walls in <see cref="Ignore"/>.
+/// The play camera: orbits a focus point at a chosen yaw, pitch and distance. The focus it is given
+/// (<see cref="Focus"/>, the followed person) is chased by a critically damped spring, with a little
+/// look-ahead the way the person walks, so the camera glides rather than sticks. It pulls in when a
+/// wall stands between it and the focus (a sphere cast against the physics world, not a single ray);
+/// only <see cref="SightMask"/> pulls it in, never the walls in <see cref="Ignore"/>. C turns on a
+/// slow cinematic orbit; <see cref="Pull"/> frames two people for a few seconds as a talk starts, with
+/// the background softly out of focus.
 /// </summary>
 public partial class OrbitCamera : Camera3D
 {
+    /// <summary>Where the camera wants to look (set every frame by the view).</summary>
     public Vector3 Focus { get; set; } = new(0, 1.2f, 0);
     public float Yaw { get; set; } = -1.752f;
     public float Pitch { get; set; } = 0.62f;
     public float Distance { get; private set; } = 6.2f;
     public float TargetDistance { get; set; } = 6.2f;
-    public const float MinPull = 3.2f;
+    public const float MinPull = 1.6f;
     public const float ZoomNear = 2.5f;
     public const float ZoomFar = 60f;
     /// <summary>What pulls the camera in: by default exterior walls and door leaves (see <c>LaneCollision</c>).</summary>
     public uint SightMask { get; set; } = 2 | 4;
     /// <summary>Bodies the sight ignores: the walls of the house the person is in or beside, which are cut instead.</summary>
     public Godot.Collections.Array<Rid> Ignore { get; set; } = new();
+    /// <summary>A slow drift round the focus (C toggles it; a drag stops it).</summary>
+    public bool Cinematic { get; set; }
+    /// <summary>How quickly the camera catches the focus (seconds to halve the gap).</summary>
+    public float FollowHalfLife { get; set; } = 0.22f;
+    /// <summary>Seconds of the focus's motion the camera leads by.</summary>
+    public float LookAhead { get; set; } = 0.45f;
+
     float _framed;
-    bool _dragging;
+    bool _dragging, _primed;
+    Spring _fx, _fy, _fz, _lx, _lz, _pull, _pitchBreath;
+    Vector3 _lastFocus;
+    Vector3 _pullAt;
+    float _pullLeft;
+    CameraAttributesPractical? _dof;
 
     public override void _Ready()
     {
@@ -31,6 +48,13 @@ public partial class OrbitCamera : Camera3D
         Near = 0.12f;
         Far = 600f;
         _framed = Distance;
+    }
+
+    /// <summary>For a few seconds, frame <paramref name="at"/> (the middle of a talk): closer in, a touch lower, the background soft.</summary>
+    public void Pull(Vector3 at, float seconds = 4.5f)
+    {
+        _pullAt = at;
+        _pullLeft = seconds;
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -43,10 +67,15 @@ public partial class OrbitCamera : Camera3D
                 break;
             case InputEventMouseButton b when b.ButtonIndex is MouseButton.Right or MouseButton.Middle:
                 _dragging = b.Pressed;
+                if (b.Pressed) Cinematic = false;
                 break;
             case InputEventMouseMotion m when _dragging:
                 Yaw -= m.Relative.X * 0.006f;
                 Pitch = Mathf.Clamp(Pitch + m.Relative.Y * 0.005f, 0.12f, 1.45f);
+                break;
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.C } k when !k.CtrlPressed && !k.AltPressed:
+                Cinematic = !Cinematic;
+                GetViewport().SetInputAsHandled();
                 break;
         }
     }
@@ -54,28 +83,88 @@ public partial class OrbitCamera : Camera3D
     public override void _Process(double delta)
     {
         var dt = (float)delta;
-        Distance += (TargetDistance - Distance) * Mathf.Min(1f, dt * 8f);
-        var planar = Mathf.Cos(Pitch);
-        var dir = new Vector3(Mathf.Sin(Yaw) * planar, Mathf.Sin(Pitch), Mathf.Cos(Yaw) * planar);
+        // The focus, chased by a spring; a jump (a new person, a load) snaps.
+        if (!_primed || Focus.DistanceTo(new Vector3(_fx.Value, _fy.Value, _fz.Value)) > 6f)
+        {
+            _fx = new Spring(Focus.X); _fy = new Spring(Focus.Y); _fz = new Spring(Focus.Z);
+            _lx = new Spring(0); _lz = new Spring(0);
+            _lastFocus = Focus;
+            _primed = true;
+        }
+        var moved = dt > 0 ? (Focus - _lastFocus) / dt : Vector3.Zero;
+        _lastFocus = Focus;
+        var lead = new Vector2(moved.X, moved.Z) * LookAhead;
+        if (lead.Length() > 1.2f) lead = lead.Normalized() * 1.2f;
+        _lx.Step(lead.X, 0.6f, dt);
+        _lz.Step(lead.Y, 0.6f, dt);
+        // A talk starting: lean the frame to the pair for a while.
+        _pullLeft -= dt;
+        _pull.Step(_pullLeft > 0 ? 1 : 0, _pullLeft > 0 ? 0.5f : 0.9f, dt);
+        float pull = Mathf.Clamp(_pull.Value, 0, 1);
+        var aim = Focus + new Vector3(_lx.Value, 0, _lz.Value) * (1 - pull);
+        aim = aim.Lerp(new Vector3(_pullAt.X, Focus.Y, _pullAt.Z), pull * 0.85f);
+        _fx.Step(aim.X, FollowHalfLife, dt);
+        _fy.Step(aim.Y, FollowHalfLife * 1.6f, dt);
+        _fz.Step(aim.Z, FollowHalfLife, dt);
+        var focus = new Vector3(_fx.Value, _fy.Value, _fz.Value);
+
+        if (Cinematic && !_dragging)
+        {
+            Yaw += dt * 0.05f;
+            _pitchBreath.Step(Mathf.Sin(Time.GetTicksMsec() / 1000f * 0.11f) * 0.06f, 1.5f, dt);
+        }
+        else _pitchBreath.Step(0, 1, dt);
+
+        Distance += (TargetDistance * (1 - 0.22f * pull) - Distance) * Mathf.Min(1f, dt * 8f);
+        float pitch = Mathf.Clamp(Pitch - 0.08f * pull + _pitchBreath.Value, 0.1f, 1.45f);
+        var planar = Mathf.Cos(pitch);
+        var dir = new Vector3(Mathf.Sin(Yaw) * planar, Mathf.Sin(pitch), Mathf.Cos(Yaw) * planar);
         var limit = Distance;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space is not null)
         {
-            var shape = new SphereShape3D { Radius = 0.25f };
+            var shape = new SphereShape3D { Radius = 0.3f };
             var query = new PhysicsShapeQueryParameters3D
             {
                 Shape = shape,
-                Transform = new Transform3D(Basis.Identity, Focus),
+                Transform = new Transform3D(Basis.Identity, focus),
                 Motion = dir * Distance,
                 CollisionMask = SightMask,
                 Exclude = Ignore,
             };
             var hit = space.CastMotion(query);
-            if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(MinPull, hit[0] * Distance - 0.2f);
+            if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(MinPull, hit[0] * Distance - 0.25f);
         }
         var gap = limit - _framed;
-        var rate = gap < -1.2f ? 6f : gap < 0 ? 3.2f : 1.8f;
+        // In fast toward a wall, back out gently.
+        var rate = gap < -1.2f ? 9f : gap < 0 ? 5f : 1.6f;
         _framed += gap * Mathf.Min(1f, dt * rate);
-        LookAtFromPosition(Focus + dir * _framed, Focus, Vector3.Up);
+        LookAtFromPosition(focus + dir * _framed, focus, Vector3.Up);
+        Focusing(pull, _framed);
+    }
+
+    /// <summary>The background softens while a talk is framed (depth of field on the camera's own attributes).</summary>
+    void Focusing(float pull, float distance)
+    {
+        if (pull < 0.02f)
+        {
+            if (_dof is not null && Attributes == _dof) { _dof.DofBlurFarEnabled = false; Attributes = null; }
+            return;
+        }
+        if (_dof is null)
+        {
+            _dof = new CameraAttributesPractical { AutoExposureEnabled = false };
+            // (The world's own attributes carry the exposure; copy it so the picture does not jump.)
+            if (GetWorld3D()?.CameraAttributes is CameraAttributesPractical world)
+            {
+                _dof.ExposureMultiplier = world.ExposureMultiplier;
+                _dof.ExposureSensitivity = world.ExposureSensitivity;
+            }
+        }
+        Attributes = _dof;
+        _dof.DofBlurFarEnabled = true;
+        _dof.DofBlurFarDistance = distance + 2.5f;
+        _dof.DofBlurFarTransition = 6f;
+        _dof.DofBlurAmount = 0.06f * pull;
     }
 }

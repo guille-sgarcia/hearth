@@ -164,7 +164,12 @@ public sealed partial class Posing
     }
 
     /// <summary>Set every joint for a pose (poseFigure). <paramref name="manner"/> picks an idle variation 0..3.</summary>
-    public void Pose(PoseKind pose, float phase, float stride = 0, int manner = 0)
+    public void Pose(PoseKind pose, float phase, float stride = 0, int manner = 0) => Pose(pose, phase, stride, manner, false);
+
+    /// <summary>Standing square, arms hung, legs straight: the base the walk and run clips are drawn over.</summary>
+    public void Neutral() => Pose(PoseKind.Idle, 0, 0, 0, true);
+
+    void Pose(PoseKind pose, float phase, float stride, int manner, bool neutral)
     {
         foreach (var r in R) r.Reset();
         HipsPos = _j[0];
@@ -198,6 +203,7 @@ public sealed partial class Posing
         LegsIn(0, 0);
         float breath = MathF.Sin(phase * 0.55f);
         chest.X = breath * 0.012f;
+        if (neutral) return;
 
         void SitLegs()
         {
