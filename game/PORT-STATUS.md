@@ -53,9 +53,9 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182). The TypeS
 - **Missing objects:**
   - Ash House's upper floor, porch, stoop, stairs, bathroom and bookcase kit pieces from `src/building/assets`: copy them in through `tools/sync-models.sh`. The build-mode work is adding this.
   - Furniture that vanishes in some views: the sofa disappeared in an old conversation still. Not reproduced: with `--social=adele:chat --sim-minutes=0.4` (Adele on the sofa, Mira talking to her) and other conversation stills the sofa draws. `--use=OBJECT` stages a seated person for such stills.
-- **Not yet drawn:**
-  - Riders: there is no cab in the view yet (`src/view/street-ride.ts`).
-  - Front steps (`front-steps.ts`).
+- **Now drawn** (see the README's World section):
+  - The lane cab under riders (`View/StreetRides.cs`, from `street-ride.ts`).
+  - Front steps (`View/FrontSteps.cs`, from `front-steps.ts`). Unlike the web build, the front doors are not lifted onto the floor.
 - **People and objects:**
   - Held and carried items aren't shown.
   - Seat, appliance and yard contact probes are missing (`seat-contact.ts`, `appliance-contact.ts`, `yard-contact.ts`, `clip-contact.ts`).
