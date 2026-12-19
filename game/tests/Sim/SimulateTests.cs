@@ -53,7 +53,7 @@ public class SimulateTests
         SimLoop.Simulate(world, 120);
         Assert.True(world.Clock.Minute > 9 * 60 + 24);
         Assert.True(watch.ElapsedMilliseconds < 8000);
-        Assert.Equal(5, world.Agents.Count);
+        Assert.Equal(9, world.Agents.Count);
     }
 
     [Fact]

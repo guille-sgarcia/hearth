@@ -160,7 +160,7 @@ public class SaveSchemaTests
         Assert.Equal(JsJson.Stringify(world.Relationships), JsJson.Stringify(loaded.Relationships));
         string People(World w) => string.Join(";", w.Agents.Select((a) => $"{a.Id},{JsJson.Stringify(a.Needs)},{a.Money},{a.X},{a.Z}"));
         Assert.Equal(People(world), People(loaded));
-        Assert.Equal("ash:mira,jonah;birch:adele,ren;maple:nia", string.Join(";", loaded.Households.Select((h) => $"{h.Id}:{string.Join(",", h.MemberIds)}")));
+        Assert.Equal("ash:mira,jonah;birch:adele,ren;maple:nia;cedar:soren;willow:maren;moss:tess;orchard:hugo", string.Join(";", loaded.Households.Select((h) => $"{h.Id}:{string.Join(",", h.MemberIds)}")));
         Assert.Equal(JsJson.Stringify(world.Visits), JsJson.Stringify(loaded.Visits));
         Assert.Equal(world.Objects.First((o) => o.Id == "ash-fridge").Servings, loaded.Objects.First((o) => o.Id == "ash-fridge").Servings);
         Assert.Equal("{\"wishX\":0,\"wishZ\":0,\"interact\":false}", JsJson.Stringify(loaded.Control));

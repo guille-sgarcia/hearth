@@ -157,7 +157,7 @@ public class DecisionsTests
         var before = Hearth.Core.Sim.Relationships.AffinityBetween(w, "jonah", "ren");
         SimLoop.Simulate(w, 14);
         Assert.True(Hearth.Core.Sim.Relationships.AffinityBetween(w, "jonah", "ren") > before);
-        Assert.Equal(new[] { "mira", "jonah", "adele", "ren", "nia" }, w.Agents.Select((agent) => agent.Id));
+        Assert.Equal(new[] { "mira", "jonah", "adele", "ren", "nia", "soren", "maren", "tess", "hugo" }, w.Agents.Select((agent) => agent.Id));
     }
 
     static (World Sim, Agent Ren) Stroll(double seed)

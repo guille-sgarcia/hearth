@@ -252,7 +252,7 @@ public static class Aging
     public const double DEFAULT_YEARS_PER_DAY = 1.0 / 365;
     public const double DEFAULT_ADULT_YEARS = 32;
 
-    static readonly Dictionary<string, double> KNOWN_AGE = new() { ["mira"] = 29, ["jonah"] = 31, ["adele"] = 44, ["ren"] = 27 };
+    static readonly Dictionary<string, double> KNOWN_AGE = new() { ["mira"] = 29, ["jonah"] = 31, ["adele"] = 44, ["ren"] = 27, ["soren"] = 36, ["maren"] = 41, ["tess"] = 33, ["hugo"] = 52 };
 
     public static double KnownAge(string id) => KNOWN_AGE.TryGetValue(id, out var age) ? age : DEFAULT_ADULT_YEARS;
 
