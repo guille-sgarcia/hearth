@@ -1,6 +1,6 @@
 # Engine and stack
 
-The game is Godot 4.7 with C#. `sim/Hearth.Sim` is the simulation (homes, needs, affinity, jobs, building, saves). `godot/` is the view. `dotnet test` runs the simulation without opening a window. The Godot project uses the GL Compatibility renderer, so Play does not need Vulkan.
+The game is Godot 4.7 with C#. `game/core` (`Hearth.Core`) is the simulation (homes, needs, relationships, jobs, economy, building, looks, saves). `game/src` is the view. `dotnet test` runs the simulation without opening a window. The Godot project uses the Forward+ renderer on Vulkan: signed-distance-field global illumination, screen-space occlusion and reflections, volumetric fog, a physical sky, and the AgX tonemap. Jolt runs the physics.
 
 The simulation does not import Godot. A different view can attach later without rewriting needs or saves.
 
@@ -8,11 +8,11 @@ The simulation does not import Godot. A different view can attach later without 
 
 The playable project is Godot. `npm run dev` does not start a window. The Three.js sources under `src/` are not a way to play, and the Tauri and Electron shells are not shipped.
 
-Unreal Engine 5 was the first visual target. It is not installed here, and this machine has no Vulkan device, so Godot Forward+ is not the renderer in `project.godot`. GL Compatibility is. That is not a claim that the slice matches a Lumen scene, and it is not a frame-rate measurement.
+Unreal Engine 5 was the first visual target. The Godot build replaced it and the web view.
 
 ## What the Godot view draws
 
-`Main.cs` loads `public/models/cinder-lane.glb` when that file is present. It does not edit `person.glb` and it does not load it. People are markers standing at y = 0.34 indoors, y = 0.00 on the street, and y = 2.88 on an upper floor. If the city mesh is missing, the scene draws the house footprints at those heights. One directional light follows the clock.
+`game/src/View` loads `cinder-lane.glb` (copied from `public/models` by `game/tools/sync-models.sh`) and reads its Blender extras: structures, walls, roofs, doors, sockets, lanterns, panes, and furniture. The clinic and the reading room, past the end of the baked lane, are Sculta shells from `public/models/shells`. People are built from the MakeHuman asset in `human.bin`, with clothes and hair cut from the body's field and hair and hems swinging on extra bones. `person.glb` is not edited and is not loaded. Lamps follow the clock, doors swing on springs, the walls of the house in view cut away, and rain wets the street. See [game/README.md](../game/README.md) for each part.
 
 ## What the earlier view draws
 

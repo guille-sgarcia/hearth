@@ -1,6 +1,6 @@
 # Hearth on Godot 4 (C#)
 
-This is the native rewrite of Hearth. The TypeScript and Three.js build in `../src` is the reference while the port runs. Once this build covers it, that build goes away.
+This is the game. It was ported from the TypeScript and Three.js build in `../src`, which stays in the tree for reference. A smaller parallel Godot rewrite (`godot/` and `sim/`) was retired in its favour; what it had that this build lacked (residents for the four empty houses and their shifts, the clinic and reading-room shells) was ported here.
 
 ## Why
 
@@ -18,12 +18,17 @@ The web build draws through WebGL2 inside a webview and steps the sim in a JavaS
 | `core/` (`Hearth.Core`) | The simulation, economy, building model, looks and saves. Pure C# that never references Godot. Ported file by file from `src/sim`, `src/economy` and `src/building`, with the same names in PascalCase. |
 | `tests/` | xUnit tests for `Hearth.Core`, ported from `../test`. Run `dotnet test tests`. |
 | `src/` | Godot nodes: `Main`, `Atmosphere` (sky, sun, moon, GI, fog), `OrbitCamera`, and later the view, people, HUD, build mode and creator. |
-| `models/` | A git-ignored copy of `../public/models`, filled by `tools/sync-models.sh`. Godot writes import files beside its sources, so it never imports straight from `public/`. |
+| `models/` | A git-ignored copy of `../public/models` (with `shells/`) and of the building kit, filled by `tools/sync-models.sh`. Godot writes import files beside its sources, so it never imports straight from `public/`. |
 
-## Rules for the port
+## Rules
 
-- **Same behaviour.** The C# sim must produce the same world as the TypeScript one from the same seed. That holds because `rng` is ported bit for bit, steps use the same 50 ms substep, and floating-point maths uses `double`, as JavaScript does. Golden traces exported from the TypeScript build (`tests/golden/`) check this.
-- **Same saves.** `System.Text.Json` with camelCase names reads and writes the same `hearth-save.json` schema, so saves carry over.
+- **TypeScript parity is retired.** Until the lane got its nine residents, the C# sim matched the TypeScript one from the same seed within 1e-6, checked by golden traces the TypeScript exported. At that commit the traces in `tests/fixtures/golden-*.json` and the sim-made saves in `tests/fixtures/snapshot-save-*.json` became C#-owned regression snapshots. `rng` is still bit for bit, steps still use the 50 ms substep and the maths still uses `double`, so a snapshot only moves when the sim's rules do. When a change is meant to move them, rewrite them and read the diff before committing:
+
+  ```bash
+  HEARTH_REGEN_GOLDEN=1 dotnet test tests --filter "FullyQualifiedName~GoldenTests|FullyQualifiedName~SaveTests"
+  ```
+
+- **Same saves.** `System.Text.Json` with camelCase names reads and writes the `hearth-save` JSON schema (version 2) the TypeScript build wrote. The TypeScript saves in `tests/fixtures/save-seed*.json` stay as they were written and must keep loading: a save from before the nine residents loads with the five people it had.
 - **The view never decides for the sim**, as in `docs/architecture.md`.
 
 ## Run
@@ -31,7 +36,8 @@ The web build draws through WebGL2 inside a webview and steps the sim in a JavaS
 ```bash
 dotnet build
 dotnet test tests
-godot --path .                       # the game (Godot 4.5 .NET build)
+tools/sync-models.sh                 # copy ../public/models into models/ (git-ignored)
+godot --path .                       # the game (Godot 4.7 .NET build; Hearth.csproj targets 4.7.2)
 godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still and quit
 ```
 
@@ -40,6 +46,7 @@ godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still a
 `LaneView` takes the imported `cinder-lane.glb` and a `LaneState` (hour, weather, where the people stand, which lamps are switched on, play walls) and draws it. The sim will fill `LaneState` later; the view never writes back.
 
 - **Metadata.** Blender custom props reach Godot as one node meta entry, `extras` (a Dictionary; numbers arrive as floats, so `hearth_exterior` is `1.0`). `HearthMeta` reads them. Godot turns dots in node names into underscores (`Seat.kit.003` becomes `Seat_kit_003`). `LaneIndex` builds the lane from them: structures (plan rectangles from each `*_floor`), walls, roofs, doors, sockets, lanterns, panes, chunks and furniture by `hearth_id`.
+- **Workplace shells.** The baked lane stops at the print shop. `WorkplaceShells` stands the clinic and the reading room (Sculta shells from `../art/sculta`, exported to `../public/models/shells`) on their sites' centres past it.
 - **Pieces.** `LaneMaterials` (PBR by material name, wet streets, window glow, distance fade), `LaneLights` (sockets, porch sconces, lanterns, `LampClock.Darkness`), `LaneDoors` (sprung hinges, kinematic leaves), `LaneCollision` (layer 1 world, 2 exterior walls the camera respects, 4 doors), `WallCutaway`, `InteriorProbes`, `Rain`, `Wind`, `LaneSky` (the web build's sky as a sky shader), `HouseNumbers`, `LaneFixtures`, `LanePick`, `PictureSettings` (`user://picture.json`).
 - **Flags.** `--weather=clear|cloudy|fog|rain|storm`, `--picture=low|medium|high`, `--walls=cut|down|up`, `--at=x,z`, `--frames=N`, besides `--shot`, `--hour` and `--overcast`.
 ## People (`src/People/`)
