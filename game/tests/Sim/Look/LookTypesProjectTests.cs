@@ -135,6 +135,7 @@ public class LookTypesTests
 }
 
 /// <summary>test/look-project.test.ts.</summary>
+[Collection("Timing")]
 public class LookProjectTests
 {
     static readonly Wearing AT = new() { Occasion = "everyday", Outfit = "everyday-1" };
