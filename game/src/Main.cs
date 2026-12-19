@@ -269,6 +269,7 @@ public partial class Main : Node3D
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
         _portrait.Follow(_session.ControlledId, delta);
         Listen(delta);
+        FrameTalk();
         if (_lookAt is { } look) _state.Player = look;
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
@@ -315,6 +316,18 @@ public partial class Main : Node3D
         _session?.Dispose();
     }
 
+    string? _talkingWith;
+
+    /// <summary>When the played person starts a talk, the camera leans to frame the pair for a few seconds.</summary>
+    void FrameTalk()
+    {
+        var me = _session.Controlled;
+        var partner = me is { } m && (m.Attention == "talk" || m.Action == "talk" || m.Speaking) ? m.PartnerId : null;
+        if (partner != null && partner != _talkingWith && me is { } self && _people.DrawnAt(partner) is { } them && _people.DrawnAt(self.Id) is { } us)
+            _camera.Pull((them + us) / 2);
+        _talkingWith = partner;
+    }
+
     void OnDoor(Vector3 at, bool opening) => _sound?.Door(at, opening);
 
     /// <summary>What a step at <paramref name="at"/> lands on: a floor indoors or upstairs, else the ground's material under it.</summary>
@@ -339,6 +352,6 @@ public partial class Main : Node3D
         var focus = _camera.Focus;
         var inside = (_session.Controlled is { } c && c.Story > 0) || Hearth.Core.Sim.Layout.InsideClosedHouse(focus.X, focus.Z) != null;
         _indoors += ((inside ? 1 : 0) - _indoors) * Mathf.Min(1, (float)delta * 2.5f);
-        _sound.Listen(_state.Hour, _state.Weather.ToString().ToLowerInvariant(), Hearth.People.Wind.Now.Length(), _indoors, focus, (float)delta);
+        _sound.Listen(_state.Hour, _state.Weather.ToString().ToLowerInvariant(), Hearth.View.Wind.Now.Length(), _indoors, focus, (float)delta);
     }
 }
