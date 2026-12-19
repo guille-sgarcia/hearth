@@ -77,12 +77,45 @@ godot --path . --fixed-fps 30 res://scenes/Studio.tscn -- --shot=out.png --view=
 
 ## Play (`src/Play/`)
 
-`Main` starts the sim and plays it: `PlaySession` runs a `SimThread` on `createWorld(7)` (or the save slot in `user://save.json`), and each frame its newest snapshot fills the `LaneState` (hour, `weatherAt`, lamp switches, bodies for the doors). The drawn sun is the sim's (`Time.SunDirection`).
+`Main` starts the sim and plays it: `PlaySession` runs a `SimThread` on `CreateLane(7)` (see World) (or the save slot in `user://save.json`), and each frame its newest snapshot fills the `LaneState` (the hour at the season's sun, the sky, lamp switches, bodies for the doors). The drawn sun is the sim's (`Time.SunDirection` of `Seasons.SolarMinute`).
 
 - **People.** `PeopleView` keeps one `Person` per agent. Figures take one to two seconds each, so they are cut on a builder thread, the played person and the nearest first, and cut again when a look changes. `Placing` poses them from the action and channels as `character.ts` does: walk and idle from the speed, a use played toward its hold point, sat on the seat's cushion with its facing, lying in bed, talking toward the partner, working at a desk or shift. `LookBridge` turns the sim's look into the figure's.
 - **Input.** Left click: a person, a piece or the floor opens the HUD's card (without a HUD: the piece's first offer, or a walk). Tab plays the next household member (Shift+Tab back). Space or P holds the day, 1-3 set the pace, F5 saves, F9 loads, F3 shows fps, the sim's substep time, the agents and the build queue. Right drag turns the camera, the wheel zooms; the camera follows the played person.
 - **HUD.** `PlaySession` is the HUD's `IHudSession`; it also gives `Snapshot`, `Controlled`/`ControlledId`, `Post(Func<World, World>)`, `Use`/`Walk`/`Stop`/..., `Control(id)`, `Click` and `Notice`.
 - **Flags.** `--sim-minutes=N` runs the sim ahead before the first frame, `--hour=H` sets its clock, `--new` skips the save, `--play=ID`, `--seed=S`, `--sync-builds`, `--debug`. For stills: `--social=ID:OFFER`, `--walk=X,Z`, `--use=OBJECT` (the played person takes its first offer), `--build=OPS` (opens build mode and runs `BuildScript` ops), `--hud=off`. A still's `--picture` is not saved. A `--shot` waits for every figure before it settles.
+
+## World (`core/Sim/Town/`, `src/View`, `src/Play/TownLife.cs`)
+
+The street lives on its own. Play opens `Worlds.CreateLane(seed)`: the TypeScript lane's five people plus Soren (Cedar), Maren (Willow), Tess (Moss) and Hugo (Orchard), so all seven houses are lived in and nine people work at eight Cinder Lane jobs. `createWorld(seed)` is unchanged and still replays the TypeScript golden traces.
+
+- **A day for everyone** (`Rhythm`). Night sleep lasts until a wake time set by tomorrow's shift (about 100 minutes before it, or 6:30 and later at weekends). Needs drain slower asleep. Workers eat lunch and talk with colleagues on shift, and bed, breakfast and supper are offered as choices. An intent that starts nothing (for example, a desk someone else is using) is marked used and becomes a wander instead of a freeze. `Furnish` adds the beds and sinks the newcomers' houses were missing. Everyone runs the full sim. Headless, the nine-person lane runs about 1.1–1.4 sim days a second in Release, and the five-person TypeScript lane about 0.8–1.0 before and after these changes. At play pace that is under 1 ms of sim per real second, so no cheaper far tick was needed (`HEARTH_BENCH=1 dotnet test tests -c Release --filter TownBench`).
+- **Calendar and seasons** (`Seasons`). Each season lasts 7 days by default (`Town.SetSeasonDays`, 1–120, saved). Seasons set sunrise and sunset, how high the noon sun climbs, the temperature (a seasonal mean, a daily swing and the sky), the weather odds, and snow in winter. Spring keeps the TypeScript sky exactly. Cold and storms make outdoor choices score lower; a warm clear day makes them score higher. Below 2 °C, being outdoors costs comfort.
+- **Happenings** (`Happenings`). Each week has:
+  - Wednesday: music under the pavilion.
+  - Friday: a bonfire.
+  - Saturday: a market.
+  - Sunday: planting, a picnic, cider or a lantern evening, by season.
+  
+  Residents also throw house parties and suppers. People choose whether to go from their social and fun needs, their friends there, the distance, the hour and the weather. Rain, snow or hard cold moves an event on the Green under the pavilion. `Happenings.HostGathering(world, hostId, kind, title, day, start, end, venue, invited)` is the hook other systems (birthdays) call to throw one.
+- **Notices** (`Town.Post(world, kind, text, who)`). This is the lane's feed. It records who is at a happening and who came, new friendships, promotions, the turn of a season, the first snow and storms. Any system can post into it. It keeps the latest 60.
+- **The snapshot** carries `Town` (a shared, immutable `TownView`: the date, the happenings on now and to come, and the notices), `Sky` and `Celsius`.
+- **The view** (`TownLife`). It draws:
+  - The sun at the date's hours.
+  - Leaves and lawns tinted through the year (`SeasonLook`).
+  - Snow lying on lawns, roads, paths and roofs (a soft pass over their materials, from the sim's `Seasons.SnowCover`).
+  - Falling snow (`Snowfall`, the rain's GPU approach).
+  - The lane cab under each rider (`StreetRides`).
+  - What a happening puts on the Green (`HappeningProps`: stalls, a ringed fire, lanterns, blankets, planting beds, all in-code geometry).
+  - The houses' front flights (`FrontSteps`).
+  - Passers-by. `Townsfolk.At` is a stateless, hashed schedule: more people in the morning and evening, fewer at night, in rain, snow or cold, and some stop by the Green when something is on. They are drawn through a second `PeopleView` from a fixed pool of ten figures, at most ten on the lane, and those over 70 m away are hidden.
+- **The board** (`TownBoard`, top left). It shows the date, the air and the sky, what's on now or next, and the last few notices. N (or a click) opens the week's calendar and the longer feed.
+- **Flags:**
+  - `--day=N` starts on that day.
+  - `--season-days=N` sets the season's length.
+  - `--snow=0..1` forces the snow lying (stills only).
+  - `--weather=snow` forces the sky.
+  - `--passers=off` hides the passers-by.
+  - `--max-passers=N` caps them.
 
 ## HUD (`src/Hud/`)
 

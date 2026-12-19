@@ -28,7 +28,7 @@ public partial class TownLife : Node3D
     readonly LaneState _passerState = new();
     readonly SimSnapshot _passerSnap = new();
     /// <summary>Which passer walks in which pool slot (a slot's figure keeps its look, so none is rebuilt).</summary>
-    readonly string?[] _slots = new string?[Townsfolk.CAP];
+    string?[] _slots = new string?[Townsfolk.CAP];
     readonly List<Rider> _riders = new();
     readonly List<HappeningSpot> _spots = new();
     double _coverAt = double.NaN;
@@ -38,6 +38,8 @@ public partial class TownLife : Node3D
     List<Passer> _passing = new();
     /// <summary>--passers=off: no townsfolk (a still of the residents alone).</summary>
     public bool Passers { get; init; } = true;
+    /// <summary>At most this many passer figures (--max-passers=; a memory cap for stills).</summary>
+    public int MaxPassers { get; init; } = Townsfolk.CAP;
     /// <summary>A still's forced snow on the ground, 0..1 (--snow=).</summary>
     public float? ForceCover { get; init; }
 
@@ -60,7 +62,11 @@ public partial class TownLife : Node3D
         _props = new HappeningProps { Name = "Happenings" };
         AddChild(_props);
         FrontSteps.Mount(_view.City, this);
-        _passers = new PeopleView { MaxFigures = Townsfolk.CAP };
+        var pieces = new HashSet<string>();
+        foreach (var obj in _session.Snapshot.Objects) pieces.Add(obj.Id);
+        FurnishProps.Place(_view.Lane, this, pieces);
+        _slots = new string?[Math.Clamp(MaxPassers, 0, Townsfolk.CAP)];
+        _passers = new PeopleView { MaxFigures = _slots.Length };
         _passers.Name = "Passers";
         AddChild(_passers);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new TownBoard(() => _session.Snapshot));

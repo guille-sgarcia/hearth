@@ -33,9 +33,11 @@ void fragment() {
 	float up = smoothstep(0.35, 0.8, world_normal.y);
 	float drift = noise(world_pos.xz * 0.45) * 0.65 + noise(world_pos.xz * 2.3) * 0.35;
 	float lie = smoothstep(0.0, 0.35, cover * 1.35 - drift * 0.6 - (1.0 - up) * 0.4);
-	ALPHA = up * lie * 0.96;
-	ALBEDO = vec3(0.93, 0.95, 0.98) * (0.92 + 0.08 * drift);
-	ROUGHNESS = 0.82;
+	ALPHA = up * lie * 0.94;
+	// Fresh snow is not paint: a faint blue in the hollows and a fine sparkle grain.
+	float grain = noise(world_pos.xz * 18.0);
+	ALBEDO = mix(vec3(0.82, 0.86, 0.93), vec3(0.96, 0.97, 0.99), drift) * (0.95 + 0.05 * grain);
+	ROUGHNESS = 0.6 + 0.3 * grain;
 	SPECULAR = 0.35;
 }
 ";

@@ -1,5 +1,57 @@
 # Status
 
+## Living world in `game/`, 19 Dec 2026
+
+The street now lives on its own. The details are in the README's World section (`game/README.md`).
+
+**Everyone lives**
+- Play opens `Worlds.CreateLane`, which adds Soren, Maren, Tess and Hugo so all seven houses are lived in.
+- A 14-day headless test on two seeds (`TownLivenessTests`) checks that every resident eats, sleeps and works on work days every day. It also checks that nobody's hunger falls to 5 and nobody stands still for 4 hours.
+- What broke and was fixed:
+  - Workers starved through their shifts.
+  - Sleep lasted 15–30 minutes and people roamed all night.
+  - Cedar had no bed.
+  - Three houses had no sink.
+  - A desk someone else was using froze people for an hour and a half.
+- Speed (Release, headless):
+
+  | World | Sim days/s |
+  |---|---|
+  | Nine-person lane | 1.1–1.4 |
+  | Five-person TypeScript lane, before | 0.8–1.0 |
+  | Five-person TypeScript lane, after | 0.8–1.0 |
+
+  No far tick was needed.
+
+**Public life**
+- A weekly round on Cinder Green: music, a bonfire, a market and a Sunday happening by season. Residents also throw house parties and suppers.
+- People choose whether to go from their needs, their friends, the distance and the weather. Rain and snow move events under the pavilion.
+- `Happenings.HostGathering` is the hook for birthdays and parties.
+
+**Seasons**
+- Seasons last 7 days by default and the length is configurable. They set sunrise and sunset, the noon sun's height, the temperature and the weather odds.
+- Snow falls only in winter. Cold keeps people in.
+- The view tints leaves and lawns, lays snow on lawns, roads, paths and roofs, and draws falling snow.
+
+**Street life**
+- Passers-by walk the lane from a stateless, hashed schedule, drawn from a pool of at most ten figures.
+- The lane cab is drawn under riders, and front flights are drawn on the houses.
+- Happenings put stalls, a fire, lanterns, blankets or planting beds on the Green.
+
+**Notices**
+- `Town.Post` is the lane's feed.
+- The board at the top left shows the date, what's on and the news. N opens the week's calendar.
+
+**Saves and tests**
+- Saves keep the date and the town. A save from before the town loads with a fresh one.
+- `createWorld` and its golden traces are unchanged, and the TypeScript save comparisons still match.
+- `dotnet test tests` passes.
+
+**Still to do**
+- Pets and birds.
+- The new beds and sinks are not drawn yet.
+- Passers walk through the stalls and do not use the sidewalks' exact lines.
+
 The game you open is `godot/`. Its simulation is `sim/Hearth.Sim`. On 12 Dec 2026, `dotnet test sim/Hearth.Sim.Tests` passed 15 tests (clock, needs, affinity, a serving spent then eaten, a harbor hour paying 6 marks, floor heights 0.34 / 0.00 / 2.88, build undo, and a Godot save round-trip) and `dotnet build godot/Hearth.csproj` compiled the Godot 4.7 project. The editor window was not launched in that check. Anything the tests do not cover is open. The Godot project runs grid paths, weather, cab rides, duty cards, the stall, study, directed feelings, character-mind scoring, and schema 2 saves. The Three.js cloth and hair baker does not run there. `person.glb` is not edited.
 
 The rest of this file is an older log. It is not a description of how you run Hearth.

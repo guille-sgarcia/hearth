@@ -23,9 +23,11 @@ public static class Townsfolk
     /// <summary>A new walker may set out in each slot of this many sim minutes; a few candidates per slot.</summary>
     const double SLOT = 12;
     const int TRIES = 3;
-    /// <summary>The ends of the walk, west and east, and the two lines either side of the lane's crown.</summary>
+    /// <summary>The ends of the walk, west and east, and the sidewalks: the north walk (z -2.8 to -1.0)
+    /// for walkers heading east and the narrower south walk (z -10.55 to -9.9) for those heading west.</summary>
     public const double WEST = -50, EAST = 62;
-    const double EASTBOUND_Z = StreetMap.LANE_Z + 1.05, WESTBOUND_Z = StreetMap.LANE_Z - 1.05;
+    const double EASTBOUND_Z = -1.9, WESTBOUND_Z = -10.22;
+    static readonly double[] SPREAD = { 0.6, 0.25 };
     const double GREEN_X = 25.6;
 
     static uint Hash(double seed, double a, double b, int salt)
@@ -102,7 +104,7 @@ public static class Townsfolk
                 var setOff = start + Unit(Hash(seed, slot, k, 7)) * SLOT;
                 if (setOff > now) continue;
                 // Some look in at the Green on the way past while something is on there.
-                var pause = busy && Unit(Hash(seed, slot, k, 29)) < 0.4 ? 6 + Unit(Hash(seed, slot, k, 31)) * 14 : 0;
+                var pause = busy && eastward && Unit(Hash(seed, slot, k, 29)) < 0.4 ? 6 + Unit(Hash(seed, slot, k, 31)) * 14 : 0;
                 var walked = (now - setOff) * speed;
                 var toGreen = eastward ? GREEN_X - WEST : EAST - GREEN_X;
                 var pausing = false;
@@ -119,10 +121,10 @@ public static class Townsfolk
                 if (walked > EAST - WEST) continue;
                 var x = eastward ? WEST + walked : EAST - walked;
                 // A little sideways wander so two walkers never share a line.
-                var lane = (eastward ? EASTBOUND_Z : WESTBOUND_Z) + (Unit(Hash(seed, slot, k, 3)) - 0.5) * 0.7;
+                var lane = (eastward ? EASTBOUND_Z : WESTBOUND_Z) + (Unit(Hash(seed, slot, k, 3)) - 0.5) * SPREAD[eastward ? 0 : 1];
                 var yaw = pausing ? 0 : eastward ? Math.PI / 2 : -Math.PI / 2;
                 var look = (int)(Hash(seed, slot, k, 17) % (uint)LOOKS.Length);
-                list.Add(new Passer($"passer-{(long)slot}-{k}", look, x, pausing ? lane + 1.2 : lane, yaw, pausing));
+                list.Add(new Passer($"passer-{(long)slot}-{k}", look, x, pausing ? -1.15 : lane, yaw, pausing));
             }
         }
         return list;

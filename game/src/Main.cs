@@ -80,6 +80,7 @@ public partial class Main : Node3D
         double? day = null, seasonDays = null;
         float? snowCover = null;
         var passers = true;
+        var maxPassers = Townsfolk.CAP;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -104,6 +105,7 @@ public partial class Main : Node3D
                 case "--season-days" when double.TryParse(value, CultureInfo.InvariantCulture, out var sd): seasonDays = sd; break;
                 case "--snow" when float.TryParse(value, CultureInfo.InvariantCulture, out var sc): snowCover = sc; break;
                 case "--passers" when value == "off": passers = false; break;
+                case "--max-passers" when int.TryParse(value, out var mp): maxPassers = mp; break;
                 case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
@@ -176,7 +178,7 @@ public partial class Main : Node3D
         // The household's house as build mode left it, drawn over the lane's.
         AddChild(new PlayHouse(_session, _view, _build, _state));
         // The living street: seasons, snow, cabs, happenings, passers-by and the neighbourhood board.
-        AddChild(new TownLife(_session, _view, _state) { Passers = passers, ForceCover = snowCover });
+        AddChild(new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover });
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
