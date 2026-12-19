@@ -42,6 +42,7 @@ public static class Town
         foreach (var number in town.Events.Select((item) => item.Id.StartsWith("ev", StringComparison.Ordinal) && double.TryParse(item.Id[2..], out var n) ? n : 0))
             if (number >= town.Serial) town.Serial = number + 1;
         town.Notes = (town.Notes ?? new List<TownNote>()).Where((note) => note != null && !string.IsNullOrEmpty(note.Text)).ToList();
+        town.Lunch ??= new Dictionary<string, double>();
         town.Seen ??= new TownSeen();
         town.Seen.Steps ??= new Dictionary<string, double>();
         town.Seen.Friends ??= new List<string>();
@@ -95,6 +96,7 @@ public static class Town
         var town = world.Town;
         if (town == null) return;
         var now = world.Clock.Day * 1440 + world.Clock.Minute;
+        Rhythm.Tick(world, simMinutes);
         if (newDay || town.PlannedThrough < Math.Floor(world.Clock.Day) + Happenings.PLAN_AHEAD - 1) Happenings.PlanAhead(world);
         Happenings.Advance(world);
         var minuteTurned = Math.Floor(now) != Math.Floor(before);

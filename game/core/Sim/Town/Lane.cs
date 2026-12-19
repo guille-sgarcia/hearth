@@ -93,10 +93,11 @@ public static partial class Worlds
             var (lo, hi) = string.CompareOrdinal(a, b) < 0 ? (a, b) : (b, a);
             world.Relationships.Add(new Relationship { A = lo, B = hi, Affinity = affinity, Talks = talks });
         }
+        Furnish.Ensure(world);
         world.Neighborhood = BlockLife.FreshNeighborhood(world);
         Link.AttachModules(world);
         SocialModel.EnsureSociety(world);
-        Town.Ensure(world);
+        Town.Ensure(world).Rhythm = true;
         return world;
     }
 }

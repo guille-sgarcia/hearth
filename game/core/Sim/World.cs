@@ -213,7 +213,8 @@ public static partial class Worlds
         if (sofa != null) sofa.OccupantId = adele.Id;
         ren.Action = new Action { Type = "talk", PartnerId = "adele", Remaining = 25 };
         SocialModel.EnsureSociety(world);
-        Town.Ensure(world);
+        // The TypeScript's lane keeps the TypeScript's compressed day (Rhythm off): the golden traces replay it.
+        Town.Ensure(world).Rhythm = false;
         return world;
     }
 }

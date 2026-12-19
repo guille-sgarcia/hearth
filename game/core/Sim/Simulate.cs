@@ -45,6 +45,7 @@ public static class SimLoop
             return;
         }
         Actions.BeginIntent(world, agent, intent);
+        Rhythm.AfterIntent(world, agent, intent);
         Decisions.NoteDawn(world, agent, intent);
         if (stroll != null && agent.Action == stroll) agent.ThinkAt = NowMinutes(world) + 3;
         if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "idle")

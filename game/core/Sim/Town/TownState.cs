@@ -10,6 +10,13 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public sealed class TownState
 {
+    /// <summary>
+    /// Residents keep a believable day (Rhythm): sleep through the night, lunch at work. Off only for
+    /// <see cref="Worlds.CreateWorld"/>, the TypeScript's lane, so its golden traces still replay.
+    /// </summary>
+    public bool Rhythm { get; set; } = true;
+    /// <summary>When each person last began lunch at work (sim minutes since day 0).</summary>
+    public Dictionary<string, double> Lunch { get; set; } = new();
     /// <summary>Days in each season (four to a year).</summary>
     public double SeasonDays { get; set; } = Seasons.DEFAULT_SEASON_DAYS;
     /// <summary>The next happening's number.</summary>

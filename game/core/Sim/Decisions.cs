@@ -374,6 +374,7 @@ public static class Decisions
         }
 
         Happenings.Offer(world, agent, plan, Consider);
+        Rhythm.Offer(world, agent, plan, Consider);
 
         return PickIntent(world, options);
     }
