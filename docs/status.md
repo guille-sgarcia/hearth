@@ -1,6 +1,10 @@
 # Status
 
-The game you open is `godot/`. Its simulation is `sim/Hearth.Sim`. On 12 Dec 2026, `dotnet test sim/Hearth.Sim.Tests` passed 15 tests (clock, needs, affinity, a serving spent then eaten, a harbor hour paying 6 marks, floor heights 0.34 / 0.00 / 2.88, build undo, and a Godot save round-trip) and `dotnet build godot/Hearth.csproj` compiled the Godot 4.7 project. The editor window was not launched in that check. Anything the tests do not cover is open. The Godot project runs grid paths, weather, cab rides, duty cards, the stall, study, directed feelings, character-mind scoring, and schema 2 saves. The Three.js cloth and hair baker does not run there. `person.glb` is not edited.
+The game is `game/`: the Godot 4.7 C# project (`game/project.godot`, `game/Hearth.csproj` on Godot.NET.Sdk 4.7.2) and its Godot-free core, `game/core` (`Hearth.Core`). The smaller rewrite in `godot/` and `sim/` was removed on 19 Dec 2026. What it had that `game/` lacked was ported first: residents for Cedar (Soren), Willow (Maren), Moss (Tess), and Orchard (Hugo), who with Nia work the ferry, orchard, kiln market, clinic, and reading-room shifts, and the clinic and reading-room shells on the lane.
+
+On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 errors and passed 581 tests: simulation, golden traces and saves, economy, building model, relationships, character mind, looks, and the creator's model and viewmodel. A still rendered through Godot 4.7.2 (Forward+ on software Vulkan) showed the two shells standing on their sites. Anything the tests and that still do not cover is open; [game/PORT-STATUS.md](../game/PORT-STATUS.md) lists what is done and left.
+
+The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
 The rest of this file is an older log. It is not a description of how you run Hearth.
 

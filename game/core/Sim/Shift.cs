@@ -53,6 +53,22 @@ public static class Shift
         return minute >= career.ShiftStartSeconds / 60 && minute < career.ShiftEndSeconds / 60;
     }
 
+    /// <summary>Hunger under which a resident on shift eats the lunch they brought.</summary>
+    public const double LUNCH_BELOW = 18;
+    /// <summary>What the lunch gives back: a meal, not a feast, so they still eat at home.</summary>
+    public const double LUNCH_HUNGER = 42;
+
+    /// <summary>
+    /// A resident who is hungry on shift eats there instead of working to empty: a whole shift drains about
+    /// 75 hunger, so anyone who started it below that used to finish it starving. Returns whether they ate.
+    /// </summary>
+    public static bool TakeLunch(Agent agent)
+    {
+        if (!(agent.Needs.Hunger < LUNCH_BELOW)) return false;
+        agent.Needs.Hunger = Math.Min(100, agent.Needs.Hunger + LUNCH_HUNGER);
+        return true;
+    }
+
     /// <summary>Bank shift time and pay whole hour-blocks. Returns marks just paid.</summary>
     public static double AccrueShift(World world, Agent agent, double simMinutes)
     {

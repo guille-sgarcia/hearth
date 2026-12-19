@@ -719,6 +719,11 @@ public static partial class Actions
                 return;
             }
             var paid = Shift.AccrueShift(world, agent, simMinutes);
+            if (agent.Role != "player" && Shift.TakeLunch(agent))
+            {
+                var at = Workplaces.WorkSiteById(action.WorkplaceId!);
+                Remember(world, agent, $"Ate lunch on the shift at the {at?.Name ?? "workplace"}", place: at?.Id ?? agent.HomeChunkId, weight: 6, slant: 0.1);
+            }
             if (paid > 0)
             {
                 var here = Workplaces.WorkSiteById(action.WorkplaceId!);

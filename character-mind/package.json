@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Earlier TypeScript needs package. The game's needs run in sim/Hearth.Sim under the Godot project. This package is not how you play.",
+  "description": "Earlier TypeScript needs package. The game's character mind runs in game/core/CharacterMind under the Godot project. This package is not how you play.",
   "engines": {
     "node": ">=22.18"
   },

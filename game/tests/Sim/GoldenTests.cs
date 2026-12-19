@@ -14,9 +14,11 @@ using Xunit.Abstractions;
 namespace Hearth.Core.Tests.Sim;
 
 /// <summary>
-/// The C# sim replays the TypeScript's golden traces (game/tools/golden.ts): createWorld(seed), then
-/// one sim hour at a time, and after each hour every agent's position, action, needs and money must
-/// match within 1e-6.
+/// Golden traces: createWorld(seed), then one sim hour at a time, and after each hour every agent's
+/// position, action, needs and money must match the fixture within 1e-6. The fixtures were first
+/// written by the TypeScript sim (game/tools/golden.ts, now removed); since the lane got its nine
+/// residents they are C#-owned snapshots. Rewrite them with <c>HEARTH_REGEN_GOLDEN=1</c> (see
+/// <see cref="Snapshots"/>) when a change to the sim is meant to change them.
 /// </summary>
 public class GoldenTests
 {
@@ -24,7 +26,7 @@ public class GoldenTests
 
     public GoldenTests(ITestOutputHelper output) => this.output = output;
 
-    public static string Fixture(string name) => Path.Combine(Hearth.Core.Tests.Building.Gltf.RepoRoot(), "game", "tests", "fixtures", name);
+    public static string Fixture(string name) => Snapshots.PathOf(name);
 
     static double R(double value) => Math.Round(value * 1e6, MidpointRounding.AwayFromZero) / 1e6;
 
@@ -88,9 +90,46 @@ public class GoldenTests
         return null;
     }
 
+    static string N(double value) => Hearth.Core.Js.JsNumber.Format(R(value));
+
+    static string Q(string? value) => value == null ? "null" : JsonSerializer.Serialize(value);
+
+    /// <summary>A frame as golden.ts wrote it: compact JSON, numbers rounded to 1e-6.</summary>
+    static string Json(Frame frame)
+    {
+        var text = new StringBuilder();
+        text.Append($"{{\"day\":{N(frame.Day)},\"minute\":{N(frame.Minute)},\"rng\":{Hearth.Core.Js.JsNumber.Format(frame.Rng)},\"agents\":[");
+        for (var i = 0; i < frame.Agents.Count; i++)
+        {
+            var a = frame.Agents[i];
+            if (i > 0) text.Append(',');
+            text.Append($"{{\"id\":{Q(a.Id)},\"x\":{N(a.X)},\"z\":{N(a.Z)},\"story\":{N(a.Story)},\"action\":{Q(a.Action)},\"target\":{Q(a.Target)},\"needs\":[{string.Join(",", a.Needs.Select(N))}],\"money\":{N(a.Money)}}}");
+        }
+        text.Append("]}");
+        return text.ToString();
+    }
+
+    /// <summary>The trace of <paramref name="days"/> days from createWorld(seed), as the fixture holds it.</summary>
+    public static string Record(double seed, int days)
+    {
+        var world = Worlds.CreateWorld(seed);
+        var frames = new List<string> { Json(Trace(world)) };
+        for (var hour = 0; hour < 24 * days; hour++)
+        {
+            SimLoop.Simulate(world, 40);
+            frames.Add(Json(Trace(world)));
+        }
+        return $"{{\"seed\":{Hearth.Core.Js.JsNumber.Format(seed)},\"days\":{days},\"frames\":[{string.Join(",", frames)}]}}\n";
+    }
+
     /// <summary>Replays a fixture; returns the number of hourly frames that matched before the first difference.</summary>
     int Replay(string name, out string? difference)
     {
+        if (Snapshots.Regenerating)
+        {
+            var parts = name.Replace("golden-seed", "").Replace("day.json", "").Split('-');
+            Snapshots.Expect(name, Record(double.Parse(parts[0]), int.Parse(parts[1])));
+        }
         using var doc = JsonDocument.Parse(File.ReadAllText(Fixture(name)));
         var seed = doc.RootElement.GetProperty("seed").GetDouble();
         var frames = doc.RootElement.GetProperty("frames").EnumerateArray().Select(Read).ToList();
@@ -113,7 +152,7 @@ public class GoldenTests
     [Theory]
     [InlineData("golden-seed7-1day.json")]
     [InlineData("golden-seed42-1day.json")]
-    public void FirstDayMatchesTheTypeScript(string name)
+    public void FirstDayMatchesTheSnapshot(string name)
     {
         var matched = Replay(name, out var difference);
         Assert.True(difference == null, $"{name}: diverged after {matched} hours: {difference}");
@@ -122,11 +161,27 @@ public class GoldenTests
     [Theory]
     [InlineData("golden-seed7-2day.json")]
     [InlineData("golden-seed42-2day.json")]
-    public void TwoDaysMatchTheTypeScript(string name)
+    public void TwoDaysMatchTheSnapshot(string name)
     {
         var matched = Replay(name, out var difference);
         output.WriteLine($"{name}: {matched} of 49 frames match");
         Assert.True(difference == null, $"{name}: diverged after {matched} hours: {difference}");
+    }
+
+    [Fact]
+    public void ARecordedTraceReplaysAgainstItself()
+    {
+        var text = Record(3, 1);
+        using var doc = JsonDocument.Parse(text);
+        var frames = doc.RootElement.GetProperty("frames").EnumerateArray().Select(Read).ToList();
+        Assert.Equal(25, frames.Count);
+        Assert.Equal(9, frames[0].Agents.Count);
+        var world = Worlds.CreateWorld(3);
+        for (var hour = 1; hour < frames.Count; hour++)
+        {
+            SimLoop.Simulate(world, 40);
+            Assert.Null(Compare(frames[hour], Trace(world), 1e-6));
+        }
     }
 
     [Fact]

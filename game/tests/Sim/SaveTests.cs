@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Hearth.Core.Sim;
 using Xunit;
@@ -8,9 +9,10 @@ using Xunit;
 namespace Hearth.Core.Tests.Sim;
 
 /// <summary>
-/// The JSON save against the TypeScript's (fixtures from game/tools/save-fixture.ts): a world the
-/// C# sim made saves to the same text, and a TypeScript save loads and saves again to the text the
-/// TypeScript writes after its own load.
+/// The JSON save. A TypeScript save (fixtures from game/tools/save-fixture.ts, five residents) loads
+/// and saves again to the text the TypeScript wrote after its own load, so old saves carry over. A world
+/// the C# sim made saves to its C#-owned snapshot (<c>snapshot-save-*.json</c>, rewritten with
+/// <c>HEARTH_REGEN_GOLDEN=1</c>, see <see cref="Snapshots"/>).
 /// </summary>
 public class SaveTests
 {
@@ -85,13 +87,31 @@ public class SaveTests
     [InlineData(7, 6)]
     [InlineData(42, 30)]
     [InlineData(7, 48)]
-    public void AWorldTheSimMadeSavesLikeTheTypeScript(int seed, int hours)
+    public void AWorldTheSimMadeSavesLikeItsSnapshot(int seed, int hours)
     {
         var world = Worlds.CreateWorld(seed);
         for (var hour = 0; hour < hours; hour++) SimLoop.Simulate(world, 40);
-        var expected = Fixture($"save-seed{seed}-{hours}h.json");
         var actual = SaveFormat.SaveWorld(world, SAVED_AT);
+        var expected = Snapshots.Expect($"snapshot-save-seed{seed}-{hours}h.json", actual);
         Same(expected, actual);
+    }
+
+    /// <summary>A save from before the lane had nine residents keeps its five people and keeps running.</summary>
+    [Theory]
+    [InlineData(7, 6)]
+    [InlineData(7, 48)]
+    public void ASaveFromBeforeTheNewResidentsLoadsAndKeepsSimulating(int seed, int hours)
+    {
+        var world = SaveFormat.LoadWorld(Fixture($"save-seed{seed}-{hours}h.json"));
+        Assert.Equal(new[] { "mira", "jonah", "adele", "ren", "nia" }, world.Agents.Select((agent) => agent.Id));
+        Assert.Equal(new[] { "ash", "birch", "maple" }, world.Households.Select((home) => home.Id));
+        var day = world.Clock.Day;
+        var minute = world.Clock.Minute;
+        for (var hour = 0; hour < 3; hour++) SimLoop.Simulate(world, 40);
+        Assert.True(world.Clock.Day > day || world.Clock.Minute > minute);
+        Assert.All(world.Agents, (agent) => Assert.True(double.IsFinite(agent.X) && double.IsFinite(agent.Z), agent.Id));
+        var again = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, SAVED_AT));
+        Assert.Equal(5, again.Agents.Count);
     }
 
     [Theory]

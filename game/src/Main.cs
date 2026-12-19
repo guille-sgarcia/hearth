@@ -144,6 +144,10 @@ public partial class Main : Node3D
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         AddChild(city);
+        // The clinic and the reading room stand past the end of the baked lane.
+        var shells = new Node3D { Name = "WorkplaceShells" };
+        AddChild(shells);
+        WorkplaceShells.Place(shells);
 
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };

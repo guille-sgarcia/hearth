@@ -4,7 +4,7 @@ use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-// Earlier Tauri shell around the TypeScript view. The game runs in godot/.
+// Earlier Tauri shell around the TypeScript view. The game runs in game/.
 const SAVE_NAME: &str = "hearth-save.json";
 
 fn save_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {

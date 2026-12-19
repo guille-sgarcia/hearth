@@ -134,7 +134,7 @@ public class AgesAndBlockTests
         Assert.Equal(Aging.DEFAULT_YEARS_PER_DAY, older.AgeYearsPerDay);
         Assert.Equal(29, P(older, "mira").AgeYears);
         Assert.All(older.Agents, (agent) => Assert.Equal("adult", agent.LifeStage));
-        Assert.Equal(new[] { "adele", "jonah", "mira", "nia", "ren" }, older.Neighborhood.ResidentIds);
+        Assert.Equal(new[] { "adele", "hugo", "jonah", "maren", "mira", "nia", "ren", "soren", "tess" }, older.Neighborhood.ResidentIds);
     }
 
     [Fact]
