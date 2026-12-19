@@ -46,6 +46,9 @@ public partial class PeopleView : Node3D
     int _pending;
     long _objectsFrame = -1;
 
+    /// <summary>Someone's foot strikes the ground: who, and where (world).</summary>
+    public event Action<string, Vector3>? Footfall;
+
     /// <summary>Figures waiting to be built or being built.</summary>
     public int BuildQueue => Volatile.Read(ref _pending);
     /// <summary>Agents with a figure in the world.</summary>
@@ -205,6 +208,8 @@ public partial class PeopleView : Node3D
             person.Name = done.Id;
             person.Manner = (int)((uint)done.Id.GetHashCode() % 4);
             person.Ground = (_, _) => rig.Floor;
+            var id = done.Id;
+            person.Footfall += (_, at) => Footfall?.Invoke(id, at);
             rig.Person = person;
             rig.BuiltKey = done.Key;
             AddChild(person);

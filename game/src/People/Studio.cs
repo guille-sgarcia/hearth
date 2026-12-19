@@ -156,6 +156,9 @@ public partial class Studio : Node3D
         HumanAsset.Load();
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
+        // --emotions=a,b,c: one figure per emotion (the row's looks taken in turn), each wearing that face.
+        string[]? emotions = args.TryGetValue("emotions", out var em) ? em.Split(',') : null;
+        if (emotions is not null) looks = emotions.Select((_, i) => looks[i % looks.Count].Clone()).ToList();
         if (args.TryGetValue("set", out var set))
             foreach (var look in looks) Apply(look, set);
         float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
@@ -168,6 +171,7 @@ public partial class Studio : Node3D
             p.Phase = phase + i * 0.9f;
             p.Manner = manner;
             p.SetPose(_pose, 0);
+            if (emotions is not null) emotion = emotions[i];
             if (emotion is not null)
             {
                 var ep = emotion.Split(':');

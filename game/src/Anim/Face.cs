@@ -40,7 +40,7 @@ public static class FaceMap
     static readonly Dictionary<string, Expression> _table = new()
     {
         ["content"] = new(Smile: 0.32f, BrowUp: 0.05f, Energy: 1),
-        ["cheerful"] = new(Smile: 0.68f, BrowUp: 0.22f, Saccades: 1.2f, Energy: 1.3f, Slump: -0.4f),
+        ["cheerful"] = new(Smile: 0.85f, BrowUp: 0.26f, Jaw: 0.12f, Saccades: 1.2f, Energy: 1.3f, Slump: -0.4f),
         ["happy"] = new(Smile: 0.6f, BrowUp: 0.18f, Energy: 1.2f, Slump: -0.3f),
         ["flirty"] = new(Smile: 0.45f, BrowUp: 0.3f, Lids: 0.22f, Saccades: 0.8f, Energy: 1.1f, Slump: -0.3f),
         ["hungry"] = new(Frown: 0.3f, BrowDown: 0.18f, Pucker: 0.1f, Saccades: 1.3f, Slump: 0.2f, Energy: 0.85f),

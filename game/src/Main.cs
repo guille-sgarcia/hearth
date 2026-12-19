@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
+using Hearth.Audio;
 using Hearth.Build;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
@@ -40,6 +41,8 @@ public partial class Main : Node3D
     PortraitView _portrait = null!;
     PlayBuild _build = null!;
     PlayInput _input = null!;
+    Soundscape _sound = null!;
+    float _indoors;
     readonly LaneState _state = new();
     readonly Dictionary<string, bool> _lit = new();
     string? _shot;
@@ -151,6 +154,11 @@ public partial class Main : Node3D
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         AddChild(_people);
+        _sound = new Soundscape { Name = "Sound" };
+        AddChild(_sound);
+        _people.Footfall += (id, at) => _sound.Step(at, SurfaceAt(at), id == _session.ControlledId);
+        LaneDoors.Moved += OnDoor;
+        _session.Notice += (_) => _sound.Notice();
         _overlay = new DebugOverlay(_session, _people) { Visible = debug };
         AddChild(_overlay);
         _input = new PlayInput(_session, _view, _people, _overlay);
@@ -260,6 +268,7 @@ public partial class Main : Node3D
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
         _portrait.Follow(_session.ControlledId, delta);
+        Listen(delta);
         if (_lookAt is { } look) _state.Player = look;
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
@@ -300,5 +309,36 @@ public partial class Main : Node3D
         }
     }
 
-    public override void _ExitTree() => _session?.Dispose();
+    public override void _ExitTree()
+    {
+        LaneDoors.Moved -= OnDoor;
+        _session?.Dispose();
+    }
+
+    void OnDoor(Vector3 at, bool opening) => _sound?.Door(at, opening);
+
+    /// <summary>What a step at <paramref name="at"/> lands on: a floor indoors or upstairs, else the ground's material under it.</summary>
+    string SurfaceAt(Vector3 at)
+    {
+        bool indoors = at.Y > 1.5f || Hearth.Core.Sim.Layout.InsideClosedHouse(at.X, at.Z) != null;
+        if (indoors) return SoundRules.Surface(true, null);
+        var space = GetWorld3D()?.DirectSpaceState;
+        string? material = null;
+        if (space != null)
+        {
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(at + new Vector3(0, 0.4f, 0), at - new Vector3(0, 0.6f, 0), LaneCollision.WorldLayer));
+            if (hit.Count > 0 && hit["collider"].AsGodotObject() is Node body && body.GetParent() is MeshInstance3D mesh)
+                material = mesh.GetActiveMaterial(0)?.ResourceName is { Length: > 0 } named ? named : mesh.Name;
+        }
+        return SoundRules.Surface(false, material);
+    }
+
+    /// <summary>The sound follows the camera's focus: in or out, the hour and the weather.</summary>
+    void Listen(double delta)
+    {
+        var focus = _camera.Focus;
+        var inside = (_session.Controlled is { } c && c.Story > 0) || Hearth.Core.Sim.Layout.InsideClosedHouse(focus.X, focus.Z) != null;
+        _indoors += ((inside ? 1 : 0) - _indoors) * Mathf.Min(1, (float)delta * 2.5f);
+        _sound.Listen(_state.Hour, _state.Weather.ToString().ToLowerInvariant(), Hearth.People.Wind.Now.Length(), _indoors, focus, (float)delta);
+    }
 }

@@ -71,7 +71,7 @@ public sealed class PicturePanel
         Root.AddChild(column);
 
         var header = Row(8);
-        var title = Text("PanelTitle", "Picture");
+        var title = Text("PanelTitle", "Picture and sound");
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         header.AddChild(title);
         var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
@@ -85,7 +85,49 @@ public sealed class PicturePanel
             Text("NoteLabel", "How sharp the street is drawn. Preset follows the quality.", wrap: true));
         Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.prefs.Scale - z.Scale) < 0.01f))),
             Text("NoteLabel", "Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", wrap: true));
+        SoundSection(column);
         Paint();
+    }
+
+    readonly List<(HSlider Slider, Func<float> Get)> sliders = new();
+
+    /// <summary>The sound's volumes (<see cref="Hearth.Audio.SoundSettings"/>): a slider each, saved as it moves.</summary>
+    void SoundSection(VBoxContainer column)
+    {
+        column.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
+        var section = Column(6);
+        section.AddChild(Text("SectionLabel", "SOUND"));
+        var s = Hearth.Audio.Soundscape.Settings;
+        (string Label, Func<float> Get, Action<float> Set)[] rows =
+        {
+            ("All", () => s.Master, (v) => s.Master = v),
+            ("Music", () => s.Music, (v) => s.Music = v),
+            ("Ambience", () => s.Ambience, (v) => s.Ambience = v),
+            ("Steps, doors", () => s.Effects, (v) => s.Effects = v),
+            ("Interface", () => s.Interface, (v) => s.Interface = v),
+        };
+        foreach (var (label, get, set) in rows)
+        {
+            var row = Row(8);
+            var name = Text("NoteLabel", label);
+            name.CustomMinimumSize = new Vector2(92, 0);
+            row.AddChild(name);
+            var slider = new HSlider
+            {
+                Name = label, MinValue = 0, MaxValue = 1, Step = 0.05, Value = get(),
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+                CustomMinimumSize = new Vector2(120, 18), TooltipText = $"{label} volume",
+            };
+            slider.ValueChanged += (v) => { set((float)v); Hearth.Audio.Soundscape.Save(); };
+            row.AddChild(slider);
+            section.AddChild(row);
+            sliders.Add((slider, get));
+        }
+        section.AddChild(Text("NoteLabel", "Quiet by default. The street sounds follow the hour and the weather.", wrap: true));
+        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pad.AddThemeConstantOverride("margin_bottom", 6);
+        pad.AddChild(section);
+        column.AddChild(pad);
     }
 
     void Section(VBoxContainer column, string heading, IEnumerable<(string Label, Action Press, Func<bool> On)> options, Label? note)
@@ -123,6 +165,7 @@ public sealed class PicturePanel
     void Paint()
     {
         foreach (var (button, on) in marks) button.SetPressedNoSignal(on());
+        foreach (var (slider, get) in sliders) slider.SetValueNoSignal(get());
         qualityNote.Text = Qualities.First((q) => q.Quality == settings.Quality).Note;
     }
 
