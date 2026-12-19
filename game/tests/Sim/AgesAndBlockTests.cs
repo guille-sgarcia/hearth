@@ -66,6 +66,8 @@ public class AgesAndBlockTests
     {
         var world = Worlds.CreateWorld(1);
         var mira = P(world, "mira");
+        // A life spreads whole starting ages over the year once, so birthdays do not all fall together.
+        Life.Ensure(world);
         var age = Aging.YearsOf(mira);
         var minute = world.Clock.Minute;
         Aging.SetAgeSpeed(world, 0);

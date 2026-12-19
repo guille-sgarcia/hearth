@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>
+/// Reading the life layer from a save. A save without it loads as before and grows a life on its
+/// first tick; one with it is checked piece by piece, and anything broken is dropped, not trusted.
+/// </summary>
+public static class LifeSave
+{
+    static readonly HashSet<string> FEARS = new() { "alone", "rejection", "job", "mess", "dark" };
+    static readonly HashSet<string> STAGES = new() { "stranger", "acquaintance", "friend", "good_friend", "close_friend" };
+    static readonly HashSet<string> ROMANCE = new() { "", "attracted", "flirting", "dating", "partners", "living", "ex" };
+    static readonly HashSet<string> FEUDS = new() { "", "rivals", "enemies" };
+
+    static double Finite(double value, double fallback) => double.IsFinite(value) ? value : fallback;
+
+    /// <summary>Keep a notable memory's life fields when the journal is cleaned.</summary>
+    public static void CleanMemory(Memory raw, Memory clean)
+    {
+        if (string.IsNullOrEmpty(raw.Kind)) return;
+        clean.Kind = raw.Kind;
+        clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
+        clean.About = string.IsNullOrEmpty(raw.About) ? null : raw.About;
+        clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
+        clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;
+        clean.Fade = raw.Fade is double fade && double.IsFinite(fade) && fade >= 0 ? Math.Min(1, fade) : Life.NOTABLE_FADE;
+    }
+
+    public static void CleanAgent(Agent agent)
+    {
+        var life = agent.Life;
+        if (life == null)
+        {
+            JsJson.DeleteKey(agent, "life");
+            return;
+        }
+        life.Years = Finite(life.Years, Math.Floor(Aging.YearsOf(agent)));
+        life.Stage = LifeStages.ALL.Contains(life.Stage) ? life.Stage : LifeStages.Of(Aging.YearsOf(agent));
+        life.Moodlets = (life.Moodlets ?? new()).Where((m) => m != null && !string.IsNullOrEmpty(m.Id) && double.IsFinite(m.Value) && double.IsFinite(m.Until))
+            .Select((m) => { m.Value = Math.Max(-30, Math.Min(30, m.Value)); m.Label ??= ""; m.Emotion ??= "content"; m.Source ??= "event"; return m; }).ToList();
+        life.Wants = (life.Wants ?? new()).Where((w) => w != null && !string.IsNullOrEmpty(w.Id) && !string.IsNullOrEmpty(w.Kind) && double.IsFinite(w.Since))
+            .Select((w) => { w.Label ??= ""; return w; }).Take(Wants.SLOTS).ToList();
+        life.Fears = (life.Fears ?? new()).Where((f) => f != null && FEARS.Contains(f)).Distinct().ToList();
+        life.Recent = (life.Recent ?? new()).Where((r) => r != null).ToList();
+        life.WantAt = Finite(life.WantAt, 0);
+        life.Standing = Math.Max(-20, Math.Min(20, Finite(life.Standing, 0)));
+        life.Streak = Math.Max(0, Finite(life.Streak, 0));
+        life.Step = Finite(life.Step, -1);
+        life.LostAt = Finite(life.LostAt, 0);
+        life.PromotedAt = Finite(life.PromotedAt, 0);
+        life.Met = Math.Max(0, Finite(life.Met, 0));
+        life.Lunch = Finite(life.Lunch, 0);
+    }
+
+    public static void CleanWorld(World world)
+    {
+        var state = world.Life;
+        if (state == null) return;
+        var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
+        var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
+        state.Bonds = (state.Bonds ?? new()).Where((b) => b != null && b.A != null && b.B != null && ids.Contains(b.A) && ids.Contains(b.B) && b.A != b.B)
+            .Select((b) =>
+            {
+                if (string.CompareOrdinal(b.A, b.B) > 0) (b.A, b.B) = (b.B, b.A);
+                b.Stage = STAGES.Contains(b.Stage ?? "") ? b.Stage! : "acquaintance";
+                b.Romance = ROMANCE.Contains(b.Romance ?? "") ? b.Romance! : "";
+                b.Feud = FEUDS.Contains(b.Feud ?? "") ? b.Feud! : "";
+                b.Since = Finite(b.Since, 0);
+                b.RomanceSince = Finite(b.RomanceSince, 0);
+                if (b.Mover != null && !ids.Contains(b.Mover)) b.Mover = null;
+                if (b.LeftHome != null && !homes.Contains(b.LeftHome)) b.LeftHome = null;
+                return b;
+            })
+            .GroupBy((b) => (b.A, b.B)).Select((g) => g.First()).ToList();
+        state.Promises = (state.Promises ?? new()).Where((p) => p != null && ids.Contains(p.From ?? "") && ids.Contains(p.To ?? "") && double.IsFinite(p.Due)).ToList();
+        var tidy = new OrderedMap<double>();
+        foreach (var (key, value) in state.Tidy ?? new OrderedMap<double>())
+        {
+            if (homes.Contains(key) && double.IsFinite(value)) tidy[key] = Math.Max(0, Math.Min(100, value));
+        }
+        state.Tidy = tidy;
+        state.Log = (state.Log ?? new()).Where((e) => e != null && e.Text != null).Select((e) => { e.About ??= new(); return e; }).ToList();
+        state.NextId = double.IsFinite(state.NextId) && state.NextId >= 1 ? Math.Floor(state.NextId) : 1;
+        state.Minute = Finite(state.Minute, -1);
+    }
+}

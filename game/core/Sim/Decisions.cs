@@ -133,6 +133,20 @@ public static class Decisions
             ("uneasy", "comfort") => 6,
             ("cheerful", "fun") => 3,
             ("cheerful", "work") => -2,
+            // The life layer's emotions.
+            ("happy", "seek") => 3,
+            ("happy", "fun") => 3,
+            ("sad", "comfort") => 6,
+            ("sad", "seek") => 3,
+            ("sad", "work") => -4,
+            ("angry", "work") => 3,
+            ("angry", "fun") => 3,
+            ("angry", "seek") => -4,
+            ("tense", "work") => 4,
+            ("tense", "comfort") => 4,
+            ("tense", "fun") => -2,
+            ("flirty", "seek") => 6,
+            ("flirty", "social") => 3,
             _ => 0,
         };
         return value * emotion.Strength;
@@ -200,6 +214,7 @@ public static class Decisions
         {
             var total = score + PersonalityBias(agent, intent.Type, night) + EmotionBias(emotion, intent.Type);
             total += Goals.GoalBias(agent, intent.Type);
+            if (agent.Life != null) total += Life.IntentBias(world, agent, intent);
             if (agent.LastAct == intent.Type) total -= REPEAT_COST;
             if (lean != null && intent.Type == lean.Value.Up) total += 4;
             if (lean != null && intent.Type == lean.Value.Down) total -= 3;

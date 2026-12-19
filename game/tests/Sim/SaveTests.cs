@@ -87,7 +87,9 @@ public class SaveTests
     [InlineData(7, 48)]
     public void AWorldTheSimMadeSavesLikeTheTypeScript(int seed, int hours)
     {
+        // The base sim, without the life layer, still saves byte for byte as the TypeScript build did.
         var world = Worlds.CreateWorld(seed);
+        world.LifeOff = true;
         for (var hour = 0; hour < hours; hour++) SimLoop.Simulate(world, 40);
         var expected = Fixture($"save-seed{seed}-{hours}h.json");
         var actual = SaveFormat.SaveWorld(world, SAVED_AT);
