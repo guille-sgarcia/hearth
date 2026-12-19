@@ -123,7 +123,7 @@ public sealed class LifePanel
             var id = want.Id;
             var agent = s.AgentId;
             var button = Button("DutyButton", (want.Pinned ? "◆ " : "◇ ") + want.Label, () => hud.Post(new HudCommand.PinWant(agent, id)),
-                want.Pinned ? "Pinned: it stays until met, and counts double. Press to unpin" : "Press to pin it", toggle: true);
+                want.Pinned ? "Pinned: it stays until met, and counts for more. Press to unpin" : "Press to pin it", toggle: true);
             button.SetPressedNoSignal(want.Pinned);
             button.Alignment = HorizontalAlignment.Left;
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

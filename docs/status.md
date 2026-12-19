@@ -2,6 +2,37 @@
 
 The game you open is `godot/`. Its simulation is `sim/Hearth.Sim`. On 12 Dec 2026, `dotnet test sim/Hearth.Sim.Tests` passed 15 tests (clock, needs, affinity, a serving spent then eaten, a harbor hour paying 6 marks, floor heights 0.34 / 0.00 / 2.88, build undo, and a Godot save round-trip) and `dotnet build godot/Hearth.csproj` compiled the Godot 4.7 project. The editor window was not launched in that check. Anything the tests do not cover is open. The Godot project runs grid paths, weather, cab rides, duty cards, the stall, study, directed feelings, character-mind scoring, and schema 2 saves. The Three.js cloth and hair baker does not run there. `person.glb` is not edited.
 
+## Lives on Cinder Lane (`game/`), 19 Dec 2026
+
+The `game/` sim now gives its people lives (`game/core/Sim/Life`, see "Life" in `game/README.md`). Stories come from state, not scripts:
+
+- notable memories with a fade, and gossip
+- moods built from labelled causes, with five new emotions
+- fears, and three rolling wants that can be pinned
+- friendship stages, rivals and enemies
+- romance from crush to moving in together, with households merging and splitting
+- standing at work, raises and lost jobs
+- five life stages, a lane year each sim week, and birthdays
+
+The HUD shows the emotion and its causes, the wants and fears, the memories in a person's card, and pair stages in the bonds list.
+
+Checked in the worktree:
+
+- `cd game && dotnet build && dotnet test tests` passed 602 tests.
+- The TypeScript golden traces run with `World.LifeOff` and still match.
+- The new life traces were regenerated with `HEARTH_REGEN_GOLDEN=1` after reading the behaviour.
+- A 7-day storytelling test for seeds 7 and 42 found no starving or frozen residents, 45–57 notable memories, 45–54 wants met and several friendship stage changes.
+- Speed: about 540 ms per sim day without lives and about 580 ms with them.
+- HUD stills were rendered from `HudPreview`.
+
+Still open:
+
+- A full play still was killed for lack of memory while the figures were built.
+- With five residents, romance is rare within a week, because chemistry is per pair and housemates are often kin.
+- Feuds are rare because the base sim seldom argues.
+- There are no children or pregnancy.
+- A breakup out of a merged household whose old home is gone leaves the mover in place.
+
 The rest of this file is an older log. It is not a description of how you run Hearth.
 
 Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open for that earlier tree.
