@@ -61,6 +61,11 @@ public static partial class Actions
             Go(world, agent, site.UseX, site.UseZ, new Followup { Type = "shift", WorkplaceId = site.Id });
             return;
         }
+        if (intent.Type == "event")
+        {
+            BeginEvent(world, agent, intent);
+            return;
+        }
         if (intent.Type == "visit")
         {
             var home = Households.HouseholdById(world, intent.HostHouseholdId!);
@@ -132,6 +137,7 @@ public static partial class Actions
         var action = PostureOf(agent);
         var due = world.Clock.Day * 1440 + world.Clock.Minute >= agent.ThinkAt;
         if (action == null || action.Type == "talk") return due;
+        if (action.Type == "linger") return true;
         if (action.Type == "go" && action.Next!.Type == "idle") return due;
         if (action.Type == "use")
         {
@@ -186,7 +192,7 @@ public static partial class Actions
         var goal = Commute.AlightAt(agent, aim);
         if (goal == null) return "walk";
         var meters = Commute.CommuteMeters(new Spot(agent.X, agent.Z), goal.Value);
-        var wet = Commute.LaneIsWet(world.Seed, world.Clock.Day, Commute.MinuteOfDay(world.Clock.Minute));
+        var wet = Weathers.WeatherOf(world).Wet;
         return Commute.ChooseCommute(new CommuteChoice(meters, wet, late));
     }
 
@@ -197,6 +203,8 @@ public static partial class Actions
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            // Weekends (Town): Sunday off for everyone, Saturday for all but the bakery and the market.
+            if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
             var phase = Commute.ShiftPhase(minute, job.Start, job.End);
             var toWork = CommuteAim.Work(job.Site.Id);

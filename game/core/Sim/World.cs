@@ -7,7 +7,7 @@ using Hearth.Core.Sim.Look;
 namespace Hearth.Core.Sim;
 
 /// <summary>world.ts: the starting lane.</summary>
-public static class Worlds
+public static partial class Worlds
 {
     /// <summary>A starting person's look, wearing and appearance from a v1 flat look.</summary>
     static (LookV2 Look, Wearing Wearing, Appearance Appearance) Dressed(double seed, string id, Appearance flat)
@@ -213,6 +213,7 @@ public static class Worlds
         if (sofa != null) sofa.OccupantId = adele.Id;
         ren.Action = new Action { Type = "talk", PartnerId = "adele", Remaining = 25 };
         SocialModel.EnsureSociety(world);
+        Town.Ensure(world);
         return world;
     }
 }

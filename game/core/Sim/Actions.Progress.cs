@@ -727,6 +727,7 @@ public static partial class Actions
             return;
         }
         if (action.Type == "use") { ProgressUse(world, agent, action, realSeconds, simMinutes); return; }
+        if (action.Type == "linger") { ProgressLinger(world, agent, action, simMinutes); return; }
         agent.Needs.Social = Math.Min(100, agent.Needs.Social + 1.6 * simMinutes);
         var partner = FindAgent(world, action.PartnerId);
         if (partner != null) agent.Yaw = JsTrig.Atan2(partner.X - agent.X, partner.Z - agent.Z);

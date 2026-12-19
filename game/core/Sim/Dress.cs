@@ -88,7 +88,7 @@ public static class Away
     static Stamp StampOf(World world) => new(
         world.Clock.Day,
         Math.Floor(Calendar.HourClock(world.Clock.Minute)),
-        Weathers.WeatherAt(world.Seed, world.Clock.Day, world.Clock.Minute).Kind);
+        Weathers.WeatherOf(world).Kind);
 
     static Spot? SpotOf(World world, Action action)
     {
@@ -126,7 +126,7 @@ public static class Away
         if (running.Count == 0) return true;
         if (running.Any(OnCommute)) return true;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
-        var weather = Weathers.WeatherAt(world.Seed, world.Clock.Day, world.Clock.Minute);
+        var weather = Weathers.WeatherOf(world);
         if (running.All((action) => action.Type == "go" && action.Next!.Type == "idle")) return false;
         if (weather.Wet)
         {

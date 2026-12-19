@@ -15,6 +15,8 @@ public sealed class Intent
     public string? WorkplaceId;
     public string? HostHouseholdId;
     public string? PartnerId;
+    /// <summary>"event": the happening on the town calendar (Town/Happenings).</summary>
+    public string? EventId;
 
     public static Intent Wander() => new() { Type = "wander" };
     public static Intent Use(string type, string objectId, string? offerId = null) => new() { Type = type, ObjectId = objectId, OfferId = offerId };
@@ -178,19 +180,22 @@ public static class Decisions
     {
         if (agent.Role == "player") return Intent.Wander();
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
-        var weather = Weathers.WeatherAt(world.Seed, world.Clock.Day, world.Clock.Minute);
+        var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
         var workHours = !plan.Weekend && Time.IsDayWork(world.Clock.Minute);
         var full = Needs.NeedSetOf(agent) == "wellbeing";
         var emotion = Needs.ReadEmotion(agent);
         agent.Emotion = emotion;
         var motives = Needs.MotiveLevelsOf(agent);
+        var outdoorPull = world.Town != null ? Seasons.OutdoorPull(Seasons.TemperatureOf(world), weather.Kind) : 0;
         double PlaceAdjust(double x, double z, bool home)
         {
             var extra = home ? plan.Home : plan.Outing;
             var soaked = WetCost(weather.Kind);
             if (soaked > 0 && !Weathers.IsSheltered(x, z) && Dist(agent, x, z) > 2) extra -= soaked;
             else if (weather.Kind == "clear" && !Weathers.IsSheltered(x, z) && Dist(agent, x, z) > 2) extra += 8;
+            // The season (Town/Seasons): cold keeps people in, a fine summer day draws them out.
+            if (outdoorPull != 0 && !Weathers.IsSheltered(x, z) && Dist(agent, x, z) > 2) extra += outdoorPull;
             return extra;
         }
         var options = new List<ScoredIntent>();
@@ -367,6 +372,8 @@ public static class Decisions
                 Consider(score + plan.Social + PlaceAdjust(obj.UseX, obj.UseZ, obj.ChunkId == agent.HomeChunkId), Intent.Use("social", obj.Id, offer.Id));
             }
         }
+
+        Happenings.Offer(world, agent, plan, Consider);
 
         return PickIntent(world, options);
     }

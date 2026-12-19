@@ -21,13 +21,14 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static class SaveFormat
 {
+
     static void Write<T>(Utf8JsonWriter writer, string key, T value)
     {
         writer.WritePropertyName(key);
         JsonSerializer.Serialize(writer, value, JsJson.Options);
     }
 
-    static void WriteWorld(Utf8JsonWriter writer, World world)
+    static void WriteWorld(Utf8JsonWriter writer, World world, bool typeScriptOnly)
     {
         SocialModel.EnsureSociety(world);
         writer.WriteStartObject();
@@ -62,11 +63,16 @@ public static class SaveFormat
         Write(writer, "buildRevision", world.BuildRevision);
         Write(writer, "duties", world.Duties);
         if (world.ShopBank is double bank) Write(writer, "shopBank", bank);
+        // Hearth's own (no TypeScript save has it): the street's calendar, happenings and notices.
+        if (world.Town != null && !typeScriptOnly) Write(writer, "town", world.Town);
         writer.WriteEndObject();
     }
 
-    /// <summary>serializeWorld(world, savedAt): the save envelope as JSON text.</summary>
-    public static string SaveWorld(World world, string? savedAt = null)
+    /// <summary>
+    /// serializeWorld(world, savedAt): the save envelope as JSON text. `typeScriptOnly` leaves out
+    /// what the TypeScript never wrote (<c>town</c>), for comparing with the TypeScript's saves.
+    /// </summary>
+    public static string SaveWorld(World world, string? savedAt = null, bool typeScriptOnly = false)
     {
         savedAt ??= DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
         using var stream = new MemoryStream();
@@ -76,7 +82,7 @@ public static class SaveFormat
             Write(writer, "schemaVersion", SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
             writer.WritePropertyName("world");
-            WriteWorld(writer, world);
+            WriteWorld(writer, world, typeScriptOnly);
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -185,6 +191,7 @@ public static class SaveFormat
         world.Duties = Duties.EnsureDuties(Has(world, "duties") ? world.Duties : null);
         world.AgeYearsPerDay = Aging.CleanAgeSpeed(Has(world, "ageYearsPerDay") ? world.AgeYearsPerDay : null);
         world.Neighborhood = BlockLife.CleanNeighborhood(world, Has(world, "neighborhood") ? world.Neighborhood : null);
+        Town.Ensure(world);
         return world;
     }
 

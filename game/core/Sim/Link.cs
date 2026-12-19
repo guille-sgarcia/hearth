@@ -318,6 +318,28 @@ public static class Link
             new() { Id = "birch-house", Name = "Birch House", Kind = "residence", X = birchAt.X, Z = birchAt.Z, Radius = 8 },
             new() { Id = "maple-house", Name = "Maple House", Kind = "residence", X = mapleAt.X, Z = mapleAt.Z, Radius = 8 },
         };
+        var homes = new List<EconHousehold> { ash, birch, maple };
+        var leases = new List<ResidenceLease>
+        {
+            new() { PlaceId = "ash-house", WeeklyRentMarks = ashRent, OccupantHouseholdId = HOUSEHOLD_ID },
+            new() { PlaceId = "birch-house", WeeklyRentMarks = birchRent, OccupantHouseholdId = "birch" },
+            new() { PlaceId = "maple-house", WeeklyRentMarks = mapleRent, OccupantHouseholdId = "maple" },
+        };
+        // The other houses of the lane, when someone lives in them (Worlds.CreateLane).
+        foreach (var home in world.Households)
+        {
+            if (home.Id is HOUSEHOLD_ID or "birch" or "maple") continue;
+            var members = home.MemberIds.ToList();
+            var marks = world.Agents.Where((agent) => agent.HouseholdId == home.Id).Sum((agent) => agent.Money);
+            homes.Add(Money.BuildHousehold(new HouseholdDraft
+            {
+                Id = home.Id, ResidencePlaceId = home.HomeChunkId, MemberIds = members, Marks = marks,
+                WeeklyRentMarks = BilledRent(world, home.HomeChunkId), BudgetShares = Catalog.DEFAULT_BUDGET_SHARES, Employments = EmploymentFor(members),
+            }));
+            var at = ResidencePoint(home.HomeChunkId);
+            places.Add(new() { Id = home.HomeChunkId, Name = home.Name, Kind = "residence", X = at.X, Z = at.Z, Radius = 8 });
+            leases.Add(new() { PlaceId = home.HomeChunkId, WeeklyRentMarks = BilledRent(world, home.HomeChunkId), OccupantHouseholdId = home.Id });
+        }
         places.AddRange(LaneJobs.WORKPLACE_PLACES);
         return Hearth.Core.Economy.Simulate.CreateEconomy(new EconomyOptions
         {
@@ -326,13 +348,8 @@ public static class Link
             City = new City { Id = "cinder-lane", Name = "Cinder Lane", Places = places },
             Careers = Catalog.CAREERS,
             Actions = new List<SpendAction>(),
-            Households = new List<EconHousehold> { ash, birch, maple },
-            Leases = new List<ResidenceLease>
-            {
-                new() { PlaceId = "ash-house", WeeklyRentMarks = ashRent, OccupantHouseholdId = HOUSEHOLD_ID },
-                new() { PlaceId = "birch-house", WeeklyRentMarks = birchRent, OccupantHouseholdId = "birch" },
-                new() { PlaceId = "maple-house", WeeklyRentMarks = mapleRent, OccupantHouseholdId = "maple" },
-            },
+            Households = homes,
+            Leases = leases,
             Stalls = new List<Stall>(),
         });
     }

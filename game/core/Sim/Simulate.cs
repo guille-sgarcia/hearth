@@ -86,6 +86,7 @@ public static class SimLoop
         Goals.MaintainGoals(world);
         Households.EndVisits(world);
         Restock(world, before);
+        Town.Tick(world, simMinutes, before, newDay);
         SocialModel.MarkSpeaking(world);
         var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
         if (player != null && world.Control != null && world.Control.Interact)

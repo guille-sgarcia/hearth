@@ -90,7 +90,7 @@ public class SaveTests
         var world = Worlds.CreateWorld(seed);
         for (var hour = 0; hour < hours; hour++) SimLoop.Simulate(world, 40);
         var expected = Fixture($"save-seed{seed}-{hours}h.json");
-        var actual = SaveFormat.SaveWorld(world, SAVED_AT);
+        var actual = SaveFormat.SaveWorld(world, SAVED_AT, typeScriptOnly: true);
         Same(expected, actual);
     }
 
@@ -103,7 +103,7 @@ public class SaveTests
     {
         var save = Fixture($"save-seed{seed}-{hours}h.json");
         var expected = Fixture($"save-seed{seed}-{hours}h-reloaded.json");
-        var actual = SaveFormat.SaveWorld(SaveFormat.LoadWorld(save), SAVED_AT);
+        var actual = SaveFormat.SaveWorld(SaveFormat.LoadWorld(save), SAVED_AT, typeScriptOnly: true);
         Same(expected, actual);
     }
 
@@ -113,14 +113,14 @@ public class SaveTests
     {
         var save = Fixture("save-seed7-6h-broken.json");
         var expected = Fixture("save-seed7-6h-broken-reloaded.json");
-        Same(expected, SaveFormat.SaveWorld(SaveFormat.LoadWorld(save), SAVED_AT));
+        Same(expected, SaveFormat.SaveWorld(SaveFormat.LoadWorld(save), SAVED_AT, typeScriptOnly: true));
     }
 
     [Fact]
     public void ALoadedSaveRoundTripsToIdenticalJson()
     {
         var reloaded = Fixture("save-seed7-6h-reloaded.json");
-        Same(reloaded, SaveFormat.SaveWorld(SaveFormat.LoadWorld(reloaded), SAVED_AT));
+        Same(reloaded, SaveFormat.SaveWorld(SaveFormat.LoadWorld(reloaded), SAVED_AT, typeScriptOnly: true));
     }
 
     [Fact]

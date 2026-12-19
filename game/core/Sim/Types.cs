@@ -230,6 +230,9 @@ public sealed class Action : JsObject
     // ride
     public CommuteAim? Aim { get => _aim; set { if (value != null) JsJson.NoteKey(this, "aim"); _aim = value; } }
     CommuteAim? _aim;
+    // linger (Town/Happenings): the happening this person is at
+    public string? EventId { get => _eventId; set { if (value != null) JsJson.NoteKey(this, "eventId"); _eventId = value; } }
+    string? _eventId;
 
     public Action Copy() => (Action)MemberwiseClone();
 }
@@ -472,6 +475,8 @@ public sealed class World : JsObject
     public double BuildRevision { get; set; }
     public DutyState Duties { get; set; } = new();
     public double? ShopBank { get; set; }
+    /// <summary>The street's own life (Town): calendar, happenings and notices. Null on a save from before it.</summary>
+    public TownState? Town { get; set; }
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }

@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>Going to a happening and standing about at it (an action of type "linger").</summary>
+public static partial class Actions
+{
+    /// <summary>Minutes a linger lasts before its person weighs what to do next.</summary>
+    const double LINGER_MIN = 18;
+    const double LINGER_SPREAD = 24;
+
+    /// <summary>The "event" intent: walk to a spot at the happening, or, there already, stand and stay a while.</summary>
+    public static void BeginEvent(World world, Agent agent, Intent intent)
+    {
+        var item = Happenings.EventById(world, intent.EventId);
+        if (item == null || item.State is "over" or "off") return;
+        var host = world.Households.FirstOrDefault((home) => home.HomeChunkId == item.Venue);
+        var member = host != null && host.Id == agent.HouseholdId;
+        // A gathering at someone's home: be let in at the door first.
+        if (host != null && !member && !Households.IsGuest(world, agent.Id, host.Id))
+        {
+            BeginIntent(world, agent, new Intent { Type = "visit", HostHouseholdId = host.Id });
+            return;
+        }
+        var spot = Happenings.SpotFor(world, item, agent);
+        var label = item.Title;
+        if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
+        {
+            Go(world, agent, spot.X, spot.Z, Followup.Idle($"To the {label.ToLowerInvariant()}"));
+            return;
+        }
+        var running = Channels.EnsureChannels(agent).Posture;
+        if (running != null) Commit(world, agent, running, null);
+        uint h = 2166136261;
+        foreach (var ch in agent.Id) h = unchecked((h ^ ch) * 16777619);
+        var minutes = LINGER_MIN + (h + (uint)Math.Floor(world.Clock.Minute)) % 100 / 100.0 * LINGER_SPREAD;
+        Take(agent, new Action { Type = "linger", EventId = item.Id, Remaining = minutes, Label = label });
+        agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
+        if (!item.Came.Contains(agent.Id))
+        {
+            item.Came.Add(agent.Id);
+            world.Town!.Revision++;
+            var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
+            var with = others.Count > 0 ? $" with {string.Join(" and ", others.Select((id) => FindAgent(world, id)?.Name.Split(' ')[0] ?? id))}" : "";
+            Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {label.ToLowerInvariant()}" : $"Went to the {label.ToLowerInvariant()}{with}",
+                participants: others.Count > 0 ? others : null, weight: 24, slant: 0.45);
+        }
+    }
+
+    /// <summary>
+    /// Standing at a happening: company and fun come back, a fire warms, a market feeds a little.
+    /// Now and then a person turns to someone else there and starts talking.
+    /// </summary>
+    static void ProgressLinger(World world, Agent agent, Action action, double simMinutes)
+    {
+        var item = Happenings.EventById(world, action.EventId);
+        var on = item != null && item.State == "on";
+        if (item != null)
+        {
+            item.Stay[agent.Id] = Happenings.Stayed(item, agent.Id) + simMinutes;
+            agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + 0.9 * simMinutes);
+            var side = agent.Motives ??= Needs.StartingMotives(agent.Needs);
+            side.Fun = Needs.ClampNeed(side.Fun + (item.Kind == "market" ? 1.0 : 1.3) * simMinutes);
+            if (item.Kind is "bonfire" or "lanterns" && side.Comfort is double comfort) side.Comfort = Needs.ClampNeed(comfort + 0.5 * simMinutes);
+            if (item.Kind is "market" or "picnic" or "cider" or "party" or "supper" && agent.Needs.Hunger < 80)
+                agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 0.7 * simMinutes);
+            if (Channels.LiveTalk(agent) == null)
+            {
+                agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
+                if (on) MaybeTurnToTalk(world, agent, item);
+            }
+        }
+        action.Remaining = (action.Remaining ?? 0) - simMinutes;
+        if (action.Remaining <= 0 || !on)
+        {
+            Commit(world, agent, action, null);
+            PromoteQueue(world, agent);
+        }
+    }
+
+    /// <summary>About once in eight minutes, someone free nearby at the same happening.</summary>
+    static void MaybeTurnToTalk(World world, Agent agent, TownEvent item)
+    {
+        if (agent.SocialCooldown > 0) return;
+        var minute = Math.Floor(world.Clock.Day * 1440 + world.Clock.Minute);
+        uint h = 2166136261;
+        foreach (var ch in agent.Id) h = unchecked((h ^ ch) * 16777619);
+        if ((h + (uint)minute) % 8 != 0) return;
+        Agent? best = null;
+        var bestScore = double.NegativeInfinity;
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == agent.Id || other.Role == "player" || Channels.LiveTalk(other) != null) continue;
+            if (other.Channels?.Posture is not { Type: "linger" } there || there.EventId != item.Id) continue;
+            var distance = JsMath.Hypot(other.X - agent.X, other.Z - agent.Z);
+            if (distance > 3.2) continue;
+            var score = Relationships.AffinityBetween(world, agent.Id, other.Id) - distance * 4;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = other;
+            }
+        }
+        if (best == null) return;
+        agent.SocialCooldown = Math.Max(agent.SocialCooldown, 6);
+        OfferSocial(world, agent, best.Id, "chat");
+    }
+}
