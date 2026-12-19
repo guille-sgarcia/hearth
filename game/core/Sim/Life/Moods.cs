@@ -163,7 +163,9 @@ public static class Moods
             remembered.Add(new Moodlet { Id = memory.Id ?? memory.Text, Label = memory.Text, Value = Math.Round(Math.Max(-14, Math.Min(14, value)), 1), Emotion = MemoryEmotion(memory), Source = "memory" });
         }
         JsMathSort(remembered);
-        list.AddRange(remembered.Take(4));
+        // The same thing remembered twice ("Laughed with Jonah" on two evenings) counts once, at its strongest.
+        var labels = new HashSet<string>();
+        list.AddRange(remembered.Where((m) => labels.Add(m.Label)).Take(4));
 
         if (life != null)
         {
