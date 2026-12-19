@@ -49,6 +49,17 @@ public readonly record struct AgentSnapshot(
     public string HouseholdId { get; init; } = "";
     /// <summary>The labels of the queued uses.</summary>
     public string[] Queue { get; init; } = System.Array.Empty<string>();
+    // The life layer (added after Emotion; Emotion keeps its names, see Moods.EMOTIONS).
+    /// <summary>How strongly the emotion shows, 0..1 (for the face).</summary>
+    public double EmotionStrength { get; init; }
+    /// <summary>The sum of the moodlets, about -100..100; 0 without a life.</summary>
+    public double MoodScore { get; init; }
+    /// <summary>The strongest moodlet's label ("Good talk with Jonah"), or empty.</summary>
+    public string MoodCause { get; init; } = "";
+    /// <summary>"child", "teen", "young", "adult" or "elder".</summary>
+    public string LifeStage { get; init; } = "adult";
+    /// <summary>Who they are dating or live with, if anyone.</summary>
+    public string? PartnerOf { get; init; }
 }
 
 /// <summary>A piece of furniture's live state.</summary>
@@ -139,6 +150,11 @@ public sealed class SimSnapshot
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,
                 Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
+                EmotionStrength = agent.Emotion?.Strength ?? 0,
+                MoodScore = agent.Life?.Mood ?? 0,
+                MoodCause = agent.Life?.Shown is { Count: > 0 } shown ? shown[0].Label : "",
+                LifeStage = LifeStages.StageOf(agent),
+                PartnerOf = Life.PartnerOf(world, agent.Id),
             });
         }
         Objects.Clear();

@@ -62,6 +62,7 @@ public static class SaveFormat
         Write(writer, "buildRevision", world.BuildRevision);
         Write(writer, "duties", world.Duties);
         if (world.ShopBank is double bank) Write(writer, "shopBank", bank);
+        if (world.Life != null) Write(writer, "life", world.Life);
         writer.WriteEndObject();
     }
 
@@ -185,6 +186,7 @@ public static class SaveFormat
         world.Duties = Duties.EnsureDuties(Has(world, "duties") ? world.Duties : null);
         world.AgeYearsPerDay = Aging.CleanAgeSpeed(Has(world, "ageYearsPerDay") ? world.AgeYearsPerDay : null);
         world.Neighborhood = BlockLife.CleanNeighborhood(world, Has(world, "neighborhood") ? world.Neighborhood : null);
+        LifeSave.CleanWorld(world);
         return world;
     }
 
@@ -245,6 +247,7 @@ public static class SaveFormat
         }
         LookApply.SetLook(agent, look, LookData.CATALOGUE);
         Aging.CleanAgentLife(agent);
+        LifeSave.CleanAgent(agent);
     }
 
     /// <summary>
@@ -294,7 +297,7 @@ public static class SaveFormat
         return output.Count > 0 ? output : null;
     }
 
-    static readonly HashSet<string> EMOTIONS = new() { "content", "cheerful", "hungry", "tired", "lonely", "bored", "grubby", "restless", "uneasy" };
+    static readonly HashSet<string> EMOTIONS = new(Moods.EMOTIONS);
     static readonly HashSet<string> HORIZONS = new() { "now", "today", "week", "month", "year", "life" };
     static readonly HashSet<string> GOAL_ACTIONS = new() { "eat", "sleep", "work", "fun", "wash", "social", "comfort" };
 
@@ -341,6 +344,7 @@ public static class SaveFormat
             if (!string.IsNullOrEmpty(item.Place)) memory.Place = item.Place;
             if (item.Weight is double weight) memory.Weight = Memories.ClampWeight(weight);
             if (item.Slant is double slant) memory.Slant = Memories.ClampSlant(slant);
+            LifeSave.CleanMemory(item, memory);
             next.Add(memory);
         }
         agent.Memory = next;

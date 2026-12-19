@@ -6,8 +6,41 @@ namespace Hearth.Hud;
 /// <summary>One need bar: <c>needs.ts shownNeedIds / shownNeedValue</c>, 0..100.</summary>
 public sealed record HudNeed(string Id, string Label, double Value);
 
-/// <summary>A row of the bonds list: first name and the bond's word (<c>describeBond</c>).</summary>
-public sealed record HudBond(string AgentId, string FirstName, string Word, string Title);
+/// <summary>
+/// A row of the bonds list: first name and the bond's word (<c>describeBond</c>), and where the pair
+/// stands in life ("Close friend", "Dating", "Rivals"; empty before they have met).
+/// </summary>
+public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "");
+
+/// <summary>One cause of the mood: "+6 Well rested", signed points, and where it comes from ("need", "memory", "place", "event", "fear").</summary>
+public sealed record HudCause(string Label, double Value, string Source);
+
+/// <summary>A want of the played person; a pinned one is kept and counts double when met.</summary>
+public sealed record HudWant(string Id, string Label, bool Pinned);
+
+/// <summary>
+/// The played person's inner life (core/Sim/Life): the emotion and why, wants, fears, life stage
+/// and the memories that matter most.
+/// </summary>
+public sealed record HudLife
+{
+    /// <summary>The emotion's id (<c>Moods.EMOTIONS</c>) and its label ("Cheerful").</summary>
+    public string Emotion { get; init; } = "content";
+    public string EmotionLabel { get; init; } = "Content";
+    /// <summary>0..1.</summary>
+    public double Strength { get; init; }
+    /// <summary>The sum of the moodlets, about -60..+60.</summary>
+    public double Mood { get; init; }
+    public List<HudCause> Causes { get; init; } = new();
+    public List<HudWant> Wants { get; init; } = new();
+    public List<string> Fears { get; init; } = new();
+    /// <summary>"Young adult", "Elder".</summary>
+    public string Stage { get; init; } = "";
+    /// <summary>"Turns 31 in 3 days".</summary>
+    public string Age { get; init; } = "";
+    /// <summary>Wants met, all told.</summary>
+    public double Met { get; init; }
+}
 
 /// <summary>A member of the controlled household, for the People menu.</summary>
 public sealed record HudMember(string Id, string Name, string? Occasion);
@@ -29,7 +62,11 @@ public sealed record HudCardItem(string Id, string Label, bool Disabled, string 
 /// point it hangs beside. <see cref="Kind"/> is "object", "person", "stair" or "ground".
 /// </summary>
 public sealed record HudCard(string Target, string Kind, string Title, string Note, List<HudCardItem> Items,
-    double X, double Y, double Z, double HalfX, double HalfZ, double Yaw, double Story = 0);
+    double X, double Y, double Z, double HalfX, double HalfZ, double Yaw, double Story = 0)
+{
+    /// <summary>A person's card: where the pair stands and what the played person remembers of them.</summary>
+    public List<string> Memo { get; init; } = new();
+}
 
 /// <summary>
 /// Everything the HUD shows, captured from a <see cref="World"/> in one go by <see cref="HudCapture.Capture"/>.
@@ -72,6 +109,8 @@ public sealed record HudState
     public string LaneLine { get; init; } = "";
 
     public List<HudBond> Bonds { get; init; } = new();
+    /// <summary>The played person's inner life; null when the world runs without lives.</summary>
+    public HudLife? Life { get; init; }
     public List<HudMember> Members { get; init; } = new();
     public List<HudHome> Homes { get; init; } = new();
 

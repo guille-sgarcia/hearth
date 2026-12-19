@@ -121,6 +121,7 @@ public static class SimLoop
         Link.SyncPurse(world, simMinutes * 60);
         Duties.AdvanceDuties(world, simMinutes);
         Streams.ApplyStream(world);
+        if (!world.LifeOff) Life.Tick(world, simMinutes);
     }
 
     /// <summary>simulate(world, realSeconds): run whole substeps of the real time given.</summary>

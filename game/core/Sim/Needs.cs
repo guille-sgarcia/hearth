@@ -183,10 +183,10 @@ public static class Needs
         {
             var paused = (gain?.Of(need) ?? 0) != 0 || (need == "social" && talking);
             if (paused) continue;
-            agent.Needs[need] = ClampNeed(agent.Needs[need] - rate * simMinutes);
+            agent.Needs[need] = ClampNeed(agent.Needs[need] - rate * LifeStages.Rate(agent, need) * simMinutes);
         }
         var side = SideMotives(agent);
-        if ((gain?.Fun ?? 0) == 0) side.Fun = ClampNeed(side.Fun - FUN_DECAY * simMinutes);
+        if ((gain?.Fun ?? 0) == 0) side.Fun = ClampNeed(side.Fun - FUN_DECAY * LifeStages.Rate(agent, "fun") * simMinutes);
         if ((gain?.Hygiene ?? 0) == 0) side.Hygiene = ClampNeed(side.Hygiene - HYGIENE_DECAY * simMinutes);
         if ((gain?.Comfort ?? 0) == 0) side.Comfort = ClampNeed(side.Comfort!.Value - COMFORT_DECAY * simMinutes);
         agent.Emotion = ReadEmotion(agent);
@@ -211,6 +211,8 @@ public static class Needs
 
     public static Emotion ReadEmotion(Agent agent)
     {
+        // With a life, the emotion comes from the moodlets (Moods.Refresh, once a sim minute).
+        if (agent.Life?.Feeling is { } feeling) return new Emotion { Name = feeling.Name, Strength = feeling.Strength };
         var levels = MotiveLevelsOf(agent);
         var full = NeedSetOf(agent) == "wellbeing";
         var candidates = new List<(string, double)>

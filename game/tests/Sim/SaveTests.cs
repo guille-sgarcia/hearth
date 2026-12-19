@@ -89,7 +89,9 @@ public class SaveTests
     [InlineData(7, 48)]
     public void AWorldTheSimMadeSavesLikeItsSnapshot(int seed, int hours)
     {
+        // The base sim, without the life layer, still saves byte for byte as the TypeScript build did.
         var world = Worlds.CreateWorld(seed);
+        world.LifeOff = true;
         for (var hour = 0; hour < hours; hour++) SimLoop.Simulate(world, 40);
         var actual = SaveFormat.SaveWorld(world, SAVED_AT);
         var expected = Snapshots.Expect($"snapshot-save-seed{seed}-{hours}h.json", actual);

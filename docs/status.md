@@ -6,6 +6,37 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Lives on Cinder Lane (`game/`), 19 Dec 2026
+
+The `game/` sim now gives its people lives (`game/core/Sim/Life`, see "Life" in `game/README.md`). Stories come from state, not scripts:
+
+- notable memories with a fade, and gossip
+- moods built from labelled causes, with five new emotions
+- fears, and three rolling wants that can be pinned
+- friendship stages, rivals and enemies
+- romance from crush to moving in together, with households merging and splitting
+- standing at work, raises and lost jobs
+- five life stages, a lane year each sim week, and birthdays
+
+The HUD shows the emotion and its causes, the wants and fears, the memories in a person's card, and pair stages in the bonds list.
+
+Checked in the worktree:
+
+- `cd game && dotnet build && dotnet test tests` passed 602 tests.
+- The TypeScript golden traces run with `World.LifeOff` and still match.
+- The new life traces were regenerated with `HEARTH_REGEN_GOLDEN=1` after reading the behaviour.
+- A 7-day storytelling test for seeds 7 and 42 found no starving or frozen residents, 45–57 notable memories, 45–54 wants met and several friendship stage changes.
+- Speed: about 540 ms per sim day without lives and about 580 ms with them.
+- HUD stills were rendered from `HudPreview`.
+
+Still open:
+
+- A full play still was killed for lack of memory while the figures were built.
+- With five residents, romance is rare within a week, because chemistry is per pair and housemates are often kin.
+- Feuds are rare because the base sim seldom argues.
+- There are no children or pregnancy.
+- A breakup out of a merged household whose old home is gone leaves the mover in place.
+
 The rest of this file is an older log. It is not a description of how you run Hearth.
 
 Verified on 10 Nov 2026 in this workspace. Anything not in the verified list is open for that earlier tree.

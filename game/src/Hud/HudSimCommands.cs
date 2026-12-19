@@ -42,6 +42,13 @@ public static class HudSimCommands
             case HudCommand.Social social when Find(social.AgentId) is { } agent:
                 Actions.OfferSocial(world, agent, social.TargetId, social.OfferId);
                 break;
+            case HudCommand.PinWant pin when Find(pin.AgentId) is { } agent:
+                if (Wants.Pin(agent, pin.WantId))
+                {
+                    var want = agent.Life?.Wants.FirstOrDefault((w) => w.Id == pin.WantId);
+                    if (want != null) notice?.Invoke(want.Pinned ? $"Pinned: {want.Label}" : $"Unpinned: {want.Label}");
+                }
+                break;
             case HudCommand.Dress dress when Find(dress.AgentId) is { } agent:
                 Hearth.Core.Sim.Dress.ChangeInto(world, agent, dress.Occasion, "player");
                 notice?.Invoke($"{agent.Name.Split(' ')[0]} changed");

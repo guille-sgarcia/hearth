@@ -134,6 +134,8 @@ public class GoldenTests
         var seed = doc.RootElement.GetProperty("seed").GetDouble();
         var frames = doc.RootElement.GetProperty("frames").EnumerateArray().Select(Read).ToList();
         var world = Worlds.CreateWorld(seed);
+        // The TypeScript traces are of the base sim; the life layer is traced by LifeGoldenTests.
+        world.LifeOff = true;
         difference = Compare(frames[0], Trace(world), 1e-6);
         if (difference != null) return 0;
         for (var hour = 1; hour < frames.Count; hour++)
@@ -191,7 +193,7 @@ public class GoldenTests
         var watch = Stopwatch.StartNew();
         for (var hour = 0; hour < 24; hour++) SimLoop.Simulate(world, 40);
         watch.Stop();
-        output.WriteLine($"one sim day headless: {watch.ElapsedMilliseconds} ms");
+        output.WriteLine($"one sim day headless, with lives: {watch.ElapsedMilliseconds} ms");
         Assert.Equal(2, world.Clock.Day);
     }
 }
