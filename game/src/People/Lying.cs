@@ -185,4 +185,18 @@ public sealed partial class Posing
         }
         return low;
     }
+
+    /// <summary>
+    /// Hold one ankle at a point (skeleton space, body units) by two-bone IK, <paramref name="weight"/> of
+    /// the way from where the pose put it: the standing foot locked to the ground while walking.
+    /// </summary>
+    public void LockFoot(int side, Vector3 ankle, float weight)
+    {
+        if (weight <= 1e-3f) return;
+        var g = Frames();
+        int foot = side > 0 ? Bone.FootL : Bone.FootR;
+        var target = g[foot].Origin.Lerp(ankle, Math.Clamp(weight, 0, 1));
+        var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
+        PlaceFoot(side, target, hipsFrame);
+    }
 }

@@ -9,6 +9,7 @@ using SimAction = Hearth.Core.Sim.Action;
 namespace Hearth.Core.Tests.Sim;
 
 /// <summary>test/simulate.test.ts, test/time.test.ts and test/sim-liveness.test.ts.</summary>
+[Collection("Timing")]
 public class SimulateTests
 {
     internal static Agent Person(World world, string id) => world.Agents.First((agent) => agent.Id == id);
@@ -53,7 +54,7 @@ public class SimulateTests
         SimLoop.Simulate(world, 120);
         Assert.True(world.Clock.Minute > 9 * 60 + 24);
         Assert.True(watch.ElapsedMilliseconds < 8000);
-        Assert.Equal(5, world.Agents.Count);
+        Assert.Equal(9, world.Agents.Count);
     }
 
     [Fact]

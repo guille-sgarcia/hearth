@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using Hearth.Core.Js;
+
+namespace Hearth.Core.Sim;
+
+// The life layer's saved state. Everything here is optional in a save: a world without it gets it
+// on its first life tick (Life.Ensure), so old saves load and then grow a life.
+
+/// <summary>
+/// One labelled, timed piece of mood. Stored moodlets are events (a birthday, a want fulfilled, a
+/// fear touched) with an end; needs, memories and surroundings give derived ones each minute.
+/// </summary>
+public sealed class Moodlet : JsObject
+{
+    public string Id { get; set; } = "";
+    public string Label { get; set; } = "";
+    /// <summary>Signed mood points, about -20..+20.</summary>
+    public double Value { get; set; }
+    /// <summary>The emotion it pushes: "happy", "sad", "angry", "tense", "flirty", or a need's ("hungry", "tired", ...).</summary>
+    public string Emotion { get; set; } = "";
+    /// <summary>"need", "memory", "place", "event" or "fear".</summary>
+    public string Source { get; set; } = "event";
+    /// <summary>Absolute sim minute it ends (stored moodlets); 0 for derived ones.</summary>
+    public double Until { get; set; }
+}
+
+/// <summary>A short-term want: "talk:maren", "cook", "promotion", "fix_house"...</summary>
+public sealed class Want : JsObject
+{
+    public string Id { get; set; } = "";
+    /// <summary>"talk", "date", "kiss", "partner", "movein", "make_up", "gift", "meet_new", "cook", "fix_house", "fun", "read", "promotion", "visit", "rest".</summary>
+    public string Kind { get; set; } = "";
+    public string? Target { get; set; }
+    public string Label { get; set; } = "";
+    public double Since { get; set; }
+    public bool Pinned { get; set; }
+}
+
+/// <summary>A person's life: what they feel and why, what they want, what they fear, how work stands.</summary>
+public sealed class AgentLife : JsObject
+{
+    /// <summary>The whole years of age last seen, so a birthday is noticed once.</summary>
+    public double Years { get; set; }
+    /// <summary>The five-way life stage last seen ("child", "teen", "young", "adult", "elder").</summary>
+    public string Stage { get; set; } = "";
+    public List<Moodlet> Moodlets { get; set; } = new();
+    public List<Want> Wants { get; set; } = new();
+    /// <summary>"alone", "job", "rejection", "mess", "dark".</summary>
+    public List<string> Fears { get; set; } = new();
+    /// <summary>Want kinds fulfilled lately, newest last, so the next ones vary.</summary>
+    public List<string> Recent { get; set; } = new();
+    /// <summary>The sim minute the next want may come.</summary>
+    public double WantAt { get; set; }
+    /// <summary>How work stands: up with each shift kept, down with each one missed.</summary>
+    public double Standing { get; set; }
+    public double Streak { get; set; }
+    /// <summary>The career step last seen (economy promotions), -1 with no job.</summary>
+    public double Step { get; set; } = -1;
+    /// <summary>The career held before a job was lost, and when, to be taken back later.</summary>
+    public string? LostCareer { get; set; }
+    public double LostAt { get; set; }
+    public double PromotedAt { get; set; }
+    /// <summary>The day of the last lunch eaten at work.</summary>
+    public double Lunch { get; set; }
+    /// <summary>Wants met, all told.</summary>
+    public double Met { get; set; }
+
+    // Derived each life minute; not saved.
+    [JsonIgnore] public double Mood { get; set; }
+    [JsonIgnore] public List<Moodlet> Shown { get; set; } = new();
+    [JsonIgnore] public Emotion? Feeling { get; set; }
+}
+
+/// <summary>Where a pair stands. Friendship stage, romance and feud are kept apart so each can change on its own.</summary>
+public sealed class PairBond : JsObject
+{
+    public string A { get; set; } = "";
+    public string B { get; set; } = "";
+    /// <summary>"stranger", "acquaintance", "friend", "good_friend", "close_friend".</summary>
+    public string Stage { get; set; } = "stranger";
+    /// <summary>"", "attracted", "flirting", "dating", "partners", "living" or "ex".</summary>
+    public string Romance { get; set; } = "";
+    /// <summary>"", "rivals" or "enemies".</summary>
+    public string Feud { get; set; } = "";
+    public double Since { get; set; }
+    public double RomanceSince { get; set; }
+    /// <summary>Who moved in, and the household they left, when the pair moved in together.</summary>
+    public string? Mover { get; set; }
+    public string? LeftHome { get; set; }
+}
+
+/// <summary>"I'll come by": made in a heart-to-heart, kept by talking again before it is due.</summary>
+public sealed class Promise : JsObject
+{
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+    public double Due { get; set; }
+}
+
+/// <summary>A line of the lane's story: stage changes, moves, jobs, birthdays.</summary>
+public sealed class LifeEvent : JsObject
+{
+    public double Day { get; set; }
+    public double Minute { get; set; }
+    public string Text { get; set; } = "";
+    public List<string> About { get; set; } = new();
+}
+
+public sealed class LifeState : JsObject
+{
+    public List<PairBond> Bonds { get; set; } = new();
+    public List<Promise> Promises { get; set; } = new();
+    /// <summary>Household id → how tidy the home is, 0..100.</summary>
+    public OrderedMap<double> Tidy { get; set; } = new();
+    public List<LifeEvent> Log { get; set; } = new();
+    public double NextId { get; set; } = 1;
+    /// <summary>The last whole sim minute the life layer ran.</summary>
+    public double Minute { get; set; } = -1;
+}

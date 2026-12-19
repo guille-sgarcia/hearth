@@ -144,6 +144,7 @@ void sky() {
         else if (wet) { zenith = Hex("#5d7288"); horizon = Hex("#b0a090"); }
         else if (kind == WeatherKind.Cloudy) { zenith = Hex("#7f96ab"); horizon = Hex("#d5dbe2"); }
         else if (kind == WeatherKind.Fog) { zenith = Hex("#c5d0d8"); horizon = Hex("#e7e4dc"); }
+        else if (kind == WeatherKind.Snow) { zenith = Hex("#9aa8b6"); horizon = Hex("#e2e5e8"); }
         else
         {
             zenith = Hex("#79b7e6");

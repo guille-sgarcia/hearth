@@ -19,7 +19,13 @@ public static class Weathers
         ["rain"] = new("rain", 0.46, 0.28, true, 6, "Rain"),
         ["storm"] = new("storm", 0.3, 0.45, true, 8, "Storm"),
         ["fog"] = new("fog", 0.58, 0.16, false, 2, "Fog"),
+        // Winter's (Seasons): not wet underfoot, but cold enough to keep people in.
+        ["snow"] = new("snow", 0.62, 0.2, false, 5, "Snow"),
     };
+
+    /// <summary>A stable 32-bit hash of the seed, a day and a salt (no world rng).</summary>
+    public static uint Hash(double seed, double day, double salt) =>
+        Mix(JsInt.ToInt32(Math.Floor(seed) * 1315423911) ^ JsInt.ToInt32(Math.Floor(day) * 2654435761) ^ JsInt.ToInt32(salt * 97531 + 0x5bd1));
 
     static uint Mix(double n)
     {
@@ -33,17 +39,54 @@ public static class Weathers
     public static bool IsSheltered(double x, double z) =>
         Layout.InsideClosedHouse(x, z) != null || Layout.InsidePavilion(x, z) != null || Workplaces.InsideWorkplace(x, z) != null;
 
-    /// <summary>Weather for this seed, day, and three-hour block.</summary>
-    public static Weather WeatherAt(double seed, double day, double minute)
+    /// <summary>Weather for this seed, day, and three-hour block, with the default season length.</summary>
+    /// <summary>"Rain", "Snow"... for a kind ("rain", "snow").</summary>
+    public static string LabelOf(string kind) => TABLE.TryGetValue(kind, out var weather) ? weather.Label : kind;
+
+    public static Weather WeatherAt(double seed, double day, double minute) => WeatherAt(seed, day, minute, Seasons.DEFAULT_SEASON_DAYS);
+
+    /// <summary>The weather where the world stands: its seed, clock and season length.</summary>
+    public static Weather WeatherOf(World world) => WeatherAt(world.Seed, world.Clock.Day, world.Clock.Minute, Seasons.SeasonDaysOf(world));
+
+    /// <summary>
+    /// Weather for this seed, day, and three-hour block. The roll is the TypeScript's; the season
+    /// reads it: spring keeps the TypeScript's odds, summer is fairer, autumn wetter and foggier,
+    /// and winter turns most of its wet weather to snow.
+    /// </summary>
+    public static Weather WeatherAt(double seed, double day, double minute, double seasonDays)
     {
         var band = Math.Floor(Calendar.HourClock(minute) / 3);
         var bits = JsInt.ToInt32(Math.Floor(seed) * 1315423911) ^ JsInt.ToInt32(Math.Floor(day) * 2654435761) ^ JsInt.ToInt32(band * 97531);
         var roll = Mix(bits) % 100;
         var kind = "clear";
-        if (roll >= 92) kind = "storm";
-        else if (roll >= 82) kind = "fog";
-        else if (roll >= 64) kind = "rain";
-        else if (roll >= 40) kind = "cloudy";
+        switch (Seasons.SeasonIndex(day, seasonDays))
+        {
+            case 1:
+                if (roll >= 94) kind = "storm";
+                else if (roll >= 90) kind = "fog";
+                else if (roll >= 78) kind = "rain";
+                else if (roll >= 56) kind = "cloudy";
+                break;
+            case 2:
+                if (roll >= 92) kind = "storm";
+                else if (roll >= 78) kind = "fog";
+                else if (roll >= 56) kind = "rain";
+                else if (roll >= 30) kind = "cloudy";
+                break;
+            case 3:
+                if (roll >= 95) kind = "storm";
+                else if (roll >= 88) kind = "fog";
+                else if (roll >= 82) kind = "rain";
+                else if (roll >= 60) kind = "snow";
+                else if (roll >= 32) kind = "cloudy";
+                break;
+            default:
+                if (roll >= 92) kind = "storm";
+                else if (roll >= 82) kind = "fog";
+                else if (roll >= 64) kind = "rain";
+                else if (roll >= 40) kind = "cloudy";
+                break;
+        }
         return TABLE[kind];
     }
 

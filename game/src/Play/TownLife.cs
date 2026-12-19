@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearth.Core.Sim;
+using Hearth.View;
+using Time = Hearth.Core.Sim.Time;
+
+namespace Hearth.Play;
+
+/// <summary>
+/// The living street, drawn from the snapshot: the season on leaves and lawns and the snow lying
+/// (<see cref="SeasonLook"/>), snow falling (<see cref="Snowfall"/>), the cab under each rider
+/// (<see cref="StreetRides"/>), what a happening puts on the Green (<see cref="HappeningProps"/>), the
+/// houses' front steps, people passing through (<see cref="Townsfolk"/>, through a second
+/// <see cref="PeopleView"/> with a fixed pool of figures), and the neighbourhood board.
+/// It only draws; the sim decides.
+/// </summary>
+public partial class TownLife : Node3D
+{
+    readonly PlaySession _session;
+    readonly LaneView _view;
+    readonly LaneState _state;
+    SeasonLook _season = null!;
+    Snowfall _snow = null!;
+    StreetRides _rides = null!;
+    HappeningProps _props = null!;
+    PeopleView _passers = null!;
+    readonly LaneState _passerState = new();
+    readonly SimSnapshot _passerSnap = new();
+    /// <summary>Which passer walks in which pool slot (a slot's figure keeps its look, so none is rebuilt).</summary>
+    string?[] _slots = new string?[Townsfolk.CAP];
+    readonly List<Rider> _riders = new();
+    readonly List<HappeningSpot> _spots = new();
+    double _coverAt = double.NaN;
+    float _cover;
+    float _snowing;
+    double _passersAt = double.NaN;
+    List<Passer> _passing = new();
+    /// <summary>--passers=off: no townsfolk (a still of the residents alone).</summary>
+    public bool Passers { get; init; } = true;
+    /// <summary>At most this many passer figures (--max-passers=; a memory cap for stills).</summary>
+    public int MaxPassers { get; init; } = Townsfolk.CAP;
+    /// <summary>A still's forced snow on the ground, 0..1 (--snow=).</summary>
+    public float? ForceCover { get; init; }
+
+    public TownLife(PlaySession session, LaneView view, LaneState state)
+    {
+        _session = session;
+        _view = view;
+        _state = state;
+        Name = "TownLife";
+    }
+
+    public override void _Ready()
+    {
+        _season = new SeasonLook(_view.Materials);
+        _snow = new Snowfall { Name = "Snowfall" };
+        AddChild(_snow);
+        _snow.Shelter(_view.Lane);
+        _rides = new StreetRides { Name = "StreetRides" };
+        AddChild(_rides);
+        _props = new HappeningProps { Name = "Happenings" };
+        AddChild(_props);
+        FrontSteps.Mount(_view.City, this);
+        var pieces = new HashSet<string>();
+        foreach (var obj in _session.Snapshot.Objects) pieces.Add(obj.Id);
+        FurnishProps.Place(_view.Lane, this, pieces);
+        _slots = new string?[Math.Clamp(MaxPassers, 0, Townsfolk.CAP)];
+        _passers = new PeopleView { MaxFigures = _slots.Length };
+        _passers.Name = "Passers";
+        AddChild(_passers);
+        GetTree().Root.CallDeferred(Node.MethodName.AddChild, new TownBoard(() => _session.Snapshot));
+    }
+
+    public override void _Process(double delta)
+    {
+        var dt = (float)delta;
+        var snap = _session.Snapshot;
+        var town = snap.Town;
+        var seasonDays = town.SeasonDays;
+        var eye = _view.Camera.GlobalPosition;
+
+        // The season: the year's share gone, and the snow lying (worked out once a sim minute).
+        var year = (float)Seasons.YearFraction(snap.Day, snap.Minute, seasonDays);
+        var minute = Math.Floor(snap.Day * 1440 + snap.Minute);
+        if (minute != _coverAt)
+        {
+            _coverAt = minute;
+            _cover = ForceCover ?? (float)Seasons.SnowCover(snap.Seed, snap.Day, snap.Minute, seasonDays);
+        }
+        _season.Apply(year, _cover);
+        var snowing = _state.Weather == WeatherKind.Snow ? 1f : 0f;
+        _snowing += (snowing - _snowing) * Mathf.Min(1f, dt * 0.3f);
+        _snow.Stir(eye, Wind.Now, _snowing);
+
+        // The cabs under the riders.
+        _riders.Clear();
+        foreach (var agent in snap.Agents)
+            if (agent.Action == "ride" || agent.Posture == "ride") _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw));
+        _rides.Sync(_riders, dt, LampClock.Darkness(_state.Hour) > 0.4f);
+
+        // The happenings on now.
+        _spots.Clear();
+        var busy = false;
+        foreach (var item in town.Events)
+        {
+            if (item.State != "on") continue;
+            _spots.Add(new HappeningSpot(item.Id, item.Kind, (float)item.X, (float)item.Z, (float)item.Radius, item.Covered));
+            if (item.Place is "Cinder Green" or "the pavilion") busy = true;
+        }
+        _props.Sync(_spots);
+
+        if (Passers) DrawPassers(snap, busy, eye);
+    }
+
+    void DrawPassers(SimSnapshot snap, bool busy, Vector3 eye)
+    {
+        var at = Math.Floor((snap.Day * 1440 + snap.Minute) * 20) / 20;
+        if (at != _passersAt)
+        {
+            _passersAt = at;
+            _passing = Townsfolk.At(snap.Seed, snap.Day, snap.Minute, snap.Town.SeasonDays, busy, snap.TimeScale > 0 ? snap.TimeScale : Time.DEFAULT_TIMESCALE);
+        }
+        // Keep each passer in the slot they had; give newcomers a free slot whose look is theirs if one is.
+        var live = new HashSet<string>();
+        foreach (var p in _passing) live.Add(p.Id);
+        for (var i = 0; i < _slots.Length; i++) if (_slots[i] is { } id && !live.Contains(id)) _slots[i] = null;
+        var looks = Townsfolk.Looks;
+        _passerSnap.Agents.Clear();
+        var placed = new Dictionary<int, Passer>();
+        foreach (var p in _passing)
+        {
+            var slot = Array.IndexOf(_slots, p.Id);
+            if (slot < 0)
+            {
+                for (var i = 0; i < _slots.Length && slot < 0; i++) if (_slots[i] == null && i % looks.Count == p.Look % looks.Count) slot = i;
+                for (var i = 0; i < _slots.Length && slot < 0; i++) if (_slots[i] == null) slot = i;
+                if (slot < 0) continue;
+                _slots[slot] = p.Id;
+            }
+            placed[slot] = p;
+        }
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            var look = looks[i % looks.Count];
+            if (placed.TryGetValue(i, out var p) && new Vector2((float)p.X - eye.X, (float)p.Z - eye.Z).Length() < 70)
+            {
+                _passerSnap.Agents.Add(new AgentSnapshot($"pool-{i}", "Passer-by", "passer", p.X, p.Z, p.Yaw, 0,
+                    p.Pausing ? null : "go", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, look)
+                { Posture = p.Pausing ? null : "go", Mood = "Steady" });
+            }
+            else
+            {
+                // An empty slot keeps its figure, hidden (the people view hides anyone riding).
+                _passerSnap.Agents.Add(new AgentSnapshot($"pool-{i}", "Passer-by", "passer", Townsfolk.WEST - 20, StreetMap.LANE_Z, 0, 0,
+                    "ride", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, look) { Posture = "ride" });
+            }
+        }
+        _passers.Sync(_passerSnap, null, eye, _passerState);
+    }
+}

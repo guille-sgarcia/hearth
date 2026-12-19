@@ -45,6 +45,7 @@ public static class SimLoop
             return;
         }
         Actions.BeginIntent(world, agent, intent);
+        Rhythm.AfterIntent(world, agent, intent);
         Decisions.NoteDawn(world, agent, intent);
         if (stroll != null && agent.Action == stroll) agent.ThinkAt = NowMinutes(world) + 3;
         if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "idle")
@@ -86,6 +87,7 @@ public static class SimLoop
         Goals.MaintainGoals(world);
         Households.EndVisits(world);
         Restock(world, before);
+        Town.Tick(world, simMinutes, before, newDay);
         SocialModel.MarkSpeaking(world);
         var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
         if (player != null && world.Control != null && world.Control.Interact)
@@ -121,6 +123,7 @@ public static class SimLoop
         Link.SyncPurse(world, simMinutes * 60);
         Duties.AdvanceDuties(world, simMinutes);
         Streams.ApplyStream(world);
+        if (!world.LifeOff) Life.Tick(world, simMinutes);
     }
 
     /// <summary>simulate(world, realSeconds): run whole substeps of the real time given.</summary>

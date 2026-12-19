@@ -68,7 +68,7 @@ public sealed class ActionCard
             return;
         }
         shown = card;
-        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}";
+        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}";
         if (next == key) return;
         key = next;
         Clear(column);
@@ -89,6 +89,22 @@ public sealed class ActionCard
                 note.AddThemeFontOverride("font", ItalicNote());
                 head.AddChild(note);
             }
+            if (card.Memo.Count > 0)
+            {
+                // Where the pair stands, then what the played person remembers of them.
+                var memo = Column(1);
+                var gap = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                gap.AddThemeConstantOverride("margin_top", 2);
+                gap.AddThemeConstantOverride("margin_bottom", 4);
+                for (var i = 0; i < card.Memo.Count; i++)
+                {
+                    var line = Text(i == 0 && !IsMemory(card.Memo[i]) ? "SectionLabel" : "MetaLabel", card.Memo[i]);
+                    if (IsMemory(card.Memo[i])) line.AddThemeColorOverride("font_color", card.Memo[i][0] == '−' ? HudTheme.RentRed : card.Memo[i][0] == '+' ? HudTheme.DutyGreen : HudTheme.InkA(0.62f));
+                    memo.AddChild(line);
+                }
+                gap.AddChild(memo);
+                head.AddChild(gap);
+            }
             pad.AddChild(head);
             column.AddChild(pad);
         }
@@ -102,12 +118,16 @@ public sealed class ActionCard
             column.AddChild(button);
         }
         Root.Size = Root.GetCombinedMinimumSize();
+        // A wrapped note measures its height at the width it had; once the card has its width, fit again.
+        Callable.From(() => { Root.Size = Vector2.Zero; Root.Size = Root.GetCombinedMinimumSize(); }).CallDeferred();
         if (!Root.Visible)
         {
             Show(Root, true, new Vector2(0, 0));
             if (KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
         }
     }
+
+    static bool IsMemory(string line) => line.Length > 1 && line[1] == ' ' && line[0] is '+' or '−' or '·';
 
     static FontVariation? italic;
     static FontVariation ItalicNote()

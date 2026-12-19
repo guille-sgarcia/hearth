@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>
+/// A believable day for everyone not being played (<see cref="TownState.Rhythm"/>). The sim's needs
+/// were tuned for a compressed day of short sleeps; with this on, a resident:
+/// <list type="bullet">
+/// <item>sleeps through the night once in bed after nine, until a wake time set by their work,
+/// the weekend and whether they are a night owl;</item>
+/// <item>gets hungry, lonely and bored more slowly asleep, and tires more slowly awake;</item>
+/// <item>takes a lunch break at work, and keeps a little company on the job.</item>
+/// </list>
+/// It only adds to what the needs already do, through the town's tick, so it costs one pass over
+/// the people a substep.
+/// </summary>
+public static class Rhythm
+{
+    /// <summary>Need given back each sim minute asleep at night (the decay is 0.16, 0.07, 0.09, 0.06, 0.08).</summary>
+    const double SLEEP_HUNGER = 0.145, SLEEP_SOCIAL = 0.06, SLEEP_FUN = 0.08, SLEEP_HYGIENE = 0.04, SLEEP_PURPOSE = 0.07;
+    /// <summary>Energy given back each sim minute awake (the decay is 0.1).</summary>
+    const double AWAKE_ENERGY = 0.042;
+    /// <summary>Hunger given back each sim minute awake (the decay is 0.16): three meals and lunch a day.</summary>
+    const double AWAKE_HUNGER = 0.04;
+    /// <summary>Company on the job each sim minute of a shift (social decays 0.07).</summary>
+    const double SHIFT_SOCIAL = 0.075;
+
+    public static bool On(World world) => world.Town?.Rhythm == true;
+
+    static double Wrap(double minute) => ((minute % 1440) + 1440) % 1440;
+
+    /// <summary>Bedtime: a sleep that starts in these hours lasts until the wake time.</summary>
+    public static bool NightHours(double minute)
+    {
+        var m = Wrap(minute);
+        return m >= 21 * 60 || m < 4.5 * 60;
+    }
+
+    static uint HashOf(string id)
+    {
+        uint h = 2166136261;
+        foreach (var ch in id) h = unchecked((h ^ ch) * 16777619);
+        return h;
+    }
+
+    /// <summary>The minute of the day this person gets up on `day`: before their shift, later at weekends and for night owls.</summary>
+    public static double WakeMinute(World world, Agent agent, double day)
+    {
+        var lean = HashOf(agent.Id) % 45;
+        var job = Commute.LaneJob(world, agent);
+        if (job != null && Town.WorkDay(job.Site.CareerId, day)) return Math.Max(3.5 * 60, job.Start - 100 - lean / 2);
+        var weekend = Calendar.WeekdayIndex(day) >= 5;
+        return 6.5 * 60 + lean + (weekend ? 60 : 0) + (agent.Traits.NightOwl ? 80 : 0);
+    }
+
+    /// <summary>Minutes until this person's wake time from a sleep starting now.</summary>
+    static double UntilWake(World world, Agent agent)
+    {
+        var m = Wrap(world.Clock.Minute);
+        var wakeDay = m >= 12 * 60 ? world.Clock.Day + 1 : world.Clock.Day;
+        var wake = WakeMinute(world, agent, wakeDay);
+        var until = (wakeDay - world.Clock.Day) * 1440 + wake - m;
+        return Math.Max(240 * (m >= 12 * 60 || m < 2 * 60 ? 1 : 0.5), until);
+    }
+
+    static bool Asleep(Action? action) => action?.Type == "use" && action.Verb == "sleep";
+
+    public static void Tick(World world, double simMinutes)
+    {
+        if (!On(world) || !(simMinutes > 0)) return;
+        var town = world.Town!;
+        var minute = Wrap(world.Clock.Minute);
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Role == "player") continue;
+            var posture = agent.Channels?.Posture ?? agent.Action;
+            if (Asleep(posture))
+            {
+                // A night's sleep: held to the wake time instead of ending once rested.
+                if (posture!.UntilRested != false && (posture.Clip ?? "sleep") == "sleep" && NightHours(minute))
+                {
+                    posture.UntilRested = false;
+                    posture.Remaining = UntilWake(world, agent);
+                }
+                if (posture.UntilRested == false)
+                {
+                    agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + SLEEP_HUNGER * simMinutes);
+                    agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + SLEEP_SOCIAL * simMinutes);
+                    agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + SLEEP_PURPOSE * simMinutes);
+                    if (agent.Motives is { } side)
+                    {
+                        side.Fun = Needs.ClampNeed(side.Fun + SLEEP_FUN * simMinutes);
+                        side.Hygiene = Needs.ClampNeed(side.Hygiene + SLEEP_HYGIENE * simMinutes);
+                    }
+                }
+                continue;
+            }
+            agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy + AWAKE_ENERGY * simMinutes);
+            agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + AWAKE_HUNGER * simMinutes);
+            // Colleagues on shift. (Lunch is the base sim's packed lunch, Shift.TakeLunch.)
+            if (posture?.Type == "shift") agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + SHIFT_SOCIAL * simMinutes);
+        }
+    }
+
+    /// <summary>
+    /// A choice that came to nothing (the piece's approach is blocked, the host turned them away):
+    /// counted as just used, so the next choice looks elsewhere instead of trying it again every substep.
+    /// </summary>
+    public static void AfterIntent(World world, Agent agent, Intent intent)
+    {
+        if (!On(world) || Channels.RunningActivities(agent).Count > 0 || (agent.Queue?.Count ?? 0) > 0) return;
+        var key = intent.ObjectId ?? intent.PartnerId ?? intent.EventId ?? intent.HostHouseholdId ?? intent.WorkplaceId;
+        if (key != null) Decisions.NoteUsed(world, agent, key);
+        // Stand about for a moment rather than freeze on the spot.
+        if (intent.Type != "wander") Actions.BeginIntent(world, agent, Intent.Wander());
+    }
+
+    /// <summary>The minute of the evening this person turns in: about eight hours before tomorrow's wake time.</summary>
+    public static double BedMinute(World world, Agent agent)
+    {
+        var m = Wrap(world.Clock.Minute);
+        var tomorrow = m >= 12 * 60 ? world.Clock.Day + 1 : world.Clock.Day;
+        var wake = WakeMinute(world, agent, tomorrow) + 1440;
+        return Math.Max(21 * 60, wake - 8 * 60);
+    }
+
+    /// <summary>Past bedtime, their own bed weighs more each hour, rested or not.</summary>
+    static void OfferBed(World world, Agent agent, double minute, System.Action<double, Intent> consider)
+    {
+        var bed = BedMinute(world, agent);
+        var at = minute < 12 * 60 ? minute + 1440 : minute;
+        if (at < bed) return;
+        var wake = WakeMinute(world, agent, minute < 12 * 60 ? world.Clock.Day : world.Clock.Day + 1) + 1440;
+        if (at >= wake - 30) return;
+        SimObject? best = null;
+        var bestDistance = double.PositiveInfinity;
+        foreach (var obj in world.Objects)
+        {
+            if (obj.Kind != "bed" || obj.ChunkId != agent.HomeChunkId) continue;
+            if (!string.IsNullOrEmpty(obj.OccupantId) && obj.OccupantId != agent.Id) continue;
+            if (ObjectActions.ReservedBy(world, obj.Id, agent.Id)) continue;
+            var distance = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = obj;
+            }
+        }
+        if (best == null) return;
+        var late = (at - bed) / 60;
+        consider(60 + late * 18 + (100 - agent.Needs.Energy) * 0.3, Intent.Use("sleep", best.Id, "sleep"));
+    }
+
+    /// <summary>
+    /// Meals at the hours a working day keeps: breakfast before setting out and supper after coming
+    /// home weigh a little more, offered as one more option among the rest.
+    /// </summary>
+    public static void Offer(World world, Agent agent, Calendar.DayPlan plan, System.Action<double, Intent> consider)
+    {
+        if (!On(world) || agent.Role == "player") return;
+        var minute = Wrap(world.Clock.Minute);
+        OfferBed(world, agent, minute, consider);
+        if (agent.Needs.Hunger > 78) return;
+        var job = Commute.LaneJob(world, agent);
+        var working = job != null && Town.WorkDay(job.Site.CareerId, world.Clock.Day);
+        var breakfast = working ? minute >= job!.Start - 120 && minute < job.Start - 20 : minute >= 6.5 * 60 && minute < 10 * 60;
+        var supper = minute >= 17.5 * 60 && minute < 21.5 * 60;
+        var famished = agent.Needs.Hunger < 30;
+        if (!breakfast && !supper && !famished) return;
+        SimObject? best = null;
+        var bestDistance = double.PositiveInfinity;
+        foreach (var obj in world.Objects)
+        {
+            if (obj.ChunkId != agent.HomeChunkId || (obj.Kind != "fridge" && obj.Kind != "cupboard")) continue;
+            if (obj.Servings != null && obj.Servings <= 0) continue;
+            if (ObjectActions.ReservedBy(world, obj.Id, agent.Id)) continue;
+            var distance = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = obj;
+            }
+        }
+        if (best == null) return;
+        var score = 40 + (100 - agent.Needs.Hunger) * 0.6 + Math.Max(0, 55 - agent.Needs.Hunger) * 1.2 - Math.Min(30, bestDistance * 0.4);
+        consider(score, Intent.Use("eat", best.Id));
+    }
+}

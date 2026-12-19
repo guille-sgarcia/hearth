@@ -134,6 +134,7 @@ public partial class Atmosphere : Node3D
         WeatherKind.Fog => 0.45f,
         WeatherKind.Rain => 0.65f,
         WeatherKind.Storm => 0.88f,
+        WeatherKind.Snow => 0.55f,
         _ => 0f,
     };
 

@@ -66,6 +66,8 @@ public class AgesAndBlockTests
     {
         var world = Worlds.CreateWorld(1);
         var mira = P(world, "mira");
+        // A life spreads whole starting ages over the year once, so birthdays do not all fall together.
+        Life.Ensure(world);
         var age = Aging.YearsOf(mira);
         var minute = world.Clock.Minute;
         Aging.SetAgeSpeed(world, 0);
@@ -134,7 +136,7 @@ public class AgesAndBlockTests
         Assert.Equal(Aging.DEFAULT_YEARS_PER_DAY, older.AgeYearsPerDay);
         Assert.Equal(29, P(older, "mira").AgeYears);
         Assert.All(older.Agents, (agent) => Assert.Equal("adult", agent.LifeStage));
-        Assert.Equal(new[] { "adele", "jonah", "mira", "nia", "ren" }, older.Neighborhood.ResidentIds);
+        Assert.Equal(new[] { "adele", "hugo", "jonah", "maren", "mira", "nia", "ren", "soren", "tess" }, older.Neighborhood.ResidentIds);
     }
 
     [Fact]

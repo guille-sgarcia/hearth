@@ -136,6 +136,12 @@ public static class LaneJobs
         new LaneJob("jonah", "bakery", "bakery"),
         new LaneJob("adele", "print-shop", "press"),
         new LaneJob("ren", "dye-works", "dye-works"),
+        // Nia and the four residents of the houses that stood empty take the open shifts.
+        new LaneJob("nia", "ferry", "ferry"),
+        new LaneJob("soren", "orchard", "orchard-rows"),
+        new LaneJob("maren", "kiln-tender", "kiln-market"),
+        new LaneJob("tess", "clinic", "clinic"),
+        new LaneJob("hugo", "reading-room", "reading-room"),
     };
 
     public static CityPlace WorkplacePlace(WorkSite site) => new()

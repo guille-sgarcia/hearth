@@ -52,6 +52,8 @@ public abstract record HudCommand(string Kind)
     public sealed record Walk(string AgentId, double X, double Z, double Story) : HudCommand("walk");
     public sealed record Social(string AgentId, string TargetId, string OfferId) : HudCommand("social");
     /// <summary>Change into an occasion's outfit now (<c>LookSlots.OCCASIONS</c>).</summary>
+    /// <summary>Pin a want so it stays (and counts double when met), or unpin it.</summary>
+    public sealed record PinWant(string AgentId, string WantId) : HudCommand("pinWant");
     public sealed record Dress(string AgentId, string Occasion) : HudCommand("dress");
     public sealed record Duty(DutyOrder Order) : HudCommand("duty");
     /// <summary>Buy the played home, or go back to renting it.</summary>

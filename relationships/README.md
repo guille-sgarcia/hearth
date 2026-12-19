@@ -1,6 +1,6 @@
 # Relationships
 
-Not a way to play. The Godot game stores directed affection, trust, familiarity, and respect in `sim/Hearth.Sim`, and a talk still adds 7 to the shared affinity. Open `godot/project.godot`.
+Not a way to play. The Godot game stores directed affection, trust, familiarity, and respect in `game/core`, and a talk still adds 7 to the shared affinity. Open `game/project.godot`.
 
 City-wide relationship graph for Hearth. One save covers every household in one city (Cinder Reach and anywhere else on that same plane). People from different homes meet at a workplace, shop, or park. A visit to a residence is still the same graph. Going home does not unload a lot, because there is no lot switch.
 

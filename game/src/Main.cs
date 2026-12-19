@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
+using Hearth.Audio;
 using Hearth.Build;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
@@ -26,7 +27,9 @@ namespace Hearth;
 /// that point instead of following; <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera;
 /// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
 /// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
-/// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD.
+/// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD;
+/// <c>--day=N</c> starts on that day; <c>--season-days=N</c> the season's length; <c>--snow=0..1</c> snow lying
+/// (a still); <c>--passers=off</c> no passers-by.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -40,6 +43,8 @@ public partial class Main : Node3D
     PortraitView _portrait = null!;
     PlayBuild _build = null!;
     PlayInput _input = null!;
+    Soundscape _sound = null!;
+    float _indoors;
     readonly LaneState _state = new();
     readonly Dictionary<string, bool> _lit = new();
     string? _shot;
@@ -75,6 +80,10 @@ public partial class Main : Node3D
         string? social = null;
         string? walk = null;
         string? use = null;
+        double? day = null, seasonDays = null;
+        float? snowCover = null;
+        var passers = true;
+        var maxPassers = Townsfolk.CAP;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -95,6 +104,11 @@ public partial class Main : Node3D
                 case "--social": social = value; break;
                 case "--walk": walk = value; break;
                 case "--use": use = value; break;
+                case "--day" when double.TryParse(value, CultureInfo.InvariantCulture, out var dd): day = dd; break;
+                case "--season-days" when double.TryParse(value, CultureInfo.InvariantCulture, out var sd): seasonDays = sd; break;
+                case "--snow" when float.TryParse(value, CultureInfo.InvariantCulture, out var sc): snowCover = sc; break;
+                case "--passers" when value == "off": passers = false; break;
+                case "--max-passers" when int.TryParse(value, out var mp): maxPassers = mp; break;
                 case "--shot-pace" when double.TryParse(value, CultureInfo.InvariantCulture, out var sp): _shotPace = sp; break;
                 case "--overcast" when float.TryParse(value, CultureInfo.InvariantCulture, out var o): _air.Overcast = o; break;
                 case "--weather" when WeatherLook.TryParse(value, out var w): _weather = w; break;
@@ -120,6 +134,8 @@ public partial class Main : Node3D
         var saves = ProjectSettings.GlobalizePath("user://");
         var world = PlaySession.OpenWorld(saves, seed, fresh || _shot != null, (line) => GD.PushWarning(line));
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
+        if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
+        if (seasonDays is { } length) Town.SetSeasonDays(world, length);
         _session = new PlaySession(world, saves);
         if (play != null) _session.Control(play);
         // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
@@ -144,6 +160,10 @@ public partial class Main : Node3D
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         AddChild(city);
+        // The clinic and the reading room stand past the end of the baked lane.
+        var shells = new Node3D { Name = "WorkplaceShells" };
+        AddChild(shells);
+        WorkplaceShells.Place(shells);
 
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
@@ -151,6 +171,11 @@ public partial class Main : Node3D
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         AddChild(_people);
+        _sound = new Soundscape { Name = "Sound" };
+        AddChild(_sound);
+        _people.Footfall += (id, at) => _sound.Step(at, SurfaceAt(at), id == _session.ControlledId);
+        LaneDoors.Moved += OnDoor;
+        _session.Notice += (_) => _sound.Notice();
         _overlay = new DebugOverlay(_session, _people) { Visible = debug };
         AddChild(_overlay);
         _input = new PlayInput(_session, _view, _people, _overlay);
@@ -164,6 +189,8 @@ public partial class Main : Node3D
         AddChild(_build);
         // The household's house as build mode left it, drawn over the lane's.
         AddChild(new PlayHouse(_session, _view, _build, _state));
+        // The living street: seasons, snow, cabs, happenings, passers-by and the neighbourhood board.
+        AddChild(new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover });
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
@@ -239,9 +266,10 @@ public partial class Main : Node3D
     {
         var snap = _session.Snapshot;
         var minute = ((snap.Minute % 1440) + 1440) % 1440;
-        _state.Hour = (float)(minute / 60);
+        // The sky keeps the season's hours: the sun rises and sets with the date (Seasons.SolarMinute).
+        _state.Hour = (float)(Seasons.SolarMinute(snap.Day, minute, snap.Town.SeasonDays) / 60);
         if (_weather is { } forced) _state.Weather = forced;
-        else _state.Weather = WeatherLook.TryParse(Weathers.WeatherAt(snap.Seed, snap.Day, snap.Minute).Kind, out var kind) ? kind : WeatherKind.Clear;
+        else _state.Weather = WeatherLook.TryParse(snap.Sky, out var kind) ? kind : WeatherKind.Clear;
         if (snap.Frame != _litFrame)
         {
             _litFrame = snap.Frame;
@@ -260,6 +288,8 @@ public partial class Main : Node3D
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
         _portrait.Follow(_session.ControlledId, delta);
+        Listen(delta);
+        FrameTalk();
         if (_lookAt is { } look) _state.Player = look;
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
@@ -300,5 +330,48 @@ public partial class Main : Node3D
         }
     }
 
-    public override void _ExitTree() => _session?.Dispose();
+    public override void _ExitTree()
+    {
+        LaneDoors.Moved -= OnDoor;
+        _session?.Dispose();
+    }
+
+    string? _talkingWith;
+
+    /// <summary>When the played person starts a talk, the camera leans to frame the pair for a few seconds.</summary>
+    void FrameTalk()
+    {
+        var me = _session.Controlled;
+        var partner = me is { } m && (m.Attention == "talk" || m.Action == "talk" || m.Speaking) ? m.PartnerId : null;
+        if (partner != null && partner != _talkingWith && me is { } self && _people.DrawnAt(partner) is { } them && _people.DrawnAt(self.Id) is { } us)
+            _camera.Pull((them + us) / 2);
+        _talkingWith = partner;
+    }
+
+    void OnDoor(Vector3 at, bool opening) => _sound?.Door(at, opening);
+
+    /// <summary>What a step at <paramref name="at"/> lands on: a floor indoors or upstairs, else the ground's material under it.</summary>
+    string SurfaceAt(Vector3 at)
+    {
+        bool indoors = at.Y > 1.5f || Hearth.Core.Sim.Layout.InsideClosedHouse(at.X, at.Z) != null;
+        if (indoors) return SoundRules.Surface(true, null);
+        var space = GetWorld3D()?.DirectSpaceState;
+        string? material = null;
+        if (space != null)
+        {
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(at + new Vector3(0, 0.4f, 0), at - new Vector3(0, 0.6f, 0), LaneCollision.WorldLayer));
+            if (hit.Count > 0 && hit["collider"].AsGodotObject() is Node body && body.GetParent() is MeshInstance3D mesh)
+                material = mesh.GetActiveMaterial(0)?.ResourceName is { Length: > 0 } named ? named : mesh.Name;
+        }
+        return SoundRules.Surface(false, material);
+    }
+
+    /// <summary>The sound follows the camera's focus: in or out, the hour and the weather.</summary>
+    void Listen(double delta)
+    {
+        var focus = _camera.Focus;
+        var inside = (_session.Controlled is { } c && c.Story > 0) || Hearth.Core.Sim.Layout.InsideClosedHouse(focus.X, focus.Z) != null;
+        _indoors += ((inside ? 1 : 0) - _indoors) * Mathf.Min(1, (float)delta * 2.5f);
+        _sound.Listen(_state.Hour, _state.Weather.ToString().ToLowerInvariant(), Hearth.View.Wind.Now.Length(), _indoors, focus, (float)delta);
+    }
 }

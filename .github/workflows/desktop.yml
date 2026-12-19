@@ -13,7 +13,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Test the simulation
-        run: dotnet test sim/Hearth.Sim.Tests/Hearth.Sim.Tests.csproj --configuration Release
+      # models/ is git-ignored; the build and tests do not read it, but the art the game imports must copy cleanly.
+      - name: Copy the shared art into the project
+        run: game/tools/sync-models.sh
+      - name: Test the simulation and the rest of Hearth.Core
+        run: dotnet test game/tests --configuration Release
       - name: Build the Godot project
-        run: dotnet build godot/Hearth.csproj --configuration Release
+        run: dotnet build game/Hearth.csproj --configuration Release

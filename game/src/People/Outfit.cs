@@ -579,11 +579,16 @@ public static class Outfit
                 float slot = around / (MathF.PI / 2);
                 int q0 = (int)slot % 4, q1 = (q0 + 1) % 4;
                 float t = slot - MathF.Floor(slot);
-                float leg = 0.35f * sway * Step(0.01f, 0.06f, MathF.Abs(x));
+                // (The skirt rides the legs almost fully, over each thigh its own and between them
+                // both shared: a relaxed knee or a stride otherwise pushes the thigh out through the
+                // front, which read as a slit, and seated the middle hung down between the knees.)
+                float leg = 0.95f * sway;
+                float own = Step(-0.06f, 0.06f, x * MathF.Sign(m.Hip.X));
+                float swing = sway - leg;
                 b[o] = Bone.Hips; w[o] = 1 - sway;
-                b[o + 1] = first + q0; w[o + 1] = (sway - leg) * (1 - t);
-                b[o + 2] = first + q1; w[o + 2] = (sway - leg) * t;
-                b[o + 3] = x * m.Hip.X > 0 ? Bone.LegL : Bone.LegR; w[o + 3] = leg;
+                b[o + 1] = first + (t < 0.5f ? q0 : q1); w[o + 1] = swing;
+                b[o + 2] = Bone.LegL; w[o + 2] = leg * own;
+                b[o + 3] = Bone.LegR; w[o + 3] = leg * (1 - own);
             };
         }
 

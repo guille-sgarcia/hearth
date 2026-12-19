@@ -42,7 +42,7 @@ public static partial class Actions
             }
             if (near)
             {
-                OfferSocial(world, agent, partner.Id, "chat");
+                OfferSocial(world, agent, partner.Id, Life.OfferFor(world, agent, partner));
                 return;
             }
             Go(world, agent, partner.X, partner.Z, new Followup { Type = "talk", PartnerId = partner.Id }, null, StoryOf(partner));
@@ -61,6 +61,11 @@ public static partial class Actions
             Go(world, agent, site.UseX, site.UseZ, new Followup { Type = "shift", WorkplaceId = site.Id });
             return;
         }
+        if (intent.Type == "event")
+        {
+            BeginEvent(world, agent, intent);
+            return;
+        }
         if (intent.Type == "visit")
         {
             var home = Households.HouseholdById(world, intent.HostHouseholdId!);
@@ -68,7 +73,10 @@ public static partial class Actions
             if (home == null || door == null) return;
             if (JsMath.Hypot(door.Value.X - agent.X, door.Value.Z - agent.Z) <= 0.8)
             {
-                if (!Households.ArriveGuest(world, agent, home.Id) && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+                var asked = Households.ArriveGuest(world, agent, home.Id);
+                if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+                if (asked) Life.OnVisited(world, agent, home);
+                else Life.OnTurnedAway(world, agent, home);
                 return;
             }
             Go(world, agent, door.Value.X, door.Value.Z, new Followup { Type = "visit", HostHouseholdId = home.Id });
@@ -132,6 +140,7 @@ public static partial class Actions
         var action = PostureOf(agent);
         var due = world.Clock.Day * 1440 + world.Clock.Minute >= agent.ThinkAt;
         if (action == null || action.Type == "talk") return due;
+        if (action.Type == "linger") return true;
         if (action.Type == "go" && action.Next!.Type == "idle") return due;
         if (action.Type == "use")
         {
@@ -186,7 +195,7 @@ public static partial class Actions
         var goal = Commute.AlightAt(agent, aim);
         if (goal == null) return "walk";
         var meters = Commute.CommuteMeters(new Spot(agent.X, agent.Z), goal.Value);
-        var wet = Commute.LaneIsWet(world.Seed, world.Clock.Day, Commute.MinuteOfDay(world.Clock.Minute));
+        var wet = Weathers.WeatherOf(world).Wet;
         return Commute.ChooseCommute(new CommuteChoice(meters, wet, late));
     }
 
@@ -197,6 +206,8 @@ public static partial class Actions
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            // Weekends (Town): Sunday off for everyone, Saturday for all but the bakery and the market.
+            if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
             var phase = Commute.ShiftPhase(minute, job.Start, job.End);
             var toWork = CommuteAim.Work(job.Site.Id);
@@ -209,6 +220,7 @@ public static partial class Actions
                 if (Commute.MarkMissed(agent, world.Clock.Day, job.Site.Id))
                 {
                     Remember(world, agent, $"Missed the trip to the {job.Site.Name}. The shift will not pay", place: job.Site.Id, weight: 36, slant: -0.7);
+                    Life.OnShiftMissed(world, agent, job.Site.Name);
                 }
                 var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || (there && !home);
                 if (!leavingWork || home) continue;
@@ -227,7 +239,9 @@ public static partial class Actions
                 if (PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork)) continue;
                 if (!CanLeaveForWork(world, agent)) continue;
                 if (PostureOf(agent) != null) CancelAction(world, agent);
+                var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                 Commute.MarkArrived(agent, world.Clock.Day, job.Site.Id, "walk");
+                if (!keptAlready && agent.Commute?.Status == "arrived") Life.OnShiftKept(world, agent);
                 Shift.BeginShift(agent, job.Site.Id, world);
                 continue;
             }
@@ -263,9 +277,11 @@ public static partial class Actions
                 if (site != null && Commute.AtWorkplace(agent, site))
                 {
                     Commit(world, agent, replacing, null);
+                    var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                     Commute.MarkArrived(agent, world.Clock.Day, site.Id, next.By!);
                     Shift.BeginShift(agent, site.Id, world);
                     var paid = agent.Commute?.Status == "arrived";
+                    if (!keptAlready && paid) Life.OnShiftKept(world, agent);
                     Remember(world, agent, next.By == "ride" ? $"Took a ride to the {site.Name}" : $"Walked to the {site.Name}",
                         place: site.Id, weight: 18, slant: paid ? 0.15 : -0.2);
                     if (!paid) Remember(world, agent, $"The {site.Name} will not pay today", place: site.Id, weight: 30, slant: -0.55);
@@ -342,7 +358,7 @@ public static partial class Actions
                 return;
             }
             Commit(world, agent, replacing, null);
-            OfferSocial(world, agent, partner.Id, "chat");
+            OfferSocial(world, agent, partner.Id, Life.OfferFor(world, agent, partner));
             return;
         }
         if (next.Type == "shift")

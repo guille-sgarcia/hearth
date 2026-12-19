@@ -10,7 +10,12 @@ public sealed record GroupMove(string AgentId, double X, double Z, double Story,
 
 public sealed record GroupPair(string A, string B, double Delta, bool Pleasant);
 
-public sealed record GroupClose(List<string> MemberIds, List<GroupPair> Pairs, string Tone);
+public sealed record GroupClose(List<string> MemberIds, List<GroupPair> Pairs, string Tone)
+{
+    /// <summary>Who began the talk, and who it was aimed at.</summary>
+    public string StartedBy { get; init; } = "";
+    public string FocusId { get; init; } = "";
+}
 
 public sealed class NewsInput
 {
@@ -267,7 +272,13 @@ public static class SocialModel
     public static void Recall(World world, Agent agent, string text)
     {
         agent.Memory.Add(new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = text });
-        if (agent.Memory.Count > 10) agent.Memory.RemoveAt(0);
+        if (agent.Memory.Count > 10)
+        {
+            // The oldest plain line goes; a life's notable memories are kept apart and never pushed out here.
+            var oldest = agent.Memory.FindIndex((item) => !item.Notable);
+            if (oldest >= 0 && agent.Memory.Count((item) => !item.Notable) > 10) agent.Memory.RemoveAt(oldest);
+            else if (agent.Life == null) agent.Memory.RemoveAt(0);
+        }
     }
 
     public static bool KnowsOpening(World world, string personId, string openingId)
@@ -465,7 +476,7 @@ public static class SocialModel
         var memberIds = group.MemberIds.ToList();
         world.Society!.Gatherings.Add(new GatheringMark { Day = world.Clock.Day, MemberIds = memberIds.ToList(), Tone = group.Tone });
         if (world.Society.Gatherings.Count > 40) world.Society.Gatherings.RemoveAt(0);
-        var pleasant = group.Tone != "fight" && group.Tone != "apology" && group.Tone != "opening";
+        var pleasant = group.Tone != "fight" && group.Tone != "apology" && group.Tone != "opening" && group.Tone != "breakup";
         double delta = !pleasant ? 0 : memberIds.Count <= 2 ? 7 : 4;
         var pairs = new List<GroupPair>();
         for (var i = 0; i < memberIds.Count; i++)
@@ -494,7 +505,7 @@ public static class SocialModel
             }
         }
         world.Society.Groups = world.Society.Groups.FindAll((item) => item.Id != group.Id);
-        return new GroupClose(memberIds, pairs, group.Tone);
+        return new GroupClose(memberIds, pairs, group.Tone) { StartedBy = group.StartedBy, FocusId = group.FocusId };
     }
 
     /// <summary>News walks the network.</summary>

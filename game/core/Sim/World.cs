@@ -7,7 +7,7 @@ using Hearth.Core.Sim.Look;
 namespace Hearth.Core.Sim;
 
 /// <summary>world.ts: the starting lane.</summary>
-public static class Worlds
+public static partial class Worlds
 {
     /// <summary>A starting person's look, wearing and appearance from a v1 flat look.</summary>
     static (LookV2 Look, Wearing Wearing, Appearance Appearance) Dressed(double seed, string id, Appearance flat)
@@ -23,6 +23,11 @@ public static class Worlds
     static Household Ash() => new() { Id = "ash", Name = "Ash House", HomeChunkId = "ash-house", MemberIds = new() { "mira", "jonah" }, Tenure = "rent" };
     static Household Birch() => new() { Id = "birch", Name = "Birch House", HomeChunkId = "birch-house", MemberIds = new() { "adele", "ren" }, Tenure = "rent" };
     static Household Maple() => new() { Id = "maple", Name = "Maple House", HomeChunkId = "maple-house", MemberIds = new() { "nia" }, Tenure = "own" };
+    // The four houses that stood empty: each has one resident who owns it and leaves for an open shift.
+    static Household Cedar() => new() { Id = "cedar", Name = "Cedar House", HomeChunkId = "cedar-house", MemberIds = new() { "soren" }, Tenure = "own" };
+    static Household Willow() => new() { Id = "willow", Name = "Willow House", HomeChunkId = "willow-house", MemberIds = new() { "maren" }, Tenure = "own" };
+    static Household Moss() => new() { Id = "moss", Name = "Moss House", HomeChunkId = "moss-house", MemberIds = new() { "tess" }, Tenure = "own" };
+    static Household Orchard() => new() { Id = "orchard", Name = "Orchard House", HomeChunkId = "orchard-house", MemberIds = new() { "hugo" }, Tenure = "own" };
 
     static Agent Resident(double seed, string id, string name, string? role, double x, double z, double yaw, NeedValues needs, Traits traits, double money, Appearance flat, Household home)
     {
@@ -124,6 +129,10 @@ public static class Worlds
         var ash = Ash();
         var birch = Birch();
         var maple = Maple();
+        var cedar = Cedar();
+        var willow = Willow();
+        var moss = Moss();
+        var orchard = Orchard();
         var world = new World
         {
             SchemaVersion = SimSchema.SCHEMA_VERSION,
@@ -161,6 +170,28 @@ public static class Worlds
                     ("skin", "#c48862"), ("eye", "#6a3a28"), ("hair", "pony"), ("hairColor", "#1c140f"),
                     ("jaw", 0.4), ("cheeks", 0.5), ("eyeSize", 0.58), ("lips", 0.55), ("blush", 0.25), ("lipTint", 0.35),
                     ("topStyle", "sweater"), ("top", "#6e8f72"), ("topAccent", "#f4f1ec"), ("bottomStyle", "trousers"), ("bottom", "#3d342c"), ("shoeStyle", "flats"), ("shoes", "#2a2420")), maple),
+                Resident(seed, "soren", "Soren Hale", null, -27.2, 9.2, Math.PI, Needs4(62, 70, 48, 40), T(0.35, 0.72, false, 0.55, 0.4), 18, Look(
+                    ("frame", "masculine"), ("height", 0.62), ("weight", 0.52), ("muscle", 0.62), ("shoulders", 0.62), ("chest", 0.55), ("waist", 0.48), ("hips", 0.44),
+                    ("skin", "#d7a57a"), ("eye", "#6b4a26"), ("hair", "crop"), ("hairColor", "#3a2618"),
+                    ("jaw", 0.6), ("chin", 0.55), ("browWeight", 0.58), ("noseSize", 0.5), ("lips", 0.45), ("blush", 0.05), ("lipTint", 0.05), ("liner", 0.05), ("freckles", 0.3),
+                    ("topStyle", "tee"), ("top", "#6a8f4a"), ("topAccent", "#f4f1ec"), ("belt", "brown"), ("bottomStyle", "jeans"), ("bottom", "#4a4034"), ("shoeStyle", "boots"), ("shoes", "#5a3a22")), cedar),
+                Resident(seed, "maren", "Maren Holt", null, -13.2, -16.5, 0, Needs4(66, 58, 44, 36), T(0.28, 0.8, true, 0.33, 0.7), 27, Look(
+                    ("frame", "feminine"), ("height", 0.44), ("weight", 0.46), ("muscle", 0.42), ("shoulders", 0.44), ("chest", 0.5), ("waist", 0.44), ("hips", 0.56),
+                    ("skin", "#e8c4a4"), ("eye", "#3f7f6a"), ("hair", "long"), ("hairColor", "#6b3a28"),
+                    ("jaw", 0.4), ("cheeks", 0.52), ("eyeSize", 0.56), ("browArch", 0.55), ("lips", 0.55), ("blush", 0.3), ("lipTint", 0.4), ("liner", 0.3), ("lipColor", "#d98a7e"),
+                    ("topStyle", "cardigan"), ("top", "#c47a52"), ("topAccent", "#f4f1ec"), ("bottomStyle", "trousers"), ("bottom", "#3d342c"), ("shoeStyle", "boots"), ("shoes", "#2a2420"),
+                    ("earrings", "studs")), willow),
+                Resident(seed, "tess", "Tess Quinn", null, -29.2, -15.2, 0, Needs4(74, 72, 40, 48), T(0.7, 0.64, false, 0.36, 0.78), 31, Look(
+                    ("frame", "feminine"), ("height", 0.36), ("weight", 0.4), ("muscle", 0.4), ("shoulders", 0.42), ("chest", 0.46), ("waist", 0.42), ("hips", 0.5),
+                    ("skin", "#c48862"), ("eye", "#4a2c17"), ("hair", "bob"), ("hairColor", "#1c140f"),
+                    ("jaw", 0.38), ("cheeks", 0.55), ("eyeSize", 0.6), ("lips", 0.6), ("smile", 0.6), ("blush", 0.25), ("lipTint", 0.45), ("liner", 0.4), ("lipColor", "#b8615c"),
+                    ("topStyle", "collar"), ("top", "#f4f1ea"), ("topAccent", "#5e8a84"), ("bottomStyle", "trousers"), ("bottom", "#5e8a84"), ("shoeStyle", "flats"), ("shoes", "#1f1d22"),
+                    ("necklace", "chain")), moss),
+                Resident(seed, "hugo", "Hugo Pell", null, 25.2, -15.4, 0, Needs4(68, 66, 55, 32), T(0.22, 0.84, false, 0.48, 0.6), 16, Look(
+                    ("frame", "masculine"), ("height", 0.55), ("weight", 0.58), ("muscle", 0.4), ("shoulders", 0.52), ("chest", 0.52), ("waist", 0.6), ("hips", 0.5),
+                    ("skin", "#efc4a4"), ("eye", "#7f8e9c"), ("hair", "sidepart"), ("hairColor", "#2a241c"),
+                    ("jaw", 0.55), ("chin", 0.5), ("browWeight", 0.66), ("noseSize", 0.6), ("lips", 0.42), ("ears", 0.55), ("blush", 0.05), ("lipTint", 0.05), ("liner", 0.05),
+                    ("topStyle", "sweater"), ("top", "#3e4c66"), ("topAccent", "#f4f1ec"), ("bottomStyle", "trousers"), ("bottom", "#c4a574"), ("shoeStyle", "flats"), ("shoes", "#5a3a22")), orchard),
             },
             Objects = TemplateObjects(),
             Relationships = new List<Relationship>
@@ -171,9 +202,14 @@ public static class Worlds
                 new() { A = "adele", B = "jonah", Affinity = 22, Talks = 1 },
                 new() { A = "jonah", B = "ren", Affinity = 16, Talks = 0 },
                 new() { A = "adele", B = "ren", Affinity = 11, Talks = 0 },
+                new() { A = "nia", B = "soren", Affinity = 14, Talks = 1 },
+                new() { A = "maren", B = "soren", Affinity = 11, Talks = 0 },
+                new() { A = "maren", B = "tess", Affinity = 18, Talks = 1 },
+                new() { A = "hugo", B = "tess", Affinity = 9, Talks = 0 },
+                new() { A = "hugo", B = "nia", Affinity = 16, Talks = 1 },
             },
             Society = null!,
-            Households = new List<Household> { ash, birch, maple },
+            Households = new List<Household> { ash, birch, maple, cedar, willow, moss, orchard },
             Visits = new List<Visit>
             {
                 new() { GuestId = "adele", HostHouseholdId = "ash" },
@@ -213,6 +249,8 @@ public static class Worlds
         if (sofa != null) sofa.OccupantId = adele.Id;
         ren.Action = new Action { Type = "talk", PartnerId = "adele", Remaining = 25 };
         SocialModel.EnsureSociety(world);
+        // The parity world keeps the base sim's day (Rhythm off): its golden snapshots replay it. Play opens CreateLane.
+        Town.Ensure(world).Rhythm = false;
         return world;
     }
 }

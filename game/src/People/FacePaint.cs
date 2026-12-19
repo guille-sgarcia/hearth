@@ -492,16 +492,16 @@ public static class FacePaint
             // On the deepest skin the light planes need help to read at all.
             float k = (depth - 0.5f) / 0.5f;
             Ink Glow(float amount, float by) => Mult(by * 1.03f, by, by * 0.94f, amount * k);
-            Spot(0, eyeY + 0.035f, 0.03f, 0.022f, Glow(1, 1.38f));
+            Spot(0, eyeY + 0.035f, 0.03f, 0.022f, Glow(1, 1.16f));
             foreach (float s in new[] { 1f, -1f })
             {
-                Spot(s * 0.034f, eyeY - 0.02f, 0.022f, 0.013f, Glow(1, 1.5f), s * 0.25f);
+                Spot(s * 0.034f, eyeY - 0.02f, 0.022f, 0.013f, Glow(1, 1.22f), s * 0.25f);
                 Spot(s * 0.033f, eyeY - 0.03f, 0.024f, 0.017f, Mult(1.14f, 0.94f, 0.9f, 0.6f * k), s * 0.2f);
                 Spot(s * cheekX * 1.15f, (eyeY + mouthY) / 2, 0.02f, 0.06f, Mult(0.86f, 0.8f, 0.78f, 0.7f * k));
             }
-            Spot(0, (eyeY + noseY) / 2 + 0.002f, 0.0042f, (eyeY - noseY) / 2.3f, Glow(0.9f, 1.38f));
-            Spot(0, noseY + 0.004f, 0.005f, 0.0035f, Glow(0.9f, 1.4f));
-            Spot(0, mouthY - 0.027f, 0.012f, 0.008f, Glow(0.8f, 1.32f));
+            Spot(0, (eyeY + noseY) / 2 + 0.002f, 0.0042f, (eyeY - noseY) / 2.3f, Glow(0.9f, 1.18f));
+            Spot(0, noseY + 0.004f, 0.005f, 0.0035f, Glow(0.9f, 1.18f));
+            Spot(0, mouthY - 0.027f, 0.012f, 0.008f, Glow(0.8f, 1.14f));
         }
         foreach (float s in new[] { 1f, -1f })
         {

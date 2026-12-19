@@ -1,6 +1,6 @@
 # Earlier Electron packager
 
-The game is the Godot 4 C# project in `godot/`. See [docs/desktop.md](../docs/desktop.md). This folder is an earlier Electron packager. `src-tauri/` is an earlier Tauri window. Neither is how you play.
+The game is the Godot 4 C# project in `game/`. See [docs/desktop.md](../docs/desktop.md). This folder is an earlier Electron packager. `src-tauri/` is an earlier Tauri window. Neither is how you play.
 
 What follows is the earlier Electron packager. It ships a copy of Chromium. The `desktop` workflow no longer builds it.
 
