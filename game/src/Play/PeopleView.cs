@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using Godot;
+using Hearth.Anim;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
 using Hearth.People;
@@ -28,7 +29,13 @@ public partial class PeopleView : Node3D
         public bool Queued;
         public float Floor;
         public bool Seen;
+        public double MemoryStamp = -1;
+        public string? Glance;
+        public float GlanceLeft;
     }
+    readonly Random _random = new();
+    double _clock, _dt;
+    ulong _lastTicks;
 
     readonly Dictionary<string, Rig> _rigs = new();
     readonly Dictionary<string, ObjectSnapshot> _objects = new();
@@ -103,6 +110,10 @@ public partial class PeopleView : Node3D
             foreach (var obj in snap.Objects) _objects[obj.Id] = obj;
         }
         foreach (var rig in _rigs.Values) rig.Seen = false;
+        var ticks = Godot.Time.GetTicksMsec();
+        _dt = _lastTicks == 0 ? 0 : Math.Min(0.25, (ticks - _lastTicks) / 1000.0);
+        _lastTicks = ticks;
+        _clock += _dt;
 
         // New faces and new looks go on the build queue, the controlled one and the nearest first.
         List<(float, Rig, CoreLook)>? wanted = null;
@@ -239,40 +250,61 @@ public partial class PeopleView : Node3D
         }
         person.MoveTo(x, z, yaw);
         person.Talking = place.Talking;
+        person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
+        // Who holds the floor: both sides of a pair agree from the shared clock.
+        person.Speaking = place.Talking && Turns.Speaks(agent.Id, agent.PartnerId ?? "", _clock);
 
-        // The face: mood sets the resting look; talking, eating and working play over it.
-        float smile = 0, frown = 0, browDown = 0, browUp = 0, jaw = Figure.RestJaw, pucker = 0;
-        if (agent.Mood == "Content") smile = 0.5f;
-        else if (agent.Mood == "Steady") smile = 0.12f;
-        else
+        // The face and the carriage: the sim's emotion, a reaction to a fresh memory.
+        var strength = agent.EmotionStrength > 0 ? (float)agent.EmotionStrength
+            : FaceMap.StrengthFrom(agent.Emotion, (float)agent.Hunger, (float)agent.Energy, (float)agent.Social, (float)agent.Purpose, (float)agent.Fun, (float)agent.Hygiene, (float)agent.Comfort);
+        person.Mood = FaceMap.For(agent.Emotion, strength);
+        if (agent.MemoryStamp > rig.MemoryStamp)
         {
-            frown = 0.55f;
-            browDown = 0.25f;
+            // (The first sight of someone is not news.)
+            if (rig.MemoryStamp >= 0) person.React((float)agent.MemorySlant);
+            rig.MemoryStamp = agent.MemoryStamp;
         }
-        if (place.Talking)
+        person.LookTarget = LookFor(rig, person, agent, place, snap);
+    }
+
+    /// <summary>
+    /// What a person attends to: the one they talk with, the piece they use (where the hands are), or
+    /// someone passing near in front of them now and then.
+    /// </summary>
+    Vector3? LookFor(Rig rig, Person person, in AgentSnapshot agent, Placement place, SimSnapshot snap)
+    {
+        if (place.Sleeping) return null;
+        if (place.Talking && agent.PartnerId is { } partner && _rigs.TryGetValue(partner, out var other) && other.Person is { Visible: true } them)
+            return them.HeadWorld;
+        if (agent.Action == "use" && agent.ObjectId is { } id && _objects.TryGetValue(id, out var obj))
         {
-            browUp = MathF.Max(0, MathF.Sin(person.Phase * 3.1f * 0.31f)) * 0.6f;
-            frown *= 0.3f;
+            var floor = rig.Floor;
+            float y = place.Working || place.Eating ? 0.8f : place.Kind == PoseKind.Sit ? 1.1f : 1.0f;
+            if (obj.Fixture is "television" or "screen") y = 1.0f;
+            if (place.Kind == PoseKind.Sit && obj.Fixture is "seat" or "bench" or "lounge") return null;
+            return new Vector3((float)obj.X, floor + y, (float)obj.Z);
         }
-        else if (place.Eating)
+        // Someone close in front, for a few seconds at a time.
+        rig.GlanceLeft -= (float)_dt;
+        if (rig.GlanceLeft > 0) return rig.Glance is { } g && _rigs.TryGetValue(g, out var gr) && gr.Person is { Visible: true } gp ? gp.HeadWorld : null;
+        rig.GlanceLeft = 2.5f + (float)_random.NextDouble() * 4;
+        rig.Glance = null;
+        if (_random.NextDouble() < 0.45) return null;
+        float best = 4.5f;
+        var at = person.Position;
+        var ahead = new Vector3(MathF.Sin(person.Rotation.Y), 0, MathF.Cos(person.Rotation.Y));
+        foreach (var o in _rigs.Values)
         {
-            jaw = Figure.RestJaw + 0.22f * MathF.Max(0, MathF.Sin(person.Phase * 2.4f));
-            pucker = 0.2f;
+            if (o == rig || o.Person is not { Visible: true } op) continue;
+            var to = op.Position - at;
+            to.Y = 0;
+            float d = to.Length();
+            if (d < 0.3f || d > best || to.Normalized().Dot(ahead) < 0.1f) continue;
+            best = d;
+            rig.Glance = o.Id;
         }
-        else if (place.Working) browDown = MathF.Max(browDown, 0.3f);
-        else if (place.Sleeping)
-        {
-            smile = frown = browDown = 0;
-            jaw = Figure.RestJaw + 0.08f;
-        }
-        else browUp = MathF.Pow(MathF.Max(0, MathF.Sin(person.Phase * 0.17f + agent.Name.Length)), 6) * 0.5f;
-        person.Express("smile", smile);
-        person.Express("frown", frown);
-        person.Express("browDown", browDown);
-        person.Express("browUp", browUp);
-        person.Express("jaw", jaw);
-        person.Express("pucker", pucker);
+        return rig.Glance is { } id2 && _rigs.TryGetValue(id2, out var r2) && r2.Person is { } p2 ? p2.HeadWorld : null;
     }
 
     /// <summary>The finished floor a story stands on here, before looking.</summary>

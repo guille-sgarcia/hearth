@@ -29,6 +29,10 @@ public partial class Studio : Node3D
     bool _live;
     float _t;
     PoseKind _pose = PoseKind.Idle;
+    int _sheet, _sheetStep = 4, _sheetIndex;
+    float _speed = 1.3f;
+    string? _clip, _lookAt;
+    bool _talk;
 
     /// <summary>A row of one look with one key varied: --row=hair (every hairstyle), --row=tops, --row=shoes.</summary>
     public static List<Appearance> Rows(string which)
@@ -135,6 +139,13 @@ public partial class Studio : Node3D
         args.TryGetValue("shot", out _shot);
         if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
         _live = args.ContainsKey("live");
+        // --sheet=N,STEP: N shots, STEP frames apart (path gets -00, -01...), for a contact sheet of motion.
+        if (args.TryGetValue("sheet", out var sheet) && sheet.Split(',') is [var sn, var ss]) { _sheet = int.Parse(sn); _sheetStep = int.Parse(ss); }
+        if (args.TryGetValue("speed", out var sp)) _speed = F(sp);
+        args.TryGetValue("clip", out _clip);
+        args.TryGetValue("emotion", out var emotion);
+        args.TryGetValue("look", out _lookAt);
+        _talk = args.ContainsKey("talk");
         if (args.TryGetValue("pose", out var pose)) _pose = Enum.Parse<PoseKind>(pose, true);
         float phase = args.TryGetValue("phase", out var ph) ? F(ph) : 0.6f;
         int manner = args.TryGetValue("manner", out var mn) ? int.Parse(mn) : 0;
@@ -157,12 +168,18 @@ public partial class Studio : Node3D
             p.Phase = phase + i * 0.9f;
             p.Manner = manner;
             p.SetPose(_pose, 0);
+            if (emotion is not null)
+            {
+                var ep = emotion.Split(':');
+                p.Mood = Hearth.Anim.FaceMap.For(ep[0], ep.Length > 1 ? F(ep[1]) : 1);
+            }
+            p.Talking = p.Speaking = _talk;
             p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
             if (_pose == PoseKind.Sit) AddChild(Bench(p.Position, p.SeatHeight));
             if (_pose == PoseKind.Sleep) AddChild(Bed(p.Position, p.BedHeight));
             if (args.TryGetValue("ground", out var ground)) AddChild(Uneven(p, ground));
             AddChild(p);
-            p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -1.3f * _shotFrames / 30f : p.Position.Z, 0);
+            p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -_speed * _shotFrames / 30f : p.Position.Z, 0);
             if (args.TryGetValue("express", out var ex))
                 foreach (var kv in ex.Split(','))
                 {
@@ -288,11 +305,40 @@ public partial class Studio : Node3D
         _t += (float)delta;
         if (_live)
             foreach (var p in _people)
-                p.MoveTo(_startX[_people.IndexOf(p)], _pose == PoseKind.Walk ? 1.3f * (_t - _shotFrames / 30f) : 0, 0);
+            {
+                p.MoveTo(_startX[_people.IndexOf(p)], _pose == PoseKind.Walk ? _speed * (_t - _shotFrames / 30f) : 0, 0);
+                if (_lookAt is not null)
+                {
+                    var c = _lookAt.Split(',');
+                    p.LookTarget = new Vector3(float.Parse(c[0], CultureInfo.InvariantCulture), float.Parse(c[1], CultureInfo.InvariantCulture), float.Parse(c[2], CultureInfo.InvariantCulture));
+                }
+                if (_clip is not null && _frames == 2)
+                    foreach (var clip in Hearth.Anim.Clips.All())
+                        if (clip.Name == _clip.Replace('_', ' ')) p.Anim.Gesture(clip);
+            }
         if (_shot is null) return;
+        if (_live && _pose == PoseKind.Walk && _people.Count > 0 && OS.GetCmdlineUserArgs().Contains("--feet"))
+        {
+            // Each ankle's world (z, height): the standing one should hold its z.
+            var f = _people[0].Figure;
+            var l = f.GlobalTransform * f.Ankle(1); var r = f.GlobalTransform * f.Ankle(-1);
+            GD.Print($"feet {_frames} L {l.Z:0.000} {l.Y:0.000} R {r.Z:0.000} {r.Y:0.000}");
+        }
         _frames++;
         if (_frames < _shotFrames) return;
         string path = _shot;
+        if (_sheet > 0)
+        {
+            if ((_frames - _shotFrames) % _sheetStep != 0) return;
+            var img = GetViewport().GetTexture()?.GetImage();
+            var at = path.EndsWith(".png") ? path[..^4] : path;
+            img?.SavePng($"{at}-{_sheetIndex:00}.png");
+            GD.Print($"sheet {_sheetIndex} at frame {_frames}");
+            if (++_sheetIndex < _sheet) return;
+            GetTree().Quit(0);
+            _shot = null;
+            return;
+        }
         _shot = null;
         if (_pose != PoseKind.Sleep && _pose != PoseKind.Sit)
             foreach (var p in _people)

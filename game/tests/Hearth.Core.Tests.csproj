@@ -13,4 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="../core/Hearth.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The view's Godot-free logic (clips, blending, faces, sound rules) is compiled in and tested here. -->
+    <Compile Include="../src/Anim/**/*.cs" Link="ViewLogic/Anim/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

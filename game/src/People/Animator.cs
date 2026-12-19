@@ -1,0 +1,318 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearth.Anim;
+using Expression = Hearth.Anim.Expression;
+
+namespace Hearth.People;
+
+/// <summary>
+/// A figure's animation tree. The base is a state machine of poses (idle, walk, sit, sleep, talk,
+/// work), each the body's own contact pose from <see cref="Posing"/> (its arm hang, seat and hands at
+/// a desk) with a keyframed clip from <see cref="Clips"/> playing over it; changing state crossfades
+/// (<see cref="Mixer{T}"/>) while both keep running. The walk is the stroll, walk and run clips blended
+/// by ground speed and played at the rate that keeps the standing foot still (<see cref="Gait"/>).
+/// Over the base go additive layers: sitting down and standing up, one-shot gestures, the breath, the
+/// mood's posture and the head turning toward what the person attends to. The feet are then stood on
+/// the ground by <see cref="Person"/> (IK on uneven ground).
+/// </summary>
+public sealed class Animator
+{
+    public readonly record struct State(PoseKind Kind, int Variant);
+
+    readonly Figure _fig;
+    Posing P => _fig.Posing;
+    public readonly Mixer<State> Mix;
+    public readonly OneShots Shots = new();
+    readonly PoseDelta _d = new(), _layer = new();
+    readonly Quaternion[] _acc = new Quaternion[Bone.Count];
+    readonly Random _rng;
+    readonly float _thigh, _shank, _idleOffset;
+    readonly Dictionary<int, (float Length, float Left, float Right)> _gaits = new();
+
+    /// <summary>Walk cycles played so far (unwrapped; the fraction is where in the cycle the legs are).</summary>
+    public float Cycles;
+    float _breath, _exertion, _nextShot = 2, _nextShift = 8;
+    Spring _lookYaw, _lookPitch, _lookOn;
+    int _variant;
+    PoseKind _kind = PoseKind.Idle;
+
+    /// <summary>The mood's body language (slump, droop, energy), set by <see cref="Person"/>.</summary>
+    public Expression Mood = Expression.Neutral;
+    /// <summary>In a conversation; <see cref="Speaking"/>: holding the floor in it.</summary>
+    public bool Talking, Speaking, Eating;
+    /// <summary>The idle's own manner (a weight shift, a hand on the hip...): the variant it rests in.</summary>
+    public int Manner;
+    /// <summary>What the head turns toward: yaw and pitch from the body's forward (radians), or null.</summary>
+    public (float Yaw, float Pitch)? Look;
+    /// <summary>The look as it is drawn now (yaw, pitch), for the eyes to lead it.</summary>
+    public (float Yaw, float Pitch) LookNow => (_lookYaw.Value * _lookOn.Value, _lookPitch.Value * _lookOn.Value);
+    /// <summary>A still (the studio, the creator): the clips hold at their start, nothing is done on a whim, the breath holds.</summary>
+    public bool Hold;
+    /// <summary>A foot strikes the ground (1 left, -1 right) while walking.</summary>
+    public event Action<int>? Footfall;
+
+    public Animator(Figure fig, int seed)
+    {
+        _fig = fig;
+        _rng = new Random(seed);
+        var j = fig.Plan.Joints;
+        float s = fig.Plan.Marks.Scale;
+        _thigh = (j[Bone.ShinL] - j[Bone.LegL]).Length() * s;
+        _shank = (j[Bone.FootL] - j[Bone.ShinL]).Length() * s;
+        _idleOffset = (float)_rng.NextDouble();
+        Mix = new Mixer<State>(new State(PoseKind.Idle, 0));
+        for (int b = 0; b < Bone.Count; b++) _acc[b] = Quaternion.Identity;
+    }
+
+    /// <summary>How far one walk cycle carries the body at this speed, and where in it each foot strikes.</summary>
+    public (float Length, float Left, float Right) GaitAt(float speed)
+    {
+        int key = (int)MathF.Round(Math.Clamp(speed, 0.2f, 6) * 20);
+        if (_gaits.TryGetValue(key, out var g)) return g;
+        float v = key / 20f;
+        var legs = Gait.LegsOf(t =>
+        {
+            var d = new PoseDelta();
+            Clips.Locomotion.Sample(v, t, d);
+            return d;
+        });
+        float length = Gait.CycleLength(legs, _thigh, _shank);
+        var (l, r) = Gait.Strikes(legs, _thigh, _shank);
+        return _gaits[key] = (length, l, r);
+    }
+
+    /// <summary>Change the base state (an idle picks up its manner); the crossfade lasts <paramref name="seconds"/>.</summary>
+    public void Play(PoseKind kind, float seconds)
+    {
+        if (kind == _kind && Mix.Current.Kind == kind) return;
+        _kind = kind;
+        if (kind == PoseKind.Idle) _variant = Manner;
+        // A gesture made standing does not carry into a walk or a bed.
+        if (kind is PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) Shots.Cancel(0.25f);
+        Mix.Play(new State(kind, kind == PoseKind.Idle ? _variant : 0), seconds);
+    }
+
+    public PoseKind Kind => _kind;
+
+    /// <summary>
+    /// Pose the figure for this frame: advance the clocks by <paramref name="dt"/> (0 holds a still),
+    /// at a ground <paramref name="speed"/>, seated at <paramref name="seat"/> metres when sitting.
+    /// </summary>
+    public void Step(float dt, float speed, float seat)
+    {
+        Mix.Tick(dt);
+        Shots.Tick(dt);
+        float walkW = 0;
+        foreach (var e in Mix.Entries) if (e.State.Kind == PoseKind.Walk) walkW += e.Weight;
+        if (walkW > 0 && dt > 0)
+        {
+            var gait = GaitAt(MathF.Max(speed, 0.4f));
+            float from = Cycles;
+            Cycles += dt * Gait.CycleRate(MathF.Max(speed, 0.4f), gait.Length);
+            if (walkW > 0.5f && speed > Clips.WalkFrom)
+            {
+                if (Gait.Crossed(from, Cycles, gait.Left)) Footfall?.Invoke(1);
+                if (Gait.Crossed(from, Cycles, gait.Right)) Footfall?.Invoke(-1);
+            }
+        }
+        _exertion += (Math.Clamp((speed - 0.5f) / 3f, 0, 1) - _exertion) * MathF.Min(1, dt * (speed > 0.5f ? 0.15f : 0.05f));
+        Behave(dt);
+
+        // The base: every state still in the mix, posed and blended by its weight.
+        float sum = 0, heaviest = -1;
+        bool first = true;
+        HandShape sl = HandShape.Relaxed, sr = HandShape.Relaxed;
+        Vector3 hips = Vector3.Zero;
+        foreach (var e in Mix.Entries)
+        {
+            if (e.Weight <= 1e-4f) continue;
+            EvalState(e.State, Hold ? 0 : e.Time, speed, seat);
+            sum += e.Weight;
+            float t = e.Weight / sum;
+            for (int b = 0; b < Bone.Count; b++) _acc[b] = first ? P.R[b].Q : _acc[b].Slerp(P.R[b].Q, t);
+            hips = first ? P.HipsPos : hips.Lerp(P.HipsPos, t);
+            first = false;
+            if (e.Weight > heaviest) { heaviest = e.Weight; sl = P.ShapeL; sr = P.ShapeR; }
+        }
+        for (int b = 0; b < Bone.Count; b++) P.R[b].Q = _acc[b];
+        P.HipsPos = hips;
+        P.ShapeL = sl; P.ShapeR = sr;
+
+        // The layers over it.
+        _layer.Clear();
+        Transitions(_layer);
+        bool lying = _kind is PoseKind.Sleep or PoseKind.Lie;
+        if (!lying || Shots.Busy) Shots.Sample(_layer);
+        if (!Hold) _breath += dt * (lying ? 0.2f : 0.24f + 0.3f * _exertion);
+        Clips.Breathe(_layer, _breath, lying ? 1.8f : (Speaking ? 0.7f : 1) * (1 + 1.6f * _exertion));
+        if (!lying) Posture(_layer);
+        Looking(_layer, dt, lying);
+        Apply(_layer);
+    }
+
+    void EvalState(State s, float time, float speed, float seat)
+    {
+        _d.Clear();
+        switch (s.Kind)
+        {
+            case PoseKind.Walk:
+                P.Neutral();
+                Clips.Locomotion.Sample(MathF.Max(speed, 0.4f), Cycles, _d);
+                break;
+            case PoseKind.Sit:
+                P.Pose(PoseKind.Sit, 0);
+                Clips.SitIdle.Sample(time / Clips.SitIdle.Seconds + _idleOffset, _d);
+                break;
+            case PoseKind.Sleep:
+            case PoseKind.Lie:
+                P.Pose(s.Kind, 0);
+                Clips.SleepIdle.Sample(time / Clips.SleepIdle.Seconds + _idleOffset, _d);
+                break;
+            case PoseKind.Talk:
+                P.Pose(PoseKind.Talk, 0);
+                Clips.TalkIdle.Sample(time / Clips.TalkIdle.Seconds + _idleOffset, _d);
+                break;
+            case PoseKind.Work:
+                P.Pose(PoseKind.Work, 0);
+                Clips.WorkIdle.Sample(time / Clips.WorkIdle.Seconds + _idleOffset, _d);
+                break;
+            default:
+                P.Pose(PoseKind.Idle, 0, 0, s.Variant);
+                Clips.Idle.Sample(time / Clips.Idle.Seconds + _idleOffset, _d);
+                break;
+        }
+        Apply(_d);
+        if (s.Kind == PoseKind.Sit) P.Seat(seat);
+    }
+
+    /// <summary>Turn each bone by its offset about its parent's axes (YXZ), and move the hips.</summary>
+    void Apply(PoseDelta d)
+    {
+        for (int b = 0; b < Bone.Count; b++)
+        {
+            float x = d.Rot[b * 3], y = d.Rot[b * 3 + 1], z = d.Rot[b * 3 + 2];
+            if (x == 0 && y == 0 && z == 0) continue;
+            P.R[b].Premultiply(BoneRot.FromEuler(new Vector3(x, y, z), "YXZ"));
+        }
+        P.HipsPos += new Vector3(d.Hx, d.Hy, d.Hz);
+    }
+
+    /// <summary>Sitting down or standing up while the seat's weight crosses over.</summary>
+    void Transitions(PoseDelta into)
+    {
+        if (Mix.Settled) return;
+        float sit = 0, upright = 0;
+        foreach (var e in Mix.Entries)
+        {
+            if (e.State.Kind == PoseKind.Sit) sit += e.Weight;
+            else if (e.State.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk) upright += e.Weight;
+        }
+        if (sit <= 0 || upright <= 0) return;
+        if (_kind == PoseKind.Sit) Clips.SitDown.Sample(sit, into);
+        else Clips.StandUp.Sample(1 - sit, into);
+    }
+
+    /// <summary>Slumped or upright, the head down or up: the mood carried in the body.</summary>
+    void Posture(PoseDelta into)
+    {
+        float s = Mood.Slump, d = Mood.Droop;
+        if (_kind == PoseKind.Work) { s *= 0.4f; d *= 0.3f; }
+        into[Rig.Spine, 0] += 0.045f * s;
+        into[Rig.Chest, 0] += 0.035f * s;
+        into[Rig.Neck, 0] += 0.03f * s + 0.07f * d;
+        into[Rig.Head, 0] += 0.09f * d;
+        into[Rig.ArmL, 0] -= 0.03f * MathF.Max(0, s);
+        into[Rig.ArmR, 0] -= 0.03f * MathF.Max(0, s);
+    }
+
+    void Looking(PoseDelta into, float dt, bool lying)
+    {
+        float on = Look is null || lying ? 0 : 1;
+        var (yaw, pitch) = Look ?? (0, 0);
+        if (MathF.Abs(yaw) > LookAt.MostYaw) on = 0;
+        // The head turns in about a quarter of a second, softer for a slow mood; it comes back slower.
+        float half = 0.16f / MathF.Max(0.5f, Mood.Energy);
+        if (on > 0)
+        {
+            _lookYaw.Step(yaw, half, dt);
+            _lookPitch.Step(pitch, half, dt);
+        }
+        _lookOn.Step(on, on > _lookOn.Value ? 0.15f : 0.35f, dt);
+        if (dt <= 0) { _lookYaw.Value = yaw; _lookPitch.Value = pitch; _lookOn.Value = on; }
+        float w = Math.Clamp(_lookOn.Value, 0, 1);
+        if (w <= 1e-3f) return;
+        var (chest, neck, head, nx, hx) = LookAt.Share(_lookYaw.Value, _lookPitch.Value);
+        if (_kind == PoseKind.Walk) chest *= 0.3f;
+        into[Rig.Chest, 1] += chest * w;
+        into[Rig.Neck, 1] += neck * w;
+        into[Rig.Head, 1] += head * w;
+        into[Rig.Neck, 0] += nx * w;
+        into[Rig.Head, 0] += hx * w;
+    }
+
+    /// <summary>The small things a body does on its own: gestures in a talk, a bite, a weight shift, a stretch.</summary>
+    void Behave(float dt)
+    {
+        if (dt <= 0 || Hold) return;
+        _nextShot -= dt * MathF.Max(0.4f, Mood.Energy);
+        _nextShift -= dt;
+        double roll = _rng.NextDouble();
+        if (_kind == PoseKind.Idle && !Talking && _nextShift <= 0 && Mix.Settled)
+        {
+            // Shift the weight to the other leg (and back, later).
+            _nextShift = 7 + (float)_rng.NextDouble() * 9;
+            int other = _variant == 3 ? (Manner == 3 ? 0 : Manner) : 3;
+            _variant = other;
+            Mix.Play(new State(PoseKind.Idle, other), 1.3f);
+        }
+        if (_nextShot > 0 || Shots.Busy) return;
+        float energy = Math.Clamp(Mood.Energy, 0.4f, 1.5f);
+        switch (_kind)
+        {
+            case PoseKind.Talk or PoseKind.Sit or PoseKind.Idle when Talking:
+                if (Speaking)
+                {
+                    Shots.Play(Clips.Pick(Clips.Talking, roll), 0.6f + 0.4f * energy);
+                    _nextShot = 0.6f + (float)_rng.NextDouble() * 2.2f;
+                }
+                else
+                {
+                    Shots.Play(Clips.Pick(Clips.Listening, roll), 0.8f);
+                    _nextShot = 2 + (float)_rng.NextDouble() * 3;
+                }
+                break;
+            case PoseKind.Sit or PoseKind.Idle when Eating:
+                Shots.Play(Clips.Bite, 1, 0.4f, 0.4f);
+                _nextShot = 2.2f + (float)_rng.NextDouble() * 2.5f;
+                break;
+            case PoseKind.Work:
+                Shots.Play(roll < 0.7 ? Clips.LookUp : Clips.Stretch, 0.9f);
+                _nextShot = 9 + (float)_rng.NextDouble() * 12;
+                break;
+            case PoseKind.Sleep:
+                Shots.Play(Clips.Stir, 0.8f, 0.8f, 1);
+                _nextShot = 18 + (float)_rng.NextDouble() * 25;
+                break;
+            case PoseKind.Idle when Mix.Settled:
+                var c = Mood.Energy < 0.75f && roll < 0.5 ? Clips.RubNeck : Mood.Slump > 0.3f ? Clips.Sigh : Clips.Pick(Clips.Waiting, roll);
+                Shots.Play(c, 0.85f);
+                _nextShot = 10 + (float)_rng.NextDouble() * 14;
+                break;
+            case PoseKind.Sit when Mix.Settled:
+                if (roll < 0.35) Shots.Play(Mood.Slump > 0.3f ? Clips.Sigh : Clips.Stretch, 0.6f);
+                _nextShot = 12 + (float)_rng.NextDouble() * 14;
+                break;
+            default:
+                _nextShot = 1;
+                break;
+        }
+    }
+
+    /// <summary>A gesture now (the studio, a reaction): played over the upper body.</summary>
+    public void Gesture(Clip clip, float weight = 1)
+    {
+        Shots.Play(clip, weight);
+        _nextShot = MathF.Max(_nextShot, clip.Seconds);
+    }
+}
