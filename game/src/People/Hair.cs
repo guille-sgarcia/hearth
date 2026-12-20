@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 
 namespace Hearth.People;
@@ -180,10 +181,10 @@ public static class HairBuilder
             Line = (x, y, z) => y - ShortLine(x, z),
             Knot = knot, Tail = tied ? TailAt : null, TailLength = tailLength,
         };
-        int seed = (look.HairColor + "-" + style + "-" + look.Skin).GetHashCode() & 0x7fffffff;
+        int seed = style.GetHashCode() & 0x7fffffff;
         // (string.GetHashCode is randomised per run: a fixed hash keeps a person's hair the same.)
         seed = 0;
-        foreach (char ch in look.HairColor + "-" + style + "-" + look.Skin) seed = seed * 31 + ch;
+        foreach (char ch in style) seed = seed * 31 + ch;
         List<HairLocks.Lock>? locks;
         HairLocks.Swept? swept = null;
         using (Prof.Lap("hair: locks"))
@@ -265,8 +266,11 @@ public static class HairBuilder
             bones[o + 2] = chains[c0 + 1][li]; weights[o + 2] = sway * u;
         }
 
-        var hair = Hex.Linear(look.HairColor);
+        // The strands carry half their shade of the hair's colour (grey); the material multiplies the
+        // colour in (Materials.SetHair), so a new hair colour needs no new mesh.
+        var hair = new Color(0.5f, 0.5f, 0.5f);
         var root = hair * 0.6f; root.A = 1;
+        var hairColor = LookPalette.Hair(look.HairColor);
         {
             int n = surface.Positions.Length / 3;
             var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n];
@@ -296,7 +300,7 @@ public static class HairBuilder
                 tv = tv.LengthSquared() > 1e-8f ? tv.Normalized() : Vector3.Back;
                 tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1;
             }
-            build.Meshes.Add(new SkinnedPiece("hair", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Hair));
+            build.Meshes.Add(new SkinnedPiece("hair", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         if (swept is not null && locks is not null && swept.Indices.Count > 0)
         {
@@ -318,7 +322,7 @@ public static class HairBuilder
             var index = swept.Indices.ToArray();
             var tangents = new float[n * 4];
             for (int v = 0; v < n; v++) { var tv = swept.Tangents[v]; tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1; }
-            build.Meshes.Add(new SkinnedPiece("locks", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), Materials.Locks));
+            build.Meshes.Add(new SkinnedPiece("locks", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         return build;
     }

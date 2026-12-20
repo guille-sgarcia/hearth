@@ -24,7 +24,8 @@ public partial class CreatorStage : SubViewport
     readonly Turntable table = new("full");
     readonly Pump<CoreLook, (Person Person, string Key)> pump;
     Person? person;
-    string shownKey = "", wantKey = "";
+    string shownKey = "", wantKey = "", settleKey = "";
+    CoreLook? liveWant;
     PoseKind pose = PoseKind.Idle;
     MeshInstance3D? stool;
     bool snapped;
@@ -119,15 +120,69 @@ public partial class CreatorStage : SubViewport
     public void Show(CoreLook look)
     {
         var key = LookBridge.KeyOf(look);
-        if (key == wantKey) return;
+        bool morphed = Morphed;
+        if (key == wantKey && (!morphed || key == settleKey)) return;
         wantKey = key;
-        if (key == shownKey && pump.Queue().Running == null)
+        liveWant = null;
+        if (person != null && pump.Queue().Running == null)
+        {
+            // A repaint or a new height lands at once; a figure morphed live is cut properly now
+            // that the drag is over (the morph stays on show until the cut is ready).
+            var done = person.Edit(LookBridge.ToDrawn(look));
+            if (done == Figure.Edited.Done && !Morphed)
+            {
+                shownKey = key;
+                Edits++;
+                pump.Drop();
+                return;
+            }
+            if (done == Figure.Edited.Done) shownKey = key;
+        }
+        else if (key == shownKey && pump.Queue().Running == null)
         {
             pump.Drop();
             return;
         }
+        settleKey = key;
         pump.Request(look);
     }
+
+    /// <summary>
+    /// Show a look while a drag runs, on the figure in place (a repaint, a height, a live morph of
+    /// the dragged shape key): false when only a new figure can show it.
+    /// </summary>
+    public bool Preview(CoreLook look)
+    {
+        if (person == null || pump.Queue().Running != null) return false;
+        var key = LookBridge.KeyOf(look);
+        if (key == wantKey && liveWant == null && key == shownKey) return true;
+        var done = person.Edit(LookBridge.ToDrawn(look));
+        if (done == Figure.Edited.Rebuild)
+        {
+            liveWant = null;
+            return false;
+        }
+        wantKey = key;
+        pump.Drop();
+        if (done == Figure.Edited.Waiting)
+        {
+            liveWant = look;
+            return true;
+        }
+        liveWant = null;
+        shownKey = key;
+        Edits++;
+        return true;
+    }
+
+    /// <summary>The figure on show carries a live morph (it is cut properly when the drag ends).</summary>
+    public bool Morphed => person?.Figure?.Live is { Attached: true };
+
+    /// <summary>A live morph or a face repaint is still on its way.</summary>
+    public bool Settling => liveWant != null || person?.Figure?.FacePending == true;
+
+    /// <summary>Edits shown in place, without a new figure (for previews and tests).</summary>
+    public int Edits { get; private set; }
 
     public void Frame(string framing, bool profile = false) => table.SetFraming(framing, profile);
     public void Turn(double delta) => table.Turn(delta);
@@ -186,6 +241,8 @@ public partial class CreatorStage : SubViewport
     public override void _Process(double delta)
     {
         pump.Step();
+        // (A live morph waits for its ends to be shaped.)
+        if (liveWant != null && !Preview(liveWant)) { var look = liveWant; liveWant = null; Show(look); }
         var aim = Aim();
         var p = snapped ? table.Step(delta, aim) : table.Snap(aim);
         snapped = true;

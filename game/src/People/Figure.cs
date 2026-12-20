@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Godot;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 
 namespace Hearth.People;
@@ -21,6 +22,10 @@ namespace Hearth.People;
 public partial class Figure : Node3D
 {
     public ShapedPerson Person = null!;
+    /// <summary>The look the figure shows (a recolour changes it without a new build).</summary>
+    public Appearance Look = null!;
+    /// <summary>The clothes', shoes' and hair's meshes with what made them, for a recolour.</summary>
+    readonly List<(MeshInstance3D Mesh, SkinnedPiece Piece)> _pieces = new();
     public BodyPlan Plan = null!;
     public Skeleton3D Skeleton = null!;
     public MeshInstance3D Body = null!;
@@ -57,7 +62,7 @@ public partial class Figure : Node3D
         var person = PersonShape.ShapeKept(look, lift);
         Mark("shape");
         var plan = person.Plan;
-        var fig = new Figure { Name = "Figure", Person = person, Plan = plan };
+        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look };
         fig.Scaled = new Node3D { Name = "Scaled", Scale = Vector3.One * plan.Marks.Scale };
         fig.AddChild(fig.Scaled);
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
@@ -103,6 +108,7 @@ public partial class Figure : Node3D
             var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
             fig.Skeleton.AddChild(mi);
             mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+            fig._pieces.Add((mi, g));
         }
         fig.Soles = outfit.Soles;
         fig.SoleBones = outfit.SoleBones;
@@ -152,6 +158,7 @@ public partial class Figure : Node3D
                 var mi = new MeshInstance3D { Name = h.Name, Mesh = h.Mesh, Skin = skin, MaterialOverride = h.Material };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+                fig._pieces.Add((mi, h));
             }
             fig.Swings.AddRange(hair.Swings);
         }
@@ -159,6 +166,127 @@ public partial class Figure : Node3D
         fig.Express(HumanMove.Jaw, RestJaw);
         LastBuild["total"] = Math.Round(clock.Elapsed.TotalMilliseconds, 1);
         return fig;
+    }
+
+    /// <summary>A look as text per key, to see what a change touches.</summary>
+    static Dictionary<string, string> Flat(Appearance look)
+    {
+        var output = new Dictionary<string, string>();
+        foreach (var (key, value) in System.Text.Json.Nodes.JsonNode.Parse(look.ToJson())!.AsObject()) output[key] = value?.ToJsonString() ?? "";
+        return output;
+    }
+
+    /// <summary>
+    /// The colour fast path: when <paramref name="next"/> differs from the look on show only in paint
+    /// (skin, lips, makeup, eyes, hair colour, the clothes' and shoes' colours), repaint the figure in
+    /// place: material parameters, the face's painting, the iris. Returns what was repainted, or null
+    /// when the change needs a new figure (nothing is touched then).
+    /// </summary>
+    public PaintChange? Restyle(Appearance next)
+    {
+        var change = LookPalette.Change(Flat(Look), Flat(next));
+        if (change == null) return null;
+        Repaint(change, next);
+        Look = next;
+        return change;
+    }
+
+    void Repaint(PaintChange change, Appearance next)
+    {
+        using var lap = Prof.Lap("restyle");
+        if (change.Skin && Body.MaterialOverride is ShaderMaterial skinMat) Materials.SetSkin(skinMat, Materials.SkinParams(next));
+        if (change.Face)
+        {
+            // (The face layer is a painting: it is repainted on a worker and lands a moment later,
+            // while the skin's palette has changed at once.)
+            _faceWant = next;
+            StartFace();
+        }
+        if (change.Eyes)
+        {
+            var iris = Parts.PaintIris(next.Eye);
+            foreach (var ball in EyeBalls)
+                if (ball.GetNodeOrNull<MeshInstance3D>("Iris")?.MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = iris;
+        }
+        if (change.Hair || change.Cloth || change.Shoes)
+            foreach (var (mi, piece) in _pieces)
+                if (piece.Recolour is { } recolour && mi.MaterialOverride is { } mat) recolour(mat, next);
+    }
+
+    System.Threading.Tasks.Task<FacePainting>? _facePaint;
+    Appearance? _faceWant;
+
+    /// <summary>A face repaint is running or waiting.</summary>
+    public bool FacePending => _facePaint != null || _faceWant != null;
+
+    void StartFace()
+    {
+        if (_facePaint != null || _faceWant is not { } look) return;
+        _faceWant = null;
+        var shaped = new ShapedPerson
+        {
+            Look = look, Human = Person.Human, Gain = Person.Gain, Lift = Person.Lift, Plan = Person.Plan, Major = Person.Major,
+            EyeL = Person.EyeL, EyeR = Person.EyeR, EyeRadius = Person.EyeRadius,
+        };
+        _facePaint = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped));
+    }
+
+    /// <summary>Lay a finished face repaint on the skin (main thread; the newest wins).</summary>
+    public void Settle()
+    {
+        if (_facePaint is not { IsCompleted: true } done) return;
+        _facePaint = null;
+        if (done.IsCompletedSuccessfully && Body.MaterialOverride is ShaderMaterial m) Materials.SetFace(m, done.Result);
+        StartFace();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_facePaint != null) Settle();
+    }
+
+    /// <summary>What <see cref="Edit"/> made of a new look.</summary>
+    public enum Edited { Rebuild, Done, Waiting }
+
+    LiveShape? _live;
+
+    /// <summary>The live morph on this figure, if a shape drag has started one.</summary>
+    public LiveShape? Live => _live;
+
+    /// <summary>
+    /// Take a new look without being cut again where it can: a repaint, a new height (the world scale)
+    /// and one shape key as a live morph. Waiting means the morph's ends are still being shaped (ask
+    /// again next frame); Rebuild means only a new figure shows this look.
+    /// </summary>
+    public Edited Edit(Appearance next)
+    {
+        var from = Flat(Look);
+        var to = Flat(next);
+        var live = LookPalette.Live(from, to);
+        if (live == null) return Edited.Rebuild;
+        if (live.Shape is { } key)
+        {
+            if (_live != null && _live.Key != key) return Edited.Rebuild;
+            _live ??= LiveShape.Begin(this, key);
+            if (_live.Failed) return Edited.Rebuild;
+            if (!_live.Ready) return Edited.Waiting;
+            if (!_live.Attached)
+            {
+                var followers = new List<MeshInstance3D>(Lashes);
+                foreach (var (mi, _) in _pieces) followers.Add(mi);
+                _live.Attach(this, followers);
+                for (int i = 0; i < _face.Length; i++) if (_face[i] != 0) Express((HumanMove)i, _face[i]);
+            }
+            _live.Set(double.Parse(to[key], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        if (live.Height)
+        {
+            Plan.Marks.Scale = PersonShape.WorldScale(next);
+            Scaled.Scale = Vector3.One * Plan.Marks.Scale;
+        }
+        if (live.Paint.Any) Repaint(live.Paint, next);
+        Look = next;
+        return Edited.Done;
     }
 
     void BuildTeeth(float[] jawMove)

@@ -22,6 +22,8 @@ public sealed class SkinnedPiece
 
     public ArrayMesh Mesh => _mesh ??= _makeMesh();
     public Material Material => _material ??= _makeMaterial();
+    /// <summary>Repaint the piece's material for a look whose colours changed (the colour fast path); null when its colours are fixed.</summary>
+    public Action<Material, LookData.Appearance>? Recolour { get; init; }
 }
 
 /// <summary>What the clothes and shoes give the figure. Garments are cut side by side: add through the methods.</summary>

@@ -406,7 +406,9 @@ public partial class CreatorShell : Control
     {
         if (preview)
         {
-            // (People has no live morph: a dragged look is built once the drag rests.)
+            // A repaint, a height or one shape key shows at once on the figure in place (a live
+            // morph); anything else is built once the drag rests.
+            if (Stage.Preview(session.Current().Render)) { previewLeft = -1; return; }
             previewLeft = PreviewDelay;
             return;
         }

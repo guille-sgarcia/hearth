@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Core.Sim.Look;
 
 namespace Hearth.People;
 
@@ -106,9 +107,9 @@ public static class BodyMesh
 
     /// <summary>
     /// The body mesh. <paramref name="keepTriangle"/> (per render triangle) drops skin hidden under cloth;
-    /// <paramref name="colors"/> is the painted skin per welded vertex.
+    /// <paramref name="colors"/> is the painted skin per welded vertex, as inks on the skin palette.
     /// </summary>
-    public static ArrayMesh Build(ShapedPerson person, Color[] colors, Func<int, bool>? keepTriangle, out Dictionary<HumanMove, float[]> moves, Prepared? prep = null)
+    public static ArrayMesh Build(ShapedPerson person, PaintInk[] colors, Func<int, bool>? keepTriangle, out Dictionary<HumanMove, float[]> moves, Prepared? prep = null)
     {
         prep ??= Prepare(person);
         var m = person.Human;
@@ -117,7 +118,8 @@ public static class BodyMesh
         var remap = asset.Remap;
         var verts = new Vector3[n];
         var uvs = new Vector2[n];
-        var cols = new Color[n];
+        var cols = new float[n * 4];
+        var inks = new float[n * 4];
         var bones = new int[n * 4];
         var weights = new float[n * 4];
         var P = m.Positions;
@@ -126,7 +128,7 @@ public static class BodyMesh
             int v = remap[r];
             verts[r] = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
             uvs[r] = new Vector2(asset.Uvs[r * 2], 1 - asset.Uvs[r * 2 + 1]);
-            cols[r] = colors[v];
+            colors[v].Pack(cols, inks, r);
             for (int k = 0; k < 4; k++)
             {
                 bones[r * 4 + k] = asset.SkinIndex[v * 4 + k];
@@ -146,7 +148,8 @@ public static class BodyMesh
         arrays[(int)Mesh.ArrayType.Vertex] = verts;
         arrays[(int)Mesh.ArrayType.Normal] = prep.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        arrays[(int)Mesh.ArrayType.Color] = cols;
+        arrays[(int)Mesh.ArrayType.Color] = ToColors(cols);
+        arrays[(int)Mesh.ArrayType.Custom1] = inks;
         arrays[(int)Mesh.ArrayType.Bones] = bones;
         arrays[(int)Mesh.ArrayType.Weights] = weights;
         arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
@@ -169,12 +172,30 @@ public static class BodyMesh
             mesh.AddBlendShape(i < faces ? HumanMorph.MoveNames[i] : "hand-" + HandShapes[i - faces]);
         }
         moves = prep.Moves;
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, RestFormat);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, RestFormat | InkFormat);
         return mesh;
     }
 
     /// <summary>The surface format flag for the rest position carried in CUSTOM0 (RGBA float).</summary>
     public static readonly Mesh.ArrayFormat RestFormat = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift);
+
+    /// <summary>The surface format flag for the palette weights carried in CUSTOM1 (RGBA float; <see cref="PaintInk"/>).</summary>
+    public static readonly Mesh.ArrayFormat InkFormat = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift);
+
+    static Color[] ToColors(float[] c)
+    {
+        var output = new Color[c.Length / 4];
+        for (int i = 0; i < output.Length; i++) output[i] = new Color(c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]);
+        return output;
+    }
+
+    /// <summary>Inks as a mesh's colours and CUSTOM1 weights.</summary>
+    public static (Color[] Colors, float[] Weights) Pack(PaintInk[] inks)
+    {
+        var c = new float[inks.Length * 4]; var w = new float[inks.Length * 4];
+        for (int i = 0; i < inks.Length; i++) inks[i].Pack(c, w, i);
+        return (ToColors(c), w);
+    }
 
     /// <summary>The rest positions as a CUSTOM0 stream: the shaders draw pores, weave and grain from them, so the pattern rides the skin.</summary>
     public static float[] RestOf(Vector3[] verts)
@@ -189,7 +210,7 @@ public static class BodyMesh
 
     /// <summary>A plain skinned mesh in body space: every vertex given its four bones and weights.</summary>
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
-        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null)
+        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null)
     {
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
@@ -202,9 +223,10 @@ public static class BodyMesh
         arrays[(int)Mesh.ArrayType.Weights] = weights;
         arrays[(int)Mesh.ArrayType.Index] = index;
         arrays[(int)Mesh.ArrayType.Custom0] = RestOf(verts);
+        if (inks is not null) arrays[(int)Mesh.ArrayType.Custom1] = inks;
         var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
         if (shapeNames is not null) foreach (var s in shapeNames) mesh.AddBlendShape(s);
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes ?? new Godot.Collections.Array<Godot.Collections.Array>(), null, RestFormat);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes ?? new Godot.Collections.Array<Godot.Collections.Array>(), null, inks is null ? RestFormat : RestFormat | InkFormat);
         return mesh;
     }
 }

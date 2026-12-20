@@ -16,6 +16,9 @@ namespace Hearth.Creator;
 /// <item><c>--shuffle=SEED</c> shuffle the ticked parts once; <c>--library[=person|outfit|styled]</c> open the saved looks
 /// (a few entries are saved first, in memory); <c>--members=N</c> household size (default 3); <c>--filters</c> open the filter panel.</item>
 /// <item><c>--frames=N</c> frames to wait after the figure is shown (default 20).</item>
+/// <item><c>--live=KEY:VALUE[,KEY:VALUE]</c> once the figure is on show, take these edits in place (a repaint, a
+/// height, a live morph) as a drag would, then shoot; with <c>--exact</c> the same edits are cut as a new figure.</item>
+/// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
 /// </list>
 /// </summary>
 public partial class CreatorPreview : Node
@@ -23,6 +26,8 @@ public partial class CreatorPreview : Node
     CreatorLayer? layer;
     string? shot;
     int frames = 20, waited, guard;
+    string? live;
+    bool exact;
 
     static Dictionary<string, string> Args()
     {
@@ -48,6 +53,8 @@ public partial class CreatorPreview : Node
     {
         var args = Args();
         args.TryGetValue("shot", out shot);
+        args.TryGetValue("live", out live);
+        exact = args.ContainsKey("exact");
         if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
         int n = args.TryGetValue("members", out var m) ? int.Parse(m) : 3;
         var people = new List<Member>
@@ -81,6 +88,7 @@ public partial class CreatorPreview : Node
             if (args.TryGetValue("shuffle", out var seed)) shell.Run(shell.Vm!.Shuffle.Run(double.Parse(seed)));
             if (args.TryGetValue("library", out var kind)) shell.ShowLibrary(kind == "" ? "person" : kind);
             if (args.ContainsKey("filters")) shell.OpenFilters();
+            if (args.ContainsKey("bench")) { CreatorBench.Run(this, layer.Session.Current().Render); GetTree().Quit(); return; }
             if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
         }).CallDeferred();
     }
@@ -91,7 +99,21 @@ public partial class CreatorPreview : Node
         var stage = layer.Shell.Stage;
         // A shot run always ends: give up on the figure after a while and take what is there.
         if (++guard > 3000) { Take(); return; }
-        if (stage.Builds == 0 || stage.Fitting) { waited = 0; return; }
+        if (stage.Builds == 0 || stage.Fitting || stage.Settling) { waited = 0; return; }
+        if (live != null && waited >= frames / 2)
+        {
+            var look = Hearth.Core.Sim.Appearance.FromRender(layer.Session.Current().Render.ToRender());
+            foreach (var pair in live.Split(','))
+            {
+                var kv = pair.Split(':');
+                look.Set(kv[0], double.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : kv[1]);
+            }
+            live = null;
+            if (exact) stage.Show(look);
+            else GD.Print($"live edit in place: {stage.Preview(look)}");
+            waited = 0;
+            return;
+        }
         if (++waited >= frames) Take();
     }
 

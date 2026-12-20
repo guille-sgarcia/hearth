@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 
 namespace Hearth.People;
@@ -31,6 +32,10 @@ render_mode skip_vertex_transform;
 uniform float roughness_base = 0.62;
 uniform float specular_amount = 0.35;
 uniform float freckles = 0.0;
+// The skin's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (skin, socket, lip).
+uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
+uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
+uniform vec3 pal_lip = vec3(0.5, 0.15, 0.15);
 uniform float sss = 0.35;
 uniform vec3 wrap_tint = vec3(0.55, 0.26, 0.16);
 // The face's painting (FacePaint): a multiplier (halved) and makeup laid over, through the head's front.
@@ -41,15 +46,17 @@ uniform sampler2D face_base : filter_linear_mipmap, repeat_disable;
 uniform sampler2D face_over : filter_linear_mipmap, repeat_disable;
 varying vec3 rest;
 varying float face_w;
+varying vec3 ink;
 " + Noise + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
 	face_w = CUSTOM0.w;
+	ink = CUSTOM1.xyz;
 	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
-	vec3 c = COLOR.rgb;
+	vec3 c = COLOR.rgb + ink.x * pal_skin + ink.y * pal_socket + ink.z * pal_lip;
 	// Body skin is a little rougher than the face.
 	float region = 0.04 * (1.0 - smoothstep(0.0, 0.3, face_w));
 	if (face_on && face_w > 0.001) {
@@ -107,31 +114,53 @@ void light() {
 
     public static Material Skin(Appearance look, FacePainting? face)
     {
-        var m = Skin(look);
-        if (face is null) return m;
-        var sm = (ShaderMaterial)m;
+        var m = (ShaderMaterial)Skin(look);
+        if (face is not null) SetFace(m, face);
+        return m;
+    }
+
+    /// <summary>Lay a face painting on a skin material (a new one replaces the last).</summary>
+    public static void SetFace(ShaderMaterial sm, FacePainting face)
+    {
         sm.SetShaderParameter("face_on", true);
         sm.SetShaderParameter("face_rect", new Vector3(face.Left, face.Top, face.Span));
         sm.SetShaderParameter("face_base", ImageTexture.CreateFromImage(face.Base));
-        if (face.Over is { } o)
-        {
-            sm.SetShaderParameter("face_has_over", true);
-            sm.SetShaderParameter("face_over", ImageTexture.CreateFromImage(o));
-        }
-        return m;
+        sm.SetShaderParameter("face_has_over", face.Over is not null);
+        if (face.Over is { } o) sm.SetShaderParameter("face_over", ImageTexture.CreateFromImage(o));
     }
 
     public static Material Skin(Appearance look)
     {
-        float l = Hex.Linear(look.Skin).Luminance;
-        float deep = Math.Clamp((0.13f - l) / 0.1f, 0, 1);
         var m = new ShaderMaterial { Shader = SkinShader };
-        // Deep skin is a touch glossier than fair skin, not much: more read as a sheen lighter than the neck.
-        m.SetShaderParameter("roughness_base", 0.62f - 0.05f * deep);
-        m.SetShaderParameter("specular_amount", 0.35f + 0.08f * deep);
-        m.SetShaderParameter("freckles", (float)look.Freckles);
+        SetSkin(m, SkinParams(look));
         return m;
     }
+
+    public static SkinParams SkinParams(Appearance look) => LookPalette.Skin(look.Skin, look.LipColor, look.LipTint, look.Feminine, look.Freckles);
+
+    static Vector3 V(Rgb c) => new(c.R, c.G, c.B);
+
+    /// <summary>The skin's palette and finish: all a new skin tone, lip colour, lip tint or freckles needs.</summary>
+    public static void SetSkin(ShaderMaterial m, SkinParams p)
+    {
+        m.SetShaderParameter("pal_skin", V(p.Skin));
+        m.SetShaderParameter("pal_socket", V(p.Socket));
+        m.SetShaderParameter("pal_lip", V(p.Lip));
+        m.SetShaderParameter("roughness_base", p.Roughness);
+        m.SetShaderParameter("specular_amount", p.Specular);
+        m.SetShaderParameter("freckles", p.Freckles);
+    }
+
+    /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>
+    public static void SetCloth(ShaderMaterial m, Rgb[] palette)
+    {
+        m.SetShaderParameter("pal_top", V(palette[LookPalette.TOP]));
+        m.SetShaderParameter("pal_bottom", V(palette[LookPalette.BOTTOM]));
+        m.SetShaderParameter("pal_accent", V(palette[LookPalette.ACCENT]));
+        if (m.GetMeta("band_slot", -1).AsInt32() is int slot and >= 0) m.SetShaderParameter("band_color", V(palette[slot]));
+    }
+
+    public static void SetHair(ShaderMaterial m, Rgb hair) => m.SetShaderParameter("hair_color", V(hair));
 
     public static Material Lashes() => new StandardMaterial3D
     {
@@ -155,10 +184,16 @@ uniform float band_roughness = 0.5;
 uniform float weave_scale = 900.0;
 uniform float weave_amount = 0.06;
 uniform float sheen = 0.2;
+// The cloth's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (top, bottom, accent).
+uniform vec3 pal_top = vec3(0.8);
+uniform vec3 pal_bottom = vec3(0.3);
+uniform vec3 pal_accent = vec3(0.8);
 varying vec3 rest;
+varying vec3 ink;
 " + Noise + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
+	ink = CUSTOM1.xyz;
 	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -167,7 +202,8 @@ void fragment() {
 	float wy = sin(rest.y * weave_scale) * 0.5 + 0.5;
 	float grain = hearth_noise(rest * 300.0);
 	float weave = mix(wx, wy, step(0.5, fract(rest.y * weave_scale / 6.2832 * 0.5)));
-	ALBEDO = COLOR.rgb * (1.0 + (weave - 0.5) * weave_amount + (grain - 0.5) * 0.05);
+	vec3 paint = COLOR.rgb + ink.x * pal_top + ink.y * pal_bottom + ink.z * pal_accent;
+	ALBEDO = paint * (1.0 + (weave - 0.5) * weave_amount + (grain - 0.5) * 0.05);
 	ROUGHNESS = roughness_base;
 	RIM = sheen;
 	if (band_hi > band_lo && rest.y > band_lo && rest.y < band_hi && !(rest.z > 0.0 && abs(rest.x) < band_skip)) {
@@ -181,14 +217,15 @@ void fragment() {
 }
 ";
 
-    /// <summary>A band drawn round the cloth: between two rest heights, clear of <c>Skip</c> either side of the front.</summary>
-    public readonly record struct Band(float Lo, float Hi, Color Color, float Skip = 0, float Roughness = 0.5f);
+    /// <summary>A band drawn round the cloth: between two rest heights, clear of <c>Skip</c> either side of the front. <c>Slot</c> ≥ 0 takes its colour from the cloth palette.</summary>
+    public readonly record struct Band(float Lo, float Hi, Color Color, float Skip = 0, float Roughness = 0.5f, int Slot = -1);
 
-    public static Material Cloth(float roughness, string weave = "plain", bool twoSided = false, Band? band = null)
+    public static Material Cloth(float roughness, string weave = "plain", bool twoSided = false, Band? band = null, Rgb[]? palette = null)
     {
         var m = new ShaderMaterial { Shader = twoSided ? ClothTwoSided : ClothShader };
         if (band is { } b)
         {
+            if (b.Slot >= 0) m.SetMeta("band_slot", b.Slot);
             m.SetShaderParameter("band_lo", b.Lo);
             m.SetShaderParameter("band_hi", b.Hi);
             m.SetShaderParameter("band_skip", b.Skip);
@@ -199,6 +236,7 @@ void fragment() {
         m.SetShaderParameter("weave_scale", weave == "denim" ? 1400f : weave == "knit" ? 700f : 1800f);
         m.SetShaderParameter("weave_amount", weave == "denim" ? 0.12f : weave == "knit" ? 0.1f : 0.04f);
         m.SetShaderParameter("sheen", weave == "knit" ? 0.35f : 0.15f);
+        if (palette is not null) SetCloth(m, palette);
         return m;
     }
 
@@ -231,16 +269,23 @@ void fragment() {
     public static Material Shoe(Color[] colors, float[] roughness)
     {
         var m = new ShaderMaterial { Shader = ShoeShader };
-        var c = new Vector3[16]; var r = new float[16];
+        var r = new float[16];
+        for (int i = 0; i < 16; i++) r[i] = roughness[Math.Min(i, roughness.Length - 1)];
+        SetShoe(m, colors);
+        m.SetShaderParameter("part_rough", r);
+        return m;
+    }
+
+    /// <summary>The shoe parts' colours (a recolour sets them again).</summary>
+    public static void SetShoe(ShaderMaterial m, Color[] colors)
+    {
+        var c = new Vector3[16];
         for (int i = 0; i < 16; i++)
         {
             var k = colors[Math.Min(i, colors.Length - 1)];
             c[i] = new Vector3(k.R, k.G, k.B);
-            r[i] = roughness[Math.Min(i, roughness.Length - 1)];
         }
         m.SetShaderParameter("part_color", c);
-        m.SetShaderParameter("part_rough", r);
-        return m;
     }
 
     static Shader? _hair, _locks;
@@ -257,6 +302,8 @@ void fragment() {
 render_mode skip_vertex_transform, cull_disabled;
 uniform float roughness_base = 0.72;
 uniform float shine = 0.4;
+// The hair's colour: COLOR carries half the strand's shade of it, so a new colour is this parameter alone.
+uniform vec3 hair_color = vec3(0.1, 0.06, 0.04);
 varying vec3 rest;
 varying vec3 strand_t;
 varying float strand_n;
@@ -275,13 +322,14 @@ void fragment() {
 " + (locks ? @"	// The tip: strands end at their own lengths over the last part of the lock.
 	float along = UV.y * 0.25;
 	if (along > 0.8 + 0.22 * hearth_noise(vec3(UV.x * 90.0, 0.0, 7.0))) discard;
-" : "") + @"	ALBEDO = COLOR.rgb * (0.78 + 0.44 * strand);
+" : "") + @"	vec3 hair = COLOR.rgb * 2.0 * hair_color;
+	ALBEDO = hair * (0.78 + 0.44 * strand);
 	// A normal turned away from the eye on a visible face is bent back toward it.
 	float away = dot(NORMAL, VIEW);
 	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3);
 	ROUGHNESS = roughness_base;
 	SPECULAR = 0.2;
-	BACKLIGHT = COLOR.rgb * 0.3;
+	BACKLIGHT = hair * 0.3;
 }
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
@@ -302,8 +350,18 @@ void light() {
 }
 ";
 
-    public static Material Hair() => new ShaderMaterial { Shader = HairShader };
+    public static Material Hair(Rgb color)
+    {
+        var m = new ShaderMaterial { Shader = HairShader };
+        SetHair(m, color);
+        return m;
+    }
 
     /// <summary>The locks over the hair's volume: the hair's surface, with strand-cut tips.</summary>
-    public static Material Locks() => new ShaderMaterial { Shader = LocksShader };
+    public static Material Locks(Rgb color)
+    {
+        var m = new ShaderMaterial { Shader = LocksShader };
+        SetHair(m, color);
+        return m;
+    }
 }
