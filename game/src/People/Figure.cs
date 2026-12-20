@@ -249,6 +249,29 @@ public partial class Figure : Node3D
     public enum Edited { Rebuild, Done, Waiting }
 
     LiveShape? _live;
+    System.Threading.Tasks.Task<Dictionary<ArrayMesh, int[]>>? _binding;
+
+    /// <summary>What a live morph follows the body with: clothes, hair and lashes.</summary>
+    List<MeshInstance3D> Followers()
+    {
+        var followers = new List<MeshInstance3D>(Lashes);
+        foreach (var (mi, _) in _pieces) followers.Add(mi);
+        return followers;
+    }
+
+    /// <summary>
+    /// Get a live morph ready before any drag: bind the clothes, hair and lashes to the body on a
+    /// worker (from the arrays a <see cref="MeshSource.Keeping"/> build kept), so the first drag only
+    /// shapes the key's two ends. The creator calls it when a figure goes on show.
+    /// </summary>
+    public void WarmLive() => _binding ??= LiveShape.BindFollowers(Person, Followers());
+
+    /// <summary>The followers' bindings (started now if <see cref="WarmLive"/> was not called).</summary>
+    public System.Threading.Tasks.Task<Dictionary<ArrayMesh, int[]>> LiveBinding()
+    {
+        WarmLive();
+        return _binding!;
+    }
 
     /// <summary>The live morph on this figure, if a shape drag has started one.</summary>
     public LiveShape? Live => _live;
@@ -267,12 +290,7 @@ public partial class Figure : Node3D
         if (live.Shape is { } key)
         {
             if (_live != null && _live.Key != key) return Edited.Rebuild;
-            if (_live == null)
-            {
-                var followers = new List<MeshInstance3D>(Lashes);
-                foreach (var (mi, _) in _pieces) followers.Add(mi);
-                _live = LiveShape.Begin(this, key, followers);
-            }
+            if (_live == null) _live = LiveShape.Begin(this, key, Followers());
             if (_live.Failed) return Edited.Rebuild;
             if (!_live.Ready) return Edited.Waiting;
             if (!_live.Attached)

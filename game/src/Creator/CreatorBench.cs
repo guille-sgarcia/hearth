@@ -38,7 +38,7 @@ public static class CreatorBench
         return xs.Count == 0 ? double.NaN : xs[xs.Count / 2];
     }
 
-    public static async System.Threading.Tasks.Task Run(Node host, CoreLook look, int repeats = 5)
+    public static async System.Threading.Tasks.Task Run(Node host, CoreLook look, int repeats = 5, string only = "")
     {
         var lines = new List<string> { "edit | full rebuild ms | in place: main thread at the edit ms | in place: all on ms (wall, frames included) | each drag step ms | path" };
         // Warm the shaders, the asset and the kept shapes.
@@ -46,6 +46,7 @@ public static class CreatorBench
         host.AddChild(warm);
         foreach (var edit in Edits)
         {
+            if (only != "" && edit.Kind != only && edit.Key != only) continue;
             var next = CoreLook.FromRender(look.ToRender());
             next.Set(edit.Key, edit.Value);
             var drawn = LookBridge.ToDrawn(next);
@@ -60,12 +61,19 @@ public static class CreatorBench
             var first = new List<double>();
             var step = new List<double>();
             var lands = new List<double>();
+            var bindMs = new List<double>();
             string path = "rebuild";
             for (int i = 0; i < repeats; i++)
             {
                 // Each try starts from the base look on show, takes the edit, then a few drag steps.
-                var shown = Person.Build(LookBridge.ToDrawn(look));
+                Person shown;
+                using (MeshSource.Keeping()) shown = Person.Build(LookBridge.ToDrawn(look));
                 host.AddChild(shown);
+                // (As on the stage: the figure binds its clothes and hair while it is on show.)
+                var bindClock = Stopwatch.StartNew();
+                var binding = shown.Figure.LiveBinding();
+                while (!binding.IsCompleted) await host.ToSignal(host.GetTree(), SceneTree.SignalName.ProcessFrame);
+                bindMs.Add(bindClock.Elapsed.TotalMilliseconds);
                 var clock = Stopwatch.StartNew();
                 var done = shown.Edit(drawn);
                 first.Add(clock.Elapsed.TotalMilliseconds);
@@ -82,7 +90,7 @@ public static class CreatorBench
                     shown.Figure.Settle();
                 }
                 lands.Add(clock.Elapsed.TotalMilliseconds);
-                path = done == Figure.Edited.Done ? (shown.Figure.Live is { Attached: true } live ? $"live morph (ends and meshes on a worker {live.PrepareMs:0} ms, swapped in on the main thread {live.AttachMs:0.0} ms)" : "in place") : "rebuild";
+                path = done == Figure.Edited.Done ? (shown.Figure.Live is { Attached: true } live ? $"live morph (bound while on show: {LiveShape.LastBind}; ends and meshes on a worker {live.PrepareMs:0} ms, swapped in on the main thread {live.AttachMs:0.0} ms; {live.Stages})" : "in place") : "rebuild";
                 if (done == Figure.Edited.Done)
                 {
                     for (int k = 1; k <= 4; k++)
@@ -98,6 +106,9 @@ public static class CreatorBench
                 }
                 host.RemoveChild(shown);
                 shown.Free();
+                // (Let the freed figures' meshes go before the next one, on a machine short of memory.)
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
             }
             string Ms(List<double> xs) => path == "rebuild" || xs.Count == 0 ? "-" : Median(xs).ToString("0.00");
             lines.Add($"{edit.Name} | {Median(full):0.0} | {Ms(first)} | {Ms(lands)} | {Ms(step)} | {path}");

@@ -32,6 +32,8 @@ render_mode skip_vertex_transform;
 uniform float roughness_base = 0.62;
 uniform float specular_amount = 0.35;
 uniform float freckles = 0.0;
+// How much of the face's and body's roughness differences show (less on deep skin).
+uniform float regions = 1.0;
 // The skin's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (skin, socket, lip).
 uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
 uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
@@ -89,7 +91,7 @@ void fragment() {
 		c = mix(c, c * fleck, spot * on * COLOR.a * mix(0.45, 0.75, fair));
 	}
 	ALBEDO = c;
-	ROUGHNESS = roughness_base + region + (pores - 0.5) * 0.08;
+	ROUGHNESS = roughness_base + region * regions + (pores - 0.5) * 0.08;
 	SPECULAR = specular_amount;
 	SSS_STRENGTH = sss;
 	BACKLIGHT = vec3(0.12, 0.03, 0.02);
@@ -149,6 +151,7 @@ void light() {
         m.SetShaderParameter("roughness_base", p.Roughness);
         m.SetShaderParameter("specular_amount", p.Specular);
         m.SetShaderParameter("freckles", p.Freckles);
+        m.SetShaderParameter("regions", p.Regions);
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>
@@ -318,7 +321,9 @@ void vertex() {
 void fragment() {
 	// Strands run along the mesh's v; their grain is fine across it.
 	float strand = hearth_noise(vec3(UV.x * 160.0, UV.y * 6.0, 0.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, UV.y * 14.0, 3.0)) * 0.4;
-	strand_n = strand;
+	// (The highlight's jitter and grain vary strand to strand, across the hair, not along it: varied
+	// along it too, the sharp highlight broke into blocks that read as dark jagged patches.)
+	strand_n = hearth_noise(vec3(UV.x * 160.0, 0.5, 9.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, 0.5, 11.0)) * 0.4;
 " + (locks ? @"	// The tip: strands end at their own lengths over the last part of the lock.
 	float along = UV.y * 0.25;
 	if (along > 0.8 + 0.22 * hearth_noise(vec3(UV.x * 90.0, 0.0, 7.0))) discard;
@@ -337,12 +342,12 @@ void light() {
 	DIFFUSE_LIGHT += wrapped * ATTENUATION * LIGHT_COLOR / PI;
 	vec3 t = normalize(strand_t);
 	vec3 h = normalize(LIGHT + VIEW);
-	float jitter = (strand_n - 0.5) * 0.25;
+	float jitter = (strand_n - 0.5) * 0.18;
 	vec3 t1 = normalize(t + NORMAL * (0.1 + jitter));
 	vec3 t2 = normalize(t + NORMAL * (-0.12 + jitter));
 	float d1 = dot(t1, h), d2 = dot(t2, h);
-	float s1 = pow(sqrt(max(0.0, 1.0 - d1 * d1)), 160.0);
-	float s2 = pow(sqrt(max(0.0, 1.0 - d2 * d2)), 40.0);
+	float s1 = pow(sqrt(max(0.0, 1.0 - d1 * d1)), 90.0);
+	float s2 = pow(sqrt(max(0.0, 1.0 - d2 * d2)), 30.0);
 	float lit = smoothstep(-0.1, 0.35, ndl);
 	// Broken up strand by strand, so the highlight reads as hair rather than as a sheen.
 	float grain = 0.35 + 1.3 * strand_n * strand_n;

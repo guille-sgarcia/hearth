@@ -6,6 +6,7 @@ using Godot;
 using Hearth.Anim;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
+using Hearth.Core.Sim.Look;
 using Hearth.People;
 using Hearth.View;
 using CoreLook = Hearth.Core.Sim.Appearance;
@@ -26,6 +27,11 @@ public partial class PeopleView : Node3D
         public CoreLook? LookRef;
         public string WantKey = "";
         public string BuiltKey = "";
+        /// <summary>The render map of the look the figure shows (for <see cref="LookRoute"/>).</summary>
+        public Dictionary<string, string>? ShownFlat;
+        /// <summary>A one-key morph whose ends are still being shaped: asked again each frame.</summary>
+        public People.LookData.Appearance? Morphing;
+        public string MorphKey = "";
         public bool Queued;
         public float Floor;
         public bool Seen;
@@ -42,6 +48,8 @@ public partial class PeopleView : Node3D
     readonly Dictionary<string, ObjectSnapshot> _objects = new();
     readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key)> _jobs = new();
     readonly ConcurrentQueue<(string Id, Person Person, string Key)> _done = new();
+    /// <summary>The render map of each look queued, by its key (what a figure built from it shows).</summary>
+    readonly Dictionary<string, Dictionary<string, string>> _flats = new();
     readonly bool _threaded;
     Thread? _builder;
     int _pending;
@@ -132,6 +140,9 @@ public partial class PeopleView : Node3D
                 if (key != rig.WantKey)
                 {
                     rig.WantKey = key;
+                    // On a figure in the world, paint and height are set in place and one shape key
+                    // morphs at once (the creator's fast path); only the rest waits for a new figure.
+                    if (!rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
                     if (!rig.Queued)
                     {
                         var d = agent.Id == controlledId ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
@@ -162,6 +173,7 @@ public partial class PeopleView : Node3D
             }
         }
         TakeBuilt(snap);
+        foreach (var rig in _rigs.Values) if (rig.Morphing != null) StepMorph(rig);
 
         state.Bodies.Clear();
         var built = 0;
@@ -176,11 +188,60 @@ public partial class PeopleView : Node3D
         Built = built;
     }
 
+    /// <summary>Figures cut and put in the world so far (new people and new looks).</summary>
+    public int Cut { get; private set; }
+
+    /// <summary>Looks shown in place (a repaint, a height or a live morph) rather than cut again.</summary>
+    public int Edits { get; private set; }
+
+    /// <summary>
+    /// Show a new look on the figure in the world where it can (<see cref="LookRoute"/>): true when it
+    /// was set in place, or a morph was started that cuts the figure exactly once it is on.
+    /// </summary>
+    bool TakeInPlace(Rig rig, CoreLook look, string key)
+    {
+        if (rig.Person is not { Figure: not null } person || rig.ShownFlat is not { } shown) return false;
+        var flat = LookPalette.Flat(look.ToRender());
+        var route = LookRoute.Of(shown, flat);
+        if (route == LookRouteKind.Cut) return false;
+        if (route == LookRouteKind.Same) { rig.BuiltKey = key; return true; }
+        // (A morph already running for another key cannot take this one.)
+        if (rig.Morphing != null || person.Figure.Live != null) return false;
+        var drawn = LookBridge.ToDrawn(look);
+        var done = person.Edit(drawn);
+        if (done == Figure.Edited.Rebuild) return false;
+        Edits++;
+        if (route == LookRouteKind.InPlace && done == Figure.Edited.Done)
+        {
+            rig.BuiltKey = key;
+            rig.ShownFlat = flat;
+            return true;
+        }
+        // One shape key: the morph is on (or its ends are on their way); the exact figure is cut behind it.
+        rig.Morphing = done == Figure.Edited.Waiting ? drawn : null;
+        rig.MorphKey = key;
+        Queue(rig, look);
+        return true;
+    }
+
+    /// <summary>A morph waiting for its ends: put it on once they are shaped (a cut that lands first wins).</summary>
+    void StepMorph(Rig rig)
+    {
+        if (rig.Person is not { } person || rig.Morphing is not { } drawn || rig.WantKey != rig.MorphKey)
+        {
+            rig.Morphing = null;
+            return;
+        }
+        var done = person.Edit(drawn);
+        if (done != Figure.Edited.Waiting) rig.Morphing = null;
+    }
+
     void Queue(Rig rig, CoreLook look)
     {
         rig.Queued = true;
         Interlocked.Increment(ref _pending);
         var drawn = LookBridge.ToDrawn(look);
+        _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
         if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey));
         else _sync.Enqueue((rig.Id, drawn, rig.WantKey));
     }
@@ -203,6 +264,7 @@ public partial class PeopleView : Node3D
                 continue;
             }
             rig.Queued = false;
+            Cut++;
             GD.Print($"People: {done.Id} built in {Figure.LastBuild.GetValueOrDefault("total")} ms");
             var old = rig.Person;
             var person = done.Person;
@@ -213,6 +275,9 @@ public partial class PeopleView : Node3D
             person.Footfall += (_, at) => Footfall?.Invoke(id, at);
             rig.Person = person;
             rig.BuiltKey = done.Key;
+            rig.Morphing = null;
+            rig.ShownFlat = _flats.GetValueOrDefault(done.Key);
+            if (_flats.Count > 4 * Math.Max(8, _rigs.Count)) _flats.Clear();
             AddChild(person);
             if (old != null)
             {
@@ -256,6 +321,8 @@ public partial class PeopleView : Node3D
         }
         person.MoveTo(x, z, yaw);
         person.Talking = place.Talking;
+        // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
+        person.Held = agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.

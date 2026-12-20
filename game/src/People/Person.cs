@@ -179,6 +179,7 @@ public partial class Person : Node3D
         Anim.Hold = true;
         Anim.Step(0, 0, SeatHeight);
         Figure.ApplyPose();
+        if (_held != null) AttachHeld();
     }
 
     /// <summary>
@@ -265,9 +266,11 @@ public partial class Person : Node3D
         float dt = (float)delta;
         Wind.Stir(dt);
         if (Figure is null) return;
+        Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
         if (!Frozen) Step(dt);
         else Hold(dt);
         foreach (var swing in Figure.Swings) swing.Tick(dt, this);
+        KeepHeldUpright();
     }
 
     /// <summary>The studio's still: the pose at <see cref="Phase"/>, grounded, no motion.</summary>

@@ -64,7 +64,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
   - The lane cab under riders (`View/StreetRides.cs`, from `street-ride.ts`).
   - Front steps (`View/FrontSteps.cs`, from `front-steps.ts`). Unlike the web build, the front doors are not lifted onto the floor.
 - **People and objects:**
-  - Held and carried items aren't drawn. The sim side is done: `AgentSnapshot.Held` says "groceries", "plate", "book" or "umbrella" (Live mode). Drawing them needs small Sculta props in the hands.
+  - Held items are drawn from existing GLBs on a hand bone: a book (`open-book.glb`) and a plate (from `place-setting.glb`) carried flat, and groceries as a scaled-down `laundry-basket.glb` stand-in. Still missing: an umbrella (no GLB in the repo; it needs a Sculta prop) and a real grocery bag.
   - Seat, appliance and yard contact probes are missing (`seat-contact.ts`, `appliance-contact.ts`, `yard-contact.ts`, `clip-contact.ts`).
   - Stair picking.
 - **Bugs:**
@@ -80,14 +80,16 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 - **Faces:**
   - Emotions have only the six face blend shapes to work with (no cheek raise, nose wrinkle or lip corners apart from the smile), so sad and tense read mostly through brows, lids and posture.
   - Lips on deep skin look pale.
-- **Hair:** the buzz cut's hairline has a thin dark rim. Long locks still show stepped ends at the shoulder.
-- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh.
+- **Hair:** the buzz cut's hairline has a thin dark rim. Long locks still show stepped ends at the shoulder, and on some figures the locks over one shoulder fan out sideways with dithered tips. The dark blocky patches there are fixed.
+- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh. Lying down, a skirt keeps its standing bell: it rises off the thighs like a stiff tube instead of draping (the legs now lie on the bed).
 - **Sleep:**
   - The side-lying nap and its arm solver aren't ported.
   - The head isn't fitted to the pillow (`LieFit`).
   - Knees stand high.
 - **Feet:** the walking foot is locked by IK while it stands; on lift-off it can drag back a few centimetres for a frame.
 - **Build time:** 0.5–1.1 s per figure on a quiet machine. Aim for under 0.5 s by caching more per shape.
+- **Play morphs:** play figures don't keep their mesh arrays (the creator's do), so a shape-key change in play reads the meshes back on a worker (seconds) before it morphs; the exact figure is cut behind it either way.
+- **Deep skin:** the forehead still catches a specular highlight and the lower lid shows a pale rim.
 
 ### Quality bar (after parity)
 

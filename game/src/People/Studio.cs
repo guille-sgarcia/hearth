@@ -183,6 +183,8 @@ public partial class Studio : Node3D
             if (_pose == PoseKind.Sleep) AddChild(Bed(p.Position, p.BedHeight));
             if (args.TryGetValue("ground", out var ground)) AddChild(Uneven(p, ground));
             AddChild(p);
+            // --held=book,plate,groceries: what each figure has in hand, in turn.
+            if (args.TryGetValue("held", out var held)) { var items = held.Split(','); p.Held = items[i % items.Length]; }
             p.MoveTo(p.Position.X, _live && _pose == PoseKind.Walk ? -_speed * _shotFrames / 30f : p.Position.Z, 0);
             if (args.TryGetValue("express", out var ex))
                 foreach (var kv in ex.Split(','))
