@@ -126,6 +126,7 @@ public partial class PlayHouse : Node3D
         if (model == null)
         {
             foreach (var child in _house.GetChildren()) child.QueueFree();
+            _pieces.Clear();
             return;
         }
         var covered = model.FloorFinishes.Count > 0;
@@ -134,6 +135,7 @@ public partial class PlayHouse : Node3D
         for (var story = 0; story < _rooms.Length; story++)
             _rooms[story] = Rooms.DeriveRooms(model, story).Select((room) => room.Polygon.ToList()).ToList();
         Collide();
+        Index(model);
         GD.Print($"House: {model.Walls.Count} walls, {_solids.Count} street walls, {_doors.Count} doors drawn in play");
         if (model.AdoptedStructureId is { } adopted)
         {
@@ -274,11 +276,12 @@ public partial class PlayHouse : Node3D
         }
         var ease = 1f - Mathf.Exp(-dt * 9f);
         var lowered = new HashSet<string>();
-        foreach (var child in _house.GetChildren())
+        foreach (var piece in _pieces)
         {
-            if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
-            var kind = node.GetMeta("hearth_build").AsString();
-            var level = node.GetMeta("hearth_story").AsDouble();
+            var node = piece.Node;
+            if (!IsInstanceValid(node)) continue;
+            var kind = piece.Kind;
+            var level = piece.Story;
             if (kind is "opening" or "yard") continue;
             if (kind == "roof")
             {
@@ -295,37 +298,49 @@ public partial class PlayHouse : Node3D
             if (mode == WallMode.Down) stub = (inside || beside) && level == story;
             else if (mode == WallMode.Cut && level == story && player is { } feet)
             {
-                var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;
-                var length = WallLength(node);
-                var mid = node.ToGlobal(new Vector3(length / 2, 0, 0));
+                var mid = node.ToGlobal(new Vector3(piece.Length / 2, 0, 0));
                 var facing = (eye.X - mid.X) * (feet.X - mid.X) + (eye.Z - mid.Z) * (feet.Z - mid.Z) < 0;
-                if (inside) stub = partition || facing;
+                if (inside) stub = piece.Partition || facing;
                 else if (beside) stub = facing && Hides(node, eye, feet);
             }
-            var height = (float)(model.Walls.FirstOrDefault((w) => w.Id == node.GetMeta("hearth_wall_id").AsString())?.Height ?? 2.4);
-            var goal = stub ? Mathf.Min(1f, WallCutaway.StubRise / Mathf.Max(0.1f, height)) : 1f;
+            var goal = stub ? Mathf.Min(1f, WallCutaway.StubRise / Mathf.Max(0.1f, piece.Height)) : 1f;
             var s = node.Scale;
             var y = s.Y + (goal - s.Y) * ease;
             if (Mathf.Abs(y - goal) < 0.004f) y = goal;
             if (y != s.Y) node.Scale = new Vector3(1, y, 1);
-            if (stub) lowered.Add(node.GetMeta("hearth_wall_id").AsString());
+            if (stub && piece.WallId != null) lowered.Add(piece.WallId);
         }
-        foreach (var child in _house.GetChildren())
+        foreach (var piece in _pieces)
         {
-            if (child is not Node3D node || !node.HasMeta("hearth_build") || node.GetMeta("hearth_build").AsString() != "opening") continue;
-            var level = node.GetMeta("hearth_story").AsDouble();
-            var shown = !(inside && mode != WallMode.Up && level > story) && !lowered.Contains(node.GetMeta("hearth_wall_id").AsString());
-            node.Visible = shown;
+            if (piece.Kind != "opening" || !IsInstanceValid(piece.Node)) continue;
+            var shown = !(inside && mode != WallMode.Up && piece.Story > story) && !(piece.WallId != null && lowered.Contains(piece.WallId));
+            piece.Node.Visible = shown;
             // A door or window put away with its wall leaves physics with it.
-            node.ProcessMode = shown ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+            piece.Node.ProcessMode = shown ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
         }
     }
 
-    float WallLength(Node3D node)
+    /// <summary>A drawn piece of the house as <see cref="Cut"/> needs it each frame, read once from its metadata.</summary>
+    sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, float Height, float Length);
+    readonly List<Piece> _pieces = new();
+
+    /// <summary>
+    /// Reads the drawn pieces' metadata once per drawing. (Read every frame, each <c>GetMeta</c> made
+    /// Godot strings, variants and names for the collector: thousands a frame.)
+    /// </summary>
+    void Index(HouseholdModel model)
     {
-        var id = node.GetMeta("hearth_wall_id").AsString();
-        var wall = _model!.Walls.FirstOrDefault((w) => w.Id == id);
-        return wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B);
+        _pieces.Clear();
+        foreach (var child in _house.GetChildren())
+        {
+            if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
+            var kind = node.GetMeta("hearth_build").AsString();
+            var story = node.GetMeta("hearth_story").AsDouble();
+            var wallId = node.HasMeta("hearth_wall_id") ? node.GetMeta("hearth_wall_id").AsString() : null;
+            var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;
+            var wall = wallId == null ? null : model.Walls.FirstOrDefault((w) => w.Id == wallId);
+            _pieces.Add(new Piece(node, kind, story, wallId, partition, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)));
+        }
     }
 
     static bool Near(HouseholdModel model, Vec2 at, double margin)

@@ -161,10 +161,12 @@ public static class BodyMesh
 
         var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
         var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
+        var made = new List<Godot.Collections.Array>();
         int faces = HumanMorph.MoveNames.Length;
         for (int i = 0; i < prep.ShapeVerts.Length; i++)
         {
             var shape = new Godot.Collections.Array();
+            made.Add(shape);
             shape.Resize((int)Mesh.ArrayType.Max);
             shape[(int)Mesh.ArrayType.Vertex] = prep.ShapeVerts[i];
             shape[(int)Mesh.ArrayType.Normal] = prep.ShapeNormals[i];
@@ -173,6 +175,8 @@ public static class BodyMesh
         }
         moves = prep.Moves;
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, RestFormat | InkFormat);
+        // The mesh has its own copy now: free the native arrays at once rather than at the next full GC.
+        Release(arrays, shapes, made);
         return mesh;
     }
 
@@ -226,7 +230,25 @@ public static class BodyMesh
         if (inks is not null) arrays[(int)Mesh.ArrayType.Custom1] = inks;
         var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
         if (shapeNames is not null) foreach (var s in shapeNames) mesh.AddBlendShape(s);
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes ?? new Godot.Collections.Array<Godot.Collections.Array>(), null, inks is null ? RestFormat : RestFormat | InkFormat);
+        shapes ??= new Godot.Collections.Array<Godot.Collections.Array>();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, inks is null ? RestFormat : RestFormat | InkFormat);
+        // (The shapes are the caller's, made for this mesh: freed with the arrays.)
+        Release(arrays, shapes, null);
         return mesh;
+    }
+
+    /// <summary>
+    /// Frees a surface's Godot arrays once the mesh holds its copy. Left to the finalizer, each figure's
+    /// native copies of its vertex streams outlived the build until the next full collection.
+    /// </summary>
+    public static void Release(Godot.Collections.Array arrays, Godot.Collections.Array<Godot.Collections.Array>? shapes, List<Godot.Collections.Array>? made)
+    {
+        arrays.Dispose();
+        if (shapes is not null)
+        {
+            if (made is null) foreach (var shape in shapes) shape.Dispose();
+            ((Godot.Collections.Array)shapes).Dispose();
+        }
+        if (made is not null) foreach (var shape in made) shape.Dispose();
     }
 }

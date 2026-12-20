@@ -48,6 +48,7 @@ public static class Parts
         arrays[(int)Godot.Mesh.ArrayType.Index] = idx;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
+        arrays.Dispose();
         return mesh;
     }
 
@@ -73,7 +74,9 @@ public static class Parts
                 if (rr < 0.3f) c = new Color(0.02f, 0.02f, 0.025f).Lerp(c, Math.Clamp((rr - 0.26f) / 0.04f, 0, 1));
                 img.SetPixel(x, y, c);
             }
-        return ImageTexture.CreateFromImage(img);
+        var texture = ImageTexture.CreateFromImage(img);
+        img.Dispose();
+        return texture;
     }
 
     /// <summary>One eye at the origin looking down +z: the white, the iris, the cornea and the lid's shade.</summary>

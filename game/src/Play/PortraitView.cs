@@ -5,16 +5,28 @@ namespace Hearth.Play;
 /// <summary>
 /// The HUD's live portrait (renderPortrait in the web build): a small viewport on the same world,
 /// a camera in front of the controlled person's face, redrawn a few times a second.
+/// <para>It sees only the people (<see cref="Layer"/>, set on every figure's meshes by <see cref="Watch"/>)
+/// against a plain backdrop, lit by the lane's sun and sky, with its own light <see cref="Environment"/>:
+/// the lane's ambient light and tonemap without SDFGI, volumetric fog, SSR, SSIL, SSAO or glow. Every
+/// viewport keeps its own buffers for those effects, and every surface it draws needs pipelines for its
+/// sample count; drawing the whole street again for a 192-pixel face cost as much memory as the main view.</para>
 /// </summary>
 public partial class PortraitView : SubViewport
 {
     readonly PeopleView _people;
-    readonly Camera3D _eye = new() { Fov = 26, Near = 0.05f, Far = 30 };
+    readonly Environment? _lane;
+    readonly Environment _light = new();
+    readonly Camera3D _eye = new() { Fov = 26, Near = 0.05f, Far = 30, CullMask = Layer };
+    /// <summary>The render layer people are drawn on besides the first (layer 11).</summary>
+    public const uint Layer = 1u << 10;
+    /// <summary>The portrait's backdrop, a warm paper.</summary>
+    static readonly Color Backdrop = Color.FromHtml("#e8dccb");
     double _clock;
 
-    public PortraitView(PeopleView people)
+    public PortraitView(PeopleView people, Environment? lane = null)
     {
         _people = people;
+        _lane = lane;
         Name = "Portrait";
         Size = new Vector2I(192, 192);
         TransparentBg = false;
@@ -22,9 +34,40 @@ public partial class PortraitView : SubViewport
         Msaa3D = Msaa.Msaa2X;
     }
 
+    /// <summary>Puts every mesh that enters <paramref name="people"/> on the portrait's layer too.</summary>
+    public static void Watch(SceneTree tree, Node people) => tree.NodeAdded += (node) =>
+    {
+        if (node is VisualInstance3D visual && people.IsAncestorOf(visual)) visual.Layers |= Layer;
+    };
+
     public Texture2D Texture => GetTexture();
 
-    public override void _Ready() => AddChild(_eye);
+    public override void _Ready()
+    {
+        AddChild(_eye);
+        if (_lane != null)
+        {
+            Match();
+            _eye.Environment = _light;
+        }
+    }
+
+    /// <summary>The lane's sky, ambient and tonemap, which the atmosphere moves with the hour and weather.</summary>
+    void Match()
+    {
+        if (_lane is not { } lane) return;
+        _light.BackgroundMode = Environment.BGMode.Color;
+        _light.BackgroundColor = Backdrop;
+        _light.Sky = lane.Sky;
+        _light.AmbientLightSource = lane.AmbientLightSource;
+        _light.AmbientLightEnergy = lane.AmbientLightEnergy;
+        _light.ReflectedLightSource = lane.ReflectedLightSource;
+        _light.TonemapMode = lane.TonemapMode;
+        _light.TonemapExposure = lane.TonemapExposure;
+        _light.AdjustmentEnabled = lane.AdjustmentEnabled;
+        _light.AdjustmentSaturation = lane.AdjustmentSaturation;
+        _light.AdjustmentContrast = lane.AdjustmentContrast;
+    }
 
     /// <summary>Aim at this person's face and redraw now and then (about three times a second).</summary>
     public void Follow(string? id, double delta)
@@ -42,6 +85,7 @@ public partial class PortraitView : SubViewport
             var at = head + ahead * 0.95f + new Vector3(0, 0.08f, 0);
             _eye.LookAtFromPosition(at, head, Vector3.Up);
             _eye.Current = true;
+            Match();
             RenderTargetUpdateMode = UpdateMode.Once;
             return;
         }

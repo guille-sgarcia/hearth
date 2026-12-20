@@ -12,16 +12,33 @@ namespace Hearth.People;
 public sealed class SkinnedPiece
 {
     public readonly string Name;
-    readonly Func<ArrayMesh> _makeMesh;
-    readonly Func<Material> _makeMaterial;
+    // The makers are let go once used: they hold the vertex streams and, through their closures, the
+    // build's Dressing with its body fields, which a built figure keeps the piece for (to recolour it).
+    Func<ArrayMesh>? _makeMesh;
+    Func<Material>? _makeMaterial;
     ArrayMesh? _mesh;
     Material? _material;
 
     public SkinnedPiece(string name, Func<ArrayMesh> mesh, Func<Material> material) { Name = name; _makeMesh = mesh; _makeMaterial = material; }
-    public SkinnedPiece(string name, ArrayMesh mesh, Material material) : this(name, () => mesh, () => material) { _mesh = mesh; _material = material; }
+    public SkinnedPiece(string name, ArrayMesh mesh, Material material) { Name = name; _mesh = mesh; _material = material; }
 
-    public ArrayMesh Mesh => _mesh ??= _makeMesh();
-    public Material Material => _material ??= _makeMaterial();
+    public ArrayMesh Mesh
+    {
+        get
+        {
+            if (_mesh is null) { _mesh = _makeMesh!(); _makeMesh = null; }
+            return _mesh;
+        }
+    }
+
+    public Material Material
+    {
+        get
+        {
+            if (_material is null) { _material = _makeMaterial!(); _makeMaterial = null; }
+            return _material;
+        }
+    }
     /// <summary>Repaint the piece's material for a look whose colours changed (the colour fast path); null when its colours are fixed.</summary>
     public Action<Material, LookData.Appearance>? Recolour { get; init; }
 }
@@ -55,6 +72,24 @@ public sealed class Dressing
     readonly object _sync = new();
     public void Add(SkinnedPiece piece) { lock (_sync) Meshes.Add(piece); }
     public void AddSolid(Field f) { lock (_sync) Solids.Add(f); }
+
+    /// <summary>
+    /// Lets go of what only the build needs (the body fields, the garments' fields, the weigher, the
+    /// covers), once the meshes are made. A recolour closure that captured this dressing then keeps
+    /// a few lists, not tens of megabytes of distance fields per person.
+    /// </summary>
+    public void Release()
+    {
+        lock (_sync)
+        {
+            BodyField = null;
+            SoftField = null;
+            Weigher = null;
+            Solids.Clear();
+            Solids.TrimExcess();
+            _covers.Clear();
+        }
+    }
 }
 
 /// <summary>

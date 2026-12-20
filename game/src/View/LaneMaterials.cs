@@ -50,6 +50,7 @@ public sealed class LaneMaterials
                     surface = Classify(mat.ResourceName);
                     _seen[mat] = surface;
                     Tune(mat, surface, grain);
+                    MaterialVariants.Normalize(mat, force: true);
                 }
                 if (surface == Surface.Glass) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }
@@ -81,7 +82,6 @@ public sealed class LaneMaterials
 
     void Tune(StandardMaterial3D mat, Surface surface, Texture2D grain)
     {
-        mat.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
         switch (surface)
         {
             case Surface.Glass:
@@ -103,9 +103,7 @@ public sealed class LaneMaterials
                 mat.Metallic = 0f;
                 mat.BacklightEnabled = true;
                 mat.Backlight = mat.AlbedoColor.Darkened(0.25f) * 0.6f;
-                mat.SubsurfScatterEnabled = true;
-                mat.SubsurfScatterStrength = 0.25f;
-                mat.SubsurfScatterSkinMode = false;
+                // (No subsurface scattering: the backlight carries it, and SSS adds a screen pass and its buffers.)
                 mat.SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx;
                 AddOutdoor(mat, 0.12f, 0.5f);
                 break;

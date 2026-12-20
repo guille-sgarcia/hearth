@@ -86,6 +86,7 @@ public partial class Main : Node3D
         float? snowCover = null;
         var passers = true;
         var maxPassers = Townsfolk.CAP;
+        double memEvery = 0;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -102,6 +103,8 @@ public partial class Main : Node3D
                 case "--new": fresh = true; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
+                case "--census": _census = true; break;
+                case "--mem": memEvery = double.TryParse(value, CultureInfo.InvariantCulture, out var me) && me > 0 ? me : 1; break;
                 case "--max-people" when int.TryParse(value, out var most): maxPeople = most; break;
                 case "--play": play = value; break;
                 case "--social": social = value; break;
@@ -160,6 +163,8 @@ public partial class Main : Node3D
         _air.Weather = _state.Weather;
         AddChild(_air);
 
+        // Fewer distinct material shaders, so fewer pipelines to compile and keep (MaterialVariants).
+        MaterialVariants.Watch(GetTree());
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         AddChild(city);
@@ -173,17 +178,21 @@ public partial class Main : Node3D
         AddChild(_view);
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
+        PortraitView.Watch(GetTree(), _people);
         AddChild(_people);
         _sound = new Soundscape { Name = "Sound" };
         AddChild(_sound);
         _people.Footfall += (id, at) => _sound.Step(at, SurfaceAt(at), id == _session.ControlledId);
         LaneDoors.Moved += OnDoor;
         _session.Notice += (_) => _sound.Notice();
-        _overlay = new DebugOverlay(_session, _people) { Visible = debug };
+        var memory = _memory = new MemoryProbe { Name = "Memory", Every = memEvery, Stage = () => $"people {_people.Built}/{_people.Agents} queue {_people.BuildQueue} frame {_frames}" };
+        AddChild(memory);
+        if (memEvery > 0) GD.Print($"Mem: lane loaded  {memory.Line()}");
+        _overlay = new DebugOverlay(_session, _people, memory) { Visible = debug };
         AddChild(_overlay);
         _input = new PlayInput(_session, _view, _people, _overlay);
         AddChild(_input);
-        _portrait = new PortraitView(_people);
+        _portrait = new PortraitView(_people, _air.Env);
         AddChild(_portrait);
         AddHud(picture);
         if (_hudOff) _hud.Visible = false;
@@ -203,6 +212,8 @@ public partial class Main : Node3D
         if (_distance is { } dist) _camera.TargetDistance = dist;
 
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        // The portrait draws at the main view's sample count, so the figures' pipelines serve both.
+        _portrait.Msaa3D = GetViewport().Msaa3D;
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
@@ -210,7 +221,18 @@ public partial class Main : Node3D
         // A still holds the day until its figures are cut (see _Process).
         if (_shot != null) _session.Sim.Pace = 0;
         _session.Start();
+        if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
+    }
+
+    /// <summary>--census: print what the renderer will compile (see <see cref="MemoryProbe.Census"/>) and quit.</summary>
+    bool _census;
+    MemoryProbe? _memory;
+
+    void PrintCensus()
+    {
+        GD.Print($"Mem: census {MemoryProbe.Census(this)}");
+        if (_census) GetTree().Quit();
     }
 
     /// <summary>The play HUD on the session: cards from clicks, the view's commands, the live portrait.</summary>
@@ -220,7 +242,12 @@ public partial class Main : Node3D
         AddChild(_hud);
         _hud.Attach(_session);
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
-        _hud.PictureChanged += (settings) => settings.Apply(GetViewport(), _air.Env, _air.Sun);
+        _hud.Anchor = (id) => _people.DrawnAt(id);
+        _hud.PictureChanged += (settings) =>
+        {
+            settings.Apply(GetViewport(), _air.Env, _air.Sun);
+            _portrait.Msaa3D = GetViewport().Msaa3D;
+        };
         _hud.PortraitTexture = _portrait.Texture;
         // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
         _session.Click += (click) =>
@@ -323,6 +350,7 @@ public partial class Main : Node3D
             foreach (var agent in _session.Snapshot.Agents)
                 GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}");
             if (_pick != null) PickCheck();
+            if (_memory is { Every: > 0 } probe) GD.Print($"Mem: at the shot  {probe.Line()}\nMem: census {MemoryProbe.Census(this)}");
             var image = GetViewport().GetTexture()?.GetImage();
             if (image != null) image.SavePng(_shot);
             else GD.PushWarning("No picture to save (headless?)");

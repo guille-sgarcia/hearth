@@ -162,6 +162,8 @@ public partial class Figure : Node3D
             }
             fig.Swings.AddRange(hair.Swings);
         }
+        // Every mesh is made: the build's fields can go.
+        outfit.Release();
         Mark("meshes");
         fig.Express(HumanMove.Jaw, RestJaw);
         LastBuild["total"] = Math.Round(clock.Elapsed.TotalMilliseconds, 1);

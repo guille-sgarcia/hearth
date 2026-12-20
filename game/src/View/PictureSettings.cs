@@ -94,7 +94,7 @@ public sealed class PictureSettings
         viewport.PositionalShadowAtlasSize = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 2048, _ => 1024 };
         viewport.PositionalShadowAtlas16Bits = q != PictureQuality.High;
 
-        var directional = q switch { PictureQuality.High => 8192, PictureQuality.Medium => 4096, _ => 2048 };
+        var directional = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 4096, _ => 2048 };
         RenderingServer.DirectionalShadowAtlasSetSize(directional, q != PictureQuality.High);
         var filter = q switch
         {

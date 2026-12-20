@@ -45,6 +45,8 @@ public partial class PeopleView : Node3D
     readonly bool _threaded;
     Thread? _builder;
     int _pending;
+    // Per-build note (time and garbage) written on the build thread, printed when the figure lands.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _notes = new();
     long _objectsFrame = -1;
 
     /// <summary>Someone's foot strikes the ground: who, and where (world).</summary>
@@ -85,8 +87,12 @@ public partial class PeopleView : Node3D
         {
             try
             {
+                var allocated = GC.GetTotalAllocatedBytes();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 var person = Person.Build(job.Look);
+                _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 _done.Enqueue((job.Id, person, job.Key));
+                Tidy(_jobs.Count == 0);
             }
             catch (Exception error)
             {
@@ -94,6 +100,25 @@ public partial class PeopleView : Node3D
                 Interlocked.Decrement(ref _pending);
             }
         }
+    }
+
+    /// <summary>
+    /// A build makes a few hundred megabytes of short-lived arrays, many of them on the large object
+    /// heap, which the collector only sweeps in a full collection; left alone, the heap grew past 2 GB
+    /// while the lane's figures were cut, and the Godot objects those arrays fed (meshes' arrays, images)
+    /// waited for their finalizers. So after each build a background full collection (short pauses), and
+    /// once the queue is empty a compacting one, which hands the space back.
+    /// </summary>
+    static void Tidy(bool last)
+    {
+        if (last)
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            var info = GC.GetGCMemoryInfo();
+            GD.Print($"People: figures cut; managed live {info.PromotedBytes / (1024 * 1024)} MB of a {info.HeapSizeBytes / (1024 * 1024)} MB heap ({info.FragmentedBytes / (1024 * 1024)} MB fragmented)");
+        }
+        else GC.Collect(2, GCCollectionMode.Forced, blocking: false);
     }
 
     /// <summary>Where a person is drawn (their smoothed feet), or null before they are built.</summary>
@@ -203,7 +228,7 @@ public partial class PeopleView : Node3D
                 continue;
             }
             rig.Queued = false;
-            GD.Print($"People: {done.Id} built in {Figure.LastBuild.GetValueOrDefault("total")} ms");
+            GD.Print($"People: {done.Id} built in {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
             var old = rig.Person;
             var person = done.Person;
             person.Name = done.Id;
@@ -331,6 +356,9 @@ public partial class PeopleView : Node3D
     /// The floor under the feet (surfaceY): a short ray down the city's collision from a little above
     /// the story's floor, so treads, curbs and slabs carry the body. Nothing near: the story's floor.
     /// </summary>
+    readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = LaneCollision.WorldLayer };
+    static readonly Variant Position = "position";
+
     float FloorUnder(float x, float z, float story, float last, bool standing)
     {
         var guess = FloorEstimate(x, z, story);
@@ -338,9 +366,12 @@ public partial class PeopleView : Node3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space == null) return guess;
         var top = MathF.Max(guess, last) + 0.75f;
-        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(x, top, z), new Vector3(x, guess - 0.9f, z), LaneCollision.WorldLayer));
+        // (Every person, every frame: the query and its answer are freed here, not left to the finalizer.)
+        _ray.From = new Vector3(x, top, z);
+        _ray.To = new Vector3(x, guess - 0.9f, z);
+        using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0) return guess;
-        var y = ((Vector3)hit["position"]).Y;
+        var y = ((Vector3)hit[Position]).Y;
         // (A table top or a sill under the point is no floor.)
         return y > guess + 0.62f ? guess : y;
     }
