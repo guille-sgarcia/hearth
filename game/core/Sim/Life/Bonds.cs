@@ -97,6 +97,12 @@ public static partial class Life
         return "acquaintance";
     }
 
+    /// <summary>A crush starts when one of a pair is this drawn and the other at least <see cref="CRUSH_LOW"/>.</summary>
+    public const double CRUSH_HIGH = 46;
+    public const double CRUSH_LOW = 26;
+    /// <summary>How long a romance sits at each stage before the pair want the next one on their own (minutes); the player can still ask sooner.</summary>
+    public const double FLIRT_BEFORE_KISS = 720, DATING_BEFORE_PARTNERS = 5760, PARTNERS_BEFORE_MOVEIN = 10080;
+
     static double Chemistry(World world, string a, string b)
     {
         var (lo, hi) = Pair(a, b);
@@ -174,7 +180,7 @@ public static partial class Life
                 var fits = LifeStages.RomanceFits(world, a, b) && !Taken(world, a.Id, b.Id) && !Taken(world, b.Id, a.Id);
                 var high = Math.Max(ab.Attraction, ba.Attraction);
                 var low = Math.Min(ab.Attraction, ba.Attraction);
-                if (fits && (bond.Romance == "" || (bond.Romance == "ex" && now - bond.RomanceSince > 4320)) && high >= 50 && low >= 30)
+                if (fits && (bond.Romance == "" || (bond.Romance == "ex" && now - bond.RomanceSince > 4320)) && high >= CRUSH_HIGH && low >= CRUSH_LOW)
                 {
                     bond.Romance = "attracted";
                     bond.RomanceSince = now;
@@ -337,7 +343,8 @@ public static partial class Life
                     {
                         var pace = tone switch { "fond" => 10, "joke" or "walk" or "meal" => 7, "confide" => 6, _ => 5 };
                         var playful = Needs.TraitAxis(me.Traits.Playfulness, 0.5) * 0.15;
-                        var delta = Math.Round((Chemistry(world, id, otherId) + playful - 0.4) * pace);
+                        // (Pairs who click warm up noticeably over a few good evenings; those who don't, cool.)
+                        var delta = Math.Round((Chemistry(world, id, otherId) + playful - 0.38) * pace * 1.5);
                         if (delta != 0) SocialModel.Nudge(world, id, otherId, ("attraction", delta));
                     }
                     // A promise kept.
@@ -592,12 +599,24 @@ public static partial class Life
         AddMoodlet(world, actor, $"stung-{target.Id}", $"Stung by {t}", fear ? -10 : -5, "sad", fear ? 360 : 180, fear ? "fear" : "event");
     }
 
-    /// <summary>A visit's door stayed shut.</summary>
+    /// <summary>
+    /// A visit's door stayed shut. It is a snub only from someone who is in: an empty house is just bad luck
+    /// (a passing moodlet and a small memory about nobody, so no grudge). The grudge is held against the one at home, not the household's first name.
+    /// </summary>
     public static void OnTurnedAway(World world, Agent guest, Household home)
     {
         if (!On(world) || guest.Life == null) return;
-        var host = home.MemberIds.FirstOrDefault();
-        Remember(world, guest, "turned_away", $"{home.Name} didn't ask me in", host, -0.4, 40);
+        var host = home.MemberIds.Select((id) => Find(world, id)).FirstOrDefault((member) => member != null && Layout.ChunkContaining(member.X, member.Z)?.Id == home.HomeChunkId);
+        if (host == null)
+        {
+            AddMoodlet(world, guest, "nobody-home", $"Nobody home at {home.Name}", -1, "content", 60);
+            // Remembered, but about nobody: it feeds no grudge.
+            Remember(world, guest, "no_answer", $"Knocked at {home.Name}; nobody was in", null, -0.1, 14);
+            return;
+        }
+        // From someone who barely knows you it stings less than from someone who does.
+        var known = SocialModel.Feelings(world, host.Id, guest.Id).Familiarity >= 30;
+        Remember(world, guest, "turned_away", $"{First(host)} didn't ask me in", host.Id, known ? -0.35 : -0.2, known ? 34 : 20);
         if (guest.Life.Fears.Contains("rejection")) AddMoodlet(world, guest, "stung-door", "Turned away at the door", -8, "sad", 240, "fear");
     }
 
@@ -605,6 +624,9 @@ public static partial class Life
     {
         if (!On(world) || guest.Life == null) return;
         Wants.Fulfil(world, guest, (want) => want.Kind == "visit" && want.Target == home.Id);
+        // Being asked in is a small good memory of whoever opened the door (a counterweight to the turned-away one).
+        var host = home.MemberIds.Select((id) => Find(world, id)).FirstOrDefault((member) => member != null && member.Id != guest.Id && Layout.ChunkContaining(member.X, member.Z)?.Id == home.HomeChunkId);
+        if (host != null) Remember(world, guest, "visited", $"{First(host)} asked me in at {home.Name}", host.Id, 0.3, 24);
     }
 
     // ---- breaking up and moving in

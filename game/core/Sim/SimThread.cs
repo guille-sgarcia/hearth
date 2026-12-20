@@ -71,6 +71,8 @@ public readonly record struct AgentSnapshot(
     public string TalkLine { get; init; } = "";
     /// <summary>How they took the line (a listener): "lands", "flat", "awkward" or "offends"; empty for the speaker.</summary>
     public string TalkReaction { get; init; } = "";
+    /// <summary>What a listener says back ("Ha! Stop it!"), or empty.</summary>
+    public string TalkSay { get; init; } = "";
     public bool TalkSpeaker { get; init; }
     /// <summary>The absolute sim minute of the beat; a new value means a new line.</summary>
     public double TalkStamp { get; init; } = -1;
@@ -452,6 +454,7 @@ static class AgentSnapshotLive
             TalkLabel = talk?.Label ?? "",
             TalkLine = talk?.Line ?? "",
             TalkReaction = talk?.Reaction ?? "",
+            TalkSay = talk?.Say ?? "",
             TalkSpeaker = talk?.Speaker ?? false,
             TalkStamp = talk?.Stamp ?? -1,
             Held = Live.Held(world, agent),

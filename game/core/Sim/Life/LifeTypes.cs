@@ -75,6 +75,8 @@ public sealed class AgentLife : JsObject
     /// <summary>Minutes of conversation lately (rises while talking, ebbs after); "talked out" past a while.</summary>
     public double? Talked { get; set; }
     public double? CarryUntil { get; set; }
+    /// <summary>Times the walk over to a moving partner has been turned toward them (a few, then they give up). Null when not chasing.</summary>
+    public double? Chased { get; set; }
 
     // Derived each life minute; not saved.
     [JsonIgnore] public double Mood { get; set; }
@@ -135,6 +137,10 @@ public sealed class LifeState : JsObject
     public List<SharedMeal>? Meals { get; set; }
     /// <summary>Houses edited enough to be news (<see cref="HomeRooms.Notice"/>). Missing until one is.</summary>
     public List<Renovation>? Renovations { get; set; }
+    /// <summary>When each plant was last watered (absolute sim minute), by object id (core/Sim/Live/Plants). Null with no plants.</summary>
+    public OrderedMap<double>? Watered { get; set; }
+    /// <summary>The line templates each pair heard lately ("a|b" → keys, oldest first), so talk does not repeat (core/Sim/Live/Lines).</summary>
+    public OrderedMap<List<string>>? Said { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>

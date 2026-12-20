@@ -119,7 +119,8 @@ public static class LiveOffers
         var offer = ByLabel(label);
         var id = offer?.Id;
         if (clip == "cook") Cooked(world, agent, obj, id ?? "cook");
-        if (verb == "eat" && clip is "eat" or "dish" && obj != null) AteAtHome(world, agent, obj);
+        if (verb == "eat" && clip is "eat" or "dish" or "snack" && obj != null) AteAtHome(world, agent, obj);
+        if (clip == "water" && obj != null) Plants.Watered(world, agent, obj);
         switch (id)
         {
             case "relax":
@@ -235,23 +236,36 @@ public static class LiveOffers
         return meals.FirstOrDefault((m) => m.HouseholdId == householdId && m.Servings > 0 && m.Until > now);
     }
 
+    /// <summary>How long a household meal keeps in the larder once it has gone cold (sim minutes).</summary>
+    public const double LEFTOVER_MINUTES = 1440;
+
+    static bool Stores(string fixture) => fixture is "larder" or "cupboard";
+
     static void AteAtHome(World world, Agent agent, SimObject obj)
     {
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId);
         if (home == null || obj.ChunkId != home.HomeChunkId) return;
         var meal = MealFor(world, home.Id);
         if (meal == null || meal.Ate.Contains(agent.Id)) return;
+        var fixture = ObjectActions.FixtureOf(obj);
+        var leftover = meal.Leftover == true;
+        // A snack from the larder is the meal only once it has been put away there.
+        if (!leftover && fixture == "larder") return;
+        if (leftover && !Stores(fixture) && fixture != "table") return;
         meal.Servings -= 1;
         meal.Ate.Add(agent.Id);
         var word = QualityWord(meal.Quality);
         var cook = world.Agents.FirstOrDefault((a) => a.Id == meal.CookId);
         var whose = cook == null || cook.Id == agent.Id ? "my" : $"{Life.First(cook)}'s";
         var (value, emotion) = word switch { "burnt" => (-4.0, "sad"), "decent" => (2.0, "content"), "tasty" => (5.0, "happy"), _ => (8.0, "happy") };
-        Life.AddMoodlet(world, agent, "meal", $"Ate {whose} {word} {meal.Dish}", value, emotion, 240);
+        if (leftover) value = value > 0 ? Math.Max(1, Math.Round(value * 0.6)) : value / 2;
+        Life.AddMoodlet(world, agent, "meal", leftover ? $"Ate {whose} leftover {meal.Dish}" : $"Ate {whose} {word} {meal.Dish}", value, emotion, 240);
         if (cook == null || cook.Id == agent.Id) return;
         var liked = meal.Quality >= 0.4;
-        SocialModel.Nudge(world, agent.Id, cook.Id, ("friendship", liked ? 2 : -1), ("closeness", liked ? 1 : 0));
-        Life.Remember(world, agent, "meal", liked ? $"{Life.First(cook)} cooked us {meal.Dish}" : $"{Life.First(cook)} burnt the {meal.Dish}", cook.Id, liked ? 0.45 : -0.2, 30);
+        SocialModel.Nudge(world, agent.Id, cook.Id, ("friendship", liked ? (leftover ? 1 : 2) : -1), ("closeness", liked && !leftover ? 1 : 0));
+        Life.Remember(world, agent, "meal",
+            liked ? (leftover ? $"Had {Life.First(cook)}'s {meal.Dish} cold from the larder" : $"{Life.First(cook)} cooked us {meal.Dish}") : $"{Life.First(cook)} burnt the {meal.Dish}",
+            cook.Id, liked ? (leftover ? 0.3 : 0.45) : -0.2, leftover ? 24 : 30);
         // The cook remembers how it went down (once a meal: the first to eat it says so).
         if (meal.Ate.Count == 1 || (meal.Ate.Count == 2 && meal.Ate[0] == cook.Id))
         {
@@ -260,12 +274,24 @@ public static class LiveOffers
         }
     }
 
-    /// <summary>Clear meals gone cold. Once a sim minute.</summary>
+    /// <summary>
+    /// Once a sim minute: a household meal that goes cold with servings left, and a member who has not
+    /// eaten, is put away in the larder for a day (<see cref="SharedMeal.Leftover"/>); the rest are cleared.
+    /// </summary>
     public static void Tidy(World world)
     {
         var meals = world.Life?.Meals;
         if (meals == null || meals.Count == 0) return;
         var now = Life.Now(world);
+        foreach (var meal in meals)
+        {
+            if (meal.Until > now || meal.Servings <= 0 || meal.Leftover == true) continue;
+            var home = world.Households.FirstOrDefault((h) => h.Id == meal.HouseholdId);
+            if (home == null || !home.MemberIds.Any((id) => !meal.Ate.Contains(id))) continue;
+            if (!world.Objects.Any((o) => o.ChunkId == home.HomeChunkId && Stores(ObjectActions.FixtureOf(o)))) continue;
+            meal.Leftover = true;
+            meal.Until = now + LEFTOVER_MINUTES;
+        }
         meals.RemoveAll((m) => m.Until <= now || m.Servings <= 0);
     }
 
@@ -280,6 +306,8 @@ public static class LiveOffers
         var obj = world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId);
         if (obj == null || obj.ChunkId != agent.HomeChunkId) return 0;
         var fixture = ObjectActions.FixtureOf(obj);
+        // Leftovers come out of the larder (or the cupboard).
+        if (meal.Leftover == true) return Stores(fixture) && agent.Needs.Hunger < 70 ? 14 : 0;
         // At the table where there is one; from the cupboard in a house without.
         if (fixture == "table") return 22;
         return fixture == "cupboard" && !world.Objects.Any((o) => o.ChunkId == obj.ChunkId && ObjectActions.FixtureOf(o) == "table") ? 18 : 0;
@@ -297,9 +325,15 @@ public static class LiveOffers
         {
             if (obj.ChunkId != agent.HomeChunkId || obj.Unreachable == true) continue;
             var fixture = ObjectActions.FixtureOf(obj);
-            if (fixture is not ("larder" or "counter" or "cupboard" or "desk" or "bed" or "lounge" or "bookcase")) continue;
+            if (fixture is not ("larder" or "counter" or "cupboard" or "desk" or "bed" or "lounge" or "bookcase" or "plant")) continue;
             if (ObjectActions.ReservedBy(world, obj.Id, agent.Id)) continue;
             var far = Math.Sqrt(Sq(agent.X - obj.UseX) + Sq(agent.Z - obj.UseZ)) * 0.35;
+            if (fixture == "plant")
+            {
+                var want = Plants.Want(world, agent, obj);
+                if (double.IsFinite(want)) consider(want - far, Intent.Use("work", obj.Id, "water"));
+                continue;
+            }
             if (fixture is "larder" or "counter" or "cupboard")
             {
                 if (obj.Servings is <= 0) continue;

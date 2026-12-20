@@ -32,7 +32,7 @@ public sealed class TalkBubbles
         foreach (var talk in s.Talks)
         {
             seen.Add(talk.AgentId);
-            var key = $"{talk.Topic}|{talk.Line}|{talk.Reaction}|{talk.Speaker}";
+            var key = $"{talk.Topic}|{talk.Line}|{talk.Reaction}|{talk.Say}|{talk.Speaker}";
             if (shown.TryGetValue(talk.AgentId, out var old) && old.Key == key)
             {
                 shown[talk.AgentId] = (old.Panel, talk, key);
@@ -69,7 +69,7 @@ public sealed class TalkBubbles
         }
         else
         {
-            var word = Text("TalkReaction", Word(talk.Reaction));
+            var word = Text("TalkReaction", talk.Say.Length > 0 ? talk.Say : Word(talk.Reaction));
             word.AddThemeColorOverride("font_color", Tone(talk.Reaction));
             column.AddChild(word);
         }

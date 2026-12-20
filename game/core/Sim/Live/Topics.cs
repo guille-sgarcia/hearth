@@ -167,7 +167,7 @@ public static class Topics
 
         var romance = Life.RomanceOf(world, speaker.Id, listener.Id);
         var fits = LifeStages.RomanceFits(world, speaker, listener) && !Life.Taken(world, speaker.Id, listener.Id);
-        if (fits && (mine.Attraction >= 38 || romance is "flirting" or "dating" or "partners" or "living"))
+        if (fits && (mine.Attraction >= 34 || romance is "flirting" or "dating" or "partners" or "living"))
             list.Add(new("flirt", "Flirt", Math.Max(0.5, (mine.Attraction - 30) * 0.12) + (feeling == "flirty" ? 4 : 0) + (romance.Length > 0 && romance != "ex" ? 2 : 0)));
 
         if (mine.Trust >= 38 || stage >= 3)
@@ -188,99 +188,9 @@ public static class Topics
 
     // ---- the lines
 
-    static string Pick(World world, string[] lines, string key, double salt) =>
-        lines[(int)Math.Floor(Life.Hash(world, key, "line", salt) * lines.Length) % lines.Length];
-
-    /// <summary>The line as said: short enough for a bubble.</summary>
-    public static string Line(World world, Agent speaker, Agent listener, TopicOption topic, double salt)
-    {
-        var key = speaker.Id + topic.Id;
-        var them = Life.First(listener);
-        switch (topic.Id)
-        {
-            case "weather":
-            {
-                var sky = Weathers.WeatherOf(world).Kind;
-                var celsius = world.Town != null ? Seasons.TemperatureOf(world) : 12;
-                var season = world.Town != null ? Seasons.DateOf(world).Name : "Spring";
-                if (sky == "snow") return Pick(world, new[] { "Snow again!", "Look at all this snow.", "Mind the ice out there." }, key, salt);
-                if (sky is "rain" or "storm") return Pick(world, new[] { "Some rain, eh?", "Soaked on the way here.", "Will it ever stop?" }, key, salt);
-                if (celsius < 3) return Pick(world, new[] { "Cold one today.", "My hands are frozen." }, key, salt);
-                if (celsius > 24) return Pick(world, new[] { "Hot one today!", "Too warm to move." }, key, salt);
-                return Pick(world, new[] { $"{season} already.", "Lovely day for it.", "Nice out, isn't it?" }, key, salt);
-            }
-            case "work":
-            {
-                var place = WorkplaceOf(world, speaker) ?? "work";
-                return Pick(world, new[] { $"Long day at the {place}.", $"The {place} was busy today.", $"Things at the {place}..." }, key, salt);
-            }
-            case "hobby":
-            {
-                var hobby = topic.About ?? "books";
-                return Pick(world, new[] { $"Done any {hobby} lately?", $"I've been into {hobby} again.", $"Got a minute for {hobby} talk?" }, key, salt);
-            }
-            case "event":
-            {
-                var happening = topic.About != null ? Happenings.EventById(world, topic.About) : null;
-                var name = happening != null ? Happenings.Named(world, happening) : "the happening";
-                return happening?.State == "on"
-                    ? Pick(world, new[] { $"Some crowd at {name}!", $"Isn't {name} fun?" }, key, salt)
-                    : Pick(world, new[] { $"Going to {name}?", $"Can't wait for {name}." }, key, salt);
-            }
-            case "gossip":
-            {
-                var memory = speaker.Memory.FirstOrDefault((m) => m.Id == topic.MemoryId);
-                var name = Life.NameOf(world, topic.About);
-                if ((memory?.Slant ?? 0) < 0) return Pick(world, new[] { $"Did you hear about {name}?", $"{name}... don't get me started.", $"You won't believe what {name} did." }, key, salt);
-                return Pick(world, new[] { $"{name} has been so kind lately.", $"Have you met {name} properly?", $"{name}'s good company, you know." }, key, salt);
-            }
-            case "memory":
-            {
-                var memory = speaker.Memory.FirstOrDefault((m) => m.Id == topic.MemoryId);
-                return memory != null ? Remembering(memory) : "Remember that?";
-            }
-            case "flirt":
-                return Pick(world, new[] { "You look nice today.", $"I like talking to you, {them}.", "Has anyone told you that smile...", "Doing anything later?" }, key, salt);
-            case "deep":
-                return Pick(world, new[] { "Can I tell you something?", "Do you ever wonder where it's all going?", "I've been thinking about my life.", "What do you want, really?" }, key, salt);
-            case "complain":
-                if (speaker.Needs.Hunger < 30) return "I'm starving.";
-                if (speaker.Needs.Energy < 25) return "I'm so tired.";
-                return Pick(world, new[] { "What a day.", "Nothing's going right.", "Honestly, some people!" }, key, salt);
-            case "joke":
-                return Pick(world, new[] { "So a ferry walks into a bar...", "Heard the one about the kiln?", "Knock knock.", "Why did the goose cross Cinder Lane?" }, key, salt);
-            case "tease":
-                return Life.FeudOf(world, speaker.Id, listener.Id).Length > 0
-                    ? Pick(world, new[] { $"Nice shoes, {them}. Not.", "Still here, are you?" }, key, salt)
-                    : Pick(world, new[] { $"Oh, {them}, you would.", "Still losing at cards?", "Nice hat. Very brave." }, key, salt);
-            default:
-                return Pick(world, new[] { "How's your day going?", "Busy day?", "Good to see you.", "What have you been up to?" }, key, salt);
-        }
-    }
-
-    /// <summary>A shared memory as said: "Remember the bonfire?"</summary>
-    static string Remembering(Memory memory)
-    {
-        var text = memory.Text;
-        if (text.StartsWith("Went to ", StringComparison.Ordinal))
-        {
-            var rest = text["Went to ".Length..];
-            var with = rest.IndexOf(" with ", StringComparison.Ordinal);
-            return $"Remember {(with > 0 ? rest[..with] : rest)}?";
-        }
-        if (text.StartsWith("Had people round for ", StringComparison.Ordinal)) return $"Remember {text["Had people round for ".Length..]}?";
-        return memory.Kind switch
-        {
-            "meal" => "Remember that meal we had?",
-            "good_talk" or "confided" => "I keep thinking about our talk.",
-            "first_kiss" => "Remember our first kiss?",
-            "gift" => "I still have that gift.",
-            "friends" => "Glad we're friends, you know.",
-            "kind" => "You were so kind the other day.",
-            "together" => "Still can't believe we're together.",
-            _ => "Remember that?",
-        };
-    }
+    /// <summary>The line as said: short enough for a bubble (<see cref="Lines.Say"/>; this does not note it as heard).</summary>
+    public static string Line(World world, Agent speaker, Agent listener, TopicOption topic, double salt) =>
+        Lines.Say(world, speaker, listener, topic, salt).Line;
 
     /// <summary>How a listener's reaction reads in a bubble.</summary>
     public static string ReactionWord(string kind, string topic) => kind switch

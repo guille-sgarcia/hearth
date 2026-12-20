@@ -57,7 +57,8 @@ public static class SocialOffers
         var friendship = SocialModel.Feelings(world, target.Id, actor.Id).Friendship;
         if (friendship >= 48) return true;
         if (target.Needs.Social < 48) return true;
-        if (friendship < 12 && target.Needs.Social > 55) return false;
+        // In a world with lives, a neighbour who barely knows you is less quick to wave you off.
+        if (!world.LifeOff ? friendship < 8 && target.Needs.Social > 62 : friendship < 12 && target.Needs.Social > 55) return false;
         return target.Needs.Social < 70;
     }
 
@@ -132,7 +133,9 @@ public static class SocialOffers
         if (b is "chat" or "joke" or "meal" or "sit" or "walk" or "kind" && !Willing(world, actor, target))
         {
             if (pose == "walk") return SocialReply.Change("walk", $"{name} doesn't stop, but you can walk along.");
-            return SocialReply.Refuse($"{name} keeps their distance.", true);
+            // (With lives: a near stranger saying "not now" is no snub; from someone who knows you, or holds a grudge, it is.)
+            var snub = world.LifeOff || toward.Familiarity >= 40 || toward.Resentment >= 30;
+            return SocialReply.Refuse($"{name} keeps their distance.", snub);
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
         return SocialReply.Accept($"{name} is in.");

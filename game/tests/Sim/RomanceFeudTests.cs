@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Sim;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>
+/// Romance and feuds over weeks of the lane: a few should happen in a few weeks (crushes, flirting, a
+/// date or two, now and then a couple, a rivalry), without the lane turning into a soap opera.
+/// <c>HEARTH_MEASURE=1</c> also runs the long measurement (three seeds, three weeks) and prints it.
+/// </summary>
+public class RomanceFeudTests
+{
+    readonly ITestOutputHelper output;
+    public RomanceFeudTests(ITestOutputHelper output) => this.output = output;
+
+    public sealed class Tally
+    {
+        public int Crushes, Flirting, Dating, Partners, Living, Breakups, Rivals, Enemies, Mended;
+        public List<string> Log = new();
+
+        public override string ToString() =>
+            $"crushes {Crushes}, flirting {Flirting}, dating {Dating}, partners {Partners}, living {Living}, breakups {Breakups}, rivals {Rivals}, enemies {Enemies}, mended {Mended}";
+
+        public static Tally Sum(IEnumerable<Tally> all)
+        {
+            var t = new Tally();
+            foreach (var x in all)
+            {
+                t.Crushes += x.Crushes; t.Flirting += x.Flirting; t.Dating += x.Dating; t.Partners += x.Partners; t.Living += x.Living;
+                t.Breakups += x.Breakups; t.Rivals += x.Rivals; t.Enemies += x.Enemies; t.Mended += x.Mended;
+            }
+            return t;
+        }
+    }
+
+    /// <summary>Run the lane for <paramref name="days"/> days and count every romance and feud step pairs take.</summary>
+    public static Tally Measure(double seed, int days)
+    {
+        var world = Worlds.CreateLane(seed);
+        // Headless, the played person would stand starving all run and sour their household; here
+        // everyone lives by themselves, as in LifeTests' week.
+        foreach (var agent in world.Agents) agent.Role = "resident";
+        var tally = new Tally();
+        var seen = new Dictionary<string, (string Romance, string Feud)>();
+        var step = 1 / Time.DEFAULT_TIMESCALE;
+        var start = world.Clock.Day;
+        var next = 0.0;
+        while (world.Clock.Day < start + days)
+        {
+            SimLoop.Simulate(world, step);
+            var now = world.Clock.Day * 1440 + world.Clock.Minute;
+            if (now < next) continue;
+            next = now + 10;
+            foreach (var bond in world.Life?.Bonds ?? new List<PairBond>())
+            {
+                var key = bond.A + "|" + bond.B;
+                seen.TryGetValue(key, out var was);
+                was.Romance ??= "";
+                was.Feud ??= "";
+                if (bond.Romance != was.Romance)
+                {
+                    switch (bond.Romance)
+                    {
+                        case "attracted": tally.Crushes++; break;
+                        case "flirting": tally.Flirting++; break;
+                        case "dating": tally.Dating++; break;
+                        case "partners": tally.Partners++; break;
+                        case "living": tally.Living++; break;
+                        case "ex": tally.Breakups++; break;
+                    }
+                    if (bond.Romance.Length > 0) tally.Log.Add($"day {world.Clock.Day - start} {key}: {was.Romance} -> {bond.Romance}");
+                }
+                if (bond.Feud != was.Feud)
+                {
+                    if (bond.Feud == "rivals" && was.Feud == "") tally.Rivals++;
+                    else if (bond.Feud == "enemies") tally.Enemies++;
+                    else if (bond.Feud == "") tally.Mended++;
+                    tally.Log.Add($"day {world.Clock.Day - start} {key}: feud {was.Feud} -> {bond.Feud}");
+                }
+                seen[key] = (bond.Romance, bond.Feud);
+            }
+        }
+        return tally;
+    }
+
+    /// <summary>
+    /// Three weeks on two seeds, everyone living by themselves. Before the tuning these two runs gave one
+    /// crush and one date between them and 14 rivalries, 9 of them turned enemies (housemates included); on
+    /// 20 Dec 2026 they gave 3 crushes, 3 dates, 3 couples, one move-in and 2 rivalries, one turned enemies.
+    /// </summary>
+    [Fact]
+    public void ThreeWeeksHaveSomeRomanceAndAFeudButNoSoapOpera()
+    {
+        var runs = new[] { 7.0, 1234.0 }.Select((seed) => Measure(seed, 21)).ToList();
+        foreach (var run in runs)
+        {
+            output.WriteLine(run.ToString());
+            foreach (var line in run.Log) output.WriteLine("  " + line);
+        }
+        var all = Tally.Sum(runs);
+        output.WriteLine("both: " + all);
+        // Something happens: crushes, someone flirts and goes on a date, someone falls out.
+        Assert.InRange(all.Crushes, 2, 12);
+        Assert.InRange(all.Flirting, 2, 10);
+        Assert.InRange(all.Dating, 2, 8);
+        Assert.InRange(all.Rivals, 1, 8);
+        // But not a soap opera: few couples, few move-ins, hardly any enemies or breakups.
+        Assert.InRange(all.Partners, 0, 5);
+        Assert.InRange(all.Living, 0, 3);
+        Assert.InRange(all.Enemies, 0, 3);
+        Assert.InRange(all.Breakups, 0, 2);
+    }
+
+    [Fact]
+    public void ThreeWeeksOnThreeSeeds()
+    {
+        if (Environment.GetEnvironmentVariable("HEARTH_MEASURE") != "1") return;
+        var runs = new[] { 7.0, 42.0, 1234.0 }.Select((seed) => (seed, Measure(seed, 21))).ToList();
+        foreach (var (seed, run) in runs)
+        {
+            output.WriteLine($"seed {seed}: {run}");
+            foreach (var line in run.Log) output.WriteLine("  " + line);
+        }
+        output.WriteLine("all: " + Tally.Sum(runs.Select((r) => r.Item2)));
+    }
+}

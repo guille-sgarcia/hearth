@@ -200,13 +200,18 @@ public static partial class Actions
         return Commute.ChooseCommute(new CommuteChoice(meters, wet, late));
     }
 
-    /// <summary>Residents with a Cinder Lane job walk or ride there while the shift is open, and back home when it closes.</summary>
+    /// <summary>
+    /// Residents with a Cinder Lane job walk or ride there while the shift is open, and back home when it closes.
+    /// A person whose autonomy is off sets out for neither (a missed shift is still missed): the player sends
+    /// them, and once they stand at the workplace in shift hours the shift begins as for anyone.
+    /// </summary>
     public static void UpdateCommutes(World world)
     {
         foreach (var agent in world.Agents)
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            var self = Autonomy.MayThink(world, agent);
             // Weekends (Town): Sunday off for everyone, Saturday for all but the bakery and the market.
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
@@ -224,7 +229,7 @@ public static partial class Actions
                     Life.OnShiftMissed(world, agent, job.Site.Name);
                 }
                 var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || (there && !home);
-                if (!leavingWork || home) continue;
+                if (!leavingWork || home || !self) continue;
                 if (!GoingTo(agent, toHome))
                 {
                     CancelAction(world, agent);
@@ -247,7 +252,7 @@ public static partial class Actions
                 continue;
             }
 
-            if (GoingTo(agent, toWork)) continue;
+            if (GoingTo(agent, toWork) || !self) continue;
             if (!CanLeaveForWork(world, agent)) continue;
             if (PostureOf(agent) != null) CancelAction(world, agent);
             var late = phase == "open" && Commute.RunningLate(minute, job.Start, false);
@@ -377,7 +382,14 @@ public static partial class Actions
         {
             var home = Households.HouseholdById(world, next.HostHouseholdId!);
             Commit(world, agent, replacing, null);
-            if (home != null && !Households.ArriveGuest(world, agent, home.Id) && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+            if (home != null)
+            {
+                // The walk's arrival tells the life layer as the doorstep case above does (it used to say nothing).
+                var asked = Households.ArriveGuest(world, agent, home.Id);
+                if (!asked && agent.Role == "player") Notify(world, $"{home.Name} does not ask you in");
+                if (asked) Life.OnVisited(world, agent, home);
+                else Life.OnTurnedAway(world, agent, home);
+            }
             PromoteQueue(world, agent);
             return;
         }

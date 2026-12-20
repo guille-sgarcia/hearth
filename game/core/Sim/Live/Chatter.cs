@@ -5,7 +5,7 @@ using System.Linq;
 namespace Hearth.Core.Sim;
 
 /// <summary>What the view and the HUD read of a person's part in a conversation now.</summary>
-public readonly record struct TalkView(string Topic, string Label, string Line, string Reaction, bool Speaker, double Stamp);
+public readonly record struct TalkView(string Topic, string Label, string Line, string Reaction, bool Speaker, double Stamp, string Say = "");
 
 /// <summary>
 /// Conversations with content (Live mode). A conversation group (<see cref="Conversation"/>, from the
@@ -112,7 +112,9 @@ public static class Chatter
         chat.ToId = listener.Id;
         chat.About = topic.About;
         chat.MemoryId = topic.MemoryId;
-        chat.Line = Topics.Line(world, speaker, listener, topic, salt);
+        var (line, key) = Lines.Say(world, speaker, listener, topic, salt);
+        chat.Line = line;
+        foreach (var other in present) if (other.Id != speaker.Id) Lines.Heard(world, speaker.Id, other.Id, key);
         chat.At = now;
         chat.Next = now + BEAT_MINUTES;
         chat.Beats += 1;
@@ -124,7 +126,7 @@ public static class Chatter
         foreach (var other in others)
         {
             var kind = Outcome(world, speaker, other, topic, salt);
-            chat.Reactions.Add(new ChatReaction { Id = other.Id, Kind = kind });
+            chat.Reactions.Add(new ChatReaction { Id = other.Id, Kind = kind, Say = Lines.React(world, other, topic.Id, kind, salt) });
             Apply(world, speaker, other, topic, kind, other.Id == listener.Id);
             if (kind == "lands") landed = true;
             if (kind is "lands" or "flat") sour = false;
@@ -438,6 +440,6 @@ public static class Chatter
         if (chat.SpeakerId == agent.Id) return new TalkView(chat.Topic, Topics.Label(chat.Topic), chat.Line, "", true, chat.At);
         var reaction = chat.Reactions.FirstOrDefault((r) => r.Id == agent.Id);
         if (reaction == null) return null;
-        return new TalkView(chat.Topic, Topics.Label(chat.Topic), "", reaction.Kind, false, chat.At);
+        return new TalkView(chat.Topic, Topics.Label(chat.Topic), "", reaction.Kind, false, chat.At, reaction.Say ?? "");
     }
 }

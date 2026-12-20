@@ -128,7 +128,11 @@ public static partial class Life
                 Wants.Maintain(world, agent);
             }
         }
-        if (newDay) MemoryDrift(world);
+        if (newDay)
+        {
+            MemoryDrift(world);
+            Forgive(world);
+        }
         HomeRooms.Notice(world);
         foreach (var agent in world.Agents) Moods.Refresh(world, agent);
         Live.Tick(world);
@@ -234,6 +238,29 @@ public static partial class Life
                 if (delta > 0) SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
                 else SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
             }
+        }
+    }
+
+    /// <summary>Resentment eases a little each day this much (more between kin and under one roof).</summary>
+    public const double FORGIVE_PER_DAY = 1.5;
+
+    /// <summary>
+    /// Once a day grudges ease: resentment drifts down unless something keeps it up (a fresh argument, a
+    /// memory that still stings through <see cref="MemoryDrift"/>). Kin and housemates let go faster, the
+    /// sociable faster than the rest. Without this, every slight added up for good and the lane ended in feuds.
+    /// </summary>
+    static void Forgive(World world)
+    {
+        if (world.Society == null) return;
+        foreach (var row in world.Society.Feelings)
+        {
+            if (row.Resentment <= 0) continue;
+            var me = Find(world, row.From);
+            var other = Find(world, row.To);
+            if (me == null || other == null) continue;
+            var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
+            if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
+            row.Resentment = Math.Max(0, row.Resentment - ease);
         }
     }
 

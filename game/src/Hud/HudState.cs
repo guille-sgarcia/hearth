@@ -63,7 +63,7 @@ public sealed record HudQueueItem(string Kind, string AgentId, int Index, string
 /// or a listener's reaction ("lands", "flat", "awkward", "offends"). <see cref="Age"/> is sim minutes
 /// since it was said, so the bubble can fade.
 /// </summary>
-public sealed record HudTalk(string AgentId, double X, double Y, double Z, string Topic, string Label, string Line, string Reaction, bool Speaker, double Age);
+public sealed record HudTalk(string AgentId, double X, double Y, double Z, string Topic, string Label, string Line, string Reaction, bool Speaker, double Age, string Say = "");
 
 /// <summary>One line of an action card.</summary>
 public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint);

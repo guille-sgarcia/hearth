@@ -59,6 +59,8 @@ public static class LifeSave
         if (life.Carry != null && (life.Carry is not ("groceries") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
+        if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
+        else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
     }
 
     public static void CleanWorld(World world)
@@ -99,6 +101,22 @@ public static class LifeSave
                 .Select((r) => { r.Seen = (r.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return r; })
                 .GroupBy((r) => r.House).Select((g) => g.First()).ToList();
             if (state.Renovations.Count == 0) state.Renovations = null;
+        }
+        if (state.Watered != null)
+        {
+            var watered = new OrderedMap<double>();
+            foreach (var (id, at) in state.Watered) if (id != null && double.IsFinite(at)) watered[id] = at;
+            state.Watered = watered.Count > 0 ? watered : null;
+        }
+        if (state.Said != null)
+        {
+            var said = new OrderedMap<List<string>>();
+            foreach (var (pair, keys) in state.Said)
+            {
+                var kept = (keys ?? new List<string>()).Where((k) => !string.IsNullOrEmpty(k)).Distinct().TakeLast(Lines.RECENT).ToList();
+                if (pair != null && pair.Contains('|') && kept.Count > 0) said[pair] = kept;
+            }
+            state.Said = said.Count > 0 ? said : null;
         }
         if (state.Meals != null)
         {
