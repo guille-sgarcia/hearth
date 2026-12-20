@@ -208,12 +208,20 @@ public sealed class LaneMaterials
         Recolor();
     }
 
-    /// <summary>The materials that take snow on top (<see cref="SeasonLook"/>): lawns, ground, paths and roofs.</summary>
-    public IEnumerable<StandardMaterial3D> SnowCatchers()
+    /// <summary>
+    /// The materials that take snow on top (<see cref="SeasonLook"/>): lawns, ground, paths and roofs, with
+    /// how much of the cover each keeps (the road and paths are walked and driven into slush).
+    /// </summary>
+    public IEnumerable<(StandardMaterial3D Material, float Hold)> SnowCatchers()
     {
         foreach (var (mat, kind) in _seen)
-            if (kind is Surface.Lawn or Surface.Ground or Surface.Path or Surface.Roof) yield return mat;
+            if (kind is Surface.Lawn or Surface.Roof) yield return (mat, 1f);
+            else if (kind is Surface.Ground) yield return (mat, IsRoad(mat) ? 0.6f : 1f);
+            else if (kind is Surface.Path) yield return (mat, 0.8f);
     }
+
+    // ("Ground" is the lane's street: the asphalt and its painted lines are one textured material.)
+    static bool IsRoad(Material mat) => mat.ResourceName == "Ground" || mat.ResourceName.Contains("Road", System.StringComparison.OrdinalIgnoreCase) || mat.ResourceName.Contains("Asphalt", System.StringComparison.OrdinalIgnoreCase);
 
     void Recolor()
     {

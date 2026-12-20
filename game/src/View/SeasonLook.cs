@@ -15,6 +15,9 @@ public sealed class SeasonLook
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, diffuse_lambert, specular_schlick_ggx;
 uniform float cover = 0.0;
+// How much of the cover a surface keeps: 1 on lawns and roofs, less on paths and the road, which are
+// walked and driven into grey slush with the dark showing through.
+uniform float hold = 1.0;
 varying vec3 world_pos;
 varying vec3 world_normal;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -30,29 +33,46 @@ void vertex() {
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
-	float up = smoothstep(0.35, 0.8, world_normal.y);
+	// Pitched roofs hold a thinner coat than the flat, so their courses still show through.
+	float up = smoothstep(0.45, 0.97, world_normal.y);
 	float drift = noise(world_pos.xz * 0.45) * 0.65 + noise(world_pos.xz * 2.3) * 0.35;
 	float lie = smoothstep(0.0, 0.35, cover * 1.35 - drift * 0.6 - (1.0 - up) * 0.4);
-	ALPHA = up * lie * 0.94;
-	// Fresh snow is not paint: a faint blue in the hollows and a fine sparkle grain.
+	// The road and paths are worn into long grey runs (wheels and feet, along the lane) with the
+	// ground showing between; lawns and roofs keep the whole cover.
+	float tracks = noise(vec2(world_pos.x * 0.12, world_pos.z * 1.7)) * 0.7 + noise(world_pos.xz * 1.1) * 0.3;
+	lie *= 1.0 - (1.0 - hold) * 2.0 * smoothstep(0.3, 0.62, tracks);
+	ALPHA = mix(0.3, 1.0, up * up) * lie * 0.94;
+	// Fresh snow is not paint: blue in the hollows, a fine sparkle grain, and no brighter than paper
+	// (pure white under a clear noon sun blew the whole street out). Trodden snow is greyer.
 	float grain = noise(world_pos.xz * 18.0);
-	ALBEDO = mix(vec3(0.82, 0.86, 0.93), vec3(0.96, 0.97, 0.99), drift) * (0.95 + 0.05 * grain);
+	vec3 fresh = mix(vec3(0.72, 0.77, 0.86), vec3(0.88, 0.9, 0.92), drift) * (0.94 + 0.06 * grain);
+	ALBEDO = mix(fresh * vec3(0.74, 0.74, 0.76), fresh, hold);
 	ROUGHNESS = 0.6 + 0.3 * grain;
 	SPECULAR = 0.35;
 }
 ";
 
     readonly LaneMaterials _materials;
-    readonly ShaderMaterial _snow;
+    readonly Shader _shader = new() { Code = SnowShader };
+    readonly System.Collections.Generic.Dictionary<float, ShaderMaterial> _passes = new();
     float _cover = -1;
-    readonly System.Collections.Generic.List<StandardMaterial3D> _catchers = new();
+    readonly System.Collections.Generic.List<(StandardMaterial3D Mat, ShaderMaterial Pass)> _catchers = new();
 
     public SeasonLook(LaneMaterials materials)
     {
         _materials = materials;
-        _snow = new ShaderMaterial { Shader = new Shader { Code = SnowShader }, RenderPriority = 1 };
-        _snow.SetShaderParameter("cover", 0f);
-        foreach (var mat in materials.SnowCatchers()) if (mat.NextPass == null) _catchers.Add(mat);
+        foreach (var (mat, hold) in materials.SnowCatchers())
+        {
+            if (mat.NextPass != null) continue;
+            if (!_passes.TryGetValue(hold, out var pass))
+            {
+                pass = new ShaderMaterial { Shader = _shader, RenderPriority = 1 };
+                pass.SetShaderParameter("cover", 0f);
+                pass.SetShaderParameter("hold", hold);
+                _passes[hold] = pass;
+            }
+            _catchers.Add((mat, pass));
+        }
     }
 
     /// <summary>Leaf and lawn tints by the share of the year gone (0 the first of spring), smoothly round the year.</summary>
@@ -78,8 +98,8 @@ void fragment() {
         _materials.SetSeasonTint(leaves, lawns);
         if (Mathf.Abs(snow - _cover) < 0.002f) return;
         // No pass at all on a bare street: it costs nothing until snow lies.
-        if ((snow > 0.01f) != (_cover > 0.01f)) foreach (var mat in _catchers) mat.NextPass = snow > 0.01f ? _snow : null;
+        if ((snow > 0.01f) != (_cover > 0.01f)) foreach (var (mat, pass) in _catchers) mat.NextPass = snow > 0.01f ? pass : null;
         _cover = snow;
-        _snow.SetShaderParameter("cover", snow);
+        foreach (var pass in _passes.Values) pass.SetShaderParameter("cover", snow);
     }
 }
