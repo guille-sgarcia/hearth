@@ -106,6 +106,8 @@ public sealed class SimSnapshot
     /// <summary>The sky now ("clear", "rain", "snow"...), with the season, and the air in °C.</summary>
     public string Sky { get; internal set; } = "clear";
     public double Celsius { get; internal set; } = 12;
+    /// <summary>A duty asked for a piece laid out (Duties "lay"): the view opens build mode.</summary>
+    public bool WantsBuild { get; internal set; }
 
     internal void Fill(World world, long frame, long substeps, double pace, long worldVersion)
     {
@@ -118,6 +120,7 @@ public sealed class SimSnapshot
         WorldVersion = worldVersion;
         BuildRevision = world.BuildRevision;
         Seed = world.Seed;
+        WantsBuild = world.Duties?.Posts.Exists((post) => post.WantsBuild) == true;
         Agents.Clear();
         foreach (var agent in world.Agents)
         {
