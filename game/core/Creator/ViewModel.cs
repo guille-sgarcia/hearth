@@ -32,6 +32,7 @@ public static partial class CreatorVM
         ["clothes"] = Tabs(("overview", "Overview"), ("top", "Tops"), ("bottom", "Bottoms"), ("full", "Full-body"), ("shoes", "Shoes"), ("legwear", "Legwear")),
         ["extras"] = Tabs(("ears", "Ears"), ("piercings", "Face piercings"), ("neck", "Neck"), ("wrists", "Wrists"), ("rings", "Rings"), ("glasses", "Glasses"), ("hat", "Hats"), ("belt", "Belt")),
         ["looks"] = Tabs(("styled", "Styled looks"), ("library", "My library")),
+        ["story"] = Tabs(("self", StoryText.Self), ("ties", StoryText.Ties), ("past", StoryText.Past)),
     };
 
     /// <summary>Face tabs gather these shape groups.</summary>
@@ -71,6 +72,7 @@ public static partial class CreatorVM
         "makeup" => tab == "nails" ? "hands" : "head",
         "clothes" => tab is "overview" or "full" ? "full" : tab == "top" ? "upper" : tab == "shoes" ? "feet" : "legs",
         "extras" => EXTRA_TABS.TryGetValue(tab, out var rows) ? SlotRules.SLOT_RULES[rows[0].Left].Framing : "head",
+        "story" => "upper",
         _ => "full",
     };
 

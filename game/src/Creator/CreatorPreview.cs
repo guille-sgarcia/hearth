@@ -12,10 +12,16 @@ namespace Hearth.Creator;
 /// The creator on its own, for screenshots (scenes/CreatorPreview.tscn). User args after <c>--</c>:
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> wait for the figure, save a PNG and quit.</item>
-/// <item><c>--zone=body|face|hair|skin|makeup|clothes|extras|looks</c>, <c>--tab=</c> (e.g. eyes), <c>--framing=</c>.</item>
+/// <item><c>--zone=body|face|hair|skin|makeup|clothes|extras|looks|story</c>, <c>--tab=</c> (e.g. eyes), <c>--framing=</c>.</item>
 /// <item><c>--shuffle=SEED</c> shuffle the ticked parts once; <c>--library[=person|outfit|styled]</c> open the saved looks
 /// (a few entries are saved first, in memory); <c>--members=N</c> household size (default 3); <c>--filters</c> open the filter panel.</item>
 /// <item><c>--frames=N</c> frames to wait after the figure is shown (default 20).</item>
+/// <item><c>--live=KEY:VALUE[,KEY:VALUE]</c> once the figure is on show, take these edits in place (a repaint, a
+/// height, a live morph) as a drag would, then shoot; with <c>--exact</c> the same edits are cut as a new figure.</item>
+/// <item><c>--suggest[=SEED]</c> write a suggested backstory for the first person (see the Story zone).</item>
+/// <item><c>--pose=stand|walk|sit|lie</c> the pose on the stage.</item>
+/// <item><c>--sculpt</c> shape by hand on; <c>--hover=REGION|HOTSPOT</c> light a region (or a hotspot's chips) as the pointer would.</item>
+/// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
 /// </list>
 /// </summary>
 public partial class CreatorPreview : Node
@@ -23,6 +29,8 @@ public partial class CreatorPreview : Node
     CreatorLayer? layer;
     string? shot;
     int frames = 20, waited, guard;
+    string? live, hover;
+    bool exact;
 
     static Dictionary<string, string> Args()
     {
@@ -48,6 +56,9 @@ public partial class CreatorPreview : Node
     {
         var args = Args();
         args.TryGetValue("shot", out shot);
+        args.TryGetValue("live", out live);
+        args.TryGetValue("hover", out hover);
+        exact = args.ContainsKey("exact");
         if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
         int n = args.TryGetValue("members", out var m) ? int.Parse(m) : 3;
         var people = new List<Member>
@@ -69,7 +80,13 @@ public partial class CreatorPreview : Node
             LookLibrary.SaveToLibrary(store, SavedLook.OfStyled("Ada, style", LookLibrary.StyledFrom(people[0].Look, at)), now);
         }
 
-        layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store);
+        // A few neighbours on the lane, for the Story zone.
+        var lane = new List<Hearth.Core.Sim.StoryPerson>
+        {
+            new("hugo", "Hugo", "Bell", "No. 4", 34, false), new("rosa", "Rosa", "Vance", "No. 7", 29, false),
+            new("ines", "Ines", "Okafor", "No. 2", 62, false), new("theo", "Theo", "Lind", "No. 9", 31, false),
+        };
+        layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store, neighbours: lane);
         layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) GetTree().Quit(); };
         var shell = layer.Shell;
         Callable.From(() =>
@@ -81,8 +98,19 @@ public partial class CreatorPreview : Node
             if (args.TryGetValue("shuffle", out var seed)) shell.Run(shell.Vm!.Shuffle.Run(double.Parse(seed)));
             if (args.TryGetValue("library", out var kind)) shell.ShowLibrary(kind == "" ? "person" : kind);
             if (args.ContainsKey("filters")) shell.OpenFilters();
+            if (args.TryGetValue("pose", out var pose)) shell.Stage.SetPose(pose);
+            if (args.ContainsKey("sculpt")) shell.Run(new VmAction { View = new ViewPatch { Sculpt = true } });
+            if (args.TryGetValue("suggest", out var story))
+                shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
+            if (args.ContainsKey("bench")) { _ = Bench(layer.Session.Current().Render); return; }
             if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
         }).CallDeferred();
+    }
+
+    async System.Threading.Tasks.Task Bench(Hearth.Core.Sim.Appearance look)
+    {
+        await CreatorBench.Run(this, look);
+        GetTree().Quit();
     }
 
     public override void _Process(double delta)
@@ -91,7 +119,22 @@ public partial class CreatorPreview : Node
         var stage = layer.Shell.Stage;
         // A shot run always ends: give up on the figure after a while and take what is there.
         if (++guard > 3000) { Take(); return; }
-        if (stage.Builds == 0 || stage.Fitting) { waited = 0; return; }
+        if (stage.Builds == 0 || stage.Fitting || stage.Settling) { waited = 0; return; }
+        if (live != null && waited >= frames / 2)
+        {
+            var look = Hearth.Core.Sim.Appearance.FromRender(layer.Session.Current().Render.ToRender());
+            foreach (var pair in live.Split(','))
+            {
+                var kv = pair.Split(':');
+                look.Set(kv[0], double.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : kv[1]);
+            }
+            live = null;
+            if (exact) stage.Show(look);
+            else GD.Print($"live edit in place: {stage.Preview(look)}");
+            waited = 0;
+            return;
+        }
+        if (hover != null && waited >= frames - 3) layer.Shell.HoverSpot(hover);
         if (++waited >= frames) Take();
     }
 

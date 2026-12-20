@@ -163,16 +163,20 @@ public static class CreatorDraft
         }).ToList();
         var counts = (Agents: world.Agents.Count, Members: home?.MemberIds.Count ?? 0, Relationships: world.Relationships.Count);
         var added = new List<Agent>();
+        var ids = new string?[plans.Count];
         try
         {
-            foreach (var (m, agent) in plans)
+            for (var index = 0; index < plans.Count; index++)
             {
+                var (m, agent) = plans[index];
                 if (agent == null)
                 {
                     var made = AddAgent(world, householdId, m, cat);
                     if (made != null) added.Add(made);
+                    ids[index] = made?.Id;
                     continue;
                 }
+                ids[index] = agent.Id;
                 DressAgent(agent, m.Look, m.Wearing, cat);
                 var name = string.Join(" ", new[] { m.First.Trim(), m.Family.Trim() }.Where((s) => s.Length > 0));
                 if (name.Length > 0) agent.Name = name;
@@ -186,6 +190,49 @@ public static class CreatorDraft
             world.Relationships.RemoveRange(counts.Relationships, world.Relationships.Count - counts.Relationships);
             throw;
         }
+        SeedStories(world, members, ids);
         return added;
+    }
+
+    /// <summary>A draft member's place in a backstory: <c>member:N</c>.</summary>
+    public static string MemberRef(int index) => $"member:{index}";
+
+    /// <summary>
+    /// The Story tab's histories become life data once every member has an agent: draft references
+    /// (<c>member:N</c>) are resolved to the agents just made, and each story is seeded in member order.
+    /// </summary>
+    static void SeedStories(World world, IReadOnlyList<Member> members, string?[] ids)
+    {
+        string? Resolve(string id)
+        {
+            if (id.StartsWith("member:", StringComparison.Ordinal))
+            {
+                return int.TryParse(id[7..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 0 && n < ids.Length ? ids[n] : null;
+            }
+            return world.Agents.Any((a) => a.Id == id) ? id : null;
+        }
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i].Story is not { IsEmpty: false } story || ids[i] is not { } id) continue;
+            Life.SeedBackstory(world, id, Life.ResolveBackstory(story, Resolve));
+        }
+    }
+
+    /// <summary>The people a household's new person could know, for the Story tab: the household first, then the neighbours.</summary>
+    public static List<StoryPerson> NeighboursOf(World world, string householdId)
+    {
+        var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
+        var order = (home?.MemberIds ?? new List<string>()).ToList();
+        foreach (var agent in world.Agents) if (!order.Contains(agent.Id)) order.Add(agent.Id);
+        var output = new List<StoryPerson>();
+        foreach (var id in order)
+        {
+            var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
+            if (agent == null || agent.HouseholdId == "") continue;
+            var (first, family) = SplitName(agent.Name);
+            var homeName = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId)?.Name ?? "";
+            output.Add(new StoryPerson(agent.Id, first, family, homeName, Aging.YearsOf(agent), agent.HouseholdId == householdId));
+        }
+        return output;
     }
 }

@@ -32,11 +32,13 @@ public static class CreatorMode
         var householdId = controlled.HouseholdId;
         var sim = session.Sim;
         System.Collections.Generic.List<Member> members;
+        System.Collections.Generic.List<Hearth.Core.Sim.StoryPerson> neighbours;
+        string? slotLooks;
         try
         {
-            var ask = sim.Ask((world) => CreatorDraft.MembersOf(world, householdId));
+            var ask = sim.Ask((world) => (CreatorDraft.MembersOf(world, householdId), CreatorDraft.NeighboursOf(world, householdId), world.Looks));
             if (!ask.Wait(AskMs)) throw new TimeoutException("the sim did not answer");
-            members = ask.Result;
+            (members, neighbours, slotLooks) = ask.Result;
         }
         catch (Exception e)
         {
@@ -76,7 +78,9 @@ public static class CreatorMode
             }
         }
 
-        open = CreatorLayer.Open(parent, members, focus, Commit);
+        // Saved looks live in the save slot as well as user://looks.json.
+        var store = new Hearth.Core.Sim.Look.SlotLibraryStore(new FileLibraryStore(), slotLooks, (text) => sim.Ask((world) => { world.Looks = text; return true; }));
+        open = CreatorLayer.Open(parent, members, focus, Commit, store, neighbours: neighbours);
         open.Closed += (_) =>
         {
             open = null;

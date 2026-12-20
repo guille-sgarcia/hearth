@@ -370,7 +370,8 @@ public static class FacePaint
         float ring = 1 - 0.6f * depth;
         float pale = Math.Clamp((sum / 3 - 0.45f) / 0.2f, 0, 1);
         float soft = fem ? 1 - 0.15f * pale : 1;
-        var random = Seeded((int)MathF.Round(face.EyeX * 1e6f) + look.HairColor[1] + look.Skin[2] * 7);
+        // (Seeded by the face alone: a new skin or hair colour repaints the same strokes.)
+        var random = Seeded((int)MathF.Round(face.EyeX * 1e6f));
 
         string linerStyle = look.Text("linerStyle", "classic"), linerColor = look.Text("linerColor");
         string shadowStyle = look.Text("shadowStyle", "none"), shadowColor = look.Text("shadowColor", "#8a6a5a");

@@ -19,7 +19,7 @@ namespace Hearth.Creator;
 public partial class CreatorShell : Control
 {
     static readonly string[] FramingIds = { "full", "upper", "head", "legs", "feet", "hands" };
-    static readonly string[] PoseIds = { "stand", "walk", "sit" };
+    static readonly string[] PoseIds = { "stand", "walk", "sit", "lie" };
     const double TurnStep = Math.PI / 6;
     const double EscAgainMs = 1500;
     const double PreviewDelay = 0.25;
@@ -73,6 +73,9 @@ public partial class CreatorShell : Control
 
     public ShellVM? Vm => lastVm;
     public ISession Session => session;
+
+    /// <summary>The people a backstory can tie to (the household first, then the lane); none in a bare preview.</summary>
+    public IReadOnlyList<Hearth.Core.Sim.StoryPerson>? Neighbours { get; set; }
 
     public CreatorShell(ISession session, Func<bool, bool> onExit, ILibraryStore? store = null, Catalogue? cat = null, CreatorPresets? presets = null, bool dev = false)
     {
@@ -218,6 +221,7 @@ public partial class CreatorShell : Control
         turn.AddChild(IconButton("CrGlassIcon", "turnR", "", () => Stage.Turn(TurnStep), $"{CreatorText.TurnRight} (→)"));
         bottom.AddChild(turn);
         bottom.AddChild(Glass(poseBar));
+        SculptControls(stageArea, bottom);
         stageArea.AddChild(bottom);
         void PlaceBottom() => bottom.Position = new Vector2((stageArea.Size.X - bottom.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y - 14);
         bottom.Resized += PlaceBottom;
@@ -382,7 +386,7 @@ public partial class CreatorShell : Control
     {
         var d = session.Draft();
         renderedDraft = d;
-        var vm = CreatorVM.BuildVM(d, SessionFlags.Of(session), ui, new VMContext(cat, dev, presets, InitialFor()));
+        var vm = CreatorVM.BuildVM(d, SessionFlags.Of(session), ui, new VMContext(cat, dev, presets, InitialFor(), Neighbours));
         lastVm = vm;
         if (sliderDrag) return;
         var fk = FocusKey();
@@ -406,7 +410,9 @@ public partial class CreatorShell : Control
     {
         if (preview)
         {
-            // (People has no live morph: a dragged look is built once the drag rests.)
+            // A repaint, a height or one shape key shows at once on the figure in place (a live
+            // morph); anything else is built once the drag rests.
+            if (Stage.Preview(session.Current().Render)) { previewLeft = -1; return; }
             previewLeft = PreviewDelay;
             return;
         }
@@ -588,6 +594,11 @@ public partial class CreatorShell : Control
 
     void StageInput(InputEvent e)
     {
+        if (SpotInput(e))
+        {
+            stageBox.AcceptEvent();
+            return;
+        }
         switch (e)
         {
             case InputEventMouseMotion m when (m.ButtonMask & MouseButtonMask.Left) != 0:
@@ -611,6 +622,7 @@ public partial class CreatorShell : Control
 
     public override void _Process(double delta)
     {
+        UpdateSpots();
         if (previewLeft >= 0)
         {
             previewLeft -= delta;
@@ -862,7 +874,7 @@ public partial class CreatorShell : Control
             return;
         }
         if (mod || k.AltPressed || typing || lastVm == null) return;
-        if (k.Keycode >= Key.Key1 && k.Keycode <= Key.Key8)
+        if (k.Keycode >= Key.Key1 && k.Keycode <= Key.Key9)
         {
             int i = (int)(k.Keycode - Key.Key1);
             if (i < lastVm.Zones.Count) Run(lastVm.GoZone(lastVm.Zones[i].Id));

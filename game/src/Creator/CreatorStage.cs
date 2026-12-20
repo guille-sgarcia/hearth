@@ -24,9 +24,11 @@ public partial class CreatorStage : SubViewport
     readonly Turntable table = new("full");
     readonly Pump<CoreLook, (Person Person, string Key)> pump;
     Person? person;
-    string shownKey = "", wantKey = "";
+    string shownKey = "", wantKey = "", settleKey = "";
+    CoreLook? liveWant;
     PoseKind pose = PoseKind.Idle;
     MeshInstance3D? stool;
+    Node3D? daybed;
     bool snapped;
     static bool warm;
     double busySince = -1;
@@ -108,6 +110,7 @@ public partial class CreatorStage : SubViewport
         person.Frozen = true;
         person.Phase = 0.6f;
         person.StillWalkSpeed = 1.2f;
+        Place(person);
         person.SetPose(pose, 0);
         turn.AddChild(person);
         shownKey = built.Key;
@@ -119,15 +122,69 @@ public partial class CreatorStage : SubViewport
     public void Show(CoreLook look)
     {
         var key = LookBridge.KeyOf(look);
-        if (key == wantKey) return;
+        bool morphed = Morphed;
+        if (key == wantKey && (!morphed || key == settleKey)) return;
         wantKey = key;
-        if (key == shownKey && pump.Queue().Running == null)
+        liveWant = null;
+        if (person != null && pump.Queue().Running == null)
+        {
+            // A repaint or a new height lands at once; a figure morphed live is cut properly now
+            // that the drag is over (the morph stays on show until the cut is ready).
+            var done = person.Edit(LookBridge.ToDrawn(look));
+            if (done == Figure.Edited.Done && !Morphed)
+            {
+                shownKey = key;
+                Edits++;
+                pump.Drop();
+                return;
+            }
+            if (done == Figure.Edited.Done) shownKey = key;
+        }
+        else if (key == shownKey && pump.Queue().Running == null)
         {
             pump.Drop();
             return;
         }
+        settleKey = key;
         pump.Request(look);
     }
+
+    /// <summary>
+    /// Show a look while a drag runs, on the figure in place (a repaint, a height, a live morph of
+    /// the dragged shape key): false when only a new figure can show it.
+    /// </summary>
+    public bool Preview(CoreLook look)
+    {
+        if (person == null || pump.Queue().Running != null) return false;
+        var key = LookBridge.KeyOf(look);
+        if (key == wantKey && liveWant == null && key == shownKey) return true;
+        var done = person.Edit(LookBridge.ToDrawn(look));
+        if (done == Figure.Edited.Rebuild)
+        {
+            liveWant = null;
+            return false;
+        }
+        wantKey = key;
+        pump.Drop();
+        if (done == Figure.Edited.Waiting)
+        {
+            liveWant = look;
+            return true;
+        }
+        liveWant = null;
+        shownKey = key;
+        Edits++;
+        return true;
+    }
+
+    /// <summary>The figure on show carries a live morph (it is cut properly when the drag ends).</summary>
+    public bool Morphed => person?.Figure?.Live is { Attached: true };
+
+    /// <summary>A live morph or a face repaint is still on its way.</summary>
+    public bool Settling => liveWant != null || person?.Figure?.FacePending == true;
+
+    /// <summary>Edits shown in place, without a new figure (for previews and tests).</summary>
+    public int Edits { get; private set; }
 
     public void Frame(string framing, bool profile = false) => table.SetFraming(framing, profile);
     public void Turn(double delta) => table.Turn(delta);
@@ -135,14 +192,25 @@ public partial class CreatorStage : SubViewport
     public void Zoom(double wheel) => table.Zoom(wheel);
     public void Front() => table.Front();
 
-    /// <summary>stand, walk or sit.</summary>
+    /// <summary>stand, walk, sit or lie (on a daybed, the body side-on to the camera).</summary>
     public void SetPose(string name)
     {
-        pose = name switch { "walk" => PoseKind.Walk, "sit" => PoseKind.Sit, _ => PoseKind.Idle };
+        pose = name switch { "walk" => PoseKind.Walk, "sit" => PoseKind.Sit, "lie" => PoseKind.Sleep, _ => PoseKind.Idle };
         if (stool != null) stool.Visible = pose == PoseKind.Sit;
+        if (daybed != null) daybed.Visible = pose == PoseKind.Sleep;
         if (person == null) return;
         person.Frozen = true;
+        Place(person);
         person.SetPose(pose, 0.3f);
+    }
+
+    const float DaybedHeight = 0.42f;
+
+    /// <summary>Lying, the figure turns side-on on the daybed; otherwise it faces the camera.</summary>
+    void Place(Person p)
+    {
+        p.BedHeight = DaybedHeight;
+        p.Rotation = new Vector3(0, pose == PoseKind.Sleep ? -MathF.PI / 2 : 0, 0);
     }
 
     /// <summary>Seconds the current build has run (or -1).</summary>
@@ -183,9 +251,75 @@ public partial class CreatorStage : SubViewport
         return (p.X, p.Y, p.Z);
     }
 
+    /// <summary>A place on the figure as the stage's camera sees it (viewport pixels).</summary>
+    public readonly record struct Spot(string Id, string Label, int Side, Vector2 At, float Radius);
+
+    static string Mirror(string bone) => bone.EndsWith('L') ? bone[..^1] + "R" : bone;
+
+    /// <summary>Where a region place is on the figure now (world), on one side (+1 the figure's left, -1 its right).</summary>
+    Vector3? PlaceAt(RegionPlace at, int side)
+    {
+        if (person?.Figure is not { } fig || fig.Skeleton == null || !fig.IsInsideTree()) return null;
+        int Find(string? name)
+        {
+            if (name == null) return -1;
+            return Array.IndexOf(Bone.Names, side < 0 ? Mirror(name) : name);
+        }
+        if (at.Kind == "segment")
+        {
+            int a = Find(at.From), b = Find(at.To);
+            if (a < 0 || b < 0) return null;
+            return (At(fig, a) + At(fig, b)) / 2;
+        }
+        int bone = Find(at.Bone);
+        if (bone < 0) return null;
+        var o = at.Offset ?? (0, 0, 0);
+        // (Offsets are on the standing figure, in metres at the plain size, mirrored for the other side.)
+        float k = fig.Plan.Marks.Scale;
+        var local = new Vector3((float)o.X * side, (float)o.Y, (float)o.Z);
+        if (bone == Bone.Head)
+        {
+            // (The regions' head offsets are from a head joint level with a point 0.1 below the eyes and
+            // 0.09 behind them; this figure's head joint sits elsewhere, so they are moved by its eyes.)
+            var eyes = (fig.Person.EyeL + fig.Person.EyeR) / 2 - fig.Plan.Joints[Bone.Head];
+            local += new Vector3(0, eyes.Y - 0.1f, eyes.Z - 0.09f);
+        }
+        local *= k;
+        return At(fig, bone) + fig.GlobalTransform.Basis * local;
+    }
+
+    /// <summary>The figure's regions (sculpt) or hotspots as the camera sees them now; places behind the figure are left out.</summary>
+    public List<Spot> Spots(IEnumerable<(string Id, string Label, bool Symmetric, RegionPlace At)> places)
+    {
+        var output = new List<Spot>();
+        if (person == null || pose != PoseKind.Idle) return output;
+        foreach (var (id, label, symmetric, at) in places)
+        {
+            foreach (var side in symmetric && (at.Kind == "segment" ? at.From!.EndsWith('L') : (at.Bone!.EndsWith('L') || (at.Offset?.X ?? 0) != 0)) ? new[] { 1, -1 } : new[] { 1 })
+            {
+                if (PlaceAt(at, side) is not { } world) continue;
+                // A place on the side of the body turned away from the camera is hidden (the middle line always shows).
+                var toCam = (camera.GlobalPosition - world).Normalized();
+                var local = turn.GlobalTransform.AffineInverse() * world;
+                var across = turn.GlobalTransform.Basis.X.Normalized() * Math.Sign(local.X);
+                if (Math.Abs(local.X) > 0.05f && across.Dot(toCam) < -0.45f) continue;
+                if (camera.IsPositionBehind(world)) continue;
+                var p = camera.UnprojectPosition(world);
+                var edge = camera.UnprojectPosition(world + camera.GlobalTransform.Basis.X * (float)at.Radius);
+                output.Add(new Spot(id, label, side, p, Math.Max(10, (edge - p).Length())));
+            }
+        }
+        return output;
+    }
+
+    /// <summary>The middle of the figure on screen (viewport pixels): outward from it is "more".</summary>
+    public Vector2 Middle => person?.Figure is { } fig && fig.Skeleton != null && fig.IsInsideTree() ? camera.UnprojectPosition(At(fig, Bone.Spine)) : Size / 2;
+
     public override void _Process(double delta)
     {
         pump.Step();
+        // (A live morph waits for its ends to be shaped.)
+        if (liveWant != null && !Preview(liveWant)) { var look = liveWant; liveWant = null; Show(look); }
         var aim = Aim();
         var p = snapped ? table.Step(delta, aim) : table.Snap(aim);
         snapped = true;
@@ -245,5 +379,13 @@ public partial class CreatorStage : SubViewport
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.5f, 0.38f, 0.28f), Roughness = 0.6f },
         };
         turn.AddChild(stool);
+        // A daybed for the lying pose, long side across the view (its head end to the right of the figure).
+        daybed = new Node3D { Name = "Daybed", Visible = false };
+        var frame = new StandardMaterial3D { AlbedoColor = new Color(0.5f, 0.38f, 0.28f), Roughness = 0.6f };
+        var cushion = new StandardMaterial3D { AlbedoColor = new Color(0.62f, 0.66f, 0.6f), Roughness = 0.95f };
+        daybed.AddChild(new MeshInstance3D { Name = "Base", Mesh = new BoxMesh { Size = new Vector3(2.05f, DaybedHeight - 0.12f, 0.72f) }, Position = new Vector3(0.12f, (DaybedHeight - 0.12f) / 2, 0), MaterialOverride = frame });
+        daybed.AddChild(new MeshInstance3D { Name = "Cushion", Mesh = new BoxMesh { Size = new Vector3(2.01f, 0.12f, 0.68f) }, Position = new Vector3(0.12f, DaybedHeight - 0.06f, 0), MaterialOverride = cushion });
+        daybed.AddChild(new MeshInstance3D { Name = "Pillow", Mesh = new BoxMesh { Size = new Vector3(0.34f, 0.08f, 0.5f) }, Position = new Vector3(0.98f, DaybedHeight + 0.02f, 0), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.92f, 0.9f), Roughness = 0.95f } });
+        turn.AddChild(daybed);
     }
 }

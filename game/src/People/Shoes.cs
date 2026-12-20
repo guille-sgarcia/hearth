@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 
 namespace Hearth.People;
@@ -317,14 +318,30 @@ public static class Shoes
         var colors = parts.Select(p => p.Color).ToArray();
         var rough = parts.Select(p => p.Roughness).ToArray();
         var vs = verts.ToArray(); var ns = normals.ToArray(); var us = uvs.ToArray(); var ix = index.ToArray();
-        return new SkinnedPiece(name, () => BodyMesh.Skinned(vs, ns, null, ix, bones, weights, us), () => Materials.Shoe(colors, rough));
+        var names = parts.Select(p => p.Name).ToArray();
+        return new SkinnedPiece(name, () => BodyMesh.Skinned(vs, ns, null, ix, bones, weights, us), () => Materials.Shoe(colors, rough))
+        {
+            Recolour = (mat, look) =>
+            {
+                var c = LookPalette.Linear(look.Shoes);
+                var now = new Color[colors.Length];
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    float tone = names[i] == "laces" ? LookPalette.LACES : colors[i].A >= 2 ? colors[i].A - 2 : -1;
+                    var p = LookPalette.ShoePart(c, tone, new Rgb(colors[i].R, colors[i].G, colors[i].B));
+                    now[i] = new Color(p.R, p.G, p.B);
+                }
+                Materials.SetShoe((ShaderMaterial)mat, now);
+            },
+        };
     }
 
     static (List<Part>, Func<float, float, float, bool>, List<Vector3>) MakeOne(Appearance look, Landmarks m, float lift, int s, float[] P, int[] T)
     {
         string style = look.ShoeStyle;
-        var shoe = Hex.Linear(look.Shoes);
-        Color Tone(float by) => new(shoe.R * by, shoe.G * by, shoe.B * by);
+        // (The alpha marks how a part takes the shoe's colour, for a recolour: 2 + the tone; 1 is fixed.)
+        var shoe = Hex.Linear(look.Shoes); shoe.A = 3;
+        Color Tone(float by) => new(shoe.R * by, shoe.G * by, shoe.B * by, 2 + by);
         var white = Hex.Linear("#f3f0ea");
         float ankleY = m.Ankle.Y;
         bool open = style is "heels" or "flats";

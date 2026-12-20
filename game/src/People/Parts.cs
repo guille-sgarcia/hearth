@@ -52,7 +52,7 @@ public static class Parts
     }
 
     /// <summary>The iris as a texture: radial fibres, a darker limbal ring, the pupil (paintIris).</summary>
-    static ImageTexture PaintIris(string hex)
+    public static ImageTexture PaintIris(string hex)
     {
         const int S = 128;
         var img = Image.CreateEmpty(S, S, false, Image.Format.Rgb8);

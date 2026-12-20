@@ -38,6 +38,35 @@ Still open:
 - A full play still was killed for lack of memory.
 - Cuddling is a fond-talk invitation, not two people lying together.
 - The commute ignores autonomy off.
+
+## Make a Person as a core loop (`game/`), 20 Dec 2026
+
+The creator is now quick enough to play with, and a new person arrives with a story already in motion. The README's Creator section (`game/README.md`) has the details.
+
+**Fast**
+- Colour edits no longer rebuild the figure. Skin, lips, cloth, hair and shoe colours are a material palette, set in under 1 ms; before, each edit was a full rebuild of 0.7–2 s.
+- Height is set in place. One shape key morphs live as blend shapes, about 0.2 ms per drag step, and the figure is cut properly when the drag ends.
+- The first frame of a morph is still slow: about 5 s on a worker on the software-rendered test machine, though the UI stays responsive. The face's painted layer is repainted on a worker.
+- The creator preview's `--bench` prints the timings. Stills taken before and after (Studio, face close-up, creator) show the same colours. The jitter of hair locks and brow strokes changed slightly: those strokes are now seeded by style and face, not by colour.
+
+**Expressive**
+- Shape by hand on the stage, with region rings, hover hints and hotspot chips.
+- Lie down on a daybed.
+- Saved looks are kept in the save slot.
+
+**Story**
+- A Story zone sets traits, a want, fears, how this person knows each housemate and neighbour, and one or two memories. Suggest fills it in deterministically.
+- On Done, `Life.SeedBackstory` turns the story into feelings, bond stages, memories, fears and a pinned want.
+- Tests: seeded exes avoid each other, old friends seek each other out, and seeded memories show as mood causes.
+
+**Verified**
+- Both `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` pass: 722 tests, merged with the build-mode work.
+- No golden traces were regenerated.
+
+**Left**
+- Picture tiles for hair, makeup and accessories.
+- The play view's recolour path.
+
 ## Build mode as a core loop (`game/`), 20 Dec 2026
 
 Building now changes how people live. The details are in the README's Build section (`game/README.md`).

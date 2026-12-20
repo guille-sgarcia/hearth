@@ -284,6 +284,45 @@ public partial class CreatorShell
             }
             case Section.Library:
                 return LibraryPanel();
+            case Section.Pick pk:
+            {
+                var row = HudParts.Row(10);
+                var text = HudParts.Column(0);
+                text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                text.AddChild(HudParts.Text("CrValue", pk.Label));
+                if (!string.IsNullOrEmpty(pk.Detail)) text.AddChild(HudParts.Text("CrSmall", pk.Detail));
+                row.AddChild(text);
+                var pick = new OptionButton { ThemeTypeVariation = "CrSoft", FitToLongestItem = false, CustomMinimumSize = new Vector2(176, 0) };
+                pick.SetMeta("fk", $"pick:{pk.Id}");
+                var ids = new List<string>();
+                foreach (var o in pk.Options)
+                {
+                    pick.AddItem(o.Label);
+                    pick.SetItemDisabled(ids.Count, o.Disabled);
+                    if (o.Selected) pick.Selected = ids.Count;
+                    ids.Add(o.Id);
+                }
+                var choose = pk.Choose;
+                pick.ItemSelected += (i) => Run(choose(ids[(int)i]));
+                row.AddChild(pick);
+                return row;
+            }
+            case Section.Words wd:
+            {
+                var col = HudParts.Column(4);
+                col.AddChild(HudParts.Text("CrSmall", wd.Label));
+                var line = new LineEdit { Text = wd.Value, PlaceholderText = wd.Placeholder, MaxLength = wd.Max, ThemeTypeVariation = "CrInput" };
+                line.SetMeta("fk", $"words:{wd.Id}");
+                var set = wd.Set;
+                void Keep()
+                {
+                    if (line.Text != wd.Value) Run(set(line.Text));
+                }
+                line.TextSubmitted += (_) => Keep();
+                line.FocusExited += Keep;
+                col.AddChild(line);
+                return col;
+            }
         }
         return null;
     }

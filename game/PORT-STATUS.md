@@ -34,10 +34,16 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
    - Left: baked furniture can't be moved or cleared; built pieces don't block walking; plants have no thirst and dancing or watering has no animation of its own.
 2. **Creator (Make a Person).**
    - Done: the model in `core/Creator/` (40 tests), the viewmodel (`ViewModel*.cs`, from `viewmodel.ts`) with its 37 cases (creator-viewmodel, creator-labels, creator-review-fixes), the Godot UI and stage in `src/Creator/`, and the Play hookup: the HUD's "Make over" opens the creator for the played person's household, Done commits through `CreatorDraft.CommitMembers` on the sim thread, Cancel changes nothing.
-   - Missing: colour changes rebuild the figure, because People bakes colours into vertex colours (no recolour fast path). Shape drags also rebuild once the drag rests (the web morphs the skin live). The old figure stays on show meanwhile.
-   - Missing: shaping by hand on the body (sculpt), stage hotspots and region highlights, and the Lie pose.
-   - Missing: tile drawings for hair, makeup and accessories. Those tiles show a coloured disc; garments have silhouettes.
-   - Missing: the save slot does not keep the library. Saved looks live in `user://looks.json`.
+   - Done (20 Dec 2026):
+     - Colours are recoloured in place through a material palette. Height and one shape key are shown in place too; shape keys morph live as blend shapes, and the figure is cut properly when the drag ends.
+     - Shape by hand, with region rings, hover hints, drags and Alt-click reset. Stage hotspots with chips. The Lie pose on a daybed.
+     - The Story zone: a backstory seeded as life data on Done.
+     - The library kept in the save slot as well as `user://looks.json`.
+   - Missing: tile drawings for hair, makeup and accessories. Those tiles still show a coloured disc; garments have silhouettes. Offscreen-rendered, cached thumbnails were not done.
+   - Weak:
+     - A live morph's first frame comes late: the key's ends and the morphed meshes are made on a worker, which took about 5 s on the software-rendered test machine. The main thread stays free (about 0.5 ms to swap them in). Done on the main thread, it took about 1.2–1.7 s, all of it a freeze.
+     - The face's painted layer lands about 0.35 s after a skin, hair or makeup colour change.
+     - The play view (`PeopleView`) still rebuilds a figure on any look change.
 3. **Tests that need a renderer.**
    - The look suites are ported: 87 TS cases became 111 C# tests.
    - Still unported because they test three.js or the DOM: creator-hair-bounds, the creator mode and stage tests, and the figure suites (wear, wear-fit, wear-hang, human, key-stage). They need Godot-side tests against `src/People`, or render checks.

@@ -181,6 +181,29 @@ public partial class Person : Node3D
         Figure.ApplyPose();
     }
 
+    /// <summary>
+    /// Show a look that differs only in paint (colours, makeup) without a new figure: true when the
+    /// figure was repainted in place, false when the look needs <see cref="Rebuild"/>.
+    /// </summary>
+    public bool Restyle(Appearance look)
+    {
+        if (Figure is null || Figure.Restyle(look.Clone()) is null) return false;
+        Look = Figure.Look;
+        return true;
+    }
+
+    /// <summary>
+    /// Show a look on the figure in place where it can (paint, height, one shape key as a live morph):
+    /// see <see cref="Figure.Edit"/>.
+    /// </summary>
+    public Figure.Edited Edit(Appearance look)
+    {
+        if (Figure is null) return Figure.Edited.Rebuild;
+        var done = Figure.Edit(look.Clone());
+        if (done == Figure.Edited.Done) Look = Figure.Look;
+        return done;
+    }
+
     /// <summary>Crossfade into a pose over <paramref name="t"/> seconds.</summary>
     public void SetPose(PoseKind kind, float t = 0.3f)
     {

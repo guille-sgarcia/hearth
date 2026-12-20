@@ -209,16 +209,32 @@ layer.Closed += (done) => { };
 ```
 
 - **Shell.** `CreatorShell` has the top bar (members with add, copy and remove; names; frame; undo/redo; shuffle with its parts menu; saved looks; Cancel; Done), the zone rail, the stage with framing and pose bars and turn buttons, and the drawer. The drawer has the crumb, title, dice, padlock and reset, tabs, search and filters, and every section kind: build pad, sliders with live preview, tiles, swatches with a free colour picker, presets, layers, body map, chips and buttons. The library shows people, outfits and styles, with Apply to, Use, Add as new person, Copy as text and Paste a look. Below are the outfit strip, dialogs and toasts. `run()` follows shell.ts: several ops are one undo step, a new outfit gets selected, and changing zone resets the filters.
-- **Keys.** Ctrl+Z undo (Shift for redo), Ctrl+Y redo, 1–8 zones, R shuffle, F face front, ←/→ turn, `,`/`.` step outfits. Tab and the arrows move focus. Esc closes a menu or dialog first. Unchanged, it needs a second press within 1.5 s; with changes, it asks before leaving. No key reaches the game while the creator is open.
-- **Stage.** `CreatorStage` is a SubViewport with its own world: a studio backdrop and one `Person`. Looks go through the core `Pump`: one build runs on a worker, the newest look waits, and a waiting look that matches the finished one is dropped. Hover and drag previews wait 250 ms, then build. The camera is the core `Turntable`, with framings aimed at the figure's joints, drag to turn and the wheel to zoom.
+- **Keys.** Ctrl+Z undo (Shift for redo), Ctrl+Y redo, 1–9 zones, R shuffle, F face front, ←/→ turn, `,`/`.` step outfits. Tab and the arrows move focus. Esc closes a menu or dialog first. Unchanged, it needs a second press within 1.5 s; with changes, it asks before leaving. No key reaches the game while the creator is open.
+- **Stage.** `CreatorStage` is a SubViewport with its own world: a studio backdrop and one `Person`. Looks go through the core `Pump`: one build runs on a worker, the newest look waits, and a waiting look that matches the finished one is dropped. An edit the figure on show can take is shown in place, with no new figure (`Figure.Edit`, classified by the core `LookPalette.Live`):
+  - **Colours.** Skin, lips, eye sockets, cloth, hair and shoe colours are inks on a small palette: the fixed part is the vertex colour, the palette weights are in CUSTOM1, and the materials hold the palette (`core/Sim/Look/Palette.cs`). A swatch pick sets a few material parameters (under 1 ms). The face's painted layer (brows, blush, liner) is repainted on a worker and lands about 0.35 s later.
+  - **Height** is the figure's world scale.
+  - **One shape key** (a slider, the build pad, a sculpt drag) morphs live (`LiveShape`): the body is shaped at the key's two ends on a worker and copies of the meshes take two blend shapes; clothes, hair and lashes follow the nearest body point. Each drag step then costs about 0.25 ms. When the drag ends, the figure is cut properly in the background.
+  - Anything else (a new cut, style or frame, or two keys at once) is built once the preview has rested for 250 ms.
+  - The camera is the core `Turntable`, with framings aimed at the figure's joints, drag to turn and the wheel to zoom.
+- **Poses.** Stand, walk, sit on a stool, and lie down on a daybed (side-on to the camera).
+- **Shape by hand.** In the body and face zones, the "Shape by hand" switch shows the core `Regions` as rings on the figure, placed from its bones (face regions from its eyes). The region under the pointer lights up with its name and what a drag does. A drag moves its keys one at a time (`SculptDrag`), so the figure morphs live, and the release is one undo step. Alt-click resets a region. With the switch off, hovering the head, a hand, the legs or the feet offers chips that jump to what is worn there.
+- **Story.** The ninth zone writes where a person starts (`ViewModel.Story.cs`):
+  - who they are: a trait per axis, up to two fears, and a starting want with its person;
+  - how they know each other member and each neighbour on the lane, e.g. old friends, siblings, exes, rivals from school or secretly fond of (romance only where ages fit);
+  - up to two memories in their own words.
+  - Suggest rolls a plausible story, the same every time for the same people; the drawer's dice roll another. On Done, `CreatorDraft.CommitMembers` seeds it as life data through `Life.SeedBackstory`: feelings both ways, bond stage, romance or feud, kin, memories with weight and age, fears and a pinned want.
+- **Library.** Saved looks are kept in the save slot (the world's `looks`, Hearth-only) as well as `user://looks.json`. The game reads the slot first and writes both (`SlotLibraryStore`).
 - **Look.** `CreatorStyle` copies the HUD theme and adds the creator's kinds (`Cr*`). Icons are drawn as strokes (`Glyph`), so they need no icon font.
 
 `scenes/CreatorPreview.tscn` shows the creator alone with a three-person household:
 
 ```bash
 godot --path . res://scenes/CreatorPreview.tscn -- --shot=out.png [--zone=face] [--tab=eyes] [--framing=head] \
-  [--shuffle=4242] [--library[=outfit|styled]] [--filters] [--members=1..4] [--frames=20] [--dump]
+  [--shuffle=4242] [--library[=outfit|styled]] [--filters] [--members=1..4] [--frames=20] [--dump] \
+  [--zone=story --suggest[=SEED]] [--pose=lie] [--sculpt --hover=waist] [--live=weight:0.9,top:#2f6f4f [--exact]] [--bench]
 ```
+
+`--bench` times each kind of edit, both as a full rebuild and in place, then quits. `--live` applies edits in place, as a drag would; with `--exact` they are cut as a new figure, for comparison.
 
 ## Build (`src/Build/`)
 
