@@ -44,7 +44,7 @@ Before, most of the feuds came from refused chats between near strangers flicker
 `RomanceFeudTests` checks the range over two seeds.
 
 **Verified**
-- `cd game && dotnet build && dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` pass: 766 tests before merging the people and creator fixes.
+- `cd game && dotnet build && dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` pass: 766 tests before merging the people and creator fixes, and 773 after.
 - The two life golden traces were regenerated on purpose: visits are now remembered, and the lines, pacing and grudges changed. The base goldens and save snapshots are unchanged.
 - BuildPreview stills show a built-in bed erased in build mode.
 
