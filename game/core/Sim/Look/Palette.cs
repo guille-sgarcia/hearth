@@ -111,6 +111,34 @@ public sealed record LiveEdit(PaintChange Paint, bool Height, string? Shape)
     public bool Any => Paint.Any || Height || Shape != null;
 }
 
+/// <summary>How the play view shows a resident's new look (<see cref="LookRoute.Of"/>).</summary>
+public enum LookRouteKind
+{
+    /// <summary>Nothing the figure shows changed.</summary>
+    Same,
+    /// <summary>Paint and height only: set on the figure in place, nothing is cut.</summary>
+    InPlace,
+    /// <summary>One shape key moved: morph the figure on show at once, then cut it exactly behind it.</summary>
+    MorphThenCut,
+    /// <summary>A new cut, style or frame, or several shape keys: only a new figure shows it.</summary>
+    Cut,
+}
+
+/// <summary>
+/// The play view's choice for a look change on a figure already in the world: the creator's fast
+/// path (palette, height, a live morph) where it can take the change, a new figure where it cannot.
+/// </summary>
+public static class LookRoute
+{
+    public static LookRouteKind Of(IReadOnlyDictionary<string, string> shown, IReadOnlyDictionary<string, string> next)
+    {
+        var live = LookPalette.Live(shown, next);
+        if (live == null) return LookRouteKind.Cut;
+        if (!live.Any) return LookRouteKind.Same;
+        return live.Shape != null ? LookRouteKind.MorphThenCut : LookRouteKind.InPlace;
+    }
+}
+
 /// <summary>
 /// The look → material parameters mapping for the figure's recolourable surfaces (skin, lips, hair,
 /// cloth, shoes), and which look changes are paint only (no new mesh). People calls these, so the

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Anim;
 
 namespace Hearth.People;
 
@@ -72,7 +73,7 @@ public sealed partial class Posing
 {
     /// <summary>The figure's measuring sets (set by the figure once its clothes and shoes are cut).</summary>
     public BodySets? Sets;
-    float[]? _lieKnees;
+    float[]? _lieKnees, _lieHips;
     float? _lieBack;
 
     /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it.</summary>
@@ -132,6 +133,39 @@ public sealed partial class Posing
         }
         R[Bone.ShinL].X = _lieKnees[0];
         R[Bone.ShinR].X = _lieKnees[1];
+    }
+
+    /// <summary>
+    /// Lying on the back in a skirt or dress, the legs lie long: each leg is lowered (or raised) at the
+    /// hip until its heel rests on the plane the seat rests on, so the legs and the hem lie on the
+    /// mattress instead of standing off it. Solved once per figure.
+    /// </summary>
+    void SettleLyingStraight()
+    {
+        if (Sets is null || Sets.Seat.Empty) return;
+        if (_lieHips is null)
+        {
+            var result = new float[2];
+            foreach (var (index, leg, sole) in new[] { (0, R[Bone.LegL], Sets.SoleL), (1, R[Bone.LegR], Sets.SoleR) })
+            {
+                float start = leg.X;
+                result[index] = start;
+                if (sole.Empty) continue;
+                // (The heel a few millimetres into the cover, as a resting heel presses it.)
+                float rest = -0.004f / _m.Scale;
+                float FootAt(float x)
+                {
+                    leg.X = x;
+                    var g = Frames();
+                    return sole.Lowest(g, _j).Y - Sets.Seat.Lowest(g, _j).Y - rest;
+                }
+                result[index] = LieSolve.Root(FootAt, start - 0.6f, start + 0.6f);
+                leg.X = start;
+            }
+            _lieHips = result;
+        }
+        R[Bone.LegL].X = _lieHips[0];
+        R[Bone.LegR].X = _lieHips[1];
     }
 
     /// <summary>

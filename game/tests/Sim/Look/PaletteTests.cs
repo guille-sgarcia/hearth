@@ -182,6 +182,19 @@ public class PaletteTests
     }
 
     [Fact]
+    public void ThePlayViewRecoloursAndMorphsInsteadOfCuttingWhereItCan()
+    {
+        Assert.Equal(LookRouteKind.Same, LookRoute.Of(Base(), Base()));
+        Assert.Equal(LookRouteKind.InPlace, LookRoute.Of(Base(), With(("top", "#2f6f4f"), ("hairColor", "#c9a35b"))));
+        Assert.Equal(LookRouteKind.InPlace, LookRoute.Of(Base(), With(("height", "0.8"), ("skin", "#8d5a3b"))));
+        Assert.Equal(LookRouteKind.MorphThenCut, LookRoute.Of(Base(), With(("weight", "0.7"))));
+        Assert.Equal(LookRouteKind.MorphThenCut, LookRoute.Of(Base(), With(("jaw", "0.75"), ("lipColor", "#9a2a4a"))));
+        Assert.Equal(LookRouteKind.Cut, LookRoute.Of(Base(), With(("weight", "0.7"), ("jaw", "0.75"))));
+        Assert.Equal(LookRouteKind.Cut, LookRoute.Of(Base(), With(("hair", "bob"))));
+        Assert.Equal(LookRouteKind.Cut, LookRoute.Of(Base(), With(("bottomStyle", "skirt"))));
+    }
+
+    [Fact]
     public void FlatTextIsInvariant()
     {
         var flat = LookPalette.Flat(new Dictionary<string, object> { ["a"] = 0.5, ["b"] = 0.25f, ["c"] = "#fff", ["d"] = null! });

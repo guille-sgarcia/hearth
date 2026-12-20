@@ -31,6 +31,8 @@ public sealed class LiveShape
     public double PrepareMs { get; private set; }
     /// <summary>Milliseconds the morphed meshes took to put on, on the main thread.</summary>
     public double AttachMs { get; private set; }
+    /// <summary>Where the worker's time went (for the bench).</summary>
+    public string Stages { get; private set; } = "";
 
     LiveShape(string key, double at, Task<List<(MeshInstance3D, ArrayMesh, int)>> ends)
     {
@@ -51,20 +53,28 @@ public sealed class LiveShape
         float lift = fig.Person.Lift;
         var P = fig.Person.Human.Positions;
         var asset = fig.Person.Human.Asset;
-        var meshes = new List<(MeshInstance3D Mi, ArrayMesh Mesh, bool Body)>();
-        if (fig.Body.Mesh is ArrayMesh bm) meshes.Add((fig.Body, bm, true));
-        foreach (var mi in followers) if (mi.Mesh is ArrayMesh m && m.GetSurfaceCount() > 0) meshes.Add((mi, m, false));
+        // (Read on the main thread: the kept arrays, and what each follower binds to if that is known.)
+        var meshes = new List<Source>();
+        if (fig.Body.Mesh is ArrayMesh bm) meshes.Add(new Source(fig.Body, bm, true, MeshSource.Of(bm)));
+        foreach (var mi in followers) if (mi.Mesh is ArrayMesh m && m.GetSurfaceCount() > 0) meshes.Add(new Source(mi, m, false, MeshSource.Of(m)));
+        var binding = fig.LiveBinding();
         LiveShape? self = null;
         var task = Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            double tRead = 0, tBind = 0, tWrite = 0;
             float[] End(double value)
             {
                 var j = JsonNode.Parse(built.ToJson())!.AsObject();
                 j[key] = value;
-                return PersonShape.Shape(Appearance.FromJson(j.ToJsonString()), lift).Human.Positions;
+                return PersonShape.ShapedPositions(Appearance.FromJson(j.ToJsonString()), lift);
             }
-            var ends = Task.WhenAll(Task.Run(() => End(0)), Task.Run(() => End(1))).Result;
+            var endsTask = Task.WhenAll(Task.Run(() => End(0)), Task.Run(() => End(1)));
+            // While the ends are shaped: each follower's binding to the body (kept from the warm-up, or made now).
+            var bound = binding.Result;
+            double tBound = clock.Elapsed.TotalMilliseconds;
+            var ends = endsTask.Result;
+            double tEnds = clock.Elapsed.TotalMilliseconds;
             var (lo, hi) = (ends[0], ends[1]);
             int welded = asset.Welded;
             var dLo = new Vector3[welded];
@@ -77,14 +87,20 @@ public sealed class LiveShape
             }
             // The body's render points are its welded points, remapped; everything else follows the nearest body point.
             var remap = asset.Remap;
-            var grid = new Nearest(P, welded, 0.02f);
+            Nearest? grid = null;
             var output = new List<(MeshInstance3D, ArrayMesh, int)>();
-            foreach (var (mi, mesh, body) in meshes) output.Add((mi, Morph(mesh, body ? (r) => remap[r] : null), mesh.GetBlendShapeCount()));
-            if (self != null) self.PrepareMs = clock.Elapsed.TotalMilliseconds;
+            foreach (var src in meshes) output.Add((src.Mi, Morph(src), src.Mesh.GetBlendShapeCount()));
+            if (self != null)
+            {
+                self.PrepareMs = clock.Elapsed.TotalMilliseconds;
+                self.Stages = $"bindings ready at {tBound:0}, ends at {tEnds:0}; read {tRead:0}, bind {tBind:0}, write {tWrite:0}";
+            }
             return output;
 
-            ArrayMesh Morph(ArrayMesh mesh, Func<int, int>? bodyPoint)
+            ArrayMesh Morph(Source src)
             {
+                var mesh = src.Mesh;
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var copy = new ArrayMesh { BlendShapeMode = mesh.BlendShapeMode };
                 int names = mesh.GetBlendShapeCount();
                 for (int i = 0; i < names; i++) copy.AddBlendShape(mesh.GetBlendShapeName(i));
@@ -92,19 +108,30 @@ public sealed class LiveShape
                 copy.AddBlendShape("live-hi");
                 for (int s = 0; s < mesh.GetSurfaceCount(); s++)
                 {
-                    var arrays = mesh.SurfaceGetArrays(s);
+                    // (Kept arrays are used as they are: the copy takes the same ones, plus two shapes.)
+                    var arrays = src.Kept is { } kept ? kept.Arrays : mesh.SurfaceGetArrays(s);
                     var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                     var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
-                    var shapes = mesh.SurfaceGetBlendShapeArrays(s);
+                    var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
+                    if (src.Kept is { } k2) foreach (var sh in k2.Shapes) shapes.Add(sh.AsGodotArray());
+                    else shapes = mesh.SurfaceGetBlendShapeArrays(s);
+                    tRead += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    int[]? to = src.Body ? null : bound.GetValueOrDefault(mesh);
+                    if (!src.Body && (to == null || to.Length != verts.Length))
+                    {
+                        grid ??= new Nearest(P, welded);
+                        to = grid.All(verts);
+                    }
                     var a = new Vector3[verts.Length];
                     var b = new Vector3[verts.Length];
                     for (int r = 0; r < verts.Length; r++)
                     {
-                        int v = bodyPoint?.Invoke(r) ?? grid.Of(verts[r]);
+                        int v = src.Body ? remap[r] : to![r];
                         if (v < 0) continue;
                         a[r] = dLo[v];
                         b[r] = dHi[v];
                     }
+                    tBind += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     foreach (var d in new[] { a, b })
                     {
                         var shape = new Godot.Collections.Array();
@@ -118,12 +145,47 @@ public sealed class LiveShape
                     if (arrays[(int)Mesh.ArrayType.Custom1].VariantType != Variant.Type.Nil) format |= BodyMesh.InkFormat;
                     copy.AddSurfaceFromArrays(mesh.SurfaceGetPrimitiveType(s), arrays, shapes, null, format);
                     if (mesh.SurfaceGetMaterial(s) is { } m) copy.SurfaceSetMaterial(s, m);
+                    tWrite += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 }
                 return copy;
             }
         });
         self = new LiveShape(key, at, task);
         return self;
+    }
+
+    /// <summary>What the last <see cref="BindFollowers"/> did (for the bench).</summary>
+    public static string LastBind { get; private set; } = "";
+
+    readonly record struct Source(MeshInstance3D Mi, ArrayMesh Mesh, bool Body, (Godot.Collections.Array Arrays, Godot.Collections.Array Shapes)? Kept);
+
+    /// <summary>
+    /// Each follower mesh's body point (welded index) per vertex, made on a worker from the kept arrays:
+    /// what a morph of any key needs besides the key's two ends. A figure starts it once it is on show.
+    /// </summary>
+    public static Task<Dictionary<ArrayMesh, int[]>> BindFollowers(ShapedPerson person, IEnumerable<MeshInstance3D> followers)
+    {
+        var P = person.Human.Positions;
+        int welded = person.Human.Asset.Welded;
+        var verts = new List<(ArrayMesh, Godot.Collections.Array)>();
+        foreach (var mi in followers)
+            if (mi.Mesh is ArrayMesh m && MeshSource.Of(m) is { } kept) verts.Add((m, kept.Arrays));
+        return Task.Run(() =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var output = new Dictionary<ArrayMesh, int[]>(ReferenceEqualityComparer.Instance);
+            if (verts.Count == 0) return output;
+            var grid = new Nearest(P, welded);
+            int points = 0;
+            foreach (var (mesh, arrays) in verts)
+            {
+                var vs = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                points += vs.Length;
+                output[mesh] = grid.All(vs);
+            }
+            LastBind = $"{points} points bound in {clock.Elapsed.TotalMilliseconds:0} ms";
+            return output;
+        });
     }
 
     /// <summary>The two blend weights (toward 0, toward 1) for a value of the key.</summary>
@@ -164,47 +226,99 @@ public sealed class LiveShape
         }
     }
 
-    /// <summary>A coarse grid over the body's points for the nearest one to a point.</summary>
-    sealed class Nearest
+    /// <summary>
+    /// The nearest body point to a point: the body's points sorted into a flat grid of cells (one array,
+    /// offsets per cell), searched ring by ring outward until a ring can hold nothing nearer.
+    /// </summary>
+    public sealed class Nearest
     {
-        readonly Dictionary<(int, int, int), List<int>> _cells = new();
         readonly float[] _p;
         readonly float _size;
+        readonly int _nx, _ny, _nz;
+        readonly Vector3 _min;
+        readonly int[] _start, _points;
 
-        public Nearest(float[] p, int count, float size)
+        public Nearest(float[] p, int count, float size = 0.02f)
         {
             _p = p;
             _size = size;
+            var lo = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+            var hi = -lo;
             for (int v = 0; v < count; v++)
             {
-                var c = Cell(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
-                if (!_cells.TryGetValue(c, out var list)) _cells[c] = list = new List<int>();
-                list.Add(v);
+                var q = new Vector3(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
+                lo = lo.Min(q); hi = hi.Max(q);
             }
+            if (count == 0) lo = hi = Vector3.Zero;
+            _min = lo;
+            _nx = (int)((hi.X - lo.X) / size) + 1; _ny = (int)((hi.Y - lo.Y) / size) + 1; _nz = (int)((hi.Z - lo.Z) / size) + 1;
+            var cellOf = new int[count];
+            _start = new int[_nx * _ny * _nz + 1];
+            for (int v = 0; v < count; v++)
+            {
+                int c = Index(Clamp((int)((p[v * 3] - lo.X) / size), _nx), Clamp((int)((p[v * 3 + 1] - lo.Y) / size), _ny), Clamp((int)((p[v * 3 + 2] - lo.Z) / size), _nz));
+                cellOf[v] = c;
+                _start[c + 1]++;
+            }
+            for (int c = 0; c < _start.Length - 1; c++) _start[c + 1] += _start[c];
+            _points = new int[count];
+            var fill = (int[])_start.Clone();
+            for (int v = 0; v < count; v++) _points[fill[cellOf[v]]++] = v;
         }
 
-        (int, int, int) Cell(float x, float y, float z) => ((int)MathF.Floor(x / _size), (int)MathF.Floor(y / _size), (int)MathF.Floor(z / _size));
+        static int Clamp(int i, int n) => i < 0 ? 0 : i >= n ? n - 1 : i;
+        int Index(int x, int y, int z) => (x * _ny + y) * _nz + z;
 
         public int Of(Vector3 q)
         {
-            var (cx, cy, cz) = Cell(q.X, q.Y, q.Z);
+            int cx = (int)MathF.Floor((q.X - _min.X) / _size), cy = (int)MathF.Floor((q.Y - _min.Y) / _size), cz = (int)MathF.Floor((q.Z - _min.Z) / _size);
+            // (A point outside the grid starts from the nearest cell inside it.)
+            int sx = Clamp(cx, _nx), sy = Clamp(cy, _ny), sz = Clamp(cz, _nz);
             int best = -1;
             float bestD = float.PositiveInfinity;
-            for (int ring = 0; ring <= 6 && (best < 0 || ring <= 1); ring++)
-                for (int x = cx - ring; x <= cx + ring; x++)
-                    for (int y = cy - ring; y <= cy + ring; y++)
-                        for (int z = cz - ring; z <= cz + ring; z++)
+            int maxRing = Math.Max(_nx, Math.Max(_ny, _nz));
+            for (int ring = 0; ring <= maxRing; ring++)
+            {
+                // Everything in rings beyond this one is at least (ring - outside) cells away.
+                float reach = (ring - 1) * _size;
+                if (best >= 0 && reach > 0 && reach * reach > bestD) break;
+                for (int x = sx - ring; x <= sx + ring; x++)
+                {
+                    if (x < 0 || x >= _nx) continue;
+                    bool edgeX = x == sx - ring || x == sx + ring;
+                    for (int y = sy - ring; y <= sy + ring; y++)
+                    {
+                        if (y < 0 || y >= _ny) continue;
+                        bool edgeY = edgeX || y == sy - ring || y == sy + ring;
+                        int step = edgeY ? 1 : 2 * ring;
+                        for (int z = sz - ring; z <= sz + ring; z += Math.Max(1, step))
                         {
-                            if (Math.Max(Math.Abs(x - cx), Math.Max(Math.Abs(y - cy), Math.Abs(z - cz))) != ring) continue;
-                            if (!_cells.TryGetValue((x, y, z), out var list)) continue;
-                            foreach (int v in list)
+                            if (z < 0 || z >= _nz) continue;
+                            int c = Index(x, y, z);
+                            for (int i = _start[c]; i < _start[c + 1]; i++)
                             {
+                                int v = _points[i];
                                 float dx = _p[v * 3] - q.X, dy = _p[v * 3 + 1] - q.Y, dz = _p[v * 3 + 2] - q.Z;
                                 float d = dx * dx + dy * dy + dz * dz;
                                 if (d < bestD) { bestD = d; best = v; }
                             }
                         }
+                    }
+                }
+            }
             return best;
+        }
+
+        /// <summary>The nearest body point to each of these points, across the cores.</summary>
+        public int[] All(Vector3[] points)
+        {
+            var output = new int[points.Length];
+            System.Threading.Tasks.Parallel.For(0, (points.Length + 1023) / 1024, chunk =>
+            {
+                int end = Math.Min(points.Length, (chunk + 1) * 1024);
+                for (int i = chunk * 1024; i < end; i++) output[i] = Of(points[i]);
+            });
+            return output;
         }
     }
 }

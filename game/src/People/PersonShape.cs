@@ -73,7 +73,12 @@ public static class PersonShape
         };
     }
 
-    public static ShapedPerson Shape(Appearance look, float lift, HumanAsset? asset = null)
+    /// <summary>
+    /// Only the shaped body's points (no normals, airbrush or marks): what a live morph's two ends need.
+    /// </summary>
+    public static float[] ShapedPositions(Appearance look, float lift, HumanAsset? asset = null) => Shape(look, lift, asset, positionsOnly: true).Human.Positions;
+
+    public static ShapedPerson Shape(Appearance look, float lift, HumanAsset? asset = null, bool positionsOnly = false)
     {
         asset ??= HumanAsset.Shared;
         bool fem = look.Feminine;
@@ -121,6 +126,7 @@ public static class PersonShape
         waistY += lift;
         if (lift > 0.03f) TipFeet(human, lift - 0.0065f);
         lapS.Dispose();
+        if (positionsOnly) return new ShapedPerson { Look = look, Human = human, Gain = gain, Plan = null!, Major = major, Lift = lift };
         using (Prof.Lap("shape: airbrush")) human.Airbrush = HumanMorph.AirbrushField(human, fem);
         using (Prof.Lap("shape: normals")) human.Normals = HumanMorph.WeldedNormals(asset, P, human.FaceMask, human.Airbrush);
 

@@ -290,6 +290,7 @@ public sealed partial class Posing
                             footL.X = 0.55f; footR.X = 0.5f; footR.Z = -0.1f;
                             SettleLyingLegs();
                         }
+                        else SettleLyingStraight();
                         SettleLyingBack();
                         float deep = MathF.Sin(phase * 0.9f);
                         chest.X += (deep - 1) * 0.011f;
@@ -443,9 +444,27 @@ public sealed partial class Posing
         R[side > 0 ? Bone.FootL : Bone.FootR].Q = qShinWorld.Inverse() * footWorld;
     }
 
+    /// <summary>A hand that carries something in front (1 left, -1 right, 0 none): set by the person each frame.</summary>
+    public int CarrySide;
+
+    /// <summary>
+    /// The forearm level in front at the waist, palm up, the elbow at the side: how a plate or an open
+    /// book is carried. Laid over whatever the clip did with that arm.
+    /// </summary>
+    void CarryFront(int side)
+    {
+        int fore = side > 0 ? Bone.ForeL : Bone.ForeR, hand = side > 0 ? Bone.HandL : Bone.HandR;
+        var elbow = _j[fore];
+        float lower = (_j[hand] - elbow).Length();
+        // (Directions for the left side; PlaceArm mirrors them.)
+        var wrist = new Vector3(MathF.Abs(elbow.X) - 0.05f, elbow.Y + 0.03f, elbow.Z + lower * 0.95f);
+        PlaceArm(side, wrist, new Vector3(0.4f, -0.4f, -1), new Vector3(-0.25f, 0.05f, 1), new Vector3(0, 1, 0.05f));
+    }
+
     /// <summary>Write the pose into a skeleton (bone poses: rest translation, the turn; the hips' position).</summary>
     public void Apply(Skeleton3D sk)
     {
+        if (CarrySide != 0) CarryFront(CarrySide);
         for (int b = 0; b < Bone.Count; b++) sk.SetBonePoseRotation(b, R[b].Q);
         sk.SetBonePosePosition(0, HipsPos);
     }

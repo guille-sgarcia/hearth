@@ -318,7 +318,9 @@ void vertex() {
 void fragment() {
 	// Strands run along the mesh's v; their grain is fine across it.
 	float strand = hearth_noise(vec3(UV.x * 160.0, UV.y * 6.0, 0.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, UV.y * 14.0, 3.0)) * 0.4;
-	strand_n = strand;
+	// (The highlight's jitter and grain vary strand to strand, across the hair, not along it: varied
+	// along it too, the sharp highlight broke into blocks that read as dark jagged patches.)
+	strand_n = hearth_noise(vec3(UV.x * 160.0, 0.5, 9.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, 0.5, 11.0)) * 0.4;
 " + (locks ? @"	// The tip: strands end at their own lengths over the last part of the lock.
 	float along = UV.y * 0.25;
 	if (along > 0.8 + 0.22 * hearth_noise(vec3(UV.x * 90.0, 0.0, 7.0))) discard;
@@ -337,12 +339,12 @@ void light() {
 	DIFFUSE_LIGHT += wrapped * ATTENUATION * LIGHT_COLOR / PI;
 	vec3 t = normalize(strand_t);
 	vec3 h = normalize(LIGHT + VIEW);
-	float jitter = (strand_n - 0.5) * 0.25;
+	float jitter = (strand_n - 0.5) * 0.18;
 	vec3 t1 = normalize(t + NORMAL * (0.1 + jitter));
 	vec3 t2 = normalize(t + NORMAL * (-0.12 + jitter));
 	float d1 = dot(t1, h), d2 = dot(t2, h);
-	float s1 = pow(sqrt(max(0.0, 1.0 - d1 * d1)), 160.0);
-	float s2 = pow(sqrt(max(0.0, 1.0 - d2 * d2)), 40.0);
+	float s1 = pow(sqrt(max(0.0, 1.0 - d1 * d1)), 90.0);
+	float s2 = pow(sqrt(max(0.0, 1.0 - d2 * d2)), 30.0);
 	float lit = smoothstep(-0.1, 0.35, ndl);
 	// Broken up strand by strand, so the highlight reads as hair rather than as a sheen.
 	float grain = 0.35 + 1.3 * strand_n * strand_n;

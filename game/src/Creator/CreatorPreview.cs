@@ -102,14 +102,14 @@ public partial class CreatorPreview : Node
             if (args.ContainsKey("sculpt")) shell.Run(new VmAction { View = new ViewPatch { Sculpt = true } });
             if (args.TryGetValue("suggest", out var story))
                 shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
-            if (args.ContainsKey("bench")) { _ = Bench(layer.Session.Current().Render); return; }
+            if (args.TryGetValue("bench", out var benchOnly)) { _ = Bench(layer.Session.Current().Render, benchOnly, args.TryGetValue("repeats", out var rep) ? int.Parse(rep) : 5); return; }
             if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
         }).CallDeferred();
     }
 
-    async System.Threading.Tasks.Task Bench(Hearth.Core.Sim.Appearance look)
+    async System.Threading.Tasks.Task Bench(Hearth.Core.Sim.Appearance look, string only, int repeats)
     {
-        await CreatorBench.Run(this, look);
+        await CreatorBench.Run(this, look, repeats, only);
         GetTree().Quit();
     }
 
