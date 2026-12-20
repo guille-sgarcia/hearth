@@ -23,7 +23,11 @@ public partial class BuildHud : CanvasLayer
     PanelContainer _bar = null!;
     readonly Dictionary<string, Button> _hands = new();
     Button _undo = null!, _redo = null!, _walls = null!, _camera = null!;
-    Label _story = null!, _purse = null!, _spent = null!, _hint = null!;
+    Label _story = null!, _purse = null!, _spent = null!, _hint = null!, _home = null!;
+    PanelContainer _pieceBar = null!;
+    Label _pieceLabel = null!;
+    HBoxContainer _swatches = null!;
+    string? _swatchKey;
     ColorRect _swatch = null!;
     PanelContainer _catalog = null!;
     readonly Dictionary<string, Button> _cats = new();
@@ -50,6 +54,7 @@ public partial class BuildHud : CanvasLayer
         AddChild(_frame);
         BuildBar();
         BuildCatalog();
+        BuildPieceBar();
         _tip = Make<PanelContainer>("BuildTip", "Tip");
         _tip.MouseFilter = Control.MouseFilterEnum.Ignore;
         _tipLabel = Text("BuildTipLabel");
@@ -79,6 +84,7 @@ public partial class BuildHud : CanvasLayer
         _bar.Size = new Vector2(w - 28, 0);
         _catalog.Position = new Vector2(14, _frame.Size.Y - 252);
         _catalog.Size = new Vector2(w - 28, 240);
+        _pieceBar.Position = new Vector2(14, _frame.Size.Y - 252 - 58);
         _toasts.Position = new Vector2(w / 2 - 160, 96);
         _toasts.Size = new Vector2(320, 0);
     }
@@ -131,6 +137,11 @@ public partial class BuildHud : CanvasLayer
         _spent.HorizontalAlignment = HorizontalAlignment.Right;
         purse.AddChild(_purse);
         purse.AddChild(_spent);
+        _home = Text("MetaLabel", "");
+        _home.HorizontalAlignment = HorizontalAlignment.Right;
+        _home.TooltipText = "How the rooms feel to the people who live here (−5 to +5): light, size, decor, a window";
+        _home.MouseFilter = Control.MouseFilterEnum.Stop;
+        purse.AddChild(_home);
         row.AddChild(purse);
         row.AddChild(Gap());
         row.AddChild(Button("CloseButton", "Cancel", _mode.Cancel, "Put the house and the purse back"));
@@ -140,6 +151,48 @@ public partial class BuildHud : CanvasLayer
     }
 
     static Control Gap() => new() { CustomMinimumSize = new Vector2(10, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+
+    // ---- The selected piece ------------------------------------------------------------------
+
+    /// <summary>Over the catalogue: the piece in hand, its decor value, and the swatches it can wear.</summary>
+    void BuildPieceBar()
+    {
+        _pieceBar = Make<PanelContainer>("BuildBar", "PieceBar");
+        _pieceBar.Visible = false;
+        _frame.AddChild(_pieceBar);
+        var row = Row(6);
+        _pieceBar.AddChild(row);
+        _pieceLabel = Text("BuildStory", "");
+        row.AddChild(_pieceLabel);
+        _swatches = Row(4);
+        row.AddChild(_swatches);
+    }
+
+    void PaintPiece()
+    {
+        var piece = _mode.Active ? _mode.SelectedPiece : null;
+        _pieceBar.Visible = piece != null;
+        if (piece == null)
+        {
+            _swatchKey = null;
+            return;
+        }
+        var key = $"{piece.Id}:{piece.Finish}";
+        if (key == _swatchKey) return;
+        _swatchKey = key;
+        var entry = Catalog.EntryOf(piece);
+        _pieceLabel.Text = $"{entry?.Label ?? piece.Kind} · decor {BuildMode.DecorOf(piece):0.#}";
+        Clear(_swatches);
+        foreach (var swatch in BuildMode.PieceSwatches(piece))
+        {
+            var id = swatch.Id;
+            var chip = new ColorRect { Color = Color.FromHtml(swatch.Hex), CustomMinimumSize = new Vector2(22, 22), MouseFilter = Control.MouseFilterEnum.Ignore };
+            var button = Composed("BuildCard", chip, () => _mode.SetFinish(id), $"{swatch.Label}" + (swatch.Decor > 0 ? $" · decor +{swatch.Decor:0.##}" : ""));
+            button.ToggleMode = true;
+            button.SetPressedNoSignal(piece.Finish == id);
+            _swatches.AddChild(button);
+        }
+    }
 
     // ---- Catalogue ---------------------------------------------------------------------------
 
@@ -224,6 +277,8 @@ public partial class BuildHud : CanvasLayer
             var spent = _mode.Spent;
             _spent.Text = spent > 0.5 ? $"−{spent:0} this visit" : spent < -0.5 ? $"+{-spent:0} back this visit" : "Nothing spent yet";
         }
+        if (_mode.Active) _home.Text = _mode.HomeLine();
+        PaintPiece();
         _swatch.Visible = _mode.SampleColor != null;
         if (_mode.SampleColor is { } c) _swatch.Color = c;
         _hint.Text = _mode.Hint(_mode.Tool);

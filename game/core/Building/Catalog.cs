@@ -18,6 +18,16 @@ public sealed record ShelfEntry
     /// <summary>Matches a neighborhood prop or a glTF stem.</summary>
     public string? Catalog { get; init; }
     public Footprint? Footprint { get; init; }
+    /// <summary>What the piece adds to a room's decor (a plant 3, a plain seat 0). A finish adds its own (<see cref="Swatch.Decor"/>).</summary>
+    public double Decor { get; init; }
+    /// <summary>Missing: it stands on the floor. "flat": a rug, which others stand on. "wall": hung at eye height.</summary>
+    public string? Mount { get; init; }
+    /// <summary>The sim fixture a placed prop becomes (bookcase, plant, rug, art, radio, seat, lounge, lamp). Null: decor only.</summary>
+    public string? Use { get; init; }
+    /// <summary>The swatch groups it can wear ("wood", "fabric+wood"); null: none.</summary>
+    public string? Swatches { get; init; }
+    /// <summary>Light it gives a room (a lamp 1).</summary>
+    public double Light { get; init; }
 }
 
 /// <summary>catalog.ts</summary>
@@ -55,12 +65,14 @@ public static class Catalog
         S("erase", "Erase", "erase", 0),
     };
 
+    const string ANY = "wood+fabric+paint";
+
     public static readonly IReadOnlyList<ShelfEntry> KIT_SHELF = new[]
     {
-        K("bed", "Bed", "kit", "bed", M.bed, "bed", null, 2, 1.2),
-        K("pantry", "Pantry", "kit", "pantry", M.food, "food_storage", null, 0.8, 0.6),
-        K("seat", "Seat", "kit", "seat", M.seat, "seat", null, 0.6, 0.6),
-        K("table", "Table", "kit", "table", M.table, "table", null, 1.1, 0.7),
+        K("bed", "Bed", "kit", "bed", M.bed, "bed", null, 2, 1.2) with { Decor = 1, Swatches = ANY },
+        K("pantry", "Pantry", "kit", "pantry", M.food, "food_storage", null, 0.8, 0.6) with { Swatches = "wood+paint" },
+        K("seat", "Seat", "kit", "seat", M.seat, "seat", null, 0.6, 0.6) with { Swatches = ANY },
+        K("table", "Table", "kit", "table", M.table, "table", null, 1.1, 0.7) with { Decor = 0.5, Swatches = "wood+paint" },
         K("fridge", "Fridge", "kit", "prop", M.prop, "prop", "fridge", 0.7, 0.68),
         K("range", "Range", "kit", "prop", M.prop, "prop", "range", 0.76, 0.66),
         K("wall-oven", "Wall oven", "kit", "prop", M.prop, "prop", "wall-oven", 0.62, 0.62),
@@ -78,15 +90,75 @@ public static class Catalog
     /// </summary>
     public static readonly IReadOnlyList<ShelfEntry> CITY_SHELF = new[]
     {
-        K("city-larder", "Larder", "city", "pantry", M.food, "food_storage", "larder", 0.78, 0.7),
-        K("city-bed", "Bed", "city", "bed", M.bed, "bed", "bed", 1.15, 1.85),
-        K("city-desk", "Writing desk", "city", "desk", M.desk, "desk", "desk", 1.05, 0.58),
-        K("city-lounge", "Lounge", "city", "sofa", M.sofa, "sofa", "sofa", 1.7, 0.72),
-        K("city-cupboard", "Cupboard", "city", "cupboard", M.cupboard, "cupboard", "cupboard", 0.7, 0.55),
-        K("city-counter", "Counter", "city", "counter", M.counter, "counter", "counter", 1.4, 0.62),
-        K("city-bench", "Bench", "city", "bench", M.bench, "bench", "bench", 1.25, 0.48),
-        K("garden-bench", "Garden bench", "city", "prop", M.prop, "prop", "garden-bench", 1.4, 0.62),
+        K("city-larder", "Larder", "city", "pantry", M.food, "food_storage", "larder", 0.78, 0.7) with { Swatches = "wood+paint" },
+        K("city-bed", "Bed", "city", "bed", M.bed, "bed", "bed", 1.15, 1.85) with { Decor = 1, Swatches = ANY },
+        K("city-desk", "Writing desk", "city", "desk", M.desk, "desk", "desk", 1.05, 0.58) with { Decor = 0.5, Swatches = "wood+paint" },
+        K("city-lounge", "Lounge", "city", "sofa", M.sofa, "sofa", "sofa", 1.7, 0.72) with { Decor = 1, Swatches = ANY },
+        K("city-cupboard", "Cupboard", "city", "cupboard", M.cupboard, "cupboard", "cupboard", 0.7, 0.55) with { Decor = 0.5, Swatches = "wood+paint" },
+        K("city-counter", "Counter", "city", "counter", M.counter, "counter", "counter", 1.4, 0.62) with { Swatches = "wood+paint" },
+        K("city-bench", "Bench", "city", "bench", M.bench, "bench", "bench", 1.25, 0.48) with { Swatches = "wood+paint" },
+        K("garden-bench", "Garden bench", "city", "prop", M.prop, "prop", "garden-bench", 1.4, 0.62) with { Decor = 1 },
     };
+
+    static ShelfEntry F(string id, string label, double price, string stem, double width, double depth, double decor, string? use, string? swatches, string? mount = null, double light = 0) =>
+        K(id, label, "furnish", "prop", price, "prop", stem, width, depth) with { Decor = decor, Use = use, Swatches = swatches, Mount = mount, Light = light };
+
+    /// <summary>
+    /// Furnishings from the Sculta-authored props under public/models/props (subfolders by room) and the
+    /// kit: the pieces that make a room feel like someone's. Most do something in play: a bookshelf is
+    /// read from, a plant watered, a rug shaken out, art admired, a radio listened and danced to, a lamp
+    /// switched. Each has a decor value the room score adds up, and the swatches it can be finished in.
+    /// </summary>
+    public static readonly IReadOnlyList<ShelfEntry> FURNISH_SHELF = new[]
+    {
+        F("bookshelf", "Bookshelf", 9, "living/bookshelf", 1.0, 0.4, 2, "bookcase", "wood"),
+        F("floor-plant", "Fig plant", 6, "decor/floor-plant", 0.8, 0.8, 3, "plant", null),
+        F("house-plant", "Leafy plant", 6, "living/plant", 0.8, 0.8, 3, "plant", null),
+        F("rug", "Rug", 8, "living/rug", 2.45, 1.6, 2, "rug", "fabric", "flat"),
+        F("bedroom-rug", "Plain rug", 6, "bedroom/rug", 2.05, 1.52, 1.5, "rug", "fabric", "flat"),
+        F("runner", "Runner", 4, "decor/rug-runner", 1.96, 0.62, 1, "rug", "fabric", "flat"),
+        F("wall-art", "Harbour painting", 7, "decor/wall-art", 0.64, 0.4, 3, "art", "wood", "wall"),
+        F("framed-print", "Framed print", 5, "bedroom/framed-print", 0.6, 0.4, 2, "art", "wood", "wall"),
+        F("radio", "Radio", 9, "stereo", 0.78, 0.4, 1, "radio", "wood"),
+        F("armchair", "Armchair", 10, "living/armchair", 0.9, 0.88, 1.5, "seat", "fabric+wood"),
+        F("loveseat", "Loveseat", 12, "living/loveseat", 1.56, 0.84, 1.5, "lounge", "fabric+wood"),
+        F("floor-lamp", "Floor lamp", 6, "decor/floor-lamp", 0.4, 0.4, 1, "lamp", "fabric", light: 1),
+        F("arc-lamp", "Arc lamp", 8, "living/floor-lamp", 0.4, 1.0, 1.5, "lamp", "fabric", light: 1),
+        F("side-table", "Side table", 4, "living/side-table", 0.48, 0.48, 1, null, "wood"),
+        F("coffee-table", "Coffee table", 7, "living/coffee-table", 1.32, 0.72, 1, null, "wood"),
+        F("nightstand", "Nightstand", 4, "bedroom/nightstand", 0.55, 0.46, 0.5, null, "wood+paint"),
+        F("dresser", "Dresser", 9, "bedroom/dresser", 1.28, 0.55, 1, null, "wood+paint"),
+        F("wardrobe", "Wardrobe", 11, "bedroom/wardrobe", 1.16, 0.67, 0.5, null, "wood+paint"),
+    };
+
+    /// <summary>The shelf entry a placed piece came from (by kind and catalog), or null for a piece off no shelf.</summary>
+    public static ShelfEntry? EntryOf(FurniturePiece piece) => EntryOf(piece.Kind, piece.Catalog);
+
+    static readonly Dictionary<(string, string), ShelfEntry> BY_PIECE = BuildByPiece();
+
+    static Dictionary<(string, string), ShelfEntry> BuildByPiece()
+    {
+        var map = new Dictionary<(string, string), ShelfEntry>();
+        foreach (var entry in FURNISH_SHELF.Concat(CITY_SHELF).Concat(KIT_SHELF))
+        {
+            if (entry.Kind == null) continue;
+            map.TryAdd((entry.Kind, entry.Catalog ?? ""), entry);
+        }
+        return map;
+    }
+
+    public static ShelfEntry? EntryOf(string kind, string? catalog)
+    {
+        if (BY_PIECE.TryGetValue((kind, catalog ?? ""), out var entry)) return entry;
+        // A kit piece placed with its shelf id as the catalog (bed, seat, table) reads as the kit card.
+        return kind != "prop" && BY_PIECE.TryGetValue((kind, ""), out var kit) ? kit : null;
+    }
+
+    /// <summary>"flat", "wall" or null (on the floor).</summary>
+    public static string? MountOf(FurniturePiece piece) => EntryOf(piece)?.Mount;
+
+    /// <summary>A piece's decor value: its own and its finish's.</summary>
+    public static double DecorOf(FurniturePiece piece) => (EntryOf(piece)?.Decor ?? 0) + (Building.Swatches.Of(piece.Finish)?.Decor ?? 0);
 
     /// <summary>Every glTF stem under public/models/props. New files show up without a code change.</summary>
     public static List<ShelfEntry> PropsOnShelf(IEnumerable<string> stems) => stems
@@ -94,7 +166,7 @@ public static class Catalog
         .ToList();
 
     public static List<ShelfEntry> BuildShelf(IEnumerable<string> propStems) =>
-        STRUCTURE_SHELF.Concat(KIT_SHELF).Concat(CITY_SHELF).Concat(PropsOnShelf(propStems)).ToList();
+        STRUCTURE_SHELF.Concat(KIT_SHELF).Concat(CITY_SHELF).Concat(FURNISH_SHELF).Concat(PropsOnShelf(propStems)).ToList();
 
     public static ShelfEntry? ShelfEntry(string id, IEnumerable<string>? propStems = null) =>
         BuildShelf(propStems ?? new List<string>()).FirstOrDefault((entry) => entry.Id == id);

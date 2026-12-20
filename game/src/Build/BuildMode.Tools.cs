@@ -182,6 +182,9 @@ public partial class BuildMode
         return id;
     }
 
+    /// <summary>A piece's price: its shelf card's, or the kind's.</summary>
+    static double PriceOf(Card card) => card.Price > 0 ? card.Price : Cost.FurniturePrice(card.Kind!);
+
     /// <summary>
     /// The edit a placing tool makes at <paramref name="point"/> (with the drawn start, for a run),
     /// checked by the core but not applied: the ghost shows it and a click applies it.
@@ -199,14 +202,15 @@ public partial class BuildMode
                 Rotation = _yaw,
                 Footprint = card.Footprint ?? new Footprint(0.8, 0.6),
                 Catalog = card.Catalog,
-                Finish = "oak",
+                // A kit piece starts oak; a Sculta prop starts as it was authored until a swatch is picked.
+                Finish = card.Kind == "prop" ? null : "oak",
                 Story = _level,
-                Paid = Cost.FurniturePrice(card.Kind),
+                Paid = PriceOf(card),
             };
             var added = Validate.TryAddFurniture(model, piece);
             var joinable = card.Kind is "counter" or "seat" or "bench" or "sofa";
             var joined = added.Ok && joinable ? Revise.TryJoinNeighbors(added.Value, piece.Id) : added;
-            return new Proposal(joined.Ok ? joined : added, Cost.FurniturePrice(card.Kind), card.Label, $"{card.Label} placed", piece.Id);
+            return new Proposal(joined.Ok ? joined : added, PriceOf(card), card.Label, $"{card.Label} placed", piece.Id);
         }
         switch (card.Tool)
         {
@@ -433,9 +437,10 @@ public partial class BuildMode
             case "cloth":
             {
                 if (Edit.FurnitureAt(model, point) is not { } piece) return;
-                var cloths = new[] { "oak", "walnut", "cloth", "paint" };
-                var finish = cloths[(Array.IndexOf(cloths, piece.Finish ?? "oak") + 1) % cloths.Length];
-                Commit(Revise.TrySetPieceFinish(model, piece.Id, finish), $"Piece is {finish}");
+                // Cycle the piece's own swatches (all of them for a piece off no shelf).
+                var cloths = PieceSwatches(piece).Select((s) => s.Id).ToArray();
+                var finish = cloths[(Array.IndexOf(cloths, piece.Finish ?? cloths[0]) + 1) % cloths.Length];
+                Commit(Revise.TrySetPieceFinish(model, piece.Id, finish), $"Piece is {Swatches.Of(finish)?.Label.ToLowerInvariant() ?? finish}");
                 return;
             }
             case "foundation":

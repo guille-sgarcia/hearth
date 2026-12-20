@@ -36,7 +36,7 @@ public static class Placing
     /// <summary>Clips that end sat down (their last key drops the hips).</summary>
     static readonly HashSet<string> Seated = new() { "sit", "toilet", "recline", "soak", "work", "watch" };
     /// <summary>Clips that end with the hands busy at the piece.</summary>
-    static readonly HashSet<string> Handy = new() { "cook", "dry", "wash", "rinse", "tidy", "dish", "bathe", "listen" };
+    static readonly HashSet<string> Handy = new() { "cook", "dry", "wash", "rinse", "tidy", "dish", "bathe", "listen", "water" };
 
     public static float StopShort(string clip, string fixture) => clip switch
     {

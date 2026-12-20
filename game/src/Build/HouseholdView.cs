@@ -61,13 +61,8 @@ public partial class HouseholdView : Node3D
         ["brick"] = "#a87858",
     };
 
-    public static readonly Dictionary<string, string> PieceColor = new()
-    {
-        ["oak"] = "#c4922a",
-        ["walnut"] = "#6b4226",
-        ["cloth"] = "#6e8f86",
-        ["paint"] = "#efe6c9",
-    };
+    /// <summary>Every swatch's colour (<see cref="Swatches"/>): the first four are the web build's piece finishes.</summary>
+    public static readonly Dictionary<string, string> PieceColor = Swatches.ALL.ToDictionary((s) => s.Id, (s) => s.Hex);
 
     static Shader? _skinShader;
 
@@ -381,6 +376,68 @@ void fragment() {
         }
     }
 
+    static readonly string[] WoodWords = { "wood", "oak", "walnut", "mahogany", "frame", "timber", "shelf", "plank", "board", "spruce", "cherry", "console", "side_", "coffee_" };
+    static readonly string[] FabricWords = { "cloth", "linen", "fabric", "rug", "runner", "fringe", "cushion", "shade", "welt", "upholst", "throw", "pillow", "blanket", "sofa_", "loveseat_" };
+    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl" };
+
+    static bool NameHas(string name, string[] words)
+    {
+        var lower = name.ToLowerInvariant();
+        foreach (var word in words) if (lower.Contains(word)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// A Sculta prop in a swatch: only the surfaces the swatch is about change (a wood tone the wood, a
+    /// fabric the cloth and shades, a paint the painted wood), so brass, glass, leaves and pages stay as
+    /// authored. A prop with no surface of that sort takes it on everything but those.
+    /// </summary>
+    public static void TintProp(Node3D root, string? finish)
+    {
+        if (Swatches.Of(finish) is not { } swatch) return;
+        var color = Color.FromHtml(swatch.Hex);
+        var words = swatch.Group == Swatches.FABRIC ? FabricWords : WoodWords;
+        var meshes = BuildKit.Meshes(root).Where((m) => m.Mesh != null).ToList();
+        string Name(Material? m) => m?.ResourceName ?? "";
+        var any = meshes.Any((m) => Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Any((i) => NameHas(Name(m.Mesh.SurfaceGetMaterial(i)), words)));
+        var strength = swatch.Group == Swatches.PAINT ? 0.88f : 0.78f;
+        foreach (var mesh in meshes)
+        {
+            for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
+            {
+                if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
+                var name = Name(source);
+                var hit = any ? NameHas(name, words) : !NameHas(name, KeepWords);
+                if (!hit) continue;
+                var key = (source.GetInstanceId(), "prop:" + swatch.Id);
+                if (!Tinted.TryGetValue(key, out var copy))
+                {
+                    var made = (BaseMaterial3D)source.Duplicate();
+                    made.AlbedoColor = source.AlbedoColor.Lerp(color, strength);
+                    Tinted[key] = copy = made;
+                }
+                mesh.SetSurfaceOverrideMaterial(i, copy);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Where a piece's node stands (its origin, in the house's frame): on the finished floor of its story,
+    /// a hood over its range, a picture hung at eye height against the back of its footprint (the wall).
+    /// </summary>
+    public static Vector3 RestOf(Node3D node, string kind, string? catalog, double depth, double yaw, double x, double z, int story, float groundTop)
+    {
+        if (catalog == "hood") return new Vector3((float)x, StoryLift(story, groundTop) + 1.84f, (float)z);
+        var box = LocalBox(node);
+        if (kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "wall")
+        {
+            var back = -(float)depth / 2 + 0.02f - box.Position.Z;
+            var y = (float)Stories.FloorRest(story) + 1.5f - box.GetCenter().Y;
+            return new Vector3((float)x + Mathf.Sin((float)yaw) * back, y, (float)z + Mathf.Cos((float)yaw) * back);
+        }
+        return new Vector3((float)x, (float)Stories.FloorRest(story) - box.Position.Y, (float)z);
+    }
+
     /// <summary>The box of every mesh under <paramref name="root"/>, in root's own frame (root's transform left out).</summary>
     public static Aabb LocalBox(Node3D root)
     {
@@ -409,6 +466,7 @@ void fragment() {
         Tag(node, "piece", story, piece.Id);
         node.SetMeta("hearth_use", $"raised-{piece.Id}");
         if (!custom) TintPiece(node, piece.Finish);
+        else TintProp(node, piece.Finish);
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
@@ -425,20 +483,10 @@ void fragment() {
             };
             node.AddChild(plank);
         }
-        var y = StoryLift(piece.Story, groundTop);
-        if (piece.Catalog == "hood")
-        {
-            // The hood hangs over a range: its origin is the canopy's underside. It keeps the height it was given.
-            y += 1.84f;
-            node.SetMeta("hearth_mount", "wall");
-        }
-        else
-        {
-            // settle.ts: drop or lift until the lowest point sits on the finished floor.
-            var box = LocalBox(node);
-            y = (float)Stories.FloorRest(story) - box.Position.Y;
-        }
-        node.Position = new Vector3((float)piece.Position.X, y, (float)piece.Position.Z);
+        // settle.ts: drop or lift until the lowest point sits on the finished floor. The hood hangs over a
+        // range (its origin is the canopy's underside) and a picture on the wall: those keep their height.
+        if (piece.Catalog == "hood" || Catalog.MountOf(piece) == "wall") node.SetMeta("hearth_mount", "wall");
+        node.Position = RestOf(node, piece.Kind, piece.Catalog, piece.Footprint.Depth, piece.Rotation, piece.Position.X, piece.Position.Z, (int)story, groundTop);
         return node;
     }
 

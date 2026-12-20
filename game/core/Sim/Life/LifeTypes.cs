@@ -117,4 +117,20 @@ public sealed class LifeState : JsObject
     public double NextId { get; set; } = 1;
     /// <summary>The last whole sim minute the life layer ran.</summary>
     public double Minute { get; set; } = -1;
+    /// <summary>Houses edited enough to be news (<see cref="HomeRooms.Notice"/>). Missing until one is.</summary>
+    public List<Renovation>? Renovations { get; set; }
+}
+
+/// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>
+public sealed class Renovation : JsObject
+{
+    /// <summary>The house's structure id ("moss-house").</summary>
+    public string House { get; set; } = "";
+    public double Before { get; set; }
+    public double After { get; set; }
+    /// <summary>The sim day (with its fraction) it became news.</summary>
+    public double Day { get; set; }
+    public List<string> Seen { get; set; } = new();
+    /// <summary>The lane has heard of it.</summary>
+    public bool Told { get; set; }
 }

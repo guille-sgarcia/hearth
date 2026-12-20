@@ -48,6 +48,7 @@ public static class Cards
         ("yard", "Yard", "✿"),
         ("lane", "Lane", "◠"),
         ("pieces", "Pieces", "▭"),
+        ("furnish", "Furnish", "❦"),
     };
 
     /// <summary>The hands (tools that are not a shelf card) and the shelf cards two of them arm.</summary>
@@ -123,7 +124,8 @@ public static class Cards
             "cover" => Pick("roof").Concat(Roofs).ToList(),
             "yard" => Pick("path", "rail", "picket", "wood-fence", "hedge", "plant", "garden-bench"),
             "lane" => Pick("address"),
-            _ => Shelf.Where((c) => c.Kind != null).ToList(),
+            "furnish" => Shelf.Where((c) => Catalog.FURNISH_SHELF.Any((e) => e.Id == c.Id)).ToList(),
+            _ => Shelf.Where((c) => c.Kind != null && !Catalog.FURNISH_SHELF.Any((e) => e.Id == c.Id)).ToList(),
         };
     }
 

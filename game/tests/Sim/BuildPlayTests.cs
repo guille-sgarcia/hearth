@@ -189,4 +189,47 @@ public class BuildPlayTests
         }
         finally { Done(); }
     }
+
+    [Fact]
+    public void FurnishingsFromTheShelfOfferTheirActionsAndABoredResidentDancesToTheRadio()
+    {
+        try
+        {
+            var (world, session) = Adopted();
+            session.SetTool("prop");
+            var pieces = new (string Shelf, Vec2 At, string Fixture, string Offer)[]
+            {
+                ("radio", new Vec2(10.4, 9.0), "radio", "dance"),
+                ("floor-plant", new Vec2(5.0, 12.2), "plant", "water"),
+                ("wall-art", new Vec2(11.6, 3.35), "art", "admire"),
+                ("rug", new Vec2(6.6, 5.6), "rug", "shake"),
+                ("bookshelf", new Vec2(15.4, 9.2), "bookcase", "read"),
+                ("floor-lamp", new Vec2(4.5, 7.6), "lamp", "turn-off"),
+            };
+            foreach (var (shelf, at, _, _) in pieces)
+            {
+                var entry = Catalog.FURNISH_SHELF.Single((e) => e.Id == shelf);
+                var added = session.AddFurniture(new FurniturePiece { Id = $"{shelf}-1", Kind = "prop", Catalog = entry.Catalog, Position = at, Rotation = 0, Footprint = entry.Footprint!, Finish = Swatches.InGroups(entry.Swatches).LastOrDefault()?.Id });
+                Assert.True(added.Ok, shelf + ": " + string.Join(",", (added.Issues ?? new()).Select((i) => i.Message)));
+            }
+            Commit(world, session);
+            foreach (var (shelf, _, fixture, offer) in pieces)
+            {
+                var obj = world.Objects.Single((o) => o.Id == $"raised-{shelf}-1");
+                Assert.Equal(fixture, ObjectActions.FixtureOf(obj));
+                Assert.Contains(ObjectActions.OffersFor(obj), (o) => o.Id == offer);
+                Assert.Equal(Catalog.FURNISH_SHELF.Single((e) => e.Id == shelf).Label, obj.Label);
+            }
+            // Nothing else on the lane is fun for him: the radio is.
+            world.Objects.RemoveAll((obj) => !obj.Id.StartsWith("raised-") && ObjectActions.OffersFor(obj).Any((o) => Needs.UseGain(o.Verb, o.Clip).Fun >= 1.5));
+            Quiet(world, "jonah");
+            var jonah = P(world, "jonah");
+            jonah.Motives!.Fun = 3;
+            world.Clock.Minute = 19 * 60;
+            var danced = false;
+            Run(world, jonah, 120, () => danced = jonah.Action?.Type == "use" && jonah.Action.ObjectId == "raised-radio-1");
+            Assert.True(danced, "Jonah never used the radio");
+        }
+        finally { Done(); }
+    }
 }
