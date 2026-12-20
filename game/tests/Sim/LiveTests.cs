@@ -156,6 +156,26 @@ public class LiveTests
         Assert.Equal("Work", seen?.Label);
     }
 
+    [Fact]
+    public void APickedTopicWithSomeoneAcrossTheRoomWalksOverAndRaisesIt()
+    {
+        // Mira at her desk, Adele on the sofa nearly 7 m away: the topic starts a talk, and the walk
+        // over must not be dropped (it was: the pair sat in a group with nobody talking).
+        var w = Worlds.CreateLane(7);
+        w.Clock.Minute = 11 * 60;
+        var mira = P(w, "mira");
+        var line = Actions.OfferSocial(w, mira, "adele", "topic:joke");
+        Assert.False(string.IsNullOrEmpty(line));
+        Assert.NotNull(mira.Action);
+        string? raised = null;
+        for (var i = 0; i < 120 && raised == null; i++)
+        {
+            SimLoop.Simulate(w, 0.5);
+            if (SocialModel.SharedGroup(w, "mira", "adele")?.Chat is { Topic.Length: > 0 } chat) raised = chat.Topic;
+        }
+        Assert.Equal("joke", raised);
+    }
+
     // ---- objects, skills and meals
 
     [Fact]

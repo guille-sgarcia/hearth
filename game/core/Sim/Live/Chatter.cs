@@ -402,6 +402,9 @@ public static class Chatter
         var topic = offerId[TOPIC_PREFIX.Length..];
         var shared = SocialModel.SharedGroup(world, actor.Id, target.Id);
         var line = $"You bring up {Topics.Label(topic).ToLowerInvariant()} with {Life.First(target)}.";
+        // A new talk keeps the chat's moves (the walk over and the talk itself): dropping them left the
+        // pair in a group with nobody talking, so the topic was never raised.
+        SocialResult? started = null;
         if (shared == null)
         {
             var result = SocialOffers.PerformSocial(world, actor, target, "chat");
@@ -409,6 +412,7 @@ public static class Chatter
             shared = SocialModel.SharedGroup(world, actor.Id, target.Id);
             if (shared == null) return result;
             line = result.Line;
+            started = result;
         }
         var now = Life.Now(world);
         shared.Chat ??= new ChatState { Next = now };
@@ -417,7 +421,7 @@ public static class Chatter
         shared.Chat.AskedTo = target.Id;
         // Raised on the next beat, but not cutting off a line just said.
         shared.Chat.Next = Math.Min(shared.Chat.Next, Math.Max(now, shared.Chat.At + 1));
-        return new SocialResult(line, actor.Role == "player", false, new List<string>(), new List<SocialMove>());
+        return new SocialResult(line, actor.Role == "player", false, started?.ReleaseIds ?? new List<string>(), started?.Moves ?? new List<SocialMove>());
     }
 
     /// <summary>The topics the played person can raise with someone, for their card.</summary>
