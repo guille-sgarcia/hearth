@@ -27,14 +27,20 @@ public static class HeldProps
         /// The forearm comes up to carry it in front (a plate, an open book) when standing or walking, and
         /// it turns with the hand. Otherwise it hangs from the hand, kept upright.
         /// </summary>
-        bool Carried);
+        bool Carried,
+        /// <summary>
+        /// A carried prop that stays level in the world whatever the wrist does (a plate): it is set flat,
+        /// turned with the body, after each pose. Its pitch, yaw and roll are then ignored.
+        /// </summary>
+        bool Level = false);
 
     static readonly Dictionary<string, Prop> Table = new()
     {
         // An open book from the study props, read held in the left hand, its pages to the face.
         ["book"] = new("book", "props/study/open-book.glb", null, 1, 0.9f, -0.04f, -0.07f, 0.0f, 0, 0, 90, true),
-        // The plate alone out of the dining place setting, flat on the left palm.
-        ["plate"] = new("plate", "props/dining/place-setting.glb", "place-setting_plate", 1, 1f, -0.025f, -0.08f, 0.0f, 0, 0, 90, true),
+        // The plate alone out of the dining place setting, on the left palm and kept flat (the palm turns
+        // in as the forearm comes up, which stood a hand-fixed plate on its rim like a disc).
+        ["plate"] = new("plate", "props/dining/place-setting.glb", "place-setting_plate", 1, 1f, -0.025f, -0.08f, 0.0f, 0, 0, 0, true, Level: true),
         // The reed basket (with its linen) from the decor props, small, hanging upright from the right
         // hand as a market basket (a hanging prop's offset is in an upright frame under the hand, metres).
         ["groceries"] = new("groceries", "props/decor/laundry-basket.glb", null, -1, 0.55f, -0.04f, -0.33f, 0.0f, 0, 90, 0, false),

@@ -29,6 +29,9 @@ public class HeldPropsTests
         Assert.Null(HeldProps.For("umbrella"));
         Assert.Contains("umbrella", HeldProps.Undrawn);
         Assert.Null(HeldProps.For(null));
+        // A plate is carried flat, not turned with the palm (it stood on its rim like a disc).
+        Assert.True(HeldProps.For("plate")!.Level);
+        Assert.True(HeldProps.For("plate")!.Carried);
         Assert.Empty(HeldProps.All.Select((p) => p.Item).Intersect(HeldProps.Undrawn));
     }
 }

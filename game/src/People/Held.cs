@@ -80,16 +80,22 @@ public partial class Person
         hand.AddChild(holder);
         _heldNode = holder;
         _heldHangs = !prop.Carried;
+        _heldLevel = prop.Carried && prop.Level;
         KeepHeldUpright();
     }
 
     bool _heldHangs;
+    bool _heldLevel;
 
-    /// <summary>A hanging prop stays upright (it swings from the grip, not with the wrist): after each pose.</summary>
+    /// <summary>
+    /// A hanging prop stays upright (it swings from the grip, not with the wrist), and a level one (a
+    /// plate) stays flat at its size: after each pose.
+    /// </summary>
     void KeepHeldUpright()
     {
-        if (!_heldHangs || _heldNode == null || !IsInstanceValid(_heldNode) || !_heldNode.IsInsideTree()) return;
-        _heldNode.GlobalBasis = new Basis(Vector3.Up, GlobalRotation.Y);
+        if (!(_heldHangs || _heldLevel) || _heldNode == null || !IsInstanceValid(_heldNode) || !_heldNode.IsInsideTree()) return;
+        var turn = new Basis(Vector3.Up, GlobalRotation.Y);
+        _heldNode.GlobalBasis = _heldLevel ? turn.Scaled(_heldNode.GlobalBasis.Scale) : turn;
     }
 
     static PackedScene? HeldScene(string model)
