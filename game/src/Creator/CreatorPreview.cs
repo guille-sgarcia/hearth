@@ -20,6 +20,7 @@ namespace Hearth.Creator;
 /// height, a live morph) as a drag would, then shoot; with <c>--exact</c> the same edits are cut as a new figure.</item>
 /// <item><c>--suggest[=SEED]</c> write a suggested backstory for the first person (see the Story zone).</item>
 /// <item><c>--pose=stand|walk|sit|lie</c> the pose on the stage.</item>
+/// <item><c>--sculpt</c> shape by hand on; <c>--hover=REGION|HOTSPOT</c> light a region (or a hotspot's chips) as the pointer would.</item>
 /// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
 /// </list>
 /// </summary>
@@ -28,7 +29,7 @@ public partial class CreatorPreview : Node
     CreatorLayer? layer;
     string? shot;
     int frames = 20, waited, guard;
-    string? live;
+    string? live, hover;
     bool exact;
 
     static Dictionary<string, string> Args()
@@ -56,6 +57,7 @@ public partial class CreatorPreview : Node
         var args = Args();
         args.TryGetValue("shot", out shot);
         args.TryGetValue("live", out live);
+        args.TryGetValue("hover", out hover);
         exact = args.ContainsKey("exact");
         if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
         int n = args.TryGetValue("members", out var m) ? int.Parse(m) : 3;
@@ -97,6 +99,7 @@ public partial class CreatorPreview : Node
             if (args.TryGetValue("library", out var kind)) shell.ShowLibrary(kind == "" ? "person" : kind);
             if (args.ContainsKey("filters")) shell.OpenFilters();
             if (args.TryGetValue("pose", out var pose)) shell.Stage.SetPose(pose);
+            if (args.ContainsKey("sculpt")) shell.Run(new VmAction { View = new ViewPatch { Sculpt = true } });
             if (args.TryGetValue("suggest", out var story))
                 shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
             if (args.ContainsKey("bench")) { CreatorBench.Run(this, layer.Session.Current().Render); GetTree().Quit(); return; }
@@ -125,6 +128,7 @@ public partial class CreatorPreview : Node
             waited = 0;
             return;
         }
+        if (hover != null && waited >= frames - 3) layer.Shell.HoverSpot(hover);
         if (++waited >= frames) Take();
     }
 

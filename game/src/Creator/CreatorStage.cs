@@ -251,6 +251,70 @@ public partial class CreatorStage : SubViewport
         return (p.X, p.Y, p.Z);
     }
 
+    /// <summary>A place on the figure as the stage's camera sees it (viewport pixels).</summary>
+    public readonly record struct Spot(string Id, string Label, int Side, Vector2 At, float Radius);
+
+    static string Mirror(string bone) => bone.EndsWith('L') ? bone[..^1] + "R" : bone;
+
+    /// <summary>Where a region place is on the figure now (world), on one side (+1 the figure's left, -1 its right).</summary>
+    Vector3? PlaceAt(RegionPlace at, int side)
+    {
+        if (person?.Figure is not { } fig || fig.Skeleton == null || !fig.IsInsideTree()) return null;
+        int Find(string? name)
+        {
+            if (name == null) return -1;
+            return Array.IndexOf(Bone.Names, side < 0 ? Mirror(name) : name);
+        }
+        if (at.Kind == "segment")
+        {
+            int a = Find(at.From), b = Find(at.To);
+            if (a < 0 || b < 0) return null;
+            return (At(fig, a) + At(fig, b)) / 2;
+        }
+        int bone = Find(at.Bone);
+        if (bone < 0) return null;
+        var o = at.Offset ?? (0, 0, 0);
+        // (Offsets are on the standing figure, in metres at the plain size, mirrored for the other side.)
+        float k = fig.Plan.Marks.Scale;
+        var local = new Vector3((float)o.X * side, (float)o.Y, (float)o.Z);
+        if (bone == Bone.Head)
+        {
+            // (The regions' head offsets are from a head joint level with a point 0.1 below the eyes and
+            // 0.09 behind them; this figure's head joint sits elsewhere, so they are moved by its eyes.)
+            var eyes = (fig.Person.EyeL + fig.Person.EyeR) / 2 - fig.Plan.Joints[Bone.Head];
+            local += new Vector3(0, eyes.Y - 0.1f, eyes.Z - 0.09f);
+        }
+        local *= k;
+        return At(fig, bone) + fig.GlobalTransform.Basis * local;
+    }
+
+    /// <summary>The figure's regions (sculpt) or hotspots as the camera sees them now; places behind the figure are left out.</summary>
+    public List<Spot> Spots(IEnumerable<(string Id, string Label, bool Symmetric, RegionPlace At)> places)
+    {
+        var output = new List<Spot>();
+        if (person == null || pose != PoseKind.Idle) return output;
+        foreach (var (id, label, symmetric, at) in places)
+        {
+            foreach (var side in symmetric && (at.Kind == "segment" ? at.From!.EndsWith('L') : (at.Bone!.EndsWith('L') || (at.Offset?.X ?? 0) != 0)) ? new[] { 1, -1 } : new[] { 1 })
+            {
+                if (PlaceAt(at, side) is not { } world) continue;
+                // A place on the side of the body turned away from the camera is hidden (the middle line always shows).
+                var toCam = (camera.GlobalPosition - world).Normalized();
+                var local = turn.GlobalTransform.AffineInverse() * world;
+                var across = turn.GlobalTransform.Basis.X.Normalized() * Math.Sign(local.X);
+                if (Math.Abs(local.X) > 0.05f && across.Dot(toCam) < -0.45f) continue;
+                if (camera.IsPositionBehind(world)) continue;
+                var p = camera.UnprojectPosition(world);
+                var edge = camera.UnprojectPosition(world + camera.GlobalTransform.Basis.X * (float)at.Radius);
+                output.Add(new Spot(id, label, side, p, Math.Max(10, (edge - p).Length())));
+            }
+        }
+        return output;
+    }
+
+    /// <summary>The middle of the figure on screen (viewport pixels): outward from it is "more".</summary>
+    public Vector2 Middle => person?.Figure is { } fig && fig.Skeleton != null && fig.IsInsideTree() ? camera.UnprojectPosition(At(fig, Bone.Spine)) : Size / 2;
+
     public override void _Process(double delta)
     {
         pump.Step();

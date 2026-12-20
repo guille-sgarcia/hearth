@@ -221,6 +221,7 @@ public partial class CreatorShell : Control
         turn.AddChild(IconButton("CrGlassIcon", "turnR", "", () => Stage.Turn(TurnStep), $"{CreatorText.TurnRight} (→)"));
         bottom.AddChild(turn);
         bottom.AddChild(Glass(poseBar));
+        SculptControls(stageArea, bottom);
         stageArea.AddChild(bottom);
         void PlaceBottom() => bottom.Position = new Vector2((stageArea.Size.X - bottom.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y - 14);
         bottom.Resized += PlaceBottom;
@@ -593,6 +594,11 @@ public partial class CreatorShell : Control
 
     void StageInput(InputEvent e)
     {
+        if (SpotInput(e))
+        {
+            stageBox.AcceptEvent();
+            return;
+        }
         switch (e)
         {
             case InputEventMouseMotion m when (m.ButtonMask & MouseButtonMask.Left) != 0:
@@ -616,6 +622,7 @@ public partial class CreatorShell : Control
 
     public override void _Process(double delta)
     {
+        UpdateSpots();
         if (previewLeft >= 0)
         {
             previewLeft -= delta;
