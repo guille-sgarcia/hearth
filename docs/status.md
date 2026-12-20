@@ -6,6 +6,55 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Gaps in build and live mode closed (`game/`), 20 Dec 2026
+
+Follow-up to the build-mode and live-mode entries below. Details are in `game/README.md` (Build, Life, Live).
+
+**Build**
+- What a lane house came with can be moved, turned, finished and cleared in build mode once the house is adopted: beds, cupboards, larder, desk, lounge, table, chair, lamp, sinks, rugs and Ash's plant (`core/Sim/Town/Builtins.cs`). The sim moves the object and its use spot with it, residents let go, a cleared one stays gone, room scores follow, and saves keep it. Older adopted saves load as they were and take the furniture in when build mode opens.
+- A rug can no longer be laid on the house's own rug.
+- Pieces placed in build mode block walking. Build mode refuses a piece that would cut off part of the ground floor or the last way to something people use (`core/Building/Reach.cs`).
+
+**Live**
+- Conversation lines come from much larger banks with fill-ins from the pair's names, weather, season, jobs, the event and the memory raised. A pair doesn't hear the same line again while it is among their last 24.
+- The commute respects autonomy off. A played person sent to work still starts the shift.
+- The count of tries at catching a moving partner is saved.
+- A household meal still counts for a member who eats it later from the fridge as leftovers (for a day).
+- Plants get thirsty after two days and wilt after four; residents water them.
+
+**Romance and feuds**
+Measured over 3 seeds × 21 days with everyone autonomous.
+
+| | Before | After |
+|---|---|---|
+| Crushes | 3 | 4 |
+| Flirtations | 4 | 5 |
+| Datings | 4 | 4 |
+| Partnerships | 2 | 4 |
+| Move-ins | 2 | 1 |
+| Rivalries | 25 | 3 |
+| Enemies | 14 | 2 |
+
+Before, most of the feuds came from refused chats between near strangers flickering back and forth. Now:
+- A near stranger keeping their distance is no snub.
+- Turned-away visits count against whoever was home.
+- Grudges ease daily.
+- Crushes start a little more easily.
+
+`RomanceFeudTests` checks the range over two seeds.
+
+**Verified**
+- `cd game && dotnet build && dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` pass: 766 tests before merging the people and creator fixes.
+- The two life golden traces were regenerated on purpose: visits are now remembered, and the lines, pacing and grudges changed. The base goldens and save snapshots are unchanged.
+- BuildPreview stills show a built-in bed erased in build mode.
+
+**Still open**
+- The reach check is ground floor only.
+- The reach check doesn't see baked pieces that weren't taken in (Ash's counter, washer, tv); the walk grid still does.
+- Selecting a built-in piece doesn't settle or highlight it the way placed pieces do.
+- Clearing a finish can't bring back the authored colours.
+- Romance and feuds are still few per seed. One seed had no feud in three weeks.
+
 ## Live mode on Cinder Lane (`game/`), 20 Dec 2026
 
 The moment-to-moment loop is deeper (`game/core/Sim/Live`, see "Live" in `game/README.md`):
@@ -37,7 +86,6 @@ Still open:
 - Held items are in the snapshot but not drawn.
 - A full play still was killed for lack of memory.
 - Cuddling is a fond-talk invitation, not two people lying together.
-- The commute ignores autonomy off.
 
 ## Make a Person as a core loop (`game/`), 20 Dec 2026
 
