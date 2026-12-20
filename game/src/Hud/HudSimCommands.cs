@@ -42,6 +42,16 @@ public static class HudSimCommands
             case HudCommand.Social social when Find(social.AgentId) is { } agent:
                 Actions.OfferSocial(world, agent, social.TargetId, social.OfferId);
                 break;
+            case HudCommand.Raise raise when Find(raise.AgentId) is { } agent:
+                Live.RaiseQueued(agent, raise.Index);
+                break;
+            case HudCommand.Autonomy autonomy when Find(autonomy.AgentId) is { } agent:
+            {
+                var level = autonomy.Level ?? Hearth.Core.Sim.Autonomy.Next(Hearth.Core.Sim.Autonomy.LevelOf(agent));
+                if (Hearth.Core.Sim.Autonomy.Set(world, agent, level))
+                    notice?.Invoke($"{agent.Name.Split(' ')[0]}: autonomy {Hearth.Core.Sim.Autonomy.Label(level).ToLowerInvariant()}");
+                break;
+            }
             case HudCommand.PinWant pin when Find(pin.AgentId) is { } agent:
                 if (Wants.Pin(agent, pin.WantId))
                 {

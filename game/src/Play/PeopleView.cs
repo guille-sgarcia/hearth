@@ -30,6 +30,7 @@ public partial class PeopleView : Node3D
         public float Floor;
         public bool Seen;
         public double MemoryStamp = -1;
+        public double TalkStamp = -1;
         public string? Glance;
         public float GlanceLeft;
     }
@@ -258,7 +259,8 @@ public partial class PeopleView : Node3D
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
-        person.Speaking = place.Talking && Turns.Speaks(agent.Id, agent.PartnerId ?? "", _clock);
+        // With a conversation beat (Live mode), whoever said the line holds the floor.
+        person.Speaking = place.Talking && (agent.TalkTopic != null ? agent.TalkSpeaker : Turns.Speaks(agent.Id, agent.PartnerId ?? "", _clock));
 
         // The face and the carriage: the sim's emotion, a reaction to a fresh memory.
         var strength = agent.EmotionStrength > 0 ? (float)agent.EmotionStrength
@@ -269,6 +271,12 @@ public partial class PeopleView : Node3D
             // (The first sight of someone is not news.)
             if (rig.MemoryStamp >= 0) person.React((float)agent.MemorySlant);
             rig.MemoryStamp = agent.MemoryStamp;
+        }
+        if (agent.TalkStamp >= 0 && agent.TalkStamp != rig.TalkStamp)
+        {
+            // A fresh line: the speaker gestures by topic, the listeners show how it landed.
+            if (rig.TalkStamp >= 0 || agent.TalkSpeaker) LiveGestures.Beat(person, agent.TalkSpeaker, agent.TalkTopic, agent.TalkReaction);
+            rig.TalkStamp = agent.TalkStamp;
         }
         person.LookTarget = LookFor(rig, person, agent, place, snap);
     }

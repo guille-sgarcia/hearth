@@ -68,7 +68,7 @@ public sealed class ActionCard
             return;
         }
         shown = card;
-        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}";
+        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}|{string.Join(",", card.Topics.Select((t) => t.Label))}|{card.Autonomy}";
         if (next == key) return;
         key = next;
         Clear(column);
@@ -117,6 +117,21 @@ public sealed class ActionCard
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             column.AddChild(button);
         }
+        if (card.Topics.Count > 0) column.AddChild(TopicRow(card));
+        if (card.Autonomy.Length > 0)
+        {
+            var who = card.Target[SocialOffers.PERSON_TARGET.Length..];
+            var row = Row(6);
+            var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            pad.AddThemeConstantOverride("margin_left", 8);
+            pad.AddThemeConstantOverride("margin_top", 4);
+            row.AddChild(Text("MetaLabel", "Autonomy"));
+            var toggle = Button("PillButton", card.Autonomy, () => hud.Post(new HudCommand.Autonomy(who, null)),
+                "Full: they look after themselves. Low: only pressing needs. Off: they wait for you.");
+            row.AddChild(toggle);
+            pad.AddChild(row);
+            column.AddChild(pad);
+        }
         Root.Size = Root.GetCombinedMinimumSize();
         // A wrapped note measures its height at the width it had; once the card has its width, fit again.
         Callable.From(() => { Root.Size = Vector2.Zero; Root.Size = Root.GetCombinedMinimumSize(); }).CallDeferred();
@@ -125,6 +140,29 @@ public sealed class ActionCard
             Show(Root, true, new Vector2(0, 0));
             if (KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
         }
+    }
+
+    /// <summary>"Talk about": the topics the played person can raise, as small pills that wrap.</summary>
+    Control TopicRow(HudCard card)
+    {
+        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pad.AddThemeConstantOverride("margin_left", 8);
+        pad.AddThemeConstantOverride("margin_right", 6);
+        pad.AddThemeConstantOverride("margin_top", 6);
+        pad.AddThemeConstantOverride("margin_bottom", 2);
+        var box = Column(4);
+        box.AddChild(Text("SectionLabel", "TALK ABOUT"));
+        var flow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(180, 0) };
+        flow.AddThemeConstantOverride("h_separation", 4);
+        flow.AddThemeConstantOverride("v_separation", 4);
+        foreach (var topic in card.Topics)
+        {
+            var id = topic.Id;
+            flow.AddChild(Button("TopicPill", topic.Label, () => Choose(card, id)));
+        }
+        box.AddChild(flow);
+        pad.AddChild(box);
+        return pad;
     }
 
     static bool IsMemory(string line) => line.Length > 1 && line[1] == ' ' && line[0] is '+' or '−' or '·';
@@ -200,7 +238,7 @@ public sealed class ActionCard
 
     void PaintQueue(HudState s)
     {
-        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}"));
+        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}"));
         if (next == queueKey) return;
         queueKey = next;
         Clear(Queue);
@@ -223,6 +261,13 @@ public sealed class ActionCard
             var button = Composed(stop ? "QueueStop" : "QueuePill", face, press, item.Hint);
             button.Disabled = item.Disabled;
             button.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+            if (item.Raisable)
+            {
+                // A small arrow before a waiting use moves it up the list.
+                var up = Button("QueueRaise", "‹", () => hud.Post(new HudCommand.Raise(agent, index)), "Do this sooner");
+                up.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                Queue.AddChild(up);
+            }
             Queue.AddChild(button);
             button.Modulate = new Color(1, 1, 1, 0);
             button.CreateTween().TweenProperty(button, "modulate:a", 1f, Ease);

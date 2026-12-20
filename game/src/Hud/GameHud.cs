@@ -73,6 +73,7 @@ public partial class GameHud : CanvasLayer
     internal HouseholdMenus menus = null!;
     internal PicturePanel picture = null!;
     internal ActionCard card = null!;
+    internal TalkBubbles talk = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
     double paceMemory = SimTime.DEFAULT_TIMESCALE;
@@ -117,6 +118,8 @@ public partial class GameHud : CanvasLayer
         toasts.Alignment = BoxContainer.AlignmentMode.Begin;
         frame.AddChild(toasts);
 
+        talk = new TalkBubbles(this);
+        frame.AddChild(talk.Root);
         duty = new DutyPanel(this);
         frame.AddChild(duty.Root);
         life = new LifePanel(this);
@@ -441,6 +444,7 @@ public partial class GameHud : CanvasLayer
             Paint(next);
         }
         card.Place();
+        talk.Place();
     }
 
     void Paint(HudState s)
@@ -481,6 +485,7 @@ public partial class GameHud : CanvasLayer
         life.Paint(s);
         menus.Refresh(s);
         card.Paint(s);
+        talk.Paint(s);
         LayoutFixed();
     }
 

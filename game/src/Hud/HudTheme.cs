@@ -244,6 +244,13 @@ public static class HudTheme
         // .action-queue pills (the Stop pill is dark).
         ButtonKind(t, "QueuePill", mid, 13, 999, 12, 6, new Color(246 / 255f, 239 / 255f, 228 / 255f, 0.95f), Colors.White, Ink, Ink, Ink, Cream, null, null, 0.16f);
         ButtonKind(t, "QueueStop", mid, 13, 999, 12, 6, Ink, Ink.Lightened(0.12f), Ink, Cream, Cream, Cream, null, null, 0.16f);
+        // Live mode: topic pills on a person's card, the queue's move-up arrow, and talk bubbles over heads.
+        ButtonKind(t, "TopicPill", text, 11, 999, 8, 3, new Color(1f, 250 / 255f, 243 / 255f, 0.8f), Colors.White, Green, Ink, Ink, Cream, InkA(0.16f));
+        ButtonKind(t, "QueueRaise", bold, 14, 999, 7, 2, new Color(246 / 255f, 239 / 255f, 228 / 255f, 0.85f), Colors.White, Ink, InkA(0.7f), Ink, Cream, null, null, 0.12f);
+        Panel(t, "TalkBubble", Shadowed(Box(new Color(1f, 250 / 255f, 244 / 255f, 0.94f), 10, 8, 4, InkA(0.08f), 1), 0.14f, 8, 3));
+        Label(t, "TalkTopic", bold, 9, InkA(0.5f));
+        Label(t, "TalkLine", text, 11, Ink);
+        Label(t, "TalkReaction", mid, 11, Ink);
         ButtonKind(t, "CloseButton", bold, 12, 999, 10, 5, InkA(0.06f), InkA(0.12f), Ink, Ink, Ink, Cream);
 
         // ---- Need bars: a rounded track; the HUD colours each fill.

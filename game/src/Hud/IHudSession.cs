@@ -51,6 +51,10 @@ public abstract record HudCommand(string Kind)
     public sealed record Stairs(string AgentId, string StairId) : HudCommand("stairs");
     public sealed record Walk(string AgentId, double X, double Z, double Story) : HudCommand("walk");
     public sealed record Social(string AgentId, string TargetId, string OfferId) : HudCommand("social");
+    /// <summary>Move a waiting use one place up the list.</summary>
+    public sealed record Raise(string AgentId, int Index) : HudCommand("raise");
+    /// <summary>Set a household member's autonomy: "full", "low" or "off" (null: the next one round).</summary>
+    public sealed record Autonomy(string AgentId, string? Level) : HudCommand("autonomy");
     /// <summary>Change into an occasion's outfit now (<c>LookSlots.OCCASIONS</c>).</summary>
     /// <summary>Pin a want so it stays (and counts double when met), or unpin it.</summary>
     public sealed record PinWant(string AgentId, string WantId) : HudCommand("pinWant");

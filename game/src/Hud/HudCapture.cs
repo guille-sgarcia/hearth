@@ -111,6 +111,7 @@ public static class HudCapture
             DutyHere = here,
             Queue = QueueOf(world, player),
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
+            Talks = TalksNear(world, player),
         };
     }
 
@@ -169,6 +170,41 @@ public static class HudCapture
             lines.Add($"{mark} {memory.Text}");
         }
         return lines;
+    }
+
+    /// <summary>How long a line of conversation stays over a head, in sim minutes.</summary>
+    public const double TALK_SHOWN = 2.6;
+    const double TALK_REACH = 24;
+
+    /// <summary>Fresh lines of conversation near the played person (nearest groups first, at most six).</summary>
+    public static List<HudTalk> TalksNear(World world, Agent player)
+    {
+        var talks = new List<HudTalk>();
+        if (world.LifeOff || world.Society == null) return talks;
+        var now = Life.Now(world);
+        var groups = world.Society.Groups
+            .Where((g) => g.Chat is { } c && c.Topic.Length > 0 && now - c.At <= TALK_SHOWN)
+            .Select((g) =>
+            {
+                var speaker = world.Agents.FirstOrDefault((a) => a.Id == g.Chat!.SpeakerId);
+                var d = speaker != null ? Hypot(speaker.X - player.X, speaker.Z - player.Z) : double.MaxValue;
+                return (Group: g, Distance: d);
+            })
+            .Where((p) => p.Distance <= TALK_REACH)
+            .OrderBy((p) => p.Distance).ThenBy((p) => p.Group.Id, StringComparer.Ordinal)
+            .Take(6);
+        foreach (var (group, _) in groups)
+        {
+            foreach (var id in group.MemberIds)
+            {
+                var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
+                if (agent == null) continue;
+                if (Chatter.ViewOf(world, agent) is not { } view) continue;
+                var y = ((agent.Story ?? 0) > 0 ? 2.8 : 0) + (SocialModel.PostureOf(agent) is "sit" or "eat" ? 1.55 : 2.05);
+                talks.Add(new HudTalk(agent.Id, agent.X, y, agent.Z, view.Topic, view.Label, view.Line, view.Reaction, view.Speaker, now - view.Stamp));
+            }
+        }
+        return talks;
     }
 
     /// <summary>hud.ts NEED_ROWS labels.</summary>
@@ -298,7 +334,7 @@ public static class HudCapture
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
         {
-            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, "Take this off the list"));
+            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, "Take this off the list") { Raisable = i > 0 });
         }
         return items;
     }
@@ -358,7 +394,13 @@ public static class HudCapture
             var menu = SocialOffers.SocialMenuOf(world, player, person);
             var y = (person.Story ?? 0) > 0 ? 4.4 : 1.6;
             return new HudCard(target, "person", menu.Name, menu.Note, menu.Offers.Select((o) => new HudCardItem(o.Id, o.Label, false, "")).ToList(),
-                person.X, y, person.Z, 0, 0, 0) { Memo = MemoOf(world, player, person) };
+                person.X, y, person.Z, 0, 0, 0)
+            {
+                Memo = MemoOf(world, player, person),
+                Topics = Chatter.TopicsFor(world, player, person).Select((t) => new HudCardItem(Chatter.TOPIC_PREFIX + t.Id, t.Label, false, "")).ToList(),
+                Autonomy = !world.LifeOff && person.Life != null && person.HouseholdId != null && person.HouseholdId == player.HouseholdId
+                    ? Autonomy.Label(Autonomy.LevelOf(person)) : "",
+            };
         }
         var obj = world.Objects.FirstOrDefault((o) => o.Id == target);
         if (obj == null) return null;

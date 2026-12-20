@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Control = Godot.Control;
+using static Hearth.Hud.HudParts;
+
+namespace Hearth.Hud;
+
+/// <summary>
+/// Live mode's speech bubbles: a small paper tag over whoever speaks (the topic, then the line) and a
+/// one-word reaction over each listener ("Ha!", "Hm.", "Oh…", "Excuse me?"), so a conversation can be
+/// read from across the room. Fed by <see cref="HudState.Talks"/>; placed every frame with the HUD's
+/// projection and faded as the line gets old.
+/// </summary>
+public sealed class TalkBubbles
+{
+    readonly GameHud hud;
+    public Control Root { get; }
+    readonly Dictionary<string, (PanelContainer Panel, HudTalk Talk, string Key)> shown = new();
+
+    public TalkBubbles(GameHud hud)
+    {
+        this.hud = hud;
+        Root = new Control { Name = "TalkBubbles", MouseFilter = Control.MouseFilterEnum.Ignore };
+        Root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+    }
+
+    public void Paint(HudState s)
+    {
+        var seen = new HashSet<string>();
+        foreach (var talk in s.Talks)
+        {
+            seen.Add(talk.AgentId);
+            var key = $"{talk.Topic}|{talk.Line}|{talk.Reaction}|{talk.Speaker}";
+            if (shown.TryGetValue(talk.AgentId, out var old) && old.Key == key)
+            {
+                shown[talk.AgentId] = (old.Panel, talk, key);
+                continue;
+            }
+            old.Panel?.QueueFree();
+            var panel = Build(talk);
+            Root.AddChild(panel);
+            panel.Modulate = new Color(1, 1, 1, 0);
+            panel.CreateTween().TweenProperty(panel, "modulate:a", 1f, 0.18f);
+            shown[talk.AgentId] = (panel, talk, key);
+        }
+        foreach (var id in shown.Keys.Where((id) => !seen.Contains(id)).ToList())
+        {
+            var panel = shown[id].Panel;
+            shown.Remove(id);
+            var tween = panel.CreateTween();
+            tween.TweenProperty(panel, "modulate:a", 0f, 0.25f);
+            tween.TweenCallback(Callable.From(panel.QueueFree));
+        }
+    }
+
+    static PanelContainer Build(HudTalk talk)
+    {
+        var panel = Make<PanelContainer>("TalkBubble");
+        panel.MouseFilter = Control.MouseFilterEnum.Ignore;
+        var column = Column(0);
+        if (talk.Speaker)
+        {
+            column.AddChild(Text("TalkTopic", talk.Label.ToUpperInvariant()));
+            var line = Text("TalkLine", talk.Line, wrap: true);
+            line.CustomMinimumSize = new Vector2(Math.Min(210, 24 + talk.Line.Length * 5.6f), 0);
+            column.AddChild(line);
+        }
+        else
+        {
+            var word = Text("TalkReaction", Word(talk.Reaction));
+            word.AddThemeColorOverride("font_color", Tone(talk.Reaction));
+            column.AddChild(word);
+        }
+        panel.AddChild(column);
+        return panel;
+    }
+
+    /// <summary>A listener's reaction as one word over their head.</summary>
+    public static string Word(string reaction) => reaction switch
+    {
+        "lands" => "Ha! ♥",
+        "flat" => "Hm.",
+        "awkward" => "Oh… um.",
+        "offends" => "Excuse me?",
+        _ => "…",
+    };
+
+    static Color Tone(string reaction) => reaction switch
+    {
+        "lands" => HudTheme.DutyGreen,
+        "awkward" => HudTheme.InkA(0.6f),
+        "offends" => HudTheme.RentRed,
+        _ => HudTheme.InkA(0.72f),
+    };
+
+    /// <summary>Keep each bubble over its head (every frame), fading it as the line ages.</summary>
+    public void Place()
+    {
+        if (shown.Count == 0) return;
+        var scale = hud.AppliedScale;
+        foreach (var (panel, talk, _) in shown.Values)
+        {
+            if (!IsInstanceValid(panel)) continue;
+            var spot = hud.Project?.Invoke(new Vector3((float)talk.X, (float)talk.Y, (float)talk.Z));
+            if (spot is not { } p) { panel.Visible = false; continue; }
+            panel.Visible = true;
+            p /= scale;
+            var size = panel.GetCombinedMinimumSize();
+            panel.Size = size;
+            panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - 6);
+            var fade = Math.Clamp((HudCapture.TALK_SHOWN - talk.Age) / 0.8, 0.25, 1);
+            panel.SelfModulate = new Color(1, 1, 1, (float)fade);
+        }
+    }
+
+    static bool IsInstanceValid(GodotObject node) => GodotObject.IsInstanceValid(node);
+}

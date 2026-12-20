@@ -52,7 +52,18 @@ public sealed record HudHome(string Id, string Name, bool Played);
 /// A pill over the shelf: what the person does now (Stop), a household member's trip (Stop), or a
 /// waiting use (Drop at <see cref="Index"/>). From action-menu.ts paintQueue.
 /// </summary>
-public sealed record HudQueueItem(string Kind, string AgentId, int Index, string Label, string Place, bool Disabled, string Hint);
+public sealed record HudQueueItem(string Kind, string AgentId, int Index, string Label, string Place, bool Disabled, string Hint)
+{
+    /// <summary>A waiting use that can move up one place on the list.</summary>
+    public bool Raisable { get; init; }
+}
+
+/// <summary>
+/// A line of conversation over someone's head (core/Sim/Live/Chatter): the speaker's topic and line,
+/// or a listener's reaction ("lands", "flat", "awkward", "offends"). <see cref="Age"/> is sim minutes
+/// since it was said, so the bubble can fade.
+/// </summary>
+public sealed record HudTalk(string AgentId, double X, double Y, double Z, string Topic, string Label, string Line, string Reaction, bool Speaker, double Age);
 
 /// <summary>One line of an action card.</summary>
 public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint);
@@ -66,6 +77,10 @@ public sealed record HudCard(string Target, string Kind, string Title, string No
 {
     /// <summary>A person's card: where the pair stands and what the played person remembers of them.</summary>
     public List<string> Memo { get; init; } = new();
+    /// <summary>A person's card: topics the played person can raise ("topic:gossip", "Gossip about Rowan").</summary>
+    public List<HudCardItem> Topics { get; init; } = new();
+    /// <summary>A household member's autonomy ("Full", "Low", "Off"); empty for anyone else.</summary>
+    public string Autonomy { get; init; } = "";
 }
 
 /// <summary>
@@ -124,4 +139,6 @@ public sealed record HudState
 
     public List<HudQueueItem> Queue { get; init; } = new();
     public HudCard? Card { get; init; }
+    /// <summary>Fresh lines of conversation near the played person, for the bubbles over heads.</summary>
+    public List<HudTalk> Talks { get; init; } = new();
 }
