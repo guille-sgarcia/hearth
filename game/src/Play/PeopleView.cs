@@ -188,6 +188,9 @@ public partial class PeopleView : Node3D
         Built = built;
     }
 
+    /// <summary>Figures cut and put in the world so far (new people and new looks).</summary>
+    public int Cut { get; private set; }
+
     /// <summary>Looks shown in place (a repaint, a height or a live morph) rather than cut again.</summary>
     public int Edits { get; private set; }
 
@@ -261,6 +264,7 @@ public partial class PeopleView : Node3D
                 continue;
             }
             rig.Queued = false;
+            Cut++;
             GD.Print($"People: {done.Id} built in {Figure.LastBuild.GetValueOrDefault("total")} ms");
             var old = rig.Person;
             var person = done.Person;
@@ -317,6 +321,8 @@ public partial class PeopleView : Node3D
         }
         person.MoveTo(x, z, yaw);
         person.Talking = place.Talking;
+        // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
+        person.Held = agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
