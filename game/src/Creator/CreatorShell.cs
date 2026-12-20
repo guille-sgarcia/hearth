@@ -74,6 +74,9 @@ public partial class CreatorShell : Control
     public ShellVM? Vm => lastVm;
     public ISession Session => session;
 
+    /// <summary>The people a backstory can tie to (the household first, then the lane); none in a bare preview.</summary>
+    public IReadOnlyList<Hearth.Core.Sim.StoryPerson>? Neighbours { get; set; }
+
     public CreatorShell(ISession session, Func<bool, bool> onExit, ILibraryStore? store = null, Catalogue? cat = null, CreatorPresets? presets = null, bool dev = false)
     {
         Name = "Creator";
@@ -382,7 +385,7 @@ public partial class CreatorShell : Control
     {
         var d = session.Draft();
         renderedDraft = d;
-        var vm = CreatorVM.BuildVM(d, SessionFlags.Of(session), ui, new VMContext(cat, dev, presets, InitialFor()));
+        var vm = CreatorVM.BuildVM(d, SessionFlags.Of(session), ui, new VMContext(cat, dev, presets, InitialFor(), Neighbours));
         lastVm = vm;
         if (sliderDrag) return;
         var fk = FocusKey();
@@ -864,7 +867,7 @@ public partial class CreatorShell : Control
             return;
         }
         if (mod || k.AltPressed || typing || lastVm == null) return;
-        if (k.Keycode >= Key.Key1 && k.Keycode <= Key.Key8)
+        if (k.Keycode >= Key.Key1 && k.Keycode <= Key.Key9)
         {
             int i = (int)(k.Keycode - Key.Key1);
             if (i < lastVm.Zones.Count) Run(lastVm.GoZone(lastVm.Zones[i].Id));

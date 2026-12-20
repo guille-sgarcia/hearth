@@ -12,12 +12,13 @@ namespace Hearth.Creator;
 /// The creator on its own, for screenshots (scenes/CreatorPreview.tscn). User args after <c>--</c>:
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> wait for the figure, save a PNG and quit.</item>
-/// <item><c>--zone=body|face|hair|skin|makeup|clothes|extras|looks</c>, <c>--tab=</c> (e.g. eyes), <c>--framing=</c>.</item>
+/// <item><c>--zone=body|face|hair|skin|makeup|clothes|extras|looks|story</c>, <c>--tab=</c> (e.g. eyes), <c>--framing=</c>.</item>
 /// <item><c>--shuffle=SEED</c> shuffle the ticked parts once; <c>--library[=person|outfit|styled]</c> open the saved looks
 /// (a few entries are saved first, in memory); <c>--members=N</c> household size (default 3); <c>--filters</c> open the filter panel.</item>
 /// <item><c>--frames=N</c> frames to wait after the figure is shown (default 20).</item>
 /// <item><c>--live=KEY:VALUE[,KEY:VALUE]</c> once the figure is on show, take these edits in place (a repaint, a
 /// height, a live morph) as a drag would, then shoot; with <c>--exact</c> the same edits are cut as a new figure.</item>
+/// <item><c>--suggest[=SEED]</c> write a suggested backstory for the first person (see the Story zone).</item>
 /// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
 /// </list>
 /// </summary>
@@ -76,7 +77,13 @@ public partial class CreatorPreview : Node
             LookLibrary.SaveToLibrary(store, SavedLook.OfStyled("Ada, style", LookLibrary.StyledFrom(people[0].Look, at)), now);
         }
 
-        layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store);
+        // A few neighbours on the lane, for the Story zone.
+        var lane = new List<Hearth.Core.Sim.StoryPerson>
+        {
+            new("hugo", "Hugo", "Bell", "No. 4", 34, false), new("rosa", "Rosa", "Vance", "No. 7", 29, false),
+            new("ines", "Ines", "Okafor", "No. 2", 62, false), new("theo", "Theo", "Lind", "No. 9", 31, false),
+        };
+        layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store, neighbours: lane);
         layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) GetTree().Quit(); };
         var shell = layer.Shell;
         Callable.From(() =>
@@ -88,6 +95,8 @@ public partial class CreatorPreview : Node
             if (args.TryGetValue("shuffle", out var seed)) shell.Run(shell.Vm!.Shuffle.Run(double.Parse(seed)));
             if (args.TryGetValue("library", out var kind)) shell.ShowLibrary(kind == "" ? "person" : kind);
             if (args.ContainsKey("filters")) shell.OpenFilters();
+            if (args.TryGetValue("suggest", out var story))
+                shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
             if (args.ContainsKey("bench")) { CreatorBench.Run(this, layer.Session.Current().Render); GetTree().Quit(); return; }
             if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
         }).CallDeferred();

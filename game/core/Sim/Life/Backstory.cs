@@ -162,7 +162,7 @@ public static partial class Life
     /// <summary>The tie a story person can have with another, as the tab offers it: romance only where it could happen.</summary>
     public static bool TieFits(TieDef tie, double yearsA, double yearsB)
     {
-        if (tie.Group != "romance") return true;
+        if (tie.Group != "romance" && tie.Romance == null) return true;
         var a = LifeStages.Of(yearsA);
         var b = LifeStages.Of(yearsB);
         if (a == "child" || b == "child") return false;

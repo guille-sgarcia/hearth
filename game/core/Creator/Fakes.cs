@@ -196,6 +196,9 @@ public static class Fakes
                 case Op.Name n:
                     members[at] = members[at] with { First = n.First ?? members[at].First, Family = n.Family ?? members[at].Family };
                     break;
+                case Op.Story st:
+                    members[at] = members[at] with { Story = st.Value == null || st.Value.IsEmpty ? null : st.Value };
+                    break;
                 case Op.ViewOp v:
                 {
                     var p = v.View;
@@ -217,6 +220,7 @@ public static class Fakes
             Op.MemberOp m => $"member {m.Kind}",
             Op.Randomize => "randomize",
             Op.Name => "name",
+            Op.Story => "story",
             _ => "view",
         };
 

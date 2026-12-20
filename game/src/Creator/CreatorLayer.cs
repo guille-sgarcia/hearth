@@ -22,12 +22,14 @@ public partial class CreatorLayer : CanvasLayer
     bool closed;
 
     public static CreatorLayer Open(Node parent, IReadOnlyList<Member> members, int focus, Func<List<Member>, bool> commit,
-        ILibraryStore? store = null, Catalogue? cat = null, CreatorPresets? presets = null, bool dev = false)
+        ILibraryStore? store = null, Catalogue? cat = null, CreatorPresets? presets = null, bool dev = false,
+        IReadOnlyList<Hearth.Core.Sim.StoryPerson>? neighbours = null)
     {
         var layer = new CreatorLayer { Name = "CreatorLayer", Layer = LayerIndex };
         layer.commit = commit;
         layer.Session = new CreatorSession(members, focus, null, cat);
         layer.Shell = new CreatorShell(layer.Session, layer.Exit, store ?? new FileLibraryStore(), cat, presets, dev);
+        layer.Shell.Neighbours = neighbours;
         layer.AddChild(layer.Shell);
         parent.AddChild(layer);
         return layer;

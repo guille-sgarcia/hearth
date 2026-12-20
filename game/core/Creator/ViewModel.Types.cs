@@ -69,7 +69,8 @@ public sealed record CreatorPresets(IReadOnlyList<ShapePreset> Body, IReadOnlyLi
 }
 
 /// <summary>viewmodel.ts VMContext. Dev: planned items and sliders show, marked "Soon". Initial: the members' looks when the creator opened, by index (for section reset).</summary>
-public sealed record VMContext(Catalogue Cat, bool Dev, CreatorPresets Presets, IReadOnlyList<LookV2?> Initial);
+/// <summary>Neighbours: the people a backstory can tie to (the household first, as <see cref="CreatorDraft.NeighboursOf"/>); none outside the game.</summary>
+public sealed record VMContext(Catalogue Cat, bool Dev, CreatorPresets Presets, IReadOnlyList<LookV2?> Initial, IReadOnlyList<Hearth.Core.Sim.StoryPerson>? Neighbours = null);
 
 /// <summary>What the session reports besides the draft.</summary>
 public sealed record SessionFlags(bool CanUndo, bool CanRedo, string? UndoLabel, string? RedoLabel, bool Dirty, IReadOnlySet<string> Touched)
@@ -140,6 +141,10 @@ public abstract record Section(string Id)
     public sealed record Chips(string Id, string Title, IReadOnlyList<ChipVM> List) : Section(Id) { public override string Kind => "chips"; }
     public sealed record Buttons(string Id, IReadOnlyList<ButtonVM> List) : Section(Id) { public override string Kind => "buttons"; }
     public sealed record Library(string Id) : Section(Id) { public override string Kind => "library"; }
+    /// <summary>A labelled drop-down (the Story tab's ties and memories). Detail is a quieter second line.</summary>
+    public sealed record Pick(string Id, string Label, string? Detail, IReadOnlyList<OptionVM> Options, Func<string, VmAction> Choose) : Section(Id) { public override string Kind => "pick"; }
+    /// <summary>A line of the player's own words, kept when it is entered or left.</summary>
+    public sealed record Words(string Id, string Label, string Value, string Placeholder, int Max, Func<string, VmAction> Set) : Section(Id) { public override string Kind => "words"; }
 }
 
 public sealed record FilterOptionVM(string Id, string Label, bool On, double? Count = null, string? Hex = null);

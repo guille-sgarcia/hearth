@@ -135,6 +135,7 @@ public static partial class CreatorVM
             "makeup" => MakeupSections(c, tab),
             "clothes" => ClothesSections(c, tab),
             "extras" => ExtrasSections(c, tab),
+            "story" => StorySections(draft, at, tab, ctx.Neighbours),
             _ => LooksSections(c, tab, ctx.Presets),
         };
 
@@ -149,7 +150,9 @@ public static partial class CreatorVM
         var tabLabel = visibleTabs.FirstOrDefault((t) => t.Id == tab)?.Label ?? "";
 
         var drawer = new DrawerVM(zone, tab, tabLabel, T.ZoneNames[zone], part, locked, canReset,
-            parts.Count > 0 ? (seed) => new VmAction { Ops = new Op[] { new Op.Randomize(parts, seed, KeepOp(ui.Locks, parts)) } } : null,
+            parts.Count > 0 ? (seed) => new VmAction { Ops = new Op[] { new Op.Randomize(parts, seed, KeepOp(ui.Locks, parts)) } }
+                : zone == "story" ? (seed) => Ops(new Op.Story(SuggestStory(draft, at, ctx.Neighbours, seed)))
+                : null,
             canReset && resetLook != null ? Ops(Edit(new LookEdit.Replace(resetLook))) : null,
             parts.Count > 0
                 ? new VmAction { Ui = new UiPatch { Locks = locked ? ui.Locks.Where((p) => !parts.Contains(p)).ToList() : ui.Locks.Concat(parts.Where((p) => !ui.Locks.Contains(p))).ToList() } }

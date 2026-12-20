@@ -32,11 +32,12 @@ public static class CreatorMode
         var householdId = controlled.HouseholdId;
         var sim = session.Sim;
         System.Collections.Generic.List<Member> members;
+        System.Collections.Generic.List<Hearth.Core.Sim.StoryPerson> neighbours;
         try
         {
-            var ask = sim.Ask((world) => CreatorDraft.MembersOf(world, householdId));
+            var ask = sim.Ask((world) => (CreatorDraft.MembersOf(world, householdId), CreatorDraft.NeighboursOf(world, householdId)));
             if (!ask.Wait(AskMs)) throw new TimeoutException("the sim did not answer");
-            members = ask.Result;
+            (members, neighbours) = ask.Result;
         }
         catch (Exception e)
         {
@@ -76,7 +77,7 @@ public static class CreatorMode
             }
         }
 
-        open = CreatorLayer.Open(parent, members, focus, Commit);
+        open = CreatorLayer.Open(parent, members, focus, Commit, neighbours: neighbours);
         open.Closed += (_) =>
         {
             open = null;

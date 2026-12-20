@@ -64,7 +64,7 @@ public abstract record Op
 
 public static class Zones
 {
-    public static readonly string[] ZONES = { "body", "face", "hair", "skin", "makeup", "clothes", "extras", "looks" };
+    public static readonly string[] ZONES = { "body", "face", "hair", "skin", "makeup", "clothes", "extras", "looks", "story" };
 }
 
 /// <summary>contracts.ts Session.</summary>
