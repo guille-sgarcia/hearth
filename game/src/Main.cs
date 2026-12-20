@@ -352,6 +352,7 @@ public partial class Main : Node3D
             if (_pick != null) PickCheck();
             if (_memory is { Every: > 0 } probe) GD.Print($"Mem: at the shot  {probe.Line()}\nMem: census {MemoryProbe.Census(this)}");
             var image = GetViewport().GetTexture()?.GetImage();
+            _portrait.GetTexture()?.GetImage()?.SavePng(_shot.Replace(".png", "-portrait.png"));
             if (image != null) image.SavePng(_shot);
             else GD.PushWarning("No picture to save (headless?)");
             _session.Dispose();

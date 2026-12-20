@@ -9,7 +9,9 @@ namespace Hearth.Play;
 /// against a plain backdrop, lit by the lane's sun and sky, with its own light <see cref="Environment"/>:
 /// the lane's ambient light and tonemap without SDFGI, volumetric fog, SSR, SSIL, SSAO or glow. Every
 /// viewport keeps its own buffers for those effects, and every surface it draws needs pipelines for its
-/// sample count; drawing the whole street again for a 192-pixel face cost as much memory as the main view.</para>
+/// sample count; drawing the whole street again for a 192-pixel face cost as much memory as the main view.
+/// On a slow (software) renderer the figure can be missing from the first portraits while its pipelines
+/// for this viewport compile.</para>
 /// </summary>
 public partial class PortraitView : SubViewport
 {
@@ -79,7 +81,11 @@ public partial class PortraitView : SubViewport
         {
             if (who != id || person.Figure is not { } figure) continue;
             var head = figure.HeadAttach.GlobalPosition + new Vector3(0, 0.06f, 0);
-            var ahead = person.GlobalTransform.Basis.Z;
+            // Where the face looks (the head turns to a talk partner while the body keeps its heading),
+            // else the body's heading.
+            var ahead = figure.HeadAttach.GlobalBasis.Z;
+            ahead.Y = 0;
+            if (ahead.LengthSquared() < 1e-4f) ahead = person.GlobalTransform.Basis.Z;
             ahead.Y = 0;
             ahead = ahead.LengthSquared() < 1e-4f ? Vector3.Back : ahead.Normalized();
             var at = head + ahead * 0.95f + new Vector3(0, 0.08f, 0);
