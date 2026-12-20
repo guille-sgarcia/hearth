@@ -198,7 +198,7 @@ public partial class BuildMode : Node3D
             if (GodotObject.IsInstanceValid(node)) node.Visible = was;
         _laneHidden.Clear();
         if (_lane != null) _lane.ProcessMode = _laneProcess;
-        if (_roomTags != null) foreach (var tag in _roomTags.GetChildren()) tag.QueueFree();
+        ClearTags();
         Active = false;
         Visible = false;
         _hud.Visible = false;
@@ -286,6 +286,7 @@ public partial class BuildMode : Node3D
         StepSettles((float)delta);
         ApplyCut();
         _hud.Track(_mouse);
+        PlaceTags();
     }
 
     /// <summary>

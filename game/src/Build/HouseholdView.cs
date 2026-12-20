@@ -435,7 +435,9 @@ void fragment() {
             var y = (float)Stories.FloorRest(story) + 1.5f - box.GetCenter().Y;
             return new Vector3((float)x + Mathf.Sin((float)yaw) * back, y, (float)z + Mathf.Cos((float)yaw) * back);
         }
-        return new Vector3((float)x, (float)Stories.FloorRest(story) - box.Position.Y, (float)z);
+        // A rug lies a hair above the boards (and above any rug the lane was dressed with) so it never flickers.
+        var lift = kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "flat" ? 0.012f : 0f;
+        return new Vector3((float)x, (float)Stories.FloorRest(story) - box.Position.Y + lift, (float)z);
     }
 
     /// <summary>The box of every mesh under <paramref name="root"/>, in root's own frame (root's transform left out).</summary>
