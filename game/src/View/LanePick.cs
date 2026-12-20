@@ -8,7 +8,8 @@ namespace Hearth.View;
 /// through the screen point against the city's collision, walked up to the
 /// nearest node that carries a sim object id. Glass has no collision, so a
 /// click goes through a window to the piece behind. Which pieces have actions
-/// is the sim's to say.
+/// is the sim's to say. A piece placed in build mode (drawn by <c>HouseholdView</c>, not the baked lane)
+/// carries its sim object id as <c>hearth_use</c> (<c>raised-</c> and the piece id) and is picked the same way.
 /// </summary>
 public static class LanePick
 {
@@ -23,6 +24,7 @@ public static class LanePick
         for (Node? at = collider; at is not null; at = at.GetParent())
         {
             if (at is Node3D n3 && !n3.IsVisibleInTree()) return null;
+            if (at.HasMeta("hearth_use")) return at.GetMeta("hearth_use").AsString();
             var id = HearthMeta.Str(at, "hearth_id");
             if (id != "" && lane.Pieces.ContainsKey(id)) return id;
         }

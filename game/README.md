@@ -233,6 +233,34 @@ build.Enter(world, playCamera, laneView); // laneView optional
   `HouseholdView.HideAdopted(...)` handed to `LaneView.Retire` (kept hidden and out of physics),
   because `LaneView` only knows the baked house. It cuts the house for play as `WallCutaway` cuts the lane.
 
+**Build to play.** A piece placed, moved or finished in build mode is a sim object
+(`raised-<pieceId>`, `BuildLife.PublishHousehold`), and its node carries `hearth_use` so
+`LanePick` clicks it in play like any baked object: it offers its actions, and residents path to
+it, claim it and use it where it now stands. A cleared or moved piece is let go of mid-walk
+(`BuildLife.LetGoOf`). When a duty needs a piece laid out (a duty post's `WantsBuild`), play opens build
+mode by itself. `tests/Sim/BuildPlayTests.cs` covers a placed bed, a moved fridge, a cleared piece and
+the Furnish shelf's actions.
+
+**Rooms that matter.** `core/Building/RoomScore.cs` scores every room from the model's walls:
+light (glass and lamps for the floor), size (cramped, crowded, roomy), decor (each piece's
+`Catalog.DecorOf`, finish included, for the room's size) and whether it has a window. A room's
+kind comes from what stands in it. `core/Sim/Life/HomeRooms.cs` scores every house on the lane
+(baked houses once, edited ones on each `BuildRevision`, never per tick) and gives whoever is
+indoors a moodlet ("Cosy living room +4", "Dark bedroom −4"). Build mode shows a card over each room
+of the story being edited with its score and top reasons, toasts what an edit did, and shows
+"Rooms +x (was +y)" under the purse. After a renovation that lifts a home 1.5 or more, a friend who
+visits remembers it ("Loved what Tess did with the place"), feels it, and the lane hears of it
+(`Town.Post`); renovations are saved in `LifeState.Renovations` (null on an unedited lane).
+
+**Furnish shelf.** `Catalog.FURNISH_SHELF` (the ❦ Furnish category): bookshelf (read), two
+plants (water), three rugs (shake out), two pictures (admire), a radio (listen, dance), armchair,
+loveseat, two floor lamps (light) and side, coffee, night tables, dresser and wardrobe. They are the
+Sculta-authored GLBs in `models/props/`, which `BuildKit` falls back to. Rugs lie under other pieces
+and pictures hang over them (`Validate`). Each piece has a decor value and swatch groups
+(`core/Building/Swatches.cs`: wood tones, fabrics, paints); picking a piece with Move shows its
+swatches over the catalogue, and the finish is saved on the piece and drawn in play
+(`HouseholdView.TintProp` tints the wood or fabric surfaces by material name).
+
 Keys as in the web build: drag to draw a wall (0.25 m / 15° snap, Shift free),
 `z`/`y` undo/redo (also mid-drag: the dragged piece goes back first), `r` rotate,
 `h` cycle walls (hip roof with the roof tool), `c` chimney, `Alt+d` dormer,
@@ -245,4 +273,6 @@ Preview: `res://scenes/BuildPreview.tscn` opens build mode on Ash House in
 `createWorld(7)`. Flags after `--`: `--shot=PATH`, `--frames=N`, `--tool=ID`,
 `--hour=H`, `--picture=Q`, `--script="op;op;..."` with ops `tool:ID`, `cat:ID`, `hover:X,Z[,Y]`,
 `down:`/`up:`/`click:X,Z`, `drag:X,Z>X,Z` (held), `key:K`, `story:N`,
-`walls:up|cut|down`, `cam:top|free`, `view:YAW,PITCH[,DIST]`, `focus:X,Z`, `wait:N`, `shot:PATH`, `print`, `done`, `cancel`.
+`walls:up|cut|down`, `cam:top|free`, `view:YAW,PITCH[,DIST]`, `focus:X,Z`, `wait:N`, `shot:PATH`, `print`, `done`, `cancel`,
+`finish:SWATCH` (the piece in hand) and `rooms` (prints the room scores). On a play still, `--pick=raised`
+projects each placed piece to the screen and prints whether the play picker hits it.

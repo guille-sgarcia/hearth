@@ -141,6 +141,8 @@ public partial class BuildMode : Node3D
         _selected = null;
         _level = 0;
         _walls = "cut";
+        _entryHome = double.NaN;
+        _lastRooms = new();
         Active = true;
         Visible = true;
         _hud.Visible = true;
@@ -196,6 +198,7 @@ public partial class BuildMode : Node3D
             if (GodotObject.IsInstanceValid(node)) node.Visible = was;
         _laneHidden.Clear();
         if (_lane != null) _lane.ProcessMode = _laneProcess;
+        ClearTags();
         Active = false;
         Visible = false;
         _hud.Visible = false;
@@ -256,8 +259,9 @@ public partial class BuildMode : Node3D
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
         }
         ResumeSettles();
-        _hud.Paint();
         if (message != null) Toast(message);
+        PaintRooms(message != null && _lastRooms.Count > 0);
+        _hud.Paint();
     }
 
     public void Toast(string text) => _hud.Toast(text);
@@ -282,6 +286,7 @@ public partial class BuildMode : Node3D
         StepSettles((float)delta);
         ApplyCut();
         _hud.Track(_mouse);
+        PlaceTags();
     }
 
     /// <summary>
@@ -491,6 +496,7 @@ public partial class BuildMode : Node3D
         ClearGhost();
         var focus = Camera.Focus;
         Camera.Focus = new Vector3(focus.X, 1.2f + (float)Stories.CanonicalFloorY(level) - 0.34f, focus.Z);
+        PaintRooms(false);
         _hud.Paint();
     }
 
