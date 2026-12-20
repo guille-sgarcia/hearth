@@ -135,6 +135,12 @@ public static class Needs
                 return new Gain { Fun = 2.4 };
             case "read":
                 return new Gain { Fun = 1.6, Purpose = 1.2 };
+            case "water":
+                return new Gain { Purpose = 1.6, Comfort = 0.2 };
+            case "admire":
+                return new Gain { Fun = 1.6, Comfort = 0.4 };
+            case "dance":
+                return new Gain { Fun = 3.2, Social = 0.3 };
             case "call":
                 return new Gain { Social = 3.2, Fun = 0.5 };
             case "answer":

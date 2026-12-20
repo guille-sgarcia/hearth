@@ -2,7 +2,7 @@
 
 Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 19 Dec 2026 when `game/` became the game and the smaller `godot/` and `sim/` rewrite was removed. The TypeScript build in `src/` is no longer the reference for the sim: the golden traces are C#-owned snapshots now (see the README's Rules). It stays in the tree until everything below the "Left" heading is done.
 
-`cd game && dotnet build && dotnet test tests` passes with 581 C# tests on Godot.NET.Sdk 4.7.2.
+`cd game && dotnet build && dotnet test tests` passes with 690 C# tests (20 Dec 2026) on Godot.NET.Sdk 4.7.2.
 
 ## Done
 
@@ -30,9 +30,8 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 1. **Build mode.**
    - Done: it is wired into play. B or the HUD's Build button opens it and holds the sim. The edited house goes back to the sim, is drawn in play with collision, and doors placed in build mode swing.
    - Fixed: the stripy roof, blank thumbnails, and lower stories showing. Details are in the README's Build and Play sections.
-   - Left:
-     - Pieces placed in build mode can't be clicked in play, because `LanePick` only knows the baked lane.
-     - A duty that needs a piece laid out doesn't open build mode by itself.
+   - Done (20 Dec 2026): pieces placed or moved in build mode are clicked in play (`LanePick` reads the piece's `hearth_use`), offer their actions and are used by residents where they now stand; cleared ones are let go of. A duty that needs a piece laid out opens build mode by itself (`SimSnapshot.WantsBuild`). Rooms are scored and felt (`RoomScore`, `HomeRooms`), the Furnish shelf has swatches and decor values. Details are in the README's Build section.
+   - Left: baked furniture can't be moved or cleared; built pieces don't block walking; plants have no thirst and dancing or watering has no animation of its own.
 2. **Creator (Make a Person).**
    - Done: the model in `core/Creator/` (40 tests), the viewmodel (`ViewModel*.cs`, from `viewmodel.ts`) with its 37 cases (creator-viewmodel, creator-labels, creator-review-fixes), the Godot UI and stage in `src/Creator/`, and the Play hookup: the HUD's "Make over" opens the creator for the played person's household, Done commits through `CreatorDraft.CommitMembers` on the sim thread, Cancel changes nothing.
    - Missing: colour changes rebuild the figure, because People bakes colours into vertex colours (no recolour fast path). Shape drags also rebuild once the drag rests (the web morphs the skin live). The old figure stays on show meanwhile.

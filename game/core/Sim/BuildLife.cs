@@ -46,13 +46,41 @@ public static class BuildLife
         ["sink"] = ("sink", "sink", null),
         ["lidded-grill"] = ("grill", "grill", null),
         ["garden-bench"] = ("bench", "bench", null),
+        // Kit props that already have offers in play.
+        ["television"] = ("television", "television", null),
+        ["washer"] = ("washer", "washer", null),
+        ["dryer"] = ("dryer", "dryer", null),
+        ["toilet"] = ("toilet", "toilet", null),
+        ["shower"] = ("shower", "shower", null),
+        ["tub"] = ("tub", "tub", null),
+        ["phone"] = ("phone", "phone", null),
+        ["bookcase"] = ("bookcase", "bookcase", null),
     };
+
+    /// <summary>A furnishing's <see cref="ShelfEntry.Use"/> as the sim object it becomes: (kind, fixture, servings).</summary>
+    static readonly Dictionary<string, (string Kind, string Fixture, double? Servings)> FIXTURE_USE = new()
+    {
+        ["bookcase"] = ("bookcase", "bookcase", null),
+        ["plant"] = ("plant", "plant", null),
+        ["rug"] = ("rug", "rug", null),
+        ["art"] = ("art", "art", null),
+        ["radio"] = ("stereo", "radio", null),
+        ["seat"] = ("sofa", "seat", null),
+        ["lounge"] = ("sofa", "lounge", null),
+        ["lamp"] = ("lamp", "lamp", null),
+    };
+
+    static (string Kind, string Fixture, double? Servings)? PropUse(FurniturePiece piece)
+    {
+        if (Catalog.EntryOf(piece)?.Use is { } use && FIXTURE_USE.TryGetValue(use, out var fixture)) return fixture;
+        return PROP_USE.TryGetValue(piece.Catalog ?? "", out var found) ? found : null;
+    }
 
     static List<ShelfEntry>? SHELF;
 
     static string PieceLabel(FurniturePiece piece, string fallback)
     {
-        var shelf = SHELF ??= Catalog.KIT_SHELF.Concat(Catalog.CITY_SHELF).ToList();
+        var shelf = SHELF ??= Catalog.KIT_SHELF.Concat(Catalog.CITY_SHELF).Concat(Catalog.FURNISH_SHELF).ToList();
         var entry = shelf.FirstOrDefault(item => item.Kind == piece.Kind && (item.Catalog ?? item.Id) == (piece.Catalog ?? item.Id));
         return entry?.Label ?? fallback;
     }
@@ -230,10 +258,17 @@ public static class BuildLife
         }
     }
 
+    /// <summary>The sim fixture a placed piece is (bed, larder, bookcase, plant...), or null for one that is only decor.</summary>
+    public static string? FixtureOfPiece(FurniturePiece piece)
+    {
+        if (piece.Kind == "prop") return PropUse(piece)?.Fixture;
+        return USE.TryGetValue(piece.Kind, out var spec) ? spec.Fixture : null;
+    }
+
     static SimObject? ObjectFromPiece(HouseholdModel model, FurniturePiece piece, IReach? walkable)
     {
         (string Kind, string Fixture, double? Servings)? prop = null;
-        if (piece.Kind == "prop" && PROP_USE.TryGetValue(piece.Catalog ?? "", out var found)) prop = found;
+        if (piece.Kind == "prop") prop = PropUse(piece);
         if (piece.Kind == "prop" && prop == null) return null;
         var at = Geom.LocalToCity(model.CityAnchor, piece.Position);
         var spot = UseSpot(model, piece, walkable);
@@ -257,6 +292,7 @@ public static class BuildLife
             OccupantId = null,
             Story = piece.Story ?? 0,
             Unreachable = spot == null ? true : null,
+            Lit = spec.Kind == "lamp" ? true : null,
         };
     }
 
@@ -332,6 +368,8 @@ public static class BuildLife
         foreach (var obj in built)
         {
             if (!before.TryGetValue(obj.Id, out var was)) continue;
+            // A lamp keeps its switch through a re-publish.
+            if (was.Lit != null && obj.Lit != null) obj.Lit = was.Lit;
             var same = Math.Abs(was.X - obj.X) < 1e-6 && Math.Abs(was.Z - obj.Z) < 1e-6 && Math.Abs(was.Yaw - obj.Yaw) < 1e-6 && (was.Story ?? 0) == (obj.Story ?? 0);
             if (same) obj.OccupantId = was.OccupantId;
             else moved.Add(obj.Id);

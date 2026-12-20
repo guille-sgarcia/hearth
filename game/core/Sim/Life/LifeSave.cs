@@ -91,6 +91,15 @@ public static class LifeSave
         state.Log = (state.Log ?? new()).Where((e) => e != null && e.Text != null).Select((e) => { e.About ??= new(); return e; }).ToList();
         state.NextId = double.IsFinite(state.NextId) && state.NextId >= 1 ? Math.Floor(state.NextId) : 1;
         state.Minute = Finite(state.Minute, -1);
+        if (state.Renovations != null)
+        {
+            var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId));
+            state.Renovations = state.Renovations
+                .Where((r) => r != null && houses.Contains(r.House ?? "") && double.IsFinite(r.Before) && double.IsFinite(r.After) && double.IsFinite(r.Day))
+                .Select((r) => { r.Seen = (r.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return r; })
+                .GroupBy((r) => r.House).Select((g) => g.First()).ToList();
+            if (state.Renovations.Count == 0) state.Renovations = null;
+        }
         if (state.Meals != null)
         {
             state.Meals = state.Meals.Where((m) => m != null && homes.Contains(m.HouseholdId ?? "") && double.IsFinite(m.Quality) && double.IsFinite(m.Servings) && double.IsFinite(m.Until))

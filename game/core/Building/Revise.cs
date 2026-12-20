@@ -14,7 +14,6 @@ public static class Revise
         "plaster", "limewash", "paper", "board", "clay", "sage", "milk", "soot", "ochre",
     };
 
-    private static readonly HashSet<string> CLOTHS = new(StringComparer.Ordinal) { "oak", "walnut", "cloth", "paint" };
 
     private static bool SameYaw(double left, double right)
     {
@@ -118,7 +117,7 @@ public static class Revise
 
     public static BuildingResult<HouseholdModel> TrySetPieceFinish(HouseholdModel model, string furnitureId, string finish)
     {
-        if (!CLOTHS.Contains(finish)) return Fail("piece-finish", "A piece is oak, walnut, cloth, or paint");
+        if (!Swatches.Has(finish)) return Fail("piece-finish", "That finish is not on the swatch card");
         if (!model.Furniture.Any((piece) => piece.Id == furnitureId)) return Fail("not-found", $"No furnishing {furnitureId}");
         var next = CloneModel(model);
         var piece = next.Furniture.FirstOrDefault((item) => item.Id == furnitureId);

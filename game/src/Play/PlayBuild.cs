@@ -52,6 +52,26 @@ public partial class PlayBuild : Node
         Build.Closed += Close;
     }
 
+    bool _dutyAsked;
+
+    /// <summary>
+    /// A duty that asks for a piece laid out ("Set a piece in the yard") opens build mode by itself, once
+    /// per ask: the sim's snapshot says so (<see cref="SimSnapshot.WantsBuild"/>) and closing settles it.
+    /// </summary>
+    public override void _Process(double delta)
+    {
+        var wants = _session.Snapshot.WantsBuild;
+        if (!wants)
+        {
+            _dutyAsked = false;
+            return;
+        }
+        if (_dutyAsked || Active || Build == null || !Build.IsInsideTree()) return;
+        _dutyAsked = true;
+        _session.Say("Lay the piece out, then press Done");
+        Open();
+    }
+
     /// <summary>B opens build mode, and B again leaves it keeping the house (main.ts).</summary>
     public override void _UnhandledInput(InputEvent e)
     {

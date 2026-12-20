@@ -461,7 +461,8 @@ public class LiveTests
                 if (chat == null || chat.Topic.Length == 0 || !seen.Add(group.Id + "|" + chat.Beats)) continue;
                 topics[chat.Topic] = topics.GetValueOrDefault(chat.Topic) + 1;
                 foreach (var r in chat.Reactions) outcomes[r.Kind] = outcomes.GetValueOrDefault(r.Kind) + 1;
-                Assert.Contains(group.MemberIds, (id) => id == chat.SpeakerId);
+                // The speaker is in the talk, or has just stepped out of it (and into no other).
+                Assert.True(group.MemberIds.Contains(chat.SpeakerId) || SocialModel.GroupOf(w, chat.SpeakerId) == null, $"{chat.SpeakerId} speaks in a talk they are not in");
                 if (chat.Topic != "gossip") continue;
                 gossip++;
                 // Gossip draws on a memory the speaker holds, about the person named, who is not in the talk.

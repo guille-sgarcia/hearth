@@ -315,6 +315,7 @@ public static class Validate
         foreach (var other in model.Furniture)
         {
             if ((other.Story ?? 0) != story) continue;
+            if (Layered(piece, other)) continue;
             if (FootprintsOverlap(piece, other)) return One("furniture-overlap", $"{piece.Id} overlaps {other.Id}");
         }
         foreach (var stair in model.Stairs)
@@ -340,6 +341,15 @@ public static class Validate
             }
         }
         return null;
+    }
+
+    /// <summary>A rug lies under whatever stands on it, and art hangs over it: those two never clash with a floor piece.</summary>
+    private static bool Layered(FurniturePiece left, FurniturePiece right)
+    {
+        var a = Catalog.MountOf(left);
+        var b = Catalog.MountOf(right);
+        if (a == "flat" || b == "flat") return true;
+        return (a == "wall") != (b == "wall");
     }
 
     private static bool FootprintsOverlap(FurniturePiece left, FurniturePiece right)

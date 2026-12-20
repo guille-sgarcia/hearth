@@ -13,6 +13,8 @@ namespace Hearth.Build;
 public sealed class BuildKit
 {
     public const string Folder = "res://models/building/";
+    /// <summary>The Sculta-authored props (by room: <c>living/rug</c>), synced from public/models/props. A stem not in the kit is looked for here.</summary>
+    public const string PropFolder = "res://models/props/";
 
     /// <summary>Unit wall: 1 m long along +X, 2.4 m tall, 0.22 m thick (KIT_WALL).</summary>
     public const float WallLength = 1f, WallHeight = 2.4f, WallThickness = 0.22f;
@@ -38,6 +40,7 @@ public sealed class BuildKit
     {
         if (_scenes.TryGetValue(stem, out var found)) return found;
         var path = Folder + stem + ".glb";
+        if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";
         var scene = ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
         _scenes[stem] = scene;
         return scene;
@@ -49,7 +52,7 @@ public sealed class BuildKit
         var scene = Scene(stem);
         if (scene == null) return null;
         var root = scene.Instantiate<Node3D>();
-        root.Name = stem.Replace("-", "_");
+        root.Name = stem.Replace("-", "_").Replace("/", "_");
         return root;
     }
 

@@ -139,6 +139,8 @@ public static class Moods
                     : new Moodlet { Id = "dim", Label = "Dark house", Value = -3, Emotion = "tense", Source = "place" });
             }
         }
+        // The room they are in: its light, size, decor and view (HomeRooms), at home or visiting.
+        if (indoors && HomeRooms.MoodletFor(world, agent) is { } room) list.Add(room);
         var group = SocialModel.GroupOf(world, agent.Id);
         if (group != null && group.MemberIds.Count >= 2)
         {
