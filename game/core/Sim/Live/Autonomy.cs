@@ -123,7 +123,9 @@ public static class Autonomy
             "event" => "Go out",
             "job" => "Go to work",
             "wander" => "Wander",
-            _ => intent.Type,
+            "study" => "Study",
+            "tend" => obj != null ? $"Tend · {obj.Label}" : "Tend the garden",
+            _ => (intent.Type.Length > 0 ? char.ToUpperInvariant(intent.Type[0]) + intent.Type[1..].Replace('_', ' ') : "Something") + (obj != null ? $" · {obj.Label}" : ""),
         };
     }
 

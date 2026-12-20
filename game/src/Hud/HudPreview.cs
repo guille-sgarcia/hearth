@@ -71,6 +71,7 @@ public partial class HudPreview : Node
         }
         if (args.TryGetValue("pace", out var pace)) world.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[int.Parse(pace)];
         if (shot != null) session.Running = false;
+        if (args.ContainsKey("talk")) Talk(world);
         if (args.ContainsKey("queue")) Queue(world);
         session.Capture();
         AddChild(session);
@@ -86,6 +87,42 @@ public partial class HudPreview : Node
         hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
         AddChild(hud);
         hud.Attach(session);
+    }
+
+    /// <summary>
+    /// <c>--talk</c>: stand the played person and the nearest two residents together under the stand-in
+    /// camera and let their conversation run a few beats, so the talk bubbles show.
+    /// </summary>
+    static void Talk(World world)
+    {
+        Life.Ensure(world);
+        var player = world.Agents.First((a) => a.Role == "player");
+        var others = world.Agents.Where((a) => a.Role != "player" && a.Life != null).OrderBy((a) => a.Id, System.StringComparer.Ordinal).Take(2).ToList();
+        if (others.Count < 2) return;
+        var spots = new[] { (player, 7.2, 5.0), (others[0], 8.6, 5.2), (others[1], 9.6, 4.4) };
+        foreach (var (agent, x, z) in spots)
+        {
+            Actions.StopAction(world, agent);
+            agent.Action = null;
+            agent.Channels = null;
+            agent.Queue = new List<QueuedUse>();
+            agent.X = x;
+            agent.Z = z;
+            agent.Story = 0;
+            agent.Needs.Social = 40;
+        }
+        SocialOffers.PerformSocial(world, others[0], others[1], "chat");
+        SocialOffers.PerformSocial(world, others[0], player, "chat");
+        // Let them settle into it until a line has just been said.
+        for (var i = 0; i < 40; i++)
+        {
+            foreach (var (agent, _, _) in spots) agent.ThinkAt = Life.Now(world) + 60;
+            SimLoop.Simulate(world, 0.5);
+            var fresh = world.Society.Groups.Any((g) => g.Chat is { } c && c.Topic.Length > 0 && c.Reactions.Count > 0 && Life.Now(world) - c.At < 0.6);
+            if (fresh && i > 8) break;
+        }
+        GD.Print($"[hud] household: {string.Join(",", world.Households.First((h) => h.Id == player.HouseholdId).MemberIds)}");
+        GD.Print($"[hud] talk: {string.Join("; ", world.Society.Groups.Select((g) => $"{string.Join(",", g.MemberIds)} {g.Chat?.Topic} {g.Chat?.Line}"))}");
     }
 
     /// <summary>Give the person something to do, so the queue pills show.</summary>

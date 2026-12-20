@@ -140,8 +140,8 @@ public partial class Main : Node3D
         if (play != null) _session.Control(play);
         // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
         if (use != null) _session.UseDefault(use);
-        // --social=ID:OFFER: the played person offers that to someone (a conversation for a still).
-        if (social?.Split(':') is [var target, var offer]) _session.Social(target, offer);
+        // --social=ID:OFFER: the played person offers that to someone (a conversation for a still; OFFER may be "topic:joke").
+        if (social?.Split(':', 2) is [var target, var offer]) _session.Social(target, offer);
         // --walk=x,z: the played person walks there (a walker for a still).
         if (walk?.Split(',') is [var wx, var wz] && double.TryParse(wx, CultureInfo.InvariantCulture, out var walkX) && double.TryParse(wz, CultureInfo.InvariantCulture, out var walkZ)) _session.Walk(walkX, walkZ, 0);
         if (simMinutes > 0)
