@@ -32,6 +32,8 @@ public sealed record FieldAddress(string Id, string Name, double X, double Z);
 public sealed record WalkField
 {
     public string? OmitStructureId { get; init; }
+    /// <summary>The layout pieces the shell carries itself (<see cref="HouseholdModel.Builtins"/>), whose baked footprints go.</summary>
+    public HashSet<string>? OmitPieces { get; init; }
     public List<SolidSpan> Solids { get; init; } = new();
     public List<FloorPlate> Floors { get; init; } = new();
     public List<StairPortal> Stairs { get; init; } = new();
@@ -111,6 +113,29 @@ public static class Occupy
     public static WalkField WalkField() => field;
 
     public static string? OmittedStructure() => field.OmitStructureId;
+
+    public static IReadOnlyCollection<string>? OmittedPieces() => field.OmitPieces;
+
+    /// <summary>
+    /// How much smaller than its footprint a piece blocks walking, each side: a body may brush a piece's
+    /// edge, and a use spot (half the depth and <c>0.47</c> m out) stays clear of the body radius.
+    /// </summary>
+    public const double PIECE_CLEARANCE = 0.06;
+
+    /// <summary>Whether a piece stands in the way of a walker: everything on the floor, not rugs or what hangs on a wall.</summary>
+    public static bool Blocks(FurniturePiece piece) => Catalog.MountOf(piece) is not ("flat" or "wall");
+
+    /// <summary>A piece's footprint as a solid span (a capsule along its long side), shrunk by the clearance, in house-local metres.</summary>
+    public static (Vec2 A, Vec2 B, double Thickness) PieceSpan(FurniturePiece piece, double clearance = PIECE_CLEARANCE)
+    {
+        var w = Math.Max(0.1, piece.Footprint.Width - clearance * 2);
+        var d = Math.Max(0.1, piece.Footprint.Depth - clearance * 2);
+        var c = Math.Cos(piece.Rotation);
+        var s = Math.Sin(piece.Rotation);
+        // Local x is (cos, -sin) and local z (sin, cos), as the footprint's corners turn.
+        var (ux, uz, half, thick) = w >= d ? (c, -s, (w - d) / 2, d) : (s, c, (d - w) / 2, w);
+        return (new Vec2(piece.Position.X - ux * half, piece.Position.Z - uz * half), new Vec2(piece.Position.X + ux * half, piece.Position.Z + uz * half), thick);
+    }
 
     private static Vec2 YawPoint(Vec2 origin, double yaw, double lx, double lz) =>
         new(origin.X + lx * Math.Cos(yaw) + lz * Math.Sin(yaw), origin.Z - lx * Math.Sin(yaw) + lz * Math.Cos(yaw));
@@ -195,6 +220,13 @@ public static class Occupy
         }
         // The adopted Ash House keeps its loft's furniture where the authored loft has it.
         if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) solids.AddRange(AshLoft.AshLoftSolids());
+        // Pieces stand in the way: people walk round them, not through them.
+        foreach (var piece in model.Furniture)
+        {
+            if (!Blocks(piece)) continue;
+            var span = PieceSpan(piece);
+            solids.Add(new SolidSpan(Stories.StoryOf(piece.Story), Geom.LocalToCity(model.CityAnchor, span.A), Geom.LocalToCity(model.CityAnchor, span.B), span.Thickness));
+        }
         foreach (var stair in model.Stairs)
         {
             var from = Stories.StoryOf(stair.Story);
@@ -230,6 +262,7 @@ public static class Occupy
         return new WalkField
         {
             OmitStructureId = model.AdoptedStructureId,
+            OmitPieces = model.AdoptedStructureId != null && model.Builtins is { Count: > 0 } taken ? new HashSet<string>(taken) : null,
             Solids = solids,
             Floors = floors,
             Stairs = model.Stairs.Select((stair) => PortalFor(model, stair)).ToList(),

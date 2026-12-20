@@ -121,7 +121,7 @@ public static class Grid
         if (Occupy.LiveBlocked(center, story)) return true;
         if (story != 0) return false;
         var omit = Occupy.OmittedStructure();
-        if (!string.IsNullOrEmpty(omit)) return Layout.PointBlockedExcept(center.X, center.Z, omit);
+        if (!string.IsNullOrEmpty(omit)) return Layout.PointBlockedExcept(center.X, center.Z, omit, Occupy.OmittedPieces());
         return GRID[Index(ix, iz)] == 1;
     }
 
@@ -223,8 +223,9 @@ public static class Grid
         if (story == 0)
         {
             var omit = Occupy.OmittedStructure();
-            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit) ? 0
-                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit) ? 1 : 2;
+            var skip = Occupy.OmittedPieces();
+            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit, skip) ? 0
+                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit, skip) ? 1 : 2;
         }
         if (room < 2 && Occupy.LiveBlocked(center, story, room == 0 ? BODY_RADIUS + 0.02 : PINCH_RADIUS))
         {
@@ -236,7 +237,7 @@ public static class Grid
     static readonly (int Dx, int Dz)[] DIRS = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     static bool EndBlocked(double x, double z, double story) =>
-        story == 0 ? Layout.PointBlocked(x, z) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
+        story == 0 ? Layout.PointBlockedExcept(x, z, Occupy.OmittedStructure(), Occupy.OmittedPieces()) || Occupy.LiveBlocked(new Vec2(x, z), 0, 0) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
 
     [ThreadStatic] static int[]? cameBuffer;
     [ThreadStatic] static float[]? gBuffer;
@@ -382,6 +383,6 @@ public static class Grid
     {
         if (Occupy.LiveBlocked(new Vec2(x, z), story, radius)) return true;
         if (story != 0) return false;
-        return Layout.CircleBlocked(x, z, radius, Occupy.OmittedStructure());
+        return Layout.CircleBlocked(x, z, radius, Occupy.OmittedStructure(), Occupy.OmittedPieces());
     }
 }

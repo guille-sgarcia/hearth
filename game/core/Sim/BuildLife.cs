@@ -267,6 +267,8 @@ public static class BuildLife
 
     static SimObject? ObjectFromPiece(HouseholdModel model, FurniturePiece piece, IReach? walkable)
     {
+        // A builtin that is a layout object stays that object (moved by SyncBuiltins), not a raised copy.
+        if (Builtins.ById(piece.Builtin)?.ObjectId != null) return null;
         (string Kind, string Fixture, double? Servings)? prop = null;
         if (piece.Kind == "prop") prop = PropUse(piece);
         if (piece.Kind == "prop" && prop == null) return null;
@@ -338,6 +340,7 @@ public static class BuildLife
         {
             Occupy.SetWalkField(null);
             world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
+            SyncBuiltins(world, model);
             return;
         }
         Occupy.PublishModel(model);
@@ -377,6 +380,105 @@ public static class BuildLife
         foreach (var id in before.Keys) if (!built.Any(obj => obj.Id == id)) moved.Add(id);
         world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).Concat(built).ToList();
         if (moved.Count > 0) LetGoOf(world, moved, before);
+        SyncBuiltins(world, model);
+    }
+
+    /// <summary>The objects each builtin last stood as, so a shell that lets go of them (an undone adoption) puts them back.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<World, HashSet<string>> SHIFTED = new();
+
+    /// <summary>
+    /// The adopted house's own pieces follow the shell (<see cref="Builtins"/>): a moved or turned bed, cupboard or
+    /// sink is the same sim object at its new place (its use spot carried with it), a cleared one is gone, and
+    /// whoever was using or walking to one lets go of it. Pieces the shell does not govern stand as baked.
+    /// </summary>
+    public static void SyncBuiltins(World world, HouseholdModel? model)
+    {
+        var shifted = SHIFTED.GetValue(world, (_) => new HashSet<string>());
+        var structure = model?.AdoptedStructureId;
+        var touched = new HashSet<string>();
+        var before = new Dictionary<string, SimObject>();
+        var governed = new HashSet<string>();
+        foreach (var def in Builtins.Of(structure))
+        {
+            if (def.ObjectId == null || !Builtins.Governed(model, def.Id)) continue;
+            governed.Add(def.ObjectId);
+            var piece = model!.Furniture.FirstOrDefault((item) => item.Builtin == def.Id);
+            var obj = world.Objects.FirstOrDefault((item) => item.Id == def.ObjectId);
+            if (piece == null)
+            {
+                if (obj == null) continue;
+                before[obj.Id] = obj.Copy();
+                world.Objects = world.Objects.Where((item) => item.Id != def.ObjectId).ToList();
+                touched.Add(def.ObjectId);
+                shifted.Add(def.ObjectId);
+                continue;
+            }
+            var baked = Baked(def.ObjectId);
+            if (baked == null) continue;
+            if (obj == null)
+            {
+                // Gone for some other reason than a clear here (taken away by the sim or a test): leave it.
+                if (!shifted.Contains(def.ObjectId)) continue;
+                // Cleared and put back (undo): a fresh copy of the baked object.
+                obj = baked.Copy();
+                world.Objects = world.Objects.Concat(new[] { obj }).ToList();
+            }
+            var (turn, x, z) = Builtins.Pose(model, piece);
+            var use = Builtins.Carry(def, turn, x, z, baked.UseX, baked.UseZ);
+            var quarter = ((int)Math.Round(turn / (Math.PI / 2)) % 2 + 2) % 2 == 1;
+            var block = baked.Block == null ? null : quarter ? new Block(baked.Block.Sz, baked.Block.Sx) : new Block(baked.Block.Sx, baked.Block.Sz);
+            var same = Math.Abs(obj.X - x) < 1e-6 && Math.Abs(obj.Z - z) < 1e-6 && Math.Abs(obj.Yaw - (baked.Yaw + turn)) < 1e-6;
+            if (same) continue;
+            before[obj.Id] = obj.Copy();
+            obj.X = x;
+            obj.Z = z;
+            obj.Yaw = baked.Yaw + turn;
+            obj.UseX = use.X;
+            obj.UseZ = use.Z;
+            obj.Block = block;
+            obj.OccupantId = null;
+            touched.Add(obj.Id);
+            shifted.Add(obj.Id);
+        }
+        // Ones moved before that the shell no longer governs go back where the lane has them.
+        foreach (var id in shifted.ToList())
+        {
+            if (governed.Contains(id)) continue;
+            shifted.Remove(id);
+            var baked = Baked(id);
+            if (baked == null) continue;
+            var obj = world.Objects.FirstOrDefault((item) => item.Id == id);
+            if (obj == null) world.Objects = world.Objects.Concat(new[] { baked.Copy() }).ToList();
+            else
+            {
+                before[id] = obj.Copy();
+                obj.X = baked.X;
+                obj.Z = baked.Z;
+                obj.Yaw = baked.Yaw;
+                obj.UseX = baked.UseX;
+                obj.UseZ = baked.UseZ;
+                obj.Block = baked.Block;
+                obj.OccupantId = null;
+            }
+            touched.Add(id);
+        }
+        if (touched.Count > 0) LetGoOf(world, touched, before);
+    }
+
+    static Dictionary<string, SimObject>? BAKED;
+
+    /// <summary>A builtin's object as the lane has it: a layout template, or a <see cref="Furnish"/> piece.</summary>
+    static SimObject? Baked(string id)
+    {
+        BAKED ??= Worlds.TemplateObjects().ToDictionary((obj) => obj.Id);
+        if (BAKED.TryGetValue(id, out var template)) return template;
+        var piece = Furnish.PieceById(id);
+        if (piece == null) return null;
+        return new SimObject
+        {
+            Id = piece.Id, Kind = piece.Kind, ChunkId = piece.ChunkId, Label = piece.Label, X = piece.X, Z = piece.Z, Yaw = piece.Yaw,
+            UseX = piece.UseX, UseZ = piece.UseZ, Block = new Block(piece.Sx, piece.Sz), Fixture = piece.Kind,
+        };
     }
 
     static void LetGoOf(World world, HashSet<string> ids, Dictionary<string, SimObject> before)
@@ -451,8 +553,9 @@ public static class BuildLife
         {
             if (!string.IsNullOrEmpty(roof.RoomId)) roof.Paid = 0;
         }
-        if (structureId == "ash-house") return AshLoft.AddAshLoft(covered);
-        return covered;
+        // The house's own furnishings come into the shell too, so they can be moved, finished or cleared.
+        if (structureId == "ash-house") return Builtins.Adopt(AshLoft.AddAshLoft(covered));
+        return Builtins.Adopt(covered);
     }
 
     public static WalkField FieldFromModel(HouseholdModel model) => Occupy.FieldFromModel(model);

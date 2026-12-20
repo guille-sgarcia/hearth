@@ -123,6 +123,7 @@ public partial class PlayHouse : Node3D
         _house.ProcessMode = ProcessModeEnum.Inherit;
         _solids.Clear();
         _doors.Clear();
+        BuiltinDrawing.Apply(_view.Lane, model);
         if (model == null)
         {
             foreach (var child in _house.GetChildren()) child.QueueFree();
