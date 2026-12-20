@@ -66,6 +66,7 @@ public static class SaveFormat
         if (world.Life != null) Write(writer, "life", world.Life);
         // Hearth's own (no TypeScript save has it): the street's calendar, happenings and notices.
         if (world.Town != null && !typeScriptOnly) Write(writer, "town", world.Town);
+        if (world.Looks != null && !typeScriptOnly) Write(writer, "looks", world.Looks);
         writer.WriteEndObject();
     }
 

@@ -503,6 +503,8 @@ public sealed class World : JsObject
     public bool LifeOff { get; set; }
     /// <summary>The street's own life (Town): calendar, happenings and notices. Null on a save from before it.</summary>
     public TownState? Town { get; set; }
+    /// <summary>The creator's saved looks (the library's JSON text), kept in the save slot as well as on disk. Null on a save from before it.</summary>
+    public string? Looks { get; set; }
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }
