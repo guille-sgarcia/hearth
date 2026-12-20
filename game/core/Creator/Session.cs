@@ -34,6 +34,7 @@ public sealed class CreatorSession : ISession
         Op.Randomize => "Shuffle",
         Op.MemberOp m => m.Kind == "add" ? "Add person" : m.Kind == "remove" ? "Remove person" : "Copy person",
         Op.Name => "Name",
+        Op.Story => "Story",
         _ => "View",
     };
 
@@ -185,6 +186,14 @@ public sealed class CreatorSession : ISession
                 members[i] = m with { First = n.First ?? m.First, Family = n.Family ?? m.Family };
                 return new Draft(members, d.View);
             }
+            case Op.Story st:
+            {
+                var story = st.Value == null || st.Value.IsEmpty ? null : st.Value;
+                if (Equals(story, m.Story) || (story != null && m.Story != null && SameStory(story, m.Story))) return d;
+                var members = d.Members.ToList();
+                members[i] = m with { Story = story };
+                return new Draft(members, d.View);
+            }
             case Op.ViewOp vo:
             {
                 var p = vo.View;
@@ -211,6 +220,10 @@ public sealed class CreatorSession : ISession
         }
         throw new ArgumentException("unknown op");
     }
+
+    static bool SameStory(Backstory a, Backstory b) =>
+        a.Want == b.Want && a.WantTarget == b.WantTarget && a.Traits.SequenceEqual(b.Traits) && a.Fears.SequenceEqual(b.Fears) &&
+        a.Ties.SequenceEqual(b.Ties) && a.Memories.SequenceEqual(b.Memories);
 
     public Draft Draft() => history.Present();
 

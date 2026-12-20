@@ -16,6 +16,8 @@ public sealed record Member
     public LookV2 Look { get; init; } = new();
     public Wearing Wearing { get; init; } = new();
     public IReadOnlyList<string>? Touched { get; init; }
+    /// <summary>The Story tab's starting history (null = none written). Applied once, on commit, as life data.</summary>
+    public Backstory? Story { get; init; }
 
     /// <summary>structuredClone(member).</summary>
     public Member DeepCopy() => this with
@@ -54,6 +56,8 @@ public abstract record Op
     /// <summary>Kind: add, remove or duplicate.</summary>
     public sealed record MemberOp(string Kind, int? Index = null, LookV2? Look = null) : Op;
     public sealed record Name(string? First = null, string? Family = null) : Op;
+    /// <summary>The current member's backstory (the Story tab); null clears it.</summary>
+    public sealed record Story(Backstory? Value) : Op;
     /// <summary>Never an undo step.</summary>
     public sealed record ViewOp(ViewPatch View) : Op;
 }
