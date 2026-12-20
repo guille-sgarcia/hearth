@@ -63,6 +63,24 @@ public readonly record struct AgentSnapshot(
     public string LifeStage { get; init; } = "adult";
     /// <summary>Who they are dating or live with, if anyone.</summary>
     public string? PartnerOf { get; init; }
+    // Live mode (core/Sim/Live), added after the life layer's fields.
+    /// <summary>The topic of the conversation beat they are in ("gossip", "joke"...), its label, or null outside one.</summary>
+    public string? TalkTopic { get; init; }
+    public string TalkLabel { get; init; } = "";
+    /// <summary>The line they just said (the speaker of the beat), or empty.</summary>
+    public string TalkLine { get; init; } = "";
+    /// <summary>How they took the line (a listener): "lands", "flat", "awkward" or "offends"; empty for the speaker.</summary>
+    public string TalkReaction { get; init; } = "";
+    public bool TalkSpeaker { get; init; }
+    /// <summary>The absolute sim minute of the beat; a new value means a new line.</summary>
+    public double TalkStamp { get; init; } = -1;
+    /// <summary>What is in hand: "groceries", "plate", "book", "umbrella", or null.</summary>
+    public string? Held { get; init; }
+    /// <summary>"full", "low" or "off".</summary>
+    public string Autonomy { get; init; } = "full";
+    /// <summary>What they last chose on their own and why ("Eat · Fridge", "Hungry · Close by").</summary>
+    public string WhyWhat { get; init; } = "";
+    public string Why { get; init; } = "";
 }
 
 /// <summary>A piece of furniture's live state.</summary>
@@ -165,7 +183,7 @@ public sealed class SimSnapshot
                 MoodCause = agent.Life?.Shown is { Count: > 0 } shown ? shown[0].Label : "",
                 LifeStage = LifeStages.StageOf(agent),
                 PartnerOf = Life.PartnerOf(world, agent.Id),
-            });
+            }.WithLive(world, agent));
         }
         Objects.Clear();
         foreach (var obj in world.Objects)
@@ -415,5 +433,28 @@ public sealed class SimThread : IDisposable
         var snapshot = buffers[back];
         snapshot.Fill(world, frame, substeps, Pace, worldVersion);
         back = Interlocked.Exchange(ref ready, back | FRESH) & INDEX;
+    }
+}
+
+static class AgentSnapshotLive
+{
+    /// <summary>Live mode's part of a snapshot: the conversation beat, what is in hand, autonomy and why.</summary>
+    public static AgentSnapshot WithLive(this AgentSnapshot snap, World world, Agent agent)
+    {
+        if (world.LifeOff || agent.Life == null) return snap;
+        var talk = Chatter.ViewOf(world, agent);
+        return snap with
+        {
+            TalkTopic = talk?.Topic,
+            TalkLabel = talk?.Label ?? "",
+            TalkLine = talk?.Line ?? "",
+            TalkReaction = talk?.Reaction ?? "",
+            TalkSpeaker = talk?.Speaker ?? false,
+            TalkStamp = talk?.Stamp ?? -1,
+            Held = Live.Held(world, agent),
+            Autonomy = Autonomy.LevelOf(agent),
+            WhyWhat = agent.Life.WhyWhat,
+            Why = agent.Life.Why,
+        };
     }
 }

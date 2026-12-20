@@ -1005,7 +1005,7 @@ public static partial class Actions
     {
         var obj = FindObject(world, objectId);
         if (obj == null) return Outcome.Fail("That is not here");
-        var offer = ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId);
+        var offer = ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId) ?? LiveOffers.Find(world, agent, obj, actionId);
         if (offer == null) return Outcome.Fail("Nothing to do there");
         if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");

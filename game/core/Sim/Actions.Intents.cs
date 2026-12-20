@@ -35,7 +35,7 @@ public static partial class Actions
             var partner = FindAgent(world, intent.PartnerId);
             if (partner == null) return;
             var near = JsMath.Hypot(partner.X - agent.X, partner.Z - agent.Z) < 1.8;
-            if (near && DeclinesDraft(agent, partner))
+            if (near && DeclinesDraft(world, agent, partner))
             {
                 agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
                 return;
@@ -99,7 +99,7 @@ public static partial class Actions
         if (obj.ChunkId == agent.HomeChunkId) Households.LeaveGuest(world, agent.Id);
         var verb = intent.Type == "eat" ? "eat" : intent.Type == "sleep" ? "sleep" : intent.Type == "work" ? "work" : "sit";
         var offers = ObjectActions.OffersFor(obj).Where(offer => offer.Light == null).ToList();
-        var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
+        var chosen = offers.FirstOrDefault(item => item.Id == intent.OfferId) ?? LiveOffers.Find(world, agent, obj, intent.OfferId) ?? offers.FirstOrDefault(item => item.Verb == verb) ?? offers.FirstOrDefault();
         var next = chosen != null
             ? new Followup { Type = "use", ObjectId = obj.Id, Verb = chosen.Verb, Clip = chosen.Clip, Hold = chosen.Hold, UntilRested = chosen.UntilRested, Label = chosen.Label }
             : new Followup { Type = "use", ObjectId = obj.Id, Verb = verb, Clip = ObjectActions.ClipFor(verb) };
@@ -113,7 +113,8 @@ public static partial class Actions
     }
 
     /// <summary>A resident does not put the player into a chat.</summary>
-    static bool DeclinesDraft(Agent agent, Agent partner) => partner.Role == "player" && agent.Role != "player";
+    static bool DeclinesDraft(World world, Agent agent, Agent partner) =>
+        (partner.Role == "player" && agent.Role != "player" && !Live.MayApproachPlayer(world, partner)) || (agent.Role != "player" && Live.TalkedOut(partner));
 
     static bool SameAim(CommuteAim a, CommuteAim b)
     {
@@ -346,7 +347,7 @@ public static partial class Actions
                 }
             }
             var pose = SocialModel.PostureOf(partner);
-            if (near && ((Relationships.IsBusy(partner) && pose != "sit" && pose != "eat") || DeclinesDraft(agent, partner)))
+            if (near && ((Relationships.IsBusy(partner) && pose != "sit" && pose != "eat" && !Live.TalksWhileBusy(world, partner)) || DeclinesDraft(world, agent, partner)))
             {
                 agent.SocialCooldown = Math.Max(agent.SocialCooldown, 15);
                 Done();

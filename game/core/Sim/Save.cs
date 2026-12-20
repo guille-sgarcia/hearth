@@ -393,8 +393,14 @@ public static class SaveFormat
         foreach (var item in agent.Skills)
         {
             if (item == null) continue;
-            if (item.Id != "reading" || item.Part != "page") continue;
             if (!Has(item, "tick") || !double.IsFinite(item.Tick)) continue;
+            // Live mode's skills (cooking, charisma...) sit beside the page skill; one of each is kept.
+            if (item.Part == Skills.PART && Skills.Known(item.Id) && !next.Any((s) => s.Id == item.Id && s.Part == Skills.PART))
+            {
+                next.Add(new Skill { Id = item.Id, Part = Skills.PART, Tick = Clamp(item.Tick) });
+                continue;
+            }
+            if (item.Id != "reading" || item.Part != "page") continue;
             next.Add(new Skill { Id = "reading", Part = "page", Tick = Clamp(item.Tick) });
         }
         if (next.Count == 0)

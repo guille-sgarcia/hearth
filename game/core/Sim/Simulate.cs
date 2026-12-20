@@ -37,7 +37,19 @@ public static class SimLoop
         var last = pulledAt.TryGetValue(agent.Id, out var at) ? at : double.NegativeInfinity;
         var pulled = !due && stroll != null && NowMinutes(world) >= last + PULL_WAIT && MotivePull(world, agent);
         if (running.Count > 0 && !(stroll != null && (due || pulled))) return;
+        // Live mode: a person whose autonomy is off chooses nothing; low takes only pressing needs.
+        if (!world.LifeOff && running.Count == 0 && NowMinutes(world) < agent.ThinkAt && Autonomy.LevelOf(agent) == "low") return;
+        if (!Autonomy.MayThink(world, agent))
+        {
+            agent.ThinkAt = NowMinutes(world) + 5;
+            return;
+        }
         var intent = Decisions.ChooseIntent(world, agent);
+        if (!Autonomy.Allows(world, agent, intent))
+        {
+            agent.ThinkAt = NowMinutes(world) + 5;
+            return;
+        }
         if (stroll != null && !due && intent.Type != "eat" && intent.Type != "sleep" && intent.Type != "fun")
         {
             agent.ThinkAt = NowMinutes(world) + 3;

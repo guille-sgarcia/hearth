@@ -730,6 +730,7 @@ public static partial class Life
         var stage = agent.Life.Stage;
         if (stage == "elder" && intent.Type == "sleep" && Time.PhaseOf(world.Clock.Minute) == "afternoon") total += 5;
         if (stage == "child" && intent.Type == "work") total -= 8;
+        total += LiveOffers.IntentBias(world, agent, intent);
         return total;
     }
 

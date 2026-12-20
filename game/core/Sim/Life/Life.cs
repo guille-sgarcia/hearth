@@ -130,6 +130,7 @@ public static partial class Life
         }
         if (newDay) MemoryDrift(world);
         foreach (var agent in world.Agents) Moods.Refresh(world, agent);
+        Live.Tick(world);
     }
 
     // ---- notable memories

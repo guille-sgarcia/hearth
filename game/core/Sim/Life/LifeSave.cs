@@ -54,6 +54,11 @@ public static class LifeSave
         life.PromotedAt = Finite(life.PromotedAt, 0);
         life.Met = Math.Max(0, Finite(life.Met, 0));
         life.Lunch = Finite(life.Lunch, 0);
+        // Live mode (all optional).
+        if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
+        if (life.Carry != null && (life.Carry is not ("groceries") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
+        if (life.Carry == null) life.CarryUntil = null;
+        if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
     }
 
     public static void CleanWorld(World world)
@@ -86,5 +91,22 @@ public static class LifeSave
         state.Log = (state.Log ?? new()).Where((e) => e != null && e.Text != null).Select((e) => { e.About ??= new(); return e; }).ToList();
         state.NextId = double.IsFinite(state.NextId) && state.NextId >= 1 ? Math.Floor(state.NextId) : 1;
         state.Minute = Finite(state.Minute, -1);
+        if (state.Meals != null)
+        {
+            state.Meals = state.Meals.Where((m) => m != null && homes.Contains(m.HouseholdId ?? "") && double.IsFinite(m.Quality) && double.IsFinite(m.Servings) && double.IsFinite(m.Until))
+                .Select((m) => { m.Quality = Math.Max(0, Math.Min(1, m.Quality)); m.Dish ??= "meal"; m.CookId ??= ""; m.Ate = (m.Ate ?? new()).Where((id) => id != null).ToList(); return m; }).ToList();
+            if (state.Meals.Count == 0) state.Meals = null;
+        }
+        // A conversation's beat (Live mode): drop a broken one, it starts afresh.
+        foreach (var group in world.Society?.Groups ?? new List<Conversation>())
+        {
+            var chat = group.Chat;
+            if (chat == null) continue;
+            if (chat.Topic == null || chat.SpeakerId == null || chat.Line == null || !double.IsFinite(chat.At) || !double.IsFinite(chat.Next) || !double.IsFinite(chat.Beats)) { group.Chat = null; continue; }
+            chat.ToId ??= "";
+            chat.Reactions = (chat.Reactions ?? new()).Where((r) => r != null && r.Id != null && r.Kind is "lands" or "flat" or "awkward" or "offends").ToList();
+            chat.Used = (chat.Used ?? new()).Where((u) => u != null).ToList();
+            if (!double.IsFinite(chat.Dull)) chat.Dull = 0;
+        }
     }
 }

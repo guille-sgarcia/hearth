@@ -606,6 +606,8 @@ public sealed class Conversation : JsObject
     public string StartedBy { get; set; } = "";
     public string FocusId { get; set; } = "";
     public List<TalkSlot> Slots { get; set; } = new();
+    /// <summary>What is being said now (core/Sim/Live/Chatter): topic, speaker and reactions. Null without a life, and on old saves.</summary>
+    public ChatState? Chat { get; set; }
 }
 
 public sealed class SocialMark : JsObject

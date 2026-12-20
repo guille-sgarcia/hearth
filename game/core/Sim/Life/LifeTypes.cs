@@ -65,11 +65,25 @@ public sealed class AgentLife : JsObject
     public double Lunch { get; set; }
     /// <summary>Wants met, all told.</summary>
     public double Met { get; set; }
+    // Live mode (core/Sim/Live). All optional: null on old saves and until first set.
+    /// <summary>How much a person does on their own: "full" (null), "low" (only pressing needs) or "off".</summary>
+    public string? Autonomy { get; set; }
+    /// <summary>Leaving a conversation once the line in progress ends (a polite interrupt): why, or null.</summary>
+    public string? Leaving { get; set; }
+    /// <summary>Something carried for a while (groceries from the market), and the sim minute it is put away.</summary>
+    public string? Carry { get; set; }
+    /// <summary>Minutes of conversation lately (rises while talking, ebbs after); "talked out" past a while.</summary>
+    public double? Talked { get; set; }
+    public double? CarryUntil { get; set; }
 
     // Derived each life minute; not saved.
     [JsonIgnore] public double Mood { get; set; }
     [JsonIgnore] public List<Moodlet> Shown { get; set; } = new();
     [JsonIgnore] public Emotion? Feeling { get; set; }
+    /// <summary>Why the last thing chosen on their own was chosen: the top two reasons ("Hungry · Close by"). Not saved.</summary>
+    [JsonIgnore] public string Why { get; set; } = "";
+    /// <summary>What that choice was ("Eat", "Talk to Jonah"). Not saved.</summary>
+    [JsonIgnore] public string WhyWhat { get; set; } = "";
 }
 
 /// <summary>Where a pair stands. Friendship stage, romance and feud are kept apart so each can change on its own.</summary>
@@ -117,4 +131,6 @@ public sealed class LifeState : JsObject
     public double NextId { get; set; } = 1;
     /// <summary>The last whole sim minute the life layer ran.</summary>
     public double Minute { get; set; } = -1;
+    /// <summary>Meals cooked for a household and waiting on the table (core/Sim/Live). Null until the first.</summary>
+    public List<SharedMeal>? Meals { get; set; }
 }

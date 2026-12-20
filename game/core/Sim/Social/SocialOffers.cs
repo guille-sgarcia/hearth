@@ -454,6 +454,7 @@ public static class SocialOffers
             return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
         }
         if (offerId == "join") return JoinIn(world, actor, target);
+        if (Chatter.IsTopic(offerId)) return Chatter.Raise(world, actor, target, offerId);
         var reply = AnswerOffer(world, actor, target, offerId);
         if (reply.Kind == "refuse")
         {

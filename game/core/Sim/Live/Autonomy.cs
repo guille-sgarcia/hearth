@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>One part of why an intent scored as it did: a label and the points it gave.</summary>
+public readonly record struct WhyPart(string Label, double Points);
+
+/// <summary>
+/// How much a person does on their own (Live mode), when something urgent breaks into what they are
+/// doing, and why they chose what they chose. Per person, saved in <see cref="AgentLife.Autonomy"/>:
+/// "full" (the default), "low" (only pressing needs) or "off" (nothing self-started: they answer when
+/// spoken to and keep to the job's hours, but choose nothing else). All local scoring; no calls out.
+/// </summary>
+public static class Autonomy
+{
+    public static readonly string[] LEVELS = { "full", "low", "off" };
+
+    public static string LevelOf(Agent agent) => agent.Life?.Autonomy is "low" or "off" ? agent.Life.Autonomy : "full";
+
+    public static string Label(string level) => level switch { "low" => "Low", "off" => "Off", _ => "Full" };
+
+    /// <summary>Chooses things for themselves at all.</summary>
+    public static bool Acts(Agent agent) => LevelOf(agent) != "off";
+
+    public static bool Full(Agent agent) => LevelOf(agent) == "full";
+
+    public static bool Set(World world, Agent agent, string level)
+    {
+        if (Array.IndexOf(LEVELS, level) < 0) return false;
+        Life.Ensure(world);
+        if (agent.Life == null) return false;
+        agent.Life.Autonomy = level == "full" ? null : level;
+        if (level == "off") agent.Life.Why = "";
+        return true;
+    }
+
+    /// <summary>The next level round: full → low → off → full.</summary>
+    public static string Next(string level) => level switch { "full" => "low", "low" => "off", _ => "full" };
+
+    // ---- the decision gate (SimLoop.MaybeDecide)
+
+    /// <summary>May this resident think about what to do next now?</summary>
+    public static bool MayThink(World world, Agent agent) => world.LifeOff || Acts(agent);
+
+    /// <summary>
+    /// With low autonomy a person takes only choices that answer a pressing need (or their work).
+    /// False means stay put and think again in a few minutes.
+    /// </summary>
+    public static bool Allows(World world, Agent agent, Intent intent)
+    {
+        if (world.LifeOff) return true;
+        var level = LevelOf(agent);
+        if (level == "off") return false;
+        if (level == "full") return true;
+        var motives = Needs.MotiveLevelsOf(agent);
+        var night = Time.IsNight(world.Clock.Minute);
+        return intent.Type switch
+        {
+            "eat" => agent.Needs.Hunger < 40,
+            "sleep" => agent.Needs.Energy < 30 || (night && agent.Needs.Energy < 65),
+            "wash" => motives.Hygiene < 30,
+            "comfort" => motives.Comfort < 25,
+            "fun" => motives.Fun < 20,
+            "seek" or "social" or "visit" => agent.Needs.Social < 22,
+            "job" => true,
+            _ => false,
+        };
+    }
+
+    // ---- why
+
+    static string TraitWhy(string type) => type switch
+    {
+        "work" => "Diligent",
+        "fun" => "Playful",
+        "wash" => "Neat",
+        "social" or "seek" => "Sociable",
+        "sleep" => "Night owl",
+        _ => "Their nature",
+    };
+
+    static string NeedWhy(World world, Agent agent, Intent intent)
+    {
+        var motives = Needs.MotiveLevelsOf(agent);
+        string Level(double v, string strong, string mild) => v < 30 ? strong : mild;
+        return intent.Type switch
+        {
+            "eat" => Level(agent.Needs.Hunger, "Starving", "Hungry"),
+            "sleep" => Level(agent.Needs.Energy, "Exhausted", "Tired"),
+            "work" => Level(agent.Needs.Purpose, "Restless", "Wants to get things done"),
+            "fun" => Level(motives.Fun, "Bored stiff", "Bored"),
+            "wash" => Level(motives.Hygiene, "Feels grubby", "Wants to freshen up"),
+            "comfort" => "Wants comfort",
+            "seek" => $"{(agent.Needs.Social < 30 ? "Lonely" : "Fancies a chat")} · {Life.NameOf(world, intent.PartnerId)}",
+            "social" => agent.Needs.Social < 30 ? "Lonely" : "Wants company",
+            "visit" => "Wants to visit",
+            "event" => "Something on in town",
+            "job" => "Time for work",
+            "study" => "Studying",
+            "tend" => "Minding the shop",
+            "wander" => "Nothing pressing",
+            _ => "Needs it",
+        };
+    }
+
+    /// <summary>"Eat", "Talk to Jonah": what was chosen, said short.</summary>
+    public static string What(World world, Intent intent)
+    {
+        var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
+        return intent.Type switch
+        {
+            "eat" => obj != null ? $"Eat · {obj.Label}" : "Eat",
+            "sleep" => intent.OfferId == "nap" ? "Nap" : "Sleep",
+            "work" => obj != null ? $"Work · {obj.Label}" : "Work",
+            "fun" => obj != null ? $"Have fun · {obj.Label}" : "Have fun",
+            "wash" => "Wash",
+            "comfort" => obj != null ? $"Rest · {obj.Label}" : "Rest",
+            "seek" => $"Talk to {Life.NameOf(world, intent.PartnerId)}",
+            "social" => "Find company",
+            "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
+            "event" => "Go out",
+            "job" => "Go to work",
+            "wander" => "Wander",
+            _ => intent.Type,
+        };
+    }
+
+    /// <summary>
+    /// The top two reasons for a choice, from the parts its score was made of (<see cref="Decisions"/>):
+    /// the need, the person's nature, their mood, a want or a memory, the time of day, distance and repeats.
+    /// </summary>
+    public static string Explain(World world, Agent agent, Intent intent, double need, double trait, double emotion, double goal, double life, double other)
+    {
+        var parts = new List<WhyPart>
+        {
+            new(NeedWhy(world, agent, intent), need),
+            new(TraitWhy(intent.Type), trait),
+            new($"Feeling {agent.Emotion?.Name ?? "content"}", emotion),
+            new("A goal", goal),
+            new(LifeWhy(agent, intent), life),
+            new("Time of day", other),
+        };
+        var top = parts.Where((p) => p.Points > 0.5).OrderByDescending((p) => p.Points).Take(2).Select((p) => p.Label).ToList();
+        if (top.Count == 0) top.Add(NeedWhy(world, agent, intent));
+        return string.Join(" · ", top.Distinct());
+    }
+
+    static string LifeWhy(Agent agent, Intent intent)
+    {
+        var want = agent.Life?.Wants.FirstOrDefault((w) => intent.Type == "seek" && w.Target == intent.PartnerId || w.Kind == intent.Type);
+        if (want != null) return $"Wants: {want.Label}";
+        return intent.Type == "seek" ? "Fond memories" : "Wants it";
+    }
+
+    /// <summary>Store the why of a choice for the HUD (life worlds only).</summary>
+    public static void Note(World world, Agent agent, Intent intent, string why)
+    {
+        if (agent.Life == null || world.LifeOff) return;
+        agent.Life.Why = why;
+        agent.Life.WhyWhat = What(world, intent);
+    }
+
+    // ---- interruptions
+
+    /// <summary>
+    /// Once a sim minute: an urgent need or a strong feeling breaks into what a resident is doing. A polite
+    /// person in a conversation finishes the line first (they leave at the next beat); others go at once.
+    /// The player's person is not overruled; they get a notice instead, once.
+    /// </summary>
+    public static void Interrupts(World world)
+    {
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Life == null) continue;
+            var urge = Urgent(agent);
+            var talk = Channels.LiveTalk(agent);
+            var group = SocialModel.GroupOf(world, agent.Id);
+            var feeling = agent.Life.Feeling;
+            var stormy = feeling != null && feeling.Strength >= 0.8 && feeling.Name is "angry" or "sad" && group != null && group.Tone is not ("fight" or "confide" or "apology");
+            if (agent.Role == "player")
+            {
+                // The player decides; a notice says so once (Leaving keeps which need was told).
+                if (urge != null && agent.Life.Leaving != urge)
+                {
+                    agent.Life.Leaving = urge;
+                    Actions.Notify(world, $"{Life.First(agent)} is {urge.ToLowerInvariant()}");
+                }
+                else if (urge == null && agent.Life.Leaving != null) agent.Life.Leaving = null;
+                continue;
+            }
+            if (urge == null && !stormy) continue;
+            if (!Acts(agent)) continue;
+            var reason = urge ?? (feeling!.Name == "angry" ? "Too angry to talk" : "Needs to be alone");
+            if (talk != null || group != null)
+            {
+                if (agent.Life.Leaving != null) continue;
+                if (Polite(agent) && group?.Chat != null)
+                {
+                    agent.Life.Leaving = reason;
+                    continue;
+                }
+                // Cut off whoever was speaking.
+                if (group?.Chat is { } chat && chat.SpeakerId.Length > 0 && chat.SpeakerId != agent.Id && Life.Now(world) - chat.At < Chatter.BEAT_MINUTES)
+                {
+                    var speaker = world.Agents.FirstOrDefault((a) => a.Id == chat.SpeakerId);
+                    if (speaker != null) Life.AddMoodlet(world, speaker, $"cut-{agent.Id}", $"{Life.First(agent)} cut me off", -2, "tense", 90);
+                }
+                Chatter.Leave(world, agent);
+                continue;
+            }
+            if (urge == null) continue;
+            var running = Channels.RunningActivities(agent);
+            if (running.Count == 0) continue;
+            if (running.Any((a) => !Breakable(a, urge))) continue;
+            Actions.StopAction(world, agent);
+            agent.ThinkAt = Life.Now(world);
+        }
+    }
+
+    /// <summary>Finishes the sentence before going: the sociable and the diligent.</summary>
+    public static bool Polite(Agent agent) =>
+        Needs.TraitAxis(agent.Traits.Sociability, 0.5) >= 0.5 || Needs.TraitAxis(agent.Traits.Diligence, 0.5) >= 0.6;
+
+    /// <summary>"Starving", "Exhausted", or null when nothing is urgent.</summary>
+    public static string? Urgent(Agent agent)
+    {
+        if (agent.Needs.Hunger < 10) return "Starving";
+        if (agent.Needs.Energy < 6) return "Exhausted";
+        return null;
+    }
+
+    /// <summary>
+    /// Whether an urgent need may stop this activity: only a use in progress (a trip may well be the way to
+    /// the bed or the food, upstairs or across the lane), and not sleep, eating or cooking, or one already
+    /// ending.
+    /// </summary>
+    static bool Breakable(Action action, string urge)
+    {
+        if (action.Type != "use") return false;
+        if (action.Stage == "exit") return false;
+        if (action.Verb is "sleep" or "eat") return false;
+        if (action.Clip is "cook" or "snack" or "dish" or "eat" or "nap") return false;
+        return true;
+    }
+}

@@ -215,14 +215,22 @@ public static class Decisions
         var options = new List<ScoredIntent>();
 
         Calendar.MorningLean? lean = Calendar.MorningWindow(world.Clock.Minute) ? Calendar.MorningLeanOf(world.Seed, world.Clock.Day, agent.Id) : null;
+        // Live mode keeps the parts of each score, so the HUD can say why a choice was made.
+        var why = agent.Life != null && !world.LifeOff ? new List<(double Need, double Trait, double Emotion, double Goal, double Life, double Other)>() : null;
         double Adjust(double score, Intent intent)
         {
-            var total = score + PersonalityBias(agent, intent.Type, night) + EmotionBias(emotion, intent.Type);
-            total += Goals.GoalBias(agent, intent.Type);
-            if (agent.Life != null) total += Life.IntentBias(world, agent, intent);
-            if (agent.LastAct == intent.Type) total -= REPEAT_COST;
-            if (lean != null && intent.Type == lean.Value.Up) total += 4;
-            if (lean != null && intent.Type == lean.Value.Down) total -= 3;
+            var trait = PersonalityBias(agent, intent.Type, night);
+            var feel = EmotionBias(emotion, intent.Type);
+            var goal = Goals.GoalBias(agent, intent.Type);
+            var total = score + trait + feel;
+            total += goal;
+            var life = agent.Life != null ? Life.IntentBias(world, agent, intent) : 0;
+            if (agent.Life != null) total += life;
+            double other = 0;
+            if (agent.LastAct == intent.Type) { total -= REPEAT_COST; other -= REPEAT_COST; }
+            if (lean != null && intent.Type == lean.Value.Up) { total += 4; other += 4; }
+            if (lean != null && intent.Type == lean.Value.Down) { total -= 3; other -= 3; }
+            why?.Add((score, trait, feel, goal, life, other));
             return total;
         }
         void Consider(double score, Intent intent)
@@ -390,8 +398,20 @@ public static class Decisions
 
         Happenings.Offer(world, agent, plan, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
+        LiveOffers.Offer(world, agent, plan, Consider);
 
-        return PickIntent(world, options);
+        var picked = PickIntent(world, options);
+        if (why != null)
+        {
+            var at = options.FindIndex((option) => ReferenceEquals(option.Intent, picked));
+            if (at >= 0)
+            {
+                var part = why[at];
+                Autonomy.Note(world, agent, picked, Autonomy.Explain(world, agent, picked, part.Need, part.Trait, part.Emotion, part.Goal, part.Life, part.Other));
+            }
+            else Autonomy.Note(world, agent, picked, "Nothing pressing");
+        }
+        return picked;
     }
 
     /// <summary>Remember the first real stop of this morning.</summary>
