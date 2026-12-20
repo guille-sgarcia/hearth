@@ -32,6 +32,8 @@ render_mode skip_vertex_transform;
 uniform float roughness_base = 0.62;
 uniform float specular_amount = 0.35;
 uniform float freckles = 0.0;
+// How much of the face's and body's roughness differences show (less on deep skin).
+uniform float regions = 1.0;
 // The skin's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (skin, socket, lip).
 uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
 uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
@@ -89,7 +91,7 @@ void fragment() {
 		c = mix(c, c * fleck, spot * on * COLOR.a * mix(0.45, 0.75, fair));
 	}
 	ALBEDO = c;
-	ROUGHNESS = roughness_base + region + (pores - 0.5) * 0.08;
+	ROUGHNESS = roughness_base + region * regions + (pores - 0.5) * 0.08;
 	SPECULAR = specular_amount;
 	SSS_STRENGTH = sss;
 	BACKLIGHT = vec3(0.12, 0.03, 0.02);
@@ -149,6 +151,7 @@ void light() {
         m.SetShaderParameter("roughness_base", p.Roughness);
         m.SetShaderParameter("specular_amount", p.Specular);
         m.SetShaderParameter("freckles", p.Freckles);
+        m.SetShaderParameter("regions", p.Regions);
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>

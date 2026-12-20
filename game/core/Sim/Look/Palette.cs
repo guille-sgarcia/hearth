@@ -89,7 +89,7 @@ public readonly struct PaintInk : IEquatable<PaintInk>
 }
 
 /// <summary>The skin material's parameters: the palette (skin, the sockets' shade of it, the lips) and its finish.</summary>
-public sealed record SkinParams(Rgb Skin, Rgb Socket, Rgb Lip, float Roughness, float Specular, float Freckles)
+public sealed record SkinParams(Rgb Skin, Rgb Socket, Rgb Lip, float Roughness, float Specular, float Freckles, float Regions = 1)
 {
     /// <summary>The skin shader's palette slots, in order.</summary>
     public IReadOnlyList<Rgb> Palette => new[] { Skin, Socket, Lip, Rgb.Black };
@@ -109,6 +109,51 @@ public sealed record PaintChange(bool Skin, bool Face, bool Eyes, bool Hair, boo
 public sealed record LiveEdit(PaintChange Paint, bool Height, string? Shape)
 {
     public bool Any => Paint.Any || Height || Shape != null;
+}
+
+/// <summary>
+/// Keeps the face's painted light and shade (FacePaint's multiplier) from lifting deep skin as a whole:
+/// its light planes are strong so they read at all, and laid on together they left the face lighter
+/// than the neck. Over the face's middle, the mean of what the shader multiplies by is brought back
+/// toward 1 by <paramref name="depth"/> (0 fair: untouched, 1 deepest: no lighter than the skin),
+/// keeping every plane's contrast. <paramref name="mul"/> is RGB per pixel, 1 leaves skin as it is.
+/// </summary>
+public static class FaceBalance
+{
+    /// <summary>The shader's gain on the painted multiplier (c *= 1 + (mul - 1) × Gain).</summary>
+    public const float Gain = 1.2f;
+
+    public static float MeanLift(float[] mul, int size, Func<int, int, float> weight)
+    {
+        double sum = 0, total = 0;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float w = weight(x, y);
+                if (w <= 0) continue;
+                int i = (y * size + x) * 3;
+                float luma = 0.2126f * mul[i] + 0.7152f * mul[i + 1] + 0.0722f * mul[i + 2];
+                sum += (1 + (luma - 1) * Gain) * w;
+                total += w;
+            }
+        return total > 0 ? (float)(sum / total) : 1;
+    }
+
+    /// <summary>Balance in place; returns the mean lift it found.</summary>
+    public static float Balance(float[] mul, int size, Func<int, int, float> weight, float depth)
+    {
+        float mean = MeanLift(mul, size, weight);
+        float k = Math.Clamp(depth * 1.6f, 0, 1);
+        if (mean <= 1 || k <= 0) return mean;
+        float target = 1 + (mean - 1) * (1 - k);
+        float scale = target / mean;
+        for (int i = 0; i < mul.Length; i++)
+        {
+            float m = 1 + (mul[i] - 1) * Gain;
+            mul[i] = 1 + (m * scale - 1) / Gain;
+        }
+        return mean;
+    }
 }
 
 /// <summary>How the play view shows a resident's new look (<see cref="LookRoute.Of"/>).</summary>
@@ -231,7 +276,10 @@ public static class LookPalette
         float l = Linear(skinHex).Luminance;
         float deep = Math.Clamp((0.13f - l) / 0.1f, 0, 1);
         // Deep skin is a touch glossier than fair skin, not much: more read as a sheen lighter than the neck.
-        return new SkinParams(skin, skin * SOCKET_SHADE, Lip(skin, lipHex, lipTint, feminine), 0.62f - 0.05f * deep, 0.35f + 0.08f * deep, (float)freckles);
+        // For the same reason its face keeps less of the oilier T and drier cheeks against the body
+        // (Regions scales those roughness differences): on deep skin they showed as a shinier face.
+        return new SkinParams(skin, skin * SOCKET_SHADE, Lip(skin, lipHex, lipTint, feminine), 0.62f - 0.05f * deep, 0.35f + 0.08f * deep, (float)freckles,
+            1 - 0.7f * Math.Clamp((0.2f - l) / 0.14f, 0, 1));
     }
 
     public static SkinParams Skin(Appearance look) => Skin(look.Skin, look.LipColor, look.LipTint, look.Frame != "masculine", look.Freckles);
