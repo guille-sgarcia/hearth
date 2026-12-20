@@ -18,17 +18,17 @@ The moment-to-moment loop is deeper (`game/core/Sim/Live`, see "Live" in `game/R
 
 Checked in the worktree:
 
-- `cd game && dotnet build && dotnet test tests` passed (count in the merge commit's report).
+- After merging build mode, `cd game && dotnet build && dotnet test tests` passed 707 tests, and so did `taskset -c 0,1 dotnet test tests -c Release`.
 - The life golden traces were regenerated with `HEARTH_REGEN_GOLDEN=1`, because lives now talk and cook differently. The base goldens are unchanged.
 - The 7-day and 14-day liveness tests pass. Two problems found on the way were fixed: an exhausted person's trip upstairs to bed was being cancelled, and a popular resident held court in one spot for five hours.
 - Speed (Release, headless, noisy shared machine), in sim days/s:
 
   | World | Before | After |
   |---|---|---|
-  | Parity world | 0.62 | 0.59 |
-  | Nine-person lane | 0.87 | 1.01 |
-  | Lane, camera away | 1.00 | 1.06 |
-  | Lane, no rhythm | 0.81 | 0.71 |
+  | Parity world | 0.62 | 0.59–0.66 |
+  | Nine-person lane | 0.87 | 1.01–1.35 |
+  | Lane, camera away | 1.00 | 1.06–1.26 |
+  | Lane, no rhythm | 0.81 | 0.71–1.12 |
 
 - HUD stills were rendered from `HudPreview --talk`.
 
