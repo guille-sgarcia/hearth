@@ -6,6 +6,30 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## People fixes after the creator loop (`game/`), 20 Dec 2026
+
+These fix gaps left by "Make a Person as a core loop" below. The README's People, Play and Creator sections (`game/README.md`) have the details.
+
+**Fixed**
+- **The play view takes the fast path.** A resident's colour or height change is set in place on the same frame (about 28 ms on the main thread in `scenes/PeopleViewCheck.tscn`). A single shape key morphs live, with the exact figure cut behind it. Other changes still cut a new figure. Before, every look change cut a whole figure.
+- **The first frame of a live morph is fast.** A weight drag used to take 6.3 s on a worker before the figure followed: 5.0 s reading the meshes back from the renderer and 1.0 s binding the clothes and hair to the body. It now takes about 0.29 s. The stage keeps each figure's arrays, binds followers on a worker as soon as the figure is shown (about 0.45 s for 381,000 points, off the drag path), and shapes positions only at the key's ends. A jaw drag went from 5.4 s to 0.28 s. Drag steps still cost about 0.2–0.4 ms. These timings are on the software-rendered test machine, from `CreatorPreview --bench=shape`.
+- **Picture tiles.** Hair, eye and face makeup, glasses and necklace tiles now show the person wearing that choice. They are rendered offscreen and cached in `user://tile-pictures/`. Earrings keep their glyphs, because the figure draws every earring alike.
+- **Long hair over the shoulders.** The dark, blocky patches were lock highlights twisting into view and layers cutting through each other where they lay on the body, not shadows. Layers on the body now lie apart, and the highlight runs along the fall.
+- **Lying down in a skirt.** The legs used to float above the bed. Now they lie long, each lowered at the hip until its heel meets the bed.
+- **Deep skin.** The face still came out lighter and glossier than the neck. Its region roughness is now turned down, the light planes are balanced to the neck, and the nose streak is gone.
+- **Held items** are drawn from existing GLBs only: a book (`open-book.glb`), a plate (from `place-setting.glb`) and groceries as a scaled-down `laundry-basket.glb` stand-in. They also show in play.
+
+**Verified**
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 746 tests. New tests cover `LookRoute`, `FaceBalance`, `LieSolve`, `HeldProps` (the GLBs exist) and `TilePictures`.
+- Before and after stills come from the Studio, the creator and `PeopleViewCheck`. The full play scene was not run.
+
+**Left**
+- The umbrella is not drawn, because the repo has no umbrella GLB. Groceries need a real bag prop.
+- Play figures don't keep their mesh arrays, so a shape-key change in play still reads them back (seconds) before it morphs.
+- Lying down, a skirt keeps its standing bell instead of draping.
+- On some figures, long locks fan out sideways over one shoulder, with dithered tips.
+- On deep skin, the forehead highlight and a pale lower-lid rim remain.
+
 ## Live mode on Cinder Lane (`game/`), 20 Dec 2026
 
 The moment-to-moment loop is deeper (`game/core/Sim/Live`, see "Live" in `game/README.md`):
