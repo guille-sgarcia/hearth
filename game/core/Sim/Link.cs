@@ -177,6 +177,8 @@ public static class Link
         AddBondPerson(world, actor);
         AddBondPerson(world, target);
         var placeId = MeetingPlace(actor, target);
+        // A workplace the bond city does not list (the orchard on the smaller world) counts as the street.
+        if (Bonds.FindPlace(world.BondCity, placeId) == null) placeId = STREET_PLACE;
         var simSeconds = ClockSeconds(world);
         foreach (var person in world.BondCity.People)
         {

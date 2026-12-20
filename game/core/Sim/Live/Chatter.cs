@@ -251,6 +251,8 @@ public static class Chatter
                     case "joke":
                     case "tease":
                         Life.Remember(world, listener, "good_talk", $"Laughed with {s}", speaker.Id, 0.45, 32);
+                        // Making someone laugh stays with the one who told it, too.
+                        Life.Remember(world, speaker, "good_talk", $"Made {Life.First(listener)} laugh", listener.Id, 0.4, 28);
                         break;
                     case "flirt":
                         Life.AddMoodlet(world, listener, $"flirt-{speaker.Id}", $"{s} flirted with me", 5, "flirty", 240);
