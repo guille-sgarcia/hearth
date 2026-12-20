@@ -147,7 +147,7 @@ public partial class Main : Node3D
         // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
         if (use != null) _session.UseDefault(use);
         // --social=ID:OFFER: the played person offers that to someone (a conversation for a still; OFFER may be "topic:joke").
-        if (social?.Split(':', 2) is [var target, var offer]) _session.Social(target, offer);
+        if (social?.Split(':', 2) is [var target, var offer]) _session.Social(target, offer, (line) => GD.Print($"Social {target}:{offer}: {line}"));
         // --walk=x,z: the played person walks there (a walker for a still).
         if (walk?.Split(',') is [var wx, var wz] && double.TryParse(wx, CultureInfo.InvariantCulture, out var walkX) && double.TryParse(wz, CultureInfo.InvariantCulture, out var walkZ)) _session.Walk(walkX, walkZ, 0);
         if (simMinutes > 0)
@@ -348,7 +348,7 @@ public partial class Main : Node3D
         {
             GD.Print($"Shot at {_state.Hour:0.00} h, {_session.Snapshot.Agents.Count} agents, {Engine.GetFramesPerSecond():0} fps, sim {_session.Sim.SubstepMs:0.00} ms/substep");
             foreach (var agent in _session.Snapshot.Agents)
-                GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}");
+                GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}{(agent.TalkTopic is { Length: > 0 } topic ? $" topic={topic} \"{agent.TalkLine}\" {agent.TalkReaction}" : "")}");
             if (_pick != null) PickCheck();
             if (_memory is { Every: > 0 } probe) GD.Print($"Mem: at the shot  {probe.Line()}\nMem: census {MemoryProbe.Census(this)}");
             var image = GetViewport().GetTexture()?.GetImage();

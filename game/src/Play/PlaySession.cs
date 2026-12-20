@@ -272,7 +272,9 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     public void Stairs(string stairId) => OnPlayer((world, agent) => Actions.TakeStairs(world, agent, stairId));
 
-    public void Social(string targetId, string offerId) => OnPlayer((world, agent) => Actions.OfferSocial(world, agent, targetId, offerId));
+    /// <summary>The played person offers a social; <paramref name="said"/> gets the sim's answer (on the sim thread).</summary>
+    public void Social(string targetId, string offerId, System.Action<string>? said = null) =>
+        OnPlayer((world, agent) => said?.Invoke(Actions.OfferSocial(world, agent, targetId, offerId)));
 
     public void ChangeInto(string agentId, string occasion) => OnPlayer((world, agent) => Dress.ChangeInto(world, agent, occasion, "player"), agentId);
 

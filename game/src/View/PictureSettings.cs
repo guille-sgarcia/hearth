@@ -88,12 +88,23 @@ public sealed class PictureSettings
             PictureQuality.Medium => Viewport.Msaa.Msaa2X,
             _ => Viewport.Msaa.Disabled,
         };
+        // Anisotropic filtering: 16x on High as the project default, 4x on Medium, none on Low. (On a
+        // software renderer each level's sampling code is compiled per texture and sampler, so this is
+        // also one of Low's bigger memory savings there.)
+        viewport.AnisotropicFilteringLevel = q switch
+        {
+            PictureQuality.High => Viewport.AnisotropicFiltering.Anisotropy16X,
+            PictureQuality.Medium => Viewport.AnisotropicFiltering.Anisotropy4X,
+            _ => Viewport.AnisotropicFiltering.Disabled,
+        };
         viewport.ScreenSpaceAA = q == PictureQuality.Low ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
         viewport.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
         viewport.Scaling3DScale = Scale ?? (q == PictureQuality.Low ? 0.75f : 1f);
         viewport.PositionalShadowAtlasSize = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 2048, _ => 1024 };
         viewport.PositionalShadowAtlas16Bits = q != PictureQuality.High;
 
+        // The sun's atlas: 4096 on High and Medium (an 8192 atlas is 256 MB of 32-bit depth for a lane
+        // whose shadows reach 70 m), 2048 on Low.
         var directional = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 4096, _ => 2048 };
         RenderingServer.DirectionalShadowAtlasSetSize(directional, q != PictureQuality.High);
         var filter = q switch
