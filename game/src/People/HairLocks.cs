@@ -175,6 +175,11 @@ public static class HairLocks
                 }
                 // Lie at the right height over what is underneath: pushed out, and held to it on top.
                 float lift = g.Lift(travel, layer, q);
+                // Lying on the body (the shoulders, the back) rather than on the hair, the layers pile up
+                // a few millimetres apart: laid at the same height they cut through each other, and
+                // their darker undersides showed through as jagged patches.
+                float onBody = 1 - Smooth(0.0f, 0.012f, h.Body(q.X, q.Y, q.Z) - h.Under(q.X, q.Y, q.Z));
+                lift += onBody * (0.0015f + layer * 0.0045f);
                 for (int k = 0; k < 2; k++)
                 {
                     float d = h.Under(q.X, q.Y, q.Z);
@@ -572,7 +577,12 @@ public static class HairLocks
                 if (flat >= 0.9f) nrm = Norm(own * 0.6f + whole * 0.4f);
                 s.Positions.Add(p);
                 s.Normals.Add(nrm);
-                s.Tangents.Add(Norm(Flatten(t, nrm)));
+                // The highlight runs along the tangent. Below the chin, where locks fan over the shoulders
+                // at many angles, it follows the hair's fall as a whole as much as the lock's own way, so
+                // crossing locks do not light up in separate blocks.
+                float fan = lk.Mass * 0.6f * Smooth(h.ChinY + 0.02f, h.ChinY - 0.05f, p.Y);
+                var flow = Vector3.Down.Dot(t) > 0 ? Vector3.Down : Vector3.Up;
+                s.Tangents.Add(Norm(Flatten(fan > 0 ? Norm(t.Lerp(flow, fan)) : t, nrm)));
                 s.Uvs.Add(new Vector2((lk.Seed * 3 + c * w * 40) , v * 4));
                 s.Along.Add(v);
                 // Darker deep in the hair and underneath, lighter on the outer layers.

@@ -182,6 +182,53 @@ public class PaletteTests
     }
 
     [Fact]
+    public void ThePlayViewRecoloursAndMorphsInsteadOfCuttingWhereItCan()
+    {
+        Assert.Equal(LookRouteKind.Same, LookRoute.Of(Base(), Base()));
+        Assert.Equal(LookRouteKind.InPlace, LookRoute.Of(Base(), With(("top", "#2f6f4f"), ("hairColor", "#c9a35b"))));
+        Assert.Equal(LookRouteKind.InPlace, LookRoute.Of(Base(), With(("height", "0.8"), ("skin", "#8d5a3b"))));
+        Assert.Equal(LookRouteKind.MorphThenCut, LookRoute.Of(Base(), With(("weight", "0.7"))));
+        Assert.Equal(LookRouteKind.MorphThenCut, LookRoute.Of(Base(), With(("jaw", "0.75"), ("lipColor", "#9a2a4a"))));
+        Assert.Equal(LookRouteKind.Cut, LookRoute.Of(Base(), With(("weight", "0.7"), ("jaw", "0.75"))));
+        Assert.Equal(LookRouteKind.Cut, LookRoute.Of(Base(), With(("hair", "bob"))));
+        Assert.Equal(LookRouteKind.Cut, LookRoute.Of(Base(), With(("bottomStyle", "skirt"))));
+    }
+
+    [Fact]
+    public void DeepSkinsFaceIsNoShinierNorLighterThanItsNeck()
+    {
+        var fair = LookPalette.Skin("#f1d2bd", "#c2525a", 0.4, true, 0.2);
+        var deep = LookPalette.Skin("#4a2a1c", "#c2525a", 0.4, true, 0.2);
+        Assert.Equal(1f, fair.Regions);
+        Assert.InRange(deep.Regions, 0.25f, 0.5f);
+
+        // A face painted with light planes that lift it on average: balanced on deep skin, kept on fair.
+        const int size = 8;
+        float[] Painted()
+        {
+            var mul = new float[size * size * 3];
+            for (int i = 0; i < mul.Length; i++) mul[i] = (i / 3) % 2 == 0 ? 1.2f : 0.95f;
+            return mul;
+        }
+        float All(int x, int y) => 1;
+        var light = Painted();
+        float before = FaceBalance.MeanLift(light, size, All);
+        Assert.True(before > 1.05f);
+        FaceBalance.Balance(light, size, All, 0);
+        Assert.Equal(before, FaceBalance.MeanLift(light, size, All), 4);
+        var dark = Painted();
+        FaceBalance.Balance(dark, size, All, 1);
+        Assert.Equal(1f, FaceBalance.MeanLift(dark, size, All), 3);
+        // The planes keep their contrast: the lit pixel still lifts against the shaded one.
+        Assert.True(dark[0] > dark[3] + 0.15f);
+        // A face that shades on average is left alone.
+        var shaded = new float[size * size * 3];
+        Array.Fill(shaded, 0.9f);
+        FaceBalance.Balance(shaded, size, All, 1);
+        Assert.All(shaded, (v) => Assert.Equal(0.9f, v));
+    }
+
+    [Fact]
     public void FlatTextIsInvariant()
     {
         var flat = LookPalette.Flat(new Dictionary<string, object> { ["a"] = 0.5, ["b"] = 0.25f, ["c"] = "#fff", ["d"] = null! });

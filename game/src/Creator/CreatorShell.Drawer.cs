@@ -96,6 +96,8 @@ public partial class CreatorShell
         if (d.Filters != null) FilterBar(d.Filters);
 
         HudParts.Clear(body);
+        // (Pictures waiting for tiles no longer shown are dropped; the drawer asks again for its own.)
+        Pictures.Clear();
         foreach (var s in d.Sections)
             if (SectionView(s) is { } c) body.AddChild(c);
         Callable.From(() => scroll.ScrollVertical = keep).CallDeferred();
@@ -426,7 +428,9 @@ public partial class CreatorShell
         {
             var face = HudParts.Column(2);
             face.Alignment = BoxContainer.AlignmentMode.Center;
-            face.AddChild(new TileIcon(tile.Icon, tile.Colours, tile.None));
+            var icon = new TileIcon(tile.Icon, tile.Colours, tile.None);
+            face.AddChild(icon);
+            Picture(t, tile, icon);
             var name = new Label
             {
                 Text = tile.Planned ? $"{tile.Label} · {CreatorText.Soon}" : tile.Label, ThemeTypeVariation = "CrSmall", HorizontalAlignment = HorizontalAlignment.Center,
@@ -446,6 +450,23 @@ public partial class CreatorShell
         }
         col.AddChild(grid);
         return col;
+    }
+
+    /// <summary>
+    /// A hair, makeup or accessory tile shows the person wearing it (<see cref="TilePainter"/>): drawn
+    /// once, kept, and the drawn glyph meanwhile.
+    /// </summary>
+    void Picture(Section.Tiles t, TileVM tile, TileIcon icon)
+    {
+        if (tile.None || tile.Planned || TilePictures.Framing(t.Slot) is not { } framing) return;
+        var (look, wearing, render) = session.Current();
+        var with = tile.Selected ? render : TilePictures.LookWith(look, wearing, cat, t.Choose(tile.Id));
+        if (with == null) return;
+        icon.Pictured = true;
+        icon.Picture = Pictures.Get(with, framing, (tex) =>
+        {
+            if (IsInstanceValid(icon)) icon.Picture = tex;
+        });
     }
 
     static Button SwatchButton(string hex, bool on, string label, Action pick, float size = 28)
@@ -697,6 +718,22 @@ public partial class TileIcon : Control
     readonly IconSpec? spec;
     readonly Color fill, accent;
     readonly bool none;
+    Texture2D? picture;
+    bool pictured;
+
+    /// <summary>A picture of the person wearing it, drawn instead of the glyph once it is ready.</summary>
+    public Texture2D? Picture
+    {
+        get => picture;
+        set { picture = value; QueueRedraw(); }
+    }
+
+    /// <summary>The tile will show a picture: it is drawn larger, and its glyph waits faintly.</summary>
+    public bool Pictured
+    {
+        get => pictured;
+        set { pictured = value; CustomMinimumSize = value ? new Vector2(TilePainter.Pixels * 0.7f, TilePainter.Pixels * 0.7f) : new Vector2(48, 44); }
+    }
 
     public TileIcon() : this(null, Array.Empty<string>(), false) { }
 
@@ -713,7 +750,21 @@ public partial class TileIcon : Control
 
     public override void _Draw()
     {
-        float s = Math.Min(Size.X / 48f, Size.Y / 48f);
+        if (picture != null)
+        {
+            float side = Math.Min(Size.X, Size.Y);
+            var box = new Rect2((Size - new Vector2(side, side)) / 2, new Vector2(side, side));
+            DrawCircle(box.GetCenter(), side * 0.48f, new Color(1, 1, 1, 0.55f), true, -1, true);
+            DrawTextureRect(picture, box, false);
+            return;
+        }
+        if (pictured)
+        {
+            // (Waiting for its picture: a soft placeholder the size of the picture, the glyph small in it.)
+            float side = Math.Min(Size.X, Size.Y);
+            DrawCircle(Size / 2, side * 0.48f, new Color(1, 1, 1, 0.35f), true, -1, true);
+        }
+        float s = Math.Min(Size.X / 48f, Size.Y / 48f) * (pictured ? 0.7f : 1);
         var o = (Size - new Vector2(48 * s, 48 * s)) / 2;
         Vector2 P(float x, float y) => o + new Vector2(x * s, y * s);
         var edge = new Color(0, 0, 0, 0.35f);

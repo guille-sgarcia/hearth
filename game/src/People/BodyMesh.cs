@@ -175,8 +175,9 @@ public static class BodyMesh
         }
         moves = prep.Moves;
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, RestFormat | InkFormat);
-        // The mesh has its own copy now: free the native arrays at once rather than at the next full GC.
-        Release(arrays, shapes, made);
+        // The mesh has its own copy now: unless a creator build keeps them, free the native arrays at once
+        // rather than at the next full GC.
+        if (!MeshSource.Note(mesh, arrays, shapes)) Release(arrays, shapes, made);
         return mesh;
     }
 
@@ -232,8 +233,8 @@ public static class BodyMesh
         if (shapeNames is not null) foreach (var s in shapeNames) mesh.AddBlendShape(s);
         shapes ??= new Godot.Collections.Array<Godot.Collections.Array>();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, inks is null ? RestFormat : RestFormat | InkFormat);
-        // (The shapes are the caller's, made for this mesh: freed with the arrays.)
-        Release(arrays, shapes, null);
+        // (The shapes are the caller's, made for this mesh: freed with the arrays unless kept.)
+        if (!MeshSource.Note(mesh, arrays, shapes)) Release(arrays, shapes, null);
         return mesh;
     }
 
@@ -250,5 +251,48 @@ public static class BodyMesh
             ((Godot.Collections.Array)shapes).Dispose();
         }
         if (made is not null) foreach (var shape in made) shape.Dispose();
+    }
+}
+
+/// <summary>
+/// The arrays a figure's one-surface meshes were made from, kept beside them while a build runs in a
+/// <see cref="Keeping"/> scope (the creator's figures). A live morph copies a mesh with two more blend
+/// shapes; read back from the renderer, its arrays cost seconds on a worker (a GPU read that waits on
+/// the render thread), kept they cost nothing. Play's figures do not keep them (memory).
+/// </summary>
+public static class MeshSource
+{
+    [ThreadStatic] static bool _keep;
+    const string Meta = "hearth_source";
+
+    public readonly struct Scope : IDisposable
+    {
+        readonly bool _was;
+        public Scope(bool was) { _was = was; }
+        public void Dispose() => _keep = _was;
+    }
+
+    /// <summary>Keep the arrays of meshes made on this thread until the scope ends.</summary>
+    public static Scope Keeping()
+    {
+        var scope = new Scope(_keep);
+        _keep = true;
+        return scope;
+    }
+
+    /// <summary>Keeps the arrays on the mesh when in a <see cref="Keeping"/> scope; true if it kept them.</summary>
+    public static bool Note(ArrayMesh mesh, Godot.Collections.Array arrays, Godot.Collections.Array<Godot.Collections.Array> shapes)
+    {
+        if (!_keep) return false;
+        mesh.SetMeta(Meta, new Godot.Collections.Array { arrays, shapes });
+        return true;
+    }
+
+    /// <summary>The kept arrays and blend shapes of a one-surface mesh, or null (read it back from the renderer).</summary>
+    public static (Godot.Collections.Array Arrays, Godot.Collections.Array Shapes)? Of(ArrayMesh mesh)
+    {
+        if (mesh.GetSurfaceCount() != 1 || !mesh.HasMeta(Meta)) return null;
+        var pair = mesh.GetMeta(Meta).AsGodotArray();
+        return (pair[0].AsGodotArray(), pair[1].AsGodotArray());
     }
 }

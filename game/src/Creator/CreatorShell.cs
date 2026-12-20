@@ -55,6 +55,8 @@ public partial class CreatorShell : Control
     readonly VBoxContainer rail = HudParts.Column(4);
     readonly SubViewportContainer stageBox = new() { Name = "StageBox", Stretch = true };
     public readonly CreatorStage Stage = new();
+    /// <summary>Draws the picture tiles (hair, makeup, accessories) offscreen.</summary>
+    public readonly TilePainter Pictures = new();
     readonly HBoxContainer framingBar = HudParts.Row(2);
     readonly HBoxContainer poseBar = HudParts.Row(2);
     readonly PanelContainer fitting = new() { ThemeTypeVariation = "CrGlass", Visible = false };
@@ -900,6 +902,8 @@ public partial class CreatorShell : Control
 
     public override void _Ready()
     {
+        Pictures.Busy = () => Stage.Fitting;
+        AddChild(Pictures);
         Render();
         // The keys, once, for a few seconds; then it fades.
         Toast(CreatorText.KeysHelp, KeysSeconds);

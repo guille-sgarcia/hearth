@@ -75,7 +75,7 @@ public partial class CreatorStage : SubViewport
             // shader first made on a worker can be drawn before it is ready (grey cloth, Vulkan errors).
             warm = true;
             Person first;
-            try { first = Person.Build(drawn); }
+            try { using (MeshSource.Keeping()) first = Person.Build(drawn); }
             catch (Exception e)
             {
                 GD.PushError($"creator: could not build the figure: {e.Message}");
@@ -84,7 +84,8 @@ public partial class CreatorStage : SubViewport
             yield return BuildStep<(Person, string)>.Finish((first, key));
             yield break;
         }
-        var task = Task.Run(() => Person.Build(drawn));
+        // (The figure keeps its meshes' arrays, so a slider drag's live morph needs no read-back.)
+        var task = Task.Run(() => { using (MeshSource.Keeping()) return Person.Build(drawn); });
         while (!task.IsCompleted) yield return BuildStep<(Person, string)>.Step("wait");
         if (task.IsFaulted)
         {
@@ -113,6 +114,8 @@ public partial class CreatorStage : SubViewport
         Place(person);
         person.SetPose(pose, 0);
         turn.AddChild(person);
+        // (Bind clothes and hair to the body now, so the first drag on a slider only shapes its ends.)
+        person.Figure?.WarmLive();
         shownKey = built.Key;
         Builds++;
         Shown?.Invoke();

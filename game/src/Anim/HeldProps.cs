@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+
+namespace Hearth.Anim;
+
+/// <summary>
+/// How a thing in hand (<c>AgentSnapshot.Held</c>) is drawn: an existing prop GLB from
+/// <c>public/models</c> (copied to <c>models/</c>), or one part of it, on a hand bone. Offsets are in the
+/// hand bone's frame, which at rest is the body's (x to the figure's left, y up, z forward), metres;
+/// angles in degrees. Nothing is modelled for this: an item with no fitting prop is not drawn.
+/// Godot-free, so the table is tested.
+/// </summary>
+public static class HeldProps
+{
+    public sealed record Prop(
+        string Item,
+        /// <summary>The GLB under models/ (and public/models/).</summary>
+        string Model,
+        /// <summary>The one node of the GLB to show (its name as Godot imports it), or null for all of it.</summary>
+        string? Node,
+        /// <summary>1 the left hand, -1 the right.</summary>
+        int Hand,
+        float Scale,
+        float X, float Y, float Z,
+        float Pitch, float Yaw, float Roll,
+        /// <summary>
+        /// The forearm comes up to carry it in front (a plate, an open book) when standing or walking, and
+        /// it turns with the hand. Otherwise it hangs from the hand, kept upright.
+        /// </summary>
+        bool Carried);
+
+    static readonly Dictionary<string, Prop> Table = new()
+    {
+        // An open book from the study props, read held in the left hand, its pages to the face.
+        ["book"] = new("book", "props/study/open-book.glb", null, 1, 0.9f, -0.04f, -0.07f, 0.0f, 0, 0, 90, true),
+        // The plate alone out of the dining place setting, flat on the left palm.
+        ["plate"] = new("plate", "props/dining/place-setting.glb", "place-setting_plate", 1, 1f, -0.025f, -0.08f, 0.0f, 0, 0, 90, true),
+        // The reed basket (with its linen) from the decor props, small, hanging upright from the right
+        // hand as a market basket (a hanging prop's offset is in an upright frame under the hand, metres).
+        ["groceries"] = new("groceries", "props/decor/laundry-basket.glb", null, -1, 0.55f, -0.04f, -0.33f, 0.0f, 0, 90, 0, false),
+    };
+
+    /// <summary>Items the sim names that have no prop yet, so are not drawn.</summary>
+    public static readonly IReadOnlyList<string> Undrawn = new[] { "umbrella" };
+
+    /// <summary>The prop for an item, or null when there is none (the item is not drawn).</summary>
+    public static Prop? For(string? item) => item != null && Table.TryGetValue(item, out var prop) ? prop : null;
+
+    public static IEnumerable<Prop> All => Table.Values;
+}
