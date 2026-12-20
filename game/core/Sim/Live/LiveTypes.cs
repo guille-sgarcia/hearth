@@ -11,6 +11,8 @@ public sealed class ChatReaction : JsObject
 {
     public string Id { get; set; } = "";
     public string Kind { get; set; } = "flat";
+    /// <summary>What they say back, for the bubble ("Ha! Stop it!"); null on old saves (the view words the kind).</summary>
+    public string? Say { get; set; }
 }
 
 /// <summary>
@@ -60,4 +62,6 @@ public sealed class SharedMeal : JsObject
     public double Until { get; set; }
     /// <summary>Who has eaten from it.</summary>
     public List<string> Ate { get; set; } = new();
+    /// <summary>Gone cold and put away in the larder: still the cook's meal for whoever eats it later (null: still warm).</summary>
+    public bool? Leftover { get; set; }
 }

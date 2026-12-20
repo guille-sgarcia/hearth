@@ -39,6 +39,8 @@ public static class Furnish
         foreach (var piece in PIECES)
         {
             if (world.Objects.Any((obj) => obj.Id == piece.Id)) continue;
+            // Cleared in build mode: it stays gone.
+            if (world.Building is { } shell && shell.AdoptedStructureId == piece.ChunkId && Builtins.Cleared(shell, piece.Id)) continue;
             if (!world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) continue;
             world.Objects.Add(JsJson.WithKeys(new SimObject
             {

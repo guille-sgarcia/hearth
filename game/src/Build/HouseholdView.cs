@@ -458,6 +458,8 @@ void fragment() {
 
     Node3D? PlaceFurniture(HouseholdModel model, FurniturePiece piece, float groundTop)
     {
+        // The house's own pieces are the lane's drawing, moved (BuiltinDrawing), not a kit piece.
+        if (piece.Builtin != null) return null;
         var stem = StemOf(piece.Kind, piece.Catalog);
         var custom = piece.Kind == "prop" && piece.Catalog != null && Kit.Has(piece.Catalog);
         var node = Kit.Make(stem) ?? Kit.Make("table");

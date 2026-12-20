@@ -76,7 +76,7 @@ public static class Revise
         {
             Position = position,
             Rotation = rotation ?? piece.Rotation,
-        });
+        }, model);
     }
 
     public static BuildingResult<HouseholdModel> TryTurnFurniture(HouseholdModel model, string furnitureId, double rotation)

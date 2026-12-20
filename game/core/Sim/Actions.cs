@@ -441,6 +441,9 @@ public static partial class Actions
             var obj = FindObject(world, next.ObjectId);
             var stand = StandPoint(agent, x, z, story, obj != null ? new Spot(obj.X, obj.Z) : null);
             var fitted = StandAside(world, agent, stand.X, stand.Z, story, obj != null ? new Spot(obj.X, obj.Z) : null);
+            // Someone just standing on the spot (the idle played person, say) steps aside on arrival (MakeWay),
+            // so they do not keep a bed or a chair from everyone else. (Lived worlds only: the base sim keeps its snapshots.)
+            if (fitted == null && !world.LifeOff && OnlyIdleBodiesOn(world, agent, stand.X, stand.Z, story)) fitted = stand;
             if (fitted == null)
             {
                 FailRoute(world, agent, next);
@@ -631,6 +634,26 @@ public static partial class Actions
             if (item.To != null) claims.Add(item.To);
         }
         return claims;
+    }
+
+    /// <summary>The spot is clear of walls and of everyone but people standing idle there, who can be asked to move.</summary>
+    static bool OnlyIdleBodiesOn(World world, Agent agent, double x, double z, double story)
+    {
+        if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story)) return false;
+        var any = false;
+        foreach (var other in world.Agents)
+        {
+            if (other.Id == agent.Id || StoryOf(other) != story) continue;
+            var need = Bodies.BodyClearance(agent.Appearance, other.Appearance);
+            foreach (var aim in StandingClaims(other))
+                if (aim.Story == story && JsMath.Hypot(aim.X - x, aim.Z - z) < need) return false;
+            if (JsMath.Hypot(other.X - x, other.Z - z) >= need) continue;
+            var posture = other.Channels?.Posture ?? (other.Action?.Type != "talk" ? other.Action : null);
+            var idle = posture == null || (posture.Type == "go" && posture.Next!.Type == "idle" && (posture.Waypoints?.Count ?? 0) == 0);
+            if (!idle || (other.Queue?.Count ?? 0) > 0 || Channels.LiveTalk(other) != null) return false;
+            any = true;
+        }
+        return any;
     }
 
     /// <summary>True when a body, or a standing spot another body has claimed, already has this point.</summary>

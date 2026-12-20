@@ -132,9 +132,10 @@ public static class Wants
             if (LifeStages.RomanceFits(world, agent, other) && !Life.Taken(world, agent.Id, other.Id) && !Life.Taken(world, other.Id, agent.Id))
             {
                 if (romance is "" or "attracted" && mine.Attraction >= 40 && mine.Friendship >= 28) rows.Add(("date", other.Id, $"Flirt with {name}", 22 + mine.Attraction * 0.3 + sociable * 8));
-                if (romance == "flirting" && mine.Attraction >= 50) rows.Add(("kiss", other.Id, $"Kiss {name}", 38 + mine.Attraction * 0.2));
-                if (romance == "dating" && Life.Now(world) - Life.BondOf(world, agent.Id, other.Id)!.RomanceSince >= 1440 && mine.Closeness >= 45) rows.Add(("partner", other.Id, $"Ask {name} to be partners", 40));
-                if (romance == "partners" && other.HouseholdId != agent.HouseholdId && !young) rows.Add(("movein", other.Id, $"Move in with {name}", 40));
+                var since = Life.Now(world) - (Life.BondOf(world, agent.Id, other.Id)?.RomanceSince ?? 0);
+                if (romance == "flirting" && mine.Attraction >= 50 && since >= Life.FLIRT_BEFORE_KISS) rows.Add(("kiss", other.Id, $"Kiss {name}", 38 + mine.Attraction * 0.2));
+                if (romance == "dating" && since >= Life.DATING_BEFORE_PARTNERS && mine.Closeness >= 45) rows.Add(("partner", other.Id, $"Ask {name} to be partners", 40));
+                if (romance == "partners" && other.HouseholdId != agent.HouseholdId && !young && since >= Life.PARTNERS_BEFORE_MOVEIN) rows.Add(("movein", other.Id, $"Move in with {name}", 40));
             }
             if ((mine.Resentment >= 32 || theirs.Resentment >= 32) && mine.Friendship >= 22 && feud != "enemies") rows.Add(("make_up", other.Id, $"Make up with {name}", 18 + mine.Friendship * 0.25));
             if (mine.Friendship >= 52 && feud == "") rows.Add(("gift", other.Id, $"Bring {name} a small gift", 10 + mine.Closeness * 0.15 + sociable * 6));

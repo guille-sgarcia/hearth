@@ -165,6 +165,11 @@ public sealed record FurniturePiece : JsonRecord, IPaid
     /// <summary>Shared by a run of counters or seats that meet along an edge.</summary>
     public string? Join { get; set; }
     public double? Paid { get; set; }
+    /// <summary>
+    /// The lane's own piece this is (a sim object id like "ash-bed", or the lane's decor like "ash-rug"; see Sim.Builtins),
+    /// taken into the shell when the house was adopted so it can be moved, finished or cleared. Null for a placed piece.
+    /// </summary>
+    public string? Builtin { get; set; }
 
     public FurniturePiece DeepCopy() => this with { Footprint = Footprint with { } };
 }
@@ -313,6 +318,11 @@ public sealed record HouseholdModel : JsonRecord
     public Yard? Yard { get; set; }
     public List<TerrainPatch>? Terrain { get; set; }
     public List<AddressClaim>? Addresses { get; set; }
+    /// <summary>
+    /// The adopted house's own furnishings the shell took in (by <see cref="FurniturePiece.Builtin"/> id). One listed
+    /// here with no piece left has been cleared. Null on older saves and shells: the lane's furniture stays as baked.
+    /// </summary>
+    public List<string>? Builtins { get; set; }
 }
 
 public sealed record BuildingIssue(string Code, string Message);
@@ -364,6 +374,7 @@ public static class Model
         Yard = model.Yard?.DeepCopy(),
         Terrain = model.Terrain?.Select((patch) => patch with { }).ToList(),
         Addresses = model.Addresses?.Select((claim) => claim with { }).ToList(),
+        Builtins = model.Builtins?.ToList(),
     };
 }
 

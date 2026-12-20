@@ -307,6 +307,8 @@ public class SocialTests
         SocialModel.Feelings(w, "ren", "jonah").Friendship = 10;
         SocialModel.Feelings(w, "ren", "jonah").Resentment = 0;
         SocialModel.Feelings(w, "ren", "jonah").Closeness = 8;
+        // Ren knows Jonah well enough that keeping their distance is a snub (from a near stranger it is not).
+        SocialModel.Feelings(w, "ren", "jonah").Familiarity = 50;
         var friendship = SocialModel.Feelings(w, "ren", "jonah").Friendship;
         var before = SocialDay.SeekBias(w, "jonah", "ren");
         Assert.Equal("refuse", SocialOffers.AnswerOffer(w, jonah, ren, "walk").Kind);

@@ -140,6 +140,7 @@ People on the lane have lives on top of their needs. The life layer reads and nu
 - **Moods with causes.** Mood is the sum of labelled moodlets: the needs, the strongest memories (one per line), the surroundings (rain, sunshine, the dark, a tidy or messy home, a cosy or dark house at night, company) and timed events (a birthday, a want met, a fear touched). The emotion keeps the nine base names and adds `happy`, `sad`, `angry`, `tense` and `flirty`. It leans the decision scores and how offers are answered: an angry person snaps, a sad one wants kindness more than a joke, a cheerful one says yes more easily.
 - **Wants and fears.** Each person has one or two fears from their traits (being alone, losing the job, being turned away, a messy home, the dark) and three rolling wants from traits, bonds and the day ("Talk to Jonah", "Cook something good", "Get promoted", "Fix up the house", "Flirt with Ren"...). A met want gives a moodlet and purpose. A pinned want stays until it is met, and meeting it gives a bigger moodlet and more purpose. Unpinned wants lapse after a day and a half.
 - **Bonds and romance.** `LifeState.Bonds` keeps where each pair stands: friendship stage (stranger → acquaintance → friend → good friend → close friend, with a drop margin), a feud (rivals, enemies), and a romance (crush → flirting → dating → partners → living together, or ex). Romance moves on offers (flirt, kiss, ask to be partners, ask to move in, break up) and on chemistry, a per-pair hash. It needs no kin, no children, teens only with teens, and an age gap of 16 years or less. Breakups come from soured memories. Moving in merges households through the economy: members, employment, purse and envelopes, and the lease. A breakup sends the one who moved back to their old home if it still stands. Promises made in a heart-to-heart are kept by talking again, or broken.
+- **Pacing.** A crush starts at attraction 46 (and fades below 26); flirting must run 12 sim hours before a kiss, dating 4 days before partners, and partners a week before moving in. A visitor turned away at the door holds it against whoever was home (less for a near stranger), and grudges ease every day (more between housemates and kin). `tests/Sim/RomanceFeudTests.cs` runs two seeds for three weeks and checks the counts stay in range; `HEARTH_MEASURE=1` prints three seeds. With everyone autonomous, three seeds over 21 days gave 4 crushes, 5 flirtations, 4 datings, 4 partnerships, 1 move-in, 3 rivalries and 2 enemies (before: 3, 4, 4, 2, 2, 25 and 14).
 - **Work.** Shifts kept build standing and missed ones cost it. A run of good weeks can bring a raise. Too many misses lose the job, which can be got back after two days. A resident on a long shift who is hungry eats lunch at work.
 - **Life stages.** `LifeStages`: child (under 13), teen, young adult (18–29), adult, elder (65+). Each stage has its own need rates. Children and teens have no job, and elders nap in the afternoon. `World.AgeYearsPerDay` is one lane year a sim week by default and can be changed with `Aging.SetAgeSpeed`. A birthday is noticed once, with a moodlet, a memory, and a want for friends and kin to wish them well.
 - **Saves.** Everything is optional in a save (`Agent.life`, `World.life`, the new `Memory` fields). An old save grows a life on its first tick. `LifeSave` repairs broken life data.
@@ -162,8 +163,10 @@ Live mode is the moment-to-moment loop on top of the life layer: what people say
   - bookcase: browse, read a cookbook, read poetry (night owl)
   Each has its own needs and mood effects when finished.
 - **Skills** (`Skills`): cooking, charisma, writing and logic, 0–5, stored in the existing `Agent.Skills` list with part `life`. They grow with use, with diminishing returns. A level up gives a moodlet, a memory and a notice. Cooking quality (skill, care, mood and a hash) decides the meal's word ("lovely", "decent", "burnt") and the eaters' moodlet.
-- **Shared meals.** Cooking for the household leaves a `SharedMeal` (one serving per member, kept 6 hours). Household members who eat at home take a serving: a moodlet "Ate Adele's lovely stew" and a memory of who cooked. The cook gets a memory and a moodlet. Residents cook for the household at meal times.
-- **Autonomy** (`Autonomy`). Each person has a level, saved as `AgentLife.Autonomy`: full (default), low (only pressing needs: hunger, sleep, washing, comfort, fun, company, and going to work) or off (they never start anything themselves). The played person is never autonomous. A household member's card has a toggle (`HudCommand.Autonomy`).
+- **Shared meals.** Cooking for the household leaves a `SharedMeal` (one serving per member, kept 6 hours). Household members who eat at home take a serving: a moodlet "Ate Adele's lovely stew" and a memory of who cooked. The cook gets a memory and a moodlet. Residents cook for the household at meal times. Servings left after 6 hours keep in the fridge as leftovers for a day (`SharedMeal.Leftover`): a member who eats from the fridge later still gets the meal, with a smaller moodlet.
+- **Lines** (`Lines`). Each topic and reaction has a bank of templates (several dozen for the common ones), some only when they fit (rain, a season, a job, a romance, a feud), filled from real context: names, the weather, the season, the job, the event, the memory being raised, how the speaker feels. A pair remembers the last 24 lines it heard (`LifeState.Said`) and a line is not picked again while it is in that list. All picks are by `Life.Hash`.
+- **Plants** (`Plants`). A plant (placed, or a builtin) gets thirsty two days after it was last watered and wilts after four; a thirsty one offers "water" more strongly and a resident who notices waters it. Watering is saved (`LifeState.Watered`).
+- **Autonomy** (`Autonomy`). Each person has a level, saved as `AgentLife.Autonomy`: full (default), low (only pressing needs: hunger, sleep, washing, comfort, fun, company, and going to work) or off (they never start anything themselves, the commute included). The played person is never autonomous; when they are sent to work and get there, the shift begins. A household member's card has a toggle (`HudCommand.Autonomy`).
 - **Interruptions.** A resident who is starving or exhausted, or swept by strong anger or sadness, breaks off. A polite person (sociable or diligent) finishes the current line and leaves at the next beat. Others walk off mid-sentence, and the speaker gets a "cut me off" moodlet. An urgent need also stops a use in progress, but never sleep, eating, cooking or a trip. The played person only gets a notice.
 - **The why.** `Decisions` keeps the parts each option's score was made of (need, nature, mood, goal, life, other). `Autonomy.Explain` names the top two for the chosen one ("Nap — Tired", "Talk to Jonah — Fancies a chat · Wants: Bring Jonah a small gift"). A resident's card shows it.
 - **Queue.** Waiting uses in the HUD queue get a move-up arrow (`HudCommand.Raise`, `Live.RaiseQueued`), besides Drop and Stop.
@@ -284,6 +287,25 @@ it, claim it and use it where it now stands. A cleared or moved piece is let go 
 (`BuildLife.LetGoOf`). When a duty needs a piece laid out (a duty post's `WantsBuild`), play opens build
 mode by itself. `tests/Sim/BuildPlayTests.cs` covers a placed bed, a moved fridge, a cleared piece and
 the Furnish shelf's actions.
+
+**What the house came with.** Adopting a lane house (`BuildLife.AdoptStructure`, and on entry for an
+older save) takes its furnishings into the shell as pieces with `FurniturePiece.Builtin` set, listed in
+`HouseholdModel.Builtins` (`core/Sim/Town/Builtins.cs`): the beds, cupboards, larder, desk, lounge,
+table, chair and lamp the lane file draws, the sinks and beds `Furnish` gave the newer houses, each
+house's rug and Ash House's plant. They are moved, turned, finished and cleared like placed pieces.
+`BuildLife.SyncBuiltins` moves the layout's sim object and its use spot with the piece (residents let
+go), takes a cleared one out (and `Furnish.Ensure` leaves it out), and puts it back on undo; room scores
+count the piece where it now stands. A rug and Ash's plant become placed objects (the plant gets
+thirsty). In the view `View/BuiltinDrawing` moves, hides and tints the lane file's nodes. An adopted
+save without `builtins` loads as baked. A rug can't lie on another rug.
+
+**Pieces in the way.** Placed pieces that stand on the floor are solids in the walk field
+(`Occupy.FieldFromModel`, shrunk by `PIECE_CLEARANCE` each side so use spots stay clear); rugs and
+pictures are not. Taken-in builtins replace their baked footprints (`WalkField.OmitPieces`).
+`core/Building/Reach.cs` floods the ground floor from outside on a 0.2 m grid; `Validate` refuses a
+placement or move that cuts a sizeable part of the house off (`furniture-walls-off`) or leaves a piece
+someone could use with no reachable side (`furniture-blocks-use`). `tests/Sim/BuiltinTests.cs` covers
+both.
 
 **Rooms that matter.** `core/Building/RoomScore.cs` scores every room from the model's walls:
 light (glass and lamps for the floor), size (cramped, crowded, roomy), decor (each piece's

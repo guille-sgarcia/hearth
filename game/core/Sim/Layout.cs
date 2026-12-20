@@ -73,7 +73,21 @@ public static partial class Layout
             .Select((prop) => new Box(prop.X, prop.Z, prop.Block!.Sx, prop.Block.Sz))
             .Concat(ASH_SOLIDS)
             .ToArray();
+
+        /// <summary>The layout piece each solid footprint is (null: one of Ash's extra solids), by index.</summary>
+        public static readonly string?[] FootprintIds = GroundProps
+            .Where((prop) => prop.Block != null)
+            .Select((prop) => (string?)prop.Id)
+            .Concat(ASH_SOLIDS.Select((_) => (string?)null))
+            .ToArray();
     }
+
+    /// <summary>
+    /// Whether a footprint is skipped: the edited shell carries these pieces of the house itself (moved, cleared
+    /// or where they were, <see cref="Builtins"/>), so their baked boxes go.
+    /// </summary>
+    static bool SkipBox(int i, IReadOnlyCollection<string>? omitPieces) =>
+        omitPieces != null && omitPieces.Count > 0 && Derived.FootprintIds[i] is { } id && omitPieces.Contains(id);
 
     static double Sign(double value) => value > 0 ? 1 : value < 0 ? -1 : value;
 
@@ -265,11 +279,11 @@ public static partial class Layout
     static NearIndex Near => near ??= new NearIndex();
 
     /// <summary>The figure's body overlaps a baked obstacle. Door gaps stay open.</summary>
-    public static bool CircleBlocked(double x, double z, double radius, string? structureId = null)
+    public static bool CircleBlocked(double x, double z, double radius, string? structureId = null, IReadOnlyCollection<string>? omitPieces = null)
     {
-        if (radius <= 0) return PointBlockedExcept(x, z, structureId);
+        if (radius <= 0) return PointBlockedExcept(x, z, structureId, omitPieces);
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
-        if (radius > NEAR_REACH) return CircleBlockedEverywhere(x, z, radius, structureId);
+        if (radius > NEAR_REACH) return CircleBlockedEverywhere(x, z, radius, structureId, omitPieces);
         var index = Near;
         var cell = index.CellOf(x, z);
         var skip = !string.IsNullOrEmpty(structureId);
@@ -281,6 +295,7 @@ public static partial class Layout
         }
         foreach (var i in index.Boxes[cell])
         {
+            if (SkipBox(i, omitPieces)) continue;
             if (CircleHitsFootprint(x, z, radius, Derived.SolidFootprints[i])) return true;
         }
         foreach (var i in index.Trees[cell])
@@ -294,14 +309,17 @@ public static partial class Layout
         return false;
     }
 
-    static bool CircleBlockedEverywhere(double x, double z, double radius, string? structureId)
+    static bool CircleBlockedEverywhere(double x, double z, double radius, string? structureId, IReadOnlyCollection<string>? omitPieces)
     {
         foreach (var w in WALLS)
         {
             if (!string.IsNullOrEmpty(structureId) && w.StructureId == structureId) continue;
             if (CircleHits(x, z, radius, w.X, w.Z, w.Sx, w.Sz)) return true;
         }
-        if (FootprintBlocks(x, z, radius)) return true;
+        for (var i = 0; i < Derived.SolidFootprints.Length; i++)
+        {
+            if (!SkipBox(i, omitPieces) && CircleHitsFootprint(x, z, radius, Derived.SolidFootprints[i])) return true;
+        }
         foreach (var tree in TREES)
         {
             if (JsMath.Hypot(x - tree.X, z - tree.Z) < 0.32 + radius) return true;
@@ -314,7 +332,7 @@ public static partial class Layout
     }
 
     /// <summary>Skip one structure's baked walls. The edited shell supplies those instead.</summary>
-    public static bool PointBlockedExcept(double x, double z, string? structureId)
+    public static bool PointBlockedExcept(double x, double z, string? structureId, IReadOnlyCollection<string>? omitPieces = null)
     {
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
         var index = Near;
@@ -328,6 +346,7 @@ public static partial class Layout
         }
         foreach (var i in index.Boxes[cell])
         {
+            if (SkipBox(i, omitPieces)) continue;
             var box = Derived.SolidFootprints[i];
             if (Math.Abs(x - box.X) <= box.Sx / 2 && Math.Abs(z - box.Z) <= box.Sz / 2) return true;
         }

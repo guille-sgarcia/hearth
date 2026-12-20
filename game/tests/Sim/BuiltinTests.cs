@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.Core.Tests.Building;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>
+/// The furnishings a lane house comes with are pieces of its shell once it is adopted: they move, turn, take a
+/// finish and clear like placed ones, the sim follows them, saves keep them, and placed pieces stand in the way.
+/// The walk field is process-wide, so these run alone with the other walk-field tests.
+/// </summary>
+[Collection("Walk field")]
+public class BuiltinTests
+{
+    static void Done()
+    {
+        BuildLife.ResetPublished();
+        Occupy.SetWalkField(null);
+    }
+
+    static SimObject Obj(World world, string id) => world.Objects.Single((obj) => obj.Id == id);
+
+    static void Apply(World world, BuildingSession session, BuildingResult<HouseholdModel> result)
+    {
+        Assert.True(result.Ok, string.Join(",", result.Issues.Select((i) => i.Message)));
+        session.Replace(result.Value!);
+        BuildPlayTests.Commit(world, session);
+    }
+
+    [Fact]
+    public void AdoptingAHouseTakesInWhatItCameWithOnce()
+    {
+        try
+        {
+            var (_, session) = BuildPlayTests.Adopted();
+            var model = session.Model;
+            Assert.NotNull(model.Builtins);
+            foreach (var id in new[] { "ash-bed", "ash-fridge", "ash-sofa", "ash-table", "ash-desk", "ash-house-rug", "ash-rug", "ash-plant" })
+            {
+                Assert.Contains(id, model.Builtins!);
+                Assert.Single(model.Furniture, (piece) => piece.Builtin == id);
+            }
+            // Taken in once: a second adoption pass leaves the shell alone, even with a piece cleared.
+            var cleared = B.Value(Validate.TryRemoveFurniture(model, Builtins.PieceId("ash-plant")));
+            Assert.Same(cleared, Builtins.Adopt(cleared));
+            Assert.True(Builtins.Cleared(cleared, "ash-plant"));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AMovedBuiltInBedTakesItsSimBedAndUseSpotAlongAndItsSleeperLetsGo()
+    {
+        try
+        {
+            var (world, session) = BuildPlayTests.Adopted();
+            var bed = Obj(world, "ash-bed");
+            var (x0, z0, useX0, useZ0) = (bed.X, bed.Z, bed.UseX, bed.UseZ);
+            var sleeper = world.Agents.First();
+            bed.OccupantId = sleeper.Id;
+            var piece = session.Model.Furniture.Single((p) => p.Builtin == "ash-bed");
+            Apply(world, session, Revise.TryMoveFurniture(session.Model, piece.Id, new Vec2(piece.Position.X - 0.3, piece.Position.Z + 1.2)));
+            bed = Obj(world, "ash-bed");
+            Assert.Equal(x0 - 0.3, bed.X, 3);
+            Assert.Equal(z0 + 1.2, bed.Z, 3);
+            Assert.Equal(useX0 - 0.3, bed.UseX, 3);
+            Assert.Equal(useZ0 + 1.2, bed.UseZ, 3);
+            Assert.Null(bed.OccupantId);
+            // Turned a quarter: the use spot swings round the bed's centre.
+            Apply(world, session, Revise.TryTurnFurniture(session.Model, piece.Id, Math.PI / 2));
+            bed = Obj(world, "ash-bed");
+            var before = (X: useX0 - x0, Z: useZ0 - z0);
+            var after = (X: bed.UseX - bed.X, Z: bed.UseZ - bed.Z);
+            Assert.Equal(Math.Sqrt(before.X * before.X + before.Z * before.Z), Math.Sqrt(after.X * after.X + after.Z * after.Z), 3);
+            Assert.True(Math.Abs(before.X - after.X) + Math.Abs(before.Z - after.Z) > 0.5);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AClearedBuiltInFridgeLeavesPlayAndUndoBringsItBack()
+    {
+        try
+        {
+            var (world, session) = BuildPlayTests.Adopted();
+            Assert.Contains(world.Objects, (obj) => obj.Id == "ash-fridge");
+            Assert.True(session.RemoveFurniture(Builtins.PieceId("ash-fridge")).Ok);
+            BuildPlayTests.Commit(world, session);
+            Assert.DoesNotContain(world.Objects, (obj) => obj.Id == "ash-fridge");
+            for (var i = 0; i < 200; i++) SimLoop.Simulate(world, Time.SUBSTEP);
+            Assert.DoesNotContain(world.Objects, (obj) => obj.Id == "ash-fridge");
+            Assert.True(session.Undo());
+            BuildPlayTests.Commit(world, session);
+            var fridge = Obj(world, "ash-fridge");
+            Assert.Equal(Worlds.TemplateObjects().Single((obj) => obj.Id == "ash-fridge").X, fridge.X, 3);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AFurnishedPieceClearedStaysClearedWhenTheHouseIsLivedIn()
+    {
+        try
+        {
+            BuildLife.ResetPublished();
+            var world = Worlds.CreateLane(7);
+            var session = new BuildingSession("cinder-lane", world.Building);
+            session.Replace(BuildLife.AdoptStructure(session.Model, "cedar-house"));
+            BuildPlayTests.Commit(world, session);
+            Assert.True(session.RemoveFurniture(Builtins.PieceId("cedar-bed")).Ok);
+            BuildPlayTests.Commit(world, session);
+            // Somebody lives there, so the lane would put the bed in again.
+            var home = world.Households.First((h) => h.HomeChunkId != "cedar-house" && h.MemberIds.Count > 0);
+            var was = home.HomeChunkId;
+            home.HomeChunkId = "cedar-house";
+            Furnish.Ensure(world);
+            Assert.DoesNotContain(world.Objects, (obj) => obj.Id == "cedar-bed");
+            home.HomeChunkId = was;
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void ClearingTheFrontRoomsDecorLowersItsScore()
+    {
+        try
+        {
+            var (world, session) = BuildPlayTests.Adopted();
+            RoomScore Room() => HomeRooms.Of(world, "ash-house").First((room) => Geom.PointInPolygon(new Vec2(12.4, 7.75), room.Polygon));
+            var before = Room().Score;
+            Assert.True(session.RemoveFurniture(Builtins.PieceId("ash-plant")).Ok);
+            Assert.True(session.RemoveFurniture(Builtins.PieceId("ash-house-rug")).Ok);
+            BuildPlayTests.Commit(world, session);
+            Assert.DoesNotContain(Room().Factors, (f) => f.Id == "decor");
+            Assert.True(Room().Score < before, $"{Room().Score} !< {before}");
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void ARugCannotLieOnTheRugTheHouseCameWith()
+    {
+        try
+        {
+            var (_, session) = BuildPlayTests.Adopted();
+            var entry = Catalog.FURNISH_SHELF.Single((e) => e.Id == "rug");
+            var rug = new FurniturePiece { Id = "rug-1", Kind = "prop", Catalog = entry.Catalog, Position = new Vec2(10.2, 10.4), Rotation = 0, Footprint = entry.Footprint! };
+            Assert.False(Validate.TryAddFurniture(session.Model, rug).Ok);
+            // Cleared, the floor is free for it.
+            var bare = B.Value(Validate.TryRemoveFurniture(session.Model, Builtins.PieceId("ash-rug")));
+            Assert.True(Validate.TryAddFurniture(bare, rug).Ok);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AMovedAndAClearedBuiltInSurviveASaveAndAnOldSaveStillLoads()
+    {
+        try
+        {
+            var (world, session) = BuildPlayTests.Adopted();
+            var piece = session.Model.Furniture.Single((p) => p.Builtin == "ash-sofa");
+            Apply(world, session, Revise.TryMoveFurniture(session.Model, piece.Id, new Vec2(piece.Position.X + 0.8, piece.Position.Z)));
+            Apply(world, session, Validate.TryRemoveFurniture(session.Model, Builtins.PieceId("ash-desk")));
+            var sofaX = Obj(world, "ash-sofa").X;
+            var raw = SaveFormat.SaveWorld(world);
+            BuildLife.ResetPublished();
+            var loaded = SaveFormat.LoadWorld(raw);
+            BuildLife.PublishHousehold(loaded);
+            Assert.NotNull(loaded.Building!.Builtins);
+            Assert.True(Builtins.Cleared(loaded.Building, "ash-desk"));
+            Assert.DoesNotContain(loaded.Objects, (obj) => obj.Id == "ash-desk");
+            Assert.Equal(sofaX, Obj(loaded, "ash-sofa").X, 3);
+
+            // A save from before: adopted, but with no builtins recorded. It loads with the house as baked, and
+            // build mode takes the furnishings in when it opens.
+            var old = Model.CloneModel(loaded.Building!);
+            old.Builtins = null;
+            old.Furniture.RemoveAll((p) => p.Builtin != null);
+            loaded.Building = old;
+            var oldRaw = SaveFormat.SaveWorld(loaded);
+            Assert.DoesNotContain("\"builtins\"", oldRaw);
+            BuildLife.ResetPublished();
+            var oldWorld = SaveFormat.LoadWorld(oldRaw);
+            BuildLife.PublishHousehold(oldWorld);
+            Assert.Null(oldWorld.Building!.Builtins);
+            var baked = Worlds.TemplateObjects().Single((obj) => obj.Id == "ash-sofa");
+            Assert.Equal(baked.X, Obj(oldWorld, "ash-sofa").X, 3);
+            Assert.Contains(oldWorld.Objects, (obj) => obj.Id == "ash-desk");
+            var migrated = Builtins.Adopt(oldWorld.Building);
+            Assert.Contains(migrated.Furniture, (p) => p.Builtin == "ash-desk");
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void PeopleWalkRoundAPlacedPiece()
+    {
+        try
+        {
+            var (world, session) = BuildPlayTests.Adopted();
+            // Open floor in the back room: a spot with a metre clear all round.
+            var at = Enumerable.Range(0, 40).SelectMany((i) => Enumerable.Range(0, 20).Select((j) => new Vec2(5.0 + i * 0.25, 9.0 + j * 0.2)))
+                .First((p) => new[] { (0.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, 0.0), (0.7, 0.0) }.All((d) => !Grid.BodyBlocked(p.X + d.Item1, p.Z + d.Item2)));
+            var entry = Catalog.FURNISH_SHELF.Single((e) => e.Id == "dresser");
+            Apply(world, session, Validate.TryAddFurniture(session.Model, new FurniturePiece { Id = "dresser-1", Kind = "prop", Catalog = entry.Catalog, Position = at, Rotation = 0, Footprint = entry.Footprint! }));
+            Assert.True(Grid.BodyBlocked(at.X, at.Z));
+            var path = Grid.FindPath(at.X, at.Z - 1.0, at.X, at.Z + 1.0);
+            Assert.NotNull(path);
+            foreach (var point in path!)
+            {
+                Assert.False(Math.Abs(point.X - at.X) < 0.5 && Math.Abs(point.Z - at.Z) < 0.2, $"the path crosses the dresser at {point.X:0.00},{point.Z:0.00}");
+            }
+            // A rug is walked over.
+            var rug = Catalog.FURNISH_SHELF.Single((e) => e.Id == "runner");
+            Apply(world, session, Validate.TryAddFurniture(session.Model, new FurniturePiece { Id = "runner-1", Kind = "prop", Catalog = rug.Catalog, Position = new Vec2(6.0, 6.6), Rotation = 0, Footprint = rug.Footprint! }));
+            Assert.False(Grid.BodyBlocked(6.0, 6.6));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void APieceInTheBackRoomDoorwayIsRefused()
+    {
+        try
+        {
+            var (_, session) = BuildPlayTests.Adopted();
+            // The front and back rooms meet in a two-metre gap at z 8.15: a dresser across it shuts the back room off.
+            var entry = Catalog.FURNISH_SHELF.Single((e) => e.Id == "dresser");
+            var plug = new FurniturePiece { Id = "dresser-1", Kind = "prop", Catalog = entry.Catalog, Position = new Vec2(10.0, 8.15), Rotation = 0, Footprint = entry.Footprint! };
+            var result = Validate.TryAddFurniture(session.Model, plug);
+            Assert.False(result.Ok);
+            Assert.Contains(B.Code(result), new[] { "furniture-walls-off", "furniture-blocks-use" });
+        }
+        finally { Done(); }
+    }
+
+    /// <summary>A room with a door on its south side and a desk in its north-west corner.</summary>
+    static HouseholdModel DeskRoom()
+    {
+        var model = new HouseholdModel { Id = "test" };
+        model.Walls.Add(B.Wall("s", 0, 0, 6, 0));
+        model.Walls.Add(B.Wall("e", 6, 0, 6, 4));
+        model.Walls.Add(B.Wall("n", 6, 4, 0, 4));
+        model.Walls.Add(B.Wall("w", 0, 4, 0, 0));
+        model.Openings.Add(B.Opening("door", "s", "door", 2.5, 1, 2.05, 0));
+        model.Furniture.Add(B.Piece("desk", "desk", 0.7, 3.6, 1.0, 0.6));
+        return model;
+    }
+
+    [Fact]
+    public void APieceThatBoxesInADeskIsRefusedButOneBesideItIsNot()
+    {
+        var model = DeskRoom();
+        var map = Reach.Of(model)!;
+        Assert.True(Reach.Usable(map, model.Furniture[0]));
+        // Beside it, on its east: the desk is still used from its front.
+        var side = B.Value(Validate.TryAddFurniture(model, B.Piece("cupboard-1", "cupboard", 1.75, 3.2, 0.6, 1.4)));
+        Assert.True(Reach.Usable(Reach.Of(side)!, side.Furniture[0]));
+        // In front of it too: nobody could get to it.
+        var front = Validate.TryAddFurniture(side, B.Piece("cupboard-2", "cupboard", 0.775, 2.2, 1.25, 0.6));
+        Assert.False(front.Ok);
+        Assert.Equal("furniture-blocks-use", B.Code(front));
+        // A piece that cuts a sizeable part of the room off from the door.
+        var wall = Validate.TryAddFurniture(DeskRoom(), B.Piece("cupboard-3", "cupboard", 4.6, 2.0, 0.6, 3.7));
+        Assert.False(wall.Ok);
+        Assert.Equal("furniture-walls-off", B.Code(wall));
+    }
+}

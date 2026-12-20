@@ -159,6 +159,8 @@ public partial class BuildMode : Node3D
                 said = $"Editing {house.Name}";
             }
         }
+        // A shell adopted before the house's own pieces came with it takes them in now.
+        if (_session.Model.AdoptedStructureId != null && _session.Model.Builtins == null) _session.Replace(Builtins.Adopt(_session.Model));
         if (_lane != null)
         {
             _laneProcess = _lane.ProcessMode;
@@ -258,6 +260,7 @@ public partial class BuildMode : Node3D
                 if (GodotObject.IsInstanceValid(node)) node.Visible = was;
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered);
         }
+        if (_lane != null) BuiltinDrawing.Apply(_lane.Lane, _session.Model);
         ResumeSettles();
         if (message != null) Toast(message);
         PaintRooms(message != null && _lastRooms.Count > 0);

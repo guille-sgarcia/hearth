@@ -204,7 +204,7 @@ public static class HudCapture
                 if (agent == null) continue;
                 if (Chatter.ViewOf(world, agent) is not { } view) continue;
                 var y = ((agent.Story ?? 0) > 0 ? 2.8 : 0) + (SocialModel.PostureOf(agent) is "sit" or "eat" ? 1.55 : 2.05);
-                talks.Add(new HudTalk(agent.Id, agent.X, y, agent.Z, view.Topic, view.Label, view.Line, view.Reaction, view.Speaker, now - view.Stamp));
+                talks.Add(new HudTalk(agent.Id, agent.X, y, agent.Z, view.Topic, view.Label, view.Line, view.Reaction, view.Speaker, now - view.Stamp, view.Say));
             }
         }
         return talks;

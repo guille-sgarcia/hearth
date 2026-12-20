@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Runtime.CompilerServices;
 
 namespace Hearth.Core.Sim;
 
@@ -17,6 +16,7 @@ public static class Live
         Stamina(world);
         Autonomy.Interrupts(world);
         LiveOffers.Tidy(world);
+        Plants.Tick(world);
         LiveOffers.SofaChats(world);
         Cuddles(world);
         Carrying(world);
@@ -59,17 +59,19 @@ public static class Live
 
     /// <summary>
     /// Someone walking over to talk keeps after the one they want: if that person has moved on, the walk
-    /// turns toward where they are now (the base sim gave up on arrival). Residents only, a few tries.
+    /// turns toward where they are now (the base sim gave up on arrival). Residents only, a few tries,
+    /// counted in <see cref="AgentLife.Chased"/> so a save and load mid-chase does not start the count again.
     /// </summary>
-    static readonly ConditionalWeakTable<Agent, StrongBox<double>> TRIES = new();
+    public const double CHASE_TRIES = 6;
 
     static void Follow(World world)
     {
         foreach (var agent in world.Agents)
         {
+            var life = agent.Life;
             var going = (agent.Channels?.Posture ?? agent.Action)?.Next?.Type == "talk";
-            if (!going && TRIES.TryGetValue(agent, out var box)) box.Value = 0;
-            if (agent.Role == "player" || !Autonomy.Acts(agent)) continue;
+            if (!going && life?.Chased != null) life.Chased = null;
+            if (life == null || agent.Role == "player" || !Autonomy.Acts(agent)) continue;
             var walk = agent.Channels?.Posture ?? agent.Action;
             if (walk?.Type != "go" || walk.Next?.Type != "talk" || walk.Waypoints is not { Count: > 0 } points) continue;
             if (SocialModel.GroupOf(world, agent.Id) != null) continue;
@@ -80,10 +82,11 @@ public static class Live
             if (drift < 2.5) continue;
             var away = Math.Sqrt((agent.X - partner.X) * (agent.X - partner.X) + (agent.Z - partner.Z) * (agent.Z - partner.Z));
             if (away > 30) continue;
-            var tries = TRIES.GetValue(agent, (_) => new StrongBox<double>(0));
-            if (tries.Value >= 6) continue;
-            tries.Value += 1;
+            var tries = life.Chased ?? 0;
+            if (tries >= CHASE_TRIES) continue;
             Actions.BeginIntent(world, agent, new Intent { Type = "seek", PartnerId = partner.Id });
+            // (A fresh seek is a new walk, so set the count after it, not before.)
+            life.Chased = tries + 1;
         }
     }
 

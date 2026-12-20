@@ -117,6 +117,8 @@ public static class HomeRooms
             foreach (var obj in world.Objects)
             {
                 if (obj.ChunkId != structureId || obj.Id.StartsWith("raised-", StringComparison.Ordinal)) continue;
+                // A builtin the shell carries is scored as its piece (where it now stands, with its finish).
+                if (placed && Builtins.Governed(model, obj.Id)) continue;
                 var fixture = ObjectActions.FixtureOf(obj);
                 var area = obj.Block != null ? obj.Block.Sx * obj.Block.Sz : 0;
                 things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, fixture, FixtureDecor(fixture), fixture == "lamp" ? 1 : 0, area));
