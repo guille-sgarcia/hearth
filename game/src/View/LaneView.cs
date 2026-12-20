@@ -125,6 +125,7 @@ public partial class LaneView : Node3D
         var wantWet = look.Wet ? 1f : 0f;
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
+        Rain.Open(viewed);
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
 
         foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;

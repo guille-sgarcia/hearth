@@ -370,20 +370,24 @@ public partial class Main : Node3D
     {
         var camera = _view.Camera;
         var size = GetViewport().GetVisibleRect().Size;
-        int seen = 0, hit = 0;
+        int seen = 0, hit = 0, placed = 0;
         foreach (var obj in _session.Snapshot.Objects)
         {
             if (!obj.Id.StartsWith("raised-")) continue;
+            placed++;
             var at = new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);
-            if (camera.IsPositionBehind(at)) continue;
             var screen = camera.UnprojectPosition(at);
-            if (screen.X < 0 || screen.Y < 0 || screen.X > size.X || screen.Y > size.Y) continue;
+            if (camera.IsPositionBehind(at) || screen.X < 0 || screen.Y < 0 || screen.X > size.X || screen.Y > size.Y)
+            {
+                GD.Print($"Pick {obj.Id} ({obj.Kind}) at {obj.X:0.0},{obj.Z:0.0}: off screen");
+                continue;
+            }
             seen++;
             var click = _input.Aim(screen);
             if (click.ObjectId == obj.Id) hit++;
             GD.Print($"Pick {obj.Id} ({obj.Kind}) at {screen.X:0},{screen.Y:0}: {click.ObjectId ?? click.PersonId ?? (click.Ground != null ? "floor" : "nothing")}");
         }
-        GD.Print($"Picked {hit} of {seen} placed pieces on screen");
+        GD.Print($"Picked {hit} of {seen} placed pieces on screen ({placed} placed in all, of {_session.Snapshot.Objects.Count} objects)");
     }
 
     public override void _ExitTree()

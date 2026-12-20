@@ -14,7 +14,7 @@ namespace Hearth.Hud;
 /// <item><c>--shot=PATH</c> settle, save a PNG and quit; <c>--frames=N</c> frames first (default 40).</item>
 /// <item><c>--open=picture|people|homes|more|card</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>).</item>
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
-/// <item><c>--toast=TEXT</c> show a notice; <c>--queue</c> give the person a few uses to do; <c>--scale=F</c> the HUD's scale.</item>
+/// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
@@ -72,7 +72,7 @@ public partial class HudPreview : Node
         if (args.TryGetValue("pace", out var pace)) world.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[int.Parse(pace)];
         if (shot != null) session.Running = false;
         if (args.ContainsKey("talk")) Talk(world);
-        if (args.ContainsKey("queue")) Queue(world);
+        if (args.TryGetValue("queue", out var queued)) Queue(world, int.TryParse(queued, out var n) ? n : 3);
         session.Capture();
         AddChild(session);
 
@@ -126,10 +126,10 @@ public partial class HudPreview : Node
     }
 
     /// <summary>Give the person something to do, so the queue pills show.</summary>
-    static void Queue(World world)
+    static void Queue(World world, int count)
     {
         var player = world.Agents.First((a) => a.Role == "player");
-        foreach (var obj in world.Objects.Where((o) => o.ChunkId == player.HomeChunkId && ObjectActions.OffersFor(o).Count > 0).Take(3))
+        foreach (var obj in world.Objects.Where((o) => o.ChunkId == player.HomeChunkId && ObjectActions.OffersFor(o).Count > 0).Take(count))
         {
             Actions.QueueUse(world, player, obj.Id, ObjectActions.OffersFor(obj)[0].Id);
         }

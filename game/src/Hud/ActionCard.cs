@@ -17,7 +17,8 @@ public sealed class ActionCard
 {
     readonly GameHud hud;
     public PanelContainer Root { get; }
-    public HBoxContainer Queue { get; }
+    /// <summary>The queue's pills: one row centred over the prompt, wrapping clear of the duty board when narrow.</summary>
+    public HFlowContainer Queue { get; }
     readonly VBoxContainer column;
     string? target;
     string key = "";
@@ -31,10 +32,9 @@ public sealed class ActionCard
         Root.Visible = false;
         column = Column(1);
         Root.AddChild(column);
-        Queue = Row(6);
-        Queue.Name = "ActionQueue";
-        Queue.Alignment = BoxContainer.AlignmentMode.Center;
-        Queue.MouseFilter = Control.MouseFilterEnum.Ignore;
+        Queue = new HFlowContainer { Name = "ActionQueue", Alignment = FlowContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        Queue.AddThemeConstantOverride("h_separation", Gap);
+        Queue.AddThemeConstantOverride("v_separation", Gap);
     }
 
     public string? Target => target;
@@ -299,10 +299,47 @@ public sealed class ActionCard
         Queue.Visible = s.Queue.Count > 0;
     }
 
+    const int Gap = 6;
+
+    /// <summary>
+    /// Centres the queue over the prompt. When it would run into the duty board (six household pills at
+    /// 1280 px did), it keeps to the room right of the board and wraps onto more rows.
+    /// </summary>
     public void Layout(Vector2 size, float shelf, float prompt)
     {
-        var w = Queue.GetCombinedMinimumSize();
-        Queue.Size = w;
-        Queue.Position = new Vector2((size.X - w.X) / 2, size.Y - shelf - 14 - prompt - 10 - w.Y);
+        var widths = new System.Collections.Generic.List<float>();
+        float rowHeight = 0;
+        foreach (var child in Queue.GetChildren())
+            if (child is Control c && c.Visible)
+            {
+                var m = c.GetCombinedMinimumSize();
+                widths.Add(m.X);
+                rowHeight = Mathf.Max(rowHeight, m.Y);
+            }
+        float one = widths.Sum() + Gap * Mathf.Max(0, widths.Count - 1);
+        float left = 16, right = size.X - 16;
+        var duty = hud.duty?.Root;
+        if (duty is { Visible: true } && (size.X + one) / 2 > duty.Position.X && (size.X - one) / 2 < duty.Position.X + duty.Size.X + 12)
+            left = duty.Position.X + duty.Size.X + 12;
+        var room = Mathf.Max(80, right - left);
+        // Greedy rows, as the flow container lays them out.
+        int rows = widths.Count > 0 ? 1 : 0;
+        float line = 0, widest = 0;
+        foreach (var w in widths)
+        {
+            var next = line == 0 ? w : line + Gap + w;
+            if (next > room && line > 0)
+            {
+                rows++;
+                widest = Mathf.Max(widest, line);
+                line = w;
+            }
+            else line = next;
+        }
+        widest = Mathf.Max(widest, line);
+        var height = rows * rowHeight + Gap * Mathf.Max(0, rows - 1);
+        Queue.Size = new Vector2(widest + 1, height);
+        var x = left > 16 ? left + (room - widest) / 2 : (size.X - widest) / 2;
+        Queue.Position = new Vector2(x, size.Y - shelf - 14 - prompt - 10 - height);
     }
 }

@@ -167,6 +167,11 @@ void fragment() {
             tops.Add(top);
         }
         var used = tops.Count;
+        _shelterIds.Clear();
+        foreach (var s in lane.Structures.Values)
+            if (!(s.Kind is StructureKind.Street || s.Plan.Size == Vector2.Zero || s.Walls.Count == 0) && _shelterIds.Count < MaxShelters) _shelterIds.Add(s.Id);
+        _tops = tops;
+        _open = null;
         while (tops.Count < MaxShelters)
         {
             rects.Add(Vector4.Zero);
@@ -176,6 +181,32 @@ void fragment() {
         _streak.SetShaderParameter("rects", rects);
         _streak.SetShaderParameter("tops", tops);
     }
+
+    readonly System.Collections.Generic.List<string> _shelterIds = new();
+    Godot.Collections.Array<float>? _tops;
+    string? _open;
+    const float OpenTop = 1000f;
+
+    /// <summary>
+    /// The house whose roof the cutaway has taken off (or null): no rain is drawn over it at any height,
+    /// since from above the open rooms every streak over the house read as rain falling indoors.
+    /// </summary>
+    public void Open(string? structureId)
+    {
+        if (structureId == _open || _tops is null) return;
+        var was = _open is null ? -1 : _shelterIds.IndexOf(_open);
+        var now = structureId is null ? -1 : _shelterIds.IndexOf(structureId);
+        if (was >= 0) _tops[was] = _shut[was];
+        if (now >= 0)
+        {
+            _shut[now] = _tops[now];
+            _tops[now] = OpenTop;
+        }
+        _open = structureId;
+        _streak.SetShaderParameter("tops", _tops);
+    }
+
+    readonly float[] _shut = new float[MaxShelters];
 
     /// <summary>A soft vertical streak: bright head, fading tail, feathered sides.</summary>
     static Texture2D StreakTexture()
