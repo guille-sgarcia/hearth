@@ -6,6 +6,35 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Build mode as a core loop (`game/`), 20 Dec 2026
+
+Building now changes how people live. The details are in the README's Build section (`game/README.md`).
+
+**Build to play**
+- Fixed: pieces placed or moved in build mode could not be clicked in play, because the picker only knew the baked lane. They are clicked now, offer their actions, and residents use them where they stand. Cleared pieces are dropped mid-walk.
+- A duty that needs a piece laid out opens build mode by itself.
+- Tests: a tired resident sleeps in a bed placed in build mode, a moved fridge is used at its new spot, a cleared piece is never used again, and a bored resident dances to a placed radio.
+
+**Rooms that matter**
+- Every room on the lane is scored from light, size, clutter, decor and windows, on each edit rather than each tick. Whoever is indoors feels their room ("Cosy living room +4", "Dark bedroom −4").
+- Build mode shows a card over each room with its score and reasons, says what an edit did, and shows the house's score against when build mode opened.
+- Friends who visit after a renovation remember it ("Loved what Tess did with the place"), and the lane hears of it. Renovations are saved; an unedited lane saves as before, and a saved renovation that no longer fits the world is dropped (migration test).
+
+**Furnish shelf**
+- Bookshelf, plants, rugs, pictures, a radio, armchair, loveseat, lamps and tables, from the existing prop GLBs. New actions: water, shake out, admire, dance.
+- Each piece has a decor value and swatches (wood tones, fabrics, paints), saved on the piece and drawn in play.
+
+**Verified**
+- `cd game && dotnet build && dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` pass with 690 tests. The two life golden traces were regenerated on purpose: room moodlets change moods, and so actions.
+- Build-mode stills through `scenes/BuildPreview.tscn` show the room cards, the Furnish shelf, swatches and a tinted rug and runner.
+- Not verified: a play still with the placed-piece pick check (`--pick=raised`). The play scene was killed for lack of memory on the shared render machine, with or without build ops.
+
+**Open**
+- Baked furniture can't be moved or cleared, and built pieces don't block walking.
+- Baked houses' windows for scoring are estimated from the lane layout.
+- Plants don't get thirsty. Watering and dancing have no animations of their own.
+- Finishes tint props by material name, so a new prop needs wood or fabric in its material names.
+
 ## Living world in `game/`, 19 Dec 2026
 
 The street now lives on its own. The details are in the README's World section (`game/README.md`).
