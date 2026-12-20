@@ -102,9 +102,15 @@ public partial class CreatorPreview : Node
             if (args.ContainsKey("sculpt")) shell.Run(new VmAction { View = new ViewPatch { Sculpt = true } });
             if (args.TryGetValue("suggest", out var story))
                 shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
-            if (args.ContainsKey("bench")) { CreatorBench.Run(this, layer.Session.Current().Render); GetTree().Quit(); return; }
+            if (args.ContainsKey("bench")) { _ = Bench(layer.Session.Current().Render); return; }
             if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
         }).CallDeferred();
+    }
+
+    async System.Threading.Tasks.Task Bench(Hearth.Core.Sim.Appearance look)
+    {
+        await CreatorBench.Run(this, look);
+        GetTree().Quit();
     }
 
     public override void _Process(double delta)

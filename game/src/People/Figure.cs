@@ -267,14 +267,17 @@ public partial class Figure : Node3D
         if (live.Shape is { } key)
         {
             if (_live != null && _live.Key != key) return Edited.Rebuild;
-            _live ??= LiveShape.Begin(this, key);
+            if (_live == null)
+            {
+                var followers = new List<MeshInstance3D>(Lashes);
+                foreach (var (mi, _) in _pieces) followers.Add(mi);
+                _live = LiveShape.Begin(this, key, followers);
+            }
             if (_live.Failed) return Edited.Rebuild;
             if (!_live.Ready) return Edited.Waiting;
             if (!_live.Attached)
             {
-                var followers = new List<MeshInstance3D>(Lashes);
-                foreach (var (mi, _) in _pieces) followers.Add(mi);
-                _live.Attach(this, followers);
+                _live.Attach();
                 for (int i = 0; i < _face.Length; i++) if (_face[i] != 0) Express((HumanMove)i, _face[i]);
             }
             _live.Set(double.Parse(to[key], System.Globalization.CultureInfo.InvariantCulture));

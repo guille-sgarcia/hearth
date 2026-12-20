@@ -38,9 +38,9 @@ public static class CreatorBench
         return xs.Count == 0 ? double.NaN : xs[xs.Count / 2];
     }
 
-    public static void Run(Node host, CoreLook look, int repeats = 5)
+    public static async System.Threading.Tasks.Task Run(Node host, CoreLook look, int repeats = 5)
     {
-        var lines = new List<string> { "edit | full rebuild ms | in place: main thread ms | in place: all on ms | each drag step ms | path" };
+        var lines = new List<string> { "edit | full rebuild ms | in place: main thread at the edit ms | in place: all on ms (wall, frames included) | each drag step ms | path" };
         // Warm the shaders, the asset and the kept shapes.
         var warm = Person.Build(LookBridge.ToDrawn(look));
         host.AddChild(warm);
@@ -68,20 +68,21 @@ public static class CreatorBench
                 host.AddChild(shown);
                 var clock = Stopwatch.StartNew();
                 var done = shown.Edit(drawn);
+                first.Add(clock.Elapsed.TotalMilliseconds);
+                // (The morph's meshes are made on a worker that may need the main thread: wait frames, not sleep.)
                 while (done == Figure.Edited.Waiting)
                 {
-                    System.Threading.Thread.Sleep(2);
+                    await host.ToSignal(host.GetTree(), SceneTree.SignalName.ProcessFrame);
                     done = shown.Edit(drawn);
                 }
-                first.Add(clock.Elapsed.TotalMilliseconds);
                 // (A face repaint lands from a worker; time until it is on.)
                 while (shown.Figure.FacePending)
                 {
-                    System.Threading.Thread.Sleep(2);
+                    await host.ToSignal(host.GetTree(), SceneTree.SignalName.ProcessFrame);
                     shown.Figure.Settle();
                 }
                 lands.Add(clock.Elapsed.TotalMilliseconds);
-                path = done == Figure.Edited.Done ? (shown.Figure.Live is { Attached: true } live ? $"live morph (ends shaped on a worker {live.PrepareMs:0} ms, attached on the main thread {live.AttachMs:0} ms)" : "in place") : "rebuild";
+                path = done == Figure.Edited.Done ? (shown.Figure.Live is { Attached: true } live ? $"live morph (ends and meshes on a worker {live.PrepareMs:0} ms, swapped in on the main thread {live.AttachMs:0.0} ms)" : "in place") : "rebuild";
                 if (done == Figure.Edited.Done)
                 {
                     for (int k = 1; k <= 4; k++)
