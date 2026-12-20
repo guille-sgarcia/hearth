@@ -120,6 +120,8 @@ public partial class CreatorPreview : Node
         // A shot run always ends: give up on the figure after a while and take what is there.
         if (++guard > 3000) { Take(); return; }
         if (stage.Builds == 0 || stage.Fitting || stage.Settling) { waited = 0; return; }
+        // (A still of the drawer waits for its picture tiles, up to the guard.)
+        if (!layer.Shell.Pictures.Idle && guard < 2900) { waited = 0; return; }
         if (live != null && waited >= frames / 2)
         {
             var look = Hearth.Core.Sim.Appearance.FromRender(layer.Session.Current().Render.ToRender());
