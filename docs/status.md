@@ -6,6 +6,39 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Live mode on Cinder Lane (`game/`), 20 Dec 2026
+
+The moment-to-moment loop is deeper (`game/core/Sim/Live`, see "Live" in `game/README.md`):
+
+- Conversations have content. Topics come from the pair's history, moods, traits and stage: small talk, weather, work, hobbies, the town event, gossip from real memories, shared memories, flirting, deep talk, complaining, jokes and teasing. Each reaction (lands, flat, awkward, offends) moves the relationship and writes memories. Groups take people in and let them go, and talk tires.
+- Bubbles over heads show the topic and line, and how each listener took it. Speakers gesture by topic, and listeners' faces follow.
+- The player picks topics from a person's card.
+- Pieces offer more: four ways to cook, relaxing, cuddling, brooding and crying it out, chatting on the sofa, studying and writing, browsing. Cooking, charisma, writing and logic grow with use, and cooking quality decides the meal's moodlet. Meals cooked for the household are shared and remembered.
+- Autonomy can be set per person (full, low or off) and is saved. Urgent needs and strong feelings interrupt, and polite people finish the line first. A resident's card shows why they chose what they are doing. Queued uses can be moved up.
+
+Checked in the worktree:
+
+- `cd game && dotnet build && dotnet test tests` passed (count in the merge commit's report).
+- The life golden traces were regenerated with `HEARTH_REGEN_GOLDEN=1`, because lives now talk and cook differently. The base goldens are unchanged.
+- The 7-day and 14-day liveness tests pass. Two problems found on the way were fixed: an exhausted person's trip upstairs to bed was being cancelled, and a popular resident held court in one spot for five hours.
+- Speed (Release, headless, noisy shared machine), in sim days/s:
+
+  | World | Before | After |
+  |---|---|---|
+  | Parity world | 0.62 | 0.59 |
+  | Nine-person lane | 0.87 | 1.01 |
+  | Lane, camera away | 1.00 | 1.06 |
+  | Lane, no rhythm | 0.81 | 0.71 |
+
+- HUD stills were rendered from `HudPreview --talk`.
+
+Still open:
+
+- Held items are in the snapshot but not drawn.
+- A full play still was killed for lack of memory.
+- Cuddling is a fond-talk invitation, not two people lying together.
+- The commute ignores autonomy off.
+
 ## Living world in `game/`, 19 Dec 2026
 
 The street now lives on its own. The details are in the README's World section (`game/README.md`).

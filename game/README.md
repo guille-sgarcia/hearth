@@ -146,6 +146,30 @@ People on the lane have lives on top of their needs. The life layer reads and nu
 - **Tests.** `tests/Sim/LifeTests.cs`: memories, gossip, moods and causes, answers by emotion, fears and wants, friendship stages, a full courtship through moving in and breaking up, kin and teens, enemies, promises, job loss and rehire, stages and birthdays, save migration and repair, determinism. `AWeekOnTheLaneTellsAStory` runs 7 days for seeds 7 and 42. It checks that nobody starves or freezes, that memories form, that a bond changes stage and that wants are met, and it prints the lane's log. `LifeGoldenTests` keeps two-day traces of the sim with lives. Regenerate them with `HEARTH_REGEN_GOLDEN=1` only after reading the new behaviour.
 - **Cost.** With every resident autonomous, a sim day took about 540 ms without lives and about 580 ms with them, on this machine. Both figures are noisy.
 
+## Live (`core/Sim/Live/`)
+
+Live mode is the moment-to-moment loop on top of the life layer: what people say to each other, what they do with the pieces at home, and how much they decide for themselves. Like the life layer it is local, seeded (`Life.Hash`) and cheap, with no outside calls, and off when `World.LifeOff`.
+
+- **Conversations** (`Chatter`, `Topics`). Every talk group gets a `ChatState`. Every 3 sim minutes it has a beat: one member raises a topic and the others react. Topics are small talk, the weather and season, work, a hobby (from traits, better when shared), the town event, gossip (only from a notable memory the speaker holds about someone who is not there), a shared memory ("remember the bonfire"), flirting, deep talk, complaining, a joke and teasing. Which are offered and how likely depends on the pair's stage, romance, feelings, moods and traits. Recent topics are down-weighted. Each listener's reaction (`Chatter.Outcome`: lands, falls flat, awkward, offends) comes from the topic, their mood and feelings, the speaker's charisma and a hash. Reactions move the feelings axes, write memories ("good talk", "offended", "heard" for passed-on gossip) and moodlets, grow charisma, and stretch or cut the talk. Passers-by who like the group may join. A bored or upset member drifts off. Talk tires: after about 2½ hours of talking lately a resident takes their leave and turns away new chats for a while.
+- **The player's topics.** A person's card lists "Talk about" topics (`Chatter.TopicsFor`). Picking one (`topic:ID` through the `social` command) starts a chat if needed, and the played person raises it on the next beat.
+- **Pieces** (`LiveOffers`). Extra offers on top of `ObjectActions`, some only in a mood or with a trait:
+  - larder and counter: cook something quick, cook a proper meal, cook for the household, cook angrily (when angry)
+  - bed: relax, cuddle with your partner, brood (when low), cry it out (when sad)
+  - sofa: sit and chat (pulls in someone nearby), cry it out
+  - desk: study, write, plan the week (diligent)
+  - bookcase: browse, read a cookbook, read poetry (night owl)
+  Each has its own needs and mood effects when finished.
+- **Skills** (`Skills`): cooking, charisma, writing and logic, 0–5, stored in the existing `Agent.Skills` list with part `life`. They grow with use, with diminishing returns. A level up gives a moodlet, a memory and a notice. Cooking quality (skill, care, mood and a hash) decides the meal's word ("lovely", "decent", "burnt") and the eaters' moodlet.
+- **Shared meals.** Cooking for the household leaves a `SharedMeal` (one serving per member, kept 6 hours). Household members who eat at home take a serving: a moodlet "Ate Adele's lovely stew" and a memory of who cooked. The cook gets a memory and a moodlet. Residents cook for the household at meal times.
+- **Autonomy** (`Autonomy`). Each person has a level, saved as `AgentLife.Autonomy`: full (default), low (only pressing needs: hunger, sleep, washing, comfort, fun, company, and going to work) or off (they never start anything themselves). The played person is never autonomous. A household member's card has a toggle (`HudCommand.Autonomy`).
+- **Interruptions.** A resident who is starving or exhausted, or swept by strong anger or sadness, breaks off. A polite person (sociable or diligent) finishes the current line and leaves at the next beat. Others walk off mid-sentence, and the speaker gets a "cut me off" moodlet. An urgent need also stops a use in progress, but never sleep, eating, cooking or a trip. The played person only gets a notice.
+- **The why.** `Decisions` keeps the parts each option's score was made of (need, nature, mood, goal, life, other). `Autonomy.Explain` names the top two for the chosen one ("Nap — Tired", "Talk to Jonah — Fancies a chat · Wants: Bring Jonah a small gift"). A resident's card shows it.
+- **Queue.** Waiting uses in the HUD queue get a move-up arrow (`HudCommand.Raise`, `Live.RaiseQueued`), besides Drop and Stop.
+- **For the view.** `AgentSnapshot` adds `TalkTopic`, `TalkLabel`, `TalkLine`, `TalkReaction`, `TalkSpeaker`, `TalkStamp`, `Held` ("groceries", "plate", "book", "umbrella"), `Autonomy`, `WhyWhat` and `Why`. `PeopleView` lets the speaker hold the floor during a beat and plays a gesture by topic (`Play/LiveGestures.cs`: point for gossip, hand on heart for deep talk or flirting). Listeners nod, smile, tilt their head, rub their neck or look hurt. `HudState.Talks` feeds `TalkBubbles`: the topic and line over the speaker, and a one-word reaction over each listener, fading as the line ages. `Held` is not drawn yet.
+- **Saves.** All new fields are optional (`Conversation.chat`, `AgentLife.autonomy`/`talked`/`carry`, `LifeState.meals`). `LifeSave` and `Save.CleanSkills` repair them. Old TypeScript saves load and live.
+- **Stills.** `HudPreview --talk` stands three people together and runs their conversation. In play, `--social=jonah:topic:joke` raises a topic.
+- **Tests.** `tests/Sim/LiveTests.cs` covers outcomes moving relationships, outcomes depending on the listener, gossip only from known memories, the player's topic, mood-only pieces, cooking skill and meal quality, a shared meal, low and off autonomy, the why, polite and rude interruptions, an urgent need breaking an activity, talk stamina, save round trip, repair and old saves, and a week of conversations with content.
+
 ## HUD (`src/Hud/`)
 
 The play HUD from `../src/hud` (`hud.ts`, `action-menu.ts`, `picture.ts`) and the HUD side of `main.ts`, as Godot Control UI. `GameHud` is a `CanvasLayer`; add it, then `hud.Attach(session)`:
@@ -170,7 +194,7 @@ hud.PortraitTexture = portraitViewport.GetTexture();   // optional live portrait
 
 ```bash
 godot --path . res://scenes/HudPreview.tscn -- --shot=out.png --hour=11 [--open=picture|people|homes|card] [--queue] \
-  [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30 [--lived]] [--pace=2] [--seed=S]
+  [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30 [--lived]] [--pace=2] [--seed=S] [--talk]
 ```
 
 ## Creator (`src/Creator/`)
