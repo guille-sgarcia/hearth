@@ -19,7 +19,7 @@ namespace Hearth.Creator;
 public partial class CreatorShell : Control
 {
     static readonly string[] FramingIds = { "full", "upper", "head", "legs", "feet", "hands" };
-    static readonly string[] PoseIds = { "stand", "walk", "sit" };
+    static readonly string[] PoseIds = { "stand", "walk", "sit", "lie" };
     const double TurnStep = Math.PI / 6;
     const double EscAgainMs = 1500;
     const double PreviewDelay = 0.25;

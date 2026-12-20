@@ -28,6 +28,7 @@ public partial class CreatorStage : SubViewport
     CoreLook? liveWant;
     PoseKind pose = PoseKind.Idle;
     MeshInstance3D? stool;
+    Node3D? daybed;
     bool snapped;
     static bool warm;
     double busySince = -1;
@@ -109,6 +110,7 @@ public partial class CreatorStage : SubViewport
         person.Frozen = true;
         person.Phase = 0.6f;
         person.StillWalkSpeed = 1.2f;
+        Place(person);
         person.SetPose(pose, 0);
         turn.AddChild(person);
         shownKey = built.Key;
@@ -190,14 +192,25 @@ public partial class CreatorStage : SubViewport
     public void Zoom(double wheel) => table.Zoom(wheel);
     public void Front() => table.Front();
 
-    /// <summary>stand, walk or sit.</summary>
+    /// <summary>stand, walk, sit or lie (on a daybed, the body side-on to the camera).</summary>
     public void SetPose(string name)
     {
-        pose = name switch { "walk" => PoseKind.Walk, "sit" => PoseKind.Sit, _ => PoseKind.Idle };
+        pose = name switch { "walk" => PoseKind.Walk, "sit" => PoseKind.Sit, "lie" => PoseKind.Sleep, _ => PoseKind.Idle };
         if (stool != null) stool.Visible = pose == PoseKind.Sit;
+        if (daybed != null) daybed.Visible = pose == PoseKind.Sleep;
         if (person == null) return;
         person.Frozen = true;
+        Place(person);
         person.SetPose(pose, 0.3f);
+    }
+
+    const float DaybedHeight = 0.42f;
+
+    /// <summary>Lying, the figure turns side-on on the daybed; otherwise it faces the camera.</summary>
+    void Place(Person p)
+    {
+        p.BedHeight = DaybedHeight;
+        p.Rotation = new Vector3(0, pose == PoseKind.Sleep ? -MathF.PI / 2 : 0, 0);
     }
 
     /// <summary>Seconds the current build has run (or -1).</summary>
@@ -302,5 +315,13 @@ public partial class CreatorStage : SubViewport
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.5f, 0.38f, 0.28f), Roughness = 0.6f },
         };
         turn.AddChild(stool);
+        // A daybed for the lying pose, long side across the view (its head end to the right of the figure).
+        daybed = new Node3D { Name = "Daybed", Visible = false };
+        var frame = new StandardMaterial3D { AlbedoColor = new Color(0.5f, 0.38f, 0.28f), Roughness = 0.6f };
+        var cushion = new StandardMaterial3D { AlbedoColor = new Color(0.62f, 0.66f, 0.6f), Roughness = 0.95f };
+        daybed.AddChild(new MeshInstance3D { Name = "Base", Mesh = new BoxMesh { Size = new Vector3(2.05f, DaybedHeight - 0.12f, 0.72f) }, Position = new Vector3(0.12f, (DaybedHeight - 0.12f) / 2, 0), MaterialOverride = frame });
+        daybed.AddChild(new MeshInstance3D { Name = "Cushion", Mesh = new BoxMesh { Size = new Vector3(2.01f, 0.12f, 0.68f) }, Position = new Vector3(0.12f, DaybedHeight - 0.06f, 0), MaterialOverride = cushion });
+        daybed.AddChild(new MeshInstance3D { Name = "Pillow", Mesh = new BoxMesh { Size = new Vector3(0.34f, 0.08f, 0.5f) }, Position = new Vector3(0.98f, DaybedHeight + 0.02f, 0), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.92f, 0.9f), Roughness = 0.95f } });
+        turn.AddChild(daybed);
     }
 }

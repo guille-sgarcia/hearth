@@ -19,6 +19,7 @@ namespace Hearth.Creator;
 /// <item><c>--live=KEY:VALUE[,KEY:VALUE]</c> once the figure is on show, take these edits in place (a repaint, a
 /// height, a live morph) as a drag would, then shoot; with <c>--exact</c> the same edits are cut as a new figure.</item>
 /// <item><c>--suggest[=SEED]</c> write a suggested backstory for the first person (see the Story zone).</item>
+/// <item><c>--pose=stand|walk|sit|lie</c> the pose on the stage.</item>
 /// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
 /// </list>
 /// </summary>
@@ -95,6 +96,7 @@ public partial class CreatorPreview : Node
             if (args.TryGetValue("shuffle", out var seed)) shell.Run(shell.Vm!.Shuffle.Run(double.Parse(seed)));
             if (args.TryGetValue("library", out var kind)) shell.ShowLibrary(kind == "" ? "person" : kind);
             if (args.ContainsKey("filters")) shell.OpenFilters();
+            if (args.TryGetValue("pose", out var pose)) shell.Stage.SetPose(pose);
             if (args.TryGetValue("suggest", out var story))
                 shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
             if (args.ContainsKey("bench")) { CreatorBench.Run(this, layer.Session.Current().Render); GetTree().Quit(); return; }
