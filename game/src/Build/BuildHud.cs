@@ -27,6 +27,7 @@ public partial class BuildHud : CanvasLayer
     PanelContainer _pieceBar = null!;
     Label _pieceLabel = null!;
     HBoxContainer _swatches = null!;
+    HBoxContainer _row = null!, _view = null!, _second = null!;
     string? _swatchKey;
     ColorRect _swatch = null!;
     PanelContainer _catalog = null!;
@@ -82,10 +83,11 @@ public partial class BuildHud : CanvasLayer
         var w = _frame.Size.X;
         _bar.Position = new Vector2(14, 12);
         _bar.Size = new Vector2(w - 28, 0);
+        FitBar(w - 28);
         _catalog.Position = new Vector2(14, _frame.Size.Y - 252);
         _catalog.Size = new Vector2(w - 28, 240);
         _pieceBar.Position = new Vector2(14, _frame.Size.Y - 252 - 58);
-        _toasts.Position = new Vector2(w / 2 - 160, 96);
+        _toasts.Position = new Vector2(w / 2 - 160, Mathf.Max(96, 12 + _bar.GetCombinedMinimumSize().Y + 12));
         _toasts.Size = new Vector2(320, 0);
     }
 
@@ -112,22 +114,30 @@ public partial class BuildHud : CanvasLayer
         }
         _swatch = new ColorRect { CustomMinimumSize = new Vector2(22, 22), Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, TooltipText = "Sampled finish" };
         row.AddChild(_swatch);
-        row.AddChild(Gap());
+        // Undo, the story and the walls: on the tools' line when the window is wide enough, else on a
+        // second line under it (FitBar), so Cancel and Done never run off the edge.
+        _view = Row(6);
+        _view.AddChild(Gap());
         _undo = Button("BuildTool", "Undo", _mode.Undo, "Undo (Z)");
         _redo = Button("BuildTool", "Redo", _mode.Redo, "Redo (Y)");
-        row.AddChild(_undo);
-        row.AddChild(_redo);
-        row.AddChild(Gap());
-        row.AddChild(Button("BuildTool", "▼", _mode.StoryDown, "Story down (Page Down)"));
+        _view.AddChild(_undo);
+        _view.AddChild(_redo);
+        _view.AddChild(Gap());
+        _view.AddChild(Button("BuildTool", "▼", _mode.StoryDown, "Story down (Page Down)"));
         _story = Text("BuildStory", "Ground");
         _story.CustomMinimumSize = new Vector2(64, 0);
         _story.HorizontalAlignment = HorizontalAlignment.Center;
-        row.AddChild(_story);
-        row.AddChild(Button("BuildTool", "▲", _mode.StoryUp, "Story up (Page Up)"));
+        _view.AddChild(_story);
+        _view.AddChild(Button("BuildTool", "▲", _mode.StoryUp, "Story up (Page Up)"));
         _walls = Button("BuildTool", "Cut", _mode.CycleWalls, "Walls: cut, open, up (H)");
         _camera = Button("BuildTool", "Plan", _mode.ToggleCamera, "Plan camera (T)", toggle: true);
-        row.AddChild(_walls);
-        row.AddChild(_camera);
+        _view.AddChild(_walls);
+        _view.AddChild(_camera);
+        row.AddChild(_view);
+        _row = row;
+        _second = Row(6);
+        _second.Visible = false;
+        column.AddChild(_second);
         var spring = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddChild(spring);
         var purse = Column(0);
@@ -148,6 +158,26 @@ public partial class BuildHud : CanvasLayer
         row.AddChild(Button("BuildDone", "Done", _mode.Done, "Keep the changes"));
         _hint = Text("NoteLabel", "");
         column.AddChild(_hint);
+    }
+
+    /// <summary>Moves undo, the story and the walls to a second line when the top bar is too narrow for one.</summary>
+    void FitBar(float width)
+    {
+        if (_view.GetParent() == _second)
+        {
+            _second.RemoveChild(_view);
+            _row.AddChild(_view);
+            _row.MoveChild(_view, _swatch.GetIndex() + 1);
+        }
+        var pad = _bar.GetThemeStylebox("panel") is { } box ? box.ContentMarginLeft + box.ContentMarginRight : 0;
+        var one = _row.GetCombinedMinimumSize().X + pad <= width;
+        if (!one)
+        {
+            _row.RemoveChild(_view);
+            _second.AddChild(_view);
+        }
+        _second.Visible = !one;
+        _bar.Size = new Vector2(width, 0);
     }
 
     static Control Gap() => new() { CustomMinimumSize = new Vector2(10, 0), MouseFilter = Control.MouseFilterEnum.Ignore };

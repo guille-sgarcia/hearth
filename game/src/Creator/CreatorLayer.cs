@@ -7,7 +7,8 @@ using Hearth.Core.Sim.Look;
 namespace Hearth.Creator;
 
 /// <summary>
-/// mode.ts's host: a canvas layer over everything, scaled like the HUD (max(1, height / 900)), that
+/// mode.ts's host: a canvas layer over everything, scaled like the HUD (max(1, height / 900), and down
+/// below 1 when the window is narrower than the shell's top bar, rail, stage and drawer need), that
 /// holds one <see cref="CreatorShell"/> for a household's members. Done hands the session's
 /// committed members to <c>commit</c> (false keeps the creator open); Cancel just closes.
 /// </summary>
@@ -16,6 +17,8 @@ public partial class CreatorLayer : CanvasLayer
     public const int LayerIndex = 20;
     public CreatorShell Shell { get; private set; } = null!;
     public CreatorSession Session { get; private set; } = null!;
+    /// <summary>The scale the shell is drawn at now.</summary>
+    public float ShellScale { get; private set; } = 1;
     Func<List<Member>, bool> commit = (_) => true;
     /// <summary>Fired once, after Done succeeded (true) or Cancel (false), as the layer frees itself.</summary>
     public event Action<bool>? Closed;
@@ -61,6 +64,7 @@ public partial class CreatorLayer : CanvasLayer
     public override void _Ready()
     {
         GetViewport().SizeChanged += Fit;
+        Shell.MinimumSizeChanged += Fit;
         Fit();
     }
 
@@ -73,6 +77,11 @@ public partial class CreatorLayer : CanvasLayer
     {
         var size = GetViewport().GetVisibleRect().Size;
         float scale = Math.Max(1f, size.Y / 900f);
+        // Never wider than the window: at 1280 px the drawer ran off the right edge.
+        var need = Shell.GetCombinedMinimumSize();
+        if (need.X > 0 && need.X * scale > size.X) scale = Math.Max(0.6f, size.X / need.X);
+        if (need.Y > 0 && need.Y * scale > size.Y) scale = Math.Max(0.6f, Math.Min(scale, size.Y / need.Y));
+        ShellScale = scale;
         Transform = Transform2D.Identity.Scaled(new Vector2(scale, scale));
         Shell.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
         Shell.Position = Vector2.Zero;

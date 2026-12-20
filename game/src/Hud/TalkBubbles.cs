@@ -10,14 +10,18 @@ namespace Hearth.Hud;
 /// <summary>
 /// Live mode's speech bubbles: a small paper tag over whoever speaks (the topic, then the line) and a
 /// one-word reaction over each listener ("Ha!", "Hm.", "Oh…", "Excuse me?"), so a conversation can be
-/// read from across the room. Fed by <see cref="HudState.Talks"/>; placed every frame with the HUD's
-/// projection and faded as the line gets old.
+/// read from across the room. Fed by <see cref="HudState.Talks"/>; placed every frame over the drawn
+/// head (<see cref="GameHud.Anchor"/>, else the captured spot) with the HUD's projection, and faded every
+/// frame as the line gets old: the age the state was captured with runs on at the sim's pace between captures.
 /// </summary>
 public sealed class TalkBubbles
 {
     readonly GameHud hud;
     public Control Root { get; }
     readonly Dictionary<string, (PanelContainer Panel, HudTalk Talk, string Key)> shown = new();
+    /// <summary>When the state in hand was painted (ms ticks), and the sim minutes per real second it ran at.</summary>
+    ulong paintedAt;
+    double pace;
 
     public TalkBubbles(GameHud hud)
     {
@@ -28,6 +32,8 @@ public sealed class TalkBubbles
 
     public void Paint(HudState s)
     {
+        paintedAt = Godot.Time.GetTicksMsec();
+        pace = s.TimeScale;
         var seen = new HashSet<string>();
         foreach (var talk in s.Talks)
         {
@@ -100,20 +106,26 @@ public sealed class TalkBubbles
     {
         if (shown.Count == 0) return;
         var scale = hud.AppliedScale;
+        var since = (Godot.Time.GetTicksMsec() - paintedAt) / 1000.0;
         foreach (var (panel, talk, _) in shown.Values)
         {
             if (!IsInstanceValid(panel)) continue;
-            var spot = hud.Project?.Invoke(new Vector3((float)talk.X, (float)talk.Y, (float)talk.Z));
+            var head = new Vector3((float)talk.X, (float)talk.Y, (float)talk.Z);
+            if (hud.Anchor?.Invoke(talk.AgentId) is { } drawn) head = new Vector3(drawn.X, (float)talk.Y, drawn.Z);
+            var spot = hud.Project?.Invoke(head);
             if (spot is not { } p) { panel.Visible = false; continue; }
             panel.Visible = true;
             p /= scale;
             var size = panel.GetCombinedMinimumSize();
             panel.Size = size;
             panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - 6);
-            var fade = Math.Clamp((HudCapture.TALK_SHOWN - talk.Age) / 0.8, 0.25, 1);
+            var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);
         }
     }
+
+    /// <summary>A bubble's opacity at this age (sim minutes): whole, then fading over the last 0.8 minutes to a quarter.</summary>
+    public static double Fade(double age) => Math.Clamp((HudCapture.TALK_SHOWN - age) / 0.8, 0.25, 1);
 
     static bool IsInstanceValid(GodotObject node) => GodotObject.IsInstanceValid(node);
 }

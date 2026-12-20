@@ -78,9 +78,14 @@ public partial class Soundscape : Node
         GetTree().NodeAdded -= OnNodeAdded;
     }
 
+    static readonly StringName ClickMeta = "hearth_click";
+
     void OnNodeAdded(Node node)
     {
-        if (node is BaseButton b) b.Pressed += Click;
+        // (Once per button: a button moved to another parent, as the HUD's folding shelf does, enters again.)
+        if (node is not BaseButton b || (b.HasMeta(ClickMeta) && b.GetMeta(ClickMeta).AsUInt64() == GetInstanceId())) return;
+        b.SetMeta(ClickMeta, GetInstanceId());
+        b.Pressed += Click;
     }
 
     static AudioStream? Load(string name)

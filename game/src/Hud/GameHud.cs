@@ -31,6 +31,9 @@ public partial class GameHud : CanvasLayer
     /// <summary>Screen point of a world point (the play camera's <c>UnprojectPosition</c>), or null behind it. Places the action card.</summary>
     public Func<Vector3, Vector2?>? Project { get; set; }
 
+    /// <summary>Where a person is drawn now (their feet), for talk bubbles that follow the figure between captures; null: the captured spot.</summary>
+    public Func<string, Vector3?>? Anchor { get; set; }
+
     /// <summary>Picture settings changed in the panel (already saved to user://picture.json): apply them.</summary>
     public event Action<Hearth.View.PictureSettings>? PictureChanged;
 
@@ -62,6 +65,15 @@ public partial class GameHud : CanvasLayer
     HBoxContainer bonds = null!;
     string bondsKey = "";
     Button moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
+    // The shelf's buttons: all eight in a 4×2 grid when the window is wide enough; on a narrow one
+    // the grid keeps Make over, People and Build, and the rest go in the More pop-up.
+    GridContainer journal = null!;
+    Button[] journalButtons = null!, overflowButtons = null!;
+    Button moreButton = null!;
+    PanelContainer morePanel = null!;
+    VBoxContainer moreList = null!;
+    bool compact;
+    float fullNeed;
     PanelContainer prompt = null!;
     Label promptLabel = null!;
     VBoxContainer toasts = null!;
@@ -137,6 +149,8 @@ public partial class GameHud : CanvasLayer
         popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
         popups.Register(picture.Root, (open) => picture.Toggle(open));
         popups.Register(card.Root, (open) => { if (!open) card.Close(); });
+        frame.AddChild(morePanel);
+        popups.Register(morePanel, ToggleMore);
 
         GetViewport().SizeChanged += Relayout;
         Relayout();
@@ -181,7 +195,62 @@ public partial class GameHud : CanvasLayer
         picture.Layout(size);
         // Too narrow for the bonds beside the journal (style.css hid them under 1120px).
         bonds.Visible = size.X >= 1300;
+        FitShelf(size.X);
+        var moreSize = new Vector2(Mathf.Max(150, morePanel.GetCombinedMinimumSize().X), morePanel.GetCombinedMinimumSize().Y);
+        morePanel.Size = moreSize;
+        morePanel.Position = new Vector2(size.X - 16 - moreSize.X, size.Y - ShelfHeight - 12 - moreSize.Y);
     }
+
+    /// <summary>Folds the shelf's less used buttons into More when the full grid would run off the edge.</summary>
+    void FitShelf(float width)
+    {
+        if (!compact)
+        {
+            fullNeed = shelf.GetCombinedMinimumSize().X;
+            if (fullNeed > width) SetCompact(true);
+        }
+        else if (fullNeed <= width)
+        {
+            SetCompact(false);
+            fullNeed = shelf.GetCombinedMinimumSize().X;
+            if (fullNeed > width) SetCompact(true);
+        }
+    }
+
+    void SetCompact(bool on)
+    {
+        if (compact == on && journal.GetChildCount() > 0) return;
+        compact = on;
+        if (!on && morePanel.Visible) ToggleMore(false);
+        foreach (var b in journalButtons.Append(moreButton)) b.GetParent()?.RemoveChild(b);
+        if (on)
+        {
+            journal.Columns = 2;
+            foreach (var b in journalButtons.Except(overflowButtons)) journal.AddChild(b);
+            journal.AddChild(moreButton);
+            foreach (var b in overflowButtons) moreList.AddChild(b);
+        }
+        else
+        {
+            journal.Columns = 4;
+            foreach (var b in journalButtons) journal.AddChild(b);
+        }
+    }
+
+    /// <summary>Opens or closes the More pop-up (the shelf's folded buttons).</summary>
+    void ToggleMore(bool open)
+    {
+        if (open) ClosePopups(morePanel);
+        moreButton.SetPressedNoSignal(open);
+        HudParts.Show(morePanel, open, new Vector2(morePanel.Size.X, morePanel.Size.Y));
+        if (open && KeyboardNav) Callable.From(() => FirstFocus(morePanel)?.GrabFocus()).CallDeferred();
+    }
+
+    /// <summary>Opens More, when the shelf is folded (a preview's <c>--open=more</c>).</summary>
+    internal void OpenMore() { if (compact) ToggleMore(true); }
+
+    /// <summary>True while the shelf's less used buttons are folded into More.</summary>
+    internal bool Compact => compact;
 
     void BuildShelf()
     {
@@ -324,7 +393,7 @@ public partial class GameHud : CanvasLayer
         bonds = Row(14);
         bonds.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         side.AddChild(bonds);
-        var journal = new GridContainer { Columns = 4, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        journal = new GridContainer { Columns = 4, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         journal.AddThemeConstantOverride("h_separation", 2);
         journal.AddThemeConstantOverride("v_separation", 2);
         homesButton = Button("Button", "Homes", () => menus.TogglePeopleOrHomes(homes: true), "Play another household on the lane");
@@ -339,7 +408,16 @@ public partial class GameHud : CanvasLayer
         var save = Button("Button", "Save", () => Post(new HudCommand.Save()), "Save the day");
         var load = Button("Button", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
         var build = Button("Button", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
-        foreach (var b in new[] { homesButton, moneyButton, makeOver, peopleButton, pictureButton, save, load, build }) journal.AddChild(b);
+        journalButtons = new[] { homesButton, moneyButton, makeOver, peopleButton, pictureButton, save, load, build };
+        overflowButtons = new[] { homesButton, moneyButton, pictureButton, save, load };
+        moreButton = Button("Button", "More", () => ToggleMore(!morePanel.Visible || morePanel.Modulate.A < 1), "Homes, money, picture, save and load", toggle: true);
+        morePanel = Make<PanelContainer>("MenuPanel", "MoreMenu");
+        morePanel.Visible = false;
+        moreList = Column(4);
+        morePanel.AddChild(moreList);
+        // A button in More closes it once pressed (its own pop-up, if any, opens in its place).
+        foreach (var b in overflowButtons) b.Pressed += () => { if (morePanel.Visible && morePanel.IsAncestorOf(b)) ToggleMore(false); };
+        SetCompact(false);
         side.AddChild(journal);
     }
 
@@ -586,7 +664,12 @@ public partial class GameHud : CanvasLayer
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (e is InputEventMouseButton { Pressed: true } click) menus.ClickedAt(click.Position / AppliedScale);
+        if (e is InputEventMouseButton { Pressed: true } click)
+        {
+            var at = click.Position / AppliedScale;
+            menus.ClickedAt(at);
+            if (morePanel.Visible && !morePanel.GetGlobalRect().HasPoint(at) && !moreButton.GetGlobalRect().HasPoint(at)) ToggleMore(false);
+        }
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
@@ -598,7 +681,7 @@ public partial class GameHud : CanvasLayer
             case Key.Tab when GetViewport().GuiGetFocusOwner() == null:
                 // Keyboard play starts at the shelf's first button (or the open pop-up's).
                 KeyboardNav = true;
-                var open = new Control[] { card.Root, picture.Root, menus.People, menus.Homes }.FirstOrDefault((c) => c.Visible);
+                var open = new Control[] { card.Root, picture.Root, menus.People, menus.Homes, morePanel }.FirstOrDefault((c) => c.Visible);
                 (open != null ? FirstFocus(open) : FirstFocus(shelf))?.GrabFocus();
                 break;
             case Key.Space:

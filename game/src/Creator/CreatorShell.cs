@@ -24,6 +24,7 @@ public partial class CreatorShell : Control
     const double EscAgainMs = 1500;
     const double PreviewDelay = 0.25;
     const double ToastSeconds = 2.6;
+    const double KeysSeconds = 4.5;
 
     readonly ISession session;
     readonly Catalogue cat;
@@ -239,9 +240,12 @@ public partial class CreatorShell : Control
 
         toast.AddChild(toastText);
         stageArea.AddChild(toast);
-        void PlaceToast() => toast.Position = new Vector2((stageArea.Size.X - toast.Size.X) / 2, stageArea.Size.Y - toast.Size.Y - 74);
+        // Under the framing bar at the top of the stage, where it covers sky rather than the feet and the
+        // turn and pose controls along the bottom.
+        void PlaceToast() => toast.Position = new Vector2((stageArea.Size.X - toast.Size.X) / 2, 12 + topRow.Size.Y + 10);
         toast.Resized += PlaceToast;
         stageArea.Resized += PlaceToast;
+        topRow.Resized += PlaceToast;
     }
 
     static PanelContainer Glass(Control inner)
@@ -638,12 +642,12 @@ public partial class CreatorShell : Control
         if (showFit != fitting.Visible) fitting.Visible = showFit;
     }
 
-    public void Toast(string text)
+    public void Toast(string text, double seconds = ToastSeconds)
     {
         toastText.Text = text;
         toast.ResetSize();
         HudParts.Show(toast, true);
-        toastLeft = ToastSeconds;
+        toastLeft = seconds;
     }
 
     // ── flows ───────────────────────────────────────────────────────────────
@@ -897,7 +901,8 @@ public partial class CreatorShell : Control
     public override void _Ready()
     {
         Render();
-        Toast(CreatorText.KeysHelp);
+        // The keys, once, for a few seconds; then it fades.
+        Toast(CreatorText.KeysHelp, KeysSeconds);
     }
 
     public override void _ExitTree() => unsubscribe();

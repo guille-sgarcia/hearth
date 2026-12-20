@@ -231,9 +231,33 @@ public sealed class ActionCard
         var x = right + gap;
         if (x + width > size.X - margin) x = left - width - gap;
         var yTop = Math.Min(size.Y - Root.Size.Y - 100, Math.Max(margin, top));
-        var target = new Vector2(Math.Max(margin, x), yTop);
+        var target = Avoid(new Rect2(new Vector2(Math.Max(margin, x), yTop), Root.Size), size, margin);
         // Glide rather than jump as the view turns.
         Root.Position = Root.Position.DistanceTo(target) > 200 ? target : Root.Position.Lerp(target, 0.45f);
+    }
+
+    /// <summary>
+    /// Moves the card off the action queue and the workplace board, which sit over the shelf: up above
+    /// what it covers if it fits there, else to whichever side has room.
+    /// </summary>
+    Vector2 Avoid(Rect2 rect, Vector2 size, float margin)
+    {
+        foreach (var other in new Control?[] { Queue, hud.duty?.Root })
+        {
+            if (other is not { Visible: true } || other.Modulate.A < 0.05f) continue;
+            var keep = new Rect2(other.Position, other.Size).Grow(6);
+            if (!rect.Intersects(keep)) continue;
+            if (keep.Position.Y - rect.Size.Y >= margin)
+                rect.Position = new Vector2(rect.Position.X, keep.Position.Y - rect.Size.Y);
+            else
+            {
+                var leftRoom = keep.Position.X - margin;
+                var rightRoom = size.X - margin - keep.End.X;
+                rect.Position = new Vector2(rightRoom >= rect.Size.X || rightRoom > leftRoom ? keep.End.X : keep.Position.X - rect.Size.X, rect.Position.Y);
+                rect.Position = new Vector2(Math.Clamp(rect.Position.X, margin, Math.Max(margin, size.X - margin - rect.Size.X)), rect.Position.Y);
+            }
+        }
+        return rect.Position;
     }
 
     void PaintQueue(HudState s)
