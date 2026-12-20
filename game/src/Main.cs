@@ -51,6 +51,8 @@ public partial class Main : Node3D
     /// <summary>--build[=OPS]: a still opens build mode once the figures are cut and runs these ops (BuildScript).</summary>
     string? _buildOps;
     BuildScript? _buildScript;
+    /// <summary>--pick=raised: at the still, check every piece placed in build mode is picked by a click on it.</summary>
+    string? _pick;
     /// <summary>--hud=off: a still without the HUD (to compare the picture under it).</summary>
     bool _hudOff;
     int _frames;
@@ -91,6 +93,7 @@ public partial class Main : Node3D
             {
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
+                case "--pick": _pick = value; break;
                 case "--hud" when value == "off": _hudOff = true; break;
                 case "--frames" when int.TryParse(value, out var f): _settle = f; break;
                 case "--hour" when double.TryParse(value, CultureInfo.InvariantCulture, out var h): hour = h; break;
@@ -319,6 +322,7 @@ public partial class Main : Node3D
             GD.Print($"Shot at {_state.Hour:0.00} h, {_session.Snapshot.Agents.Count} agents, {Engine.GetFramesPerSecond():0} fps, sim {_session.Sim.SubstepMs:0.00} ms/substep");
             foreach (var agent in _session.Snapshot.Agents)
                 GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}");
+            if (_pick != null) PickCheck();
             var image = GetViewport().GetTexture()?.GetImage();
             if (image != null) image.SavePng(_shot);
             else GD.PushWarning("No picture to save (headless?)");
@@ -328,6 +332,30 @@ public partial class Main : Node3D
             var pid = OS.GetProcessId();
             _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
         }
+    }
+
+    /// <summary>
+    /// Play's picking of pieces placed in build mode: each one's middle, projected to the screen, is
+    /// aimed at as a click would be, and what play would act on is printed ("Pick raised-bed-1: raised-bed-1").
+    /// </summary>
+    void PickCheck()
+    {
+        var camera = _view.Camera;
+        var size = GetViewport().GetVisibleRect().Size;
+        int seen = 0, hit = 0;
+        foreach (var obj in _session.Snapshot.Objects)
+        {
+            if (!obj.Id.StartsWith("raised-")) continue;
+            var at = new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);
+            if (camera.IsPositionBehind(at)) continue;
+            var screen = camera.UnprojectPosition(at);
+            if (screen.X < 0 || screen.Y < 0 || screen.X > size.X || screen.Y > size.Y) continue;
+            seen++;
+            var click = _input.Aim(screen);
+            if (click.ObjectId == obj.Id) hit++;
+            GD.Print($"Pick {obj.Id} ({obj.Kind}) at {screen.X:0},{screen.Y:0}: {click.ObjectId ?? click.PersonId ?? (click.Ground != null ? "floor" : "nothing")}");
+        }
+        GD.Print($"Picked {hit} of {seen} placed pieces on screen");
     }
 
     public override void _ExitTree()
