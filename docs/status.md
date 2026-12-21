@@ -6,6 +6,46 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Play memory, HUD fit and play-scene checks (`game/`), 20 Dec 2026
+
+The full play scene runs on the shared render machine again, so what tests covered was checked in real play stills. The README's Play, HUD, Creator, Build and World sections (`game/README.md`) have the details.
+
+**Memory**
+- Where it went (software Vulkan, `--mem` and `--census`): most of the play scene's RSS is the software renderer's compiled shader code, about 15 MB per pipeline and growing a little each frame as new texture and sampler pairs are drawn. The game's own data was the rest: a managed heap of about 1.4 GB that held every figure's build-time fields, 830 MB of Godot static memory, and about 930 MB of video memory at the first frame.
+- Cut for everyone: figures drop their build data once cut, and the builder thread collects after each one (managed heap 1.4 GB → 130–220 MB with every figure in). Lane materials fold onto fewer shader feature sets (15 shaders → 9). The portrait draws only the people, with an environment that has no SDFGI or fog. The sun's shadow atlas is 4096, not 8192. Low turns anisotropic filtering off.
+- Numbers on this machine (RSS sampled from `/proc`):
+  - Full play at High with all 9 residents and 10 passers-by, before: peak 10.86 GB, then killed for memory before the still.
+  - The same run after: it reaches the still at 8.7 GB, with a peak of 10.16 GB while pipelines compile. At the still: video 1.72 GB (textures 0.94 GB, buffers 0.69 GB), managed 140 MB, Godot static 219 MB.
+  - Low with 2 to 5 people: 8.0–8.7 GB at the still. Headless with all 19 figures: peak 3.87 GB → 2.13 GB.
+- Not measured on a real GPU, where pipelines cost far less.
+
+**HUD fit (stills at 1280×720 and 1920×1080)**
+- The play shelf folds Homes, money, picture, save and load into a More pop-up when its grid would not fit. It also folds at 1920×1080 while the bonds show.
+- The action queue wraps clear of the duty board. A person's card steps off the queue and the board.
+- Build mode's view buttons wrap to a second line when the bar is narrow. Done shows at both sizes.
+- The creator shell scales to fit 1600 logical px, so at 1280×720 nothing is cut off. Its toasts sit under the framing bar, and the key hint fades after 4.5 s.
+- Talk bubbles fade every frame and follow the speaker as drawn.
+
+**Found and fixed in play**
+- A topic picked for someone across the room did nothing. The chat's walk was dropped, so the pair sat in a group with nobody talking (`Chatter.Raise`; test added). With the fix, `--social=adele:topic:joke` shows Mira walking over, a "Joke" bubble over her and "Okay." over Adele.
+- Clicks into a cut-away house landed on its hidden roof, whose collision stays. `LanePick.Ray` now passes through hidden colliders. The pick check now hits a radio placed in build mode.
+- Built-in pieces of an adopted house carried the lane's old ids, which the sim no longer has. They now carry the sim's, and the plant and rugs get pick boxes.
+- From above, rain streaks over a house with its roof off looked like rain indoors. Now no rain is drawn over that house.
+- In snow the whole lane, road included, was one flat white sheet. Now the road and paths wear into grey runs with the asphalt showing, pitched roofs hold a thinner coat, and snow is no brighter than paper.
+- The held plate stood on its rim. It is now kept level in the world.
+- The portrait follows the head's facing, so someone turned to a talk partner is seen face on.
+
+**Verified**
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 774 tests.
+- Play stills: High with everyone; talk; rain; snow, with snow off for comparison; the pick check. Also HudPreview with a queue and the More menu, and BuildPreview and CreatorPreview at both sizes.
+
+**Left**
+- On the software renderer the portrait can be blank for the first frames, while its pipelines compile (seen with 6 settle frames, fine with 30).
+- The adopted Ash plant was not visible at its spot in the pick still, and the pick check missed it (its drawn bounds sit at the floor). Not chased.
+- Gestures over talkers were not judged from stills. Mira's arm is out mid-line, but one frame cannot show a gesture.
+- At 1920×1080 the shelf folds into More because of the bonds. Showing the full grid there would mean hiding the bonds.
+- The play scene still needs 8–10 GB on this machine. The VBCSCompiler servers that every agent's `dotnet build` leaves behind hold another 5–7 GB for about 10 minutes. Build with `-p:UseSharedCompilation=false -nodeReuse:false` on the shared machine.
+
 ## Gaps in build and live mode closed (`game/`), 20 Dec 2026
 
 Follow-up to the build-mode and live-mode entries below. Details are in `game/README.md` (Build, Life, Live).
