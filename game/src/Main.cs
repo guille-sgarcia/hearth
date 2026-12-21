@@ -376,7 +376,8 @@ public partial class Main : Node3D
         {
             if (!obj.Id.StartsWith("raised-")) continue;
             placed++;
-            var at = new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);
+            // Aim at the middle of what is drawn for it (a plant is shorter than a fixed 0.75 m), else there.
+            var at = DrawnMiddle(obj.Id) ?? new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);
             var screen = camera.UnprojectPosition(at);
             if (camera.IsPositionBehind(at) || screen.X < 0 || screen.Y < 0 || screen.X > size.X || screen.Y > size.Y)
             {
@@ -385,10 +386,41 @@ public partial class Main : Node3D
             }
             seen++;
             var click = _input.Aim(screen);
+            {
+                var from = camera.ProjectRayOrigin(screen);
+                using var ray = LanePick.Ray(camera, screen);
+                if (ray.Count > 0 && ray["collider"].AsGodotObject() is Node c) GD.Print($"  ray hits {c.GetPath()} at {(Vector3)ray["position"]} (aimed {at})");
+            }
             if (click.ObjectId == obj.Id) hit++;
             GD.Print($"Pick {obj.Id} ({obj.Kind}) at {screen.X:0},{screen.Y:0}: {click.ObjectId ?? click.PersonId ?? (click.Ground != null ? "floor" : "nothing")}");
         }
         GD.Print($"Picked {hit} of {seen} placed pieces on screen ({placed} placed in all, of {_session.Snapshot.Objects.Count} objects)");
+    }
+
+    /// <summary>A point high in the drawn bounds of the node carrying this sim id as <c>hearth_use</c>, or null.</summary>
+    Vector3? DrawnMiddle(string id)
+    {
+        var stack = new Stack<Node>();
+        stack.Push(GetTree().Root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (node is Node3D n3 && n3.HasMeta("hearth_use") && n3.GetMeta("hearth_use").AsString() == id)
+            {
+                Godot.Aabb? box = null;
+                foreach (var child in n3.FindChildren("*", "VisualInstance3D", true, false))
+                    if (child is VisualInstance3D v && v.IsVisibleInTree())
+                    {
+                        var b = v.GlobalTransform * v.GetAabb();
+                        box = box is { } have ? have.Merge(b) : b;
+                    }
+                if (n3 is VisualInstance3D self) box = box is { } have2 ? have2.Merge(self.GlobalTransform * self.GetAabb()) : self.GlobalTransform * self.GetAabb();
+                // Seven tenths up its height: the middle of a pot plant is at the floor.
+                return box is { } bounds ? new Vector3(bounds.GetCenter().X, bounds.Position.Y + bounds.Size.Y * 0.7f, bounds.GetCenter().Z) : null;
+            }
+            foreach (var child in node.GetChildren()) stack.Push(child);
+        }
+        return null;
     }
 
     public override void _ExitTree()
