@@ -73,13 +73,19 @@ public partial class CreatorLayer : CanvasLayer
         if (GetViewport() is { } vp) vp.SizeChanged -= Fit;
     }
 
+    /// <summary>The logical width the shell needs for its top bar and drawer side by side.</summary>
+    const float DesignWidth = 1600f;
+
     void Fit()
     {
         var size = GetViewport().GetVisibleRect().Size;
         float scale = Math.Max(1f, size.Y / 900f);
-        // Never wider than the window: at 1280 px the drawer ran off the right edge.
+        // Never wider than the window: at 1280 px the top bar's Cancel and Done and the drawer ran off the
+        // right edge. The shell's own minimum size does not see that (its bars are laid out by hand), so
+        // it also keeps to the width it was laid out for.
         var need = Shell.GetCombinedMinimumSize();
-        if (need.X > 0 && need.X * scale > size.X) scale = Math.Max(0.6f, size.X / need.X);
+        need.X = Math.Max(need.X, DesignWidth);
+        if (need.X * scale > size.X) scale = Math.Max(0.6f, size.X / need.X);
         if (need.Y > 0 && need.Y * scale > size.Y) scale = Math.Max(0.6f, Math.Min(scale, size.Y / need.Y));
         ShellScale = scale;
         Transform = Transform2D.Identity.Scaled(new Vector2(scale, scale));
