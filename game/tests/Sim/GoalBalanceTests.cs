@@ -72,7 +72,8 @@ public sealed class ScriptedPlayer
         var home = world.Households.First((h) => h.Id == me.HouseholdId);
         var purse = world.Economy.Households.First((h) => h.Id == me.HouseholdId).Marks;
         if (purse <= 0) Broke += 1;
-        if (home.Tenure != "own" && purse >= HomeHousing.PurchaseMarks(home.HomeChunkId) + 15) HomeHousing.SetTenure(world, home.Id, "own");
+        if (home.Tenure != "own" && purse >= HomeHousing.PriceOf(world, home.HomeChunkId) + 15) HomeHousing.SetTenure(world, home.Id, "own");
+        if (Spends) Spend(me, needs.Fun, purse);
 
         var minute = world.Clock.Minute % 1440;
         var night = minute >= 22.5 * 60 || minute < 6.5 * 60;
@@ -103,6 +104,21 @@ public sealed class ScriptedPlayer
         if (needs.Fun < 25 && (OnFixture("watch", "television") || OnFixture("listen", "stereo", "radio") || OnFixture("read", "bookcase"))) return;
         if (night) { OnFixture("sleep", "bed"); return; }
         if (Pursue(me, minute)) GoalActions += 1;
+    }
+
+    /// <summary>Buys what it can as soon as it can (else it only saves, for the house and after).</summary>
+    public bool Spends;
+    public List<string> Bought = new();
+
+    void Spend(Agent me, double fun, double purse)
+    {
+        void Got(string kind, string target, string what)
+        {
+            if (HomePurse.Buy(world, me, kind, target).Ok) Bought.Add(what);
+        }
+        if (fun < 40 && purse > 30) Got("treat", "", "treat");
+        if (me.Needs.Hunger < 40 && purse > 40) Got("supper", "", "supper");
+        if (HomePurse.Offers(world, me).FirstOrDefault() is { } buy && purse >= buy.Marks + 20) Got(buy.Kind, buy.Target, buy.Label);
     }
 
     bool Pursue(Agent me, double minute)
@@ -163,9 +179,14 @@ public class GoalBalanceTests
     readonly ITestOutputHelper output;
     public GoalBalanceTests(ITestOutputHelper output) => this.output = output;
 
-    sealed record Run(string Line, double[] Steps, double? Finished, ScriptedPlayer Player, double Purse);
+    sealed record Run(string Line, double[] Steps, double? Finished, ScriptedPlayer Player, double Purse)
+    {
+        public List<double> Purses = new();
+        public double In, Out;
+        public bool Owns;
+    }
 
-    static Run PlayOut(double seed, string who, string? goal, double days)
+    static Run PlayOut(double seed, string who, string? goal, double days, bool spends = false)
     {
         var world = Worlds.CreateLane(seed);
         Life.Ensure(world);
@@ -174,7 +195,7 @@ public class GoalBalanceTests
         me.Role = "player";
         me.Action = null;
         Streams.ApplyStream(world);
-        var player = new ScriptedPlayer(world, who);
+        var player = new ScriptedPlayer(world, who) { Spends = spends };
         var key = goal;
         // (Someone from another house; a spark where there is none.)
         if (key == "friend") key = "friend:" + world.Agents.Where((a) => a.HouseholdId != me.HouseholdId).OrderBy((a) => SocialModel.Feelings(world, me.Id, a.Id).Friendship).First().Id;
@@ -189,18 +210,24 @@ public class GoalBalanceTests
         var start = Life.Now(world);
         var held = me.Life!.Goals!.Held[0];
         var at = new List<double>();
+        var purses = new List<double>();
+        double had = world.Economy.Households.First((h) => h.Id == me.HouseholdId).Marks, gained = 0, lost = 0;
         for (var t = 0; t < days * 144; t++)
         {
             player.Play();
             // Ten sim minutes.
             SimLoop.Simulate(world, 40.0 / 6);
+            var holds = world.Economy.Households.First((h) => h.Id == me.HouseholdId).Marks;
+            if (holds > had) gained += holds - had; else lost += had - holds;
+            had = holds;
+            if ((t + 1) % 144 == 0) purses.Add(holds);
             while (at.Count < held.Done.Count) at.Add((Life.Now(world) - start) / 1440);
         }
         var purse = world.Economy.Households.First((h) => h.Id == me.HouseholdId).Marks;
         var days1 = held.Finished is double f ? (f - start) / 1440 : (double?)null;
         var others = world.Agents.Where((a) => a.Id != who).Select((a) => a.Life!.Goals).Where((b) => b != null).ToList();
         var line = $"{who,-6} {key,-14} steps {string.Join(" ", at.Select((d, i) => $"{held.Done[i] + 1}@{d:0.0}")),-28} {(days1 is double d1 ? $"done day {d1:0.0}" : "open: " + string.Join("; ", LifeGoals.StepsOf(world, me, key).Where((s) => !s.Done).Select((s) => $"{s.Label} {s.Have:0.#}/{s.Need:0.#}")))} | needs {player.NeedLine} | work {player.WorkedHours / days:0.0} h/day, goal acts {player.GoalActions / days:0.0}/day, purse {purse}, broke {player.Broke / 6:0} h | others: {others.Sum((b) => b!.Held.Count((h) => h.Finished != null))} finished, {others.Sum((b) => b!.Held.Sum((h) => h.Done.Count))} steps";
-        return new Run(line, at.ToArray(), days1, player, purse);
+        return new Run(line, at.ToArray(), days1, player, purse) { Purses = purses, In = gained, Out = lost, Owns = world.Households.First((h) => h.Id == me.HouseholdId).Tenure == "own" };
     }
 
     /// <summary>
@@ -215,12 +242,54 @@ public class GoalBalanceTests
         var goals = only ?? new[] { "cook", "home", "friend", "mend", "love", "work", "street", "listen", "write", "mind", "save" };
         foreach (var goal in goals)
             foreach (var (who, seed) in people)
+                Say(output, PlayOut(seed, who, goal, double.Parse(Environment.GetEnvironmentVariable("HEARTH_BALANCE_DAYS") ?? "14")).Line);
+    }
+
+    static void Say(ITestOutputHelper output, string line)
+    {
+        output.WriteLine(line);
+        // (The runs are long: HEARTH_BALANCE_OUT=FILE has each line as it comes.)
+        if (Environment.GetEnvironmentVariable("HEARTH_BALANCE_OUT") is { Length: > 0 } file) System.IO.File.AppendAllText(file, line + "\n");
+    }
+
+    /// <summary>Fun in each home over a week with everyone living by themselves (<c>HEARTH_BALANCE=1</c>).</summary>
+    [Fact]
+    public void AWeekOfFunByHome()
+    {
+        if (Environment.GetEnvironmentVariable("HEARTH_BALANCE") != "1") return;
+        var sum = new Dictionary<string, (double Total, double Low, double Count)>();
+        foreach (var seed in new[] { 1.0, 2.0, 3.0 })
+        {
+            var world = Worlds.CreateLane(seed);
+            Life.Ensure(world);
+            foreach (var agent in world.Agents) agent.Role = "resident";
+            for (var t = 0; t < 7 * 48; t++)
             {
-                var line = PlayOut(seed, who, goal, double.Parse(Environment.GetEnvironmentVariable("HEARTH_BALANCE_DAYS") ?? "14")).Line;
-                output.WriteLine(line);
-                // (The run is long: HEARTH_BALANCE_OUT=FILE has each line as it comes.)
-                if (Environment.GetEnvironmentVariable("HEARTH_BALANCE_OUT") is { Length: > 0 } file) System.IO.File.AppendAllText(file, line + "\n");
+                SimLoop.Simulate(world, 20);
+                foreach (var agent in world.Agents)
+                {
+                    var fun = Needs.MotiveLevelsOf(agent).Fun;
+                    var was = sum.GetValueOrDefault(agent.HouseholdId);
+                    sum[agent.HouseholdId] = (was.Total + fun, was.Low + (fun < 15 ? 1 : 0), was.Count + 1);
+                }
             }
+        }
+        foreach (var (home, (total, low, count)) in sum) Say(output, $"fun {home,-8} mean {total / count:0} below 15: {low / count * 100:0}%");
+    }
+
+    /// <summary>The purse at each midnight for four plain players over a fortnight (<c>HEARTH_BALANCE=1</c>).</summary>
+    [Fact]
+    public void AFortnightOfPurses()
+    {
+        if (Environment.GetEnvironmentVariable("HEARTH_BALANCE") != "1") return;
+        foreach (var (who, seed) in new[] { ("mira", 1.0), ("adele", 2.0), ("nia", 3.0), ("soren", 4.0) })
+        {
+            foreach (var spends in new[] { false, true })
+            {
+            var run = PlayOut(seed, who, "work", 14, spends);
+            Say(output, $"purse {who,-6} {(spends ? "spends" : "saves ")} {string.Join(" ", run.Purses.Select((p) => $"{p:0}"))} | in {run.In:0} out {run.Out:0} | owns {run.Owns} | needs {run.Player.NeedLine}{(run.Player.Bought.Count > 0 ? $" | bought {string.Join(", ", run.Player.Bought.GroupBy((b) => b).Select((g) => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key))}" : "")}");
+            }
+        }
     }
 
     /// <summary>The plain player reaches a first step within two days, and nobody runs themselves into the ground for it.</summary>

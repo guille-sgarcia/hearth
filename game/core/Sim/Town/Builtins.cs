@@ -28,7 +28,7 @@ public static class Builtins
         public double Story { get; init; }
         /// <summary>Drawn from a kit or prop file rather than by the lane's own nodes (null: the lane draws it).</summary>
         public KitDraw? Kit { get; init; }
-        /// <summary>A newcomer's (<see cref="Furnish.SPARES"/>): part of the house only once somebody has brought it.</summary>
+        /// <summary>Part of the house only where the world has it: a newcomer's (<see cref="Furnish.SPARES"/>) or a new game's comfort (<see cref="Furnish.COMFORTS"/>).</summary>
         public bool Spare { get; init; }
     }
 
@@ -104,6 +104,9 @@ public static class Builtins
         ("counter", _) => ("table", null),
         ("lamp", _) => ("prop", "decor/floor-lamp"),
         ("sink", _) => ("prop", "sink"),
+        ("television", _) => ("prop", "television"),
+        ("bookcase", _) => ("prop", "bookcase"),
+        ("stereo", _) => ("prop", "stereo"),
         _ => ("prop", null),
     };
 
@@ -133,8 +136,8 @@ public static class Builtins
         foreach (var piece in Furnish.Every)
         {
             if (!all.TryGetValue(piece.ChunkId, out var list)) continue;
-            var (kind, catalog) = PieceKind(piece.Kind, piece.Kind);
-            list.Add(new Def(piece.Id, piece.ChunkId, kind, catalog, piece.X, piece.Z, Math.Max(0.4, piece.Sx), Math.Max(0.4, piece.Sz), piece.Id, Array.Empty<string>(), piece.Label) { Spare = Furnish.IsSpare(piece.Id) });
+            var (kind, catalog) = PieceKind(piece.Kind, piece.Fixture);
+            list.Add(new Def(piece.Id, piece.ChunkId, kind, catalog, piece.X, piece.Z, Math.Max(0.4, piece.Sx), Math.Max(0.4, piece.Sz), piece.Id, Array.Empty<string>(), piece.Label) { Spare = Furnish.IsExtra(piece.Id) });
         }
         // Decor the lane file dresses the houses with: a rug in each front room, Ash's second rug and its plant.
         foreach (var house in HOUSES)
