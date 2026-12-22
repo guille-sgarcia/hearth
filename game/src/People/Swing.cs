@@ -19,6 +19,27 @@ public struct Around
     public float Near;
 }
 
+/// <summary>
+/// How much of the cloth's and hair's own motion a person gets (<see cref="Around.Near"/>): all of it near
+/// the eye, none far off or out of sight, where the skinned pose alone is drawn. It moves between
+/// the two over a third of a second, so neither shows as a step.
+/// </summary>
+public struct Nearness
+{
+    /// <summary>Within this distance of the eye (metres) the motion is worked out; from there on it fades, and past the second it is not.</summary>
+    public const float Full = 12, None = 16;
+    const float Fade = 0.35f;
+    public float Value;
+
+    /// <param name="distance">From the eye (metres, for a lens of 50 degrees: a longer lens sees further).</param>
+    public float Step(float distance, bool seen, float dt)
+    {
+        float want = !seen || distance >= None ? 0 : distance <= Full ? 1 : (None - distance) / (None - Full);
+        Value = want > Value ? MathF.Min(want, Value + dt / Fade) : MathF.Max(want, Value - dt / Fade);
+        return Value;
+    }
+}
+
 /// <summary>Something on a body with a motion of its own (a skirt, hair), moved after the pose each frame by its own bones.</summary>
 public abstract class Swing
 {

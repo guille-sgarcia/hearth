@@ -57,7 +57,7 @@ public sealed class ClothSolver
     /// <summary>A body moved further than this in one frame, or faster than this (m/s), was put there: the cloth goes with it.</summary>
     public const float Leap = 0.45f, LeapSpeed = 9f;
 
-    struct Link { public int A, B; public float Rest, Pull, Push; }
+    struct Link { public int A, B; public float Rest, Pull, Push, Wa, Wb; }
 
     public readonly int Count;
     /// <summary>Where the skinned pose puts each point this frame (set before <see cref="Advance"/>).</summary>
@@ -96,6 +96,7 @@ public sealed class ClothSolver
     /// <summary>How far into (negative) or off each capsule each point may be: never asked to stand further off than it is cut.</summary>
     readonly float[] _stand;
     readonly uint[] _near;
+    readonly Vector4[] _q;
     Link[] _links = [];
     (int A, int B)[] _between = [];
     readonly List<Link> _adding = new();
@@ -103,7 +104,7 @@ public sealed class ClothSolver
     float _left;
     /// <summary>How long the body has been on what it is on (seconds).</summary>
     float _lain;
-    bool _started;
+    bool _started, _fenced;
 
     public ClothSolver(int points, int capsules)
     {
@@ -117,6 +118,7 @@ public sealed class ClothSolver
         Body = new Capsule[capsules]; _bodyWas = new Capsule[capsules]; _bodyAt = new Capsule[capsules]; _bodyLast = new Capsule[capsules];
         _stand = new float[points * capsules];
         _near = new uint[points];
+        _q = new Vector4[points];
         Array.Fill(_stand, float.PositiveInfinity);
     }
 
@@ -138,8 +140,11 @@ public sealed class ClothSolver
     /// </summary>
     public void Cut()
     {
+        _adding.RemoveAll(k => _free[k.A] + _free[k.B] == 0);
         _links = _adding.ToArray();
+        for (int k = 0; k < _links.Length; k++) { ref var l = ref _links[k]; float w = _free[l.A] + _free[l.B]; l.Wa = _free[l.A] / w; l.Wb = _free[l.B] / w; }
         _adding.Clear();
+        _fenced = Array.Exists(FenceBy, f => f > 0);
         for (int i = 0; i < Count; i++)
             for (int c = 0; c < Body.Length; c++)
                 _stand[i * Body.Length + c] = MathF.Min(Skin, Body[c].Distance(Target[i], out _, out _) - 0.001f);
@@ -257,29 +262,16 @@ public sealed class ClothSolver
         Near(_bodyAt, _p);
         for (int pass = 0; pass < Passes; pass++)
         {
-            foreach (ref readonly var k in _links.AsSpan())
-            {
-                float wa = _free[k.A], wb = _free[k.B], w = wa + wb;
-                if (w == 0) continue;
-                var d = _p[k.B] - _p[k.A];
-                float l = d.Length();
-                if (l < 1e-7f) continue;
-                float miss = l - k.Rest;
-                miss *= miss > 0 ? k.Pull : k.Push;
-                if (miss == 0) continue;
-                d *= miss / (l * w);
-                _p[k.A] += d * wa;
-                _p[k.B] -= d * wb;
-            }
+            Links();
             Hanging();
-            for (int i = 0; i < Count; i++)
+            if (_fenced) for (int i = 0; i < Count; i++)
             {
                 if (_free[i] == 0 || FenceBy[i] <= 0) continue;
                 var way = Vector3.Lerp(_fenceOut[i], FenceOut[i], at);
                 float d = Vector3.Dot(_p[i] - Vector3.Lerp(_fenceAt[i], FenceAt[i], at), way) - FenceBy[i];
                 if (d < 0) _p[i] -= way * d;
             }
-            Collide(_bodyAt, seat, _p, true, pass == Passes - 1);
+            if (pass == Passes - 1) Collide(_bodyAt, seat, _p, true, true);
         }
         for (int i = 0; i < Count; i++)
         {
@@ -294,6 +286,30 @@ public sealed class ClothSolver
             _off[i] = _p[i] - Vector3.Lerp(_rode[i], Ride[i], at);
         }
         Array.Copy(_bodyAt, _bodyLast, caps);
+    }
+
+    /// <summary>
+    /// One pass over the ties. The points are taken as four floats each for it (whole registers in and out): this is the
+    /// solver's busiest loop. A tie that only pushes, or only pulls, is passed over without its length being worked out.
+    /// </summary>
+    void Links()
+    {
+        var q = _q.AsSpan(0, Count);
+        for (int i = 0; i < q.Length; i++) q[i] = new Vector4(_p[i], 0);
+        foreach (ref readonly var k in _links.AsSpan())
+        {
+            ref var pa = ref q[k.A];
+            ref var pb = ref q[k.B];
+            var d = pb - pa;
+            float l2 = Vector4.Dot(d, d), rest = k.Rest;
+            float give = l2 > rest * rest ? k.Pull : k.Push;
+            if (give == 0 || l2 < 1e-14f) continue;
+            float l = MathF.Sqrt(l2);
+            d *= (l - rest) * give / l;
+            pa += d * k.Wa;
+            pb -= d * k.Wb;
+        }
+        for (int i = 0; i < q.Length; i++) { ref var v = ref q[i]; _p[i] = new Vector3(v.X, v.Y, v.Z); }
     }
 
     void Hanging()

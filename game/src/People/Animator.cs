@@ -70,9 +70,10 @@ public sealed class Animator
         int key = (int)MathF.Round(Math.Clamp(speed, 0.2f, 6) * 20);
         if (_gaits.TryGetValue(key, out var g)) return g;
         float v = key / 20f;
+        var d = new PoseDelta();
         var legs = Gait.LegsOf(t =>
         {
-            var d = new PoseDelta();
+            d.Clear();
             Clips.Locomotion.Sample(v, t, d);
             return d;
         });

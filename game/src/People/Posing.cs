@@ -221,11 +221,8 @@ public sealed partial class Posing
         foreR.Set(-0.2f, 0, -carry);
         handL.Set(-0.08f, 0, -0.06f);
         handR.Set(-0.08f, 0, 0.06f);
-        foreach (var (fore, side) in new[] { (foreL, 1), (foreR, -1) })
-        {
-            Vector3 f = _j[side > 0 ? Bone.ForeL : Bone.ForeR], h = _j[side > 0 ? Bone.HandL : Bone.HandR];
-            fore.Multiply(new Quaternion((h - f).Normalized(), HangTurn * side));
-        }
+        foreL.Multiply(new Quaternion((_j[Bone.HandL] - _j[Bone.ForeL]).Normalized(), HangTurn));
+        foreR.Multiply(new Quaternion((_j[Bone.HandR] - _j[Bone.ForeR]).Normalized(), -HangTurn));
         float stance = MathF.Max(0, MathF.Atan2(_j[Bone.FootL].X - _j[Bone.LegL].X * Stance, _j[Bone.LegL].Y - _j[Bone.FootL].Y));
         void LegsIn(float l, float r)
         {
@@ -428,8 +425,9 @@ public sealed partial class Posing
     {
         HipsPos = new Vector3(HipsPos.X, seat / _m.Scale + _m.SitHeight, HipsPos.Z);
         float hip = _j[0].Y;
-        foreach (var (leg, shin, foot) in new[] { (Bone.LegL, Bone.ShinL, Bone.FootL), (Bone.LegR, Bone.ShinR, Bone.FootR) })
+        for (int leg = Bone.LegL; leg <= Bone.LegR; leg += Bone.LegR - Bone.LegL)
         {
+            int shin = leg + 1, foot = leg + 2;
             float thigh = new Vector2(_j[shin].Y - _j[leg].Y, _j[shin].Z - _j[leg].Z).Length();
             float thighLean = MathF.Atan2(_j[shin].Z - _j[leg].Z, _j[leg].Y - _j[shin].Y);
             float shank = new Vector2(_j[foot].Y - _j[shin].Y, _j[foot].Z - _j[shin].Z).Length();

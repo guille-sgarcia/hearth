@@ -256,7 +256,12 @@ public partial class Person : Node3D
         if (Figure.Swings.Count > 0 && Figure.Extra is { } extra)
         {
             extra.Body(Figure.Posing.Frames());
-            var at = Puppet.Around(Wind.Now * Shelter);
+            // (A still is always worked out, and settles again on each new pose.)
+            if (Frozen && (Kind != _heldKind || Phase != _heldPhase)) foreach (var swing in Figure.Swings) swing.Restart();
+            _heldKind = Kind; _heldPhase = Phase;
+            float near = Frozen ? 1 : Worth(dt);
+            _near.Value = near;
+            var at = Puppet.Around(Wind.Now * Shelter, near);
             foreach (var swing in Figure.Swings) swing.Tick(dt, extra, at);
             for (int b = 0; b < extra.Count; b++)
             {
@@ -265,6 +270,25 @@ public partial class Person : Node3D
             }
         }
         KeepHeldUpright();
+    }
+
+    Nearness _near = new() { Value = 1 };
+    PoseKind _heldKind;
+    float _heldPhase;
+
+    /// <summary>How much of the cloth's and hair's motion this person gets now: see <see cref="Nearness"/>.</summary>
+    float Worth(float dt)
+    {
+        if (!IsInsideTree() || GetViewport()?.GetCamera3D() is not { } eye) return 1;
+        if (!IsVisibleInTree()) return _near.Step(0, false, dt);
+        var at = GlobalPosition + new Vector3(0, 0.9f, 0);
+        var toward = at - eye.GlobalPosition;
+        float zoom = eye.Projection == Camera3D.ProjectionType.Perspective ? MathF.Tan(eye.Fov * MathF.PI / 360) / 0.466f : eye.Size / 12;
+        float far = eye.Projection == Camera3D.ProjectionType.Perspective ? toward.Length() * zoom : 12 * zoom;
+        // (In front of the lens, with a body's room to spare at the edges; one just out of sight may walk back in.)
+        bool seen = far < 3 || eye.IsPositionInFrustum(at) || eye.IsPositionInFrustum(at - toward.Normalized() * 1.2f) || eye.IsPositionInFrustum(at + eye.GlobalBasis.X * 0.9f) || eye.IsPositionInFrustum(at - eye.GlobalBasis.X * 0.9f)
+            || eye.IsPositionInFrustum(at + Vector3.Up) || eye.IsPositionInFrustum(at - Vector3.Up);
+        return _near.Step(far, seen, dt);
     }
 
     /// <summary>The studio's still: the pose at <see cref="Phase"/>, grounded, no motion.</summary>
