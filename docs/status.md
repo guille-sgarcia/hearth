@@ -28,7 +28,7 @@ Details are in `game/README.md` (Life, HUD).
 - Hunger, energy, hygiene and company stayed healthy. Fun did not: it sat near 0 for everyone outside Ash House, because no other house has anything to enjoy at home. Build mode can fix that; the houses were left as they are.
 
 **Verified**
-- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 847 tests.
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 847 tests. On the busy shared machine the timing test `Projects1000LooksInWellUnder50Ms` failed in some runs and passed when run alone.
 - `TownBench` shows no difference beyond its noise.
 - HUD stills at 1280×720 of the goals panel, the lines, the alerts and the guide, and one still of the play scene in a new game with the guide up.
 
