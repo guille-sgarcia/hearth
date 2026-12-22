@@ -86,7 +86,7 @@ void fragment() {
     readonly System.Collections.Generic.Dictionary<float, ShaderMaterial> _passes = new();
     readonly System.Collections.Generic.List<ShaderMaterial> _painted = new();
     float _cover = -1;
-    readonly System.Collections.Generic.List<(StandardMaterial3D Mat, ShaderMaterial Pass)> _catchers = new();
+    readonly System.Collections.Generic.List<(Material Mat, ShaderMaterial Pass)> _catchers = new();
 
     public SeasonLook(LaneMaterials materials)
     {
@@ -94,15 +94,15 @@ void fragment() {
         foreach (var (mat, hold) in materials.SnowCatchers())
         {
             if (mat.NextPass != null) continue;
-            if (hold < 1f && mat.AlbedoTexture is { } sheet && !mat.Uv1Triplanar)
+            if (hold < 1f && mat is StandardMaterial3D { AlbedoTexture: { } sheet, Uv1Triplanar: false } street)
             {
                 var own = new ShaderMaterial { Shader = _shader, RenderPriority = 1 };
                 own.SetShaderParameter("cover", 0f);
                 own.SetShaderParameter("hold", hold);
                 own.SetShaderParameter("painted", true);
                 own.SetShaderParameter("ground", sheet);
-                own.SetShaderParameter("ground_scale", new Vector2(mat.Uv1Scale.X, mat.Uv1Scale.Y));
-                own.SetShaderParameter("ground_offset", new Vector2(mat.Uv1Offset.X, mat.Uv1Offset.Y));
+                own.SetShaderParameter("ground_scale", new Vector2(street.Uv1Scale.X, street.Uv1Scale.Y));
+                own.SetShaderParameter("ground_offset", new Vector2(street.Uv1Offset.X, street.Uv1Offset.Y));
                 _painted.Add(own);
                 _catchers.Add((mat, own));
                 continue;

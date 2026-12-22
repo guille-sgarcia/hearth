@@ -160,8 +160,6 @@ void sky() {
         var k = Mathf.Min(1, step * 0.4f);
         _cloud += (look.Cloud - _cloud) * k;
         _cloudDark += (look.CloudDark - _cloudDark) * k;
-        // High up the wind is stronger than at the street; in the layer's units a breeze is a slow drift.
-        _drift -= new Vector2(wind.X, wind.Z) * step * 0.0035f;
         Material.SetShaderParameter("zenith", zenith);
         Material.SetShaderParameter("horizon", horizon);
         Material.SetShaderParameter("sun_color", sunColor);
@@ -169,8 +167,18 @@ void sky() {
         Material.SetShaderParameter("night", Mathf.SmoothStep(0.6f, 0.95f, dark));
         Material.SetShaderParameter("cloud", _cloud);
         Material.SetShaderParameter("cloud_dark", _cloudDark);
-        Material.SetShaderParameter("drift", _drift);
         Material.SetShaderParameter("brightness", brightness);
+    }
+
+    static readonly StringName DriftParam = "drift";
+
+    /// <summary>Blow the clouds along (every frame; the light and colours follow a few times a second).</summary>
+    public void Drift(Vector3 wind, float dt)
+    {
+        if (_cloud <= 0.001f) return;
+        // High up the wind is stronger than at the street; in the layer's units a breeze is a slow drift.
+        _drift -= new Vector2(wind.X, wind.Z) * Mathf.Clamp(dt, 0, 0.25f) * 0.0035f;
+        Material.SetShaderParameter(DriftParam, _drift);
     }
 
     /// <summary>The horizon's colour right now, for the distance fog.</summary>

@@ -79,6 +79,9 @@ public partial class Thumbs : Node
 
     public override void _Process(double delta)
     {
+        // The catalogue is made with the game, long before anyone opens it: its pictures (a file loaded, a scene
+        // rendered and read back from the GPU each, on this thread) wait until it is on show.
+        if (GetParent() is CanvasLayer { Visible: false }) return;
         if (_rendering is { } now)
         {
             if (--_wait > 0) return;

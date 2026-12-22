@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Sim;
@@ -61,7 +62,7 @@ public partial class TownLife : Node3D
         AddChild(_rides);
         _props = new HappeningProps { Name = "Happenings" };
         AddChild(_props);
-        FrontSteps.Mount(_view.City, this);
+        _view.Batches.Also(FrontSteps.Mount(_view.City, this));
         PlaceFurnishings(_session.Snapshot);
         _slots = new string?[Math.Clamp(MaxPassers, 0, Townsfolk.CAP)];
         _passers = new PeopleView { MaxFigures = _slots.Length, KeepsShapes = false };
@@ -130,18 +131,30 @@ public partial class TownLife : Node3D
     void DrawPassers(SimSnapshot snap, bool busy, Vector3 eye)
     {
         var at = Math.Floor((snap.Day * 1440 + snap.Minute) * 20) / 20;
-        if (at != _passersAt)
+        if (at != _passersAt || Math.Abs(eye.X - _passersEye.X) + Math.Abs(eye.Z - _passersEye.Z) > 1)
         {
+            if (at != _passersAt) _passing = Townsfolk.At(snap.Seed, snap.Day, snap.Minute, snap.Town.SeasonDays, busy, snap.TimeScale > 0 ? snap.TimeScale : Time.DEFAULT_TIMESCALE);
             _passersAt = at;
-            _passing = Townsfolk.At(snap.Seed, snap.Day, snap.Minute, snap.Town.SeasonDays, busy, snap.TimeScale > 0 ? snap.TimeScale : Time.DEFAULT_TIMESCALE);
+            _passersEye = eye;
+            PlacePassers(eye);
         }
+        _passers.Sync(_passerSnap, null, eye, _passerState);
+    }
+
+    Vector3 _passersEye;
+    readonly HashSet<string> _live = new();
+    readonly Dictionary<int, Passer> _placed = new();
+
+    /// <summary>The pool's figures for the passers there are now (as often as they are worked out, not every frame).</summary>
+    void PlacePassers(Vector3 eye)
+    {
         // Keep each passer in the slot they had; give newcomers a free slot whose look is theirs if one is.
-        var live = new HashSet<string>();
-        foreach (var p in _passing) live.Add(p.Id);
-        for (var i = 0; i < _slots.Length; i++) if (_slots[i] is { } id && !live.Contains(id)) _slots[i] = null;
+        _live.Clear();
+        foreach (var p in _passing) _live.Add(p.Id);
+        for (var i = 0; i < _slots.Length; i++) if (_slots[i] is { } id && !_live.Contains(id)) _slots[i] = null;
         var looks = Townsfolk.Looks;
         _passerSnap.Agents.Clear();
-        var placed = new Dictionary<int, Passer>();
+        _placed.Clear();
         foreach (var p in _passing)
         {
             var slot = Array.IndexOf(_slots, p.Id);
@@ -152,24 +165,25 @@ public partial class TownLife : Node3D
                 if (slot < 0) continue;
                 _slots[slot] = p.Id;
             }
-            placed[slot] = p;
+            _placed[slot] = p;
         }
         for (var i = 0; i < _slots.Length; i++)
         {
             var look = looks[i % looks.Count];
-            if (placed.TryGetValue(i, out var p) && new Vector2((float)p.X - eye.X, (float)p.Z - eye.Z).Length() < 70)
+            if (_placed.TryGetValue(i, out var p) && new Vector2((float)p.X - eye.X, (float)p.Z - eye.Z).Length() < 70)
             {
-                _passerSnap.Agents.Add(new AgentSnapshot($"pool-{i}", "Passer-by", "passer", p.X, p.Z, p.Yaw, 0,
+                _passerSnap.Agents.Add(new AgentSnapshot(Pool[i], "Passer-by", "passer", p.X, p.Z, p.Yaw, 0,
                     p.Pausing ? null : "go", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, look)
                 { Posture = p.Pausing ? null : "go", Mood = "Steady" });
             }
             else
             {
                 // An empty slot keeps its figure, hidden (the people view hides anyone riding).
-                _passerSnap.Agents.Add(new AgentSnapshot($"pool-{i}", "Passer-by", "passer", Townsfolk.WEST - 20, StreetMap.LANE_Z, 0, 0,
+                _passerSnap.Agents.Add(new AgentSnapshot(Pool[i], "Passer-by", "passer", Townsfolk.WEST - 20, StreetMap.LANE_Z, 0, 0,
                     "ride", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, look) { Posture = "ride" });
             }
         }
-        _passers.Sync(_passerSnap, null, eye, _passerState);
     }
+
+    static readonly string[] Pool = Enumerable.Range(0, Townsfolk.CAP).Select((i) => $"pool-{i}").ToArray();
 }
