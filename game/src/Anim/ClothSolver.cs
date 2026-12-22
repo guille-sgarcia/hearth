@@ -437,6 +437,15 @@ public sealed class ClothSolver
         for (int i = 0; i < Count; i++) Out[i] = _free[i] == 0 ? Target[i] : Ride[i] + Vector3.Lerp(_offWas[i], _off[i], at);
         Near(Body, Out);
         Collide(Body, Seat, Out, false, true);
+        // Under the sitter the body may hold cloth well down in the seat: it is not drawn lower than a cushion gives (a chair's seat is thin).
+        if (Seat.On && Seat.Edge < Ledge.Endless)
+            for (int i = 0; i < Count; i++)
+            {
+                if (!_sat[i] || _free[i] == 0) continue;
+                // (Less and less toward the edge: what hangs over that is left hanging.)
+                float inside = Seat.Edge - Vector3.Dot(Out[i], Seat.Forward);
+                Out[i].Y = MathF.Max(Out[i].Y, Seat.Top - 0.04f - 8 * MathF.Max(0, 0.06f - inside));
+            }
     }
 
     /// <summary>How far each link is from its length, as a share of it: the most stretched.</summary>
