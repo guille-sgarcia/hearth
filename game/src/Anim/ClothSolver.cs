@@ -353,7 +353,7 @@ public sealed class ClothSolver
     /// <summary>Out of the seat, then out of the body (which wins where the two press together).</summary>
     void Collide(Capsule[] body, in Ledge seat, Vector3[] p, bool rub, bool middles)
     {
-        if (rub) Array.Clear(_sat);
+        Array.Clear(_sat);
         bool endless = seat.Edge >= Ledge.Endless;
         float over = MathF.Max(0, _lain - 0.7f) * 0.3f;
         if (seat.On)
@@ -362,10 +362,12 @@ public sealed class ClothSolver
                 if (_free[i] == 0) continue;
                 // (On a bed, not at first pushed above where the body's own pose has it: someone lying down starts standing through it.)
                 float down = (endless ? MathF.Min(seat.Top, Target[i].Y + over) : seat.Top) + 0.004f - p[i].Y;
-                if (down <= 0) continue;
-                if (rub) _sat[i] = true;
+                if (down <= -0.03f) continue;
                 float inside = seat.Edge - Vector3.Dot(p[i], seat.Forward);
                 if (inside <= 0) continue;
+                // (Just over it too: the body would press it in, and the seat throw it out again.)
+                _sat[i] = true;
+                if (down <= 0) continue;
                 if (down <= inside || down < 0.05f)
                 {
                     // (Eased up where it starts well under the top: a seat slides in under cloth, it does not throw it.)
@@ -385,6 +387,15 @@ public sealed class ClothSolver
                 int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(at, out var way, out float along) - _stand[o + c];
                 if (d >= 0) continue;
+                if (_sat[i] && way.Y < 0)
+                {
+                    // Sat on: the seat has it, and the body may not press it down into that (the two would throw it to and fro).
+                    // It is let out sideways from under a round edge, and lies still between the two in the middle.
+                    float level = MathF.Sqrt(way.X * way.X + way.Z * way.Z);
+                    if (level > 0.6f) at -= new Vector3(way.X, 0, way.Z) * (d / (level * level));
+                    if (rub) _was[i] = Vector3.Lerp(_was[i], at, 0.5f);
+                    continue;
+                }
                 at -= way * d;
                 if (!rub) continue;
                 // Rubbing: what the cloth slides over the limb is slowed, against the limb's own move.
@@ -392,12 +403,6 @@ public sealed class ClothSolver
                 var slid = at - _was[i] - limb;
                 slid -= way * Vector3.Dot(slid, way);
                 _was[i] += slid * Friction;
-            }
-            // Sat on: pressed by the seat and the body both, a point is held still between them (else the two throw it to and fro).
-            if (rub && _sat[i] && at != p[i])
-            {
-                at = (at + _was[i]) * 0.5f;
-                _was[i] = at;
             }
             p[i] = at;
         }
@@ -414,7 +419,7 @@ public sealed class ClothSolver
             {
                 int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(mid, out var way, out _) - MathF.Min(_stand[a * caps + c], _stand[b * caps + c]);
-                if (d < 0) mid -= way * d;
+                if (d < 0 && !((_sat[a] || _sat[b]) && way.Y < 0)) mid -= way * d;
             }
             var push = mid - was;
             if (push == Vector3.Zero) continue;
@@ -439,12 +444,12 @@ public sealed class ClothSolver
         return most;
     }
 
-    /// <summary>The deepest any free point is drawn inside the body, past where it is cut to lie.</summary>
+    /// <summary>The deepest any free point is drawn inside the body, past where it is cut to lie. (Not what is sat on: the seat has that.)</summary>
     public float DeepestInside()
     {
         float most = 0;
         for (int i = 0; i < Count; i++)
-            if (_free[i] != 0)
+            if (_free[i] != 0 && !_sat[i])
                 for (int c = 0; c < Body.Length; c++) most = MathF.Max(most, _stand[i * Body.Length + c] - Body[c].Distance(Out[i], out _, out _));
         return most;
     }
