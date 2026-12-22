@@ -152,11 +152,22 @@ public static class Outfit
             d.Add(new SkinnedPiece(name, Mesh(surface, paint, weights ?? skinWeigh), Paletted(material)) { Recolour = Repaint });
         }
 
+        // (No garment here is a glove: a loose part the hands would carry is the outline having caught one.)
+        bool OnHand(Vector3 p)
+        {
+            var b = new int[4]; var w = new float[4];
+            weigher.Weigh(p.X, p.Y, p.Z, b, w, 0);
+            float hand = 0;
+            for (int k = 0; k < 4; k++) if (b[k] is Bone.HandL or Bone.HandR) hand += w[k];
+            return hand > 0.5f;
+        }
+
         void Garment(string name, Field f, Paint paint, float roughness, string weave, WeighFn? weights = null, Materials.Band? band = null, float? openAt = null)
         {
             var surface = f.Mesh();
             if (cuts.TryGetValue(f, out var cut)) surface = Field.CrispEdges(surface, cut.Shell, (x, y, z) => cut.Outline(x, y, z), f);
             surface = Field.DropCrumbs(surface);
+            surface = Field.DropStrays(surface, OnHand);
             if (openAt is { } end) surface = OpenHem(surface, end);
             Piece(name, surface, paint, () => Materials.Cloth(roughness, weave, openAt is not null, band), weights);
             d.AddSolid(f);

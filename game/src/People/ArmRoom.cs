@@ -17,6 +17,8 @@ public sealed class ArmRoom
     readonly Capsule[] _body;
     readonly Vector3[] _j;
     readonly float _fore, _wrist;
+    /// <summary>Points of a hand (down it from the wrist, across it, how thick there).</summary>
+    static readonly (float Down, float Across, float R)[] Palm = [(0.015f, -0.026f, 0.016f), (0.015f, 0.024f, 0.016f), (0.07f, 0, 0.02f), (0.06f, 0.034f, 0.014f), (0.06f, -0.034f, 0.014f), (0.15f, 0, 0.013f), (0.14f, -0.03f, 0.011f)];
 
     public ArmRoom(ShapedPerson person)
     {
@@ -71,7 +73,7 @@ public sealed class ArmRoom
             int arm = k == 0 ? Bone.ArmL : Bone.ArmR, fore = arm + (Bone.ForeL - Bone.ArmL), hand = fore + (Bone.HandL - Bone.ForeL);
             var toward = k == 0 ? side : -side;
             Vector3 wristRest = _j[hand] - _j[fore], along = wristRest.Normalized();
-            for (int pass = 0; pass < 3; pass++)
+            for (int pass = 0; pass < 4; pass++)
             {
                 bool moved = false;
                 var by = Out(g[fore].Origin, _fore, toward);
@@ -86,17 +88,18 @@ public sealed class ArmRoom
                     Swing(pose, g, fore, p, by, 0.6f);
                     g = pose.Frames(); moved = true;
                 }
-                for (int i = 1; i <= 2; i++)
+                // The hand: across the palm and at the fingertips (a palm is wide, and as often edge on).
+                for (int i = 0; i < Palm.Length; i++)
                 {
-                    var p = g[hand] * (along * (i == 1 ? 0.07f : 0.15f));
-                    by = Out(p, i == 1 ? 0.014f : 0.009f, toward);
+                    var (far, across, r) = Palm[i];
+                    var local = along * far + new Vector3(0, 0, across);
+                    by = Out(g[hand] * local, r, toward);
                     if (by == Vector3.Zero) continue;
                     // (A hand gives at the wrist a little; the arm lifts for the rest.)
-                    Swing(pose, g, hand, p, by * 0.5f, 0.35f);
+                    Swing(pose, g, hand, g[hand] * local, by * 0.5f, 0.35f);
                     g = pose.Frames();
-                    p = g[hand] * (along * (i == 1 ? 0.07f : 0.15f));
-                    by = Out(p, i == 1 ? 0.014f : 0.009f, toward);
-                    if (by != Vector3.Zero) { Swing(pose, g, fore, p, by, 0.6f); g = pose.Frames(); }
+                    by = Out(g[hand] * local, r, toward);
+                    if (by != Vector3.Zero) { Swing(pose, g, fore, g[hand] * local, by, 0.6f); g = pose.Frames(); }
                     moved = true;
                 }
                 if (!moved) break;

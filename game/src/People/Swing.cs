@@ -122,6 +122,15 @@ public sealed class BodyShell
         Add(bone, new Vector3(half, y, z), r, bone, new Vector3(-half, y, z), r);
     }
 
+    /// <summary>The neck and the head.</summary>
+    void Skull(float share)
+    {
+        var m = _p.Plan.Marks;
+        Add(Bone.Neck, m.NeckBase, m.NeckRadius * share, Bone.Head, m.HeadPivot, m.NeckRadius * share);
+        float eyeY = (_p.EyeL.Y + _p.EyeR.Y) / 2, back = (_p.EyeL.Z + _p.EyeR.Z) / 2 - 0.075f;
+        Add(Bone.Head, new Vector3(0, eyeY + 0.03f, back + 0.005f), 0.075f * share, Bone.Head, new Vector3(0, eyeY - 0.03f, back + 0.01f), 0.066f * share);
+    }
+
     /// <summary>What hair meets: the head, the neck, the shoulders and the chest, and the upper arms.</summary>
     public static BodyShell ForHair(ShapedPerson person)
     {
@@ -136,9 +145,7 @@ public sealed class BodyShell
             var low = s.Slice(j[arm], j[fore], 0.85f, 0.02f, b => b == arm || b == fore, 0.8f);
             s.Add(arm, up.C, up.R, arm, low.C, low.R);
         }
-        s.Add(Bone.Neck, m.NeckBase, m.NeckRadius, Bone.Head, m.HeadPivot, m.NeckRadius);
-        float eyeY = (person.EyeL.Y + person.EyeR.Y) / 2, back = (person.EyeL.Z + person.EyeR.Z) / 2 - 0.075f;
-        s.Add(Bone.Head, new Vector3(0, eyeY + 0.03f, back + 0.005f), 0.075f, Bone.Head, new Vector3(0, eyeY - 0.03f, back + 0.01f), 0.066f);
+        s.Skull(1);
         return s;
     }
 
@@ -149,16 +156,17 @@ public sealed class BodyShell
         var m = person.Plan.Marks; var j = s._j;
         bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Hips or Bone.LegL or Bone.LegR;
         // (Clothes add their own thickness over it: cloth is a part of the arms' room, see ArmRoom.)
-        foreach (var (bone, y) in new[] { (Bone.Chest, m.ShoulderY - 0.13f), (Bone.Chest, m.RibY), (Bone.Spine, m.WaistY), (Bone.Hips, (m.WaistY + m.HipY) / 2), (Bone.Hips, m.HipY), (Bone.Hips, m.CrotchY + 0.03f) })
-            s.Bar(bone, y, Trunk, 0.003f);
+        foreach (var (bone, y) in new[] { (Bone.Chest, m.ShoulderY - 0.13f), (Bone.Chest, m.RibY), (Bone.Spine, m.WaistY), (Bone.Hips, (m.WaistY + m.HipY) / 2), (Bone.Hips, m.HipY), (Bone.Hips, (m.HipY + m.CrotchY) / 2), (Bone.Hips, m.CrotchY + 0.02f) })
+            s.Bar(bone, y, Trunk, -0.006f);
         foreach (var (leg, shin) in new[] { (Bone.LegL, Bone.ShinL), (Bone.LegR, Bone.ShinR) })
         {
-            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, b => b == leg, 0.85f);
-            var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, b => b == leg, 0.9f);
-            var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 0.9f);
+            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, b => b == leg, 1f);
+            var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, b => b == leg, 1f);
+            var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 1f);
             s.Add(leg, top.C, top.R, leg, mid.C, mid.R);
             s.Add(leg, mid.C, mid.R, leg, knee.C, knee.R);
         }
+        s.Skull(1);
         return s;
     }
 

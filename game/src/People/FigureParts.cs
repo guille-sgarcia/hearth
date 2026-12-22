@@ -26,8 +26,15 @@ public sealed class FigureParts
         return new FigureParts
         {
             Person = person,
-            Posing = new Posing(person.Plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" },
+            Posing = new Posing(person.Plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress", Mouth = Lips(person) },
         };
+    }
+
+    static Godot.Vector3 Lips(ShapedPerson p)
+    {
+        var at = Godot.Vector3.Zero; var P = p.Human.Positions; var loop = p.Human.Asset.Landmarks["lipLoop"];
+        foreach (var v in loop) at += new Godot.Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) / loop.Length;
+        return at;
     }
 
     /// <summary>Cut the clothes, the shoes and the hair, side by side.</summary>

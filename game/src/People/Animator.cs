@@ -148,7 +148,13 @@ public sealed class Animator
         if (!lying) Posture(_layer);
         Looking(_layer, dt, lying);
         Apply(_layer);
-        for (int i = 0; i < 2; i++) { P.HandTo(i == 0 ? 1 : -1, true, _layer.Neck[i], _layer[i == 0 ? Rig.HandL : Rig.HandR, 0]); P.HandTo(i == 0 ? 1 : -1, false, _layer.Heart[i], 0); }
+        for (int i = 0; i < 2; i++)
+        {
+            int side = i == 0 ? 1 : -1;
+            P.HandTo(side, HandPlace.Neck, _layer.Neck[i], _layer[i == 0 ? Rig.HandL : Rig.HandR, 0]);
+            P.HandTo(side, HandPlace.Heart, _layer.Heart[i], 0);
+            P.HandTo(side, HandPlace.Mouth, _layer.Mouth[i], 0);
+        }
     }
 
     void EvalState(State s, float time, float speed, float seat)

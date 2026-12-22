@@ -71,6 +71,9 @@ public sealed class BoneRot
 /// <summary>The poses (the Pose type in character.ts) this port carries.</summary>
 public enum PoseKind { Idle, Walk, Sit, Sleep, Lie, Talk, Work }
 
+/// <summary>A place on the body itself a hand goes to.</summary>
+public enum HandPlace { Neck, Heart, Mouth }
+
 /// <summary>Which hand shape a pose asks for (relaxed, or one of the baked shapes).</summary>
 public enum HandShape { Relaxed, Open, Flat, Grip }
 
@@ -147,21 +150,31 @@ public sealed partial class Posing
         R[hand].Q = qFore.Inverse() * qHand;
     }
 
+    /// <summary>Where the lips are (rest frame), for a bite.</summary>
+    public Vector3 Mouth;
+
     /// <summary>
-    /// Bring a hand to the side of the neck (or flat to the breastbone), <paramref name="weight"/> of the way
-    /// from where the pose has the arm: solved on this body, so it lands on any build. The palm rubs by <paramref name="rub"/>.
+    /// Bring a hand to a place on the body, <paramref name="weight"/> of the way from where the pose has the
+    /// arm: solved on this body, so it lands on any build. At the neck the palm rubs by <paramref name="rub"/>.
     /// </summary>
-    public void HandTo(int side, bool neck, float weight, float rub)
+    public void HandTo(int side, HandPlace place, float weight, float rub)
     {
         if (weight <= 1e-3f) return;
         int arm = side > 0 ? Bone.ArmL : Bone.ArmR;
         Quaternion a = R[arm].Q, f = R[arm + 1].Q, h = R[arm + 2].Q;
-        if (neck)
-            PlaceArm(side, new Vector3(_m.NeckRadius + 0.075f, _m.ShoulderY + 0.075f + rub * 0.1f, _m.NeckBase.Z + 0.06f), new Vector3(0.9f, -0.5f, 0.9f), new Vector3(-0.35f, 0.35f, -0.85f), new Vector3(-0.8f, -0.3f, -0.2f));
-        else
+        switch (place)
         {
-            PlaceArm(side, new Vector3(0.075f, _m.ShoulderY - 0.17f, _m.ChestFront + 0.03f), new Vector3(1, -0.8f, 0.1f), new Vector3(-0.85f, 0.42f, 0.02f), new Vector3(0, 0, -1));
-            if (weight > 0.5f) { if (side > 0) ShapeL = HandShape.Flat; else ShapeR = HandShape.Flat; }
+            case HandPlace.Neck:
+                PlaceArm(side, new Vector3(_m.NeckRadius + 0.075f, _m.ShoulderY + 0.075f + rub * 0.1f, _m.NeckBase.Z + 0.06f), new Vector3(0.9f, -0.5f, 0.9f), new Vector3(-0.35f, 0.35f, -0.85f), new Vector3(-0.8f, -0.3f, -0.2f));
+                break;
+            case HandPlace.Heart:
+                PlaceArm(side, new Vector3(0.075f, _m.ShoulderY - 0.17f, _m.ChestFront + 0.03f), new Vector3(1, -0.8f, 0.1f), new Vector3(-0.85f, 0.42f, 0.02f), new Vector3(0, 0, -1));
+                if (weight > 0.5f) { if (side > 0) ShapeL = HandShape.Flat; else ShapeR = HandShape.Flat; }
+                break;
+            default:
+                // (The fingertips just short of the lips, from below and to the side, the back of the hand outward; the head and neck bow to it by their own turns.)
+                PlaceArm(side, Mouth + new Vector3(0.085f, -0.1f, 0.085f), new Vector3(0.6f, -1, 0.1f), new Vector3(-0.5f, 0.8f, -0.3f), new Vector3(-0.45f, -0.1f, -0.9f));
+                break;
         }
         float w = MathF.Min(1, weight);
         w = w * w * (3 - 2 * w);

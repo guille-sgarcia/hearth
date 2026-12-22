@@ -281,10 +281,7 @@ public static class Clips
 
     /// <summary>A bite: the hand brought up to the mouth and down again, the head meeting it.</summary>
     public static readonly Clip Bite = new Clip { Name = "bite", Seconds = 2.4f, Upper = true }
-        .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.35f, -0.55f), (0.6f, -0.55f), (0.85f, -0.05f), (1, 0))
-        .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.35f, -0.3f), (0.6f, -0.3f), (1, 0))
-        .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.35f, -1.25f), (0.6f, -1.25f), (0.85f, -0.1f), (1, 0))
-        .Keys(Rig.ForeR, Ch.RY, (0, 0), (0.35f, 0.5f), (0.6f, 0.5f), (1, 0))
+        .Keys(Rig.HandR, Ch.Mouth, (0, 0), (0.38f, 1), (0.58f, 1), (0.92f, 0), (1, 0))
         .Keys(Rig.Head, Ch.RX, (0, 0), (0.35f, 0.1f), (0.6f, 0.08f), (1, 0))
         .Keys(Rig.Spine, Ch.RX, (0, 0), (0.35f, 0.05f), (1, 0));
 

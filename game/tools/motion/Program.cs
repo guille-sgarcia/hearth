@@ -45,7 +45,7 @@ switch (args.FirstOrDefault())
             {
                 var m = new Mannequin(parts);
                 var r = new Meter(m).WithHair().Measure(script, (int)Val("every", 4));
-                Console.WriteLine($"{name,-16}{script.Name,-12}{r.PokeMean,9:0.0}{r.PokeMost,8:0.0}{r.PokeDeep,8:0.0} |{r.LayerMean,8:0.0}{r.LayerMost,8:0.0}{r.LayerDeep,6:0.0} |{r.Stretch,8:0.00}{r.Squash,7:0.00}{r.Jitter,7:0.00} |{r.ArmMost,8:0.0}{r.ArmDeep,5:0} |{r.HairMost,7:0.0}{r.HairDeep,5:0} |{r.Pop,7:0.0}@{r.PopAt:0.00}  {r.DeepAt} {r.LayerAt}");
+                Console.WriteLine($"{name,-16}{script.Name,-12}{r.PokeMean,9:0.0}{r.PokeMost,8:0.0}{r.PokeDeep,8:0.0} |{r.LayerMean,8:0.0}{r.LayerMost,8:0.0}{r.LayerDeep,6:0.0} |{r.Stretch,8:0.00}{r.Squash,7:0.00}{r.Jitter,7:0.00} |{r.ArmMost,8:0.0}{r.ArmDeep,5:0} |{r.HairMost,7:0.0}{r.HairDeep,5:0} |{r.Pop,7:0.0}@{r.PopAt:0.00}  {r.DeepAt} {r.LayerAt} arm: {r.ArmWhere}");
                 csv.AppendLine($"{name},{script.Name},{r.PokeMean:0.0},{r.PokeMost:0.0},{r.PokeDeep:0.0},{r.LayerMean:0.0},{r.LayerMost:0.0},{r.LayerDeep:0.0},{r.Stretch:0.000},{r.Squash:0.000},{r.Jitter:0.000},{r.ArmMost:0.0},{r.ArmDeep:0.0},{r.HairMost:0.0},{r.HairDeep:0.0},{r.Pop:0.0},{r.PopAt:0.00},{r.DeepAt.Replace(',', ' ')},{r.LayerAt.Replace(',', ' ')}");
             }
         }
@@ -112,6 +112,38 @@ switch (args.FirstOrDefault())
                 }
             }
             foreach (var (j, w) in worst.OrderBy(k => k.Value.Left)) Console.WriteLine($"{name,-13} {Bone.Names[j],-6} keeps {w.Left * 100,4:0}% at {w.When}");
+        }
+        break;
+    }
+    case "shell":
+    {
+        // How far the legs' and hips' skin stands out of the capsules the cloth is kept off (at rest).
+        foreach (var (name, look) in looks)
+        {
+            var person = FigureParts.Of(look).Person;
+            var shell = BodyShell.ForSkirt(person); var caps = new Hearth.Anim.Capsule[shell.Count];
+            var g = person.Plan.Joints.Select(q => new Transform3D(Basis.Identity, q)).ToArray();
+            shell.Pose(caps, g, 1);
+            var P = person.Human.Positions;
+            foreach (int bone in new[] { Bone.Hips, Bone.LegL, Bone.ShinL })
+            {
+                var outs = new List<(float D, Vector3 P)>();
+                for (int v = 0; v < person.Human.Asset.Welded; v++)
+                {
+                    if (person.Major[v] != bone) continue;
+                    var p = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+                    float d = 1;
+                    foreach (var c in caps)
+                    {
+                        var ab = c.B - c.A; var ap = BodyShell.Num(p) - c.A;
+                        float t = Math.Clamp(System.Numerics.Vector3.Dot(ap, ab) / ab.LengthSquared(), 0, 1);
+                        d = Math.Min(d, (ap - ab * t).Length() - (c.Ra + (c.Rb - c.Ra) * t));
+                    }
+                    outs.Add((d, p));
+                }
+                outs.Sort((a, b) => a.D.CompareTo(b.D));
+                Console.WriteLine($"{name,-12} {Bone.Names[bone],-6} median {outs[outs.Count / 2].D * 1000,5:0} p90 {outs[(int)(outs.Count * 0.9)].D * 1000,4:0} most {outs[^1].D * 1000,4:0} mm at {outs[^1].P}");
+            }
         }
         break;
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Hearth.People;
@@ -342,6 +343,44 @@ public sealed class Field
         float limit = MathF.Min(most, indices.Length / 3 * fraction);
         var kept = new List<int>();
         for (int t = 0; t < indices.Length; t += 3) if (size[Find(indices[t])] >= limit) { kept.Add(indices[t]); kept.Add(indices[t + 1]); kept.Add(indices[t + 2]); }
+        return new Surface { Positions = surface.Positions, Normals = surface.Normals, Indices = kept.ToArray() };
+    }
+
+    /// <summary>Drop the loose parts of a surface whose points <paramref name="stray"/> mostly claims (a scrap of a wide outline that caught a hand).</summary>
+    public static Surface DropStrays(Surface surface, Func<Vector3, bool> stray)
+    {
+        var indices = surface.Indices; var P = surface.Positions;
+        var parent = new int[P.Length / 3];
+        for (int i = 0; i < parent.Length; i++) parent[i] = i;
+        int Find(int i) { while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
+        for (int t = 0; t < indices.Length; t += 3)
+        {
+            int a = Find(indices[t]);
+            parent[Find(indices[t + 1])] = a;
+            parent[Find(indices[t + 2])] = a;
+        }
+        var size = new Dictionary<int, int>();
+        for (int t = 0; t < indices.Length; t += 3) { int r = Find(indices[t]); size[r] = size.GetValueOrDefault(r) + 1; }
+        if (size.Count < 2) return surface;
+        // (The garment itself is never in question; of each other part, up to about fifty points are asked.)
+        int main = size.MaxBy(s => s.Value).Key;
+        var asked = new Dictionary<int, (int Yes, int All, int Seen)>();
+        for (int t = 0; t < indices.Length; t += 3)
+        {
+            int r = Find(indices[t]);
+            if (r == main) continue;
+            var (yes, all, seen) = asked.GetValueOrDefault(r);
+            if (seen % (size[r] / 50 + 1) == 0) { int v = indices[t] * 3; all++; if (stray(new Vector3(P[v], P[v + 1], P[v + 2]))) yes++; }
+            asked[r] = (yes, all, seen + 1);
+        }
+        if (!asked.Values.Any(a => a.Yes * 2 > a.All)) return surface;
+        var kept = new List<int>();
+        for (int t = 0; t < indices.Length; t += 3)
+        {
+            int r = Find(indices[t]);
+            if (r != main && asked[r] is var a && a.Yes * 2 > a.All) continue;
+            kept.Add(indices[t]); kept.Add(indices[t + 1]); kept.Add(indices[t + 2]);
+        }
         return new Surface { Positions = surface.Positions, Normals = surface.Normals, Indices = kept.ToArray() };
     }
 

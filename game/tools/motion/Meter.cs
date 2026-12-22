@@ -24,7 +24,7 @@ public sealed class Reading
     public double HairMost, HairDeep;
     /// <summary>Biggest single-frame kink in the path of any bone, over the hips (mm a frame²), and where in the motion.</summary>
     public double Pop, PopAt;
-    public string DeepAt = "", LayerAt = "";
+    public string DeepAt = "", LayerAt = "", ArmWhere = "";
 }
 
 /// <summary>
@@ -173,7 +173,7 @@ public sealed class Meter
                 {
                     float d = trunk.Depth(_body.At[v]);
                     if (d < 0.004f) continue;
-                    sum += area[v] * 1e4; r.ArmDeep = Math.Max(r.ArmDeep, d * 1000);
+                    sum += area[v] * 1e4; if (d * 1000 > r.ArmDeep) { r.ArmDeep = d * 1000; r.ArmWhere = $"{Bone.Names[_body.Bones[v * 4]]} at {_body.Rest[v]} t={t:0.00}"; }
                 }
                 r.ArmMost = Math.Max(r.ArmMost, sum);
             }

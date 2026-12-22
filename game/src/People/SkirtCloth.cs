@@ -89,7 +89,7 @@ public sealed class SkirtCloth : Swing
                     _cloth.Tie(i, At(r - 1, c + 1), L(At(r - 1, c + 1)), 0.3f, 0.1f);
                     _cloth.Tie(i, At(r - 1, c - 1), L(At(r - 1, c - 1)), 0.3f, 0.1f);
                     between.Add((i, At(r, c + 1)));
-                    if (r > 1) between.Add((i, At(r - 1, c)));
+                    if (r > 1) { between.Add((i, At(r - 1, c))); between.Add((i, At(r - 1, c + 1))); }
                     if (r > 1) _cloth.Tie(i, At(r - 2, c), L(At(r - 2, c)), 0, 0.4f);
                     float hang = 0;
                     for (int k = 1; k <= r; k++) hang += (_rest[At(k, c)] - _rest[At(k - 1, c)]).Length();
