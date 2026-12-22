@@ -322,6 +322,13 @@ public static class Attention
     /// <summary>Minutes a guest counts as just come.</summary>
     public const double AT_DOOR = 12;
 
+    static bool AtHome(World world, Agent guest, Agent host)
+    {
+        const double step = 3;
+        return Layout.StructureById(host.HomeChunkId) is { } house
+            && guest.X >= house.MinX - step && guest.X <= house.MaxX + step && guest.Z >= house.MinZ - step && guest.Z <= house.MaxZ + step;
+    }
+
     public static List<Alert> For(World world)
     {
         var list = new List<Alert>();
@@ -349,7 +356,8 @@ public static class Attention
         {
             if (visit.HostHouseholdId != player.HouseholdId || visit.Since is not double since || now - since > AT_DOOR) continue;
             var guest = world.Agents.FirstOrDefault((a) => a.Id == visit.GuestId);
-            if (guest != null && guest.HouseholdId != player.HouseholdId) list.Add(At($"guest:{guest.Id}", $"{Life.First(guest)} is at the door", guest, false));
+            // (A visit can be on the books while the guest is still on the way, or somewhere else.)
+            if (guest != null && guest.HouseholdId != player.HouseholdId && AtHome(world, guest, player)) list.Add(At($"guest:{guest.Id}", $"{Life.First(guest)} is at the door", guest, false));
         }
         return list;
     }
