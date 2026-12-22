@@ -36,6 +36,7 @@ public sealed class Puppet
     public Transform3D Skeleton => Space * Root * new Transform3D(Basis.FromScale(Vector3.One * Plan.Marks.Scale), new Vector3(0, Lift, 0));
 
     float _yaw, _wantYaw, _visualY;
+    Spring _turn, _base, _lift;
     bool _placed;
     Vector2 _target;
 
@@ -63,12 +64,16 @@ public sealed class Puppet
         Motion.Track(x, z, 0);
         _yaw = heading;
         _visualY = Ground(x, z);
+        Replant();
     }
 
     /// <summary>One frame of a living figure.</summary>
     public void Step(float dt)
     {
+        var from = new Vector2(Motion.X, Motion.Z);
         Motion.Track(_target.X, _target.Y, dt);
+        // (Put somewhere else, not walked there: everything that eases starts again where it is now.)
+        if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); }
         float speed = Motion.Speed;
         // Idle and walk are the body's own choice, from how fast it is going.
         if (Kind is PoseKind.Idle or PoseKind.Walk)
@@ -76,10 +81,7 @@ public sealed class Puppet
             var walkOrStand = speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
             if (walkOrStand != Kind) SetPose(walkOrStand, walkOrStand == PoseKind.Walk ? 0.22f : 0.35f);
         }
-        float diff = Mathf.Wrap(_wantYaw - _yaw, -MathF.PI, MathF.PI);
-        _yaw += diff * MathF.Min(1, dt * 10);
-        float ground = Ground(Motion.X, Motion.Z);
-        _visualY += (ground - _visualY) * MathF.Min(1, dt * 8);
+        if (dt > 0) _yaw = _turn.StepAngle(_wantYaw, 0.085f, dt);
         Motion.Lean(_yaw, dt, Kind is PoseKind.Idle or PoseKind.Walk);
         Root = new Transform3D(new Basis(Quaternion.FromEuler(new Vector3(Motion.Pitch, _yaw, Motion.Roll))), new Vector3(Motion.X, _visualY, Motion.Z)); // YXZ, as the wrapper's order
 
@@ -87,9 +89,7 @@ public sealed class Puppet
         Anim.Look = LookAngles();
         Anim.Step(dt, speed, SeatHeight);
         Posing.CarryProp();
-        // The pose leaves the shoes a little above or below the ground: the lower sole is put on it.
-        PutDown(_visualY);
-        LockStance(dt);
+        Stand(dt);
     }
 
     /// <summary>A still: the pose at <paramref name="phase"/>, grounded, no motion. <see cref="Root"/> is where the caller put it.</summary>
@@ -142,46 +142,95 @@ public sealed class Puppet
         Lift = y;
     }
 
-    // The standing foot, held where it came down while the body walks over it.
-    int _stance;
-    Vector3 _lock, _release;
-    float _lockW, _releaseW;
-    int _releaseSide;
+    /// <summary>One foot against the ground: the height of what is under it (eased), and how far it is held from where the pose has it.</summary>
+    struct Foot { public Spring Under; public Vector2 Held, At; public bool Stands; }
+    readonly Foot[] _feet = new Foot[2];
+    bool _standing;
+
+    void Replant()
+    {
+        _turn = new Spring(_yaw);
+        _base = new Spring(_visualY);
+        _standing = false;
+    }
+
+    /// <summary>How far a held foot may be from the pose's own (metres): past it, it slides.</summary>
+    const float MostHeld = 0.16f;
 
     /// <summary>
-    /// Foot locking: while walking, the lower foot is the standing one; where it came down it stays
-    /// (two-bone IK pulls the ankle back to that spot), so the sole does not skate. The speed-matched
-    /// cycle keeps the correction to a centimetre or two; a foot let go eases back to the clip.
+    /// Put the posed body on what carries it. The height is a blend by the poses in the mix (the soles on
+    /// the ground, the seat on the mattress, or where the seat put it), so sitting down, lying down and
+    /// getting up cross over with the pose. Upright, each foot is put on its own ground (a stair, a slope)
+    /// and none goes under it; walking, the standing foot stays where it came down. Every correction is
+    /// eased or grows from nothing: none can move a foot at once.
     /// </summary>
-    void LockStance(float dt)
+    void Stand(float dt)
     {
-        bool walking = Kind == PoseKind.Walk && Anim.Mix.WeightOf(new Animator.State(PoseKind.Walk, 0)) > 0.6f && dt > 0;
-        if (!walking) { _stance = 0; _lockW = 0; _releaseW = 0; return; }
-        var at = Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0));
-        var l = at * Ankle(1);
-        var r = at * Ankle(-1);
-        int lower = l.Y < r.Y - 0.004f ? 1 : r.Y < l.Y - 0.004f ? -1 : _stance;
-        if (lower == 0) lower = l.Y <= r.Y ? 1 : -1;
-        var ankle = lower > 0 ? l : r;
-        if (lower != _stance)
-        {
-            if (_stance != 0) { _release = _lock; _releaseW = _lockW; _releaseSide = _stance; }
-            _stance = lower;
-            _lock = ankle;
-            _lockW = 0;
-        }
-        // A lock too far from the pose (a turn, a stop) lets go and takes hold again where the foot is.
-        var flatGap = new Vector2(_lock.X - ankle.X, _lock.Z - ankle.Z).Length();
-        if (flatGap > 0.2f) { _lock = ankle; _lockW = 0; }
-        _lockW = MathF.Min(1, _lockW + dt / 0.05f);
-        _releaseW = MathF.Max(0, _releaseW - dt / 0.12f);
         float s = Plan.Marks.Scale;
-        var inv = at.AffineInverse();
-        Hold(_stance, _lock, _lockW, ankle);
-        if (_releaseW > 0) Hold(_releaseSide, _release, _releaseW * _releaseW, _releaseSide > 0 ? l : r);
+        float up = 0, bed = 0, walk = 0, sum = 0;
+        foreach (var e in Anim.Mix.Entries)
+        {
+            sum += e.Weight;
+            if (e.State.Kind == PoseKind.Sleep) bed += e.Weight;
+            else if (e.State.Kind is not (PoseKind.Sit or PoseKind.Lie)) up += e.Weight;
+            if (e.State.Kind == PoseKind.Walk) walk += e.Weight;
+        }
+        if (sum > 0) { up /= sum; bed /= sum; walk /= sum; }
 
-        void Hold(int side, Vector3 world, float w, Vector3 posed) =>
-            Posing.LockFoot(side, (inv * new Vector3(world.X, posed.Y, world.Z)) / s, w);
+        // The ground under each foot, a swinging foot's looked for a little ahead of it.
+        var flat = Space * Root;
+        Span<Vector3> ankle = stackalloc Vector3[2];
+        Span<float> sole = stackalloc float[2];
+        for (int f = 0; f < 2; f++) { ankle[f] = flat * Ankle(f == 0 ? 1 : -1); sole[f] = LowestSole(f == 0 ? 1 : -1); }
+        float speed = Motion.Speed, lower = MathF.Min(sole[0], sole[1]);
+        var ahead = speed > 0.2f ? new Vector2(Motion.Vx, Motion.Vz) / speed * MathF.Min(0.16f, speed * 0.12f) : Vector2.Zero;
+        for (int f = 0; f < 2; f++)
+        {
+            float under = Ground(ankle[f].X + _feet[f].Held.X, ankle[f].Z + _feet[f].Held.Y);
+            if (walk > 0.5f && sole[f] > lower + 0.03f) under = MathF.Max(under, Ground(ankle[f].X + ahead.X, ankle[f].Z + ahead.Y));
+            if (_standing) _feet[f].Under.Step(under, 0.045f, dt);
+            else _feet[f] = new Foot { Under = new Spring(under), At = new Vector2(ankle[f].X, ankle[f].Z) };
+        }
+        // The body stands over the lower of the two; its height above eases, so a stride's heel does not jolt it.
+        float ground = PlantFeet ? MathF.Min(_feet[0].Under.Value, _feet[1].Under.Value) : Ground(Motion.X, Motion.Z);
+        ground = Mathf.Lerp(Ground(Motion.X, Motion.Z), ground, up);
+        _visualY = _standing ? _base.Step(ground, 0.07f, dt) : (_base = new Spring(ground)).Value;
+        Root = new Transform3D(Root.Basis, new Vector3(Root.Origin.X, _visualY, Root.Origin.Z));
+        float want = -lower * up;
+        if (bed > 0) want += bed * (BedHeight - (Posing.Sets is { } sets && !sets.Seat.Empty ? Posing.Lowest(sets.Seat).Y * s : 0));
+        Lift = _standing && walk > 0.01f ? _lift.Step(want, 0.03f, dt) : (_lift = new Spring(want)).Value;
+        bool first = !_standing;
+        _standing = true;
+        if (up < 0.01f) { _feet[0].Held = _feet[1].Held = Vector2.Zero; _feet[0].Stands = _feet[1].Stands = false; return; }
+
+        int stands = walk <= 0.5f || speed < 0.1f ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
+        var inv = (Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0))).AffineInverse();
+        for (int f = 0; f < 2; f++)
+        {
+            ref var foot = ref _feet[f];
+            var at = new Vector2(ankle[f].X, ankle[f].Z);
+            // (A foot near the ground is down; both are off it in a run's flight.)
+            if (f == stands && Lift + sole[f] < 0.02f)
+            {
+                // It stays where it is: what the pose moved it by this frame is taken back.
+                if (foot.Stands && !first) foot.Held += foot.At - at;
+                foot.Stands = true;
+                float l = foot.Held.Length();
+                if (l > MostHeld) foot.Held *= MostHeld / l;
+            }
+            else
+            {
+                foot.Stands = false;
+                foot.Held *= MathF.Exp(-dt / 0.055f);
+                if (foot.Held.LengthSquared() < 1e-8f) foot.Held = Vector2.Zero;
+            }
+            foot.At = at;
+            float rise = PlantFeet ? foot.Under.Value - _visualY : 0;
+            rise += MathF.Max(0, -(Lift + sole[f]) - 0.001f);
+            if (MathF.Abs(rise) < 0.002f && foot.Held == Vector2.Zero) continue;
+            var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
+            Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up);
+        }
     }
 
     /// <summary>What is round the body this frame, for the cloth and hair on it.</summary>

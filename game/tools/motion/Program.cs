@@ -52,6 +52,36 @@ switch (args.FirstOrDefault())
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
         break;
     }
+    case "pops":
+    {
+        // Every frame where a bone's path kinks by more than so many mm: what, when, how far.
+        float over = Val("over", 25);
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(parts);
+                Vector3[]? a = null, b = null;
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                    var now = new Vector3[Bone.Count + 1];
+                    for (int k = 0; k < Bone.Count; k++) now[k] = world * g[k].Origin;
+                    now[^1] = new Vector3(0, m.Puppet.Lift, 0);
+                    if (a is not null && b is not null)
+                    {
+                        int worst = 0; float most = 0;
+                        for (int k = 0; k <= Bone.Count; k++) { float d = (now[k] - 2 * b[k] + a[k]).Length() * 1000; if (d > most) { most = d; worst = k; } }
+                        if (most > over) Console.WriteLine($"{name} {script.Name} t={f / 60f:0.00} {(worst == Bone.Count ? "lift" : Bone.Names[worst])} {most:0} mm; hips {((now[0] - 2 * b[0] + a[0]) * 1000)} lift {(now[^1] - 2 * b[^1] + a[^1]).Y * 1000:0}  kind {m.Puppet.Kind}");
+                    }
+                    a = b; b = now;
+                }
+            }
+        }
+        break;
+    }
     case "trace":
     {
         // How fast what swings moves over the body it hangs on (mm a frame, the fastest point), to see whether it comes to rest.
