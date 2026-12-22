@@ -27,6 +27,7 @@ public static class LifeSave
         clean.About = string.IsNullOrEmpty(raw.About) ? null : raw.About;
         clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
         clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;
+        clean.Told = string.IsNullOrEmpty(raw.Told) ? null : raw.Told;
         clean.Fade = raw.Fade is double fade && double.IsFinite(fade) && fade >= 0 ? Math.Min(1, fade) : Life.NOTABLE_FADE;
     }
 
@@ -123,6 +124,19 @@ public static class LifeSave
             state.Meals = state.Meals.Where((m) => m != null && homes.Contains(m.HouseholdId ?? "") && double.IsFinite(m.Quality) && double.IsFinite(m.Servings) && double.IsFinite(m.Until))
                 .Select((m) => { m.Quality = Math.Max(0, Math.Min(1, m.Quality)); m.Dish ??= "meal"; m.CookId ??= ""; m.Ate = (m.Ate ?? new()).Where((id) => id != null).ToList(); return m; }).ToList();
             if (state.Meals.Count == 0) state.Meals = null;
+        }
+        Journal.Repair(state);
+        if (state.Scenes != null)
+        {
+            state.Scenes = state.Scenes.Where((s) => s != null && s.Kind is "row" or "breakup" or "flirt" or "kiss" && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
+                .Select((s) => { s.Seen = (s.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return s; }).ToList();
+            if (state.Scenes.Count == 0) state.Scenes = null;
+        }
+        if (state.Glances != null)
+        {
+            var glances = new OrderedMap<double>();
+            foreach (var (key, until) in state.Glances) if (!string.IsNullOrEmpty(key) && double.IsFinite(until)) glances[key] = until;
+            state.Glances = glances.Count > 0 ? glances : null;
         }
         // A conversation's beat (Live mode): drop a broken one, it starts afresh.
         foreach (var group in world.Society?.Groups ?? new List<Conversation>())

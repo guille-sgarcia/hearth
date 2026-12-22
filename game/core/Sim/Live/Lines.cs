@@ -125,6 +125,11 @@ public static class Lines
         T("{about} broke a promise to me.", c => c.Memory?.Kind == "broken_promise"), T("{about} and I are done, by the way.", c => c.Memory?.Kind == "breakup"),
         T("{about} said the rudest thing to me.", c => c.Memory?.Kind == "offended"), T("I heard {about} was let go.", c => c.Memory?.Kind == "lost_job"),
         T("Word is {about} is trouble.", c => c.Memory?.Kind == "heard"),
+        T("I saw {about} have a row with {other}, right there.", c => c.Memory?.Kind == "saw_row" && c.Fill.ContainsKey("other")),
+        T("{about} and {other}, shouting at each other! I saw it.", c => c.Memory?.Kind == "saw_row" && c.Fill.ContainsKey("other")),
+        T("I was there when {about} broke up with {other}.", c => c.Memory?.Kind == "saw_breakup" && c.Fill.ContainsKey("other")),
+        T("I saw {about} with {other}. You know what I mean.", c => c.Memory?.Kind is "saw_couple" or "heartache" or "jealous" && c.Fill.ContainsKey("other")),
+        T("{about} walked past me like I wasn't there.", c => c.Memory?.Kind == "snubbed"),
     };
 
     static readonly Template[] GOSSIP_GOOD =
@@ -135,6 +140,9 @@ public static class Lines
         T("{about} got promoted, did you hear?", c => c.Memory?.Kind is "promoted" or "raise"), T("{about} and I had the best talk.", c => c.Memory?.Kind is "good_talk" or "confided"),
         T("I think I'm sweet on {about}. Don't tell.", c => c.Memory?.Kind is "crush" or "flirt"), T("{about} and I are together now!", c => c.Memory?.Kind == "together"),
         T("Heard {about} is lovely.", c => c.Memory?.Kind == "heard"),
+        T("I saw {about} with {other}. Sweet, isn't it?", c => c.Memory?.Kind == "saw_couple" && c.Fill.ContainsKey("other")),
+        T("{about} and {other}! Did you know?", c => c.Memory?.Kind == "saw_couple" && c.Fill.ContainsKey("other")),
+        T("I was having a bad day, and {about} noticed.", c => c.Memory?.Kind == "comforted"),
     };
 
     static readonly Template[] MEMORY_EXTRA =
@@ -256,6 +264,7 @@ public static class Lines
         }
         if (topic.Id == "gossip") c.About = Life.NameOf(world, topic.About);
         if (topic.MemoryId != null) c.Memory = me.Memory.FirstOrDefault((m) => m.Id == topic.MemoryId);
+        if (topic.Id == "gossip" && c.Memory?.Participants?.FirstOrDefault((id) => id != me.Id && id != c.Memory.About) is { } third) c.Fill["other"] = Life.NameOf(world, third);
         var want = me.Life?.Wants.OrderByDescending((w) => w.Pinned).FirstOrDefault();
         if (want != null && want.Label.Length > 1) c.Want = char.ToLowerInvariant(want.Label[0]) + want.Label[1..];
         c.Fear = (me.Life?.Fears.FirstOrDefault()) switch

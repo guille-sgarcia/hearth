@@ -93,6 +93,7 @@ public static class Topics
             if (memory.Kind == null || memory.About == null || memory.Id == null) continue;
             if (memory.About == speaker.Id || present.Contains(memory.About)) continue;
             if (memory.Kind is "want" or "news" or "birthday") continue;
+            if (present.Any((id) => id != speaker.Id && Reactions.In(memory, id))) continue;
             if (!world.Agents.Any((a) => a.Id == memory.About)) continue;
             var force = Math.Abs((memory.Slant ?? 0) * (memory.Weight ?? 0));
             if (force <= strongest) continue;

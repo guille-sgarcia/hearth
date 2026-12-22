@@ -173,7 +173,7 @@ public static class Happenings
     static List<string> FriendsOf(World world, Agent host, int most) =>
         world.Agents
             .Where((agent) => agent.Id != host.Id && agent.HouseholdId != host.HouseholdId)
-            .Select((agent) => (agent.Id, Affinity: Relationships.AffinityBetween(world, host.Id, agent.Id)))
+            .Select((agent) => (agent.Id, Affinity: Relationships.AffinityBetween(world, host.Id, agent.Id) + Repute.Draw(world, agent.Id) * 0.6))
             .Where((pair) => pair.Affinity >= 10)
             .OrderByDescending((pair) => pair.Affinity)
             .ThenBy((pair) => pair.Id, StringComparer.Ordinal)
@@ -250,6 +250,8 @@ public static class Happenings
                 town.Revision++;
                 EndLingers(world, item);
                 Town.Post(world, "event", Summary(world, item), item.Came.Take(4).ToList());
+                Journal.Gathering(world, item);
+                Repute.OnGathering(world, item);
             }
         }
         var before = town.Events.Count;
@@ -267,7 +269,9 @@ public static class Happenings
     {
         var title = item.Title;
         if (item.HostId != null && title.StartsWith(FirstName(world, item.HostId), StringComparison.Ordinal)) return title;
-        var lower = title.Length > 0 ? char.ToLowerInvariant(title[0]) + title[1..] : title;
+        // (A day keeps its capital: "the Saturday market".)
+        var day = title.Split(' ')[0].EndsWith("day", StringComparison.Ordinal);
+        var lower = day ? title : title.Length > 0 ? char.ToLowerInvariant(title[0]) + title[1..] : title;
         return item.HostId != null ? lower : "the " + lower;
     }
 
@@ -363,6 +367,8 @@ public static class Happenings
             if (host) score += 55;
             else if (household) score += 12;
             else if (item.Invited != null) score += 14;
+            // Whose door it is matters: a good name fills a room, a bad one empties it.
+            if (item.HostId != null && !host && !household) score += Repute.Draw(world, item.HostId) + Repute.Lean(agent, item.HostId) * 8;
             if (item.Kind == "market" && agent.Needs.Hunger < 70) score += Urge(agent.Needs.Hunger) * 0.2;
             var stayed = item.Came.Contains(agent.Id) ? Stayed(item, agent.Id) : 0;
             score -= Math.Min(60, stayed * (host ? 0.05 : 0.22));

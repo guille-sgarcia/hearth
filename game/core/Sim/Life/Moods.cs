@@ -81,7 +81,10 @@ public static class Moods
         var slant = memory.Slant ?? 0;
         return memory.Kind switch
         {
-            "argument" or "broken_promise" or "feud" => "angry",
+            "argument" or "broken_promise" or "feud" or "jealous" => "angry",
+            // (Other people's rows are unpleasant to be near, not a sorrow of one's own.)
+            "saw_row" or "saw_breakup" => "tense",
+            "saw_couple" when slant < 0 => "tense",
             "first_kiss" or "flirt" or "together" => "flirty",
             "turned_away" or "breakup" or "left" or "lost_job" => "sad",
             "heard" when slant < 0 => "tense",

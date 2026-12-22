@@ -81,7 +81,8 @@ public static partial class Life
         if (agent.Life != null) return;
         var years = Aging.YearsOf(agent);
         // Starting ages are whole years; spread the birthdays over the year so they do not all fall at once.
-        if (years == Math.Floor(years)) years += 0.04 + Hash(world, agent.Id, "birthday") * 0.92;
+        // (They may already have aged a tick by the time the life layer first looks.)
+        if (years - Math.Floor(years) < 0.01) years = Math.Floor(years) + 0.04 + Hash(world, agent.Id, "birthday") * 0.92;
         agent.AgeYears = years;
         agent.Life = new AgentLife
         {
@@ -132,10 +133,12 @@ public static partial class Life
         {
             MemoryDrift(world);
             Forgive(world);
+            Journal.EndDay(world, world.Clock.Day - 1);
         }
         HomeRooms.Notice(world);
         foreach (var agent in world.Agents) Moods.Refresh(world, agent);
         Live.Tick(world);
+        Journal.Tick(world);
     }
 
     // ---- notable memories
@@ -182,6 +185,7 @@ public static partial class Life
             Fade = fade ?? (heard != null ? HEARD_FADE : NOTABLE_FADE),
         };
         Memories.Keep(agent, memory);
+        Journal.FromMemory(world, agent, memory);
         return memory;
     }
 
@@ -196,8 +200,10 @@ public static partial class Life
     }
 
     /// <summary>A line of the lane's story, told to the player as a notice when it is news.</summary>
-    public static void Tell(World world, string text, List<string> about, bool notice = true)
+    /// <remarks>The household journal keeps it as <paramref name="story"/> (or the text itself), by its kind and weight.</remarks>
+    public static void Tell(World world, string text, List<string> about, bool notice = true, string kind = "news", double weight = 44, string? story = null)
     {
+        Journal.Note(world, kind, weight, story ?? text, about, null);
         var state = world.Life ?? Ensure(world);
         state.Log.Add(new LifeEvent { Day = world.Clock.Day, Minute = world.Clock.Minute, Text = text, About = about });
         if (state.Log.Count > 40) state.Log.RemoveAt(0);
@@ -277,7 +283,7 @@ public static partial class Life
             var name = First(agent);
             AddMoodlet(world, agent, "birthday", $"Birthday · {JsNumber.Format(whole)}", 12, "happy", 1440);
             Remember(world, agent, "birthday", $"Turned {JsNumber.Format(whole)}", null, 0.6, 55);
-            Tell(world, $"It's {name}'s birthday: {JsNumber.Format(whole)} today", new List<string> { agent.Id });
+            Tell(world, $"It's {name}'s birthday: {JsNumber.Format(whole)} today", new List<string> { agent.Id }, true, "birthday", 40, $"{name} turned {JsNumber.Format(whole)}");
             foreach (var other in world.Agents)
             {
                 if (other.Id == agent.Id || other.Life == null) continue;
@@ -293,7 +299,7 @@ public static partial class Life
             if (before.Length > 0)
             {
                 AddMoodlet(world, agent, "stage", $"Now {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()}", stage == "elder" ? -4 : 6, stage == "elder" ? "sad" : "happy", 2880);
-                Tell(world, $"{First(agent)} is {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()} now", new List<string> { agent.Id });
+                Tell(world, $"{First(agent)} is {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()} now", new List<string> { agent.Id }, true, "stage", stage == "elder" ? 64 : 52);
             }
         }
     }
@@ -397,7 +403,7 @@ public static partial class Life
         life.Step = -1;
         Remember(world, agent, "lost_job", $"Lost the job at the {workplaceName}", null, -0.9, 85);
         AddMoodlet(world, agent, "lost-job", "Lost the job", -12, "sad", 2880);
-        Tell(world, $"{First(agent)} lost the job at the {workplaceName}", new List<string> { agent.Id });
+        Tell(world, $"{First(agent)} lost the job at the {workplaceName}", new List<string> { agent.Id }, true, "work", 82, $"{First(agent)} lost the job at the {workplaceName} after missing too many shifts");
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || other.HouseholdId != agent.HouseholdId || other.Life == null) continue;
@@ -423,7 +429,7 @@ public static partial class Life
             life.Step = JobStep(world, agent.Id);
             Remember(world, agent, "hired", $"Taken back at the {WorkName(careerId)}", null, 0.6, 50);
             AddMoodlet(world, agent, "hired", "Back at work", 7, "happy", 1440);
-            Tell(world, $"{First(agent)} has work again at the {WorkName(careerId)}", new List<string> { agent.Id });
+            Tell(world, $"{First(agent)} has work again at the {WorkName(careerId)}", new List<string> { agent.Id }, true, "work", 62, $"The {WorkName(careerId)} took {First(agent)} back");
             return;
         }
         if (step < 0)
@@ -453,7 +459,7 @@ public static partial class Life
             var title = Economy.Catalog.CAREERS.FirstOrDefault((career) => career.Id == careerId)?.Steps.ElementAtOrDefault((int)step)?.Title;
             Remember(world, agent, "promoted", title != null ? $"Made {title} at the {WorkName(careerId)}" : $"Got a raise at the {WorkName(careerId)}", null, 0.8, 75);
             AddMoodlet(world, agent, "promoted", "Got a raise", 10, "happy", 2880);
-            Tell(world, $"{First(agent)} got a raise at the {WorkName(careerId)}", new List<string> { agent.Id });
+            Tell(world, $"{First(agent)} got a raise at the {WorkName(careerId)}", new List<string> { agent.Id }, true, "raise", 64, title != null ? $"{First(agent)} was promoted to {char.ToLowerInvariant(title[0])}{title[1..]} at the {WorkName(careerId)}" : null);
             Wants.Fulfil(world, agent, (want) => want.Kind == "promotion");
         }
         life.Step = step;

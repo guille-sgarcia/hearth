@@ -78,6 +78,9 @@ public sealed class AgentLife : JsObject
     /// <summary>Times the walk over to a moving partner has been turned toward them (a few, then they give up). Null when not chasing.</summary>
     public double? Chased { get; set; }
 
+    /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
+    [JsonIgnore] public Reaction? React { get; set; }
+
     // Derived each life minute; not saved.
     [JsonIgnore] public double Mood { get; set; }
     [JsonIgnore] public List<Moodlet> Shown { get; set; } = new();
@@ -141,6 +144,12 @@ public sealed class LifeState : JsObject
     public OrderedMap<double>? Watered { get; set; }
     /// <summary>The line templates each pair heard lately ("a|b" → keys, oldest first), so talk does not repeat (core/Sim/Live/Lines).</summary>
     public OrderedMap<List<string>>? Said { get; set; }
+    /// <summary>What was just done where others may see it: a row, a kiss (core/Sim/Live/Reactions). Null when nothing was.</summary>
+    public List<Scene>? Scenes { get; set; }
+    /// <summary>"greet|a|b" → the absolute sim minute the next such reaction may come. Null until the first.</summary>
+    public OrderedMap<double>? Glances { get; set; }
+    /// <summary>The household journal (core/Sim/Life/Journal). Null until something happens.</summary>
+    public JournalState? Journal { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>

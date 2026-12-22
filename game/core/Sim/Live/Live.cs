@@ -13,6 +13,7 @@ public static class Live
     public static void Tick(World world)
     {
         Chatter.Tick(world);
+        Reactions.Tick(world);
         Stamina(world);
         Autonomy.Interrupts(world);
         LiveOffers.Tidy(world);

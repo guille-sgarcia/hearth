@@ -35,6 +35,8 @@ public sealed record WalkField
     /// <summary>The layout pieces the shell carries itself (<see cref="HouseholdModel.Builtins"/>), whose baked footprints go.</summary>
     public HashSet<string>? OmitPieces { get; init; }
     public List<SolidSpan> Solids { get; init; } = new();
+    /// <summary>The solids that are walls (no furniture, no rails): what stops a look as well as a step.</summary>
+    public List<SolidSpan> Walls { get; init; } = new();
     public List<FloorPlate> Floors { get; init; } = new();
     public List<StairPortal> Stairs { get; init; } = new();
     public List<FieldTerrain> Terrain { get; init; } = new();
@@ -97,6 +99,7 @@ public static class Occupy
     {
         if (@base.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) return @base;
         var solids = AshLoft.AshUpperWalls().Select((wall) => new SolidSpan(1, wall.A, wall.B, wall.Thickness)).ToList();
+        var walls = solids.ToList();
         // The railing round the stair hole, so no one walks off the loft floor into it.
         foreach (var rail in AshLoft.AshStairRails()) solids.Add(new SolidSpan(1, rail.A, rail.B, 0.06));
         solids.AddRange(AshLoft.AshLoftSolids());
@@ -105,6 +108,7 @@ public static class Occupy
             Floors = @base.Floors.Append(new FloorPlate(1, AshLoft.AshLoftPolygon(), AshLoft.AshSlabTop())).ToList(),
             Stairs = @base.Stairs.Append(AshPortal()).ToList(),
             Solids = @base.Solids.Concat(solids).ToList(),
+            Walls = @base.Walls.Concat(walls).ToList(),
         };
     }
 
@@ -218,6 +222,7 @@ public static class Occupy
                 solids.Add(new SolidSpan(Stories.StoryOf(wall.Story), Geom.LocalToCity(model.CityAnchor, span.A), Geom.LocalToCity(model.CityAnchor, span.B), wall.Thickness));
             }
         }
+        var walls = solids.ToList();
         // The adopted Ash House keeps its loft's furniture where the authored loft has it, until the shell takes it in.
         if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) solids.AddRange(AshLoft.AshLoftSolids(model.Builtins));
         // Pieces stand in the way: people walk round them, not through them.
@@ -264,6 +269,7 @@ public static class Occupy
             OmitStructureId = model.AdoptedStructureId,
             OmitPieces = model.AdoptedStructureId != null && model.Builtins is { Count: > 0 } taken ? new HashSet<string>(taken) : null,
             Solids = solids,
+            Walls = walls,
             Floors = floors,
             Stairs = model.Stairs.Select((stair) => PortalFor(model, stair)).ToList(),
             Terrain = (model.Terrain ?? new List<TerrainPatch>()).Select((patch) => new FieldTerrain(patch.Id, patch.Kind, patch.X, patch.Z, patch.Radius, patch.Height)).ToList(),
