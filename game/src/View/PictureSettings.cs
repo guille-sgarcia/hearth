@@ -120,6 +120,8 @@ public sealed class PictureSettings
             _ => Viewport.AnisotropicFiltering.Disabled,
         };
         viewport.ScreenSpaceAA = q == PictureQuality.Low ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
+        // How far off, in pixels, a lighter mesh may be from the full one.
+        viewport.MeshLodThreshold = q switch { PictureQuality.High => 1f, PictureQuality.Medium => 1.5f, _ => 2.5f };
         PresetScale = q == PictureQuality.Low ? 0.75f : 1f;
         Following = Scale is null && Auto;
         SetScale(viewport, Scale ?? PresetScale);

@@ -90,20 +90,13 @@ public sealed class MeshData
     {
         if (NoLods || Lods.Length > 0 || Triangles < Few) return;
         using var lap = Prof.Lap("lods");
-        using var bare = Arrays(full: false);
-        using var importer = new ImporterMesh();
-        importer.AddSurface(Mesh.PrimitiveType.Triangles, bare);
-        using var bones = new Godot.Collections.Array();
-        importer.GenerateLods(60, 25, bones);
         var made = new List<(float, int[])>();
         float paint = Painted();
-        for (int i = 0; i < importer.GetSurfaceLodCount(0); i++)
+        foreach (var (size, index) in Coarser())
         {
-            float error = importer.GetSurfaceLodSize(0, i);
+            float error = size;
             // (A body in pieces a hand across is no body, at any distance.)
             if (error > 0.06f) break;
-            var index = importer.GetSurfaceLodIndices(0, i);
-            if (index.Length == 0) continue;
             // What a surface shows is more than its shape: a print is painted on the vertices, so a triangle too wide for it
             // smears it, and hair lies so close over the scalp that a flatter cut lets it through.
             error = Math.Max(Tangents is null ? error : error * 3, paint * Edge(index));
@@ -128,6 +121,102 @@ public sealed class MeshData
         System.Threading.Interlocked.Add(ref _tally[2], n * 20 * Shapes.Length);
         System.Threading.Interlocked.Add(ref _tally[3], Index.Length * wide);
         System.Threading.Interlocked.Add(ref _tally[4], coarse * wide);
+    }
+
+    /// <summary>A surface of more triangles than this is made coarser in parts, side by side.</summary>
+    const int Many = 60000;
+
+    /// <summary>
+    /// The surface at half its triangles, a quarter and so on, each with its error in metres. A head of hair is hundreds of
+    /// locks that touch nothing: they are shared out over the cores and each share's levels joined to the others'.
+    /// </summary>
+    List<(float Error, int[] Index)> Coarser()
+    {
+        if (Triangles < Many || Parts() is not { Count: > 1 } parts) return Coarser(Verts, Normals, Uvs, Index);
+        var of = new List<(float Error, int[] Index)>[parts.Count];
+        System.Threading.Tasks.Parallel.For(0, parts.Count, p =>
+        {
+            Quiet.Here();
+            var part = parts[p];
+            var map = new Dictionary<int, int>();
+            var from = new List<int>();
+            var own = new int[part.Count];
+            for (int i = 0; i < own.Length; i++)
+            {
+                if (!map.TryGetValue(part[i], out int v)) { map[part[i]] = v = from.Count; from.Add(part[i]); }
+                own[i] = v;
+            }
+            T[] Pick<T>(T[] all) { var o = new T[from.Count]; for (int i = 0; i < o.Length; i++) o[i] = all[from[i]]; return o; }
+            of[p] = Coarser(Pick(Verts), Pick(Normals), Uvs is null ? null : Pick(Uvs), own);
+            foreach (var (_, index) in of[p]) for (int i = 0; i < index.Length; i++) index[i] = from[index[i]];
+            // (What cannot be made coarser goes along as it is.)
+            if (of[p].Count == 0) of[p].Add((0, part.ToArray()));
+        });
+        int levels = 0;
+        foreach (var one in of) levels = Math.Max(levels, one.Count);
+        var output = new List<(float, int[])>();
+        for (int l = 0; l < levels; l++)
+        {
+            float error = 0;
+            var index = new List<int>();
+            foreach (var one in of) { var (e, i) = one[Math.Min(l, one.Count - 1)]; error = Math.Max(error, e); index.AddRange(i); }
+            output.Add((error, index.ToArray()));
+        }
+        return output;
+    }
+
+    static List<(float Error, int[] Index)> Coarser(Vector3[] verts, Vector3[] normals, Vector2[]? uvs, int[] index)
+    {
+        using var bare = new Godot.Collections.Array();
+        bare.Resize((int)Mesh.ArrayType.Max);
+        bare[(int)Mesh.ArrayType.Vertex] = verts;
+        bare[(int)Mesh.ArrayType.Normal] = normals;
+        if (uvs is not null) bare[(int)Mesh.ArrayType.TexUV] = uvs;
+        bare[(int)Mesh.ArrayType.Index] = index;
+        using var importer = new ImporterMesh();
+        importer.AddSurface(Mesh.PrimitiveType.Triangles, bare);
+        using var bones = new Godot.Collections.Array();
+        importer.GenerateLods(60, 25, bones);
+        var output = new List<(float, int[])>();
+        for (int i = 0; i < importer.GetSurfaceLodCount(0); i++)
+        {
+            var coarse = importer.GetSurfaceLodIndices(0, i);
+            if (coarse.Length > 0) output.Add((importer.GetSurfaceLodSize(0, i), coarse));
+        }
+        return output;
+    }
+
+    /// <summary>The triangles in up to a core's worth of even shares, no two of which touch anywhere.</summary>
+    List<List<int>> Parts()
+    {
+        var over = new int[Verts.Length];
+        for (int i = 0; i < over.Length; i++) over[i] = i;
+        int Find(int i) { while (over[i] != i) i = over[i] = over[over[i]]; return i; }
+        // (Corners in the same place are one corner: a seam is not a gap.)
+        var at = new Dictionary<Vector3, int>(Verts.Length);
+        for (int i = 0; i < Verts.Length; i++) if (!at.TryAdd(Verts[i], i)) over[i] = Find(at[Verts[i]]);
+        for (int i = 0; i < Index.Length; i += 3)
+        {
+            int a = Find(Index[i]);
+            over[Find(Index[i + 1])] = a;
+            over[Find(Index[i + 2])] = a;
+        }
+        var count = new Dictionary<int, int>();
+        for (int i = 0; i < Index.Length; i += 3) { int r = Find(Index[i]); count[r] = count.GetValueOrDefault(r) + 3; }
+        var pieces = new List<KeyValuePair<int, int>>(count);
+        pieces.Sort((p, q) => q.Value != p.Value ? q.Value.CompareTo(p.Value) : p.Key.CompareTo(q.Key));
+        var shares = new int[Math.Min(8, pieces.Count)];
+        var share = new Dictionary<int, int>();
+        foreach (var (root, size) in pieces)
+        {
+            int least = Array.IndexOf(shares, System.Linq.Enumerable.Min(shares));
+            share[root] = least;
+            shares[least] += size;
+        }
+        var parts = new List<List<int>>();
+        foreach (var size in shares) parts.Add(new List<int>(size));
+        for (int i = 0; i < Index.Length; i += 3) { var p = parts[share[Find(Index[i])]]; p.Add(Index[i]); p.Add(Index[i + 1]); p.Add(Index[i + 2]); }
+        return parts;
     }
 
     /// <summary>The mean length of a triangle's side, in metres.</summary>
@@ -168,7 +257,7 @@ public sealed class MeshData
         return Math.Max(Busiest(50), 0.5f * Busiest(400));
     }
 
-    Godot.Collections.Array Arrays(bool full)
+    Godot.Collections.Array Arrays()
     {
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
@@ -178,7 +267,6 @@ public sealed class MeshData
         arrays[(int)Mesh.ArrayType.Bones] = Array.ConvertAll(Bones, b => (int)b);
         arrays[(int)Mesh.ArrayType.Weights] = Array.ConvertAll(Weights, w => (w + 0.25f) / 65535f);
         arrays[(int)Mesh.ArrayType.Index] = Index;
-        if (!full) return arrays;
         if (Colors is not null) arrays[(int)Mesh.ArrayType.Color] = Array.ConvertAll(Colors, Unpack);
         if (Tangents is not null) arrays[(int)Mesh.ArrayType.Tangent] = Tangents;
         if (Inks is not null) arrays[(int)Mesh.ArrayType.Custom1] = Inks;
@@ -198,7 +286,7 @@ public sealed class MeshData
         Quiet.Here();
         MakeLods();
         using var lap = Prof.Lap("mesh upload");
-        var arrays = Arrays(full: true);
+        var arrays = Arrays();
         var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
         foreach (var (name, at, offsets, normals) in Shapes)
         {
