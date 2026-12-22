@@ -6,6 +6,26 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## People react, a name on the lane, and the journal (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (Reactions, standing and the journal).
+
+**New**
+- People who come into sight of each other nod, wave, look away or go over; they comfort a friend who is down, and a partner who sees a flirt or a kiss with someone else is jealous. Walls block sight. What they see is a memory they hold, so gossip can carry it.
+- The person card and the life panel say what the lane thinks of someone and why. It is worked out from held memories, never stored. It affects first meetings, invitations and who turns up.
+- An evening card tells the household's day in up to six lines. The Journal (shelf button or J) keeps 28 days and 26 week summaries, filters by person, and sends the camera to whoever a line is about.
+- Clips: wave, look away, comfort.
+
+**Fixed on the way**
+- The golden regeneration helper recorded the base traces with lives on, though they are checked with lives off. The base goldens did not change; the two life goldens were regenerated on purpose.
+
+**Measured**
+- Romance and feuds over three weeks on three seeds: 5 pairs dating, 5 partners, 3 rivals, 2 enemies, no break-ups (before: 4, 4, 3, 2, 0).
+
+**Left**
+- Comfort and jealousy are rare in an ordinary fortnight: none or one of each per seed.
+- The idle "rub neck" clip lifts the forearm across the chest instead of behind the neck. Seen, not changed.
+
 ## People gaps closed (`game/`), 22 Dec 2026
 
 Details are in `game/README.md` (People, Play).

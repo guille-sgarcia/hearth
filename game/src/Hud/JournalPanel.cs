@@ -84,11 +84,12 @@ public sealed class JournalPanel
     /// <summary>"Good cook" and why, for the person card and the life panel.</summary>
     public static Control StandingList(IReadOnlyList<HudStanding> said)
     {
-        var column = Column(0);
+        var column = Column(1);
         foreach (var one in said)
         {
             var label = Text("SectionLabel", one.Label);
             label.AddThemeColorOverride("font_color", one.Good ? HudTheme.DutyGreen : HudTheme.RentRed);
+            if (column.GetChildCount() > 0) column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 3), MouseFilter = Control.MouseFilterEnum.Ignore });
             column.AddChild(label);
             column.AddChild(Text("MetaLabel", one.Reason, wrap: true));
         }

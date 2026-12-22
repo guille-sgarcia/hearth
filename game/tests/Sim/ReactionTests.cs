@@ -424,6 +424,29 @@ public class ReactionTests
     }
 
     [Fact]
+    public void AnUnwelcomeFlirtIsNotHeldAgainstWhoeverGotIt()
+    {
+        Memory Seen(bool welcome)
+        {
+            var w = Calm();
+            var (taken, pest, me) = (P(w, "maren"), P(w, "soren"), P(w, "nia"));
+            Couple(w, taken, P(w, "tess"), "partners");
+            Stand(taken, 0, 0);
+            Stand(pest, 1.2, 0);
+            Stand(me, 5, 0, taken);
+            Reactions.Stage(w, "flirt", pest, taken, welcome);
+            Reactions.Tick(w);
+            return me.Memory.Single((m) => m.Kind == "saw_couple");
+        }
+        var alone = Seen(false);
+        Assert.Equal("soren", alone.About);
+        Assert.True(alone.Slant > 0);
+        var both = Seen(true);
+        Assert.Equal("maren", both.About);
+        Assert.True(both.Slant < 0);
+    }
+
+    [Fact]
     public void HearingOfItStingsAPartnerToo()
     {
         var w = Calm();
@@ -436,6 +459,18 @@ public class ReactionTests
         Assert.True(SocialModel.Feelings(w, me.Id, partner.Id).Resentment > before);
         Assert.Contains(w.Life!.Journal!.Today, (e) => e.Kind == "jealous" && e.Text == "Tess heard from Nia about Maren kissing Soren, and was jealous.");
         Assert.DoesNotContain(me.Memory, (m) => m.Kind == "jealous");
+
+        // Flirted at, and not having it: the one who told does not turn them against their partner.
+        w = Calm();
+        (me, teller) = (P(w, "tess"), P(w, "nia"));
+        Couple(w, P(w, "maren"), me, "dating");
+        seen = Life.Remember(w, teller, "saw_couple", "Saw Soren flirting with Maren", "soren", 0.3, 40);
+        seen.Participants = new List<string> { teller.Id, "maren", "soren" };
+        before = SocialModel.Feelings(w, me.Id, "maren").Resentment;
+        var pest = SocialModel.Feelings(w, me.Id, "soren").Resentment;
+        Reactions.OnHeard(w, me, teller, seen);
+        Assert.Equal(before, SocialModel.Feelings(w, me.Id, "maren").Resentment);
+        Assert.True(SocialModel.Feelings(w, me.Id, "soren").Resentment > pest);
     }
 
     // ---- standing

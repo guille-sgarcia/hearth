@@ -260,10 +260,10 @@ public static class Clips
 
     /// <summary>A wave: the hand up beside the head, the forearm swung side to side.</summary>
     public static readonly Clip Wave = new Clip { Name = "wave", Seconds = 1.9f, Upper = true }
-        .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.22f, -0.7f), (0.78f, -0.7f), (1, 0))
-        .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.22f, 0.75f), (0.78f, 0.75f), (1, 0))
-        .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.22f, -1.75f), (0.78f, -1.75f), (1, 0))
-        .Keys(Rig.ForeR, Ch.RZ, (0, 0), (0.24f, 0.2f), (0.36f, -0.22f), (0.48f, 0.24f), (0.6f, -0.22f), (0.72f, 0.18f), (1, 0))
+        .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.22f, -0.25f), (0.78f, -0.25f), (1, 0))
+        .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.22f, -0.8f), (0.78f, -0.8f), (1, 0))
+        .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.22f, -0.35f), (0.78f, -0.35f), (1, 0))
+        .Keys(Rig.ForeR, Ch.RZ, (0, 0), (0.24f, -1.85f), (0.36f, -2.25f), (0.48f, -1.8f), (0.6f, -2.25f), (0.74f, -1.9f), (1, 0))
         .Keys(Rig.Chest, Ch.RZ, (0, 0), (0.3f, 0.03f), (0.75f, 0.03f), (1, 0))
         .Keys(Rig.Head, Ch.RZ, (0, 0), (0.3f, -0.06f), (0.75f, -0.05f), (1, 0));
 

@@ -394,7 +394,8 @@ public static class Reactions
             return;
         }
         // One of them is with someone else: that is worth telling.
-        var scandal = Life.Taken(world, a.Id, b.Id) || Life.Taken(world, b.Id, a.Id);
+        // (Being flirted at and not liking it is nobody's fault but the flirter's.)
+        var scandal = Life.Taken(world, a.Id, b.Id) || (scene.Welcome && Life.Taken(world, b.Id, a.Id));
         var what = kiss ? $"Saw {Life.First(a)} and {Life.First(b)} kissing" : scene.Welcome ? $"Saw {Life.First(a)} and {Life.First(b)} flirting" : $"Saw {Life.First(a)} flirting with {Life.First(b)}";
         foreach (var (liked, other) in new[] { (a, b), (b, a) })
         {
@@ -498,7 +499,8 @@ public static class Reactions
             var other = Find(world, told.Participants.FirstOrDefault((item) => item != teller.Id && item != id));
             var partner = Find(world, id);
             if (partner == null || other == null || other.Id == listener.Id) continue;
-            Jealous(world, listener, partner, other, told.Text.EndsWith(" kissing", StringComparison.Ordinal), true, teller);
+            Jealous(world, listener, partner, other, told.Text.EndsWith(" kissing", StringComparison.Ordinal),
+                told.About == id || !told.Text.Contains(" flirting with ", StringComparison.Ordinal), teller);
             return;
         }
     }
