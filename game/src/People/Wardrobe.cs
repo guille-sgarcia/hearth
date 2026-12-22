@@ -14,16 +14,8 @@ public sealed class MeshData
     public Color[]? Colors;
     public Vector2[]? Uvs;
     public float[]? Tangents, Inks;
-    public SkirtDrape? Lie;
 
-    public ArrayMesh Make()
-    {
-        if (Lie?.Shape(Verts, Normals, Index, Bones, Weights) is not { } lie) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks);
-        var shape = new Godot.Collections.Array(); shape.Resize((int)Godot.Mesh.ArrayType.Max);
-        shape[(int)Godot.Mesh.ArrayType.Vertex] = lie.Offsets;
-        shape[(int)Godot.Mesh.ArrayType.Normal] = lie.Normals;
-        return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, shapes: new Godot.Collections.Array<Godot.Collections.Array> { shape }, shapeNames: [SkirtDrape.ShapeName], inks: Inks);
-    }
+    public ArrayMesh Make() => BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks);
 }
 
 /// <summary>
@@ -90,10 +82,8 @@ public sealed class Dressing
     public SkinWeigher? Weigher;
     /// <summary>Bones the clothes add to the skeleton (a skirt's hem), indexed from Bone.Count on.</summary>
     public readonly List<ExtraBone> Bones = new();
-    /// <summary>How the skirt or dress lies when the figure does (null for trousers): given the lying pose before the meshes are made.</summary>
-    public SkirtDrape? Drape;
     /// <summary>What swings those bones each frame.</summary>
-    public readonly List<HairSwing> Swings = new();
+    public readonly List<Swing> Swings = new();
 
     readonly object _sync = new();
     public void Add(SkinnedPiece piece) { lock (_sync) Meshes.Add(piece); }
@@ -111,7 +101,6 @@ public sealed class Dressing
             BodyField = null;
             SoftField = null;
             Weigher = null;
-            Drape = null;
             Solids.Clear();
             Solids.TrimExcess();
             _covers.Clear();

@@ -13,7 +13,7 @@ public sealed class HairBuild
 {
     public readonly List<SkinnedPiece> Meshes = new();
     public readonly List<ExtraBone> Bones = new();
-    public readonly List<HairSwing> Swings = new();
+    public readonly List<Swing> Swings = new();
 }
 
 /// <summary>
@@ -337,38 +337,12 @@ public static class HairBuilder
     }
 }
 
-/// <summary>The bones the clothes and hair add, posed over the body's own (skeleton space, body metres).</summary>
-public sealed class ExtraPose
-{
-    readonly Transform3D[] _body = new Transform3D[Bone.Count];
-    readonly int[] _parent;
-    readonly Vector3[] _rest;
-    public readonly Quaternion[] Rot;
-
-    public ExtraPose(List<ExtraBone> bones, Vector3[] joints)
-    {
-        _parent = new int[bones.Count]; _rest = new Vector3[bones.Count]; Rot = new Quaternion[bones.Count];
-        for (int i = 0; i < bones.Count; i++)
-        {
-            _parent[i] = bones[i].Parent;
-            _rest[i] = bones[i].Rest - (bones[i].Parent < Bone.Count ? joints[bones[i].Parent] : bones[bones[i].Parent - Bone.Count].Rest);
-            Rot[i] = Quaternion.Identity;
-        }
-    }
-
-    public int Count => _rest.Length;
-    public void Body(Transform3D[] frames) => Array.Copy(frames, _body, Bone.Count);
-    public Vector3 Rest(int bone) => _rest[bone - Bone.Count];
-    public void Turn(int bone, Quaternion q) => Rot[bone - Bone.Count] = q;
-    public Transform3D Global(int bone) => bone < Bone.Count ? _body[bone] : Global(_parent[bone - Bone.Count]) * new Transform3D(new Basis(Rot[bone - Bone.Count]), _rest[bone - Bone.Count]);
-}
-
 /// <summary>
 /// Swings the hair's bone chain (and could swing a hem's): each link is a damped point mass
 /// at its tip, pulled back toward where the head carries it, pushed by gravity and the wind
 /// (a light port of swing.ts). Runs after the pose each frame.
 /// </summary>
-public sealed class HairSwing
+public sealed class HairSwing : Swing
 {
     readonly int[] _chain;
     readonly float _give;
@@ -413,8 +387,9 @@ public sealed class HairSwing
     readonly float _lastLen;
     public HairSwing(int[] chain, float give, float lastLen, float stiff = 38, float damp = 4.5f) { _chain = chain; _give = give; _lastLen = lastLen; _stiff = stiff; _damp = damp; }
 
-    public void Tick(float dt, ExtraPose sk, Transform3D world, float scale, Vector3 wind)
+    public override void Tick(float dt, ExtraPose sk, in Around at)
     {
+        var world = at.World; float scale = at.Scale; var wind = at.Wind;
         if (dt <= 0) return;
         dt = MathF.Min(dt, 1 / 30f);
         if (!_started) { _tip = new Vector3[_chain.Length]; _prev = new Vector3[_chain.Length]; _root = new Vector3[_chain.Length]; }

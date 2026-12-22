@@ -163,7 +163,7 @@ public partial class Person : Node3D
         Figure = Figure.Build(Look);
         AddChild(Figure);
         int seed = _rng.Next();
-        var anim = new Animator(Figure.Posing, Figure.Plan, seed) { LieDown = Figure.LieDown, Manner = _manner };
+        var anim = new Animator(Figure.Posing, Figure.Plan, seed) { Manner = _manner };
         anim.Footfall += side =>
         {
             if (Footfall is null || !IsInsideTree()) return;
@@ -256,8 +256,13 @@ public partial class Person : Node3D
         if (Figure.Swings.Count > 0 && Figure.Extra is { } extra)
         {
             extra.Body(Figure.Posing.Frames());
-            foreach (var swing in Figure.Swings) swing.Tick(dt, extra, Puppet.Skeleton, Figure.Plan.Marks.Scale, Wind.Now * Shelter);
-            for (int b = 0; b < extra.Count; b++) Figure.Skeleton.SetBonePoseRotation(Bone.Count + b, extra.Rot[b]);
+            var at = Puppet.Around(Wind.Now * Shelter);
+            foreach (var swing in Figure.Swings) swing.Tick(dt, extra, at);
+            for (int b = 0; b < extra.Count; b++)
+            {
+                Figure.Skeleton.SetBonePoseRotation(Bone.Count + b, extra.Rot[b]);
+                if (extra.Loose(b)) Figure.Skeleton.SetBonePosePosition(Bone.Count + b, extra.Pos[b]);
+            }
         }
         KeepHeldUpright();
     }

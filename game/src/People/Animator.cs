@@ -21,8 +21,6 @@ public sealed class Animator
     public readonly record struct State(PoseKind Kind, int Variant);
 
     readonly Posing P;
-    /// <summary>Told how far the figure is lying down (0..1), each step.</summary>
-    public Action<float>? LieDown;
     public readonly Mixer<State> Mix;
     public readonly OneShots Shots = new();
     readonly PoseDelta _d = new(), _layer = new();
@@ -139,10 +137,6 @@ public sealed class Animator
         for (int b = 0; b < Bone.Count; b++) P.R[b].Q = _acc[b];
         P.HipsPos = hips;
         P.ShapeL = sl; P.ShapeR = sr;
-
-        float asleep = 0;
-        foreach (var e in Mix.Entries) if (e.State.Kind == PoseKind.Sleep) asleep += e.Weight;
-        LieDown?.Invoke(sum > 0 ? asleep / sum : 0);
 
         // The layers over it.
         _layer.Clear();

@@ -184,6 +184,24 @@ public sealed class Puppet
             Posing.LockFoot(side, (inv * new Vector3(world.X, posed.Y, world.Z)) / s, w);
     }
 
+    /// <summary>What is round the body this frame, for the cloth and hair on it.</summary>
+    public Around Around(Vector3 wind, float near = 1)
+    {
+        var world = Skeleton;
+        var seat = new Ledge();
+        float floor = (Space * Root).Origin.Y;
+        if (Kind == PoseKind.Sleep) seat = new Ledge { On = true, Top = floor + BedHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ };
+        else if (Kind == PoseKind.Sit)
+        {
+            // (The seat ends a hand's breadth behind the knees, whatever it is: a chair, a stool, a sofa.)
+            var g = Posing.Frames();
+            var ahead = (Space * Root).Basis.Z.Normalized();
+            float knees = MathF.Min((world * g[Bone.ShinL].Origin).Dot(ahead), (world * g[Bone.ShinR].Origin).Dot(ahead));
+            seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = knees - 0.1f * Plan.Marks.Scale, Forward = BodyShell.Num(ahead) };
+        }
+        return new Around { World = world, Scale = Plan.Marks.Scale, Wind = wind, Seat = seat, Near = near };
+    }
+
     /// <summary>Where the head is (world), for others to look at.</summary>
     public Vector3 Head => Skeleton * (Posing.Frames()[Bone.Head].Origin + new Vector3(0, 0.08f, 0.05f));
 

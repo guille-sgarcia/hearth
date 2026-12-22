@@ -31,7 +31,7 @@ public sealed class Mannequin
     public readonly Puppet Puppet = new();
     public readonly List<Skinned> Meshes = new();
     readonly ExtraPose _extra;
-    readonly List<HairSwing> _swings = new();
+    readonly List<Swing> _swings = new();
     readonly Transform3D[] _skin;
     readonly Vector3[] _rest;
     public Vector3 Wind;
@@ -109,7 +109,7 @@ public sealed class Mannequin
     void Swing(float dt, Vector3 wind)
     {
         _extra.Body(Puppet.Posing.Frames());
-        foreach (var s in _swings) s.Tick(dt, _extra, Puppet.Skeleton, Scale, wind);
+        foreach (var s in _swings) s.Tick(dt, _extra, Puppet.Around(wind));
     }
 
     /// <summary>Skin every mesh to this frame's bones.</summary>

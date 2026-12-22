@@ -17,7 +17,7 @@ using Hearth.People.LookData;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var opt = args.Skip(1).Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "1");
 string Get(string k, string d) => opt.TryGetValue(k, out var v) ? v : d;
-float Num(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v) : d;
+float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v) : d;
 
 string root = AppContext.BaseDirectory;
 while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root) ?? throw new Exception("no public/models/human.bin above " + AppContext.BaseDirectory);
@@ -44,7 +44,7 @@ switch (args.FirstOrDefault())
             foreach (var script in Scripts())
             {
                 var m = new Mannequin(parts);
-                var r = new Meter(m).WithHair().Measure(script, (int)Num("every", 4));
+                var r = new Meter(m).WithHair().Measure(script, (int)Val("every", 4));
                 Console.WriteLine($"{name,-16}{script.Name,-12}{r.PokeMean,9:0.0}{r.PokeMost,8:0.0}{r.PokeDeep,8:0.0} |{r.LayerMean,8:0.0}{r.LayerMost,8:0.0}{r.LayerDeep,6:0.0} |{r.Stretch,8:0.00}{r.Squash,7:0.00}{r.Jitter,7:0.00} |{r.ArmMost,8:0.0}{r.ArmDeep,5:0} |{r.HairMost,7:0.0}{r.HairDeep,5:0} |{r.Pop,7:0.0}@{r.PopAt:0.00}  {r.DeepAt} {r.LayerAt}");
                 csv.AppendLine($"{name},{script.Name},{r.PokeMean:0.0},{r.PokeMost:0.0},{r.PokeDeep:0.0},{r.LayerMean:0.0},{r.LayerMost:0.0},{r.LayerDeep:0.0},{r.Stretch:0.000},{r.Squash:0.000},{r.Jitter:0.000},{r.ArmMost:0.0},{r.ArmDeep:0.0},{r.HairMost:0.0},{r.HairDeep:0.0},{r.Pop:0.0},{r.PopAt:0.00},{r.DeepAt.Replace(',', ' ')},{r.LayerAt.Replace(',', ' ')}");
             }
@@ -55,9 +55,9 @@ switch (args.FirstOrDefault())
     case "sheet":
     {
         var scripts = Scripts();
-        int cols = (int)Num("cols", 10), rows = looks.Count * scripts.Count;
-        int w = (int)Num("w", 190), h = (int)Num("h", 300);
-        float yaw = Num("yaw", 0.6f), zoom = Num("zoom", 1), fps = Num("fps", 60);
+        int cols = (int)Val("cols", 10), rows = looks.Count * scripts.Count;
+        int w = (int)Val("w", 190), h = (int)Val("h", 300);
+        float yaw = Val("yaw", 0.6f), zoom = Val("zoom", 1), fps = Val("fps", 60);
         var sheet = new byte[cols * w * rows * h * 3];
         var raster = new Raster(w, h);
         int row = 0;
@@ -68,7 +68,7 @@ switch (args.FirstOrDefault())
             {
                 var script = Scripts()[row % scripts.Count];
                 var m = new Mannequin(parts);
-                float from = Num("from", script.From), to = Num("to", script.To);
+                float from = Val("from", script.From), to = Val("to", script.To);
                 int shot = 0, frames = (int)(script.Seconds * fps);
                 for (int f = 0; f < frames && shot < cols; f++)
                 {
@@ -77,9 +77,9 @@ switch (args.FirstOrDefault())
                     if (t + 1e-4f < from + (to - from) * shot / Math.Max(1, cols - 1)) continue;
                     m.Skin();
                     var hips = m.Puppet.Skeleton.Origin;
-                    var focus = new Vector3(hips.X, Num("focus", 0.86f) + (script.Ground is null ? 0 : hips.Y), hips.Z);
+                    var focus = new Vector3(hips.X, Val("focus", 0.86f) + (script.Ground is null ? 0 : hips.Y), hips.Z);
                     float dist = 3.9f / zoom;
-                    raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Num("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
+                    raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Val("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
                     if (script.Seat is { } seat) raster.Box(new(-0.25f, 0, -0.28f), new(0.25f, seat, 0.18f), new Rgb(0.3f, 0.22f, 0.15f));
                     if (script.Bed is { } bed) raster.Box(new(-0.45f, 0, -1.15f), new(0.45f, bed, 0.95f), new Rgb(0.6f, 0.58f, 0.52f));
                     if (script.Name == "stairs") for (int k = 0; k < 8; k++) raster.Box(new(-0.4f, 0, 0.6f + k * 0.29f), new(0.4f, (k + 1) * 0.17f, 0.6f + (k + 1) * 0.29f), new Rgb(0.45f, 0.4f, 0.35f));
