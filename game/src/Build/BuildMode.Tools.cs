@@ -17,11 +17,20 @@ public partial class BuildMode
         /// <summary>The core's reasons, with the new piece's made-up id read as what it is ("the bed").</summary>
         public string Reasons(string noun)
         {
-            var text = string.Join("\n", Result.Issues.Select((issue) => issue.Message));
+            var text = Said(Result.Issues, "\n");
             if (NewPieceId == null) return text;
             text = text.Replace(NewPieceId, "the " + noun.ToLowerInvariant());
             return text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
         }
+    }
+
+    /// <summary>The core's reasons in words, a piece the house came with by its name ("the ash bed") and not its id.</summary>
+    static string Said(IEnumerable<BuildingIssue>? issues, string between)
+    {
+        var text = string.Join(between, (issues ?? Enumerable.Empty<BuildingIssue>()).Select((issue) => issue.Message));
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"builtin-([a-z0-9-]+)", (found) =>
+            Builtins.ById(found.Groups[1].Value) is { } def ? "the " + def.Label.ToLowerInvariant() : found.Value);
+        return text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
     }
 
     static readonly HashSet<string> TwoPoint = new() { "wall", "room", "slab", "roof", "path", "rail", "picket", "wood-fence", "hedge" };
@@ -139,7 +148,7 @@ public partial class BuildMode
         var applied = Hearth.Core.Building.Play.ApplyEdit(_session, result, Purse());
         if (!applied.Ok)
         {
-            Toast(string.Join("; ", applied.Issues.Select((issue) => issue.Message)));
+            Toast(Said(applied.Issues, "; "));
             return false;
         }
         Sync(message);
@@ -607,7 +616,7 @@ public partial class BuildMode
         var moved = _drag.Apply(point);
         if (!moved.Ok)
         {
-            _drag.Refusal = string.Join("; ", moved.Issues.Select((issue) => issue.Message));
+            _drag.Refusal = Said(moved.Issues, "; ");
             _hud.Tip(_drag.Refusal, false);
             return false;
         }
@@ -625,12 +634,20 @@ public partial class BuildMode
         var piece = _drag.PieceId;
         var final = Model.CloneModel(_session.Model);
         _session.Replace(_drag.Origin);
+        if (SameModel(_drag.Origin, final))
+        {
+            // Only picked, not moved: nothing to pay, undo or say.
+            DropDrag();
+            _hud.Tip(null, true);
+            Sync();
+            return;
+        }
         var moved = Hearth.Core.Building.Play.ApplyEdit(_session, Model.Ok(final), Purse());
         DropDrag();
         _hud.Tip(null, true);
         if (!moved.Ok)
         {
-            Toast(string.Join("; ", moved.Issues.Select((issue) => issue.Message)));
+            Toast(Said(moved.Issues, "; "));
             Sync();
             return;
         }
@@ -773,7 +790,7 @@ public partial class BuildMode
     readonly List<(GeometryInstance3D Mesh, Material? Was)> _marks = new();
     static ShaderMaterial? _markMaterial;
 
-    /// <summary>A warm wash, strongest at the edges, over the selected piece as it is lit.</summary>
+    /// <summary>A warm wash over the selected piece as it is lit, with an edge round it.</summary>
     static ShaderMaterial MarkMaterial => _markMaterial ??= new ShaderMaterial
     {
         Shader = new Shader
@@ -784,9 +801,25 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 void fragment() {
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6);
 	ALBEDO = vec3(1.0, 0.62, 0.18);
-	ALPHA = clamp(0.24 + 0.62 * rim, 0.0, 0.86);
+	ALPHA = clamp(0.16 + 0.5 * rim, 0.0, 0.7);
 }
 ",
+        },
+        // And an edge round it, the piece's own back faces swollen a little and drawn behind it.
+        NextPass = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = @"
+shader_type spatial;
+render_mode unshaded, cull_front, shadows_disabled;
+void vertex() {
+	vec3 world = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz) * 0.022;
+	VERTEX += (inverse(MODEL_MATRIX) * vec4(world, 0.0)).xyz;
+}
+void fragment() { ALBEDO = vec3(1.0, 0.55, 0.08); }
+",
+            },
         },
     };
 

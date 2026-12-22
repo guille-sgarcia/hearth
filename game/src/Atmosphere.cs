@@ -25,6 +25,8 @@ public partial class Atmosphere : Node3D
     /// <summary>Extra grey on top of the weather's own, 0 clear to 1 storm (the <c>--overcast</c> flag).</summary>
     public float Overcast { get; set; }
     public WeatherKind Weather { get; set; } = WeatherKind.Clear;
+    /// <summary>The snow lying, 0 none to 1 white over: a white street fills the picture with light, so the lens takes less of it.</summary>
+    public float SnowLying { get; set; }
     /// <summary>The wind the clouds drift on (m/s).</summary>
     public Vector3 WindNow { get; set; }
 
@@ -169,6 +171,12 @@ public partial class Atmosphere : Node3D
         _sky.Update(toSun, dark, Weather, sunColor, WindNow, dt, Mathf.Lerp(0.55f, 1.15f, sunUp) * (1f - grey * 0.25f));
         _env.AmbientLightEnergy = Mathf.Lerp(0.25f, 1f, sunUp) * PictureSettings.AmbientScale;
         _env.VolumetricFogDensity = Mathf.Lerp(0.003f, 0.02f, grey) + dusk * 0.002f + (Weather == WeatherKind.Fog ? 0.035f : 0f);
+        // Falling snow is not a grey vapour between the flakes: half the mist rain has.
+        if (Weather == WeatherKind.Snow) _env.VolumetricFogDensity *= 0.5f;
+        // Over snow every bright pixel fed the glow, which came back as a milky veil on the trees and walls.
+        _env.GlowIntensity = Mathf.Lerp(0.35f, 0.12f, SnowLying);
+        _env.GlowBloom = Mathf.Lerp(0.02f, 0f, SnowLying);
+        _env.AdjustmentContrast = Mathf.Lerp(1.04f, 1.12f, SnowLying);
         _env.VolumetricFogAlbedo = new Color(0.9f, 0.92f, 0.95f);
         _env.FogLightColor = new Color(0.72f, 0.8f, 0.9f).Lerp(new Color(0.06f, 0.07f, 0.12f), 1f - sunUp);
         // The distance haze closes in with the weather (the web build's fog near and far, a little longer).

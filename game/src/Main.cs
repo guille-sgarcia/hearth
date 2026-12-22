@@ -394,7 +394,7 @@ public partial class Main : Node3D
     string? _thenWalk;
     bool _tracing;
     int _traced;
-    Vector2 _tracedAt = new(float.NaN, 0);
+    Vector2 _tracedAt = new(1e6f, 0);
     /// <summary>The nearest the walked body's centre came to each footprint (metres; 0 is on it).</summary>
     readonly Dictionary<string, double> _nearest = new();
 
@@ -402,7 +402,7 @@ public partial class Main : Node3D
 
     async void TraceTo(double x, double z)
     {
-        _footprints = await _session.Sim.Ask((world) => world.Objects.ConvertAll((obj) => obj with { }));
+        _footprints = await _session.Sim.Ask((world) => world.Objects.ConvertAll((obj) => new SimObject { Id = obj.Id, X = obj.X, Z = obj.Z, Block = obj.Block, Story = obj.Story }));
         _session.Walk(x, z, 0);
         _tracing = true;
     }
@@ -458,6 +458,7 @@ public partial class Main : Node3D
         if (_views.Count == 0) return;
         var (name, at) = _views.Dequeue();
         _viewName = name;
+        if (name.Contains("rain")) _weather = WeatherKind.Rain; else if (name.Contains("snowing")) _weather = WeatherKind.Snow; else if (name.Contains("clear")) _weather = WeatherKind.Clear;
         _viewAt = _frames + ViewSettle;
         _lookAt = new Vector3(at[0], at.Length > 2 ? at[2] : 0, at[1]);
         if (at.Length > 3) _camera.Yaw = at[3];
