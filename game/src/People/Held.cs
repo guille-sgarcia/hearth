@@ -69,6 +69,7 @@ public partial class Person
             holder.Position = offset / body;
             holder.RotationDegrees = new Vector3(prop.Pitch, prop.Yaw, prop.Roll);
             shown.Scale = Vector3.One * (prop.Scale / body);
+            shown.Position = Vector3.Down * (prop.Grip * prop.Scale / body);
         }
         else
         {

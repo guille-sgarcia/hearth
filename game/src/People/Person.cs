@@ -267,6 +267,7 @@ public partial class Person : Node3D
         Wind.Stir(dt);
         if (Figure is null) return;
         Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
+        Figure.Posing.CarryGrip = HeldProps.For(_held) is { Grip: > 0 };
         if (!Frozen) Step(dt);
         else Hold(dt);
         foreach (var swing in Figure.Swings) swing.Tick(dt, this);
