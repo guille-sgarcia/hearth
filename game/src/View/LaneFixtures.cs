@@ -1,4 +1,6 @@
 using Godot;
+using Hearth.Build;
+using Hearth.Core.Sim;
 
 namespace Hearth.View;
 
@@ -7,7 +9,8 @@ namespace Hearth.View;
 /// the bathroom sinks of Maple House (on the west wall) and Birch House (on
 /// the north room's east wall). Each is the basin vanity (origin at the foot,
 /// its front along local +Z), backed onto the wall's inner face and tagged with
-/// its sim id so the picker finds it.
+/// its sim id so the picker finds it. And Ash House's counter, laundry, bathroom, table, television and
+/// the rest (<see cref="Builtins.KitDraw"/>), from the kit and the prop library, where the sim has them.
 /// </summary>
 public static class LaneFixtures
 {
@@ -24,8 +27,47 @@ public static class LaneFixtures
         ("birch-sink", "birch-house", -7f, 11.2f, -1f),
     };
 
+    /// <summary>A kit-drawn builtin: a holder at the piece's centre (its floor at y 0), the file under it turned and scaled to its place.</summary>
+    public static Node3D? Make(Builtins.KitDraw draw)
+    {
+        if (BuildKit.Shared.Make(draw.Stem) is not { } model) return null;
+        var holder = new Node3D();
+        model.Rotation = new Vector3(0, (float)draw.Yaw, 0);
+        model.Scale = new Vector3((float)draw.ScaleX, (float)draw.ScaleY, (float)draw.ScaleZ);
+        holder.AddChild(model);
+        model.Position = new Vector3(0, -HouseholdView.LocalBox(holder).Position.Y, 0);
+        return holder;
+    }
+
+    /// <summary>
+    /// Ash House's kit-drawn pieces while it is not a build-mode shell (which draws them itself). Not the loft's: until
+    /// then the lane has no loft floor to stand them on.
+    /// </summary>
+    static void PlaceKit(LaneIndex lane, Node3D parent)
+    {
+        foreach (var def in Builtins.Of("ash-house"))
+        {
+            if (def.Kit == null || def.Story > 0 || lane.Pieces.ContainsKey(def.Id) || Make(def.Kit) is not { } node) continue;
+            node.Name = def.Id;
+            node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = def.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = def.Structure });
+            parent.AddChild(node);
+            var floor = lane.Inside((float)def.X, (float)def.Z) is { Kind: StructureKind.House } house ? house.FloorTop : 0f;
+            node.GlobalPosition = new Vector3((float)def.X, floor, (float)def.Z);
+            Collide(node);
+            lane.Pieces[def.Id] = node;
+        }
+    }
+
+    /// <summary>Collision for a prop, so a click finds it.</summary>
+    public static void Collide(Node3D node)
+    {
+        foreach (var mesh in node.FindChildren("*", "MeshInstance3D", true, false))
+            ((MeshInstance3D)mesh).CreateTrimeshCollision();
+    }
+
     public static void Place(LaneIndex lane, Node3D parent)
     {
+        PlaceKit(lane, parent);
         if (!ResourceLoader.Exists(Vanity)) return;
         var scene = GD.Load<PackedScene>(Vanity);
         foreach (var (id, structureId, wallX, z, facing) in Sinks)
@@ -39,8 +81,7 @@ public static class LaneFixtures
             sink.GlobalPosition = new Vector3(wallX + facing * (HalfWall + HalfDepth), floor, z);
             // Local +Z (the front) turned to face +x or -x, into the room.
             sink.Rotation = new Vector3(0, facing * Mathf.Pi / 2, 0);
-            foreach (var mesh in sink.FindChildren("*", "MeshInstance3D", true, false))
-                ((MeshInstance3D)mesh).CreateTrimeshCollision();
+            Collide(sink);
             lane.Pieces[id] = sink;
         }
     }

@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.View;
+using Aabb = Godot.Aabb;
 
 namespace Hearth.Build;
 
@@ -224,7 +227,7 @@ void fragment() {
             }
         }
         foreach (var span in model.Floors ?? new List<FloorSpan>()) if (PlaceFloorSpan(model, span) is { } node) AddChild(node);
-        if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) PlaceLoftDen(groundTop);
+        if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) PlaceLoftDen(model);
         AddChild(PlaceYard(model));
     }
 
@@ -425,20 +428,30 @@ void fragment() {
     /// Where a piece's node stands (its origin, in the house's frame): on the finished floor of its story,
     /// a hood over its range, a picture hung at eye height against the back of its footprint (the wall).
     /// </summary>
-    public static Vector3 RestOf(Node3D node, string kind, string? catalog, double depth, double yaw, double x, double z, int story, float groundTop)
+    public static Vector3 RestOf(Node3D node, string kind, string? catalog, double depth, double yaw, double x, double z, int story, HouseholdModel model)
     {
-        if (catalog == "hood") return new Vector3((float)x, StoryLift(story, groundTop) + 1.84f, (float)z);
+        if (catalog == "hood") return new Vector3((float)x, StoryLift(story, (float)Stories.GroundWallTop(model)) + 1.84f, (float)z);
+        var floor = FloorAt(model, story, new Vec2(x, z));
         var box = LocalBox(node);
         if (kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "wall")
         {
             var back = -(float)depth / 2 + 0.02f - box.Position.Z;
-            var y = (float)Stories.FloorRest(story) + 1.5f - box.GetCenter().Y;
+            var y = floor + 1.5f - box.GetCenter().Y;
             return new Vector3((float)x + Mathf.Sin((float)yaw) * back, y, (float)z + Mathf.Cos((float)yaw) * back);
         }
         // A rug lies a hair above the boards (and above any rug the lane was dressed with) so it never flickers.
         var lift = kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "flat" ? 0.012f : 0f;
-        return new Vector3((float)x, (float)Stories.FloorRest(story) - box.Position.Y + lift, (float)z);
+        return new Vector3((float)x, floor - box.Position.Y + lift, (float)z);
     }
+
+    /// <summary>
+    /// The height of what is underfoot at a point of a story, in the house's frame: the story's finished floor, or out in
+    /// the yard (the ground story, outside every room and floor) the lot, a foundation below the house.
+    /// </summary>
+    public static float FloorAt(HouseholdModel model, int story, Vec2 at) =>
+        story == 0 && !Stories.OnWalkableFloor(model, 0, at)
+            ? (float)(Stories.EXTERIOR_GROUND - (model.Foundation?.Height ?? 0))
+            : (float)Stories.StorySurfaceY(model, story);
 
     /// <summary>The box of every mesh under <paramref name="root"/>, in root's own frame (root's transform left out).</summary>
     public static Aabb LocalBox(Node3D root)
@@ -458,17 +471,18 @@ void fragment() {
 
     Node3D? PlaceFurniture(HouseholdModel model, FurniturePiece piece, float groundTop)
     {
-        // The house's own pieces are the lane's drawing, moved (BuiltinDrawing), not a kit piece.
-        if (piece.Builtin != null) return null;
-        var stem = StemOf(piece.Kind, piece.Catalog);
-        var custom = piece.Kind == "prop" && piece.Catalog != null && Kit.Has(piece.Catalog);
-        var node = Kit.Make(stem) ?? Kit.Make("table");
+        // The house's own pieces are the lane's drawing, moved (BuiltinDrawing), but for those the lane has no mesh for.
+        var draw = Builtins.ById(piece.Builtin)?.Kit;
+        if (piece.Builtin != null && draw == null) return null;
+        var stem = draw?.Stem ?? StemOf(piece.Kind, piece.Catalog);
+        var custom = draw != null || piece.Kind == "prop" && piece.Catalog != null && Kit.Has(piece.Catalog);
+        var node = draw != null ? LaneFixtures.Make(draw) : Kit.Make(stem) ?? Kit.Make("table");
         if (node == null) return null;
         node.Name = $"Piece_{piece.Id}";
         var story = Stories.StoryOf(piece.Story);
         node.Rotation = new Vector3(0, (float)piece.Rotation, 0);
         Tag(node, "piece", story, piece.Id);
-        node.SetMeta("hearth_use", $"raised-{piece.Id}");
+        node.SetMeta("hearth_use", Builtins.SimId(piece));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
         if (piece.Kind == "food_storage")
@@ -490,19 +504,17 @@ void fragment() {
         // settle.ts: drop or lift until the lowest point sits on the finished floor. The hood hangs over a
         // range (its origin is the canopy's underside) and a picture on the wall: those keep their height.
         if (piece.Catalog == "hood" || Catalog.MountOf(piece) == "wall") node.SetMeta("hearth_mount", "wall");
-        node.Position = RestOf(node, piece.Kind, piece.Catalog, piece.Footprint.Depth, piece.Rotation, piece.Position.X, piece.Position.Z, (int)story, groundTop);
+        node.Position = RestOf(node, piece.Kind, piece.Catalog, piece.Footprint.Depth, piece.Rotation, piece.Position.X, piece.Position.Z, (int)story, model);
         return node;
     }
 
-    /// <summary>The adopted Ash House's loft den (a sofa and a bookcase), which comes with the house.</summary>
-    void PlaceLoftDen(float groundTop)
+    /// <summary>The adopted Ash House's loft den (a sofa and a bookcase), in a shell that has not taken them in as its own pieces.</summary>
+    void PlaceLoftDen(HouseholdModel model)
     {
         foreach (var piece in AshLoft.ASH_LOFT_PIECES)
         {
-            var node = Kit.Make(piece.Kind == "bookcase" ? "bookcase" : "sofa");
-            if (node == null) continue;
+            if (Builtins.Governed(model, piece.Id) || Builtins.ById(piece.Id)?.Kit is not { } draw || LaneFixtures.Make(draw) is not { } node) continue;
             node.Name = $"Loft_{piece.Id}";
-            node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
             var box = LocalBox(node);
             node.Position = new Vector3((float)piece.X, (float)Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - box.Position.Y, (float)piece.Z);
             Tag(node, "fixture", 1, piece.Id);

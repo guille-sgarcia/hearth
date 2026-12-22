@@ -12,7 +12,7 @@ namespace Hearth.Build;
 /// <c>drag:X,Z&gt;X,Z</c> (pressed, not released), <c>key:K</c>, <c>story:N</c>, <c>walls:cut|down|up</c>,
 /// <c>cam:top|orbit</c>, <c>view:YAW,PITCH[,DIST]</c>, <c>focus:X,Z</c>, <c>wait:N</c>, <c>shot:PATH</c>,
 /// <c>scroll:PX</c> (the catalogue), <c>finish:SWATCH</c> (the selected piece), <c>rooms</c> (print the room scores),
-/// <c>print</c>, <c>done</c>, <c>cancel</c>.
+/// <c>drawn</c> (the selected piece's nodes, heights, mark and tint), <c>print</c>, <c>done</c>, <c>cancel</c>.
 /// </summary>
 public sealed class BuildScript
 {
@@ -156,6 +156,7 @@ public sealed class BuildScript
                 GD.Print($"[build] money {_build.Money}, spent {_build.Spent}, undo {_build.CanUndo}, tip '{_build.Hud.TipText}', toasts [{string.Join(" | ", _build.Hud.Toasts)}], furniture {_build.Session.Model.Furniture.Count}, walls {_build.Session.Model.Walls.Count}");
                 break;
             case "finish": _build.SetFinish(value); break;
+            case "drawn": GD.Print($"[build] {_build.DrawnLine()}"); break;
             case "rooms":
                 foreach (var room in _build.RoomScoresNow)
                     GD.Print($"[build] room s{room.Story} {room.Title} {room.Score} :: {Hearth.Core.Building.RoomScores.FactorLine(room, 6)}");

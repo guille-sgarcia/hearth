@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
+using Hearth.View;
 using BuildRay = Hearth.Core.Building.Ray;
 
 namespace Hearth.Build;
@@ -37,7 +38,7 @@ public partial class BuildMode
         switch (_hand)
         {
             case "sample":
-                _sample = ReadSample(_session.Model, r, p);
+                _sample = ReadSample(_session.Model, r, p, _level);
                 _hud.Paint();
                 Toast(_sample?.Label ?? "Nothing there to sample");
                 return;
@@ -436,11 +437,12 @@ public partial class BuildMode
             }
             case "cloth":
             {
-                if (Edit.FurnitureAt(model, point) is not { } piece) return;
+                if (Edit.FurnitureAt(model, point, _level) is not { } piece) return;
                 // Cycle the piece's own swatches (all of them for a piece off no shelf).
-                var cloths = PieceSwatches(piece).Select((s) => s.Id).ToArray();
-                var finish = cloths[(Array.IndexOf(cloths, piece.Finish ?? cloths[0]) + 1) % cloths.Length];
-                Commit(Revise.TrySetPieceFinish(model, piece.Id, finish), $"Piece is {Swatches.Of(finish)?.Label.ToLowerInvariant() ?? finish}");
+                // The piece's authored colours are one of the round.
+                var cloths = PieceSwatches(piece).Select((s) => s.Id).Prepend(Swatches.ORIGINAL).ToArray();
+                var finish = cloths[(Array.IndexOf(cloths, piece.Finish ?? Swatches.ORIGINAL) + 1) % cloths.Length];
+                Commit(Revise.TrySetPieceFinish(model, piece.Id, finish), Swatches.Of(finish) is { } worn ? $"Piece is {worn.Label.ToLowerInvariant()}" : "Piece is as it came");
                 return;
             }
             case "foundation":
@@ -486,7 +488,7 @@ public partial class BuildMode
     void Erase(Vec2 point, WallHit? wallHit)
     {
         var model = _session.Model;
-        if (Edit.FurnitureAt(model, point) is { } piece && Stories.StoryOf(piece.Story) == _level)
+        if (Edit.FurnitureAt(model, point, _level) is { } piece)
         {
             Commit(Validate.TryRemoveFurniture(model, piece.Id), "Removed");
             return;
@@ -520,7 +522,7 @@ public partial class BuildMode
     void Turn(Vec2 point)
     {
         var model = _session.Model;
-        if (Edit.FurnitureAt(model, point) is { } piece)
+        if (Edit.FurnitureAt(model, point, _level) is { } piece)
         {
             _selected = ("furniture", piece.Id);
             if (Commit(Revise.TryTurnFurniture(model, piece.Id, piece.Rotation + Math.PI / 2), "Turned")) Settle(piece.Id, 0.12f);
@@ -554,7 +556,7 @@ public partial class BuildMode
     bool BeginDrag(Vec2 point)
     {
         var model = _session.Model;
-        if (Edit.FurnitureAt(model, point) is { } furn && Stories.StoryOf(furn.Story) == _level)
+        if (Edit.FurnitureAt(model, point, _level) is { } furn)
         {
             var origin = Model.CloneModel(model);
             _selected = ("furniture", furn.Id);
@@ -655,10 +657,10 @@ public partial class BuildMode
 
     // ---- Sample and finish -------------------------------------------------------------------
 
-    static Sample? ReadSample(HouseholdModel model, BuildRay ray, Vec2 point)
+    static Sample? ReadSample(HouseholdModel model, BuildRay ray, Vec2 point, double level)
     {
         Color Tone(string finish, string fallback) => Color.FromHtml(Cards.FinishColor.GetValueOrDefault(finish, fallback));
-        var piece = Edit.FurnitureAt(model, point);
+        var piece = Edit.FurnitureAt(model, point, level);
         if (piece?.Finish is { } pf) return new Sample("piece", pf, pf, Tone(pf, "#c4a574"));
         var room = Edit.RoomAt(model, point);
         var wallHit = Edit.HitWall(model, ray);
@@ -699,7 +701,7 @@ public partial class BuildMode
                 Commit(Revise.TrySetInterior(model, wallHit.WallId, _sample.Finish), _sample.Label);
                 return;
             case "piece":
-                if (Edit.FurnitureAt(model, point) is { } piece) Commit(Revise.TrySetPieceFinish(model, piece.Id, _sample.Finish), _sample.Label);
+                if (Edit.FurnitureAt(model, point, _level) is { } piece) Commit(Revise.TrySetPieceFinish(model, piece.Id, _sample.Finish), _sample.Label);
                 return;
         }
     }
@@ -708,10 +710,31 @@ public partial class BuildMode
 
     readonly Dictionary<string, (float Offset, float Speed)> _settles = new();
 
+    /// <summary>
+    /// What draws a piece and the height each node rests at: the household's own node, or the lane's (a bed the house
+    /// came with is still the lane file's bed, <see cref="BuiltinDrawing"/>; the bedside lamp is five nodes and a light).
+    /// Heights are in the world.
+    /// </summary>
+    List<(Node3D Node, float Height)> DrawnBy(string pieceId)
+    {
+        if (Household.Pieces.TryGetValue(pieceId, out var own) && Household.Rest.TryGetValue(pieceId, out var rest))
+            return own.HasMeta("hearth_mount") ? new() : new() { (own, Household.GlobalPosition.Y + rest) };
+        return BuiltinDrawing.NodesOf(pieceId).Where((part) => GodotObject.IsInstanceValid(part.Node)).ToList();
+    }
+
+    void Raise(string pieceId, float offset)
+    {
+        foreach (var (node, rest) in DrawnBy(pieceId))
+        {
+            var at = node.GlobalPosition;
+            node.GlobalPosition = new Vector3(at.X, rest + offset, at.Z);
+        }
+    }
+
     /// <summary>Drop a piece onto its floor from <paramref name="height"/> on a damped spring.</summary>
     void Settle(string pieceId, float height)
     {
-        if (!Household.Pieces.TryGetValue(pieceId, out var node) || node.HasMeta("hearth_mount")) return;
+        if (DrawnBy(pieceId).Count == 0) return;
         _settles[pieceId] = (height, 0);
         ResumeSettles();
     }
@@ -720,12 +743,77 @@ public partial class BuildMode
     {
         foreach (var (id, s) in _settles.ToArray())
         {
-            if (!Household.Pieces.TryGetValue(id, out var node) || !Household.Rest.TryGetValue(id, out var rest))
+            if (DrawnBy(id).Count == 0) _settles.Remove(id);
+            else Raise(id, s.Offset);
+        }
+    }
+
+    void FinishSettles()
+    {
+        foreach (var id in _settles.Keys.ToArray()) Raise(id, 0);
+        _settles.Clear();
+    }
+
+    /// <summary>For checks: what draws the selected piece, how far off its rest it is, and whether it is marked or tinted.</summary>
+    public string DrawnLine()
+    {
+        if (SelectedPiece is not { } piece) return "nothing selected";
+        var parts = DrawnBy(piece.Id);
+        var tinted = parts.SelectMany((part) => BuildKit.Meshes(part.Node)).Where((mesh) => mesh.Mesh != null)
+            .Count((mesh) => Enumerable.Range(0, mesh.Mesh.GetSurfaceCount()).Any((i) => mesh.GetSurfaceOverrideMaterial(i) != null));
+        return $"{piece.Id} finish {piece.Finish ?? "original"}: " +
+            string.Join(", ", parts.Select((part) => $"{part.Node.Name} at {part.Node.GlobalPosition} ({part.Node.GlobalPosition.Y - part.Height:+0.000;-0.000;0} off rest)")) +
+            $"; {_marks.Count} meshes marked, {tinted} with their own surface material";
+    }
+
+    // ---- The selected piece's mark -------------------------------------------------------------
+
+    /// <summary>The piece marked now, and what each of its meshes had for an overlay before.</summary>
+    string? _marked;
+    readonly List<(GeometryInstance3D Mesh, Material? Was)> _marks = new();
+    static ShaderMaterial? _markMaterial;
+
+    /// <summary>A warm wash, strongest at the edges, over the selected piece as it is lit.</summary>
+    static ShaderMaterial MarkMaterial => _markMaterial ??= new ShaderMaterial
+    {
+        Shader = new Shader
+        {
+            Code = @"
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6);
+	ALBEDO = vec3(1.0, 0.62, 0.18);
+	ALPHA = clamp(0.24 + 0.62 * rim, 0.0, 0.86);
+}
+",
+        },
+    };
+
+    void ClearMark()
+    {
+        foreach (var (mesh, was) in _marks)
+            if (GodotObject.IsInstanceValid(mesh)) mesh.MaterialOverlay = was;
+        _marks.Clear();
+        _marked = null;
+    }
+
+    /// <summary>Wash the selected piece (one placed or one the house came with) so it is plain which one the swatches and keys are for.</summary>
+    void MarkSelected()
+    {
+        var id = SelectedPiece?.Id ?? "";
+        if (id == _marked) return;
+        ClearMark();
+        _marked = id;
+        if (id == "") return;
+        var nodes = Household.Pieces.TryGetValue(id, out var own) ? new List<Node3D> { own } : BuiltinDrawing.NodesOf(id).Select((part) => part.Node).ToList();
+        foreach (var node in nodes)
+        {
+            foreach (var mesh in BuildKit.Walk(node).OfType<GeometryInstance3D>())
             {
-                _settles.Remove(id);
-                continue;
+                _marks.Add((mesh, mesh.MaterialOverlay));
+                mesh.MaterialOverlay = MarkMaterial;
             }
-            node.Position = new Vector3(node.Position.X, rest + s.Offset, node.Position.Z);
         }
     }
 
@@ -749,8 +837,7 @@ public partial class BuildMode
                 _settles.Remove(id);
             }
             else _settles[id] = (x, v);
-            if (Household.Pieces.TryGetValue(id, out var node) && Household.Rest.TryGetValue(id, out var rest))
-                node.Position = new Vector3(node.Position.X, rest + x, node.Position.Z);
+            Raise(id, x);
         }
     }
 }

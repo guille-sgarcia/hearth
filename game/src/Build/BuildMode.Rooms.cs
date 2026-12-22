@@ -149,9 +149,17 @@ public partial class BuildMode
         return list.Count > 0 ? list : entry == null ? Swatches.ALL.ToList() : list;
     }
 
-    /// <summary>Finish the selected piece in a swatch (saved with the house, drawn the same in play).</summary>
+    /// <summary>
+    /// Finish the selected piece in a swatch (saved with the house, drawn the same in play), or with
+    /// <see cref="Swatches.ORIGINAL"/> give it back the colours it was authored in.
+    /// </summary>
     public void SetFinish(string swatchId)
     {
+        if (swatchId == Swatches.ORIGINAL && SelectedPiece is { } plain)
+        {
+            Commit(Revise.TrySetPieceFinish(_session.Model, plain.Id, null), $"{Catalog.EntryOf(plain)?.Label ?? "Piece"} in its original colours");
+            return;
+        }
         if (SelectedPiece is not { } piece || Swatches.Of(swatchId) is not { } swatch) return;
         Commit(Revise.TrySetPieceFinish(_session.Model, piece.Id, swatch.Id), $"{Catalog.EntryOf(piece)?.Label ?? "Piece"} in {swatch.Label.ToLowerInvariant()}");
     }

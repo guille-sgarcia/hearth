@@ -26,7 +26,8 @@ namespace Hearth;
 /// <c>user://picture.json</c>); <c>--walls=cut|down|up</c> play mode's walls; <c>--at=x,z</c> looks at
 /// that point instead of following; <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera;
 /// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
-/// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
+/// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--then-walk=x,z</c> walks them there once build mode has closed, printing the path
+/// against the footprints of what stands in the house; <c>--build=OPS</c> a still
 /// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD;
 /// <c>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...</c> more stills of the same run from other cameras;
 /// <c>--day=N</c> starts on that day; <c>--season-days=N</c> the season's length; <c>--snow=0..1</c> snow lying
@@ -122,6 +123,7 @@ public partial class Main : Node3D
                 case "--play": play = value; break;
                 case "--social": social = value; break;
                 case "--walk": walk = value; break;
+                case "--then-walk": _thenWalk = value; break;
                 case "--use": use = value; break;
                 case "--day" when double.TryParse(value, CultureInfo.InvariantCulture, out var dd): day = dd; break;
                 case "--season-days" when double.TryParse(value, CultureInfo.InvariantCulture, out var sd): seasonDays = sd; break;
@@ -354,6 +356,7 @@ public partial class Main : Node3D
         }
         if (_buildScript != null && (_build.Active && !_build.Build.Active || _buildScript.Step())) return;
         if (!_build.Active) _session.Sim.Pace = _shotPace;
+        Trace();
         _frames++;
         // SDFGI, the probes and the sky's radiance converge over a few frames.
         if (_frames < _settle) return;
@@ -371,6 +374,7 @@ public partial class Main : Node3D
         else if (_frames < _viewAt) return;
         else if (_viewName != null)
         {
+            if (_pick != null) PickCheck();
             Snap(_shot.Replace(".png", $"-{_viewName}.png"));
             NextView();
         }
@@ -382,6 +386,57 @@ public partial class Main : Node3D
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
             var pid = OS.GetProcessId();
             _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        }
+    }
+
+    // ---- The walked path (--then-walk) ---------------------------------------------------------
+
+    string? _thenWalk;
+    bool _tracing;
+    int _traced;
+    Vector2 _tracedAt = new(float.NaN, 0);
+    /// <summary>The nearest the walked body's centre came to each footprint (metres; 0 is on it).</summary>
+    readonly Dictionary<string, double> _nearest = new();
+
+    List<SimObject> _footprints = new();
+
+    async void TraceTo(double x, double z)
+    {
+        _footprints = await _session.Sim.Ask((world) => world.Objects.ConvertAll((obj) => obj with { }));
+        _session.Walk(x, z, 0);
+        _tracing = true;
+    }
+
+    /// <summary>Print where the played person has walked to, frame by frame, and how near each piece's footprint they came.</summary>
+    void Trace()
+    {
+        if (_thenWalk != null)
+        {
+            var parts = _thenWalk.Split(',');
+            _thenWalk = null;
+            if (parts.Length < 2 || !double.TryParse(parts[0], CultureInfo.InvariantCulture, out var x) || !double.TryParse(parts[1], CultureInfo.InvariantCulture, out var z)) return;
+            TraceTo(x, z);
+        }
+        if (!_tracing || _session.Controlled is not { } who) return;
+        var at = new Vector2((float)who.X, (float)who.Z);
+        if (at.DistanceTo(_tracedAt) > 0.02f)
+        {
+            _traced = 0;
+            _tracedAt = at;
+            GD.Print($"Walk {at.X:0.00},{at.Y:0.00}");
+            foreach (var obj in _footprints)
+            {
+                if (obj.Block is not { } block || (obj.Story ?? 0) != who.Story) continue;
+                var dx = System.Math.Max(0, System.Math.Abs(obj.X - who.X) - block.Sx / 2);
+                var dz = System.Math.Max(0, System.Math.Abs(obj.Z - who.Z) - block.Sz / 2);
+                var gap = System.Math.Sqrt(dx * dx + dz * dz);
+                if (gap < 1.5) _nearest[obj.Id] = System.Math.Min(gap, _nearest.GetValueOrDefault(obj.Id, 99));
+            }
+        }
+        else if (++_traced == 12)
+        {
+            _tracing = false;
+            GD.Print($"Walked to {at.X:0.00},{at.Y:0.00}; nearest to each footprint: {string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.OrderBy(_nearest, (n) => n.Value), (n) => $"{n.Key} {n.Value:0.00} m"))}");
         }
     }
 

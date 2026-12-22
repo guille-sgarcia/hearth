@@ -25,7 +25,10 @@ public static class FurnishProps
             var floor = lane.Structures.TryGetValue(piece.ChunkId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : (float)Steps.HOUSE_FLOOR;
             node.GlobalPosition = new Vector3((float)piece.X, floor, (float)piece.Z);
             node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
+            LaneFixtures.Collide(node);
             lane.Pieces[piece.Id] = node;
         }
+        // A loaded house that had moved or cleared one was drawn before these stood here.
+        BuiltinDrawing.Reapply(lane);
     }
 }

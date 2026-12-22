@@ -11,7 +11,8 @@ namespace Hearth.View;
 /// The lane's own drawing of the furnishings an adopted house came with (<see cref="Builtins"/>), following the
 /// shell: a moved or turned piece's nodes are carried to its new place (turned about the baked centre), a cleared
 /// one is hidden, a finish tints it as a prop is tinted. Nothing is copied or generated: these are the lane file's
-/// and the prop library's own nodes. Every call first puts back what an earlier call moved, so undo and a
+/// and the prop library's own nodes. The kit-drawn ones (<see cref="Builtins.KitDraw"/>) the household view draws like a
+/// placed piece: here the lane's own is only put away. Every call first puts back what an earlier call moved, so undo and a
 /// different shell come out right.
 /// </summary>
 public static class BuiltinDrawing
@@ -19,10 +20,33 @@ public static class BuiltinDrawing
     /// <summary>Each node's transform and visibility as the lane had it, by instance id.</summary>
     static readonly Dictionary<ulong, (Node3D Node, Transform3D At, bool Visible)> Rest = new();
     static readonly Dictionary<string, Node3D> ByName = new();
+    /// <summary>The surface materials a tint replaced, so taking the finish off (or undo) gives the authored ones back.</summary>
+    static readonly List<(MeshInstance3D Mesh, int Surface, Material? Was)> Tinted = new();
+    /// <summary>The lane nodes drawing each build piece now, with the height each rests at.</summary>
+    static readonly Dictionary<string, List<(Node3D Node, float Height)>> Placed = new();
     static Node3D? named;
     const string Use = "hearth_use";
 
     static HouseholdModel? _model;
+
+    /// <summary>The lane's nodes that draw this build piece (none for one the household view draws).</summary>
+    public static IReadOnlyList<(Node3D Node, float Height)> NodesOf(string pieceId) =>
+        Placed.TryGetValue(pieceId, out var nodes) ? nodes : System.Array.Empty<(Node3D, float)>();
+
+    /// <summary>Draw the last house again: for lane pieces made after it was first drawn.</summary>
+    public static void Reapply(LaneIndex lane)
+    {
+        if (_model != null) Apply(lane, _model);
+    }
+
+    static void Tint(Node3D node, string finish)
+    {
+        var before = BuildKit.Meshes(node).Where((mesh) => mesh.Mesh != null)
+            .SelectMany((mesh) => Enumerable.Range(0, mesh.Mesh.GetSurfaceCount()).Select((i) => (mesh, i, mesh.GetSurfaceOverrideMaterial(i)))).ToList();
+        HouseholdView.TintProp(node, finish);
+        foreach (var (mesh, i, was) in before)
+            if (mesh.GetSurfaceOverrideMaterial(i) != was) Tinted.Add((mesh, i, was));
+    }
 
     /// <summary>Whether the house last drawn carries this builtin itself (taken in and still standing).</summary>
     public static bool Governs(string builtinId) => Builtins.Governed(_model, builtinId) && !Builtins.Cleared(_model, builtinId);
@@ -59,8 +83,8 @@ public static class BuiltinDrawing
         if (node.FindChildren("*", "CollisionObject3D", true, false).Count > 0) return;
         var toLocal = node.GlobalTransform.AffineInverse();
         Godot.Aabb? box = null;
-        var parts = node.FindChildren("*", "VisualInstance3D", true, false).Cast<VisualInstance3D>().ToList();
-        if (node is VisualInstance3D self) parts.Add(self);
+        var parts = node.FindChildren("*", "GeometryInstance3D", true, false).Cast<VisualInstance3D>().ToList();
+        if (node is GeometryInstance3D self) parts.Add(self);
         foreach (var v in parts)
         {
             var b = toLocal * v.GlobalTransform * v.GetAabb();
@@ -76,11 +100,16 @@ public static class BuiltinDrawing
     public static void Apply(LaneIndex lane, HouseholdModel? model)
     {
         _model = model;
+        Placed.Clear();
+        foreach (var (mesh, surface, was) in Tinted)
+            if (GodotObject.IsInstanceValid(mesh)) mesh.SetSurfaceOverrideMaterial(surface, was);
+        Tinted.Clear();
         foreach (var (id, rest) in Rest.ToList())
         {
             if (!GodotObject.IsInstanceValid(rest.Node)) { Rest.Remove(id); continue; }
             rest.Node.GlobalTransform = rest.At;
             rest.Node.Visible = rest.Visible;
+            rest.Node.ProcessMode = Node.ProcessModeEnum.Inherit;
             if (rest.Node.HasMeta(Use)) rest.Node.RemoveMeta(Use);
             if (rest.Node.GetNodeOrNull<StaticBody3D>("PickBox") is { } box) box.CollisionLayer = 0;
         }
@@ -93,19 +122,23 @@ public static class BuiltinDrawing
             {
                 var key = node.GetInstanceId();
                 if (!Rest.TryGetValue(key, out var rest)) Rest[key] = rest = (node, node.GlobalTransform, node.Visible);
-                if (piece == null)
+                if (piece == null || def.Kit != null)
                 {
                     node.Visible = false;
+                    // (Out of physics too.)
+                    node.ProcessMode = Node.ProcessModeEnum.Disabled;
                     continue;
                 }
                 var (turn, x, z) = Builtins.Pose(model, piece);
                 var (nx, nz) = Builtins.Carry(def, turn, x, z, rest.At.Origin.X, rest.At.Origin.Z);
                 var basis = new Basis(Vector3.Up, (float)turn) * rest.At.Basis;
-                node.GlobalTransform = new Transform3D(basis, new Vector3((float)nx, rest.At.Origin.Y, (float)nz));
-                if (piece.Finish != null) HouseholdView.TintProp(node, piece.Finish);
-                // Play picks it as the sim's piece (raised-ID), not the lane's baked id, which the sim
-                // no longer has once the house is adopted: a click on it used to fall through to the floor.
-                node.SetMeta(Use, $"raised-{piece.Id}");
+                node.GlobalTransform = new Transform3D(basis, new Vector3((float)nx, rest.At.Origin.Y + (float)(model.Foundation?.Height ?? 0), (float)nz));
+                if (piece.Finish != null) Tint(node, piece.Finish);
+                if (!Placed.TryGetValue(piece.Id, out var drawn)) Placed[piece.Id] = drawn = new();
+                drawn.Add((node, node.GlobalPosition.Y));
+                // Play picks it as the sim's piece: the layout's own id for what the sim has (ash-bed), raised-ID
+                // for decor it only has once the house is adopted (the plant, a rug).
+                node.SetMeta(Use, Builtins.SimId(piece));
                 Pickable(node);
             }
         }

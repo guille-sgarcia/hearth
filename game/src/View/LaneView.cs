@@ -46,14 +46,9 @@ public partial class LaneView : Node3D
 
     public override void _Ready()
     {
-        // The export's bare foliage ball in the Ash bedroom hall (its pot sat under the raised floor):
-        // it read as a stray green ball in the way, as in the web build.
-        if (City.FindChild("ash_plant", true, false) is { } plant)
-        {
-            plant.GetParent().RemoveChild(plant);
-            plant.Free();
-        }
+        LaneFurniture.Sort(City);
         Lane = LaneIndex.Build(City);
+        LaneFurniture.Rest(Lane);
         Materials = new LaneMaterials(Lane);
         Collision = new LaneCollision(Lane);
         Doors = new LaneDoors(Lane);
