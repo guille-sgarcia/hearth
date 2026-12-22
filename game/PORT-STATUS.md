@@ -33,7 +33,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
    - Done (20 Dec 2026): pieces placed or moved in build mode are clicked in play (`LanePick` reads the piece's `hearth_use`), offer their actions and are used by residents where they now stand; cleared ones are let go of. A duty that needs a piece laid out opens build mode by itself (`SimSnapshot.WantsBuild`). Rooms are scored and felt (`RoomScore`, `HomeRooms`), the Furnish shelf has swatches and decor values. Details are in the README's Build section.
    - Done (20 Dec 2026, gaps): the furniture a lane house came with is taken into the adopted shell (`Sim/Town/Builtins.cs`) and is moved, turned, finished and cleared like a placed piece; the sim and room scores follow it and saves keep it. Placed pieces block walking, and `Validate` refuses a piece that walls off part of the ground floor or the last way to a piece's use spot (`Building/Reach.cs`). Plants get thirsty.
    - Done (22 Dec 2026): the reach check covers every floor and pieces not taken in; "Original" undoes a recolour; Ash's mesh-less pieces and its loft are drawn and editable; the lane's furniture stands on its floors; built-ins show the selection mark and the drop; a placed piece seen walked around in play.
-   - Left: dancing and watering have no animation of their own. Ash's extra yard boxes have no sim piece, so they aren't editable, and the loft is empty to look at until the house is adopted (the lane file has no loft floor).
+   - Left: dancing and watering have no animation of their own. Ash's extra yard boxes have no sim piece, so they aren't editable. The pieces `Furnish` adds have no footprint in the walk field, so people can walk through them.
 2. **Creator (Make a Person).**
    - Done: the model in `core/Creator/` (40 tests), the viewmodel (`ViewModel*.cs`, from `viewmodel.ts`) with its 37 cases (creator-viewmodel, creator-labels, creator-review-fixes), the Godot UI and stage in `src/Creator/`, and the Play hookup: the HUD's "Make over" opens the creator for the played person's household, Done commits through `CreatorDraft.CommitMembers` on the sim thread, Cancel changes nothing.
    - Done (20 Dec 2026):
@@ -65,7 +65,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
   - The lane cab under riders (`View/StreetRides.cs`, from `street-ride.ts`).
   - Front steps (`View/FrontSteps.cs`, from `front-steps.ts`). Unlike the web build, the front doors are not lifted onto the floor.
 - **People and objects:**
-  - Held items are drawn from existing GLBs on a hand bone: a book (`open-book.glb`) and a plate (from `place-setting.glb`, kept level in the world so it lies flat on the palm), and groceries as a scaled-down `laundry-basket.glb` stand-in, and an open umbrella (`props/outdoor/umbrella.glb`, authored in Sculta) in the rain. Still missing: a real grocery bag.
+  - Held items are drawn from existing GLBs on a hand bone: a book (`open-book.glb`) and a plate (from `place-setting.glb`, kept level in the world so it lies flat on the palm), a paper grocery bag (`props/outdoor/grocery-bag.glb`) and an open umbrella (`props/outdoor/umbrella.glb`) in the rain, both authored in Sculta. The umbrella's colour is the person's own.
   - Seat, appliance and yard contact probes are missing (`seat-contact.ts`, `appliance-contact.ts`, `yard-contact.ts`, `clip-contact.ts`).
   - Stair picking.
 - **Bugs:**

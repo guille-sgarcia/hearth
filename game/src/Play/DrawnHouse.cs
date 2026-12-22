@@ -246,6 +246,12 @@ public sealed class DrawnHouse
             var y = s.Y + (goal - s.Y) * ease;
             if (Mathf.Abs(y - goal) < 0.004f) y = goal;
             if (y != s.Y) node.Scale = new Vector3(1, y, 1);
+            if (piece.Stubbed != stub)
+            {
+                piece.Stubbed = stub;
+                HouseholdView.CutHeads(node, stub);
+                if (OverLane) Tint(node, stub);
+            }
             if (stub && piece.WallId != null) lowered.Add(piece.WallId);
         }
         foreach (var piece in _pieces)
@@ -267,7 +273,28 @@ public sealed class DrawnHouse
         Mathf.Min(1f, (WallCutaway.StubRise + (story <= 0 ? (float)Stories.FinishedFloorY(0) : 0f)) / Mathf.Max(0.1f, height));
 
     /// <summary>A drawn piece of the house as <see cref="Cut"/> needs it each frame, read once from its metadata.</summary>
-    sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, float Height, float Length);
+    sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, float Height, float Length)
+    {
+        /// <summary>Down to a stub, and wearing the stub's colour.</summary>
+        public bool Stubbed { get; set; }
+    }
+
+    /// <summary>The colour the lane's own cut walls take, so a stub among them matches (the walls' paint is a surface override).</summary>
+    static void Tint(Node3D wall, bool cut)
+    {
+        foreach (var mesh in BuildKit.Meshes(wall))
+        {
+            for (var i = 0; mesh.Mesh != null && i < mesh.Mesh.GetSurfaceCount(); i++)
+            {
+                const string kept = "hearth_paint";
+                if (!mesh.HasMeta(kept)) mesh.SetMeta(kept, new Godot.Collections.Dictionary());
+                var paints = mesh.GetMeta(kept).AsGodotDictionary();
+                if (!paints.ContainsKey(i)) paints[i] = mesh.GetActiveMaterial(i);
+                var paint = paints[i].As<Material>();
+                mesh.SetSurfaceOverrideMaterial(i, cut && paint is BaseMaterial3D plain ? WallCutaway.AsCut(plain) : paint);
+            }
+        }
+    }
     readonly List<Piece> _pieces = new();
 
     /// <summary>

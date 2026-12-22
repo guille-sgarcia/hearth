@@ -39,7 +39,7 @@ public sealed class WallCutaway
     readonly LaneIndex _lane;
     readonly Dictionary<MeshInstance3D, Rest> _rest = new();
     readonly Dictionary<MeshInstance3D, (Goal Goal, float Floor)> _goals = new();
-    readonly Dictionary<Material, Material> _cutOf = new();
+    static readonly Dictionary<Material, Material> CutOf = new();
     readonly List<(MeshInstance3D Mesh, List<MeshInstance3D> Walls)> _dressings = new();
     readonly List<(MeshInstance3D Mesh, Aabb Box)> _canopies = new();
 
@@ -320,13 +320,16 @@ public sealed class WallCutaway
                 continue;
             }
             if (m.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D own) continue;
-            if (!_cutOf.TryGetValue(own, out var tinted))
-            {
-                var copy = (BaseMaterial3D)own.Duplicate();
-                copy.AlbedoColor = copy.AlbedoColor.Lerp(CutTint, 0.55f);
-                _cutOf[own] = tinted = copy;
-            }
-            m.SetSurfaceOverrideMaterial(i, tinted);
+            m.SetSurfaceOverrideMaterial(i, AsCut(own));
         }
+    }
+
+    /// <summary>A wall's material as its stub wears it.</summary>
+    public static Material AsCut(BaseMaterial3D own)
+    {
+        if (CutOf.TryGetValue(own, out var tinted)) return tinted;
+        var copy = (BaseMaterial3D)own.Duplicate();
+        copy.AlbedoColor = copy.AlbedoColor.Lerp(CutTint, 0.55f);
+        return CutOf[own] = copy;
     }
 }

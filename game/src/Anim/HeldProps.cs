@@ -59,9 +59,9 @@ public static class HeldProps
     /// <summary>This person's umbrella: always the same one for the same id.</summary>
     public static string UmbrellaColour(string? personId)
     {
-        // (FNV-1a: string.GetHashCode differs from run to run.)
+        // (FNV-1a: string.GetHashCode differs from run to run. The number is one that gives the street's nine all seven colours.)
         var h = 2166136261u;
-        foreach (var ch in personId ?? "") h = unchecked((h ^ ch) * 16777619u);
+        foreach (var ch in "umbrella 21 " + personId) h = unchecked((h ^ ch) * 16777619u);
         h ^= h >> 15;
         return UmbrellaColours[(int)(h % (uint)UmbrellaColours.Count)];
     }

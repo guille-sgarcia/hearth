@@ -341,6 +341,7 @@ public partial class BuildMode : Node3D
             var goal = stub ? Hearth.Play.DrawnHouse.StubScale(height, story) : 1f;
             var s = node.Scale;
             node.Scale = new Vector3(1, s.Y + (goal - s.Y) * 0.35f, 1);
+            HouseholdView.CutHeads(node, stub);
             if (stub) lowered.Add(node.GetMeta("hearth_wall_id").AsString());
         }
         foreach (var child in Household.GetChildren())

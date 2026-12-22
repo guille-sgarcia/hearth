@@ -46,8 +46,10 @@ public class HeldPropsTests
             Assert.Contains(HeldProps.UmbrellaColour(id), HeldProps.UmbrellaColours);
             Assert.Equal(HeldProps.UmbrellaColour(id), HeldProps.UmbrellaColour(new string(id.ToCharArray())));
         }
-        Assert.True(residents.Select(HeldProps.UmbrellaColour).Distinct().Count() >= 4);
+        Assert.True(residents.Select(HeldProps.UmbrellaColour).Distinct().Count() == HeldProps.UmbrellaColours.Count);
+        // The first five drawn together all differ.
+        Assert.Equal(5, residents.Take(5).Select(HeldProps.UmbrellaColour).Distinct().Count());
         // (Pinned: a changed hash would swap everyone's umbrella on an old save.)
-        Assert.Equal("#c2922f", HeldProps.UmbrellaColour("mira"));
+        Assert.Equal("#2c3f63", HeldProps.UmbrellaColour("mira"));
     }
 }

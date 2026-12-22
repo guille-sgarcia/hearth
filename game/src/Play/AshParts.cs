@@ -31,9 +31,10 @@ public static class AshParts
     {
         if (!bath) return;
         Material? Of(string name) => city.FindChild(name, true, false) is MeshInstance3D { Mesh: { } mesh } ? mesh.SurfaceGetMaterial(0) : null;
-        if (Of("ash-house_wall_n_7") is { } paint && parts.GetNodeOrNull($"Wall_{AshBath.WALL_ID}/Body") is MeshInstance3D { Mesh: { } body } wall)
+        if (Of("ash-house_wall_n_7") is { } paint && parts.GetNodeOrNull($"Wall_{AshBath.WALL_ID}") is Node3D wall)
         {
-            for (var i = 0; i < body.GetSurfaceCount(); i++) wall.SetSurfaceOverrideMaterial(i, paint);
+            foreach (var part in BuildKit.Meshes(wall))
+                for (var i = 0; part.Mesh != null && i < part.Mesh.GetSurfaceCount(); i++) part.SetSurfaceOverrideMaterial(i, paint);
         }
         if (Of("ash-house_base_10_0") is not { } board) return;
         var lip = Of("ash-house_base_10_0_lip") ?? board;

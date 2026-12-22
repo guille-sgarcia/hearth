@@ -286,6 +286,9 @@ void fragment() {
             .OrderBy((hole) => hole.A)
             .ToList();
         var shapes = new Shapes();
+        // Over a doorway: its own mesh, put away when the wall is cut down (squashed with it, it lay across the way through).
+        var heads = new Shapes();
+        var headed = false;
         Material? Side(Vector3 n, bool capA, bool capB)
         {
             if (n.Z > 0.5f) return plusMat;
@@ -294,10 +297,11 @@ void fragment() {
             if (n.X > 0.5f && !capB) return null;
             return Trim;
         }
-        void Piece(float a, float b, float y0, float y1, bool capA, bool capB)
+        void Piece(float a, float b, float y0, float y1, bool capA, bool capB, bool head = false)
         {
             if (b - a < 0.005f || y1 - y0 < 0.005f) return;
-            shapes.Box(new Vector3(a, y0, -t / 2), new Vector3(b, y1, t / 2), (n) => Side(n, capA, capB));
+            headed |= head;
+            (head ? heads : shapes).Box(new Vector3(a, y0, -t / 2), new Vector3(b, y1, t / 2), (n) => Side(n, capA, capB));
         }
         var cursor = x0;
         var first = true;
@@ -305,14 +309,26 @@ void fragment() {
         {
             if (hole.A > cursor) Piece(cursor, hole.A, 0, h, first ? !joinA : true, true);
             if (hole.Sill > 0.01f) Piece(hole.A, hole.B, 0, hole.Sill, false, false);
-            if (hole.Top < h - 0.01f) Piece(hole.A, hole.B, hole.Top, h, false, false);
+            if (hole.Top < h - 0.01f) Piece(hole.A, hole.B, hole.Top, h, false, false, hole.Sill <= 0.01f);
             cursor = Mathf.Max(cursor, hole.B);
             first = false;
         }
         if (x1 > cursor) Piece(cursor, x1, 0, h, first ? !joinA : true, !joinB);
         var mesh = new MeshInstance3D { Name = "Body", Mesh = shapes.Commit() };
         holder.AddChild(mesh);
+        if (headed) holder.AddChild(new MeshInstance3D { Name = DoorHeads, Mesh = heads.Commit() });
         return holder;
+    }
+
+    /// <summary>The part of a drawn wall over its doorways.</summary>
+    const string DoorHeads = "DoorHeads";
+
+    /// <summary>A wall cut down to a stub leaves its doorways open: what is over them goes, and comes back with the wall.</summary>
+    public static void CutHeads(Node3D wall, bool cut)
+    {
+        if (wall.GetNodeOrNull<MeshInstance3D>(DoorHeads) is not { } heads || heads.Visible == !cut) return;
+        heads.Visible = !cut;
+        heads.ProcessMode = cut ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
     }
 
     Node3D? PlaceOpening(Opening opening, WallSegment wall, float groundTop)
