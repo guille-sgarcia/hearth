@@ -51,7 +51,7 @@ void fragment() {
 		vec3 under = texture(ground, UV * ground_scale + ground_offset).rgb;
 		kept = mix(hold, 1.0, smoothstep(0.02, 0.07, under.g - max(under.r, under.b)));
 	}
-	float up = smoothstep(0.45, 0.97, world_normal.y);
+	float up = smoothstep(0.35, 0.93, world_normal.y);
 	float drift = noise(world_pos.xz * 0.45) * 0.65 + noise(world_pos.xz * 2.3) * 0.35;
 	float lie = smoothstep(0.0, 0.35, cover * 1.35 - drift * 0.6 - (1.0 - up) * 0.4);
 	// The road and paths are worn into long grey runs (wheels and feet, along the lane) with the

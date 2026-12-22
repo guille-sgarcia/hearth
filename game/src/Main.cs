@@ -55,7 +55,7 @@ public partial class Main : Node3D
     BuildScript? _buildScript;
     /// <summary>--pick=raised: at the still, check every piece placed in build mode is picked by a click on it.</summary>
     string? _pick;
-    /// <summary>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...: more stills of the same run, each from its own camera (NAME goes on the end of the file name).</summary>
+    /// <summary>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...: more stills of the same run, each from its own camera (NAME goes on the end of the file name; one that opens with a sky, "rain-street", forces it).</summary>
     readonly Queue<(string Name, float[] At)> _views = new();
     const int ViewSettle = 24;
     /// <summary>--hud=off: a still without the HUD (to compare the picture under it).</summary>
@@ -398,11 +398,24 @@ public partial class Main : Node3D
     /// <summary>The nearest the walked body's centre came to each footprint (metres; 0 is on it).</summary>
     readonly Dictionary<string, double> _nearest = new();
 
-    List<SimObject> _footprints = new();
+    /// <summary>What stands on the lane: the edited house's own pieces (its rugs too), and the sim's pieces elsewhere.</summary>
+    List<(string Id, double X, double Z, double Yaw, double Width, double Depth, double Story)> _footprints = new();
 
     async void TraceTo(double x, double z)
     {
-        _footprints = await _session.Sim.Ask((world) => world.Objects.ConvertAll((obj) => new SimObject { Id = obj.Id, X = obj.X, Z = obj.Z, Block = obj.Block, Story = obj.Story }));
+        _footprints = await _session.Sim.Ask((world) =>
+        {
+            var list = new List<(string, double, double, double, double, double, double)>();
+            var shell = world.Building;
+            foreach (var piece in shell?.Furniture ?? new())
+            {
+                var at = Hearth.Core.Building.Geom.LocalToCity(shell!.CityAnchor, piece.Position);
+                list.Add((piece.Id, at.X, at.Z, piece.Rotation + shell.CityAnchor.Yaw, piece.Footprint.Width, piece.Footprint.Depth, piece.Story ?? 0));
+            }
+            foreach (var obj in world.Objects)
+                if (obj.Block is { } block && obj.ChunkId != shell?.AdoptedStructureId) list.Add((obj.Id, obj.X, obj.Z, 0, block.Sx, block.Sz, obj.Story ?? 0));
+            return list;
+        });
         _session.Walk(x, z, 0);
         _tracing = true;
     }
@@ -426,9 +439,12 @@ public partial class Main : Node3D
             GD.Print($"Walk {at.X:0.00},{at.Y:0.00}");
             foreach (var obj in _footprints)
             {
-                if (obj.Block is not { } block || (obj.Story ?? 0) != who.Story) continue;
-                var dx = System.Math.Max(0, System.Math.Abs(obj.X - who.X) - block.Sx / 2);
-                var dz = System.Math.Max(0, System.Math.Abs(obj.Z - who.Z) - block.Sz / 2);
+                if (obj.Story != who.Story) continue;
+                // Into the piece's own frame: how far outside its sides the body's centre is.
+                var (c, sn) = (System.Math.Cos(obj.Yaw), System.Math.Sin(obj.Yaw));
+                var (ox, oz) = (who.X - obj.X, who.Z - obj.Z);
+                var dx = System.Math.Max(0, System.Math.Abs(ox * c - oz * sn) - obj.Width / 2);
+                var dz = System.Math.Max(0, System.Math.Abs(ox * sn + oz * c) - obj.Depth / 2);
                 var gap = System.Math.Sqrt(dx * dx + dz * dz);
                 if (gap < 1.5) _nearest[obj.Id] = System.Math.Min(gap, _nearest.GetValueOrDefault(obj.Id, 99));
             }
@@ -458,7 +474,8 @@ public partial class Main : Node3D
         if (_views.Count == 0) return;
         var (name, at) = _views.Dequeue();
         _viewName = name;
-        if (name.Contains("rain")) _weather = WeatherKind.Rain; else if (name.Contains("snowing")) _weather = WeatherKind.Snow; else if (name.Contains("clear")) _weather = WeatherKind.Clear;
+        // A name that opens with a sky ("rain-street") forces it, as --weather does.
+        if (WeatherLook.TryParse(name.Split('-')[0], out var sky)) _weather = sky;
         _viewAt = _frames + ViewSettle;
         _lookAt = new Vector3(at[0], at.Length > 2 ? at[2] : 0, at[1]);
         if (at.Length > 3) _camera.Yaw = at[3];
