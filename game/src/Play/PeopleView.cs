@@ -37,6 +37,10 @@ public partial class PeopleView : Node3D
         public bool Seen;
         public double MemoryStamp = -1;
         public double TalkStamp = -1;
+        public (string? Kind, double At) React = (null, -1);
+        /// <summary>Eyes on whoever they reacted to, for a moment (null: looking anywhere but).</summary>
+        public string? ReactLook;
+        public float ReactLeft;
         public string? Glance;
         public float GlanceLeft;
     }
@@ -399,6 +403,16 @@ public partial class PeopleView : Node3D
             if (rig.TalkStamp >= 0 || agent.TalkSpeaker) LiveGestures.Beat(person, agent.TalkSpeaker, agent.TalkTopic, agent.TalkReaction);
             rig.TalkStamp = agent.TalkStamp;
         }
+        if (agent.ReactKind is { } kind && rig.React != (kind, agent.ReactStamp))
+        {
+            // Someone came into sight: a wave, a nod, a face turned away (old news on first sight of them).
+            if (rig.React.At >= 0 || snap.Day * 1440 + snap.Minute - agent.ReactStamp < 2)
+            {
+                rig.ReactLook = LiveGestures.React(person, kind) ? agent.ReactTarget : null;
+                rig.ReactLeft = LiveGestures.LookFor;
+            }
+            rig.React = (kind, agent.ReactStamp);
+        }
         person.LookTarget = LookFor(rig, person, agent, place, snap);
     }
 
@@ -409,6 +423,11 @@ public partial class PeopleView : Node3D
     Vector3? LookFor(Rig rig, Person person, in AgentSnapshot agent, Placement place, SimSnapshot snap)
     {
         if (place.Sleeping) return null;
+        if (rig.ReactLeft > 0)
+        {
+            rig.ReactLeft -= (float)_dt;
+            return rig.ReactLook is { } seen && _rigs.TryGetValue(seen, out var sr) && sr.Person is { Visible: true } sp ? sp.HeadWorld : null;
+        }
         if (place.Talking && agent.PartnerId is { } partner && _rigs.TryGetValue(partner, out var other) && other.Person is { Visible: true } them)
             return them.HeadWorld;
         if (agent.Action == "use" && agent.ObjectId is { } id && _objects.TryGetValue(id, out var obj))

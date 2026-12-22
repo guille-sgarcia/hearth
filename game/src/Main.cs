@@ -279,9 +279,17 @@ public partial class Main : Node3D
             {
                 case HudCommand.Follow follow:
                     _follow = follow.On;
+                    _watch = null;
                     _lookAt = follow.On ? null : _state.Player;
                     break;
+                case HudCommand.Focus focus:
+                    // A journal entry pressed: watch that person until told otherwise.
+                    _follow = false;
+                    _hud.SetFollow(false);
+                    _watch = focus.AgentId;
+                    break;
                 case HudCommand.Floor floor:
+                    _watch = null;
                     // hud.onFloor: watch Ash House's ground or upper floor.
                     _follow = false;
                     _hud.SetFollow(false);
@@ -305,6 +313,16 @@ public partial class Main : Node3D
         };
     }
     bool _follow = true;
+    /// <summary>Someone the camera stays with instead of the played person (<see cref="HudCommand.Focus"/>).</summary>
+    string? _watch;
+
+    Vector3? Watched()
+    {
+        if (_watch is not { } id) return null;
+        if (_people.DrawnAt(id) is { } drawn) return drawn;
+        foreach (var agent in _session.Snapshot.Agents) if (agent.Id == id) return new Vector3((float)agent.X, 0, (float)agent.Z);
+        return null;
+    }
 
     /// <summary>The snapshot into the view's state: the clock, the weather and the lamp switches.</summary>
     void ReadSim()
@@ -330,6 +348,7 @@ public partial class Main : Node3D
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
         ReadSim();
+        if (Watched() is { } watched) _lookAt = watched;
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
         _portrait.Follow(_session.ControlledId, delta);

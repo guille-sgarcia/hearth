@@ -35,6 +35,8 @@ public class ReactionTests
         foreach (var obj in w.Objects) obj.OccupantId = null;
         w.Society.Groups.Clear();
         w.Clock.Minute = 600;
+        // A dry morning: nobody has an umbrella in hand.
+        while (Weathers.WeatherOf(w).Kind is "rain" or "storm") w.Clock.Day += 1;
         return w;
     }
 
@@ -301,11 +303,12 @@ public class ReactionTests
     {
         var w = Calm();
         var (a, b, c, d) = Row(w);
-        for (var i = 0; i < 6; i++) { Reactions.Tick(w); w.Clock.Minute += 1; }
+        Reactions.Tick(w);
+        Assert.Equal("stare", c.Life!.React!.Kind);
+        for (var i = 0; i < 6; i++) { w.Clock.Minute += 1; Reactions.Tick(w); }
         var held = c.Memory.Single((m) => m.Kind == "saw_row");
         Assert.Equal(a.Id, held.About);
         Assert.Contains(b.Id, held.Participants!);
-        Assert.Equal("stare", c.Life!.React!.Kind);
         Assert.DoesNotContain(d.Memory, (m) => m.Kind == "saw_row");
         // It does not hang about for whoever comes by later.
         w.Clock.Minute += Reactions.SCENE_MINUTES;
@@ -388,6 +391,10 @@ public class ReactionTests
         Assert.Equal(jealous, me.Memory.Any((m) => m.Kind == "jealous" && m.About == partner.Id));
         Assert.Equal(jealous, me.Life!.Moodlets.Any((m) => m.Id == "jealous"));
         if (jealous) Assert.Equal("hurt", me.Life.React!.Kind);
+        // And no warm hello for either of them straight after.
+        w.Clock.Minute += 10;
+        Reactions.Tick(w);
+        if (jealous) Assert.Contains(me.Life.React!.Kind, new[] { "hurt", "away" });
         else Assert.Contains(me.Memory, (m) => m.Kind is "saw_couple" or "heartache");
     }
 

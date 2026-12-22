@@ -38,7 +38,7 @@ public interface IHudSession
 public abstract record HudCommand(string Kind)
 {
     /// <summary>True for the commands <see cref="HudSimCommands.Apply"/> runs on the world; the rest are the view's or the app's.</summary>
-    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Build);
+    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Build or Focus);
 
     /// <summary>Sim minutes per real second (<c>Time.PACE_SCALE</c>; 0 holds the day).</summary>
     public sealed record Pace(double Scale) : HudCommand("pace");
@@ -72,6 +72,8 @@ public abstract record HudCommand(string Kind)
     public sealed record Follow(bool On) : HudCommand("follow");
     /// <summary>Look at the ground floor (0) or the upper floor (1).</summary>
     public sealed record Floor(int Story) : HudCommand("floor");
+    /// <summary>The camera goes to someone and stays with them until it is sent elsewhere (a journal entry pressed).</summary>
+    public sealed record Focus(string AgentId) : HudCommand("focus");
     /// <summary>"cut", "down" or "up".</summary>
     public sealed record Walls(string Mode) : HudCommand("walls");
     /// <summary>Open the person creator on a member (null: the controlled person).</summary>

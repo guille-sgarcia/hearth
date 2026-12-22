@@ -38,9 +38,14 @@ public sealed record HudLife
     public string Stage { get; init; } = "";
     /// <summary>"Turns 31 in 3 days".</summary>
     public string Age { get; init; } = "";
+    /// <summary>What the lane says of the played person.</summary>
+    public List<HudStanding> Standing { get; init; } = new();
     /// <summary>Wants met, all told.</summary>
     public double Met { get; init; }
 }
+
+/// <summary>What the lane says of someone, and why (core/Sim/Life/Repute): "Good cook", "Three people loved Maren's stew".</summary>
+public sealed record HudStanding(string Label, string Reason, bool Good);
 
 /// <summary>A member of the controlled household, for the People menu.</summary>
 public sealed record HudMember(string Id, string Name, string? Occasion);
@@ -77,6 +82,8 @@ public sealed record HudCard(string Target, string Kind, string Title, string No
 {
     /// <summary>A person's card: where the pair stands and what the played person remembers of them.</summary>
     public List<string> Memo { get; init; } = new();
+    /// <summary>A person's card: what the lane says of them.</summary>
+    public List<HudStanding> Standing { get; init; } = new();
     /// <summary>A person's card: topics the played person can raise ("topic:gossip", "Gossip about Rowan").</summary>
     public List<HudCardItem> Topics { get; init; } = new();
     /// <summary>A household member's autonomy ("Full", "Low", "Off"); empty for anyone else.</summary>
@@ -141,4 +148,6 @@ public sealed record HudState
     public HudCard? Card { get; init; }
     /// <summary>Fresh lines of conversation near the played person, for the bubbles over heads.</summary>
     public List<HudTalk> Talks { get; init; } = new();
+    /// <summary>The household journal and the evening's recap; null before anything has been written.</summary>
+    public HudJournal? Journal { get; init; }
 }

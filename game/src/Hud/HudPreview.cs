@@ -12,7 +12,7 @@ namespace Hearth.Hud;
 /// <see cref="FakeHudSession"/>, like the web Studio for figures. Command line (after <c>--</c>):
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> settle, save a PNG and quit; <c>--frames=N</c> frames first (default 40).</item>
-/// <item><c>--open=picture|people|homes|more|card</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>).</item>
+/// <item><c>--open=picture|people|homes|more|card|journal|recap</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>).</item>
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
@@ -171,6 +171,8 @@ public partial class HudPreview : Node
                 case "people": hud.menus.TogglePeople(true); break;
                 case "homes": hud.menus.ToggleHomes(true); break;
                 case "more": hud.OpenMore(); break;
+                case "journal": hud.pages.Toggle(true, args.TryGetValue("person", out var person) ? person : null); break;
+                case "recap": hud.pages.Offer(session.State?.Journal, args.ContainsKey("read")); break;
                 case "card":
                     var player = session.World.Agents.First((a) => a.Role == "player");
                     var id = args.TryGetValue("card", out var c) ? c

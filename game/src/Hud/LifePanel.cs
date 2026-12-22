@@ -15,7 +15,7 @@ public sealed class LifePanel
     public PanelContainer Root { get; }
     readonly Label emotion, mood, meta, wantsHead, fearsHead, fears;
     readonly Button fold;
-    readonly VBoxContainer causes, wants, body;
+    readonly VBoxContainer causes, wants, body, known;
     string stamp = "";
     bool folded;
 
@@ -47,6 +47,8 @@ public sealed class LifePanel
         column.AddChild(body);
         meta = Text("MetaLabel");
         body.AddChild(meta);
+        known = Column(0);
+        body.AddChild(known);
         wantsHead = Text("SectionLabel", "WANTS");
         body.AddChild(wantsHead);
         wants = Column(4);
@@ -86,7 +88,7 @@ public sealed class LifePanel
         }
         var next = string.Join("|", folded, life.Emotion, life.Mood, life.Stage, life.Age,
             string.Join(",", life.Causes.Select((c) => c.Label)), string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}")),
-            string.Join(",", life.Fears));
+            string.Join(",", life.Fears), string.Join(",", life.Standing.Select((r) => r.Label + r.Reason)));
         if (!Root.Visible) Show(Root, true, Vector2.Zero);
         if (next == stamp) return;
         stamp = next;
@@ -117,6 +119,9 @@ public sealed class LifePanel
 
         body.Visible = !folded;
         meta.Text = $"{life.Stage} · {life.Age}" + (life.Met > 0 ? $" · {life.Met} wants met" : "");
+        Clear(known);
+        known.Visible = life.Standing.Count > 0;
+        if (known.Visible) known.AddChild(JournalPanel.StandingList(life.Standing.Take(2).ToList()));
         Clear(wants);
         foreach (var want in life.Wants)
         {

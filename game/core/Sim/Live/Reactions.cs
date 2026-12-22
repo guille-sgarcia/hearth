@@ -288,6 +288,8 @@ public static class Reactions
         var key = Both("greet", a.Id, b.Id);
         if (!Ready(state, key, now)) return;
         if (!Gestures(a) && !Gestures(b)) return;
+        // Whoever has just been hurt, or is taking in a row, has no hello to spare.
+        if (Stung(a, now) || Stung(b, now)) return;
         Wait(state, key, now + GREET_AGAIN);
         foreach (var (me, them, row) in new[] { (a, b, ab), (b, a, ba) })
         {
@@ -297,6 +299,9 @@ public static class Reactions
         SocialModel.Nudge(world, a.Id, b.Id, ("familiarity", 1));
         SocialModel.Nudge(world, b.Id, a.Id, ("familiarity", 1));
     }
+
+    static bool Stung(Agent agent, double now) => agent.Life?.React is { } last
+        && now - last.At < (last.Kind is "hurt" or "sting" ? 60 : last.Kind is "stare" or "comfort" ? 3 : 0);
 
     /// <summary>How they say hello: a nod to someone they know, a wave to a friend, and a good deal more to a partner.</summary>
     public static string Warmth(World world, Agent me, Agent them, DirectedFeelings row)
@@ -446,6 +451,8 @@ public static class Reactions
         var subject = partnerToo ? $"{p} {(kiss ? "kissing" : "flirting with")} {o}" : $"{o} flirting with {p}";
         Life.AddMoodlet(world, me, "jealous", teller != null ? $"Heard about {subject}" : $"Saw {subject}", kiss ? -12 : -7, "angry", kiss ? 720 : 360);
         Gesture(world, me, "hurt", partnerToo ? partner : other);
+        // Nor a warm hello for whoever did it, for the rest of the day.
+        Wait(world.Life!, Both("greet", me.Id, partnerToo ? partner.Id : other.Id), Life.Now(world) + 720);
         if (me.Role != "player") me.ThinkAt = Math.Min(me.ThinkAt, Life.Now(world));
         var story = teller != null ? $"{m} heard from {Life.First(teller)} about {subject}, and was jealous." : $"{m} caught {subject}, and was jealous.";
         Life.Tell(world, teller != null ? $"{m} heard about {subject}" : $"{m} saw {subject}", new List<string> { me.Id, partner.Id, other.Id }, kiss, "jealous", kiss ? 88 : 72, story);

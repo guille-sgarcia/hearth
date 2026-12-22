@@ -299,7 +299,7 @@ public static partial class Life
             if (before.Length > 0)
             {
                 AddMoodlet(world, agent, "stage", $"Now {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()}", stage == "elder" ? -4 : 6, stage == "elder" ? "sad" : "happy", 2880);
-                Tell(world, $"{First(agent)} is {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()} now", new List<string> { agent.Id }, true, "stage", stage == "elder" ? 64 : 52);
+                Tell(world, $"{First(agent)} is {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()} now", new List<string> { agent.Id }, true, "stage", stage == "elder" ? 64 : stage == "adult" ? 20 : 52);
             }
         }
     }

@@ -258,6 +258,31 @@ public static class Clips
         .Keys(Rig.Neck, Ch.RX, (0, 0), (0.35f, 0.12f), (0.75f, 0.1f), (1, 0))
         .Keys(Rig.Head, Ch.RZ, (0, 0), (0.4f, -0.08f), (1, 0));
 
+    /// <summary>A wave: the hand up beside the head, the forearm swung side to side.</summary>
+    public static readonly Clip Wave = new Clip { Name = "wave", Seconds = 1.9f, Upper = true }
+        .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.22f, -0.7f), (0.78f, -0.7f), (1, 0))
+        .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.22f, 0.75f), (0.78f, 0.75f), (1, 0))
+        .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.22f, -1.75f), (0.78f, -1.75f), (1, 0))
+        .Keys(Rig.ForeR, Ch.RZ, (0, 0), (0.24f, 0.2f), (0.36f, -0.22f), (0.48f, 0.24f), (0.6f, -0.22f), (0.72f, 0.18f), (1, 0))
+        .Keys(Rig.Chest, Ch.RZ, (0, 0), (0.3f, 0.03f), (0.75f, 0.03f), (1, 0))
+        .Keys(Rig.Head, Ch.RZ, (0, 0), (0.3f, -0.06f), (0.75f, -0.05f), (1, 0));
+
+    /// <summary>Turning the face away and down: not meeting someone's eye.</summary>
+    public static readonly Clip LookAway = new Clip { Name = "look away", Seconds = 2.6f, Upper = true }
+        .Keys(Rig.Neck, Ch.RY, (0, 0), (0.2f, 0.3f), (0.75f, 0.28f), (1, 0))
+        .Keys(Rig.Head, Ch.RY, (0, 0), (0.2f, 0.4f), (0.75f, 0.38f), (1, 0))
+        .Keys(Rig.Head, Ch.RX, (0, 0), (0.3f, 0.1f), (0.75f, 0.12f), (1, 0))
+        .Keys(Rig.Chest, Ch.RY, (0, 0), (0.25f, 0.12f), (0.75f, 0.1f), (1, 0))
+        .Keys(Rig.Chest, Ch.RX, (0, 0), (0.35f, 0.03f), (1, 0));
+
+    /// <summary>A hand held out to someone's arm, and the head leaned to them.</summary>
+    public static readonly Clip Comfort = new Clip { Name = "comfort", Seconds = 3.2f, Upper = true }
+        .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.25f, -0.95f), (0.5f, -0.9f), (0.75f, -0.95f), (1, 0))
+        .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.25f, -0.35f), (0.38f, -0.25f), (0.5f, -0.38f), (0.62f, -0.25f), (0.75f, -0.35f), (1, 0))
+        .Keys(Rig.Spine, Ch.RX, (0, 0), (0.3f, 0.07f), (0.75f, 0.07f), (1, 0))
+        .Keys(Rig.Head, Ch.RZ, (0, 0), (0.3f, 0.1f), (0.75f, 0.1f), (1, 0))
+        .Keys(Rig.Head, Ch.RX, (0, 0), (0.3f, 0.06f), (0.75f, 0.06f), (1, 0));
+
     /// <summary>A bite: the hand brought up to the mouth and down again, the head meeting it.</summary>
     public static readonly Clip Bite = new Clip { Name = "bite", Seconds = 2.4f, Upper = true }
         .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.35f, -0.55f), (0.6f, -0.55f), (0.85f, -0.05f), (1, 0))
@@ -327,5 +352,6 @@ public static class Clips
         yield return Beat; yield return Open; yield return Shrug; yield return Point; yield return Heart; yield return Nod;
         yield return Tilt; yield return Laugh; yield return Sigh; yield return LookUp; yield return Stretch; yield return Stir;
         yield return Watch; yield return RubNeck; yield return Bite;
+        yield return Wave; yield return LookAway; yield return Comfort;
     }
 }
