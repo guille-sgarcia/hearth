@@ -6,6 +6,32 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Build-mode and snow gaps closed (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (Play flags, World, Build).
+
+**Build**
+- The reach check covers every floor: upper floors are flooded from their stairs. Baked pieces nobody has taken in now count as solids there, as they do in the walk grid.
+- "Original" is the first swatch. It puts a piece's authored colours back and removes the saved finish, so nothing about saves changes.
+- The lane file's furniture was baked 0.2-0.34 m low, under the houses' raised floors. That buried Ash's plant pot (its leaves had also been removed by the lane loader) and half of each sofa and bed. `LaneFurniture` stands it on the floor in every house. Clicks also missed adopted pieces because they carried ids the sim doesn't use.
+- Ash House's box-only pieces and its loft furniture are drawn from the building kit and editable. Shells saved with fewer pieces gain the rest when build mode opens.
+- A selected piece shows a gold edge, and settles on its spring, whether the lane, the prop library or the kit draws it. A moved newcomers' bed or sink is drawn where it was moved to, also when a save is loaded.
+- Cloth finishes reach duvets and blankets. Refusals name the house's own pieces instead of their ids. A click that moves nothing no longer adds an undo step.
+
+**Snow**
+- The haze was not fog: taking fog or glow away changed the picture by 0-6 levels of 255. The snow was one evenly lit near-white sheet at the top of the tonemap, and the yards' lawns under it stayed green. Now it has drift shading and bluer hollows, the lawns whiten, and the glow drops while snow lies.
+- Clear and rainy stills from the same cameras differ from before by under 1 level on average where no furniture or traffic is in view.
+
+**Verified**
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 782 tests. No goldens were regenerated.
+- In play: a person crossed Ash's back room round a dresser placed in build mode and never came nearer than 0.35 m to it. The pick check hits 14 of the 16 pieces on screen; the other two are yard pieces standing behind the house's walls. Umbrellas show on a person outdoors in the rain.
+- Snow was seen on Low (clear and snowing) and on High (one camera; the run was then killed for memory).
+
+**Left**
+- Ash's extra yard boxes have no sim piece, so they can't be edited. The loft looks empty until the house is adopted, because the lane file has no loft floor.
+- White patches on the floor of Ash's back room, at the partition's foot, were there before and are not explained.
+- The umbrella follows the sim's weather, so a still that only forces the sky (`--weather=rain`) can show rain without one.
+
 ## Play memory, HUD fit and play-scene checks (`game/`), 20 Dec 2026
 
 The full play scene runs on the shared render machine again, so what tests covered was checked in real play stills. The README's Play, HUD, Creator, Build and World sections (`game/README.md`) have the details.

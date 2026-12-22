@@ -790,7 +790,7 @@ public partial class BuildMode
     readonly List<(GeometryInstance3D Mesh, Material? Was)> _marks = new();
     static ShaderMaterial? _markMaterial;
 
-    /// <summary>A warm wash over the selected piece as it is lit, with an edge round it.</summary>
+    /// <summary>A gold edge round the selected piece, and a little warmth where its sides turn away.</summary>
     static ShaderMaterial MarkMaterial => _markMaterial ??= new ShaderMaterial
     {
         Shader = new Shader
@@ -801,7 +801,8 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 void fragment() {
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6);
 	ALBEDO = vec3(1.0, 0.62, 0.18);
-	ALPHA = clamp(0.16 + 0.5 * rim, 0.0, 0.7);
+	// (Only at the turning edges: over the faces it made a navy bed look brown while its colour was being picked.)
+	ALPHA = 0.35 * rim * rim;
 }
 ",
         },

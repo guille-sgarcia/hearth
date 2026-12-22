@@ -302,7 +302,7 @@ count the piece where it now stands. A rug and Ash's plant become placed objects
 thirsty). In the view `View/BuiltinDrawing` moves, hides and tints the lane file's nodes. An adopted
 save without `builtins` loads as baked, and one saved with fewer of them gains the rest on entry.
 `LaneFurniture` lifts the lane file's furniture onto the houses' raised floors (it was baked 0.2-0.34 m
-low, which buried the plant pot and half of each sofa). A selected piece gets a warm wash and a gold
+low, which buried the plant pot and half of each sofa). A selected piece gets a gold
 edge, and drops onto the floor on a spring, whichever way it is drawn. Not editable: Ash's extra yard
 boxes (`ASH_SOLIDS`, no sim piece behind them), and the loft before adoption (the lane file has no loft
 floor to stand it on). A rug can't lie on another rug.
