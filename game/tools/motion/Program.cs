@@ -52,6 +52,33 @@ switch (args.FirstOrDefault())
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
         break;
     }
+    case "trace":
+    {
+        // How fast what swings moves over the body it hangs on (mm a frame, the fastest point), to see whether it comes to rest.
+        foreach (var (name, look) in looks)
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(look);
+                var was = m.Swings.Select(_ => Array.Empty<System.Numerics.Vector3>()).ToArray();
+                var line = new StringBuilder($"{name,-10} {script.Name,-10}");
+                var most = new float[was.Length];
+                int every = (int)Val("every", 15);
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    for (int k = 0; k < was.Length; k++)
+                    {
+                        var c = m.Swings[k] is HairStrings h ? h.Solver : ((SkirtCloth)m.Swings[k]).Solver;
+                        var now = new System.Numerics.Vector3[c.Count];
+                        for (int i = 0; i < now.Length; i++) { now[i] = c.Out[i] - c.Ride[i]; if (was[k].Length > 0) most[k] = MathF.Max(most[k], (now[i] - was[k][i]).Length() * 1000); }
+                        was[k] = now;
+                    }
+                    if (f % every == every - 1) { line.Append(" " + string.Join("/", most.Select(v => v.ToString("0.0")))); Array.Clear(most); }
+                }
+                Console.WriteLine(line);
+            }
+        break;
+    }
     case "sheet":
     {
         var scripts = Scripts();

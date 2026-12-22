@@ -34,7 +34,7 @@ public sealed class Mannequin
     readonly List<Swing> _swings = new();
     readonly Transform3D[] _skin;
     readonly Vector3[] _rest;
-    public Vector3 Wind;
+    public IReadOnlyList<Swing> Swings => _swings;
     public float Scale => Parts.Person.Plan.Marks.Scale;
 
     public Mannequin(Appearance look, int seed = 7) : this(FigureParts.Of(look).Dress(), seed) { }

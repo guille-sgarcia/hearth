@@ -107,6 +107,41 @@ public sealed class BodyShell
     void Add(int boneA, Vector3 a, float ra, int boneB, Vector3 b, float rb) =>
         _parts.Add(new Part { BoneA = boneA, BoneB = boneB, A = a - _j[boneA], B = b - _j[boneB], Ra = ra, Rb = rb });
 
+    /// <summary>A round bar across the trunk at a height, as deep and as wide as the body is there.</summary>
+    void Bar(int bone, float y, Func<int, bool> own, float under, float most = 1)
+    {
+        float front = -1, back = 1, side = 0;
+        var P = _p.Human.Positions;
+        for (int v = 0; v < _p.Human.Asset.Welded; v++)
+        {
+            if (!own(_p.Major[v]) || MathF.Abs(P[v * 3 + 1] - y) > 0.015f) continue;
+            front = MathF.Max(front, P[v * 3 + 2]); back = MathF.Min(back, P[v * 3 + 2]); side = MathF.Max(side, MathF.Abs(P[v * 3]));
+        }
+        if (front < back) return;
+        float r = MathF.Min(most, (front - back) / 2 - under), half = MathF.Max(0.005f, side - r - under), z = (front + back) / 2;
+        Add(bone, new Vector3(half, y, z), r, bone, new Vector3(-half, y, z), r);
+    }
+
+    /// <summary>What hair meets: the head, the neck, the shoulders and the chest, and the upper arms.</summary>
+    public static BodyShell ForHair(ShapedPerson person)
+    {
+        var s = new BodyShell(person);
+        var m = person.Plan.Marks; var j = s._j;
+        bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Neck;
+        foreach (float down in new[] { 0.045f, 0.1f, 0.16f, 0.225f }) s.Bar(Bone.Chest, m.ShoulderY - down, Trunk, 0.002f);
+        s.Add(Bone.Chest, new Vector3(m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius, Bone.Chest, new Vector3(-m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius);
+        foreach (var (arm, fore) in new[] { (Bone.ArmL, Bone.ForeL), (Bone.ArmR, Bone.ForeR) })
+        {
+            var up = s.Slice(j[arm], j[fore], 0.3f, 0.02f, b => b == arm, 0.8f);
+            var low = s.Slice(j[arm], j[fore], 0.85f, 0.02f, b => b == arm || b == fore, 0.8f);
+            s.Add(arm, up.C, up.R, arm, low.C, low.R);
+        }
+        s.Add(Bone.Neck, m.NeckBase, m.NeckRadius, Bone.Head, m.HeadPivot, m.NeckRadius);
+        float eyeY = (person.EyeL.Y + person.EyeR.Y) / 2, back = (person.EyeL.Z + person.EyeR.Z) / 2 - 0.075f;
+        s.Add(Bone.Head, new Vector3(0, eyeY + 0.03f, back + 0.005f), 0.075f, Bone.Head, new Vector3(0, eyeY - 0.03f, back + 0.01f), 0.066f);
+        return s;
+    }
+
     /// <summary>What a skirt meets: the seat and hips, the thighs, the knees and the shins.</summary>
     public static BodyShell ForSkirt(ShapedPerson person)
     {
@@ -114,18 +149,7 @@ public sealed class BodyShell
         var m = person.Plan.Marks; var j = s._j;
         // (Not the hands: a hand hanging in the cloth's own line would hook it up. The poses keep hands out of it.)
         // (The seat and the belly are each a round bar across the hips.)
-        foreach (float y in new[] { m.HipY - 0.02f, m.CrotchY + 0.035f })
-        {
-            float front = 0, back = 0, side = 0;
-            var P = person.Human.Positions;
-            for (int v = 0; v < person.Human.Asset.Welded; v++)
-            {
-                if (person.Major[v] is not (Bone.Hips or Bone.LegL or Bone.LegR) || MathF.Abs(P[v * 3 + 1] - y) > 0.015f) continue;
-                front = MathF.Max(front, P[v * 3 + 2]); back = MathF.Min(back, P[v * 3 + 2]); side = MathF.Max(side, MathF.Abs(P[v * 3]));
-            }
-            float r = (front - back) / 2 - 0.004f, half = MathF.Max(0.01f, side - r - 0.004f), z = (front + back) / 2;
-            s.Add(Bone.Hips, new Vector3(half, y, z), r, Bone.Hips, new Vector3(-half, y, z), r);
-        }
+        foreach (float y in new[] { m.HipY - 0.02f, m.CrotchY + 0.035f }) s.Bar(Bone.Hips, y, b => b is Bone.Hips or Bone.LegL or Bone.LegR, 0.004f);
         foreach (var (leg, shin, foot) in new[] { (Bone.LegL, Bone.ShinL, Bone.FootL), (Bone.LegR, Bone.ShinR, Bone.FootR) })
         {
             bool Thigh(int b) => b == leg;

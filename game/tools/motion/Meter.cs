@@ -53,10 +53,12 @@ public sealed class Meter
             {
                 if (under == over || under.IsHair || (!under.IsBody && !(worn.Contains(under) && Order(under) < Order(over)))) continue;
                 var hit = new bool[under.At.Length];
-                float reach = over.Name is "skirt" or "mini" or "dress" ? 0.2f : 0.045f;
+                float hips = m.Parts.Person.Plan.Marks.HipY * m.Scale;
+                bool falls = over.Name is "skirt" or "mini" or "dress";
                 Parallel.For(0, hit.Length, v =>
                 {
                     if (under.Shown is { } shown && !shown[v]) return;
+                    float reach = falls && under.At[v].Y < hips ? 0.2f : 0.03f;
                     hit[v] = grid.Ahead(under.At[v] - under.Normal[v] * 0.001f, under.Normal[v], reach) < reach;
                 });
                 var points = Enumerable.Range(0, hit.Length).Where(v => hit[v]).ToArray();
