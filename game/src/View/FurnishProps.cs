@@ -11,10 +11,21 @@ namespace Hearth.View;
 /// </summary>
 public static class FurnishProps
 {
-    public static void Place(LaneIndex lane, Node3D parent, ICollection<string> inWorld)
+    /// <summary>
+    /// Stand every such piece the world has where it goes. Call it again when the world's pieces change (someone moved
+    /// in): what is there already is left alone. <paramref name="replaced"/>: this is another world, so what it does not
+    /// have goes.
+    /// </summary>
+    public static void Place(LaneIndex lane, Node3D parent, ICollection<string> inWorld, bool replaced = false)
     {
-        foreach (var piece in Furnish.PIECES)
+        foreach (var piece in Furnish.Every)
         {
+            if (replaced && !inWorld.Contains(piece.Id) && lane.Pieces.TryGetValue(piece.Id, out var gone))
+            {
+                lane.Pieces.Remove(piece.Id);
+                gone.QueueFree();
+                continue;
+            }
             if (!inWorld.Contains(piece.Id) || lane.Pieces.ContainsKey(piece.Id)) continue;
             var path = $"res://models/props/{piece.Model}";
             if (!ResourceLoader.Exists(path)) continue;

@@ -310,7 +310,11 @@ public static class HudCapture
 
     static double Hypot(double a, double b) => Math.Sqrt(a * a + b * b);
 
-    /// <summary>action-menu.ts paintQueue: what runs (Stop), household trips (Stop) and waiting uses (Drop).</summary>
+    /// <summary>
+    /// What the played person is doing (Stop) and has waiting (Drop). Only theirs: action-menu.ts listed every resident's
+    /// ride to work here too, a row of strangers' trips over the room. A household member's is on their own card
+    /// (<see cref="DoingOf"/>).
+    /// </summary>
     public static List<HudQueueItem> QueueOf(World world, Agent player)
     {
         string NameOf(string? id) => id != null ? world.Objects.FirstOrDefault((o) => o.Id == id)?.Label ?? "" : "";
@@ -325,21 +329,22 @@ public static class HudCapture
             var hint = leaving ? "Getting up" : run.Value.Stage is "walk" or "ride" ? "Stop the trip" : run.Value.Stage == "talk" ? "End the chat" : "Stop";
             items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint));
         }
-        foreach (var agent in world.Agents)
-        {
-            if (agent.Id == player.Id) continue;
-            var action = agent.Channels?.Posture ?? agent.Action;
-            var label = action != null ? Commute.CommuteLabel(action) : null;
-            if (label == null) continue;
-            items.Add(new HudQueueItem("stop", agent.Id, -1, label, FirstName(agent.Name), false,
-                "Stop the trip. Leaving before they arrive means the shift will not pay."));
-        }
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
         {
             items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, "Take this off the list") { Raisable = i > 0 });
         }
         return items;
+    }
+
+    /// <summary>What someone of the played person's household is doing now, for their card's Stop; null for a neighbour or someone idle.</summary>
+    public static HudQueueItem? DoingOf(World world, Agent player, Agent person)
+    {
+        if (HouseholdSay.Stoppable(player, person) is not { } action) return null;
+        string NameOf(string? id) => id != null ? world.Objects.FirstOrDefault((o) => o.Id == id)?.Label ?? "" : "";
+        if (DescribeRunning(world, person, action, NameOf) is not { } run) return null;
+        var hint = Commute.WorkTrip(action) ? "Stop the trip. Leaving before they arrive means the shift will not pay." : $"Ask {FirstName(person.Name)} to stop";
+        return new HudQueueItem("stop", person.Id, -1, run.Label, run.Place == run.Label ? "" : run.Place, false, hint);
     }
 
     static (string Label, string Place, string Stage)? DescribeRunning(World world, Agent agent, SimAction action, Func<string?, string> name)
@@ -403,6 +408,7 @@ public static class HudCapture
                 Topics = Chatter.TopicsFor(world, player, person).Select((t) => new HudCardItem(Chatter.TOPIC_PREFIX + t.Id, t.Label, false, "")).ToList(),
                 Autonomy = !world.LifeOff && person.Life != null && person.HouseholdId != null && person.HouseholdId == player.HouseholdId
                     ? Autonomy.Label(Autonomy.LevelOf(person)) : "",
+                Doing = DoingOf(world, player, person),
             };
         }
         var obj = world.Objects.FirstOrDefault((o) => o.Id == target);

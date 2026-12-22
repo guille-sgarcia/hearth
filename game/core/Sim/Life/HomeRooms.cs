@@ -35,7 +35,7 @@ public static class HomeRooms
     }
 
     static readonly ConditionalWeakTable<World, Cache> CACHES = new();
-    static readonly Dictionary<string, HouseholdModel?> BAKED = new();
+    static readonly Dictionary<(string House, bool Bath), HouseholdModel?> BAKED = new();
     static readonly object BAKED_LOCK = new();
 
     /// <summary>What a piece the house came with adds to a room (the shelf's decor for the same kind of piece).</summary>
@@ -49,15 +49,16 @@ public static class HomeRooms
     };
 
     /// <summary>The house's baked walls as build mode adopts them, made once per process.</summary>
-    static HouseholdModel? Baked(string structureId)
+    static HouseholdModel? Baked(World world, string structureId)
     {
+        var bath = structureId == AshBath.HOUSE && BuildLife.AshBathOn(world);
         lock (BAKED_LOCK)
         {
-            if (BAKED.TryGetValue(structureId, out var known)) return known;
+            if (BAKED.TryGetValue((structureId, bath), out var known)) return known;
             HouseholdModel? model = null;
             if (Layout.StructureById(structureId) is { Kind: "house" })
-                model = BuildLife.AdoptStructure(Sample.CreateHousehold($"rooms-{structureId}", structureId), structureId);
-            BAKED[structureId] = model;
+                model = BuildLife.AdoptStructure(Sample.CreateHousehold($"rooms-{structureId}", structureId), structureId, bath);
+            BAKED[(structureId, bath)] = model;
             return model;
         }
     }
@@ -84,7 +85,7 @@ public static class HomeRooms
     {
         var cache = Fresh(world);
         if (cache.Houses.TryGetValue(structureId, out var known)) return known;
-        var scored = Edited(world, structureId) ? ScoreShell(world, world.Building, structureId) : Baked(structureId) is { } baked ? ScoreShell(world, baked, structureId) : new List<RoomScore>();
+        var scored = Edited(world, structureId) ? ScoreShell(world, world.Building, structureId) : Baked(world, structureId) is { } baked ? ScoreShell(world, baked, structureId) : new List<RoomScore>();
         cache.Houses[structureId] = scored;
         return scored;
     }
@@ -105,7 +106,7 @@ public static class HomeRooms
 
     /// <summary>The house as it stood before anyone edited it (its baked walls and pieces).</summary>
     public static double BakedScore(World world, string structureId) =>
-        Baked(structureId) is { } baked ? RoomScores.HouseScore(ScoreShell(world, baked, structureId, bakedOnly: true)) : 0;
+        Baked(world, structureId) is { } baked ? RoomScores.HouseScore(ScoreShell(world, baked, structureId, bakedOnly: true)) : 0;
 
     static List<RoomScore> ScoreShell(World world, HouseholdModel model, string? structureId, bool bakedOnly = false)
     {
@@ -165,7 +166,7 @@ public static class HomeRooms
         var house = Layout.InsideClosedHouse(x, z);
         if (house != null)
         {
-            var model = Edited(world, house.Id) ? world.Building : Baked(house.Id);
+            var model = Edited(world, house.Id) ? world.Building : Baked(world, house.Id);
             if (model == null) return null;
             var local = Geom.CityToLocal(model.CityAnchor, new Vec2(x, z));
             return Of(world, house.Id).FirstOrDefault((room) => room.Story == story && Geom.PointInPolygon(local, room.Polygon));

@@ -43,12 +43,28 @@ public static class HeldProps
         // The plate alone out of the dining place setting, on the left palm and kept flat (the palm turns
         // in as the forearm comes up, which stood a hand-fixed plate on its rim like a disc).
         ["plate"] = new("plate", "props/dining/place-setting.glb", "place-setting_plate", 1, 1f, -0.025f, -0.08f, 0.0f, 0, 0, 0, true, Level: true),
-        // The reed basket (with its linen) from the decor props, small, hanging upright from the right
-        // hand as a market basket (a hanging prop's offset is in an upright frame under the hand, metres).
-        ["groceries"] = new("groceries", "props/decor/laundry-basket.glb", null, -1, 0.55f, -0.04f, -0.33f, 0.0f, 0, 90, 0, false),
+        // A paper bag (art/sculta/grocery-bag.sculta) hanging upright from the right hand by its cord handles, which
+        // meet 0.435 m over its foot (a hanging prop's offset is in an upright frame under the hand, metres).
+        ["groceries"] = new("groceries", "props/outdoor/grocery-bag.glb", null, -1, 1f, -0.03f, -0.515f, 0.0f, 0, 90, 0, false),
         // An open umbrella (art/sculta/umbrella.sculta), its shaft upright over the left hand.
         ["umbrella"] = new("umbrella", "props/outdoor/umbrella.glb", null, 1, 1f, -0.03f, -0.075f, 0.0f, 0, 0, 0, true, Level: true, Grip: 0.14f),
     };
+
+    /// <summary>The umbrella's cloth in the GLB, the one surface that takes a person's colour.</summary>
+    public const string UmbrellaCloth = "umbrella_cloth";
+
+    /// <summary>Umbrella cloths (sRGB hex): brick, bottle green, navy, mustard, plum, slate and oatmeal, all dull enough for a wet street.</summary>
+    public static readonly IReadOnlyList<string> UmbrellaColours = new[] { "#a8483c", "#2f5a48", "#2c3f63", "#c2922f", "#6d3b5c", "#56646e", "#c9b89a" };
+
+    /// <summary>This person's umbrella: always the same one for the same id.</summary>
+    public static string UmbrellaColour(string? personId)
+    {
+        // (FNV-1a: string.GetHashCode differs from run to run.)
+        var h = 2166136261u;
+        foreach (var ch in personId ?? "") h = unchecked((h ^ ch) * 16777619u);
+        h ^= h >> 15;
+        return UmbrellaColours[(int)(h % (uint)UmbrellaColours.Count)];
+    }
 
     /// <summary>Items the sim names that have no prop yet, so are not drawn.</summary>
     public static readonly IReadOnlyList<string> Undrawn = Array.Empty<string>();

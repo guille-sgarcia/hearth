@@ -25,6 +25,8 @@ public partial class HouseholdView : Node3D
     public BuildKit Kit { get; }
     /// <summary>The authored ground floor of an adopted house is still showing: do not lay a second one over it.</summary>
     public bool SkipGroundFloors { get; set; }
+    /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
+    public Func<string, bool>? Draws { get; init; }
 
     /// <summary>The placed pieces by furniture id, after the last <see cref="Sync"/>.</summary>
     public Dictionary<string, Node3D> Pieces { get; } = new();
@@ -180,6 +182,7 @@ void fragment() {
         }
         foreach (var wall in model.Walls)
         {
+            if (Draws?.Invoke(wall.Id) == false) continue;
             var story = Stories.StoryOf(wall.Story);
             bool Joined(Vec2 p) => ends.GetValueOrDefault((Key(p.X), Key(p.Z), story)) > 1;
             AddChild(PlaceWall(model, wall, groundTop, rooms.GetValueOrDefault(story) ?? new List<Room>(), Joined(wall.A), Joined(wall.B)));
@@ -187,11 +190,12 @@ void fragment() {
         var byId = model.Walls.ToDictionary((wall) => wall.Id);
         foreach (var opening in model.Openings)
         {
-            if (!byId.TryGetValue(opening.WallId, out var wall)) continue;
+            if (!byId.TryGetValue(opening.WallId, out var wall) || Draws?.Invoke(opening.Id) == false) continue;
             if (PlaceOpening(opening, wall, groundTop) is { } node) AddChild(node);
         }
         foreach (var piece in model.Furniture)
         {
+            if (Draws?.Invoke(piece.Id) == false) continue;
             if (PlaceFurniture(model, piece, groundTop) is { } node)
             {
                 AddChild(node);
@@ -200,7 +204,7 @@ void fragment() {
             }
         }
         foreach (var stair in model.Stairs) AddChild(PlaceStair(model, stair));
-        foreach (var roof in model.Roofs) AddChild(PlaceRoof(roof));
+        foreach (var roof in model.Roofs) if (Draws?.Invoke(roof.Id) != false) AddChild(PlaceRoof(roof));
         foreach (var (story, list) in rooms)
         {
             foreach (var room in list)

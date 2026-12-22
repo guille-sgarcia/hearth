@@ -62,9 +62,7 @@ public partial class TownLife : Node3D
         _props = new HappeningProps { Name = "Happenings" };
         AddChild(_props);
         FrontSteps.Mount(_view.City, this);
-        var pieces = new HashSet<string>();
-        foreach (var obj in _session.Snapshot.Objects) pieces.Add(obj.Id);
-        FurnishProps.Place(_view.Lane, this, pieces);
+        PlaceFurnishings(_session.Snapshot);
         _slots = new string?[Math.Clamp(MaxPassers, 0, Townsfolk.CAP)];
         _passers = new PeopleView { MaxFigures = _slots.Length, KeepsShapes = false };
         _passers.Name = "Passers";
@@ -72,10 +70,25 @@ public partial class TownLife : Node3D
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new TownBoard(() => _session.Snapshot));
     }
 
+    /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>
+    (int Count, long World) _furnished = (-1, -1);
+
+    /// <summary>The houses' own extra pieces, and the beds of anyone who has moved in since.</summary>
+    void PlaceFurnishings(SimSnapshot snap)
+    {
+        var now = (snap.Objects.Count, snap.WorldVersion);
+        if (now == _furnished) return;
+        var pieces = new HashSet<string>();
+        foreach (var obj in snap.Objects) pieces.Add(obj.Id);
+        FurnishProps.Place(_view.Lane, this, pieces, _furnished.World >= 0 && _furnished.World != now.WorldVersion);
+        _furnished = now;
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;
         var snap = _session.Snapshot;
+        PlaceFurnishings(snap);
         var town = snap.Town;
         var seasonDays = town.SeasonDays;
         var eye = _view.Camera.GlobalPosition;

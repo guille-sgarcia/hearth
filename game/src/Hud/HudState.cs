@@ -49,7 +49,7 @@ public sealed record HudMember(string Id, string Name, string? Occasion);
 public sealed record HudHome(string Id, string Name, bool Played);
 
 /// <summary>
-/// A pill over the shelf: what the person does now (Stop), a household member's trip (Stop), or a
+/// A pill over the shelf: what the played person does now (Stop), or a
 /// waiting use (Drop at <see cref="Index"/>). From action-menu.ts paintQueue.
 /// </summary>
 public sealed record HudQueueItem(string Kind, string AgentId, int Index, string Label, string Place, bool Disabled, string Hint)
@@ -81,6 +81,8 @@ public sealed record HudCard(string Target, string Kind, string Title, string No
     public List<HudCardItem> Topics { get; init; } = new();
     /// <summary>A household member's autonomy ("Full", "Low", "Off"); empty for anyone else.</summary>
     public string Autonomy { get; init; } = "";
+    /// <summary>What a household member is doing now, with a Stop; null for anyone else or someone idle.</summary>
+    public HudQueueItem? Doing { get; init; }
 }
 
 /// <summary>

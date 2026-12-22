@@ -155,12 +155,12 @@ public partial class BuildMode : Node3D
             var house = player != null ? Hearth.Core.Sim.Layout.InsideClosedHouse(player.X, player.Z) : null;
             if (house != null)
             {
-                _session.Replace(BuildLife.AdoptStructure(_session.Model, house.Id));
+                _session.Replace(BuildLife.AdoptStructure(_session.Model, house.Id, BuildLife.AshBathOn(_world)));
                 said = $"Editing {house.Name}";
             }
         }
         // A shell adopted before the house's own pieces (or some of them) came with it takes them in now.
-        if (_session.Model.AdoptedStructureId != null) _session.Replace(Builtins.Adopt(_session.Model));
+        if (_session.Model.AdoptedStructureId != null) _session.Replace(Builtins.Adopt(_session.Model, _world));
         if (_lane != null)
         {
             _laneProcess = _lane.ProcessMode;
@@ -338,7 +338,7 @@ public partial class BuildMode : Node3D
             }
             else if (story < _level) stub = false;
             var height = (float)WallHeight(node);
-            var goal = stub ? Mathf.Min(1f, WallCutaway.StubRise / Mathf.Max(0.1f, height)) : 1f;
+            var goal = stub ? Hearth.Play.DrawnHouse.StubScale(height, story) : 1f;
             var s = node.Scale;
             node.Scale = new Vector3(1, s.Y + (goal - s.Y) * 0.35f, 1);
             if (stub) lowered.Add(node.GetMeta("hearth_wall_id").AsString());

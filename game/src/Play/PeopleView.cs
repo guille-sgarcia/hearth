@@ -376,6 +376,7 @@ public partial class PeopleView : Node3D
         person.MoveTo(x, z, yaw);
         person.Talking = place.Talking;
         // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
+        person.HeldOwner = agent.Id;
         person.Held = agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
