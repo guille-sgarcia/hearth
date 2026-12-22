@@ -115,7 +115,8 @@ public sealed class SkirtCloth : Swing
         for (int i = 0; i < _rest.Length; i++) yield return new ExtraBone($"{name}{i / Columns}_{i % Columns}", -1, _rest[i]);
     }
 
-    const float Seam = 0.05f;
+    /// <summary>How deep the seam's band is: narrow where another garment lies under or over it, wide in a dress's one cloth.</summary>
+    public float Seam = 0.025f;
 
     /// <summary>
     /// The weights of a point of the garment above the grid's top row, given the body's own: over the last few centimetres

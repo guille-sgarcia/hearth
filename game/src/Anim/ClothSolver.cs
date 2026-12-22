@@ -96,6 +96,7 @@ public sealed class ClothSolver
     /// <summary>How far into (negative) or off each capsule each point may be: never asked to stand further off than it is cut.</summary>
     readonly float[] _stand;
     readonly uint[] _near;
+    readonly bool[] _sat;
     readonly Vector4[] _q;
     Link[] _links = [];
     (int A, int B)[] _between = [];
@@ -118,6 +119,7 @@ public sealed class ClothSolver
         Body = new Capsule[capsules]; _bodyWas = new Capsule[capsules]; _bodyAt = new Capsule[capsules]; _bodyLast = new Capsule[capsules];
         _stand = new float[points * capsules];
         _near = new uint[points];
+        _sat = new bool[points];
         _q = new Vector4[points];
         Array.Fill(_stand, float.PositiveInfinity);
     }
@@ -351,6 +353,7 @@ public sealed class ClothSolver
     /// <summary>Out of the seat, then out of the body (which wins where the two press together).</summary>
     void Collide(Capsule[] body, in Ledge seat, Vector3[] p, bool rub, bool middles)
     {
+        if (rub) Array.Clear(_sat);
         bool endless = seat.Edge >= Ledge.Endless;
         float over = MathF.Max(0, _lain - 0.7f) * 0.3f;
         if (seat.On)
@@ -360,6 +363,7 @@ public sealed class ClothSolver
                 // (On a bed, not at first pushed above where the body's own pose has it: someone lying down starts standing through it.)
                 float down = (endless ? MathF.Min(seat.Top, Target[i].Y + over) : seat.Top) + 0.004f - p[i].Y;
                 if (down <= 0) continue;
+                if (rub) _sat[i] = true;
                 float inside = seat.Edge - Vector3.Dot(p[i], seat.Forward);
                 if (inside <= 0) continue;
                 if (down <= inside || down < 0.05f)
@@ -388,6 +392,12 @@ public sealed class ClothSolver
                 var slid = at - _was[i] - limb;
                 slid -= way * Vector3.Dot(slid, way);
                 _was[i] += slid * Friction;
+            }
+            // Sat on: pressed by the seat and the body both, a point is held still between them (else the two throw it to and fro).
+            if (rub && _sat[i] && at != p[i])
+            {
+                at = (at + _was[i]) * 0.5f;
+                _was[i] = at;
             }
             p[i] = at;
         }

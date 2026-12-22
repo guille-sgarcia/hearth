@@ -594,6 +594,7 @@ public static class Outfit
                 return r - 0.003f;
             }
             var cloth = new SkirtCloth(person, Bone.Count + d.Bones.Count, SkirtRows(kind, style), side, deep, top, hem, Surface, (p, b, w, o) => weigher.Weigh(p.X, p.Y, p.Z, b, w, o));
+            if (name == "dress") cloth.Seam = 0.05f;
             d.Bones.AddRange(cloth.Bones(name));
             d.Swings.Add(cloth);
             return (x, y, z, b, w, o) => { if (y > top) { weigher.Weigh(x, y, z, b, w, o); cloth.Join(x, y, z, b, w, o); } else cloth.Weigh(x, y, z, b, w, o); };

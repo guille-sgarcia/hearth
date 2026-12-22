@@ -64,19 +64,19 @@ public class BodiesInMotionTests
         var c = skirt.Solver;
         var was = (System.Numerics.Vector3[])c.Out.Clone();
         m.Step(script, 200 / 60f, 1 / 60f);
-        for (int i = 0; i < c.Count; i++) Assert.InRange((c.Out[i] - was[i]).Length(), 0, 0.004f);
+        for (int i = 0; i < c.Count; i++) Assert.True((c.Out[i] - was[i]).Length() < 0.004f, $"point {i} at {c.Out[i]} still moves {(c.Out[i] - was[i]).Length() * 1000:0.0} mm a frame");
         Assert.InRange(c.DeepestInside(), 0, 0.016f);
         var g = parts.Posing.Frames(); var world = m.Puppet.Skeleton;
         float hips = (world * g[Bone.Hips].Origin).Z, knees = (world * g[Bone.ShinL].Origin).Z, seat = script.Seat!.Value;
         var hem = c.Out[(skirt.Rows - 1) * SkirtCloth.Columns];
         Assert.True(hem.Z > hips + 0.6f * (knees - hips), $"the front hem is at {hem}, hips {hips:0.00}, knees {knees:0.00}");
-        // (Under the seat's top only where the sitter's own weight presses into it: the cloth is against the body there.)
+        // Nowhere that shows is it in the seat; under the sitter it goes down with them into the cushion, and no further.
         for (int i = SkirtCloth.Columns; i < c.Count; i++)
-            if (c.Out[i].Z < knees - 0.16f && c.Out[i].Y < seat - 0.03f)
-            {
-                float body = c.Body.Min(b => b.Distance(c.Out[i], out _, out _));
-                Assert.True(body < 0.02f, $"point {i} at {c.Out[i]} is in the seat, {body * 1000:0} mm off the body");
-            }
+        {
+            if (c.Out[i].Z >= knees - 0.16f) continue;
+            bool under = MathF.Abs(c.Out[i].X) < parts.Person.Plan.Marks.SeatHalf && c.Out[i].Z > hips - 0.12f;
+            Assert.True(c.Out[i].Y > seat - (under ? 0.09f : 0.03f), $"point {i} at {c.Out[i]} is in the seat (hips {hips:0.00})");
+        }
     }
 
     /// <summary>No bone's path kinks: poses cross over, feet ease onto the ground (the old code jumped up to half a metre in a frame).</summary>
@@ -105,6 +105,25 @@ public class BodiesInMotionTests
                     Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0} mm at {f / 60f:0.00} s of {motion}");
                 }
             a = b; b = now;
+        }
+    }
+
+    /// <summary>Getting into bed after sitting, nobody hangs in the air over it: the body is on the bed as soon as it is level.</summary>
+    [Fact]
+    public void NobodyHoversOverTheBed()
+    {
+        var parts = Person("hoodie");
+        var m = new Mannequin(parts);
+        foreach (var name in new[] { "sit", "lie" })
+        {
+            var script = Motion(name);
+            for (int f = 0; f < 4 * 60; f++)
+            {
+                m.StepBody(script, f / 60f, 1 / 60f);
+                if (name == "sit" || f < 60) continue;
+                float gap = m.Puppet.Lift + parts.Posing.Lowest(parts.Posing.Sets!.Seat).Y * parts.Person.Plan.Marks.Scale - 0.5f;
+                Assert.True(MathF.Abs(gap) < 0.05f, $"{gap * 1000:0} mm over the bed at {f / 60f:0.00} s");
+            }
         }
     }
 
