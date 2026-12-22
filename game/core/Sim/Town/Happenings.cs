@@ -189,6 +189,8 @@ public static class Happenings
         if (town.HostedCheck >= today || Calendar.HourClock(world.Clock.Minute) < 13) return;
         town.HostedCheck = today;
         var chance = HOST_CHANCE[(int)Calendar.WeekdayIndex(today)];
+        // Someone living toward it makes an evening of it, whatever the day.
+        if (!world.LifeOff && world.Agents.Any((agent) => LifeGoals.WantsToHost(agent) && !LifeGoals.Played(world, agent))) chance = Math.Max(chance, 0.6);
         if (chance <= 0) return;
         if (Weathers.Hash(world.Seed, today, 11) % 1000 / 1000.0 >= chance) return;
         Agent? best = null;
@@ -202,6 +204,7 @@ public static class Happenings
             var friends = FriendsOf(world, agent, 5).Count;
             if (friends < 2) continue;
             var score = agent.Traits.Sociability * 40 + (100 - agent.Needs.Social) * 0.3 + friends * 3 + Weathers.Hash(world.Seed, today, 31 + i) % 100 / 10.0;
+            if (LifeGoals.WantsToHost(agent)) score += 40;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -250,6 +253,7 @@ public static class Happenings
                 town.Revision++;
                 EndLingers(world, item);
                 Town.Post(world, "event", Summary(world, item), item.Came.Take(4).ToList());
+                LifeGoals.NoteGathering(world, item);
             }
         }
         var before = town.Events.Count;
@@ -362,7 +366,7 @@ public static class Happenings
             score += Math.Min(16, pull);
             if (host) score += 55;
             else if (household) score += 12;
-            else if (item.Invited != null) score += 14;
+            else if (item.Invited != null) score += 14 + (Perks.Has(world.Agents.FirstOrDefault((a) => a.Id == item.HostId), "open_door") ? Perks.DOOR_PULL : 0);
             if (item.Kind == "market" && agent.Needs.Hunger < 70) score += Urge(agent.Needs.Hunger) * 0.2;
             var stayed = item.Came.Contains(agent.Id) ? Stayed(item, agent.Id) : 0;
             score -= Math.Min(60, stayed * (host ? 0.05 : 0.22));

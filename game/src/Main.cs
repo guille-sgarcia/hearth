@@ -264,6 +264,8 @@ public partial class Main : Node3D
             _portrait.Msaa3D = GetViewport().Msaa3D;
         };
         _hud.PortraitTexture = _portrait.Texture;
+        _hud.pops.Sounded += (sound) => _sound.Pop(sound);
+        _hud.aside.Alerted += () => _sound.Pop("alert");
         // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
         _session.Click += (click) =>
         {
@@ -291,6 +293,12 @@ public partial class Main : Node3D
                 case HudCommand.Walls walls:
                     _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
                     break;
+                case HudCommand.Look look:
+                    // An alert: the camera goes to whoever it is about.
+                    _follow = false;
+                    _hud.SetFollow(false);
+                    _lookAt = new Vector3((float)look.X, look.Story > 0 ? 2.8f : 0, (float)look.Z);
+                    break;
                 case HudCommand.Build:
                     _build.Open();
                     break;
@@ -305,6 +313,22 @@ public partial class Main : Node3D
         };
     }
     bool _follow = true;
+
+    float _yawAtStart = float.NaN, _zoomAtStart;
+
+    /// <summary>For the first-day guide: the player turned the camera or came closer themselves.</summary>
+    void WatchLook()
+    {
+        if (_hud.State?.Guide is not { } guide || guide.Steps.Exists((step) => step.Step.Id == "look" && step.Done)) return;
+        if (float.IsNaN(_yawAtStart))
+        {
+            (_yawAtStart, _zoomAtStart) = (_camera.Yaw, _camera.TargetDistance);
+            return;
+        }
+        if (Mathf.Abs(_camera.Yaw - _yawAtStart) < 0.25f && Mathf.Abs(_camera.TargetDistance - _zoomAtStart) < 1.5f) return;
+        _yawAtStart = float.NaN;
+        _session.Post(new HudCommand.Tried("look"));
+    }
 
     /// <summary>The snapshot into the view's state: the clock, the weather and the lamp switches.</summary>
     void ReadSim()
@@ -335,6 +359,7 @@ public partial class Main : Node3D
         _portrait.Follow(_session.ControlledId, delta);
         Listen(delta);
         FrameTalk();
+        WatchLook();
         if (_lookAt is { } look) _state.Player = look;
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);

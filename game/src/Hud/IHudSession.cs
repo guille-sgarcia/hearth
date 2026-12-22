@@ -32,13 +32,16 @@ public interface IHudSession
 
     /// <summary>A line for the player: sim notices (<c>Actions.TakeNotices</c>), refused uses, save results.</summary>
     event Action<string>? Notice;
+
+    /// <summary>A small line to show over someone (<see cref="Feedback"/>), already merged and paced.</summary>
+    event Action<Pop>? Popped;
 }
 
 /// <summary>A command from the HUD. <see cref="Kind"/> is the name main.ts and the sim worker use.</summary>
 public abstract record HudCommand(string Kind)
 {
     /// <summary>True for the commands <see cref="HudSimCommands.Apply"/> runs on the world; the rest are the view's or the app's.</summary>
-    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Build);
+    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Build or Look);
 
     /// <summary>Sim minutes per real second (<c>Time.PACE_SCALE</c>; 0 holds the day).</summary>
     public sealed record Pace(double Scale) : HudCommand("pace");
@@ -68,6 +71,16 @@ public abstract record HudCommand(string Kind)
     public sealed record Money(string Mode) : HudCommand("money");
     public sealed record Save() : HudCommand("save");
     public sealed record Load() : HudCommand("load");
+    /// <summary>Take up a long-term goal (null: put the present one down).</summary>
+    public sealed record Goal(string AgentId, string? Key) : HudCommand("goal");
+    /// <summary>Ask people round to the played person's home.</summary>
+    public sealed record Host(string AgentId) : HudCommand("host");
+    /// <summary>Something the first-day guide asks for that only the view sees was done ("look", "needs", "build").</summary>
+    public sealed record Tried(string Step) : HudCommand("tried");
+    /// <summary>Put the first-day guide away for good.</summary>
+    public sealed record EndGuide() : HudCommand("endGuide");
+    /// <summary>Turn the camera to a place (an alert's person).</summary>
+    public sealed record Look(double X, double Z, double Story) : HudCommand("look");
     /// <summary>Camera follows the controlled person.</summary>
     public sealed record Follow(bool On) : HudCommand("follow");
     /// <summary>Look at the ground floor (0) or the upper floor (1).</summary>

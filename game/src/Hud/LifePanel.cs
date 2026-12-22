@@ -15,7 +15,9 @@ public sealed class LifePanel
     public PanelContainer Root { get; }
     readonly Label emotion, mood, meta, wantsHead, fearsHead, fears;
     readonly Button fold;
-    readonly VBoxContainer causes, wants, body;
+    readonly VBoxContainer causes, wants, body, goal;
+    readonly Button open;
+    bool all;
     string stamp = "";
     bool folded;
 
@@ -29,6 +31,15 @@ public sealed class LifePanel
 
         var head = Row(8);
         emotion = Text("CardTitle");
+        open = Button("NavButton", "▾", () =>
+        {
+            all = !all;
+            if (all) hud.Post(new HudCommand.Tried("needs"));
+            stamp = "";
+            if (hud.State != null) Paint(hud.State);
+        }, "Everything behind this mood");
+        open.CustomMinimumSize = new Vector2(24, 24);
+        open.AddThemeFontSizeOverride("font_size", 13);
         emotion.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         mood = Text("FaintLabel");
         mood.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -37,6 +48,7 @@ public sealed class LifePanel
         fold.CustomMinimumSize = new Vector2(24, 24);
         head.AddChild(emotion);
         head.AddChild(mood);
+        head.AddChild(open);
         head.AddChild(fold);
         column.AddChild(head);
 
@@ -47,6 +59,9 @@ public sealed class LifePanel
         column.AddChild(body);
         meta = Text("MetaLabel");
         body.AddChild(meta);
+        body.AddChild(Text("SectionLabel", "GOAL"));
+        goal = Column(3);
+        body.AddChild(goal);
         wantsHead = Text("SectionLabel", "WANTS");
         body.AddChild(wantsHead);
         wants = Column(4);
@@ -84,8 +99,10 @@ public sealed class LifePanel
             Show(Root, false);
             return;
         }
-        var next = string.Join("|", folded, life.Emotion, life.Mood, life.Stage, life.Age,
-            string.Join(",", life.Causes.Select((c) => c.Label)), string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}")),
+        var aim = s.Aims.FirstOrDefault((a) => a.AgentId == s.AgentId);
+        var step = aim?.Steps.FirstOrDefault((t) => !t.Done);
+        var next = string.Join("|", folded, all, aim?.Key, aim?.Steps.Count((t) => t.Done), step?.Label, step != null ? System.Math.Floor(step.Have) : 0, life.Emotion, life.Mood, life.Stage, life.Age,
+            string.Join(",", (all ? life.AllCauses : life.Causes).Select((c) => c.Label)), string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}")),
             string.Join(",", life.Fears));
         if (!Root.Visible) Show(Root, true, Vector2.Zero);
         if (next == stamp) return;
@@ -98,7 +115,7 @@ public sealed class LifePanel
         fold.Text = folded ? "+" : "−";
 
         Clear(causes);
-        foreach (var cause in life.Causes.Take(folded ? 1 : 4))
+        foreach (var cause in (all ? life.AllCauses : life.Causes).Take(folded ? 1 : all ? 12 : 3))
         {
             var line = Text("NoteLabel", cause.Label);
             line.AddThemeColorOverride("font_color", cause.Value >= 0 ? HudTheme.DutyGreen : HudTheme.RentRed);
@@ -117,6 +134,8 @@ public sealed class LifePanel
 
         body.Visible = !folded;
         meta.Text = $"{life.Stage} · {life.Age}" + (life.Met > 0 ? $" · {life.Met} wants met" : "");
+        PaintGoal(aim, step);
+        open.Text = all ? "▴" : "▾";
         Clear(wants);
         foreach (var want in life.Wants)
         {
@@ -133,6 +152,39 @@ public sealed class LifePanel
         fears.Text = string.Join(" · ", life.Fears);
         fearsHead.Visible = fears.Visible = life.Fears.Count > 0;
         Callable.From(() => Layout(Root.GetParent<Control>().Size)).CallDeferred();
+    }
+
+    /// <summary>The goal in two lines (what, and the step it waits on), or a way to pick one.</summary>
+    void PaintGoal(HudAim? aim, Hearth.Core.Sim.StepStand? step)
+    {
+        Clear(goal);
+        if (aim == null) return;
+        if (aim.Key.Length == 0)
+        {
+            var pick = Button("DutyButton", aim.Finished > 0 ? "Pick the next goal" : "Pick a goal", () => hud.goals.Toggle(!hud.goals.Root.Visible), "Something to live toward over the coming weeks");
+            pick.Alignment = HorizontalAlignment.Left;
+            goal.AddChild(pick);
+            return;
+        }
+        var title = Button("DutyButton", aim.Title, () => hud.goals.Toggle(!hud.goals.Root.Visible), $"{aim.Title}: the steps, and other goals");
+        title.Alignment = HorizontalAlignment.Left;
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        goal.AddChild(title);
+        if (step == null) return;
+        var line = Row(6);
+        var label = Text("NoteLabel", step.Label, wrap: true);
+        label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        line.AddChild(label);
+        if (step.Need > 1) line.AddChild(Text("MetaLabel", $"{System.Math.Floor(step.Have)}/{System.Math.Ceiling(step.Need)}"));
+        goal.AddChild(line);
+        var bar = Make<ProgressBar>("NeedBar");
+        bar.ShowPercentage = false;
+        bar.MaxValue = 1;
+        bar.Step = 0.001;
+        bar.Value = step.Need > 0 ? step.Have / step.Need : 0;
+        bar.CustomMinimumSize = new Vector2(0, 4);
+        bar.MouseFilter = Control.MouseFilterEnum.Ignore;
+        goal.AddChild(bar);
     }
 
     public void Layout(Vector2 size)

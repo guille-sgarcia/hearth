@@ -1,0 +1,159 @@
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearth.Core.Sim;
+using Control = Godot.Control;
+using static Hearth.Hud.HudParts;
+
+namespace Hearth.Hud;
+
+/// <summary>
+/// Bottom right, over the shelf: what needs the player's eye (press one to go there; × puts it away until it
+/// happens again), and under it the first day's guide of a new game. Neither takes the keyboard or stops the day.
+/// </summary>
+public sealed class AsideColumn
+{
+    const float Width = 262;
+    readonly GameHud hud;
+    public VBoxContainer Root { get; }
+    readonly VBoxContainer alerts, steps;
+    readonly PanelContainer guide;
+    readonly Label count;
+    readonly Button fold;
+    readonly HashSet<string> put = new();
+    readonly HashSet<string> told = new();
+    string alertStamp = "", guideStamp = "";
+    bool folded;
+
+    /// <summary>A new alert came up (for its sound).</summary>
+    public event System.Action? Alerted;
+
+    public AsideColumn(GameHud hud)
+    {
+        this.hud = hud;
+        Root = Column(8);
+        Root.Name = "Aside";
+        alerts = Column(6);
+        Root.AddChild(alerts);
+        guide = Make<PanelContainer>("Card", "Guide");
+        guide.Visible = false;
+        Root.AddChild(guide);
+        var column = Column(5);
+        guide.AddChild(column);
+        var head = Row(6);
+        var title = Text("CardTitle", "First day");
+        head.AddChild(title);
+        count = Text("FaintLabel");
+        count.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        count.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        head.AddChild(count);
+        fold = Button("NavButton", "−", () => { folded = !folded; guideStamp = ""; if (hud.State != null) Paint(hud.State); }, "Fold or open");
+        fold.CustomMinimumSize = new Vector2(24, 24);
+        head.AddChild(fold);
+        var skip = Button("CloseButton", "Skip", () => hud.Post(new HudCommand.EndGuide()), "Put this away for good");
+        skip.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        head.AddChild(skip);
+        column.AddChild(head);
+        steps = Column(4);
+        column.AddChild(steps);
+    }
+
+    public void Paint(HudState s)
+    {
+        PaintAlerts(s);
+        PaintGuide(s);
+    }
+
+    void PaintAlerts(HudState s)
+    {
+        var ids = s.Alerts.Select((a) => a.Id).ToHashSet();
+        put.RemoveWhere((id) => !ids.Contains(id));
+        told.RemoveWhere((id) => !ids.Contains(id));
+        var live = s.Alerts.Where((a) => !put.Contains(a.Id)).OrderByDescending((a) => a.Urgent).Take(3).ToList();
+        var fresh = live.Where((a) => told.Add(a.Id)).ToList();
+        if (fresh.Count > 0) Alerted?.Invoke();
+        var stamp = string.Join("|", live.Select((a) => $"{a.Id}:{a.Text}"));
+        if (stamp == alertStamp) return;
+        alertStamp = stamp;
+        Clear(alerts);
+        foreach (var alert in live)
+        {
+            var row = Row(4);
+            var go = Button("AlertPill", alert.Text, () => Go(alert.Id), "Go there");
+            go.Alignment = HorizontalAlignment.Left;
+            go.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            go.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            go.FocusMode = Control.FocusModeEnum.None;
+            if (alert.Urgent) go.AddThemeColorOverride("font_color", HudTheme.RentRed);
+            var id = alert.Id;
+            var close = Button("AlertPill", "×", () => { put.Add(id); alertStamp = "-"; if (hud.State != null) PaintAlerts(hud.State); }, "Put it away");
+            close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            close.FocusMode = Control.FocusModeEnum.None;
+            row.AddChild(go);
+            row.AddChild(close);
+            if (fresh.Contains(alert))
+            {
+                row.Modulate = new Color(1, 1, 1, 0);
+                row.TreeEntered += () => row.CreateTween().TweenProperty(row, "modulate:a", 1f, Ease);
+            }
+            alerts.AddChild(row);
+        }
+    }
+
+    /// <summary>The camera goes to whoever it is about, as they stand now; a guest's card opens too.</summary>
+    void Go(string id)
+    {
+        if (hud.State?.Alerts.FirstOrDefault((a) => a.Id == id) is not { } alert) return;
+        hud.Post(new HudCommand.Look(alert.X, alert.Z, alert.Story));
+        if (id == "rent") hud.PulseTenure();
+        else hud.OpenCard(id.StartsWith("guest:") || alert.AgentId != hud.State.AgentId ? $"{SocialOffers.PERSON_TARGET}{alert.AgentId}" : "");
+        if (id.StartsWith("guest:")) put.Add(id);
+    }
+
+    void PaintGuide(HudState s)
+    {
+        if (s.Guide is not { } view)
+        {
+            if (guide.Visible) guide.Visible = false;
+            return;
+        }
+        var stamp = folded + string.Join("|", view.Steps.Select((step) => $"{step.Step.Id}:{step.Done}"));
+        guide.Visible = true;
+        if (stamp == guideStamp) return;
+        guideStamp = stamp;
+        fold.Text = folded ? "+" : "−";
+        count.Text = $"{view.Steps.Count((step) => step.Done)} of {view.Steps.Count}";
+        Clear(steps);
+        var next = view.Steps.FirstOrDefault((step) => !step.Done).Step?.Id;
+        steps.Visible = !folded;
+        if (folded) return;
+        foreach (var (step, done) in view.Steps)
+        {
+            var line = Column(0);
+            var label = Text("BodyLabel", (done ? "✓ " : "○ ") + step.Title);
+            if (done) label.AddThemeColorOverride("font_color", HudTheme.InkA(0.45f));
+            line.AddChild(label);
+            // How, for the next one; the rest keep theirs in the tooltip.
+            if (step.Id == next)
+            {
+                var how = Text("NoteLabel", step.How, wrap: true);
+                how.CustomMinimumSize = new Vector2(Width - 28, 0);
+                line.AddChild(how);
+            }
+            else if (!done)
+            {
+                line.MouseFilter = Control.MouseFilterEnum.Pass;
+                line.TooltipText = step.How;
+            }
+            steps.AddChild(line);
+        }
+    }
+
+    public void Layout(Vector2 size, float shelf)
+    {
+        Root.Size = new Vector2(Width, 0);
+        var height = Root.GetCombinedMinimumSize().Y;
+        Root.Size = new Vector2(Width, height);
+        Root.Position = new Vector2(size.X - 16 - Width, size.Y - shelf - 16 - height);
+    }
+}

@@ -20,7 +20,9 @@ public static class HudSimCommands
         switch (command)
         {
             case HudCommand.Pace pace:
-                world.Clock.TimeScale = double.IsFinite(pace.Scale) && pace.Scale > 0 ? pace.Scale : 0;
+                var scale = double.IsFinite(pace.Scale) && pace.Scale > 0 ? pace.Scale : 0;
+                if (scale != world.Clock.TimeScale) Guide.Do(world, "pace");
+                world.Clock.TimeScale = scale;
                 break;
             case HudCommand.Use use when Find(use.AgentId) is { } agent:
                 var used = Actions.QueueUse(world, agent, use.ObjectId, use.ActionId);
@@ -58,6 +60,25 @@ public static class HudSimCommands
                     var want = agent.Life?.Wants.FirstOrDefault((w) => w.Id == pin.WantId);
                     if (want != null) notice?.Invoke(want.Pinned ? $"Pinned: {want.Label}" : $"Unpinned: {want.Label}");
                 }
+                break;
+            case HudCommand.Goal goal when Find(goal.AgentId) is { } agent:
+                if (LifeGoals.Choose(world, agent, goal.Key) && goal.Key != null)
+                {
+                    Guide.Do(world, "goal");
+                    notice?.Invoke($"{agent.Name.Split(' ')[0]}'s goal: {LifeGoals.TitleOf(world, agent, goal.Key)}");
+                }
+                break;
+            case HudCommand.Host host when Find(host.AgentId) is { } agent:
+            {
+                var (_, line) = LifeGoals.HostOne(world, agent);
+                if (line.Length > 0) notice?.Invoke(line);
+                break;
+            }
+            case HudCommand.Tried tried:
+                Guide.Do(world, tried.Step);
+                break;
+            case HudCommand.EndGuide:
+                Guide.Dismiss(world);
                 break;
             case HudCommand.Dress dress when Find(dress.AgentId) is { } agent:
                 Hearth.Core.Sim.Dress.ChangeInto(world, agent, dress.Occasion, "player");

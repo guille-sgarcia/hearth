@@ -16,6 +16,8 @@ namespace Hearth.Hud;
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
+/// <item><c>--open=goals</c> the goals panel; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
+/// <item><c>--pops</c> a few lines over the people of <c>--talk</c>; <c>--alerts</c> a starving member, a thin purse and a guest.</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>
@@ -73,6 +75,19 @@ public partial class HudPreview : Node
         if (shot != null) session.Running = false;
         if (args.ContainsKey("talk")) Talk(world);
         if (args.TryGetValue("queue", out var queued)) Queue(world, int.TryParse(queued, out var n) ? n : 3);
+        if (args.TryGetValue("goal", out var goal))
+        {
+            Life.Ensure(world);
+            var player = world.Agents.First((a) => a.Role == "player");
+            LifeGoals.Choose(world, player, goal == "first" ? LifeGoals.Suggest(world, player)[0].Key : goal);
+            LifeGoals.Check(world, player);
+        }
+        if (args.TryGetValue("guide", out var guided))
+        {
+            Guide.Begin(world);
+            foreach (var step in guided.Split(',')) Guide.Do(world, step);
+        }
+        if (args.ContainsKey("alerts")) Alerts(world);
         session.Capture();
         AddChild(session);
 
@@ -85,8 +100,32 @@ public partial class HudPreview : Node
             return new Vector2(size.X * 0.5f + (p.X - 8f) * size.Y * 0.06f, size.Y * 0.55f + (p.Z - 5f) * size.Y * 0.045f - p.Y * size.Y * 0.05f);
         };
         hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
+        hud.Spots = (id) => world.Agents.FirstOrDefault((a) => a.Id == id) is { } who ? new Vector3((float)who.X, 0, (float)who.Z) : null;
         AddChild(hud);
         hud.Attach(session);
+    }
+
+    /// <summary><c>--alerts</c>: someone at home starving, a purse too thin for tonight's rent, a neighbour come round.</summary>
+    static void Alerts(World world)
+    {
+        var player = world.Agents.First((a) => a.Role == "player");
+        var member = world.Agents.FirstOrDefault((a) => a.HouseholdId == player.HouseholdId && a != player) ?? player;
+        member.Needs.Hunger = 6;
+        world.Economy = world.Economy with { Households = world.Economy.Households.Select((h) => h.Id == player.HouseholdId ? h with { Marks = 0, Envelopes = new(), Arrears = 4 } : h).ToList() };
+        var guest = world.Agents.First((a) => a.HouseholdId != player.HouseholdId);
+        world.Visits.Add(new Visit { GuestId = guest.Id, HostHouseholdId = player.HouseholdId, Since = Life.Now(world) });
+    }
+
+    /// <summary><c>--pops</c>: things happening to the household, as the sim would tell them.</summary>
+    void Pops()
+    {
+        var world = session.World;
+        var player = world.Agents.First((a) => a.Role == "player");
+        Feedback.Goal(world, player.Id, "Cooking level 2", "Tidy cook: cooking leaves hardly any mess", false);
+        Feedback.Skill(world, player, "cooking");
+        var other = world.Agents.Where((a) => a.Role != "player" && a.Life != null).OrderBy((a) => a.Id, System.StringComparer.Ordinal).First();
+        SocialModel.Nudge(world, other.Id, player.Id, ("friendship", 5), ("trust", 2));
+        Life.Remember(world, other, "good_talk", $"Laughed with {Life.First(player)}", player.Id, 0.5, 40);
     }
 
     /// <summary>
@@ -139,6 +178,7 @@ public partial class HudPreview : Node
     {
         frame++;
         if (frame == 3) Open();
+        if (frame == frames - 25 && args.ContainsKey("pops")) Pops();
         if (frame == 4 && args.TryGetValue("toast", out var toast)) hud.Toast(toast);
         if (args.TryGetValue("keys", out var keys))
         {
@@ -170,6 +210,7 @@ public partial class HudPreview : Node
                 case "picture": hud.picture.Toggle(true); break;
                 case "people": hud.menus.TogglePeople(true); break;
                 case "homes": hud.menus.ToggleHomes(true); break;
+                case "goals": hud.goals.Toggle(true); break;
                 case "more": hud.OpenMore(); break;
                 case "card":
                     var player = session.World.Agents.First((a) => a.Role == "player");

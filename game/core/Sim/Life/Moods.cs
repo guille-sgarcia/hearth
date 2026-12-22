@@ -172,6 +172,7 @@ public static class Moods
         if (life != null)
         {
             foreach (var moodlet in life.Moodlets) list.Add(moodlet);
+            if (Perks.Has(agent, "light_heart")) list.Add(new Moodlet { Id = "light-heart", Label = "Light heart", Value = Perks.HEART, Emotion = "happy", Source = "event" });
         }
         JsMathSort(list);
         return list;

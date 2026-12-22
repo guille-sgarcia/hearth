@@ -47,6 +47,8 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     /// <summary>A line for the player: the sim's notices, refused commands, saves and loads.</summary>
     public event Action<string>? Notice;
+    public event Action<Pop>? Popped;
+    readonly System.Collections.Concurrent.ConcurrentQueue<Pop> _pops = new();
     /// <summary>A left click in the world. Set <see cref="PlayClick.Handled"/> to stop the default (use the first offer, walk there).</summary>
     public event Action<PlayClick>? Click;
     /// <summary>The controlled person changed (Tab, a load, a switched household).</summary>
@@ -95,7 +97,10 @@ public sealed class PlaySession : IHudSession, IDisposable
                 say?.Invoke($"Could not read the save: {error.Message}");
             }
         }
-        return Worlds.CreateLane(seed);
+        // A new game, and only that, begins with the guide.
+        var world = Worlds.CreateLane(seed);
+        Guide.Begin(world);
+        return world;
     }
 
     public void Start() => Sim.Start();
@@ -134,6 +139,7 @@ public sealed class PlaySession : IHudSession, IDisposable
             Sim.Post((world) =>
             {
                 foreach (var line in Actions.TakeNotices(world)) _notices.Enqueue(line);
+                foreach (var pop in Feedback.Take(world, Godot.Time.GetTicksMsec() / 1000.0)) _pops.Enqueue(pop);
                 world.Watch = new Watch { X = cameraX, Z = cameraZ };
                 return world;
             });
@@ -145,6 +151,7 @@ public sealed class PlaySession : IHudSession, IDisposable
             CaptureHud();
         }
         while (_notices.TryDequeue(out var line)) Notice?.Invoke(line);
+        while (_pops.TryDequeue(out var pop)) Popped?.Invoke(pop);
     }
     bool _failed;
 

@@ -104,6 +104,10 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Aims = AimsOf(world, player, memberIds),
+            Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
+            Alerts = Attention.For(world),
+            Guide = world.Life?.Guide is { } guide ? new HudGuide(Guide.STEPS.Select((step) => (step, guide.Done.Contains(step.Id))).ToList()) : null,
             Members = members,
             Homes = homes,
             Prompt = PromptFor(world, player),
@@ -138,12 +142,42 @@ public static class HudCapture
             Strength = feeling?.Strength ?? 0,
             Mood = Math.Round(life.Mood),
             Causes = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(4).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
+            AllCauses = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(12).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
             Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
             Fears = life.Fears.Select(Life.FearLabel).ToList(),
             Stage = LifeStages.Label(LifeStages.StageOf(player)),
             Age = age,
             Met = life.Met,
         };
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Agent, Suggested> SUGGESTED = new();
+    sealed class Suggested { public double At = -1; public string? Now; public List<GoalOffer> Offers = new(); }
+
+    /// <summary>The household's goals; the goals on offer are worked out again once a sim minute, or when one is taken up.</summary>
+    static List<HudAim> AimsOf(World world, Agent player, List<string> memberIds)
+    {
+        var list = new List<HudAim>();
+        if (world.LifeOff) return list;
+        foreach (var id in memberIds.OrderBy((id) => id == player.Id ? 0 : 1))
+        {
+            var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
+            if (agent?.Life == null) continue;
+            var key = LifeGoals.Current(agent) ?? "";
+            var offers = SUGGESTED.GetValue(agent, (_) => new Suggested());
+            var minute = Math.Floor(Life.Now(world));
+            if (offers.At != minute || offers.Now != key)
+            {
+                offers.At = minute;
+                offers.Now = key;
+                offers.Offers = LifeGoals.Suggest(world, agent);
+            }
+            list.Add(new HudAim(agent.Id, FirstName(agent.Name), key, key.Length > 0 ? LifeGoals.TitleOf(world, agent, key) : "",
+                key.Length > 0 ? LifeGoals.StepsOf(world, agent, key) : new List<StepStand>(),
+                agent.Life.Goals?.Perks.Select(Perks.Def).Where((perk) => perk != null).Select((perk) => perk!).ToList() ?? new List<PerkDef>(),
+                offers.Offers, agent.Life.Goals?.Held.Count((held) => held.Finished != null) ?? 0));
+        }
+        return list;
     }
 
     public static string EmotionLabel(string emotion) => emotion.Length > 0 ? char.ToUpperInvariant(emotion[0]) + emotion[1..] : "Content";

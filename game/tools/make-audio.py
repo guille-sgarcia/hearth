@@ -368,6 +368,27 @@ def interface():
     write("ui-notice", normalize(chime, -8), quality=3)
 
 
+def pops():
+    """The short sounds of the HUD's lines over people. (No noise and no rng: they do not disturb the rest.)"""
+    def notes(name, parts, dur, peak):
+        m = int(dur * SR)
+        t = np.arange(m) / SR
+        out = np.zeros(m)
+        for f, decay, at, amp in parts:
+            k = int(at * SR)
+            tt = t[: m - k]
+            bell = (np.sin(2 * np.pi * f * tt) + 0.18 * np.sin(2 * np.pi * f * 3.01 * tt) * np.exp(-tt / 0.03)) * np.exp(-tt / decay)
+            out[k:] += amp * bell * np.clip(tt / 0.003, 0, 1)
+        out *= np.clip((dur - t) / 0.05, 0, 1)
+        write(name, normalize(out, peak), quality=3)
+
+    notes("ui-up", [(659.3, 0.10, 0.0, 0.8), (880.0, 0.16, 0.07, 1.0)], 0.5, -10)
+    notes("ui-down", [(440.0, 0.12, 0.0, 1.0), (349.2, 0.18, 0.08, 0.8)], 0.5, -10)
+    notes("ui-coin", [(1975.5, 0.05, 0.0, 0.7), (2637.0, 0.14, 0.05, 1.0)], 0.4, -12)
+    notes("ui-goal", [(523.3, 0.35, 0.0, 0.8), (659.3, 0.35, 0.10, 0.8), (784.0, 0.4, 0.20, 0.9), (1046.5, 0.6, 0.32, 1.0)], 1.5, -8)
+    notes("ui-alert", [(587.3, 0.16, 0.0, 1.0), (587.3, 0.2, 0.18, 0.9)], 0.6, -9)
+
+
 # ---- music --------------------------------------------------------------------------------------
 
 def note_hz(midi):
@@ -446,7 +467,7 @@ def main():
     if "--only" in sys.argv:
         names = sys.argv[sys.argv.index("--only") + 1].split(",")
     else:
-        names = ["wind", "rain", "birds", "crickets", "room", "steps", "doors", "interface", "music"]
+        names = ["wind", "rain", "birds", "crickets", "room", "steps", "doors", "interface", "pops", "music"]
     if "wind" in names: wind()
     if "rain" in names: rain()
     if "birds" in names: birds()
@@ -458,6 +479,7 @@ def main():
                 step(surface, i)
     if "doors" in names: doors()
     if "interface" in names: interface()
+    if "pops" in names: pops()
     if "music" in names:
         # Day: a warm, unhurried loop in C (Cmaj9, Am7, Fmaj7, G6, Em7, Am9, Dm9, Gsus).
         day = [(0, 0, 4, 7, 11, 14), (9, 0, 3, 7, 10), (5, 0, 4, 7, 11), (7, 0, 4, 7, 9),

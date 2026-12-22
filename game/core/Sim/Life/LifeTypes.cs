@@ -77,6 +77,10 @@ public sealed class AgentLife : JsObject
     public double? CarryUntil { get; set; }
     /// <summary>Times the walk over to a moving partner has been turned toward them (a few, then they give up). Null when not chasing.</summary>
     public double? Chased { get; set; }
+    /// <summary>Long-term goals, perks and what they count (<see cref="LifeGoals"/>). Null until one is chosen or something is counted.</summary>
+    public GoalBook? Goals { get; set; }
+    /// <summary>The day the played person's own shift was last counted (<see cref="Life.NoteWorked"/>).</summary>
+    public double? Worked { get; set; }
 
     // Derived each life minute; not saved.
     [JsonIgnore] public double Mood { get; set; }
@@ -141,6 +145,8 @@ public sealed class LifeState : JsObject
     public OrderedMap<double>? Watered { get; set; }
     /// <summary>The line templates each pair heard lately ("a|b" → keys, oldest first), so talk does not repeat (core/Sim/Live/Lines).</summary>
     public OrderedMap<List<string>>? Said { get; set; }
+    /// <summary>The first day's guide of a new game (<see cref="Guide"/>). Null in every other world, and once done or dismissed.</summary>
+    public GuideState? Guide { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>
