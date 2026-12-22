@@ -382,6 +382,8 @@ public partial class Main : Node3D
         _session.Refresh(delta, eye.X, eye.Z);
         ReadSim();
         if (Watched() is { } watched) _lookAt = watched;
+        // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
+        _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
         _portrait.Follow(_session.ControlledId, delta);

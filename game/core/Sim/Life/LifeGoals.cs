@@ -351,8 +351,8 @@ public static class LifeGoals
         new("save", (_) => "Put something by", (v) => new()
         {
             new($"{JsNumber.Format(SaveFor(v, 2))} marks in the purse", (x) => (Math.Floor(Purse(x)), SaveFor(x, 2)), Shift),
-            new($"{JsNumber.Format(SaveFor(v, 5))} marks in the purse", (x) => (Math.Floor(Purse(x)), SaveFor(x, 5)), Shift),
-            new($"{JsNumber.Format(SaveFor(v, 9))} marks in the purse", (x) => (Math.Floor(Purse(x)), SaveFor(x, 9)), Shift, "good_with_money"),
+            new($"{JsNumber.Format(SaveFor(v, 4))} marks in the purse", (x) => (Math.Floor(Purse(x)), SaveFor(x, 4)), Shift),
+            new($"{JsNumber.Format(SaveFor(v, 7))} marks in the purse", (x) => (Math.Floor(Purse(x)), SaveFor(x, 7)), Shift, "good_with_money"),
         }, (v) => LifeStages.Young(v.Me.Life!.Stage) || CareerOf(v) == null ? null
             : (7 + Axis(v.Me.Traits.Diligence) * 10 + (Purse(v) < 30 ? 8 : 0), Purse(v) < 30 ? "The purse is thin" : "Careful by nature"),
             "has something put by"),

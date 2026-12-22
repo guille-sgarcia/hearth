@@ -20,7 +20,7 @@ expect near jonah
 expect card Jonah
 click hud Put it away
 given need jonah hunger 90
-expect not alert hunger
+expect not alert hunger:jonah
 
 see 24,2
 given need mira energy 3
@@ -57,6 +57,7 @@ given need mira energy 90
 given arrears 0
 
 # Stop what someone in the household does.
+given still jonah
 given use jonah ash-television watch
 expect doing jonah ash-television
 see person jonah
