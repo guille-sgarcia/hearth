@@ -419,12 +419,15 @@ public sealed class ClothSolver
             {
                 int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(mid, out var way, out _) - MathF.Min(_stand[a * caps + c], _stand[b * caps + c]);
-                if (d < 0 && !((_sat[a] || _sat[b]) && way.Y < 0)) mid -= way * d;
+                if (d < 0) mid -= way * d;
             }
             var push = mid - was;
             if (push == Vector3.Zero) continue;
             push *= 2 / w;
             p[a] += push * wa * 0.5f * w; p[b] += push * wb * 0.5f * w;
+            // (On a seat this gives no speed: a hem's corner would be thrown out and drawn in again for ever.)
+            if (rub && _sat[a]) _was[a] = Vector3.Lerp(_was[a], p[a], 0.9f);
+            if (rub && _sat[b]) _was[b] = Vector3.Lerp(_was[b], p[b], 0.9f);
         }
     }
 

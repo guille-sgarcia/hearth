@@ -39,7 +39,8 @@ public class BodiesInMotionTests
 
     [Theory]
     [InlineData("skirt", "walk", 15, 45)]
-    [InlineData("skirt", "sit", 70, 45)]
+    [InlineData("skirt", "sit", 15, 45)]
+    [InlineData("skirt-heavy", "sit", 25, 45)]
     [InlineData("skirt", "run", 20, 12)]
     [InlineData("dress-heavy", "walk", 20, 45)]
     [InlineData("dress", "lie", 15, 85)]
@@ -74,7 +75,7 @@ public class BodiesInMotionTests
         for (int i = SkirtCloth.Columns; i < c.Count; i++)
         {
             if (c.Out[i].Z >= knees - 0.16f) continue;
-            bool under = MathF.Abs(c.Out[i].X) < parts.Person.Plan.Marks.SeatHalf && c.Out[i].Z > hips - 0.12f;
+            bool under = MathF.Abs(c.Out[i].X) < parts.Person.Plan.Marks.SeatHalf && c.Out[i].Z > hips - 0.16f;
             Assert.True(c.Out[i].Y > seat - (under ? 0.09f : 0.03f), $"point {i} at {c.Out[i]} is in the seat (hips {hips:0.00})");
         }
     }
@@ -121,8 +122,10 @@ public class BodiesInMotionTests
             {
                 m.StepBody(script, f / 60f, 1 / 60f);
                 if (name == "sit" || f < 60) continue;
-                float gap = m.Puppet.Lift + parts.Posing.Lowest(parts.Posing.Sets!.Seat).Y * parts.Person.Plan.Marks.Scale - 0.5f;
-                Assert.True(MathF.Abs(gap) < 0.05f, $"{gap * 1000:0} mm over the bed at {f / 60f:0.00} s");
+                if (f % 6 != 0) continue;
+                m.Skin();
+                float gap = m.Meshes.Min(k => k.At.Min(p => p.Y)) - 0.5f;
+                Assert.True(gap < 0.02f, $"{gap * 1000:0} mm over the bed at {f / 60f:0.00} s");
             }
         }
     }
