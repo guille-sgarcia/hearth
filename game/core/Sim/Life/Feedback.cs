@@ -326,6 +326,7 @@ public static class Attention
     {
         const double step = 3;
         return Layout.StructureById(host.HomeChunkId) is { } house
+            && Layout.ChunkContaining(guest.X, guest.Z)?.Id != guest.HomeChunkId
             && guest.X >= house.MinX - step && guest.X <= house.MaxX + step && guest.Z >= house.MinZ - step && guest.Z <= house.MaxZ + step;
     }
 

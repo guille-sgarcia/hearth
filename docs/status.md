@@ -27,7 +27,14 @@ Details are in `game/README.md` (Life, HUD).
 - Whole goals: cook 5 to 6 days, friend 6 to 8, mend 5 to 12, work 8 to 11, good company 9 to 14, street 5 to 14 or a little more, savings 9 to 11 for two of four people and past 14 for the other two. A romance with someone suited took 7 to 9.
 - Hunger, energy, hygiene and company stayed healthy. Fun did not: it sat near 0 for everyone outside Ash House, because no other house has anything to enjoy at home. Build mode can fix that; the houses were left as they are.
 
+**Verified**
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 847 tests.
+- `TownBench` shows no difference beyond its noise.
+- HUD stills at 1280×720 of the goals panel, the lines, the alerts and the guide, and one still of the play scene in a new game with the guide up.
+
 **Left**
+- The camera, pace, needs and build steps of the guide, pressing an alert, and the sounds were wired but not tried by hand in the play scene.
+- With three alerts and the guide open at 1280×720 the column reaches a third of the way down the screen, so an unfolded town board may meet it.
 - Purses still grow without end. Ash House had about 1,100 marks after 14 days and little to spend them on.
 - The scripted player does not build, so the home goal's room steps are proved by tests that lay furniture, not by the 14-day runs.
 - The sounds were not listened to: this machine has no sound card.
