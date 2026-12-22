@@ -9,7 +9,7 @@ namespace Hearth.Hud;
 
 /// <summary>
 /// The household journal (core/Sim/Life/Journal). <see cref="Recap"/> is the small card at the day's end:
-/// it says what mattered most, opens to the rest of the recap, and goes by itself if nobody touches it.
+/// it says the one thing that mattered most, opens to the whole of the recap, and goes by itself if nobody touches it.
 /// <see cref="Root"/> keeps the past days, newest first, with a summary over each full week; the pills
 /// narrow it to one person, and pressing a line sends the camera to whoever it is about.
 /// </summary>
@@ -117,7 +117,7 @@ public sealed class JournalPanel
         Clear(recapLines);
         var lines = page.Lines.Where((line) => line.Top).ToList();
         recapTitle.Text = page.Title.Split(" · ")[0] + ", looking back";
-        foreach (var line in open ? lines : lines.Take(1)) recapLines.AddChild(Text("BodyLabel", line.Text, wrap: true));
+        foreach (var line in open ? lines : lines.OrderByDescending((line) => line.Weight).Take(1)) recapLines.AddChild(Text("BodyLabel", line.Text, wrap: true));
         read.Visible = !open && lines.Count > 1;
         read.Text = $"Read the other {lines.Count - 1}";
         if (open) left = double.MaxValue;
@@ -203,7 +203,7 @@ public sealed class JournalPanel
             var lines = day.Lines.Where(Fits).ToList();
             if (lines.Count == 0) continue;
             shown++;
-            var section = Column(3);
+            var section = Column(0);
             section.AddChild(Text("MenuHeading", day.Title + (journal.Days.Any((other) => other.Home != day.Home) && day.Home.Length > 0 ? $" · {day.Home}" : "")));
             foreach (var line in lines) section.AddChild(Line(line));
             list.AddChild(section);
@@ -221,7 +221,7 @@ public sealed class JournalPanel
         var lines = week.Lines.Where(Fits).ToList();
         if (lines.Count == 0 && person != null) return 0;
         var box = Make<PanelContainer>("Card");
-        var column = Column(3);
+        var column = Column(0);
         box.AddChild(column);
         column.AddChild(Text("CardTitle", $"Week {week.Week}"));
         if (person == null && week.Tally.Length > 0) column.AddChild(Text("NoteLabel", week.Tally, wrap: true));
@@ -235,7 +235,7 @@ public sealed class JournalPanel
     {
         var row = Row(8);
         var time = Text("FaintLabel", line.Time);
-        time.CustomMinimumSize = new Vector2(50, 0);
+        time.CustomMinimumSize = new Vector2(36, 0);
         time.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         var text = Text("BodyLabel", line.Text, wrap: true);
         text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

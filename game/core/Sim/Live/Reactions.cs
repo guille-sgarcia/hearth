@@ -45,7 +45,7 @@ public static class Reactions
     /// <summary>How long a scene can be walked in on.</summary>
     public const double SCENE_MINUTES = 7;
     /// <summary>Cooldowns per pair, in sim minutes.</summary>
-    public const double GREET_AGAIN = 300, WORD_AGAIN = 540, AWAY_AGAIN = 200, COMFORT_AGAIN = 480, SNUB_AGAIN = 2880, SMILE_AGAIN = 240;
+    public const double GREET_AGAIN = 300, WORD_AGAIN = 1200, AWAY_AGAIN = 200, COMFORT_AGAIN = 480, SNUB_AGAIN = 1440, SMILE_AGAIN = 240;
     /// <summary>Resentment from which a person looks away, and sadness that shows.</summary>
     public const double SORE = 40, LOW = 0.35;
     /// <summary>A couple this long together (minutes) is no news when seen.</summary>
@@ -132,6 +132,10 @@ public static class Reactions
         return running.Count == 0 || (running.Count == 1 && running[0].Type == "go" && running[0].Next?.Type == "idle" && running[0].Next!.Label == null);
     }
 
+    /// <summary>Only sitting about, with nothing waiting to be done after.</summary>
+    static bool Seated(World world, Agent agent) => agent.Role != "player" && Autonomy.Full(agent) && (agent.Queue?.Count ?? 0) == 0
+        && SocialModel.GroupOf(world, agent.Id) == null && SocialModel.PostureOf(agent) == "sit";
+
     static void Show(World world, Agent agent, string kind, Agent target)
     {
         agent.Life!.React = new Reaction(kind, target.Id, Life.Now(world));
@@ -178,16 +182,19 @@ public static class Reactions
     static void LookAway(World world, LifeState state, Agent me, Agent them, bool seen, double now)
     {
         var key = $"away|{me.Id}|{them.Id}";
-        if (!Ready(state, key, now) || !Gestures(me)) return;
+        // (What has just hit them shows first; they look away once it has sunk in.)
+        if (!Ready(state, key, now) || !Gestures(me) || (me.Life!.React is { Kind: "hurt" or "sting" or "stare" } last && now - last.At < 3)) return;
         Wait(state, key, now + AWAY_AGAIN);
         Show(world, me, "away", them);
+        // The sight of them brings it back.
+        SocialModel.Nudge(world, me.Id, them.Id, ("resentment", 2));
         // The one passed over notices, if they thought the two of them were all right.
         var snub = $"snub|{them.Id}|{me.Id}";
         if (seen && Sight.Gap(me, them) < 7 && Ready(state, snub, now) && !Sore(world, them, me) && SocialModel.Feelings(world, them.Id, me.Id).Familiarity >= 30)
         {
             Wait(state, snub, now + SNUB_AGAIN);
             Life.Remember(world, them, "snubbed", $"{Life.First(me)} looked straight through me", me.Id, -0.3, 30);
-            SocialModel.Nudge(world, them.Id, me.Id, ("friendship", -1), ("resentment", 1));
+            SocialModel.Nudge(world, them.Id, me.Id, ("friendship", -4), ("resentment", 9));
         }
         if (AtLeisure(world, me) && !Pressed(me) && Sight.Gap(me, them) < 8) TurnAside(world, me, them);
     }
@@ -213,16 +220,19 @@ public static class Reactions
 
     static bool GoTo(World world, LifeState state, Agent me, Agent them, double now)
     {
-        if (!AtLeisure(world, me) || Pressed(me) || me.SocialCooldown > 0 || Live.TalkedOut(me)) return false;
+        // (Sitting with a book or the television is no reason to leave a friend in tears; for a chat, it is.)
+        var need = Down(them) && !Down(me) && Cares(world, me, them);
+        if (!(AtLeisure(world, me) || (need && Seated(world, me))) || Pressed(me) || me.SocialCooldown > 0 || Live.TalkedOut(me)) return false;
         if (SocialModel.PostureOf(them) is "sleep" or "wash" || Busy(them) || SocialModel.GroupOf(world, them.Id) != null) return false;
         if (them.Role == "player" && !Live.MayApproachPlayer(world, them)) return false;
-        if (Down(them) && !Down(me) && Cares(world, me, them))
+        if (need)
         {
             var key = $"go|{me.Id}|{them.Id}";
             if (!Ready(state, key, now) || !Ready(state, $"go|{them.Id}", now)) return false;
             Wait(state, key, now + COMFORT_AGAIN);
             // One friend at a time comes over.
             Wait(state, $"go|{them.Id}", now + 45);
+            if (me.Action != null) Actions.StopAction(world, me);
             Over(world, me, them, "kind");
             return true;
         }

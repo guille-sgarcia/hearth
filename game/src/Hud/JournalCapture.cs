@@ -5,7 +5,7 @@ using Hearth.Core.Sim;
 namespace Hearth.Hud;
 
 /// <summary>A line of the journal: when, what, who it is about, and whether the recap had it.</summary>
-public sealed record HudJournalLine(string Time, string Text, IReadOnlyList<string> Who, bool Top);
+public sealed record HudJournalLine(string Time, string Text, IReadOnlyList<string> Who, bool Top, double Weight);
 
 /// <summary>A day's page, newest first in <see cref="HudJournal.Days"/>. <see cref="Title"/> is "Saturday · day 6".</summary>
 public sealed record HudJournalDay(int Day, int Week, string Title, string Home, IReadOnlyList<HudJournalLine> Lines);
@@ -43,7 +43,7 @@ public static class JournalCapture
     static int WeekOf(double day) => (int)((day - 1) / 7) + 1;
 
     static HudJournalLine Line(JournalEntry line, bool byDay) =>
-        new(byDay ? Calendar.WeekdayName(line.Day)[..3] : Time.FormatClock(line.Minute), line.Text, line.Who.ToList(), line.Top == true);
+        new(byDay ? Calendar.WeekdayName(line.Day)[..3] : Time.FormatClock(line.Minute), line.Text, line.Who.ToList(), byDay || line.Top == true, line.Weight);
 
     public static List<HudStanding> StandingOf(World world, string id) =>
         world.LifeOff || world.Life == null ? new() : Repute.Of(world, id).Select((said) => new HudStanding(said.Label, said.Reason, said.Good)).ToList();

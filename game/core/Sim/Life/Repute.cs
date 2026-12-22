@@ -29,7 +29,7 @@ public static class Repute
         new("kind", "Kind", true, 5, 2),
         new("reliable", "Keeps their word", true, 4, 2),
         new("cook", "Good cook", true, 6, 2),
-        new("company", "Good company", true, 4, 3),
+        new("company", "Good company", true, 4, 4),
         new("host", "Welcoming", true, 4, 3),
         new("unreliable", "Unreliable", false, -5, 2),
         new("quarrelsome", "Quarrelsome", false, -7, 2),

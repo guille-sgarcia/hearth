@@ -22,6 +22,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 | HUD | `src/Hud/`, `ui/hearth.theme` | Shelf, needs, mood, bonds, money, clock and pace, duty board, action cards, People and Homes menus, toasts, picture panel. Scales to 4K. Keyboard focus, Esc closes pop-ups. |
 | Build mode | `src/Build/`, `scenes/BuildPreview.tscn` | Every tool and key from build-mode.ts. Ghosts are green or red from `Validate`, with live cost. Throttled drag. Catalogue thumbnails. Kit GLBs synced to `models/building/`. Free and top-down build camera. Pieces drop in on a spring. |
 | Play | `src/Play/`, `src/Main.cs` | The sim drives the lane and people. Clicking opens HUD cards. Tab switches person, pace keys, F5/F9 quick save and load, follow camera, F3 debug overlay. |
+| Reactions, standing, journal | `core/Sim/Live/Reactions.cs`, `core/Sim/Life/Repute.cs`, `core/Sim/Life/Journal.cs`, `src/Hud/JournalPanel.cs` | New, not from the web build. People react to what they see and keep it as memories; the household gets an evening recap and a Journal panel. |
 
 ## Left
 
