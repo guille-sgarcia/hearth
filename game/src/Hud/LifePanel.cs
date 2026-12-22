@@ -155,6 +155,22 @@ public sealed class LifePanel
         Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
     }
 
+    /// <summary>
+    /// How tall a part is at a width. A wrapped label only knows its own height once it has been laid out,
+    /// which one that is hidden never is, so its lines are measured from the font.
+    /// </summary>
+    static float HeightAt(Control part, float width)
+    {
+        if (part is Label { AutowrapMode: not TextServer.AutowrapMode.Off } label)
+            return label.GetThemeFont("font").GetMultilineStringSize(label.Text, HorizontalAlignment.Left, width, label.GetThemeFontSize("font_size")).Y;
+        var children = part is BoxContainer ? part.GetChildren().OfType<Control>().ToList() : new();
+        if (children.Count == 0) return part.GetCombinedMinimumSize().Y;
+        if (part is VBoxContainer) return children.Sum((child) => HeightAt(child, width)) + part.GetThemeConstant("separation") * (children.Count - 1);
+        // (In a row, a wrapped label has what the others leave.)
+        var others = children.Where((child) => child is not Label { AutowrapMode: not TextServer.AutowrapMode.Off }).Sum((child) => child.GetCombinedMinimumSize().X + 6);
+        return children.Max((child) => HeightAt(child, width - others));
+    }
+
     /// <summary>The goal in two lines (what, and the step it waits on), or a way to pick one.</summary>
     void PaintGoal(HudAim? aim, Hearth.Core.Sim.StepStand? step)
     {
@@ -196,7 +212,7 @@ public sealed class LifePanel
         // (Added up here: a container's own minimum follows a hidden child a frame late, which would flicker.)
         var room = (hud.duty.Root.Visible ? hud.duty.Root.Position.Y - 4 : size.Y - shelf - 16) - 16;
         var frame = Root.GetThemeStylebox("panel").GetMinimumSize().Y;
-        float Tall(params Control[] parts) => parts.Sum((part) => part.GetCombinedMinimumSize().Y + 6);
+        float Tall(params Control[] parts) => parts.Sum((part) => HeightAt(part, width - 22) + 6);
         var need = frame + Tall((Control)emotion.GetParent(), causes);
         void Part(bool has, params Control[] parts)
         {

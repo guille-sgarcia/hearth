@@ -6,6 +6,32 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Life goals, lines over people and a first-day guide (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (Life, HUD).
+
+**Added**
+- Each person can hold one life goal of three or four steps checked against real state. The player picks from three to five that suit the person. Residents pick their own. Steps pay in moodlets, memories, marks and permanent perks with a real effect. Changing goals keeps everything done.
+- Small lines over people when a friendship, skill, want, goal, purse or mood changes, with the reason, merged and paced, with short sounds. They can be hidden in the Picture panel.
+- Alerts, bottom right, for someone at home starving or worn out, rent owed or about to be missed, and a guest at the door. Pressing one goes there.
+- A first-day guide of seven steps, in new games only.
+- Have people round: a supper at home for 6 marks.
+
+**Changed in the economy, because goals showed it was broken**
+- A raise now pays. Wages stayed on the first rung whatever the job said.
+- The played person's own shift counts as kept. Before, only residents who commuted built standing, so a player could never be promoted.
+
+**Balance** (a scripted player, 14 days each on Ash, Birch, Maple and Cedar; `HEARTH_BALANCE=1`, see `GoalBalanceTests`)
+- About 4 to 5 hours of work a day, 2 to 7 things done for the goal a day, and the purse was never empty.
+- First steps came after 0.4 to 2.4 days.
+- Whole goals: cook 5 to 6 days, friend 6 to 8, mend 5 to 12, work 8 to 11, good company 9 to 14, street 5 to 14 or a little more, savings 9 to 11 for two of four people and past 14 for the other two. A romance with someone suited took 7 to 9.
+- Hunger, energy, hygiene and company stayed healthy. Fun did not: it sat near 0 for everyone outside Ash House, because no other house has anything to enjoy at home. Build mode can fix that; the houses were left as they are.
+
+**Left**
+- Purses still grow without end. Ash House had about 1,100 marks after 14 days and little to spend them on.
+- The scripted player does not build, so the home goal's room steps are proved by tests that lay furniture, not by the 14-day runs.
+- The sounds were not listened to: this machine has no sound card.
+
 ## People gaps closed (`game/`), 22 Dec 2026
 
 Details are in `game/README.md` (People, Play).

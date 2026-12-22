@@ -196,6 +196,10 @@ public static class LifeGoals
     static (string, string?, string)? Host(GoalView v) => ("host", null, "Have people round");
     static (string, string?, string)? Meet(GoalView v) => Stranger(v) is { } who ? ("meet_new", who.Id, $"Get to know {Life.First(who)}") : null;
     static (string, string?, string)? Befriend(GoalView v) => NearFriend(v) is { } who ? ("talk", who.Id, $"Talk to {Life.First(who)}") : null;
+    static (string, string?, string)? Charm(GoalView v) =>
+        v.World.Agents.Where((a) => a.Id != v.Me.Id && SocialModel.Feelings(v.World, a.Id, v.Me.Id).Friendship < WARM && Life.FeudOf(v.World, v.Me.Id, a.Id) == "")
+            .OrderByDescending((a) => SocialModel.Feelings(v.World, a.Id, v.Me.Id).Friendship).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault() is { } who
+            ? ("talk", who.Id, $"Talk to {Life.First(who)}") : null;
     static (string, string?, string)? Company(GoalView v) =>
         v.World.Agents.Where((a) => a.Id != v.Me.Id).OrderByDescending((a) => PairFriendship(v.World, v.Me.Id, a.Id)).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault() is { } who
             ? ("talk", who.Id, $"Talk to {Life.First(who)}") : null;
@@ -209,7 +213,8 @@ public static class LifeGoals
     };
 
     /// <summary>How many have begun to like them (the other's own feeling, a good way short of friends).</summary>
-    static double Warm(GoalView v) => v.World.Agents.Count((a) => a.Id != v.Me.Id && SocialModel.Feelings(v.World, a.Id, v.Me.Id).Friendship >= 25);
+    static double Warm(GoalView v) => v.World.Agents.Count((a) => a.Id != v.Me.Id && SocialModel.Feelings(v.World, a.Id, v.Me.Id).Friendship >= WARM);
+    const double WARM = 20;
 
     static double Points(GoalView v, string skill) => Math.Floor(Skills.Points(v.Me, skill));
 
@@ -310,13 +315,13 @@ public static class LifeGoals
             new("Know 3 of the neighbours", (x) => (Known(x), 3), Meet, "warm_hello"),
             new("Host a gathering that 2 guests come to", (x) => (x.Book.Hosted, 1), Host, Marks: 10),
             new("Have 2 friends on the lane", (x) => (Friends(x), 2), Befriend),
-            new("Host a gathering with 4 guests", (x) => (x.Book.Crowd, 4), Host, "open_door"),
+            new("Host a gathering with 3 guests", (x) => (x.Book.Crowd, 3), Host, "open_door"),
         }, (v) => v.Me.Life!.Stage == "child" ? null : (8 + Axis(v.Me.Traits.Sociability) * 24, Axis(v.Me.Traits.Sociability) >= 0.5 ? "Happiest with people around" : "The lane is full of people who hardly speak"),
             "has brought the street together"),
 
         new("listen", (_) => "Be someone people love to talk to", (_) => new()
         {
-            new("Have 3 people warm to them", (x) => (Warm(x), 3), Befriend),
+            new("Have 2 people warm to them", (x) => (Warm(x), 2), Charm),
             SkillStep("charisma", 1, Company),
             SkillStep("charisma", 2, Company, "warm_hello"),
             SkillStep("charisma", 3, Company, marks: 15),
@@ -435,6 +440,8 @@ public static class LifeGoals
         foreach (var def in ALL)
         {
             if (def.PlayedOnly && !mine) continue;
+            // Left to themselves, half the lane would sooner nurse a grudge: feuds still happen.
+            if (def.Id == "mend" && !mine && Life.Hash(world, agent.Id, "forgiving") >= 0.5) continue;
             if (def.After != null && !book.Held.Any((held) => held.Finished != null && held.Key == def.After)) continue;
             var keys = def.Targeted ? world.Agents.Where((a) => a.Id != agent.Id).Select((a) => $"{def.Id}:{a.Id}") : new[] { def.Id };
             var best = new List<(string Key, double Pull, string Why, List<string> Steps, int Done, string Title)>();
