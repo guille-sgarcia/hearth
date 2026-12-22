@@ -42,8 +42,18 @@ public static class Decisions
 
     public static void NoteUsed(World world, Agent agent, string objectId)
     {
-        var map = RECENT.GetValue(agent, (_) => new Dictionary<string, double>());
-        map[objectId] = world.Clock.Day * 1440 + world.Clock.Minute;
+        var map = RecentOf(agent) ?? RECENT.GetValue(agent, (_) => new Dictionary<string, double>());
+        var now = world.Clock.Day * 1440 + world.Clock.Minute;
+        map[objectId] = now;
+        // Kept with their life too (what still counts of it), so a loaded game does not forget.
+        if (agent.Life != null) agent.Life.Used = map.Where((row) => now - row.Value < STALE_MINUTES).ToDictionary((row) => row.Key, (row) => row.Value);
+    }
+
+    /// <summary>What they used lately: this run's own record, or on a world just loaded the one saved with their life.</summary>
+    static Dictionary<string, double>? RecentOf(Agent agent)
+    {
+        if (RECENT.TryGetValue(agent, out var map)) return map;
+        return agent.Life?.Used is { } saved ? RECENT.GetValue(agent, (_) => new Dictionary<string, double>(saved)) : null;
     }
 
     /// <summary>Forget who used what (the TypeScript's module state starts empty in each process).</summary>
@@ -51,7 +61,7 @@ public static class Decisions
 
     static double Staleness(World world, Agent agent, string objectId)
     {
-        if (!RECENT.TryGetValue(agent, out var map) || !map.TryGetValue(objectId, out var at)) return 0;
+        if (RecentOf(agent) is not { } map || !map.TryGetValue(objectId, out var at)) return 0;
         var ago = world.Clock.Day * 1440 + world.Clock.Minute - at;
         return ago >= STALE_MINUTES ? 0 : STALE_COST * (1 - ago / STALE_MINUTES);
     }

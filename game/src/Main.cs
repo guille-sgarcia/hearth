@@ -20,7 +20,7 @@ namespace Hearth;
 /// Command line: <c>--shot=PATH</c> renders once the people are built and the picture settles, saves
 /// a PNG and quits; <c>--frames=N</c> how many frames a shot settles for (90); <c>--hour=H</c> sets the
 /// sim's clock at the start; <c>--sim-minutes=N</c> runs the sim N minutes ahead before the first frame;
-/// <c>--new</c> ignores the save slot (a shot always does); <c>--seed=S</c> (7);
+/// <c>--new</c> ignores the save slot (a shot does too, unless <c>--saved</c>); <c>--seed=S</c> (7);
 /// <c>--play=ID</c> plays that person; <c>--weather=clear|cloudy|fog|rain|storm</c> overrides the sim's
 /// sky; <c>--overcast=0..1</c> extra grey; <c>--picture=low|medium|high</c> the picture preset (kept in
 /// <c>user://picture.json</c>); <c>--walls=cut|down|up</c> play mode's walls; <c>--at=x,z</c> looks at
@@ -80,6 +80,7 @@ public partial class Main : Node3D
         double simMinutes = 0;
         double seed = 7;
         var fresh = false;
+        var saved = false;
         var syncBuilds = false;
         var debug = false;
         var maxPeople = int.MaxValue;
@@ -115,6 +116,7 @@ public partial class Main : Node3D
                 case "--sim-minutes" when double.TryParse(value, CultureInfo.InvariantCulture, out var m): simMinutes = m; break;
                 case "--seed" when double.TryParse(value, CultureInfo.InvariantCulture, out var s): seed = s; break;
                 case "--new": fresh = true; break;
+                case "--saved": saved = true; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
                 case "--census": _census = true; break;
@@ -153,7 +155,7 @@ public partial class Main : Node3D
 
         // The sim first: the world it opens decides the hour the sky starts at.
         var saves = ProjectSettings.GlobalizePath("user://");
-        var world = PlaySession.OpenWorld(saves, seed, fresh || _shot != null, (line) => GD.PushWarning(line));
+        var world = PlaySession.OpenWorld(saves, seed, fresh || (_shot != null && !saved), (line) => GD.PushWarning(line));
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);

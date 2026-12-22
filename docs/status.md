@@ -39,6 +39,28 @@ Details are in `game/README.md` (Life, HUD).
 - The scripted player does not build, so the home goal's room steps are proved by tests that lay furniture, not by the 14-day runs.
 - The sounds were not listened to: this machine has no sound card.
 
+## Ash House bathroom, newcomers' beds, own action list (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (What the house came with, Queue, Held things).
+
+**Fixed**
+- Ash House has a bathroom in new games: a wall and a door close in the tub, basin, toilet and shower, in the walk field, the room scores, the view and build mode. Older saves keep their open room, edited or not.
+- Someone who moves in mid-game gets a bed, and food storage and a sink if the house has none. In a house the player has edited it is an ordinary placed piece in free space; nothing built or cleared is changed.
+- The action list shows only the played person. It used to show every resident who was travelling. A household member's card now shows what they are doing, with a Stop.
+- Groceries are a paper bag made in Sculta. Each person's umbrella is their own colour, one of seven.
+- The white patches at the foot of Ash House's partition were wall ends cut off level with the raised floor. Cut walls now stop above the boards.
+- Ash House's stair is drawn, and its loft (floor, walls, sofa and bookcase) shows when the played person is up there, without opening build mode first.
+- A loaded game forgot what each person had used in the last two and a half hours, so people chose differently within minutes of loading. It is saved now.
+
+**Tests**
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 819 tests. Stills from the play scene, the HUD preview and the Studio were looked at.
+- `RomanceFeudTests` now runs four seeds instead of two. Rivalries are too rare for two: over 16 seeds 7 had one, and over 17 with the bathroom 4 did. Every limit doubled with the runs, except that one rivalry is still what is asked for, so that one check is looser per run than it was.
+- No golden trace or save changed.
+
+**Left**
+- The pieces `Furnish` adds, newcomers' beds included, have no footprint in the walk field until the house is edited, so people can walk through them.
+- If a house has no free place left, a newcomer gets no bed.
+
 ## People gaps closed (`game/`), 22 Dec 2026
 
 Details are in `game/README.md` (People, Play).

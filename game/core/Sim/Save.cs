@@ -195,6 +195,7 @@ public static class SaveFormat
         world.Neighborhood = BlockLife.CleanNeighborhood(world, Has(world, "neighborhood") ? world.Neighborhood : null);
         LifeSave.CleanWorld(world);
         Town.Ensure(world);
+        BuildLife.SettleBath(world);
         return world;
     }
 

@@ -25,6 +25,8 @@ public partial class HouseholdView : Node3D
     public BuildKit Kit { get; }
     /// <summary>The authored ground floor of an adopted house is still showing: do not lay a second one over it.</summary>
     public bool SkipGroundFloors { get; set; }
+    /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
+    public Func<string, bool>? Draws { get; init; }
 
     /// <summary>The placed pieces by furniture id, after the last <see cref="Sync"/>.</summary>
     public Dictionary<string, Node3D> Pieces { get; } = new();
@@ -180,6 +182,7 @@ void fragment() {
         }
         foreach (var wall in model.Walls)
         {
+            if (Draws?.Invoke(wall.Id) == false) continue;
             var story = Stories.StoryOf(wall.Story);
             bool Joined(Vec2 p) => ends.GetValueOrDefault((Key(p.X), Key(p.Z), story)) > 1;
             AddChild(PlaceWall(model, wall, groundTop, rooms.GetValueOrDefault(story) ?? new List<Room>(), Joined(wall.A), Joined(wall.B)));
@@ -187,11 +190,12 @@ void fragment() {
         var byId = model.Walls.ToDictionary((wall) => wall.Id);
         foreach (var opening in model.Openings)
         {
-            if (!byId.TryGetValue(opening.WallId, out var wall)) continue;
+            if (!byId.TryGetValue(opening.WallId, out var wall) || Draws?.Invoke(opening.Id) == false) continue;
             if (PlaceOpening(opening, wall, groundTop) is { } node) AddChild(node);
         }
         foreach (var piece in model.Furniture)
         {
+            if (Draws?.Invoke(piece.Id) == false) continue;
             if (PlaceFurniture(model, piece, groundTop) is { } node)
             {
                 AddChild(node);
@@ -200,7 +204,7 @@ void fragment() {
             }
         }
         foreach (var stair in model.Stairs) AddChild(PlaceStair(model, stair));
-        foreach (var roof in model.Roofs) AddChild(PlaceRoof(roof));
+        foreach (var roof in model.Roofs) if (Draws?.Invoke(roof.Id) != false) AddChild(PlaceRoof(roof));
         foreach (var (story, list) in rooms)
         {
             foreach (var room in list)
@@ -282,6 +286,9 @@ void fragment() {
             .OrderBy((hole) => hole.A)
             .ToList();
         var shapes = new Shapes();
+        // Over a doorway: its own mesh, put away when the wall is cut down (squashed with it, it lay across the way through).
+        var heads = new Shapes();
+        var headed = false;
         Material? Side(Vector3 n, bool capA, bool capB)
         {
             if (n.Z > 0.5f) return plusMat;
@@ -290,10 +297,11 @@ void fragment() {
             if (n.X > 0.5f && !capB) return null;
             return Trim;
         }
-        void Piece(float a, float b, float y0, float y1, bool capA, bool capB)
+        void Piece(float a, float b, float y0, float y1, bool capA, bool capB, bool head = false)
         {
             if (b - a < 0.005f || y1 - y0 < 0.005f) return;
-            shapes.Box(new Vector3(a, y0, -t / 2), new Vector3(b, y1, t / 2), (n) => Side(n, capA, capB));
+            headed |= head;
+            (head ? heads : shapes).Box(new Vector3(a, y0, -t / 2), new Vector3(b, y1, t / 2), (n) => Side(n, capA, capB));
         }
         var cursor = x0;
         var first = true;
@@ -301,14 +309,26 @@ void fragment() {
         {
             if (hole.A > cursor) Piece(cursor, hole.A, 0, h, first ? !joinA : true, true);
             if (hole.Sill > 0.01f) Piece(hole.A, hole.B, 0, hole.Sill, false, false);
-            if (hole.Top < h - 0.01f) Piece(hole.A, hole.B, hole.Top, h, false, false);
+            if (hole.Top < h - 0.01f) Piece(hole.A, hole.B, hole.Top, h, false, false, hole.Sill <= 0.01f);
             cursor = Mathf.Max(cursor, hole.B);
             first = false;
         }
         if (x1 > cursor) Piece(cursor, x1, 0, h, first ? !joinA : true, !joinB);
         var mesh = new MeshInstance3D { Name = "Body", Mesh = shapes.Commit() };
         holder.AddChild(mesh);
+        if (headed) holder.AddChild(new MeshInstance3D { Name = DoorHeads, Mesh = heads.Commit() });
         return holder;
+    }
+
+    /// <summary>The part of a drawn wall over its doorways.</summary>
+    const string DoorHeads = "DoorHeads";
+
+    /// <summary>A wall cut down to a stub leaves its doorways open: what is over them goes, and comes back with the wall.</summary>
+    public static void CutHeads(Node3D wall, bool cut)
+    {
+        if (wall.GetNodeOrNull<MeshInstance3D>(DoorHeads) is not { } heads || heads.Visible == !cut) return;
+        heads.Visible = !cut;
+        heads.ProcessMode = cut ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
     }
 
     Node3D? PlaceOpening(Opening opening, WallSegment wall, float groundTop)

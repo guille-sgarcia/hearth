@@ -1,0 +1,60 @@
+# Paper grocery bag, carried by residents coming home from the shop. Metres, Z-up in Sculta, Y-up in the GLB.
+# The bag stands on z = 0, its wide faces look along y; the two cord handles meet over the middle at z = 0.435,
+# which is where the hand holds it. A loaf, leeks, two apples and a carton show at the top.
+units("m")
+
+kraft_c = (0.700, 0.520, 0.330)
+cord_c = (0.560, 0.400, 0.240)
+crust_c = (0.720, 0.430, 0.170)
+cut_c = (0.930, 0.800, 0.560)
+apple_c = (0.700, 0.130, 0.090)
+stem_c = (0.300, 0.200, 0.110)
+leek_c = (0.860, 0.900, 0.740)
+leaf_c = (0.260, 0.450, 0.170)
+carton_c = (0.900, 0.910, 0.890)
+band_c = (0.200, 0.400, 0.560)
+print_c = (0.230, 0.340, 0.200)
+
+W = 0.135
+D = 0.080
+H = 0.300
+
+# The bag's outline at height u (0 the foot, 1 the mouth), once round: 16 steps along each wide face, 8 along each end.
+# Faces bow out over what is inside; the ends are creased inwards, more towards the mouth, which is cut with pinking shears.
+def tri(t) = 1 - abs(2 * t - 1)
+def bow(t, u, s) = 0.007 * sin(t * pi) * sin(u * pi) + 0.0022 * sin(t * 37 + u * 9 + s) * u * tri(t)
+def tuck(t, u) = (0.004 + 0.020 * u) * tri(t)
+def face(u, s, z) = [(s * (-W + 2 * W * i / 16), s * (-D - bow(i / 16, u, s)), H * u + z * (i % 2)) for i in range(16)]
+def end(u, s, z) = [(s * (W - tuck(i / 8, u)), s * (-D + 2 * D * i / 8), H * u + z * (i % 2)) for i in range(8)]
+def row(u, z) = face(u, 1, z) + end(u, 1, z) + face(u, -1, z) + end(u, -1, z)
+bag_paper = sheet([row(0, 0), row(0.12, 0), row(0.3, 0), row(0.5, 0), row(0.7, 0), row(0.86, 0), row(0.98, 0.0045)], t=0.0022, closed=true) | mat("bag_kraft", color=kraft_c, roughness=0.92) | smooth(angle=22)
+bag_base = box(2 * W - 0.004, 2 * D - 0.004, 0.004) | move(0, 0, 0.002) | mat("bag_kraft_base", color=kraft_c, roughness=0.92)
+
+# A sprig printed on both faces.
+sprig_p = [(0.0, 0.0), (0.010, 0.007), (0.017, 0.020), (0.017, 0.034), (0.010, 0.028), (0.003, 0.016)]
+def sprig(turn) = [extrude2d(sprig_p, -0.0006, 0.0006) | rot(0, 0, a) | move(0, y, 0) for (a, y) in [(-34, 0.012), (-30, 0.030), (62, 0.012), (58, 0.030), (13, 0.048)]] + [extrude2d([(-0.0012, 0), (0.0012, 0), (0.0012, 0.052), (-0.0012, 0.052)], -0.0006, 0.0006)] | rot(90, 0, 0) | move(0, -D - 0.0083, 0.105) | rot(0, 0, turn)
+bag_print = [sprig(0), sprig(180)] | mat("bag_print", color=print_c, roughness=0.92)
+
+# Twisted paper cord, each handle rising from inside its face and leaning in to the hand.
+def hx(k) = -0.048 * cos(k * pi / 12)
+def hz(k) = 0.300 + 0.135 * sqrt(abs(sin(k * pi / 12)))
+def hy(k) = 0.074 - 0.068 * sin(k * pi / 12)
+bag_handle_a = tube([(-0.048, 0.075, 0.262)] + [(hx(k), hy(k), hz(k)) for k in range(13)] + [(0.048, 0.075, 0.262)], r=0.0036) | mat("bag_cord", color=cord_c, roughness=0.85) | smooth(angle=60)
+bag_handle_b = tube([(-0.048, -0.075, 0.262)] + [(hx(k), -hy(k), hz(k)) for k in range(13)] + [(0.048, -0.075, 0.262)], r=0.0036) | mat("bag_cord_b", color=cord_c, roughness=0.85) | smooth(angle=60)
+
+# A loaf, leaning out over the end.
+bag_loaf = revolve([(0, 0), (0.018, 0.006), (0.027, 0.03), (0.030, 0.09), (0.030, 0.24), (0.026, 0.29), (0.016, 0.318), (0, 0.325)], segs=20) | rot(0, 9, 0) | move(0.052, -0.024, 0.118) | mat("bag_crust", color=crust_c, roughness=0.8) | smooth(angle=50)
+bag_slashes = [box(0.034, 0.010, 0.006) | rot(0, 34, 0) | move(0, -0.0265, 0.190 + 0.044 * k) for k in range(3)] | rot(0, 9, 0) | move(0.052, -0.024, 0.118) | mat("bag_crumb", color=cut_c, roughness=0.9)
+
+# Two leeks at the other end: white shanks opening into flat green leaves.
+def leek(x, y, lean, turn) = tube([(0, 0, 0), (0, 0, 0.16)], r=0.011) | rot(0, lean, turn) | move(x, y, 0.15)
+bag_leeks = [leek(-0.085, 0.020, -9, 0), leek(-0.066, -0.014, -5, 30)] | mat("bag_leek", color=leek_c, roughness=0.6) | smooth(angle=50)
+def leaf(x, y, z, turn, out, tall) = sheet([[(out * v * v - 0.003, s * (0.011 + 0.006 * sin(v * pi)) * (1 - 0.92 * v * v * v * v), tall * v - 0.035 * v * v * v) for s in [-1, 0, 1]] for v in [0, 0.2, 0.4, 0.6, 0.8, 1.0]], t=0.0016) | rot(0, 0, turn) | move(x, y, z)
+bag_leaves = [leaf(-0.106, 0.020, 0.295, 180, 0.050, 0.125), leaf(-0.108, 0.022, 0.295, 120, 0.032, 0.140), leaf(-0.106, 0.018, 0.295, 235, 0.036, 0.110), leaf(-0.078, -0.020, 0.298, 200, 0.034, 0.130), leaf(-0.080, -0.022, 0.298, 285, 0.036, 0.105), leaf(-0.078, -0.018, 0.298, 140, 0.026, 0.118)] | mat("bag_leaf", color=leaf_c, roughness=0.65) | smooth(angle=40)
+
+# Apples against the front, and the shoulder of a milk carton behind them.
+apple_p = [(0, 0.006), (0.012, 0), (0.026, 0.008), (0.035, 0.028), (0.034, 0.045), (0.024, 0.060), (0.010, 0.062), (0, 0.054)]
+bag_apples = [revolve(apple_p, segs=20) | move(-0.018, -0.036, 0.258), revolve(apple_p, segs=20) | rot(14, 10, 0) | move(-0.043, 0.034, 0.246)] | mat("bag_apple", color=apple_c, roughness=0.35) | smooth(angle=60)
+bag_stems = tube([(-0.018, -0.036, 0.310), (-0.015, -0.036, 0.330)], r=0.0016) | mat("bag_stem", color=stem_c, roughness=0.8)
+bag_carton = extrude2d([(-0.030, 0), (0.030, 0), (0.030, 0.17), (0.004, 0.205), (0.004, 0.225), (-0.004, 0.225), (-0.004, 0.205), (-0.030, 0.17)], -0.028, 0.028) | rot(90, 0, 0) | move(0.024, 0.044, 0.09) | mat("bag_carton", color=carton_c, roughness=0.5)
+bag_carton_band = box(0.0608, 0.0568, 0.026) | move(0.024, 0.044, 0.243) | mat("bag_carton_band", color=band_c, roughness=0.5)

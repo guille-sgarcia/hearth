@@ -81,6 +81,8 @@ public sealed class AgentLife : JsObject
     public GoalBook? Goals { get; set; }
     /// <summary>The day the played person's own shift was last counted (<see cref="Life.NoteWorked"/>).</summary>
     public double? Worked { get; set; }
+    /// <summary>What this person used in the last couple of hours, and when (sim minutes), so a loaded game goes on choosing as the saved one did. Null when nothing.</summary>
+    public Dictionary<string, double>? Used { get; set; }
 
     // Derived each life minute; not saved.
     [JsonIgnore] public double Mood { get; set; }

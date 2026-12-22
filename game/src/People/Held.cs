@@ -27,6 +27,32 @@ public partial class Person
         }
     }
 
+    /// <summary>Whose hand it is (the sim's id): an umbrella is that person's own colour. Set it before <see cref="Held"/>.</summary>
+    public string? HeldOwner { get; set; }
+
+    static readonly Dictionary<string, Material> _cloths = new();
+
+    /// <summary>Give the umbrella's cloth this person's colour (one material a colour, shared).</summary>
+    static void DyeUmbrella(Node3D umbrella, string? owner)
+    {
+        var hex = HeldProps.UmbrellaColour(owner);
+        foreach (var node in umbrella.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is not MeshInstance3D { Mesh: { } mesh } cloth) continue;
+            for (var i = 0; i < mesh.GetSurfaceCount(); i++)
+            {
+                if (mesh.SurfaceGetMaterial(i) is not BaseMaterial3D own || own.ResourceName != HeldProps.UmbrellaCloth) continue;
+                if (!_cloths.TryGetValue(hex, out var dyed))
+                {
+                    var copy = (BaseMaterial3D)own.Duplicate();
+                    copy.AlbedoColor = Color.FromHtml(hex);
+                    _cloths[hex] = dyed = copy;
+                }
+                cloth.SetSurfaceOverrideMaterial(i, dyed);
+            }
+        }
+    }
+
     /// <summary>The drawn prop in hand, if any (for stills and tests).</summary>
     public Node3D? HeldNode => _heldNode;
 
@@ -59,6 +85,7 @@ public partial class Person
             root.QueueFree();
             shown = part;
         }
+        if (prop.Item == "umbrella") DyeUmbrella(root, HeldOwner);
         // (The skeleton is in body units under the figure's world scale: a carried prop keeps its true
         // size; a hanging one is set upright in world units each frame, see KeepHeldUpright.)
         float body = Math.Max(0.01f, Figure.Plan.Marks.Scale);

@@ -191,6 +191,8 @@ public static class CreatorDraft
             throw;
         }
         SeedStories(world, members, ids);
+        // A bed each, and what else the house is short of.
+        foreach (var _ in added) Furnish.Settle(world, householdId);
         return added;
     }
 

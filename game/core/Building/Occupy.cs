@@ -272,11 +272,12 @@ public static class Occupy
         };
     }
 
-    public static void PublishModel(HouseholdModel? model)
+    public static void PublishModel(HouseholdModel? model, bool ashBath = false)
     {
         var placed = model != null &&
             model.Walls.Count + (model.Terrain?.Count ?? 0) + (model.Addresses?.Count ?? 0) + (model.Floors?.Count ?? 0) + model.Stairs.Count > 0;
-        SetWalkField(placed && model != null ? FieldFromModel(model) : null);
+        var next = placed && model != null ? FieldFromModel(model) : new WalkField();
+        SetWalkField(ashBath ? AshBath.Close(next) : next);
     }
 
     private static bool HitsSpan(SolidSpan span, Vec2 point, double radius) => Geom.DistToSegment(span.A, span.B, point) <= span.Thickness / 2 + radius;

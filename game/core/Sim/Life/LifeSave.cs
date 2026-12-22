@@ -63,6 +63,11 @@ public static class LifeSave
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
         if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
         LifeGoals.Clean(life);
+        if (life.Used != null)
+        {
+            foreach (var id in life.Used.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Used.Remove(id);
+            if (life.Used.Count == 0) life.Used = null;
+        }
     }
 
     public static void CleanWorld(World world)
