@@ -38,14 +38,14 @@ public static class SocialModel
 
     public static void MarkSpeaking(World world)
     {
-        var voiced = new HashSet<string>();
-        foreach (var group in world.Society?.Groups ?? new List<Conversation>())
-        {
-            foreach (var id in group.MemberIds) voiced.Add(id);
-        }
+        var groups = world.Society?.Groups;
         foreach (var agent in world.Agents)
         {
-            if (voiced.Contains(agent.Id)) SPEAKING.AddOrUpdate(agent, new Flag());
+            var voiced = false;
+            if (groups != null) foreach (var group in groups) if (group.MemberIds.Contains(agent.Id)) { voiced = true; break; }
+            var was = SPEAKING.TryGetValue(agent, out _);
+            if (voiced == was) continue;
+            if (voiced) SPEAKING.AddOrUpdate(agent, new Flag());
             else SPEAKING.Remove(agent);
         }
     }
@@ -156,6 +156,7 @@ public static class SocialModel
         society.Gatherings ??= new();
         society.Openings ??= new();
         if (!double.IsFinite(society.NextId)) society.NextId = 1;
+        if (Settled(world, society)) return;
         society.Feelings = society.Feelings.FindAll((row) => row != null && row.From != null && row.To != null && row.From != row.To);
         foreach (var row in society.Feelings)
         {
@@ -184,7 +185,7 @@ public static class SocialModel
         society.Kin = society.Kin.FindAll((link) => ids.Contains(link.A) && ids.Contains(link.B) && link.A != link.B);
         society.Groups = society.Groups.FindAll((group) => group.MemberIds.Count(ids.Contains) >= 2);
         foreach (var group in society.Groups) group.MemberIds = group.MemberIds.FindAll(ids.Contains);
-        // Index the rows once; the pairs are looked up n² times.
+        // Index the rows once; the pairs are looked up n² times. (Kept for the next calls: see Settled.)
         var rows = new Dictionary<(string, string), DirectedFeelings>();
         foreach (var row in society.Feelings) rows.TryAdd((row.From, row.To), row);
         foreach (var from in world.Agents)
@@ -198,19 +199,97 @@ public static class SocialModel
                 rows[(from.Id, to.Id)] = grown;
             }
         }
+        var pairs = new List<(DirectedFeelings, DirectedFeelings)>();
         foreach (var from in world.Agents)
         {
             foreach (var to in world.Agents)
             {
                 if (string.CompareOrdinal(from.Id, to.Id) >= 0) continue;
-                if (rows.TryGetValue((from.Id, to.Id), out var ab) && rows.TryGetValue((to.Id, from.Id), out var ba)) PullApart(ab, ba);
+                if (rows.TryGetValue((from.Id, to.Id), out var ab) && rows.TryGetValue((to.Id, from.Id), out var ba))
+                {
+                    PullApart(ab, ba);
+                    pairs.Add((ab, ba));
+                }
             }
         }
+        var agentIds = new string[world.Agents.Count];
+        for (var i = 0; i < agentIds.Length; i++) agentIds[i] = world.Agents[i].Id;
+        society.Index = new SocietyIndex { Feelings = society.Feelings, Count = society.Feelings.Count, AgentIds = agentIds, Ids = ids, Rows = rows, Pairs = pairs };
     }
+
+    /// <summary>
+    /// The society was whole at the last call and has the same people and rows: do what the full pass would
+    /// (clamp every feeling, keep each pair a step apart, drop anyone gone from the lists) without building
+    /// its tables again. It is asked tens of times a substep.
+    /// </summary>
+    static bool Settled(World world, Society society)
+    {
+        if (society.Index is not { } index || !ReferenceEquals(index.Feelings, society.Feelings) || index.Count != society.Feelings.Count || index.AgentIds.Length != world.Agents.Count) return false;
+        for (var i = 0; i < index.AgentIds.Length; i++) if (!string.Equals(index.AgentIds[i], world.Agents[i].Id, StringComparison.Ordinal)) return false;
+        if (society.Openings.Count < OPENINGS.Length) return false;
+        var ids = index.Ids;
+        foreach (var spec in OPENINGS)
+        {
+            SocialOpening? opening = null;
+            foreach (var item in society.Openings) if (item.Id == spec.Id) { opening = item; break; }
+            if (opening == null) return false;
+            opening.Place = spec.Place;
+            opening.Detail = spec.Detail;
+            foreach (var id in opening.KnownBy) if (!ids.Contains(id)) return false;
+        }
+        var siblings = !ids.Contains("mira") || !ids.Contains("jonah");
+        foreach (var link in society.Kin)
+        {
+            if (link.Kind == "sibling" && SamePair(link.A, link.B, "mira", "jonah")) siblings = true;
+            if (link.A == link.B || !ids.Contains(link.A) || !ids.Contains(link.B)) return false;
+        }
+        if (!siblings) return false;
+        foreach (var row in society.Feelings)
+        {
+            if (!Whole(row.Friendship)) row.Friendship = Clamp(row.Friendship);
+            if (!Whole(row.Trust)) row.Trust = Clamp(row.Trust);
+            if (!Whole(row.Respect)) row.Respect = Clamp(row.Respect);
+            if (!Whole(row.Attraction)) row.Attraction = Clamp(row.Attraction);
+            if (!Whole(row.Familiarity)) row.Familiarity = Clamp(row.Familiarity);
+            if (!Whole(row.Closeness)) row.Closeness = Clamp(row.Closeness);
+            if (!Whole(row.Resentment)) row.Resentment = Clamp(row.Resentment);
+        }
+        // (Whoever is walking the groups holds the old list, as before: talks end while they are walked.)
+        if (society.Groups.Count > 0)
+        {
+            var groups = new List<Conversation>(society.Groups.Count);
+            foreach (var group in society.Groups)
+            {
+                var here = 0;
+                foreach (var id in group.MemberIds) if (ids.Contains(id)) here++;
+                if (here < 2) continue;
+                var members = new List<string>(group.MemberIds.Count);
+                foreach (var id in group.MemberIds) if (ids.Contains(id)) members.Add(id);
+                group.MemberIds = members;
+                groups.Add(group);
+            }
+            society.Groups = groups;
+        }
+        foreach (var (a, b) in index.Pairs)
+        {
+            if (a.Friendship == b.Friendship) a.Friendship = Clamp(a.Friendship + 1);
+            if (a.Trust == b.Trust) a.Trust = Clamp(a.Trust + 1);
+            if (a.Respect == b.Respect) a.Respect = Clamp(a.Respect + 1);
+            if (a.Attraction == b.Attraction) a.Attraction = Clamp(a.Attraction + 1);
+            if (a.Familiarity == b.Familiarity) a.Familiarity = Clamp(a.Familiarity + 1);
+            if (a.Closeness == b.Closeness) a.Closeness = Clamp(a.Closeness + 1);
+            if (a.Resentment == b.Resentment) a.Resentment = Clamp(a.Resentment + 1);
+        }
+        return true;
+    }
+
+    /// <summary>Already as <see cref="Clamp"/> leaves it (a whole number over 0 and up to 100).</summary>
+    static bool Whole(double value) => value > 0 && value <= 100 && value == Math.Floor(value);
 
     public static DirectedFeelings Feelings(World world, string from, string to)
     {
         EnsureSociety(world);
+        if (world.Society.Index is { } index && ReferenceEquals(index.Feelings, world.Society.Feelings) && index.Count == index.Feelings.Count && index.Rows.TryGetValue((from, to), out var known)) return known;
         var found = world.Society.Feelings.FirstOrDefault((row) => row.From == from && row.To == to);
         if (found != null) return found;
         var row = new DirectedFeelings { From = from, To = to };
@@ -254,7 +333,8 @@ public static class SocialModel
     public static bool IsKin(World world, string a, string b, string? kind = null)
     {
         EnsureSociety(world);
-        return world.Society.Kin.Any((link) => SamePair(link.A, link.B, a, b) && (kind == null || link.Kind == kind));
+        foreach (var link in world.Society.Kin) if (SamePair(link.A, link.B, a, b) && (kind == null || link.Kind == kind)) return true;
+        return false;
     }
 
     public static List<string> KinIds(World world, string id)
