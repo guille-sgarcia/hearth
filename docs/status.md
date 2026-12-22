@@ -20,7 +20,7 @@ Details are in `game/README.md` (What the house came with, Queue, Held things).
 - A loaded game forgot what each person had used in the last two and a half hours, so people chose differently within minutes of loading. It is saved now.
 
 **Tests**
-- STATUS_TESTS
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 819 tests. Stills from the play scene, the HUD preview and the Studio were looked at.
 - `RomanceFeudTests` now runs four seeds instead of two. Rivalries are too rare for two: over 16 seeds 7 had one, and over 17 with the bathroom 4 did. Every limit doubled with the runs, except that one rivalry is still what is asked for, so that one check is looser per run than it was.
 - No golden trace or save changed.
 
