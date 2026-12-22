@@ -95,6 +95,7 @@ public partial class Main : Node3D
         var passers = true;
         var maxPassers = Townsfolk.CAP;
         double memEvery = 0;
+        var benchEffects = false;
         string? bench = null, benchShots = null, benchStops = null;
         var benchFrames = (Settle: 90, Sample: 300);
         foreach (var arg in OS.GetCmdlineUserArgs())
@@ -125,9 +126,14 @@ public partial class Main : Node3D
                 case "--debug": debug = true; break;
                 case "--census": _census = true; break;
                 case "--bench": bench = value; break;
+                case "--bench-effects": benchEffects = true; break;
                 case "--bench-shots": benchShots = value; break;
                 case "--bench-stops": benchStops = value; break;
                 case "--bench-frames" when value.Split(',') is [var bf, var bs] && int.TryParse(bf, out var settleFor) && int.TryParse(bs, out var sampleFor): benchFrames = (settleFor, sampleFor); break;
+                case "--figure-cache" when value == "off": FigureCache.Off = true; break;
+                case "--timings": PeopleView.Timings = Field.Check = true; break;
+                case "--batches" when value == "off": LaneBatches.Off = true; break;
+                case "--figure-lods" when value == "off": MeshData.NoLods = true; break;
                 case "--mem": memEvery = double.TryParse(value, CultureInfo.InvariantCulture, out var me) && me > 0 ? me : 1; break;
                 case "--max-people" when int.TryParse(value, out var most): maxPeople = most; break;
                 case "--play": play = value; break;
@@ -210,6 +216,7 @@ public partial class Main : Node3D
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         AddChild(_view);
+        _view.Batches.Also(shells);
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         PortraitView.Watch(GetTree(), _people);
@@ -247,10 +254,12 @@ public partial class Main : Node3D
 
         if (bench != null)
         {
-            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames);
+            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects };
             AddChild(_bench);
         }
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        // (A still and the bench want the same picture every time.)
+        if (_shot == null && bench == null) AddChild(new FrameKeeper());
         // The portrait draws at the main view's sample count, so the figures' pipelines serve both.
         _portrait.Msaa3D = GetViewport().Msaa3D;
         // A still's --picture is for that still: it does not change the player's saved choice.

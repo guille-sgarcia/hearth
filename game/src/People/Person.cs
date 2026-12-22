@@ -133,6 +133,12 @@ public partial class Person : Node3D
     /// <summary>A foot strikes the ground: which (1 left, -1 right) and where (world).</summary>
     public event Action<int, Vector3>? Footfall;
 
+    /// <summary>Seconds between poses (0: every frame). The view sets it by how far away and how much in the picture the person is.</summary>
+    public float Every;
+    /// <summary>Too far for the face to show: its moves are left alone.</summary>
+    public bool FaceHidden;
+    float _waited;
+
     public PoseKind Kind { get; private set; } = PoseKind.Idle;
     /// <summary>A still's walk phase (radians through the cycle); the studio and the creator set it.</summary>
     public float Phase;
@@ -144,7 +150,7 @@ public partial class Person : Node3D
     Expression _moodNow = FaceMap.For("content", 0.3f), _react;
     float _reactW, _reactT = 99, _faceTime;
     readonly float[] _face = new float[7];
-    readonly float[] _manual = new float[7];
+    readonly float[] _manual = new float[7], _want = new float[7];
     /// <summary>Set by the bench: every person built from here on moves, blinks and glances the same way each run.</summary>
     public static int? Seed;
     readonly Random _rng = Seed is { } seed ? new Random(seed) : new Random();
@@ -268,6 +274,15 @@ public partial class Person : Node3D
         float dt = (float)delta;
         Wind.Stir(dt);
         if (Figure is null) return;
+        // (Nobody sees the pose of someone hidden; someone far off or out of the picture is posed less often.)
+        if (!Frozen)
+        {
+            if (!Visible) return;
+            _waited += dt;
+            if (_waited < Every) return;
+            dt = _waited;
+            _waited = 0;
+        }
         Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
         Figure.Posing.CarryGrip = HeldProps.For(_held) is { Grip: > 0 };
         if (!Frozen) Step(dt);
@@ -433,6 +448,7 @@ public partial class Person : Node3D
     /// </summary>
     void Face(float dt)
     {
+        if (FaceHidden && !Frozen) return;
         _faceTime += dt;
         _moodNow = Expression.Lerp(_moodNow, Mood, 1 - MathF.Exp(-dt / 0.7f));
         bool asleep = Kind == PoseKind.Sleep;
@@ -441,7 +457,8 @@ public partial class Person : Node3D
         float rw = FaceMap.ReactionEnvelope(_reactT) * _reactW;
         if (rw > 0 && !asleep) face = face.Over(_react, rw);
 
-        var want = new float[7];
+        var want = _want;
+        want[6] = 0;
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
         if (asleep) want[0] = Figure.RestJaw + 0.07f;

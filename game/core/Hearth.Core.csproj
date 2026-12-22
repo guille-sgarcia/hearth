@@ -5,6 +5,9 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>Hearth.Core</RootNamespace>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Running from the editor or the command line uses the Debug build: it is compiled optimised too, since the figure
+         cutter, the poses and the sim are all maths (unoptimised they took about twice as long). -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Sim/Look/LookData.g.json" LogicalName="Hearth.Core.Sim.Look.LookData.g.json" />

@@ -172,7 +172,7 @@ public partial class Bench : Node
         var wall = _lastFrameAt == 0 ? 0 : Stopwatch.GetElapsedTime(_lastFrameAt, now).TotalMilliseconds;
         _lastFrameAt = now;
         _clock += delta;
-        if (_firstFrameMs == 0 && Engine.GetFramesDrawn() > 0)
+        if (_firstFrameMs == 0 && LaneBatches.Frames() > 0)
         {
             _firstFrameMs = Godot.Time.GetTicksMsec();
             Print($"first frame at {_firstFrameMs} ms");
@@ -186,7 +186,7 @@ public partial class Bench : Node
     void Close()
     {
         var ms = Stopwatch.GetElapsedTime(_begin).TotalMilliseconds;
-        if (_at < 0) { if (Engine.GetFramesDrawn() > 2) _worstIn = Math.Max(_worstIn, ms); return; }
+        if (_at < 0) { if (LaneBatches.Frames() > 2) _worstIn = Math.Max(_worstIn, ms); return; }
         if (_frame <= _settle || _done) return;
         _script.Add(ms);
         _allocated += GC.GetAllocatedBytesForCurrentThread() - _beginBytes;
@@ -196,16 +196,16 @@ public partial class Bench : Node
     {
         if (_at < 0)
         {
-            if (_game.People.BuildQueue > 0 || _game.People.Built < _game.People.Agents || PeopleView.Pending > 0 || Engine.GetFramesDrawn() < 2) return;
+            if (_game.People.BuildQueue > 0 || _game.People.Built < _game.People.Agents || PeopleView.Pending > 0 || !_game.View.Batches.Done || LaneBatches.Frames() < 2) return;
             _report["all_figures_ms"] = Godot.Time.GetTicksMsec();
             Print($"figures in at {Godot.Time.GetTicksMsec()} ms");
             Go(0);
             return;
         }
         _frame++;
-        if (_frame <= _settle) return;
+        if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
-        if (_frame > _settle + 1)
+        if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
         {
             // (This frame's delta is the last one's cost.)
             _wall.Add(wall);
@@ -215,14 +215,10 @@ public partial class Bench : Node
             _gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
         }
         if (_frame <= _settle + _sample) return;
-        if (_frame == _settle + _sample + 1)
-        {
-            Row(view);
-            if (_shots == null) { Next(); return; }
-            // The still is at the picture's own scale, and gets a few frames at it.
-            GetViewport().Scaling3DScale = _scale;
-        }
+        // The counts and the still are at the picture's own scale (what is drawn follows the size on screen), after a few frames at it.
+        if (_frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
         if (_frame <= _settle + _sample + 4) return;
+        Row(view);
         if (_shots != null)
         {
             Directory.CreateDirectory(_shots);
@@ -233,12 +229,60 @@ public partial class Bench : Node
 
     void Next()
     {
+        if (EffectCosts && _stops[_at].Name == "people" && _effect < 0 && _costs.Count == 0) { _effect = 0; _effectFrame = 0; return; }
+        _effect = -1;
         if (_at + 1 < _stops.Length) Go(_at + 1);
         else Finish();
     }
 
+    // ---- What each effect costs (--bench-effects) ----------------------------------------------
+
+    /// <summary>Set by <c>--bench-effects</c>: at the close stop, turn each effect off in turn and time the card.</summary>
+    public bool EffectCosts;
+    int _effect = -1, _effectFrame;
+    readonly JsonObject _costs = new();
+    double _whole;
+    System.Action? _back;
+
+    (string Name, System.Func<System.Action> Off)[] Effects()
+    {
+        var env = _game.Air.Env;
+        var view = GetViewport();
+        System.Func<System.Action> Flag(System.Func<bool> get, System.Action<bool> set) => () => { var was = get(); set(false); return () => set(was); };
+        return
+        [
+            ("everything on", () => () => { }),
+            ("bounced light (SDFGI)", Flag(() => env.SdfgiEnabled, (v) => env.SdfgiEnabled = v)),
+            ("indirect light (SSIL)", Flag(() => env.SsilEnabled, (v) => env.SsilEnabled = v)),
+            ("reflections (SSR)", Flag(() => env.SsrEnabled, (v) => env.SsrEnabled = v)),
+            ("corner shade (SSAO)", Flag(() => env.SsaoEnabled, (v) => env.SsaoEnabled = v)),
+            ("volumetric fog", Flag(() => env.VolumetricFogEnabled, (v) => env.VolumetricFogEnabled = v)),
+            ("glow", Flag(() => env.GlowEnabled, (v) => env.GlowEnabled = v)),
+            ("sun shadows", Flag(() => _game.Air.Sun.ShadowEnabled, (v) => _game.Air.Sun.ShadowEnabled = v)),
+            ("4x MSAA", () => { var was = view.Msaa3D; view.Msaa3D = Viewport.Msaa.Disabled; return () => view.Msaa3D = was; }),
+            ("a 70% render scale", () => { PictureSettings.SetScale(view, 0.7f); return () => PictureSettings.SetScale(view, _scale); }),
+        ];
+    }
+
+    void Effect(double wall)
+    {
+        var all = Effects();
+        var (settle, sample) = Software ? (3, 2) : (40, 60);
+        if (_effectFrame == 0) { foreach (var list in new[] { _gpu, _wall }) list.Clear(); _back = all[_effect].Off(); }
+        _effectFrame++;
+        if (_effectFrame > settle) _gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()));
+        if (_effectFrame < settle + sample) return;
+        var ms = At(_gpu, 0.5);
+        if (_effect == 0) _whole = ms;
+        _costs[all[_effect].Name] = R(_effect == 0 ? ms : _whole - ms);
+        Print(_effect == 0 ? $"effects: a frame costs the card {ms:0.00} ms with everything on" : $"effects: {all[_effect].Name} {_whole - ms:0.00} ms ({(_whole - ms) / Math.Max(0.001, _whole):P0})");
+        _back!();
+        _effectFrame = 0;
+        if (++_effect >= all.Length) Next();
+    }
+
     float _scale = 1;
-    /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and measured at half scale (the counts are the same).</summary>
+    /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
     void Go(int stop)
@@ -309,6 +353,7 @@ public partial class Bench : Node
     void Finish()
     {
         _done = true;
+        if (_game.View.Batches.Aside() is { Length: > 0 } aside) Print($"batches aside at the last stop: {aside}");
         _report["version"] = 1;
         _report["adapter"] = RenderingServer.GetVideoAdapterName();
         _report["api"] = RenderingServer.GetVideoAdapterApiVersion();
@@ -322,6 +367,8 @@ public partial class Bench : Node
         _report["picture"] = PictureSettings.Applied?.ToString().ToLowerInvariant() ?? "";
         _report["first_frame_ms"] = _firstFrameMs;
         _report["worst_script_ms_arriving"] = R(_worstIn);
+        _report["gc_pause_ms"] = R(GC.GetTotalPauseDuration().TotalMilliseconds);
+        _report["gc_full"] = GC.CollectionCount(2);
         var builds = new JsonObject();
         foreach (var (id, ms) in _builds) builds[id] = R(ms, 0);
         _report["figure_builds_ms"] = builds;
@@ -333,6 +380,7 @@ public partial class Bench : Node
         _report["rss_peak_mb"] = R(peak / 1024.0, 0);
         _report["scene"] = MemoryProbe.Counts(GetTree().Root);
         _report["sim_ms_per_substep"] = SimCost();
+        if (_costs.Count > 0) _report["effects_gpu_ms"] = _costs;
         _report["stops"] = _rows;
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }

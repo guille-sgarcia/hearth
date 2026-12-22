@@ -42,7 +42,7 @@ public partial class Figure : Node3D
     public readonly List<HairSwing> Swings = new();
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
-    readonly float[] _face = new float[7];
+    readonly float[] _face = new float[7], _sent = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
     /// <summary>How long each stage of the last build took (ms).</summary>
     public static readonly Dictionary<string, double> LastBuild = new();
 
@@ -58,9 +58,17 @@ public partial class Figure : Node3D
         Prof.Spent.Clear();
         void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); lap = now; }
 
-        float lift = PersonShape.ShoeLift(look.ShoeStyle);
-        var person = PersonShape.ShapeKept(look, lift);
-        Mark("shape");
+        var cut = FigureCache.Take(look);
+        if (cut is not null) Mark("read");
+        else
+        {
+            cut = FigureCut.Of(look, Mark);
+            FigureCache.Keep(look, cut);
+            Mark("kept");
+        }
+        cut.MakeLight();
+        Mark("light meshes");
+        var person = cut.Person;
         var plan = person.Plan;
         var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look };
         fig.Scaled = new Node3D { Name = "Scaled", Scale = Vector3.One * plan.Marks.Scale };
@@ -68,113 +76,113 @@ public partial class Figure : Node3D
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
         fig.Scaled.AddChild(fig.Skeleton);
         var skin = BodyMesh.Bind(plan.Joints);
-        fig.Posing = new Posing(plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" };
-
-        // Side by side, across the cores: the body's blend shapes and paint; the body's field (kept
-        // per shape), then the clothes, the shoes and the hair cut from it. Only the Godot resources
-        // are made here on the main thread, after.
-        var prepTask = System.Threading.Tasks.Task.Run(() => BodyMesh.Prepare(person));
-        var paintTask = System.Threading.Tasks.Task.Run(() => SkinPaint.Paint(person));
-        var faceTask = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(person));
-        var outfit = new Dressing();
-        BodyFields.For(person, outfit);
-        Mark("body field");
-        int hairBase = Bone.Count + Outfit.BoneCount(look);
-        var hairTask = System.Threading.Tasks.Task.Run(() => { using (Prof.Lap("hair (worker)")) return HairBuilder.Build(person, outfit, hairBase); });
-        using (Prof.Lap("outfit (worker)")) Wardrobe.Dress(person, outfit);
-        if (outfit.Bones.Count != Outfit.BoneCount(look)) throw new InvalidOperationException("the clothes' bone count changed");
-        Mark("outfit");
-        var hair = hairTask.Result;
-        Mark("hair");
-        var colors = paintTask.Result;
-        var prep = prepTask.Result;
-        Mark("paint+shapes");
-        var asset = person.Human.Asset;
-        Func<int, bool>? keep = null;
-        if (outfit.Covered is not null)
-        {
-            var P = person.Human.Positions;
-            var hidden = new bool[asset.Welded];
-            for (int v = 0; v < asset.Welded; v++) hidden[v] = outfit.Covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-            keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
-        }
-        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves, prep);
-        fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look, faceTask.Result) };
+        fig.Posing = new Posing(plan) { Skirted = FigureCut.Skirted(look), Sets = cut.Sets };
+        fig.Body = new MeshInstance3D { Name = "Body", Mesh = cut.Body, Skin = skin, MaterialOverride = Materials.Skin(look, cut.Face) };
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
-        Mark("body mesh");
-        fig.Soles = outfit.Soles;
-        fig.SoleBones = outfit.SoleBones;
-        fig.Posing.Sets = BodySets.Of(person, fig.Soles, fig.SoleBones);
-        if (outfit.Drape is { } drape && !fig.Posing.Sets.Seat.Empty)
-        {
-            // (The skirt's lying shape is laid on the body as it sleeps.)
-            fig.Posing.Pose(PoseKind.Sleep, 0);
-            drape.LieOn(fig.Posing.Frames(), fig.Posing.Sets.Seat);
-        }
-        foreach (var g in outfit.Meshes)
-        {
-            var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
-            fig.Skeleton.AddChild(mi);
-            mi.Skeleton = mi.GetPathTo(fig.Skeleton);
-            fig._pieces.Add((mi, g));
-            if (g.Mesh.GetBlendShapeCount() > 0 && g.Mesh.GetBlendShapeName(0) == SkirtDrape.ShapeName) fig._draped.Add(mi);
-        }
+        fig.Soles = cut.Soles;
+        fig.SoleBones = cut.SoleBones;
+        fig.Tier(fig.Body, cut, 0);
 
         // Eyes, lashes, teeth: rigid on the head bone.
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
         fig.Skeleton.AddChild(fig.HeadAttach);
         var headAt = plan.Joints[Bone.Head];
-        var blink = moves[HumanMove.Blink];
-        foreach (var (c, side) in new[] { (person.EyeL, 1), (person.EyeR, -1) })
+        foreach (var (c, lashes) in new[] { (person.EyeL, cut.Lashes[0]), (person.EyeR, cut.Lashes[1]) })
         {
             var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine);
             eye.Position = c - headAt;
             fig.HeadAttach.AddChild(eye);
             fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));
-            var lashes = Parts.Lashes(person, side, blink);
+            // (Clear and shaded shells over an eye a few pixels across: gone with the near cut.)
+            if (!MeshData.NoLods)
+                foreach (var shell in new[] { eye.GetNodeOrNull<GeometryInstance3D>("Ball/Cornea"), eye.GetNodeOrNull<GeometryInstance3D>("LidShade") })
+                    if (shell is not null) shell.VisibilityRangeEnd = Reach(1);
             if (lashes is not null)
             {
                 var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes() };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
+                if (!MeshData.NoLods) mi.VisibilityRangeEnd = Reach(1);
                 fig.Lashes.Add(mi);
             }
         }
-        fig.BuildTeeth(moves[HumanMove.Jaw]);
+        fig.BuildTeeth(cut.JawMove);
         Mark("face parts");
 
-        var extra = new List<ExtraBone>(outfit.Bones);
-        if (hair is not null) extra.AddRange(hair.Bones);
-        foreach (var eb in extra)
+        foreach (var eb in cut.Bones)
         {
             int id = fig.Skeleton.GetBoneCount();
             fig.Skeleton.AddBone(eb.Name);
             fig.Skeleton.SetBoneParent(id, eb.Parent);
-            var parentAt = eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : extra[eb.Parent - Bone.Count].Rest;
+            var parentAt = eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : cut.Bones[eb.Parent - Bone.Count].Rest;
             fig.Skeleton.SetBoneRest(id, new Transform3D(Basis.Identity, eb.Rest - parentAt));
             fig.Skeleton.SetBonePosePosition(id, eb.Rest - parentAt);
             fig.Skeleton.SetBonePoseRotation(id, Quaternion.Identity);
             skin.AddNamedBind(eb.Name, new Transform3D(Basis.Identity, -eb.Rest));
         }
-        fig.Swings.AddRange(outfit.Swings);
-        if (hair is not null)
-        {
-            foreach (var h in hair.Meshes)
+        int number = 1;
+        foreach (var pieces in new[] { cut.Clothes, cut.Hair })
+            foreach (var g in pieces)
             {
-                var mi = new MeshInstance3D { Name = h.Name, Mesh = h.Mesh, Skin = skin, MaterialOverride = h.Material };
+                var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
-                fig._pieces.Add((mi, h));
+                fig._pieces.Add((mi, g));
+                bool drapes = g.Mesh.GetBlendShapeCount() > 0 && g.Mesh.GetBlendShapeName(0) == SkirtDrape.ShapeName;
+                if (drapes) fig._draped.Add(mi);
+                foreach (var light in fig.Tier(mi, cut, number)) if (drapes) fig._draped.Add(light);
+                number++;
             }
-            fig.Swings.AddRange(hair.Swings);
-        }
-        // Every mesh is made: the build's fields can go.
-        outfit.Release();
-        Mark("meshes");
+        fig.Swings.AddRange(cut.Swings);
+        cut.Settle();
+        Mark("nodes");
         fig.Express(HumanMove.Jaw, RestJaw);
         LastBuild["total"] = Math.Round(clock.Elapsed.TotalMilliseconds, 1);
         return fig;
+    }
+
+    /// <summary>The lighter copies, by the mesh they stand in for.</summary>
+    readonly Dictionary<MeshInstance3D, List<MeshInstance3D>> _light = new();
+
+    /// <summary>Lines on the screen the lighter copies' distances are worked out for (a finer screen sees further).</summary>
+    public static float Lines = 1080;
+    /// <summary>From how far the face's moves are not drawn (the first lighter copy has none).</summary>
+    public static float FaceReach => MeshData.NoLods ? float.PositiveInfinity : Reach(1) + 1;
+    /// <summary>From how far tier <paramref name="tier"/> stands in for the near cut (0 is the near cut).</summary>
+    static float Reach(int tier) => FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
+
+    /// <summary>
+    /// Give a mesh its lighter copies, each drawn in its own band of distance: they share the skeleton and the material,
+    /// and differ from the near cut by less than a pixel where they take over.
+    /// </summary>
+    List<MeshInstance3D> Tier(MeshInstance3D near, FigureCut cut, int number)
+    {
+        var made = new List<MeshInstance3D>();
+        var last = near;
+        for (int t = 0; t < FigureCut.Tiers.Length; t++)
+        {
+            if (cut.LightMesh(number, t) is not { } mesh) continue;
+            var mi = new MeshInstance3D { Name = $"{near.Name}_{t + 1}", Mesh = mesh, Skin = near.Skin, MaterialOverride = near.MaterialOverride, VisibilityRangeBegin = Reach(t + 1) };
+            last.VisibilityRangeEnd = Reach(t + 1);
+            Skeleton.AddChild(mi);
+            mi.Skeleton = mi.GetPathTo(Skeleton);
+            made.Add(mi);
+            last = mi;
+        }
+        if (made.Count > 0) _light[near] = made;
+        return made;
+    }
+
+    /// <summary>
+    /// A mesh is taking the live morph's place: its lighter copies would show the old shape, so the near cut (whose LODs
+    /// still follow the distance) is drawn from any distance until the figure is cut again.
+    /// </summary>
+    public void Only(MeshInstance3D near)
+    {
+        if (!_light.Remove(near, out var made)) return;
+        near.VisibilityRangeEnd = 0;
+        foreach (var mi in made) { _draped.Remove(mi); mi.QueueFree(); }
     }
 
     /// <summary>A look as text per key, to see what a change touches.</summary>
@@ -275,15 +283,6 @@ public partial class Figure : Node3D
     /// </summary>
     public void WarmLive() => _binding ??= LiveShape.BindFollowers(Person, Followers());
 
-    /// <summary>Bind the packed meshes (<see cref="MeshSource.Packing"/>) to the body, on the thread that built them.</summary>
-    public void BindPacked()
-    {
-        using var lap = Prof.Lap("pack");
-        var grid = new LiveShape.Nearest(Person.Human.Positions, Person.Human.Asset.Welded);
-        foreach (var mi in Followers()) if (mi.Mesh is ArrayMesh m) MeshSource.PackedOf(m)?.Bind(grid);
-        if (Body.Mesh is ArrayMesh body) MeshSource.PackedOf(body)?.Settle();
-    }
-
     /// <summary>The followers' bindings (started now if <see cref="WarmLive"/> was not called).</summary>
     public System.Threading.Tasks.Task<Dictionary<ArrayMesh, int[]>> LiveBinding()
     {
@@ -314,6 +313,9 @@ public partial class Figure : Node3D
             if (!_live.Attached)
             {
                 _live.Attach();
+                Only(Body);
+                foreach (var (mi, _) in _pieces) Only(mi);
+                Array.Fill(_sent, float.NaN);
                 for (int i = 0; i < _face.Length; i++) if (_face[i] != 0) Express((HumanMove)i, _face[i]);
             }
             _live.Set(double.Parse(to[key], System.Globalization.CultureInfo.InvariantCulture));
@@ -367,6 +369,9 @@ public partial class Figure : Node3D
     {
         _face[(int)move] = value;
         float v = move == HumanMove.Jaw ? MathF.Max(0, value - RestJaw) : value;
+        // (A face at rest sends nothing: each weight sent has the whole body skinned again.)
+        if (MathF.Abs(v - _sent[(int)move]) < 0.002f && (v != 0 || _sent[(int)move] == 0)) return;
+        _sent[(int)move] = v;
         Body.SetBlendShapeValue((int)move, v);
         if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
         float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
@@ -396,13 +401,18 @@ public partial class Figure : Node3D
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>
     public void Hands(HandShape left, HandShape right)
     {
+        if (left == _left && right == _right) return;
+        (_left, _right) = (left, right);
         for (int i = 0; i < 6; i++)
         {
             var shape = (HandShape)(i % 3 + 1);
             bool on = i < 3 ? shape == left : shape == right;
             Body.SetBlendShapeValue(HumanMorph.MoveNames.Length + i, on ? 1 : 0);
+            if (_light.TryGetValue(Body, out var made)) foreach (var mi in made) mi.SetBlendShapeValue(i, on ? 1 : 0);
         }
     }
+
+    HandShape? _left, _right;
 
     readonly List<MeshInstance3D> _draped = new();
     float _lying;
