@@ -151,15 +151,15 @@ public class LifeGoalsTests
         {
             (w, me, _) => { for (var i = 0; i < 3; i++) CookOne(w, me); },
             (w, me, _) => { for (var i = 0; i < 40 && Skills.Level(me, "cooking") < 2; i++) CookOne(w, me); },
-            (w, me, _) => { for (var i = 0; i < 40 && me.Life!.Goals!.Fed < 4; i++) Feed(w, me); },
-            (w, me, _) => { for (var i = 0; i < 80 && Skills.Level(me, "cooking") < 3; i++) CookOne(w, me); },
+            (w, me, _) => { for (var i = 0; i < 80 && me.Life!.Goals!.Fed < 10; i++) Feed(w, me); },
+            (w, me, _) => { for (var i = 0; i < 80 && Skills.Level(me, "cooking") < 4; i++) CookOne(w, me); },
         },
         ["home"] = new Action<World, Agent, Agent>[]
         {
             (w, me, _) => { for (var i = 0; i < 3; i++) Life.OnUseFinished(w, me, "work", "tidy", Piece(w, me, "bed")); },
             (w, me, _) => { Link.DepositWage(w, me, 60); Assert.True(HomeHousing.SetTenure(w, me.HouseholdId, "own").Ok); },
             (w, me, _) => Furnish(w, me.HomeChunkId),
-            (w, me, _) => { },
+            (w, me, _) => { for (var i = 0; i < 3; i++) Host(w, me, 2); },
         },
         ["mend"] = new Action<World, Agent, Agent>[]
         {
@@ -192,9 +192,9 @@ public class LifeGoalsTests
             (w, me, _) => { foreach (var other in Neighbours(w, me).Take(2)) Like(w, me, other, ("friendship", 60)); },
             (w, me, _) => Host(w, me, 4),
         },
-        ["listen"] = Skill("charisma", 3),
-        ["write"] = Skill("writing", 3),
-        ["mind"] = Skill("logic", 3),
+        ["listen"] = new Action<World, Agent, Agent>[] { (w, me, _) => { foreach (var other in Neighbours(w, me).Take(3)) Like(w, me, other, ("friendship", 30)); } }.Concat(Skill("charisma", 3)).ToArray(),
+        ["write"] = Desk("write", "writing"),
+        ["mind"] = Desk("study", "logic"),
         ["save"] = new Action<World, Agent, Agent>[]
         {
             (w, me, _) => Link.CreditWage(w, me, 220, "harbor", "clerk", 3600),
@@ -203,8 +203,8 @@ public class LifeGoalsTests
         },
         ["table"] = new Action<World, Agent, Agent>[]
         {
-            (w, me, _) => { for (var i = 0; i < 90 && me.Life!.Goals!.Fed < 12; i++) Feed(w, me); },
-            (w, me, _) => Learn(me, "cooking", 4),
+            (w, me, _) => { for (var i = 0; i < 150 && me.Life!.Goals!.Fed < 25; i++) Feed(w, me); },
+            (w, me, _) => Learn(me, "cooking", 5),
             (w, me, _) => Host(w, me, 4),
         },
         ["showpiece"] = new Action<World, Agent, Agent>[]
@@ -220,6 +220,13 @@ public class LifeGoalsTests
             (w, me, _) => Learn(me, "charisma", 4),
         },
     };
+
+    static Action<World, Agent, Agent>[] Desk(string offer, string skill)
+    {
+        void Sit(World w, Agent me) => LiveOffers.OnFinished(w, me, "work", offer, Piece(w, me, "desk"), LiveOffers.Find(w, me, Piece(w, me, "desk"), offer)!.Label);
+        Action<World, Agent, Agent> To(int level) => (w, me, _) => { for (var i = 0; i < 60 && Skills.Level(me, skill) < level; i++) Sit(w, me); };
+        return new[] { To(1), To(2), (w, me, _) => { for (var i = 0; i < 7; i++) { Sit(w, me); w.Clock.Day += 1; } }, To(4) };
+    }
 
     static Action<World, Agent, Agent>[] Skill(string id, int levels) =>
         Enumerable.Range(1, levels).Select((level) => (Action<World, Agent, Agent>)((_, me, _) => Learn(me, id, level))).ToArray();
@@ -302,7 +309,7 @@ public class LifeGoalsTests
         var w = Lane();
         var nia = P(w, "nia");
         var steps = LifeGoals.StepsOf(w, nia, "cook");
-        Assert.Contains(steps, (s) => s.Label == "Cook 10 meals");
+        Assert.Contains(steps, (s) => s.Label == "Cook on 7 different days");
         Assert.DoesNotContain(steps, (s) => s.Label.Contains("someone else"));
         var tess = P(w, "tess");
         Assert.True(LifeGoals.Choose(w, tess, "work"));

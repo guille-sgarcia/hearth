@@ -19,7 +19,12 @@ public sealed class ScriptedPlayer
     readonly string id;
     public double WorkedHours, GoalActions, Broke, HostRefused;
     double lastAsk = -1e9;
-    public readonly Dictionary<string, double> Lowest = new();
+    int turn;
+    double looks;
+    readonly Dictionary<string, double> sum = new(), thin = new();
+    /// <summary>"hu 62 (3%)": the mean of a need, and the share of the time it was below 15.</summary>
+    public double Mean(string need) => sum[need] / looks;
+    public string NeedLine => string.Join(" ", sum.Select((p) => $"{p.Key[..2]} {p.Value / looks:0} ({thin[p.Key] / looks * 100:0}%)"));
 
     public ScriptedPlayer(World world, string id)
     {
@@ -52,7 +57,12 @@ public sealed class ScriptedPlayer
     {
         var me = Me;
         var needs = Needs.MotiveLevelsOf(me);
-        void Low(string name, double value) => Lowest[name] = Math.Min(Lowest.TryGetValue(name, out var had) ? had : 100, value);
+        looks += 1;
+        void Low(string name, double value)
+        {
+            sum[name] = sum.GetValueOrDefault(name) + value;
+            thin[name] = thin.GetValueOrDefault(name) + (value < 15 ? 1 : 0);
+        }
         Low("hunger", me.Needs.Hunger);
         Low("energy", me.Needs.Energy);
         Low("hygiene", needs.Hygiene);
@@ -75,6 +85,12 @@ public sealed class ScriptedPlayer
             if (open && me.Needs.Hunger > 8 && me.Needs.Energy > 12) return;
             Actions.StopAction(world, me);
         }
+        if (Channels.LiveTalk(me) is { } talk && talk.PartnerId is { } with && world.Agents.FirstOrDefault((a) => a.Id == with) is { } them)
+        {
+            var topics = Chatter.TopicsFor(world, me, them);
+            if (topics.Count > 0) Actions.OfferSocial(world, me, with, Chatter.TOPIC_PREFIX + topics[turn++ % topics.Count].Id);
+            return;
+        }
         if (Busy(me)) return;
         if (me.Needs.Hunger < 45 && (OnFixture("eat", "table") || OnFixture("dish", "cupboard") || OnFixture("snack", "larder"))) return;
         if (me.Needs.Energy < 18 || (night && me.Needs.Energy < 85)) { if (OnFixture("sleep", "bed")) return; }
@@ -95,6 +111,8 @@ public sealed class ScriptedPlayer
         var now = Life.Now(world);
         // A supper, where the goal has one to give, is asked for as soon as it can be.
         var hosting = book?.Now is { } key && LifeGoals.StepsOf(world, me, key).Any((s) => !s.Done && s.Label.StartsWith("Host", StringComparison.Ordinal));
+        // Company before the goal, once it is missed.
+        if (me.Needs.Social < 35 && Company(me, now)) return true;
         if (hosting && LifeGoals.Hosting(world, me) == null && !LifeGoals.HostOne(world, me).Ok) HostRefused += 1;
         if (LifeGoals.Hosting(world, me) is { State: "on" } party && Math.Abs(me.X - party.X) + Math.Abs(me.Z - party.Z) > 6) return Actions.QueueWalk(world, me, party.X, party.Z, 0).Ok;
         switch (book?.NextKind)
@@ -108,12 +126,13 @@ public sealed class ScriptedPlayer
                 break;
         }
         if (minute is > 17 * 60 && Life.TidyOf(world, me.HouseholdId) < 50 && Clean()) return true;
-        if (me.Needs.Social < 60)
-        {
-            var near = world.Agents.Where((a) => a.Id != me.Id && SocialModel.PostureOf(a) is not ("sleep" or "wash" or "work")).OrderBy((a) => Math.Abs(a.X - me.X) + Math.Abs(a.Z - me.Z)).FirstOrDefault();
-            if (near != null) return Talk(me, near.Id, "talk", now);
-        }
-        return false;
+        return me.Needs.Social < 60 && Company(me, now);
+    }
+
+    bool Company(Agent me, double now)
+    {
+        var near = world.Agents.Where((a) => a.Id != me.Id && SocialModel.PostureOf(a) is not ("sleep" or "wash" or "work")).OrderBy((a) => Math.Abs(a.X - me.X) + Math.Abs(a.Z - me.Z)).FirstOrDefault();
+        return near != null && Talk(me, near.Id, "talk", now);
     }
 
     bool Clean() => OnFixture("tidy", "bed") || OnFixture("wash", "washer") || OnFixture("shake", "rug");
@@ -157,7 +176,14 @@ public class GoalBalanceTests
         Streams.ApplyStream(world);
         var player = new ScriptedPlayer(world, who);
         var key = goal;
-        if (key == "friend" || key == "mend" || key == "love") key = LifeGoals.Suggest(world, me).FirstOrDefault((o) => o.Key.StartsWith(goal!, StringComparison.Ordinal))?.Key;
+        // (Someone from another house; a spark where there is none.)
+        if (key == "friend") key = "friend:" + world.Agents.Where((a) => a.HouseholdId != me.HouseholdId).OrderBy((a) => SocialModel.Feelings(world, me.Id, a.Id).Friendship).First().Id;
+        if (key?.StartsWith("love") == true && world.Agents.FirstOrDefault((a) => a.Id != me.Id && (key == "love" || key == "love:" + a.Id) && LifeStages.RomanceFits(world, me, a) && !Life.Taken(world, me.Id, a.Id) && !Life.Taken(world, a.Id, me.Id)) is { } spark)
+        {
+            SocialModel.Nudge(world, me.Id, spark.Id, ("attraction", 50));
+            SocialModel.Nudge(world, spark.Id, me.Id, ("attraction", 40));
+        }
+        if (key == "mend" || key == "love") key = LifeGoals.Suggest(world, me).FirstOrDefault((o) => o.Key.StartsWith(goal!, StringComparison.Ordinal))?.Key;
         key ??= LifeGoals.Suggest(world, me)[0].Key;
         if (!LifeGoals.Choose(world, me, key)) return new Run($"{who,-6} {goal,-9} not on offer", Array.Empty<double>(), null, player, 0);
         var start = Life.Now(world);
@@ -173,7 +199,7 @@ public class GoalBalanceTests
         var purse = world.Economy.Households.First((h) => h.Id == me.HouseholdId).Marks;
         var days1 = held.Finished is double f ? (f - start) / 1440 : (double?)null;
         var others = world.Agents.Where((a) => a.Id != who).Select((a) => a.Life!.Goals).Where((b) => b != null).ToList();
-        var line = $"{who,-6} {key,-14} steps {string.Join(" ", at.Select((d, i) => $"{held.Done[i] + 1}@{d:0.0}")),-28} {(days1 is double d1 ? $"done day {d1:0.0}" : "open: " + string.Join("; ", LifeGoals.StepsOf(world, me, key).Where((s) => !s.Done).Select((s) => $"{s.Label} {s.Have:0.#}/{s.Need:0.#}")))} | lowest {string.Join(" ", player.Lowest.Select((p) => $"{p.Key[..2]}{p.Value:0}"))} | work {player.WorkedHours / days:0.0} h/day, goal acts {player.GoalActions / days:0.0}/day, purse {purse}, broke {player.Broke / 6:0} h | others: {others.Sum((b) => b!.Held.Count((h) => h.Finished != null))} finished, {others.Sum((b) => b!.Held.Sum((h) => h.Done.Count))} steps";
+        var line = $"{who,-6} {key,-14} steps {string.Join(" ", at.Select((d, i) => $"{held.Done[i] + 1}@{d:0.0}")),-28} {(days1 is double d1 ? $"done day {d1:0.0}" : "open: " + string.Join("; ", LifeGoals.StepsOf(world, me, key).Where((s) => !s.Done).Select((s) => $"{s.Label} {s.Have:0.#}/{s.Need:0.#}")))} | needs {player.NeedLine} | work {player.WorkedHours / days:0.0} h/day, goal acts {player.GoalActions / days:0.0}/day, purse {purse}, broke {player.Broke / 6:0} h | others: {others.Sum((b) => b!.Held.Count((h) => h.Finished != null))} finished, {others.Sum((b) => b!.Held.Sum((h) => h.Done.Count))} steps";
         return new Run(line, at.ToArray(), days1, player, purse);
     }
 
@@ -189,7 +215,12 @@ public class GoalBalanceTests
         var goals = only ?? new[] { "cook", "home", "friend", "mend", "love", "work", "street", "listen", "write", "mind", "save" };
         foreach (var goal in goals)
             foreach (var (who, seed) in people)
-                output.WriteLine(PlayOut(seed, who, goal, double.Parse(Environment.GetEnvironmentVariable("HEARTH_BALANCE_DAYS") ?? "14")).Line);
+            {
+                var line = PlayOut(seed, who, goal, double.Parse(Environment.GetEnvironmentVariable("HEARTH_BALANCE_DAYS") ?? "14")).Line;
+                output.WriteLine(line);
+                // (The run is long: HEARTH_BALANCE_OUT=FILE has each line as it comes.)
+                if (Environment.GetEnvironmentVariable("HEARTH_BALANCE_OUT") is { Length: > 0 } file) System.IO.File.AppendAllText(file, line + "\n");
+            }
     }
 
     /// <summary>The plain player reaches a first step within two days, and nobody runs themselves into the ground for it.</summary>
@@ -202,7 +233,7 @@ public class GoalBalanceTests
         var run = PlayOut(seed, who, goal, 2.5);
         output.WriteLine(run.Line);
         Assert.NotEmpty(run.Steps);
-        Assert.InRange(run.Player.Lowest["hunger"], 5, 100);
-        Assert.InRange(run.Player.Lowest["energy"], 5, 100);
+        Assert.InRange(run.Player.Mean("hunger"), 30, 100);
+        Assert.InRange(run.Player.Mean("energy"), 30, 100);
     }
 }

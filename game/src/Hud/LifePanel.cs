@@ -13,7 +13,7 @@ public sealed class LifePanel
 {
     readonly GameHud hud;
     public PanelContainer Root { get; }
-    readonly Label emotion, mood, meta, wantsHead, fearsHead, fears;
+    readonly Label emotion, mood, meta, wantsHead, fearsHead, fears, goalHead;
     readonly Button fold;
     readonly VBoxContainer causes, wants, body, goal;
     readonly Button open;
@@ -59,7 +59,8 @@ public sealed class LifePanel
         column.AddChild(body);
         meta = Text("MetaLabel");
         body.AddChild(meta);
-        body.AddChild(Text("SectionLabel", "GOAL"));
+        goalHead = Text("SectionLabel", "GOAL");
+        body.AddChild(goalHead);
         goal = Column(3);
         body.AddChild(goal);
         wantsHead = Text("SectionLabel", "WANTS");
@@ -151,7 +152,7 @@ public sealed class LifePanel
         wantsHead.Visible = wants.Visible = life.Wants.Count > 0;
         fears.Text = string.Join(" · ", life.Fears);
         fearsHead.Visible = fears.Visible = life.Fears.Count > 0;
-        Callable.From(() => Layout(Root.GetParent<Control>().Size)).CallDeferred();
+        Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
     }
 
     /// <summary>The goal in two lines (what, and the step it waits on), or a way to pick one.</summary>
@@ -187,10 +188,26 @@ public sealed class LifePanel
         goal.AddChild(bar);
     }
 
-    public void Layout(Vector2 size)
+    public void Layout(Vector2 size, float shelf)
     {
         var width = Mathf.Min(268, size.X - 32);
         Root.Size = new Vector2(width, 0);
+        // It ends above the duty board (or the shelf): what matters least goes first when there is no room.
+        // (Added up here: a container's own minimum follows a hidden child a frame late, which would flicker.)
+        var room = (hud.duty.Root.Visible ? hud.duty.Root.Position.Y - 4 : size.Y - shelf - 16) - 16;
+        var frame = Root.GetThemeStylebox("panel").GetMinimumSize().Y;
+        float Tall(params Control[] parts) => parts.Sum((part) => part.GetCombinedMinimumSize().Y + 6);
+        var need = frame + Tall((Control)emotion.GetParent(), causes);
+        void Part(bool has, params Control[] parts)
+        {
+            var tall = has ? Tall(parts) : 0;
+            foreach (var part in parts) part.Visible = has && need + tall - 6 <= room;
+            if (has && need + tall - 6 <= room) need += tall;
+        }
+        Part(goal.GetChildCount() > 0, goalHead, goal);
+        Part(wants.GetChildCount() > 0, wantsHead, wants);
+        Part(true, meta);
+        Part(fears.Text.Length > 0, fearsHead, fears);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
         Root.Position = new Vector2(16, 16);
     }

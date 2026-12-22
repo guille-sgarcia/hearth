@@ -47,7 +47,11 @@ public sealed class GoalsPanel
         scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         body = Column(8);
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        scroll.AddChild(body);
+        // (Clear of the scrollbar.)
+        var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        margin.AddThemeConstantOverride("margin_right", 12);
+        margin.AddChild(body);
+        scroll.AddChild(margin);
         column.AddChild(scroll);
         column.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
         var foot = Row(8);
@@ -121,7 +125,7 @@ public sealed class GoalsPanel
         foreach (var offer in aim.Offers) body.AddChild(OfferCard(aim, offer));
         if (aim.Key.Length > 0) body.AddChild(Text("FaintLabel", "Nothing done toward a goal is lost by changing.", wrap: true));
 
-        hosting.Text = s.Hosting.Length > 0 ? s.Hosting : "The lane is a walk away.";
+        hosting.Text = s.Hosting.Length > 0 ? s.Hosting : $"Supper at home, {LifeGoals.HOST_COST} marks for the food.";
         host.Disabled = s.Hosting.Length > 0;
         Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
     }
@@ -150,7 +154,11 @@ public sealed class GoalsPanel
             bar.CustomMinimumSize = new Vector2(0, 4);
             bar.MouseFilter = Control.MouseFilterEnum.Ignore;
             row.AddChild(bar);
-            if (step.Reward.Length > 0) row.AddChild(Text("FaintLabel", $"Brings: {step.Reward}"));
+            if (step.Reward.Length > 0)
+            {
+                var perk = Perks.ALL.FirstOrDefault((p) => p.Label == step.Reward);
+                row.AddChild(Text("FaintLabel", perk != null ? $"Brings {char.ToLowerInvariant(perk.Label[0])}{perk.Label[1..]}: {char.ToLowerInvariant(perk.Effect[0])}{perk.Effect[1..]}" : $"Brings {step.Reward}", wrap: true));
+            }
         }
         return row;
     }
@@ -161,7 +169,7 @@ public sealed class GoalsPanel
         face.AddChild(Text("GoalTitle", offer.Title, wrap: true));
         face.AddChild(Text("NoteLabel", offer.Why, wrap: true));
         face.AddChild(Text("FaintLabel", $"First: {char.ToLowerInvariant(offer.Steps[Math.Min(offer.Done, offer.Steps.Count - 1)][0])}{offer.Steps[Math.Min(offer.Done, offer.Steps.Count - 1)][1..]}", wrap: true));
-        foreach (var label in face.GetChildren().OfType<Label>()) label.CustomMinimumSize = new Vector2(Width - 78, 0);
+        foreach (var label in face.GetChildren().OfType<Label>()) label.CustomMinimumSize = new Vector2(Width - 90, 0);
         var card = Composed("GoalCard", face, () => hud.Post(new HudCommand.Goal(aim.AgentId, offer.Key)), string.Join("\n", offer.Steps.Select((step, i) => $"{i + 1}. {step}")));
         card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         return card;

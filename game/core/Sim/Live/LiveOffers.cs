@@ -138,11 +138,13 @@ public static class LiveOffers
             case "study":
                 if (Skills.Practice(agent, "logic", 4)) LevelUp(world, agent, "logic");
                 Wants.Fulfil(world, agent, (want) => want.Kind == "study");
+                LifeGoals.NoteStudied(world, agent);
                 agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + 6);
                 break;
             case "write":
                 if (Skills.Practice(agent, "writing", 4)) LevelUp(world, agent, "writing");
                 Wants.Fulfil(world, agent, (want) => want.Kind == "write");
+                LifeGoals.NoteWrote(world, agent);
                 var level = Skills.Level(agent, "writing");
                 Life.AddMoodlet(world, agent, "wrote", level >= 3 ? "Wrote something good" : "Wrote a few pages", 2 + level, "happy", 180);
                 break;
@@ -194,7 +196,7 @@ public static class LiveOffers
     static void Cooked(World world, Agent agent, SimObject? obj, string offerId)
     {
         var quality = Quality(world, agent, offerId);
-        LifeGoals.NoteCooked(agent);
+        LifeGoals.NoteCooked(world, agent);
         var practice = offerId switch { "cook-quick" => 2, "cook-meal" => 5, "cook-family" => 6, "cook-angry" => 2, _ => 3 };
         if (Skills.Practice(agent, "cooking", practice)) LevelUp(world, agent, "cooking");
         if (obj != null && obj.Servings is > 0 && offerId is "cook-meal" or "cook-family" or "cook-quick") obj.Servings = Math.Max(0, obj.Servings.Value - (offerId == "cook-family" ? 2 : 1));

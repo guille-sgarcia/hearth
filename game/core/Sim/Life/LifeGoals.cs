@@ -33,6 +33,13 @@ public sealed class GoalBook : JsObject
     public List<HeldGoal> Held { get; set; } = new();
     public List<string> Perks { get; set; } = new();
     public double Cooked { get; set; }
+    /// <summary>Different days they cooked, wrote and studied on, and the last of each.</summary>
+    public double CookDays { get; set; }
+    public double WriteDays { get; set; }
+    public double StudyDays { get; set; }
+    public double? CookedOn { get; set; }
+    public double? WroteOn { get; set; }
+    public double? StudiedOn { get; set; }
     /// <summary>Times someone else sat down to their cooking and liked it.</summary>
     public double Fed { get; set; }
     public double Shifts { get; set; }
@@ -201,6 +208,9 @@ public static class LifeGoals
         _ => ("date", v.Other!.Id, $"Flirt with {v.Name}"),
     };
 
+    /// <summary>How many have begun to like them (the other's own feeling, a good way short of friends).</summary>
+    static double Warm(GoalView v) => v.World.Agents.Count((a) => a.Id != v.Me.Id && SocialModel.Feelings(v.World, a.Id, v.Me.Id).Friendship >= 25);
+
     static double Points(GoalView v, string skill) => Math.Floor(Skills.Points(v.Me, skill));
 
     static GoalStep SkillStep(string skill, int level, Func<GoalView, (string, string?, string)?> next, string? perk = null, double marks = 0) =>
@@ -227,9 +237,9 @@ public static class LifeGoals
         {
             new("Cook 3 meals", (x) => (x.Book.Cooked, 3), Cook),
             SkillStep("cooking", 2, Cook, "tidy_cook"),
-            Shares(v) ? new("Cook 4 meals someone else enjoys", (x) => (x.Book.Fed, 4), (_) => ("cook", null, "Cook for the household"), Marks: 12)
-                : new("Cook 10 meals", (x) => (x.Book.Cooked, 10), Cook, Marks: 12),
-            new("Cooking level 3, and nobody on the lane better", (x) => (Points(x, "cooking"), Math.Max(60, Math.Floor(x.World.Agents.Where((a) => a.Id != x.Me.Id).Max((a) => (double?)Skills.Points(a, "cooking")) ?? 0))), Cook, "sure_hand"),
+            Shares(v) ? new("Cook 10 meals someone else enjoys", (x) => (x.Book.Fed, 10), (_) => ("cook", null, "Cook for the household"), Marks: 12)
+                : new("Cook on 7 different days", (x) => (x.Book.CookDays, 7), Cook, Marks: 12),
+            new("Cooking level 4, and nobody on the lane better", (x) => (Points(x, "cooking"), Math.Max(80, Math.Floor(x.World.Agents.Where((a) => a.Id != x.Me.Id).Max((a) => (double?)Skills.Points(a, "cooking")) ?? 0))), Cook, "sure_hand"),
         }, (v) => SkillSuits(v, "cooking", HasPiece(v, "larder", "counter", "cupboard"), Axis(v.Me.Traits.Neatness) * 0.5 + Axis(v.Me.Traits.Diligence) * 0.5, "Patient, and good with their hands"),
             "is the best cook on the lane"),
 
@@ -238,7 +248,8 @@ public static class LifeGoals
             new("Have the house really tidy", (x) => (Math.Floor(Life.TidyOf(x.World, x.Me.HouseholdId)), 80), Tidy),
             new($"Own {HomeName(v)}", (x) => (Home(x)?.Tenure == "own" ? 1 : 0, 1), Marks: 10),
             new("One room that feels wonderful (3 or more)", (x) => (BestRoom(x), 3), Perk: "homely"),
-            new("A house that feels good all through (2 or more)", (x) => (HomeRooms.HouseScore(x.World, x.Me.HomeChunkId), 2), Perk: "light_heart"),
+            // (The last of the three waits for the house to be right.)
+            new("Host 3 gatherings, the house feeling good all through (2 or more)", (x) => (HomeRooms.HouseScore(x.World, x.Me.HomeChunkId) >= 2 ? x.Book.Hosted : Math.Min(2, x.Book.Hosted), 3), Host, "light_heart"),
         }, (v) => HomeRooms.HouseScore(v.World, v.Me.HomeChunkId) >= 2 && Home(v)?.Tenure == "own" ? null
             : (16 + Axis(v.Me.Traits.Neatness) * 16, WorstRoom(v) < 0 ? "One of the rooms here is hard to be in" : Home(v)?.Tenure == "own" ? "The place is theirs, but still plain" : "They still pay rent on it"),
             "has made a real home of the place", PlayedOnly: true),
@@ -265,7 +276,7 @@ public static class LifeGoals
             new($"Be good friends with {v.Name}", (x) => (Math.Floor(Mean(x, "friendship")), 66), TalkTo, Marks: 10),
         }, (v) =>
         {
-            if (Life.FeudOf(v.World, v.Me.Id, v.Other!.Id) != "" || Mean(v, "friendship") >= 60) return null;
+            if (Life.FeudOf(v.World, v.Me.Id, v.Other!.Id) != "" || Mean(v, "friendship") >= 60 || (Mean(v, "friendship") >= 40 && Least(v, "trust") >= 34)) return null;
             var same = v.Other.HouseholdId == v.Me.HouseholdId;
             return (6 + Mean(v, "friendship") * 0.3 + v.Mine.Familiarity * 0.1 + Axis(v.Me.Traits.Sociability) * 6 - (same ? 6 : 0),
                 same ? "Under one roof, and still finding each other" : v.Mine.Familiarity < 22 ? $"{v.Name} is still nearly a stranger" : $"There is something easy about {v.Name}");
@@ -286,7 +297,7 @@ public static class LifeGoals
 
         new("work", (v) => $"Rise at the {WorkPlace(v)}", (v) => new()
         {
-            new("Keep 3 shifts", (x) => (x.Book.Shifts, 3), Shift),
+            new("Keep 2 shifts", (x) => (x.Book.Shifts, 2), Shift),
             new("Be well thought of at work", (x) => (x.Me.Life!.Step > 0 ? 7 : Math.Floor(x.Me.Life!.Standing), 7), Shift, Marks: 15),
             Ladder(v) ? new("Earn a raise", (x) => (x.Book.Raises, 1), Raise, "well_placed")
                 : new("Keep 10 shifts running", (x) => (x.Me.Life!.Streak, 10), Shift, "well_placed"),
@@ -305,6 +316,7 @@ public static class LifeGoals
 
         new("listen", (_) => "Be someone people love to talk to", (_) => new()
         {
+            new("Have 3 people warm to them", (x) => (Warm(x), 3), Befriend),
             SkillStep("charisma", 1, Company),
             SkillStep("charisma", 2, Company, "warm_hello"),
             SkillStep("charisma", 3, Company, marks: 15),
@@ -315,7 +327,8 @@ public static class LifeGoals
         {
             SkillStep("writing", 1, (_) => ("write", null, "Write a few pages")),
             SkillStep("writing", 2, (_) => ("write", null, "Write a few pages"), "quick_study"),
-            SkillStep("writing", 3, (_) => ("write", null, "Write a few pages"), marks: 30),
+            new("Write on 7 different days", (x) => (x.Book.WriteDays, 7), (_) => ("write", null, "Write a few pages"), Marks: 10),
+            SkillStep("writing", 4, (_) => ("write", null, "Write a few pages"), marks: 30),
         }, (v) => SkillSuits(v, "writing", HasPiece(v, "desk"), (1 - Axis(v.Me.Traits.Sociability)) * 0.6 + (v.Me.Traits.NightOwl ? 0.4 : 0.1), v.Me.Traits.NightOwl ? "Up late, with a desk to hand" : "Keeps a good deal to themselves"),
             "has written something worth reading"),
 
@@ -323,7 +336,8 @@ public static class LifeGoals
         {
             SkillStep("logic", 1, (_) => ("study", null, "Study a while")),
             SkillStep("logic", 2, (_) => ("study", null, "Study a while"), "quick_study"),
-            SkillStep("logic", 3, (_) => ("study", null, "Study a while"), marks: 20),
+            new("Study on 7 different days", (x) => (x.Book.StudyDays, 7), (_) => ("study", null, "Study a while"), Marks: 10),
+            SkillStep("logic", 4, (_) => ("study", null, "Study a while"), marks: 20),
         }, (v) => SkillSuits(v, "logic", HasPiece(v, "desk"), Axis(v.Me.Traits.Diligence) * 0.5 + (1 - Axis(v.Me.Traits.Playfulness)) * 0.4, "Likes to know why"),
             "knows how things work"),
 
@@ -339,9 +353,9 @@ public static class LifeGoals
         // What the first goals open.
         new("table", (_) => "Keep an open table", (v) => new()
         {
-            Shares(v) ? new("Cook 12 meals someone else enjoys", (x) => (x.Book.Fed, 12), (_) => ("cook", null, "Cook for the household"), Marks: 15)
-                : new("Cook 25 meals", (x) => (x.Book.Cooked, 25), Cook, Marks: 15),
-            SkillStep("cooking", 4, Cook, "homely"),
+            Shares(v) ? new("Cook 25 meals someone else enjoys", (x) => (x.Book.Fed, 25), (_) => ("cook", null, "Cook for the household"), Marks: 15)
+                : new("Cook on 14 different days", (x) => (x.Book.CookDays, 14), Cook, Marks: 15),
+            SkillStep("cooking", 5, Cook, "homely"),
             new("Host a gathering with 4 guests", (x) => (x.Book.Crowd, 4), Host, "open_door"),
         }, (_) => (30, "The lane's best cook ought to have guests"), "keeps an open table", After: "cook"),
 
@@ -435,8 +449,9 @@ public static class LifeGoals
                 var open = steps.Where((step, i) => held?.Done.Contains(i) != true).Count((step) => step.Measure(view) is var (have, need) && have < need);
                 // A goal that would finish itself is no goal.
                 if (held == null && open < Math.Min(2, steps.Count)) continue;
-                var pull = (suits?.Pull ?? 10) + Life.Hash(world, agent.Id, key, finished) * 8 + (held != null ? 40 : 0);
-                best.Add((key, pull, held != null ? $"Taken up before: {held.Done.Count} of {steps.Count} done" : suits!.Value.Why, steps.Select((s) => s.Label).ToList(), held?.Done.Count ?? 0, def.Title(view)));
+                var begun = held?.Done.Count > 0;
+                var pull = (suits?.Pull ?? 10) + Life.Hash(world, agent.Id, key, finished) * 8 + (begun ? 40 : 0);
+                best.Add((key, pull, begun || suits == null ? $"Taken up before: {held?.Done.Count ?? 0} of {steps.Count} done" : suits.Value.Why, steps.Select((s) => s.Label).ToList(), held?.Done.Count ?? 0, def.Title(view)));
             }
             JsMath.StableSort(best, (a, b) => b.Pull - a.Pull);
             // One of a kind, and a second only to make up the numbers.
@@ -609,7 +624,29 @@ public static class LifeGoals
 
     static GoalBook? Book(Agent agent) => agent.Life == null ? null : agent.Life.Goals ??= new GoalBook();
 
-    public static void NoteCooked(Agent agent) { if (Book(agent) is { } book) book.Cooked += 1; }
+    public static void NoteCooked(World world, Agent agent)
+    {
+        if (Book(agent) is not { } book) return;
+        book.Cooked += 1;
+        if (book.CookedOn == world.Clock.Day) return;
+        book.CookedOn = world.Clock.Day;
+        book.CookDays += 1;
+    }
+
+    public static void NoteWrote(World world, Agent agent)
+    {
+        if (Book(agent) is not { } book || book.WroteOn == world.Clock.Day) return;
+        book.WroteOn = world.Clock.Day;
+        book.WriteDays += 1;
+    }
+
+    public static void NoteStudied(World world, Agent agent)
+    {
+        if (Book(agent) is not { } book || book.StudiedOn == world.Clock.Day) return;
+        book.StudiedOn = world.Clock.Day;
+        book.StudyDays += 1;
+    }
+
     public static void NoteFed(Agent agent) { if (Book(agent) is { } book) book.Fed += 1; }
     public static void NoteShift(Agent agent) { if (Book(agent) is { } book) book.Shifts += 1; }
     public static void NoteRaise(Agent agent) { if (Book(agent) is { } book) book.Raises += 1; }
@@ -682,6 +719,9 @@ public static class LifeGoals
         if (book.Now == null) (book.NextKind, book.NextTarget, book.NextLabel) = (null, null, null);
         book.Perks = (book.Perks ?? new()).Where((id) => id != null && Perks.Def(id) != null).Distinct().ToList();
         book.Cooked = Count(book.Cooked);
+        book.CookDays = Math.Min(book.Cooked, Count(book.CookDays));
+        book.WriteDays = Count(book.WriteDays);
+        book.StudyDays = Count(book.StudyDays);
         book.Fed = Count(book.Fed);
         book.Shifts = Count(book.Shifts);
         book.Raises = Count(book.Raises);

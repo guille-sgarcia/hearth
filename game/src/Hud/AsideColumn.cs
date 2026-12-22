@@ -58,6 +58,9 @@ public sealed class AsideColumn
         column.AddChild(steps);
     }
 
+    /// <summary>Something is in it.</summary>
+    public bool Showing => guide.Visible || alerts.GetChildCount() > 0;
+
     public void Paint(HudState s)
     {
         PaintAlerts(s);

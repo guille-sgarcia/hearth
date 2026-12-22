@@ -227,7 +227,7 @@ public partial class GameHud : CanvasLayer
         toasts.Size = new Vector2(toastWidth, 0);
         toasts.Position = new Vector2((size.X - toastWidth) / 2, 22);
         duty.Layout(size, ShelfHeight);
-        life.Layout(size);
+        life.Layout(size, ShelfHeight);
         goals.Layout(size, ShelfHeight);
         aside.Layout(size, ShelfHeight);
         card.Layout(size, ShelfHeight, prompt.Visible ? promptSize.Y + 14 : 0);
