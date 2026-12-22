@@ -87,6 +87,7 @@ public partial class GameHud : CanvasLayer
     internal ActionCard card = null!;
     internal TalkBubbles talk = null!;
     internal GoalsPanel goals = null!;
+    internal PursePanel purse = null!;
     internal PopLines pops = null!;
     internal AsideColumn aside = null!;
 
@@ -156,11 +157,14 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(picture.Root);
         goals = new GoalsPanel(this);
         frame.AddChild(goals.Root);
+        purse = new PursePanel(this);
+        frame.AddChild(purse.Root);
 
         popups.Register(menus.People, (open) => menus.TogglePeople(open));
         popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
         popups.Register(picture.Root, (open) => picture.Toggle(open));
         popups.Register(goals.Root, (open) => goals.Toggle(open));
+        popups.Register(purse.Root, (open) => purse.Toggle(open));
         popups.Register(card.Root, (open) => { if (!open) card.Close(); });
         frame.AddChild(morePanel);
         popups.Register(morePanel, ToggleMore);
@@ -229,6 +233,7 @@ public partial class GameHud : CanvasLayer
         duty.Layout(size, ShelfHeight);
         life.Layout(size, ShelfHeight);
         goals.Layout(size, ShelfHeight);
+        purse.Layout(size, ShelfHeight);
         aside.Layout(size, ShelfHeight);
         card.Layout(size, ShelfHeight, prompt.Visible ? promptSize.Y + 14 : 0);
         menus.Layout(size, ShelfHeight);
@@ -336,6 +341,12 @@ public partial class GameHud : CanvasLayer
         purseValue = Text("PurseLabel");
         funds.AddChild(purseValue);
         portraitCol.AddChild(funds);
+        // The purse opens: what the home costs, and what it could have.
+        var openPurse = Button("PurseButton", "", () => purse.Toggle(!purse.Root.Visible), "The purse: what the home costs, and what it could have");
+        openPurse.Name = "Purse";
+        openPurse.Position = new Vector2(2, 66);
+        openPurse.Size = new Vector2(72, 24);
+        portraitCol.AddChild(openPurse);
         who.AddChild(portraitCol);
 
         var identity = Column(1);
@@ -352,7 +363,7 @@ public partial class GameHud : CanvasLayer
         identity.AddChild(rentNote);
         var homeRow = Row(4);
         homeRow.AddThemeConstantOverride("separation", 4);
-        tenureButton = Button("PillButton", "", () => Post(new HudCommand.Tenure()), "Buy the home, or go back to renting it");
+        tenureButton = Button("PillButton", "", () => Post(new HudCommand.Tenure()), "Buy the home (it ends the rent; a house wants a little upkeep), or sell it and rent again");
         switchButton = Button("PillButton", "", () => Post(new HudCommand.SwitchHome(null)), "Play the other household; the street stays as it is");
         homeRow.AddChild(tenureButton);
         homeRow.AddChild(switchButton);
@@ -606,6 +617,7 @@ public partial class GameHud : CanvasLayer
         card.Paint(s);
         talk.Paint(s);
         goals.Paint(s);
+        purse.Paint(s);
         aside.Paint(s);
         LayoutFixed();
     }

@@ -139,7 +139,8 @@ public static class LifeGoals
 
     static List<Building.RoomScore> RoomsOf(GoalView v) => HomeRooms.Of(v.World, v.Me.HomeChunkId).Where((r) => r.Kind != "hall").ToList();
 
-    static double BestRoom(GoalView v) => RoomsOf(v) is { Count: > 0 } rooms ? rooms.Max((r) => r.Score) : 0;
+    /// <summary>The best of the rooms people live in (a bathroom is too easily bright to count).</summary>
+    static double BestRoom(GoalView v) => RoomsOf(v).Where((r) => r.Kind != "bathroom").Select((r) => r.Score).DefaultIfEmpty(0).Max();
     static double WorstRoom(GoalView v) => RoomsOf(v) is { Count: > 0 } rooms ? rooms.Min((r) => r.Score) : -5;
 
     static Household? Home(GoalView v) => v.World.Households.FirstOrDefault((h) => h.Id == v.Me.HouseholdId);
@@ -252,7 +253,7 @@ public static class LifeGoals
         {
             new("Have the house really tidy", (x) => (Math.Floor(Life.TidyOf(x.World, x.Me.HouseholdId)), 80), Tidy),
             new($"Own {HomeName(v)}", (x) => (Home(x)?.Tenure == "own" ? 1 : 0, 1), Marks: 10),
-            new("One room that feels wonderful (3 or more)", (x) => (BestRoom(x), 3), Perk: "homely"),
+            new("A room to live in that feels wonderful (3 or more)", (x) => (BestRoom(x), 3), Perk: "homely"),
             // (The last of the three waits for the house to be right.)
             new("Host 3 gatherings, the house feeling good all through (2 or more)", (x) => (HomeRooms.HouseScore(x.World, x.Me.HomeChunkId) >= 2 ? x.Book.Hosted : Math.Min(2, x.Book.Hosted), 3), Host, "light_heart"),
         }, (v) => HomeRooms.HouseScore(v.World, v.Me.HomeChunkId) >= 2 && Home(v)?.Tenure == "own" ? null
@@ -678,6 +679,9 @@ public static class LifeGoals
     /// <summary>What food and drink for a gathering costs the purse.</summary>
     public const double HOST_COST = 6;
 
+    /// <summary>The same where homes cost what they cost (<see cref="HomePurse"/>): a proper supper.</summary>
+    public static double HostCost(World world) => HomePurse.Costs(world) ? 14 : HOST_COST;
+
     /// <summary>The gathering this person has coming up or on, if any.</summary>
     public static TownEvent? Hosting(World world, Agent agent) =>
         world.Town?.Events.FirstOrDefault((item) => item.HostId == agent.Id && item.State is "planned" or "on");
@@ -694,13 +698,13 @@ public static class LifeGoals
         var guests = world.Agents.Where((a) => a.Id != agent.Id && a.HouseholdId != agent.HouseholdId && Life.FeudOf(world, agent.Id, a.Id) == ""
             && (SocialModel.Feelings(world, a.Id, agent.Id).Familiarity >= 10 || Relationships.AffinityBetween(world, agent.Id, a.Id) >= 5)).Select((a) => a.Id).ToList();
         if (guests.Count == 0) return (false, "They know nobody to ask yet");
-        if (!Link.SpendPurse(world, agent, HOST_COST, agent.HomeChunkId, "host")) return (false, $"Food and drink come to {JsNumber.Format(HOST_COST)} marks, and the purse is short");
+        if (!Link.SpendPurse(world, agent, HostCost(world), agent.HomeChunkId, "host")) return (false, $"Food and drink come to {JsNumber.Format(HostCost(world))} marks, and the purse is short");
         var minute = world.Clock.Minute % 1440;
         var today = minute < 16.5 * 60;
         var item = Happenings.HostGathering(world, agent.Id, "supper", $"Supper at {home.Name}", Math.Floor(world.Clock.Day) + (today ? 0 : 1), invited: guests);
         if (item == null)
         {
-            Link.DepositWage(world, agent, HOST_COST);
+            Link.DepositWage(world, agent, HostCost(world));
             return (false, "It cannot be held here");
         }
         return (true, $"{guests.Count} asked to {Happenings.Named(world, item)}, {(today ? "this evening" : "tomorrow")} at {Time.FormatClock(item.Start)}");

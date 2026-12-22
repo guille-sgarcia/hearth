@@ -51,7 +51,7 @@ public static class HudCapture
         var cadence = HomeHousing.RentPeriodLabel(world.Economy?.RentPeriodSimSeconds ?? 0);
         var rent = home != null ? HomeHousing.RentMarks(home.HomeChunkId) : 0;
         var billed = world.Economy?.Households.FirstOrDefault((h) => h.Id == home?.Id)?.WeeklyRentMarks ?? rent;
-        var price = home != null ? HomeHousing.PurchaseMarks(home.HomeChunkId) : 0;
+        var price = home != null ? HomeHousing.PriceOf(world, home.HomeChunkId) : 0;
         var due = home != null ? HomeHousing.RentNote(world, home.Id) : "";
         var other = world.Households.FirstOrDefault((h) => h.Id != player.HouseholdId);
 
@@ -91,7 +91,8 @@ public static class HudCapture
             PurseLabel = owned ? $"{householdName} · owns" : $"{householdName} · rents {Num(billed)} {cadence}",
             RentNote = due,
             Owned = owned,
-            TenureLabel = owned ? $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
+            Rent = owned ? 0 : billed,
+            TenureLabel = owned ? HomePurse.Costs(world) ? $"Sell · {Num(HomeHousing.SaleOf(world, home!.HomeChunkId))}" : $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
             SwitchLabel = other != null ? $"Play {StripHouse(other.Name)}" : "",
             SwitchHomeId = other?.Id,
             MoneyMode = Jobs.MoneyModeOf(world),
@@ -106,8 +107,10 @@ public static class HudCapture
             Life = LifeOf(world, player),
             Aims = AimsOf(world, player, memberIds),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
+            HostCost = LifeGoals.HostCost(world),
             Alerts = Attention.For(world),
             Guide = world.Life?.Guide is { } guide ? new HudGuide(Guide.STEPS.Select((step) => (step, guide.Done.Contains(step.Id))).ToList()) : null,
+            Purse = world.LifeOff ? null : new HudPurse(HomePurse.EarnedToday(world, player.HouseholdId), HomePurse.CostsOf(world, player.HouseholdId), HomePurse.Offers(world, player), HomePurse.Extras(world, player)),
             Members = members,
             Homes = homes,
             Prompt = PromptFor(world, player),
@@ -469,6 +472,8 @@ public static class HudCapture
             var hint = disabled ? (hungry && !taken ? "Nothing left in it for now" : why) : "";
             return new HudCardItem(offer.Id, offer.Label, disabled, hint);
         }).ToList();
+        // A better one of it, for whoever lives with it.
+        if (HomePurse.BetterOf(world, player, obj) is { } buy) items.Add(new HudCardItem(HomePurse.OFFER, $"{buy.Label} · {Num(buy.Marks)} marks", buy.Why.Length > 0, buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect));
         return new HudCard(target, "object", obj.Label, why, items, obj.X, 0.6, obj.Z,
             Math.Max(0.45, (obj.Block?.Sx ?? 0.9) / 2), Math.Max(0.45, (obj.Block?.Sz ?? 0.9) / 2), obj.Yaw);
     }

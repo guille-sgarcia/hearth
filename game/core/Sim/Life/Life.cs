@@ -118,6 +118,7 @@ public static partial class Life
             }
         }
         TidyDrift(world, crossed);
+        HomePurse.Tick(world);
         LifeGoals.Tick(world, halfHour);
         if (halfHour)
         {
@@ -322,6 +323,9 @@ public static partial class Life
         }
     }
 
+    /// <summary>A home let go a little.</summary>
+    internal static void Untidy(World world, string householdId, double by) => ChangeTidy(world, householdId, -by);
+
     static void ChangeTidy(World world, string householdId, double delta)
     {
         if (world.Life == null) return;
@@ -334,7 +338,7 @@ public static partial class Life
         if (!On(world) || agent.Life == null) return;
         var home = obj != null && obj.ChunkId == agent.HomeChunkId;
         if (home && clip is "tidy" or "wash" or "dry" or "dish") ChangeTidy(world, agent.HouseholdId, clip == "tidy" ? 14 : 9);
-        if (home && clip == "cook") ChangeTidy(world, agent.HouseholdId, Perks.Has(agent, "tidy_cook") ? -1 : -5);
+        if (home && clip == "cook") ChangeTidy(world, agent.HouseholdId, (Perks.Has(agent, "tidy_cook") ? -1 : -5) * HomePurse.CookMess(world, obj));
         if (clip == "cook")
         {
             var skill = Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.5 + Hash(world, agent.Id, "cook", Now(world)) * 0.5;

@@ -76,6 +76,8 @@ public abstract record HudCommand(string Kind)
     /// <summary>Ask people round to the played person's home.</summary>
     public sealed record Host(string AgentId) : HudCommand("host");
     /// <summary>Something the first-day guide asks for that only the view sees was done ("look", "needs", "build").</summary>
+    public sealed record Buy(string AgentId, string What, string Target) : HudCommand("buy");
+    /// <summary>The player did a thing the first day's guide asks for.</summary>
     public sealed record Tried(string Step) : HudCommand("tried");
     /// <summary>Put the first-day guide away for good.</summary>
     public sealed record EndGuide() : HudCommand("endGuide");

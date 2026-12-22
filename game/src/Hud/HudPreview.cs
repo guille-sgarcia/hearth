@@ -16,7 +16,7 @@ namespace Hearth.Hud;
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
-/// <item><c>--open=goals</c> the goals panel; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
+/// <item><c>--open=goals</c> the goals panel; <c>--open=purse</c> the purse; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
 /// <item><c>--pops</c> a few lines over the people of <c>--talk</c>; <c>--alerts</c> a starving member, a thin purse and a guest.</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
@@ -211,6 +211,7 @@ public partial class HudPreview : Node
                 case "people": hud.menus.TogglePeople(true); break;
                 case "homes": hud.menus.ToggleHomes(true); break;
                 case "goals": hud.goals.Toggle(true); break;
+                case "purse": hud.purse.Toggle(true); break;
                 case "more": hud.OpenMore(); break;
                 case "card":
                     var player = session.World.Agents.First((a) => a.Role == "player");

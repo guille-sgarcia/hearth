@@ -60,7 +60,7 @@ public sealed class GoalsPanel
         hosting.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         foot.AddChild(hosting);
         host = Button("SheetButton", "Have people round", () => { if (hud.State is { } s) hud.Post(new HudCommand.Host(s.AgentId)); },
-            $"Supper at home for the neighbours they know: {LifeGoals.HOST_COST} marks. This evening, or tomorrow when it is late");
+            $"Supper at home for the neighbours they know: the food comes out of the purse. This evening, or tomorrow when it is late");
         foot.AddChild(host);
         column.AddChild(foot);
     }
@@ -79,6 +79,9 @@ public sealed class GoalsPanel
         if (open && KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
     }
 
+    string barStamp = "";
+    VBoxContainer? steps;
+
     public void Paint(HudState s)
     {
         if (Root.Visible) Fill(s);
@@ -89,10 +92,20 @@ public sealed class GoalsPanel
         var aim = s.Aims.FirstOrDefault((a) => a.AgentId == shown) ?? s.Aims.FirstOrDefault();
         if (aim == null) return;
         shown = aim.AgentId;
-        var next = string.Join("|", aim.AgentId, aim.Key, string.Join(",", aim.Steps.Select((t) => $"{t.Label}{t.Done}{Whole(t.Have)}/{t.Need}")),
+        // Bars and buttons apart: a step that moves on must not take the button from under the pointer.
+        var bars = string.Join("|", aim.AgentId, aim.Key, string.Join(",", aim.Steps.Select((t) => $"{t.Label}{t.Done}{Whole(t.Have)}/{t.Need}")));
+        var next = string.Join("|", aim.AgentId, aim.Key, aim.Finished,
             string.Join(",", aim.Perks.Select((p) => p.Id)), string.Join(",", aim.Offers.Select((o) => $"{o.Key}{o.Done}{o.Why}")), s.Hosting, string.Join(",", s.Aims.Select((a) => a.AgentId)));
-        if (next == stamp) return;
-        stamp = next;
+        if (next == stamp && bars == barStamp) return;
+        var same = next == stamp;
+        (stamp, barStamp) = (next, bars);
+        if (same && steps != null)
+        {
+            Clear(steps);
+            foreach (var step in aim.Steps) steps.AddChild(StepRow(step));
+            Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
+            return;
+        }
 
         people.Visible = s.Aims.Count > 1;
         Clear(people);
@@ -109,7 +122,9 @@ public sealed class GoalsPanel
         {
             var now = Column(5);
             now.AddChild(Text("CardTitle", aim.Title, wrap: true));
-            foreach (var step in aim.Steps) now.AddChild(StepRow(step));
+            steps = Column(5);
+            foreach (var step in aim.Steps) steps.AddChild(StepRow(step));
+            now.AddChild(steps);
             var drop = Button("PillButton", "Put it down for now", () => hud.Post(new HudCommand.Goal(aim.AgentId, null)), "What is done stays done; take it up again whenever");
             drop.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
             now.AddChild(drop);
@@ -125,7 +140,7 @@ public sealed class GoalsPanel
         foreach (var offer in aim.Offers) body.AddChild(OfferCard(aim, offer));
         if (aim.Key.Length > 0) body.AddChild(Text("FaintLabel", "Nothing done toward a goal is lost by changing.", wrap: true));
 
-        hosting.Text = s.Hosting.Length > 0 ? s.Hosting : $"Supper at home, {LifeGoals.HOST_COST} marks for the food.";
+        hosting.Text = s.Hosting.Length > 0 ? s.Hosting : $"Supper at home, {s.HostCost} marks for the food.";
         host.Disabled = s.Hosting.Length > 0;
         Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
     }
@@ -183,7 +198,7 @@ public sealed class GoalsPanel
         var most = size.Y - shelf - 16 - 16;
         scroll.CustomMinimumSize = Vector2.Zero;
         var around = Root.GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, most - around));
+        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, most - around)));
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
         Root.Position = new Vector2(x, 16);

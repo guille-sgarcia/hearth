@@ -101,6 +101,7 @@ public static class LifeSave
         state.NextId = double.IsFinite(state.NextId) && state.NextId >= 1 ? Math.Floor(state.NextId) : 1;
         state.Minute = Finite(state.Minute, -1);
         Guide.Clean(state);
+        HomePurse.Clean(state, homes);
         if (state.Renovations != null)
         {
             var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId));

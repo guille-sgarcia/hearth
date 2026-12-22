@@ -227,6 +227,8 @@ public static class HudTheme
         ButtonKind(t, "Button", bold, 12, 999, 9, 5, clear, InkA(0.07f), Green, InkA(0.72f), Ink, Cream);
         // .paces: round, Fraunces numerals.
         ButtonKind(t, "PaceButton", serif, 14, 999, 0, 0, clear, InkA(0.07f), Green, InkA(0.55f), Ink, Cream);
+        // Over the coin and the marks: a press opens the purse.
+        ButtonKind(t, "PurseButton", text, 12, 999, 0, 0, clear, InkA(0.07f), InkA(0.12f), Ink, Ink, Ink, InkA(0.14f));
         // .home-row: small outlined pills.
         ButtonKind(t, "PillButton", text, 10, 999, 8, 2, new Color(1f, 250 / 255f, 243 / 255f, 0.75f), Color.FromHtml("#fffaf3"), Ink,
             Ink, Ink, Cream, InkA(0.18f));

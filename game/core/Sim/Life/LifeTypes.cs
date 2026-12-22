@@ -147,6 +147,8 @@ public sealed class LifeState : JsObject
     public OrderedMap<double>? Watered { get; set; }
     /// <summary>The line templates each pair heard lately ("a|b" → keys, oldest first), so talk does not repeat (core/Sim/Live/Lines).</summary>
     public OrderedMap<List<string>>? Said { get; set; }
+    /// <summary>The homes' better pieces and the day they were last billed (<see cref="HomePurse"/>). Null until there is something in it.</summary>
+    public HomeBook? Purse { get; set; }
     /// <summary>The first day's guide of a new game (<see cref="Guide"/>). Null in every other world, and once done or dismissed.</summary>
     public GuideState? Guide { get; set; }
 }

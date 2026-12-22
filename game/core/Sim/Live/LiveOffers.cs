@@ -136,13 +136,13 @@ public static class LiveOffers
                 Life.Remember(world, agent, "cried", "Cried it out", null, 0.1, 22);
                 break;
             case "study":
-                if (Skills.Practice(agent, "logic", 4)) LevelUp(world, agent, "logic");
+                if (Skills.Practice(agent, "logic", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "logic");
                 Wants.Fulfil(world, agent, (want) => want.Kind == "study");
                 LifeGoals.NoteStudied(world, agent);
                 agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + 6);
                 break;
             case "write":
-                if (Skills.Practice(agent, "writing", 4)) LevelUp(world, agent, "writing");
+                if (Skills.Practice(agent, "writing", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "writing");
                 Wants.Fulfil(world, agent, (want) => want.Kind == "write");
                 LifeGoals.NoteWrote(world, agent);
                 var level = Skills.Level(agent, "writing");
@@ -176,13 +176,13 @@ public static class LiveOffers
     static readonly string[] DISHES = { "stew", "soup", "roast vegetables", "pie", "risotto", "curry", "pancakes", "dumplings" };
 
     /// <summary>How a meal came out (0..1): the cooking skill, care, mood and a hashed roll.</summary>
-    public static double Quality(World world, Agent agent, string offerId)
+    public static double Quality(World world, Agent agent, string offerId, SimObject? at = null)
     {
         var level = Skills.Level(agent, "cooking");
         var care = offerId switch { "cook-meal" or "cook-family" => 0.12, "cook-quick" => -0.1, "cook-angry" => -0.18, _ => 0 };
         var mood = Feeling(agent) is "happy" or "cheerful" ? 0.05 : Feeling(agent) is "tired" or "sad" ? -0.06 : 0;
         var roll = Life.Hash(world, agent.Id, "meal", Life.Now(world));
-        return Math.Clamp(0.22 + level * 0.11 + care + mood + (Perks.Has(agent, "sure_hand") ? Perks.COOK_QUALITY : 0) + (roll - 0.5) * 0.4, 0, 1);
+        return Math.Clamp(0.22 + level * 0.11 + care + mood + (Perks.Has(agent, "sure_hand") ? Perks.COOK_QUALITY : 0) + HomePurse.CookQuality(world, at) + (roll - 0.5) * 0.4, 0, 1);
     }
 
     public static string QualityWord(double quality) => quality switch
@@ -195,7 +195,7 @@ public static class LiveOffers
 
     static void Cooked(World world, Agent agent, SimObject? obj, string offerId)
     {
-        var quality = Quality(world, agent, offerId);
+        var quality = Quality(world, agent, offerId, obj);
         LifeGoals.NoteCooked(world, agent);
         var practice = offerId switch { "cook-quick" => 2, "cook-meal" => 5, "cook-family" => 6, "cook-angry" => 2, _ => 3 };
         if (Skills.Practice(agent, "cooking", practice)) LevelUp(world, agent, "cooking");

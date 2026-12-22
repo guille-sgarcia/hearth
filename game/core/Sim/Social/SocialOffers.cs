@@ -276,7 +276,7 @@ public static class SocialOffers
             minutes = b == "kiss" ? 8 : 10;
             mode = pose == "sit" || pose == "eat" ? pose : "stand";
         }
-        else if (b == "gift")
+        else if (b is "gift" or "present")
         {
             tone = "kind";
             minutes = 8;

@@ -583,12 +583,12 @@ public class LifeGoalsTests
         var purse = Link.PurseMarks(w);
         var (ok, line) = LifeGoals.HostOne(w, mira);
         Assert.True(ok, line);
-        Assert.Equal(purse - LifeGoals.HOST_COST, Link.PurseMarks(w));
+        Assert.Equal(purse - LifeGoals.HostCost(w), Link.PurseMarks(w));
         var item = LifeGoals.Hosting(w, mira)!;
         Assert.Equal(w.Clock.Day, item.Day);
         Assert.DoesNotContain("jonah", item.Invited!);
         Assert.False(LifeGoals.HostOne(w, mira).Ok);
-        Assert.Equal(purse - LifeGoals.HOST_COST, Link.PurseMarks(w));
+        Assert.Equal(purse - LifeGoals.HostCost(w), Link.PurseMarks(w));
         // Too poor: nothing is taken, nothing is planned.
         var nia = P(w, "nia");
         foreach (var other in w.Agents) SocialModel.Nudge(w, other.Id, "nia", ("familiarity", 30));

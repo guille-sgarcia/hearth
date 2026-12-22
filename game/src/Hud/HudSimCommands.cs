@@ -24,6 +24,16 @@ public static class HudSimCommands
                 if (scale != world.Clock.TimeScale) Guide.Do(world, "pace");
                 world.Clock.TimeScale = scale;
                 break;
+            // (A piece's card offers a better one of it under the things to do with it.)
+            case HudCommand.Use { ActionId: HomePurse.OFFER } better when Find(better.AgentId) is { } agent:
+                notice?.Invoke(HomePurse.Better(world, agent, better.ObjectId).Line);
+                break;
+            case HudCommand.Buy buy when Find(buy.AgentId) is { } agent:
+            {
+                var (_, line) = HomePurse.Buy(world, agent, buy.What, buy.Target);
+                if (line.Length > 0) notice?.Invoke(line);
+                break;
+            }
             case HudCommand.Use use when Find(use.AgentId) is { } agent:
                 var used = Actions.QueueUse(world, agent, use.ObjectId, use.ActionId);
                 if (!used.Ok && used.Reason != null) notice?.Invoke(used.Reason);

@@ -261,7 +261,7 @@ public static class Feedback
             {
                 WageEntry w => (w.HouseholdId, w.CharacterId, w.Marks, $"From the {PlaceName(w.PlaceId)}"),
                 RentEntry r => (r.HouseholdId, "", -r.Marks, r.Unpaid > 0 ? $"Rent, {JsNumber.Format(r.Unpaid)} short" : "Rent"),
-                SpendEntry s => (s.HouseholdId, s.CharacterId, -s.Marks, s.ActionId switch { "host" => "Food for the guests", _ => "Spent" }),
+                SpendEntry s => (s.HouseholdId, s.CharacterId, -s.Marks, s.ActionId switch { "host" => "Food for the guests", "home" => "Food and the house", "better" => "Something better", "supper" => "A supper sent in", "treat" => "A small treat", "present" => "A present", _ => "Spent" }),
                 _ => ("", "", 0, ""),
             };
             if (house != homeId || marks == 0) continue;

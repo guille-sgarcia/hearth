@@ -76,6 +76,9 @@ public sealed record HudAim(string AgentId, string Name, string Key, string Titl
 /// <summary>The first day's guide: each thing to try and whether it is done. Null in the state when there is none.</summary>
 public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
 
+/// <summary>The household's wages over the last day, the coming morning's costs, the better pieces to be had and the day's extras.</summary>
+public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
+
 /// <summary>One line of an action card.</summary>
 public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint);
 
@@ -118,6 +121,8 @@ public sealed record HudState
     public string PurseLabel { get; init; } = "";
     public string RentNote { get; init; } = "";
     public bool Owned { get; init; }
+    /// <summary>What a rented home pays a day.</summary>
+    public double Rent { get; init; }
     public string TenureLabel { get; init; } = "";
     /// <summary>"Play Birch" for the next household; empty when there is none.</summary>
     public string SwitchLabel { get; init; } = "";
@@ -143,9 +148,13 @@ public sealed record HudState
     public List<HudAim> Aims { get; init; } = new();
     /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>
     public string Hosting { get; init; } = "";
+    /// <summary>What having people round comes to.</summary>
+    public double HostCost { get; init; } = LifeGoals.HOST_COST;
     /// <summary>What needs the player's eye now (<see cref="Attention"/>).</summary>
     public List<Alert> Alerts { get; init; } = new();
     public HudGuide? Guide { get; init; }
+    /// <summary>What the home costs a day and what the purse could buy.</summary>
+    public HudPurse? Purse { get; init; }
     public List<HudMember> Members { get; init; } = new();
     public List<HudHome> Homes { get; init; } = new();
 
