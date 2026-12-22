@@ -142,6 +142,26 @@ public sealed class BodyShell
         return s;
     }
 
+    /// <summary>What an arm meets: the chest, the belly, the hips, and the thighs.</summary>
+    public static BodyShell ForArms(ShapedPerson person)
+    {
+        var s = new BodyShell(person);
+        var m = person.Plan.Marks; var j = s._j;
+        bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Hips or Bone.LegL or Bone.LegR;
+        // (Clothes add their own thickness over it: cloth is a part of the arms' room, see ArmRoom.)
+        foreach (var (bone, y) in new[] { (Bone.Chest, m.ShoulderY - 0.13f), (Bone.Chest, m.RibY), (Bone.Spine, m.WaistY), (Bone.Hips, (m.WaistY + m.HipY) / 2), (Bone.Hips, m.HipY), (Bone.Hips, m.CrotchY + 0.03f) })
+            s.Bar(bone, y, Trunk, 0.003f);
+        foreach (var (leg, shin) in new[] { (Bone.LegL, Bone.ShinL), (Bone.LegR, Bone.ShinR) })
+        {
+            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, b => b == leg, 0.85f);
+            var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, b => b == leg, 0.9f);
+            var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 0.9f);
+            s.Add(leg, top.C, top.R, leg, mid.C, mid.R);
+            s.Add(leg, mid.C, mid.R, leg, knee.C, knee.R);
+        }
+        return s;
+    }
+
     /// <summary>What a skirt meets: the seat and hips, the thighs, the knees and the shins.</summary>
     public static BodyShell ForSkirt(ShapedPerson person)
     {
@@ -154,7 +174,8 @@ public sealed class BodyShell
         {
             bool Thigh(int b) => b == leg;
             bool Lower(int b) => b == shin;
-            var top = s.Slice(j[leg], j[shin], 0.3f, 0.02f, Thigh, 0.8f);
+            // (From just under the hip's joint: started lower, a raised thigh's outer side came through at the hip.)
+            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, Thigh, 0.85f);
             var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, Thigh, 0.9f);
             var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 0.9f);
             var calf = s.Slice(j[shin], j[foot], 0.3f, 0.02f, Lower, 0.9f);

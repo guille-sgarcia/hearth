@@ -91,6 +91,9 @@ public sealed partial class Posing
         return g;
     }
 
+    /// <summary>What keeps the arms out of the body (null: nothing does).</summary>
+    public ArmRoom? Room;
+
     /// <summary>The lowest posed point of a set (skeleton space, body units).</summary>
     public Vector3 Lowest(PointSet set) => set.Lowest(Frames(), _j);
 

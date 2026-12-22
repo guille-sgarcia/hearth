@@ -28,8 +28,9 @@ public static class Rig
     public static bool IsArm(int bone) => bone >= ArmL && bone <= HandR;
 }
 
-/// <summary>What a track drives: a turn about the bone's x, y or z (radians, added to the base pose), or the hips' offset (body metres).</summary>
-public enum Ch { RX, RY, RZ, PX, PY, PZ }
+/// <summary>What a track drives: a turn about the bone's x, y or z (radians, added to the base pose), the hips' offset (body metres), or
+/// how far (0..1) a hand has gone to a place on the body itself: the side of the neck, the breastbone. Each body finds its own arm for that.</summary>
+public enum Ch { RX, RY, RZ, PX, PY, PZ, Neck, Heart }
 
 /// <summary>One key: a time through the clip (0..1) and a value.</summary>
 public readonly record struct Key(float T, float V);
@@ -94,10 +95,13 @@ public sealed class PoseDelta
 {
     public readonly float[] Rot = new float[Rig.Count * 3];
     public float Hx, Hy, Hz;
+    /// <summary>How far each hand (left, right) is brought to the neck and to the breastbone: see <see cref="Ch.Neck"/>.</summary>
+    public readonly float[] Neck = new float[2], Heart = new float[2];
 
     public void Clear()
     {
         Array.Clear(Rot);
+        Array.Clear(Neck); Array.Clear(Heart);
         Hx = Hy = Hz = 0;
     }
 
@@ -112,18 +116,21 @@ public sealed class PoseDelta
     {
         for (int i = 0; i < Rot.Length; i++) Rot[i] += other.Rot[i] * w;
         Hx += other.Hx * w; Hy += other.Hy * w; Hz += other.Hz * w;
+        for (int i = 0; i < 2; i++) { Neck[i] += other.Neck[i] * w; Heart[i] += other.Heart[i] * w; }
     }
 
     public void Scale(float w)
     {
         for (int i = 0; i < Rot.Length; i++) Rot[i] *= w;
         Hx *= w; Hy *= w; Hz *= w;
+        for (int i = 0; i < 2; i++) { Neck[i] *= w; Heart[i] *= w; }
     }
 
     public void CopyFrom(PoseDelta other)
     {
         Array.Copy(other.Rot, Rot, Rot.Length);
         Hx = other.Hx; Hy = other.Hy; Hz = other.Hz;
+        for (int i = 0; i < 2; i++) { Neck[i] = other.Neck[i]; Heart[i] = other.Heart[i]; }
     }
 
     public bool IsZero
@@ -131,7 +138,7 @@ public sealed class PoseDelta
         get
         {
             foreach (var r in Rot) if (r != 0) return false;
-            return Hx == 0 && Hy == 0 && Hz == 0;
+            return Hx == 0 && Hy == 0 && Hz == 0 && Neck[0] == 0 && Neck[1] == 0 && Heart[0] == 0 && Heart[1] == 0;
         }
     }
 }
@@ -165,6 +172,8 @@ public sealed class Clip
                 case Ch.PX: into.Hx += v; break;
                 case Ch.PY: into.Hy += v; break;
                 case Ch.PZ: into.Hz += v; break;
+                case Ch.Neck: into.Neck[tr.Bone < Rig.ArmR ? 0 : 1] += v; break;
+                case Ch.Heart: into.Heart[tr.Bone < Rig.ArmR ? 0 : 1] += v; break;
             }
         }
     }

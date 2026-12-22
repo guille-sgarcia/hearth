@@ -52,6 +52,77 @@ switch (args.FirstOrDefault())
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
         break;
     }
+    case "aim":
+    {
+        // The arm turns (a clip's keys, over the standing pose) that put a hand somewhere: --side=1|-1 --at=neck|heart.
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            var p = parts.Posing; var mk = parts.Person.Plan.Marks;
+            int side = (int)Val("side", -1);
+            int arm = side > 0 ? Bone.ArmL : Bone.ArmR;
+            p.Neutral();
+            var was = Enumerable.Range(0, 3).Select(i => p.R[arm + i].Q).ToArray();
+            if (opt.GetValueOrDefault("at", "neck") == "neck")
+                p.PlaceArm(side, new Vector3(mk.NeckRadius + 0.075f, mk.ShoulderY + 0.075f, mk.NeckBase.Z + 0.06f), new Vector3(0.9f, -0.5f, 0.9f), new Vector3(-0.35f, 0.35f, -0.85f), new Vector3(-0.8f, -0.3f, -0.2f));
+            else
+                p.PlaceArm(side, new Vector3(0.075f, mk.ShoulderY - 0.17f, mk.ChestFront + 0.03f), new Vector3(1, -0.8f, 0.1f), new Vector3(-0.85f, 0.42f, 0.02f), new Vector3(0, 0, -1));
+            for (int i = 0; i < 3; i++)
+            {
+                var e = new Basis(p.R[arm + i].Q * was[i].Inverse()).GetEuler(EulerOrder.Yxz);
+                Console.WriteLine($"{name} {Bone.Names[arm + i]} RX {e.X:0.00} RY {e.Y:0.00} RZ {e.Z:0.00}");
+            }
+        }
+        break;
+    }
+    case "feet":
+    {
+        // Each sole against the ground under it: how deep it goes in, how far off the lower one floats,
+        // and how fast a foot that is down slides (its slowest sole point, so a roll does not count).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(parts);
+                var ground = script.Ground ?? ((_, _) => 0f);
+                var sets = parts.Posing.Sets!;
+                Vector3[][] was = [[], []];
+                double sinkMost = 0, sinkSum = 0, floatSum = 0, slideSum = 0, slideMost = 0; int n = 0, down = 0;
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                    double low = 1, sink = 0;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var set = k == 0 ? sets.SoleL : sets.SoleR;
+                        var now = new Vector3[set.Points.Length];
+                        double gap = 1;
+                        for (int i = 0; i < now.Length; i++)
+                        {
+                            now[i] = world * (g[set.Bones[i]] * (set.Points[i] - parts.Person.Plan.Joints[set.Bones[i]]));
+                            double over = now[i].Y - ground(now[i].X, now[i].Z);
+                            // (A point past a tread's edge is over the next one down, or against the riser of the next up.)
+                            if (over > -0.09) gap = Math.Min(gap, over);
+                        }
+                        low = Math.Min(low, gap); sink = Math.Max(sink, -gap);
+                        if (was[k].Length > 0 && gap < 0.008)
+                        {
+                            double slow = 1e9;
+                            for (int i = 0; i < now.Length; i++) if (now[i].Y - ground(now[i].X, now[i].Z) < 0.012) slow = Math.Min(slow, new Vector2(now[i].X - was[k][i].X, now[i].Z - was[k][i].Z).Length() * 60);
+                            if (slow < 1e8) { slideSum += slow; slideMost = Math.Max(slideMost, slow); down++; }
+                        }
+                        was[k] = now;
+                    }
+                    if (f < 15) continue;
+                    n++; sinkSum += sink; sinkMost = Math.Max(sinkMost, sink); floatSum += Math.Max(0, low);
+                }
+                Console.WriteLine($"{name,-10} {script.Name,-11} sink mean {sinkSum / n * 1000,5:0.0} worst {sinkMost * 1000,5:0.0} mm | float mean {floatSum / n * 1000,5:0.0} mm | slide mean {slideSum / Math.Max(1, down) * 100,5:0.0} worst {slideMost * 100,5:0.0} cm/s");
+            }
+        }
+        break;
+    }
     case "pops":
     {
         // Every frame where a bone's path kinks by more than so many mm: what, when, how far.

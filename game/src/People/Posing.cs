@@ -147,6 +147,27 @@ public sealed partial class Posing
         R[hand].Q = qFore.Inverse() * qHand;
     }
 
+    /// <summary>
+    /// Bring a hand to the side of the neck (or flat to the breastbone), <paramref name="weight"/> of the way
+    /// from where the pose has the arm: solved on this body, so it lands on any build. The palm rubs by <paramref name="rub"/>.
+    /// </summary>
+    public void HandTo(int side, bool neck, float weight, float rub)
+    {
+        if (weight <= 1e-3f) return;
+        int arm = side > 0 ? Bone.ArmL : Bone.ArmR;
+        Quaternion a = R[arm].Q, f = R[arm + 1].Q, h = R[arm + 2].Q;
+        if (neck)
+            PlaceArm(side, new Vector3(_m.NeckRadius + 0.075f, _m.ShoulderY + 0.075f + rub * 0.1f, _m.NeckBase.Z + 0.06f), new Vector3(0.9f, -0.5f, 0.9f), new Vector3(-0.35f, 0.35f, -0.85f), new Vector3(-0.8f, -0.3f, -0.2f));
+        else
+        {
+            PlaceArm(side, new Vector3(0.075f, _m.ShoulderY - 0.17f, _m.ChestFront + 0.03f), new Vector3(1, -0.8f, 0.1f), new Vector3(-0.85f, 0.42f, 0.02f), new Vector3(0, 0, -1));
+            if (weight > 0.5f) { if (side > 0) ShapeL = HandShape.Flat; else ShapeR = HandShape.Flat; }
+        }
+        float w = MathF.Min(1, weight);
+        w = w * w * (3 - 2 * w);
+        R[arm].Q = a.Slerp(R[arm].Q, w); R[arm + 1].Q = f.Slerp(R[arm + 1].Q, w); R[arm + 2].Q = h.Slerp(R[arm + 2].Q, w);
+    }
+
     void HandOnHip(Vector3 contact)
     {
         var fingers = new Vector3(0.16f, -0.42f, 0.89f).Normalized();

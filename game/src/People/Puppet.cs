@@ -89,6 +89,7 @@ public sealed class Puppet
         Anim.Look = LookAngles();
         Anim.Step(dt, speed, SeatHeight);
         Posing.CarryProp();
+        Posing.Room?.Clear(Posing);
         Stand(dt);
     }
 
@@ -100,6 +101,7 @@ public sealed class Puppet
         Anim.Cycles = phase / (2 * MathF.PI);
         Anim.Step(dt, Kind == PoseKind.Walk ? StillWalkSpeed : 0, SeatHeight);
         Posing.CarryProp();
+        Posing.Room?.Clear(Posing);
         PutDown(baseY);
     }
 
@@ -143,7 +145,7 @@ public sealed class Puppet
     }
 
     /// <summary>One foot against the ground: the height of what is under it (eased), and how far it is held from where the pose has it.</summary>
-    struct Foot { public Spring Under; public Vector2 Held, At; public bool Stands; }
+    struct Foot { public Spring Under; public Vector2 Held, At; public float On; public bool Stands; }
     readonly Foot[] _feet = new Foot[2];
     bool _standing;
 
@@ -184,12 +186,22 @@ public sealed class Puppet
         for (int f = 0; f < 2; f++) { ankle[f] = flat * Ankle(f == 0 ? 1 : -1); sole[f] = LowestSole(f == 0 ? 1 : -1); }
         float speed = Motion.Speed, lower = MathF.Min(sole[0], sole[1]);
         var ahead = speed > 0.2f ? new Vector2(Motion.Vx, Motion.Vz) / speed * MathF.Min(0.16f, speed * 0.12f) : Vector2.Zero;
+        var toe = new Vector2(MathF.Sin(_yaw), MathF.Cos(_yaw)) * (0.15f * s);
         for (int f = 0; f < 2; f++)
         {
-            float under = Ground(ankle[f].X + _feet[f].Held.X, ankle[f].Z + _feet[f].Held.Y);
-            if (walk > 0.5f && sole[f] > lower + 0.03f) under = MathF.Max(under, Ground(ankle[f].X + ahead.X, ankle[f].Z + ahead.Y));
+            // (The whole shoe, heel to toe: with only the ankle looked at, toes went into the next tread.
+            // A foot that is down keeps the tread it came down on.)
+            float x = ankle[f].X + _feet[f].Held.X, z = ankle[f].Z + _feet[f].Held.Y;
+            float under = Ground(x, z);
+            if (_standing && _feet[f].Stands) under = MathF.Max(under, _feet[f].On);
+            else if (walk > 0.5f)
+            {
+                under = MathF.Max(under, MathF.Max(Ground(x + toe.X, z + toe.Y), Ground(x - toe.X * 0.4f, z - toe.Y * 0.4f)));
+                if (sole[f] > lower + 0.03f) under = MathF.Max(under, Ground(x + toe.X + ahead.X, z + toe.Y + ahead.Y));
+            }
+            _feet[f].On = under;
             if (_standing) _feet[f].Under.Step(under, 0.045f, dt);
-            else _feet[f] = new Foot { Under = new Spring(under), At = new Vector2(ankle[f].X, ankle[f].Z) };
+            else _feet[f] = new Foot { Under = new Spring(under), On = under, At = new Vector2(ankle[f].X, ankle[f].Z) };
         }
         // The body stands over the lower of the two; its height above eases, so a stride's heel does not jolt it.
         float ground = PlantFeet ? MathF.Min(_feet[0].Under.Value, _feet[1].Under.Value) : Ground(Motion.X, Motion.Z);

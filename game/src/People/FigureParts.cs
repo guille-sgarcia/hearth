@@ -49,6 +49,7 @@ public sealed class FigureParts
             Hidden = new bool[Person.Human.Asset.Welded];
             for (int v = 0; v < Hidden.Length; v++) Hidden[v] = covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
         }
+        Posing.Room = new ArmRoom(Person);
         Posing.Sets = BodySets.Of(Person, Outfit.Soles, Outfit.SoleBones);
         return this;
     }
