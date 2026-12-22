@@ -81,7 +81,12 @@ public partial class PeopleView : Node3D
     Person Build(People.LookData.Appearance look)
     {
         if (!KeepsShapes) return Person.Build(look);
-        using (MeshSource.Packing()) return Person.Build(look);
+        using (MeshSource.Packing())
+        {
+            var person = Person.Build(look);
+            person.Figure?.BindPacked();
+            return person;
+        }
     }
     /// <summary>Agents with a figure in the world.</summary>
     public int Built { get; private set; }

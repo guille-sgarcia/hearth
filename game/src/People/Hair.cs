@@ -219,7 +219,7 @@ public static class HairBuilder
                     chain[l] = id;
                 }
                 chains.Add(chain);
-                build.Swings.Add(new HairSwing(chain, kind == "long" ? 0.9f : 0.45f, span / links, kind == "long" ? 38 : 60, kind == "long" ? 4.5f : 7) { Collide = true });
+                build.Swings.Add(new HairSwing(chain, kind == "long" ? 0.9f : 0.45f, span / links, kind == "long" ? 46 : 60, 7) { Collide = true, MostBend = kind == "long" ? 0.4f : 0.9f });
             }
         }
         int[]? tail = null;
@@ -255,6 +255,8 @@ public static class HairBuilder
             if (!hangs) return;
             float ss = Math.Clamp((top - lp.Y) / span * links, 0, links);
             float sway = Smooth(0, 0.6f, ss) * Smooth(chinY + 0.06f, chinY - 0.02f, lp.Y + (kind == "long" ? 0.06f : 0.04f));
+            // (Long hair in front lies on the chest, which holds it: it swings less than what hangs free behind.)
+            if (kind == "long") sway *= 1 - 0.65f * Smooth(cz, cz + 0.04f, lp.Z);
             if (sway <= 0) return;
             int li = Math.Min(links - 1, (int)ss);
             float a = MathF.Atan2(lp.X, -(lp.Z - cz));
@@ -347,6 +349,8 @@ public sealed class HairSwing
     Vector3[] _tip = [], _prev = [], _root = [];
     bool _started;
     readonly float _stiff, _damp;
+    /// <summary>The most one link turns, radians (the links of a chain add up: long hair, let go this far at each, whipped level when someone set off).</summary>
+    public float MostBend = 0.9f;
     /// <summary>Kept out of the body's proxies (the head, neck and upper back).</summary>
     public bool Collide;
 
@@ -403,7 +407,8 @@ public sealed class HairSwing
             var restDir = restLocal / len;
             var origin = self.Origin;
             var want = origin + self.Basis * restLocal;
-            if (!_started) { _tip[l] = _prev[l] = want; _root[l] = origin; continue; }
+            // (Put somewhere else at once, as when a figure is placed: it starts again from rest there, not thrown.)
+            if (!_started || (origin - _root[l]).LengthSquared() > 0.09f || (origin - _root[l]).Length() / dt > 6) { _tip[l] = _prev[l] = want; _root[l] = origin; continue; }
             var vel = (_tip[l] - _prev[l]) / dt;
             // Damped against the root's own motion (else walking reads as a gale), plus a little air.
             var carried = (origin - _root[l]) / dt;
@@ -424,7 +429,7 @@ public sealed class HairSwing
             if (angle < 1e-4f) continue;
             var axis = restDir.Cross(localDir);
             if (axis.LengthSquared() < 1e-10f) continue;
-            angle = MathF.Min(angle, 0.9f);
+            angle = MathF.Min(angle, MostBend);
             sk.SetBonePoseRotation(b, new Quaternion(axis.Normalized(), angle));
         }
         _started = true;

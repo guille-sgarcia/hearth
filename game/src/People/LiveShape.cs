@@ -62,7 +62,7 @@ public sealed class LiveShape
         var task = Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            double tWrite = 0, tBind = 0;
+            double tBind = 0;
             float[] End(double value)
             {
                 var j = JsonNode.Parse(built.ToJson())!.AsObject();
@@ -92,24 +92,25 @@ public sealed class LiveShape
             }
             // The body's render points are its welded points, remapped; everything else follows the nearest body point.
             var remap = asset.Remap;
-            var output = new List<(MeshInstance3D, ArrayMesh, int)>();
-            for (int i = 0; i < meshes.Count; i++) output.Add((meshes[i].Mi, Morph(meshes[i], opened[i]!), meshes[i].Mesh.GetBlendShapeCount()));
+            var output = new (MeshInstance3D, ArrayMesh, int)[meshes.Count];
+            Parallel.For(0, meshes.Count, i => output[i] = (meshes[i].Mi, Morph(meshes[i], opened[i]!), meshes[i].Mesh.GetBlendShapeCount()));
             if (self != null)
             {
                 self.PrepareMs = clock.Elapsed.TotalMilliseconds;
-                self.Stages = $"arrays open and bound at {tBound:0} (the longest binding {tBind:0}), ends at {tEnds:0}, write {tWrite:0}";
+                self.Stages = $"arrays open and bound at {tBound:0} (the longest binding {tBind:0}), ends at {tEnds:0}, written at {clock.Elapsed.TotalMilliseconds:0}";
             }
-            return output;
+            return new List<(MeshInstance3D, ArrayMesh, int)>(output);
 
             // Each surface's arrays, blend shapes and the body point each vertex follows.
             Opened Open(Source src)
             {
                 var list = new Opened();
+                var follows = !src.Body && src.Packed is { } pack ? Task.Run(pack.Follows) : null;
                 for (int s = 0; s < src.Mesh.GetSurfaceCount(); s++)
                 {
                     // (Kept arrays are used as they are: the copy takes the same ones, plus two shapes.)
                     var (arrays, kept) = src.Kept ?? src.Packed?.Open() ?? (src.Mesh.SurfaceGetArrays(s), (Godot.Collections.Array)src.Mesh.SurfaceGetBlendShapeArrays(s));
-                    int[]? to = src.Body ? null : bound.GetValueOrDefault(src.Mesh);
+                    int[]? to = src.Body ? null : bound.GetValueOrDefault(src.Mesh) ?? follows?.Result;
                     if (!src.Body)
                     {
                         var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -123,7 +124,6 @@ public sealed class LiveShape
             ArrayMesh Morph(Source src, Opened surfaces)
             {
                 var mesh = src.Mesh;
-                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var copy = new ArrayMesh { BlendShapeMode = mesh.BlendShapeMode };
                 int names = mesh.GetBlendShapeCount();
                 for (int i = 0; i < names; i++) copy.AddBlendShape(mesh.GetBlendShapeName(i));
@@ -160,7 +160,6 @@ public sealed class LiveShape
                     if (mesh.SurfaceGetMaterial(s) is { } m) copy.SurfaceSetMaterial(s, m);
                     // (Opened for this morph alone: freed now, not at the next full collection.)
                     if (src.Packed is not null && src.Kept is null) { arrays.Dispose(); foreach (var sh in had) sh.AsGodotArray().Dispose(); had.Dispose(); }
-                    tWrite += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 }
                 return copy;
             }
@@ -333,18 +332,32 @@ public sealed class LiveShape
         /// </summary>
         public int[] All(Vector3[] points)
         {
-            const int chunkSize = 4096;
             const float cube = 0.004f;
             var output = new int[points.Length];
-            System.Threading.Tasks.Parallel.For(0, (points.Length + chunkSize - 1) / chunkSize, chunk =>
+            // Each point's cube as one number; the points in cube order, so each cube is searched for once.
+            var keys = new long[points.Length];
+            var order = new int[points.Length];
+            System.Threading.Tasks.Parallel.For(0, (points.Length + 8191) / 8192, chunk =>
             {
-                var known = new Dictionary<(int, int, int), int>();
-                int end = Math.Min(points.Length, (chunk + 1) * chunkSize);
-                for (int i = chunk * chunkSize; i < end; i++)
+                for (int i = chunk * 8192; i < Math.Min(points.Length, (chunk + 1) * 8192); i++)
                 {
-                    var at = ((int)MathF.Floor(points[i].X / cube), (int)MathF.Floor(points[i].Y / cube), (int)MathF.Floor(points[i].Z / cube));
-                    if (!known.TryGetValue(at, out int v)) known[at] = v = Of(new Vector3((at.Item1 + 0.5f) * cube, (at.Item2 + 0.5f) * cube, (at.Item3 + 0.5f) * cube));
-                    output[i] = v;
+                    var (x, y, z) = ((long)MathF.Floor(points[i].X / cube) + 4096, (long)MathF.Floor(points[i].Y / cube) + 4096, (long)MathF.Floor(points[i].Z / cube) + 4096);
+                    keys[i] = x << 40 | y << 20 | z;
+                    order[i] = i;
+                }
+            });
+            Array.Sort(keys, order);
+            System.Threading.Tasks.Parallel.For(0, (points.Length + 4095) / 4096, chunk =>
+            {
+                long at = -1; int v = -1;
+                for (int i = chunk * 4096; i < Math.Min(points.Length, (chunk + 1) * 4096); i++)
+                {
+                    if (keys[i] != at)
+                    {
+                        at = keys[i];
+                        v = Of(new Vector3(((at >> 40) - 4095.5f) * cube, ((at >> 20 & 0xfffff) - 4095.5f) * cube, ((at & 0xfffff) - 4095.5f) * cube));
+                    }
+                    output[order[i]] = v;
                 }
             });
             return output;

@@ -519,7 +519,8 @@ public static class HairLocks
         float length = 0;
         for (int i = 1; i < pts.Count; i++) length += (pts[i] - pts[i - 1]).Length();
         if (length < 0.004f) return s;
-        int count = Math.Max(8, Math.Min(160, (int)MathF.Round(length / (lk.Coil is null ? 0.003f : 0.0012f))));
+        // (Long hanging locks bend gently: a ring every 5 mm is enough, and they are most of a figure's points.)
+        int count = Math.Max(8, Math.Min(160, (int)MathF.Round(length / (lk.Coil is null ? length > 0.18f ? 0.005f : 0.003f : 0.0012f))));
         var at = Resample(pts, count);
         // Rounded, so a lock bends in smooth curves.
         for (int pass = 0; pass < 4; pass++)

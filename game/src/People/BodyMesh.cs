@@ -333,7 +333,28 @@ public sealed class PackedMesh
     readonly bool _restIsVertex;
 
     /// <summary>Bytes held.</summary>
-    public int Size { get; }
+    public int Size { get; private set; }
+
+    StreamPack.Packed? _follows;
+    Vector3[]? _points;
+
+    /// <summary>
+    /// For clothes, hair and lashes, once the figure is built: the body point each vertex follows in a
+    /// morph (<see cref="LiveShape"/>), found now on the builder's thread and packed with the rest.
+    /// </summary>
+    public void Bind(LiveShape.Nearest body)
+    {
+        if (_points is not { } points) return;
+        _points = null;
+        _follows = StreamPack.Ints(body.All(points), 1);
+        Size += _follows.Size;
+    }
+
+    /// <summary>Lets go of what <see cref="Bind"/> needs, for a mesh that is not bound (the body).</summary>
+    public void Settle() => _points = null;
+
+    /// <summary>The body point each vertex follows, or null if it was not bound.</summary>
+    public int[]? Follows() => _follows is { } f ? StreamPack.Ints(f) : null;
 
     static ReadOnlySpan<float> F<T>(T[] a) where T : struct => MemoryMarshal.Cast<T, float>(a);
 
@@ -356,6 +377,7 @@ public sealed class PackedMesh
             if (Streams[i].Levels == 0) ints[i] = v.AsInt32Array(); else floats[i] = FloatsOf(v);
         }
         var verts = floats[0]; var rest = floats[5];
+        _points = MemoryMarshal.Cast<float, Vector3>(verts).ToArray();
         if (rest is not null)
         {
             _restIsVertex = true;

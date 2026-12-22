@@ -275,6 +275,15 @@ public partial class Figure : Node3D
     /// </summary>
     public void WarmLive() => _binding ??= LiveShape.BindFollowers(Person, Followers());
 
+    /// <summary>Bind the packed meshes (<see cref="MeshSource.Packing"/>) to the body, on the thread that built them.</summary>
+    public void BindPacked()
+    {
+        using var lap = Prof.Lap("pack");
+        var grid = new LiveShape.Nearest(Person.Human.Positions, Person.Human.Asset.Welded);
+        foreach (var mi in Followers()) if (mi.Mesh is ArrayMesh m) MeshSource.PackedOf(m)?.Bind(grid);
+        if (Body.Mesh is ArrayMesh body) MeshSource.PackedOf(body)?.Settle();
+    }
+
     /// <summary>The followers' bindings (started now if <see cref="WarmLive"/> was not called).</summary>
     public System.Threading.Tasks.Task<Dictionary<ArrayMesh, int[]>> LiveBinding()
     {
