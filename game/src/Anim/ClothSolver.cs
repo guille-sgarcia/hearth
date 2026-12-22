@@ -95,6 +95,7 @@ public sealed class ClothSolver
     readonly float[] _reach;
     /// <summary>How far into (negative) or off each capsule each point may be: never asked to stand further off than it is cut.</summary>
     readonly float[] _stand;
+    readonly uint[] _near;
     Link[] _links = [];
     (int A, int B)[] _between = [];
     readonly List<Link> _adding = new();
@@ -115,6 +116,7 @@ public sealed class ClothSolver
         FenceAt = new Vector3[points]; FenceOut = new Vector3[points]; FenceBy = new float[points]; _fenceAt = new Vector3[points]; _fenceOut = new Vector3[points];
         Body = new Capsule[capsules]; _bodyWas = new Capsule[capsules]; _bodyAt = new Capsule[capsules]; _bodyLast = new Capsule[capsules];
         _stand = new float[points * capsules];
+        _near = new uint[points];
         Array.Fill(_stand, float.PositiveInfinity);
     }
 
@@ -252,6 +254,7 @@ public sealed class ClothSolver
             _was[i] = p + carried;
             _p[i] = next;
         }
+        Near(_bodyAt, _p);
         for (int pass = 0; pass < Passes; pass++)
         {
             foreach (ref readonly var k in _links.AsSpan())
@@ -276,7 +279,7 @@ public sealed class ClothSolver
                 float d = Vector3.Dot(_p[i] - Vector3.Lerp(_fenceAt[i], FenceAt[i], at), way) - FenceBy[i];
                 if (d < 0) _p[i] -= way * d;
             }
-            Collide(_bodyAt, seat, _p, true);
+            Collide(_bodyAt, seat, _p, true, pass == Passes - 1);
         }
         for (int i = 0; i < Count; i++)
         {
@@ -305,8 +308,32 @@ public sealed class ClothSolver
         }
     }
 
+    /// <summary>
+    /// Which capsules each point is close enough to touch within this step (one bit each): most are the
+    /// other leg or the far end of this one, and are not looked at again.
+    /// </summary>
+    void Near(Capsule[] body, Vector3[] p)
+    {
+        int caps = body.Length;
+        Array.Clear(_near);
+        for (int c = 0; c < caps; c++)
+        {
+            ref readonly var k = ref body[c];
+            var ab = k.B - k.A;
+            float inv = 1 / MathF.Max(1e-9f, ab.LengthSquared()), reach = MathF.Max(k.Ra, k.Rb) + Skin * _size + 0.05f;
+            reach *= reach;
+            uint bit = 1u << c;
+            for (int i = 0; i < p.Length; i++)
+            {
+                var at = p[i] - k.A;
+                float t = Math.Clamp(Vector3.Dot(at, ab) * inv, 0, 1);
+                if ((at - ab * t).LengthSquared() < reach) _near[i] |= bit;
+            }
+        }
+    }
+
     /// <summary>Out of the seat, then out of the body (which wins where the two press together).</summary>
-    void Collide(Capsule[] body, in Ledge seat, Vector3[] p, bool rub)
+    void Collide(Capsule[] body, in Ledge seat, Vector3[] p, bool rub, bool middles)
     {
         bool endless = seat.Edge >= Ledge.Endless;
         float over = MathF.Max(0, _lain - 0.7f) * 0.3f;
@@ -330,11 +357,12 @@ public sealed class ClothSolver
         int caps = body.Length;
         for (int i = 0; i < p.Length; i++)
         {
-            if (_free[i] == 0) continue;
+            if (_free[i] == 0 || _near[i] == 0) continue;
             var at = p[i];
             int o = i * caps;
-            for (int c = 0; c < caps; c++)
+            for (uint bits = _near[i]; bits != 0; bits &= bits - 1)
             {
+                int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(at, out var way, out float along) - _stand[o + c];
                 if (d >= 0) continue;
                 at -= way * d;
@@ -347,14 +375,18 @@ public sealed class ClothSolver
             }
             p[i] = at;
         }
+        if (!middles) return;
         foreach (var (a, b) in _between)
         {
+            uint bits = _near[a] | _near[b];
+            if (bits == 0) continue;
             float wa = _free[a], wb = _free[b], w = wa + wb;
             if (w == 0) continue;
             var mid = (p[a] + p[b]) * 0.5f;
             var was = mid;
-            for (int c = 0; c < caps; c++)
+            for (; bits != 0; bits &= bits - 1)
             {
+                int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(mid, out var way, out _) - MathF.Min(_stand[a * caps + c], _stand[b * caps + c]);
                 if (d < 0) mid -= way * d;
             }
@@ -369,7 +401,8 @@ public sealed class ClothSolver
     void Draw(float at)
     {
         for (int i = 0; i < Count; i++) Out[i] = _free[i] == 0 ? Target[i] : Ride[i] + Vector3.Lerp(_offWas[i], _off[i], at);
-        Collide(Body, Seat, Out, false);
+        Near(Body, Out);
+        Collide(Body, Seat, Out, false, true);
     }
 
     /// <summary>How far each link is from its length, as a share of it: the most stretched.</summary>

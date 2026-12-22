@@ -99,12 +99,19 @@ public sealed class Mannequin
     /// <summary>One frame of the script at time <paramref name="t"/>, <paramref name="dt"/> after the last.</summary>
     public void Step(MotionScript script, float t, float dt)
     {
+        StepBody(script, t, dt);
+        StepSwing(script, dt);
+    }
+
+    public void StepSwing(MotionScript script, float dt) => Swing(dt, script.Wind);
+
+    public void StepBody(MotionScript script, float t, float dt)
+    {
         Puppet.SeatHeight = script.Seat ?? 0.46f;
         Puppet.BedHeight = script.Bed ?? 0.5f;
         Puppet.Ground = script.Ground ?? ((_, _) => 0);
         script.Drive(Puppet, t);
         Puppet.Step(dt);
-        Swing(dt, script.Wind);
     }
 
     void Swing(float dt, Vector3 wind)

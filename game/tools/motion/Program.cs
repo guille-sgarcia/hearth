@@ -147,6 +147,39 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "cost":
+    {
+        // What one person costs a frame on this thread: the body (pose, arms, feet) and what swings on it; and what it allocates.
+        int fps = (int)Val("fps", 60);
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                double body = 0, swing = 0, most = 0; long bytes = 0; int n = 0; double first = 0;
+                for (int round = 0; round < 4; round++)
+                {
+                    var m = new Mannequin(parts);
+                    for (int f = 0; f < script.Seconds * fps; f++)
+                    {
+                        long a0 = GC.GetAllocatedBytesForCurrentThread();
+                        long t0 = Cpu.Now;
+                        m.StepBody(script, f / (float)fps, 1f / fps);
+                        long t1 = Cpu.Now;
+                        m.StepSwing(script, 1f / fps);
+                        long t2 = Cpu.Now;
+                        double s = (t2 - t1) / 1e6;
+                        if (f == 0) { first = s; continue; }
+                        if (round == 0) continue;
+                        body += (t1 - t0) / 1e6; swing += s; most = Math.Max(most, s);
+                        bytes += GC.GetAllocatedBytesForCurrentThread() - a0; n++;
+                    }
+                }
+                Console.WriteLine($"{name,-13}{script.Name,-11} body {body / n:0.000} ms, cloth and hair {swing / n:0.000} ms (most {most:0.000}, first frame {first:0.00}), {bytes / n} bytes a frame");
+            }
+        }
+        break;
+    }
     case "feet":
     {
         // Each sole against the ground under it: how deep it goes in, how far off the lower one floats,
@@ -232,7 +265,8 @@ switch (args.FirstOrDefault())
             foreach (var script in Scripts())
             {
                 var m = new Mannequin(look);
-                var was = m.Swings.Select(_ => Array.Empty<System.Numerics.Vector3>()).ToArray();
+                var hung = m.Swings.Where(s => s is not HalfJoints).ToArray();
+                var was = hung.Select(_ => Array.Empty<System.Numerics.Vector3>()).ToArray();
                 var line = new StringBuilder($"{name,-10} {script.Name,-10}");
                 var most = new float[was.Length];
                 int every = (int)Val("every", 15);
@@ -241,7 +275,7 @@ switch (args.FirstOrDefault())
                     m.Step(script, f / 60f, 1 / 60f);
                     for (int k = 0; k < was.Length; k++)
                     {
-                        var c = m.Swings[k] is HairStrings h ? h.Solver : ((SkirtCloth)m.Swings[k]).Solver;
+                        var c = hung[k] is HairStrings h ? h.Solver : ((SkirtCloth)hung[k]).Solver;
                         var now = new System.Numerics.Vector3[c.Count];
                         for (int i = 0; i < now.Length; i++) { now[i] = c.Out[i] - c.Ride[i]; if (was[k].Length > 0) most[k] = MathF.Max(most[k], (now[i] - was[k][i]).Length() * 1000); }
                         was[k] = now;

@@ -28,7 +28,7 @@ public sealed class SkirtCloth : Swing
     readonly BodyShell _shell;
     readonly Transform3D[] _world = new Transform3D[Bone.Count];
     readonly Transform3D[] _skin = new Transform3D[Bone.Count];
-    readonly Basis[] _cut;
+    readonly Num.Quaternion[] _cut;
     readonly float _top, _hem, _side, _deep;
 
     public int Rows => _rows;
@@ -42,7 +42,7 @@ public sealed class SkirtCloth : Swing
         _first = first; _rows = rows; _top = top; _hem = hem; _side = side; _deep = deep;
         _joints = person.Plan.Joints;
         int n = Columns * rows;
-        _rest = new Vector3[n]; _bones = new int[n * 4]; _weights = new float[n * 4]; _cut = new Basis[n];
+        _rest = new Vector3[n]; _bones = new int[n * 4]; _weights = new float[n * 4]; _cut = new Num.Quaternion[n];
         _fence = new Vector3[n]; _out = new Vector3[n]; _by = new int[n];
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < Columns; c++)
@@ -71,7 +71,7 @@ public sealed class SkirtCloth : Swing
                 }
             }
         _shell = BodyShell.ForSkirt(person);
-        _cloth = new ClothSolver(n, _shell.Count) { Skin = 0.009f, Friction = 0.2f };
+        _cloth = new ClothSolver(n, _shell.Count) { Skin = 0.015f, Friction = 0.2f };
         var between = new List<(int, int)>();
         int At(int r, int c) => r * Columns + (c + Columns) % Columns;
         for (int r = 0; r < rows; r++)
@@ -96,7 +96,7 @@ public sealed class SkirtCloth : Swing
                     _cloth.Hang(i, At(0, c), hang * 1.01f);
                     _cloth.Rule(i, hang * 1.2f);
                 }
-                _cut[i] = Facing(_rest, r, c);
+                _cut[i] = Num.Quaternion.Conjugate(Facing(_rest, r, c));
             }
         for (int i = Columns; i < n; i++) _cloth.FenceBy[i] = MathF.Max(0.004f, 0.4f * (_rest[i] - _fence[i]).Dot(_out[i]));
         _cloth.Between(between);
@@ -129,15 +129,18 @@ public sealed class SkirtCloth : Swing
         bones[o + 3] = _first + (r0 + 1) * Columns + c1; weights[o + 3] = u * v;
     }
 
-    /// <summary>The cloth's own axes at a point: across, up along the cloth, out.</summary>
-    Basis Facing(ReadOnlySpan<Vector3> p, int r, int c)
+    /// <summary>How the cloth faces at a point: a turn whose axes go across, up along the cloth, and out.</summary>
+    Num.Quaternion Facing(ReadOnlySpan<Vector3> p, int r, int c)
     {
         int row = r * Columns;
-        var across = p[row + (c + 1) % Columns] - p[row + (c + Columns - 1) % Columns];
-        var up = p[Math.Max(0, r - 1) * Columns + c] - p[Math.Min(_rows - 1, r + 1) * Columns + c];
-        var x = across.Normalized();
-        var y = (up - x * up.Dot(x)).Normalized();
-        return new Basis(x, y, x.Cross(y));
+        var across = p[row + (c == Columns - 1 ? 0 : c + 1)] - p[row + (c == 0 ? Columns - 1 : c - 1)];
+        var up = p[(r == 0 ? 0 : row - Columns) + c] - p[(r == _rows - 1 ? row : row + Columns) + c];
+        var x = Num.Vector3.Normalize(BodyShell.Num(across));
+        var u = BodyShell.Num(up);
+        var y = Num.Vector3.Normalize(u - x * Num.Vector3.Dot(u, x));
+        var z = Num.Vector3.Cross(x, y);
+        // (System.Numerics turns row vectors: its rows are the axes.)
+        return Num.Quaternion.CreateFromRotationMatrix(new Num.Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1));
     }
 
     public override void Restart() => _cloth.Restart();
@@ -192,7 +195,8 @@ public sealed class SkirtCloth : Swing
             for (int c = 0; c < Columns; c++)
             {
                 int i = r * Columns + c;
-                pose.Place(_first + i, now[i], (Facing(now, r, c) * _cut[i].Transposed()).GetRotationQuaternion());
+                var q = Facing(now, r, c) * _cut[i];
+                pose.Place(_first + i, now[i], new Quaternion(q.X, q.Y, q.Z, q.W));
             }
     }
 }
