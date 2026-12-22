@@ -51,7 +51,7 @@ public struct Ledge
 public sealed class ClothSolver
 {
     /// <summary>The fixed step (seconds) and the passes over the links in each.</summary>
-    public const float StepSeconds = 1 / 120f;
+    public const float StepSeconds = 1 / 90f;
     /// <summary>A frame longer than this is a stall: the cloth is carried to where the body is now and settles there.</summary>
     public const float LongestFrame = 0.12f;
     /// <summary>A body moved further than this in one frame, or faster than this (m/s), was put there: the cloth goes with it.</summary>

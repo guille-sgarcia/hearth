@@ -68,8 +68,12 @@ public sealed class Animator
     public (float Length, float Left, float Right) GaitAt(float speed)
     {
         int key = (int)MathF.Round(Math.Clamp(speed, 0.2f, 6) * 20);
-        if (_gaits.TryGetValue(key, out var g)) return g;
-        float v = key / 20f;
+        return _gaits.TryGetValue(key, out var g) ? g : _gaits[key] = Measure(key / 20f);
+    }
+
+    // (Apart from GaitAt: a method with a lambda allocates on every call, used or not.)
+    (float Length, float Left, float Right) Measure(float v)
+    {
         var d = new PoseDelta();
         var legs = Gait.LegsOf(t =>
         {
@@ -79,7 +83,7 @@ public sealed class Animator
         });
         float length = Gait.CycleLength(legs, _thigh, _shank);
         var (l, r) = Gait.Strikes(legs, _thigh, _shank);
-        return _gaits[key] = (length, l, r);
+        return (length, l, r);
     }
 
     /// <summary>Change the base state (an idle picks up its manner); the crossfade lasts <paramref name="seconds"/>.</summary>

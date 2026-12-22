@@ -251,17 +251,36 @@ public partial class Person : Node3D
         if (Figure is null) return;
         Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
         Figure.Posing.CarryGrip = HeldProps.For(_held) is { Grip: > 0 };
+        if (_filmed) { KeepHeldUpright(); return; }
         if (!Frozen) Step(dt);
         else Hold(dt);
+        Swing(dt, Wind.Now * Shelter);
+        KeepHeldUpright();
+    }
+
+    readonly float[] _want = new float[7];
+    bool _filmed;
+
+    /// <summary>The studio's film: this one step now, at the film's own rate and in its own wind; the engine's frames no longer drive this person.</summary>
+    public void Film(float dt, Vector3 wind, float x)
+    {
+        _filmed = true;
+        Step(dt);
+        Swing(dt, wind);
+        Position = new Vector3(Position.X + x, Position.Y, Position.Z);
+    }
+
+    void Swing(float dt, Vector3 wind)
+    {
         if (Figure.Swings.Count > 0 && Figure.Extra is { } extra)
         {
             extra.Body(Figure.Posing.Frames());
             // (A still is always worked out, and settles again on each new pose.)
             if (Frozen && (Kind != _heldKind || Phase != _heldPhase)) foreach (var swing in Figure.Swings) swing.Restart();
             _heldKind = Kind; _heldPhase = Phase;
-            float near = Frozen ? 1 : Worth(dt);
+            float near = Frozen || _filmed ? 1 : Worth(dt);
             _near.Value = near;
-            var at = Puppet.Around(Wind.Now * Shelter, near);
+            var at = Puppet.Around(wind, near);
             foreach (var swing in Figure.Swings) swing.Tick(dt, extra, at);
             for (int b = 0; b < extra.Count; b++)
             {
@@ -269,7 +288,6 @@ public partial class Person : Node3D
                 if (extra.Loose(b)) Figure.Skeleton.SetBonePosePosition(Bone.Count + b, extra.Pos[b]);
             }
         }
-        KeepHeldUpright();
     }
 
     Nearness _near = new() { Value = 1 };
@@ -352,7 +370,8 @@ public partial class Person : Node3D
         float rw = FaceMap.ReactionEnvelope(_reactT) * _reactW;
         if (rw > 0 && !asleep) face = face.Over(_react, rw);
 
-        var want = new float[7];
+        var want = _want; // (every entry a face can use is set afresh; the last is not used)
+        want[6] = 0;
         want[1] = face.Smile; want[2] = face.Frown; want[3] = face.BrowUp; want[4] = face.BrowDown; want[5] = face.Pucker;
         want[0] = Figure.RestJaw + face.Jaw * 0.5f;
         if (asleep) want[0] = Figure.RestJaw + 0.07f;

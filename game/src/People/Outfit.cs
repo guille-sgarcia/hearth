@@ -596,8 +596,14 @@ public static class Outfit
             var cloth = new SkirtCloth(person, Bone.Count + d.Bones.Count, SkirtRows(kind, style), side, deep, top, hem, Surface, (p, b, w, o) => weigher.Weigh(p.X, p.Y, p.Z, b, w, o));
             d.Bones.AddRange(cloth.Bones(name));
             d.Swings.Add(cloth);
-            return (x, y, z, b, w, o) => { if (y > top) weigher.Weigh(x, y, z, b, w, o); else cloth.Weigh(x, y, z, b, w, o); };
+            return (x, y, z, b, w, o) => { if (y > top) { weigher.Weigh(x, y, z, b, w, o); cloth.Join(x, y, z, b, w, o); } else cloth.Weigh(x, y, z, b, w, o); };
         }
+
+        // How far down the skin under a skirt is not drawn: past the crease of the lap, where the tops of the thighs would fold up
+        // through the cloth as they sit; never near enough to the hem to be looked in at.
+        // (Below the hips the arms are let be: only the hands hang there, further out.)
+        float Arms(float x, float y, float z) => y < m.HipY ? NoHands(x) : -ArmZone(x, y, z);
+        float Bare(float hem) => MathF.Min(m.CrotchY + 0.03f, MathF.Max(m.CrotchY - 0.13f, hem + 0.1f));
 
         void MakeSkirt(string name, float top, float hem, float flare, Paint paint)
         {
@@ -619,7 +625,7 @@ public static class Outfit
             cuts[f] = new CutOf { Shell = f.Clone(), Outline = Outline };
             f.Map((dd, x, y, z) => Field.Smax(dd, Outline(x, y, z), 0.0018f), 0.06f);
             Garment(name, f, paint, 0.85f, "plain", Hang(name, f, side * flare, deep * flare, hem), null, hem);
-            Cover((x, y, z) => MathF.Max(MathF.Max(y - top, crotch + 0.03f - y), MathF.Max(NoHands(x), -ArmZone(x, y, z))));
+            Cover((x, y, z) => MathF.Max(MathF.Max(y - top, Bare(hem) - y), MathF.Max(NoHands(x), Arms(x, y, z))));
         }
 
         void MakeDress()
@@ -631,6 +637,7 @@ public static class Outfit
                 (m.HipY - 0.1f, m.SeatHalf + 0.014f, deep * 1.02f, 0, -0.008f),
                 (m.HipY - 0.04f, m.SeatHalf + 0.012f, deep, 0, -0.006f),
                 (m.HipY + 0.04f, m.HipHalf + 0.004f, m.HipHalf * 0.6f, 0, -0.006f),
+                (m.HipY + 0.13f, m.WaistHalf * 0.94f, m.WaistHalf * 0.54f, 0, -0.004f),
             ];
             var bell = Field.Loft(stations);
             float strapTop = MathF.Min(collarTop, sy + 0.022f);
@@ -653,7 +660,7 @@ public static class Outfit
             Garment("dress", f, (x, y, z) => scoop.Dist(x, y, z) < 0.01f && y > sy - 0.12f ? trim : topC, 0.78f, "plain",
                 Hang("dress", f, m.SeatHalf + 0.012f, deep, hem),
                 new Materials.Band(m.WaistY - 0.022f, m.WaistY + 0.012f, Hex.Linear(look.TopAccent), 0, 0.7f, LookPalette.ACCENT), hem);
-            Cover((x, y, z) => MathF.Max(MathF.Max(crotch + 0.03f - y, -ArmZone(x, y, z)), MathF.Max(MathF.Max(-Armhole(x, y, z), y - strapTop), -scoop.Dist(x, y, z))));
+            Cover((x, y, z) => MathF.Max(MathF.Max(Bare(hem) - y, Arms(x, y, z)), MathF.Max(MathF.Max(-Armhole(x, y, z), y - strapTop), -scoop.Dist(x, y, z))));
         }
 
         void Bottoms()

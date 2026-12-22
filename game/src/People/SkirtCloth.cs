@@ -115,14 +115,50 @@ public sealed class SkirtCloth : Swing
         for (int i = 0; i < _rest.Length; i++) yield return new ExtraBone($"{name}{i / Columns}_{i % Columns}", -1, _rest[i]);
     }
 
-    /// <summary>The weights of a point of the skirt below its top row: the four points of the grid round it.</summary>
-    public void Weigh(float x, float y, float z, int[] bones, float[] weights, int o)
+    const float Seam = 0.05f;
+
+    /// <summary>
+    /// The weights of a point of the garment above the grid's top row, given the body's own: over the last few centimetres
+    /// they are handed to the grid's top row, so that both sides of the seam ride the same bones and it cannot open.
+    /// (Four bones a point: the body's two strongest and the row's two; the body's others fade out before.)
+    /// </summary>
+    public void Join(float x, float y, float z, int[] bones, float[] weights, int o)
+    {
+        float above = y - _top;
+        if (above >= Seam * 2) return;
+        // The strongest two first.
+        for (int k = 0; k < 2; k++)
+            for (int j = k + 1; j < 4; j++)
+                if (weights[o + j] > weights[o + k]) { (weights[o + j], weights[o + k]) = (weights[o + k], weights[o + j]); (bones[o + j], bones[o + k]) = (bones[o + k], bones[o + j]); }
+        float rest = Ease((above - Seam) / Seam);
+        weights[o + 2] *= rest; weights[o + 3] *= rest;
+        float sum = weights[o] + weights[o + 1] + weights[o + 2] + weights[o + 3];
+        float t = 1 - Ease(above / Seam);
+        for (int k = 0; k < 4; k++) weights[o + k] *= (1 - t) / sum;
+        if (t <= 0) return;
+        int c0 = Column(x, z, out float u);
+        bones[o + 2] = _first + c0; weights[o + 2] = t * (1 - u);
+        bones[o + 3] = _first + (c0 + 1) % Columns; weights[o + 3] = t * u;
+    }
+
+    static float Ease(float t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+
+    int Column(float x, float z, out float u)
     {
         float around = MathF.Atan2(x / _side, (z - Axis) / _deep);
         if (around < 0) around += 2 * MathF.PI;
-        float slot = around / (2 * MathF.PI) * Columns, down = Math.Clamp((_top - y) / (_top - _hem), 0, 1) * (_rows - 1);
-        int c0 = (int)slot % Columns, c1 = (c0 + 1) % Columns, r0 = Math.Min((int)down, _rows - 2);
-        float u = slot - MathF.Floor(slot), v = down - r0;
+        float slot = around / (2 * MathF.PI) * Columns;
+        u = slot - MathF.Floor(slot);
+        return (int)slot % Columns;
+    }
+
+    /// <summary>The weights of a point of the skirt below its top row: the four points of the grid round it.</summary>
+    public void Weigh(float x, float y, float z, int[] bones, float[] weights, int o)
+    {
+        int c0 = Column(x, z, out float u);
+        float down = Math.Clamp((_top - y) / (_top - _hem), 0, 1) * (_rows - 1);
+        int c1 = (c0 + 1) % Columns, r0 = Math.Min((int)down, _rows - 2);
+        float v = down - r0;
         bones[o] = _first + r0 * Columns + c0; weights[o] = (1 - u) * (1 - v);
         bones[o + 1] = _first + r0 * Columns + c1; weights[o + 1] = u * (1 - v);
         bones[o + 2] = _first + (r0 + 1) * Columns + c0; weights[o + 2] = (1 - u) * v;

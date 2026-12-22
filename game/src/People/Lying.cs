@@ -212,8 +212,9 @@ public sealed partial class Posing
     public float PlantFeet(float riseL, float riseR)
     {
         float low = MathF.Min(riseL, riseR);
-        foreach (var (side, lift) in new[] { (1, riseL - low), (-1, riseR - low) })
+        for (int side = 1; side >= -1; side -= 2)
         {
+            float lift = (side > 0 ? riseL : riseR) - low;
             if (lift < 1e-4f) continue;
             var g = Frames();
             int foot = side > 0 ? Bone.FootL : Bone.FootR;

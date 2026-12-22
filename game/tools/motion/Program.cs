@@ -156,13 +156,13 @@ switch (args.FirstOrDefault())
             var parts = FigureParts.Of(look).Dress();
             foreach (var script in Scripts())
             {
-                double body = 0, swing = 0, most = 0; long bytes = 0; int n = 0; double first = 0;
+                double body = 0, swing = 0, most = 0; long bytes = 0; int n = 0, clean = 0; double first = 0;
                 for (int round = 0; round < 4; round++)
                 {
                     var m = new Mannequin(parts);
                     for (int f = 0; f < script.Seconds * fps; f++)
                     {
-                        long a0 = GC.GetAllocatedBytesForCurrentThread();
+                        long a0 = GC.GetAllocatedBytesForCurrentThread() - m.Scripted;
                         long t0 = Cpu.Now;
                         m.StepBody(script, f / (float)fps, 1f / fps);
                         long t1 = Cpu.Now;
@@ -172,10 +172,10 @@ switch (args.FirstOrDefault())
                         if (f == 0) { first = s; continue; }
                         if (round == 0) continue;
                         body += (t1 - t0) / 1e6; swing += s; most = Math.Max(most, s);
-                        bytes += GC.GetAllocatedBytesForCurrentThread() - a0; n++;
+                        long now = GC.GetAllocatedBytesForCurrentThread() - m.Scripted - a0; bytes += now; n++; if (now == 0) clean++;
                     }
                 }
-                Console.WriteLine($"{name,-13}{script.Name,-11} body {body / n:0.000} ms, cloth and hair {swing / n:0.000} ms (most {most:0.000}, first frame {first:0.00}), {bytes / n} bytes a frame");
+                Console.WriteLine($"{name,-13}{script.Name,-11} body {body / n:0.000} ms, cloth and hair {swing / n:0.000} ms (most {most:0.000}, first frame {first:0.00}), {bytes / n} bytes a frame ({clean * 100 / n}% of frames none)");
             }
         }
         break;

@@ -103,6 +103,9 @@ public sealed class Mannequin
         StepSwing(script, dt);
     }
 
+    /// <summary>What the scripts have allocated so far (bytes).</summary>
+    public long Scripted;
+
     public void StepSwing(MotionScript script, float dt) => Swing(dt, script.Wind);
 
     public void StepBody(MotionScript script, float t, float dt)
@@ -110,7 +113,10 @@ public sealed class Mannequin
         Puppet.SeatHeight = script.Seat ?? 0.46f;
         Puppet.BedHeight = script.Bed ?? 0.5f;
         Puppet.Ground = script.Ground ?? ((_, _) => 0);
+        // (What the script itself makes is not the person's.)
+        long a = GC.GetAllocatedBytesForCurrentThread();
         script.Drive(Puppet, t);
+        Scripted += GC.GetAllocatedBytesForCurrentThread() - a;
         Puppet.Step(dt);
     }
 

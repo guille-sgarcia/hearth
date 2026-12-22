@@ -73,7 +73,10 @@ public class BodiesInMotionTests
         // (Under the seat's top only where the sitter's own weight presses into it: the cloth is against the body there.)
         for (int i = SkirtCloth.Columns; i < c.Count; i++)
             if (c.Out[i].Z < knees - 0.16f && c.Out[i].Y < seat - 0.03f)
-                Assert.True(c.Body.Min(b => b.Distance(c.Out[i], out _, out _)) < 0.02f, $"point {i} at {c.Out[i]} is in the seat");
+            {
+                float body = c.Body.Min(b => b.Distance(c.Out[i], out _, out _));
+                Assert.True(body < 0.02f, $"point {i} at {c.Out[i]} is in the seat, {body * 1000:0} mm off the body");
+            }
     }
 
     /// <summary>No bone's path kinks: poses cross over, feet ease onto the ground (the old code jumped up to half a metre in a frame).</summary>
