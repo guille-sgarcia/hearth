@@ -22,6 +22,11 @@ public static class BuiltinDrawing
     static Node3D? named;
     const string Use = "hearth_use";
 
+    static HouseholdModel? _model;
+
+    /// <summary>Whether the house last drawn carries this builtin itself (taken in and still standing).</summary>
+    public static bool Governs(string builtinId) => Builtins.Governed(_model, builtinId) && !Builtins.Cleared(_model, builtinId);
+
     static IEnumerable<Node3D> NodesOf(LaneIndex lane, Builtins.Def def)
     {
         if (def.Nodes.Length == 0)
@@ -70,6 +75,7 @@ public static class BuiltinDrawing
 
     public static void Apply(LaneIndex lane, HouseholdModel? model)
     {
+        _model = model;
         foreach (var (id, rest) in Rest.ToList())
         {
             if (!GodotObject.IsInstanceValid(rest.Node)) { Rest.Remove(id); continue; }

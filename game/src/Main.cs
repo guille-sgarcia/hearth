@@ -28,6 +28,7 @@ namespace Hearth;
 /// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
 /// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
 /// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD;
+/// <c>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...</c> more stills of the same run from other cameras;
 /// <c>--day=N</c> starts on that day; <c>--season-days=N</c> the season's length; <c>--snow=0..1</c> snow lying
 /// (a still); <c>--passers=off</c> no passers-by.
 /// </summary>
@@ -53,6 +54,9 @@ public partial class Main : Node3D
     BuildScript? _buildScript;
     /// <summary>--pick=raised: at the still, check every piece placed in build mode is picked by a click on it.</summary>
     string? _pick;
+    /// <summary>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...: more stills of the same run, each from its own camera (NAME goes on the end of the file name).</summary>
+    readonly Queue<(string Name, float[] At)> _views = new();
+    const int ViewSettle = 24;
     /// <summary>--hud=off: a still without the HUD (to compare the picture under it).</summary>
     bool _hudOff;
     int _frames;
@@ -95,6 +99,15 @@ public partial class Main : Node3D
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
                 case "--pick": _pick = value; break;
+                case "--views":
+                    foreach (var one in value.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (one.Split('@') is not [var viewName, var numbers]) continue;
+                        var list = new List<float>();
+                        foreach (var number in numbers.Split(',')) if (float.TryParse(number, CultureInfo.InvariantCulture, out var n)) list.Add(n);
+                        if (list.Count >= 2) _views.Enqueue((viewName, list.ToArray()));
+                    }
+                    break;
                 case "--hud" when value == "off": _hudOff = true; break;
                 case "--frames" when int.TryParse(value, out var f): _settle = f; break;
                 case "--hour" when double.TryParse(value, CultureInfo.InvariantCulture, out var h): hour = h; break;
@@ -351,16 +364,50 @@ public partial class Main : Node3D
                 GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}{(agent.TalkTopic is { Length: > 0 } topic ? $" topic={topic} \"{agent.TalkLine}\" {agent.TalkReaction}" : "")}");
             if (_pick != null) PickCheck();
             if (_memory is { Every: > 0 } probe) GD.Print($"Mem: at the shot  {probe.Line()}\nMem: census {MemoryProbe.Census(this)}");
-            var image = GetViewport().GetTexture()?.GetImage();
             _portrait.GetTexture()?.GetImage()?.SavePng(_shot.Replace(".png", "-portrait.png"));
-            if (image != null) image.SavePng(_shot);
-            else GD.PushWarning("No picture to save (headless?)");
+            Snap(_shot);
+            NextView();
+        }
+        else if (_frames < _viewAt) return;
+        else if (_viewName != null)
+        {
+            Snap(_shot.Replace(".png", $"-{_viewName}.png"));
+            NextView();
+        }
+        if (_viewName == null && !_ended)
+        {
+            _ended = true;
             _session.Dispose();
             GetTree().Quit();
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
             var pid = OS.GetProcessId();
             _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
         }
+    }
+
+    string? _viewName;
+    int _viewAt;
+    bool _ended;
+
+    void Snap(string path)
+    {
+        var image = GetViewport().GetTexture()?.GetImage();
+        if (image != null) image.SavePng(path);
+        else GD.PushWarning("No picture to save (headless?)");
+    }
+
+    /// <summary>Move the camera to the next of <c>--views</c> and give it a few frames, or say there is none.</summary>
+    void NextView()
+    {
+        _viewName = null;
+        if (_views.Count == 0) return;
+        var (name, at) = _views.Dequeue();
+        _viewName = name;
+        _viewAt = _frames + ViewSettle;
+        _lookAt = new Vector3(at[0], at.Length > 2 ? at[2] : 0, at[1]);
+        if (at.Length > 3) _camera.Yaw = at[3];
+        if (at.Length > 4) _camera.Pitch = at[4];
+        if (at.Length > 5) _camera.TargetDistance = at[5];
     }
 
     /// <summary>
@@ -374,7 +421,8 @@ public partial class Main : Node3D
         int seen = 0, hit = 0, placed = 0;
         foreach (var obj in _session.Snapshot.Objects)
         {
-            if (!obj.Id.StartsWith("raised-")) continue;
+            // What the adopted house came with keeps its own sim id (Builtins); the rest are raised-ID.
+            if (!obj.Id.StartsWith("raised-") && !(Builtins.ById(obj.Id) is { } own && BuiltinDrawing.Governs(own.Id))) continue;
             placed++;
             // Aim at the middle of what is drawn for it (a plant is shorter than a fixed 0.75 m), else there.
             var at = DrawnMiddle(obj.Id) ?? new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);
