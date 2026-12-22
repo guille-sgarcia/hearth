@@ -186,7 +186,7 @@ public static class HomePurse
         {
             if (obj.ChunkId != agent.HomeChunkId || BetterOf(world, agent, obj) is not { } buy) continue;
             // (Two beds are told apart by their names.)
-            if (world.Objects.Any((o) => o != obj && o.ChunkId == obj.ChunkId && ObjectActions.FixtureOf(o) == ObjectActions.FixtureOf(obj))) buy = buy with { Label = $"{buy.Label} for the {obj.Label}" };
+            if (world.Objects.Any((o) => o != obj && o.ChunkId == obj.ChunkId && ObjectActions.FixtureOf(o) == ObjectActions.FixtureOf(obj))) buy = buy with { Label = buy.Label.EndsWith(obj.Label, StringComparison.OrdinalIgnoreCase) ? buy.Label : $"{buy.Label} ({obj.Label.ToLowerInvariant()})" };
             list.Add(buy);
         }
         return list.OrderBy((buy) => buy.Marks).ToList();
@@ -202,7 +202,8 @@ public static class HomePurse
         foreach (var other in world.Agents)
             if (other.HouseholdId == agent.HouseholdId) Life.AddMoodlet(world, other, "new-piece", $"{buy.Label}, new", 5, "happy", 1440);
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId)?.Name ?? "home";
-        Life.Tell(world, $"{buy.Label} for {home}".Replace(" for the ", ", for the "), new List<string> { agent.Id }, notice: false);
+        Life.Tell(world, $"{buy.Label} for {home}", new List<string> { agent.Id }, notice: false, kind: "bought", weight: 30,
+            story: $"{Life.First(agent)} bought {char.ToLowerInvariant(buy.Label[0])}{buy.Label[1..]} for {home}");
         return (true, $"{buy.Label}: {char.ToLowerInvariant(buy.Effect[0])}{buy.Effect[1..]}");
     }
 

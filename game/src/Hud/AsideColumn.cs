@@ -152,11 +152,34 @@ public sealed class AsideColumn
         }
     }
 
+    /// <summary>Where the town board above it ends, in screen pixels (null: no board, as in a preview).</summary>
+    public System.Func<float>? Under { get; set; }
+
+    (float Recap, float Under) fitted;
+
+    /// <summary>Every frame: only does something when the evening's card or the town board came, went or grew.</summary>
+    public void Fit(Vector2 size, float shelf)
+    {
+        var now = (hud.pages.RecapTaken, Under?.Invoke() ?? 0);
+        if (now != fitted) Layout(size, shelf);
+    }
+
+    /// <summary>
+    /// The corner is shared: the evening's card has the bottom of it and this column stands on top. When the town
+    /// board comes down to meet it, the guide shows only its head, and then the less pressing alerts wait.
+    /// </summary>
     public void Layout(Vector2 size, float shelf)
     {
+        fitted = (hud.pages.RecapTaken, Under?.Invoke() ?? 0);
+        var bottom = size.Y - shelf - 16 - fitted.Recap;
+        var room = bottom - fitted.Under / hud.AppliedScale - 8;
+        steps.Visible = !folded;
+        foreach (var row in alerts.GetChildren().OfType<Control>()) row.Visible = true;
         Root.Size = new Vector2(Width, 0);
+        if (Root.GetCombinedMinimumSize().Y > room) steps.Visible = false;
+        for (var i = alerts.GetChildCount() - 1; i > 0 && Root.GetCombinedMinimumSize().Y > room; i--) ((Control)alerts.GetChild(i)).Visible = false;
         var height = Root.GetCombinedMinimumSize().Y;
         Root.Size = new Vector2(Width, height);
-        Root.Position = new Vector2(size.X - 16 - Width, size.Y - shelf - 16 - height);
+        Root.Position = new Vector2(size.X - 16 - Width, bottom - height);
     }
 }

@@ -15,7 +15,7 @@ public sealed class LifePanel
     public PanelContainer Root { get; }
     readonly Label emotion, mood, meta, wantsHead, fearsHead, fears, goalHead;
     readonly Button fold;
-    readonly VBoxContainer causes, wants, body, goal;
+    readonly VBoxContainer causes, wants, body, goal, known;
     readonly Button open;
     bool all;
     string stamp = "";
@@ -59,6 +59,8 @@ public sealed class LifePanel
         column.AddChild(body);
         meta = Text("MetaLabel");
         body.AddChild(meta);
+        known = Column(0);
+        body.AddChild(known);
         goalHead = Text("SectionLabel", "GOAL");
         body.AddChild(goalHead);
         goal = Column(3);
@@ -106,7 +108,7 @@ public sealed class LifePanel
         var step = aim?.Steps.FirstOrDefault((t) => !t.Done);
         var next = string.Join("|", folded, all, aim?.Key, aim?.Steps.Count((t) => t.Done), step?.Label, step != null ? System.Math.Floor(step.Have) : 0, life.Emotion, life.Mood, life.Stage, life.Age,
             string.Join(",", (all ? life.AllCauses : life.Causes).Select((c) => c.Label)), string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}")),
-            string.Join(",", life.Fears));
+            string.Join(",", life.Fears), string.Join(",", life.Standing.Select((r) => r.Label + r.Reason)));
         if (!Root.Visible) Show(Root, true, Vector2.Zero);
         if (next == stamp) return;
         stamp = next;
@@ -137,6 +139,9 @@ public sealed class LifePanel
 
         body.Visible = !folded;
         meta.Text = $"{life.Stage} · {life.Age}" + (life.Met > 0 ? $" · {life.Met} wants met" : "");
+        Clear(known);
+        known.Visible = life.Standing.Count > 0;
+        if (known.Visible) known.AddChild(JournalPanel.StandingList(life.Standing.Take(2).ToList()));
         PaintGoal(aim, step);
         open.Text = all ? "▴" : "▾";
         // (The buttons are made anew only when they change: a mood that moves under the pointer must not eat the press.)

@@ -12,7 +12,7 @@ namespace Hearth.Hud;
 /// <see cref="FakeHudSession"/>, like the web Studio for figures. Command line (after <c>--</c>):
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> settle, save a PNG and quit; <c>--frames=N</c> frames first (default 40).</item>
-/// <item><c>--open=picture|people|homes|more|card</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>).</item>
+/// <item><c>--open=picture|people|homes|more|card|journal|recap</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>, or <c>--card=standing</c> for someone with a name on the lane).</item>
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
@@ -94,6 +94,7 @@ public partial class HudPreview : Node
         hud = new GameHud { Name = "Hud" };
         if (args.TryGetValue("scale", out var scale)) hud.prefs.Scale = float.Parse(scale, CultureInfo.InvariantCulture);
         // A plain stand-in for the play camera, so the action card has somewhere to hang.
+        hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Project = (p) =>
         {
             var size = GetViewport().GetVisibleRect().Size;
@@ -164,6 +165,15 @@ public partial class HudPreview : Node
         GD.Print($"[hud] talk: {string.Join("; ", world.Society.Groups.Select((g) => $"{string.Join(",", g.MemberIds)} {g.Chat?.Topic} {g.Chat?.Line}"))}");
     }
 
+    /// <summary><c>--card=standing</c>: someone the lane has an opinion of, stood under the stand-in camera.</summary>
+    static string? Known(World world)
+    {
+        var known = world.Agents.Where((a) => a.Role != "player").OrderByDescending((a) => Repute.Of(world, a.Id).Sum((r) => r.Strength)).FirstOrDefault();
+        if (known == null) return null;
+        (known.X, known.Z, known.Story) = (8.5, 5, 0);
+        return SocialOffers.PERSON_TARGET + known.Id;
+    }
+
     /// <summary>Give the person something to do, so the queue pills show.</summary>
     static void Queue(World world, int count)
     {
@@ -213,10 +223,14 @@ public partial class HudPreview : Node
                 case "goals": hud.goals.Toggle(true); break;
                 case "purse": hud.purse.Toggle(true); break;
                 case "more": hud.OpenMore(); break;
+                case "journal": hud.pages.Toggle(true, args.TryGetValue("person", out var person) ? person : null); break;
+                // (--under=PX: as if the town board came down that far.)
+                case "recap": hud.pages.Offer(session.State?.Journal, args.ContainsKey("read")); break;
                 case "card":
                     var player = session.World.Agents.First((a) => a.Role == "player");
                     var id = args.TryGetValue("card", out var c) ? c
                         : session.World.Objects.Where((o) => o.ChunkId == player.HomeChunkId && ObjectActions.OffersFor(o).Count > 1).Select((o) => o.Id).FirstOrDefault();
+                    if (id == "standing") id = Known(session.World);
                     if (id != null)
                     {
                         hud.OpenCard(id);

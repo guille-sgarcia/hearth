@@ -76,6 +76,10 @@ public readonly record struct AgentSnapshot(
     public bool TalkSpeaker { get; init; }
     /// <summary>The absolute sim minute of the beat; a new value means a new line.</summary>
     public double TalkStamp { get; init; } = -1;
+    /// <summary>The last reaction to someone in sight (<see cref="Reactions"/>): "wave", "away", "comfort"..., to whom, and when.</summary>
+    public string? ReactKind { get; init; }
+    public string? ReactTarget { get; init; }
+    public double ReactStamp { get; init; } = -1;
     /// <summary>What is in hand: "groceries", "plate", "book", "umbrella", or null.</summary>
     public string? Held { get; init; }
     /// <summary>"full", "low" or "off".</summary>
@@ -457,6 +461,9 @@ static class AgentSnapshotLive
             TalkSay = talk?.Say ?? "",
             TalkSpeaker = talk?.Speaker ?? false,
             TalkStamp = talk?.Stamp ?? -1,
+            ReactKind = agent.Life.React?.Kind,
+            ReactTarget = agent.Life.React?.TargetId,
+            ReactStamp = agent.Life.React?.At ?? -1,
             Held = Live.Held(world, agent),
             Autonomy = Autonomy.LevelOf(agent),
             WhyWhat = agent.Life.WhyWhat,

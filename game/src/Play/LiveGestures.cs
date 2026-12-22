@@ -10,6 +10,54 @@ namespace Hearth.Play;
 /// </summary>
 public static class LiveGestures
 {
+    /// <summary>How long someone keeps their eyes on what they reacted to (seconds).</summary>
+    public const float LookFor = 2.8f;
+
+    /// <summary>
+    /// A reaction to someone in sight (core/Sim/Live/Reactions): a wave, a nod, a face turned away, a hand
+    /// held out, or a face that falls. Returns true when they look at the one they react to.
+    /// </summary>
+    public static bool React(Person person, string kind)
+    {
+        if (person.Anim is null || person.Kind is PoseKind.Sleep or PoseKind.Lie) return false;
+        switch (kind)
+        {
+            case "nod":
+                person.Anim.Gesture(Clips.Nod, 0.9f);
+                break;
+            case "wave":
+                person.React(0.2f);
+                person.Anim.Gesture(Clips.Wave);
+                break;
+            case "warm":
+                person.React(0.25f);
+                person.Anim.Gesture(Clips.Wave, 0.9f);
+                break;
+            case "smile":
+                person.React(0.2f);
+                break;
+            case "comfort":
+                person.Anim.Gesture(Clips.Comfort);
+                break;
+            case "away":
+                person.React(-0.2f);
+                person.Anim.Gesture(Clips.LookAway);
+                return false;
+            case "hurt":
+                person.React(-0.8f);
+                break;
+            case "sting":
+                person.React(-0.4f);
+                break;
+            case "stare":
+                person.Anim.Gesture(Clips.Tilt, 0.7f);
+                break;
+            default:
+                return false;
+        }
+        return true;
+    }
+
     public static void Beat(Person person, bool speaker, string? topic, string reaction)
     {
         if (person.Anim is null || person.Kind is PoseKind.Sleep or PoseKind.Lie) return;

@@ -68,7 +68,7 @@ public sealed class ActionCard
             return;
         }
         shown = card;
-        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}|{string.Join(",", card.Topics.Select((t) => t.Label))}|{card.Autonomy}|{card.Doing?.Label}:{card.Doing?.Place}";
+        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}|{string.Join("/", card.Standing.Select((r) => r.Label + r.Reason))}|{string.Join(",", card.Topics.Select((t) => t.Label))}|{card.Autonomy}|{card.Doing?.Label}:{card.Doing?.Place}";
         if (next == key) return;
         key = next;
         Clear(column);
@@ -105,6 +105,7 @@ public sealed class ActionCard
                 gap.AddChild(memo);
                 head.AddChild(gap);
             }
+            if (card.Standing.Count > 0) head.AddChild(JournalPanel.StandingList(card.Standing));
             pad.AddChild(head);
             column.AddChild(pad);
         }

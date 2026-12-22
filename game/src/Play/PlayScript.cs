@@ -58,10 +58,20 @@ public partial class PlayScript : Node
         ProcessMode = ProcessModeEnum.Always;
     }
 
-    /// <summary>On a slow machine a frame can take a second: the day must not run past while the pointer is on its way.</summary>
+    bool _waiting;
+    ulong _frameAt;
+
+    /// <summary>
+    /// On a slow machine a frame can take a second: the day must not run past while the pointer is on its way or a still is
+    /// cut. So the sim gets a set sliver of time a frame, and a real share of it only while a step waits for something.
+    /// </summary>
     public override void _Process(double delta)
     {
-        if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp(0.2 / Math.Max(delta, 0.001), 0.05, 1);
+        // (By the clock on the wall: Godot's own delta stops at an eighth of a second or so.)
+        var now = Godot.Time.GetTicksMsec();
+        var took = Math.Max(1, now - _frameAt) / 1000.0;
+        _frameAt = now;
+        if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
     }
 
     public async void Run()
@@ -79,7 +89,6 @@ public partial class PlayScript : Node
         }
         GD.Print($"Script: {_passed} passed, {_failed} failed");
         var code = _failed > 0 ? 1 : 0;
-        _session.Dispose();
         GetTree().Quit(code);
         // (Software Vulkan sometimes hangs on the way out.)
         _ = Task.Delay(20000).ContinueWith((_) => System.Environment.Exit(code));
@@ -148,9 +157,11 @@ public partial class PlayScript : Node
         // (At a frame a second a few looks matter more than the clock.)
         while ((wrong = check()) != null && (Godot.Time.GetTicksMsec() < end || tries < 6))
         {
-            tries++;
+            // (Things that are there already are given a moment first: a panel opens in a few frames.)
+            _waiting = ++tries > 3;
             await Frames(1);
         }
+        _waiting = false;
         return wrong;
     }
 
@@ -432,7 +443,13 @@ public partial class PlayScript : Node
                     return null;
                 }
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
-                case "hour": world.Clock.Minute = Num(w[1]) * 60; return null;
+                case "unseen": if (world.Life is { } life) life.Glances = null; return null;
+                case "sore": SocialModel.Nudge(world, w[1], w[2], ("resentment", Num(w[3]))); return null;
+                case "hour":
+                    // (Never back: the lane remembers when people met.)
+                    if (Num(w[1]) * 60 < world.Clock.Minute) world.Clock.Day += 1;
+                    world.Clock.Minute = Num(w[1]) * 60;
+                    return null;
             }
             return "cannot set that up";
         });
@@ -447,7 +464,7 @@ public partial class PlayScript : Node
     /// node of that name showing · <c>text TEXT</c> readable somewhere · <c>alert PREFIX</c> · <c>pop ID</c>, a line over that
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
-    /// <c>playing ID</c> · <c>clear A B</c>, two showing nodes that do not overlap.
+    /// <c>playing ID</c> · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap.
     /// </summary>
     string? Holds(string what)
     {
@@ -477,6 +494,11 @@ public partial class PlayScript : Node
                 if (_session.Agent(arg) is not { } who) return "nobody of that name";
                 var gap = new Vector2(_camera.Focus.X - (float)who.X, _camera.Focus.Z - (float)who.Z).Length();
                 return gap < 3 ? null : $"{gap:0.0} m away";
+            }
+            case "reaction":
+            {
+                var pair = arg.Split(' ');
+                return _session.Agent(pair[0]) is { ReactKind: { } kind } who && who.ReactTarget == pair[1] ? Said($"{pair[0]} to {pair[1]}: {kind}") : "none yet";
             }
             case "doing":
             {

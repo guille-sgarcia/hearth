@@ -222,7 +222,7 @@ public static class LiveOffers
         });
         if (family)
         {
-            Life.Tell(world, $"{Life.First(agent)} cooked {dish} for {home.Name}", new List<string> { agent.Id }, agent.Role == "player");
+            Life.Tell(world, $"{Life.First(agent)} cooked {dish} for {home.Name}", new List<string> { agent.Id }, agent.Role == "player", "cooking", 22);
             // The others hear dinner is ready: a hungry-ish resident goes to the table.
             foreach (var id in home.MemberIds)
             {

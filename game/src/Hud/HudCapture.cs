@@ -119,6 +119,7 @@ public static class HudCapture
             Queue = QueueOf(world, player),
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
             Talks = TalksNear(world, player),
+            Journal = JournalCapture.Of(world),
         };
     }
 
@@ -151,6 +152,7 @@ public static class HudCapture
             Stage = LifeStages.Label(LifeStages.StageOf(player)),
             Age = age,
             Met = life.Met,
+            Standing = JournalCapture.StandingOf(world, player.Id),
         };
     }
 
@@ -442,6 +444,7 @@ public static class HudCapture
                 person.X, y, person.Z, 0, 0, 0)
             {
                 Memo = MemoOf(world, player, person),
+                Standing = JournalCapture.StandingOf(world, person.Id),
                 Topics = Chatter.TopicsFor(world, player, person).Select((t) => new HudCardItem(Chatter.TOPIC_PREFIX + t.Id, t.Label, false, "")).ToList(),
                 Autonomy = !world.LifeOff && person.Life != null && person.HouseholdId != null && person.HouseholdId == player.HouseholdId
                     ? Autonomy.Label(Autonomy.LevelOf(person)) : "",

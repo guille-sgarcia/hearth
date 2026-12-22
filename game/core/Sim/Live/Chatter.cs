@@ -225,6 +225,8 @@ public static class Chatter
     public static void Apply(World world, Agent speaker, Agent listener, TopicOption topic, string kind, bool addressed)
     {
         var s = Life.First(speaker);
+        // A flirt is there to be seen, however it lands.
+        if (topic.Id == "flirt" && addressed) Reactions.Stage(world, "flirt", speaker, listener, kind == "lands");
         var share = addressed ? 1.0 : 0.5;
         double R(double v) => Math.Round(v * share);
         switch (kind)
@@ -314,7 +316,8 @@ public static class Chatter
         var aboutName = Life.NameOf(world, told.About);
         var slant = (told.Slant ?? 0) * 0.6;
         var text = slant >= 0 ? $"{Life.First(speaker)} says {aboutName} is good people" : $"{Life.First(speaker)} told me about {aboutName}";
-        Life.Remember(world, listener, "heard", text, told.About, slant, (told.Weight ?? 0) * 0.45, null, speaker.Id, told.Id);
+        Life.Remember(world, listener, "heard", (told.Heard == null ? Reactions.Retell(world, speaker, told) : null) ?? text, told.About, slant, (told.Weight ?? 0) * 0.45, null, speaker.Id, told.Id).Told = Repute.ToldAs(told);
+        if (told.Heard == null) Reactions.OnHeard(world, listener, speaker, told);
         if (slant >= 0) SocialModel.Nudge(world, listener.Id, told.About, ("friendship", Math.Round(slant * 5)));
         else SocialModel.Nudge(world, listener.Id, told.About, ("friendship", Math.Round(slant * 5)), ("resentment", Math.Round(-slant * 5)));
     }
@@ -346,7 +349,7 @@ public static class Chatter
             var full = person.Needs.Social >= 97 && chat.Beats >= 5;
             var hurt = chat.Reactions.Any((r) => r.Id == person.Id && r.Kind == "offends") && Feeling(person) == "angry";
             if (!bored && !full && !hurt) continue;
-            if (hurt) Life.Tell(world, $"{Life.First(person)} walked off from {Life.NameOf(world, chat.SpeakerId)}", new List<string> { person.Id, chat.SpeakerId }, false);
+            if (hurt) Life.Tell(world, $"{Life.First(person)} walked off from {Life.NameOf(world, chat.SpeakerId)}", new List<string> { person.Id, chat.SpeakerId }, false, "offended", 36, $"{Life.First(person)} walked off in the middle of a talk with {Life.NameOf(world, chat.SpeakerId)}");
             Leave(world, person);
             if (!world.Society.Groups.Contains(group)) return;
         }

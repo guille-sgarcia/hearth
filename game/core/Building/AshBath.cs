@@ -67,7 +67,7 @@ public static class AshBath
     /// the player may have moved or taken this one down).
     /// </summary>
     public static WalkField Close(WalkField field) =>
-        field.OmitStructureId == HOUSE ? field : field with { Solids = field.Solids.Concat(SOLIDS).ToList() };
+        field.OmitStructureId == HOUSE ? field : field with { Solids = field.Solids.Concat(SOLIDS).ToList(), Walls = field.Walls.Concat(SOLIDS).ToList() };
 
     /// <summary>Whether this wall of the layout is one of the stubs the bathroom's wall takes the place of.</summary>
     public static bool Stub(double x, double z, double sx, double sz) =>

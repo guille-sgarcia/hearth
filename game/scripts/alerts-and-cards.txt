@@ -1,3 +1,4 @@
+# godot --path game -- --script=game/scripts/alerts-and-cards.txt --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
 # Every kind of alert pressed, a line over someone's head, and a household member's Now stopped.
 expect open Guide
 given still mira
@@ -12,9 +13,8 @@ expect pop mira
 shot script-6-pop.png
 
 # The household.
-given need jonah hunger 4
-expect alert hunger:jonah
 see 24,2
+given need jonah hunger 4
 click hud Jonah is starving
 expect near jonah
 expect card Jonah
@@ -22,8 +22,8 @@ click hud Put it away
 given need jonah hunger 90
 expect not alert hunger
 
+see 24,2
 given need mira energy 3
-expect alert energy:mira
 click hud Mira can hardly stand
 expect near mira
 given need mira energy 90

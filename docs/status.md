@@ -39,6 +39,26 @@ Details are in `game/README.md` (Life, HUD).
 - The scripted player does not build, so the home goal's room steps are proved by tests that lay furniture, not by the 14-day runs.
 - The sounds were not listened to: this machine has no sound card.
 
+## People react, a name on the lane, and the journal (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (Reactions, standing and the journal).
+
+**New**
+- People who come into sight of each other nod, wave, look away or go over; they comfort a friend who is down, and a partner who sees a flirt or a kiss with someone else is jealous. Walls block sight. What they see is a memory they hold, so gossip can carry it.
+- The person card and the life panel say what the lane thinks of someone and why. It is worked out from held memories, never stored. It affects first meetings, invitations and who turns up.
+- An evening card tells the household's day in up to six lines. The Journal (shelf button or J) keeps 28 days and 26 week summaries, filters by person, and sends the camera to whoever a line is about.
+- Clips: wave, look away, comfort.
+
+**Fixed on the way**
+- The golden regeneration helper recorded the base traces with lives on, though they are checked with lives off. The base goldens did not change; the two life goldens were regenerated on purpose.
+
+**Measured**
+- Romance and feuds over three weeks on 16 seeds, against the same build without reactions: 25 pairs dating (22), 15 partners (16), 18 rivalries in 12 seeds (9 in 6), 9 turned enemies (2), no break-ups. `RomanceFeudTests` now asks for two rivalries over its four seeds.
+
+**Left**
+- Comfort and jealousy are rare in an ordinary fortnight: none or one of each per seed.
+- The idle "rub neck" clip lifts the forearm across the chest instead of behind the neck. Seen, not changed.
+
 ## Ash House bathroom, newcomers' beds, own action list (`game/`), 22 Dec 2026
 
 Details are in `game/README.md` (What the house came with, Queue, Held things).

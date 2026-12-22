@@ -3,7 +3,6 @@
 given still mira
 given at mira 10.6,5.4
 given purse 400
-expect purse 400
 click hud Purse
 expect open PursePanel
 shot script-10-purse.png

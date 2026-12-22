@@ -103,6 +103,9 @@ public partial class TownBoard : CanvasLayer
         Draw(TownView.Empty, force: true);
     }
 
+    /// <summary>Where it ends, in pixels from the top.</summary>
+    public float Bottom => _panel is { Visible: true } ? _panel.Position.Y + _panel.GetCombinedMinimumSize().Y * _panel.Scale.Y : 0;
+
     void Toggle()
     {
         _open = !_open;

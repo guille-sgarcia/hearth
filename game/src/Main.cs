@@ -31,7 +31,8 @@ namespace Hearth;
 /// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD;
 /// <c>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...</c> more stills of the same run from other cameras;
 /// <c>--day=N</c> starts on that day; <c>--season-days=N</c> the season's length; <c>--snow=0..1</c> snow lying
-/// (a still); <c>--passers=off</c> no passers-by.
+/// (a still); <c>--passers=off</c> no passers-by; <c>--max-people=N</c> draws only N of the lane's people, the
+/// played one first, then <c>--faces=ID,ID</c>, then the nearest; <c>--script=FILE</c> a scripted player (<see cref="PlayScript"/>).
 /// </summary>
 public partial class Main : Node3D
 {
@@ -84,6 +85,7 @@ public partial class Main : Node3D
         var syncBuilds = false;
         var debug = false;
         var maxPeople = int.MaxValue;
+        var faces = System.Array.Empty<string>();
         string? play = null;
         string? social = null;
         string? walk = null;
@@ -100,6 +102,7 @@ public partial class Main : Node3D
             {
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
+                case "--faces": faces = value.Split(','); break;
                 case "--script": _script = value; break;
                 case "--pick": _pick = value; break;
                 case "--views":
@@ -196,6 +199,7 @@ public partial class Main : Node3D
         AddChild(_view);
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
+        _people.Faces.UnionWith(faces);
         PortraitView.Watch(GetTree(), _people);
         AddChild(_people);
         _sound = new Soundscape { Name = "Sound" };
@@ -220,7 +224,8 @@ public partial class Main : Node3D
         // The household's house as build mode left it, drawn over the lane's.
         AddChild(new PlayHouse(_session, _view, _build, _state));
         // The living street: seasons, snow, cabs, happenings, passers-by and the neighbourhood board.
-        AddChild(new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover });
+        _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
+        AddChild(_street);
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
@@ -268,6 +273,7 @@ public partial class Main : Node3D
         };
         _hud.PortraitTexture = _portrait.Texture;
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
+        _hud.aside.Under = () => _street?.Board?.Bottom ?? 0;
         _hud.aside.Alerted += () => _sound.Pop("alert");
         // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
         _session.Click += (click) =>
@@ -284,9 +290,17 @@ public partial class Main : Node3D
             {
                 case HudCommand.Follow follow:
                     _follow = follow.On;
+                    _watch = null;
                     _lookAt = follow.On ? null : _state.Player;
                     break;
+                case HudCommand.Focus focus:
+                    // A journal entry pressed: watch that person until told otherwise.
+                    _follow = false;
+                    _hud.SetFollow(false);
+                    _watch = focus.AgentId;
+                    break;
                 case HudCommand.Floor floor:
+                    _watch = null;
                     // hud.onFloor: watch Ash House's ground or upper floor.
                     _follow = false;
                     _hud.SetFollow(false);
@@ -316,6 +330,16 @@ public partial class Main : Node3D
         };
     }
     bool _follow = true;
+    /// <summary>Someone the camera stays with instead of the played person (<see cref="HudCommand.Focus"/>).</summary>
+    string? _watch;
+
+    Vector3? Watched()
+    {
+        if (_watch is not { } id) return null;
+        if (_people.DrawnAt(id) is { } drawn) return drawn;
+        foreach (var agent in _session.Snapshot.Agents) if (agent.Id == id) return new Vector3((float)agent.X, 0, (float)agent.Z);
+        return null;
+    }
 
     float _yawAtStart = float.NaN, _zoomAtStart;
 
@@ -357,6 +381,7 @@ public partial class Main : Node3D
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
         ReadSim();
+        if (Watched() is { } watched) _lookAt = watched;
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
         _portrait.Follow(_session.ControlledId, delta);
@@ -499,6 +524,7 @@ public partial class Main : Node3D
     }
 
     string? _script;
+    TownLife? _street;
     string? _viewName;
     int _viewAt;
     bool _ended;

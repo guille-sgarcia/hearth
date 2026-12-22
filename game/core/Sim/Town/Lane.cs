@@ -19,6 +19,7 @@ public static partial class Worlds
         var town = Town.Ensure(world);
         town.Rhythm = true;
         town.AshBath = true;
+        town.Costs = true;
         BuildLife.SettleBath(world);
         return world;
     }

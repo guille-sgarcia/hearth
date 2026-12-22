@@ -93,7 +93,9 @@ public class RomanceFeudTests
     /// 20 Dec 2026 they gave 3 crushes, 3 dates, 3 couples, one move-in and 2 rivalries, one turned enemies.
     /// Two seeds were too few to say anything about feuds: over 16 seeds 7 had a rivalry, and over 17 with Ash House's
     /// bathroom walled in 4 did (none between people who live there), so two runs often have none. On 22 Dec 2026
-    /// it went to four seeds, and every limit doubled with them except the one rivalry asked for.
+    /// it went to four seeds, and every limit doubled with them except the one rivalry asked for. Once people reacted to
+    /// what they see (looking away, being looked through), 12 of 16 seeds had a rivalry, 18 in all, against 6 seeds and 9
+    /// for the same seeds without it, so two are asked for too.
     /// </summary>
     [Fact]
     public void ThreeWeeksHaveSomeRomanceAndAFeudButNoSoapOpera()
@@ -110,7 +112,7 @@ public class RomanceFeudTests
         Assert.InRange(all.Crushes, 4, 24);
         Assert.InRange(all.Flirting, 4, 20);
         Assert.InRange(all.Dating, 4, 16);
-        Assert.InRange(all.Rivals, 1, 16);
+        Assert.InRange(all.Rivals, 2, 16);
         // But not a soap opera: few couples, few move-ins, hardly any enemies or breakups.
         Assert.InRange(all.Partners, 0, 10);
         Assert.InRange(all.Living, 0, 6);
@@ -122,7 +124,9 @@ public class RomanceFeudTests
     public void ThreeWeeksOnThreeSeeds()
     {
         if (Environment.GetEnvironmentVariable("HEARTH_MEASURE") != "1") return;
-        var runs = new[] { 7.0, 42.0, 1234.0 }.Select((seed) => (seed, Measure(seed, 21))).ToList();
+        // HEARTH_SEEDS=1,2,3 for a wider look.
+        var seeds = Environment.GetEnvironmentVariable("HEARTH_SEEDS") is { Length: > 0 } given ? given.Split(',').Select(double.Parse).ToArray() : new[] { 7.0, 42.0, 1234.0 };
+        var runs = seeds.Select((seed) => (seed, Measure(seed, 21))).ToList();
         foreach (var (seed, run) in runs)
         {
             output.WriteLine($"seed {seed}: {run}");

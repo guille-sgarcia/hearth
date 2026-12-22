@@ -110,9 +110,10 @@ public class GoldenTests
     }
 
     /// <summary>The trace of <paramref name="days"/> days from createWorld(seed), as the fixture holds it.</summary>
-    public static string Record(double seed, int days)
+    public static string Record(double seed, int days, bool lifeOff = false)
     {
         var world = Worlds.CreateWorld(seed);
+        world.LifeOff = lifeOff;
         var frames = new List<string> { Json(Trace(world)) };
         for (var hour = 0; hour < 24 * days; hour++)
         {
@@ -128,7 +129,7 @@ public class GoldenTests
         if (Snapshots.Regenerating)
         {
             var parts = name.Replace("golden-seed", "").Replace("day.json", "").Split('-');
-            Snapshots.Expect(name, Record(double.Parse(parts[0]), int.Parse(parts[1])));
+            Snapshots.Expect(name, Record(double.Parse(parts[0]), int.Parse(parts[1]), lifeOff: true));
         }
         using var doc = JsonDocument.Parse(File.ReadAllText(Fixture(name)));
         var seed = doc.RootElement.GetProperty("seed").GetDouble();

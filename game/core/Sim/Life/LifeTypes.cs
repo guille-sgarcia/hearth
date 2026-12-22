@@ -84,6 +84,9 @@ public sealed class AgentLife : JsObject
     /// <summary>What this person used in the last couple of hours, and when (sim minutes), so a loaded game goes on choosing as the saved one did. Null when nothing.</summary>
     public Dictionary<string, double>? Used { get; set; }
 
+    /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
+    [JsonIgnore] public Reaction? React { get; set; }
+
     // Derived each life minute; not saved.
     [JsonIgnore] public double Mood { get; set; }
     [JsonIgnore] public List<Moodlet> Shown { get; set; } = new();
@@ -151,6 +154,12 @@ public sealed class LifeState : JsObject
     public HomeBook? Purse { get; set; }
     /// <summary>The first day's guide of a new game (<see cref="Guide"/>). Null in every other world, and once done or dismissed.</summary>
     public GuideState? Guide { get; set; }
+    /// <summary>What was just done where others may see it: a row, a kiss (core/Sim/Live/Reactions). Null when nothing was.</summary>
+    public List<Scene>? Scenes { get; set; }
+    /// <summary>"greet|a|b" → the absolute sim minute the next such reaction may come. Null until the first.</summary>
+    public OrderedMap<double>? Glances { get; set; }
+    /// <summary>The household journal (core/Sim/Life/Journal). Null until something happens.</summary>
+    public JournalState? Journal { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>

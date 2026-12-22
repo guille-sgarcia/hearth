@@ -1,5 +1,5 @@
 # The first day's guide, each of its seven steps by the real action, in a new game; then a goal chosen and changed.
-# godot --path game -- --script=game/scripts/first-day.txt --new --hour=11 --picture=low --max-people=3 --passers=off
+# godot --path game -- --script=game/scripts/first-day.txt --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
 expect open Guide
 expect not guide look
 drag right 260,30

@@ -298,7 +298,8 @@ public static class LifeGoals
             if (!LifeStages.RomanceFits(v.World, v.Me, v.Other!) || Life.Taken(v.World, v.Me.Id, v.Other!.Id) || Life.Taken(v.World, v.Other.Id, v.Me.Id)) return null;
             var at = Romance(v);
             if (at >= 3 || (at == 0 && v.Mine.Attraction < 40)) return null;
-            return (14 + v.Mine.Attraction * 0.25 + at * 6, at >= 1 ? $"It has started with {v.Name}" : $"They keep thinking about {v.Name}");
+            // (Once it has started, it is what is on their mind.)
+            return (14 + v.Mine.Attraction * 0.25 + at * 14, at >= 1 ? $"It has started with {v.Name}" : $"They keep thinking about {v.Name}");
         }, "and {0} are building a life together", Targeted: true),
 
         new("work", (v) => $"Rise at the {WorkPlace(v)}", (v) => new()
@@ -526,6 +527,18 @@ public static class LifeGoals
         }
     }
 
+    /// <summary>The goal of the romance they are in the first steps of, if there is one to build on.</summary>
+    static string? Started(World world, Agent agent)
+    {
+        foreach (var bond in world.Life!.Bonds)
+        {
+            if (bond.Romance is not ("flirting" or "dating") || (bond.A != agent.Id && bond.B != agent.Id)) continue;
+            var key = $"love:{(bond.A == agent.Id ? bond.B : bond.A)}";
+            if (See(world, agent, key) is { } view && Def(key)!.Suits(view) != null) return key;
+        }
+        return null;
+    }
+
     static void ChooseAlone(World world, Agent agent)
     {
         var life = agent.Life;
@@ -535,6 +548,12 @@ public static class LifeGoals
         if (book?.Now != null)
         {
             var gone = See(world, agent, book.Now) == null;
+            // A romance that has started comes before the rest, once: the other goal keeps what was done.
+            if (!gone && Started(world, agent) is { } heart && HeldOf(book, heart) == null)
+            {
+                Choose(world, agent, heart);
+                return;
+            }
             var held = HeldOf(book, book.Now);
             if (!gone && (held == null || now - held.Since < GIVE_UP)) return;
             if (!gone && held != null) held.Since = now;
@@ -592,6 +611,7 @@ public static class LifeGoals
             Life.AddMoodlet(world, agent, "goal-step", $"One step closer: {step.Label}", 8, "happy", 1440);
             Life.Remember(world, agent, "goal", step.Label, view.Other?.Id, 0.5, 50);
             Feedback.Goal(world, agent.Id, step.Label, gain, false);
+            Journal.Note(world, "goal_step", 26, $"{Life.First(agent)} is a step closer to the goal \"{def.Title(view)}\": {char.ToLowerInvariant(step.Label[0])}{step.Label[1..]}", view.Other != null ? new[] { agent.Id, view.Other.Id } : new[] { agent.Id });
             if (played && gain.Length > 0) Actions.Notify(world, $"{Life.First(agent)}: {step.Label}. {gain}");
             Aim(world, agent);
             return;
@@ -605,7 +625,7 @@ public static class LifeGoals
         book.ChooseAt = Life.Now(world) + REST_AFTER;
         Life.AddMoodlet(world, agent, "goal-done", $"Did it: {title}", 16, "happy", 4320);
         Life.Remember(world, agent, "goal_done", title, view.Other?.Id, 0.9, 95);
-        Life.Tell(world, $"{name} {line}", view.Other != null ? new List<string> { agent.Id, view.Other.Id } : new List<string> { agent.Id });
+        Life.Tell(world, $"{name} {line}", view.Other != null ? new List<string> { agent.Id, view.Other.Id } : new List<string> { agent.Id }, kind: "goal", weight: 74);
         Feedback.Goal(world, agent.Id, title, gain, true);
         if (played && gain.Length > 0) Actions.Notify(world, $"{name} gains {gain}");
         // Those close to them are glad of it.
