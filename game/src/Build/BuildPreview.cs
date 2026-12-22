@@ -20,6 +20,9 @@ namespace Hearth.Build;
 /// <c>key:R</c> (a Godot key name), <c>story:N</c>, <c>walls:cut|down|up</c>, <c>cam:top|orbit</c>,
 /// <c>view:YAW,PITCH,DISTANCE</c>, <c>focus:X,Z</c>, <c>wait:N</c>, <c>shot:PATH</c> (a still now), <c>print</c>, <c>done</c>, <c>cancel</c>.
 /// X and Z are household metres (Ash House is adopted at the city origin, so city metres).</item>
+/// <item><c>--house=ID</c> stand the player in another lane house, so that one is adopted.</item>
+/// <item><c>--furnish=early|late</c> put the newcomers' beds and sinks (<see cref="FurnishProps"/>) in before build mode
+/// opens, or after the script has run (as play does for a loaded house), and print where they stand.</item>
 /// <item><c>--hour=H</c>, <c>--picture=low|medium|high</c>.</item>
 /// </list>
 /// </summary>
@@ -58,6 +61,11 @@ public partial class BuildPreview : Node3D
 
         _world = Worlds.CreateWorld(7);
         var player = _world.Agents.First((agent) => agent.Role == "player");
+        if (_args.TryGetValue("house", out var houseId) && Hearth.Core.Sim.Layout.StructureById(houseId) != null)
+        {
+            var use = Hearth.Core.Sim.Layout.PROP_TEMPLATES.First((prop) => prop.ChunkId == houseId);
+            (player.X, player.Z) = (use.UseX, use.UseZ);
+        }
         var feet = new Vector3((float)player.X, 0.34f, (float)player.Z);
         state.Player = feet;
         state.Bodies.Add(feet);
@@ -85,12 +93,14 @@ public partial class BuildPreview : Node3D
             // One frame for the lane to index itself and stand its walls.
             if (_frame < 2) return;
             var view = GetNode<LaneView>("LaneView");
+            if (_args.GetValueOrDefault("furnish") == "early") Furnish();
             _build.Enter(_world, GetNode<Camera3D>("PlayCamera"), view);
             _entered = true;
             GD.Print($"[build] entered: {_world.Building.Walls.Count} walls, {_world.Building.Roofs.Count} roofs, {_world.Building.Stairs.Count} stairs, money {_build.Money}");
             return;
         }
         if (_script.Step()) return;
+        if (_args.GetValueOrDefault("furnish") == "late") Furnish();
         if (_shot == null) return;
         if (_build.Hud.Pictures.Busy) return;
         if (_settled < 0) _settled = _frame;
@@ -100,6 +110,16 @@ public partial class BuildPreview : Node3D
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
         _shot = null;
+    }
+
+    void Furnish()
+    {
+        _args.Remove("furnish");
+        var lane = GetNode<LaneView>("LaneView").Lane;
+        FurnishProps.Place(lane, this, Hearth.Core.Sim.Furnish.PIECES.Select((piece) => piece.Id).ToHashSet());
+        foreach (var piece in Hearth.Core.Sim.Furnish.PIECES)
+            if (lane.Pieces.TryGetValue(piece.Id, out var node))
+                GD.Print($"[build] {piece.Id} baked at {piece.X:0.00},{piece.Z:0.00}, drawn at {node.GlobalPosition}, {(node.Visible ? "shown" : "hidden")}");
     }
 
     void Save(string path)

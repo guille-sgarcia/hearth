@@ -89,7 +89,7 @@ public partial class BuildMode
             if (node == null) return;
             node.Rotation = new Vector3(0, (float)_yaw, 0);
             var depth = card.Footprint?.Depth ?? 0.6;
-            node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, (float)Stories.GroundWallTop(model));
+            node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, model);
         }
         else if (card.Tool == "stairs")
         {

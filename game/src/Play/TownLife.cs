@@ -89,6 +89,7 @@ public partial class TownLife : Node3D
             _cover = ForceCover ?? (float)Seasons.SnowCover(snap.Seed, snap.Day, snap.Minute, seasonDays);
         }
         _season.Apply(year, _cover);
+        _view.Air.SnowLying = _cover;
         var snowing = _state.Weather == WeatherKind.Snow ? 1f : 0f;
         _snowing += (snowing - _snowing) * Mathf.Min(1f, dt * 0.3f);
         _snow.Stir(eye, Wind.Now, _snowing);

@@ -26,8 +26,10 @@ namespace Hearth;
 /// <c>user://picture.json</c>); <c>--walls=cut|down|up</c> play mode's walls; <c>--at=x,z</c> looks at
 /// that point instead of following; <c>--yaw</c>, <c>--pitch</c>, <c>--distance</c> the camera;
 /// <c>--sync-builds</c> builds figures on the main thread; <c>--debug</c> shows the F3 overlay;
-/// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--build=OPS</c> a still
+/// <c>--use=OBJECT</c> the played person takes that piece's first offer; <c>--then-walk=x,z</c> walks them there once build mode has closed, printing the path
+/// against the footprints of what stands in the house; <c>--build=OPS</c> a still
 /// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD;
+/// <c>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...</c> more stills of the same run from other cameras;
 /// <c>--day=N</c> starts on that day; <c>--season-days=N</c> the season's length; <c>--snow=0..1</c> snow lying
 /// (a still); <c>--passers=off</c> no passers-by.
 /// </summary>
@@ -53,6 +55,9 @@ public partial class Main : Node3D
     BuildScript? _buildScript;
     /// <summary>--pick=raised: at the still, check every piece placed in build mode is picked by a click on it.</summary>
     string? _pick;
+    /// <summary>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...: more stills of the same run, each from its own camera (NAME goes on the end of the file name; one that opens with a sky, "rain-street", forces it).</summary>
+    readonly Queue<(string Name, float[] At)> _views = new();
+    const int ViewSettle = 24;
     /// <summary>--hud=off: a still without the HUD (to compare the picture under it).</summary>
     bool _hudOff;
     int _frames;
@@ -95,6 +100,15 @@ public partial class Main : Node3D
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
                 case "--pick": _pick = value; break;
+                case "--views":
+                    foreach (var one in value.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (one.Split('@') is not [var viewName, var numbers]) continue;
+                        var list = new List<float>();
+                        foreach (var number in numbers.Split(',')) if (float.TryParse(number, CultureInfo.InvariantCulture, out var n)) list.Add(n);
+                        if (list.Count >= 2) _views.Enqueue((viewName, list.ToArray()));
+                    }
+                    break;
                 case "--hud" when value == "off": _hudOff = true; break;
                 case "--frames" when int.TryParse(value, out var f): _settle = f; break;
                 case "--hour" when double.TryParse(value, CultureInfo.InvariantCulture, out var h): hour = h; break;
@@ -109,6 +123,7 @@ public partial class Main : Node3D
                 case "--play": play = value; break;
                 case "--social": social = value; break;
                 case "--walk": walk = value; break;
+                case "--then-walk": _thenWalk = value; break;
                 case "--use": use = value; break;
                 case "--day" when double.TryParse(value, CultureInfo.InvariantCulture, out var dd): day = dd; break;
                 case "--season-days" when double.TryParse(value, CultureInfo.InvariantCulture, out var sd): seasonDays = sd; break;
@@ -341,6 +356,7 @@ public partial class Main : Node3D
         }
         if (_buildScript != null && (_build.Active && !_build.Build.Active || _buildScript.Step())) return;
         if (!_build.Active) _session.Sim.Pace = _shotPace;
+        Trace();
         _frames++;
         // SDFGI, the probes and the sky's radiance converge over a few frames.
         if (_frames < _settle) return;
@@ -351,16 +367,120 @@ public partial class Main : Node3D
                 GD.Print($"  {agent.Id} {agent.Role} at {agent.X:0.0},{agent.Z:0.0} s{agent.Story} {agent.Action}/{agent.Clip ?? agent.Verb}/{agent.ObjectId} {agent.Stage} partner={agent.PartnerId} talk={agent.Attention ?? ""}{(agent.Speaking ? "+" : "")} mood={agent.Mood}{(agent.TalkTopic is { Length: > 0 } topic ? $" topic={topic} \"{agent.TalkLine}\" {agent.TalkReaction}" : "")}");
             if (_pick != null) PickCheck();
             if (_memory is { Every: > 0 } probe) GD.Print($"Mem: at the shot  {probe.Line()}\nMem: census {MemoryProbe.Census(this)}");
-            var image = GetViewport().GetTexture()?.GetImage();
             _portrait.GetTexture()?.GetImage()?.SavePng(_shot.Replace(".png", "-portrait.png"));
-            if (image != null) image.SavePng(_shot);
-            else GD.PushWarning("No picture to save (headless?)");
+            Snap(_shot);
+            NextView();
+        }
+        else if (_frames < _viewAt) return;
+        else if (_viewName != null)
+        {
+            if (_pick != null) PickCheck();
+            Snap(_shot.Replace(".png", $"-{_viewName}.png"));
+            NextView();
+        }
+        if (_viewName == null && !_ended)
+        {
+            _ended = true;
             _session.Dispose();
             GetTree().Quit();
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
             var pid = OS.GetProcessId();
             _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
         }
+    }
+
+    // ---- The walked path (--then-walk) ---------------------------------------------------------
+
+    string? _thenWalk;
+    bool _tracing;
+    int _traced;
+    Vector2 _tracedAt = new(1e6f, 0);
+    /// <summary>The nearest the walked body's centre came to each footprint (metres; 0 is on it).</summary>
+    readonly Dictionary<string, double> _nearest = new();
+
+    /// <summary>What stands on the lane: the edited house's own pieces (its rugs too), and the sim's pieces elsewhere.</summary>
+    List<(string Id, double X, double Z, double Yaw, double Width, double Depth, double Story)> _footprints = new();
+
+    async void TraceTo(double x, double z)
+    {
+        _footprints = await _session.Sim.Ask((world) =>
+        {
+            var list = new List<(string, double, double, double, double, double, double)>();
+            var shell = world.Building;
+            foreach (var piece in shell?.Furniture ?? new())
+            {
+                var at = Hearth.Core.Building.Geom.LocalToCity(shell!.CityAnchor, piece.Position);
+                list.Add((piece.Id, at.X, at.Z, piece.Rotation + shell.CityAnchor.Yaw, piece.Footprint.Width, piece.Footprint.Depth, piece.Story ?? 0));
+            }
+            foreach (var obj in world.Objects)
+                if (obj.Block is { } block && obj.ChunkId != shell?.AdoptedStructureId) list.Add((obj.Id, obj.X, obj.Z, 0, block.Sx, block.Sz, obj.Story ?? 0));
+            return list;
+        });
+        _session.Walk(x, z, 0);
+        _tracing = true;
+    }
+
+    /// <summary>Print where the played person has walked to, frame by frame, and how near each piece's footprint they came.</summary>
+    void Trace()
+    {
+        if (_thenWalk != null)
+        {
+            var parts = _thenWalk.Split(',');
+            _thenWalk = null;
+            if (parts.Length < 2 || !double.TryParse(parts[0], CultureInfo.InvariantCulture, out var x) || !double.TryParse(parts[1], CultureInfo.InvariantCulture, out var z)) return;
+            TraceTo(x, z);
+        }
+        if (!_tracing || _session.Controlled is not { } who) return;
+        var at = new Vector2((float)who.X, (float)who.Z);
+        if (at.DistanceTo(_tracedAt) > 0.02f)
+        {
+            _traced = 0;
+            _tracedAt = at;
+            GD.Print($"Walk {at.X:0.00},{at.Y:0.00}");
+            foreach (var obj in _footprints)
+            {
+                if (obj.Story != who.Story) continue;
+                // Into the piece's own frame: how far outside its sides the body's centre is.
+                var (c, sn) = (System.Math.Cos(obj.Yaw), System.Math.Sin(obj.Yaw));
+                var (ox, oz) = (who.X - obj.X, who.Z - obj.Z);
+                var dx = System.Math.Max(0, System.Math.Abs(ox * c - oz * sn) - obj.Width / 2);
+                var dz = System.Math.Max(0, System.Math.Abs(ox * sn + oz * c) - obj.Depth / 2);
+                var gap = System.Math.Sqrt(dx * dx + dz * dz);
+                if (gap < 1.5) _nearest[obj.Id] = System.Math.Min(gap, _nearest.GetValueOrDefault(obj.Id, 99));
+            }
+        }
+        else if (++_traced == 12)
+        {
+            _tracing = false;
+            GD.Print($"Walked to {at.X:0.00},{at.Y:0.00}; nearest to each footprint: {string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.OrderBy(_nearest, (n) => n.Value), (n) => $"{n.Key} {n.Value:0.00} m"))}");
+        }
+    }
+
+    string? _viewName;
+    int _viewAt;
+    bool _ended;
+
+    void Snap(string path)
+    {
+        var image = GetViewport().GetTexture()?.GetImage();
+        if (image != null) image.SavePng(path);
+        else GD.PushWarning("No picture to save (headless?)");
+    }
+
+    /// <summary>Move the camera to the next of <c>--views</c> and give it a few frames, or say there is none.</summary>
+    void NextView()
+    {
+        _viewName = null;
+        if (_views.Count == 0) return;
+        var (name, at) = _views.Dequeue();
+        _viewName = name;
+        // A name that opens with a sky ("rain-street") forces it, as --weather does.
+        if (WeatherLook.TryParse(name.Split('-')[0], out var sky)) _weather = sky;
+        _viewAt = _frames + ViewSettle;
+        _lookAt = new Vector3(at[0], at.Length > 2 ? at[2] : 0, at[1]);
+        if (at.Length > 3) _camera.Yaw = at[3];
+        if (at.Length > 4) _camera.Pitch = at[4];
+        if (at.Length > 5) _camera.TargetDistance = at[5];
     }
 
     /// <summary>
@@ -374,7 +494,8 @@ public partial class Main : Node3D
         int seen = 0, hit = 0, placed = 0;
         foreach (var obj in _session.Snapshot.Objects)
         {
-            if (!obj.Id.StartsWith("raised-")) continue;
+            // What the adopted house came with keeps its own sim id (Builtins); the rest are raised-ID.
+            if (!obj.Id.StartsWith("raised-") && !(Builtins.ById(obj.Id) is { } own && BuiltinDrawing.Governs(own.Id))) continue;
             placed++;
             // Aim at the middle of what is drawn for it (a plant is shorter than a fixed 0.75 m), else there.
             var at = DrawnMiddle(obj.Id) ?? new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);

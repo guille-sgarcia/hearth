@@ -98,7 +98,8 @@ public class HomeRoomsTests
         try
         {
             var (world, session) = Adopt("ash-house");
-            // A box room walled off between the kitchen's inner walls: no window, a bed, nothing else.
+            // A box room walled off between the kitchen's inner walls (its counter cleared): no window, a bed, nothing else.
+            Assert.True(session.RemoveFurniture(Builtins.PieceId("ash-counter")).Ok);
             foreach (var (id, a, b) in new[] { ("c1", new Vec2(6.2, 5.4), new Vec2(9.05, 5.4)), ("c2", new Vec2(6.2, 5.4), new Vec2(6.2, 8.15)) })
             {
                 var added = session.AddWall(new WallSegment { Id = id, A = a, B = b, Thickness = 0.12, Height = 2.7, Story = 0 });

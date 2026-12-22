@@ -218,8 +218,8 @@ public static class Occupy
                 solids.Add(new SolidSpan(Stories.StoryOf(wall.Story), Geom.LocalToCity(model.CityAnchor, span.A), Geom.LocalToCity(model.CityAnchor, span.B), wall.Thickness));
             }
         }
-        // The adopted Ash House keeps its loft's furniture where the authored loft has it.
-        if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) solids.AddRange(AshLoft.AshLoftSolids());
+        // The adopted Ash House keeps its loft's furniture where the authored loft has it, until the shell takes it in.
+        if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) solids.AddRange(AshLoft.AshLoftSolids(model.Builtins));
         // Pieces stand in the way: people walk round them, not through them.
         foreach (var piece in model.Furniture)
         {

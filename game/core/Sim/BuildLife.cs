@@ -261,6 +261,8 @@ public static class BuildLife
     /// <summary>The sim fixture a placed piece is (bed, larder, bookcase, plant...), or null for one that is only decor.</summary>
     public static string? FixtureOfPiece(FurniturePiece piece)
     {
+        // What the house came with is what the layout says it is.
+        if (Builtins.ById(piece.Builtin)?.ObjectId is { } own && Baked(own) is { } baked) return ObjectActions.FixtureOf(baked);
         if (piece.Kind == "prop") return PropUse(piece)?.Fixture;
         return USE.TryGetValue(piece.Kind, out var spec) ? spec.Fixture : null;
     }

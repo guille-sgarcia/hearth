@@ -211,9 +211,18 @@ public partial class BuildHud : CanvasLayer
         if (key == _swatchKey) return;
         _swatchKey = key;
         var entry = Catalog.EntryOf(piece);
-        _pieceLabel.Text = $"{entry?.Label ?? piece.Kind} · decor {BuildMode.DecorOf(piece):0.#}";
+        _pieceLabel.Text = $"{Hearth.Core.Sim.Builtins.ById(piece.Builtin)?.Label ?? entry?.Label ?? piece.Kind} · decor {BuildMode.DecorOf(piece):0.#}";
         Clear(_swatches);
-        foreach (var swatch in BuildMode.PieceSwatches(piece))
+        var swatches = BuildMode.PieceSwatches(piece);
+        if (swatches.Count > 0 || piece.Finish != null)
+        {
+            // Its own colours come first; a piece nobody has painted wears them.
+            var original = Composed("BuildCard", Text("BuildStory", "Original"), () => _mode.SetFinish(Swatches.ORIGINAL), "The colours it came in");
+            original.ToggleMode = true;
+            original.SetPressedNoSignal(piece.Finish == null);
+            _swatches.AddChild(original);
+        }
+        foreach (var swatch in swatches)
         {
             var id = swatch.Id;
             var chip = new ColorRect { Color = Color.FromHtml(swatch.Hex), CustomMinimumSize = new Vector2(22, 22), MouseFilter = Control.MouseFilterEnum.Ignore };

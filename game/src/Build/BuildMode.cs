@@ -159,8 +159,8 @@ public partial class BuildMode : Node3D
                 said = $"Editing {house.Name}";
             }
         }
-        // A shell adopted before the house's own pieces came with it takes them in now.
-        if (_session.Model.AdoptedStructureId != null && _session.Model.Builtins == null) _session.Replace(Builtins.Adopt(_session.Model));
+        // A shell adopted before the house's own pieces (or some of them) came with it takes them in now.
+        if (_session.Model.AdoptedStructureId != null) _session.Replace(Builtins.Adopt(_session.Model));
         if (_lane != null)
         {
             _laneProcess = _lane.ProcessMode;
@@ -201,6 +201,9 @@ public partial class BuildMode : Node3D
         _laneHidden.Clear();
         if (_lane != null) _lane.ProcessMode = _laneProcess;
         ClearTags();
+        ClearMark();
+        // A settle stopped part way leaves nothing hanging over its floor.
+        FinishSettles();
         Active = false;
         Visible = false;
         _hud.Visible = false;
@@ -262,6 +265,7 @@ public partial class BuildMode : Node3D
         }
         if (_lane != null) BuiltinDrawing.Apply(_lane.Lane, _session.Model);
         ResumeSettles();
+        _marked = null;
         if (message != null) Toast(message);
         PaintRooms(message != null && _lastRooms.Count > 0);
         _hud.Paint();
@@ -287,6 +291,7 @@ public partial class BuildMode : Node3D
         if (!Active) return;
         _clock.Tick();
         StepSettles((float)delta);
+        MarkSelected();
         ApplyCut();
         _hud.Track(_mouse);
         PlaceTags();
