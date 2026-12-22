@@ -87,16 +87,15 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 - **Faces:**
   - Emotions have only the six face blend shapes to work with (no cheek raise, nose wrinkle or lip corners apart from the smile), so sad and tense read mostly through brows, lids and posture.
   - Lips on deep skin look pale.
-- **Hair:** the buzz cut's hairline has a thin dark rim. Long locks still show stepped ends at the shoulder, and on some figures the locks over one shoulder fan out sideways with dithered tips. The dark blocky patches there are fixed.
-- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh. Lying down, a skirt keeps its standing bell: it rises off the thighs like a stiff tube instead of draping (the legs now lie on the bed).
+- **Hair:** the buzz cut's hairline has a thin dark rim. Waves show pale highlight spots at the side of the head. A small clump can still end on the top of a shoulder, and long hair kicks forward for a moment when a figure sets off at full speed.
+- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh. Walking, a thigh can come through the front of a dress. Lying down, skirts and dresses drape over the legs onto the bed; the drape is worked out for lying on the back, the only way anyone sleeps.
 - **Sleep:**
   - The side-lying nap and its arm solver aren't ported.
   - The head isn't fitted to the pillow (`LieFit`).
   - Knees stand high.
 - **Feet:** the walking foot is locked by IK while it stands; on lift-off it can drag back a few centimetres for a frame.
 - **Build time:** 0.5–1.1 s per figure on a quiet machine. Aim for under 0.5 s by caching more per shape.
-- **Play morphs:** play figures don't keep their mesh arrays (the creator's do), so a shape-key change in play reads the meshes back on a worker (seconds) before it morphs; the exact figure is cut behind it either way.
-- **Deep skin:** the forehead still catches a specular highlight and the lower lid shows a pale rim.
+- **Play morphs:** a shape-key change is ready to show about 0.2 s after it is made (residents keep their mesh arrays packed, 2-5 MB each); measured in `PeopleViewCheck`, not in the full play scene or on a real graphics card.
 
 ### Quality bar (after parity)
 

@@ -6,6 +6,30 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## People gaps closed (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (People, Play).
+
+**Fixed**
+- Skirts and dresses lie down with the person: over the thighs, down to the bed and flat under the legs, instead of standing off like a tube. It is a blend shape made with each skirt, used only while lying.
+- Long hair falls over the shoulders to the chest and the back and ends in clean points. It used to slide out along the shoulders and end in a dithered fringe. A mistake in the hair's volume had also left the nape bare from crown to chin; that is closed. Long hair is swept with fewer rings, so it is about a fifth lighter in memory.
+- A body-shape change in play is ready in about 0.2 s. Before, the morph had not started when the exact figure replaced it 6.8 s after the change.
+- Deep skin no longer gets a pale forehead and pale lower lids. Fair skin's highlight is unchanged; medium skin gets slightly less.
+
+**Morph timing** (`PeopleViewCheck`, software rendering)
+- The worker takes 264 ms (long hair) and 168 ms (short hair) in a Debug build, and 178-217 ms and 131-145 ms optimised. The morph goes on in the next frame.
+- A frame takes about 0.85 s on that machine, so the change was seen on screen after about 0.95 s there.
+- Memory: 4.6 MB for the long-haired figure, 2.2 MB for the other. Packing adds roughly 0.2 s to a figure's build, on the builder thread. Passers-by keep nothing.
+
+**Verified**
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 801 tests.
+- Stills from the same cameras before and after: lying, standing, walking and sitting in a skirt, a mini skirt and a dress; the creator's Lie pose; long hair, waves and bob from the front, side and back; four skin tones.
+
+**Left**
+- The full play scene was not run with these changes, and nothing was measured on a real graphics card.
+- Seen before and unchanged: a thigh comes through the front of a dress while walking, and a seated skirt opens at the hip.
+- Long hair kicks forward for a moment when a figure sets off at full speed; a small clump can end on the top of a shoulder.
+
 ## Build-mode and snow gaps closed (`game/`), 22 Dec 2026
 
 Details are in `game/README.md` (Play flags, World, Build).
