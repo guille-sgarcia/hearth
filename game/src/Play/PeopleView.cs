@@ -137,6 +137,7 @@ public partial class PeopleView : Node3D
         {
             try
             {
+                Quiet.Pool();
                 var allocated = GC.GetTotalAllocatedBytes();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var person = Build(job.Look);

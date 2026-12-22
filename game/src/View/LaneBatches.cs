@@ -258,6 +258,7 @@ public sealed partial class LaneBatches : Node3D
                 });
             }
         }
+        People.Quiet.Pool();
         Task.Run(() =>
         {
             try { Merge(batch, pieces); }

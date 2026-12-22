@@ -145,6 +145,7 @@ public static class FigureCache
         for (int i = 0; i < count; i++) at[i + 1] = at[i] + BitConverter.ToInt32(file, 4 + i * 4);
         Parallel.For(0, count, i =>
         {
+            Quiet.Here();
             var to = bytes.AsSpan(i * Block, Math.Min(Block, all - i * Block));
             if (!BrotliDecoder.TryDecompress(file.AsSpan(at[i], at[i + 1] - at[i]), to, out int n) || n != to.Length) throw new InvalidDataException("a block would not open");
         });

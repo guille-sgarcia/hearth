@@ -68,6 +68,10 @@ public partial class Bench : Node
     double _clock;
     ulong _firstFrameMs;
     double _worstIn;
+    // The slow frames while the figures come in: how many over 8 ms, and what the worst were doing.
+    int _slow8, _arriving, _beginBuilds;
+    TimeSpan _beginPause;
+    readonly List<string> _slow = new();
     long _lastFrameAt;
     bool _done;
 
@@ -178,6 +182,8 @@ public partial class Bench : Node
             Print($"first frame at {_firstFrameMs} ms");
         }
         if (!_done) Tick(wall);
+        _beginPause = GC.GetTotalPauseDuration();
+        _beginBuilds = _builds.Count;
         _beginBytes = GC.GetAllocatedBytesForCurrentThread();
         _begin = Stopwatch.GetTimestamp();
     }
@@ -186,7 +192,15 @@ public partial class Bench : Node
     void Close()
     {
         var ms = Stopwatch.GetElapsedTime(_begin).TotalMilliseconds;
-        if (_at < 0) { if (LaneBatches.Frames() > 2) _worstIn = Math.Max(_worstIn, ms); return; }
+        if (_at < 0)
+        {
+            if (LaneBatches.Frames() <= 2) return;
+            _worstIn = Math.Max(_worstIn, ms);
+            _slow8 += ms > 8 ? 1 : 0;
+            _arriving++;
+            if (ms > 30) _slow.Add($"{Godot.Time.GetTicksMsec()}: {ms:0} ms ({(GC.GetTotalPauseDuration() - _beginPause).TotalMilliseconds:0} collecting, {_builds.Count - _beginBuilds} in)");
+            return;
+        }
         if (_frame <= _settle || _done) return;
         _script.Add(ms);
         _allocated += GC.GetAllocatedBytesForCurrentThread() - _beginBytes;
@@ -354,6 +368,7 @@ public partial class Bench : Node
     {
         _done = true;
         if (_game.View.Batches.Aside() is { Length: > 0 } aside) Print($"batches aside at the last stop: {aside}");
+        Print(Hearth.People.MeshData.Held);
         _report["version"] = 1;
         _report["adapter"] = RenderingServer.GetVideoAdapterName();
         _report["api"] = RenderingServer.GetVideoAdapterApiVersion();
@@ -367,6 +382,9 @@ public partial class Bench : Node
         _report["picture"] = PictureSettings.Applied?.ToString().ToLowerInvariant() ?? "";
         _report["first_frame_ms"] = _firstFrameMs;
         _report["worst_script_ms_arriving"] = R(_worstIn);
+        _report["frames_arriving"] = _arriving;
+        _report["frames_over_8ms_arriving"] = _slow8;
+        if (_slow.Count > 0) Print("slow frames while arriving: " + string.Join("; ", _slow.TakeLast(40)));
         _report["gc_pause_ms"] = R(GC.GetTotalPauseDuration().TotalMilliseconds);
         _report["gc_full"] = GC.CollectionCount(2);
         var builds = new JsonObject();

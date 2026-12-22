@@ -115,6 +115,21 @@ public sealed class MeshData
         if (Field.Check) GD.Print($"Lods: {Verts.Length} vertices, {Triangles} triangles, paint {paint:0.00}, {string.Join(" ", made.ConvertAll(m => $"{m.Item1 * 1000:0.0}mm:{m.Item2.Length / 3}"))}; {Shapes.Length} shapes, inks {Inks is not null}, tangents {Tangents is not null}");
     }
 
+    static readonly long[] _tally = new long[5];
+    /// <summary>What the figures' surfaces hold on the card, about, in megabytes.</summary>
+    public static string Held => $"figures' surfaces: vertices {_tally[0] >> 20} MB, skinned copies {_tally[1] >> 20} MB, blend shapes {_tally[2] >> 20} MB, triangles {_tally[3] >> 20} MB, LODs {_tally[4] >> 20} MB";
+
+    void Tally()
+    {
+        long n = Verts.Length, wide = n > 65536 ? 4 : 2, coarse = 0;
+        foreach (var (_, index) in Lods) coarse += index.Length;
+        System.Threading.Interlocked.Add(ref _tally[0], n * (20 + 16 + (Colors is null ? 0 : 4) + (Uvs is null ? 0 : 8) + (Tangents is null ? 16 : 0) + (Inks is null ? 0 : 4)));
+        System.Threading.Interlocked.Add(ref _tally[1], n * 20);
+        System.Threading.Interlocked.Add(ref _tally[2], n * 20 * Shapes.Length);
+        System.Threading.Interlocked.Add(ref _tally[3], Index.Length * wide);
+        System.Threading.Interlocked.Add(ref _tally[4], coarse * wide);
+    }
+
     /// <summary>The mean length of a triangle's side, in metres.</summary>
     float Edge(int[] index)
     {
@@ -180,6 +195,7 @@ public sealed class MeshData
     /// <summary>The same, into an empty mesh someone already holds.</summary>
     public ArrayMesh Fill(ArrayMesh mesh, bool keep = false)
     {
+        Quiet.Here();
         MakeLods();
         using var lap = Prof.Lap("mesh upload");
         var arrays = Arrays(full: true);
@@ -204,7 +220,22 @@ public sealed class MeshData
         // (The renderer takes surfaces from any thread; the stand-in for it with no display does not.)
         var alone = Headless;
         if (alone) System.Threading.Monitor.Enter(_of);
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, lods, Inks is null ? BodyMesh.RestFormat : BodyMesh.RestFormat | BodyMesh.InkFormat);
+        // On the card: hair's shaders read no rest position, and a palette weight needs no more than a colour does.
+        // (A live morph's copy of the arrays, below, still has them whole.)
+        var rest = arrays[(int)Mesh.ArrayType.Custom0];
+        var format = BodyMesh.RestFormat;
+        if (Tangents is not null) { arrays[(int)Mesh.ArrayType.Custom0] = default; format = 0; }
+        if (Inks is not null)
+        {
+            var bytes = new byte[Inks.Length];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = (byte)Math.Clamp(Inks[i] * 255f + 0.5f, 0, 255);
+            arrays[(int)Mesh.ArrayType.Custom1] = bytes;
+            format |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom1Shift);
+        }
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, lods, format);
+        arrays[(int)Mesh.ArrayType.Custom0] = rest;
+        if (Inks is not null) arrays[(int)Mesh.ArrayType.Custom1] = Inks;
+        Tally();
         if (alone) System.Threading.Monitor.Exit(_of);
         lods?.Dispose();
         if (!MeshSource.Note(mesh, arrays, shapes)) BodyMesh.Release(arrays, shapes, null);
