@@ -5,6 +5,27 @@ using Godot;
 
 namespace Hearth.People;
 
+/// <summary>The arrays of a skinned piece: four bones a vertex, body metres, Godot's winding.</summary>
+public sealed class MeshData
+{
+    public required Vector3[] Verts, Normals;
+    public required int[] Index, Bones;
+    public required float[] Weights;
+    public Color[]? Colors;
+    public Vector2[]? Uvs;
+    public float[]? Tangents, Inks;
+    public SkirtDrape? Lie;
+
+    public ArrayMesh Make()
+    {
+        if (Lie?.Shape(Verts, Normals, Index, Bones, Weights) is not { } lie) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks);
+        var shape = new Godot.Collections.Array(); shape.Resize((int)Godot.Mesh.ArrayType.Max);
+        shape[(int)Godot.Mesh.ArrayType.Vertex] = lie.Offsets;
+        shape[(int)Godot.Mesh.ArrayType.Normal] = lie.Normals;
+        return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, shapes: new Godot.Collections.Array<Godot.Collections.Array> { shape }, shapeNames: [SkirtDrape.ShapeName], inks: Inks);
+    }
+}
+
 /// <summary>
 /// A garment, shoe or hair mesh ready to skin to the figure's skeleton. Its arrays are worked out
 /// on any thread; the Godot mesh and material are made on first use, on the main thread.
@@ -14,22 +35,25 @@ public sealed class SkinnedPiece
     public readonly string Name;
     // The makers are let go once used: they hold the vertex streams and, through their closures, the
     // build's Dressing with its body fields, which a built figure keeps the piece for (to recolour it).
-    Func<ArrayMesh>? _makeMesh;
+    MeshData? _data;
     Func<Material>? _makeMaterial;
     ArrayMesh? _mesh;
     Material? _material;
 
-    public SkinnedPiece(string name, Func<ArrayMesh> mesh, Func<Material> material) { Name = name; _makeMesh = mesh; _makeMaterial = material; }
+    public SkinnedPiece(string name, MeshData data, Func<Material> material) { Name = name; _data = data; _makeMaterial = material; }
     public SkinnedPiece(string name, ArrayMesh mesh, Material material) { Name = name; _mesh = mesh; _material = material; }
 
     public ArrayMesh Mesh
     {
         get
         {
-            if (_mesh is null) { _mesh = _makeMesh!(); _makeMesh = null; }
+            if (_mesh is null) { _mesh = _data!.Make(); _data = null; }
             return _mesh;
         }
     }
+
+    /// <summary>The arrays the mesh is made from, until it is made (measured and drawn without a renderer).</summary>
+    public MeshData? Data => _data;
 
     public Material Material
     {

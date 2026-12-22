@@ -72,7 +72,7 @@ public static class Wear
                 if (weigher is not null) weigher.Weigh(verts[v].X, verts[v].Y, verts[v].Z, bones, weights, v * 4);
                 else { bones[v * 4] = bone; weights[v * 4] = 1; }
             }
-            return new SkinnedPiece(name, () => BodyMesh.Skinned(verts, normals, null, index, bones, weights), material);
+            return new SkinnedPiece(name, new MeshData { Verts = verts, Normals = normals, Index = index, Bones = bones, Weights = weights }, material);
         }
     }
 

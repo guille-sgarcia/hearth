@@ -471,10 +471,12 @@ public sealed partial class Posing
         PlaceArm(side, wrist, new Vector3(0.4f, -0.4f, -1), new Vector3(-0.25f, 0.05f, 1), new Vector3(0, 1, 0.05f));
     }
 
+    /// <summary>What is carried in front, laid over the pose (once a frame, before the figure is stood on its feet).</summary>
+    public void CarryProp() { if (CarrySide != 0) CarryFront(CarrySide); }
+
     /// <summary>Write the pose into a skeleton (bone poses: rest translation, the turn; the hips' position).</summary>
     public void Apply(Skeleton3D sk)
     {
-        if (CarrySide != 0) CarryFront(CarrySide);
         for (int b = 0; b < Bone.Count; b++) sk.SetBonePoseRotation(b, R[b].Q);
         sk.SetBonePosePosition(0, HipsPos);
     }

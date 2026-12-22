@@ -34,7 +34,7 @@ public sealed class SkirtDrape
     /// <summary>The bones as the figure sleeps, and the seat's lowest point: what the cloth is laid on.</summary>
     public void LieOn(Transform3D[] frames, PointSet seat)
     {
-        _frames = frames;
+        _frames = (Transform3D[])frames.Clone();
         var hips = frames[Bone.Hips].AffineInverse();
         _bed = (hips * seat.Lowest(frames, _person.Plan.Joints)).Z + _person.Plan.Joints[Bone.Hips].Z;
     }

@@ -40,6 +40,8 @@ public partial class Figure : Node3D
     /// <summary>The hair and hem pendulums, if any; ticked by <see cref="Person"/>.</summary>
     /// <summary>The hair's and the hems' swinging chains, ticked after the pose each frame.</summary>
     public readonly List<HairSwing> Swings = new();
+    /// <summary>The bones they turn.</summary>
+    public ExtraPose? Extra;
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
     readonly float[] _face = new float[7];
@@ -58,8 +60,8 @@ public partial class Figure : Node3D
         Prof.Spent.Clear();
         void Mark(string stage) { double now = clock.Elapsed.TotalMilliseconds; LastBuild[stage] = Math.Round(now - lap, 1); lap = now; }
 
-        float lift = PersonShape.ShoeLift(look.ShoeStyle);
-        var person = PersonShape.ShapeKept(look, lift);
+        var parts = FigureParts.Of(look);
+        var person = parts.Person;
         Mark("shape");
         var plan = person.Plan;
         var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look };
@@ -68,7 +70,7 @@ public partial class Figure : Node3D
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
         fig.Scaled.AddChild(fig.Skeleton);
         var skin = BodyMesh.Bind(plan.Joints);
-        fig.Posing = new Posing(plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" };
+        fig.Posing = parts.Posing;
 
         // Side by side, across the cores: the body's blend shapes and paint; the body's field (kept
         // per shape), then the clothes, the shoes and the hair cut from it. Only the Godot resources
@@ -76,36 +78,19 @@ public partial class Figure : Node3D
         var prepTask = System.Threading.Tasks.Task.Run(() => BodyMesh.Prepare(person));
         var paintTask = System.Threading.Tasks.Task.Run(() => SkinPaint.Paint(person));
         var faceTask = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(person));
-        var outfit = new Dressing();
-        BodyFields.For(person, outfit);
-        Mark("body field");
-        int hairBase = Bone.Count + Outfit.BoneCount(look);
-        var hairTask = System.Threading.Tasks.Task.Run(() => { using (Prof.Lap("hair (worker)")) return HairBuilder.Build(person, outfit, hairBase); });
-        using (Prof.Lap("outfit (worker)")) Wardrobe.Dress(person, outfit);
-        if (outfit.Bones.Count != Outfit.BoneCount(look)) throw new InvalidOperationException("the clothes' bone count changed");
-        Mark("outfit");
-        var hair = hairTask.Result;
-        Mark("hair");
+        parts.Dress(Mark);
+        var outfit = parts.Outfit;
+        var hair = parts.Hair;
         var colors = paintTask.Result;
         var prep = prepTask.Result;
         Mark("paint+shapes");
-        var asset = person.Human.Asset;
-        Func<int, bool>? keep = null;
-        if (outfit.Covered is not null)
-        {
-            var P = person.Human.Positions;
-            var hidden = new bool[asset.Welded];
-            for (int v = 0; v < asset.Welded; v++) hidden[v] = outfit.Covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-            keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
-        }
-        var bodyMesh = BodyMesh.Build(person, colors, keep, out var moves, prep);
+        var bodyMesh = BodyMesh.Build(person, colors, parts.Shows, out var moves, prep);
         fig.Body = new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Skin = skin, MaterialOverride = Materials.Skin(look, faceTask.Result) };
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
         Mark("body mesh");
         fig.Soles = outfit.Soles;
         fig.SoleBones = outfit.SoleBones;
-        fig.Posing.Sets = BodySets.Of(person, fig.Soles, fig.SoleBones);
         if (outfit.Drape is { } drape && !fig.Posing.Sets.Seat.Empty)
         {
             // (The skirt's lying shape is laid on the body as it sleeps.)
@@ -144,8 +129,8 @@ public partial class Figure : Node3D
         fig.BuildTeeth(moves[HumanMove.Jaw]);
         Mark("face parts");
 
-        var extra = new List<ExtraBone>(outfit.Bones);
-        if (hair is not null) extra.AddRange(hair.Bones);
+        var extra = parts.ExtraBones();
+        fig.Extra = new ExtraPose(extra, plan.Joints);
         foreach (var eb in extra)
         {
             int id = fig.Skeleton.GetBoneCount();

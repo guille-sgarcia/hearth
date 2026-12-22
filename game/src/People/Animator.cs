@@ -20,8 +20,9 @@ public sealed class Animator
 {
     public readonly record struct State(PoseKind Kind, int Variant);
 
-    readonly Figure _fig;
-    Posing P => _fig.Posing;
+    readonly Posing P;
+    /// <summary>Told how far the figure is lying down (0..1), each step.</summary>
+    public Action<float>? LieDown;
     public readonly Mixer<State> Mix;
     public readonly OneShots Shots = new();
     readonly PoseDelta _d = new(), _layer = new();
@@ -52,12 +53,12 @@ public sealed class Animator
     /// <summary>A foot strikes the ground (1 left, -1 right) while walking.</summary>
     public event Action<int>? Footfall;
 
-    public Animator(Figure fig, int seed)
+    public Animator(Posing posing, BodyPlan plan, int seed)
     {
-        _fig = fig;
+        P = posing;
         _rng = new Random(seed);
-        var j = fig.Plan.Joints;
-        float s = fig.Plan.Marks.Scale;
+        var j = plan.Joints;
+        float s = plan.Marks.Scale;
         _thigh = (j[Bone.ShinL] - j[Bone.LegL]).Length() * s;
         _shank = (j[Bone.FootL] - j[Bone.ShinL]).Length() * s;
         _idleOffset = (float)_rng.NextDouble();
@@ -141,7 +142,7 @@ public sealed class Animator
 
         float asleep = 0;
         foreach (var e in Mix.Entries) if (e.State.Kind == PoseKind.Sleep) asleep += e.Weight;
-        _fig.LieDown(sum > 0 ? asleep / sum : 0);
+        LieDown?.Invoke(sum > 0 ? asleep / sum : 0);
 
         // The layers over it.
         _layer.Clear();

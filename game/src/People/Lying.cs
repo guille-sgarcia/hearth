@@ -76,10 +76,12 @@ public sealed partial class Posing
     float[]? _lieKnees, _lieHips;
     float? _lieBack;
 
-    /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it.</summary>
+    /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it (one buffer, filled again at each call).</summary>
+    readonly Transform3D[] _frames = new Transform3D[Bone.Count];
+
     public Transform3D[] Frames()
     {
-        var g = new Transform3D[Bone.Count];
+        var g = _frames;
         g[0] = new Transform3D(new Basis(R[0].Q), HipsPos);
         for (int b = 1; b < Bone.Count; b++)
         {

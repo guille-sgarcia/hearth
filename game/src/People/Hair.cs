@@ -67,7 +67,7 @@ public static class HairBuilder
         float front = Reach(new Vector3(0, cy, -0.014f), Vector3.Forward * -1), back = Reach(new Vector3(0, cy, -0.014f), Vector3.Back * -1);
         float cz = -0.014f + (front - back) / 2;
         float rx = Reach(new Vector3(0, cy, cz), Vector3.Right), ry = Reach(new Vector3(0, cy, cz), Vector3.Up), rz = (front + back) / 2;
-        if (OS.HasFeature("debug") && System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1")
+        if (System.Environment.GetEnvironmentVariable("HEARTH_HAIR_DEBUG") == "1")
         {
             GD.Print($"hair crown: front {front:F3} back {back:F3} rx {rx:F3} ry {ry:F3} cz {cz:F3} centre d {body.Sample(pivot.X, pivot.Y + cy, pivot.Z + cz):F3} pivot {pivot}");
         }
@@ -307,7 +307,7 @@ public static class HairBuilder
                 tv = tv.LengthSquared() > 1e-8f ? tv.Normalized() : Vector3.Back;
                 tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1;
             }
-            build.Meshes.Add(new SkinnedPiece("hair", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
+            build.Meshes.Add(new SkinnedPiece("hair", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents }, () => Materials.Hair(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         if (swept is not null && locks is not null && swept.Indices.Count > 0)
         {
@@ -331,10 +331,36 @@ public static class HairBuilder
             var index = swept.Indices.ToArray();
             var tangents = new float[n * 4];
             for (int v = 0; v < n; v++) { var tv = swept.Tangents[v]; tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1; }
-            build.Meshes.Add(new SkinnedPiece("locks", () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, uvs, tangents: tangents), () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
+            build.Meshes.Add(new SkinnedPiece("locks", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents }, () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         return build;
     }
+}
+
+/// <summary>The bones the clothes and hair add, posed over the body's own (skeleton space, body metres).</summary>
+public sealed class ExtraPose
+{
+    readonly Transform3D[] _body = new Transform3D[Bone.Count];
+    readonly int[] _parent;
+    readonly Vector3[] _rest;
+    public readonly Quaternion[] Rot;
+
+    public ExtraPose(List<ExtraBone> bones, Vector3[] joints)
+    {
+        _parent = new int[bones.Count]; _rest = new Vector3[bones.Count]; Rot = new Quaternion[bones.Count];
+        for (int i = 0; i < bones.Count; i++)
+        {
+            _parent[i] = bones[i].Parent;
+            _rest[i] = bones[i].Rest - (bones[i].Parent < Bone.Count ? joints[bones[i].Parent] : bones[bones[i].Parent - Bone.Count].Rest);
+            Rot[i] = Quaternion.Identity;
+        }
+    }
+
+    public int Count => _rest.Length;
+    public void Body(Transform3D[] frames) => Array.Copy(frames, _body, Bone.Count);
+    public Vector3 Rest(int bone) => _rest[bone - Bone.Count];
+    public void Turn(int bone, Quaternion q) => Rot[bone - Bone.Count] = q;
+    public Transform3D Global(int bone) => bone < Bone.Count ? _body[bone] : Global(_parent[bone - Bone.Count]) * new Transform3D(new Basis(Rot[bone - Bone.Count]), _rest[bone - Bone.Count]);
 }
 
 /// <summary>
@@ -362,11 +388,11 @@ public sealed class HairSwing
     }
 
     /// <summary>Out of the proxies, but never further than where the link hangs at rest (<paramref name="rest"/>) is: hair that lies on the head at rest stays.</summary>
-    static Vector3 KeepOut(Vector3 p, Vector3 rest, Skeleton3D sk, Transform3D world, float scale)
+    static Vector3 KeepOut(Vector3 p, Vector3 rest, ExtraPose sk, Transform3D world, float scale)
     {
-        var head = world * sk.GetBoneGlobalPose(Bone.Head);
-        var neck = (world * sk.GetBoneGlobalPose(Bone.Neck)).Origin;
-        var chest = (world * sk.GetBoneGlobalPose(Bone.Chest)).Origin;
+        var head = world * sk.Global(Bone.Head);
+        var neck = (world * sk.Global(Bone.Neck)).Origin;
+        var chest = (world * sk.Global(Bone.Chest)).Origin;
         var up = head.Basis.Y.Normalized();
         var back = -head.Basis.Z.Normalized();
         Vector3 Out(Vector3 q, Vector3 c, Vector3 cRest, float r)
@@ -387,22 +413,18 @@ public sealed class HairSwing
     readonly float _lastLen;
     public HairSwing(int[] chain, float give, float lastLen, float stiff = 38, float damp = 4.5f) { _chain = chain; _give = give; _lastLen = lastLen; _stiff = stiff; _damp = damp; }
 
-    public void Tick(float dt, Person person)
+    public void Tick(float dt, ExtraPose sk, Transform3D world, float scale, Vector3 wind)
     {
-        var fig = person.Figure;
-        var sk = fig?.Skeleton;
-        if (sk is null || dt <= 0) return;
+        if (dt <= 0) return;
         dt = MathF.Min(dt, 1 / 30f);
         if (!_started) { _tip = new Vector3[_chain.Length]; _prev = new Vector3[_chain.Length]; _root = new Vector3[_chain.Length]; }
-        var world = sk.GlobalTransform;
-        var wind = Wind.Now * person.Shelter;
         for (int l = 0; l < _chain.Length; l++)
         {
             int b = _chain[l];
-            sk.SetBonePoseRotation(b, Quaternion.Identity);
-            var self = world * sk.GetBoneGlobalPose(b);
+            sk.Turn(b, Quaternion.Identity);
+            var self = world * sk.Global(b);
             // The link's rest direction: to the next link, or on down for the last.
-            Vector3 restLocal = l + 1 < _chain.Length ? sk.GetBoneRest(_chain[l + 1]).Origin : new Vector3(0, -_lastLen, 0);
+            Vector3 restLocal = l + 1 < _chain.Length ? sk.Rest(_chain[l + 1]) : new Vector3(0, -_lastLen, 0);
             float len = restLocal.Length();
             var restDir = restLocal / len;
             var origin = self.Origin;
@@ -418,11 +440,11 @@ public sealed class HairSwing
             _prev[l] = _tip[l];
             _tip[l] += vel * dt + force * dt * dt;
             // Kept out of the head, the neck and the upper back (capsules on the bones, as hairrig.ts's proxies).
-            if (Collide) _tip[l] = KeepOut(_tip[l], want, sk, world, fig!.Scaled.Scale.X);
+            if (Collide) _tip[l] = KeepOut(_tip[l], want, sk, world, scale);
             // Kept at its length from the link's root.
             var off = _tip[l] - origin;
             if (off.LengthSquared() < 1e-10f) off = want - origin;
-            _tip[l] = origin + off.Normalized() * len * fig!.Scaled.Scale.X;
+            _tip[l] = origin + off.Normalized() * len * scale;
             // Turned toward the tip, in the link's own frame (at most so far, so it never folds back).
             var localDir = (self.Basis.Inverse() * off).Normalized();
             float angle = restDir.AngleTo(localDir);
@@ -430,7 +452,7 @@ public sealed class HairSwing
             var axis = restDir.Cross(localDir);
             if (axis.LengthSquared() < 1e-10f) continue;
             angle = MathF.Min(angle, MostBend);
-            sk.SetBonePoseRotation(b, new Quaternion(axis.Normalized(), angle));
+            sk.Turn(b, new Quaternion(axis.Normalized(), angle));
         }
         _started = true;
     }

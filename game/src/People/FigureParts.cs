@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Hearth.Core.Sim.Look;
+using Hearth.People.LookData;
+
+namespace Hearth.People;
+
+/// <summary>
+/// Everything a figure is made of before any Godot resource exists: the shaped body, its clothes, shoes
+/// and hair as arrays, and the pose with its measuring sets. <see cref="Figure"/> makes the scene from
+/// it; the motion meter and the tests skin it on the CPU.
+/// </summary>
+public sealed class FigureParts
+{
+    public required ShapedPerson Person;
+    public required Posing Posing;
+    public readonly Dressing Outfit = new();
+    public HairBuild? Hair;
+    /// <summary>Per welded body point: well under cloth, not drawn (null: nothing hidden).</summary>
+    public bool[]? Hidden;
+
+    public static FigureParts Of(Appearance look)
+    {
+        var person = PersonShape.ShapeKept(look, PersonShape.ShoeLift(look.ShoeStyle));
+        return new FigureParts
+        {
+            Person = person,
+            Posing = new Posing(person.Plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress" },
+        };
+    }
+
+    /// <summary>Cut the clothes, the shoes and the hair, side by side.</summary>
+    public FigureParts Dress(Action<string>? mark = null)
+    {
+        var look = Person.Look;
+        BodyFields.For(Person, Outfit);
+        mark?.Invoke("body field");
+        int hairBase = Bone.Count + People.Outfit.BoneCount(look);
+        var hairTask = Task.Run(() => { using (Prof.Lap("hair (worker)")) return HairBuilder.Build(Person, Outfit, hairBase); });
+        using (Prof.Lap("outfit (worker)")) Wardrobe.Dress(Person, Outfit);
+        if (Outfit.Bones.Count != People.Outfit.BoneCount(look)) throw new InvalidOperationException("the clothes' bone count changed");
+        mark?.Invoke("outfit");
+        Hair = hairTask.Result;
+        mark?.Invoke("hair");
+        if (Outfit.Covered is { } covered)
+        {
+            var P = Person.Human.Positions;
+            Hidden = new bool[Person.Human.Asset.Welded];
+            for (int v = 0; v < Hidden.Length; v++) Hidden[v] = covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+        }
+        Posing.Sets = BodySets.Of(Person, Outfit.Soles, Outfit.SoleBones);
+        return this;
+    }
+
+    /// <summary>Whether a triangle of the body is drawn (one with all its points well under cloth is not).</summary>
+    public bool Shows(int triangle)
+    {
+        if (Hidden is not { } hidden) return true;
+        var a = Person.Human.Asset;
+        return !(hidden[a.Remap[a.Index[triangle * 3]]] && hidden[a.Remap[a.Index[triangle * 3 + 1]]] && hidden[a.Remap[a.Index[triangle * 3 + 2]]]);
+    }
+
+    /// <summary>The bones the clothes and the hair add, in order from <see cref="Bone.Count"/> on.</summary>
+    public List<ExtraBone> ExtraBones()
+    {
+        var extra = new List<ExtraBone>(Outfit.Bones);
+        if (Hair is not null) extra.AddRange(Hair.Bones);
+        return extra;
+    }
+
+    public IEnumerable<SkinnedPiece> Pieces()
+    {
+        foreach (var p in Outfit.Meshes) yield return p;
+        if (Hair is not null) foreach (var p in Hair.Meshes) yield return p;
+    }
+}

@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Hearth.People;
+
+namespace Hearth.MotionTool;
+
+/// <summary>What one motion did to one figure, over its measured frames.</summary>
+public sealed class Reading
+{
+    /// <summary>Skin (or the layer under) standing outside the garment that covers it: mean and worst area (cm²), worst depth (mm).</summary>
+    public double PokeMean, PokeMost, PokeDeep;
+    /// <summary>The same for a lower garment through an upper one.</summary>
+    public double LayerMean, LayerMost, LayerDeep;
+    /// <summary>Cloth edges longer or shorter than cut: the 99th percentile over the worst frame, and the 1st.</summary>
+    public double Stretch, Squash;
+    /// <summary>How much the cloth shakes against its own body: the RMS second difference (mm a frame² at 60 fps) over the hips.</summary>
+    public double Jitter;
+    /// <summary>Arms and hands inside the trunk or the legs: worst area (cm²) and depth (mm).</summary>
+    public double ArmMost, ArmDeep;
+    /// <summary>Hair inside the body or the clothes: the worst share of its points (%), worst depth (mm).</summary>
+    public double HairMost, HairDeep;
+    /// <summary>Biggest single-frame kink in the path of any bone, over the hips (mm a frame²), and where in the motion.</summary>
+    public double Pop, PopAt;
+    public string DeepAt = "", LayerAt = "";
+}
+
+/// <summary>
+/// Measures bodies and clothes in motion on the CPU-skinned meshes. A point of skin that a garment
+/// covers at rest must stay under it: looked at along its own normal, the garment is found on the way
+/// out; found behind it instead, the skin has come through, by that distance.
+/// </summary>
+public sealed class Meter
+{
+    readonly Mannequin _m;
+    readonly List<(Skinned Under, Skinned Over, int[] Points, bool Skin)> _covers = new();
+    readonly Skinned _body;
+    readonly int[] _arm, _trunk;
+    readonly Skinned? _bottom;
+
+    public Meter(Mannequin m)
+    {
+        _m = m;
+        m.SkinRest();
+        _body = m.Meshes[0];
+        var worn = m.Meshes.Where(s => !s.IsBody && !s.IsHair && s.Rest.Length > 800 && !s.Name.Contains("shoe") && Garments.Contains(s.Name)).ToList();
+        foreach (var over in worn)
+        {
+            var grid = new TriangleGrid(over);
+            foreach (var under in m.Meshes)
+            {
+                if (under == over || under.IsHair || (!under.IsBody && !(worn.Contains(under) && Order(under) < Order(over)))) continue;
+                var hit = new bool[under.At.Length];
+                float reach = over.Name is "skirt" or "mini" or "dress" ? 0.2f : 0.045f;
+                Parallel.For(0, hit.Length, v =>
+                {
+                    if (under.Shown is { } shown && !shown[v]) return;
+                    hit[v] = grid.Ahead(under.At[v] - under.Normal[v] * 0.001f, under.Normal[v], reach) < reach;
+                });
+                var points = Enumerable.Range(0, hit.Length).Where(v => hit[v]).ToArray();
+                if (points.Length > 20) _covers.Add((under, over, points, under.IsBody));
+            }
+        }
+        bool Mostly(int v, Func<int, bool> own) { float w = 0; for (int k = 0; k < 4; k++) if (own(_body.Bones[v * 4 + k])) w += _body.Weights[v * 4 + k]; return w > 0.95f; }
+        _arm = Enumerable.Range(0, _body.Rest.Length).Where(v => Mostly(v, b => b is Bone.ForeL or Bone.ForeR or Bone.HandL or Bone.HandR)).ToArray();
+        _trunk = Enumerable.Range(0, _body.Rest.Length).Where(v => Mostly(v, b => b is Bone.Hips or Bone.Spine or Bone.Chest or Bone.LegL or Bone.LegR or Bone.ShinL or Bone.ShinR or Bone.Neck or Bone.Head)).ToArray();
+        _bottom = null;
+    }
+
+    static readonly string[] Garments = ["tee", "tank", "sweater", "under", "croptop", "cardigan", "shirt", "hoodie", "dress", "jeans", "trousers", "leggings", "skirt", "mini", "shorts"];
+    static int Order(Skinned s) => s.Name switch { "jeans" or "trousers" or "leggings" or "skirt" or "mini" or "shorts" => 0, "under" => 1, _ => 2 };
+
+    static float[] Areas(Skinned s)
+    {
+        var a = new float[s.At.Length];
+        for (int t = 0; t < s.Index.Length; t += 3)
+        {
+            int i = s.Index[t], j = s.Index[t + 1], k = s.Index[t + 2];
+            float area = (s.At[j] - s.At[i]).Cross(s.At[k] - s.At[i]).Length() / 6;
+            a[i] += area; a[j] += area; a[k] += area;
+        }
+        return a;
+    }
+
+    /// <summary>Play the script and measure from <paramref name="settle"/> seconds on, every <paramref name="every"/>th frame at 60 fps.</summary>
+    public Reading Measure(MotionScript script, int every = 4)
+    {
+        var r = new Reading();
+        const float dt = 1 / 60f;
+        int frames = (int)(script.Seconds * 60), n = 0;
+        var cloth = _m.Meshes.Where(s => Garments.Contains(s.Name)).ToList();
+        var edges = cloth.Select(Edges).ToList();
+        Vector3[]?[] was = new Vector3[cloth.Count][], before = new Vector3[cloth.Count][];
+        Vector3[]? bodyWas = null, bodyBefore = null;
+        double jitter = 0; long jn = 0;
+        for (int f = 0; f < frames; f++)
+        {
+            float t = f * dt;
+            _m.Step(script, t, dt);
+            var bones = _m.Puppet.Posing.Frames();
+            var hips = (_m.Puppet.Skeleton * bones[Bone.Hips]).Orthonormalized().AffineInverse();
+            // (Pops: every bone's origin and a point 20 cm along it, over the hips, and the hips themselves in the world.)
+            var joints = new Vector3[Bone.Count * 2];
+            for (int b = 0; b < Bone.Count; b++)
+            {
+                var w = _m.Puppet.Skeleton * bones[b];
+                joints[b * 2] = b == Bone.Hips ? w.Origin : hips * w.Origin;
+                joints[b * 2 + 1] = hips * (w * new Vector3(0, 0.2f, 0));
+            }
+            if (bodyWas is { } bw && bodyBefore is { } bb)
+                for (int v = 0; v < joints.Length; v++)
+                {
+                    double pop = (joints[v] - 2 * bw[v] + bb[v]).Length() * 1000;
+                    if (pop > r.Pop && t > 0.25f) { r.Pop = pop; r.PopAt = t; }
+                }
+            bodyBefore = bodyWas; bodyWas = joints;
+            int phase = f % every;
+            if (t < 0.25f || (phase != 0 && phase < every - 2)) { if (phase == 0) { Array.Clear(was); Array.Clear(before); } continue; }
+            if (phase == every - 2) { Array.Clear(was); Array.Clear(before); }
+            _m.Skin();
+            for (int c = 0; c < cloth.Count; c++)
+            {
+                var now = Local(cloth[c].At, hips);
+                if (was[c] is { } w && before[c] is { } b)
+                    for (int v = 0; v < now.Length; v += 7) { jitter += (now[v] - 2 * w[v] + b[v]).LengthSquared(); jn++; }
+                before[c] = was[c]; was[c] = now;
+            }
+            if (phase != 0) continue;
+            n++;
+            double poke = 0, layer = 0;
+            foreach (var over in _covers.Select(c => c.Over).Distinct())
+            {
+                var grid = new TriangleGrid(over);
+                foreach (var (under, _, points, skin) in _covers.Where(c => c.Over == over))
+                {
+                    var area = Areas(under);
+                    var deep = new float[points.Length];
+                    float outward = over.Name is "skirt" or "mini" or "dress" ? 0.3f : 0.07f;
+                    Parallel.For(0, points.Length, i =>
+                    {
+                        int v = points[i];
+                        if (grid.Ahead(under.At[v] - under.Normal[v] * 0.0005f, under.Normal[v], outward) < outward) return;
+                        float back = grid.Behind(under.At[v], under.Normal[v], 0.1f);
+                        if (back < 0.1f) deep[i] = back;
+                    });
+                    double sum = 0; float most = 0; int at = 0;
+                    for (int i = 0; i < deep.Length; i++) if (deep[i] > 0.0005f) { sum += area[points[i]] * 1e4; if (deep[i] > most) { most = deep[i]; at = points[i]; } }
+                    if (skin) { poke += sum; if (most * 1000 > r.PokeDeep) { r.PokeDeep = most * 1000; r.DeepAt = $"{Where(under, at)} t={t:0.00}"; } }
+                    else { layer += sum; if (most * 1000 > r.LayerDeep) { r.LayerDeep = most * 1000; r.LayerAt = $"{under.Name}/{over.Name} {Where(under, at)} t={t:0.00}"; } }
+                }
+            }
+            r.PokeMean += poke; r.PokeMost = Math.Max(r.PokeMost, poke);
+            r.LayerMean += layer; r.LayerMost = Math.Max(r.LayerMost, layer);
+            for (int c = 0; c < cloth.Count; c++)
+            {
+                var ratios = new List<float>();
+                foreach (var (a, b, rest) in edges[c]) ratios.Add((cloth[c].At[a] - cloth[c].At[b]).Length() / (rest * _m.Scale));
+                if (ratios.Count == 0) continue;
+                ratios.Sort();
+                r.Stretch = Math.Max(r.Stretch, ratios[(int)(ratios.Count * 0.99f)]);
+                r.Squash = r.Squash == 0 ? ratios[(int)(ratios.Count * 0.01f)] : Math.Min(r.Squash, ratios[(int)(ratios.Count * 0.01f)]);
+            }
+            // Hands and forearms in the trunk and the legs; hair in the body and the clothes.
+            var trunk = new PointGrid(_body, _trunk);
+            {
+                var area = Areas(_body);
+                double sum = 0;
+                foreach (var v in _arm)
+                {
+                    float d = trunk.Depth(_body.At[v]);
+                    if (d < 0.004f) continue;
+                    sum += area[v] * 1e4; r.ArmDeep = Math.Max(r.ArmDeep, d * 1000);
+                }
+                r.ArmMost = Math.Max(r.ArmMost, sum);
+            }
+            foreach (var hair in _m.Meshes.Where(s => s.IsHair))
+            {
+                var all = cloth.Select(c => new PointGrid(c, null)).Append(new PointGrid(_body, null)).ToList();
+                int inside = 0, count = 0; float most = 0;
+                var sync = new object();
+                Parallel.For(0, hair.At.Length / 9, i =>
+                {
+                    float d = 0;
+                    foreach (var g in all) d = MathF.Max(d, g.Depth(hair.At[i * 9]));
+                    float rest = _hairRest is { } hr && hr.TryGetValue(hair, out var own) ? own[i] : 0;
+                    lock (sync) { count++; if (d > rest + 0.004f) { inside++; most = MathF.Max(most, d); } }
+                });
+                r.HairMost = Math.Max(r.HairMost, 100.0 * inside / count); r.HairDeep = Math.Max(r.HairDeep, most * 1000);
+            }
+        }
+        r.PokeMean /= Math.Max(1, n); r.LayerMean /= Math.Max(1, n);
+        r.Jitter = Math.Sqrt(jitter / Math.Max(1, jn)) * 1000;
+        return r;
+    }
+
+    Dictionary<Skinned, float[]>? _hairRest;
+
+    /// <summary>How deep each hair point lies in the body and the clothes as they are cut (hair is laid on them), so only what motion adds counts.</summary>
+    public Meter WithHair()
+    {
+        _m.SkinRest();
+        _hairRest = new();
+        var all = _m.Meshes.Where(s => Garments.Contains(s.Name)).Select(c => new PointGrid(c, null)).Append(new PointGrid(_body, null)).ToList();
+        foreach (var hair in _m.Meshes.Where(s => s.IsHair))
+        {
+            var d = new float[hair.At.Length / 9 + 1];
+            Parallel.For(0, hair.At.Length / 9, i => { foreach (var g in all) d[i] = MathF.Max(d[i], g.Depth(hair.At[i * 9])); });
+            _hairRest[hair] = d;
+        }
+        return this;
+    }
+
+    static string Where(Skinned s, int v)
+    {
+        int best = 0; for (int k = 1; k < 4; k++) if (s.Weights[v * 4 + k] > s.Weights[v * 4 + best]) best = k;
+        int b = s.Bones[v * 4 + best];
+        return $"{(b < Bone.Count ? Bone.Names[b] : "cloth")}({s.Rest[v].X:0.00},{s.Rest[v].Y:0.00},{s.Rest[v].Z:0.00})";
+    }
+
+    static Vector3[] Local(Vector3[] at, Transform3D inv)
+    {
+        var o = new Vector3[at.Length];
+        for (int v = 0; v < o.Length; v++) o[v] = inv * at[v];
+        return o;
+    }
+
+    static List<(int, int, float)> Edges(Skinned s)
+    {
+        var seen = new HashSet<long>(); var list = new List<(int, int, float)>();
+        for (int t = 0; t < s.Index.Length; t++)
+        {
+            int a = s.Index[t], b = s.Index[t % 3 == 2 ? t - 2 : t + 1];
+            if (a > b) (a, b) = (b, a);
+            if (!seen.Add((long)a << 32 | (uint)b)) continue;
+            float l = (s.Rest[a] - s.Rest[b]).Length();
+            if (l > 0.003f) list.Add((a, b, l));
+        }
+        return list;
+    }
+}
+
+/// <summary>A garment's triangles in a grid, to look along a short ray.</summary>
+public sealed class TriangleGrid
+{
+    const float Cell = 0.03f;
+    readonly Skinned _s;
+    readonly Dictionary<long, List<int>> _cells = new();
+    static long Key(int x, int y, int z) => ((long)(x + 100000) << 42) ^ ((long)(y + 100000) << 21) ^ (uint)(z + 100000);
+
+    public TriangleGrid(Skinned s)
+    {
+        _s = s;
+        for (int t = 0; t < s.Index.Length; t += 3)
+        {
+            Vector3 a = s.At[s.Index[t]], b = s.At[s.Index[t + 1]], c = s.At[s.Index[t + 2]];
+            var lo = a.Min(b.Min(c)) / Cell; var hi = a.Max(b.Max(c)) / Cell;
+            for (int x = (int)MathF.Floor(lo.X); x <= (int)MathF.Floor(hi.X); x++)
+                for (int y = (int)MathF.Floor(lo.Y); y <= (int)MathF.Floor(hi.Y); y++)
+                    for (int z = (int)MathF.Floor(lo.Z); z <= (int)MathF.Floor(hi.Z); z++)
+                    {
+                        long k = Key(x, y, z);
+                        if (!_cells.TryGetValue(k, out var l)) _cells[k] = l = new();
+                        l.Add(t);
+                    }
+        }
+    }
+
+    /// <summary>How far ahead the garment's outside is crossed going out (its own outward face along the ray), up to <paramref name="reach"/>.</summary>
+    public float Ahead(Vector3 from, Vector3 dir, float reach) => Cast(from, dir, reach, 1);
+
+    /// <summary>How far behind it is.</summary>
+    public float Behind(Vector3 from, Vector3 normal, float reach) => Cast(from, -normal, reach, -1);
+
+    float Cast(Vector3 from, Vector3 dir, float reach, int facing)
+    {
+        float best = reach;
+        long last = long.MinValue;
+        for (float d = 0; d <= best + Cell * 0.5f; d += Cell * 0.45f)
+        {
+            var p = (from + dir * d) / Cell;
+            long k = Key((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z));
+            if (k == last) continue;
+            last = k;
+            if (!_cells.TryGetValue(k, out var l)) continue;
+            foreach (var t in l)
+            {
+                Vector3 a = _s.At[_s.Index[t]], e = _s.At[_s.Index[t + 1]] - a, f = _s.At[_s.Index[t + 2]] - a;
+                var h = dir.Cross(f);
+                float det = e.Dot(h);
+                if (MathF.Abs(det) < 1e-12f) continue;
+                var s = from - a;
+                float u = s.Dot(h) / det;
+                if (u < -1e-3f || u > 1.001f) continue;
+                var q = s.Cross(e);
+                float v = dir.Dot(q) / det;
+                if (v < -1e-3f || u + v > 1.001f) continue;
+                float dist = f.Dot(q) / det;
+                if (dist < 0 || dist >= best) continue;
+                // (Which way the cloth faces there, from its own normals.)
+                var n = _s.Normal[_s.Index[t]] + _s.Normal[_s.Index[t + 1]] + _s.Normal[_s.Index[t + 2]];
+                if (n.Dot(dir) * facing <= 0) continue;
+                best = dist;
+            }
+        }
+        return best;
+    }
+}
+
+/// <summary>A surface's points with their normals in a grid: how deep a point lies under the surface near it.</summary>
+public sealed class PointGrid
+{
+    const float Cell = 0.03f;
+    readonly Skinned _s;
+    readonly Dictionary<long, List<int>> _cells = new();
+    static long Key(int x, int y, int z) => ((long)(x + 100000) << 42) ^ ((long)(y + 100000) << 21) ^ (uint)(z + 100000);
+
+    public PointGrid(Skinned s, int[]? points)
+    {
+        _s = s;
+        int n = points?.Length ?? s.At.Length;
+        for (int i = 0; i < n; i++)
+        {
+            int v = points?[i] ?? i;
+            var p = s.At[v] / Cell;
+            long k = Key((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z));
+            if (!_cells.TryGetValue(k, out var l)) _cells[k] = l = new();
+            l.Add(v);
+        }
+    }
+
+    /// <summary>Depth under the nearest of the surface (0 outside, or nothing within reach).</summary>
+    public float Depth(Vector3 q)
+    {
+        var c = q / Cell;
+        int cx = (int)MathF.Floor(c.X), cy = (int)MathF.Floor(c.Y), cz = (int)MathF.Floor(c.Z);
+        float best = float.PositiveInfinity; int at = -1;
+        for (int x = cx - 1; x <= cx + 1; x++) for (int y = cy - 1; y <= cy + 1; y++) for (int z = cz - 1; z <= cz + 1; z++)
+            if (_cells.TryGetValue(Key(x, y, z), out var l)) foreach (var v in l) { float d = (_s.At[v] - q).LengthSquared(); if (d < best) { best = d; at = v; } }
+        return at < 0 ? 0 : MathF.Max(0, (_s.At[at] - q).Dot(_s.Normal[at]));
+    }
+}

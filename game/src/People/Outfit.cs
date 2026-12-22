@@ -807,7 +807,7 @@ public static class Outfit
             }
         }
 
-        public Func<ArrayMesh> Skinned(PaintInk color, WeighFn? weigh, SkinWeigher? weigher, int bone = Bone.Hips)
+        public MeshData Skinned(PaintInk color, WeighFn? weigh, SkinWeigher? weigher, int bone = Bone.Hips)
         {
             int n = Positions.Count;
             var verts = Positions.ToArray(); var normals = Normals.ToArray();
@@ -820,7 +820,7 @@ public static class Outfit
                 else { bones[v * 4] = bone; weights[v * 4] = 1; }
             }
             var index = Indices.ToArray();
-            return () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, inks: ink);
+            return new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Inks = ink };
         }
     }
 
@@ -851,7 +851,7 @@ public static class Outfit
     }
 
     /// <summary>A surface as a skinned mesh: painted, weighted, wound for Godot.</summary>
-    static Func<ArrayMesh> Mesh(Surface s, Paint paint, WeighFn weigh, SkirtDrape? drape = null)
+    static MeshData Mesh(Surface s, Paint paint, WeighFn weigh, SkirtDrape? drape = null)
     {
         int n = s.Positions.Length / 3;
         var verts = new Vector3[n]; var normals = new Vector3[n]; var inks = new PaintInk[n];
@@ -867,14 +867,7 @@ public static class Outfit
         var (colors, ink) = BodyMesh.Pack(inks);
         var index = new int[s.Indices.Length];
         for (int t = 0; t < index.Length; t += 3) { index[t] = s.Indices[t]; index[t + 1] = s.Indices[t + 2]; index[t + 2] = s.Indices[t + 1]; }
-        return () =>
-        {
-            if (drape?.Shape(verts, normals, index, bones, weights) is not { } lie) return BodyMesh.Skinned(verts, normals, colors, index, bones, weights, inks: ink);
-            var shape = new Godot.Collections.Array(); shape.Resize((int)Godot.Mesh.ArrayType.Max);
-            shape[(int)Godot.Mesh.ArrayType.Vertex] = lie.Offsets;
-            shape[(int)Godot.Mesh.ArrayType.Normal] = lie.Normals;
-            return BodyMesh.Skinned(verts, normals, colors, index, bones, weights, shapes: new Godot.Collections.Array<Godot.Collections.Array> { shape }, shapeNames: [SkirtDrape.ShapeName], inks: ink);
-        };
+        return new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Inks = ink, Lie = drape };
     }
 
     /// <summary>How many bones the clothes add for this look (a skirt's four hem bones), known before they are cut.</summary>
