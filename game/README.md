@@ -98,7 +98,7 @@ More studio flags: `--sheet=N,STEP` writes N frames STEP apart (`out-00.png`, ..
 - **Input.** Left click: a person, a piece or the floor opens the HUD's card (without a HUD: the piece's first offer, or a walk). Tab plays the next household member (Shift+Tab back). Space or P holds the day, 1-3 set the pace, F5 saves, F9 loads, F3 shows fps, the sim's substep time, the agents and the build queue. Right drag turns the camera, the wheel zooms; the camera follows the played person.
 - **HUD.** `PlaySession` is the HUD's `IHudSession`; it also gives `Snapshot`, `Controlled`/`ControlledId`, `Post(Func<World, World>)`, `Use`/`Walk`/`Stop`/..., `Control(id)`, `Click` and `Notice`.
 - **Memory.** `--mem[=SECONDS]` prints a `Mem:` line every few seconds from a timer thread (so it still prints while a frame is stuck compiling): RSS and its peak, Godot's static memory, video memory (textures, buffers), the managed heap, objects and resources, and the pipeline compile counters. The F3 overlay shows the same line. `--census` prints the lane's meshes, materials and distinct shaders (by feature set) and quits; with `--mem` the census is also printed at the still. Figures free their build-time data once cut (`Dressing.Release`, the skinned pieces' makers, the surface arrays), and the builder thread collects after each figure, so the managed heap stays near 130–220 MB with every figure in. On the software-Vulkan render machine the play scene still needs 8–10 GB, nearly all of it compiled pipelines (about 15 MB each); `PictureSettings` turns anisotropic filtering off on Low (16x High, 4x Medium), which also saves sampling code there. `MaterialVariants` folds the lane's materials onto fewer shader feature sets (texture filter and cull mode), since each feature set is its own shader with its own pipelines. The portrait viewport draws only the people (render layer 11) with a light environment of its own: no SDFGI, fog or screen-space effects; it aims at the face from where the head looks.
-- **Flags.** `--sim-minutes=N` runs the sim ahead before the first frame, `--hour=H` sets its clock, `--new` skips the save, `--play=ID`, `--seed=S`, `--sync-builds`, `--debug`. For stills: `--social=ID:OFFER`, `--walk=X,Z`, `--use=OBJECT` (the played person takes its first offer), `--build=OPS` (opens build mode and runs `BuildScript` ops), `--hud=off`. A still's `--picture` is not saved. A `--shot` waits for every figure before it settles, and also writes the HUD portrait beside it (`NAME-portrait.png`); `--shot-pace=F` sets the sim pace while it settles. With `--pick=raised` it prints, for each piece placed in build mode, where it is on screen and what a click there picks. Rays from a click pass through what the cutaway has hidden (`LanePick.Ray`): the roof's collision stays for the camera.
+- **Flags.** `--sim-minutes=N` runs the sim ahead before the first frame, `--hour=H` sets its clock, `--new` skips the save, `--play=ID`, `--seed=S`, `--sync-builds`, `--debug`. For stills: `--social=ID:OFFER`, `--walk=X,Z`, `--use=OBJECT` (the played person takes its first offer), `--build=OPS` (opens build mode and runs `BuildScript` ops), `--hud=off`. A still's `--picture` is not saved. A `--shot` waits for every figure before it settles, and also writes the HUD portrait beside it (`NAME-portrait.png`); `--shot-pace=F` sets the sim pace while it settles. `--views="NAME@X,Z[,Y[,YAW[,PITCH[,DIST]]]];..."` takes one still per camera in the same run (`FILE-NAME.png`); a name that opens with a sky (`rain-street`) forces it. `--then-walk=X,Z` sends the played person off once the scene has settled and prints the path walked and how near it came to each piece. With `--pick=raised` it prints, at every view, for each piece placed in build mode, where it is on screen and what a click there picks. Rays from a click pass through what the cutaway has hidden (`LanePick.Ray`): the roof's collision stays for the camera.
 
 ## World (`core/Sim/Town/`, `src/View`, `src/Play/TownLife.cs`)
 
@@ -118,7 +118,7 @@ The street lives on its own. `createWorld(seed)` houses all nine people and stay
 - **The view** (`TownLife`). It draws:
   - The sun at the date's hours.
   - Leaves and lawns tinted through the year (`SeasonLook`).
-  - Snow lying on lawns, roads, paths and roofs (a soft pass over their materials, from the sim's `Seasons.SnowCover`). Lawns and roofs keep the whole cover (pitched roofs a thinner coat); the road keeps 60% and paths 80%, worn into grey runs along the lane with the ground showing. Fresh snow is no brighter than paper.
+  - Snow lying on lawns, roads, paths and roofs (a soft pass over their materials, from the sim's `Seasons.SnowCover`). Lawns and roofs keep the whole cover (pitched roofs a thinner coat); the road keeps 60% and paths 80%, worn into grey runs along the lane with the ground showing. Fresh snow is no brighter than paper, and it is shaded as drifts (the pass gives the flat meshes a gently rolling normal, with bluer hollows). The pass reads each face's own slope, because the yards' lawn slabs share vertex normals with their sides and stayed green. The baked street sheet keeps the whole cover on its grass and only wears on the road. With snow lying the glow drops and contrast rises a little (`Atmosphere.SnowLying`); falling snow has a lighter mist and a longer view than rain. Nothing changes without snow.
   - Falling snow (`Snowfall`, the rain's GPU approach). Neither rain nor snow is drawn under a building's wall tops, and no rain is drawn at any height over a house whose roof the cutaway has taken off (`Rain.Open`).
   - The lane cab under each rider (`StreetRides`).
   - What a happening puts on the Green (`HappeningProps`: stalls, a ringed fire, lanterns, blankets, planting beds, all in-code geometry).
@@ -292,17 +292,26 @@ the Furnish shelf's actions.
 older save) takes its furnishings into the shell as pieces with `FurniturePiece.Builtin` set, listed in
 `HouseholdModel.Builtins` (`core/Sim/Town/Builtins.cs`): the beds, cupboards, larder, desk, lounge,
 table, chair and lamp the lane file draws, the sinks and beds `Furnish` gave the newer houses, each
-house's rug and Ash House's plant. They are moved, turned, finished and cleared like placed pieces.
+house's rug and Ash House's plant. Ash House's pieces that the lane file only knew as boxes (counter,
+washer, dryer, phone, table, grill, yard bench, tv, bookcases, seat, stereo and the whole bathroom) are
+taken in too, drawn from the building kit (`Builtins.KIT`, `LaneFixtures.PlaceKit`, also before the
+house is adopted), and so are the loft's sofa and bookcase once the house is adopted. They are moved, turned, finished and cleared like placed pieces.
 `BuildLife.SyncBuiltins` moves the layout's sim object and its use spot with the piece (residents let
 go), takes a cleared one out (and `Furnish.Ensure` leaves it out), and puts it back on undo; room scores
 count the piece where it now stands. A rug and Ash's plant become placed objects (the plant gets
 thirsty). In the view `View/BuiltinDrawing` moves, hides and tints the lane file's nodes. An adopted
-save without `builtins` loads as baked. A rug can't lie on another rug.
+save without `builtins` loads as baked, and one saved with fewer of them gains the rest on entry.
+`LaneFurniture` lifts the lane file's furniture onto the houses' raised floors (it was baked 0.2-0.34 m
+low, which buried the plant pot and half of each sofa). A selected piece gets a warm wash and a gold
+edge, and drops onto the floor on a spring, whichever way it is drawn. Not editable: Ash's extra yard
+boxes (`ASH_SOLIDS`, no sim piece behind them), and the loft before adoption (the lane file has no loft
+floor to stand it on). A rug can't lie on another rug.
 
 **Pieces in the way.** Placed pieces that stand on the floor are solids in the walk field
 (`Occupy.FieldFromModel`, shrunk by `PIECE_CLEARANCE` each side so use spots stay clear); rugs and
 pictures are not. Taken-in builtins replace their baked footprints (`WalkField.OmitPieces`).
-`core/Building/Reach.cs` floods the ground floor from outside on a 0.2 m grid; `Validate` refuses a
+`core/Building/Reach.cs` floods every floor on a 0.2 m grid, the ground floor from outside and the upper
+ones from the stairs that lead there, with baked pieces nobody has taken in as solids too; `Validate` refuses a
 placement or move that cuts a sizeable part of the house off (`furniture-walls-off`) or leaves a piece
 someone could use with no reachable side (`furniture-blocks-use`). `tests/Sim/BuiltinTests.cs` covers
 both.
@@ -324,7 +333,8 @@ loveseat, two floor lamps (light) and side, coffee, night tables, dresser and wa
 Sculta-authored GLBs in `models/props/`, which `BuildKit` falls back to. Rugs lie under other pieces
 and pictures hang over them (`Validate`). Each piece has a decor value and swatch groups
 (`core/Building/Swatches.cs`: wood tones, fabrics, paints); picking a piece with Move shows its
-swatches over the catalogue, and the finish is saved on the piece and drawn in play
+swatches over the catalogue, "Original" first (it puts back the authored colours and drops the saved
+finish, so old saves are unaffected), and the finish is saved on the piece and drawn in play
 (`HouseholdView.TintProp` tints the wood or fabric surfaces by material name).
 
 Keys as in the web build: drag to draw a wall (0.25 m / 15° snap, Shift free),
@@ -337,8 +347,10 @@ is throttled at 100 ms with the core `Throttle`. Placed pieces drop in on a spri
 
 Preview: `res://scenes/BuildPreview.tscn` opens build mode on Ash House in
 `createWorld(7)`. Flags after `--`: `--shot=PATH`, `--frames=N`, `--tool=ID`,
-`--hour=H`, `--picture=Q`, `--script="op;op;..."` with ops `tool:ID`, `cat:ID`, `hover:X,Z[,Y]`,
+`--hour=H`, `--picture=Q`, `--house=ID` (another lane house), `--furnish=early|late` (the newcomers' beds
+and sinks, before or after build mode opens), `--script="op;op;..."` with ops `tool:ID`, `cat:ID`, `hover:X,Z[,Y]`,
 `down:`/`up:`/`click:X,Z`, `drag:X,Z>X,Z` (held), `key:K`, `story:N`,
 `walls:up|cut|down`, `cam:top|free`, `view:YAW,PITCH[,DIST]`, `focus:X,Z`, `wait:N`, `shot:PATH`, `print`, `done`, `cancel`,
-`finish:SWATCH` (the piece in hand) and `rooms` (prints the room scores). On a play still, `--pick=raised`
+`finish:SWATCH|original` (the piece in hand), `drawn` (where the piece in hand is drawn, its mark and
+tints) and `rooms` (prints the room scores). On a play still, `--pick=raised`
 projects each placed piece to the screen and prints whether the play picker hits it.

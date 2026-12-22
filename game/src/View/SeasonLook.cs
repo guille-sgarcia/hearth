@@ -51,14 +51,15 @@ void fragment() {
 		vec3 under = texture(ground, UV * ground_scale + ground_offset).rgb;
 		kept = mix(hold, 1.0, smoothstep(0.02, 0.07, under.g - max(under.r, under.b)));
 	}
-	float up = smoothstep(0.35, 0.93, world_normal.y);
+	// (The steepest hip on the lane is 57 degrees; it keeps a thin coat, and only upright faces keep none.)
+	float up = smoothstep(0.1, 0.8, world_normal.y);
 	float drift = noise(world_pos.xz * 0.45) * 0.65 + noise(world_pos.xz * 2.3) * 0.35;
 	float lie = smoothstep(0.0, 0.35, cover * 1.35 - drift * 0.6 - (1.0 - up) * 0.4);
 	// The road and paths are worn into long grey runs (wheels and feet, along the lane) with the
 	// ground showing between; lawns and roofs keep the whole cover.
 	float tracks = noise(vec2(world_pos.x * 0.12, world_pos.z * 1.7)) * 0.7 + noise(world_pos.xz * 1.1) * 0.3;
 	lie *= 1.0 - (1.0 - kept) * 2.0 * smoothstep(0.3, 0.62, tracks);
-	ALPHA = mix(0.3, 1.0, up * up) * lie * 0.94;
+	ALPHA = mix(0.3, 1.0, up * up) * lie * 0.94 * smoothstep(0.05, 0.3, world_normal.y);
 	// Fresh snow is not paint: blue in the hollows, a fine sparkle grain, and no brighter than paper
 	// (pure white under a clear noon sun blew the whole street out). Trodden snow is greyer.
 	float grain = noise(world_pos.xz * 18.0);
