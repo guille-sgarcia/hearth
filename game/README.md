@@ -41,6 +41,19 @@ godot --path .                       # the game (Godot 4.7 .NET build; Hearth.cs
 godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still and quit
 ```
 
+### Measure it (`src/Play/Bench.cs`)
+
+```bash
+dotnet build && godot --path . -- --bench=bench.json   # one command; a window opens, tours the lane and closes
+```
+
+The bench loads the same lane with the same seed at noon, waits until everyone is in, then stands the camera at five stops (`street`: the lane from above; `ash`: the Ash House cut away; `people`: three of them close to; `rain`: nine people out in the rain; `night`: the street after dark). At each it lets the picture settle, samples 300 frames and prints a line: frame time and fps (middle and slowest one in a hundred), what the scripts, physics and render setup cost the processor, what the frame cost the GPU, draw calls and triangles in the picture and in the shadow maps, video memory, and garbage a frame. At the end: the time to the first frame, until everyone was in, each figure's build, and the sim's cost a step. It turns vertical sync off, so the frame times are the machine's own.
+
+- Run it at the window size and picture setting you play at: `godot --path . --resolution 2560x1440 -- --bench=bench.json --picture=high`. An exported game takes the same flags after `--`.
+- `--bench-shots=DIR` also saves a still at each stop, from the same cameras every time, for comparing the picture before and after a change. `--bench-stops=street,rain` runs only those. `--bench-frames=SETTLE,SAMPLE` shortens it (default `90,300`).
+- Fps, frame and GPU times only mean something on a real graphics card. On a software renderer (the report says `"software": true`) read the counts and the processor times only; it draws at half scale while measuring there.
+- `bench/baseline.json` is the lane before the speed work, on a four-core machine with no graphics card, busy with other work.
+
 ## World view (`src/View`)
 
 `LaneView` takes the imported `cinder-lane.glb` and a `LaneState` (hour, weather, where the people stand, which lamps are switched on, play walls) and draws it. The sim will fill `LaneState` later; the view never writes back.

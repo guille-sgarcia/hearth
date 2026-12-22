@@ -16,6 +16,9 @@ public sealed class PictureSettings
 {
     public const string Path = "user://picture.json";
 
+    /// <summary>The preset last put on the picture.</summary>
+    public static PictureQuality? Applied { get; private set; }
+
     public PictureQuality Quality { get; set; } = PictureQuality.High;
     /// <summary>3D render scale (1 is full resolution). Null takes the preset's.</summary>
     public float? Scale { get; set; }
@@ -73,6 +76,7 @@ public sealed class PictureSettings
     public void Apply(Viewport viewport, Environment env, DirectionalLight3D? sun)
     {
         var q = Quality;
+        Applied = q;
         AmbientScale = q == PictureQuality.Low ? LowAmbient : 1f;
         env.SdfgiEnabled = q != PictureQuality.Low;
         env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;

@@ -92,6 +92,13 @@ public partial class LaneView : Node3D
         _retired.Clear();
     }
 
+    /// <summary>Take on the state's weather at once.</summary>
+    public void Settle()
+    {
+        _wet = -1;
+        Wind.Settle(State.Weather);
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;

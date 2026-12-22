@@ -32,6 +32,9 @@ public partial class Atmosphere : Node3D
 
     float _grey = -1;
 
+    /// <summary>Take on the weather at once instead of over a few seconds.</summary>
+    public void Settle() => _grey = -1;
+
     public override void _Ready()
     {
         _sky = new LaneSky();

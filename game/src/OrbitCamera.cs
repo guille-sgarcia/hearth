@@ -57,6 +57,16 @@ public partial class OrbitCamera : Camera3D
         _pullLeft = seconds;
     }
 
+    /// <summary>Go to the framing asked for at once, with no glide.</summary>
+    public void Snap()
+    {
+        Distance = _framed = TargetDistance;
+        _primed = false;
+        _pullLeft = 0;
+        _pull = new Spring(0);
+        _pitchBreath = new Spring(0);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         switch (e)

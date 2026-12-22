@@ -102,6 +102,35 @@ public partial class MemoryProbe : Node
         return lines.ToString();
     }
 
+    /// <summary>What stands in the scene: mesh nodes, surfaces, materials, lights with shadows, bodies, nodes with a process step.</summary>
+    public static System.Text.Json.Nodes.JsonObject Counts(Node root)
+    {
+        int nodes = 0, meshes = 0, surfaces = 0, multi = 0, shadows = 0, bodies = 0, processing = 0;
+        long triangles = 0;
+        var materials = new HashSet<Material>();
+        void Visit(Node node)
+        {
+            nodes++;
+            if (node.IsProcessing()) processing++;
+            if (node is CollisionObject3D) bodies++;
+            if (node is Light3D { ShadowEnabled: true, Visible: true }) shadows++;
+            if (node is MultiMeshInstance3D) multi++;
+            if (node is MeshInstance3D { Mesh: { } mesh } mi && mi.Layers != 0)
+            {
+                meshes++;
+                for (var i = 0; i < mesh.GetSurfaceCount(); i++)
+                {
+                    surfaces++;
+                    if (mesh is ArrayMesh am) triangles += Math.Max(am.SurfaceGetArrayIndexLen(i), am.SurfaceGetArrayIndexLen(i) == 0 ? am.SurfaceGetArrayLen(i) : 0) / 3;
+                    if (mi.GetActiveMaterial(i) is { } mat) materials.Add(mat);
+                }
+            }
+            foreach (var child in node.GetChildren()) Visit(child);
+        }
+        Visit(root);
+        return new() { ["nodes"] = nodes, ["mesh_nodes"] = meshes, ["surfaces"] = surfaces, ["materials"] = materials.Count, ["multimeshes"] = multi, ["mesh_triangles"] = triangles, ["shadow_lights"] = shadows, ["physics_bodies"] = bodies, ["processing_nodes"] = processing };
+    }
+
     static string Features(StandardMaterial3D m)
     {
         var on = new System.Collections.Generic.List<string>();

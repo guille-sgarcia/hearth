@@ -44,7 +44,7 @@ public partial class PeopleView : Node3D
         public string? Glance;
         public float GlanceLeft;
     }
-    readonly Random _random = new();
+    readonly Random _random = Person.Seed is { } seed ? new Random(seed) : new Random();
     double _clock, _dt;
     ulong _lastTicks;
 
@@ -57,6 +57,12 @@ public partial class PeopleView : Node3D
     readonly bool _threaded;
     Thread? _builder;
     int _pending;
+    /// <summary>A figure was cut (its id, and the milliseconds it took on its thread): for the bench.</summary>
+    public static event Action<string, double>? Landed;
+    readonly ConcurrentDictionary<string, double> _took = new();
+    static int _allPending;
+    /// <summary>Figures waiting or being built in every people view (residents and passers-by).</summary>
+    public static int Pending => Volatile.Read(ref _allPending);
     // Per-build note (time and garbage) written on the build thread, printed when the figure lands.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _notes = new();
     long _objectsFrame = -1;
@@ -128,6 +134,7 @@ public partial class PeopleView : Node3D
                 var allocated = GC.GetTotalAllocatedBytes();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var person = Build(job.Look);
+                _took[job.Id] = clock.Elapsed.TotalMilliseconds;
                 _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 _done.Enqueue((job.Id, person, job.Key));
                 Tidy(_jobs.Count == 0);
@@ -136,6 +143,7 @@ public partial class PeopleView : Node3D
             {
                 GD.PushError($"Could not build {job.Id}: {error.Message}");
                 Interlocked.Decrement(ref _pending);
+                Interlocked.Decrement(ref _allPending);
             }
         }
     }
@@ -298,6 +306,7 @@ public partial class PeopleView : Node3D
     {
         rig.Queued = true;
         Interlocked.Increment(ref _pending);
+        Interlocked.Increment(ref _allPending);
         var drawn = LookBridge.ToDrawn(look);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
         if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey));
@@ -316,6 +325,8 @@ public partial class PeopleView : Node3D
         while (_done.TryDequeue(out var done))
         {
             Interlocked.Decrement(ref _pending);
+            Interlocked.Decrement(ref _allPending);
+            if (_took.TryRemove(done.Id, out var took)) Landed?.Invoke(done.Id, took);
             if (!_rigs.TryGetValue(done.Id, out var rig))
             {
                 done.Person.Free();

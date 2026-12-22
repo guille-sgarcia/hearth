@@ -145,7 +145,9 @@ public partial class Person : Node3D
     float _reactW, _reactT = 99, _faceTime;
     readonly float[] _face = new float[7];
     readonly float[] _manual = new float[7];
-    readonly Random _rng = new();
+    /// <summary>Set by the bench: every person built from here on moves, blinks and glances the same way each run.</summary>
+    public static int? Seed;
+    readonly Random _rng = Seed is { } seed ? new Random(seed) : new Random();
     Babble _babble = new(1);
 
     public static Person Build(Appearance look)
