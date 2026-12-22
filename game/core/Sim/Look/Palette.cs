@@ -89,7 +89,7 @@ public readonly struct PaintInk : IEquatable<PaintInk>
 }
 
 /// <summary>The skin material's parameters: the palette (skin, the sockets' shade of it, the lips) and its finish.</summary>
-public sealed record SkinParams(Rgb Skin, Rgb Socket, Rgb Lip, float Roughness, float Specular, float Freckles, float Regions = 1)
+public sealed record SkinParams(Rgb Skin, Rgb Socket, Rgb Lip, float Roughness, float Specular, float Freckles, float Regions = 1, float Sheen = 1)
 {
     /// <summary>The skin shader's palette slots, in order.</summary>
     public IReadOnlyList<Rgb> Palette => new[] { Skin, Socket, Lip, Rgb.Black };
@@ -279,7 +279,10 @@ public static class LookPalette
         // For the same reason its face keeps less of the oilier T and drier cheeks against the body
         // (Regions scales those roughness differences): on deep skin they showed as a shinier face.
         return new SkinParams(skin, skin * SOCKET_SHADE, Lip(skin, lipHex, lipTint, feminine), 0.62f - 0.05f * deep, 0.35f + 0.08f * deep, (float)freckles,
-            1 - 0.7f * Math.Clamp((0.2f - l) / 0.14f, 0, 1));
+            1 - 0.7f * Math.Clamp((0.2f - l) / 0.14f, 0, 1),
+            // The lights' highlight adds the same white to every skin: fair skin hides it, on deep skin it
+            // was a pale forehead and pale rims on the lower lids. So the deeper the skin, the less of it.
+            1 - 0.72f * Math.Clamp((0.22f - l) / 0.17f, 0, 1));
     }
 
     public static SkinParams Skin(Appearance look) => Skin(look.Skin, look.LipColor, look.LipTint, look.Frame != "masculine", look.Freckles);

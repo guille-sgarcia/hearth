@@ -104,6 +104,16 @@ public class PaletteTests
     }
 
     [Fact]
+    public void TheHighlightFadesOnDeepSkinAndIsUntouchedOnFair()
+    {
+        float Sheen(string hex) => LookPalette.Skin(hex, "#c2525a", 0.4, true, 0).Sheen;
+        Assert.Equal(1, Sheen("#f6d7c3"));
+        Assert.Equal(1, Sheen("#e2ab85"));
+        Assert.InRange(Sheen("#3b2117"), 0.2f, 0.4f);
+        Assert.True(Sheen("#3b2117") <= Sheen("#5a3524") && Sheen("#5a3524") < Sheen("#94603c") && Sheen("#94603c") <= 1);
+    }
+
+    [Fact]
     public void TheClothPaletteIsTopBottomAccent()
     {
         var p = LookPalette.Cloth("#ff0000", "#00ff00", "#0000ff");

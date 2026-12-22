@@ -34,6 +34,8 @@ uniform float specular_amount = 0.35;
 uniform float freckles = 0.0;
 // How much of the face's and body's roughness differences show (less on deep skin).
 uniform float regions = 1.0;
+// How much of the lights' highlight shows (less on deep skin, which it would whiten).
+uniform float sheen = 1.0;
 // The skin's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (skin, socket, lip).
 uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
 uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
@@ -109,7 +111,7 @@ void light() {
 	float a = r * r;
 	float ndh = max(dot(NORMAL, h), 0.0);
 	float d = a * a / (PI * pow(ndh * ndh * (a * a - 1.0) + 1.0, 2.0));
-	SPECULAR_LIGHT += vec3(1.0, 0.85, 0.77) * d * lambert * ATTENUATION * LIGHT_COLOR * specular_amount * 0.25;
+	SPECULAR_LIGHT += vec3(1.0, 0.85, 0.77) * d * lambert * ATTENUATION * LIGHT_COLOR * specular_amount * sheen * 0.25;
 }
 ",
     };
@@ -152,6 +154,7 @@ void light() {
         m.SetShaderParameter("specular_amount", p.Specular);
         m.SetShaderParameter("freckles", p.Freckles);
         m.SetShaderParameter("regions", p.Regions);
+        m.SetShaderParameter("sheen", p.Sheen);
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>
