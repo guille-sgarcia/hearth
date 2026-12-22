@@ -143,7 +143,12 @@ People on the lane have lives on top of their needs. The life layer reads and nu
   - `Suggest` gives three to five goals from the person's traits, skills, job, home and people, each with its reason. The player picks for the household. Residents pick their own within their first hours, rest a day after finishing one and give up after 24 days.
   - A step pays in a moodlet, a memory, and marks or a perk. `Perks` are permanent and each has one real effect: skills grow 25% faster, cooking leaves less mess, meals come out better, a tidier house, +4 mood, fading grudges, a warmer start with new people, fuller gatherings, better standing at work, a mark more per paid hour. Finishing a goal is told through `Life.Tell`, remembered as `goal_done` and felt for three days.
   - Changing goals keeps the steps, counts and perks. The open step's next move is offered as a want, and it leans a resident's choices by a few points.
-  - `LifeGoals.HostOne` has people round for supper (6 marks), for the player.
+  - `LifeGoals.HostOne` has people round for supper (14 marks; 6 in a save from before homes cost anything), for the player.
+  - Left to themselves, residents set another goal aside once for a romance that has started.
+- **The purse.** `HomePurse`. In a new game (`TownState.Costs`) each morning at six takes food (3 marks a person, 2 a child), upkeep of an owned home (a third of its rent), 1 mark a day for each grade of better piece, and dues of a third of what the last day's wages came to over 24. What the purse cannot meet is gone without (a poor day's eating, or a less tidy house) and never owed. A home costs 25 days' rent and sells for three quarters of it.
+  - Marks buy better versions of what stands in the home, good then fine, kept by object id in `LifeState.Purse`: beds rest faster and shorten the night, baths and sinks wash faster, seats, sets and books are more fun, the kitchen cooks better and spills less, the desk teaches more. Also a supper sent in, a treat (each once a day), and a present for someone they know. Residents buy now and then, and keep 45 marks by.
+  - Older saves keep their prices and have no morning bill, but may buy.
+- **Something to enjoy.** `Furnish.Enjoy` gives each lane house one to three pieces that suit who lives there (a set, a record player, books, an armchair), and a desk where someone's job or traits ask for it. Only `Worlds.CreateLane` calls it, so older saves and edited houses are untouched.
 - **Lines, alerts and the guide.** `Feedback` gathers what changed (friendships, skills, wants, goals, marks, mood swings), merges what happens together into one line per person with its reason, and paces them: one a person per 2.4 s, two at once, and only for the played household and the people they deal with. `Attention` lists what needs an eye: someone at home starving or worn out, rent owed or about to be missed, a guest at the door. `Guide` is the first day's seven things to try. It exists only in a new game (`PlaySession.OpenWorld`), each step is done by doing it, and it is gone for good once finished or skipped.
 - **Bonds and romance.** `LifeState.Bonds` keeps where each pair stands: friendship stage (stranger → acquaintance → friend → good friend → close friend, with a drop margin), a feud (rivals, enemies), and a romance (crush → flirting → dating → partners → living together, or ex). Romance moves on offers (flirt, kiss, ask to be partners, ask to move in, break up) and on chemistry, a per-pair hash. It needs no kin, no children, teens only with teens, and an age gap of 16 years or less. Breakups come from soured memories. Moving in merges households through the economy: members, employment, purse and envelopes, and the lease. A breakup sends the one who moved back to their old home if it still stands. Promises made in a heart-to-heart are kept by talking again, or broken.
 - **Pacing.** A crush starts at attraction 46 (and fades below 26); flirting must run 12 sim hours before a kiss, dating 4 days before partners, and partners a week before moving in. A visitor turned away at the door holds it against whoever was home (less for a near stranger), and grudges ease every day (more between housemates and kin). `tests/Sim/RomanceFeudTests.cs` runs two seeds for three weeks and checks the counts stay in range; `HEARTH_MEASURE=1` prints three seeds. With everyone autonomous, three seeds over 21 days gave 4 crushes, 5 flirtations, 4 datings, 4 partnerships, 1 move-in, 3 rivalries and 2 enemies (before: 3, 4, 4, 2, 2, 25 and 14).
@@ -207,7 +212,7 @@ hud.PortraitTexture = portraitViewport.GetTexture();   // optional live portrait
 
 - **Session.** `IHudSession` is all the HUD needs: `State` (a `HudState`), `CardTarget`, `Post(HudCommand)` and the `Notice` event. Commands keep main.ts's names: `pace`, `use`, `stop`, `drop`, `stairs`, `walk`, `social`, `dress`, `duty`, `tenure`, `switchHome`, `money`, plus `save`, `load`, `follow`, `floor`, `walls` and `makeOver` for the app and view (`HudCommand.IsSim` tells them apart). A real session builds the state on the sim thread with `HudCapture.Capture(world, controlledId, CardTarget)` and runs sim commands there with `HudSimCommands.Apply(world, command, notice)`, so the HUD never touches the `World`. `FakeHudSession` does both in-process.
 - **Parts.** The shelf (mood, portrait, purse that counts, rent note, Buy/Play, need bars that ease, pace and clock, Follow/Upper/Cut, bonds, the journal), `DutyPanel` (the workplace board), `ActionCard` (object, person, stair and floor cards, and the Stop/Drop pills), toasts, `HouseholdMenus` (People and Homes) and `PicturePanel`.
-- **Goals, lines, alerts, guide.** `LifePanel` shows the goal and its open step, and ▾ opens every cause of the mood. `GoalsPanel` (from the life panel) has the household's goals, steps, perks, the goals on offer and Have people round. `PopLines` draws the small lines over heads (Picture panel, Lines over people: Show or Hide), with the short `ui-*` sounds. `AsideColumn`, bottom right, holds the alerts (press one to go there) and the first-day guide. The queue keeps clear of it.
+- **Goals, lines, alerts, guide.** `LifePanel` shows the goal and its open step, and ▾ opens every cause of the mood. `GoalsPanel` (from the life panel) has the household's goals, steps, perks, the goals on offer and Have people round. `PopLines` draws the small lines over heads (Picture panel, Lines over people: Show or Hide), with the short `ui-*` sounds. `AsideColumn`, bottom right, holds the alerts (press one to go there) and the first-day guide. The queue keeps clear of it. The evening's recap has the bottom of that corner and the column stands on it; when the town board comes down to meet it, the guide shows only its head and then only the most pressing alerts stay. `PursePanel` opens from the marks under the portrait; a piece's card offers a better one too.
 - **Pop-ups.** As in hud.ts: opening one closes the others, Escape closes them all, a click outside closes People and Homes. Tab starts keyboard focus on the shelf (or the open pop-up); focus rings show only while moving with the keyboard. Space holds or lets the day run, 1–3 set the pace.
 - **Look.** `ui/hearth.theme` is `HudTheme.Build()` saved: Outfit and Fraunces (`ui/fonts`, OFL), style.css's paper, ink and greens, rounded panels and pill buttons with hover, press and focus styles. Edit `HudTheme.cs`, then re-save with `godot --headless --path . res://scenes/HudPreview.tscn -- --write-theme`.
 - **Scale.** The layer scales with the window (height / 900, so 1.2 at 1080p and 2.4 at 4K; text stays sharp through Godot's font oversampling). The Picture panel's Interface size overrides it (`user://hud.json`); its Quality and Resolution edit `View.PictureSettings`.
@@ -260,6 +265,27 @@ godot --path . res://scenes/CreatorPreview.tscn -- --shot=out.png [--zone=face] 
 ```
 
 `--bench` times each kind of edit, both as a full rebuild and in place, then quits; `--bench=shape` (or a kind or key) runs only those, `--repeats=N` repeats each. `--live` applies edits in place, as a drag would; with `--exact` they are cut as a new figure, for comparison. `--turns` adds a still of the figure turned to each angle (`out-90.png`).
+
+### A scripted player
+
+`--script=FILE` (or the steps themselves, with `;` between) plays the running game through Godot's own input queue
+(`src/Play/PlayScript.cs`): it moves the pointer, clicks and presses keys, so a step passes only if a hand could do it.
+Each step prints PASS or FAIL with the reason, the end a count, and the exit code is 1 if any failed.
+
+```
+cd game && HEARTH_SHOTS=/tmp/shots godot --path . --rendering-driver vulkan --resolution 1280x720 -- \
+  --script=$PWD/scripts/first-day.txt --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
+```
+
+- Input: `click hud NAME` (a button's text, tooltip or node name; `Goals/Close` looks inside a node), `click person ID`,
+  `click object ID`, `click ground X,Z`, `hover hud NAME`, `key B`, `drag right DX,DY`, `wheel up N`.
+- Checks, waited for up to 40 s: `expect [not] open NODE | text T | guide STEP | goal KEY | card NAME | alert ID | pop ID |
+  near ID | doing ID WHAT | reaction A B | listed WHAT | pace N | build on | clear A B` (two parts that do not overlap).
+- Set-up, which is not input: `given ...` (a need, the purse, a place, a guest at the door, the hour) and `see X,Z,...` (the camera).
+- `shot NAME.png` saves a still in `HEARTH_SHOTS`; `wait N` frames, `wait N minutes` of the sim.
+- `--max-people=N` draws few people and `--faces=ID,ID` says who. The day moves slowly while the pointer works, so a slow machine gives the same run.
+- In `scripts/`: `first-day` (all seven guide steps, a goal chosen and changed), `alerts-and-cards` (each alert, a line over someone,
+  Stop on a housemate's card), `purse`, and `stories` (a reaction, the recap at bedtime, the journal).
 
 ## Build (`src/Build/`)
 
