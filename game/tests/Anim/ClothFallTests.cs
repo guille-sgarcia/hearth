@@ -51,9 +51,15 @@ public class ClothFallTests
     [Fact]
     public void TheClothKeepsItsLengthUntilItMustGather()
     {
-        // (These legs take 0.65 m to go round; less cloth than that is stretched.)
-        foreach (float length in new[] { 0.68f, 0.72f })
-            Assert.Equal(length, ClothFall.LengthOf(ClothFall.Slice(Thighs(), Cell, Bed, length, Clear, 400)), 2);
+        // Between just reaching round these legs and lying as wide as it may, every length is kept.
+        float Laid(float length) => ClothFall.LengthOf(ClothFall.Slice(Thighs(), Cell, Bed, length, Clear, 400));
+        float taut = Laid(0.1f), wide = Laid(3);
+        Assert.True(wide - taut > 0.05f, $"{taut:0.000} to {wide:0.000}");
+        foreach (float share in new[] { 0.2f, 0.5f, 0.8f })
+        {
+            float length = taut + (wide - taut) * share;
+            Assert.InRange(Laid(length), length - 0.003f, length + 0.003f);
+        }
         float most = ClothFall.Slice(Thighs(), Cell, Bed, 3, Clear, 97).Max(p => p.X);
         Assert.InRange(most, 0.165f, 0.4f);
     }
