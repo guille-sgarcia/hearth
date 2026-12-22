@@ -40,8 +40,8 @@ public static class LaneFixtures
     }
 
     /// <summary>
-    /// Ash House's kit-drawn pieces while it is not a build-mode shell (which draws them itself). Not the loft's: until
-    /// then the lane has no loft floor to stand them on.
+    /// Ash House's kit-drawn pieces while it is not a build-mode shell (which draws them itself). Not the loft's: those
+    /// come with the loft's floor, from <see cref="Hearth.Play.AshParts"/>.
     /// </summary>
     static void PlaceKit(LaneIndex lane, Node3D parent)
     {

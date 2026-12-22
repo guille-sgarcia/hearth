@@ -128,6 +128,21 @@ public class ReactionTests
         Assert.NotNull(before);
     }
 
+    [Fact]
+    public void TheBathroomWallIsSolidToTheEyeAndItsDoorwayIsNot()
+    {
+        var before = Occupy.WalkField();
+        try
+        {
+            Occupy.PublishModel(null, true);
+            Assert.True(Sight.Blocked(11.5, 9, 14, 9, 0));
+            Assert.False(Sight.Blocked(11.5, 10.8, 14, 10.8, 0));
+            Occupy.PublishModel(null);
+            Assert.False(Sight.Blocked(11.5, 9, 14, 9, 0));
+        }
+        finally { Occupy.SetWalkField(before); }
+    }
+
     // ---- greetings
 
     [Fact]

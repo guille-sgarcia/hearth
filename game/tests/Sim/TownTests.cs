@@ -180,6 +180,26 @@ public class TownTests
         Assert.Equal(TownOf(world), TownOf(back));
     }
 
+    [Theory]
+    [InlineData(11)]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
+    public void ALoadedLaneGoesOnAsTheSavedOneWould(double seed)
+    {
+        var world = Worlds.CreateLane(seed);
+        Run(world, 600);
+        var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "t"));
+        // (What each person used lately is saved: without it they chose differently within minutes of loading.)
+        for (var i = 0; i < 24; i++)
+        {
+            Run(world, 10);
+            Run(back, 10);
+            Assert.Equal(world.Agents.Select((a) => (a.Id, a.X, a.Z)), back.Agents.Select((a) => (a.Id, a.X, a.Z)));
+        }
+        Assert.Equal(world.Town!.Notes.Select((n) => (n.Minute, n.Text)), back.Town!.Notes.Select((n) => (n.Minute, n.Text)));
+    }
+
     [Fact]
     public void ASaveFromBeforeTheTownLoadsWithAFreshOne()
     {

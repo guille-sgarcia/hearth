@@ -28,6 +28,8 @@ public static class Builtins
         public double Story { get; init; }
         /// <summary>Drawn from a kit or prop file rather than by the lane's own nodes (null: the lane draws it).</summary>
         public KitDraw? Kit { get; init; }
+        /// <summary>A newcomer's (<see cref="Furnish.SPARES"/>): part of the house only once somebody has brought it.</summary>
+        public bool Spare { get; init; }
     }
 
     /// <summary>
@@ -128,11 +130,11 @@ public static class Builtins
             var (kind, catalog) = PieceKind(prop.Kind, fixture);
             list.Add(new Def(prop.Id, prop.ChunkId, kind, catalog, prop.X, prop.Z, w0, d0, prop.Id, nodes, prop.Label));
         }
-        foreach (var piece in Furnish.PIECES)
+        foreach (var piece in Furnish.Every)
         {
             if (!all.TryGetValue(piece.ChunkId, out var list)) continue;
             var (kind, catalog) = PieceKind(piece.Kind, piece.Kind);
-            list.Add(new Def(piece.Id, piece.ChunkId, kind, catalog, piece.X, piece.Z, Math.Max(0.4, piece.Sx), Math.Max(0.4, piece.Sz), piece.Id, Array.Empty<string>(), piece.Label));
+            list.Add(new Def(piece.Id, piece.ChunkId, kind, catalog, piece.X, piece.Z, Math.Max(0.4, piece.Sx), Math.Max(0.4, piece.Sz), piece.Id, Array.Empty<string>(), piece.Label) { Spare = Furnish.IsSpare(piece.Id) });
         }
         // Decor the lane file dresses the houses with: a rug in each front room, Ash's second rug and its plant.
         foreach (var house in HOUSES)
@@ -187,12 +189,14 @@ public static class Builtins
     /// <summary>
     /// Take the adopted house's furnishings into the shell, each once (<see cref="HouseholdModel.Builtins"/> lists them,
     /// cleared ones too). A shell from before a piece could be taken in gets it now, where the lane has it; one that has
-    /// them all is left alone. Not for a shell on its own lot.
+    /// them all is left alone. Not for a shell on its own lot. A newcomer's bed comes in too where <paramref name="world"/>
+    /// has it.
     /// </summary>
-    public static HouseholdModel Adopt(HouseholdModel model)
+    public static HouseholdModel Adopt(HouseholdModel model, World? world = null)
     {
         if (model.AdoptedStructureId == null) return model;
-        var missing = Of(model.AdoptedStructureId).Where((def) => model.Builtins == null || !model.Builtins.Contains(def.Id)).ToList();
+        var missing = Of(model.AdoptedStructureId).Where((def) => model.Builtins == null || !model.Builtins.Contains(def.Id))
+            .Where((def) => !def.Spare || world?.Objects.Any((obj) => obj.Id == def.ObjectId) == true).ToList();
         // (The loft's pieces need its floor: a shell without the Ash stair has none.)
         if (!model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) missing.RemoveAll((def) => def.Story > 0);
         if (model.Builtins != null && missing.Count == 0) return model;

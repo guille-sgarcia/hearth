@@ -77,6 +77,8 @@ public sealed class AgentLife : JsObject
     public double? CarryUntil { get; set; }
     /// <summary>Times the walk over to a moving partner has been turned toward them (a few, then they give up). Null when not chasing.</summary>
     public double? Chased { get; set; }
+    /// <summary>What this person used in the last couple of hours, and when (sim minutes), so a loaded game goes on choosing as the saved one did. Null when nothing.</summary>
+    public Dictionary<string, double>? Used { get; set; }
 
     /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
     [JsonIgnore] public Reaction? React { get; set; }

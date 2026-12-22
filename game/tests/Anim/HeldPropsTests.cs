@@ -36,4 +36,20 @@ public class HeldPropsTests
         Assert.True(HeldProps.For("plate")!.Carried);
         Assert.Empty(HeldProps.All.Select((p) => p.Item).Intersect(HeldProps.Undrawn));
     }
+
+    [Fact]
+    public void AnUmbrellasColourIsThePersonsOwnAndTheStreetHasSeveral()
+    {
+        var residents = new[] { "mira", "jonah", "adele", "ren", "nia", "soren", "maren", "tess", "hugo" };
+        foreach (var id in residents)
+        {
+            Assert.Contains(HeldProps.UmbrellaColour(id), HeldProps.UmbrellaColours);
+            Assert.Equal(HeldProps.UmbrellaColour(id), HeldProps.UmbrellaColour(new string(id.ToCharArray())));
+        }
+        Assert.True(residents.Select(HeldProps.UmbrellaColour).Distinct().Count() == HeldProps.UmbrellaColours.Count);
+        // The first five drawn together all differ.
+        Assert.Equal(5, residents.Take(5).Select(HeldProps.UmbrellaColour).Distinct().Count());
+        // (Pinned: a changed hash would swap everyone's umbrella on an old save.)
+        Assert.Equal("#2c3f63", HeldProps.UmbrellaColour("mira"));
+    }
 }

@@ -20,11 +20,33 @@ Details are in `game/README.md` (Reactions, standing and the journal).
 - The golden regeneration helper recorded the base traces with lives on, though they are checked with lives off. The base goldens did not change; the two life goldens were regenerated on purpose.
 
 **Measured**
-- Romance and feuds over three weeks on three seeds: 5 pairs dating, 5 partners, 3 rivals, 2 enemies, no break-ups (before: 4, 4, 3, 2, 0).
+- Romance and feuds over three weeks on 16 seeds, against the same build without reactions: 25 pairs dating (22), 15 partners (16), 18 rivalries in 12 seeds (9 in 6), 9 turned enemies (2), no break-ups. `RomanceFeudTests` now asks for two rivalries over its four seeds.
 
 **Left**
 - Comfort and jealousy are rare in an ordinary fortnight: none or one of each per seed.
 - The idle "rub neck" clip lifts the forearm across the chest instead of behind the neck. Seen, not changed.
+
+## Ash House bathroom, newcomers' beds, own action list (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (What the house came with, Queue, Held things).
+
+**Fixed**
+- Ash House has a bathroom in new games: a wall and a door close in the tub, basin, toilet and shower, in the walk field, the room scores, the view and build mode. Older saves keep their open room, edited or not.
+- Someone who moves in mid-game gets a bed, and food storage and a sink if the house has none. In a house the player has edited it is an ordinary placed piece in free space; nothing built or cleared is changed.
+- The action list shows only the played person. It used to show every resident who was travelling. A household member's card now shows what they are doing, with a Stop.
+- Groceries are a paper bag made in Sculta. Each person's umbrella is their own colour, one of seven.
+- The white patches at the foot of Ash House's partition were wall ends cut off level with the raised floor. Cut walls now stop above the boards.
+- Ash House's stair is drawn, and its loft (floor, walls, sofa and bookcase) shows when the played person is up there, without opening build mode first.
+- A loaded game forgot what each person had used in the last two and a half hours, so people chose differently within minutes of loading. It is saved now.
+
+**Tests**
+- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 819 tests. Stills from the play scene, the HUD preview and the Studio were looked at.
+- `RomanceFeudTests` now runs four seeds instead of two. Rivalries are too rare for two: over 16 seeds 7 had one, and over 17 with the bathroom 4 did. Every limit doubled with the runs, except that one rivalry is still what is asked for, so that one check is looser per run than it was.
+- No golden trace or save changed.
+
+**Left**
+- The pieces `Furnish` adds, newcomers' beds included, have no footprint in the walk field until the house is edited, so people can walk through them.
+- If a house has no free place left, a newcomer gets no bed.
 
 ## People gaps closed (`game/`), 22 Dec 2026
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Building;
 using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
@@ -9,6 +10,8 @@ namespace Hearth.Core.Sim;
 /// What the lane's sparse houses lack for a whole day: a bed for Cedar and a second one for Birch
 /// (two people, one bed), and a sink in the houses without one. Each piece is an existing Sculta
 /// prop (<see cref="Piece.Model"/>, under <c>models/props</c>) the view draws where the sim puts it.
+/// Whoever moves in later brings what the house is short of (<see cref="Settle"/>): a bed of their own in one of the
+/// places set aside for one (<see cref="SPARES"/>), and somewhere to eat from and to wash if there is none.
 /// They are kept in saves as build mode's raised pieces are (the layout does not know them).
 /// </summary>
 public static class Furnish
@@ -29,36 +32,168 @@ public static class Furnish
         new("orchard-sink", "sink", "orchard-house", "Orchard sink", 31.65, -15.5, 30.85, -15.5, 0.44, 0.54, "bathroom/pedestal-sink.glb"),
     };
 
+    /// <summary>
+    /// Where a newcomer's bed goes, house by house, in the order they are used: each clear of the walls, the doors, the
+    /// other pieces and where those are used from. Not in a house until somebody needs one.
+    /// </summary>
+    public static readonly IReadOnlyList<Piece> SPARES = new Piece[]
+    {
+        new("ash-spare-bed-1", "bed", "ash-house", "Ash spare bed", 4.75, 11.85, 4.75, 10.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("ash-spare-bed-2", "bed", "ash-house", "Ash guest bed", 8.35, 4.3, 8.35, 6.1, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("birch-spare-bed-1", "bed", "birch-house", "Birch spare bed", -15.2, 10.85, -15.2, 9.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("birch-spare-bed-2", "bed", "birch-house", "Birch guest bed", -8.15, 6.6, -10.0, 6.6, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("birch-spare-bed-3", "bed", "birch-house", "Birch box-room bed", -8.15, 4.4, -10.0, 4.4, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("cedar-spare-bed-1", "bed", "cedar-house", "Cedar spare bed", -26.75, 10.85, -26.75, 9.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("cedar-spare-bed-2", "bed", "cedar-house", "Cedar guest bed", -30.9, 10.85, -30.9, 9.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("cedar-spare-bed-3", "bed", "cedar-house", "Cedar box-room bed", -25.15, 6.2, -27.0, 6.2, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-1", "bed", "maple-house", "Maple spare bed", 10.6, -22.85, 10.6, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-2", "bed", "maple-house", "Maple guest bed", 8.6, -22.85, 8.6, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-3", "bed", "maple-house", "Maple box-room bed", 14.85, -16.5, 13.0, -16.5, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-1", "bed", "willow-house", "Willow spare bed", -11.8, -22.85, -11.8, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-2", "bed", "willow-house", "Willow guest bed", -13.6, -22.85, -13.6, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-3", "bed", "willow-house", "Willow box-room bed", -16.85, -16.5, -15.0, -16.5, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-1", "bed", "moss-house", "Moss spare bed", -28.0, -21.85, -28.0, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-2", "bed", "moss-house", "Moss guest bed", -29.7, -21.85, -29.7, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-3", "bed", "moss-house", "Moss box-room bed", -32.85, -16.0, -31.0, -16.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-1", "bed", "orchard-house", "Orchard spare bed", 26.9, -21.85, 26.9, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-2", "bed", "orchard-house", "Orchard guest bed", 25.2, -21.85, 25.2, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-3", "bed", "orchard-house", "Orchard box-room bed", 21.15, -16.0, 23.0, -16.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+    };
+
+    /// <summary>Everything a house can have been given: the lane's own and the newcomers'.</summary>
+    public static IEnumerable<Piece> Every => PIECES.Concat(SPARES);
+
     static readonly string[] KEYS = { "id", "kind", "chunkId", "label", "x", "z", "yaw", "useX", "useZ", "block", "servings", "fixture", "lit", "occupantId" };
 
-    public static Piece? PieceById(string id) => PIECES.FirstOrDefault((piece) => piece.Id == id);
+    public static Piece? PieceById(string id) => Every.FirstOrDefault((piece) => piece.Id == id);
+
+    /// <summary>A place set aside for a newcomer, empty until one comes.</summary>
+    public static bool IsSpare(string id) => SPARES.Any((piece) => piece.Id == id);
 
     /// <summary>Put in any piece a lived-in house lacks (a house with nobody in it stays as it is).</summary>
     public static void Ensure(World world)
     {
+        Ensure(world, null);
+    }
+
+    static void Ensure(World world, string? house)
+    {
         foreach (var piece in PIECES)
         {
+            if (house != null && piece.ChunkId != house) continue;
             if (world.Objects.Any((obj) => obj.Id == piece.Id)) continue;
             // Cleared in build mode: it stays gone.
             if (world.Building is { } shell && shell.AdoptedStructureId == piece.ChunkId && Builtins.Cleared(shell, piece.Id)) continue;
             if (!world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) continue;
-            world.Objects.Add(JsJson.WithKeys(new SimObject
-            {
-                Id = piece.Id,
-                Kind = piece.Kind,
-                ChunkId = piece.ChunkId,
-                Label = piece.Label,
-                X = piece.X,
-                Z = piece.Z,
-                Yaw = piece.Yaw,
-                UseX = piece.UseX,
-                UseZ = piece.UseZ,
-                Block = new Block(piece.Sx, piece.Sz),
-                Servings = null,
-                Fixture = piece.Kind,
-                Lit = null,
-                OccupantId = null,
-            }, KEYS));
+            world.Objects.Add(ObjectOf(piece));
         }
+    }
+
+    static SimObject ObjectOf(Piece piece) => JsJson.WithKeys(new SimObject
+    {
+        Id = piece.Id,
+        Kind = piece.Kind,
+        ChunkId = piece.ChunkId,
+        Label = piece.Label,
+        X = piece.X,
+        Z = piece.Z,
+        Yaw = piece.Yaw,
+        UseX = piece.UseX,
+        UseZ = piece.UseZ,
+        Block = new Block(piece.Sx, piece.Sz),
+        Servings = null,
+        Fixture = piece.Kind,
+        Lit = null,
+        OccupantId = null,
+    }, KEYS);
+
+    // ---- Newcomers ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Somebody has just come to live in this household: see that the house has a bed for them, food kept in it and
+    /// somewhere to wash. One bed an arrival, and only when there are fewer beds than people. A house as the lane has it
+    /// gets a piece in one of its set places; one the player edits gets an ordinary piece of its own where there is room,
+    /// clear of everything built (what the player cleared stays cleared: this is a new one). Not in the parity world.
+    /// </summary>
+    public static void Settle(World world, string householdId)
+    {
+        if (!Rhythm.On(world)) return;
+        var home = world.Households.FirstOrDefault((item) => item.Id == householdId);
+        if (home == null || Layout.StructureById(home.HomeChunkId) is not { Kind: "house" }) return;
+        var house = home.HomeChunkId;
+        Ensure(world, house);
+        // (What the player has built since the last step counts too.)
+        if (EditsHouse(world, house)) BuildLife.PublishHousehold(world);
+        int Have(params string[] fixtures) =>
+            world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && fixtures.Contains(ObjectActions.FixtureOf(obj)));
+        if (Have("bed") < home.MemberIds.Count) Bring(world, house, "bed");
+        if (Have("larder", "cupboard") == 0) Bring(world, house, "cupboard");
+        if (Have("sink", "shower", "tub") == 0) Bring(world, house, "sink");
+    }
+
+    static bool EditsHouse(World world, string house) => world.Building is { } model && model.AdoptedStructureId == house && model.Walls.Count > 0;
+
+    static void Bring(World world, string house, string kind)
+    {
+        if (!EditsHouse(world, house))
+        {
+            var spot = SPARES.FirstOrDefault((piece) => piece.ChunkId == house && piece.Kind == kind && !world.Objects.Any((obj) => obj.Id == piece.Id));
+            // (A new list, as a publish makes one: what is cached by it sees the change.)
+            if (spot != null) world.Objects = world.Objects.Append(ObjectOf(spot)).ToList();
+            return;
+        }
+        var model = world.Building!;
+        if (FreePlace(model, house, kind) is not { } placed) return;
+        world.Building = placed;
+        world.BuildRevision += 1;
+        BuildLife.PublishHousehold(world);
+    }
+
+    /// <summary>What a newcomer brings to a shell: (piece kind, catalogue, footprint).</summary>
+    static (string Kind, string? Catalog, double Width, double Depth) Brought(string kind) => kind switch
+    {
+        "bed" => ("bed", "bed", 1.15, 1.85),
+        "cupboard" => ("cupboard", "cupboard", 0.7, 0.55),
+        _ => ("prop", "sink", 1.3, 0.58),
+    };
+
+    /// <summary>
+    /// The shell with the piece set down: against a wall if it can be, wherever build mode's own rules let it stand
+    /// (inside a room, off every wall, piece and doorway, shutting nobody out), or null when the house is full.
+    /// </summary>
+    static HouseholdModel? FreePlace(HouseholdModel model, string house, string kind)
+    {
+        var (piece, catalog, width, depth) = Brought(kind);
+        var serial = 1;
+        string Id() => $"newcomer-{kind}-{serial}";
+        while (model.Furniture.Any((item) => item.Id == Id())) serial++;
+        foreach (var room in Rooms.DeriveRooms(model, 0).OrderByDescending((room) => Math.Abs(Geom.PolygonArea(room.Polygon))))
+        {
+            // Each wall of the room in turn, the piece's back to it.
+            for (var i = 0; i < room.Polygon.Count; i++)
+            {
+                var a = room.Polygon[i];
+                var b = room.Polygon[(i + 1) % room.Polygon.Count];
+                var length = Geom.Dist(a, b);
+                if (length < width + 0.3) continue;
+                var (ux, uz) = ((b.X - a.X) / length, (b.Z - a.Z) / length);
+                foreach (var side in new[] { 1, -1 })
+                {
+                    var (nx, nz) = (-uz * side, ux * side);
+                    if (!Geom.PointInPolygon(new Vec2((a.X + b.X) / 2 + nx * 0.3, (a.Z + b.Z) / 2 + nz * 0.3), room.Polygon)) continue;
+                    var out_ = depth / 2 + 0.17;
+                    for (var along = width / 2 + 0.2; along <= length - width / 2 - 0.2; along += 0.25)
+                    {
+                        var tried = new FurniturePiece
+                        {
+                            Id = Id(), Kind = piece, Catalog = catalog, Rotation = Math.Atan2(nx, nz), Footprint = new Footprint(width, depth), Story = 0, Paid = 0,
+                            Position = new Vec2(a.X + ux * along + nx * out_, a.Z + uz * along + nz * out_),
+                        };
+                        if (Validate.TryAddFurniture(model, tried) is { Ok: true, Value: { } next }) return next;
+                    }
+                }
+            }
+        }
+        return null;
     }
 }

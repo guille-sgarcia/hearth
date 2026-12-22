@@ -306,14 +306,18 @@ public static class BuildLife
         public HouseholdModel? Model;
         public double Revision;
         public object? Walls, Furniture, Addresses, Terrain, Floors, Stairs;
+        public bool AshBath;
 
         public bool Same(PublishKey other) =>
-            ReferenceEquals(World, other.World) && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
+            ReferenceEquals(World, other.World) && AshBath == other.AshBath && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
             ReferenceEquals(Walls, other.Walls) && ReferenceEquals(Furniture, other.Furniture) && ReferenceEquals(Addresses, other.Addresses) &&
             ReferenceEquals(Terrain, other.Terrain) && ReferenceEquals(Floors, other.Floors) && ReferenceEquals(Stairs, other.Stairs);
     }
 
     static PublishKey? PUBLISHED;
+
+    /// <summary>Whether this world's Ash House has its bathroom walled in (<see cref="AshBath"/>): new games, not older saves.</summary>
+    public static bool AshBathOn(World world) => world.Town?.AshBath == true;
 
     /// <summary>Forget what was last published (a fresh world, or a test that swaps worlds).</summary>
     public static void ResetPublished() => PUBLISHED = null;
@@ -333,6 +337,7 @@ public static class BuildLife
             Terrain = model?.Terrain,
             Floors = model?.Floors,
             Stairs = model?.Stairs,
+            AshBath = AshBathOn(world),
         };
         var last = PUBLISHED;
         if (last != null && last.Same(key)) return;
@@ -340,12 +345,12 @@ public static class BuildLife
         var shell = (model?.Walls.Count ?? 0) + (model?.Terrain?.Count ?? 0) + (model?.Addresses?.Count ?? 0) + (model?.Floors?.Count ?? 0) + (model?.Stairs.Count ?? 0);
         if (model == null || shell == 0)
         {
-            Occupy.SetWalkField(null);
+            Occupy.PublishModel(null, AshBathOn(world));
             world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
             SyncBuiltins(world, model);
             return;
         }
-        Occupy.PublishModel(model);
+        Occupy.PublishModel(model, AshBathOn(world));
         var before = new Dictionary<string, SimObject>();
         foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
         var walkable = model.Furniture.Count > 0 ? HouseReach(model) : null;
@@ -415,7 +420,7 @@ public static class BuildLife
                 shifted.Add(def.ObjectId);
                 continue;
             }
-            var baked = Baked(def.ObjectId);
+            var baked = Baked(def.ObjectId, AshBathOn(world));
             if (baked == null) continue;
             if (obj == null)
             {
@@ -447,7 +452,7 @@ public static class BuildLife
         {
             if (governed.Contains(id)) continue;
             shifted.Remove(id);
-            var baked = Baked(id);
+            var baked = Baked(id, AshBathOn(world));
             if (baked == null) continue;
             var obj = world.Objects.FirstOrDefault((item) => item.Id == id);
             if (obj == null) world.Objects = world.Objects.Concat(new[] { baked.Copy() }).ToList();
@@ -468,11 +473,30 @@ public static class BuildLife
     }
 
     static Dictionary<string, SimObject>? BAKED;
+    static SimObject? BATH_TUB;
+
+    static SimObject InBathroom(SimObject tub)
+    {
+        tub.UseX = AshBath.TUB_USE.X;
+        tub.UseZ = AshBath.TUB_USE.Z;
+        return tub;
+    }
+
+    /// <summary>
+    /// The bathroom's own furniture as this world has it: where Ash House's is walled in, the tub is used from inside the
+    /// room (the layout's spot is where the wall now stands). A tub the shell has moved is put right by <see cref="SyncBuiltins"/>.
+    /// </summary>
+    public static void SettleBath(World world)
+    {
+        if (!AshBathOn(world)) return;
+        if (world.Objects.FirstOrDefault((obj) => obj.Id == AshBath.TUB) is { } tub) InBathroom(tub);
+    }
 
     /// <summary>A builtin's object as the lane has it: a layout template, or a <see cref="Furnish"/> piece.</summary>
-    static SimObject? Baked(string id)
+    static SimObject? Baked(string id, bool ashBath = false)
     {
         BAKED ??= Worlds.TemplateObjects().ToDictionary((obj) => obj.Id);
+        if (ashBath && id == AshBath.TUB) return BATH_TUB ??= InBathroom(BAKED[id].Copy());
         if (BAKED.TryGetValue(id, out var template)) return template;
         var piece = Furnish.PieceById(id);
         if (piece == null) return null;
@@ -518,9 +542,13 @@ public static class BuildLife
 
     public static List<Wall> AdoptWalls(string structureId) => Layout.WALLS.Where(wall => wall.StructureId == structureId).ToList();
 
-    /// <summary>The baked house the player is standing in becomes the shell they edit.</summary>
-    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId)
+    /// <summary>
+    /// The baked house the player is standing in becomes the shell they edit. <paramref name="ashBath"/>: Ash House has its
+    /// bathroom walled in (<see cref="AshBathOn"/>), so that wall and its door come too, in place of the layout's stubs.
+    /// </summary>
+    public static HouseholdModel AdoptStructure(HouseholdModel model, string structureId, bool ashBath = false)
     {
+        var bath = ashBath && structureId == AshBath.HOUSE;
         var next = Model.CloneModel(model);
         next.CityAnchor = new CityAnchor(0, 0, 0);
         next.ResidencePlaceId = structureId;
@@ -529,6 +557,7 @@ public static class BuildLife
         next.AdoptedStructureId = structureId;
         foreach (var wall in AdoptWalls(structureId))
         {
+            if (bath && AshBath.Stub(wall.X, wall.Z, wall.Sx, wall.Sz)) continue;
             var alongX = wall.Sx >= wall.Sz;
             var a = alongX ? new Vec2(wall.X - wall.Sx / 2, wall.Z) : new Vec2(wall.X, wall.Z - wall.Sz / 2);
             var b = alongX ? new Vec2(wall.X + wall.Sx / 2, wall.Z) : new Vec2(wall.X, wall.Z + wall.Sz / 2);
@@ -548,6 +577,13 @@ public static class BuildLife
             };
             var added = Validate.TryAddWall(next, segment);
             if (added.Ok) next = added.Value;
+        }
+        if (bath)
+        {
+            var closed = Validate.TryAddWall(next, AshBath.Wall());
+            if (closed.Ok) next = closed.Value;
+            var door = Validate.TryAddOpening(next, AshBath.Door());
+            if (door.Ok) next = door.Value;
         }
         next.AdoptedStructureId = structureId;
         var covered = Stories.CoverClosedRooms(next);

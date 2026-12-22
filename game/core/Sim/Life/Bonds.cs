@@ -768,6 +768,7 @@ public static partial class Life
         }
         if (from != null && !emptied) NoteDeparture(world, agent, fromId);
         NoteArrival(world, agent, to.Id, quiet);
+        Furnish.Settle(world, to.Id);
     }
 }
 

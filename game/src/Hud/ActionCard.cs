@@ -10,8 +10,8 @@ namespace Hearth.Hud;
 /// <summary>
 /// src/hud/action-menu.ts: the paper card beside an object, a person or a stair listing what can be
 /// done (greyed with the reason when taken, empty or already listed), the one-line "Go here" card on
-/// the floor, and the queue of pills over the shelf — what runs now (Stop), household trips (Stop) and
-/// waiting uses (Drop).
+/// the floor, and the queue of pills over the shelf — what the played person does now (Stop) and
+/// has waiting (Drop). A household member's card says what they are doing, with a Stop of its own.
 /// </summary>
 public sealed class ActionCard
 {
@@ -68,7 +68,7 @@ public sealed class ActionCard
             return;
         }
         shown = card;
-        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}|{string.Join("/", card.Standing.Select((r) => r.Label + r.Reason))}|{string.Join(",", card.Topics.Select((t) => t.Label))}|{card.Autonomy}";
+        var next = $"{card.Title}|{card.Note}|{string.Join(",", card.Items.Select((i) => $"{i.Id}:{i.Label}:{i.Disabled}"))}|{string.Join("/", card.Memo)}|{string.Join("/", card.Standing.Select((r) => r.Label + r.Reason))}|{string.Join(",", card.Topics.Select((t) => t.Label))}|{card.Autonomy}|{card.Doing?.Label}:{card.Doing?.Place}";
         if (next == key) return;
         key = next;
         Clear(column);
@@ -119,6 +119,7 @@ public sealed class ActionCard
             column.AddChild(button);
         }
         if (card.Topics.Count > 0) column.AddChild(TopicRow(card));
+        if (card.Doing is { } doing) column.AddChild(DoingRow(doing));
         if (card.Autonomy.Length > 0)
         {
             var who = card.Target[SocialOffers.PERSON_TARGET.Length..];
@@ -163,6 +164,26 @@ public sealed class ActionCard
         }
         box.AddChild(flow);
         pad.AddChild(box);
+        return pad;
+    }
+
+    /// <summary>"Now": what a household member is doing, and a button to call it off.</summary>
+    Control DoingRow(HudQueueItem doing)
+    {
+        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pad.AddThemeConstantOverride("margin_left", 8);
+        pad.AddThemeConstantOverride("margin_right", 6);
+        pad.AddThemeConstantOverride("margin_top", 6);
+        var row = Row(8);
+        var said = Column(0);
+        said.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        said.AddChild(Text("SectionLabel", "NOW"));
+        said.AddChild(Text("MetaLabel", doing.Place.Length > 0 ? $"{doing.Label} · {doing.Place}" : doing.Label));
+        row.AddChild(said);
+        var stop = Button("PillButton", "Stop", () => hud.Post(new HudCommand.Stop(doing.AgentId)), doing.Hint);
+        stop.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        row.AddChild(stop);
+        pad.AddChild(row);
         return pad;
     }
 

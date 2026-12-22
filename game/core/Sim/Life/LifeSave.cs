@@ -62,6 +62,11 @@ public static class LifeSave
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
         if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
+        if (life.Used != null)
+        {
+            foreach (var id in life.Used.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Used.Remove(id);
+            if (life.Used.Count == 0) life.Used = null;
+        }
     }
 
     public static void CleanWorld(World world)
