@@ -91,6 +91,8 @@ public sealed class LifePanel
         _ => HudTheme.Ink,
     };
 
+    string goalStamp = "-", wantStamp = "-";
+
     public void Paint(HudState s)
     {
         var life = s.Life;
@@ -137,8 +139,12 @@ public sealed class LifePanel
         meta.Text = $"{life.Stage} · {life.Age}" + (life.Met > 0 ? $" · {life.Met} wants met" : "");
         PaintGoal(aim, step);
         open.Text = all ? "▴" : "▾";
-        Clear(wants);
-        foreach (var want in life.Wants)
+        // (The buttons are made anew only when they change: a mood that moves under the pointer must not eat the press.)
+        var asked = s.AgentId + string.Join(",", life.Wants.Select((w) => $"{w.Id}:{w.Label}:{w.Pinned}"));
+        var same = asked == wantStamp;
+        wantStamp = asked;
+        if (!same) Clear(wants);
+        foreach (var want in same ? new System.Collections.Generic.List<HudWant>() : life.Wants)
         {
             var id = want.Id;
             var agent = s.AgentId;
@@ -174,6 +180,9 @@ public sealed class LifePanel
     /// <summary>The goal in two lines (what, and the step it waits on), or a way to pick one.</summary>
     void PaintGoal(HudAim? aim, Hearth.Core.Sim.StepStand? step)
     {
+        var next = string.Join("|", aim?.AgentId, aim?.Key, aim?.Title, aim?.Finished, step?.Label, step != null ? System.Math.Floor(step.Have) : 0);
+        if (next == goalStamp) return;
+        goalStamp = next;
         Clear(goal);
         if (aim == null) return;
         if (aim.Key.Length == 0)

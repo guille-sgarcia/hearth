@@ -100,6 +100,7 @@ public partial class Main : Node3D
             {
                 case "--shot": _shot = value; break;
                 case "--build": _buildOps = value; break;
+                case "--script": _script = value; break;
                 case "--pick": _pick = value; break;
                 case "--views":
                     foreach (var one in value.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
@@ -155,7 +156,7 @@ public partial class Main : Node3D
 
         // The sim first: the world it opens decides the hour the sky starts at.
         var saves = ProjectSettings.GlobalizePath("user://");
-        var world = PlaySession.OpenWorld(saves, seed, fresh || (_shot != null && !saved), (line) => GD.PushWarning(line));
+        var world = PlaySession.OpenWorld(saves, seed, fresh || ((_shot != null || _script != null) && !saved), (line) => GD.PushWarning(line));
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);
@@ -236,7 +237,7 @@ public partial class Main : Node3D
 
         _people.Sync(_session.Snapshot, _session.ControlledId, focus, _state);
         // A still holds the day until its figures are cut (see _Process).
-        if (_shot != null) _session.Sim.Pace = 0;
+        if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
@@ -366,6 +367,20 @@ public partial class Main : Node3D
         else if (_session.ControlledId is { } id)
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
 
+        // --script: a scripted player takes over once everyone is drawn (PlayScript).
+        if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
+        {
+            _script = null;
+            _session.Sim.Pace = 1;
+            var player = new PlayScript(script, _session, _input, _build, _hud, _people, _camera, (at) =>
+            {
+                _follow = at == null;
+                _hud.SetFollow(_follow);
+                _lookAt = at;
+            }, Snap);
+            AddChild(player);
+            player.Run();
+        }
         if (_shot is null) return;
         // A still waits for every figure to be built, then for the picture to settle.
         // (The day is held while they are cut, so the still shows the hour it was asked for.)
@@ -483,6 +498,7 @@ public partial class Main : Node3D
         }
     }
 
+    string? _script;
     string? _viewName;
     int _viewAt;
     bool _ended;

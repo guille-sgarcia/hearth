@@ -72,6 +72,15 @@ public sealed class PopLines
         Sounded?.Invoke(pop.Sound);
     }
 
+    /// <summary>What the line over this person says, when one is drawn in full view near their head (null: none).</summary>
+    public string? Over(string agentId)
+    {
+        var line = lines.FirstOrDefault((l) => l.Pop.AgentId == agentId && l.Panel.Visible && l.Panel.Modulate.A > 0.3f);
+        if (line == null || hud.HeadOf(agentId) is not { } head) return null;
+        var box = new Rect2(line.Panel.Position, line.Panel.Size);
+        return Math.Abs(box.GetCenter().X - head.X) < 20 && box.End.Y <= head.Y + 4 && Root.GetRect().Encloses(box) ? line.Pop.Text : null;
+    }
+
     void Drop(Line line)
     {
         lines.Remove(line);

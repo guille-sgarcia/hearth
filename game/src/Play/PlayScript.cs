@@ -1,0 +1,510 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.Hud;
+using Hearth.View;
+using Control = Godot.Control;
+
+namespace Hearth.Play;
+
+/// <summary>
+/// A scripted player for the running game (<c>--script=FILE</c>, or the steps themselves between semicolons): it
+/// moves the mouse, clicks and presses keys through Godot's own input queue (<see cref="Input.ParseInputEvent"/>),
+/// so a step passes only if the real thing would: the pointer must be able to reach the control, the world click must
+/// go through the HUD and the picker. Each step prints PASS or FAIL and the run ends with a count; the exit code is 1
+/// when a step failed. One step a line, <c>#</c> for a note:
+/// <code>
+/// click hud NAME        a button by its text, tooltip or node name; "Guide/Skip" looks inside the node named Guide
+/// click person ID       someone drawn on screen; click object ID, a piece of furniture; click ground x,z
+/// click empty           the pointer let go over nothing in particular
+/// hover hud NAME        only move there
+/// key B                 any Godot key name, "Shift+Tab" too
+/// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
+/// wait N                N frames; wait N minutes, of the sim
+/// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
+/// given ...             set the world up (not input): see <see cref="Given"/>
+/// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
+/// </code>
+/// </summary>
+public partial class PlayScript : Node
+{
+    const double PATIENCE = 40;
+    readonly PlaySession _session;
+    readonly PlayInput _input;
+    readonly PlayBuild _build;
+    readonly GameHud _hud;
+    readonly PeopleView _people;
+    readonly OrbitCamera _camera;
+    readonly Action<Vector3?> _look;
+    readonly Action<string> _snap;
+    readonly List<string> _steps;
+    int _passed, _failed;
+    Vector2 _mouse;
+
+    /// <param name="look">Point the camera at a place (null: follow the played person again).</param>
+    public PlayScript(string script, PlaySession session, PlayInput input, PlayBuild build, GameHud hud, PeopleView people, OrbitCamera camera, Action<Vector3?> look, Action<string> snap)
+    {
+        (_session, _input, _build, _hud, _people, _camera, _look, _snap) = (session, input, build, hud, people, camera, look, snap);
+        var text = System.IO.File.Exists(script) ? System.IO.File.ReadAllText(script) : script.Replace(';', '\n');
+        _steps = text.Split('\n').Select((line) => line.Split('#')[0].Trim()).Where((line) => line.Length > 0).ToList();
+        Name = "PlayScript";
+        // The menus it opens stop some nodes; the script goes on.
+        ProcessMode = ProcessModeEnum.Always;
+    }
+
+    /// <summary>On a slow machine a frame can take a second: the day must not run past while the pointer is on its way.</summary>
+    public override void _Process(double delta)
+    {
+        if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp(0.2 / Math.Max(delta, 0.001), 0.05, 1);
+    }
+
+    public async void Run()
+    {
+        GD.Print($"Script: {_steps.Count} steps");
+        for (var i = 0; i < _steps.Count; i++)
+        {
+            string? wrong;
+            try { wrong = await Do(_steps[i]); }
+            catch (Exception error) { wrong = $"{error.GetType().Name}: {error.Message}"; }
+            if (!IsInsideTree()) return;
+            if (wrong == null) _passed++;
+            else _failed++;
+            GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}");
+        }
+        GD.Print($"Script: {_passed} passed, {_failed} failed");
+        var code = _failed > 0 ? 1 : 0;
+        _session.Dispose();
+        GetTree().Quit(code);
+        // (Software Vulkan sometimes hangs on the way out.)
+        _ = Task.Delay(20000).ContinueWith((_) => System.Environment.Exit(code));
+    }
+
+    async Task Frames(int count)
+    {
+        for (var i = 0; i < count; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    static double Num(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+
+    /// <summary>Do one step: null when it went through, else what was wrong.</summary>
+    async Task<string?> Do(string step)
+    {
+        var words = step.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+        var (verb, kind, rest) = (words[0], words.Length > 1 ? words[1] : "", words.Length > 2 ? words[2] : "");
+        switch (verb)
+        {
+            case "click" or "hover": return await Click(kind, rest, verb == "click");
+            case "key": return await Press(kind);
+            case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
+            case "wheel":
+                await Move(GetViewport().GetVisibleRect().Size / 2);
+                for (var i = 0; i < (rest.Length > 0 ? (int)Num(rest) : 1); i++) Push(kind == "up" ? MouseButton.WheelUp : MouseButton.WheelDown);
+                await Frames(2);
+                return null;
+            case "wait" when rest == "minutes":
+            {
+                var until = Minutes() + Num(kind);
+                return await Until(() => Minutes() >= until ? null : "the clock has not got there", 240);
+            }
+            case "wait": await Frames((int)Num(kind)); return null;
+            case "see": return await See(kind, rest);
+            case "given": return await Given($"{kind} {rest}".Trim());
+            case "expect":
+            {
+                var not = kind == "not";
+                var what = not ? rest : $"{kind} {rest}".Trim();
+                return await Until(() =>
+                {
+                    var wrong = Holds(what);
+                    return not ? wrong == null ? "it is so" : null : wrong;
+                }, PATIENCE);
+            }
+            case "shot":
+            {
+                await Frames(2);
+                // (A bare name goes to HEARTH_SHOTS, or beside the saves.)
+                var folder = System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") ?? ProjectSettings.GlobalizePath("user://");
+                _snap(System.IO.Path.Combine(folder, kind));
+                return null;
+            }
+        }
+        return "no such step";
+    }
+
+    double Minutes() => _session.Snapshot.Day * 1440 + _session.Snapshot.Minute;
+
+    /// <summary>Wait for a check to come true; what it last said was wrong if it does not.</summary>
+    async Task<string?> Until(Func<string?> check, double seconds)
+    {
+        var end = Godot.Time.GetTicksMsec() + seconds * 1000;
+        string? wrong;
+        var tries = 0;
+        // (At a frame a second a few looks matter more than the clock.)
+        while ((wrong = check()) != null && (Godot.Time.GetTicksMsec() < end || tries < 6))
+        {
+            tries++;
+            await Frames(1);
+        }
+        return wrong;
+    }
+
+    // ---- The mouse and the keys --------------------------------------------------------------------
+
+    /// <summary>A viewport point as the window has it, where input events begin.</summary>
+    Vector2 InWindow(Vector2 at) => GetViewport().GetFinalTransform() * at;
+
+    void Push(MouseButton button)
+    {
+        foreach (var down in new[] { true, false })
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down && button <= MouseButton.Middle ? (MouseButtonMask)(1 << ((int)button - 1)) : 0 });
+    }
+
+    async Task Move(Vector2 to, MouseButtonMask held = 0)
+    {
+        var was = InWindow(_mouse);
+        _mouse = to;
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = InWindow(to), GlobalPosition = InWindow(to), Relative = InWindow(to) - was, ButtonMask = held });
+        await Frames(2);
+    }
+
+    async Task<string?> Press(string name)
+    {
+        var parts = name.Split('+');
+        var key = OS.FindKeycodeFromString(parts[^1]);
+        if (key == Key.None) return "no such key";
+        foreach (var down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down, ShiftPressed = parts.Contains("Shift"), CtrlPressed = parts.Contains("Ctrl") });
+            await Frames(1);
+        }
+        return null;
+    }
+
+    async Task<string?> Drag(MouseButton button, float[] by)
+    {
+        var mask = (MouseButtonMask)(1 << ((int)button - 1));
+        var from = GetViewport().GetVisibleRect().Size / 2;
+        await Move(from);
+        if (GetViewport().GuiGetHoveredControl() is { } over && over.MouseFilter == Control.MouseFilterEnum.Stop) return $"the middle of the screen is under {Path(over)}";
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = true, Position = InWindow(from), GlobalPosition = InWindow(from), ButtonMask = mask });
+        for (var i = 1; i <= 4; i++) await Move(from + new Vector2(by[0], by[1]) * i / 4, mask);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = false, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse) });
+        await Frames(2);
+        return null;
+    }
+
+    async Task<string?> Click(string kind, string rest, bool press)
+    {
+        Func<(Vector2? At, string Wrong)> where = kind switch
+        {
+            "hud" => () => OnControl(rest),
+            "person" => () => OnPerson(rest),
+            "object" => () => OnObject(rest),
+            "ground" => () => OnGround(rest),
+            "empty" => () => (GetViewport().GetVisibleRect().Size * new Vector2(0.5f, 0.06f), ""),
+            _ => () => (null, "click what?"),
+        };
+        // It may still be on its way (a card opening), or off screen until the camera comes.
+        Vector2? at = null;
+        var wrong = await Until(() => { var (spot, why) = where(); at = spot; return spot == null ? why : null; }, PATIENCE);
+        if (wrong != null) return wrong;
+        await Move(at!.Value);
+        // Aimed again: people walk and the camera follows.
+        for (var tries = 0; tries < 6 && where().At is { } now && now.DistanceTo(_mouse) > 3; tries++) await Move(now);
+        var over = GetViewport().GuiGetHoveredControl();
+        // (A panel painted this very frame has not been hovered yet: look again, as a hand would.)
+        for (var tries = 0; tries < 3 && kind == "hud" && over == null && where().At is { } again; tries++)
+        {
+            await Move(again + new Vector2(1 - 2 * (tries % 2), 0));
+            over = GetViewport().GuiGetHoveredControl();
+        }
+        if (kind == "hud")
+        {
+            var target = Find(rest);
+            if (target == null) return "it went away";
+            if (target is BaseButton { Disabled: true }) return "it is greyed out";
+            if (over == null || (over != target && !target.IsAncestorOf(over))) return $"the pointer is over {(over == null ? "nothing" : Path(over))} there";
+        }
+        else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
+        if (!press) return null;
+        Push(MouseButton.Left);
+        await Frames(2);
+        return null;
+    }
+
+    static string Path(Node node)
+    {
+        var names = new List<string>();
+        for (Node? at = node; at != null && names.Count < 5 && at is not CanvasLayer; at = at.GetParent()) if (!at.Name.ToString().StartsWith('@')) names.Insert(0, at.Name);
+        return $"{string.Join("/", names)}{(node is Button { Text.Length: > 0 } b ? $" \"{b.Text}\"" : "")}";
+    }
+
+    // ---- Finding things ----------------------------------------------------------------------------
+
+    static IEnumerable<Control> Controls(Node root)
+    {
+        foreach (var child in root.GetChildren(true))
+        {
+            if (child is Control { Visible: false } or CanvasLayer { Visible: false } or SubViewport) continue;
+            if (child is Control control) yield return control;
+            foreach (var inner in Controls(child)) yield return inner;
+        }
+    }
+
+    static bool Clear(Control control)
+    {
+        for (Node? at = control; at is Control c; at = at.GetParent()) if (c.Modulate.A < 0.3f) return false;
+        return control.IsVisibleInTree();
+    }
+
+    static string TextOf(Control control) => control switch
+    {
+        Button { Text.Length: > 0 } b => b.Text,
+        Label l => l.Text,
+        BaseButton => string.Join(" ", Controls(control).OfType<Label>().Select((l) => l.Text)),
+        _ => "",
+    };
+
+    /// <summary>The visible button of this text, tooltip or name: the whole of it first, then its beginning, then anywhere in it.</summary>
+    Control? Find(string name)
+    {
+        Node root = GetTree().Root;
+        if (name.IndexOf('/') is > 0 and var cut)
+        {
+            var holder = Controls(root).FirstOrDefault((c) => c.Name == name[..cut] && Clear(c));
+            if (holder == null) return null;
+            (root, name) = (holder, name[(cut + 1)..]);
+        }
+        var buttons = Controls(root).Where((c) => (c is BaseButton || (c.MouseFilter == Control.MouseFilterEnum.Stop && c.Name == name)) && Clear(c)).ToList();
+        foreach (var how in new Func<string, bool>[] { (t) => t.Equals(name, StringComparison.OrdinalIgnoreCase), (t) => t.StartsWith(name, StringComparison.OrdinalIgnoreCase), (t) => t.Contains(name, StringComparison.OrdinalIgnoreCase) })
+        {
+            var found = buttons.FirstOrDefault((b) => how(b.Name)) ?? buttons.FirstOrDefault((b) => how(TextOf(b))) ?? buttons.FirstOrDefault((b) => how(b.TooltipText));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    (Vector2?, string) OnControl(string name)
+    {
+        if (Find(name) is not { } control) return (null, "no such control on screen");
+        var at = control.GetGlobalTransformWithCanvas() * (control.Size / 2);
+        return OnScreen(at) ? (at, "") : (null, $"it is off screen at {at.X:0},{at.Y:0}");
+    }
+
+    bool OnScreen(Vector2 at) => new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).HasPoint(at);
+
+    (Vector2?, string) OnPerson(string id)
+    {
+        if (_people.DrawnAt(id) is not { } feet) return (null, "nobody of that name is drawn");
+        string why = "off screen";
+        foreach (var up in new[] { 1.0f, 1.45f, 0.5f })
+        {
+            var at = feet + new Vector3(0, up, 0);
+            if (_camera.IsPositionBehind(at)) continue;
+            var screen = _camera.UnprojectPosition(at);
+            if (!OnScreen(screen)) continue;
+            // What a click there would really take: someone else may stand in front.
+            var hit = _input.Aim(screen);
+            if (hit.PersonId == id) return (screen, "");
+            why = $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "the floor"}";
+        }
+        return (null, why);
+    }
+
+    (Vector2?, string) OnObject(string id)
+    {
+        var objects = _session.Snapshot.Objects;
+        if (!objects.Exists((o) => o.Id == id)) return (null, "no such piece");
+        var obj = objects.Find((o) => o.Id == id);
+        var floor = (float)(Steps.HOUSE_FLOOR + obj.Story * 2.7);
+        string why = "off screen";
+        // Over the piece from its middle outward, until the picker says it is what a click there takes.
+        foreach (var up in new[] { 0.45f, 0.7f, 0.25f, 1.0f, 0.1f, 1.4f })
+            foreach (var (sx, sz) in new[] { (0f, 0f), (0.3f, 0f), (-0.3f, 0f), (0f, 0.3f), (0f, -0.3f), (0.4f, 0.4f), (-0.4f, -0.4f) })
+            {
+                var at = new Vector3((float)(obj.X + sx * obj.SizeX), floor + up, (float)(obj.Z + sz * obj.SizeZ));
+                if (_camera.IsPositionBehind(at)) continue;
+                var screen = _camera.UnprojectPosition(at);
+                if (!OnScreen(screen)) continue;
+                var hit = _input.Aim(screen);
+                if (hit.ObjectId == id && !Covered(screen)) return (screen, "");
+                why = $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "the floor"}";
+            }
+        return (null, why);
+    }
+
+    /// <summary>Whether a panel of the HUD lies over this point.</summary>
+    bool Covered(Vector2 at) => Controls(GetTree().Root).Any((c) => c.MouseFilter == Control.MouseFilterEnum.Stop && Clear(c) && new Rect2(Vector2.Zero, c.Size).HasPoint(c.GetGlobalTransformWithCanvas().AffineInverse() * at));
+
+    (Vector2?, string) OnGround(string spot)
+    {
+        var parts = spot.Split(',');
+        var at = new Vector3((float)Num(parts[0]), (float)Steps.HOUSE_FLOOR, (float)Num(parts[1]));
+        if (_camera.IsPositionBehind(at) || !OnScreen(_camera.UnprojectPosition(at))) return (null, "off screen");
+        var screen = _camera.UnprojectPosition(at);
+        var hit = _input.Aim(screen);
+        return hit.Ground != null ? (screen, "") : (null, $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "nothing"}");
+    }
+
+    async Task<string?> See(string kind, string rest)
+    {
+        if (kind == "follow") { _look(null); await Frames(4); return null; }
+        if (kind == "person")
+        {
+            if (_people.DrawnAt(rest) is not { } at) return "nobody of that name is drawn";
+            _look(at);
+        }
+        else
+        {
+            var n = kind.Split(',').Select((v) => (float)Num(v)).ToArray();
+            _look(new Vector3(n[0], 0, n[1]));
+            if (n.Length > 2) _camera.Yaw = n[2];
+            if (n.Length > 3) _camera.Pitch = n[3];
+            if (n.Length > 4) _camera.TargetDistance = n[4];
+        }
+        await Frames(6);
+        return null;
+    }
+
+    // ---- Setting the world up -----------------------------------------------------------------------
+
+    /// <summary>
+    /// <c>given need ID NAME VALUE</c> (hunger, energy, social, purpose, fun, hygiene) · <c>given purse MARKS</c> of the
+    /// played household · <c>given arrears MARKS</c> · <c>given at ID x,z</c> · <c>given use ID OBJECT OFFER</c> · <c>given
+    /// guest ID</c>, come to the played person's door · <c>given bond ID AMOUNT</c>, friendship with the played person ·
+    /// <c>given hour H</c> · <c>given still ID</c>, nothing to do and nothing decided for the next while.
+    /// </summary>
+    async Task<string?> Given(string what)
+    {
+        var w = what.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var wrong = await _session.Sim.Ask<string?>((world) =>
+        {
+            Agent? Who(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
+            var me = world.Agents.First((a) => a.Role == "player");
+            switch (w[0])
+            {
+                case "need" when Who(w[1]) is { } who:
+                    if (w[2] is "fun" or "hygiene" or "comfort")
+                    {
+                        var side = (who.Motives ??= new Motives());
+                        if (w[2] == "fun") side.Fun = Num(w[3]);
+                        else if (w[2] == "hygiene") side.Hygiene = Num(w[3]);
+                        else side.Comfort = Num(w[3]);
+                    }
+                    else who.Needs[w[2]] = Num(w[3]);
+                    return null;
+                case "purse" or "arrears":
+                {
+                    var homes = world.Economy!.Households.Select((h) => h.Id != me.HouseholdId ? h : w[0] == "purse" ? h with { Marks = Num(w[1]), Envelopes = Hearth.Core.Economy.Money.Allocate(Num(w[1]), h.BudgetShares) } : h with { Arrears = Num(w[1]) }).ToList();
+                    world.Economy = world.Economy with { Households = homes };
+                    return null;
+                }
+                case "at" when Who(w[1]) is { } who:
+                {
+                    var spot = w[2].Split(',');
+                    Actions.StopAction(world, who);
+                    (who.X, who.Z, who.Story) = (Num(spot[0]), Num(spot[1]), 0);
+                    return null;
+                }
+                case "still" when Who(w[1]) is { } who:
+                    Actions.StopAction(world, who);
+                    who.Queue = new List<QueuedUse>();
+                    who.ThinkAt = Life.Now(world) + 240;
+                    return null;
+                case "use" when Who(w[1]) is { } who:
+                {
+                    var result = Actions.QueueUse(world, who, w[2], w[3]);
+                    return result.Ok ? null : result.Reason;
+                }
+                case "guest" when Who(w[1]) is { } who:
+                {
+                    if (Hearth.Core.Sim.Layout.StructureById(me.HomeChunkId) is not { } house) return "no house";
+                    Actions.StopAction(world, who);
+                    var north = Steps.DoorFacesNorth(house);
+                    (who.X, who.Z, who.Story) = (house.DoorX!.Value, north ? house.MaxZ + 1.2 : house.MinZ - 1.2, 0);
+                    world.Visits.Add(new Visit { GuestId = who.Id, HostHouseholdId = me.HouseholdId, Since = Life.Now(world) });
+                    return null;
+                }
+                case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
+                case "hour": world.Clock.Minute = Num(w[1]) * 60; return null;
+            }
+            return "cannot set that up";
+        });
+        await Frames(2);
+        return wrong;
+    }
+
+    // ---- What should be so --------------------------------------------------------------------------
+
+    /// <summary>
+    /// <c>guide STEP</c> done · <c>guide gone</c> · <c>goal KEY</c> (or none, any) of the played person · <c>open NAME</c>, a
+    /// node of that name showing · <c>text TEXT</c> readable somewhere · <c>alert PREFIX</c> · <c>pop ID</c>, a line over that
+    /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
+    /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
+    /// <c>playing ID</c> · <c>clear A B</c>, two showing nodes that do not overlap.
+    /// </summary>
+    string? Holds(string what)
+    {
+        var w = what.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        var arg = w.Length > 1 ? w[1] : "";
+        var state = _hud.State;
+        if (state == null) return "the HUD has nothing yet";
+        switch (w[0])
+        {
+            case "guide" when arg == "gone": return state.Guide == null ? null : "it is there";
+            case "guide":
+                if (state.Guide == null) return "there is no guide";
+                return state.Guide.Steps.Exists((s) => s.Step.Id == arg && s.Done) ? null : $"done: {string.Join(", ", state.Guide.Steps.Where((s) => s.Done).Select((s) => s.Step.Id))}";
+            case "goal":
+            {
+                var key = state.Aims.FirstOrDefault((a) => a.AgentId == state.AgentId)?.Key ?? "";
+                return (arg == "any" ? key.Length > 0 : arg == "none" ? key.Length == 0 : key == arg) ? null : $"it is \"{key}\"";
+            }
+            case "purse": return state.Marks == Num(arg) ? null : $"it is {state.Marks}";
+            case "open": return Named(arg) != null ? null : "it is not showing";
+            case "text": return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
+            case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
+            case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
+            case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
+            case "near":
+            {
+                if (_session.Agent(arg) is not { } who) return "nobody of that name";
+                var gap = new Vector2(_camera.Focus.X - (float)who.X, _camera.Focus.Z - (float)who.Z).Length();
+                return gap < 3 ? null : $"{gap:0.0} m away";
+            }
+            case "doing":
+            {
+                var part = arg.Split(' ', 2);
+                if (_session.Agent(part[0]) is not { } who) return "nobody of that name";
+                var doing = new[] { who.Action, who.Verb, who.Clip, who.ObjectId }.Where((d) => !string.IsNullOrEmpty(d)).ToList();
+                return (part[1] == "nothing" ? who.Action is null or "" or "idle" : doing.Any((d) => d == part[1])) ? null : $"{string.Join("/", doing)}";
+            }
+            case "listed": return state.Queue.Exists((q) => q.Label.Contains(arg, StringComparison.OrdinalIgnoreCase) || q.Place.Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : $"list: {string.Join(", ", state.Queue.Select((q) => q.Label))}";
+            case "pace": return state.Pace == (int)Num(arg) ? null : $"it is {state.Pace}";
+            case "build": return _build.Build.Active == (arg == "on") ? null : _build.Active ? "it is open" : "it is shut";
+            case "playing": return _session.ControlledId == arg ? null : $"playing {_session.ControlledId}";
+            case "clear":
+            {
+                var pair = arg.Split(' ');
+                if (Named(pair[0]) is not { } a || Named(pair[1]) is not { } b) return "one is not showing";
+                Rect2 Box(Control c) => c.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, c.Size);
+                return Box(a).Intersects(Box(b)) ? $"{Box(a)} meets {Box(b)}" : null;
+            }
+        }
+        return "no such check";
+    }
+
+    static string? Said(string line)
+    {
+        GD.Print($"  {line}");
+        return null;
+    }
+
+    Control? Named(string name) => Controls(GetTree().Root).FirstOrDefault((c) => c.Name == name && Clear(c));
+}
