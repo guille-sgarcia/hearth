@@ -63,6 +63,7 @@ public sealed class Mannequin
             verts[v] = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
             normals[v] = new Vector3(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
             for (int k = 0; k < 4; k++) { bones[v * 4 + k] = asset.SkinIndex[v * 4 + k]; weights[v * 4 + k] = asset.SkinWeight[v * 4 + k] / 255f; }
+            HalfJoints.Share(bones, weights, v * 4);
         }
         var index = new List<int>(); var shown = new bool[n];
         for (int t = 0; t < asset.Index.Length / 3; t++)

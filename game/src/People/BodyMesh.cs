@@ -136,6 +136,7 @@ public static class BodyMesh
                 bones[r * 4 + k] = asset.SkinIndex[v * 4 + k];
                 weights[r * 4 + k] = asset.SkinWeight[v * 4 + k] / 255f;
             }
+            HalfJoints.Share(bones, weights, r * 4);
         }
         var index = new List<int>(asset.Index.Length);
         for (int t = 0; t < asset.Index.Length; t += 3)

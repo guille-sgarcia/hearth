@@ -34,6 +34,8 @@ public sealed class FigureParts
     public FigureParts Dress(Action<string>? mark = null)
     {
         var look = Person.Look;
+        Outfit.Bones.AddRange(HalfJoints.Bones(Person.Plan.Joints));
+        Outfit.Swings.Add(new HalfJoints(Posing));
         BodyFields.For(Person, Outfit);
         mark?.Invoke("body field");
         int hairBase = Bone.Count + People.Outfit.BoneCount(look);

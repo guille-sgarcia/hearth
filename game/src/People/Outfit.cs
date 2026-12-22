@@ -872,5 +872,5 @@ public static class Outfit
     static int SkirtRows(string bottom, string top) => top != "dress" && bottom == "mini" ? 4 : 6;
 
     /// <summary>How many bones the clothes add for this look (a skirt's grid), known before they are cut.</summary>
-    public static int BoneCount(Appearance look) => look.TopStyle == "dress" || look.BottomStyle is "skirt" or "mini" ? SkirtCloth.Columns * SkirtRows(look.BottomStyle, look.TopStyle) : 0;
+    public static int BoneCount(Appearance look) => HalfJoints.Count + (look.TopStyle == "dress" || look.BottomStyle is "skirt" or "mini" ? SkirtCloth.Columns * SkirtRows(look.BottomStyle, look.TopStyle) : 0);
 }

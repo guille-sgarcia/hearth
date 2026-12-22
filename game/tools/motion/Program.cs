@@ -75,6 +75,46 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "joints":
+    {
+        // Linear skinning pulls the skin round a bent or twisted joint in toward it: how much is left of its
+        // distance from the joint (the tenth of the points that lose most), at the worst moment of a motion.
+        int[] joints = [Bone.ForeL, Bone.ForeR, Bone.HandL, Bone.HandR, Bone.ArmL, Bone.ArmR, Bone.LegL, Bone.LegR, Bone.ShinL, Bone.ShinR, Bone.FootL, Bone.FootR, Bone.Neck, Bone.Head];
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            var worst = new Dictionary<int, (float Left, string When)>();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(parts);
+                var body = m.Meshes.First(x => x.IsBody);
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    if (f % 6 != 0) continue;
+                    m.Skin();
+                    var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                    foreach (int j in joints)
+                    {
+                        Vector3 rest = parts.Person.Plan.Joints[j], now = world * g[j].Origin;
+                        var left = new List<float>();
+                        for (int v = 0; v < body.Rest.Length; v++)
+                        {
+                            float d = body.Rest[v].DistanceTo(rest);
+                            if (d > 0.055f || d < 0.015f) continue;
+                            left.Add(body.At[v].DistanceTo(now) / (d * parts.Person.Plan.Marks.Scale));
+                        }
+                        if (left.Count < 10) continue;
+                        left.Sort();
+                        float mean = left.Take(Math.Max(1, left.Count / 10)).Average();
+                        if (!worst.TryGetValue(j, out var w) || mean < w.Left) worst[j] = (mean, $"{script.Name} t={f / 60f:0.0}");
+                    }
+                }
+            }
+            foreach (var (j, w) in worst.OrderBy(k => k.Value.Left)) Console.WriteLine($"{name,-13} {Bone.Names[j],-6} keeps {w.Left * 100,4:0}% at {w.When}");
+        }
+        break;
+    }
     case "feet":
     {
         // Each sole against the ground under it: how deep it goes in, how far off the lower one floats,

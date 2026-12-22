@@ -828,5 +828,6 @@ public sealed class SkinWeigher
             weights[o + slot] = (float)(weights[o + slot] / (sum == 0 ? 1 : sum));
             if (weights[o + slot] == 0) bones[o + slot] = 0;
         }
+        HalfJoints.Share(bones, weights, o);
     }
 }
