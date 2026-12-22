@@ -100,7 +100,8 @@ public static class RoomScores
     }
 
     /// <summary>The things a model's own pieces are, by their shelf entries.</summary>
-    public static List<RoomThing> ThingsOf(HouseholdModel model, Func<FurniturePiece, string?> fixtureOf)
+    /// <param name="bakedDecor">The decor of a piece the house came with that is on no shelf (a television, a bookcase), by fixture.</param>
+    public static List<RoomThing> ThingsOf(HouseholdModel model, Func<FurniturePiece, string?> fixtureOf, Func<string, double>? bakedDecor = null)
     {
         var list = new List<RoomThing>();
         foreach (var piece in model.Furniture)
@@ -110,7 +111,7 @@ public static class RoomScores
             var area = mount != null ? 0 : piece.Footprint.Width * piece.Footprint.Depth;
             var fixture = fixtureOf(piece) ?? "";
             var light = entry?.Light ?? (fixture == "lamp" ? 1 : 0);
-            list.Add(new RoomThing(piece.Position, Stories.StoryOf(piece.Story), fixture, Catalog.DecorOf(piece), light, area));
+            list.Add(new RoomThing(piece.Position, Stories.StoryOf(piece.Story), fixture, Catalog.DecorOf(piece) + (entry == null && piece.Builtin != null ? bakedDecor?.Invoke(fixture) ?? 0 : 0), light, area));
         }
         return list;
     }

@@ -139,7 +139,10 @@ public static class AshLoft
     };
 
     /// <summary>The loft pieces as solid spans on the upper story: nobody walks through the sofa.</summary>
-    public static List<SolidSpan> AshLoftSolids() => ASH_LOFT_PIECES.Select((piece) =>
+    public static List<SolidSpan> AshLoftSolids() => AshLoftSolids(null);
+
+    /// <summary>The same, without the pieces a shell has taken in (<paramref name="taken"/>): those are its own to block with.</summary>
+    public static List<SolidSpan> AshLoftSolids(IReadOnlyCollection<string>? taken) => ASH_LOFT_PIECES.Where((piece) => taken == null || !taken.Contains(piece.Id)).Select((piece) =>
     {
         var alongX = piece.BlockSx >= piece.BlockSz;
         var @long = (alongX ? piece.BlockSx : piece.BlockSz) - (alongX ? piece.BlockSz : piece.BlockSx);

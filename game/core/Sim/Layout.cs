@@ -89,6 +89,20 @@ public static partial class Layout
     static bool SkipBox(int i, IReadOnlyCollection<string>? omitPieces) =>
         omitPieces != null && omitPieces.Count > 0 && Derived.FootprintIds[i] is { } id && omitPieces.Contains(id);
 
+    /// <summary>
+    /// The baked footprints that touch a rectangle of the ground (city metres), but for <paramref name="omitPieces"/>:
+    /// what the walk grid sees and an edited shell does not hold.
+    /// </summary>
+    public static IEnumerable<Box> FootprintsIn(double minX, double minZ, double maxX, double maxZ, IReadOnlyCollection<string>? omitPieces)
+    {
+        for (var i = 0; i < Derived.SolidFootprints.Length; i++)
+        {
+            var box = Derived.SolidFootprints[i];
+            if (SkipBox(i, omitPieces) || box.X + box.Sx / 2 < minX || box.X - box.Sx / 2 > maxX || box.Z + box.Sz / 2 < minZ || box.Z - box.Sz / 2 > maxZ) continue;
+            yield return box;
+        }
+    }
+
     static double Sign(double value) => value > 0 ? 1 : value < 0 ? -1 : value;
 
     /// <summary>Slide a footprint out of every wall of its house, toward the room.</summary>

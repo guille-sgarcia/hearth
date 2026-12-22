@@ -72,9 +72,19 @@ public static class Edit
         return Math.Abs(lx) <= width / 2 && Math.Abs(lz) <= depth / 2;
     }
 
-    public static FurniturePiece? FurnitureAt(HouseholdModel model, Vec2 point) =>
-        model.Furniture.FirstOrDefault((piece) =>
-            InFootprint(point, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth));
+    /// <summary>The piece under a point (on <paramref name="story"/> when given): what stands there before the rug it stands on.</summary>
+    public static FurniturePiece? FurnitureAt(HouseholdModel model, Vec2 point, double? story = null)
+    {
+        FurniturePiece? rug = null;
+        foreach (var piece in model.Furniture)
+        {
+            if (story is { } level && Stories.StoryOf(piece.Story) != level) continue;
+            if (!InFootprint(point, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) continue;
+            if (Catalog.MountOf(piece) != "flat") return piece;
+            rug ??= piece;
+        }
+        return rug;
+    }
 
     /// <summary>The player-placed floor under a point on this story.</summary>
     public static FloorSpan? FloorAt(HouseholdModel model, Vec2 point, double story = 0) =>

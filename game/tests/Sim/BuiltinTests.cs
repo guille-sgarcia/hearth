@@ -270,4 +270,186 @@ public class BuiltinTests
         Assert.False(wall.Ok);
         Assert.Equal("furniture-walls-off", B.Code(wall));
     }
+
+    /// <summary>A square house with a loft over it, a stair up its south side and a desk in the loft's far corner.</summary>
+    static HouseholdModel LoftHouse()
+    {
+        var model = new HouseholdModel { Id = "test", CityAnchor = new CityAnchor(300, 300, 0) };
+        foreach (var story in new[] { 0.0, 1.0 })
+        {
+            foreach (var wall in new[] { B.Wall($"s{story}", 0, 0, 8, 0), B.Wall($"e{story}", 8, 0, 8, 6), B.Wall($"n{story}", 8, 6, 0, 6), B.Wall($"w{story}", 0, 6, 0, 0) })
+            {
+                wall.Story = story;
+                model.Walls.Add(wall);
+            }
+        }
+        model.Openings.Add(B.Opening("door", "s0", "door", 6.4, 1, 2.05, 0));
+        // Climbs to the east: its foot at x 0.55, its landing at 5.05.
+        model.Stairs.Add(new StairRun { Id = "stair", Position = new Vec2(2.8, 0.9), Rotation = 0, Run = 3.6, Width = 1, Steps = 14, Direction = "up", Story = 0 });
+        var desk = B.Piece("desk", "desk", 0.8, 5.5, 1.0, 0.6);
+        desk.Story = 1;
+        model.Furniture.Add(desk);
+        return model;
+    }
+
+    static FurniturePiece Upstairs(string id, double x, double z, double width, double depth)
+    {
+        var piece = B.Piece(id, "cupboard", x, z, width, depth);
+        piece.Story = 1;
+        return piece;
+    }
+
+    [Fact]
+    public void AnUpperFloorIsReachedByItsStairAndRefusesWhatWallsItOff()
+    {
+        var model = LoftHouse();
+        var loft = Reach.Of(model, 1)!;
+        Assert.True(loft.ReachedAt(5.05, 0.9));
+        Assert.True(Reach.Usable(loft, model.Furniture[0]));
+        // Not over the stair's hole, nor outside the loft.
+        Assert.False(loft.Open[loft.Index(2.8, 0.9)]);
+        Assert.False(loft.ReachedAt(-0.6, 3));
+        // Without the stair nobody gets up there.
+        var cut = Model.CloneModel(model);
+        cut.Stairs.Clear();
+        Assert.False(Reach.Usable(Reach.Of(cut, 1)!, cut.Furniture[0]));
+        // A cupboard across the loft shuts its far half off.
+        var wall = Validate.TryAddFurniture(model, Upstairs("cupboard-1", 3.2, 3.9, 0.6, 3.95));
+        Assert.False(wall.Ok);
+        Assert.Equal("furniture-walls-off", B.Code(wall));
+        // One against the wall is fine; one that boxes the desk in is not.
+        Assert.True(Validate.TryAddFurniture(model, Upstairs("cupboard-2", 7.5, 4, 0.6, 1.4)).Ok);
+        var side = B.Value(Validate.TryAddFurniture(model, Upstairs("cupboard-3", 1.85, 5.1, 0.6, 1.4)));
+        var front = Validate.TryAddFurniture(side, Upstairs("cupboard-4", 0.85, 4.1, 1.3, 0.6));
+        Assert.False(front.Ok);
+        Assert.Equal("furniture-blocks-use", B.Code(front));
+    }
+
+    [Fact]
+    public void AGroundPieceAtTheStairsFootCutsTheLoftOff()
+    {
+        var model = LoftHouse();
+        var foot = B.Piece("cupboard-1", "cupboard", 0.6, 1.0, 0.6, 1.6);
+        var result = Validate.TryAddFurniture(model, foot);
+        Assert.False(result.Ok);
+        Assert.Contains(B.Code(result), new[] { "furniture-walls-off", "furniture-blocks-use" });
+    }
+
+    [Fact]
+    public void WhatTheShellHasNotTakenInStillStandsInTheWay()
+    {
+        try
+        {
+            var (_, session) = BuildPlayTests.Adopted();
+            var model = session.Model;
+            var washer = Builtins.ById("ash-washer")!;
+            // An older shell: the washer is still the lane's.
+            var older = Model.CloneModel(model);
+            older.Builtins!.Remove("ash-washer");
+            older.Furniture.RemoveAll((piece) => piece.Builtin == "ash-washer");
+            var map = Reach.Of(older)!;
+            Assert.False(map.Open[map.Index(washer.X, washer.Z)]);
+            // Cleared for good, its floor is open.
+            var gone = Reach.Of(B.Value(Validate.TryRemoveFurniture(model, Builtins.PieceId("ash-washer"))))!;
+            Assert.True(gone.Open[gone.Index(washer.X + 0.1, washer.Z)]);
+            // A piece where the washer is used from would leave nobody able to get to it, taken in or not.
+            var plug = B.Piece("cupboard-1", "cupboard", 5.7, 5.75, 0.7, 1.6);
+            Assert.Equal("furniture-blocks-use", B.Code(Validate.TryAddFurniture(older, plug)));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AshHousesUndrawnPiecesAndLoftAreItsOwnOnceAdopted()
+    {
+        try
+        {
+            BuildLife.ResetPublished();
+            var plain = Worlds.CreateLane(7);
+            var (world, session) = BuildPlayTests.Adopted();
+            var own = Hearth.Core.Sim.Layout.PROP_TEMPLATES.Where((prop) => prop.ChunkId == "ash-house").Select((prop) => prop.Id).ToList();
+            Assert.Contains("ash-loft-sofa", own);
+            foreach (var id in own)
+            {
+                var piece = Assert.Single(session.Model.Furniture, (p) => p.Builtin == id);
+                // Taking it in changes nothing about it in play.
+                var was = Obj(plain, id);
+                var now = Obj(world, id);
+                Assert.Equal((was.X, was.Z, was.UseX, was.UseZ, was.Kind, was.Story ?? 0), (now.X, now.Z, now.UseX, now.UseZ, now.Kind, now.Story ?? 0));
+                Assert.Equal(ObjectActions.FixtureOf(was), BuildLife.FixtureOfPiece(piece));
+                Assert.Equal(now.Story ?? 0, piece.Story ?? 0);
+            }
+            // The loft's sofa moves on its floor, and what it blocked is free.
+            var sofa = session.Model.Furniture.Single((p) => p.Builtin == "ash-loft-sofa");
+            var (x, z) = (sofa.Position.X, sofa.Position.Z);
+            Assert.True(Grid.CellBlocked(Grid.CellOf(x, z).Ix, Grid.CellOf(x, z).Iz, 1));
+            Apply(world, session, Revise.TryMoveFurniture(session.Model, sofa.Id, new Vec2(x, z - 1.2)));
+            Assert.Equal(z - 1.2, Obj(world, "ash-loft-sofa").Z, 3);
+            Assert.False(Grid.CellBlocked(Grid.CellOf(x, z + 0.2).Ix, Grid.CellOf(x, z + 0.2).Iz, 1));
+            // So does the washer, and a cleared bookcase leaves play.
+            Apply(world, session, Validate.TryRemoveFurniture(session.Model, Builtins.PieceId("ash-loft-bookcase")));
+            Assert.DoesNotContain(world.Objects, (obj) => obj.Id == "ash-loft-bookcase");
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void AnOlderAdoptedShellGetsThePiecesItCouldNotHaveTakenIn()
+    {
+        try
+        {
+            var (_, session) = BuildPlayTests.Adopted();
+            var older = Model.CloneModel(session.Model);
+            foreach (var id in new[] { "ash-washer", "ash-loft-sofa" })
+            {
+                older.Builtins!.Remove(id);
+                older.Furniture.RemoveAll((piece) => piece.Builtin == id);
+            }
+            older = B.Value(Validate.TryRemoveFurniture(older, Builtins.PieceId("ash-bed")));
+            var now = Builtins.Adopt(older);
+            Assert.Single(now.Furniture, (piece) => piece.Builtin == "ash-washer");
+            Assert.Single(now.Furniture, (piece) => piece.Builtin == "ash-loft-sofa");
+            // What the player had cleared stays cleared.
+            Assert.True(Builtins.Cleared(now, "ash-bed"));
+            Assert.Same(now, Builtins.Adopt(now));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void APieceTakesItsAuthoredColoursBackAndSavesAsItWas()
+    {
+        try
+        {
+            var (_, session) = BuildPlayTests.Adopted();
+            var model = session.Model;
+            var bed = Builtins.PieceId("ash-bed");
+            var was = Hearth.Core.Js.JsJson.Stringify(model);
+            var painted = B.Value(Revise.TrySetPieceFinish(model, bed, Swatches.ALL[0].Id));
+            Assert.Equal(Swatches.ALL[0].Id, painted.Furniture.Single((p) => p.Id == bed).Finish);
+            var back = B.Value(Revise.TrySetPieceFinish(painted, bed, Swatches.ORIGINAL));
+            Assert.Null(back.Furniture.Single((p) => p.Id == bed).Finish);
+            Assert.Equal(was, Hearth.Core.Js.JsJson.Stringify(back));
+            // A placed piece too, one saved with a finish.
+            var chair = B.Piece("chair-1", "seat", 6.5, 10.2, 0.5, 0.5);
+            chair.Finish = Swatches.ALL[1].Id;
+            var placed = B.Value(Validate.TryAddFurniture(model, chair));
+            placed = B.Value(Revise.TrySetPieceFinish(placed, "chair-1", Swatches.ORIGINAL));
+            Assert.Null(placed.Furniture.Single((p) => p.Id == "chair-1").Finish);
+            Assert.False(Revise.TrySetPieceFinish(model, bed, "no-such-finish").Ok);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void WhatStandsOnARugIsPickedBeforeTheRug()
+    {
+        var model = new HouseholdModel { Id = "test" };
+        var rug = Catalog.FURNISH_SHELF.Single((e) => e.Id == "runner");
+        model.Furniture.Add(new FurniturePiece { Id = "rug", Kind = "prop", Catalog = rug.Catalog, Position = new Vec2(2, 2), Footprint = new Footprint(3, 3) });
+        model.Furniture.Add(B.Piece("chair", "seat", 2, 2, 0.5, 0.5));
+        Assert.Equal("chair", Edit.FurnitureAt(model, new Vec2(2, 2))!.Id);
+        Assert.Equal("rug", Edit.FurnitureAt(model, new Vec2(3, 3))!.Id);
+        Assert.Null(Edit.FurnitureAt(model, new Vec2(2, 2), 1));
+    }
 }

@@ -37,6 +37,12 @@ public static class Swatches
         new Swatch("berry", "Berry", PAINT, "#8a3d52", 0.5),
     };
 
+    /// <summary>
+    /// The id of "no finish": the piece as it was authored. It is never stored (the piece's finish key goes), so a
+    /// piece put back is saved exactly as one never recoloured.
+    /// </summary>
+    public const string ORIGINAL = "original";
+
     static readonly Dictionary<string, Swatch> BY_ID = ALL.ToDictionary((s) => s.Id, StringComparer.Ordinal);
 
     public static bool Has(string? id) => id != null && BY_ID.ContainsKey(id);

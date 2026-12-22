@@ -124,7 +124,7 @@ public static class HomeRooms
                 things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, fixture, FixtureDecor(fixture), fixture == "lamp" ? 1 : 0, area));
             }
         }
-        if (placed) things.AddRange(RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece));
+        if (placed) things.AddRange(RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece, FixtureDecor));
         var windows = RoomScores.WindowsOf(model);
         if (structureId != null) windows.AddRange(BakedWindows(model, structureId));
         return RoomScores.Score(model, things, windows);

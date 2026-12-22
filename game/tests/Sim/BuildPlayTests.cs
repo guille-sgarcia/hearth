@@ -196,6 +196,8 @@ public class BuildPlayTests
         try
         {
             var (world, session) = Adopted();
+            // (The tub the house came with stands where the bookshelf goes.)
+            Assert.True(session.RemoveFurniture(Builtins.PieceId("ash-tub")).Ok);
             session.SetTool("prop");
             var pieces = new (string Shelf, Vec2 At, string Fixture, string Offer)[]
             {
