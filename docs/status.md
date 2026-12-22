@@ -113,7 +113,7 @@ These fix gaps left by "Make a Person as a core loop" below. The README's People
 - Before and after stills come from the Studio, the creator and `PeopleViewCheck`. The full play scene was not run.
 
 **Left**
-- The umbrella is not drawn, because the repo has no umbrella GLB. Groceries need a real bag prop.
+- Groceries need a real bag prop. (The umbrella is drawn since 22 Dec 2026: `art/sculta/umbrella.sculta`.)
 - Play figures don't keep their mesh arrays, so a shape-key change in play still reads them back (seconds) before it morphs.
 - Lying down, a skirt keeps its standing bell instead of draping.
 - On some figures, long locks fan out sideways over one shoulder, with dithered tips.

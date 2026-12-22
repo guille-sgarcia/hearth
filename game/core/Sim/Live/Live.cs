@@ -152,8 +152,9 @@ public static class Live
         }
         if (agent.Carried?.Kind is "food" or "dish") return "plate";
         if (agent.Life?.Carry is { } carry && (agent.Life.CarryUntil ?? 0) > Life.Now(world)) return carry;
-        var walking = action?.Type == "go" || agent.Channels?.Posture?.Type == "go";
-        if (walking && (agent.Story ?? 0) == 0 && Weathers.WeatherOf(world).Kind is "rain" or "storm" && !Weathers.IsSheltered(agent.X, agent.Z)) return "umbrella";
+        // (Up while standing or talking in the rain too, so it doesn't vanish at every stop; never in a seat.)
+        var onFoot = agent.Channels?.Posture?.Type is null or "go" or "idle" or "talk" && action?.Type is null or "go" or "idle" or "linger" or "talk";
+        if (onFoot && (agent.Story ?? 0) == 0 && Weathers.WeatherOf(world).Kind is "rain" or "storm" && !Weathers.IsSheltered(agent.X, agent.Z)) return "umbrella";
         return null;
     }
 

@@ -64,7 +64,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
   - The lane cab under riders (`View/StreetRides.cs`, from `street-ride.ts`).
   - Front steps (`View/FrontSteps.cs`, from `front-steps.ts`). Unlike the web build, the front doors are not lifted onto the floor.
 - **People and objects:**
-  - Held items are drawn from existing GLBs on a hand bone: a book (`open-book.glb`) and a plate (from `place-setting.glb`, kept level in the world so it lies flat on the palm), and groceries as a scaled-down `laundry-basket.glb` stand-in. Still missing: an umbrella (no GLB in the repo; it needs a Sculta prop) and a real grocery bag.
+  - Held items are drawn from existing GLBs on a hand bone: a book (`open-book.glb`) and a plate (from `place-setting.glb`, kept level in the world so it lies flat on the palm), and groceries as a scaled-down `laundry-basket.glb` stand-in, and an open umbrella (`props/outdoor/umbrella.glb`, authored in Sculta) in the rain. Still missing: a real grocery bag.
   - Seat, appliance and yard contact probes are missing (`seat-contact.ts`, `appliance-contact.ts`, `yard-contact.ts`, `clip-contact.ts`).
   - Stair picking.
 - **Bugs:**

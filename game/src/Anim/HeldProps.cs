@@ -7,7 +7,7 @@ namespace Hearth.Anim;
 /// How a thing in hand (<c>AgentSnapshot.Held</c>) is drawn: an existing prop GLB from
 /// <c>public/models</c> (copied to <c>models/</c>), or one part of it, on a hand bone. Offsets are in the
 /// hand bone's frame, which at rest is the body's (x to the figure's left, y up, z forward), metres;
-/// angles in degrees. Nothing is modelled for this: an item with no fitting prop is not drawn.
+/// angles in degrees. An item with no fitting prop is not drawn.
 /// Godot-free, so the table is tested.
 /// </summary>
 public static class HeldProps
@@ -32,7 +32,9 @@ public static class HeldProps
         /// A carried prop that stays level in the world whatever the wrist does (a plate): it is set flat,
         /// turned with the body, after each pose. Its pitch, yaw and roll are then ignored.
         /// </summary>
-        bool Level = false);
+        bool Level = false,
+        /// <summary>How far up the prop the hand holds it (an umbrella's grip above the handle's foot), metres.</summary>
+        float Grip = 0f);
 
     static readonly Dictionary<string, Prop> Table = new()
     {
@@ -44,10 +46,12 @@ public static class HeldProps
         // The reed basket (with its linen) from the decor props, small, hanging upright from the right
         // hand as a market basket (a hanging prop's offset is in an upright frame under the hand, metres).
         ["groceries"] = new("groceries", "props/decor/laundry-basket.glb", null, -1, 0.55f, -0.04f, -0.33f, 0.0f, 0, 90, 0, false),
+        // An open umbrella (art/sculta/umbrella.sculta), its shaft upright over the left hand.
+        ["umbrella"] = new("umbrella", "props/outdoor/umbrella.glb", null, 1, 1f, -0.03f, -0.075f, 0.0f, 0, 0, 0, true, Level: true, Grip: 0.14f),
     };
 
     /// <summary>Items the sim names that have no prop yet, so are not drawn.</summary>
-    public static readonly IReadOnlyList<string> Undrawn = new[] { "umbrella" };
+    public static readonly IReadOnlyList<string> Undrawn = Array.Empty<string>();
 
     /// <summary>The prop for an item, or null when there is none (the item is not drawn).</summary>
     public static Prop? For(string? item) => item != null && Table.TryGetValue(item, out var prop) ? prop : null;

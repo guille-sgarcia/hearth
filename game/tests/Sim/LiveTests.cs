@@ -52,6 +52,31 @@ public class LiveTests
         throw new InvalidOperationException("no pair");
     }
 
+    [Fact]
+    public void AnUmbrellaIsUpOnFootInTheRainAndNowhereElse()
+    {
+        var w = Calm();
+        var a = P(w, "jonah");
+        (a.X, a.Z) = (0, 0);
+        while (Weathers.IsSheltered(a.X, a.Z)) a.Z += 1;
+        var (wet, dry) = (false, false);
+        for (int block = 0; block < 400 && !(wet && dry); block++)
+        {
+            w.Clock.Day = 1 + block / 8;
+            w.Clock.Minute = block % 8 * 180 + 10;
+            var rain = Weathers.WeatherOf(w).Kind is "rain" or "storm";
+            if (rain ? wet : dry) continue;
+            a.Action = null;
+            Assert.Equal(rain ? "umbrella" : null, Live.Held(w, a));
+            a.Action = new Hearth.Core.Sim.Action { Type = "go" };
+            Assert.Equal(rain ? "umbrella" : null, Live.Held(w, a));
+            a.Action = new Hearth.Core.Sim.Action { Type = "use" };
+            Assert.Null(Live.Held(w, a));
+            if (rain) wet = true; else dry = true;
+        }
+        Assert.True(wet && dry);
+    }
+
     // ---- conversations
 
     [Fact]
