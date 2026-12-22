@@ -6,37 +6,36 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
-## Life goals, lines over people and a first-day guide (`game/`), 22 Dec 2026
+## Life goals, a purse worth minding, and a scripted player (`game/`), 22 Dec 2026
 
-Details are in `game/README.md` (Life, HUD).
+Details are in `game/README.md` (Life, HUD, A scripted player).
 
 **Added**
-- Each person can hold one life goal of three or four steps checked against real state. The player picks from three to five that suit the person. Residents pick their own. Steps pay in moodlets, memories, marks and permanent perks with a real effect. Changing goals keeps everything done.
+- Each person can hold one life goal of three or four steps checked against real state. The player picks from three to five that suit the person. Residents pick their own. Steps pay in moodlets, memories, marks and permanent perks with a real effect. Changing a goal loses nothing. Finished goals and steps go in the journal.
 - Small lines over people when a friendship, skill, want, goal, purse or mood changes, with the reason, merged and paced, with short sounds. They can be hidden in the Picture panel.
 - Alerts, bottom right, for someone at home starving or worn out, rent owed or about to be missed, and a guest at the door. Pressing one goes there.
 - A first-day guide of seven steps, in new games only.
-- Have people round: a supper at home for 6 marks.
+- Have people round: a supper at home for 14 marks.
+- Something to enjoy in every lane house, and desks for those whose job or traits ask for one. New games only.
+- A morning bill (food, upkeep, dues) that is never owed, and things to buy: better beds, baths, kitchens, seats, sets, books and desks with real effects, a supper sent in, a treat, a present. New games only for the bill and the prices.
+- `--script=`: a scripted player that clicks through Godot's own input and prints PASS or FAIL a step.
 
-**Changed in the economy, because goals showed it was broken**
+**Changed in the economy**
 - A raise now pays. Wages stayed on the first rung whatever the job said.
-- The played person's own shift counts as kept. Before, only residents who commuted built standing, so a player could never be promoted.
+- The played person's own shift counts as kept. Before, a player could never be promoted.
+- A home costs 25 days' rent instead of 4, and sells for three quarters. Cause: owning ended the only cost there was, after four days, and nothing else could be bought.
 
-**Balance** (a scripted player, 14 days each on Ash, Birch, Maple and Cedar; `HEARTH_BALANCE=1`, see `GoalBalanceTests`)
-- About 4 to 5 hours of work a day, 2 to 7 things done for the goal a day, and the purse was never empty.
-- First steps came after 0.4 to 2.4 days.
-- Whole goals: cook 5 to 6 days, friend 6 to 8, mend 5 to 12, work 8 to 11, good company 9 to 14, street 5 to 14 or a little more, savings 9 to 11 for two of four people and past 14 for the other two. A romance with someone suited took 7 to 9.
-- Hunger, energy, hygiene and company stayed healthy. Fun did not: it sat near 0 for everyone outside Ash House, because no other house has anything to enjoy at home. Build mode can fix that; the houses were left as they are.
-
-**Verified**
-- `dotnet test tests` and `taskset -c 0,1 dotnet test tests -c Release` both pass 847 tests. On the busy shared machine the timing test `Projects1000LooksInWellUnder50Ms` failed in some runs and passed when run alone.
-- `TownBench` shows no difference beyond its noise.
-- HUD stills at 1280×720 of the goals panel, the lines, the alerts and the guide, and one still of the play scene in a new game with the guide up.
+**Balance** (a scripted player, 14 days on Ash, Birch, Maple and Cedar; `HEARTH_BALANCE=1`, see `GoalBalanceTests`)
+- Average fun over 7 days, before and after the comforts, everyone living by themselves: Ash 84 and 84, Birch 41 and 80, Maple 25 and 69, Cedar 27 and 61, Willow 15 and 54, Moss 26 and 65, Orchard 24 and 68.
+- Purse after 14 days, before, then saving, then spending: Mira 1162, 622, 21. Adele 590, 138, 0. Nia 346, 225, 5. Soren 253, 171, 9. Nobody owed anything.
+- Whole goals: cook 4.5 to 7 days, friend 7 to 11, mend 4.5 to 6.5, work 9 to 11, street 6 to 13, savings 14 to 16 (over 20 for Adele, who buys the house on the way). First steps came within two days except for a few of the friend and romance goals.
+- Romance and feuds over three weeks on 32 seeds: 42 pairs dating and 24 rivalries. Residents now turn to a romance that has started before their other goals, because without that the four test seeds fell to 3 dates.
 
 **Left**
-- The camera, pace, needs and build steps of the guide, pressing an alert, and the sounds were wired but not tried by hand in the play scene.
-- With three alerts and the guide open at 1280×720 the column reaches a third of the way down the screen, so an unfolded town board may meet it.
-- Purses still grow without end. Ash House had about 1,100 marks after 14 days and little to spend them on.
-- The scripted player does not build, so the home goal's room steps are proved by tests that lay furniture, not by the 14-day runs.
+- The goal of a real home is not finished in any 14-day run: the scripted player does not build, and its room step needs building.
+- A romance finished in 14 days for one of four scripted players. The other three stayed at flirting.
+- A two-earner home that only saves still gains about 80 marks a day once it owns its house and buys nothing.
+- Better pieces look the same as plain ones, and are lost if the piece is sold in build mode.
 - The sounds were not listened to: this machine has no sound card.
 
 ## People react, a name on the lane, and the journal (`game/`), 22 Dec 2026
