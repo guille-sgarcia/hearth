@@ -66,7 +66,7 @@ public partial class TownLife : Node3D
         foreach (var obj in _session.Snapshot.Objects) pieces.Add(obj.Id);
         FurnishProps.Place(_view.Lane, this, pieces);
         _slots = new string?[Math.Clamp(MaxPassers, 0, Townsfolk.CAP)];
-        _passers = new PeopleView { MaxFigures = _slots.Length };
+        _passers = new PeopleView { MaxFigures = _slots.Length, KeepsShapes = false };
         _passers.Name = "Passers";
         AddChild(_passers);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new TownBoard(() => _session.Snapshot));

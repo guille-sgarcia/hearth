@@ -299,7 +299,7 @@ void fragment() {
     /// Hair: a strand grain along the hair; light wrapped through it (hair is never black on its shadow
     /// side); two highlights along the strands, Kajiya-Kay style: a white one shifted toward the tip
     /// and a coloured one toward the root; normals that face away bent back toward the eye. Locks end in
-    /// strand tips: the last part of a lock is cut strand by strand, not square.
+    /// strand tips: the very end of a lock is cut strand by strand, not square.
     /// </summary>
     static string HairCode(bool locks) => @"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
@@ -310,9 +310,11 @@ uniform vec3 hair_color = vec3(0.1, 0.06, 0.04);
 varying vec3 rest;
 varying vec3 strand_t;
 varying float strand_n;
+varying float gloss;
 " + Noise + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
+	gloss = COLOR.a;
 	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	TANGENT = normalize((MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz);
@@ -324,9 +326,10 @@ void fragment() {
 	// (The highlight's jitter and grain vary strand to strand, across the hair, not along it: varied
 	// along it too, the sharp highlight broke into blocks that read as dark jagged patches.)
 	strand_n = hearth_noise(vec3(UV.x * 160.0, 0.5, 9.0)) * 0.6 + hearth_noise(vec3(UV.x * 520.0, 0.5, 11.0)) * 0.4;
-" + (locks ? @"	// The tip: strands end at their own lengths over the last part of the lock.
+" + (locks ? @"	// The tip: the lock is drawn to its point by its shape; only the last of it is cut strand by strand.
+	// (Cut over a fifth of its length it read as a dithered, ragged edge from any distance.)
 	float along = UV.y * 0.25;
-	if (along > 0.8 + 0.22 * hearth_noise(vec3(UV.x * 90.0, 0.0, 7.0))) discard;
+	if (along > 0.95 + 0.07 * hearth_noise(vec3(UV.x * 30.0, 0.0, 7.0))) discard;
 " : "") + @"	vec3 hair = COLOR.rgb * 2.0 * hair_color;
 	ALBEDO = hair * (0.78 + 0.44 * strand);
 	// A normal turned away from the eye on a visible face is bent back toward it.
@@ -351,7 +354,7 @@ void light() {
 	float lit = smoothstep(-0.1, 0.35, ndl);
 	// Broken up strand by strand, so the highlight reads as hair rather than as a sheen.
 	float grain = 0.35 + 1.3 * strand_n * strand_n;
-	SPECULAR_LIGHT += (vec3(1.0, 0.97, 0.92) * s1 * 0.16 + ALBEDO * s2 * 0.3) * grain * shine * lit * ATTENUATION * LIGHT_COLOR;
+	SPECULAR_LIGHT += (vec3(1.0, 0.97, 0.92) * s1 * 0.16 + ALBEDO * s2 * 0.3) * grain * shine * gloss * lit * ATTENUATION * LIGHT_COLOR;
 }
 ";
 

@@ -139,6 +139,10 @@ public sealed class Animator
         P.HipsPos = hips;
         P.ShapeL = sl; P.ShapeR = sr;
 
+        float asleep = 0;
+        foreach (var e in Mix.Entries) if (e.State.Kind == PoseKind.Sleep) asleep += e.Weight;
+        _fig.LieDown(sum > 0 ? asleep / sum : 0);
+
         // The layers over it.
         _layer.Clear();
         Transitions(_layer);

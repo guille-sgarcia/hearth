@@ -55,14 +55,14 @@ public sealed class LiveShape
         var asset = fig.Person.Human.Asset;
         // (Read on the main thread: the kept arrays, and what each follower binds to if that is known.)
         var meshes = new List<Source>();
-        if (fig.Body.Mesh is ArrayMesh bm) meshes.Add(new Source(fig.Body, bm, true, MeshSource.Of(bm)));
-        foreach (var mi in followers) if (mi.Mesh is ArrayMesh m && m.GetSurfaceCount() > 0) meshes.Add(new Source(mi, m, false, MeshSource.Of(m)));
+        if (fig.Body.Mesh is ArrayMesh bm) meshes.Add(new Source(fig.Body, bm, true, MeshSource.Of(bm), MeshSource.PackedOf(bm)));
+        foreach (var mi in followers) if (mi.Mesh is ArrayMesh m && m.GetSurfaceCount() > 0) meshes.Add(new Source(mi, m, false, MeshSource.Of(m), MeshSource.PackedOf(m)));
         var binding = fig.LiveBinding();
         LiveShape? self = null;
         var task = Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            double tRead = 0, tBind = 0, tWrite = 0;
+            double tWrite = 0, tBind = 0;
             float[] End(double value)
             {
                 var j = JsonNode.Parse(built.ToJson())!.AsObject();
@@ -72,11 +72,16 @@ public sealed class LiveShape
             var endsTask = Task.WhenAll(Task.Run(() => End(0)), Task.Run(() => End(1)));
             // While the ends are shaped: each follower's binding to the body (kept from the warm-up, or made now).
             var bound = binding.Result;
+            // (And, for a play figure, its packed arrays opened and bound: neither waits on the renderer.)
+            int welded = asset.Welded;
+            var grid = new Lazy<Nearest>(() => new Nearest(P, welded));
+            var opened = new Opened?[meshes.Count];
+            Parallel.For(0, meshes.Count, i => { if (meshes[i].Kept is not null || meshes[i].Packed is not null) opened[i] = Open(meshes[i]); });
+            for (int i = 0; i < meshes.Count; i++) opened[i] ??= Open(meshes[i]);
             double tBound = clock.Elapsed.TotalMilliseconds;
             var ends = endsTask.Result;
             double tEnds = clock.Elapsed.TotalMilliseconds;
             var (lo, hi) = (ends[0], ends[1]);
-            int welded = asset.Welded;
             var dLo = new Vector3[welded];
             var dHi = new Vector3[welded];
             for (int v = 0; v < welded; v++)
@@ -87,17 +92,35 @@ public sealed class LiveShape
             }
             // The body's render points are its welded points, remapped; everything else follows the nearest body point.
             var remap = asset.Remap;
-            Nearest? grid = null;
             var output = new List<(MeshInstance3D, ArrayMesh, int)>();
-            foreach (var src in meshes) output.Add((src.Mi, Morph(src), src.Mesh.GetBlendShapeCount()));
+            for (int i = 0; i < meshes.Count; i++) output.Add((meshes[i].Mi, Morph(meshes[i], opened[i]!), meshes[i].Mesh.GetBlendShapeCount()));
             if (self != null)
             {
                 self.PrepareMs = clock.Elapsed.TotalMilliseconds;
-                self.Stages = $"bindings ready at {tBound:0}, ends at {tEnds:0}; read {tRead:0}, bind {tBind:0}, write {tWrite:0}";
+                self.Stages = $"arrays open and bound at {tBound:0} (the longest binding {tBind:0}), ends at {tEnds:0}, write {tWrite:0}";
             }
             return output;
 
-            ArrayMesh Morph(Source src)
+            // Each surface's arrays, blend shapes and the body point each vertex follows.
+            Opened Open(Source src)
+            {
+                var list = new Opened();
+                for (int s = 0; s < src.Mesh.GetSurfaceCount(); s++)
+                {
+                    // (Kept arrays are used as they are: the copy takes the same ones, plus two shapes.)
+                    var (arrays, kept) = src.Kept ?? src.Packed?.Open() ?? (src.Mesh.SurfaceGetArrays(s), (Godot.Collections.Array)src.Mesh.SurfaceGetBlendShapeArrays(s));
+                    int[]? to = src.Body ? null : bound.GetValueOrDefault(src.Mesh);
+                    if (!src.Body)
+                    {
+                        var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                        if (to == null || to.Length != verts.Length) { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); to = grid.Value.All(verts); tBind = Math.Max(tBind, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds); }
+                    }
+                    list.Add((arrays, kept, to));
+                }
+                return list;
+            }
+
+            ArrayMesh Morph(Source src, Opened surfaces)
             {
                 var mesh = src.Mesh;
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -106,38 +129,28 @@ public sealed class LiveShape
                 for (int i = 0; i < names; i++) copy.AddBlendShape(mesh.GetBlendShapeName(i));
                 copy.AddBlendShape("live-lo");
                 copy.AddBlendShape("live-hi");
-                for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+                for (int s = 0; s < surfaces.Count; s++)
                 {
-                    // (Kept arrays are used as they are: the copy takes the same ones, plus two shapes.)
-                    var arrays = src.Kept is { } kept ? kept.Arrays : mesh.SurfaceGetArrays(s);
-                    var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                    var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+                    var (arrays, had, to) = surfaces[s];
+                    var normals = arrays[(int)Mesh.ArrayType.Normal];
+                    int count = src.Body ? remap.Length : to!.Length;
                     var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
-                    if (src.Kept is { } k2) foreach (var sh in k2.Shapes) shapes.Add(sh.AsGodotArray());
-                    else shapes = mesh.SurfaceGetBlendShapeArrays(s);
-                    tRead += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                    int[]? to = src.Body ? null : bound.GetValueOrDefault(mesh);
-                    if (!src.Body && (to == null || to.Length != verts.Length))
-                    {
-                        grid ??= new Nearest(P, welded);
-                        to = grid.All(verts);
-                    }
-                    var a = new Vector3[verts.Length];
-                    var b = new Vector3[verts.Length];
-                    for (int r = 0; r < verts.Length; r++)
+                    foreach (var sh in had) shapes.Add(sh.AsGodotArray());
+                    var a = new Vector3[count];
+                    var b = new Vector3[count];
+                    for (int r = 0; r < count; r++)
                     {
                         int v = src.Body ? remap[r] : to![r];
                         if (v < 0) continue;
                         a[r] = dLo[v];
                         b[r] = dHi[v];
                     }
-                    tBind += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     foreach (var d in new[] { a, b })
                     {
                         var shape = new Godot.Collections.Array();
                         shape.Resize((int)Mesh.ArrayType.Max);
                         shape[(int)Mesh.ArrayType.Vertex] = d;
-                        if (normals.Length > 0) shape[(int)Mesh.ArrayType.Normal] = normals;
+                        if (normals.VariantType != Variant.Type.Nil) shape[(int)Mesh.ArrayType.Normal] = normals;
                         shapes.Add(shape);
                     }
                     Mesh.ArrayFormat format = 0;
@@ -145,6 +158,8 @@ public sealed class LiveShape
                     if (arrays[(int)Mesh.ArrayType.Custom1].VariantType != Variant.Type.Nil) format |= BodyMesh.InkFormat;
                     copy.AddSurfaceFromArrays(mesh.SurfaceGetPrimitiveType(s), arrays, shapes, null, format);
                     if (mesh.SurfaceGetMaterial(s) is { } m) copy.SurfaceSetMaterial(s, m);
+                    // (Opened for this morph alone: freed now, not at the next full collection.)
+                    if (src.Packed is not null && src.Kept is null) { arrays.Dispose(); foreach (var sh in had) sh.AsGodotArray().Dispose(); had.Dispose(); }
                     tWrite += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 }
                 return copy;
@@ -157,7 +172,9 @@ public sealed class LiveShape
     /// <summary>What the last <see cref="BindFollowers"/> did (for the bench).</summary>
     public static string LastBind { get; private set; } = "";
 
-    readonly record struct Source(MeshInstance3D Mi, ArrayMesh Mesh, bool Body, (Godot.Collections.Array Arrays, Godot.Collections.Array Shapes)? Kept);
+    sealed class Opened : List<(Godot.Collections.Array Arrays, Godot.Collections.Array Shapes, int[]? To)>;
+
+    readonly record struct Source(MeshInstance3D Mi, ArrayMesh Mesh, bool Body, (Godot.Collections.Array Arrays, Godot.Collections.Array Shapes)? Kept, PackedMesh? Packed);
 
     /// <summary>
     /// Each follower mesh's body point (welded index) per vertex, made on a worker from the kept arrays:
@@ -309,14 +326,26 @@ public sealed class LiveShape
             return best;
         }
 
-        /// <summary>The nearest body point to each of these points, across the cores.</summary>
+        /// <summary>
+        /// The body point each of these points follows, across the cores. Points in the same 4 mm cube share
+        /// one (the nearest to its middle): hair and cloth crowd many points into each, and a shape key
+        /// moves the body too smoothly for a millimetre or two to show.
+        /// </summary>
         public int[] All(Vector3[] points)
         {
+            const int chunkSize = 4096;
+            const float cube = 0.004f;
             var output = new int[points.Length];
-            System.Threading.Tasks.Parallel.For(0, (points.Length + 1023) / 1024, chunk =>
+            System.Threading.Tasks.Parallel.For(0, (points.Length + chunkSize - 1) / chunkSize, chunk =>
             {
-                int end = Math.Min(points.Length, (chunk + 1) * 1024);
-                for (int i = chunk * 1024; i < end; i++) output[i] = Of(points[i]);
+                var known = new Dictionary<(int, int, int), int>();
+                int end = Math.Min(points.Length, (chunk + 1) * chunkSize);
+                for (int i = chunk * chunkSize; i < end; i++)
+                {
+                    var at = ((int)MathF.Floor(points[i].X / cube), (int)MathF.Floor(points[i].Y / cube), (int)MathF.Floor(points[i].Z / cube));
+                    if (!known.TryGetValue(at, out int v)) known[at] = v = Of(new Vector3((at.Item1 + 0.5f) * cube, (at.Item2 + 0.5f) * cube, (at.Item3 + 0.5f) * cube));
+                    output[i] = v;
+                }
             });
             return output;
         }

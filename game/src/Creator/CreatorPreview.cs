@@ -20,6 +20,7 @@ namespace Hearth.Creator;
 /// height, a live morph) as a drag would, then shoot; with <c>--exact</c> the same edits are cut as a new figure.</item>
 /// <item><c>--suggest[=SEED]</c> write a suggested backstory for the first person (see the Story zone).</item>
 /// <item><c>--pose=stand|walk|sit|lie</c> the pose on the stage.</item>
+/// <item><c>--turns=DEG,DEG</c> after the first still, one more of the figure turned to each angle (PATH-DEG.png).</item>
 /// <item><c>--sculpt</c> shape by hand on; <c>--hover=REGION|HOTSPOT</c> light a region (or a hotspot's chips) as the pointer would.</item>
 /// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
 /// </list>
@@ -31,6 +32,9 @@ public partial class CreatorPreview : Node
     int frames = 20, waited, guard;
     string? live, hover;
     bool exact;
+    readonly Queue<int> turns = new();
+    int turned;
+    string shotBase = "";
 
     static Dictionary<string, string> Args()
     {
@@ -57,6 +61,8 @@ public partial class CreatorPreview : Node
         var args = Args();
         args.TryGetValue("shot", out shot);
         args.TryGetValue("live", out live);
+        shotBase = shot is { } sp && sp.EndsWith(".png") ? sp[..^4] : shot ?? "";
+        if (args.TryGetValue("turns", out var many)) foreach (var t in many.Split(',')) turns.Enqueue(int.Parse(t));
         args.TryGetValue("hover", out hover);
         exact = args.ContainsKey("exact");
         if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
@@ -149,6 +155,16 @@ public partial class CreatorPreview : Node
         if (image == null) { GD.Print($"no image in this display mode: {path} not written"); GetTree().Quit(); return; }
         var err = image.SavePng(path);
         GD.Print(err == Error.Ok ? $"saved {path}" : $"could not save {path}: {err}");
+        // (--turns: the same figure from its other sides, PATH-DEGREES.png.)
+        if (err == Error.Ok && turns.TryDequeue(out var to))
+        {
+            layer!.Shell.Stage.Turn((to - turned) * Math.PI / 180);
+            turned = to;
+            shot = $"{shotBase}-{to}.png";
+            waited = 0;
+            guard = 0;
+            return;
+        }
         GetTree().Quit(err == Error.Ok ? 0 : 1);
     }
 }

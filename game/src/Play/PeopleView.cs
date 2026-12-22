@@ -61,7 +61,28 @@ public partial class PeopleView : Node3D
     public event Action<string, Vector3>? Footfall;
 
     /// <summary>Figures waiting to be built or being built.</summary>
-    public int BuildQueue => Volatile.Read(ref _pending);
+    public int BuildQueue
+    {
+        get
+        {
+            int n = Volatile.Read(ref _pending);
+            // (A morph still being shaped has its exact cut to come.)
+            foreach (var rig in _rigs.Values) if (rig.Morphing != null && !rig.Queued) n++;
+            return n;
+        }
+    }
+
+    /// <summary>
+    /// Figures keep their meshes' arrays packed, a few megabytes each, so a shape change starts to show in
+    /// a fraction of a second. Off for people whose looks never change (the passers-by).
+    /// </summary>
+    public bool KeepsShapes { get; init; } = true;
+
+    Person Build(People.LookData.Appearance look)
+    {
+        if (!KeepsShapes) return Person.Build(look);
+        using (MeshSource.Packing()) return Person.Build(look);
+    }
     /// <summary>Agents with a figure in the world.</summary>
     public int Built { get; private set; }
     public int Agents => Math.Min(_rigs.Count, MaxFigures);
@@ -97,7 +118,7 @@ public partial class PeopleView : Node3D
             {
                 var allocated = GC.GetTotalAllocatedBytes();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var person = Person.Build(job.Look);
+                var person = Build(job.Look);
                 _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 _done.Enqueue((job.Id, person, job.Key));
                 Tidy(_jobs.Count == 0);
@@ -242,10 +263,11 @@ public partial class PeopleView : Node3D
             rig.ShownFlat = flat;
             return true;
         }
-        // One shape key: the morph is on (or its ends are on their way); the exact figure is cut behind it.
-        rig.Morphing = done == Figure.Edited.Waiting ? drawn : null;
+        // One shape key: the exact figure is cut behind the morph, once it is on (cut beside it, the two
+        // fought over the cores and the morph came late).
         rig.MorphKey = key;
-        Queue(rig, look);
+        if (done == Figure.Edited.Waiting) rig.Morphing = drawn;
+        else Queue(rig, look);
         return true;
     }
 
@@ -258,7 +280,9 @@ public partial class PeopleView : Node3D
             return;
         }
         var done = person.Edit(drawn);
-        if (done != Figure.Edited.Waiting) rig.Morphing = null;
+        if (done == Figure.Edited.Waiting) return;
+        rig.Morphing = null;
+        if (!rig.Queued && rig.LookRef != null) Queue(rig, rig.LookRef);
     }
 
     void Queue(Rig rig, CoreLook look)
@@ -278,7 +302,7 @@ public partial class PeopleView : Node3D
         if (!_threaded && _sync.Count > 0)
         {
             var job = _sync.Dequeue();
-            _done.Enqueue((job.Id, Person.Build(job.Look), job.Key));
+            _done.Enqueue((job.Id, Build(job.Look), job.Key));
         }
         while (_done.TryDequeue(out var done))
         {

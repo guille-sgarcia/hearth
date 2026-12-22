@@ -103,16 +103,23 @@ public partial class Figure : Node3D
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
         Mark("body mesh");
+        fig.Soles = outfit.Soles;
+        fig.SoleBones = outfit.SoleBones;
+        fig.Posing.Sets = BodySets.Of(person, fig.Soles, fig.SoleBones);
+        if (outfit.Drape is { } drape && !fig.Posing.Sets.Seat.Empty)
+        {
+            // (The skirt's lying shape is laid on the body as it sleeps.)
+            fig.Posing.Pose(PoseKind.Sleep, 0);
+            drape.LieOn(fig.Posing.Frames(), fig.Posing.Sets.Seat);
+        }
         foreach (var g in outfit.Meshes)
         {
             var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
             fig.Skeleton.AddChild(mi);
             mi.Skeleton = mi.GetPathTo(fig.Skeleton);
             fig._pieces.Add((mi, g));
+            if (g.Mesh.GetBlendShapeCount() > 0 && g.Mesh.GetBlendShapeName(0) == SkirtDrape.ShapeName) fig._draped.Add(mi);
         }
-        fig.Soles = outfit.Soles;
-        fig.SoleBones = outfit.SoleBones;
-        fig.Posing.Sets = BodySets.Of(person, fig.Soles, fig.SoleBones);
 
         // Eyes, lashes, teeth: rigid on the head bone.
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
@@ -386,6 +393,17 @@ public partial class Figure : Node3D
             bool on = i < 3 ? shape == left : shape == right;
             Body.SetBlendShapeValue(HumanMorph.MoveNames.Length + i, on ? 1 : 0);
         }
+    }
+
+    readonly List<MeshInstance3D> _draped = new();
+    float _lying;
+
+    /// <summary>How far the figure is lying down (0..1): a skirt or dress falls from its bell onto the legs and the bed.</summary>
+    public void LieDown(float amount)
+    {
+        if (_draped.Count == 0 || amount == _lying) return;
+        _lying = amount;
+        foreach (var mi in _draped) mi.SetBlendShapeValue(0, amount);
     }
 
     /// <summary>Pose the skeleton now (and the hands with it).</summary>

@@ -66,6 +66,8 @@ public sealed class Dressing
     public SkinWeigher? Weigher;
     /// <summary>Bones the clothes add to the skeleton (a skirt's hem), indexed from Bone.Count on.</summary>
     public readonly List<ExtraBone> Bones = new();
+    /// <summary>How the skirt or dress lies when the figure does (null for trousers): given the lying pose before the meshes are made.</summary>
+    public SkirtDrape? Drape;
     /// <summary>What swings those bones each frame.</summary>
     public readonly List<HairSwing> Swings = new();
 
@@ -85,6 +87,7 @@ public sealed class Dressing
             BodyField = null;
             SoftField = null;
             Weigher = null;
+            Drape = null;
             Solids.Clear();
             Solids.TrimExcess();
             _covers.Clear();

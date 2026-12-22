@@ -14,6 +14,8 @@ namespace Hearth.People;
 /// <item><c>--pose=idle|walk|sit|sleep|talk|work</c>, <c>--phase=</c>, <c>--manner=0..3</c>.</item>
 /// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>.</item>
 /// <item><c>--set=key:value,...</c> slider or style changes on every figure; <c>--only=N</c> one figure of the row.</item>
+/// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
+/// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
 /// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
 /// </list>
 /// </summary>
@@ -137,6 +139,7 @@ public partial class Studio : Node3D
         }
         static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
         args.TryGetValue("shot", out _shot);
+        _shotPath = _shot;
         if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
         _live = args.ContainsKey("live");
         // --sheet=N,STEP: N shots, STEP frames apart (path gets -00, -01...), for a contact sheet of motion.
@@ -156,6 +159,9 @@ public partial class Studio : Node3D
         HumanAsset.Load();
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
+        // --variants=k:v,k:v;k:v: one figure of the first look per variant, each with its own changes.
+        if (args.TryGetValue("variants", out var variants))
+            looks = variants.Split(';').Select(v => { var l = looks[0].Clone(); Apply(l, v); return l; }).ToList();
         // --emotions=a,b,c: one figure per emotion (the row's looks taken in turn), each wearing that face.
         string[]? emotions = args.TryGetValue("emotions", out var em) ? em.Split(',') : null;
         if (emotions is not null) looks = emotions.Select((_, i) => looks[i % looks.Count].Clone()).ToList();
@@ -209,9 +215,35 @@ public partial class Studio : Node3D
         if (view == "feet") { focus = new Vector3(_people.Count > 1 ? 0 : _people[0].Position.X, 0.1f, 0); dist = (0.7f + (_people.Count > 1 ? width * 0.9f : 0)) / zoom; yaw = 0.6f; rise = 0.25f; }
         if (args.TryGetValue("focusy", out var fy)) focus.Y = float.Parse(fy, CultureInfo.InvariantCulture);
         if (args.TryGetValue("yaw", out var yawArg)) yaw = float.Parse(yawArg, System.Globalization.CultureInfo.InvariantCulture);
+        if (args.TryGetValue("rise", out var riseArg)) rise = F(riseArg);
         _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist);
         _camera.LookAt(focus, Vector3.Up);
+        // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
+        if (args.TryGetValue("views", out var views))
+            foreach (var spec in views.Split(';'))
+            {
+                var part = spec.Split(':');
+                _views.Enqueue((part[0], part[1..].Select(F).ToArray()));
+            }
     }
+
+    readonly Queue<(string Name, float[] At)> _views = new();
+    string? _viewBase;
+
+    /// <summary>Move to the next of --views, a few frames before its still; false when there are no more.</summary>
+    bool NextView()
+    {
+        if (!_views.TryDequeue(out var v)) return false;
+        _viewBase ??= _shotPath!.EndsWith(".png") ? _shotPath[..^4] : _shotPath;
+        var a = v.At;
+        var focus = new Vector3(a[3], a[4], a[5]);
+        _camera.Position = focus + new Vector3(MathF.Sin(a[0]) * a[2], a[1] * a[2], MathF.Cos(a[0]) * a[2]);
+        _camera.LookAt(focus, Vector3.Up);
+        _shot = _shotPath = $"{_viewBase}-{v.Name}.png";
+        _frames = _shotFrames - 4;
+        return true;
+    }
+    string? _shotPath;
 
     static void Apply(Appearance look, string set)
     {
@@ -368,6 +400,7 @@ public partial class Studio : Node3D
             if (err == Error.Ok) GD.Print($"saved {path}");
             else { GD.PrintErr($"could not save {path}: {err}"); code = 1; }
         }
+        if (code == 0 && NextView()) return;
         GetTree().Quit(code);
     }
 }

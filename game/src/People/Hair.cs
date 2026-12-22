@@ -104,13 +104,18 @@ public static class HairBuilder
                 float fz = rz + thick * 0.8f + 0.004f * t;
                 float fcz = cz - (kind == "long" ? 0.05f * Smooth(chinY, chinY - 0.12f, y) : 0.006f * t);
                 if (kind == "long") fx -= 0.008f * Smooth(chinY + 0.02f, chinY - 0.06f, y);
+                // (Over the crown the fall draws in with the dome: ended flat at the dome's widest, it left a ledge round the head.)
+                float over = Math.Clamp((y - cy) / ry, 0, 0.95f), draw = MathF.Sqrt(1 - over * over);
+                fx *= draw; fz *= draw;
                 float ex = x / fx, ez = (z - fcz) / fz;
                 float fall = (MathF.Sqrt(ex * ex + ez * ez) - 1) * MathF.Min(fx, fz);
                 fall = MathF.Max(fall, bottom - y + (kind == "bob" ? 0.012f * Smooth(0.5f, 0, (z - cz) / rz) : 0.02f * MathF.Abs(x) / fx));
-                fall = MathF.Max(fall, y - cy);
-                // Long hair in front of the shoulders: none; it hangs behind them.
-                if (kind == "long") fall = Field.Smax(fall, (z - cz - 0.01f) * Smooth(chinY + 0.01f, chinY - 0.03f, y), 0.01f);
-                dd = Field.Smin(dd, fall, 0.03f);
+                fall = MathF.Max(fall, y - cy - ry * 0.85f);
+                // Long hair in front of the shoulders: none; it hangs behind them. (Brought in from well
+                // inside the hair: scaled up from nothing, the cut took the whole fall away above the chin
+                // and left the nape bare.)
+                if (kind == "long") fall = Field.Smax(fall, z - cz - 0.01f - 0.12f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, y)), 0.01f);
+                dd = Field.Smin(dd, fall, 0.03f - 0.026f * Smooth(cy - 0.05f, cy + 0.03f, y));
             }
             // Close over the skull where the dome passes inside it (the back of the head, behind the ears).
             float scalp = skin - (kind == "short" ? (style == "buzz" ? 0.0095f : 0.0075f) : 0.008f);
@@ -315,7 +320,9 @@ public static class HairBuilder
                 float along = swept.Along[v];
                 var lk = locks[swept.LockOf[v]];
                 var c = root.Lerp(hair, 0.55f + 0.45f * Smooth(0, 0.35f, along)).Lerp(tip, Smooth(0.6f, 1, along) * 0.6f) * swept.Shade[v];
-                c.A = 1;
+                // (How much of the shine it takes: hair lying flat on the chest and shoulders catches the
+                // whole highlight at once, and went grey beside the rest.)
+                c.A = kind == "long" ? 1 - 0.7f * Smooth(chinY + 0.02f, chinY - 0.05f, lp.Y) : 1;
                 colors[v] = c;
                 Weigh(lp, lk.Free, along, bones, weights, v * 4);
             });

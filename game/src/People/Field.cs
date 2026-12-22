@@ -452,23 +452,26 @@ public sealed class Field
         };
     }
 
+    /// <summary>A loft's section (radii and centre) at a height: its stations joined by smooth curves.</summary>
+    public static Func<float, (float rx, float rz, float cx, float cz)> LoftAt((float y, float rx, float rz, float cx, float cz)[] st) => y =>
+    {
+        if (y <= st[0].y) return (st[0].rx, st[0].rz, st[0].cx, st[0].cz);
+        if (y >= st[^1].y) return (st[^1].rx, st[^1].rz, st[^1].cx, st[^1].cz);
+        int i = 0;
+        while (i < st.Length - 2 && y > st[i + 1].y) i++;
+        float t = (y - st[i].y) / (st[i + 1].y - st[i].y);
+        var p0 = st[Math.Max(0, i - 1)]; var p1 = st[i]; var p2 = st[i + 1]; var p3 = st[Math.Min(st.Length - 1, i + 2)];
+        float C(float a, float b, float c, float d) => 0.5f * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+        return (C(p0.rx, p1.rx, p2.rx, p3.rx), C(p0.rz, p1.rz, p2.rz, p3.rz), C(p0.cx, p1.cx, p2.cx, p3.cx), C(p0.cz, p1.cz, p2.cz, p3.cz));
+    };
+
     /// <summary>Rings stacked up the y axis (loft): each an ellipse of radii rx, rz about (cx, cz), blended by Catmull-Rom.</summary>
     public static Shape Loft((float y, float rx, float rz, float cx, float cz)[] st)
     {
         float y0 = st[0].y, y1 = st[^1].y;
         float mx = 0, mz = 0, cxm = 0, czm = 0;
         foreach (var s in st) { mx = MathF.Max(mx, s.rx + MathF.Abs(s.cx)); mz = MathF.Max(mz, s.rz + MathF.Abs(s.cz)); }
-        (float rx, float rz, float cx, float cz) At(float y)
-        {
-            if (y <= st[0].y) return (st[0].rx, st[0].rz, st[0].cx, st[0].cz);
-            if (y >= st[^1].y) return (st[^1].rx, st[^1].rz, st[^1].cx, st[^1].cz);
-            int i = 0;
-            while (i < st.Length - 2 && y > st[i + 1].y) i++;
-            float t = (y - st[i].y) / (st[i + 1].y - st[i].y);
-            var p0 = st[Math.Max(0, i - 1)]; var p1 = st[i]; var p2 = st[i + 1]; var p3 = st[Math.Min(st.Length - 1, i + 2)];
-            float C(float a, float b, float c, float d) => 0.5f * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
-            return (C(p0.rx, p1.rx, p2.rx, p3.rx), C(p0.rz, p1.rz, p2.rz, p3.rz), C(p0.cx, p1.cx, p2.cx, p3.cx), C(p0.cz, p1.cz, p2.cz, p3.cz));
-        }
+        var At = LoftAt(st);
         return new Shape
         {
             Min = new Vector3(-mx, y0, -mz), Max = new Vector3(mx, y1, mz),
