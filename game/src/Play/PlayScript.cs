@@ -35,6 +35,8 @@ namespace Hearth.Play;
 public partial class PlayScript : Node
 {
     const double PATIENCE = 40;
+    /// <summary>Longer for what somebody has to walk to or do first.</summary>
+    const double DOING = 180;
     readonly PlaySession _session;
     readonly PlayInput _input;
     readonly PlayBuild _build;
@@ -132,7 +134,7 @@ public partial class PlayScript : Node
                 {
                     var wrong = Holds(what);
                     return not ? wrong == null ? "it is so" : null : wrong;
-                }, PATIENCE);
+                }, !not && kind is "doing" or "reaction" || what == "open Recap" ? DOING : PATIENCE);
             }
             case "shot":
             {

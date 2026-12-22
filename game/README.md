@@ -279,7 +279,7 @@ cd game && HEARTH_SHOTS=/tmp/shots godot --path . --rendering-driver vulkan --re
 
 - Input: `click hud NAME` (a button's text, tooltip or node name; `Goals/Close` looks inside a node), `click person ID`,
   `click object ID`, `click ground X,Z`, `hover hud NAME`, `key B`, `drag right DX,DY`, `wheel up N`.
-- Checks, waited for up to 40 s: `expect [not] open NODE | text T | guide STEP | goal KEY | card NAME | alert ID | pop ID |
+- Checks, waited for up to 40 s (three minutes for what somebody has to walk to): `expect [not] open NODE | text T | guide STEP | goal KEY | card NAME | alert ID | pop ID |
   near ID | doing ID WHAT | reaction A B | listed WHAT | pace N | build on | clear A B` (two parts that do not overlap).
 - Set-up, which is not input: `given ...` (a need, the purse, a place, a guest at the door, the hour) and `see X,Z,...` (the camera).
 - `shot NAME.png` saves a still in `HEARTH_SHOTS`; `wait N` frames, `wait N minutes` of the sim.

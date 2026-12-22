@@ -13,7 +13,10 @@ expect pop mira
 shot script-6-pop.png
 
 # The household.
+# (The clock is held: he would go and eat before the pointer got there.)
 see 24,2
+key Space
+expect pace 0
 given need jonah hunger 4
 click hud Jonah is starving
 expect near jonah
@@ -21,6 +24,8 @@ expect card Jonah
 click hud Put it away
 given need jonah hunger 90
 expect not alert hunger:jonah
+key Space
+expect pace 1
 
 see 24,2
 given need mira energy 3

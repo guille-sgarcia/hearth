@@ -2,20 +2,31 @@
 # godot --path game -- --script=game/scripts/stories.txt --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
 given still mira
 given at mira 13.5,3
-see 10,5,0.6,0.75,7
+see 9.6,4.6,0.6,0.7,5
 
 # Two people who know each other come into sight.
-given bond adele 30
+given bond adele 45
+given purse 400
+click hud Purse
+click hud PursePanel/A good sink
+click hud PursePanel/Close
 given still jonah
 given still adele
 given at jonah 9,5.4
 given at adele 11.2,5.4
 given unseen
 expect reaction adele jonah
+key Space
 shot script-12-reaction.png
+key Space
 
 # The day told at bedtime, by going to bed.
-given hour 21.5
+given bond jonah 45
+given hour 21.4
+wait 12 minutes
+# (Jonah would be in it by now.)
+given still jonah
+given at jonah 9,9
 given need mira energy 20
 given need mira hunger 80
 given at mira 10.6,5.4
