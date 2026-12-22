@@ -24,10 +24,12 @@ public class HeldPropsTests
             Assert.True(prop.Hand is 1 or -1);
             Assert.InRange(prop.Scale, 0.3f, 1.5f);
         }
-        // What Live.Held names: three drawn, the umbrella not (there is no umbrella prop).
-        foreach (var item in new[] { "book", "plate", "groceries" }) Assert.NotNull(HeldProps.For(item));
-        Assert.Null(HeldProps.For("umbrella"));
-        Assert.Contains("umbrella", HeldProps.Undrawn);
+        // Everything Live.Held names is drawn.
+        foreach (var item in new[] { "book", "plate", "groceries", "umbrella" }) Assert.NotNull(HeldProps.For(item));
+        Assert.Empty(HeldProps.Undrawn);
+        // An umbrella stays upright, held by its grip and not by the foot of the handle.
+        Assert.True(HeldProps.For("umbrella")!.Level);
+        Assert.InRange(HeldProps.For("umbrella")!.Grip, 0.08f, 0.2f);
         Assert.Null(HeldProps.For(null));
         // A plate is carried flat, not turned with the palm (it stood on its rim like a disc).
         Assert.True(HeldProps.For("plate")!.Level);
