@@ -102,6 +102,17 @@ public sealed class WallCutaway
     /// <summary>Whether the cutaway has this mesh as the file does: whole, in its place and its own colours.</summary>
     public bool AtRest(MeshInstance3D mesh) => !_rest.TryGetValue(mesh, out var rest) || !(rest.Stubbed || rest.Hidden || rest.Easing || rest.Tinted);
 
+    /// <summary>Whether it is the cutaway that has this mesh out of sight.</summary>
+    public bool Took(MeshInstance3D mesh) => _away.Contains(mesh) || (_rest.TryGetValue(mesh, out var rest) && rest.Hidden);
+    readonly HashSet<MeshInstance3D> _away = new();
+
+    void Put(MeshInstance3D mesh, bool shown)
+    {
+        if (mesh.Visible == shown) return;
+        mesh.Visible = shown;
+        if (shown) _away.Remove(mesh); else _away.Add(mesh);
+    }
+
     static Vector3 Facing(string face) => face switch
     {
         "s" => new Vector3(0, 0, -1),
@@ -195,7 +206,7 @@ public sealed class WallCutaway
         foreach (var (roof, structure) in _roofs)
         {
             var shown = !(viewed is not null && structure == viewed.Id);
-            if (roof.Visible != shown) roof.Visible = shown;
+            Put(roof, shown);
         }
 
         // Out in a yard beside a house: any wall or roof of it between the camera and the person is put away.
@@ -209,13 +220,13 @@ public sealed class WallCutaway
                 else Hide(wall);
             }
             foreach (var roof in beside.Roofs)
-                if (roof.Visible && Hides(LaneIndex.WorldBox(roof), camera, feet)) roof.Visible = false;
+                if (roof.Visible && Hides(LaneIndex.WorldBox(roof), camera, feet)) Put(roof, false);
         }
 
         foreach (var (canopy, box) in _canopies)
         {
             var shown = player is not { } at || !Hides(box, camera, at);
-            if (canopy.Visible != shown) canopy.Visible = shown;
+            Put(canopy, shown);
         }
 
         // Play mode can put the walls away, or leave them all standing.
@@ -236,7 +247,7 @@ public sealed class WallCutaway
         {
             var shown = true;
             foreach (var wall in walls) if (Lowered(wall)) { shown = false; break; }
-            if (mesh.Visible != shown) mesh.Visible = shown;
+            Put(mesh, shown);
         }
 
         return viewed?.Id;

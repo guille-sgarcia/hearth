@@ -69,10 +69,13 @@ public sealed partial class LaneBatches : Node3D
     readonly Queue<Batch> _finished = new();
     readonly object _lock = new();
     readonly HashSet<string> _never = new();
-    int _left;
+    /// <summary>Batches at work on a worker, and those still to be started.</summary>
+    int _flying;
+    readonly List<Batch> _waiting = new();
+    bool _told;
 
     /// <summary>All the batches are made.</summary>
-    public bool Done => Off || (_begun && _left == 0);
+    public bool Done => Off || (_begun && _flying == 0 && !_waiting.Exists(Whole));
 
     public LaneBatches(LaneIndex lane, LaneMaterials materials, WallCutaway cutaway)
     {
@@ -122,7 +125,9 @@ public sealed partial class LaneBatches : Node3D
 
         void Add(MeshInstance3D mesh, string structure, bool ofShell, bool inside)
         {
-            if (mesh.Mesh is null || mesh.Skin != null || !mesh.IsVisibleInTree() || mesh.Layers == 0) return;
+            if (mesh.Mesh is null || mesh.Skin != null || mesh.Layers == 0) return;
+            // (What the cutaway has put away for now belongs too: its batch is merged once it is back.)
+            if (!mesh.IsVisibleInTree() && !(ofShell && _cutaway.Took(mesh))) return;
             if (mesh.MaterialOverride != null && mesh.MaterialOverride is not StandardMaterial3D) return;
             if (!Batchable(mesh)) return;
             var cell = 0;
@@ -169,12 +174,11 @@ public sealed partial class LaneBatches : Node3D
                 node.VisibilityChanged += () => mine.Stale = true;
                 node.TreeExiting += () => mine.Stale = true;
             }
-            batch.Origin = batch.Box.GetCenter() with { Y = 0 };
         }
         foreach (var batch in _batches)
             foreach (var node in batch.Nodes)
                 for (var i = 0; i < node.Mesh.GetSurfaceCount(); i++) Prime(node, i);
-        _left = _batches.Count;
+        _waiting.AddRange(_batches);
         GD.Print($"Lane batches: {_batches.Sum((b) => b.Nodes.Count)} meshes into {_batches.Count}");
     }
 
@@ -216,16 +220,17 @@ public sealed partial class LaneBatches : Node3D
 
     // ---- merging
 
-    int _started;
-
     static readonly bool Headless = DisplayServer.GetName() == "headless";
     /// <summary>Frames shown so far (frames run, with no display to show them on).</summary>
     public static ulong Frames() => Headless ? Engine.GetProcessFrames() : (ulong)Engine.GetFramesDrawn();
 
     /// <summary>Read one batch's meshes a frame (that is the main thread's part) and hand them to a worker.</summary>
-    void StartNext()
+    void Start(Batch batch)
     {
-        var batch = _batches[_started++];
+        _flying++;
+        batch.Box = LaneIndex.WorldBox(batch.Nodes[0]);
+        foreach (var node in batch.Nodes) batch.Box = batch.Box.Merge(LaneIndex.WorldBox(node));
+        batch.Origin = batch.Box.GetCenter() with { Y = 0 };
         var pieces = new List<Piece>();
         var toLocal = new Transform3D(Basis.Identity, -batch.Origin);
         foreach (var node in batch.Nodes)
@@ -429,7 +434,7 @@ public sealed partial class LaneBatches : Node3D
 
     void Finish(Batch batch)
     {
-        _left--;
+        _flying--;
         if (batch.Nodes.Count == 0) return;
         (List<(ImporterMesh Mesh, bool Glass)> Drawn, ImporterMesh? Shadow) made;
         lock (_made) { made = _made[batch]; _made.Remove(batch); }
@@ -477,13 +482,19 @@ public sealed partial class LaneBatches : Node3D
     public void Update(Vector3 eye, string? viewed, string? near)
     {
         if (!_begun && Frames() > 1) Begin();
-        if (_left > 0)
+        if (_waiting.Count > 0 || _flying > 0)
         {
-            if (_started < _batches.Count) StartNext();
+            // Merged only as the file has it: a house whose walls are down waits until they are up again.
+            if (_waiting.FindIndex(Whole) is >= 0 and var next)
+            {
+                var batch = _waiting[next];
+                _waiting.RemoveAt(next);
+                Start(batch);
+            }
             Batch? ready = null;
             lock (_lock) if (_finished.Count > 0) ready = _finished.Dequeue();
             if (ready != null) Finish(ready);
-            if (_left == 0) GD.Print($"Lane batches: ready; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
+            if (!_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
         }
         foreach (var batch in _batches)
         {
