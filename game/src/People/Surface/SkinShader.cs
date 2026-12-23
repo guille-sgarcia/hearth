@@ -162,7 +162,7 @@ void light() {
 	if (ndl > 0.0) {
 		vec3 h = normalize(LIGHT + VIEW);
 		float ndh = max(dot(NORMAL, h), 0.0), vdh = max(dot(VIEW, h), 0.0);
-		float gloss = hearth_gloss(ndh, ndv, ndl, ROUGHNESS) * 0.78 + hearth_gloss(ndh, ndv, ndl, ROUGHNESS * 0.58) * 0.22;
+		float gloss = hearth_gloss(ndh, ndv, ndl, ROUGHNESS) * 0.66 + hearth_gloss(ndh, ndv, ndl, ROUGHNESS * 0.6) * 0.16;
 		SPECULAR_LIGHT += hearth_glance(0.028, vdh) * (1.0 - 0.75 * furry) * gloss * ndl * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT * mix(0.65, 1.0, sheen);
 	}
 }

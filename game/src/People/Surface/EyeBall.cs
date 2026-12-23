@@ -46,7 +46,7 @@ public static class EyeBall
     {
         var c = Hex.Linear(hex);
         float grey = c.R * 0.3f + c.G * 0.6f + c.B * 0.1f;
-        m.SetShaderParameter("iris_color", new Vector3(c.R + (grey - c.R) * 0.18f, c.G + (grey - c.G) * 0.18f, c.B + (grey - c.B) * 0.18f));
+        m.SetShaderParameter("iris_color", new Vector3(c.R + (grey - c.R) * 0.32f, c.G + (grey - c.G) * 0.32f, c.B + (grey - c.B) * 0.32f));
     }
 
     /// <summary>Tell the eye which way it is turned (<see cref="Figure.Gaze"/>): the lids over it stay where they are.</summary>
@@ -127,7 +127,7 @@ public static class EyeBall
     const string Code = @"shader_type spatial;
 uniform float radius = 0.012;
 uniform vec3 iris_color = vec3(0.1, 0.06, 0.03);
-uniform float pupil = 0.36;
+uniform float pupil = 0.34;
 uniform float turn = 0.0;
 // 1 the person's left eye, -1 the right.
 uniform float side = 1.0;
@@ -164,7 +164,7 @@ void fragment() {
 	float ct = cos(turn), st = sin(turn);
 	vec2 uv = mat2(vec2(ct, st), vec2(-st, ct)) * q;
 	vec4 map = texture(eye_map, uv * 0.5 + 0.5);
-	vec3 c = iris_color * (0.30 + 1.25 * map.r) * (1.0 - 0.6 * map.g);
+	vec3 c = iris_color * (0.20 + 0.95 * map.r) * (1.0 - 0.6 * map.g);
 	// Paler and warmer about the pupil, out to the ragged ring; darker again toward the edge.
 	float inner = 1.0 - smoothstep(0.42, 0.58, r + (map.r - 0.5) * 0.08);
 	c = mix(c, c * vec3(1.35, 1.08, 0.72) + vec3(0.018, 0.010, 0.002), inner * 0.75);

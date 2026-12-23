@@ -33,24 +33,25 @@ void vertex() {
 	strand_t = TANGENT;
 }
 void fragment() {
-	// (Forty millimetres of hair to a tile, on the locks and on the volume under them alike.)
-	vec4 s = texture(strand_map, vec2(UV.x * " + (locks ? "0.62, UV.y * 0.5" : "4.5, UV.y * 1.6") + @"));
+	// (Some thirty millimetres of hair to a tile, on the locks and on the volume under them alike.)
+	vec4 s = texture(strand_map, vec2(UV.x * " + (locks ? "0.9, UV.y * 0.6" : "6.5, UV.y * 1.8") + @"));
 	fine = s.r;
 	lean = (s.b - 0.5) * 0.7 + (s.g - 0.5) * 0.6;
 " + (locks ? @"	// The tip: the lock is drawn to its point by its shape; only the last of it is cut strand by strand.
 	float along = UV.y * 0.25;
 	if (along > 0.95 + 0.07 * hearth_noise(vec3(UV.x * 30.0, 0.0, 7.0))) discard;
-" : "") + @"	vec3 shade = COLOR.rgb * 2.0;
-	vec3 hair = hair_color * (0.86 + 0.28 * s.b) * mix(vec3(1.0), vec3(1.06, 1.0, 0.92), s.g);
+" : "") + @"	// (Held above nothing: at a lock's edge a sample beside the triangle reads past its corners, and the root of less than nothing is a black dot.)
+	vec3 shade = max(COLOR.rgb * 2.0, vec3(0.0));
+	vec3 hair = hair_color * (0.9 + 0.2 * s.b) * mix(vec3(1.0), vec3(1.06, 1.0, 0.92), s.g);
 	hair = mix(hair, vec3(0.50, 0.49, 0.47), smoothstep(0.0, 0.12, grey * 1.12 - s.b) * grey);
 	// Shade between the strands and the tufts; pale hair, which light goes through, keeps less of it.
 	float pale = smoothstep(0.05, 0.4, dot(hair, vec3(0.33)));
-	float gap = mix(0.55, 0.74, pale) + mix(0.5, 0.3, pale) * s.r;
-	float tuft = mix(0.78, 0.9, pale) + mix(0.44, 0.2, pale) * s.g;
+	float gap = mix(0.60, 0.85, pale) + mix(0.45, 0.17, pale) * s.r;
+	float tuft = mix(0.78, 0.89, pale) + mix(0.44, 0.22, pale) * s.g;
 	ALBEDO = hair * mix(shade, sqrt(shade), pale * 0.6) * gap * tuft;
 	// A normal turned away from the eye on a visible face is bent back toward it.
 	float away = dot(NORMAL, VIEW);
-	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3);
+	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3 + VIEW * 1e-4);
 	ROUGHNESS = roughness_base;
 	SPECULAR = 0.15;
 	AO = 0.45 + 0.4 * s.r;
@@ -69,7 +70,7 @@ void light() {
 	float facing = smoothstep(-0.05, 0.4, ndl), vdl = max(dot(VIEW, -LIGHT), 0.0);
 	float rim = 1.0 + 1.5 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
-	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.30) * facing * shine * gloss * light * " + (locks ? "1.0" : "0.4") + @";
+	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.30) * facing * shine * gloss * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
 }
 ";
@@ -80,7 +81,7 @@ void light() {
     /// </summary>
     public const string Lashes = @"shader_type spatial;
 render_mode cull_disabled, depth_prepass_alpha, shadows_disabled, specular_disabled;
-uniform float hairs = 58.0;
+uniform float hairs = 76.0;
 uniform vec3 lash_color = vec3(0.012, 0.008, 0.006);
 varying vec4 at;
 void vertex() { at = COLOR; }
@@ -89,7 +90,7 @@ void fragment() {
 	x = mix(x, clump + (x - clump) * 0.99, at.g) + 0.35 * sin(at.r * 91.0) * at.g + 0.15 * sin(at.r * 57.0);
 	float id = floor(x), own = fract(sin(id * 12.9898) * 43758.5453);
 	float reach = 0.62 + 0.38 * own;
-	float half_ = 0.17 * (1.0 - smoothstep(0.0, reach, at.g)) + 0.012;
+	float half_ = 0.15 * (1.0 - smoothstep(0.0, reach, at.g)) + 0.012;
 	float off = abs(fract(x) - 0.5), blur = max(fwidth(at.r * hairs) * 0.75, 0.02);
 	float hair = 1.0 - smoothstep(half_ - blur * 0.5, half_ + blur * 0.5, off);
 	// Too small to tell apart, they are the shade they add up to.

@@ -49,19 +49,21 @@ public static class Materials
     static Vector3 V(Rgb c) => new(c.R, c.G, c.B);
 
     /// <summary>
-    /// The drawn palette brought to the colours skin has. Skin of any depth is a mix of the same two pigments, so its
-    /// green stays above two fifths of its red and its blue above a quarter; the drawn browns run far more orange than
-    /// that. Lips on deeper skin are darker and browner than the skin, not the same with a gloss on.
+    /// The drawn palette brought to the colours skin has. Skin of any depth is a mix of the same two pigments, so how
+    /// green and how blue it is follows from how light it is; the drawn browns run more orange than that. Lips on deeper skin are darker and browner than the skin, not the same with a gloss on.
     /// </summary>
     static (Rgb Skin, Rgb Lip) Lifelike(Rgb skin, Rgb lip)
     {
         float light = skin.Luminance;
         float deep = Math.Clamp((0.34f - light) / 0.26f, 0, 1);
-        var s = new Rgb(skin.R * (1 - 0.05f * deep), MathF.Max(skin.G, skin.R * (0.47f + 0.12f * (1 - deep))), MathF.Max(skin.B, skin.R * (0.29f + 0.14f * (1 - deep))));
+        float fair = Math.Clamp((skin.R - 0.15f) / 0.65f, 0, 1);
+        var s = new Rgb(skin.R, MathF.Max(skin.G, skin.R * (0.38f + 0.24f * fair)), MathF.Max(skin.B, skin.R * (0.19f + 0.25f * fair)));
         // (At the lightness it had: only the hue is put right.)
         s *= light / MathF.Max(1e-4f, s.Luminance);
         var brown = new Rgb(s.R * 0.66f, s.G * 0.50f, s.B * 0.60f);
-        return (s, lip.Lerp(brown, 0.55f * deep));
+        // (The lips' red was mixed into the skin as drawn: it moves with it.)
+        lip = new Rgb(lip.R * s.R / MathF.Max(1e-4f, skin.R), lip.G * MathF.Min(1.25f, s.G / MathF.Max(1e-4f, skin.G)), lip.B * MathF.Min(1.7f, s.B / MathF.Max(1e-4f, skin.B)));
+        return (s, lip.Lerp(brown, 0.2f + 0.45f * deep));
     }
 
     /// <summary>How old a person looks, 0 (young) to 1 (an elder): lines and spots on the skin, or the share of the hair gone grey.</summary>
@@ -80,7 +82,7 @@ public static class Materials
         m.SetShaderParameter("pal_socket", V(p.Socket));
         m.SetShaderParameter("pal_lip", V(lip));
         // (The drawn finish was set for a highlight several times as strong as skin's; at its true strength it can be tighter.)
-        m.SetShaderParameter("roughness_base", p.Roughness - 0.1f);
+        m.SetShaderParameter("roughness_base", p.Roughness - 0.06f);
         m.SetShaderParameter("specular_amount", p.Specular);
         m.SetShaderParameter("freckles", p.Freckles);
         m.SetShaderParameter("regions", p.Regions);
@@ -114,7 +116,7 @@ public static class Materials
     public static Material Lashes(bool feminine)
     {
         var m = new ShaderMaterial { Shader = _lashes ??= new Shader { Code = Surfaces.HairShader.Lashes }, RenderPriority = 3 };
-        m.SetShaderParameter("hairs", feminine ? 58f : 40f);
+        m.SetShaderParameter("hairs", feminine ? 76f : 52f);
         return m;
     }
 
