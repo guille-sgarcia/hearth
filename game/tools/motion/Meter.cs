@@ -243,6 +243,90 @@ public sealed class Meter
     }
 }
 
+/// <summary>
+/// Holes in a skirt or a dress as an eye sees them: the figure is drawn from eight sides, and a patch of leg
+/// counts where the outer face of the cloth is seen close by on both sides of it (above and below, or left and
+/// right). Slits between two points of the cloth, and a calf cutting through the hem, are small for the meter
+/// of covered skin; to an eye they are what is wrong.
+/// </summary>
+public sealed class Holes
+{
+    const float Near = 0.035f, Away = 4;
+    readonly Mannequin _m;
+    readonly Raster _r = new(150, 150);
+    public double Mean, Most, Frames;
+    public string At = "";
+    /// <summary>The worst views: when, from where, how much.</summary>
+    public readonly List<(float T, float Yaw, double Area, string Where)> Seen = new();
+    public Holes(Mannequin m) => _m = m;
+
+    public Holes Look(MotionScript script, int every = 3)
+    {
+        var cloth = _m.Meshes.Where(s => s.Name is "skirt" or "mini" or "dress").ToList();
+        if (cloth.Count == 0) return this;
+        var m = _m.Parts.Person.Plan.Marks;
+        int n = 0, shown = 0;
+        for (int f = 0; f < script.Seconds * 60; f++)
+        {
+            float t = f / 60f;
+            _m.Step(script, t, 1 / 60f);
+            if (t < 0.25f || f % every != 0) continue;
+            _m.Skin();
+            var hips = _m.Puppet.Skeleton * _m.Puppet.Posing.Frames()[Bone.Hips].Origin;
+            double worst = 0;
+            for (int view = 0; view < 8; view++)
+            {
+                float yaw = view * MathF.PI / 4 + 0.3f;
+                var focus = hips - new Vector3(0, 0.27f * _m.Scale, 0);
+                _r.Look(focus + new Vector3(MathF.Sin(yaw) * Away, 0.5f, MathF.Cos(yaw) * Away), focus, 13);
+                foreach (var s in _m.Meshes)
+                {
+                    // (Arms are the body's too; hair and tops hide nothing here.)
+                    if (!s.IsBody && !cloth.Contains(s)) continue;
+                    int id = s.IsBody ? 0 : cloth.Contains(s) ? 1 : 2;
+                    _r.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided, v => id > 0 ? id : 10 + Major(s, v));
+                }
+                int w = _r.Wide, h = _r.High, reach = (int)(Near * _r.PerMetre(Away)), count = 0;
+                var on = new Dictionary<int, int>();
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int b = _r.Seen[y * w + x] - 10;
+                        if (b is not (Bone.Hips or Bone.LegL or Bone.LegR or Bone.ShinL or Bone.ShinR)) continue;
+                        bool Cloth(int dx, int dy)
+                        {
+                            for (int k = 1; k <= reach; k++)
+                            {
+                                int px = x + dx * k, py = y + dy * k;
+                                if (px < 0 || py < 0 || px >= w || py >= h) return false;
+                                int q = _r.Seen[py * w + px];
+                                if (q == 1) return true;
+                                if (q < 10) return false;
+                            }
+                            return false;
+                        }
+                        if (!((Cloth(0, 1) && Cloth(0, -1)) || (Cloth(1, 0) && Cloth(-1, 0)))) continue;
+                        count++; on[b] = on.GetValueOrDefault(b) + 1;
+                    }
+                double area = count / Math.Pow(_r.PerMetre(Away), 2) * 1e4;
+                if (area > 0.1) Seen.Add((t, yaw, area, Bone.Names[on.MaxBy(k => k.Value).Key]));
+                worst = Math.Max(worst, area);
+            }
+            n++; Mean += worst; if (worst > 0.1) shown++;
+            if (worst > Most) { Most = worst; At = $"t={t:0.00}"; }
+        }
+        Mean /= Math.Max(1, n); Frames = 100.0 * shown / Math.Max(1, n);
+        return this;
+    }
+
+    static int Major(Skinned s, int v)
+    {
+        int best = 0; for (int k = 1; k < 4; k++) if (s.Weights[v * 4 + k] > s.Weights[v * 4 + best]) best = k;
+        int b = s.Bones[v * 4 + best];
+        return b < Bone.Count ? b : Bone.Hips;
+    }
+}
+
 /// <summary>A garment's triangles in a grid, to look along a short ray.</summary>
 public sealed class TriangleGrid
 {

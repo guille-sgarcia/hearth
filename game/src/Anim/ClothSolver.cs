@@ -140,7 +140,11 @@ public sealed class ClothSolver
     /// Once every link is in: how the cloth lies on the body as it is cut (<see cref="Target"/> and <see cref="Body"/>
     /// at rest), so a proxy larger than the body there does not push the cloth off it.
     /// </summary>
-    public void Cut()
+    /// <param name="least">
+    /// By point and capsule, the least it stands off all the same (null: nothing): where the pattern itself runs into a leg,
+    /// which the rest pose stands apart, the cloth is held off that leg from the first frame.
+    /// </param>
+    public void Cut(Func<int, int, float>? least = null)
     {
         _adding.RemoveAll(k => _free[k.A] + _free[k.B] == 0);
         _links = _adding.ToArray();
@@ -149,7 +153,7 @@ public sealed class ClothSolver
         _fenced = Array.Exists(FenceBy, f => f > 0);
         for (int i = 0; i < Count; i++)
             for (int c = 0; c < Body.Length; c++)
-                _stand[i * Body.Length + c] = MathF.Min(Skin, Body[c].Distance(Target[i], out _, out _) - 0.001f);
+                _stand[i * Body.Length + c] = MathF.Min(Skin, MathF.Max(least?.Invoke(i, c) ?? float.NegativeInfinity, Body[c].Distance(Target[i], out _, out _) - 0.001f));
     }
 
     float _size = 1;

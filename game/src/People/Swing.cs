@@ -191,6 +191,9 @@ public sealed class BodyShell
         return s;
     }
 
+    /// <summary>How many of <see cref="ForSkirt"/>'s capsules, the first ones, are bars across the hips; the rest are the legs'.</summary>
+    public const int SkirtBars = 2;
+
     /// <summary>What a skirt meets: the seat and hips, the thighs, the knees and the shins.</summary>
     public static BodyShell ForSkirt(ShapedPerson person)
     {

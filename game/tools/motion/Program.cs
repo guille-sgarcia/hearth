@@ -1,6 +1,7 @@
 // The motion meter. Bodies and clothes in motion, skinned, measured and drawn on the CPU.
 //   dotnet run -c Release -- meter [--looks=a,b] [--motions=walk,sit] [--every=4] [--csv=FILE]
 //   dotnet run -c Release -- sheet --out=FILE.png [--looks=...] [--motions=...] [--cols=10] [--yaw=0.6] [--zoom=1] [--focus=Y] [--fps=60]
+//   dotnet run -c Release -- holes [--looks=skirt,dress] [--motions=...] [--every=3] [--list=8]
 //   dotnet run -c Release -- list
 using System;
 using System.Collections.Generic;
@@ -50,6 +51,33 @@ switch (args.FirstOrDefault())
             }
         }
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
+        break;
+    }
+    case "holes":
+    {
+        // Leg seen through a skirt or a dress, from eight sides: the worst side of each frame.
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                var r = new Holes(new Mannequin(parts)).Look(script, (int)Val("every", 3));
+                Console.WriteLine($"{name,-12} {script.Name,-11} holes mean {r.Mean,5:0.00} worst {r.Most,5:0.0} cm² at {r.At,-7} seen in {r.Frames,3:0}% of frames");
+                if (opt.ContainsKey("list")) foreach (var (t, yaw, area, where) in r.Seen.OrderByDescending(k => k.Area).Take((int)Val("list", 8))) Console.WriteLine($"      t={t:0.00} yaw={yaw:0.0} {area:0.0} cm² {where}");
+            }
+        }
+        break;
+    }
+    case "skirt":
+    {
+        // How the cloth is cut round the leg it is over: each point's distance off the capsules, by row and column (mm).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            var c = parts.Outfit.Swings.OfType<SkirtCloth>().First();
+            Console.WriteLine($"{name}: {c.Rows} rows");
+            for (int r = 0; r < c.Rows; r++) Console.WriteLine("  " + string.Join(" ", Enumerable.Range(0, SkirtCloth.Columns).Select(k => { var t = c.Solver.Target[r * SkirtCloth.Columns + k]; float d = 9; foreach (var b in c.Solver.Body) d = MathF.Min(d, b.Distance(t, out _, out _)); return $"{d * 1000,4:0}"; })) + $"   y {c.Solver.Target[r * SkirtCloth.Columns].Y:0.00}");
+        }
         break;
     }
     case "aim":
