@@ -62,6 +62,8 @@ public static class LifeSave
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
         if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
+        if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
+        LifeGoals.Clean(life);
         if (life.Used != null)
         {
             foreach (var id in life.Used.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Used.Remove(id);
@@ -99,6 +101,8 @@ public static class LifeSave
         state.Log = (state.Log ?? new()).Where((e) => e != null && e.Text != null).Select((e) => { e.About ??= new(); return e; }).ToList();
         state.NextId = double.IsFinite(state.NextId) && state.NextId >= 1 ? Math.Floor(state.NextId) : 1;
         state.Minute = Finite(state.Minute, -1);
+        Guide.Clean(state);
+        HomePurse.Clean(state, homes);
         if (state.Renovations != null)
         {
             var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId));

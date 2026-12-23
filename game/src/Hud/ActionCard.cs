@@ -343,6 +343,8 @@ public sealed class ActionCard
         var duty = hud.duty?.Root;
         if (duty is { Visible: true } && (size.X + one) / 2 > duty.Position.X && (size.X - one) / 2 < duty.Position.X + duty.Size.X + 12)
             left = duty.Position.X + duty.Size.X + 12;
+        // (And clear of the alerts and the guide, bottom right.)
+        if (hud.aside is { Showing: true } aside && (size.X + one) / 2 > aside.Root.Position.X - 12) right = aside.Root.Position.X - 12;
         var room = Mathf.Max(80, right - left);
         // Greedy rows, as the flow container lays them out.
         int rows = widths.Count > 0 ? 1 : 0;
@@ -361,7 +363,7 @@ public sealed class ActionCard
         widest = Mathf.Max(widest, line);
         var height = rows * rowHeight + Gap * Mathf.Max(0, rows - 1);
         Queue.Size = new Vector2(widest + 1, height);
-        var x = left > 16 ? left + (room - widest) / 2 : (size.X - widest) / 2;
+        var x = left > 16 || right < size.X - 16 ? left + (room - widest) / 2 : (size.X - widest) / 2;
         Queue.Position = new Vector2(x, size.Y - shelf - 14 - prompt - 10 - height);
     }
 }

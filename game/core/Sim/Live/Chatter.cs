@@ -132,7 +132,7 @@ public static class Chatter
             if (kind is "lands" or "flat") sour = false;
         }
         chat.Dull = landed ? 0 : chat.Dull + 1;
-        Skills.Practice(speaker, "charisma", landed ? 0.35 : 0.15);
+        if (Skills.Practice(speaker, "charisma", landed ? 0.35 : 0.15)) LiveOffers.LevelUp(world, speaker, "charisma");
         // A talk that goes well runs on; one that sours ends sooner.
         if (landed) Extend(world, group, 1.5);
         if (sour && chat.Reactions.Any((r) => r.Kind == "offends")) Extend(world, group, -3);
@@ -422,6 +422,7 @@ public static class Chatter
         shared.Chat.Asked = topic;
         shared.Chat.AskedBy = actor.Id;
         shared.Chat.AskedTo = target.Id;
+        if (actor.Role == "player") Guide.Do(world, "talk");
         // Raised on the next beat, but not cutting off a line just said.
         shared.Chat.Next = Math.Min(shared.Chat.Next, Math.Max(now, shared.Chat.At + 1));
         return new SocialResult(line, actor.Role == "player", false, started?.ReleaseIds ?? new List<string>(), started?.Moves ?? new List<SocialMove>());

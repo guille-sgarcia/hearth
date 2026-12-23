@@ -87,6 +87,8 @@ public partial class PlayBuild : Node
     {
         if (Active || !Build.IsInsideTree()) return;
         _opening = true;
+        // (Before the copy is taken, so the guide's mark is in it.)
+        _session.Post(new Hearth.Hud.HudCommand.Tried("build"));
         _pace = _session.Sim.Pace;
         _session.Sim.Pace = 0;
         try

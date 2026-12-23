@@ -76,7 +76,7 @@ public static class Link
         MirrorPurse(world);
     }
 
-    static double ClockSeconds(World world) => Math.Max(0, Math.Floor(((world.Clock.Day - 1) * 1440 + world.Clock.Minute) * 60));
+    internal static double ClockSeconds(World world) => Math.Max(0, Math.Floor(((world.Clock.Day - 1) * 1440 + world.Clock.Minute) * 60));
 
     public static void CreditWage(World world, Agent agent, double marks, string placeId, string stepId, double simSeconds)
     {

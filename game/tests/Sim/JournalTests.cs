@@ -56,6 +56,28 @@ public class JournalTests
         }
     }
 
+    [Fact]
+    public void AFinishedGoalIsOnTheDaysPageAndInTheWeeksCount()
+    {
+        var w = Fresh();
+        var mira = P(w, "mira");
+        w.Life!.Tidy["ash"] = 90;
+        mira.Life!.Goals ??= new GoalBook();
+        Assert.True(LifeGoals.Choose(w, mira, "cook"));
+        var book = mira.Life.Goals!;
+        (book.Cooked, book.Fed, book.CookDays) = (30, 30, 30);
+        mira.Skills = new List<Skill> { new() { Id = "cooking", Part = Skills.PART, Tick = 100 } };
+        while (LifeGoals.Check(w, mira)) { }
+        Assert.Contains(w.Life.Journal!.Today, (entry) => entry.Kind == "goal" && entry.Who.Contains("mira") && entry.Text.Contains("best cook"));
+        Assert.Contains(w.Life.Journal.Today, (entry) => entry.Kind == "goal_step");
+        var day = w.Clock.Day;
+        Journal.EndDay(w, day);
+        var page = w.Life.Journal.Days.Single((item) => item.Day == day);
+        Assert.Contains(page.Lines, (line) => line.Kind == "goal" && line.Top == true);
+        Journal.EndDay(w, 7);
+        Assert.Contains("1 goal reached", w.Life.Journal.Weeks.Single().Tally);
+    }
+
     static World Fresh()
     {
         var w = ReactionTests.Calm();

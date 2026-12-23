@@ -93,7 +93,7 @@ public static class Placing
         var dz = (float)(seat.Z - seat.UseZ);
         var len = MathF.Sqrt(dx * dx + dz * dz);
         if (len < 1e-6f) len = 1;
-        var fromFront = seat.Fixture is "lounge" or "bench" || (seat.Fixture == "seat" && seat.Id.StartsWith("raised-", StringComparison.Ordinal));
+        var fromFront = seat.Fixture is "lounge" or "bench" || (seat.Fixture == "seat" && Furnish.SeatedFromFront(seat.Id));
         return fromFront ? (-dx / len, -dz / len) : (dx / len, dz / len);
     }
 
@@ -229,7 +229,7 @@ public static class Placing
 
         var holdBack = StopShort(clip, fixture);
         var full = MathF.Max(0, len - holdBack);
-        var satOn = Sits.Contains(clip) && (SatOn.Contains(fixture) || (fixture == "seat" && obj.Id.StartsWith("raised-", StringComparison.Ordinal)));
+        var satOn = Sits.Contains(clip) && (SatOn.Contains(fixture) || (fixture == "seat" && Furnish.SeatedFromFront(obj.Id)));
         var settled = satOn ? MathF.Atan2(-dx, -dz) : approach;
         var yaw = approach + TurnBetween(approach, settled) * Smooth(u / 0.42f);
         var seated = Seated.Contains(clip) || clip is "sleep" or "nap";

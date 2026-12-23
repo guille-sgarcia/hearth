@@ -86,6 +86,10 @@ public partial class GameHud : CanvasLayer
     internal PicturePanel picture = null!;
     internal ActionCard card = null!;
     internal TalkBubbles talk = null!;
+    internal GoalsPanel goals = null!;
+    internal PursePanel purse = null!;
+    internal PopLines pops = null!;
+    internal AsideColumn aside = null!;
     internal JournalPanel pages = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
@@ -98,12 +102,15 @@ public partial class GameHud : CanvasLayer
     public void Attach(IHudSession next)
     {
         if (session != null) session.Notice -= OnNotice;
+        if (session != null) session.Popped -= OnPop;
         session = next;
         session.Notice += OnNotice;
+        session.Popped += OnPop;
         painted = -1;
     }
 
     void OnNotice(string line) => notices.Enqueue(line);
+    void OnPop(Hearth.Core.Sim.Pop pop) => pops?.Add(pop);
 
     /// <summary>A live portrait texture; null for the painted one.</summary>
     public Texture2D? PortraitTexture
@@ -133,10 +140,14 @@ public partial class GameHud : CanvasLayer
 
         talk = new TalkBubbles(this);
         frame.AddChild(talk.Root);
+        pops = new PopLines(this);
+        frame.AddChild(pops.Root);
         duty = new DutyPanel(this);
         frame.AddChild(duty.Root);
         life = new LifePanel(this);
         frame.AddChild(life.Root);
+        aside = new AsideColumn(this);
+        frame.AddChild(aside.Root);
         card = new ActionCard(this);
         frame.AddChild(card.Queue);
         frame.AddChild(card.Root);
@@ -145,6 +156,10 @@ public partial class GameHud : CanvasLayer
         frame.AddChild(menus.Homes);
         picture = new PicturePanel(this);
         frame.AddChild(picture.Root);
+        goals = new GoalsPanel(this);
+        frame.AddChild(goals.Root);
+        purse = new PursePanel(this);
+        frame.AddChild(purse.Root);
 
         pages = new JournalPanel(this);
         frame.AddChild(pages.Recap);
@@ -153,12 +168,39 @@ public partial class GameHud : CanvasLayer
         popups.Register(menus.People, (open) => menus.TogglePeople(open));
         popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
         popups.Register(picture.Root, (open) => picture.Toggle(open));
+        popups.Register(goals.Root, (open) => goals.Toggle(open));
+        popups.Register(purse.Root, (open) => purse.Toggle(open));
         popups.Register(card.Root, (open) => { if (!open) card.Close(); });
         frame.AddChild(morePanel);
         popups.Register(morePanel, ToggleMore);
 
         GetViewport().SizeChanged += Relayout;
         Relayout();
+    }
+
+    /// <summary>Where a person's head is on the HUD's frame, or null when they are out of sight or behind the camera.</summary>
+    internal Vector2? HeadOf(string agentId)
+    {
+        Vector3? at = Anchor?.Invoke(agentId);
+        if (at == null)
+        {
+            var talking = state?.Talks.FirstOrDefault((t) => t.AgentId == agentId);
+            if (talking != null) at = new Vector3((float)talking.X, (float)talking.Y - 2.05f, (float)talking.Z);
+            else if (Spots?.Invoke(agentId) is { } spot) at = spot;
+        }
+        if (at is not { } feet || Project?.Invoke(feet + new Vector3(0, 2.05f, 0)) is not { } p) return null;
+        return p / AppliedScale;
+    }
+
+    /// <summary>A stand-in for <see cref="Anchor"/> without drawn figures (the preview).</summary>
+    internal Func<string, Vector3?>? Spots { get; set; }
+
+    /// <summary>The rent's button, blinked for the eye (an alert about the rent).</summary>
+    internal void PulseTenure()
+    {
+        var tween = tenureButton.CreateTween().SetLoops(3);
+        tween.TweenProperty(tenureButton, "modulate", new Color(1f, 0.75f, 0.5f), 0.18f);
+        tween.TweenProperty(tenureButton, "modulate", Colors.White, 0.22f);
     }
 
     internal void ClosePopups(Control? except = null) => popups.CloseAll(except);
@@ -194,7 +236,10 @@ public partial class GameHud : CanvasLayer
         toasts.Size = new Vector2(toastWidth, 0);
         toasts.Position = new Vector2((size.X - toastWidth) / 2, 22);
         duty.Layout(size, ShelfHeight);
-        life.Layout(size);
+        life.Layout(size, ShelfHeight);
+        goals.Layout(size, ShelfHeight);
+        purse.Layout(size, ShelfHeight);
+        aside.Layout(size, ShelfHeight);
         card.Layout(size, ShelfHeight, prompt.Visible ? promptSize.Y + 14 : 0);
         menus.Layout(size, ShelfHeight);
         picture.Layout(size);
@@ -302,6 +347,12 @@ public partial class GameHud : CanvasLayer
         purseValue = Text("PurseLabel");
         funds.AddChild(purseValue);
         portraitCol.AddChild(funds);
+        // The purse opens: what the home costs, and what it could have.
+        var openPurse = Button("PurseButton", "", () => purse.Toggle(!purse.Root.Visible), "The purse: what the home costs, and what it could have");
+        openPurse.Name = "Purse";
+        openPurse.Position = new Vector2(2, 66);
+        openPurse.Size = new Vector2(72, 24);
+        portraitCol.AddChild(openPurse);
         who.AddChild(portraitCol);
 
         var identity = Column(1);
@@ -318,7 +369,7 @@ public partial class GameHud : CanvasLayer
         identity.AddChild(rentNote);
         var homeRow = Row(4);
         homeRow.AddThemeConstantOverride("separation", 4);
-        tenureButton = Button("PillButton", "", () => Post(new HudCommand.Tenure()), "Buy the home, or go back to renting it");
+        tenureButton = Button("PillButton", "", () => Post(new HudCommand.Tenure()), "Buy the home (it ends the rent; a house wants a little upkeep), or sell it and rent again");
         switchButton = Button("PillButton", "", () => Post(new HudCommand.SwitchHome(null)), "Play the other household; the street stays as it is");
         homeRow.AddChild(tenureButton);
         homeRow.AddChild(switchButton);
@@ -532,7 +583,9 @@ public partial class GameHud : CanvasLayer
         }
         card.Place();
         pages.Tick(delta);
+        aside.Fit(frame.Size, ShelfHeight);
         talk.Place();
+        pops.Place(delta);
     }
 
     void Paint(HudState s)
@@ -575,6 +628,9 @@ public partial class GameHud : CanvasLayer
         pages.Paint(s);
         card.Paint(s);
         talk.Paint(s);
+        goals.Paint(s);
+        purse.Paint(s);
+        aside.Paint(s);
         LayoutFixed();
     }
 

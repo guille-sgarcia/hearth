@@ -20,6 +20,9 @@ public static class Furnish
     {
         /// <summary>Facing its use point, as the layout's pieces do.</summary>
         public double Yaw => Math.Atan2(UseX - X, UseZ - Z);
+        /// <summary>What it is to use, where that is not its kind (an armchair is a sofa that seats one).</summary>
+        public string? As { get; init; }
+        public string Fixture => As ?? Kind;
     }
 
     public static readonly IReadOnlyList<Piece> PIECES = new Piece[]
@@ -30,6 +33,33 @@ public static class Furnish
         new("willow-sink", "sink", "willow-house", "Willow sink", -7.35, -15.0, -8.15, -15.0, 0.44, 0.54, "bathroom/pedestal-sink.glb"),
         new("moss-sink", "sink", "moss-house", "Moss sink", -24.35, -15.5, -25.15, -15.5, 0.44, 0.54, "bathroom/pedestal-sink.glb"),
         new("orchard-sink", "sink", "orchard-house", "Orchard sink", 31.65, -15.5, 30.85, -15.5, 0.44, 0.54, "bathroom/pedestal-sink.glb"),
+    };
+
+    /// <summary>
+    /// Something to enjoy in each house but Ash, by who lives there, and a desk where their work or their nature
+    /// wants one: Ren's records and Adele's books and desk (the print shop), a television and a chair before it for Nia home off the ferry,
+    /// records and an armchair for Soren, music and books for Maren up at night with her designs, a television and a
+    /// desk for Tess's clinic notes, books, a chair and a desk for Hugo of the reading room. Only a new game is given
+    /// them (<see cref="Enjoy"/>): an older save stays as it is, and what the player clears is not put back.
+    /// </summary>
+    public static readonly IReadOnlyList<Piece> COMFORTS = new Piece[]
+    {
+        new("birch-stereo", "stereo", "birch-house", "Birch record player", -17.65, 6.2, -16.85, 6.2, 0.32, 0.72, "../building/stereo.glb") { As = "radio" },
+        new("birch-bookcase", "bookcase", "birch-house", "Birch bookcase", -15.6, 7.66, -15.6, 6.9, 0.98, 0.36, "living/bookshelf.glb"),
+        new("birch-desk", "desk", "birch-house", "Birch desk", -13.0, 11.52, -13.0, 10.72, 1.28, 0.64, "bedroom/desk.glb"),
+        new("maple-television", "television", "maple-house", "Maple television", 4.35, -14.6, 5.35, -14.6, 0.32, 0.92, "../building/television.glb"),
+        new("maple-armchair", "sofa", "maple-house", "Maple armchair", 6.45, -14.6, 5.5, -14.6, 0.88, 0.9, "living/armchair.glb") { As = "seat" },
+        new("cedar-stereo", "stereo", "cedar-house", "Cedar record player", -33.65, 7.6, -32.85, 7.6, 0.32, 0.72, "../building/stereo.glb") { As = "radio" },
+        new("cedar-armchair", "sofa", "cedar-house", "Cedar armchair", -24.65, 7.6, -25.6, 7.6, 0.88, 0.9, "living/armchair.glb") { As = "seat" },
+        new("willow-stereo", "stereo", "willow-house", "Willow record player", -17.65, -14.0, -16.85, -14.0, 0.32, 0.72, "../building/stereo.glb") { As = "radio" },
+        new("willow-bookcase", "bookcase", "willow-house", "Willow bookcase", -7.34, -17.6, -8.1, -17.6, 0.36, 0.98, "living/bookshelf.glb"),
+        new("willow-desk", "desk", "willow-house", "Willow desk", -9.4, -12.48, -9.4, -13.28, 1.28, 0.64, "bedroom/desk.glb"),
+        new("moss-television", "television", "moss-house", "Moss television", -32.2, -12.36, -32.2, -13.36, 0.92, 0.32, "../building/television.glb"),
+        new("moss-armchair", "sofa", "moss-house", "Moss armchair", -32.2, -14.4, -32.2, -13.45, 0.9, 0.88, "living/armchair.glb") { As = "seat" },
+        new("moss-desk", "desk", "moss-house", "Moss desk", -26.0, -12.48, -26.0, -13.28, 1.28, 0.64, "bedroom/desk.glb"),
+        new("orchard-bookcase", "bookcase", "orchard-house", "Orchard bookcase", 20.34, -13.4, 21.1, -13.4, 0.36, 0.98, "living/bookshelf.glb"),
+        new("orchard-armchair", "sofa", "orchard-house", "Orchard armchair", 22.9, -12.65, 22.9, -13.6, 0.9, 0.88, "living/armchair.glb") { As = "seat" },
+        new("orchard-desk", "desk", "orchard-house", "Orchard desk", 29.0, -12.48, 29.0, -13.28, 1.28, 0.64, "bedroom/desk.glb"),
     };
 
     /// <summary>
@@ -60,8 +90,8 @@ public static class Furnish
         new("orchard-spare-bed-3", "bed", "orchard-house", "Orchard box-room bed", 21.15, -16.0, 23.0, -16.0, 1.98, 1.12, "bedroom/single-bed.glb"),
     };
 
-    /// <summary>Everything a house can have been given: the lane's own and the newcomers'.</summary>
-    public static IEnumerable<Piece> Every => PIECES.Concat(SPARES);
+    /// <summary>Everything a house can have been given: the lane's own, a new game's comforts and the newcomers'.</summary>
+    public static IEnumerable<Piece> Every => PIECES.Concat(COMFORTS).Concat(SPARES);
 
     static readonly string[] KEYS = { "id", "kind", "chunkId", "label", "x", "z", "yaw", "useX", "useZ", "block", "servings", "fixture", "lit", "occupantId" };
 
@@ -69,6 +99,21 @@ public static class Furnish
 
     /// <summary>A place set aside for a newcomer, empty until one comes.</summary>
     public static bool IsSpare(string id) => SPARES.Any((piece) => piece.Id == id);
+
+    /// <summary>In a house only if this world was given it: a newcomer's bed, or a new game's comfort.</summary>
+    public static bool IsExtra(string id) => IsSpare(id) || COMFORTS.Any((piece) => piece.Id == id);
+
+    static readonly HashSet<string> ARMCHAIRS = COMFORTS.Where((piece) => piece.As == "seat").Select((piece) => piece.Id).ToHashSet();
+
+    /// <summary>A seat sat in from its front, its back away from where it is walked up to (the lane's own chairs are drawn up to a table instead).</summary>
+    public static bool SeatedFromFront(string id) => id.StartsWith("raised-", StringComparison.Ordinal) || ARMCHAIRS.Contains(id);
+
+    /// <summary>Give the houses what their people enjoy (a new game, once).</summary>
+    public static void Enjoy(World world)
+    {
+        foreach (var piece in COMFORTS)
+            if (world.Objects.All((obj) => obj.Id != piece.Id) && world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) world.Objects.Add(ObjectOf(piece));
+    }
 
     /// <summary>Put in any piece a lived-in house lacks (a house with nobody in it stays as it is).</summary>
     public static void Ensure(World world)
@@ -102,7 +147,7 @@ public static class Furnish
         UseZ = piece.UseZ,
         Block = new Block(piece.Sx, piece.Sz),
         Servings = null,
-        Fixture = piece.Kind,
+        Fixture = piece.Fixture,
         Lit = null,
         OccupantId = null,
     }, KEYS);

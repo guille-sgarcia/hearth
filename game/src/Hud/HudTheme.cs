@@ -227,6 +227,8 @@ public static class HudTheme
         ButtonKind(t, "Button", bold, 12, 999, 9, 5, clear, InkA(0.07f), Green, InkA(0.72f), Ink, Cream);
         // .paces: round, Fraunces numerals.
         ButtonKind(t, "PaceButton", serif, 14, 999, 0, 0, clear, InkA(0.07f), Green, InkA(0.55f), Ink, Cream);
+        // Over the coin and the marks: a press opens the purse.
+        ButtonKind(t, "PurseButton", text, 12, 999, 0, 0, clear, InkA(0.07f), InkA(0.12f), Ink, Ink, Ink, InkA(0.14f));
         // .home-row: small outlined pills.
         ButtonKind(t, "PillButton", text, 10, 999, 8, 2, new Color(1f, 250 / 255f, 243 / 255f, 0.75f), Color.FromHtml("#fffaf3"), Ink,
             Ink, Ink, Cream, InkA(0.18f));
@@ -248,6 +250,13 @@ public static class HudTheme
         ButtonKind(t, "TopicPill", text, 11, 999, 8, 3, new Color(1f, 250 / 255f, 243 / 255f, 0.8f), Colors.White, Green, Ink, Ink, Cream, InkA(0.16f));
         ButtonKind(t, "QueueRaise", bold, 14, 999, 7, 2, new Color(246 / 255f, 239 / 255f, 228 / 255f, 0.85f), Colors.White, Ink, InkA(0.7f), Ink, Cream, null, null, 0.12f);
         Panel(t, "TalkBubble", Shadowed(Box(new Color(1f, 250 / 255f, 244 / 255f, 0.94f), 10, 8, 4, InkA(0.08f), 1), 0.14f, 8, 3));
+        // Lines over people when something changes, alerts, and the goals panel.
+        Panel(t, "PopLine", Shadowed(Box(new Color(1f, 250 / 255f, 244 / 255f, 0.96f), 10, 9, 4, InkA(0.08f), 1), 0.2f, 9, 3));
+        Label(t, "PopText", bold, 13, Ink);
+        Label(t, "PopNote", text, 11, InkA(0.7f));
+        ButtonKind(t, "AlertPill", mid, 13, 14, 12, 8, new Color(246 / 255f, 239 / 255f, 228 / 255f, 0.97f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.1f), null, 0.18f);
+        ButtonKind(t, "GoalCard", text, 12, 12, 11, 9, new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0.85f), Ink, Ink, Ink, Cream, InkA(0.12f), Ink);
+        Label(t, "GoalTitle", mid, 14, Ink);
         Label(t, "TalkTopic", bold, 9, InkA(0.5f));
         Label(t, "TalkLine", text, 11, Ink);
         Label(t, "TalkReaction", mid, 11, Ink);

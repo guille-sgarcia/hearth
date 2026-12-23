@@ -61,6 +61,9 @@ public sealed class TalkBubbles
         }
     }
 
+    /// <summary>How tall the bubble over this person is now, for a line that goes above it.</summary>
+    public float HeightOver(string agentId) => shown.TryGetValue(agentId, out var held) && IsInstanceValid(held.Panel) && held.Panel.Visible ? held.Panel.Size.Y + 6 : 0;
+
     static PanelContainer Build(HudTalk talk)
     {
         var panel = Make<PanelContainer>("TalkBubble");

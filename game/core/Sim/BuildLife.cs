@@ -503,7 +503,7 @@ public static class BuildLife
         return new SimObject
         {
             Id = piece.Id, Kind = piece.Kind, ChunkId = piece.ChunkId, Label = piece.Label, X = piece.X, Z = piece.Z, Yaw = piece.Yaw,
-            UseX = piece.UseX, UseZ = piece.UseZ, Block = new Block(piece.Sx, piece.Sz), Fixture = piece.Kind,
+            UseX = piece.UseX, UseZ = piece.UseZ, Block = new Block(piece.Sx, piece.Sz), Fixture = piece.Fixture,
         };
     }
 

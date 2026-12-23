@@ -97,6 +97,8 @@ public partial class PeopleView : Node3D
     public int Agents => Math.Min(_rigs.Count, MaxFigures);
     /// <summary>At most this many figures are built (a debugging and memory cap).</summary>
     public int MaxFigures { get; set; } = int.MaxValue;
+    /// <summary>These are drawn before the rest when only some can be (<c>--faces=ID,ID</c>).</summary>
+    public HashSet<string> Faces { get; } = new();
     int _cut;
 
     public PeopleView(bool threaded = true)
@@ -200,7 +202,7 @@ public partial class PeopleView : Node3D
                     if (!rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
                     if (!rig.Queued)
                     {
-                        var d = agent.Id == controlledId ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
+                        var d = agent.Id == controlledId ? -2 : Faces.Contains(agent.Id) ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
                         (wanted ??= new()).Add((d, rig, agent.Appearance));
                     }
                 }

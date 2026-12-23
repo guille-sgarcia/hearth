@@ -51,7 +51,7 @@ public static class HudCapture
         var cadence = HomeHousing.RentPeriodLabel(world.Economy?.RentPeriodSimSeconds ?? 0);
         var rent = home != null ? HomeHousing.RentMarks(home.HomeChunkId) : 0;
         var billed = world.Economy?.Households.FirstOrDefault((h) => h.Id == home?.Id)?.WeeklyRentMarks ?? rent;
-        var price = home != null ? HomeHousing.PurchaseMarks(home.HomeChunkId) : 0;
+        var price = home != null ? HomeHousing.PriceOf(world, home.HomeChunkId) : 0;
         var due = home != null ? HomeHousing.RentNote(world, home.Id) : "";
         var other = world.Households.FirstOrDefault((h) => h.Id != player.HouseholdId);
 
@@ -91,7 +91,8 @@ public static class HudCapture
             PurseLabel = owned ? $"{householdName} · owns" : $"{householdName} · rents {Num(billed)} {cadence}",
             RentNote = due,
             Owned = owned,
-            TenureLabel = owned ? $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
+            Rent = owned ? 0 : billed,
+            TenureLabel = owned ? HomePurse.Costs(world) ? $"Sell · {Num(HomeHousing.SaleOf(world, home!.HomeChunkId))}" : $"Rent · {Num(rent)} {cadence}" : $"Buy · {Num(price)}",
             SwitchLabel = other != null ? $"Play {StripHouse(other.Name)}" : "",
             SwitchHomeId = other?.Id,
             MoneyMode = Jobs.MoneyModeOf(world),
@@ -104,6 +105,12 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Aims = AimsOf(world, player, memberIds),
+            Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
+            HostCost = LifeGoals.HostCost(world),
+            Alerts = Attention.For(world),
+            Guide = world.Life?.Guide is { } guide ? new HudGuide(Guide.STEPS.Select((step) => (step, guide.Done.Contains(step.Id))).ToList()) : null,
+            Purse = world.LifeOff ? null : new HudPurse(HomePurse.EarnedToday(world, player.HouseholdId), HomePurse.CostsOf(world, player.HouseholdId), HomePurse.Offers(world, player), HomePurse.Extras(world, player)),
             Members = members,
             Homes = homes,
             Prompt = PromptFor(world, player),
@@ -139,6 +146,7 @@ public static class HudCapture
             Strength = feeling?.Strength ?? 0,
             Mood = Math.Round(life.Mood),
             Causes = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(4).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
+            AllCauses = life.Shown.Where((m) => Math.Abs(m.Value) >= 1).Take(12).Select((m) => new HudCause(Moods.Line(m), m.Value, m.Source)).ToList(),
             Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
             Fears = life.Fears.Select(Life.FearLabel).ToList(),
             Stage = LifeStages.Label(LifeStages.StageOf(player)),
@@ -146,6 +154,35 @@ public static class HudCapture
             Met = life.Met,
             Standing = JournalCapture.StandingOf(world, player.Id),
         };
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Agent, Suggested> SUGGESTED = new();
+    sealed class Suggested { public double At = -1; public string? Now; public List<GoalOffer> Offers = new(); }
+
+    /// <summary>The household's goals; the goals on offer are worked out again once a sim minute, or when one is taken up.</summary>
+    static List<HudAim> AimsOf(World world, Agent player, List<string> memberIds)
+    {
+        var list = new List<HudAim>();
+        if (world.LifeOff) return list;
+        foreach (var id in memberIds.OrderBy((id) => id == player.Id ? 0 : 1))
+        {
+            var agent = world.Agents.FirstOrDefault((a) => a.Id == id);
+            if (agent?.Life == null) continue;
+            var key = LifeGoals.Current(agent) ?? "";
+            var offers = SUGGESTED.GetValue(agent, (_) => new Suggested());
+            var minute = Math.Floor(Life.Now(world));
+            if (offers.At != minute || offers.Now != key)
+            {
+                offers.At = minute;
+                offers.Now = key;
+                offers.Offers = LifeGoals.Suggest(world, agent);
+            }
+            list.Add(new HudAim(agent.Id, FirstName(agent.Name), key, key.Length > 0 ? LifeGoals.TitleOf(world, agent, key) : "",
+                key.Length > 0 ? LifeGoals.StepsOf(world, agent, key) : new List<StepStand>(),
+                agent.Life.Goals?.Perks.Select(Perks.Def).Where((perk) => perk != null).Select((perk) => perk!).ToList() ?? new List<PerkDef>(),
+                offers.Offers, agent.Life.Goals?.Held.Count((held) => held.Finished != null) ?? 0));
+        }
+        return list;
     }
 
     public static string EmotionLabel(string emotion) => emotion.Length > 0 ? char.ToUpperInvariant(emotion[0]) + emotion[1..] : "Content";
@@ -438,6 +475,8 @@ public static class HudCapture
             var hint = disabled ? (hungry && !taken ? "Nothing left in it for now" : why) : "";
             return new HudCardItem(offer.Id, offer.Label, disabled, hint);
         }).ToList();
+        // A better one of it, for whoever lives with it.
+        if (HomePurse.BetterOf(world, player, obj) is { } buy) items.Add(new HudCardItem(HomePurse.OFFER, $"{buy.Label} · {Num(buy.Marks)} marks", buy.Why.Length > 0, buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect));
         return new HudCard(target, "object", obj.Label, why, items, obj.X, 0.6, obj.Z,
             Math.Max(0.45, (obj.Block?.Sx ?? 0.9) / 2), Math.Max(0.45, (obj.Block?.Sz ?? 0.9) / 2), obj.Yaw);
     }
