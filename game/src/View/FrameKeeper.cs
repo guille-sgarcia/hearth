@@ -12,7 +12,11 @@ namespace Hearth.View;
 /// </summary>
 public partial class FrameKeeper : Node
 {
+    /// <summary>Print each change (<c>--timings</c>).</summary>
+    public static bool Say;
+
     ResolutionGovernor? _governor;
+    int _times;
     Rid _viewport;
 
     public FrameKeeper() => Name = "FrameKeeper";
@@ -31,9 +35,13 @@ public partial class FrameKeeper : Node
 
     public override void _Process(double delta)
     {
-        if (!PictureSettings.Following) { _governor = null; return; }
+        if (!PictureSettings.Following || _times != PictureSettings.Times) _governor = null;
+        _times = PictureSettings.Times;
+        if (!PictureSettings.Following) return;
         _governor ??= new ResolutionGovernor(Rate(), PictureSettings.PresetScale);
         var gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport);
-        if (_governor.Frame(gpu, delta)) PictureSettings.SetScale(GetViewport(), (float)_governor.Scale);
+        if (!_governor.Frame(gpu, delta)) return;
+        PictureSettings.SetScale(GetViewport(), (float)_governor.Scale);
+        if (Say) GD.Print($"Resolution: {_governor.Scale:P0}, a frame costs the card {gpu:0.0} ms");
     }
 }

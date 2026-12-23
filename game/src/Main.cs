@@ -131,7 +131,7 @@ public partial class Main : Node3D
                 case "--bench-stops": benchStops = value; break;
                 case "--bench-frames" when value.Split(',') is [var bf, var bs] && int.TryParse(bf, out var settleFor) && int.TryParse(bs, out var sampleFor): benchFrames = (settleFor, sampleFor); break;
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
-                case "--timings": PeopleView.Timings = Field.Check = true; break;
+                case "--timings": PeopleView.Timings = Field.Check = FrameKeeper.Say = true; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--figure-lods" when value == "off": MeshData.NoLods = true; break;
                 case "--mem": memEvery = double.TryParse(value, CultureInfo.InvariantCulture, out var me) && me > 0 ? me : 1; break;

@@ -72,6 +72,8 @@ public sealed class PictureSettings
 
     /// <summary>The applied preset's own render scale.</summary>
     public static float PresetScale { get; private set; } = 1;
+    /// <summary>How often settings were applied: each time the scale starts again from the preset's.</summary>
+    public static int Times { get; private set; }
     /// <summary>The applied settings let the scale follow the frame rate.</summary>
     public static bool Following { get; private set; }
 
@@ -124,6 +126,7 @@ public sealed class PictureSettings
         viewport.MeshLodThreshold = q switch { PictureQuality.High => 1f, PictureQuality.Medium => 1.5f, _ => 2.5f };
         PresetScale = q == PictureQuality.Low ? 0.75f : 1f;
         Following = Scale is null && Auto;
+        Times++;
         SetScale(viewport, Scale ?? PresetScale);
         // The bounced light at half the picture's resolution on Medium: it is soft, and the most of what it costs.
         RenderingServer.GISetUseHalfResolution(q != PictureQuality.High);
