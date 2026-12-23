@@ -726,8 +726,8 @@ public static class FacePaint
                 float length = (0.0011f + 0.0014f * u) * (0.7f + 0.5f * random()) * (fem ? 1 : 0.8f), lean = (u - 0.42f) * 1.1f + (random() - 0.5f) * 0.35f;
                 var tip = from + new Vector2(s * MathF.Sin(lean), -MathF.Cos(lean)) * length;
                 var mid = (from + tip) / 2 + new Vector2(0, -length * 0.12f);
-                strip.Stroke([from, mid], 0.00013f, Cover(0.42f));
-                strip.Stroke([mid, tip], 0.00008f, Cover(0.3f));
+                strip.Stroke([from, mid], 0.00016f, Cover(0.6f));
+                strip.Stroke([mid, tip], 0.0001f, Cover(0.45f));
             }
             // The pink of the inner corner.
             Spot(s * (eyeX - a * 1.0f), openY + (Rim(-edge) + Lower(-edge)) / 2 - 0.0002f, 0.0014f, 0.0011f, Mult(1.08f, 0.8f, 0.8f, 0.6f));

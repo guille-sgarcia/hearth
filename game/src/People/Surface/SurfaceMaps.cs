@@ -220,8 +220,10 @@ public static class SurfaceMaps
     {
         const int S = 512;
         var h = new float[S * S];
+        int drawn = 0;
         void Line(Vector2 a, Vector2 b, Vector2 c, float wide, float deep)
         {
+            int own = ++drawn;
             const int steps = 60;
             var pts = new Vector2[steps + 1];
             for (int i = 0; i <= steps; i++) { float t = i / (float)steps, s = 1 - t; pts[i] = a * s * s + b * 2 * s * t + c * t * t; }
@@ -234,10 +236,12 @@ public static class SurfaceMaps
                     var p = new Vector2((x + 0.5f) / S, (y + 0.5f) / S);
                     float best = 9; int at = 0;
                     for (int i = 0; i <= steps; i++) { float d = p.DistanceSquaredTo(pts[i]); if (d < best) { best = d; at = i; } }
-                    float along = at / (float)steps, q = MathF.Sqrt(best) / wide;
+                    float along = at / (float)steps;
+                    // (Skin does not fold like paper: a line wavers, widens and breaks off.)
+                    float waver = Noise(along, 0.5f, 7, 1, 200 + own), q = MathF.Sqrt(best) / (wide * (0.8f + 0.6f * waver));
                     // A groove, with the skin gathered up a little on either side of it.
                     float groove = -MathF.Exp(-q * q) + 0.35f * MathF.Exp(-(q - 2) * (q - 2));
-                    float ends = Ease(0, 0.22f, along) * (1 - Ease(0.7f, 1, along));
+                    float ends = Ease(0, 0.3f, along) * (1 - Ease(0.6f, 1, along)) * (0.45f + 0.75f * waver);
                     h[y * S + x] += groove * deep * ends;
                 }
         }
@@ -245,19 +249,20 @@ public static class SurfaceMaps
         for (int k = 0; k < 4; k++)
         {
             float y = 0.12f + 0.047f * k;
-            Line(P(0.27f + 0.03f * Hash(k, 1, 7), y + 0.012f), P(0.4f, y - 0.018f), P(0.52f, y + 0.004f), 0.0055f, 0.75f);
-            Line(P(0.47f, y + 0.006f), P(0.6f, y - 0.016f), P(0.74f - 0.03f * Hash(k, 2, 7), y + 0.012f), 0.0055f, 0.75f);
+            float left = 0.25f + 0.09f * Hash(k, 1, 7), right = 0.75f - 0.09f * Hash(k, 2, 7);
+            Line(P(left, y + 0.014f), P(0.5f + 0.05f * (Hash(k, 3, 7) - 0.5f), y - 0.022f), P(right, y + 0.014f), 0.007f, k is 0 or 3 ? 0.4f : 0.7f);
+            Line(P(left + 0.06f, y + 0.026f), P(0.42f, y + 0.012f), P(0.5f, y + 0.02f), 0.0045f, 0.25f);
         }
         foreach (float s in new[] { -1f, 1f })
         {
             Vector2 Q(float x, float y) => new(0.5f + s * x, y);
-            Line(Q(0.024f + 0.006f * s, 0.30f), Q(0.018f, 0.34f), Q(0.03f, 0.375f), 0.005f, 0.8f);
-            for (int k = 0; k < 4; k++) Line(Q(0.262f, 0.385f + 0.014f * k), Q(0.30f, 0.375f + 0.022f * k), Q(0.345f, 0.345f + 0.04f * k), 0.0036f, 0.62f);
+            Line(Q(0.024f + 0.006f * s, 0.30f), Q(0.018f, 0.34f), Q(0.03f, 0.375f), 0.0055f, 0.55f);
+            for (int k = 0; k < 4; k++) Line(Q(0.262f, 0.385f + 0.014f * k), Q(0.30f, 0.375f + 0.022f * k), Q(0.345f, 0.345f + 0.04f * k), 0.004f, 0.42f);
             Line(Q(0.09f, 0.435f), Q(0.16f, 0.475f), Q(0.25f, 0.445f), 0.006f, 0.65f);
             Line(Q(0.10f, 0.452f), Q(0.15f, 0.492f), Q(0.22f, 0.478f), 0.005f, 0.4f);
-            Line(Q(0.085f, 0.575f), Q(0.145f, 0.63f), Q(0.155f, 0.735f), 0.0085f, 1);
-            Line(Q(0.135f, 0.735f), Q(0.15f, 0.775f), Q(0.13f, 0.83f), 0.007f, 0.6f);
-            for (int k = 0; k < 4; k++) Line(Q(0.018f + 0.024f * k, 0.655f), Q(0.018f + 0.022f * k, 0.675f), Q(0.016f + 0.021f * k, 0.695f), 0.003f, 0.42f);
+            Line(Q(0.085f, 0.575f), Q(0.145f, 0.63f), Q(0.155f, 0.735f), 0.012f, 1);
+            Line(Q(0.135f, 0.735f), Q(0.15f, 0.775f), Q(0.13f, 0.83f), 0.0095f, 0.5f);
+            for (int k = 0; k < 4; k++) Line(Q(0.018f + 0.024f * k, 0.655f), Q(0.018f + 0.022f * k, 0.675f), Q(0.016f + 0.021f * k, 0.695f), 0.0036f, 0.16f);
         }
         Line(P(0.44f, 0.79f), P(0.5f, 0.778f), P(0.56f, 0.79f), 0.008f, 0.45f);
         var bytes = new byte[S * S];

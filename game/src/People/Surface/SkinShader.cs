@@ -74,10 +74,10 @@ void fragment() {
 	// Blood and pigment, in patches from the size of a hand down to a freckle: what holds more blood is redder, not only darker.
 	float broad = hearth_noise(rest * 23.0) * 0.6 + hearth_noise(rest * 61.0) * 0.4;
 	float patch_ = (broad - 0.5) * 0.7 + (pores.a - 0.5) * 0.9;
-	c *= vec3(1.0) + patch_ * mix(vec3(0.05, 0.13, 0.14), vec3(0.13, 0.15, 0.16), deep) * (1.0 - lip);
-	c *= mix(1.0, pores.b, 0.22);
+	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), deep) * (1.0 - lip);
+	c *= mix(1.0, pores.b, 0.3);
 
-	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.7, 1.15, w);
+	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
 	if (face_on && face_w > 0.001) {
 		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
 		vec4 tone = texture(face_base, uv);
@@ -93,7 +93,7 @@ void fragment() {
 			c = mix(c, o.rgb, clamp(o.a * 1.15, 0.0, 1.0) * w * in_.x * in_.y);
 		}
 		c = mix(c, line_color, fine.g);
-		c = mix(c, brow_color * (0.75 + 0.5 * pores.a), fine.r);
+		c = mix(c, mix(brow_color, vec3(0.30, 0.29, 0.28), 0.55 * smoothstep(0.3, 1.0, age) * smoothstep(0.35, 0.65, pores.a)) * (0.75 + 0.5 * pores.a), fine.r);
 		hair = max(fine.r, fine.g);
 	}
 	if (freckles > 0.0) {
@@ -123,11 +123,14 @@ void fragment() {
 		if (face_w > 0.001) {
 			float e = 0.0006, h = hearth_line(rest.xy);
 			vec2 climb = vec2(hearth_line(rest.xy + vec2(e, 0.0)) - h, hearth_line(rest.xy + vec2(0.0, e)) - h) / e;
-			slope.xy += climb * 0.0021 * age * w * (1.0 - lip);
-			c *= mix(vec3(1.0), vec3(0.72, 0.60, 0.56), clamp((0.6 - h) * 2.4, 0.0, 1.0) * age * w * (1.0 - lip) * 0.8);
+			slope.xy += climb * 0.0013 * age * w * (1.0 - lip);
+			c *= mix(vec3(1.0), vec3(0.72, 0.60, 0.56), clamp((0.6 - h) * 2.4, 0.0, 1.0) * age * w * (1.0 - lip) * 0.4);
 		}
-		float spots = hearth_noise(rest * 210.0) * hearth_noise(rest * 47.0 + 9.0);
-		c *= mix(vec3(1.0), vec3(0.74, 0.62, 0.52), smoothstep(0.46, 0.62, spots) * age * 0.6 * (1.0 - lip));
+		// Here and there a spot, a few millimetres across, soft at its edge.
+		vec3 cell = rest * 115.0, id = floor(cell), at = fract(cell) - 0.5;
+		vec3 off = (vec3(hearth_hash(id + 5.0), hearth_hash(id + 17.0), hearth_hash(id + 31.0)) - 0.5) * 0.5;
+		float big = 0.10 + 0.14 * hearth_hash(id + 3.0), spot = 1.0 - smoothstep(big * 0.4, big, length(at - off) + (pores.a - 0.5) * 0.12);
+		c *= mix(vec3(1.0), vec3(0.76, 0.64, 0.54), spot * step(0.72, hearth_hash(id)) * age * 0.55 * (1.0 - lip));
 		float grey = dot(c, vec3(0.3, 0.6, 0.1));
 		c = mix(c, vec3(grey) * vec3(1.05, 0.98, 0.93), 0.16 * age);
 		pore_deep *= 1.0 + 0.8 * age;
@@ -138,7 +141,7 @@ void fragment() {
 	NORMAL = hearth_bend(NORMAL, slope * pore_deep * (1.0 - hair * 0.7), px, py, rx, ry);
 	thin = ink.w;
 	furry = hair;
-	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age, 0.36, lip * 0.8) + hair * 0.12, 0.2, 1.0);
+	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age, 0.41, lip * 0.8) + hair * 0.12, 0.2, 1.0);
 	SPECULAR = specular_amount * mix(1.0, 0.75, hair);
 	AO = mix(1.0, pores.b, 0.3);
 	AO_LIGHT_AFFECT = 0.2;

@@ -25,6 +25,11 @@ uniform float fuzz = 0.4;
 uniform float rumple = 0.08;
 // How much of the white cross threads shows (denim).
 uniform float cross_threads = 0.0;
+// Seams (Seams.Sew): how much they show, the hem's lowest edge and its turn-up, the side seam's depth as a + b · height.
+uniform float sewn = 0.0;
+uniform float hem_at = 0.0;
+uniform float hem_wide = 0.018;
+uniform vec2 side_seam = vec2(0.0);
 uniform sampler2DArray weave_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
 // The cloth's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (top, bottom, accent).
 uniform vec3 pal_top = vec3(0.8);
@@ -68,6 +73,26 @@ void fragment() {
 		c *= 1.0 + (thread.b - 0.72) * threads + worn * 0.14;
 		vec3 pale = mix(paint, vec3(0.62, 0.66, 0.70), 0.55);
 		c = mix(c, pale, clamp(thread.a + worn * 0.25, 0.0, 1.0) * cross_threads);
+	}
+	if (sewn > 0.0 && !band) {
+		// How much of a millimetre's line a pixel can still show.
+		float px_wide = length(rx) + length(ry), clear_ = sewn * (1.0 - smoothstep(0.0015, 0.005, px_wide));
+		if (clear_ > 0.0) {
+			float blur = max(px_wide * 0.5, 0.0003);
+			// Two edges sewn together: a fine gully, the cloth drawn in toward it. Then the stitches: along the hem, and beside denim's seams.
+			float d = rest.z - side_seam.x - side_seam.y * rest.y, on_side = smoothstep(0.25, 0.6, side.x);
+			float gully = exp(-d * d / (0.0011 * 0.0011)) * on_side;
+			slope.z += d / 0.0011 * gully * 0.5 * clear_;
+			c *= 1.0 - 0.32 * gully * clear_;
+			float up = rest.y - hem_at - hem_wide, turn = exp(-up * up / (0.0016 * 0.0016));
+			slope.y += up / 0.0016 * turn * 0.35 * clear_;
+			c *= 1.0 - 0.16 * turn * clear_;
+			float along = rest.x + rest.z, every = 0.0032;
+			float hem_stitch = (1.0 - smoothstep(0.0004, 0.0004 + blur, abs(up))) * smoothstep(0.25, 0.4, abs(fract(along / every) - 0.5) * 2.0);
+			float side_stitch = (1.0 - smoothstep(0.0004, 0.0004 + blur, abs(abs(d) - 0.0042))) * step(0.0, -d) * smoothstep(0.25, 0.4, abs(fract(rest.y / every) - 0.5) * 2.0) * on_side;
+			vec3 yarn = mix(c * 0.8, vec3(0.42, 0.22, 0.07), step(0.01, cross_threads) * 0.75);
+			c = mix(c, yarn, max(hem_stitch, side_stitch * step(0.01, cross_threads)) * clear_ * 0.85);
+		}
 	}
 	ALBEDO = clamp(c, 0.0, 1.0);
 	NORMAL = hearth_bend(NORMAL, slope, px, py, rx, ry);

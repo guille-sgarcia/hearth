@@ -36,7 +36,7 @@ vec3 hearth_bend(vec3 n, vec3 slope, vec3 px, vec3 py, vec3 rx, vec3 ry) {
 }
 vec3 hearth_sides(vec3 rx, vec3 ry) {
 	vec3 g = abs(cross(rx, ry)); g /= max(g.x + g.y + g.z, 1e-20);
-	g *= g; g *= g;
+	g *= g; g *= g; g *= g;
 	return g / max(g.x + g.y + g.z, 1e-20);
 }
 ";

@@ -71,7 +71,7 @@ public static class Materials
     {
         if (material is not ShaderMaterial { Shader: { } shader } m) return;
         if (shader == _skin) m.SetShaderParameter("age", age);
-        else if (shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Math.Clamp(age * 1.05f - 0.25f, 0, 0.85f));
+        else if (shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Math.Clamp(age * 1.0f - 0.25f, 0, 0.75f));
     }
 
     /// <summary>The skin's palette and finish: all a new skin tone, lip colour, lip tint or freckles needs.</summary>
@@ -143,11 +143,11 @@ public static class Materials
         var (layer, tile, relief, threads, fuzz, rumple, cross) = weave switch
         {
             // (Tiles to the metre: a little coarser than cloth is, so the weave still shows across a room.)
-            "denim" => (Surfaces.SurfaceMaps.Weave.Denim, 50f, 0.9f, 0.45f, 0.15f, 0.07f, 0.5f),
+            "denim" => (Surfaces.SurfaceMaps.Weave.Denim, 50f, 0.9f, 0.45f, 0.15f, 0.11f, 0.5f),
             // Thick wool is loose and fuzzy; a thin knit (leggings, smooth) is jersey.
-            "knit" when roughness > 0.9f => (Surfaces.SurfaceMaps.Weave.Knit, 28f, 0.8f, 0.5f, 0.75f, 0.05f, 0f),
+            "knit" when roughness > 0.9f => (Surfaces.SurfaceMaps.Weave.Knit, 28f, 1f, 0.55f, 0.75f, 0.09f, 0f),
             "knit" => (Surfaces.SurfaceMaps.Weave.Jersey, 62f, 0.8f, 0.2f, 0.25f, 0.03f, 0f),
-            _ => (Surfaces.SurfaceMaps.Weave.Plain, 62f, 0.8f, 0.3f, 0.4f, 0.09f, 0f),
+            _ => (Surfaces.SurfaceMaps.Weave.Plain, 62f, 0.8f, 0.3f, 0.4f, 0.16f, 0f),
         };
         m.SetShaderParameter("weave", layer);
         m.SetShaderParameter("tile", tile);
