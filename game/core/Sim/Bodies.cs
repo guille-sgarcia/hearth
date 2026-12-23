@@ -22,7 +22,7 @@ public static class Bodies
         value < 0.5 ? lo + (mid - lo) * value * 2 : mid + (hi - mid) * (value - 0.5) * 2;
 
     /// <summary>view/figure/person.ts worldScale.</summary>
-    public static double WorldScale(Appearance look) => Tri(look.Height, 0.92, 1, 1.08) * HouseScale(look.Frame);
+    public static double WorldScale(Appearance look) => Tri(look.Height, 0.92, 1, 1.08) * HouseScale(look.Frame) * Look.YoungLook.SizeOf(look);
 
     static double Fit(double[] c, Appearance look) =>
         c[0] + c[1] * look.Weight + c[2] * look.Muscle + c[3] * look.Shoulders + c[4] * look.Chest + c[5] * look.Hips + c[6] * look.Waist;
@@ -63,6 +63,7 @@ public static class Bodies
         var key = new StringBuilder();
         key.Append(look.Frame).Append('|').Append(look.TopStyle).Append('|').Append(look.BottomStyle).Append('|');
         foreach (var slider in Appearances.BODY_SLIDERS) key.Append(look.Slider(slider).ToString("R")).Append(',');
+        if (Look.YoungLook.YearsOf(look) is { } years) key.Append('y').Append(years.ToString("R"));
         var text = key.ToString();
         if (RADIUS.TryGetValue(text, out var cached)) return cached;
         var masculine = look.Frame == "masculine";

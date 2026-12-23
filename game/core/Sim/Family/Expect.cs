@@ -333,6 +333,7 @@ public static class Expect
         if (!Family.On(world) || Find(world, a) is not { } one) return null;
         Family.Ensure(world);
         var other = Find(world, b);
+        if (!Grown.Is(one) || other != null && (!Grown.Is(other) || SocialModel.IsKin(world, one.Id, other.Id))) return null;
         Arrive(world, new Expecting { A = a, B = b ?? "", Since = Life.Now(world) + Family.StateOf(world).People.Count, Due = Life.Now(world) }, one, other, called);
         var infant = Family.StateOf(world).Infants[^1];
         infant.Years = Math.Min(4.99, years);
@@ -342,6 +343,7 @@ public static class Expect
         var agent = Find(world, infant.Id)!;
         agent.AgeYears = years;
         agent.LifeStage = Aging.LifeStageOf(years);
+        LookApply.SetLook(agent, agent.Look);
         if (Family.PersonOf(world, agent.Id) is { } person) person.Born = null;
         return agent.Id;
     }

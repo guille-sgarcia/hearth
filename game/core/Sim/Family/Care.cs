@@ -147,6 +147,10 @@ public static class Care
         if (!ok) PutDown(world, infant);
     }
 
+    /// <summary>They have a baby in arms, not someone who walks beside them by the hand.</summary>
+    internal static bool InArms(World world, Agent agent) =>
+        world.Life?.Family?.Infants.Any((infant) => infant.Held == agent.Id && infant.Years < LittleView.STANDS) == true;
+
     static void PutDown(World world, Infant infant)
     {
         if (Find(world, infant.Held)?.Life is { Carry: "baby" } life) (life.Carry, life.CarryUntil) = (null, null);

@@ -286,7 +286,12 @@ public static partial class Life
         var years = Aging.YearsOf(agent);
         var whole = Math.Floor(years);
         var marked = whole > life.Years && Lifespan.Marked(world, life.Years, whole);
-        if (whole > life.Years) life.Years = whole;
+        if (whole > life.Years)
+        {
+            life.Years = whole;
+            // (Still growing: a year taller, and at eighteen drawn as themselves.)
+            if (whole <= Grown.YEARS) Look.LookApply.SetLook(agent, agent.Look);
+        }
         if (marked)
         {
             var name = First(agent);

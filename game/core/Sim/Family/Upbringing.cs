@@ -290,7 +290,7 @@ public static class Upbringing
 
     internal static bool HasHomework(World world, Agent agent) => Minor(agent) && agent.Life?.Youth is { } youth && youth.Schooled >= world.Clock.Day - 2 && youth.Schooled > youth.Homework;
 
-    internal static void HomeworkDone(World world, Agent agent)
+    public static void HomeworkDone(World world, Agent agent)
     {
         if (!Minor(agent) || YouthOf(agent) is not { } youth) return;
         youth.Homework = world.Clock.Day;
@@ -314,7 +314,7 @@ public static class Upbringing
     }
 
     /// <summary>Two played together: the young one's fun, and a friendship.</summary>
-    internal static void Played(World world, Agent a, Agent b)
+    public static void Played(World world, Agent a, Agent b)
     {
         foreach (var (me, other) in new[] { (a, b), (b, a) })
         {

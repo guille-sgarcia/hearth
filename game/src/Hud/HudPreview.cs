@@ -96,7 +96,6 @@ public partial class HudPreview : Node
         hud = new GameHud { Name = "Hud" };
         if (args.TryGetValue("scale", out var scale)) hud.prefs.Scale = float.Parse(scale, CultureInfo.InvariantCulture);
         // A plain stand-in for the play camera, so the action card has somewhere to hang.
-        hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Project = (p) =>
         {
             var size = GetViewport().GetVisibleRect().Size;
@@ -105,16 +104,20 @@ public partial class HudPreview : Node
         hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
         hud.Spots = (id) => world.Agents.FirstOrDefault((a) => a.Id == id) is { } who ? new Vector3((float)who.X, 0, (float)who.Z) : null;
         AddChild(hud);
+        hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Attach(session);
     }
 
     /// <summary><c>--family</c>: the played person with a partner, a baby, a child at school, parents and a niece; <c>--family=ask</c>: a partner asking.</summary>
     static void FamilyOf(World world, bool ask)
     {
+        // (Families live by the lane's calendar, which the plain stand-in world leaves off.)
+        Town.Ensure(world).Rhythm = true;
         Life.Ensure(world);
         Family.Ensure(world);
         var player = world.Agents.First((a) => a.Role == "player");
-        var other = world.Agents.First((a) => a.HouseholdId == player.HouseholdId && a != player);
+        var other = world.Agents.First((a) => a.HouseholdId != player.HouseholdId && LifeStages.RomanceFits(world, player, a));
+        Life.Relocate(world, other, player.HouseholdId);
         Life.Couple(world, player, other, "living");
         Family.Pair(world, player.Id, other.Id);
         var state = Family.StateOf(world);
@@ -130,7 +133,7 @@ public partial class HudPreview : Node
         (sister.Parents, sister.Died, sister.Aged) = (new() { "edda", "anton" }, null, null);
         state.People.First((one) => one.Id == "edda").Partners = new() { "anton" };
         Expect.Give(world, player.Id, other.Id, 9);
-        Expect.Give(world, player.Id, other.Id, 20);
+        Expect.Give(world, player.Id, other.Id, 6);
         Expect.Give(world, player.Id, other.Id, 0.4);
         state.Infants[^1].Crying = Life.Now(world);
         state.Infants[^1].Fed = 20;

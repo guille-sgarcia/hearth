@@ -170,7 +170,8 @@ public static class HumanLook
         // (Insertion order matters only for float summation order; a list of names keeps it as in TS.)
         var out_ = new Dictionary<string, double>();
         void Put(string name, double w) { if (w != 0) out_[name] = (out_.TryGetValue(name, out var o) ? o : 0) + w; }
-        double male = FrameGender(look.Frame);
+        // (Before thirteen a boy's and a girl's body and face are much alike: both sit near the middle.)
+        double male = Growth.Frame(look, FrameGender(look.Frame));
         double female = 1 - male;
         var muscle = Levels(Math.Max(MacroValue(look.Muscle), 0.25 + 0.625 * look.Muscle));
         var weight = Levels(MacroValue(look.Weight));

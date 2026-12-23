@@ -40,6 +40,7 @@ public partial class Main : Node3D
     OrbitCamera _camera = null!;
     LaneView _view = null!;
     PeopleView _people = null!;
+    LittleOnes _little = null!;
     DebugOverlay _overlay = null!;
     PlaySession _session = null!;
     GameHud _hud = null!;
@@ -203,6 +204,7 @@ public partial class Main : Node3D
         PortraitView.Watch(GetTree(), _people);
         _people.Beds = new BedFinder(_view.Lane, GetTree().Root);
         AddChild(_people);
+        AddChild(_little = new LittleOnes());
         _sound = new Soundscape { Name = "Sound" };
         AddChild(_sound);
         _people.Footfall += (id, at) => _sound.Step(at, SurfaceAt(at), id == _session.ControlledId);
@@ -387,6 +389,7 @@ public partial class Main : Node3D
         _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
+        _little.Sync(_session.Snapshot, near);
         _portrait.Follow(_session.ControlledId, delta);
         Listen(delta);
         FrameTalk();

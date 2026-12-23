@@ -380,6 +380,7 @@ public static class LifeGoals
 
         new("school", (_) => "Do well at school", (_) => new()
         {
+            new("Go to school on 5 days", (x) => (x.Me.Life?.Youth?.SchoolDays ?? 5, 5)),
             new("Do the homework on 3 days", (x) => (x.Me.Life?.Youth?.HomeworkDays ?? 3, 3), (_) => ("homework", null, "Get the homework done")),
             new("Be among the best at school", (x) => (Math.Floor(x.Me.Life?.Youth?.Grade ?? 0), 75), (_) => ("homework", null, "Get the homework done"), "quick_study"),
         }, (v) => v.Me.Life?.Youth is { } youth && youth.Grade < 75 ? (14 + Axis(v.Me.Traits.Diligence) * 18, youth.Grade < 40 ? "School has been hard" : "They like to get things right") : null,
@@ -388,6 +389,7 @@ public static class LifeGoals
         new("playmates", (_) => "Have friends of my own", (_) => new()
         {
             new("Play with somebody 5 times", (x) => (x.Me.Life?.Youth?.Played ?? 0, 5), Befriend),
+            new("A friend outside the family", (x) => (x.World.Agents.Count((a) => a.HouseholdId != x.Me.HouseholdId && PairFriendship(x.World, x.Me.Id, a.Id) >= 40), 1), Befriend),
             new("Two good friends outside the family", (x) => (x.World.Agents.Count((a) => a.HouseholdId != x.Me.HouseholdId && PairFriendship(x.World, x.Me.Id, a.Id) >= 50), 2), Befriend, "warm_hello"),
         }, (v) => LifeStages.Young(v.Me.Life!.Stage) ? (12 + Axis(v.Me.Traits.Sociability) * 18, "They want people of their own") : null,
             "has friends of their own"),

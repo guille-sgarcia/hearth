@@ -245,13 +245,13 @@ public static class LookApply
     {
         agent.Look = look;
         agent.Wearing = ValidateWearing(agent.Wearing, look);
-        agent.Appearance = LookProject.WornLook(look, agent.Wearing, cat ?? LookData.CATALOGUE);
+        agent.Appearance = YoungLook.Apply(LookProject.WornLook(look, agent.Wearing, cat ?? LookData.CATALOGUE), Aging.YearsOf(agent));
     }
 
     public static void SetWearing(Agent agent, Wearing wearing, Catalogue? cat = null)
     {
         agent.Wearing = ValidateWearing(wearing, agent.Look);
-        agent.Appearance = LookProject.WornLook(agent.Look, agent.Wearing, cat ?? LookData.CATALOGUE);
+        agent.Appearance = YoungLook.Apply(LookProject.WornLook(agent.Look, agent.Wearing, cat ?? LookData.CATALOGUE), Aging.YearsOf(agent));
     }
 
     public static Wearing ValidateWearing(Wearing? src, LookV2 look)
