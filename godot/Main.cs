@@ -19,6 +19,8 @@ public partial class Main : Node3D
     DirectionalLight3D _sun = null!;
     readonly Dictionary<string, MeshInstance3D> _people = [];
     readonly List<MeshInstance3D> _built = [];
+    HouseOpen? _house;
+    Godot.Environment _sky = null!;
     int _builtRevision = -1;
     double _yaw = 0.8;
     double _pitch = 0.55;
@@ -44,6 +46,7 @@ public partial class Main : Node3D
             AmbientLightEnergy = 0.45f,
         };
         fill.Environment = env;
+        _sky = env;
         AddChild(fill);
 
         var ground = new MeshInstance3D
@@ -55,6 +58,8 @@ public partial class Main : Node3D
         AddChild(ground);
 
         if (!LoadCity()) DrawHouses();
+        else _house = HouseOpen.Bind(GetNode<Node3D>("CinderLane"), this);
+        PlaceShells();
         PlaceLoft();
         PlaceStair();
         DrawPeople();
@@ -72,9 +77,11 @@ public partial class Main : Node3D
         }
         SyncPeople();
         SyncBuilt();
-        LoftCeiling.Apply(this, ViewingLoft());
         AimSun();
         PlaceCamera();
+        _house?.Picture(_world, _camera);
+        HouseOpen.Tint(_sky, _world);
+        LoftCeiling.Apply(this, ViewingLoft());
         _readout.Text = Readout();
     }
 
@@ -116,6 +123,8 @@ public partial class Main : Node3D
                 case Key.Key2: _world.Clock.TimeScale = Rules.PaceScale[2]; break;
                 case Key.Key3: _world.Clock.TimeScale = Rules.PaceScale[3]; break;
                 case Key.E: _world.Control.Interact = true; break;
+                case Key.Bracketleft: Lane.CycleOffer(_world, -1); break;
+                case Key.Bracketright: Lane.CycleOffer(_world, 1); break;
                 case Key.Tab:
                     Lane.SwitchPlayed(_world);
                     GetViewport().SetInputAsHandled();
@@ -150,6 +159,14 @@ public partial class Main : Node3D
             hit = new Vector3((float)Loft.HeadX, (float)Rules.UpperSlabTop, (float)Loft.HeadZ);
         else if (story == 0 && upstairs && !TryHit(screen, Rules.ExteriorGround, out hit))
             return;
+        foreach (var site in Catalog.Sites)
+        {
+            if (hit.X < site.MinX || hit.X > site.MaxX || hit.Z < site.MinZ || hit.Z > site.MaxZ) continue;
+            _world.Control.Notice = "";
+            Lane.StartCommute(_world, player, site);
+            return;
+        }
+        _world.Control.Notice = "";
         _world.Control.WishX = hit.X;
         _world.Control.WishZ = hit.Z;
         _world.Control.WishStory = story;
@@ -228,6 +245,27 @@ public partial class Main : Node3D
         scene.Name = "CinderLane";
         AddChild(scene);
         return true;
+    }
+
+    void PlaceShells()
+    {
+        PlaceShell(Catalog.SiteById("clinic"));
+        PlaceShell(Catalog.SiteById("reading-room"));
+    }
+
+    void PlaceShell(WorkSite? site)
+    {
+        if (site == null) return;
+        var path = ProjectSettings.GlobalizePath("res://");
+        var glb = Path.GetFullPath(Path.Combine(path, "..", "public", "models", "shells", site.Id + ".glb"));
+        if (!File.Exists(glb)) return;
+        var doc = new GltfDocument();
+        var state = new GltfState();
+        if (doc.AppendFromFile(glb, state) != Error.Ok) return;
+        if (doc.GenerateScene(state) is not Node3D node) return;
+        node.Name = site.Id;
+        node.Position = new Vector3((float)((site.MinX + site.MaxX) / 2), 0, (float)((site.MinZ + site.MaxZ) / 2));
+        AddChild(node);
     }
 
     void DrawHouses()
@@ -331,13 +369,14 @@ public partial class Main : Node3D
         foreach (var person in _world.Agents)
         {
             if (!_people.TryGetValue(person.Id, out var body)) continue;
-            var y = Rules.StandingY(_world, person) + 0.72;
+            var pose = HouseOpen.PoseOf(_world, person);
+            var y = Rules.StandingY(_world, person) + 0.72 - pose.Drop;
             var height = 0.85f + (float)person.Look.Height * 0.4f;
-            body.Scale = new Vector3(height, height, height);
+            body.Scale = new Vector3(height, height * pose.HeightScale, height);
             body.Position = new Vector3((float)person.X, (float)y, (float)person.Z);
             if (body.MaterialOverride is StandardMaterial3D material)
                 material.AlbedoColor = new Color(person.Look.Top);
-            body.Rotation = new Vector3(0, (float)person.Yaw, 0);
+            body.Rotation = new Vector3(0, (float)pose.Yaw, 0);
         }
     }
 
@@ -444,7 +483,7 @@ public partial class Main : Node3D
         AddChild(layer);
         var panel = new PanelContainer();
         panel.SetAnchorsPreset(Godot.Control.LayoutPreset.BottomWide);
-        panel.OffsetTop = -132;
+        panel.OffsetTop = -220;
         panel.OffsetBottom = -8;
         panel.OffsetLeft = 12;
         panel.OffsetRight = -12;
@@ -477,9 +516,11 @@ public partial class Main : Node3D
             ? $"\nCreator  height {player.Look.Height:0.00}  hair {player.Look.Hair}  skin {player.Look.Skin}  - = height  H hair"
             : "";
         var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (drag a wall, click a floor, U story, Ctrl+Z undo)" : _creator ? "Creator" : "Play";
+        var bar = Lane.ActionBar(_world);
+        var barLine = bar.Length == 0 ? "" : $"\n{bar}";
         return $"{player.Name}  {home.Name}  {Rules.MoodLabel(player)}  {Rules.FormatClock(_world.Clock.Minute)} {Rules.PhaseLabel(Rules.PhaseOf(_world.Clock.Minute))}  {Weather.Label(sky)}  day {_world.Clock.Day} {Rules.WeekdayName(_world.Clock.Day)}\n" +
             $"Hunger {player.Needs.Hunger:0}   Energy {player.Needs.Energy:0}   Fun {player.Motives.Fun:0}   Hygiene {player.Motives.Hygiene:0}   Marks {player.Money:0}\n" +
-            $"{bonds}{memoryLine}{dutyLine}{creator}\n{mode}    Click walks the grid    U upstairs    E use    Tab switch    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
+            $"{bonds}{memoryLine}{dutyLine}{barLine}{creator}\n{mode}    Click walks the grid    U upstairs    [ ] choose    E use    Tab switch    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
     }
 
     void NextDuty()
@@ -566,6 +607,10 @@ public partial class Main : Node3D
         "jonah" => new Color("2f6f8f"),
         "adele" => new Color("2c3e6b"),
         "ren" => new Color("f0c94a"),
+        "soren" => new Color("6a8f4a"),
+        "maren" => new Color("c47a52"),
+        "tess" => new Color("5e8a84"),
+        "hugo" => new Color("3e4c66"),
         _ => new Color("6e8f72"),
     };
 }

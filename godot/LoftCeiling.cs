@@ -4,7 +4,7 @@ namespace Hearth;
 
 /// <summary>
 /// Hides the ground-floor ceiling while the camera is on the loft.
-/// Roofs and the other houses stay as they are.
+/// Showing it again stays with the occupied-house picture, so this only hides.
 /// </summary>
 public static class LoftCeiling
 {
@@ -14,12 +14,13 @@ public static class LoftCeiling
 
     public static void Apply(Node root, bool cameraUpstairs)
     {
+        if (!cameraUpstairs) return;
         if (!_searched)
         {
             _searched = true;
             _ceiling = Find(root, Lower) as Node3D;
         }
-        if (_ceiling != null) _ceiling.Visible = !cameraUpstairs;
+        if (_ceiling != null) _ceiling.Visible = false;
     }
 
     static Node? Find(Node node, string name)
