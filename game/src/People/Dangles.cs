@@ -6,7 +6,7 @@ using Hearth.Anim;
 namespace Hearth.People;
 
 /// <summary>
-/// Loose ends of a top in motion: a hoodie's two cords, the two front edges of an open cardigan. Each is a string of
+/// Loose ends of a top in motion: a hoodie's two cords. Each is a string of
 /// points hung from a bone of the trunk (<see cref="ClothSolver"/>), kept out of the body, and each link of it is a
 /// bone turned from its joint toward the next. They come before a skirt's grid in the figure's bone order, side by side:
 /// the left string's links from the top down, then the right's.
@@ -15,7 +15,7 @@ public sealed class Dangles : Swing
 {
     public const int Strings = 2, Links = 3, Bones = Strings * Links;
     /// <summary>Whether this top has any.</summary>
-    public static bool On(string style) => style is "hoodie" or "cardigan";
+    public static bool On(string style) => style == "hoodie";
 
     readonly int _first, _held;
     readonly Vector3[] _rest, _joints;

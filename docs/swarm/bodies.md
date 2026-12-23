@@ -13,11 +13,11 @@
   - Arms are turned out of the body quickly and let back at leisure (`ArmRoom`).
   - `Placing`: people go down while they back onto a seat, and are up before they leave it.
 - **Seated cloth.** Only points pinched between the sitter and the seat creep to rest (`ClothSolver`); the rest of the hem falls freely, so a fold no longer freezes in the air.
-- **Life in tops** (`People/Dangles.cs`). A hoodie's two cords and a cardigan's two front edges are strings of three links on the same solver. Slack in long sleeves gathers in slanting, uneven folds.
+- **Life in tops** (`People/Dangles.cs`). A hoodie's two cords are strings of three links on the same solver. Slack in long sleeves gathers in slanting, uneven folds.
 
 ## Bone order
 
-0-16 the body; 17-20 elbows and knees; then, for a hoodie `cord0_0`..`cord1_2` or a cardigan `front0_0`..`front1_2` (six bones, the left string from the top down, then the right; the first link of each is a child of the chest or the hips); then the skirt's grid; then the hair. `Outfit.BoneCount` knows the number before anything is cut.
+0-16 the body; 17-20 elbows and knees; then, for a hoodie, `cord0_0`..`cord1_2` (six bones, the left string from the top down, then the right; the first link of each is a child of the chest); then the skirt's grid; then the hair. `Outfit.BoneCount` knows the number before anything is cut.
 
 ## Tools
 
@@ -37,6 +37,7 @@ The "sit" script now moves the person as `Placing` does; it used to teleport the
 - Under a cover, a tall sleeper in a short bed has high knees, which make a tent.
 - A bed's posts or trim can pass through the cover's corners.
 - Seated minis leave the upper thighs bare.
+- A cardigan's fronts do not swing. Tried on the same strings: a corner went into the leggings and tore out of them in a run, so it was taken out.
 - Dress, tee and shirt hems do not swing on their own.
 - Long hair can sink into a cardigan's thickness.
 - A dead stop from a run is still the roughest motion.

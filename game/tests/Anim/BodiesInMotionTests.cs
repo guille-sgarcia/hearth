@@ -91,13 +91,11 @@ public class BodiesInMotionTests
         }
     }
 
-    /// <summary>A hoodie's cords and a cardigan's fronts swing as they run, hang still again after, and end where they are cut to be.</summary>
-    [Theory]
-    [InlineData("hoodie")]
-    [InlineData("cardigan")]
-    public void LooseEndsSwingAndComeToRest(string look)
+    /// <summary>A hoodie's cords swing as they run, hang still again after, and end where they are cut to be.</summary>
+    [Fact]
+    public void LooseEndsSwingAndComeToRest()
     {
-        var m = new Mannequin(Person(look)); var script = Motion("run-stop");
+        var m = new Mannequin(Person("hoodie")); var script = Motion("run-stop");
         var line = m.Swings.OfType<Dangles>().Single().Solver;
         float most = 0, last = 0;
         int frames = (int)(script.Seconds * 60);

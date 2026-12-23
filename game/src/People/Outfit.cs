@@ -141,14 +141,6 @@ public static class Outfit
 
         // What hangs loose from the top: laid out before anything is cut, so its bones are always the first of the clothes'.
         Dangles? loose = null;
-        float edgeTop = m.WaistY + 0.05f;
-        // (An open cardigan's front goes with its loose edge below the bust, less and less toward the side.)
-        WeighFn frontHeld = (x, y, z, b, w, o) =>
-        {
-            weigher.Weigh(x, y, z, b, w, o);
-            if (z < 0 || ArmZone(x, y, z) < 0) return;
-            loose!.Join(x, y, Step(edgeTop, edgeTop - 0.1f, y) * Step(0.15f, 0.05f, MathF.Abs(x)), b, w, o);
-        };
 
         // The cloth's colours are a palette on the material (top, bottom, accent): the paint is inks on it.
         var palette = LookPalette.Cloth(look.Top, look.Bottom, look.TopAccent);
@@ -470,7 +462,7 @@ public static class Outfit
                 }
                 case "cardigan":
                     MakeTop(new TopSpec { Name = "under", Thick = 0.0065f, Hem = hemHip, Sleeve = 0, Neck = [scoop], Color = accent, Trim = Shade(accent, 0.9f), Weave = "plain" });
-                    MakeTop(new TopSpec { Name = "cardigan", Thick = 0.0115f, Hem = hemLow, Sleeve = longSleeve, Neck = [crew, vee], Band = 0.003f, Color = topC, Trim = Shade(topC, 0.84f), OpenFront = true, Loose = 0.004f, Drape = 0.9f, Roughness = 0.95f, Weights = frontHeld,
+                    MakeTop(new TopSpec { Name = "cardigan", Thick = 0.0115f, Hem = hemLow, Sleeve = longSleeve, Neck = [crew, vee], Band = 0.003f, Color = topC, Trim = Shade(topC, 0.84f), OpenFront = true, Loose = 0.004f, Drape = 0.9f, Roughness = 0.95f,
                         // Buttons down one front edge.
                         Paint = (x, y, z, c) => z > 0 && MathF.Abs(x + 0.032f) < 0.0045f && y < sy - 0.11f && y > hemLow + 0.04f && Mod(y - hemLow, 0.075f) < 0.009f ? accent : c });
                     break;
@@ -735,20 +727,19 @@ public static class Outfit
 
         if (Dangles.On(style))
         {
-            bool cords = style == "hoodie";
-            float from = cords ? nyy - 0.07f : edgeTop, to = cords ? from - CordLength : hemLow, off = cords ? 0.017f : 0.02f;
+            float from = nyy - 0.07f, to = from - CordLength, off = 0.017f;
             float Front(float x, float y) { float z = 0.35f; while (z > 0 && body.Sample(x, y, z) > off) z -= 0.002f; return z; }
             var points = new Vector3[Dangles.Strings * (Dangles.Links + 1)];
             for (int i = 0; i < points.Length; i++)
             {
                 float side = i <= Dangles.Links ? 1 : -1, t = i % (Dangles.Links + 1) / (float)Dangles.Links;
-                float x = side * (cords ? 0.02f + 0.006f * t : 0.045f), y = from + (to - from) * t;
+                float x = side * (0.02f + 0.006f * t), y = from + (to - from) * t;
                 points[i] = new Vector3(x, y, Front(x, y));
             }
             // (Cloth hangs from the bust: it does not go in under it.)
             for (int i = 1; i < points.Length; i++) if (i % (Dangles.Links + 1) != 0) points[i].Z = MathF.Max(points[i].Z, points[i - 1].Z - 0.02f);
-            loose = new Dangles(person, Bone.Count + d.Bones.Count, cords ? Bone.Chest : Bone.Hips, cords ? BodyShell.ForHair(person) : BodyShell.ForArms(person), points, cords ? 0.8f : 0.3f, cords ? 0.004f : 0.02f);
-            d.Bones.AddRange(loose.Added(cords ? "cord" : "front"));
+            loose = new Dangles(person, Bone.Count + d.Bones.Count, Bone.Chest, BodyShell.ForHair(person), points, 0.8f, 0.004f);
+            d.Bones.AddRange(loose.Added("cord"));
             d.Swings.Add(loose);
         }
         System.Threading.Tasks.Parallel.Invoke(Tops, Bottoms);
