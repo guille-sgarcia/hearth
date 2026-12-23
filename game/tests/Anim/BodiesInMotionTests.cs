@@ -91,6 +91,32 @@ public class BodiesInMotionTests
         }
     }
 
+    /// <summary>A hoodie's cords and a cardigan's fronts swing as they run, hang still again after, and end where they are cut to be.</summary>
+    [Theory]
+    [InlineData("hoodie")]
+    [InlineData("cardigan")]
+    public void LooseEndsSwingAndComeToRest(string look)
+    {
+        var m = new Mannequin(Person(look)); var script = Motion("run-stop");
+        var line = m.Swings.OfType<Dangles>().Single().Solver;
+        float most = 0, last = 0;
+        int frames = (int)(script.Seconds * 60);
+        for (int f = 0; f < frames; f++)
+        {
+            var was = (System.Numerics.Vector3[])line.Out.Clone();
+            m.Step(script, f / 60f, 1 / 60f);
+            last = 0;
+            for (int i = 0; i < line.Count; i++)
+            {
+                most = MathF.Max(most, (line.Out[i] - line.Target[i]).Length());
+                last = MathF.Max(last, (line.Out[i] - was[i]).Length());
+            }
+            Assert.InRange(line.MostStretch(), 0, 0.12f);
+        }
+        Assert.True(most > 0.01f, $"they never leave the body: {most * 1000:0} mm");
+        Assert.True(last < 0.003f, $"still moving {last * 1000:0.0} mm a frame");
+    }
+
     /// <summary>A leg held where its foot already is stays as it was, bent or all but straight.</summary>
     [Theory]
     [InlineData("walk")]

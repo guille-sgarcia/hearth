@@ -185,7 +185,7 @@ public partial class Studio : Node3D
         {
             // (--packed: as people in play are built, their meshes' arrays kept packed.)
             Person p;
-            if (args.ContainsKey("packed")) using (MeshSource.Packing()) { p = Person.Build(looks[i]); p.Figure!.BindPacked(); }
+            if (args.ContainsKey("packed")) using (MeshSource.Packing()) p = Person.Build(looks[i]);
             else p = Person.Build(looks[i]);
             GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
             if (args.ContainsKey("stages")) GD.Print("  stages (summed over threads): " + Prof.Report());
