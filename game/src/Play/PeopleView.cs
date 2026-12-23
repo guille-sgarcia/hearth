@@ -366,7 +366,7 @@ public partial class PeopleView : Node3D
         var x = place.X;
         var z = place.Z;
         var yaw = place.Yaw;
-        BedFinder.Made? made = null;
+        MadeBed? made = null;
         if (place.InBed)
         {
             // The back on the mattress and the head on the pillow of the bed that is drawn there.
@@ -433,7 +433,7 @@ public partial class PeopleView : Node3D
     }
 
     /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
-    void CoverUp(Rig rig, Person person, BedFinder.Made? made)
+    void CoverUp(Rig rig, Person person, MadeBed? made)
     {
         // (A new figure, a moved bed or another one: begin again.)
         if (rig.Duvet is { } on && (on.Of != person || !on.Holds || (made != null && !on.Over(made)))) { on.Release(); rig.Duvet = null; }

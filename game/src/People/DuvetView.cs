@@ -2,9 +2,46 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Hearth.People;
 
-namespace Hearth.Play;
+namespace Hearth.People;
+
+/// <summary>A bed as drawn: where to lie on it, and its duvet to lie under (null: none that can be lifted), with the surfaces that has as drawn.</summary>
+public sealed record MadeBed(BedShape Shape, Duvet? Duvet, List<(MeshInstance3D Mesh, int Surface)> Aside)
+{
+    /// <summary>Measure a bed that stands in the world.</summary>
+    public static MadeBed? Of(Node3D bed)
+    {
+        var surfaces = new List<IReadOnlyList<Vector3>>(); var of = new List<(MeshInstance3D, int)>();
+        void Add(Node node)
+        {
+            if (node is MeshInstance3D { Mesh: { } mesh } drawn && !node.HasMeta(DuvetView.StandIn))
+            {
+                var at = drawn.GlobalTransform;
+                for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+                {
+                    using var arrays = mesh.SurfaceGetArrays(s);
+                    var points = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                    var faces = new Vector3[index.Length > 0 ? index.Length : points.Length];
+                    for (int k = 0; k < faces.Length; k++) faces[k] = at * points[index.Length > 0 ? index[k] : k];
+                    surfaces.Add(faces); of.Add((drawn, s));
+                }
+            }
+            foreach (var child in node.GetChildren()) Add(child);
+        }
+        Add(bed);
+        var x = bed.GlobalTransform.Basis.X;
+        float turn = Mathf.Atan2(-x.Z, x.X);
+        if (Duvet.Of(surfaces, turn) is { } duvet)
+        {
+            var aside = new List<(MeshInstance3D, int)>();
+            foreach (int s in duvet.Aside) aside.Add(of[s]);
+            return new MadeBed(duvet.Bed, duvet, aside);
+        }
+        var all = new List<Vector3>();
+        foreach (var s in surfaces) all.AddRange(s);
+        return BedShape.Of(all, turn) is { } shape ? new MadeBed(shape, null, new()) : null;
+    }
+}
 
 /// <summary>
 /// The cover over one sleeper as drawn (<see cref="Duvet"/>, <see cref="Covers"/>), in the bed's own duvet's material. While
@@ -16,7 +53,7 @@ public sealed partial class DuvetView : MeshInstance3D
     /// <summary>Marks a node that stands in for a bed's mesh.</summary>
     public const string StandIn = "hearth_standin";
 
-    readonly BedFinder.Made _made;
+    readonly MadeBed _made;
     readonly Covers _covers;
     readonly SkirtCloth? _skirt;
     readonly ArrayMesh _mesh = new();
@@ -31,7 +68,7 @@ public sealed partial class DuvetView : MeshInstance3D
     float _left = -1;
     const float Leaving = 0.65f;
 
-    public DuvetView(BedFinder.Made made, Person person, bool asleep)
+    public DuvetView(MadeBed made, Person person, bool asleep)
     {
         Name = "Duvet";
         _made = made;
@@ -52,7 +89,7 @@ public sealed partial class DuvetView : MeshInstance3D
 
     /// <summary>Who lies under it.</summary>
     public readonly Person Of;
-    public bool Over(BedFinder.Made made) => ReferenceEquals(made, _made);
+    public bool Over(MadeBed made) => ReferenceEquals(made, _made);
 
     /// <summary>How the duvet's picture lies on it: u and v as they go across and along the bed.</summary>
     static (Vector3 U, Vector3 V) Map(MeshInstance3D mesh, int surface, Duvet duvet)
