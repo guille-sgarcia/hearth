@@ -12,7 +12,14 @@ public static partial class Life
         var sociability = Needs.TraitAxis(agent.Traits.Sociability, 0.5);
         var diligence = Needs.TraitAxis(agent.Traits.Diligence, 0.5);
         var neatness = Needs.TraitAxis(agent.Traits.Neatness, 0.5);
-        var rows = new List<(string Fear, double Pull)>
+        // The young have fears of their own.
+        var rows = Family.On(world) && !Grown.Is(agent) ? new List<(string Fear, double Pull)>
+        {
+            ("dark", LifeStages.Of(Aging.YearsOf(agent)) == "child" ? 0.3 : -0.3),
+            ("leftout", 0.6 - Math.Abs(sociability - 0.6)),
+            ("rows", 0.35),
+            ("school", diligence - 0.3),
+        } : new List<(string Fear, double Pull)>
         {
             ("alone", sociability - 0.45),
             ("rejection", 0.55 - sociability),
@@ -34,6 +41,10 @@ public static partial class Life
         "job" => "Losing the job",
         "mess" => "A messy home",
         "dark" => "The dark",
+        "child" => "Not being ready for a child",
+        "leftout" => "Being left out",
+        "rows" => "Shouting at home",
+        "school" => "Falling behind at school",
         _ => fear,
     };
 }
@@ -80,6 +91,9 @@ public static class Wants
         want.Pinned = !want.Pinned;
         return true;
     }
+
+    /// <summary>Let every want of a kind go.</summary>
+    public static void Drop(Agent agent, string kind) => agent.Life?.Wants.RemoveAll((want) => want.Kind == kind);
 
     /// <summary>Meet every want that matches: a moodlet, purpose, and a line in the journal.</summary>
     public static void Fulfil(World world, Agent agent, Func<Want, bool> match)
@@ -144,6 +158,7 @@ public static class Wants
         if (friend != null && full) rows.Add(("talk", friend.Value.Who.Id, $"Talk to {Life.First(friend.Value.Who)}", 16 + sociable * 18 + Math.Max(0, 50 - agent.Needs.Social) * 0.3));
         if (stranger != null && full) rows.Add(("meet_new", stranger.Value.Who.Id, $"Get to know {Life.First(stranger.Value.Who)}", 8 + sociable * 18));
 
+        if (Expect.Want(world, agent) is { } longs) rows.Add(longs);
         // What their long-term goal asks for next comes first.
         if (life.Goals is { NextKind: { } next } goals) rows.Add((next, goals.NextTarget, goals.NextLabel ?? "", 52));
 
@@ -202,7 +217,7 @@ public static class Wants
     {
         switch (kind)
         {
-            case "talk" or "date" or "kiss" or "partner" or "movein" or "make_up" or "gift" or "meet_new":
+            case "talk" or "date" or "kiss" or "partner" or "movein" or "make_up" or "gift" or "meet_new" or "child":
                 return intent.Type == "seek" && intent.PartnerId == target ? kind is "talk" or "meet_new" ? 14 : 18 : 0;
             case "cook":
                 return clip == "cook" ? 16 : 0;
@@ -218,6 +233,10 @@ public static class Wants
                 return intent.Type == "work" && clip == "work" ? 7 : 0;
             case "visit":
                 return intent.Type == "visit" && intent.HostHouseholdId == target ? 18 : 0;
+            case "homework":
+                return intent.OfferId == "homework" ? 16 : 0;
+            case "care":
+                return intent.Type == "care" ? 16 : 0;
             case "rest":
                 return intent.Type == "sleep" ? 6 : 0;
             default:

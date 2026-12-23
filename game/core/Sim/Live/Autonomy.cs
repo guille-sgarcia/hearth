@@ -64,7 +64,7 @@ public static class Autonomy
             "comfort" => motives.Comfort < 25,
             "fun" => motives.Fun < 20,
             "seek" or "social" or "visit" => agent.Needs.Social < 22,
-            "job" => true,
+            "job" or "care" => true,
             _ => false,
         };
     }
@@ -99,6 +99,7 @@ public static class Autonomy
             "event" => "Something on in town",
             "job" => "Time for work",
             "study" => "Studying",
+            "care" => "The little one needs someone",
             "tend" => "Minding the shop",
             "wander" => "Nothing pressing",
             _ => "Needs it",
@@ -122,6 +123,7 @@ public static class Autonomy
             "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
             "event" => "Go out",
             "job" => "Go to work",
+            "care" => intent.OfferId switch { "baby-feed" => Care.FEED, "baby-change" => Care.CHANGE, "baby-bed" => Care.BED, "baby-play" => Care.PLAY, _ => Care.COMFORT },
             "wander" => "Wander",
             "study" => "Study",
             "tend" => obj != null ? $"Tend · {obj.Label}" : "Tend the garden",

@@ -84,6 +84,16 @@ public sealed class AgentLife : JsObject
     /// <summary>What this person used in the last couple of hours, and when (sim minutes), so a loaded game goes on choosing as the saved one did. Null when nothing.</summary>
     public Dictionary<string, double>? Used { get; set; }
 
+    // Families (core/Sim/Family), optional too.
+    /// <summary>Carrying a baby since this sim minute.</summary>
+    public double? Expecting { get; set; }
+    /// <summary>The day they stay home from work: a little one, a birth, a loss.</summary>
+    public double? OffDay { get; set; }
+    /// <summary>Growing up: school, habits, how home has been. Null once grown.</summary>
+    public Youth? Youth { get; set; }
+    /// <summary>Got up for a crying little one: until this sim minute that comes first.</summary>
+    public double? Tend { get; set; }
+
     /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
     [JsonIgnore] public Reaction? React { get; set; }
 
@@ -160,6 +170,8 @@ public sealed class LifeState : JsObject
     public OrderedMap<double>? Glances { get; set; }
     /// <summary>The household journal (core/Sim/Life/Journal). Null until something happens.</summary>
     public JournalState? Journal { get; set; }
+    /// <summary>The families: the tree, little ones, those on the way (core/Sim/Family). Null until the lane's first life tick.</summary>
+    public FamilyState? Family { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>

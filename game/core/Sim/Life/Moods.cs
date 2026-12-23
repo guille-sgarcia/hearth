@@ -29,7 +29,7 @@ public static class LifeStages
 
     public static string Article(string stage) => stage is "adult" or "elder" ? "an" : "a";
 
-    /// <summary>Children and teens: no jobs, no romance with adults, no moving out.</summary>
+    /// <summary>Children and teens: no jobs, no romance, no moving out.</summary>
     public static bool Young(string stage) => stage is "child" or "teen";
 
     public static string StageOf(Agent agent) => agent.Life?.Stage is { Length: > 0 } stage ? stage : Of(Aging.YearsOf(agent));
@@ -38,7 +38,9 @@ public static class LifeStages
     public static double Rate(Agent agent, string need)
     {
         if (agent.Life == null) return 1;
-        return (agent.Life.Stage, need) switch
+        // Carrying a baby: hungrier, sooner tired, sooner uncomfortable.
+        var carrying = agent.Life.Expecting == null ? 1 : need switch { "hunger" => 1.35, "energy" => 1.4, "comfort" => 1.3, _ => 1 };
+        return carrying * (agent.Life.Stage, need) switch
         {
             ("child", "hunger") => 1.2, ("child", "energy") => 1.15, ("child", "social") => 1.1, ("child", "purpose") => 0.5, ("child", "fun") => 1.3,
             ("teen", "hunger") => 1.15, ("teen", "energy") => 0.95, ("teen", "social") => 1.2, ("teen", "purpose") => 0.8, ("teen", "fun") => 1.15,
@@ -47,16 +49,9 @@ public static class LifeStages
         };
     }
 
-    /// <summary>Two people may become romantic: both grown (or both teens), not kin, and not too far apart in years.</summary>
-    public static bool RomanceFits(World world, Agent a, Agent b)
-    {
-        if (a.Id == b.Id || SocialModel.IsKin(world, a.Id, b.Id)) return false;
-        var sa = StageOf(a);
-        var sb = StageOf(b);
-        if (sa == "child" || sb == "child") return false;
-        if ((sa == "teen") != (sb == "teen")) return false;
-        return Math.Abs(Aging.YearsOf(a) - Aging.YearsOf(b)) <= 16;
-    }
+    /// <summary>Two people may become romantic: both grown (<see cref="Grown"/>), not kin, and not too far apart in years.</summary>
+    public static bool RomanceFits(World world, Agent a, Agent b) =>
+        a.Id != b.Id && !Grown.SawGrowUp(world, a.Id, b.Id) && Grown.Is(a) && Grown.Is(b) && Grown.Fits(Aging.YearsOf(a), Aging.YearsOf(b)) && !SocialModel.IsKin(world, a.Id, b.Id);
 }
 
 /// <summary>
@@ -86,7 +81,7 @@ public static class Moods
             "saw_row" or "saw_breakup" => "tense",
             "saw_couple" when slant < 0 => "tense",
             "first_kiss" or "flirt" or "together" => "flirty",
-            "turned_away" or "breakup" or "left" or "lost_job" => "sad",
+            "turned_away" or "breakup" or "left" or "lost_job" or "grief" or "heard_death" => "sad",
             "heard" when slant < 0 => "tense",
             _ => slant >= 0 ? "happy" : "sad",
         };
@@ -153,6 +148,7 @@ public static class Moods
         }
 
         // Fears that stand on the person's state.
+        if (life != null && life.Fears.Contains("leftout") && agent.Needs.Social < 35) list.Add(new Moodlet { Id = "leftout", Label = "Left out", Value = -6, Emotion = "sad", Source = "fear" });
         if (life != null && full && life.Fears.Contains("alone") && agent.Needs.Social < 30)
         {
             list.Add(new Moodlet { Id = "fear-alone", Label = "Afraid of being alone", Value = -6, Emotion = "tense", Source = "fear" });

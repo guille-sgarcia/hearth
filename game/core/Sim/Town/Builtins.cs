@@ -106,6 +106,7 @@ public static class Builtins
         ("sink", _) => ("prop", "sink"),
         ("television", _) => ("prop", "television"),
         ("bookcase", _) => ("prop", "bookcase"),
+        ("cot", _) => ("prop", "bedroom/cot"),
         ("stereo", _) => ("prop", "stereo"),
         _ => ("prop", null),
     };

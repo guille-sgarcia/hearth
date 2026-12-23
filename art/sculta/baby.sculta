@@ -1,0 +1,24 @@
+# A baby in a wrap, to be carried or laid in the cot. Metres, Z-up in Sculta, Y-up in the GLB. Lies along x,
+# the head at -x, the face up (+z). The skin material is tinted by the view to the child's own.
+units("m")
+
+wrap_c = (0.890, 0.860, 0.780)
+fold_c = (0.800, 0.750, 0.640)
+cap_c = (0.560, 0.660, 0.640)
+skin_c = (0.800, 0.580, 0.450)
+eye_c = (0.250, 0.160, 0.130)
+mouth_c = (0.700, 0.420, 0.370)
+
+def girth(u) = 0.030 + 0.064 * sin(min(1, u * 1.15 + 0.24) * pi * 0.94) - 0.018 * u
+def ring(u) = (-0.115 + 0.40 * u, girth(u))
+
+_body = loft([(-0.115 + 0.40 * k / 14, [(girth(k / 14) * 1.06 * cos(i * pi / 14), girth(k / 14) * 0.86 * sin(i * pi / 14)) for i in range(28)]) for k in range(15)]) | rot(0, 90, 0) | move(0, 0, 0.078)
+baby_wrap = _body | mat("baby_wrap", color=wrap_c, roughness=0.95) | smooth(angle=70)
+baby_fold_a = torus(0.0905, 0.0055, segs=36, rings=10, rot=(0, 66, 0), at=(-0.010, 0, 0.078)) | scale(1, 1.03, 0.90) | mat("baby_fold", color=fold_c, roughness=0.95) | smooth()
+baby_fold_b = torus(0.0840, 0.0050, segs=36, rings=10, rot=(0, 111, 0), at=(0.075, 0, 0.075)) | scale(1, 1.02, 0.88) | mat("baby_fold_b", color=fold_c, roughness=0.95) | smooth()
+baby_head = sphere(0.066, segs=36, rings=24) | scale(1.08, 0.96, 1.0) | move(-0.172, 0, 0.088) | mat("baby_skin", color=skin_c, roughness=0.62) | smooth()
+baby_cheeks = sphere(0.021, segs=18, at=[(-0.150, -0.026, 0.128), (-0.150, 0.026, 0.128)]) | mat("baby_skin_cheek", color=skin_c, roughness=0.62) | smooth()
+baby_nose = sphere(0.0085, segs=16, at=(-0.163, 0, 0.1535)) | mat("baby_skin_nose", color=skin_c, roughness=0.6) | smooth()
+baby_eyes = add([tube([(-0.181, 0.034 - 0.018 * k / 4, 0.1475 - 0.0036 * sin(k * pi / 4) - (0.034 - 0.018 * k / 4 - 0.014) * 0.17) for k in range(5)], r=0.0013), tube([(-0.181, -0.034 + 0.018 * k / 4, 0.1475 - 0.0036 * sin(k * pi / 4) - (0.034 - 0.018 * k / 4 - 0.014) * 0.17) for k in range(5)], r=0.0013)]) | mat("baby_lash", color=eye_c, roughness=0.7)
+baby_mouth = tube([(-0.139 + 0.0022 * cos((k - 2) * 0.6), -0.0085 + 0.00425 * k, 0.1452) for k in range(5)], r=0.0017) | mat("baby_mouth", color=mouth_c, roughness=0.6)
+baby_cap = sphere(0.0705, segs=36, rings=24) | scale(1.05, 0.98, 1.0) | cut(box(0.30, 0.30, 0.30, at=(0.128, 0, 0.0)) | rot(0, -19, 0)) | move(-0.174, 0, 0.0875) | mat("baby_cap", color=cap_c, roughness=0.95) | smooth()
