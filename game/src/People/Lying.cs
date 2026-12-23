@@ -84,8 +84,16 @@ public sealed partial class Posing
     /// </summary>
     public float LegRoom
     {
-        get => float.IsNaN(_legRoom) ? Skirted ? 1 : 0.66f : Skirted ? _legRoom : MathF.Min(_legRoom, 0.66f);
+        get => float.IsNaN(_legRoom) ? Skirted ? 1 : 0.66f : Skirted || Covered ? _legRoom : MathF.Min(_legRoom, 0.66f);
         set { if (!_legRoom.Equals(value)) { _legRoom = value; _lieKnees = null; _lieHips = null; _lieBack = null; _pillowFor = float.NaN; } }
+    }
+
+    bool _under;
+    /// <summary>Asleep under a cover: the knees come up as far as the feet need to stay on the bed, in a short skirt too.</summary>
+    public bool Covered
+    {
+        get => _under;
+        set { if (_under != value) { _under = value; _lieKnees = null; _lieHips = null; _lieBack = null; _pillowFor = float.NaN; } }
     }
 
     /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it (one buffer, filled again at each call).</summary>

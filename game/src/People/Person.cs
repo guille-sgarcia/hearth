@@ -329,7 +329,7 @@ public partial class Person : Node3D
     /// <summary>Lying (Sleep): how far the pillow stands over that (metres; NaN: the head lies as the pose has it).</summary>
     public float PillowRise { get => Puppet.PillowRise; set => Puppet.PillowRise = value; }
     /// <summary>Lie down on a bed as it is drawn; <paramref name="floor"/> is the ground this stands on. Returns where to stand for it.</summary>
-    public Vector2 LieOn(in BedShape bed, float floor) => Puppet.LieOn(bed, floor);
+    public Vector2 LieOn(in BedShape bed, float floor, bool covered = false) => Puppet.LieOn(bed, floor, covered);
     /// <summary>When the ground under the two feet differs (a step, a slope), each foot stands on its own ground.</summary>
     public bool PlantFeet { get => Puppet.PlantFeet; set => Puppet.PlantFeet = value; }
 

@@ -290,7 +290,7 @@ public sealed partial class Posing
             case PoseKind.Sleep:
             case PoseKind.Lie:
                 {
-                    bool skirted = Skirted && (pose == PoseKind.Lie || Short || LegRoom > 0.76f);
+                    bool skirted = Skirted && (pose == PoseKind.Lie || (Short && !Covered) || LegRoom > 0.76f);
                     legL.X = skirted ? -0.06f : -0.34f; legL.Y = 0.04f;
                     legR.X = -0.06f; legR.Y = -0.1f;
                     shinL.X = skirted ? 0.04f : 0.62f; shinR.X = skirted ? 0.04f : 0.1f;
@@ -312,7 +312,7 @@ public sealed partial class Posing
                             float thigh = new Vector2(_j[Bone.ShinL].Y - _j[Bone.LegL].Y, _j[Bone.ShinL].Z - _j[Bone.LegL].Z).Length() * sc;
                             float shank = new Vector2(_j[Bone.FootL].Y - _j[Bone.ShinL].Y, _j[Bone.FootL].Z - _j[Bone.ShinL].Z).Length() * sc;
                             float up = 0.15f;
-                            for (; up < 1.0f; up += 0.025f)
+                            for (; up < (Covered ? 1.2f : 1.0f); up += 0.025f)
                             {
                                 float rise = thigh * MathF.Sin(up);
                                 if (thigh * MathF.Cos(up) + MathF.Sqrt(MathF.Max(0, shank * shank - rise * rise)) < LegRoom) break;

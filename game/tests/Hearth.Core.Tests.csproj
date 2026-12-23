@@ -17,7 +17,7 @@
     <!-- Dressed people in motion, skinned and measured on the CPU (tools/motion): Godot's own maths types and no engine. -->
     <PackageReference Include="GodotSharp" Version="4.7.2" />
     <Compile Include="../src/People/**/*.cs" Link="ViewLogic/People/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="../tools/motion/Mannequin.cs;../tools/motion/Meter.cs;../tools/motion/Raster.cs;../tools/motion/Looks.cs" Link="Motion/%(Filename)%(Extension)" />
+    <Compile Include="../tools/motion/Mannequin.cs;../tools/motion/Meter.cs;../tools/motion/Raster.cs;../tools/motion/Looks.cs;../tools/motion/Glb.cs" Link="Motion/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- The view's Godot-free logic (clips, blending, faces, sound rules) is compiled in and tested here. -->

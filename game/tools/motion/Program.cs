@@ -286,6 +286,24 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "offset":
+    {
+        // How far a skirt's drawn points lie from where the grid's surface has them at rest (mm): by row, the most and the middle.
+        foreach (var (name, look) in looks)
+        {
+            var m = new Mannequin(look); var k = m.Meshes.First(k => k.Name is "dress" or "skirt" or "mini"); var c = m.Swings.OfType<SkirtCloth>().First();
+            int first = Bone.Count + HalfJoints.Count; var by = new List<float>[c.Rows]; for (int r = 0; r < by.Length; r++) by[r] = new();
+            var t = c.Solver.Target;
+            foreach (int v in k.Index.Distinct())
+            {
+                var p = Vector3.Zero; float total = 0; int row = 0; float most = 0;
+                for (int w = 0; w < 4; w++) { int b = k.Bones[v * 4 + w] - first; float x = k.Weights[v * 4 + w]; if (b < 0 || b >= c.Solver.Count) continue; total += x; var q = t[b]; p += new Vector3(q.X, q.Y, q.Z) * x; if (x > most) { most = x; row = b / 14; } }
+                if (total > 0.99f) by[row].Add((k.Rest[v] - p).Length() * 1000);
+            }
+            Console.WriteLine($"{name}: " + string.Join("  ", by.Select((l, r) => { l.Sort(); return l.Count == 0 ? "-" : $"row {r}: {l[l.Count / 2]:0}/{l[^1]:0}"; })));
+        }
+        break;
+    }
     case "rest":
     {
         // Which points of a skirt still move at a time, and how (mm a frame).
@@ -329,6 +347,56 @@ switch (args.FirstOrDefault())
                 }
                 Console.WriteLine(line);
             }
+        break;
+    }
+    case "bed":
+    {
+        // Sleepers in the game's own beds, under their covers: bed --at=0.2,0.6,1.2,3 --beds=... : a row for each bed and look.
+        string W(string p) => Path.Combine(root, p);
+        var beds = new List<(string Name, string Path, string? Id)> { ("single", W("public/models/props/bedroom/single-bed.glb"), null), ("double", W("public/models/props/bedroom/double-bed.glb"), null), ("kit", W("src/building/assets/bed.glb"), null), ("ash", W("public/models/cinder-lane.glb"), "ash-bed") };
+        if (opt.ContainsKey("beds")) beds = beds.Where(b => Get("beds", "").Split(',').Contains(b.Name)).ToList();
+        var at = Get("at", "3").Split(',').Select(float.Parse).ToArray();
+        var yaws = Get("yaws", "0.9").Split(',').Select(float.Parse).ToArray();
+        int w = (int)Val("w", 420), h = (int)Val("h", 330), cols = at.Length * yaws.Length, row = 0;
+        var sheet = new byte[cols * w * looks.Count * beds.Count * h * 3];
+        var raster = new Raster(w, h);
+        foreach (var (name, look) in looks) foreach (var bed in beds)
+        {
+            var surfaces = Glb.Surfaces(bed.Path, bed.Id);
+            var duvet = Duvet.Of(surfaces.Select(s => s.Faces).ToList(), 0);
+            Console.WriteLine($"{bed.Name}: {(duvet is null ? "no cover found" : $"cover '{surfaces[duvet.Aside[0]].Material}' top {duvet.Top:0.00} low {duvet.Low:0.00}, {duvet.Left:0.00}..{duvet.Right:0.00}, {duvet.Long:0.00} m long; aside {string.Join(",", duvet.Aside.Select(k => surfaces[k].Material))}; {duvet.Bed}")}");
+            if (duvet is null) continue;
+            var m = new Mannequin(look); var cover = new Covers(m.Parts.Person);
+            var script = MotionScript.InBed(duvet.Bed, 0, 6);
+            int shot = 0;
+            for (int f = 0; shot < at.Length; f++)
+            {
+                m.Step(script, f / 60f, 1 / 60f);
+                cover.Lay(duvet, m.Puppet, f / 60f > script.From ? 1 / 60f : 0, m.Swings.OfType<SkirtCloth>().FirstOrDefault());
+                if (f / 60f + 1e-4f < at[shot]) continue;
+                m.Skin();
+                for (int y = 0; y < yaws.Length; y++)
+                {
+                    var c = duvet.Bed.Head + new Vector2(MathF.Sin(duvet.Bed.Yaw), MathF.Cos(duvet.Bed.Yaw)) * 0.85f;
+                    float yaw = yaws[y] + duvet.Bed.Yaw, dist = 3.6f / Val("zoom", 1.3f), rise = Val("rise", 0.6f);
+                    var focus = new Vector3(c.X, 0.5f, c.Y);
+                    raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist), focus);
+                    void Solid(IReadOnlyList<Vector3> p, Rgb colour)
+                    {
+                        var n = new Vector3[p.Count]; var ix = new int[p.Count];
+                        for (int k = 0; k < p.Count; k++) { int t = k / 3 * 3; n[k] = (p[t + 2] - p[t]).Cross(p[t + 1] - p[t]).Normalized(); ix[k] = k; }
+                        raster.Draw(p.ToArray(), n, ix, _ => colour, true);
+                    }
+                    for (int s = 0; s < surfaces.Count; s++) if (Array.IndexOf(duvet.Aside, s) < 0 || opt.ContainsKey("bare")) { var k = surfaces[s].Colour; Solid(surfaces[s].Faces, new Rgb(k[0], k[1], k[2])); }
+                    foreach (var s in m.Meshes) raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
+                    if (!opt.ContainsKey("bare")) raster.Draw(duvet.At, duvet.Normal, duvet.Index, _ => new Rgb(0.62f, 0.36f, 0.33f), true);
+                    raster.Into(sheet, cols * w, (shot * yaws.Length + y) * w, row * h);
+                }
+                shot++;
+            }
+            row++;
+        }
+        Raster.Png(Get("out", "bed.png"), sheet, cols * w, looks.Count * beds.Count * h);
         break;
     }
     case "sheet":

@@ -6,7 +6,6 @@ using Hearth.People;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System;
 using Xunit;
 
@@ -21,49 +20,8 @@ public class BedTests(Xunit.Abstractions.ITestOutputHelper log)
     static string Source(string path) => Path.Combine(Root(), path.StartsWith("models/building/") ? "src/building/assets/" + path["models/building/".Length..] : "public/" + path);
 
     /// <summary>The triangles under a node of a GLB (plain floats, no compression), in the world, turned and moved as asked.</summary>
-    static List<Vector3> Triangles(string path, string? id, float yaw = 0, Vector3 at = default)
-    {
-        var bytes = File.ReadAllBytes(Source(path));
-        int n = BitConverter.ToInt32(bytes, 12), bin = 20 + n + 8;
-        var j = JsonDocument.Parse(bytes.AsMemory(20, n)).RootElement;
-        var nodes = j.GetProperty("nodes"); var views = j.GetProperty("bufferViews"); var accessors = j.GetProperty("accessors");
-        static float[] Floats(JsonElement e) => e.EnumerateArray().Select(v => v.GetSingle()).ToArray();
-        static int Int(JsonElement e, string name, int or = 0) => e.TryGetProperty(name, out var v) ? v.GetInt32() : or;
-        var outp = new List<Vector3>();
-        var place = new Transform3D(new Basis(Vector3.Up, yaw), at);
-        (int At, int Stride, int Type, int Count) View(int accessor, int size)
-        {
-            var a = accessors[accessor]; var v = views[a.GetProperty("bufferView").GetInt32()];
-            return (bin + Int(v, "byteOffset") + Int(a, "byteOffset"), Int(v, "byteStride", size), a.GetProperty("componentType").GetInt32(), a.GetProperty("count").GetInt32());
-        }
-        void Walk(int i, Transform3D m, bool inside)
-        {
-            var node = nodes[i];
-            if (node.TryGetProperty("matrix", out var mx)) { var f = Floats(mx); m *= new Transform3D(new Vector3(f[0], f[1], f[2]), new Vector3(f[4], f[5], f[6]), new Vector3(f[8], f[9], f[10]), new Vector3(f[12], f[13], f[14])); }
-            else
-            {
-                var t = node.TryGetProperty("translation", out var tr) ? Floats(tr) : new float[] { 0, 0, 0 };
-                var r = node.TryGetProperty("rotation", out var ro) ? Floats(ro) : new float[] { 0, 0, 0, 1 };
-                var s = node.TryGetProperty("scale", out var sc) ? Floats(sc) : new float[] { 1, 1, 1 };
-                m *= new Transform3D(new Basis(new Godot.Quaternion(r[0], r[1], r[2], r[3]).Normalized()).ScaledLocal(new Vector3(s[0], s[1], s[2])), new Vector3(t[0], t[1], t[2]));
-            }
-            inside |= node.TryGetProperty("extras", out var ex) && ex.TryGetProperty("hearth_id", out var hid) && hid.ValueEquals(id);
-            if (inside && node.TryGetProperty("mesh", out var mesh))
-                foreach (var prim in j.GetProperty("meshes")[mesh.GetInt32()].GetProperty("primitives").EnumerateArray())
-                {
-                    var pos = View(prim.GetProperty("attributes").GetProperty("POSITION").GetInt32(), 12);
-                    Assert.Equal(5126, pos.Type);
-                    Vector3 P(int v) { int o = pos.At + v * pos.Stride; return m * new Vector3(BitConverter.ToSingle(bytes, o), BitConverter.ToSingle(bytes, o + 4), BitConverter.ToSingle(bytes, o + 8)); }
-                    if (!prim.TryGetProperty("indices", out var ix)) { for (int v = 0; v < pos.Count; v++) outp.Add(P(v)); continue; }
-                    int size = accessors[ix.GetInt32()].GetProperty("componentType").GetInt32() switch { 5125 => 4, 5123 => 2, _ => 1 };
-                    var idx = View(ix.GetInt32(), size);
-                    for (int k = 0; k < idx.Count; k++) { int o = idx.At + k * size; outp.Add(P(size == 4 ? BitConverter.ToInt32(bytes, o) : size == 2 ? BitConverter.ToUInt16(bytes, o) : bytes[o])); }
-                }
-            if (node.TryGetProperty("children", out var kids)) foreach (var k in kids.EnumerateArray()) Walk(k.GetInt32(), m, inside);
-        }
-        foreach (var r in j.GetProperty("scenes")[0].GetProperty("nodes").EnumerateArray()) Walk(r.GetInt32(), place, id is null);
-        return outp;
-    }
+    static List<Vector3> Triangles(string path, string? id, float yaw = 0, Vector3 at = default) => Surfaces(path, id, yaw, at).SelectMany(k => k).ToList();
+    static List<List<Vector3>> Surfaces(string path, string? id, float yaw = 0, Vector3 at = default) => Glb.Surfaces(Source(path), id, yaw, at).Select(k => k.Faces).ToList();
 
     public static readonly TheoryData<string, string?> Beds = new()
     {
@@ -123,5 +81,92 @@ float hips = 9;
                 if (look != "mini") Assert.True(feet < bed.Length + 0.07f, $"{where}: the feet are {feet - bed.Length:0.00} m past the end");
             }
         }
+    }
+
+    /// <summary>
+    /// Asleep they are under the bed's own duvet: it is found in every bed, goes over the whole body below the shoulders with
+    /// nothing of it or its clothes through, leaves the head out, and the feet are on the bed, in a mini too.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Beds))]
+    public void ASleeperIsUnderTheDuvet(string path, string? id)
+    {
+        var at = new Vector3(1, 0.34f, 2);
+        var duvet = Duvet.Of(Surfaces(path, id, 0.7f, at), 0.7f);
+        Assert.NotNull(duvet);
+        var bed = duvet.Bed;
+        foreach (var look in new[] { "hoodie", "dress-heavy", "mini" })
+        {
+            var parts = BodiesInMotionTests.Person(look);
+            var m = new Mannequin(parts); var covers = new Covers(parts.Person);
+            var script = MotionScript.InBed(bed, at.Y, 6);
+            var skirt = m.Swings.OfType<SkirtCloth>().FirstOrDefault();
+            bool changed = false;
+            for (int f = 0; f < 200; f++) { m.Step(script, f / 60f, 1 / 60f); if (f > 24) changed = covers.Lay(duvet, m.Puppet, 1 / 60f, skirt); }
+            m.Skin();
+            string where = $"{look} in {id ?? Path.GetFileName(path)}";
+            int through = 0, all = 0; float worst = 0, toes = 0, chin = 9; string worstAt = "";
+            foreach (var k in m.Meshes)
+                foreach (int v in k.Index.Distinct())
+                {
+                    var p = duvet.In(k.At[v]);
+                    toes = MathF.Max(toes, p.Z);
+                    if (k.IsBody && k.Bones[v * 4] == Bone.Head) chin = MathF.Min(chin, duvet.Edge - p.Z);
+                    if (k.IsHair || p.Z < duvet.Edge + 0.05f) continue;
+                    all++;
+                    float h = duvet.Height(p.X, p.Z);
+                    // (Beyond its flat top there is only the rim: nothing may be out there above the sheet.)
+                    float over = float.IsNaN(h) ? p.Y - duvet.Top : p.Y - h;
+                    if (over <= 0) continue;
+                    through++;
+                    if (over > worst) (worst, worstAt) = (over, $"{k.Name} {p}");
+                }
+            log.WriteLine($"{where}: {through} of {all} points through, worst {worst * 1000:0} mm ({worstAt}); toes {toes:0.00}, cover {duvet.Edge:0.00}..{duvet.Foot:0.00} of {bed.Length:0.00} m; {(changed ? "still moving" : "at rest")}");
+            Assert.True(through < all * 0.002f && worst < 0.012f, $"{where}: {through} of {all} points through the cover, worst {worst * 1000:0} mm at {worstAt}");
+            Assert.True(toes < bed.Length + 0.01f, $"{where}: the feet are {toes - bed.Length:0.00} m past the end");
+            Assert.True(chin > 0.03f, $"{where}: the cover is over the chin ({chin:0.00} m)");
+            Assert.InRange(duvet.Foot, duvet.Edge + 0.6f, bed.Length);
+        }
+    }
+
+    /// <summary>Its faces all look out, and it is one closed skin at the edge: no way in shows from above.</summary>
+    [Fact]
+    public void TheCoverFacesOut()
+    {
+        var duvet = Duvet.Of(Surfaces("models/building/bed.glb", null), 0)!;
+        duvet.Lay([], 0.4f, 1);
+        int wrong = 0;
+        for (int t = 0; t < duvet.Index.Length; t += 3)
+        {
+            Vector3 a = duvet.At[duvet.Index[t]], b = duvet.At[duvet.Index[t + 1]], c = duvet.At[duvet.Index[t + 2]];
+            var face = (c - a).Cross(b - a);
+            var n = duvet.Normal[duvet.Index[t]] + duvet.Normal[duvet.Index[t + 1]] + duvet.Normal[duvet.Index[t + 2]];
+            if (face.Length() > 1e-7f && face.Dot(n) < 0) wrong++;
+        }
+        Assert.Equal(0, wrong);
+        // Empty, it lies about as the bed's own does.
+        Assert.InRange(duvet.At[Duvet.Along / 2 * Duvet.Across + Duvet.Across / 2].Y, duvet.Top - 0.02f, duvet.Top + 0.03f);
+    }
+
+    /// <summary>Drawn up over them and turned down again without a jump.</summary>
+    [Fact]
+    public void TheCoverMovesSmoothly()
+    {
+        var duvet = Duvet.Of(Surfaces("models/props/bedroom/single-bed.glb", null), 0)!;
+        var parts = BodiesInMotionTests.Person("hoodie");
+        var m = new Mannequin(parts); var covers = new Covers(parts.Person);
+        var script = MotionScript.InBed(duvet.Bed, 0, 3);
+        Vector3[]? was = null; float most = 0;
+        for (int f = 0; f < 210; f++)
+        {
+            m.Step(script, f / 60f, 1 / 60f);
+            if (f < 24) continue;
+            if (f == 180) covers.TurnDown();
+            covers.Lay(duvet, m.Puppet, 1 / 60f);
+            if (was != null) for (int i = 0; i < was.Length; i++) most = MathF.Max(most, was[i].DistanceTo(duvet.At[i]));
+            was = (Vector3[])duvet.At.Clone();
+        }
+        log.WriteLine($"most {most * 1000:0} mm a frame");
+        Assert.InRange(most, 0, 0.13f);
     }
 }

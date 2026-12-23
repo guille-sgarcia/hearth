@@ -26,14 +26,17 @@ public sealed class Puppet
     /// <summary>
     /// Lie down on a bed as it is drawn (with <see cref="PoseKind.Sleep"/>, turned to its yaw): the back at its
     /// top, the head on its pillow, the feet on it. Returns where to stand for it.
+    /// <paramref name="covered"/>: a duvet goes over them (<see cref="Duvet"/>).
     /// </summary>
-    public Vector2 LieOn(in BedShape bed, float floor)
+    public Vector2 LieOn(in BedShape bed, float floor, bool covered = false)
     {
+        Posing.Covered = covered;
         BedHeight = bed.Top - floor;
         PillowRise = bed.Pillow - bed.Top;
         float crown = 0.88f * Plan.Marks.Scale;
         // (Past the ankles, the feet; not closer than knees bend.)
-        Posing.LegRoom = MathF.Max(0.5f, bed.Length - crown - BedShape.Clear - 0.13f);
+        // (The cover's end goes over the toes, and tucks in short of the board.)
+        Posing.LegRoom = MathF.Max(covered ? 0.34f : 0.5f, bed.Length - crown - BedShape.Clear - (covered ? 0.25f : 0.13f));
         return bed.Lie(crown);
     }
     public bool PlantFeet = true;
