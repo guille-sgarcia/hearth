@@ -16,36 +16,63 @@ public sealed class LanePaint
     public readonly record struct Sort(bool TwoSided, bool Leaf, float SnowHold);
 
     // (COLOR holds the colour as authored, in sRGB: it is tinted there and then made linear, as a material's colour is.)
+    // The same shader draws a node by itself, before its batch is made or while it stands aside: there what the vertices
+    // carry comes as uniforms (LONE), so the two look alike.
     const string Code = @"
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, {CULL}, diffuse_burley, specular_schlick_ggx;
-uniform float wet = 0.0;
 uniform vec3 leaf_tint = vec3(1.0);
 uniform vec3 lawn_tint = vec3(1.0);
+#ifdef LONE
+uniform vec3 own_paint = vec3(1.0);
+uniform vec4 own_a = vec4(0.8, 0.0, 0.5, 0.0);
+uniform vec4 own_b = vec4(1.0, 0.0, 0.0, 0.0);
+#endif
 varying flat vec3 paint;
 varying flat vec3 through;
 varying flat vec3 surface;
+varying flat int v_kind;
+varying vec3 v_at;
+varying vec3 v_face;
+" + FinishShader.Common + FinishShader.Apply + @"
 vec3 to_linear(vec3 c) {
 	return mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
 }
 void vertex() {
-	vec3 tint = CUSTOM1.g > 0.75 ? lawn_tint : CUSTOM1.g > 0.25 ? leaf_tint : vec3(1.0);
-	paint = to_linear(COLOR.rgb * (1.0 - CUSTOM0.a * wet) * tint);
-	through = to_linear(COLOR.rgb * 0.45);
-	surface = vec3(CUSTOM0.r, CUSTOM0.g, CUSTOM0.b);
-	surface.r = mix(surface.r, min(surface.r, CUSTOM1.r), wet);
+#ifdef LONE
+	vec3 c = own_paint; vec4 a = own_a; vec4 b = own_b;
+#else
+	vec3 c = COLOR.rgb; vec4 a = CUSTOM0; vec4 b = CUSTOM1;
+#endif
+	vec3 tint = b.g > 0.75 ? lawn_tint : b.g > 0.25 ? leaf_tint : vec3(1.0);
+	paint = to_linear(c * (1.0 - a.a * wet) * tint);
+	through = to_linear(c * 0.45);
+	surface = a.rgb;
+	surface.r = mix(surface.r, min(surface.r, b.r), wet);
+	v_kind = int(b.b * 255.0 + 0.5);
+	v_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_face = MODEL_NORMAL_MATRIX * NORMAL;
 }
 void fragment() {
-	ALBEDO = paint;
-	ROUGHNESS = surface.r;
+	vec3 col = paint;
+	float rough = surface.r;
+	if (v_kind > 0) {
+		vec3 n = normalize(v_face);
+		n = FRONT_FACING ? n : -n;
+		finish(v_kind, v_at, n, length(VERTEX), col, rough);
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	}
+	ALBEDO = col;
+	ROUGHNESS = rough;
 	METALLIC = surface.g;
 	SPECULAR = surface.b;
 	{LEAF}
 }
 ";
 
-    static readonly Dictionary<(bool, bool), Shader> Shaders = new();
+    static readonly Dictionary<(bool, bool, bool), Shader> Shaders = new();
     readonly Dictionary<Sort, ShaderMaterial> _made = new();
+    readonly List<ShaderMaterial> _lone = new();
     float _wet;
     Color _leaf = Colors.White, _lawn = Colors.White;
 
@@ -58,13 +85,29 @@ void fragment() {
     public ShaderMaterial Of(Sort sort)
     {
         if (_made.TryGetValue(sort, out var mat)) return mat;
-        if (!Shaders.TryGetValue((sort.TwoSided, sort.Leaf), out var shader))
-        {
-            shader = new Shader { Code = Code.Replace("{CULL}", sort.TwoSided ? "cull_disabled" : "cull_back").Replace("{LEAF}", sort.Leaf ? "BACKLIGHT = through;" : "") };
-            Shaders[(sort.TwoSided, sort.Leaf)] = shader;
-        }
-        mat = new ShaderMaterial { Shader = shader, ResourceName = $"LanePaint{(sort.Leaf ? ".leaf" : "")}{(sort.TwoSided ? ".thin" : "")}{(sort.SnowHold > 0 ? $".snow{sort.SnowHold:0.0}" : "")}" };
+        mat = FinishShader.Keep(new ShaderMaterial { Shader = ShaderOf(sort.TwoSided, sort.Leaf, false), ResourceName = $"LanePaint{(sort.Leaf ? ".leaf" : "")}{(sort.TwoSided ? ".thin" : "")}{(sort.SnowHold > 0 ? $".snow{sort.SnowHold:0.0}" : "")}" });
         _made[sort] = mat;
+        Set(mat);
+        return mat;
+    }
+
+    static Shader ShaderOf(bool twoSided, bool leaf, bool lone)
+    {
+        if (Shaders.TryGetValue((twoSided, leaf, lone), out var shader)) return shader;
+        var code = Code.Replace("{CULL}", twoSided ? "cull_disabled" : "cull_back").Replace("{LEAF}", leaf ? "BACKLIGHT = through;" : "");
+        if (lone) code = code.Replace("shader_type spatial;", "shader_type spatial;\n#define LONE");
+        return Shaders[(twoSided, leaf, lone)] = new Shader { Code = code };
+    }
+
+    /// <summary>The paint on one node's own surface: what <see cref="Encode"/> puts on a batch's vertices, as this material's settings.</summary>
+    public ShaderMaterial Lone(LaneMaterials.Look look, string name)
+    {
+        var (colour, a, b) = Encode(look);
+        var mat = FinishShader.Keep(new ShaderMaterial { Shader = ShaderOf(true, false, true), ResourceName = name });
+        mat.SetShaderParameter("own_paint", new Vector3(colour.R, colour.G, colour.B));
+        mat.SetShaderParameter("own_a", new Vector4(a[0], a[1], a[2], a[3]) / 255f);
+        mat.SetShaderParameter("own_b", new Vector4(b[0], b[1], b[2], b[3]) / 255f);
+        _lone.Add(mat);
         Set(mat);
         return mat;
     }
@@ -81,14 +124,17 @@ void fragment() {
     {
         (_wet, _leaf, _lawn) = (wet, leaf, lawn);
         foreach (var mat in _made.Values) Set(mat);
+        foreach (var mat in _lone) Set(mat);
     }
 
     /// <summary>
     /// Whether the shader draws this material as it is: plain, opaque, with none of the features it does not have.
     /// (Leaves have the backlight <see cref="LaneMaterials"/> gives them, which it does draw.)
     /// </summary>
-    public static bool Plain(StandardMaterial3D m, LaneMaterials.Surface kind)
+    public static bool Plain(StandardMaterial3D m, LaneMaterials.Look look)
     {
+        if (look.Finish != Finish.Plain) return true;
+        var kind = look.Kind;
         if (kind is LaneMaterials.Surface.Glass or LaneMaterials.Surface.Glow or LaneMaterials.Surface.Water) return false;
         if (m.Transparency != BaseMaterial3D.TransparencyEnum.Disabled || m.EmissionEnabled || m.NormalEnabled || m.ClearcoatEnabled || m.RimEnabled) return false;
         if (m.AnisotropyEnabled || m.SubsurfScatterEnabled || m.HeightmapEnabled || m.DetailEnabled || m.RefractionEnabled || m.AOEnabled) return false;
@@ -102,9 +148,9 @@ void fragment() {
 
     static byte Byte(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f), 0, 255);
 
-    /// <summary>A material as the bytes its vertices carry: CUSTOM0 (roughness, metal, specular, wet darkening) and CUSTOM1 (wet roughness, tint).</summary>
+    /// <summary>A material as the bytes its vertices carry: CUSTOM0 (roughness, metal, specular, wet darkening) and CUSTOM1 (wet roughness, tint, finish).</summary>
     public static (Color Colour, byte[] Custom0, byte[] Custom1) Encode(LaneMaterials.Look look) => (
         look.Albedo,
         new[] { Byte(look.Roughness), Byte(look.Metallic), Byte(look.Specular), Byte(look.Darken) },
-        new[] { Byte(look.WetRoughness), look.Kind == LaneMaterials.Surface.Lawn ? (byte)255 : look.Kind == LaneMaterials.Surface.Foliage ? (byte)128 : (byte)0, (byte)0, (byte)0 });
+        new[] { Byte(look.WetRoughness), look.Kind == LaneMaterials.Surface.Lawn ? (byte)255 : look.Kind == LaneMaterials.Surface.Foliage ? (byte)128 : (byte)0, (byte)look.Finish, (byte)0 });
 }

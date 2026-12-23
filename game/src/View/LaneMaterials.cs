@@ -7,8 +7,8 @@ namespace Hearth.View;
 /// The city's surfaces, made physically sensible for Godot's renderer. The
 /// Blender export names every material after what it is (<c>Siding_ash-house</c>,
 /// <c>Glass_birch-house</c>, <c>Foliage_2</c>, <c>AshLawn</c>), so each is tuned by
-/// its name: glass clear and smooth, leaves lit through from behind, lawns with
-/// a fine grass grain, metals and timbers with sane roughness. Outdoor surfaces
+/// its name: glass clear and smooth, leaves lit through from behind, boards, tiles,
+/// slabs and lawns given a finish (<see cref="FinishShader"/>), metals and timbers with sane roughness. Outdoor surfaces
 /// darken and shine when it rains (<see cref="SetWetness"/>). Small things fade
 /// out with distance.
 /// </summary>
@@ -30,47 +30,68 @@ public sealed class LaneMaterials
 
     readonly Dictionary<StandardMaterial3D, Surface> _seen = new();
     readonly List<Outdoor> _outdoor = new();
-    readonly List<StandardMaterial3D> _windows = new();
+    /// <summary>What each of the lane's materials is drawn with, where that is not itself, and the way back.</summary>
+    readonly Dictionary<Material, Material> _drawn = new();
+    static readonly Dictionary<ulong, StandardMaterial3D> Sources = new();
     float _wet = -1;
 
     /// <summary>The one material the lane's plain surfaces share once they are batched (<see cref="LaneBatches"/>).</summary>
     public LanePaint Paint { get; } = new();
 
     /// <summary>What a surface looks like dry, and what the wet does to it.</summary>
-    public readonly record struct Look(Surface Kind, Color Albedo, float Roughness, float Metallic, float Specular, float Darken, float WetRoughness, float SnowHold);
+    public readonly record struct Look(Surface Kind, Color Albedo, float Roughness, float Metallic, float Specular, float Darken, float WetRoughness, float SnowHold, Finish Finish = Finish.Plain);
 
     /// <summary>How a lane material looks (tuned, dry, out of season).</summary>
     public Look LookOf(StandardMaterial3D mat)
     {
         var kind = _seen.TryGetValue(mat, out var known) ? known : Surface.Other;
         var outdoor = _outdoor.Find((o) => o.Material == mat);
-        return outdoor != null
+        var look = outdoor != null
             ? new Look(kind, outdoor.Albedo, outdoor.Roughness, mat.Metallic, mat.MetallicSpecular, outdoor.Darken, outdoor.WetRoughness, HoldOf(mat, kind))
             : new Look(kind, mat.AlbedoColor, mat.Roughness, mat.Metallic, mat.MetallicSpecular, 0f, 1f, HoldOf(mat, kind));
+        return _finished.TryGetValue(mat, out var made) ? look with { Finish = made.Finish, Albedo = made.Paint } : look;
     }
+
+    /// <summary>The finish on a material and the paint under it (the middle colour of its texture, where the file painted one).</summary>
+    readonly Dictionary<StandardMaterial3D, (Finish Finish, Color Paint)> _finished = new();
+
+    /// <summary>What this material's surfaces are drawn with: the finish or the glass that stands in for it, or itself.</summary>
+    public Material Drawn(StandardMaterial3D mat) => _drawn.TryGetValue(mat, out var made) ? made : mat;
+
+    /// <summary>The file's own material behind one the look draws with (or the material itself).</summary>
+    public static StandardMaterial3D? Authored(Material? mat) =>
+        mat is StandardMaterial3D own ? own : mat != null && Sources.TryGetValue(mat.GetInstanceId(), out var source) ? source : null;
 
     /// <summary>What a lane material is, or null for one that is not the lane's.</summary>
     public Surface? KindOf(StandardMaterial3D mat) => _seen.TryGetValue(mat, out var kind) ? kind : null;
 
-    /// <summary>Window glass of the houses: it glows a little at night, as a lit room seen from the street.</summary>
-    public IReadOnlyList<StandardMaterial3D> Windows => _windows;
+    /// <summary>The panes of the lane's houses and workplaces, all one glass.</summary>
+    public WindowGlass Glass { get; } = new();
+
+    /// <summary>The ground under the lane, once the view has laid it.</summary>
+    public Land? Land { get; set; }
 
     public LaneMaterials(LaneIndex lane)
     {
-        var grain = GrassGrain();
         foreach (var (mesh, kind) in lane.Meshes)
         {
             if (mesh.Mesh is null) continue;
+            CrispMeshes.Fix(mesh);
             for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
-                if (mesh.Mesh.SurfaceGetMaterial(i) is not StandardMaterial3D mat) continue;
+                if (mesh.Mesh.SurfaceGetMaterial(i) is not { } worn || Authored(worn) is not { } mat) continue;
                 if (!_seen.TryGetValue(mat, out var surface))
                 {
                     surface = Classify(mat.ResourceName);
                     _seen[mat] = surface;
-                    Tune(mat, surface, grain);
+                    // The file's plain colours were written down as linear light but picked as they look on a screen, so a
+                    // bottle-green door came out sea-foam and every wood was pale: read them as they were picked.
+                    if (mat.AlbedoTexture is null) mat.AlbedoColor = mat.AlbedoColor.SrgbToLinear();
+                    Tune(mat, surface);
                     MaterialVariants.Normalize(mat, force: true);
+                    Dress(mat, surface);
                 }
+                if (_drawn.TryGetValue(mat, out var made)) mesh.Mesh.SurfaceSetMaterial(i, made);
                 if (surface == Surface.Glass) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }
             if (kind is "ground" or "floor" or "ceiling") mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -99,7 +120,43 @@ public sealed class LaneMaterials
         return Surface.Other;
     }
 
-    void Tune(StandardMaterial3D mat, Surface surface, Texture2D grain)
+    /// <summary>Hand a surface over to what draws it: a finish of the lane's paint, or the glass.</summary>
+    void Dress(StandardMaterial3D mat, Surface surface)
+    {
+        Material? made = null;
+        if (surface == Surface.Glass) made = Glass.Of(mat);
+        else
+        {
+            var paint = mat.AlbedoTexture is { } sheet ? MiddleOf(sheet) * mat.AlbedoColor : mat.AlbedoColor;
+            var finish = FinishShader.Of(mat.ResourceName, surface, paint);
+            if (finish == Finish.Plain) return;
+            if (finish == Finish.Lawn) paint = paint.Lerp(new Color("#6f8a45"), 0.6f);
+            _finished[mat] = (finish, paint);
+            made = Paint.Lone(LookOf(mat), mat.ResourceName);
+        }
+        _drawn[mat] = made;
+        Sources[made.GetInstanceId()] = mat;
+    }
+
+    /// <summary>The colour a painted sheet mostly is: the mean of its lighter half (the darker is the shadow drawn between the boards).</summary>
+    static Color MiddleOf(Texture2D sheet)
+    {
+        using var image = sheet.GetImage();
+        if (image is null || image.IsEmpty()) return Colors.White;
+        if (image.IsCompressed()) image.Decompress();
+        image.Convert(Image.Format.Rgb8);
+        var data = image.GetData();
+        var (width, height) = (image.GetWidth(), image.GetHeight());
+        var pixels = new List<(int Light, int At)>();
+        for (var i = 0; i + 2 < width * height * 3; i += 3 * 7) pixels.Add((data[i] * 3 + data[i + 1] * 6 + data[i + 2], i));
+        pixels.Sort();
+        double r = 0, g = 0, b = 0;
+        var n = 0;
+        for (var i = pixels.Count / 2; i < pixels.Count; i++, n++) { r += data[pixels[i].At]; g += data[pixels[i].At + 1]; b += data[pixels[i].At + 2]; }
+        return n == 0 ? Colors.White : new Color((float)(r / n / 255), (float)(g / n / 255), (float)(b / n / 255));
+    }
+
+    void Tune(StandardMaterial3D mat, Surface surface)
     {
         switch (surface)
         {
@@ -111,10 +168,6 @@ public sealed class LaneMaterials
                 mat.Metallic = 0f;
                 mat.MetallicSpecular = 0.7f;
                 mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
-                mat.EmissionEnabled = true;
-                mat.Emission = new Color("#ffc98a");
-                mat.EmissionEnergyMultiplier = 0f;
-                _windows.Add(mat);
                 break;
             case Surface.Foliage:
                 // Leaves: matte, and the sun through them from behind.
@@ -127,15 +180,8 @@ public sealed class LaneMaterials
                 AddOutdoor(mat, 0.12f, 0.5f);
                 break;
             case Surface.Lawn:
-                // Untextured lawns get a fine grass grain in world space, so close up they are not flat paint.
+                // (The grass on it is the finish's.)
                 mat.Roughness = 0.97f;
-                mat.Uv1Triplanar = true;
-                mat.Uv1WorldTriplanar = true;
-                mat.Uv1Scale = new Vector3(0.5f, 0.5f, 0.5f);
-                mat.AlbedoTexture = grain;
-                mat.NormalEnabled = true;
-                mat.NormalTexture = GrassNormal();
-                mat.NormalScale = 0.35f;
                 AddOutdoor(mat, 0.15f, 0.45f);
                 break;
             case Surface.Ground:
@@ -149,7 +195,6 @@ public sealed class LaneMaterials
             case Surface.Siding:
                 mat.Roughness = Mathf.Clamp(mat.Roughness, 0.6f, 0.85f);
                 mat.Metallic = 0f;
-                if (mat.NormalTexture is not null) mat.NormalScale = 0.8f;
                 AddOutdoor(mat, 0.18f);
                 break;
             case Surface.Plaster:
@@ -233,8 +278,9 @@ public sealed class LaneMaterials
     /// </summary>
     public IEnumerable<(Material Material, float Hold)> SnowCatchers()
     {
+        // (The street's own sheets are not drawn: Land takes the snow itself.)
         foreach (var (mat, kind) in _seen)
-            if (HoldOf(mat, kind) is > 0f and var hold) yield return (mat, hold);
+            if (mat.ResourceName is not ("Ground" or "Field") && HoldOf(mat, kind) is > 0f and var hold) yield return (Drawn(mat), hold);
         foreach (var made in Paint.Catchers()) yield return made;
     }
 
@@ -253,6 +299,7 @@ public sealed class LaneMaterials
     {
         var wet = Mathf.Max(0f, _wet);
         Paint.Recolor(wet, _leafTint, _lawnTint);
+        Land?.SetWetness(wet);
         foreach (var o in _outdoor)
         {
             var dark = 1f - o.Darken * wet;
@@ -263,10 +310,7 @@ public sealed class LaneMaterials
     }
 
     /// <summary>Rooms behind the panes at night: a warm glow on the house windows, none by day.</summary>
-    public void SetWindowGlow(float dark)
-    {
-        foreach (var mat in _windows) mat.EmissionEnergyMultiplier = dark * 0.35f;
-    }
+    public void SetWindowGlow(float dark) => Glass.SetGlow(dark);
 
     /// <summary>
     /// Small pieces (furniture, dressing, props under a metre and a half) fade out past
@@ -280,28 +324,5 @@ public sealed class LaneMaterials
         mesh.VisibilityRangeEnd = 70f;
         mesh.VisibilityRangeEndMargin = 8f;
         mesh.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
-    }
-
-    static Texture2D? _grain;
-    static Texture2D? _grassNormal;
-
-    /// <summary>A pale, fine noise the lawn colour multiplies: blades and clumps without a texture file.</summary>
-    static Texture2D GrassGrain()
-    {
-        if (_grain is not null) return _grain;
-        var noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Frequency = 0.09f, Seed = 7 };
-        var ramp = new Gradient();
-        ramp.SetColor(0, new Color(0.78f, 0.8f, 0.74f));
-        ramp.SetColor(1, new Color(1.08f, 1.06f, 1f));
-        _grain = new NoiseTexture2D { Noise = noise, Width = 256, Height = 256, Seamless = true, ColorRamp = ramp, GenerateMipmaps = true };
-        return _grain;
-    }
-
-    static Texture2D GrassNormal()
-    {
-        if (_grassNormal is not null) return _grassNormal;
-        var noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Frequency = 0.2f, Seed = 11, FractalOctaves = 3 };
-        _grassNormal = new NoiseTexture2D { Noise = noise, Width = 256, Height = 256, Seamless = true, AsNormalMap = true, BumpStrength = 4f, GenerateMipmaps = true };
-        return _grassNormal;
     }
 }

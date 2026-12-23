@@ -97,6 +97,7 @@ public sealed class PictureSettings
     {
         var q = Quality;
         Applied = q;
+        FinishShader.SetDetail(q);
         AmbientScale = q == PictureQuality.Low ? LowAmbient : 1f;
         env.SdfgiEnabled = q != PictureQuality.Low;
         env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;

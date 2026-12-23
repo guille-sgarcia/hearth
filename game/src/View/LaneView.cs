@@ -52,6 +52,7 @@ public partial class LaneView : Node3D
         Lane = LaneIndex.Build(City);
         LaneFurniture.Rest(Lane);
         Materials = new LaneMaterials(Lane);
+        AddChild(Materials.Land = new Land(Lane));
         Collision = new LaneCollision(Lane);
         Doors = new LaneDoors(Lane);
         Lights = new LaneLights(Lane, this);
@@ -62,7 +63,7 @@ public partial class LaneView : Node3D
         AddChild(Batches);
         Batches.Prime();
         foreach (var child in GetChildren())
-            if (child is Node3D node && node is not LaneBatches && node != Rain && HearthMeta.Str(node, "hearth_id") == "") Batches.Also(node);
+            if (child is Node3D node && node is not (LaneBatches or Land) && node != Rain && HearthMeta.Str(node, "hearth_id") == "") Batches.Also(node);
         BuiltinDrawing.Drawn += OnBuiltins;
         Probes = new InteriorProbes(Lane, this);
         Rain = new Rain { Name = "Rain" };

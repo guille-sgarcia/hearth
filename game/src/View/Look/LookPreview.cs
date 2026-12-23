@@ -1,0 +1,123 @@
+using System.Collections.Generic;
+using System.Globalization;
+using Godot;
+
+namespace Hearth.View;
+
+/// <summary>
+/// <c>scenes/LookPreview.tscn</c>: the lane with nobody on it, for judging its light, sky, ground and materials
+/// without the full game's memory. After <c>--</c>:
+/// <list type="bullet">
+/// <item><c>--out=PATH</c>: stills go to <c>PATH-NAME.png</c>, then it quits. Without it, the window stays open.</item>
+/// <item><c>--views="NAME@HOUR,SKY,X,Z,Y,YAW,PITCH,DISTANCE;..."</c>: what to look at and from where. SKY is
+/// clear, cloudy, fog, rain, storm or snow. Left out, the four standard ones.</item>
+/// <item><c>--frames=N</c>: frames each still settles for (40); <c>--picture=low|medium|high</c>; <c>--snow=0..1</c>;
+/// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
+/// <c>--batches=off</c>.</item>
+/// </list>
+/// It prints each still's draw calls and objects, and the lane's materials.
+/// </summary>
+public partial class LookPreview : Node3D
+{
+    sealed record View(string Name, float Hour, WeatherKind Sky, Vector3 At, float Yaw, float Pitch, float Distance);
+
+    const string Standard = "noon@12,clear,8,-6,1.2,-1.15,0.34,34;golden@17.25,clear,8,-6,1.2,-1.15,0.34,34;night@21.5,clear,8,-6,1.2,-1.15,0.34,34;rain@15,rain,22,-6,1.1,0.35,0.32,8.5";
+
+    readonly List<View> _views = new();
+    readonly LaneState _state = new() { Walls = WallMode.Up };
+    Atmosphere _air = null!;
+    LaneView _lane = null!;
+    OrbitCamera _camera = null!;
+    SeasonLook _season = null!;
+    string? _out;
+    int _settle = 40, _at = -1, _frame;
+    float _snow, _year = 0.1f;
+
+    static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+    public override void _Ready()
+    {
+        var picture = new PictureSettings { Auto = false };
+        var views = Standard;
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
+            switch (key)
+            {
+                case "--out": _out = value; break;
+                case "--views": views = value; break;
+                case "--frames": _settle = int.Parse(value); break;
+                case "--picture" when PictureSettings.TryParse(value, out var q): picture.Quality = q; break;
+                case "--snow": _snow = F(value); break;
+                case "--year": _year = F(value); break;
+                case "--batches" when value == "off": LaneBatches.Off = true; break;
+                case "--in" when value.Split(',') is [var x, var z]:
+                    _state.Player = new Vector3(F(x), 0.34f, F(z));
+                    _state.Walls = WallMode.Cut;
+                    break;
+            }
+        }
+        foreach (var one in views.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (one.Split('@') is not [var name, var rest] || rest.Split(',') is not [var hour, var sky, var x, var z, var y, var yaw, var pitch, var far]) continue;
+            WeatherLook.TryParse(sky, out var kind);
+            _views.Add(new View(name, F(hour), kind, new Vector3(F(x), F(y), F(z)), F(yaw), F(pitch), F(far)));
+        }
+        _state.Hour = _views[0].Hour;
+        _state.Weather = _views[0].Sky;
+        _air = new Atmosphere { Name = "Atmosphere", Hour = _state.Hour, Weather = _state.Weather };
+        AddChild(_air);
+        MaterialVariants.Watch(GetTree());
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        city.Name = "CinderLane";
+        AddChild(city);
+        var shells = new Node3D { Name = "WorkplaceShells" };
+        AddChild(shells);
+        WorkplaceShells.Place(shells);
+        _camera = new OrbitCamera { Name = "Camera" };
+        _lane = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        AddChild(_lane);
+        GD.Print($"[look] lane ready in {clock.ElapsedMilliseconds} ms");
+        _lane.Batches.Also(shells);
+        AddChild(_camera);
+        _camera.Current = true;
+        _season = new SeasonLook(_lane.Materials);
+        _lane.Batches.Also(FrontSteps.Mount(city, this));
+        picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        Go(0);
+    }
+
+    void Go(int view)
+    {
+        _at = view;
+        _frame = 0;
+        var v = _views[view];
+        (_state.Hour, _state.Weather) = (v.Hour, v.Sky);
+        (_air.Hour, _air.Weather) = (v.Hour, v.Sky);
+        (_camera.Yaw, _camera.Pitch, _camera.TargetDistance) = (v.Yaw, v.Pitch, v.Distance);
+        _camera.SightMask = 0;
+        _camera.Focus = v.At;
+        _camera.Snap();
+        _air.Settle();
+        _lane.Settle();
+        _air.SnowLying = _snow;
+    }
+
+    public override void _Process(double delta)
+    {
+        _season.Apply(_year, _snow);
+        if (_state.Player != null) _camera.Focus = _views[_at].At;
+        if (_out == null || !_lane.Batches.Done || ++_frame < _settle) return;
+        var v = _views[_at];
+        GetViewport().GetTexture().GetImage()?.SavePng($"{_out}-{v.Name}.png");
+        var rid = GetViewport().GetViewportRid();
+        int Info(RenderingServer.ViewportRenderInfoType type, RenderingServer.ViewportRenderInfo info) => RenderingServer.ViewportGetRenderInfo(rid, type, info);
+        GD.Print($"[look] {v.Name}: {Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws, "
+            + $"{Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)} triangles; shadows "
+            + $"{Info(RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws");
+        if (_at + 1 < _views.Count) { Go(_at + 1); return; }
+        GetTree().Quit();
+        _out = null;
+    }
+}
