@@ -18,6 +18,8 @@ public sealed class ShapedPerson
     public required byte[] Major;
     public Vector3 EyeL, EyeR;
     public float EyeRadius;
+    /// <summary>How far the iris reaches round the eyeball (radians): life's ring size on this person's eye.</summary>
+    public float IrisReach => Proportion.IrisReach(EyeRadius, Plan.Marks.Scale);
 }
 
 /// <summary>
@@ -27,9 +29,10 @@ public sealed class ShapedPerson
 /// </summary>
 public static class PersonShape
 {
-    public const float HouseHead = 1.17f, HouseEyes = 1.36f, HouseFeminineEyes = 1.45f;
+    /// <summary>Drawn enlargement of the head and the eyes: none, people have life's proportions (<see cref="Proportion"/>).</summary>
+    public const float HouseHead = 1f, HouseEyes = 1f, HouseFeminineEyes = 1f;
     public static float HouseScale(bool feminine) => feminine ? 0.945f : 0.95f;
-    public static float HouseTrunk(bool feminine) => feminine ? 0.05f : 0.045f;
+    public static float HouseTrunk(bool feminine) => 0f;
 
     static readonly Dictionary<string, float> Lifts = new() { ["sneakers"] = 0.015f, ["flats"] = 0.008f, ["heels"] = 0.055f, ["boots"] = 0.016f, ["barefoot"] = 0 };
     /// <summary>How far the shoe raises the heel off the ground (shoeLift in outfit.ts).</summary>
@@ -85,10 +88,11 @@ public static class PersonShape
         MorphedHuman human;
         using (Prof.Lap("shape: morph")) human = HumanMorph.Morph(look, asset);
         var lapS = Prof.Lap("shape: style");
-        StretchTrunk(human, HouseTrunk(fem), 0);
         var gain = new float[asset.Welded];
+        Proportion.Apply(human, gain, fem);
+        StretchTrunk(human, HouseTrunk(fem), 0);
         ApplyHouseStyle(human, gain, fem);
-        HumanMorph.RelaxUnderEye(human, HouseHead * (fem ? HouseFeminineEyes : HouseEyes), fem);
+        HumanMorph.RelaxUnderEye(human, Proportion.Natural(fem) * Proportion.Head(fem) * (fem ? HouseFeminineEyes : HouseEyes), fem);
         TuckMouth(human);
         var P = human.Positions;
         int n = asset.Welded;
@@ -114,14 +118,26 @@ public static class PersonShape
         }
 
         var hips0 = human.Joint("hips"); var chest0 = human.Joint("chest");
+        // The waist: the trunk's narrowest outline between hips and ribs, read off the edges that cross
+        // each height (a thin slab of points can miss the side of a coarse mesh altogether).
         float waistY = hips0.Y, waistHalf = float.PositiveInfinity;
-        for (float y = hips0.Y + 0.07f; y < chest0.Y + 0.06f; y += 0.005f)
+        float w0 = hips0.Y + 0.07f, wStep = 0.005f;
+        var outline = new float[Math.Max(1, (int)((chest0.Y + 0.06f - w0) / wStep) + 1)];
+        var (edgeStart, edgeTo) = asset.Neighbours();
+        for (int v = 0; v < n; v++)
         {
-            var s = Slab(y, 0.006f, IsTorso);
-            if (s.n > 12 && s.maxX < waistHalf) { waistHalf = s.maxX; waistY = y; }
+            if (P[v * 3] <= 0 || !IsTorso(v)) continue;
+            for (int e = edgeStart[v]; e < edgeStart[v + 1]; e++)
+            {
+                int u = edgeTo[e]; float ya = P[v * 3 + 1], yb = P[u * 3 + 1];
+                if (yb <= ya || !IsTorso(u)) continue;
+                for (int k = Math.Max(0, (int)MathF.Ceiling((ya - w0) / wStep)); k < outline.Length && w0 + k * wStep <= yb; k++)
+                    outline[k] = MathF.Max(outline[k], P[v * 3] + (P[u * 3] - P[v * 3]) * (w0 + k * wStep - ya) / (yb - ya));
+            }
         }
+        for (int k = 0; k < outline.Length; k++) if (outline[k] > 0.05f && outline[k] < waistHalf) { waistHalf = outline[k]; waistY = w0 + k * wStep; }
         if (!float.IsFinite(waistHalf)) { waistY = human.Joint("spine").Y; waistHalf = Slab(waistY, 0.015f, IsTorso).maxX; }
-        var waist = Slab(waistY, 0.006f, IsTorso);
+        var waist = Slab(waistY, 0.012f, IsTorso);
         Shift(human, 0, lift, -(waist.minZ + waist.maxZ) / 2);
         waistY += lift;
         if (lift > 0.03f) TipFeet(human, lift - 0.0065f);
@@ -263,7 +279,7 @@ public static class PersonShape
         var asset = m.Asset; var P = m.Positions; var Jt = m.Joints;
         var head = m.Joint("head"); var eyeL = m.Joint("eyeL"); var eyeR = m.Joint("eyeR"); var top = m.Joint("eyeTopL");
         float r = (top - eyeL).Length();
-        float H = HouseHead, E = feminine ? HouseFeminineEyes : HouseEyes;
+        float H = HouseHead * Proportion.Head(feminine), E = feminine ? HouseFeminineEyes : HouseEyes;
         Vector3[] eyes = [eyeL, eyeR];
         for (int v = 0; v < asset.Welded; v++)
         {
@@ -281,7 +297,7 @@ public static class PersonShape
             }
             float k = 1 + (H - 1) * asset.BoneWeight(v, Bone.Head);
             P[i] = head.X + (x - head.X) * k; P[i + 1] = head.Y + (y - head.Y) * k; P[i + 2] = head.Z + (z - head.Z) * k;
-            gain[v] = g * k;
+            gain[v] *= g * k;
         }
         foreach (var name in OnHead)
         {

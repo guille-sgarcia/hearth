@@ -91,7 +91,7 @@ public partial class Figure : Node3D
         var headAt = plan.Joints[Bone.Head];
         foreach (var (c, lashes) in new[] { (person.EyeL, cut.Lashes[0]), (person.EyeR, cut.Lashes[1]) })
         {
-            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine);
+            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine, person.IrisReach);
             eye.Position = c - headAt;
             fig.HeadAttach.AddChild(eye);
             fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));

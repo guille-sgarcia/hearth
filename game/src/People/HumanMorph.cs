@@ -56,15 +56,15 @@ public static class HumanMorph
     /// <summary>FACE_SMOOTH in human.ts.</summary>
     public static class FaceSmooth
     {
-        public const int Rounds = 24;
+        public const int Rounds = 2;
         public const float Keep = 0.6f;
         public static readonly float[] Lips = [0.006f, 0.016f, 0.55f];
-        public const int NormalRounds = 24;
+        public const int NormalRounds = 1;
         public const float Feminine = 0.85f;
         public static readonly float[] LowLid = [0.012f, 0.0165f];
-        public static readonly float[] UnderEye = [1f, 0.85f];
+        public static readonly float[] UnderEye = [0.15f, 0.15f];
         public static readonly float[] UnderEyePatch = [0.02f, 0.021f, 0.016f, 0.0045f, 0.55f, 40, -1];
-        public static readonly float[] EyeRing = [0.002f, 0.02f, 24];
+        public static readonly float[] EyeRing = [0.002f, 0.02f, 2];
     }
 
     static float Ease(float a, float b, float x)
@@ -337,7 +337,7 @@ public static class HumanMorph
     public static class AirbrushSettings
     {
         public const float Radius = 0.026f;
-        public const float Strength = 1;
+        public const float Strength = 0.1f;
         public const float Feminine = 1;
         public static readonly float[] Masks = [0.005f, 0.015f, 0.0085f, 0.0105f, 1];
         public static readonly float[] Front = [0.085f, 0.06f];
