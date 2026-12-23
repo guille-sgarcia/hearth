@@ -89,19 +89,15 @@ public partial class Figure : Node3D
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
         fig.Skeleton.AddChild(fig.HeadAttach);
         var headAt = plan.Joints[Bone.Head];
-        foreach (var (c, lashes) in new[] { (person.EyeL, cut.Lashes[0]), (person.EyeR, cut.Lashes[1]) })
+        foreach (var (c, lashes, side) in new[] { (person.EyeL, cut.Lashes[0], 1), (person.EyeR, cut.Lashes[1], -1) })
         {
-            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine);
+            var eye = Surfaces.EyeBall.Make(look, person, side);
             eye.Position = c - headAt;
             fig.HeadAttach.AddChild(eye);
             fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));
-            // (Clear and shaded shells over an eye a few pixels across: gone with the near cut.)
-            if (!FigureMesh.NoLods)
-                foreach (var shell in new[] { eye.GetNodeOrNull<GeometryInstance3D>("Ball/Cornea"), eye.GetNodeOrNull<GeometryInstance3D>("LidShade") })
-                    if (shell is not null) shell.VisibilityRangeEnd = Reach(1);
             if (lashes is not null)
             {
-                var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes() };
+                var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes(plan.Marks.Feminine) };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
                 if (!FigureMesh.NoLods) mi.VisibilityRangeEnd = Reach(1);
@@ -128,6 +124,8 @@ public partial class Figure : Node3D
         foreach (var pieces in new[] { cut.Clothes, cut.Hair })
             foreach (var g in pieces)
             {
+                // (The shared patterns are laid on here, not when the piece is cut: a cut kept on disk would carry a copy of each.)
+                Materials.Dress(g.Material);
                 var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
@@ -227,9 +225,8 @@ public partial class Figure : Node3D
         }
         if (change.Eyes)
         {
-            var iris = Parts.PaintIris(next.Eye);
             foreach (var ball in EyeBalls)
-                if (ball.GetNodeOrNull<MeshInstance3D>("Iris")?.MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = iris;
+                if (ball.GetNodeOrNull<MeshInstance3D>("Iris")?.MaterialOverride is ShaderMaterial m) Surfaces.EyeBall.SetIris(m, next.Eye);
         }
         if (change.Hair || change.Cloth || change.Shoes)
             foreach (var (mi, piece) in _pieces)
@@ -401,7 +398,18 @@ public partial class Figure : Node3D
     /// <summary>Turn the eyeballs: x across (positive toward the figure's left), y up, radians.</summary>
     public void Gaze(float x, float y)
     {
-        foreach (var b in EyeBalls) b.Rotation = new Vector3(-y, x, 0);
+        if (MathF.Abs(x - _gaze.X) + MathF.Abs(y - _gaze.Y) < 0.0005f) return;
+        _gaze = new Vector2(x, y);
+        foreach (var b in EyeBalls) { b.Rotation = new Vector3(-y, x, 0); Surfaces.EyeBall.Turn(b, x, y); }
+    }
+
+    Vector2 _gaze;
+
+    /// <summary>How old the skin and the hair look, 0 to 1 (<see cref="Materials.SetAge"/>).</summary>
+    public void Aged(float age)
+    {
+        Materials.SetAge(Body.MaterialOverride, age);
+        foreach (var (mi, _) in _pieces) if (mi.MaterialOverride is { } mat) Materials.SetAge(mat, age);
     }
 
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>

@@ -68,6 +68,38 @@ public static class SkinPaint
         Vector3 At(int v) => new(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
         for (int v = 0; v < n; v++) colors[v] = skin;
 
+        // ---- where blood is near the surface, or the skin is rubbed: fingers and their knuckles, elbows, knees, ears.
+        var marks = person.Plan.Marks;
+        var flush = (skin * 0.86f + lip * 0.17f);
+        var lobe = Vector3.Zero;
+        if (asset.Landmarks.TryGetValue("earLobeL", out var lobes)) foreach (var v in lobes) lobe += At(v) / lobes.Length;
+        for (int v = 0; v < n; v++)
+        {
+            var p = At(v); p.X = MathF.Abs(p.X);
+            float hand = asset.BoneWeight(v, Bone.HandL) + asset.BoneWeight(v, Bone.HandR), much = 0;
+            if (hand > 0.4f)
+            {
+                float down = (p - marks.Wrist).Length();
+                much = 0.55f * Ease(0.095f, 0.165f, down) + 0.45f * MathF.Exp(-MathF.Pow((down - 0.092f) / 0.012f, 2));
+            }
+            else if (hand <= 0)
+            {
+                much = MathF.Max(0.6f * (1 - Ease(0.03f, 0.065f, (p - marks.Elbow).Length())) * (p.Z < marks.Elbow.Z ? 1 : 0.2f),
+                    0.45f * (1 - Ease(0.03f, 0.08f, (p - marks.Knee).Length())) * (p.Z > marks.Knee.Z ? 1 : 0.2f));
+            }
+            // (An ear: what stands out past the lobe's root, from it up a finger's length.)
+            if (lobe != Vector3.Zero && p.Y > lobe.Y - 0.008f && p.Y < lobe.Y + 0.07f && p.Z < lobe.Z + 0.022f && p.Z > lobe.Z - 0.045f)
+            {
+                float ear = Ease(lobe.X - 0.004f, lobe.X + 0.006f, p.X);
+                much = MathF.Max(much, 0.75f * ear);
+                colors[v] = colors[v].Lerp(flush, much);
+                // How thin it is: light from behind glows through.
+                colors[v] = colors[v] + new PaintInk(Rgb.Black, 0, 0, 0, ear);
+                continue;
+            }
+            if (much > 0.01f) colors[v] = colors[v].Lerp(flush, MathF.Min(1, much));
+        }
+
         // ---- lips: the rings from the line between them out to the edge of the red.
         bool fem = look.Feminine;
         var rings = LipRings(asset);

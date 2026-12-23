@@ -6,37 +6,12 @@ using Hearth.People.LookData;
 namespace Hearth.People;
 
 /// <summary>
-/// The small rigid parts on the head bone (buildEye, buildLashes and the teeth in build.ts):
-/// eyeballs with a painted iris, a cornea and the lid's shadow; lashes on the upper lid margin
+/// The small rigid parts on the head bone (buildLashes and the teeth in build.ts; the
+/// eyeballs are <see cref="Surfaces.EyeBall"/>'s): lashes on the upper lid margin
 /// carrying their own copy of the blink; the upper and lower teeth and the tongue.
 /// </summary>
 public static class Parts
 {
-    /// <summary>A sphere about +z from polar angle a0 to a1 (0 at the front pole).</summary>
-    public static (Vector3[] v, Vector3[] n, Vector2[] uv, int[] idx) Cap(float r, float a0, float a1, int around, int rings)
-    {
-        var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var idx = new List<int>();
-        for (int j = 0; j <= rings; j++)
-        {
-            float a = a0 + (a1 - a0) * j / rings;
-            for (int i = 0; i <= around; i++)
-            {
-                float t = MathF.Tau * i / around;
-                var d = new Vector3(MathF.Sin(a) * MathF.Cos(t), MathF.Sin(a) * MathF.Sin(t), MathF.Cos(a));
-                v.Add(d * r); n.Add(d); uv.Add(new Vector2((float)i / around, (float)j / rings));
-            }
-        }
-        int w = around + 1;
-        for (int j = 0; j < rings; j++)
-            for (int i = 0; i < around; i++)
-            {
-                int a = j * w + i, b = a + w;
-                idx.Add(a); idx.Add(a + 1); idx.Add(b);
-                idx.Add(b); idx.Add(a + 1); idx.Add(b + 1);
-            }
-        return (v.ToArray(), n.ToArray(), uv.ToArray(), idx.ToArray());
-    }
-
     static ArrayMesh Mesh(Vector3[] v, Vector3[] n, Vector2[]? uv, int[] idx, Color[]? c = null)
     {
         var arrays = new Godot.Collections.Array();
@@ -50,92 +25,6 @@ public static class Parts
         mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
         arrays.Dispose();
         return mesh;
-    }
-
-    /// <summary>The iris as a texture: radial fibres, a darker limbal ring, the pupil (paintIris).</summary>
-    public static ImageTexture PaintIris(string hex)
-    {
-        const int S = 128;
-        var img = Image.CreateEmpty(S, S, false, Image.Format.Rgb8);
-        var baseC = Hex.Srgb(hex);
-        var rng = new Random(hex.GetHashCode());
-        var fibre = new float[180];
-        for (int i = 0; i < fibre.Length; i++) fibre[i] = (float)rng.NextDouble();
-        for (int y = 0; y < S; y++)
-            for (int x = 0; x < S; x++)
-            {
-                // The texture's u runs round the cap, v from the front pole out.
-                float u = (float)x / S, rr = (float)y / (S - 1);
-                float f = fibre[(int)(u * fibre.Length) % fibre.Length] * 0.6f + fibre[(int)(u * fibre.Length * 0.5f + 7) % fibre.Length] * 0.4f;
-                var c = baseC.Lerp(baseC.Lightened(0.35f), 0.35f * f * (1 - MathF.Abs(rr - 0.55f) * 1.5f));
-                c = c.Lerp(baseC.Darkened(0.45f), Math.Clamp((rr - 0.78f) / 0.2f, 0, 1));
-                // A warm ring round the pupil.
-                c = c.Lerp(new Color(0.55f, 0.38f, 0.16f), 0.25f * MathF.Exp(-MathF.Pow((rr - 0.38f) / 0.08f, 2)));
-                if (rr < 0.3f) c = new Color(0.02f, 0.02f, 0.025f).Lerp(c, Math.Clamp((rr - 0.26f) / 0.04f, 0, 1));
-                img.SetPixel(x, y, c);
-            }
-        var texture = ImageTexture.CreateFromImage(img);
-        img.Dispose();
-        return texture;
-    }
-
-    /// <summary>One eye at the origin looking down +z: the white, the iris, the cornea and the lid's shade.</summary>
-    public static Node3D Eye(Appearance look, float r, bool feminine)
-    {
-        var eye = new Node3D { Name = "Eye" };
-        var ball = new Node3D { Name = "Ball" };
-        eye.AddChild(ball);
-        float reach = feminine ? 0.65f : 0.63f;
-        var (wv, wn, _, wi) = Cap(r, reach - 0.01f, MathF.PI, 40, 20);
-        var tones = new Color[wv.Length];
-        Color clear = Hex.Linear("#ccc2b8"), corner = Hex.Linear("#c29a92"), rim = Hex.Linear("#9e9292");
-        for (int i = 0; i < wv.Length; i++)
-        {
-            float outW = MathF.Abs(wv[i].X) / r, front = wv[i].Z / r;
-            tones[i] = clear.Lerp(corner, MathF.Max(0, outW - 0.5f) * 1.1f).Lerp(rim, MathF.Max(0, 0.75f - front) * 0.5f);
-        }
-        ball.AddChild(new MeshInstance3D
-        {
-            Name = "White", Mesh = Mesh(wv, wn, null, wi, tones),
-            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.3f, EmissionEnabled = true, Emission = new Color(0.02f, 0.02f, 0.02f) },
-        });
-        var (iv, inn, iuv, ii) = Cap(r, 0, reach, 48, 12);
-        float rimZ = r * MathF.Cos(reach);
-        for (int i = 0; i < iv.Length; i++) iv[i].Z = rimZ + (iv[i].Z - rimZ) * 0.4f - r * 0.004f;
-        ball.AddChild(new MeshInstance3D
-        {
-            Name = "Iris", Mesh = Mesh(iv, inn, iuv, ii),
-            MaterialOverride = new StandardMaterial3D { AlbedoTexture = PaintIris(look.Eye), Roughness = 0.25f },
-        });
-        var (cv, cn, _, ci) = Cap(r * 1.035f, 0, reach + 0.14f, 32, 10);
-        ball.AddChild(new MeshInstance3D
-        {
-            Name = "Cornea", Mesh = Mesh(cv, cn, null, ci), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(1, 1, 1, 0.06f), Roughness = 0.03f, ClearcoatEnabled = true, Clearcoat = 1, ClearcoatRoughness = 0.03f },
-        });
-        // The upper lid's shadow over the top of the ball and the corners in shade.
-        var (sv, sn, _, si) = Cap(r * 1.03f, 0, MathF.PI * 0.62f, 40, 16);
-        var shades = new Color[sv.Length];
-        for (int i = 0; i < sv.Length; i++)
-        {
-            float up = sv[i].Y / r, outW = MathF.Abs(sv[i].X) / r;
-            float fromLid = Math.Clamp((up + 0.2f) / 0.5f, 0, 1);
-            float alpha = MathF.Min(0.85f, fromLid * fromLid * 0.72f + MathF.Max(0, outW - 0.6f) * 0.5f);
-            shades[i] = new Color(0.16f, 0.1f, 0.09f, alpha);
-        }
-        eye.AddChild(new MeshInstance3D
-        {
-            Name = "LidShade", Mesh = Mesh(sv, sn, null, si, shades), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, RenderPriority = 1 },
-        });
-        var glint = new MeshInstance3D
-        {
-            Name = "Glint", Mesh = new SphereMesh { Radius = r * (feminine ? 0.075f : 0.06f), Height = 2 * r * (feminine ? 0.075f : 0.06f), RadialSegments = 10, Rings = 6 },
-            Position = new Vector3(-r * 0.18f, r * 0.12f, r * 1.0f), Scale = new Vector3(1.2f, 0.95f, 0.5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1, 1, 1, 0.8f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, RenderPriority = 2 },
-        };
-        eye.AddChild(glint);
-        return eye;
     }
 
     /// <summary>
@@ -182,12 +71,13 @@ public static class Parts
             var p2 = root + outD * grow * 0.45f; p2.Y += grow * 0.08f;
             var p3 = root + outD * grow; p3.Y += grow * (0.4f + (fem ? 0.35f * end : 0)); p3.Z -= grow * 0.05f;
             Vector3[] pts = [line, root, p2, p3];
-            float[] alpha = [1, 1, 0.85f, fem ? 0.15f : 0.4f];
+            float[] alpha = [1, 1, 1, 1];
             var d = new Vector3(blinkDelta[v * 3], blinkDelta[v * 3 + 1], blinkDelta[v * 3 + 2]);
             for (int k = 0; k < rows; k++)
             {
                 verts.Add(pts[k]); moved.Add(d);
-                cols.Add(new Color(0.03f, 0.022f, 0.02f, alpha[k] * (fem ? 1 : 0.75f)));
+                // (Where along the lid and how far out, for the lash shader to draw hairs by.)
+                cols.Add(new Color(u, k / (rows - 1f), 0, alpha[k] * (fem ? 1 : 0.75f)));
             }
         }
         var idx = new List<int>();

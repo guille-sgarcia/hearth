@@ -130,6 +130,9 @@ public partial class Person : Node3D
     public bool Frozen;
     /// <summary>The resting face and the body's carriage, from the sim's emotion (<see cref="FaceMap.For"/>).</summary>
     public Expression Mood = FaceMap.For("content", 0.3f);
+    /// <summary>How old the person looks, 0 (young) to 1 (an elder): lines, uneven skin, grey hair. Not part of the look: the view sets it from their life stage.</summary>
+    public float Age { get => _age; set { if (_age == value) return; _age = value; Figure?.Aged(value); } }
+    float _age;
     /// <summary>What the person attends to (world point), or null to look ahead.</summary>
     public Vector3? LookTarget { get => Puppet.LookTarget; set => Puppet.LookTarget = value; }
     /// <summary>A foot strikes the ground: which (1 left, -1 right) and where (world).</summary>
@@ -170,6 +173,7 @@ public partial class Person : Node3D
         if (Figure is not null) { RemoveChild(Figure); Figure.QueueFree(); }
         Figure = Figure.Build(Look);
         AddChild(Figure);
+        if (_age > 0) Figure.Aged(_age);
         int seed = _rng.Next();
         var anim = new Animator(Figure.Posing, Figure.Plan, seed) { Manner = _manner };
         anim.Footfall += side =>
