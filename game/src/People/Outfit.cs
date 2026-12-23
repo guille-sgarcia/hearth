@@ -146,18 +146,30 @@ public static class Outfit
         };
         void Repaint(Material mat, Appearance l) { if (mat is ShaderMaterial sm) Materials.SetCloth(sm, LookPalette.Cloth(l.Top, l.Bottom, l.TopAccent)); }
 
-        void Piece(string name, Surface surface, Paint paint, Func<Material> material, WeighFn? weights = null, SkirtDrape? drape = null)
+        void Piece(string name, Surface surface, Paint paint, Func<Material> material, WeighFn? weights = null)
         {
             using var lap = Prof.Lap("garment paint+weigh");
-            d.Add(new SkinnedPiece(name, Mesh(surface, paint, weights ?? skinWeigh, drape), Paletted(material)) { Recolour = Repaint });
+            d.Add(new SkinnedPiece(name, Mesh(surface, paint, weights ?? skinWeigh), Paletted(material)) { Recolour = Repaint });
         }
 
-        void Garment(string name, Field f, Paint paint, float roughness, string weave, WeighFn? weights = null, Materials.Band? band = null, SkirtDrape? drape = null)
+        // (No garment here is a glove: a loose part the hands would carry is the outline having caught one.)
+        bool OnHand(Vector3 p)
+        {
+            var b = new int[4]; var w = new float[4];
+            weigher.Weigh(p.X, p.Y, p.Z, b, w, 0);
+            float hand = 0;
+            for (int k = 0; k < 4; k++) if (b[k] is Bone.HandL or Bone.HandR) hand += w[k];
+            return hand > 0.5f;
+        }
+
+        void Garment(string name, Field f, Paint paint, float roughness, string weave, WeighFn? weights = null, Materials.Band? band = null, float? openAt = null)
         {
             var surface = f.Mesh();
             if (cuts.TryGetValue(f, out var cut)) surface = Field.CrispEdges(surface, cut.Shell, (x, y, z) => cut.Outline(x, y, z), f);
             surface = Field.DropCrumbs(surface);
-            Piece(name, surface, paint, () => Materials.Cloth(roughness, weave, false, band), weights, drape);
+            surface = Field.DropStrays(surface, OnHand);
+            if (openAt is { } end) surface = OpenHem(surface, end);
+            Piece(name, surface, paint, () => Materials.Cloth(roughness, weave, openAt is not null, band), weights);
             d.AddSolid(f);
         }
 
@@ -570,39 +582,29 @@ public static class Outfit
             return y > waistTop - 0.026f ? Shade(b, 0.72f) : c;
         };
 
-        // A hem that swings on four short bones round the hips (front, left, back, right), each a
-        // pendulum (HairSwing). The legs do not drag it; a share goes with the thigh on its side, so a
-        // stride carries the cloth forward instead of the knee coming through it.
-        WeighFn Sway(string name, float side, float deep, float swayFrom, float hem)
+        // Below the hips a skirt or a dress is cloth of its own (SkirtCloth): a grid of bones that hangs,
+        // swings and lies on the body. Its mesh ends open at the hem.
+        WeighFn Hang(string name, Field f, float side, float deep, float hem)
         {
-            int first = Bone.Count + d.Bones.Count;
-            for (int q = 0; q < 4; q++)
+            float top = m.HipY - 0.02f;
+            float Surface(Vector3 from, Vector3 way)
             {
-                float a = q * MathF.PI / 2;
-                var rest = new Vector3(MathF.Sin(a) * side * 0.5f, swayFrom, -0.006f + MathF.Cos(a) * deep * 0.5f);
-                d.Bones.Add(new ExtraBone($"{name}{q}", Bone.Hips, rest));
-                d.Swings.Add(new HairSwing([first + q], 0.6f, MathF.Max(0.08f, swayFrom - hem)));
+                float r = 0.03f;
+                while (r < 0.45f && f.Sample(from.X + way.X * r, MathF.Max(from.Y, hem + 0.006f), from.Z + way.Z * r) < 0) r += 0.004f;
+                return r - 0.003f;
             }
-            return (x, y, z, b, w, o) =>
-            {
-                float sway = Step(swayFrom, hem, y);
-                float around = MathF.Atan2(x / side, (z + 0.006f) / deep);
-                if (around < 0) around += 2 * MathF.PI;
-                float slot = around / (MathF.PI / 2);
-                int q0 = (int)slot % 4, q1 = (q0 + 1) % 4;
-                float t = slot - MathF.Floor(slot);
-                // (The skirt rides the legs almost fully, over each thigh its own and between them
-                // both shared: a relaxed knee or a stride otherwise pushes the thigh out through the
-                // front, which read as a slit, and seated the middle hung down between the knees.)
-                float leg = 0.95f * sway;
-                float own = Step(-0.06f, 0.06f, x * MathF.Sign(m.Hip.X));
-                float swing = sway - leg;
-                b[o] = Bone.Hips; w[o] = 1 - sway;
-                b[o + 1] = first + (t < 0.5f ? q0 : q1); w[o + 1] = swing;
-                b[o + 2] = Bone.LegL; w[o + 2] = leg * own;
-                b[o + 3] = Bone.LegR; w[o + 3] = leg * (1 - own);
-            };
+            var cloth = new SkirtCloth(person, Bone.Count + d.Bones.Count, SkirtRows(kind, style), side, deep, top, hem, Surface, (p, b, w, o) => weigher.Weigh(p.X, p.Y, p.Z, b, w, o));
+            if (name == "dress") cloth.Seam = 0.05f;
+            d.Bones.AddRange(cloth.Bones(name));
+            d.Swings.Add(cloth);
+            return (x, y, z, b, w, o) => { if (y > top) { weigher.Weigh(x, y, z, b, w, o); cloth.Join(x, y, z, b, w, o); } else cloth.Weigh(x, y, z, b, w, o); };
         }
+
+        // How far down the skin under a skirt is not drawn: past the crease of the lap, where the tops of the thighs would fold up
+        // through the cloth as they sit; never near enough to the hem to be looked in at.
+        // (Below the hips the arms are let be: only the hands hang there, further out.)
+        float Arms(float x, float y, float z) => y < m.HipY ? NoHands(x) : -ArmZone(x, y, z);
+        float Bare(float hem) => MathF.Min(m.CrotchY + 0.03f, MathF.Max(m.CrotchY - 0.13f, hem + 0.1f));
 
         void MakeSkirt(string name, float top, float hem, float flare, Paint paint)
         {
@@ -623,8 +625,8 @@ public static class Outfit
             f.Apply(bell, "add", 0.012f);
             cuts[f] = new CutOf { Shell = f.Clone(), Outline = Outline };
             f.Map((dd, x, y, z) => Field.Smax(dd, Outline(x, y, z), 0.0018f), 0.06f);
-            Garment(name, f, paint, 0.85f, "plain", Sway(name, side, deep, m.HipY - 0.04f, hem), null, d.Drape = new SkirtDrape(person, Field.LoftAt(stations), hem));
-            Cover((x, y, z) => MathF.Max(MathF.Max(y - top, crotch + 0.03f - y), MathF.Max(NoHands(x), -ArmZone(x, y, z))));
+            Garment(name, f, paint, 0.85f, "plain", Hang(name, f, side * flare, deep * flare, hem), null, hem);
+            Cover((x, y, z) => MathF.Max(MathF.Max(y - top, Bare(hem) - y), MathF.Max(NoHands(x), Arms(x, y, z))));
         }
 
         void MakeDress()
@@ -636,6 +638,7 @@ public static class Outfit
                 (m.HipY - 0.1f, m.SeatHalf + 0.014f, deep * 1.02f, 0, -0.008f),
                 (m.HipY - 0.04f, m.SeatHalf + 0.012f, deep, 0, -0.006f),
                 (m.HipY + 0.04f, m.HipHalf + 0.004f, m.HipHalf * 0.6f, 0, -0.006f),
+                (m.HipY + 0.13f, m.WaistHalf * 0.94f, m.WaistHalf * 0.54f, 0, -0.004f),
             ];
             var bell = Field.Loft(stations);
             float strapTop = MathF.Min(collarTop, sy + 0.022f);
@@ -654,12 +657,11 @@ public static class Outfit
             f.Apply(bell, "add", 0.012f);
             cuts[f] = new CutOf { Shell = f.Clone(), Outline = Outline };
             f.Map((dd, x, y, z) => Field.Smax(dd, Outline(x, y, z), 0.004f), 0.06f);
-            var sway = Sway("dress", m.SeatHalf + 0.012f, deep, m.HipY - 0.04f, hem);
             var trim = Shade(topC, 0.86f);
             Garment("dress", f, (x, y, z) => scoop.Dist(x, y, z) < 0.01f && y > sy - 0.12f ? trim : topC, 0.78f, "plain",
-                (x, y, z, b, w, o) => { if (y > m.HipY) weigher.Weigh(x, y, z, b, w, o); else sway(x, y, z, b, w, o); },
-                new Materials.Band(m.WaistY - 0.022f, m.WaistY + 0.012f, Hex.Linear(look.TopAccent), 0, 0.7f, LookPalette.ACCENT), d.Drape = new SkirtDrape(person, Field.LoftAt(stations), hem));
-            Cover((x, y, z) => MathF.Max(MathF.Max(crotch + 0.03f - y, -ArmZone(x, y, z)), MathF.Max(MathF.Max(-Armhole(x, y, z), y - strapTop), -scoop.Dist(x, y, z))));
+                Hang("dress", f, m.SeatHalf + 0.012f, deep, hem),
+                new Materials.Band(m.WaistY - 0.022f, m.WaistY + 0.012f, Hex.Linear(look.TopAccent), 0, 0.7f, LookPalette.ACCENT), hem);
+            Cover((x, y, z) => MathF.Max(MathF.Max(Bare(hem) - y, Arms(x, y, z)), MathF.Max(MathF.Max(-Armhole(x, y, z), y - strapTop), -scoop.Dist(x, y, z))));
         }
 
         void Bottoms()
@@ -807,7 +809,7 @@ public static class Outfit
             }
         }
 
-        public Func<ArrayMesh> Skinned(PaintInk color, WeighFn? weigh, SkinWeigher? weigher, int bone = Bone.Hips)
+        public MeshData Skinned(PaintInk color, WeighFn? weigh, SkinWeigher? weigher, int bone = Bone.Hips)
         {
             int n = Positions.Count;
             var verts = Positions.ToArray(); var normals = Normals.ToArray();
@@ -820,7 +822,7 @@ public static class Outfit
                 else { bones[v * 4] = bone; weights[v * 4] = 1; }
             }
             var index = Indices.ToArray();
-            return () => BodyMesh.Skinned(verts, normals, colors, index, bones, weights, inks: ink);
+            return new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Inks = ink };
         }
     }
 
@@ -851,7 +853,7 @@ public static class Outfit
     }
 
     /// <summary>A surface as a skinned mesh: painted, weighted, wound for Godot.</summary>
-    static Func<ArrayMesh> Mesh(Surface s, Paint paint, WeighFn weigh, SkirtDrape? drape = null)
+    static MeshData Mesh(Surface s, Paint paint, WeighFn weigh)
     {
         int n = s.Positions.Length / 3;
         var verts = new Vector3[n]; var normals = new Vector3[n]; var inks = new PaintInk[n];
@@ -867,16 +869,27 @@ public static class Outfit
         var (colors, ink) = BodyMesh.Pack(inks);
         var index = new int[s.Indices.Length];
         for (int t = 0; t < index.Length; t += 3) { index[t] = s.Indices[t]; index[t + 1] = s.Indices[t + 2]; index[t + 2] = s.Indices[t + 1]; }
-        return () =>
-        {
-            if (drape?.Shape(verts, normals, index, bones, weights) is not { } lie) return BodyMesh.Skinned(verts, normals, colors, index, bones, weights, inks: ink);
-            var shape = new Godot.Collections.Array(); shape.Resize((int)Godot.Mesh.ArrayType.Max);
-            shape[(int)Godot.Mesh.ArrayType.Vertex] = lie.Offsets;
-            shape[(int)Godot.Mesh.ArrayType.Normal] = lie.Normals;
-            return BodyMesh.Skinned(verts, normals, colors, index, bones, weights, shapes: new Godot.Collections.Array<Godot.Collections.Array> { shape }, shapeNames: [SkirtDrape.ShapeName], inks: ink);
-        };
+        return new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Inks = ink };
     }
 
-    /// <summary>How many bones the clothes add for this look (a skirt's four hem bones), known before they are cut.</summary>
-    public static int BoneCount(Appearance look) => look.TopStyle == "dress" || look.BottomStyle is "skirt" or "mini" ? 4 : 0;
+    /// <summary>A skirt is cut as a solid: the flat lid across its hem is taken off, so it is open below.</summary>
+    static Surface OpenHem(Surface s, float hem)
+    {
+        var keep = new List<int>(s.Indices.Length);
+        var P = s.Positions;
+        for (int t = 0; t < s.Indices.Length; t += 3)
+        {
+            int a = s.Indices[t] * 3, b = s.Indices[t + 1] * 3, c = s.Indices[t + 2] * 3;
+            float high = MathF.Max(P[a + 1], MathF.Max(P[b + 1], P[c + 1]));
+            if (high < hem + 0.0012f) continue;
+            keep.Add(s.Indices[t]); keep.Add(s.Indices[t + 1]); keep.Add(s.Indices[t + 2]);
+        }
+        return new Surface { Positions = P, Normals = s.Normals, Indices = keep.ToArray() };
+    }
+
+    /// <summary>The rows of a skirt's grid: fewer on a short one.</summary>
+    static int SkirtRows(string bottom, string top) => top != "dress" && bottom == "mini" ? 4 : 6;
+
+    /// <summary>How many bones the clothes add for this look (a skirt's grid), known before they are cut.</summary>
+    public static int BoneCount(Appearance look) => HalfJoints.Count + (look.TopStyle == "dress" || look.BottomStyle is "skirt" or "mini" ? SkirtCloth.Columns * SkirtRows(look.BottomStyle, look.TopStyle) : 0);
 }

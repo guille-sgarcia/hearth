@@ -82,6 +82,9 @@ public partial class PeopleView : Node3D
     /// </summary>
     public bool KeepsShapes { get; init; } = true;
 
+    /// <summary>Where the beds are drawn (null: they are taken to be of the usual height).</summary>
+    public BedFinder? Beds { get; set; }
+
     Person Build(People.LookData.Appearance look)
     {
         if (!KeepsShapes) return Person.Build(look);
@@ -358,11 +361,16 @@ public partial class PeopleView : Node3D
         var floor = place.Floor ?? FloorUnder(place.X, place.Z, story, rig.Floor, place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work);
         var x = place.X;
         var z = place.Z;
-        if (place.InBed && person.Figure is { } figure)
+        var yaw = place.Yaw;
+        if (place.InBed)
         {
-            // The back on the mattress: the hip joint a hand's width above it.
-            var hip = figure.Plan.Joints[0].Y * figure.Plan.Marks.Scale;
-            floor = FloorEstimate(x, z, story) + place.Seat + 0.12f - hip;
+            // The back on the mattress and the head on the pillow of the bed that is drawn there.
+            if (Beds?.Of(agent.ObjectId ?? "") is { } bed)
+            {
+                (x, z) = person.LieOn(bed, floor);
+                yaw = bed.Yaw;
+            }
+            else person.BedHeight = place.Seat;
         }
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
@@ -372,7 +380,6 @@ public partial class PeopleView : Node3D
         }
         else person.SetPose(place.Kind, place.Kind is PoseKind.Sleep or PoseKind.Sit ? 0.5f : 0.3f);
         // Talking, face where the partner is drawn (on their seat, not at its use point).
-        var yaw = place.Yaw;
         if (place.Talking && place.Kind == PoseKind.Talk && agent.PartnerId is { } partner && _rigs.TryGetValue(partner, out var other) && other.Person is { Visible: true } them)
         {
             var tx = them.Position.X - x;

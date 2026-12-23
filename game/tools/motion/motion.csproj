@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The motion meter: bodies and clothes in motion, skinned, measured and drawn on the CPU, with no engine and no GPU.
+    dotnet run -c Release -(-) meter|sheet ... (see Program.cs)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <NoWarn>CS8602</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <ProjectReference Include="../../core/Hearth.Core.csproj" />
+    <Compile Include="../../src/Anim/**/*.cs" Link="Anim/%(Filename)%(Extension)" />
+    <Compile Include="../../src/People/**/*.cs" Link="People/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

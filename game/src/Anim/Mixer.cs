@@ -23,7 +23,8 @@ public sealed class Mixer<TState> where TState : notnull
     }
 
     readonly List<Entry> _entries = new();
-    public IReadOnlyList<Entry> Entries => _entries;
+    /// <summary>The states in the mix (a list, not an interface: walked every frame without an enumerator on the heap).</summary>
+    public List<Entry> Entries => _entries;
     public TState Current { get; private set; }
 
     public Mixer(TState start)
@@ -135,8 +136,15 @@ public sealed class BlendSpace1D
     /// <summary>Every clip at the same phase, weighted, into <paramref name="into"/>.</summary>
     public void Sample(float x, float phase, PoseDelta into, float weight = 1)
     {
-        var w = Weights(x);
-        for (int i = 0; i < w.Length; i++) if (w[i] > 0) Points[i].Clip.Sample(phase, into, w[i] * weight);
+        int n = Points.Length;
+        if (n == 0) return;
+        if (x <= Points[0].At) { Points[0].Clip.Sample(phase, into, weight); return; }
+        if (x >= Points[n - 1].At) { Points[n - 1].Clip.Sample(phase, into, weight); return; }
+        int k = 0;
+        while (x >= Points[k + 1].At) k++;
+        float u = (x - Points[k].At) / (Points[k + 1].At - Points[k].At);
+        if (u < 1) Points[k].Clip.Sample(phase, into, (1 - u) * weight);
+        if (u > 0) Points[k + 1].Clip.Sample(phase, into, u * weight);
     }
 }
 

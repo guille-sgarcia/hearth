@@ -319,7 +319,7 @@ public static class Shoes
         var rough = parts.Select(p => p.Roughness).ToArray();
         var vs = verts.ToArray(); var ns = normals.ToArray(); var us = uvs.ToArray(); var ix = index.ToArray();
         var names = parts.Select(p => p.Name).ToArray();
-        return new SkinnedPiece(name, () => BodyMesh.Skinned(vs, ns, null, ix, bones, weights, us), () => Materials.Shoe(colors, rough))
+        return new SkinnedPiece(name, new MeshData { Verts = vs, Normals = ns, Index = ix, Bones = bones, Weights = weights, Uvs = us }, () => Materials.Shoe(colors, rough))
         {
             Recolour = (mat, look) =>
             {

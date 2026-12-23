@@ -17,6 +17,8 @@ namespace Hearth.People;
 /// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
 /// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
 /// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
+/// <item><c>--motion=NAME[,NAME...]</c> film a scripted motion (<see cref="MotionScript"/>: walk, run, sit, stairs, lie, wind...)
+/// into one contact sheet: a row per motion, <c>--cols=</c> pictures across it. Every figure of the row does it. Use <c>--view=</c>, <c>--yaw=</c>, <c>--zoom=</c>.</item>
 /// </list>
 /// </summary>
 public partial class Studio : Node3D
@@ -28,6 +30,14 @@ public partial class Studio : Node3D
     /// <summary>Frames before the shot (--frames=). A live walk reaches the origin at the shot: run with --fixed-fps 30.</summary>
     int _shotFrames = 12;
     Camera3D _camera = null!;
+    // --motion: the motions still to film, the one in hand, its clock and its pictures so far.
+    List<MotionScript> _film = new();
+    readonly List<Image> _pictures = new();
+    int _reel, _cols = 8;
+    float _filmTime;
+    bool _drawn;
+    Vector3 _eye, _aim;
+    readonly List<Node3D> _props = new();
     bool _live;
     float _t;
     PoseKind _pose = PoseKind.Idle;
@@ -218,6 +228,15 @@ public partial class Studio : Node3D
         if (args.TryGetValue("rise", out var riseArg)) rise = F(riseArg);
         _camera.Position = focus + new Vector3(MathF.Sin(yaw) * dist, rise * dist, MathF.Cos(yaw) * dist);
         _camera.LookAt(focus, Vector3.Up);
+        _eye = _camera.Position - focus; _aim = focus;
+        if (args.TryGetValue("cols", out var cols)) _cols = int.Parse(cols);
+        if (args.TryGetValue("motion", out var motion))
+        {
+            var every = MotionScript.All();
+            _film = motion.Split(',').Select(n => every.First(m => m.Name == n)).ToList();
+            foreach (var p in _people) p.Frozen = false;
+            NextReel();
+        }
         // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
         if (args.TryGetValue("views", out var views))
             foreach (var spec in views.Split(';'))
@@ -297,6 +316,74 @@ public partial class Studio : Node3D
         return new MeshInstance3D { Name = "Step", Mesh = new BoxMesh { Size = new Vector3(0.3f, v, 0.6f) }, Position = new Vector3(px + 0.15f, v / 2, 0), MaterialOverride = stone };
     }
 
+    /// <summary>The next motion of --motion: its furniture, and its clock at nought.</summary>
+    void NextReel()
+    {
+        foreach (var n in _props) n.QueueFree();
+        _props.Clear();
+        _filmTime = 0; _drawn = false;
+        var m = _film[_reel];
+        void Block(Vector3 size, Vector3 at, Color c)
+        {
+            var n = new MeshInstance3D { Mesh = new BoxMesh { Size = size }, Position = at, MaterialOverride = new StandardMaterial3D { AlbedoColor = c, Roughness = 0.9f } };
+            AddChild(n); _props.Add(n);
+        }
+        for (int i = 0; i < _people.Count; i++)
+        {
+            float x = _startX[i];
+            if (m.Seat is { } seat) Block(new(0.5f, seat, 0.46f), new(x, seat / 2, -0.05f), new Color(0.45f, 0.36f, 0.28f));
+            if (m.Bed is { } bed) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
+            if (m.Name == "stairs") for (int k = 0; k < 8; k++) Block(new(0.7f, (k + 1) * 0.17f, 0.29f), new(x, (k + 1) * 0.085f, 0.745f + k * 0.29f), new Color(0.6f, 0.58f, 0.55f));
+        }
+    }
+
+    /// <summary>One frame of --motion, sixty to the second whatever the machine does; a picture when its time has come.</summary>
+    void Film()
+    {
+        var m = _film[_reel];
+        float from = m.From, to = m.To, due = from + (to - from) * (_pictures.Count - _reel * _cols) / Math.Max(1, _cols - 1);
+        // (A picture shows what the frame before it set.)
+        if (_drawn && GetViewport().GetTexture()?.GetImage() is { } image)
+        {
+            image.Resize(image.GetWidth() / 2, image.GetHeight() / 2, Image.Interpolation.Lanczos);
+            int side = Math.Min(image.GetWidth(), image.GetHeight() * 3 / 4);
+            _pictures.Add(image.GetRegion(new Rect2I((image.GetWidth() - side) / 2, 0, side, image.GetHeight())));
+            _drawn = false;
+            if (_pictures.Count == (_reel + 1) * _cols)
+            {
+                if (++_reel == _film.Count) { Splice(); return; }
+                NextReel(); return;
+            }
+            due = from + (to - from) * (_pictures.Count - _reel * _cols) / Math.Max(1, _cols - 1);
+        }
+        while (!_drawn)
+        {
+            foreach (var p in _people)
+            {
+                var q = p.Puppet;
+                q.SeatHeight = m.Seat ?? 0.46f; q.BedHeight = m.Bed ?? 0.5f; q.Ground = m.Ground ?? ((_, _) => 0);
+                m.Drive(q, _filmTime);
+                p.Film(1 / 60f, m.Wind, _startX[_people.IndexOf(p)]);
+            }
+            _drawn = _filmTime + 1e-4f >= due;
+            _filmTime += 1 / 60f;
+        }
+        var at = _people[0].GlobalPosition;
+        var move = new Vector3(0, m.Ground is null ? 0 : at.Y, at.Z);
+        _camera.Position = _aim + move + _eye;
+        _camera.LookAt(_aim + move, Vector3.Up);
+    }
+
+    void Splice()
+    {
+        int w = _pictures[0].GetWidth(), h = _pictures[0].GetHeight();
+        var sheet = Image.CreateEmpty(w * _cols, h * _film.Count, false, _pictures[0].GetFormat());
+        for (int i = 0; i < _pictures.Count; i++) sheet.BlitRect(_pictures[i], new Rect2I(0, 0, w, h), new Vector2I(i % _cols * w, i / _cols * h));
+        if (_shot is not null) { sheet.SavePng(_shot); GD.Print($"saved {_shot}"); }
+        _film.Clear(); _shot = null;
+        GetTree().Quit(0);
+    }
+
     static Node3D Bench(Vector3 at, float height)
     {
         var bench = new MeshInstance3D
@@ -341,6 +428,7 @@ public partial class Studio : Node3D
     public override void _Process(double delta)
     {
         _t += (float)delta;
+        if (_film.Count > 0) { if (++_frames > 3) Film(); return; }
         if (_live)
             foreach (var p in _people)
             {
