@@ -97,6 +97,7 @@ public static class Wants
             agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + (want.Pinned ? 18 : 12));
             Life.Remember(world, agent, "want", want.Label, want.Target, 0.35, 30);
             life.Met += 1;
+            Feedback.Want(world, agent, want.Label);
         }
     }
 
@@ -143,6 +144,9 @@ public static class Wants
         if (friend != null && full) rows.Add(("talk", friend.Value.Who.Id, $"Talk to {Life.First(friend.Value.Who)}", 16 + sociable * 18 + Math.Max(0, 50 - agent.Needs.Social) * 0.3));
         if (stranger != null && full) rows.Add(("meet_new", stranger.Value.Who.Id, $"Get to know {Life.First(stranger.Value.Who)}", 8 + sociable * 18));
 
+        // What their long-term goal asks for next comes first.
+        if (life.Goals is { NextKind: { } next } goals) rows.Add((next, goals.NextTarget, goals.NextLabel ?? "", 52));
+
         // Doing.
         if (HasOffer(world, agent, "cook")) rows.Add(("cook", null, "Cook something good", 12 + diligent * 8 + neat * 4));
         if (Life.TidyOf(world, agent.HouseholdId) < 60) rows.Add(("fix_house", null, "Fix up the house", 8 + neat * 22 + (60 - Life.TidyOf(world, agent.HouseholdId)) * 0.3));
@@ -172,7 +176,7 @@ public static class Wants
             if (held.Contains(row.Kind) && row.Kind is not ("date" or "kiss" or "partner" or "movein" or "make_up")) continue;
             if (life.Wants.Any((want) => want.Id == (row.Target != null ? $"{row.Kind}:{row.Target}" : row.Kind))) continue;
             var score = row.Score + Life.Hash(world, agent.Id, row.Kind + row.Target, now) * 14;
-            if (life.Recent.Contains(row.Kind)) score -= 10;
+            if (life.Recent.Contains(row.Kind) && row.Kind != life.Goals?.NextKind) score -= 10;
             if (!found || score > best.Score)
             {
                 best = (row.Kind, row.Target, row.Label, score);
@@ -183,53 +187,52 @@ public static class Wants
         life.WantAt = now + 60 + Life.Hash(world, agent.Id, "next", now) * 120;
     }
 
-    /// <summary>How much a want pulls a choice the resident is weighing.</summary>
+    /// <summary>What someone does with the piece an intent names (its offer's clip), or null.</summary>
+    static string? ClipOf(World world, Intent intent)
+    {
+        if (intent.ObjectId == null || intent.Type is not ("work" or "fun" or "eat" or "comfort" or "wash")) return null;
+        var obj = world.Objects.FirstOrDefault((item) => item.Id == intent.ObjectId);
+        if (obj == null) return null;
+        var offers = ObjectActions.OffersFor(obj);
+        return (offers.FirstOrDefault((offer) => offer.Id == intent.OfferId) ?? offers.FirstOrDefault())?.Clip;
+    }
+
+    /// <summary>How much one kind of want pulls one choice.</summary>
+    public static double Pull(Intent intent, string? clip, string kind, string? target)
+    {
+        switch (kind)
+        {
+            case "talk" or "date" or "kiss" or "partner" or "movein" or "make_up" or "gift" or "meet_new":
+                return intent.Type == "seek" && intent.PartnerId == target ? kind is "talk" or "meet_new" ? 14 : 18 : 0;
+            case "cook":
+                return clip == "cook" ? 16 : 0;
+            case "fix_house":
+                return clip is "tidy" or "wash" or "dry" or "dish" ? 16 : 0;
+            case "fun":
+                return intent.Type == "fun" ? 8 : 0;
+            case "read":
+                return clip == "read" || intent.Type == "study" ? 14 : 0;
+            case "write" or "study":
+                return intent.OfferId == kind ? 16 : 0;
+            case "promotion" or "work":
+                return intent.Type == "work" && clip == "work" ? 7 : 0;
+            case "visit":
+                return intent.Type == "visit" && intent.HostHouseholdId == target ? 18 : 0;
+            case "rest":
+                return intent.Type == "sleep" ? 6 : 0;
+            default:
+                return 0;
+        }
+    }
+
+    /// <summary>How much their wants, and the goal behind them, pull a choice the resident is weighing.</summary>
     public static double Bias(World world, Agent agent, Intent intent)
     {
         var life = agent.Life;
-        if (life == null || life.Wants.Count == 0) return 0;
+        if (life == null || (life.Wants.Count == 0 && life.Goals?.NextKind == null)) return 0;
+        var clip = ClipOf(world, intent);
         double total = 0;
-        string? clip = null;
-        if (intent.ObjectId != null && intent.Type is "work" or "fun" or "eat" or "comfort" or "wash")
-        {
-            var obj = world.Objects.FirstOrDefault((item) => item.Id == intent.ObjectId);
-            if (obj != null)
-            {
-                var offers = ObjectActions.OffersFor(obj);
-                clip = (offers.FirstOrDefault((offer) => offer.Id == intent.OfferId) ?? offers.FirstOrDefault())?.Clip;
-            }
-        }
-        foreach (var want in life.Wants)
-        {
-            var pull = want.Pinned ? 1.4 : 1;
-            switch (want.Kind)
-            {
-                case "talk" or "date" or "kiss" or "partner" or "movein" or "make_up" or "gift" or "meet_new":
-                    if (intent.Type == "seek" && intent.PartnerId == want.Target) total += (want.Kind is "talk" or "meet_new" ? 14 : 18) * pull;
-                    break;
-                case "cook":
-                    if (clip == "cook") total += 16 * pull;
-                    break;
-                case "fix_house":
-                    if (clip is "tidy" or "wash" or "dry" or "dish") total += 16 * pull;
-                    break;
-                case "fun":
-                    if (intent.Type == "fun") total += 8 * pull;
-                    break;
-                case "read":
-                    if (clip == "read" || intent.Type == "study") total += 14 * pull;
-                    break;
-                case "promotion" or "work":
-                    if (intent.Type == "work" && clip == "work") total += 7 * pull;
-                    break;
-                case "visit":
-                    if (intent.Type == "visit" && intent.HostHouseholdId == want.Target) total += 18 * pull;
-                    break;
-                case "rest":
-                    if (intent.Type == "sleep") total += 6 * pull;
-                    break;
-            }
-        }
-        return total;
+        foreach (var want in life.Wants) total += Pull(intent, clip, want.Kind, want.Target) * (want.Pinned ? 1.4 : 1);
+        return total + LifeGoals.Bias(world, agent, intent, clip);
     }
 }

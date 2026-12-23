@@ -1055,6 +1055,7 @@ public static partial class Actions
             (action.Type == "go" && action.Next!.Type == "use" && action.Next.ObjectId == obj.Id));
         var listed = (agent.Queue ?? new List<QueuedUse>()).Any(item => item.ObjectId == obj.Id);
         if (!started && !listed) return Outcome.Fail($"Can't find a way to the {obj.Label.ToLowerInvariant()}");
+        if (agent.Role == "player") Guide.Do(world, "use");
         return Outcome.Done;
     }
 

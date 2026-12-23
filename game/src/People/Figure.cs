@@ -37,9 +37,10 @@ public partial class Figure : Node3D
     /// <summary>Sole points (rest body space) and the bone each rides, for standing the figure on the ground.</summary>
     public Vector3[] Soles = [];
     public int[] SoleBones = [];
-    /// <summary>The hair and hem pendulums, if any; ticked by <see cref="Person"/>.</summary>
-    /// <summary>The hair's and the hems' swinging chains, ticked after the pose each frame.</summary>
-    public readonly List<HairSwing> Swings = new();
+    /// <summary>What has a motion of its own (a skirt, hair), ticked by <see cref="Person"/> after the pose each frame.</summary>
+    public readonly List<Swing> Swings = new();
+    /// <summary>The bones they turn.</summary>
+    public ExtraPose? Extra;
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
     readonly float[] _face = new float[7], _sent = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
@@ -76,7 +77,7 @@ public partial class Figure : Node3D
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
         fig.Scaled.AddChild(fig.Skeleton);
         var skin = BodyMesh.Bind(plan.Joints);
-        fig.Posing = new Posing(plan) { Skirted = FigureCut.Skirted(look), Sets = cut.Sets };
+        fig.Posing = cut.Posing;
         fig.Body = new MeshInstance3D { Name = "Body", Mesh = cut.Body, Skin = skin, MaterialOverride = Materials.Skin(look, cut.Face) };
         fig.Skeleton.AddChild(fig.Body);
         fig.Body.Skeleton = fig.Body.GetPathTo(fig.Skeleton);
@@ -95,7 +96,7 @@ public partial class Figure : Node3D
             fig.HeadAttach.AddChild(eye);
             fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));
             // (Clear and shaded shells over an eye a few pixels across: gone with the near cut.)
-            if (!MeshData.NoLods)
+            if (!FigureMesh.NoLods)
                 foreach (var shell in new[] { eye.GetNodeOrNull<GeometryInstance3D>("Ball/Cornea"), eye.GetNodeOrNull<GeometryInstance3D>("LidShade") })
                     if (shell is not null) shell.VisibilityRangeEnd = Reach(1);
             if (lashes is not null)
@@ -103,19 +104,21 @@ public partial class Figure : Node3D
                 var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes() };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
-                if (!MeshData.NoLods) mi.VisibilityRangeEnd = Reach(1);
+                if (!FigureMesh.NoLods) mi.VisibilityRangeEnd = Reach(1);
                 fig.Lashes.Add(mi);
             }
         }
         fig.BuildTeeth(cut.JawMove);
         Mark("face parts");
 
-        foreach (var eb in cut.Bones)
+        var extra = cut.Bones;
+        fig.Extra = new ExtraPose(extra, plan.Joints);
+        foreach (var eb in extra)
         {
             int id = fig.Skeleton.GetBoneCount();
             fig.Skeleton.AddBone(eb.Name);
-            fig.Skeleton.SetBoneParent(id, eb.Parent);
-            var parentAt = eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : cut.Bones[eb.Parent - Bone.Count].Rest;
+            if (eb.Parent >= 0) fig.Skeleton.SetBoneParent(id, eb.Parent);
+            var parentAt = eb.Parent < 0 ? Vector3.Zero : eb.Parent < Bone.Count ? plan.Joints[eb.Parent] : extra[eb.Parent - Bone.Count].Rest;
             fig.Skeleton.SetBoneRest(id, new Transform3D(Basis.Identity, eb.Rest - parentAt));
             fig.Skeleton.SetBonePosePosition(id, eb.Rest - parentAt);
             fig.Skeleton.SetBonePoseRotation(id, Quaternion.Identity);
@@ -129,9 +132,7 @@ public partial class Figure : Node3D
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
                 fig._pieces.Add((mi, g));
-                bool drapes = g.Mesh.GetBlendShapeCount() > 0 && g.Mesh.GetBlendShapeName(0) == SkirtDrape.ShapeName;
-                if (drapes) fig._draped.Add(mi);
-                foreach (var light in fig.Tier(mi, cut, number)) if (drapes) fig._draped.Add(light);
+                fig.Tier(mi, cut, number);
                 number++;
             }
         fig.Swings.AddRange(cut.Swings);
@@ -148,7 +149,7 @@ public partial class Figure : Node3D
     /// <summary>Lines on the screen the lighter copies' distances are worked out for (a finer screen sees further).</summary>
     public static float Lines = 1080;
     /// <summary>From how far the face's moves are not drawn (the first lighter copy has none).</summary>
-    public static float FaceReach => MeshData.NoLods ? float.PositiveInfinity : Reach(1) + 1;
+    public static float FaceReach => FigureMesh.NoLods ? float.PositiveInfinity : Reach(1) + 1;
     /// <summary>From how far tier <paramref name="tier"/> stands in for the near cut (0 is the near cut).</summary>
     static float Reach(int tier) => FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
 
@@ -182,7 +183,7 @@ public partial class Figure : Node3D
     {
         if (!_light.Remove(near, out var made)) return;
         near.VisibilityRangeEnd = 0;
-        foreach (var mi in made) { _draped.Remove(mi); mi.QueueFree(); }
+        foreach (var mi in made) mi.QueueFree();
     }
 
     /// <summary>A look as text per key, to see what a change touches.</summary>
@@ -413,17 +414,6 @@ public partial class Figure : Node3D
     }
 
     HandShape? _left, _right;
-
-    readonly List<MeshInstance3D> _draped = new();
-    float _lying;
-
-    /// <summary>How far the figure is lying down (0..1): a skirt or dress falls from its bell onto the legs and the bed.</summary>
-    public void LieDown(float amount)
-    {
-        if (_draped.Count == 0 || amount == _lying) return;
-        _lying = amount;
-        foreach (var mi in _draped) mi.SetBlendShapeValue(0, amount);
-    }
 
     /// <summary>Pose the skeleton now (and the hands with it).</summary>
     public void ApplyPose()

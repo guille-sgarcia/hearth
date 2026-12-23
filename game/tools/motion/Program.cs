@@ -1,0 +1,331 @@
+// The motion meter. Bodies and clothes in motion, skinned, measured and drawn on the CPU.
+//   dotnet run -c Release -- meter [--looks=a,b] [--motions=walk,sit] [--every=4] [--csv=FILE]
+//   dotnet run -c Release -- sheet --out=FILE.png [--looks=...] [--motions=...] [--cols=10] [--yaw=0.6] [--zoom=1] [--focus=Y] [--fps=60]
+//   dotnet run -c Release -- list
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Godot;
+using Hearth.Core.Sim.Look;
+using Hearth.MotionTool;
+using Hearth.People;
+using Hearth.People.LookData;
+
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+var opt = args.Skip(1).Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "1");
+string Get(string k, string d) => opt.TryGetValue(k, out var v) ? v : d;
+float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v) : d;
+
+string root = AppContext.BaseDirectory;
+while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root) ?? throw new Exception("no public/models/human.bin above " + AppContext.BaseDirectory);
+HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
+
+var all = Wardrobes.All();
+var looks = Get("looks", "all") is "all" ? all : Get("looks", "").Split(',').Select(n => all.First(l => l.Name == n)).ToList();
+var names = Get("motions", "all");
+List<MotionScript> Scripts() => MotionScript.All().Where(s => names == "all" || names.Split(',').Contains(s.Name)).ToList();
+
+switch (args.FirstOrDefault())
+{
+    case "list":
+        Console.WriteLine("looks: " + string.Join(", ", all.Select(l => l.Name)));
+        Console.WriteLine("motions: " + string.Join(", ", MotionScript.All().Select(m => m.Name)));
+        break;
+    case "meter":
+    {
+        var csv = new StringBuilder("look,motion,skin mean cm2,skin worst cm2,skin deep mm,layer mean cm2,layer worst cm2,layer deep mm,stretch p99,squash p01,jitter mm,arm cm2,arm mm,hair %,hair mm,pop mm,pop at,skin where,layer where\n");
+        Console.WriteLine($"{"look",-16}{"motion",-12}{"skin cm2",9}{"worst",8}{"deep mm",8} |{"layer",8}{"worst",8}{"deep",6} |{"stretch",8}{"squash",7}{"jitter",7} |{"arm cm2",8}{"mm",5} |{"hair %",7}{"mm",5} |{"pop mm",7}");
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(parts);
+                var r = new Meter(m).WithHair().Measure(script, (int)Val("every", 4));
+                Console.WriteLine($"{name,-16}{script.Name,-12}{r.PokeMean,9:0.0}{r.PokeMost,8:0.0}{r.PokeDeep,8:0.0} |{r.LayerMean,8:0.0}{r.LayerMost,8:0.0}{r.LayerDeep,6:0.0} |{r.Stretch,8:0.00}{r.Squash,7:0.00}{r.Jitter,7:0.00} |{r.ArmMost,8:0.0}{r.ArmDeep,5:0} |{r.HairMost,7:0.0}{r.HairDeep,5:0} |{r.Pop,7:0.0}@{r.PopAt:0.00}  {r.DeepAt} {r.LayerAt} arm: {r.ArmWhere}");
+                csv.AppendLine($"{name},{script.Name},{r.PokeMean:0.0},{r.PokeMost:0.0},{r.PokeDeep:0.0},{r.LayerMean:0.0},{r.LayerMost:0.0},{r.LayerDeep:0.0},{r.Stretch:0.000},{r.Squash:0.000},{r.Jitter:0.000},{r.ArmMost:0.0},{r.ArmDeep:0.0},{r.HairMost:0.0},{r.HairDeep:0.0},{r.Pop:0.0},{r.PopAt:0.00},{r.DeepAt.Replace(',', ' ')},{r.LayerAt.Replace(',', ' ')}");
+            }
+        }
+        if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
+        break;
+    }
+    case "aim":
+    {
+        // The arm turns (a clip's keys, over the standing pose) that put a hand somewhere: --side=1|-1 --at=neck|heart.
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            var p = parts.Posing; var mk = parts.Person.Plan.Marks;
+            int side = (int)Val("side", -1);
+            int arm = side > 0 ? Bone.ArmL : Bone.ArmR;
+            p.Neutral();
+            var was = Enumerable.Range(0, 3).Select(i => p.R[arm + i].Q).ToArray();
+            if (opt.GetValueOrDefault("at", "neck") == "neck")
+                p.PlaceArm(side, new Vector3(mk.NeckRadius + 0.075f, mk.ShoulderY + 0.075f, mk.NeckBase.Z + 0.06f), new Vector3(0.9f, -0.5f, 0.9f), new Vector3(-0.35f, 0.35f, -0.85f), new Vector3(-0.8f, -0.3f, -0.2f));
+            else
+                p.PlaceArm(side, new Vector3(0.075f, mk.ShoulderY - 0.17f, mk.ChestFront + 0.03f), new Vector3(1, -0.8f, 0.1f), new Vector3(-0.85f, 0.42f, 0.02f), new Vector3(0, 0, -1));
+            for (int i = 0; i < 3; i++)
+            {
+                var e = new Basis(p.R[arm + i].Q * was[i].Inverse()).GetEuler(EulerOrder.Yxz);
+                Console.WriteLine($"{name} {Bone.Names[arm + i]} RX {e.X:0.00} RY {e.Y:0.00} RZ {e.Z:0.00}");
+            }
+        }
+        break;
+    }
+    case "joints":
+    {
+        // Linear skinning pulls the skin round a bent or twisted joint in toward it: how much is left of its
+        // distance from the joint (the tenth of the points that lose most), at the worst moment of a motion.
+        int[] joints = [Bone.ForeL, Bone.ForeR, Bone.HandL, Bone.HandR, Bone.ArmL, Bone.ArmR, Bone.LegL, Bone.LegR, Bone.ShinL, Bone.ShinR, Bone.FootL, Bone.FootR, Bone.Neck, Bone.Head];
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            var worst = new Dictionary<int, (float Left, string When)>();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(parts);
+                var body = m.Meshes.First(x => x.IsBody);
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    if (f % 6 != 0) continue;
+                    m.Skin();
+                    var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                    foreach (int j in joints)
+                    {
+                        Vector3 rest = parts.Person.Plan.Joints[j], now = world * g[j].Origin;
+                        var left = new List<float>();
+                        for (int v = 0; v < body.Rest.Length; v++)
+                        {
+                            float d = body.Rest[v].DistanceTo(rest);
+                            if (d > 0.055f || d < 0.015f) continue;
+                            left.Add(body.At[v].DistanceTo(now) / (d * parts.Person.Plan.Marks.Scale));
+                        }
+                        if (left.Count < 10) continue;
+                        left.Sort();
+                        float mean = left.Take(Math.Max(1, left.Count / 10)).Average();
+                        if (!worst.TryGetValue(j, out var w) || mean < w.Left) worst[j] = (mean, $"{script.Name} t={f / 60f:0.0}");
+                    }
+                }
+            }
+            foreach (var (j, w) in worst.OrderBy(k => k.Value.Left)) Console.WriteLine($"{name,-13} {Bone.Names[j],-6} keeps {w.Left * 100,4:0}% at {w.When}");
+        }
+        break;
+    }
+    case "shell":
+    {
+        // How far the legs' and hips' skin stands out of the capsules the cloth is kept off (at rest).
+        foreach (var (name, look) in looks)
+        {
+            var person = FigureParts.Of(look).Person;
+            var shell = BodyShell.ForSkirt(person); var caps = new Hearth.Anim.Capsule[shell.Count];
+            var g = person.Plan.Joints.Select(q => new Transform3D(Basis.Identity, q)).ToArray();
+            shell.Pose(caps, g, 1);
+            var P = person.Human.Positions;
+            foreach (int bone in new[] { Bone.Hips, Bone.LegL, Bone.ShinL })
+            {
+                var outs = new List<(float D, Vector3 P)>();
+                for (int v = 0; v < person.Human.Asset.Welded; v++)
+                {
+                    if (person.Major[v] != bone) continue;
+                    var p = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+                    float d = 1;
+                    foreach (var c in caps)
+                    {
+                        var ab = c.B - c.A; var ap = BodyShell.Num(p) - c.A;
+                        float t = Math.Clamp(System.Numerics.Vector3.Dot(ap, ab) / ab.LengthSquared(), 0, 1);
+                        d = Math.Min(d, (ap - ab * t).Length() - (c.Ra + (c.Rb - c.Ra) * t));
+                    }
+                    outs.Add((d, p));
+                }
+                outs.Sort((a, b) => a.D.CompareTo(b.D));
+                Console.WriteLine($"{name,-12} {Bone.Names[bone],-6} median {outs[outs.Count / 2].D * 1000,5:0} p90 {outs[(int)(outs.Count * 0.9)].D * 1000,4:0} most {outs[^1].D * 1000,4:0} mm at {outs[^1].P}");
+            }
+        }
+        break;
+    }
+    case "cost":
+    {
+        // What one person costs a frame on this thread: the body (pose, arms, feet) and what swings on it; and what it allocates.
+        int fps = (int)Val("fps", 60);
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                double body = 0, swing = 0, most = 0; long bytes = 0; int n = 0, clean = 0; double first = 0;
+                for (int round = 0; round < 4; round++)
+                {
+                    var m = new Mannequin(parts);
+                    for (int f = 0; f < script.Seconds * fps; f++)
+                    {
+                        long a0 = GC.GetAllocatedBytesForCurrentThread() - m.Scripted;
+                        long t0 = Cpu.Now;
+                        m.StepBody(script, f / (float)fps, 1f / fps);
+                        long t1 = Cpu.Now;
+                        m.StepSwing(script, 1f / fps);
+                        long t2 = Cpu.Now;
+                        double s = (t2 - t1) / 1e6;
+                        if (f == 0) { first = s; continue; }
+                        if (round == 0) continue;
+                        body += (t1 - t0) / 1e6; swing += s; most = Math.Max(most, s);
+                        long now = GC.GetAllocatedBytesForCurrentThread() - m.Scripted - a0; bytes += now; n++; if (now == 0) clean++;
+                    }
+                }
+                Console.WriteLine($"{name,-13}{script.Name,-11} body {body / n:0.000} ms, cloth and hair {swing / n:0.000} ms (most {most:0.000}, first frame {first:0.00}), {bytes / n} bytes a frame ({clean * 100 / n}% of frames none)");
+            }
+        }
+        break;
+    }
+    case "feet":
+    {
+        // Each sole against the ground under it: how deep it goes in, how far off the lower one floats,
+        // and how fast a foot that is down slides (its slowest sole point, so a roll does not count).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(parts);
+                var ground = script.Ground ?? ((_, _) => 0f);
+                var sets = parts.Posing.Sets!;
+                Vector3[][] was = [[], []];
+                double sinkMost = 0, sinkSum = 0, floatSum = 0, slideSum = 0, slideMost = 0; int n = 0, down = 0;
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                    double low = 1, sink = 0;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var set = k == 0 ? sets.SoleL : sets.SoleR;
+                        var now = new Vector3[set.Points.Length];
+                        double gap = 1;
+                        for (int i = 0; i < now.Length; i++)
+                        {
+                            now[i] = world * (g[set.Bones[i]] * (set.Points[i] - parts.Person.Plan.Joints[set.Bones[i]]));
+                            double over = now[i].Y - ground(now[i].X, now[i].Z);
+                            // (A point past a tread's edge is over the next one down, or against the riser of the next up.)
+                            if (over > -0.09) gap = Math.Min(gap, over);
+                        }
+                        low = Math.Min(low, gap); sink = Math.Max(sink, -gap);
+                        if (was[k].Length > 0 && gap < 0.008)
+                        {
+                            double slow = 1e9;
+                            for (int i = 0; i < now.Length; i++) if (now[i].Y - ground(now[i].X, now[i].Z) < 0.012) slow = Math.Min(slow, new Vector2(now[i].X - was[k][i].X, now[i].Z - was[k][i].Z).Length() * 60);
+                            if (slow < 1e8) { slideSum += slow; slideMost = Math.Max(slideMost, slow); down++; }
+                        }
+                        was[k] = now;
+                    }
+                    if (f < 15) continue;
+                    n++; sinkSum += sink; sinkMost = Math.Max(sinkMost, sink); floatSum += Math.Max(0, low);
+                }
+                Console.WriteLine($"{name,-10} {script.Name,-11} sink mean {sinkSum / n * 1000,5:0.0} worst {sinkMost * 1000,5:0.0} mm | float mean {floatSum / n * 1000,5:0.0} mm | slide mean {slideSum / Math.Max(1, down) * 100,5:0.0} worst {slideMost * 100,5:0.0} cm/s");
+            }
+        }
+        break;
+    }
+    case "pops":
+    {
+        // Every frame where a bone's path kinks by more than so many mm: what, when, how far.
+        float over = Val("over", 25);
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(parts);
+                Vector3[]? a = null, b = null;
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                    var now = new Vector3[Bone.Count + 1];
+                    for (int k = 0; k < Bone.Count; k++) now[k] = world * g[k].Origin;
+                    now[^1] = new Vector3(0, m.Puppet.Lift, 0);
+                    if (a is not null && b is not null)
+                    {
+                        int worst = 0; float most = 0;
+                        for (int k = 0; k <= Bone.Count; k++) { float d = (now[k] - 2 * b[k] + a[k]).Length() * 1000; if (d > most) { most = d; worst = k; } }
+                        if (most > over) Console.WriteLine($"{name} {script.Name} t={f / 60f:0.00} {(worst == Bone.Count ? "lift" : Bone.Names[worst])} {most:0} mm; hips {((now[0] - 2 * b[0] + a[0]) * 1000)} lift {(now[^1] - 2 * b[^1] + a[^1]).Y * 1000:0}  kind {m.Puppet.Kind}");
+                    }
+                    a = b; b = now;
+                }
+            }
+        }
+        break;
+    }
+    case "trace":
+    {
+        // How fast what swings moves over the body it hangs on (mm a frame, the fastest point), to see whether it comes to rest.
+        foreach (var (name, look) in looks)
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(look);
+                var hung = m.Swings.Where(s => s is not HalfJoints).ToArray();
+                var was = hung.Select(_ => Array.Empty<System.Numerics.Vector3>()).ToArray();
+                var line = new StringBuilder($"{name,-10} {script.Name,-10}");
+                var most = new float[was.Length];
+                int every = (int)Val("every", 15);
+                for (int f = 0; f < script.Seconds * 60; f++)
+                {
+                    m.Step(script, f / 60f, 1 / 60f);
+                    for (int k = 0; k < was.Length; k++)
+                    {
+                        var c = hung[k] is HairStrings h ? h.Solver : ((SkirtCloth)hung[k]).Solver;
+                        var now = new System.Numerics.Vector3[c.Count];
+                        for (int i = 0; i < now.Length; i++) { now[i] = c.Out[i] - c.Ride[i]; if (was[k].Length > 0) most[k] = MathF.Max(most[k], (now[i] - was[k][i]).Length() * 1000); }
+                        was[k] = now;
+                    }
+                    if (f % every == every - 1) { line.Append(" " + string.Join("/", most.Select(v => v.ToString("0.0")))); Array.Clear(most); }
+                }
+                Console.WriteLine(line);
+            }
+        break;
+    }
+    case "sheet":
+    {
+        var scripts = Scripts();
+        int cols = (int)Val("cols", 10), rows = looks.Count * scripts.Count;
+        int w = (int)Val("w", 190), h = (int)Val("h", 300);
+        float yaw = Val("yaw", 0.6f), zoom = Val("zoom", 1), fps = Val("fps", 60);
+        var sheet = new byte[cols * w * rows * h * 3];
+        var raster = new Raster(w, h);
+        int row = 0;
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var _ in scripts)
+            {
+                var script = Scripts()[row % scripts.Count];
+                var m = new Mannequin(parts);
+                float from = Val("from", script.From), to = Val("to", script.To);
+                int shot = 0, frames = (int)(script.Seconds * fps);
+                for (int f = 0; f < frames && shot < cols; f++)
+                {
+                    float t = f / fps;
+                    m.Step(script, t, 1 / fps);
+                    if (t + 1e-4f < from + (to - from) * shot / Math.Max(1, cols - 1)) continue;
+                    m.Skin();
+                    var hips = m.Puppet.Skeleton.Origin;
+                    var focus = new Vector3(hips.X, Val("focus", 0.86f) + (script.Ground is null ? 0 : hips.Y), hips.Z);
+                    float dist = 3.9f / zoom;
+                    raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Val("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
+                    if (script.Seat is { } seat) raster.Box(new(-0.25f, 0, -0.28f), new(0.25f, seat, 0.18f), new Rgb(0.3f, 0.22f, 0.15f));
+                    if (script.Bed is { } bed) raster.Box(new(-0.45f, 0, -1.15f), new(0.45f, bed, 0.95f), new Rgb(0.6f, 0.58f, 0.52f));
+                    if (script.Name == "stairs") for (int k = 0; k < 8; k++) raster.Box(new(-0.4f, 0, 0.6f + k * 0.29f), new(0.4f, (k + 1) * 0.17f, 0.6f + (k + 1) * 0.29f), new Rgb(0.45f, 0.4f, 0.35f));
+                    foreach (var s in m.Meshes)
+                        raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
+                    raster.Into(sheet, cols * w, shot * w, row * h);
+                    shot++;
+                }
+                row++;
+            }
+        }
+        Raster.Png(Get("out", "sheet.png"), sheet, cols * w, rows * h);
+        break;
+    }
+}

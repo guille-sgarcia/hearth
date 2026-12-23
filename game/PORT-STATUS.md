@@ -18,8 +18,8 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 | Looks | `core/Sim/Look/` | Catalogue, project, validate, migrate, edit, filter, genetics, library, random, presets, stages and shape keys. Checked byte for byte against a TS fixture. |
 | Relationships, character mind | `core/` (Deps replaced) | Full ports with their node:test cases. |
 | World view | `src/View/` | Lane index from glTF extras, lights by the clock, PBR materials, wet surfaces, interior reflection probes, sprung doors, wall cutaway, rain, wind, the sky shader, picture presets, house numbers, sinks, picking. |
-| People | `src/People/` | MakeHuman body with blend-shape face moves. Skin shader with painted face, makeup, glasses and jewellery. Clothes cut from the body field (tees, tops, sweater, cardigan, shirt, hoodie, dress, trousers, shorts, skirts, belts). Lofted shoes with real heels. Locks hair with swinging chains. Poses for idle, walk, sit, sleep, talk and work, with IK feet. Builds off the main thread. |
-| HUD | `src/Hud/`, `ui/hearth.theme` | Shelf, needs, mood, bonds, money, clock and pace, duty board, action cards, People and Homes menus, toasts, picture panel. Scales to 4K. Keyboard focus, Esc closes pop-ups. |
+| People | `src/People/` | MakeHuman body with blend-shape face moves. Skin shader with painted face, makeup, glasses and jewellery. Clothes cut from the body field (tees, tops, sweater, cardigan, shirt, hoodie, dress, trousers, shorts, skirts, belts). Lofted shoes with real heels. Skirts, dresses and hair on a small cloth solver. Poses for idle, walk, sit, sleep, talk and work, with IK feet. Builds off the main thread. |
+| HUD | `src/Hud/`, `ui/hearth.theme` | Life goals panel, purse panel, lines over people, alerts, first-day guide. Shelf, needs, mood, bonds, money, clock and pace, duty board, action cards, People and Homes menus, toasts, picture panel. Scales to 4K. Keyboard focus, Esc closes pop-ups. |
 | Build mode | `src/Build/`, `scenes/BuildPreview.tscn` | Every tool and key from build-mode.ts. Ghosts are green or red from `Validate`, with live cost. Throttled drag. Catalogue thumbnails. Kit GLBs synced to `models/building/`. Free and top-down build camera. Pieces drop in on a spring. |
 | Play | `src/Play/`, `src/Main.cs` | The sim drives the lane and people. Clicking opens HUD cards. Tab switches person, pace keys, F5/F9 quick save and load, follow camera, F3 debug overlay. |
 | Reactions, standing, journal | `core/Sim/Live/Reactions.cs`, `core/Sim/Life/Repute.cs`, `core/Sim/Life/Journal.cs`, `src/Hud/JournalPanel.cs` | New, not from the web build. People react to what they see and keep it as memories; the household gets an evening recap and a Journal panel. |
@@ -84,12 +84,12 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 
 ### People gaps
 
-- Fixed: deep skin's face rendered lighter and shinier than the neck; base-layer makeup was faint; the buzz cut had a dark patch on the crown; the dress showed a slit on one side (the thigh pushed through the front: the hem now rides the legs).
+- Fixed: deep skin's face rendered lighter and shinier than the neck; base-layer makeup was faint; the buzz cut had a dark patch on the crown; the dress showed a slit on one side (the thigh pushed through the front).
 - **Faces:**
   - Emotions have only the six face blend shapes to work with (no cheek raise, nose wrinkle or lip corners apart from the smile), so sad and tense read mostly through brows, lids and posture.
   - Lips on deep skin look pale.
 - **Hair:** the buzz cut's hairline has a thin dark rim. Waves show pale highlight spots at the side of the head. A small clump can still end on the top of a shoulder, and long hair kicks forward for a moment when a figure sets off at full speed.
-- **Clothes:** seated, a dress or skirt follows the thighs but opens at the side of the near hip, showing the thigh. Walking, a thigh can come through the front of a dress. Lying down, skirts and dresses drape over the legs onto the bed; the drape is worked out for lying on the back, the only way anyone sleeps.
+- **Clothes:** skirts, dresses and hair are cloth (`ClothSolver`). Left: a mini rides up to the top of the thighs when seated and shows a little skin at the front; a calf kicked back can come through a hem; tops, cardigan fronts and hoodie cords still have no motion of their own; loose sleeves bunch in rings; `ClothFall` (the old lying drape) is no longer used.
 - **Sleep:**
   - The side-lying nap and its arm solver aren't ported.
   - The head isn't fitted to the pillow (`LieFit`).

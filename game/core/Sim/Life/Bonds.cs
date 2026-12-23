@@ -459,7 +459,7 @@ public static partial class Life
         {
             case "breakup":
                 return SocialReply.Accept($"{name} takes it hard.");
-            case "gift":
+            case "gift" or "present":
                 return emotion == "angry" ? SocialReply.Refuse($"{name} won't take it.") : SocialReply.Accept($"{name} is touched.");
             case "fond" when !LifeStages.RomanceFits(world, actor, target) || Taken(world, target.Id, actor.Id):
                 return SocialReply.Change("kind", $"{name} smiles: \"Let's keep it friendly.\"");
@@ -508,6 +508,8 @@ public static partial class Life
         if (romance == "partners" && actor.HouseholdId != target.HouseholdId && !LifeStages.Young(actor.Life.Stage)) offers.Add(new("movein", "Ask to move in together"));
         if (Committed(romance)) offers.Add(new("breakup", "Break up"));
         if (mine.Friendship >= 30 && PurseOf(world, actor) >= 3) offers.Add(new("gift", "Bring a small gift"));
+        if (actor.Role == "player" && mine.Friendship >= 20 && !offers.Exists((offer) => offer.Id == "present") && PurseOf(world, actor) >= HomePurse.PRESENT)
+            offers.Add(new("present", $"Give a real present · {JsNumber.Format(HomePurse.PRESENT)} marks"));
     }
 
     static double PurseOf(World world, Agent agent) =>
@@ -594,8 +596,17 @@ public static partial class Life
                 break;
             case "gift":
                 Spend(world, actor, 2);
+                Feedback.Money(world, actor.Id, -2, "A small gift");
                 Remember(world, target, "gift", $"{a} brought me a gift", actor.Id, 0.7, 56);
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", 5), ("closeness", 3));
+                Wants.Fulfil(world, actor, (want) => want.Kind is "gift" or "make_up" && want.Target == target.Id);
+                break;
+            case "present":
+                if (!Link.SpendPurse(world, actor, HomePurse.PRESENT, actor.HomeChunkId, "present")) break;
+                Remember(world, target, "gift", $"{a} gave me something I had wanted for years", actor.Id, 0.9, 72);
+                AddMoodlet(world, target, $"present-{actor.Id}", $"A present from {a}", 8, "happy", 1440);
+                SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", 10), ("closeness", 6), ("resentment", -8));
+                SocialModel.Nudge(world, actor.Id, target.Id, ("friendship", 3), ("closeness", 2));
                 Wants.Fulfil(world, actor, (want) => want.Kind is "gift" or "make_up" && want.Target == target.Id);
                 break;
             case "apology":

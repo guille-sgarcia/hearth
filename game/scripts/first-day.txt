@@ -1,0 +1,67 @@
+# The first day's guide, each of its seven steps by the real action, in a new game; then a goal chosen and changed.
+# godot --path game -- --script=game/scripts/first-day.txt --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
+expect open Guide
+expect not guide look
+drag right 260,30
+expect guide look
+shot script-1-look.png
+
+# The clock.
+key 2
+expect pace 2
+expect guide pace
+key Space
+expect pace 0
+click hud Day pace
+expect pace 1
+
+# What is behind the mood.
+click hud Everything behind this mood
+expect guide needs
+
+# A goal picked, then another.
+click hud Pick a goal
+expect open Goals
+click hud Goals/First:
+expect goal any
+expect guide goal
+shot script-2-goal.png
+click hud Goals/First:
+expect goal any
+click hud Goals/Put it down
+expect goal none
+click hud Goals/First:
+expect goal any
+click hud Goals/Close
+expect not open Goals
+
+# Something from a piece's own card.
+given still mira
+given at mira 10.6,5.4
+see 11,4.5,0.6,0.95,9
+click object ash-fridge
+expect card larder
+shot script-3-card.png
+click hud ActionCard/snack
+shot script-3b.png
+expect guide use
+expect listed snack
+
+# Someone to talk to, about something.
+given at jonah 9.4,4.6
+given still jonah
+wait 3
+click person jonah
+expect card Jonah
+shot script-4-person.png
+click hud ActionCard/joke
+expect guide talk
+
+# Build mode, there and back.
+click hud Build
+expect build on
+expect not open Guide
+key B
+expect build off
+expect guide gone
+shot script-5-done.png

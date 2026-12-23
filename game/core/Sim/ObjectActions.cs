@@ -134,7 +134,7 @@ public static class ObjectActions
         var len = JsMath.Hypot(dx, dz);
         if (len == 0 || double.IsNaN(len)) len = 1;
         var fixture = FixtureOf(seat);
-        var fromFront = fixture == "lounge" || fixture == "bench" || (fixture == "seat" && seat.Id.StartsWith("raised-", StringComparison.Ordinal));
+        var fromFront = fixture == "lounge" || fixture == "bench" || (fixture == "seat" && Furnish.SeatedFromFront(seat.Id));
         return fromFront ? new Spot(-dx / len, -dz / len) : new Spot(dx / len, dz / len);
     }
 

@@ -93,6 +93,9 @@ public partial class PeopleView : Node3D
     /// </summary>
     public bool KeepsShapes { get; init; } = true;
 
+    /// <summary>Where the beds are drawn (null: they are taken to be of the usual height).</summary>
+    public BedFinder? Beds { get; set; }
+
     Person Build(People.LookData.Appearance look)
     {
         using var cached = FigureCache.Open();
@@ -104,6 +107,8 @@ public partial class PeopleView : Node3D
     public int Agents => Math.Min(_rigs.Count, MaxFigures);
     /// <summary>At most this many figures are built (a debugging and memory cap).</summary>
     public int MaxFigures { get; set; } = int.MaxValue;
+    /// <summary>These are drawn before the rest when only some can be (<c>--faces=ID,ID</c>).</summary>
+    public HashSet<string> Faces { get; } = new();
     int _cut;
 
     public PeopleView(bool threaded = true)
@@ -224,7 +229,7 @@ public partial class PeopleView : Node3D
                     if (!rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
                     if (!rig.Queued)
                     {
-                        var d = agent.Id == controlledId ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
+                        var d = agent.Id == controlledId ? -2 : Faces.Contains(agent.Id) ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
                         (wanted ??= new()).Add((d, rig, agent.Appearance));
                     }
                 }
@@ -428,11 +433,16 @@ public partial class PeopleView : Node3D
         }
         var x = place.X;
         var z = place.Z;
-        if (place.InBed && person.Figure is { } figure)
+        var yaw = place.Yaw;
+        if (place.InBed)
         {
-            // The back on the mattress: the hip joint a hand's width above it.
-            var hip = figure.Plan.Joints[0].Y * figure.Plan.Marks.Scale;
-            floor = FloorEstimate(x, z, story) + place.Seat + 0.12f - hip;
+            // The back on the mattress and the head on the pillow of the bed that is drawn there.
+            if (Beds?.Of(agent.ObjectId ?? "") is { } bed)
+            {
+                (x, z) = person.LieOn(bed, floor);
+                yaw = bed.Yaw;
+            }
+            else person.BedHeight = place.Seat;
         }
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
@@ -442,7 +452,6 @@ public partial class PeopleView : Node3D
         }
         else person.SetPose(place.Kind, place.Kind is PoseKind.Sleep or PoseKind.Sit ? 0.5f : 0.3f);
         // Talking, face where the partner is drawn (on their seat, not at its use point).
-        var yaw = place.Yaw;
         if (place.Talking && place.Kind == PoseKind.Talk && agent.PartnerId is { } partner && _rigs.TryGetValue(partner, out var other) && other.Person is { Visible: true } them)
         {
             var tx = them.Position.X - x;

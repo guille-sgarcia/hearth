@@ -32,6 +32,8 @@ public sealed record HudLife
     /// <summary>The sum of the moodlets, about -60..+60.</summary>
     public double Mood { get; init; }
     public List<HudCause> Causes { get; init; } = new();
+    /// <summary>Every cause that weighs a point or more, for the opened list.</summary>
+    public List<HudCause> AllCauses { get; init; } = new();
     public List<HudWant> Wants { get; init; } = new();
     public List<string> Fears { get; init; } = new();
     /// <summary>"Young adult", "Elder".</summary>
@@ -69,6 +71,18 @@ public sealed record HudQueueItem(string Kind, string AgentId, int Index, string
 /// since it was said, so the bubble can fade.
 /// </summary>
 public sealed record HudTalk(string AgentId, double X, double Y, double Z, string Topic, string Label, string Line, string Reaction, bool Speaker, double Age, string Say = "");
+
+/// <summary>
+/// A household member's long-term goal (core/Sim/Life/LifeGoals) as the panel shows it: the goal's steps as they
+/// stand, the perks earned, and the goals on offer. <see cref="Key"/> is empty between goals.
+/// </summary>
+public sealed record HudAim(string AgentId, string Name, string Key, string Title, List<StepStand> Steps, List<PerkDef> Perks, List<GoalOffer> Offers, int Finished);
+
+/// <summary>The first day's guide: each thing to try and whether it is done. Null in the state when there is none.</summary>
+public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
+
+/// <summary>The household's wages over the last day, the coming morning's costs, the better pieces to be had and the day's extras.</summary>
+public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
 /// <summary>One line of an action card.</summary>
 public sealed record HudCardItem(string Id, string Label, bool Disabled, string Hint);
@@ -114,6 +128,8 @@ public sealed record HudState
     public string PurseLabel { get; init; } = "";
     public string RentNote { get; init; } = "";
     public bool Owned { get; init; }
+    /// <summary>What a rented home pays a day.</summary>
+    public double Rent { get; init; }
     public string TenureLabel { get; init; } = "";
     /// <summary>"Play Birch" for the next household; empty when there is none.</summary>
     public string SwitchLabel { get; init; } = "";
@@ -135,6 +151,17 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    /// <summary>The household's long-term goals, the played person first; empty without lives.</summary>
+    public List<HudAim> Aims { get; init; } = new();
+    /// <summary>The played person's gathering coming up or on ("Supper at Ash House · tomorrow at 17:30"), or empty.</summary>
+    public string Hosting { get; init; } = "";
+    /// <summary>What having people round comes to.</summary>
+    public double HostCost { get; init; } = LifeGoals.HOST_COST;
+    /// <summary>What needs the player's eye now (<see cref="Attention"/>).</summary>
+    public List<Alert> Alerts { get; init; } = new();
+    public HudGuide? Guide { get; init; }
+    /// <summary>What the home costs a day and what the purse could buy.</summary>
+    public HudPurse? Purse { get; init; }
     public List<HudMember> Members { get; init; } = new();
     public List<HudHome> Homes { get; init; } = new();
 

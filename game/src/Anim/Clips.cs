@@ -187,10 +187,7 @@ public static class Clips
 
     /// <summary>A hand to the chest: "me", or "I mean it".</summary>
     public static readonly Clip Heart = new Clip { Name = "heart", Seconds = 2, Upper = true }
-        .Keys(Rig.ArmL, Ch.RX, (0, 0), (0.3f, -0.3f), (0.7f, -0.3f), (1, 0))
-        .Keys(Rig.ArmL, Ch.RZ, (0, 0), (0.3f, 0.2f), (0.7f, 0.2f), (1, 0))
-        .Keys(Rig.ForeL, Ch.RX, (0, 0), (0.3f, -1.35f), (0.7f, -1.35f), (1, 0))
-        .Keys(Rig.ForeL, Ch.RY, (0, 0), (0.3f, -0.4f), (1, 0))
+        .Keys(Rig.HandL, Ch.Heart, (0, 0), (0.32f, 1), (0.68f, 1), (1, 0))
         .Keys(Rig.Chest, Ch.RX, (0, 0), (0.35f, 0.03f), (1, 0))
         .Keys(Rig.Head, Ch.RX, (0, 0), (0.35f, 0.05f), (1, 0));
 
@@ -252,9 +249,8 @@ public static class Clips
 
     /// <summary>The hand to the back of the neck: tired, unsure.</summary>
     public static readonly Clip RubNeck = new Clip { Name = "rub neck", Seconds = 2.6f, Upper = true }
-        .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.3f, -0.6f), (0.75f, -0.6f), (1, 0))
-        .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.3f, 0.9f), (0.75f, 0.9f), (1, 0))
-        .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.3f, -1.9f), (0.45f, -1.8f), (0.6f, -1.95f), (0.75f, -1.9f), (1, 0))
+        .Keys(Rig.HandR, Ch.Neck, (0, 0), (0.28f, 1), (0.75f, 1), (1, 0))
+        .Keys(Rig.HandR, Ch.RX, (0, 0), (0.32f, 0.1f), (0.42f, -0.12f), (0.52f, 0.1f), (0.62f, -0.12f), (0.75f, 0), (1, 0))
         .Keys(Rig.Neck, Ch.RX, (0, 0), (0.35f, 0.12f), (0.75f, 0.1f), (1, 0))
         .Keys(Rig.Head, Ch.RZ, (0, 0), (0.4f, -0.08f), (1, 0));
 
@@ -285,10 +281,7 @@ public static class Clips
 
     /// <summary>A bite: the hand brought up to the mouth and down again, the head meeting it.</summary>
     public static readonly Clip Bite = new Clip { Name = "bite", Seconds = 2.4f, Upper = true }
-        .Keys(Rig.ArmR, Ch.RX, (0, 0), (0.35f, -0.55f), (0.6f, -0.55f), (0.85f, -0.05f), (1, 0))
-        .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.35f, -0.3f), (0.6f, -0.3f), (1, 0))
-        .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.35f, -1.25f), (0.6f, -1.25f), (0.85f, -0.1f), (1, 0))
-        .Keys(Rig.ForeR, Ch.RY, (0, 0), (0.35f, 0.5f), (0.6f, 0.5f), (1, 0))
+        .Keys(Rig.HandR, Ch.Mouth, (0, 0), (0.38f, 1), (0.58f, 1), (0.92f, 0), (1, 0))
         .Keys(Rig.Head, Ch.RX, (0, 0), (0.35f, 0.1f), (0.6f, 0.08f), (1, 0))
         .Keys(Rig.Spine, Ch.RX, (0, 0), (0.35f, 0.05f), (1, 0));
 

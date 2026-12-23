@@ -478,6 +478,7 @@ public static partial class Actions
         {
             Remember(world, agent, clip == "nap" || label == "Nap" ? "Napped" : "Slept", place: at, weight: 20, slant: 0.15);
             Dress.ChangeInto(world, agent, "everyday", "wake");
+            if (clip == "sleep") HomePurse.Woke(world, agent, obj);
         }
         else if (verb == "work") Remember(world, agent, label ?? "Worked at the desk", place: at, weight: 28, slant: 0.05);
         else if (clip == "work") Remember(world, agent, "Played on the computer", place: at, weight: 22, slant: 0.3);
@@ -956,6 +957,7 @@ public static partial class Actions
             return;
         }
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
+        HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (clip == "call" && action.Remaining < 1 && AnswererComing(world, action.ObjectId!)) action.Remaining = 1;
         var rested = action.Verb == "sleep" && action.UntilRested != false && agent.Needs.Energy >= 96;

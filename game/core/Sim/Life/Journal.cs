@@ -370,6 +370,7 @@ public static partial class Journal
         "birthday" => ("birthday", "birthdays"),
         "gathering" => ("gathering", "gatherings"),
         "work" => ("job change", "job changes"),
+        "goal" => ("goal reached", "goals reached"),
         _ => null,
     };
 

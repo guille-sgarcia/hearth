@@ -228,6 +228,24 @@ public partial class Soundscape : Node
         _ui.Play();
     }
 
+    readonly Dictionary<string, AudioStream?> _pops = new();
+    AudioStreamPlayer? _pop;
+    ulong _popAt;
+
+    /// <summary>The short sound of a line over someone ("up", "down", "coin", "goal") or of an alert ("alert"): quiet, and never two on top of each other.</summary>
+    public void Pop(string kind)
+    {
+        var now = Godot.Time.GetTicksMsec();
+        if (now - _popAt < 300 && kind is not ("goal" or "alert")) return;
+        _popAt = now;
+        if (!_pops.TryGetValue(kind, out var stream)) _pops[kind] = stream = Load($"ui-{kind}");
+        if (stream is null) return;
+        if (_pop is null) AddChild(_pop = new AudioStreamPlayer { Name = "Pop", Bus = Interface });
+        _pop.Stream = stream;
+        _pop.VolumeDb = kind switch { "goal" => -8, "alert" => -9, _ => -14 };
+        _pop.Play();
+    }
+
     /// <summary>A soft chime for a notice.</summary>
     public void Notice()
     {

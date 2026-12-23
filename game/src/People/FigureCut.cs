@@ -22,13 +22,14 @@ public sealed class FigureCut
     public required float[] JawMove;
     public Vector3[] Soles = [];
     public int[] SoleBones = [];
-    public required BodySets Sets;
+    /// <summary>The pose, with its measuring sets; the swings hold on to it too.</summary>
+    public required Posing Posing;
     public readonly List<SkinnedPiece> Clothes = new(), Hair = new();
     /// <summary>Bones after the body's own: the clothes', then the hair's.</summary>
     public readonly List<ExtraBone> Bones = new();
-    public readonly List<HairSwing> Swings = new();
+    public readonly List<Swing> Swings = new();
     /// <summary>Lighter copies of the body and of each piece (clothes, then hair), by <see cref="Tiers"/>; null where the whole one will do.</summary>
-    public MeshData?[][] Light = [];
+    public FigureMesh?[][] Light = [];
     ArrayMesh?[][] _light = [];
     public ArrayMesh? LightMesh(int number, int tier) => number < _light.Length ? _light[number][tier] : null;
 
@@ -56,40 +57,17 @@ public sealed class FigureCut
 
     public static FigureCut Of(Appearance look, Action<string> mark)
     {
-        float lift = PersonShape.ShoeLift(look.ShoeStyle);
-        var person = PersonShape.ShapeKept(look, lift);
+        var parts = FigureParts.Of(look);
+        var person = parts.Person;
         mark("shape");
         // Side by side, across the cores: the body's blend shapes and paint; the body's field (kept
         // per shape), then the clothes, the shoes and the hair cut from it.
         var prepTask = Task.Run(() => BodyMesh.Prepare(person));
         var paintTask = Task.Run(() => SkinPaint.Paint(person));
         var faceTask = Task.Run(() => FacePaint.Paint(person));
-        var outfit = new Dressing();
-        BodyFields.For(person, outfit);
-        mark("body field");
-        int hairBase = Bone.Count + Outfit.BoneCount(look);
-        var hairTask = Task.Run(() => { using (Prof.Lap("hair (worker)")) return HairBuilder.Build(person, outfit, hairBase); });
-        using (Prof.Lap("outfit (worker)")) Wardrobe.Dress(person, outfit);
-        if (outfit.Bones.Count != Outfit.BoneCount(look)) throw new InvalidOperationException("the clothes' bone count changed");
-        mark("outfit");
-        var asset = person.Human.Asset;
-        Func<int, bool>? keep = null;
-        if (outfit.Covered is not null)
-        {
-            var P = person.Human.Positions;
-            var hidden = new bool[asset.Welded];
-            var covered = outfit.Covered;
-            Parallel.For(0, asset.Welded, v => hidden[v] = covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]));
-            keep = t => !(hidden[asset.Remap[asset.Index[t * 3]]] && hidden[asset.Remap[asset.Index[t * 3 + 1]]] && hidden[asset.Remap[asset.Index[t * 3 + 2]]]);
-        }
-        var sets = BodySets.Of(person, outfit.Soles, outfit.SoleBones);
-        if (outfit.Drape is { } drape && !sets.Seat.Empty)
-        {
-            // (The skirt's lying shape is laid on the body as it sleeps.)
-            var asleep = new Posing(person.Plan) { Skirted = Skirted(look), Sets = sets };
-            asleep.Pose(PoseKind.Sleep, 0);
-            drape.LieOn(asleep.Frames(), sets.Seat);
-        }
+        parts.Dress(mark);
+        var outfit = parts.Outfit;
+        var hair = parts.Hair;
         // The meshes, side by side too: each is its own arrays, LODs and upload.
         ArrayMesh? body = null;
         Dictionary<HumanMove, float[]>? moves = null;
@@ -98,33 +76,27 @@ public sealed class FigureCut
         {
             () =>
             {
-                body = BodyMesh.Build(person, paintTask.Result, keep, out moves, prepTask.Result);
+                body = BodyMesh.Build(person, paintTask.Result, parts.Shows, out moves, prepTask.Result);
                 lashes[0] = Parts.Lashes(person, 1, moves[HumanMove.Blink]);
                 lashes[1] = Parts.Lashes(person, -1, moves[HumanMove.Blink]);
             },
         };
         foreach (var piece in outfit.Meshes) jobs.Add(() => { _ = piece.Mesh; _ = piece.Material; });
-        HairBuild? hair = null;
-        jobs.Add(() =>
-        {
-            hair = hairTask.Result;
-            if (hair is not null) Parallel.ForEach(hair.Meshes, piece => { _ = piece.Mesh; _ = piece.Material; });
-        });
+        if (hair is not null) foreach (var piece in hair.Meshes) jobs.Add(() => { _ = piece.Mesh; _ = piece.Material; });
         Task.WaitAll(jobs.Select(Task.Run).ToArray());
         mark("meshes");
         var cut = new FigureCut
         {
             Person = person, Body = body!, Face = faceTask.Result, Lashes = lashes, JawMove = moves![HumanMove.Jaw],
-            Soles = outfit.Soles, SoleBones = outfit.SoleBones, Sets = sets,
+            Soles = outfit.Soles, SoleBones = outfit.SoleBones, Posing = parts.Posing,
         };
         mark("face");
         cut.Clothes.AddRange(outfit.Meshes);
-        cut.Bones.AddRange(outfit.Bones);
+        cut.Bones.AddRange(parts.ExtraBones());
         cut.Swings.AddRange(outfit.Swings);
         if (hair is not null)
         {
             cut.Hair.AddRange(hair.Meshes);
-            cut.Bones.AddRange(hair.Bones);
             cut.Swings.AddRange(hair.Swings);
         }
         // Every mesh is made: the build's fields can go.
@@ -135,8 +107,6 @@ public sealed class FigureCut
         mark("bound");
         return cut;
     }
-
-    public static bool Skirted(Appearance look) => look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress";
 
     /// <summary>Bind the packed meshes (<see cref="MeshSource.Packing"/>) to the body, for a live morph.</summary>
     void BindPacked()
@@ -153,16 +123,16 @@ public sealed class FigureCut
 
     void Lighten()
     {
-        if (MeshData.NoLods) return;
+        if (FigureMesh.NoLods) return;
         var whole = new List<ArrayMesh> { Body };
         foreach (var piece in Clothes) whole.Add(piece.Mesh);
         foreach (var piece in Hair) whole.Add(piece.Mesh);
-        Light = new MeshData?[whole.Count][];
+        Light = new FigureMesh?[whole.Count][];
         Parallel.For(0, whole.Count, i =>
         {
-            Light[i] = new MeshData?[Tiers.Length];
+            Light[i] = new FigureMesh?[Tiers.Length];
             // (The face's moves are under a pixel by then; the hands' shapes and a skirt's lie are not.)
-            if (MeshData.Of(whole[i]) is { } data)
+            if (FigureMesh.Of(whole[i]) is { } data)
                 for (int t = 0; t < Tiers.Length; t++) Light[i][t] = data.Lighter(Tiers[t].Error, name => !(i == 0) || name.StartsWith("hand-", StringComparison.Ordinal));
         });
     }
@@ -170,10 +140,10 @@ public sealed class FigureCut
     /// <summary>The meshes are in the renderer and (if they are to be) on disk: their plain arrays can go.</summary>
     public void Settle()
     {
-        MeshData.Drop(Body);
-        foreach (var l in Lashes) if (l is not null) MeshData.Drop(l);
-        foreach (var piece in Clothes) MeshData.Drop(piece.Mesh);
-        foreach (var piece in Hair) MeshData.Drop(piece.Mesh);
+        FigureMesh.Drop(Body);
+        foreach (var l in Lashes) if (l is not null) FigureMesh.Drop(l);
+        foreach (var piece in Clothes) FigureMesh.Drop(piece.Mesh);
+        foreach (var piece in Hair) FigureMesh.Drop(piece.Mesh);
         Light = [];
         _light = [];
     }

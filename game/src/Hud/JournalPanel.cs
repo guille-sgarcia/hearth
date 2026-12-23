@@ -125,6 +125,9 @@ public sealed class JournalPanel
         Place();
     }
 
+    /// <summary>How far up from the shelf the evening's card reaches, for what else sits in that corner (0 when it is away).</summary>
+    public float RecapTaken => Recap.Visible ? Recap.Size.Y + 8 : 0;
+
     void Dismiss() => Show(Recap, false);
 
     public void Tick(double delta)

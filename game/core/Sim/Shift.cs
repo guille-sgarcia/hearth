@@ -76,7 +76,7 @@ public static class Shift
         if (action?.Type != "shift") return 0;
         var site = Workplaces.WorkSiteById(action.WorkplaceId);
         var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == site?.CareerId);
-        var step = career?.Steps.Count > 0 ? career.Steps[0] : null;
+        var step = Life.PaidStep(world, agent.Id, career);
         agent.Needs.Purpose = Math.Min(100, agent.Needs.Purpose + 2.4 * simMinutes);
         if (site == null || career == null || step == null) return 0;
         if (world.MoneyMode == "tracked" || PaidWhileRunning(world, agent.Id)) return 0;
@@ -92,9 +92,11 @@ public static class Shift
         while (action.Banked + 1e-2 >= step.BlockSimSeconds)
         {
             action.Banked -= step.BlockSimSeconds;
-            Link.CreditWage(world, agent, step.Marks, site.Id, step.Id, step.BlockSimSeconds);
-            paid += step.Marks;
+            var wage = Life.WageOf(agent, step);
+            Link.CreditWage(world, agent, wage, site.Id, step.Id, step.BlockSimSeconds);
+            paid += wage;
         }
+        if (paid > 0) Life.NoteWorked(world, agent, career.Id);
         return paid;
     }
 
@@ -141,7 +143,7 @@ public static class Jobs
             var job = JobFor(agent.Id);
             var site = job != null ? Workplaces.WorkSiteById(job.WorkplaceId) : null;
             var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == job?.CareerId);
-            var step = career?.Steps.Count > 0 ? career.Steps[0] : null;
+            var step = Life.PaidStep(world, agent.Id, career);
             if (job == null || site == null || career == null || step == null) continue;
             var now = world.Clock.Day * 1440 + world.Clock.Minute;
             var worked = Shift.MinutesInShift(now - simMinutes, simMinutes, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
@@ -155,8 +157,9 @@ public static class Jobs
             while (banked + 1e-2 >= step.BlockSimSeconds)
             {
                 banked -= step.BlockSimSeconds;
-                paid += step.Marks;
-                Link.CreditWage(world, agent, step.Marks, site.Id, step.Id, step.BlockSimSeconds);
+                var wage = Life.WageOf(agent, step);
+                paid += wage;
+                Link.CreditWage(world, agent, wage, site.Id, step.Id, step.BlockSimSeconds);
             }
             world.ShiftBank[agent.Id] = Math.Max(0, banked);
             if (paid > 0)

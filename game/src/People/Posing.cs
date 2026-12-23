@@ -71,6 +71,9 @@ public sealed class BoneRot
 /// <summary>The poses (the Pose type in character.ts) this port carries.</summary>
 public enum PoseKind { Idle, Walk, Sit, Sleep, Lie, Talk, Work }
 
+/// <summary>A place on the body itself a hand goes to.</summary>
+public enum HandPlace { Neck, Heart, Mouth }
+
 /// <summary>Which hand shape a pose asks for (relaxed, or one of the baked shapes).</summary>
 public enum HandShape { Relaxed, Open, Flat, Grip }
 
@@ -87,6 +90,8 @@ public sealed partial class Posing
     readonly Landmarks _m;
     /// <summary>The figure wears a skirt or dress (its knees come together; it lies with legs long).</summary>
     public bool Skirted;
+    /// <summary>In a skirt too short to lie in with the knees up.</summary>
+    public bool Short;
 
     const float ArmDown = 0.4f, ArmHang = 0.05f, Carry = 0.13f, Stance = 1.08f, SitKnees = 1.2f, HangTurn = 0.35f;
     public const float WalkStrideSpeed = 2.2f;
@@ -147,6 +152,37 @@ public sealed partial class Posing
         R[hand].Q = qFore.Inverse() * qHand;
     }
 
+    /// <summary>Where the lips are (rest frame), for a bite.</summary>
+    public Vector3 Mouth;
+
+    /// <summary>
+    /// Bring a hand to a place on the body, <paramref name="weight"/> of the way from where the pose has the
+    /// arm: solved on this body, so it lands on any build. At the neck the palm rubs by <paramref name="rub"/>.
+    /// </summary>
+    public void HandTo(int side, HandPlace place, float weight, float rub)
+    {
+        if (weight <= 1e-3f) return;
+        int arm = side > 0 ? Bone.ArmL : Bone.ArmR;
+        Quaternion a = R[arm].Q, f = R[arm + 1].Q, h = R[arm + 2].Q;
+        switch (place)
+        {
+            case HandPlace.Neck:
+                PlaceArm(side, new Vector3(_m.NeckRadius + 0.075f, _m.ShoulderY + 0.075f + rub * 0.1f, _m.NeckBase.Z + 0.06f), new Vector3(0.9f, -0.5f, 0.9f), new Vector3(-0.35f, 0.35f, -0.85f), new Vector3(-0.8f, -0.3f, -0.2f));
+                break;
+            case HandPlace.Heart:
+                PlaceArm(side, new Vector3(0.075f, _m.ShoulderY - 0.17f, _m.ChestFront + 0.03f), new Vector3(1, -0.8f, 0.1f), new Vector3(-0.85f, 0.42f, 0.02f), new Vector3(0, 0, -1));
+                if (weight > 0.5f) { if (side > 0) ShapeL = HandShape.Flat; else ShapeR = HandShape.Flat; }
+                break;
+            default:
+                // (The fingertips just short of the lips, from below and to the side, the back of the hand outward; the head and neck bow to it by their own turns.)
+                PlaceArm(side, Mouth + new Vector3(0.085f, -0.1f, 0.085f), new Vector3(0.6f, -1, 0.1f), new Vector3(-0.5f, 0.8f, -0.3f), new Vector3(-0.45f, -0.1f, -0.9f));
+                break;
+        }
+        float w = MathF.Min(1, weight);
+        w = w * w * (3 - 2 * w);
+        R[arm].Q = a.Slerp(R[arm].Q, w); R[arm + 1].Q = f.Slerp(R[arm + 1].Q, w); R[arm + 2].Q = h.Slerp(R[arm + 2].Q, w);
+    }
+
     void HandOnHip(Vector3 contact)
     {
         var fingers = new Vector3(0.16f, -0.42f, 0.89f).Normalized();
@@ -187,11 +223,8 @@ public sealed partial class Posing
         foreR.Set(-0.2f, 0, -carry);
         handL.Set(-0.08f, 0, -0.06f);
         handR.Set(-0.08f, 0, 0.06f);
-        foreach (var (fore, side) in new[] { (foreL, 1), (foreR, -1) })
-        {
-            Vector3 f = _j[side > 0 ? Bone.ForeL : Bone.ForeR], h = _j[side > 0 ? Bone.HandL : Bone.HandR];
-            fore.Multiply(new Quaternion((h - f).Normalized(), HangTurn * side));
-        }
+        foreL.Multiply(new Quaternion((_j[Bone.HandL] - _j[Bone.ForeL]).Normalized(), HangTurn));
+        foreR.Multiply(new Quaternion((_j[Bone.HandR] - _j[Bone.ForeR]).Normalized(), -HangTurn));
         float stance = MathF.Max(0, MathF.Atan2(_j[Bone.FootL].X - _j[Bone.LegL].X * Stance, _j[Bone.LegL].Y - _j[Bone.FootL].Y));
         void LegsIn(float l, float r)
         {
@@ -257,7 +290,7 @@ public sealed partial class Posing
             case PoseKind.Sleep:
             case PoseKind.Lie:
                 {
-                    bool skirted = Skirted;
+                    bool skirted = Skirted && (pose == PoseKind.Lie || Short || LegRoom > 0.76f);
                     legL.X = skirted ? -0.06f : -0.34f; legL.Y = 0.04f;
                     legR.X = -0.06f; legR.Y = -0.1f;
                     shinL.X = skirted ? 0.04f : 0.62f; shinR.X = skirted ? 0.04f : 0.1f;
@@ -282,7 +315,7 @@ public sealed partial class Posing
                             for (; up < 1.0f; up += 0.025f)
                             {
                                 float rise = thigh * MathF.Sin(up);
-                                if (thigh * MathF.Cos(up) + MathF.Sqrt(MathF.Max(0, shank * shank - rise * rise)) < 0.66f) break;
+                                if (thigh * MathF.Cos(up) + MathF.Sqrt(MathF.Max(0, shank * shank - rise * rise)) < LegRoom) break;
                             }
                             legL.X = -up; legR.X = -up - 0.08f;
                             legL.Y = 0; legR.Y = -0.12f; legR.Z = stance + 0.12f;
@@ -394,8 +427,9 @@ public sealed partial class Posing
     {
         HipsPos = new Vector3(HipsPos.X, seat / _m.Scale + _m.SitHeight, HipsPos.Z);
         float hip = _j[0].Y;
-        foreach (var (leg, shin, foot) in new[] { (Bone.LegL, Bone.ShinL, Bone.FootL), (Bone.LegR, Bone.ShinR, Bone.FootR) })
+        for (int leg = Bone.LegL; leg <= Bone.LegR; leg += Bone.LegR - Bone.LegL)
         {
+            int shin = leg + 1, foot = leg + 2;
             float thigh = new Vector2(_j[shin].Y - _j[leg].Y, _j[shin].Z - _j[leg].Z).Length();
             float thighLean = MathF.Atan2(_j[shin].Z - _j[leg].Z, _j[leg].Y - _j[shin].Y);
             float shank = new Vector2(_j[foot].Y - _j[shin].Y, _j[foot].Z - _j[shin].Z).Length();
@@ -471,10 +505,12 @@ public sealed partial class Posing
         PlaceArm(side, wrist, new Vector3(0.4f, -0.4f, -1), new Vector3(-0.25f, 0.05f, 1), new Vector3(0, 1, 0.05f));
     }
 
+    /// <summary>What is carried in front, laid over the pose (once a frame, before the figure is stood on its feet).</summary>
+    public void CarryProp() { if (CarrySide != 0) CarryFront(CarrySide); }
+
     /// <summary>Write the pose into a skeleton (bone poses: rest translation, the turn; the hips' position).</summary>
     public void Apply(Skeleton3D sk)
     {
-        if (CarrySide != 0) CarryFront(CarrySide);
         for (int b = 0; b < Bone.Count; b++) sk.SetBonePoseRotation(b, R[b].Q);
         sk.SetBonePosePosition(0, HipsPos);
     }

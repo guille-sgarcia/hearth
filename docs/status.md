@@ -6,6 +6,87 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Bodies and clothes in motion (`game/`), 22 Dec 2026
+
+How it works, the bone order and the tools are in `game/README.md` (Bodies and clothes in motion).
+
+**What was wrong**, worst first, measured by the new motion meter on the build before the work (area of skin outside the garment that should cover it, mean over the motion):
+1. Seated, a skirt or dress split open at the hip: 350-460 cm² of thigh showing, 620-800 in the eating pose.
+2. Running and walking, the thigh came through the front: 230-470 cm² running, 34-120 walking, and the hem stretched to 3-5 times its length.
+3. Long hair whipped sideways on a sharp stop, and a quarter of it lay inside the shoulders.
+4. Bodies jumped between poses: a joint's path kinked by up to 514 mm in one frame getting into bed, 314 running, 224 sitting down.
+5. Arms cut through the hips and belly of heavy people (up to 145 cm² seated, 106 on stairs).
+6. Feet slid: 248 cm/s on average while down in a run. On stairs they hung or sank by 16-19 mm.
+7. Bent elbows kept 35-54% of their width and knees 63%.
+8. A bite stopped short of the mouth and "rub neck" crossed the chest.
+
+9. In play, sleepers lay inside the bed: about 28 cm too low in every bed (the ground under them was lowered for the hip joint and the back was put on the mattress as well), and more in taller beds, whose height was taken to be 0.53 m.
+
+**New**
+- A bed is measured from its drawn mesh (`BedShape`, `BedFinder`): its top, its head end, its pillow and its length. A sleeper's back lies on its top, the head on a pillow, and the knees come up as far as a short bed needs. `BedTests` checks this on all ten bed models.
+- Skirts, dresses and hair are cloth on a small solver of their own. Elbows and knees have half-turned bones. Arms keep out of the body, feet ease onto whole treads, and hands are placed on the body they belong to.
+- `tools/motion` moves, skins, measures and draws dressed people on the CPU; the Studio films the same motions with `--motion=`.
+
+**Skin showing, before → after** (mean cm², each from the same meter):
+
+| |walk|run|run-stop|turn|stairs|sit|lie|wind|comfort|
+|---|---|---|---|---|---|---|---|---|---|
+| skirt |34 → 3.1|409 → 2.4|198 → 2.9|7 → 2.9|11 → 3.2|352 → 3.4|7 → 2.8|9 → 2.8|7 → 2.7|
+| mini |6 → 0.4|57 → 0.1|41 → 0.0|0 → 0.0|2 → 2.4|182 → 24.9|1 → 0.0|0 → 0.0|0 → 0.0|
+| dress |97 → 6.8|471 → 1.1|216 → 0.2|19 → 0.0|26 → 0.8|448 → 1.9|24 → 1.1|24 → 0.0|21 → 1.9|
+| dress-heavy |93 → 14.7|456 → 5.6|227 → 7.1|7 → 6.6|12 → 8.6|462 → 6.0|4 → 3.6|11 → 6.6|7 → 7.1|
+| dress-slim |120 → 5.3|225 → 13.0|177 → 5.3|74 → 5.0|30 → 3.7|420 → 1.5|29 → 0.9|87 → 0.0|80 → 1.5|
+| skirt-heavy |42 → 1.8|259 → 1.8|186 → 1.4|4 → 0.1|13 → 1.2|369 → 3.5|5 → 0.8|6 → 0.0|7 → 3.3|
+| jeans |3 → 3.1|2 → 2.4|3 → 2.8|3 → 3.1|3 → 2.9|4 → 3.5|3 → 2.8|3 → 2.8|3 → 2.7|
+| cardigan |7 → 6.6|7 → 6.8|6 → 6.1|6 → 6.4|6 → 8.2|6 → 6.3|4 → 4.0|6 → 6.4|6 → 6.2|
+| hoodie |2 → 2.2|4 → 3.9|5 → 5.3|8 → 8.2|4 → 4.0|4 → 4.0|4 → 4.0|8 → 8.3|8 → 8.0|
+| shirt |7 → 6.7|5 → 4.7|4 → 4.1|3 → 2.7|7 → 6.4|3 → 3.5|4 → 3.9|3 → 2.8|4 → 4.0|
+
+Over all 14 looks and 21 motions the mean fell from 40.3 to 3.3 cm². Knees and elbows keep over 82%. Running feet slide 99 cm/s on average.
+
+**Cost** on one core of the test machine: 0.12-0.18 ms a frame for the cloth and hair of someone in a skirt or a dress with long hair, about 0.08 in a mini, 0.02-0.03 for long hair alone; 0.03-0.12 for the pose. Nearly every frame allocates nothing.
+
+**Left**
+- A mini rides up to the top of the thighs when seated and shows about 25 cm² of skin at its front.
+- A calf kicked back can come through a hem for a frame or two, and on stairs a patch of the standing thigh.
+- Tops, cardigan fronts and hoodie cords have no motion of their own. Wide sleeves bunch in rings.
+- Getting into bed, one studio film shows a frame a few centimetres above the mattress. The CPU copy does not.
+- Worse than before: on stairs the largest jolt of a joint is 107 mm a frame (64), and slim people's hands touch the hip a little more there (up to 48 cm², 34). Hands lying beside or on the body still press into it (up to 114 cm², 239 before).
+- Someone in a mini lies with the legs long, so their feet stick out of the lane's short beds by 16 cm. Sleepers lie on the duvet, not under it. On the build kit's bed the head is 2-5 cm above its flat pillow.
+- Rubbing the neck, the hand grazes the jaw on its way.
+
+## Life goals, a purse worth minding, and a scripted player (`game/`), 22 Dec 2026
+
+Details are in `game/README.md` (Life, HUD, A scripted player).
+
+**Added**
+- Each person can hold one life goal of three or four steps checked against real state. The player picks from three to five that suit the person. Residents pick their own. Steps pay in moodlets, memories, marks and permanent perks with a real effect. Changing a goal loses nothing. Finished goals and steps go in the journal.
+- Small lines over people when a friendship, skill, want, goal, purse or mood changes, with the reason, merged and paced, with short sounds. They can be hidden in the Picture panel.
+- Alerts, bottom right, for someone at home starving or worn out, rent owed or about to be missed, and a guest at the door. Pressing one goes there.
+- A first-day guide of seven steps, in new games only.
+- Have people round: a supper at home for 14 marks.
+- Something to enjoy in every lane house, and desks for those whose job or traits ask for one. New games only.
+- A morning bill (food, upkeep, dues) that is never owed, and things to buy: better beds, baths, kitchens, seats, sets, books and desks with real effects, a supper sent in, a treat, a present. New games only for the bill and the prices.
+- `--script=`: a scripted player that clicks through Godot's own input and prints PASS or FAIL a step.
+
+**Changed in the economy**
+- A raise now pays. Wages stayed on the first rung whatever the job said.
+- The played person's own shift counts as kept. Before, a player could never be promoted.
+- A home costs 25 days' rent instead of 4, and sells for three quarters. Cause: owning ended the only cost there was, after four days, and nothing else could be bought.
+
+**Balance** (a scripted player, 14 days on Ash, Birch, Maple and Cedar; `HEARTH_BALANCE=1`, see `GoalBalanceTests`)
+- Average fun over 7 days, before and after the comforts, everyone living by themselves: Ash 84 and 84, Birch 41 and 80, Maple 25 and 69, Cedar 27 and 61, Willow 15 and 54, Moss 26 and 65, Orchard 24 and 68.
+- Purse after 14 days, before, then saving, then spending: Mira 1162, 622, 21. Adele 590, 138, 0. Nia 346, 225, 5. Soren 253, 171, 9. Nobody owed anything.
+- Whole goals: cook 4.5 to 7 days, friend 7 to 11, mend 4.5 to 6.5, work 9 to 11, street 6 to 13, savings 14 to 16 (over 20 for Adele, who buys the house on the way). First steps came within two days except for a few of the friend and romance goals.
+- Romance and feuds over three weeks on 32 seeds: 42 pairs dating and 24 rivalries. Residents now turn to a romance that has started before their other goals, because without that the four test seeds fell to 3 dates.
+
+**Left**
+- The goal of a real home is not finished in any 14-day run: the scripted player does not build, and its room step needs building.
+- A romance finished in 14 days for one of four scripted players. The other three stayed at flirting.
+- A two-earner home that only saves still gains about 80 marks a day once it owns its house and buys nothing.
+- Better pieces look the same as plain ones, and are lost if the piece is sold in build mode.
+- The sounds were not listened to: this machine has no sound card.
+
 ## People react, a name on the lane, and the journal (`game/`), 22 Dec 2026
 
 Details are in `game/README.md` (Reactions, standing and the journal).

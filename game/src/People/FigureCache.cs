@@ -22,7 +22,7 @@ public static class FigureCache
     /// <summary>The most the folder holds, in bytes.</summary>
     const long Most = 700L << 20;
     /// <summary>Raise when the files' own layout changes (the cut's code is in the key already).</summary>
-    const string Layout = "2";
+    const string Layout = "3";
 
     /// <summary>Off: always cut (<c>--figure-cache=off</c>, for timing).</summary>
     public static bool Off;
@@ -44,7 +44,7 @@ public static class FigureCache
         return folder;
     });
     static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {MeshData.NoLods}");
+        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods}");
 
     static string PathOf(Appearance look, bool packed)
     {

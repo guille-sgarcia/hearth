@@ -21,6 +21,8 @@ public partial class OrbitCamera : Camera3D
     public float Distance { get; private set; } = 6.2f;
     public float TargetDistance { get; set; } = 6.2f;
     public const float MinPull = 1.6f;
+    /// <summary>The nearest a wall or a door may bring it (further off when it looks at a place rather than follows someone).</summary>
+    public float Nearest { get; set; } = MinPull;
     public const float ZoomNear = 2.5f;
     public const float ZoomFar = 60f;
     /// <summary>What pulls the camera in: by default exterior walls and door leaves (see <c>LaneCollision</c>).</summary>
@@ -141,7 +143,7 @@ public partial class OrbitCamera : Camera3D
             _sight.CollisionMask = SightMask;
             if (!ReferenceEquals(_sightIgnore, Ignore)) _sight.Exclude = _sightIgnore = Ignore;
             var hit = space.CastMotion(_sight);
-            if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(MinPull, hit[0] * Distance - 0.25f);
+            if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(Nearest, hit[0] * Distance - 0.25f);
         }
         var gap = limit - _framed;
         // In fast toward a wall, back out gently.

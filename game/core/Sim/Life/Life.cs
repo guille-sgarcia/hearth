@@ -119,6 +119,8 @@ public static partial class Life
             }
         }
         TidyDrift(world, crossed);
+        HomePurse.Tick(world);
+        LifeGoals.Tick(world, halfHour);
         if (halfHour)
         {
             KeepPromises(world);
@@ -266,6 +268,7 @@ public static partial class Life
             if (me == null || other == null) continue;
             var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
             if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
+            if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
             row.Resentment = Math.Max(0, row.Resentment - ease);
         }
     }
@@ -316,9 +319,18 @@ public static partial class Life
         {
             // About 20 points a day for one person, more for a fuller house.
             var lost = minutes * 0.014 * Math.Sqrt(Math.Max(1, home.MemberIds.Count));
+            foreach (var agent in world.Agents)
+            {
+                if (agent.HouseholdId != home.Id || !Perks.Has(agent, "homely")) continue;
+                lost *= Perks.TIDY_RATE;
+                break;
+            }
             state.Tidy[home.Id] = Math.Max(0, TidyOf(world, home.Id) - lost);
         }
     }
+
+    /// <summary>A home let go a little.</summary>
+    internal static void Untidy(World world, string householdId, double by) => ChangeTidy(world, householdId, -by);
 
     static void ChangeTidy(World world, string householdId, double delta)
     {
@@ -332,7 +344,7 @@ public static partial class Life
         if (!On(world) || agent.Life == null) return;
         var home = obj != null && obj.ChunkId == agent.HomeChunkId;
         if (home && clip is "tidy" or "wash" or "dry" or "dish") ChangeTidy(world, agent.HouseholdId, clip == "tidy" ? 14 : 9);
-        if (home && clip == "cook") ChangeTidy(world, agent.HouseholdId, -5);
+        if (home && clip == "cook") ChangeTidy(world, agent.HouseholdId, (Perks.Has(agent, "tidy_cook") ? -1 : -5) * HomePurse.CookMess(world, obj));
         if (clip == "cook")
         {
             var skill = Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.5 + Hash(world, agent.Id, "cook", Now(world)) * 0.5;
@@ -348,13 +360,13 @@ public static partial class Life
 
     // ---- work: standing, raises and losing the job
 
-    static Economy.Household? EconomyHomeOf(World world, string agentId) =>
+    internal static Economy.Household? EconomyHomeOf(World world, string agentId) =>
         world.Economy?.Households.FirstOrDefault((home) => home.Employments.Any((job) => job.CharacterId == agentId));
 
-    static double JobStep(World world, string agentId) =>
+    internal static double JobStep(World world, string agentId) =>
         EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId).StepIndex ?? -1;
 
-    static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
+    internal static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
 
     static void SetEmployment(World world, string agentId, Func<Employment?, Economy.Household, (Employment? Job, bool Changed)> change)
     {
@@ -382,8 +394,34 @@ public static partial class Life
         if (!On(world) || agent.Life == null) return;
         var life = agent.Life;
         life.Streak += 1;
-        life.Standing = Math.Min(12, life.Standing + 1 + Needs.TraitAxis(agent.Traits.Diligence, 0.5));
+        life.Standing = Math.Min(12, life.Standing + 1 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) + (Perks.Has(agent, "well_placed") ? Perks.SHIFT_STANDING : 0));
+        LifeGoals.NoteShift(agent);
+        Wants.Fulfil(world, agent, (want) => want.Kind == "shift");
     }
+
+    /// <summary>
+    /// The played person was paid for an hour at a workplace. They have no commute to be on time for, so the
+    /// first paid hour of the day at their own job is their shift kept.
+    /// </summary>
+    public static void NoteWorked(World world, Agent agent, string careerId)
+    {
+        if (!On(world) || agent.Life == null || agent.Role != "player" || agent.Life.Worked == world.Clock.Day) return;
+        if (agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived") return;
+        if (EconomyHomeOf(world, agent.Id)?.Employments.First((job) => job.CharacterId == agent.Id).CareerId != careerId) return;
+        agent.Life.Worked = world.Clock.Day;
+        OnShiftKept(world, agent);
+    }
+
+    /// <summary>The rung of the career that pays: the one the person stands on (the base sim always pays the first).</summary>
+    public static CareerStep? PaidStep(World world, string agentId, Career? career)
+    {
+        if (career == null || career.Steps.Count == 0) return null;
+        var rung = On(world) && EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId) is { } job && job.CareerId == career.Id ? (int)job.StepIndex : 0;
+        return career.Steps[Math.Clamp(rung, 0, career.Steps.Count - 1)];
+    }
+
+    /// <summary>What an hour block pays this person: the rung's marks, and one more for someone good with money.</summary>
+    public static double WageOf(Agent agent, CareerStep step) => step.Marks + (Perks.Has(agent, "good_with_money") ? 1 : 0);
 
     /// <summary>A resident missed the shift: standing falls, the fear of losing the job stirs, and three in a short while cost the job.</summary>
     public static void OnShiftMissed(World world, Agent agent, string workplaceName)
@@ -410,6 +448,10 @@ public static partial class Life
             Remember(world, other, "news", $"{First(agent)} lost their job", agent.Id, -0.3, 40);
         }
     }
+
+    /// <summary>Someone well thought of, or who has made rising there their goal, is likelier to be asked.</summary>
+    static double RaiseLuck(Agent agent) =>
+        (Perks.Has(agent, "well_placed") ? Perks.RAISE_LUCK : 0) + (agent.Life?.Goals?.NextKind == "promotion" ? 0.2 : 0);
 
     static void WorkStanding(World world, Agent agent)
     {
@@ -440,7 +482,7 @@ public static partial class Life
         var raised = step > life.Step && life.Step >= 0;
         // A raise is earned: a run of kept shifts, good standing, a week since the last one, and some luck.
         var deserving = life.Standing >= 10 && life.Streak >= 6 && now - life.PromotedAt >= 1440 * 6;
-        if (!raised && deserving && Hash(world, agent.Id, "raise", Math.Floor(now / 1440)) < 0.12 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.3)
+        if (!raised && deserving && Hash(world, agent.Id, "raise", Math.Floor(now / 1440)) < 0.12 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.3 + RaiseLuck(agent))
         {
             var careerId = EconomyHomeOf(world, agent.Id)!.Employments.First((job) => job.CharacterId == agent.Id).CareerId;
             var steps = Economy.Catalog.CAREERS.FirstOrDefault((career) => career.Id == careerId)?.Steps.Count ?? 0;
@@ -455,6 +497,7 @@ public static partial class Life
         if (raised)
         {
             life.PromotedAt = now;
+            LifeGoals.NoteRaise(agent);
             var careerId = EconomyHomeOf(world, agent.Id)!.Employments.First((job) => job.CharacterId == agent.Id).CareerId;
             var title = Economy.Catalog.CAREERS.FirstOrDefault((career) => career.Id == careerId)?.Steps.ElementAtOrDefault((int)step)?.Title;
             Remember(world, agent, "promoted", title != null ? $"Made {title} at the {WorkName(careerId)}" : $"Got a raise at the {WorkName(careerId)}", null, 0.8, 75);

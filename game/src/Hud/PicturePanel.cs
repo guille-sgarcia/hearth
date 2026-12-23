@@ -13,6 +13,8 @@ public sealed class HudPrefs
 {
     public const string Path = "user://hud.json";
     public float Scale { get; set; }
+    /// <summary>The small lines over people when something changes (<see cref="PopLines"/>).</summary>
+    public bool Pops { get; set; } = true;
 
     public static HudPrefs Load()
     {
@@ -85,6 +87,11 @@ public sealed class PicturePanel
             Text("NoteLabel", "How sharp the street is drawn. Auto starts from the quality and eases off only while the card cannot keep up.", wrap: true));
         Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.prefs.Scale - z.Scale) < 0.01f))),
             Text("NoteLabel", "Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", wrap: true));
+        Section(column, "Lines over people", new (string, Action, Func<bool>)[]
+        {
+            ("Show", () => { hud.prefs.Pops = true; hud.prefs.Save(); Paint(); }, () => hud.prefs.Pops),
+            ("Hide", () => { hud.prefs.Pops = false; hud.prefs.Save(); hud.pops.Wipe(); Paint(); }, () => !hud.prefs.Pops),
+        }, Text("NoteLabel", "Friendships, skills, goals, marks and moods, as they change.", wrap: true));
         SoundSection(column);
         Paint();
     }

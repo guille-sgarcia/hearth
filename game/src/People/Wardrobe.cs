@@ -5,6 +5,19 @@ using Godot;
 
 namespace Hearth.People;
 
+/// <summary>The arrays of a skinned piece: four bones a vertex, body metres, Godot's winding.</summary>
+public sealed class MeshData
+{
+    public required Vector3[] Verts, Normals;
+    public required int[] Index, Bones;
+    public required float[] Weights;
+    public Color[]? Colors;
+    public Vector2[]? Uvs;
+    public float[]? Tangents, Inks;
+
+    public ArrayMesh Make() => BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks);
+}
+
 /// <summary>
 /// A garment, shoe or hair mesh ready to skin to the figure's skeleton. Its arrays are worked out
 /// on any thread; the Godot mesh and material are made on first use, on the main thread.
@@ -14,22 +27,25 @@ public sealed class SkinnedPiece
     public readonly string Name;
     // The makers are let go once used: they hold the vertex streams and, through their closures, the
     // build's Dressing with its body fields, which a built figure keeps the piece for (to recolour it).
-    Func<ArrayMesh>? _makeMesh;
+    MeshData? _data;
     Func<Material>? _makeMaterial;
     ArrayMesh? _mesh;
     Material? _material;
 
-    public SkinnedPiece(string name, Func<ArrayMesh> mesh, Func<Material> material) { Name = name; _makeMesh = mesh; _makeMaterial = material; }
+    public SkinnedPiece(string name, MeshData data, Func<Material> material) { Name = name; _data = data; _makeMaterial = material; }
     public SkinnedPiece(string name, ArrayMesh mesh, Material material) { Name = name; _mesh = mesh; _material = material; }
 
     public ArrayMesh Mesh
     {
         get
         {
-            if (_mesh is null) { _mesh = _makeMesh!(); _makeMesh = null; }
+            if (_mesh is null) { _mesh = _data!.Make(); _data = null; }
             return _mesh;
         }
     }
+
+    /// <summary>The arrays the mesh is made from, until it is made (measured and drawn without a renderer).</summary>
+    public MeshData? Data => _data;
 
     public Material Material
     {
@@ -66,10 +82,8 @@ public sealed class Dressing
     public SkinWeigher? Weigher;
     /// <summary>Bones the clothes add to the skeleton (a skirt's hem), indexed from Bone.Count on.</summary>
     public readonly List<ExtraBone> Bones = new();
-    /// <summary>How the skirt or dress lies when the figure does (null for trousers): given the lying pose before the meshes are made.</summary>
-    public SkirtDrape? Drape;
     /// <summary>What swings those bones each frame.</summary>
-    public readonly List<HairSwing> Swings = new();
+    public readonly List<Swing> Swings = new();
 
     readonly object _sync = new();
     public void Add(SkinnedPiece piece) { lock (_sync) Meshes.Add(piece); }
@@ -87,7 +101,6 @@ public sealed class Dressing
             BodyField = null;
             SoftField = null;
             Weigher = null;
-            Drape = null;
             Solids.Clear();
             Solids.TrimExcess();
             _covers.Clear();

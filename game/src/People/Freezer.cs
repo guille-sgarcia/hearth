@@ -179,7 +179,7 @@ public static class Freezer
         void Mesh(ArrayMesh mesh)
         {
             // (Read back from the renderer it would wait on it: only a mesh whose arrays were kept.)
-            Any(MeshData.Of(mesh) ?? throw No(typeof(ArrayMesh)));
+            Any(FigureMesh.Of(mesh) ?? throw No(typeof(ArrayMesh)));
             Any(MeshSource.PackedOf(mesh));
         }
 
@@ -211,7 +211,7 @@ public static class Freezer
     {
         readonly List<object?> _seen = new();
         readonly List<Type> _types = new();
-        public readonly List<(ArrayMesh Mesh, MeshData Data)> Meshes = new();
+        public readonly List<(ArrayMesh Mesh, FigureMesh Data)> Meshes = new();
         public In(Stream s) : base(s, Encoding.UTF8) { }
 
         Type Kind()
@@ -249,7 +249,7 @@ public static class Freezer
             }
             if (type == typeof(ArrayMesh))
             {
-                var data = (MeshData)Any()!;
+                var data = (FigureMesh)Any()!;
                 var packed = (PackedMesh?)Any();
                 var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
                 Meshes.Add((mesh, data));

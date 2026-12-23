@@ -136,6 +136,7 @@ public static class BodyMesh
                 bones[r * 4 + k] = asset.SkinIndex[v * 4 + k];
                 weights[r * 4 + k] = asset.SkinWeight[v * 4 + k] / 255f;
             }
+            HalfJoints.Share(bones, weights, r * 4);
         }
         var index = new List<int>(asset.Index.Length);
         for (int t = 0; t < asset.Index.Length; t += 3)
@@ -149,7 +150,7 @@ public static class BodyMesh
         var rest = RestOf(verts);
         var faceSkin = asset.FaceSkin();
         for (int r = 0; r < n; r++) rest[r * 4 + 3] = verts[r].Z > person.EyeL.Z - 0.07f ? faceSkin[remap[r]] : 0;
-        var data = MeshData.From(verts, prep.Normals, ToColors(cols), uvs, null, bones, weights, index.ToArray(), rest, inks);
+        var data = FigureMesh.From(verts, prep.Normals, ToColors(cols), uvs, null, bones, weights, index.ToArray(), rest, inks);
         int faces = HumanMorph.MoveNames.Length;
         for (int i = 0; i < prep.ShapeVerts.Length; i++)
             data.AddShape(i < faces ? HumanMorph.MoveNames[i] : "hand-" + HandShapes[i - faces], prep.ShapeVerts[i], prep.ShapeNormals[i]);
@@ -193,7 +194,7 @@ public static class BodyMesh
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
         Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null)
     {
-        var data = MeshData.From(verts, normals, colors, uvs, tangents, bones, weights, index, null, inks);
+        var data = FigureMesh.From(verts, normals, colors, uvs, tangents, bones, weights, index, null, inks);
         // (The shapes are the caller's, made for this mesh: freed once read.)
         if (shapes is not null)
         {

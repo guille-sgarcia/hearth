@@ -20,8 +20,7 @@ public sealed class Animator
 {
     public readonly record struct State(PoseKind Kind, int Variant);
 
-    readonly Figure _fig;
-    Posing P => _fig.Posing;
+    readonly Posing P;
     public readonly Mixer<State> Mix;
     public readonly OneShots Shots = new();
     readonly PoseDelta _d = new(), _layer = new();
@@ -52,12 +51,12 @@ public sealed class Animator
     /// <summary>A foot strikes the ground (1 left, -1 right) while walking.</summary>
     public event Action<int>? Footfall;
 
-    public Animator(Figure fig, int seed)
+    public Animator(Posing posing, BodyPlan plan, int seed)
     {
-        _fig = fig;
+        P = posing;
         _rng = new Random(seed);
-        var j = fig.Plan.Joints;
-        float s = fig.Plan.Marks.Scale;
+        var j = plan.Joints;
+        float s = plan.Marks.Scale;
         _thigh = (j[Bone.ShinL] - j[Bone.LegL]).Length() * s;
         _shank = (j[Bone.FootL] - j[Bone.ShinL]).Length() * s;
         _idleOffset = (float)_rng.NextDouble();
@@ -69,17 +68,22 @@ public sealed class Animator
     public (float Length, float Left, float Right) GaitAt(float speed)
     {
         int key = (int)MathF.Round(Math.Clamp(speed, 0.2f, 6) * 20);
-        if (_gaits.TryGetValue(key, out var g)) return g;
-        float v = key / 20f;
+        return _gaits.TryGetValue(key, out var g) ? g : _gaits[key] = Measure(key / 20f);
+    }
+
+    // (Apart from GaitAt: a method with a lambda allocates on every call, used or not.)
+    (float Length, float Left, float Right) Measure(float v)
+    {
+        var d = new PoseDelta();
         var legs = Gait.LegsOf(t =>
         {
-            var d = new PoseDelta();
+            d.Clear();
             Clips.Locomotion.Sample(v, t, d);
             return d;
         });
         float length = Gait.CycleLength(legs, _thigh, _shank);
         var (l, r) = Gait.Strikes(legs, _thigh, _shank);
-        return _gaits[key] = (length, l, r);
+        return (length, l, r);
     }
 
     /// <summary>Change the base state (an idle picks up its manner); the crossfade lasts <paramref name="seconds"/>.</summary>
@@ -139,10 +143,6 @@ public sealed class Animator
         P.HipsPos = hips;
         P.ShapeL = sl; P.ShapeR = sr;
 
-        float asleep = 0;
-        foreach (var e in Mix.Entries) if (e.State.Kind == PoseKind.Sleep) asleep += e.Weight;
-        _fig.LieDown(sum > 0 ? asleep / sum : 0);
-
         // The layers over it.
         _layer.Clear();
         Transitions(_layer);
@@ -153,6 +153,13 @@ public sealed class Animator
         if (!lying) Posture(_layer);
         Looking(_layer, dt, lying);
         Apply(_layer);
+        for (int i = 0; i < 2; i++)
+        {
+            int side = i == 0 ? 1 : -1;
+            P.HandTo(side, HandPlace.Neck, _layer.Neck[i], _layer[i == 0 ? Rig.HandL : Rig.HandR, 0]);
+            P.HandTo(side, HandPlace.Heart, _layer.Heart[i], 0);
+            P.HandTo(side, HandPlace.Mouth, _layer.Mouth[i], 0);
+        }
     }
 
     void EvalState(State s, float time, float speed, float seat)

@@ -77,6 +77,10 @@ public sealed class AgentLife : JsObject
     public double? CarryUntil { get; set; }
     /// <summary>Times the walk over to a moving partner has been turned toward them (a few, then they give up). Null when not chasing.</summary>
     public double? Chased { get; set; }
+    /// <summary>Long-term goals, perks and what they count (<see cref="LifeGoals"/>). Null until one is chosen or something is counted.</summary>
+    public GoalBook? Goals { get; set; }
+    /// <summary>The day the played person's own shift was last counted (<see cref="Life.NoteWorked"/>).</summary>
+    public double? Worked { get; set; }
     /// <summary>What this person used in the last couple of hours, and when (sim minutes), so a loaded game goes on choosing as the saved one did. Null when nothing.</summary>
     public Dictionary<string, double>? Used { get; set; }
 
@@ -146,6 +150,10 @@ public sealed class LifeState : JsObject
     public OrderedMap<double>? Watered { get; set; }
     /// <summary>The line templates each pair heard lately ("a|b" → keys, oldest first), so talk does not repeat (core/Sim/Live/Lines).</summary>
     public OrderedMap<List<string>>? Said { get; set; }
+    /// <summary>The homes' better pieces and the day they were last billed (<see cref="HomePurse"/>). Null until there is something in it.</summary>
+    public HomeBook? Purse { get; set; }
+    /// <summary>The first day's guide of a new game (<see cref="Guide"/>). Null in every other world, and once done or dismissed.</summary>
+    public GuideState? Guide { get; set; }
     /// <summary>What was just done where others may see it: a row, a kiss (core/Sim/Live/Reactions). Null when nothing was.</summary>
     public List<Scene>? Scenes { get; set; }
     /// <summary>"greet|a|b" → the absolute sim minute the next such reaction may come. Null until the first.</summary>

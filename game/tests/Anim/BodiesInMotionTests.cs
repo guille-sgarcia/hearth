@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+using Hearth.MotionTool;
+using Hearth.People;
+using Hearth.People.LookData;
+using Xunit;
+
+namespace Hearth.Tests.Anim;
+
+/// <summary>
+/// Dressed people in motion, skinned on the CPU and measured by the motion meter (tools/motion): how much
+/// skin shows through what covers it, arms in the body, feet and joints. The limits are what the game does
+/// now with some room; before the clothes were cloth, a skirt showed 350 cm² of leg seated and 409 running.
+/// </summary>
+public class BodiesInMotionTests
+{
+    static readonly Dictionary<string, FigureParts> Dressed = new();
+    static readonly object Gate = new();
+
+    internal static FigureParts Person(string name)
+    {
+        lock (Gate)
+        {
+            if (Dressed.Count == 0)
+            {
+                string root = AppContext.BaseDirectory;
+                while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root)!;
+                HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
+            }
+            if (!Dressed.TryGetValue(name, out var parts)) Dressed[name] = parts = FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress();
+            return parts;
+        }
+    }
+
+    static MotionScript Motion(string name) => MotionScript.All().First(s => s.Name == name);
+
+    [Theory]
+    [InlineData("skirt", "walk", 15, 45)]
+    [InlineData("skirt", "sit", 15, 45)]
+    [InlineData("skirt-heavy", "sit", 25, 45)]
+    [InlineData("skirt", "run", 20, 12)]
+    [InlineData("dress-heavy", "walk", 20, 45)]
+    [InlineData("dress", "lie", 15, 85)]
+    [InlineData("jeans", "sit", 12, 45)]
+    [InlineData("hoodie", "walk", 12, 45)]
+    public void ClothesCoverTheBodyAndArmsKeepOutOfIt(string look, string motion, double skin, double arms)
+    {
+        var r = new Meter(new Mannequin(Person(look))).Measure(Motion(motion), 30);
+        Assert.True(r.PokeMean < skin, $"{look} {motion}: {r.PokeMean:0.0} cm² of skin outside its clothes ({r.DeepAt})");
+        Assert.True(r.ArmMost < arms, $"{look} {motion}: {r.ArmMost:0.0} cm² of arm inside the body ({r.ArmWhere})");
+        Assert.True(r.LayerMean < 12, $"{look} {motion}: {r.LayerMean:0.0} cm² of the lower garment outside the upper ({r.LayerAt})");
+    }
+
+    /// <summary>Seated, a dress lies over the lap to near the knees, off the seat's top, out of the legs, and comes to rest.</summary>
+    [Fact]
+    public void ADressSettlesOverTheLap()
+    {
+        var parts = Person("dress"); var script = Motion("sit");
+        var m = new Mannequin(parts);
+        for (int f = 0; f < 200; f++) m.Step(script, f / 60f, 1 / 60f);
+        var skirt = m.Swings.OfType<SkirtCloth>().Single();
+        var c = skirt.Solver;
+        var was = (System.Numerics.Vector3[])c.Out.Clone();
+        m.Step(script, 200 / 60f, 1 / 60f);
+        for (int i = 0; i < c.Count; i++) Assert.True((c.Out[i] - was[i]).Length() < 0.004f, $"point {i} at {c.Out[i]} still moves {(c.Out[i] - was[i]).Length() * 1000:0.0} mm a frame");
+        Assert.InRange(c.DeepestInside(), 0, 0.016f);
+        var g = parts.Posing.Frames(); var world = m.Puppet.Skeleton;
+        float hips = (world * g[Bone.Hips].Origin).Z, knees = (world * g[Bone.ShinL].Origin).Z, seat = script.Seat!.Value;
+        var hem = c.Out[(skirt.Rows - 1) * SkirtCloth.Columns];
+        Assert.True(hem.Z > hips + 0.6f * (knees - hips), $"the front hem is at {hem}, hips {hips:0.00}, knees {knees:0.00}");
+        // Nowhere that shows is it in the seat; under the sitter it goes down with them into the cushion, and no further.
+        for (int i = SkirtCloth.Columns; i < c.Count; i++)
+        {
+            if (c.Out[i].Z >= knees - 0.16f) continue;
+            bool under = MathF.Abs(c.Out[i].X) < parts.Person.Plan.Marks.SeatHalf && c.Out[i].Z > hips - 0.16f;
+            Assert.True(c.Out[i].Y > seat - (under ? 0.09f : 0.03f), $"point {i} at {c.Out[i]} is in the seat (hips {hips:0.00})");
+        }
+    }
+
+    /// <summary>No bone's path kinks: poses cross over, feet ease onto the ground (the old code jumped up to half a metre in a frame).</summary>
+    [Theory]
+    [InlineData("walk", 90)]
+    [InlineData("run", 130)]
+    [InlineData("sit", 130)]
+    [InlineData("lie", 100)]
+    [InlineData("stairs", 110)]
+    [InlineData("start-stop", 90)]
+    public void NothingJumps(string motion, double most)
+    {
+        var parts = Person("jeans"); var script = Motion(motion);
+        var m = new Mannequin(parts);
+        Vector3[]? a = null, b = null;
+        for (int f = 0; f < script.Seconds * 60; f++)
+        {
+            m.StepBody(script, f / 60f, 1 / 60f);
+            var g = parts.Posing.Frames(); var world = m.Puppet.Skeleton;
+            var now = new Vector3[Bone.Count];
+            for (int k = 0; k < now.Length; k++) now[k] = world * g[k].Origin;
+            if (a is not null && b is not null && f > 5)
+                for (int k = 0; k < now.Length; k++)
+                {
+                    float kink = (now[k] - 2 * b[k] + a[k]).Length() * 1000;
+                    Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0} mm at {f / 60f:0.00} s of {motion}");
+                }
+            a = b; b = now;
+        }
+    }
+
+    /// <summary>Getting into bed after sitting, nobody hangs in the air over it: the body is on the bed as soon as it is level.</summary>
+    [Fact]
+    public void NobodyHoversOverTheBed()
+    {
+        var parts = Person("hoodie");
+        var m = new Mannequin(parts);
+        foreach (var name in new[] { "sit", "lie" })
+        {
+            var script = Motion(name);
+            for (int f = 0; f < 4 * 60; f++)
+            {
+                m.StepBody(script, f / 60f, 1 / 60f);
+                if (name == "sit" || f < 60) continue;
+                if (f % 6 != 0) continue;
+                m.Skin();
+                float gap = m.Meshes.Min(k => k.At.Min(p => p.Y)) - 0.5f;
+                Assert.True(gap < 0.02f, $"{gap * 1000:0} mm over the bed at {f / 60f:0.00} s");
+            }
+        }
+    }
+
+    /// <summary>Hands land where a gesture sends them, on any build.</summary>
+    [Theory]
+    [InlineData("jeans")]
+    [InlineData("sweater-heavy")]
+    [InlineData("dress-slim")]
+    public void ABiteReachesTheMouth(string look)
+    {
+        var parts = Person(look); var script = Motion("bite");
+        var m = new Mannequin(parts);
+        float near = 1;
+        for (int f = 0; f < script.Seconds * 60; f++)
+        {
+            m.StepBody(script, f / 60f, 1 / 60f);
+            var g = parts.Posing.Frames(); var j = parts.Person.Plan.Joints;
+            var fingers = g[Bone.HandR] * ((j[Bone.HandR] - j[Bone.ForeR]).Normalized() * 0.15f);
+            near = MathF.Min(near, fingers.DistanceTo(g[Bone.Head] * (parts.Posing.Mouth - j[Bone.Head])));
+        }
+        Assert.InRange(near, 0, 0.09f);
+    }
+
+    [Fact]
+    public void AHalfBoneTakesWhatAJointSharesAndNothingMore()
+    {
+        int[] bones = [Bone.ArmL, Bone.ForeL, Bone.Chest, 0]; float[] w = [0.5f, 0.3f, 0.2f, 0];
+        HalfJoints.Share(bones, w, 0);
+        Assert.Equal(1, w.Sum(), 5);
+        Assert.Equal([Bone.ArmL, Bone.Count, Bone.Chest, 0], bones);
+        Assert.Equal(0.6f, w[1], 5);
+        Assert.Equal(0.2f, w[0], 5);
+    }
+
+    [Fact]
+    public void FarOffPeopleFadeToTheSkinnedPoseAndBack()
+    {
+        var n = new Nearness { Value = 1 };
+        float was = 1;
+        for (int i = 0; i < 60; i++) { float v = n.Step(40, true, 1 / 60f); Assert.InRange(was - v, 0, 0.06f); was = v; }
+        Assert.Equal(0, was);
+        for (int i = 0; i < 60; i++) was = n.Step(5, true, 1 / 60f);
+        Assert.Equal(1, was);
+        Assert.InRange(n.Step(5, false, 1 / 60f), 0.9f, 1);
+    }
+
+    /// <summary>The added bones come in the documented order: the joints' halves, the skirt's grid, the hair.</summary>
+    [Fact]
+    public void AddedBonesKeepTheirOrder()
+    {
+        var parts = Person("dress");
+        var names = parts.ExtraBones().Select(b => b.Name).ToList();
+        Assert.Equal(["elbowL", "elbowR", "kneeL", "kneeR"], names.Take(4));
+        Assert.Equal("dress0_0", names[4]);
+        Assert.Equal("dress5_13", names[4 + SkirtCloth.Columns * 6 - 1]);
+        Assert.StartsWith("hair", names[4 + SkirtCloth.Columns * 6]);
+    }
+}

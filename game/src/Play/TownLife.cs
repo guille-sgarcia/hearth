@@ -52,6 +52,9 @@ public partial class TownLife : Node3D
         Name = "TownLife";
     }
 
+    /// <summary>The lane's board, top right (the HUD keeps out from under it).</summary>
+    public TownBoard? Board { get; private set; }
+
     public override void _Ready()
     {
         _season = new SeasonLook(_view.Materials);
@@ -68,7 +71,8 @@ public partial class TownLife : Node3D
         _passers = new PeopleView { MaxFigures = _slots.Length, KeepsShapes = false };
         _passers.Name = "Passers";
         AddChild(_passers);
-        GetTree().Root.CallDeferred(Node.MethodName.AddChild, new TownBoard(() => _session.Snapshot));
+        Board = new TownBoard(() => _session.Snapshot);
+        GetTree().Root.CallDeferred(Node.MethodName.AddChild, Board);
     }
 
     /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>

@@ -82,7 +82,7 @@ public static class Rhythm
                 if (posture!.UntilRested != false && (posture.Clip ?? "sleep") == "sleep" && NightHours(minute))
                 {
                     posture.UntilRested = false;
-                    posture.Remaining = UntilWake(world, agent);
+                    posture.Remaining = Math.Max(240, UntilWake(world, agent) - HomePurse.SleepLess(world, posture.ObjectId));
                 }
                 if (posture.UntilRested == false)
                 {

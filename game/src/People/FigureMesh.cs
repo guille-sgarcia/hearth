@@ -11,14 +11,14 @@ namespace Hearth.People;
 /// (<see cref="FigureCache"/>). Colours and weights are held as the renderer holds them, so a mesh made again from
 /// here is the same mesh.
 /// </summary>
-public sealed class MeshData
+public sealed class FigureMesh
 {
     public Vector3[] Verts = [];
     public Vector3[] Normals = [];
     public uint[]? Colors;
     public Vector2[]? Uvs;
     public float[]? Tangents;
-    public byte[] Bones = [];
+    public ushort[] Bones = [];
     public ushort[] Weights = [];
     /// <summary>The rest position's fourth value, where it is not 1 (the body: how much a point is the face).</summary>
     public float[]? RestW;
@@ -31,9 +31,9 @@ public sealed class MeshData
     /// <summary>Blend shapes, only where they move a point: which, by how much, and the normal there.</summary>
     public (string Name, int[] At, Vector3[] Offsets, Vector3[] Normals)[] Shapes = [];
 
-    static readonly ConditionalWeakTable<ArrayMesh, MeshData> _of = new();
+    static readonly ConditionalWeakTable<ArrayMesh, FigureMesh> _of = new();
     /// <summary>The arrays a figure's mesh was made from, while the mesh lives and someone asked for them to be kept (<see cref="Keep"/>).</summary>
-    public static MeshData? Of(ArrayMesh mesh) => _of.TryGetValue(mesh, out var d) ? d : null;
+    public static FigureMesh? Of(ArrayMesh mesh) => _of.TryGetValue(mesh, out var d) ? d : null;
     public static void Drop(ArrayMesh mesh) => _of.Remove(mesh);
 
     /// <summary>Off: every figure at its full cut at any distance (<c>--figure-lods=off</c>, for comparing).</summary>
@@ -50,12 +50,12 @@ public sealed class MeshData
     static int Unit(float v) => (int)Math.Clamp(v * 255f, 0, 255);
     static Color Unpack(uint c) => new(((c & 255) + 0.25f) / 255f, ((c >> 8 & 255) + 0.25f) / 255f, ((c >> 16 & 255) + 0.25f) / 255f, ((c >> 24) + 0.25f) / 255f);
 
-    public static MeshData From(Vector3[] verts, Vector3[] normals, Color[]? colors, Vector2[]? uvs, float[]? tangents, int[] bones, float[] weights, int[] index, float[]? rest, float[]? inks)
+    public static FigureMesh From(Vector3[] verts, Vector3[] normals, Color[]? colors, Vector2[]? uvs, float[]? tangents, int[] bones, float[] weights, int[] index, float[]? rest, float[]? inks)
     {
-        var d = new MeshData { Verts = verts, Normals = normals, Uvs = uvs, Tangents = tangents, Inks = inks, Index = index };
+        var d = new FigureMesh { Verts = verts, Normals = normals, Uvs = uvs, Tangents = tangents, Inks = inks, Index = index };
         if (colors is not null) { d.Colors = new uint[colors.Length]; for (int i = 0; i < colors.Length; i++) d.Colors[i] = Pack(colors[i]); }
-        d.Bones = new byte[bones.Length];
-        for (int i = 0; i < bones.Length; i++) d.Bones[i] = checked((byte)bones[i]);
+        d.Bones = new ushort[bones.Length];
+        for (int i = 0; i < bones.Length; i++) d.Bones[i] = checked((ushort)bones[i]);
         d.Weights = new ushort[weights.Length];
         for (int i = 0; i < weights.Length; i++) d.Weights[i] = (ushort)Math.Clamp(weights[i] * 65535f, 0, 65535);
         if (rest is not null)
@@ -337,7 +337,7 @@ public sealed class MeshData
     /// cut's skinning until it is swapped for this. The coarser LODs come along. Null when it would save little.
     /// </summary>
     /// <param name="shapes">Which blend shapes to keep.</param>
-    public MeshData? Lighter(float error, Func<string, bool> shapes)
+    public FigureMesh? Lighter(float error, Func<string, bool> shapes)
     {
         // (Hair's errors are held to three times stricter than its shape's: at a swap's distance half of that does.)
         if (Tangents is not null) error *= 1.5f;
@@ -368,7 +368,7 @@ public sealed class MeshData
             for (int i = 0; i < from.Count; i++) for (int k = 0; k < stride; k++) o[i * stride + k] = all[from[i] * stride + k];
             return o;
         }
-        var d = new MeshData
+        var d = new FigureMesh
         {
             Verts = Pick(Verts), Normals = Pick(Normals), Colors = Colors is null ? null : Pick(Colors), Uvs = Uvs is null ? null : Pick(Uvs),
             Tangents = Tangents is null ? null : Pick(Tangents, 4), Bones = Pick(Bones, 4), Weights = Pick(Weights, 4), Rest = Rest is null ? null : Pick(Rest),

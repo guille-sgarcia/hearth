@@ -368,7 +368,7 @@ public partial class Bench : Node
     {
         _done = true;
         if (_game.View.Batches.Aside() is { Length: > 0 } aside) Print($"batches aside at the last stop: {aside}");
-        Print(Hearth.People.MeshData.Held);
+        Print(Hearth.People.FigureMesh.Held);
         _report["version"] = 1;
         _report["adapter"] = RenderingServer.GetVideoAdapterName();
         _report["api"] = RenderingServer.GetVideoAdapterApiVersion();

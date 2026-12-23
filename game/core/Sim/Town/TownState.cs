@@ -21,6 +21,11 @@ public sealed class TownState
     /// back room stays as it was.
     /// </summary>
     public bool? AshBath { get; set; }
+    /// <summary>
+    /// The homes cost what they cost each day (<see cref="HomePurse"/>), and a house its worth. Set by
+    /// <see cref="Worlds.CreateLane"/>; null (and not saved) in the parity world and in saves from before it.
+    /// </summary>
+    public bool? Costs { get; set; }
     /// <summary>Days in each season (four to a year).</summary>
     public double SeasonDays { get; set; } = Seasons.DEFAULT_SEASON_DAYS;
     /// <summary>The next happening's number.</summary>

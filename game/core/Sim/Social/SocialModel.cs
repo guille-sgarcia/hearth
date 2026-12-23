@@ -300,13 +300,16 @@ public static class SocialModel
     public static void Nudge(World world, string from, string to, params (string Axis, double Delta)[] delta)
     {
         var row = Feelings(world, from, to);
+        // Someone with a warm hello wins over the people who hardly know them a little faster.
+        var warm = !world.LifeOff && row.Familiarity < Perks.HELLO_BELOW && Perks.Has(world.Agents.FirstOrDefault((agent) => agent.Id == to), "warm_hello");
         foreach (var axis in DirectedFeelings.FEELINGS)
         {
             foreach (var (name, value) in delta)
             {
-                if (name == axis) row[axis] = Clamp(row[axis] + value);
+                if (name == axis) row[axis] = Clamp(row[axis] + (warm && value > 0 && axis is "friendship" or "trust" ? value * Perks.HELLO_RATE : value));
             }
         }
+        Feedback.Bond(world, from, to, delta);
     }
 
     public static string BondWord(DirectedFeelings row)

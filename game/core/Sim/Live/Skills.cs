@@ -41,6 +41,7 @@ public static class Skills
             skill = new Skill { Id = id, Part = PART, Tick = 0 };
             agent.Skills = new List<Skill>(agent.Skills ?? new List<Skill>()) { skill };
         }
+        if (Perks.Has(agent, "quick_study")) amount *= Perks.STUDY_RATE;
         var before = Level(agent, id);
         skill.Tick = Math.Min(100, skill.Tick + amount * (1.1 - skill.Tick / 125));
         return Level(agent, id) > before;
