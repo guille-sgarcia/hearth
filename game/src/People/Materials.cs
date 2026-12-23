@@ -51,7 +51,7 @@ uniform sampler2D face_over : filter_linear_mipmap, repeat_disable;
 varying vec3 rest;
 varying float face_w;
 varying vec3 ink;
-" + Noise + @"
+" + Noise + SkinRelief.Uniforms + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
 	face_w = CUSTOM0.w;
@@ -92,7 +92,7 @@ void fragment() {
 		vec3 fleck = mix(vec3(0.72, 0.64, 0.6), vec3(0.62, 0.42, 0.3), fair);
 		c = mix(c, c * fleck, spot * on * COLOR.a * mix(0.45, 0.75, fair));
 	}
-	ALBEDO = c;
+" + SkinRelief.Fragment + @"	ALBEDO = c;
 	ROUGHNESS = roughness_base + region * regions + (pores - 0.5) * 0.08;
 	SPECULAR = specular_amount;
 	SSS_STRENGTH = sss;
@@ -137,6 +137,7 @@ void light() {
     {
         var m = new ShaderMaterial { Shader = SkinShader };
         SetSkin(m, SkinParams(look));
+        SkinRelief.Lay(m, look);
         return m;
     }
 

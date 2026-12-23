@@ -170,6 +170,7 @@ public partial class Studio : Node3D
         if (args.TryGetValue("tier", out var tier)) Figure.Shown = int.Parse(tier);
         Backdrop();
         HumanAsset.Load();
+        SkinRelief.Wait = true;
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
         if (args.TryGetValue("only", out var only)) looks = [looks[int.Parse(only)]];
         // --variants=k:v,k:v;k:v: one figure of the first look per variant, each with its own changes.

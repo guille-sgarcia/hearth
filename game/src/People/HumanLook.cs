@@ -41,7 +41,7 @@ public static class HumanLook
         ("hips", [P("hips-circ", "decr", "incr", 1), P("hip-scale-horiz", "decr", "incr", 0.5)]),
         ("legs", [P("upperleg-height", "decr", "incr", 0.2), P("lowerleg-height", "decr", "incr", 0.2)]),
         ("headSize", [P("head-scale-horiz", "decr", "incr", 0.35), P("head-scale-vert", "decr", "incr", 0.35), P("head-scale-depth", "decr", "incr", 0.35)]),
-        ("jaw", [O("chin-width-incr", 1, 0.7), O("chin-width-decr", -1, 0.3), O("chin-bones-incr", 1, 0.5), O("chin-bones-decr", -1, 0.3), O("head-square", 1, 0.6), O("head-oval", -1, 0.4)]),
+        ("jaw", [O("chin-width-incr", 1, 0.7), O("chin-width-decr", -1, 0.3), O("chin-bones-incr", 1, 0.5), O("chin-bones-decr", -1, 0.3), O("head-square", 1, 0.32), O("head-oval", -1, 0.4)]),
         ("chin", [O("chin-prominent-incr", 1, 0.6), O("chin-prominent-decr", -1, 0.3), O("chin-height-incr", 1, 0.6), O("chin-height-decr", -1, 0.3)]),
         ("cheeks", [O("cheek-bones-decr", -1, 1), O("cheek-bones-incr", 1, 0.4), O("cheek-volume-incr", 1, 0.6), O("cheek-volume-decr", -1, 0.4)]),
         ("eyeSize", [P("eye-scale", "decr", "incr", 0.8)]),
@@ -125,6 +125,16 @@ public static class HumanLook
         ("outlineTriangle", [O("head-triangular", 1, 0.6)]),
     ];
 
+    /// <summary>The targets the face sliders lean on: held where several lean on one (<see cref="Individual.Hold"/>).</summary>
+    static readonly string[] FaceTargets = Leaned();
+    static string[] Leaned()
+    {
+        var names = new HashSet<string>(); var face = new HashSet<string>(Hearth.Core.Sim.Look.ShapeKeys.FACE_KEYS);
+        foreach (var (key, drives) in SliderTargets)
+            if (face.Contains(key)) foreach (var d in drives) { if (d.Lo is null) names.Add(d.Stem); else { names.Add($"{d.Stem}-{d.Lo}"); names.Add($"{d.Stem}-{d.Hi}"); } }
+        return [.. names];
+    }
+
     static readonly HashSet<string> FeminineOnly = ["breastLift", "breastSpacing", "breastShape"];
 
     /// <summary>
@@ -203,6 +213,7 @@ public static class HumanLook
             var value = look.Slider(key);
             if (value is not double s || !double.IsFinite(s)) continue;
             double v = ShapeKeys.Unipolar.Contains(key) ? Math.Clamp(s, 0, 1) : 2 * Math.Clamp(s, 0, 1) - 1;
+            v = Individual.Pull(key, v);
             double k = FeminineOnly.Contains(key) ? female : 1;
             foreach (var d in drives)
             {
@@ -210,6 +221,8 @@ public static class HumanLook
                 else if (Math.Sign(v) == d.Side) Put(d.Stem, Math.Abs(v) * d.K * k);
             }
         }
+        if (look.Slider("aged") is { } aged && aged > 0) foreach (var (name, much) in Individual.Years) Put(name, much * Math.Clamp(aged, 0, 1));
+        foreach (var name in FaceTargets) if (out_.TryGetValue(name, out var w) && w > 0.9) out_[name] = Individual.Hold(w);
         Put("expr-jaw", -(0.12 + 0.13 * male));
         return out_;
     }
