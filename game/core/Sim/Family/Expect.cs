@@ -34,7 +34,7 @@ public static class Expect
     public static double Leaning(World world, Agent me, Agent partner)
     {
         var mine = SocialModel.Feelings(world, me.Id, partner.Id);
-        var value = 0.27 + Life.Hash(world, me.Id, "children") * 0.42 + Axis(me.Traits.Sociability) * 0.12 + Axis(me.Traits.Playfulness) * 0.12 - Axis(me.Traits.Neatness) * 0.06;
+        var value = 0.33 + Life.Hash(world, me.Id, "children") * 0.42 + Axis(me.Traits.Sociability) * 0.12 + Axis(me.Traits.Playfulness) * 0.12 - Axis(me.Traits.Neatness) * 0.06;
         value += (mine.Closeness - 50) / 100 * 0.3;
         if (mine.Resentment > 30) value -= 0.15;
         value -= Family.ChildrenOf(world, me.Id).Count((child) => child.Died == null) * 0.12;
@@ -271,14 +271,14 @@ public static class Expect
     };
 
     /// <summary>The child is here: born, or come home.</summary>
-    static void Arrive(World world, Expecting row, Agent a, Agent? b, string? called = null)
+    static void Arrive(World world, Expecting row, Agent a, Agent? b, string? called = null, string? framed = null)
     {
         var state = Family.StateOf(world);
         var now = Life.Now(world);
         var adopted = row.Kind == "adoption";
         var salt = $"{row.A}{row.B}{row.Since}";
         var next = new RngStream((uint)(Life.Hash(world, salt, "look") * uint.MaxValue)).Next;
-        var frame = Life.Hash(world, salt, "frame") < 0.5 ? "feminine" : "masculine";
+        var frame = framed ?? (Life.Hash(world, salt, "frame") < 0.5 ? "feminine" : "masculine");
         LookV2 look;
         if (!adopted && a.Look != null && (b ?? a).Look != null) look = Genetics.ChildOf(a.Look.Person, (b ?? a).Look!.Person, LookData.CATALOGUE, next, frame);
         else look = LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
@@ -328,13 +328,13 @@ public static class Expect
     }
 
     /// <summary>A child of theirs, this old, here now: for setting a scene up (tests, previews, scripts). Its id, or null.</summary>
-    public static string? Give(World world, string a, string? b, double years, string? called = null)
+    public static string? Give(World world, string a, string? b, double years, string? called = null, string? frame = null)
     {
         if (!Family.On(world) || Find(world, a) is not { } one) return null;
         Family.Ensure(world);
         var other = Find(world, b);
         if (!Grown.Is(one) || other != null && (!Grown.Is(other) || SocialModel.IsKin(world, one.Id, other.Id))) return null;
-        Arrive(world, new Expecting { A = a, B = b ?? "", Since = Life.Now(world) + Family.StateOf(world).People.Count, Due = Life.Now(world) }, one, other, called);
+        Arrive(world, new Expecting { A = a, B = b ?? "", Since = Life.Now(world) + Family.StateOf(world).People.Count, Due = Life.Now(world) }, one, other, called, frame);
         var infant = Family.StateOf(world).Infants[^1];
         infant.Years = Math.Min(4.99, years);
         if (years < 5) return infant.Id;
@@ -343,6 +343,8 @@ public static class Expect
         var agent = Find(world, infant.Id)!;
         agent.AgeYears = years;
         agent.LifeStage = Aging.LifeStageOf(years);
+        if (agent.Life != null) agent.Life.Stage = LifeStages.Of(years);
+        if (years >= 18 && agent.Life != null) agent.Life.Youth = null;
         LookApply.SetLook(agent, agent.Look);
         if (Family.PersonOf(world, agent.Id) is { } person) person.Born = null;
         return agent.Id;

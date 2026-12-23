@@ -93,7 +93,7 @@ public static class Furnish
     /// <summary>Where a cot stands while a house has a baby or a toddler (core/Sim/Family): each clear of the walls, the doors, every other piece and where those are used from.</summary>
     public static readonly IReadOnlyList<Piece> COTS = new Piece[]
     {
-        new("ash-cot", "cot", "ash-house", "Ash cot", 15.45, 5.15, 14.67, 5.15, 0.72, 1.24, "bedroom/cot.glb"),
+        new("ash-cot", "cot", "ash-house", "Ash cot", 11.45, 7.6, 11.45, 6.82, 1.24, 0.72, "bedroom/cot.glb"),
         new("birch-cot", "cot", "birch-house", "Birch cot", -8.75, 8.55, -8.75, 9.33, 1.24, 0.72, "bedroom/cot.glb"),
         new("cedar-cot", "cot", "cedar-house", "Cedar cot", -28.7, 11.5, -28.7, 10.72, 1.24, 0.72, "bedroom/cot.glb"),
         new("maple-cot", "cot", "maple-house", "Maple cot", 15.45, -21.2, 14.67, -21.2, 0.72, 1.24, "bedroom/cot.glb"),

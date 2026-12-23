@@ -507,6 +507,16 @@ public class FamilyTests
             Furnish.Cot(world, home.Id);
             var made = world.Objects.Single((obj) => obj.Id == cot.Id);
             if (made.Unreachable == true) bad.Add($"{cot.Id} cannot be reached");
+            // The flight up to a loft is no piece of furniture, but it is as solid.
+            foreach (var stair in Hearth.Core.Building.Occupy.WalkField().Stairs.Where((stair) => stair.FromStory == 0))
+            {
+                var (sx, sz) = Math.Abs(Math.Sin(stair.Rotation)) > 0.5 ? (stair.Width, stair.Run) : (stair.Run, stair.Width);
+                if (Math.Abs(stair.Position.X - made.X) < (sx + made.Block!.Sx) / 2 && Math.Abs(stair.Position.Z - made.Z) < (sz + made.Block.Sz) / 2) bad.Add($"{cot.Id} in {stair.Id}");
+                if (Math.Abs(stair.Foot.X - made.X) < made.Block.Sx / 2 + 0.3 && Math.Abs(stair.Foot.Z - made.Z) < made.Block.Sz / 2 + 0.3) bad.Add($"{cot.Id} at the foot of {stair.Id}");
+            }
+            // Nor what the house is dressed with, which the sim has no object for.
+            foreach (var def in Builtins.Of(cot.ChunkId).Where((def) => def.ObjectId == null && def.Story == 0 && def.Kind is not ("rug" or "light" or "curtain" or "curtains")))
+                if (Math.Abs(def.X - made.X) < (def.Width + made.Block!.Sx) / 2 - 0.05 && Math.Abs(def.Z - made.Z) < (def.Depth + made.Block.Sz) / 2 - 0.05) bad.Add($"{cot.Id} in {def.Id} ({def.Kind} {def.X:0.00},{def.Z:0.00} {def.Width:0.00}x{def.Depth:0.00})");
             foreach (var obj in world.Objects.Where((obj) => obj.ChunkId == cot.ChunkId && obj != made && (obj.Story ?? 0) == 0 && obj.Block != null && obj.Fixture != "rug"))
             {
                 if (Math.Abs(obj.X - made.X) < (obj.Block!.Sx + made.Block!.Sx) / 2 && Math.Abs(obj.Z - made.Z) < (obj.Block.Sz + made.Block.Sz) / 2) bad.Add($"{cot.Id} in {obj.Id}");
@@ -569,6 +579,24 @@ public class FamilyTests
         Days(loaded, 0.1);
         Assert.Equal(loaded.Agents.Count, Of(loaded).People.Count);
         Assert.Equal("normal", Lifespan.Of(loaded));
+    }
+
+    /// <summary>A lane saved on its ninth day by the last build that knew nothing of families, aged a year a week.</summary>
+    [Fact]
+    public void ARealSaveFromTheBuildBeforeFamiliesLoadsAndLivesOn()
+    {
+        var text = System.IO.File.ReadAllText(System.IO.Path.Combine(Hearth.Core.Tests.Building.Gltf.RepoRoot(), "game", "tests", "fixtures", "save-before-families.json"));
+        Assert.DoesNotContain("\"family\":", text);
+        var world = SaveFormat.LoadWorld(text);
+        var ages = world.Agents.ToDictionary((agent) => agent.Id, (agent) => agent.AgeYears);
+        Assert.Equal(9, world.Agents.Count);
+        Days(world, 1.5);
+        Assert.Equal(9, Of(world).People.Count(person => person.Died == null));
+        // Nobody jumps an age as the calendar changes under them.
+        foreach (var agent in world.Agents) Assert.InRange(agent.AgeYears - ages[agent.Id], 0.2, 1.5);
+        Assert.NotNull(Expect.Give(world, "mira", null, 3));
+        var again = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+        Assert.Single(Of(again).Infants);
     }
 
     [Fact]
