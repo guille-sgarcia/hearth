@@ -73,6 +73,8 @@ A build runs across the cores: the body's blend shapes and paint, the body's fie
 
 ### Bodies and clothes in motion
 
+Beds: `BedShape` measures a bed from its drawn mesh (top, head end, pillow, length), `BedFinder` finds the mesh in play, and `Person.LieOn` puts the back on the top, the head on the pillow and the feet on the bed. `tests/Anim/BedTests.cs` lists the bed models: add a new one there.
+
 `Puppet` is a person without the engine: motion, pose, feet and hands. `Person` ticks one and copies it to the skeleton; the motion meter (`tools/motion`) and the tests tick the same one on the CPU.
 
 - **The solver (`Anim/ClothSolver`)** is position-based and Godot-free: points, ties that pull and push by different amounts, a straight-line reach to an anchor, capsules, a seat or bed (`Ledge`), and fences no point may cross. It steps 90 times a second whatever the frame rate and draws between steps. After a stall of more than 0.12 s, a leap or a teleport the cloth is carried along rigidly and settled. It allocates nothing in a frame.
