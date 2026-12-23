@@ -1095,7 +1095,12 @@ public static class Lane
         var next = Rules.NextRng(world.Rng);
         world.Rng = next.State;
         var z = house.MinZ + 1 + next.Value * Math.Max(1, house.MaxZ - house.MinZ - 2);
-        person.Action = new Act { Type = "go", Waypoints = [new Point { X = x, Z = z }], Next = "idle" };
+        person.Action = new Act
+        {
+            Type = "go",
+            Waypoints = Nav.FindPath(person.X, person.Z, x, z, person.Story).ToList(),
+            Next = "idle",
+        };
     }
 
     static void Go(Person person, double x, double z, int story, string next, string objectId, Offer offer)
