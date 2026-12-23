@@ -42,6 +42,7 @@ public partial class ArrivalCheck : Node3D
                 case "--shot": _shot = value; break;
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
+                case "--surfaces": FigureMesh.CheckSurfaces = true; break;
                 case "--timings": PeopleView.Timings = true; break;
             }
         }
