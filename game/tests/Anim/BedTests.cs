@@ -15,12 +15,15 @@ namespace Hearth.Tests.Anim;
 /// <summary>Whoever sleeps lies on the bed they are in: every bed model of the game, read from its GLB.</summary>
 public class BedTests(Xunit.Abstractions.ITestOutputHelper log)
 {
-    static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "../.."));
+    static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "../../.."));
+
+    /// <summary>Where the repository keeps a model of the game: <c>game/models</c> is a copy that tools/sync-models.sh makes, not there on a fresh checkout.</summary>
+    static string Source(string path) => Path.Combine(Root(), path.StartsWith("models/building/") ? "src/building/assets/" + path["models/building/".Length..] : "public/" + path);
 
     /// <summary>The triangles under a node of a GLB (plain floats, no compression), in the world, turned and moved as asked.</summary>
     static List<Vector3> Triangles(string path, string? id, float yaw = 0, Vector3 at = default)
     {
-        var bytes = File.ReadAllBytes(Path.Combine(Root(), path));
+        var bytes = File.ReadAllBytes(Source(path));
         int n = BitConverter.ToInt32(bytes, 12), bin = 20 + n + 8;
         var j = JsonDocument.Parse(bytes.AsMemory(20, n)).RootElement;
         var nodes = j.GetProperty("nodes"); var views = j.GetProperty("bufferViews"); var accessors = j.GetProperty("accessors");
