@@ -12,12 +12,13 @@ namespace Hearth.Hud;
 /// <see cref="FakeHudSession"/>, like the web Studio for figures. Command line (after <c>--</c>):
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> settle, save a PNG and quit; <c>--frames=N</c> frames first (default 40).</item>
-/// <item><c>--open=picture|people|homes|more|card|journal|recap</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>, or <c>--card=standing</c> for someone with a name on the lane).</item>
+/// <item><c>--open=picture|people|homes|more|card|journal|recap|family</c> open a pop-up (card: the first object with uses, or <c>--card=ID</c>, or <c>--card=standing</c> for someone with a name on the lane).</item>
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
 /// <item><c>--open=goals</c> the goals panel; <c>--open=purse</c> the purse; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
 /// <item><c>--pops</c> a few lines over the people of <c>--talk</c>; <c>--alerts</c> a starving member, a thin purse and a guest.</item>
+/// <item><c>--family[=ask]</c> a family for the played person, for <c>--open=family</c>; <c>=ask</c> a partner asking for a child.</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>
@@ -88,6 +89,7 @@ public partial class HudPreview : Node
             foreach (var step in guided.Split(',')) Guide.Do(world, step);
         }
         if (args.ContainsKey("alerts")) Alerts(world);
+        if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
         session.Capture();
         AddChild(session);
 
@@ -104,6 +106,35 @@ public partial class HudPreview : Node
         hud.Spots = (id) => world.Agents.FirstOrDefault((a) => a.Id == id) is { } who ? new Vector3((float)who.X, 0, (float)who.Z) : null;
         AddChild(hud);
         hud.Attach(session);
+    }
+
+    /// <summary><c>--family</c>: the played person with a partner, a baby, a child at school, parents and a niece; <c>--family=ask</c>: a partner asking.</summary>
+    static void FamilyOf(World world, bool ask)
+    {
+        Life.Ensure(world);
+        Family.Ensure(world);
+        var player = world.Agents.First((a) => a.Role == "player");
+        var other = world.Agents.First((a) => a.HouseholdId == player.HouseholdId && a != player);
+        Life.Couple(world, player, other, "living");
+        Family.Pair(world, player.Id, other.Id);
+        var state = Family.StateOf(world);
+        if (ask)
+        {
+            state.Ask = new ChildAsk { From = other.Id, To = player.Id, Since = Life.Now(world) };
+            return;
+        }
+        var frames = new[] { ("feminine", "Edda"), ("masculine", "Anton"), ("feminine", "Signe") };
+        foreach (var (frame, name) in frames) state.People.Add(new TreePerson { Id = name.ToLowerInvariant(), Name = $"{name} {player.Name.Split(' ')[^1]}", Frame = frame, Died = 1, Aged = 84 });
+        state.People.First((one) => one.Id == player.Id).Parents = new() { "edda", "anton" };
+        var sister = state.People.First((one) => one.Id == "signe");
+        (sister.Parents, sister.Died, sister.Aged) = (new() { "edda", "anton" }, null, null);
+        state.People.First((one) => one.Id == "edda").Partners = new() { "anton" };
+        Expect.Give(world, player.Id, other.Id, 9);
+        Expect.Give(world, player.Id, other.Id, 20);
+        Expect.Give(world, player.Id, other.Id, 0.4);
+        state.Infants[^1].Crying = Life.Now(world);
+        state.Infants[^1].Fed = 20;
+        state.People.First((one) => one.Id == other.Id).Parents = new();
     }
 
     /// <summary><c>--alerts</c>: someone at home starving, a purse too thin for tonight's rent, a neighbour come round.</summary>
@@ -225,6 +256,7 @@ public partial class HudPreview : Node
                 case "more": hud.OpenMore(); break;
                 case "journal": hud.pages.Toggle(true, args.TryGetValue("person", out var person) ? person : null); break;
                 // (--under=PX: as if the town board came down that far.)
+                case "family": hud.family.Toggle(true, args.TryGetValue("person", out var kin) ? kin : null); break;
                 case "recap": hud.pages.Offer(session.State?.Journal, args.ContainsKey("read")); break;
                 case "card":
                     var player = session.World.Agents.First((a) => a.Role == "player");

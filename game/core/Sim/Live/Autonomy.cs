@@ -123,7 +123,7 @@ public static class Autonomy
             "visit" => $"Visit {Households.HouseholdById(world, intent.HostHouseholdId ?? "")?.Name ?? "a neighbour"}",
             "event" => "Go out",
             "job" => "Go to work",
-            "care" => intent.OfferId switch { "baby-feed" => Care.FEED, "baby-change" => Care.CHANGE, "baby-bed" => Care.BED, "baby-play" => Care.PLAY, _ => Care.COMFORT },
+            "care" => Care.LabelOf(intent.OfferId ?? ""),
             "wander" => "Wander",
             "study" => "Study",
             "tend" => obj != null ? $"Tend · {obj.Label}" : "Tend the garden",

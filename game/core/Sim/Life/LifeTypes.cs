@@ -93,6 +93,8 @@ public sealed class AgentLife : JsObject
     public Youth? Youth { get; set; }
     /// <summary>Got up for a crying little one: until this sim minute that comes first.</summary>
     public double? Tend { get; set; }
+    /// <summary>In bed asleep while the lane has little ones (<see cref="Care"/>): nobody bumps into them.</summary>
+    public bool? Abed { get; set; }
 
     /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
     [JsonIgnore] public Reaction? React { get; set; }

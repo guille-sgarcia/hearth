@@ -37,7 +37,7 @@ public static class Upbringing
         var home = Households.HouseholdById(world, infant.HouseholdId);
         if (home == null) return;
         state.Infants.Remove(infant);
-        var look = infant.Look ?? LookRandom.RandomLook(LookData.CATALOGUE, new RngStream((uint)(Life.Hash(world, infant.Id, "look") * uint.MaxValue)).Next, Family.PersonOf(world, infant.Id)?.Frame);
+        var look = infant.Look ?? LookRandom.RandomLook(LookData.CATALOGUE, new RngStream((uint)(Life.Hash(world, infant.Id, "look") * uint.MaxValue)).Next, Family.PersonOf(world, infant.Id)?.Frame is "feminine" or "masculine" ? Family.PersonOf(world, infant.Id)!.Frame : null);
         var agent = Lodging.NewPerson(world, home, infant.Id, infant.Name, look, 5, infant.Traits);
         foreach (var (id, dear) in infant.Dear)
         {
@@ -178,10 +178,23 @@ public static class Upbringing
         Actions.BeginEvent(world, agent, new Intent { Type = "event", EventId = school.Id });
     }
 
+    /// <summary>A line on how someone young is doing: "10, a child · doing well at school · homework to do".</summary>
+    public static string Report(World world, Agent agent)
+    {
+        var parts = new List<string> { $"{Math.Floor(Aging.YearsOf(agent)):0}" };
+        if (agent.Life?.Youth is { SchoolDays: > 0 } youth) parts.Add(youth.Grade >= 75 ? "top of the class" : youth.Grade >= 55 ? "doing well at school" : youth.Grade >= 30 ? "getting by at school" : "behind at school");
+        if (AtSchool(agent) && SchoolDay(world.Clock.Day) && world.Clock.Minute < SCHOOL_END) parts.Add("at school");
+        else if (HasHomework(world, agent)) parts.Add("homework to do");
+        return string.Join(" · ", parts);
+    }
+
+    public static bool CanSend(World world, Agent agent) =>
+        Minor(agent) && Aging.YearsOf(agent) >= 5 && Today(world) != null && world.Clock.Minute >= 6.5 * 60 && world.Clock.Minute < SCHOOL_END - 60 && !AtSchool(agent) && agent.Action?.Type != "ride";
+
     /// <summary>The player's child is sent off to school (the family panel's button).</summary>
     public static bool Send(World world, string id)
     {
-        if (Find(world, id) is not { } agent || !Minor(agent) || Today(world) is null || AtSchool(agent)) return false;
+        if (Find(world, id) is not { } agent || !CanSend(world, agent)) return false;
         Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));
         return true;
     }
@@ -338,7 +351,7 @@ public static class Upbringing
     // ---- eighteen
 
     /// <summary>Grown up: the childhood they had goes with them.</summary>
-    internal static void ComeOfAge(World world, Agent agent)
+    public static void ComeOfAge(World world, Agent agent)
     {
         if (agent.Life is not { } life) return;
         if (Family.PersonOf(world, agent.Id) is { } person) person.Grew = world.Clock.Day;

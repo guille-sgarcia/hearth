@@ -20,7 +20,7 @@ public static class Care
     /// <summary>Minutes of crying before a sleeping parent wakes, before an outsider sets out, and before one is simply there.</summary>
     const double WAKES = 6, HELP = 40, HERE = 80;
     /// <summary>So many times an outsider had to step in before the little one goes to stay with someone for a day.</summary>
-    const double TOO_OFTEN = 3;
+    const double TOO_OFTEN = 2.5;
 
     static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
@@ -44,6 +44,9 @@ public static class Care
         if (infant.Comfort < 55) return "baby-comfort";
         return infant.Rest < 45 ? "baby-bed" : "baby-play";
     }
+
+    /// <summary>A use of the cot in words.</summary>
+    public static string LabelOf(string need) => need switch { "baby-feed" => FEED, "baby-change" => CHANGE, "baby-bed" => BED, "baby-play" => PLAY, "baby-comfort" => COMFORT, _ => "" };
 
     public static string Word(Infant infant) =>
         infant.Asleep ? "asleep" : infant.Crying != null ? NeedOf(infant) switch { "baby-feed" => "crying, hungry", "baby-change" => "crying, needs changing", "baby-bed" => "crying, overtired", _ => "crying for company" }
@@ -72,7 +75,10 @@ public static class Care
     internal static void Tick(World world, double minute, double crossed)
     {
         var state = world.Life?.Family;
-        if (state == null || state.Infants.Count == 0) return;
+        if (state == null) return;
+        // While there are little ones on the lane, a sleeper is in the bed and out of the way of whoever gets up.
+        foreach (var agent in world.Agents) if (agent.Life != null) agent.Life.Abed = state.Infants.Count > 0 && AsleepNow(agent) ? true : null;
+        if (state.Infants.Count == 0) return;
         var now = Life.Now(world);
         var ofDay = ((minute % 1440) + 1440) % 1440;
         foreach (var infant in state.Infants.ToList())

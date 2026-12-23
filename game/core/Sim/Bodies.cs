@@ -82,6 +82,8 @@ public static class Bodies
     {
         if (agent.Id == other.Id) return false;
         if ((agent.Story ?? 0) != (other.Story ?? 0)) return false;
+        // (Asleep in bed, with a cot somewhere past it: whoever is up steps by.)
+        if (other.Life?.Abed == true || agent.Life?.Abed == true) return false;
         var need = BodyClearance(agent.Appearance, other.Appearance);
         var dx = x - other.X;
         var dz = z - other.Z;

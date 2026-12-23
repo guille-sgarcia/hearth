@@ -726,7 +726,7 @@ public static partial class Life
     }
 
     /// <summary>Two people who come to the lane together: their bond as it stands.</summary>
-    internal static void Couple(World world, Agent a, Agent b, string romance)
+    public static void Couple(World world, Agent a, Agent b, string romance)
     {
         var bond = BondOf(world, a.Id, b.Id);
         if (bond == null)

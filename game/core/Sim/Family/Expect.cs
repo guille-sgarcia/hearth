@@ -89,7 +89,7 @@ public static class Expect
     internal static double OfferScore(World world, Agent actor, Agent target, string offer, bool wants) =>
         wants && (offer == "adopt") == PrefersAdoption(world, actor, target) ? 38 : double.NegativeInfinity;
 
-    internal static SocialReply Answer(World world, Agent actor, Agent target, string offer, string emotion)
+    public static SocialReply Answer(World world, Agent actor, Agent target, string offer, string emotion)
     {
         var name = Life.First(target);
         if (Hindrance(world, actor, target) != null) return SocialReply.Refuse($"{name} shakes their head: \"Not now.\"");
@@ -106,13 +106,13 @@ public static class Expect
             : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"");
     }
 
-    internal static void Accepted(World world, Agent actor, Agent target, string offer)
+    public static void Accepted(World world, Agent actor, Agent target, string offer)
     {
         if (Family.StateOf(world).Ask is { } ask && ask.From == actor.Id && ask.To == target.Id) return;
         Begin(world, actor, target, offer == "adopt" ? "adoption" : "pregnancy");
     }
 
-    internal static void Refused(World world, Agent actor, Agent target)
+    public static void Refused(World world, Agent actor, Agent target)
     {
         if (!Family.On(world)) return;
         Family.StateOf(world).Wait[Key(actor.Id, target.Id)] = Life.Now(world) + AFTER_NO;
@@ -271,7 +271,7 @@ public static class Expect
     };
 
     /// <summary>The child is here: born, or come home.</summary>
-    static void Arrive(World world, Expecting row, Agent a, Agent? b)
+    static void Arrive(World world, Expecting row, Agent a, Agent? b, string? called = null)
     {
         var state = Family.StateOf(world);
         var now = Life.Now(world);
@@ -282,7 +282,7 @@ public static class Expect
         LookV2 look;
         if (!adopted && a.Look != null && (b ?? a).Look != null) look = Genetics.ChildOf(a.Look.Person, (b ?? a).Look!.Person, LookData.CATALOGUE, next, frame);
         else look = LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
-        var first = Family.FreshName(world, frame, salt);
+        var first = called ?? Family.FreshName(world, frame, salt);
         var id = Family.FreshId(world, first);
         var last = Surname(world, a, b);
         // They live where whoever carried or asked for them lives.
@@ -325,6 +325,25 @@ public static class Expect
             adopted ? $"{names} brought home {first}, {Age(infant.Years)}, their {word}" : $"{first} was born to {names}: a {word}");
         LifeGoals.Touch(a);
         if (b != null) LifeGoals.Touch(b);
+    }
+
+    /// <summary>A child of theirs, this old, here now: for setting a scene up (tests, previews, scripts). Its id, or null.</summary>
+    public static string? Give(World world, string a, string? b, double years, string? called = null)
+    {
+        if (!Family.On(world) || Find(world, a) is not { } one) return null;
+        Family.Ensure(world);
+        var other = Find(world, b);
+        Arrive(world, new Expecting { A = a, B = b ?? "", Since = Life.Now(world) + Family.StateOf(world).People.Count, Due = Life.Now(world) }, one, other, called);
+        var infant = Family.StateOf(world).Infants[^1];
+        infant.Years = Math.Min(4.99, years);
+        if (years < 5) return infant.Id;
+        foreach (var parent in new[] { one, other }) if (parent != null) infant.Dear[parent.Id] = 40;
+        Upbringing.Join(world, infant);
+        var agent = Find(world, infant.Id)!;
+        agent.AgeYears = years;
+        agent.LifeStage = Aging.LifeStageOf(years);
+        if (Family.PersonOf(world, agent.Id) is { } person) person.Born = null;
+        return agent.Id;
     }
 
     public static string Age(double years) => years < 1 ? "a few months old" : years < 2 ? "one" : years < 3 ? "two" : years < 4 ? "three" : "four";

@@ -445,6 +445,12 @@ public partial class PlayScript : Node
                     return null;
                 }
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
+                // given couple jonah mira; given child ren mira 8 pia (their age and name: under five they are in the cot)
+                case "couple":
+                    Life.Couple(world, world.Agents.First((a) => a.Id == w[1]), world.Agents.First((a) => a.Id == w[2]), "living");
+                    Family.Pair(world, w[1], w[2]);
+                    return null;
+                case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null) != null ? null : "no child came";
                 case "unseen": if (world.Life is { } life) life.Glances = null; return null;
                 case "sore": SocialModel.Nudge(world, w[1], w[2], ("resentment", Num(w[3]))); return null;
                 case "hour":

@@ -62,7 +62,7 @@ public static partial class Family
         foreach (var bond in world.Life!.Bonds) if (bond.Romance == "living") Pair(world, bond.A, bond.B);
     }
 
-    internal static void Pair(World world, string a, string b)
+    public static void Pair(World world, string a, string b)
     {
         var state = StateOf(world);
         foreach (var (me, other) in new[] { (a, b), (b, a) })
@@ -197,6 +197,13 @@ public static partial class Family
         return !Grown.Is(about) && ((memory.Slant ?? 0) < 0 || present.Any((id) => Find(world, id)?.HouseholdId == about.HouseholdId));
     }
 
+    /// <summary>The oldest memory makes room for a new one, but never what a family is made of.</summary>
+    internal static void Forget(Agent agent)
+    {
+        var at = agent.Memory.FindIndex((memory) => memory.Kind is not ("grief" or "fond" or "child" or "childhood" or "keepsake" or "taken_in" or "expecting" or "own_home"));
+        if (at >= 0) agent.Memory.RemoveAt(at);
+    }
+
     // ---- names
 
     static readonly string[] FEM = { "Ada", "Wren", "Cora", "Liv", "Edith", "Nell", "Asha", "Rosa", "Mabel", "Tilda", "Ines", "Juno", "Freya", "Dalia", "Orla", "Hana", "Posy", "Selma", "Yara", "Beth", "Marta", "Iris", "Leni", "Zadie" };
@@ -280,7 +287,7 @@ public static partial class Family
     }
 
     /// <summary>How dear someone is to a person, 0 to about 120: friendship, more for family and a partner.</summary>
-    internal static double Fondness(World world, Agent me, string id)
+    public static double Fondness(World world, Agent me, string id)
     {
         var row = world.Society?.Feelings.FirstOrDefault((item) => item.From == me.Id && item.To == id);
         var how = Math.Max(0, (row?.Friendship ?? 0) * 0.7 + (row?.Closeness ?? 0) * 0.3 - (row?.Resentment ?? 0) * 0.4);

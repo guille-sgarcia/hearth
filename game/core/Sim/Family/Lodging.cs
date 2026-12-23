@@ -35,7 +35,7 @@ public static class Lodging
             - (state?.Expecting.Count((row) => Find(world, row.A)?.HouseholdId == home.Id) ?? 0);
     }
 
-    public static IEnumerable<string> EmptyHouses(World world) => HOUSES.Where((house) => world.Households.All((home) => home.HomeChunkId != house));
+    public static IEnumerable<string> EmptyHouses(World world) => HOUSES.Where((house) => world.Households.All((home) => home.HomeChunkId != house || home.MemberIds.Count == 0));
 
     internal static void NewDay(World world)
     {
@@ -118,7 +118,7 @@ public static class Lodging
     /// <summary>A person of the lane sets up a household in an empty house, their partner with them where there is one free to come.</summary>
     public static Household? Settle(World world, Agent agent, string house, bool tell)
     {
-        if (world.Households.Any((home) => home.HomeChunkId == house)) return null;
+        if (!EmptyHouses(world).Contains(house)) return null;
         var from = Households.HouseholdById(world, agent.HouseholdId);
         // A start in life: a share of what home has.
         var purse = world.Economy?.Households.FirstOrDefault((home) => home.Id == agent.HouseholdId);
@@ -136,6 +136,12 @@ public static class Lodging
     /// <summary>An empty household in a house, with a purse and a lease.</summary>
     internal static Household Found(World world, string house, double marks)
     {
+        // (The first household is never struck off, even with nobody left in it: it takes new people as it is.)
+        if (world.Households.FirstOrDefault((home) => home.HomeChunkId == house) is { } kept)
+        {
+            if (world.Economy != null) world.Economy = world.Economy with { Households = world.Economy.Households.Select((item) => item.Id == kept.Id ? item with { Marks = item.Marks + marks, Envelopes = Money.AddEnvelopes(item.Envelopes, Money.Allocate(marks, item.BudgetShares)) } : item).ToList() };
+            return kept;
+        }
         var name = Layout.StructureById(house)?.Name ?? house;
         var id = house.Replace("-house", "", StringComparison.Ordinal);
         for (var n = 2; world.Households.Any((home) => home.Id == id) || world.Economy?.Households.Any((home) => home.Id == id) == true; n++) id = $"{house.Replace("-house", "", StringComparison.Ordinal)}-{n}";
