@@ -148,10 +148,12 @@ public partial class Figure : Node3D
 
     /// <summary>Lines on the screen the lighter copies' distances are worked out for (a finer screen sees further).</summary>
     public static float Lines = 1080;
+    /// <summary>For looking at one: this lighter copy at any distance.</summary>
+    public static int? Shown;
     /// <summary>From how far the face's moves are not drawn (the first lighter copy has none).</summary>
     public static float FaceReach => FigureMesh.NoLods ? float.PositiveInfinity : Reach(1) + 1;
     /// <summary>From how far tier <paramref name="tier"/> stands in for the near cut (0 is the near cut).</summary>
-    static float Reach(int tier) => FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
+    static float Reach(int tier) => Shown is { } only ? tier <= only ? 0.01f : 10000 : FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
 
     /// <summary>
     /// Give a mesh its lighter copies, each drawn in its own band of distance: they share the skeleton and the material,
