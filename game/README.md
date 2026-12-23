@@ -41,6 +41,32 @@ godot --path .                       # the game (Godot 4.7 .NET build; Hearth.cs
 godot --path . -- --shot=out.png --hour=18.5 --overcast=0.3   # render a still and quit
 ```
 
+### Measure it (`src/Play/Bench.cs`)
+
+```bash
+dotnet build && godot --path . -- --bench=bench.json   # one command; a window opens, tours the lane and closes
+```
+
+The bench loads the same lane with the same seed at noon, waits until everyone is in, then stands the camera at five stops (`street`: the lane from above; `ash`: the Ash House cut away; `people`: three of them close to; `rain`: nine people out in the rain; `night`: the street after dark). At each it lets the picture settle, samples 300 frames and prints a line: frame time and fps (middle and slowest one in a hundred), what the scripts, physics and render setup cost the processor, what the frame cost the GPU, draw calls and triangles in the picture and in the shadow maps, video memory, and garbage a frame. At the end: the time to the first frame, until everyone was in, each figure's build, and the sim's cost a step. It turns vertical sync off, so the frame times are the machine's own.
+
+- Run it at the window size and picture setting you play at: `godot --path . --resolution 2560x1440 -- --bench=bench.json --picture=high`. An exported game takes the same flags after `--`.
+- `--bench-shots=DIR` also saves a still at each stop, from the same cameras every time, for comparing the picture before and after a change. `--bench-stops=street,rain` runs only those. `--bench-frames=SETTLE,SAMPLE` shortens it (default `90,300`).
+- Fps, frame and GPU times only mean something on a real graphics card. On a software renderer (the report says `"software": true`) read the counts and the processor times only; it draws at half scale while measuring there.
+- `--bench-effects` also turns each effect off in turn at the close stop and prints what the card saves without it: the way to see what a picture setting costs on your card.
+- To see what a part of the speed work does, turn it off: `--batches=off` (every lane mesh draws itself), `--figure-lods=off`, `--figure-cache=off` (cut everyone again). `--timings` prints where each figure's cut went, its LODs and a fingerprint of its body field.
+- `bench/baseline.json` is the lane before the speed work and `bench/now.json` after it, on a four-core machine with no graphics card, busy with other work: compare their counts, not their times. `bench/paired-night-before.json` and `-after.json` are the night stop alone, run one after the other with the same frames.
+- Bounced light takes about 30 frames to settle after a stop's light changes. Stills taken after fewer keep some of the last stop's daylight, so compare stills only between runs with the same `--bench-frames`.
+- To look at one lighter copy of a person close up, the Studio takes `--tier=1` or `--tier=2`, and `--lods=off` for the full cut at any distance.
+
+### Speed (what keeps it cheap)
+
+- **The lane is drawn in batches (`LaneBatches`, `LanePaint`).** After the first frame each structure's still meshes are merged by material into a shell (what the cutaway moves) and a body, the street into 32 m stretches; plain painted surfaces share one shader that reads colour, roughness, metal and wetness from the vertices, closed ones without back faces. Each batch throws its shadow from one mesh of bare positions. The nodes stay in the tree, visible, off the render layers: picking, collision, the cutaway, bounced light and built-in furniture editing work on them as before. When a node is hidden, moved, cut or tinted its batch steps aside in the same frame and the nodes draw themselves. New lane geometry added later goes through `Batches.Also(root)`.
+- **People have LODs (`FigureMesh`, `FigureCut`).** Whatever the cut makes gets coarser index lists over its own vertices, so bones, weights, shapes and custom streams carry over; from 9 m and 26 m a lighter copy with fewer vertices stands in, because every vertex of a mesh is skinned whichever LOD is drawn. The finer copy's `VisibilityParent` is the coarser one, so exactly one of them is drawn; two visibility ranges that only meet at the same number leave a gap, as each is measured to the middle of its own mesh's box. A print painted on the vertices, and hair over a scalp, hold their detail longer.
+- **Cut figures are kept (`FigureCache`, `Freezer`).** `user://figures/*.figure`, up to 700 MB, the oldest dropped first. The key holds the look, both assemblies' ids and `human.bin`, so any new build of the code cuts afresh. Delete the folder at will.
+- **Cutting gives way to the picture (`Quiet`).** The threads that cut run at a lower priority.
+- **Far people are posed less often (`PeopleView.Attend`, `Person.Every`):** every frame near by, 30 a second past 22 m, 15 past 45 m, 10 out of the picture.
+- **Resolution: Auto (`FrameKeeper`, `core/View/ResolutionGovernor`).** While the graphics card cannot hold the screen's rate (up to 60 a second) the render scale steps down, to 60 % at most, and back up when there is room. It goes by the card's own time for the frame. Preset, 75 % and Full in the Picture panel hold still. The presets also differ in how far off a lighter mesh may be (1, 1.5 and 2.5 pixels on High, Medium and Low), and Medium works its bounced light out at half resolution.
+
 ## World view (`src/View`)
 
 `LaneView` takes the imported `cinder-lane.glb` and a `LaneState` (hour, weather, where the people stand, which lamps are switched on, play walls) and draws it. The sim will fill `LaneState` later; the view never writes back.

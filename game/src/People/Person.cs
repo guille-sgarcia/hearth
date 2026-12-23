@@ -135,6 +135,12 @@ public partial class Person : Node3D
     /// <summary>A foot strikes the ground: which (1 left, -1 right) and where (world).</summary>
     public event Action<int, Vector3>? Footfall;
 
+    /// <summary>Seconds between poses (0: every frame). The view sets it by how far away and how much in the picture the person is.</summary>
+    public float Every;
+    /// <summary>Too far for the face to show: its moves are left alone.</summary>
+    public bool FaceHidden;
+    float _waited;
+
     public PoseKind Kind => Puppet.Kind;
     /// <summary>A still's walk phase (radians through the cycle); the studio and the creator set it.</summary>
     public float Phase;
@@ -145,7 +151,9 @@ public partial class Person : Node3D
     float _reactW, _reactT = 99, _faceTime;
     readonly float[] _face = new float[7];
     readonly float[] _manual = new float[7];
-    readonly Random _rng = new();
+    /// <summary>Set by the bench: every person built from here on moves, blinks and glances the same way each run.</summary>
+    public static int? Seed;
+    readonly Random _rng = Seed is { } seed ? new Random(seed) : new Random();
     Babble _babble = new(1);
 
     public static Person Build(Appearance look)
@@ -249,6 +257,15 @@ public partial class Person : Node3D
         float dt = (float)delta;
         Wind.Stir(dt);
         if (Figure is null) return;
+        // (Nobody sees the pose of someone hidden; someone far off or out of the picture is posed less often.)
+        if (!Frozen)
+        {
+            if (!Visible) return;
+            _waited += dt;
+            if (_waited < Every) return;
+            dt = _waited;
+            _waited = 0;
+        }
         Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
         Figure.Posing.CarryGrip = HeldProps.For(_held) is { Grip: > 0 };
         if (_filmed) { KeepHeldUpright(); return; }
@@ -366,6 +383,7 @@ public partial class Person : Node3D
     /// </summary>
     void Face(float dt)
     {
+        if (FaceHidden && !Frozen) return;
         _faceTime += dt;
         _moodNow = Expression.Lerp(_moodNow, Mood, 1 - MathF.Exp(-dt / 0.7f));
         bool asleep = Kind == PoseKind.Sleep;

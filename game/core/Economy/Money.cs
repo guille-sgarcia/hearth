@@ -166,6 +166,15 @@ public static class Time
     }
 
     /// <summary>Due instants in (from, to]. The first due is one period after zero, not at zero.</summary>
+    /// <summary>Whether <see cref="RentDueTimes"/> holds any time.</summary>
+    public static bool RentDueWithin(double from, double to, double period)
+    {
+        if (!JsMath.IsSafeInteger(period) || period <= 0 || to <= from) return false;
+        var due = (Math.Floor(from / period) + 1) * period;
+        while (due <= from) due += period;
+        return due <= to;
+    }
+
     public static List<double> RentDueTimes(double from, double to, double period)
     {
         if (!JsMath.IsSafeInteger(period) || period <= 0 || to <= from) return new List<double>();

@@ -146,42 +146,16 @@ public static class BodyMesh
             index.Add(asset.Index[t]); index.Add(asset.Index[t + 2]); index.Add(asset.Index[t + 1]);
         }
         using var lap = Prof.Lap("body: upload");
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.Normal] = prep.Normals;
-        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        arrays[(int)Mesh.ArrayType.Color] = ToColors(cols);
-        arrays[(int)Mesh.ArrayType.Custom1] = inks;
-        arrays[(int)Mesh.ArrayType.Bones] = bones;
-        arrays[(int)Mesh.ArrayType.Weights] = weights;
-        arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
         // (The rest's fourth value carries how much a point is the face: the painting is laid there.)
         var rest = RestOf(verts);
         var faceSkin = asset.FaceSkin();
         for (int r = 0; r < n; r++) rest[r * 4 + 3] = verts[r].Z > person.EyeL.Z - 0.07f ? faceSkin[remap[r]] : 0;
-        arrays[(int)Mesh.ArrayType.Custom0] = rest;
-
-        var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
-        var shapes = new Godot.Collections.Array<Godot.Collections.Array>();
-        var made = new List<Godot.Collections.Array>();
+        var data = FigureMesh.From(verts, prep.Normals, ToColors(cols), uvs, null, bones, weights, index.ToArray(), rest, inks);
         int faces = HumanMorph.MoveNames.Length;
         for (int i = 0; i < prep.ShapeVerts.Length; i++)
-        {
-            var shape = new Godot.Collections.Array();
-            made.Add(shape);
-            shape.Resize((int)Mesh.ArrayType.Max);
-            shape[(int)Mesh.ArrayType.Vertex] = prep.ShapeVerts[i];
-            shape[(int)Mesh.ArrayType.Normal] = prep.ShapeNormals[i];
-            shapes.Add(shape);
-            mesh.AddBlendShape(i < faces ? HumanMorph.MoveNames[i] : "hand-" + HandShapes[i - faces]);
-        }
+            data.AddShape(i < faces ? HumanMorph.MoveNames[i] : "hand-" + HandShapes[i - faces], prep.ShapeVerts[i], prep.ShapeNormals[i]);
         moves = prep.Moves;
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, RestFormat | InkFormat);
-        // The mesh has its own copy now: unless a creator build keeps them, free the native arrays at once
-        // rather than at the next full GC.
-        if (!MeshSource.Note(mesh, arrays, shapes)) Release(arrays, shapes, made);
-        return mesh;
+        return data.Make(keep: true);
     }
 
     /// <summary>The surface format flag for the rest position carried in CUSTOM0 (RGBA float).</summary>
@@ -220,25 +194,18 @@ public static class BodyMesh
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
         Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null)
     {
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.Normal] = normals;
-        if (colors is not null) arrays[(int)Mesh.ArrayType.Color] = colors;
-        if (uvs is not null) arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        if (tangents is not null) arrays[(int)Mesh.ArrayType.Tangent] = tangents;
-        arrays[(int)Mesh.ArrayType.Bones] = bones;
-        arrays[(int)Mesh.ArrayType.Weights] = weights;
-        arrays[(int)Mesh.ArrayType.Index] = index;
-        arrays[(int)Mesh.ArrayType.Custom0] = RestOf(verts);
-        if (inks is not null) arrays[(int)Mesh.ArrayType.Custom1] = inks;
-        var mesh = new ArrayMesh { BlendShapeMode = Mesh.BlendShapeMode.Relative };
-        if (shapeNames is not null) foreach (var s in shapeNames) mesh.AddBlendShape(s);
-        shapes ??= new Godot.Collections.Array<Godot.Collections.Array>();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, shapes, null, inks is null ? RestFormat : RestFormat | InkFormat);
-        // (The shapes are the caller's, made for this mesh: freed with the arrays unless kept.)
-        if (!MeshSource.Note(mesh, arrays, shapes)) Release(arrays, shapes, null);
-        return mesh;
+        var data = FigureMesh.From(verts, normals, colors, uvs, tangents, bones, weights, index, null, inks);
+        // (The shapes are the caller's, made for this mesh: freed once read.)
+        if (shapes is not null)
+        {
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                data.AddShape(shapeNames![i], shapes[i][(int)Mesh.ArrayType.Vertex].AsVector3Array(), shapes[i][(int)Mesh.ArrayType.Normal].AsVector3Array());
+                shapes[i].Dispose();
+            }
+            ((Godot.Collections.Array)shapes).Dispose();
+        }
+        return data.Make(keep: true);
     }
 
     /// <summary>
@@ -267,7 +234,9 @@ public static class BodyMesh
 public static class MeshSource
 {
     enum Keep { No, Whole, Packed }
-    [ThreadStatic] static Keep _keep;
+    // (Flows into the tasks a build starts: its meshes are made side by side.)
+    static readonly System.Threading.AsyncLocal<Keep> _now = new();
+    static Keep _keep { get => _now.Value; set => _now.Value = value; }
     const string Meta = "hearth_source";
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArrayMesh, PackedMesh> _packed = new();
 
@@ -291,6 +260,10 @@ public static class MeshSource
     /// <summary>Keep the arrays of meshes made on this thread packed, until the scope ends.</summary>
     public static Scope Packing() => Open(Keep.Packed);
 
+    /// <summary>Keep nothing for a while, whatever is asked round this.</summary>
+    public static Scope Plain() => Open(Keep.No);
+    public static bool IsPacking => _keep == Keep.Packed;
+
     /// <summary>Takes note of a new mesh's arrays as the scope asks; true if it kept the arrays themselves (they are not to be freed).</summary>
     public static bool Note(ArrayMesh mesh, Godot.Collections.Array arrays, Godot.Collections.Array<Godot.Collections.Array> shapes)
     {
@@ -311,6 +284,9 @@ public static class MeshSource
         var pair = mesh.GetMeta(Meta).AsGodotArray();
         return (pair[0].AsGodotArray(), pair[1].AsGodotArray());
     }
+
+    /// <summary>Lay a mesh's packed arrays with it (the figure cache read both).</summary>
+    public static void Lay(ArrayMesh mesh, PackedMesh packed) => _packed.AddOrUpdate(mesh, packed);
 
     /// <summary>The packed arrays of a mesh, or null (read it back from the renderer).</summary>
     public static PackedMesh? PackedOf(ArrayMesh mesh) => mesh.GetSurfaceCount() == 1 && _packed.TryGetValue(mesh, out var p) ? p : null;

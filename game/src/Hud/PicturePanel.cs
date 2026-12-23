@@ -61,7 +61,7 @@ public sealed class PicturePanel
         (PictureQuality.High, "High", "Everything on: reflections, indirect light, 4× MSAA and sharper shadows."),
     };
 
-    static readonly (float? Scale, string Label)[] Resolutions = { (null, "Preset"), (0.75f, "75%"), (1f, "Full") };
+    static readonly (float? Scale, bool Auto, string Label)[] Resolutions = { (null, true, "Auto"), (null, false, "Preset"), (0.75f, false, "75%"), (1f, false, "Full") };
     static readonly (float Scale, string Label)[] Sizes = { (0, "Auto"), (1f, "100%"), (1.25f, "125%"), (1.5f, "150%"), (2f, "200%") };
 
     public PicturePanel(GameHud hud)
@@ -83,8 +83,8 @@ public sealed class PicturePanel
 
         qualityNote = Text("NoteLabel", "", wrap: true);
         Section(column, "Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
-        Section(column, "Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => settings.Scale = r.Scale)), (Func<bool>)(() => settings.Scale == r.Scale))),
-            Text("NoteLabel", "How sharp the street is drawn. Preset follows the quality.", wrap: true));
+        Section(column, "Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
+            Text("NoteLabel", "How sharp the street is drawn. Auto starts from the quality and eases off only while the card cannot keep up.", wrap: true));
         Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.prefs.Scale - z.Scale) < 0.01f))),
             Text("NoteLabel", "Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", wrap: true));
         Section(column, "Lines over people", new (string, Action, Func<bool>)[]

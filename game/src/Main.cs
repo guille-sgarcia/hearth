@@ -6,6 +6,7 @@ using Hearth.Build;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
 using Hearth.Hud;
+using Hearth.People;
 using Hearth.Play;
 using Hearth.View;
 
@@ -30,6 +31,7 @@ namespace Hearth;
 /// against the footprints of what stands in the house; <c>--build=OPS</c> a still
 /// opens build mode and runs those <see cref="BuildScript"/> ops; <c>--hud=off</c> a still without the HUD;
 /// <c>--views=NAME@x,z[,y[,yaw[,pitch[,distance]]]];...</c> more stills of the same run from other cameras;
+/// <c>--bench[=OUT.json]</c> measures the game at fixed stops and quits (<see cref="Bench"/>);
 /// <c>--day=N</c> starts on that day; <c>--season-days=N</c> the season's length; <c>--snow=0..1</c> snow lying
 /// (a still); <c>--passers=off</c> no passers-by; <c>--max-people=N</c> draws only N of the lane's people, the
 /// played one first, then <c>--faces=ID,ID</c>, then the nearest; <c>--script=FILE</c> a scripted player (<see cref="PlayScript"/>).
@@ -95,6 +97,9 @@ public partial class Main : Node3D
         var passers = true;
         var maxPassers = Townsfolk.CAP;
         double memEvery = 0;
+        var benchEffects = false;
+        string? bench = null, benchShots = null, benchStops = null;
+        var benchFrames = (Settle: 90, Sample: 300);
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -124,6 +129,15 @@ public partial class Main : Node3D
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
                 case "--census": _census = true; break;
+                case "--bench": bench = value; break;
+                case "--bench-effects": benchEffects = true; break;
+                case "--bench-shots": benchShots = value; break;
+                case "--bench-stops": benchStops = value; break;
+                case "--bench-frames" when value.Split(',') is [var bf, var bs] && int.TryParse(bf, out var settleFor) && int.TryParse(bs, out var sampleFor): benchFrames = (settleFor, sampleFor); break;
+                case "--figure-cache" when value == "off": FigureCache.Off = true; break;
+                case "--timings": PeopleView.Timings = Field.Check = FrameKeeper.Say = true; break;
+                case "--batches" when value == "off": LaneBatches.Off = true; break;
+                case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
                 case "--mem": memEvery = double.TryParse(value, CultureInfo.InvariantCulture, out var me) && me > 0 ? me : 1; break;
                 case "--max-people" when int.TryParse(value, out var most): maxPeople = most; break;
                 case "--play": play = value; break;
@@ -155,6 +169,15 @@ public partial class Main : Node3D
                         _lookAt = new Vector3(x, 0, z);
                     break;
             }
+        }
+
+        // The bench looks at the same world, people and picture every time.
+        if (bench != null)
+        {
+            (fresh, saved, seed, hour) = (true, false, 7, 12);
+            Person.Seed = 7;
+            if (!pictureChanged) picture.Quality = PictureQuality.High;
+            pictureChanged = false;
         }
 
         // The sim first: the world it opens decides the hour the sky starts at.
@@ -197,6 +220,7 @@ public partial class Main : Node3D
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         AddChild(_view);
+        _view.Batches.Also(shells);
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
@@ -235,19 +259,30 @@ public partial class Main : Node3D
         if (_pitch is { } p) _camera.Pitch = p;
         if (_distance is { } dist) _camera.TargetDistance = dist;
 
+        if (bench != null)
+        {
+            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects };
+            AddChild(_bench);
+        }
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        // (A still and the bench want the same picture every time.)
+        if (_shot == null && bench == null) AddChild(new FrameKeeper());
         // The portrait draws at the main view's sample count, so the figures' pipelines serve both.
         _portrait.Msaa3D = GetViewport().Msaa3D;
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
-        _people.Sync(_session.Snapshot, _session.ControlledId, focus, _state);
+        _people.Sync(Drawn, _session.ControlledId, focus, _state);
         // A still holds the day until its figures are cut (see _Process).
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
     }
+
+    Bench? _bench;
+    /// <summary>The people drawn: the sim's snapshot, or the bench's cast.</summary>
+    SimSnapshot Drawn => _bench?.People(_session.Snapshot) ?? _session.Snapshot;
 
     /// <summary>--census: print what the renderer will compile (see <see cref="MemoryProbe.Census"/>) and quit.</summary>
     bool _census;
@@ -382,11 +417,12 @@ public partial class Main : Node3D
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
         ReadSim();
+        _bench?.Direct(_state);
         if (Watched() is { } watched) _lookAt = watched;
         // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
         _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
-        _people.Sync(_session.Snapshot, _session.ControlledId, near, _state);
+        _people.Sync(Drawn, _session.ControlledId, near, _state);
         _portrait.Follow(_session.ControlledId, delta);
         Listen(delta);
         FrameTalk();

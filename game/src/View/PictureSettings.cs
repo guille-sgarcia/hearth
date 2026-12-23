@@ -16,9 +16,15 @@ public sealed class PictureSettings
 {
     public const string Path = "user://picture.json";
 
+    /// <summary>The preset last put on the picture.</summary>
+    public static PictureQuality? Applied { get; private set; }
+
     public PictureQuality Quality { get; set; } = PictureQuality.High;
     /// <summary>3D render scale (1 is full resolution). Null takes the preset's.</summary>
     public float? Scale { get; set; }
+
+    /// <summary>With no scale of its own: let the scale follow the frame rate (<see cref="FrameKeeper"/>). Off, the preset's scale holds.</summary>
+    public bool Auto { get; set; } = true;
 
     /// <summary>Settings kept from the last session; defaults where there are none or they do not read.</summary>
     public static PictureSettings Load()
@@ -32,6 +38,7 @@ public sealed class PictureSettings
             if (read is null) return settings;
             if (System.Enum.TryParse<PictureQuality>(read.Quality, true, out var q)) settings.Quality = q;
             if (read.Scale is > 0.25f and <= 2f) settings.Scale = read.Scale;
+            settings.Auto = read.Auto;
             return settings;
         }
         catch (System.Exception)
@@ -43,7 +50,7 @@ public sealed class PictureSettings
     public void Save()
     {
         using var file = FileAccess.Open(Path, FileAccess.ModeFlags.Write);
-        file?.StoreString(JsonSerializer.Serialize(new Stored { Quality = Quality.ToString().ToLowerInvariant(), Scale = Scale }, Json));
+        file?.StoreString(JsonSerializer.Serialize(new Stored { Quality = Quality.ToString().ToLowerInvariant(), Scale = Scale, Auto = Auto }, Json));
     }
 
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -52,6 +59,7 @@ public sealed class PictureSettings
     {
         public string Quality { get; set; } = "high";
         public float? Scale { get; set; }
+        public bool Auto { get; set; } = true;
     }
 
     /// <summary>
@@ -61,6 +69,21 @@ public sealed class PictureSettings
     /// </summary>
     public static float AmbientScale { get; private set; } = 1f;
     const float LowAmbient = 0.3f;
+
+    /// <summary>The applied preset's own render scale.</summary>
+    public static float PresetScale { get; private set; } = 1;
+    /// <summary>How often settings were applied: each time the scale starts again from the preset's.</summary>
+    public static int Times { get; private set; }
+    /// <summary>The applied settings let the scale follow the frame rate.</summary>
+    public static bool Following { get; private set; }
+
+    /// <summary>Draw the scene at a share of the window's resolution; below full it is scaled up along its edges, not blurred up.</summary>
+    public static void SetScale(Viewport viewport, float scale)
+    {
+        viewport.Scaling3DMode = scale < 0.99f ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
+        viewport.FsrSharpness = 0.3f;
+        viewport.Scaling3DScale = scale;
+    }
 
     /// <summary>Reads "low", "medium" or "high".</summary>
     public static bool TryParse(string text, out PictureQuality quality) =>
@@ -73,6 +96,7 @@ public sealed class PictureSettings
     public void Apply(Viewport viewport, Environment env, DirectionalLight3D? sun)
     {
         var q = Quality;
+        Applied = q;
         AmbientScale = q == PictureQuality.Low ? LowAmbient : 1f;
         env.SdfgiEnabled = q != PictureQuality.Low;
         env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;
@@ -98,8 +122,14 @@ public sealed class PictureSettings
             _ => Viewport.AnisotropicFiltering.Disabled,
         };
         viewport.ScreenSpaceAA = q == PictureQuality.Low ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
-        viewport.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
-        viewport.Scaling3DScale = Scale ?? (q == PictureQuality.Low ? 0.75f : 1f);
+        // How far off, in pixels, a lighter mesh may be from the full one.
+        viewport.MeshLodThreshold = q switch { PictureQuality.High => 1f, PictureQuality.Medium => 1.5f, _ => 2.5f };
+        PresetScale = q == PictureQuality.Low ? 0.75f : 1f;
+        Following = Scale is null && Auto;
+        Times++;
+        SetScale(viewport, Scale ?? PresetScale);
+        // The bounced light at half the picture's resolution on Medium: it is soft, and the most of what it costs.
+        RenderingServer.GISetUseHalfResolution(q != PictureQuality.High);
         viewport.PositionalShadowAtlasSize = q switch { PictureQuality.High => 4096, PictureQuality.Medium => 2048, _ => 1024 };
         viewport.PositionalShadowAtlas16Bits = q != PictureQuality.High;
 

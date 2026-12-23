@@ -286,7 +286,15 @@ public static class Occupy
         SetWalkField(ashBath ? AshBath.Close(next) : next);
     }
 
-    private static bool HitsSpan(SolidSpan span, Vec2 point, double radius) => Geom.DistToSegment(span.A, span.B, point) <= span.Thickness / 2 + radius;
+    private static bool HitsSpan(SolidSpan span, Vec2 point, double radius)
+    {
+        var reach = span.Thickness / 2 + radius;
+        // Well outside the span's box is outside the span: path smoothing asks this of every span, every 10 cm.
+        var far = reach + 1e-6;
+        if ((point.X < span.A.X - far && point.X < span.B.X - far) || (point.X > span.A.X + far && point.X > span.B.X + far)) return false;
+        if ((point.Z < span.A.Z - far && point.Z < span.B.Z - far) || (point.Z > span.A.Z + far && point.Z > span.B.Z + far)) return false;
+        return Geom.DistToSegment(span.A, span.B, point) <= reach;
+    }
 
     public static StairPortal? OnStair(Vec2 point, double story)
     {
@@ -309,10 +317,9 @@ public static class Occupy
     {
         if (story != 0)
         {
-            var plates = field.Floors.Where((plate) => plate.Story == story);
-            var inside = plates.Any((plate) => Geom.PointInPolygon(point, plate.Polygon));
-            var stair = OnStair(point, story);
-            if (!inside && stair == null) return true;
+            var inside = false;
+            foreach (var plate in field.Floors) if (plate.Story == story && Geom.PointInPolygon(point, plate.Polygon)) { inside = true; break; }
+            if (!inside && OnStair(point, story) == null) return true;
         }
         foreach (var span in field.Solids)
         {

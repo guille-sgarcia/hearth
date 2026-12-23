@@ -59,6 +59,16 @@ public partial class OrbitCamera : Camera3D
         _pullLeft = seconds;
     }
 
+    /// <summary>Go to the framing asked for at once, with no glide.</summary>
+    public void Snap()
+    {
+        Distance = _framed = TargetDistance;
+        _primed = false;
+        _pullLeft = 0;
+        _pull = new Spring(0);
+        _pitchBreath = new Spring(0);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         switch (e)
@@ -81,6 +91,9 @@ public partial class OrbitCamera : Camera3D
                 break;
         }
     }
+
+    readonly PhysicsShapeQueryParameters3D _sight = new() { Shape = new SphereShape3D { Radius = 0.3f } };
+    Godot.Collections.Array<Rid>? _sightIgnore;
 
     public override void _Process(double delta)
     {
@@ -125,16 +138,11 @@ public partial class OrbitCamera : Camera3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space is not null)
         {
-            var shape = new SphereShape3D { Radius = 0.3f };
-            var query = new PhysicsShapeQueryParameters3D
-            {
-                Shape = shape,
-                Transform = new Transform3D(Basis.Identity, focus),
-                Motion = dir * Distance,
-                CollisionMask = SightMask,
-                Exclude = Ignore,
-            };
-            var hit = space.CastMotion(query);
+            _sight.Transform = new Transform3D(Basis.Identity, focus);
+            _sight.Motion = dir * Distance;
+            _sight.CollisionMask = SightMask;
+            if (!ReferenceEquals(_sightIgnore, Ignore)) _sight.Exclude = _sightIgnore = Ignore;
+            var hit = space.CastMotion(_sight);
             if (hit.Length == 2 && hit[0] < 1f) limit = Mathf.Max(Nearest, hit[0] * Distance - 0.25f);
         }
         var gap = limit - _framed;

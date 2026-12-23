@@ -82,9 +82,35 @@ public static class Simulate
         return (job with { BankedSimSeconds = banked, StepIndex = stepIndex, BlocksOnStep = blocksOnStep }, wages);
     }
 
+    private static bool AnyoneEarns(EconomyState state, IReadOnlyList<Presence> presences, double from, double to)
+    {
+        for (var i = 0; i < presences.Count; i++)
+            for (var j = i + 1; j < presences.Count; j++)
+                if (string.Equals(presences[i].CharacterId, presences[j].CharacterId, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"duplicate presence for {presences[j].CharacterId}");
+        foreach (var household in state.Households)
+        {
+            foreach (var job in household.Employments)
+            {
+                Presence? presence = null;
+                for (var i = 0; i < presences.Count && presence == null; i++) if (string.Equals(presences[i].CharacterId, job.CharacterId, StringComparison.Ordinal)) presence = presences[i];
+                if (presence == null) continue;
+                Career? career = null;
+                foreach (var item in state.Careers) if (item.Id == job.CareerId) { career = item; break; }
+                if (career == null || Time.ShiftSecondsInInterval(from, to, career.ShiftStartSeconds, career.ShiftEndSeconds) == 0) continue;
+                var place = Places.PlaceById(state.City, job.WorkplacePlaceId);
+                if (place != null && place.Kind == "workplace" && Places.IsInsidePlace(place, new Point(presence.X, presence.Z))) return true;
+            }
+        }
+        return false;
+    }
+
     private static EconomyState ApplyWork(EconomyState state, IReadOnlyList<Presence> presences, double from, double to)
     {
         if (to <= from) return state;
+        // Nobody at a workplace in its hours (most of the day): nothing changes, and the ledger, which
+        // grows for as long as the city runs, is not copied to find that out.
+        if (!AnyoneEarns(state, presences, from, to)) return state;
         var where = PresenceMap(presences);
         var ledger = state.Ledger.ToList();
         var any = false;
@@ -188,6 +214,22 @@ public static class Simulate
     /// Wages count only while someone is inside their workplace during the shift.
     /// Rent is taken when the clock reaches a due time, before later wages.
     /// </summary>
+    /// <summary>
+    /// Whether <see cref="Advance"/> over this interval could only move the clock, wherever anyone stands: no
+    /// rent or day turning, no stall open and no career in its hours. True for much of the day and all night,
+    /// and it saves working out who is where.
+    /// </summary>
+    public static bool OnlyTimePasses(EconomyState state, double elapsedSimSeconds)
+    {
+        if (!JsMath.IsSafeInteger(elapsedSimSeconds) || elapsedSimSeconds <= 0) return false;
+        var from = state.ClockSimSeconds;
+        var end = from + elapsedSimSeconds;
+        if (Time.RentDueWithin(from, end, state.RentPeriodSimSeconds) || Time.RentDueWithin(from, end, Time.DAY_SIM_SECONDS)) return false;
+        foreach (var stall in state.Stalls) if (stall.Open) return false;
+        foreach (var career in state.Careers) if (Time.ShiftSecondsInInterval(from, end, career.ShiftStartSeconds, career.ShiftEndSeconds) != 0) return false;
+        return true;
+    }
+
     public static EconomyState Advance(EconomyState state, IReadOnlyList<Presence> presences, double elapsedSimSeconds)
     {
         if (!JsMath.IsSafeInteger(elapsedSimSeconds) || elapsedSimSeconds < 0)
@@ -197,6 +239,13 @@ public static class Simulate
         if (elapsedSimSeconds == 0) return state;
 
         var end = state.ClockSimSeconds + elapsedSimSeconds;
+        // Most calls are a fraction of a sim minute with no day or rent period turning in it.
+        if (!Time.RentDueWithin(state.ClockSimSeconds, end, state.RentPeriodSimSeconds) && !Time.RentDueWithin(state.ClockSimSeconds, end, Time.DAY_SIM_SECONDS))
+        {
+            var worked = ApplyWork(state, presences, state.ClockSimSeconds, end);
+            worked = Stalls.AccrueStallWork(worked, presences, state.ClockSimSeconds, end);
+            return worked with { ClockSimSeconds = end };
+        }
         var dues = new HashSet<double>(Time.RentDueTimes(state.ClockSimSeconds, end, state.RentPeriodSimSeconds));
         var mornings = new HashSet<double>(Time.RentDueTimes(state.ClockSimSeconds, end, Time.DAY_SIM_SECONDS));
         var marks = dues.Concat(mornings).Distinct().OrderBy((value) => value).ToList();

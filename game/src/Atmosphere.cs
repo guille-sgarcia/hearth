@@ -32,6 +32,9 @@ public partial class Atmosphere : Node3D
 
     float _grey = -1;
 
+    /// <summary>Take on the weather at once instead of over a few seconds.</summary>
+    public void Settle() => _grey = -1;
+
     public override void _Ready()
     {
         _sky = new LaneSky();
@@ -110,7 +113,25 @@ public partial class Atmosphere : Node3D
         Apply(0);
     }
 
-    public override void _Process(double delta) => Apply((float)delta);
+    // The light creeps with the hour: a tenth of a second is a fortieth of a degree of sun. Each step moves the sun, the sky's
+    // light and two dozen settings, so it is taken that often, and at once when the weather or the hour jumps.
+    const float Beat = 0.1f;
+    float _since;
+    (WeatherKind Weather, float Overcast, float Snow) _shown;
+    float _shownHour = -1;
+
+    public override void _Process(double delta)
+    {
+        var dt = (float)delta;
+        _sky.Drift(WindNow, dt);
+        _since += dt;
+        var asked = (Weather, Overcast, SnowLying);
+        if (_since < Beat && _grey >= 0 && asked == _shown && Mathf.Abs(Hour - _shownHour) < 0.02f) return;
+        _shown = asked;
+        _shownHour = Hour;
+        Apply(_since);
+        _since = 0;
+    }
 
     static float Smooth(float a, float b, float x)
     {

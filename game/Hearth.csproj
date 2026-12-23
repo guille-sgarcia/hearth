@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <RootNamespace>Hearth</RootNamespace>
+    <!-- Running from the editor or the command line uses the Debug build: it is compiled optimised too, since the figure
+         cutter, the poses and the sim are all maths (unoptimised they took about twice as long). -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
     <!-- The simulation is its own Godot-free library so it runs headless under dotnet test. -->

@@ -271,6 +271,9 @@ public static class Stalls
     /// <summary>Shift time the hired clerk actually stood an open stall.</summary>
     public static EconomyState AccrueStallWork(EconomyState state, IReadOnlyList<Presence> presences, double from, double to)
     {
+        var open = false;
+        foreach (var stall in state.Stalls) if (stall.Open) { open = true; break; }
+        if (!open) return state;
         var present = new Dictionary<string, Presence>(StringComparer.Ordinal);
         foreach (var presence in presences) present[presence.CharacterId] = presence;
         var changed = false;

@@ -6,6 +6,35 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## A cheaper lane (`game/`), 23 Dec 2026
+
+How it works and how to measure it are in `game/README.md` (Measure it, Speed). The target was a tenth of each cost. Two stops got there for triangles; most costs fell to between a half and an eighth.
+
+**Counts at the bench's stops, High, 1280x720** (`game/bench/baseline.json` → `now.json`). These do not depend on the machine.
+
+| |street|Ash House|people|rain|night|
+|---|---|---|---|---|---|
+|draw calls|1,328 → 440|353 → 152|299 → 177|514 → 271|1,328 → 441|
+|triangles|3.51M → 0.25M|1.20M → 0.16M|1.32M → 0.57M|3.49M → 0.57M|3.51M → 0.25M|
+|shadow draw calls|1,355 → 196|1,183 → 368|586 → 123|1,359 → 467|626 → 72|
+|shadow triangles|3.51M → 0.31M|5.13M → 1.00M|2.61M → 1.23M|10.24M → 1.72M|0.22M → 0.14M|
+|garbage a frame, KB|168 → 11|398 → 9|79 → 9|77 → 11|76 → 11|
+
+- The scene holds 1,160 surfaces (was 2,071), 632 materials (906) and 898 mesh nodes (1,889).
+- Script time a frame without a renderer: 7.2/11.6/6.3/7.1/6.9 ms → 2.1/2.5/3.0/4.9/2.8. One sim substep: 224 → 154 µs, results identical.
+- A second launch has everyone in after 19-34 s without a renderer (first launch 65-88 s; before the work 70 s). So a first launch is not faster.
+- Video memory went up by about a tenth (1,603 → 1,781 MB at the night stop): the lighter copies and merged lane are held beside the originals.
+
+**Bugs found on the way and fixed**
+- At 9 m a person could lose their skin for a few centimetres of camera distance (neither copy drawn).
+- Roof edge boards went missing when a house was merged while the cutaway had it squashed.
+- A skirt's print smeared and buttons blurred in the first LODs.
+
+**Weak or not known**
+- Nothing here ran on a graphics card. Fps, GPU time, the automatic resolution's steps on a real card and the cost of each effect on High are unmeasured.
+- Frames of 50-120 ms still happen while figures arrive.
+- On the software renderer people arrive later than before (302 s against 115 s in one paired run), because cutting now gives way to the picture and there the picture takes every core.
+
 ## Bodies and clothes in motion (`game/`), 22 Dec 2026
 
 How it works, the bone order and the tools are in `game/README.md` (Bodies and clothes in motion).

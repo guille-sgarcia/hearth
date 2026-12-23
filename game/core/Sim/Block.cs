@@ -114,8 +114,29 @@ public static class BlockLife
 
     sealed record Street(List<string> ResidentIds, List<string> OpenShopIds, double Pull);
 
-    static Street ReadStreet(World world)
+    /// <summary>The street as it is, reusing the record's own lists while they still say the same (nearly every substep).</summary>
+    static Street ReadStreet(World world, NeighborhoodRecord? record = null)
     {
+        if (record?.ResidentIds is { } were && record.OpenShopIds is { } open && were.Count == world.Agents.Count)
+        {
+            var same = true;
+            for (var i = 0; i < were.Count && same; i++)
+            {
+                if (i > 0 && string.CompareOrdinal(were[i - 1], were[i]) >= 0) same = false;
+                var here = false;
+                foreach (var agent in world.Agents) if (agent.Id == were[i]) { here = true; break; }
+                same &= here;
+            }
+            var at = 0;
+            foreach (var site in Workplaces.WORK_SITES)
+            {
+                if (!same) break;
+                if (!ShopOpen(site.Id, world.Clock.Day, world.Clock.Minute)) continue;
+                if (at >= open.Count || open[at] != site.Id) same = false;
+                at++;
+            }
+            if (same && at == open.Count) return new Street(were, open, StreetPull(were.Count, open.Count, Workplaces.WORK_SITES.Count));
+        }
         var residentIds = JsMath.SortStrings(world.Agents.Select((agent) => agent.Id));
         var openShopIds = Workplaces.WORK_SITES.Where((site) => ShopOpen(site.Id, world.Clock.Day, world.Clock.Minute)).Select((site) => site.Id).ToList();
         return new Street(residentIds, openShopIds, StreetPull(residentIds.Count, openShopIds.Count, Workplaces.WORK_SITES.Count));
@@ -159,8 +180,8 @@ public static class BlockLife
     {
         world.Neighborhood ??= FreshNeighborhood(world);
         var record = world.Neighborhood;
-        var street = ReadStreet(world);
-        if (!SameIds(record.ResidentIds, street.ResidentIds))
+        var street = ReadStreet(world, record);
+        if (!ReferenceEquals(record.ResidentIds, street.ResidentIds) && !SameIds(record.ResidentIds, street.ResidentIds))
         {
             if (street.ResidentIds.Count > record.ResidentIds.Count) PushDrift(record, "Someone moved onto the block");
             else if (street.ResidentIds.Count < record.ResidentIds.Count) PushDrift(record, "Someone left the block");

@@ -30,15 +30,15 @@ public static class SimLoop
     static void MaybeDecide(World world, Agent agent)
     {
         if (agent.Role != "resident") return;
-        var running = Channels.RunningActivities(agent);
-        var stroll = running.Count == 1 && running[0].Type == "go" && running[0].Next!.Type == "idle" ? running[0] : null;
+        var (running, only) = Channels.Running(agent);
+        var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" ? only : null;
         var due = NowMinutes(world) >= agent.ThinkAt;
         var pulledAt = PULLED_AT.GetValue(world, _ => new Dictionary<string, double>());
         var last = pulledAt.TryGetValue(agent.Id, out var at) ? at : double.NegativeInfinity;
         var pulled = !due && stroll != null && NowMinutes(world) >= last + PULL_WAIT && MotivePull(world, agent);
-        if (running.Count > 0 && !(stroll != null && (due || pulled))) return;
+        if (running > 0 && !(stroll != null && (due || pulled))) return;
         // Live mode: a person whose autonomy is off chooses nothing; low takes only pressing needs.
-        if (!world.LifeOff && running.Count == 0 && NowMinutes(world) < agent.ThinkAt && Autonomy.LevelOf(agent) == "low") return;
+        if (!world.LifeOff && running == 0 && NowMinutes(world) < agent.ThinkAt && Autonomy.LevelOf(agent) == "low") return;
         if (!Autonomy.MayThink(world, agent))
         {
             agent.ThinkAt = NowMinutes(world) + 5;
@@ -101,7 +101,8 @@ public static class SimLoop
         Restock(world, before);
         Town.Tick(world, simMinutes, before, newDay);
         SocialModel.MarkSpeaking(world);
-        var player = world.Agents.FirstOrDefault(agent => agent.Role == "player");
+        Agent? player = null;
+        if (world.Control is { Interact: true }) foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
         if (player != null && world.Control != null && world.Control.Interact)
         {
             world.Control.Interact = false;

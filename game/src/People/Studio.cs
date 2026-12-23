@@ -17,6 +17,7 @@ namespace Hearth.People;
 /// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
 /// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
 /// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
+/// <item><c>--lods=off</c> the full cut at any distance; <c>--tier=1|2</c> that lighter copy from any distance.</item>
 /// <item><c>--motion=NAME[,NAME...]</c> film a scripted motion (<see cref="MotionScript"/>: walk, run, sit, stairs, lie, wind...)
 /// into one contact sheet: a row per motion, <c>--cols=</c> pictures across it. Every figure of the row does it. Use <c>--view=</c>, <c>--yaw=</c>, <c>--zoom=</c>.</item>
 /// </list>
@@ -165,6 +166,8 @@ public partial class Studio : Node3D
         string view = args.TryGetValue("view", out var v) ? v : "front";
         float zoom = args.TryGetValue("zoom", out var z) ? F(z) : 1;
 
+        FigureMesh.NoLods = args.TryGetValue("lods", out var lods) && lods == "off";
+        if (args.TryGetValue("tier", out var tier)) Figure.Shown = int.Parse(tier);
         Backdrop();
         HumanAsset.Load();
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();

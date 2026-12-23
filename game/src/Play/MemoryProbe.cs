@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using Godot;
@@ -102,6 +103,42 @@ public partial class MemoryProbe : Node
         return lines.ToString();
     }
 
+    /// <summary>What stands in the scene: mesh nodes, surfaces, materials, lights with shadows, bodies, nodes with a process step.</summary>
+    public static System.Text.Json.Nodes.JsonObject Counts(Node root)
+    {
+        int nodes = 0, meshes = 0, surfaces = 0, multi = 0, shadows = 0, bodies = 0, processing = 0;
+        long triangles = 0;
+        var materials = new HashSet<Material>();
+        // (Who the surfaces belong to: the two nodes under the scene, "LaneView/PorchLights".)
+        var owners = new Dictionary<string, (int Surfaces, long Triangles)>();
+        void Visit(Node node, int depth, string owner)
+        {
+            if (depth is 2 or 3) owner = owner == "" ? node.Name.ToString() : $"{owner}/{node.Name}";
+            nodes++;
+            if (node.IsProcessing()) processing++;
+            if (node is CollisionObject3D) bodies++;
+            if (node is Light3D { ShadowEnabled: true, Visible: true }) shadows++;
+            if (node is MultiMeshInstance3D) multi++;
+            if (node is MeshInstance3D { Mesh: { } mesh } mi && mi.Layers != 0)
+            {
+                meshes++;
+                for (var i = 0; i < mesh.GetSurfaceCount(); i++)
+                {
+                    surfaces++;
+                    long own = mesh is ArrayMesh am ? Math.Max(am.SurfaceGetArrayIndexLen(i), am.SurfaceGetArrayIndexLen(i) == 0 ? am.SurfaceGetArrayLen(i) : 0) / 3 : 0;
+                    triangles += own;
+                    if (mi.IsVisibleInTree()) owners[owner] = owners.GetValueOrDefault(owner) is var had ? (had.Surfaces + 1, had.Triangles + own) : default;
+                    if (mi.GetActiveMaterial(i) is { } mat) materials.Add(mat);
+                }
+            }
+            foreach (var child in node.GetChildren()) Visit(child, depth + 1, owner);
+        }
+        Visit(root, 0, "");
+        var by = new System.Text.Json.Nodes.JsonObject();
+        foreach (var (name, had) in owners.OrderByDescending((o) => o.Value.Surfaces).Take(24)) by[name] = $"{had.Surfaces} surfaces, {had.Triangles} triangles";
+        return new() { ["by_owner"] = by, ["nodes"] = nodes, ["mesh_nodes"] = meshes, ["surfaces"] = surfaces, ["materials"] = materials.Count, ["multimeshes"] = multi, ["mesh_triangles"] = triangles, ["shadow_lights"] = shadows, ["physics_bodies"] = bodies, ["processing_nodes"] = processing };
+    }
+
     static string Features(StandardMaterial3D m)
     {
         var on = new System.Collections.Generic.List<string>();
@@ -156,7 +193,7 @@ public partial class MemoryProbe : Node
 
     static long Kb(string line)
     {
-        var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return parts.Length >= 2 && long.TryParse(parts[1], out var kb) ? kb : 0;
     }
 }

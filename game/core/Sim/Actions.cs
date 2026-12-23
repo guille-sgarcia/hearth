@@ -33,9 +33,10 @@ public static partial class Actions
     /// <summary>Keep or clear what the hands hold, from the action underway. A camera change does not call this.</summary>
     public static void SyncHands(Agent agent)
     {
-        var running = new[] { agent.Channels?.Posture, agent.Channels?.Hands, agent.Channels?.Attention, agent.Action };
-        foreach (var action in running)
+        var channels = agent.Channels;
+        for (var i = 0; i < 4; i++)
         {
+            var action = i switch { 0 => channels?.Posture, 1 => channels?.Hands, 2 => channels?.Attention, _ => agent.Action };
             if (action?.Type == "use" && action.Clip != null && action.Clip.Length > 0 && HELD_CLIPS.Contains(action.Clip) && (action.Stage ?? "hold") != "exit")
             {
                 agent.Hands = new Hands { ObjectId = action.ObjectId!, Clip = action.Clip };
