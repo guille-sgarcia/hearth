@@ -156,8 +156,11 @@ public partial class Figure : Node3D
     static float Reach(int tier) => Shown is { } only ? tier <= only ? 0.01f : 10000 : FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
 
     /// <summary>
-    /// Give a mesh its lighter copies, each drawn in its own band of distance: they share the skeleton and the material,
-    /// and differ from the near cut by less than a pixel where they take over.
+    /// Give a mesh its lighter copies, each drawn from its own distance on: they share the skeleton and the material,
+    /// and differ from the near cut by less than a pixel where they take over. The renderer measures a distance to the
+    /// middle of a mesh's own box, and the copies' boxes differ by centimetres, so two bands that meet at one number
+    /// leave a gap where neither is drawn. Instead each finer copy asks the coarser one (its visibility parent), and is
+    /// drawn exactly when that one is still too near.
     /// </summary>
     List<MeshInstance3D> Tier(MeshInstance3D near, FigureCut cut, int number)
     {
@@ -167,9 +170,9 @@ public partial class Figure : Node3D
         {
             if (cut.LightMesh(number, t) is not { } mesh) continue;
             var mi = new MeshInstance3D { Name = $"{near.Name}_{t + 1}", Mesh = mesh, Skin = near.Skin, MaterialOverride = near.MaterialOverride, VisibilityRangeBegin = Reach(t + 1) };
-            last.VisibilityRangeEnd = Reach(t + 1);
             Skeleton.AddChild(mi);
             mi.Skeleton = mi.GetPathTo(Skeleton);
+            last.VisibilityParent = last.GetPathTo(mi);
             made.Add(mi);
             last = mi;
         }
@@ -184,7 +187,7 @@ public partial class Figure : Node3D
     public void Only(MeshInstance3D near)
     {
         if (!_light.Remove(near, out var made)) return;
-        near.VisibilityRangeEnd = 0;
+        near.VisibilityParent = new NodePath();
         foreach (var mi in made) mi.QueueFree();
     }
 
