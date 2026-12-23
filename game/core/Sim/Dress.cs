@@ -85,6 +85,18 @@ public static class Away
     static readonly ConditionalWeakTable<Agent, Stamp> posed = new();
     static readonly string[] CHANNELS = { "posture", "hands", "attention" };
 
+    internal static void Note(Agent agent, RunNote note)
+    {
+        if (presence.TryGetValue(agent, out var seen) && !seen.Value) note.Away = true;
+        if (posed.TryGetValue(agent, out var was)) (note.PosedDay, note.PosedBand, note.PosedSky) = (was.Day, was.Band, was.Sky);
+    }
+
+    internal static void Restore(Agent agent, bool away, (double Day, double Band, string Sky)? was)
+    {
+        if (away) presence.AddOrUpdate(agent, new Seen { Value = false });
+        if (was is { } at) posed.AddOrUpdate(agent, new Stamp(at.Day, at.Band, at.Sky));
+    }
+
     static Stamp StampOf(World world) => new(
         world.Clock.Day,
         Math.Floor(Calendar.HourClock(world.Clock.Minute)),

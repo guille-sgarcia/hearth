@@ -27,6 +27,9 @@ public static class SimLoop
     static readonly ConditionalWeakTable<World, Dictionary<string, double>> PULLED_AT = new();
     const double PULL_WAIT = 1;
 
+    internal static double? PulledAt(World world, Agent agent) => PULLED_AT.TryGetValue(world, out var all) && all.TryGetValue(agent.Id, out var at) && NowMinutes(world) < at + PULL_WAIT ? at : null;
+    internal static void SetPulled(World world, Agent agent, double at) => PULLED_AT.GetValue(world, _ => new Dictionary<string, double>())[agent.Id] = at;
+
     static void MaybeDecide(World world, Agent agent)
     {
         if (agent.Role != "resident") return;

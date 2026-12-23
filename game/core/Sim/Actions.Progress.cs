@@ -532,6 +532,9 @@ public static partial class Actions
 
     static readonly ConditionalWeakTable<Agent, StrongBox<double>> SHIFTED = new();
 
+    internal static double? ShiftOf(Agent agent) => SHIFTED.TryGetValue(agent, out var box) ? box.Value : null;
+    internal static void SetShift(Agent agent, double revision) => SHIFTED.AddOrUpdate(agent, new StrongBox<double>(revision));
+
     static bool ShiftedAt(Agent agent, double revision) => SHIFTED.TryGetValue(agent, out var box) && box.Value == revision;
 
     static bool HeadingTo(Agent agent, double x, double z)

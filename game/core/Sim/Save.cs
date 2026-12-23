@@ -31,6 +31,7 @@ public static class SaveFormat
     static void WriteWorld(Utf8JsonWriter writer, World world, bool typeScriptOnly)
     {
         SocialModel.EnsureSociety(world);
+        RunNote.Take(world);
         writer.WriteStartObject();
         Write(writer, "schemaVersion", world.SchemaVersion);
         Write(writer, "seed", world.Seed);
@@ -126,6 +127,19 @@ public static class SaveFormat
     /// <summary>deserializeWorld(raw): read a save, upgrade it to the current schema and repair it.</summary>
     public static World LoadWorld(string raw)
     {
+        try
+        {
+            return Read(raw);
+        }
+        catch (Exception error) when (error is not InvalidDataException and not OutOfMemoryException)
+        {
+            // Damaged in a way nothing below repairs: a refusal the caller can tell the player of, not a crash.
+            throw new InvalidDataException($"Save is damaged ({error.GetType().Name}: {error.Message})", error);
+        }
+    }
+
+    static World Read(string raw)
+    {
         JsonDocument document;
         try
         {
@@ -189,6 +203,7 @@ public static class SaveFormat
         HomeHousing.EnsureTenure(world);
         if (world.Economy == null || world.BondCity == null || world.Building == null) Link.AttachModules(world);
         else Link.EnsureBondPeople(world);
+        world.Economy = CleanPurses(world.Economy!);
         SocialModel.EnsureSociety(world);
         world.Duties = Duties.EnsureDuties(Has(world, "duties") ? world.Duties : null);
         world.AgeYearsPerDay = Aging.CleanAgeSpeed(Has(world, "ageYearsPerDay") ? world.AgeYearsPerDay : null);
@@ -196,7 +211,53 @@ public static class SaveFormat
         LifeSave.CleanWorld(world);
         Town.Ensure(world);
         BuildLife.SettleBath(world);
+        if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
+        RunNote.Restore(world);
+        // (Their mood is worked out once a sim minute and not saved: worked out again now, not nought until the next.)
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Life == null) continue;
+            var felt = agent.Emotion;
+            Moods.Refresh(world, agent);
+            agent.Emotion = felt;
+        }
         return world;
+    }
+
+    /// <summary>What a day cannot be played without and nothing above makes good: the first of it that is missing, or null.</summary>
+    static string? Broken(World world)
+    {
+        if (!double.IsFinite(world.Clock.Day) || !double.IsFinite(world.Clock.Minute)) return "the clock";
+        if (world.Agents.Count == 0) return "nobody in it";
+        foreach (var agent in world.Agents)
+            if (string.IsNullOrEmpty(agent.Id) || agent.Name == null || agent.Traits == null || !double.IsFinite(agent.X) || !double.IsFinite(agent.Z)) return $"the person {agent.Id}";
+        if (world.Households.Any((home) => home?.Id == null || home.MemberIds == null || home.HomeChunkId == null)) return "a household";
+        if (world.Relationships.Any((row) => row?.A == null || row.B == null)) return "a relationship";
+        if (world.ActiveChunks == null) return "the street";
+        if (world.Economy is not { Ledger: not null, Careers: not null, City.Places: not null } economy || economy.Careers.Any((c) => c == null) || economy.City.Places.Any((p) => p == null)) return "the town's money";
+        if (economy.Households.Any((home) => home?.Employments == null || home.Employments.Any((job) => job == null))) return "a job";
+        if (world.Building is not { Walls: not null, Openings: not null, Stairs: not null, Furniture: not null }) return "the house";
+        return null;
+    }
+
+    /// <summary>Every purse adds up, or the first wage paid into it stopped the day.</summary>
+    static Hearth.Core.Economy.EconomyState CleanPurses(Hearth.Core.Economy.EconomyState economy)
+    {
+        static bool Marks(double value) => double.IsFinite(value) && value >= 0 && value == Math.Floor(value);
+        static bool Sound(Hearth.Core.Economy.Household home) => Marks(home.Marks) && double.IsFinite(home.Arrears) && home.Arrears >= 0
+            && Shares(home) && home.Envelopes is { } held && Hearth.Core.Economy.Money.EnvelopeSum(held) == home.Marks && Marks(held.Shelter) && Marks(held.Provisions) && Marks(held.Leisure);
+        static bool Shares(Hearth.Core.Economy.Household home) => home.BudgetShares is { } s && Marks(s.Shelter) && Marks(s.Provisions) && Marks(s.Leisure) && s.Shelter + s.Provisions + s.Leisure == 100;
+        if (economy.Households.All(Sound)) return economy;
+        return economy with
+        {
+            Households = economy.Households.Select((home) =>
+            {
+                if (Sound(home)) return home;
+                var marks = double.IsFinite(home.Marks) ? Math.Max(0, Math.Floor(home.Marks)) : 0;
+                var shares = Shares(home) ? home.BudgetShares : Hearth.Core.Economy.Catalog.DEFAULT_BUDGET_SHARES;
+                return home with { Marks = marks, Arrears = double.IsFinite(home.Arrears) ? Math.Max(0, home.Arrears) : 0, BudgetShares = shares, Envelopes = Hearth.Core.Economy.Money.Allocate(marks, shares) };
+            }).ToList(),
+        };
     }
 
     static void RepairAgent(Agent agent, World world)
@@ -257,7 +318,53 @@ public static class SaveFormat
         LookApply.SetLook(agent, look, LookData.CATALOGUE);
         Aging.CleanAgentLife(agent);
         LifeSave.CleanAgent(agent);
+        CleanDoing(agent);
     }
+
+    /// <summary>What they were in the middle of: anything half there is let go of, and they choose again.</summary>
+    static void CleanDoing(Agent agent)
+    {
+        if (agent.Channels is { } channels)
+        {
+            if (!Whole(channels.Posture)) channels.Posture = null;
+            if (!Whole(channels.Hands)) channels.Hands = null;
+            if (!Whole(channels.Attention)) channels.Attention = null;
+            if (channels.Paused == null || channels.Paused.Any((item) => item?.Action == null || item.Channel == null || !Whole(item.Action)))
+                channels.Paused = (channels.Paused ?? new()).Where((item) => item?.Action != null && item.Channel != null && Whole(item.Action)).ToList();
+        }
+        if (!Whole(agent.Action)) agent.Action = null;
+        // What the save wrote out twice (as their action and in its channel) is one thing again: as two, time in it was counted on one of them only.
+        else if (agent.Action != null && agent.Channels is { } body)
+            foreach (var part in new[] { body.Posture, body.Hands, body.Attention })
+                if (part != null && part.Type == agent.Action.Type && (part.Type is not ("use" or "talk" or "shift" or "go") || Channels.SameActivity(part, agent.Action))) { agent.Action = part; break; }
+        if (agent.Queue != null && agent.Queue.Any((item) => item == null)) agent.Queue = agent.Queue.Where((item) => item != null).ToList();
+    }
+
+    static bool Whole(Action? action) => action == null || (action.Type switch
+    {
+        "go" => action.Next is { } next && Whole(next) && Walkable(action.Waypoints),
+        "ride" => Whole(action.Aim) && Walkable(action.Waypoints),
+        "use" => action.ObjectId != null && action.Verb != null && (action.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(action.Clip)) && Finite(action.Remaining) && (action.StageTime == null || Finite(action.StageTime)),
+        "talk" => action.PartnerId != null && Finite(action.Remaining),
+        "shift" => action.WorkplaceId != null && Finite(action.Banked),
+        null or "" => false,
+        _ => true,
+    });
+
+    static bool Whole(Followup next) => next.Type switch
+    {
+        "use" => next.ObjectId != null && next.Verb != null && (next.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(next.Clip)),
+        "talk" => next.PartnerId != null,
+        "ride" => Whole(next.Aim),
+        null or "" => false,
+        _ => next.Aim == null || Whole(next.Aim),
+    };
+
+    static bool Whole(CommuteAim? aim) => aim != null && (aim.Place == "home" || (aim.Place == "work" && aim.WorkplaceId != null));
+
+    static bool Finite(double? value) => value is { } v && double.IsFinite(v);
+
+    static bool Walkable(List<Waypoint>? points) => points != null && points.All((p) => p != null && double.IsFinite(p.X) && double.IsFinite(p.Z));
 
     /// <summary>
     /// The authored furniture follows the current layout: a save keeps only what happened to each
@@ -447,15 +554,52 @@ public static class SaveFormat
 public static class AppSave
 {
     public const string FILE_NAME = "save.json";
+    /// <summary>The save before the last one: read when the last one cannot be.</summary>
+    public const string PREVIOUS_NAME = "save.previous.json";
+    /// <summary>A save that could not be read, put aside so the next save does not write over it.</summary>
+    public const string DAMAGED_NAME = "save.damaged.json";
 
-    /// <summary>Write the save into the data directory.</summary>
+    /// <summary>Write the save into the data directory. The one it replaces is kept beside it.</summary>
     public static void WriteSave(string directory, string data)
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, FILE_NAME);
         var temp = path + ".tmp";
-        File.WriteAllText(temp, data, new UTF8Encoding(false));
+        using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+        {
+            file.Write(new UTF8Encoding(false).GetBytes(data));
+            // On the disk before it takes the old one's place, or a power cut leaves an empty file under the good name.
+            file.Flush(flushToDisk: true);
+        }
+        if (File.Exists(path)) File.Move(path, Path.Combine(directory, PREVIOUS_NAME), overwrite: true);
         File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// Open the save slot: the last save, or the one before it when that one cannot be read (<paramref name="say"/> tells the
+    /// player). Null when there is none; throws <see cref="InvalidDataException"/> when neither can be read.
+    /// </summary>
+    public static World? OpenSave(string directory, Action<string>? say = null)
+    {
+        var path = Path.Combine(directory, FILE_NAME);
+        var previous = Path.Combine(directory, PREVIOUS_NAME);
+        if (!File.Exists(path))
+        {
+            // (Shut down between the two moves of a save: the one before is all there is.)
+            return File.Exists(previous) ? SaveFormat.LoadWorld(File.ReadAllText(previous, Encoding.UTF8)) : null;
+        }
+        try
+        {
+            return SaveFormat.LoadWorld(File.ReadAllText(path, Encoding.UTF8));
+        }
+        catch (InvalidDataException)
+        {
+            File.Move(path, Path.Combine(directory, DAMAGED_NAME), overwrite: true);
+            if (!File.Exists(previous)) throw;
+            var world = SaveFormat.LoadWorld(File.ReadAllText(previous, Encoding.UTF8));
+            say?.Invoke("The last save could not be read. This is the one before it");
+            return world;
+        }
     }
 
     /// <summary>Read that save, or null when there is none.</summary>
