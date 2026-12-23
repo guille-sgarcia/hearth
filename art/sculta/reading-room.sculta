@@ -1,0 +1,60 @@
+# Reading room workplace shell. Metres, Z-up in Sculta, Y-up in the GLB.
+# Bottom is z0=0 (the CLI rejects --pivot). Street ground stays y=0.
+# Footprint centerlines match Catalog: 6.4 by 5.4, door on the south face.
+# Adele still reads at the Ash bookcase. This shell is the career's hours.
+units("m")
+
+board = (0.937, 0.894, 0.812)
+shingle = (0.243, 0.298, 0.400)
+floor_c = (0.769, 0.647, 0.455)
+door_c = (0.165, 0.200, 0.282)
+trim_c = (0.965, 0.933, 0.855)
+glass_c = (0.855, 0.910, 0.925)
+oak = (0.545, 0.365, 0.216)
+brass_c = (0.776, 0.639, 0.353)
+inside_c = (0.973, 0.945, 0.878)
+spine_a = (0.420, 0.180, 0.160)
+spine_b = (0.180, 0.280, 0.380)
+spine_c = (0.420, 0.360, 0.180)
+
+room_floor = box(6.50, 5.50, 0.06, z0=0) | mat("room_floor", color=floor_c, roughness=0.78)
+room_west = box(0.22, 5.62, 2.7, z0=0, at=(-3.2, 0, 0)) | cut(box(0.50, 1.10, 1.05, z0=1.05, at=(-3.2, -0.2, 0))) | mat("room_wall", color=board, roughness=0.8)
+room_east = box(0.22, 5.62, 2.7, z0=0, at=(3.2, 0, 0)) | cut(box(0.50, 1.10, 1.05, z0=1.05, at=(3.2, 0.4, 0))) | mat("room_wall_e", color=board, roughness=0.8)
+room_north = box(6.18, 0.22, 2.7, z0=0, at=(0, -2.7, 0)) | cut(box(1.80, 0.50, 0.55, z0=1.85, at=(0, -2.7, 0))) | mat("room_wall_n", color=board, roughness=0.8)
+room_south = box(6.18, 0.22, 2.7, z0=0, at=(0, 2.7, 0)) | cut(box(2.10, 0.60, 2.24, z0=0, at=(0, 2.7, 0))) | cut(box(1.35, 0.60, 1.40, z0=0.55, at=(-2.07, 2.7, 0))) | cut(box(1.20, 0.60, 1.05, z0=0.85, at=(2.07, 2.7, 0))) | mat("room_wall_s", color=board, roughness=0.8)
+room_ceiling = box(6.30, 5.30, 0.08, z0=2.52) | mat("room_ceiling", color=inside_c, roughness=0.9)
+room_roof = loft([(2.7, [(-3.59, -3.09), (3.59, -3.09), (3.59, 3.09), (-3.59, 3.09)]), (3.75, [(-0.50, -0.02), (0.50, -0.02), (0.50, 0.02), (-0.50, 0.02)])]) | mat("room_roof", color=shingle, roughness=0.7)
+
+room_corner_se = box(0.08, 0.08, 2.72, z0=0, at=(3.34, 2.84, 0)) | mat("room_trim", color=trim_c, roughness=0.5)
+room_corner_sw = box(0.08, 0.08, 2.72, z0=0, at=(-3.34, 2.84, 0)) | mat("room_trim_sw", color=trim_c, roughness=0.5)
+room_corner_ne = box(0.08, 0.08, 2.72, z0=0, at=(3.34, -2.84, 0)) | mat("room_trim_ne", color=trim_c, roughness=0.5)
+room_corner_nw = box(0.08, 0.08, 2.72, z0=0, at=(-3.34, -2.84, 0)) | mat("room_trim_nw", color=trim_c, roughness=0.5)
+
+room_glass_w = box(0.03, 0.98, 0.92, z0=1.11, at=(-3.2, -0.2, 0)) | mat("room_glass", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+room_glass_e = box(0.03, 0.98, 0.92, z0=1.11, at=(3.2, 0.4, 0)) | mat("room_glass_e", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+room_glass_n = box(1.66, 0.03, 0.42, z0=1.91, at=(0, -2.7, 0)) | mat("room_glass_n", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+room_glass_sl = box(1.22, 0.03, 1.26, z0=0.62, at=(-2.07, 2.7, 0)) | mat("room_glass_sl", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+room_glass_sr = box(1.08, 0.03, 0.92, z0=0.91, at=(2.07, 2.7, 0)) | mat("room_glass_sr", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+room_sill_l = box(1.52, 0.05, 0.07, z0=0.49, at=(-2.07, 2.815, 0)) | mat("room_sill", color=trim_c, roughness=0.48)
+room_head_l = box(1.52, 0.05, 0.07, z0=1.92, at=(-2.07, 2.815, 0)) | mat("room_head", color=trim_c, roughness=0.48)
+room_sill_r = box(1.38, 0.05, 0.07, z0=0.79, at=(2.07, 2.815, 0)) | mat("room_sill_r", color=trim_c, roughness=0.48)
+room_head_r = box(1.38, 0.05, 0.07, z0=1.87, at=(2.07, 2.815, 0)) | mat("room_head_r", color=trim_c, roughness=0.48)
+
+room_door_l = box(0.98, 0.046, 2.08, z0=0.04, at=(-0.52, 2.70, 0)) | cut(box(0.62, 0.14, 0.78, z0=1.16, at=(-0.52, 2.70, 0))) | mat("room_door", color=door_c, roughness=0.48)
+room_door_r = box(0.98, 0.046, 2.08, z0=0.04, at=(0.52, 2.70, 0)) | cut(box(0.62, 0.14, 0.78, z0=1.16, at=(0.52, 2.70, 0))) | mat("room_door_r", color=door_c, roughness=0.48)
+room_pane_l = box(0.52, 0.016, 0.66, z0=1.22, at=(-0.52, 2.70, 0)) | mat("room_pane", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+room_pane_r = box(0.52, 0.016, 0.66, z0=1.22, at=(0.52, 2.70, 0)) | mat("room_pane_r", color=glass_c, roughness=0.08, alpha=0.42, transmission=0.55)
+room_handle_l = box(0.035, 0.03, 0.14, z0=0.96, at=(-0.10, 2.745, 0)) | mat("room_brass", color=brass_c, roughness=0.32, metallic=0.65)
+room_handle_r = box(0.035, 0.03, 0.14, z0=0.96, at=(0.10, 2.745, 0)) | mat("room_brass_r", color=brass_c, roughness=0.32, metallic=0.65)
+
+room_sign = box(1.70, 0.06, 0.36, z0=2.26, at=(0, 2.90, 0)) | mat("room_sign", color=trim_c, roughness=0.45)
+room_page_l = box(0.16, 0.02, 0.20, z0=2.34, at=(-0.09, 2.945, 0)) | mat("room_page", color=(0.98, 0.96, 0.90), roughness=0.7)
+room_page_r = box(0.16, 0.02, 0.20, z0=2.34, at=(0.09, 2.945, 0)) | mat("room_page_r", color=(0.93, 0.90, 0.82), roughness=0.7)
+
+room_shelf = box(3.40, 0.28, 0.045, z0=1.42, at=(0, -2.28, 0)) | mat("room_shelf", color=oak, roughness=0.62)
+room_spines_a = box(0.055, 0.16, 0.28, z0=1.47, at=[(-1.45 + i * 0.16, -2.30, 0) for i in range(8)]) | mat("room_spine_a", color=spine_a, roughness=0.7)
+room_spines_b = box(0.055, 0.16, 0.24, z0=1.47, at=[(-1.37 + i * 0.16, -2.30, 0) for i in range(8)]) | mat("room_spine_b", color=spine_b, roughness=0.7)
+room_spines_c = box(0.05, 0.15, 0.30, z0=1.47, at=[(0.15 + i * 0.14, -2.30, 0) for i in range(6)]) | mat("room_spine_c", color=spine_c, roughness=0.7)
+room_table = box(1.45, 0.72, 0.74, z0=0.07, at=(-1.55, 0.45, 0)) | mat("room_table", color=oak, roughness=0.58)
+room_lectern = box(0.48, 0.36, 1.05, z0=0.07, at=(1.65, -0.55, 0)) | mat("room_lectern", color=oak, roughness=0.55)
+room_ledge = box(0.22, 0.16, 0.18, z0=0.58, at=(-2.07, 2.42, 0)) | mat("room_ledge_book", color=spine_b, roughness=0.65)

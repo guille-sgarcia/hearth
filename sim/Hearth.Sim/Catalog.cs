@@ -116,6 +116,11 @@ public static class Catalog
         new() { CharacterId = "jonah", CareerId = "bakery", WorkplaceId = "bakery" },
         new() { CharacterId = "adele", CareerId = "print-shop", WorkplaceId = "press" },
         new() { CharacterId = "ren", CareerId = "dye-works", WorkplaceId = "dye-works" },
+        new() { CharacterId = "nia", CareerId = "ferry", WorkplaceId = "ferry" },
+        new() { CharacterId = "soren", CareerId = "orchard", WorkplaceId = "orchard-rows" },
+        new() { CharacterId = "maren", CareerId = "kiln-tender", WorkplaceId = "kiln-market" },
+        new() { CharacterId = "tess", CareerId = "clinic", WorkplaceId = "clinic" },
+        new() { CharacterId = "hugo", CareerId = "reading-room", WorkplaceId = "reading-room" },
     ];
 
     public static Career? CareerById(string id) => Careers.FirstOrDefault(item => item.Id == id);

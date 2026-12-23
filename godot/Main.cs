@@ -56,6 +56,7 @@ public partial class Main : Node3D
 
         if (!LoadCity()) DrawHouses();
         else _house = HouseOpen.Bind(GetNode<Node3D>("CinderLane"), this);
+        PlaceShells();
         DrawPeople();
         BuildHud();
         PlaceCamera();
@@ -105,6 +106,12 @@ public partial class Main : Node3D
                 case Key.Key2: _world.Clock.TimeScale = Rules.PaceScale[2]; break;
                 case Key.Key3: _world.Clock.TimeScale = Rules.PaceScale[3]; break;
                 case Key.E: _world.Control.Interact = true; break;
+                case Key.Bracketleft: Lane.CycleOffer(_world, -1); break;
+                case Key.Bracketright: Lane.CycleOffer(_world, 1); break;
+                case Key.Tab:
+                    Lane.SwitchPlayed(_world);
+                    GetViewport().SetInputAsHandled();
+                    break;
                 case Key.B: _buildMode = !_buildMode; break;
                 case Key.U: _buildStory = _buildStory == 0 ? 1 : 0; break;
                 case Key.Z when key.CtrlPressed: Lane.UndoBuild(_world); break;
@@ -138,6 +145,14 @@ public partial class Main : Node3D
         }
         var player = Player();
         if (player == null) return;
+        foreach (var site in Catalog.Sites)
+        {
+            if (hit.X < site.MinX || hit.X > site.MaxX || hit.Z < site.MinZ || hit.Z > site.MaxZ) continue;
+            _world.Control.Notice = "";
+            Lane.StartCommute(_world, player, site);
+            return;
+        }
+        _world.Control.Notice = "";
         _world.Control.WishX = hit.X;
         _world.Control.WishZ = hit.Z;
         _world.Control.WishStory = 0;
@@ -157,6 +172,27 @@ public partial class Main : Node3D
         scene.Name = "CinderLane";
         AddChild(scene);
         return true;
+    }
+
+    void PlaceShells()
+    {
+        PlaceShell(Catalog.SiteById("clinic"));
+        PlaceShell(Catalog.SiteById("reading-room"));
+    }
+
+    void PlaceShell(WorkSite? site)
+    {
+        if (site == null) return;
+        var path = ProjectSettings.GlobalizePath("res://");
+        var glb = Path.GetFullPath(Path.Combine(path, "..", "public", "models", "shells", site.Id + ".glb"));
+        if (!File.Exists(glb)) return;
+        var doc = new GltfDocument();
+        var state = new GltfState();
+        if (doc.AppendFromFile(glb, state) != Error.Ok) return;
+        if (doc.GenerateScene(state) is not Node3D node) return;
+        node.Name = site.Id;
+        node.Position = new Vector3((float)((site.MinX + site.MaxX) / 2), 0, (float)((site.MinZ + site.MaxZ) / 2));
+        AddChild(node);
     }
 
     void DrawHouses()
@@ -278,7 +314,7 @@ public partial class Main : Node3D
         AddChild(layer);
         var panel = new PanelContainer();
         panel.SetAnchorsPreset(Godot.Control.LayoutPreset.BottomWide);
-        panel.OffsetTop = -132;
+        panel.OffsetTop = -220;
         panel.OffsetBottom = -8;
         panel.OffsetLeft = 12;
         panel.OffsetRight = -12;
@@ -297,8 +333,13 @@ public partial class Main : Node3D
         var bonds = string.Join("  ", _world.Agents.Where(agent => agent.Id != player.Id).Select(agent =>
         {
             var affinity = Lane.Affinity(_world, player.Id, agent.Id);
-            return $"{agent.Name.Split(' ')[0]} {Rules.BondLabel(affinity)}";
+            var feeling = Bonds.Between(_world, player.Id, agent.Id);
+            var line = $"{agent.Name.Split(' ')[0]} {Bonds.Label(feeling)} {Rules.BondLabel(affinity)}";
+            var block = Lane.TalkBlock(_world, player, agent);
+            return block == null ? line : $"{line} - {block}";
         }));
+        var memory = player.Memory.LastOrDefault();
+        var memoryLine = memory == null || memory.Text.Length == 0 ? "" : $"\n{memory.Text}";
         var sky = Weather.At(_world.Seed, _world.Clock.Day, _world.Clock.Minute);
         var duty = NearestDuty();
         var dutyLine = duty == null ? "" : $"\n{duty.Name}: {duty.Demand}  [{string.Join(" / ", duty.Choices.Select(choice => choice.Label))}]  D to choose";
@@ -306,9 +347,11 @@ public partial class Main : Node3D
             ? $"\nCreator  height {player.Look.Height:0.00}  hair {player.Look.Hair}  skin {player.Look.Skin}  - = height  H hair"
             : "";
         var mode = _buildMode ? $"Build {_buildHouse} story {_buildStory} (U story, Ctrl+Z undo)" : _creator ? "Creator" : "Play";
+        var bar = Lane.ActionBar(_world);
+        var barLine = bar.Length == 0 ? "" : $"\n{bar}";
         return $"{player.Name}  {home.Name}  {Rules.MoodLabel(player)}  {Rules.FormatClock(_world.Clock.Minute)} {Rules.PhaseLabel(Rules.PhaseOf(_world.Clock.Minute))}  {Weather.Label(sky)}  day {_world.Clock.Day} {Rules.WeekdayName(_world.Clock.Day)}\n" +
             $"Hunger {player.Needs.Hunger:0}   Energy {player.Needs.Energy:0}   Fun {player.Motives.Fun:0}   Hygiene {player.Motives.Hygiene:0}   Marks {player.Money:0}\n" +
-            $"{bonds}{dutyLine}{creator}\n{mode}    Click walks the grid    E use    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
+            $"{bonds}{memoryLine}{dutyLine}{barLine}{creator}\n{mode}    Click walks the grid    [ ] choose    E use    Tab switch    Space pause    1 2 3 pace    B build    C creator    F5 save    F9 load";
     }
 
     void NextDuty()
@@ -395,6 +438,10 @@ public partial class Main : Node3D
         "jonah" => new Color("2f6f8f"),
         "adele" => new Color("2c3e6b"),
         "ren" => new Color("f0c94a"),
+        "soren" => new Color("6a8f4a"),
+        "maren" => new Color("c47a52"),
+        "tess" => new Color("5e8a84"),
+        "hugo" => new Color("3e4c66"),
         _ => new Color("6e8f72"),
     };
 }
