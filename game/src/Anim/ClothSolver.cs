@@ -97,6 +97,8 @@ public sealed class ClothSolver
     readonly float[] _stand;
     readonly uint[] _near;
     readonly bool[] _sat;
+    /// <summary>For how many steps yet a point counts as pinched between the body and what it is on.</summary>
+    readonly byte[] _pinched;
     readonly Vector4[] _q;
     Link[] _links = [];
     (int A, int B)[] _between = [];
@@ -119,7 +121,7 @@ public sealed class ClothSolver
         Body = new Capsule[capsules]; _bodyWas = new Capsule[capsules]; _bodyAt = new Capsule[capsules]; _bodyLast = new Capsule[capsules];
         _stand = new float[points * capsules];
         _near = new uint[points];
-        _sat = new bool[points];
+        _sat = new bool[points]; _pinched = new byte[points];
         _q = new Vector4[points];
         Array.Fill(_stand, float.PositiveInfinity);
     }
@@ -285,8 +287,9 @@ public sealed class ClothSolver
         for (int i = 0; i < Count; i++)
         {
             var target = Vector3.Lerp(_from[i], Target[i], at);
-            if (_sat[i])
+            if (_sat[i] && _pinched[i] > 0)
             {
+                _pinched[i]--;
                 var went = _p[i] - _began[i];
                 float far = went.Length();
                 if (far > creep) _p[i] = _began[i] + went * (creep / far);
@@ -404,6 +407,7 @@ public sealed class ClothSolver
                 {
                     // Sat on: the seat has it, and the body may not press it down into that (the two would throw it to and fro).
                     // It is let out sideways from under a round edge, and lies still between the two in the middle.
+                    if (rub) _pinched[i] = 120;
                     float level = MathF.Sqrt(way.X * way.X + way.Z * way.Z);
                     if (level > 0.6f) at -= new Vector3(way.X, 0, way.Z) * (d / (level * level));
                     if (rub) _was[i] = Vector3.Lerp(_was[i], at, 0.5f);
