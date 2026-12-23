@@ -17,7 +17,7 @@ public sealed class Motion
     public float Tx, Tz, Still, X, Z, Vx, Vz, Ax, Az, Pitch, Roll, PitchV, RollV;
 
     public const float TrackSnap = 0.75f;
-    const float StillAfter = 0.11f, TrackTime = 0.07f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
+    const float StillAfter = 0.11f, TrackTime = 0.07f, StopTime = 0.12f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
 
     public static Motion Fresh(float x, float z) => new() { Primed = true, Tx = x, Tz = z, X = x, Z = z };
 
@@ -36,13 +36,13 @@ public sealed class Motion
         Tx = x; Tz = z;
         if (Still > StillAfter)
         {
-            float ease0 = 1 - MathF.Exp(-h / TrackTime);
-            float fade = MathF.Exp(-h / 0.05f);
-            Ax += ((Vx * fade - Vx) / h - Ax) * (1 - MathF.Exp(-h / 0.12f));
-            Az += ((Vz * fade - Vz) / h - Az) * (1 - MathF.Exp(-h / 0.12f));
-            Vx *= fade; Vz *= fade;
-            X += (x - X) * ease0; Z += (z - Z) * ease0;
-            if (MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f) { X = x; Z = z; }
+            // (Settling from the speed they had: put on a course of its own at once, a sharp stop threw the whole body back.)
+            Spring sx = new(X) { Velocity = Vx }, sz = new(Z) { Velocity = Vz };
+            X = sx.Step(x, StopTime, h); Z = sz.Step(z, StopTime, h);
+            Ax += ((sx.Velocity - Vx) / h - Ax) * (1 - MathF.Exp(-h / 0.12f));
+            Az += ((sz.Velocity - Vz) / h - Az) * (1 - MathF.Exp(-h / 0.12f));
+            Vx = sx.Velocity; Vz = sz.Velocity;
+            if (MathF.Sqrt(Vx * Vx + Vz * Vz) < 0.05f && MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f) { X = x; Z = z; Vx = Vz = 0; }
             return;
         }
         float alpha = 1 - MathF.Exp(-h / TrackTime);

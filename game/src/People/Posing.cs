@@ -178,8 +178,8 @@ public sealed partial class Posing
                 PlaceArm(side, Mouth + new Vector3(0.085f, -0.1f, 0.085f), new Vector3(0.6f, -1, 0.1f), new Vector3(-0.5f, 0.8f, -0.3f), new Vector3(-0.45f, -0.1f, -0.9f));
                 break;
         }
+        // (The clip's own curve eases it; easing it again made the hand dart across the middle.)
         float w = MathF.Min(1, weight);
-        w = w * w * (3 - 2 * w);
         R[arm].Q = a.Slerp(R[arm].Q, w); R[arm + 1].Q = f.Slerp(R[arm + 1].Q, w); R[arm + 2].Q = h.Slerp(R[arm + 2].Q, w);
     }
 
@@ -450,32 +450,39 @@ public sealed partial class Posing
     }
 
     /// <summary>
-    /// Two-bone leg IK: put the ankle of a leg at <paramref name="ankle"/> (figure rest frame, after the
-    /// hips' own transform) by bending the knee in the leg's plane, keeping the foot's own turn in the world.
+    /// Two-bone leg IK: put the ankle of a leg at <paramref name="ankle"/> (skeleton space, body units), starting from
+    /// the leg as the pose has it: the knee keeps its own plane and the foot its turn in the world, so an ankle put
+    /// where it already is changes nothing, and a hold that begins or ends with none does so unseen. (Worked out afresh with the
+    /// knee straight ahead, every hold turned the knee at once.)
     /// </summary>
-    public void PlaceFoot(int side, Vector3 ankle, Transform3D hipsFrame)
+    public void PlaceFoot(int side, Vector3 ankle)
     {
-        int leg = side > 0 ? Bone.LegL : Bone.LegR, shin = side > 0 ? Bone.ShinL : Bone.ShinR;
-        Vector3 H = _j[leg], K0 = _j[shin], A0 = _j[side > 0 ? Bone.FootL : Bone.FootR];
-        // Into the hips' frame: everything below is measured from the rest hip joint.
-        var local = hipsFrame.AffineInverse() * ankle;
-        float upper = (K0 - H).Length(), lower = (A0 - K0).Length();
-        var toT = local - H;
-        float d = MathF.Min(toT.Length(), (upper + lower) * 0.999f);
-        toT = toT.Normalized();
-        float along = (upper * upper - lower * lower + d * d) / (2 * d);
-        float h = MathF.Sqrt(MathF.Max(0, upper * upper - along * along));
-        // The knee forward (+z) of the line from hip to ankle.
-        var pole = new Vector3(0, 0, 1);
-        pole = (pole - toT * pole.Dot(toT)).Normalized();
-        var K = H + toT * along + pole * h;
-        var A = H + toT * d;
-        var qLeg = new Quaternion((K0 - H).Normalized(), (K - H).Normalized());
-        var qShinWorld = new Quaternion(qLeg * (A0 - K0).Normalized(), (A - K).Normalized()) * qLeg;
-        var footWorld = R[leg].Q * R[shin].Q * R[side > 0 ? Bone.FootL : Bone.FootR].Q;
-        R[leg].Q = qLeg;
-        R[shin].Q = qLeg.Inverse() * qShinWorld;
-        R[side > 0 ? Bone.FootL : Bone.FootR].Q = qShinWorld.Inverse() * footWorld;
+        int leg = side > 0 ? Bone.LegL : Bone.LegR, shin = side > 0 ? Bone.ShinL : Bone.ShinR, foot = side > 0 ? Bone.FootL : Bone.FootR;
+        var g = Frames();
+        Vector3 H = g[leg].Origin, K = g[shin].Origin, A = g[foot].Origin;
+        float upper = (K - H).Length(), lower = (A - K).Length(), full = upper + lower;
+        Vector3 was = A - H, to = ankle - H;
+        float d0 = was.Length(), d1 = to.Length();
+        if (d0 < 1e-4f || d1 < 1e-4f) return;
+        was /= d0; to /= d1;
+        // Toward full stretch it gives way softly: a knee snapped straight, or out of it, is a jolt.
+        float ease = full * 0.03f, from = full - ease;
+        float Soft(float d) => d <= from ? d : from + ease * (1 - MathF.Exp(-(d - from) / ease));
+        float reach = Math.Clamp(Soft(d1) + d0 - Soft(d0), MathF.Abs(upper - lower) + 0.01f, full * 0.9999f);
+        // The knee's own way out of the line from hip to ankle (the thigh's front, when it is all but straight).
+        var bend = K - H; bend -= was * bend.Dot(was);
+        if (bend.LengthSquared() < 1e-8f) { bend = g[leg].Basis.Z; bend -= was * bend.Dot(was); }
+        var swing = new Quaternion(was, to);
+        var pole = (swing * bend).Normalized();
+        float along = (upper * upper - lower * lower + reach * reach) / (2 * reach);
+        var knee = to * along + pole * MathF.Sqrt(MathF.Max(0, upper * upper - along * along));
+        var qLeg = new Quaternion((swing * (K - H)).Normalized(), knee.Normalized()) * swing;
+        var qShin = new Quaternion((qLeg * (A - K)).Normalized(), (to * reach - knee).Normalized()) * qLeg;
+        Quaternion hips = g[Bone.Parent[leg]].Basis.GetRotationQuaternion(), legWas = g[leg].Basis.GetRotationQuaternion(), shinWas = g[shin].Basis.GetRotationQuaternion(), footWas = g[foot].Basis.GetRotationQuaternion();
+        Quaternion legNow = (qLeg * legWas).Normalized(), shinNow = (qShin * shinWas).Normalized();
+        R[leg].Q = (hips.Inverse() * legNow).Normalized();
+        R[shin].Q = (legNow.Inverse() * shinNow).Normalized();
+        R[foot].Q = (shinNow.Inverse() * footWas).Normalized();
     }
 
     /// <summary>A hand that carries something in front (1 left, -1 right, 0 none): set by the person each frame.</summary>

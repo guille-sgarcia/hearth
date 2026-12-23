@@ -271,9 +271,7 @@ public sealed partial class Posing
             var g = Frames();
             int foot = side > 0 ? Bone.FootL : Bone.FootR;
             var ankle = g[foot].Origin + new Vector3(0, lift, 0);
-            // (The hips' frame as PlaceFoot reads it: rest body space to the posed skeleton.)
-            var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
-            PlaceFoot(side, ankle, hipsFrame);
+            PlaceFoot(side, ankle);
         }
         return low;
     }
@@ -287,8 +285,6 @@ public sealed partial class Posing
         if (weight <= 1e-3f) return;
         var g = Frames();
         int foot = side > 0 ? Bone.FootL : Bone.FootR;
-        var target = g[foot].Origin.Lerp(ankle, Math.Clamp(weight, 0, 1));
-        var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
-        PlaceFoot(side, target, hipsFrame);
+        PlaceFoot(side, g[foot].Origin.Lerp(ankle, Math.Clamp(weight, 0, 1)));
     }
 }

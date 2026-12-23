@@ -9,7 +9,8 @@ namespace Hearth.People;
 /// a broader one, or where two of them cross over, a forearm went through the belly and hands sank in
 /// the thighs. After the pose, each arm is looked at against capsules fitted to this person's trunk and
 /// thighs, and turned out by the least that clears them: at the shoulder for the elbow, at the
-/// elbow for the forearm, at the wrist for the hand. It only depends on the pose, so what moves smoothly stays so.
+/// elbow for the forearm, at the wrist for the hand. Touching the body begins and ends at once, so what it
+/// turns the arm by is followed by a quick spring: a hand slides onto the hip rather than knocking on it.
 /// </summary>
 public sealed class ArmRoom
 {
@@ -63,7 +64,38 @@ public sealed class ArmRoom
         pose.R[bone].Q = (parent.Inverse() * new Quaternion(axis / s, angle) * parent * pose.R[bone].Q).Normalized();
     }
 
-    public void Clear(Posing pose)
+    readonly Quaternion[] _raw = new Quaternion[6];
+    readonly Vector3[] _by = new Vector3[6], _going = new Vector3[6];
+    bool _begun;
+
+    /// <summary>One frame: <see cref="Solve"/>, its turns eased over time. With no time gone by they are what they are.</summary>
+    public void Clear(Posing pose, float dt = 0)
+    {
+        for (int i = 0; i < 6; i++) _raw[i] = pose.R[Bone.ArmL + i].Q;
+        Solve(pose);
+        for (int i = 0; i < 6; i++)
+        {
+            var turn = (pose.R[Bone.ArmL + i].Q * _raw[i].Inverse()).Normalized();
+            if (turn.W < 0) turn = -turn;
+            var v = new Vector3(turn.X, turn.Y, turn.Z);
+            float s = v.Length();
+            var want = s < 1e-6f ? Vector3.Zero : v * (2 * MathF.Atan2(s, turn.W) / s);
+            if (dt <= 0 || !_begun) { _by[i] = want; _going[i] = Vector3.Zero; continue; }
+            Spring x = new(_by[i].X) { Velocity = _going[i].X }, y = new(_by[i].Y) { Velocity = _going[i].Y }, z = new(_by[i].Z) { Velocity = _going[i].Z };
+            float half = want.LengthSquared() > _by[i].LengthSquared() ? Off : Back;
+            var by = new Vector3(x.Step(want.X, half, dt), y.Step(want.Y, half, dt), z.Step(want.Z, half, dt));
+            _by[i] = by; _going[i] = new Vector3(x.Velocity, y.Velocity, z.Velocity);
+            float a = by.Length();
+            if (a > 1e-6f) pose.R[Bone.ArmL + i].Q = (new Quaternion(by / a, a) * _raw[i]).Normalized();
+            else pose.R[Bone.ArmL + i].Q = _raw[i];
+        }
+        _begun = true;
+    }
+
+    /// <summary>Half the way to a new turn, in seconds: out of the body quickly, back again at leisure.</summary>
+    const float Off = 0.02f, Back = 0.05f;
+
+    void Solve(Posing pose)
     {
         var g = pose.Frames();
         _shell.Pose(_body, g, 1);
