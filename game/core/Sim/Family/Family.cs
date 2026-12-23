@@ -188,6 +188,15 @@ public static partial class Family
     /// <summary>Everyone who eats and sleeps on the lane, the little ones and those on the way too.</summary>
     public static int Heads(World world) => world.Agents.Count + (world.Life?.Family is { } state ? state.Infants.Count + state.Expecting.Count : 0);
 
+    /// <summary>What stays in the family: a child does not carry tales about home, and nobody carries them about a child to those who are raising it.</summary>
+    internal static bool Private(World world, Agent speaker, Memory memory, IReadOnlyCollection<string> present)
+    {
+        if (memory.Kind is "not_ready" or "childhood" or "grief") return true;
+        if (Find(world, memory.About) is not { } about) return false;
+        if (!Grown.Is(speaker) && about.HouseholdId == speaker.HouseholdId) return true;
+        return !Grown.Is(about) && ((memory.Slant ?? 0) < 0 || present.Any((id) => Find(world, id)?.HouseholdId == about.HouseholdId));
+    }
+
     // ---- names
 
     static readonly string[] FEM = { "Ada", "Wren", "Cora", "Liv", "Edith", "Nell", "Asha", "Rosa", "Mabel", "Tilda", "Ines", "Juno", "Freya", "Dalia", "Orla", "Hana", "Posy", "Selma", "Yara", "Beth", "Marta", "Iris", "Leni", "Zadie" };
@@ -240,6 +249,15 @@ public static partial class Family
         var day = Math.Floor(world.Clock.Day) + (world.Clock.Minute < 14 * 60 ? 0 : 1);
         if (Happenings.HostGathering(world, host.Id, "birthday", $"{Life.First(agent)}'s birthday", day, 17 * 60 + 30, 20 * 60, null, guests) is { } item)
             StateOf(world).Occasions.Add(new Occasion { EventId = item.Id, Kind = "birthday", About = agent.Id, Name = Life.First(agent) });
+    }
+
+    /// <summary>How much a birthday or a farewell draws someone, by what the one it is for is (or was) to them.</summary>
+    internal static double Calls(World world, TownEvent item, Agent agent)
+    {
+        var about = world.Life?.Family?.Occasions.FirstOrDefault((row) => row.EventId == item.Id)?.About;
+        if (about == null || about == agent.Id) return about == null ? 6 : 40;
+        var grief = agent.Memory.Any((memory) => memory.Kind == "grief" && memory.About == about);
+        return item.Kind == "farewell" ? grief ? 60 : 26 : 14 + Fondness(world, agent, about) * 0.35;
     }
 
     internal static void OnStage(World world, Agent agent, string before, string stage)

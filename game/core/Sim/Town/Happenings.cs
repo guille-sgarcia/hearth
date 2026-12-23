@@ -274,6 +274,8 @@ public static class Happenings
     public static string Named(World world, TownEvent item)
     {
         var title = item.Title;
+        // (Somebody else's birthday, or a day to remember someone: it carries their name.)
+        if (item.Kind is "birthday" or "farewell") return title;
         if (item.HostId != null && title.StartsWith(FirstName(world, item.HostId), StringComparison.Ordinal)) return title;
         // (A day keeps its capital: "the Saturday market".)
         var day = title.Split(' ')[0].EndsWith("day", StringComparison.Ordinal);
@@ -373,6 +375,7 @@ public static class Happenings
             if (host) score += 55;
             else if (household) score += 12;
             else if (item.Invited != null) score += 14 + (Perks.Has(world.Agents.FirstOrDefault((a) => a.Id == item.HostId), "open_door") ? Perks.DOOR_PULL : 0);
+            if (item.Kind is "birthday" or "farewell") score += Family.Calls(world, item, agent);
             // Whose door it is matters: a good name fills a room, a bad one empties it.
             if (item.HostId != null && !host && !household) score += Repute.Draw(world, item.HostId) + Repute.Lean(agent, item.HostId) * 8;
             if (item.Kind == "market" && agent.Needs.Hunger < 70) score += Urge(agent.Needs.Hunger) * 0.2;

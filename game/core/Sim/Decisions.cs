@@ -203,6 +203,7 @@ public static class Decisions
     public static Intent ChooseIntent(World world, Agent agent)
     {
         if (agent.Role == "player") return Intent.Wander();
+        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);

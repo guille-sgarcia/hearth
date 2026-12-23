@@ -18,7 +18,7 @@ public static class Care
     /// <summary>A need below this makes them cry; crying stops once every need is above the second.</summary>
     const double CRIES = 28, CONTENT = 36;
     /// <summary>Minutes of crying before a sleeping parent wakes, before an outsider sets out, and before one is simply there.</summary>
-    const double WAKES = 6, HELP = 45, HERE = 120;
+    const double WAKES = 6, HELP = 40, HERE = 80;
     /// <summary>So many times an outsider had to step in before the little one goes to stay with someone for a day.</summary>
     const double TOO_OFTEN = 3;
 
@@ -173,7 +173,7 @@ public static class Care
             if (played != null && AsleepNow(played) && crying >= WAKES * 3) Rouse(world, played, first);
         }
         // Someone awake at home is trusted to come (the player too), for a good while.
-        var patience = grown.Any((agent) => !AsleepNow(agent)) ? HERE : 0;
+        var patience = grown.Any((agent) => !AsleepNow(agent)) ? 50 : 0;
         if (crying < HELP + patience) return;
         var helper = Helper(world, infant);
         if (helper == null)
@@ -321,7 +321,7 @@ public static class Care
         // Asleep and fine: let them sleep.
         if (infant.Asleep) return;
         var low = want == "baby-bed" ? infant.Rest : want == "baby-play" ? 62 : Lowest(infant);
-        var score = 14 + (100 - low) * 0.75 + (infant.Crying != null ? 60 : 0);
+        var score = 20 + (100 - low) * 0.85 + (infant.Crying != null ? 60 : 0);
         var relation = Family.Relation(world, agent.Id, infant.Id);
         score += relation is "daughter" or "son" ? 8 : relation is "" ? -14 : -4;
         if (!Grown.Is(agent)) score -= 24;

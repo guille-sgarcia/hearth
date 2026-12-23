@@ -606,9 +606,14 @@ public static partial class Life
                 Wants.Fulfil(world, target, (want) => want.Kind == "movein" && want.Target == actor.Id);
                 break;
             case "gift":
-                Spend(world, actor, 2);
-                Feedback.Money(world, actor.Id, -2, "A small gift");
-                Remember(world, target, "gift", $"{a} brought me a gift", actor.Id, 0.7, 56);
+                // A child draws a picture; a grown-up buys something small.
+                var drawn = Family.On(world) && LifeStages.StageOf(actor) == "child";
+                if (!drawn)
+                {
+                    Spend(world, actor, 2);
+                    Feedback.Money(world, actor.Id, -2, "A small gift");
+                }
+                Remember(world, target, "gift", drawn ? $"{a} drew me a picture" : $"{a} brought me a gift", actor.Id, 0.7, 56);
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", 5), ("closeness", 3));
                 Wants.Fulfil(world, actor, (want) => want.Kind is "gift" or "make_up" && want.Target == target.Id);
                 break;

@@ -36,6 +36,7 @@ public static partial class Actions
         if (running != null) Commit(world, agent, running, null);
         uint h = 2166136261;
         foreach (var ch in agent.Id) h = unchecked((h ^ ch) * 16777619);
+        if (item.State == "planned" && item.Kind == "school") return;
         var minutes = LINGER_MIN + (h + (uint)Math.Floor(world.Clock.Minute)) % 100 / 100.0 * LINGER_SPREAD;
         Take(agent, new Action { Type = "linger", EventId = item.Id, Remaining = minutes, Label = label });
         agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);

@@ -132,6 +132,8 @@ public sealed class Youth : JsObject
     public double Schooled { get; set; } = -1;
     public double Homework { get; set; } = -1;
     public double HomeworkDays { get; set; }
+    /// <summary>The day the lunch from home was last eaten.</summary>
+    public double Lunch { get; set; } = -1;
     /// <summary>Homework done with a grown-up beside them.</summary>
     public double Helped { get; set; }
     /// <summary>Good things at home (talks, meals together, help) and hard ones (rows seen, partings).</summary>

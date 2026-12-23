@@ -15,7 +15,7 @@ public static class Lodging
 {
     public const double RETIRES = 70;
     /// <summary>Fewer grown people than this, and a house empty for a few days finds someone from elsewhere.</summary>
-    const int FEW = 9;
+    const int FEW = 11;
     const double STANDS_EMPTY = 2;
 
     public static readonly string[] HOUSES = { "birch-house", "maple-house", "cedar-house", "willow-house", "moss-house", "orchard-house", "ash-house" };
@@ -164,7 +164,11 @@ public static class Lodging
         if (Family.Heads(world) >= Expect.ROOM - 2 || world.Agents.Count((agent) => Grown.Is(agent)) >= FEW) return;
         var house = empty.FirstOrDefault((item) => state.Empty.TryGetValue(item, out var since) && world.Clock.Day - since >= STANDS_EMPTY);
         if (house == null || Life.Hash(world, house, "newcomer", world.Clock.Day) > 0.4) return;
-        var couple = Life.Hash(world, house, "couple", world.Clock.Day) < 0.35;
+        // A lane with no children on it draws a family sooner than anyone else.
+        var young = world.Agents.Any((agent) => !Grown.Is(agent)) || state.Infants.Count > 0;
+        var kind = Life.Hash(world, house, "couple", world.Clock.Day);
+        var couple = kind < 0.6;
+        var child = young ? kind < 0.25 : kind < 0.75;
         var made = Found(world, house, 24);
         var family = Family.SURNAMES[(int)(Life.Hash(world, house, "surname", world.Clock.Day) * Family.SURNAMES.Length)];
         Agent Come(string salt)
@@ -176,7 +180,7 @@ public static class Lodging
             var first = Family.FreshName(world, frame, house + salt);
             var id = Family.FreshId(world, first);
             var traits = new Traits { Sociability = Math.Round(0.2 + next() * 0.7, 2), Diligence = Math.Round(0.2 + next() * 0.7, 2), Playfulness = Math.Round(0.2 + next() * 0.7, 2), Neatness = Math.Round(0.2 + next() * 0.7, 2), NightOwl = next() < 0.2 };
-            return NewPerson(world, made, id, $"{first} {family}", look, 22 + Math.Floor(next() * 16), traits);
+            return NewPerson(world, made, id, $"{first} {family}", look, (child ? 28 : 22) + Math.Floor(next() * 12), traits);
         }
         var one = Come("one");
         var other = couple ? Come("two") : null;
@@ -195,8 +199,23 @@ public static class Lodging
             if (Grown.Fits(Aging.YearsOf(one), Aging.YearsOf(other))) Life.Couple(world, one, other, "living");
             Family.Pair(world, one.Id, other.Id);
         }
-        var names = other == null ? one.Name : $"{Life.First(one)} and {Life.First(other)} {family}";
-        Life.Tell(world, $"{names} {(other == null ? "has" : "have")} moved into {made.Name}", new List<string> { one.Id }, true, "moved", 80, $"{names} moved to the lane, into {made.Name}");
+        if (child)
+        {
+            // (A child of theirs, old enough to have started school somewhere else.)
+            var next = new RngStream((uint)(Life.Hash(world, house, "child", world.Clock.Day) * uint.MaxValue)).Next;
+            var frame = next() < 0.5 ? "feminine" : "masculine";
+            var years = 5 + Math.Floor(next() * 5);
+            var look = Genetics.ChildOf(one.Look!.Person, (other ?? one).Look!.Person, LookData.CATALOGUE, next, frame);
+            var first = Family.FreshName(world, frame, house + "child");
+            var id = Family.FreshId(world, first);
+            state.People.Add(new TreePerson { Id = id, Name = $"{first} {family}", Frame = frame, Came = world.Clock.Day, Parents = other == null ? new() { one.Id } : new() { one.Id, other.Id } });
+            var kid = NewPerson(world, made, id, $"{first} {family}", look, years, Expect.Nature(world, id, one.Traits, (other ?? one).Traits));
+            Life.EnsureAgent(world, kid);
+            Family.Count(world, "came");
+            foreach (var parent in other == null ? new[] { one } : new[] { one, other }) Upbringing.Dear(world, kid, parent, 0.8);
+        }
+        var names = child ? $"{(other == null ? Life.First(one) : $"{Life.First(one)}, {Life.First(other)}")} and {Life.First(world.Agents[^1])} {family}" : other == null ? one.Name : $"{Life.First(one)} and {Life.First(other)} {family}";
+        Life.Tell(world, $"{names} {(other == null && !child ? "has" : "have")} moved into {made.Name}", new List<string> { one.Id }, true, "moved", 80, $"{names} moved to the lane, into {made.Name}");
     }
 
     /// <summary>

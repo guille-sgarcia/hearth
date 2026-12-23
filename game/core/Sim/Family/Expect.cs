@@ -18,9 +18,9 @@ public static class Expect
     const int LITTLE = 2, LITTLE_PLAYED = 4;
     public const double PREGNANCY = 3 * 1440, ADOPTION = 2 * 1440;
     /// <summary>Someone longs for a child from here up, and will say yes from here.</summary>
-    public const double LONGS = 0.52, WILLING = 0.42;
+    public const double LONGS = 0.46, WILLING = 0.38;
     /// <summary>How long after a "not now", and between the lane's own births.</summary>
-    const double AFTER_NO = 6 * 1440, BETWEEN = 7 * 1440;
+    const double AFTER_NO = 6 * 1440, BETWEEN = 4 * 1440;
 
     static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
@@ -34,15 +34,15 @@ public static class Expect
     public static double Leaning(World world, Agent me, Agent partner)
     {
         var mine = SocialModel.Feelings(world, me.Id, partner.Id);
-        var value = 0.2 + Life.Hash(world, me.Id, "children") * 0.42 + Axis(me.Traits.Sociability) * 0.12 + Axis(me.Traits.Playfulness) * 0.12 - Axis(me.Traits.Neatness) * 0.06;
+        var value = 0.27 + Life.Hash(world, me.Id, "children") * 0.42 + Axis(me.Traits.Sociability) * 0.12 + Axis(me.Traits.Playfulness) * 0.12 - Axis(me.Traits.Neatness) * 0.06;
         value += (mine.Closeness - 50) / 100 * 0.3;
         if (mine.Resentment > 30) value -= 0.15;
-        value -= Family.ChildrenOf(world, me.Id).Count((child) => child.Died == null) * 0.15;
+        value -= Family.ChildrenOf(world, me.Id).Count((child) => child.Died == null) * 0.12;
         var purse = world.Economy?.Households.FirstOrDefault((home) => home.Id == me.HouseholdId)?.Marks ?? me.Money;
         if (purse < 30) value -= 0.12;
         if (Lodging.BedRoom(world, me.HomeChunkId) <= 0) value -= 0.3;
         var years = Aging.YearsOf(me);
-        if (years > 44) value -= (years - 44) * 0.03;
+        if (years > 52) value -= (years - 52) * 0.03;
         if (me.Life?.Fears.Contains("child") == true) value -= 0.12;
         return Math.Max(0, Math.Min(1, value));
     }
@@ -262,6 +262,14 @@ public static class Expect
         return Math.Round(Math.Max(0.05, Math.Min(0.95, from * 0.5 + Life.Hash(world, id, axis) * 0.5)), 2);
     }
 
+    /// <summary>A child's nature: half theirs and half their own.</summary>
+    internal static Traits Nature(World world, string id, Traits? one, Traits? two) => new()
+    {
+        Sociability = Mixed(world, id, "sociability", one?.Sociability, two?.Sociability), Diligence = Mixed(world, id, "diligence", one?.Diligence, two?.Diligence),
+        Playfulness = Mixed(world, id, "playfulness", one?.Playfulness, two?.Playfulness), Neatness = Mixed(world, id, "neatness", one?.Neatness, two?.Neatness),
+        NightOwl = Life.Hash(world, id, "owl") < (one?.NightOwl == true || two?.NightOwl == true ? 0.4 : 0.12),
+    };
+
     /// <summary>The child is here: born, or come home.</summary>
     static void Arrive(World world, Expecting row, Agent a, Agent? b)
     {
@@ -286,12 +294,7 @@ public static class Expect
             Id = id, Name = last.Length > 0 ? $"{first} {last}" : first, HouseholdId = home, Look = look,
             Years = adopted ? Math.Round(0.4 + Life.Hash(world, salt, "years") * 3, 1) : 0,
             Fed = 85, Comfort = 90, Clean = 90, Rest = 60, CaredAt = now,
-            Traits = new Traits
-            {
-                Sociability = Mixed(world, id, "sociability", one?.Sociability, two?.Sociability), Diligence = Mixed(world, id, "diligence", one?.Diligence, two?.Diligence),
-                Playfulness = Mixed(world, id, "playfulness", one?.Playfulness, two?.Playfulness), Neatness = Mixed(world, id, "neatness", one?.Neatness, two?.Neatness),
-                NightOwl = Life.Hash(world, id, "owl") < (one?.NightOwl == true || two?.NightOwl == true ? 0.4 : 0.12),
-            },
+            Traits = Nature(world, id, one, two),
         };
         state.Infants.Add(infant);
         var parents = new List<string> { a.Id };

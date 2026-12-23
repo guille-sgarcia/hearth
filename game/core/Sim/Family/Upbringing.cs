@@ -13,7 +13,7 @@ namespace Hearth.Core.Sim;
 public static class Upbringing
 {
     public const double SCHOOL_START = 9 * 60, SCHOOL_END = 14.5 * 60;
-    const double SET_OUT = 8 * 60;
+    const double SET_OUT = 7.6 * 60;
     public const string SCHOOL = "reading-room", HOMEWORK = "Do homework";
 
     static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
@@ -42,12 +42,7 @@ public static class Upbringing
         foreach (var (id, dear) in infant.Dear)
         {
             if (Find(world, id) is not { } other) continue;
-            var warmth = Math.Min(1, dear / 40);
-            var mine = SocialModel.Feelings(world, agent.Id, id);
-            (mine.Friendship, mine.Familiarity, mine.Closeness, mine.Trust) = (30 + warmth * 50, 60 + warmth * 35, 30 + warmth * 50, 50 + warmth * 40);
-            var theirs = SocialModel.Feelings(world, id, agent.Id);
-            (theirs.Friendship, theirs.Familiarity, theirs.Closeness, theirs.Trust) = (45 + warmth * 40, 60 + warmth * 35, 40 + warmth * 45, 45 + warmth * 20);
-            Relationships.ShiftAffinity(world, agent.Id, id, 30 + warmth * 40 - Relationships.AffinityBetween(world, agent.Id, id));
+            Dear(world, agent, other, Math.Min(1, dear / 40));
         }
         foreach (var other in world.Agents.Where((other) => other.Id != agent.Id && other.HouseholdId == home.Id))
         {
@@ -63,6 +58,16 @@ public static class Upbringing
         foreach (var parent in Family.GrownAt(world, home.Id)) if (parent.Life != null) Life.AddMoodlet(world, parent, "milestone", $"{first} is growing up so fast", 6, "happy", 1440);
         Family.OnBirthday(world, agent, 5);
         PlanSchool(world);
+    }
+
+    /// <summary>What a child and someone who raised them are to each other, by how much of it they did (0 to 1).</summary>
+    internal static void Dear(World world, Agent child, Agent other, double warmth)
+    {
+        var mine = SocialModel.Feelings(world, child.Id, other.Id);
+        (mine.Friendship, mine.Familiarity, mine.Closeness, mine.Trust) = (30 + warmth * 50, 60 + warmth * 35, 30 + warmth * 50, 50 + warmth * 40);
+        var theirs = SocialModel.Feelings(world, other.Id, child.Id);
+        (theirs.Friendship, theirs.Familiarity, theirs.Closeness, theirs.Trust) = (45 + warmth * 40, 60 + warmth * 35, 40 + warmth * 45, 45 + warmth * 20);
+        Relationships.ShiftAffinity(world, child.Id, other.Id, 30 + warmth * 40 - Relationships.AffinityBetween(world, child.Id, other.Id));
     }
 
     // ---- the day
@@ -143,14 +148,26 @@ public static class Upbringing
         if (agent.Role == "player")
         {
             // The player sends themselves; once there they take their place.
-            if (ofDay == SET_OUT) Actions.Notify(world, "School starts at nine");
+            if (ofDay == 8 * 60) Actions.Notify(world, "School starts at nine");
             if (ofDay >= SCHOOL_START - 30 && AtSchool(agent)) Sit(world, agent, school);
             return;
         }
+        // Something from home in their bag, for noon or for whoever skipped breakfast.
+        if (youth.Lunch != world.Clock.Day && AtSchool(agent) && (ofDay >= 12 * 60 || agent.Needs.Hunger < 30))
+        {
+            youth.Lunch = world.Clock.Day;
+            agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 50);
+        }
         if (ofDay < SET_OUT || ofDay > SCHOOL_END - 60 || !Autonomy.MayThink(world, agent)) return;
         if (AtSchool(agent)) Sit(world, agent, school);
-        else if (agent.Needs.Hunger > 12) Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));
-        if (ofDay == 12 * 60 && AtSchool(agent)) agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 45);
+        else if (agent.Needs.Hunger > 35 || ofDay > 9.5 * 60) Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));
+    }
+
+    /// <summary>In class in school hours: whatever else comes to mind waits (for <see cref="Decisions"/>).</summary>
+    internal static Intent? InClass(World world, Agent agent)
+    {
+        if (!Family.On(world) || Grown.Is(agent) || world.Clock.Minute < SET_OUT || world.Clock.Minute >= SCHOOL_END || !AtSchool(agent)) return null;
+        return SchoolDay(world.Clock.Day) && Today(world) is { State: "planned" or "on" } school ? new Intent { Type = "event", EventId = school.Id } : null;
     }
 
     static void Sit(World world, Agent agent, TownEvent school)
