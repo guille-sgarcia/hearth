@@ -54,6 +54,17 @@ public class BodiesInMotionTests
         Assert.True(r.LayerMean < 12, $"{look} {motion}: {r.LayerMean:0.0} cm² of the lower garment outside the upper ({r.LayerAt})");
     }
 
+    /// <summary>No leg shows in a hole in a skirt or a dress (seen from eight sides; the start of this work had 13 to 30 cm² in these).</summary>
+    [Theory]
+    [InlineData("dress", "walk", 4)]
+    [InlineData("dress-slim", "walk", 4)]
+    [InlineData("skirt", "stairs", 5)]
+    public void NoLegShowsThroughTheCloth(string look, string motion, double most)
+    {
+        var r = new Holes(new Mannequin(Person(look))).Look(Motion(motion), 12);
+        Assert.True(r.Most < most, $"{look} {motion}: a hole of {r.Most:0.0} cm² at {r.At}");
+    }
+
     /// <summary>Seated, a dress lies over the lap to near the knees, off the seat's top, out of the legs, and comes to rest.</summary>
     [Fact]
     public void ADressSettlesOverTheLap()

@@ -286,6 +286,23 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "rest":
+    {
+        // Which points of a skirt still move at a time, and how (mm a frame).
+        foreach (var (name, look) in looks) foreach (var script in Scripts())
+        {
+            var m = new Mannequin(look); var c = m.Swings.OfType<SkirtCloth>().First().Solver;
+            int at = (int)(Val("at", 3) * 60);
+            for (int f = 0; f < at; f++) m.Step(script, f / 60f, 1 / 60f);
+            for (int f = at; f < at + 4; f++)
+            {
+                var was = (System.Numerics.Vector3[])c.Out.Clone();
+                m.Step(script, f / 60f, 1 / 60f);
+                for (int i = 0; i < c.Count; i++) { var d = (c.Out[i] - was[i]) * 1000; if (d.Length() > 2) Console.WriteLine($"{name} {script.Name} f{f} row {i / SkirtCloth.Columns} col {i % SkirtCloth.Columns} at {c.Out[i]:0.000} moved {d:0.0}; seat top {c.Seat.Top:0.00} edge {c.Seat.Edge:0.00}"); }
+            }
+        }
+        break;
+    }
     case "trace":
     {
         // How fast what swings moves over the body it hangs on (mm a frame, the fastest point), to see whether it comes to rest.
