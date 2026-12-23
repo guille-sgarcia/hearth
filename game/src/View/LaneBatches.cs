@@ -303,17 +303,24 @@ public sealed partial class LaneBatches : Node3D
             weld[i] = id;
         }
         var edges = new Dictionary<(int, int), int>();
-        double volume = 0;
+        // Each body apart: a mesh of several boards can have some turned inside out, which only show by their back faces.
+        var over = Enumerable.Range(0, ids.Count).ToArray();
+        int Find(int i) { while (over[i] != i) i = over[i] = over[over[i]]; return i; }
+        var volume = new double[ids.Count];
         for (var t = 0; t + 2 < piece.Index.Length; t += 3)
         {
             int a = weld[piece.Index[t]], b = weld[piece.Index[t + 1]], c = weld[piece.Index[t + 2]];
             if (a == b || b == c || c == a) continue;
             foreach (var (from, to) in new[] { (a, b), (b, c), (c, a) }) edges[(from, to)] = edges.GetValueOrDefault((from, to)) + 1;
-            volume += piece.At[piece.Index[t]].Dot(piece.At[piece.Index[t + 1]].Cross(piece.At[piece.Index[t + 2]]));
+            over[Find(b)] = Find(a);
+            over[Find(c)] = Find(a);
+            volume[a] += piece.At[piece.Index[t]].Dot(piece.At[piece.Index[t + 1]].Cross(piece.At[piece.Index[t + 2]]));
         }
         foreach (var ((from, to), count) in edges) if (count != edges.GetValueOrDefault((to, from))) return false;
         // (Godot's front faces are wound clockwise: a body turned the right way out has a negative volume here.)
-        return edges.Count > 0 && volume < 0;
+        for (var i = 0; i < volume.Length; i++) if (Find(i) is var root && root != i) volume[root] += volume[i];
+        foreach (var ((from, _), _) in edges) if (volume[Find(from)] >= 0) return false;
+        return edges.Count > 0;
     }
 
     static void Join(ImporterMesh into, List<Piece> pieces, Material material, bool painted)

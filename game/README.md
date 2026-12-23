@@ -52,7 +52,18 @@ The bench loads the same lane with the same seed at noon, waits until everyone i
 - Run it at the window size and picture setting you play at: `godot --path . --resolution 2560x1440 -- --bench=bench.json --picture=high`. An exported game takes the same flags after `--`.
 - `--bench-shots=DIR` also saves a still at each stop, from the same cameras every time, for comparing the picture before and after a change. `--bench-stops=street,rain` runs only those. `--bench-frames=SETTLE,SAMPLE` shortens it (default `90,300`).
 - Fps, frame and GPU times only mean something on a real graphics card. On a software renderer (the report says `"software": true`) read the counts and the processor times only; it draws at half scale while measuring there.
+- `--bench-effects` also turns each effect off in turn at the close stop and prints what the card saves without it: the way to see what a picture setting costs on your card.
+- To see what a part of the speed work does, turn it off: `--batches=off` (every lane mesh draws itself), `--figure-lods=off`, `--figure-cache=off` (cut everyone again). `--timings` prints where each figure's cut went, its LODs and a fingerprint of its body field.
 - `bench/baseline.json` is the lane before the speed work, on a four-core machine with no graphics card, busy with other work.
+
+### Speed (what keeps it cheap)
+
+- **The lane is drawn in batches (`LaneBatches`, `LanePaint`).** After the first frame each structure's still meshes are merged by material into a shell (what the cutaway moves) and a body, the street into 32 m stretches; plain painted surfaces share one shader that reads colour, roughness, metal and wetness from the vertices, closed ones without back faces. Each batch throws its shadow from one mesh of bare positions. The nodes stay in the tree, visible, off the render layers: picking, collision, the cutaway, bounced light and built-in furniture editing work on them as before. When a node is hidden, moved, cut or tinted its batch steps aside in the same frame and the nodes draw themselves. New lane geometry added later goes through `Batches.Also(root)`.
+- **People have LODs (`MeshData`, `FigureCut`).** Whatever the cut makes gets coarser index lists over its own vertices, so bones, weights, shapes and custom streams carry over; from 9 m and 26 m a lighter copy with fewer vertices stands in, because every vertex of a mesh is skinned whichever LOD is drawn. A print painted on the vertices, and hair over a scalp, hold their detail longer.
+- **Cut figures are kept (`FigureCache`, `Freezer`).** `user://figures/*.figure`, up to 700 MB, the oldest dropped first. The key holds the look, both assemblies' ids and `human.bin`, so any new build of the code cuts afresh. Delete the folder at will.
+- **Cutting gives way to the picture (`Quiet`).** The threads that cut run at a lower priority.
+- **Far people are posed less often (`PeopleView.Attend`, `Person.Every`):** every frame near by, 30 a second past 22 m, 15 past 45 m, 10 out of the picture.
+- **Resolution: Auto (`FrameKeeper`, `core/View/ResolutionGovernor`).** While the graphics card cannot hold the screen's rate (up to 60 a second) the render scale steps down, to 60 % at most, and back up when there is room. It goes by the card's own time for the frame. Preset, 75 % and Full in the Picture panel hold still. The presets also differ in how far off a lighter mesh may be (1, 1.5 and 2.5 pixels on High, Medium and Low), and Medium works its bounced light out at half resolution.
 
 ## World view (`src/View`)
 
