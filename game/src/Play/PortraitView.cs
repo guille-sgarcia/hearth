@@ -6,8 +6,8 @@ namespace Hearth.Play;
 /// The HUD's live portrait (renderPortrait in the web build): a small viewport on the same world,
 /// a camera in front of the controlled person's face, redrawn a few times a second.
 /// <para>It sees only the people (<see cref="Layer"/>, set on every figure's meshes by <see cref="Watch"/>)
-/// against a plain backdrop, lit by the lane's sun and sky, with its own light <see cref="Environment"/>:
-/// the lane's ambient light and tonemap without SDFGI, volumetric fog, SSR, SSIL, SSAO or glow. Every
+/// against a plain backdrop, lit by the lane's sun and lamps and a fill of its own, with its own light <see cref="Environment"/>:
+/// the lane's tonemap without SDFGI, volumetric fog, SSR, SSIL, SSAO or glow. Every
 /// viewport keeps its own buffers for those effects, and every surface it draws needs pipelines for its
 /// sample count; drawing the whole street again for a 192-pixel face cost as much memory as the main view.
 /// On a slow (software) renderer the figure can be missing from the first portraits while its pipelines
@@ -23,6 +23,9 @@ public partial class PortraitView : SubViewport
     public const uint Layer = 1u << 10;
     /// <summary>The portrait's backdrop, a warm paper.</summary>
     static readonly Color Backdrop = Color.FromHtml("#e8dccb");
+    /// <summary>The fill that lights a face at any hour; the sun and the lamps still shape it.</summary>
+    static readonly Color Fill = Color.FromHtml("#fff1e2");
+    const float FillEnergy = 0.7f;
     double _clock;
 
     public PortraitView(PeopleView people, Environment? lane = null)
@@ -54,15 +57,17 @@ public partial class PortraitView : SubViewport
         }
     }
 
-    /// <summary>The lane's sky, ambient and tonemap, which the atmosphere moves with the hour and weather.</summary>
+    /// <summary>The lane's sky and tonemap, which the atmosphere moves with the hour and weather.</summary>
     void Match()
     {
         if (_lane is not { } lane) return;
         _light.BackgroundMode = Environment.BGMode.Color;
         _light.BackgroundColor = Backdrop;
         _light.Sky = lane.Sky;
-        _light.AmbientLightSource = lane.AmbientLightSource;
-        _light.AmbientLightEnergy = lane.AmbientLightEnergy;
+        // (Its own soft fill, not the lane's: at night the sky gives next to nothing, and the face went black.)
+        _light.AmbientLightSource = Environment.AmbientSource.Color;
+        _light.AmbientLightColor = Fill;
+        _light.AmbientLightEnergy = FillEnergy / Mathf.Max(0.1f, lane.TonemapExposure);
         _light.ReflectedLightSource = lane.ReflectedLightSource;
         _light.TonemapMode = lane.TonemapMode;
         _light.TonemapExposure = lane.TonemapExposure;
@@ -83,17 +88,30 @@ public partial class PortraitView : SubViewport
             var head = figure.HeadAttach.GlobalPosition + new Vector3(0, 0.06f, 0);
             // Where the face looks (the head turns to a talk partner while the body keeps its heading),
             // else the body's heading.
-            var ahead = figure.HeadAttach.GlobalBasis.Z;
+            var ahead = figure.HeadAttach.GlobalBasis.Z.Normalized();
+            // Lying down, the face looks at the ceiling: seen from there, the crown of the head at the top.
+            bool lying = ahead.Y > 0.75f;
+            if (lying)
+            {
+                _eye.LookAtFromPosition(head + ahead * 0.95f, head, figure.HeadAttach.GlobalBasis.Y.Normalized());
+                Redraw();
+                return;
+            }
             ahead.Y = 0;
             if (ahead.LengthSquared() < 1e-4f) ahead = person.GlobalTransform.Basis.Z;
             ahead.Y = 0;
             ahead = ahead.LengthSquared() < 1e-4f ? Vector3.Back : ahead.Normalized();
             var at = head + ahead * 0.95f + new Vector3(0, 0.08f, 0);
             _eye.LookAtFromPosition(at, head, Vector3.Up);
-            _eye.Current = true;
-            Match();
-            RenderTargetUpdateMode = UpdateMode.Once;
+            Redraw();
             return;
         }
+    }
+
+    void Redraw()
+    {
+        _eye.Current = true;
+        Match();
+        RenderTargetUpdateMode = UpdateMode.Once;
     }
 }
