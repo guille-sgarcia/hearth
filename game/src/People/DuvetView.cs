@@ -8,6 +8,9 @@ namespace Hearth.People;
 /// <summary>A bed as drawn: where to lie on it, and its duvet to lie under (null: none that can be lifted), with the surfaces that has as drawn.</summary>
 public sealed record MadeBed(BedShape Shape, Duvet? Duvet, List<(MeshInstance3D Mesh, int Surface)> Aside)
 {
+    /// <summary>Edges of the duvet inside surfaces that stay (<see cref="People.Duvet.Strips"/>).</summary>
+    public List<(MeshInstance3D Mesh, int Surface, int[] Triangles)> Strips { get; init; } = new();
+
     /// <summary>Measure a bed that stands in the world.</summary>
     public static MadeBed? Of(Node3D bed)
     {
@@ -35,7 +38,7 @@ public sealed record MadeBed(BedShape Shape, Duvet? Duvet, List<(MeshInstance3D 
         {
             var aside = new List<(MeshInstance3D, int)>();
             foreach (int s in duvet.Aside) aside.Add(of[s]);
-            return new MadeBed(duvet.Bed, duvet, aside);
+            return new MadeBed(duvet.Bed, duvet, aside) { Strips = duvet.Strips.ConvertAll(k => (of[k.Surface].Item1, of[k.Surface].Item2, k.Triangles)) };
         }
         var all = new List<Vector3>();
         foreach (var s in surfaces) all.AddRange(s);
@@ -128,11 +131,10 @@ public sealed partial class DuvetView : MeshInstance3D
 
     void PutAside()
     {
-        foreach (var group in _made.Aside.GroupBy(a => a.Mesh))
+        foreach (var mesh in _made.Aside.Select(a => a.Mesh).Concat(_made.Strips.Select(a => a.Mesh)).Distinct())
         {
-            var mesh = group.Key;
             if (!IsInstanceValid(mesh)) continue;
-            var gone = group.Select(a => a.Surface).ToHashSet();
+            var gone = _made.Aside.Where(a => a.Mesh == mesh).Select(a => a.Surface).ToHashSet();
             if (gone.Count < mesh.Mesh.GetSurfaceCount())
             {
                 var rest = new ArrayMesh();
@@ -142,6 +144,13 @@ public sealed partial class DuvetView : MeshInstance3D
                 {
                     if (gone.Contains(s)) continue;
                     using var arrays = mesh.Mesh.SurfaceGetArrays(s);
+                    foreach (var strip in _made.Strips)
+                        if (strip.Mesh == mesh && strip.Surface == s)
+                        {
+                            var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                            if (index.Length == 0) index = Enumerable.Range(0, arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length).ToArray();
+                            arrays[(int)Mesh.ArrayType.Index] = index.Where((_, i) => Array.BinarySearch(strip.Triangles, i / 3) < 0).ToArray();
+                        }
                     rest.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                     looks.Add(mesh.GetActiveMaterial(s));
                 }

@@ -169,4 +169,23 @@ float hips = 9;
         log.WriteLine($"most {most * 1000:0} mm a frame");
         Assert.InRange(most, 0, 0.13f);
     }
+
+    /// <summary>The kit bed's duvet has its rounded edges in the frame's surface: they go with it, and nothing else of the bed does.</summary>
+    [Fact]
+    public void TheDuvetsEdgesGoWithIt()
+    {
+        var surfaces = Surfaces("models/building/bed.glb", null);
+        var duvet = Duvet.Of(surfaces, 0)!;
+        var strip = Assert.Single(duvet.Strips);
+        var faces = surfaces[strip.Surface];
+        Assert.DoesNotContain(strip.Surface, duvet.Aside);
+        Assert.InRange(strip.Triangles.Length, 1, faces.Count / 3 - 1);
+        for (int t = 0; t < faces.Count / 3; t++)
+        {
+            bool inside = true;
+            for (int k = 0; k < 3; k++) { var p = faces[t * 3 + k]; inside &= p.Y > 0.44f && p.Y < 0.58f && MathF.Abs(p.X) < 0.515f && p.Z > -0.295f && p.Z < 0.7f; }
+            Assert.Equal(inside, Array.BinarySearch(strip.Triangles, t) >= 0);
+        }
+        Assert.Empty(Duvet.Of(Surfaces("models/props/bedroom/single-bed.glb", null), 0)!.Strips);
+    }
 }

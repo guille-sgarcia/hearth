@@ -19,6 +19,8 @@ public sealed class Duvet
     public readonly BedShape Bed;
     /// <summary>The surfaces to put aside: the duvet first, then what lies on it (a cushion).</summary>
     public readonly int[] Aside;
+    /// <summary>Of the surfaces that stay, the triangles that are the duvet's own edges and go with it.</summary>
+    public List<(int Surface, int[] Triangles)> Strips { get; private init; } = new();
     /// <summary>The duvet as drawn: its height and the bed's under it, its lower edge, its sides (across the bed from the sleeper's line) and its length.</summary>
     public readonly float Top, Low, Left, Right, Long;
     /// <summary>Where it starts as drawn, from the headboard.</summary>
@@ -84,9 +86,45 @@ public sealed class Duvet
         if (BedShape.Of(Rest(put), turn) is not { } bare || top - bare.Top is < 0.01f or > 0.25f) return null;
         for (int s = 0; s < surfaces.Count; s++)
             if (s != duvet && surfaces[s].Count > 0 && lo[s].Y > bare.Top + (top - bare.Top) * 0.4f && lo[s].Z > lo[duvet].Z - 0.02f && hi[s].Z < hi[duvet].Z && lo[s].X > lo[duvet].X && hi[s].X < hi[duvet].X) put.Add(s);
-        var left_ = Rest(put);
+        // (Edges of the duvet painted as something else, in one surface with the bed's frame, go with it too.)
+        var box = (Lo: lo[duvet] - Vector3.One * 0.003f, Hi: hi[duvet] + Vector3.One * 0.003f);
+        var strips = new List<(int, int[])>();
+        var left_ = new List<Vector3>();
+        for (int s = 0; s < surfaces.Count; s++)
+        {
+            if (put.Contains(s)) continue;
+            var gone = Within(surfaces[s], In, box.Lo, box.Hi);
+            if (gone.Length > 0) strips.Add((s, gone));
+            for (int t = 0; t * 3 + 2 < surfaces[s].Count; t++)
+                if (Array.BinarySearch(gone, t) < 0) for (int k = 0; k < 3; k++) left_.Add(surfaces[s][t * 3 + k]);
+        }
         if (BedShape.Of(left_, turn) is not { } bed) return null;
-        return new Duvet(bed, put.ToArray(), surfaces[duvet], left_, top);
+        return new Duvet(bed, put.ToArray(), surfaces[duvet], left_, top) { Strips = strips };
+    }
+
+    /// <summary>The triangles (in order) of the loose pieces of a surface that lie wholly in a box.</summary>
+    static int[] Within(IReadOnlyList<Vector3> faces, Func<Vector3, Vector3> place, Vector3 lo, Vector3 hi)
+    {
+        var ids = new Dictionary<(int, int, int), int>();
+        var root = new List<int>(); var inside = new List<bool>();
+        int Root(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+        var at = new int[faces.Count];
+        for (int i = 0; i < faces.Count; i++)
+        {
+            var p = place(faces[i]);
+            var key = ((int)MathF.Round(p.X * 5000), (int)MathF.Round(p.Y * 5000), (int)MathF.Round(p.Z * 5000));
+            if (!ids.TryGetValue(key, out int id))
+            {
+                ids[key] = id = root.Count; root.Add(id);
+                inside.Add(p.X >= lo.X && p.Y >= lo.Y && p.Z >= lo.Z && p.X <= hi.X && p.Y <= hi.Y && p.Z <= hi.Z);
+            }
+            at[i] = id;
+        }
+        for (int i = 0; i + 2 < at.Length; i += 3) { root[Root(at[i + 1])] = Root(at[i]); root[Root(at[i + 2])] = Root(at[i]); }
+        for (int i = 0; i < inside.Count; i++) if (!inside[i]) inside[Root(i)] = false;
+        var found = new List<int>();
+        for (int t = 0; t * 3 + 2 < at.Length; t++) if (inside[Root(at[t * 3])]) found.Add(t);
+        return found.ToArray();
     }
 
     Duvet(BedShape bed, int[] aside, IReadOnlyList<Vector3> own, IReadOnlyList<Vector3> rest, float top)
