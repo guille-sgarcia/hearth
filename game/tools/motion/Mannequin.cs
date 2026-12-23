@@ -129,6 +129,8 @@ public sealed class Mannequin
     /// <summary>Skin every mesh to this frame's bones.</summary>
     public void Skin()
     {
+        // (Also when only the body was stepped.)
+        _extra.Body(Puppet.Posing.Frames());
         var world = Puppet.Skeleton;
         for (int b = 0; b < _skin.Length; b++) _skin[b] = world * _extra.Global(b) * new Transform3D(Basis.Identity, -_rest[b]);
         foreach (var m in Meshes)

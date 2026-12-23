@@ -90,6 +90,8 @@ public sealed partial class Posing
     readonly Landmarks _m;
     /// <summary>The figure wears a skirt or dress (its knees come together; it lies with legs long).</summary>
     public bool Skirted;
+    /// <summary>In a skirt too short to lie in with the knees up.</summary>
+    public bool Short;
 
     const float ArmDown = 0.4f, ArmHang = 0.05f, Carry = 0.13f, Stance = 1.08f, SitKnees = 1.2f, HangTurn = 0.35f;
     public const float WalkStrideSpeed = 2.2f;
@@ -288,7 +290,7 @@ public sealed partial class Posing
             case PoseKind.Sleep:
             case PoseKind.Lie:
                 {
-                    bool skirted = Skirted;
+                    bool skirted = Skirted && (pose == PoseKind.Lie || Short || LegRoom > 0.76f);
                     legL.X = skirted ? -0.06f : -0.34f; legL.Y = 0.04f;
                     legR.X = -0.06f; legR.Y = -0.1f;
                     shinL.X = skirted ? 0.04f : 0.62f; shinR.X = skirted ? 0.04f : 0.1f;
@@ -313,7 +315,7 @@ public sealed partial class Posing
                             for (; up < 1.0f; up += 0.025f)
                             {
                                 float rise = thigh * MathF.Sin(up);
-                                if (thigh * MathF.Cos(up) + MathF.Sqrt(MathF.Max(0, shank * shank - rise * rise)) < 0.66f) break;
+                                if (thigh * MathF.Cos(up) + MathF.Sqrt(MathF.Max(0, shank * shank - rise * rise)) < LegRoom) break;
                             }
                             legL.X = -up; legR.X = -up - 0.08f;
                             legL.Y = 0; legR.Y = -0.12f; legR.Z = stance + 0.12f;

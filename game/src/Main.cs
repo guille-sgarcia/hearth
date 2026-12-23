@@ -201,6 +201,7 @@ public partial class Main : Node3D
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
         PortraitView.Watch(GetTree(), _people);
+        _people.Beds = new BedFinder(_view.Lane, GetTree().Root);
         AddChild(_people);
         _sound = new Soundscape { Name = "Sound" };
         AddChild(_sound);

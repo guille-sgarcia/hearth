@@ -20,7 +20,10 @@ How it works, the bone order and the tools are in `game/README.md` (Bodies and c
 7. Bent elbows kept 35-54% of their width and knees 63%.
 8. A bite stopped short of the mouth and "rub neck" crossed the chest.
 
+9. In play, sleepers lay inside the bed: about 28 cm too low in every bed (the ground under them was lowered for the hip joint and the back was put on the mattress as well), and more in taller beds, whose height was taken to be 0.53 m.
+
 **New**
+- A bed is measured from its drawn mesh (`BedShape`, `BedFinder`): its top, its head end, its pillow and its length. A sleeper's back lies on its top, the head on a pillow, and the knees come up as far as a short bed needs. `BedTests` checks this on all ten bed models.
 - Skirts, dresses and hair are cloth on a small solver of their own. Elbows and knees have half-turned bones. Arms keep out of the body, feet ease onto whole treads, and hands are placed on the body they belong to.
 - `tools/motion` moves, skins, measures and draws dressed people on the CPU; the Studio films the same motions with `--motion=`.
 
@@ -49,6 +52,7 @@ Over all 14 looks and 21 motions the mean fell from 40.3 to 3.3 cm². Knees and 
 - Tops, cardigan fronts and hoodie cords have no motion of their own. Wide sleeves bunch in rings.
 - Getting into bed, one studio film shows a frame a few centimetres above the mattress. The CPU copy does not.
 - Worse than before: on stairs the largest jolt of a joint is 107 mm a frame (64), and slim people's hands touch the hip a little more there (up to 48 cm², 34). Hands lying beside or on the body still press into it (up to 114 cm², 239 before).
+- Someone in a mini lies with the legs long, so their feet stick out of the lane's short beds by 16 cm. Sleepers lie on the duvet, not under it. On the build kit's bed the head is 2-5 cm above its flat pillow.
 - Rubbing the neck, the hand grazes the jaw on its way.
 
 ## Life goals, a purse worth minding, and a scripted player (`game/`), 22 Dec 2026

@@ -50,7 +50,7 @@ public sealed class PointSet
 /// <summary>The point sets a figure is measured by when it lies down or plants its feet.</summary>
 public sealed class BodySets
 {
-    public required PointSet Seat, Back, SoleL, SoleR;
+    public required PointSet Seat, Back, Head, SoleL, SoleR;
 
     public static BodySets Of(ShapedPerson person, Vector3[] soles, int[] soleBones)
     {
@@ -63,6 +63,8 @@ public sealed class BodySets
             Seat = PointSet.OfBody(person, b => b == Bone.Hips, p => p.Y > hipY - 0.3f && p.Y < hipY + 0.2f),
             // (The shoulder blades: what the chest moves.)
             Back = PointSet.OfBody(person, b => b == Bone.Chest, _ => true),
+            // (The back of the head, behind the ears.)
+            Head = PointSet.OfBody(person, b => b == Bone.Head, p => p.Z < person.Plan.Joints[Bone.Head].Z, 6),
             SoleL = new PointSet(l.ToArray(), Array.ConvertAll(l.ToArray(), _ => Bone.FootL)),
             SoleR = new PointSet(r.ToArray(), Array.ConvertAll(r.ToArray(), _ => Bone.FootR)),
         };
@@ -75,6 +77,16 @@ public sealed partial class Posing
     public BodySets? Sets;
     float[]? _lieKnees, _lieHips;
     float? _lieBack;
+    float _legRoom = float.NaN;
+    /// <summary>
+    /// Lying on the back: the most there may be from the hips to the ankles (metres), for the feet to be on
+    /// the bed. The knees come up by as much as that takes. (NaN, as told: knees up for ease, legs long in a skirt.)
+    /// </summary>
+    public float LegRoom
+    {
+        get => float.IsNaN(_legRoom) ? Skirted ? 1 : 0.66f : Skirted ? _legRoom : MathF.Min(_legRoom, 0.66f);
+        set { if (!_legRoom.Equals(value)) { _legRoom = value; _lieKnees = null; _lieHips = null; _lieBack = null; _pillowFor = float.NaN; } }
+    }
 
     /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it (one buffer, filled again at each call).</summary>
     readonly Transform3D[] _frames = new Transform3D[Bone.Count];
@@ -200,6 +212,38 @@ public sealed partial class Posing
         spine.X += _lieBack.Value / 2;
         chest.X += _lieBack.Value / 2;
         R[Bone.Neck].X -= _lieBack.Value;
+        SettleOnPillow();
+    }
+
+    /// <summary>How far the pillow stands over what the back lies on (body units; NaN: the pose's own lie of the head).</summary>
+    public float Pillow = float.NaN;
+    float _pillowFor = float.NaN, _pillowTurn;
+
+    /// <summary>
+    /// Lying on the back, the head on the pillow: the neck and the head are bent, as one, until the back
+    /// of the head lies a little in it. Solved once for a pillow.
+    /// </summary>
+    void SettleOnPillow()
+    {
+        if (float.IsNaN(Pillow) || Sets is null || Sets.Head.Empty || Sets.Seat.Empty) return;
+        BoneRot neck = R[Bone.Neck], head = R[Bone.Head];
+        if (_pillowFor != Pillow)
+        {
+            float n0 = neck.X, h0 = head.X, want = Pillow;
+            float Over(float turn)
+            {
+                neck.X = n0 + turn * 0.6f; head.X = h0 + turn * 0.4f;
+                var g = Frames();
+                float v = Sets.Head.Lowest(g, _j).Y - Sets.Seat.Lowest(g, _j).Y - want;
+                neck.X = n0; head.X = h0;
+                return v;
+            }
+            float lo = -0.25f, hi = 0.75f;
+            for (int step = 0; step < 14; step++) { float mid = (lo + hi) / 2; if (Over(mid) < 0) lo = mid; else hi = mid; }
+            _pillowFor = Pillow; _pillowTurn = (lo + hi) / 2;
+        }
+        neck.X += _pillowTurn * 0.6f;
+        head.X += _pillowTurn * 0.4f;
     }
 
     /// <summary>

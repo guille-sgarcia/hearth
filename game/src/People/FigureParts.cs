@@ -26,7 +26,7 @@ public sealed class FigureParts
         return new FigureParts
         {
             Person = person,
-            Posing = new Posing(person.Plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress", Mouth = Lips(person) },
+            Posing = new Posing(person.Plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress", Short = look.BottomStyle == "mini" && look.TopStyle != "dress", Mouth = Lips(person) },
         };
     }
 

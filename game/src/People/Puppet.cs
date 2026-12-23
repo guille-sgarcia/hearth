@@ -21,6 +21,21 @@ public sealed class Puppet
     /// <summary>The ground height (world) under a point.</summary>
     public Func<float, float, float> Ground = (_, _) => 0;
     public float StillWalkSpeed = 1.4f, SeatHeight = 0.46f, BedHeight = 0.5f;
+    /// <summary>Lying (Sleep): how far the pillow stands over the mattress top (metres; NaN: there is none to speak of).</summary>
+    public float PillowRise { get => Posing.Pillow * Plan.Marks.Scale; set => Posing.Pillow = value / Plan.Marks.Scale; }
+    /// <summary>
+    /// Lie down on a bed as it is drawn (with <see cref="PoseKind.Sleep"/>, turned to its yaw): the back at its
+    /// top, the head on its pillow, the feet on it. Returns where to stand for it.
+    /// </summary>
+    public Vector2 LieOn(in BedShape bed, float floor)
+    {
+        BedHeight = bed.Top - floor;
+        PillowRise = bed.Pillow - bed.Top;
+        float crown = 0.88f * Plan.Marks.Scale;
+        // (Past the ankles, the feet; not closer than knees bend.)
+        Posing.LegRoom = MathF.Max(0.5f, bed.Length - crown - BedShape.Clear - 0.13f);
+        return bed.Lie(crown);
+    }
     public bool PlantFeet = true;
     public PoseKind Kind = PoseKind.Idle;
     public Vector3? LookTarget;

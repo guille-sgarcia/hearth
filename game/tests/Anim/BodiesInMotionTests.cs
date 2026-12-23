@@ -20,7 +20,7 @@ public class BodiesInMotionTests
     static readonly Dictionary<string, FigureParts> Dressed = new();
     static readonly object Gate = new();
 
-    static FigureParts Person(string name)
+    internal static FigureParts Person(string name)
     {
         lock (Gate)
         {
