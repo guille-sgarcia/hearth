@@ -685,4 +685,102 @@ public class BehaviorTests
         Assert.Equal($"Spoke together ({Rules.BondLabel(affinity)})", ren.Memory[^1].Text);
         Assert.Equal("Spoke with Ren Park", adele.Memory[^1].Text);
     }
+
+    [Fact]
+    public void A_player_wall_blocks_FindPath_on_its_story()
+    {
+        var before = Nav.FindPath(0, -4, 30, -4);
+        Assert.DoesNotContain(before, point => point.Z < -6 || point.Z > -2);
+
+        var world = Lane.Create();
+        var wall = Lane.AddWall(world, "ash", 15, -6, 15, -2, 0);
+        Assert.Equal(0, wall.Story);
+        Assert.Equal(Rules.GroundWallTop, wall.Height);
+        using (Nav.Rebuild(world.Building.Walls))
+        {
+            var blocked = Nav.FindPath(0, -4, 30, -4, 0);
+            Assert.Contains(blocked, point => point.Z < -6.15 || point.Z > -1.85);
+            Assert.DoesNotContain(blocked, point => Math.Abs(point.X - 15) <= 0.11 && point.Z > -5.9 && point.Z < -2.1);
+        }
+
+        Assert.True(Lane.UndoBuild(world));
+        Assert.Empty(world.Building.Walls);
+        using (Nav.Rebuild(world.Building.Walls))
+        {
+            var cleared = Nav.FindPath(0, -4, 30, -4);
+            Assert.DoesNotContain(cleared, point => point.Z < -6 || point.Z > -2);
+        }
+
+        Lane.AddWall(world, "ash", 15, -6, 15, -2, 1);
+        using (Nav.Rebuild(world.Building.Walls))
+        {
+            var ground = Nav.FindPath(0, -4, 30, -4, 0);
+            Assert.DoesNotContain(ground, point => point.Z < -6 || point.Z > -2);
+            var upper = Nav.FindPath(0, -4, 30, -4, 1);
+            Assert.Contains(upper, point => point.Z < -6.15 || point.Z > -1.85);
+        }
+
+        var leaked = Nav.FindPath(0, -4, 30, -4);
+        Assert.DoesNotContain(leaked, point => point.Z < -6 || point.Z > -2);
+    }
+
+    [Fact]
+    public void Simulate_rebuilds_the_grid_around_a_new_wall()
+    {
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        mira.X = 0;
+        mira.Z = -4;
+        mira.Story = 0;
+        mira.Action = null;
+        Lane.AddWall(world, "ash", 15, -6, 15, -2, 0);
+        world.Control.WishX = 30;
+        world.Control.WishZ = -4;
+        world.Control.WishStory = 0;
+        world.Control.HasWish = true;
+        world.Clock.TimeScale = 1;
+        Lane.Simulate(world, 0.05);
+        var path = mira.Action!.Waypoints;
+        Assert.Contains(path, point => point.Z < -6.15 || point.Z > -1.85);
+    }
+
+    [Fact]
+    public void The_loft_stair_changes_story_at_the_landing()
+    {
+        var path = Nav.Route(12.9, 6.45, 0, 7.2, 10.8, 1);
+        var up = path.ToList().FindIndex(point => point.Story == 1);
+        Assert.True(up > 0);
+        Assert.All(path.Take(up), point => Assert.Equal(0, point.Story));
+        Assert.All(path.Skip(up), point => Assert.Equal(1, point.Story));
+        Assert.InRange(path[up].X, Loft.HeadX - 0.75, Loft.HeadX + 0.75);
+        Assert.InRange(path[up].Z, Loft.HeadZ - 0.75, Loft.HeadZ + 0.75);
+        Assert.Equal(7.2, path[^1].X, 5);
+        Assert.Equal(10.8, path[^1].Z, 5);
+
+        var down = Nav.Route(7.2, 10.8, 1, 12.9, 6.45, 0);
+        var drop = down.ToList().FindIndex(point => point.Story == 0);
+        Assert.True(drop > 0);
+        Assert.InRange(down[drop].X, Loft.FootX - 0.75, Loft.FootX + 0.75);
+        Assert.InRange(down[drop].Z, Loft.FootZ - 0.75, Loft.FootZ + 0.75);
+
+        var world = Lane.Create();
+        var mira = world.Agents.First(agent => agent.Id == "mira");
+        Lane.QueueWalk(world, mira, 7.2, 10.8, 1);
+        Assert.NotNull(mira.Action);
+        Assert.Equal(0, mira.Action!.Waypoints[0].Story);
+        Assert.Contains(mira.Action.Waypoints, point => point.Story == 1);
+        Assert.Equal(2.88, Rules.StandingY(world, new Person { Story = 1, X = 7.2, Z = 10.8 }), 5);
+    }
+
+    [Fact]
+    public void Clicking_the_loft_or_the_stair_sets_the_story()
+    {
+        Assert.Equal(1, Loft.ClickStory(cameraUpstairs: true, 8, 8));
+        Assert.Equal(0, Loft.ClickStory(cameraUpstairs: true, 0, -4));
+        Assert.Equal(1, Loft.ClickStory(cameraUpstairs: false, Loft.CenterX, Loft.CenterZ));
+        Assert.Equal(0, Loft.ClickStory(cameraUpstairs: false, 12.9, 6.45));
+        Assert.Equal(0.34, Rules.FinishedFloor, 6);
+        Assert.Equal(0, Rules.ExteriorGround, 6);
+        Assert.Equal(2.88, Rules.UpperSlabTop, 6);
+    }
 }

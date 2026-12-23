@@ -490,10 +490,13 @@ public static class Lane
         person.Action = new Act
         {
             Type = "go",
-            Waypoints = Nav.FindPath(person.X, person.Z, x, z, story).ToList(),
+            Waypoints = Route(person, x, z, story),
             Next = "idle",
         };
     }
+
+    static List<Point> Route(Person person, double x, double z, int story) =>
+        Nav.Route(person.X, person.Z, person.Story, x, z, story).ToList();
 
     public static bool StartPlayerUse(World world)
     {
@@ -783,6 +786,7 @@ public static class Lane
     {
         var pace = world.Clock.TimeScale;
         if (pace <= 0) return;
+        using var blockers = Nav.Rebuild(world.Building.Walls);
         var simMinutes = realSeconds * pace;
         var residentMotion = realSeconds * (pace / Rules.DefaultTimescale);
         var before = world.Clock.Day * 1440 + world.Clock.Minute;
@@ -931,7 +935,7 @@ public static class Lane
                     person.Action = new Act
                     {
                         Type = "go",
-                        Waypoints = Nav.FindPath(person.X, person.Z, site.UseX, site.UseZ).ToList(),
+                        Waypoints = Route(person, site.UseX, site.UseZ, 0),
                         Next = "shift",
                         WorkplaceId = site.Id,
                     };
@@ -1108,7 +1112,7 @@ public static class Lane
         person.Action = new Act
         {
             Type = "go",
-            Waypoints = Nav.FindPath(person.X, person.Z, x, z, story).ToList(),
+            Waypoints = Route(person, x, z, story),
             Next = next,
             ObjectId = objectId,
             Label = offer.Id,
@@ -1131,7 +1135,7 @@ public static class Lane
             person.Action = new Act
             {
                 Type = "go",
-                Waypoints = Nav.FindPath(person.X, person.Z, person.X, Nav.LaneZ).ToList(),
+                Waypoints = Route(person, person.X, Nav.LaneZ, 0),
                 Next = "ride",
                 WorkplaceId = site.Id,
             };
@@ -1140,7 +1144,7 @@ public static class Lane
         person.Action = new Act
         {
             Type = "go",
-            Waypoints = Nav.FindPath(person.X, person.Z, site.UseX, site.UseZ).ToList(),
+            Waypoints = Route(person, site.UseX, site.UseZ, 0),
             Next = "shift",
             WorkplaceId = site.Id,
         };

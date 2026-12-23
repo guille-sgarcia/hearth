@@ -14,18 +14,27 @@ public static class Nav
     public const double BodyRadius = 0.42;
     public const double LaneZ = -4.2;
 
+    public const double WallThickness = 0.22;
+
     static readonly int Cols = (int)Math.Round((MaxX - MinX) / Cell);
     static readonly int Rows = (int)Math.Round((MaxZ - MinZ) / Cell);
     static readonly byte[] Grid = Build();
 
     public readonly record struct Block(double X, double Z, double Sx, double Sz);
 
+    /// <summary>
+    /// Install player walls on top of the catalog grid for this thread.
+    /// FindPath reads the installed grid, so a wall blocks the story it stands on.
+    /// </summary>
+    public static IDisposable Rebuild(IReadOnlyList<WallSpan>? walls) => WallOverlay.Push(walls);
+
     public static IReadOnlyList<Point> FindPath(double x0, double z0, double x1, double z1, int story = 0)
     {
+        var grid = WallOverlay.Cells(story);
         var startCell = CellOf(x0, z0);
         var goalCell = CellOf(x1, z1);
-        var start = NearestFree(startCell.Ix, startCell.Iz);
-        var goal = NearestFree(goalCell.Ix, goalCell.Iz);
+        var start = NearestFree(grid, startCell.Ix, startCell.Iz);
+        var goal = NearestFree(grid, goalCell.Ix, goalCell.Iz);
         if (start == null || goal == null) return [new Point { X = x1, Z = z1, Story = story }];
         if (start.Value.Ix == goal.Value.Ix && start.Value.Iz == goal.Value.Iz)
             return [new Point { X = x1, Z = z1, Story = story }];
@@ -33,12 +42,12 @@ public static class Nav
         var startI = Index(start.Value.Ix, start.Value.Iz);
         var goalI = Index(goal.Value.Ix, goal.Value.Iz);
         var open = new List<int> { startI };
-        var came = new int[Grid.Length];
+        var came = new int[grid.Length];
         Array.Fill(came, -1);
-        var gScore = new double[Grid.Length];
+        var gScore = new double[grid.Length];
         Array.Fill(gScore, double.PositiveInfinity);
         gScore[startI] = 0;
-        var closed = new byte[Grid.Length];
+        var closed = new byte[grid.Length];
         var expansions = 0;
         while (open.Count > 0 && expansions < 20000)
         {
@@ -64,7 +73,7 @@ public static class Nav
             {
                 var nx = cx + dx;
                 var nz = cz + dz;
-                if (Blocked(nx, nz)) continue;
+                if (Blocked(grid, nx, nz)) continue;
                 var nid = Index(nx, nz);
                 var tentative = gScore[current] + 1;
                 if (tentative < gScore[nid])
@@ -79,7 +88,7 @@ public static class Nav
         var points = new List<Point>();
         var cursor = goalI;
         var guard = 0;
-        while (cursor != startI && guard++ < Grid.Length)
+        while (cursor != startI && guard++ < grid.Length)
         {
             points.Add(Center(cursor % Cols, cursor / Cols, story));
             cursor = came[cursor];
@@ -87,6 +96,29 @@ public static class Nav
         }
         points.Reverse();
         points.Add(new Point { X = x1, Z = z1, Story = story });
+        return points;
+    }
+
+    /// <summary>
+    /// Walk from one story to another by way of the Ash stair. The same story
+    /// stays on FindPath. The story changes at the landing, not at the first step.
+    /// </summary>
+    public static IReadOnlyList<Point> Route(double x0, double z0, int fromStory, double x1, double z1, int toStory)
+    {
+        if (fromStory == toStory) return FindPath(x0, z0, x1, z1, toStory);
+        var climb = (fromStory == 0 && toStory == 1) || (fromStory == 1 && toStory == 0);
+        if (!climb) return FindPath(x0, z0, x1, z1, toStory);
+        var up = toStory > fromStory;
+        var footX = up ? Loft.FootX : Loft.HeadX;
+        var footZ = up ? Loft.FootZ : Loft.HeadZ;
+        var headX = up ? Loft.HeadX : Loft.FootX;
+        var headZ = up ? Loft.HeadZ : Loft.FootZ;
+        var approach = FindPath(x0, z0, footX, footZ, fromStory);
+        var onward = FindPath(headX, headZ, x1, z1, toStory);
+        var points = new List<Point>(approach.Count + onward.Count + 1);
+        points.AddRange(approach);
+        points.Add(new Point { X = headX, Z = headZ, Story = toStory });
+        points.AddRange(onward);
         return points;
     }
 
@@ -99,22 +131,22 @@ public static class Nav
         return false;
     }
 
-    static bool Blocked(int ix, int iz)
+    static bool Blocked(byte[] grid, int ix, int iz)
     {
         if (ix < 0 || iz < 0 || ix >= Cols || iz >= Rows) return true;
-        return Grid[Index(ix, iz)] == 1;
+        return grid[Index(ix, iz)] == 1;
     }
 
-    static (int Ix, int Iz)? NearestFree(int ix, int iz)
+    static (int Ix, int Iz)? NearestFree(byte[] grid, int ix, int iz)
     {
-        if (!Blocked(ix, iz)) return (ix, iz);
+        if (!Blocked(grid, ix, iz)) return (ix, iz);
         for (var r = 1; r <= 6; r++)
         {
             for (var dz = -r; dz <= r; dz++)
             for (var dx = -r; dx <= r; dx++)
             {
                 if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
-                if (!Blocked(ix + dx, iz + dz)) return (ix + dx, iz + dz);
+                if (!Blocked(grid, ix + dx, iz + dz)) return (ix + dx, iz + dz);
             }
         }
         return null;
@@ -153,6 +185,101 @@ public static class Nav
             }
         }
         return grid;
+    }
+
+    static void Stamp(byte[] grid, IReadOnlyList<WallSpan> walls, int story)
+    {
+        var pad = WallThickness / 2;
+        foreach (var wall in walls)
+        {
+            if (wall.Story != story) continue;
+            var xLo = Math.Min(wall.Ax, wall.Bx) - pad;
+            var xHi = Math.Max(wall.Ax, wall.Bx) + pad;
+            var zLo = Math.Min(wall.Az, wall.Bz) - pad;
+            var zHi = Math.Max(wall.Az, wall.Bz) + pad;
+            var ix0 = Math.Max(0, (int)Math.Floor((xLo - MinX) / Cell));
+            var ix1 = Math.Min(Cols - 1, (int)Math.Floor((xHi - MinX) / Cell));
+            var iz0 = Math.Max(0, (int)Math.Floor((zLo - MinZ) / Cell));
+            var iz1 = Math.Min(Rows - 1, (int)Math.Floor((zHi - MinZ) / Cell));
+            for (var iz = iz0; iz <= iz1; iz++)
+            for (var ix = ix0; ix <= ix1; ix++)
+            {
+                var cx0 = MinX + ix * Cell - pad;
+                var cx1 = MinX + (ix + 1) * Cell + pad;
+                var cz0 = MinZ + iz * Cell - pad;
+                var cz1 = MinZ + (iz + 1) * Cell + pad;
+                if (SegmentHits(wall.Ax, wall.Az, wall.Bx, wall.Bz, cx0, cz0, cx1, cz1))
+                    grid[Index(ix, iz)] = 1;
+            }
+        }
+    }
+
+    static bool SegmentHits(double ax, double az, double bx, double bz, double minX, double minZ, double maxX, double maxZ)
+    {
+        var t0 = 0.0;
+        var t1 = 1.0;
+        if (!Clip(ax, bx - ax, minX, maxX, ref t0, ref t1)) return false;
+        if (!Clip(az, bz - az, minZ, maxZ, ref t0, ref t1)) return false;
+        return true;
+    }
+
+    static bool Clip(double origin, double delta, double min, double max, ref double t0, ref double t1)
+    {
+        if (Math.Abs(delta) < 1e-9)
+            return origin >= min && origin <= max;
+        var a = (min - origin) / delta;
+        var b = (max - origin) / delta;
+        if (a > b) (a, b) = (b, a);
+        if (a > t0) t0 = a;
+        if (b < t1) t1 = b;
+        return t0 <= t1;
+    }
+
+    sealed class WallOverlay : IDisposable
+    {
+        [ThreadStatic] static WallOverlay? Top;
+        readonly WallOverlay? _previous;
+        readonly byte[][] _byStory;
+
+        WallOverlay(IReadOnlyList<WallSpan> walls)
+        {
+            _previous = Top;
+            _byStory = new byte[Rules.MaxStory + 1][];
+            for (var story = 0; story <= Rules.MaxStory; story++)
+            {
+                var grid = (byte[])Grid.Clone();
+                Stamp(grid, walls, story);
+                _byStory[story] = grid;
+            }
+            Top = this;
+        }
+
+        public static byte[] Cells(int story)
+        {
+            var top = Top;
+            if (top == null) return Grid;
+            if (story < 0) story = 0;
+            if (story >= top._byStory.Length) story = top._byStory.Length - 1;
+            return top._byStory[story];
+        }
+
+        public static IDisposable Push(IReadOnlyList<WallSpan>? walls)
+        {
+            walls ??= [];
+            if (walls.Count == 0 && Top == null) return Empty.Instance;
+            return new WallOverlay(walls);
+        }
+
+        public void Dispose()
+        {
+            if (Top == this) Top = _previous;
+        }
+
+        sealed class Empty : IDisposable
+        {
+            public static readonly Empty Instance = new();
+            public void Dispose() { }
+        }
     }
 
     static List<Block> Blockers()
