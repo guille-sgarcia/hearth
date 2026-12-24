@@ -62,6 +62,9 @@ A load puts the house's own pieces where the shell has them without anyone letti
 
 ## Known faults
 
+- Three of 20 seeds in 28 days still have a walk that gets nowhere for two hours or more, causes not looked into: seed 3 day 20
+  (Mira, a visit, at 6.82,-8.84), seed 9 day 25 (Nia, to Maple's sink, at 13.27,-15.61), seed 14 day 6 (Nia, to a placed sink or
+  desk, at 6.16,-17.86).
 - A household whose only bed was cleared does not sleep: they stay exhausted and take one short wash after another all night.
 - For one step after a purse is spent from late in it, the money shown is the old amount; the next step puts it right.
 - `first-hour.txt` has no shift in it.
