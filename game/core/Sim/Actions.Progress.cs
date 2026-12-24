@@ -287,7 +287,8 @@ public static partial class Actions
     public static bool StepClear(World world, Agent agent)
     {
         var story = StoryOf(agent);
-        if (!Life.On(world) || !Grid.BodyBlocked(agent.X, agent.Z, Grid.BODY_RADIUS, story)) return false;
+        // (The lane only: the parity world keeps its recorded traces.)
+        if (!Family.On(world) || !Grid.BodyBlocked(agent.X, agent.Z, Grid.BODY_RADIUS, story)) return false;
         for (var ring = 1; ring <= 16; ring += 1)
         {
             for (var k = 0; k < 16; k += 1)

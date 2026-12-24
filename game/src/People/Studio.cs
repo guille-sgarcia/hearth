@@ -114,6 +114,15 @@ public partial class Studio : Node3D
                     list.Add(l);
                 }
                 break;
+            case "family":
+                // A pair with a child of school age between them (with --held=baby,, the first has a little one in arms).
+                foreach (var (age, who) in new[] { (30, 0), (8, 2), (33, 1) })
+                {
+                    var l = a[who].Clone();
+                    l.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, age);
+                    list.Add(l);
+                }
+                break;
             case "shoes":
                 foreach (var (shoeStyle, color, bottom) in new[] { ("sneakers", "#f4f1ec", "jeans"), ("boots", "#5a3a22", "skirt"), ("flats", "#c8202c", "trousers"), ("heels", "#1c1a1c", "mini"), ("heels", "#c8202c", "skirt") })
                 {

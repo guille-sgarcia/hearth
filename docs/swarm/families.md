@@ -30,3 +30,30 @@ folds it into README, PORT-STATUS and status.md, or builds on it.
 - Under-fives are not in `world.Agents`; from five they are, with `Life.Youth` set. Jobs must skip anyone `!Grown.Is`.
 - `Family.Relation(world, a, b)` gives "daughter", "aunt"...; `Family.Private` marks memories that are not gossip.
 
+- The society's kept index (`SocialModel.Settled`) nudges equal feelings apart. It must go on asking `Grown` for attraction.
+- `Actions.StepClear`: someone pressed into a corner tighter than their body steps to free floor on their own side of the wall.
+
+## Measured
+
+Four lanes of 120 days (seeds 3, 7, 11, 42; the played person answers a partner's question by chance):
+
+| Seed | Born | Adopted | Died | Newcomers | Fewest grown | Most people, little ones too | Homes at the end |
+|---|---|---|---|---|---|---|---|
+| 3 | 0 | 4 | 5 | 1 | 9 | 14 | 7 |
+| 7 | 1 | 4 | 6 | 3 | 9 | 16 | 6 |
+| 11 | 4 | 0 | 4 | 2 | 9 | 14 | 7 |
+| 42 | 2 | 5 | 4 | 2 | 9 | 18 | 7 |
+
+Nobody stood still for sixteen hours, and no crush, tie or other romance touched anyone under eighteen. Little ones cried 4 to 5 % of
+the time, the longest for 134 minutes.
+
+## Known faults, and not done
+
+- The lane starts with no children, and a first one usually comes after day 20 unless the player asks for one.
+- Toddlers keep the shape of a small child: a face too old for two to four. They do not roam; they stand by the cot, walk beside whoever
+  has them, and can jump when let go. Under two they are a wrapped bundle.
+- Children on adult-height chairs and beds use the adult pose.
+- The creator shows a child being made over at an adult's size.
+- Elders tire and retire, but walk no slower.
+- The Family sheet covers the corner of the lane where notices rise.
+- More children are adopted than born in some lanes.
