@@ -53,7 +53,7 @@ public static class Acts
         // ---- the kitchen
         new("cook", "focus", new[] { M("stir", 3, "spoon", "pan"), M("chop", 3, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("wipe brow", "effort"), A("season", "focus", 2) } },
         new("cook with care", "focus", new[] { M("stir", 2, "spoon", "pan"), M("chop", 2, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("season", "focus", 2) }, Every = 5 },
-        new("cook angrily", "stern", new[] { M("chop hard", 1, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("wipe brow", "stern"), A("huff", "stern", 2) }, Every = 5 },
+        new("cook angrily", "stern", new[] { M("chop hard", 1, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("head shake", "stern"), A("huff", "stern", 2) }, Every = 5 },
         new("grill", "focus", new[] { M("stir", 1, "spoon", "pan"), M("turn over", 3, "turner") }) { Asides = new[] { A("wave smoke", "disgust", 2), A("taste", "savour"), A("wipe brow", "effort") } },
         new("fridge snack", "", new[] { M("nibble", 1, "bowl in hand") }) { Opening = "open door", Asides = new[] { A("bite", "savour") }, Every = 2.4 },
         new("eat standing", "", new[] { M("pick at plate", 1, "fork", "plate in hand") }) { Opening = "reach up", Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
