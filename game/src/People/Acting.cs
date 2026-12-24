@@ -44,9 +44,10 @@ public partial class Person
     readonly Dictionary<string, Node3D?> _tools = new();
     string[] _with = [];
     Figure? _toolsOf;
+    float _givenBack = 1;
 
     /// <summary>Put what the act is done with where the hands and the top have it, after each pose.</summary>
-    void ShowTools()
+    void ShowTools(float dt)
     {
         if (Anim is null) return;
         // (A new figure: the old one's things went with it.)
@@ -74,5 +75,8 @@ public partial class Person
             if (_tools[name] is { } node) node.Transform = Figure.Posing.ToolAt(tool);
         }
         if (_heldNode is not null && IsInstanceValid(_heldNode)) _heldNode.Visible = !instead;
+        // (Given back once the act's hands have eased away, or the arm would jump to the carrying.)
+        _givenBack = instead ? 0 : _givenBack + dt;
+        Figure.Posing.CarryKeeps = _givenBack > 0.6f;
     }
 }

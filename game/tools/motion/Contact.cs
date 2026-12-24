@@ -9,9 +9,9 @@ namespace Hearth.MotionTool;
 public static class Contact
 {
     /// <summary>The furthest a hand is from the place its loop has it, once settled (metres), and which and when.</summary>
-    public static (float Far, string Where) Worst(FigureParts parts, MotionScript script)
+    public static (float Far, string Where) Worst(FigureParts parts, MotionScript script, Action<Posing>? set = null)
     {
-        var m = new Mannequin(parts); var p = m.Puppet;
+        var m = new Mannequin(parts); var p = m.Puppet; set?.Invoke(p.Posing);
         var d = new PoseDelta();
         (float, string) worst = (0, "");
         for (int f = 0; f < (int)(script.Seconds * 60); f++)

@@ -424,7 +424,7 @@ public partial class Person : Node3D
         Phase = Anim.Cycles * 2 * MathF.PI;
         Figure.ApplyPose();
         Figure.Position = new Vector3(0, Puppet.Lift, 0);
-        ShowTools();
+        ShowTools(dt);
         Face(dt);
     }
 

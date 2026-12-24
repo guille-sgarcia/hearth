@@ -34,6 +34,9 @@ public sealed partial class Posing
         }
     }
 
+    /// <summary>Whether what is carried keeps its hand from the act: false while the act is done with that very thing.</summary>
+    public bool CarryKeeps = true;
+
     /// <summary>Shoulder to wrist of the body the clips' chest places are drawn for.</summary>
     public const float GrownArm = 0.47f;
 
@@ -45,8 +48,8 @@ public sealed partial class Posing
             var aim = aims[i];
             float w = MathF.Min(1, aim.W);
             if (w <= 1e-3f) continue;
-            // (A hand with an umbrella in it, or arms with a baby, keep to that.)
-            if (Cradle || CarrySide == aim.Side) continue;
+            // (A hand with an umbrella in it, or arms with a baby, keep to that; a book being read goes where the reading has it.)
+            if (Cradle || CarrySide == aim.Side && CarryKeeps) continue;
             var g = Frames();
             int s = aim.Side, arm = s > 0 ? Bone.ArmL : Bone.ArmR;
             Quaternion a = R[arm].Q, f = R[arm + 1].Q, h = R[arm + 2].Q;

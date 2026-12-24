@@ -120,6 +120,15 @@ public class ActsTests
         }
     }
 
+    /// <summary>The game has a reader hold the book already: the reading still has the hand, and an umbrella still keeps it.</summary>
+    [Fact]
+    public void ABookAlreadyInHandIsReadLikeAnyOther()
+    {
+        var parts = BodiesInMotionTests.Person("jeans");
+        Assert.True(Contact.Worst(parts, MotionScript.Find("do read"), p => (p.CarrySide, p.CarryKeeps) = (1, false)).Far < 0.03f);
+        Assert.True(Contact.Worst(parts, MotionScript.Find("do read"), p => (p.CarrySide, p.CarryKeeps) = (1, true)).Far > 0.05f);
+    }
+
     /// <summary>The spoon goes round inside the pan, the blade comes down through the carrot, the pen touches the paper, the fork the food and the brush the teeth, whoever holds them.</summary>
     [Theory]
     [InlineData("jeans")]
