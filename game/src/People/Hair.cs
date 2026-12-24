@@ -109,6 +109,9 @@ public static class HairBuilder
         float part = style == "sidepart" ? -0.028f : kind == "long" ? 0.016f : 0;
         float bottom = kind switch { "long" => shoulderY - (style == "waves" ? 0.14f : 0.17f), "bob" => chinY - 0.012f, _ => 0 };
 
+        // (The volume ends well above the locks' ends: its foot faces down, and showed between them as a black fringe.)
+        float foot = bottom + (kind == "long" ? 0.055f : style == "bob" ? 0.016f : 0);
+
         // Where hair stops on the head: the hairline, all round for the short cuts and before the ears for hanging hair.
         var line = new Hairline(person);
         float Dist(float x, float y, float z, float skin)
@@ -129,7 +132,7 @@ public static class HairBuilder
                 fx *= draw; fz *= draw;
                 float ex = x / fx, ez = (z - fcz) / fz;
                 float fall = (MathF.Sqrt(ex * ex + ez * ez) - 1) * MathF.Min(fx, fz);
-                fall = MathF.Max(fall, bottom - y + (kind == "bob" ? 0.012f * Smooth(0.5f, 0, (z - cz) / rz) : 0.02f * MathF.Abs(x) / fx));
+                fall = MathF.Max(fall, foot - y + (kind == "bob" ? 0.012f * Smooth(0.5f, 0, (z - cz) / rz) : 0.02f * MathF.Abs(x) / fx));
                 fall = MathF.Max(fall, y - cy - ry * 0.85f);
                 // Long hair in front of the shoulders: none; it hangs behind them. (Brought in from well
                 // inside the hair: scaled up from nothing, the cut took the whole fall away above the chin
@@ -164,7 +167,9 @@ public static class HairBuilder
         float low = kind == "short" ? eyeY - 0.09f : bottom - 0.02f;
         var min = pivot + new Vector3(-0.16f, low, -0.24f);
         var max = pivot + new Vector3(0.16f, cy + ry + 0.04f, 0.16f);
-        var f = Field.Create(min, max, Cell);
+        // (Hanging hair's volume is all but covered by its locks: a coarser one does.)
+        float cell = kind == "short" ? Cell : 0.0056f;
+        var f = Field.Create(min, max, cell);
         float over = Outfit.Worn(look);
         // Over the shoulders, the chest and the back it is groomed onto what is worn there.
         float Clad(float x, float y, float z) => body.Sample(x, y, z) - over * Smooth(m.ShoulderY + 0.07f, m.ShoulderY - 0.05f, y);
@@ -174,7 +179,7 @@ public static class HairBuilder
             for (int j = 0; j < f.Ny; j++)
                 for (int i = 0; i < f.Nx; i++, at++)
                 {
-                    float x = f.Ox + i * Cell, y = f.Oy + j * Cell, z = f.Oz + k * Cell;
+                    float x = f.Ox + i * cell, y = f.Oy + j * cell, z = f.Oz + k * cell;
                     // (A shell that reaches a little way under the skin, or what is worn over it, so the edge you see is where it comes out of it.)
                     float skin = Clad(x, y, z);
                     float dd = Dist(x - pivot.X, y - pivot.Y, z - pivot.Z, skin);
@@ -334,7 +339,7 @@ public static class HairBuilder
                 {
                     // Hanging, it stops short of the locks' ends (its foot faces down and is black in the shade), and thins down its front edge beside the neck.
                     float down = Smooth(eyeY, eyeY - 0.05f, ly);
-                    dense = MathF.Min(dense, Smooth(bottom + 0.012f, bottom + (kind == "long" ? 0.075f : 0.06f), ly));
+                    dense = MathF.Min(dense, Smooth(foot + 0.012f, foot + (kind == "long" ? 0.075f : 0.06f), ly));
                     float edgeZ = cz + rz * 0.42f;
                     if (kind == "long") edgeZ = MathF.Min(edgeZ, cz + 0.01f + 0.12f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
                     dense = MathF.Min(dense, 1 - 0.95f * down * Smooth(edgeZ - 0.035f, edgeZ - 0.004f, z - pivot.Z));
@@ -379,9 +384,11 @@ public static class HairBuilder
                 if (hat is not null) verts[v] = hat.Press(verts[v]);
             });
             var index = swept.Indices.ToArray();
+            var lods = new (float, int[])[swept.Far.Length];
+            for (int l = 0; l < lods.Length; l++) lods[l] = (HairLocks.Errors[l], swept.Far[l].ToArray());
             var tangents = new float[n * 4];
             for (int v = 0; v < n; v++) { var tv = swept.Tangents[v]; tangents[v * 4] = tv.X; tangents[v * 4 + 1] = tv.Y; tangents[v * 4 + 2] = tv.Z; tangents[v * 4 + 3] = 1; }
-            build.Meshes.Add(new SkinnedPiece("locks", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents }, () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
+            build.Meshes.Add(new SkinnedPiece("locks", new MeshData { Verts = verts, Normals = normals, Colors = colors, Index = index, Bones = bones, Weights = weights, Uvs = uvs, Tangents = tangents, Lods = lods }, () => Materials.Locks(hairColor)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, LookPalette.Hair(l.HairColor)) });
         }
         return build;
     }

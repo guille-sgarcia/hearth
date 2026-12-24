@@ -14,6 +14,8 @@ public sealed class MeshData
     public Color[]? Colors;
     public Vector2[]? Uvs;
     public float[]? Tangents, Inks;
+    /// <summary>Coarser index lists over the same vertices, from a maker that knows them better than a search would (<see cref="FigureMesh.Lods"/>); null to have them found.</summary>
+    public (float Error, int[] Index)[]? Lods;
 
     /// <summary>For what sits on the face: the point of skin (welded) each vertex goes with as the face moves, and how far each move takes the skin.</summary>
     public int[]? Follow;
@@ -21,7 +23,7 @@ public sealed class MeshData
 
     public ArrayMesh Make()
     {
-        if (Follow is null || Moves is null) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks);
+        if (Follow is null || Moves is null) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods);
         var shapes = new Godot.Collections.Array<Godot.Collections.Array>(); var names = new List<string>();
         for (int i = 0; i < HumanMorph.MoveNames.Length; i++)
         {
