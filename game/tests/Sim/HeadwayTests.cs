@@ -92,6 +92,24 @@ public class HeadwayTests : IDisposable
         Assert.Single(Headway.UsesOf(world));
     }
 
+    /// <summary>Asked to a party by a household that hardly knows them, they are let in; they were turned away at the door and came back all evening.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhoeverIsAskedToAPartyIsLetIn(bool asked)
+    {
+        var (world, who, _) = Lane();
+        var home = world.Households.First((h) => h.Id != who.HouseholdId && h.MemberIds.Count > 0);
+        world.Relationships.RemoveAll((r) => r.A == who.Id || r.B == who.Id);
+        Assert.False(Households.Welcome(world, who, home.Id));
+        world.Town!.Events.Add(new TownEvent
+        {
+            Id = "party", Kind = "party", Title = "Party", Place = home.Name, Venue = home.HomeChunkId, HostId = home.MemberIds[0], Radius = 3, Day = world.Clock.Day, Start = 0, End = 1439, State = "on",
+            Invited = asked ? new List<string> { who.Id } : new List<string>(),
+        });
+        Assert.Equal(asked, Households.ArriveGuest(world, who, home.Id));
+    }
+
     /// <summary>What was let go is left out of the choosing: worn clean through, they do not wash at the sink they cannot get to.</summary>
     [Fact]
     public void WhatWasLetGoIsNotChosen()

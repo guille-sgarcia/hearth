@@ -72,6 +72,12 @@ public static class Headway
         foreach (var agent in world.Agents)
         {
             if (agent.Life is not { } life) continue;
+            // (The player's person turns and slows as they walk, and nobody but the player sends them there again.)
+            if (agent.Role == "player")
+            {
+                life.Walk = null;
+                continue;
+            }
             var walk = agent.Channels?.Posture ?? agent.Action;
             if (walk?.Type != "go")
             {
@@ -109,7 +115,7 @@ public static class Headway
         avoid[key] = now + (next.ObjectId != null || next.HostHouseholdId != null || next.Type == "idle" ? AVOID : AVOID_SHORT);
         agent.Life.Walk = null;
         // (What is listed there would only send them off again.)
-        if (agent.Role != "player") agent.Queue?.RemoveAll((item) => item.ObjectId == key);
+        agent.Queue?.RemoveAll((item) => item.ObjectId == key);
         Actions.LetGo(world, agent, walk);
         agent.ThinkAt = now;
     }

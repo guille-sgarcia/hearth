@@ -179,6 +179,7 @@ public static class Households
     {
         var home = HouseholdById(world, hostHouseholdId);
         if (home == null || home.MemberIds.Contains(guest.Id)) return false;
+        if (Happenings.Expected(world, guest, home.HomeChunkId)) return true;
         double best = 0;
         foreach (var id in home.MemberIds) best = Math.Max(best, Relationships.AffinityBetween(world, guest.Id, id));
         return best >= WELCOME_AFFINITY;
