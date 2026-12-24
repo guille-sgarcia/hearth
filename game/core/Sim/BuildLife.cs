@@ -402,7 +402,8 @@ public static class BuildLife
     /// sink is the same sim object at its new place (its use spot carried with it), a cleared one is gone, and
     /// whoever was using or walking to one lets go of it. Pieces the shell does not govern stand as baked.
     /// </summary>
-    public static void SyncBuiltins(World world, HouseholdModel? model)
+    /// <param name="loading">A save just read: the pieces are put where the shell had them already, so nobody lets go.</param>
+    public static void SyncBuiltins(World world, HouseholdModel? model, bool loading = false)
     {
         var shifted = SHIFTED.GetValue(world, (_) => new HashSet<string>());
         var structure = model?.AdoptedStructureId;
@@ -447,7 +448,7 @@ public static class BuildLife
             obj.UseX = use.X;
             obj.UseZ = use.Z;
             obj.Block = block;
-            obj.OccupantId = null;
+            if (!loading) obj.OccupantId = null;
             touched.Add(obj.Id);
             shifted.Add(obj.Id);
         }
@@ -473,7 +474,7 @@ public static class BuildLife
             }
             touched.Add(id);
         }
-        if (touched.Count > 0) LetGoOf(world, touched, before);
+        if (touched.Count > 0 && !loading) LetGoOf(world, touched, before);
     }
 
     static Dictionary<string, SimObject>? BAKED;
