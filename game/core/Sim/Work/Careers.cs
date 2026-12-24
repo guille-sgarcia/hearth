@@ -68,7 +68,7 @@ public static class Careers
     };
 
     const double ABSENT = -2.5, WARN_AT = -3, LAST_AT = -5, OUT_AT = -7;
-    public const double WORK_PRACTICE = 0.35;
+    public const double WORK_PRACTICE = 0.5;
 
     // ---- the ladder --------------------------------------------------------------------------------
 

@@ -15,7 +15,7 @@ public static class Works
     internal static double Today(World world) => Math.Floor(world.Clock.Day);
 
     /// <summary>Whether this was done today (or within some days).</summary>
-    internal static bool Did(World world, string what, double within = 1) =>
+    public static bool Did(World world, string what, double within = 1) =>
         world.Life?.Works is { } works && works.Did.TryGetValue(what, out var day) && Today(world) - day < within;
 
     internal static void Note(World world, string what) => State(world).Did[what] = Today(world);

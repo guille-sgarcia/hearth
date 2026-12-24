@@ -68,12 +68,41 @@ public class WorkBalanceTests
         return job == null ? "-" : $"{job.CareerId}{Life.JobStep(w, id)}";
     }
 
+    /// <summary>What a player who uses the work panel does about once an hour: answers, sells, takes repairs on, asks for the next post.</summary>
+    static void Manage(World world, Agent me)
+    {
+        if (WorkMoments.Of(world, me) != null) WorkMoments.Take(world, me, true);
+        foreach (var made in Selling.Goods(world, me.HouseholdId)) Selling.Sell(world, me, made.Id);
+        foreach (var job in Selling.Asked(world, me)) if (job.TakenBy == null) Selling.Take(world, me, job.Id);
+        if (Careers.NextNeeds(world, me) is { Count: > 0 } needs && needs.All((need) => need.Done)) Careers.AskRaise(world, me);
+        Careers.SetWay(world, me, me.Needs.Energy > 55 ? "push" : "steady");
+    }
+
+    /// <summary>A free hour: mend, pick, make.</summary>
+    static bool Strive(World world, Agent me)
+    {
+        if (me.Needs.Energy < 30 || me.Needs.Hunger < 35) return false;
+        foreach (var id in new[] { "mend", "accounts", "herbs", "preserve", "exercise", "paint", "sing" })
+        {
+            if (id is "exercise" or "sing" && Works.Did(world, $"{(id == "sing" ? "music" : "fitness")}:{me.Id}")) continue;
+            foreach (var obj in world.Objects)
+            {
+                if (obj.ChunkId != me.HomeChunkId && id != "mend" || obj.Unreachable == true || LiveOffers.Find(world, me, obj, id) == null) continue;
+                if (Actions.QueueUse(world, me, obj.Id, id).Ok) return true;
+            }
+        }
+        return false;
+    }
+
     [Theory]
-    [InlineData("single", true)]
-    [InlineData("two", false)]
-    [InlineData("two", true)]
-    [InlineData("big", true)]
-    public void WeeksOfWork(string kind, bool spends)
+    [InlineData("single", true, false)]
+    [InlineData("single", false, true)]
+    [InlineData("two", false, false)]
+    [InlineData("two", true, false)]
+    [InlineData("two", true, true)]
+    [InlineData("big", true, false)]
+    [InlineData("big", false, true)]
+    public void WeeksOfWork(string kind, bool spends, bool strives)
     {
         if (Environment.GetEnvironmentVariable("HEARTH_BALANCE") != "1") return;
         double Of(string name, double fallback) => double.TryParse(Environment.GetEnvironmentVariable(name), out var value) ? value : fallback;
@@ -83,10 +112,12 @@ public class WorkBalanceTests
         {
             var (world, me) = SetUp(kind, seed);
             var player = new ScriptedPlayer(world, me.Id) { Spends = spends };
+            if (strives) player.Evening = (agent) => Strive(world, agent);
             double had = Marks(world, me.HouseholdId), gained = 0, lost = 0, least = had, broke = 0;
-            Say($"== {kind} {(spends ? "spends" : "saves")} seed {seed:0}: starts with {had:0}");
+            Say($"== {kind} {(spends ? "spends" : "saves")}{(strives ? " and strives" : "")} seed {seed:0}: starts with {had:0}");
             for (var t = 1; t <= days * 144; t++)
             {
+                if (strives && t % 6 == 0) Manage(world, me);
                 player.Play();
                 SimLoop.Simulate(world, 40.0 / 6);
                 var holds = Marks(world, me.HouseholdId);
@@ -102,8 +133,8 @@ public class WorkBalanceTests
                 (gained, lost) = (0, 0);
             }
             ends.Add(had);
-            Say($"   lowest {least:0}, purse empty {broke / (days * 144) * 100:0}% of the time, needs {player.NeedLine}, bought {player.Bought.Count}");
+            Say($"   lowest {least:0}, purse empty {broke / (days * 144) * 100:0}% of the time, needs {player.NeedLine}, bought {player.Bought.Count}, standing {me.Life!.Standing:0.0}, boss {me.Life.Work?.Boss ?? 0:0}, crew {me.Life.Work?.Crew ?? 0:0}, last days {string.Join(" ", (me.Life.Work?.Shifts ?? new()).TakeLast(5).Select((s) => $"{s.Score:0.00}"))}");
         }
-        Say($"== {kind} {(spends ? "spends" : "saves")}: {string.Join(" ", ends.Select((e) => $"{e:0}"))}, mean {ends.Average():0}");
+        Say($"== {kind} {(spends ? "spends" : "saves")}{(strives ? " and strives" : "")}: {string.Join(" ", ends.Select((e) => $"{e:0}"))}, mean {ends.Average():0}");
     }
 }

@@ -245,14 +245,15 @@ public class CareersTests
         Assert.Equal(16, HomePurse.Dues(72), 6);
         Assert.Equal(40, HomePurse.Dues(120), 6);
         var (w, me) = Lane();
-        double Rates(double marks)
+        double Asked(double marks)
         {
             w.Economy = w.Economy with { Households = w.Economy.Households.Select((h) => h with { Marks = marks, Envelopes = Hearth.Core.Economy.Money.Allocate(marks, h.BudgetShares) }).ToList() };
             return HomePurse.CostsOf(w, me.HouseholdId).FirstOrDefault((cost) => cost.Id == "rates")?.Marks ?? 0;
         }
-        Assert.Equal(0, Rates(0));
-        Assert.Equal(0, Rates(300));
-        Assert.Equal(30, Rates(1300));
+        Assert.Equal(0, Asked(0));
+        Assert.Equal(0, Asked(200));
+        Assert.Equal(12, Asked(500));
+        Assert.Equal(68, Asked(900));
         Upkeep.SetTable(w, me.HouseholdId, "fine");
         Assert.Contains(HomePurse.CostsOf(w, me.HouseholdId), (cost) => cost.Id == "table" && cost.Marks > 0);
     }

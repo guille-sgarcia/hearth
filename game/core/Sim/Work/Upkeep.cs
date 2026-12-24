@@ -29,8 +29,11 @@ public static class Upkeep
     public const string MEND = "Mend it", SERVICE = "Look it over";
     /// <summary>What each at the table costs a day over the plain food.</summary>
     public const double WELL = 4, FINE = 10;
-    /// <summary>Marks put by over this owe the lane its rates.</summary>
-    public const double PUT_BY = 300, RATES = 0.03;
+    /// <summary>Marks put by over the first of these owe the lane rates of a twenty-fifth a day; over the second, a tenth and that besides.</summary>
+    public const double PUT_BY = 200, WELL_OFF = 500;
+
+    /// <summary>A day's rates on this many marks. A good year's purse levels off rather than piling up.</summary>
+    public static double Rates(double marks) => Math.Max(0, marks - PUT_BY) * 0.04 + Math.Max(0, marks - WELL_OFF) * 0.1;
 
     public static bool Breaks(SimObject obj) => KEPT.ContainsKey(ObjectActions.FixtureOf(obj));
 
@@ -95,13 +98,13 @@ public static class Upkeep
     {
         if (service)
         {
-            if (Skills.Practice(agent, "handiness", 2.5)) LiveOffers.LevelUp(world, agent, "handiness");
+            if (Skills.Practice(agent, "handiness", 1.2)) LiveOffers.LevelUp(world, agent, "handiness");
             Works.State(world).Worn[obj.Id] = Math.Max(0, Worn(world, obj.Id) - 45 - Skills.Level(agent, "handiness") * 8);
             return;
         }
         if (!Broken(world, obj.Id)) return;
         var held = Life.Hash(world, agent.Id, "mend", Life.Now(world)) < MendChance(agent);
-        if (Skills.Practice(agent, "handiness", held ? 6 : 5)) LiveOffers.LevelUp(world, agent, "handiness");
+        if (Skills.Practice(agent, "handiness", held ? 3.5 : 3)) LiveOffers.LevelUp(world, agent, "handiness");
         if (held)
         {
             Fix(world, obj.Id, Math.Max(0, 30 - Skills.Level(agent, "handiness") * 6));
@@ -164,7 +167,7 @@ public static class Upkeep
         var heads = world.Agents.Count((agent) => agent.HouseholdId == householdId);
         var how = TableOf(world, householdId);
         if (how != "plain") list.Add(new("table", how == "fine" ? "Living finely" : "Living well", heads * (how == "fine" ? FINE : WELL)));
-        var rates = Math.Floor(Math.Max(0, Purse(world, householdId) - PUT_BY) * RATES * (1 - Crafts.AccountsOff(world, householdId)));
+        var rates = Math.Floor(Rates(Purse(world, householdId)) * (1 - Crafts.AccountsOff(world, householdId)));
         if (rates > 0) list.Add(new("rates", "Lane rates on marks put by", rates));
     }
 
@@ -184,7 +187,7 @@ public static class Upkeep
                 if (agent.HouseholdId != home.Id || agent.Life == null) continue;
                 if (how == "fine") Life.AddMoodlet(world, agent, "table", "Living finely", 6, "happy", 1440);
                 else if (how == "well") Life.AddMoodlet(world, agent, "table", "Living well", 3, "content", 1440);
-                else if (purse > PUT_BY && !LifeStages.Young(agent.Life.Stage)) Life.AddMoodlet(world, agent, "table", "All that put by, and nothing to show", purse > PUT_BY * 2 ? -5 : -3, "sad", 1440);
+                else if (purse > PUT_BY * 1.5 && !LifeStages.Young(agent.Life.Stage)) Life.AddMoodlet(world, agent, "table", "All that put by, and nothing to show", purse > WELL_OFF ? -5 : -3, "sad", 1440);
             }
             if (home.Id == played || home.MemberIds.Count == 0) continue;
             SetTable(world, home.Id, purse > 90 + home.MemberIds.Count * 60 ? "fine" : purse > 50 + home.MemberIds.Count * 20 ? "well" : "plain");

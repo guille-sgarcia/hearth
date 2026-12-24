@@ -219,7 +219,14 @@ public sealed class WorkPanel
             var words = Column(1);
             words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             words.AddChild(Text("GoalTitle", $"{skill.Label} · {skill.Level}"));
-            words.AddChild(new ProgressBar { ShowPercentage = false, MaxValue = 1, Value = skill.Part, CustomMinimumSize = new Vector2(180, 6), MouseFilter = Control.MouseFilterEnum.Ignore });
+            var bar = Make<ProgressBar>("NeedBar");
+            (bar.ShowPercentage, bar.MaxValue, bar.Step, bar.Value) = (false, 1, 0.001, skill.Part);
+            bar.CustomMinimumSize = new Vector2(0, 5);
+            bar.MouseFilter = Control.MouseFilterEnum.Ignore;
+            var fill = new StyleBoxFlat { BgColor = HudTheme.DutyGreen, AntiAliasing = true };
+            fill.SetCornerRadiusAll(3);
+            bar.AddThemeStyleboxOverride("fill", fill);
+            words.AddChild(bar);
             var line = skill.Now.Length > 0 && skill.Next.Length > 0 ? $"{skill.Now}. {skill.Next}" : skill.Now + skill.Next;
             words.AddChild(Wrapped("NoteLabel", line, Width - 175));
             row.AddChild(words);
@@ -270,7 +277,7 @@ public sealed class WorkPanel
         var width = Mathf.Min(Width, frame.X - 32);
         scroll.CustomMinimumSize = Vector2.Zero;
         var around = Root.GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, frame.Y - shelf - 32 - around)));
+        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, frame.Y - shelf - 80 - around)));
         Root.Size = new Vector2(width, 0);
         Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
         Root.Position = new Vector2(frame.X - 16 - Root.Size.X, frame.Y - shelf - 16 - Root.Size.Y);

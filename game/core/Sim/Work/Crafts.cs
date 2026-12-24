@@ -124,7 +124,7 @@ public static class Crafts
                 return;
             case PAINT:
                 var went = Sat(world, agent, Quality(world, agent, "painting"));
-                Learn(world, agent, "painting", 5 * HomePurse.Practice(world, obj));
+                Learn(world, agent, "painting", 4 * Fresh(world, agent, "painting") * HomePurse.Practice(world, obj));
                 if (went is not { } quality)
                 {
                     Say(world, agent, "The picture is coming along");
@@ -136,7 +136,7 @@ public static class Crafts
                 Say(world, agent, $"Finished: a {Selling.Word(quality)} {char.ToLowerInvariant(picture.Label[0])}{picture.Label[1..]}");
                 return;
             case SING:
-                Learn(world, agent, "music", 4 * Fresh(world, agent, "music"));
+                Learn(world, agent, "music", 3 * Fresh(world, agent, "music"));
                 Life.AddMoodlet(world, agent, "sang", "Sang at the top of their voice", 2 + Skills.Level(agent, "music"), "happy", 240);
                 return;
             case BUSK:
@@ -146,7 +146,7 @@ public static class Crafts
                 Works.Note(world, "herbs:" + obj.Id);
                 var basket = Quality(world, agent, "gardening");
                 Selling.Make(world, agent, "basket", "Basket of herbs", basket);
-                Learn(world, agent, "gardening", 5);
+                Learn(world, agent, "gardening", 4);
                 Say(world, agent, $"A {Selling.Word(basket)} basket of herbs, to sell within three days");
                 return;
             case CARVE:
@@ -165,7 +165,7 @@ public static class Crafts
                 Say(world, agent, $"{Selling.Word(jar)[..1].ToUpperInvariant()}{Selling.Word(jar)[1..]} preserves, put up in jars");
                 return;
             case EXERCISE:
-                Learn(world, agent, "fitness", 4 * Fresh(world, agent, "fitness"));
+                Learn(world, agent, "fitness", 3 * Fresh(world, agent, "fitness"));
                 agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - 6);
                 Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
                 return;
