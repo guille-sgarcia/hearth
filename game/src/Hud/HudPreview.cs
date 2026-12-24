@@ -16,6 +16,7 @@ namespace Hearth.Hud;
 /// <item><c>--hour=H</c> set the clock; <c>--advance=S</c> run the sim S real seconds first (<c>--lived</c>: the played person lives it as a resident); <c>--pace=0..3</c>.</item>
 /// <item><c>--toast=TEXT</c> show a notice; <c>--queue[=N]</c> give the person N uses to do (3); <c>--scale=F</c> the HUD's scale.</item>
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
+/// <item><c>--work[=ask]</c> a job, things made and a neighbour's repair, for <c>--open=work --tab=work|skills|trade|home</c>; <c>=ask</c> something come up at work.</item>
 /// <item><c>--open=goals</c> the goals panel; <c>--open=purse</c> the purse; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
 /// <item><c>--pops</c> a few lines over the people of <c>--talk</c>; <c>--alerts</c> a starving member, a thin purse and a guest.</item>
 /// <item><c>--fit</c> print what does not fit (<see cref="HudFit"/>): off the edge, cut short, one panel over another.</item>
@@ -121,6 +122,7 @@ public partial class HudPreview : Node
             foreach (var step in guided.Split(',')) Guide.Do(world, step);
         }
         if (args.ContainsKey("alerts")) Alerts(world);
+        if (args.ContainsKey("work")) WorkOf(world, args["work"] == "ask");
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
         session.Capture();
         AddChild(session);
@@ -171,6 +173,26 @@ public partial class HudPreview : Node
         state.Infants[^1].Crying = Life.Now(world);
         state.Infants[^1].Fed = 20;
         state.People.First((one) => one.Id == other.Id).Parents = new();
+    }
+
+    /// <summary><c>--work</c>: a played person some weeks into a job, with things made and neighbours asking; <c>--work=ask</c>: something has come up.</summary>
+    static void WorkOf(World world, bool ask)
+    {
+        var town = Town.Ensure(world);
+        (town.Rhythm, town.Costs) = (true, true);
+        Life.Ensure(world);
+        var me = world.Agents.First((a) => a.Role == "player");
+        Careers.TakeOn(world, me, "print-shop");
+        var n = 0;
+        foreach (var id in Skills.IDS) Skills.Practice(me, id, 6 + 11 * (n++ % 5));
+        var book = me.Life!.Work!;
+        (book.Boss, book.Crew) = (18, 40);
+        var works = world.Life!.Works ??= new WorksState();
+        works.Made.Add(new Made { Id = "made-1", Kind = "painting", Label = "Painting of the ferry at dusk", By = me.Id, Quality = 0.72, Day = System.Math.Floor(world.Clock.Day) });
+        works.Made.Add(new Made { Id = "made-2", Kind = "basket", Label = "Basket of herbs", By = me.Id, Quality = 0.4, Day = System.Math.Floor(world.Clock.Day) });
+        var other = world.Agents.First((a) => a.HouseholdId != me.HouseholdId);
+        works.Repairs.Add(new Repair { Id = "job-3", HomeId = other.HouseholdId, For = other.Id, Label = "television", Marks = 13, Until = Life.Now(world) + 2000 });
+        if (ask) (book.At, book.Day, book.Minutes, book.Effort, book.Ask, book.AskUntil) = ("print-shop", System.Math.Floor(world.Clock.Day), 100, 60, "late", Life.Now(world) + 100);
     }
 
     /// <summary><c>--alerts</c>: someone at home starving, a purse too thin for tonight's rent, a neighbour come round.</summary>
@@ -291,6 +313,7 @@ public partial class HudPreview : Node
                 case "people": hud.menus.TogglePeople(true); break;
                 case "homes": hud.menus.ToggleHomes(true); break;
                 case "goals": hud.goals.Toggle(true); break;
+                case "work": hud.work.Toggle(true, args.TryGetValue("tab", out var tab) ? tab : null); break;
                 case "purse": hud.purse.Toggle(true); break;
                 case "more": hud.OpenMore(); break;
                 case "journal": hud.pages.Toggle(true, args.TryGetValue("person", out var person) ? person : null); break;

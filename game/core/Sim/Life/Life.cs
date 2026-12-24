@@ -381,7 +381,7 @@ public static partial class Life
     public static double JobStep(World world, string agentId) =>
         EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId).StepIndex + Careers.Above(world, agentId) ?? -1;
 
-    internal static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
+    public static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
 
     internal static void SetEmployment(World world, string agentId, Func<Employment?, Economy.Household, (Employment? Job, bool Changed)> change)
     {

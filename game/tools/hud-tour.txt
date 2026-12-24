@@ -16,3 +16,12 @@
 720ask 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --family=ask
 1080 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=card
 1440 2560x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts
+720work 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work
+720skills 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --tab=skills
+720trade 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --tab=trade
+720living 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work --tab=home
+720workask 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work=ask
+768work 1024x768 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work
+768workask 1024x768 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work=ask
+720workbig 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --scale=1.3 --work --open=work --tab=skills
+1080work 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --work --open=work

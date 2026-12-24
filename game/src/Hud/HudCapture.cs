@@ -43,7 +43,8 @@ public static class HudCapture
         var ownJob = Careers.JobNow(world, player.Id);
         var ownDuty = ownJob != null ? Duties.DutyViewOf(world, ownJob.WorkplaceId) : null;
         var picked = ownDuty?.Choices.FirstOrDefault((c) => c.Id == ownDuty.Choice);
-        var jobLine = ownDuty == null ? "" : picked != null ? $"{ownDuty.Name} · {picked.Label}" : $"{ownDuty.Name} · choose the shift";
+        var post = ownJob != null && Careers.On(world) ? Careers.StepAt(ownJob.CareerId, Life.JobStep(world, player.Id))?.Title ?? ownDuty?.Name : ownDuty?.Name;
+        var jobLine = ownDuty == null ? "" : picked != null ? $"{post} · {picked.Label}" : $"{post} · choose the shift";
 
         var (householdName, marks) = HouseholdMarks(world, player.Id);
         var home = world.Households.FirstOrDefault((h) => h.Id == player.HouseholdId);
@@ -121,6 +122,7 @@ public static class HudCapture
             Talks = TalksNear(world, player),
             Journal = JournalCapture.Of(world),
             Family = FamilyCapture.Of(world, player),
+            Work = WorkCapture.Of(world, player),
         };
     }
 
