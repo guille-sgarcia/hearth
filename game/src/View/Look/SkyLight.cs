@@ -24,9 +24,9 @@ public readonly record struct SkyLight(
         // Golden hour.
         new(0.20f, "#3a74c2", "#d9cdbd", "#ffd08c", "#ffae62", 3.3f, 0.95f, 1.18f, 1.0f, "#ffe2b8", "#9c98b4"),
         // Morning and afternoon.
-        new(0.50f, "#2872cf", "#aed0ec", "#efe2c6", "#ffdcab", 3.2f, 0.80f, 0.95f, 1.0f, "#fff4e2", "#a3b2c8"),
+        new(0.50f, "#2872cf", "#aed0ec", "#efe2c6", "#ffdcab", 2.8f, 0.85f, 0.90f, 1.0f, "#fff4e2", "#a3b2c8"),
         // Noon.
-        new(0.90f, "#1f6bd0", "#a3cdf0", "#c9e0ee", "#ffeccd", 3.2f, 0.80f, 0.92f, 1.0f, "#ffffff", "#a9bace"),
+        new(0.90f, "#1f6bd0", "#a3cdf0", "#c9e0ee", "#ffeccd", 2.7f, 0.85f, 0.86f, 1.0f, "#ffffff", "#a9bace"),
     };
 
     static Color C(string hex) => new Color(hex).SrgbToLinear();

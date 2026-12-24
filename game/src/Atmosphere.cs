@@ -224,7 +224,7 @@ public partial class Atmosphere : Node3D
         var clear = Mathf.Clamp(1f - (120f - _fogFar) / 78f, 0f, 1f);
         _env.FogDepthBegin = Mathf.Lerp(_fogNear * 0.6f, 45f, clear * clear);
         _env.FogDepthEnd = Mathf.Lerp(_fogFar * 2.2f, 620f, clear * clear * clear);
-        _env.AdjustmentSaturation = Mathf.Lerp(1.07f, 0.98f, grey);
+        _env.AdjustmentSaturation = Mathf.Lerp(1.14f, 1.0f, grey);
         _env.TonemapExposure = light.Exposure * Mathf.Lerp(1f, 0.86f, SnowLying);
     }
 }
