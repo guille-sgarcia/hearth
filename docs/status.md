@@ -22,7 +22,7 @@ Four lanes of 120 days (seeds 3, 7, 11, 42; the played person answers a partner'
 Nobody stood still for sixteen hours, and no crush, tie or other romance touched anyone under eighteen. Little ones cried 4 to 5 % of
 the time, the longest for 134 minutes.
 
-Those runs were made before the last one-line change to the corner fix. A still from the game showing a baby in arms has not been taken; the studio shows it.
+Those runs were made before the last one-line change to the corner fix. The family script (`game/scripts/family.txt`) was played in Ash House: the sheet, the care button, a parent with the baby in arms, and a child beside them. 34 of 35 steps passed; the last one looked for the baby back in the cot too soon, and now waits longer (not played again since).
 
 Known faults:
 

@@ -40,4 +40,14 @@ public class CardPlaceTests
         var at = CardPlace.Nearest(new Rect2(1200, 600, 196, 300), [new Rect2(0, 0, 1280, 720)], Screen);
         Assert.Equal(new Vector2(1076, 412), at);
     }
+
+    [Theory]
+    [InlineData(500, 20, 500, 20)]  // clear of it
+    [InlineData(950, 20, 900, 20)]  // half over its edge: slid left
+    [InlineData(1150, 80, 1150, 100)] // well inside, near its foot: goes under
+    public void WhatFollowsAPersonKeepsOffTheBoard(float x, float y, float toX, float toY)
+    {
+        var at = CardPlace.Beside(new Rect2(x, y, 100, 40), new Rect2(1000, 0, 280, 100));
+        Assert.Equal(new Vector2(toX, toY), at);
+    }
 }
