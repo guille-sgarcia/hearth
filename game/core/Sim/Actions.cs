@@ -146,11 +146,15 @@ public static partial class Actions
         }
         if (next != null) Channels.Place(channels, next, next.Type == "go");
         var wake = Sleeping(finished);
+        // On the lane nobody takes up again what they left somewhere else: waking in bed used to put a person back on a
+        // bench across the street, still marked as upstairs, or on a shift in their bedroom. (The parity world keeps its traces.)
+        var lived = Rhythm.On(world);
         Channels.ResumePaused(
             channels,
-            wake,
+            wake && !lived,
             action =>
             {
+                if (action.Type == "shift") return lived && Workplaces.WorkSiteById(action.WorkplaceId ?? "") is { } site && !Commute.AtWorkplace(agent, site);
                 if (action.Type != "use") return false;
                 var obj = FindObject(world, action.ObjectId);
                 if (obj == null) return true;

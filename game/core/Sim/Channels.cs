@@ -246,7 +246,7 @@ public static class Channels
                 kept.Add(item);
                 continue;
             }
-            if (!wake && item.Channel == "posture" && item.Action.Type == "use" && far(item.Action))
+            if (!wake && item.Channel == "posture" && (item.Action.Type is "use" or "shift") && far(item.Action))
             {
                 dropped.Add(item.Action);
                 continue;
