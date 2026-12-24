@@ -162,6 +162,28 @@ public class StuckWalkTests : IDisposable
         Assert.True(Grid.BodyBlocked(7.8, 2.6, 0.1));
     }
 
+    /// <summary>
+    /// A walk to a happening is weighed again every three minutes. It used to begin afresh each time, by way of their own door:
+    /// someone still near it went to and fro before the house until the market was over.
+    /// </summary>
+    [Fact]
+    public void SomeoneOnTheirWayToAHappeningKeepsWalking()
+    {
+        var world = Worlds.CreateLane(11);
+        SimLoop.Simulate(world, 0.05);
+        var hugo = world.Agents.First((a) => a.Id == "hugo");
+        foreach (var other in world.Agents.Where((a) => a != hugo)) (other.X, other.Z) = (60, 0);
+        Actions.CancelAction(world, hugo);
+        (hugo.X, hugo.Z, hugo.Story) = (25.94, -9.36, 0);
+        world.Town!.Events.Add(new TownEvent { Id = "market", Kind = "market", Title = "Winter market", Place = "Cinder Green", Venue = "cinder-green", X = 25.2, Z = 9, Radius = 3.6, Day = world.Clock.Day, Start = 0, End = 1439, State = "on", Covered = true });
+        for (var weighed = 0; weighed < 40 && hugo.Action?.Type != "linger"; weighed++)
+        {
+            Actions.BeginEvent(world, hugo, new Intent { Type = "event", EventId = "market" });
+            for (var i = 0; i < 7; i++) Actions.ProgressAction(world, hugo, 0.3, 0.45);
+        }
+        Assert.True(hugo.Action?.Type == "linger", $"got to {hugo.X:0.00},{hugo.Z:0.00}");
+    }
+
     static void Asleep(World world, Agent agent, string bed)
     {
         var piece = world.Objects.First((o) => o.Id == bed);
