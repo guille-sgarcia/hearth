@@ -234,8 +234,8 @@ public static class SaveFormat
         if (world.Households.Any((home) => home?.Id == null || home.MemberIds == null || home.HomeChunkId == null)) return "a household";
         if (world.Relationships.Any((row) => row?.A == null || row.B == null)) return "a relationship";
         if (world.ActiveChunks == null) return "the street";
-        if (world.Economy is not { Ledger: not null, Careers: not null, City.Places: not null } economy || economy.Careers.Any((c) => c == null) || economy.City.Places.Any((p) => p == null)) return "the town's money";
-        if (economy.Households.Any((home) => home?.Employments == null || home.Employments.Any((job) => job == null))) return "a job";
+        if (world.Economy is not { Ledger: not null, Careers: not null, Stalls: not null, City.Places: not null } economy || economy.Careers.Any((c) => c == null) || economy.City.Places.Any((p) => p == null)) return "the town's money";
+        if (economy.Households.Any((home) => home?.Employments == null || home.Employments.Any((job) => job?.CharacterId == null))) return "a job";
         if (world.Building is not { Walls: not null, Openings: not null, Stairs: not null, Furniture: not null }) return "the house";
         return null;
     }

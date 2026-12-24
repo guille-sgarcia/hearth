@@ -128,6 +128,29 @@ public class SaveDamageTests
         finally { Done(); }
     }
 
+    /// <summary>What trying every place found and the share of them each run passes by.</summary>
+    [Theory]
+    [InlineData("economy.stalls")]
+    [InlineData("economy.households.0.employments.0.characterId")]
+    [InlineData("economy.ledger")]
+    [InlineData("clock")]
+    [InlineData("activeChunks")]
+    public void ThesePartsDamagedAreRefusedOrPlay(string place)
+    {
+        try
+        {
+            var raw = Busy();
+            foreach (var how in new[] { "gone", "null", "number", "text", "list", "object" })
+            {
+                var root = JsonNode.Parse(raw)!;
+                Damage(root["world"]!, place.Split('.'), how);
+                BuildLife.ResetPublished();
+                Assert.Null(Try(root.ToJsonString()));
+            }
+        }
+        finally { Done(); }
+    }
+
     [Theory]
     [InlineData("save-seed42-30h.json")]
     [InlineData("save-seed7-0h.json")]
