@@ -363,7 +363,7 @@ public sealed class Soak
         }
         // (An edited house's own pieces are put back where they were moved to as the shell is published, which play does on loading.)
         BuildLife.PublishHousehold(copy);
-        if (Difference(text, Text(copy)) is { } changed) Fault("reload", Where(changed), changed);
+        if (Difference(text, Text(copy)) is { } changed) Fault("reload", Where(changed), changed + Named(World, changed));
         var on = World;
         var built = _built;
         RunHours(on, new Random(choices), hours, look: false);
@@ -395,6 +395,10 @@ public sealed class Soak
         };
         return Sort(JsonNode.Parse(json))!.ToJsonString();
     }
+
+    /// <summary>Which piece a difference is about.</summary>
+    static string Named(World world, string difference) =>
+        System.Text.RegularExpressions.Regex.Match(difference, @"objects\[(\d+)\]") is { Success: true } at && int.Parse(at.Groups[1].Value) < world.Objects.Count ? $" ({world.Objects[int.Parse(at.Groups[1].Value)].Id})" : "";
 
     /// <summary>A difference's path without its numbers, so one cause is told once.</summary>
     static string Where(string difference) => System.Text.RegularExpressions.Regex.Replace(difference.Split(':')[0], @"\d+", "");
