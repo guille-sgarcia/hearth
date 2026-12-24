@@ -39,12 +39,16 @@ Full game, High, 1280x720, against `game/bench/now.json` (counts; the times ther
 | street, before | 440 | 253,923 | 196 | 313,551 | 1704 MB |
 | street, now | 423 | 271,661 | 200 | 350,031 | 1843 MB |
 | ash, before | 152 | 156,989 | 368 | 1,003,930 | 1776 MB |
-ASHROW
+| ash, now | not measured | | | | |
+
+The Ash House stop ran out of time twice while the people were being cut. The lane alone there, with nobody in it (`LookPreview`, High): 72 draws, 75,932 triangles, 129 shadow draws.
+
 The people changed between the two as well, so not all of the difference is the lane's. The lane alone (`LookPreview`, noon view): 201 draws and 113,452 triangles with 4 cascades on High, 201 and 105,624 on Medium, 201 and 92,198 on Low.
 
 ## What is weak
 
 - The shaders do more work for each pixel than plain paint did. It has not been timed on a graphics card.
+- Lying snow (`--snow=1`) and the storm and fog skies have not been looked at since the new ground went in.
 - The trees and bushes are still smooth balls and now stand out against the ground (not this area's).
 - The fields' edges are hard and a little like a map from high up.
 - The line of the eaves' shadow on lapped boards is ragged at night at a low render scale.
