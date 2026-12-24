@@ -13,13 +13,13 @@ namespace Hearth.View;
 /// clear, cloudy, fog, rain, storm or snow. Left out, the four standard ones.</item>
 /// <item><c>--frames=N</c>: frames each still settles for (40); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
-/// <c>--batches=off</c>.</item>
+/// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c>, or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
 /// </list>
 /// It prints each still's draw calls and objects, and the lane's materials.
 /// </summary>
 public partial class LookPreview : Node3D
 {
-    sealed record View(string Name, float Hour, WeatherKind Sky, Vector3 At, float Yaw, float Pitch, float Distance);
+    sealed record View(string Name, float Hour, WeatherKind Sky, Vector3 At, float Yaw, float Pitch, float Distance, string Without);
 
     const string Standard = "noon@12,clear,8,-6,1.2,-1.15,0.34,34;golden@17.25,clear,8,-6,1.2,-1.15,0.34,34;night@21.5,clear,8,-6,1.2,-1.15,0.34,34;rain@15,rain,22,-6,1.1,0.35,0.32,8.5";
 
@@ -32,6 +32,8 @@ public partial class LookPreview : Node3D
     string? _out;
     int _settle = 40, _at = -1, _frame;
     float _snow, _year = 0.1f;
+    string _without = "";
+    bool _gi, _ao;
 
     static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
@@ -51,6 +53,7 @@ public partial class LookPreview : Node3D
                 case "--scale": picture.Scale = F(value); break;
                 case "--snow": _snow = F(value); break;
                 case "--year": _year = F(value); break;
+                case "--without": _without = value; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--in" when value.Split(',') is [var x, var z]:
                     _state.Player = new Vector3(F(x), 0.34f, F(z));
@@ -61,8 +64,8 @@ public partial class LookPreview : Node3D
         foreach (var one in views.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
         {
             if (one.Split('@') is not [var name, var rest] || rest.Split(',') is not [var hour, var sky, var x, var z, var y, var yaw, var pitch, var far]) continue;
-            WeatherLook.TryParse(sky, out var kind);
-            _views.Add(new View(name, F(hour), kind, new Vector3(F(x), F(y), F(z)), F(yaw), F(pitch), F(far)));
+            WeatherLook.TryParse(sky.Split('-')[0], out var kind);
+            _views.Add(new View(name, F(hour), kind, new Vector3(F(x), F(y), F(z)), F(yaw), F(pitch), F(far), sky.Contains('-') ? sky[sky.IndexOf('-')..] : ""));
         }
         _state.Hour = _views[0].Hour;
         _state.Weather = _views[0].Sky;
@@ -86,6 +89,7 @@ public partial class LookPreview : Node3D
         _season = new SeasonLook(_lane.Materials);
         _lane.Batches.Also(FrontSteps.Mount(city, this));
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        (_gi, _ao) = (_air.Env.SdfgiEnabled, _air.Env.SsaoEnabled);
         Go(0);
     }
 
@@ -109,6 +113,11 @@ public partial class LookPreview : Node3D
     public override void _Process(double delta)
     {
         _season.Apply(_year, _snow);
+        var without = _without + _views[_at].Without;
+        _air.Sun.ShadowEnabled = !without.Contains("shadow");
+        if (without.Contains("sun")) _air.Sun.Visible = false;
+        _air.Env.SdfgiEnabled = _gi && !without.Contains("sdfgi");
+        _air.Env.SsaoEnabled = _ao && !without.Contains("ssao");
         if (_state.Player != null) _camera.Focus = _views[_at].At;
         if (_out == null) return;
         // Nothing need be drawn while the lane is being merged: on a slow renderer that is most of the wait.

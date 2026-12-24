@@ -26,6 +26,8 @@ public partial class LaneView : Node3D
     public WallCutaway Cutaway { get; private set; } = null!;
     public InteriorProbes Probes { get; private set; } = null!;
     public Rain Rain { get; private set; } = null!;
+    /// <summary>The house the cutaway has open to the eye, or null.</summary>
+    public string? Opened { get; private set; }
     public LaneBatches Batches { get; private set; } = null!;
 
     /// <summary>How high over the feet the camera looks (the web build's chest height, 1.15 m).</summary>
@@ -154,7 +156,9 @@ public partial class LaneView : Node3D
         var wantWet = look.Wet ? 1f : 0f;
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
+        Opened = viewed;
         Rain.Open(viewed);
+        Materials.Glass.Open(viewed != null && Lane.Structures.TryGetValue(viewed, out var opened) ? opened.Plan : null);
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
 
         foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;

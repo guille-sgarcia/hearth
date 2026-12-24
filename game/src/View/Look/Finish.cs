@@ -230,6 +230,7 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
             case LaneMaterials.Surface.Path: return Has("Curb") ? (name == "Curb" ? Finish.Pavement : Finish.Plain) : Finish.Flagstone;
             case LaneMaterials.Surface.Plaster: return Finish.Plaster;
             case LaneMaterials.Surface.Interior when name.StartsWith("Inside") || name.StartsWith("Ceiling"): return Finish.Room;
+            case LaneMaterials.Surface.Siding when Has("Base"): return Finish.Room;
             // Red and orange roofs are clay tile, the dark ones slate.
             case LaneMaterials.Surface.Roof when Has("Roof"): return colour.R > colour.B * 1.9f && colour.R > 0.35f ? Finish.ClayTile : Finish.Slate;
             case LaneMaterials.Surface.Siding when Has("Chimney"): return Finish.Masonry;

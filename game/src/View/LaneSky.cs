@@ -131,6 +131,12 @@ void sky() {
 			}
 		}
 	}
+	// What the sky lends the shade: near white, for grass and brick throw their own warm light back up. Lit by the full blue, every
+	// wall out of the sun, and every room with its roof off, went the colour of ice.
+	if (AT_CUBEMAP_PASS) {
+		float light = dot(col, vec3(0.25, 0.6, 0.15));
+		col = mix(col, light * vec3(1.06, 1.0, 0.92), mix(0.62, 0.35, night));
+	}
 	COLOR = col;
 }
 """;
