@@ -17,7 +17,7 @@ namespace Hearth.Core.Creator;
 public static class TilePictures
 {
     /// <summary>Bumped when pictures are drawn differently, so old cached ones are not used.</summary>
-    public const int VERSION = 7;
+    public const int VERSION = 8;
 
     /// <summary>
     /// Slots whose choices the figure draws, by framing: "hair" (the head and shoulders, turned), "face" (front on),
