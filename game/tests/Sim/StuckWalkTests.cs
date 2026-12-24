@@ -243,6 +243,21 @@ public class StuckWalkTests : IDisposable
         Assert.NotEqual(me.Id, world.Objects.First((o) => o.Id == "green-bench").OccupantId);
     }
 
+    /// <summary>A walk to work cut short half way down the lane is not an arrival.</summary>
+    [Fact]
+    public void NoShiftBeginsInTheStreet()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        var me = world.Agents.First((a) => a.Role == "player");
+        Actions.CancelAction(world, me);
+        (me.X, me.Z, me.Story) = (8.78, 0.86, 0);
+        Channels.Place(Channels.EnsureChannels(me), new SimAction { Type = "go", Waypoints = new List<Waypoint>(), Next = new Followup { Type = "shift", WorkplaceId = "orchard-rows" }, Stuck = 0 });
+        Channels.Mirror(me);
+        Actions.ProgressAction(world, me, 0.05, 0.1);
+        Assert.DoesNotContain(Channels.ActivitiesOf(me), (a) => a.Type is "shift" or "go");
+    }
+
     /// <summary>A shift left for bed was gone on with in the bedroom: paid work nobody was at, and a body no one could get past.</summary>
     [Fact]
     public void WakingDoesNotGoOnWithAShiftInTheBedroom()

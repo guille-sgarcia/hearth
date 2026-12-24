@@ -384,6 +384,12 @@ public static partial class Actions
                 TurnFromCounter(world, agent, replacing, site?.DoorX ?? agent.X, 1.7, next.WorkplaceId!);
                 return;
             }
+            // (A walk cut short in the street began the orchard's shift there, paid, in everyone's way.)
+            if (Rhythm.On(world) && replacing != null && Workplaces.WorkSiteById(next.WorkplaceId!) is { } place && !Commute.AtWorkplace(agent, place) && JsMath.Hypot(agent.X - place.UseX, agent.Z - place.UseZ) > 6)
+            {
+                GiveUp(world, agent, replacing, null);
+                return;
+            }
             Shift.BeginShift(agent, next.WorkplaceId!, world);
             return;
         }
