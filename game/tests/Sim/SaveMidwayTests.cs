@@ -164,4 +164,54 @@ public class SaveMidwayTests
             Hearth.Core.Building.Occupy.SetWalkField(null);
         }
     }
+
+    /// <summary>
+    /// The house's own bed, moved and slept in: loading put it back where the layout has it, then moved it again as if the
+    /// player just had, so the sleeper was turned out of bed and lost what was on their list.
+    /// </summary>
+    [Fact]
+    public void LoadingDoesNotTurnAnyoneOutOfABedThatWasMoved()
+    {
+        try
+        {
+            BuildLife.ResetPublished();
+            var world = Worlds.CreateLane(11);
+            var model = Builtins.Adopt(BuildLife.AdoptStructure(world.Building, "ash-house", BuildLife.AshBathOn(world)), world);
+            world.Building = model with { Furniture = model.Furniture.Select((p) => p.Builtin == "ash-bed" ? p with { Position = new Hearth.Core.Building.Vec2(p.Position.X - 0.25, p.Position.Z) } : p).ToList() };
+            world.BuildRevision += 1;
+            BuildLife.PublishHousehold(world);
+            var me = world.Agents.First((a) => a.Role == "player");
+            Actions.CancelAction(world, me);
+            var bed = world.Objects.First((o) => o.Id == "ash-bed");
+            Assert.NotEqual(Worlds.TemplateObjects().First((o) => o.Id == "ash-bed").X, bed.X);
+            (me.X, me.Z, bed.OccupantId) = (bed.UseX, bed.UseZ, me.Id);
+            Channels.Place(Channels.EnsureChannels(me), new SimAction { Type = "use", ObjectId = "ash-bed", Verb = "sleep", Clip = "sleep", Remaining = 90, Stage = "hold", StageTime = 0, Label = "Sleep" });
+            Channels.Mirror(me);
+            var text = SaveFormat.SaveWorld(world, "x");
+            var copy = SaveFormat.LoadWorld(text);
+            Assert.Null(Soak.Difference(text, SaveFormat.SaveWorld(copy, "x")));
+            BuildLife.PublishHousehold(copy);
+            Assert.Null(Soak.Difference(text, SaveFormat.SaveWorld(copy, "x")));
+        }
+        finally
+        {
+            BuildLife.ResetPublished();
+            Hearth.Core.Building.Occupy.SetWalkField(null);
+        }
+    }
+
+    /// <summary>Someone who lived alone moves in elsewhere: what their old house is known for is still there after a load, and their pot is not.</summary>
+    [Fact]
+    public void AHouseLeftEmptySavesAndLoadsTheSame()
+    {
+        var world = Worlds.CreateLane(11);
+        var home = world.Households.First((h) => h.Id != "ash" && h.MemberIds.Count == 1);
+        SimLoop.Simulate(world, 0.05);
+        world.Life!.Renovations = new() { new Renovation { House = home.HomeChunkId, Before = 10, After = 40, Day = 1 } };
+        world.Life.Meals = new() { new SharedMeal { HouseholdId = home.Id, CookId = home.MemberIds[0], Quality = 0.5, Servings = 2, Until = 9000 } };
+        Life.Relocate(world, world.Agents.First((a) => a.Id == home.MemberIds[0]), "ash");
+        Assert.DoesNotContain(world.Households, (h) => h.Id == home.Id);
+        var text = SaveFormat.SaveWorld(world, "x");
+        Assert.Null(Soak.Difference(text, SaveFormat.SaveWorld(SaveFormat.LoadWorld(text), "x")));
+    }
 }

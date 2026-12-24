@@ -106,7 +106,8 @@ public static class LifeSave
         HomePurse.Clean(state, homes);
         if (state.Renovations != null)
         {
-            var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId));
+            // (A house whose people moved out keeps its news: they are still told of it by whoever lives there next.)
+            var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId).Concat(Layout.STRUCTURES.Select((item) => item.Id)));
             state.Renovations = state.Renovations
                 .Where((r) => r != null && houses.Contains(r.House ?? "") && double.IsFinite(r.Before) && double.IsFinite(r.After) && double.IsFinite(r.Day))
                 .Select((r) => { r.Seen = (r.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return r; })
