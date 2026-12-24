@@ -8,13 +8,16 @@ What draws the street's look since this round. New files are in `game/src/View/L
 - **Colours as picked.** The file's plain colours were screen colours written down as linear light, so everything was pale. `LaneMaterials` reads them as picked (`SrgbToLinear` once, for materials without a texture).
 - **Finishes (`Finish`, `FinishShader`).** Clapboard, upright boards, clay tile, slate, plaster, brick, pavement slabs, flagstones, mown grass and painted room walls are worked out in the shader from the point's place in the world. The finish rides on the vertices (`CUSTOM1.b`), so `LanePaint` still draws them all in one batch per structure. The 28 siding and roof textures are only read once, for their colour. Each line is drawn as the share of the pixel it covers, so nothing shimmers far away. The same shader with uniforms in place of vertex data (`LanePaint.Lone`) is on the lane's own nodes, for when a batch stands aside.
 - **One glass (`WindowGlass`).** All panes share a material: dark and clear by day, sky at a slant, lit rooms at night in different warm shades, some curtained, some dark.
-- **The land (`Land`).** One mesh and one material for the ground: the road (wheel runs, patches, cracks, gutters, worn dashes, puddles in rain), the green's flags and front paths, grass, then fields, hedges and wooded hills, and a beach and the sea past the street's end. The file's `ground` and `field` sheets stay for collision and footstep sounds only. It takes snow itself, so it needs no second pass.
+- **The land (`Land`).** One mesh and one material for the ground: the road (wheel runs, patches, cracks, gutters, worn dashes, puddles in rain), the green's flags and front paths, grass, then fields, hedges and wooded hills, and a beach and the sea past the street's end. The file's `ground` and `field` sheets stay for collision and footstep sounds only. It takes snow itself, so it needs no second pass: thin and grey along the wheel runs and down the middle of the paths, white between them and at the gutters, evening out with distance; far off the drifts are read at two scales and angles, so they do not repeat.
 - **Grass near the eye (`Tufts`).** One draw call of small tufts round the camera on High (15 m) and Medium (8 m), none on Low or from higher than 11 m.
 - **The sky and the hour (`SkyLight`, `LaneSky`, `Atmosphere`).** One table keyed on the sun's height gives the sky's colours, the sun's colour and strength, clouds, haze and exposure; a weather greys it. The haze takes the horizon's own colour, so the hills and sea go into it. The drawn sun leans off the vertical so walls catch light at noon; its rising and setting are still the sim's.
 - **Gable ends.** Most are the end faces of a roof's own mesh, so they were tiled and dark; upright faces of a roof are now painted boards. Ash House's are real shingles and stay.
 - **The shade is not blue.** The sky's light pass (`AT_CUBEMAP_PASS` in `LaneSky`) gives a paler, warmer light than the sky one sees. Lit by the full blue, every wall out of the sun and every room with its roof off went the colour of ice. `InteriorProbes` give reflections only: asked for a room's light too, a probe drawn with the roof cut away lit every table top with open sky.
 - **Rooms.** Wall paint is warmed and taken down from near white, a shade deeper toward the floor. The open house's panes are dark seen from inside at night (`WindowGlass.Open`).
 - **No rain in an open room (`RainShelter`).** Drops stopped by the shelter box over a house splashed at its wall tops; with the roof cut away that was white dots in mid-air over the room, as only the drops, not the splashes, were tested for shelter. Drops, splashes and flakes now share one rule: none under a roof, none over the open house, and none between the eye and its floor.
+- **Snow on leaves.** `LanePaint`'s leaf shaders whiten what of a tree or a bush faces the sky.
+- **Fog and storm.** The haze by distance does the hiding and takes the hills and the sky's foot into one colour. The mist that light shines through is thin: laid on thick, it went to slate far off under a white sky, as only the lamps and the sun light it.
+- **Shadows on Low.** One undivided map for the sun. Halved between near and far, the 2048 atlas gave texels so coarse that shadows had teeth, and with the bias they needed the sun got in under worktops and along the foot of the walls as rows of dashes.
 - **The noise (`Grain`).** One 256-pixel, four-channel texture made in code; every shader above reads it.
 
 ## Looking at it
@@ -48,7 +51,6 @@ The people changed between the two as well, so not all of the difference is the 
 ## What is weak
 
 - The shaders do more work for each pixel than plain paint did. It has not been timed on a graphics card.
-- Lying snow (`--snow=1`) and the storm and fog skies have not been looked at since the new ground went in.
 - The trees and bushes are still smooth balls and now stand out against the ground (not this area's).
 - The fields' edges are hard and a little like a map from high up.
 - The line of the eaves' shadow on lapped boards is ragged at night at a low render scale.

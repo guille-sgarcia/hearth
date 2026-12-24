@@ -123,10 +123,11 @@ public sealed class LookCost
     {
         // (Other work on the machine only ever makes a frame longer, so the quick ones are the true ones: a fifth of the way up.)
         static double At(List<double> all, double share) { var of = new List<double>(all); of.Sort(); return of.Count == 0 ? 0 : of[(int)((of.Count - 1) * share)]; }
-        var full = At(_gpu[0], 0.2);
+        var full = At(_cpu[0], 0.5);
         for (var i = 0; i < _variants.Length; i++)
         {
-            GD.Print($"[cost] {rounds} {view} {_variants[i],-9} quick {At(_gpu[i], 0.2),7:0.0} ms  median {At(_gpu[i], 0.5),7:0.0}  of {_gpu[i].Count}  saves {full - At(_gpu[i], 0.2),6:0.0}  processor {At(_cpu[i], 0.2):0}");
+            var own = At(_cpu[i], 0.5);
+            GD.Print($"[cost] {rounds} {view} {_variants[i],-9} work {own,6:0} ms  least {At(_cpu[i], 0),6:0}  is {own / full,5:0.00}  saves {full - own,6:0}  gpu {At(_gpu[i], 0.2),6:0} median {At(_gpu[i], 0.5),6:0}");
         }
     }
 }

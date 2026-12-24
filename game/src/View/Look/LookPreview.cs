@@ -14,7 +14,7 @@ namespace Hearth.View;
 /// <item><c>--frames=N</c>: frames each still settles for (40; under 12 it keeps some of the last still's light); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
 /// <c>--people="X,Y,Z,HEADING@KEY:VALUE,KEY:VALUE;..."</c> people standing there, each the studio's first look with those changes;
-/// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c> (or <c>whole</c>: at full resolution), or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
+/// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c> (or, kept for the stills after it too, <c>whole</c>: at full resolution, <c>msaa</c>, <c>fine</c>: a larger shadow map, <c>split</c>: it halved between near and far, <c>bias</c>: the engine's own bias), or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
 /// <item><c>--cost=all|full,plain,land,...</c>, <c>--rounds=N</c>, <c>--timed=FRAMES</c>, <c>--lean</c> (bounced light and the screen effects off, so the surfaces stand out): what each piece costs to draw (<see cref="LookCost"/>), printed for each view.</item>
 /// </list>
 /// It prints each still's draw calls and objects, and the lane's materials.
@@ -142,17 +142,13 @@ public partial class LookPreview : Node3D
     /// <summary>Other shadow and edge settings than the preset's, to find which one a torn edge comes from.</summary>
     void Try(string words)
     {
-        var low = PictureSettings.Applied == PictureQuality.Low;
         var sun = _air.Sun;
-        sun.ShadowNormalBias = words.Contains("bias") ? 0.5f : 2f;
-        sun.DirectionalShadowSplit1 = words.Contains("near") ? 0.4f : 0.1f;
-        if (words.Contains("one")) sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal;
-        sun.LightAngularDistance = words.Contains("hard") ? 0f : 0.6f;
-        sun.DirectionalShadowBlendSplits = !words.Contains("blend");
-        RenderingServer.DirectionalShadowAtlasSetSize(low && !words.Contains("fine") ? 2048 : 4096, PictureSettings.Applied != PictureQuality.High);
+        if (words.Contains("bias")) (sun.ShadowBias, sun.ShadowNormalBias) = (0.1f, 2f);
+        if (words.Contains("split")) sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+        if (words.Contains("fine")) RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
         if (words.Contains("msaa")) GetViewport().Msaa3D = Viewport.Msaa.Msaa2X;
         if (words.Contains("whole")) GetViewport().Scaling3DScale = 1;
-        GD.Print($"[look] {words}: {sun.DirectionalShadowMode} to {sun.DirectionalShadowMaxDistance} m, first {sun.DirectionalShadowSplit1}, scale {GetViewport().Scaling3DScale}");
+        GD.Print($"[look] {words}: {sun.DirectionalShadowMode} to {sun.DirectionalShadowMaxDistance} m, bias {sun.ShadowBias} and {sun.ShadowNormalBias}, scale {GetViewport().Scaling3DScale}");
     }
 
     public override void _Process(double delta)
