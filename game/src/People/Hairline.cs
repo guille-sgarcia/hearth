@@ -35,7 +35,7 @@ public readonly struct Hairline
         float eyeY = 0.1f;
         Front = eyeY + (fem ? 0.056f : 0.059f);
         Recess = fem ? 0.004f : 0.011f;
-        Side = eyeY - (fem ? 0.004f : 0.014f);
+        Side = eyeY + (fem ? 0.010f : -0.014f);
         Over = eyeY + 0.024f;
         Nape = eyeY - 0.078f;
     }

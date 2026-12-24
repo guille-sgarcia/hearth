@@ -100,7 +100,7 @@ void fragment() {
 	NORMAL = hearth_bend(NORMAL, slope, px, py, rx, ry);
 	ROUGHNESS = rough;
 	SPECULAR = leather ? 0.45 : 0.2;
-	AO = mix(1.0, thread.b, 0.35 * relief);
+	AO = mix(1.0, thread.b, 0.35 * relief) * mix(0.55, 1.0, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
 	AO_LIGHT_AFFECT = 0.25;
 }
 void light() {

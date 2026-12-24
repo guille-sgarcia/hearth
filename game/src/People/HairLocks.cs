@@ -100,6 +100,8 @@ public static class HairLocks
         public Func<float, float> Window = _ => 0;
         public float Hug = 1;
         public bool Cling;
+        /// <summary>One that ends sooner than this is not grown: combed off the hairline, it would lie there as a stub.</summary>
+        public float Least;
         public Func<Vector3, Vector3, float, Vector3>? Steer;
         /// <summary>Long hair: below the chin it hangs in its own column, behind the shoulders or in front of them (<see cref="HairFall"/>).</summary>
         public bool Drapes;
@@ -272,7 +274,7 @@ public static class HairLocks
             {
                 var r = new Random(s);
                 var (pts, nrm) = Grow(root, n, g, length, layer, r);
-                if (pts.Count < 3) return null;
+                if (pts.Count < 3 || (root.Z > h.Cz && pts.Count * Step < g.Least)) return null;
                 // (One caught on the top of a shoulder would end there in a knot.)
                 if (g.Drapes && pts[^1].Y > h.Bottom + 0.06f) return null;
                 return shape(new Lock { Points = pts, Normals = nrm, Layer = layer, Seed = lockSeed });
@@ -389,6 +391,7 @@ public static class HairLocks
                 },
                 Lift = (travel, lay, _) => 0.0008f + lay * 0.0014f + MathF.Min(travel, 0.12f) * 0.004f,
                 FallBy = (_, _) => 0,
+                Least = 0.05f,
                 Stop = (p, travel) => (p - knot).Length() < 0.016f || (travel > 0.01f && p.Z > h.Cz && h.Line(p.X, p.Y, p.Z) < 0),
                 Hug = 1,
                 Cling = true,

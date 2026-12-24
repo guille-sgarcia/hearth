@@ -84,7 +84,7 @@ describe("look contracts", () => {
     };
     expect(itemLive({ ...base, wear: { topStyle: "tee" } })).toBe(true);
     expect(itemLive({ ...base, status: "planned", wear: { topStyle: "tee" } })).toBe(false);
-    // (Face piercings and glasses went live with WP5's wear pieces; hats are still planned.)
+    // (Face piercings and glasses went live with WP5's wear pieces, and hats since; a sleeve of its own length is still planned.)
     expect(itemLive({ ...base, wear: { topSleeve: "long" } })).toBe(false);
     const sleeve = { id: "sleeve", label: "Sleeves", default: "std", options: [
       { id: "std", label: "Short", wear: {} }, { id: "long", label: "Long", status: "planned" as const, wear: { topSleeve: "long" as const } },

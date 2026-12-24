@@ -211,7 +211,7 @@ void fragment() {
 	iris_n = normalize((VIEW_MATRIX * vec4(turned * normalize(vec3(-q * 0.55, 1.0)), 0.0)).xyz);
 	ROUGHNESS = mix(0.07, 0.22, edge * (1.0 - tear));
 	SPECULAR = 0.42 * mix(0.3, 1.0, wet) * shade;
-	AO = shade;
+	AO = shade * 0.8;
 	AO_LIGHT_AFFECT = 0.45;
 }
 void light() {

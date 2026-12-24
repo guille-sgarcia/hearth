@@ -326,7 +326,7 @@ public static class HairBuilder
                 float lift = Smooth(0.08f, 0.2f, ly);
                 var c = root.Lerp(hair, (locks is null ? 0.55f : 0) + 0.3f * lift);
                 bool edge = kind == "short" || z - pivot.Z > cz + rz * 0.2f;
-                float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.015f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
+                float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.024f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
                 if (hangs)
                 {
                     // Hanging, it ends in hairs too: along its foot, and down its front edge beside the neck.
@@ -334,7 +334,7 @@ public static class HairBuilder
                     dense = MathF.Min(dense, 0.25f + 0.75f * Smooth(bottom - 0.002f, bottom + 0.05f, ly));
                     float edgeZ = cz + rz * 0.42f;
                     if (kind == "long") edgeZ = MathF.Min(edgeZ, cz + 0.01f + 0.12f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
-                    dense = MathF.Min(dense, 1 - 0.72f * down * Smooth(edgeZ - 0.035f, edgeZ - 0.004f, z - pivot.Z));
+                    dense = MathF.Min(dense, 1 - 0.95f * down * Smooth(edgeZ - 0.035f, edgeZ - 0.004f, z - pivot.Z));
                     c *= 1 - 0.3f * down;
                 }
                 colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : 1);

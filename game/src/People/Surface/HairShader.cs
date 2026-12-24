@@ -52,7 +52,7 @@ void fragment() {
 	// (Hairs too fine for the pixels hold together in wisps, which end and part as one.)
 	float wisp = clamp((s.g - 0.22) * 1.8, 0.0, 1.0);
 	ALPHA = mix(hair_, smoothstep(gone - 0.16, gone + 0.16, wisp * 0.92 + 0.08), smoothstep(0.55, 1.5, grain));
-" : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4) * 2.0 + 0.5, 0.0, 1.0);
+" : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4 + (s.g - 0.5) * 1.3) * 2.0 + 0.5, 0.0, 1.0);
 ") + @"	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALPHA_ANTIALIASING_EDGE = 0.35;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(256.0, 128.0);
@@ -74,7 +74,7 @@ void fragment() {
 	ROUGHNESS = roughness_base;
 	SPECULAR = 0.15;
 	buried = smoothstep(0.35, 0.9, COLOR.r * 2.0);
-	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried);
+	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried) * mix(0.55, 1.15, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
 	AO_LIGHT_AFFECT = 0.15;
 }
 void light() {

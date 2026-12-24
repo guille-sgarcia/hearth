@@ -179,7 +179,8 @@ void fragment() {
 	furry = hair;
 	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age, 0.41, lip * 0.8) + hair * 0.12, 0.2, 1.0);
 	SPECULAR = specular_amount * mix(1.0, 0.75, hair);
-	AO = mix(1.0, pores.b, 0.3);
+	// (What faces the ground sees little of the sky: without this a face in the shade has no form at all.)
+	AO = mix(1.0, pores.b, 0.3) * mix(0.42, 1.0, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
 	AO_LIGHT_AFFECT = 0.2;
 }
 void light() {
