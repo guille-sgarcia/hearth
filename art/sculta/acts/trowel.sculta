@@ -1,0 +1,5 @@
+# A garden trowel: the grip at the origin, the blade's point 0.24 below on z.
+units("m")
+trowel_handle = cyl(0.013, 0.115, segs=14, z0=-0.060) | mat("trowel_wood", color=(0.560, 0.330, 0.180), roughness=0.6)
+trowel_neck = cyl(0.005, 0.050, segs=10, z0=-0.105) | mat("trowel_steel_neck", color=(0.450, 0.470, 0.480), metallic=0.7, roughness=0.45)
+trowel_blade = cone(0.006, 0.036, 0.140, segs=20, z0=-0.240) | scale(1, 0.28, 1) | mat("trowel_steel", color=(0.450, 0.470, 0.480), metallic=0.7, roughness=0.45)

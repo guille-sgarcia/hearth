@@ -1,0 +1,6 @@
+# An open pan with something red in it. Its foot is z = 0, its middle the origin, the handle out along +x at z = 0.105.
+units("m")
+pan_side = cut(cyl(0.106, 0.115, segs=36, z0=0), cyl(0.100, 0.115, segs=36, z0=0.008)) | mat("pan_steel", color=(0.420, 0.450, 0.480), metallic=0.6, roughness=0.35) | smooth(angle=40)
+pan_sauce = cyl(0.100, 0.066, segs=36, z0=0.008) | mat("pan_sauce", color=(0.700, 0.190, 0.080), roughness=0.35)
+pan_bits = union([sphere(0.013, segs=10) | move((0.055 * cos(i * 1.7), 0.055 * sin(i * 2.3), 0.072)) for i in range(7)]) | mat("pan_bits", color=(0.880, 0.560, 0.180), roughness=0.6) | smooth(angle=60)
+pan_handle = box(0.185, 0.022, 0.014) | move((0.195, 0, 0.105)) | mat("pan_grip", color=(0.120, 0.100, 0.090), roughness=0.5)

@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Godot;
+using Hearth.Anim;
 using Hearth.Core.Sim.Look;
 using Hearth.MotionTool;
 using Hearth.People;
@@ -27,13 +28,15 @@ HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
 var all = Wardrobes.All();
 var looks = Get("looks", "all") is "all" ? all : Get("looks", "").Split(',').Select(n => all.First(l => l.Name == n)).ToList();
 var names = Get("motions", "all");
-List<MotionScript> Scripts() => MotionScript.All().Where(s => names == "all" || names.Split(',').Contains(s.Name)).ToList();
+List<MotionScript> Scripts() => names == "all" ? MotionScript.All() : names.Split(names.Contains(';') ? ';' : ',').Select(MotionScript.Find).ToList();
 
 switch (args.FirstOrDefault())
 {
     case "list":
         Console.WriteLine("looks: " + string.Join(", ", all.Select(l => l.Name)));
         Console.WriteLine("motions: " + string.Join(", ", MotionScript.All().Select(m => m.Name)));
+        Console.WriteLine("acts (--motions=\"act ID;act ID\"): " + string.Join("; ", MotionScript.Everyone().Select(a => a.Id)));
+        Console.WriteLine("clips (--motions=\"do CLIP;shot CLIP\"): " + string.Join("; ", ActClips.All.Values.Select(c => (c.Loop ? "do " : "shot ") + c.Name)));
         break;
     case "meter":
     {
@@ -51,6 +54,46 @@ switch (args.FirstOrDefault())
             }
         }
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
+        break;
+    }
+    case "tips":
+    {
+        // Where the working ends of things in the fist go: over the top's middle line, or from the lips (mm: across to their left, up, ahead).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var (move, tool, lips) in new[] { ("stir", "spoon", false), ("chop", "knife", false), ("write", "pen", false), ("fork and plate", "fork", false), ("brush teeth", "toothbrush", true) })
+            {
+                var (low, high) = Contact.Reach(parts, MotionScript.Find("do " + move), tool, lips);
+                Console.WriteLine($"{name,-12} {move,-26} {tool,-10} across {low.X * 1000,4:0}..{high.X * 1000,4:0}  up {low.Y * 1000,4:0}..{high.Y * 1000,4:0}  ahead {low.Z * 1000,4:0}..{high.Z * 1000,4:0}");
+            }
+            foreach (var (move, tool, length) in new[] { ("stir+taste", "spoon", 2.6f), ("fork and plate+fork bite", "fork", 2.1f), ("pick at plate+fork bite", "fork", 2.1f), ("sip and stand+sip", "cup", 2.4f) })
+            {
+                float mid = 1.5f + length * 0.46f;
+                var (low, high) = Contact.Reach(parts, MotionScript.Find("do " + move), tool, true, mid - 0.05f, mid + 0.05f);
+                Console.WriteLine($"{name,-12} {move,-26} {tool,-10} across {low.X * 1000,4:0}..{high.X * 1000,4:0}  up {low.Y * 1000,4:0}..{high.Y * 1000,4:0}  ahead {low.Z * 1000,4:0}..{high.Z * 1000,4:0}");
+            }
+        }
+        break;
+    }
+    case "marks":
+        foreach (var (name, look) in looks) { var p = FigureParts.Of(look).Posing; var m = FigureParts.Of(look).Person.Plan.Marks; Console.WriteLine($"{name,-12} scale {m.Scale:0.000} chest {m.ChestFront:0.000} belly {m.BellyFront:0.000} shoulder {m.ShoulderY:0.000} waist {m.WaistY:0.000}"); }
+        break;
+    case "contact":
+    {
+        // The hands against what they work with (mm): the mean in the bare pose people were in before acts, the mean and the worst now, and the feet's slide.
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var act in MotionScript.Everyone()) foreach (var move in act.Moves)
+            {
+                if (names != "all" && !names.Split(';').Contains(move.Clip)) continue;
+                var script = MotionScript.At(act, move.Clip, 5);
+                Contact.Trace = names == "sweep";
+                var (worst, where) = Contact.Worst(parts, script);
+                Console.WriteLine($"{name,-12} {act.Id,-18} {move.Clip,-16} bare {Contact.Mean(parts, act, move.Clip, false) * 1000,4:0}  now {Contact.Mean(parts, act, move.Clip, true) * 1000,4:0}  worst {worst * 1000,4:0} {where,-20} feet {Contact.Slid(parts, script) * 1000,4:0}");
+            }
+        }
         break;
     }
     case "holes":
@@ -507,10 +550,12 @@ switch (args.FirstOrDefault())
                     float dist = 3.9f / zoom;
                     raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Val("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
                     if (script.Seat is { } seat) raster.Box(new(-0.25f, 0, -0.28f), new(0.25f, seat, 0.18f), new Rgb(0.3f, 0.22f, 0.15f));
+                    if (script.Top is > 0.3f and var top) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
                     if (script.Bed is { } bed) raster.Box(new(-0.45f, 0, -1.15f), new(0.45f, bed, 0.95f), new Rgb(0.6f, 0.58f, 0.52f));
                     if (script.Name == "stairs") for (int k = 0; k < 8; k++) raster.Box(new(-0.4f, 0, 0.6f + k * 0.29f), new(0.4f, (k + 1) * 0.17f, 0.6f + (k + 1) * 0.29f), new Rgb(0.45f, 0.4f, 0.35f));
                     foreach (var s in m.Meshes)
                         raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
+                    foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
                     raster.Into(sheet, cols * w, shot * w, row * h);
                     shot++;
                 }

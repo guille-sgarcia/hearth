@@ -1,0 +1,6 @@
+# A plate of food. The plate's foot is z = 0, its middle the origin.
+units("m")
+meal_plate = cone(0.075, 0.125, 0.018, segs=36, z0=0) | mat("meal_china", color=(0.930, 0.920, 0.890), roughness=0.3) | smooth(angle=40)
+meal_rice = sphere(1, segs=18) | scale(0.044, 0.038, 0.022) | move((-0.030, 0.022, 0.021)) | mat("meal_rice", color=(0.920, 0.830, 0.600), roughness=0.9) | smooth(angle=60)
+meal_stew = sphere(1, segs=18) | scale(0.046, 0.040, 0.017) | move((0.035, 0.010, 0.021)) | mat("meal_stew", color=(0.560, 0.200, 0.090), roughness=0.4) | smooth(angle=60)
+meal_greens = union([sphere(0.015, segs=10) | move((-0.028 + 0.022 * i, -0.045, 0.028)) for i in range(4)]) | mat("meal_greens", color=(0.260, 0.480, 0.170), roughness=0.8) | smooth(angle=60)

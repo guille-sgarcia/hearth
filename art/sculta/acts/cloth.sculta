@@ -1,0 +1,4 @@
+# A shirt being folded, and two folded already. The foot is z = 0.
+units("m")
+cloth_flat = box(0.300, 0.240, 0.020) | bevel("all", 0.008) | move((0, 0, 0.010)) | mat("cloth_blue", color=(0.350, 0.470, 0.640), roughness=0.95)
+cloth_fold = box(0.150, 0.225, 0.014) | bevel("all", 0.006) | move((0.070, 0, 0.026)) | mat("cloth_blue_fold", color=(0.390, 0.510, 0.680), roughness=0.95)

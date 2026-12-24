@@ -1,0 +1,5 @@
+# A broom: the upper hand's grip at the origin, the stick on z, the bristles' ends 1.27 below.
+units("m")
+broom_stick = cyl(0.0125, 1.24, segs=14, z0=-1.12) | mat("broom_wood", color=(0.720, 0.530, 0.320), roughness=0.6)
+broom_head = box(0.300, 0.060, 0.045) | move((0, 0, -1.135)) | mat("broom_red", color=(0.560, 0.180, 0.130), roughness=0.6)
+broom_bristles = union([box(0.026, 0.050, 0.110) | move((-0.135 + 0.030 * i, 0, -1.215)) for i in range(10)]) | mat("broom_bristle", color=(0.780, 0.640, 0.380), roughness=0.95)

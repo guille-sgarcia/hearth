@@ -278,11 +278,12 @@ public static class Occupy
         };
     }
 
-    public static void PublishModel(HouseholdModel? model, bool ashBath = false)
+    public static void PublishModel(HouseholdModel? model, bool ashBath = false, bool openLawn = false)
     {
         var placed = model != null &&
             model.Walls.Count + (model.Terrain?.Count ?? 0) + (model.Addresses?.Count ?? 0) + (model.Floors?.Count ?? 0) + model.Stairs.Count > 0;
         var next = placed && model != null ? FieldFromModel(model) : new WalkField();
+        if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };
         SetWalkField(ashBath ? AshBath.Close(next) : next);
     }
 

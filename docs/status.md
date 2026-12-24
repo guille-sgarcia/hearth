@@ -48,9 +48,10 @@ What was found, why, and what watches for it now is in [soak-and-saves.md](soak-
 - **Talk:** nobody is in two conversations.
 
 **Left**
-- In a 28-day soak, walks that get nowhere for two sim hours in 5 of 20 seeds, and one person stranded upstairs. That soak was run before families were merged.
+- In a 28-day soak, 17 of 20 seeds now run clean (7 before): routes no longer go through thin walls or gaps too narrow for a body, a walk to a happening is not begun afresh every three minutes, nobody wakes into a bench or a shift elsewhere, and a loaded day goes on as the saved one did. **Still open:** one walk each on seeds 3, 9 and 14 gets nowhere for two to five sim hours.
+- A household whose only bed is cleared stays exhausted and showers all night.
 - After a load, someone's current walk or next listed thing can differ (3 of 20 seeds).
-- Ash's yard boxes still block steps and cannot be edited.
+- Ash House's flower beds and planter, which had no model, no longer block steps on the lane.
 
 ## Families, a HUD that fits, pictured tiles (`game/`), 24 Dec 2026
 
@@ -287,7 +288,7 @@ Details are in `game/README.md` (Play flags, World, Build).
 - Snow was seen on Low (clear and snowing) and on High (one camera; the run was then killed for memory).
 
 **Left**
-- Ash's extra yard boxes have no sim piece, so they can't be edited. The loft looks empty until the house is adopted, because the lane file has no loft floor.
+- The loft looks empty until the house is adopted, because the lane file has no loft floor.
 - White patches on the floor of Ash's back room, at the partition's foot, were there before and are not explained.
 - The umbrella follows the sim's weather, so a still that only forces the sky (`--weather=rain`) can show rain without one.
 

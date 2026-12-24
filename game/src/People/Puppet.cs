@@ -155,8 +155,8 @@ public sealed class Puppet
 
         Anim.Hold = false;
         Anim.Look = LookAngles();
+        Posing.FloorY = _standing ? -Lift / Plan.Marks.Scale : 0;
         Anim.Step(dt, speed, SeatHeight);
-        Posing.CarryProp();
         Posing.Room?.Clear(Posing, dt);
         Stand(dt);
         OverTheBed();
@@ -169,7 +169,6 @@ public sealed class Puppet
         Anim.Look = null;
         Anim.Cycles = phase / (2 * MathF.PI);
         Anim.Step(dt, Kind == PoseKind.Walk ? StillWalkSpeed : 0, SeatHeight);
-        Posing.CarryProp();
         Posing.Room?.Clear(Posing);
         PutDown(baseY);
     }
