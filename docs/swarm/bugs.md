@@ -43,7 +43,7 @@ would take them for free. `SaveMidwayTests.SomeoneOutOfSightDoesTheirListOneByOn
 
 ## Known faults
 
-- The long soak still tells of walks that get nowhere for two sim hours, on seven of 20 seeds in
+- The long soak still tells of walks that get nowhere for two sim hours, on five of 20 seeds in
   28 days, one played person sent upstairs where there is no way back (seed 12), and lists of things that are over (a
   renovation or a meal of a home nobody lives in) being dropped by a load where the running day still has them.
 - Ash House's yard boxes (`Layout.ASH_SOLIDS` but the kerb bin) block steps and are not pieces, so build mode cannot move them.
