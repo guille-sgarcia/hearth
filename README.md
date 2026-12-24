@@ -29,7 +29,7 @@ People, buildings, furniture, yards, and the street are stylized meshes exported
 - **Make a Person.** The creator shapes a body and face, makeup, hair, outfits for each occasion, and a library of saved looks.
 - **Weather and light.** The sky is a function of the seed, the day, and a three-hour block. The sun and moon follow the clock. Lamps switch on at dusk. Rain wets the street.
 - **Duty cards, the stall, and study.** Workplaces show a choice. Jonah's stall pays while it is open. Adele's reading at the Ash bookcase raises a page skill.
-- **Saves.** F5 writes `save.json` in Godot's user data folder, schema version 2. Saves from before the lane had nine residents still load, with the five people they had.
+- **Saves.** F5 writes `save.json` in Godot's user data folder, schema version 2. The save before it is kept as `save.previous.json` and opened if the newest cannot be read ([docs/soak-and-saves.md](docs/soak-and-saves.md)). Saves from before the lane had nine residents still load, with the five people they had.
 
 ## Open and run
 

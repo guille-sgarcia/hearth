@@ -83,18 +83,26 @@ public partial class PortraitView : SubViewport
         _clock -= delta;
         if (_clock > 0 || id == null) return;
         _clock = 0.35;
+        // (At the end of the frame, once people have taken this frame's pose: aimed before it, the picture was empty when someone sat up out of bed in one step.)
+        Callable.From(() => Aim(id)).CallDeferred();
+    }
+
+    void Aim(string id)
+    {
         foreach (var (who, person) in _people.People())
         {
             if (who != id || person.Figure is not { } figure) continue;
-            var head = figure.HeadAttach.GlobalPosition + new Vector3(0, 0.06f, 0);
+            // (From the pose, not the attachment, which follows a frame late.)
+            var head = person.HeadWorld;
+            var faces = figure.Skeleton.GlobalBasis * figure.Skeleton.GetBoneGlobalPose(Hearth.People.Bone.Head).Basis;
             // Where the face looks (the head turns to a talk partner while the body keeps its heading),
             // else the body's heading.
-            var ahead = figure.HeadAttach.GlobalBasis.Z.Normalized();
-            // Lying down, the face looks at the ceiling: seen from there, the crown of the head at the top.
-            bool lying = ahead.Y > 0.75f;
+            var ahead = faces.Z.Normalized();
+            // Lying down (on the back or on a side, or half up from it), the face is looked at as it lies, the crown at the top.
+            bool lying = faces.Y.Normalized().Y < 0.6f;
             if (lying)
             {
-                _eye.LookAtFromPosition(head + ahead * 0.95f, head, figure.HeadAttach.GlobalBasis.Y.Normalized());
+                _eye.LookAtFromPosition(head + ahead * 0.95f, head, faces.Y.Normalized());
                 Redraw();
                 return;
             }

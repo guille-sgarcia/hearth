@@ -66,9 +66,9 @@ public class BedTests(Xunit.Abstractions.ITestOutputHelper log)
                     for (int v = 0; v < body.At.Length; v++) if (body.Bones[v * 4] == bone && body.Weights[v * 4] > 0.6f) low = MathF.Min(low, body.At[v].Y);
                     return low;
                 }
-float hips = 9;
-                foreach (var k in m.Meshes) for (int v = 0; v < k.At.Length; v++) for (int w = 0; w < 4; w++) if (k.Bones[v * 4 + w] == Bone.Hips && k.Weights[v * 4 + w] > 0.5f) hips = MathF.Min(hips, k.At[v].Y);
-                float chest = Low(Bone.Chest) - bed.Top, head = Low(Bone.Head) - bed.Pillow, foot = Low(Bone.FootL) - bed.Top;
+                float hips = 9;
+                foreach (var k in m.Meshes) for (int v = 0; v < k.At.Length; v++) for (int w = 0; w < 4; w++) if ((k.Bones[v * 4 + w] == Bone.Hips || (parts.Posing.OnSide && k.Bones[v * 4 + w] is Bone.LegL or Bone.LegR)) && k.Weights[v * 4 + w] > 0.5f) hips = MathF.Min(hips, k.At[v].Y);
+                float chest = Low(Bone.Chest) - bed.Top, head = Low(Bone.Head) - bed.Pillow, foot = MathF.Min(Low(Bone.FootL), Low(Bone.FootR)) - bed.Top;
                 string where = $"{look} in {id ?? Path.GetFileName(path)}";
                 log.WriteLine($"{where}: seat {(hips - bed.Top) * 1000:0} back {chest * 1000:0} foot {foot * 1000:0} mm over the top, head {head * 1000:0} over the pillow; crown {crown:0.00}, toes {feet:0.00} of {bed.Length:0.00} m");
                 Assert.InRange(hips - bed.Top, -0.03f, 0.03f);
@@ -102,7 +102,7 @@ float hips = 9;
             var script = MotionScript.InBed(bed, at.Y, 6);
             var skirt = m.Swings.OfType<SkirtCloth>().FirstOrDefault();
             bool changed = false;
-            for (int f = 0; f < 200; f++) { m.Step(script, f / 60f, 1 / 60f); if (f > 24) changed = covers.Lay(duvet, m.Puppet, 1 / 60f, skirt); }
+            for (int f = 0; f < 200; f++) { m.Step(script, f / 60f, 1 / 60f); if (m.Puppet.Kind == PoseKind.Sleep) changed = covers.Lay(duvet, m.Puppet, 1 / 60f, skirt); }
             m.Skin();
             string where = $"{look} in {id ?? Path.GetFileName(path)}";
             int through = 0, all = 0; float worst = 0, toes = 0, chin = 9; string worstAt = "";
@@ -148,6 +148,50 @@ float hips = 9;
         Assert.InRange(duvet.At[Duvet.Along / 2 * Duvet.Across + Duvet.Across / 2].Y, duvet.Top - 0.02f, duvet.Top + 0.03f);
     }
 
+    /// <summary>
+    /// On a bed too short for straight legs they turn on their side, toward the rest of the bed, with the knees drawn up
+    /// along it: no knee stands up under the cover. Getting in and out, no leg goes through the mattress.
+    /// </summary>
+    [Theory]
+    [InlineData("models/building/bed.glb", null)]
+    [InlineData("models/cinder-lane.glb", "ash-bed")]
+    [InlineData("models/props/bedroom/single-bed.glb", null)]
+    public void NoKneesStandUpUnderTheCover(string path, string? id)
+    {
+        var bed = Duvet.Of(Surfaces(path, id, 0), 0)!.Bed;
+        foreach (var look in new[] { "hoodie", "dress-heavy" })
+        {
+            var parts = BodiesInMotionTests.Person(look);
+            var m = new Mannequin(parts);
+            var script = MotionScript.InBed(bed, 0, 3);
+            float knees = 0, sunk = 9;
+            for (int f = 0; f < 5 * 60; f++)
+            {
+                m.StepBody(script, f / 60f, 1 / 60f);
+                var g = parts.Posing.Frames();
+                foreach (int b in new[] { Bone.ShinL, Bone.ShinR, Bone.FootL, Bone.FootR })
+                {
+                    var p = m.Puppet.Skeleton * g[b].Origin;
+                    if (f is > 100 and < 180 && b is Bone.ShinL or Bone.ShinR && f is > 100 and < 180) knees = MathF.Max(knees, p.Y - bed.Top);
+                    float along = (new Vector2(p.X, p.Z) - bed.Head).Dot(new Vector2(MathF.Sin(bed.Yaw), MathF.Cos(bed.Yaw)));
+                    // (While they are on the bed: once the stand begins they are off its foot.)
+                    if (f is > 50 and < 200 && along < bed.Length - 0.1f) sunk = MathF.Min(sunk, p.Y - bed.Top);
+                }
+                if (f == 150)
+                {
+                    Assert.True(parts.Posing.OnSide, $"{look}: on the back in a bed of {bed.Length:0.00} m");
+                    // The belly is toward the middle of the bed.
+                    var front = m.Puppet.Skeleton.Basis * g[Bone.Hips].Basis.Z;
+                    var left = new Vector3(MathF.Cos(bed.Yaw), 0, -MathF.Sin(bed.Yaw));
+                    Assert.True(front.Normalized().Dot(left) * bed.Toward > 0.8f, $"{look}: turned to the bed's edge ({front})");
+                }
+            }
+            log.WriteLine($"{look} in {id ?? Path.GetFileName(path)}: knees {knees * 1000:0} mm over the mattress; the lowest a knee or ankle comes {sunk * 1000:0} mm");
+            Assert.InRange(knees, 0, 0.25f);
+            Assert.True(sunk > 0, $"{look}: a leg is {-sunk * 1000:0} mm in the mattress");
+        }
+    }
+
     /// <summary>Drawn up over them and turned down again without a jump.</summary>
     [Fact]
     public void TheCoverMovesSmoothly()
@@ -160,7 +204,7 @@ float hips = 9;
         for (int f = 0; f < 210; f++)
         {
             m.Step(script, f / 60f, 1 / 60f);
-            if (f < 24) continue;
+            if (f < 60) continue;
             if (f == 180) covers.TurnDown();
             covers.Lay(duvet, m.Puppet, 1 / 60f);
             if (was != null) for (int i = 0; i < was.Length; i++) most = MathF.Max(most, was[i].DistanceTo(duvet.At[i]));

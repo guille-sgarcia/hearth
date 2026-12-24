@@ -327,6 +327,37 @@ public sealed class Holes
     }
 }
 
+/// <summary>
+/// How much thigh a seated skirt or dress leaves bare to people in front of it: of the skin it covers standing, what is
+/// seen (cm², the mean of ten views: five round the front, from a standing and from a seated eye's height).
+/// </summary>
+public static class Bared
+{
+    public static double Of(Mannequin m, MotionScript script, float at, Action<int, Raster>? shown = null)
+    {
+        const float away = 2.6f;
+        var cloth = m.Meshes.Where(s => s.Name is "skirt" or "mini" or "dress").ToList();
+        if (cloth.Count == 0) return 0;
+        for (int f = 0; f <= at * 60; f++) m.Step(script, f / 60f, 1 / 60f);
+        m.Skin();
+        float hem = cloth.Min(c => c.Index.Min(v => c.Rest[v].Y));
+        var r = new Raster(220, 220);
+        var focus = m.Puppet.Skeleton * m.Puppet.Posing.Frames()[Bone.Hips].Origin + new Vector3(0, -0.05f, 0.15f);
+        double sum = 0;
+        for (int view = 0; view < 10; view++)
+        {
+            float yaw = (view % 5 - 2) * 0.45f;
+            r.Look(focus + new Vector3(MathF.Sin(yaw) * away, view < 5 ? 1.0f : 0.45f, MathF.Cos(yaw) * away), focus, 20);
+            foreach (var s in m.Meshes)
+                if (!s.IsHair) r.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided, v => s.IsBody && s.Rest[v].Y > hem && s.Bones[v * 4] is (Bone.LegL or Bone.LegR) ? 2 : 1);
+            if (view == 0) shown?.Invoke(view, r);
+            int count = r.Seen.Count(k => k == 2);
+            sum += count / Math.Pow(r.PerMetre(away), 2) * 1e4;
+        }
+        return sum / 10;
+    }
+}
+
 /// <summary>A garment's triangles in a grid, to look along a short ray.</summary>
 public sealed class TriangleGrid
 {
@@ -425,5 +456,39 @@ public sealed class PointGrid
         for (int x = cx - 1; x <= cx + 1; x++) for (int y = cy - 1; y <= cy + 1; y++) for (int z = cz - 1; z <= cz + 1; z++)
             if (_cells.TryGetValue(Key(x, y, z), out var l)) foreach (var v in l) { float d = (_s.At[v] - q).LengthSquared(); if (d < best) { best = d; at = v; } }
         return at < 0 ? 0 : MathF.Max(0, (_s.At[at] - q).Dot(_s.Normal[at]));
+    }
+}
+
+/// <summary>
+/// How much of the hair on the chest and the back is sunk into the clothes (0..1): what is seen of it over bare skin and
+/// not once the garment is there too, from the front, both sides of it, and behind.
+/// </summary>
+public static class Sunk
+{
+    public static double Share(Mannequin m, MotionScript script, int every = 10)
+    {
+        double skin = 0, worn = 0;
+        var r = new Raster(220, 220);
+        float top = m.Parts.Person.Plan.Marks.ShoulderY - m.Parts.Person.Plan.Joints[Bone.Chest].Y;
+        for (int f = 0; f <= script.To * 60; f++)
+        {
+            m.Step(script, f / 60f, 1 / 60f);
+            if (f < script.From * 60 || f % every != 0) continue;
+            m.Skin();
+            var chest = m.Puppet.Skeleton * m.Puppet.Posing.Frames()[Bone.Chest];
+            var focus = chest * new Vector3(0, top - 0.09f, 0);
+            foreach (float yaw in new[] { 0f, 0.6f, -0.6f, MathF.PI })
+                for (int with = 0; with < 2; with++)
+                {
+                    var way = (chest.Basis * new Vector3(MathF.Sin(yaw), 0.1f, MathF.Cos(yaw))).Normalized();
+                    r.Look(focus + way * 3, focus, 7);
+                    foreach (var s in m.Meshes)
+                        if (s.IsBody || s.IsHair || with == 1) r.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided, _ => s.IsHair ? 1 : 2);
+                    int count = 0;
+                    for (int y = r.High / 2 - (int)(0.09f * r.PerMetre(3)); y < r.High; y++) for (int x = 0; x < r.Wide; x++) if (r.Seen[y * r.Wide + x] == 1) count++;
+                    if (with == 0) skin += count; else worn += count;
+                }
+        }
+        return skin < 500 ? 0 : 1 - worn / skin;
     }
 }

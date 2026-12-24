@@ -30,15 +30,55 @@ public sealed class Puppet
     /// </summary>
     public Vector2 LieOn(in BedShape bed, float floor, bool covered = false)
     {
-        Posing.Covered = covered;
+        Posing.Covered = covered; Posing.Toward = bed.Toward;
+        _bed = bed; _over = bed.Top;
         BedHeight = bed.Top - floor;
         PillowRise = bed.Pillow - bed.Top;
         // (Lying, the crown is a little further from where they stand than its height over the hips: the head tips back.)
         float crown = (Plan.Marks.Crown - Plan.Marks.HipY) * Plan.Marks.Scale + 0.05f;
         // (Past the ankles, the feet; not closer than knees bend.)
         // (The cover's end goes over the toes, and tucks in short of the board.)
-        Posing.LegRoom = MathF.Max(covered ? 0.34f : 0.5f, bed.Length - crown - BedShape.Clear - (covered ? 0.25f : 0.13f));
+        Posing.LegRoom = MathF.Max(covered ? 0.34f : 0.46f, bed.Length - crown - BedShape.Clear - (covered ? 0.25f : 0.13f));
         return bed.Lie(crown);
+    }
+
+    /// <summary>The bed they are in or getting into this frame, and the height of what they are on there (the world's).</summary>
+    BedShape? _bed;
+    float _over;
+
+    /// <summary>No ankle in the mattress: between two poses, or on the way over its end, a leg went through it.</summary>
+    void OverTheBed()
+    {
+        if (_bed is not { } bed) return;
+        _bed = null;
+        var way = new Vector2(MathF.Sin(bed.Yaw), MathF.Cos(bed.Yaw));
+        float least = _over + 1.5f * Plan.Marks.AnkleRadius * Plan.Marks.Scale;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var skeleton = Skeleton;
+            var at = skeleton * Posing.Frames()[side > 0 ? Bone.FootL : Bone.FootR].Origin;
+            float along = (new Vector2(at.X, at.Z) - bed.Head).Dot(way);
+            float inside = Math.Clamp((bed.Length + 0.12f - along) / 0.2f, 0, 1), rise = (least - at.Y) * inside;
+            if (rise > 1e-4f) Posing.PlaceFoot(side, skeleton.AffineInverse() * (at + new Vector3(0, rise, 0)));
+        }
+    }
+
+    /// <summary>
+    /// On the way into that bed or out of it, <paramref name="on"/> of the way (0..1) from standing at <paramref name="from"/>:
+    /// sat up with the legs along it (<see cref="PoseKind.Sit"/>), where they will lie. <paramref name="top"/>: what they sit
+    /// on (the cover they are on, or the mattress). Near the bed's foot the legs hang over it, and past that they stand:
+    /// <paramref name="sits"/> says whether to be <see cref="PoseKind.Sit"/> there. Returns where to be.
+    /// </summary>
+    public Vector2 SitUpOn(in BedShape bed, float floor, bool covered, float top, Vector2 from, float on, bool leaving, out bool sits)
+    {
+        var lie = LieOn(bed, floor, covered);
+        SeatHeight = top - floor; _over = top;
+        var at = from.Lerp(lie, Mixer<int>.Smooth(on));
+        // How far the hips are up the bed from its foot.
+        float up = bed.Length - (at - bed.Head).Dot(new Vector2(MathF.Sin(bed.Yaw), MathF.Cos(bed.Yaw)));
+        Posing.LegsUp = Mixer<int>.Smooth((up - 0.3f) / 0.35f);
+        sits = up > (leaving ? 0.28f : -0.12f);
+        return at;
     }
     public bool PlantFeet = true;
     public PoseKind Kind = PoseKind.Idle;
@@ -111,6 +151,7 @@ public sealed class Puppet
         Posing.CarryProp();
         Posing.Room?.Clear(Posing, dt);
         Stand(dt);
+        OverTheBed();
     }
 
     /// <summary>A still: the pose at <paramref name="phase"/>, grounded, no motion. <see cref="Root"/> is where the caller put it.</summary>
@@ -142,7 +183,7 @@ public sealed class Puppet
     /// </summary>
     void PutDown(float baseY)
     {
-        if (Kind == PoseKind.Sleep) { Lift = BedHeight - (Posing.Sets is { } sets && !sets.Seat.Empty ? Posing.Lowest(sets.Seat).Y * Plan.Marks.Scale : 0); return; }
+        if (Kind == PoseKind.Sleep) { Lift = BedHeight - (Posing.Rests is { } rests ? Posing.Lowest(rests).Y * Plan.Marks.Scale : 0); return; }
         if (Kind is PoseKind.Sit or PoseKind.Lie) { Lift = 0; return; }
         float y = -LowestSole(0);
         if (PlantFeet && Kind != PoseKind.Walk)
@@ -229,7 +270,7 @@ public sealed class Puppet
         _visualY = _standing ? _base.Step(ground, 0.07f, dt) : (_base = new Spring(ground)).Value;
         Root = new Transform3D(Root.Basis, new Vector3(Root.Origin.X, _visualY, Root.Origin.Z));
         float want = -lower * up;
-        if (bed > 0) want += bed * (BedHeight - (Posing.Sets is { } sets && !sets.Seat.Empty ? Posing.Lowest(sets.Seat).Y * s : 0));
+        if (bed > 0) want += bed * (BedHeight - (Posing.Rests is { } rests ? Posing.Lowest(rests).Y * s : 0));
         Lift = _standing && walk > 0.01f ? _lift.Step(want, 0.03f, dt) : (_lift = new Spring(want)).Value;
         bool first = !_standing;
         _standing = true;
@@ -286,6 +327,7 @@ public sealed class Puppet
         if (Kind == PoseKind.Sleep) seat = new Ledge { On = true, Top = floor + BedHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ };
         else if (Kind == PoseKind.Sit)
         {
+            if (Posing.LegsUp > 0.5f) return new Around { World = world, Scale = Plan.Marks.Scale, Wind = wind, Seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ }, Near = near };
             // (The seat ends a hand's breadth behind the knees, whatever it is: a chair, a stool, a sofa.)
             var g = Posing.Frames();
             var ahead = (Space * Root).Basis.Z.Normalized();

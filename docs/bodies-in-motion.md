@@ -1,4 +1,4 @@
-# Bodies and clothes in motion: second round
+# Bodies and clothes in motion
 
 ## What it is
 
@@ -15,6 +15,16 @@
 - **Seated cloth.** Only points pinched between the sitter and the seat creep to rest (`ClothSolver`); the rest of the hem falls freely, so a fold no longer freezes in the air.
 - **Life in tops** (`People/Dangles.cs`). A hoodie's two cords are strings of three links on the same solver. Slack in long sleeves gathers in slanting, uneven folds.
 
+## Third round
+
+- **Braking.** Someone stopping dead from a run takes braking steps (`Motion`, in `Person.cs`); a walker is where the sim has them.
+- **Laps.** `ClothSolver.Loosen` gives a skirt's front some slack over a lap (`give` in `SkirtCloth`: mini 0.6, skirt 0.25, dress 0), so it bridges the thighs. The body under a mini is cut away nearly to its hem.
+- **Short beds.** With less leg room than 0.96 of a leg, a sleeper lies on one side (`Posing.LieOnSide`), turned to the bed's middle (`BedShape.Toward`). All of it is measured from the body.
+- **In and out of bed.** `Puppet.SitUpOn` moves the hips between the bed's foot and the pillow. `Posing.LegsUp` (0..1) blends the legs from lying on the mattress to hanging over its foot; past the foot they stand. `Puppet.OverTheBed` keeps the ankles above the mattress.
+- **The cover** falls at no more than 3 m/s, rises at 4 m/s and its edge is held clear of the body while drawn.
+- **Hair lies on the clothes.** The groom and `BodyShell.ForHair` add the worn garment's thickness (`Outfit.Worn`).
+- **The portrait** is aimed at the end of the frame, from the pose.
+
 ## Bone order
 
 0-16 the body; 17-20 elbows and knees; then, for a hoodie, `cord0_0`..`cord1_2` (six bones, the left string from the top down, then the right; the first link of each is a child of the chest); then the skirt's grid; then the hair. `Outfit.BoneCount` knows the number before anything is cut.
@@ -28,16 +38,19 @@
 - `rest`: which cloth points still move. `offset`: the drawn cloth against its grid.
 - `bed --beds=single,double,kit,ash --looks=`: a sleeper under the cover, drawn on the CPU.
 
+- `bared`: thigh showing past the hem, seated. `sunk`: hair inside the clothes. `bed` also takes `--steps --bones --bare --stripped`.
+
 Studio: `--bed=res://...glb` (sit, lie, get up; with `--cols`), `--packed` (meshes as in play), `--live=KEY:VALUE@TIME` (a creator drag during a film).
 
 The "sit" script now moves the person as `Placing` does; it used to teleport them 0.35 m. Jolt figures for "sit" from before are from the old script.
 
 ## Known faults
 
-- Under a cover, a tall sleeper in a short bed has high knees, which make a tent.
-- A bed's posts or trim can pass through the cover's corners.
-- Seated minis leave the upper thighs bare.
-- A cardigan's fronts do not swing. Tried on the same strings: a corner went into the leggings and tore out of them in a run, so it was taken out.
+- A top's hem sinks into a V in the lap over lifted thighs, and a skirt's waist shows two small bumps. Weights drawn off the thighs were tried for both: the layer underneath came through three to ten times as much.
+- As someone sits down or gets up, up to about 18 cm2 of leg shows through a skirt for a frame or two.
+- A bed's posts or trim can pass through the cover's corners; a hand can come through it for a moment as someone sits up.
+- Turning on the spot jolts more than it did in round 2 (34 mm against 6).
+- A seated mini's sides stand off the thighs, and it bunches when sat up in bed. A seated dress leaves about 42 cm2 of thigh bare.
+- A cardigan's fronts do not swing. Tried on the same strings: a corner went into the leggings and tore out of them in a run, so they stay sewn.
 - Dress, tee and shirt hems do not swing on their own.
-- Long hair can sink into a cardigan's thickness.
-- A dead stop from a run is still the roughest motion.
+- About a fifth to a quarter of long hair on the chest and back is still inside the clothes, mostly behind the shoulders.

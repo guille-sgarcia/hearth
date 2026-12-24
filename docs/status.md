@@ -6,6 +6,32 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Bodies and clothes, third round (`game/`), 24 Dec 2026
+
+How it works, the measuring tools and the known faults are in [bodies-in-motion.md](bodies-in-motion.md).
+
+- **Worst jolt**, before and after: stopping dead from a run 100 and 64 mm, stairs 45 and 34, lying down 46 and 35, sitting 29 and 20. Turning on the spot got worse, 6 to 34.
+- **Seated skirts** bridge the lap; skin showing while eating seated went from 10.4 to 0.2 cm2.
+- **Short beds:** people lie on one side, so no knee tents the cover, and get in and out over the foot of the bed.
+- **Long hair** lies on the clothes: 20% of it is inside a cardigan, against 44%.
+- "Before" was measured on the old bodies, "after" on the new life-size ones.
+- Not seen in play: the portrait aimed anew (it was blank for a moment when someone woke), and getting into bed.
+
+## A bug hunt by script and soak (`game/`), 24 Dec 2026
+
+What was found, why, and what watches for it now is in [soak-and-saves.md](soak-and-saves.md).
+
+- **Lists:** "Work, then Sleep" went straight to bed; for people off camera a list ran through at once and left its pieces taken.
+- **Saves:** the save before the last is kept and fallen back to; damaged ones are repaired or refused; a loaded day goes on much as the saved one.
+- **The day no longer stops for good** on one error: a command that throws is dropped, and a step that throws holds the day until a save is loaded.
+- **Homes:** a newcomer to a full house is told of and gets a bed the day there is room; better things bought count towards how a room feels, so "A real home" can be had without building; a bought larder keeps what is left in it.
+- **Talk:** nobody is in two conversations.
+
+**Left**
+- In a 28-day soak, walks that get nowhere for two sim hours in 5 of 20 seeds, and one person stranded upstairs. That soak was run before families were merged.
+- After a load, someone's current walk or next listed thing can differ (3 of 20 seeds).
+- Ash's yard boxes still block steps and cannot be edited.
+
 ## Families, a HUD that fits, pictured tiles (`game/`), 24 Dec 2026
 
 **Families.** A committed couple can have or adopt a child; little ones need care, children go to school and take after both parents; people move out, retire, die in old age and are grieved. How it works is in `game/README.md` (Families).
@@ -147,7 +173,7 @@ Details are in `game/README.md` (Life, HUD, A scripted player).
 - Romance and feuds over three weeks on 32 seeds: 42 pairs dating and 24 rivalries. Residents now turn to a romance that has started before their other goals, because without that the four test seeds fell to 3 dates.
 
 **Left**
-- The goal of a real home is not finished in any 14-day run: the scripted player does not build, and its room step needs building.
+- The goal of a real home is not finished in any 14-day run: the scripted player does not build, and its room step needed building (since 24 Dec better things bought count too).
 - A romance finished in 14 days for one of four scripted players. The other three stayed at flirting.
 - A two-earner home that only saves still gains about 80 marks a day once it owns its house and buys nothing.
 - Better pieces look the same as plain ones, and are lost if the piece is sold in build mode.
@@ -193,7 +219,7 @@ Details are in `game/README.md` (What the house came with, Queue, Held things).
 
 **Left**
 - The pieces `Furnish` adds, newcomers' beds included, have no footprint in the walk field until the house is edited, so people can walk through them.
-- If a house has no free place left, a newcomer gets no bed.
+- If a house has no free place left, a newcomer gets no bed (since 24 Dec every floor and the open room are tried, the player is told, and it is tried again each morning).
 
 ## People gaps closed (`game/`), 22 Dec 2026
 

@@ -495,9 +495,18 @@ public partial class PeopleView : Node3D
             }
             else person.BedHeight = place.Seat;
         }
-        CoverUp(rig, person, made);
+        CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
+        if (place.Kind == PoseKind.Sit && !place.OnBed) person.Puppet.Posing.LegsUp = 0;
+        if (place.OnBed && Beds?.Of(agent.ObjectId ?? "") is { } under)
+        {
+            // (On the made bed's cover, or on the mattress where that is turned down.)
+            var at = person.SitUpOn(under.Shape, floor, under.Duvet != null, rig.Duvet == null && under.Duvet is { } over ? over.Top : under.Shape.Top, new Vector2(place.FromX, place.FromZ), place.On, agent.Stage == "exit", out bool sits);
+            (x, z) = (at.X, at.Y);
+            place.Kind = sits ? PoseKind.Sit : PoseKind.Idle;
+            if (place.Kind == PoseKind.Sit) yaw = under.Shape.Yaw;
+        }
         if (place.Kind is PoseKind.Idle or PoseKind.Walk)
         {
             if (person.Kind is not (PoseKind.Idle or PoseKind.Walk)) person.SetPose(PoseKind.Idle, 0.35f);
@@ -553,10 +562,10 @@ public partial class PeopleView : Node3D
     }
 
     /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
-    void CoverUp(Rig rig, Person person, MadeBed? made)
+    void CoverUp(Rig rig, Person person, MadeBed? made, bool on)
     {
         // (A new figure, a moved bed or another one: begin again.)
-        if (rig.Duvet is { } on && (on.Of != person || !on.Holds || (made != null && !on.Over(made)))) { on.Release(); rig.Duvet = null; }
+        if (rig.Duvet is { } had && (had.Of != person || !had.Holds || (made != null && !had.Over(made)))) { had.Release(); rig.Duvet = null; }
         if (rig.Duvet == null)
         {
             var first = rig.SeenAs != person;
@@ -566,7 +575,7 @@ public partial class PeopleView : Node3D
             // (Someone first seen asleep has it over them already.)
             AddChild(rig.Duvet = new DuvetView(made, person, person.Kind == PoseKind.Sleep || first));
         }
-        if (!rig.Duvet.Step(person, made != null, (float)_dt)) { rig.Duvet.Release(); rig.Duvet = null; }
+        if (!rig.Duvet.Step(person, made != null, (float)_dt, on)) { rig.Duvet.Release(); rig.Duvet = null; }
     }
 
     /// <summary>

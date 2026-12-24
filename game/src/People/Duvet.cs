@@ -34,6 +34,10 @@ public sealed class Duvet
     const float Over = 0.042f, Fold = 0.012f;
     /// <summary>The steepest the cover comes down beside a body.</summary>
     const float Slope = 1.15f;
+    /// <summary>The fastest it falls, and is lifted while it is drawn over someone (m/s).</summary>
+    const float Falling = 3, Rising = 4;
+    readonly float[] _last = new float[Across * Along];
+    float _x0, _z0, _dx, _dz, _lastX, _lastZ, _lastDx, _lastDz;
     /// <summary>No higher than this over the sheet, whatever is under it (someone still getting in).</summary>
     const float Most = 0.62f;
 
@@ -195,8 +199,9 @@ public sealed class Duvet
     /// Shape the cover over a body. <paramref name="shoulders"/>: how far from the headboard the shoulders are;
     /// <paramref name="up"/>: 0 turned down to the foot of the bed, 1 drawn up.
     /// </summary>
-    public void Lay(ReadOnlySpan<Capsule> body, float shoulders, float up)
+    public void Lay(ReadOnlySpan<Capsule> body, float shoulders, float up, float moving = 0, float dt = 0)
     {
+        (_lastX, _lastZ, _lastDx, _lastDz) = (_x0, _z0, _dx, _dz);
         float end = Bed.Length - 0.02f;
         float edge = MathF.Min(shoulders + 0.085f, end - 0.6f);
         float toes = 0;
@@ -216,9 +221,12 @@ public sealed class Duvet
         }
         float over = Math.Clamp(reach1 + 0.05f - Right, 0, 0.14f) - Math.Clamp(Left - reach0 + 0.05f, 0, 0.14f);
         float x0 = Left + over + inset, z0 = edge + inset * 0.6f, dx = (Right - Left - 2 * inset) / (Across - 1), dz = (foot - inset - z0) / (Along - 1);
+        (_x0, _z0, _dx, _dz) = (x0, z0, dx, dz);
 
         Array.Fill(_b, -99f);
         float wide = 0.8f * MathF.Max(dx, dz);
+        // (While it is drawn up or down, its edge is held clear of what it is about to go over or has just come off.)
+        float held = Math.Clamp(3 * MathF.Max(moving, MathF.Min(up, down)), 0, 1);
         foreach (ref readonly var c in body)
         {
             var a = In(new Vector3(c.A.X, c.A.Y, c.A.Z)); var b = In(new Vector3(c.B.X, c.B.Y, c.B.Z));
@@ -227,6 +235,12 @@ public sealed class Duvet
             {
                 float t = s / (float)beads, r = c.Ra + (c.Rb - c.Ra) * t + Over * 0.35f;
                 var p = a.Lerp(b, t);
+                if (held > 0 && p.Z < z0)
+                    for (int x = 0; x < Across; x++)
+                    {
+                        float ex = x0 + x * dx - p.X, off = MathF.Sqrt(ex * ex + (z0 - p.Z) * (z0 - p.Z));
+                        _b[x] = MathF.Max(_b[x], p.Y + r + Over * 0.65f - off * Slope * 0.8f - 0.5f * (1 - held));
+                    }
                 // (Wide enough to be met by the cover's points, at its own height.)
                 if (r < wide) { p.Y += r - wide; r = wide; }
                 int xa = Math.Max(0, (int)MathF.Ceiling((p.X - r - x0) / dx)), xb = Math.Min(Across - 1, (int)MathF.Floor((p.X + r - x0) / dx));
@@ -285,6 +299,19 @@ public sealed class Duvet
                 }
             Array.Copy(_t, _h, _h.Length);
         }
+        // It falls no faster than cloth does where a knee is drawn from under it.
+        if (dt > 0 && _lastDz > 0)
+            for (int z = 0; z < Along; z++)
+                for (int x = 0; x < Across; x++)
+                {
+                    float u = Math.Clamp((x0 + x * dx - _lastX) / _lastDx, 0, Across - 1.001f), v = Math.Clamp((z0 + z * dz - _lastZ) / _lastDz, 0, Along - 1.001f);
+                    int a = (int)v * Across + (int)u;
+                    float fu = u - (int)u, fv = v - (int)v;
+                    float was = (_last[a] * (1 - fu) + _last[a + 1] * fu) * (1 - fv) + (_last[a + Across] * (1 - fu) + _last[a + Across + 1] * fu) * fv;
+                    int i = z * Across + x;
+                    _h[i] = Math.Clamp(_h[i], was - Falling * dt, held > 0 ? was + Rising * dt : float.MaxValue);
+                }
+        Array.Copy(_h, _last, _last.Length);
         // Creases where it is drawn down from the body, along the fall; and the edge turned back double.
         for (int z = 0; z < Along; z++)
             for (int x = 0; x < Across; x++)
@@ -379,11 +406,11 @@ public sealed class Duvet
 public sealed class Covers
 {
     /// <summary>Seconds after lying down begins that it starts up, and how long it takes; how long to turn it down.</summary>
-    const float Wait = 0.45f, Draw = 1.1f;
+    const float Wait = 0.45f, Draw = 1.1f, Rise = 0.3f;
     readonly BodyShell _shell;
     readonly Capsule[] _body, _was;
     readonly Transform3D[] _bones = new Transform3D[Bone.Count];
-    float _t;
+    float _t, _since, _shoulders;
     int _n;
     bool _down;
     Duvet? _on;
@@ -398,7 +425,7 @@ public sealed class Covers
     public void Restart(bool settled) { _t = settled ? Wait + Draw : 0; _on = null; _down = false; }
 
     /// <summary>The sleeper is getting up: it goes down again, faster than it came.</summary>
-    public void TurnDown() => _down = true;
+    public void TurnDown() { if (!_down) _since = 0; _down = true; }
 
     /// <summary>
     /// Another <paramref name="dt"/> seconds of someone lying in <paramref name="duvet"/>'s bed. True when the cover changed: a
@@ -406,7 +433,9 @@ public sealed class Covers
     /// </summary>
     public bool Lay(Duvet duvet, Puppet puppet, float dt, SkirtCloth? skirt = null)
     {
-        _t = _down ? MathF.Max(Wait, MathF.Min(_t, Wait + Draw) - dt * Draw / 0.6f) : _t + dt;
+        // (Getting up they first sit up out of it, and then it is turned down.)
+        if (_down) { _since += dt; if (_since > Rise) _t = MathF.Max(Wait, MathF.Min(_t, Wait + Draw) - dt * Draw / 0.6f); }
+        else _t += dt;
         var frames = puppet.Posing.Frames(); var world = puppet.Skeleton;
         for (int b = 0; b < _bones.Length; b++) _bones[b] = world * frames[b];
         _shell.Pose(_body, _bones, puppet.Plan.Marks.Scale);
@@ -418,12 +447,30 @@ public sealed class Covers
         bool rest = _on == duvet && !_down && _t > Wait + Draw + 0.1f;
         for (int i = 0; rest && i < _n; i++) rest = Num.Vector3.DistanceSquared(_body[i].A, _was[i].A) < 25e-6f && Num.Vector3.DistanceSquared(_body[i].B, _was[i].B) < 25e-6f;
         if (rest) return false;
+        bool same = _on == duvet;
         _on = duvet;
         Array.Copy(_body, _was, _n);
         float up = Math.Clamp((_t - Wait) / Draw, 0, 1);
         up = up * up * (3 - 2 * up);
         float shoulders = (duvet.In(_bones[Bone.ArmL].Origin).Z + duvet.In(_bones[Bone.ArmR].Origin).Z) / 2;
-        duvet.Lay(_body.AsSpan(0, _n), shoulders, up);
+        // Sitting up they come out from under it: it stays over the lap, and is not held up by the back and the arms.
+        float upright = Math.Clamp((_bones[Bone.Chest].Basis.Y.Normalized().Y - 0.08f) / 0.7f, 0, 1);
+        if (upright > 0)
+        {
+            upright = upright * upright * (3 - 2 * upright);
+            shoulders += (MathF.Max(shoulders, duvet.In(_bones[Bone.Hips].Origin).Z + 0.1f) - shoulders) * upright;
+            float most = duvet.Bed.Top + 0.85f - 0.8f * upright;
+            for (int i = 0; i < _shell.Count; i++)
+                if (_shell.BoneOf(i) is not (Bone.Hips or Bone.LegL or Bone.LegR or Bone.ShinL or Bone.ShinR or Bone.FootL or Bone.FootR))
+                {
+                    ref var c = ref _body[i];
+                    c.A.Y = MathF.Min(c.A.Y, most - c.Ra); c.B.Y = MathF.Min(c.B.Y, most - c.Rb);
+                }
+        }
+        // (It is not whisked off them.)
+        if (same && dt > 0) shoulders = Math.Clamp(shoulders, _shoulders - 3 * dt, _shoulders + 3 * dt);
+        _shoulders = shoulders;
+        duvet.Lay(_body.AsSpan(0, _n), shoulders, up, MathF.Min(upright, 1 - upright), same ? dt : 0);
         return true;
     }
 }
