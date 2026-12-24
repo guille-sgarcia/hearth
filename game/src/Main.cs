@@ -76,6 +76,8 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        // (Without a screen the window is a stamp: the checks that aim at the screen need one of a size.)
+        if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
         ProcessPriority = -20;
         var picture = PictureSettings.Load();
         var pictureChanged = false;
@@ -644,7 +646,15 @@ public partial class Main : Node3D
     /// <summary>A point high in the drawn bounds of the node carrying this sim id as <c>hearth_use</c>, or null.</summary>
     Vector3? DrawnMiddle(string id, out bool hidden)
     {
-        hidden = false;
+        // (Several nodes may carry one id: the lane's own, hidden, beside the one drawn in its place.)
+        var found = false;
+        Godot.Aabb? box = null;
+        void Add(VisualInstance3D v)
+        {
+            if (!v.IsVisibleInTree()) return;
+            var b = v.GlobalTransform * v.GetAabb();
+            box = box is { } have ? have.Merge(b) : b;
+        }
         var stack = new Stack<Node>();
         stack.Push(GetTree().Root);
         while (stack.Count > 0)
@@ -652,21 +662,16 @@ public partial class Main : Node3D
             var node = stack.Pop();
             if (node is Node3D n3 && n3.HasMeta("hearth_use") && n3.GetMeta("hearth_use").AsString() == id)
             {
-                Godot.Aabb? box = null;
-                foreach (var child in n3.FindChildren("*", "VisualInstance3D", true, false))
-                    if (child is VisualInstance3D v && v.IsVisibleInTree())
-                    {
-                        var b = v.GlobalTransform * v.GetAabb();
-                        box = box is { } have ? have.Merge(b) : b;
-                    }
-                if (n3 is VisualInstance3D self && self.IsVisibleInTree()) box = box is { } have2 ? have2.Merge(self.GlobalTransform * self.GetAabb()) : self.GlobalTransform * self.GetAabb();
-                // Seven tenths up its height: the middle of a pot plant is at the floor.
-                hidden = box == null;
-                return box is { } bounds ? new Vector3(bounds.GetCenter().X, bounds.Position.Y + bounds.Size.Y * 0.7f, bounds.GetCenter().Z) : null;
+                found = true;
+                foreach (var child in n3.FindChildren("*", "VisualInstance3D", true, false)) if (child is VisualInstance3D v) Add(v);
+                if (n3 is VisualInstance3D self) Add(self);
+                continue;
             }
             foreach (var child in node.GetChildren()) stack.Push(child);
         }
-        return null;
+        hidden = found && box == null;
+        // Seven tenths up its height: the middle of a pot plant is at the floor.
+        return box is { } bounds ? new Vector3(bounds.GetCenter().X, bounds.Position.Y + bounds.Size.Y * 0.7f, bounds.GetCenter().Z) : null;
     }
 
     public override void _ExitTree()
