@@ -42,4 +42,4 @@ The title is skipped as soon as a flag says what to play (`--new`, `--saved`, `-
 - Stills, scripts and the bench use the default settings, never the player's.
 - `HudPreview --menu=title|pause|new|load|save|settings:PAGE[+title]`, `--ask`, `--no-saves`, `--text=1.3`. `tools/hud-tour.txt` has
   them at every size, and `--fit` checks them.
-- `scripts/menus.txt` walks through all of it on the real game: `--title --autosave=20 --script=scripts/menus.txt`.
+- `scripts/menus.txt` walks through all of it on the real game: `--title --autosave=3 --script=scripts/menus.txt`.

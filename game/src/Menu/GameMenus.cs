@@ -123,6 +123,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     void Enter()
     {
         menu.Shut();
+        // (What was said over people belongs to the day that was left.)
+        on.Hud.pops.Wipe();
         Rest(false);
         if (onTitle) (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = view;
         onTitle = false;

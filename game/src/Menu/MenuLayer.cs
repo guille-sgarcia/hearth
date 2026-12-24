@@ -53,7 +53,7 @@ public sealed partial class MenuLayer : CanvasLayer
     {
         root = new Control { Name = "Root", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(root);
-        shade = Shade(0.34f);
+        shade = Shade(0.24f);
         root.AddChild(shade);
         stage = new Control { Name = "Stage", MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(stage);

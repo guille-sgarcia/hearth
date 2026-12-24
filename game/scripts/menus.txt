@@ -1,4 +1,4 @@
-# The menus on the real game: run with --title --autosave=20 --script=scripts/menus.txt, and with no saves in user://scripted before it.
+# The menus on the real game: run with --title --autosave=3 --script=scripts/menus.txt, and with no saves in user://scripted before it.
 # From the title, a new game played by someone chosen.
 expect open Choices
 expect text A life on Cinder Lane
@@ -64,7 +64,7 @@ key Enter
 expect text A life on Cinder Lane
 expect open Continue
 shot menu-07-title.png
-key Down
+# (Continue has the keyboard already.)
 key Enter
 expect not open Choices
 expect playing jonah
