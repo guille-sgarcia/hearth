@@ -97,6 +97,18 @@ public static class HudSimCommands
             case HudCommand.Duty duty when Player() is { } player:
                 Actions.PerformDuty(world, player, duty.Order);
                 break;
+            case HudCommand.ChildReply reply:
+                if (!Expect.Reply(world, reply.Answer)) notice?.Invoke("Not just now");
+                break;
+            case HudCommand.NameChild named when Player() is { } me:
+                if (Family.Rename(world, named.ChildId, named.Name)) notice?.Invoke($"{Family.NameOf(world, named.ChildId)} it is");
+                break;
+            case HudCommand.Span span:
+                if (Lifespan.Set(world, span.Length)) notice?.Invoke($"Lifespan: {Lifespan.Label(span.Length).ToLowerInvariant()}");
+                break;
+            case HudCommand.ToSchool sent:
+                if (Upbringing.Send(world, sent.AgentId)) notice?.Invoke($"{Family.NameOf(world, sent.AgentId)} is off to school");
+                break;
             case HudCommand.Tenure:
             {
                 var player = Player();

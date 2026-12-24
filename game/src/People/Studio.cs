@@ -105,6 +105,24 @@ public partial class Studio : Node3D
                 }
                 break;
             }
+            case "ages":
+                // One family's worth of growing up: the same two people young, and grown at the end.
+                foreach (var (age, who) in new[] { (5, 0), (7, 1), (9, 2), (11, 0), (13, 1), (15, 2), (17, 0), (30, 1) })
+                {
+                    var l = a[who].Clone();
+                    l.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, age);
+                    list.Add(l);
+                }
+                break;
+            case "family":
+                // A pair with a child of school age between them (with --held=baby,, the first has a little one in arms).
+                foreach (var (age, who) in new[] { (30, 0), (8, 2), (33, 1) })
+                {
+                    var l = a[who].Clone();
+                    l.SetExtra(Hearth.Core.Sim.Look.YoungLook.YEARS, age);
+                    list.Add(l);
+                }
+                break;
             case "shoes":
                 foreach (var (shoeStyle, color, bottom) in new[] { ("sneakers", "#f4f1ec", "jeans"), ("boots", "#5a3a22", "skirt"), ("flats", "#c8202c", "trousers"), ("heels", "#1c1a1c", "mini"), ("heels", "#c8202c", "skirt") })
                 {
@@ -180,6 +198,8 @@ public partial class Studio : Node3D
         if (emotions is not null) looks = emotions.Select((_, i) => looks[i % looks.Count].Clone()).ToList();
         if (args.TryGetValue("set", out var set))
             foreach (var look in looks) Apply(look, set);
+        // (years:N on a look draws it at that age.)
+        looks = looks.Select(Growth.AsYoung).ToList();
         float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {

@@ -194,9 +194,9 @@ public partial class TilePainter : SubViewport
         {
             "hair" => (head + new Vector3(0, -0.06f, 0) * s, new Vector3(0.95f, 0.12f, 1), 0.9f),
             "eyes" => (head + new Vector3(0, 0.005f, 0.02f) * s, new Vector3(0.12f, 0.04f, 1), 0.36f),
-            "nose" => (head + new Vector3(0, -0.015f, 0.03f) * s, new Vector3(0.75f, 0.02f, 1), 0.4f),
+            "nose" => (head + new Vector3(0, -0.055f, 0.03f) * s, new Vector3(0.75f, 0.02f, 1), 0.4f),
             "mouth" => (head + new Vector3(0, -0.05f, 0.03f) * s, new Vector3(0.25f, 0.02f, 1), 0.36f),
-            "ear" => (head + new Vector3(0.07f, -0.075f, -0.065f) * s, new Vector3(1, 0.02f, 0.35f), 0.2f),
+            "ear" => (head + new Vector3(0.07f, -0.085f, -0.055f) * s, new Vector3(1, 0.02f, 0.35f), 0.16f),
             // (Below the chin it goes by the person's height, their feet on the floor.)
             "top" => Body(0.655f, 0.42f, new Vector3(0.3f, 0.08f, 1)),
             "waist" => Body(0.61f, 0.26f, new Vector3(0.25f, 0.15f, 1)),

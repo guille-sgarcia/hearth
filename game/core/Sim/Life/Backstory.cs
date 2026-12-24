@@ -163,11 +163,7 @@ public static partial class Life
     public static bool TieFits(TieDef tie, double yearsA, double yearsB)
     {
         if (tie.Group != "romance" && tie.Romance == null) return true;
-        var a = LifeStages.Of(yearsA);
-        var b = LifeStages.Of(yearsB);
-        if (a == "child" || b == "child") return false;
-        if ((a == "teen") != (b == "teen")) return false;
-        return Math.Abs(yearsA - yearsB) <= 16;
+        return Grown.Fits(yearsA, yearsB);
     }
 
     /// <summary>A backstory with everything unknown dropped and the limits kept (two fears, two memories, one tie per person).</summary>
@@ -263,7 +259,7 @@ public static partial class Life
             if (other == null) continue;
             var def = TieDef(tie.Kind)!;
             var romance = def.Romance;
-            if (romance != "" && romance != "ex" && !LifeStages.RomanceFits(world, agent, other))
+            if (romance != "" && !(romance == "ex" ? Grown.Is(agent) && Grown.Is(other) : LifeStages.RomanceFits(world, agent, other)))
             {
                 // Romance that could not be (kin, a child, too far apart in years) is told as an old friendship.
                 def = TieDef("old_friends")!;

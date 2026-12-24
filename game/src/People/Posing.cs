@@ -513,7 +513,24 @@ public sealed partial class Posing
     }
 
     /// <summary>What is carried in front, laid over the pose (once a frame, before the figure is stood on its feet).</summary>
-    public void CarryProp() { if (CarrySide != 0) CarryFront(CarrySide); }
+    public void CarryProp()
+    {
+        if (Cradle) { CradleArm(1); CradleArm(-1); }
+        else if (CarrySide != 0) CarryFront(CarrySide);
+    }
+
+    /// <summary>Something held in both arms against the body (a baby).</summary>
+    public bool Cradle;
+
+    /// <summary>One forearm across the front under what is held, palm up: the left a little higher, where the head lies.</summary>
+    void CradleArm(int side)
+    {
+        int fore = side > 0 ? Bone.ForeL : Bone.ForeR, hand = side > 0 ? Bone.HandL : Bone.HandR;
+        var elbow = _j[fore];
+        float lower = (_j[hand] - elbow).Length();
+        var wrist = new Vector3(side > 0 ? 0.03f : 0.05f, elbow.Y + (side > 0 ? 0.07f : 0.05f), elbow.Z + lower * 0.62f);
+        PlaceArm(side, wrist, new Vector3(0.6f, -0.5f, -0.6f), new Vector3(-1, 0.05f, 0.25f), new Vector3(0, 1, -0.15f));
+    }
 
     /// <summary>Write the pose into a skeleton (bone poses: rest translation, the turn; the hips' position).</summary>
     public void Apply(Skeleton3D sk)

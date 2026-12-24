@@ -70,7 +70,7 @@ public partial class GameHud : CanvasLayer
     Button followButton = null!, floorButton = null!, wallsButton = null!;
     HBoxContainer bonds = null!;
     string bondsKey = "";
-    Button journalButton = null!, moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
+    Button journalButton = null!, familyButton = null!, moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
     // The shelf's buttons: all eight in a 4×2 grid when the window is wide enough; on a narrow one
     // the grid keeps Make over, People and Build, and the rest go in the More pop-up.
     GridContainer journal = null!;
@@ -97,6 +97,7 @@ public partial class GameHud : CanvasLayer
     internal PopLines pops = null!;
     internal AsideColumn aside = null!;
     internal JournalPanel pages = null!;
+    internal FamilyPanel family = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
     double paceMemory = SimTime.DEFAULT_TIMESCALE;
@@ -172,6 +173,10 @@ public partial class GameHud : CanvasLayer
         pages = new JournalPanel(this);
         frame.AddChild(pages.Recap);
         frame.AddChild(pages.Root);
+        family = new FamilyPanel(this);
+        frame.AddChild(family.Ask);
+        frame.AddChild(family.Root);
+        popups.Register(family.Root, (open) => family.Toggle(open));
         popups.Register(pages.Root, (open) => pages.Toggle(open));
         popups.Register(menus.People, (open) => menus.TogglePeople(open));
         popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
@@ -256,6 +261,7 @@ public partial class GameHud : CanvasLayer
         menus.Layout(size, ShelfHeight);
         picture.Layout(size, ShelfHeight);
         pages.Layout(size, ShelfHeight);
+        family.Layout(size, ShelfHeight);
         // Too narrow for the bonds beside the journal (style.css hid them under 1120px).
         bonds.Visible = size.X >= 1300;
         FitShelf(size.X);
@@ -281,6 +287,7 @@ public partial class GameHud : CanvasLayer
         if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position, duty.Root.Size);
         if (aside.Root.IsVisibleInTree() && aside.Showing) yield return new Rect2(aside.Root.Position, aside.Root.Size);
         if (life.Root.Visible) yield return new Rect2(life.Root.Position, life.Root.Size);
+        if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
         if (aside.Under?.Invoke() is > 0 and var board) yield return new Rect2(frame.Size.X - BoardWidth, 0, BoardWidth, board / AppliedScale);
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.Position, p.Size);
     }
@@ -531,8 +538,9 @@ public partial class GameHud : CanvasLayer
         var load = Button("Button", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
         var build = Button("Button", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
         journalButton = Button("Button", "Journal", () => pages.Toggle(!pages.Root.Visible || pages.Root.Modulate.A < 1), "What has happened, day by day (J)");
-        journalButtons = new[] { journalButton, homesButton, moneyButton, makeOver, build, peopleButton, pictureButton, save, load };
-        overflowButtons = new[] { homesButton, moneyButton, makeOver, pictureButton, save, load };
+        familyButton = Button("Button", "Family", () => family.Toggle(!family.Root.Visible || family.Root.Modulate.A < 1), "The family tree, the little ones, and how long a life is (F)");
+        journalButtons = new[] { journalButton, familyButton, homesButton, moneyButton, makeOver, build, peopleButton, pictureButton, save, load };
+        overflowButtons = new[] { familyButton, homesButton, moneyButton, makeOver, pictureButton, save, load };
         moreButton = Button("Button", "More", () => ToggleMore(!morePanel.Visible || morePanel.Modulate.A < 1), "Homes, money, looks, picture, save and load", toggle: true);
         morePanel = Make<PanelContainer>("MenuPanel", "MoreMenu");
         morePanel.Visible = false;
@@ -548,6 +556,7 @@ public partial class GameHud : CanvasLayer
     internal Button PeopleButton => peopleButton;
     internal Button PictureButton => pictureButton;
     internal Button JournalButton => journalButton;
+    internal Button FamilyButton => familyButton;
     internal bool AnyPopup => popups.AnyOpen();
 
     static FontVariation Spaced(FontVariation face, float spacing)
@@ -703,6 +712,7 @@ public partial class GameHud : CanvasLayer
         purse.Paint(s);
         aside.Paint(s);
         FitLines();
+        family.Paint(s);
         LayoutFixed();
     }
 
@@ -808,6 +818,7 @@ public partial class GameHud : CanvasLayer
             var at = click.Position / AppliedScale;
             menus.ClickedAt(at);
             pages.ClickedAt(at);
+            family.ClickedAt(at);
             if (morePanel.Visible && !morePanel.GetGlobalRect().HasPoint(at) && !moreButton.GetGlobalRect().HasPoint(at)) ToggleMore(false);
         }
     }
@@ -821,11 +832,14 @@ public partial class GameHud : CanvasLayer
             case Key.Tab when GetViewport().GuiGetFocusOwner() == null:
                 // Keyboard play starts at the shelf's first button (or the open pop-up's).
                 KeyboardNav = true;
-                var open = new Control[] { card.Root, picture.Root, pages.Root, menus.People, menus.Homes, morePanel }.FirstOrDefault((c) => c.Visible);
+                var open = new Control[] { card.Root, picture.Root, pages.Root, family.Root, menus.People, menus.Homes, morePanel }.FirstOrDefault((c) => c.Visible);
                 (open != null ? FirstFocus(open) : FirstFocus(shelf))?.GrabFocus();
                 break;
             case Key.J:
                 pages.Toggle(!pages.Root.Visible);
+                break;
+            case Key.F:
+                family.Toggle(!family.Root.Visible);
                 break;
             case Key.Space:
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);

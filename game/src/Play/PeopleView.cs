@@ -468,6 +468,8 @@ public partial class PeopleView : Node3D
         person.Talking = place.Talking;
         // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
         person.HeldOwner = agent.Id;
+        if (agent.Held == "baby")
+            foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
         person.Held = agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;

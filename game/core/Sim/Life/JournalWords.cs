@@ -23,6 +23,7 @@ public static partial class Journal
         var text = memory.Text;
         var (kind, weight, line) = memory.Kind switch
         {
+            "gift" when Has(text, " drew me ") => ("gift", 30.0, $"{them} drew {me} a picture"),
             "gift" => ("gift", 36.0, $"{them} brought {me} a gift"),
             "comforted" => ("comfort", 42, $"{them} saw that {me} was down and kept them company"),
             "broken_promise" => ("promise", 46, $"{them} had promised to come by and see {me}, and never did"),
@@ -164,7 +165,7 @@ public static partial class Journal
     {
         if (!Life.On(world) || world.Life == null) return;
         var title = Happenings.Named(world, item);
-        if (item.HostId is { } whose && Find(world, whose) is { } named && !title.StartsWith(Life.First(named), StringComparison.Ordinal)) title = $"{Life.First(named)}'s {title}";
+        if (item.Kind != "birthday" && item.HostId is { } whose && Find(world, whose) is { } named && !title.StartsWith(Life.First(named), StringComparison.Ordinal)) title = $"{Life.First(named)}'s {title}";
         var home = Played(world)?.MemberIds ?? new List<string>();
         // The household's own first, then the order they came.
         var guests = item.Came.Where((id) => id != item.HostId && Find(world, id) != null).OrderBy((id) => home.Contains(id) ? 0 : 1).ToList();
@@ -173,6 +174,11 @@ public static partial class Journal
             if (guests.Count == 0)
             {
                 if ((item.Invited?.Count ?? 0) == 0) return;
+                if (item.Kind == "birthday" && item.Came.Count > 0)
+                {
+                    Note(world, "gathering", 40, $"{title} was a quiet one, at home", new[] { hostId }, null);
+                    return;
+                }
                 // (What the lane says of a host is there to be read; it is not claimed as the reason.)
                 var name = Repute.Of(world, hostId).FirstOrDefault((said) => said.Id is "quarrelsome" or "cold" or "unreliable");
                 Note(world, "gathering", 62, $"Nobody came to {title}{(name != null ? $"; the lane finds {Life.First(host)} {name.Label.ToLowerInvariant()}" : "")}", new[] { hostId }, null);

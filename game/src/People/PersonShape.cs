@@ -36,7 +36,7 @@ public static class PersonShape
     public static float ShoeLift(string style) => Lifts.TryGetValue(style, out var l) ? l : 0;
 
     /// <summary>How much the figure is scaled in the world: the height slider and the frame's house scale.</summary>
-    public static float WorldScale(Appearance look) => (float)Bone.Tri(look.Height, 0.92, 1, 1.08) * HouseScale(look.Feminine);
+    public static float WorldScale(Appearance look) => (float)Bone.Tri(look.Height, 0.92, 1, 1.08) * HouseScale(look.Feminine) * (float)Growth.Size(look);
 
     static float Ease(float lo, float hi, float v)
     {
@@ -86,8 +86,9 @@ public static class PersonShape
         using (Prof.Lap("shape: morph")) human = HumanMorph.Morph(look, asset);
         var lapS = Prof.Lap("shape: style");
         StretchTrunk(human, HouseTrunk(fem), 0);
+        Growth.Shape(human, look);
         var gain = new float[asset.Welded];
-        ApplyHouseStyle(human, gain, fem);
+        ApplyHouseStyle(human, gain, fem, (float)Growth.Head(look));
         HumanMorph.RelaxUnderEye(human, HouseHead * (fem ? HouseFeminineEyes : HouseEyes), fem);
         TuckMouth(human);
         var P = human.Positions;
@@ -258,12 +259,12 @@ public static class PersonShape
     static readonly string[] OnHead = ["head", "headTop", "eyeL", "eyeR", "eyeFrontL", "eyeFrontR", "eyeTopL", "eyeTopR", "jaw", "teethUpper", "teethUpperFront", "teethLower", "mouth"];
 
     /// <summary>The house head and eyes (applyHouseStyle in person.ts).</summary>
-    static void ApplyHouseStyle(MorphedHuman m, float[] gain, bool feminine)
+    static void ApplyHouseStyle(MorphedHuman m, float[] gain, bool feminine, float grown = 1)
     {
         var asset = m.Asset; var P = m.Positions; var Jt = m.Joints;
         var head = m.Joint("head"); var eyeL = m.Joint("eyeL"); var eyeR = m.Joint("eyeR"); var top = m.Joint("eyeTopL");
         float r = (top - eyeL).Length();
-        float H = HouseHead, E = feminine ? HouseFeminineEyes : HouseEyes;
+        float H = HouseHead * grown, E = feminine ? HouseFeminineEyes : HouseEyes;
         Vector3[] eyes = [eyeL, eyeR];
         for (int v = 0; v < asset.Welded; v++)
         {
