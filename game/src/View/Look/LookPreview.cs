@@ -14,6 +14,7 @@ namespace Hearth.View;
 /// <item><c>--frames=N</c>: frames each still settles for (40; under 12 it keeps some of the last still's light); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
 /// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c>, or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
+/// <item><c>--cost=all|full,plain,land,...</c>, <c>--rounds=N</c>, <c>--timed=FRAMES</c>, <c>--lean</c> (bounced light and the screen effects off, so the surfaces stand out): what each piece costs to draw (<see cref="LookCost"/>), printed for each view.</item>
 /// </list>
 /// It prints each still's draw calls and objects, and the lane's materials.
 /// </summary>
@@ -33,7 +34,10 @@ public partial class LookPreview : Node3D
     int _settle = 40, _at = -1, _frame;
     float _snow, _year = 0.1f;
     string _without = "";
-    bool _gi, _ao;
+    bool _gi, _ao, _lean;
+    string? _cost;
+    int _rounds = 3, _timed = 4;
+    LookCost? _costs;
 
     static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
@@ -53,6 +57,10 @@ public partial class LookPreview : Node3D
                 case "--scale": picture.Scale = F(value); break;
                 case "--snow": _snow = F(value); break;
                 case "--year": _year = F(value); break;
+                case "--cost": _cost = value; break;
+                case "--rounds": _rounds = int.Parse(value); break;
+                case "--timed": _timed = int.Parse(value); break;
+                case "--lean": _lean = true; break;
                 case "--without": _without = value; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--in" when value.Split(',') is [var x, var z]:
@@ -89,6 +97,11 @@ public partial class LookPreview : Node3D
         _season = new SeasonLook(_lane.Materials);
         _lane.Batches.Also(FrontSteps.Mount(city, this));
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        if (_lean)
+        {
+            var e = _air.Env;
+            (e.SdfgiEnabled, e.SsaoEnabled, e.SsilEnabled, e.SsrEnabled, e.VolumetricFogEnabled, e.GlowEnabled) = (false, false, false, false, false, false);
+        }
         (_gi, _ao) = (_air.Env.SdfgiEnabled, _air.Env.SsaoEnabled);
         Go(0);
     }
@@ -124,6 +137,12 @@ public partial class LookPreview : Node3D
         RenderingServer.RenderLoopEnabled = _lane.Batches.Done || LaneBatches.Frames() <= 2;
         if (!_lane.Batches.Done || ++_frame < _settle) return;
         var v = _views[_at];
+        if (_cost != null)
+        {
+            _costs ??= new LookCost(_cost, _rounds, _timed, _air.Env, _lane.Materials, GetViewport().GetViewportRid());
+            if (!_costs.Tick(v.Name)) return;
+            _costs = null;
+        }
         GetViewport().GetTexture().GetImage()?.SavePng($"{_out}-{v.Name}.png");
         var rid = GetViewport().GetViewportRid();
         int Info(RenderingServer.ViewportRenderInfoType type, RenderingServer.ViewportRenderInfo info) => RenderingServer.ViewportGetRenderInfo(rid, type, info);

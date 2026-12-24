@@ -67,6 +67,7 @@ void fragment() {
         _made.Add(_pane);
     }
 
+    public ShaderMaterial Pane => _pane;
     public ShaderMaterial Of(StandardMaterial3D source) => _pane;
 
     /// <summary>The house the cutaway has open (its plan), or null.</summary>

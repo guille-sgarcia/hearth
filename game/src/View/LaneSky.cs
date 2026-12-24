@@ -14,7 +14,7 @@ public sealed class LaneSky
 {
     const string Code = """
 shader_type sky;
-render_mode use_debanding;
+render_mode use_debanding, use_half_res_pass;
 
 uniform vec3 zenith = vec3(0.1, 0.3, 0.7);
 uniform vec3 horizon = vec3(0.6, 0.75, 0.9);
@@ -60,6 +60,46 @@ float heap(vec2 uv, int octaves) {
 	return fbm(uv, octaves) * 0.72 + big * 0.28;
 }
 
+// The clouds alone, and how much they hide (alpha). They are soft, so they are drawn at half the width and height of the rest: a
+// quarter of the work.
+vec4 clouds(vec3 dir, vec3 sun, vec3 low, bool lighting) {
+	vec4 over = vec4(low, 0.0);
+	float up = dir.y;
+	float cosSun = max(dot(dir, sun), 0.0);
+	float up_yet = smoothstep(-0.06, 0.03, sun.y);
+	// High thin ice cloud, combed by the wind.
+	if (detail > 0.5 && !lighting) {
+		vec2 uv = dir.xz / (up + 0.12) * vec2(0.9, 2.3) + drift * 0.4;
+		float wisp = smoothstep(0.52, 0.95, fbm(uv + noise(uv * 0.7) * 0.9, 4)) * smoothstep(0.02, 0.3, up);
+		over = vec4(cloud_lit, wisp * 0.34 * (1.0 - night * 0.8));
+	}
+	// Heaped cloud, seen in perspective: bright where it faces the sun, blue-grey below.
+	if (cloud > 0.001) {
+		int octaves = lighting ? 3 : detail > 1.5 ? 6 : detail > 0.5 ? 5 : 4;
+		vec2 uv = dir.xz / (up + 0.16) * 1.25 + drift;
+		float d = heap(uv, octaves);
+		float cover = mix(0.66, 0.24, cloud);
+		float amount = smoothstep(cover, cover + mix(0.10, 0.22, cloud), d);
+		if (amount > 0.0) {
+			float thick = smoothstep(cover, cover + 0.34, d);
+			float shade = thick * 0.75;
+			if (detail > 0.5 && !lighting) {
+				// A step toward the sun: thinner there, and this side of the heap is lit.
+				vec2 step_to = (sun.xz * step(0.0, sun.y) + moon_dir.xz * step(sun.y, 0.0)) * 0.16;
+				shade = clamp(0.42 + (heap(uv + step_to, max(octaves - 2, 3)) - d) * 3.4 + thick * 0.35, 0.0, 1.0);
+			}
+			vec3 cl = mix(cloud_lit, cloud_shade, shade);
+			cl += sun_color * pow(cosSun, 10.0) * (1.0 - thick) * 0.5 * up_yet * (1.0 - cloud * 0.8);
+			// Far cloud goes into the haze with everything else.
+			cl = mix(low, cl, smoothstep(-0.04, 0.20, up) * 0.65 + 0.35);
+			amount *= smoothstep(0.0, 0.05, up) * mix(0.92, 0.98, cloud);
+			float all = amount + over.a * (1.0 - amount);
+			over = vec4((cl * amount + over.rgb * over.a * (1.0 - amount)) / max(all, 0.0001), all);
+		}
+	}
+	return over;
+}
+
 void sky() {
 	vec3 dir = normalize(EYEDIR);
 	vec3 sun = normalize(sun_dir);
@@ -72,6 +112,11 @@ void sky() {
 
 	// The gradient: haze along the horizon, warmer toward the sun, deepening overhead.
 	vec3 low = mix(horizon, sunward, toward * toward);
+	if (AT_HALF_RES_PASS) {
+		vec4 over = up > 0.0 ? clouds(dir, sun, low, AT_CUBEMAP_PASS) : vec4(low, 0.0);
+		COLOR = over.rgb;
+		ALPHA = over.a;
+	} else {
 	vec3 col = mix(low, zenith, 1.0 - exp(-h * 3.4));
 	if (up < 0.0) col = low * mix(1.0, 0.7, clamp(-up * 2.0, 0.0, 1.0));
 
@@ -102,34 +147,8 @@ void sky() {
 	}
 
 	if (up > 0.0) {
-		// High thin ice cloud, combed by the wind.
-		if (detail > 0.5 && !AT_CUBEMAP_PASS) {
-			vec2 uv = dir.xz / (up + 0.12) * vec2(0.9, 2.3) + drift * 0.4;
-			float wisp = smoothstep(0.52, 0.95, fbm(uv + noise(uv * 0.7) * 0.9, 4)) * smoothstep(0.02, 0.3, up);
-			col = mix(col, cloud_lit, wisp * 0.34 * (1.0 - night * 0.8));
-		}
-		// Heaped cloud, seen in perspective: bright where it faces the sun, blue-grey below.
-		if (cloud > 0.001) {
-			int octaves = AT_CUBEMAP_PASS ? 3 : detail > 1.5 ? 6 : detail > 0.5 ? 5 : 4;
-			vec2 uv = dir.xz / (up + 0.16) * 1.25 + drift;
-			float d = heap(uv, octaves);
-			float cover = mix(0.66, 0.24, cloud);
-			float amount = smoothstep(cover, cover + mix(0.10, 0.22, cloud), d);
-			if (amount > 0.0) {
-				float thick = smoothstep(cover, cover + 0.34, d);
-				float shade = thick * 0.75;
-				if (detail > 0.5 && !AT_CUBEMAP_PASS) {
-					// A step toward the sun: thinner there, and this side of the heap is lit.
-					vec2 step_to = (sun.xz * step(0.0, sun.y) + moon_dir.xz * step(sun.y, 0.0)) * 0.16;
-					shade = clamp(0.42 + (heap(uv + step_to, max(octaves - 2, 3)) - d) * 3.4 + thick * 0.35, 0.0, 1.0);
-				}
-				vec3 cl = mix(cloud_lit, cloud_shade, shade);
-				cl += sun_color * pow(cosSun, 10.0) * (1.0 - thick) * 0.5 * up_yet * (1.0 - cloud * 0.8);
-				// Far cloud goes into the haze with everything else.
-				cl = mix(low, cl, smoothstep(-0.04, 0.20, up) * 0.65 + 0.35);
-				col = mix(col, cl, amount * smoothstep(0.0, 0.05, up) * mix(0.92, 0.98, cloud));
-			}
-		}
+		vec4 cover = HALF_RES_COLOR;
+		col = mix(col, cover.rgb, cover.a);
 	}
 	// What the sky lends the shade: near white, for grass and brick throw their own warm light back up. Lit by the full blue, every
 	// wall out of the sun, and every room with its roof off, went the colour of ice.
@@ -138,6 +157,7 @@ void sky() {
 		col = mix(col, light * vec3(1.06, 1.0, 0.92), mix(0.62, 0.35, night));
 	}
 	COLOR = col;
+	}
 }
 """;
 

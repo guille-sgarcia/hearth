@@ -106,6 +106,8 @@ public sealed class PictureSettings
         env.SsaoEnabled = q != PictureQuality.Low;
         env.VolumetricFogEnabled = q != PictureQuality.Low;
         env.GlowEnabled = true;
+        // The sky's light and reflections are drawn over and over as the clouds go by: from a quarter of the points below High.
+        if (env.Sky is { } sky) sky.RadianceSize = q == PictureQuality.High ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size128;
 
         viewport.Msaa3D = q switch
         {

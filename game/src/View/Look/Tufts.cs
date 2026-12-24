@@ -58,8 +58,8 @@ void vertex() {
 	far = length((VIEW_MATRIX * vec4(root, 1.0)).xyz);
 }
 void fragment() {
-	float height;
-	vec3 col = grass(root.xz, far, 0.55, lawn_tint, height);
+	// (A tuft is one colour from foot to tip but for its shade: read the grass coarsely.)
+	vec3 col = grass(root.xz, far, 0.55, lawn_tint, 3.0, textureLod(grain, root.xz * 0.045, 0.0));
 	col *= mix(0.62, 1.42, up) * (0.86 + 0.28 * own);
 	col = mix(col, col * vec3(1.18, 1.08, 0.72), up * step(0.6, own) * 0.6);
 	col = mix(col, vec3(0.8, 0.84, 0.9), smoothstep(0.1, 0.5, snow) * up);

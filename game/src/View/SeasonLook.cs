@@ -119,6 +119,7 @@ void fragment() {
         _materials.SetSeasonTint(leaves, lawns);
         if (Mathf.Abs(snow - _cover) < 0.002f && lawns.IsEqualApprox(_lawns)) return;
         _lawns = lawns;
+        _materials.Paint.SetSnow(snow);
         _materials.Land?.SetSeason(lawns, snow);
         _materials.Tufts?.SetSeason(lawns, snow);
         // No pass at all on a bare street: it costs nothing until snow lies.
