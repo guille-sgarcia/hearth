@@ -113,6 +113,9 @@ public sealed class ActionCard
         {
             var actionId = item.Id;
             var button = Button("CardItem", item.Label, () => Choose(card, actionId), item.Hint.Length > 0 ? item.Hint : null);
+            button.With(here ? "person-simple-walk" : HudIcons.Action(item.Id, item.Label));
+            button.AddThemeColorOverride("icon_normal_color", HudTheme.Green);
+            button.AddThemeColorOverride("icon_hover_color", HudTheme.InkDeep);
             button.Alignment = HorizontalAlignment.Left;
             button.Disabled = item.Disabled;
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -153,7 +156,7 @@ public sealed class ActionCard
         pad.AddThemeConstantOverride("margin_top", 6);
         pad.AddThemeConstantOverride("margin_bottom", 2);
         var box = Column(4);
-        box.AddChild(Text("SectionLabel", "TALK ABOUT"));
+        box.AddChild(Text("SectionLabel", "Talk about"));
         var flow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(180, 0) };
         flow.AddThemeConstantOverride("h_separation", 4);
         flow.AddThemeConstantOverride("v_separation", 4);
@@ -177,7 +180,7 @@ public sealed class ActionCard
         var row = Row(8);
         var said = Column(0);
         said.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        said.AddChild(Text("SectionLabel", "NOW"));
+        said.AddChild(Text("SectionLabel", "Now"));
         said.AddChild(Text("MetaLabel", doing.Place.Length > 0 ? $"{doing.Label} · {doing.Place}" : doing.Label));
         row.AddChild(said);
         var stop = Button("PillButton", "Stop", () => hud.Post(new HudCommand.Stop(doing.AgentId)), doing.Hint);
@@ -282,25 +285,27 @@ public sealed class ActionCard
         {
             var face = Column(0);
             var stop = item.Kind == "stop";
-            var label = Text("QueueLabel", item.Label + (stop && !item.Disabled ? "  ×" : item.Kind == "drop" ? "  −" : ""));
-            if (stop) label.AddThemeColorOverride("font_color", HudTheme.Cream);
+            var whole = Row(8);
+            whole.AddChild(HudIcons.Icon(HudIcons.Action("", item.Label), 18, stop ? HudTheme.InkDeep : HudTheme.Green));
+            whole.AddChild(face);
+            var label = Text("QueueLabel", item.Label);
             face.AddChild(label);
             if (item.Place.Length > 0 && item.Place != item.Label)
             {
                 var place = Text("QueuePlace", item.Place);
-                if (stop) place.AddThemeColorOverride("font_color", new Color(HudTheme.Cream, 0.66f));
                 face.AddChild(place);
             }
+            if (stop ? !item.Disabled : item.Kind == "drop") whole.AddChild(HudIcons.Icon("x", 12, HudTheme.InkA(0.6f)));
             var agent = item.AgentId;
             var index = item.Index;
             System.Action press = stop ? () => hud.Post(new HudCommand.Stop(agent)) : () => hud.Post(new HudCommand.Drop(agent, index));
-            var button = Composed(stop ? "QueueStop" : "QueuePill", face, press, item.Hint);
+            var button = Composed(stop ? "QueueStop" : "QueuePill", whole, press, item.Hint);
             button.Disabled = item.Disabled;
             button.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
             if (item.Raisable)
             {
                 // A small arrow before a waiting use moves it up the list.
-                var up = Button("QueueRaise", "‹", () => hud.Post(new HudCommand.Raise(agent, index)), "Do this sooner");
+                var up = IconButton("QueueRaise", "caret-left", () => hud.Post(new HudCommand.Raise(agent, index)), "Do this sooner");
                 up.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 Queue.AddChild(up);
             }

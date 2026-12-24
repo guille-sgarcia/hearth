@@ -6,6 +6,14 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Interface restyle (`game/`), 24 Dec 2026
+
+- The shelf is a dark evening strip with lamp amber for what is on. What opens over the street is clear paper with green for what is chosen, and at most one filled button a panel.
+- The portrait stands in an arched window. Its ring and the word on its sill are the mood.
+- Every action, need, alert, goal step and shelf button has an icon (Phosphor, MIT; `HudIcons`). Titles are in Bricolage Grotesque instead of Fraunces.
+- The creator and build mode copy the HUD theme, so they follow it. The creator's sections have icons.
+- Checked with `HudPreview --tour` (18 states: nothing off the screen or lying over something else). The menus being added on another branch have not been restyled.
+
 ## What people do with their hands and faces (`game/`), 24 Dec 2026
 
 The table of acts, the numbers and the known faults are in [acts.md](acts.md).

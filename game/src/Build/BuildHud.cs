@@ -402,7 +402,7 @@ public static class BuildTheme
             }
             if (shadow > 0)
             {
-                box.ShadowColor = new Color(28 / 255f, 22 / 255f, 18 / 255f, shadow);
+                box.ShadowColor = new Color(14 / 255f, 24 / 255f, 32 / 255f, shadow);
                 box.ShadowSize = 16;
                 box.ShadowOffset = new Vector2(0, 6);
             }
@@ -429,24 +429,24 @@ public static class BuildTheme
             t.SetColor("font_disabled_color", type, new Color(text, 0.35f));
         }
         t.SetTypeVariation("BuildBar", "PanelContainer");
-        t.SetStylebox("panel", "BuildBar", Box(new Color(1f, 250 / 255f, 244 / 255f, 0.95f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));
-        Kind("BuildTool", "Button", Colors.Transparent, HudTheme.InkA(0.07f), green, HudTheme.InkA(0.78f), cream, 999, 10, 6, 12);
+        t.SetStylebox("panel", "BuildBar", Box(new Color(HudTheme.Paper, 0.97f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));
+        Kind("BuildTool", "Button", Colors.Transparent, HudTheme.InkA(0.07f), green, HudTheme.InkA(0.78f), cream, 8, 10, 6, 12);
         Kind("BuildCategory", "Button", Colors.Transparent, HudTheme.InkA(0.07f), ink, HudTheme.InkA(0.72f), cream, 10, 10, 4, 13, bold: false);
         Kind("BuildCard", "Button", new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0.9f), new Color(green, 0.16f), ink, ink, 12, 5, 5, 11, border: HudTheme.InkA(0.1f));
         t.SetStylebox("pressed", "BuildCard", Box(new Color(green, 0.16f), 12, 5, 5, green));
         t.SetStylebox("hover_pressed", "BuildCard", Box(new Color(green, 0.22f), 12, 5, 5, green));
-        Kind("BuildDone", "Button", green, green.Lightened(0.1f), green.Darkened(0.1f), cream, cream, 999, 16, 6, 13);
+        Kind("BuildDone", "Button", green, green.Lightened(0.1f), green.Darkened(0.1f), cream, cream, 8, 16, 6, 13);
         t.SetColor("font_hover_color", "BuildDone", cream);
         t.SetTypeVariation("BuildCardLabel", "Label");
         t.SetFont("font", "BuildCardLabel", HudTheme.Face(false, 560));
         t.SetFontSize("font_size", "BuildCardLabel", 11);
         t.SetColor("font_color", "BuildCardLabel", ink);
         t.SetTypeVariation("BuildStory", "Label");
-        t.SetFont("font", "BuildStory", HudTheme.Face(true, 560));
+        t.SetFont("font", "BuildStory", HudTheme.Face(true, 700));
         t.SetFontSize("font_size", "BuildStory", 15);
         t.SetColor("font_color", "BuildStory", ink);
         t.SetTypeVariation("BuildTip", "PanelContainer");
-        t.SetStylebox("panel", "BuildTip", Box(new Color(28 / 255f, 22 / 255f, 18 / 255f, 0.9f), 8, 10, 6, new Color(0.36f, 0.78f, 0.5f, 0.9f), 0.2f));
+        t.SetStylebox("panel", "BuildTip", Box(new Color(14 / 255f, 24 / 255f, 32 / 255f, 0.9f), 8, 10, 6, new Color(0.36f, 0.78f, 0.5f, 0.9f), 0.2f));
         t.SetTypeVariation("BuildTipBad", "PanelContainer");
         t.SetStylebox("panel", "BuildTipBad", Box(new Color(60 / 255f, 22 / 255f, 18 / 255f, 0.92f), 8, 10, 6, new Color(0.92f, 0.36f, 0.26f, 0.95f), 0.2f));
         t.SetTypeVariation("BuildTipLabel", "Label");

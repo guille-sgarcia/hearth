@@ -71,7 +71,7 @@ public sealed class TalkBubbles
         var column = Column(0);
         if (talk.Speaker)
         {
-            column.AddChild(Text("TalkTopic", talk.Label.ToUpperInvariant()));
+            column.AddChild(Text("TalkTopic", talk.Label));
             var line = Text("TalkLine", talk.Line, wrap: true);
             line.CustomMinimumSize = new Vector2(Math.Min(210, 24 + talk.Line.Length * 5.6f), 0);
             column.AddChild(line);

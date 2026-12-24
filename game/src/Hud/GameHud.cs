@@ -59,12 +59,15 @@ public partial class GameHud : CanvasLayer
     PanelContainer shelf = null!;
     HBoxContainer shelfColumns = null!;
     Label moodWord = null!;
+    Panel moodRing = null!;
+    PanelContainer moodPlate = null!;
+    readonly StyleBoxFlat ringBox = HudTheme.Arch(Colors.White, HudTheme.Lamp), plateBox = HudTheme.Box(HudTheme.Lamp, 6, 7, 1);
     Portrait portrait = null!;
     Label purseValue = null!;
     Label nameLabel = null!, jobLabel = null!, purseLabel = null!, rentNote = null!;
     Button tenureButton = null!, switchButton = null!;
     GridContainer needsGrid = null!;
-    readonly Dictionary<string, (Label Name, ProgressBar Bar, StyleBoxFlat Fill)> needRows = new();
+    readonly Dictionary<string, (Label Name, ProgressBar Bar, StyleBoxFlat Fill, TextureRect Icon)> needRows = new();
     readonly Button[] paceButtons = new Button[4];
     Label clockLabel = null!, phaseLabel = null!, laneLabel = null!;
     Button followButton = null!, floorButton = null!, wallsButton = null!;
@@ -129,7 +132,7 @@ public partial class GameHud : CanvasLayer
     public override void _Ready()
     {
         Layer = 10;
-        frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Ignore, Theme = HudTheme.Get() };
+        frame = new Control { Name = "Frame", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = HudTheme.Get() };
         AddChild(frame);
         BuildShelf();
 
@@ -140,7 +143,7 @@ public partial class GameHud : CanvasLayer
         prompt.Visible = false;
         frame.AddChild(prompt);
 
-        toasts = Column(8);
+        toasts = Column(6);
         toasts.Name = "Toasts";
         toasts.Alignment = BoxContainer.AlignmentMode.Begin;
         frame.AddChild(toasts);
@@ -252,7 +255,7 @@ public partial class GameHud : CanvasLayer
         prompt.Position = new Vector2((size.X - promptSize.X) / 2, size.Y - ShelfHeight - 14 - promptSize.Y);
         var toastWidth = Mathf.Min(560, size.X - 32);
         toasts.Size = new Vector2(toastWidth, 0);
-        toasts.Position = new Vector2((size.X - toastWidth) / 2, 22);
+        toasts.Position = new Vector2((size.X - toastWidth) / 2, 16);
         duty.Layout(size, ShelfHeight);
         life.Layout(size, ShelfHeight);
         goals.Layout(size, ShelfHeight);
@@ -328,7 +331,8 @@ public partial class GameHud : CanvasLayer
         if (tight == on) return;
         tight = on;
         shelfColumns.AddThemeConstantOverride("separation", on ? 14 : 24);
-        foreach (var (_, bar, _) in needRows.Values) bar.CustomMinimumSize = new Vector2(on ? 44 : 64, 6);
+        foreach (var (_, bar, _, _) in needRows.Values) bar.CustomMinimumSize = new Vector2(on ? 46 : 66, 6);
+        foreach (var b in journal.GetChildren().OfType<Button>()) b.CustomMinimumSize = new Vector2(on ? 46 : 52, 0);
         FitLines();
     }
 
@@ -354,16 +358,28 @@ public partial class GameHud : CanvasLayer
         foreach (var b in journalButtons.Append(moreButton)) b.GetParent()?.RemoveChild(b);
         if (on)
         {
-            journal.Columns = 2;
-            foreach (var b in journalButtons.Except(overflowButtons)) journal.AddChild(b);
+            journal.Columns = 4;
+            foreach (var b in journalButtons.Except(overflowButtons)) { AsTile(b, true); journal.AddChild(b); }
+            AsTile(moreButton, true);
             journal.AddChild(moreButton);
-            foreach (var b in overflowButtons) moreList.AddChild(b);
+            foreach (var b in overflowButtons) { AsTile(b, false); moreList.AddChild(b); }
         }
         else
         {
-            journal.Columns = 5;
-            foreach (var b in journalButtons) journal.AddChild(b);
+            journal.Columns = 10;
+            foreach (var b in journalButtons) { AsTile(b, true); journal.AddChild(b); }
         }
+    }
+
+    /// <summary>A shelf button as a tile (picture over word), or as a row of the More pop-up.</summary>
+    void AsTile(Button b, bool tile)
+    {
+        b.ThemeTypeVariation = tile ? "ShelfTile" : "Button";
+        b.CustomMinimumSize = tile ? new Vector2(tight ? 46 : 52, 0) : Vector2.Zero;
+        b.Alignment = tile ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        b.IconAlignment = tile ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        b.VerticalIconAlignment = tile ? VerticalAlignment.Top : VerticalAlignment.Center;
+        b.AddThemeConstantOverride("h_separation", tile ? 2 : 10);
     }
 
     /// <summary>Opens or closes the More pop-up (the shelf's folded buttons).</summary>
@@ -384,6 +400,7 @@ public partial class GameHud : CanvasLayer
     void BuildShelf()
     {
         shelf = Make<PanelContainer>("Shelf", "Shelf");
+        shelf.Theme = HudTheme.Night();
         frame.AddChild(shelf);
         var columns = shelfColumns = new HBoxContainer { Name = "Columns", MouseFilter = Control.MouseFilterEnum.Ignore };
         columns.AddThemeConstantOverride("separation", 24);
@@ -396,27 +413,25 @@ public partial class GameHud : CanvasLayer
         who.SizeFlagsStretchRatio = 1;
         columns.AddChild(who);
 
-        var moodHolder = new Control { CustomMinimumSize = new Vector2(14, ShelfHeight), MouseFilter = Control.MouseFilterEnum.Ignore };
-        moodWord = Text("MoodLabel");
-        moodWord.HorizontalAlignment = HorizontalAlignment.Center;
-        moodWord.VerticalAlignment = VerticalAlignment.Center;
-        moodWord.Size = new Vector2(76, 14);
-        moodWord.Rotation = -Mathf.Pi / 2;
-        moodWord.Position = new Vector2(0, ShelfHeight / 2 + 38 - 4);
-        moodWord.AddThemeFontOverride("font", Spaced(HudTheme.Face(false, 650), 1.4f));
-        moodHolder.AddChild(moodWord);
-        who.AddChild(moodHolder);
-
         // The portrait rises out of the shelf, as on the web.
         var portraitCol = new Control { CustomMinimumSize = new Vector2(74, ShelfHeight), MouseFilter = Control.MouseFilterEnum.Ignore };
         var portraitFrame = Make<PanelContainer>("PortraitFrame");
         portraitFrame.ClipChildren = CanvasItem.ClipChildrenMode.AndDraw;
-        portraitFrame.Position = new Vector2(2, -26);
-        portraitFrame.Size = new Vector2(70, 92);
+        portraitFrame.Position = new Vector2(0, -34);
+        portraitFrame.Size = new Vector2(74, 98);
         portraitFrame.MouseFilter = Control.MouseFilterEnum.Ignore;
-        portrait = new Portrait { CustomMinimumSize = new Vector2(70, 92), MouseFilter = Control.MouseFilterEnum.Ignore };
+        portrait = new Portrait { CustomMinimumSize = new Vector2(74, 98), MouseFilter = Control.MouseFilterEnum.Ignore };
         portraitFrame.AddChild(portrait);
         portraitCol.AddChild(portraitFrame);
+        // The window's ring takes the mood's colour, and the word stands on its sill.
+        moodRing = new Panel { Position = portraitFrame.Position, Size = portraitFrame.Size, MouseFilter = Control.MouseFilterEnum.Ignore };
+        moodRing.AddThemeStyleboxOverride("panel", ringBox);
+        portraitCol.AddChild(moodRing);
+        moodPlate = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        moodPlate.AddThemeStyleboxOverride("panel", plateBox);
+        moodWord = Text("MoodLabel");
+        moodPlate.AddChild(moodWord);
+        portraitCol.AddChild(moodPlate);
         var funds = Row(6);
         funds.Alignment = BoxContainer.AlignmentMode.Center;
         funds.Position = new Vector2(0, 68);
@@ -467,25 +482,22 @@ public partial class GameHud : CanvasLayer
         timebar.Name = "Timebar";
         timebar.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         columns.AddChild(timebar);
+        var strip = Make<PanelContainer>("PaceStrip");
+        strip.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         var paces = Row(2);
-        paces.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        strip.AddChild(paces);
         string[] paceTips = { "Hold the day (Space)", "Day pace (1)", "Hurry (2)", "Rush (3)" };
         for (var i = 0; i < 4; i++)
         {
             var index = i;
-            var button = Button("PaceButton", i == 0 ? "" : i.ToString(), () => SetPace(SimTime.PACE_SCALE[index]), paceTips[i], toggle: true);
-            button.CustomMinimumSize = new Vector2(26, 26);
+            var button = Button("PaceButton", "", () => SetPace(SimTime.PACE_SCALE[index]), paceTips[i], toggle: true);
+            button.CustomMinimumSize = new Vector2(30, 28);
             button.ActionMode = BaseButton.ActionModeEnum.Press;
-            if (i == 0)
-            {
-                var glyph = new HoldGlyph(button);
-                glyph.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-                button.AddChild(glyph);
-            }
+            button.With(i switch { 0 => "pause", 1 => "play", 2 => "fast-forward", _ => "skip-forward" }).IconAlignment = HorizontalAlignment.Center;
             paceButtons[i] = button;
             paces.AddChild(button);
         }
-        timebar.AddChild(paces);
+        timebar.AddChild(strip);
         var clock = Column(1);
         clock.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         clockLabel = Text("ClockLabel");
@@ -497,22 +509,26 @@ public partial class GameHud : CanvasLayer
         timebar.AddChild(clock);
         var glance = Row(2);
         glance.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        followButton = Button("Button", "Follow", null, "The camera follows the person you play", toggle: true);
+        followButton = Button("ShelfTile", "Follow", null, "The camera follows the person you play", toggle: true);
         followButton.ButtonPressed = true;
         followButton.Toggled += (on) => Post(new HudCommand.Follow(on));
-        floorButton = Button("Button", "Upper", () =>
+        floorButton = Button("ShelfTile", "Upper", () =>
         {
             var story = floorButton.Text == "Upper" ? 1 : 0;
             floorButton.Text = story == 1 ? "Ground" : "Upper";
             SetFollow(false);
             Post(new HudCommand.Floor(story));
         }, "Look at the other floor");
-        wallsButton = Button("Button", "Cut", () =>
+        wallsButton = Button("ShelfTile", "Cut", () =>
         {
             walls = walls switch { "cut" => "down", "down" => "up", _ => "cut" };
             wallsButton.Text = walls switch { "down" => "Hide", "up" => "Show", _ => "Cut" };
             Post(new HudCommand.Walls(walls));
         }, "Walls: cut away, hidden or shown");
+        followButton.Over("video-camera", 18);
+        floorButton.Over("stairs", 18);
+        wallsButton.Over("wall", 18);
+        foreach (var b in new[] { followButton, floorButton, wallsButton }) b.CustomMinimumSize = new Vector2(46, 0);
         glance.AddChild(followButton);
         glance.AddChild(floorButton);
         glance.AddChild(wallsButton);
@@ -531,29 +547,32 @@ public partial class GameHud : CanvasLayer
         journal = new GridContainer { Columns = 4, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         journal.AddThemeConstantOverride("h_separation", 2);
         journal.AddThemeConstantOverride("v_separation", 2);
-        homesButton = Button("Button", "Homes", () => menus.TogglePeopleOrHomes(homes: true), "Play another household on the lane");
-        moneyButton = Button("Button", "Tracked money", () =>
+        homesButton = Button("ShelfTile", "Homes", () => menus.TogglePeopleOrHomes(homes: true), "Play another household on the lane");
+        moneyButton = Button("ShelfTile", "Track money", () =>
         {
             var next = state?.MoneyMode == "tracked" ? "simple" : "tracked";
             Post(new HudCommand.Money(next));
         }, "Simple: one purse. Tracked: paid at the workplace");
-        var makeOver = Button("Button", "Make over", () => Post(new HudCommand.MakeOver(null)), "Change how they look");
-        peopleButton = Button("Button", "People", () => menus.TogglePeopleOrHomes(homes: false), "The household: looks and outfits");
-        pictureButton = Button("Button", "Picture", () => picture.Toggle(!picture.Root.Visible), "Picture settings");
-        var save = Button("Button", "Save", () => Post(new HudCommand.Save()), "Save the day");
-        var load = Button("Button", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
-        var build = Button("Button", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
-        journalButton = Button("Button", "Journal", () => pages.Toggle(!pages.Root.Visible || pages.Root.Modulate.A < 1), "What has happened, day by day (J)");
-        familyButton = Button("Button", "Family", () => family.Toggle(!family.Root.Visible || family.Root.Modulate.A < 1), "The family tree, the little ones, and how long a life is (F)");
+        var makeOver = Button("ShelfTile", "Make over", () => Post(new HudCommand.MakeOver(null)), "Change how they look");
+        peopleButton = Button("ShelfTile", "People", () => menus.TogglePeopleOrHomes(homes: false), "The household: looks and outfits");
+        pictureButton = Button("ShelfTile", "Picture", () => picture.Toggle(!picture.Root.Visible), "Picture settings");
+        var save = Button("ShelfTile", "Save", () => Post(new HudCommand.Save()), "Save the day");
+        var load = Button("ShelfTile", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
+        var build = Button("ShelfTile", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
+        journalButton = Button("ShelfTile", "Journal", () => pages.Toggle(!pages.Root.Visible || pages.Root.Modulate.A < 1), "What has happened, day by day (J)");
+        familyButton = Button("ShelfTile", "Family", () => family.Toggle(!family.Root.Visible || family.Root.Modulate.A < 1), "The family tree, the little ones, and how long a life is (F)");
         journalButtons = new[] { journalButton, familyButton, homesButton, moneyButton, makeOver, build, peopleButton, pictureButton, save, load };
         overflowButtons = new[] { familyButton, homesButton, moneyButton, makeOver, pictureButton, save, load };
-        moreButton = Button("Button", "More", () => ToggleMore(!morePanel.Visible || morePanel.Modulate.A < 1), "Homes, money, looks, picture, save and load", toggle: true);
+        moreButton = Button("ShelfTile", "More", () => ToggleMore(!morePanel.Visible || morePanel.Modulate.A < 1), "Homes, money, looks, picture, save and load", toggle: true);
         morePanel = Make<PanelContainer>("MenuPanel", "MoreMenu");
         morePanel.Visible = false;
         moreList = Column(4);
         morePanel.AddChild(moreList);
         // A button in More closes it once pressed (its own pop-up, if any, opens in its place).
         foreach (var b in overflowButtons) b.Pressed += () => { if (morePanel.Visible && morePanel.IsAncestorOf(b)) ToggleMore(false); };
+        foreach (var (b, icon) in new[] { (journalButton, "book-open-text"), (familyButton, "tree-structure"), (homesButton, "house-line"), (moneyButton, "coins"),
+            (makeOver, "t-shirt"), (build, "hammer"), (peopleButton, "users"), (pictureButton, "gear-six"), (save, "floppy-disk"), (load, "folder-open"), (moreButton, "dots-three-outline") })
+            b.Over(icon);
         SetCompact(false);
         side.AddChild(journal);
     }
@@ -678,8 +697,11 @@ public partial class GameHud : CanvasLayer
         jobLabel.Text = s.JobLine;
         jobLabel.Visible = s.JobLine.Length > 0;
         // With a life, the shelf's word is the emotion (the life panel says why); without, the needs' mood.
-        moodWord.Text = (s.Life != null ? s.Life.EmotionLabel : s.Mood).ToUpperInvariant();
-        moodWord.AddThemeColorOverride("font_color", s.Life != null ? LifePanel.Tone(s.Life.Emotion) : HudTheme.MoodTone(s.Mood));
+        moodWord.Text = s.Life != null ? s.Life.EmotionLabel : s.Mood;
+        var mood = HudTheme.OnDusk(s.Life != null ? LifePanel.Tone(s.Life.Emotion) : HudTheme.MoodTone(s.Mood));
+        ringBox.BorderColor = plateBox.BgColor = mood;
+        moodPlate.Size = moodPlate.GetCombinedMinimumSize();
+        moodPlate.Position = new Vector2((74 - moodPlate.Size.X) / 2, 53);
         portrait.SetLook(s.Look);
         purseLabel.Text = s.PurseLabel;
         rentNote.Text = s.RentNote;
@@ -690,7 +712,7 @@ public partial class GameHud : CanvasLayer
         tenureButton.Text = s.TenureLabel;
         switchButton.Text = s.SwitchLabel;
         switchButton.Visible = s.SwitchLabel.Length > 0;
-        moneyButton.Text = s.MoneyMode == "tracked" ? "Simple money" : "Tracked money";
+        moneyButton.Text = s.MoneyMode == "tracked" ? "Simple money" : "Track money";
 
         clockLabel.Text = s.Clock;
         phaseLabel.Text = s.PhaseLine;
@@ -749,34 +771,38 @@ public partial class GameHud : CanvasLayer
             needRows.Clear();
             foreach (var need in needs)
             {
-                var row = Row(5);
+                var row = Row(6);
+                var icon = HudIcons.Icon(HudIcons.Need(need.Id), 17, HudTheme.CreamA(0.9f));
+                row.AddChild(icon);
+                var words = Column(3);
                 var name = Text("NeedName", need.Label);
-                name.CustomMinimumSize = new Vector2(48, 0);
                 var bar = Make<ProgressBar>("NeedBar");
                 bar.ShowPercentage = false;
                 bar.MinValue = 0;
                 bar.MaxValue = 100;
                 bar.Value = need.Value;
-                bar.CustomMinimumSize = new Vector2(tight ? 44 : 64, 6);
+                bar.CustomMinimumSize = new Vector2(tight ? 46 : 66, 6);
                 bar.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 bar.MouseFilter = Control.MouseFilterEnum.Pass;
                 var fill = (StyleBoxFlat)bar.GetThemeStylebox("fill").Duplicate();
                 bar.AddThemeStyleboxOverride("fill", fill);
-                row.AddChild(name);
-                row.AddChild(bar);
+                words.AddChild(name);
+                words.AddChild(bar);
+                row.AddChild(words);
                 row.MouseFilter = Control.MouseFilterEnum.Pass;
                 needsGrid.AddChild(row);
-                needRows[need.Id] = (name, bar, fill);
+                needRows[need.Id] = (name, bar, fill, icon);
             }
         }
         foreach (var need in needs)
         {
-            var (name, bar, fill) = needRows[need.Id];
+            var (name, bar, fill, icon) = needRows[need.Id];
             var value = Math.Round(need.Value);
             var low = value < 28;
-            var tone = low ? HudTheme.Low : HudTheme.NeedTone(need.Id);
+            var tone = low ? HudTheme.OnDusk(HudTheme.Low) : HudTheme.NeedTone(need.Id).Lightened(0.12f);
             if (fill.BgColor != tone) fill.BgColor = tone;
-            name.AddThemeColorOverride("font_color", low ? HudTheme.Low : HudTheme.InkA(0.72f));
+            name.AddThemeColorOverride("font_color", low ? HudTheme.OnDusk(HudTheme.Low) : HudTheme.CreamA(0.8f));
+            icon.SelfModulate = low ? HudTheme.OnDusk(HudTheme.Low) : HudTheme.CreamA(0.9f);
             bar.TooltipText = $"{need.Label} {value}";
             if (Math.Abs(bar.Value - value) >= 0.5)
             {
@@ -800,8 +826,8 @@ public partial class GameHud : CanvasLayer
             item.TooltipText = bond.Stage.Length > 0 ? $"{bond.Stage} · {bond.Title}" : bond.Title;
             item.AddChild(Text("BondName", bond.FirstName));
             var word = Text("BondWord", bond.Stage.Length > 0 ? bond.Stage : bond.Word);
-            if (bond.Stage is "Rivals" or "Enemies") word.AddThemeColorOverride("font_color", HudTheme.RentRed);
-            else if (bond.Stage is "Crush" or "Flirting" or "Dating" or "Partners" or "Living together") word.AddThemeColorOverride("font_color", HudTheme.NeedTone("fun"));
+            if (bond.Stage is "Rivals" or "Enemies") word.AddThemeColorOverride("font_color", HudTheme.OnDusk(HudTheme.Low));
+            else if (bond.Stage is "Crush" or "Flirting" or "Dating" or "Partners" or "Living together") word.AddThemeColorOverride("font_color", HudTheme.OnDusk(HudTheme.NeedTone("fun")));
             item.AddChild(word);
             bonds.AddChild(item);
         }
@@ -859,34 +885,6 @@ public partial class GameHud : CanvasLayer
                 return;
         }
         GetViewport().SetInputAsHandled();
-    }
-
-    /// <summary>The pause glyph of the first pace button (two rounded bars).</summary>
-    sealed partial class HoldGlyph : Control
-    {
-        readonly Button button;
-        public HoldGlyph() { button = null!; }
-        public HoldGlyph(Button owner)
-        {
-            button = owner;
-            MouseFilter = MouseFilterEnum.Ignore;
-            owner.Toggled += (_) => QueueRedraw();
-            owner.MouseEntered += QueueRedraw;
-            owner.MouseExited += QueueRedraw;
-        }
-
-        public override void _Draw()
-        {
-            var on = button.ButtonPressed;
-            var color = on ? HudTheme.Cream : button.IsHovered() ? HudTheme.Ink : HudTheme.InkA(0.55f);
-            var c = Size / 2;
-            var bar = new StyleBoxFlat { BgColor = color, AntiAliasing = true };
-            bar.SetCornerRadiusAll(1);
-            DrawStyleBox(bar, new Rect2(c.X - 4.2f, c.Y - 5.5f, 3.2f, 11));
-            DrawStyleBox(bar, new Rect2(c.X + 1f, c.Y - 5.5f, 3.2f, 11));
-        }
-
-        public override void _Process(double delta) => QueueRedraw();
     }
 
     /// <summary>The gold coin beside the purse.</summary>
