@@ -59,6 +59,7 @@ public sealed class FigureCut
     /// <summary>Read from the cache, not cut.</summary>
     public bool FromDisk;
 
+    const float FirstAtMost = 0.006f;
     /// <summary>
     /// How much each lighter copy may be out, in body metres, and from how far it is shown on a screen 1080 lines high:
     /// where that error is under one pixel.
@@ -145,7 +146,10 @@ public sealed class FigureCut
             if (FigureMesh.Of(whole[i]) is { } data)
                 for (int t = 0; t < Tiers.Length; t++)
                 {
-                    Light[i][t] = data.Lighter(Tiers[t].Error, name => Array.IndexOf(HumanMorph.MoveNames, name) < 0);
+                    Func<string, bool> kept = name => Array.IndexOf(HumanMorph.MoveNames, name) < 0;
+                    Light[i][t] = data.Lighter(Tiers[t].Error, kept);
+                    // (A little over, still within the pixel, for a piece that would have no first copy: its full mesh could never be put away.)
+                    if (t == 0) Light[i][t] ??= data.Lighter(FirstAtMost, kept);
                     // (Before it is kept on disk, so that reading it back has no more to do.)
                     Light[i][t]?.MakeLods();
                 }

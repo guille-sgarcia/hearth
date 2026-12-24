@@ -38,7 +38,8 @@ public partial class Figure
 
     void Near(MeshInstance3D node, FigureCut cut, int number, ArrayMesh mesh)
     {
-        if (!_light.ContainsKey(node)) return;
+        // (One with no first copy stays: the second is not made to be seen from as close as the full meshes are let go.)
+        if (cut.LightMesh(number, 0) is null) return;
         _near.Add((node, number, MeshSource.LaidWith(mesh)));
         if (mesh.GetSurfaceCount() > 0) return;
         node.Mesh = null;

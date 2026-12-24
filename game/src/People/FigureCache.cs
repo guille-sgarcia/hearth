@@ -126,7 +126,7 @@ public static class FigureCache
                 var apart = new HashSet<ArrayMesh>();
                 var meshes = new FigureMesh?[whole.Length];
                 for (int i = 0; i < whole.Length; i++)
-                    if (i < cut.Light.Length && cut.Light[i].Any(l => l is not null) && FigureMesh.Of(whole[i]) is { } data) { meshes[i] = data; apart.Add(whole[i]); }
+                    if (i < cut.Light.Length && cut.Light[i][0] is not null && FigureMesh.Of(whole[i]) is { } data) { meshes[i] = data; apart.Add(whole[i]); }
                 bytes = Freezer.Freeze(cut, apart);
                 full = Freezer.Freeze(meshes);
             }
