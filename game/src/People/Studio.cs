@@ -152,7 +152,7 @@ public partial class Studio : Node3D
         args.TryGetValue("shot", out _shot);
         _shotPath = _shot;
         if (args.TryGetValue("frames", out var frames)) _shotFrames = int.Parse(frames);
-        _live = args.ContainsKey("live");
+        _live = args.TryGetValue("live", out var liveArg) && !liveArg.Contains('@');
         // --sheet=N,STEP: N shots, STEP frames apart (path gets -00, -01...), for a contact sheet of motion.
         if (args.TryGetValue("sheet", out var sheet) && sheet.Split(',') is [var sn, var ss]) { _sheet = int.Parse(sn); _sheetStep = int.Parse(ss); }
         if (args.TryGetValue("speed", out var sp)) _speed = F(sp);
@@ -183,7 +183,10 @@ public partial class Studio : Node3D
         float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {
-            var p = Person.Build(looks[i]);
+            // (--packed: as people in play are built, their meshes' arrays kept packed.)
+            Person p;
+            if (args.ContainsKey("packed")) using (MeshSource.Packing()) p = Person.Build(looks[i]);
+            else p = Person.Build(looks[i]);
             GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
             if (args.ContainsKey("stages")) GD.Print("  stages (summed over threads): " + Prof.Report());
             p.Frozen = !_live;
@@ -240,6 +243,20 @@ public partial class Studio : Node3D
             foreach (var p in _people) p.Frozen = false;
             NextReel();
         }
+        // --bed=res://...glb: the first person sits on that bed, lies down in it under its own duvet, and gets up again (with --cols).
+        if (args.TryGetValue("bed", out var bedPath))
+        {
+            var bed = GD.Load<PackedScene>(bedPath).Instantiate<Node3D>();
+            AddChild(bed);
+            _made = MadeBed.Of(bed);
+            GD.Print($"bed: {_made?.Shape}, cover {(_made?.Duvet is { } d ? $"{d.Top:0.00}, {d.Long:0.00} m long" : "none")}");
+            if (_made is null) { GetTree().Quit(1); return; }
+            _film = new() { MotionScript.InBed(_made.Shape, 0, 4) };
+            _people[0].Frozen = false;
+            NextReel();
+        }
+        // --live=KEY:VALUE@TIME: that change of the look, taken while the film runs (a drag in the creator).
+        if (args.TryGetValue("live", out var change) && change.Contains('@')) { _change = change.Split('@')[0]; _changeAt = F(change.Split('@')[1]); _changed = looks[0].Clone(); Apply(_changed, _change); foreach (var p in _people) p.Figure!.WarmLive(); }
         // --views=NAME:YAW:RISE:DIST:X:Y:Z;...: more stills of the same figures after the first, each from its own place.
         if (args.TryGetValue("views", out var views))
             foreach (var spec in views.Split(';'))
@@ -249,6 +266,11 @@ public partial class Studio : Node3D
             }
     }
 
+    MadeBed? _made;
+    DuvetView? _duvet;
+    string? _change;
+    float _changeAt;
+    Appearance? _changed;
     readonly Queue<(string Name, float[] At)> _views = new();
     string? _viewBase;
 
@@ -335,7 +357,7 @@ public partial class Studio : Node3D
         {
             float x = _startX[i];
             if (m.Seat is { } seat) Block(new(0.5f, seat, 0.46f), new(x, seat / 2, -0.05f), new Color(0.45f, 0.36f, 0.28f));
-            if (m.Bed is { } bed) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
+            if (m.Bed is { } bed && _made is null) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
             if (m.Name == "stairs") for (int k = 0; k < 8; k++) Block(new(0.7f, (k + 1) * 0.17f, 0.29f), new(x, (k + 1) * 0.085f, 0.745f + k * 0.29f), new Color(0.6f, 0.58f, 0.55f));
         }
     }
@@ -367,6 +389,18 @@ public partial class Studio : Node3D
                 q.SeatHeight = m.Seat ?? 0.46f; q.BedHeight = m.Bed ?? 0.5f; q.Ground = m.Ground ?? ((_, _) => 0);
                 m.Drive(q, _filmTime);
                 p.Film(1 / 60f, m.Wind, _startX[_people.IndexOf(p)]);
+            }
+            if (_made?.Duvet is not null && _filmTime >= 0.4f)
+            {
+                if (_duvet is null) AddChild(_duvet = new DuvetView(_made, _people[0], false));
+                if (IsInstanceValid(_duvet) && !_duvet.IsQueuedForDeletion() && !_duvet.Step(_people[0], _people[0].Kind == PoseKind.Sleep, 1 / 60f)) _duvet.Release();
+            }
+            if (_changed is not null && _filmTime >= _changeAt)
+            {
+                // (Its ends are shaped on a worker: asked again until they are there.)
+                var took = _people[0].Edit(_changed);
+                if (took == Figure.Edited.Waiting) { System.Threading.Thread.Sleep(20); }
+                else { GD.Print($"live change {_change} at {_filmTime:0.00}: {took}"); _changed = null; }
             }
             _drawn = _filmTime + 1e-4f >= due;
             _filmTime += 1 / 60f;

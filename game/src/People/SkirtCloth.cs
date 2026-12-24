@@ -86,10 +86,10 @@ public sealed class SkirtCloth : Swing
                     // (A bend is not let fold flat: points two apart keep most of their distance.)
                     _cloth.Tie(i, At(r, c + 2), L(At(r, c + 2)), 0, 0.05f);
                     _cloth.Tie(i, At(r - 1, c), L(At(r - 1, c)), 1, 1);
-                    _cloth.Tie(i, At(r - 1, c + 1), L(At(r - 1, c + 1)), 0.3f, 0.1f);
-                    _cloth.Tie(i, At(r - 1, c - 1), L(At(r - 1, c - 1)), 0.3f, 0.1f);
+                    _cloth.Tie(i, At(r - 1, c + 1), L(At(r - 1, c + 1)), 0.6f, 0.1f);
+                    _cloth.Tie(i, At(r - 1, c - 1), L(At(r - 1, c - 1)), 0.6f, 0.1f);
                     between.Add((i, At(r, c + 1)));
-                    if (r > 1) { between.Add((i, At(r - 1, c))); between.Add((i, At(r - 1, c + 1))); }
+                    if (r > 1) { between.Add((i, At(r - 1, c))); between.Add((i, At(r - 1, c + 1))); between.Add((i, At(r - 1, c - 1))); }
                     if (r > 1) _cloth.Tie(i, At(r - 2, c), L(At(r - 2, c)), 0, 0.4f);
                     float hang = 0;
                     for (int k = 1; k <= r; k++) hang += (_rest[At(k, c)] - _rest[At(k - 1, c)]).Length();
@@ -103,7 +103,8 @@ public sealed class SkirtCloth : Swing
         for (int b = 0; b < Bone.Count; b++) _world[b] = new Transform3D(Basis.Identity, _joints[b]);
         _shell.Pose(_cloth.Body, _world, 1);
         for (int i = 0; i < n; i++) _cloth.Target[i] = _cloth.Ride[i] = BodyShell.Num(_rest[i]);
-        _cloth.Cut();
+        // (The first two of the shell are the hips' round bars, which are larger than the body there: the cloth may lie in those.)
+        _cloth.Cut((i, c) => c < BodyShell.SkirtBars || i / Columns < 2 ? float.NegativeInfinity : i / Columns == 2 && rows > 4 ? 0.003f : 0.01f);
     }
 
     /// <summary>The body's middle, front to back, the grid is laid round.</summary>

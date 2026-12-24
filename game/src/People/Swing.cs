@@ -191,6 +191,44 @@ public sealed class BodyShell
         return s;
     }
 
+    /// <summary>What a bed's cover lies on: the whole body below the neck.</summary>
+    public static BodyShell ForCover(ShapedPerson person)
+    {
+        var s = new BodyShell(person);
+        var m = person.Plan.Marks; var j = s._j;
+        bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Hips or Bone.LegL or Bone.LegR;
+        foreach (var (bone, y) in new[] { (Bone.Chest, m.ShoulderY - 0.06f), (Bone.Chest, m.ShoulderY - 0.13f), (Bone.Chest, (m.ShoulderY - 0.13f + m.RibY) / 2), (Bone.Chest, m.RibY), (Bone.Spine, (m.RibY + m.WaistY) / 2), (Bone.Spine, m.WaistY), (Bone.Hips, (m.WaistY + m.HipY) / 2), (Bone.Hips, m.HipY), (Bone.Hips, (m.HipY + m.CrotchY) / 2), (Bone.Hips, m.CrotchY + 0.02f) })
+            s.Bar(bone, y, Trunk, -0.006f);
+        foreach (var (arm, fore, hand) in new[] { (Bone.ArmL, Bone.ForeL, Bone.HandL), (Bone.ArmR, Bone.ForeR, Bone.HandR) })
+        {
+            var up = s.Slice(j[arm], j[fore], 0.2f, 0.02f, b => b == arm, 0.95f);
+            var elbow = s.Slice(j[arm], j[fore], 1f, 0.02f, b => b == arm || b == fore, 0.95f);
+            var wrist = s.Slice(j[fore], j[hand], 0.95f, 0.02f, b => b == fore || b == hand, 0.95f);
+            var tips = j[hand] + (j[hand] - j[fore]).Normalized() * 0.15f;
+            s.Add(arm, up.C, up.R, arm, elbow.C, elbow.R);
+            s.Add(fore, elbow.C, elbow.R, fore, wrist.C, wrist.R);
+            s.Add(hand, wrist.C, 0.036f, hand, tips, 0.026f);
+        }
+        foreach (var (leg, shin, foot) in new[] { (Bone.LegL, Bone.ShinL, Bone.FootL), (Bone.LegR, Bone.ShinR, Bone.FootR) })
+        {
+            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, b => b == leg, 1f);
+            var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, b => b == leg, 1f);
+            var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 1f);
+            var calf = s.Slice(j[shin], j[foot], 0.3f, 0.02f, b => b == shin, 1f);
+            var ankle = s.Slice(j[shin], j[foot], 0.9f, 0.02f, b => b == shin || b == foot, 1f);
+            s.Add(leg, top.C, top.R, leg, mid.C, mid.R);
+            s.Add(leg, mid.C, mid.R, leg, knee.C, knee.R);
+            s.Add(shin, knee.C, knee.R, shin, calf.C, calf.R);
+            s.Add(shin, calf.C, calf.R, shin, ankle.C, ankle.R);
+            // (The shoe, heel to toe.)
+            s.Add(foot, j[foot] + new Vector3(0, -0.02f, -0.02f), 0.05f, foot, j[foot] + new Vector3(0, -0.045f, 0.16f), 0.042f);
+        }
+        return s;
+    }
+
+    /// <summary>How many of <see cref="ForSkirt"/>'s capsules, the first ones, are bars across the hips; the rest are the legs'.</summary>
+    public const int SkirtBars = 2;
+
     /// <summary>What a skirt meets: the seat and hips, the thighs, the knees and the shins.</summary>
     public static BodyShell ForSkirt(ShapedPerson person)
     {

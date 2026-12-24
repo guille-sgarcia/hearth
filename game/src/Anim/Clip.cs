@@ -56,6 +56,8 @@ public sealed class Track
             int i = 0;
             while (i < n - 2 && t >= k[i + 1].T) i++;
             Key a = k[i], b = k[i + 1];
+            // (A hand's way to a place on the body stops at every key: carried through one it would go past the place.)
+            if (Ch is Ch.Neck or Ch.Heart or Ch.Mouth) return Hermite(t, a.T, a.V, b.T, b.V, null, null, null, null);
             float? pT = i > 0 ? k[i - 1].T : null, pV = i > 0 ? k[i - 1].V : null;
             float? qT = i + 2 < n ? k[i + 2].T : null, qV = i + 2 < n ? k[i + 2].V : null;
             return Hermite(t, a.T, a.V, b.T, b.V, pT, pV, qT, qV);

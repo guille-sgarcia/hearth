@@ -132,8 +132,14 @@ public static class Placing
         return best;
     }
 
+    /// <summary>
+    /// Whether they are sitting this far onto a seat: they go down while they back onto it and are up again before they
+    /// leave it. (Begun half way both times, the calves went through its front and they rose standing out of it.)
+    /// </summary>
+    static bool Down(float u, bool leaving) => u > (leaving ? 0.85f : 0.3f);
+
     /// <summary>Sat on `seat` facing `yaw`: on the seat point, at its cushion.</summary>
-    static Placement SitOn(in ObjectSnapshot seat, float yaw, float u, float approachX, float approachZ)
+    static Placement SitOn(in ObjectSnapshot seat, float yaw, float u, bool leaving, float approachX, float approachZ)
     {
         var dx = (float)(seat.X - seat.UseX);
         var dz = (float)(seat.Z - seat.UseZ);
@@ -146,7 +152,7 @@ public static class Placing
             X = (float)seat.UseX + dx / len * full * onto,
             Z = (float)seat.UseZ + dz / len * full * onto,
             Yaw = approach + TurnBetween(approach, yaw) * Smooth(u / 0.45f),
-            Kind = u > 0.5f ? PoseKind.Sit : PoseKind.Idle,
+            Kind = Down(u, leaving) ? PoseKind.Sit : PoseKind.Idle,
             Seat = ContactHeight("sit", seat.Fixture),
             Floor = null,
         };
@@ -209,12 +215,12 @@ public static class Placing
             if (SeatBeside(snap, obj, agent.Id, 2.5) is { } seat)
             {
                 var facing = SeatFacing(seat);
-                return SitOn(seat, MathF.Atan2(facing.X, facing.Z), u, dx, dz);
+                return SitOn(seat, MathF.Atan2(facing.X, facing.Z), u, agent.Stage == "exit", dx, dz);
             }
             return new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = approach, Kind = PoseKind.Idle };
         }
         if (clip == "eat" && fixture == "table" && SeatBeside(snap, obj, agent.Id, ObjectActions.TABLE_SEAT_REACH) is { } chair)
-            return SitOn(chair, MathF.Atan2((float)(obj.X - chair.X), (float)(obj.Z - chair.Z)), u, dx, dz);
+            return SitOn(chair, MathF.Atan2((float)(obj.X - chair.X), (float)(obj.Z - chair.Z)), u, agent.Stage == "exit", dx, dz);
 
         if (clip is "sleep" or "nap" && obj.Kind == "bed" && u > 0.62f && agent.Stage is null or "hold")
         {
@@ -243,7 +249,7 @@ public static class Placing
         };
         if (seated)
         {
-            place.Kind = u > 0.5f ? PoseKind.Sit : PoseKind.Idle;
+            place.Kind = Down(u, agent.Stage == "exit") ? PoseKind.Sit : PoseKind.Idle;
             place.Seat = obj.Kind == "bed" ? 0.5f : fixture == "toilet" || clip == "toilet" ? 0.46f : ContactHeight(clip, fixture);
         }
         else if (Handy.Contains(clip) && u > 0.35f) place.Kind = PoseKind.Work;
