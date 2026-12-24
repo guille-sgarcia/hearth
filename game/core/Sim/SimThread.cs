@@ -489,6 +489,14 @@ public sealed class SimThread : IDisposable
 
 static class AgentSnapshotLive
 {
+    /// <summary>The tone of the conversation they are in (looked for each snapshot, so without a list or a closure made).</summary>
+    static string? ToneAround(World world, string id)
+    {
+        if (world.Society is { } society)
+            foreach (var group in society.Groups) if (group.MemberIds.Contains(id)) return group.Tone;
+        return null;
+    }
+
     /// <summary>Live mode's part of a snapshot: the conversation beat, what is in hand, autonomy and why.</summary>
     public static AgentSnapshot WithLive(this AgentSnapshot snap, World world, Agent agent)
     {
@@ -508,7 +516,7 @@ static class AgentSnapshotLive
             ReactStamp = agent.Life.React?.At ?? -1,
             Held = Live.Held(world, agent),
             UseLabel = agent.Action is { Type: "use" } use ? use.Label : null,
-            TalkTone = SocialModel.GroupOf(world, agent.Id)?.Tone,
+            TalkTone = ToneAround(world, agent.Id),
             LingerAt = agent.Channels?.Posture is { Type: "linger" } linger ? Happenings.EventById(world, linger.EventId)?.Kind : null,
             Nature = agent.Traits,
             Autonomy = Autonomy.LevelOf(agent),
