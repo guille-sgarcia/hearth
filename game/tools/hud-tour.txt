@@ -16,3 +16,49 @@
 720ask 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --family=ask
 1080 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=card
 1440 2560x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts
+menu-768-title 1024x768 --fit --menu=title
+menu-768-pause 1024x768 --fit --menu=pause
+menu-768-new 1024x768 --fit --menu=new+title
+menu-768-load 1024x768 --fit --menu=load+title
+menu-768-save 1024x768 --fit --menu=save
+menu-768-picture 1024x768 --fit --menu=settings:picture
+menu-768-sound 1024x768 --fit --menu=settings:sound
+menu-768-interface 1024x768 --fit --menu=settings:interface
+menu-768-keys 1024x768 --fit --menu=settings:controls
+menu-768-saving 1024x768 --fit --menu=settings:game
+menu-768-ask 1024x768 --fit --menu=load --ask
+menu-720-title 1280x720 --fit --menu=title
+menu-720-pause 1280x720 --fit --menu=pause
+menu-720-new 1280x720 --fit --menu=new+title
+menu-720-load 1280x720 --fit --menu=load+title
+menu-720-save 1280x720 --fit --menu=save
+menu-720-picture 1280x720 --fit --menu=settings:picture
+menu-720-sound 1280x720 --fit --menu=settings:sound
+menu-720-interface 1280x720 --fit --menu=settings:interface
+menu-720-keys 1280x720 --fit --menu=settings:controls
+menu-720-saving 1280x720 --fit --menu=settings:game
+menu-720-ask 1280x720 --fit --menu=load --ask
+menu-1080-title 1920x1080 --fit --menu=title
+menu-1080-load 1920x1080 --fit --menu=load+title
+menu-1080-keys 1920x1080 --fit --menu=settings:controls
+menu-1440-title 2560x1440 --fit --menu=title
+menu-1440-pause 2560x1440 --fit --menu=pause
+menu-1440-new 2560x1440 --fit --menu=new+title
+menu-1440-load 2560x1440 --fit --menu=load+title
+menu-1440-save 2560x1440 --fit --menu=save
+menu-1440-picture 2560x1440 --fit --menu=settings:picture
+menu-1440-sound 2560x1440 --fit --menu=settings:sound
+menu-1440-interface 2560x1440 --fit --menu=settings:interface
+menu-1440-keys 2560x1440 --fit --menu=settings:controls
+menu-1440-saving 2560x1440 --fit --menu=settings:game
+menu-1440-ask 2560x1440 --fit --menu=load --ask
+menu-720big-title 1280x720 --fit --menu=title --scale=1.5 --text=1.3
+menu-720big-new 1280x720 --fit --menu=new+title --scale=1.5 --text=1.3
+menu-720big-load 1280x720 --fit --menu=load --scale=1.5 --text=1.3
+menu-720big-save 1280x720 --fit --menu=save --scale=1.5 --text=1.3
+menu-720big-interface 1280x720 --fit --menu=settings:interface --scale=1.5 --text=1.3
+menu-720big-keys 1280x720 --fit --menu=settings:controls --scale=1.5 --text=1.3
+menu-720big-saving 1280x720 --fit --menu=settings:game --scale=1.5 --text=1.3
+menu-720first 1280x720 --fit --menu=title --no-saves
+720text 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --text=1.3
+1440p 2560x1440 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --text=1.3 --open=card

@@ -200,6 +200,15 @@ public sealed class SaveSlotsTests : IDisposable
         Assert.Throws<ArgumentException>(() => slots.Delete(id));
     }
 
+    [Theory]
+    [InlineData(-5, "just now")]
+    [InlineData(1, "1 minute ago")]
+    [InlineData(59, "59 minutes ago")]
+    [InlineData(150, "2 hours ago")]
+    [InlineData(1500, "yesterday")]
+    [InlineData(1440 * 12, "12 days ago")]
+    public void HowLongAgoIsSaidInWords(int minutes, string said) => Assert.Equal(said, SaveSlots.Ago(Start, Start.AddMinutes(minutes)));
+
     [Fact]
     public void TheFileOnDiskIsTheSaveItself()
     {

@@ -84,6 +84,7 @@ public static class HudParts
         Tween? tween = null;
         void To(float scale, float time)
         {
+            if (Menu.Prefs.Now.ReducedMotion) scale = 1;
             if (!button.IsInsideTree()) return;
             tween?.Kill();
             tween = button.CreateTween();
@@ -127,9 +128,10 @@ public static class HudParts
     {
         var tween = control.HasMeta("hud_tween") ? control.GetMeta("hud_tween").As<Tween>() : null;
         tween?.Kill();
-        if (!control.IsInsideTree())
+        if (!control.IsInsideTree() || Menu.Prefs.Now.ReducedMotion)
         {
             control.Visible = open;
+            control.Scale = Vector2.One;
             control.Modulate = new Color(1, 1, 1, open ? 1 : 0);
             return;
         }

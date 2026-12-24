@@ -519,6 +519,9 @@ public partial class PlayScript : Node
         var w = what.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
         var arg = w.Length > 1 ? w[1] : "";
         var state = _hud.State;
+        // (On the title screen there is no HUD, only things to see.)
+        if (w[0] == "open") return Named(arg) != null ? null : "it is not showing";
+        if (w[0] == "text") return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
         {
@@ -532,8 +535,6 @@ public partial class PlayScript : Node
                 return (arg == "any" ? key.Length > 0 : arg == "none" ? key.Length == 0 : key == arg) ? null : $"it is \"{key}\"";
             }
             case "purse": return state.Marks == Num(arg) ? null : $"it is {state.Marks}";
-            case "open": return Named(arg) != null ? null : "it is not showing";
-            case "text": return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";

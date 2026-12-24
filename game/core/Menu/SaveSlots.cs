@@ -239,6 +239,15 @@ public sealed class SaveSlots
         return line.Length > 40 ? line[..40].TrimEnd() : line;
     }
 
+    /// <summary>"just now", "20 minutes ago", "yesterday", "12 days ago".</summary>
+    public static string Ago(DateTime then, DateTime now)
+    {
+        var gone = now - then;
+        static string Of(double count, string what) => $"{(long)count} {what}{((long)count == 1 ? "" : "s")} ago";
+        return gone.TotalMinutes < 1 ? "just now" : gone.TotalHours < 1 ? Of(gone.TotalMinutes, "minute") : gone.TotalDays < 1 ? Of(gone.TotalHours, "hour")
+            : gone.TotalDays < 2 ? "yesterday" : Of(gone.TotalDays, "day");
+    }
+
     // ---- What is in a save
 
     public static SaveCard Describe(World world, DateTime? now = null)

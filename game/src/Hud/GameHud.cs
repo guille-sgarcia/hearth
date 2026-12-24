@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Hearth.Menu;
 using SimTime = Hearth.Core.Sim.Time;
 using static Hearth.Hud.HudParts;
 
@@ -40,14 +41,15 @@ public partial class GameHud : CanvasLayer
     /// <summary>The HUD's own scale; 0 follows the window (height / 900, at least 1).</summary>
     public float UiScale
     {
-        get => prefs.Scale;
-        set { prefs.Scale = value; prefs.Save(); Relayout(); }
+        get => (float)Prefs.Now.Interface;
+        set { Prefs.Now.Interface = value; Prefs.Save(); }
     }
 
     /// <summary>The scale in use now.</summary>
     public float AppliedScale { get; private set; } = 1;
 
-    internal HudPrefs prefs = HudPrefs.Load();
+    /// <summary>What happens now is not for the player (the title screen, a menu): no lines, no pop-ups.</summary>
+    internal bool Muted;
 
     // The workplace board and the alerts stand in these, and are put away while a pop-up lies over them.
     readonly Control dutyPlace = Place("DutyPlace"), asidePlace = Place("AsidePlace");
@@ -70,7 +72,7 @@ public partial class GameHud : CanvasLayer
     Button followButton = null!, floorButton = null!, wallsButton = null!;
     HBoxContainer bonds = null!;
     string bondsKey = "";
-    Button journalButton = null!, familyButton = null!, moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
+    Button buildButton = null!, journalButton = null!, familyButton = null!, moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
     // The shelf's buttons: all eight in a 4×2 grid when the window is wide enough; on a narrow one
     // the grid keeps Make over, People and Build, and the rest go in the More pop-up.
     GridContainer journal = null!;
@@ -116,8 +118,8 @@ public partial class GameHud : CanvasLayer
         painted = -1;
     }
 
-    void OnNotice(string line) => notices.Enqueue(line);
-    void OnPop(Hearth.Core.Sim.Pop pop) => pops?.Add(pop);
+    void OnNotice(string line) { if (!Muted) notices.Enqueue(line); }
+    void OnPop(Hearth.Core.Sim.Pop pop) { if (!Muted) pops?.Add(pop); }
 
     /// <summary>A live portrait texture; null for the painted one.</summary>
     public Texture2D? PortraitTexture
@@ -129,9 +131,12 @@ public partial class GameHud : CanvasLayer
     public override void _Ready()
     {
         Layer = 10;
-        frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Ignore, Theme = HudTheme.Get() };
+        frame = new Control { Name = "Frame", MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };
         AddChild(frame);
         BuildShelf();
+        // (The shelf has one height: its words go by the interface's size alone.)
+        shelf.Theme = HudTheme.Get();
+        Tips();
 
         prompt = Make<PanelContainer>("PromptPanel", "Prompt");
         prompt.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -188,6 +193,7 @@ public partial class GameHud : CanvasLayer
         popups.Register(morePanel, ToggleMore);
 
         GetViewport().SizeChanged += Relayout;
+        Prefs.Changed += Preferred;
         Relayout();
     }
 
@@ -229,9 +235,8 @@ public partial class GameHud : CanvasLayer
     {
         if (frame == null) return;
         var size = GetViewport().GetVisibleRect().Size;
-        var scale = prefs.Scale > 0 ? prefs.Scale : Mathf.Max(1f, size.Y / DesignHeight);
-        // Never so large that the shelf cannot fit its three parts.
-        scale = Mathf.Min(scale, Mathf.Max(0.75f, size.X / 1180f));
+        // (Never so large that the shelf cannot fit its three parts.)
+        var scale = Prefs.ScaleFor(size);
         AppliedScale = scale;
         Scale = new Vector2(scale, scale);
         frame.Position = Vector2.Zero;
@@ -239,7 +244,33 @@ public partial class GameHud : CanvasLayer
         LayoutFixed();
     }
 
-    public override void _ExitTree() => GetViewport().SizeChanged -= Relayout;
+    public override void _ExitTree()
+    {
+        GetViewport().SizeChanged -= Relayout;
+        Prefs.Changed -= Preferred;
+    }
+
+    /// <summary>The player changed a setting or a key.</summary>
+    void Preferred()
+    {
+        frame.Theme = Prefs.Theme();
+        Tips();
+        Relayout();
+    }
+
+    /// <summary>The hints that name a key, with the player's own.</summary>
+    void Tips()
+    {
+        static string With(string tip, string action) => $"{tip} ({Prefs.Keys.KeyOf(action)})";
+        paceButtons[0].TooltipText = With("Hold the day", "pause");
+        paceButtons[1].TooltipText = With("Day pace", "pace1");
+        paceButtons[2].TooltipText = With("Hurry", "pace2");
+        paceButtons[3].TooltipText = With("Rush", "pace3");
+        buildButton.TooltipText = With("Edit the house: walls, rooms, furniture", "build");
+        journalButton.TooltipText = With("What has happened, day by day", "journal");
+        familyButton.TooltipText = With("The family tree, the little ones, and how long a life is", "family");
+        followButton.TooltipText = With("The camera follows the person you play", "follow");
+    }
 
     /// <summary>Places the parts that hang off the frame's edges.</summary>
     internal void LayoutFixed()
@@ -540,14 +571,13 @@ public partial class GameHud : CanvasLayer
         var makeOver = Button("Button", "Make over", () => Post(new HudCommand.MakeOver(null)), "Change how they look");
         peopleButton = Button("Button", "People", () => menus.TogglePeopleOrHomes(homes: false), "The household: looks and outfits");
         pictureButton = Button("Button", "Picture", () => picture.Toggle(!picture.Root.Visible), "Picture settings");
-        var save = Button("Button", "Save", () => Post(new HudCommand.Save()), "Save the day");
-        var load = Button("Button", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
-        var build = Button("Button", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
+        var menu = Button("Button", "Menu", () => Post(new HudCommand.Menu()), "Hold the day: save, load, settings, quit (Esc)");
+        buildButton = Button("Button", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
         journalButton = Button("Button", "Journal", () => pages.Toggle(!pages.Root.Visible || pages.Root.Modulate.A < 1), "What has happened, day by day (J)");
         familyButton = Button("Button", "Family", () => family.Toggle(!family.Root.Visible || family.Root.Modulate.A < 1), "The family tree, the little ones, and how long a life is (F)");
-        journalButtons = new[] { journalButton, familyButton, homesButton, moneyButton, makeOver, build, peopleButton, pictureButton, save, load };
-        overflowButtons = new[] { familyButton, homesButton, moneyButton, makeOver, pictureButton, save, load };
-        moreButton = Button("Button", "More", () => ToggleMore(!morePanel.Visible || morePanel.Modulate.A < 1), "Homes, money, looks, picture, save and load", toggle: true);
+        journalButtons = new[] { journalButton, familyButton, homesButton, moneyButton, makeOver, buildButton, peopleButton, pictureButton, menu };
+        overflowButtons = new[] { familyButton, homesButton, moneyButton, makeOver, pictureButton, menu };
+        moreButton = Button("Button", "More", () => ToggleMore(!morePanel.Visible || morePanel.Modulate.A < 1), "Family, homes, money, looks, picture and the menu", toggle: true);
         morePanel = Make<PanelContainer>("MenuPanel", "MoreMenu");
         morePanel.Visible = false;
         moreList = Column(4);
@@ -833,28 +863,30 @@ public partial class GameHud : CanvasLayer
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key || session == null) return;
         if (key.CtrlPressed || key.AltPressed || key.MetaPressed) return;
-        switch (key.Keycode)
+        // Keyboard play starts at the shelf's first button (or the open pop-up's). (Tab plays the next person: PlayInput.)
+        if (key.Keycode is Key.Tab or Key.Up or Key.Down or Key.Left or Key.Right && Prefs.ActionOf(e) is null or "next")
         {
-            case Key.Tab when GetViewport().GuiGetFocusOwner() == null:
-                // Keyboard play starts at the shelf's first button (or the open pop-up's).
-                KeyboardNav = true;
-                var open = new Control[] { card.Root, picture.Root, pages.Root, family.Root, menus.People, menus.Homes, morePanel }.FirstOrDefault((c) => c.Visible);
-                (open != null ? FirstFocus(open) : FirstFocus(shelf))?.GrabFocus();
-                break;
-            case Key.J:
+            if (GetViewport().GuiGetFocusOwner() != null) return;
+            KeyboardNav = true;
+            var open = new Control[] { card.Root, picture.Root, pages.Root, family.Root, menus.People, menus.Homes, morePanel }.FirstOrDefault((c) => c.Visible);
+            (open != null ? FirstFocus(open) : FirstFocus(shelf))?.GrabFocus();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        switch (Prefs.ActionOf(e))
+        {
+            case "journal":
                 pages.Toggle(!pages.Root.Visible);
                 break;
-            case Key.F:
+            case "family":
                 family.Toggle(!family.Root.Visible);
                 break;
-            case Key.Space:
+            case "pause":
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);
                 break;
-            case Key.Key1:
-            case Key.Key2:
-            case Key.Key3:
-                SetPace(SimTime.PACE_SCALE[(int)(key.Keycode - Key.Key0)]);
-                break;
+            case "pace1": SetPace(SimTime.PACE_SCALE[1]); break;
+            case "pace2": SetPace(SimTime.PACE_SCALE[2]); break;
+            case "pace3": SetPace(SimTime.PACE_SCALE[3]); break;
             default:
                 return;
         }

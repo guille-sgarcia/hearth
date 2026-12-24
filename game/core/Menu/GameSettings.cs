@@ -21,6 +21,7 @@ public sealed class GameSettings
     /// <summary>The interface's scale; 0 follows the window.</summary>
     public double Interface { get; set; }
     public bool ReducedMotion { get; set; }
+    public bool FullScreen { get; set; }
     /// <summary>The lines over people when something changes: all, few (goals, skills, wants and what goes wrong) or none.</summary>
     public string PopAmount { get; set; } = ALL;
     /// <summary>The camera moves when the pointer rests on the window's edge.</summary>

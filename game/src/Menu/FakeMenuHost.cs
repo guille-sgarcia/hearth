@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+using Hearth.Core.Menu;
+using Hearth.Core.Sim;
+using Hearth.Hud;
+using Hearth.View;
+
+namespace Hearth.Menu;
+
+/// <summary>The menus without the game (<c>HudPreview --menu</c>): real saves of the stand-in world in a folder of their own, and nothing to play.</summary>
+public sealed class FakeMenuHost : IMenuHost
+{
+    readonly FakeHudSession session;
+    public SaveSlots Slots { get; }
+    public SaveCard? Day => SaveSlots.Describe(session.World);
+
+    public FakeMenuHost(FakeHudSession session, bool empty)
+    {
+        this.session = session;
+        var folder = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://preview"), "saves-shown");
+        if (System.IO.Directory.Exists(folder)) System.IO.Directory.Delete(folder, true);
+        Slots = new SaveSlots(folder);
+        if (empty) return;
+        var text = SaveFormat.SaveWorld(session.World, DateTime.UtcNow.ToString("o"));
+        var card = SaveSlots.Describe(session.World);
+        using var picture = GD.Load<Texture2D>("res://ui/preview/backdrop.jpg").GetImage();
+        if (picture.IsCompressed()) picture.Decompress();
+        picture.Resize(320, 180);
+        var thumb = picture.SavePngToBuffer();
+        void Keep(string id, string title, double day, double hoursAgo, byte[]? shown) =>
+            Slots.Write(id, text, card with { Title = title, Day = day, SavedAt = DateTime.UtcNow.AddHours(-hoursAgo).ToString("o") }, shown);
+        Keep("save-1", "Before the move across the lane", 12, 50, thumb);
+        Keep("save-2", "The longest name that a saved day can be", 31, 26, thumb);
+        Keep(SaveSlots.QUICK, "", 32, 3, null);
+        Keep("auto-1", "", 33, 0.2, thumb);
+        Keep("save-3", "Lost to a full disk", 3, 90, null);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(folder, SaveSlots.FOLDER, "save-3.json"), text[..(text.Length / 2)]);
+    }
+
+    static Task<string?> Said(string what)
+    {
+        GD.Print($"[menu] {what}");
+        return Task.FromResult<string?>(null);
+    }
+
+    public Task<string?> Load(string id) => Said($"load {id}");
+    public Task<string?> Save(string id, string title) => Said($"save {id} {title}");
+    public Task<List<StartHome>> Homes() => Task.Run(() => NewGames.Homes(Worlds.CreateLane(7)));
+    public Task<string?> Begin(string householdId, string agentId, bool makeOver) => Said($"begin {householdId} {agentId} {makeOver}");
+    public void Resume() => GD.Print("[menu] resume");
+    public Task<string?> Leave(bool quit, bool save) => Said($"leave quit={quit} save={save}");
+    public void PictureChanged(PictureSettings settings) => GD.Print($"[menu] picture {settings.Quality}");
+}

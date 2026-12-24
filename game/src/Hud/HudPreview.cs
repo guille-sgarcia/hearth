@@ -21,6 +21,7 @@ namespace Hearth.Hud;
 /// <item><c>--fit</c> print what does not fit (<see cref="HudFit"/>): off the edge, cut short, one panel over another.</item>
 /// <item><c>--tour=FILE --into=DIR</c> many stills from one run: a line each of NAME WIDTHxHEIGHT and flags (<c>tools/hud-tour.txt</c>).</item>
 /// <item><c>--family[=ask]</c> a family for the played person, for <c>--open=family</c>; <c>=ask</c> a partner asking for a child.</item>
+/// <item><c>--menu=title|pause|new|load|save|settings:PAGE</c> the menus over it instead of the HUD (<c>+title</c> on the end: from the title screen); <c>--ask</c> with a question open; <c>--no-saves</c>; <c>--text=1.3</c> the words' size.</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>
@@ -91,6 +92,10 @@ public partial class HudPreview : Node
 
     void Setup()
     {
+        // (Never the player's own settings, and each still from the defaults.)
+        Menu.Prefs.Apart(ProjectSettings.GlobalizePath("user://preview"));
+        Menu.Prefs.Now.ReducedMotion = args.ContainsKey("still");
+        if (args.TryGetValue("text", out var words)) Menu.Prefs.Now.TextSize = double.Parse(words, CultureInfo.InvariantCulture);
         args.TryGetValue("shot", out shot);
         frames = args.TryGetValue("frames", out var f) ? int.Parse(f) : 40;
         session = new FakeHudSession(args.TryGetValue("seed", out var seed) ? double.Parse(seed, CultureInfo.InvariantCulture) : 1) { Name = "Session" };
@@ -126,7 +131,7 @@ public partial class HudPreview : Node
         AddChild(session);
 
         hud = new GameHud { Name = "Hud" };
-        if (args.TryGetValue("scale", out var scale)) hud.prefs.Scale = float.Parse(scale, CultureInfo.InvariantCulture);
+        if (args.TryGetValue("scale", out var scale)) Menu.Prefs.Now.Interface = float.Parse(scale, CultureInfo.InvariantCulture);
         // A plain stand-in for the play camera, so the action card has somewhere to hang.
         hud.Project = (p) =>
         {
@@ -139,7 +144,16 @@ public partial class HudPreview : Node
         // (Only once it is in the tree: its parts are made then.)
         hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Attach(session);
+        AddChild(hints = new Menu.Hints());
+        if (args.ContainsKey("menu"))
+        {
+            hud.Visible = false;
+            AddChild(menu = new Menu.MenuLayer(new Menu.FakeMenuHost(session, args.ContainsKey("no-saves"))));
+        }
     }
+
+    Menu.MenuLayer? menu;
+    Menu.Hints? hints;
 
     /// <summary><c>--family</c>: the played person with a partner, a baby, a child at school, parents and a niece; <c>--family=ask</c>: a partner asking.</summary>
     static void FamilyOf(World world, bool ask)
@@ -255,6 +269,7 @@ public partial class HudPreview : Node
     {
         frame++;
         if (frame == 3) Open();
+        if (frame == 3 && menu != null) menu.Preview(args["menu"], args.ContainsKey("ask"));
         if (frame == frames - 25 && args.ContainsKey("pops")) Pops();
         if (frame == 4 && args.TryGetValue("toast", out var toast)) hud.Toast(toast);
         if (args.TryGetValue("keys", out var keys))
@@ -270,12 +285,13 @@ public partial class HudPreview : Node
         }
         if (shot != null && frame == frames)
         {
-            if (args.ContainsKey("fit")) foreach (var fault in hud.Fit()) GD.Print($"OVERFLOW {System.IO.Path.GetFileNameWithoutExtension(shot)}: {fault}");
+            if (args.ContainsKey("fit")) foreach (var fault in menu?.Fit() ?? hud.Fit()) GD.Print($"OVERFLOW {System.IO.Path.GetFileNameWithoutExtension(shot)}: {fault}");
             var image = GetViewport().GetTexture().GetImage();
             image.SavePng(shot);
             GD.Print($"[hud] saved {shot}");
             if (stops.Count == 0) { GetTree().Quit(); return; }
-            foreach (var old in new Node[] { hud, session }) { RemoveChild(old); old.QueueFree(); }
+            foreach (var old in new Node?[] { hud, session, menu, hints }) { if (old == null) continue; RemoveChild(old); old.QueueFree(); }
+            menu = null;
             NextStop();
         }
     }

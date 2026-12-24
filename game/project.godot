@@ -19,6 +19,10 @@ window/vsync/vsync_mode=1
 
 project/assembly_name="Hearth"
 
+[gui]
+
+timers/tooltip_delay_sec=100000.0
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
