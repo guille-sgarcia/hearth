@@ -36,7 +36,7 @@ Everything here is shader code and patterns drawn by code: no photographs, scans
 - **`FaceSpots`** measures the face once (lips' edges, nose, chin, ears). **`Beard`** is a cover function shared with the skin's shader (stubble is only that) and, for longer styles, tufts of alpha-cut hair.
   Beards and piercings carry the body vertex each point follows (`MeshData.Follow`), so they take the face's moves as blend shapes; the lighter copies drop these.
 - **`Jewellery`**: each ear has its own earring, upper ears, nose, brows and lip their own piercings. Earrings are rigid on the head: they do not swing.
-- **`Hat`**: knit, cap and brim; the hair under one is pressed to the head. Random looks never deal a hat (weight 0).
+- **`Hat`**: knit, cap and brim; the hair under one is pressed to the head. Random looks never deal a hat (only ever chosen).
 
 ## Age
 

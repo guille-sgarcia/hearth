@@ -226,7 +226,7 @@ public class CatalogueTests
     [Fact]
     public void HatsAreChosenNeverDealt()
     {
-        foreach (var hat in Live("hat").Where((i) => !i.None)) Assert.Equal(0, hat.Weight ?? 1);
+        Assert.Empty(LookDefaults.Candidates(CAT, "hat", true));
         Assert.Equal(new[] { "hat.brim", "hat.cap", "hat.knit" }, Live("hat").Where((i) => !i.None).Select((i) => i.Id).OrderBy((x) => x, StringComparer.Ordinal));
     }
 
