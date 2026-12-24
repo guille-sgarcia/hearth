@@ -7,6 +7,17 @@ namespace Hearth.Hud;
 public static class CardPlace
 {
     /// <summary>
+    /// Where something that follows a person goes so as not to lie on <paramref name="board"/>: slid left of it or
+    /// under it, whichever is nearer. Clear of it, its own place.
+    /// </summary>
+    public static Vector2 Beside(Rect2 rect, Rect2 board)
+    {
+        if (!rect.Intersects(board)) return rect.Position;
+        float left = rect.End.X - board.Position.X, down = board.End.Y - rect.Position.Y;
+        return left <= down ? rect.Position - new Vector2(left, 0) : rect.Position + new Vector2(0, down);
+    }
+
+    /// <summary>
     /// The place nearest <paramref name="rect"/>'s own where it covers none of <paramref name="keeps"/> and stays in
     /// <paramref name="within"/>. The only places worth trying are its own and those flush against an edge of
     /// something in the way. With none free, its own (kept inside).

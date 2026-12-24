@@ -121,6 +121,12 @@ public static partial class Actions
         });
     }
 
+    /// <summary>A walk that something else took the place of: what it was heading for is free again.</summary>
+    internal static void DropWalk(World world, Agent agent, Action walk)
+    {
+        if (walk.Type == "go" && walk.Next != null) ReleaseFollowup(world, agent, walk.Next);
+    }
+
     /// <summary>Seconds a walk may go without getting any closer before it is given up.</summary>
     const double WALK_PATIENCE = 8;
 
@@ -960,6 +966,8 @@ public static partial class Actions
             var blocking = Channels.BlocksOf(probe);
             var approach = ObjectActions.ApproachOf(world, obj, agent.Id, next.Clip);
             var here = CanLayerHere(agent, followup, approach.X, approach.Z, StoryOf(obj));
+            // (Sleep takes the hands too. In a lived world it waits its turn on the list, or it would push out whatever comes before it.)
+            if (blocking.Length > 0 && Rhythm.On(world) && (channels.Posture != null || channels.Hands != null)) return;
             if (blocking.Length == 0 && !here && channels.Posture != null) return;
             if (blocking.Length == 0 && (channels.Get(channel) != null || Channels.IsBlocked(channels, channel))) return;
             queue.RemoveAt(0);

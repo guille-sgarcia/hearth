@@ -387,18 +387,21 @@ public partial class Studio : Node3D
         for (int i = 0; i < _people.Count; i++)
         {
             float x = _startX[i];
-            if (m.Seat is { } seat) Block(new(0.5f, seat, 0.46f), new(x, seat / 2, -0.05f), new Color(0.45f, 0.36f, 0.28f));
+            if (m.Seat is { } seat) Block(new(0.5f, seat, 0.38f), new(x, seat / 2, -0.09f), new Color(0.45f, 0.36f, 0.28f));
             if (m.Bed is { } bed && _made is null) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
             if (m.Name == "stairs") for (int k = 0; k < 8; k++) Block(new(0.7f, (k + 1) * 0.17f, 0.29f), new(x, (k + 1) * 0.085f, 0.745f + k * 0.29f), new Color(0.6f, 0.58f, 0.55f));
         }
     }
 
     /// <summary>One frame of --motion, sixty to the second whatever the machine does; a picture when its time has come.</summary>
+    int _waited;
     void Film()
     {
         var m = _film[_reel];
         float from = m.From, to = m.To, due = from + (to - from) * (_pictures.Count - _reel * _cols) / Math.Max(1, _cols - 1);
-        // (A picture shows what the frame before it set.)
+        // (A picture shows what the frame before it set; a reel's first is given two more, for it could still be the frame from before the film.)
+        if (_drawn && _pictures.Count == _reel * _cols && ++_waited < 3) return;
+        _waited = 0;
         if (_drawn && GetViewport().GetTexture()?.GetImage() is { } image)
         {
             image.Resize(image.GetWidth() / 2, image.GetHeight() / 2, Image.Interpolation.Lanczos);
@@ -421,10 +424,10 @@ public partial class Studio : Node3D
                 m.Drive(q, _filmTime);
                 p.Film(1 / 60f, m.Wind, _startX[_people.IndexOf(p)]);
             }
-            if (_made?.Duvet is not null && _filmTime >= 0.4f)
+            if (_made?.Duvet is not null && (_duvet is not null || _people[0].Kind == PoseKind.Sleep))
             {
                 if (_duvet is null) AddChild(_duvet = new DuvetView(_made, _people[0], false));
-                if (IsInstanceValid(_duvet) && !_duvet.IsQueuedForDeletion() && !_duvet.Step(_people[0], _people[0].Kind == PoseKind.Sleep, 1 / 60f)) _duvet.Release();
+                if (IsInstanceValid(_duvet) && !_duvet.IsQueuedForDeletion() && !_duvet.Step(_people[0], _people[0].Kind == PoseKind.Sleep, 1 / 60f, _people[0].Kind == PoseKind.Sit)) _duvet.Release();
             }
             if (_changed is not null && _filmTime >= _changeAt)
             {

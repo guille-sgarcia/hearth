@@ -203,6 +203,7 @@ public static class HomePurse
         if (obj == null || BetterOf(world, agent, obj) is not { } buy) return (false, "There is no better one to be had");
         if (!Link.SpendPurse(world, agent, buy.Marks, agent.HomeChunkId, "better")) return (false, $"{buy.Label} is {JsNumber.Format(buy.Marks)} marks. {buy.Why}");
         Book(world).Better[obj.Id] = Grade(world, obj.Id) + 1;
+        HomeRooms.Forget(world);
         foreach (var other in world.Agents)
             if (other.HouseholdId == agent.HouseholdId) Life.AddMoodlet(world, other, "new-piece", $"{buy.Label}, new", 5, "happy", 1440);
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId)?.Name ?? "home";

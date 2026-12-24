@@ -16,6 +16,9 @@ public struct Placement
     public float Seat;
     /// <summary>Lying in bed: the bed's centre and the way its foot points.</summary>
     public bool InBed;
+    /// <summary>Getting into a bed or out of it, sat up on it: from where they stood by it, and how far on (0..1).</summary>
+    public bool OnBed;
+    public float FromX, FromZ, On;
     public bool Hidden, Talking, Eating, Working, Sleeping;
     /// <summary>Follow the sim's own heading (a walk) rather than this yaw.</summary>
     public bool FreeYaw;
@@ -253,6 +256,14 @@ public static class Placing
         if (seated)
         {
             place.Kind = Down(u, agent.Stage == "exit") ? PoseKind.Sit : PoseKind.Idle;
+            // (In bed the legs go along it: sat on its middle they went through it to the floor.)
+            if (clip is "sleep" or "nap" && obj.Kind == "bed")
+            {
+                place.OnBed = true;
+                (place.FromX, place.FromZ, place.On) = ((float)obj.UseX, (float)obj.UseZ, Math.Clamp((u - 0.15f) / 0.75f, 0, 1));
+                (place.X, place.Z) = ((float)obj.UseX + fx * full * Smooth(place.On), (float)obj.UseZ + fz * full * Smooth(place.On));
+            }
+            if (place.OnBed) place.Kind = u > (agent.Stage == "exit" ? 0.35f : 0.3f) ? PoseKind.Sit : PoseKind.Idle;
             place.Seat = obj.Kind == "bed" ? 0.5f : fixture == "toilet" || clip == "toilet" ? 0.46f : ContactHeight(clip, fixture);
         }
         else if (Handy.Contains(clip) && u > 0.35f) place.Kind = PoseKind.Work;

@@ -165,6 +165,9 @@ public static class HairBuilder
         var min = pivot + new Vector3(-0.16f, low, -0.24f);
         var max = pivot + new Vector3(0.16f, cy + ry + 0.04f, 0.16f);
         var f = Field.Create(min, max, Cell);
+        float over = Outfit.Worn(look);
+        // Over the shoulders, the chest and the back it is groomed onto what is worn there.
+        float Clad(float x, float y, float z) => body.Sample(x, y, z) - over * Smooth(m.ShoulderY + 0.07f, m.ShoulderY - 0.05f, y);
         System.Threading.Tasks.Parallel.For(0, f.Nz, k =>
         {
             int at = k * f.Nx * f.Ny;
@@ -172,8 +175,8 @@ public static class HairBuilder
                 for (int i = 0; i < f.Nx; i++, at++)
                 {
                     float x = f.Ox + i * Cell, y = f.Oy + j * Cell, z = f.Oz + k * Cell;
-                    // (A shell that reaches a little way under the skin, so the edge you see is where it comes out of it.)
-                    float skin = body.Sample(x, y, z);
+                    // (A shell that reaches a little way under the skin, or what is worn over it, so the edge you see is where it comes out of it.)
+                    float skin = Clad(x, y, z);
                     float dd = Dist(x - pivot.X, y - pivot.Y, z - pivot.Z, skin);
                     f.Data[at] = Field.Smax(dd, -(skin + 0.007f), 0.003f);
                 }
@@ -208,8 +211,8 @@ public static class HairBuilder
         {
             Style = style, Feminine = fem, Cy = cy, Cz = cz, Rx = rx, Ry = ry, Rz = rz,
             EyeY = eyeY, ChinY = chinY, FaceHalf = faceHalf, FringeY = fringeY, Part = part, Bottom = bottom, ShoulderY = shoulderY,
-            Under = (x, y, z) => MathF.Min(f.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z), body.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z)),
-            Body = (x, y, z) => body.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z),
+            Under = (x, y, z) => MathF.Min(f.Sample(x + pivot.X, y + pivot.Y, z + pivot.Z), Clad(x + pivot.X, y + pivot.Y, z + pivot.Z)),
+            Body = (x, y, z) => Clad(x + pivot.X, y + pivot.Y, z + pivot.Z),
             Line = line.Inside,
             Knot = knot, Tail = tied ? TailAt : null, TailLength = tailLength,
         };

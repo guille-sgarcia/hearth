@@ -77,6 +77,9 @@ public static class HomeRooms
         return cache;
     }
 
+    /// <summary>Something the rooms are scored from changed in place (a better piece bought): score them again when next asked.</summary>
+    internal static void Forget(World world) => CACHES.Remove(world);
+
     static bool Edited(World world, string structureId) =>
         world.Building is { } model && model.AdoptedStructureId == structureId && model.Walls.Count > 0;
 
@@ -126,6 +129,11 @@ public static class HomeRooms
             }
         }
         if (placed) things.AddRange(RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece, FixtureDecor));
+        // Better things make a room nicer to be in, in a house nobody has built on as well.
+        if (structureId != null && !bakedOnly)
+            foreach (var obj in world.Objects)
+                if (obj.ChunkId == structureId && HomePurse.Grade(world, obj.Id) is > 0 and var grade)
+                    things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, "", 0, 0, 0) { Grade = grade });
         var windows = RoomScores.WindowsOf(model);
         if (structureId != null) windows.AddRange(BakedWindows(model, structureId));
         return RoomScores.Score(model, things, windows);

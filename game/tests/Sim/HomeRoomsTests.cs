@@ -189,4 +189,35 @@ public class HomeRoomsTests
         Assert.Equal("moss-house", kept.House);
         Assert.Equal(new[] { "maren" }, kept.Seen);
     }
+
+    /// <summary>"A real home" asks for rooms that feel wonderful: reachable by buying better things, without building.</summary>
+    [Fact]
+    public void EveryHouseCanBeMadeARealHomeWithoutBuilding()
+    {
+        try
+        {
+            BuildLife.ResetPublished();
+            var world = Worlds.CreateLane(7);
+            Life.Ensure(world);
+            var bad = new List<string>();
+            foreach (var home in world.Households.Where((h) => h.MemberIds.Count > 0))
+            {
+                var me = P(world, home.MemberIds[0]);
+                var before = HomeRooms.HouseScore(world, home.HomeChunkId);
+                while (true)
+                {
+                    world.Economy = world.Economy with { Households = world.Economy.Households.Select((h) => h.Id == home.Id ? h with { Marks = 500, Envelopes = Hearth.Core.Economy.Money.Allocate(500, h.BudgetShares) } : h).ToList() };
+                    if (HomePurse.Offers(world, me).FirstOrDefault() is not { } buy) break;
+                    Assert.True(HomePurse.Better(world, me, buy.Target).Ok);
+                }
+                var rooms = HomeRooms.Of(world, home.HomeChunkId);
+                var best = rooms.Where((r) => r.Kind != "bathroom").Max((r) => r.Score);
+                var house = HomeRooms.HouseScore(world, home.HomeChunkId);
+                output.WriteLine($"{home.Id}: {before} -> {house}, best {best}: {string.Join(" | ", rooms.Select((r) => $"{r.Kind} {r.Area} {r.Score} ({RoomScores.FactorLine(r)})"))}");
+                if (best < 3 || house < 2) bad.Add($"{home.Id} best {best}, house {house}");
+            }
+            Assert.True(bad.Count == 0, string.Join("; ", bad));
+        }
+        finally { Done(); }
+    }
 }

@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>
+/// The lane under a player who does anything (<see cref="Soak"/>). The short run is a test; the long one is a tool:
+/// <c>game/tools/soak.sh [days] [seeds]</c>, which sets <c>HEARTH_SOAK=days:from-to</c>.
+/// </summary>
+[Collection("Walk field")]
+public class SoakTests
+{
+    readonly ITestOutputHelper _output;
+    public SoakTests(ITestOutputHelper output) => _output = output;
+
+    void Say(Soak soak, double seed)
+    {
+        var line = $"seed {seed}: {soak.Faults.Count} faults; {string.Join(", ", soak.Asked.Select((p) => $"{p.Key} {p.Value.Done}/{p.Value.Done + p.Value.Refused}"))}";
+        _output.WriteLine(line);
+        if (Environment.GetEnvironmentVariable("HEARTH_SOAK") != null) Console.WriteLine(line);
+        foreach (var fault in soak.Faults)
+        {
+            _output.WriteLine("  " + fault);
+            if (Environment.GetEnvironmentVariable("HEARTH_SOAK") != null) Console.WriteLine("  " + fault);
+        }
+    }
+
+    [Theory]
+    [InlineData(7, 4)]
+    [InlineData(19, 4)]
+    public void AnythingThePlayerDoesLeavesTheLaneSound(double seed, int days)
+    {
+        var soak = new Soak(seed);
+        soak.Run(days, reloadEvery: 2);
+        Say(soak, seed);
+        Assert.True(soak.Faults.Count == 0, string.Join("\n", soak.Faults));
+    }
+
+    /// <summary>For finding what a save leaves out: <c>HEARTH_PARTING=days:from-to</c> says where a copy loaded after so many days first goes its own way, eight times a seed.</summary>
+    [Fact]
+    public void WhereASaveParts()
+    {
+        if (Environment.GetEnvironmentVariable("HEARTH_PARTING") is not { Length: > 0 } asked) return;
+        var parts = asked.Split(':', '-');
+        for (var seed = int.Parse(parts[1]); seed <= int.Parse(parts[2]); seed++)
+        {
+            var soak = new Soak(seed);
+            soak.Run(int.Parse(parts[0]));
+            for (var spot = 0; spot < 8; spot++) Console.WriteLine($"seed {seed} spot {spot}: {soak.FirstParting(seed * 100 + spot) ?? "never"}");
+        }
+    }
+
+    [Fact]
+    public void TheLongRun()
+    {
+        if (Environment.GetEnvironmentVariable("HEARTH_SOAK") is not { Length: > 0 } asked) return;
+        var parts = asked.Split(':');
+        var days = int.Parse(parts[0]);
+        var span = (parts.Length > 1 ? parts[1] : "1-20").Split('-');
+        var faults = new List<string>();
+        for (var seed = int.Parse(span[0]); seed <= int.Parse(span[^1]); seed++)
+        {
+            var soak = new Soak(seed);
+            soak.Run(days);
+            Say(soak, seed);
+            faults.AddRange(soak.Faults);
+        }
+        Assert.True(faults.Count == 0, string.Join("\n", faults));
+    }
+}
