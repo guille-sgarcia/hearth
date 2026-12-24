@@ -48,6 +48,10 @@ public partial class PeopleView : Node3D
         /// <summary>Eyes on whoever they reacted to, for a moment (null: looking anywhere but).</summary>
         public string? ReactLook;
         public float ReactLeft;
+        /// <summary>The use under way (piece and clip), its own throw of the dice, and the top it is done at.</summary>
+        public string? Using;
+        public double Roll;
+        public float? Top;
         public string? Glance;
         public float GlanceLeft;
         /// <summary>The cover over them, asleep.</summary>
@@ -539,7 +543,56 @@ public partial class PeopleView : Node3D
             }
             rig.React = (kind, agent.ReactStamp);
         }
+        // What the body is at: a piece in use, a shift, a happening, a row, or nothing, by how they feel.
+        var act = ActOf(rig, person, agent, place, snap);
+        person.Do(act, act is null ? null : rig.Top);
         person.LookTarget = LookFor(rig, person, agent, place, snap);
+    }
+
+    /// <summary>The act (core/Sim/Live/Acts) for what someone is doing now; null while they are on the way to it or asleep.</summary>
+    Act? ActOf(Rig rig, Person person, in AgentSnapshot agent, in Placement place, SimSnapshot snap)
+    {
+        if (place.Sleeping || person.Kind is PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) return null;
+        if (agent.Action == "use" && agent.ObjectId is { } id && _objects.TryGetValue(id, out var obj))
+        {
+            var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
+            var use = id + " " + clip;
+            if (use != rig.Using) { rig.Using = use; rig.Roll = _random.NextDouble(); rig.Top = null; }
+            if (agent.Stage is not (null or "hold")) return null;
+            rig.Top ??= TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
+            var act = Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
+            // (Free hands on a seat go by the mood.)
+            if (act.Id == "sit") return IdleOf(person, agent, snap);
+            return act;
+        }
+        rig.Using = null;
+        if (place.Talking)
+        {
+            if (person.Kind != PoseKind.Talk) return null;
+            return Acts.ForTone(agent.TalkTone, person.Speaking);
+        }
+        if (agent.Action == "shift") { rig.Top = Placing.TopOf("cook", ""); return Acts.ForAction("shift"); }
+        if (agent.LingerAt is { } at) { rig.Top = at == "planting" ? 0 : 0.8f; return Acts.ForAction("linger", at); }
+        if (agent.Posture is "go" or "ride" || agent.Held != null) return null;
+        return IdleOf(person, agent, snap);
+    }
+
+    Act IdleOf(Person person, in AgentSnapshot agent, SimSnapshot snap)
+    {
+        var outside = agent.Story <= 0 && Hearth.Core.Sim.Layout.InsideClosedHouse(agent.X, agent.Z) == null && !Weathers.IsSheltered(agent.X, agent.Z);
+        return Acts.Idle(agent.Emotion, agent.EmotionStrength, person.Kind == PoseKind.Sit, outside, snap.Celsius, agent.Nature);
+    }
+
+    /// <summary>The height over the floor of what is drawn in front of someone at a counter, a desk or a table, near <paramref name="usual"/> (null: no top).</summary>
+    float? TopAhead(Person person, float? usual, float floor)
+    {
+        if (usual is not { } y || GetWorld3D()?.DirectSpaceState is not { } space) return usual;
+        var ahead = person.Position + new Vector3(MathF.Sin(person.Rotation.Y), 0, MathF.Cos(person.Rotation.Y)) * 0.36f;
+        _ray.From = new Vector3(ahead.X, floor + y + 0.35f, ahead.Z);
+        _ray.To = new Vector3(ahead.X, floor + y - 0.25f, ahead.Z);
+        using var hit = space.IntersectRay(_ray);
+        // (Something stood on it, or a box drawn round the whole piece: the usual height is nearer the truth.)
+        return hit.Count > 0 && ((Vector3)hit[Position]).Y - floor is var top && MathF.Abs(top - y) < 0.13f ? top : y;
     }
 
     /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>

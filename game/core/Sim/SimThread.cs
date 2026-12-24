@@ -80,6 +80,13 @@ public readonly record struct AgentSnapshot(
     public string? ReactKind { get; init; }
     public string? ReactTarget { get; init; }
     public double ReactStamp { get; init; } = -1;
+    // What the body is at (core/Sim/Live/Acts).
+    /// <summary>The running use's label ("Cook, slamming things"), the tone of the conversation they are in, and the kind of happening they stand about at; null outside one.</summary>
+    public string? UseLabel { get; init; }
+    public string? TalkTone { get; init; }
+    public string? LingerAt { get; init; }
+    /// <summary>Their nature (never edited once a person is made).</summary>
+    public Traits? Nature { get; init; }
     /// <summary>What is in hand: "groceries", "plate", "book", "umbrella", or null.</summary>
     public string? Held { get; init; }
     /// <summary>"full", "low" or "off".</summary>
@@ -500,6 +507,10 @@ static class AgentSnapshotLive
             ReactTarget = agent.Life.React?.TargetId,
             ReactStamp = agent.Life.React?.At ?? -1,
             Held = Live.Held(world, agent),
+            UseLabel = agent.Action is { Type: "use" } use ? use.Label : null,
+            TalkTone = SocialModel.GroupOf(world, agent.Id)?.Tone,
+            LingerAt = agent.Channels?.Posture is { Type: "linger" } linger ? Happenings.EventById(world, linger.EventId)?.Kind : null,
+            Nature = agent.Traits,
             Autonomy = Autonomy.LevelOf(agent),
             WhyWhat = agent.Life.WhyWhat,
             Why = agent.Life.Why,

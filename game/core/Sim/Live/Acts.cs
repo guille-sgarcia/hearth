@@ -4,8 +4,8 @@ using System.Linq;
 
 namespace Hearth.Core.Sim;
 
-/// <summary>One thing a body keeps doing in an act: a looping clip, what is in the other hand for it, and how often it comes up beside the act's others.</summary>
-public sealed record ActMove(string Clip, string? Tool = null, double Weight = 1);
+/// <summary>One thing a body keeps doing in an act: a looping clip, the things it is done with (in a hand, or set down in front), and how often it comes up beside the act's others.</summary>
+public sealed record ActMove(string Clip, double Weight = 1, params string[] With);
 
 /// <summary>
 /// What a body does through one action. The moves take turns while the action lasts; the opening plays
@@ -40,7 +40,7 @@ public sealed record TalkAct(string Clip, string Face, double Strength = 1);
 /// </summary>
 public static class Acts
 {
-    static ActMove M(string clip, string? tool = null, double weight = 1) => new(clip, tool, weight);
+    static ActMove M(string clip, double weight = 1, params string[] with) => new(clip, weight, with);
     static ActAside A(string clip, string face = "", double weight = 1) => new(clip, face, weight);
 
     static readonly Act[] ALL =
@@ -51,30 +51,33 @@ public static class Acts
         new("standing", "", Array.Empty<ActMove>()) { Loose = true },
 
         // ---- the kitchen
-        new("cook", "focus", new[] { M("stir", "spoon", 3), M("chop", "knife", 3) }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("wipe brow", "effort"), A("season", "focus", 2) } },
-        new("cook with care", "focus", new[] { M("stir", "spoon", 2), M("chop", "knife", 2) }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("season", "focus", 2) }, Every = 5 },
-        new("cook angrily", "stern", new[] { M("chop hard", "knife") }) { Opening = "reach out", Asides = new[] { A("wipe brow", "stern"), A("huff", "stern", 2) }, Every = 5 },
-        new("grill", "focus", new[] { M("stir", "spoon", 1), M("turn over", "fork", 3) }) { Asides = new[] { A("wave smoke", "disgust", 2), A("taste", "savour"), A("wipe brow", "effort") } },
-        new("fridge snack", "", new[] { M("nibble") }) { Opening = "open door", Asides = new[] { A("bite", "savour") }, Every = 2.4 },
-        new("eat standing", "", new[] { M("pick at plate", "fork") }) { Opening = "reach up", Asides = new[] { A("bite", "savour") }, Every = 2.6 },
-        new("eat", "", new[] { M("fork and plate", "fork") }) { Asides = new[] { A("bite seated", "savour", 5), A("look up", "") }, Every = 2.6 },
+        new("cook", "focus", new[] { M("stir", 3, "spoon", "pan"), M("chop", 3, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("wipe brow", "effort"), A("season", "focus", 2) } },
+        new("cook with care", "focus", new[] { M("stir", 2, "spoon", "pan"), M("chop", 2, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("season", "focus", 2) }, Every = 5 },
+        new("cook angrily", "stern", new[] { M("chop hard", 1, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("wipe brow", "stern"), A("huff", "stern", 2) }, Every = 5 },
+        new("grill", "focus", new[] { M("stir", 1, "spoon", "pan"), M("turn over", 3, "turner") }) { Asides = new[] { A("wave smoke", "disgust", 2), A("taste", "savour"), A("wipe brow", "effort") } },
+        new("fridge snack", "", new[] { M("nibble", 1, "bowl in hand") }) { Opening = "open door", Asides = new[] { A("bite", "savour") }, Every = 2.4 },
+        new("eat standing", "", new[] { M("pick at plate", 1, "fork", "plate in hand") }) { Opening = "reach up", Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
+        new("eat", "", new[] { M("fork and plate", 1, "fork", "plate") }) { Asides = new[] { A("fork bite", "savour", 5), A("look up", "") }, Every = 2.6 },
 
         // ---- the bathroom and the washing
         new("wash hands", "focus", new[] { M("rub hands") }) { Opening = "reach out", Asides = new[] { A("splash face", "scrunch", 2), A("shake hands dry", "") } },
-        new("brush teeth", "scrub", new[] { M("brush teeth", "toothbrush") }) { Opening = "reach out", Asides = new[] { A("lean and spit", "scrunch") }, Every = 8 },
-        new("shower", "bliss", new[] { M("wash hair", null, 2), M("scrub arms", null, 1) }) { Asides = new[] { A("face up", "bliss", 2) } },
-        new("bath", "bliss", new[] { M("soak", null, 2), M("scrub arms seated", null, 1) }) { Asides = new[] { A("sigh", "bliss") }, Every = 11 },
+        new("brush teeth", "scrub", new[] { M("brush teeth", 1, "toothbrush") }) { Opening = "reach out", Asides = new[] { A("lean and spit", "scrunch") }, Every = 8 },
+        new("shower", "bliss", new[] { M("wash hair", 2), M("scrub arms") }) { Asides = new[] { A("face up", "bliss", 2) } },
+        new("bath", "bliss", new[] { M("soak", 2), M("scrub arms seated") }) { Asides = new[] { A("sigh", "bliss") }, Every = 11 },
         new("toilet", "", new[] { M("wait seated") }) { Asides = new[] { A("look up", "") }, Every = 12 },
         new("load clothes", "focus", new[] { M("load") }) { Asides = new[] { A("press button", "focus") } },
-        new("fold clothes", "focus", new[] { M("fold") }) { Asides = new[] { A("reach out", "focus") } },
+        new("fold clothes", "focus", new[] { M("fold", 1, "cloth") }) { Asides = new[] { A("reach out", "focus") } },
 
         // ---- the house
         new("make bed", "focus", new[] { M("smooth sheet") }) { Asides = new[] { A("shake out", "effort", 2) }, Every = 4 },
         new("shake rug", "scrunch", new[] { M("shake cloth") }) { Asides = new[] { A("wave smoke", "disgust") }, Every = 5 },
-        new("sweep", "focus", new[] { M("sweep", "broom") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 9 },
-        new("water plant", "tender", new[] { M("pour", "watering can") }) { Asides = new[] { A("lean in", "tender") }, Every = 5 },
+        new("sweep", "focus", new[] { M("sweep", 1, "broom") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 9 },
+        new("water plant", "tender", new[] { M("pour", 1, "watering can") }) { Asides = new[] { A("lean in", "tender") }, Every = 5 },
         new("switch", "", new[] { M("hold switch") }) { Opening = "reach out" },
         new("admire", "tender", new[] { M("hand on chin") }) { Asides = new[] { A("nod", "smile"), A("lean in", "surprise") }, Every = 5 },
+
+        new("rock the baby", "tender", new[] { M("rock") }) { Asides = new[] { A("chuckle", "smile") }, Every = 8 },
+        new("change the baby", "focus", new[] { M("fold") }) { Asides = new[] { A("lean in", "smile", 2), A("wave smoke", "disgust") }, Every = 4 },
 
         // ---- sitting about
         new("sit", "", new[] { M("rest seated") }) { Loose = true, Asides = new[] { A("look round", ""), A("stretch", "") }, Every = 13 },
@@ -85,30 +88,30 @@ public static class Acts
 
         // ---- the desk and the shelf
         new("type", "focus", new[] { M("type") }) { Asides = new[] { A("look up", "", 2), A("scratch head", "puzzle"), A("stretch", "yawn") }, Every = 11 },
-        new("computer", "", new[] { M("mouse", null, 2), M("type", null, 1) }) { Asides = new[] { A("fist up", "delight", 2), A("lean in", "surprise", 2), A("throw hands", "stern") }, Every = 8 },
-        new("write", "focus", new[] { M("write", "pen", 2), M("type", null, 1) }) { Asides = new[] { A("scratch head", "puzzle", 2), A("look up", "", 2), A("nod", "smile") }, Every = 8 },
-        new("study", "focus", new[] { M("write", "pen", 1), M("pore over", null, 2) }) { Asides = new[] { A("scratch head", "puzzle", 2), A("rub neck", "effort") }, Every = 9 },
-        new("read", "focus", new[] { M("read") }) { Asides = new[] { A("turn page", "", 4), A("chuckle", "smile") }, Every = 6 },
-        new("read poetry", "tender", new[] { M("read") }) { Asides = new[] { A("turn page", "", 2), A("heart", "tender", 1), A("sigh", "bliss") }, Every = 6 },
+        new("computer", "", new[] { M("mouse", 2), M("type") }) { Asides = new[] { A("fist up", "delight", 2), A("lean in", "surprise", 2), A("throw hands", "stern") }, Every = 8 },
+        new("write", "focus", new[] { M("write", 2, "pen", "paper"), M("type") }) { Asides = new[] { A("scratch head", "puzzle", 2), A("look up", "", 2), A("nod", "smile") }, Every = 8 },
+        new("study", "focus", new[] { M("write", 1, "pen", "paper"), M("pore over", 2, "paper") }) { Asides = new[] { A("scratch head", "puzzle", 2), A("rub neck", "effort") }, Every = 9 },
+        new("read", "focus", new[] { M("read", 1, "book in hand") }) { Asides = new[] { A("turn page", "", 4), A("chuckle", "smile") }, Every = 6 },
+        new("read poetry", "tender", new[] { M("read", 1, "book in hand") }) { Asides = new[] { A("turn page", "", 2), A("heart", "tender", 1), A("sigh", "bliss") }, Every = 6 },
         new("browse shelf", "", new[] { M("browse") }) { Asides = new[] { A("reach up", ""), A("turn page", "puzzle") }, Every = 5 },
 
         // ---- screens, sound and the telephone
         new("watch television", "", new[] { M("watch screen") }) { Asides = new[] { A("laugh seated", "delight", 3), A("gasp", "surprise", 2), A("lean in", "worry", 2), A("yawn", "yawn"), A("point at screen", "delight") }, Every = 6 },
-        new("telephone", "", new[] { M("phone to ear", "phone") }) { Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },
+        new("telephone", "", new[] { M("phone to ear", 1, "phone") }) { Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },
         new("listen to music", "bliss", new[] { M("groove") }) { Asides = new[] { A("nod", "smile"), A("snap fingers", "smile", 2) }, Every = 5 },
         new("dance", "delight", new[] { M("dance step"), M("dance swing") }) { Asides = new[] { A("fist up", "delight") }, Every = 7 },
-        new("play guitar", "bliss", new[] { M("strum", "guitar") }) { Asides = new[] { A("nod", "smile") }, Every = 6 },
-        new("exercise", "effort", new[] { M("squat", null, 2), M("arm raises", null, 1) }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
+        new("play guitar", "bliss", new[] { M("strum") }) { Asides = new[] { A("nod", "smile") }, Every = 6 },
+        new("exercise", "effort", new[] { M("squat", 2), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
 
         // ---- at work, and out in the lane
-        new("shift", "focus", new[] { M("sort"), M("write standing", "pen", 0.6) }) { Asides = new[] { A("look up", "", 2), A("reach out", "", 2), A("wipe brow", "effort"), A("stretch", "yawn", 0.5) }, Every = 8 },
+        new("shift", "focus", new[] { M("sort"), M("write standing", 0.6, "pen", "paper") }) { Asides = new[] { A("look up", "", 2), A("reach out", "", 2), A("wipe brow", "effort"), A("stretch", "yawn", 0.5) }, Every = 8 },
         new("warm hands", "bliss", new[] { M("warm hands") }) { Asides = new[] { A("rub palms", "smile", 2) }, Every = 6 },
         new("market", "", new[] { M("look over") }) { Asides = new[] { A("reach out", "puzzle", 2), A("lean in", "surprise"), A("hand on chin once", "puzzle") }, Every = 5 },
-        new("audience", "delight", new[] { M("groove", null, 2), M("clap", null, 1) }) { Asides = new[] { A("fist up", "delight") }, Every = 8 },
-        new("picnic", "", new[] { M("sip and stand", "cup") }) { Asides = new[] { A("sip", "savour", 3), A("look round", "smile") }, Every = 5 },
-        new("planting", "effort", new[] { M("dig") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 7 },
-        new("gathering", "smile", new[] { M("sip and stand", "cup") }) { Asides = new[] { A("sip", "savour", 2), A("chuckle", "delight") }, Every = 6 },
-        new("birthday", "delight", new[] { M("clap", null, 2), M("sip and stand", "cup", 1) }) { Asides = new[] { A("fist up", "delight") }, Every = 6 },
+        new("audience", "delight", new[] { M("groove", 2), M("clap") }) { Asides = new[] { A("fist up", "delight") }, Every = 8 },
+        new("picnic", "", new[] { M("sip and stand", 1, "cup") }) { Asides = new[] { A("sip", "savour", 3), A("look round", "smile") }, Every = 5 },
+        new("planting", "effort", new[] { M("dig", 1, "trowel") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 7 },
+        new("gathering", "smile", new[] { M("sip and stand", 1, "cup") }) { Asides = new[] { A("sip", "savour", 2), A("chuckle", "delight") }, Every = 6 },
+        new("birthday", "delight", new[] { M("clap", 2), M("sip and stand", 1, "cup") }) { Asides = new[] { A("fist up", "delight") }, Every = 6 },
     };
 
     static readonly Dictionary<string, Act> BY_ID = ALL.ToDictionary((act) => act.Id);
@@ -140,6 +143,10 @@ public static class Acts
                 case LiveOffers.BROWSE: return BY_ID["browse shelf"];
                 case LiveOffers.POETRY: return BY_ID["read poetry"];
                 case "Use computer": return BY_ID["computer"];
+                case Care.FEED: case Care.COMFORT: case Care.BED: case Care.PLAY: return BY_ID["rock the baby"];
+                case Care.CHANGE: return BY_ID["change the baby"];
+                // (In bed there is nothing to write on.)
+                case Upbringing.HOMEWORK: return BY_ID[clip == "recline" ? "read" : "study"];
             }
         }
         return BY_ID[clip switch
@@ -372,7 +379,7 @@ public static class Acts
         {
             Face(act.Face);
             if (act.Opening != null) clips.Add(act.Opening);
-            foreach (var move in act.Moves) { clips.Add(move.Clip); if (move.Tool != null) tools.Add(move.Tool); }
+            foreach (var move in act.Moves) { clips.Add(move.Clip); tools.UnionWith(move.With); }
             foreach (var aside in act.Asides) { clips.Add(aside.Clip); Face(aside.Face); }
         }
         foreach (var roll in new[] { 0.0, 0.9 })

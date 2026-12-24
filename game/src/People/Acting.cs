@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearth.Anim;
+using Hearth.Core.Sim;
+using Expression = Hearth.Anim.Expression;
+
+namespace Hearth.People;
+
+/// <summary>What a person is at (<see cref="Act"/>): the body and the hands by <see cref="ActPlayer"/>, and here the face laid over the mood's and the things it is done with.</summary>
+public partial class Person
+{
+    /// <summary>
+    /// Be at this from now on (null: nothing in particular). <paramref name="top"/>: the height above the floor of the
+    /// counter, desk or table it is done at (world metres), where it is done at one.
+    /// </summary>
+    public void Do(Act? act, float? top = null)
+    {
+        if (Anim is null) return;
+        if (top is { } y) Figure.Posing.Top = y;
+        Anim.Acts.Play(act);
+    }
+
+    /// <summary>A face for a moment, over whatever the mood has (<see cref="ActFaces"/>).</summary>
+    public void Show(string face, float weight)
+    {
+        if (weight <= 0 || ActFaces.For(face) is not { } made) return;
+        _react = made; _reactW = weight; _reactT = 0;
+    }
+
+    Expression _actFace;
+    float _actFaceOn;
+
+    /// <summary>The act's face over the mood's, eased in and out, one into the next.</summary>
+    Expression Acted(Expression face, float dt)
+    {
+        var want = Anim is null || Frozen ? null : ActFaces.For(Anim.Acts.Face);
+        float k = 1 - MathF.Exp(-dt / 0.16f);
+        if (want is { } to) _actFace = _actFaceOn < 0.02f ? to : Expression.Lerp(_actFace, to, k);
+        _actFaceOn += ((want is null ? 0 : 1) - _actFaceOn) * k;
+        return _actFaceOn < 0.01f ? face : face.Over(_actFace, _actFaceOn);
+    }
+
+    readonly Dictionary<string, Node3D?> _tools = new();
+    string[] _with = [];
+    Figure? _toolsOf;
+
+    /// <summary>Put what the act is done with where the hands and the top have it, after each pose.</summary>
+    void ShowTools()
+    {
+        if (Anim is null) return;
+        // (A new figure: the old one's things went with it.)
+        if (_toolsOf != Figure) { _tools.Clear(); _with = []; _toolsOf = Figure; }
+        var with = Anim.Acts.With;
+        if (!ReferenceEquals(with, _with))
+        {
+            foreach (var name in _with) if (_tools.GetValueOrDefault(name) is { } old) old.Visible = false;
+            _with = with;
+            foreach (var name in with)
+            {
+                if (!_tools.TryGetValue(name, out var node))
+                {
+                    if (HeldScene(Tools.For(name).Model) is { } scene) { node = scene.Instantiate<Node3D>(); node.Transform = Transform3D.Identity; var holder = new Node3D { Name = "Tool " + name }; holder.AddChild(node); Figure.Skeleton.AddChild(holder); node = holder; }
+                    _tools[name] = node;
+                }
+                if (node is not null) node.Visible = true;
+            }
+        }
+        bool instead = false;
+        foreach (var name in _with)
+        {
+            var tool = Tools.For(name);
+            instead |= tool.Instead is { } item && item == _held;
+            if (_tools[name] is { } node) node.Transform = Figure.Posing.ToolAt(tool);
+        }
+        if (_heldNode is not null && IsInstanceValid(_heldNode)) _heldNode.Visible = !instead;
+    }
+}

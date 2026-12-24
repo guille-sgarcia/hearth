@@ -81,6 +81,59 @@ public sealed class MotionScript
         };
     }
 
+    /// <summary>
+    /// Someone at an act (<c>Acts</c> in the core): in the pose the game has them in for it, at a top of the usual height.
+    /// <paramref name="move"/>: only that one of its moves, with no asides.
+    /// </summary>
+    public static MotionScript At(Hearth.Core.Sim.Act act, string? move = null, float seconds = 7)
+    {
+        var (kind, seat, top) = Stage(act.Id);
+        if (move is not null) act = act with { Opening = null, Asides = [], Moves = [Array.Find(act.Moves, m => m.Clip == move) ?? act.Moves[0]] };
+        int done = 0;
+        return new MotionScript
+        {
+            Name = move is null ? act.Id : "do " + move, Seconds = seconds, From = move is null ? 0.6f : 1.4f, To = seconds - 0.1f, Seat = seat, Top = top,
+            Drive = (p, t) =>
+            {
+                if (t <= 0) { done = 0; p.Posing.LegsUp = 0; p.Posing.Top = top ?? 0.9f; p.SetPose(kind, 0); p.Anim.Acts.Play(null); }
+                p.MoveTo(0, 0, 0);
+                Once(p, t, 0.3f, ref done, 0, () => p.Anim.Acts.Play(act));
+            },
+        };
+    }
+
+    /// <summary>The top's height worked at, where there is one (metres).</summary>
+    public float? Top;
+
+    /// <summary>The pose, seat and top the game has an act at.</summary>
+    public static (PoseKind Kind, float? Seat, float? Top) Stage(string act) => act switch
+    {
+        "cook" or "cook with care" or "cook angrily" or "grill" or "fold clothes" or "load clothes" or "wash hands" or "brush teeth" or "shift" or "market" => (PoseKind.Work, null, 0.91f),
+        "make bed" => (PoseKind.Work, null, 0.53f),
+        "planting" => (PoseKind.Idle, null, 0),
+        "eat" or "type" or "computer" or "write" or "study" => (PoseKind.Sit, 0.46f, 0.75f),
+        "bath" or "toilet" or "sit" or "lounge" or "cuddle" or "brood" or "cry" or "watch television" => (PoseKind.Sit, 0.46f, null),
+        "row" or "arms folded" or "sorry" or "close" or "quiet word" => (PoseKind.Talk, null, null),
+        _ => (act.EndsWith(", seated") ? PoseKind.Sit : PoseKind.Idle, act.EndsWith(", seated") ? 0.46f : null, null),
+    };
+
+    /// <summary>
+    /// A script by name: one of <see cref="All"/>; "act ID" an act of the core's table as it plays; "do CLIP" one move of the
+    /// act that has it; "shot CLIP" one gesture (standing; "shot CLIP, seated").
+    /// </summary>
+    public static MotionScript Find(string name)
+    {
+        if (All().Find(s => s.Name == name) is { } script) return script;
+        if (name.StartsWith("act ")) return At(Everyone().Find(a => a.Id == name[4..]) ?? throw new ArgumentException($"no act {name[4..]}"), seconds: 14);
+        if (name.StartsWith("do ")) return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == name[3..])) ?? throw new ArgumentException($"no act with {name[3..]}"), name[3..], 5);
+        if (!name.StartsWith("shot ")) throw new ArgumentException($"no motion {name}");
+        bool seated = name.EndsWith(", seated");
+        return Gesture(name, ActClips.For(name[5..^(seated ? 8 : 0)]), seated ? PoseKind.Sit : PoseKind.Talk, seated ? 0.46f : null);
+    }
+
+    /// <summary>Every act of the core's table: at something, in a talk, with nothing on.</summary>
+    public static List<Hearth.Core.Sim.Act> Everyone() => [.. Hearth.Core.Sim.Acts.All, .. Hearth.Core.Sim.Acts.ToneActs, .. Hearth.Core.Sim.Acts.Idles];
+
     /// <summary>Every script, made fresh.</summary>
     public static List<MotionScript> All()
     {

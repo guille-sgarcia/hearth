@@ -84,6 +84,9 @@ public static class LiveOffers
         new("bookcase", new("poetry", POETRY, "work", "read", 10), NightOwl),
     };
 
+    /// <summary>Every extra offer there is, whoever may see it.</summary>
+    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer));
+
     /// <summary>The extra offers this person sees on this piece now (none without a life).</summary>
     public static List<ObjectOffer> For(World world, Agent agent, SimObject obj)
     {

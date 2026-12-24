@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Hearth.Anim;
+using Num = System.Numerics.Vector3;
+
+namespace Hearth.People;
+
+/// <summary>Hands brought to places (<see cref="HandAim"/>) by this body's own arms, and feet kept where they stand while the body moves over them.</summary>
+public sealed partial class Posing
+{
+    /// <summary>The top being worked at (a counter, a desk, a table), above the floor (world metres).</summary>
+    public float Top = 0.9f;
+    /// <summary>Where the floor is under the figure (skeleton space, body units): how it was stood last frame.</summary>
+    public float FloorY;
+
+    static Vector3 V(Num v, int side) => new(v.X * side, v.Y, v.Z);
+
+    /// <summary>Where an aim is, in the skeleton's space.</summary>
+    public Vector3 Spot(Transform3D[] g, in HandAim aim)
+    {
+        int s = aim.Side, arm = s > 0 ? Bone.ArmL : Bone.ArmR;
+        switch (aim.Space)
+        {
+            case Space.Chest:
+                float length = (_j[arm + 1] - _j[arm]).Length() + (_j[arm + 2] - _j[arm + 1]).Length();
+                return g[Bone.Chest] * (_j[arm] - _j[Bone.Chest] + V(aim.At, s) * (length / GrownArm));
+            case Space.Top: return new Vector3(aim.At.X * s, FloorY * _m.Scale + Top + aim.At.Y, aim.At.Z) / _m.Scale;
+            case Space.Knee: return g[s > 0 ? Bone.ShinL : Bone.ShinR].Origin + V(aim.At, s);
+            case Space.Lips: return g[Bone.Head] * (Mouth - _j[Bone.Head] + V(aim.At, s));
+            default: return g[s > 0 ? Bone.HandR : Bone.HandL].Origin + V(aim.At, s);
+        }
+    }
+
+    /// <summary>Shoulder to wrist of the body the clips' chest places are drawn for.</summary>
+    public const float GrownArm = 0.47f;
+
+    /// <summary>Bring each hand to its place in turn, a later one over an earlier.</summary>
+    public void Reach(List<HandAim> aims)
+    {
+        for (int i = 0; i < aims.Count; i++)
+        {
+            var aim = aims[i];
+            float w = MathF.Min(1, aim.W);
+            if (w <= 1e-3f) continue;
+            // (A hand with an umbrella in it, or arms with a baby, keep to that.)
+            if (Cradle || CarrySide == aim.Side) continue;
+            var g = Frames();
+            int s = aim.Side, arm = s > 0 ? Bone.ArmL : Bone.ArmR;
+            Quaternion a = R[arm].Q, f = R[arm + 1].Q, h = R[arm + 2].Q;
+            var spot = Spot(g, aim);
+            // (Which way is ahead: the chest's own, the head's, or the upright body's.)
+            var frame = aim.Space switch { Space.Chest => g[Bone.Chest].Basis, Space.Lips => g[Bone.Head].Basis, _ => Basis.Identity };
+            var chest = g[Bone.Chest].Basis;
+            Vector3 Dir(Num v) { var d = chest.Transposed() * (frame * V(v, s)); return new Vector3(d.X * s, d.Y, d.Z); }
+            var at = g[Bone.Chest].AffineInverse() * spot + _j[Bone.Chest];
+            // Toward full stretch the arm gives way softly, as a leg does: snapped straight it is a jolt.
+            var from = at - _j[arm];
+            float full = (_j[arm + 1] - _j[arm]).Length() + (_j[arm + 2] - _j[arm + 1]).Length(), ease = full * 0.06f, far = from.Length();
+            if (far > full - ease) at = _j[arm] + from / far * (full - ease * MathF.Exp(-(far - full + ease) / ease));
+            PlaceArm(s, new Vector3(at.X * s, at.Y, at.Z), Dir(aim.Elbow), Dir(aim.Fingers), Dir(aim.Palm));
+            R[arm].Q = a.Slerp(R[arm].Q, w); R[arm + 1].Q = f.Slerp(R[arm + 1].Q, w); R[arm + 2].Q = h.Slerp(R[arm + 2].Q, w);
+            if (w > 0.5f)
+            {
+                var shape = aim.Shape switch { Fist.Open => HandShape.Open, Fist.Flat => HandShape.Flat, Fist.Grip => HandShape.Grip, _ => HandShape.Relaxed };
+                if (s > 0) ShapeL = shape; else ShapeR = shape;
+            }
+        }
+    }
+
+    readonly Vector3[] _stood = new Vector3[2];
+    readonly Quaternion[] _soles = new Quaternion[2];
+
+    /// <summary>Remember where the feet are, before the body above is moved.</summary>
+    void KeepFeet()
+    {
+        var g = Frames();
+        for (int i = 0; i < 2; i++)
+        {
+            var foot = g[i == 0 ? Bone.FootL : Bone.FootR];
+            _stood[i] = foot.Origin; _soles[i] = foot.Basis.GetRotationQuaternion();
+        }
+    }
+
+    /// <summary>Put them back there, each moved by its step (x, y, z) and its toes pointed by the layer's own turn of that foot.</summary>
+    void FeetBack(PoseDelta layer)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            int foot = i == 0 ? Bone.FootL : Bone.FootR;
+            PlaceFoot(i == 0 ? 1 : -1, _stood[i] + new Vector3(layer.Step[i * 3], layer.Step[i * 3 + 1], layer.Step[i * 3 + 2]));
+            var shin = Frames()[foot - 1].Basis.GetRotationQuaternion();
+            R[foot].Q = (shin.Inverse() * _soles[i] * new Quaternion(Vector3.Right, layer[i == 0 ? Rig.FootL : Rig.FootR, 0])).Normalized();
+        }
+    }
+
+    /// <summary>The layers over the pose: the body moved (<paramref name="turn"/>), the feet left standing where they were.</summary>
+    public void Over(PoseDelta layer, bool stands, Action<PoseDelta> turn)
+    {
+        bool moves = stands && Moves(layer);
+        if (moves) KeepFeet();
+        turn(layer);
+        if (moves) FeetBack(layer);
+    }
+
+    /// <summary>Where a thing in use is (skeleton space, sized for the world): in the fist, on the palm or set down in front.</summary>
+    public Transform3D ToolAt(Tool tool)
+    {
+        float size = (tool.ByHeight ? _m.ShoulderY * _m.Scale / 1.41f : 1) / _m.Scale;
+        var turn = new Basis(Vector3.Right, -tool.Tip * MathF.PI / 180) * new Basis(Vector3.Up, tool.Yaw * MathF.PI / 180);
+        if (tool.Kept == Kept.Down)
+            return new Transform3D(turn.Scaled(Vector3.One * size), new Vector3(tool.X, FloorY * _m.Scale + Top + tool.Y, tool.Z) / _m.Scale);
+        bool left = tool.Kept != Kept.Right;
+        var hand = Frames()[left ? Bone.HandL : Bone.HandR];
+        // The middle of the palm, a finger's thickness off it.
+        var palm = new Vector3(left ? -0.027f : 0.027f, -0.075f, 0);
+        if (tool.Kept == Kept.Palm)
+            return new Transform3D(turn.Scaled(Vector3.One * size), hand * palm + new Vector3(tool.X, tool.Y + 0.004f, tool.Z) / _m.Scale);
+        // (In the hand's rest frame the thumb is ahead and the fingers down.)
+        var fist = new Basis(Vector3.Right, Vector3.Back, Vector3.Down);
+        return hand * new Transform3D((fist * turn).Scaled(Vector3.One * size), palm + new Vector3(left ? -tool.X : tool.X, tool.Y, tool.Z) / _m.Scale);
+    }
+
+    static bool Moves(PoseDelta d)
+    {
+        if (d.Hx != 0 || d.Hy != 0 || d.Hz != 0 || d[Rig.Hips, 0] != 0 || d[Rig.Hips, 1] != 0 || d[Rig.Hips, 2] != 0) return true;
+        foreach (var s in d.Step) if (s != 0) return true;
+        return false;
+    }
+}

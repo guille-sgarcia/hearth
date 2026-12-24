@@ -89,6 +89,9 @@ public static class ObjectActions
         },
     };
 
+    /// <summary>Every offer there is, by the fixture that makes it.</summary>
+    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => OFFERS.SelectMany((of) => of.Value.Select((offer) => (of.Key, offer)));
+
     static readonly Dictionary<string, string> KIND_FIXTURE = new()
     {
         ["bed"] = "bed", ["fridge"] = "larder", ["desk"] = "desk", ["sofa"] = "lounge", ["counter"] = "counter", ["bench"] = "bench",

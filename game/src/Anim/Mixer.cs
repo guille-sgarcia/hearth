@@ -176,12 +176,53 @@ public sealed class OneShots
         public float Time;
         public float Weight = 1;
         public float FadeIn = 0.25f, FadeOut = 0.35f;
-        public float Envelope => Math.Min(Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)), Mixer<int>.Smooth((Clip.Seconds - Time) / Math.Max(1e-3f, FadeOut)));
+        /// <summary>A loop that goes on until it is let go of (<see cref="Release"/>).</summary>
+        public bool Held;
+        /// <summary>Where in its cycle a held loop began (0..1).</summary>
+        public float Phase;
+        /// <summary>It leaves the body free: gestures and the idle's habits come over it.</summary>
+        public bool Quiet;
+        /// <summary>Let go of: seconds since, and how long it takes to be gone (0: still held).</summary>
+        public float Left, Leaving;
+        public bool Gone => Held && Leaving > 0 && Left >= Leaving;
+        public void Release(float fade)
+        {
+            if (!Held || Leaving > 0) return;
+            Leaving = MathF.Max(0.01f, fade);
+        }
+        public float Envelope => Held ? Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)) * (Leaving > 0 ? Mixer<int>.Smooth(1 - Left / Leaving) : 1) : Math.Min(Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)), Mixer<int>.Smooth((Clip.Seconds - Time) / Math.Max(1e-3f, FadeOut)));
     }
 
     readonly List<Shot> _shots = new();
     public IReadOnlyList<Shot> Playing => _shots;
-    public bool Busy => _shots.Count > 0;
+    /// <summary>Something is being done that nothing else should come over (a quiet loop is not).</summary>
+    public bool Busy { get { foreach (var s in _shots) if (!s.Quiet) return true; return false; } }
+    /// <summary>A gesture (not a held loop) is playing.</summary>
+    public bool Gesturing { get { foreach (var s in _shots) if (!s.Held) return true; return false; } }
+    /// <summary>A hand is on its way to the mouth or at it.</summary>
+    public bool AtMouth
+    {
+        get
+        {
+            foreach (var s in _shots)
+            {
+                foreach (var t in s.Clip.Tracks) if (t.Ch == Ch.Mouth) return true;
+                foreach (var h in s.Clip.Hands) if (h.Space == Space.Lips) return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>Keep a loop going under the gestures until it is released.</summary>
+    public Shot Hold(Clip clip, float weight = 1, float fadeIn = 0.4f, bool quiet = false, float from = 0)
+    {
+        var s = new Shot { Clip = clip, Weight = weight, FadeIn = fadeIn, Held = true, Quiet = quiet, Phase = from };
+        // (Under whatever gesture is playing: the later is laid over the earlier.)
+        int at = 0;
+        while (at < _shots.Count && _shots[at].Held) at++;
+        _shots.Insert(at, s);
+        return s;
+    }
 
     public Shot Play(Clip clip, float weight = 1, float fadeIn = 0.25f, float fadeOut = 0.35f)
     {
@@ -195,7 +236,12 @@ public sealed class OneShots
         for (int i = _shots.Count - 1; i >= 0; i--)
         {
             _shots[i].Time += dt;
-            if (_shots[i].Time >= _shots[i].Clip.Seconds) _shots.RemoveAt(i);
+            if (_shots[i].Held)
+            {
+                if (_shots[i].Leaving > 0) _shots[i].Left += dt;
+                if (_shots[i].Gone) _shots.RemoveAt(i);
+            }
+            else if (_shots[i].Time >= _shots[i].Clip.Seconds) _shots.RemoveAt(i);
         }
     }
 
@@ -204,6 +250,7 @@ public sealed class OneShots
     {
         foreach (var s in _shots)
         {
+            if (s.Held) { s.Release(fade); continue; }
             float left = s.Clip.Seconds - s.Time;
             if (left > fade) { s.Time = s.Clip.Seconds - fade; s.FadeOut = fade; }
         }
@@ -211,7 +258,7 @@ public sealed class OneShots
 
     public void Sample(PoseDelta into, float weight = 1)
     {
-        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds, into, s.Weight * s.Envelope * weight);
+        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds + s.Phase, into, s.Weight * s.Envelope * weight);
     }
 
     public void Clear() => _shots.Clear();

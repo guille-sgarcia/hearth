@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Godot;
+using Hearth.Anim;
 using Hearth.Core.Sim.Look;
 using Hearth.MotionTool;
 using Hearth.People;
@@ -27,13 +28,15 @@ HumanAsset.Load(Path.Combine(root, "public/models/human.bin"));
 var all = Wardrobes.All();
 var looks = Get("looks", "all") is "all" ? all : Get("looks", "").Split(',').Select(n => all.First(l => l.Name == n)).ToList();
 var names = Get("motions", "all");
-List<MotionScript> Scripts() => MotionScript.All().Where(s => names == "all" || names.Split(',').Contains(s.Name)).ToList();
+List<MotionScript> Scripts() => names == "all" ? MotionScript.All() : names.Split(names.Contains(';') ? ';' : ',').Select(MotionScript.Find).ToList();
 
 switch (args.FirstOrDefault())
 {
     case "list":
         Console.WriteLine("looks: " + string.Join(", ", all.Select(l => l.Name)));
         Console.WriteLine("motions: " + string.Join(", ", MotionScript.All().Select(m => m.Name)));
+        Console.WriteLine("acts (--motions=\"act ID;act ID\"): " + string.Join("; ", MotionScript.Everyone().Select(a => a.Id)));
+        Console.WriteLine("clips (--motions=\"do CLIP;shot CLIP\"): " + string.Join("; ", ActClips.All.Values.Select(c => (c.Loop ? "do " : "shot ") + c.Name)));
         break;
     case "meter":
     {
@@ -53,18 +56,6 @@ switch (args.FirstOrDefault())
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
         break;
     }
-    case "arms":
-    {
-        // A body's arm joints and its arm turns in each standing or seated base pose: what Anim/Acts/Reach draws its clips against.
-        foreach (var (name, look) in looks)
-        {
-            var parts = FigureParts.Of(look).Dress();
-            var p = parts.Posing; var j = parts.Person.Plan.Joints;
-            Console.WriteLine($"{name} scale {parts.Person.Plan.Marks.Scale:0.000} arm {j[Bone.ArmL]} fore {j[Bone.ForeL]} hand {j[Bone.HandL]} mouth {p.Mouth} waist {parts.Person.Plan.Marks.WaistY} chest {parts.Person.Plan.Marks.ChestFront} hips {j[0]}");
-            foreach (var kind in new[] { PoseKind.Idle, PoseKind.Work, PoseKind.Sit, PoseKind.Talk })
-            {
-                p.Pose(kind, 0);
-                for (int b = Bone.ArmL; b <= Bone.HandR; b++) Console.WriteLine($"  {kind} {Bone.Names[b]} ({p.R[b].Q.X:0.0000}f, {p.R[b].Q.Y:0.0000}f, {p.R[b].Q.Z:0.0000}f, {p.R[b].Q.W:0.0000}f)");
     case "holes":
     {
         // Leg seen through a skirt or a dress, from eight sides: the worst side of each frame.
@@ -464,10 +455,12 @@ switch (args.FirstOrDefault())
                     float dist = 3.9f / zoom;
                     raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Val("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
                     if (script.Seat is { } seat) raster.Box(new(-0.25f, 0, -0.28f), new(0.25f, seat, 0.18f), new Rgb(0.3f, 0.22f, 0.15f));
+                    if (script.Top is > 0.3f and var top) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
                     if (script.Bed is { } bed) raster.Box(new(-0.45f, 0, -1.15f), new(0.45f, bed, 0.95f), new Rgb(0.6f, 0.58f, 0.52f));
                     if (script.Name == "stairs") for (int k = 0; k < 8; k++) raster.Box(new(-0.4f, 0, 0.6f + k * 0.29f), new(0.4f, (k + 1) * 0.17f, 0.6f + (k + 1) * 0.29f), new Rgb(0.45f, 0.4f, 0.35f));
                     foreach (var s in m.Meshes)
                         raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
+                    foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
                     raster.Into(sheet, cols * w, shot * w, row * h);
                     shot++;
                 }
