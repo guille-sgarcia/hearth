@@ -66,14 +66,19 @@ public sealed class Puppet
     /// <summary>
     /// On the way into that bed or out of it, <paramref name="on"/> of the way (0..1) from standing at <paramref name="from"/>:
     /// sat up with the legs along it (<see cref="PoseKind.Sit"/>), where they will lie. <paramref name="top"/>: what they sit
-    /// on (the cover they are on, or the mattress). Returns where to be.
+    /// on (the cover they are on, or the mattress). Near the bed's foot the legs hang over it, and past that they stand:
+    /// <paramref name="sits"/> says whether to be <see cref="PoseKind.Sit"/> there. Returns where to be.
     /// </summary>
-    public Vector2 SitUpOn(in BedShape bed, float floor, bool covered, float top, Vector2 from, float on)
+    public Vector2 SitUpOn(in BedShape bed, float floor, bool covered, float top, Vector2 from, float on, bool leaving, out bool sits)
     {
         var lie = LieOn(bed, floor, covered);
-        Posing.LegsUp = true;
         SeatHeight = top - floor; _over = top;
-        return from.Lerp(lie, Mixer<int>.Smooth(on));
+        var at = from.Lerp(lie, Mixer<int>.Smooth(on));
+        // How far the hips are up the bed from its foot.
+        float up = bed.Length - (at - bed.Head).Dot(new Vector2(MathF.Sin(bed.Yaw), MathF.Cos(bed.Yaw)));
+        Posing.LegsUp = Mixer<int>.Smooth((up - 0.3f) / 0.35f);
+        sits = up > (leaving ? 0.28f : -0.12f);
+        return at;
     }
     public bool PlantFeet = true;
     public PoseKind Kind = PoseKind.Idle;
@@ -322,7 +327,7 @@ public sealed class Puppet
         if (Kind == PoseKind.Sleep) seat = new Ledge { On = true, Top = floor + BedHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ };
         else if (Kind == PoseKind.Sit)
         {
-            if (Posing.LegsUp) return new Around { World = world, Scale = Plan.Marks.Scale, Wind = wind, Seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ }, Near = near };
+            if (Posing.LegsUp > 0.5f) return new Around { World = world, Scale = Plan.Marks.Scale, Wind = wind, Seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ }, Near = near };
             // (The seat ends a hand's breadth behind the knees, whatever it is: a chair, a stool, a sofa.)
             var g = Posing.Frames();
             var ahead = (Space * Root).Basis.Z.Normalized();

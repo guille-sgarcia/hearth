@@ -432,7 +432,16 @@ public sealed partial class Posing
     {
         HipsPos = new Vector3(HipsPos.X, seat / _m.Scale + _m.SitHeight, HipsPos.Z);
         float hip = _j[0].Y;
-        if (LegsUp) { LegsAlong(seat / _m.Scale); return; }
+        SeatLegs(seat, hip);
+        if (LegsUp <= 0) return;
+        for (int i = 0; i < 6; i++) _hung[i] = R[Bone.LegL + i].Q;
+        LegsAlong(seat / _m.Scale);
+        for (int i = 0; i < 6; i++) R[Bone.LegL + i].Q = _hung[i].Slerp(R[Bone.LegL + i].Q, MathF.Min(1, LegsUp));
+    }
+    readonly Quaternion[] _hung = new Quaternion[6];
+
+    void SeatLegs(float seat, float hip)
+    {
         for (int leg = Bone.LegL; leg <= Bone.LegR; leg += Bone.LegR - Bone.LegL)
         {
             int shin = leg + 1, foot = leg + 2;
@@ -455,8 +464,8 @@ public sealed partial class Posing
         }
     }
 
-    /// <summary>Sitting up in bed: the legs lie along the mattress rather than hang from it.</summary>
-    public bool LegsUp;
+    /// <summary>Sitting up in bed: how far the legs lie along the mattress rather than hang from it (0..1).</summary>
+    public float LegsUp;
 
     /// <summary>The thighs a little raised and the heels on the bed, whose top is at <paramref name="top"/> (body units).</summary>
     void LegsAlong(float top)

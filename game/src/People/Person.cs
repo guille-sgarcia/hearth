@@ -386,7 +386,7 @@ public partial class Person : Node3D
     /// <summary>Lie down on a bed as it is drawn; <paramref name="floor"/> is the ground this stands on. Returns where to stand for it.</summary>
     public Vector2 LieOn(in BedShape bed, float floor, bool covered = false) => Puppet.LieOn(bed, floor, covered);
     /// <summary>Getting into that bed or out of it, sat up with the legs along it (<see cref="Puppet.SitUpOn"/>).</summary>
-    public Vector2 SitUpOn(in BedShape bed, float floor, bool covered, float top, Vector2 from, float on) => Puppet.SitUpOn(bed, floor, covered, top, from, on);
+    public Vector2 SitUpOn(in BedShape bed, float floor, bool covered, float top, Vector2 from, float on, bool leaving, out bool sits) => Puppet.SitUpOn(bed, floor, covered, top, from, on, leaving, out sits);
     /// <summary>When the ground under the two feet differs (a step, a slope), each foot stands on its own ground.</summary>
     public bool PlantFeet { get => Puppet.PlantFeet; set => Puppet.PlantFeet = value; }
 

@@ -86,7 +86,8 @@ public partial class PortraitView : SubViewport
         foreach (var (who, person) in _people.People())
         {
             if (who != id || person.Figure is not { } figure) continue;
-            var head = figure.HeadAttach.GlobalPosition + new Vector3(0, 0.06f, 0);
+            // (Where the pose has the head this frame. The attachment follows a frame late: someone getting up out of bed was out of the picture.)
+            var head = person.HeadWorld;
             // Where the face looks (the head turns to a talk partner while the body keeps its heading),
             // else the body's heading.
             var ahead = figure.HeadAttach.GlobalBasis.Z.Normalized();

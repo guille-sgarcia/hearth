@@ -456,12 +456,13 @@ public partial class PeopleView : Node3D
         CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
-        if (place.Kind == PoseKind.Sit) person.Puppet.Posing.LegsUp = place.OnBed;
+        if (place.Kind == PoseKind.Sit && !place.OnBed) person.Puppet.Posing.LegsUp = 0;
         if (place.OnBed && Beds?.Of(agent.ObjectId ?? "") is { } under)
         {
             // (On the made bed's cover, or on the mattress where that is turned down.)
-            var at = person.SitUpOn(under.Shape, floor, under.Duvet != null, rig.Duvet == null && under.Duvet is { } over ? over.Top : under.Shape.Top, new Vector2(place.FromX, place.FromZ), place.On);
+            var at = person.SitUpOn(under.Shape, floor, under.Duvet != null, rig.Duvet == null && under.Duvet is { } over ? over.Top : under.Shape.Top, new Vector2(place.FromX, place.FromZ), place.On, agent.Stage == "exit", out bool sits);
             (x, z) = (at.X, at.Y);
+            place.Kind = sits ? PoseKind.Sit : PoseKind.Idle;
             if (place.Kind == PoseKind.Sit) yaw = under.Shape.Yaw;
         }
         if (place.Kind is PoseKind.Idle or PoseKind.Walk)
