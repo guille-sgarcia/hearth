@@ -45,8 +45,8 @@ public sealed record SaveSlot(string Id, SaveKind Kind, SaveCard Card, bool Dama
 /// <summary>
 /// The saved games. Named ones and the autosaves are files in <c>saves/</c>; the quick save is the one
 /// <c>save.json</c> the game has always kept (<see cref="AppSave"/>), so a save from before there were slots
-/// is simply there. Each write goes to a temporary file first and keeps the save it replaces, so a damaged
-/// or half-written file falls back to the one before.
+/// is simply there. All of them are written and opened by <see cref="AppSave"/>: a temporary file first, the save it
+/// replaces kept, and a damaged or half-written one put aside for the one before.
 /// </summary>
 public sealed class SaveSlots
 {
@@ -63,12 +63,15 @@ public sealed class SaveSlots
     public SaveSlots(string directory) => root = directory;
 
     string Folder => Path.Combine(root, FOLDER);
-    string FileOf(string id) => id == QUICK ? Path.Combine(root, AppSave.FILE_NAME) : Path.Combine(Folder, Checked(id) + ".json");
+    /// <summary>Where a slot is and what its files are called, as <see cref="AppSave"/> asks.</summary>
+    (string Directory, string Name) Place(string id) => id == QUICK ? (root, AppSave.NAME) : (Folder, Checked(id));
+    string FileOf(string id, string end = ".json") => Path.Combine(Place(id).Directory, Place(id).Name + end);
     string CardOf(string id) => Path.Combine(Folder, Checked(id) + CARD);
     string ThumbOf(string id) => Path.Combine(Folder, Checked(id) + ".png");
 
-    static string Checked(string id) =>
-        id.Length is > 0 and <= 64 && id.All((c) => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-') ? id : throw new ArgumentException($"Not a save slot: {id}");
+    static bool Ours(string id) => id.Length is > 0 and <= 64 && id.All((c) => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
+    static string Checked(string id) => Ours(id) ? id : throw new ArgumentException($"Not a save slot: {id}");
+    bool Exists(string id) => File.Exists(FileOf(id)) || File.Exists(FileOf(id, AppSave.PREVIOUS));
 
     public static SaveKind KindOf(string id) => id == QUICK ? SaveKind.Quick : id.StartsWith(AUTO, StringComparison.Ordinal) ? SaveKind.Auto : SaveKind.Named;
 
@@ -80,17 +83,17 @@ public sealed class SaveSlots
         lock (gate)
         {
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            var quick = FileOf(QUICK);
-            if (File.Exists(quick) || File.Exists(quick + SafeFile.BACKUP)) ids.Add(QUICK);
+            if (Exists(QUICK)) ids.Add(QUICK);
             if (Directory.Exists(Folder))
             {
                 foreach (var path in Directory.EnumerateFiles(Folder))
                 {
                     var name = Path.GetFileName(path);
-                    if (name.EndsWith(SafeFile.BACKUP, StringComparison.Ordinal)) name = name[..^SafeFile.BACKUP.Length];
-                    if (!name.EndsWith(".json", StringComparison.Ordinal) || name.EndsWith(CARD, StringComparison.Ordinal)) continue;
-                    var id = name[..^".json".Length];
-                    if (id.Length is > 0 and <= 64 && id != QUICK && id.All((c) => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-')) ids.Add(id);
+                    var end = name.EndsWith(AppSave.PREVIOUS, StringComparison.Ordinal) ? AppSave.PREVIOUS : ".json";
+                    if (!name.EndsWith(end, StringComparison.Ordinal)) continue;
+                    // (A card, a damaged one put aside and anything else still has a dot in what is left.)
+                    var id = name[..^end.Length];
+                    if (id != QUICK && Ours(id)) ids.Add(id);
                 }
             }
             return ids.Select(Look).OrderByDescending((slot) => slot.SavedAt).ThenBy((slot) => slot.Id, StringComparer.Ordinal).ToList();
@@ -108,7 +111,7 @@ public sealed class SaveSlots
         var thumb = File.Exists(ThumbOf(id)) ? ThumbOf(id) : null;
         var kept = KeptCard(id);
         if (kept != null && File.Exists(path) && Ends(path, kept.Bytes)) return new SaveSlot(id, KindOf(id), kept, false, false, thumb, When(kept, path));
-        foreach (var (file, earlier) in new[] { (path, false), (path + SafeFile.BACKUP, true) })
+        foreach (var (file, earlier) in new[] { (path, false), (FileOf(id, AppSave.PREVIOUS), true) })
         {
             if (!File.Exists(file) || Describe(TextOf(file)) is not { } card) continue;
             // (The player's name for it outlives the card's other facts.)
@@ -164,27 +167,12 @@ public sealed class SaveSlots
     };
 
     /// <summary>
-    /// Open a saved game with <paramref name="open"/> (<see cref="SaveFormat.LoadWorld"/>), which throws on one it cannot
-    /// read: then the save before it is tried. Null when there is no such slot; throws when neither reads.
+    /// Open a saved game, or the one before it when it cannot be read (<paramref name="say"/> tells the player). Null when
+    /// there is no such slot; throws <see cref="InvalidDataException"/> when neither reads.
     /// </summary>
-    public (T World, bool Earlier)? Open<T>(string id, Func<string, T> open)
+    public World? Open(string id, Action<string>? say = null)
     {
-        string? now, before;
-        lock (gate)
-        {
-            var path = FileOf(id);
-            now = File.Exists(path) ? TextOf(path) : null;
-            before = File.Exists(path + SafeFile.BACKUP) ? TextOf(path + SafeFile.BACKUP) : null;
-        }
-        if (now == null && before == null) return null;
-        if (now != null)
-        {
-            try { return (open(now), false); }
-            catch (Exception) when (before != null) { }
-            catch (Exception error) { throw new InvalidDataException("This save is damaged and cannot be opened", error); }
-        }
-        try { return (open(before!), true); }
-        catch (Exception error) { throw new InvalidDataException("This save is damaged, and so is the one before it", error); }
+        lock (gate) return AppSave.OpenSave(Place(id).Directory, say, Place(id).Name);
     }
 
     // ---- Writing
@@ -197,7 +185,7 @@ public sealed class SaveSlots
             for (var n = 1; ; n++)
             {
                 var id = $"save-{n}";
-                if (!File.Exists(FileOf(id)) && !File.Exists(FileOf(id) + SafeFile.BACKUP)) return id;
+                if (!Exists(id)) return id;
             }
         }
     }
@@ -213,15 +201,15 @@ public sealed class SaveSlots
     /// <summary>Write a save into a slot, with its card and (when there is one) its picture, a PNG.</summary>
     public void Write(string id, string text, SaveCard card, byte[]? thumb = null)
     {
-        var data = new UTF8Encoding(false).GetBytes(text);
         lock (gate)
         {
             var path = FileOf(id);
             // Only a save that reads is worth keeping as the one before: a damaged one must not push a good one out.
             var sound = File.Exists(path) && (KeptCard(id) is { } kept && Ends(path, kept.Bytes) || Describe(TextOf(path)) != null);
-            SafeFile.Write(path, data, backup: sound);
+            if (File.Exists(path) && !sound) File.Move(path, FileOf(id, AppSave.DAMAGED), overwrite: true);
+            AppSave.WriteSave(Place(id).Directory, text, Place(id).Name);
             // (The save is safe by now; the rest only dresses the list.)
-            WriteCard(id, card with { Bytes = data.Length });
+            WriteCard(id, card with { Bytes = Encoding.UTF8.GetByteCount(text) });
             if (thumb != null) SafeFile.Write(ThumbOf(id), thumb);
             else File.Delete(ThumbOf(id));
         }
@@ -239,7 +227,7 @@ public sealed class SaveSlots
     {
         lock (gate)
         {
-            foreach (var path in new[] { FileOf(id), FileOf(id) + SafeFile.BACKUP, CardOf(id), ThumbOf(id) })
+            foreach (var path in new[] { FileOf(id), FileOf(id, AppSave.PREVIOUS), FileOf(id, AppSave.DAMAGED), CardOf(id), ThumbOf(id) })
                 if (File.Exists(path)) File.Delete(path);
         }
     }

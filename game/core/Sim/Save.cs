@@ -551,20 +551,26 @@ public static class SaveFormat
     }
 }
 
-/// <summary>app-save.ts: the one save slot, a file in the app's data directory (the desktop app kept it the same way).</summary>
+/// <summary>
+/// app-save.ts: a save slot, a file in a directory: <c>save.json</c> in the app's data directory (the desktop app kept it the
+/// same way), or another name beside it (<see cref="Hearth.Core.Menu.SaveSlots"/>).
+/// </summary>
 public static class AppSave
 {
-    public const string FILE_NAME = "save.json";
+    /// <summary>The slot the game has always had.</summary>
+    public const string NAME = "save";
+    public const string FILE_NAME = NAME + ".json";
     /// <summary>The save before the last one: read when the last one cannot be.</summary>
-    public const string PREVIOUS_NAME = "save.previous.json";
+    public const string PREVIOUS_NAME = NAME + PREVIOUS;
     /// <summary>A save that could not be read, put aside so the next save does not write over it.</summary>
-    public const string DAMAGED_NAME = "save.damaged.json";
+    public const string DAMAGED_NAME = NAME + DAMAGED;
+    public const string PREVIOUS = ".previous.json", DAMAGED = ".damaged.json";
 
     /// <summary>Write the save into the data directory. The one it replaces is kept beside it.</summary>
-    public static void WriteSave(string directory, string data)
+    public static void WriteSave(string directory, string data, string name = NAME)
     {
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, FILE_NAME);
+        var path = Path.Combine(directory, name + ".json");
         var temp = path + ".tmp";
         using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
         {
@@ -572,7 +578,7 @@ public static class AppSave
             // On the disk before it takes the old one's place, or a power cut leaves an empty file under the good name.
             file.Flush(flushToDisk: true);
         }
-        if (File.Exists(path)) File.Move(path, Path.Combine(directory, PREVIOUS_NAME), overwrite: true);
+        if (File.Exists(path)) File.Move(path, Path.Combine(directory, name + PREVIOUS), overwrite: true);
         File.Move(temp, path, overwrite: true);
     }
 
@@ -580,10 +586,10 @@ public static class AppSave
     /// Open the save slot: the last save, or the one before it when that one cannot be read (<paramref name="say"/> tells the
     /// player). Null when there is none; throws <see cref="InvalidDataException"/> when neither can be read.
     /// </summary>
-    public static World? OpenSave(string directory, Action<string>? say = null)
+    public static World? OpenSave(string directory, Action<string>? say = null, string name = NAME)
     {
-        var path = Path.Combine(directory, FILE_NAME);
-        var previous = Path.Combine(directory, PREVIOUS_NAME);
+        var path = Path.Combine(directory, name + ".json");
+        var previous = Path.Combine(directory, name + PREVIOUS);
         if (!File.Exists(path))
         {
             // (Shut down between the two moves of a save: the one before is all there is.)
@@ -595,7 +601,7 @@ public static class AppSave
         }
         catch (InvalidDataException)
         {
-            File.Move(path, Path.Combine(directory, DAMAGED_NAME), overwrite: true);
+            File.Move(path, Path.Combine(directory, name + DAMAGED), overwrite: true);
             if (!File.Exists(previous)) throw;
             var world = SaveFormat.LoadWorld(File.ReadAllText(previous, Encoding.UTF8));
             say?.Invoke("The last save could not be read. This is the one before it");

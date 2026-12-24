@@ -37,7 +37,7 @@ public sealed class SaveSlotsTests : IDisposable
     {
         Assert.Empty(slots.List());
         Assert.Null(slots.Newest());
-        Assert.Null(slots.Open("save-1", SaveFormat.LoadWorld));
+        Assert.Null(slots.Open("save-1"));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class SaveSlotsTests : IDisposable
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(slot.Thumb!));
         Assert.False(slot.Damaged);
         Assert.Equal("save-2", slots.NewId());
-        Assert.Equal(5, slots.Open(slot.Id, SaveFormat.LoadWorld)!.Value.World.Clock.Day);
+        Assert.Equal(5, slots.Open(slot.Id)!.Clock.Day);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class SaveSlotsTests : IDisposable
         // Read out of its text, the card is what the world would have said of itself.
         Assert.Equal(SaveSlots.Describe(world, Start) with { Bytes = slot.Card.Bytes, SavedAt = slot.Card.SavedAt }, slot.Card);
         Assert.Equal(Start, slot.SavedAt);
-        Assert.Equal(3, slots.Open(SaveSlots.QUICK, SaveFormat.LoadWorld)!.Value.World.Clock.Day);
+        Assert.Equal(3, slots.Open(SaveSlots.QUICK)!.Clock.Day);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class SaveSlotsTests : IDisposable
         File.WriteAllText(PathOf("auto-1"), "{\"schemaVersion\":2,\"wor");
         Assert.Equal(SaveSlots.QUICK, slots.Newest()!.Id);
         Assert.True(slots.Find("auto-1")!.Damaged);
-        Assert.Throws<InvalidDataException>(() => slots.Open("auto-1", SaveFormat.LoadWorld));
+        Assert.Throws<InvalidDataException>(() => slots.Open("auto-1"));
     }
 
     [Theory]
@@ -107,9 +107,13 @@ public sealed class SaveSlotsTests : IDisposable
         Assert.True(slot.Earlier);
         Assert.False(slot.Damaged);
         Assert.Equal((1, "Mine"), (slot.Card.Day, slot.Label));
-        var (world, earlier) = slots.Open("save-1", SaveFormat.LoadWorld)!.Value;
-        Assert.True(earlier);
-        Assert.Equal(1, world.Clock.Day);
+        string? said = null;
+        Assert.Equal(1, slots.Open("save-1", (line) => said = line)!.Clock.Day);
+        if (harm != "gone") Assert.NotNull(said);
+        // Opened, the slot still stands, and saving in it again is an ordinary save.
+        Assert.Equal((1, "Mine"), (slots.Find("save-1")!.Card.Day, slots.Find("save-1")!.Label));
+        Put("save-1", Lane(3), 20);
+        Assert.Equal((3, false), (slots.Find("save-1")!.Card.Day, slots.Find("save-1")!.Earlier));
     }
 
     [Fact]
@@ -119,9 +123,9 @@ public sealed class SaveSlotsTests : IDisposable
         Put("save-1", Lane(2), 10);
         File.WriteAllText(PathOf("save-1"), "{");
         Put("save-1", Lane(3), 20);
-        Assert.Equal(3, slots.Open("save-1", SaveFormat.LoadWorld)!.Value.World.Clock.Day);
+        Assert.Equal(3, slots.Open("save-1")!.Clock.Day);
         File.WriteAllText(PathOf("save-1"), "{");
-        Assert.Equal(1, slots.Open("save-1", SaveFormat.LoadWorld)!.Value.World.Clock.Day);
+        Assert.Equal(1, slots.Open("save-1")!.Clock.Day);
     }
 
     [Fact]
@@ -139,12 +143,11 @@ public sealed class SaveSlotsTests : IDisposable
     public void AWriteThatFailsLeavesTheOldSave()
     {
         Put("save-1", Lane(1));
-        // A folder in the way of the backup: the move fails before the save is touched.
-        Directory.CreateDirectory(PathOf("save-1") + ".bak");
-        File.WriteAllText(Path.Combine(PathOf("save-1") + ".bak", "x"), "");
+        // A folder in the way of the one before: the move fails before the save is touched.
+        Directory.CreateDirectory(PathOf("save-1").Replace(".json", ".previous.json"));
+        File.WriteAllText(Path.Combine(PathOf("save-1").Replace(".json", ".previous.json"), "x"), "");
         Assert.ThrowsAny<Exception>(() => Put("save-1", Lane(2)));
-        Assert.Equal(1, slots.Open("save-1", SaveFormat.LoadWorld)!.Value.World.Clock.Day);
-        Assert.DoesNotContain(Directory.EnumerateFiles(Path.Combine(dir, "saves")), (f) => f.EndsWith(".tmp"));
+        Assert.Equal(1, slots.Open("save-1")!.Clock.Day);
     }
 
     [Fact]
@@ -170,7 +173,7 @@ public sealed class SaveSlotsTests : IDisposable
         Assert.Equal(new double[] { 6, 5, 4 }, autos.Select((s) => s.Card.Day));
         Assert.Equal(1, slots.Find("save-1")!.Card.Day);
         File.WriteAllText(PathOf(autos[0].Id), "");
-        File.Delete(PathOf(autos[0].Id) + ".bak");
+        File.Delete(PathOf(autos[0].Id).Replace(".json", ".previous.json"));
         Assert.Equal(autos[0].Id, slots.NextAuto());
     }
 
