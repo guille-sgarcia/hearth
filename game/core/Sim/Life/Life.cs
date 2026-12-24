@@ -16,7 +16,10 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static partial class Life
 {
-    /// <summary>A lane year passes in a week of days (a birthday each week of play). Change it with <see cref="Aging.SetAgeSpeed"/>.</summary>
+    /// <summary>
+    /// The lane's own calendar: a world at this speed ages by the stages of life (<see cref="Lifespan"/>) where
+    /// families are on, and a year a week where they are not. Change it with <see cref="Aging.SetAgeSpeed"/>.
+    /// </summary>
     public const double YEARS_PER_DAY = 1.0 / 7;
     /// <summary>How long a notable memory holds: weight lost per sim minute (60 lasts about a week).</summary>
     public const double NOTABLE_FADE = 0.0055;
@@ -73,10 +76,11 @@ public static partial class Life
             if (!state.Tidy.ContainsKey(home.Id)) state.Tidy[home.Id] = 70;
         }
         foreach (var agent in world.Agents) EnsureAgent(world, agent);
+        Family.Ensure(world);
         return state;
     }
 
-    static void EnsureAgent(World world, Agent agent)
+    internal static void EnsureAgent(World world, Agent agent)
     {
         if (agent.Life != null) return;
         var years = Aging.YearsOf(agent);
@@ -120,6 +124,7 @@ public static partial class Life
         }
         TidyDrift(world, crossed);
         HomePurse.Tick(world);
+        Family.Tick(world, minute, crossed, halfHour, newDay);
         LifeGoals.Tick(world, halfHour);
         if (halfHour)
         {
@@ -280,9 +285,15 @@ public static partial class Life
         var life = agent.Life!;
         var years = Aging.YearsOf(agent);
         var whole = Math.Floor(years);
+        var marked = whole > life.Years && Lifespan.Marked(world, life.Years, whole);
         if (whole > life.Years)
         {
             life.Years = whole;
+            // (Still growing: a year taller, and at eighteen drawn as themselves.)
+            if (whole <= Grown.YEARS) Look.LookApply.SetLook(agent, agent.Look);
+        }
+        if (marked)
+        {
             var name = First(agent);
             AddMoodlet(world, agent, "birthday", $"Birthday · {JsNumber.Format(whole)}", 12, "happy", 1440);
             Remember(world, agent, "birthday", $"Turned {JsNumber.Format(whole)}", null, 0.6, 55);
@@ -293,6 +304,7 @@ public static partial class Life
                 var close = SocialModel.IsKin(world, other.Id, agent.Id) || FeelingsOf(world, other.Id, agent.Id)?.Friendship >= 50 || RomanceOf(world, other.Id, agent.Id) is "dating" or "partners" or "living";
                 if (close) Wants.Offer(world, other, "talk", agent.Id, $"Wish {name} a happy birthday", true);
             }
+            Family.OnBirthday(world, agent, whole);
         }
         var stage = LifeStages.Of(years);
         if (stage != life.Stage)
@@ -301,6 +313,7 @@ public static partial class Life
             life.Stage = stage;
             if (before.Length > 0)
             {
+                Family.OnStage(world, agent, before, stage);
                 AddMoodlet(world, agent, "stage", $"Now {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()}", stage == "elder" ? -4 : 6, stage == "elder" ? "sad" : "happy", 2880);
                 Tell(world, $"{First(agent)} is {LifeStages.Article(stage)} {LifeStages.Label(stage).ToLowerInvariant()} now", new List<string> { agent.Id }, true, "stage", stage == "elder" ? 64 : stage == "adult" ? 20 : 52);
             }
@@ -368,7 +381,7 @@ public static partial class Life
 
     internal static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
 
-    static void SetEmployment(World world, string agentId, Func<Employment?, Economy.Household, (Employment? Job, bool Changed)> change)
+    internal static void SetEmployment(World world, string agentId, Func<Employment?, Economy.Household, (Employment? Job, bool Changed)> change)
     {
         if (world.Economy == null) return;
         var agent = Find(world, agentId);

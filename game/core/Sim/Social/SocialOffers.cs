@@ -170,7 +170,7 @@ public static class SocialOffers
         if (pose == "eat" || (home && (mood == "Hungry" || Needs.MoodLabel(actor) == "Hungry"))) offers.Add(new("meal", "Share the table"));
         if (toward.Resentment > 22) offers.Add(new("apology", "Apologize"));
         if ((mine.Resentment >= 40 || toward.Resentment >= 40) && pose != "work") offers.Add(new("argue", "Have it out"));
-        if (mine.Attraction >= 48 && actor.Traits.Sociability >= 0.45 && mood != "Grubby" && pose != "work") offers.Add(new("fond", "Say you're fond of them"));
+        if (mine.Attraction >= 48 && Grown.Is(actor) && Grown.Is(target) && actor.Traits.Sociability >= 0.45 && mood != "Grubby" && pose != "work") offers.Add(new("fond", "Say you're fond of them"));
         foreach (var opening in SocialModel.OpeningsFor(world, actor.Id, target.Id))
         {
             if (mine.Friendship >= 40 || SocialModel.IsKin(world, actor.Id, target.Id)) offers.Add(new($"opening:{opening.Id}", $"Mention {opening.Place}"));
@@ -282,7 +282,7 @@ public static class SocialOffers
             minutes = 8;
             mode = pose == "sit" || pose == "eat" ? pose : "stand";
         }
-        else if (b is "partner" or "movein")
+        else if (b is "partner" or "movein" or "child" or "adopt")
         {
             tone = "confide";
             minutes = 12;
@@ -457,6 +457,7 @@ public static class SocialOffers
             return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
         }
         if (offerId == "join") return JoinIn(world, actor, target);
+        if (!Grown.Allows(actor, target, BaseOf(offerId))) return new SocialResult($"{First(target)} and you are friends, and that is all.", actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         if (Chatter.IsTopic(offerId)) return Chatter.Raise(world, actor, target, offerId);
         var reply = AnswerOffer(world, actor, target, offerId);
         if (reply.Kind == "refuse")

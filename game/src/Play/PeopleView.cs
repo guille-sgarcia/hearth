@@ -26,6 +26,8 @@ public partial class PeopleView : Node3D
         public Person? Person;
         public CoreLook? LookRef;
         public string WantKey = "";
+        /// <summary>The life stage the figure is drawn at.</summary>
+        public string Stage = "";
         public string BuiltKey = "";
         /// <summary>The render map of the look the figure shows (for <see cref="LookRoute"/>).</summary>
         public Dictionary<string, string>? ShownFlat;
@@ -220,16 +222,18 @@ public partial class PeopleView : Node3D
         {
             if (!_rigs.TryGetValue(agent.Id, out var rig)) _rigs[agent.Id] = rig = new Rig { Id = agent.Id };
             rig.Seen = true;
-            if (!ReferenceEquals(rig.LookRef, agent.Appearance))
+            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.LifeStage)
             {
                 rig.LookRef = agent.Appearance;
-                var key = LookBridge.KeyOf(agent.Appearance);
+                bool older = rig.Stage != "" && rig.Stage != agent.LifeStage;
+                rig.Stage = agent.LifeStage;
+                var key = LookBridge.KeyOf(agent.Appearance) + "|" + rig.Stage;
                 if (key != rig.WantKey)
                 {
                     rig.WantKey = key;
                     // On a figure in the world, paint and height are set in place and one shape key
                     // morphs at once (the creator's fast path); only the rest waits for a new figure.
-                    if (!rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
+                    if (!older && !rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
                     if (!rig.Queued)
                     {
                         var d = agent.Id == controlledId ? -2 : Faces.Contains(agent.Id) ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
@@ -296,7 +300,7 @@ public partial class PeopleView : Node3D
         if (route == LookRouteKind.Same) { rig.BuiltKey = key; return true; }
         // (A morph already running for another key cannot take this one.)
         if (rig.Morphing != null || person.Figure.Live != null) return false;
-        var drawn = LookBridge.ToDrawn(look);
+        var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         var done = person.Edit(drawn);
         if (done == Figure.Edited.Rebuild) return false;
         Edits++;
@@ -333,7 +337,7 @@ public partial class PeopleView : Node3D
         rig.Queued = true;
         Interlocked.Increment(ref _pending);
         Interlocked.Increment(ref _allPending);
-        var drawn = LookBridge.ToDrawn(look);
+        var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
         if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey));
         else _sync.Enqueue((rig.Id, drawn, rig.WantKey));
@@ -476,6 +480,8 @@ public partial class PeopleView : Node3D
         person.Talking = place.Talking;
         // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
         person.HeldOwner = agent.Id;
+        if (agent.Held == "baby")
+            foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
         person.Held = agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;

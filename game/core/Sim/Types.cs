@@ -653,7 +653,7 @@ internal sealed class SocietyIndex
     public required string[] AgentIds;
     public required HashSet<string> Ids;
     public required Dictionary<(string, string), DirectedFeelings> Rows;
-    public required List<(DirectedFeelings, DirectedFeelings)> Pairs;
+    public required List<(DirectedFeelings, DirectedFeelings, int, int)> Pairs;
 }
 
 // ---- duties.ts types

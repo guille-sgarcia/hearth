@@ -1,0 +1,18 @@
+720 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts
+720card 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=card
+720person 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=card --card=standing
+768 1024x768 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts
+720big 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --scale=1.3
+720goals 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=goals
+720purse 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=purse
+720journal 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=journal
+720people 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=people
+720homes 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=homes
+720more 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=more
+720pic 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=picture
+720recap 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=recap
+720talk 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --talk --pops
+720family 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --family --open=family
+720ask 1280x720 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --family=ask
+1080 1920x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts --open=card
+1440 2560x1080 --fit --advance=20 --lived --queue=4 --goal=first --guide --alerts

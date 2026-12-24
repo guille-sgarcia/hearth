@@ -15,12 +15,13 @@
 
 Hearth is a life simulation you play in [Godot 4.7](https://godotengine.org/) with C#. Households share one neighborhood, Cinder Lane, and the day moves because people get hungry, tired, or lonely and like or avoid each other. The simulation does not use the renderer. `game/core` (`Hearth.Core`) steps the world on its own thread. The Godot project in `game/` draws it and reads that world.
 
-People, buildings, furniture, yards, and the street are stylized meshes exported to glTF. Hard-surface props stay Sculta-authored GLBs. `public/models/person.glb` is not edited, and the Godot view does not load it. People are built from the MakeHuman base mesh in `public/models/human.bin`. Character sculpt stays paused. Hearth is an early prototype. See [docs/status.md](docs/status.md) for what has been run.
+People, buildings, furniture, yards, and the street are stylized meshes exported to glTF. Hard-surface props stay Sculta-authored GLBs. `public/models/person.glb` is not edited, and the Godot view does not load it. People are built from the MakeHuman base mesh in `public/models/human.bin`. How people are shaped is in [docs/people-shape.md](docs/people-shape.md). Hearth is an early prototype. See [docs/status.md](docs/status.md) for what has been run.
 
 ## What the Godot project runs
 
 - **One neighborhood.** Ash, Birch, Cedar, Maple, Willow, Moss, Orchard, and Cinder Green, plus the workplaces on the east end of the lane. Nine people live there: Mira and Jonah at Ash, Adele and Ren at Birch, Nia at Maple, Soren at Cedar, Maren at Willow, Tess at Moss, and Hugo at Orchard.
 - **Needs.** Hunger, energy, fun, hygiene, and, for residents, company, purpose, and comfort. They decay per sim-minute and recover from the matching action. A resident who gets hungry on shift eats lunch there.
+- **Families.** Couples can have or adopt a child. Children take after both parents, go to school, grow up and move out; old people die, are grieved, and leave something behind. How long a life lasts is a setting. Romance is for adults only, checked in one place.
 - **Social.** A shared affinity between two people, plus directed affection, trust, familiarity, and respect. A talk writes both. Memories of what happened color their mood.
 - **Jobs.** Every workplace on the lane has someone whose job it is: harbor, bakery, print shop, dye works, ferry, orchard, kiln market, clinic, and reading room. Jonah also keeps the Ellison stall. Residents commute on their own, walking or taking a cab when the trip is long or wet, and a shift pays whole hours into the household purse.
 - **Economy.** Each household has a purse, rent or ownership, a ledger, and a budget. Ash rents. A missed payment shows inside the home.

@@ -120,6 +120,7 @@ public static class HudCapture
             Card = cardTarget != null ? CardFor(world, player, cardTarget) : null,
             Talks = TalksNear(world, player),
             Journal = JournalCapture.Of(world),
+            Family = FamilyCapture.Of(world, player),
         };
     }
 
@@ -131,13 +132,13 @@ public static class HudCapture
         var feeling = life.Feeling ?? player.Emotion;
         var name = feeling?.Name ?? "content";
         var years = Aging.YearsOf(player);
-        var perDay = world.AgeYearsPerDay > 0 ? world.AgeYearsPerDay : 0;
         var whole = Math.Floor(years);
         var age = $"{(long)whole}";
-        if (perDay > 0)
+        // (The lane's calendar runs at the pace of the stage, so the next one worth a party is told, not every year.)
+        if (Lifespan.NextBirthday(world, years) is { } next)
         {
-            var days = (whole + 1 - years) / perDay;
-            age += days < 1 ? " · birthday today" : days < 1.5 ? " · birthday tomorrow" : $" · birthday in {Math.Ceiling(days)} days";
+            var when = next.Days < 1 ? "today" : next.Days < 1.5 ? "tomorrow" : $"in {Math.Ceiling(next.Days)} days";
+            age += next.Years > whole + 1 ? $" · turns {next.Years:0} {when}" : $" · birthday {when}";
         }
         return new HudLife
         {
@@ -192,6 +193,7 @@ public static class HudCapture
     {
         var lines = new List<string>();
         if (player.Life == null || world.LifeOff) return lines;
+        if (Family.Line(world, person.Id, player.Id) is { Length: > 0 } kin) lines.Add(kin);
         var stage = Life.PairLabel(world, player.Id, person.Id);
         var feeling = person.Life?.Feeling?.Name;
         var head = new List<string>();

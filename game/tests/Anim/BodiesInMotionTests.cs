@@ -196,7 +196,7 @@ public class BodiesInMotionTests
                 for (int k = 0; k < now.Length; k++)
                 {
                     float kink = (now[k] - 2 * b[k] + a[k]).Length() * 1000;
-                    Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0} mm at {f / 60f:0.00} s of {motion}");
+                    Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0.0} mm at {f / 60f:0.00} s of {motion}");
                 }
             a = b; b = now;
         }

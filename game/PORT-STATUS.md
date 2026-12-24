@@ -43,7 +43,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
      - Shape by hand, with region rings, hover hints, drags and Alt-click reset. Stage hotspots with chips. The Lie pose on a daybed.
      - The Story zone: a backstory seeded as life data on Done.
      - The library kept in the save slot as well as `user://looks.json`.
-   - Missing: tile drawings for hair, makeup and accessories. Those tiles still show a coloured disc; garments have silhouettes. Offscreen-rendered, cached thumbnails were not done.
+   - Missing: beards, face paint, hats, face and upper-ear piercings and drop earrings can be chosen but the figure does not draw them, so their tiles are glyphs.
    - Weak:
      - A live morph's first frame comes late: the key's ends and the morphed meshes are made on a worker, which took about 5 s on the software-rendered test machine. The main thread stays free (about 0.5 ms to swap them in). Done on the main thread, it took about 1.2–1.7 s, all of it a freeze.
      - The face's painted layer lands about 0.35 s after a skin, hair or makeup colour change.

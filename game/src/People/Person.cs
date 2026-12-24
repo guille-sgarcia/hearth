@@ -304,6 +304,7 @@ public partial class Person : Node3D
             _waited = 0;
         }
         Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
+        Figure.Posing.Cradle = Figure.Posing.CarrySide != 0 && HeldProps.For(_held) is { Both: true };
         Figure.Posing.CarryGrip = HeldProps.For(_held) is { Grip: > 0 };
         if (_filmed) { KeepHeldUpright(); return; }
         if (!Frozen) Step(dt);

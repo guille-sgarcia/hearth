@@ -76,7 +76,8 @@ public static class Wear
         }
     }
 
-    static Func<Material> Metal(Color c, float roughness = 0.25f) => () => new StandardMaterial3D { AlbedoColor = c, Metallic = 1, Roughness = roughness };
+    // (Not all metal: with little round it to reflect, indoors or on a creator tile, pure metal is black.)
+    static Func<Material> Metal(Color c, float roughness = 0.3f) => () => new StandardMaterial3D { AlbedoColor = c, Metallic = 0.6f, Roughness = roughness };
 
     public static void Make(ShapedPerson person, Dressing d)
     {
@@ -216,7 +217,7 @@ public static class Wear
         for (int v = 0; v < asset.Welded; v++)
         {
             float x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
-            if (x * side <= 0 || MathF.Abs(z - c.Z) > 0.012f || MathF.Abs(MathF.Abs(x) - MathF.Abs(c.X)) > 0.012f || y > c.Y + 0.01f) continue;
+            if (x * side <= 0 || MathF.Abs(z - c.Z) > 0.012f || MathF.Abs(MathF.Abs(x) - MathF.Abs(c.X)) > 0.012f || MathF.Abs(y - c.Y) > 0.01f) continue; // (No lower: the hip is under the ear too.)
             bottom = MathF.Min(bottom, y);
         }
         float holeY = bottom + 0.0065f;

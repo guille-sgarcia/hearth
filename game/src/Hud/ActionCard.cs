@@ -259,28 +259,18 @@ public sealed class ActionCard
     }
 
     /// <summary>
-    /// Moves the card off the action queue and the workplace board, which sit over the shelf: up above
-    /// what it covers if it fits there, else to whichever side has room.
+    /// The nearest place to <paramref name="rect"/> where the card lies over nothing else of the HUD: beside, above or
+    /// below what is in its way. With no such place it stays where it is.
     /// </summary>
     Vector2 Avoid(Rect2 rect, Vector2 size, float margin)
     {
-        foreach (var other in new Control?[] { Queue, hud.duty?.Root })
-        {
-            if (other is not { Visible: true } || other.Modulate.A < 0.05f) continue;
-            var keep = new Rect2(other.Position, other.Size).Grow(6);
-            if (!rect.Intersects(keep)) continue;
-            if (keep.Position.Y - rect.Size.Y >= margin)
-                rect.Position = new Vector2(rect.Position.X, keep.Position.Y - rect.Size.Y);
-            else
-            {
-                var leftRoom = keep.Position.X - margin;
-                var rightRoom = size.X - margin - keep.End.X;
-                rect.Position = new Vector2(rightRoom >= rect.Size.X || rightRoom > leftRoom ? keep.End.X : keep.Position.X - rect.Size.X, rect.Position.Y);
-                rect.Position = new Vector2(Math.Clamp(rect.Position.X, margin, Math.Max(margin, size.X - margin - rect.Size.X)), rect.Position.Y);
-            }
-        }
-        return rect.Position;
+        keeps.Clear();
+        foreach (var r in hud.Standing()) keeps.Add(r.Grow(6));
+        if (Queue.Visible) keeps.Add(new Rect2(Queue.Position, Queue.Size).Grow(6));
+        return CardPlace.Nearest(rect, keeps, new Rect2(margin, margin, size.X - margin * 2, size.Y - margin * 2));
     }
+
+    readonly System.Collections.Generic.List<Rect2> keeps = new();
 
     void PaintQueue(HudState s)
     {
@@ -338,13 +328,16 @@ public sealed class ActionCard
                 widths.Add(m.X);
                 rowHeight = Mathf.Max(rowHeight, m.Y);
             }
-        float one = widths.Sum() + Gap * Mathf.Max(0, widths.Count - 1);
+        // The row over the shelf between what stands in it: the board on the left, the alerts or a pop-up on the right.
         float left = 16, right = size.X - 16;
-        var duty = hud.duty?.Root;
-        if (duty is { Visible: true } && (size.X + one) / 2 > duty.Position.X && (size.X - one) / 2 < duty.Position.X + duty.Size.X + 12)
-            left = duty.Position.X + duty.Size.X + 12;
-        // (And clear of the alerts and the guide, bottom right.)
-        if (hud.aside is { Showing: true } aside && (size.X + one) / 2 > aside.Root.Position.X - 12) right = aside.Root.Position.X - 12;
+        var bottom = size.Y - shelf - 14 - prompt - 10;
+        var band = new Rect2(0, bottom - rowHeight * 2 - Gap, size.X, rowHeight * 2 + Gap);
+        foreach (var r in hud.Standing())
+        {
+            if (!r.Intersects(band)) continue;
+            if (r.GetCenter().X < size.X / 2) left = Mathf.Max(left, r.End.X + 12);
+            else right = Mathf.Min(right, r.Position.X - 12);
+        }
         var room = Mathf.Max(80, right - left);
         // Greedy rows, as the flow container lays them out.
         int rows = widths.Count > 0 ? 1 : 0;
@@ -363,7 +356,8 @@ public sealed class ActionCard
         widest = Mathf.Max(widest, line);
         var height = rows * rowHeight + Gap * Mathf.Max(0, rows - 1);
         Queue.Size = new Vector2(widest + 1, height);
-        var x = left > 16 || right < size.X - 16 ? left + (room - widest) / 2 : (size.X - widest) / 2;
+        // (In the middle of the screen if that is free, else as near it as the row allows.)
+        var x = Mathf.Clamp((size.X - widest) / 2, left, Mathf.Max(left, right - widest));
         Queue.Position = new Vector2(x, size.Y - shelf - 14 - prompt - 10 - height);
     }
 }
