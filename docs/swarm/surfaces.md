@@ -45,3 +45,15 @@ The look's `aged` (0 to 1) brings lines, brown spots, less even skin and grey ha
 ## Studio flags
 
 `--age=0,0.3,1` (each figure in turn), `--light=sun|shade|lamp`, `--tier=1|2` (a lighter copy at any distance), `--stages` (triangles per piece, times).
+
+## What a person costs
+
+Measured in the studio (nearest copy). Triangles, volume and locks together: buzz 18k, crop 59k, side part 68k, tied 67k, bob 120k, long 252k, curls 318k, waves 339k.
+Body 42k, a full set of clothes about 90k, a short beard 16k, a hat 8k to 14k. Meshes take about 25 MB a person with short hair and 40 MB with long hair, of which the face's and body's
+blend shapes are 8 to 10 MB. The face's own textures are 853 KB (about 150 KB more with face paint); the patterns all share are 3.6 MB once.
+
+## Known faults
+
+- Waves are ropy where they lie on the chest. A buzz still ends a little hard before the ear.
+- An old man's grey brows run together into a smudge; tufts of a pale beard show singly over dark skin.
+- Lock normals are authored outward and the engine's turning-over on back faces is undone in the shader: keep that line, or locks go black in the sun.
