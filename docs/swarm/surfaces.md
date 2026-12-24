@@ -19,15 +19,29 @@ Everything here is shader code and patterns drawn by code: no photographs, scans
   hairs on the strip `Parts.Lashes` makes.
 - **`ClothShader`**: weave relief and colour by kind (plain, denim, knit, jersey, leather), fuzz that catches light at a skimming look, small rumples. Relief needs no tangents:
   slopes are given in the rest pose and bent onto the drawn normal through screen derivatives.
-- **`FacePaint`**: `Base` is 256 px of soft tone (alpha: how oily); `Fine` is a 1024 x 384 strip over the eyes and brows, two channels packed as BC5 (`Blocks`): brow
-  hairs, and the lash line with the lower lashes; `Over` (makeup in its own colour) is made only when worn. `FacePaint.Form` is how much painted light and
-  shade is kept now the sculpt carries the form: take it down further as the sculpt gets finer.
+- **`FacePaint`**: `Base` is 256 px of soft colour (alpha: how oily): redder nose, cheeks and ears, cooler jaw, sallow round the eyes, laid out by the measured face.
+  The sculpt carries the form, so no planes or shadows of the face are painted, only small dark places (nostril, lip corner, lid fold). `Fine` is a strip over the eyes
+  and brows, two channels packed as BC5 (`Blocks`): brow hairs, and the lash line with the lower lashes. `Over` (makeup in its own colour) and `Art` (face paint) are made only when worn.
+
+## Hair
+
+- **`Hairline`** is one line round the head, the same in C# and in the shaders. The volume (`HairBuilder`) thins to nothing at it, the locks root behind it, and `SkinShader` shows roots through the scalp along it.
+- A lock is a flat ribbon, three or five points across. `HairShader` cuts its hairs out of it. Vertex colour: red is half its shade, green how far across it, blue how thinly
+  its hairs are spread, alpha its shine. Hairs too fine for the pixels hold together as wisps, cut from the tuft channel; cutting them by each hair's own number after filtering was the speckle on long hair.
+- Hanging volume thins at its foot and its front edge, so it does not end as a slab.
+- Curls are still coils of thin tube, the dearest style.
+
+## Worn on the face and head
+
+- **`FaceSpots`** measures the face once (lips' edges, nose, chin, ears). **`Beard`** is a cover function shared with the skin's shader (stubble is only that) and, for longer styles, tufts of alpha-cut hair.
+  Beards and piercings carry the body vertex each point follows (`MeshData.Follow`), so they take the face's moves as blend shapes; the lighter copies drop these.
+- **`Jewellery`**: each ear has its own earring, upper ears, nose, brows and lip their own piercings. Earrings are rigid on the head: they do not swing.
+- **`Hat`**: knit, cap and brim; the hair under one is pressed to the head. Random looks never deal a hat (weight 0).
 
 ## Age
 
-`Person.Age` runs from 0 to 1 and is not part of the look or the save: `PeopleView` sets it from the sim's life stage (elder 1, adult 0.3, else 0). It brings lines, brown spots, less even skin and grey hairs.
+The look's `aged` (0 to 1) brings lines, brown spots, less even skin and grey hairs; brows and beards grey with the hair.
 
 ## Studio flags
 
-`--age=0,0.3,1` (each figure in turn) and `--light=sun|shade|lamp`.
-
+`--age=0,0.3,1` (each figure in turn), `--light=sun|shade|lamp`, `--tier=1|2` (a lighter copy at any distance), `--stages` (triangles per piece, times).

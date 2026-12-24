@@ -106,11 +106,16 @@ void fragment() {
 		if (grown > 0.0) {
 			float prick = hearth_noise(rest * vec3(1300.0, 700.0, 1300.0)), tuft = hearth_noise(rest * vec3(420.0, 260.0, 420.0));
 			bool long_ = beard_c.w > 1.5;
-			float here = smoothstep(0.15, 0.75, grown + (tuft - 0.5) * 0.5 + (prick - 0.5) * 0.35);
-			float cover = here * (long_ ? 0.72 + 0.2 * prick : 0.30 + 0.42 * smoothstep(0.45, 0.75, prick));
+			// (A few days' growth has no edge: it thins out, patchily.)
+			float here = long_ ? smoothstep(0.15, 0.75, grown + (tuft - 0.5) * 0.5 + (prick - 0.5) * 0.35)
+				: smoothstep(0.25, 1.25, grown + (hearth_noise(rest * vec3(130.0, 90.0, 130.0)) - 0.5) * 0.9 + (tuft - 0.5) * 0.6);
+			// (Each root a dot from near by; further off the shade they add up to.)
+			float px_ = length(fwidth(rest)) * 1100.0, dot_ = mix(smoothstep(0.45, 0.75, prick), 0.25 + 0.5 * tuft, smoothstep(0.35, 1.2, px_));
+			float cover = here * (long_ ? 0.72 + 0.2 * prick : 0.22 + 0.36 * dot_);
 			vec3 bristle = mix(beard_color, vec3(0.32, 0.315, 0.305), grey);
+			if (!long_) bristle = mix(bristle, c * vec3(0.42, 0.44, 0.48), 0.45);
 			// (Under the skin a root shows cooler than it is.)
-			c = mix(c, bristle * (long_ ? 0.6 : 0.85) + c * vec3(0.10, 0.12, 0.15), cover);
+			c = mix(c, bristle * (long_ ? 0.6 : 0.7) + c * vec3(0.10, 0.12, 0.15), cover);
 			hair = max(hair, here * (long_ ? 0.8 : 0.4));
 		}
 	}

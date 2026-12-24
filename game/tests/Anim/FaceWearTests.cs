@@ -61,8 +61,8 @@ public class FaceWearTests
         for (int v = 0; v < beard.Verts.Length; v += 37)
         {
             float off = beard.Verts[v].DistanceTo(skin[beard.Follow[v]]);
-            // (Its root is the first of its four rows of three.)
-            Assert.True(off < (v % 12 < 3 ? 0.010f : 0.04f), $"point {v % 12} of a hair is {off * 1000:0} mm from its own skin");
+            // (Its root is the first of its three rows of two.)
+            Assert.True(off < (v % 6 < 2 ? 0.010f : 0.04f), $"point {v % 6} of a hair is {off * 1000:0} mm from its own skin");
         }
     }
 

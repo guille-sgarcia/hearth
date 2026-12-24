@@ -164,7 +164,7 @@ public static class Materials
             // Thick wool is loose and fuzzy; a thin knit (leggings, smooth) is jersey.
             "knit" when roughness > 0.9f => (Surfaces.SurfaceMaps.Weave.Knit, 28f, 1f, 0.55f, 0.75f, 0.09f, 0f),
             "knit" => (Surfaces.SurfaceMaps.Weave.Jersey, 62f, 0.8f, 0.2f, 0.25f, 0.03f, 0f),
-            _ => (Surfaces.SurfaceMaps.Weave.Plain, 62f, 0.8f, 0.3f, 0.4f, 0.16f, 0f),
+            _ => (Surfaces.SurfaceMaps.Weave.Plain, 88f, 0.55f, 0.2f, 0.4f, 0.16f, 0f),
         };
         m.SetShaderParameter("weave", layer);
         m.SetShaderParameter("tile", tile);

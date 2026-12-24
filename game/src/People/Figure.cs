@@ -54,6 +54,7 @@ public partial class Figure : Node3D
     public static Figure Build(Appearance look)
     {
         HumanAsset.Load();
+        Surfaces.SurfaceMaps.Warm();
         var clock = Stopwatch.StartNew();
         double lap = 0;
         LastBuild.Clear();

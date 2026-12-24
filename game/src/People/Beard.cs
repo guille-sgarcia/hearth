@@ -149,10 +149,10 @@ float beard(vec3 p) {
         }
         if (tris.Count == 0) return;
         bool full = beard.Style == 7, upper = beard.Style == 2;
-        float dense = beard.Style switch { 7 => 90000, 6 => 105000, _ => 130000 };
+        float dense = beard.Style switch { 7 => 150000, 6 => 170000, _ => 200000 };
         var random = new Random(7919 + beard.Style);
         float R() => (float)random.NextDouble();
-        const int Wide = 3, Long = 4;
+        const int Wide = 2, Long = 3;
         var verts = new List<Vector3>(); var normals = new List<Vector3>(); var tangents = new List<float>(); var colors = new List<Color>(); var uvs = new List<Vector2>();
         var bones = new List<int>(); var weights = new List<float>(); var follow = new List<int>(); var index = new List<int>();
         var bone = new int[4]; var weight = new float[4];
@@ -167,7 +167,7 @@ float beard(vec3 p) {
                 var root = At(a) + (At(b) - At(a)) * u + (At(c) - At(a)) * w;
                 var n = (Nm(a) * (1 - u - w) + Nm(b) * u + Nm(c) * w).Normalized();
                 float cover = beard.Cover(root);
-                if (cover < 0.25f + 0.5f * R()) continue;
+                if (cover < 0.12f + 0.8f * R() * R()) continue;
                 float x = MathF.Abs(root.X), sign = MathF.Sign(root.X == 0 ? R() - 0.5f : root.X);
                 bool lip = root.Y > beard._mouthY && x < beard._half * 1.25f && root.Z > beard._mouthZ - 0.03f;
                 float chin = (1 - Ease(beard._half * 0.6f, beard._half * 1.5f, x)) * (1 - Ease(beard._lipLow - 0.012f, beard._lipLow - 0.002f, root.Y)) * (lip ? 0 : 1);
@@ -178,9 +178,9 @@ float beard(vec3 p) {
                 float length = lip ? MathF.Min(full || upper ? 0.0085f : 0.0065f, MathF.Max(0.0035f, (root.Y - beard._mouthY) * 1.05f) + 0.004f * Ease(beard._half * 0.6f, beard._half, x))
                     : full ? 0.0085f + 0.011f * chin + 0.003f * Ease(beard._mouthY, beard._chin, root.Y) : beard.Style == 3 ? 0.0095f : beard.Style == 6 ? 0.0055f + 0.002f * chin : 0.005f;
                 length *= (0.75f + 0.5f * R()) * (0.55f + 0.45f * cover);
-                float lift = (full && !lip ? 0.62f : 0.4f) * (0.7f + 0.6f * R()), width = (full ? 0.0024f : 0.0018f) * (0.8f + 0.5f * R());
+                float lift = (full && !lip ? 0.62f : 0.4f) * (0.7f + 0.6f * R()), width = (full ? 0.0017f : 0.0013f) * (0.8f + 0.5f * R());
                 var side = along.Cross(n).Normalized();
-                float seed = R(), shade = 0.5f * (0.72f + 0.45f * R());
+                float seed = R(), shade = 0.5f * (0.78f + 0.3f * R());
                 int at = verts.Count, near = 1 - u - w > MathF.Max(u, w) ? a : u > w ? b : c;
                 Array.Clear(bone); Array.Clear(weight);
                 d.Weigher!.Weigh(root.X, root.Y, root.Z, bone, weight, 0);
@@ -198,13 +198,13 @@ float beard(vec3 p) {
                     var up = side.Cross(t).Normalized(); if (up.Dot(n) < 0) up = -up;
                     for (int k = 0; k < Wide; k++)
                     {
-                        float across = k - 1;
-                        verts.Add(q + side * (across * width * taper) + up * (across == 0 ? width * 0.25f : 0));
-                        var nm = (up * 0.45f + n * 0.75f + side * across * 0.45f).Normalized();
+                        float across = k * 2 - 1;
+                        verts.Add(q + side * (across * width * taper));
+                        var nm = (up * 0.3f + n * 0.8f + side * across * 0.25f).Normalized();
                         normals.Add(nm);
                         var tan = (t - nm * t.Dot(nm)).Normalized();
                         tangents.Add(tan.X); tangents.Add(tan.Y); tangents.Add(tan.Z); tangents.Add(1);
-                        colors.Add(new Color(shade * (0.6f + 0.5f * s), across * 0.5f + 0.5f, full ? 0.25f : 0.4f, 0.55f));
+                        colors.Add(new Color(shade * (0.6f + 0.5f * s), across * 0.5f + 0.5f, full ? 0.35f : 0.5f, 0.25f));
                         uvs.Add(new Vector2(seed * 3 + across * width * 40, 0.25f + s * 3.4f));
                         for (int m = 0; m < 4; m++) { bones.Add(bone[m]); weights.Add(weight[m]); }
                         follow.Add(near);

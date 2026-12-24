@@ -45,11 +45,13 @@ void fragment() {
 	float grain = max(fwidth(UV.x) * " + (locks ? "0.9" : "6.5") + @" * 96.0, 0.01);
 " + (locks ? @"	// Which of the lock's hairs are here: fewer toward its sides, at its root and past where each ends.
 	float across = abs(COLOR.g * 2.0 - 1.0), along = UV.y * 0.25 + 0.10 * across * across + (s.g - 0.5) * 0.22 * smoothstep(0.3, 0.8, UV.y * 0.25), thinly = COLOR.b;
-	float own = fract(s.b * 7.31 + 0.13), gone = max(smoothstep(0.30 - 0.25 * thinly, 1.0, across), max(smoothstep(0.62 - 0.2 * thinly, 1.0, along), 0.75 - along * 14.0));
+	float own = s.b, gone = max(smoothstep(0.30 - 0.25 * thinly, 1.0, across), max(smoothstep(0.62 - 0.2 * thinly, 1.0, along), 0.75 - along * 14.0));
 	gone = max(gone, 0.38 * thinly);
 	// (Each hair is as wide as it is round; far off, when several share a pixel, they are so much cover.)
 	float hair_ = smoothstep(gone - 0.08, gone + 0.08, own) * smoothstep(0.35 * gone, 0.35 * gone + 0.35, s.r + 0.25);
-	ALPHA = mix(hair_, smoothstep(0.95, 0.55, gone), smoothstep(0.9, 2.6, grain));
+	// (Hairs too fine for the pixels hold together in wisps, which end and part as one.)
+	float wisp = clamp((s.g - 0.22) * 1.8, 0.0, 1.0);
+	ALPHA = mix(hair_, smoothstep(gone - 0.16, gone + 0.16, wisp * 0.92 + 0.08), smoothstep(0.55, 1.5, grain));
 " : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4) * 2.0 + 0.5, 0.0, 1.0);
 ") + @"	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALPHA_ANTIALIASING_EDGE = 0.35;
@@ -63,6 +65,9 @@ void fragment() {
 	float gap = mix(0.60, 0.85, pale) + mix(0.45, 0.17, pale) * s.r;
 	float tuft = mix(0.78, 0.89, pale) + mix(0.44, 0.22, pale) * s.g;
 	ALBEDO = hair * mix(shade, sqrt(shade), pale * 0.6) * gap * tuft;
+	// (Both faces of a ribbon are the same hair: the engine turns the normal over on its back, and that is undone. Lit
+	// from the wrong side, locks were black in the sun.)
+	if (!FRONT_FACING) NORMAL = -NORMAL;
 	// A normal turned away from the eye on a visible face is bent back toward it.
 	float away = dot(NORMAL, VIEW);
 	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3 + VIEW * 1e-4);
@@ -85,7 +90,7 @@ void light() {
 	float facing = smoothstep(-0.05, 0.4, ndl), vdl = max(dot(VIEW, -LIGHT), 0.0);
 	float rim = 1.0 + 1.5 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
-	SPECULAR_LIGHT += (vec3(0.06) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
+	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
 }
 ";

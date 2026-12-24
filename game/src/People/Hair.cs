@@ -148,7 +148,7 @@ public static class HairBuilder
             if (kind == "short" || z > cz + rz * 0.2f)
             {
                 float deep = Smooth(-0.001f, kind == "short" ? 0.03f : 0.04f, inside);
-                float high = -0.0035f + (style == "buzz" ? 0.0062f * Smooth(-0.002f, 0.012f, inside) : 0.0045f * Smooth(-0.002f, 0.006f, inside) + 0.02f * deep);
+                float high = -0.0035f + (style == "buzz" ? 0.0048f * Smooth(-0.002f, 0.016f, inside) : 0.0045f * Smooth(-0.002f, 0.006f, inside) + 0.02f * deep);
                 dd = Field.Smax(dd, skin - high, 0.002f);
             }
             // Combed: fine ridges running down from the part.
@@ -318,13 +318,23 @@ public static class HairBuilder
                 normals[v] = new Vector3(surface.Normals[v * 3], surface.Normals[v * 3 + 1], surface.Normals[v * 3 + 2]);
                 float ly = y - pivot.Y;
                 float around = MathF.Atan2(x - pivot.X - part, z - pivot.Z + 0.012f);
-                uvs[v] = new Vector2(around * 0.5f, ly * 4);
+                // (Cropped to the skin, its hairs are short: the pattern runs across it fine and never far.)
+                uvs[v] = style == "buzz" ? new Vector2(around * 0.8f, ly * 34) : new Vector2(around * 0.5f, ly * 4);
                 // The volume is the hair under the locks: darker, lighter on top where it shows. (Red: its shade; blue: how
                 // dense it is, thinning out over the last centimetre before the hairline.)
                 float lift = Smooth(0.08f, 0.2f, ly);
                 var c = root.Lerp(hair, (locks is null ? 0.55f : 0) + 0.3f * lift);
                 bool edge = kind == "short" || z - pivot.Z > cz + rz * 0.2f;
-                colors[v] = new Color(c.R, 0.5f, edge ? Smooth(0.0005f, style == "buzz" ? 0.006f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1, 1);
+                float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.015f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
+                if (hangs)
+                {
+                    // Hanging, it ends in hairs too: along its foot, and down its front edge beside the neck.
+                    float down = Smooth(eyeY, eyeY - 0.05f, ly);
+                    dense = MathF.Min(dense, 0.25f + 0.75f * Smooth(bottom - 0.002f, bottom + 0.05f, ly));
+                    dense = MathF.Min(dense, 1 - 0.72f * down * Smooth(cz + rz * 0.42f - 0.035f, cz + rz * 0.42f - 0.004f, z - pivot.Z));
+                    c *= 1 - 0.3f * down;
+                }
+                colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : 1);
                 Weigh(verts[v] - pivot, false, 0, bones, weights, v * 4);
                 if (hat is not null) verts[v] = hat.Press(verts[v]);
             }

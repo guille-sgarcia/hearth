@@ -31,6 +31,13 @@ public static class SurfaceMaps
     /// <summary>The layers of <see cref="Weaves"/>.</summary>
     public static class Weave { public const int Plain = 0, Denim = 1, Knit = 2, Leather = 3, Jersey = 4, Count = 5; }
 
+    static int _warmed;
+    /// <summary>Draw them on a worker, once, ahead of the first figure's wanting them.</summary>
+    public static void Warm()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _warmed, 1) == 0) Task.Run(() => { _ = Skin; _ = Weaves; _ = Strands; _ = Iris; });
+    }
+
     /// <summary>What they take on the card together, in bytes.</summary>
     public static long Bytes
     {
