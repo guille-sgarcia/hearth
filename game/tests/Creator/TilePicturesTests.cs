@@ -72,8 +72,70 @@ public class TilePicturesTests
         Check("extras", "neck", "neck", "neck.pearls", "necklace", (v) => v == "\"pearls\"");
         // Slots the figure does not draw keep their glyphs.
         Assert.False(TilePictures.Pictured("septum"));
-        Assert.False(TilePictures.Pictured("earL"));
         Assert.False(TilePictures.Pictured("facialHair"));
-        Assert.False(TilePictures.Pictured("top"));
+    }
+
+    [Fact]
+    public void ClothesAreKeyedByWhatTheirPictureShows()
+    {
+        var (s, c) = Open();
+        var (look, wearing, render) = s.Current();
+        foreach (var (tab, slot) in new[] { ("top", "top"), ("bottom", "bottom"), ("shoes", "shoes") })
+        {
+            var tiles = Tiles(s, c, "clothes", tab, slot);
+            var framing = TilePictures.Framing(slot)!;
+            var keys = tiles.List.Where((t) => !t.None && !t.Planned && !t.Selected)
+                .Select((t) => TilePictures.Key(TilePictures.LookWith(look, wearing, LookData.CATALOGUE, tiles.Choose(t.Id))!, framing)).ToList();
+            Assert.True(keys.Count >= 2, slot);
+            Assert.Equal(keys.Count, keys.Distinct().Count());
+            // New lipstick leaves every garment's picture as it was; a new skin or build does not.
+            Assert.Equal(TilePictures.Key(render, framing), TilePictures.Key(With(render, "lipColor", "#112233"), framing));
+            Assert.NotEqual(TilePictures.Key(render, framing), TilePictures.Key(With(render, "skin", "#4a2f22"), framing));
+            Assert.NotEqual(TilePictures.Key(render, framing), TilePictures.Key(With(render, "weight", 0.9), framing));
+        }
+        Assert.NotEqual(TilePictures.Key(render, "face"), TilePictures.Key(With(render, "lipColor", "#112233"), "face"));
+    }
+
+    static Hearth.Core.Sim.Appearance With(Hearth.Core.Sim.Appearance look, string key, object value)
+    {
+        var next = Hearth.Core.Sim.Appearance.FromRender(look.ToRender());
+        next.Set(key, value);
+        return next;
+    }
+
+    [Fact]
+    public void AnEarringIsPicturedOnlyWhenTheFigureDrawsIt()
+    {
+        var (s, _) = Open();
+        var render = s.Current().Render;
+        Assert.Null(TilePictures.Shown(With(render, "earrings", "none"), "earL", "ear"));
+        // Worn, it is shown with long hair tied back off the ear.
+        var shown = TilePictures.Shown(With(With(render, "earrings", "hoops"), "hair", "long"), "earL", "ear");
+        Assert.Equal("\"tie\"", Text(shown!, "hair"));
+    }
+
+    [Fact]
+    public void PresetsAndSavedLooksArePicturedOnThePerson()
+    {
+        var (s, c) = Open();
+        var (look, wearing, render) = s.Current();
+        s.Dispatch(new Op.ViewOp(new ViewPatch { Zone = "body", Tab = "presets" }));
+        var vm = CreatorVM.BuildVM(s.Draft(), SessionFlags.Of(s), UiState.Initial(), c with { Presets = CreatorPresets.Game() });
+        Assert.Contains(vm.Drawer.Sections, (x) => x is Section.Presets { List.Count: > 3 });
+        foreach (var pr in vm.Drawer.Sections.OfType<Section.Presets>())
+        {
+            Assert.Equal("full", TilePictures.PresetFraming(pr.Id));
+            foreach (var p in pr.List.Where((p) => !p.Selected))
+            {
+                var with = TilePictures.LookWith(look, wearing, LookData.CATALOGUE, pr.Choose(p.Id));
+                Assert.NotNull(with);
+                Assert.Equal(Text(render, "topStyle"), Text(with!, "topStyle"));
+            }
+        }
+        // An outfit saved for another occasion is pictured worn, and nothing about the person moves.
+        var saved = new SavedLook { Kind = "outfit", Id = "x", Name = "x", Occasion = "formal", Outfit = OutfitPart.Of(look.Outfits.Get(wearing.Occasion)![0]) };
+        var worn = TilePictures.LookWith(look, wearing, LookData.CATALOGUE, saved);
+        Assert.NotNull(worn);
+        Assert.Equal(Text(render, "topStyle"), Text(worn!, "topStyle"));
     }
 }
