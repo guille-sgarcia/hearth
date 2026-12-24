@@ -54,7 +54,7 @@ wait 3
 click person jonah
 expect card Jonah
 shot script-4-person.png
-click hud ActionCard/joke
+click hud ActionCard/Small talk
 expect guide talk
 
 # Build mode, there and back.
