@@ -82,3 +82,19 @@ cut, and the far copies are untouched.
 Each face move now takes cheeks, brow and lids with it (`HumanMorph.MoveUnits`), and drives its own folds
 through `SkinRelief.Express`: a smile its cheek folds and the lines at the eyes, a raised brow the forehead,
 a drawn one the lines between the brows.
+
+## What fits by measure
+
+`Landmarks.Crown` and `BellyFront` are new. Someone lying down is placed by their own crown, a hand lying on
+the belly rests on it, the duvet is laid over feet of the person's own size, and a skirt is held no more than
+28 mm down in a seat.
+
+## Known faults
+
+- The near mesh is not subdivided: outlines of ears, fingers and nostrils are the base's, only their shading is
+  finer. The mouth's inside, the tear line and the lashes are as they were.
+- The painted planes, eye shadow and brows (`FacePaint`) were drawn for the old flat face and lie on top of
+  the real one; an elder's brows do not follow grey hair.
+- Women with a wide `jaw` or `outlineSquare` can look heavy-jawed.
+- The `aged` key comes from the life stage in steps (none, 0.22, 0.8), not from the years.
+- Judged in the Studio and `PeopleViewCheck`; not yet seen in the full lane.
