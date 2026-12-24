@@ -31,7 +31,7 @@ public partial class LookPreview : Node3D
     OrbitCamera _camera = null!;
     SeasonLook _season = null!;
     string? _out;
-    int _settle = 40, _at = -1, _frame;
+    int _settle = 40, _at = -1, _tried = -1, _frame;
     float _snow, _year = 0.1f;
     string _without = "";
     bool _gi, _ao, _lean;
@@ -123,16 +123,28 @@ public partial class LookPreview : Node3D
         GD.Print($"[look] {v.Name} from {Time.GetTicksMsec() / 1000} s");
     }
 
+    /// <summary>Other shadow and edge settings than the preset's, to find which one a torn edge comes from.</summary>
+    void Try(string words)
+    {
+        var low = PictureSettings.Applied == PictureQuality.Low;
+        var sun = _air.Sun;
+        sun.ShadowNormalBias = words.Contains("bias") ? 0.5f : 2f;
+        sun.DirectionalShadowSplit1 = words.Contains("near") ? 0.4f : 0.1f;
+        sun.LightAngularDistance = words.Contains("hard") ? 0f : 0.6f;
+        sun.DirectionalShadowBlendSplits = !words.Contains("blend");
+        RenderingServer.DirectionalShadowAtlasSetSize(low && !words.Contains("fine") ? 2048 : 4096, PictureSettings.Applied != PictureQuality.High);
+        if (words.Contains("msaa")) GetViewport().Msaa3D = Viewport.Msaa.Msaa2X;
+        if (words.Contains("whole")) GetViewport().Scaling3DScale = 1;
+        GD.Print($"[look] {words}: {sun.DirectionalShadowMode} to {sun.DirectionalShadowMaxDistance} m, first {sun.DirectionalShadowSplit1}, scale {GetViewport().Scaling3DScale}");
+    }
+
     public override void _Process(double delta)
     {
         _season.Apply(_year, _snow);
         var without = _without + _views[_at].Without;
         _air.Sun.ShadowEnabled = !without.Contains("shadow");
         if (without.Contains("sun")) _air.Sun.Visible = false;
-        // (Where the near half of the sun's shadow map ends, on Low, as a share of its reach.)
-        if (without.Contains("near")) _air.Sun.DirectionalShadowSplit1 = without.Contains("nearer") ? 0.1f : 0.4f;
-        _air.Sun.ShadowNormalBias = without.Contains("bias") ? 0f : 2f;
-        if (without.Contains("whole")) GetViewport().Scaling3DScale = 1;
+        if (without != "" && _tried != _at) { _tried = _at; Try(without); }
         _air.Env.SdfgiEnabled = _gi && !without.Contains("sdfgi");
         _air.Env.SsaoEnabled = _ao && !without.Contains("ssao");
         if (_state.Player != null) _camera.Focus = _views[_at].At;
