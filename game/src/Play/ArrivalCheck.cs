@@ -28,7 +28,7 @@ public partial class ArrivalCheck : Node3D
     /// <summary>Metres from the row: across the street, by the gate, close, and off again.</summary>
     static readonly float[] Stands = [34, 14, 3.4f, 34];
     readonly List<double> _walk = new();
-    double _begun, _cpu, _bytes, _pipes;
+    double _begun, _cpu, _bytes, _pipes, _stood;
 
     public override void _Ready()
     {
@@ -44,6 +44,7 @@ public partial class ArrivalCheck : Node3D
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
                 case "--surfaces": FigureMesh.CheckSurfaces = true; break;
                 case "--shades" when value == "off": FigureShade.Off = true; break;
+                case "--work": Prof.Work = new(); break;
                 case "--trace": Prof.Trace = new(); break;
                 case "--warm" when value == "off": FigureShaders.Off = true; break;
                 case "--timings": PeopleView.Timings = true; break;
@@ -98,6 +99,7 @@ public partial class ArrivalCheck : Node3D
             }
             if (_view.Built < _view.Agents || _view.BuildQueue > 0 || _view.Agents == 0) return;
             GD.Print($"ARRIVE {_view.Built} in after {Godot.Time.GetTicksMsec() - _begun:0} ms, {_times.Count} frames; processor time {Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds - _cpu:0.0} s, {(GC.GetTotalAllocatedBytes() - _bytes) / (1 << 20):0} MB allocated");
+            if (Prof.Work != null) GD.Print($"ARRIVE processor ms by lap: {Prof.WorkReport()}");
             Tell("main thread", _times.Select(t => t.Total));
             Tell("  queued for the renderer", _times.Select(t => t.Queue));
             Tell("  the view's own", _times.Select(t => t.Sync));
@@ -109,7 +111,10 @@ public partial class ArrivalCheck : Node3D
         }
         _walk.Add(total);
         // A while at each stand, for whatever comes closer or goes to land.
-        if (++_standing < 25 || (_view.BuildQueue > 0 && _standing < 400)) return;
+        if (_standing++ == 0) _stood = Godot.Time.GetTicksMsec();
+        if (_standing < 25 || (_view.BuildQueue > 0 && _standing < 400)) return;
+        // (At the last one, for what was only wanted close by to be let go.)
+        if (_stand == Stands.Length - 1 && Godot.Time.GetTicksMsec() - _stood < 7000) return;
         var port = GetViewport().GetViewportRid();
         int Info(RenderingServer.ViewportRenderInfoType type, RenderingServer.ViewportRenderInfo what) => RenderingServer.ViewportGetRenderInfo(port, type, what);
         GD.Print($"STAND {Stands[_stand]} m: {Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws, {Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)} triangles; shadows {Info(RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws, {Info(RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)} triangles; video {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20} MB (buffers {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20}); worst main-thread frame here {_walk.Max():0.0} ms");

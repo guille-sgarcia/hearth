@@ -403,7 +403,7 @@ public partial class PeopleView : Node3D
             rig.Morphing = null;
             rig.ShownFlat = _flats.GetValueOrDefault(done.Key);
             if (_flats.Count > 4 * Math.Max(8, _rigs.Count)) _flats.Clear();
-            AddChild(person);
+            using (Prof.Lap("arrive")) AddChild(person);
             if (old != null)
             {
                 person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
@@ -411,6 +411,8 @@ public partial class PeopleView : Node3D
             }
             // The look moved on while this one was cut: cut the newer one.
             if (rig.WantKey != done.Key && rig.LookRef != null) Queue(rig, rig.LookRef);
+            // (One a frame: read back from disk, several can be ready at once.)
+            break;
         }
     }
 
