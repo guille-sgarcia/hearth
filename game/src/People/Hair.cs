@@ -137,7 +137,7 @@ public static class HairBuilder
                 // Long hair in front of the shoulders: none; it hangs behind them. (Brought in from well
                 // inside the hair: scaled up from nothing, the cut took the whole fall away above the chin
                 // and left the nape bare.)
-                if (kind == "long") fall = Field.Smax(fall, z - cz - 0.01f - 0.12f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, y)), 0.01f);
+                if (kind == "long") fall = Field.Smax(fall, z - cz + 0.012f - 0.142f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, y)), 0.01f);
                 dd = Field.Smin(dd, fall, 0.03f - 0.026f * Smooth(cy - 0.05f, cy + 0.03f, y));
             }
             // Hanging hair's volume is what the locks lie over: it ends beside the face, and they come forward of it.
@@ -341,8 +341,8 @@ public static class HairBuilder
                     float down = Smooth(eyeY, eyeY - 0.05f, ly);
                     dense = MathF.Min(dense, Smooth(foot + 0.012f, foot + (kind == "long" ? 0.075f : 0.06f), ly));
                     float edgeZ = cz + rz * 0.42f;
-                    if (kind == "long") edgeZ = MathF.Min(edgeZ, cz + 0.01f + 0.12f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
-                    dense = MathF.Min(dense, 1 - down * Smooth(edgeZ - 0.05f, edgeZ - 0.022f, z - pivot.Z));
+                    if (kind == "long") edgeZ = MathF.Min(edgeZ, cz - 0.012f + 0.142f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
+                    dense = MathF.Min(dense, 1 - down * Smooth(edgeZ - 0.032f, edgeZ - 0.018f, z - pivot.Z));
                     c *= 1 - 0.3f * down;
                 }
                 colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : 1);

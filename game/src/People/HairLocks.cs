@@ -648,7 +648,8 @@ public static class HairLocks
     public static Swept Mesh(Head h, List<Lock> locks)
     {
         var parts = new Swept[locks.Count];
-        int one = Math.Max(2, (locks.Count + Broad - 1) / Broad);
+        // (Curls stand out from the volume and make its outline: more of them stay.)
+        int one = locks.Exists(l => l.Coil is not null) ? 2 : Math.Max(2, (locks.Count + Broad - 1) / Broad);
         Parallel.For(0, locks.Count, li => parts[li] = SweepOne(h, locks[li], li, one));
         var all = new Swept();
         foreach (var s in parts)
@@ -725,7 +726,7 @@ public static class HairLocks
             Ribbon(s, h, wire, outs, rank, v => coil.Wire * (0.55f + 0.45f * Smooth(0, 0.1f, v)) * MathF.Sqrt(MathF.Max(0.02f, 1 - Smooth(0.8f, 1, v) * 0.96f)), 2, lk, index, Own(s));
             if (broad)
             {
-                float Curl(float v) => (coil.Radius + coil.Wire * 0.5f) * (0.6f + 0.4f * Smooth(0, 0.2f, v)) * grown * 0.8f;
+                float Curl(float v) => (coil.Radius + coil.Wire * 0.5f) * (0.6f + 0.4f * Smooth(0, 0.2f, v)) * 1.7f;
                 Ribbon(s, h, at.ToArray(), ups, Ranks(Curl), Curl, 2, lk, index, Wide(s));
             }
             return s;
@@ -741,7 +742,8 @@ public static class HairLocks
         Ribbon(s, h, at.ToArray(), ups, Ranks(WidthAt), WidthAt, lk.Width < 0.0055f ? 2 : 3, lk, index, Own(s));
         if (broad)
         {
-            float Broader(float v) => WidthAt(v) * grown;
+            // (No broader at its root: along the hairline it would come down over the forehead.)
+            float Broader(float v) => WidthAt(v) * (1 + (grown - 1) * Smooth(0, 0.25f, v));
             Ribbon(s, h, at.ToArray(), ups, Ranks(Broader), Broader, 2, lk, index, Wide(s));
         }
         return s;

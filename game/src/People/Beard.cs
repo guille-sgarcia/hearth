@@ -229,16 +229,16 @@ float beard(vec3 p) {
             Flat(far[0], t * Tuft);
             if (t % one != 0) continue;
             int from = t * Tuft, at = verts.Count;
-            float grown = MathF.Min(3.2f, 0.5f + 0.6f * one);
-            foreach (int v in (int[])[from, from + 1, from + Tuft - Wide, from + Tuft - 1])
+            float grown = MathF.Min(3.6f, 0.5f + 0.6f * one);
+            for (int v = from; v < from + Tuft; v++)
             {
+                // (Broad at its end: at its root it stays with the skin it grows from.)
                 var mid = (verts[v] + verts[v ^ 1]) / 2;
-                verts.Add(mid + (verts[v] - mid) * grown); normals.Add(normals[v]); colors.Add(colors[v]); uvs.Add(uvs[v]); follow.Add(follow[v]);
+                verts.Add(mid + (verts[v] - mid) * (v < from + Wide ? MathF.Min(grown, 1.5f) : grown)); normals.Add(normals[v]); colors.Add(colors[v]); uvs.Add(uvs[v]); follow.Add(follow[v]);
                 for (int m = 0; m < 4; m++) { tangents.Add(tangents[v * 4 + m]); bones.Add(bones[v * 4 + m]); weights.Add(weights[v * 4 + m]); }
             }
-            int[] flat = [at, at + 2, at + 1, at + 1, at + 2, at + 3];
-            far[1].AddRange(flat);
-            if (t % (one * 2) == 0) far[2].AddRange(flat);
+            Flat(far[1], at);
+            if (t % (one * 2) == 0) Flat(far[2], at);
         }
         var colour = Colour(look);
         d.Add(new SkinnedPiece("beard", new MeshData
