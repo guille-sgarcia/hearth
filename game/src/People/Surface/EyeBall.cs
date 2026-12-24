@@ -217,7 +217,9 @@ void light() {
 	vec3 h = normalize(LIGHT + VIEW);
 	float ndh = max(dot(NORMAL, h), 0.0), ndv = max(dot(NORMAL, VIEW), 0.001), lit = max(ndl, 0.0);
 	// The light mirrored in the wet: a small soft disc, as a lamp or a window has a size.
-	float disc = smoothstep(0.9955, 0.9984, ndh) * smoothstep(0.0, 0.1, ndl) * 0.55 + hearth_glance(0.025, dot(VIEW, h)) * hearth_gloss(ndh, ndv, lit, 0.24) * lit * 0.7;
+	// (A high sun would mirror behind the upper lid and leave the eye dull: its image is drawn down toward the middle.)
+	vec3 low = normalize(normalize(LIGHT + VIEW * 0.7) + VIEW);
+	float disc = smoothstep(0.9955, 0.9984, max(dot(NORMAL, low), 0.0)) * smoothstep(0.0, 0.1, ndl) * 0.55 + hearth_glance(0.025, dot(VIEW, h)) * hearth_gloss(ndh, ndv, lit, 0.24) * lit * 0.7;
 	SPECULAR_LIGHT += disc * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT * mix(0.15, 1.0, wet) * mix(0.35, 1.0, clear_);
 }
 ";

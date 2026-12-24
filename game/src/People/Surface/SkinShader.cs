@@ -75,7 +75,7 @@ void fragment() {
 	float broad = hearth_noise(rest * 23.0) * 0.6 + hearth_noise(rest * 61.0) * 0.4;
 	float patch_ = (broad - 0.5) * 0.7 + (pores.a - 0.5) * 0.9;
 	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), deep) * (1.0 - lip);
-	c *= mix(1.0, pores.b, 0.3);
+	c *= mix(1.0, pores.b, 0.2);
 
 	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
 	if (face_on && face_w > 0.001) {
@@ -93,7 +93,7 @@ void fragment() {
 			c = mix(c, o.rgb, clamp(o.a * 1.15, 0.0, 1.0) * w * in_.x * in_.y);
 		}
 		c = mix(c, line_color, fine.g);
-		c = mix(c, mix(brow_color, vec3(0.30, 0.29, 0.28), 0.55 * smoothstep(0.3, 1.0, age) * smoothstep(0.35, 0.65, pores.a)) * (0.75 + 0.5 * pores.a), fine.r);
+		c = mix(c, mix(brow_color, vec3(0.20, 0.195, 0.19), 0.36 * smoothstep(0.3, 1.0, age)) * (0.75 + 0.5 * pores.a), fine.r);
 		hair = max(fine.r, fine.g);
 	}
 	if (freckles > 0.0) {

@@ -256,7 +256,7 @@ public static class SurfaceMaps
         foreach (float s in new[] { -1f, 1f })
         {
             Vector2 Q(float x, float y) => new(0.5f + s * x, y);
-            Line(Q(0.024f + 0.006f * s, 0.30f), Q(0.018f, 0.34f), Q(0.03f, 0.375f), 0.0055f, 0.55f);
+            Line(Q(0.024f + 0.006f * s, 0.30f), Q(0.018f, 0.34f), Q(0.03f, 0.375f), 0.007f, 0.32f);
             for (int k = 0; k < 4; k++) Line(Q(0.262f, 0.385f + 0.014f * k), Q(0.30f, 0.375f + 0.022f * k), Q(0.345f, 0.345f + 0.04f * k), 0.004f, 0.42f);
             Line(Q(0.09f, 0.435f), Q(0.16f, 0.475f), Q(0.25f, 0.445f), 0.006f, 0.65f);
             Line(Q(0.10f, 0.452f), Q(0.15f, 0.492f), Q(0.22f, 0.478f), 0.005f, 0.4f);

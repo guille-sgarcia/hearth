@@ -63,7 +63,7 @@ public static class Materials
         var brown = new Rgb(s.R * 0.66f, s.G * 0.50f, s.B * 0.60f);
         // (The lips' red was mixed into the skin as drawn: it moves with it.)
         lip = new Rgb(lip.R * s.R / MathF.Max(1e-4f, skin.R), lip.G * MathF.Min(1.25f, s.G / MathF.Max(1e-4f, skin.G)), lip.B * MathF.Min(1.7f, s.B / MathF.Max(1e-4f, skin.B)));
-        return (s, lip.Lerp(brown, 0.2f + 0.45f * deep));
+        return (s, lip.Lerp(brown, 0.2f + 0.55f * deep));
     }
 
     /// <summary>How old a person looks, 0 (young) to 1 (an elder): lines and spots on the skin, or the share of the hair gone grey.</summary>
@@ -71,7 +71,7 @@ public static class Materials
     {
         if (material is not ShaderMaterial { Shader: { } shader } m) return;
         if (shader == _skin) m.SetShaderParameter("age", age);
-        else if (shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Math.Clamp(age * 1.0f - 0.25f, 0, 0.75f));
+        else if (shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Math.Clamp(age * 0.9f - 0.25f, 0, 0.65f));
     }
 
     /// <summary>The skin's palette and finish: all a new skin tone, lip colour, lip tint or freckles needs.</summary>

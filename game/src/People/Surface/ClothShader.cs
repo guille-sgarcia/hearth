@@ -52,7 +52,9 @@ void fragment() {
 	bool band = band_hi > band_lo && rest.y > band_lo && rest.y < band_hi && !(rest.z > 0.0 && abs(rest.x) < band_skip);
 	bool leather = band && band_roughness < 0.6;
 	float layer = leather ? 3.0 : float(weave), size = leather ? 50.0 : tile;
-	vec4 sx = texture(weave_map, vec3(rest.zy * size, layer)), sy = texture(weave_map, vec3(rest.xz * size, layer)), sz = texture(weave_map, vec3(rest.xy * size, layer));
+	// (A little softer than the sharpest the screen holds: threads two pixels wide beat against the pixels in rings.)
+	const float soften = 0.8;
+	vec4 sx = texture(weave_map, vec3(rest.zy * size, layer), soften), sy = texture(weave_map, vec3(rest.xz * size, layer), soften), sz = texture(weave_map, vec3(rest.xy * size, layer), soften);
 	vec4 thread = sx * side.x + sy * side.y + sz * side.z;
 	vec3 slope = vec3(0.0, sx.g - 0.5, sx.r - 0.5) * side.x + vec3(sy.r - 0.5, 0.0, sy.g - 0.5) * side.y + vec3(sz.rg - 0.5, 0.0) * side.z;
 	slope *= 2.0 * relief;
