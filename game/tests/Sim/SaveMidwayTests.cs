@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Sim;
 using Xunit;
@@ -213,5 +214,29 @@ public class SaveMidwayTests
         Assert.DoesNotContain(world.Households, (h) => h.Id == home.Id);
         var text = SaveFormat.SaveWorld(world, "x");
         Assert.Null(Soak.Difference(text, SaveFormat.SaveWorld(SaveFormat.LoadWorld(text), "x")));
+    }
+
+    /// <summary>What the player listed while a piece was in use goes on once it is free, without another word from them.</summary>
+    [Fact]
+    public void AListWaitingForATakenPieceGoesOnWhenItIsFree()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        var me = world.Agents.First((a) => a.Role == "player");
+        foreach (var other in world.Agents.Where((a) => a != me)) (other.X, other.Z, other.Life!.Autonomy) = (60, 0, "off");
+        Actions.CancelAction(world, me);
+        var sink = world.Objects.First((o) => o.ChunkId == me.HomeChunkId && ObjectActions.FixtureOf(o) == "sink");
+        var holder = world.Agents.First((a) => a != me);
+        Actions.CancelAction(world, holder);
+        sink.OccupantId = holder.Id;
+        Channels.Place(Channels.EnsureChannels(holder), new Hearth.Core.Sim.Action { Type = "use", ObjectId = sink.Id, Verb = "work", Clip = "rinse", Remaining = 20, Stage = "hold", StageTime = 0 });
+        Channels.Mirror(holder);
+        me.Queue = new List<QueuedUse> { new() { ObjectId = sink.Id, Verb = "work", Clip = "rinse", Label = "Wash", Hold = 5 } };
+        for (var i = 0; i < 20; i++) SimLoop.Simulate(world, 0.05);
+        Assert.Null(me.Action);
+        Actions.CancelAction(world, holder);
+        for (var i = 0; i < 4; i++) SimLoop.Simulate(world, 0.05);
+        Assert.Equal(sink.Id, me.Action?.Next?.ObjectId ?? me.Action?.ObjectId);
     }
 }
