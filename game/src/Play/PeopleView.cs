@@ -37,6 +37,8 @@ public partial class PeopleView : Node3D
         public bool Queued;
         /// <summary>The last figure asked for could not be cut.</summary>
         public bool Failed;
+        /// <summary>This figure has just come and has not been stood in its place yet.</summary>
+        public bool Fresh;
         public float Floor;
         /// <summary>Where and when the floor was last felt for: it is asked again when they have moved, or a moment later.</summary>
         public (float X, float Z, float Story, bool Standing) FloorAt = (float.NaN, 0, 0, false);
@@ -296,6 +298,13 @@ public partial class PeopleView : Node3D
             }
             built++;
             Place(rig, person, agent, snap);
+            // (A node added now is not processed before the next frame, and one still at the world's middle counts as out of
+            // sight: whoever changed clothes was gone for a tenth of a second.)
+            if (rig.Fresh && person.Visible)
+            {
+                rig.Fresh = false;
+                person.Appear();
+            }
             if (person.Visible) state.Bodies.Add(person.Position);
         }
         Built = built;
@@ -400,6 +409,7 @@ public partial class PeopleView : Node3D
             var id = done.Id;
             person.Footfall += (_, at) => Footfall?.Invoke(id, at);
             rig.Person = person;
+            rig.Fresh = true;
             rig.BuiltKey = done.Key;
             rig.Morphing = null;
             rig.ShownFlat = _flats.GetValueOrDefault(done.Key);

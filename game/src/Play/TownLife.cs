@@ -110,6 +110,7 @@ public partial class TownLife : Node3D
         _view.Air.SnowLying = _cover;
         var snowing = _state.Weather == WeatherKind.Snow ? 1f : 0f;
         _snowing += (snowing - _snowing) * Mathf.Min(1f, dt * 0.3f);
+        _snow.Open(_view.Opened);
         _snow.Stir(eye, Wind.Now, _snowing);
 
         // The cabs under the riders.

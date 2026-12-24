@@ -175,7 +175,12 @@ public static class Outfit
             surface = Field.DropCrumbs(surface);
             surface = Field.DropStrays(surface, OnHand);
             if (openAt is { } end) surface = OpenHem(surface, end);
-            Piece(name, surface, paint, () => Materials.Cloth(roughness, weave, openAt is not null, band), weights);
+            Piece(name, surface, paint, () =>
+            {
+                var cloth = Materials.Cloth(roughness, weave, openAt is not null, band);
+                Surfaces.Seams.Sew((ShaderMaterial)cloth, name, surface.Positions, m);
+                return cloth;
+            }, weights);
             d.AddSolid(f);
         }
 

@@ -309,7 +309,7 @@ public static class LookPalette
 
     static readonly HashSet<string> SKIN_KEYS = new() { "skin", "lipColor", "lipTint", "freckles" };
     static readonly HashSet<string> FACE_KEYS = new() { "skin", "hairColor" };
-    static readonly HashSet<string> CLOTH_KEYS = new() { "top", "bottom", "topAccent" };
+    static readonly HashSet<string> CLOTH_KEYS = new() { "top", "bottom", "topAccent", "hatColor", "hatAccent" };
     /// <summary>Render keys that only paint (nothing the mesh is cut or shaped from). The rest of their stages are drawn nowhere yet.</summary>
     public static readonly IReadOnlySet<string> PAINT_KEYS = BuildPaintKeys();
 
