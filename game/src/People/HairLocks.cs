@@ -742,8 +742,9 @@ public static class HairLocks
             for (int k = 0; k + 1 < wide; k++)
             {
                 int a = baseAt + i * wide + k, b = a + 1, c = a + wide, d = b + wide;
-                s.Indices.Add(a); s.Indices.Add(b); s.Indices.Add(c);
-                s.Indices.Add(b); s.Indices.Add(d); s.Indices.Add(c);
+                // (Clockwise seen from outside: across runs the other way from a tube's sides.)
+                s.Indices.Add(a); s.Indices.Add(c); s.Indices.Add(b);
+                s.Indices.Add(b); s.Indices.Add(c); s.Indices.Add(d);
             }
     }
 

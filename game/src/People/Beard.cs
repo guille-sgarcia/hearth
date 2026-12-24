@@ -214,7 +214,7 @@ float beard(vec3 p) {
                     for (int k = 0; k + 1 < Wide; k++)
                     {
                         int p = at + i * Wide + k;
-                        index.AddRange([p, p + 1, p + Wide, p + 1, p + Wide + 1, p + Wide]);
+                        index.AddRange([p, p + Wide, p + 1, p + 1, p + Wide, p + Wide + 1]);
                     }
             }
         }
