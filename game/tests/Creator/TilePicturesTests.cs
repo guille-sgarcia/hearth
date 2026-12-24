@@ -71,8 +71,14 @@ public class TilePicturesTests
         Check("extras", "glasses", "glasses", "glasses.cat", "glasses", (v) => v == "\"cat\"");
         Check("extras", "neck", "neck", "neck.pearls", "necklace", (v) => v == "\"pearls\"");
         // Slots the figure does not draw keep their glyphs.
-        Assert.False(TilePictures.Pictured("septum"));
-        Assert.False(TilePictures.Pictured("facialHair"));
+        Assert.False(TilePictures.Pictured("wristL"));
+        Assert.False(TilePictures.Pictured("tattoo"));
+        // What it draws now is pictured, and each choice has a picture of its own.
+        Check("extras", "hat", "hat", "hat.brim", "hat", (v) => v == "\"brim\"");
+        Check("extras", "piercings", "septum", "pierce.septum-ring", "septum", (v) => v == "\"ring\"");
+        Check("makeup", "paint", "paint", "makeup.paint-stars", "faceArt", (v) => v == "\"stars\"");
+        foreach (var slot in new[] { "facialHair", "paint", "hat", "noseL", "noseR", "septum", "browL", "browR", "lip", "earUpL", "earUpR", "earL", "earR" })
+            Assert.True(TilePictures.Pictured(slot), slot);
     }
 
     [Fact]
@@ -96,6 +102,21 @@ public class TilePicturesTests
         Assert.NotEqual(TilePictures.Key(render, "face"), TilePictures.Key(With(render, "lipColor", "#112233"), "face"));
     }
 
+    [Fact]
+    public void EveryBeardHatPiercingAndFaceArtHasItsOwnPicture()
+    {
+        var (s, c) = Open();
+        var (look, wearing, _) = s.Current();
+        foreach (var (zone, tab, slot) in new[] { ("hair", "facialHair", "facialHair"), ("extras", "hat", "hat"), ("extras", "piercings", "noseL"), ("extras", "piercings", "lip"), ("makeup", "paint", "paint") })
+        {
+            var tiles = Tiles(s, c, zone, tab, slot);
+            var keys = tiles.List.Where((t) => !t.None && !t.Planned && !t.Selected)
+                .Select((t) => TilePictures.Key(TilePictures.LookWith(look, wearing, LookData.CATALOGUE, tiles.Choose(t.Id))!, TilePictures.Framing(slot)!)).ToList();
+            Assert.True(keys.Count >= 2, slot);
+            Assert.Equal(keys.Count, keys.Distinct().Count());
+        }
+    }
+
     static Hearth.Core.Sim.Appearance With(Hearth.Core.Sim.Appearance look, string key, object value)
     {
         var next = Hearth.Core.Sim.Appearance.FromRender(look.ToRender());
@@ -112,6 +133,19 @@ public class TilePicturesTests
         // Worn, it is shown with long hair tied back off the ear.
         var shown = TilePictures.Shown(With(With(render, "earrings", "hoops"), "hair", "long"), "earL", "ear");
         Assert.Equal("\"tie\"", Text(shown!, "hair"));
+    }
+
+    [Fact]
+    public void EachEarIsPicturedByWhatItWears()
+    {
+        var (s, _) = Open();
+        var render = With(With(s.Current().Render, "earrings", "none"), "earL", "drop");
+        render = With(render, "earR", "none");
+        Assert.NotNull(TilePictures.Shown(render, "earL", TilePictures.Framing("earL")!));
+        Assert.Null(TilePictures.Shown(render, "earR", TilePictures.Framing("earR")!));
+        Assert.NotEqual(TilePictures.Framing("earL"), TilePictures.Framing("earR"));
+        // A ring at the top of the ear needs the hair off it too.
+        Assert.Equal("\"tie\"", Text(TilePictures.Shown(With(render, "hair", "long"), "earUpR", TilePictures.Framing("earUpR")!)!, "hair"));
     }
 
     [Fact]
