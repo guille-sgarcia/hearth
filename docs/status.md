@@ -6,6 +6,14 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## What people do with their hands and faces (`game/`), 24 Dec 2026
+
+The table of acts, the numbers and the known faults are in [acts.md](acts.md).
+
+- Every offer, shift, happening, talk tone, reaction and mood maps to an act of the body (`core/Sim/Live/Acts.cs`); a test fails if one has none. Cooking, eating, washing, reading, desk work, watering, dancing, rows, laughing, crying, and 24 faces.
+- Hands are brought to places by each body's own arms: 8 mm off on average over three builds, where the bare poses were 303 mm off. Seventeen Sculta props in `public/models/props/acts`.
+- **Weak:** no hug, and a comforting hand stops in the air; focus and a small smile barely show at play distance; sweeping, exercise and guitar have clips nothing asks for; the walk's 31 mm jolt has no known cause; frame time of the acts is not measured.
+
 ## Skin, eyes, hair and beards (`game/`), 24 Dec 2026
 
 How it works, what it costs and where it is weak are in [surfaces.md](surfaces.md).
