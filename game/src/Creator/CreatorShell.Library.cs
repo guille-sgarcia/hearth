@@ -87,6 +87,12 @@ public partial class CreatorShell
             var panel = new PanelContainer { ThemeTypeVariation = "CrRow" };
             var row = HudParts.Row(6);
             panel.AddChild(row);
+            var icon = new TileIcon(null, Array.Empty<string>(), false);
+            var framing = TilePictures.SavedFraming(e.Kind);
+            icon.ShowsAs(TilePainter.On(framing) * 0.8f);
+            if (TilePictures.LookWith(m.Look, at, cat, e) is { } wears)
+                icon.Picture = Pictures.Get(wears, framing, (tex) => { if (IsInstanceValid(icon)) icon.Picture = tex; });
+            row.AddChild(icon);
             var text = HudParts.Column(0);
             text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             text.AddChild(HudParts.Text("CrValue", e.Name));

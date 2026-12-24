@@ -40,11 +40,12 @@ public sealed class LaneLights
                 light = new SpotLight3D
                 {
                     Name = "StreetLight",
-                    LightColor = new Color("#ffcf96"),
-                    SpotRange = 13f,
+                    LightColor = new Color("#ffbd74"),
+                    SpotRange = 14f,
                     SpotAngle = 62f,
                     SpotAngleAttenuation = 0.8f,
-                    SpotAttenuation = 1.2f,
+                    SpotAttenuation = 1.0f,
+                    LightVolumetricFogEnergy = 2.2f,
                     ShadowEnabled = true,
                     ShadowBlur = 1.5f,
                     LightSize = 0.12f,
@@ -55,7 +56,7 @@ public sealed class LaneLights
                 };
                 light.RotationDegrees = new Vector3(-90, 0, 0);
                 light.Position = new Vector3(0, -0.12f, 0);
-                lamp = new Lamp { Light = light, Kind = "street", Structure = structure, Full = 6f };
+                lamp = new Lamp { Light = light, Kind = "street", Structure = structure, Full = 11f };
             }
             else
             {
@@ -157,9 +158,9 @@ public sealed class LaneLights
                     var light = new OmniLight3D
                     {
                         Name = "PorchLight",
-                        LightColor = new Color("#ffd2a8"),
-                        OmniRange = 5.2f,
-                        OmniAttenuation = 1.3f,
+                        LightColor = new Color("#ffbf80"),
+                        OmniRange = 6.5f,
+                        OmniAttenuation = 1.1f,
                         Position = new Vector3(0, 0.02f, outZ * 0.25f),
                         ShadowEnabled = false,
                         LightEnergy = 0,
@@ -168,7 +169,7 @@ public sealed class LaneLights
                         DistanceFadeLength = 10f,
                     };
                     fixture.AddChild(light);
-                    _lamps.Add(new Lamp { Light = light, Kind = "porch", Structure = structure.Id, Full = 0.9f });
+                    _lamps.Add(new Lamp { Light = light, Kind = "porch", Structure = structure.Id, Full = 1.9f });
                 }
             }
         }
@@ -197,9 +198,9 @@ public sealed class LaneLights
             lamp.Light.Visible = energy > 0.01f;
             if (lamp.Kind is "" or "bed") lamp.Light.ShadowEnabled = viewed is not null && lamp.Structure == viewed && energy > 0.2f;
         }
-        var glow = 0.12f + dark * 5.5f;
+        var glow = 0.08f + dark * 7f;
         foreach (var mat in _streetGlass) mat.EmissionEnergyMultiplier = glow;
-        _sconceGlass.EmissionEnergyMultiplier = dark * 2.6f;
+        _sconceGlass.EmissionEnergyMultiplier = dark * 4.5f;
         var shadeOn = state.LampSwitch("ash-lamp");
         foreach (var shade in _bedShades)
         {

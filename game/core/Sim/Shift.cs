@@ -165,7 +165,7 @@ public static class Jobs
             if (paid > 0)
             {
                 agent.Memory.Add(new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = $"Earned {Hearth.Core.Js.JsNumber.Format(paid)} marks from the {site.Name}" });
-                if (agent.Memory.Count > 10) agent.Memory.RemoveAt(0);
+                if (agent.Memory.Count > 10) Family.Forget(agent);
             }
         }
     }

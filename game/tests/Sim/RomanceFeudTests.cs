@@ -88,7 +88,7 @@ public class RomanceFeudTests
     }
 
     /// <summary>
-    /// Three weeks on four seeds, everyone living by themselves. Before the tuning these two runs gave one
+    /// Three weeks on twelve seeds, everyone living by themselves. Before the tuning these two runs gave one
     /// crush and one date between them and 14 rivalries, 9 of them turned enemies (housemates included); on
     /// 20 Dec 2026 they gave 3 crushes, 3 dates, 3 couples, one move-in and 2 rivalries, one turned enemies.
     /// Two seeds were too few to say anything about feuds: over 16 seeds 7 had a rivalry, and over 17 with Ash House's
@@ -96,11 +96,15 @@ public class RomanceFeudTests
     /// it went to four seeds, and every limit doubled with them except the one rivalry asked for. Once people reacted to
     /// what they see (looking away, being looked through), 12 of 16 seeds had a rivalry, 18 in all, against 6 seeds and 9
     /// for the same seeds without it, so two are asked for too.
+    /// On 24 Dec 2026 it went to twelve seeds with every limit three times what it was: the four alone gave 2 flirtations after
+    /// a round of sim fixes, while eight fresh seeds gave 12 before the fixes and 11 after, so four could not tell a change
+    /// from chance. The twelve gave 15 crushes, 13 flirting, 12 dating (right at the least asked for) and 14 rivalries. If it
+    /// falls just short after a change, compare before and after on fresh seeds (HEARTH_SEEDS) before touching a limit.
     /// </summary>
     [Fact]
     public void ThreeWeeksHaveSomeRomanceAndAFeudButNoSoapOpera()
     {
-        var runs = new[] { 7.0, 1234.0, 101.0, 102.0 }.Select((seed) => Measure(seed, 21)).ToList();
+        var runs = new[] { 7.0, 1234.0, 101.0, 102.0, 301.0, 302.0, 303.0, 304.0, 305.0, 306.0, 307.0, 308.0 }.Select((seed) => Measure(seed, 21)).ToList();
         foreach (var run in runs)
         {
             output.WriteLine(run.ToString());
@@ -109,15 +113,15 @@ public class RomanceFeudTests
         var all = Tally.Sum(runs);
         output.WriteLine("all: " + all);
         // Something happens: crushes, someone flirts and goes on a date, someone falls out.
-        Assert.InRange(all.Crushes, 4, 24);
-        Assert.InRange(all.Flirting, 4, 20);
-        Assert.InRange(all.Dating, 4, 16);
-        Assert.InRange(all.Rivals, 2, 16);
+        Assert.InRange(all.Crushes, 12, 72);
+        Assert.InRange(all.Flirting, 12, 60);
+        Assert.InRange(all.Dating, 12, 48);
+        Assert.InRange(all.Rivals, 6, 48);
         // But not a soap opera: few couples, few move-ins, hardly any enemies or breakups.
-        Assert.InRange(all.Partners, 0, 10);
-        Assert.InRange(all.Living, 0, 6);
-        Assert.InRange(all.Enemies, 0, 6);
-        Assert.InRange(all.Breakups, 0, 4);
+        Assert.InRange(all.Partners, 0, 30);
+        Assert.InRange(all.Living, 0, 18);
+        Assert.InRange(all.Enemies, 0, 18);
+        Assert.InRange(all.Breakups, 0, 12);
     }
 
     [Fact]

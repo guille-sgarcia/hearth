@@ -453,7 +453,7 @@ public partial class CreatorShell
     }
 
     /// <summary>
-    /// A hair, makeup or accessory tile shows the person wearing it (<see cref="TilePainter"/>): drawn
+    /// A tile whose choice the figure draws shows the person wearing it (<see cref="TilePainter"/>): drawn
     /// once, kept, and the drawn glyph meanwhile.
     /// </summary>
     void Picture(Section.Tiles t, TileVM tile, TileIcon icon)
@@ -461,12 +461,28 @@ public partial class CreatorShell
         if (tile.None || tile.Planned || TilePictures.Framing(t.Slot) is not { } framing) return;
         var (look, wearing, render) = session.Current();
         var with = tile.Selected ? render : TilePictures.LookWith(look, wearing, cat, t.Choose(tile.Id));
-        if (with == null) return;
-        icon.Pictured = true;
-        icon.Picture = Pictures.Get(with, framing, (tex) =>
+        if (with != null) Picture(icon, with, t.Slot, framing);
+    }
+
+    void Picture(TileIcon icon, Hearth.Core.Sim.Appearance look, string slot, string framing)
+    {
+        if (TilePictures.Shown(look, slot, framing) is not { } shown) return;
+        icon.ShowsAs(TilePainter.On(framing));
+        icon.Picture = Pictures.Get(shown, framing, (tex) =>
         {
             if (IsInstanceValid(icon)) icon.Picture = tex;
         });
+    }
+
+    /// <summary>A preset's picture: the person with it on.</summary>
+    TileIcon PresetIcon(Section.Presets pr, PresetVM p)
+    {
+        var (look, wearing, render) = session.Current();
+        var framing = TilePictures.PresetFraming(pr.Id);
+        var icon = new TileIcon(null, Array.Empty<string>(), false);
+        icon.ShowsAs(TilePainter.On(framing));
+        Picture(icon, (p.Selected ? render : TilePictures.LookWith(look, wearing, cat, pr.Choose(p.Id))) ?? render, "", framing);
+        return icon;
     }
 
     static Button SwatchButton(string hex, bool on, string label, Action pick, float size = 28)
@@ -550,7 +566,7 @@ public partial class CreatorShell
         {
             var face = HudParts.Column(2);
             face.Alignment = BoxContainer.AlignmentMode.Center;
-            if (pr.Body) face.AddChild(new BodyIcon(p.Patch, p.Frame));
+            face.AddChild(PresetIcon(pr, p));
             face.AddChild(new Label { Text = p.Label, ThemeTypeVariation = "CrSmall", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(100, 0) });
             var id = p.Id;
             var b = HudParts.Composed("CrTile", face, () => Run(pr.Choose(id)), p.Label);
@@ -728,12 +744,11 @@ public partial class TileIcon : Control
         set { picture = value; QueueRedraw(); }
     }
 
-    /// <summary>The tile will show a picture: it is drawn larger, and its glyph waits faintly.</summary>
-    public bool Pictured
-    {
-        get => pictured;
-        set { pictured = value; CustomMinimumSize = value ? new Vector2(TilePainter.Pixels * 0.7f, TilePainter.Pixels * 0.7f) : new Vector2(48, 44); }
-    }
+    /// <summary>The tile will show a picture: its glyph waits faintly.</summary>
+    public bool Pictured => pictured;
+
+    /// <summary>It will show a picture this large.</summary>
+    public void ShowsAs(Vector2 size) => (pictured, CustomMinimumSize) = (true, size);
 
     public TileIcon() : this(null, Array.Empty<string>(), false) { }
 
@@ -748,21 +763,29 @@ public partial class TileIcon : Control
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
     }
 
+    void Backing(Rect2 box, float alpha)
+    {
+        float side = Math.Min(box.Size.X, box.Size.Y) * 0.96f;
+        if (box.Size.Y > box.Size.X * 1.1f) DrawStyleBox(CreatorStyle.Box(new Color(1, 1, 1, alpha), 20, 0, 0), box);
+        else DrawCircle(box.GetCenter(), side / 2, new Color(1, 1, 1, alpha), true, -1, true);
+    }
+
     public override void _Draw()
     {
         if (picture != null)
         {
-            float side = Math.Min(Size.X, Size.Y);
-            var box = new Rect2((Size - new Vector2(side, side)) / 2, new Vector2(side, side));
-            DrawCircle(box.GetCenter(), side * 0.48f, new Color(1, 1, 1, 0.55f), true, -1, true);
+            var of = picture.GetSize();
+            var size = of * Math.Min(Size.X / of.X, Size.Y / of.Y);
+            var box = new Rect2((Size - size) / 2, size);
+            Backing(box, 0.55f);
             DrawTextureRect(picture, box, false);
             return;
         }
         if (pictured)
         {
             // (Waiting for its picture: a soft placeholder the size of the picture, the glyph small in it.)
-            float side = Math.Min(Size.X, Size.Y);
-            DrawCircle(Size / 2, side * 0.48f, new Color(1, 1, 1, 0.35f), true, -1, true);
+            Backing(new Rect2(Vector2.Zero, Size), 0.35f);
+            if (spec == null) return;
         }
         float s = Math.Min(Size.X / 48f, Size.Y / 48f) * (pictured ? 0.7f : 1);
         var o = (Size - new Vector2(48 * s, 48 * s)) / 2;
@@ -836,46 +859,5 @@ public partial class TileIcon : Control
         DrawCircle(P(24, 24), 13 * s, fill, true, -1, true);
         DrawArc(P(24, 24), 13 * s, 0, Mathf.Tau, 32, edge, 1.2f, true);
         DrawArc(P(24, 24), 8 * s, Mathf.Pi * 1.1f, Mathf.Pi * 1.9f, 16, accent, 2.2f * s, true);
-    }
-}
-
-/// <summary>tiles.ts bodySvg: a body outline for body presets.</summary>
-public partial class BodyIcon : Control
-{
-    readonly Hearth.Core.Js.OrderedMap<double>? patch;
-    readonly string frame;
-
-    public BodyIcon() : this(null, "feminine") { }
-
-    public BodyIcon(Hearth.Core.Js.OrderedMap<double>? patch, string frame)
-    {
-        this.patch = patch;
-        this.frame = frame;
-        CustomMinimumSize = new Vector2(40, 52);
-        MouseFilter = MouseFilterEnum.Ignore;
-        SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-    }
-
-    double V(string k) => patch != null && patch.TryGetValue(k, out var v) ? v : 0.5;
-
-    public override void _Draw()
-    {
-        float s = Math.Min(Size.X / 64f, Size.Y / 80f);
-        var o = (Size - new Vector2(64 * s, 80 * s)) / 2;
-        Vector2 P(double x, double y) => o + new Vector2((float)x * s, (float)y * s);
-        double w = V("weight"), m = V("muscle"), sh = V("shoulders"), hip = V("hips"), waist = V("waist");
-        bool fem = frame == "feminine";
-        double sw = 7 + sh * 4 + m * 2 + (fem ? 0 : 2);
-        double wa = 4.5 + w * 4 + waist * 2 - (fem ? 1 : 0);
-        double hp = 6 + w * 4 + hip * 3 + (fem ? 2 : 0);
-        double legs = 3 + w * 2 + m;
-        var c = CreatorStyle.InkA(0.62f);
-        DrawCircle(P(32, 11), 6 * s, c, true, -1, true);
-        var pts = new[]
-        {
-            P(32 - sw, 22), P(32 + sw, 22), P(32 + wa + 1, 38), P(32 + hp - 1, 50), P(32 + legs + 2, 76), P(34, 76), P(32, 54),
-            P(30, 76), P(32 - legs - 2, 76), P(32 - hp + 1, 50), P(32 - wa - 1, 38),
-        };
-        DrawColoredPolygon(pts, c);
     }
 }

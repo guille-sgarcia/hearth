@@ -414,6 +414,8 @@ public partial class CreatorShell : Control
 
     void SyncStage(bool preview)
     {
+        var draft = session.Draft();
+        Stage.Who = draft.Members[(int)draft.View.Member].AgentId;
         if (preview)
         {
             // A repaint, a height or one shape key shows at once on the figure in place (a live

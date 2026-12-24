@@ -209,8 +209,11 @@ public static partial class LookDefaults
 
     public static bool Suits(CatalogueItem item, string occasion) => item.Occasions == null || item.Occasions.Contains(occasion);
 
+    /// <summary>Slots only ever filled by choice: a figure made up at random wears nothing there.</summary>
+    static readonly HashSet<string> CHOSEN = new() { "hat" };
+
     public static List<CatalogueItem> Candidates(Catalogue cat, string slot, bool liveOnly) =>
-        cat.SlotItems(slot).Where(item => !item.None && (item.Weight ?? 1) > 0 && (!liveOnly || item.Live)).ToList();
+        cat.SlotItems(slot).Where(item => !item.None && (item.Weight ?? 1) > 0 && (!liveOnly || (item.Live && !CHOSEN.Contains(slot)))).ToList();
 
     public sealed class DrawContext
     {

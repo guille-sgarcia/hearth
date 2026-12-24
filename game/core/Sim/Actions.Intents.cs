@@ -211,6 +211,8 @@ public static partial class Actions
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            // At home today: a little one, a birth, a loss (core/Sim/Family). Nobody holds it against them.
+            if (agent.Life?.OffDay == world.Clock.Day) continue;
             var self = Autonomy.MayThink(world, agent);
             // Weekends (Town): Sunday off for everyone, Saturday for all but the bakery and the market.
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
@@ -282,6 +284,8 @@ public static partial class Actions
                 if (site != null && Commute.AtWorkplace(agent, site))
                 {
                     Commit(world, agent, replacing, null);
+                    // Someone young comes to learn, not to work: they find a place of their own (Upbringing).
+                    if (!Grown.Is(agent)) return;
                     var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                     Commute.MarkArrived(agent, world.Clock.Day, site.Id, next.By!);
                     Shift.BeginShift(agent, site.Id, world);

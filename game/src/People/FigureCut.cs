@@ -81,6 +81,7 @@ public sealed class FigureCut
                 lashes[1] = Parts.Lashes(person, -1, moves[HumanMove.Blink]);
             },
         };
+        foreach (var piece in outfit.Meshes) if (piece.OnFace && piece.Data is { } worn) worn.Moves = prepTask.Result.Moves;
         foreach (var piece in outfit.Meshes) jobs.Add(() => { _ = piece.Mesh; _ = piece.Material; });
         if (hair is not null) foreach (var piece in hair.Meshes) jobs.Add(() => { _ = piece.Mesh; _ = piece.Material; });
         Task.WaitAll(jobs.Select(Task.Run).ToArray());
@@ -133,7 +134,7 @@ public sealed class FigureCut
             Light[i] = new FigureMesh?[Tiers.Length];
             // (The face's moves are under a pixel by then; the hands' shapes and a skirt's lie are not.)
             if (FigureMesh.Of(whole[i]) is { } data)
-                for (int t = 0; t < Tiers.Length; t++) Light[i][t] = data.Lighter(Tiers[t].Error, name => !(i == 0) || name.StartsWith("hand-", StringComparison.Ordinal));
+                for (int t = 0; t < Tiers.Length; t++) Light[i][t] = data.Lighter(Tiers[t].Error, name => Array.IndexOf(HumanMorph.MoveNames, name) < 0);
         });
     }
 

@@ -96,6 +96,7 @@ public static class Town
         if (town == null) return;
         var now = world.Clock.Day * 1440 + world.Clock.Minute;
         Rhythm.Tick(world, simMinutes);
+        if (newDay && town.BedShort != null) Furnish.Morning(world);
         if (newDay || town.PlannedThrough < Math.Floor(world.Clock.Day) + Happenings.PLAN_AHEAD - 1) Happenings.PlanAhead(world);
         Happenings.Advance(world);
         var minuteTurned = Math.Floor(now) != Math.Floor(before);

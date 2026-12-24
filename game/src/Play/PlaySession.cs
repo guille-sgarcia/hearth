@@ -89,12 +89,15 @@ public sealed class PlaySession : IHudSession, IDisposable
         {
             try
             {
-                var raw = AppSave.ReadSave(saveDirectory);
-                if (raw != null) return SaveFormat.LoadWorld(raw);
+                if (AppSave.OpenSave(saveDirectory, say) is { } saved) return saved;
+            }
+            catch (System.IO.InvalidDataException error)
+            {
+                say?.Invoke($"Your save could not be read, so this is a new game. The old file is kept as {AppSave.DAMAGED_NAME}. ({error.Message})");
             }
             catch (Exception error)
             {
-                say?.Invoke($"Could not read the save: {error.Message}");
+                say?.Invoke($"Your save could not be opened, so this is a new game. ({error.Message})");
             }
         }
         // A new game, and only that, begins with the guide.
@@ -123,8 +126,10 @@ public sealed class PlaySession : IHudSession, IDisposable
         {
             _failed = true;
             Godot.GD.PushError($"The sim stopped: {failure}");
-            Say("The sim stopped");
+            Say("Something went wrong and the day has stopped. Load your last save (F9) to go on");
         }
+        else if (_failed && Sim.Failure == null) _failed = false;
+        while (Sim.TakeFault() is { } fault) Godot.GD.PushError($"A command failed: {fault}");
         Snapshot = Sim.Latest();
         if (Snapshot.WorldVersion != _worldVersion)
         {
@@ -344,17 +349,33 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     // The one save slot (app-save.ts).
 
-    public async void QuickSave()
+    public void QuickSave()
+    {
+        // (A day that broke half way through a step must not take the good save's place.)
+        if (Sim.Failure != null)
+        {
+            Say("The day has stopped, so it was not saved. Load your last save (F9) to go on");
+            return;
+        }
+        // One after another: two at once would write the same file.
+        _saving = SaveAfter(_saving);
+    }
+    Task _saving = Task.CompletedTask;
+
+    async Task SaveAfter(Task before)
     {
         try
         {
-            var text = await Sim.Save(DateTime.UtcNow.ToString("o"));
-            await Task.Run(() => AppSave.WriteSave(SaveDirectory, text));
+            // (Nothing here waits for Godot's thread, so closing the game can wait for it: Dispose.)
+            var asked = Sim.Save(DateTime.UtcNow.ToString("o"));
+            await before.ConfigureAwait(false);
+            var text = await asked.ConfigureAwait(false);
+            await Task.Run(() => AppSave.WriteSave(SaveDirectory, text)).ConfigureAwait(false);
             Say("Saved");
         }
         catch (Exception error)
         {
-            Say(error.Message);
+            Say($"Could not save: {error.Message}");
         }
     }
 
@@ -362,20 +383,20 @@ public sealed class PlaySession : IHudSession, IDisposable
     {
         try
         {
-            var raw = await Task.Run(() => AppSave.ReadSave(SaveDirectory));
-            if (raw == null)
+            await _saving;
+            var world = await Task.Run(() => AppSave.OpenSave(SaveDirectory, Say));
+            if (world == null)
             {
                 Say("No saved day yet");
                 return;
             }
-            var world = await Task.Run(() => SaveFormat.LoadWorld(raw));
             if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
             Sim.ReplaceWorld(world);
             Say("Loaded");
         }
         catch (Exception error)
         {
-            Say(error.Message);
+            Say($"Could not load: {error.Message}");
         }
     }
 
@@ -384,6 +405,8 @@ public sealed class PlaySession : IHudSession, IDisposable
         if (_disposed) return;
         _disposed = true;
         Sim.Dispose();
+        // A save asked for just before the window was shut is written first.
+        _saving.Wait(TimeSpan.FromSeconds(5));
     }
     bool _disposed;
 }

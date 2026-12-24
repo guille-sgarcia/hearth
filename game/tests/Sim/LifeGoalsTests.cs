@@ -145,8 +145,28 @@ public class LifeGoalsTests
     }
 
     /// <summary>What brings each step of each goal about: the sim's calls, never the step's own mark.</summary>
+    static void Pupil(Agent me, Action<Youth> change) => change(me.Life!.Youth ??= new Youth());
+
     Dictionary<string, Action<World, Agent, Agent>[]> Ways() => new()
     {
+        ["family"] = new Action<World, Agent, Agent>[]
+        {
+            (w, me, other) => Assert.NotNull(Expect.Give(w, me.Id, other.Id, 2)),
+            (w, me, _) => { for (var i = 0; i < 15; i++) LifeGoals.NoteCared(w, me); },
+            (w, me, other) => P(w, Expect.Give(w, me.Id, other.Id, 9)!).Life!.Youth = new Youth { Grade = 70 },
+        },
+        ["school"] = new Action<World, Agent, Agent>[]
+        {
+            (_, me, _) => Pupil(me, (youth) => youth.SchoolDays = 5),
+            (w, me, _) => { for (var i = 0; i < 3; i++) { Upbringing.HomeworkDone(w, me); w.Clock.Day += 1; } },
+            (_, me, _) => Pupil(me, (youth) => youth.Grade = 80),
+        },
+        ["playmates"] = new Action<World, Agent, Agent>[]
+        {
+            (w, me, other) => { for (var i = 0; i < 5; i++) Upbringing.Played(w, me, other); },
+            (w, me, other) => Like(w, me, other, ("friendship", 40)),
+            (w, me, _) => { foreach (var one in Neighbours(w, me).Take(2)) Like(w, me, one, ("friendship", 60)); },
+        },
         ["cook"] = new Action<World, Agent, Agent>[]
         {
             (w, me, _) => { for (var i = 0; i < 3; i++) CookOne(w, me); },
@@ -242,6 +262,8 @@ public class LifeGoalsTests
             var w = Lane();
             var me = P(w, id switch { "showpiece" or "home" => "tess", "love" => "nia", _ => "mira" });
             Play(w, me.Id);
+            // (The goals of someone at school belong to someone young.)
+            if (id is "school" or "playmates") (me.AgeYears, me.Life!.Stage, me.Life.Youth) = (12, "child", new Youth());
             // Nothing true beforehand: nobody knows anyone, the house is a mess, the purse is thin.
             foreach (var row in w.Society.Feelings) row.Familiarity = row.Friendship = row.Trust = row.Closeness = 5;
             w.Life!.Tidy[me.HouseholdId] = 40;

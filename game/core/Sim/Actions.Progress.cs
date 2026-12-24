@@ -246,7 +246,7 @@ public static partial class Actions
             .Where(other => JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) > 0.3)
             .Select(other => new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.05))
             .ToList();
-        var path = Roomy(Grid.FindPath(agent.X, agent.Z, goal.X, goal.Z, story, avoid), story);
+        var path = Roomy(Grid.FindPath(agent.X, agent.Z, goal.X, goal.Z, story, avoid, Rhythm.On(world)), story, Rhythm.On(world));
         action.Replans = (action.Replans ?? 0) + 1;
         if (path == null || path.Count == 0) return false;
         var joined = path.Select(point => new Waypoint(point.X, point.Z, goal.Story)).Concat(points.Skip(end + 1)).ToList();
@@ -276,7 +276,34 @@ public static partial class Actions
             var home = Households.HouseholdById(world, next.HostHouseholdId!);
             Notify(world, blocker != null ? $"{FirstName(blocker)} is in the way" : $"Can't find a way to {home?.Name ?? "the house"}");
         }
+        StepClear(world, agent);
         FailRoute(world, agent, next, walk);
+    }
+
+    /// <summary>
+    /// Pressed into a corner tighter than their own body, every route starts on the far side of the wall and none can
+    /// be walked. Giving up there, they step to the nearest free floor on their own side of it.
+    /// </summary>
+    public static bool StepClear(World world, Agent agent)
+    {
+        var story = StoryOf(agent);
+        // (The lane only: the parity world keeps its recorded traces.)
+        if (!Family.On(world) || !Grid.BodyBlocked(agent.X, agent.Z, Grid.BODY_RADIUS, story)) return false;
+        for (var ring = 1; ring <= 16; ring += 1)
+        {
+            for (var k = 0; k < 16; k += 1)
+            {
+                var (dx, dz) = (JsTrig.Cos(k * Math.PI / 8) * 0.05, JsTrig.Sin(k * Math.PI / 8) * 0.05);
+                var (x, z) = (agent.X + dx * ring, agent.Z + dz * ring);
+                if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || Bodies.BlockedByBody(world, agent, x, z)) continue;
+                var through = false;
+                for (var step = 1; step < ring && !through; step += 1) through = Grid.BodyBlocked(agent.X + dx * step, agent.Z + dz * step, 0.02, story);
+                if (through) continue;
+                (agent.X, agent.Z) = (x, z);
+                return true;
+            }
+        }
+        return false;
     }
 
     static readonly ConditionalWeakTable<World, List<string>> NOTICES = new();
@@ -531,6 +558,9 @@ public static partial class Actions
     }
 
     static readonly ConditionalWeakTable<Agent, StrongBox<double>> SHIFTED = new();
+
+    internal static double? ShiftOf(Agent agent) => SHIFTED.TryGetValue(agent, out var box) ? box.Value : null;
+    internal static void SetShift(Agent agent, double revision) => SHIFTED.AddOrUpdate(agent, new StrongBox<double>(revision));
 
     static bool ShiftedAt(Agent agent, double revision) => SHIFTED.TryGetValue(agent, out var box) && box.Value == revision;
 

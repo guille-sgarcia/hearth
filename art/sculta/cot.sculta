@@ -1,0 +1,24 @@
+# A child's cot: four posts, spindles all round, a mattress and a folded blanket over the foot. Metres,
+# Z-up in Sculta, Y-up in the GLB. The long side runs along x; the front, where a grown-up stands, faces -y.
+# The mattress top is z = 0.47: the view lays the child there.
+units("m")
+
+wood_c = (0.640, 0.470, 0.290)
+rail_c = (0.700, 0.530, 0.340)
+sheet_c = (0.930, 0.910, 0.860)
+blanket_c = (0.470, 0.590, 0.560)
+band_c = (0.900, 0.780, 0.520)
+
+X = 0.570
+Y = 0.310
+H = 0.840
+
+cot_posts = box(0.040, 0.040, H, z0=0, at=[(-X, -Y, 0), (X, -Y, 0), (-X, Y, 0), (X, Y, 0)]) | bevel(vertical, 0.007, segs=2) | mat("cot_wood", color=wood_c, roughness=0.52)
+cot_knobs = sphere(0.026, segs=20, at=[(-X, -Y, H + 0.012), (X, -Y, H + 0.012), (-X, Y, H + 0.012), (X, Y, H + 0.012)]) | mat("cot_knob", color=rail_c, roughness=0.45) | smooth()
+cot_rails = add([box(2 * X, 0.026, 0.044, z0=0.750, at=(0, -Y, 0)), box(2 * X, 0.026, 0.044, z0=0.750, at=(0, Y, 0)), box(2 * X, 0.026, 0.050, z0=0.300, at=(0, -Y, 0)), box(2 * X, 0.026, 0.050, z0=0.300, at=(0, Y, 0)), box(0.026, 2 * Y, 0.044, z0=0.780, at=(-X, 0, 0)), box(0.026, 2 * Y, 0.044, z0=0.780, at=(X, 0, 0)), box(0.026, 2 * Y, 0.050, z0=0.300, at=(-X, 0, 0)), box(0.026, 2 * Y, 0.050, z0=0.300, at=(X, 0, 0))]) | mat("cot_rail", color=rail_c, roughness=0.5)
+cot_spindles = add([cyl(0.0075, 0.430, segs=10, z0=0.335, at=[(-0.480 + 0.096 * i, -Y, 0) for i in range(11)]), cyl(0.0075, 0.430, segs=10, z0=0.335, at=[(-0.480 + 0.096 * i, Y, 0) for i in range(11)]), cyl(0.0075, 0.460, segs=10, z0=0.335, at=[(-X, -0.200 + 0.100 * i, 0) for i in range(5)]), cyl(0.0075, 0.460, segs=10, z0=0.335, at=[(X, -0.200 + 0.100 * i, 0) for i in range(5)])]) | mat("cot_spindle", color=wood_c, roughness=0.5) | smooth()
+cot_base = box(2 * X - 0.02, 2 * Y - 0.02, 0.030, z0=0.325) | mat("cot_base", color=wood_c, roughness=0.6)
+cot_mattress = box(1.070, 0.560, 0.110, z0=0.360) | bevel(all, 0.026, segs=3) | mat("cot_mattress", color=sheet_c, roughness=0.9) | smooth(angle=60)
+cot_pillow = box(0.170, 0.330, 0.040, z0=0.462, at=(-0.430, 0, 0)) | bevel(all, 0.017, segs=3) | mat("cot_pillow", color=(0.965, 0.955, 0.925), roughness=0.9) | smooth(angle=60)
+cot_blanket = box(0.230, 0.572, 0.034, z0=0.466, at=(0.385, 0, 0)) | bevel(all, 0.013, segs=3) | mat("cot_blanket", color=blanket_c, roughness=0.95) | smooth(angle=60)
+cot_band = box(0.030, 0.578, 0.036, z0=0.4662, at=(0.320, 0, 0)) | bevel(all, 0.012, segs=2) | mat("cot_band", color=band_c, roughness=0.95) | smooth(angle=60)

@@ -230,6 +230,7 @@ public static partial class Journal
     {
         new[] { "crush", "flirting", "dating", "partners", "movein", "sweet", "seen" },
         new[] { "talk", "laugh", "confide", "ate", "friends", "kindness", "sweet" },
+        new[] { "expecting", "baby_news", "born" },
         new[] { "row", "feud", "breakup", "offended", "snub", "turned_down", "cold" },
     };
 
@@ -371,6 +372,9 @@ public static partial class Journal
         "gathering" => ("gathering", "gatherings"),
         "work" => ("job change", "job changes"),
         "goal" => ("goal reached", "goals reached"),
+        "born" => ("new arrival", "new arrivals"),
+        "died" => ("farewell", "farewells"),
+        "moved" => ("new address", "new addresses"),
         _ => null,
     };
 

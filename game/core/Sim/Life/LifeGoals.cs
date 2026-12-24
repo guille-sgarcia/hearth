@@ -47,6 +47,8 @@ public sealed class GoalBook : JsObject
     /// <summary>Gatherings hosted that at least two guests came to, and the most guests at one.</summary>
     public double Hosted { get; set; }
     public double Crowd { get; set; }
+    /// <summary>Times they saw to a little one (core/Sim/Family/Care).</summary>
+    public double Cared { get; set; }
     /// <summary>What the open step asks for next, as a want's kind and target (so wants and choices lean the same way).</summary>
     public string? NextKind { get; set; }
     public string? NextTarget { get; set; }
@@ -235,6 +237,11 @@ public static class LifeGoals
 
     static double Romance(GoalView v) => Life.RomanceOf(v.World, v.Me.Id, v.Other!.Id) switch { "flirting" => 1, "dating" => 2, "partners" => 3, "living" => 4, _ => 0 };
 
+    static double Raising(GoalView v) => Family.ChildrenOf(v.World, v.Me.Id).Count((child) => child.Died == null);
+
+    static double Thriving(GoalView v) => Family.ChildrenOf(v.World, v.Me.Id).Count((child) =>
+        v.World.Agents.FirstOrDefault((a) => a.Id == child.Id) is { } grown && (Grown.Is(grown) || grown.Life?.Youth?.Grade >= 65));
+
     // ---- the goals
 
     public static readonly GoalDef[] ALL =
@@ -356,6 +363,36 @@ public static class LifeGoals
         }, (v) => LifeStages.Young(v.Me.Life!.Stage) || CareerOf(v) == null ? null
             : (7 + Axis(v.Me.Traits.Diligence) * 10 + (Purse(v) < 30 ? 8 : 0), Purse(v) < 30 ? "The purse is thin" : "Careful by nature"),
             "has something put by"),
+
+        // Families.
+        new("family", (_) => "Raise a family", (v) => new()
+        {
+            new("A child of their own to raise", (x) => (Raising(x), 1), (x) => Life.PartnerOf(x.World, x.Me.Id) is { } who && Expect.Of(x.World, x.Me.Id) == null ? ("child", who, $"Talk to {Life.NameOf(x.World, who)} about a child") : null),
+            new("See to a little one 15 times", (x) => (x.Book.Cared, 15), (_) => ("care", null, "Look after the little one"), "light_heart"),
+            new("A child doing well at school, or grown", (x) => (Thriving(x), 1), Company, Marks: 20),
+        }, (v) =>
+        {
+            if (!Family.On(v.World) || !Grown.Is(v.Me)) return null;
+            if (Raising(v) > 0) return (26, "There is somebody small to raise");
+            if (Life.PartnerOf(v.World, v.Me.Id) is not { } id || v.World.Agents.FirstOrDefault((a) => a.Id == id) is not { } partner || Life.RomanceOf(v.World, v.Me.Id, id) is not ("partners" or "living")) return null;
+            return Expect.Leaning(v.World, v.Me, partner) >= Expect.LONGS ? (30, "They would love a child") : null;
+        }, "has raised a family"),
+
+        new("school", (_) => "Do well at school", (_) => new()
+        {
+            new("Go to school on 5 days", (x) => (x.Me.Life?.Youth?.SchoolDays ?? 5, 5)),
+            new("Do the homework on 3 days", (x) => (x.Me.Life?.Youth?.HomeworkDays ?? 3, 3), (_) => ("homework", null, "Get the homework done")),
+            new("Be among the best at school", (x) => (Math.Floor(x.Me.Life?.Youth?.Grade ?? 0), 75), (_) => ("homework", null, "Get the homework done"), "quick_study"),
+        }, (v) => v.Me.Life?.Youth is { } youth && youth.Grade < 75 ? (14 + Axis(v.Me.Traits.Diligence) * 18, youth.Grade < 40 ? "School has been hard" : "They like to get things right") : null,
+            "is doing well at school"),
+
+        new("playmates", (_) => "Have friends of my own", (_) => new()
+        {
+            new("Play with somebody 5 times", (x) => (x.Me.Life?.Youth?.Played ?? 0, 5), Befriend),
+            new("A friend outside the family", (x) => (x.World.Agents.Count((a) => a.HouseholdId != x.Me.HouseholdId && PairFriendship(x.World, x.Me.Id, a.Id) >= 40), 1), Befriend),
+            new("Two good friends outside the family", (x) => (x.World.Agents.Count((a) => a.HouseholdId != x.Me.HouseholdId && PairFriendship(x.World, x.Me.Id, a.Id) >= 50), 2), Befriend, "warm_hello"),
+        }, (v) => LifeStages.Young(v.Me.Life!.Stage) ? (12 + Axis(v.Me.Traits.Sociability) * 18, "They want people of their own") : null,
+            "has friends of their own"),
 
         // What the first goals open.
         new("table", (_) => "Keep an open table", (v) => new()
@@ -651,6 +688,17 @@ public static class LifeGoals
     // ---- counts
 
     static GoalBook? Book(Agent agent) => agent.Life == null ? null : agent.Life.Goals ??= new GoalBook();
+
+    /// <summary>Something changed under their goal: what it asks for next is read again.</summary>
+    public static void Touch(Agent agent)
+    {
+        if (agent.Life?.Goals is { Now: not null } book) (book.NextKind, book.NextTarget, book.NextLabel) = (null, null, null);
+    }
+
+    public static void NoteCared(World world, Agent agent)
+    {
+        if (Book(agent) is { } book) book.Cared += 1;
+    }
 
     public static void NoteCooked(World world, Agent agent)
     {
