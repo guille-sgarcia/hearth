@@ -431,6 +431,7 @@ switch (args.FirstOrDefault())
         foreach (var style in styles)
         {
             var look = Hearth.People.Studio.Row()[style is "buzz" or "crop" or "sidepart" ? 1 : 0].Clone(); look.Hair = style; look.TopStyle = Get("top", "tee");
+            foreach (var worn in Get("with", "").Split(',', StringSplitOptions.RemoveEmptyEntries)) Hearth.People.Studio.Apply(look, worn);
             var parts = FigureParts.Of(look).Dress();
             double best = double.PositiveInfinity;
             for (int i = 0; i < (int)Val("rounds", 5); i++)
@@ -440,7 +441,7 @@ switch (args.FirstOrDefault())
                 best = Math.Min(best, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
             }
             int tris = 0, points = 0; double bytes = 0; string each = "";
-            foreach (var p in parts.Hair!.Meshes)
+            foreach (var p in parts.Hair!.Meshes.Concat(parts.Outfit!.Meshes.Where(p => p.Name is "beard" or "hat")))
             {
                 int t = p.Data!.Index.Length / 3, n = p.Data.Verts.Length;
                 tris += t; points += n; bytes += n * 68.0 + t * 3 * (n > 65536 ? 4 : 2); each += $"  {p.Name} {t:n0}"; if (p.Data.Lods is { } far) foreach (var (e, ix) in far) each += $" > {ix.Length / 3:n0} at {e * 1000:0.0} mm";

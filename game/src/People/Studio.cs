@@ -12,7 +12,7 @@ namespace Hearth.People;
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> render a few frames, save a PNG and quit.</item>
 /// <item><c>--pose=idle|walk|sit|sleep|talk|work</c>, <c>--phase=</c>, <c>--manner=0..3</c>.</item>
-/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>.</item>
+/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>; <c>--spacing=</c> metres between figures.</item>
 /// <item><c>--set=key:value,...</c> slider or style changes on every figure; <c>--only=N</c> one figure of the row.</item>
 /// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
 /// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
@@ -204,7 +204,7 @@ public partial class Studio : Node3D
         // (years:N on a look draws it at that age.)
         looks = looks.Select(Growth.AsYoung).ToList();
         if (args.TryGetValue("age", out var ages)) for (int i = 0; i < looks.Count; i++) { var each = ages.Split(','); looks[i].SetExtra("aged", F(each[i % each.Length])); }
-        float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
+        float spacing = args.TryGetValue("spacing", out var apart) ? F(apart) : view is "heads" or "feet" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {
             // (--packed: as people in play are built, their meshes' arrays kept packed.)

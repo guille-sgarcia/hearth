@@ -16,6 +16,10 @@ public sealed class MeshData
     public float[]? Tangents, Inks;
     /// <summary>Coarser index lists over the same vertices, from a maker that knows them better than a search would (<see cref="FigureMesh.Lods"/>); null to have them found.</summary>
     public (float Error, int[] Index)[]? Lods;
+    /// <summary>How far the shape itself is off in each of them, metres (what a shadow goes by); null: as far as their errors say.</summary>
+    public float[]? LodSizes;
+    /// <summary>It casts no shadow of its own: what it lies on does.</summary>
+    public bool NoShade;
 
     /// <summary>For what sits on the face: the point of skin (welded) each vertex goes with as the face moves, and how far each move takes the skin.</summary>
     public int[]? Follow;
@@ -41,8 +45,8 @@ public sealed class MeshData
             shape[(int)Godot.Mesh.ArrayType.Normal] = Normals;
             shapes.Add(shape); names.Add(HumanMorph.MoveNames[i]);
         }
-        return names.Count == 0 ? BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks)
-            : BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, shapes, names.ToArray(), Tangents, Inks);
+        return names.Count == 0 ? BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods)
+            : BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, shapes, names.ToArray(), Tangents, Inks, Lods);
     }
 }
 

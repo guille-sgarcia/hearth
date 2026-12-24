@@ -143,7 +143,9 @@ public sealed class Hat
         var bones = new int[n * 4]; var weights = new float[n * 4];
         for (int v = 0; v < n; v++) { bones[v * 4] = Bone.Head; weights[v * 4] = 1; }
         bool wool = hat._style == "knit";
-        d.Add(new SkinnedPiece("hat", new MeshData { Verts = s.P.ToArray(), Normals = s.N.ToArray(), Index = s.I.ToArray(), Bones = bones, Weights = weights, Colors = colors, Inks = inks },
+        var verts = s.P.ToArray(); var normals = s.N.ToArray(); var index = s.I.ToArray();
+        d.Add(new SkinnedPiece("hat", new MeshData { Verts = verts, Normals = normals, Index = index, Bones = bones, Weights = weights, Colors = colors, Inks = inks,
+                Lods = HairFar.Volume(verts, normals, index, hat._c), LodSizes = HairFar.Sizes },
             () => Materials.Cloth(wool ? 0.95f : 0.82f, wool ? "knit" : "plain", true, palette: Palette(look)))
         { Recolour = (m, l) => Materials.SetCloth((ShaderMaterial)m, Palette(l)) });
     }
