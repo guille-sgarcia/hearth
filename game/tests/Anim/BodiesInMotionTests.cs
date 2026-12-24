@@ -178,6 +178,7 @@ public class BodiesInMotionTests
     [InlineData("stairs", 50)]
     [InlineData("start-stop", 65)]
     [InlineData("run-stop", 80)]
+    [InlineData("turn", 16)]
     [InlineData("rub-neck", 8)]
     [InlineData("heart", 6)]
     [InlineData("talk", 4)]

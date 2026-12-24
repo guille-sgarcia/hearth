@@ -255,6 +255,8 @@ public sealed class Holes
     readonly Mannequin _m;
     readonly Raster _r = new(150, 150);
     public double Mean, Most, Frames;
+    /// <summary>Count only skin that cloth closes in all round: a patch come through it. Without it, a knee under the front hem counts too where the sides hang lower.</summary>
+    public bool Closed;
     public string At = "";
     /// <summary>The worst views: when, from where, how much.</summary>
     public readonly List<(float T, float Yaw, double Area, string Where)> Seen = new();
@@ -284,10 +286,11 @@ public sealed class Holes
                     // (Arms are the body's too; hair and tops hide nothing here.)
                     if (!s.IsBody && !cloth.Contains(s)) continue;
                     int id = s.IsBody ? 0 : cloth.Contains(s) ? 1 : 2;
-                    _r.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided, v => id > 0 ? id : 10 + Major(s, v));
+                    _r.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided, v => id > 0 ? id : 10 + (Closed && Lead(s, v) is Bone.Count or Bone.Count + 1 ? Bone.ForeL : Major(s, v)));
                 }
                 int w = _r.Wide, h = _r.High, reach = (int)(Near * _r.PerMetre(Away)), count = 0;
                 var on = new Dictionary<int, int>();
+                if (Closed) _patch = new int[w * h];
                 for (int y = 0; y < h; y++)
                     for (int x = 0; x < w; x++)
                     {
@@ -305,6 +308,7 @@ public sealed class Holes
                             }
                             return false;
                         }
+                        if (Closed) { if (Within(x, y)) { count++; on[b] = on.GetValueOrDefault(b) + 1; } continue; }
                         if (!((Cloth(0, 1) && Cloth(0, -1)) || (Cloth(1, 0) && Cloth(-1, 0)))) continue;
                         count++; on[b] = on.GetValueOrDefault(b) + 1;
                     }
@@ -317,6 +321,38 @@ public sealed class Holes
         }
         Mean /= Math.Max(1, n); Frames = 100.0 * shown / Math.Max(1, n);
         return this;
+    }
+
+    int[] _patch = [];
+    readonly Stack<int> _next = new();
+    /// <summary>Whether the patch of skin this point is in has nothing but cloth round it. (Each patch is filled once: 1 closed, 2 open.)</summary>
+    bool Within(int x, int y)
+    {
+        int w = _r.Wide, h = _r.High, from = y * w + x;
+        if (_patch[from] != 0) return _patch[from] == 1;
+        var all = new List<int> { from }; bool closed = true;
+        _patch[from] = 3; _next.Push(from);
+        while (_next.TryPop(out int p))
+        {
+            int px = p % w, py = p / w;
+            if (px == 0 || py == 0 || px == w - 1 || py == h - 1) { closed = false; continue; }
+            foreach (int q in (ReadOnlySpan<int>)[p - 1, p + 1, p - w, p + w])
+            {
+                int seen = _r.Seen[q];
+                if (seen == 1 || _patch[q] != 0) continue;
+                if (seen < 10) { closed = false; continue; }
+                _patch[q] = 3; _next.Push(q); all.Add(q);
+            }
+        }
+        foreach (int p in all) _patch[p] = closed ? 1 : 2;
+        return closed;
+    }
+
+    /// <summary>The bone that moves a point most. (The elbows' and knees' half joints come after the body's own bones, the elbows first.)</summary>
+    static int Lead(Skinned s, int v)
+    {
+        int best = 0; for (int k = 1; k < 4; k++) if (s.Weights[v * 4 + k] > s.Weights[v * 4 + best]) best = k;
+        return s.Bones[v * 4 + best];
     }
 
     static int Major(Skinned s, int v)
