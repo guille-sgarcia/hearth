@@ -6,6 +6,15 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Light, sky, ground and house materials (`game/`), 24 Dec 2026
+
+How it works, how to look at it and what is weak are in [light-and-ground.md](light-and-ground.md).
+
+- The street ends in fields, hills and sea; grass, asphalt and paving have grain, and puddles when it rains; houses have lapped boards and tiled roofs; rooms are warm; the sky, sun and exposure follow the hour. No rain falls in an open room.
+- Seen in the full game at noon (room, street, eye level) and at 19:00.
+- **Dearer to draw:** the street took 1886 ms of software GPU time against 728 before, on a busier machine. Being measured piece by piece and cut.
+- **Wrong:** lying snow on the road is drawn as long grey dashes, distant snow repeats in blotches, trees stay green under full snow. Storm and fog have not been looked at.
+
 ## Bodies and clothes, third round (`game/`), 24 Dec 2026
 
 How it works, the measuring tools and the known faults are in [bodies-in-motion.md](bodies-in-motion.md).
