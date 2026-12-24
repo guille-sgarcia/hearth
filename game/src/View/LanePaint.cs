@@ -63,6 +63,8 @@ void fragment() {
 		finish(v_kind, v_at, n, length(VERTEX), col, rough);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	}
+	// (The snow lies on a lawn slab's top; its edge is under it too, not a dark line round it.)
+	if (v_kind == 1 && v_face.y < 0.5) col = mix(col, vec3(0.70, 0.76, 0.85), snow * 0.9);
 	{DUST}
 	ALBEDO = col;
 	ROUGHNESS = rough;
@@ -129,6 +131,7 @@ void fragment() {
     {
         _snow = snow;
         foreach (var mat in _made.Values) Set(mat);
+        foreach (var mat in _lone) Set(mat);
     }
 
     /// <summary>The street's wet and the season's tints, as <see cref="LaneMaterials"/> puts them on its own materials.</summary>

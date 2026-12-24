@@ -252,6 +252,7 @@ void fragment() {
 		float lie = smoothstep(0.0, 0.35, snow * 1.35 - drift * 0.6 - (1.0 - n.y) * 0.5);
 		// Where it is trodden or driven on it is thin and grey, with the ground showing dark through it: no hard edge anywhere.
 		float thin = clamp(trod * (0.85 + (mid.r - 0.5) * 0.9 + (broad.r - 0.5) * 0.5), 0.0, 1.0);
+		thin *= 1.0 - smoothstep(110.0, 260.0, far);
 		lie *= 1.0 - 0.62 * thin;
 		lie *= mix(1.0, 0.45, out_there * smoothstep(9.0, 26.0, at.y));
 		vec3 fresh = mix(srgb(0.80, 0.85, 0.93), srgb(0.95, 0.96, 0.97), smoothstep(0.35, 0.65, drift)) * (0.95 + 0.07 * fine.r);

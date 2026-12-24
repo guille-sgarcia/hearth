@@ -182,7 +182,7 @@ public partial class Atmosphere : Node3D
         var ease = _grey < 0 ? 1f : Mathf.Min(1f, dt * 0.4f);
         _cover = _cover.Toward(wantCover, ease);
         var grey = _grey = _cover.Grey;
-        var mist = Weather switch { WeatherKind.Fog => 0.040f, WeatherKind.Rain => 0.007f, WeatherKind.Storm => 0.010f, WeatherKind.Snow => 0.006f, _ => 0.0008f };
+        var mist = Weather switch { WeatherKind.Fog => 0.010f, WeatherKind.Rain => 0.005f, WeatherKind.Storm => 0.006f, WeatherKind.Snow => 0.006f, _ => 0.0008f };
         _mist += (mist - _mist) * ease;
         _fogNear += (look.FogNear - _fogNear) * ease;
         _fogFar += (look.FogFar - _fogFar) * ease;
@@ -223,6 +223,13 @@ public partial class Atmosphere : Node3D
         // How far one sees: half a kilometre on a clear day, the far houses in rain, the next one in fog.
         var clear = Mathf.Clamp(1f - (120f - _fogFar) / 78f, 0f, 1f);
         _env.FogDepthBegin = Mathf.Lerp(_fogNear * 0.6f, 45f, clear * clear);
+        // Thick weather takes the sky's foot and the hills into one colour, so no outline stands dark against it.
+        // (The mist that light shines through is lit by the lamps and the sun alone: it was laid on so thick that far off it went to
+        // slate under a white sky. It is thin now, and the haze by distance does the hiding.)
+        var thick = 1f - clear;
+        _env.FogSkyAffect = 0.85f * thick * thick;
+        _env.FogAerialPerspective = 0.55f * clear;
+        _env.VolumetricFogAmbientInject = 0.6f * thick;
         _env.FogDepthEnd = Mathf.Lerp(_fogFar * 2.2f, 620f, clear * clear * clear);
         _env.AdjustmentSaturation = Mathf.Lerp(1.07f, 0.98f, grey);
         _env.TonemapExposure = light.Exposure * Mathf.Lerp(1f, 0.86f, SnowLying);

@@ -13,7 +13,7 @@ namespace Hearth.View;
 /// clear, cloudy, fog, rain, storm or snow. Left out, the four standard ones.</item>
 /// <item><c>--frames=N</c>: frames each still settles for (40; under 12 it keeps some of the last still's light); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
-/// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c>, or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
+/// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c> (or <c>whole</c>: at full resolution), or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
 /// <item><c>--cost=all|full,plain,land,...</c>, <c>--rounds=N</c>, <c>--timed=FRAMES</c>, <c>--lean</c> (bounced light and the screen effects off, so the surfaces stand out): what each piece costs to draw (<see cref="LookCost"/>), printed for each view.</item>
 /// </list>
 /// It prints each still's draw calls and objects, and the lane's materials.
@@ -129,6 +129,10 @@ public partial class LookPreview : Node3D
         var without = _without + _views[_at].Without;
         _air.Sun.ShadowEnabled = !without.Contains("shadow");
         if (without.Contains("sun")) _air.Sun.Visible = false;
+        // (Where the near half of the sun's shadow map ends, on Low, as a share of its reach.)
+        if (without.Contains("near")) _air.Sun.DirectionalShadowSplit1 = without.Contains("nearer") ? 0.1f : 0.4f;
+        _air.Sun.ShadowNormalBias = without.Contains("bias") ? 0f : 2f;
+        if (without.Contains("whole")) GetViewport().Scaling3DScale = 1;
         _air.Env.SdfgiEnabled = _gi && !without.Contains("sdfgi");
         _air.Env.SsaoEnabled = _ao && !without.Contains("ssao");
         if (_state.Player != null) _camera.Focus = _views[_at].At;
