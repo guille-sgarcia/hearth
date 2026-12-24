@@ -120,6 +120,26 @@ public class ActsTests
         }
     }
 
+    /// <summary>A child at a grown counter stands up to it: their chin stays over the top. A grown person bends as drawn.</summary>
+    [Fact]
+    public void AChildsFaceIsNotInTheSink()
+    {
+        var look = BodiesInMotionTests.Person("jeans").Person.Look.Clone(); look.SetExtra("years", 8);
+        var child = FigureParts.Of(Growth.AsYoung(look)).Dress();
+        foreach (var move in new[] { "rub hands", "chop", "stir" })
+        {
+            var m = new Mannequin(child); var p = m.Puppet; var script = MotionScript.Find("do " + move);
+            float low = 9;
+            for (int f = 0; f < 180; f++)
+            {
+                m.StepBody(script, f / 60f, 1 / 60f);
+                var lips = p.Posing.Frames()[Bone.Head] * (p.Posing.Mouth - p.Plan.Joints[Bone.Head]);
+                if (f > 60) low = MathF.Min(low, (lips.Y - p.Posing.FloorY) * p.Plan.Marks.Scale - p.Posing.Top);
+            }
+            Assert.True(low > 0.08f, $"{move}: a child's mouth is {low * 1000:0} mm over the counter");
+        }
+    }
+
     /// <summary>The game has a reader hold the book already: the reading still has the hand, and an umbrella still keeps it.</summary>
     [Fact]
     public void ABookAlreadyInHandIsReadLikeAnyOther()

@@ -34,6 +34,22 @@ public sealed partial class Posing
         }
     }
 
+    /// <summary>
+    /// Bending over the work is drawn for a grown person at a counter. Someone short at the same one (a child at the
+    /// sink) stands up to it, or their face would be in it: the bend goes as the top nears their shoulders.
+    /// </summary>
+    public void StandUpTo(PoseDelta layer)
+    {
+        float at = 0;
+        foreach (var aim in layer.Aims) if (aim.Space == Space.Top) at = MathF.Max(at, MathF.Min(1, aim.W));
+        if (at <= 0) return;
+        float over = (Frames()[Bone.ArmL].Origin.Y - FloorY) * _m.Scale - Top;
+        float keep = Math.Clamp((over - 0.03f) / 0.25f, 0, 1);
+        if (keep >= 1) return;
+        for (int bone = 0; bone < layer.Rot.Length / 3; bone++)
+            if (bone is (Rig.Spine or Rig.Chest or Rig.Neck or Rig.Head) && layer[bone, 0] > 0) layer[bone, 0] *= 1 - at * (1 - keep);
+    }
+
     /// <summary>Whether what is carried keeps its hand from the act: false while the act is done with that very thing.</summary>
     public bool CarryKeeps = true;
 

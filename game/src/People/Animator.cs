@@ -173,6 +173,7 @@ public sealed class Animator
         Clips.Breathe(_layer, _breath, lying ? 1.8f : (Speaking ? 0.7f : 1) * (1 + 1.6f * _exertion));
         if (!lying) Posture(_layer);
         Looking(_layer, dt, lying);
+        P.StandUpTo(_layer);
         P.Over(_layer, !lying, _turn);
         for (int i = 0; i < 2; i++)
         {

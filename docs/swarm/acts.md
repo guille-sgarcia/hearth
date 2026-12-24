@@ -59,3 +59,22 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
     godot --path . res://scenes/Studio.tscn -- --shot=out.png "--motion=act cook;act read" --cols=8
 
 `act ID` is an act as it plays, `do CLIP` one of its loops alone, `shot CLIP` a gesture; `list` names them all.
+
+`do CLIP+GESTURE` films a gesture over a loop (`do fork and plate+fork bite`). `tips` prints where the working ends of the spoon,
+knife, pen, fork, brush and cup go. In the Studio `--emotions=act-focus,act-laugh` shows the faces of the acts.
+
+## Rules worth knowing
+
+- A thing in the fist is placed by the body's own rest arm, so its end lands on the same place on every build. Draw a clip that
+  brings a thing to the mouth with `With(t, end, x, y, z, hold)`: it takes the place of the thing's end, not of the wrist.
+- `Acts.Fits` keeps an aside from being played with the wrong thing in hand: nobody tastes from a knife.
+- Someone short at a grown counter stands up to it instead of bending into it (`Posing.StandUpTo`).
+- The feet of anyone standing stay put under the idle's sway (`Posing.Over`); before, both slid with the hips by up to 18 mm.
+- The faces set the eyelids and how restless the gaze is (`Lids`, `Saccades`), over the mood's.
+
+## Known faults
+
+- Nobody touches anybody: a hand held out to comfort stops in the air, and there is no hug. The two would have to be moved to fit.
+- Focus and a small smile hardly show at play distance; the body has to say it.
+- The CPU mannequin draws open hands; only the engine closes them round things.
+- Children do the grown acts at a grown counter, on tiptoe in all but name: there is no step for them.

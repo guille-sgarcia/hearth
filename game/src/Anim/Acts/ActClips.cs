@@ -333,8 +333,8 @@ public static partial class ActClips
     static Clip Dig() => Loop("dig", 1.9f)
         .Set(Rig.Hips, Ch.PY, -0.5f).Set(Rig.Hips, Ch.PZ, -0.12f).Set(Rig.Hips, Ch.RX, 0.42f)
         .Keys(Rig.Spine, Ch.RX, (0, 0.5f), (0.4f, 0.58f)).Set(Rig.Chest, Ch.RX, 0.32f).Set(Rig.Neck, Ch.RX, -0.3f).Set(Rig.Head, Ch.RX, -0.15f)
-        .Hand(R, Space.Top, S(0, 0.1f, 0.36f, 0.36f, Trowel), S(0.35f, 0.08f, 0.265f, 0.4f, Trowel), S(0.6f, 0.08f, 0.285f, 0.34f, Trowel))
-        .Hand(L, Space.Top, S(0, 0.15f, 0.25f, 0.36f, Steady), S(0.5f, 0.13f, 0.23f, 0.38f, Steady));
+        .Hand(R, Space.Top, S(0, 0.1f, 0.38f, 0.5f, Trowel), S(0.35f, 0.08f, 0.285f, 0.54f, Trowel), S(0.6f, 0.08f, 0.305f, 0.48f, Trowel))
+        .Hand(L, Space.Top, S(0, 0.15f, 0.34f, 0.46f, Steady), S(0.5f, 0.13f, 0.32f, 0.48f, Steady));
 
     // ---- How people stand ------------------------------------------------------------------------
 
