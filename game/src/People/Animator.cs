@@ -42,6 +42,8 @@ public sealed class Animator
     public bool Talking, Speaking, Eating;
     /// <summary>The idle's own manner (a weight shift, a hand on the hip...): the variant it rests in.</summary>
     public int Manner;
+    /// <summary>What they are at, played on the body.</summary>
+    public readonly ActPlayer Acts;
     /// <summary>What the head turns toward: yaw and pitch from the body's forward (radians), or null.</summary>
     public (float Yaw, float Pitch)? Look;
     /// <summary>The look as it is drawn now (yaw, pitch), for the eyes to lead it.</summary>
@@ -55,6 +57,8 @@ public sealed class Animator
     {
         P = posing;
         _rng = new Random(seed);
+        Acts = new ActPlayer(seed ^ 0x5ac7);
+        _turn = Apply;
         var j = plan.Joints;
         float s = plan.Marks.Scale;
         _thigh = (j[Bone.ShinL] - j[Bone.LegL]).Length() * s;
@@ -135,6 +139,9 @@ public sealed class Animator
             }
         }
         _exertion += (Math.Clamp((speed - 0.5f) / 3f, 0, 1) - _exertion) * MathF.Min(1, dt * (speed > 0.5f ? 0.15f : 0.05f));
+        // (An act waits until the body has stopped and settled at it.)
+        bool there = !Hold && walkW < 0.05f && _kind is not (PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) && Mix.Current.Kind != PoseKind.Walk && (_kind == PoseKind.Sit) == (Seated > 0.5f);
+        Acts.Step(dt, Shots, there, Talking);
         Behave(dt);
 
         // The base: every state still in the mix, posed and blended by its weight.
@@ -166,7 +173,8 @@ public sealed class Animator
         Clips.Breathe(_layer, _breath, lying ? 1.8f : (Speaking ? 0.7f : 1) * (1 + 1.6f * _exertion));
         if (!lying) Posture(_layer);
         Looking(_layer, dt, lying);
-        Apply(_layer);
+        P.StandUpTo(_layer);
+        P.Over(_layer, !lying, _turn);
         for (int i = 0; i < 2; i++)
         {
             int side = i == 0 ? 1 : -1;
@@ -174,6 +182,8 @@ public sealed class Animator
             P.HandTo(side, HandPlace.Heart, _layer.Heart[i], 0);
             P.HandTo(side, HandPlace.Mouth, _layer.Mouth[i], 0);
         }
+        P.CarryProp();
+        P.Reach(_layer.Aims);
     }
 
     void EvalState(State s, float time, float speed, float seat)
@@ -207,9 +217,12 @@ public sealed class Animator
                 Clips.Idle.Sample(time / Clips.Idle.Seconds + _idleOffset, _d);
                 break;
         }
-        Apply(_d);
+        // (Standing, the body sways over feet that stay where they are.)
+        P.Over(_d, s.Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Work, _turn);
         if (s.Kind == PoseKind.Sit) P.Seat(seat);
     }
+
+    readonly Action<PoseDelta> _turn;
 
     /// <summary>Turn each bone by its offset about its parent's axes (YXZ), and move the hips.</summary>
     void Apply(PoseDelta d)
@@ -292,7 +305,7 @@ public sealed class Animator
         _nextShot -= dt * MathF.Max(0.4f, Mood.Energy);
         _nextShift -= dt;
         double roll = _rng.NextDouble();
-        if (_kind == PoseKind.Idle && !Talking && _nextShift <= 0 && Mix.Settled)
+        if (_kind == PoseKind.Idle && !Talking && !Acts.Busy && _nextShift <= 0 && Mix.Settled)
         {
             // Shift the weight to the other leg (and back, later).
             _nextShift = 7 + (float)_rng.NextDouble() * 9;
@@ -301,6 +314,7 @@ public sealed class Animator
             Mix.Play(new State(PoseKind.Idle, other), 1.3f);
         }
         if (_nextShot > 0 || Shots.Busy) return;
+        if (Acts.Busy || (Acts.Leads && !Talking)) { _nextShot = 1; return; }
         float energy = Math.Clamp(Mood.Energy, 0.4f, 1.5f);
         switch (_kind)
         {

@@ -1,0 +1,4 @@
+# A small bowl of something picked at from the fridge. Its foot is z = 0.
+units("m")
+bowl_china = cut(cone(0.030, 0.062, 0.050, segs=30, z0=0), cone(0.026, 0.060, 0.050, segs=30, z0=0.006)) | mat("bowl_blue", color=(0.330, 0.480, 0.620), roughness=0.35) | smooth(angle=40)
+bowl_berries = union([sphere(0.013, segs=10) | move((0.026 * cos(i * 1.05), 0.026 * sin(i * 1.05), 0.040)) for i in range(6)] + [sphere(0.013, segs=10) | move((0, 0, 0.044))]) | mat("bowl_berries", color=(0.620, 0.090, 0.130), roughness=0.4) | smooth(angle=60)

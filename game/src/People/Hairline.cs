@@ -36,7 +36,7 @@ public readonly struct Hairline
         Front = eyeY + (fem ? 0.056f : 0.059f);
         Recess = fem ? 0.004f : 0.011f;
         Side = eyeY + (fem ? 0.010f : -0.014f);
-        Over = eyeY + 0.024f;
+        Over = eyeY + 0.008f;
         Nape = eyeY - 0.078f;
     }
 
@@ -52,8 +52,8 @@ public readonly struct Hairline
         float bump = (a - 0.62f) / 0.2f;
         float h = Front - 0.004f * a * a + Recess * MathF.Exp(-bump * bump);
         h += (Side - h) * Ease(0.82f, 1.12f, a);
-        h += (Over - h) * Ease(1.28f, 1.46f, a);
-        return h + (Nape - h) * Ease(1.85f, 2.4f, a);
+        h += (Over - h) * Ease(1.36f, 1.5f, a);
+        return h + (Nape - h) * Ease(1.68f, 2.06f, a);
     }
 
     /// <summary>How far inside the hair a point near the scalp is, metres (below 0 outside it), in head space.</summary>
@@ -75,8 +75,8 @@ float hairline_height(float a) {
 	float bump = (a - 0.62) / 0.2;
 	float h = line_a.z - 0.004 * a * a + line_a.w * exp(-bump * bump);
 	h = mix(h, line_b.x, smoothstep(0.82, 1.12, a));
-	h = mix(h, line_b.y, smoothstep(1.28, 1.46, a));
-	return mix(h, line_b.z, smoothstep(1.85, 2.4, a));
+	h = mix(h, line_b.y, smoothstep(1.36, 1.5, a));
+	return mix(h, line_b.z, smoothstep(1.68, 2.06, a));
 }
 float hairline(vec3 p) {
 	float a = abs(atan(p.x, p.z - line_a.y));

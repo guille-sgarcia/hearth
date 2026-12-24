@@ -12,12 +12,13 @@ namespace Hearth.People;
 /// <list type="bullet">
 /// <item><c>--shot=PATH</c> render a few frames, save a PNG and quit.</item>
 /// <item><c>--pose=idle|walk|sit|sleep|talk|work</c>, <c>--phase=</c>, <c>--manner=0..3</c>.</item>
-/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>.</item>
+/// <item><c>--view=front|three|side|back|face</c> where the camera stands; <c>--zoom=</c>; <c>--spacing=</c> metres between figures.</item>
 /// <item><c>--set=key:value,...</c> slider or style changes on every figure; <c>--only=N</c> one figure of the row.</item>
 /// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
 /// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
 /// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
 /// <item><c>--age=0,0.3,1</c> how old each figure looks, in turn; <c>--light=sun|shade|lamp</c> what lights them.</item>
+/// <item><c>--blinks=SECONDS</c> steps the first figure that long at 60 a second and prints what its eyelids did.</item>
 /// <item><c>--lods=off</c> the full cut at any distance; <c>--tier=1|2</c> that lighter copy from any distance.</item>
 /// <item><c>--motion=NAME[,NAME...]</c> film a scripted motion (<see cref="MotionScript"/>: walk, run, sit, stairs, lie, wind...)
 /// into one contact sheet: a row per motion, <c>--cols=</c> pictures across it. Every figure of the row does it. Use <c>--view=</c>, <c>--yaw=</c>, <c>--zoom=</c>.</item>
@@ -203,7 +204,7 @@ public partial class Studio : Node3D
         // (years:N on a look draws it at that age.)
         looks = looks.Select(Growth.AsYoung).ToList();
         if (args.TryGetValue("age", out var ages)) for (int i = 0; i < looks.Count; i++) { var each = ages.Split(','); looks[i].SetExtra("aged", F(each[i % each.Length])); }
-        float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
+        float spacing = args.TryGetValue("spacing", out var apart) ? F(apart) : view is "heads" or "feet" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {
             // (--packed: as people in play are built, their meshes' arrays kept packed.)
@@ -222,7 +223,8 @@ public partial class Studio : Node3D
             if (emotion is not null)
             {
                 var ep = emotion.Split(':');
-                p.Mood = Hearth.Anim.FaceMap.For(ep[0], ep.Length > 1 ? F(ep[1]) : 1);
+                // (Also "act-focus", "act-laugh": the faces of what people do, over an easy one.)
+                p.Mood = ep[0].StartsWith("act-") && Hearth.Anim.ActFaces.For(ep[0][4..]) is { } acting ? Hearth.Anim.FaceMap.For("content", 0.3f).Over(acting, 1) : Hearth.Anim.FaceMap.For(ep[0], ep.Length > 1 ? F(ep[1]) : 1);
             }
             p.Talking = p.Speaking = _talk;
             p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
@@ -243,6 +245,7 @@ public partial class Studio : Node3D
             _startX.Add(p.Position.X);
         }
 
+        if (args.TryGetValue("blinks", out var blinks)) Blinks(_people[0], F(blinks));
         if (args.ContainsKey("stages"))
         {
             // What the surfaces take on the card.
@@ -269,8 +272,8 @@ public partial class Studio : Node3D
         if (args.TryGetValue("cols", out var cols)) _cols = int.Parse(cols);
         if (args.TryGetValue("motion", out var motion))
         {
-            var every = MotionScript.All();
-            _film = motion.Split(',').Select(n => every.First(m => m.Name == n)).ToList();
+            // (Also "act cook", "do stir", "shot taste": what people do, see MotionScript.Find. With ; between names, for some have commas.)
+            _film = motion.Split(motion.Contains(';') ? ';' : ',').Select(MotionScript.Find).ToList();
             foreach (var p in _people) p.Frozen = false;
             NextReel();
         }
@@ -320,7 +323,7 @@ public partial class Studio : Node3D
     }
     string? _shotPath;
 
-    static void Apply(Appearance look, string set)
+    internal static void Apply(Appearance look, string set)
     {
         foreach (var kv in set.Split(','))
         {
@@ -388,9 +391,44 @@ public partial class Studio : Node3D
         {
             float x = _startX[i];
             if (m.Seat is { } seat) Block(new(0.5f, seat, 0.38f), new(x, seat / 2, -0.09f), new Color(0.45f, 0.36f, 0.28f));
+            if (m.Top is > 0.3f and var top) Block(new(0.9f, m.Seat is null ? top : 0.03f, 0.55f), new(x, m.Seat is null ? top / 2 : top - 0.015f, 0.45f), new Color(0.62f, 0.55f, 0.45f));
             if (m.Bed is { } bed && _made is null) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
             if (m.Name == "stairs") for (int k = 0; k < 8; k++) Block(new(0.7f, (k + 1) * 0.17f, 0.29f), new(x, (k + 1) * 0.085f, 0.745f + k * 0.29f), new Color(0.6f, 0.58f, 0.55f));
         }
+    }
+
+    /// <summary>What the drawn eyelids do over a while: the blink's weight on the body's mesh at each sixtieth of a second, and how far the lid goes at a weight of 1.</summary>
+    static void Blinks(Person p, float seconds)
+    {
+        bool frozen = p.Frozen;
+        p.Frozen = false;
+        int shape = (int)HumanMove.Blink, frames = (int)(seconds * 60), since = 0, held = 0, half = 0;
+        float peak = 0, rest = 1;
+        var gaps = new List<float>(); var lengths = new List<float>(); var peaks = new List<float>(); var first = new List<string>();
+        for (int f = 0; f < frames; f++)
+        {
+            p.Film(1 / 60f, Vector3.Zero, 0);
+            float w = p.Figure!.Body.GetBlendShapeValue(shape);
+            rest = MathF.Min(rest, w);
+            if (w > rest + 0.1f)
+            {
+                if (held++ == 0 && peaks.Count > 0) gaps.Add(since / 60f);
+                peak = MathF.Max(peak, w); if (w > 0.5f) half++;
+                if (peaks.Count == 0) first.Add($"{f / 60f:0.000}s {w:0.00}");
+                since = 0;
+            }
+            else
+            {
+                if (held > 0) { peaks.Add(peak); lengths.Add(held / 60f); held = 0; peak = 0; }
+                since++;
+            }
+        }
+        float far = 0;
+        foreach (var v in p.Figure!.Body.Mesh.SurfaceGetBlendShapeArrays(0)[shape][(int)Mesh.ArrayType.Vertex].AsVector3Array()) far = MathF.Max(far, v.Length());
+        GD.Print($"blinks: {peaks.Count} in {seconds:0} s ({peaks.Count * 60 / seconds:0.0} a minute); resting weight {rest:0.00}, peak {(peaks.Count > 0 ? peaks.Average() : 0):0.00} (least {(peaks.Count > 0 ? peaks.Min() : 0):0.00}); "
+            + $"lasting {(lengths.Count > 0 ? lengths.Average() * 1000 : 0):0} ms; {(gaps.Count > 0 ? gaps.Min() : 0):0.0} to {(gaps.Count > 0 ? gaps.Max() : 0):0.0} s between; more than half shut {100f * half / frames:0.0}% of the time; the lid moves {far * 1000:0.0} mm at a weight of 1");
+        GD.Print("  the first: " + string.Join(", ", first));
+        p.Frozen = frozen;
     }
 
     /// <summary>One frame of --motion, sixty to the second whatever the machine does; a picture when its time has come.</summary>

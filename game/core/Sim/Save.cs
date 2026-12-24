@@ -211,6 +211,7 @@ public static class SaveFormat
         LifeSave.CleanWorld(world);
         Town.Ensure(world);
         BuildLife.SettleBath(world);
+        if (world.Building != null) BuildLife.SyncBuiltins(world, world.Building, loading: true);
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
         RunNote.Restore(world);
         // (Their mood is worked out once a sim minute and not saved: worked out again now, not nought until the next.)

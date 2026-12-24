@@ -219,11 +219,33 @@ float beard(vec3 p) {
             }
         }
         if (index.Count == 0) return;
+        // From farther off: each tuft one flat piece; then a few broad ones in place of them all, over the skin's own paint.
+        const int Tuft = Wide * Long;
+        int tufts = verts.Count / Tuft, one = Math.Max(2, tufts / 420);
+        var far = new List<int>[] { new(), new(), new() };
+        void Flat(List<int> to, int at) => to.AddRange([at, at + Tuft - Wide, at + 1, at + 1, at + Tuft - Wide, at + Tuft - 1]);
+        for (int t = 0; t < tufts; t++)
+        {
+            Flat(far[0], t * Tuft);
+            if (t % one != 0) continue;
+            int from = t * Tuft, at = verts.Count;
+            float grown = MathF.Min(3.6f, 0.5f + 0.6f * one);
+            for (int v = from; v < from + Tuft; v++)
+            {
+                // (Broad at its end: at its root it stays with the skin it grows from.)
+                var mid = (verts[v] + verts[v ^ 1]) / 2;
+                verts.Add(mid + (verts[v] - mid) * (v < from + Wide ? MathF.Min(grown, 1.5f) : grown)); normals.Add(normals[v]); colors.Add(colors[v]); uvs.Add(uvs[v]); follow.Add(follow[v]);
+                for (int m = 0; m < 4; m++) { tangents.Add(tangents[v * 4 + m]); bones.Add(bones[v * 4 + m]); weights.Add(weights[v * 4 + m]); }
+            }
+            Flat(far[1], at);
+            if (t % (one * 2) == 0) Flat(far[2], at);
+        }
         var colour = Colour(look);
         d.Add(new SkinnedPiece("beard", new MeshData
         {
             Verts = verts.ToArray(), Normals = normals.ToArray(), Index = index.ToArray(), Bones = bones.ToArray(), Weights = weights.ToArray(),
             Colors = colors.ToArray(), Uvs = uvs.ToArray(), Tangents = tangents.ToArray(), Follow = follow.ToArray(),
+            Lods = [(HairFar.Errors[0], far[0].ToArray()), (HairFar.Errors[2], far[1].ToArray()), (HairFar.Errors[3], far[2].ToArray())], NoShade = true,
         }, () => Materials.Locks(colour)) { Recolour = (m, l) => Materials.SetHair((ShaderMaterial)m, Colour(l)) });
     }
 }

@@ -13,6 +13,7 @@ namespace Hearth.View;
 /// clear, cloudy, fog, rain, storm or snow. Left out, the four standard ones.</item>
 /// <item><c>--frames=N</c>: frames each still settles for (40; under 12 it keeps some of the last still's light); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
+/// <c>--people="X,Y,Z,HEADING@KEY:VALUE,KEY:VALUE;..."</c> people standing there, each the studio's first look with those changes;
 /// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c> (or <c>whole</c>: at full resolution), or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
 /// <item><c>--cost=all|full,plain,land,...</c>, <c>--rounds=N</c>, <c>--timed=FRAMES</c>, <c>--lean</c> (bounced light and the screen effects off, so the surfaces stand out): what each piece costs to draw (<see cref="LookCost"/>), printed for each view.</item>
 /// </list>
@@ -45,6 +46,7 @@ public partial class LookPreview : Node3D
     {
         var picture = new PictureSettings { Auto = false };
         var views = Standard;
+        var people = "";
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             var (key, value) = arg.Contains('=') ? (arg[..arg.IndexOf('=')], arg[(arg.IndexOf('=') + 1)..]) : (arg, "");
@@ -62,6 +64,7 @@ public partial class LookPreview : Node3D
                 case "--timed": _timed = int.Parse(value); break;
                 case "--lean": _lean = true; break;
                 case "--without": _without = value; break;
+                case "--people": people = value; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--in" when value.Split(',') is [var x, var z]:
                     _state.Player = new Vector3(F(x), 0.34f, F(z));
@@ -103,6 +106,19 @@ public partial class LookPreview : Node3D
             (e.SdfgiEnabled, e.SsaoEnabled, e.SsilEnabled, e.SsrEnabled, e.VolumetricFogEnabled, e.GlowEnabled) = (false, false, false, false, false, false);
         }
         (_gi, _ao) = (_air.Env.SdfgiEnabled, _air.Env.SsaoEnabled);
+        if (people.Length > 0) People.HumanAsset.Load();
+        foreach (var one in people.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (one.Split('@') is not [var at, var set] || at.Split(',') is not [var x, var y, var z, var heading]) continue;
+            var look = People.Studio.Row()[0].Clone();
+            People.Studio.Apply(look, set);
+            var who = People.Person.Build(look);
+            who.Frozen = true;
+            who.SetPose(People.PoseKind.Idle, 0);
+            who.Position = new Vector3(F(x), F(y), F(z));
+            who.RotationDegrees = new Vector3(0, F(heading), 0);
+            AddChild(who);
+        }
         Go(0);
     }
 
@@ -130,6 +146,7 @@ public partial class LookPreview : Node3D
         var sun = _air.Sun;
         sun.ShadowNormalBias = words.Contains("bias") ? 0.5f : 2f;
         sun.DirectionalShadowSplit1 = words.Contains("near") ? 0.4f : 0.1f;
+        if (words.Contains("one")) sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal;
         sun.LightAngularDistance = words.Contains("hard") ? 0f : 0.6f;
         sun.DirectionalShadowBlendSplits = !words.Contains("blend");
         RenderingServer.DirectionalShadowAtlasSetSize(low && !words.Contains("fine") ? 2048 : 4096, PictureSettings.Applied != PictureQuality.High);

@@ -29,7 +29,12 @@ public static partial class Actions
         var label = item.Title;
         if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
-            Go(world, agent, spot.X, spot.Z, Followup.Idle($"To {Happenings.Named(world, item)}"));
+            var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
+            // On the way there already: weighed again every three minutes, the walk began afresh each time, at their own door,
+            // and someone still near it went to and fro until the happening was over.
+            if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
+                going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
+            Go(world, agent, spot.X, spot.Z, walk);
             return;
         }
         var running = Channels.EnsureChannels(agent).Posture;
