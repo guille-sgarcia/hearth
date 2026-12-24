@@ -220,8 +220,9 @@ public sealed class BodyShell
             s.Add(leg, mid.C, mid.R, leg, knee.C, knee.R);
             s.Add(shin, knee.C, knee.R, shin, calf.C, calf.R);
             s.Add(shin, calf.C, calf.R, shin, ankle.C, ankle.R);
-            // (The shoe, heel to toe.)
-            s.Add(foot, j[foot] + new Vector3(0, -0.02f, -0.02f), 0.05f, foot, j[foot] + new Vector3(0, -0.045f, 0.16f), 0.042f);
+            // (The shoe, heel to toe, as long as the foot in it.)
+            float size = (m.Toe.Z - m.Heel.Z) / 0.195f;
+            s.Add(foot, j[foot] + new Vector3(0, -0.02f, -0.02f) * size, 0.05f * size, foot, j[foot] + new Vector3(0, -0.045f, 0.16f) * size, 0.042f * size);
         }
         return s;
     }

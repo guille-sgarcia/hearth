@@ -39,6 +39,9 @@ public partial class CreatorStage : SubViewport
     /// <summary>A figure is being cut (the shell shows "Fitting…" after a moment).</summary>
     public bool Fitting => pump.Queue().Running != null || pump.Queue().Waiting != null;
 
+    /// <summary>The resident on show (null for someone new): the first ones have faces of their own.</summary>
+    public string? Who;
+
     /// <summary>Fired when a new figure goes on show.</summary>
     public event Action? Shown;
 
@@ -67,7 +70,7 @@ public partial class CreatorStage : SubViewport
     IEnumerator<BuildStep<(Person, string)>> Start(CoreLook look)
     {
         var key = LookBridge.KeyOf(look);
-        var drawn = LookBridge.ToDrawn(look);
+        var drawn = LookBridge.ToDrawn(look, Who);
         busySince = Time.GetTicksMsec();
         if (!warm)
         {
@@ -133,7 +136,7 @@ public partial class CreatorStage : SubViewport
         {
             // A repaint or a new height lands at once; a figure morphed live is cut properly now
             // that the drag is over (the morph stays on show until the cut is ready).
-            var done = person.Edit(LookBridge.ToDrawn(look));
+            var done = person.Edit(LookBridge.ToDrawn(look, Who));
             if (done == Figure.Edited.Done && !Morphed)
             {
                 shownKey = key;
@@ -161,7 +164,7 @@ public partial class CreatorStage : SubViewport
         if (person == null || pump.Queue().Running != null) return false;
         var key = LookBridge.KeyOf(look);
         if (key == wantKey && liveWant == null && key == shownKey) return true;
-        var done = person.Edit(LookBridge.ToDrawn(look));
+        var done = person.Edit(LookBridge.ToDrawn(look, Who));
         if (done == Figure.Edited.Rebuild)
         {
             liveWant = null;

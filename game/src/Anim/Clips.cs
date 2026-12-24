@@ -162,8 +162,8 @@ public static class Clips
     public static readonly Clip Open = new Clip { Name = "open", Seconds = 1.9f, Upper = true }
         .Keys(Rig.ArmL, Ch.RZ, (0, 0), (0.3f, -0.22f), (0.7f, -0.2f), (1, 0))
         .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.3f, 0.12f), (0.7f, 0.1f), (1, 0))
-        .Keys(Rig.ArmL, Ch.RX, (0, 0), (0.3f, -0.25f), (0.7f, -0.22f), (1, 0))
-        .Keys(Rig.ForeL, Ch.RX, (0, 0), (0.3f, -0.75f), (0.7f, -0.7f), (1, 0))
+        .Keys(Rig.ArmL, Ch.RX, (0, 0), (0.3f, -0.23f), (0.7f, -0.2f), (1, 0))
+        .Keys(Rig.ForeL, Ch.RX, (0, 0), (0.3f, -0.7f), (0.7f, -0.65f), (1, 0))
         .Keys(Rig.ForeL, Ch.RY, (0, 0), (0.3f, 0.5f), (0.7f, 0.5f), (1, 0))
         .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.3f, 0.12f), (0.7f, 0.1f), (1, 0))
         .Keys(Rig.Chest, Ch.RX, (0, 0), (0.3f, -0.03f), (1, 0))

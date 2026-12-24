@@ -80,12 +80,11 @@ public static class Parts
     }
 
     /// <summary>One eye at the origin looking down +z: the white, the iris, the cornea and the lid's shade.</summary>
-    public static Node3D Eye(Appearance look, float r, bool feminine)
+    public static Node3D Eye(Appearance look, float r, bool feminine, float reach = 0.4f)
     {
         var eye = new Node3D { Name = "Eye" };
         var ball = new Node3D { Name = "Ball" };
         eye.AddChild(ball);
-        float reach = feminine ? 0.65f : 0.63f;
         var (wv, wn, _, wi) = Cap(r, reach - 0.01f, MathF.PI, 40, 20);
         var tones = new Color[wv.Length];
         Color clear = Hex.Linear("#ccc2b8"), corner = Hex.Linear("#c29a92"), rim = Hex.Linear("#9e9292");

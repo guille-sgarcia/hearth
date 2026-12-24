@@ -35,6 +35,10 @@ Known faults:
 - The Family sheet covers the corner of the lane where notices rise.
 - More children are adopted than born in some lanes.
 
+**People's shape.** Heads, eyes and limbs are near life size instead of enlarged, skin has folds, knuckles and collarbones that follow age and build, and each resident has their own face. Measures and known faults: [people-shape.md](people-shape.md). Not photoreal: hair is a solid cap, and skin and eyes are not done.
+
+**Earrings** hung beside the thigh on everyone; they are at the lobe now, with a test.
+
 **HUD.** `HudPreview --tour` listed 34 faults before (10 of them false alarms from the talk layers): the shelf ran off the right edge, the Picture panel off the bottom, and cards, pop-ups and the queue lay over each other. The evening recap has not been seen in the tour: the journal is empty on day one.
 
 **Picture tiles.** Clothes, shoes, belts, earrings, presets and saved looks are shown on the person. Beards, face paint, hats, face piercings and drop earrings can be chosen but are not drawn on anyone.

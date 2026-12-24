@@ -15,7 +15,7 @@
 
 Hearth is a life simulation you play in [Godot 4.7](https://godotengine.org/) with C#. Households share one neighborhood, Cinder Lane, and the day moves because people get hungry, tired, or lonely and like or avoid each other. The simulation does not use the renderer. `game/core` (`Hearth.Core`) steps the world on its own thread. The Godot project in `game/` draws it and reads that world.
 
-People, buildings, furniture, yards, and the street are stylized meshes exported to glTF. Hard-surface props stay Sculta-authored GLBs. `public/models/person.glb` is not edited, and the Godot view does not load it. People are built from the MakeHuman base mesh in `public/models/human.bin`. Character sculpt stays paused. Hearth is an early prototype. See [docs/status.md](docs/status.md) for what has been run.
+People, buildings, furniture, yards, and the street are stylized meshes exported to glTF. Hard-surface props stay Sculta-authored GLBs. `public/models/person.glb` is not edited, and the Godot view does not load it. People are built from the MakeHuman base mesh in `public/models/human.bin`. How people are shaped is in [docs/people-shape.md](docs/people-shape.md). Hearth is an early prototype. See [docs/status.md](docs/status.md) for what has been run.
 
 ## What the Godot project runs
 

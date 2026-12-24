@@ -91,7 +91,7 @@ public partial class Figure : Node3D
         var headAt = plan.Joints[Bone.Head];
         foreach (var (c, lashes) in new[] { (person.EyeL, cut.Lashes[0]), (person.EyeR, cut.Lashes[1]) })
         {
-            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine);
+            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine, person.IrisReach);
             eye.Position = c - headAt;
             fig.HeadAttach.AddChild(eye);
             fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));
@@ -379,6 +379,8 @@ public partial class Figure : Node3D
         if (MathF.Abs(v - _sent[(int)move]) < 0.002f && (v != 0 || _sent[(int)move] == 0)) return;
         _sent[(int)move] = v;
         Body.SetBlendShapeValue((int)move, v);
+        if (move is (HumanMove.Smile or HumanMove.BrowUp or HumanMove.BrowDown or HumanMove.Frown) && Body.MaterialOverride is ShaderMaterial skin)
+            SkinRelief.Express(skin, Look, new SkinRelief.Pull(MathF.Max(0, _sent[(int)HumanMove.Smile]), MathF.Max(0, _sent[(int)HumanMove.BrowUp]), MathF.Max(0, _sent[(int)HumanMove.BrowDown]), MathF.Max(0, _sent[(int)HumanMove.Frown])));
         if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
         float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
         bool pursed = pucker > 0.6f;
