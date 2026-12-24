@@ -161,7 +161,7 @@ public sealed class AsideColumn
     public void Fit(Vector2 size, float shelf)
     {
         var now = (hud.pages.RecapTaken, Under?.Invoke() ?? 0);
-        if (now != fitted) Layout(size, shelf);
+        if (now != fitted) hud.LayoutFixed();
     }
 
     /// <summary>

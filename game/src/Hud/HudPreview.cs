@@ -18,6 +18,8 @@ namespace Hearth.Hud;
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
 /// <item><c>--open=goals</c> the goals panel; <c>--open=purse</c> the purse; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
 /// <item><c>--pops</c> a few lines over the people of <c>--talk</c>; <c>--alerts</c> a starving member, a thin purse and a guest.</item>
+/// <item><c>--fit</c> print what does not fit (<see cref="HudFit"/>): off the edge, cut short, one panel over another.</item>
+/// <item><c>--tour=FILE --into=DIR</c> many stills from one run: a line each of NAME WIDTHxHEIGHT and flags (<c>tools/hud-tour.txt</c>).</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>
@@ -29,6 +31,7 @@ public partial class HudPreview : Node
     GameHud hud = null!;
     FakeHudSession session = null!;
     readonly Dictionary<string, string> args = new();
+    readonly Queue<string> stops = new();
 
     public override void _Ready()
     {
@@ -45,9 +48,6 @@ public partial class HudPreview : Node
             GetTree().Quit(error == Error.Ok ? 0 : 1);
             return;
         }
-        args.TryGetValue("shot", out shot);
-        if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
-
         var backdrop = new TextureRect
         {
             Texture = GD.Load<Texture2D>("res://ui/preview/backdrop.jpg"),
@@ -60,6 +60,38 @@ public partial class HudPreview : Node
         under.AddChild(backdrop);
         AddChild(under);
 
+        if (args.TryGetValue("tour", out var tour))
+        {
+            foreach (var line in System.IO.File.ReadAllLines(tour)) if (line.Trim().Length > 0) stops.Enqueue(line.Trim());
+            NextStop();
+        }
+        else Setup();
+    }
+
+    /// <summary>The next line of <c>--tour</c>: a name, a window size and the flags of one still.</summary>
+    void NextStop()
+    {
+        var parts = stops.Dequeue().Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+        var folder = args.GetValueOrDefault("into", ".");
+        args.Clear();
+        args["into"] = folder;
+        args["shot"] = $"{folder}/{parts[0]}.png";
+        foreach (var flag in parts.Skip(2))
+        {
+            var s = flag.TrimStart('-');
+            var eq = s.IndexOf('=');
+            if (eq < 0) args[s] = "1"; else args[s[..eq]] = s[(eq + 1)..];
+        }
+        var size = parts[1].Split('x');
+        GetWindow().Size = new Vector2I(int.Parse(size[0]), int.Parse(size[1]));
+        frame = 0;
+        Setup();
+    }
+
+    void Setup()
+    {
+        args.TryGetValue("shot", out shot);
+        frames = args.TryGetValue("frames", out var f) ? int.Parse(f) : 40;
         session = new FakeHudSession(args.TryGetValue("seed", out var seed) ? double.Parse(seed, CultureInfo.InvariantCulture) : 1) { Name = "Session" };
         var world = session.World;
         if (args.TryGetValue("hour", out var hour)) world.Clock.Minute = double.Parse(hour, CultureInfo.InvariantCulture) * 60;
@@ -94,7 +126,6 @@ public partial class HudPreview : Node
         hud = new GameHud { Name = "Hud" };
         if (args.TryGetValue("scale", out var scale)) hud.prefs.Scale = float.Parse(scale, CultureInfo.InvariantCulture);
         // A plain stand-in for the play camera, so the action card has somewhere to hang.
-        hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Project = (p) =>
         {
             var size = GetViewport().GetVisibleRect().Size;
@@ -103,6 +134,8 @@ public partial class HudPreview : Node
         hud.PictureChanged += (settings) => GD.Print($"[hud] picture {settings.Quality} scale {settings.Scale}");
         hud.Spots = (id) => world.Agents.FirstOrDefault((a) => a.Id == id) is { } who ? new Vector3((float)who.X, 0, (float)who.Z) : null;
         AddChild(hud);
+        // (Only once it is in the tree: its parts are made then.)
+        hud.aside.Under = args.TryGetValue("under", out var board) ? () => float.Parse(board, CultureInfo.InvariantCulture) : null;
         hud.Attach(session);
     }
 
@@ -203,10 +236,13 @@ public partial class HudPreview : Node
         }
         if (shot != null && frame == frames)
         {
+            if (args.ContainsKey("fit")) foreach (var fault in hud.Fit()) GD.Print($"OVERFLOW {System.IO.Path.GetFileNameWithoutExtension(shot)}: {fault}");
             var image = GetViewport().GetTexture().GetImage();
             image.SavePng(shot);
             GD.Print($"[hud] saved {shot}");
-            GetTree().Quit();
+            if (stops.Count == 0) { GetTree().Quit(); return; }
+            foreach (var old in new Node[] { hud, session }) { RemoveChild(old); old.QueueFree(); }
+            NextStop();
         }
     }
 
