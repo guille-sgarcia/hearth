@@ -18,6 +18,9 @@ public readonly record struct BedShape(
     /// <summary>The way the feet point (a figure's yaw).</summary>
     float Yaw)
 {
+    /// <summary>The side of who lies there the rest of the bed is on: 1 their left, -1 their right.</summary>
+    public int Toward { get; init; } = 1;
+
     /// <summary>Where the figure stands (its hips) to lie with its crown just clear of the headboard. <paramref name="crown"/>: from its hips to its crown.</summary>
     public Vector2 Lie(float crown) => Head + new Vector2(MathF.Sin(Yaw), MathF.Cos(Yaw)) * (crown + Clear);
     /// <summary>From the headboard to the crown.</summary>
@@ -110,6 +113,10 @@ public readonly record struct BedShape(
         float at = min.X + (best + 0.5f) * Cell;
         float head = far ? max.Z - first * Cell : min.Z + first * Cell;
         var way = World(0, far ? -1 : 1);
-        return new BedShape(top, MathF.Max(pillow, top - 0.1f), World(at, head), (last - first + 1) * Cell, MathF.Atan2(way.X, way.Y));
+        return new BedShape(top, MathF.Max(pillow, top - 0.1f), World(at, head), (last - first + 1) * Cell, MathF.Atan2(way.X, way.Y))
+        {
+            // (Their left is a quarter turn from the way their feet point; the middle is at a lower x than they are, if anywhere.)
+            Toward = best > mid && !far ? -1 : 1,
+        };
     }
 }

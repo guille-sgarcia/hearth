@@ -19,7 +19,11 @@ namespace Hearth.Creator;
 /// </summary>
 public partial class TilePainter : SubViewport
 {
-    public const int Pixels = 112;
+    /// <summary>A picture's width in the file; the tile shows it at <see cref="Side"/>, so it stays sharp on a large screen.</summary>
+    public const int Pixels = 176;
+    /// <summary>A picture's width on a tile. Tall ones (the whole person, the legs) are half as high again.</summary>
+    public const float Side = 78;
+    public static Vector2 On(string framing) => new(Side, TilePictures.Tall(framing) ? Side * 1.5f : Side);
     const string Folder = "user://tile-pictures";
 
     sealed class Job
@@ -140,6 +144,8 @@ public partial class TilePainter : SubViewport
         if (--_wait > 0) return;
         if (_wait == 0)
         {
+            var on = On(_job.Framing) * (Pixels / Side);
+            Size = new Vector2I(Mathf.RoundToInt(on.X), Mathf.RoundToInt(on.Y));
             Aim(_job.Framing);
             RenderTargetUpdateMode = UpdateMode.Always;
             return;
@@ -188,9 +194,27 @@ public partial class TilePainter : SubViewport
         {
             "hair" => (head + new Vector3(0, -0.06f, 0) * s, new Vector3(0.95f, 0.12f, 1), 0.9f),
             "eyes" => (head + new Vector3(0, 0.005f, 0.02f) * s, new Vector3(0.12f, 0.04f, 1), 0.36f),
+            "nose" => (head + new Vector3(0, -0.055f, 0.03f) * s, new Vector3(0.75f, 0.02f, 1), 0.4f),
+            "mouth" => (head + new Vector3(0, -0.05f, 0.03f) * s, new Vector3(0.25f, 0.02f, 1), 0.36f),
+            "beard" => (head + new Vector3(0, -0.055f, 0.02f) * s, new Vector3(0.6f, 0.02f, 1), 0.52f),
+            "noseR" => (head + new Vector3(0, -0.055f, 0.03f) * s, new Vector3(-0.75f, 0.02f, 1), 0.4f),
+            "earR" => (head + new Vector3(-0.07f, -0.085f, -0.055f) * s, new Vector3(-1, 0.02f, 0.35f), 0.16f),
+            "ear" => (head + new Vector3(0.07f, -0.085f, -0.055f) * s, new Vector3(1, 0.02f, 0.35f), 0.16f),
+            // (Below the chin it goes by the person's height, their feet on the floor.)
+            "top" => Body(0.655f, 0.42f, new Vector3(0.3f, 0.08f, 1)),
+            "waist" => Body(0.61f, 0.26f, new Vector3(0.25f, 0.15f, 1)),
+            "legs" => Body(0.31f, 0.7f, new Vector3(0.35f, 0.1f, 1)),
+            "shoes" => Body(0.05f, 0.25f, new Vector3(0.9f, 0.5f, 1)),
+            "full" => Body(0.51f, 1.08f, new Vector3(0.3f, 0.06f, 1)),
             "neck" => (head + new Vector3(0, -0.2f, 0.02f) * s, new Vector3(0.2f, 0.12f, 1), 0.62f),
             _ => (head + new Vector3(0, -0.02f, 0.02f) * s, new Vector3(0.18f, 0.03f, 1), 0.62f),
         };
+        // The part of the figure this high up (of its height to the middle of the head), and that much of it in view.
+        (Vector3, Vector3, float) Body(float up, float span, Vector3 way)
+        {
+            float tall = (head.Y - _person.GlobalPosition.Y) * 1.07f;
+            return (new Vector3(head.X, _person.GlobalPosition.Y + tall * up, _person.GlobalPosition.Z), way, tall * span / (2 * Mathf.Tan(Mathf.DegToRad(_camera.Fov / 2))) / s);
+        }
         _camera.Position = at + from.Normalized() * dist * s;
         _camera.LookAt(at, Vector3.Up);
     }
@@ -203,11 +227,30 @@ public partial class TilePainter : SubViewport
         _queued.Remove(job.Key);
         _wait = 0;
         if (image == null || image.IsEmpty()) return;
+        if (job.Framing is "eyes" or "nose" or "noseR" or "mouth" or "ear" or "earR") Round(image);
         image.SavePng($"{Folder}/{job.Key}.png");
         var tex = ImageTexture.CreateFromImage(image);
         _done[job.Key] = tex;
         Painted++;
         foreach (var ready in job.Ready) ready(tex);
+    }
+
+    /// <summary>A close-up fills its picture to the corners: cut it to a disc, so it sits on the tile like the others.</summary>
+    static void Round(Image image)
+    {
+        image.Convert(Image.Format.Rgba8);
+        int w = image.GetWidth(), h = image.GetHeight();
+        var data = image.GetData();
+        float r = Math.Min(w, h) * 0.48f;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float dx = x + 0.5f - w / 2f, dy = y + 0.5f - h / 2f;
+                float keep = Math.Clamp(r - MathF.Sqrt(dx * dx + dy * dy) + 0.5f, 0, 1);
+                int a = (y * w + x) * 4 + 3;
+                data[a] = (byte)(data[a] * keep);
+            }
+        image.SetData(w, h, false, Image.Format.Rgba8, data);
     }
 
     public override void _ExitTree()

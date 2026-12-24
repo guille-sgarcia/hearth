@@ -50,7 +50,7 @@ public sealed class PointSet
 /// <summary>The point sets a figure is measured by when it lies down or plants its feet.</summary>
 public sealed class BodySets
 {
-    public required PointSet Seat, Back, Head, SoleL, SoleR;
+    public required PointSet Seat, Side, Back, Head, SoleL, SoleR;
 
     public static BodySets Of(ShapedPerson person, Vector3[] soles, int[] soleBones)
     {
@@ -61,6 +61,8 @@ public sealed class BodySets
         {
             // (The seat: what the hips' bone moves, from the waist down to the top of the thighs.)
             Seat = PointSet.OfBody(person, b => b == Bone.Hips, p => p.Y > hipY - 0.3f && p.Y < hipY + 0.2f),
+            // (Lying on one side: the hip, which the thigh moves as much as the hips.)
+            Side = PointSet.OfBody(person, b => b is Bone.Hips or Bone.LegL or Bone.LegR, p => p.Y > person.Plan.Marks.CrotchY + 0.02f && p.Y < hipY + 0.2f),
             // (The shoulder blades: what the chest moves.)
             Back = PointSet.OfBody(person, b => b == Bone.Chest, _ => true),
             // (The back of the head, behind the ears.)
@@ -75,6 +77,10 @@ public sealed partial class Posing
 {
     /// <summary>The figure's measuring sets (set by the figure once its clothes and shoes are cut).</summary>
     public BodySets? Sets;
+    /// <summary>What a lying body rests on the mattress with (null: unmeasured).</summary>
+    public PointSet? Rests => Sets is null || Sets.Seat.Empty ? null : OnSide ? Sets.Side : Sets.Seat;
+    /// <summary>Asleep on one side, not on the back.</summary>
+    public bool OnSide { get; private set; }
     float[]? _lieKnees, _lieHips;
     float? _lieBack;
     float _legRoom = float.NaN;
@@ -84,8 +90,16 @@ public sealed partial class Posing
     /// </summary>
     public float LegRoom
     {
-        get => float.IsNaN(_legRoom) ? Skirted ? 1 : 0.66f : Skirted ? _legRoom : MathF.Min(_legRoom, 0.66f);
-        set { if (!_legRoom.Equals(value)) { _legRoom = value; _lieKnees = null; _lieHips = null; _lieBack = null; _pillowFor = float.NaN; } }
+        get => float.IsNaN(_legRoom) ? Skirted ? 1 : 0.66f : Skirted || Covered ? _legRoom : MathF.Min(_legRoom, 0.66f);
+        set { if (!_legRoom.Equals(value)) { _legRoom = value; _lieKnees = null; _lieHips = null; _lieBack = null; _lieSide = null; _pillowFor = float.NaN; } }
+    }
+
+    bool _under;
+    /// <summary>Asleep under a cover: the knees come up as far as the feet need to stay on the bed, in a short skirt too.</summary>
+    public bool Covered
+    {
+        get => _under;
+        set { if (_under != value) { _under = value; _lieKnees = null; _lieHips = null; _lieBack = null; _lieSide = null; _pillowFor = float.NaN; } }
     }
 
     /// <summary>Each bone's posed frame in skeleton space (body units), as the skeleton would pose it (one buffer, filled again at each call).</summary>
@@ -238,7 +252,7 @@ public sealed partial class Posing
                 neck.X = n0; head.X = h0;
                 return v;
             }
-            float lo = -0.25f, hi = 0.75f;
+            float lo = -0.4f, hi = 0.75f;
             for (int step = 0; step < 14; step++) { float mid = (lo + hi) / 2; if (Over(mid) < 0) lo = mid; else hi = mid; }
             _pillowFor = Pillow; _pillowTurn = (lo + hi) / 2;
         }
@@ -263,9 +277,7 @@ public sealed partial class Posing
             var g = Frames();
             int foot = side > 0 ? Bone.FootL : Bone.FootR;
             var ankle = g[foot].Origin + new Vector3(0, lift, 0);
-            // (The hips' frame as PlaceFoot reads it: rest body space to the posed skeleton.)
-            var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
-            PlaceFoot(side, ankle, hipsFrame);
+            PlaceFoot(side, ankle);
         }
         return low;
     }
@@ -279,8 +291,6 @@ public sealed partial class Posing
         if (weight <= 1e-3f) return;
         var g = Frames();
         int foot = side > 0 ? Bone.FootL : Bone.FootR;
-        var target = g[foot].Origin.Lerp(ankle, Math.Clamp(weight, 0, 1));
-        var hipsFrame = g[Bone.Hips] * new Transform3D(Basis.Identity, -_j[Bone.Hips]);
-        PlaceFoot(side, target, hipsFrame);
+        PlaceFoot(side, g[foot].Origin.Lerp(ankle, Math.Clamp(weight, 0, 1)));
     }
 }

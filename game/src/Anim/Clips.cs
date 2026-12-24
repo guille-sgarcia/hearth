@@ -162,8 +162,8 @@ public static class Clips
     public static readonly Clip Open = new Clip { Name = "open", Seconds = 1.9f, Upper = true }
         .Keys(Rig.ArmL, Ch.RZ, (0, 0), (0.3f, -0.22f), (0.7f, -0.2f), (1, 0))
         .Keys(Rig.ArmR, Ch.RZ, (0, 0), (0.3f, 0.12f), (0.7f, 0.1f), (1, 0))
-        .Keys(Rig.ArmL, Ch.RX, (0, 0), (0.3f, -0.25f), (0.7f, -0.22f), (1, 0))
-        .Keys(Rig.ForeL, Ch.RX, (0, 0), (0.3f, -0.75f), (0.7f, -0.7f), (1, 0))
+        .Keys(Rig.ArmL, Ch.RX, (0, 0), (0.3f, -0.23f), (0.7f, -0.2f), (1, 0))
+        .Keys(Rig.ForeL, Ch.RX, (0, 0), (0.3f, -0.7f), (0.7f, -0.65f), (1, 0))
         .Keys(Rig.ForeL, Ch.RY, (0, 0), (0.3f, 0.5f), (0.7f, 0.5f), (1, 0))
         .Keys(Rig.ForeR, Ch.RX, (0, 0), (0.3f, 0.12f), (0.7f, 0.1f), (1, 0))
         .Keys(Rig.Chest, Ch.RX, (0, 0), (0.3f, -0.03f), (1, 0))
@@ -186,7 +186,7 @@ public static class Clips
         .Keys(Rig.Chest, Ch.RY, (0, 0), (0.3f, 0.06f), (1, 0));
 
     /// <summary>A hand to the chest: "me", or "I mean it".</summary>
-    public static readonly Clip Heart = new Clip { Name = "heart", Seconds = 2, Upper = true }
+    public static readonly Clip Heart = new Clip { Name = "heart", Seconds = 2.4f, Upper = true }
         .Keys(Rig.HandL, Ch.Heart, (0, 0), (0.32f, 1), (0.68f, 1), (1, 0))
         .Keys(Rig.Chest, Ch.RX, (0, 0), (0.35f, 0.03f), (1, 0))
         .Keys(Rig.Head, Ch.RX, (0, 0), (0.35f, 0.05f), (1, 0));
@@ -248,8 +248,8 @@ public static class Clips
         .Keys(Rig.Head, Ch.RY, (0, 0), (0.35f, 0.18f), (0.7f, 0.18f), (1, 0));
 
     /// <summary>The hand to the back of the neck: tired, unsure.</summary>
-    public static readonly Clip RubNeck = new Clip { Name = "rub neck", Seconds = 2.6f, Upper = true }
-        .Keys(Rig.HandR, Ch.Neck, (0, 0), (0.28f, 1), (0.75f, 1), (1, 0))
+    public static readonly Clip RubNeck = new Clip { Name = "rub neck", Seconds = 3.2f, Upper = true }
+        .Keys(Rig.HandR, Ch.Neck, (0, 0), (0.3f, 1), (0.66f, 1), (1, 0))
         .Keys(Rig.HandR, Ch.RX, (0, 0), (0.32f, 0.1f), (0.42f, -0.12f), (0.52f, 0.1f), (0.62f, -0.12f), (0.75f, 0), (1, 0))
         .Keys(Rig.Neck, Ch.RX, (0, 0), (0.35f, 0.12f), (0.75f, 0.1f), (1, 0))
         .Keys(Rig.Head, Ch.RZ, (0, 0), (0.4f, -0.08f), (1, 0));

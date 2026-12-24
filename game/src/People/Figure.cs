@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Godot;
 using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
@@ -53,6 +54,7 @@ public partial class Figure : Node3D
     public static Figure Build(Appearance look)
     {
         HumanAsset.Load();
+        Surfaces.SurfaceMaps.Warm();
         var clock = Stopwatch.StartNew();
         double lap = 0;
         LastBuild.Clear();
@@ -89,19 +91,15 @@ public partial class Figure : Node3D
         fig.HeadAttach = new BoneAttachment3D { Name = "Head", BoneName = "head" };
         fig.Skeleton.AddChild(fig.HeadAttach);
         var headAt = plan.Joints[Bone.Head];
-        foreach (var (c, lashes) in new[] { (person.EyeL, cut.Lashes[0]), (person.EyeR, cut.Lashes[1]) })
+        foreach (var (c, lashes, side) in new[] { (person.EyeL, cut.Lashes[0], 1), (person.EyeR, cut.Lashes[1], -1) })
         {
-            var eye = Parts.Eye(look, person.EyeRadius, plan.Marks.Feminine);
+            var eye = Surfaces.EyeBall.Make(look, person, side);
             eye.Position = c - headAt;
             fig.HeadAttach.AddChild(eye);
             fig.EyeBalls.Add(eye.GetNode<Node3D>("Ball"));
-            // (Clear and shaded shells over an eye a few pixels across: gone with the near cut.)
-            if (!FigureMesh.NoLods)
-                foreach (var shell in new[] { eye.GetNodeOrNull<GeometryInstance3D>("Ball/Cornea"), eye.GetNodeOrNull<GeometryInstance3D>("LidShade") })
-                    if (shell is not null) shell.VisibilityRangeEnd = Reach(1);
             if (lashes is not null)
             {
-                var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes() };
+                var mi = new MeshInstance3D { Name = "Lashes", Mesh = lashes, Skin = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Materials.Lashes(plan.Marks.Feminine) };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
                 if (!FigureMesh.NoLods) mi.VisibilityRangeEnd = Reach(1);
@@ -128,10 +126,19 @@ public partial class Figure : Node3D
         foreach (var pieces in new[] { cut.Clothes, cut.Hair })
             foreach (var g in pieces)
             {
+                // (The shared patterns are laid on here, not when the piece is cut: a cut kept on disk would carry a copy of each.)
+                Materials.Dress(g.Material);
+                Materials.SetAge(g.Material, look);
                 var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
                 fig._pieces.Add((mi, g));
+                if (g.OnFace)
+                {
+                    var at = new int[HumanMorph.MoveNames.Length];
+                    for (int i = 0; i < at.Length; i++) at[i] = mi.FindBlendShapeByName(HumanMorph.MoveNames[i]);
+                    fig._onFace.Add((mi, at));
+                }
                 fig.Tier(mi, cut, number);
                 number++;
             }
@@ -208,7 +215,7 @@ public partial class Figure : Node3D
     public PaintChange? Restyle(Appearance next)
     {
         var change = LookPalette.Change(Flat(Look), Flat(next));
-        if (change == null) return null;
+        if (change == null || Beard.Grown(Look) != Beard.Grown(next)) return null;
         Repaint(change, next);
         Look = next;
         return change;
@@ -227,11 +234,10 @@ public partial class Figure : Node3D
         }
         if (change.Eyes)
         {
-            var iris = Parts.PaintIris(next.Eye);
             foreach (var ball in EyeBalls)
-                if (ball.GetNodeOrNull<MeshInstance3D>("Iris")?.MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = iris;
+                if (ball.GetNodeOrNull<MeshInstance3D>("Iris")?.MaterialOverride is ShaderMaterial m) Surfaces.EyeBall.SetIris(m, next.Eye);
         }
-        if (change.Hair || change.Cloth || change.Shoes)
+        if (change.Hair || change.Cloth || change.Shoes || change.Face)
             foreach (var (mi, piece) in _pieces)
                 if (piece.Recolour is { } recolour && mi.MaterialOverride is { } mat) recolour(mat, next);
     }
@@ -309,7 +315,7 @@ public partial class Figure : Node3D
         var from = Flat(Look);
         var to = Flat(next);
         var live = LookPalette.Live(from, to);
-        if (live == null) return Edited.Rebuild;
+        if (live == null || Beard.Grown(Look) != Beard.Grown(next)) return Edited.Rebuild;
         if (live.Shape is { } key)
         {
             if (_live != null && _live.Key != key) return Edited.Rebuild;
@@ -370,6 +376,9 @@ public partial class Figure : Node3D
         HeadAttach.AddChild(_tongue);
     }
 
+    /// <summary>What sits on the face (a beard, a ring), and which of its blend shapes each move is (-1: none).</summary>
+    readonly List<(MeshInstance3D Mesh, int[] At)> _onFace = new();
+
     /// <summary>Set a face move ("jaw" opens only past the resting -0.1).</summary>
     public void Express(HumanMove move, float value)
     {
@@ -379,6 +388,9 @@ public partial class Figure : Node3D
         if (MathF.Abs(v - _sent[(int)move]) < 0.002f && (v != 0 || _sent[(int)move] == 0)) return;
         _sent[(int)move] = v;
         Body.SetBlendShapeValue((int)move, v);
+        if (move is (HumanMove.Smile or HumanMove.BrowUp or HumanMove.BrowDown or HumanMove.Frown) && Body.MaterialOverride is ShaderMaterial skin)
+            SkinRelief.Express(skin, Look, new SkinRelief.Pull(MathF.Max(0, _sent[(int)HumanMove.Smile]), MathF.Max(0, _sent[(int)HumanMove.BrowUp]), MathF.Max(0, _sent[(int)HumanMove.BrowDown]), MathF.Max(0, _sent[(int)HumanMove.Frown])));
+        foreach (var (worn, at) in _onFace) if (at[(int)move] >= 0) worn.SetBlendShapeValue(at[(int)move], v);
         if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
         float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
         bool pursed = pucker > 0.6f;
@@ -401,7 +413,18 @@ public partial class Figure : Node3D
     /// <summary>Turn the eyeballs: x across (positive toward the figure's left), y up, radians.</summary>
     public void Gaze(float x, float y)
     {
-        foreach (var b in EyeBalls) b.Rotation = new Vector3(-y, x, 0);
+        if (MathF.Abs(x - _gaze.X) + MathF.Abs(y - _gaze.Y) < 0.0005f) return;
+        _gaze = new Vector2(x, y);
+        foreach (var b in EyeBalls) { b.Rotation = new Vector3(-y, x, 0); Surfaces.EyeBall.Turn(b, x, y); }
+    }
+
+    Vector2 _gaze;
+
+    /// <summary>Each mesh's name and how many triangles and vertices its near cut has (the Studio's --stages).</summary>
+    public IEnumerable<(string Name, string Count)> Counts()
+    {
+        foreach (var (name, mesh) in new[] { ("body", Body.Mesh) }.Concat(_pieces.Select(p => (p.Piece.Name, p.Mesh.Mesh))))
+            yield return (name, $"{((ArrayMesh)mesh).SurfaceGetArrayIndexLen(0) / 3} triangles, {((ArrayMesh)mesh).SurfaceGetArrayLen(0)} vertices");
     }
 
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>

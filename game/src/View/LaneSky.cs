@@ -3,12 +3,12 @@ using Godot;
 namespace Hearth.View;
 
 /// <summary>
-/// The sky dome as a Godot sky shader (a port of the web build's
-/// <c>atmosphere.ts</c> sky): a gradient from the horizon's haze to the zenith,
-/// the sun's disc and glow, one layer of drifting cloud that thickens and
-/// darkens with the weather, and stars and a pale moon at night. The colours
-/// follow <c>skyLook</c> in <c>src/sim/weather.ts</c>. The same shader lights the
-/// scene's ambient and reflections (the radiance pass skips the stars).
+/// The sky dome as a Godot sky shader: a gradient from the horizon's haze to the
+/// zenith that burns on the sun's side at dawn and dusk, the sun's disc and glow,
+/// heaped cloud lit from the sun and thickening with the weather, high wisps, and
+/// stars and a moon at night. Its colours come from <see cref="SkyLight"/>. The same
+/// shader lights the scene's ambient and reflections (that pass draws no stars and
+/// plainer cloud).
 /// </summary>
 public sealed class LaneSky
 {
@@ -16,14 +16,19 @@ public sealed class LaneSky
 shader_type sky;
 render_mode use_debanding;
 
-uniform vec3 zenith : source_color = vec3(0.47, 0.72, 0.9);
-uniform vec3 horizon : source_color = vec3(0.95, 0.84, 0.75);
-uniform vec3 sun_color : source_color = vec3(1.0, 0.96, 0.89);
+uniform vec3 zenith = vec3(0.1, 0.3, 0.7);
+uniform vec3 horizon = vec3(0.6, 0.75, 0.9);
+// The horizon on the sun's side: the band that burns at dawn and dusk.
+uniform vec3 sunward = vec3(0.9, 0.8, 0.7);
+uniform vec3 sun_color = vec3(1.0, 0.96, 0.89);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
-uniform float brightness = 1.0;
+uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
+// The cloud's lit side and its underside.
+uniform vec3 cloud_lit = vec3(1.0);
+uniform vec3 cloud_shade = vec3(0.6);
 uniform float night = 0.0;
 uniform float cloud = 0.25;
-uniform float cloud_dark = 0.0;
+uniform float detail = 2.0;
 uniform vec2 drift = vec2(0.0);
 
 float hash12(vec2 p) {
@@ -38,137 +43,131 @@ float noise(vec2 p) {
 	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
 			mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
-float fbm(vec2 p) {
+float fbm(vec2 p, int octaves) {
 	float sum = 0.0;
 	float amp = 0.5;
 	mat2 turn = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6));
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < octaves; i++) {
 		sum += amp * noise(p);
 		p = turn * p;
 		amp *= 0.5;
 	}
-	return sum;
+	return sum / (1.0 - amp * 2.0 + 0.0001);
+}
+// How much cloud stands over a place on the layer, before it is cut to its cover.
+float heap(vec2 uv, int octaves) {
+	float big = noise(uv * 0.55 + 3.7);
+	return fbm(uv, octaves) * 0.72 + big * 0.28;
 }
 
 void sky() {
 	vec3 dir = normalize(EYEDIR);
 	vec3 sun = normalize(sun_dir);
-	vec3 moon = normalize(vec3(-sun.x, abs(sun.y) + 0.25, -sun.z));
 	float up = dir.y;
-
-	// The gradient: a soft bright band of haze along the horizon, the zenith colour overhead.
 	float h = clamp(up, 0.0, 1.0);
-	vec3 col = mix(horizon, zenith, pow(h, 0.5));
-	float haze = exp(-max(up, 0.0) * 9.0);
-	col = mix(col, horizon * 1.08, haze * 0.55);
-	if (up < 0.0) col = mix(horizon, horizon * 0.78, clamp(-up * 3.0, 0.0, 1.0));
-
-	// The sun: a disc, a tight bright glow, and a broad warm scatter round it (stronger low down).
 	float cosSun = max(dot(dir, sun), 0.0);
-	float sunUp = smoothstep(-0.08, 0.05, sun.y);
-	float disc = smoothstep(0.99955, 0.99975, cosSun);
-	float glow = pow(cosSun, 180.0) * 0.6 + pow(cosSun, 12.0) * 0.16;
-	float low = 1.0 - smoothstep(0.0, 0.45, sun.y);
-	float veil = 1.0 - cloud * 0.85;
-	col += sun_color * (disc * 6.0 * veil + glow * (1.0 + low * 1.5)) * sunUp;
-	col += sun_color * pow(cosSun, 3.0) * 0.08 * low * sunUp * (1.0 - h);
+	vec2 flat_dir = normalize(dir.xz + vec2(0.0001));
+	vec2 flat_sun = normalize(sun.xz + vec2(0.0001));
+	float toward = 0.5 + 0.5 * dot(flat_dir, flat_sun);
 
-	// Night: stars over the dome, faded toward the horizon's glow, and a pale moon.
-	if (!AT_CUBEMAP_PASS && night > 0.01 && up > 0.0) {
-		vec2 cell = vec2(atan(dir.z, dir.x) * 140.0, asin(clamp(up, -1.0, 1.0)) * 140.0);
-		vec2 id = floor(cell);
-		float pick = hash12(id);
-		float star = step(0.985, pick);
-		vec2 at = fract(cell) - 0.5 - (vec2(hash12(id + 7.1), hash12(id + 3.7)) - 0.5) * 0.6;
-		float point = smoothstep(0.22, 0.0, length(at));
-		float twinkle = 0.65 + 0.35 * sin(TIME * (1.5 + pick * 4.0) + pick * 60.0);
-		col += vec3(0.85, 0.9, 1.0) * star * point * twinkle * night * smoothstep(0.02, 0.35, up) * 1.6 * (1.0 - cloud);
-	}
-	float cosMoon = max(dot(dir, moon), 0.0);
-	float moonDisc = smoothstep(0.99935, 0.9996, cosMoon);
-	col += vec3(0.82, 0.86, 0.95) * (moonDisc * 1.6 * (1.0 - cloud * 0.8) + pow(cosMoon, 400.0) * 0.25 + pow(cosMoon, 24.0) * 0.04) * night;
+	// The gradient: haze along the horizon, warmer toward the sun, deepening overhead.
+	vec3 low = mix(horizon, sunward, toward * toward);
+	vec3 col = mix(low, zenith, 1.0 - exp(-h * 3.4));
+	if (up < 0.0) col = low * mix(1.0, 0.7, clamp(-up * 2.0, 0.0, 1.0));
 
-	// Clouds: one layer overhead, seen in perspective, thinning to the horizon.
-	if (cloud > 0.001 && up > 0.0) {
-		vec2 uv = dir.xz / (up + 0.18) * 1.4 + drift;
-		float shape = fbm(uv);
-		float detail = fbm(uv * 3.1 - drift * 0.6);
-		float d = shape * 0.75 + detail * 0.25;
-		float cover = mix(0.72, 0.28, cloud);
-		float amount = smoothstep(cover, cover + 0.22, d);
-		float thick = smoothstep(cover, cover + 0.45, d);
-		vec3 lit = mix(vec3(1.0), sun_color, 0.35) * (0.95 + 0.6 * pow(cosSun, 6.0) * sunUp);
-		vec3 shade = mix(horizon, zenith, 0.35) * (0.82 - cloud_dark * 0.42);
-		vec3 cl = mix(lit, shade, clamp(thick * (0.55 + cloud_dark * 0.6), 0.0, 1.0));
-		cl = mix(cl, vec3(0.06, 0.07, 0.1) + horizon * 0.35, night);
-		float fade = smoothstep(0.0, 0.2, up);
-		col = mix(col, cl, amount * fade * mix(0.85, 0.97, cloud));
+	// The sun: a disc, a bright glow round it, and a broad scatter.
+	float up_yet = smoothstep(-0.06, 0.03, sun.y);
+	float veil = 1.0 - cloud * 0.9;
+	float disc = smoothstep(0.99945, 0.99972, cosSun);
+	col += sun_color * (disc * 14.0 + pow(cosSun, 700.0) * 1.6 + pow(cosSun, 60.0) * 0.22 + pow(cosSun, 8.0) * 0.10) * veil * up_yet * smoothstep(-0.02, 0.01, up);
+
+	// Night: stars, and a moon with a soft ring.
+	if (night > 0.01) {
+		vec3 moon = normalize(moon_dir);
+		float cosMoon = max(dot(dir, moon), 0.0);
+		vec3 pale = vec3(0.80, 0.87, 1.0);
+		if (!AT_CUBEMAP_PASS && up > 0.0) {
+			vec2 cell = vec2(atan(dir.z, dir.x) * 140.0, asin(clamp(up, -1.0, 1.0)) * 140.0);
+			vec2 id = floor(cell);
+			float pick = hash12(id);
+			vec2 at = fract(cell) - 0.5 - (vec2(hash12(id + 7.1), hash12(id + 3.7)) - 0.5) * 0.6;
+			float point = step(0.983, pick) * smoothstep(0.20, 0.0, length(at) * vec2(1.0).x);
+			float twinkle = 0.65 + 0.35 * sin(TIME * (1.5 + pick * 4.0) + pick * 60.0);
+			col += mix(pale, vec3(1.0, 0.86, 0.7), step(0.996, pick)) * point * twinkle * night * smoothstep(0.03, 0.4, up) * 0.9 * (1.0 - cloud);
+			// The seas on the moon's face.
+			float face = smoothstep(0.99925, 0.9995, cosMoon);
+			col += pale * face * (1.1 + 0.5 * noise((dir.xz - moon.xz) * 130.0)) * night * (1.0 - cloud * 0.85);
+		}
+		col += pale * (pow(cosMoon, 300.0) * 0.10 + pow(cosMoon, 20.0) * 0.012) * night * (1.0 - cloud * 0.6);
 	}
-	COLOR = col * brightness;
+
+	if (up > 0.0) {
+		// High thin ice cloud, combed by the wind.
+		if (detail > 0.5 && !AT_CUBEMAP_PASS) {
+			vec2 uv = dir.xz / (up + 0.12) * vec2(0.9, 2.3) + drift * 0.4;
+			float wisp = smoothstep(0.52, 0.95, fbm(uv + noise(uv * 0.7) * 0.9, 4)) * smoothstep(0.02, 0.3, up);
+			col = mix(col, cloud_lit, wisp * 0.34 * (1.0 - night * 0.8));
+		}
+		// Heaped cloud, seen in perspective: bright where it faces the sun, blue-grey below.
+		if (cloud > 0.001) {
+			int octaves = AT_CUBEMAP_PASS ? 3 : detail > 1.5 ? 6 : detail > 0.5 ? 5 : 4;
+			vec2 uv = dir.xz / (up + 0.16) * 1.25 + drift;
+			float d = heap(uv, octaves);
+			float cover = mix(0.66, 0.24, cloud);
+			float amount = smoothstep(cover, cover + mix(0.10, 0.22, cloud), d);
+			if (amount > 0.0) {
+				float thick = smoothstep(cover, cover + 0.34, d);
+				float shade = thick * 0.75;
+				if (detail > 0.5 && !AT_CUBEMAP_PASS) {
+					// A step toward the sun: thinner there, and this side of the heap is lit.
+					vec2 step_to = (sun.xz * step(0.0, sun.y) + moon_dir.xz * step(sun.y, 0.0)) * 0.16;
+					shade = clamp(0.42 + (heap(uv + step_to, max(octaves - 2, 3)) - d) * 3.4 + thick * 0.35, 0.0, 1.0);
+				}
+				vec3 cl = mix(cloud_lit, cloud_shade, shade);
+				cl += sun_color * pow(cosSun, 10.0) * (1.0 - thick) * 0.5 * up_yet * (1.0 - cloud * 0.8);
+				// Far cloud goes into the haze with everything else.
+				cl = mix(low, cl, smoothstep(-0.04, 0.20, up) * 0.65 + 0.35);
+				col = mix(col, cl, amount * smoothstep(0.0, 0.05, up) * mix(0.92, 0.98, cloud));
+			}
+		}
+	}
+	// What the sky lends the shade: near white, for grass and brick throw their own warm light back up. Lit by the full blue, every
+	// wall out of the sun, and every room with its roof off, went the colour of ice.
+	if (AT_CUBEMAP_PASS) {
+		float light = dot(col, vec3(0.25, 0.6, 0.15));
+		col = mix(col, light * vec3(1.06, 1.0, 0.92), mix(0.62, 0.35, night));
+	}
+	COLOR = col;
 }
 """;
 
     public ShaderMaterial Material { get; }
     Vector2 _drift;
     float _cloud = -1;
-    float _cloudDark;
 
-    public LaneSky()
+    public LaneSky() => Material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code } });
+
+    static Vector3 V(Color c) => new(c.R, c.G, c.B);
+
+    /// <summary>Colour the dome for this light (<see cref="SkyLight"/>), and ease its clouds toward the weather's.</summary>
+    public void Update(in SkyLight light, Vector3 sunDir, Vector3 moonDir, WeatherKind kind, float dt)
     {
-        Material = new ShaderMaterial { Shader = new Shader { Code = Code } };
-    }
-
-    static Color Hex(string hex) => new(hex);
-
-    /// <summary>
-    /// Colour the dome for this light and weather (the web build's <c>skyLook</c> colours),
-    /// ease its clouds toward the weather and blow them along with the wind.
-    /// </summary>
-    /// <param name="sunDir">Toward the sun.</param>
-    /// <param name="dark">0 by day, 1 in full night (<see cref="LampClock.Darkness"/>).</param>
-    public void Update(Vector3 sunDir, float dark, WeatherKind kind, Color sunColor, Vector3 wind, float dt, float brightness)
-    {
-        var wet = kind is WeatherKind.Rain or WeatherKind.Storm;
-        Color zenith, horizon;
-        if (dark > 0.75f)
-        {
-            zenith = Hex(wet ? "#070b16" : kind == WeatherKind.Fog ? "#1c2636" : "#10182c");
-            horizon = Hex(wet ? "#141822" : kind == WeatherKind.Fog ? "#3a4454" : "#243044");
-        }
-        else if (sunDir.Y < 0.15f)
-        {
-            zenith = Hex(wet ? "#3a4258" : kind == WeatherKind.Fog ? "#6d7c90" : "#5d7198");
-            horizon = Hex(wet ? "#8a5a48" : kind == WeatherKind.Cloudy ? "#c4a090" : "#e48962");
-        }
-        else if (kind == WeatherKind.Storm) { zenith = Hex("#3e5168"); horizon = Hex("#8d847c"); }
-        else if (wet) { zenith = Hex("#5d7288"); horizon = Hex("#b0a090"); }
-        else if (kind == WeatherKind.Cloudy) { zenith = Hex("#7f96ab"); horizon = Hex("#d5dbe2"); }
-        else if (kind == WeatherKind.Fog) { zenith = Hex("#c5d0d8"); horizon = Hex("#e7e4dc"); }
-        else if (kind == WeatherKind.Snow) { zenith = Hex("#9aa8b6"); horizon = Hex("#e2e5e8"); }
-        else
-        {
-            zenith = Hex("#79b7e6");
-            horizon = Hex("#f2d7be").Lerp(Hex("#d5e6f4"), Mathf.Clamp(sunDir.Y, 0, 1));
-        }
         var look = WeatherLook.Of(kind);
-        var step = Mathf.Clamp(dt, 0, 0.25f);
-        if (_cloud < 0)
-        {
-            _cloud = look.Cloud;
-            _cloudDark = look.CloudDark;
-        }
-        var k = Mathf.Min(1, step * 0.4f);
-        _cloud += (look.Cloud - _cloud) * k;
-        _cloudDark += (look.CloudDark - _cloudDark) * k;
-        Material.SetShaderParameter("zenith", zenith);
-        Material.SetShaderParameter("horizon", horizon);
-        Material.SetShaderParameter("sun_color", sunColor);
+        _cloud = _cloud < 0 ? look.Cloud : _cloud + (look.Cloud - _cloud) * Mathf.Min(1, Mathf.Clamp(dt, 0, 0.25f) * 0.4f);
+        Material.SetShaderParameter("zenith", V(light.Zenith));
+        Material.SetShaderParameter("horizon", V(light.Horizon));
+        Material.SetShaderParameter("sunward", V(light.Sunward));
+        Material.SetShaderParameter("sun_color", V(light.Sun));
+        Material.SetShaderParameter("cloud_lit", V(light.CloudLit));
+        Material.SetShaderParameter("cloud_shade", V(light.CloudShade));
         Material.SetShaderParameter("sun_dir", sunDir);
-        Material.SetShaderParameter("night", Mathf.SmoothStep(0.6f, 0.95f, dark));
+        Material.SetShaderParameter("moon_dir", moonDir);
+        Material.SetShaderParameter("night", light.Night);
         Material.SetShaderParameter("cloud", _cloud);
-        Material.SetShaderParameter("cloud_dark", _cloudDark);
-        Material.SetShaderParameter("brightness", brightness);
     }
+
+    /// <summary>Take on the weather's clouds at once.</summary>
+    public void Settle() => _cloud = -1;
 
     static readonly StringName DriftParam = "drift";
 
@@ -180,7 +179,4 @@ void sky() {
         _drift -= new Vector2(wind.X, wind.Z) * Mathf.Clamp(dt, 0, 0.25f) * 0.0035f;
         Material.SetShaderParameter(DriftParam, _drift);
     }
-
-    /// <summary>The horizon's colour right now, for the distance fog.</summary>
-    public Color Horizon => (Color)Material.GetShaderParameter("horizon");
 }

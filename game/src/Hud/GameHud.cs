@@ -49,9 +49,15 @@ public partial class GameHud : CanvasLayer
 
     internal HudPrefs prefs = HudPrefs.Load();
 
+    // The workplace board and the alerts stand in these, and are put away while a pop-up lies over them.
+    readonly Control dutyPlace = Place("DutyPlace"), asidePlace = Place("AsidePlace");
+    static Control Place(string name) => new() { Name = name, MouseFilter = Control.MouseFilterEnum.Ignore };
+    int openStamp;
+
     // ---- Parts
     Control frame = null!;
     PanelContainer shelf = null!;
+    HBoxContainer shelfColumns = null!;
     Label moodWord = null!;
     Portrait portrait = null!;
     Label purseValue = null!;
@@ -64,7 +70,7 @@ public partial class GameHud : CanvasLayer
     Button followButton = null!, floorButton = null!, wallsButton = null!;
     HBoxContainer bonds = null!;
     string bondsKey = "";
-    Button journalButton = null!, moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
+    Button journalButton = null!, familyButton = null!, moneyButton = null!, homesButton = null!, peopleButton = null!, pictureButton = null!;
     // The shelf's buttons: all eight in a 4×2 grid when the window is wide enough; on a narrow one
     // the grid keeps Make over, People and Build, and the rest go in the More pop-up.
     GridContainer journal = null!;
@@ -72,7 +78,7 @@ public partial class GameHud : CanvasLayer
     Button moreButton = null!;
     PanelContainer morePanel = null!;
     VBoxContainer moreList = null!;
-    bool compact;
+    bool compact, tight;
     float fullNeed;
     PanelContainer prompt = null!;
     Label promptLabel = null!;
@@ -91,6 +97,7 @@ public partial class GameHud : CanvasLayer
     internal PopLines pops = null!;
     internal AsideColumn aside = null!;
     internal JournalPanel pages = null!;
+    internal FamilyPanel family = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
     double paceMemory = SimTime.DEFAULT_TIMESCALE;
@@ -143,11 +150,13 @@ public partial class GameHud : CanvasLayer
         pops = new PopLines(this);
         frame.AddChild(pops.Root);
         duty = new DutyPanel(this);
-        frame.AddChild(duty.Root);
+        frame.AddChild(dutyPlace);
+        dutyPlace.AddChild(duty.Root);
         life = new LifePanel(this);
         frame.AddChild(life.Root);
         aside = new AsideColumn(this);
-        frame.AddChild(aside.Root);
+        frame.AddChild(asidePlace);
+        asidePlace.AddChild(aside.Root);
         card = new ActionCard(this);
         frame.AddChild(card.Queue);
         frame.AddChild(card.Root);
@@ -164,6 +173,10 @@ public partial class GameHud : CanvasLayer
         pages = new JournalPanel(this);
         frame.AddChild(pages.Recap);
         frame.AddChild(pages.Root);
+        family = new FamilyPanel(this);
+        frame.AddChild(family.Ask);
+        frame.AddChild(family.Root);
+        popups.Register(family.Root, (open) => family.Toggle(open));
         popups.Register(pages.Root, (open) => pages.Toggle(open));
         popups.Register(menus.People, (open) => menus.TogglePeople(open));
         popups.Register(menus.Homes, (open) => menus.ToggleHomes(open));
@@ -203,6 +216,9 @@ public partial class GameHud : CanvasLayer
         tween.TweenProperty(tenureButton, "modulate", Colors.White, 0.22f);
     }
 
+    /// <summary>What does not fit just now (<see cref="HudFit"/>).</summary>
+    internal System.Collections.Generic.List<string> Fit() => HudFit.Check(frame);
+
     internal void ClosePopups(Control? except = null) => popups.CloseAll(except);
 
     internal void Post(HudCommand command) => session?.Post(command);
@@ -223,8 +239,10 @@ public partial class GameHud : CanvasLayer
         LayoutFixed();
     }
 
+    public override void _ExitTree() => GetViewport().SizeChanged -= Relayout;
+
     /// <summary>Places the parts that hang off the frame's edges.</summary>
-    void LayoutFixed()
+    internal void LayoutFixed()
     {
         var size = frame.Size;
         shelf.Position = new Vector2(0, size.Y - ShelfHeight);
@@ -240,17 +258,48 @@ public partial class GameHud : CanvasLayer
         goals.Layout(size, ShelfHeight);
         purse.Layout(size, ShelfHeight);
         aside.Layout(size, ShelfHeight);
-        card.Layout(size, ShelfHeight, prompt.Visible ? promptSize.Y + 14 : 0);
         menus.Layout(size, ShelfHeight);
-        picture.Layout(size);
+        picture.Layout(size, ShelfHeight);
         pages.Layout(size, ShelfHeight);
+        family.Layout(size, ShelfHeight);
         // Too narrow for the bonds beside the journal (style.css hid them under 1120px).
         bonds.Visible = size.X >= 1300;
         FitShelf(size.X);
         var moreSize = new Vector2(Mathf.Max(150, morePanel.GetCombinedMinimumSize().X), morePanel.GetCombinedMinimumSize().Y);
         morePanel.Size = moreSize;
         morePanel.Position = new Vector2(size.X - 16 - moreSize.X, size.Y - ShelfHeight - 12 - moreSize.Y);
+        StepAside();
+        // (Last: the queue keeps to what the others leave of the row over the shelf.)
+        card.Layout(size, ShelfHeight, prompt.Visible ? promptSize.Y + 14 : 0);
     }
+
+    /// <summary>What a pop-up would lie over goes away until it closes. (The action card moves itself instead.)</summary>
+    void StepAside()
+    {
+        var open = popups.Open().Where((p) => p != card.Root).Select((p) => new Rect2(p.Position, p.Size)).ToList();
+        dutyPlace.Visible = !open.Any((r) => r.Intersects(new Rect2(duty.Root.Position, duty.Root.Size)));
+        asidePlace.Visible = !open.Any((r) => r.Intersects(new Rect2(aside.Root.Position, aside.Root.Size)));
+    }
+
+    /// <summary>The town board, where it stands in the frame (nothing: an empty box).</summary>
+    Rect2 Board => aside.Under?.Invoke() is > 0 and var board ? new Rect2(frame.Size.X - BoardWidth, 0, BoardWidth, board / AppliedScale) : new Rect2();
+
+    /// <summary>A bubble or a line over someone, moved off the town board.</summary>
+    internal Vector2 OffBoard(Vector2 at, Vector2 size) => CardPlace.Beside(new Rect2(at, size), Board);
+
+    /// <summary>What stands on the frame now, for a part that must keep clear of it.</summary>
+    internal IEnumerable<Rect2> Standing()
+    {
+        if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position, duty.Root.Size);
+        if (aside.Root.IsVisibleInTree() && aside.Showing) yield return new Rect2(aside.Root.Position, aside.Root.Size);
+        if (life.Root.Visible) yield return new Rect2(life.Root.Position, life.Root.Size);
+        if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
+        if (Board is { Size.Y: > 0 } board) yield return board;
+        foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.Position, p.Size);
+    }
+
+    /// <summary>The town board's corner, its margin included.</summary>
+    const float BoardWidth = 292f;
 
     /// <summary>Folds the shelf's less used buttons into More when the full grid would run off the edge.</summary>
     void FitShelf(float width)
@@ -265,6 +314,35 @@ public partial class GameHud : CanvasLayer
             SetCompact(false);
             fullNeed = shelf.GetCombinedMinimumSize().X;
             if (fullNeed > width) SetCompact(true);
+        }
+        // Still too wide folded (a small window, a large interface): shorter bars, closer parts, and long lines end in "…".
+        if (!compact) SetTight(false);
+        else if (!tight && shelf.GetCombinedMinimumSize().X > width) { looseNeed = shelf.GetCombinedMinimumSize().X; SetTight(true); }
+        else if (tight && looseNeed <= width) SetTight(false);
+    }
+
+    float looseNeed;
+
+    void SetTight(bool on)
+    {
+        if (tight == on) return;
+        tight = on;
+        shelfColumns.AddThemeConstantOverride("separation", on ? 14 : 24);
+        foreach (var (_, bar, _) in needRows.Values) bar.CustomMinimumSize = new Vector2(on ? 44 : 64, 6);
+        FitLines();
+    }
+
+    /// <summary>The shelf's lines of words at their own width, or no wider than there is room for when it is tight.</summary>
+    void FitLines()
+    {
+        foreach (var (label, most) in new[] { (nameLabel, 150f), (jobLabel, 150f), (purseLabel, 150f), (rentNote, 150f), (phaseLabel, 248f), (laneLabel, 248f) })
+        {
+            var full = label.GetThemeFont("font").GetStringSize(label.Text, HorizontalAlignment.Left, -1, label.GetThemeFontSize("font_size")).X;
+            var cut = tight && full > most;
+            label.TextOverrunBehavior = cut ? TextServer.OverrunBehavior.TrimEllipsis : TextServer.OverrunBehavior.NoTrimming;
+            label.CustomMinimumSize = cut ? new Vector2(most, 0) : Vector2.Zero;
+            label.TooltipText = cut ? label.Text : "";
+            label.MouseFilter = cut ? Control.MouseFilterEnum.Pass : Control.MouseFilterEnum.Ignore;
         }
     }
 
@@ -307,7 +385,7 @@ public partial class GameHud : CanvasLayer
     {
         shelf = Make<PanelContainer>("Shelf", "Shelf");
         frame.AddChild(shelf);
-        var columns = new HBoxContainer { Name = "Columns", MouseFilter = Control.MouseFilterEnum.Ignore };
+        var columns = shelfColumns = new HBoxContainer { Name = "Columns", MouseFilter = Control.MouseFilterEnum.Ignore };
         columns.AddThemeConstantOverride("separation", 24);
         shelf.AddChild(columns);
 
@@ -466,8 +544,9 @@ public partial class GameHud : CanvasLayer
         var load = Button("Button", "Load", () => Post(new HudCommand.Load()), "Load the saved day");
         var build = Button("Button", "Build", () => Post(new HudCommand.Build()), "Edit the house: walls, rooms, furniture (B)");
         journalButton = Button("Button", "Journal", () => pages.Toggle(!pages.Root.Visible || pages.Root.Modulate.A < 1), "What has happened, day by day (J)");
-        journalButtons = new[] { journalButton, homesButton, moneyButton, makeOver, build, peopleButton, pictureButton, save, load };
-        overflowButtons = new[] { homesButton, moneyButton, makeOver, pictureButton, save, load };
+        familyButton = Button("Button", "Family", () => family.Toggle(!family.Root.Visible || family.Root.Modulate.A < 1), "The family tree, the little ones, and how long a life is (F)");
+        journalButtons = new[] { journalButton, familyButton, homesButton, moneyButton, makeOver, build, peopleButton, pictureButton, save, load };
+        overflowButtons = new[] { familyButton, homesButton, moneyButton, makeOver, pictureButton, save, load };
         moreButton = Button("Button", "More", () => ToggleMore(!morePanel.Visible || morePanel.Modulate.A < 1), "Homes, money, looks, picture, save and load", toggle: true);
         morePanel = Make<PanelContainer>("MenuPanel", "MoreMenu");
         morePanel.Visible = false;
@@ -483,6 +562,7 @@ public partial class GameHud : CanvasLayer
     internal Button PeopleButton => peopleButton;
     internal Button PictureButton => pictureButton;
     internal Button JournalButton => journalButton;
+    internal Button FamilyButton => familyButton;
     internal bool AnyPopup => popups.AnyOpen();
 
     static FontVariation Spaced(FontVariation face, float spacing)
@@ -581,6 +661,10 @@ public partial class GameHud : CanvasLayer
             state = next;
             Paint(next);
         }
+        // A pop-up opened or went: the rest makes room.
+        var stamp = 17;
+        foreach (var p in popups.Open()) stamp = stamp * 31 + (int)p.GetInstanceId();
+        if (stamp != openStamp) { openStamp = stamp; LayoutFixed(); }
         card.Place();
         pages.Tick(delta);
         aside.Fit(frame.Size, ShelfHeight);
@@ -600,6 +684,8 @@ public partial class GameHud : CanvasLayer
         purseLabel.Text = s.PurseLabel;
         rentNote.Text = s.RentNote;
         rentNote.Visible = s.RentNote.Length > 0;
+        // (Four lines and the buttons are taller than the shelf: what is owed takes the place of the rent.)
+        purseLabel.Visible = !rentNote.Visible;
         CountMarks(s.Marks);
         tenureButton.Text = s.TenureLabel;
         switchButton.Text = s.SwitchLabel;
@@ -631,6 +717,8 @@ public partial class GameHud : CanvasLayer
         goals.Paint(s);
         purse.Paint(s);
         aside.Paint(s);
+        FitLines();
+        family.Paint(s);
         LayoutFixed();
     }
 
@@ -669,7 +757,7 @@ public partial class GameHud : CanvasLayer
                 bar.MinValue = 0;
                 bar.MaxValue = 100;
                 bar.Value = need.Value;
-                bar.CustomMinimumSize = new Vector2(64, 6);
+                bar.CustomMinimumSize = new Vector2(tight ? 44 : 64, 6);
                 bar.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 bar.MouseFilter = Control.MouseFilterEnum.Pass;
                 var fill = (StyleBoxFlat)bar.GetThemeStylebox("fill").Duplicate();
@@ -736,6 +824,7 @@ public partial class GameHud : CanvasLayer
             var at = click.Position / AppliedScale;
             menus.ClickedAt(at);
             pages.ClickedAt(at);
+            family.ClickedAt(at);
             if (morePanel.Visible && !morePanel.GetGlobalRect().HasPoint(at) && !moreButton.GetGlobalRect().HasPoint(at)) ToggleMore(false);
         }
     }
@@ -749,11 +838,14 @@ public partial class GameHud : CanvasLayer
             case Key.Tab when GetViewport().GuiGetFocusOwner() == null:
                 // Keyboard play starts at the shelf's first button (or the open pop-up's).
                 KeyboardNav = true;
-                var open = new Control[] { card.Root, picture.Root, pages.Root, menus.People, menus.Homes, morePanel }.FirstOrDefault((c) => c.Visible);
+                var open = new Control[] { card.Root, picture.Root, pages.Root, family.Root, menus.People, menus.Homes, morePanel }.FirstOrDefault((c) => c.Visible);
                 (open != null ? FirstFocus(open) : FirstFocus(shelf))?.GrabFocus();
                 break;
             case Key.J:
                 pages.Toggle(!pages.Root.Visible);
+                break;
+            case Key.F:
+                family.Toggle(!family.Root.Visible);
                 break;
             case Key.Space:
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);

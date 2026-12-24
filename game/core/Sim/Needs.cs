@@ -298,10 +298,13 @@ public static class Aging
     {
         var speed = world.AgeYearsPerDay;
         if (!double.IsFinite(speed) || speed <= 0 || !double.IsFinite(simMinutes) || simMinutes <= 0) return;
+        // The lane's own calendar runs each stage at its own pace; any speed set by hand is kept to as it is.
+        var stages = Lifespan.On(world);
         var gained = (simMinutes / 1440) * speed;
         foreach (var agent in world.Agents)
         {
             var beforeYears = YearsOf(agent);
+            if (stages) gained = (simMinutes / 1440) * Lifespan.YearsPerDay(world, beforeYears);
             var before = !string.IsNullOrEmpty(agent.LifeStage) ? agent.LifeStage : LifeStageOf(beforeYears);
             agent.AgeYears = beforeYears + gained;
             var after = LifeStageOf(agent.AgeYears);

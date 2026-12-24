@@ -88,6 +88,7 @@ public static class BodyMesh
             // is taken between plain normals of the moved and the rest hand (handMorph in human.ts).
             var name = HandShapes[i - faces];
             d = HumanMorph.HandDeltas(asset, name[..^1], name[^1..]);
+            for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
             var movedH = new float[P.Length];
             for (int k = 0; k < movedH.Length; k++) movedH[k] = P[k] + d[k];
             var hn = HumanMorph.WeldedNormals(asset, movedH);
@@ -192,9 +193,10 @@ public static class BodyMesh
 
     /// <summary>A plain skinned mesh in body space: every vertex given its four bones and weights.</summary>
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
-        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null)
+        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null, (float Error, int[] Index)[]? lods = null)
     {
         var data = FigureMesh.From(verts, normals, colors, uvs, tangents, bones, weights, index, null, inks);
+        if (lods is not null && !FigureMesh.NoLods) data.Lods = lods;
         // (The shapes are the caller's, made for this mesh: freed once read.)
         if (shapes is not null)
         {

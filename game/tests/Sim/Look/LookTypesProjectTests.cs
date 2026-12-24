@@ -112,7 +112,7 @@ public class LookTypesTests
         } }, new OrderedMap<List<Swatch>>()).ById["top.tee"];
         Assert.True(Support.ItemLive(Item(W(("topStyle", "tee")))));
         Assert.False(Support.ItemLive(Item(W(("topStyle", "tee")), "planned")));
-        Assert.False(Support.ItemLive(Item(W(("hat", "knit")))));
+        Assert.False(Support.ItemLive(Item(W(("topSleeve", "long")))));
         var sleeve = new VariantAxis
         {
             Id = "sleeve", Label = "Sleeves", Default = "std",

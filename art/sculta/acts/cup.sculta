@@ -1,0 +1,4 @@
+# A mug: its middle at the origin.
+units("m")
+cup_side = cut(cyl(0.040, 0.092, segs=28, z0=-0.046), cyl(0.036, 0.090, segs=28, z0=-0.040)) | mat("cup_glaze", color=(0.830, 0.470, 0.260), roughness=0.35) | smooth(angle=40)
+cup_tea = cyl(0.036, 0.004, segs=28, z0=0.026) | mat("cup_tea", color=(0.360, 0.170, 0.070), roughness=0.2)

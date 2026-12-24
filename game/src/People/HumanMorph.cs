@@ -42,29 +42,32 @@ public static class HumanMorph
 {
     public static readonly string[] MoveNames = ["jaw", "smile", "frown", "browUp", "browDown", "pucker", "blink"];
 
+    // Each move takes the whole face with it: a smile lifts the cheeks into the lower lids, a drawn brow
+    // narrows the eyes, a raised one opens them, a dropped jaw stretches the cheeks. (The folds that come
+    // with them are SkinRelief's.)
     static readonly (string, double)[][] MoveUnits =
     [
-        [("expr-jaw", 1)],
-        [("expr-smile", 0.35), ("mouth-scale-horiz-incr", 0.6), ("cheek-volume-incr", 0.5), ("cheek-trans-up", 0.6), ("mouth-trans-up", 0.2), ("eye-height3-decr", 0.6), ("mouth-angles-up", 0.5), ("upperlip-volume-decr", 0.2)],
-        [("expr-frown", 1), ("expr-browDown", 0.4)],
-        [("expr-browUp", 1.15)],
-        [("expr-browDown", 1)],
-        [("expr-pucker", 0.1), ("upperlip-volume-decr", 1), ("lowerlip-volume-decr", 2), ("lowerlip-height-decr", 2), ("mouth-scale-horiz-decr", 1.6), ("expr-jaw", 0.06)],
+        [("expr-jaw", 1), ("cheek-volume-decr", 0.35), ("cheek-inner-decr", 0.2)],
+        [("expr-smile", 0.4), ("mouth-scale-horiz-incr", 0.6), ("cheek-volume-incr", 0.8), ("cheek-trans-up", 0.95), ("mouth-trans-up", 0.2), ("eye-height3-decr", 0.75), ("eye-height2-decr", 0.2), ("eye-bag-incr", 0.4), ("nose-nostrils-width-incr", 0.3), ("mouth-angles-up", 0.55), ("upperlip-volume-decr", 0.25)],
+        [("expr-frown", 1), ("expr-browDown", 0.35), ("eyebrows-angle-up", 0.3), ("eye-height3-decr", 0.3), ("cheek-trans-down", 0.3)],
+        [("expr-browUp", 1.15), ("eye-height2-incr", 0.45), ("eye-height1-incr", 0.3), ("eye-eyefold-up", 0.4)],
+        [("expr-browDown", 1), ("eyebrows-trans-forward", 0.35), ("eye-height2-decr", 0.45), ("eye-height3-decr", 0.45), ("eye-bag-incr", 0.25), ("cheek-trans-up", 0.2), ("nose-nostrils-width-incr", 0.2)],
+        [("expr-pucker", 0.1), ("upperlip-volume-decr", 1), ("lowerlip-volume-decr", 2), ("lowerlip-height-decr", 2), ("mouth-scale-horiz-decr", 1.6), ("expr-jaw", 0.06), ("cheek-inner-decr", 0.4)],
         [("expr-blink", 1), ("eye-height2-decr", 0.35)],
     ];
 
     /// <summary>FACE_SMOOTH in human.ts.</summary>
     public static class FaceSmooth
     {
-        public const int Rounds = 24;
+        public const int Rounds = 2;
         public const float Keep = 0.6f;
         public static readonly float[] Lips = [0.006f, 0.016f, 0.55f];
-        public const int NormalRounds = 24;
+        public const int NormalRounds = 1;
         public const float Feminine = 0.85f;
         public static readonly float[] LowLid = [0.012f, 0.0165f];
-        public static readonly float[] UnderEye = [1f, 0.85f];
+        public static readonly float[] UnderEye = [0.15f, 0.15f];
         public static readonly float[] UnderEyePatch = [0.02f, 0.021f, 0.016f, 0.0045f, 0.55f, 40, -1];
-        public static readonly float[] EyeRing = [0.002f, 0.02f, 24];
+        public static readonly float[] EyeRing = [0.002f, 0.02f, 2];
     }
 
     static float Ease(float a, float b, float x)
@@ -110,6 +113,7 @@ public static class HumanMorph
             if (!asset.TargetByName.TryGetValue(name, out var t)) throw new KeyNotFoundException($"human.bin has no target {name}");
             AddTarget(asset, t, w, positions, joints);
         }
+        Individual.Uneven(look, asset, positions, joints);
         bool fem = look.Feminine;
         var faceMask = SmoothFace(asset, positions, joints, fem ? FaceSmooth.Feminine : 1);
         float sole = float.PositiveInfinity, crown = float.NegativeInfinity;
@@ -178,6 +182,31 @@ public static class HumanMorph
             foreach (var v in act) { positions[v * 3] += step[v * 3]; positions[v * 3 + 1] += step[v * 3 + 1]; positions[v * 3 + 2] += step[v * 3 + 2]; }
         }
         for (int i = 0; i < FaceSmooth.Rounds; i++) { Pass(0.5f); Pass(-0.53f); }
+        // The skin just outside each corner of the mouth: the base mesh pinches to a thin raised thread there.
+        var lips = new HashSet<int>(); foreach (var v in lip) lips.Add(v); foreach (var v in asset.Landmarks["mouthInterior"]) lips.Add(v);
+        foreach (var c in asset.Landmarks["mouthCorners"])
+        {
+            int side = positions[c * 3] > mouthAt[0] ? 1 : -1;
+            float cx = positions[c * 3] + side * 0.0045f, cy = positions[c * 3 + 1], cz = positions[c * 3 + 2];
+            var near = new List<(int V, float W)>();
+            for (int v = 0; v < n; v++)
+            {
+                if (skin[v] <= 0 || lips.Contains(v)) continue;
+                float w = 1 - Ease(0.0035f, 0.0095f, Hyp(positions[v * 3] - cx, positions[v * 3 + 1] - cy, positions[v * 3 + 2] - cz));
+                if (w > 0) near.Add((v, w * 0.6f));
+            }
+            for (int round = 0; round < 10; round++)
+            {
+                foreach (var (v, w) in near)
+                {
+                    float sx = 0, sy = 0, sz = 0; int a = start[v], b = start[v + 1];
+                    for (int i = a; i < b; i++) { int u = list[i] * 3; sx += positions[u]; sy += positions[u + 1]; sz += positions[u + 2]; }
+                    float k = 1f / (b - a);
+                    step[v * 3] = (sx * k - positions[v * 3]) * w; step[v * 3 + 1] = (sy * k - positions[v * 3 + 1]) * w; step[v * 3 + 2] = (sz * k - positions[v * 3 + 2]) * w;
+                }
+                foreach (var (v, _) in near) { positions[v * 3] += step[v * 3]; positions[v * 3 + 1] += step[v * 3 + 1]; positions[v * 3 + 2] += step[v * 3 + 2]; }
+            }
+        }
         float radius = 0.012f;
         if (asset.Joint.TryGetValue("eyeTopL", out var et)) radius = Hyp(joints[et * 3] - eyes[0][0], joints[et * 3 + 1] - eyes[0][1], joints[et * 3 + 2] - eyes[0][2]);
         float ringIn = FaceSmooth.EyeRing[0], ringOut = FaceSmooth.EyeRing[1];
@@ -337,7 +366,7 @@ public static class HumanMorph
     public static class AirbrushSettings
     {
         public const float Radius = 0.026f;
-        public const float Strength = 1;
+        public const float Strength = 0.1f;
         public const float Feminine = 1;
         public static readonly float[] Masks = [0.005f, 0.015f, 0.0085f, 0.0105f, 1];
         public static readonly float[] Front = [0.085f, 0.06f];
