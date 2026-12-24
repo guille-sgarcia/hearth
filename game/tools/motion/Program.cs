@@ -52,6 +52,22 @@ switch (args.FirstOrDefault())
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
         break;
     }
+    case "arms":
+    {
+        // A body's arm joints and its arm turns in each standing or seated base pose: what Anim/Acts/Reach draws its clips against.
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            var p = parts.Posing; var j = parts.Person.Plan.Joints;
+            Console.WriteLine($"{name} scale {parts.Person.Plan.Marks.Scale:0.000} arm {j[Bone.ArmL]} fore {j[Bone.ForeL]} hand {j[Bone.HandL]} mouth {p.Mouth} waist {parts.Person.Plan.Marks.WaistY} chest {parts.Person.Plan.Marks.ChestFront} hips {j[0]}");
+            foreach (var kind in new[] { PoseKind.Idle, PoseKind.Work, PoseKind.Sit, PoseKind.Talk })
+            {
+                p.Pose(kind, 0);
+                for (int b = Bone.ArmL; b <= Bone.HandR; b++) Console.WriteLine($"  {kind} {Bone.Names[b]} ({p.R[b].Q.X:0.0000}f, {p.R[b].Q.Y:0.0000}f, {p.R[b].Q.Z:0.0000}f, {p.R[b].Q.W:0.0000}f)");
+            }
+        }
+        break;
+    }
     case "aim":
     {
         // The arm turns (a clip's keys, over the standing pose) that put a hand somewhere: --side=1|-1 --at=neck|heart.
