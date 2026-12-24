@@ -196,8 +196,10 @@ public partial class Atmosphere : Node3D
         Sun.LightColor = light.Sun.LinearToSrgb();
         Sun.Visible = light.SunEnergy > 0.002f && toSun.Y > -0.05f;
         // Under heavy cloud the sun's shadows go soft.
-        Sun.ShadowBlur = 1.1f + grey * 3f;
-        Sun.LightAngularDistance = 0.5f + grey * 4f;
+        // (Any wider and the few samples the filter takes show as speckle on every pale board.)
+        Sun.ShadowBlur = 1.1f + grey * 1.2f;
+        Sun.LightAngularDistance = 0.5f * (1f - grey);
+        Sun.ShadowOpacity = 1f - grey * 0.45f;
         Sun.LightVolumetricFogEnergy = 1f + low * 1.5f;
 
         // The moon stands off the street's line, so the lane's fronts get some of its light.

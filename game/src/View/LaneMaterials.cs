@@ -93,7 +93,7 @@ public sealed class LaneMaterials
                     Dress(mat, surface);
                 }
                 if (_drawn.TryGetValue(mat, out var made)) mesh.Mesh.SurfaceSetMaterial(i, made);
-                if (surface == Surface.Glass) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                if (surface is Surface.Glass or Surface.Lawn) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }
             if (kind is "ground" or "floor" or "ceiling") mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             FadeSmall(mesh, kind);
@@ -131,6 +131,8 @@ public sealed class LaneMaterials
             var paint = mat.AlbedoTexture is { } sheet ? MiddleOf(sheet) * mat.AlbedoColor : mat.AlbedoColor;
             var finish = FinishShader.Of(mat.ResourceName, surface, paint);
             if (finish == Finish.Plain) return;
+            // Wall paint is warm and no lighter than plaster is; near white, a room had no shade in it at all.
+            if (finish == Finish.Room) paint = mat.ResourceName.StartsWith("Inside") ? paint * new Color(0.90f, 0.84f, 0.74f) : paint * new Color(0.93f, 0.90f, 0.85f);
             if (finish == Finish.Lawn) paint = paint.Lerp(new Color("#6f8a45"), 0.6f);
             _finished[mat] = (finish, paint);
             made = Paint.Lone(LookOf(mat), mat.ResourceName);

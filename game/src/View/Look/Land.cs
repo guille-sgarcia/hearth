@@ -181,7 +181,7 @@ void fragment() {
 			// Wet through it darkens, and the low places fill: along the gutters, and in the wheel runs.
 			float low = broad.b * 0.75 + mid.b * 0.25 + gutter * 0.12 + wheels * 0.035;
 			float pool = smoothstep(0.60, 0.68, low) * wet;
-			road_col *= 1.0 - 0.45 * wet;
+			road_col *= 1.0 - 0.28 * wet;
 			road_rough = mix(mix(road_rough, 0.34, wet), 0.04, pool);
 			road_col *= 1.0 - 0.35 * pool;
 			rn = normalize(mix(rn, vec3(0.0, 1.0, 0.0), pool));

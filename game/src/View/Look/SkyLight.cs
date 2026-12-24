@@ -61,8 +61,8 @@ public readonly record struct SkyLight(
     public static Cover CoverOf(WeatherKind kind) => kind switch
     {
         WeatherKind.Cloudy => new(0.72f, C("#8397ad"), C("#ccd5dc"), 0.42f, 1.0f, 1.02f),
-        WeatherKind.Rain => new(0.94f, C("#5d6d7e"), C("#98a5ae"), 0.14f, 1.1f, 1.1f),
-        WeatherKind.Storm => new(0.97f, C("#38434f"), C("#6f7a82"), 0.06f, 1.1f, 1.08f),
+        WeatherKind.Rain => new(0.94f, C("#74859a"), C("#aab6bf"), 0.16f, 1.45f, 1.3f),
+        WeatherKind.Storm => new(0.97f, C("#465363"), C("#828e97"), 0.07f, 1.4f, 1.25f),
         WeatherKind.Fog => new(0.93f, C("#aebac3"), C("#ced5d8"), 0.20f, 1.0f, 0.98f),
         WeatherKind.Snow => new(0.90f, C("#98a5b4"), C("#d5dbe2"), 0.30f, 0.85f, 0.92f),
         _ => new(0f, C("#8397ad"), C("#ccd5dc"), 1f, 1f, 1f),

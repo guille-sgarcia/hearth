@@ -4,7 +4,7 @@ using Godot;
 namespace Hearth.View;
 
 /// <summary>What a painted surface is made of, for the shader that draws it (<see cref="FinishShader"/>). The numbers ride on the vertices.</summary>
-public enum Finish : byte { Plain, Lawn, Pavement, Flagstone, Clapboard, Batten, ClayTile, Slate, Plaster, Masonry }
+public enum Finish : byte { Plain, Lawn, Pavement, Flagstone, Clapboard, Batten, ClayTile, Slate, Plaster, Masonry, Room }
 
 /// <summary>
 /// The detail on the lane's surfaces, worked out from where each point is in the world: boards with a shadow under
@@ -65,12 +65,15 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 	down *= down.y > 0.0 ? -1.0 : 1.0;
 	float u = dot(at, along);
 	float near = 1.0 - smoothstep(9.0, 26.0, far);
+	// A roof's courses lie on its slopes: its gable ends and eaves are painted boards.
+	if ((kind == 6 || kind == 7) && abs(n.y) < 0.35) { kind = 4; col = mix(col, srgb(0.84, 0.79, 0.70), 0.86); rough = 0.75; }
 	if (kind == 1) {
 		float h;
 		vec3 g = grass(at.xz, far, 1.0, vec3(1.0), h);
 		col = g * (col / max(dot(col, vec3(0.333)), 0.01)) * 0.25 + g * 0.75;
 		rough = 0.95;
-		if (n.y < 0.5) col *= 0.8;
+		// (The slab's edge is turf too, and takes the light its top does, so no line runs round a lawn.)
+		n = vec3(0.0, 1.0, 0.0);
 		return;
 	}
 	if (kind == 2 || kind == 3) {
@@ -138,8 +141,6 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 		float side = band(x + 0.02, 0.04, w) - band(x - 0.15, 0.04, w);
 		n = normalize(n - along * side * 0.55 * keep);
 	} else if (kind == 6 || kind == 7) {
-		// A roof's courses run level; its eaves and barge boards stand upright and are only painted.
-		if (abs(n.y) < 0.35) { col *= 0.62; return; }
 		float v = dot(at, down) / (kind == 6 ? 0.34 : 0.26);
 		float w = fwidth(v);
 		float row = floor(v);
@@ -180,6 +181,14 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 		col *= 1.0 + own * 0.42 * keep;
 		float joint = max(band(x, 0.045, w.x), band(y, 0.13, w.y));
 		col = mix(col, vec3(dot(col, vec3(0.33))) * 1.15 + 0.03, joint * 0.7);
+	} else if (kind == 10) {
+		// A painted room: the roller's stipple, broad unevenness, and the wall a shade deeper toward the floor.
+		vec2 q = abs(n.y) > 0.5 ? at.xz : vec2(u, at.y);
+		vec4 broad = texture(grain, q * 0.13);
+		vec4 fine = texture(grain, q * 1.9);
+		col *= 0.93 + 0.10 * broad.b + 0.06 * (fine.r - 0.5) * near;
+		if (abs(n.y) < 0.5) col *= mix(vec3(0.86, 0.83, 0.80), vec3(1.0), smoothstep(0.2, 1.7, at.y));
+		return;
 	} else return;
 	// The weather on a wall: splashed at its foot, streaked a little from above.
 	if (at.y < 6.0 && kind != 9) {
@@ -220,6 +229,7 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
             case LaneMaterials.Surface.Lawn: return Finish.Lawn;
             case LaneMaterials.Surface.Path: return Has("Curb") ? (name == "Curb" ? Finish.Pavement : Finish.Plain) : Finish.Flagstone;
             case LaneMaterials.Surface.Plaster: return Finish.Plaster;
+            case LaneMaterials.Surface.Interior when name.StartsWith("Inside") || name.StartsWith("Ceiling"): return Finish.Room;
             // Red and orange roofs are clay tile, the dark ones slate.
             case LaneMaterials.Surface.Roof when Has("Roof"): return colour.R > colour.B * 1.9f && colour.R > 0.35f ? Finish.ClayTile : Finish.Slate;
             case LaneMaterials.Surface.Siding when Has("Chimney"): return Finish.Masonry;
