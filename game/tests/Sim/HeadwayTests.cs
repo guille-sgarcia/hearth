@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Js;
+using Hearth.Core.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>Whoever walks and gets nowhere lets the errand go, does not choose it again for a while, and is never moved.</summary>
+[Collection("Walk field")]
+public class HeadwayTests : IDisposable
+{
+    public HeadwayTests() => BuildLife.ResetPublished();
+
+    public void Dispose()
+    {
+        BuildLife.ResetPublished();
+        Occupy.SetWalkField(null);
+    }
+
+    static (World World, Agent Who, SimObject Sink) Lane()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        world.Clock.TimeScale = Time.PACE_SCALE[3];
+        var who = world.Agents.First((a) => a.Role == "resident" && LifeStages.StageOf(a) != "child");
+        foreach (var other in world.Agents.Where((a) => a != who))
+        {
+            Actions.CancelAction(world, other);
+            (other.X, other.Z) = (60, 0);
+            if (other.Role != "player") other.Life!.Autonomy = "off";
+        }
+        Actions.CancelAction(world, who);
+        var home = Hearth.Core.Sim.Layout.STRUCTURES.First((s) => world.Objects.Any((o) => o.ChunkId == who.HomeChunkId) && s.Id == who.HomeChunkId);
+        (who.X, who.Z, who.Story) = (home.DoorX!.Value, 0.5, 0);
+        return (world, who, world.Objects.First((o) => o.ChunkId == who.HomeChunkId && ObjectActions.FixtureOf(o) == "sink"));
+    }
+
+    static Intent To(SimObject obj) => Intent.Use("wash", obj.Id);
+
+    /// <summary>One sim minute after another of being sent to the same place, by a new route each time it was given up.</summary>
+    static int Send(World world, Agent who, SimObject to, int minutes, Action<int> each)
+    {
+        for (var i = 0; i < minutes; i++)
+        {
+            if (Headway.Avoids(world, who, to.Id)) return i;
+            if (who.Action == null) Actions.BeginIntent(world, who, To(to));
+            each(i);
+            world.Clock.Minute += 1;
+            Headway.Tick(world);
+        }
+        return minutes;
+    }
+
+    [Fact]
+    public void SomeoneHeldOnTheSpotLetsTheErrandGo()
+    {
+        var (world, who, sink) = Lane();
+        var (x, z) = (who.X, who.Z);
+        // Every few minutes the walk gives up and is begun again, as it was for hours.
+        var took = Send(world, who, sink, 60, (i) => { if (i % 5 == 4) Actions.CancelAction(world, who); });
+        Assert.InRange(took, 13, 20);
+        Assert.NotEqual(sink.Id, who.Action?.Next?.ObjectId);
+        Assert.Equal((x, z), (who.X, who.Z));
+        var use = Assert.Single(Headway.UsesOf(world));
+        Assert.Equal((who.Id, sink.Id), (use.Who, use.Key));
+        // For a while it is not among what they choose from, and a save keeps that; then it is again.
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "2026-01-01T00:00:00.000Z"));
+        Assert.True(Headway.Avoids(copy, copy.Agents.First((a) => a.Id == who.Id), To(sink)));
+        world.Clock.Minute += Headway.AVOID - 5;
+        Assert.True(Headway.Avoids(world, who, To(sink)));
+        world.Clock.Minute += 10;
+        Assert.False(Headway.Avoids(world, who, To(sink)));
+    }
+
+    /// <summary>To and fro in front of the house, always moving and never nearer than the first time.</summary>
+    [Fact]
+    public void SomeoneGoingToAndFroLetsTheErrandGo()
+    {
+        var (world, who, sink) = Lane();
+        var x = who.X;
+        var took = Send(world, who, sink, 90, (i) =>
+        {
+            Actions.CancelAction(world, who);
+            who.X = x + (i % 4) * 1.5;
+            Actions.BeginIntent(world, who, To(sink));
+        });
+        Assert.InRange(took, 13, 40);
+        Assert.Single(Headway.UsesOf(world));
+    }
+
+    /// <summary>What was let go is left out of the choosing: worn clean through, they do not wash at the sink they cannot get to.</summary>
+    [Fact]
+    public void WhatWasLetGoIsNotChosen()
+    {
+        var (world, who, sink) = Lane();
+        foreach (var other in world.Objects.Where((o) => o != sink && ObjectActions.FixtureOf(o) is "sink" or "shower" or "bath" or "tub").ToList()) other.Unreachable = true;
+        sink.Unreachable = false;
+        foreach (var need in NeedValues.Ids) who.Needs[need] = 95;
+        who.Motives = Needs.StartingMotives(who.Needs);
+        (who.Motives.Fun, who.Motives.Hygiene) = (95, 0);
+        Assert.Equal(sink.Id, Decisions.ChooseIntent(world, who).ObjectId);
+        who.Life!.Avoid = new Dictionary<string, double> { [sink.Id] = world.Clock.Day * 1440 + world.Clock.Minute + 60 };
+        for (var i = 0; i < 20; i++) Assert.NotEqual(sink.Id, Decisions.ChooseIntent(world, who).ObjectId);
+    }
+
+    /// <summary>Nobody on an ordinary day needs it, however far they walk.</summary>
+    [Fact]
+    public void AnOrdinaryWeekDoesNotUseTheNet()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        world.Clock.TimeScale = Time.PACE_SCALE[3];
+        for (var i = 0; i < 5 * 1440 / 0.45; i++) SimLoop.Simulate(world, 0.05);
+        Assert.True(Headway.UsesOf(world).Count == 0, string.Join("\n", Headway.UsesOf(world)));
+    }
+
+    /// <summary>With nobody in at either of two friends' houses, one lonely person walked from the one door to the other all day.</summary>
+    [Fact]
+    public void SomeoneWhoCalledAtAHouseDoesNotGoStraightBack()
+    {
+        var (world, who, _) = Lane();
+        // (Everybody else is at work, so calling round is the only company there is.)
+        foreach (var other in world.Agents.Where((a) => a != who))
+        {
+            Channels.Place(Channels.EnsureChannels(other), new Hearth.Core.Sim.Action { Type = "shift", WorkplaceId = "ferry" });
+            Channels.Mirror(other);
+            if (other.HouseholdId != who.HouseholdId) Hearth.Core.Sim.Relationships.ShiftAffinity(world, who.Id, other.Id, 60);
+        }
+        world.Objects.RemoveAll((o) => o.ChunkId != who.HomeChunkId || o.Kind == "phone" || ObjectActions.FixtureOf(o) == "phone");
+        world.Clock.Minute = 10 * 60;
+        var seen = new List<string>();
+        var called = new List<string>();
+        for (var i = 0; i < 12; i++)
+        {
+            foreach (var need in NeedValues.Ids) who.Needs[need] = 95;
+            who.Motives = Needs.StartingMotives(who.Needs);
+            (who.Motives.Fun, who.Motives.Hygiene, who.Needs.Social, who.SocialCooldown) = (95, 95, 0, 0);
+            var next = Decisions.ChooseIntent(world, who);
+            seen.Add($"{next.Type} {next.ObjectId ?? next.PartnerId}");
+            if (next.Type != "visit") continue;
+            called.Add(next.HostHouseholdId!);
+            var door = Households.DoorStep(world.Households.First((h) => h.Id == next.HostHouseholdId).HomeChunkId)!.Value;
+            (who.X, who.Z) = (door.X, door.Z);
+            Actions.BeginIntent(world, who, next);
+            world.Clock.Minute += 5;
+        }
+        Assert.True(called.Count >= 2, $"called at {string.Join(", ", called)}; {string.Join(", ", seen)}");
+        Assert.Equal(called.Distinct(), called);
+    }
+}

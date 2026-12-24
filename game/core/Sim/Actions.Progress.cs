@@ -257,6 +257,9 @@ public static partial class Actions
 
     static string FirstName(Agent agent) => agent.Name.Split(' ')[0];
 
+    /// <summary>Walked for long enough and got nowhere (<see cref="Headway"/>).</summary>
+    internal static void LetGo(World world, Agent agent, Action walk) => GiveUp(world, agent, walk, null);
+
     static void GiveUp(World world, Agent agent, Action walk, Agent? blocker)
     {
         var next = walk.Next!;

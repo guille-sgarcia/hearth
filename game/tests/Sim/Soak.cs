@@ -26,6 +26,8 @@ public sealed class Soak
 
     public World World { get; private set; }
     public List<string> Faults { get; } = new();
+    /// <summary>Each time the net under the walks was used (<see cref="Headway"/>): nobody stayed stuck, but what they were after has a fault.</summary>
+    public List<string> Nets { get; } = new();
     /// <summary>What was asked, by kind: how many were taken and how many refused.</summary>
     public SortedDictionary<string, (int Done, int Refused)> Asked { get; } = new(StringComparer.Ordinal);
 
@@ -68,8 +70,19 @@ public sealed class Soak
             var random = new Random((int)(_seed * 7919 + day * 104729));
             RunHours(World, random, 24, look: true);
             Totals();
+            // (Each world is asked once, at its end: a reload goes on in a copy, which starts its own list.)
+            Net();
             if (reloadEvery > 0 && day % reloadEvery == 0) Reload(random.Next(), adopt: true);
         }
+    }
+
+    int _netted;
+
+    void Net()
+    {
+        var uses = Headway.UsesOf(World);
+        foreach (var use in uses.Skip(_netted)) Nets.Add($"seed {_seed} net {use}");
+        _netted = uses.Count;
     }
 
     void RunHours(World world, Random random, double hours, bool look)
@@ -372,7 +385,10 @@ public sealed class Soak
         if (Difference(Text(on), Text(copy)) is { } parted) Fault("goes on", Where(parted), parted);
         if (adopt)
         {
+            // (What the net did in the hours played on is the copy's.)
             World = copy;
+            _netted = 0;
+            Net();
             _tracks.Clear();
         }
     }
