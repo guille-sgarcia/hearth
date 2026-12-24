@@ -67,5 +67,11 @@ hair work's own far cuts (accc722), which most of the triangles hang on.
 | 8 people, first launch: processor time | 28.5, 27.0 s | 28.0, 28.3 s | 24.8, 24.6 s |
 | 8 people, second launch: processor time | 3.9, 3.2 s | 2.9, 2.7 s | 1.7, 1.7 s |
 
-Full game, `--bench`, High, 1280x720, with hair, against `game/bench/looks-24dec.json`: street 615k to 218k triangles and 675k to
-274k in shadows; three people close up 847k to 545k and 1,983k to 633k; video memory 1,616 to 1,207 MB.
+Full game, `--bench`, High, 1280x720, with the hair work merged and its shape errors passed on to the shadow
+(`game/bench/far-steps-24dec.json`; a busy machine, so its times mean nothing):
+
+| | before the new surfaces (`now.json`) | with them (`looks-24dec.json`) | now |
+|---|---|---|---|
+| street: triangles / shadow triangles | 254k / 314k | 615k / 675k | 196k / 253k |
+| three people close up | 573k / 1,225k | 847k / 1,983k | 505k / 555k |
+| video memory, street | 1,704 MB | 1,616 MB | 1,184 MB |
