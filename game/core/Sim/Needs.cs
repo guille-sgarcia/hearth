@@ -146,7 +146,8 @@ public static class Needs
             case "answer":
                 return new Gain { Social = 1.2 };
             case "sit":
-                return new Gain { Fun = 1.1, Energy = 0.2, Comfort = 0.7 };
+                // (Asleep in a chair: Makeshift.)
+                return verb == "sleep" ? new Gain { Energy = 1, Comfort = 0.1 } : new Gain { Fun = 1.1, Energy = 0.2, Comfort = 0.7 };
             default:
                 if (verb == "eat") return new Gain { Hunger = 8.4 };
                 if (verb == "sleep") return new Gain { Energy = 2.2 };

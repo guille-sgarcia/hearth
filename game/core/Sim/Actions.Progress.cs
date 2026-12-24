@@ -509,6 +509,7 @@ public static partial class Actions
             Remember(world, agent, clip == "nap" || label == "Nap" ? "Napped" : "Slept", place: at, weight: 20, slant: 0.15);
             Dress.ChangeInto(world, agent, "everyday", "wake");
             if (clip == "sleep") HomePurse.Woke(world, agent, obj);
+            Makeshift.Woke(world, agent, label);
         }
         else if (verb == "work") Remember(world, agent, label ?? "Worked at the desk", place: at, weight: 28, slant: 0.05);
         else if (clip == "work") Remember(world, agent, "Played on the computer", place: at, weight: 22, slant: 0.3);
@@ -992,11 +993,14 @@ public static partial class Actions
             if (action.StageTime >= ObjectActions.EXIT_SECONDS[clip]) FinishUse(world, agent, action.Verb!, action.ObjectId!, clip, action.Label);
             return;
         }
+        var before = agent.Needs.Energy;
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
+        var rest = action.Verb == "sleep" ? Makeshift.Rest(action.Label) : null;
+        if (rest is { } most) agent.Needs.Energy = Math.Min(agent.Needs.Energy, Math.Max(before, most));
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (clip == "call" && action.Remaining < 1 && AnswererComing(world, action.ObjectId!)) action.Remaining = 1;
-        var rested = action.Verb == "sleep" && action.UntilRested != false && agent.Needs.Energy >= 96;
+        var rested = action.Verb == "sleep" && action.UntilRested != false && agent.Needs.Energy >= (rest ?? 96);
         var fed = action.Verb == "eat" && agent.Needs.Hunger >= 96;
         if (action.Remaining <= 0 || rested || fed)
         {

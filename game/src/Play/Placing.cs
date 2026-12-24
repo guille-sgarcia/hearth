@@ -177,11 +177,17 @@ public static class Placing
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
             var u = Amount(clip, agent.Stage, agent.StageTime);
             var placed = Use(agent, snap, obj, clip, u);
-            placed.Sleeping = clip is "sleep" or "nap" or "recline" && u > 0.62f;
+            placed.Sleeping = (clip is "sleep" or "nap" or "recline" || agent.Verb == "sleep") && u > 0.62f;
             placed.Talking = talking && !placed.Sleeping;
             placed.Eating = !placed.Sleeping && (agent.Verb == "eat" || clip == "eat");
             placed.Working = clip is "work" or "cook" or "tidy" && u > 0.35f;
             return placed;
+        }
+        if (action == "linger" && agent.Verb == "sleep")
+        {
+            // Without a bed, a sofa or a chair (Makeshift): on the floor where they stand.
+            (place.Kind, place.InBed, place.Seat, place.Sleeping) = (PoseKind.Sleep, true, 0, true);
+            return place;
         }
         place.Talking = talking;
         place.Working = action == "shift";

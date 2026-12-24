@@ -95,6 +95,11 @@ public static partial class Actions
             BeginIntent(world, agent, new Intent { Type = "work", ObjectId = Study.TRAINING_ROOM_OBJECT, OfferId = "read" });
             return;
         }
+        if (intent.OfferId == Makeshift.FLOOR_ID)
+        {
+            LieOnFloor(world, agent);
+            return;
+        }
         var obj = FindObject(world, intent.ObjectId);
         if (obj == null || ObjectActions.ReservedBy(world, obj.Id, agent.Id)) return;
         if (obj.ChunkId == agent.HomeChunkId) Households.LeaveGuest(world, agent.Id);
