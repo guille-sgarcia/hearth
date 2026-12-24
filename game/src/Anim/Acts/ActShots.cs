@@ -14,11 +14,12 @@ public static partial class ActClips
     static Clip OpenDoor() => Once("open door", 2).To(Rig.Spine, Ch.RX, 0.08f).Keys(Rig.Chest, Ch.RY, (0, 0), (0.35f, 0.08f), (0.65f, -0.2f), (1, 0))
         .Reach(R, Space.Chest, 0.3f, 0.7f, S(0.2f, -0.06f, -0.08f, 0.39f, Cup), S(0.35f, -0.06f, -0.08f, 0.39f, Cup), S(0.65f, 0.17f, -0.12f, 0.24f, Cup));
 
-    static readonly Hold Feed = Stick(V(0.5f, 0.15f, 0.85f), V(-0.8f, 0.35f, 0.35f), V(0.8f, -0.9f, 0.1f));
+    static readonly Hold Feed = Stick(V(0.6f, -0.2f, 0.75f), V(-0.75f, 0.35f, 0.5f), V(0.8f, -0.9f, 0.1f));
+    static readonly Vector3 Tines = V(0, -0.14f, 0), Bowlful = V(0, -0.2f, 0), Rim = V(0, 0.046f, 0);
     static Clip Taste() => Once("taste", 2.6f).To(Rig.Head, Ch.RX, 0.06f, 0.35f, 0.5f).Keys(Rig.Head, Ch.RZ, (0, 0), (0.45f, 0), (0.7f, 0.1f), (1, 0)).To(Rig.Spine, Ch.RX, -0.05f)
-        .Reach(R, Space.Lips, 0.36f, 0.6f, S(0, 0.175f, -0.02f, 0.17f, Feed), S(0.4f, 0.169f, 0, 0.15f, Feed), S(0.6f, 0.18f, -0.03f, 0.18f, Feed));
+        .Reach(R, Space.Lips, 0.36f, 0.6f, With(0, Bowlful, 0.01f, -0.03f, 0.05f, Feed), With(0.4f, Bowlful, 0, 0, 0.004f, Feed), With(0.6f, Bowlful, 0.01f, -0.03f, 0.05f, Feed));
     static Clip ForkBite(string name) => Once(name, 2.1f).To(Rig.Head, Ch.RX, 0.08f, 0.35f, 0.55f).To(Rig.Spine, Ch.RX, 0.05f)
-        .Reach(R, Space.Lips, 0.38f, 0.56f, S(0, 0.14f, -0.02f, 0.11f, Feed), S(0.45f, 0.134f, -0.008f, 0.092f, Feed), S(0.6f, 0.145f, -0.03f, 0.12f, Feed));
+        .Reach(R, Space.Lips, 0.38f, 0.56f, With(0, Tines, 0.01f, -0.03f, 0.04f, Feed), With(0.45f, Tines, 0, 0, 0, Feed), With(0.6f, Tines, 0.01f, -0.03f, 0.04f, Feed));
 
     static readonly Hold Brow = new(V(-0.9f, 0.4f, -0.15f), V(-0.1f, 0.15f, 0.98f), V(0.9f, -0.2f, 0.4f));
     static Clip WipeBrow() => Once("wipe brow", 2.1f).To(Rig.Head, Ch.RX, -0.08f).To(Rig.Neck, Ch.RX, 0.08f)
@@ -84,9 +85,9 @@ public static partial class ActClips
 
     static readonly Hold OverMouth = new(V(-0.75f, 0.62f, -0.15f), V(-0.15f, -0.1f, -0.98f), V(0.6f, -1, 0.25f), Fist.Flat);
     static Clip Gasp() => Once("gasp", 1.8f).To(Rig.Spine, Ch.RX, -0.1f, 0.18f, 0.6f).To(Rig.Head, Ch.RX, -0.06f, 0.18f, 0.6f)
-        .Reach(R, Space.Lips, 0.28f, 0.68f, S(0, 0.09f, -0.055f, 0.07f, OverMouth));
+        .Reach(R, Space.Lips, 0.28f, 0.68f, S(0, 0.088f, -0.09f, 0.062f, OverMouth));
     static Clip Yawn() => Once("yawn", 3).Keys(Rig.Head, Ch.RX, (0, 0), (0.4f, -0.2f), (0.6f, -0.18f), (1, 0)).To(Rig.Chest, Ch.RX, -0.08f)
-        .Reach(R, Space.Lips, 0.36f, 0.66f, S(0, 0.09f, -0.06f, 0.085f, OverMouth));
+        .Reach(R, Space.Lips, 0.36f, 0.66f, S(0, 0.088f, -0.095f, 0.07f, OverMouth));
 
     static readonly Hold Pointing = Hold.Down with { Fingers = V(-0.05f, 0.05f, 1), Elbow = V(0.6f, -0.8f, -0.2f) };
     static Clip PointAtScreen() => Once("point at screen", 1.7f).To(Rig.Spine, Ch.RX, 0.1f)
@@ -99,9 +100,9 @@ public static partial class ActClips
         .Reach(L, Space.Chest, 0.24f, 0.78f, S(0.2f, -0.08f, -0.17f, 0.24f, Rub), S(0.35f, -0.085f, -0.16f, 0.28f, Rub), S(0.5f, -0.08f, -0.17f, 0.24f, Rub), S(0.65f, -0.085f, -0.16f, 0.28f, Rub), S(0.8f, -0.08f, -0.17f, 0.24f, Rub))
         .Reach(R, Space.Chest, 0.24f, 0.78f, S(0.2f, -0.085f, -0.16f, 0.28f, Rub), S(0.35f, -0.08f, -0.17f, 0.24f, Rub), S(0.5f, -0.085f, -0.16f, 0.28f, Rub), S(0.65f, -0.08f, -0.17f, 0.24f, Rub), S(0.8f, -0.085f, -0.16f, 0.28f, Rub));
     static Clip ChinOnce() => Once("hand on chin once", 2.8f).To(Rig.Head, Ch.RZ, 0.1f).Reach(R, Space.Lips, 0.28f, 0.74f, S(0, 0.05f, -0.13f, 0.055f, Chin));
-    static readonly Hold CupUp = Stick(V(0, 0.8f, 0.6f), V(-0.8f, 0.1f, -0.2f), V(0.8f, -0.8f, 0.2f));
+    static readonly Hold CupUp = Stick(V(0, 0.88f, -0.45f), V(-0.9f, 0.2f, 0.35f), V(0.8f, -0.8f, 0.2f));
     static Clip Sip() => Once("sip", 2.4f).To(Rig.Head, Ch.RX, -0.12f, 0.4f, 0.6f)
-        .Reach(R, Space.Lips, 0.36f, 0.62f, S(0, 0.075f, -0.085f, 0.075f, CupUp), S(0.5f, 0.075f, -0.075f, 0.075f, CupUp));
+        .Reach(R, Space.Lips, 0.36f, 0.62f, With(0, Rim, 0, -0.012f, 0.046f, CupUp, 0.034f), With(0.5f, Rim, 0, 0.0f, 0.036f, CupUp, 0.034f));
 
     // ---- Talk ------------------------------------------------------------------------------------
 
@@ -118,7 +119,7 @@ public static partial class ActClips
         .Reach(R, Space.Chest, 0.3f, 0.66f, S(0, 0.27f, -0.02f, 0.2f, Pointing with { Fingers = V(0.75f, 0.1f, 0.62f) }));
     static readonly Hold Cupped = new(V(-0.35f, 0.9f, 0.1f), V(-0.75f, -0.2f, -0.6f), V(0.7f, -1, 0), Fist.Flat);
     static Clip Whisper() => Once("whisper", 2.7f).To(Rig.Spine, Ch.RX, 0.24f, 0.25f, 0.78f).To(Rig.Head, Ch.RY, 0.2f, 0.25f, 0.78f).To(Rig.Head, Ch.RX, -0.08f, 0.25f, 0.78f)
-        .Reach(R, Space.Lips, 0.28f, 0.76f, S(0, 0.1f, -0.06f, 0.05f, Cupped));
+        .Reach(R, Space.Lips, 0.28f, 0.76f, S(0, 0.115f, -0.135f, 0.045f, Cupped));
     static Clip LookBack() => Once("look back", 2.8f).To(Rig.Head, Ch.RX, -0.16f).To(Rig.Head, Ch.RY, 0.28f).To(Rig.Head, Ch.RZ, 0.1f).Keys(Rig.HandL, Ch.Heart, (0, 0), (0.36f, 0.95f), (0.7f, 0.95f), (1, 0));
     static readonly Hold Flick = new(V(-0.4f, 0.6f, -0.7f), V(-0.85f, -0.3f, 0.2f), V(1, -0.3f, 0.3f));
     static Clip HairFlick() => Once("hair flick", 2.1f).Keys(Rig.Head, Ch.RZ, (0, 0), (0.35f, 0.14f), (0.6f, -0.08f), (1, 0)).Keys(Rig.Head, Ch.RY, (0, 0), (0.35f, 0.14f), (0.65f, -0.06f), (1, 0)).To(Rig.Head, Ch.RX, 0.05f)

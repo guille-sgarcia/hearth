@@ -145,6 +145,35 @@ public class ActsTests
         In("brush across the lips", l.X, h.X, -0.045f, 0.02f); In("brush up the lips", l.Y, h.Y, -0.02f, 0.02f); In("brush off the lips", l.Z, h.Z, -0.01f, 0.025f);
     }
 
+    /// <summary>A bite, a taste and a sip get to the mouth: the thing's own end, not the wrist.</summary>
+    [Theory]
+    [InlineData("jeans")]
+    [InlineData("shirt")]
+    [InlineData("skirt-heavy")]
+    public void AForkASpoonAndACupGetToTheMouth(string look)
+    {
+        var parts = BodiesInMotionTests.Person(look);
+        foreach (var (move, tool) in new[] { ("stir+taste", "spoon"), ("fork and plate+fork bite", "fork"), ("pick at plate+fork bite", "fork"), ("sip and stand+sip", "cup") })
+        {
+            float mid = 1.5f + ActClips.For(move[(move.IndexOf('+') + 1)..]).Seconds * 0.46f;
+            var (low, high) = Contact.Reach(parts, MotionScript.Find("do " + move), tool, true, mid - 0.02f, mid + 0.02f);
+            // (The middle of a cup's brim is half a cup off the lips.)
+            var off = (low + high) / 2 - (tool == "cup" ? new Vector3(0, 0, 0.036f) : Vector3.Zero);
+            Assert.True(off.Length() < 0.025f, $"{look} {move}: the {tool} is {off * 1000} mm from the mouth");
+        }
+    }
+
+    [Fact]
+    public void NobodyTastesFromAKnife()
+    {
+        Assert.False(Acts.Fits("taste", ["knife", "board"]));
+        Assert.False(Acts.Fits("wipe brow", ["knife", "board"]));
+        Assert.True(Acts.Fits("taste", ["spoon", "pan"]));
+        // (And nothing is so fussy that it can never be played.)
+        foreach (var act in MotionScript.Everyone())
+            foreach (var aside in act.Asides) Assert.True(act.Moves.Any(m => Acts.Fits(aside.Clip, m.With)), $"{act.Id}: \"{aside.Clip}\" fits none of its moves");
+    }
+
     [Theory]
     [InlineData("jeans")]
     [InlineData("shirt")]

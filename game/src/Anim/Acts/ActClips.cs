@@ -24,6 +24,15 @@ public static partial class ActClips
         return new Hold(f, Vector3.Cross(f, t), elbow ?? V(0.6f, -0.7f, -0.5f), Fist.Grip);
     }
 
+    /// <summary>The stop that puts the end of a thing in the fist at a place: <paramref name="end"/> is that end in the thing's own space, <paramref name="off"/> how far off the palm it is held.</summary>
+    static Stop With(float t, Vector3 end, float x, float y, float z, Hold hold, float off = 0)
+    {
+        var f = Vector3.Normalize(hold.Fingers); var n = Vector3.Normalize(hold.Palm - f * Vector3.Dot(hold.Palm, f));
+        var up = Vector3.Cross(n, f);
+        var at = V(x, y, z) - (n * (0.027f + off - end.X) + up * end.Y + f * (0.075f + end.Z));
+        return new(t, at.X, at.Y, at.Z, hold);
+    }
+
     static Clip Loop(string name, float seconds) => new() { Name = name, Seconds = seconds, Loop = true };
     static Clip Once(string name, float seconds) => new() { Name = name, Seconds = seconds, Upper = true };
     /// <summary>A turn a loop keeps all through.</summary>

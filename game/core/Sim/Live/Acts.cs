@@ -123,6 +123,16 @@ public static class Acts
 
     // ---- pieces
 
+    /// <summary>Whether an aside goes with what is in hand: nobody tastes from a knife, or wipes their brow with one.</summary>
+    public static bool Fits(string clip, string[] with) => clip switch
+    {
+        "taste" => Array.IndexOf(with, "spoon") >= 0,
+        "fork bite" => Array.IndexOf(with, "fork") >= 0,
+        "sip" => Array.IndexOf(with, "cup") >= 0,
+        "wipe brow" or "wave smoke" or "season" => Array.IndexOf(with, "knife") < 0,
+        _ => true,
+    };
+
     /// <summary>
     /// The act of using a piece: by the label where an offer is its own thing to do, else by the clip and
     /// the piece. <paramref name="roll"/> (0..1, the view's, the same all through one use) picks where one offer covers two things.

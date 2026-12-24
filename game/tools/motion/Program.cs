@@ -65,7 +65,13 @@ switch (args.FirstOrDefault())
             foreach (var (move, tool, lips) in new[] { ("stir", "spoon", false), ("chop", "knife", false), ("write", "pen", false), ("fork and plate", "fork", false), ("brush teeth", "toothbrush", true) })
             {
                 var (low, high) = Contact.Reach(parts, MotionScript.Find("do " + move), tool, lips);
-                Console.WriteLine($"{name,-12} {move,-16} {tool,-10} across {low.X * 1000,4:0}..{high.X * 1000,4:0}  up {low.Y * 1000,4:0}..{high.Y * 1000,4:0}  ahead {low.Z * 1000,4:0}..{high.Z * 1000,4:0}");
+                Console.WriteLine($"{name,-12} {move,-26} {tool,-10} across {low.X * 1000,4:0}..{high.X * 1000,4:0}  up {low.Y * 1000,4:0}..{high.Y * 1000,4:0}  ahead {low.Z * 1000,4:0}..{high.Z * 1000,4:0}");
+            }
+            foreach (var (move, tool, length) in new[] { ("stir+taste", "spoon", 2.6f), ("fork and plate+fork bite", "fork", 2.1f), ("pick at plate+fork bite", "fork", 2.1f), ("sip and stand+sip", "cup", 2.4f) })
+            {
+                float mid = 1.5f + length * 0.46f;
+                var (low, high) = Contact.Reach(parts, MotionScript.Find("do " + move), tool, true, mid - 0.05f, mid + 0.05f);
+                Console.WriteLine($"{name,-12} {move,-26} {tool,-10} across {low.X * 1000,4:0}..{high.X * 1000,4:0}  up {low.Y * 1000,4:0}..{high.Y * 1000,4:0}  ahead {low.Z * 1000,4:0}..{high.Z * 1000,4:0}");
             }
         }
         break;

@@ -33,18 +33,18 @@ public static class Contact
     /// <summary>The working end of a thing held in the fist (its own space).</summary>
     public static readonly System.Collections.Generic.Dictionary<string, Vector3> End = new()
     {
-        ["spoon"] = new(0, -0.2f, 0), ["pen"] = new(0, -0.073f, 0), ["fork"] = new(0, -0.14f, 0), ["toothbrush"] = new(0, -0.012f, 0.108f), ["knife"] = new(0, -0.025f, 0.14f), 
+        ["spoon"] = new(0, -0.2f, 0), ["pen"] = new(0, -0.073f, 0), ["fork"] = new(0, -0.14f, 0), ["toothbrush"] = new(0, -0.012f, 0.108f), ["cup"] = new(0, 0.046f, 0), ["knife"] = new(0, -0.025f, 0.14f), 
     };
 
     /// <summary>Where a held thing's working end goes over the loop, once settled (world metres): over the middle of the top being worked at, or from the lips.</summary>
-    public static (Vector3 Low, Vector3 High) Reach(FigureParts parts, MotionScript script, string tool, bool lips)
+    public static (Vector3 Low, Vector3 High) Reach(FigureParts parts, MotionScript script, string tool, bool lips, float at0 = 1.5f, float at1 = 99)
     {
         var m = new Mannequin(parts); var p = m.Puppet;
         Vector3 low = Vector3.One * 9, high = Vector3.One * -9;
         for (int f = 0; f < (int)(script.Seconds * 60); f++)
         {
             m.StepBody(script, f / 60f, 1 / 60f);
-            if (f < 90) continue;
+            if (f / 60f < at0 || f / 60f > at1) continue;
             float size = p.Plan.Marks.Scale;
             var at = p.Posing.ToolAt(Tools.For(tool)) * End[tool];
             var g = p.Posing.Frames();

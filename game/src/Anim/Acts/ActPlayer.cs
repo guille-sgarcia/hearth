@@ -67,7 +67,9 @@ public sealed class ActPlayer
         _aside -= dt;
         if (_aside > 0 || act.Asides.Length == 0) return;
         if (talking || shots.Gesturing) { _aside = 0.5f; return; }
-        var aside = act.Asides[Pick(act.Asides.Length, i => act.Asides[i].Weight)];
+        var aside = act.Asides[Pick(act.Asides.Length, i => Hearth.Core.Sim.Acts.Fits(act.Asides[i].Clip, With) ? act.Asides[i].Weight : 0)];
+        // (Nothing to do with what is in hand just now: later.)
+        if (!Hearth.Core.Sim.Acts.Fits(aside.Clip, With)) { _aside = 2; return; }
         var shot = ActClips.For(aside.Clip);
         shots.Play(shot, 1, 0.3f, 0.35f);
         _asideFace = aside.Face; _asideLeft = aside.Face.Length > 0 ? shot.Seconds * 0.85f : 0;

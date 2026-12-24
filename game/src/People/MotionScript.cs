@@ -85,19 +85,20 @@ public sealed class MotionScript
     /// Someone at an act (<c>Acts</c> in the core): in the pose the game has them in for it, at a top of the usual height.
     /// <paramref name="move"/>: only that one of its moves, with no asides.
     /// </summary>
-    public static MotionScript At(Hearth.Core.Sim.Act act, string? move = null, float seconds = 7)
+    public static MotionScript At(Hearth.Core.Sim.Act act, string? move = null, float seconds = 7, string? shot = null)
     {
         var (kind, seat, top) = Stage(act.Id);
         if (move is not null) act = act with { Opening = null, Asides = [], Moves = [Array.Find(act.Moves, m => m.Clip == move) ?? act.Moves[0]] };
-        int done = 0;
+        var gestured = new HashSet<Puppet>();
         return new MotionScript
         {
             Name = move is null ? act.Id : "do " + move, Seconds = seconds, From = move is null ? 0.6f : 1.4f, To = seconds - 0.1f, Seat = seat, Top = top,
             Drive = (p, t) =>
             {
-                if (t <= 0) { done = 0; p.Posing.LegsUp = 0; p.Posing.Top = top ?? 0.9f; p.SetPose(kind, 0); p.Anim.Acts.Play(null); }
+                if (t <= 0) { gestured.Remove(p); p.Posing.LegsUp = 0; p.Posing.Top = top ?? 0.9f; p.SetPose(kind, 0); p.Anim.Acts.Play(null); }
                 p.MoveTo(0, 0, 0);
-                Once(p, t, 0.3f, ref done, 0, () => p.Anim.Acts.Play(act));
+                if (t >= 0.3f) p.Anim.Acts.Play(act); // (once each: the same act again is nothing)
+                if (shot is not null && t >= 1.5f && gestured.Add(p)) p.Anim.Gesture(ActClips.For(shot), 1);
             },
         };
     }
@@ -125,6 +126,12 @@ public sealed class MotionScript
     {
         if (All().Find(s => s.Name == name) is { } script) return script;
         if (name.StartsWith("act ")) return At(Everyone().Find(a => a.Id == name[4..]) ?? throw new ArgumentException($"no act {name[4..]}"), seconds: 14);
+        // ("do fork and plate+fork bite": a gesture over one.)
+        if (name.StartsWith("do ") && name.IndexOf('+') is > 0 and var plus)
+        {
+            string loop = name[3..plus], over = name[(plus + 1)..];
+            return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == loop)) ?? throw new ArgumentException($"no act with {loop}"), loop, 1.8f + ActClips.For(over).Seconds, over);
+        }
         if (name.StartsWith("do ")) return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == name[3..])) ?? throw new ArgumentException($"no act with {name[3..]}"), name[3..], 5);
         if (!name.StartsWith("shot ")) throw new ArgumentException($"no motion {name}");
         bool seated = name.EndsWith(", seated");
