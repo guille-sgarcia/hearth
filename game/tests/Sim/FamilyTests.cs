@@ -599,6 +599,24 @@ public class FamilyTests
         Assert.Single(Of(again).Infants);
     }
 
+    /// <summary>In a corner of Birch House, closer to both walls than a body is wide, where someone once stood for a day.</summary>
+    [Fact]
+    public void SomeonePressedIntoACornerGetsOutOnTheirOwnSideOfTheWall()
+    {
+        var world = Lane();
+        var adele = P(world, "adele");
+        Actions.StopAction(world, adele);
+        (adele.X, adele.Z, adele.Story) = (-17.62, 3.38, 0);
+        Assert.True(Grid.BodyBlocked(adele.X, adele.Z));
+        var far = 0.0;
+        Days(world, 0.5, _ => far = Math.Max(far, Math.Abs(adele.X + 17.62) + Math.Abs(adele.Z - 3.38)));
+        Assert.True(far > 2, $"went {far:0.0} m");
+        (adele.X, adele.Z, adele.Story) = (-17.62, 3.38, 0);
+        Assert.True(Actions.StepClear(world, adele));
+        Assert.False(Grid.BodyBlocked(adele.X, adele.Z));
+        Assert.True(adele.X > -17.9 && adele.Z > 3.1, $"{adele.X:0.00},{adele.Z:0.00} is outside the house");
+    }
+
     [Fact]
     public void ABrokenFamilyInASaveIsPutRight()
     {
