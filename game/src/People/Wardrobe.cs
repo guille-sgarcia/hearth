@@ -27,7 +27,7 @@ public sealed class MeshData
 
     public ArrayMesh Make()
     {
-        if (Follow is null || Moves is null) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods);
+        if (Follow is null || Moves is null) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods, lodSizes: LodSizes, noShade: NoShade);
         var shapes = new Godot.Collections.Array<Godot.Collections.Array>(); var names = new List<string>();
         for (int i = 0; i < HumanMorph.MoveNames.Length; i++)
         {
@@ -45,8 +45,8 @@ public sealed class MeshData
             shape[(int)Godot.Mesh.ArrayType.Normal] = Normals;
             shapes.Add(shape); names.Add(HumanMorph.MoveNames[i]);
         }
-        return names.Count == 0 ? BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods)
-            : BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, shapes, names.ToArray(), Tangents, Inks, Lods);
+        return names.Count == 0 ? BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks, lods: Lods, lodSizes: LodSizes, noShade: NoShade)
+            : BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, shapes, names.ToArray(), Tangents, Inks, Lods, LodSizes, NoShade);
     }
 }
 
@@ -77,6 +77,9 @@ public sealed class SkinnedPiece
             return _mesh;
         }
     }
+
+    /// <summary>The figure holds the mesh from here on, and may put it away (<see cref="Figure.KeepNear"/>).</summary>
+    public void LetGo() => _mesh = null;
 
     /// <summary>The arrays the mesh is made from, until it is made (measured and drawn without a renderer).</summary>
     public MeshData? Data => _data;
