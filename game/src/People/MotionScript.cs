@@ -74,7 +74,7 @@ public sealed class MotionScript
             Name = name, Seconds = clip.Seconds + 1, From = 0.4f, To = clip.Seconds + 0.6f, Seat = seat,
             Drive = (p, t) =>
             {
-                if (t <= 0) { done = 0; p.Posing.LegsUp = 0; p.SetPose(kind, 0); if (kind == PoseKind.Talk) p.Anim.Talking = false; }
+                if (t <= 0) { done = 0; p.Posing.LegsUp = 0; p.SetPose(kind, 0); p.Anim.Acts.Play(null); if (kind == PoseKind.Talk) p.Anim.Talking = false; }
                 p.MoveTo(0, 0, 0);
                 Once(p, t, 0.4f, ref done, 0, () => p.Anim.Gesture(clip));
             },
