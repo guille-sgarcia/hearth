@@ -39,7 +39,7 @@ public static class Placing
     /// <summary>Clips that end sat down (their last key drops the hips).</summary>
     static readonly HashSet<string> Seated = new() { "sit", "toilet", "recline", "soak", "work", "watch" };
     /// <summary>Clips that end with the hands busy at the piece.</summary>
-    static readonly HashSet<string> Handy = new() { "cook", "dry", "wash", "rinse", "tidy", "dish", "bathe", "listen", "water" };
+    static readonly HashSet<string> Handy = new() { "cook", "dry", "wash", "rinse", "tidy" };
 
     public static float StopShort(string clip, string fixture) => clip switch
     {
@@ -67,6 +67,18 @@ public static class Placing
         if (fixture == "bench") return 0.44f;
         return 0.46f;
     }
+
+    /// <summary>The top a piece is used at, above the floor, where nothing better is known (metres); null: it is not used at one.</summary>
+    public static float? TopOf(string clip, string fixture) => clip switch
+    {
+        "cook" => fixture == "grill" ? 0.88f : 0.91f,
+        "rinse" => 0.88f,
+        "wash" or "dry" => 0.9f,
+        "eat" or "work" => fixture == "bench" ? null : 0.75f,
+        "sit" when fixture == "table" => 0.75f,
+        "tidy" => fixture == "rug" ? null : 0.53f,
+        _ => null,
+    };
 
     static float Smooth(float v)
     {
@@ -250,7 +262,8 @@ public static class Placing
         var satOn = Sits.Contains(clip) && (SatOn.Contains(fixture) || (fixture == "seat" && Furnish.SeatedFromFront(obj.Id)));
         var settled = satOn ? MathF.Atan2(-dx, -dz) : approach;
         var yaw = approach + TurnBetween(approach, settled) * Smooth(u / 0.42f);
-        var seated = Seated.Contains(clip) || clip is "sleep" or "nap";
+        // (A lamp is "worked" on their feet.)
+        var seated = Seated.Contains(clip) && !(clip == "work" && fixture == "lamp") || clip is "sleep" or "nap";
         var onto = seated ? Smooth(u / 0.72f) : Smooth(u);
         var place = new Placement
         {

@@ -214,7 +214,7 @@ public partial class Person : Node3D
             if (Footfall is null || !IsInsideTree()) return;
             Footfall(side, GlobalTransform * Figure.Ankle(side));
         };
-        if (Anim is not null) { anim.Play(Kind, 0); anim.Cycles = Anim.Cycles; }
+        if (Anim is not null) { anim.Play(Kind, 0); anim.Cycles = Anim.Cycles; anim.Acts.Play(Anim.Acts.Act); }
         else anim.Play(Kind, 0);
         Anim = anim;
         Puppet.Wear(Figure.Posing, Figure.Plan, anim);
@@ -424,6 +424,7 @@ public partial class Person : Node3D
         Phase = Anim.Cycles * 2 * MathF.PI;
         Figure.ApplyPose();
         Figure.Position = new Vector3(0, Puppet.Lift, 0);
+        ShowTools(dt);
         Face(dt);
     }
 
@@ -437,7 +438,7 @@ public partial class Person : Node3D
         _faceTime += dt;
         _moodNow = Expression.Lerp(_moodNow, Mood, 1 - MathF.Exp(-dt / 0.7f));
         bool asleep = Kind == PoseKind.Sleep;
-        var face = asleep ? FaceMap.Table["asleep"] : _moodNow;
+        var face = asleep ? FaceMap.Table["asleep"] : Acted(_moodNow, dt);
         _reactT += dt;
         float rw = FaceMap.ReactionEnvelope(_reactT) * _reactW;
         if (rw > 0 && !asleep) face = face.Over(_react, rw);
@@ -462,7 +463,7 @@ public partial class Person : Node3D
             want[1] = MathF.Max(want[1], 0.15f + 0.1f * face.Energy);
             want[3] = MathF.Max(want[3], 0.08f);
         }
-        if (Eating && !Frozen && !(Anim?.Shots.Busy ?? false))
+        if (Eating && !Frozen && !(Anim?.Shots.AtMouth ?? false))
         {
             float chew = MathF.Max(0, MathF.Sin(_faceTime * 8.5f));
             want[0] = Figure.RestJaw + 0.05f + 0.16f * chew;

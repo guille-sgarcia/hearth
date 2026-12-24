@@ -222,7 +222,8 @@ public partial class Studio : Node3D
             if (emotion is not null)
             {
                 var ep = emotion.Split(':');
-                p.Mood = Hearth.Anim.FaceMap.For(ep[0], ep.Length > 1 ? F(ep[1]) : 1);
+                // (Also "act-focus", "act-laugh": the faces of what people do, over an easy one.)
+                p.Mood = ep[0].StartsWith("act-") && Hearth.Anim.ActFaces.For(ep[0][4..]) is { } acting ? Hearth.Anim.FaceMap.For("content", 0.3f).Over(acting, 1) : Hearth.Anim.FaceMap.For(ep[0], ep.Length > 1 ? F(ep[1]) : 1);
             }
             p.Talking = p.Speaking = _talk;
             p.Position = new Vector3((i - (looks.Count - 1) / 2f) * spacing, 0, 0);
@@ -269,8 +270,8 @@ public partial class Studio : Node3D
         if (args.TryGetValue("cols", out var cols)) _cols = int.Parse(cols);
         if (args.TryGetValue("motion", out var motion))
         {
-            var every = MotionScript.All();
-            _film = motion.Split(',').Select(n => every.First(m => m.Name == n)).ToList();
+            // (Also "act cook", "do stir", "shot taste": what people do, see MotionScript.Find. With ; between names, for some have commas.)
+            _film = motion.Split(motion.Contains(';') ? ';' : ',').Select(MotionScript.Find).ToList();
             foreach (var p in _people) p.Frozen = false;
             NextReel();
         }
@@ -388,6 +389,7 @@ public partial class Studio : Node3D
         {
             float x = _startX[i];
             if (m.Seat is { } seat) Block(new(0.5f, seat, 0.38f), new(x, seat / 2, -0.09f), new Color(0.45f, 0.36f, 0.28f));
+            if (m.Top is > 0.3f and var top) Block(new(0.9f, m.Seat is null ? top : 0.03f, 0.55f), new(x, m.Seat is null ? top / 2 : top - 0.015f, 0.45f), new Color(0.62f, 0.55f, 0.45f));
             if (m.Bed is { } bed && _made is null) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
             if (m.Name == "stairs") for (int k = 0; k < 8; k++) Block(new(0.7f, (k + 1) * 0.17f, 0.29f), new(x, (k + 1) * 0.085f, 0.745f + k * 0.29f), new Color(0.6f, 0.58f, 0.55f));
         }
