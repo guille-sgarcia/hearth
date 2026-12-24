@@ -102,6 +102,21 @@ public class TilePicturesTests
         Assert.NotEqual(TilePictures.Key(render, "face"), TilePictures.Key(With(render, "lipColor", "#112233"), "face"));
     }
 
+    [Fact]
+    public void EveryBeardHatPiercingAndFaceArtHasItsOwnPicture()
+    {
+        var (s, c) = Open();
+        var (look, wearing, _) = s.Current();
+        foreach (var (zone, tab, slot) in new[] { ("hair", "facialHair", "facialHair"), ("extras", "hat", "hat"), ("extras", "piercings", "noseL"), ("extras", "piercings", "lip"), ("makeup", "paint", "paint") })
+        {
+            var tiles = Tiles(s, c, zone, tab, slot);
+            var keys = tiles.List.Where((t) => !t.None && !t.Planned && !t.Selected)
+                .Select((t) => TilePictures.Key(TilePictures.LookWith(look, wearing, LookData.CATALOGUE, tiles.Choose(t.Id))!, TilePictures.Framing(slot)!)).ToList();
+            Assert.True(keys.Count >= 2, slot);
+            Assert.Equal(keys.Count, keys.Distinct().Count());
+        }
+    }
+
     static Hearth.Core.Sim.Appearance With(Hearth.Core.Sim.Appearance look, string key, object value)
     {
         var next = Hearth.Core.Sim.Appearance.FromRender(look.ToRender());

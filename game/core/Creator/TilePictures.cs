@@ -17,7 +17,7 @@ namespace Hearth.Core.Creator;
 public static class TilePictures
 {
     /// <summary>Bumped when pictures are drawn differently, so old cached ones are not used.</summary>
-    public const int VERSION = 8;
+    public const int VERSION = 9;
 
     /// <summary>
     /// Slots whose choices the figure draws, by framing: "hair" (the head and shoulders, turned), "face" (front on),
@@ -123,7 +123,9 @@ public static class TilePictures
     /// </summary>
     public static string Key(Appearance render, string framing)
     {
-        object of = render;
+        // (As the map of its keys: written as the object it is, the keys kept beside the plain ones were left out, and every beard, hat
+        // or face art shared one picture.)
+        object of = render.ToRender();
         if (framing is "top" or "waist" or "legs" or "shoes")
         {
             var seen = new OrderedMap<object>();
