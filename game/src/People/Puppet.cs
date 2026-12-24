@@ -38,7 +38,7 @@ public sealed class Puppet
         float crown = (Plan.Marks.Crown - Plan.Marks.HipY) * Plan.Marks.Scale + 0.05f;
         // (Past the ankles, the feet; not closer than knees bend.)
         // (The cover's end goes over the toes, and tucks in short of the board.)
-        Posing.LegRoom = MathF.Max(covered ? 0.34f : 0.5f, bed.Length - crown - BedShape.Clear - (covered ? 0.25f : 0.13f));
+        Posing.LegRoom = MathF.Max(covered ? 0.34f : 0.46f, bed.Length - crown - BedShape.Clear - (covered ? 0.25f : 0.13f));
         return bed.Lie(crown);
     }
 

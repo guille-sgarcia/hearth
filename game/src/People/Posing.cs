@@ -516,7 +516,7 @@ public sealed partial class Posing
             float down1 = lower ? 1 : -1, lean = (MathF.Abs(_j[leg + 1].X) - from) * down1, shin = (MathF.Abs(_j[leg + 2].X) - MathF.Abs(_j[leg + 1].X)) * down1;
             float drop = MathF.Asin(Math.Clamp((high - lean - want) / (thigh / _m.Scale), -0.3f, 0.5f)), at = high - lean - MathF.Sin(drop) * thigh / _m.Scale;
             // The foot too: the lower on the bed, the upper on that. The thigh turns about itself for the shin to come down to it.
-            float ankle = _m.AnkleRadius, down = (at - shin - (lower ? 2.4f * ankle : 3.6f * ankle)) / (shank / _m.Scale);
+            float ankle = _m.AnkleRadius, down = (at - shin - (lower ? 2.9f * ankle : 3.9f * ankle)) / (shank / _m.Scale);
             float phi = drop * s / MathF.Max(0.5f, MathF.Sin(h));
             float u = MathF.Sin(k) * MathF.Cos(phi), w = MathF.Sin(k) * MathF.Cos(h) * MathF.Sin(phi), c = MathF.Cos(k) * MathF.Sin(h) * MathF.Sin(phi) - down * s;
             float twist = MathF.Asin(Math.Clamp(c / MathF.Sqrt(u * u + w * w), -1, 1)) - MathF.Atan2(w, u);

@@ -613,7 +613,8 @@ public static class Outfit
         // through the cloth as they sit; never near enough to the hem to be looked in at.
         // (Below the hips the arms are let be: only the hands hang there, further out.)
         float Arms(float x, float y, float z) => y < m.HipY ? NoHands(x) : -ArmZone(x, y, z);
-        float Bare(float hem) => MathF.Min(m.CrotchY + 0.03f, MathF.Max(m.CrotchY - 0.13f, hem + 0.1f));
+        // (Nearly to a mini's hem: as they sat down its thighs came through the front in two patches.)
+        float Bare(float hem) => MathF.Min(m.CrotchY + 0.03f, MathF.Max(m.CrotchY - 0.13f, hem + 0.03f));
 
         void MakeSkirt(string name, float top, float hem, float flare, Paint paint)
         {
