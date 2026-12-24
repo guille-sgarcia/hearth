@@ -1,0 +1,5 @@
+# A grill turner: the grip at the origin, the flat blade ahead along -y.
+units("m")
+turner_handle = box(0.022, 0.120, 0.018) | mat("turner_handle", color=(0.130, 0.110, 0.100), roughness=0.5)
+turner_neck = box(0.009, 0.170, 0.005) | move((0, -0.140, 0)) | mat("turner_steel_neck", color=(0.700, 0.710, 0.720), metallic=0.8, roughness=0.3)
+turner_blade = box(0.080, 0.105, 0.004) | move((0, -0.265, 0)) | mat("turner_steel", color=(0.700, 0.710, 0.720), metallic=0.8, roughness=0.3)

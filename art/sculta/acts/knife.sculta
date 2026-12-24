@@ -1,0 +1,4 @@
+# A kitchen knife: the grip at the origin; the blade points along -y (ahead in the GLB, its +z), the edge down.
+units("m")
+knife_handle = box(0.018, 0.115, 0.026) | move((0, 0.005, 0)) | mat("knife_handle", color=(0.130, 0.110, 0.100), roughness=0.5)
+knife_blade = extrude2d([(-0.050, 0.013), (-0.225, 0.006), (-0.232, 0.000), (-0.180, -0.022), (-0.110, -0.030), (-0.050, -0.030)], 0, 0.003) | rotate(90, 0, 90) | move((-0.0015, 0, 0)) | mat("knife_steel", color=(0.780, 0.790, 0.800), metallic=0.7, roughness=0.25)

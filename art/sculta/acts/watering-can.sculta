@@ -1,0 +1,7 @@
+# A watering can held by its back handle: the grip at the origin, the spout ahead along -y.
+units("m")
+green = (0.190, 0.390, 0.320)
+can_body = cyl(0.078, 0.160, segs=28, z0=-0.100) | move((0, -0.125, 0)) | mat("can_green", color=green, metallic=0.3, roughness=0.45) | smooth(angle=40)
+can_handle = tube([(0, -0.055, 0.050), (0, -0.015, 0.062), (0, 0, 0.040), (0, 0, -0.040), (0, -0.015, -0.062), (0, -0.055, -0.060)], r=0.008) | mat("can_green_handle", color=green, metallic=0.3, roughness=0.45) | smooth(angle=50)
+can_spout = tube([(0, -0.190, -0.060), (0, -0.270, -0.010), (0, -0.345, 0.062)], r=0.012) | mat("can_green_spout", color=green, metallic=0.3, roughness=0.45) | smooth(angle=50)
+can_rose = sphere(1, segs=16) | scale(0.026, 0.018, 0.026) | move((0, -0.352, 0.068)) | mat("can_brass", color=(0.700, 0.530, 0.260), metallic=0.7, roughness=0.35)

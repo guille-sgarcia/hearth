@@ -64,6 +64,12 @@ public static partial class Layout
     /// (Derived tables live in a nested class: static initialisers of partial classes across files run in no set order.)
     public static IReadOnlyList<PropTemplate> GROUND_PROPS => Derived.GroundProps;
 
+    /// <summary>
+    /// The web build's three flower beds and planter pot on Ash House's front lawn. The lane has no model of them, so there
+    /// they are open ground (an id for <c>omitPieces</c>). The curb bin is drawn, and stays.
+    /// </summary>
+    public const string UNDRAWN = "ash-lawn-undrawn";
+
     static class Derived
     {
         public static readonly PropTemplate[] GroundProps = PROP_TEMPLATES.Where((prop) => (prop.Story ?? 0) == 0).ToArray();
@@ -78,7 +84,7 @@ public static partial class Layout
         public static readonly string?[] FootprintIds = GroundProps
             .Where((prop) => prop.Block != null)
             .Select((prop) => (string?)prop.Id)
-            .Concat(ASH_SOLIDS.Select((_) => (string?)null))
+            .Concat(ASH_SOLIDS.Select((box) => box.X == 6.55 || ASH_FLOWER_BEDS.Any((bed) => bed.X == box.X && bed.Z == box.Z) ? UNDRAWN : null))
             .ToArray();
     }
 
@@ -98,7 +104,7 @@ public static partial class Layout
         for (var i = 0; i < Derived.SolidFootprints.Length; i++)
         {
             var box = Derived.SolidFootprints[i];
-            if (SkipBox(i, omitPieces) || box.X + box.Sx / 2 < minX || box.X - box.Sx / 2 > maxX || box.Z + box.Sz / 2 < minZ || box.Z - box.Sz / 2 > maxZ) continue;
+            if (SkipBox(i, omitPieces) || Derived.FootprintIds[i] == UNDRAWN || box.X + box.Sx / 2 < minX || box.X - box.Sx / 2 > maxX || box.Z + box.Sz / 2 < minZ || box.Z - box.Sz / 2 > maxZ) continue;
             yield return box;
         }
     }

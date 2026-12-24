@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
-using Hearth.Anim;
 
 namespace Hearth.People;
 
@@ -39,7 +38,7 @@ public static class HairLocks
         /// <summary>Broader toward its end, so hanging hair keeps its body.</summary>
         public float Swell;
         /// <summary>A wave down its length: amplitude (m) and wavelength (m).</summary>
-        public float Wave, WaveLength = 0.06f;
+        public float Wave, WaveLength = 0.06f, Phase;
         /// <summary>A coil round the path: radius, turns over the length, the wire's radius.</summary>
         public (float Radius, float Turns, float Wire)? Coil;
         /// <summary>Hangs free of the head (a tail): skinned along the tail's chain.</summary>
@@ -103,7 +102,7 @@ public static class HairLocks
         /// <summary>One that ends sooner than this is not grown: combed off the hairline, it would lie there as a stub.</summary>
         public float Least;
         public Func<Vector3, Vector3, float, Vector3>? Steer;
-        /// <summary>Long hair: below the chin it hangs in its own column, behind the shoulders or in front of them (<see cref="HairFall"/>).</summary>
+        /// <summary>Long hair: below the jaw it hangs over the shoulders, before or behind them.</summary>
         public bool Drapes;
     }
 
@@ -184,39 +183,9 @@ public static class HairLocks
             float travel = 0;
             float frame = (float)r.NextDouble() * 0.02f, edgeAt = (float)(r.NextDouble() * r.NextDouble()) * 0.014f - 0.001f, edgeWave = (float)r.NextDouble() * 40;
             int steps = (int)MathF.Ceiling(length / Step);
-            const float lift0 = 0.0012f;
-            bool? before = null;
             for (int i = 0; i < steps; i++)
             {
-                // Below the chin long hair falls straight: over the shoulder's top to the back or the
-                // chest, never out along its slope. (Pushed out along the skin, it slid sideways and
-                // fanned over the arms.)
-                if (g.Drapes && p.Y < h.ChinY)
-                {
-                    before ??= p.Z > h.Cz + 0.02f;
-                    var skin = Gradient(h.Body, p);
-                    float off = lift0 + layer * 0.006f + (before.Value ? 0.006f : 0.002f);
-                    var way = HairFall.Way((p.X, p.Y, p.Z), (skin.X, skin.Y, skin.Z), h.Body(p.X, p.Y, p.Z) - off, before.Value, h.Rx * (before.Value ? 0.8f : 0.92f), (h.ChinY - p.Y) / 0.05f);
-                    var to = p + Norm(dir * 0.8f + new Vector3(way.X, way.Y, way.Z)) * Step;
-                    for (int k = 0; k < 3; k++)
-                    {
-                        // (Off whichever is underneath: the skin, or the hair's volume at the back.)
-                        float d = MathF.Min(h.Body(to.X, to.Y, to.Z) - off, h.Under(to.X, to.Y, to.Z) - lift0 - layer * 0.003f);
-                        if (d >= 0) break;
-                        var grad = Gradient(h.Under, to);
-                        var (ux, uy, uz) = HairFall.Lift((grad.X, grad.Y, grad.Z), before.Value);
-                        to += new Vector3(ux, uy, uz) * MathF.Min(0.006f, -d);
-                    }
-                    var step = to - p;
-                    if (step.Length() < 1e-4f) break;
-                    dir = Norm(dir.Lerp(Norm(step), 0.7f));
-                    travel += step.Length();
-                    p = to;
-                    points.Add(p);
-                    normals.Add(Gradient(h.Under, p));
-                    if (g.Stop is not null && g.Stop(p, travel)) break;
-                    continue;
-                }
+                if (g.Drapes && p.Y < h.ChinY + 0.012f) { Drape(points, normals, layer, r); break; }
                 var n = Gradient(h.Under, p);
                 var comb = Norm(Flatten(g.Comb(p, root), n));
                 float fall = g.FallBy(p, travel);
@@ -263,6 +232,53 @@ public static class HairLocks
             return (points, normals);
         }
 
+        // Below the jaw long hair hangs like a string laid over what is there: straight down from the head, over the front or the
+        // back of the shoulder it meets, along the chest or the back, and free below. Settled as a whole, so a lock leans forward to
+        // clear the shoulder from well above it. (Stepped down a point at a time it met the shoulder's top and went out along it as a slab.)
+        void Drape(List<Vector3> points, List<Vector3> normals, float layer, Random r)
+        {
+            var from = points[^1];
+            bool before = from.Z > h.Cz + 0.006f;
+            float way = before ? 1 : -1, off = 0.003f + layer * 0.0075f + (before ? 0.002f : 0.003f);
+            // Uneven ends: most near the hem, some well short of it.
+            float u = (float)r.NextDouble(), end = h.Bottom + 0.004f + (before ? 0.012f : 0) + (before ? 0.09f : 0.05f) * u * u, drift = (float)r.NextDouble() - 0.5f;
+            int n = Math.Max(4, (int)MathF.Ceiling((from.Y - end) / 0.009f));
+            float side = MathF.Sign(from.X), most = h.Rx * (before ? 0.98f : 0.9f), x0 = MathF.Abs(from.X);
+            // Before the shoulder the locks close in a little and lie side by side down the chest; behind it they fall where they are.
+            float to = before ? 0.044f + 0.052f * Math.Clamp(0.5f + drift * 0.9f + (x0 - h.FaceHalf - 0.012f) * 12, 0, 1) : Math.Min(most, x0 + drift * 0.016f);
+            var x = new float[n + 1]; var need = new float[n + 1]; var z = new float[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float y = from.Y + (end - from.Y) * i / n;
+                x[i] = side * (x0 + (to - x0) * Smooth(0.02f, 0.13f, from.Y - y));
+                z[i] = way * from.Z;
+                // What it lies on there, from outside in. (Beside the jaw nothing does: it hangs clear of the cheek.)
+                need[i] = float.NegativeInfinity;
+                if (i == 0 || (before && y > h.ChinY - 0.012f)) continue;
+                float w = z[0] + 0.12f, stop = z[0] - 0.05f;
+                while (w > stop)
+                {
+                    float d = MathF.Min(h.Body(x[i], y, way * w), h.Under(x[i], y, way * w)) - off;
+                    if (d < 0.0004f) { need[i] = w; break; }
+                    w -= MathF.Max(0.0008f, d * 0.8f);
+                }
+            }
+            for (int i = 1; i <= n; i++) z[i] = MathF.Max(z[i - 1], need[i]);
+            for (int pass = 0; pass < 90; pass++)
+            {
+                for (int i = 1; i < n; i++) z[i] = MathF.Max(need[i], (z[i - 1] + z[i + 1]) * 0.5f - 0.00012f);
+                z[n] = MathF.Max(need[n], z[n - 1] - 0.0006f);
+            }
+            for (int i = 1; i <= n; i++)
+            {
+                var p = new Vector3(x[i], from.Y + (end - from.Y) * i / n, way * z[i]);
+                points.Add(p);
+                // Its face: out from what it lies on, or from the head where it hangs clear.
+                var skin = Gradient(h.Under, p); var clear = Norm(new Vector3(p.X * 0.7f, 0, way * 0.08f));
+                normals.Add(Norm(clear.Lerp(Norm(new Vector3(skin.X * 0.6f, skin.Y * 0.5f, skin.Z)), Smooth(0.03f, 0.008f, h.Under(p.X, p.Y, p.Z)))));
+            }
+        }
+
         var locks = new List<Lock>();
         // Locks are grown side by side: each with its own random stream, drawn here in order.
         var jobs = new List<Func<Lock?>>();
@@ -275,8 +291,6 @@ public static class HairLocks
                 var r = new Random(s);
                 var (pts, nrm) = Grow(root, n, g, length, layer, r);
                 if (pts.Count < 3 || (root.Z > h.Cz && pts.Count * Step < g.Least)) return null;
-                // (One caught on the top of a shoulder would end there in a knot.)
-                if (g.Drapes && pts[^1].Y > h.Bottom + 0.06f) return null;
                 return shape(new Lock { Points = pts, Normals = nrm, Layer = layer, Seed = lockSeed });
             });
         }
@@ -293,7 +307,7 @@ public static class HairLocks
                 {
                     float s = Side(root.X);
                     // (The back of the head falls straight down, so the locks cover the middle of the back too.)
-                    var away = new Vector3(s * 0.9f * (1 - (bob ? 0.6f : 0.92f) * Smooth(0.02f, -0.05f, p.Z)), -0.15f - 0.5f * Smooth(0.0f, -0.06f, p.Z), -0.45f + 0.35f * Smooth(0.02f, -0.06f, p.Z));
+                    var away = new Vector3(s * 0.9f * (1 - (bob ? 0.97f : 0.92f) * Smooth(0.02f, -0.05f, p.Z)), -0.15f - 0.5f * Smooth(0.0f, -0.06f, p.Z), -0.45f + 0.35f * Smooth(0.02f, -0.06f, p.Z));
                     return away;
                 },
                 Lift = (travel, lay, p) => 0.0006f + lay * (0.0022f + 0.0035f * Smooth(0, 0.05f, travel)),
@@ -312,18 +326,28 @@ public static class HairLocks
             };
             // (Where a bob's fringe grows, nothing else does.)
             bool Fringed(Vector3 q) => bob && q.Z > h.Cz + 0.045f && MathF.Abs(q.X) < h.FaceHalf * 0.85f;
+            // Waves run together: neighbours bend at the same heights, each a little off its own way. Straight hair only wanders.
+            Lock Waved(Lock l)
+            {
+                if (style != "waves") { l.Phase = l.Seed * 6; l.WaveLength = 0.09f + l.Seed * 0.05f; return l; }
+                var root = l.Points[0];
+                float down = 0; for (int i = 1; i < l.Points.Count; i++) down += (l.Points[i] - l.Points[i - 1]).Length();
+                l.WaveLength = 0.076f + 0.006f * l.Seed;
+                l.Phase = -down / l.WaveLength * MathF.Tau + l.Points[^1].Y / 0.079f * -MathF.Tau + MathF.Atan2(root.X, root.Z - h.Cz) * 2.5f + (l.Seed - 0.5f) * 1.3f;
+                return l;
+            }
             float reach = h.Cy + h.Ry - h.Bottom + (bob ? 0.08f : 0.16f);
-            foreach (var layer in new[] { 0f, 0.35f, 0.7f, 1f })
-                foreach (var (p, n) in Roots(layer == 0 ? 60 : 68, q => q.Y > h.EyeY + 0.02f && !Fringed(q)))
+            foreach (var layer in new[] { 0.1f, 0.4f, 0.7f, 1f })
+                foreach (var (p, n) in Roots(layer < 0.2f ? 46 : 58, q => q.Y > h.EyeY + 0.02f && !Fringed(q)))
                 {
                     float len = reach * (0.92f + R() * 0.16f);
-                    float wave = style == "waves" ? 0.006f + R() * 0.003f : 0.0012f + R() * 0.0012f;
+                    float wave = style == "waves" ? 0.0055f + R() * 0.003f : 0.0012f + R() * 0.0012f;
                     float width = (bob ? 0.0085f : 0.009f) + R() * 0.006f;
                     Job(p, n, g, len, layer, l =>
                     {
-                        l.Width = width; l.Flat = 0.24f; l.Taper = bob ? 0.86f : 0.72f; l.Root = 0.45f; l.Point = bob ? 0.3f : 0.6f;
-                        l.Swell = bob ? 0.15f : 0.35f; l.Relief = 0.45f; l.Wave = wave; l.WaveLength = 0.05f + l.Seed * 0.03f; l.Sparse = layer * 0.35f;
-                        return l;
+                        l.Width = width; l.Flat = 0.24f; l.Taper = bob ? 0.86f : 0.6f + 0.15f * l.Seed; l.Root = 0.45f; l.Point = bob ? 0.3f : 0.85f;
+                        l.Swell = bob ? 0.15f : 0.35f; l.Relief = 0.45f; l.Wave = wave; l.Sparse = layer * 0.35f;
+                        return Waved(l);
                     });
                 }
             // From the hairline itself, finer: the edge of the hair is hairs, not an edge.
@@ -333,8 +357,8 @@ public static class HairLocks
                 float width = 0.0045f + R() * 0.004f, wave = style == "waves" ? 0.006f : 0.001f + R() * 0.002f;
                 Job(p, n, g, reach * (0.85f + R() * 0.2f), 0.4f + 0.6f * R(), l =>
                 {
-                    l.Width = width; l.Flat = 0.2f; l.Taper = 0.7f; l.Root = 0.6f; l.Point = 0.7f; l.Swell = 0.5f; l.Relief = 0.4f; l.Wave = wave; l.WaveLength = 0.05f + l.Seed * 0.04f; l.Sparse = 0.5f;
-                    return l;
+                    l.Width = width; l.Flat = 0.2f; l.Taper = 0.7f; l.Root = 0.6f; l.Point = 0.7f; l.Swell = 0.5f; l.Relief = 0.4f; l.Wave = wave; l.Sparse = 0.5f;
+                    return Waved(l);
                 });
             }
             // And either side of the part, over the crown, so it is a line and not a bare strip.
@@ -348,13 +372,13 @@ public static class HairLocks
                 Job(p, Gradient(h.Under, p), g, reach * (0.95f + R() * 0.12f), 0.35f + 0.65f * R(), l =>
                 {
                     l.Width = width; l.Flat = 0.22f; l.Taper = bob ? 0.86f : 0.72f; l.Root = 0.6f; l.Point = bob ? 0.3f : 0.6f;
-                    l.Swell = bob ? 0.15f : 0.4f; l.Relief = 0.4f; l.Wave = style == "waves" ? 0.006f : 0.0015f; l.WaveLength = 0.05f + l.Seed * 0.03f; l.Sparse = 0.25f;
-                    return l;
+                    l.Swell = bob ? 0.15f : 0.4f; l.Relief = 0.4f; l.Wave = style == "waves" ? 0.006f : 0.0015f; l.Sparse = 0.25f;
+                    return Waved(l);
                 });
             }
             // A few hairs that lie their own way over the rest.
             foreach (var (p, n) in Roots(26, q => q.Y > h.EyeY + 0.03f))
-                Job(p, n, g, reach * (0.7f + R() * 0.35f), 1.5f + 0.7f * R(), l => { l.Width = 0.0035f + l.Seed * 0.003f; l.Flat = 0.2f; l.Root = 0.7f; l.Relief = 0.3f; l.Wave = 0.002f + 0.004f * l.Seed; l.WaveLength = 0.07f; l.Sparse = 1; return l; });
+                Job(p, n, g, reach * (0.7f + R() * 0.35f), 1.5f + 0.7f * R(), l => { l.Width = 0.0035f + l.Seed * 0.003f; l.Flat = 0.2f; l.Root = 0.7f; l.Relief = 0.3f; l.Wave = 0.002f + 0.004f * l.Seed; l.Sparse = 1; return Waved(l); });
             if (bob)
             {
                 // The fringe: combed forward from the front of the crown and let fall over the forehead, its ends uneven.
@@ -547,7 +571,7 @@ public static class HairLocks
                 Hug = 1,
                 Cling = true,
             };
-            foreach (var (p, n) in Roots(880))
+            foreach (var (p, n) in Roots(1300))
             {
                 float top = Smooth(0.15f, 0.2f, p.Y);
                 float nape = Smooth(0.11f, 0.07f, p.Y) * Smooth(0.0f, -0.04f, p.Z);
@@ -556,7 +580,7 @@ public static class HairLocks
                 float layer = Math.Clamp(0.1f + 0.6f * R() + 0.3f * top, 0, 1);
                 float length = (0.022f + top * (sidePart ? 0.072f : 0.05f) * (0.7f + 0.6f * R())) * (1 - 0.45f * low) * (0.85f + 0.3f * R());
                 float inside = h.Line(p.X, p.Y, p.Z);
-                float width = (0.0034f + R() * 0.0022f) * (0.9f + top * 0.35f) * (1 - 0.25f * low);
+                float width = (0.0024f + R() * 0.0016f) * (0.9f + top * 0.35f) * (1 - 0.25f * low);
                 float taper = 0.35f + R() * 0.25f, sparse = 0.3f + 0.45f * R() + 0.2f * low;
                 float turn = (R() + R() - 1) * (sidePart ? 0.25f : 0.5f) * (0.35f + 0.65f * top);
                 Job(p, n, Tuft(0.009f * (0.5f + R()), R() * 0.004f, turn), length, layer, l => { l.Width = width; l.Flat = 0.24f; l.Taper = taper; l.Root = 0.7f; l.Relief = 0.3f; l.Point = 0.7f; l.Wave = 0.0012f * l.Seed; l.Sparse = sparse; return l; });
@@ -589,7 +613,18 @@ public static class HairLocks
         /// <summary>Along the lock 0..1, its shade, and how far across it from its middle, -1..1.</summary>
         public readonly List<float> Along = new(), Shade = new(), Across = new();
         public readonly List<int> LockOf = new(), Indices = new();
+        /// <summary>
+        /// The same locks for farther off (<see cref="HairFar.Errors"/>): fewer rings along, then only their sides; then a few hundred
+        /// broad ones in place of them all, with points of their own, and fewer of those.
+        /// </summary>
+        public readonly List<int>[] Far = [new(), new(), new(), new()];
     }
+
+    /// <summary>How far each cut of a lock may stray from its path (metres): the nearest, then the ones for farther off.</summary>
+    const float Nearest = 0.0008f;
+    static readonly float[] Stray = [0.0022f, 0.0045f, 0.013f, 0.022f];
+    /// <summary>About how many broad locks stand in for a whole head of them.</summary>
+    const int Broad = 170;
 
     static List<Vector3> Resample(List<Vector3> pts, int count)
     {
@@ -613,7 +648,9 @@ public static class HairLocks
     public static Swept Mesh(Head h, List<Lock> locks)
     {
         var parts = new Swept[locks.Count];
-        Parallel.For(0, locks.Count, li => parts[li] = SweepOne(h, locks[li], li));
+        // (Curls stand out from the volume and make its outline: more of them stay.)
+        int one = locks.Exists(l => l.Coil is not null) ? 2 : Math.Max(2, (locks.Count + Broad - 1) / Broad);
+        Parallel.For(0, locks.Count, li => parts[li] = SweepOne(h, locks[li], li, one));
         var all = new Swept();
         foreach (var s in parts)
         {
@@ -621,19 +658,19 @@ public static class HairLocks
             all.Positions.AddRange(s.Positions); all.Normals.AddRange(s.Normals); all.Tangents.AddRange(s.Tangents); all.Uvs.AddRange(s.Uvs);
             all.Along.AddRange(s.Along); all.Across.AddRange(s.Across); all.Shade.AddRange(s.Shade); all.LockOf.AddRange(s.LockOf);
             foreach (var i in s.Indices) all.Indices.Add(i + baseAt);
+            for (int l = 0; l < all.Far.Length; l++) foreach (var i in s.Far[l]) all.Far[l].Add(i + baseAt);
         }
         return all;
     }
 
-    static Swept SweepOne(Head h, Lock lk, int index)
+    static Swept SweepOne(Head h, Lock lk, int index, int one)
     {
         var s = new Swept();
         var pts = lk.Points;
         float length = 0;
         for (int i = 1; i < pts.Count; i++) length += (pts[i] - pts[i - 1]).Length();
         if (length < 0.004f) return s;
-        // (Long hanging locks bend gently: a ring every 9 mm is enough, and they are most of a figure's points.)
-        int count = Math.Max(6, Math.Min(160, (int)MathF.Round(length / (lk.Coil is null ? lk.Wave > 0.004f ? 0.006f : length > 0.18f ? 0.009f : 0.0055f : 0.0012f))));
+        int count = Math.Max(6, Math.Min(160, (int)MathF.Round(length / (lk.Coil is null ? length > 0.18f ? 0.0065f : 0.005f : 0.0012f))));
         var at = Resample(pts, count);
         // Rounded, so a lock bends in smooth curves.
         for (int pass = 0; pass < 4; pass++)
@@ -661,76 +698,141 @@ public static class HairLocks
                 float v = i / (float)(count - 1);
                 var t = Norm(at[Math.Min(count - 1, i + 1)] - at[Math.Max(0, i - 1)]);
                 var side = t.Cross(Flatten(ups[i], t).Normalized());
-                at[i] += side * (lk.Wave * Smooth(0.15f, 0.45f, v) * MathF.Sin(v * length / lk.WaveLength * MathF.Tau + lk.Seed * 6));
+                at[i] += side * (lk.Wave * Smooth(0.15f, 0.45f, v) * MathF.Sin(v * length / lk.WaveLength * MathF.Tau + lk.Phase));
             }
+        bool broad = index % one == 0;
+        float grown = MathF.Min(3, 0.4f + 0.7f * one);
         if (lk.Coil is { } coil)
         {
-            // The coil's wire wound round the path, then swept round as a thin tube.
-            var wire = new List<Vector3>();
-            var wn = new List<Vector3>();
-            int turnsSteps = Math.Max(count, (int)(coil.Turns * 10));
-            var path = Resample(at, turnsSteps);
-            for (int i = 0; i < turnsSteps; i++)
+            // A curl is a flat ribbon of hairs wound round the path, its face out. (A few steps a turn: it is shaded round.)
+            const int Turn = 8;
+            int steps = Math.Max(12, (int)MathF.Round(coil.Turns * Turn));
+            var path = Resample(at, steps);
+            var wire = new Vector3[steps]; var outs = new Vector3[steps]; var rank = new float[steps];
+            for (int i = 0; i < steps; i++)
             {
-                float v = i / (float)(turnsSteps - 1);
-                var t = Norm(path[Math.Min(turnsSteps - 1, i + 1)] - path[Math.Max(0, i - 1)]);
+                float v = i / (float)(steps - 1);
+                var t = Norm(path[Math.Min(steps - 1, i + 1)] - path[Math.Max(0, i - 1)]);
                 var up = Norm(Flatten(ups[Math.Min(count - 1, (int)(v * (count - 1)))], t));
                 var side = t.Cross(up);
                 float a = v * coil.Turns * MathF.Tau + lk.Seed * 6;
                 float r = coil.Radius * (0.6f + 0.4f * Smooth(0, 0.2f, v));
                 var dir = side * MathF.Cos(a) + up * MathF.Sin(a);
-                wire.Add(path[i] + dir * r);
-                wn.Add(up);
+                wire[i] = path[i] + dir * r;
+                outs[i] = dir;
+                // (Farther off: four steps a turn, then about one, then a broad ribbon down the path.)
+                rank[i] = i == 0 || i == steps - 1 ? 1 : i % 5 == 0 ? Stray[1] * 1.1f : i % 2 == 0 ? Stray[0] * 1.1f : Nearest * 1.1f;
             }
-            Tube(s, h, wire, wn, _ => coil.Wire * 0.5f, 1, 4, lk, index, 0.2f);
+            Ribbon(s, h, wire, outs, rank, v => coil.Wire * (0.55f + 0.45f * Smooth(0, 0.1f, v)) * MathF.Sqrt(MathF.Max(0.02f, 1 - Smooth(0.8f, 1, v) * 0.96f)), 2, lk, index, Own(s));
+            if (broad)
+            {
+                float Curl(float v) => (coil.Radius + coil.Wire * 0.5f) * (0.6f + 0.4f * Smooth(0, 0.2f, v)) * 1.7f;
+                Ribbon(s, h, at.ToArray(), ups, Ranks(Curl), Curl, 2, lk, index, Wide(s));
+            }
             return s;
         }
-        Ribbon(s, h, at, ups, v =>
+        float WidthAt(float v)
         {
             float rootGrow = lk.Root + (1 - lk.Root) * Smooth(0, 0.2f, v);
             float tipT = (v - lk.Taper) / MathF.Max(1e-3f, 1 - lk.Taper);
             float tip = tipT <= 0 ? 1 : MathF.Pow(MathF.Max(0, 1 - tipT), lk.Point) * (1 - 0.25f * tipT * (1 - tipT));
             float swell = 1 + lk.Swell * Smooth(0.3f, 0.85f, v);
             return MathF.Max(lk.Width * rootGrow * tip * swell, 0.00015f);
-        }, lk.Flat, lk, index, lk.Relief);
+        }
+        Ribbon(s, h, at.ToArray(), ups, Ranks(WidthAt), WidthAt, lk.Width < 0.0055f ? 2 : 3, lk, index, Own(s));
+        if (broad)
+        {
+            // (No broader at its root: along the hairline it would come down over the forehead.)
+            float Broader(float v) => WidthAt(v) * (1 + (grown - 1) * Smooth(0, 0.25f, v));
+            Ribbon(s, h, at.ToArray(), ups, Ranks(Broader), Broader, 2, lk, index, Wide(s));
+        }
         return s;
+
+        // Rings only where it bends, turns or narrows: what each one is worth is how far the lock would stray without it.
+        float[] Ranks(Func<float, float> width)
+        {
+            var left = new Vector3[count]; var right = new Vector3[count]; var rank = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                var t = Norm(at[Math.Min(count - 1, i + 1)] - at[Math.Max(0, i - 1)]);
+                var side = t.Cross(Norm(Flatten(ups[i], t))) * width(i / (float)(count - 1));
+                left[i] = at[i] - side; right[i] = at[i] + side;
+            }
+            rank[0] = rank[^1] = 1;
+            void Split(int a, int b, float most)
+            {
+                if (b - a < 2) return;
+                float far = 0; int where = a + 1;
+                for (int i = a + 1; i < b; i++)
+                {
+                    float d = MathF.Max(Off(at[i], at[a], at[b]), MathF.Max(Off(left[i], left[a], left[b]), Off(right[i], right[a], right[b])));
+                    if (d > far) { far = d; where = i; }
+                }
+                rank[where] = MathF.Min(most, far);
+                if (far < Nearest) return;
+                Split(a, where, rank[where]); Split(where, b, rank[where]);
+            }
+            Split(0, count - 1, 1);
+            return rank;
+        }
+        (List<int>, float, bool)[] Own(Swept to) => [(to.Indices, 0, false), (to.Far[0], Stray[0], false), (to.Far[1], Stray[1], true)];
+        // (Across the street every other one of them will do.)
+        (List<int>, float, bool)[] Wide(Swept to) => index % (one * 2) == 0 ? [(to.Far[2], Stray[2], true), (to.Far[3], Stray[3], true)] : [(to.Far[2], Stray[2], true)];
+    }
+
+    /// <summary>How far a point is off the straight from one to another.</summary>
+    static float Off(Vector3 p, Vector3 a, Vector3 b)
+    {
+        var ab = b - a; float l = ab.LengthSquared();
+        float t = l < 1e-12f ? 0 : Math.Clamp((p - a).Dot(ab) / l, 0, 1);
+        return (a + ab * t - p).Length();
     }
 
     /// <summary>
-    /// A lock as a bowed ribbon, five points across: its hairs, and the gaps between them at its edges and its end, are
-    /// drawn on it (<see cref="Surfaces.HairShader"/>).
+    /// A lock as a bowed ribbon, two or three points across: its hairs, and the gaps between them at its edges and its end, are
+    /// drawn on it (<see cref="Surfaces.HairShader"/>). A ring is made where its rank says the nearest of its cuts needs it.
     /// </summary>
-    static void Ribbon(Swept s, Head h, List<Vector3> centre, Vector3[] ups, Func<float, float> widthAt, float flat, Lock lk, int index, float relief)
+    static void Ribbon(Swept s, Head h, Vector3[] centre, Vector3[] ups, float[] rank, Func<float, float> widthAt, int wide, Lock lk, int index, (List<int> To, float Least, bool Sides)[] cuts)
     {
-        int n = centre.Count, baseAt = s.Positions.Count;
-        // (A fine one needs only its middle and its sides.)
-        int wide = lk.Width < 0.0062f ? 3 : 5;
         const float Bow = 0.055f;
-        for (int i = 0; i < n; i++)
+        // The hairs come out of the head over its first few millimetres, whatever its length: the pattern runs fast there.
+        const float Out = 0.004f, Shown = 0.054f;
+        int n = centre.Length;
+        var rings = new List<(int At, float Rank)>();
+        float length = 0;
+        var run = new float[n];
+        for (int i = 1; i < n; i++) run[i] = length += (centre[i] - centre[i - 1]).Length();
+        int first = 1;
+        while (first < n - 2 && run[first] < Out) first++;
+        float least = cuts[0].Least > 0 ? cuts[0].Least : lk.Wave > 0.004f ? Nearest * 1.6f : Nearest;
+        for (int i = 0; i < n; i++) if (rank[i] > least || i == first && cuts[0].Least == 0) rings.Add((i, rank[i]));
+        int baseAt = s.Positions.Count;
+        foreach (var (i, _) in rings)
         {
-            float v = i / (float)(n - 1);
+            float v = run[i] / length;
             var t = Norm(centre[Math.Min(n - 1, i + 1)] - centre[Math.Max(0, i - 1)]);
             var up = Norm(Flatten(ups[i], t));
             var side = t.Cross(up);
-            float w = widthAt(v), hgt = w * flat;
-            float rel = relief * (0.25f + 0.75f * Smooth(0.04f, 0.4f, v));
+            float w = widthAt(v), hgt = w * lk.Flat;
+            float rel = lk.Relief * (0.25f + 0.75f * Smooth(0.04f, 0.4f, v));
+            float along = i <= first ? Shown * run[i] / run[first] : Shown + (1 - Shown) * (run[i] - run[first]) / MathF.Max(1e-4f, length - run[first]);
             for (int k = 0; k < wide; k++)
             {
                 float c = k / (wide - 1f) * 2 - 1, x = c * w;
-                var p = centre[i] + side * x + up * (hgt * (1 - c * c) - x * x / (2 * Bow));
-                var own = Norm(up + side * (2 * flat * c));
+                var p = centre[i] + side * x + up * (hgt * (wide == 2 ? 0.4f : 1 - c * c) - 0.5f * x * x / (2 * Bow));
+                var own = Norm(up + side * (2 * lk.Flat * c));
                 var bent = Norm(up + side * (x / Bow));
-                var whole = lk.Mass > 0 ? Norm(bent.Lerp(Mass(h, p), lk.Mass)) : bent;
+                var whole = lk.Coil is not null ? Norm(up + ups[0] * 0.1f + Mass(h, p) * 0.35f) : lk.Mass > 0 ? Norm(bent.Lerp(Mass(h, p), lk.Mass)) : bent;
                 var nrm = Norm(whole + (own + side * c * 0.5f) * rel);
                 s.Positions.Add(p);
                 s.Normals.Add(nrm);
                 // The highlight runs along the tangent. Below the chin, where locks fan over the shoulders
                 // at many angles, it follows the hair's fall as a whole as much as the lock's own way, so
                 // crossing locks do not light up in separate blocks.
-                float fan = lk.Mass * 0.92f * Smooth(h.ChinY + 0.02f, h.ChinY - 0.05f, p.Y);
+                float fan = lk.Coil is null ? lk.Mass * 0.92f * Smooth(h.ChinY + 0.02f, h.ChinY - 0.05f, p.Y) : 0;
                 var flow = Vector3.Down.Dot(t) > 0 ? Vector3.Down : Vector3.Up;
                 s.Tangents.Add(Norm(Flatten(fan > 0 ? Norm(t.Lerp(flow, fan)) : t, nrm)));
-                s.Uvs.Add(new Vector2(lk.Seed * 3 + c * lk.Width * 40, v * 4));
+                s.Uvs.Add(new Vector2(lk.Seed * 3 + c * lk.Width * 40, along * 4));
                 s.Along.Add(v);
                 s.Across.Add(c);
                 // Darker deep in the hair, lighter on the outer layers.
@@ -738,69 +840,22 @@ public static class HairLocks
                 s.LockOf.Add(index);
             }
         }
-        for (int i = 0; i + 1 < n; i++)
-            for (int k = 0; k + 1 < wide; k++)
-            {
-                int a = baseAt + i * wide + k, b = a + 1, c = a + wide, d = b + wide;
-                // (Clockwise seen from outside: across runs the other way from a tube's sides.)
-                s.Indices.Add(a); s.Indices.Add(c); s.Indices.Add(b);
-                s.Indices.Add(b); s.Indices.Add(c); s.Indices.Add(d);
-            }
-    }
-
-    static void Tube(Swept s, Head h, List<Vector3> centre, List<Vector3> ups, Func<float, float> widthAt, float flat, int sides, Lock lk, int index, float relief)
-    {
-        int n = centre.Count;
-        int baseAt = s.Positions.Count;
-        const float Bow = 0.055f;
-        for (int i = 0; i < n; i++)
+        // (Clockwise seen from outside.)
+        void Strip(List<int> to, float stray, bool sides)
         {
-            float v = i / (float)(n - 1);
-            var t = Norm(centre[Math.Min(n - 1, i + 1)] - centre[Math.Max(0, i - 1)]);
-            var up = Norm(Flatten(ups[Math.Min(ups.Count - 1, i)], t));
-            var side = t.Cross(up);
-            float w = widthAt(v) * (i == 0 ? 0.4f : 1);
-            float hgt = MathF.Max(w * flat, 0.0001f);
-            float rel = relief * (0.25f + 0.75f * Smooth(0.04f, 0.4f, v));
-            for (int k = 0; k < sides; k++)
+            int last = 0;
+            for (int r = 1; r < rings.Count; r++)
             {
-                float th = k / (float)sides * MathF.Tau;
-                float a = th - 0.28f * MathF.Sin(2 * th);
-                float c = MathF.Cos(a), sn = MathF.Sin(a);
-                float hs = sn > 0 ? hgt : hgt * 0.3f;
-                float x = c * w;
-                // A broad lock bows to follow the head's curve.
-                float sag = flat < 0.9f ? x * x / (2 * Bow) : 0;
-                var p = centre[i] + side * x + up * (sn * hs - sag);
-                var own = Norm(side * (c / w) + up * (sn / hs));
-                var bent = Norm(up + side * (x / Bow));
-                var whole = lk.Mass > 0 ? Norm(bent.Lerp(Mass(h, p), lk.Mass)) : bent;
-                var nrm = sn >= 0 ? Norm(whole + own * rel) : Norm(whole + own * 0.1f);
-                if (flat >= 0.9f) nrm = Norm(own * 0.6f + whole * 0.4f);
-                s.Positions.Add(p);
-                s.Normals.Add(nrm);
-                // The highlight runs along the tangent. Below the chin, where locks fan over the shoulders
-                // at many angles, it follows the hair's fall as a whole as much as the lock's own way, so
-                // crossing locks do not light up in separate blocks.
-                float fan = lk.Mass * 0.92f * Smooth(h.ChinY + 0.02f, h.ChinY - 0.05f, p.Y);
-                var flow = Vector3.Down.Dot(t) > 0 ? Vector3.Down : Vector3.Up;
-                s.Tangents.Add(Norm(Flatten(fan > 0 ? Norm(t.Lerp(flow, fan)) : t, nrm)));
-                s.Uvs.Add(new Vector2((lk.Seed * 3 + c * w * 40) , v * 4));
-                s.Along.Add(v);
-                s.Across.Add(0);
-                // Darker deep in the hair and underneath, lighter on the outer layers.
-                s.Shade.Add((0.8f + 0.2f * lk.Layer) * (sn >= 0 ? 1 : 0.8f) * (0.94f + 0.12f * lk.Seed));
-                s.LockOf.Add(index);
+                if (rings[r].Rank <= stray && r != rings.Count - 1) continue;
+                for (int k = 0; k + 1 < wide; k += sides ? wide - 1 : 1)
+                {
+                    int a = baseAt + last * wide + k, b = a + (sides ? wide - 1 : 1), c = a + (r - last) * wide, d = b + (r - last) * wide;
+                    to.Add(a); to.Add(c); to.Add(b);
+                    to.Add(b); to.Add(c); to.Add(d);
+                }
+                last = r;
             }
         }
-        for (int i = 0; i + 1 < n; i++)
-            for (int k = 0; k < sides; k++)
-            {
-                int a = baseAt + i * sides + k, b = baseAt + i * sides + (k + 1) % sides;
-                int c = a + sides, d = b + sides;
-                // (Godot winds its front faces clockwise seen from outside.)
-                s.Indices.Add(a); s.Indices.Add(b); s.Indices.Add(c);
-                s.Indices.Add(b); s.Indices.Add(d); s.Indices.Add(c);
-            }
+        foreach (var (to, stray, sides) in cuts) Strip(to, stray, sides);
     }
 }

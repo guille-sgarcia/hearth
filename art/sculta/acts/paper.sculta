@@ -1,0 +1,4 @@
+# A few sheets, written on. The foot is z = 0.
+units("m")
+paper_sheet = box(0.210, 0.290, 0.004) | move((0, 0, 0.002)) | mat("paper_white", color=(0.940, 0.930, 0.890), roughness=0.9)
+paper_lines = union([box(0.150 - 0.012 * (i % 3), 0.0025, 0.0006) | move((-0.010 - 0.006 * (i % 3), 0.105 - 0.020 * i, 0.0043)) for i in range(7)]) | mat("paper_ink", color=(0.200, 0.250, 0.420), roughness=0.8)
