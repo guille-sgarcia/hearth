@@ -63,7 +63,10 @@ public partial class Figure
         foreach (var (node, _, _) in _near)
         {
             _light[node][0].VisibilityRangeBegin = 0;
+            var mesh = node.Mesh;
             node.Mesh = null;
+            // (Nothing else holds it, but what this side keeps of it would hold the card's memory until the next collection.)
+            mesh?.Dispose();
         }
     }
 

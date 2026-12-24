@@ -94,7 +94,7 @@ public sealed class FigureMesh
     /// </summary>
     public void MakeLods()
     {
-        if (NoLods || _stepped || Lods.Length > 0 || Bare || Triangles < Few) return;
+        if (NoLods || _stepped || Lods.Length > 0 || Triangles < Few) return;
         _stepped = true;
         using var lap = Prof.Lap("lods");
         var made = new List<(float, int[])>();

@@ -18,8 +18,11 @@ public static class FigureShade
 
     /// <summary>How far the shape may be out, in body metres, close by (the shadow of a nose or a chin is looked at) and from the first swap on.</summary>
     static readonly float[] Errors = [0.0025f, 0.011f];
-    /// <summary>And the coarser cuts each of the two steps down to, as the renderer sees fit.</summary>
-    static readonly float[][] Steps = [[0.006f, 0.012f, 0.025f], [0.025f, 0.05f]];
+    /// <summary>
+    /// And the coarser cuts the first steps down to, taken from the pieces' own. The far one has its own made, once, at the
+    /// cut: the pieces' stop too soon for it, and it is small.
+    /// </summary>
+    static readonly float[][] Steps = [[0.006f, 0.012f, 0.025f], []];
 
     public static FigureMesh?[] Of(IEnumerable<FigureMesh?> meshes)
     {
@@ -31,7 +34,6 @@ public static class FigureShade
     {
         var verts = new List<Vector3>(); var normals = new List<Vector3>();
         var bones = new List<ushort>(); var weights = new List<ushort>();
-        // (The pieces' own coarser cuts are all it takes: nothing is made coarser here.)
         var levels = steps.Prepend(error).Select(e => (Error: e, Index: new List<int>())).ToArray();
         var at = new Dictionary<Vector3, int>();
         foreach (var m in meshes)
@@ -75,7 +77,9 @@ public static class FigureShade
         int last = main.Count;
         foreach (var (within, index) in levels.Skip(1)) if (index.Count > 0 && index.Count < last * 0.85f) { lods.Add((within, index.ToArray())); last = index.Count; }
         if (Field.Check) GD.Print($"Shade: {verts.Count} vertices, {main.Count / 3} triangles at {error * 1000:0.0} mm");
-        return new FigureMesh { Verts = verts.ToArray(), Normals = normals.ToArray(), Bones = bones.ToArray(), Weights = weights.ToArray(), Index = main.ToArray(), Lods = lods.ToArray(), Bare = true };
+        var shade = new FigureMesh { Verts = verts.ToArray(), Normals = normals.ToArray(), Bones = bones.ToArray(), Weights = weights.ToArray(), Index = main.ToArray(), Lods = lods.ToArray(), Bare = true };
+        shade.MakeLods();
+        return shade;
     }
 
     /// <summary>Two-sided (a hem or a lock is one sheet) and nothing else.</summary>
