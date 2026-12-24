@@ -89,6 +89,10 @@ public partial class LookPreview : Node3D
         _season = new SeasonLook(_lane.Materials);
         _lane.Batches.Also(FrontSteps.Mount(city, this));
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        // Each still jumps to another hour: take the new sky's light whole at once, or it is lit by the last still's.
+        _air.Env.Sky.ProcessMode = Sky.ProcessModeEnum.Quality;
+        RenderingServer.EnvironmentSetSdfgiFramesToConverge(RenderingServer.EnvironmentSdfgiFramesToConverge.Converge5Frames);
+        RenderingServer.EnvironmentSetSdfgiFramesToUpdateLight(RenderingServer.EnvironmentSdfgiFramesToUpdateLight.UpdateLightIn1Frame);
         (_gi, _ao) = (_air.Env.SdfgiEnabled, _air.Env.SsaoEnabled);
         Go(0);
     }
