@@ -81,6 +81,8 @@ public static class HomePurse
 
     // ---- what a day costs --------------------------------------------------------------------------
 
+    const double LITTLE = 2;
+
     /// <summary>What the coming morning would take from this household, as things stand.</summary>
     public static List<HomeCost> CostsOf(World world, string householdId)
     {
@@ -90,6 +92,8 @@ public static class HomePurse
         double food = 0;
         foreach (var agent in world.Agents) if (agent.HouseholdId == householdId) food += LifeStages.StageOf(agent) == "child" ? FOOD_CHILD : FOOD;
         if (food > 0) list.Add(new("food", "Food", food));
+        var little = Family.On(world) ? Family.InfantsAt(world, householdId).Count((infant) => !Care.Away(world, infant)) : 0;
+        if (little > 0) list.Add(new("little", little == 1 ? "Milk and nappies" : "Milk and nappies for two", little * LITTLE));
         if (home.Tenure == "own") list.Add(new("upkeep", "Upkeep of the house", Math.Max(1, JsMath.Round(HomeHousing.RentMarks(home.HomeChunkId) / UPKEEP_SHARE))));
         double better = 0;
         if (world.Life?.Purse is { } book)
@@ -199,6 +203,7 @@ public static class HomePurse
         if (obj == null || BetterOf(world, agent, obj) is not { } buy) return (false, "There is no better one to be had");
         if (!Link.SpendPurse(world, agent, buy.Marks, agent.HomeChunkId, "better")) return (false, $"{buy.Label} is {JsNumber.Format(buy.Marks)} marks. {buy.Why}");
         Book(world).Better[obj.Id] = Grade(world, obj.Id) + 1;
+        HomeRooms.Forget(world);
         foreach (var other in world.Agents)
             if (other.HouseholdId == agent.HouseholdId) Life.AddMoodlet(world, other, "new-piece", $"{buy.Label}, new", 5, "happy", 1440);
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId)?.Name ?? "home";

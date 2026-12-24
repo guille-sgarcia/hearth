@@ -53,6 +53,8 @@ public sealed class PicturePanel
     PictureSettings settings = PictureSettings.Load();
     readonly List<(Button Button, Func<bool> On)> marks = new();
     readonly Label qualityNote;
+    readonly ScrollContainer scroll;
+    readonly VBoxContainer body;
 
     static readonly (PictureQuality Quality, string Label, string Note)[] Qualities =
     {
@@ -72,14 +74,18 @@ public sealed class PicturePanel
         var column = Column(0);
         Root.AddChild(column);
 
-        var header = Row(8);
         var title = Text("PanelTitle", "Picture and sound");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        header.AddChild(close);
-        column.AddChild(header);
+        column.AddChild(Header("gear-six", title, () => Toggle(false)));
+        // Under its title it scrolls when the window is short.
+        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        column.AddChild(scroll);
+        body = Column(0);
+        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var inset = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        inset.AddThemeConstantOverride("margin_right", 10);
+        inset.AddChild(body);
+        scroll.AddChild(inset);
+        column = body;
 
         qualityNote = Text("NoteLabel", "", wrap: true);
         Section(column, "Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
@@ -103,7 +109,7 @@ public sealed class PicturePanel
     {
         column.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
         var section = Column(6);
-        section.AddChild(Text("SectionLabel", "SOUND"));
+        section.AddChild(Text("SectionLabel", "Sound"));
         var s = Hearth.Audio.Soundscape.Settings;
         (string Label, Func<float> Get, Action<float> Set)[] rows =
         {
@@ -142,7 +148,7 @@ public sealed class PicturePanel
         var rule = new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore };
         column.AddChild(rule);
         var section = Column(8);
-        section.AddChild(Text("SectionLabel", heading.ToUpperInvariant()));
+        section.AddChild(Text("SectionLabel", heading));
         var group = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         group.AddThemeConstantOverride("h_separation", 6);
         group.AddThemeConstantOverride("v_separation", 6);
@@ -193,9 +199,12 @@ public sealed class PicturePanel
         }
     }
 
-    public void Layout(Vector2 size)
+    public void Layout(Vector2 size, float shelf)
     {
-        var w = Mathf.Min(300, size.X - 36);
+        var w = Mathf.Min(310, size.X - 36);
+        scroll.CustomMinimumSize = Vector2.Zero;
+        var around = Root.GetCombinedMinimumSize().Y;
+        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, size.Y - shelf - 18 - 14 - around)));
         Root.Size = new Vector2(w, 0);
         Root.Size = new Vector2(w, Root.GetCombinedMinimumSize().Y);
         Root.Position = new Vector2(size.X - 18 - w, 18);

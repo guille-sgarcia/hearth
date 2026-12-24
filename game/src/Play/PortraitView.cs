@@ -5,7 +5,8 @@ namespace Hearth.Play;
 /// <summary>
 /// The HUD's live portrait (renderPortrait in the web build): a small viewport on the same world,
 /// a camera in front of the controlled person's face, redrawn a few times a second.
-/// <para>It sees only the people (<see cref="Layer"/>, set on every figure's meshes by <see cref="Watch"/>)
+/// <para>It sees only the person it is of (<see cref="Layer"/>, set on their meshes alone by <see cref="Show"/> and
+/// <see cref="Watch"/>: someone in a talk stands where its camera is, and the picture was the back of their head)
 /// against a plain backdrop, lit by the lane's sun and lamps and a fill of its own, with its own light <see cref="Environment"/>:
 /// the lane's tonemap without SDFGI, volumetric fog, SSR, SSIL, SSAO or glow. Every
 /// viewport keeps its own buffers for those effects, and every surface it draws needs pipelines for its
@@ -18,8 +19,11 @@ public partial class PortraitView : SubViewport
     readonly PeopleView _people;
     readonly Environment? _lane;
     readonly Environment _light = new();
+    /// <summary>How far under the face the view is centred, so the chin clears the mood's word (metres).</summary>
+    const float Sill = 0.04f;
+
     readonly Camera3D _eye = new() { Fov = 26, Near = 0.05f, Far = 30, CullMask = Layer };
-    /// <summary>The render layer people are drawn on besides the first (layer 11).</summary>
+    /// <summary>The render layer the person in the picture is drawn on besides the first (layer 11).</summary>
     public const uint Layer = 1u << 10;
     /// <summary>The portrait's backdrop, a warm paper.</summary>
     static readonly Color Backdrop = Color.FromHtml("#e8dccb");
@@ -39,11 +43,39 @@ public partial class PortraitView : SubViewport
         Msaa3D = Msaa.Msaa2X;
     }
 
-    /// <summary>Puts every mesh that enters <paramref name="people"/> on the portrait's layer too.</summary>
-    public static void Watch(SceneTree tree, Node people) => tree.NodeAdded += (node) =>
+    /// <summary>Whose picture it is.</summary>
+    Node? _shown;
+
+    /// <summary>Keeps the portrait's layer right on every mesh that enters the tree under <paramref name="people"/>.</summary>
+    public void Watch(SceneTree tree, Node people) => tree.NodeAdded += (node) =>
     {
-        if (node is VisualInstance3D visual && people.IsAncestorOf(visual)) visual.Layers |= Layer;
+        if (node is VisualInstance3D visual && people.IsAncestorOf(visual)) Mark(visual);
     };
+
+    void Mark(VisualInstance3D visual)
+    {
+        // (Not a sleeper's cover: seen from over the pillow it hides half the face.)
+        bool seen = visual is not Hearth.People.DuvetView && visual.GetParent() is not Hearth.People.DuvetView
+            && _shown is { } shown && IsInstanceValid(shown) && shown.IsAncestorOf(visual);
+        uint layers = seen ? visual.Layers | Layer : visual.Layers & ~Layer;
+        if (layers != visual.Layers) visual.Layers = layers;
+    }
+
+    /// <summary>The picture is of this person from now on, and of nobody else.</summary>
+    void Show(Node person)
+    {
+        if (ReferenceEquals(_shown, person)) return;
+        var before = _shown;
+        _shown = person;
+        if (before is not null && IsInstanceValid(before)) MarkAll(before);
+        MarkAll(person);
+    }
+
+    void MarkAll(Node node)
+    {
+        if (node is VisualInstance3D visual) Mark(visual);
+        foreach (var child in node.GetChildren(true)) MarkAll(child);
+    }
 
     public Texture2D Texture => GetTexture();
 
@@ -82,18 +114,28 @@ public partial class PortraitView : SubViewport
         _clock -= delta;
         if (_clock > 0 || id == null) return;
         _clock = 0.35;
+        // (At the end of the frame, once people have taken this frame's pose: aimed before it, the picture was empty when someone sat up out of bed in one step.)
+        Callable.From(() => Aim(id)).CallDeferred();
+    }
+
+    void Aim(string id)
+    {
         foreach (var (who, person) in _people.People())
         {
             if (who != id || person.Figure is not { } figure) continue;
-            var head = figure.HeadAttach.GlobalPosition + new Vector3(0, 0.06f, 0);
+            Show(person);
+            // (From the pose, not the attachment, which follows a frame late.)
+            var head = person.HeadWorld;
+            var faces = figure.Skeleton.GlobalBasis * figure.Skeleton.GetBoneGlobalPose(Hearth.People.Bone.Head).Basis;
             // Where the face looks (the head turns to a talk partner while the body keeps its heading),
             // else the body's heading.
-            var ahead = figure.HeadAttach.GlobalBasis.Z.Normalized();
-            // Lying down, the face looks at the ceiling: seen from there, the crown of the head at the top.
-            bool lying = ahead.Y > 0.75f;
+            var ahead = faces.Z.Normalized();
+            // Lying down (on the back or on a side, or half up from it), the face is looked at as it lies, the crown at the top.
+            bool lying = faces.Y.Normalized().Y < 0.6f;
             if (lying)
             {
-                _eye.LookAtFromPosition(head + ahead * 0.95f, head, figure.HeadAttach.GlobalBasis.Y.Normalized());
+                var under = head - faces.Y.Normalized() * Sill;
+                _eye.LookAtFromPosition(under + ahead * 0.95f, under, faces.Y.Normalized());
                 Redraw();
                 return;
             }
@@ -102,7 +144,8 @@ public partial class PortraitView : SubViewport
             ahead.Y = 0;
             ahead = ahead.LengthSquared() < 1e-4f ? Vector3.Back : ahead.Normalized();
             var at = head + ahead * 0.95f + new Vector3(0, 0.08f, 0);
-            _eye.LookAtFromPosition(at, head, Vector3.Up);
+            var drop = Vector3.Down * Sill;
+            _eye.LookAtFromPosition(at + drop, head + drop, Vector3.Up);
             Redraw();
             return;
         }

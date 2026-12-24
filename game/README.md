@@ -267,9 +267,10 @@ hud.PortraitTexture = portraitViewport.GetTexture();   // optional live portrait
 - **Parts.** The shelf (mood, portrait, purse that counts, rent note, Buy/Play, need bars that ease, pace and clock, Follow/Upper/Cut, bonds, the journal), `DutyPanel` (the workplace board), `ActionCard` (object, person, stair and floor cards, and the Stop/Drop pills), toasts, `HouseholdMenus` (People and Homes) and `PicturePanel`.
 - **Goals, lines, alerts, guide.** `LifePanel` shows the goal and its open step, and ▾ opens every cause of the mood. `GoalsPanel` (from the life panel) has the household's goals, steps, perks, the goals on offer and Have people round. `PopLines` draws the small lines over heads (Picture panel, Lines over people: Show or Hide), with the short `ui-*` sounds. `AsideColumn`, bottom right, holds the alerts (press one to go there) and the first-day guide. The queue keeps clear of it. The evening's recap has the bottom of that corner and the column stands on it; when the town board comes down to meet it, the guide shows only its head and then only the most pressing alerts stay. `PursePanel` opens from the marks under the portrait; a piece's card offers a better one too.
 - **Pop-ups.** As in hud.ts: opening one closes the others, Escape closes them all, a click outside closes People and Homes. Tab starts keyboard focus on the shelf (or the open pop-up); focus rings show only while moving with the keyboard. Space holds or lets the day run, 1–3 set the pace.
-- **Look.** `ui/hearth.theme` is `HudTheme.Build()` saved: Outfit and Fraunces (`ui/fonts`, OFL), style.css's paper, ink and greens, rounded panels and pill buttons with hover, press and focus styles. Edit `HudTheme.cs`, then re-save with `godot --headless --path . res://scenes/HudPreview.tscn -- --write-theme`.
+- **Look.** `ui/hearth.theme` is `HudTheme.Build()` saved: Outfit for text and Bricolage Grotesque for titles (`ui/fonts`, OFL). There are two grounds. Anything opened over the street is clear paper with green for what is chosen; the shelf is a dark evening strip (`HudTheme.Night`, set on the shelf over the main theme) with lamp amber for what is on. Each panel has at most one `PrimaryButton`; the rest are tinted or plain. Icons (`HudIcons`, `ui/icons`, Phosphor, MIT) are white pictures tinted where they are shown; `HudIcons.Action` picks one from an action's words, so a new action gets a fitting picture or a plain sparkle. Edit `HudTheme.cs`, then re-save with `godot --headless --path . res://scenes/HudPreview.tscn -- --write-theme`.
 - **Scale.** The layer scales with the window (height / 900, so 1.2 at 1080p and 2.4 at 4K; text stays sharp through Godot's font oversampling). The Picture panel's Interface size overrides it (`user://hud.json`); its Quality and Resolution edit `View.PictureSettings`.
-- **Fit.** When the shelf's full button grid would run off the right edge (at 1280×720, and at 1920×1080 with the bonds shown), it folds: Make over, People and Build stay, and Homes, Tracked money, Picture, Save and Load move into a More pop-up above it. The bonds hide under 1300 logical px. A person's card steps off the action queue and the duty board (above them if there is room, else beside them). Talk bubbles follow the speaker's drawn position and fade every frame from the sim clock and pace, not only when the HUD state refreshes.
+- **Fit.** When the shelf's full button grid would run off the right edge (at 1280×720, and at 1920×1080 with the bonds shown), it folds: Journal, Build and People stay, and the rest move into a More pop-up. If it is still too wide (1024×768, a large Interface size), the bars shorten, the parts close up and long lines end in "…" with the whole line in the tooltip. The bonds hide under 1300 logical px. The duty board and the alerts step aside while a pop-up lies over them; the queue keeps to the free part of the row over the shelf; the action card takes the nearest free place (`CardPlace`). The Picture panel scrolls when the window is short. Talk bubbles follow the speaker's drawn position and fade every frame from the sim clock and pace.
+- **Check the fit.** `--fit` prints an `OVERFLOW` line for everything off the edge, cut short or lying over another panel (`HudFit`). `godot --path . res://scenes/HudPreview.tscn -- --tour=$PWD/tools/hud-tour.txt --into=OUTDIR` takes 18 stills in one run, each checked. Run it after any change to the HUD.
 
 `scenes/HudPreview.tscn` shows the HUD alone over a still of the lane:
 
@@ -278,6 +279,37 @@ godot --path . res://scenes/HudPreview.tscn -- --shot=out.png --hour=11 [--open=
   [--toast=Saved] [--keys=Tab@10,Escape@20] [--scale=1.5] [--advance=30 [--lived]] [--pace=2] [--seed=S] [--talk] \
   [--open=goals] [--goal=cook|first] [--guide[=look,pace]] [--alerts] [--talk --pops]
 ```
+
+## Families (`core/Sim/Family/`)
+
+The design is in [docs/families.md](../docs/families.md).
+
+- `core/Sim/Family/`: `Grown` (the one adults-only gate for romance), `Lifespan` (the calendar and its setting), `Expect` (wanting,
+  asking, pregnancy, adoption, birth), `Care` (babies and toddlers), `Upbringing` (school, homework, what home leaves behind),
+  `Passing` (birthdays, death, grief, what is left), `Lodging` (moving out, newcomers), `Family`/`FamilyTree` (kin and
+  the tree), `FamilySave`, `LittleView` (what the view is told of the smallest). State: `LifeState.Family`, `AgentLife.Youth`.
+- `core/Sim/Look/YoungLook.cs`: the body and clothes of someone under eighteen, laid over any finished look in `LookApply`. The
+  render key `years` carries their age; grown people do not have it, so their figures are unchanged.
+- `src/People/Growth.cs`: the same mesh and rig with shorter limbs, a larger head and a straight trunk. `person.glb` is untouched.
+- `src/Play/LittleOnes.cs`: babies in the cot (a wrapped bundle), two to four year olds as small figures. In arms a baby is
+  `Held` "baby" (`HeldProps`, `Posing.Cradle`).
+- `src/Hud/FamilyPanel.cs`, `FamilyCapture.cs`: the Family sheet (F) and the question card.
+- Props: `npm run model:cot`, `npm run model:baby` (Sculta), then `game/tools/sync-models.sh` and an import.
+
+Trying it:
+
+- Studio: `--row=ages` (5 to 17 and grown), `--variants="years:7;years:12"`, `--held=baby`.
+- HudPreview: `--family --open=family` (the sheet), `--family=ask` (a partner asks).
+- Play script: `given couple A B`, `given child A B YEARS [name]`, `given hungry ID`; `scripts/family.txt` runs the whole path.
+- `HEARTH_MEASURE=1` with `--filter FamilyTests` prints a long run.
+
+Building on it:
+
+- Ask `Grown.Is`, `Grown.Allows` or `LifeStages.RomanceFits` for anything romantic; never compare ages again elsewhere.
+- Under-fives are not in `world.Agents`; from five they are, with `Life.Youth` set. Jobs must skip anyone `!Grown.Is`.
+- `Family.Relation(world, a, b)` gives "daughter", "aunt"...; `Family.Private` marks memories that are not gossip.
+- The society's kept index (`SocialModel.Settled`) nudges equal feelings apart. It must go on asking `Grown` for attraction.
+- `Actions.StepClear`: someone pressed into a corner tighter than their body steps to free floor on their own side of the wall.
 
 ## Creator (`src/Creator/`)
 
@@ -305,7 +337,7 @@ layer.Closed += (done) => { };
   - how they know each other member and each neighbour on the lane, e.g. old friends, siblings, exes, rivals from school or secretly fond of (romance only where ages fit);
   - up to two memories in their own words.
   - Suggest rolls a plausible story, the same every time for the same people; the drawer's dice roll another. On Done, `CreatorDraft.CommitMembers` seeds it as life data through `Life.SeedBackstory`: feelings both ways, bond stage, romance or feud, kin, memories with weight and age, fears and a pinned want.
-- **Picture tiles.** Hair, eye and face makeup, glasses and necklace tiles show the person wearing that choice (`core/Creator/TilePictures` picks the slots, the framing, the look and a cache key; `TilePainter` renders them one at a time in an offscreen SubViewport, reusing its figure in place where it can, and keeps them in memory and in `user://tile-pictures/`). A glyph shows until the picture lands. Earrings, piercings, beards, face paint and hats keep their glyphs: the figure draws nothing for them, or every earring alike.
+- **Picture tiles.** A choice the figure draws is shown on the person: hair, brows, makeup, glasses, necklaces, earrings (studs and hoops, with the hair tied back), tops, bottoms, full-body wear, shoes and belts, the body, face, feature and styled presets, and the saved looks. `core/Creator/TilePictures` picks the slots, the framing, the look and a cache key; clothes are keyed without the face and makeup, so new lipstick does not redraw every garment. `TilePainter` renders them one at a time in an offscreen SubViewport, reusing its figure in place where it can, and keeps them in memory and in `user://tile-pictures/`. A glyph shows until the picture lands. Piercings, beards, face paint, hats and the other earrings keep their glyphs, because the figure does not draw them. `CreatorPreview --drawers=clothes/shoes,body/presets` takes a still of each drawer in one run.
 - **Library.** Saved looks are kept in the save slot (the world's `looks`, Hearth-only) as well as `user://looks.json`. The game reads the slot first and writes both (`SlotLibraryStore`).
 - **Look.** `CreatorStyle` copies the HUD theme and adds the creator's kinds (`Cr*`). Icons are drawn as strokes (`Glyph`), so they need no icon font.
 
@@ -413,8 +445,9 @@ wall. A save from before it has no `ashBath`, and keeps its open room, edited or
 **Newcomers** (`Furnish.Settle`). When someone moves in with a household (a couple moving in together, or a person made
 in the creator), the house gains a bed if it has fewer beds than people, and food storage and a sink if it has
 none. A house as the lane has it takes a bed from the places set aside in it (`Furnish.SPARES`). The household's
-edited house gets an ordinary placed piece instead, stood against a wall where there is room; nothing already there
-moves and what the player cleared stays cleared. If no place is free, nothing is placed.
+edited house gets an ordinary placed piece instead, stood against a wall where there is room, else out in the room,
+on any floor; nothing already there moves and what the player cleared stays cleared. If no place is free for a bed,
+the player is told, and it is tried again each morning.
 
 **Pieces in the way.** Placed pieces that stand on the floor are solids in the walk field
 (`Occupy.FieldFromModel`, shrunk by `PIECE_CLEARANCE` each side so use spots stay clear); rugs and

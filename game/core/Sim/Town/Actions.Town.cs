@@ -29,13 +29,19 @@ public static partial class Actions
         var label = item.Title;
         if (JsMath.Hypot(spot.X - agent.X, spot.Z - agent.Z) > 0.9 || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6)
         {
-            Go(world, agent, spot.X, spot.Z, Followup.Idle($"To {Happenings.Named(world, item)}"));
+            var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
+            // On the way there already: weighed again every three minutes, the walk began afresh each time, at their own door,
+            // and someone still near it went to and fro until the happening was over.
+            if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == walk.Label &&
+                going.Waypoints is { Count: > 0 } left && JsMath.Hypot(left[^1].X - spot.X, left[^1].Z - spot.Z) < 0.3) return;
+            Go(world, agent, spot.X, spot.Z, walk);
             return;
         }
         var running = Channels.EnsureChannels(agent).Posture;
         if (running != null) Commit(world, agent, running, null);
         uint h = 2166136261;
         foreach (var ch in agent.Id) h = unchecked((h ^ ch) * 16777619);
+        if (item.State == "planned" && item.Kind == "school") return;
         var minutes = LINGER_MIN + (h + (uint)Math.Floor(world.Clock.Minute)) % 100 / 100.0 * LINGER_SPREAD;
         Take(agent, new Action { Type = "linger", EventId = item.Id, Remaining = minutes, Label = label });
         agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
@@ -43,6 +49,7 @@ public static partial class Actions
         {
             item.Came.Add(agent.Id);
             world.Town!.Revision++;
+            if (item.Kind == "school") return;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
             var with = others.Count > 0 ? $" with {string.Join(" and ", others.Select((id) => FindAgent(world, id)?.Name.Split(' ')[0] ?? id))}" : "";
             Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {Happenings.Named(world, item)}" : $"Went to {Happenings.Named(world, item)}{with}",

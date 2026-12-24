@@ -110,7 +110,7 @@ public static class HomeHousing
     {
         var home = world.Households.FirstOrDefault((item) => item.Id == householdId);
         if (home == null) return TenureResult.Refused("No such household");
-        var next = world.Agents.FirstOrDefault((agent) => home.MemberIds.Contains(agent.Id));
+        var next = world.Agents.Where((agent) => home.MemberIds.Contains(agent.Id)).OrderBy((agent) => Grown.Is(agent) ? 0 : 1).FirstOrDefault();
         if (next == null) return TenureResult.Refused($"{home.Name} is empty");
         if (next.Role != "player")
         {
@@ -191,7 +191,7 @@ public static class Households
         world.Visits = world.Visits.FindAll((visit) => visit.GuestId != guest.Id);
         world.Visits.Add(new Visit { GuestId = guest.Id, HostHouseholdId = hostHouseholdId, Since = NowMinutes(world) });
         guest.Memory.Add(new Memory { Minute = world.Clock.Minute, Day = world.Clock.Day, Text = $"Visiting {home?.Name ?? "a household"}" });
-        if (guest.Memory.Count > 10) guest.Memory.RemoveAt(0);
+        if (guest.Memory.Count > 10) Family.Forget(guest);
         return true;
     }
 
@@ -248,7 +248,7 @@ public static class Households
     {
         var home = HouseholdById(world, householdId);
         if (home == null) return null;
-        var next = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).FirstOrDefault((agent) => agent != null);
+        var next = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).OrderBy((agent) => Grown.Is(agent!) ? 0 : 1).FirstOrDefault();
         if (next == null) return null;
         var current = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
         if (current != null && current.Id != next.Id)

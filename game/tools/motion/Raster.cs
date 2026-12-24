@@ -15,13 +15,19 @@ public sealed class Raster
     readonly int _w, _h;
     readonly float[] _z;
     readonly float[] _c;
+    /// <summary>What is seen at each sample (a triangle's tag: positive from its front, negative from its back, 0 nothing).</summary>
+    public readonly int[] Seen;
+    public int Wide => _w;
+    public int High => _h;
+    /// <summary>Samples to the metre at a distance.</summary>
+    public float PerMetre(float distance) => _f / distance;
     Vector3 _eye, _right, _up, _back;
     float _f;
 
     public Raster(int w, int h)
     {
         W = w; H = h; _w = w * 2; _h = h * 2;
-        _z = new float[_w * _h]; _c = new float[_w * _h * 3];
+        _z = new float[_w * _h]; _c = new float[_w * _h * 3]; Seen = new int[_w * _h];
     }
 
     public void Look(Vector3 eye, Vector3 at, float fov = 30)
@@ -29,6 +35,7 @@ public sealed class Raster
         _eye = eye; _back = (eye - at).Normalized(); _right = Vector3.Up.Cross(_back).Normalized(); _up = _back.Cross(_right);
         _f = _h / 2f / MathF.Tan(fov * MathF.PI / 360);
         Array.Fill(_z, float.PositiveInfinity);
+        Array.Clear(Seen);
         for (int i = 0; i < _c.Length; i += 3) { float g = 0.62f + 0.12f * (i / 3 / _w) / _h; _c[i] = g; _c[i + 1] = g * 1.01f; _c[i + 2] = g * 1.03f; }
     }
 
@@ -36,7 +43,7 @@ public sealed class Raster
 
     static readonly Vector3 Key = new Vector3(0.45f, 0.75f, 0.65f).Normalized();
 
-    public void Draw(Vector3[] at, Vector3[] normal, int[] index, Func<int, Rgb> colour, bool twoSided)
+    public void Draw(Vector3[] at, Vector3[] normal, int[] index, Func<int, Rgb> colour, bool twoSided, Func<int, int>? tag = null)
     {
         var v = new Vector3[at.Length];
         for (int i = 0; i < v.Length; i++) { var e = Eye(at[i]); v[i] = new Vector3(_w / 2f + e.X / e.Z * _f, _h / 2f - e.Y / e.Z * _f, e.Z); }
@@ -64,6 +71,7 @@ public sealed class Raster
                 if (area == 0 || (back && !twoSided)) continue;
                 int lo = Math.Max(y0, (int)MathF.Ceiling(MathF.Min(a.Y, MathF.Min(b.Y, c.Y)))), hi = Math.Min(y1 - 1, (int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y))));
                 if (lo > hi) continue;
+                int mark = tag is null ? 0 : back ? -tag(ia) : tag(ia);
                 int xl = Math.Max(0, (int)MathF.Ceiling(MathF.Min(a.X, MathF.Min(b.X, c.X)))), xh = Math.Min(_w - 1, (int)MathF.Floor(MathF.Max(a.X, MathF.Max(b.X, c.X))));
                 for (int y = lo; y <= hi; y++)
                     for (int x = xl; x <= xh; x++)
@@ -74,6 +82,7 @@ public sealed class Raster
                         int o = y * _w + x;
                         if (z >= _z[o]) continue;
                         _z[o] = z;
+                        Seen[o] = mark;
                         var s = shade[ia] * u + shade[ib] * w + shade[ic] * q;
                         if (back) s *= 0.55f;
                         _c[o * 3] = s.X; _c[o * 3 + 1] = s.Y; _c[o * 3 + 2] = s.Z;

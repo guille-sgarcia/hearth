@@ -11,19 +11,19 @@ namespace Hearth.Play;
 /// </summary>
 public sealed class BedFinder(LaneIndex lane, Node root)
 {
-    readonly Dictionary<string, (Node3D? Node, Transform3D At, BedShape? Shape, ulong When)> _beds = new();
+    readonly Dictionary<string, (Node3D? Node, Transform3D At, MadeBed? Bed, ulong When)> _beds = new();
 
-    public BedShape? Of(string id)
+    public MadeBed? Of(string id)
     {
         ulong now = Time.GetTicksMsec();
         if (_beds.TryGetValue(id, out var bed))
         {
-            if (bed.Node is { } n ? GodotObject.IsInstanceValid(n) && n.IsInsideTree() && n.ProcessMode != Node.ProcessModeEnum.Disabled && n.GlobalTransform == bed.At : now - bed.When < 2000) return bed.Shape;
+            if (bed.Node is { } n ? GodotObject.IsInstanceValid(n) && n.IsInsideTree() && n.ProcessMode != Node.ProcessModeEnum.Disabled && n.GlobalTransform == bed.At : now - bed.When < 2000) return bed.Bed;
         }
         var node = Find(id);
-        var shape = node is null ? null : Measure(node);
-        _beds[id] = (node, node?.GlobalTransform ?? default, shape, now);
-        return shape;
+        var made = node is null ? null : MadeBed.Of(node);
+        _beds[id] = (node, node?.GlobalTransform ?? default, made, now);
+        return made;
     }
 
     Node3D? Find(string id)
@@ -35,26 +35,9 @@ public sealed class BedFinder(LaneIndex lane, Node root)
         while (stack.Count > 0)
         {
             var node = stack.Pop();
-            if (node is Node3D found && node.HasMeta("hearth_use") && node.GetMeta("hearth_use").AsString() == id && node.ProcessMode != Node.ProcessModeEnum.Disabled) return found;
+            if (node is Node3D found && !node.HasMeta(DuvetView.StandIn) && node.HasMeta("hearth_use") && node.GetMeta("hearth_use").AsString() == id && node.ProcessMode != Node.ProcessModeEnum.Disabled) return found;
             foreach (var child in node.GetChildren()) stack.Push(child);
         }
         return null;
-    }
-
-    static BedShape? Measure(Node3D bed)
-    {
-        var faces = new List<Vector3>();
-        void Add(Node node)
-        {
-            if (node is MeshInstance3D { Mesh: { } mesh } drawn)
-            {
-                var at = drawn.GlobalTransform;
-                foreach (var p in mesh.GetFaces()) faces.Add(at * p);
-            }
-            foreach (var child in node.GetChildren()) Add(child);
-        }
-        Add(bed);
-        var x = bed.GlobalTransform.Basis.X;
-        return BedShape.Of(faces, Mathf.Atan2(-x.Z, x.X));
     }
 }

@@ -121,6 +121,12 @@ public static partial class Actions
         });
     }
 
+    /// <summary>A walk that something else took the place of: what it was heading for is free again.</summary>
+    internal static void DropWalk(World world, Agent agent, Action walk)
+    {
+        if (walk.Type == "go" && walk.Next != null) ReleaseFollowup(world, agent, walk.Next);
+    }
+
     /// <summary>Seconds a walk may go without getting any closer before it is given up.</summary>
     const double WALK_PATIENCE = 8;
 
@@ -140,11 +146,15 @@ public static partial class Actions
         }
         if (next != null) Channels.Place(channels, next, next.Type == "go");
         var wake = Sleeping(finished);
+        // On the lane nobody takes up again what they left somewhere else: waking in bed used to put a person back on a
+        // bench across the street, still marked as upstairs, or on a shift in their bedroom. (The parity world keeps its traces.)
+        var lived = Rhythm.On(world);
         Channels.ResumePaused(
             channels,
-            wake,
+            wake && !lived,
             action =>
             {
+                if (action.Type == "shift") return lived && Workplaces.WorkSiteById(action.WorkplaceId ?? "") is { } site && !Commute.AtWorkplace(agent, site);
                 if (action.Type != "use") return false;
                 var obj = FindObject(world, action.ObjectId);
                 if (obj == null) return true;
@@ -739,9 +749,9 @@ public static partial class Actions
     static List<PathPoint>? FloorPath(World world, Agent agent, double fromX, double fromZ, double x, double z, double story)
     {
         var avoid = BodiesToAvoid(world, agent, story, x, z);
-        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid), story) : null;
+        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid, Rhythm.On(world)), story, Rhythm.On(world)) : null;
         if (preferred != null && preferred.Count > 0) return preferred;
-        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story), story);
+        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story, null, Rhythm.On(world)), story, Rhythm.On(world));
     }
 
     /// <summary>True when a street leg would walk through somebody who is not the person we are walking up to.</summary>
@@ -806,7 +816,7 @@ public static partial class Actions
     const double ROOMY = 0.08;
 
     /// <summary>Slide each grid corner too near a jamb to the nearest spot with room for the body.</summary>
-    static List<PathPoint>? Roomy(List<PathPoint>? path, double story)
+    static List<PathPoint>? Roomy(List<PathPoint>? path, double story, bool lived = false)
     {
         if (path == null) return path;
         PathPoint? Near(PathPoint point, double radius)
@@ -833,7 +843,9 @@ public static partial class Actions
                 result.Add(point);
                 continue;
             }
-            result.Add(Near(point, Grid.BODY_RADIUS + ROOMY) ?? (Grid.BodyBlocked(point.X, point.Z, Grid.BODY_RADIUS, story) ? Near(point, Grid.BODY_RADIUS) : null) ?? point);
+            result.Add(Near(point, Grid.BODY_RADIUS + ROOMY) ?? (Grid.BodyBlocked(point.X, point.Z, Grid.BODY_RADIUS, story) ? Near(point, Grid.BODY_RADIUS) : null)
+                // (Behind a bed there may be room only to squeeze, and not at the grid's corner: aimed there, they stood trying.)
+                ?? (lived && Grid.BodyBlocked(point.X, point.Z, Grid.PINCH_RADIUS, story) ? Near(point, Grid.PINCH_RADIUS) : null) ?? point);
         }
         return result;
     }
@@ -960,6 +972,8 @@ public static partial class Actions
             var blocking = Channels.BlocksOf(probe);
             var approach = ObjectActions.ApproachOf(world, obj, agent.Id, next.Clip);
             var here = CanLayerHere(agent, followup, approach.X, approach.Z, StoryOf(obj));
+            // (Sleep takes the hands too. In a lived world it waits its turn on the list, or it would push out whatever comes before it.)
+            if (blocking.Length > 0 && Rhythm.On(world) && (channels.Posture != null || channels.Hands != null)) return;
             if (blocking.Length == 0 && !here && channels.Posture != null) return;
             if (blocking.Length == 0 && (channels.Get(channel) != null || Channels.IsBlocked(channels, channel))) return;
             queue.RemoveAt(0);

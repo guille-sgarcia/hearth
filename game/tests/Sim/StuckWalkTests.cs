@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Js;
+using Hearth.Core.Sim;
+using Xunit;
+using SimAction = Hearth.Core.Sim.Action;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>Routes a body can walk, and people who stay where they are: what the 28-day soak found people stuck on.</summary>
+[Collection("Walk field")]
+public class StuckWalkTests : IDisposable
+{
+    public StuckWalkTests() => BuildLife.ResetPublished();
+
+    public void Dispose()
+    {
+        BuildLife.ResetPublished();
+        Occupy.SetWalkField(null);
+    }
+
+    static World Living(string house, params FurniturePiece[] pieces)
+    {
+        var world = Worlds.CreateLane(11);
+        var model = Builtins.Adopt(BuildLife.AdoptStructure(world.Building, house, BuildLife.AshBathOn(world)), world);
+        foreach (var piece in pieces) model = model with { Furniture = model.Furniture.Append(piece).ToList() };
+        world.Building = model;
+        world.BuildRevision += 1;
+        BuildLife.PublishHousehold(world);
+        return world;
+    }
+
+    /// <summary>Where a walked line first meets something, or null.</summary>
+    static string? Through(double x, double z, IEnumerable<PathPoint> path)
+    {
+        foreach (var point in path)
+        {
+            var far = JsMath.Hypot(point.X - x, point.Z - z);
+            for (var at = 0.03; at < far; at += 0.03)
+            {
+                var (px, pz) = (x + (point.X - x) * at / far, z + (point.Z - z) * at / far);
+                if (Grid.BodyBlocked(px, pz, 0.02)) return $"{px:0.00},{pz:0.00}";
+            }
+            (x, z) = (point.X, point.Z);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A wall 0.22 m thick on a cell edge touches neither cell's centre: a route from the bedroom went out through it, and
+    /// whoever was sent pressed against the wall until they gave up, then chose the same thing again, for hours.
+    /// </summary>
+    [Theory]
+    [InlineData("ash-house")]
+    [InlineData("birch-house")]
+    [InlineData("maple-house")]
+    [InlineData("willow-house")]
+    public void NoRouteGoesThroughTheWallsOfALivedInHouse(string id)
+    {
+        Living(id);
+        var house = Hearth.Core.Sim.Layout.STRUCTURES.First((item) => item.Id == id);
+        var walked = 0;
+        for (var x = house.MinX + 0.5; x < house.MaxX; x += 0.5)
+        {
+            for (var z = house.MinZ + 0.5; z < house.MaxZ; z += 0.5)
+            {
+                if (Grid.BodyBlocked(x, z, 0.3)) continue;
+                foreach (var (gx, gz) in new[] { (house.MinX - 1.5, z), (house.MaxX + 1.5, z), (house.DoorX!.Value, 0.5) })
+                {
+                    if (Grid.BodyBlocked(gx, gz) || Grid.FindPath(x, z, gx, gz, 0, null, lived: true) is not { } path) continue;
+                    walked++;
+                    Assert.True(Through(x, z, path) is null, $"{x:0.00},{z:0.00} to {gx:0.00},{gz:0.00} goes through {Through(x, z, path)}");
+                }
+            }
+        }
+        Assert.True(walked > 60, $"only {walked} routes");
+    }
+
+    /// <summary>Pressed against a wall or a piece by one, the nearest free cell can be the one outside; the route has to start on their side.</summary>
+    [Theory]
+    [InlineData("ash-house")]
+    [InlineData("birch-house")]
+    [InlineData("maple-house")]
+    public void SomeonePressedAgainstAWallIsSentOffOnTheirOwnSideOfIt(string id)
+    {
+        Living(id);
+        var house = Hearth.Core.Sim.Layout.STRUCTURES.First((item) => item.Id == id);
+        var pressed = 0;
+        for (var x = house.MinX + 0.15; x < house.MaxX; x += 0.2)
+        {
+            for (var z = house.MinZ + 0.15; z < house.MaxZ; z += 0.2)
+            {
+                var (ix, iz) = Grid.CellOf(x, z);
+                if (!Grid.CellBlocked(ix, iz) || Grid.BodyBlocked(x, z, 0.1)) continue;
+                if (Grid.FindPath(x, z, house.DoorX!.Value, 0.5, 0, null, lived: true) is not { } path) continue;
+                pressed++;
+                Assert.True(Through(x, z, path.Take(1)) is null, $"{x:0.00},{z:0.00} starts through {Through(x, z, path.Take(1))}");
+            }
+        }
+        Assert.True(pressed >= 5, $"only {pressed} spots");
+    }
+
+    /// <summary>A table put down a hand's breadth from the sink: from beside them the way to the sink is round the table, not on between them.</summary>
+    [Fact]
+    public void ARouteDoesNotSqueezeThroughAGapNoBodyFits()
+    {
+        Living("maple-house", new FurniturePiece { Id = "close", Kind = "table", Position = new Vec2(5.5, -17), Rotation = Math.PI * 1.5, Footprint = new Footprint(1.2, 0.8), Story = 0 },
+            new FurniturePiece { Id = "behind", Kind = "prop", Catalog = "sink", Position = new Vec2(4.75, -15.25), Rotation = Math.PI, Footprint = new Footprint(1.3, 0.58), Story = 0 });
+        Assert.True(Grid.BodyBlocked(4.96, -17.2, Grid.PINCH_RADIUS));
+        var path = Grid.FindPath(4.75, -16.6, 5.02, -17.9, 0, null, lived: true);
+        Assert.NotNull(path);
+        Assert.True(path!.Any((point) => point.X > 5.8), string.Join(" ", path!.Select((point) => $"{point.X:0.00},{point.Z:0.00}")));
+    }
+
+    /// <summary>
+    /// Between the head of Ash's bed and the wall there is room to squeeze, off the middle of the grid's cell; with a desk
+    /// at the foot it is the only way out. They were aimed at the middle, where no one can stand, all night.
+    /// </summary>
+    [Fact]
+    public void SomeoneCanGetOutRoundTheHeadOfTheBed()
+    {
+        var world = Living("ash-house", new FurniturePiece { Id = "foot", Kind = "desk", Position = new Vec2(13.25, 6), Rotation = Math.PI, Footprint = new Footprint(1.2, 0.6), Story = 0 });
+        var nia = world.Agents.First((a) => a.Id == "nia");
+        foreach (var other in world.Agents.Where((a) => a != nia)) (other.X, other.Z) = (60, 0);
+        nia.Role = "resident";
+        // Someone stands at the foot, so the head is the only way round.
+        var mira = world.Agents.First((a) => a.Id == "mira");
+        (mira.X, mira.Z, mira.Story) = (13.45, 6.74, 0);
+        var left = new List<string>();
+        foreach (var x in new[] { 13.5, 13.75, 14, 14.27 })
+        {
+            foreach (var z in new[] { 3.42, 3.45, 3.6, 3.75 })
+            {
+                if (Grid.BodyBlocked(x, z, 0.25)) continue;
+                Actions.CancelAction(world, nia);
+                (nia.X, nia.Z, nia.Story, nia.Queue) = (x, z, 0, new List<QueuedUse>());
+                Assert.True(Actions.QueueUse(world, nia, "maple-bed", "sleep").Ok);
+                for (var i = 0; i < 100 && nia.Action?.Type == "go"; i++) Actions.ProgressAction(world, nia, 0.3, 0.45);
+                if (nia.Z > 2) left.Add($"{x},{z} got to {nia.X:0.00},{nia.Z:0.00}");
+            }
+        }
+        Assert.True(left.Count == 0, string.Join("; ", left));
+    }
+
+    /// <summary>
+    /// The web build's flower beds and planter pot are not in the lane's model, and stopped people on open grass. The bin,
+    /// which is, still does; and so do all of them in the parity world.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NothingUnseenStandsOnAshHousesFrontLawn(bool adopted)
+    {
+        if (adopted) Living("ash-house");
+        else BuildLife.PublishHousehold(Worlds.CreateLane(11));
+        foreach (var x in new[] { 6.55, 7.8, 12.15, 14.75 }) Assert.False(Grid.BodyBlocked(x, 2.5, 0.25), $"{x} is blocked");
+        foreach (var x in new[] { 6.55, 7.8, 14.75 }) Assert.Empty(Hearth.Core.Sim.Layout.FootprintsIn(x - 0.1, 2.5, x + 0.1, 2.7, null));
+        Assert.True(Grid.BodyBlocked(12.55, 1.78, 0.1));
+        BuildLife.PublishHousehold(Worlds.CreateWorld(11));
+        Assert.True(Grid.BodyBlocked(7.8, 2.6, 0.1));
+    }
+
+    /// <summary>
+    /// A walk to a happening is weighed again every three minutes. It used to begin afresh each time, by way of their own door:
+    /// someone still near it went to and fro before the house until the market was over.
+    /// </summary>
+    [Fact]
+    public void SomeoneOnTheirWayToAHappeningKeepsWalking()
+    {
+        var world = Worlds.CreateLane(11);
+        SimLoop.Simulate(world, 0.05);
+        var hugo = world.Agents.First((a) => a.Id == "hugo");
+        foreach (var other in world.Agents.Where((a) => a != hugo)) (other.X, other.Z) = (60, 0);
+        Actions.CancelAction(world, hugo);
+        (hugo.X, hugo.Z, hugo.Story) = (25.94, -9.36, 0);
+        world.Town!.Events.Add(new TownEvent { Id = "market", Kind = "market", Title = "Winter market", Place = "Cinder Green", Venue = "cinder-green", X = 25.2, Z = 9, Radius = 3.6, Day = world.Clock.Day, Start = 0, End = 1439, State = "on", Covered = true });
+        for (var weighed = 0; weighed < 40 && hugo.Action?.Type != "linger"; weighed++)
+        {
+            Actions.BeginEvent(world, hugo, new Intent { Type = "event", EventId = "market" });
+            for (var i = 0; i < 7; i++) Actions.ProgressAction(world, hugo, 0.3, 0.45);
+        }
+        Assert.True(hugo.Action?.Type == "linger", $"got to {hugo.X:0.00},{hugo.Z:0.00}");
+    }
+
+    static void Asleep(World world, Agent agent, string bed)
+    {
+        var piece = world.Objects.First((o) => o.Id == bed);
+        (agent.X, agent.Z, agent.Story, agent.Needs.Energy) = (piece.UseX, piece.UseZ, piece.Story ?? 0, 95.9);
+        piece.OccupantId = agent.Id;
+        Channels.Place(Channels.EnsureChannels(agent), new SimAction { Type = "use", ObjectId = bed, Verb = "sleep", Clip = "sleep", Remaining = 1, Stage = "hold", StageTime = 0, Label = "Sleep" });
+        Channels.Mirror(agent);
+    }
+
+    static void Wake(World world, Agent agent)
+    {
+        for (var i = 0; i < 400 && Channels.ActivitiesOf(agent).Any((a) => a.Verb == "sleep"); i++) Actions.ProgressAction(world, agent, 0.1, 0.1);
+        Assert.DoesNotContain(Channels.ActivitiesOf(agent), (a) => a.Verb == "sleep");
+    }
+
+    /// <summary>
+    /// A sit on the green left for something else was taken up again on waking, from any bed: the person was put on the
+    /// bench across the lane, and one who slept upstairs was upstairs there too, with no stair to come down by.
+    /// </summary>
+    [Fact]
+    public void WakingDoesNotPutSomeoneBackOnABenchTheyLeft()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        var me = world.Agents.First((a) => a.Role == "player");
+        Actions.CancelAction(world, me);
+        world.Objects.First((o) => o.Id == "green-bench").OccupantId = me.Id;
+        Channels.Place(Channels.EnsureChannels(me), new SimAction { Type = "use", ObjectId = "green-bench", Verb = "sit", Clip = "sit", Remaining = 30, Stage = "hold", StageTime = 0, Label = "Sit" });
+        Channels.Mirror(me);
+        Asleep(world, me, "ash-bed");
+        me.Story = 1;
+        world.Objects.First((o) => o.Id == "ash-bed").Story = 1;
+        var (x, z) = (me.X, me.Z);
+        Wake(world, me);
+        Assert.True(JsMath.Hypot(me.X - x, me.Z - z) < 1, $"woke at {me.X:0.00},{me.Z:0.00}");
+        Assert.Null(me.Action);
+        Assert.NotEqual(me.Id, world.Objects.First((o) => o.Id == "green-bench").OccupantId);
+    }
+
+    /// <summary>A shift left for bed was gone on with in the bedroom: paid work nobody was at, and a body no one could get past.</summary>
+    [Fact]
+    public void WakingDoesNotGoOnWithAShiftInTheBedroom()
+    {
+        var world = Worlds.CreateLane(11);
+        BuildLife.PublishHousehold(world);
+        var me = world.Agents.First((a) => a.Role == "player");
+        Actions.CancelAction(world, me);
+        Shift.BeginShift(me, "ferry", world);
+        Assert.Contains(Channels.ActivitiesOf(me), (a) => a.Type == "shift");
+        Asleep(world, me, "ash-bed");
+        Wake(world, me);
+        Assert.DoesNotContain(Channels.ActivitiesOf(me), (a) => a.Type == "shift");
+    }
+}

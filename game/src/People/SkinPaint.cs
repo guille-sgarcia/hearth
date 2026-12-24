@@ -52,6 +52,25 @@ public static class SkinPaint
         return _rings = ring;
     }
 
+    /// <summary>Which ring round the mouth is the line between the lips, and which the edge of their red.</summary>
+    public static (int Seam, int Edge) Red(ShapedPerson person)
+    {
+        var asset = person.Human.Asset; var P = person.Human.Positions; int n = asset.Welded;
+        var rings = LipRings(asset);
+        float mid = 0, half = 0;
+        foreach (var v in asset.Landmarks["lipLoop"]) mid += P[v * 3] / asset.Landmarks["lipLoop"].Length;
+        foreach (var v in asset.Landmarks["mouthCorners"]) half = MathF.Max(half, MathF.Abs(P[v * 3] - mid));
+        int seamRing = 6; float gap = float.PositiveInfinity;
+        for (int k = 3; k <= 12; k++)
+        {
+            float lo = float.PositiveInfinity, hi = float.NegativeInfinity; int c = 0;
+            for (int v = 0; v < n; v++) if (rings[v] == k && MathF.Abs(P[v * 3]) < half * 0.25f) { lo = MathF.Min(lo, P[v * 3 + 1]); hi = MathF.Max(hi, P[v * 3 + 1]); c++; }
+            if (c < 2) continue;
+            if (hi - lo < gap) { gap = hi - lo; seamRing = k; }
+        }
+        return (seamRing, seamRing + (person.Look.Feminine ? 8 : 6));
+    }
+
     /// <summary>
     /// Paint every welded vertex of a shaped person, as inks on the skin palette (skin, the sockets'
     /// shade, the lips; <see cref="LookPalette"/>): the skin material holds the colours, so a new skin
@@ -68,23 +87,46 @@ public static class SkinPaint
         Vector3 At(int v) => new(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
         for (int v = 0; v < n; v++) colors[v] = skin;
 
+        // ---- where blood is near the surface, or the skin is rubbed: fingers and their knuckles, elbows, knees, ears.
+        var marks = person.Plan.Marks;
+        var flush = (skin * 0.86f + lip * 0.17f);
+        var lobe = Vector3.Zero;
+        if (asset.Landmarks.TryGetValue("earLobeL", out var lobes)) foreach (var v in lobes) lobe += At(v) / lobes.Length;
+        for (int v = 0; v < n; v++)
+        {
+            var p = At(v); p.X = MathF.Abs(p.X);
+            float hand = asset.BoneWeight(v, Bone.HandL) + asset.BoneWeight(v, Bone.HandR), much = 0;
+            if (hand > 0.4f)
+            {
+                float down = (p - marks.Wrist).Length();
+                much = 0.55f * Ease(0.095f, 0.165f, down) + 0.45f * MathF.Exp(-MathF.Pow((down - 0.092f) / 0.012f, 2));
+            }
+            else if (hand <= 0)
+            {
+                much = MathF.Max(0.6f * (1 - Ease(0.03f, 0.065f, (p - marks.Elbow).Length())) * (p.Z < marks.Elbow.Z ? 1 : 0.2f),
+                    0.45f * (1 - Ease(0.03f, 0.08f, (p - marks.Knee).Length())) * (p.Z > marks.Knee.Z ? 1 : 0.2f));
+            }
+            // (An ear: what stands out past the lobe's root, from it up a finger's length.)
+            if (lobe != Vector3.Zero && p.Y > lobe.Y - 0.008f && p.Y < lobe.Y + 0.07f && p.Z < lobe.Z + 0.022f && p.Z > lobe.Z - 0.045f)
+            {
+                float ear = Ease(lobe.X - 0.004f, lobe.X + 0.006f, p.X);
+                much = MathF.Max(much, 0.75f * ear);
+                colors[v] = colors[v].Lerp(flush, much);
+                // How thin it is: light from behind glows through.
+                colors[v] = colors[v] + new PaintInk(Rgb.Black, 0, 0, 0, ear);
+                continue;
+            }
+            if (much > 0.01f) colors[v] = colors[v].Lerp(flush, MathF.Min(1, much));
+        }
+
         // ---- lips: the rings from the line between them out to the edge of the red.
-        bool fem = look.Feminine;
         var rings = LipRings(asset);
         var lipLoop = asset.Landmarks["lipLoop"];
         var corners = asset.Landmarks["mouthCorners"];
         float half = 0; var mouthC = Vector3.Zero;
         foreach (var v in lipLoop) mouthC += At(v) / lipLoop.Length;
         foreach (var v in corners) half = MathF.Max(half, MathF.Abs(P[v * 3] - mouthC.X));
-        int seamRing = 6; float gap = float.PositiveInfinity;
-        for (int k = 3; k <= 12; k++)
-        {
-            float lo = float.PositiveInfinity, hi = float.NegativeInfinity; int c = 0;
-            for (int v = 0; v < n; v++) if (rings[v] == k && MathF.Abs(P[v * 3]) < half * 0.25f) { lo = MathF.Min(lo, P[v * 3 + 1]); hi = MathF.Max(hi, P[v * 3 + 1]); c++; }
-            if (c < 2) continue;
-            if (hi - lo < gap) { gap = hi - lo; seamRing = k; }
-        }
-        int red = seamRing + (fem ? 8 : 6);
+        var (seamRing, red) = Red(person);
         for (int v = 0; v < n; v++)
         {
             int r = rings[v];
