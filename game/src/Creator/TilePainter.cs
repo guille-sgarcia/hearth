@@ -196,6 +196,9 @@ public partial class TilePainter : SubViewport
             "eyes" => (head + new Vector3(0, 0.005f, 0.02f) * s, new Vector3(0.12f, 0.04f, 1), 0.36f),
             "nose" => (head + new Vector3(0, -0.055f, 0.03f) * s, new Vector3(0.75f, 0.02f, 1), 0.4f),
             "mouth" => (head + new Vector3(0, -0.05f, 0.03f) * s, new Vector3(0.25f, 0.02f, 1), 0.36f),
+            "beard" => (head + new Vector3(0, -0.055f, 0.02f) * s, new Vector3(0.6f, 0.02f, 1), 0.52f),
+            "noseR" => (head + new Vector3(0, -0.055f, 0.03f) * s, new Vector3(-0.75f, 0.02f, 1), 0.4f),
+            "earR" => (head + new Vector3(-0.07f, -0.085f, -0.055f) * s, new Vector3(-1, 0.02f, 0.35f), 0.16f),
             "ear" => (head + new Vector3(0.07f, -0.085f, -0.055f) * s, new Vector3(1, 0.02f, 0.35f), 0.16f),
             // (Below the chin it goes by the person's height, their feet on the floor.)
             "top" => Body(0.655f, 0.42f, new Vector3(0.3f, 0.08f, 1)),
@@ -224,7 +227,7 @@ public partial class TilePainter : SubViewport
         _queued.Remove(job.Key);
         _wait = 0;
         if (image == null || image.IsEmpty()) return;
-        if (job.Framing is "eyes" or "nose" or "mouth" or "ear") Round(image);
+        if (job.Framing is "eyes" or "nose" or "noseR" or "mouth" or "ear" or "earR") Round(image);
         image.SavePng($"{Folder}/{job.Key}.png");
         var tex = ImageTexture.CreateFromImage(image);
         _done[job.Key] = tex;
