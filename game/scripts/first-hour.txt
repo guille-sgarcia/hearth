@@ -1,0 +1,66 @@
+# A new player's first hour, each thing by the mouse and the keys: the guide, something to eat, a talk, a shift, a bed
+# built, a night in it, then a save, a day gone wrong, and the save loaded again. Saves go in a folder of the script's own.
+# godot --path game -- --script=game/scripts/first-hour.txt --new --hour=11 --picture=low --max-people=3 --passers=off
+expect open Guide
+expect not guide look
+drag right 260,30
+expect guide look
+
+# Eat.
+given still mira
+given at mira 10.6,5.4
+given need mira hunger 30
+see 11,4.5,0.6,0.95,9
+click object ash-fridge
+expect card larder
+click hud ActionCard/snack
+expect doing mira ash-fridge
+expect guide use
+shot script-30-eat.png
+
+# Talk.
+given at jonah 9.4,4.6
+given still jonah
+wait 3
+click person jonah
+expect card Jonah
+click hud ActionCard/joke
+expect guide talk
+shot script-31-talk.png
+
+# Build: a bed of her own, paid for.
+given purse 300
+click hud Build
+expect build on
+click hud Pieces
+click hud Bed
+see 7.25,8.5
+click ground 7.25,8.5
+expect built bed 1
+shot script-32-built.png
+click hud Done
+expect build off
+expect piece raised-bed
+expect not purse 300
+
+# Sleep in it.
+given hour 22
+given need mira energy 12
+given at mira 8.5,8.5
+see 7.25,8.5,0.6,1.0,9
+click object raised-bed
+expect card bed
+click hud ActionCard/sleep
+expect doing mira raised-bed
+shot script-33-asleep.png
+
+# Save, spoil it, load.
+key F5
+expect saved
+given purse 7
+expect purse 7
+key F9
+expect not purse 7
+expect piece raised-bed
+expect doing mira raised-bed
+shot script-34-loaded.png

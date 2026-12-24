@@ -1,0 +1,36 @@
+# Build mode with the mouse: a bed bought and put down, moved, turned, undone and put back, kept by Done; one thrown away
+# by Cancel, and the purse as it was. godot --path game -- --script=game/scripts/build.txt --new --hour=11 --picture=low --max-people=3 --passers=off
+given still mira
+given at mira 9.0,8.0
+given purse 400
+expect purse 400
+click hud Build
+expect build on
+click hud Pieces
+click hud Bed
+click ground 7.25,8.5
+expect built bed 1
+shot script-20-bed.png
+key Z
+expect built bed 0
+key Y
+expect built bed 1
+click hud Done
+expect build off
+expect built bed 1
+expect not purse 400
+expect piece raised-bed
+
+# Cancel: nothing kept, nothing paid.
+given purse 400
+expect purse 400
+click hud Build
+expect build on
+click hud Pieces
+click hud Table
+click ground 9.25,9.5
+expect built table 1
+click hud Cancel
+expect build off
+expect built table 0
+expect purse 400

@@ -182,11 +182,16 @@ public partial class Main : Node3D
 
         // The sim first: the world it opens decides the hour the sky starts at.
         var saves = ProjectSettings.GlobalizePath("user://");
-        var world = PlaySession.OpenWorld(saves, seed, fresh || ((_shot != null || _script != null) && !saved), (line) => GD.PushWarning(line));
+        // (A scripted player saves too: beside the player's own day, not over it.)
+        if (_script != null && !saved) saves = System.IO.Path.Combine(saves, "scripted");
+        string? opened = null;
+        var world = PlaySession.OpenWorld(saves, seed, fresh || ((_shot != null || _script != null) && !saved), (line) => GD.PushWarning(opened = line));
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);
         _session = new PlaySession(world, saves);
+        // (A save that could not be read is said to the player too, once there is a HUD to say it.)
+        if (opened != null) _session.Say(opened);
         if (play != null) _session.Control(play);
         // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
         if (use != null) _session.UseDefault(use);
@@ -606,7 +611,14 @@ public partial class Main : Node3D
             if (!obj.Id.StartsWith("raised-") && !(Builtins.ById(obj.Id) is { } own && BuiltinDrawing.Governs(own.Id))) continue;
             placed++;
             // Aim at the middle of what is drawn for it (a plant is shorter than a fixed 0.75 m), else there.
-            var at = DrawnMiddle(obj.Id) ?? new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);
+            var drawn = DrawnMiddle(obj.Id, out var hidden);
+            if (hidden)
+            {
+                // (Upstairs while the player is down: cut away, so nobody could click it.)
+                GD.Print($"Pick {obj.Id} ({obj.Kind}) at {obj.X:0.0},{obj.Z:0.0}: not showing");
+                continue;
+            }
+            var at = drawn ?? new Vector3((float)obj.X, 0.75f + (float)obj.Story * 2.7f, (float)obj.Z);
             var screen = camera.UnprojectPosition(at);
             if (camera.IsPositionBehind(at) || screen.X < 0 || screen.Y < 0 || screen.X > size.X || screen.Y > size.Y)
             {
@@ -627,8 +639,9 @@ public partial class Main : Node3D
     }
 
     /// <summary>A point high in the drawn bounds of the node carrying this sim id as <c>hearth_use</c>, or null.</summary>
-    Vector3? DrawnMiddle(string id)
+    Vector3? DrawnMiddle(string id, out bool hidden)
     {
+        hidden = false;
         var stack = new Stack<Node>();
         stack.Push(GetTree().Root);
         while (stack.Count > 0)
@@ -643,8 +656,9 @@ public partial class Main : Node3D
                         var b = v.GlobalTransform * v.GetAabb();
                         box = box is { } have ? have.Merge(b) : b;
                     }
-                if (n3 is VisualInstance3D self) box = box is { } have2 ? have2.Merge(self.GlobalTransform * self.GetAabb()) : self.GlobalTransform * self.GetAabb();
+                if (n3 is VisualInstance3D self && self.IsVisibleInTree()) box = box is { } have2 ? have2.Merge(self.GlobalTransform * self.GetAabb()) : self.GlobalTransform * self.GetAabb();
                 // Seven tenths up its height: the middle of a pot plant is at the floor.
+                hidden = box == null;
                 return box is { } bounds ? new Vector3(bounds.GetCenter().X, bounds.Position.Y + bounds.Size.Y * 0.7f, bounds.GetCenter().Z) : null;
             }
             foreach (var child in node.GetChildren()) stack.Push(child);
