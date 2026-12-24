@@ -384,11 +384,14 @@ public partial class Studio : Node3D
     }
 
     /// <summary>One frame of --motion, sixty to the second whatever the machine does; a picture when its time has come.</summary>
+    int _waited;
     void Film()
     {
         var m = _film[_reel];
         float from = m.From, to = m.To, due = from + (to - from) * (_pictures.Count - _reel * _cols) / Math.Max(1, _cols - 1);
-        // (A picture shows what the frame before it set.)
+        // (A picture shows what the frame before it set; a reel's first is given two more, for it could still be the frame from before the film.)
+        if (_drawn && _pictures.Count == _reel * _cols && ++_waited < 3) return;
+        _waited = 0;
         if (_drawn && GetViewport().GetTexture()?.GetImage() is { } image)
         {
             image.Resize(image.GetWidth() / 2, image.GetHeight() / 2, Image.Interpolation.Lanczos);
