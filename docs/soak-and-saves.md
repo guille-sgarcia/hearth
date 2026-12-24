@@ -52,6 +52,8 @@ someone pressed against a wall for hours. When the soak says "stuck", look at th
   centre (`Actions.Roomy`).
 - On waking, a bench or a shift left somewhere else was taken up again: a person was put on a bench across the lane, still marked
   as upstairs, or worked a shift in a bedroom, in everyone's way (`Actions.Commit`).
+- A walk to a happening is weighed again every three minutes and began afresh each time, by way of the walker's own door, so
+  someone still near it went to and fro (`Actions.BeginEvent`).
 - Ash House's lawn had the web build's flower beds and pot as obstacles, with nothing to see (`Layout.UNDRAWN`).
 
 `StuckWalkTests` holds each. All of it is for the lane (`Rhythm.On`); the parity world keeps its recorded traces.
