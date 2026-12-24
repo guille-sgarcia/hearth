@@ -89,7 +89,8 @@ public partial class PeopleView : Node3D
         {
             int n = Volatile.Read(ref _pending);
             // (A morph still being shaped has its exact cut to come.)
-            foreach (var rig in _rigs.Values) if (rig.Morphing != null && !rig.Queued) n++;
+            // (And one whose full meshes are being read is not yet what it will be.)
+            foreach (var rig in _rigs.Values) if ((rig.Morphing != null || rig.Person?.Figure?.NearPending == true) && !rig.Queued) n++;
             return n;
         }
     }
@@ -128,6 +129,7 @@ public partial class PeopleView : Node3D
     {
         // The asset is loaded here, once, so the builder never races to load it.
         HumanAsset.Load();
+        FigureShaders.Ready();
         // While figures are cut beside the game, full collections run beside it too rather than stop it.
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
@@ -280,6 +282,7 @@ public partial class PeopleView : Node3D
 
         state.Bodies.Clear();
         Look();
+        _whole = controlledId;
         var built = 0;
         foreach (var agent in snap.Agents)
         {
@@ -441,10 +444,24 @@ public partial class PeopleView : Node3D
         person.FaceHidden = away > Figure.FaceReach || !seen;
     }
 
+    /// <summary>Whose portrait the HUD draws: always wanted whole.</summary>
+    string? _whole;
+
+    /// <summary>The full meshes only for those the camera is near (<see cref="Figure.KeepNear"/>).</summary>
+    void KeepNear(Rig rig, Person person)
+    {
+        if (person.Figure is not { } figure) return;
+        var away = rig.Id == _whole || _camera == null ? 0 : person.Visible ? person.Position.DistanceTo(_eye) : float.PositiveInfinity;
+        figure.KeepNear(away);
+        // (Their file is gone or spoilt: a new cut makes it again.)
+        if (figure.NearLost && !rig.Queued && !rig.Failed && rig.LookRef != null) Queue(rig, rig.LookRef);
+    }
+
     void Place(Rig rig, Person person, in AgentSnapshot agent, SimSnapshot snap)
     {
         var place = Placing.Of(agent, snap, _objects);
         person.Visible = !place.Hidden;
+        KeepNear(rig, person);
         if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
         var story = (float)agent.Story;
         Attend(person);

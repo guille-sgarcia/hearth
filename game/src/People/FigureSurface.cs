@@ -75,7 +75,7 @@ public static class FigureSurface
     static Godot.Collections.Dictionary Lay(FigureMesh m)
     {
         int n = m.Verts.Length;
-        bool hair = m.Tangents is not null;
+        bool hair = m.Tangents is not null, rested = !hair && !m.Bare;
         var format = Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatNormal | Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights | Mesh.ArrayFormat.FormatIndex
             | (Mesh.ArrayFormat)(long)RenderingServer.ArrayFormat.FlagFormatCurrentVersion;
         var d = new Godot.Collections.Dictionary();
@@ -93,7 +93,7 @@ public static class FigureSurface
         int stride = 0, uvAt = 0, restAt = 0, inkAt = 0;
         if (m.Colors is not null) { format |= Mesh.ArrayFormat.FormatColor; stride += 4; }
         if (m.Uvs is not null) { format |= Mesh.ArrayFormat.FormatTexUV; uvAt = stride; stride += 8; }
-        if (!hair) { format |= Mesh.ArrayFormat.FormatCustom0 | BodyMesh.RestFormat; restAt = stride; stride += 16; }
+        if (rested) { format |= Mesh.ArrayFormat.FormatCustom0 | BodyMesh.RestFormat; restAt = stride; stride += 16; }
         if (m.Inks is not null)
         {
             format |= Mesh.ArrayFormat.FormatCustom1 | (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom1Shift);
@@ -112,7 +112,7 @@ public static class FigureSurface
                     var uv = MemoryMarshal.Cast<uint, float>(to);
                     for (int i = 0, at = uvAt / 4; i < n; i++, at += step) { uv[at] = uvs[i].X; uv[at + 1] = uvs[i].Y; }
                 }
-                if (!hair)
+                if (rested)
                 {
                     var rest = MemoryMarshal.Cast<uint, float>(to);
                     var points = m.Rest ?? m.Verts;
@@ -151,7 +151,9 @@ public static class FigureSurface
         }
         if (m.Shapes.Length > 0) d["blend_shapes"] = Shapes(m);
 
-        d["aabb"] = Box(m.Verts);
+        var box = Box(m.Verts);
+        foreach (var (_, at, offsets, _) in m.Shapes) for (int i = 0; i < at.Length; i++) box = box.Expand(m.Verts[at[i]] + offsets[i]);
+        d["aabb"] = box;
         d["bone_aabbs"] = BoneBoxes(m);
         d["primitive"] = (int)Mesh.PrimitiveType.Triangles;
         d["format"] = (long)format;
@@ -230,37 +232,79 @@ public static class FigureSurface
         return output;
     }
 
-    /// <summary>What this layout has otherwise than the engine's own for the same mesh (empty: nothing).</summary>
-    public static string Differs(FigureMesh from, ArrayMesh engines)
+    /// <summary>
+    /// What a mesh made here has otherwise than the one the engine made from the same arrays, both read back from the
+    /// renderer (empty: nothing). Two things are meant to differ. The engine gives a mesh with normals tangents of its own
+    /// making, which nothing but hair reads (and hair brings its own); and it counts points a bone has no weight on into
+    /// that bone's box, so its boxes may only be larger.
+    /// </summary>
+    public static string Differs(FigureMesh from, ArrayMesh made, ArrayMesh engines)
     {
-        using var mine = Lay(from);
+        using var mine = RenderingServer.MeshGetSurface(made.GetRid(), 0);
         using var theirs = RenderingServer.MeshGetSurface(engines.GetRid(), 0);
         var output = new System.Text.StringBuilder();
+        int n = from.Verts.Length;
+        bool untangled = from.Tangents is null;
         foreach (var key in theirs.Keys)
         {
             var name = key.AsString();
             var b = theirs[key];
             if (!mine.TryGetValue(key, out var a)) { output.Append($"{name} missing ({b.VariantType}); "); continue; }
-            if (b.VariantType == Variant.Type.PackedByteArray) Same(name, a.AsByteArray(), b.AsByteArray());
-            else if (name == "lods")
+            switch (name)
             {
-                var (la, lb) = (a.AsGodotArray(), b.AsGodotArray());
-                if (la.Count != lb.Count) { output.Append($"lods {la.Count} for {lb.Count}; "); continue; }
-                for (int i = 0; i < lb.Count; i++)
-                    if (lb[i].VariantType == Variant.Type.PackedByteArray) Same($"lod {i}", la[i].AsByteArray(), lb[i].AsByteArray());
-                    else if (la[i].AsSingle() != lb[i].AsSingle()) output.Append($"lod {i} {la[i]} for {lb[i]}; ");
+                case "vertex_data" or "blend_shape_data": Same(name, a.AsByteArray(), untangled ? Without(b.AsByteArray()) : b.AsByteArray()); break;
+                case "format":
+                    var format = b.AsInt64();
+                    if (untangled) format &= ~(long)Mesh.ArrayFormat.FormatTangent;
+                    if (a.AsInt64() != format) output.Append($"format {a} for {format}; ");
+                    break;
+                case "lods":
+                    var (la, lb) = (a.AsGodotArray(), b.AsGodotArray());
+                    if (la.Count != lb.Count) { output.Append($"lods {la.Count} for {lb.Count}; "); break; }
+                    for (int i = 0; i < lb.Count; i++)
+                    {
+                        var (x, y) = (la[i].AsGodotDictionary(), lb[i].AsGodotDictionary());
+                        foreach (var part in y.Keys)
+                            if (y[part].VariantType == Variant.Type.PackedByteArray) Same($"lod {i}", x[part].AsByteArray(), y[part].AsByteArray());
+                            else if (x[part].AsSingle() != y[part].AsSingle()) output.Append($"lod {i} {part} {x[part]} for {y[part]}; ");
+                    }
+                    break;
+                case "aabb": Within(name, a.AsAabb(), from.Shapes.Length > 0 ? b.AsAabb().Grow(0.02f) : b.AsAabb()); break;
+                case "bone_aabbs":
+                    var (ba, bb) = (a.AsGodotArray(), b.AsGodotArray());
+                    if (ba.Count != bb.Count) output.Append($"bone_aabbs {ba.Count} for {bb.Count}; ");
+                    else for (int i = 0; i < ba.Count; i++) if (ba[i].AsAabb().Size.X >= 0) Within($"box of bone {i}", ba[i].AsAabb(), bb[i].AsAabb());
+                    break;
+                default:
+                    if (b.VariantType == Variant.Type.PackedByteArray) Same(name, a.AsByteArray(), b.AsByteArray());
+                    else if (a.ToString() != b.ToString()) output.Append($"{name} {a} for {b}; ");
+                    break;
             }
-            else if (name == "bone_aabbs")
-            {
-                var (la, lb) = (a.AsGodotArray(), b.AsGodotArray());
-                int off = Math.Abs(la.Count - lb.Count);
-                string first = "";
-                for (int i = 0; i < Math.Min(la.Count, lb.Count); i++) { var (p, q) = (la[i].AsAabb(), lb[i].AsAabb()); if (!p.IsEqualApprox(q)) { off++; if (first == "") first = $"{i}: {p} for {q}"; } }
-                if (off > 0) output.Append($"bone_aabbs {off} of {lb.Count} ({first}); ");
-            }
-            else if (a.ToString() != b.ToString()) output.Append($"{name} {a} for {b}; ");
         }
+        // (That no box leaves out a point its bone moves.)
+        var boxes = mine["bone_aabbs"].AsGodotArray();
+        for (int i = 0; i < from.Bones.Length; i++)
+            if (from.Weights[i] > 0 && !boxes[from.Bones[i]].AsAabb().Grow(0.0001f).HasPoint(from.Verts[i / 4])) { output.Append($"box of bone {from.Bones[i]} leaves out point {i / 4}; "); break; }
         return output.ToString();
+
+        void Within(string name, Aabb a, Aabb b)
+        {
+            if (!b.Grow(0.0001f).Encloses(a)) output.Append($"{name} {a} outside {b}; ");
+        }
+
+        // The engine's points and directions with its own tangents taken out: per shape, 12 bytes a point, then 8 where ours has 4.
+        byte[] Without(byte[] all)
+        {
+            int one = n * 20, count = all.Length / one;
+            var kept = new byte[n * 16 * count];
+            for (int s = 0; s < count; s++)
+            {
+                Array.Copy(all, s * one, kept, s * n * 16, n * 12);
+                for (int i = 0; i < n; i++) Array.Copy(all, s * one + n * 12 + i * 8, kept, s * n * 16 + n * 12 + i * 4, 4);
+            }
+            return kept;
+        }
+
         void Same(string name, byte[] a, byte[] b)
         {
             if (a.Length != b.Length) { output.Append($"{name} {a.Length} bytes for {b.Length}; "); return; }

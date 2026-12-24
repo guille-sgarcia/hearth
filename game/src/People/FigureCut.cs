@@ -31,7 +31,16 @@ public sealed class FigureCut
     /// <summary>Lighter copies of the body and of each piece (clothes, then hair), by <see cref="Tiers"/>; null where the whole one will do.</summary>
     public FigureMesh?[][] Light = [];
     ArrayMesh?[][] _light = [];
+    /// <summary>What throws the figure's shadow, close by and from afar (<see cref="FigureShade"/>).</summary>
+    public FigureMesh?[] Shade = [];
+    public ArrayMesh?[] ShadeMeshes = [];
     public ArrayMesh? LightMesh(int number, int tier) => number < _light.Length ? _light[number][tier] : null;
+
+    /// <summary>The body's mesh and each piece's (clothes, then hair), in the order of <see cref="Light"/>.</summary>
+    public IEnumerable<ArrayMesh> Whole() => Clothes.Concat(Hair).Select(piece => piece.Mesh).Prepend(Body);
+
+    /// <summary>Where the full meshes that have lighter copies are kept on disk; null if they are not (<see cref="Figure.KeepNear"/>).</summary>
+    public string? NearPath;
 
     /// <summary>Make the lighter copies' meshes, side by side.</summary>
     public void MakeLight()
@@ -45,6 +54,7 @@ public sealed class FigureCut
                 made[number][i % Tiers.Length] = Light[number][i % Tiers.Length]?.Make();
             });
         _light = made;
+        ShadeMeshes = Array.ConvertAll(Shade, s => s?.Make());
     }
     /// <summary>Read from the cache, not cut.</summary>
     public bool FromDisk;
@@ -124,10 +134,9 @@ public sealed class FigureCut
     void Lighten()
     {
         if (FigureMesh.NoLods) return;
-        var whole = new List<ArrayMesh> { Body };
-        foreach (var piece in Clothes) whole.Add(piece.Mesh);
-        foreach (var piece in Hair) whole.Add(piece.Mesh);
+        var whole = Whole().ToList();
         Light = new FigureMesh?[whole.Count][];
+        var shade = Task.Run(() => FigureShade.Of(whole.Select(FigureMesh.Of)));
         Parallel.For(0, whole.Count, i =>
         {
             Light[i] = new FigureMesh?[Tiers.Length];
@@ -135,6 +144,7 @@ public sealed class FigureCut
             if (FigureMesh.Of(whole[i]) is { } data)
                 for (int t = 0; t < Tiers.Length; t++) Light[i][t] = data.Lighter(Tiers[t].Error, name => !(i == 0) || name.StartsWith("hand-", StringComparison.Ordinal));
         });
+        Shade = shade.Result;
     }
 
     /// <summary>The meshes are in the renderer and (if they are to be) on disk: their plain arrays can go.</summary>
@@ -142,9 +152,11 @@ public sealed class FigureCut
     {
         FigureMesh.Drop(Body);
         foreach (var l in Lashes) if (l is not null) FigureMesh.Drop(l);
-        foreach (var piece in Clothes) FigureMesh.Drop(piece.Mesh);
-        foreach (var piece in Hair) FigureMesh.Drop(piece.Mesh);
+        // (The nodes hold the meshes now, and may put them away.)
+        foreach (var piece in Clothes.Concat(Hair)) { FigureMesh.Drop(piece.Mesh); piece.LetGo(); }
         Light = [];
         _light = [];
+        Shade = [];
+        ShadeMeshes = [];
     }
 }

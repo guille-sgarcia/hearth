@@ -16,13 +16,17 @@ namespace Hearth.People;
 /// Cut figures kept on disk (<c>user://figures</c>), so the lane's people are cut once and read ever after. A file is
 /// good for one look, one build of the game and one base body: any of them changed, it is cut again. The oldest go
 /// when the folder outgrows <see cref="Most"/>. A file that cannot be read is dropped and the figure cut.
+/// <para>
+/// A figure is two files: <c>.figure</c> has everything it needs to be seen from a few metres off, and <c>.near</c> the
+/// full meshes, most of its size, read only for those the camera comes close to (<see cref="Figure.KeepNear"/>).
+/// </para>
 /// </summary>
 public static class FigureCache
 {
     /// <summary>The most the folder holds, in bytes.</summary>
     const long Most = 700L << 20;
     /// <summary>Raise when the files' own layout changes (the cut's code is in the key already).</summary>
-    const string Layout = "3";
+    const string Layout = "4";
 
     /// <summary>Off: always cut (<c>--figure-cache=off</c>, for timing).</summary>
     public static bool Off;
@@ -57,7 +61,8 @@ public static class FigureCache
     {
         if (Off || !_on.Value) return null;
         var path = PathOf(look, MeshSource.IsPacking);
-        if (!File.Exists(path)) return null;
+        var near = Path.ChangeExtension(path, ".near");
+        if (!File.Exists(path) || !File.Exists(near)) return null;
         try
         {
             using var lap = Prof.Lap("cache: read");
@@ -67,6 +72,7 @@ public static class FigureCache
             try { using (MeshSource.Plain()) cut = (FigureCut)Freezer.Thaw(bytes, length)!; }
             finally { System.Buffers.ArrayPool<byte>.Shared.Return(bytes); }
             cut.FromDisk = true;
+            cut.NearPath = near;
             try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { }
             return cut;
         }
@@ -78,24 +84,62 @@ public static class FigureCache
         }
     }
 
+    /// <summary>
+    /// The full meshes in a figure's <c>.near</c> file, by their number in <see cref="FigureCut.Whole"/>, made on this
+    /// thread and its helpers. Null when they cannot be read: both files are dropped, so the figure is cut again.
+    /// </summary>
+    public static ArrayMesh?[]? TakeNear(string near)
+    {
+        try
+        {
+            FigureMesh?[] all;
+            var bytes = Unpack(near, out int length);
+            try { all = (FigureMesh?[])Freezer.Thaw(bytes, length)!; }
+            finally { System.Buffers.ArrayPool<byte>.Shared.Return(bytes); }
+            var made = new ArrayMesh?[all.Length];
+            using (MeshSource.Plain()) Parallel.For(0, all.Length, i => made[i] = all[i]?.Make());
+            return made;
+        }
+        catch (Exception error)
+        {
+            GD.Print($"Figures: {Path.GetFileName(near)} could not be read ({error.Message}); cut again");
+            foreach (var file in new[] { near, Path.ChangeExtension(near, ".figure") }) try { File.Delete(file); } catch (IOException) { }
+            return null;
+        }
+    }
+
     static int _told;
     static Task _writing = Task.CompletedTask;
 
-    /// <summary>Keep a cut just made (its bytes are taken now; packed and written behind).</summary>
+    /// <summary>Keep a cut just made (what may change is written down now; the meshes' arrays, the packing and the file come behind).</summary>
     public static void Keep(Appearance look, FigureCut cut)
     {
         if (Off || !_on.Value) return;
         try
         {
             var path = PathOf(look, MeshSource.IsPacking);
-            byte[] bytes;
-            using (Prof.Lap("cache: freeze")) bytes = Freezer.Freeze(cut);
+            var near = Path.ChangeExtension(path, ".near");
+            Freezer.Frozen bytes, full;
+            using (Prof.Lap("cache: freeze"))
+            {
+                var whole = cut.Whole().ToArray();
+                var apart = new HashSet<ArrayMesh>();
+                var meshes = new FigureMesh?[whole.Length];
+                for (int i = 0; i < whole.Length; i++)
+                    if (i < cut.Light.Length && cut.Light[i].Any(l => l is not null) && FigureMesh.Of(whole[i]) is { } data) { meshes[i] = data; apart.Add(whole[i]); }
+                bytes = Freezer.Freeze(cut, apart);
+                full = Freezer.Freeze(meshes);
+            }
+            cut.NearPath = near;
             lock (Folder)
                 _writing = _writing.ContinueWith(_ =>
                 {
-                    var temp = path + ".part";
-                    File.WriteAllBytes(temp, Pack(bytes));
-                    File.Move(temp, path, true);
+                    foreach (var (to, what) in new[] { (near, full), (path, bytes) })
+                    {
+                        var temp = to + ".part";
+                        Pack(temp, what);
+                        File.Move(temp, to, true);
+                    }
                     Trim();
                 }).ContinueWith(t => { if (t.Exception != null) GD.Print($"Figures: not kept ({t.Exception.InnerException?.Message})"); });
         }
@@ -108,21 +152,30 @@ public static class FigureCache
     const int Block = 1 << 20;
 
     /// <summary>In blocks of a megabyte, each on its own, so every core opens some: the length, each block's packed length, the blocks.</summary>
-    static byte[] Pack(byte[] bytes)
+    static void Pack(string path, Freezer.Frozen frozen)
     {
-        var blocks = new byte[(bytes.Length + Block - 1) / Block][];
-        Parallel.For(0, blocks.Length, i =>
+        var pool = System.Buffers.ArrayPool<byte>.Shared;
+        int length = frozen.Length;
+        var bytes = pool.Rent(length);
+        try
         {
-            var from = bytes.AsSpan(i * Block, Math.Min(Block, bytes.Length - i * Block));
-            var to = new byte[BrotliEncoder.GetMaxCompressedLength(from.Length)];
-            if (!BrotliEncoder.TryCompress(from, to, out int n, quality: 1, window: 20)) throw new IOException("a block would not pack");
-            blocks[i] = to[..n];
-        });
-        using var output = new MemoryStream();
-        output.Write(BitConverter.GetBytes(bytes.Length));
-        foreach (var b in blocks) output.Write(BitConverter.GetBytes(b.Length));
-        foreach (var b in blocks) output.Write(b);
-        return output.ToArray();
+            frozen.CopyTo(bytes.AsMemory(0, length));
+            using var output = File.Create(path);
+            int count = (length + Block - 1) / Block;
+            var packed = new (byte[] Bytes, int Length)[count];
+            // (One core only: this goes on while others are being cut.)
+            for (int i = 0; i < count; i++)
+            {
+                var from = bytes.AsSpan(i * Block, Math.Min(Block, length - i * Block));
+                var to = pool.Rent(BrotliEncoder.GetMaxCompressedLength(from.Length));
+                if (!BrotliEncoder.TryCompress(from, to, out int n, quality: 1, window: 20)) throw new IOException("a block would not pack");
+                packed[i] = (to, n);
+            }
+            output.Write(BitConverter.GetBytes(length));
+            foreach (var (_, n) in packed) output.Write(BitConverter.GetBytes(n));
+            foreach (var (b, n) in packed) { output.Write(b, 0, n); pool.Return(b); }
+        }
+        finally { pool.Return(bytes); }
     }
 
     /// <summary>The file's bytes in a borrowed array (longer than <paramref name="length"/>), which the caller gives back.</summary>
@@ -165,6 +218,15 @@ public static class FigureCache
     {
         var files = new DirectoryInfo(Folder.Value).GetFiles("*.figure").OrderByDescending(f => f.LastWriteTimeUtc).ToList();
         long held = 0;
-        foreach (var file in files) if ((held += file.Length) > Most) file.Delete();
+        foreach (var file in files)
+        {
+            var near = new FileInfo(Path.ChangeExtension(file.FullName, ".near"));
+            held += file.Length + (near.Exists ? near.Length : 0);
+            if (held <= Most) continue;
+            file.Delete();
+            if (near.Exists) near.Delete();
+        }
+        foreach (var near in new DirectoryInfo(Folder.Value).GetFiles("*.near"))
+            if (!File.Exists(Path.ChangeExtension(near.FullName, ".figure"))) near.Delete();
     }
 }

@@ -44,6 +44,9 @@ public sealed class SkinnedPiece
         }
     }
 
+    /// <summary>The figure holds the mesh from here on, and may put it away (<see cref="Figure.KeepNear"/>).</summary>
+    public void LetGo() => _mesh = null;
+
     /// <summary>The arrays the mesh is made from, until it is made (measured and drawn without a renderer).</summary>
     public MeshData? Data => _data;
 

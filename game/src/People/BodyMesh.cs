@@ -289,6 +289,9 @@ public static class MeshSource
     /// <summary>Lay a mesh's packed arrays with it (the figure cache read both).</summary>
     public static void Lay(ArrayMesh mesh, PackedMesh packed) => _packed.AddOrUpdate(mesh, packed);
 
+    /// <summary>What is packed with a mesh, whether or not its surface is made yet.</summary>
+    public static PackedMesh? LaidWith(ArrayMesh mesh) => _packed.TryGetValue(mesh, out var p) ? p : null;
+
     /// <summary>The packed arrays of a mesh, or null (read it back from the renderer).</summary>
     public static PackedMesh? PackedOf(ArrayMesh mesh) => mesh.GetSurfaceCount() == 1 && _packed.TryGetValue(mesh, out var p) ? p : null;
 }

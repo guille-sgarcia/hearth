@@ -28,6 +28,10 @@ public sealed class FigureMesh
     public int[] Index = [];
     /// <summary>Coarser index lists over the same vertices, each with its error in body metres.</summary>
     public (float Error, int[] Index)[] Lods = [];
+    /// <summary>How far each of those is off in shape alone, in body metres (what a shadow goes by).</summary>
+    public float[] Sizes = [];
+    /// <summary>Positions, normals and bones are all there is: what only throws a shadow.</summary>
+    public bool Bare;
     /// <summary>Blend shapes, only where they move a point: which, by how much, and the normal there.</summary>
     public (string Name, int[] At, Vector3[] Offsets, Vector3[] Normals)[] Shapes = [];
 
@@ -91,6 +95,7 @@ public sealed class FigureMesh
         if (NoLods || Lods.Length > 0 || Triangles < Few) return;
         using var lap = Prof.Lap("lods");
         var made = new List<(float, int[])>();
+        var sizes = new List<float>();
         float paint = Painted();
         foreach (var (size, index) in Coarser())
         {
@@ -103,8 +108,10 @@ public sealed class FigureMesh
             if (error > 0.06f) break;
             if (made.Count > 0) error = Math.Max(error, made[^1].Item1 * 1.01f);
             made.Add((error, index));
+            sizes.Add(size);
         }
         Lods = made.ToArray();
+        Sizes = sizes.ToArray();
         if (Field.Check) GD.Print($"Lods: {Verts.Length} vertices, {Triangles} triangles, paint {paint:0.00}, {string.Join(" ", made.ConvertAll(m => $"{m.Item1 * 1000:0.0}mm:{m.Item2.Length / 3}"))}; {Shapes.Length} shapes, inks {Inks is not null}, tangents {Tangents is not null}");
     }
 
@@ -295,7 +302,7 @@ public sealed class FigureMesh
             try { if (!FigureSurface.Fill(mesh, this)) GD.PushError($"A figure's mesh of {Verts.Length} vertices was not taken"); }
             finally { if (Headless) System.Threading.Monitor.Exit(_of); }
         }
-        if (CheckSurfaces) GD.Print($"Surface: {Verts.Length} vertices, {Lods.Length} LODs, {Shapes.Length} shapes: {(FigureSurface.Differs(this, Engines()) is { Length: > 0 } off ? off : "same as the engine's")}");
+        if (CheckSurfaces && !Bare) GD.Print($"Surface: {Verts.Length} vertices, {Lods.Length} LODs, {Shapes.Length} shapes: {(FigureSurface.Differs(this, mesh, Engines()) is { Length: > 0 } off ? off : "same as the engine's")}");
         Tally();
         MeshSource.Note(mesh, this);
         if (keep) _of.AddOrUpdate(mesh, this);

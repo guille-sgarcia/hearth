@@ -28,7 +28,7 @@ public partial class ArrivalCheck : Node3D
     /// <summary>Metres from the row: across the street, by the gate, close, and off again.</summary>
     static readonly float[] Stands = [34, 14, 3.4f, 34];
     readonly List<double> _walk = new();
-    double _begun;
+    double _begun, _cpu, _bytes, _pipes;
 
     public override void _Ready()
     {
@@ -43,6 +43,9 @@ public partial class ArrivalCheck : Node3D
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
                 case "--surfaces": FigureMesh.CheckSurfaces = true; break;
+                case "--shades" when value == "off": FigureShade.Off = true; break;
+                case "--trace": Prof.Trace = new(); break;
+                case "--warm" when value == "off": FigureShaders.Off = true; break;
                 case "--timings": PeopleView.Timings = true; break;
             }
         }
@@ -63,6 +66,8 @@ public partial class ArrivalCheck : Node3D
         AddChild(_view);
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         _begun = Godot.Time.GetTicksMsec();
+        _cpu = Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds;
+        _bytes = GC.GetTotalAllocatedBytes();
     }
 
     void Stand(float away)
@@ -84,8 +89,15 @@ public partial class ArrivalCheck : Node3D
         if (_stand < 0)
         {
             if (_frames > 3) _times.Add(row);
+            if (Prof.Trace is { } trace)
+            {
+                var pipes = Performance.GetMonitor(Performance.Monitor.PipelineCompilationsMesh) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw);
+                if (total > 8) GD.Print($"STALL {total:0} ms ({queue:0} queued), {pipes - _pipes} pipelines, after: {string.Join(", ", trace)}");
+                _pipes = pipes;
+                trace.Clear();
+            }
             if (_view.Built < _view.Agents || _view.BuildQueue > 0 || _view.Agents == 0) return;
-            GD.Print($"ARRIVE {_view.Built} in after {Godot.Time.GetTicksMsec() - _begun:0} ms, {_times.Count} frames");
+            GD.Print($"ARRIVE {_view.Built} in after {Godot.Time.GetTicksMsec() - _begun:0} ms, {_times.Count} frames; processor time {Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds - _cpu:0.0} s, {(GC.GetTotalAllocatedBytes() - _bytes) / (1 << 20):0} MB allocated");
             Tell("main thread", _times.Select(t => t.Total));
             Tell("  queued for the renderer", _times.Select(t => t.Queue));
             Tell("  the view's own", _times.Select(t => t.Sync));
