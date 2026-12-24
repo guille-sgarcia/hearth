@@ -49,7 +49,7 @@ public static class Parts
         foreach (int v in loop) if (P[v * 3 + 1] >= LineY(P[v * 3]) - 1e-5f) upper.Add(v);
         upper.Sort((a, b) => (side * (P[a * 3] - P[b * 3])).CompareTo(0));
         if (upper.Count < 3) return null;
-        float length = fem ? 0.0074f + 0.0012f * (float)look.Liner : 0.0016f;
+        float length = fem ? 0.0074f + 0.0012f * (float)look.Liner : 0.0042f;
         const int rows = 4;
         var verts = new List<Vector3>(); var moved = new List<Vector3>(); var cols = new List<Color>();
         int steps = upper.Count - 1;
