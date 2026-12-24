@@ -35,3 +35,16 @@ says so, refuses to save it, and still answers commands, so F9 brings the last s
 In `game/scripts`, each with its command line in the first lines: `first-hour.txt` (guide, eat, talk, build, sleep, save, load) and
 `build.txt` (a bed put down, undone, kept, and a visit cancelled). In build mode `click ground x,z` aims through build
 mode's own camera. They run with `--headless` too (no stills then).
+
+## People out of sight
+
+`Away.AdvanceAway` moves someone's walk apart from the rest of what they do. While it does, their list is held back, or the list
+would take them for free. `SaveMidwayTests.SomeoneOutOfSightDoesTheirListOneByOneAndLetsGoOfEachPiece` watches it.
+
+## Known faults
+
+- The long soak still tells of walks that get nowhere for two sim hours, about one in two or three seeds in 28 days
+  (seeds 13 and 17), a free person with a next thing they do not start (seed 12), and shared meals that are over being
+  dropped by a load where the running day still lists them (seed 19; nothing a player would see).
+- Ash House's yard boxes (`Layout.ASH_SOLIDS` but the kerb bin) block steps and are not pieces, so build mode cannot move them.
+- `first-hour.txt` has no shift in it.

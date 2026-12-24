@@ -389,6 +389,8 @@ public sealed class Soak
         {
             // (An empty list and none at all are the same to the sim, and a load drops some.)
             JsonObject o => new JsonObject(o.Where((p) => p.Value is not JsonArray { Count: 0 }).OrderBy((p) => p.Key, StringComparer.Ordinal).Select((p) => KeyValuePair.Create(p.Key, Sort(p.Value)))),
+            // (Publishing the house puts its own pieces last, so pieces are held side by side by their names.)
+            JsonArray list when list.Count > 0 && list[0] is JsonObject first && first.ContainsKey("useX") => new JsonArray(list.OrderBy((o) => (string?)o!["id"], StringComparer.Ordinal).Select(Sort).ToArray()),
             JsonArray list => new JsonArray(list.Select(Sort).ToArray()),
             null => null,
             _ => node.DeepClone(),
@@ -398,7 +400,7 @@ public sealed class Soak
 
     /// <summary>Which piece a difference is about.</summary>
     static string Named(World world, string difference) =>
-        System.Text.RegularExpressions.Regex.Match(difference, @"objects\[(\d+)\]") is { Success: true } at && int.Parse(at.Groups[1].Value) < world.Objects.Count ? $" ({world.Objects[int.Parse(at.Groups[1].Value)].Id})" : "";
+        System.Text.RegularExpressions.Regex.Match(difference, @"objects\[(\d+)\]") is { Success: true } at && int.Parse(at.Groups[1].Value) < world.Objects.Count ? $" ({world.Objects.Select((o) => o.Id).OrderBy((id) => id, StringComparer.Ordinal).ElementAt(int.Parse(at.Groups[1].Value))})" : "";
 
     /// <summary>A difference's path without its numbers, so one cause is told once.</summary>
     static string Where(string difference) => System.Text.RegularExpressions.Regex.Replace(difference.Split(':')[0], @"\d+", "");

@@ -1,6 +1,9 @@
-# A new player's first hour, each thing by the mouse and the keys: the guide, something to eat, a talk, a shift, a bed
+# A new player's first hour, each thing by the mouse and the keys: the guide, something to eat, a talk, a bed
 # built, a night in it, then a save, a day gone wrong, and the save loaded again. Saves go in a folder of the script's own.
-# godot --path game -- --script=game/scripts/first-hour.txt --new --hour=11 --picture=low --max-people=3 --passers=off
+# godot --path game -- --script=game/scripts/first-hour.txt --new --hour=11 --picture=low --max-people=6 --passers=off
+# (Jonah by the kitchen from the start: with only a few people drawn, the nearest are.)
+given at jonah 9.4,4.6
+given still jonah
 expect open Guide
 expect not guide look
 drag right 260,30
@@ -24,7 +27,7 @@ given still jonah
 wait 3
 click person jonah
 expect card Jonah
-click hud ActionCard/joke
+click hud ActionCard/Small talk
 expect guide talk
 shot script-31-talk.png
 
