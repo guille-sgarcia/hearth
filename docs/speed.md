@@ -6,7 +6,11 @@
 2. `FigureSurface` lays each mesh out as the card reads it, on the builder's thread, and the mesh comes into being with its
    surface in place. `AddSurfaceFromArrays` from a worker queues the surface instead, and the main thread empties that queue.
 3. One finished person a frame joins the scene.
-4. `FigureShaders.Ready` makes the figures' shaders and starts the skin relief while the game loads.
+4. `FigureShaders.Ready` makes the figures' shaders while the game loads.
+
+Known cost: the first launch of each build of the game works out the skin's relief maps (`SkinRelief.Begin`) on every core,
+beginning as the first figure is done, so the second one takes several times as long. Starting it earlier was tried: it held up
+the first person instead, and everybody was in no sooner.
 
 ## Files on disk (`user://figures`)
 

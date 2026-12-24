@@ -39,9 +39,6 @@ public static class FigureShaders
         _kept.Add(FigureShade.Material.Value);
         _kept.Add(new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, CullMode = BaseMaterial3D.CullModeEnum.Disabled });
         _kept.Add(new StandardMaterial3D { Roughness = 0.9f });
-        // The skin's fine relief is worked out on every core for some seconds the first time a version of the game runs:
-        // begun now, beside the loading, not under the first people.
-        SkinRelief.Begin();
         RenderingServer.ForceSync();
         GD.Print($"People: {count} shaders ready in {clock.ElapsedMilliseconds} ms");
     }
