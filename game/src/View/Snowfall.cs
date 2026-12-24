@@ -22,20 +22,14 @@ public partial class Snowfall : Node3D
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 tint : source_color;
-uniform int count;
-uniform vec4 rects[48];
-uniform float tops[48];
 varying float sheltered;
+" + RainShelter.Code + @"
 void vertex() {
 	// Billboard each flake to the camera.
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
 	vec3 at = MODEL_MATRIX[3].xyz;
-	sheltered = 0.0;
-	for (int i = 0; i < count; i++) {
-		vec4 r = rects[i];
-		if (at.x > r.x && at.x < r.z && at.z > r.y && at.z < r.w && at.y < tops[i]) sheltered = 1.0;
-	}
+	sheltered = under_cover(at, CAMERA_POSITION_WORLD, 0.0);
 }
 void fragment() {
 	if (sheltered > 0.5) discard;
@@ -116,9 +110,21 @@ void fragment() {
             rects.Add(Vector4.Zero);
             tops.Add(0);
         }
+        _lane = lane;
         _flake.SetShaderParameter("count", used);
         _flake.SetShaderParameter("rects", rects);
         _flake.SetShaderParameter("tops", tops);
+    }
+
+    LaneIndex? _lane;
+    string? _open;
+
+    /// <summary>The house whose roof the cutaway has taken off (or null): no flake is drawn over it or before it (<see cref="RainShelter"/>).</summary>
+    public void Open(string? structureId)
+    {
+        if (structureId == _open || _lane is null) return;
+        _open = structureId;
+        RainShelter.Open(_flake, structureId != null && _lane.Structures.TryGetValue(structureId, out var house) ? house : null, 2.7f);
     }
 
     /// <summary>Follow the camera and drift with the wind while it snows (`amount` 0 none to 1 heavy).</summary>

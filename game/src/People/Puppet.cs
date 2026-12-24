@@ -94,7 +94,9 @@ public sealed class Puppet
     /// <summary>The skeleton's own space (body units) in the world.</summary>
     public Transform3D Skeleton => Space * Root * new Transform3D(Basis.FromScale(Vector3.One * Plan.Marks.Scale), new Vector3(0, Lift, 0));
 
-    float _yaw, _wantYaw, _visualY;
+    float _yaw, _wantYaw, _aimYaw, _visualY;
+    /// <summary>How fast the heading's aim comes round (rad/s): the sim turns people in one step, and set straight at the new heading the body started so hard that the hands jumped.</summary>
+    const float TurnRate = 14;
     Spring _turn, _base, _lift;
     bool _placed;
     Vector2 _target;
@@ -141,7 +143,13 @@ public sealed class Puppet
             var walkOrStand = Kind == PoseKind.Idle && Anim.Seated > 0.03f ? PoseKind.Idle : speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
             if (walkOrStand != Kind) SetPose(walkOrStand, walkOrStand == PoseKind.Walk ? 0.22f : 0.35f);
         }
-        if (dt > 0) _yaw = _turn.StepAngle(_wantYaw, 0.085f, dt);
+        if (dt > 0)
+        {
+            float round = _wantYaw - _aimYaw;
+            round -= MathF.Floor((round + MathF.PI) / (2 * MathF.PI)) * 2 * MathF.PI;
+            _aimYaw += Math.Clamp(round, -TurnRate * dt, TurnRate * dt);
+            _yaw = _turn.StepAngle(_aimYaw, 0.085f, dt);
+        }
         Motion.Lean(_yaw, dt, Kind is PoseKind.Idle or PoseKind.Walk);
         Root = new Transform3D(new Basis(Quaternion.FromEuler(new Vector3(Motion.Pitch, _yaw, Motion.Roll))), new Vector3(Motion.X, _visualY, Motion.Z)); // YXZ, as the wrapper's order
 
@@ -212,7 +220,7 @@ public sealed class Puppet
 
     void Replant()
     {
-        _turn = new Spring(_yaw);
+        _turn = new Spring(_yaw); _aimYaw = _yaw;
         _base = new Spring(_visualY);
         _standing = false;
     }

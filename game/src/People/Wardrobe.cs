@@ -15,7 +15,33 @@ public sealed class MeshData
     public Vector2[]? Uvs;
     public float[]? Tangents, Inks;
 
-    public ArrayMesh Make() => BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks);
+    /// <summary>For what sits on the face: the point of skin (welded) each vertex goes with as the face moves, and how far each move takes the skin.</summary>
+    public int[]? Follow;
+    public Dictionary<HumanMove, float[]>? Moves;
+
+    public ArrayMesh Make()
+    {
+        if (Follow is null || Moves is null) return BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks);
+        var shapes = new Godot.Collections.Array<Godot.Collections.Array>(); var names = new List<string>();
+        for (int i = 0; i < HumanMorph.MoveNames.Length; i++)
+        {
+            var by = Moves[(HumanMove)i];
+            var moved = new Vector3[Verts.Length]; float most = 0;
+            for (int v = 0; v < moved.Length; v++)
+            {
+                int f = Follow[v] * 3;
+                moved[v] = new Vector3(by[f], by[f + 1], by[f + 2]);
+                most = MathF.Max(most, moved[v].LengthSquared());
+            }
+            if (most < 1e-8f) continue; // (A tenth of a millimetre.)
+            var shape = new Godot.Collections.Array(); shape.Resize((int)Godot.Mesh.ArrayType.Max);
+            shape[(int)Godot.Mesh.ArrayType.Vertex] = moved;
+            shape[(int)Godot.Mesh.ArrayType.Normal] = Normals;
+            shapes.Add(shape); names.Add(HumanMorph.MoveNames[i]);
+        }
+        return names.Count == 0 ? BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, tangents: Tangents, inks: Inks)
+            : BodyMesh.Skinned(Verts, Normals, Colors, Index, Bones, Weights, Uvs, shapes, names.ToArray(), Tangents, Inks);
+    }
 }
 
 /// <summary>
@@ -32,7 +58,9 @@ public sealed class SkinnedPiece
     ArrayMesh? _mesh;
     Material? _material;
 
-    public SkinnedPiece(string name, MeshData data, Func<Material> material) { Name = name; _data = data; _makeMaterial = material; }
+    public SkinnedPiece(string name, MeshData data, Func<Material> material) { Name = name; _data = data; _makeMaterial = material; OnFace = data.Follow is not null; }
+    /// <summary>It sits on the face, and its mesh has the face's moves as blend shapes.</summary>
+    public readonly bool OnFace;
     public SkinnedPiece(string name, ArrayMesh mesh, Material material) { Name = name; _mesh = mesh; _material = material; }
 
     public ArrayMesh Mesh
@@ -177,7 +205,7 @@ public static class Wardrobe
     /// <summary>Cut the clothes and make the shoes, side by side, on a dressing whose fields are filled (<see cref="BodyFields.For"/>).</summary>
     public static Dressing Dress(ShapedPerson person, Dressing d)
     {
-        Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d), () => Wear.Make(person, d));
+        Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d), () => Wear.Make(person, d), () => Beard.Grow(person, d), () => Hat.Make(person, d));
         if (d.Soles.Length == 0) SkinSoles(person, d);
         return d;
     }

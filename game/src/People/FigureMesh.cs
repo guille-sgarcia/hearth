@@ -34,6 +34,10 @@ public sealed class FigureMesh
     bool _stepped;
     /// <summary>Positions, normals and bones are all there is: what only throws a shadow.</summary>
     public bool Bare;
+    /// <summary>Left out of the figure's shadow: something else covers for it (a beard).</summary>
+    public bool NoShade;
+    /// <summary>How far level <paramref name="i"/> is out in shape alone, where only its error is known: hair's is held three times stricter.</summary>
+    public float SizeOf(int i) => i < Sizes.Length ? Sizes[i] : Lods[i].Error / (Tangents is null ? 1 : 3);
     /// <summary>Blend shapes, only where they move a point: which, by how much, and the normal there.</summary>
     public (string Name, int[] At, Vector3[] Offsets, Vector3[] Normals)[] Shapes = [];
 

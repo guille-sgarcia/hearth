@@ -18,11 +18,6 @@ uniform float cover = 0.0;
 // How much of the cover a surface keeps: 1 on lawns and roofs, less on paths and the road, which are
 // walked and driven into grey slush with the dark showing through.
 uniform float hold = 1.0;
-// The street's own texture: the lane's ground is one painted sheet, road and grass, and only the road is driven on.
-uniform sampler2D ground : source_color, hint_default_black, filter_linear_mipmap, repeat_enable;
-uniform bool painted = false;
-uniform vec2 ground_scale = vec2(1.0);
-uniform vec2 ground_offset = vec2(0.0);
 varying vec3 world_pos;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -47,10 +42,6 @@ void fragment() {
 	face *= dot(face, VIEW) < 0.0 ? -1.0 : 1.0;
 	vec3 world_normal = normalize((INV_VIEW_MATRIX * vec4(face, 0.0)).xyz);
 	float kept = hold;
-	if (painted) {
-		vec3 under = texture(ground, UV * ground_scale + ground_offset).rgb;
-		kept = mix(hold, 1.0, smoothstep(0.02, 0.07, under.g - max(under.r, under.b)));
-	}
 	// (The steepest hip on the lane is 57 degrees; it keeps a thin coat, and only upright faces keep none.)
 	float up = smoothstep(0.1, 0.8, world_normal.y);
 	float drift = noise(world_pos.xz * 0.45) * 0.65 + noise(world_pos.xz * 2.3) * 0.35;
@@ -84,8 +75,8 @@ void fragment() {
     readonly LaneMaterials _materials;
     readonly Shader _shader = new() { Code = SnowShader };
     readonly System.Collections.Generic.Dictionary<float, ShaderMaterial> _passes = new();
-    readonly System.Collections.Generic.List<ShaderMaterial> _painted = new();
     float _cover = -1;
+    Color _lawns;
     readonly System.Collections.Generic.List<(Material Mat, ShaderMaterial Pass)> _catchers = new();
 
     public SeasonLook(LaneMaterials materials)
@@ -94,19 +85,6 @@ void fragment() {
         foreach (var (mat, hold) in materials.SnowCatchers())
         {
             if (mat.NextPass != null) continue;
-            if (hold < 1f && mat is StandardMaterial3D { AlbedoTexture: { } sheet, Uv1Triplanar: false } street)
-            {
-                var own = new ShaderMaterial { Shader = _shader, RenderPriority = 1 };
-                own.SetShaderParameter("cover", 0f);
-                own.SetShaderParameter("hold", hold);
-                own.SetShaderParameter("painted", true);
-                own.SetShaderParameter("ground", sheet);
-                own.SetShaderParameter("ground_scale", new Vector2(street.Uv1Scale.X, street.Uv1Scale.Y));
-                own.SetShaderParameter("ground_offset", new Vector2(street.Uv1Offset.X, street.Uv1Offset.Y));
-                _painted.Add(own);
-                _catchers.Add((mat, own));
-                continue;
-            }
             if (!_passes.TryGetValue(hold, out var pass))
             {
                 pass = new ShaderMaterial { Shader = _shader, RenderPriority = 1 };
@@ -139,11 +117,13 @@ void fragment() {
         // Under snow the lawns read paler and the leaves duller.
         leaves = leaves.Lerp(new Color(0.85f, 0.87f, 0.86f), snow * 0.4f);
         _materials.SetSeasonTint(leaves, lawns);
-        if (Mathf.Abs(snow - _cover) < 0.002f) return;
+        if (Mathf.Abs(snow - _cover) < 0.002f && lawns.IsEqualApprox(_lawns)) return;
+        _lawns = lawns;
+        _materials.Land?.SetSeason(lawns, snow);
+        _materials.Tufts?.SetSeason(lawns, snow);
         // No pass at all on a bare street: it costs nothing until snow lies.
         if ((snow > 0.01f) != (_cover > 0.01f)) foreach (var (mat, pass) in _catchers) mat.NextPass = snow > 0.01f ? pass : null;
         _cover = snow;
         foreach (var pass in _passes.Values) pass.SetShaderParameter("cover", snow);
-        foreach (var pass in _painted) pass.SetShaderParameter("cover", snow);
     }
 }

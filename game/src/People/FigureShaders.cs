@@ -17,25 +17,19 @@ public static class FigureShaders
     static bool _ready;
     static readonly List<Material> _kept = new();
 
-    static void Keep(Node node)
-    {
-        if (node is GeometryInstance3D { MaterialOverride: { } material }) _kept.Add(material);
-        foreach (var child in node.GetChildren()) Keep(child);
-        node.Free();
-    }
-
     public static void Ready()
     {
         if (Off || _ready) return;
         _ready = true;
         var clock = Stopwatch.StartNew();
         int count = 0;
-        foreach (var p in typeof(Materials).GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
-            if (p.PropertyType == typeof(Shader) && p.GetValue(null) is Shader shader) { shader.GetRid(); count++; }
-        // The engine writes a shader for each kind of plain material too: those of the eyes, lashes, teeth and shadow. They
+        foreach (var type in new[] { typeof(Materials), typeof(Surfaces.EyeBall) })
+            foreach (var p in type.GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+                if (p.PropertyType == typeof(Shader) && p.GetValue(null) is Shader shader) { shader.GetRid(); count++; }
+        // The engine writes a shader for each kind of plain material too: those of the lashes, teeth and shadow. They
         // last as long as something holds a material of the kind.
-        Keep(Parts.Eye(new LookData.Appearance(), 0.012f, true));
-        _kept.Add(Materials.Lashes());
+        _kept.Add(Materials.Lashes(true));
+        _kept.Add(Materials.Lashes(false));
         _kept.Add(FigureShade.Material.Value);
         _kept.Add(new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, CullMode = BaseMaterial3D.CullModeEnum.Disabled });
         _kept.Add(new StandardMaterial3D { Roughness = 0.9f });

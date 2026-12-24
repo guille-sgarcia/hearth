@@ -45,6 +45,7 @@ public partial class ArrivalCheck : Node3D
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
                 case "--surfaces": FigureMesh.CheckSurfaces = true; break;
                 case "--shades" when value == "off": FigureShade.Off = true; break;
+                case "--pieces": FigureCut.Counting = true; break;
                 case "--work": Prof.Work = new(); break;
                 case "--trace": Prof.Trace = new(); break;
                 case "--warm" when value == "off": FigureShaders.Off = true; break;

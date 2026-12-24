@@ -31,9 +31,15 @@ public partial class Atmosphere : Node3D
     public Vector3 WindNow { get; set; }
 
     float _grey = -1;
+    SkyLight.Cover _cover;
+    float _fogNear, _fogFar, _mist;
 
     /// <summary>Take on the weather at once instead of over a few seconds.</summary>
-    public void Settle() => _grey = -1;
+    public void Settle()
+    {
+        _grey = -1;
+        _sky?.Settle();
+    }
 
     public override void _Ready()
     {
@@ -46,6 +52,8 @@ public partial class Atmosphere : Node3D
             ReflectedLightSource = Environment.ReflectionSource.Sky,
             TonemapMode = Environment.ToneMapper.Agx,
             TonemapExposure = 1.0f,
+            TonemapAgxContrast = 1.35f,
+            TonemapAgxWhite = 9f,
             // Light that bounces off walls and grass into rooms and shade.
             SdfgiEnabled = true,
             SdfgiUseOcclusion = true,
@@ -76,13 +84,15 @@ public partial class Atmosphere : Node3D
             VolumetricFogSkyAffect = 0.15f,
             FogEnabled = true,
             FogMode = Environment.FogModeEnum.Depth,
-            FogDepthBegin = 60f,
-            FogDepthEnd = 220f,
-            FogSkyAffect = 0.2f,
-            FogAerialPerspective = 0.6f,
+            // (In depth mode the density is how much of the far end the haze takes: at its default, a hundredth, there was none.)
+            FogDensity = 1f,
+            FogDepthBegin = 40f,
+            FogDepthEnd = 560f,
+            FogDepthCurve = 0.8f,
+            FogSkyAffect = 0f,
+            FogAerialPerspective = 0.55f,
+            FogSunScatter = 0.12f,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.06f,
-            AdjustmentContrast = 1.04f,
         };
         World = new WorldEnvironment { Environment = _env, CameraAttributes = new CameraAttributesPractical { AutoExposureEnabled = false } };
         AddChild(World);
@@ -150,61 +160,71 @@ public partial class Atmosphere : Node3D
         return new Vector3((float)x, (float)y, (float)z).Normalized();
     }
 
-    /// <summary>How grey the weather makes the day, 0 clear to 1 storm.</summary>
-    static float GreyOf(WeatherKind kind) => kind switch
+    /// <summary>
+    /// The way the drawn sun's light comes. It leans away from straight overhead, so walls take the light and roofs throw
+    /// shadows at noon too; its rising, setting and bearing stay the sim's.
+    /// </summary>
+    static Vector3 Leaning(Vector3 toSun)
     {
-        WeatherKind.Cloudy => 0.35f,
-        WeatherKind.Fog => 0.45f,
-        WeatherKind.Rain => 0.65f,
-        WeatherKind.Storm => 0.88f,
-        WeatherKind.Snow => 0.55f,
-        _ => 0f,
-    };
+        var up = toSun.Y * 0.80f;
+        var level = new Vector2(toSun.X, Mathf.Max(toSun.Z, 0) + Mathf.Max(toSun.Y, 0) * 0.25f);
+        level = level.Normalized() * Mathf.Sqrt(1 - up * up);
+        return new Vector3(level.X, up, level.Y);
+    }
 
     void Apply(float dt)
     {
         var toSun = SunDirection(Hour);
-        var sunUp = Smooth(-0.02f, 0.08f, toSun.Y);
-        var dusk = 1f - Smooth(0.05f, 0.35f, toSun.Y);
-        var moonUp = Smooth(0f, 0.12f, -toSun.Y);
         var look = WeatherLook.Of(Weather);
-        var wantGrey = Mathf.Clamp(Mathf.Max(Overcast, GreyOf(Weather)), 0f, 1f);
+        var wantCover = SkyLight.CoverOf(Weather);
+        if (Overcast > 0) wantCover = wantCover.Toward(SkyLight.CoverOf(WeatherKind.Rain), Mathf.Clamp(Overcast, 0, 1));
         // A change of weather comes over in a few seconds rather than at once.
-        _grey = _grey < 0 ? wantGrey : _grey + (wantGrey - _grey) * Mathf.Min(1f, dt * 0.4f);
-        var grey = _grey;
-        var dark = LampClock.Darkness(Hour);
+        var ease = _grey < 0 ? 1f : Mathf.Min(1f, dt * 0.4f);
+        _cover = _cover.Toward(wantCover, ease);
+        var grey = _grey = _cover.Grey;
+        var mist = Weather switch { WeatherKind.Fog => 0.040f, WeatherKind.Rain => 0.007f, WeatherKind.Storm => 0.010f, WeatherKind.Snow => 0.006f, _ => 0.0008f };
+        _mist += (mist - _mist) * ease;
+        _fogNear += (look.FogNear - _fogNear) * ease;
+        _fogFar += (look.FogFar - _fogFar) * ease;
+        var light = SkyLight.Clear(toSun.Y).Under(_cover);
+        var low = 1f - Smooth(0.10f, 0.45f, Mathf.Abs(toSun.Y));
 
-        Sun.LookAtFromPosition(Vector3.Zero, -toSun, Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-        Sun.LightEnergy = 1.7f * sunUp * (1f - grey * 0.75f);
-        var sunColor = new Color(1f, 0.96f, 0.9f).Lerp(new Color(1f, 0.62f, 0.36f), dusk * sunUp);
-        if (look.Wet) sunColor = sunColor.Lerp(new Color("#d5dde6"), 0.6f);
-        Sun.LightColor = sunColor;
-        Sun.Visible = sunUp > 0.001f;
+        var leaning = Leaning(toSun);
+        Sun.LookAtFromPosition(Vector3.Zero, -leaning, Vector3.Up);
+        Sun.LightEnergy = light.SunEnergy;
+        // (A light's colour is given as it looks on a screen.)
+        Sun.LightColor = light.Sun.LinearToSrgb();
+        Sun.Visible = light.SunEnergy > 0.002f && toSun.Y > -0.05f;
         // Under heavy cloud the sun's shadows go soft.
-        Sun.ShadowBlur = 1.2f + grey * 3f;
-        Sun.LightAngularDistance = 0.6f + grey * 4f;
+        // (Any wider and the few samples the filter takes show as speckle on every pale board.)
+        Sun.ShadowBlur = 1.1f + grey * 1.2f;
+        Sun.LightAngularDistance = 0.5f * (1f - grey);
+        Sun.ShadowOpacity = 1f - grey * 0.45f;
+        Sun.LightVolumetricFogEnergy = 1f + low * 1.5f;
 
-        var toMoon = new Vector3(-toSun.X, Mathf.Abs(toSun.Y) + 0.25f, -toSun.Z).Normalized();
-        Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Mathf.Abs(toMoon.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-        Moon.LightEnergy = 0.14f * moonUp * (1f - grey * 0.6f);
-        Moon.Visible = moonUp > 0.001f;
+        // The moon stands off the street's line, so the lane's fronts get some of its light.
+        var toMoon = new Vector3(-toSun.X * 0.6f, 0.42f + Mathf.Abs(toSun.Y) * 0.3f, 0.55f).Normalized();
+        var moonUp = Smooth(0.02f, 0.2f, -toSun.Y);
+        Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Vector3.Up);
+        Moon.LightEnergy = 0.30f * moonUp * (1f - grey * 0.8f);
+        Moon.Visible = Moon.LightEnergy > 0.002f;
 
-        _sky.Update(toSun, dark, Weather, sunColor, WindNow, dt, Mathf.Lerp(0.55f, 1.15f, sunUp) * (1f - grey * 0.25f));
-        _env.AmbientLightEnergy = Mathf.Lerp(0.25f, 1f, sunUp) * PictureSettings.AmbientScale;
-        _env.VolumetricFogDensity = Mathf.Lerp(0.003f, 0.02f, grey) + dusk * 0.002f + (Weather == WeatherKind.Fog ? 0.035f : 0f);
-        // Falling snow is not a grey vapour between the flakes: half the mist rain has.
-        if (Weather == WeatherKind.Snow) _env.VolumetricFogDensity *= 0.5f;
+        _sky.Update(light, toSun.Y > -0.05f ? leaning with { Y = toSun.Y * 0.8f } : toSun, toMoon, Weather, dt);
+        _env.AmbientLightEnergy = light.Ambient * PictureSettings.AmbientScale;
+        _env.VolumetricFogDensity = _mist + low * (1f - grey) * 0.0022f + light.Night * 0.0016f;
+        _env.VolumetricFogAlbedo = new Color(0.92f, 0.94f, 0.97f);
         // Over snow every bright pixel fed the glow, which came back as a milky veil on the trees and walls.
-        _env.GlowIntensity = Mathf.Lerp(0.35f, 0.12f, SnowLying);
+        _env.GlowIntensity = Mathf.Lerp(Mathf.Lerp(0.35f, 0.75f, light.Night), 0.12f, SnowLying);
         _env.GlowBloom = Mathf.Lerp(0.02f, 0f, SnowLying);
-        _env.AdjustmentContrast = Mathf.Lerp(1.04f, 1.12f, SnowLying);
-        _env.VolumetricFogAlbedo = new Color(0.9f, 0.92f, 0.95f);
-        _env.FogLightColor = new Color(0.72f, 0.8f, 0.9f).Lerp(new Color(0.06f, 0.07f, 0.12f), 1f - sunUp);
-        // The distance haze closes in with the weather (the web build's fog near and far, a little longer).
-        _env.FogDepthBegin = look.FogNear * 1.25f;
-        _env.FogDepthEnd = look.FogFar * 1.8f;
-        _env.FogSkyAffect = Weather == WeatherKind.Fog ? 0.6f : 0.2f;
-        _env.AdjustmentSaturation = Mathf.Lerp(1.08f, 0.85f, grey);
-        _env.TonemapExposure = Mathf.Lerp(1.9f, 1f, sunUp) * Mathf.Lerp(1f, look.Exposure, 0.6f);
+        _env.AdjustmentContrast = Mathf.Lerp(1f, 1.08f, SnowLying);
+        // The haze is the sky's own colour at the horizon, so the hills and the sea go into it and no edge shows.
+        _env.FogLightColor = light.Haze.LinearToSrgb();
+        _env.FogLightEnergy = 1f;
+        // How far one sees: half a kilometre on a clear day, the far houses in rain, the next one in fog.
+        var clear = Mathf.Clamp(1f - (120f - _fogFar) / 78f, 0f, 1f);
+        _env.FogDepthBegin = Mathf.Lerp(_fogNear * 0.6f, 45f, clear * clear);
+        _env.FogDepthEnd = Mathf.Lerp(_fogFar * 2.2f, 620f, clear * clear * clear);
+        _env.AdjustmentSaturation = Mathf.Lerp(1.07f, 0.98f, grey);
+        _env.TonemapExposure = light.Exposure * Mathf.Lerp(1f, 0.86f, SnowLying);
     }
 }

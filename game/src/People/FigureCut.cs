@@ -91,6 +91,7 @@ public sealed class FigureCut
                 lashes[1] = Parts.Lashes(person, -1, moves[HumanMove.Blink]);
             },
         };
+        foreach (var piece in outfit.Meshes) if (piece.OnFace && piece.Data is { } worn) worn.Moves = prepTask.Result.Moves;
         foreach (var piece in outfit.Meshes) jobs.Add(() => { _ = piece.Mesh; _ = piece.Material; });
         if (hair is not null) foreach (var piece in hair.Meshes) jobs.Add(() => { _ = piece.Mesh; _ = piece.Material; });
         Task.WaitAll(jobs.Select(Task.Run).ToArray());
@@ -144,12 +145,26 @@ public sealed class FigureCut
             if (FigureMesh.Of(whole[i]) is { } data)
                 for (int t = 0; t < Tiers.Length; t++)
                 {
-                    Light[i][t] = data.Lighter(Tiers[t].Error, name => !(i == 0) || name.StartsWith("hand-", StringComparison.Ordinal));
+                    Light[i][t] = data.Lighter(Tiers[t].Error, name => Array.IndexOf(HumanMorph.MoveNames, name) < 0);
                     // (Before it is kept on disk, so that reading it back has no more to do.)
                     Light[i][t]?.MakeLods();
                 }
         });
         Shade = shade.Result;
+        if (Counting) Count(whole);
+    }
+
+    /// <summary>Print what each piece comes to, near and in each copy, with every coarser level (<c>ArrivalCheck --pieces</c>).</summary>
+    public static bool Counting;
+
+    void Count(List<ArrayMesh> whole)
+    {
+        static string Of(FigureMesh? m) => m is null ? "-" : $"{m.Triangles}" + string.Concat(m.Lods.Select(l => $" {l.Error * 1000:0.0}mm:{l.Index.Length / 3}"));
+        var names = Clothes.Concat(Hair).Select(p => p.Name).Prepend("body").ToArray();
+        var text = new System.Text.StringBuilder($"PIECES {Person.Look.Hair} {Person.Look.TopStyle} {Person.Look.BottomStyle}");
+        for (int i = 0; i < whole.Count; i++) text.Append($"\n  {names[i]}: near {Of(FigureMesh.Of(whole[i]))} | 1: {Of(Light[i][0])} | 2: {Of(Light[i][1])}");
+        text.Append($"\n  shadow: near {Of(Shade.ElementAtOrDefault(0))} | far {Of(Shade.ElementAtOrDefault(1))}");
+        GD.Print(text.ToString());
     }
 
     /// <summary>The meshes are in the renderer and (if they are to be) on disk: their plain arrays can go.</summary>

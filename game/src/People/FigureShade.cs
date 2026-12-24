@@ -39,6 +39,7 @@ public static class FigureShade
         foreach (var m in meshes)
         {
             if (m is null) return null;
+            if (m.NoShade) continue;
             // (Corners in one place are one corner here: what parts them is paint. Each piece on its own, as two may touch and move apart.)
             at.Clear();
             int first = verts.Count;
@@ -56,7 +57,7 @@ public static class FigureShade
             foreach (var (within, index) in levels)
             {
                 var from = m.Index;
-                for (int i = 0; i < m.Lods.Length && i < m.Sizes.Length; i++) if (m.Sizes[i] <= within) from = m.Lods[i].Index;
+                for (int i = 0; i < m.Lods.Length; i++) if (m.SizeOf(i) <= within) from = m.Lods[i].Index;
                 for (int i = 0; i < from.Length; i += 3)
                 {
                     int a = Take(from[i]), b = Take(from[i + 1]), c = Take(from[i + 2]);

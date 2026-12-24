@@ -17,6 +17,7 @@ namespace Hearth.People;
 /// <item><c>--variants=key:value,...;key:value,...</c> one figure of the first look per variant.</item>
 /// <item><c>--views=NAME:YAW:RISE:DIST:X:Y:Z;...</c> more stills of the same figures from these places (PATH-NAME.png).</item>
 /// <item><c>--express=smile:0.6,jaw:0.3</c>, <c>--live</c> to animate instead of holding the still.</item>
+/// <item><c>--age=0,0.3,1</c> how old each figure looks, in turn; <c>--light=sun|shade|lamp</c> what lights them.</item>
 /// <item><c>--lods=off</c> the full cut at any distance; <c>--tier=1|2</c> that lighter copy from any distance.</item>
 /// <item><c>--motion=NAME[,NAME...]</c> film a scripted motion (<see cref="MotionScript"/>: walk, run, sit, stairs, lie, wind...)
 /// into one contact sheet: a row per motion, <c>--cols=</c> pictures across it. Every figure of the row does it. Use <c>--view=</c>, <c>--yaw=</c>, <c>--zoom=</c>.</item>
@@ -187,7 +188,7 @@ public partial class Studio : Node3D
         FigureMesh.NoLods = args.TryGetValue("lods", out var lods) && lods == "off";
         FigureShade.Off = args.TryGetValue("shades", out var shades) && shades == "off";
         if (args.TryGetValue("tier", out var tier)) Figure.Shown = int.Parse(tier);
-        Backdrop();
+        Backdrop(args.GetValueOrDefault("light", "studio"));
         HumanAsset.Load();
         SkinRelief.Wait = true;
         var looks = args.TryGetValue("row", out var row) ? Rows(row) : Row();
@@ -202,6 +203,7 @@ public partial class Studio : Node3D
             foreach (var look in looks) Apply(look, set);
         // (years:N on a look draws it at that age.)
         looks = looks.Select(Growth.AsYoung).ToList();
+        if (args.TryGetValue("age", out var ages)) for (int i = 0; i < looks.Count; i++) { var each = ages.Split(','); looks[i].SetExtra("aged", F(each[i % each.Length])); }
         float spacing = view is "heads" or "feet" ? 0.42f : 0.75f;
         for (int i = 0; i < looks.Count; i++)
         {
@@ -210,7 +212,9 @@ public partial class Studio : Node3D
             if (args.ContainsKey("packed")) using (MeshSource.Packing()) p = Person.Build(looks[i]);
             else p = Person.Build(looks[i]);
             GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
+            if (args.ContainsKey("stages")) foreach (var (piece, count) in p.Figure!.Counts()) GD.Print($"  {piece}: {count}");
             if (args.ContainsKey("stages")) GD.Print("  stages (summed over threads): " + Prof.Report());
+            if (args.ContainsKey("stages")) GD.Print("  so far, " + FigureMesh.Held);
             p.Frozen = !_live;
             p.Phase = phase + i * 0.9f;
             p.Manner = manner;
@@ -240,6 +244,12 @@ public partial class Studio : Node3D
             _startX.Add(p.Position.X);
         }
 
+        if (args.ContainsKey("stages"))
+        {
+            // What the surfaces take on the card.
+            var face = FacePaint.Paint(_people[0].Figure.Person);
+            GD.Print($"surfaces: a face {face.Bytes / 1024} KB, the patterns everyone shares {Surfaces.SurfaceMaps.Bytes / 1024} KB");
+        }
         _camera = new Camera3D { Name = "Camera", Fov = 30, Current = true };
         AddChild(_camera);
         float width = Math.Max(1, looks.Count) * spacing;
@@ -457,7 +467,7 @@ public partial class Studio : Node3D
         return bench;
     }
 
-    void Backdrop()
+    void Backdrop(string light)
     {
         var env = new Godot.Environment
         {
@@ -479,6 +489,14 @@ public partial class Studio : Node3D
         var fill = new DirectionalLight3D { Name = "Fill", LightEnergy = 0.6f, LightColor = new Color(0.8f, 0.86f, 1f) };
         fill.RotationDegrees = new Vector3(-15, -130, 0);
         AddChild(fill);
+        if (light == "sun") { key.LightEnergy = 3.4f; key.RotationDegrees = new Vector3(-52, 50, 0); fill.Visible = false; env.AmbientLightColor = new Color(0.55f, 0.66f, 0.85f); }
+        if (light == "shade") { key.Visible = fill.Visible = false; env.AmbientLightColor = new Color(0.68f, 0.78f, 0.92f); env.AmbientLightEnergy = 1.1f; }
+        if (light == "lamp")
+        {
+            key.Visible = fill.Visible = false;
+            env.BackgroundColor = new Color(0.07f, 0.065f, 0.06f); env.AmbientLightColor = new Color(0.5f, 0.42f, 0.36f); env.AmbientLightEnergy = 0.18f;
+            AddChild(new OmniLight3D { Name = "Lamp", Position = new Vector3(1.1f, 1.95f, 1.5f), LightColor = new Color(1, 0.78f, 0.52f), LightEnergy = 3, OmniRange = 7, LightSize = 0.12f, ShadowEnabled = true });
+        }
         var floor = new MeshInstance3D
         {
             Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(30, 30) },

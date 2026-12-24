@@ -114,9 +114,12 @@ export function suits(item: CatalogueItem, occasion: Occasion): boolean {
   return item.occasions === "all" || item.occasions.includes(occasion);
 }
 
+/** Slots only ever filled by choice: a figure made up at random wears nothing there. */
+const CHOSEN: ReadonlySet<Slot> = new Set<Slot>(["hat"]);
+
 /** Items a draw may use for a slot (never the none tile, never weight 0). */
 export function candidates(cat: Catalogue, slot: Slot, liveOnly: boolean): CatalogueItem[] {
-  return (cat.bySlot.get(slot) ?? []).filter((item) => !item.none && (item.weight ?? 1) > 0 && (!liveOnly || itemLive(item)));
+  return (cat.bySlot.get(slot) ?? []).filter((item) => !item.none && (item.weight ?? 1) > 0 && (!liveOnly || (itemLive(item) && !CHOSEN.has(slot))));
 }
 
 export type DrawContext = {
