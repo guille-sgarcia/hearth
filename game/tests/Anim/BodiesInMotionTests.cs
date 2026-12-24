@@ -91,6 +91,17 @@ public class BodiesInMotionTests
         }
     }
 
+    /// <summary>Someone seated keeps the thigh covered that is covered standing: a dress's front once rode up and bared 42 cm² of it.</summary>
+    [Theory]
+    [InlineData("dress")]
+    [InlineData("dress-slim")]
+    [InlineData("skirt")]
+    public void ASeatedHemCoversTheThighs(string look)
+    {
+        double bared = Bared.Of(new Mannequin(Person(look)), Motion("sit"), 2.6f);
+        Assert.True(bared < 12, $"{bared:0} cm² of thigh bared by a seated {look}");
+    }
+
     /// <summary>A mini seated: its front lies across both thighs, level between them, and as far down them as it reaches; let go of again on standing.</summary>
     [Theory]
     [InlineData("sit")]
