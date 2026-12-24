@@ -6,6 +6,17 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Bodies and clothes, third round (`game/`), 24 Dec 2026
+
+How it works, the measuring tools and the known faults are in [bodies-in-motion.md](bodies-in-motion.md).
+
+- **Worst jolt**, before and after: stopping dead from a run 100 and 64 mm, stairs 45 and 34, lying down 46 and 35, sitting 29 and 20. Turning on the spot got worse, 6 to 34.
+- **Seated skirts** bridge the lap; skin showing while eating seated went from 10.4 to 0.2 cm2.
+- **Short beds:** people lie on one side, so no knee tents the cover, and get in and out over the foot of the bed.
+- **Long hair** lies on the clothes: 20% of it is inside a cardigan, against 44%.
+- "Before" was measured on the old bodies, "after" on the new life-size ones.
+- Not seen in play: the portrait aimed anew (it was blank for a moment when someone woke), and getting into bed.
+
 ## A bug hunt by script and soak (`game/`), 24 Dec 2026
 
 What was found, why, and what watches for it now is in [soak-and-saves.md](soak-and-saves.md).

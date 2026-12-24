@@ -1,4 +1,4 @@
-# Bodies and clothes in motion: second and third rounds
+# Bodies and clothes in motion
 
 ## What it is
 
@@ -49,6 +49,7 @@ The "sit" script now moves the person as `Placing` does; it used to teleport the
 - A top's hem sinks into a V in the lap over lifted thighs, and a skirt's waist shows two small bumps. Weights drawn off the thighs were tried for both: the layer underneath came through three to ten times as much.
 - As someone sits down or gets up, up to about 18 cm2 of leg shows through a skirt for a frame or two.
 - A bed's posts or trim can pass through the cover's corners; a hand can come through it for a moment as someone sits up.
+- Turning on the spot jolts more than it did in round 2 (34 mm against 6).
 - A seated mini's sides stand off the thighs, and it bunches when sat up in bed. A seated dress leaves about 42 cm2 of thigh bare.
 - A cardigan's fronts do not swing. Tried on the same strings: a corner went into the leggings and tore out of them in a run, so they stay sewn.
 - Dress, tee and shirt hems do not swing on their own.
