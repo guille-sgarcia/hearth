@@ -5,7 +5,6 @@ given couple mira soren
 given child mira soren 8 pia girl
 given child mira soren 3 theo boy
 given child mira soren 0.4 otto boy
-given hungry otto
 
 # The panel and the tree.
 key F
@@ -17,6 +16,7 @@ key F
 expect not open Family
 
 # The care button walks her to the cot; the baby is in arms while she feeds.
+# (Hungry only now: left crying, the other parent goes first and the button hides.)
 given at soren 12.6,6.4
 given still soren
 given at pia 9.7,5.1
