@@ -120,6 +120,7 @@ void fragment() {
         if (Mathf.Abs(snow - _cover) < 0.002f && lawns.IsEqualApprox(_lawns)) return;
         _lawns = lawns;
         _materials.Land?.SetSeason(lawns, snow);
+        _materials.Tufts?.SetSeason(lawns, snow);
         // No pass at all on a bare street: it costs nothing until snow lies.
         if ((snow > 0.01f) != (_cover > 0.01f)) foreach (var (mat, pass) in _catchers) mat.NextPass = snow > 0.01f ? pass : null;
         _cover = snow;

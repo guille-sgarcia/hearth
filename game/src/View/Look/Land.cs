@@ -16,6 +16,14 @@ public sealed partial class Land : MeshInstance3D
     /// <summary>The flat part: the lane's houses and yards and a margin round them.</summary>
     const float MinX = -54, MaxX = 146, MinZ = -42, MaxZ = 48;
 
+    /// <summary>What the lane file paints as paving: each front path, and the green's flags last (min x, min z, max x, max z).</summary>
+    public static readonly Vector4[] Paved =
+    {
+        new(-29.75f, -0.95f, -28.25f, 4.15f), new(-13.2f, -0.95f, -11.8f, 3.05f), new(9.3f, -0.95f, 10.7f, 3.05f), new(24.9f, -0.95f, 26.3f, 6.1f),
+        new(-29.75f, -12.15f, -28.25f, -10.5f), new(-13.2f, -12.15f, -11.8f, -10.5f), new(9.3f, -12.15f, 10.7f, -10.5f), new(25.3f, -12.15f, 26.7f, -10.5f),
+        new(18f, 2.95f, 36f, 18.05f),
+    };
+
     const string Code = @"
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
@@ -28,10 +36,7 @@ varying vec3 slope;
 const float SEA = -1.6;
 const float ROAD_Z = -6.34;
 const float ROAD_HALF = 3.12;
-// The front paths, and the paving round the green's pavilion, as the lane file paints them (min x, min z, max x, max z).
-const vec4 PATHS[8] = vec4[8](vec4(-29.75, -0.95, -28.25, 4.15), vec4(-13.2, -0.95, -11.8, 3.05), vec4(9.3, -0.95, 10.7, 3.05), vec4(24.9, -0.95, 26.3, 6.1),
-	vec4(-29.75, -12.15, -28.25, -10.5), vec4(-13.2, -12.15, -11.8, -10.5), vec4(9.3, -12.15, 10.7, -10.5), vec4(25.3, -12.15, 26.7, -10.5));
-const vec4 GREEN = vec4(18.0, 2.95, 36.0, 18.05);
+uniform vec4 paths[9];
 
 float box(vec2 p, vec4 r) {
 	vec2 d = abs(p - (r.xy + r.zw) * 0.5) - (r.zw - r.xy) * 0.5;
@@ -72,8 +77,8 @@ void fragment() {
 	vec2 r = road(p);
 	float off = abs(r.x) - ROAD_HALF;
 	float paved = 1e3;
-	for (int i = 0; i < 8; i++) paved = min(paved, box(p, PATHS[i]));
-	float green = box(p, GREEN);
+	for (int i = 0; i < 8; i++) paved = min(paved, box(p, paths[i]));
+	float green = box(p, paths[8]);
 	paved = min(paved, green);
 
 	// Grass over everything, less kept away from the houses.
@@ -93,14 +98,14 @@ void fragment() {
 		vec2 q = mat2(vec2(0.92, 0.39), vec2(-0.39, 0.92)) * p / vec2(62.0, 46.0) + (texture(grain, p * 0.0042).rb - 0.5) * 0.55;
 		vec2 id = floor(q);
 		float own = hash2(id + 17.0);
-		vec3 field = mix(srgb(0.37, 0.47, 0.20), srgb(0.62, 0.60, 0.31), smoothstep(0.35, 0.95, own));
-		field = mix(field, srgb(0.27, 0.40, 0.19), step(own, 0.3));
+		vec3 field = mix(srgb(0.365, 0.45, 0.205), srgb(0.545, 0.545, 0.285), smoothstep(0.45, 1.0, own));
+		field = mix(field, srgb(0.30, 0.41, 0.20), step(own, 0.3));
 		field *= 0.78 + 0.4 * broad.b + 0.10 * (mid.r - 0.5);
 		vec2 e = abs(fract(q) - 0.5);
-		float hedge = smoothstep(0.478, 0.49, max(e.x, e.y) + (mid.g - 0.5) * 0.012);
-		field = mix(field, srgb(0.17, 0.25, 0.11), hedge * 0.85);
-		float high = smoothstep(9.0, 26.0, at.y + (texture(grain, p * 0.0075).b - 0.5) * 34.0);
+		float hedge = smoothstep(0.468, 0.488, max(e.x, e.y) + (mid.g - 0.5) * 0.022);
+		field = mix(field, srgb(0.17, 0.25, 0.11), hedge * 0.75);
 		float crowns = texture(grain, p * 0.055).g;
+		float high = smoothstep(11.0, 19.0, at.y + (texture(grain, p * 0.0075).b - 0.5) * 26.0 + (crowns - 0.5) * 9.0);
 		vec3 wood = mix(srgb(0.13, 0.215, 0.10), srgb(0.285, 0.385, 0.165), smoothstep(0.15, 0.7, crowns)) * (0.8 + 0.4 * broad.b);
 		field = mix(field, wood, high);
 		n = normalize(n + vec3(crowns - 0.5, 0.0, mid.g - 0.5) * 0.7 * high);
@@ -242,6 +247,7 @@ void fragment() {
         Name = "Land";
         CastShadow = ShadowCastingSetting.Off;
         _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Land" });
+        _material.SetShaderParameter("paths", Paved);
         Mesh = Build(_material);
         foreach (var (mesh, _) in lane.Meshes)
         {

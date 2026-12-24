@@ -11,7 +11,7 @@ namespace Hearth.View;
 /// <item><c>--out=PATH</c>: stills go to <c>PATH-NAME.png</c>, then it quits. Without it, the window stays open.</item>
 /// <item><c>--views="NAME@HOUR,SKY,X,Z,Y,YAW,PITCH,DISTANCE;..."</c>: what to look at and from where. SKY is
 /// clear, cloudy, fog, rain, storm or snow. Left out, the four standard ones.</item>
-/// <item><c>--frames=N</c>: frames each still settles for (40); <c>--picture=low|medium|high</c>; <c>--snow=0..1</c>;
+/// <item><c>--frames=N</c>: frames each still settles for (40); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
 /// <c>--batches=off</c>.</item>
 /// </list>
@@ -48,6 +48,7 @@ public partial class LookPreview : Node3D
                 case "--views": views = value; break;
                 case "--frames": _settle = int.Parse(value); break;
                 case "--picture" when PictureSettings.TryParse(value, out var q): picture.Quality = q; break;
+                case "--scale": picture.Scale = F(value); break;
                 case "--snow": _snow = F(value); break;
                 case "--year": _year = F(value); break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
@@ -102,18 +103,22 @@ public partial class LookPreview : Node3D
         _air.Settle();
         _lane.Settle();
         _air.SnowLying = _snow;
+        GD.Print($"[look] {v.Name} from {Time.GetTicksMsec() / 1000} s");
     }
 
     public override void _Process(double delta)
     {
         _season.Apply(_year, _snow);
         if (_state.Player != null) _camera.Focus = _views[_at].At;
-        if (_out == null || !_lane.Batches.Done || ++_frame < _settle) return;
+        if (_out == null) return;
+        // Nothing need be drawn while the lane is being merged: on a slow renderer that is most of the wait.
+        RenderingServer.RenderLoopEnabled = _lane.Batches.Done || LaneBatches.Frames() <= 2;
+        if (!_lane.Batches.Done || ++_frame < _settle) return;
         var v = _views[_at];
         GetViewport().GetTexture().GetImage()?.SavePng($"{_out}-{v.Name}.png");
         var rid = GetViewport().GetViewportRid();
         int Info(RenderingServer.ViewportRenderInfoType type, RenderingServer.ViewportRenderInfo info) => RenderingServer.ViewportGetRenderInfo(rid, type, info);
-        GD.Print($"[look] {v.Name}: {Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws, "
+        GD.Print($"[look] {v.Name} at {Time.GetTicksMsec() / 1000} s: {Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws, "
             + $"{Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)} triangles; shadows "
             + $"{Info(RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws");
         if (_at + 1 < _views.Count) { Go(_at + 1); return; }

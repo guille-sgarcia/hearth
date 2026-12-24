@@ -70,6 +70,7 @@ public sealed class LaneMaterials
 
     /// <summary>The ground under the lane, once the view has laid it.</summary>
     public Land? Land { get; set; }
+    public Tufts? Tufts { get; set; }
 
     public LaneMaterials(LaneIndex lane)
     {
@@ -300,6 +301,7 @@ public sealed class LaneMaterials
         var wet = Mathf.Max(0f, _wet);
         Paint.Recolor(wet, _leafTint, _lawnTint);
         Land?.SetWetness(wet);
+        Tufts?.SetWetness(wet);
         foreach (var o in _outdoor)
         {
             var dark = 1f - o.Darken * wet;

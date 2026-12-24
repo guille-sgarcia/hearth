@@ -39,7 +39,7 @@ vec3 grass(vec2 p, float far, float mown, vec3 tint, out float height) {
 	vec4 blades = detail > 0.5 ? texture(grain, vec2(p.x * 1.55 + p.y * 0.45, p.y * 1.35 - p.x * 0.5)) : vec4(0.5);
 	float lush = clamp((broad.b - 0.5) * 1.7 + (patches.b - 0.5) * 1.1 + 0.5, 0.0, 1.0);
 	vec3 deep = srgb(0.235, 0.335, 0.125);
-	vec3 fresh = srgb(0.41, 0.525, 0.205);
+	vec3 fresh = srgb(0.385, 0.475, 0.205);
 	vec3 straw = srgb(0.60, 0.585, 0.315);
 	vec3 col = mix(fresh, deep, lush * 0.75);
 	float dry = smoothstep(0.56, 0.86, patches.r * 0.55 + broad.r * 0.45 + (0.5 - lush) * 0.35);
@@ -68,14 +68,15 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 	if (kind == 1) {
 		float h;
 		vec3 g = grass(at.xz, far, 1.0, vec3(1.0), h);
-		col = g * (col / max(dot(col, vec3(0.333)), 0.01)) * 0.55 + g * 0.45;
+		col = g * (col / max(dot(col, vec3(0.333)), 0.01)) * 0.25 + g * 0.75;
 		rough = 0.95;
-		if (n.y < 0.5) col *= 0.45;
+		if (n.y < 0.5) col *= 0.8;
 		return;
 	}
 	if (kind == 2 || kind == 3) {
 		vec4 broad = texture(grain, at.xz * 0.09);
 		vec4 fine = texture(grain, at.xz * 0.9);
+		if (kind == 2) col *= 0.72;
 		if (n.y < 0.5) { col *= 0.72 + 0.2 * fine.r; return; }
 		vec2 cell = kind == 2 ? vec2(1.35, 1.09) : vec2(0.62, 0.46);
 		vec2 q = at.xz / cell;
@@ -162,7 +163,7 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 		vec4 broad = texture(grain, vec2(u, dot(at, down) * 0.6) * 0.07);
 		col *= 0.76 + 0.46 * broad.b;
 		// A little moss where it stays damp.
-		col = mix(col, srgb(0.33, 0.36, 0.2), smoothstep(0.62, 0.8, broad.b + own * 0.12) * 0.28);
+		col = mix(col, srgb(0.33, 0.36, 0.2), smoothstep(0.64, 0.84, broad.b + own * 0.16) * (kind == 6 ? 0.26 : 0.13));
 		return;
 	} else if (kind == 8) {
 		vec4 fine = texture(grain, vec2(u, at.y) * 0.8);

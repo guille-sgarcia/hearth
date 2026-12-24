@@ -22,11 +22,11 @@ public readonly record struct SkyLight(
         // On the horizon.
         new(0.02f, "#3f62a8", "#d3a08f", "#ffa257", "#ff7a34", 0.9f, 0.95f, 1.15f, 0.80f, "#ffb58a", "#6f6b95"),
         // Golden hour.
-        new(0.20f, "#3f7cc4", "#dcc7a8", "#ffcf8a", "#ffa552", 2.9f, 0.82f, 1.0f, 0.95f, "#ffdcab", "#9590a8"),
+        new(0.20f, "#3a74c2", "#d9cdbd", "#ffd08c", "#ffae62", 3.3f, 0.95f, 1.18f, 1.0f, "#ffe2b8", "#9c98b4"),
         // Morning and afternoon.
-        new(0.50f, "#2f7ace", "#bdd8e8", "#f1e4c6", "#ffdcab", 3.2f, 0.80f, 0.95f, 1.0f, "#fff4e2", "#a3b2c8"),
+        new(0.50f, "#2872cf", "#aed0ec", "#efe2c6", "#ffdcab", 3.2f, 0.80f, 0.95f, 1.0f, "#fff4e2", "#a3b2c8"),
         // Noon.
-        new(0.90f, "#2a76d0", "#b4d6ee", "#d9e6ea", "#ffeccd", 3.2f, 0.80f, 0.92f, 1.0f, "#ffffff", "#a9bace"),
+        new(0.90f, "#1f6bd0", "#a3cdf0", "#c9e0ee", "#ffeccd", 3.2f, 0.80f, 0.92f, 1.0f, "#ffffff", "#a9bace"),
     };
 
     static Color C(string hex) => new Color(hex).SrgbToLinear();

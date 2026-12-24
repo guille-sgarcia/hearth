@@ -126,8 +126,8 @@ void sky() {
 				vec3 cl = mix(cloud_lit, cloud_shade, shade);
 				cl += sun_color * pow(cosSun, 10.0) * (1.0 - thick) * 0.5 * up_yet * (1.0 - cloud * 0.8);
 				// Far cloud goes into the haze with everything else.
-				cl = mix(low, cl, smoothstep(0.0, 0.28, up) * 0.85 + 0.15);
-				col = mix(col, cl, amount * smoothstep(0.01, 0.12, up) * mix(0.92, 0.98, cloud));
+				cl = mix(low, cl, smoothstep(-0.04, 0.20, up) * 0.65 + 0.35);
+				col = mix(col, cl, amount * smoothstep(0.0, 0.05, up) * mix(0.92, 0.98, cloud));
 			}
 		}
 	}
