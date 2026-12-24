@@ -10,11 +10,12 @@ The golden traces stopped being checked against the TypeScript sim at that chang
 
 How it works, the measuring tools and the known faults are in [bodies-in-motion.md](bodies-in-motion.md).
 
-- **Worst jolt**, before and after: stopping dead from a run 100 and 64 mm, stairs 45 and 34, lying down 46 and 35, sitting 29 and 20. Turning on the spot got worse, 6 to 34.
+- **Worst jolt**, round 2's code against now, both on the new bodies and by the same measure: turning on the spot 35 and 11 mm, stopping dead from a run 68 and 63, start-stop 41 and 33, sitting 24 and 20, lying down 28 and 28, running 62 and 63, stairs 31 and 34, walking 25 and 31 (worse, cause unknown). An earlier version of this list compared two different measures and claimed more.
 - **Seated skirts** bridge the lap; skin showing while eating seated went from 10.4 to 0.2 cm2.
 - **Short beds:** people lie on one side, so no knee tents the cover, and get in and out over the foot of the bed.
 - **Long hair** lies on the clothes: 20% of it is inside a cardigan, against 44%.
-- "Before" was measured on the old bodies, "after" on the new life-size ones.
+- **A seated dress** covers the thighs: 42 cm2 was bared, now 1.
+- The skirt and hair figures compare the old bodies with the new life-size ones.
 - Not seen in play: the portrait aimed anew (it was blank for a moment when someone woke), and getting into bed.
 
 ## A bug hunt by script and soak (`game/`), 24 Dec 2026
