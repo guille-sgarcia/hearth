@@ -38,11 +38,11 @@ public static class HairBuilder
     }
 
     /// <summary>A surface without the triangles that lie well under the skin, which nothing shows.</summary>
-    static Surface Outside(Surface s, Field body)
+    static Surface Outside(Surface s, Func<float, float, float, float> body)
     {
         int n = s.Positions.Length / 3;
         var map = new int[n]; var deep = new bool[n];
-        for (int v = 0; v < n; v++) deep[v] = body.Sample(s.Positions[v * 3], s.Positions[v * 3 + 1], s.Positions[v * 3 + 2]) < -0.0035f;
+        for (int v = 0; v < n; v++) deep[v] = body(s.Positions[v * 3], s.Positions[v * 3 + 1], s.Positions[v * 3 + 2]) < -0.0035f;
         var index = new List<int>(s.Indices.Length); Array.Fill(map, -1);
         var positions = new List<float>(); var normals = new List<float>();
         for (int t = 0; t < s.Indices.Length; t += 3)
@@ -181,7 +181,7 @@ public static class HairBuilder
                     f.Data[at] = Field.Smax(dd, -(skin + 0.007f), 0.003f);
                 }
         });
-        var surface = Outside(Field.DropCrumbs(f.Mesh()), body);
+        var surface = Outside(Field.DropCrumbs(f.Mesh()), Clad);
         d.AddSolid(f);
 
         // ------------------------------------------------------------- the locks over the volume
@@ -332,9 +332,9 @@ public static class HairBuilder
                 float dense = edge ? Smooth(0.0005f, style == "buzz" ? 0.024f : 0.012f, line.Inside(x - pivot.X, ly, z - pivot.Z)) : 1;
                 if (hangs)
                 {
-                    // Hanging, it ends in hairs too: along its foot, and down its front edge beside the neck.
+                    // Hanging, it stops short of the locks' ends (its foot faces down and is black in the shade), and thins down its front edge beside the neck.
                     float down = Smooth(eyeY, eyeY - 0.05f, ly);
-                    dense = MathF.Min(dense, 0.25f + 0.75f * Smooth(bottom - 0.002f, bottom + 0.05f, ly));
+                    dense = MathF.Min(dense, Smooth(bottom + 0.012f, bottom + (kind == "long" ? 0.075f : 0.06f), ly));
                     float edgeZ = cz + rz * 0.42f;
                     if (kind == "long") edgeZ = MathF.Min(edgeZ, cz + 0.01f + 0.12f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
                     dense = MathF.Min(dense, 1 - 0.95f * down * Smooth(edgeZ - 0.035f, edgeZ - 0.004f, z - pivot.Z));
