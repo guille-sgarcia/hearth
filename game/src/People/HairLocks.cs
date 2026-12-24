@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Hearth.Anim;
@@ -324,7 +325,7 @@ public static class HairLocks
                     });
                 }
             // From the hairline itself, finer: the edge of the hair is hairs, not an edge.
-            foreach (var (p, n) in Front(bob ? 46 : 64, 1.15f, 0.007f))
+            foreach (var (p, n) in Front(bob ? 46 : 96, 1.15f, 0.010f))
             {
                 if (bob && MathF.Abs(p.X) < h.FaceHalf * 0.85f) continue;
                 float width = 0.0045f + R() * 0.004f, wave = style == "waves" ? 0.006f : 0.001f + R() * 0.002f;
@@ -458,7 +459,20 @@ public static class HairLocks
         else if (style == "curls")
         {
             // Tight springy coils over a soft dark mass, crowded so no scalp shows, finer at the front.
-            foreach (var (p, n) in Roots(520))
+            // (And over the hair that hangs below the scalp's, down to its ends; without them its foot was straight.)
+            var hung = new List<(Vector3 p, Vector3 n)>();
+            for (int i = 0; i < 300; i++)
+            {
+                float y = h.Bottom + 0.010f + (h.EyeY + 0.03f - h.Bottom) * ((i * 0.618034f + 0.1f * R()) % 1), a = (((i + R()) / 300) * 2 - 1) * 2.15f;
+                var from = new Vector3(0, y, h.Cz); var way = new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
+                float lo = 0.02f, hi = 0.2f;
+                if (h.Under(way.X * lo, y, h.Cz + way.Z * lo) > 0) continue;
+                for (int k = 0; k < 20; k++) { float mid = (lo + hi) / 2; var q = from + way * mid; if (h.Under(q.X, q.Y, q.Z) < 0) lo = mid; else hi = mid; }
+                var p = from + way * lo;
+                if (h.Body(p.X, p.Y, p.Z) < 0.004f) continue;
+                hung.Add((p, Gradient(h.Under, p)));
+            }
+            foreach (var (p, n) in Roots(520).Concat(Front(60, 1.1f, 0.012f)).Concat(hung))
             {
                 float sag = Smooth(0.18f, 0.06f, p.Y);
                 float low = Smooth(0.12f, 0.075f, p.Y);
@@ -471,15 +485,16 @@ public static class HairLocks
                     float t = k / 24f;
                     var q = p - n * 0.002f + outward * (t * length) + Vector3.Down * (t * t * 0.008f * (0.5f + sag));
                     // Kept inside one rounded volume round the head, the outline a soft round mass.
-                    float ex = q.X / (h.Rx + 0.03f), ey = (q.Y - h.Cy) / (h.Ry + 0.026f), ez = (q.Z - h.Cz) / (h.Rz + 0.028f);
+                    // (Below its middle, a column: the hair there hangs.)
+                    float wide = 0.018f * Smooth(h.Cy, h.ChinY, q.Y), ex = q.X / (h.Rx + 0.03f + wide), ey = MathF.Max(0, q.Y - h.Cy) / (h.Ry + 0.026f), ez = (q.Z - h.Cz) / (h.Rz + 0.028f + wide);
                     float e = MathF.Sqrt(ex * ex + ey * ey + ez * ez);
                     if (e > 1)
                     {
                         float k2 = (1 + 0.03f * MathF.Tanh((e - 1) / 0.03f)) / e;
-                        q = new Vector3(q.X * k2, h.Cy + (q.Y - h.Cy) * k2, h.Cz + (q.Z - h.Cz) * k2);
+                        q = new Vector3(q.X * k2, q.Y > h.Cy ? h.Cy + (q.Y - h.Cy) * k2 : q.Y, h.Cz + (q.Z - h.Cz) * k2);
                     }
                     // Clear of the face.
-                    if (q.Z > h.Cz + 0.03f && q.Y < h.FringeY + 0.01f && MathF.Abs(q.X) < h.FaceHalf) q = new Vector3(q.X, q.Y + (h.FringeY + 0.01f - q.Y) * 0.7f, q.Z - 0.004f);
+                    if (q.Z > h.Cz + 0.03f && q.Y < h.FringeY - 0.012f && MathF.Abs(q.X) < h.FaceHalf) q = new Vector3(q.X, q.Y + (h.FringeY - 0.012f - q.Y) * 0.7f, q.Z);
                     points.Add(q);
                     normals.Add(n);
                 }
@@ -650,7 +665,7 @@ public static class HairLocks
             // The coil's wire wound round the path, then swept round as a thin tube.
             var wire = new List<Vector3>();
             var wn = new List<Vector3>();
-            int turnsSteps = Math.Max(count, (int)(coil.Turns * 12));
+            int turnsSteps = Math.Max(count, (int)(coil.Turns * 10));
             var path = Resample(at, turnsSteps);
             for (int i = 0; i < turnsSteps; i++)
             {
@@ -664,7 +679,7 @@ public static class HairLocks
                 wire.Add(path[i] + dir * r);
                 wn.Add(up);
             }
-            Tube(s, h, wire, wn, _ => coil.Wire * 0.5f, 1, 5, lk, index, 0.2f);
+            Tube(s, h, wire, wn, _ => coil.Wire * 0.5f, 1, 4, lk, index, 0.2f);
             return s;
         }
         Ribbon(s, h, at, ups, v =>

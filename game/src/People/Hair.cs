@@ -147,8 +147,9 @@ public static class HairBuilder
             float inside = line.Inside(x, y, z);
             if (kind == "short" || z > cz + rz * 0.2f)
             {
-                float deep = Smooth(-0.001f, kind == "short" ? 0.03f : 0.04f, inside);
-                float high = -0.0035f + (style == "buzz" ? 0.0048f * Smooth(-0.002f, 0.016f, inside) : 0.0045f * Smooth(-0.002f, 0.006f, inside) + 0.02f * deep);
+                // (It rises slowly: a quick step was a shelf behind the hairline, like a band worn round the head.)
+                float deep = Smooth(0, kind == "short" ? 0.05f : 0.058f, inside);
+                float high = -0.0035f + (style == "buzz" ? 0.0048f * Smooth(-0.002f, 0.016f, inside) : 0.0042f * Smooth(-0.002f, 0.008f, inside) + 0.02f * deep);
                 dd = Field.Smax(dd, skin - high, 0.002f);
             }
             // Combed: fine ridges running down from the part.
@@ -331,7 +332,9 @@ public static class HairBuilder
                     // Hanging, it ends in hairs too: along its foot, and down its front edge beside the neck.
                     float down = Smooth(eyeY, eyeY - 0.05f, ly);
                     dense = MathF.Min(dense, 0.25f + 0.75f * Smooth(bottom - 0.002f, bottom + 0.05f, ly));
-                    dense = MathF.Min(dense, 1 - 0.72f * down * Smooth(cz + rz * 0.42f - 0.035f, cz + rz * 0.42f - 0.004f, z - pivot.Z));
+                    float edgeZ = cz + rz * 0.42f;
+                    if (kind == "long") edgeZ = MathF.Min(edgeZ, cz + 0.01f + 0.12f * (1 - Smooth(chinY + 0.075f, chinY + 0.005f, ly)));
+                    dense = MathF.Min(dense, 1 - 0.72f * down * Smooth(edgeZ - 0.035f, edgeZ - 0.004f, z - pivot.Z));
                     c *= 1 - 0.3f * down;
                 }
                 colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : 1);
