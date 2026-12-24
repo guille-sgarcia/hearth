@@ -37,6 +37,7 @@ public sealed class FakeMenuHost : IMenuHost
         Keep("auto-1", "", 33, 0.2, thumb);
         Keep("save-3", "Lost to a full disk", 3, 90, null);
         System.IO.File.WriteAllText(System.IO.Path.Combine(folder, SaveSlots.FOLDER, "save-3.json"), text[..(text.Length / 2)]);
+        System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(folder, SaveSlots.FOLDER, "save-3.json"), DateTime.UtcNow.AddHours(-90));
     }
 
     static Task<string?> Said(string what)

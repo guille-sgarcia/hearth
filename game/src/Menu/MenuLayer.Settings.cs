@@ -242,6 +242,7 @@ public sealed partial class MenuLayer
         value.HorizontalAlignment = HorizontalAlignment.Right;
         value.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         slider.ValueChanged += (v) => { value.Text = say(v); set(v); };
+        ((Control)row.GetChild(0)).SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(slider);
         row.AddChild(value);
     }

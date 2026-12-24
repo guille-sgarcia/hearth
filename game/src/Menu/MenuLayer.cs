@@ -101,6 +101,8 @@ public sealed partial class MenuLayer : CanvasLayer
         ask.AddChild(askBody);
 
         PadActions();
+        // (A wrapped line's height is known only once it has its width, a frame or two after it is written.)
+        foreach (var part in new Control[] { choices, askBody }) part.MinimumSizeChanged += Settle;
         GetViewport().SizeChanged += Relayout;
         Prefs.Changed += Relayout;
         Relayout();
@@ -365,9 +367,19 @@ public sealed partial class MenuLayer : CanvasLayer
         root.Theme = Prefs.Theme();
         var size = window / scale;
         foreach (var part in new Control[] { root, shade, stage, askShade, asks }) (part.Position, part.Size) = (Vector2.Zero, size);
+        status.Visible = status.Text.Length > 0;
+        sheetFoot.Visible = sheetFoot.GetChildCount() > 0;
         Place(size);
-        // (A wrapped line knows its height only once it has its width.)
-        Callable.From(() => { if (IsInstanceValid(root)) Place(size); }).CallDeferred();
+        Settle();
+    }
+
+    bool placing;
+
+    void Settle()
+    {
+        if (placing) return;
+        placing = true;
+        Callable.From(() => { placing = false; if (IsInstanceValid(root)) Place(root.Size); }).CallDeferred();
     }
 
     void Place(Vector2 size)

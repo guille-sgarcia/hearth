@@ -1,4 +1,4 @@
-# The menus on the real game: run with --title --autosave=20 --script=scripts/menus.txt
+# The menus on the real game: run with --title --autosave=20 --script=scripts/menus.txt, and with no saves in user://scripted before it.
 # From the title, a new game played by someone chosen.
 expect open Choices
 expect text A life on Cinder Lane
@@ -27,7 +27,7 @@ given purse 7
 expect purse 7
 key Escape
 click hud Loadgame
-click hud Page/Play
+click hud Slot-save-1/Play
 click hud Question/Open it
 expect not open Choices
 expect not purse 7
