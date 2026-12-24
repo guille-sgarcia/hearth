@@ -11,7 +11,7 @@ namespace Hearth.View;
 /// <item><c>--out=PATH</c>: stills go to <c>PATH-NAME.png</c>, then it quits. Without it, the window stays open.</item>
 /// <item><c>--views="NAME@HOUR,SKY,X,Z,Y,YAW,PITCH,DISTANCE;..."</c>: what to look at and from where. SKY is
 /// clear, cloudy, fog, rain, storm or snow. Left out, the four standard ones.</item>
-/// <item><c>--frames=N</c>: frames each still settles for (40); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
+/// <item><c>--frames=N</c>: frames each still settles for (40; under 12 it keeps some of the last still's light); <c>--picture=low|medium|high</c>; <c>--scale=0.5</c> draws at a share of the resolution (a quick look on a slow renderer); <c>--snow=0..1</c>;
 /// <c>--year=0..1</c> the time of year; <c>--in=X,Z</c> someone stands there, so the cutaway opens the house round them;
 /// <c>--batches=off</c>; <c>--without=shadow,sun,sdfgi,ssao</c>, or for one view <c>rain-sun</c> as its SKY, to find which of them a fault comes from.</item>
 /// </list>
@@ -89,10 +89,6 @@ public partial class LookPreview : Node3D
         _season = new SeasonLook(_lane.Materials);
         _lane.Batches.Also(FrontSteps.Mount(city, this));
         picture.Apply(GetViewport(), _air.Env, _air.Sun);
-        // Each still jumps to another hour: take the new sky's light whole at once, or it is lit by the last still's.
-        _air.Env.Sky.ProcessMode = Sky.ProcessModeEnum.Quality;
-        RenderingServer.EnvironmentSetSdfgiFramesToConverge(RenderingServer.EnvironmentSdfgiFramesToConverge.Converge5Frames);
-        RenderingServer.EnvironmentSetSdfgiFramesToUpdateLight(RenderingServer.EnvironmentSdfgiFramesToUpdateLight.UpdateLightIn1Frame);
         (_gi, _ao) = (_air.Env.SdfgiEnabled, _air.Env.SsaoEnabled);
         Go(0);
     }
