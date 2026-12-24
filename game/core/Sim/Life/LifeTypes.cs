@@ -83,6 +83,8 @@ public sealed class AgentLife : JsObject
     public double? Worked { get; set; }
     /// <summary>What this person used in the last couple of hours, and when (sim minutes), so a loaded game goes on choosing as the saved one did. Null when nothing.</summary>
     public Dictionary<string, double>? Used { get; set; }
+    /// <summary>What the sim keeps beside them, noted as a save is written and put back as it is read (<see cref="RunNote"/>); null otherwise.</summary>
+    public RunNote? Run { get; set; }
 
     // Families (core/Sim/Family), optional too.
     /// <summary>Carrying a baby since this sim minute.</summary>

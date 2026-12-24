@@ -359,6 +359,12 @@ public static class SocialOffers
         var group = SocialModel.SharedGroup(world, actor.Id, target.Id);
         if (group == null)
         {
+            // Out of the talk they were in first: nobody is in two. (The parity world keeps the base sim's ways.)
+            if (Rhythm.On(world))
+            {
+                SocialModel.DropMember(world, actor.Id);
+                if (mode == "walk") SocialModel.DropMember(world, target.Id);
+            }
             var existing = SocialModel.GroupOf(world, target.Id);
             if (existing != null && mode != "walk")
             {
@@ -439,7 +445,11 @@ public static class SocialOffers
     {
         var existing = SocialModel.GroupOf(world, target.Id);
         if (existing == null) return Enact(world, actor, target, "chat", $"{First(target)} is in.");
-        if (!existing.MemberIds.Contains(actor.Id)) existing.MemberIds.Add(actor.Id);
+        if (!existing.MemberIds.Contains(actor.Id))
+        {
+            if (Rhythm.On(world)) SocialModel.DropMember(world, actor.Id);
+            existing.MemberIds.Add(actor.Id);
+        }
         SocialModel.PlaceGroup(world, existing);
         var spot = SlotFor(existing, actor.Id, actor);
         var partnerId = existing.MemberIds.FirstOrDefault((id) => id != actor.Id) ?? target.Id;

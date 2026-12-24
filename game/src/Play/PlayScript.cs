@@ -21,6 +21,7 @@ namespace Hearth.Play;
 /// <code>
 /// click hud NAME        a button by its text, tooltip or node name; "Guide/Skip" looks inside the node named Guide
 /// click person ID       someone drawn on screen; click object ID, a piece of furniture; click ground x,z
+/// click ground x,z      in build mode too: a spot of the floor being edited, seen by build mode's own camera
 /// click empty           the pointer let go over nothing in particular
 /// hover hud NAME        only move there
 /// key B                 any Godot key name, "Shift+Tab" too
@@ -78,6 +79,13 @@ public partial class PlayScript : Node
 
     public async void Run()
     {
+        // Without a screen the window is a stamp, and the panels have nowhere to be: a script can be run --headless all the same.
+        if (DisplayServer.GetName() == "headless")
+        {
+            GetTree().Root.Size = new Vector2I(1280, 720);
+            await Frames(10);
+            GD.Print($"Script: no screen, the window is taken as {GetViewport().GetVisibleRect().Size}");
+        }
         GD.Print($"Script: {_steps.Count} steps");
         for (var i = 0; i < _steps.Count; i++)
         {
@@ -134,7 +142,7 @@ public partial class PlayScript : Node
                 {
                     var wrong = Holds(what);
                     return not ? wrong == null ? "it is so" : null : wrong;
-                }, !not && kind is "doing" or "reaction" || what == "open Recap" ? DOING : PATIENCE);
+                }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
             case "shot":
             {
@@ -333,6 +341,8 @@ public partial class PlayScript : Node
     (Vector2?, string) OnObject(string id)
     {
         var objects = _session.Snapshot.Objects;
+        // (A piece the script had built is numbered: the start of its id will do.)
+        if (!objects.Exists((o) => o.Id == id) && objects.Exists((o) => o.Id.StartsWith(id, StringComparison.Ordinal))) id = objects.Find((o) => o.Id.StartsWith(id, StringComparison.Ordinal)).Id;
         if (!objects.Exists((o) => o.Id == id)) return (null, "no such piece");
         var obj = objects.Find((o) => o.Id == id);
         var floor = (float)(Steps.HOUSE_FLOOR + obj.Story * 2.7);
@@ -358,6 +368,12 @@ public partial class PlayScript : Node
     (Vector2?, string) OnGround(string spot)
     {
         var parts = spot.Split(',');
+        // (Build mode draws with its own camera: aimed through play's, which rests, a click there landed somewhere else.)
+        if (_build.Build is { Active: true } build)
+        {
+            var floor = build.ScreenOf(Geom.CityToLocal(build.Session.Model.CityAnchor, new Vec2(Num(parts[0]), Num(parts[1]))));
+            return !OnScreen(floor) ? (null, $"off screen at {floor.X:0},{floor.Y:0}") : Covered(floor) ? (null, "a panel is over it") : (floor, "");
+        }
         var at = new Vector3((float)Num(parts[0]), (float)Steps.HOUSE_FLOOR, (float)Num(parts[1]));
         if (_camera.IsPositionBehind(at) || !OnScreen(_camera.UnprojectPosition(at))) return (null, "off screen");
         var screen = _camera.UnprojectPosition(at);
@@ -368,6 +384,17 @@ public partial class PlayScript : Node
     async Task<string?> See(string kind, string rest)
     {
         if (kind == "follow") { _look(null); await Frames(4); return null; }
+        if (_build.Build is { Active: true, Camera: var eye } && kind != "person")
+        {
+            var to = kind.Split(',').Select((v) => (float)Num(v)).ToArray();
+            eye.Focus = new Vector3(to[0], eye.Focus.Y, to[1]);
+            if (to.Length > 2) eye.Yaw = to[2];
+            if (to.Length > 3) eye.Pitch = to[3];
+            if (to.Length > 4) eye.Distance = to[4];
+            eye.Snap();
+            await Frames(6);
+            return null;
+        }
         if (kind == "person")
         {
             if (_people.DrawnAt(rest) is not { } at) return "nobody of that name is drawn";
@@ -484,7 +511,8 @@ public partial class PlayScript : Node
     /// node of that name showing · <c>text TEXT</c> readable somewhere · <c>alert PREFIX</c> · <c>pop ID</c>, a line over that
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
-    /// <c>playing ID</c> · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap.
+    /// <c>built KIND [N]</c>, pieces of this kind the house holds that were put there (in build mode, and back in play) · <c>piece ID</c>, a piece of the
+    /// sim by the start of its id · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap.
     /// </summary>
     string? Holds(string what)
     {
@@ -525,7 +553,7 @@ public partial class PlayScript : Node
                 var part = arg.Split(' ', 2);
                 if (_session.Agent(part[0]) is not { } who) return "nobody of that name";
                 var doing = new[] { who.Action, who.Verb, who.Clip, who.ObjectId }.Where((d) => !string.IsNullOrEmpty(d)).ToList();
-                return (part[1] == "nothing" ? who.Action is null or "" or "idle" : doing.Any((d) => d == part[1])) ? null : $"{string.Join("/", doing)}";
+                return (part[1] == "nothing" ? who.Action is null or "" or "idle" : doing.Any((d) => d == part[1] || (part[1].StartsWith("raised-") && d!.StartsWith(part[1], StringComparison.Ordinal)))) ? null : $"{string.Join("/", doing)}";
             }
             case "holding":
             {
@@ -535,6 +563,22 @@ public partial class PlayScript : Node
             case "listed": return state.Queue.Exists((q) => q.Label.Contains(arg, StringComparison.OrdinalIgnoreCase) || q.Place.Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : $"list: {string.Join(", ", state.Queue.Select((q) => q.Label))}";
             case "pace": return state.Pace == (int)Num(arg) ? null : $"it is {state.Pace}";
             case "build": return _build.Build.Active == (arg == "on") ? null : _build.Active ? "it is open" : "it is shut";
+            case "built":
+            {
+                var ask = arg.Split(' ');
+                var here = _build.Build.Active
+                    ? _build.Build.Session.Model.Furniture.Count((piece) => piece.Builtin == null && piece.Kind == ask[0])
+                    : _session.Snapshot.Objects.Count((o) => o.Id.StartsWith("raised-", StringComparison.Ordinal) && (o.Kind == ask[0] || o.Fixture == ask[0]));
+                if (here == (ask.Length > 1 ? (int)Num(ask[1]) : 1)) return null;
+                var shown = string.Join("; ", Controls(GetTree().Root).Where((c) => c.Name == "Toasts").SelectMany(Controls).OfType<Label>().Select((l) => l.Text));
+                var put = _build.Build.Active ? _build.Build.Session.Model.Furniture.Where((piece) => piece.Builtin == null).Select((piece) => $"{piece.Kind} {piece.Id}")
+                    : _session.Snapshot.Objects.Where((o) => o.Id.StartsWith("raised-", StringComparison.Ordinal)).Select((o) => $"{o.Kind} {o.Id}");
+                return $"there are {here}; put down: {string.Join(", ", put)}{(shown == "" ? "" : $"; it says: {shown}")}";
+            }
+            case "piece": return _session.Snapshot.Objects.Exists((o) => o.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : "no such piece";
+            case "saved": return System.IO.File.Exists(System.IO.Path.Combine(_session.SaveDirectory, AppSave.FILE_NAME)) ? null : "nothing is saved";
+            case "upstairs": return _session.Agent(arg) is { Story: > 0 } ? null : "they are on the ground floor";
+            case "hour": return _session.Snapshot.Minute >= Num(arg) * 60 ? null : $"it is {_session.Snapshot.Minute / 60:0.0}";
             case "playing": return _session.ControlledId == arg ? null : $"playing {_session.ControlledId}";
             case "clear":
             {
