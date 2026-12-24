@@ -218,6 +218,7 @@ public static partial class Actions
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
             var phase = Commute.ShiftPhase(minute, job.Start, job.End);
+            if (phase == "early") continue;
             var toWork = CommuteAim.Work(job.Site.Id);
             var toHome = CommuteAim.Home();
             var there = Commute.AtWorkplace(agent, job.Site);
@@ -239,8 +240,6 @@ public static partial class Actions
                 }
                 continue;
             }
-
-            if (phase == "early") continue;
 
             if (there)
             {

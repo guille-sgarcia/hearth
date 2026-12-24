@@ -34,6 +34,9 @@ public partial class PeopleView : Node3D
         public string MorphKey = "";
         public bool Queued;
         public float Floor;
+        /// <summary>Where and when the floor was last felt for: it is asked again when they have moved, or a moment later.</summary>
+        public (float X, float Z, float Story, bool Standing) FloorAt = (float.NaN, 0, 0, false);
+        public double FloorTime;
         public bool Seen;
         public double MemoryStamp = -1;
         public double TalkStamp = -1;
@@ -43,8 +46,11 @@ public partial class PeopleView : Node3D
         public float ReactLeft;
         public string? Glance;
         public float GlanceLeft;
+        /// <summary>The cover over them, asleep.</summary>
+        public DuvetView? Duvet;
+        public Person? SeenAs;
     }
-    readonly Random _random = new();
+    readonly Random _random = Person.Seed is { } seed ? new Random(seed) : new Random();
     double _clock, _dt;
     ulong _lastTicks;
 
@@ -57,6 +63,14 @@ public partial class PeopleView : Node3D
     readonly bool _threaded;
     Thread? _builder;
     int _pending;
+    /// <summary>A figure was cut (its id, and the milliseconds it took on its thread): for the bench.</summary>
+    public static event Action<string, double>? Landed;
+    readonly ConcurrentDictionary<string, double> _took = new();
+    /// <summary>Print where each figure's time went (<c>--timings</c>).</summary>
+    public static bool Timings;
+    static int _allPending;
+    /// <summary>Figures waiting or being built in every people view (residents and passers-by).</summary>
+    public static int Pending => Volatile.Read(ref _allPending);
     // Per-build note (time and garbage) written on the build thread, printed when the figure lands.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _notes = new();
     long _objectsFrame = -1;
@@ -87,13 +101,9 @@ public partial class PeopleView : Node3D
 
     Person Build(People.LookData.Appearance look)
     {
+        using var cached = FigureCache.Open();
         if (!KeepsShapes) return Person.Build(look);
-        using (MeshSource.Packing())
-        {
-            var person = Person.Build(look);
-            person.Figure?.BindPacked();
-            return person;
-        }
+        using (MeshSource.Packing()) return Person.Build(look);
     }
     /// <summary>Agents with a figure in the world.</summary>
     public int Built { get; private set; }
@@ -114,6 +124,9 @@ public partial class PeopleView : Node3D
     {
         // The asset is loaded here, once, so the builder never races to load it.
         HumanAsset.Load();
+        // While figures are cut beside the game, full collections run beside it too rather than stop it.
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+        Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
         if (!_threaded) return;
         _builder = new Thread(BuildLoop) { IsBackground = true, Name = "Hearth figures", Priority = ThreadPriority.BelowNormal };
         _builder.Start();
@@ -124,23 +137,31 @@ public partial class PeopleView : Node3D
         _jobs.CompleteAdding();
     }
 
+    long _loose;
+
     void BuildLoop()
     {
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
             try
             {
+                Quiet.Pool();
                 var allocated = GC.GetTotalAllocatedBytes();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var person = Build(job.Look);
+                _took[job.Id] = clock.Elapsed.TotalMilliseconds;
                 _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
+                if (Timings) GD.Print($"Cut {job.Id}: {string.Join(", ", System.Linq.Enumerable.Select(Figure.LastBuild, (l) => $"{l.Key} {l.Value:0}"))} | {Prof.Report()}");
                 _done.Enqueue((job.Id, person, job.Key));
-                Tidy(_jobs.Count == 0);
+                // (One read back from disk leaves little behind: not worth stopping for each time.)
+                _loose += GC.GetTotalAllocatedBytes() - allocated;
+                if (_jobs.Count == 0 || _loose > 400L << 20) { _loose = 0; Tidy(_jobs.Count == 0); }
             }
             catch (Exception error)
             {
                 GD.PushError($"Could not build {job.Id}: {error.Message}");
                 Interlocked.Decrement(ref _pending);
+                Interlocked.Decrement(ref _allPending);
             }
         }
     }
@@ -156,9 +177,15 @@ public partial class PeopleView : Node3D
     {
         if (last)
         {
-            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            // (Compacting stops every thread, the picture's too: only when there is a lot to hand back.)
+            GC.Collect(2, GCCollectionMode.Forced, blocking: false);
             var info = GC.GetGCMemoryInfo();
+            if (info.FragmentedBytes > 256L << 20)
+            {
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                info = GC.GetGCMemoryInfo();
+            }
             GD.Print($"People: figures cut; managed live {info.PromotedBytes / (1024 * 1024)} MB of a {info.HeapSizeBytes / (1024 * 1024)} MB heap ({info.FragmentedBytes / (1024 * 1024)} MB fragmented)");
         }
         else GC.Collect(2, GCCollectionMode.Forced, blocking: false);
@@ -228,6 +255,7 @@ public partial class PeopleView : Node3D
         {
             foreach (var id in gone)
             {
+                _rigs[id].Duvet?.Release();
                 _rigs[id].Person?.QueueFree();
                 _rigs.Remove(id);
             }
@@ -236,6 +264,7 @@ public partial class PeopleView : Node3D
         foreach (var rig in _rigs.Values) if (rig.Morphing != null) StepMorph(rig);
 
         state.Bodies.Clear();
+        Look();
         var built = 0;
         foreach (var agent in snap.Agents)
         {
@@ -303,6 +332,7 @@ public partial class PeopleView : Node3D
     {
         rig.Queued = true;
         Interlocked.Increment(ref _pending);
+        Interlocked.Increment(ref _allPending);
         var drawn = LookBridge.ToDrawn(look);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
         if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey));
@@ -321,6 +351,8 @@ public partial class PeopleView : Node3D
         while (_done.TryDequeue(out var done))
         {
             Interlocked.Decrement(ref _pending);
+            Interlocked.Decrement(ref _allPending);
+            if (_took.TryRemove(done.Id, out var took)) Landed?.Invoke(done.Id, took);
             if (!_rigs.TryGetValue(done.Id, out var rig))
             {
                 done.Person.Free();
@@ -352,26 +384,72 @@ public partial class PeopleView : Node3D
         }
     }
 
+    // Whose eye it is, this frame.
+    Camera3D? _camera;
+    Vector3 _eye;
+    readonly Plane[] _frustum = new Plane[6];
+
+    void Look()
+    {
+        _camera = GetViewport()?.GetCamera3D();
+        if (_camera == null) return;
+        _eye = _camera.GlobalPosition;
+        var planes = _camera.GetFrustum();
+        for (var i = 0; i < 6 && i < planes.Count; i++) _frustum[i] = planes[i];
+    }
+
+    /// <summary>
+    /// How often a person is posed: every frame near by, thirty times a second across the street, fifteen down the lane
+    /// (a step there is under a pixel or two), and ten when out of the picture, where only a shadow might show.
+    /// </summary>
+    void Attend(Person person)
+    {
+        if (_camera == null) return;
+        var middle = person.Position + new Vector3(0, 0.9f, 0);
+        var away = middle.DistanceTo(_eye);
+        var seen = true;
+        foreach (var plane in _frustum) if (plane.DistanceTo(middle) > 1.5f) { seen = false; break; }
+        // (A hair under the step, so it lands on every second or fourth frame at 60, not every third or fifth.)
+        person.Every = !seen ? 0.095f : away > 45 ? 0.062f : away > 22 ? 0.03f : 0;
+        person.FaceHidden = away > Figure.FaceReach || !seen;
+    }
+
     void Place(Rig rig, Person person, in AgentSnapshot agent, SimSnapshot snap)
     {
         var place = Placing.Of(agent, snap, _objects);
         person.Visible = !place.Hidden;
-        if (place.Hidden) return;
+        if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
         var story = (float)agent.Story;
-        var floor = place.Floor ?? FloorUnder(place.X, place.Z, story, rig.Floor, place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work);
+        Attend(person);
+        var standing = place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work;
+        float floor;
+        if (place.Floor is { } given) floor = given;
+        else
+        {
+            var at = rig.FloorAt;
+            if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - place.X) + MathF.Abs(at.Z - place.Z) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
+            else
+            {
+                floor = FloorUnder(place.X, place.Z, story, rig.Floor, standing);
+                rig.FloorAt = (place.X, place.Z, story, standing);
+                rig.FloorTime = _clock;
+            }
+        }
         var x = place.X;
         var z = place.Z;
         var yaw = place.Yaw;
+        MadeBed? made = null;
         if (place.InBed)
         {
             // The back on the mattress and the head on the pillow of the bed that is drawn there.
-            if (Beds?.Of(agent.ObjectId ?? "") is { } bed)
+            if ((made = Beds?.Of(agent.ObjectId ?? "")) is { } bed)
             {
-                (x, z) = person.LieOn(bed, floor);
-                yaw = bed.Yaw;
+                (x, z) = person.LieOn(bed.Shape, floor, bed.Duvet != null);
+                yaw = bed.Shape.Yaw;
             }
             else person.BedHeight = place.Seat;
         }
+        CoverUp(rig, person, made);
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
         if (place.Kind is PoseKind.Idle or PoseKind.Walk)
@@ -426,6 +504,23 @@ public partial class PeopleView : Node3D
             rig.React = (kind, agent.ReactStamp);
         }
         person.LookTarget = LookFor(rig, person, agent, place, snap);
+    }
+
+    /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
+    void CoverUp(Rig rig, Person person, MadeBed? made)
+    {
+        // (A new figure, a moved bed or another one: begin again.)
+        if (rig.Duvet is { } on && (on.Of != person || !on.Holds || (made != null && !on.Over(made)))) { on.Release(); rig.Duvet = null; }
+        if (rig.Duvet == null)
+        {
+            var first = rig.SeenAs != person;
+            rig.SeenAs = person;
+            if (made?.Duvet == null || person.Figure == null) return;
+            foreach (var other in _rigs.Values) if (other.Duvet?.Over(made) == true) return;
+            // (Someone first seen asleep has it over them already.)
+            AddChild(rig.Duvet = new DuvetView(made, person, person.Kind == PoseKind.Sleep || first));
+        }
+        if (!rig.Duvet.Step(person, made != null, (float)_dt)) { rig.Duvet.Release(); rig.Duvet = null; }
     }
 
     /// <summary>

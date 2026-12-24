@@ -137,7 +137,8 @@ public static class JsJson
     /// <summary>`delete record.key`: the key loses its place, and comes back at the end if set again.</summary>
     public static void DeleteKey(IJsonKeyed record, string key)
     {
-        if (record.JsonKeyOrder == null) return;
+        // (Asked every substep for keys that are rarely there: nothing is made unless one is.)
+        if (record.JsonKeyOrder == null || Array.IndexOf(record.JsonKeyOrder, key) < 0) return;
         record.JsonKeyOrder = record.JsonKeyOrder.Where((item) => item != key).ToArray();
     }
 

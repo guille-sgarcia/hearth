@@ -73,6 +73,15 @@ public static class Channels
         channels.Set(channel, action);
     }
 
+    /// <summary>How many activities run, and the first of them, without making a list.</summary>
+    public static (int Count, Action? First) Running(Agent agent)
+    {
+        var channels = agent.Channels;
+        if (channels == null) return (agent.Action != null ? 1 : 0, agent.Action);
+        var count = (channels.Posture != null ? 1 : 0) + (channels.Hands != null ? 1 : 0) + (channels.Attention != null ? 1 : 0);
+        return (count, channels.Posture ?? channels.Hands ?? channels.Attention);
+    }
+
     /// <summary>Running activities, posture then hands then attention.</summary>
     public static List<Action> RunningActivities(Agent agent)
     {

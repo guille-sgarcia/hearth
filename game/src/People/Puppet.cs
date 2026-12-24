@@ -26,14 +26,17 @@ public sealed class Puppet
     /// <summary>
     /// Lie down on a bed as it is drawn (with <see cref="PoseKind.Sleep"/>, turned to its yaw): the back at its
     /// top, the head on its pillow, the feet on it. Returns where to stand for it.
+    /// <paramref name="covered"/>: a duvet goes over them (<see cref="Duvet"/>).
     /// </summary>
-    public Vector2 LieOn(in BedShape bed, float floor)
+    public Vector2 LieOn(in BedShape bed, float floor, bool covered = false)
     {
+        Posing.Covered = covered;
         BedHeight = bed.Top - floor;
         PillowRise = bed.Pillow - bed.Top;
         float crown = 0.88f * Plan.Marks.Scale;
         // (Past the ankles, the feet; not closer than knees bend.)
-        Posing.LegRoom = MathF.Max(0.5f, bed.Length - crown - BedShape.Clear - 0.13f);
+        // (The cover's end goes over the toes, and tucks in short of the board.)
+        Posing.LegRoom = MathF.Max(covered ? 0.34f : 0.5f, bed.Length - crown - BedShape.Clear - (covered ? 0.25f : 0.13f));
         return bed.Lie(crown);
     }
     public bool PlantFeet = true;
@@ -93,7 +96,8 @@ public sealed class Puppet
         // Idle and walk are the body's own choice, from how fast it is going.
         if (Kind is PoseKind.Idle or PoseKind.Walk)
         {
-            var walkOrStand = speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
+            // (Not while getting up: they are carried forward onto their feet, and walk from there.)
+            var walkOrStand = Kind == PoseKind.Idle && Anim.Seated > 0.03f ? PoseKind.Idle : speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
             if (walkOrStand != Kind) SetPose(walkOrStand, walkOrStand == PoseKind.Walk ? 0.22f : 0.35f);
         }
         if (dt > 0) _yaw = _turn.StepAngle(_wantYaw, 0.085f, dt);
@@ -104,7 +108,7 @@ public sealed class Puppet
         Anim.Look = LookAngles();
         Anim.Step(dt, speed, SeatHeight);
         Posing.CarryProp();
-        Posing.Room?.Clear(Posing);
+        Posing.Room?.Clear(Posing, dt);
         Stand(dt);
     }
 
@@ -160,7 +164,7 @@ public sealed class Puppet
     }
 
     /// <summary>One foot against the ground: the height of what is under it (eased), and how far it is held from where the pose has it.</summary>
-    struct Foot { public Spring Under; public Vector2 Held, At; public float On; public bool Stands; }
+    struct Foot { public Spring Under; public Vector2 Held, Go, At, Slip; public float On; public bool Stands; }
     readonly Foot[] _feet = new Foot[2];
     bool _standing;
 
@@ -228,7 +232,7 @@ public sealed class Puppet
         Lift = _standing && walk > 0.01f ? _lift.Step(want, 0.03f, dt) : (_lift = new Spring(want)).Value;
         bool first = !_standing;
         _standing = true;
-        if (up < 0.01f) { _feet[0].Held = _feet[1].Held = Vector2.Zero; _feet[0].Stands = _feet[1].Stands = false; return; }
+        if (up < 0.01f) { _feet[0].Held = _feet[1].Held = _feet[0].Go = _feet[1].Go = Vector2.Zero; _feet[0].Stands = _feet[1].Stands = false; return; }
 
         int stands = walk <= 0.5f || speed < 0.1f ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
         var inv = (Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0))).AffineInverse();
@@ -240,7 +244,14 @@ public sealed class Puppet
             if (f == stands && Lift + sole[f] < 0.02f)
             {
                 // It stays where it is: what the pose moved it by this frame is taken back.
-                if (foot.Stands && !first) foot.Held += foot.At - at;
+                // (Coming down it is brought to a stop from however fast it was going, in a few frames.)
+                if (!first && dt > 0)
+                {
+                    foot.Slip *= MathF.Exp(-dt / Mathf.Lerp(0.025f, 0.015f, Math.Clamp(speed - 1.2f, 0, 1)));
+                    var held = foot.Held;
+                    foot.Held += foot.At - at + foot.Slip * dt;
+                    foot.Go = (foot.Held - held) / dt;
+                }
                 foot.Stands = true;
                 float l = foot.Held.Length();
                 if (l > MostHeld) foot.Held *= MostHeld / l;
@@ -248,13 +259,18 @@ public sealed class Puppet
             else
             {
                 foot.Stands = false;
-                foot.Held *= MathF.Exp(-dt / 0.055f);
-                if (foot.Held.LengthSquared() < 1e-8f) foot.Held = Vector2.Zero;
+                var drawn = foot.At + foot.Held;
+                // (Let go it goes on as it went and is drawn in to the pose's own: neither at once.)
+                Spring x = new(foot.Held.X) { Velocity = foot.Go.X }, z = new(foot.Held.Y) { Velocity = foot.Go.Y };
+                foot.Held = new Vector2(x.Step(0, 0.05f, dt), z.Step(0, 0.05f, dt));
+                foot.Go = new Vector2(x.Velocity, z.Velocity);
+                if (foot.Held.LengthSquared() < 1e-8f && foot.Go.LengthSquared() < 1e-6f) foot.Held = foot.Go = Vector2.Zero;
+                foot.Slip = first || dt <= 0 ? Vector2.Zero : (at + foot.Held - drawn) / dt;
             }
             foot.At = at;
             float rise = PlantFeet ? foot.Under.Value - _visualY : 0;
             rise += MathF.Max(0, -(Lift + sole[f]) - 0.001f);
-            if (MathF.Abs(rise) < 0.002f && foot.Held == Vector2.Zero) continue;
+            if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero) continue;
             var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
             Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up);
         }

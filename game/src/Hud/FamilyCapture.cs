@@ -54,7 +54,8 @@ public static class FamilyCapture
             Little = little.Select((infant) =>
             {
                 var away = Care.Away(world, infant);
-                var need = away || infant.Asleep || cot.Length == 0 || Care.Neediest(world, player.HouseholdId) != infant ? "" : Care.NeedOf(infant);
+                // (Someone else has them in arms, or is at the cot: nothing to press.)
+                var need = away || infant.Asleep || infant.Held is { } by && by != player.Id || world.Objects.Any((obj) => obj.Id == cot && obj.OccupantId is { } at && at != player.Id) || cot.Length == 0 || Care.Neediest(world, player.HouseholdId) != infant ? "" : Care.NeedOf(infant);
                 return new HudLittle(infant.Id, infant.Name.Split(' ')[0], infant.Years < 1 ? "baby" : $"{Math.Floor(infant.Years):0} years old",
                     away ? $"staying with {Family.NameOf(world, infant.StaysWith)}" : infant.Held != null ? $"{Care.Word(infant)}, with {Family.NameOf(world, infant.Held)}" : Care.Word(infant), !away && infant.Crying != null, cot, need, Care.LabelOf(need));
             }).ToList(),

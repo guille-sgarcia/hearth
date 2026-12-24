@@ -641,6 +641,19 @@ public sealed class Society : JsObject
     public List<SocialMark> Marks { get; set; } = new();
     public List<GatheringMark> Gatherings { get; set; } = new();
     public double NextId { get; set; }
+    /// <summary>What the last full <see cref="SocialModel.EnsureSociety"/> worked out; never saved.</summary>
+    internal SocietyIndex? Index;
+}
+
+/// <summary>The society's rows by pair, good while the same people and rows are in it.</summary>
+internal sealed class SocietyIndex
+{
+    public required List<DirectedFeelings> Feelings;
+    public required int Count;
+    public required string[] AgentIds;
+    public required HashSet<string> Ids;
+    public required Dictionary<(string, string), DirectedFeelings> Rows;
+    public required List<(DirectedFeelings, DirectedFeelings, int, int)> Pairs;
 }
 
 // ---- duties.ts types

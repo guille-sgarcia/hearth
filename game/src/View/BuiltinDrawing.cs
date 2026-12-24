@@ -29,6 +29,9 @@ public static class BuiltinDrawing
 
     static HouseholdModel? _model;
 
+    /// <summary>The lane was redrawn after a shell: the structure whose own nodes may have moved, or null for none.</summary>
+    public static event System.Action<string?>? Drawn;
+
     /// <summary>The lane's nodes that draw this build piece (none for one the household view draws).</summary>
     public static IReadOnlyList<(Node3D Node, float Height)> NodesOf(string pieceId) =>
         Placed.TryGetValue(pieceId, out var nodes) ? nodes : System.Array.Empty<(Node3D, float)>();
@@ -99,6 +102,7 @@ public static class BuiltinDrawing
 
     public static void Apply(LaneIndex lane, HouseholdModel? model)
     {
+        Drawn?.Invoke(model?.Builtins == null ? null : model.AdoptedStructureId);
         _model = model;
         Placed.Clear();
         foreach (var (mesh, surface, was) in Tinted)

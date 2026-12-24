@@ -20,6 +20,7 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 | World view | `src/View/` | Lane index from glTF extras, lights by the clock, PBR materials, wet surfaces, interior reflection probes, sprung doors, wall cutaway, rain, wind, the sky shader, picture presets, house numbers, sinks, picking. |
 | People | `src/People/` | MakeHuman body with blend-shape face moves. Skin shader with painted face, makeup, glasses and jewellery. Clothes cut from the body field (tees, tops, sweater, cardigan, shirt, hoodie, dress, trousers, shorts, skirts, belts). Lofted shoes with real heels. Skirts, dresses and hair on a small cloth solver. Poses for idle, walk, sit, sleep, talk and work, with IK feet. Builds off the main thread. |
 | HUD | `src/Hud/`, `ui/hearth.theme` | Life goals panel, purse panel, lines over people, alerts, first-day guide. Shelf, needs, mood, bonds, money, clock and pace, duty board, action cards, People and Homes menus, toasts, picture panel. Scales to 4K. Keyboard focus, Esc closes pop-ups. |
+| Speed | `src/Play/Bench.cs`, `src/View/LaneBatches.cs`, `src/People/Figure{Mesh,Cut,Cache}.cs`, `src/View/FrameKeeper.cs` | `--bench` measures five stops. The lane is drawn in batches, people have LODs and a disk cache, and the render scale can follow the card. Numbers in `docs/status.md` (23 Dec 2026). |
 | Build mode | `src/Build/`, `scenes/BuildPreview.tscn` | Every tool and key from build-mode.ts. Ghosts are green or red from `Validate`, with live cost. Throttled drag. Catalogue thumbnails. Kit GLBs synced to `models/building/`. Free and top-down build camera. Pieces drop in on a spring. |
 | Play | `src/Play/`, `src/Main.cs` | The sim drives the lane and people. Clicking opens HUD cards. Tab switches person, pace keys, F5/F9 quick save and load, follow camera, F3 debug overlay. |
 | Reactions, standing, journal | `core/Sim/Live/Reactions.cs`, `core/Sim/Life/Repute.cs`, `core/Sim/Life/Journal.cs`, `src/Hud/JournalPanel.cs` | New, not from the web build. People react to what they see and keep it as memories; the household gets an evening recap and a Journal panel. |
@@ -104,7 +105,8 @@ Status on 11 Dec 2026, branch `claude/kind-dijkstra-qv527b` (PR #182), updated 1
 - Baked lightmaps for the static street, keeping SDFGI for interiors. Hand-placed reflection probes.
 - Partly done: ambience beds, weather sound, footsteps by surface, doors, UI sounds and a day and night score, all synthesized (`tools/make-audio.py`). Still to do: a gibberish voice, an adaptive score that follows the story, appliance and prop sounds.
 - Telemetry, crash reports, controller support and accessibility options.
-- A frame-time budget, for example 60 fps at 1080p on a mid-range GPU, checked in CI.
+- A frame-time budget, for example 60 fps at 1080p on a mid-range GPU, checked in CI. `--bench` gives the numbers; nobody has run it on a real graphics card yet, so the effects on High are not tuned to one.
+- Speed left to gain: about 390 MB of vertices and face shapes for passers who are only seen from far; hair of up to 200,000 vertices a head; frames over 8 ms while figures arrive (50-120 ms each); a first cut is no faster than before.
 
 ## How to check the port
 
