@@ -193,10 +193,11 @@ public static class BodyMesh
 
     /// <summary>A plain skinned mesh in body space: every vertex given its four bones and weights.</summary>
     public static ArrayMesh Skinned(Vector3[] verts, Vector3[] normals, Color[]? colors, int[] index, int[] bones, float[] weights, Vector2[]? uvs = null,
-        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null, (float Error, int[] Index)[]? lods = null)
+        Godot.Collections.Array<Godot.Collections.Array>? shapes = null, string[]? shapeNames = null, float[]? tangents = null, float[]? inks = null, (float Error, int[] Index)[]? lods = null, float[]? lodSizes = null, bool noShade = false)
     {
         var data = FigureMesh.From(verts, normals, colors, uvs, tangents, bones, weights, index, null, inks);
-        if (lods is not null && !FigureMesh.NoLods) data.Lods = lods;
+        if (lods is not null && !FigureMesh.NoLods) { data.Lods = lods; if (lodSizes is not null) data.Sizes = lodSizes; }
+        data.NoShade = noShade;
         // (The shapes are the caller's, made for this mesh: freed once read.)
         if (shapes is not null)
         {
