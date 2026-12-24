@@ -745,9 +745,9 @@ public static partial class Actions
     static List<PathPoint>? FloorPath(World world, Agent agent, double fromX, double fromZ, double x, double z, double story)
     {
         var avoid = BodiesToAvoid(world, agent, story, x, z);
-        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid), story) : null;
+        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid, Rhythm.On(world)), story) : null;
         if (preferred != null && preferred.Count > 0) return preferred;
-        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story), story);
+        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story, null, Rhythm.On(world)), story);
     }
 
     /// <summary>True when a street leg would walk through somebody who is not the person we are walking up to.</summary>
