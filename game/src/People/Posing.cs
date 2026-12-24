@@ -297,7 +297,8 @@ public sealed partial class Posing
                     footL.X = skirted ? 0.3f : 0.05f; footR.X = 0.4f;
                     footR.Z = -stance; legR.Z = stance; legL.Z = -stance;
                     if (skirted) legL.Y = legR.Y = 0.04f;
-                    var wrist = new Vector3(0.07f, _m.WaistY + 0.02f, _m.ChestFront - 0.005f);
+                    // (The hand rests on the belly, not in it.)
+                    var wrist = new Vector3(0.07f, _m.WaistY + 0.02f, MathF.Max(_m.ChestFront - 0.005f, _m.BellyFront + _m.WristRadius));
                     PlaceArm(1, wrist, new Vector3(1, -0.2f, -0.5f), new Vector3(-0.9f, -0.25f, 0.05f), new Vector3(0, 0, -1));
                     ShapeL = HandShape.Flat;
                     armR.Z = 0.3f; armR.X = 0.05f;
