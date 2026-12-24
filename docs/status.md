@@ -21,8 +21,9 @@ How it works, what it costs and where it is weak are in [surfaces.md](surfaces.m
 - Eyes with depth and lashes, skin with pores and zones of colour, strands and a real hairline, a weave per garment kind.
 - Beards, hats, piercings, face art and separate earrings show on the person and on their creator tiles. Hats are chosen, never dealt.
 - Someone who changes clothes no longer vanishes for a moment: the new figure is posed and in place in the frame it arrives (`Person.Appear`). Seen frame by frame in play, with getting into bed.
-- **Dearer from far off** (`game/bench/looks-24dec.json` against `now.json`; counts, the times are a busy machine's): the street 254k to 615k triangles, three people close up 573k to 847k. Each person's full mesh is lighter than it was, so it is the distance steps. Video memory 1704 to 1616 MB.
-- **Weak:** long hair falls in ropy slabs and is far too heavy (252 to 339k triangles a head); short hair has a ragged edge over the ear.
+- **Dearer from far off, before the lighter hair** (`game/bench/looks-24dec.json` against `now.json`; counts, the times are a busy machine's): the street 254k to 615k triangles, three people close up 573k to 847k. Each person's full mesh is lighter than it was, so it is the distance steps. Video memory 1704 to 1616 MB.
+- **Hair, second round:** long hair falls in separate tapering locks and the hairline meets the ear. A head of long hair is 62k triangles near (457k before) and about 1 to 3k from 9 m; the heaviest style is 76k. People blink about 18 times a minute within 10 m.
+- **Weak:** curls lose their coils from 9 m; a few dark tufts stand over the ear on short black hair; the street's total with the lighter hair is not measured yet.
 
 ## Light, sky, ground and house materials (`game/`), 24 Dec 2026
 

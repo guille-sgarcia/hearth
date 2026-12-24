@@ -232,7 +232,6 @@ public partial class Main : Node3D
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
-        PortraitView.Watch(GetTree(), _people);
         _people.Beds = new BedFinder(_view.Lane, GetTree().Root);
         AddChild(_people);
         AddChild(_little = new LittleOnes());
@@ -249,6 +248,7 @@ public partial class Main : Node3D
         _input = new PlayInput(_session, _view, _people, _overlay);
         AddChild(_input);
         _portrait = new PortraitView(_people, _air.Env);
+        _portrait.Watch(GetTree(), _people);
         AddChild(_portrait);
         AddHud(picture);
         if (_hudOff) _hud.Visible = false;
