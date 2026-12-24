@@ -216,7 +216,8 @@ public sealed class Animator
                 Clips.Idle.Sample(time / Clips.Idle.Seconds + _idleOffset, _d);
                 break;
         }
-        Apply(_d);
+        // (Standing, the body sways over feet that stay where they are.)
+        P.Over(_d, s.Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Work, _turn);
         if (s.Kind == PoseKind.Sit) P.Seat(seat);
     }
 

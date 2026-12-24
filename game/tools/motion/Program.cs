@@ -70,6 +70,9 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "marks":
+        foreach (var (name, look) in looks) { var p = FigureParts.Of(look).Posing; var m = FigureParts.Of(look).Person.Plan.Marks; Console.WriteLine($"{name,-12} scale {m.Scale:0.000} chest {m.ChestFront:0.000} belly {m.BellyFront:0.000} shoulder {m.ShoulderY:0.000} waist {m.WaistY:0.000}"); }
+        break;
     case "contact":
     {
         // The hands against what they work with (mm): the mean in the bare pose people were in before acts, the mean and the worst now, and the feet's slide.
@@ -80,6 +83,7 @@ switch (args.FirstOrDefault())
             {
                 if (names != "all" && !names.Split(';').Contains(move.Clip)) continue;
                 var script = MotionScript.At(act, move.Clip, 5);
+                Contact.Trace = names == "sweep";
                 var (worst, where) = Contact.Worst(parts, script);
                 Console.WriteLine($"{name,-12} {act.Id,-18} {move.Clip,-16} bare {Contact.Mean(parts, act, move.Clip, false) * 1000,4:0}  now {Contact.Mean(parts, act, move.Clip, true) * 1000,4:0}  worst {worst * 1000,4:0} {where,-20} feet {Contact.Slid(parts, script) * 1000,4:0}");
             }

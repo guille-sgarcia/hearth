@@ -80,6 +80,8 @@ public static class Contact
         return n == 0 ? 0 : sum / n;
     }
 
+    public static bool Trace;
+
     /// <summary>How far either ankle strays over the floor from where it stood before the act began (metres).</summary>
     public static float Slid(FigureParts parts, MotionScript script)
     {
@@ -92,6 +94,7 @@ public static class Contact
             var g = p.Posing.Frames(); var world = p.Skeleton;
             Vector3 a = world * g[Bone.FootL].Origin, b = world * g[Bone.FootR].Origin;
             if (f == 17) { l = new(a.X, a.Z); r = new(b.X, b.Z); }
+            if (Trace && f > 17 && f % 20 == 0) Console.WriteLine($"{f / 60f:0.00} L {(new Vector2(a.X, a.Z) - l) * 1000} R {(new Vector2(b.X, b.Z) - r) * 1000}");
             if (f > 17) most = MathF.Max(most, MathF.Max(new Vector2(a.X, a.Z).DistanceTo(l), new Vector2(b.X, b.Z).DistanceTo(r)));
         }
         return most;

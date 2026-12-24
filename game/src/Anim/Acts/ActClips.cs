@@ -118,10 +118,10 @@ public static partial class ActClips
         .Hand(R, Space.Top, S(0, 0.2f, 0.09f, 0.27f, Steady), S(0.45f, 0.18f, 0.08f, 0.28f, Hold.Flat), S(0.6f, 0.05f, 0.16f, 0.27f, Steady), S(0.78f, 0.08f, 0.08f, 0.28f, Hold.Flat));
 
     static Clip SmoothSheet() => Loop("smooth sheet", 2.8f)
-        .Set(Rig.Hips, Ch.PY, -0.1f).Set(Rig.Hips, Ch.PZ, -0.1f).Set(Rig.Hips, Ch.RX, 0.35f)
+        .Set(Rig.Hips, Ch.PY, -0.13f).Set(Rig.Hips, Ch.PZ, -0.1f).Set(Rig.Hips, Ch.RX, 0.45f)
         .Set(Rig.Spine, Ch.RX, 0.45f).Set(Rig.Chest, Ch.RX, 0.2f).Set(Rig.Neck, Ch.RX, -0.2f).Set(Rig.Head, Ch.RX, -0.15f)
-        .Hand(L, Space.Top, S(0, 0.08f, 0.09f, 0.52f, Hold.Flat), S(0.5f, 0.3f, 0.09f, 0.5f, Hold.Flat))
-        .Hand(R, Space.Top, S(0, 0.08f, 0.09f, 0.52f, Hold.Flat), S(0.5f, 0.3f, 0.09f, 0.5f, Hold.Flat));
+        .Hand(L, Space.Top, S(0, 0.08f, 0.09f, 0.49f, Hold.Flat), S(0.5f, 0.3f, 0.09f, 0.46f, Hold.Flat))
+        .Hand(R, Space.Top, S(0, 0.08f, 0.09f, 0.49f, Hold.Flat), S(0.5f, 0.3f, 0.09f, 0.46f, Hold.Flat));
 
     static Clip ShakeCloth() => Loop("shake cloth", 1.2f)
         .Hand(L, Space.Chest, S(0, 0.05f, -0.06f, 0.36f, OnHandle), S(0.4f, 0.05f, -0.24f, 0.34f, OnHandle))
@@ -135,7 +135,7 @@ public static partial class ActClips
         .Keys(Rig.Chest, Ch.RY, (0, 0.12f), (0.45f, -0.14f))
         .Set(Rig.Hips, Ch.PY, -0.016f).Keys(Rig.Hips, Ch.PX, (0, 0.016f), (0.45f, -0.018f))
         .Hand(R, Space.Chest, S(0, -0.02f, -0.12f, 0.25f, BroomIn), S(0.45f, 0.03f, -0.13f, 0.24f, BroomOut))
-        .Hand(L, Space.Other, S(0, 0.082f, -0.28f, 0.092f, LowerIn), S(0.45f, 0.197f, -0.27f, 0.09f, LowerOut))
+        .Hand(L, Space.Other, S(0, 0.073f, -0.2f, 0.064f, LowerIn), S(0.45f, 0.172f, -0.2f, 0.06f, LowerOut))
         .Set(Rig.Head, Ch.RX, 0.14f);
 
     static readonly Hold CanLevel = Stick(V(0, 1, 0.1f), V(-0.2f, 0, 1)), CanTipped = Stick(V(0, 0.75f, 0.68f), V(-0.2f, -0.65f, 0.75f), V(1, -0.1f, -0.5f));
@@ -222,7 +222,7 @@ public static partial class ActClips
     static readonly Hold Page = new(V(-0.75f, 0.05f, 0.65f), V(-0.35f, 0.8f, -0.45f), V(0.5f, -0.8f, -0.4f));
     static Clip Read() => Loop("read", 6)
         .Hand(L, Space.Chest, S(0, -0.02f, -0.25f, 0.23f, Hold.Up), S(0.5f, -0.02f, -0.245f, 0.23f, Hold.Up))
-        .Hand(R, Space.Other, S(0, 0.2f, 0.0f, 0.01f, Page))
+        .Hand(R, Space.Other, S(0, 0.2f, 0.0f, 0.03f, Page))
         .Set(Rig.Neck, Ch.RX, 0.2f).Keys(Rig.Head, Ch.RX, (0, 0.24f), (0.45f, 0.29f), (0.9f, 0.25f))
         .Keys(Rig.Head, Ch.RY, (0, 0.05f), (0.2f, -0.05f), (0.25f, 0.05f), (0.45f, -0.05f), (0.5f, 0.05f), (0.7f, -0.05f), (0.75f, 0.05f), (0.95f, -0.05f));
 
@@ -322,8 +322,8 @@ public static partial class ActClips
 
     static readonly Hold Trowel = Stick(V(0.1f, 0.85f, -0.5f), V(-0.3f, -0.4f, 0.85f));
     static Clip Dig() => Loop("dig", 1.9f)
-        .Set(Rig.Hips, Ch.PY, -0.4f).Set(Rig.Hips, Ch.PZ, -0.14f).Set(Rig.Hips, Ch.RX, 0.3f)
-        .Keys(Rig.Spine, Ch.RX, (0, 0.45f), (0.4f, 0.55f)).Set(Rig.Chest, Ch.RX, 0.25f).Set(Rig.Neck, Ch.RX, -0.2f).Set(Rig.Head, Ch.RX, -0.15f)
+        .Set(Rig.Hips, Ch.PY, -0.5f).Set(Rig.Hips, Ch.PZ, -0.12f).Set(Rig.Hips, Ch.RX, 0.42f)
+        .Keys(Rig.Spine, Ch.RX, (0, 0.5f), (0.4f, 0.58f)).Set(Rig.Chest, Ch.RX, 0.32f).Set(Rig.Neck, Ch.RX, -0.3f).Set(Rig.Head, Ch.RX, -0.15f)
         .Hand(R, Space.Top, S(0, 0.1f, 0.33f, 0.4f, Trowel), S(0.35f, 0.08f, 0.24f, 0.44f, Trowel), S(0.6f, 0.08f, 0.26f, 0.38f, Trowel))
         .Hand(L, Space.Top, S(0, 0.14f, 0.22f, 0.42f, Steady), S(0.5f, 0.12f, 0.2f, 0.44f, Steady));
 

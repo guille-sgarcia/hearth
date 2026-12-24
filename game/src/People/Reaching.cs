@@ -24,7 +24,9 @@ public sealed partial class Posing
         {
             case Space.Chest:
                 float length = (_j[arm + 1] - _j[arm]).Length() + (_j[arm + 2] - _j[arm + 1]).Length();
-                return g[Bone.Chest] * (_j[arm] - _j[Bone.Chest] + V(aim.At, s) * (length / GrownArm));
+                // (In front of a deep body as far as in front of a slight one.)
+                float deep = MathF.Max(0, MathF.Max(_m.BellyFront, _m.ChestFront) - 0.106f) * Math.Clamp(aim.At.Z / 0.15f, 0, 1);
+                return g[Bone.Chest] * (_j[arm] - _j[Bone.Chest] + V(aim.At, s) * (length / GrownArm) + new Vector3(0, 0, deep * 1.6f));
             case Space.Top: return new Vector3(aim.At.X * s, FloorY * _m.Scale + Top + aim.At.Y, aim.At.Z) / _m.Scale;
             case Space.Knee: return g[s > 0 ? Bone.ShinL : Bone.ShinR].Origin + V(aim.At, s);
             case Space.Lips: return g[Bone.Head] * (Mouth - _j[Bone.Head] + V(aim.At, s));
