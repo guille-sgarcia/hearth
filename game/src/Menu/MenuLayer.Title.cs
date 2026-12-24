@@ -30,11 +30,11 @@ public sealed partial class MenuLayer
         Heading("Hearth", "A life on Cinder Lane", 54);
         var saves = host.Slots.List();
         var newest = saves.FirstOrDefault((slot) => !slot.Damaged);
-        if (newest != null) choices.AddChild(Choice("Continue", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest.Id)), first: true));
-        choices.AddChild(Choice("New game", newest == null ? "Choose a household, or make one your own" : "", () => Toggle("new"), "new", first: false));
-        if (saves.Count > 0) choices.AddChild(Choice("Load game", "", () => Toggle("load"), "load"));
-        choices.AddChild(Choice("Settings", "", () => Toggle("settings"), "settings"));
-        choices.AddChild(Choice("Quit", "", () => Do("", () => host.Leave(true, false))));
+        if (newest != null) choices.AddChild(Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest.Id)), first: true));
+        choices.AddChild(Choice("New game", "house-line", newest == null ? "Choose a household, or make one your own" : "", () => Toggle("new"), "new", first: false));
+        if (saves.Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
+        choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
+        choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false))));
     }
 
     void PauseChoices()
@@ -42,13 +42,13 @@ public sealed partial class MenuLayer
         Clear(choices);
         var day = host.Day;
         Heading("Paused", day != null ? $"{Who(day)}\n{When(day)}" : "", 32);
-        choices.AddChild(Choice("Go on", "", () => host.Resume(), first: true));
-        choices.AddChild(Choice("Save game", "", () => Toggle("save"), "save"));
-        if (host.Slots.List().Count > 0) choices.AddChild(Choice("Load game", "", () => Toggle("load"), "load"));
-        choices.AddChild(Choice("Settings", "", () => Toggle("settings"), "settings"));
+        choices.AddChild(Choice("Go on", "play", "", () => host.Resume(), first: true));
+        choices.AddChild(Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save"));
+        if (host.Slots.List().Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
+        choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
         choices.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
-        choices.AddChild(Choice("Title screen", "", () => Leave(false)));
-        choices.AddChild(Choice("Quit", "", () => Leave(true)));
+        choices.AddChild(Choice("Title screen", "door-open", "", () => Leave(false)));
+        choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true)));
     }
 
     /// <summary>The day is saved on the way out; with autosaving switched off, that is asked.</summary>
@@ -80,7 +80,7 @@ public sealed partial class MenuLayer
 
     void NewPage()
     {
-        sheetTitle.Text = "New game";
+        Head("house-line", "New game");
         if (homes == null)
         {
             status.Text = "Looking up and down the lane…";
@@ -110,7 +110,7 @@ public sealed partial class MenuLayer
         homeId = picked.Id;
         var person = picked.People.FirstOrDefault((one) => one.Id == personId) ?? picked.People[0];
         personId = person.Id;
-        body.AddChild(Text("SectionLabel", "WHO WILL YOU PLAY?"));
+        body.AddChild(Text("SectionLabel", "Who will you play?"));
         foreach (var home in homes!)
         {
             var card = Make<PanelContainer>("Card", $"Home-{home.Id}");
@@ -137,11 +137,8 @@ public sealed partial class MenuLayer
         chosen.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         chosen.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         foot.AddChild(chosen);
-        foot.AddChild(Button("SheetButton", "Make them my own", () => Start(true), "Names, looks and clothes first, and who lives in the house; then the first morning"));
-        var play = Button("DutyButton", "Begin", () => Start(false), "Play them as they are");
-        play.ToggleMode = true;
-        play.SetPressedNoSignal(true);
-        play.Toggled += (_) => play.SetPressedNoSignal(true);
+        foot.AddChild(Button("SheetButton", "Make them my own", () => Start(true), "Their looks and clothes first, in the creator; then the first morning").With("palette"));
+        var play = Button("PrimaryButton", "Begin", () => Start(false), "Play them as they are");
         foot.AddChild(play);
         sheetFoot.AddChild(foot);
         Relayout();
@@ -155,9 +152,10 @@ public sealed partial class MenuLayer
         face.AddChild(picture);
         var words = Column(0);
         words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        words.AddChild(Text("GoalTitle", (chosen ? "✓ " : "") + person.Name));
+        words.AddChild(Text("GoalTitle", person.Name));
         words.AddChild(Text("MetaLabel", person.Line));
         face.AddChild(words);
+        if (chosen) face.AddChild(HudIcons.Icon("check-circle", 18, HudTheme.Green));
         var button = Composed("CardItem", face, () => Pick(home, person), $"Play {person.Name} first");
         button.Name = $"Person-{person.Id}";
         button.ToggleMode = true;

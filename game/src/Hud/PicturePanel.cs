@@ -40,14 +40,8 @@ public sealed class PicturePanel
         var column = Column(0);
         Root.AddChild(column);
 
-        var header = Row(8);
         var title = Text("PanelTitle", "Picture and sound");
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        var close = Button("CloseButton", "Close", () => Toggle(false), "Close (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        header.AddChild(close);
-        column.AddChild(header);
+        column.AddChild(Header("gear-six", title, () => Toggle(false)));
         // Under its title it scrolls when the window is short.
         scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         column.AddChild(scroll);
@@ -81,7 +75,7 @@ public sealed class PicturePanel
     {
         column.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
         var section = Column(6);
-        section.AddChild(Text("SectionLabel", "SOUND"));
+        section.AddChild(Text("SectionLabel", "Sound"));
         var s = Hearth.Audio.Soundscape.Settings;
         (string Label, Func<float> Get, Action<float> Set)[] rows =
         {
@@ -120,7 +114,7 @@ public sealed class PicturePanel
         var rule = new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore };
         column.AddChild(rule);
         var section = Column(8);
-        section.AddChild(Text("SectionLabel", heading.ToUpperInvariant()));
+        section.AddChild(Text("SectionLabel", heading));
         var group = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         group.AddThemeConstantOverride("h_separation", 6);
         group.AddThemeConstantOverride("v_separation", 6);

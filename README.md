@@ -105,4 +105,4 @@ Hearth is **source-available**, not open source in the OSI sense.
 
 Copyright 2026 Guillermo Sanchez Garcia.
 
-Third-party material keeps its own license. The human base mesh in `public/models/human.bin` is baked from MakeHuman data released as CC0 (see [docs/human-asset.md](docs/human-asset.md)). The earlier TypeScript view also depends on Three.js, under that project's license. The Godot project does not. The interface fonts in `game/ui/fonts` (Outfit and Fraunces) are under the SIL Open Font License.
+Third-party material keeps its own license. The human base mesh in `public/models/human.bin` is baked from MakeHuman data released as CC0 (see [docs/human-asset.md](docs/human-asset.md)). The earlier TypeScript view also depends on Three.js, under that project's license. The Godot project does not. The interface fonts in `game/ui/fonts` (Outfit and Bricolage Grotesque) are under the SIL Open Font License, and the icons in `game/ui/icons` are from Phosphor Icons, under the MIT license.

@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bhqj5rj4scccu"
-path="res://.godot/imported/Fraunces.woff2-f9f1d7fe8236a3f9e71f21a5e2282169.fontdata"
+uid="uid://bgvq0b2vwo2xh"
+path="res://.godot/imported/Bricolage.woff2-c6a1b4eb92010168c67e9ee2ff5c1478.fontdata"
 
 [deps]
 
-source_file="res://ui/fonts/Fraunces.woff2"
-dest_files=["res://.godot/imported/Fraunces.woff2-f9f1d7fe8236a3f9e71f21a5e2282169.fontdata"]
+source_file="res://ui/fonts/Bricolage.woff2"
+dest_files=["res://.godot/imported/Bricolage.woff2-c6a1b4eb92010168c67e9ee2ff5c1478.fontdata"]
 
 [params]
 
@@ -22,7 +22,7 @@ msdf_size=48
 allow_system_fallback=true
 force_autohinter=false
 modulate_color_glyphs=false
-hinting=1
+hinting=3
 subpixel_positioning=4
 keep_rounding_remainders=true
 oversampling=0.0

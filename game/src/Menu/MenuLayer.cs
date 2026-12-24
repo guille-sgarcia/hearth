@@ -25,8 +25,8 @@ public sealed partial class MenuLayer : CanvasLayer
     ColorRect shade = null!, askShade = null!;
     PanelContainer column = null!, sheet = null!, ask = null!;
     VBoxContainer choices = null!, body = null!, askBody = null!, sheetFoot = null!;
-    HBoxContainer sheetHead = null!;
-    Label sheetTitle = null!, status = null!;
+    VBoxContainer sheetHead = null!;
+    Label status = null!;
     ScrollContainer scroll = null!, columnScroll = null!;
     bool title, busy;
     string page = "";
@@ -51,7 +51,7 @@ public sealed partial class MenuLayer : CanvasLayer
 
     public override void _Ready()
     {
-        root = new Control { Name = "Root", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        root = new Control { Name = "Root", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(root);
         shade = Shade(0.24f);
         root.AddChild(shade);
@@ -70,13 +70,7 @@ public sealed partial class MenuLayer : CanvasLayer
         stage.AddChild(sheet);
         var inner = Column(12);
         sheet.AddChild(inner);
-        sheetHead = Row(8);
-        sheetTitle = Text("PanelTitle");
-        sheetTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        sheetHead.AddChild(sheetTitle);
-        var close = Button("CloseButton", "Close", CloseSheet, "Back (Esc)");
-        close.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        sheetHead.AddChild(close);
+        sheetHead = Column(0);
         inner.AddChild(sheetHead);
         tabs = Row(6);
         inner.AddChild(tabs);
@@ -206,6 +200,12 @@ public sealed partial class MenuLayer : CanvasLayer
         if (Prefs.Now.ReducedMotion) (sheet.Visible, sheet.Modulate, sheet.Scale) = (true, Colors.White, Vector2.One);
         else HudParts.Show(sheet, true, new Vector2(0, sheet.Size.Y / 2));
         FocusFirst(tabs.Visible ? tabs : body);
+    }
+
+    void Head(string icon, string name)
+    {
+        Clear(sheetHead);
+        sheetHead.AddChild(Header(icon, Text("PanelTitle", name), CloseSheet));
     }
 
     void CloseSheet()
@@ -418,11 +418,16 @@ public sealed partial class MenuLayer : CanvasLayer
     // ---- Pieces the pages share
 
     /// <summary>A wide row to press, with a line under its name when there is more to say; the first of a menu stands out as a card.</summary>
-    static Button Choice(string label, string note, Action press, string opens = "", bool first = false)
+    static Button Choice(string label, string icon, string note, Action press, string opens = "", bool first = false)
     {
-        var face = Column(1);
-        face.AddChild(Text("GoalTitle", label));
-        if (note.Length > 0) face.AddChild(Text("NoteLabel", note, wrap: true));
+        var words = Column(1);
+        words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        words.AddChild(Text("GoalTitle", label));
+        if (note.Length > 0) words.AddChild(Text("NoteLabel", note, wrap: true));
+        var face = Row(10);
+        face.AddChild(HudIcons.Icon(icon, 20, HudTheme.Green));
+        face.AddChild(words);
         // (A plain row's pressed look keeps its words dark; a card's turns the ground dark and would hide them.)
         var button = Composed(first ? "GoalCard" : "CardItem", face, press);
         button.Name = label.Replace(" ", "");

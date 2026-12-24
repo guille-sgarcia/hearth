@@ -14,16 +14,16 @@ public sealed partial class MenuLayer
 
     void LoadPage()
     {
-        sheetTitle.Text = "Load game";
+        Head("folder-open", "Load game");
         var saves = host.Slots.List();
         if (saves.Count == 0) { body.AddChild(Text("NoteLabel", "Nothing is saved yet.")); return; }
         foreach (var slot in saves)
         {
             var here = slot;
             var row = SlotRow(slot, out var buttons);
-            if (!slot.Damaged) buttons.AddChild(Button("SheetButton", "Play", () => Open(here), "Open this day"));
-            if (!slot.Damaged) buttons.AddChild(Button("SheetButton", "Rename", () => Ask("What is it called?", "", slot.Card.Title, ("Keep", () => { host.Slots.Rename(here.Id, Typed); Again("load"); }), ("Cancel", null))));
-            buttons.AddChild(Button("SheetButton", "Remove", () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.", ("Remove", () => { host.Slots.Delete(here.Id); Again("load"); }), ("Cancel", null))));
+            if (!slot.Damaged) buttons.AddChild(Button("SheetButton", "Play", () => Open(here), "Open this day").With("play"));
+            if (!slot.Damaged) buttons.AddChild(IconButton("CloseButton", "pencil-simple", () => Ask("What is it called?", "", slot.Card.Title, ("Keep", () => { host.Slots.Rename(here.Id, Typed); Again("load"); }), ("Cancel", null)), "Rename"));
+            buttons.AddChild(IconButton("CloseButton", "trash", () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.", ("Remove", () => { host.Slots.Delete(here.Id); Again("load"); }), ("Cancel", null)), "Remove"));
             body.AddChild(row);
         }
     }
@@ -37,18 +37,18 @@ public sealed partial class MenuLayer
 
     void SavePage()
     {
-        sheetTitle.Text = "Save game";
+        Head("floppy-disk", "Save game");
         var saves = host.Slots.List().Where((slot) => slot.Kind == SaveKind.Named).ToList();
-        body.AddChild(Text("SectionLabel", "A NEW SAVE"));
+        body.AddChild(Text("SectionLabel", "A new save"));
         var fresh = Row(8);
         var name = Line(host.Day is { } day ? $"{(day.Household.Length > 0 ? day.Household : day.Person)}, day {day.Day:0}" : "");
         fresh.AddChild(name);
         void Keep() => SaveIn(host.Slots.NewId(), name.Text);
         name.TextSubmitted += (_) => Keep();
-        fresh.AddChild(Button("SheetButton", "Save", Keep, "Save the day under this name"));
+        fresh.AddChild(Button("PrimaryButton", "Save", Keep, "Save the day under this name"));
         body.AddChild(fresh);
         if (saves.Count == 0) return;
-        body.AddChild(Text("SectionLabel", "OR OVER AN OLDER ONE"));
+        body.AddChild(Text("SectionLabel", "Or over an older one"));
         foreach (var slot in saves)
         {
             var here = slot;
@@ -101,7 +101,7 @@ public sealed partial class MenuLayer
             words.AddChild(Text("FaintLabel", $"Saved {SaveSlots.Ago(slot.SavedAt, DateTime.UtcNow)}", wrap: true));
             if (slot.Earlier) words.AddChild(Text("RentNote", "The last save here is damaged; this is the one before it.", wrap: true));
         }
-        buttons = Column(6);
+        buttons = Row(6);
         ((Control)buttons).SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(buttons);
         return card;

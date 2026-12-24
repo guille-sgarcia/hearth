@@ -13,7 +13,7 @@ namespace Hearth.Menu;
 /// <summary>The settings, a page each: the picture, the sound, the interface, the keys and the camera, and the saving. Each is kept as it is changed.</summary>
 public sealed partial class MenuLayer
 {
-    static readonly (string Id, string Label)[] TABS = { ("picture", "Picture"), ("sound", "Sound"), ("interface", "Interface"), ("controls", "Controls"), ("game", "Saving") };
+    static readonly (string Id, string Label, string Icon)[] TABS = { ("picture", "Picture", "sun"), ("sound", "Sound", "music-notes"), ("interface", "Interface", "eye"), ("controls", "Controls", "game-controller"), ("game", "Saving", "floppy-disk") };
 
     HBoxContainer tabs = null!;
     string tab = "picture";
@@ -24,11 +24,11 @@ public sealed partial class MenuLayer
 
     void SettingsPage(string open)
     {
-        sheetTitle.Text = "Settings";
+        Head("gear-six", "Settings");
         tab = TABS.Any((one) => one.Id == open) ? open : "picture";
-        foreach (var (id, label) in TABS)
+        foreach (var (id, label, icon) in TABS)
         {
-            var button = Button("SheetButton", label, () => { if (tab != id) Open($"settings:{id}"); else PaintTabs(); }, toggle: true);
+            var button = Button("SheetButton", label, () => { if (tab != id) Open($"settings:{id}"); else PaintTabs(); }, toggle: true).With(icon);
             button.Name = $"Tab-{id}";
             button.SetMeta("tab", id);
             tabs.AddChild(button);
@@ -133,7 +133,7 @@ public sealed partial class MenuLayer
         body.AddChild(head);
         foreach (var group in KeyBinds.ACTIONS.GroupBy((action) => action.Group))
         {
-            body.AddChild(Text("SectionLabel", group.Key.ToUpperInvariant()));
+            body.AddChild(Text("SectionLabel", group.Key));
             var grid = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
             grid.AddThemeConstantOverride("h_separation", 24);
             grid.AddThemeConstantOverride("v_separation", 6);

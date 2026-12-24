@@ -76,6 +76,27 @@ public static class HudParts
         return button;
     }
 
+    /// <summary>A small button that is only an icon.</summary>
+    public static Button IconButton(string variation, string icon, Action? pressed, string tip)
+    {
+        var button = Button(variation, "", pressed, tip).With(icon);
+        button.IconAlignment = HorizontalAlignment.Center;
+        button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        return button;
+    }
+
+    /// <summary>A panel's head: its picture, its name and the button that closes it.</summary>
+    public static HBoxContainer Header(string icon, Label title, Action close)
+    {
+        var row = Row(10);
+        row.AddChild(HudIcons.Tile(icon, 20, HudTheme.Green));
+        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        title.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        row.AddChild(title);
+        row.AddChild(IconButton("CloseButton", "x", close, "Close (Esc)"));
+        return row;
+    }
+
     /// <summary>A soft squeeze on press and a lift on hover, eased.</summary>
     public static void Juice(BaseButton button)
     {
