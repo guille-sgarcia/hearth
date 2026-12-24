@@ -55,7 +55,7 @@ public static partial class Life
         return first.Length > 0 ? first : agent.Name;
     }
 
-    static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
+    internal static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
     public static string NameOf(World world, string? id) => Find(world, id) is { } agent ? First(agent) : "someone";
 
@@ -124,6 +124,7 @@ public static partial class Life
         }
         TidyDrift(world, crossed);
         HomePurse.Tick(world);
+        Works.Tick(world);
         Family.Tick(world, minute, crossed, halfHour, newDay);
         LifeGoals.Tick(world, halfHour);
         if (halfHour)
@@ -133,6 +134,7 @@ public static partial class Life
             foreach (var agent in world.Agents)
             {
                 WorkStanding(world, agent);
+                Careers.Tick(world, agent);
                 Wants.Maintain(world, agent);
             }
         }
@@ -376,8 +378,8 @@ public static partial class Life
     internal static Economy.Household? EconomyHomeOf(World world, string agentId) =>
         world.Economy?.Households.FirstOrDefault((home) => home.Employments.Any((job) => job.CharacterId == agentId));
 
-    internal static double JobStep(World world, string agentId) =>
-        EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId).StepIndex ?? -1;
+    public static double JobStep(World world, string agentId) =>
+        EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId).StepIndex + Careers.Above(world, agentId) ?? -1;
 
     internal static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
 
@@ -393,6 +395,7 @@ public static partial class Life
             if (held == null && home.Id != agent?.HouseholdId) continue;
             var (next, changed) = change(held, home);
             if (!changed) return;
+            if (agent != null && next?.CareerId != held?.CareerId) Careers.Forget(agent);
             var jobs = home.Employments.Where((job) => job.CharacterId != agentId).ToList();
             if (next != null) jobs.Add(next);
             homes[i] = home with { Employments = jobs };
@@ -429,6 +432,7 @@ public static partial class Life
     public static CareerStep? PaidStep(World world, string agentId, Career? career)
     {
         if (career == null || career.Steps.Count == 0) return null;
+        if (Careers.PaidAbove(world, agentId, career) is { } above) return above;
         var rung = On(world) && EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId) is { } job && job.CareerId == career.Id ? (int)job.StepIndex : 0;
         return career.Steps[Math.Clamp(rung, 0, career.Steps.Count - 1)];
     }
@@ -444,7 +448,14 @@ public static partial class Life
         life.Streak = 0;
         life.Standing -= 3.5;
         if (life.Fears.Contains("job")) AddMoodlet(world, agent, "fear-job", "Afraid of losing the job", -9, "tense", 360, "fear");
-        if (life.Standing > -7) return;
+        if (Careers.On(world)) Careers.Missed(world, agent);
+        else if (life.Standing <= -7) LoseJob(world, agent, workplaceName, "too many shifts were missed");
+    }
+
+    /// <summary>The job is gone: remembered, felt, and known at home. The place may take them back after a while.</summary>
+    internal static void LoseJob(World world, Agent agent, string workplaceName, string cause)
+    {
+        var life = agent.Life!;
         var careerId = EconomyHomeOf(world, agent.Id)?.Employments.First((job) => job.CharacterId == agent.Id).CareerId;
         if (careerId == null) return;
         SetEmployment(world, agent.Id, (job, _) => (null, job != null));
@@ -454,7 +465,7 @@ public static partial class Life
         life.Step = -1;
         Remember(world, agent, "lost_job", $"Lost the job at the {workplaceName}", null, -0.9, 85);
         AddMoodlet(world, agent, "lost-job", "Lost the job", -12, "sad", 2880);
-        Tell(world, $"{First(agent)} lost the job at the {workplaceName}", new List<string> { agent.Id }, true, "work", 82, $"{First(agent)} lost the job at the {workplaceName} after missing too many shifts");
+        Tell(world, $"{First(agent)} lost the job at the {workplaceName}", new List<string> { agent.Id }, true, "work", 82, $"{First(agent)} lost the job at the {workplaceName}: {cause}");
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || other.HouseholdId != agent.HouseholdId || other.Life == null) continue;
@@ -494,7 +505,9 @@ public static partial class Life
         }
         var raised = step > life.Step && life.Step >= 0;
         // A raise is earned: a run of kept shifts, good standing, a week since the last one, and some luck.
-        var deserving = life.Standing >= 10 && life.Streak >= 6 && now - life.PromotedAt >= 1440 * 6;
+        if (!raised && Careers.On(world) && Careers.Due(world, agent, RaiseLuck(agent))) raised = Promote(world, agent, false);
+        if (raised && Careers.On(world)) step = JobStep(world, agent.Id);
+        var deserving = !Careers.On(world) && life.Standing >= 10 && life.Streak >= 6 && now - life.PromotedAt >= 1440 * 6;
         if (!raised && deserving && Hash(world, agent.Id, "raise", Math.Floor(now / 1440)) < 0.12 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.3 + RaiseLuck(agent))
         {
             var careerId = EconomyHomeOf(world, agent.Id)!.Employments.First((job) => job.CharacterId == agent.Id).CareerId;
@@ -512,13 +525,22 @@ public static partial class Life
             life.PromotedAt = now;
             LifeGoals.NoteRaise(agent);
             var careerId = EconomyHomeOf(world, agent.Id)!.Employments.First((job) => job.CharacterId == agent.Id).CareerId;
-            var title = Economy.Catalog.CAREERS.FirstOrDefault((career) => career.Id == careerId)?.Steps.ElementAtOrDefault((int)step)?.Title;
+            var title = Careers.StepAt(careerId, step)?.Title;
             Remember(world, agent, "promoted", title != null ? $"Made {title} at the {WorkName(careerId)}" : $"Got a raise at the {WorkName(careerId)}", null, 0.8, 75);
             AddMoodlet(world, agent, "promoted", "Got a raise", 10, "happy", 2880);
             Tell(world, $"{First(agent)} got a raise at the {WorkName(careerId)}", new List<string> { agent.Id }, true, "raise", 64, title != null ? $"{First(agent)} was promoted to {char.ToLowerInvariant(title[0])}{title[1..]} at the {WorkName(careerId)}" : null);
             Wants.Fulfil(world, agent, (want) => want.Kind == "promotion");
         }
         life.Step = step;
+    }
+
+    /// <summary>One rung up at work. <paramref name="tell"/>: note it now, not at the half hour that asked.</summary>
+    internal static bool Promote(World world, Agent agent, bool tell = true)
+    {
+        if (agent.Life == null || !Careers.StepUp(world, agent)) return false;
+        agent.Life.Standing = Math.Max(3, agent.Life.Standing - 3);
+        if (tell) WorkStanding(world, agent);
+        return true;
     }
 
     // ---- arrivals and departures (used by moving in, and open to the street's comings and goings)

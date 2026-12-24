@@ -42,7 +42,7 @@ public static class Dress
         var named = outfitId == null ? null : list.FirstOrDefault((o) => o.Id == outfitId);
         if (agent.Wearing.Occasion == occasion && (named == null || named.Id == agent.Wearing.Outfit))
         {
-            if (list.Any((o) => o.Id == agent.Wearing.Outfit)) return false;
+            if (list.Any((o) => o.Id == agent.Wearing.Outfit) && (agent.Wearing.Outfit != WorkWear.POST || occasion != "everyday")) return false;
         }
         var chosen = named;
         if (chosen == null)
@@ -51,7 +51,7 @@ public static class Dress
             else
             {
                 var last = agent.LastWorn?.Get(occasion);
-                var pool = list.Where((o) => o.Id != last).ToList();
+                var pool = list.Where((o) => o.Id != last && o.Id != WorkWear.POST).ToList();
                 var from = pool.Count > 0 ? pool : list;
                 double roll;
                 if (next != null) roll = next();

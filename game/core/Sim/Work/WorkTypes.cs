@@ -40,10 +40,67 @@ public sealed class WorkBook : JsObject
     public double? Asked { get; set; }
     public double? DayOff { get; set; }
     public double? Applied { get; set; }
+    /// <summary>What has come up at work and waits for the player (<see cref="WorkMoments"/>), until which sim minute; the day of the last, and what it was.</summary>
+    public string? Ask { get; set; }
+    public double? AskUntil { get; set; }
+    public double? AskDay { get; set; }
+    public string? LastAsk { get; set; }
     /// <summary>The last days at work, oldest first.</summary>
     public List<ShiftNote> Shifts { get; set; } = new();
     /// <summary>Career → the highest rung held there.</summary>
     public OrderedMap<double> Been { get; set; } = new();
     /// <summary>Marks made outside a job (things sold, repairs), all told.</summary>
     public double? Side { get; set; }
+}
+
+/// <summary>Something somebody made and has not sold yet.</summary>
+public sealed class Made : JsObject
+{
+    public string Id { get; set; } = "";
+    /// <summary>"painting", "basket", "preserve", "carving" or "story".</summary>
+    public string Kind { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string By { get; set; } = "";
+    /// <summary>0..1, from skill, mood and a little luck.</summary>
+    public double Quality { get; set; }
+    /// <summary>The day it was made; what is picked does not keep.</summary>
+    public double Day { get; set; }
+}
+
+/// <summary>Something of a neighbour's that wants mending, and what they will pay for it.</summary>
+public sealed class Repair : JsObject
+{
+    public string Id { get; set; } = "";
+    public string HomeId { get; set; } = "";
+    public string For { get; set; } = "";
+    /// <summary>The broken piece itself, where there is one.</summary>
+    public string? ObjectId { get; set; }
+    public string Label { get; set; } = "";
+    public double Marks { get; set; }
+    /// <summary>Taken by this person, or null while it is only asked.</summary>
+    public string? TakenBy { get; set; }
+    public double Until { get; set; }
+}
+
+/// <summary>What wears out, what is made and what is asked for on the lane. Null until there is something in it.</summary>
+public sealed class WorksState : JsObject
+{
+    /// <summary>Object id → how worn it is, 0..100.</summary>
+    public OrderedMap<double> Worn { get; set; } = new();
+    /// <summary>Object id → the day it broke.</summary>
+    public OrderedMap<double> Broken { get; set; } = new();
+    /// <summary>Household id → "well" or "fine"; plain when it is not here.</summary>
+    public OrderedMap<string> Table { get; set; } = new();
+    public List<Made> Made { get; set; } = new();
+    public List<Repair> Repairs { get; set; } = new();
+    /// <summary>Agent id → sittings put into the picture on the go, and how well they went, summed.</summary>
+    public OrderedMap<double> Sittings { get; set; } = new();
+    public OrderedMap<double> SittingsWent { get; set; } = new();
+    /// <summary>"kind" → how much of it the lane has bought lately (it pays less for more); ebbs by the day.</summary>
+    public OrderedMap<double> Sold { get; set; } = new();
+    /// <summary>"what:who" → the last day it was done (a lesson, the accounts, playing on the green, a basket picked).</summary>
+    public OrderedMap<double> Did { get; set; } = new();
+    /// <summary>The last day the morning's round was made.</summary>
+    public double Day { get; set; } = -1;
+    public double Serial { get; set; } = 1;
 }

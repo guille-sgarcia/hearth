@@ -988,6 +988,7 @@ public static partial class Actions
         }
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
+        Upkeep.Hamper(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (clip == "call" && action.Remaining < 1 && AnswererComing(world, action.ObjectId!)) action.Remaining = 1;
         var rested = action.Verb == "sleep" && action.UntilRested != false && agent.Needs.Energy >= 96;
@@ -1063,7 +1064,7 @@ public static partial class Actions
         if (player == null) return;
         var bestDist = Workplaces.WORK_REACH;
         (string Kind, string Id)? best = null;
-        var ownJob = LaneJobs.LANE_JOBS.FirstOrDefault(job => job.CharacterId == player.Id);
+        var ownJob = Careers.JobNow(world, player.Id);
         var door = Households.NearestHostDoor(world, player, Workplaces.WORK_REACH);
         if (door != null)
         {

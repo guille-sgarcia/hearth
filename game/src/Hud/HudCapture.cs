@@ -40,7 +40,7 @@ public static class HudCapture
             : Aging.StageLabel(string.IsNullOrEmpty(player.LifeStage) ? Aging.LifeStageOf(Aging.YearsOf(player)) : player.LifeStage);
         var lane = world.Neighborhood != null ? $"{stage} · {BlockLife.BlockToneLabel(world.Neighborhood.Bustle)}" : stage;
 
-        var ownJob = Jobs.JobFor(player.Id);
+        var ownJob = Careers.JobNow(world, player.Id);
         var ownDuty = ownJob != null ? Duties.DutyViewOf(world, ownJob.WorkplaceId) : null;
         var picked = ownDuty?.Choices.FirstOrDefault((c) => c.Id == ownDuty.Choice);
         var jobLine = ownDuty == null ? "" : picked != null ? $"{ownDuty.Name} · {picked.Label}" : $"{ownDuty.Name} · choose the shift";
@@ -295,7 +295,7 @@ public static class HudCapture
     public static string PromptFor(World world, Agent player)
     {
         double x = player.X, z = player.Z;
-        var ownJob = Jobs.JobFor(player.Id);
+        var ownJob = Careers.JobNow(world, player.Id);
         if (player.Action?.Type == "shift" && player.Action.WorkplaceId != null)
         {
             var view = Duties.DutyViewOf(world, player.Action.WorkplaceId);

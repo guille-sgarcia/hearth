@@ -100,6 +100,10 @@ public static class Careers
     /// <summary>Rungs held above the catalogue's last.</summary>
     public static double Above(World world, string agentId) => On(world) ? Life.Find(world, agentId)?.Life?.Work?.Above ?? 0 : 0;
 
+    /// <summary>An hour's pay where they stand now.</summary>
+    public static double HourPay(World world, Agent agent) =>
+        JobOf(world, agent.Id) is { } job && StepAt(job.CareerId, Life.JobStep(world, agent.Id)) is { } step ? Life.WageOf(agent, step) : 0;
+
     /// <summary>The rung added here that pays this person, when they stand on one.</summary>
     public static CareerStep? PaidAbove(World world, string agentId, Career career)
     {
@@ -114,6 +118,16 @@ public static class Careers
         var job = JobOf(world, agentId);
         var site = job == null ? null : SiteOf(job.CareerId);
         return site == null ? null : new LaneJob(agentId, job!.CareerId, site.Id);
+    }
+
+    /// <summary>Whoever holds the job at a workplace (the first of two).</summary>
+    public static string? HolderOf(World world, string workplaceId)
+    {
+        if (!On(world)) return LaneJobs.LANE_JOBS.FirstOrDefault((job) => job.WorkplaceId == workplaceId)?.CharacterId;
+        var careerId = Workplaces.WorkSiteById(workplaceId)?.CareerId;
+        foreach (var home in world.Economy.Households)
+            foreach (var job in home.Employments) if (job.CareerId == careerId) return job.CharacterId;
+        return null;
     }
 
     static WorkSite? SiteOf(string careerId)
@@ -171,6 +185,9 @@ public static class Careers
         }
         else if (book.Way == "easy") agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy + 0.03 * minutes);
         else if (book.Way == "help") agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + 0.03 * minutes);
+        // Someone fit is less worn out by the same day.
+        agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy + 0.006 * Skills.Level(agent, "fitness") * minutes);
+        WorkMoments.Tick(world, agent, book);
     }
 
     static double DayMinutes(string careerId) => CareerOf(careerId) is { } career ? (career.ShiftEndSeconds - career.ShiftStartSeconds) / 60 : 480;
@@ -188,7 +205,7 @@ public static class Careers
         var life = agent.Life!;
         var book = life.Work!;
         var careerId = book.At!;
-        book.At = null;
+        (book.At, book.Ask, book.AskUntil) = (null, null, null);
         book.Closed = book.Day;
         if (!(book.Minutes > 0)) return;
         var rung = Math.Max(0, Life.JobStep(world, agent.Id));
@@ -241,14 +258,15 @@ public static class Careers
             Life.Remember(world, agent, "work_word", $"Back in good standing at the {place}", null, 0.4, 34);
         }
         var patience = book.Boss >= 30 ? 1.5 : 0;
-        if (life.Standing <= OUT_AT - patience && book.Warned >= 1)
+        if (life.Standing <= OUT_AT - patience && book.Warned >= 2)
         {
             Life.LoseJob(world, agent, place, cause);
             return;
         }
         var due = life.Standing <= LAST_AT - patience ? 2 : life.Standing <= WARN_AT - patience ? 1 : 0;
         if (due <= book.Warned) return;
-        book.Warned = due;
+        // A word first, then the last warning, then the door: never two steps at once.
+        book.Warned = due = (int)book.Warned + 1;
         Life.Remember(world, agent, "warned", due == 2 ? $"{boss} gave a last warning at the {place}" : $"{boss} had a word about the {place}: {cause}", null, -0.6, due == 2 ? 62 : 48);
         Life.AddMoodlet(world, agent, "warned", due == 2 ? "One more and the job goes" : "Warned at work", due == 2 ? -8 : -5, "tense", 1440);
         if (agent.Role == "player" || due == 2)
@@ -261,7 +279,7 @@ public static class Careers
         if (!On(world) || agent.Life == null || JobOf(world, agent.Id) is not { } job) return;
         var book = Book(world, agent);
         book.Closed = Math.Floor(world.Clock.Day);
-        book.At = null;
+        (book.At, book.Ask, book.AskUntil) = (null, null, null);
         book.Boss = Math.Max(-100, book.Boss - 8);
         Reckon(world, agent, job.CareerId, "a shift was missed");
     }
@@ -270,7 +288,8 @@ public static class Careers
     internal static void Forget(Agent agent)
     {
         if (agent.Life?.Work is not { } book) return;
-        (book.At, book.Above, book.Boss, book.Crew, book.Warned) = (null, 0, 0, 0, 0);
+        (book.At, book.Above, book.Boss, book.Crew, book.Warned, book.Ask, book.AskUntil) = (null, 0, 0, 0, 0, null, null);
+        WorkWear.Off(agent);
     }
 
     // ---- going up ----------------------------------------------------------------------------------
@@ -305,16 +324,17 @@ public static class Careers
         return Life.Hash(world, agent.Id, "raise", Math.Floor(Life.Now(world) / 1440)) < chance;
     }
 
-    /// <summary>One rung up. The economy's own rungs first, then the ones added here. Returns the new rung.</summary>
-    internal static double StepUp(World world, Agent agent)
+    /// <summary>One rung up, if there is one. The economy's own rungs first, then the ones added here.</summary>
+    internal static bool StepUp(World world, Agent agent)
     {
-        var job = JobOf(world, agent.Id)!;
+        if (JobOf(world, agent.Id) is not { } job || Life.JobStep(world, agent.Id) + 1 >= Rungs(job.CareerId)) return false;
         if (job.StepIndex + 1 < (CareerOf(job.CareerId)?.Steps.Count ?? 0))
             Life.SetEmployment(world, agent.Id, (held, _) => held == null ? (null, false) : (held with { StepIndex = held.StepIndex + 1, BlocksOnStep = 0 }, true));
         else Book(world, agent).Above += 1;
         var rung = Life.JobStep(world, agent.Id);
         Book(world, agent).Been[job.CareerId] = Math.Max(rung, Book(world, agent).Been.TryGetValue(job.CareerId, out var best) ? best : 0);
-        return rung;
+        WorkWear.On(agent, job.CareerId, rung);
+        return true;
     }
 
     /// <summary>Ask the boss for the next rung now rather than wait to be asked. A no costs a little goodwill.</summary>
@@ -349,6 +369,7 @@ public static class Careers
         if (book.DayOff is double last && today - last < 7) return (false, last == today ? "Today is off already" : "One day off a week");
         if (book.Boss < -10) return (false, $"{boss} is in no mood to give a day off");
         book.DayOff = today;
+        agent.Life.OffDay = today;
         return (true, $"{boss} can do without them today");
     }
 
@@ -417,7 +438,7 @@ public static class Careers
         return (true, $"{opening.Title} at the {opening.Place}");
     }
 
-    internal static void TakeOn(World world, Agent agent, string careerId)
+    public static void TakeOn(World world, Agent agent, string careerId)
     {
         var life = agent.Life!;
         var book = Book(world, agent);
@@ -435,6 +456,7 @@ public static class Careers
         book.Closed = book.Since;
         (life.LostCareer, life.Standing, life.Streak, life.PromotedAt) = (null, 1, 0, Life.Now(world));
         life.Step = Life.JobStep(world, agent.Id);
+        if (rung > 0) WorkWear.On(agent, careerId, rung);
         var name = Life.WorkName(careerId);
         var title = StepAt(careerId, rung)!.Title;
         Life.Remember(world, agent, "hired", $"Taken on at the {name}", null, 0.6, 50);
@@ -443,34 +465,25 @@ public static class Careers
             from != null ? $"{Life.First(agent)} left the {Life.WorkName(from)} to be {Lower(title)} at the {name}" : $"{Life.First(agent)} was taken on as {Lower(title)} at the {name}");
     }
 
-    /// <summary>In the evening a resident without work asks about, and one badly placed looks for something that suits them better.</summary>
+    /// <summary>Of a Sunday evening a resident badly placed looks for something that suits them better.</summary>
     static void LookAbout(World world, Agent agent)
     {
         var today = Math.Floor(world.Clock.Day);
         var job = JobOf(world, agent.Id);
         var life = agent.Life!;
-        if (job == null)
-        {
-            // (Someone let go is taken back after two days: the life layer sees to it.)
-            if (life.LostCareer != null || life.Stage == "elder" || Life.Hash(world, agent.Id, "seek", today) > 0.5) return;
-        }
-        else
-        {
-            if (Calendar.WeekdayIndex(today) != 6 || life.Work is not { } book || today - book.Since < 7) return;
-            var unhappy = book.Boss <= -20 || book.Crew <= -35;
-            var pays = StepAt(job.CareerId, Life.JobStep(world, agent.Id))?.Marks ?? 0;
-            var better = Openings(world, agent).Any((item) => item.Marks > pays + 1 && item.Chance >= 0.8);
-            if (!unhappy && !better || Life.Hash(world, agent.Id, "seek", today) > 0.5) return;
-        }
-        var now = job != null ? StepAt(job.CareerId, Life.JobStep(world, agent.Id))?.Marks ?? 0 : 0;
-        var pick = Openings(world, agent).FirstOrDefault((item) => item.Why.Length == 0 && (job == null || item.Marks >= now));
+        // (Someone without work is found some by the families' own rule, or taken back where they were.)
+        if (job == null || Calendar.WeekdayIndex(today) != 6 || life.Work is not { } book || today - book.Since < 7) return;
+        var unhappy = book.Boss <= -20 || book.Crew <= -35;
+        var pays = StepAt(job.CareerId, Life.JobStep(world, agent.Id))?.Marks ?? 0;
+        if (Life.Hash(world, agent.Id, "seek", today) > 0.5) return;
+        var pick = Openings(world, agent).FirstOrDefault((item) => item.Why.Length == 0 && (unhappy ? item.Marks >= pays - 1 : item.Marks > pays + 1 && item.Chance >= 0.8));
         if (pick != null) Apply(world, agent, pick.CareerId);
     }
 
     // ---- the clock ---------------------------------------------------------------------------------
 
     /// <summary>Each half hour, for everyone: settle a day at work that is over, note a played person who stayed away, look for work.</summary>
-    internal static void Tick(World world, Agent agent)
+    public static void Tick(World world, Agent agent)
     {
         if (!On(world) || agent.Life is not { } life || LifeStages.Young(life.Stage)) return;
         var minute = Commute.MinuteOfDay(world.Clock.Minute);
@@ -486,7 +499,7 @@ public static class Careers
         }
         if (book.At != null || book.Closed >= today || minute < Closing(job.CareerId) || !Town.WorkDay(job.CareerId, today)) return;
         book.Closed = today;
-        if (book.DayOff == today || today - book.Since < 2) return;
+        if (life.OffDay == today || today - book.Since < 2) return;
         life.Standing = Math.Max(-12, life.Standing + ABSENT);
         life.Streak = 0;
         book.Boss = Math.Max(-100, book.Boss - 6);
@@ -531,6 +544,9 @@ public static class Careers
         if (book.DayOff is double off && !double.IsFinite(off)) book.DayOff = null;
         if (book.Applied is double applied && !double.IsFinite(applied)) book.Applied = null;
         if (book.Side is double side && !(side >= 0 && double.IsFinite(side))) book.Side = null;
+        if (book.At == null || !WorkMoments.Known(book.Ask) || book.AskUntil is not double until || !double.IsFinite(until)) (book.Ask, book.AskUntil) = (null, null);
+        if (book.AskDay is double day && !double.IsFinite(day)) book.AskDay = null;
+        if (!WorkMoments.Known(book.LastAsk)) book.LastAsk = null;
         book.Shifts = (book.Shifts ?? new()).Where((s) => s != null && Real(s.Career) && double.IsFinite(s.Day) && double.IsFinite(s.Score)).TakeLast(10).ToList();
         foreach (var shift in book.Shifts) shift.Score = Math.Clamp(shift.Score, 0, 1);
         var been = new OrderedMap<double>();
