@@ -14,7 +14,7 @@ namespace Hearth.Play;
 /// they do in the game, while every frame's main-thread work is timed: the renderer's queued calls (what other
 /// threads asked of it runs on this one), the view's own work and the collector's pauses. Then the camera
 /// stands at a few distances, and says what is drawn and what the card holds there:
-/// <code>godot --path . --resolution 480x270 res://scenes/ArrivalCheck.tscn -- [--people=6] [--shot=out.png] [--figure-cache=off]</code>
+/// <code>godot --path . --resolution 480x270 res://scenes/ArrivalCheck.tscn -- [--people=6] [--shot=out.png] [--figure-cache=off] [--stands=14,3.4] [--shades=off] [--work] [--trace] [--surfaces]</code>
 /// </summary>
 public partial class ArrivalCheck : Node3D
 {
@@ -26,7 +26,7 @@ public partial class ArrivalCheck : Node3D
     int _count = 6, _frames, _stand = -1, _standing;
     readonly List<(double Total, double Queue, double Sync, double Pause)> _times = new();
     /// <summary>Metres from the row: across the street, by the gate, close, and off again.</summary>
-    static readonly float[] Stands = [34, 14, 3.4f, 34];
+    static float[] Stands = [34, 14, 3.4f, 34];
     readonly List<double> _walk = new();
     double _begun, _cpu, _bytes, _pipes, _stood;
 
@@ -39,6 +39,7 @@ public partial class ArrivalCheck : Node3D
             switch (key)
             {
                 case "--people": _count = int.Parse(value); break;
+                case "--stands": Stands = Array.ConvertAll(value.Split(','), v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)); break;
                 case "--shot": _shot = value; break;
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;

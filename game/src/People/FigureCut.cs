@@ -142,7 +142,12 @@ public sealed class FigureCut
             Light[i] = new FigureMesh?[Tiers.Length];
             // (The face's moves are under a pixel by then; the hands' shapes and a skirt's lie are not.)
             if (FigureMesh.Of(whole[i]) is { } data)
-                for (int t = 0; t < Tiers.Length; t++) Light[i][t] = data.Lighter(Tiers[t].Error, name => !(i == 0) || name.StartsWith("hand-", StringComparison.Ordinal));
+                for (int t = 0; t < Tiers.Length; t++)
+                {
+                    Light[i][t] = data.Lighter(Tiers[t].Error, name => !(i == 0) || name.StartsWith("hand-", StringComparison.Ordinal));
+                    // (Before it is kept on disk, so that reading it back has no more to do.)
+                    Light[i][t]?.MakeLods();
+                }
         });
         Shade = shade.Result;
     }

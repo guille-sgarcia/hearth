@@ -30,6 +30,8 @@ public sealed class FigureMesh
     public (float Error, int[] Index)[] Lods = [];
     /// <summary>How far each of those is off in shape alone, in body metres (what a shadow goes by).</summary>
     public float[] Sizes = [];
+    /// <summary>Tried already (a mesh that cannot be made coarser was tried again on every load).</summary>
+    bool _stepped;
     /// <summary>Positions, normals and bones are all there is: what only throws a shadow.</summary>
     public bool Bare;
     /// <summary>Blend shapes, only where they move a point: which, by how much, and the normal there.</summary>
@@ -92,7 +94,8 @@ public sealed class FigureMesh
     /// </summary>
     public void MakeLods()
     {
-        if (NoLods || Lods.Length > 0 || Triangles < Few) return;
+        if (NoLods || _stepped || Lods.Length > 0 || Bare || Triangles < Few) return;
+        _stepped = true;
         using var lap = Prof.Lap("lods");
         var made = new List<(float, int[])>();
         var sizes = new List<float>();

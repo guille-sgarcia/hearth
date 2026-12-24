@@ -18,24 +18,25 @@ public static class FigureShade
 
     /// <summary>How far the shape may be out, in body metres, close by (the shadow of a nose or a chin is looked at) and from the first swap on.</summary>
     static readonly float[] Errors = [0.0025f, 0.011f];
+    /// <summary>And the coarser cuts each of the two steps down to, as the renderer sees fit.</summary>
+    static readonly float[][] Steps = [[0.006f, 0.012f, 0.025f], [0.025f, 0.05f]];
 
     public static FigureMesh?[] Of(IEnumerable<FigureMesh?> meshes)
     {
         var all = meshes.ToArray();
-        return Array.ConvertAll(Errors, e => One(all, e));
+        return Errors.Zip(Steps, (error, steps) => One(all, error, steps)).ToArray();
     }
 
-    static FigureMesh? One(FigureMesh?[] meshes, float error)
+    static FigureMesh? One(FigureMesh?[] meshes, float error, float[] steps)
     {
         var verts = new List<Vector3>(); var normals = new List<Vector3>();
         var bones = new List<ushort>(); var weights = new List<ushort>();
-        var index = new List<int>();
+        // (The pieces' own coarser cuts are all it takes: nothing is made coarser here.)
+        var levels = steps.Prepend(error).Select(e => (Error: e, Index: new List<int>())).ToArray();
         var at = new Dictionary<Vector3, int>();
         foreach (var m in meshes)
         {
             if (m is null) return null;
-            var from = m.Index;
-            for (int i = 0; i < m.Lods.Length && i < m.Sizes.Length; i++) if (m.Sizes[i] <= error) from = m.Lods[i].Index;
             // (Corners in one place are one corner here: what parts them is paint. Each piece on its own, as two may touch and move apart.)
             at.Clear();
             int first = verts.Count;
@@ -50,11 +51,16 @@ public static class FigureShade
                 normals[to] += m.Normals[v];
                 return to;
             }
-            for (int i = 0; i < from.Length; i += 3)
+            foreach (var (within, index) in levels)
             {
-                int a = Take(from[i]), b = Take(from[i + 1]), c = Take(from[i + 2]);
-                if (a == b || b == c || c == a) continue;
-                index.Add(a); index.Add(b); index.Add(c);
+                var from = m.Index;
+                for (int i = 0; i < m.Lods.Length && i < m.Sizes.Length; i++) if (m.Sizes[i] <= within) from = m.Lods[i].Index;
+                for (int i = 0; i < from.Length; i += 3)
+                {
+                    int a = Take(from[i]), b = Take(from[i + 1]), c = Take(from[i + 2]);
+                    if (a == b || b == c || c == a) continue;
+                    index.Add(a); index.Add(b); index.Add(c);
+                }
             }
             float under = MathF.Min(error, 0.004f);
             for (int v = first; v < verts.Count; v++)
@@ -63,9 +69,13 @@ public static class FigureShade
                 verts[v] -= normals[v] * under;
             }
         }
-        if (index.Count == 0) return null;
-        if (Field.Check) GD.Print($"Shade: {verts.Count} vertices, {index.Count / 3} triangles at {error * 1000:0.0} mm");
-        return new FigureMesh { Verts = verts.ToArray(), Normals = normals.ToArray(), Bones = bones.ToArray(), Weights = weights.ToArray(), Index = index.ToArray(), Bare = true };
+        var main = levels[0].Index;
+        if (main.Count == 0) return null;
+        var lods = new List<(float, int[])>();
+        int last = main.Count;
+        foreach (var (within, index) in levels.Skip(1)) if (index.Count > 0 && index.Count < last * 0.85f) { lods.Add((within, index.ToArray())); last = index.Count; }
+        if (Field.Check) GD.Print($"Shade: {verts.Count} vertices, {main.Count / 3} triangles at {error * 1000:0.0} mm");
+        return new FigureMesh { Verts = verts.ToArray(), Normals = normals.ToArray(), Bones = bones.ToArray(), Weights = weights.ToArray(), Index = main.ToArray(), Lods = lods.ToArray(), Bare = true };
     }
 
     /// <summary>Two-sided (a hem or a lock is one sheet) and nothing else.</summary>
