@@ -749,9 +749,9 @@ public static partial class Actions
     static List<PathPoint>? FloorPath(World world, Agent agent, double fromX, double fromZ, double x, double z, double story)
     {
         var avoid = BodiesToAvoid(world, agent, story, x, z);
-        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid, Rhythm.On(world)), story) : null;
+        var preferred = avoid.Count > 0 ? Roomy(Grid.FindPath(fromX, fromZ, x, z, story, avoid, Rhythm.On(world)), story, Rhythm.On(world)) : null;
         if (preferred != null && preferred.Count > 0) return preferred;
-        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story, null, Rhythm.On(world)), story);
+        return Roomy(Grid.FindPath(fromX, fromZ, x, z, story, null, Rhythm.On(world)), story, Rhythm.On(world));
     }
 
     /// <summary>True when a street leg would walk through somebody who is not the person we are walking up to.</summary>
@@ -816,7 +816,7 @@ public static partial class Actions
     const double ROOMY = 0.08;
 
     /// <summary>Slide each grid corner too near a jamb to the nearest spot with room for the body.</summary>
-    static List<PathPoint>? Roomy(List<PathPoint>? path, double story)
+    static List<PathPoint>? Roomy(List<PathPoint>? path, double story, bool lived = false)
     {
         if (path == null) return path;
         PathPoint? Near(PathPoint point, double radius)
@@ -843,7 +843,9 @@ public static partial class Actions
                 result.Add(point);
                 continue;
             }
-            result.Add(Near(point, Grid.BODY_RADIUS + ROOMY) ?? (Grid.BodyBlocked(point.X, point.Z, Grid.BODY_RADIUS, story) ? Near(point, Grid.BODY_RADIUS) : null) ?? point);
+            result.Add(Near(point, Grid.BODY_RADIUS + ROOMY) ?? (Grid.BodyBlocked(point.X, point.Z, Grid.BODY_RADIUS, story) ? Near(point, Grid.BODY_RADIUS) : null)
+                // (Behind a bed there may be room only to squeeze, and not at the grid's corner: aimed there, they stood trying.)
+                ?? (lived && Grid.BodyBlocked(point.X, point.Z, Grid.PINCH_RADIUS, story) ? Near(point, Grid.PINCH_RADIUS) : null) ?? point);
         }
         return result;
     }

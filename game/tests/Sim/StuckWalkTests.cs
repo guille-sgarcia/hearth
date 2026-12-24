@@ -115,6 +115,36 @@ public class StuckWalkTests : IDisposable
     }
 
     /// <summary>
+    /// Between the head of Ash's bed and the wall there is room to squeeze, off the middle of the grid's cell; with a desk
+    /// at the foot it is the only way out. They were aimed at the middle, where no one can stand, all night.
+    /// </summary>
+    [Fact]
+    public void SomeoneCanGetOutRoundTheHeadOfTheBed()
+    {
+        var world = Living("ash-house", new FurniturePiece { Id = "foot", Kind = "desk", Position = new Vec2(13.25, 6), Rotation = Math.PI, Footprint = new Footprint(1.2, 0.6), Story = 0 });
+        var nia = world.Agents.First((a) => a.Id == "nia");
+        foreach (var other in world.Agents.Where((a) => a != nia)) (other.X, other.Z) = (60, 0);
+        nia.Role = "resident";
+        // Someone stands at the foot, so the head is the only way round.
+        var mira = world.Agents.First((a) => a.Id == "mira");
+        (mira.X, mira.Z, mira.Story) = (13.45, 6.74, 0);
+        var left = new List<string>();
+        foreach (var x in new[] { 13.5, 13.75, 14, 14.27 })
+        {
+            foreach (var z in new[] { 3.42, 3.45, 3.6, 3.75 })
+            {
+                if (Grid.BodyBlocked(x, z, 0.25)) continue;
+                Actions.CancelAction(world, nia);
+                (nia.X, nia.Z, nia.Story, nia.Queue) = (x, z, 0, new List<QueuedUse>());
+                Assert.True(Actions.QueueUse(world, nia, "maple-bed", "sleep").Ok);
+                for (var i = 0; i < 100 && nia.Action?.Type == "go"; i++) Actions.ProgressAction(world, nia, 0.3, 0.45);
+                if (nia.Z > 2) left.Add($"{x},{z} got to {nia.X:0.00},{nia.Z:0.00}");
+            }
+        }
+        Assert.True(left.Count == 0, string.Join("; ", left));
+    }
+
+    /// <summary>
     /// The web build's flower beds and planter pot are not in the lane's model, and stopped people on open grass. The bin,
     /// which is, still does; and so do all of them in the parity world.
     /// </summary>
