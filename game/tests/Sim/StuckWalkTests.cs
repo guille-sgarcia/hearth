@@ -184,6 +184,26 @@ public class StuckWalkTests : IDisposable
         Assert.True(hugo.Action?.Type == "linger", $"got to {hugo.X:0.00},{hugo.Z:0.00}");
     }
 
+    /// <summary>
+    /// Pushed off their line by someone passing and up against the corner of a thing, a walker slid along it a hand's breadth
+    /// in twenty minutes. Any gain at all counted as getting nearer, so no way round was looked for.
+    /// </summary>
+    [Fact]
+    public void CreepingAlongAThingIsNotGettingNearer()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        var maren = world.Agents.First((a) => a.Id == "maren");
+        foreach (var other in world.Agents.Where((a) => a != maren)) (other.X, other.Z) = (60, 0);
+        Actions.CancelAction(world, maren);
+        (maren.X, maren.Z, maren.Story) = (5.53, 1.21, 0);
+        Channels.Place(Channels.EnsureChannels(maren), new SimAction { Type = "go", Waypoints = new List<Waypoint> { new(24.1, 0.8, 0) }, Next = Followup.Idle(), Stuck = 0 });
+        Channels.Mirror(maren);
+        for (var i = 0; i < 20; i++) Actions.ProgressAction(world, maren, 0.3, 0.45);
+        Assert.True(maren.X > 8, $"got to {maren.X:0.00},{maren.Z:0.00}");
+    }
+
     static void Asleep(World world, Agent agent, string bed)
     {
         var piece = world.Objects.First((o) => o.Id == bed);

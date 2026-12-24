@@ -844,7 +844,10 @@ public static partial class Actions
             return;
         }
         Slide(world, agent, dx / Math.Max(distance, 1e-6), dz / Math.Max(distance, 1e-6), Math.Min(step, distance), true);
-        var closer = JsMath.Hypot(target.X - agent.X, target.Z - agent.Z) < distance - 1e-4;
+        var remains = JsMath.Hypot(target.X - agent.X, target.Z - agent.Z);
+        // (On the lane creeping does not count: pressed against a corner by someone passing, a walker slid along it a hand's
+        // breadth in twenty minutes, was always "closer", and never looked for a way round.)
+        var closer = remains < distance - (Rhythm.On(world) ? Math.Max(1e-4, 0.1 * Math.Min(step, distance)) : 1e-4);
         if (agent.Role != "player") agent.Yaw = JsTrig.Atan2(dx, dz);
         if (action.Next!.Type == "talk")
         {
