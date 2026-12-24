@@ -14,7 +14,7 @@ namespace Hearth.Play;
 /// they do in the game, while every frame's main-thread work is timed: the renderer's queued calls (what other
 /// threads asked of it runs on this one), the view's own work and the collector's pauses. Then the camera
 /// stands at a few distances, and says what is drawn and what the card holds there:
-/// <code>godot --path . --resolution 480x270 res://scenes/ArrivalCheck.tscn -- [--people=6] [--shot=out.png] [--figure-cache=off] [--stands=14,3.4] [--shades=off] [--work] [--trace] [--surfaces]</code>
+/// <code>godot --path . --resolution 480x270 res://scenes/ArrivalCheck.tscn -- [--people=6] [--shot=out.png] [--figure-cache=off] [--stands=14,3.4] [--shades=off] [--beards] [--pieces] [--work] [--trace] [--surfaces]</code>
 /// </summary>
 public partial class ArrivalCheck : Node3D
 {
@@ -23,6 +23,8 @@ public partial class ArrivalCheck : Node3D
     readonly SimSnapshot _snap = new();
     Camera3D _camera = null!;
     string? _shot;
+    /// <summary>Everyone wears a full beard (--beards): what a beard read from disk makes of the face's moves.</summary>
+    bool _beards;
     int _count = 6, _frames, _stand = -1, _standing;
     readonly List<(double Total, double Queue, double Sync, double Pause)> _times = new();
     /// <summary>Metres from the row: across the street, by the gate, close, and off again.</summary>
@@ -45,6 +47,7 @@ public partial class ArrivalCheck : Node3D
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
                 case "--surfaces": FigureMesh.CheckSurfaces = true; break;
                 case "--shades" when value == "off": FigureShade.Off = true; break;
+                case "--beards": _beards = true; break;
                 case "--pieces": FigureCut.Counting = true; break;
                 case "--work": Prof.Work = new(); break;
                 case "--trace": Prof.Trace = new(); break;
@@ -62,6 +65,7 @@ public partial class ArrivalCheck : Node3D
         var x = -(_count - 1) * 0.35;
         foreach (var agent in world.Agents.Take(_count))
         {
+            if (_beards) agent.Appearance.Set("facialHair", "full");
             _snap.Agents.Add(new AgentSnapshot(agent.Id, agent.Id, "resident", x, 0, 0, 0, null, null, null, null, 1, 1, 1, 1, 1, 1, 1, 0, "content", null, null, agent.Appearance));
             x += 0.7;
         }
@@ -119,6 +123,7 @@ public partial class ArrivalCheck : Node3D
         if (_stand == Stands.Length - 1 && Godot.Time.GetTicksMsec() - _stood < 7000) return;
         var port = GetViewport().GetViewportRid();
         int Info(RenderingServer.ViewportRenderInfoType type, RenderingServer.ViewportRenderInfo what) => RenderingServer.ViewportGetRenderInfo(port, type, what);
+        if (_beards) foreach (var (id, person) in _view.People()) GD.Print($"BEARD {id} at {Stands[_stand]} m: {person.Figure!.MovesWorn} moves");
         GD.Print($"STAND {Stands[_stand]} m: {Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws, {Info(RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)} triangles; shadows {Info(RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws, {Info(RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)} triangles; video {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20} MB (buffers {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20}); worst main-thread frame here {_walk.Max():0.0} ms");
         if (_shot != null) GetViewport().GetTexture()?.GetImage()?.SavePng(_shot.Replace(".png", $"-{_stand}.png"));
         _walk.Clear();

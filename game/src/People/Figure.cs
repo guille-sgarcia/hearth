@@ -137,7 +137,7 @@ public partial class Figure : Node3D
                 if (g.OnFace)
                 {
                     var at = new int[HumanMorph.MoveNames.Length];
-                    for (int i = 0; i < at.Length; i++) at[i] = mi.FindBlendShapeByName(HumanMorph.MoveNames[i]);
+                    FindMoves(mi, at);
                     fig._onFace.Add((mi, at));
                 }
                 fig.Tier(mi, cut, number);
@@ -386,6 +386,14 @@ public partial class Figure : Node3D
     /// <summary>What sits on the face (a beard, a ring), and which of its blend shapes each move is (-1: none).</summary>
     readonly List<(MeshInstance3D Mesh, int[] At)> _onFace = new();
 
+    /// <summary>How many of the face's moves what is worn on it follows, now.</summary>
+    public int MovesWorn => _onFace.Sum(w => w.At.Count(i => i >= 0));
+
+    static void FindMoves(MeshInstance3D worn, int[] at)
+    {
+        for (int i = 0; i < at.Length; i++) at[i] = worn.FindBlendShapeByName(HumanMorph.MoveNames[i]);
+    }
+
     /// <summary>Set a face move ("jaw" opens only past the resting -0.1).</summary>
     public void Express(HumanMove move, float value)
     {
@@ -431,7 +439,7 @@ public partial class Figure : Node3D
     public IEnumerable<(string Name, string Count)> Counts()
     {
         foreach (var (name, mesh) in new[] { ("body", Body.Mesh) }.Concat(_pieces.Select(p => (p.Piece.Name, p.Mesh.Mesh))))
-            yield return (name, $"{((ArrayMesh)mesh).SurfaceGetArrayIndexLen(0) / 3} triangles, {((ArrayMesh)mesh).SurfaceGetArrayLen(0)} vertices");
+            if (mesh is not null) yield return (name, $"{((ArrayMesh)mesh).SurfaceGetArrayIndexLen(0) / 3} triangles, {((ArrayMesh)mesh).SurfaceGetArrayLen(0)} vertices");
     }
 
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>

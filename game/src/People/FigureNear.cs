@@ -101,6 +101,8 @@ public partial class Figure
             _light[node][0].VisibilityRangeBegin = Reach(1);
         }
         _nearIn = true;
+        // (A figure read from disk had nothing to look these up in until now.)
+        foreach (var (worn, at) in _onFace) FindMoves(worn, at);
         // (A mesh comes with its shapes at rest: the face and the hands as they are.)
         Array.Fill(_sent, -1);
         for (int i = 0; i < _face.Length; i++) Express((HumanMove)i, _face[i]);
