@@ -9,12 +9,16 @@ namespace Hearth.People.Surfaces;
 /// </summary>
 static class HairShader
 {
-    /// <param name="locks">Locks end in strand tips: the very end is cut strand by strand, not square.</param>
+    /// <param name="locks">
+    /// A lock is a ribbon with its hairs cut out of it: they thin toward its sides and end one by one, so what lies
+    /// under shows between them. The volume under the locks thins the same way toward the hairline.
+    /// </param>
     public static string Code(bool locks) => @"shader_type spatial;
-render_mode skip_vertex_transform, cull_disabled;
+render_mode skip_vertex_transform, cull_disabled, alpha_to_coverage;
 uniform float roughness_base = 0.72;
 uniform float shine = 0.6;
-// The hair's colour: COLOR carries half the strand's shade of it, so a new colour is this parameter alone.
+// The hair's colour: COLOR.r carries half the strand's shade of it, so a new colour is this parameter alone. COLOR.g is
+// how far across its lock, COLOR.b how thinly a lock's hairs are spread (the volume: how dense they are).
 uniform vec3 hair_color = vec3(0.1, 0.06, 0.04);
 // The share of the hairs gone grey.
 uniform float grey = 0.0;
@@ -23,6 +27,7 @@ varying vec3 strand_t;
 varying float lean;
 varying float gloss;
 varying float fine;
+varying float buried;
 " + ShaderParts.Noise + @"
 void vertex() {
 	gloss = COLOR.a;
@@ -37,11 +42,20 @@ void fragment() {
 	vec4 s = texture(strand_map, vec2(UV.x * " + (locks ? "0.9, UV.y * 0.6" : "6.5, UV.y * 1.8") + @"));
 	fine = s.r;
 	lean = (s.b - 0.5) * 0.7 + (s.g - 0.5) * 0.6;
-" + (locks ? @"	// The tip: the lock is drawn to its point by its shape; only the last of it is cut strand by strand.
-	float along = UV.y * 0.25;
-	if (along > 0.95 + 0.07 * hearth_noise(vec3(UV.x * 30.0, 0.0, 7.0))) discard;
-" : "") + @"	// (Held above nothing: at a lock's edge a sample beside the triangle reads past its corners, and the root of less than nothing is a black dot.)
-	vec3 shade = max(COLOR.rgb * 2.0, vec3(0.0));
+	float grain = max(fwidth(UV.x) * " + (locks ? "0.9" : "6.5") + @" * 96.0, 0.01);
+" + (locks ? @"	// Which of the lock's hairs are here: fewer toward its sides, at its root and past where each ends.
+	float across = abs(COLOR.g * 2.0 - 1.0), along = UV.y * 0.25 + 0.10 * across * across + (s.g - 0.5) * 0.22 * smoothstep(0.3, 0.8, UV.y * 0.25), thinly = COLOR.b;
+	float own = fract(s.b * 7.31 + 0.13), gone = max(smoothstep(0.30 - 0.25 * thinly, 1.0, across), max(smoothstep(0.62 - 0.2 * thinly, 1.0, along), 0.75 - along * 14.0));
+	gone = max(gone, 0.38 * thinly);
+	// (Each hair is as wide as it is round; far off, when several share a pixel, they are so much cover.)
+	float hair_ = smoothstep(gone - 0.08, gone + 0.08, own) * smoothstep(0.35 * gone, 0.35 * gone + 0.35, s.r + 0.25);
+	ALPHA = mix(hair_, smoothstep(0.95, 0.55, gone), smoothstep(0.9, 2.6, grain));
+" : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4) * 2.0 + 0.5, 0.0, 1.0);
+") + @"	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ALPHA_ANTIALIASING_EDGE = 0.35;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(256.0, 128.0);
+	// (Held above nothing: at a lock's edge a sample beside the triangle reads past its corners, and the root of less than nothing is a black dot.)
+	vec3 shade = vec3(max(COLOR.r * 2.0, 0.0));
 	vec3 hair = hair_color * (0.9 + 0.2 * s.b) * mix(vec3(1.0), vec3(1.06, 1.0, 0.92), s.g);
 	hair = mix(hair, vec3(0.36, 0.355, 0.345), smoothstep(-0.45, 0.4, grey * 1.1 - s.b * 0.7 - s.g * 0.3) * smoothstep(0.0, 0.35, grey));
 	// Shade between the strands and the tufts; pale hair, which light goes through, keeps less of it.
@@ -54,7 +68,8 @@ void fragment() {
 	if (away < 0.0) NORMAL = normalize(NORMAL + VIEW * (-away) * 1.3 + VIEW * 1e-4);
 	ROUGHNESS = roughness_base;
 	SPECULAR = 0.15;
-	AO = 0.45 + 0.4 * s.r;
+	buried = smoothstep(0.35, 0.9, COLOR.r * 2.0);
+	AO = (0.35 + 0.4 * s.r) * (0.4 + 0.6 * buried);
 	AO_LIGHT_AFFECT = 0.15;
 }
 void light() {
@@ -70,7 +85,7 @@ void light() {
 	float facing = smoothstep(-0.05, 0.4, ndl), vdl = max(dot(VIEW, -LIGHT), 0.0);
 	float rim = 1.0 + 1.5 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
-	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.30) * facing * shine * gloss * light * " + (locks ? "1.0" : "0.25") + @";
+	SPECULAR_LIGHT += (vec3(0.06) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
 }
 ";

@@ -45,7 +45,15 @@ varying vec4 ink;
 varying vec3 broad_n;
 varying float thin;
 varying float furry;
-" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + SkinRelief.Uniforms + @"
+" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + SkinRelief.Uniforms + Hairline.Shader + Beard.Shader + @"
+// The hair's colour, for the roots that show through the scalp.
+uniform vec3 scalp_color = vec3(0.1, 0.06, 0.04);
+// Paint on the face for show, over a rectangle of its own.
+uniform bool face_has_art = false;
+uniform vec4 art_rect = vec4(-0.078, 1.6, 0.156, 0.068);
+uniform vec3 art_color = vec3(0.9);
+uniform sampler2D face_art : filter_linear_mipmap_anisotropic, repeat_disable;
+
 void vertex() {
 	rest = CUSTOM0.xyz;
 	face_w = CUSTOM0.w;
@@ -87,8 +95,42 @@ void fragment() {
 			c = mix(c, o.rgb, clamp(o.a * 1.15, 0.0, 1.0) * w * in_.x * in_.y);
 		}
 		c = mix(c, line_color, fine.g);
-		c = mix(c, mix(brow_color, vec3(0.20, 0.195, 0.19), 0.8 * grey) * (0.75 + 0.5 * pores.a), fine.r);
+		// (Grey brows: pale hairs over the same shade on the skin, not a pale patch.)
+		float hairs = mix(1.0, smoothstep(0.45, 0.95, fine.r), smoothstep(0.0, 0.3, grey));
+		c = mix(c, mix(c * 0.62, mix(brow_color, vec3(0.24, 0.235, 0.23), grey) * (0.75 + 0.5 * pores.a), hairs), fine.r);
 		hair = max(fine.r, fine.g);
+	}
+	// Hair on the face: roots and short hairs, lying down the skin; under a grown beard they are the dark between its tufts.
+	if (beard_c.w > 0.5 && w > 0.0 && rest.y < beard_c.x + 0.01 && lip < 0.6) {
+		float grown = beard(rest) * w * (1.0 - smoothstep(0.1, 0.5, lip));
+		if (grown > 0.0) {
+			float prick = hearth_noise(rest * vec3(1300.0, 700.0, 1300.0)), tuft = hearth_noise(rest * vec3(420.0, 260.0, 420.0));
+			bool long_ = beard_c.w > 1.5;
+			float here = smoothstep(0.15, 0.75, grown + (tuft - 0.5) * 0.5 + (prick - 0.5) * 0.35);
+			float cover = here * (long_ ? 0.72 + 0.2 * prick : 0.30 + 0.42 * smoothstep(0.45, 0.75, prick));
+			vec3 bristle = mix(beard_color, vec3(0.32, 0.315, 0.305), grey);
+			// (Under the skin a root shows cooler than it is.)
+			c = mix(c, bristle * (long_ ? 0.6 : 0.85) + c * vec3(0.10, 0.12, 0.15), cover);
+			hair = max(hair, here * (long_ ? 0.8 : 0.4));
+		}
+	}
+	if (face_has_art && w > 0.0) {
+		vec2 auv = vec2((rest.x - art_rect.x) / art_rect.z, (art_rect.y - rest.y) / art_rect.w);
+		vec2 on = step(vec2(0.0), auv) * step(auv, vec2(1.0));
+		// (Greasepaint: thin over the skin's high points, thick in its pores.)
+		float laid = texture(face_art, auv).r * on.x * on.y * w * (1.0 - lip);
+		c = mix(c, art_color * (0.94 + 0.08 * pores.b), clamp(laid * (1.08 - 0.25 * pores.b + 0.12 * broad), 0.0, 1.0));
+		pore_deep *= 1.0 - 0.5 * laid;
+		region += 0.1 * laid;
+	}
+	// Roots under the scalp, denser away from the hairline; at the line itself they are a hair here and there.
+	if (line_b.w > 0.0 && rest.y > line_a.x + line_b.z - 0.012) {
+		float in_hair = hairline(rest);
+		if (in_hair > -0.008) {
+			float stubble = hearth_noise(rest * vec3(1500.0, 900.0, 1500.0)), dense = smoothstep(-0.005, 0.011, in_hair + (stubble - 0.5) * 0.008);
+			hair = max(hair, dense * 0.8 * line_b.w);
+			c = mix(c, mix(scalp_color, vec3(0.36, 0.355, 0.345), grey) * (0.55 + 0.6 * stubble) + c * 0.12, dense * line_b.w * (0.55 + 0.45 * smoothstep(0.35, 0.7, stubble)));
+		}
 	}
 	if (freckles > 0.0) {
 		vec3 cell = rest * 470.0;

@@ -32,7 +32,21 @@ public static class Materials
         sm.SetShaderParameter("face_fine", ImageTexture.CreateFromImage(face.Fine));
         sm.SetShaderParameter("fine_rect", face.FineRect);
         sm.SetShaderParameter("brow_color", face.Brow);
+        sm.SetShaderParameter("line_a", face.LineA);
+        sm.SetShaderParameter("line_b", face.LineB);
+        sm.SetShaderParameter("scalp_color", face.Scalp);
         sm.SetShaderParameter("line_color", face.Line);
+        sm.SetShaderParameter("beard_a", face.Beard.A);
+        sm.SetShaderParameter("beard_b", face.Beard.B);
+        sm.SetShaderParameter("beard_c", face.Beard.C);
+        sm.SetShaderParameter("beard_color", face.BeardColour);
+        sm.SetShaderParameter("face_has_art", face.Art is not null);
+        if (face.Art is { } art)
+        {
+            sm.SetShaderParameter("face_art", ImageTexture.CreateFromImage(art));
+            sm.SetShaderParameter("art_rect", face.ArtRect);
+            sm.SetShaderParameter("art_color", face.ArtColour);
+        }
     }
 
     public static Material Skin(Appearance look)

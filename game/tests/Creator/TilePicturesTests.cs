@@ -71,8 +71,14 @@ public class TilePicturesTests
         Check("extras", "glasses", "glasses", "glasses.cat", "glasses", (v) => v == "\"cat\"");
         Check("extras", "neck", "neck", "neck.pearls", "necklace", (v) => v == "\"pearls\"");
         // Slots the figure does not draw keep their glyphs.
-        Assert.False(TilePictures.Pictured("septum"));
-        Assert.False(TilePictures.Pictured("facialHair"));
+        Assert.False(TilePictures.Pictured("wristL"));
+        Assert.False(TilePictures.Pictured("tattoo"));
+        // What it draws now is pictured, and each choice has a picture of its own.
+        Check("extras", "hat", "hat", "hat.brim", "hat", (v) => v == "\"brim\"");
+        Check("extras", "piercings", "septum", "pierce.septum-ring", "septum", (v) => v == "\"ring\"");
+        Check("makeup", "paint", "paint", "makeup.paint-stars", "faceArt", (v) => v == "\"stars\"");
+        foreach (var slot in new[] { "facialHair", "paint", "hat", "noseL", "noseR", "septum", "browL", "browR", "lip", "earUpL", "earUpR", "earL", "earR" })
+            Assert.True(TilePictures.Pictured(slot), slot);
     }
 
     [Fact]
@@ -112,6 +118,19 @@ public class TilePicturesTests
         // Worn, it is shown with long hair tied back off the ear.
         var shown = TilePictures.Shown(With(With(render, "earrings", "hoops"), "hair", "long"), "earL", "ear");
         Assert.Equal("\"tie\"", Text(shown!, "hair"));
+    }
+
+    [Fact]
+    public void EachEarIsPicturedByWhatItWears()
+    {
+        var (s, _) = Open();
+        var render = With(With(s.Current().Render, "earrings", "none"), "earL", "drop");
+        render = With(render, "earR", "none");
+        Assert.NotNull(TilePictures.Shown(render, "earL", TilePictures.Framing("earL")!));
+        Assert.Null(TilePictures.Shown(render, "earR", TilePictures.Framing("earR")!));
+        Assert.NotEqual(TilePictures.Framing("earL"), TilePictures.Framing("earR"));
+        // A ring at the top of the ear needs the hair off it too.
+        Assert.Equal("\"tie\"", Text(TilePictures.Shown(With(render, "hair", "long"), "earUpR", TilePictures.Framing("earUpR")!)!, "hair"));
     }
 
     [Fact]

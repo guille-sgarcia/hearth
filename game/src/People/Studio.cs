@@ -211,6 +211,7 @@ public partial class Studio : Node3D
             if (args.ContainsKey("packed")) using (MeshSource.Packing()) p = Person.Build(looks[i]);
             else p = Person.Build(looks[i]);
             GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
+            if (args.ContainsKey("stages")) foreach (var (piece, count) in p.Figure!.Counts()) GD.Print($"  {piece}: {count}");
             if (args.ContainsKey("stages")) GD.Print("  stages (summed over threads): " + Prof.Report());
             p.Frozen = !_live;
             p.Phase = phase + i * 0.9f;

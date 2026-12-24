@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Godot;
 using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
@@ -131,6 +132,12 @@ public partial class Figure : Node3D
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
                 fig._pieces.Add((mi, g));
+                if (g.OnFace)
+                {
+                    var at = new int[HumanMorph.MoveNames.Length];
+                    for (int i = 0; i < at.Length; i++) at[i] = mi.FindBlendShapeByName(HumanMorph.MoveNames[i]);
+                    fig._onFace.Add((mi, at));
+                }
                 fig.Tier(mi, cut, number);
                 number++;
             }
@@ -207,7 +214,7 @@ public partial class Figure : Node3D
     public PaintChange? Restyle(Appearance next)
     {
         var change = LookPalette.Change(Flat(Look), Flat(next));
-        if (change == null) return null;
+        if (change == null || Beard.Grown(Look) != Beard.Grown(next)) return null;
         Repaint(change, next);
         Look = next;
         return change;
@@ -229,7 +236,7 @@ public partial class Figure : Node3D
             foreach (var ball in EyeBalls)
                 if (ball.GetNodeOrNull<MeshInstance3D>("Iris")?.MaterialOverride is ShaderMaterial m) Surfaces.EyeBall.SetIris(m, next.Eye);
         }
-        if (change.Hair || change.Cloth || change.Shoes)
+        if (change.Hair || change.Cloth || change.Shoes || change.Face)
             foreach (var (mi, piece) in _pieces)
                 if (piece.Recolour is { } recolour && mi.MaterialOverride is { } mat) recolour(mat, next);
     }
@@ -307,7 +314,7 @@ public partial class Figure : Node3D
         var from = Flat(Look);
         var to = Flat(next);
         var live = LookPalette.Live(from, to);
-        if (live == null) return Edited.Rebuild;
+        if (live == null || Beard.Grown(Look) != Beard.Grown(next)) return Edited.Rebuild;
         if (live.Shape is { } key)
         {
             if (_live != null && _live.Key != key) return Edited.Rebuild;
@@ -368,6 +375,9 @@ public partial class Figure : Node3D
         HeadAttach.AddChild(_tongue);
     }
 
+    /// <summary>What sits on the face (a beard, a ring), and which of its blend shapes each move is (-1: none).</summary>
+    readonly List<(MeshInstance3D Mesh, int[] At)> _onFace = new();
+
     /// <summary>Set a face move ("jaw" opens only past the resting -0.1).</summary>
     public void Express(HumanMove move, float value)
     {
@@ -379,6 +389,7 @@ public partial class Figure : Node3D
         Body.SetBlendShapeValue((int)move, v);
         if (move is (HumanMove.Smile or HumanMove.BrowUp or HumanMove.BrowDown or HumanMove.Frown) && Body.MaterialOverride is ShaderMaterial skin)
             SkinRelief.Express(skin, Look, new SkinRelief.Pull(MathF.Max(0, _sent[(int)HumanMove.Smile]), MathF.Max(0, _sent[(int)HumanMove.BrowUp]), MathF.Max(0, _sent[(int)HumanMove.BrowDown]), MathF.Max(0, _sent[(int)HumanMove.Frown])));
+        foreach (var (worn, at) in _onFace) if (at[(int)move] >= 0) worn.SetBlendShapeValue(at[(int)move], v);
         if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
         float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
         bool pursed = pucker > 0.6f;
@@ -407,6 +418,13 @@ public partial class Figure : Node3D
     }
 
     Vector2 _gaze;
+
+    /// <summary>Each mesh's name and how many triangles and vertices its near cut has (the Studio's --stages).</summary>
+    public IEnumerable<(string Name, string Count)> Counts()
+    {
+        foreach (var (name, mesh) in new[] { ("body", Body.Mesh) }.Concat(_pieces.Select(p => (p.Piece.Name, p.Mesh.Mesh))))
+            yield return (name, $"{((ArrayMesh)mesh).SurfaceGetArrayIndexLen(0) / 3} triangles, {((ArrayMesh)mesh).SurfaceGetArrayLen(0)} vertices");
+    }
 
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>
     public void Hands(HandShape left, HandShape right)

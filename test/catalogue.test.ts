@@ -207,11 +207,11 @@ describe("catalogue", () => {
     expect(planned.length).toBeGreaterThan(40);
     for (const item of planned) expect(itemLive(item), item.id).toBe(false);
     // Tattoos, hats, wrists and rings are still waiting on the figure.
-    for (const slot of ["tattoo", "hat", "wristL", "ringL"] as const) {
+    for (const slot of ["tattoo", "wristL", "ringL"] as const) {
       expect(live(slot), slot).toEqual([]);
     }
     // Piercings and glasses are drawn by the figure (src/view/figure/wear) and their items are live.
-    for (const slot of ["noseL", "septum", "lip", "earUpL", "glasses"] as const) {
+    for (const slot of ["noseL", "septum", "lip", "earUpL", "glasses", "hat"] as const) {
       expect(live(slot).length, slot).toBeGreaterThan(0);
     }
   });

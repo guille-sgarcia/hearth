@@ -13,7 +13,7 @@ namespace Hearth.People;
 /// skin round the neck (searched out from the neck's axis), lower at the front. Glasses and
 /// earrings ride the head; a necklace the skin under it.
 /// </summary>
-public static class Wear
+public static partial class Wear
 {
     /// <summary>A small mesh being built (Godot winding).</summary>
     sealed class Build
@@ -62,6 +62,27 @@ public static class Wear
             foreach (var i in t.Indices) I.Add(i + at);
         }
 
+        /// <summary>Which point of the skin the vertices up to a count go with, for a piece that rides the face.</summary>
+        readonly List<(int Upto, int V)> _with = new();
+        /// <summary>What was added since the last call moves with this point of the skin.</summary>
+        public void With(int v) => _with.Add((P.Count, v));
+
+        /// <summary>A round wire: its middle, two square directions in its plane, its radius and the wire's; <paramref name="from"/>..<paramref name="to"/> of a turn from the first direction.</summary>
+        public void Ring(Vector3 c, Vector3 u, Vector3 w, float r, float wire, float from = 0, float to = 1)
+        {
+            bool closed = to - from >= 1;
+            int n = Math.Max(8, (int)((to - from) * 28));
+            var path = new List<Vector3>();
+            for (int k = 0; k < (closed ? n : n + 1); k++)
+            {
+                float a = MathF.Tau * (from + (to - from) * k / n);
+                path.Add(c + (u * MathF.Cos(a) + w * MathF.Sin(a)) * r);
+            }
+            var t = new Outfit.Tubes();
+            t.Add(path, _ => wire, u.Cross(w).Normalized(), closed, 8);
+            Take(t);
+        }
+
         public SkinnedPiece Piece(string name, Func<Material> material, int bone, SkinWeigher? weigher = null)
         {
             int n = P.Count;
@@ -72,7 +93,15 @@ public static class Wear
                 if (weigher is not null) weigher.Weigh(verts[v].X, verts[v].Y, verts[v].Z, bones, weights, v * 4);
                 else { bones[v * 4] = bone; weights[v * 4] = 1; }
             }
-            return new SkinnedPiece(name, new MeshData { Verts = verts, Normals = normals, Index = index, Bones = bones, Weights = weights }, material);
+            int[]? follow = null;
+            if (_with.Count > 0)
+            {
+                follow = new int[n];
+                int at = 0;
+                foreach (var (upto, v) in _with) while (at < upto) follow[at++] = v;
+                while (at < n) follow[at++] = _with[^1].V;
+            }
+            return new SkinnedPiece(name, new MeshData { Verts = verts, Normals = normals, Index = index, Bones = bones, Weights = weights, Follow = follow }, material);
         }
     }
 
@@ -83,6 +112,7 @@ public static class Wear
         var look = person.Look;
         Glasses(person, d, look);
         Earrings(person, d, look);
+        Piercings(person, d, look);
         Necklace(person, d, look);
     }
 
@@ -231,39 +261,6 @@ public static class Wear
         float z0 = (zs / n + c.Z) / 2;
         float mid = MathF.Max(innerX, outer - 0.003f);
         return (new Vector3(side * (outer + mid) / 2, holeY, z0), outer);
-    }
-
-    static void Earrings(ShapedPerson person, Dressing d, Appearance look)
-    {
-        string item = look.Earrings;
-        if (item == "none") return;
-        var gold = Hex.Linear(look.Text("earLColor", "#d4b26a"));
-        var b = new Build();
-        var t = new Outfit.Tubes();
-        foreach (int side in new[] { 1, -1 })
-        {
-            if (Lobe(person, side) is not { } spot) continue;
-            var (hole, outer) = spot;
-            if (item == "studs")
-            {
-                // A small round stone in a setting, on the lobe's outer face.
-                b.Sphere(new Vector3(side * (outer + 0.0012f), hole.Y, hole.Z), new Vector3(0.0012f, 0.0024f, 0.0024f));
-            }
-            else
-            {
-                // A hoop through the hole, hanging in the plane of the lobe.
-                float rr = 0.0095f;
-                var ring = new List<Vector3>();
-                for (int k = 0; k < 32; k++)
-                {
-                    float a = 2 * MathF.PI * k / 32;
-                    ring.Add(new Vector3(side * (outer - 0.0008f) + side * 0.0015f * (1 - MathF.Cos(a)), hole.Y - rr + MathF.Cos(a) * rr, hole.Z + MathF.Sin(a) * rr));
-                }
-                t.Add(ring, _ => 0.00085f, Vector3.Right, true, 8);
-            }
-        }
-        b.Take(t);
-        if (b.P.Count > 0) d.Add(b.Piece("earrings", Metal(gold), Bone.Head));
     }
 
     // ---------------------------------------------------------------- necklace

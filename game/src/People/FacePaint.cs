@@ -7,7 +7,7 @@ namespace Hearth.People;
 
 /// <summary>
 /// The painted layer of a face (facepaint.ts), drawn into Godot images looking straight at the face:
-/// the soft light and shade that give the sculpt its planes, blush and contour, the lids, the fold,
+/// the complexion's soft zones of colour, blush and contour, the lids, the fold,
 /// the lash line and the liner styles, eyeshadow styles, and brows drawn hair by hair.
 ///
 /// <c>Base</c> is a multiplier laid over the skin (stored halved: mid grey leaves skin as it is,
@@ -16,7 +16,7 @@ namespace Hearth.People;
 /// with its alpha. The skin shader reads both from the rest position, through the head's front.
 /// <c>Fine</c> is what has to be sharp, over the eyes and brows alone: hairs of the brow in one channel, the lashes'
 /// line and the lids' edges in the other, each only how much of it there is; the shader holds their colours.
-/// The form of the face is the sculpt's: what light and shade is painted here only helps it (<see cref="FacePaint.Form"/>).
+/// The form of the face is the sculpt's: what is painted here is colour, and the shade where skin lies close to skin.
 /// The web build's canvas (paths, radial and linear gradients, blur filters) is a small software
 /// painter here: coverage masks, a box blur standing in for the canvas's Gaussian, source-over.
 /// </summary>
@@ -35,15 +35,22 @@ public sealed class FacePainting
     public Vector4 FineRect;
     /// <summary>The brows' colour and the dark lines', linear.</summary>
     public Vector3 Brow, Line;
+    /// <summary>The hairline (<see cref="Hairline.Packed"/>) and the colour of the hair at its roots.</summary>
+    public Vector4 LineA, LineB;
+    public Vector3 Scalp;
+    /// <summary>Where its beard grows (<see cref="People.Beard.Packed"/>) and the hair's colour.</summary>
+    public (Vector4 A, Vector4 B, Vector4 C) Beard;
+    public Vector3 BeardColour;
+    /// <summary>Paint on the face for show: how much of it there is over a rectangle of its own (left, top, width, height), and its colour.</summary>
+    public Image? Art;
+    public Vector4 ArtRect;
+    public Vector3 ArtColour;
     /// <summary>What it takes on the card, in bytes.</summary>
-    public long Bytes => Base.GetData().Length + Fine.GetData().Length + (Over?.GetData().Length ?? 0);
+    public long Bytes => Base.GetData().Length + Fine.GetData().Length + (Over?.GetData().Length ?? 0) + (Art?.GetData().Length ?? 0);
 }
 
 public static class FacePaint
 {
-    /// <summary>How much of the painted light and shade is kept, now that the sculpt and the skin's own light carry the face's form.</summary>
-    const float Form = 0.12f;
-
     readonly record struct Ink(float R, float G, float B, float A);
 
     /// <summary>A software canvas in face metres (x across, y up), with a multiply layer and an over layer.</summary>
@@ -253,20 +260,6 @@ public static class FacePaint
         }
         public void Stroke(IReadOnlyList<Vector2> path, float width, Ink paint, float blur = 0) => Stroke(path, width, (_, _) => paint, blur);
 
-        /// <summary>Multiply the base by a radial falloff round (x, y): <paramref name="at"/> gives the multiplier at a share of the way out.</summary>
-        public void MultiplyRadial(float x, float y, float rx, float ry, Func<float, (float r, float g, float b)> at)
-        {
-            float cx = Px(x), cy = Py(y), ax = Mm(rx), ay = Mm(ry);
-            for (int j = 0; j < H; j++)
-                for (int i = 0; i < W; i++)
-                {
-                    float lx = (i + 0.5f - cx) / ax, ly = (j + 0.5f - cy) / ay;
-                    var (r, g, b) = at(MathF.Min(1, MathF.Sqrt(lx * lx + ly * ly)));
-                    int k = (i + j * W) * 3;
-                    Mul![k] *= r; Mul[k + 1] *= g; Mul[k + 2] *= b;
-                }
-        }
-
         /// <summary>A gradient along the line from a to b (face metres), between stops.</summary>
         public Func<float, float, Ink> Across(Vector2 a, Vector2 b, params (float at, Ink ink)[] stops)
         {
@@ -304,7 +297,7 @@ public static class FacePaint
     /// The measured face the painting is drawn from (the web build's head plan): the eyes' openings
     /// and their lids' edges, the nose, the mouth, the sides of the face and the brows' path.
     /// </summary>
-    sealed class Face
+    internal sealed class Face
     {
         public float EyeX, EyeY, EyeZ, OpenY, A;
         public Func<float, float> UpperRim = _ => 0, LowerRim = _ => 0;
@@ -313,7 +306,7 @@ public static class FacePaint
         public float BrowRadius;
     }
 
-    static Face Measure(ShapedPerson person)
+    internal static Face Measure(ShapedPerson person)
     {
         var look = person.Look;
         bool fem = look.Feminine;
@@ -414,7 +407,6 @@ public static class FacePaint
         float depth = Math.Clamp((0.45f - sum / 3) / 0.33f, 0, 1);
         float ring = 1 - 0.6f * depth;
         float pale = Math.Clamp((sum / 3 - 0.45f) / 0.2f, 0, 1);
-        float soft = fem ? 1 - 0.15f * pale : 1;
         // (Seeded by the face alone: a new skin or hair colour repaints the same strokes.)
         var random = Seeded((int)MathF.Round(face.EyeX * 1e6f));
 
@@ -431,14 +423,7 @@ public static class FacePaint
         Ink Toward(Color c, float a = 1, float darken = 1) => Mult(c.R / MathF.Max(skin[0], 0.02f) * darken, c.G / MathF.Max(skin[1], 0.02f) * darken, c.B / MathF.Max(skin[2], 0.02f) * darken, a);
         Ink InkOf(Color c, float a = 1, float darken = 1) => new(c.R * darken, c.G * darken, c.B * darken, Math.Clamp(a, 0, 1));
         float deep = dark ? 1.1f : 1;
-        Ink Warm(float a) => Mult(1 + 0.05f * deep, 1 - 0.1f * deep, 1 - 0.1f * deep, a);
         Ink Cool(float a) => dark ? Mult(0.96f, 0.94f, 0.94f, a) : Mult(0.93f, 0.93f, 0.985f, a);
-        Ink Lift(float a, float by = 1.09f) => Mult(by + (dark ? 0.03f : 0), by + (dark ? 0.01f : 0), by - (dark ? 0.02f : 0) - 0.01f, a * Form);
-        Ink Shade(float a, float by = 0.88f)
-        {
-            float v = dark ? by - 0.03f : by;
-            return dark ? Mult(v * 1.02f, v * 0.92f, v * 0.9f, a * Form) : Mult(v, v * 0.95f, v * 0.95f, a * Form);
-        }
         void Spot(float x, float y, float rx, float ry, Ink p, float turn = 0) => cv.Spot(x, y, rx, ry, p, turn);
         // A soft shape on the tone, its blur in the old painting's pixels.
         void Soft(List<Vector2> shape, Ink p, float blur) => cv.Fill(shape, p, softOf(cv, blur));
@@ -447,127 +432,47 @@ public static class FacePaint
         float fw = fem ? 1 : 1.06f;
         float cheekX = face.CheekX, jawX = face.JawX;
 
-        // ---- Tone: warm where blood is close, cool and deeper where skin is thin over shadow.
+        // ---- Tone. The sculpt has the face's planes and the light finds them: what is painted is colour, where blood runs
+        // close (the cheeks, the nose, the chin, the brow ridge less) and where hair or a vein shows through, all of it
+        // broad and soft, so that in flat light it is a complexion and not a pattern.
+        string grown = Beard.StyleOf(look);
+        float blood = 0.55f + 0.45f * pale - 0.2f * depth;
         foreach (float s in new[] { 1f, -1f })
         {
-            Spot(s * 0.037f, eyeY - 0.03f, 0.026f, 0.02f, fem ? Warm(0.65f) : Mult(1.06f, 0.95f, 0.96f, 0.6f));
-            Spot(s * 0.056f * fw, eyeY + 0.016f, 0.013f, 0.026f, Shade(0.6f, 0.85f));
-            Spot(s * (eyeX - 0.001f), openY - 0.0115f, 0.013f, 0.0045f, Cool(0.35f), s * 0.12f);
-            Spot(s * (eyeX - 0.01f), openY - 0.0095f, 0.006f, 0.0035f, Shade(0.1f, 0.92f), s * 0.5f);
-            if (fem)
-            {
-                Spot(s * (eyeX + 0.001f), openY - 0.0105f, 0.015f, 0.0065f, Lift((0.4f - 0.2f * depth) * 0.5f, 1.08f), s * 0.1f);
-                Spot(s * jawX * 0.92f, mouthY + 0.002f, 0.012f, 0.02f, Cool(0.15f), s * -0.25f);
-                Spot(s * cheekX * 0.82f, noseY - 0.004f, 0.013f, 0.017f, Shade(0.12f, 0.9f), s * -0.45f);
-            }
-            Spot(s * 0.056f * fw, eyeY + 0.02f, 0.012f, 0.022f, Shade(0.35f, 0.9f));
-            if (fem) Spot(s * jawX * 0.95f, mouthY - 0.019f, 0.018f, 0.01f, Shade(0.4f * soft, 0.88f), s * 0.5f);
-            else Spot(s * jawX * 0.85f, mouthY - 0.036f, 0.03f, 0.01f, Shade(0.25f, 0.88f), s * 0.5f);
+            Spot(s * cheekX * 0.52f, eyeY - 0.031f, 0.034f, 0.030f, Mult(1.05f, 0.91f, 0.90f, 0.55f * blood), s * 0.35f);
+            Spot(s * cheekX * 0.62f, eyeY - 0.026f, 0.020f, 0.013f, Mult(1.05f, 0.92f, 0.92f, 0.4f * blood), s * 0.4f);
+            Spot(s * (eyeX - 0.004f), eyeY + 0.024f, 0.022f, 0.008f, Mult(1.03f, 0.96f, 0.95f, 0.4f * blood), s * -0.1f);
+            // The temples and the jaw's edge, where there is less of it.
+            Spot(s * cheekX * 0.92f, eyeY + 0.014f, 0.016f, 0.03f, Cool(0.3f));
+            Spot(s * jawX * 0.86f, mouthY - 0.004f, 0.018f, 0.026f, Mult(0.97f, 0.97f, 0.95f, 0.5f), s * -0.3f);
         }
-        Spot(0, noseY + 0.001f, 0.009f, 0.008f, Warm(0.55f));
-        Spot(0, mouthY - 0.027f, 0.013f, 0.008f, Warm(0.35f));
-        if (!fem)
+        Spot(0, noseY + 0.006f, 0.013f, 0.014f, Mult(1.05f, 0.88f, 0.87f, 0.6f * blood));
+        Spot(0, mouthY - 0.028f, 0.017f, 0.012f, Mult(1.04f, 0.93f, 0.92f, 0.5f * blood));
+        Spot(0, (noseY + mouthY) / 2, 0.012f, 0.008f, Mult(1.03f, 0.95f, 0.94f, 0.4f * blood));
+        if (!fem && grown == "none")
         {
-            // Where a beard would grow, even shaved, skin is a little grey-blue; under the chin it turns away.
-            // (Dark hair shows through more.)
+            // Shaved, the roots still show through as a cool shadow; dark hair's the most.
             var root = Hex.Linear(look.HairColor);
-            float shaved = 0.3f + 0.45f * Math.Clamp(1 - (root.R + root.G + root.B) / 0.6f, 0, 1);
-            var beard = dark ? Mult(0.88f, 0.89f, 0.92f, shaved) : Mult(0.84f, 0.88f, 0.93f, shaved);
-            Spot(0, mouthY + 0.0115f, 0.026f, 0.0095f, beard);
-            Spot(0, mouthY - 0.027f, 0.036f, 0.022f, beard);
-            foreach (float s in new[] { 1f, -1f }) Spot(s * jawX * 0.82f, mouthY - 0.012f, 0.02f, 0.034f, beard, s * -0.25f);
-            Spot(0, mouthY - 0.05f, 0.034f, 0.008f, Shade(0.75f, 0.8f));
+            float shaved = 0.16f + 0.34f * Math.Clamp(1 - (root.R + root.G + root.B) / 0.6f, 0, 1);
+            var roots = dark ? Mult(0.88f, 0.89f, 0.92f, shaved) : Mult(0.85f, 0.89f, 0.94f, shaved);
+            Spot(0, mouthY + 0.0125f, 0.027f, 0.0085f, roots);
+            Spot(0, mouthY - 0.028f, 0.034f, 0.024f, roots);
+            foreach (float s in new[] { 1f, -1f }) Spot(s * jawX * 0.78f, mouthY - 0.016f, 0.026f, 0.034f, roots, s * -0.3f);
         }
 
-        // ---- Planes: light on the brow, the bridge and tip of the nose, the cheekbones, the chin; shade
-        // beside the nose, in the corners of the eyes, under the nose and the lower lip.
-        Spot(0, eyeY + 0.04f, 0.03f, 0.026f, Lift(0.75f * soft, 1.1f));
+        // ---- Where skin lies so close to skin that little of the sky reaches it: this is shade in any light.
         foreach (float s in new[] { 1f, -1f })
         {
-            Spot(s * 0.029f, eyeY + 0.025f, 0.017f, 0.0055f, Lift(0.45f * (1 - 0.5f * depth), 1.07f), s * -0.05f);
-            if (fem) Spot(s * 0.035f, eyeY - 0.021f, 0.017f, 0.009f, Lift(dark ? 0.6f : 0.9f, 1.13f), s * 0.25f);
-            else Spot(s * 0.04f, eyeY - 0.022f, 0.02f, 0.014f, Lift(dark ? 0.35f : 0.5f, 1.07f), s * 0.2f);
-            Spot(s * 0.0105f, eyeY - 0.006f, 0.0065f, 0.016f, Shade(0.2f, 0.93f));
-            Spot(s * (eyeX - a * 1.02f), openY + 0.0035f, 0.0055f, 0.0075f, Shade(0.6f * ring, 0.84f));
-            Spot(s * (eyeX - 0.006f), openY + 0.0115f, 0.0115f, 0.0045f, Shade(0.45f * ring, 0.88f), s * 0.2f);
-            Spot(s * (eyeX + 0.001f), openY + 0.0088f, 0.0175f, 0.0072f, Shade(0.75f * ring, 0.8f), s * -0.08f);
-            Spot(s * (eyeX + 0.01f), openY + 0.0015f, 0.007f, 0.009f, Shade(0.3f * ring, 0.88f));
-            Spot(s * (eyeX + 0.002f), openY + 0.004f, 0.021f, 0.012f, Shade((fem ? 0.4f : 0.42f) * ring, 0.86f), s * -0.05f);
-            Spot(s * (fem ? 0.0112f : 0.0158f), noseY + 0.0016f, fem ? 0.0032f : 0.0038f, fem ? 0.0052f : 0.006f, fem ? Shade(0.3f, 0.9f) : Shade(0.25f, 0.9f), s * 0.4f);
-            Spot(s * 0.019f, mouthY + 0.0115f, 0.0032f, 0.0105f, Shade(0.3f, 0.9f), s * 0.45f);
-            Spot(s * (fem ? 0.011f : 0.0098f), (eyeY + noseY) / 2 + (fem ? 0 : 0.002f), fem ? 0.007f : 0.0055f, (eyeY - noseY) / (fem ? 2.2f : 1.8f), Shade(fem ? 0.1f : 0.7f, fem ? 0.96f : 0.86f), s * (fem ? 0 : 0.1f));
+            Spot(s * (eyeX - a * 1.05f), openY + 0.0025f, 0.006f, 0.008f, Mult(0.80f, 0.70f, 0.68f, 0.38f * ring));
+            Spot(s * (eyeX + 0.001f), openY + 0.0095f, 0.017f, 0.0055f, Mult(0.84f, 0.75f, 0.73f, 0.35f * ring), s * -0.08f);
+            Spot(s * 0.0142f, noseY + 0.0005f, 0.0035f, 0.007f, Mult(0.84f, 0.72f, 0.69f, 0.4f), s * 0.35f);
+            Spot(s * 0.0068f, noseY - 0.0045f, 0.0045f, 0.0026f, Mult(0.72f, 0.56f, 0.52f, 0.5f), s * 0.25f);
         }
-        if (fem) Spot(0, (eyeY + noseY) / 2 + 0.002f, 0.0035f, (eyeY - noseY) / 2.4f, Lift(dark ? 0.4f : 0.5f, 1.08f));
-        else Spot(0, (eyeY + noseY) / 2 + 0.002f, 0.0032f, (eyeY - noseY) / 2.2f, Lift(dark ? 0.45f : 0.7f, 1.12f));
-        Spot(0, noseY + 0.004f, fem ? 0.0034f : 0.0045f, fem ? 0.0028f : 0.0036f, Lift(fem ? 0.6f * soft : 0.8f, fem ? 1.14f : 1.26f));
-        if (!fem) Spot(0.0006f, noseY + 0.0052f, 0.0022f, 0.0017f, Lift(0.9f, 1.3f));
-        Spot(0, noseY - 0.0098f, 0.0085f, 0.003f, Shade(fem ? 0.35f : 0.55f, 0.87f));
-        if (!fem)
-        {
-            Spot(0, noseY - 0.0012f, 0.0085f, 0.0022f, Shade(0.6f, 0.7f));
-            foreach (float s in new[] { 1f, -1f })
-            {
-                Spot(s * 0.0066f, noseY - 0.0004f, 0.0036f, 0.0016f, Shade(0.6f, 0.6f), s * 0.3f);
-                // The crease round the back of each wing, curving from its top down to the cheek.
-                var crease = new List<Vector2>();
-                for (int i = 0; i <= 16; i++)
-                {
-                    float t = -1.25f + 2.2f * i / 16;
-                    crease.Add(new Vector2(s * 0.0146f + s * MathF.Cos(t) * 0.0056f, noseY + 0.003f + MathF.Sin(t) * 0.0056f * 1.05f));
-                }
-                cv.Stroke(crease, 0.0011f, Shade(0.2f, 0.75f), softOf(cv, 1.6f));
-            }
-        }
-        Spot(0, (noseY + mouthY) / 2 + 0.0005f, 0.0105f, (noseY - mouthY) / 2.4f, Shade(dark ? 0.5f : 0.35f, 0.9f));
-        if (!fem)
-        {
-            Spot(0, (noseY + mouthY) / 2 + 0.001f, 0.0022f, (noseY - mouthY) / 2.8f, Shade(0.55f, 0.88f));
-            foreach (float s in new[] { 1f, -1f }) Spot(s * 0.0042f, (noseY + mouthY) / 2 + 0.0005f, 0.0013f, (noseY - mouthY) / 2.8f, Lift(0.5f, 1.1f), s * -0.12f);
-        }
-        Spot(0, face.LipLow - 0.002f, 0.0115f, 0.0055f, Shade(0.45f, 0.88f));
-        if (fem)
-        {
-            Spot(0, mouthY - 0.024f, 0.011f, 0.0075f, Lift(dark ? 0.2f : 0.35f * soft, 1.08f));
-            foreach (float s in new[] { 1f, -1f }) Spot(s * 0.03f, eyeY - 0.024f, 0.024f, 0.016f, Warm(0.3f + 0.4f * pale), s * 0.2f);
-            Spot(0, noseY + 0.012f, 0.02f, 0.008f, Warm(0.2f + 0.3f * pale));
-            Spot(0, noseY + 0.002f, 0.007f, 0.006f, Warm(0.25f + 0.2f * pale));
-            foreach (float s in new[] { 1f, -1f }) Spot(s * 0.033f, eyeY - 0.028f, 0.02f, 0.014f, Mult(1.12f, 0.9f, 0.92f, 0.45f + 0.35f * pale - 0.15f * depth), s * 0.2f);
-            Spot(0, noseY + 0.003f, 0.0075f, 0.0055f, Mult(1.1f, 0.9f, 0.92f, 0.4f + 0.3f * pale));
-        }
-        else
-        {
-            Spot(0, mouthY - 0.032f, 0.014f, 0.01f, Lift(dark ? 0.25f : 0.3f, 1.06f));
-            foreach (float s in new[] { 1f, -1f }) Spot(s * 0.034f, eyeY - 0.03f, 0.024f, 0.018f, Mult(1.09f, 0.93f, 0.92f, 0.25f + 0.45f * pale - 0.15f * depth), s * 0.2f);
-            Spot(0, noseY + 0.003f, 0.008f, 0.006f, Mult(1.08f, 0.93f, 0.93f, 0.3f + 0.3f * pale));
-        }
-        if (depth > 0.5f)
-        {
-            // On the deepest skin the light planes need help to read at all.
-            float k = (depth - 0.5f) / 0.5f;
-            Ink Glow(float amount, float by) => Mult(by * 1.03f, by, by * 0.94f, amount * k);
-            // (Held to a soft lift: stronger, the planes under the eyes read as pale bands, lighter than the neck.)
-            Spot(0, eyeY + 0.035f, 0.03f, 0.022f, Glow(1, 1.1f));
-            foreach (float s in new[] { 1f, -1f })
-            {
-                Spot(s * 0.034f, eyeY - 0.02f, 0.022f, 0.013f, Glow(1, 1.1f), s * 0.25f);
-                Spot(s * 0.033f, eyeY - 0.03f, 0.024f, 0.017f, Mult(1.08f, 0.96f, 0.93f, 0.5f * k), s * 0.2f);
-                Spot(s * cheekX * 1.15f, (eyeY + mouthY) / 2, 0.02f, 0.06f, Mult(0.86f, 0.8f, 0.78f, 0.7f * k));
-            }
-            Spot(0, (eyeY + noseY) / 2 + 0.002f, 0.0042f, (eyeY - noseY) / 2.3f, Glow(0.9f, 1.1f));
-            Spot(0, noseY + 0.004f, 0.005f, 0.0035f, Glow(0.9f, 1.12f));
-            Spot(0, mouthY - 0.027f, 0.012f, 0.008f, Glow(0.8f, 1.14f));
-        }
-        foreach (float s in new[] { 1f, -1f })
-        {
-            Spot(s * 0.028f, (eyeY + mouthY) / 2 - 0.004f, 0.03f, 0.03f, Mult(1.08f, 0.93f, 0.91f, 0.4f + 0.5f * pale), s * 0.1f);
-            Spot(s * 0.055f * fw, eyeY + 0.01f, 0.014f, 0.03f, Shade(0.25f, 0.92f));
-        }
-        Spot(0, mouthY - 0.002f, 0.018f, 0.012f, Mult(1.04f, 0.96f, 0.95f, 0.3f + 0.3f * pale));
-        if (pale > 0) Spot(0, (eyeY + mouthY) / 2, 0.024f, 0.045f, Mult(0.96f, 0.93f, 0.92f, 0.7f * pale));
+        Spot(0, face.LipLow - 0.0015f, 0.013f, 0.005f, Mult(0.87f, 0.78f, 0.76f, 0.35f));
 
         // The forehead has more yellow in it than the middle of the face; the skin round the eyes is thin and shows violet.
-        Spot(0, eyeY + 0.045f, 0.05f, 0.028f, Mult(1.015f, 1.0f, 0.93f, 0.55f));
-        foreach (float s in new[] { 1f, -1f }) Spot(s * (eyeX - 0.003f), openY - 0.0125f, 0.0135f, 0.005f, dark ? Mult(0.88f, 0.84f, 0.88f, 0.5f) : Mult(0.90f, 0.86f, 0.95f, 0.5f), s * 0.15f);
+        Spot(0, eyeY + 0.045f, 0.05f, 0.028f, Mult(1.01f, 1.0f, 0.94f, 0.5f));
+        foreach (float s in new[] { 1f, -1f }) Spot(s * (eyeX - 0.003f), openY - 0.0125f, 0.0135f, 0.005f, dark ? Mult(0.88f, 0.84f, 0.88f, 0.42f) : Mult(0.91f, 0.87f, 0.94f, 0.42f), s * 0.15f);
         // Wings of the nose, where fine vessels show.
         foreach (float s in new[] { 1f, -1f }) Spot(s * 0.0135f, noseY + 0.002f, 0.0055f, 0.006f, Mult(1.05f, 0.86f, 0.86f, 0.5f));
         // ---- Where the skin is oily: the forehead's middle, the nose, the chin; and where it is dry: the cheeks.
@@ -587,12 +492,12 @@ public static class FacePaint
         if (blush > 0.02f && blushColor != "")
         {
             var tone = Hex.Linear(blushColor);
-            foreach (float s in new[] { 1f, -1f }) Spot(s * 0.036f, eyeY - 0.026f, 0.022f, 0.016f, Toward(tone, 0.08f + blush * 0.36f), s * 0.25f);
+            foreach (float s in new[] { 1f, -1f }) Spot(s * cheekX * 0.6f, eyeY - 0.027f, 0.029f, 0.021f, Toward(tone, 0.05f + blush * 0.30f), s * 0.35f);
             Spot(0, noseY + 0.002f, 0.007f, 0.005f, Toward(tone, blush * 0.15f));
         }
         else if (blush > 0.02f)
         {
-            foreach (float s in new[] { 1f, -1f }) Spot(s * 0.036f, eyeY - 0.026f, 0.021f, 0.015f, Mult(1.1f, 0.8f, 0.8f, (fem ? 0.22f : 0.08f) + blush * 0.5f), s * 0.25f);
+            foreach (float s in new[] { 1f, -1f }) Spot(s * cheekX * 0.6f, eyeY - 0.027f, 0.029f, 0.021f, Mult(1.06f, 0.83f, 0.83f, (fem ? 0.08f : 0.03f) + blush * 0.42f), s * 0.35f);
             Spot(0, noseY + 0.002f, 0.007f, 0.005f, Mult(1.06f, 0.84f, 0.86f, blush * 0.3f));
         }
 
@@ -607,9 +512,9 @@ public static class FacePaint
                 Spot(s * 0.055f * fw, eyeY + 0.03f, 0.012f, 0.02f, Sculpt(0.5f * k));
                 Spot(s * 0.0105f, (eyeY + noseY) / 2, 0.0035f, (eyeY - noseY) / 2.4f, Sculpt(0.45f * k));
                 Spot(s * jawX * 0.9f, mouthY - 0.03f, 0.022f, 0.008f, Sculpt(0.5f * k), s * 0.45f);
-                Spot(s * 0.036f, eyeY - 0.018f, 0.016f, 0.006f, Lift(0.6f * k, 1.12f), s * 0.3f);
+                Spot(s * cheekX * 0.62f, eyeY - 0.018f, 0.018f, 0.007f, Mult(1.13f, 1.12f, 1.10f, 0.5f * k), s * 0.3f);
             }
-            Spot(0, (eyeY + noseY) / 2 + 0.002f, 0.0032f, (eyeY - noseY) / 2.3f, Lift(0.6f * k, 1.12f));
+            Spot(0, (eyeY + noseY) / 2 + 0.002f, 0.0036f, (eyeY - noseY) / 2.3f, Mult(1.13f, 1.12f, 1.10f, 0.5f * k));
         }
 
         var eyesLap = Prof.Lap("face: eyes");
@@ -807,25 +712,6 @@ public static class FacePaint
 
         browsLap.Dispose();
         var restLap = Prof.Lap("face: roll+images");
-        if (!fem)
-        {
-            // A man's face is modelled in deep warm shade, multiplied over what is painted already.
-            Ink Deepen(float r, float g, float b, float alpha) => dark ? new Ink(r, g + (r - g) * 0.3f, b + (r - b) * 0.3f, alpha) : new Ink(r, g, b, alpha);
-            MultiplySpot(cv, 0, eyeY - 0.03f, 0.08f, 0.12f, Deepen(1, 0.97f, 0.975f, 1));
-            foreach (float s in new[] { 1f, -1f }) MultiplySpot(cv, s * 0.016f, noseY + 0.003f, 0.005f, 0.008f, Deepen(0.95f, 0.9f, 0.88f, 0.5f * Form), s * 0.3f);
-            MultiplySpot(cv, 0, noseY - 0.0028f, 0.0095f, 0.0038f, Deepen(0.78f, 0.62f, 0.58f, 0.85f * Form));
-        }
-        // The face rolls away from the light as one rounded form: a single soft radial falloff.
-        {
-            float rx = cheekX * 1.45f, ry = rx * 1.55f;
-            float k = 0.08f * Form;
-            cv.MultiplyRadial(0, (noseY + mouthY) / 2 + 0.004f, rx, ry, f =>
-            {
-                float d = k * Smooth(0.4f, 1, f);
-                return (1 - d * 0.8f, 1 - d * 1.05f, 1 - d * 1.15f);
-            });
-        }
-
         const int S = FacePainting.Size;
         if (depth > 0)
         {
@@ -864,20 +750,79 @@ public static class FacePaint
         }
         var fine = Surfaces.Blocks.TwoChannels(strip.Brows!, strip.Lines!, FacePainting.FineWide, FacePainting.FineHigh);
         restLap.Dispose();
+        var (art, artRect, artColour) = Art(look, face);
         if (System.Environment.GetEnvironmentVariable("HEARTH_FACE_DEBUG") is { Length: > 0 } dir)
         {
             image.SavePng($"{dir}/face-base-{look.Skin.TrimStart('#')}.png");
             overImage?.SavePng($"{dir}/face-over-{look.Skin.TrimStart('#')}.png");
         }
         var lineC = Hex.Linear(fem ? "#1e120c" : "#2c1c13");
+        var (lineA, lineB) = new Hairline(person).Packed(look.Hair == "bald" ? 0 : look.Hair == "buzz" ? 0.9f : 0.75f);
         return new FacePainting
         {
+            LineA = lineA, LineB = lineB, Scalp = new Vector3(hairC.R, hairC.G, hairC.B) * 0.7f,
+            Beard = new Beard(person).Packed, BeardColour = BeardOf(look), Art = art, ArtRect = artRect, ArtColour = artColour,
             Base = image, Fine = fine, Over = overImage, Left = cv.Left, Top = cv.Top, Span = cv.Span,
             FineRect = new Vector4(strip.Left, strip.Top, stripWide, stripHigh),
             Brow = new Vector3(browC.R, browC.G, browC.B), Line = new Vector3(lineC.R, lineC.G, lineC.B),
         };
     }
 
-    /// <summary>A spot laid with the canvas's multiply mode: the base is multiplied by the paint, faded by the spot's falloff.</summary>
-    static void MultiplySpot(Canvas cv, float x, float y, float rx, float ry, Ink p, float turn = 0) => cv.Spot(x, y, rx, ry, p, turn, multiply: true);
+    static Vector3 BeardOf(Appearance look) { var c = Beard.Colour(look); return new Vector3(c.R, c.G, c.B); }
+
+    /// <summary>Paint for show, in its own colour: stripes, dots along the cheekbones, stars, a band across the eyes, painted freckles.</summary>
+    static (Image? Art, Vector4 Rect, Vector3 Colour) Art(Appearance look, Face face)
+    {
+        string kind = look.Text("faceArt", "none"); float much = (float)(look.Slider("faceArtAmount") ?? 0);
+        if (kind == "none" || much <= 0.01f) return (null, default, default);
+        const int W = 512, H = 224; const float Wide = 0.156f;
+        float eyeX = face.EyeX, eyeY = face.EyeY, openY = face.OpenY, top = eyeY + 0.024f;
+        var cv = new Canvas(-Wide / 2, top, Wide, W, H, false, true);
+        cv.Into = cv.Lines;
+        var random = Seeded((int)MathF.Round(eyeX * 1e6f) + 17);
+        static Ink Cover(float a) => new(0, 0, 0, Math.Clamp(a, 0, 1));
+        void Oval(float x, float y, float rx, float ry, float turn, float k)
+        {
+            var o = new List<Vector2>();
+            for (int i = 0; i < 28; i++) { float t = i * MathF.Tau / 28; o.Add(new Vector2(MathF.Cos(t) * rx, MathF.Sin(t) * ry).Rotated(turn) + new Vector2(x, y)); }
+            cv.Fill(o, Cover(k), 0.8f);
+        }
+        void Star(float x, float y, float r)
+        {
+            var o = new List<Vector2>();
+            for (int i = 0; i < 10; i++) { float t = i * MathF.Tau / 10 + MathF.PI / 2, rr = i % 2 == 1 ? r * 0.45f : r; o.Add(new Vector2(x + MathF.Cos(t) * rr, y + MathF.Sin(t) * rr)); }
+            cv.Fill(o, Cover(1), 0.5f);
+        }
+        switch (kind)
+        {
+            case "stripes":
+                foreach (float s in new[] { 1f, -1f }) for (int i = 0; i < 2; i++) Oval(s * face.CheekX * 0.62f, eyeY - 0.024f - i * 0.008f, 0.016f, 0.0019f, s * -0.18f, 1);
+                break;
+            case "dots":
+                foreach (float s in new[] { 1f, -1f }) for (int i = 0; i < 4; i++) Oval(s * (eyeX - 0.004f + i * 0.0085f), eyeY - 0.02f - i * 0.002f + i * i * 0.0008f, 0.0017f, 0.0017f, 0, 1);
+                break;
+            case "stars":
+                Star(eyeX + 0.02f, eyeY - 0.004f, 0.0042f); Star(eyeX + 0.025f, eyeY - 0.014f, 0.0027f); Star(eyeX + 0.016f, eyeY - 0.018f, 0.002f);
+                break;
+            case "band":
+                var band = new List<Vector2>();
+                for (int i = 0; i <= 24; i++) { float u = i / 12f - 1; band.Add(new Vector2(u * 0.075f, openY + 0.0135f - 0.0025f * u * u)); }
+                for (int i = 24; i >= 0; i--) { float u = i / 12f - 1; band.Add(new Vector2(u * 0.075f, openY - 0.0075f - 0.0015f * u * u)); }
+                cv.Fill(band, Cover(0.95f), 1.4f);
+                break;
+            case "freckle-paint":
+                for (int i = 0; i < 90; i++)
+                {
+                    float s = random() < 0.5f ? 1 : -1, x = s * MathF.Pow(random(), 0.8f) * 0.045f, r = 0.0006f + random() * 0.0007f;
+                    Oval(x, eyeY - 0.012f - random() * 0.026f + MathF.Abs(x) * 0.15f, r, r, 0, 0.45f + 0.5f * random());
+                }
+                break;
+        }
+        var bytes = new byte[W * H];
+        for (int i = 0; i < bytes.Length; i++) bytes[i] = (byte)Math.Clamp(cv.Lines![i] * much * 255 + 0.5f, 0, 255);
+        var image = Image.CreateFromData(W, H, false, Image.Format.R8, bytes);
+        image.GenerateMipmaps();
+        var c = Hex.Linear(look.Text("faceArtColor", "#f4f1ec"));
+        return (image, new Vector4(-Wide / 2, top, Wide, Wide * H / W), new Vector3(c.R, c.G, c.B));
+    }
 }
