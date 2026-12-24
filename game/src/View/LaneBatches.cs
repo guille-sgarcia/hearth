@@ -103,7 +103,7 @@ public sealed partial class LaneBatches : Node3D
 
     void Prime(MeshInstance3D mesh, int surface)
     {
-        if (Material(mesh, surface) is not { } mat || _materials.LookOf(mat) is var look && !LanePaint.Plain(mat, look.Kind)) return;
+        if (Material(mesh, surface) is not { } mat || _materials.LookOf(mat) is var look && !LanePaint.Plain(mat, look)) return;
         _materials.Paint.Of(SortOf(look, false));
         _materials.Paint.Of(SortOf(look, true));
     }
@@ -183,7 +183,7 @@ public sealed partial class LaneBatches : Node3D
     }
 
     static StandardMaterial3D? Material(MeshInstance3D mesh, int surface) =>
-        (mesh.MaterialOverride ?? mesh.GetSurfaceOverrideMaterial(surface) ?? mesh.Mesh.SurfaceGetMaterial(surface)) as StandardMaterial3D;
+        LaneMaterials.Authored(mesh.MaterialOverride ?? mesh.GetSurfaceOverrideMaterial(surface) ?? mesh.Mesh.SurfaceGetMaterial(surface));
 
     static LanePaint.Sort SortOf(LaneMaterials.Look look, bool twoSided) => new(twoSided, look.Kind == LaneMaterials.Surface.Foliage, look.SnowHold);
 
@@ -246,7 +246,7 @@ public sealed partial class LaneBatches : Node3D
                 var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
                 if (index.Length == 0) index = Enumerable.Range(0, at.Length).ToArray();
                 var look = _materials.LookOf(mat);
-                var plain = LanePaint.Plain(mat, look.Kind);
+                var plain = LanePaint.Plain(mat, look);
                 var textured = !plain && !mat.Uv1Triplanar;
                 pieces.Add(new Piece
                 {
@@ -259,7 +259,7 @@ public sealed partial class LaneBatches : Node3D
                     Shadow = shadow && mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled,
                     Look = look,
                     Own = plain ? null : mat,
-                    Key = plain ? SortOf(look, false) : mat,
+                    Key = plain ? SortOf(look, false) : _materials.Drawn(mat),
                 });
             }
         }
