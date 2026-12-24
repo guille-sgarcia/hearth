@@ -462,7 +462,7 @@ public sealed class ClothSolver
                 if (!_sat[i] || _free[i] == 0) continue;
                 // (Less and less toward the edge: what hangs over that is left hanging.)
                 float inside = Seat.Edge - Vector3.Dot(Out[i], Seat.Forward);
-                Out[i].Y = MathF.Max(Out[i].Y, Seat.Top - 0.04f - 8 * MathF.Max(0, 0.06f - inside));
+                Out[i].Y = MathF.Max(Out[i].Y, Seat.Top - 0.028f - 8 * MathF.Max(0, 0.06f - inside));
             }
     }
 

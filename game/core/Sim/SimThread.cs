@@ -124,6 +124,8 @@ public sealed class SimSnapshot
     public double Seed { get; internal set; }
     public List<AgentSnapshot> Agents { get; } = new();
     public List<ObjectSnapshot> Objects { get; } = new();
+    /// <summary>The children too small to be about on their own (Family).</summary>
+    public List<InfantSnapshot> Infants { get; } = new();
     public List<string> ActiveChunks { get; } = new();
     /// <summary>The street's calendar, happenings and notices (Town). Shared between snapshots; never edited.</summary>
     public TownView Town { get; internal set; } = TownView.Empty;
@@ -208,12 +210,16 @@ public sealed class SimSnapshot
                 SizeZ = obj.Block?.Sz ?? 0,
             });
         }
+        LittleView.Fill(world, Infants);
         ActiveChunks.Clear();
         ActiveChunks.AddRange(world.ActiveChunks);
         Town = TownView.Of(world);
         Sky = Weathers.WeatherOf(world).Kind;
         Celsius = world.Town != null ? Seasons.TemperatureOf(world) : 12;
     }
+
+    /// <summary>The same moment as another snapshot, for people a view adds of its own.</summary>
+    public void CopyClock(SimSnapshot other) => (Frame, Day, Minute, TimeScale) = (other.Frame, other.Day, other.Minute, other.TimeScale);
 
     static Memory? Newest(Agent agent)
     {

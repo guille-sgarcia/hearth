@@ -246,7 +246,7 @@ public sealed partial class Posing
                 neck.X = n0; head.X = h0;
                 return v;
             }
-            float lo = -0.25f, hi = 0.75f;
+            float lo = -0.4f, hi = 0.75f;
             for (int step = 0; step < 14; step++) { float mid = (lo + hi) / 2; if (Over(mid) < 0) lo = mid; else hi = mid; }
             _pillowFor = Pillow; _pillowTurn = (lo + hi) / 2;
         }

@@ -68,6 +68,7 @@ public static class BuildLife
         ["seat"] = ("sofa", "seat", null),
         ["lounge"] = ("sofa", "lounge", null),
         ["lamp"] = ("lamp", "lamp", null),
+        ["cot"] = ("cot", "cot", null),
     };
 
     static (string Kind, string Fixture, double? Servings)? PropUse(FurniturePiece piece)

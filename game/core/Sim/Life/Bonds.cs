@@ -301,6 +301,7 @@ public static partial class Life
         var tone = closed.Tone;
         var pleasant = tone is not ("fight" or "apology" or "opening" or "breakup");
         var now = Now(world);
+        if (pleasant) Expect.OnTalk(world, closed.MemberIds);
         foreach (var id in closed.MemberIds)
         {
             var me = Find(world, id);
@@ -431,6 +432,8 @@ public static partial class Life
                 "partner" => Wants("partner") ? 34 : 0,
                 "movein" => Wants("movein") ? 34 : 0,
                 "gift" => Wants("gift") ? 30 : 0,
+                "child" or "adopt" => Expect.OfferScore(world, actor, target, id, Wants("child")),
+                "play" => 8 + playful * 10 + (actor.Motives is { } motives ? (100 - motives.Fun) * 0.12 : 0) + (LifeStages.StageOf(actor) == "child" ? 8 : 0),
                 "breakup" => mine.Resentment >= 55 || about <= -45 ? 40 : double.NegativeInfinity,
                 _ when id.StartsWith("opening:", StringComparison.Ordinal) => 12,
                 _ => double.NegativeInfinity,
@@ -459,6 +462,10 @@ public static partial class Life
         {
             case "breakup":
                 return SocialReply.Accept($"{name} takes it hard.");
+            case "child" or "adopt":
+                return Expect.Answer(world, actor, target, b, emotion);
+            case "play":
+                return emotion is "angry" or "sad" || target.Needs.Energy < 15 ? SocialReply.Refuse($"{name} doesn't feel like playing.") : SocialReply.Accept($"{name} is up for it.");
             case "gift" or "present":
                 return emotion == "angry" ? SocialReply.Refuse($"{name} won't take it.") : SocialReply.Accept($"{name} is touched.");
             case "fond" when !LifeStages.RomanceFits(world, actor, target) || Taken(world, target.Id, actor.Id):
@@ -502,7 +509,11 @@ public static partial class Life
         var romance = RomanceOf(world, actor.Id, target.Id);
         var fits = LifeStages.RomanceFits(world, actor, target);
         if (!fits || Taken(world, actor.Id, target.Id)) offers.RemoveAll((offer) => offer.Id == "fond");
+        // Nobody has it out with a child, and a child is never anybody's enemy.
+        if (Grown.Is(actor) != Grown.Is(target)) offers.RemoveAll((offer) => offer.Id == "argue");
         if (pose == "work") return;
+        if (Family.On(world) && (LifeStages.StageOf(actor) == "child" || LifeStages.StageOf(target) == "child") && mine.Friendship >= 12) offers.Add(new("play", "Play together"));
+        Expect.Offers(world, actor, target, offers);
         if (fits && (romance == "flirting" && mine.Attraction >= 50 || Committed(romance))) offers.Add(new("kiss", "Kiss"));
         if (romance == "dating" && Now(world) - (BondOf(world, actor.Id, target.Id)?.RomanceSince ?? 0) >= 1440) offers.Add(new("partner", "Ask to be partners"));
         if (romance == "partners" && actor.HouseholdId != target.HouseholdId && !LifeStages.Young(actor.Life.Stage)) offers.Add(new("movein", "Ask to move in together"));
@@ -595,9 +606,14 @@ public static partial class Life
                 Wants.Fulfil(world, target, (want) => want.Kind == "movein" && want.Target == actor.Id);
                 break;
             case "gift":
-                Spend(world, actor, 2);
-                Feedback.Money(world, actor.Id, -2, "A small gift");
-                Remember(world, target, "gift", $"{a} brought me a gift", actor.Id, 0.7, 56);
+                // A child draws a picture; a grown-up buys something small.
+                var drawn = Family.On(world) && LifeStages.StageOf(actor) == "child";
+                if (!drawn)
+                {
+                    Spend(world, actor, 2);
+                    Feedback.Money(world, actor.Id, -2, "A small gift");
+                }
+                Remember(world, target, "gift", drawn ? $"{a} drew me a picture" : $"{a} brought me a gift", actor.Id, 0.7, 56);
                 SocialModel.Nudge(world, target.Id, actor.Id, ("friendship", 5), ("closeness", 3));
                 Wants.Fulfil(world, actor, (want) => want.Kind is "gift" or "make_up" && want.Target == target.Id);
                 break;
@@ -612,6 +628,12 @@ public static partial class Life
             case "apology":
                 Wants.Fulfil(world, actor, (want) => want.Kind == "make_up" && want.Target == target.Id);
                 break;
+            case "child" or "adopt":
+                Expect.Accepted(world, actor, target, b);
+                break;
+            case "play":
+                Upbringing.Played(world, actor, target);
+                break;
             case "breakup":
                 Breakup(world, actor, target);
                 break;
@@ -622,6 +644,11 @@ public static partial class Life
     public static void OnRefused(World world, Agent actor, Agent target, string b, bool snub)
     {
         if (!On(world) || actor.Life == null) return;
+        if (b is "child" or "adopt")
+        {
+            Expect.Refused(world, actor, target);
+            return;
+        }
         var romantic = b is "fond" or "kiss" or "partner" or "movein";
         if (!snub && !romantic) return;
         var t = First(target);
@@ -696,6 +723,19 @@ public static partial class Life
         }
         bond.Mover = null;
         bond.LeftHome = null;
+    }
+
+    /// <summary>Two people who come to the lane together: their bond as it stands.</summary>
+    public static void Couple(World world, Agent a, Agent b, string romance)
+    {
+        var bond = BondOf(world, a.Id, b.Id);
+        if (bond == null)
+        {
+            var (lo, hi) = Pair(a.Id, b.Id);
+            bond = new PairBond { A = lo, B = hi };
+            world.Life!.Bonds.Add(bond);
+        }
+        (bond.Stage, bond.Romance, bond.Since, bond.RomanceSince) = ("close_friend", romance, Now(world) - 14 * 1440, Now(world) - 14 * 1440);
     }
 
     static void MoveIn(World world, Agent actor, Agent target, PairBond bond)
@@ -781,6 +821,7 @@ public static partial class Life
         if (from != null && !emptied) NoteDeparture(world, agent, fromId);
         NoteArrival(world, agent, to.Id, quiet);
         Furnish.Settle(world, to.Id);
+        Family.OnMoved(world, agent, fromId);
     }
 }
 

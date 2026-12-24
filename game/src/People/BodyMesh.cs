@@ -88,6 +88,7 @@ public static class BodyMesh
             // is taken between plain normals of the moved and the rest hand (handMorph in human.ts).
             var name = HandShapes[i - faces];
             d = HumanMorph.HandDeltas(asset, name[..^1], name[^1..]);
+            for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
             var movedH = new float[P.Length];
             for (int k = 0; k < movedH.Length; k++) movedH[k] = P[k] + d[k];
             var hn = HumanMorph.WeldedNormals(asset, movedH);

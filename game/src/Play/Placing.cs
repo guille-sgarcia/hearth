@@ -228,6 +228,9 @@ public static class Placing
             var bedYaw = MathF.Atan2((float)(obj.UseX - obj.X), (float)(obj.UseZ - obj.Z));
             return new Placement { X = (float)obj.X, Z = (float)obj.Z, Yaw = bedYaw, Kind = PoseKind.Sleep, InBed = true, Seat = 0.53f };
         }
+        if (clip == "sleep" && obj.Kind == "cot")
+            // (Only the little ones: along the cot, on its low mattress.)
+            return new Placement { X = (float)obj.X, Z = (float)obj.Z, Yaw = MathF.Atan2(dx, dz) + MathF.PI / 2, Kind = PoseKind.Sleep, Seat = 0.47f };
         if (clip == "answer")
             return new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = (float)agent.Yaw, Kind = PoseKind.Idle };
         if (clip == "tidy")

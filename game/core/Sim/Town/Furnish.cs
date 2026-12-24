@@ -90,8 +90,20 @@ public static class Furnish
         new("orchard-spare-bed-3", "bed", "orchard-house", "Orchard box-room bed", 21.15, -16.0, 23.0, -16.0, 1.98, 1.12, "bedroom/single-bed.glb"),
     };
 
-    /// <summary>Everything a house can have been given: the lane's own, a new game's comforts and the newcomers'.</summary>
-    public static IEnumerable<Piece> Every => PIECES.Concat(COMFORTS).Concat(SPARES);
+    /// <summary>Where a cot stands while a house has a baby or a toddler (core/Sim/Family): each clear of the walls, the doors, every other piece and where those are used from.</summary>
+    public static readonly IReadOnlyList<Piece> COTS = new Piece[]
+    {
+        new("ash-cot", "cot", "ash-house", "Ash cot", 11.45, 7.6, 11.45, 6.82, 1.24, 0.72, "bedroom/cot.glb"),
+        new("birch-cot", "cot", "birch-house", "Birch cot", -8.75, 8.55, -8.75, 9.33, 1.24, 0.72, "bedroom/cot.glb"),
+        new("cedar-cot", "cot", "cedar-house", "Cedar cot", -28.7, 11.5, -28.7, 10.72, 1.24, 0.72, "bedroom/cot.glb"),
+        new("maple-cot", "cot", "maple-house", "Maple cot", 15.45, -21.2, 14.67, -21.2, 0.72, 1.24, "bedroom/cot.glb"),
+        new("willow-cot", "cot", "willow-house", "Willow cot", -9.4, -23.45, -9.4, -22.67, 1.24, 0.72, "bedroom/cot.glb"),
+        new("moss-cot", "cot", "moss-house", "Moss cot", -25.8, -22.45, -25.8, -21.67, 1.24, 0.72, "bedroom/cot.glb"),
+        new("orchard-cot", "cot", "orchard-house", "Orchard cot", 31.45, -20.2, 30.67, -20.2, 0.72, 1.24, "bedroom/cot.glb"),
+    };
+
+    /// <summary>Everything a house can have been given: the lane's own, a new game's comforts, the newcomers' and a cot.</summary>
+    public static IEnumerable<Piece> Every => PIECES.Concat(COMFORTS).Concat(SPARES).Concat(COTS);
 
     static readonly string[] KEYS = { "id", "kind", "chunkId", "label", "x", "z", "yaw", "useX", "useZ", "block", "servings", "fixture", "lit", "occupantId" };
 
@@ -101,7 +113,7 @@ public static class Furnish
     public static bool IsSpare(string id) => SPARES.Any((piece) => piece.Id == id);
 
     /// <summary>In a house only if this world was given it: a newcomer's bed, or a new game's comfort.</summary>
-    public static bool IsExtra(string id) => IsSpare(id) || COMFORTS.Any((piece) => piece.Id == id);
+    public static bool IsExtra(string id) => IsSpare(id) || COTS.Any((piece) => piece.Id == id) || COMFORTS.Any((piece) => piece.Id == id);
 
     static readonly HashSet<string> ARMCHAIRS = COMFORTS.Where((piece) => piece.As == "seat").Select((piece) => piece.Id).ToHashSet();
 
@@ -191,6 +203,29 @@ public static class Furnish
         if (Have("sink", "shower", "tub") == 0) Bring(world, house, "sink");
     }
 
+    /// <summary>A little one lives here: see that there is a cot.</summary>
+    public static void Cot(World world, string householdId)
+    {
+        var house = world.Households.FirstOrDefault((item) => item.Id == householdId)?.HomeChunkId;
+        if (house == null || world.Objects.Any((obj) => obj.Kind == "cot" && obj.ChunkId == house)) return;
+        if (EditsHouse(world, house)) BuildLife.PublishHousehold(world);
+        Bring(world, house, "cot");
+    }
+
+    /// <summary>The last little one has a bed now: the cot is put away.</summary>
+    public static void PackCot(World world, string householdId)
+    {
+        var house = world.Households.FirstOrDefault((item) => item.Id == householdId)?.HomeChunkId;
+        if (house == null) return;
+        foreach (var cot in world.Objects.Where((obj) => obj.Kind == "cot" && obj.ChunkId == house).ToList())
+        {
+            foreach (var agent in world.Agents)
+                if (Channels.RunningActivities(agent).Any((action) => action.ObjectId == cot.Id || action.Next?.ObjectId == cot.Id)) Actions.CancelAction(world, agent);
+            // (One stood there by build mode is a piece of the house, and stays.)
+            if (!cot.Id.StartsWith("raised-", StringComparison.Ordinal)) world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
+        }
+    }
+
     static bool EditsHouse(World world, string house) => world.Building is { } model && model.AdoptedStructureId == house && model.Walls.Count > 0;
 
     static void NoteShort(TownState town, string home, bool isShort)
@@ -205,7 +240,7 @@ public static class Furnish
     {
         if (!EditsHouse(world, house))
         {
-            var spot = SPARES.FirstOrDefault((piece) => piece.ChunkId == house && piece.Kind == kind && !world.Objects.Any((obj) => obj.Id == piece.Id));
+            var spot = (kind == "cot" ? COTS : SPARES).FirstOrDefault((piece) => piece.ChunkId == house && piece.Kind == kind && !world.Objects.Any((obj) => obj.Id == piece.Id));
             // (A new list, as a publish makes one: what is cached by it sees the change.)
             if (spot != null) world.Objects = world.Objects.Append(ObjectOf(spot)).ToList();
             return spot != null;
@@ -223,6 +258,7 @@ public static class Furnish
     {
         "bed" => ("bed", "bed", 1.15, 1.85),
         "cupboard" => ("cupboard", "cupboard", 0.7, 0.55),
+        "cot" => ("prop", "bedroom/cot", 1.26, 0.74),
         _ => ("prop", "sink", 1.3, 0.58),
     };
 
