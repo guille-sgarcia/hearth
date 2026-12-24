@@ -33,21 +33,28 @@ public sealed class MotionScript
         what();
     }
 
-    /// <summary>Sit on the side of a bed, lie down in it as it is drawn, get up at <paramref name="until"/>. (Standing on <paramref name="floor"/>.)</summary>
+    /// <summary>
+    /// Back onto a bed from its foot, legs up, lie down in it, sit up at <paramref name="until"/> and get off it, as the
+    /// game has it (0.9 s in, 0.7 s out). (Standing on <paramref name="floor"/>.)
+    /// </summary>
     public static MotionScript InBed(BedShape bed, float floor, float until)
     {
         int lay = 0;
+        var way = new Vector2(MathF.Sin(bed.Yaw), MathF.Cos(bed.Yaw));
+        var foot = bed.Head + way * (bed.Length + 0.35f);
         return new MotionScript
         {
-            Name = "bed", Seconds = until + 2, From = 0.4f, To = until + 1.5f, Bed = bed.Top - floor, Ground = (_, _) => floor,
+            Name = "bed", Seconds = until + 2, From = 0.1f, To = until + 1.5f, Bed = bed.Top - floor, Ground = (_, _) => floor,
             Drive = (p, t) =>
             {
-                if (t <= 0) { lay = 0; p.SetPose(PoseKind.Sit, 0); }
-                p.SeatHeight = bed.Top - floor;
-                var o = p.LieOn(bed, floor, true);
+                if (t <= 0) { lay = 0; p.SetPose(PoseKind.Idle, 0); }
+                float u = t < until ? Mixer<int>.Smooth((t - 0.1f) / 0.9f) : 1 - Mixer<int>.Smooth((t - until) / 0.7f);
+                var o = p.SitUpOn(bed, floor, true, bed.Top, foot, Math.Clamp((u - 0.15f) / 0.75f, 0, 1));
                 p.MoveTo(o.X, o.Y, bed.Yaw);
-                Once(p, t, 0.4f, ref lay, 0, () => p.SetPose(PoseKind.Sleep, 0.5f));
-                Once(p, t, until, ref lay, 1, () => p.SetPose(PoseKind.Sit, 0.35f));
+                if (t < until && u > 0.3f) Once(p, t, 0, ref lay, 0, () => p.SetPose(PoseKind.Sit, 0.5f));
+                Once(p, t, 1, ref lay, 1, () => p.SetPose(PoseKind.Sleep, 0.5f));
+                Once(p, t, until, ref lay, 2, () => p.SetPose(PoseKind.Sit, 0.5f));
+                if (t > until && u < 0.35f) Once(p, t, 0, ref lay, 3, () => p.SetPose(PoseKind.Idle, 0.35f));
             },
         };
     }
@@ -66,7 +73,7 @@ public sealed class MotionScript
             Name = name, Seconds = clip.Seconds + 1, From = 0.4f, To = clip.Seconds + 0.6f, Seat = seat,
             Drive = (p, t) =>
             {
-                if (t <= 0) { done = 0; p.SetPose(kind, 0); if (kind == PoseKind.Talk) p.Anim.Talking = false; }
+                if (t <= 0) { done = 0; p.Posing.LegsUp = false; p.SetPose(kind, 0); if (kind == PoseKind.Talk) p.Anim.Talking = false; }
                 p.MoveTo(0, 0, 0);
                 Once(p, t, 0.4f, ref done, 0, () => p.Anim.Gesture(clip));
             },
@@ -95,7 +102,7 @@ public sealed class MotionScript
             Name = "sit", Seconds = 5.6f, From = 0.4f, To = 5.2f, Seat = 0.46f,
             Drive = (p, t) =>
             {
-                if (t <= 0) { sat = 0; p.SetPose(PoseKind.Idle, 0); }
+                if (t <= 0) { sat = 0; p.Posing.LegsUp = false; p.SetPose(PoseKind.Idle, 0); }
                 // (The sim's own way onto a seat, 0.9 s in and 0.7 s out, as Placing has it: down while they back onto it, up as they leave.)
                 float u = t < 3 ? Mixer<int>.Smooth((t - 0.3f) / 0.9f) : 1 - Mixer<int>.Smooth((t - 3.6f) / 0.7f);
                 p.MoveTo(0, 0.35f * (1 - Mixer<int>.Smooth(u / 0.72f)), 0);

@@ -602,7 +602,7 @@ public static class Outfit
                 while (r < 0.45f && f.Sample(from.X + way.X * r, MathF.Max(from.Y, hem + 0.006f), from.Z + way.Z * r) < 0) r += 0.004f;
                 return r - 0.003f;
             }
-            var cloth = new SkirtCloth(person, Bone.Count + d.Bones.Count, SkirtRows(kind, style), side, deep, top, hem, Surface, (p, b, w, o) => weigher.Weigh(p.X, p.Y, p.Z, b, w, o));
+            var cloth = new SkirtCloth(person, Bone.Count + d.Bones.Count, SkirtRows(kind, style), side, deep, top, hem, Surface, (p, b, w, o) => weigher.Weigh(p.X, p.Y, p.Z, b, w, o), name == "mini" ? 0.6f : name == "skirt" ? 0.25f : 0);
             if (name == "dress") cloth.Seam = 0.05f;
             d.Bones.AddRange(cloth.Bones(name));
             d.Swings.Add(cloth);

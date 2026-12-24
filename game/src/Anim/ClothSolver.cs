@@ -57,7 +57,7 @@ public sealed class ClothSolver
     /// <summary>A body moved further than this in one frame, or faster than this (m/s), was put there: the cloth goes with it.</summary>
     public const float Leap = 0.45f, LeapSpeed = 9f;
 
-    struct Link { public int A, B; public float Rest, Pull, Push, Wa, Wb; }
+    struct Link { public int A, B; public float Rest, Pull, Push, Wa, Wb, Cut, Ease; }
 
     public readonly int Count;
     /// <summary>Where the skinned pose puts each point this frame (set before <see cref="Advance"/>).</summary>
@@ -92,7 +92,7 @@ public sealed class ClothSolver
     readonly Capsule[] _bodyWas, _bodyAt, _bodyLast;
     readonly float[] _free, _leash, _hold, _air;
     readonly int[] _anchor;
-    readonly float[] _reach;
+    readonly float[] _reach, _reachCut, _reachEase;
     /// <summary>How far into (negative) or off each capsule each point may be: never asked to stand further off than it is cut.</summary>
     readonly float[] _stand;
     readonly uint[] _near;
@@ -115,7 +115,7 @@ public sealed class ClothSolver
         Target = new Vector3[points]; Ride = new Vector3[points]; _rode = new Vector3[points]; Out = new Vector3[points];
         _p = new Vector3[points]; _was = new Vector3[points]; _began = new Vector3[points]; _from = new Vector3[points]; _off = new Vector3[points]; _offWas = new Vector3[points];
         _free = new float[points]; _leash = new float[points]; _hold = new float[points]; _air = new float[points];
-        _anchor = new int[points]; _reach = new float[points];
+        _anchor = new int[points]; _reach = new float[points]; _reachCut = new float[points]; _reachEase = new float[points];
         Array.Fill(_free, 1f); Array.Fill(_leash, 1f); Array.Fill(_air, 1f); Array.Fill(_anchor, -1);
         FenceAt = new Vector3[points]; FenceOut = new Vector3[points]; FenceBy = new float[points]; _fenceAt = new Vector3[points]; _fenceOut = new Vector3[points];
         Body = new Capsule[capsules]; _bodyWas = new Capsule[capsules]; _bodyAt = new Capsule[capsules]; _bodyLast = new Capsule[capsules];
@@ -132,9 +132,19 @@ public sealed class ClothSolver
     /// <summary>How far a point may leave its target, how hard it is drawn back to it (0..1 a step), and how much air it takes.</summary>
     public void Rule(int i, float leash, float hold = 0, float air = 1) { _leash[i] = leash; _hold[i] = hold; _air[i] = air; }
     /// <summary>A point hangs from another by no more than this length of cloth, however few passes run.</summary>
-    public void Hang(int i, int from, float length) { _anchor[i] = from; _reach[i] = length; }
+    public void Hang(int i, int from, float length, float ease = 0) { _anchor[i] = from; _reach[i] = _reachCut[i] = length; _reachEase[i] = ease; }
     /// <summary>Tie two points: <paramref name="pull"/> and <paramref name="push"/> are how much of a stretch or a squeeze one pass takes out.</summary>
-    public void Tie(int a, int b, float rest, float pull = 1, float push = 1) => _adding.Add(new Link { A = a, B = b, Rest = rest, Pull = pull, Push = push });
+    /// <param name="ease">How much longer it is when the cloth is let out all the way (<see cref="Loosen"/>), as a share.</param>
+    public void Tie(int a, int b, float rest, float pull = 1, float push = 1, float ease = 0) => _adding.Add(new Link { A = a, B = b, Rest = rest, Cut = rest, Pull = pull, Push = push, Ease = ease });
+    float _loose;
+    /// <summary>Let the cloth out by its ties' ease: 0 as it is cut, 1 all of it (a skirt tugged down over the lap).</summary>
+    public void Loosen(float t)
+    {
+        if (t == _loose) return;
+        _loose = t;
+        for (int k = 0; k < _links.Length; k++) if (_links[k].Ease != 0) _links[k].Rest = _links[k].Cut * _size * (1 + _links[k].Ease * t);
+        for (int i = 0; i < Count; i++) if (_reachEase[i] > 0) _reach[i] = _reachCut[i] * _size * (1 + _reachEase[i] * t);
+    }
     /// <summary>Keep the middle between two tied points out of the body too (a limb is narrower than the grid is wide).</summary>
     public void Between(List<(int, int)> pairs) => _between = pairs.ToArray();
 
@@ -384,6 +394,8 @@ public sealed class ClothSolver
                 // (Just over it too: the body would press it in, and the seat throw it out again.)
                 _sat[i] = true;
                 if (down <= 0) continue;
+                // (Well under a seat they have settled on, it is held there by them: it lies still.)
+                if (rub && down > 0.02f && _lain > 0.7f) _pinched[i] = 120;
                 if (down <= inside || down < 0.05f)
                 {
                     // (Eased up where it starts well under the top: a seat slides in under cloth, it does not throw it.)

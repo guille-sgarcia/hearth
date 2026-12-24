@@ -327,6 +327,37 @@ public sealed class Holes
     }
 }
 
+/// <summary>
+/// How much thigh a seated skirt or dress leaves bare to people in front of it: of the skin it covers standing, what is
+/// seen (cm², the mean of ten views: five round the front, from a standing and from a seated eye's height).
+/// </summary>
+public static class Bared
+{
+    public static double Of(Mannequin m, MotionScript script, float at, Action<int, Raster>? shown = null)
+    {
+        const float away = 2.6f;
+        var cloth = m.Meshes.Where(s => s.Name is "skirt" or "mini" or "dress").ToList();
+        if (cloth.Count == 0) return 0;
+        for (int f = 0; f <= at * 60; f++) m.Step(script, f / 60f, 1 / 60f);
+        m.Skin();
+        float hem = cloth.Min(c => c.Index.Min(v => c.Rest[v].Y));
+        var r = new Raster(220, 220);
+        var focus = m.Puppet.Skeleton * m.Puppet.Posing.Frames()[Bone.Hips].Origin + new Vector3(0, -0.05f, 0.15f);
+        double sum = 0;
+        for (int view = 0; view < 10; view++)
+        {
+            float yaw = (view % 5 - 2) * 0.45f;
+            r.Look(focus + new Vector3(MathF.Sin(yaw) * away, view < 5 ? 1.0f : 0.45f, MathF.Cos(yaw) * away), focus, 20);
+            foreach (var s in m.Meshes)
+                if (!s.IsHair) r.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided, v => s.IsBody && s.Rest[v].Y > hem && s.Bones[v * 4] is (Bone.LegL or Bone.LegR) ? 2 : 1);
+            if (view == 0) shown?.Invoke(view, r);
+            int count = r.Seen.Count(k => k == 2);
+            sum += count / Math.Pow(r.PerMetre(away), 2) * 1e4;
+        }
+        return sum / 10;
+    }
+}
+
 /// <summary>A garment's triangles in a grid, to look along a short ray.</summary>
 public sealed class TriangleGrid
 {
