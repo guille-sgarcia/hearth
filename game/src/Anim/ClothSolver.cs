@@ -88,7 +88,7 @@ public sealed class ClothSolver
     public float Skin = 0.006f;
     public int Passes = 2;
 
-    readonly Vector3[] _fenceAt, _fenceOut, _rode, _p, _was, _from, _off, _offWas;
+    readonly Vector3[] _fenceAt, _fenceOut, _rode, _p, _was, _began, _from, _off, _offWas;
     readonly Capsule[] _bodyWas, _bodyAt, _bodyLast;
     readonly float[] _free, _leash, _hold, _air;
     readonly int[] _anchor;
@@ -97,6 +97,8 @@ public sealed class ClothSolver
     readonly float[] _stand;
     readonly uint[] _near;
     readonly bool[] _sat;
+    /// <summary>For how many steps yet a point counts as pinched between the body and what it is on.</summary>
+    readonly byte[] _pinched;
     readonly Vector4[] _q;
     Link[] _links = [];
     (int A, int B)[] _between = [];
@@ -111,7 +113,7 @@ public sealed class ClothSolver
     {
         Count = points;
         Target = new Vector3[points]; Ride = new Vector3[points]; _rode = new Vector3[points]; Out = new Vector3[points];
-        _p = new Vector3[points]; _was = new Vector3[points]; _from = new Vector3[points]; _off = new Vector3[points]; _offWas = new Vector3[points];
+        _p = new Vector3[points]; _was = new Vector3[points]; _began = new Vector3[points]; _from = new Vector3[points]; _off = new Vector3[points]; _offWas = new Vector3[points];
         _free = new float[points]; _leash = new float[points]; _hold = new float[points]; _air = new float[points];
         _anchor = new int[points]; _reach = new float[points];
         Array.Fill(_free, 1f); Array.Fill(_leash, 1f); Array.Fill(_air, 1f); Array.Fill(_anchor, -1);
@@ -119,7 +121,7 @@ public sealed class ClothSolver
         Body = new Capsule[capsules]; _bodyWas = new Capsule[capsules]; _bodyAt = new Capsule[capsules]; _bodyLast = new Capsule[capsules];
         _stand = new float[points * capsules];
         _near = new uint[points];
-        _sat = new bool[points];
+        _sat = new bool[points]; _pinched = new byte[points];
         _q = new Vector4[points];
         Array.Fill(_stand, float.PositiveInfinity);
     }
@@ -140,7 +142,11 @@ public sealed class ClothSolver
     /// Once every link is in: how the cloth lies on the body as it is cut (<see cref="Target"/> and <see cref="Body"/>
     /// at rest), so a proxy larger than the body there does not push the cloth off it.
     /// </summary>
-    public void Cut()
+    /// <param name="least">
+    /// By point and capsule, the least it stands off all the same (null: nothing): where the pattern itself runs into a leg,
+    /// which the rest pose stands apart, the cloth is held off that leg from the first frame.
+    /// </param>
+    public void Cut(Func<int, int, float>? least = null)
     {
         _adding.RemoveAll(k => _free[k.A] + _free[k.B] == 0);
         _links = _adding.ToArray();
@@ -149,7 +155,7 @@ public sealed class ClothSolver
         _fenced = Array.Exists(FenceBy, f => f > 0);
         for (int i = 0; i < Count; i++)
             for (int c = 0; c < Body.Length; c++)
-                _stand[i * Body.Length + c] = MathF.Min(Skin, Body[c].Distance(Target[i], out _, out _) - 0.001f);
+                _stand[i * Body.Length + c] = MathF.Min(Skin, MathF.Max(least?.Invoke(i, c) ?? float.NegativeInfinity, Body[c].Distance(Target[i], out _, out _) - 0.001f));
     }
 
     float _size = 1;
@@ -253,6 +259,7 @@ public sealed class ClothSolver
         {
             var target = Vector3.Lerp(_from[i], Target[i], at);
             var p = _p[i];
+            _began[i] = p + carried;
             if (_free[i] == 0) { _was[i] = p; _p[i] = target; continue; }
             var move = p - _was[i];
             float drag = Drag * _air[i] * h;
@@ -275,9 +282,18 @@ public sealed class ClothSolver
             }
             if (pass == Passes - 1) Collide(_bodyAt, seat, _p, true, true);
         }
+        // (Pinched between the seat and a sitter who stays, a point could go to and fro between the two for ever: it creeps to rest.)
+        float creep = _lain <= 0 ? 1 : MathF.Max(0.0008f, 0.02f - _lain * 0.02f);
         for (int i = 0; i < Count; i++)
         {
             var target = Vector3.Lerp(_from[i], Target[i], at);
+            if (_sat[i] && _pinched[i] > 0)
+            {
+                _pinched[i]--;
+                var went = _p[i] - _began[i];
+                float far = went.Length();
+                if (far > creep) _p[i] = _began[i] + went * (creep / far);
+            }
             if (_free[i] != 0)
             {
                 var o = _p[i] - target;
@@ -391,6 +407,7 @@ public sealed class ClothSolver
                 {
                     // Sat on: the seat has it, and the body may not press it down into that (the two would throw it to and fro).
                     // It is let out sideways from under a round edge, and lies still between the two in the middle.
+                    if (rub) _pinched[i] = 120;
                     float level = MathF.Sqrt(way.X * way.X + way.Z * way.Z);
                     if (level > 0.6f) at -= new Vector3(way.X, 0, way.Z) * (d / (level * level));
                     if (rub) _was[i] = Vector3.Lerp(_was[i], at, 0.5f);
@@ -419,7 +436,8 @@ public sealed class ClothSolver
             {
                 int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(mid, out var way, out _) - MathF.Min(_stand[a * caps + c], _stand[b * caps + c]);
-                if (d < 0) mid -= way * d;
+                if (d >= 0) continue;
+                mid -= way * d;
             }
             var push = mid - was;
             if (push == Vector3.Zero) continue;

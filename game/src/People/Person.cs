@@ -16,12 +16,15 @@ public sealed class Motion
     public bool Primed;
     public float Tx, Tz, Still, X, Z, Vx, Vz, Ax, Az, Pitch, Roll, PitchV, RollV;
 
+    /// <summary>How fast the drawn place itself went last frame.</summary>
+    float _wentX, _wentZ;
+
     public const float TrackSnap = 0.75f;
-    const float StillAfter = 0.11f, TrackTime = 0.07f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
+    const float StillAfter = 0.11f, TrackTime = 0.07f, StopTime = 0.1f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
 
     public static Motion Fresh(float x, float z) => new() { Primed = true, Tx = x, Tz = z, X = x, Z = z };
 
-    void Reset(float x, float z) { var f = Fresh(x, z); Primed = true; Tx = x; Tz = z; Still = 0; X = x; Z = z; Vx = Vz = Ax = Az = Pitch = Roll = PitchV = RollV = 0; _ = f; }
+    void Reset(float x, float z) { var f = Fresh(x, z); Primed = true; Tx = x; Tz = z; Still = 0; X = x; Z = z; _wentX = _wentZ = Vx = Vz = Ax = Az = Pitch = Roll = PitchV = RollV = 0; _ = f; }
 
     public void Track(float x, float z, float dt)
     {
@@ -36,13 +39,16 @@ public sealed class Motion
         Tx = x; Tz = z;
         if (Still > StillAfter)
         {
-            float ease0 = 1 - MathF.Exp(-h / TrackTime);
+            // (Settling from how the body was really moving: the filter's own idea of the speed lags it by a good deal in a
+            // sharp stop, and going by that threw the whole body.)
+            Spring sx = new(X) { Velocity = _wentX }, sz = new(Z) { Velocity = _wentZ };
+            X = sx.Step(x, StopTime, h); Z = sz.Step(z, StopTime, h);
+            _wentX = sx.Velocity; _wentZ = sz.Velocity;
             float fade = MathF.Exp(-h / 0.05f);
             Ax += ((Vx * fade - Vx) / h - Ax) * (1 - MathF.Exp(-h / 0.12f));
             Az += ((Vz * fade - Vz) / h - Az) * (1 - MathF.Exp(-h / 0.12f));
             Vx *= fade; Vz *= fade;
-            X += (x - X) * ease0; Z += (z - Z) * ease0;
-            if (MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f) { X = x; Z = z; }
+            if (MathF.Sqrt(Vx * Vx + Vz * Vz) < 0.05f && MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f) { X = x; Z = z; Vx = Vz = 0; }
             return;
         }
         float alpha = 1 - MathF.Exp(-h / TrackTime);
@@ -54,7 +60,9 @@ public sealed class Motion
         Ax += ((vx - Vx) / h - Ax) * ease;
         Az += ((vz - Vz) / h - Az) * ease;
         Vx = vx; Vz = vz;
+        float wasX = X, wasZ = Z;
         X = px + alpha * rx; Z = pz + alpha * rz;
+        _wentX = (X - wasX) / h; _wentZ = (Z - wasZ) / h;
         if (MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f && MathF.Sqrt(vx * vx + vz * vz) < 0.05f) { X = x; Z = z; Vx = 0; Vz = 0; }
     }
 
@@ -346,7 +354,7 @@ public partial class Person : Node3D
     /// <summary>Lying (Sleep): how far the pillow stands over that (metres; NaN: the head lies as the pose has it).</summary>
     public float PillowRise { get => Puppet.PillowRise; set => Puppet.PillowRise = value; }
     /// <summary>Lie down on a bed as it is drawn; <paramref name="floor"/> is the ground this stands on. Returns where to stand for it.</summary>
-    public Vector2 LieOn(in BedShape bed, float floor) => Puppet.LieOn(bed, floor);
+    public Vector2 LieOn(in BedShape bed, float floor, bool covered = false) => Puppet.LieOn(bed, floor, covered);
     /// <summary>When the ground under the two feet differs (a step, a slope), each foot stands on its own ground.</summary>
     public bool PlantFeet { get => Puppet.PlantFeet; set => Puppet.PlantFeet = value; }
 

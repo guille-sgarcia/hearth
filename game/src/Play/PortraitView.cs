@@ -42,7 +42,8 @@ public partial class PortraitView : SubViewport
     /// <summary>Puts every mesh that enters <paramref name="people"/> on the portrait's layer too.</summary>
     public static void Watch(SceneTree tree, Node people) => tree.NodeAdded += (node) =>
     {
-        if (node is VisualInstance3D visual && people.IsAncestorOf(visual)) visual.Layers |= Layer;
+        // (Not a sleeper's cover: seen from over the pillow it hides half the face.)
+        if (node is VisualInstance3D visual && node is not Hearth.People.DuvetView && node.GetParent() is not Hearth.People.DuvetView && people.IsAncestorOf(visual)) visual.Layers |= Layer;
     };
 
     public Texture2D Texture => GetTexture();

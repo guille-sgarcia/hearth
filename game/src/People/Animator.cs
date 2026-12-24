@@ -90,6 +90,9 @@ public sealed class Animator
     public void Play(PoseKind kind, float seconds)
     {
         if (kind == _kind && Mix.Current.Kind == kind) return;
+        bool upright = kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk;
+        if (seconds > 0 && kind == PoseKind.Sit && _kind is (PoseKind.Idle or PoseKind.Walk or PoseKind.Talk)) Begin(Clips.SitDown, seconds, 1 - Seated);
+        else if (seconds > 0 && upright && _kind == PoseKind.Sit) Begin(Clips.StandUp, seconds, Seated);
         _kind = kind;
         if (kind == PoseKind.Idle) _variant = Manner;
         // A gesture made standing does not carry into a walk or a bed.
@@ -98,6 +101,17 @@ public sealed class Animator
     }
 
     public PoseKind Kind => _kind;
+
+    /// <summary>How much of a seated or lying pose is still in the mix.</summary>
+    public float Seated
+    {
+        get
+        {
+            float w = 0;
+            foreach (var e in Mix.Entries) if (e.State.Kind is PoseKind.Sit or PoseKind.Sleep or PoseKind.Lie) w += e.Weight;
+            return w;
+        }
+    }
 
     /// <summary>
     /// Pose the figure for this frame: advance the clocks by <paramref name="dt"/> (0 holds a still),
@@ -145,7 +159,7 @@ public sealed class Animator
 
         // The layers over it.
         _layer.Clear();
-        Transitions(_layer);
+        Transitions(_layer, Hold ? 0 : dt);
         bool lying = _kind is PoseKind.Sleep or PoseKind.Lie;
         if (!lying || Shots.Busy) Shots.Sample(_layer);
         if (!Hold) _breath += dt * (lying ? 0.2f : 0.24f + 0.3f * _exertion);
@@ -209,19 +223,28 @@ public sealed class Animator
         P.HipsPos += new Vector3(d.Hx, d.Hy, d.Hz);
     }
 
-    /// <summary>Sitting down or standing up while the seat's weight crosses over.</summary>
-    void Transitions(PoseDelta into)
+    /// <summary>The lean of sitting down or standing up, on a clock of its own: the crossfade under it may be cut short or have three poses in it.</summary>
+    struct Lean { public Clip? Clip; public float Time, Seconds, Weight, Leaving; }
+    readonly Lean[] _leans = new Lean[2];
+
+    void Begin(Clip clip, float seconds, float weight)
     {
-        if (Mix.Settled) return;
-        float sit = 0, upright = 0;
-        foreach (var e in Mix.Entries)
+        // (One going the other way fades out under it.)
+        if (_leans[0].Clip is not null) { _leans[1] = _leans[0]; _leans[1].Leaving = 1; }
+        _leans[0] = new Lean { Clip = clip, Seconds = MathF.Max(0.5f, seconds), Weight = weight, Leaving = -1 };
+    }
+
+    void Transitions(PoseDelta into, float dt)
+    {
+        for (int i = 0; i < _leans.Length; i++)
         {
-            if (e.State.Kind == PoseKind.Sit) sit += e.Weight;
-            else if (e.State.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk) upright += e.Weight;
+            ref var l = ref _leans[i];
+            if (l.Clip is null) continue;
+            l.Time += dt;
+            if (l.Leaving >= 0) l.Leaving -= dt / 0.2f;
+            if (l.Time >= l.Seconds || (l.Leaving < 0 && i == 1)) { l = default; continue; }
+            l.Clip.Sample(l.Time / l.Seconds, into, l.Weight * (l.Leaving < 0 ? 1 : Mixer<State>.Smooth(l.Leaving)));
         }
-        if (sit <= 0 || upright <= 0) return;
-        if (_kind == PoseKind.Sit) Clips.SitDown.Sample(sit, into);
-        else Clips.StandUp.Sample(1 - sit, into);
     }
 
     /// <summary>Slumped or upright, the head down or up: the mood carried in the body.</summary>
