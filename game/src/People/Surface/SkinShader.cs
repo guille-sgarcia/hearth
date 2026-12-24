@@ -115,7 +115,7 @@ void fragment() {
 			vec3 bristle = mix(beard_color, vec3(0.32, 0.315, 0.305), grey);
 			if (!long_) bristle = mix(bristle, c * vec3(0.42, 0.44, 0.48), 0.45);
 			// (Under the skin a root shows cooler than it is.)
-			c = mix(c, bristle * (long_ ? 0.6 : 0.7) + c * vec3(0.10, 0.12, 0.15), cover);
+			c = mix(c, bristle * (long_ ? mix(0.6, 0.95, grey) : 0.7) + c * vec3(0.10, 0.12, 0.15), cover);
 			hair = max(hair, here * (long_ ? 0.8 : 0.4));
 		}
 	}

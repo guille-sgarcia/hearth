@@ -213,6 +213,7 @@ public partial class Studio : Node3D
             GD.Print($"figure {i} ({looks[i].Frame}, {looks[i].Hair}) built in {Figure.LastBuild["total"]} ms: {string.Join(", ", Figure.LastBuild)}");
             if (args.ContainsKey("stages")) foreach (var (piece, count) in p.Figure!.Counts()) GD.Print($"  {piece}: {count}");
             if (args.ContainsKey("stages")) GD.Print("  stages (summed over threads): " + Prof.Report());
+            if (args.ContainsKey("stages")) GD.Print("  so far, " + FigureMesh.Held);
             p.Frozen = !_live;
             p.Phase = phase + i * 0.9f;
             p.Manner = manner;
