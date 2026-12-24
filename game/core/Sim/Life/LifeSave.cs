@@ -11,7 +11,7 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static class LifeSave
 {
-    static readonly HashSet<string> FEARS = new() { "alone", "rejection", "job", "mess", "dark" };
+    static readonly HashSet<string> FEARS = new() { "alone", "rejection", "job", "mess", "dark", "child", "leftout", "rows", "school" };
     static readonly HashSet<string> STAGES = new() { "stranger", "acquaintance", "friend", "good_friend", "close_friend" };
     static readonly HashSet<string> ROMANCE = new() { "", "attracted", "flirting", "dating", "partners", "living", "ex" };
     static readonly HashSet<string> FEUDS = new() { "", "rivals", "enemies" };
@@ -57,13 +57,14 @@ public static class LifeSave
         life.Lunch = Finite(life.Lunch, 0);
         // Live mode (all optional).
         if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
-        if (life.Carry != null && (life.Carry is not ("groceries") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
+        if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
         if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
         if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
         LifeGoals.Clean(life);
+        FamilySave.CleanAgent(agent, life);
         if (life.Used != null)
         {
             foreach (var id in life.Used.Where((row) => !double.IsFinite(row.Value)).Select((row) => row.Key).ToList()) life.Used.Remove(id);
@@ -135,6 +136,7 @@ public static class LifeSave
             if (state.Meals.Count == 0) state.Meals = null;
         }
         Journal.Repair(state);
+        FamilySave.Clean(world, state);
         if (state.Scenes != null)
         {
             state.Scenes = state.Scenes.Where((s) => s != null && s.Kind is "row" or "breakup" or "flirt" or "kiss" && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))

@@ -28,6 +28,8 @@ public static class LiveOffers
     static bool Family(World w, Agent a, SimObject o) => o.ChunkId == a.HomeChunkId && (w.Households.FirstOrDefault((h) => h.Id == a.HouseholdId)?.MemberIds.Count ?? 1) >= 2;
     static bool Diligent(World w, Agent a, SimObject o) => Needs.TraitAxis(a.Traits.Diligence, 0.5) >= 0.65;
     static bool NightOwl(World w, Agent a, SimObject o) => a.Traits.NightOwl;
+    static bool Little(World w, Agent a, SimObject o) => LifeStages.StageOf(a) != "child" && w.Households.FirstOrDefault((h) => h.HomeChunkId == o.ChunkId) is { } home && Care.Neediest(w, home.Id) != null;
+    static bool Schoolwork(World w, Agent a, SimObject o) => o.ChunkId == a.HomeChunkId && Upbringing.HasHomework(w, a);
     static bool Partnered(World w, Agent a, SimObject o) => CuddlePartner(w, a, o) != null;
 
     public const string COOK_QUICK = "Cook something quick";
@@ -68,6 +70,15 @@ public static class LiveOffers
         new("desk", new("study", STUDY, "work", "work", 14), Always),
         new("desk", new("write", WRITE, "work", "work", 16), Always),
         new("desk", new("plan", PLAN, "work", "work", 8), Diligent),
+        // Families (core/Sim/Family).
+        new("cot", new("baby-feed", Care.FEED, "care", "admire", 14), Little),
+        new("cot", new("baby-comfort", Care.COMFORT, "care", "admire", 12), Little),
+        new("cot", new("baby-change", Care.CHANGE, "care", "work", 7), Little),
+        new("cot", new("baby-bed", Care.BED, "care", "admire", 6), Little),
+        new("cot", new("baby-play", Care.PLAY, "care", "admire", 12), Little),
+        new("desk", new("homework", Upbringing.HOMEWORK, "work", "work", 35), Schoolwork),
+        new("table", new("homework", Upbringing.HOMEWORK, "work", "sit", 35), Schoolwork),
+        new("bed", new("homework", Upbringing.HOMEWORK, "work", "recline", 35), Schoolwork),
         new("bookcase", new("browse", BROWSE, "work", "read", 5), Always),
         new("bookcase", new("cookbook", COOKBOOK, "work", "read", 10), Always),
         new("bookcase", new("poetry", POETRY, "work", "read", 10), NightOwl),
@@ -105,7 +116,7 @@ public static class LiveOffers
     {
         var id = Life.PartnerOf(world, agent.Id);
         var partner = id != null ? world.Agents.FirstOrDefault((a) => a.Id == id) : null;
-        if (partner == null || obj.ChunkId != Layout.ChunkContaining(partner.X, partner.Z)?.Id) return null;
+        if (partner == null || !Grown.Is(agent) || !Grown.Is(partner) || obj.ChunkId != Layout.ChunkContaining(partner.X, partner.Z)?.Id) return null;
         var pose = SocialModel.PostureOf(partner);
         return pose is "sleep" or "wash" or "work" || partner.Action?.Type is "shift" or "ride" ? null : partner;
     }
@@ -123,6 +134,12 @@ public static class LiveOffers
         if (clip == "water" && obj != null) Plants.Watered(world, agent, obj);
         switch (id)
         {
+            case "baby-feed" or "baby-comfort" or "baby-change" or "baby-bed" or "baby-play":
+                Care.Finished(world, agent, id);
+                break;
+            case "homework":
+                Upbringing.HomeworkDone(world, agent);
+                break;
             case "relax":
                 Life.AddMoodlet(world, agent, "relaxed", "Took it easy", 3, "happy", 120);
                 break;

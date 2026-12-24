@@ -54,6 +54,17 @@ public class BodiesInMotionTests
         Assert.True(r.LayerMean < 12, $"{look} {motion}: {r.LayerMean:0.0} cm² of the lower garment outside the upper ({r.LayerAt})");
     }
 
+    /// <summary>No leg shows in a hole in a skirt or a dress (seen from eight sides; the start of this work had 13 to 30 cm² in these).</summary>
+    [Theory]
+    [InlineData("dress", "walk", 4)]
+    [InlineData("dress-slim", "walk", 4)]
+    [InlineData("skirt", "stairs", 5)]
+    public void NoLegShowsThroughTheCloth(string look, string motion, double most)
+    {
+        var r = new Holes(new Mannequin(Person(look))).Look(Motion(motion), 12);
+        Assert.True(r.Most < most, $"{look} {motion}: a hole of {r.Most:0.0} cm² at {r.At}");
+    }
+
     /// <summary>Seated, a dress lies over the lap to near the knees, off the seat's top, out of the legs, and comes to rest.</summary>
     [Fact]
     public void ADressSettlesOverTheLap()
@@ -80,14 +91,65 @@ public class BodiesInMotionTests
         }
     }
 
-    /// <summary>No bone's path kinks: poses cross over, feet ease onto the ground (the old code jumped up to half a metre in a frame).</summary>
+    /// <summary>A hoodie's cords swing as they run, hang still again after, and end where they are cut to be.</summary>
+    [Fact]
+    public void LooseEndsSwingAndComeToRest()
+    {
+        var m = new Mannequin(Person("hoodie")); var script = Motion("run-stop");
+        var line = m.Swings.OfType<Dangles>().Single().Solver;
+        float most = 0, last = 0;
+        int frames = (int)(script.Seconds * 60);
+        for (int f = 0; f < frames; f++)
+        {
+            var was = (System.Numerics.Vector3[])line.Out.Clone();
+            m.Step(script, f / 60f, 1 / 60f);
+            last = 0;
+            for (int i = 0; i < line.Count; i++)
+            {
+                most = MathF.Max(most, (line.Out[i] - line.Target[i]).Length());
+                last = MathF.Max(last, (line.Out[i] - was[i]).Length());
+            }
+            Assert.InRange(line.MostStretch(), 0, 0.12f);
+        }
+        Assert.True(most > 0.01f, $"they never leave the body: {most * 1000:0} mm");
+        Assert.True(last < 0.003f, $"still moving {last * 1000:0.0} mm a frame");
+    }
+
+    /// <summary>A leg held where its foot already is stays as it was, bent or all but straight.</summary>
     [Theory]
-    [InlineData("walk", 90)]
-    [InlineData("run", 130)]
-    [InlineData("sit", 130)]
-    [InlineData("lie", 100)]
-    [InlineData("stairs", 110)]
-    [InlineData("start-stop", 90)]
+    [InlineData("walk")]
+    [InlineData("sit")]
+    [InlineData("stairs")]
+    public void AFootHeldWhereItIsMovesNothing(string motion)
+    {
+        var m = new Mannequin(Person("jeans")); var script = Motion(motion);
+        for (int f = 0; f < 110; f++)
+        {
+            m.StepBody(script, f / 60f, 1 / 60f);
+            if (f % 5 != 0) continue;
+            var p = m.Puppet.Posing;
+            var was = p.Frames().ToArray();
+            p.PlaceFoot(1, was[Bone.FootL].Origin); p.PlaceFoot(-1, was[Bone.FootR].Origin);
+            var now = p.Frames();
+            for (int k = 0; k < Bone.Count; k++)
+            {
+                Assert.True(was[k].Origin.DistanceTo(now[k].Origin) < 2e-3f, $"{Bone.Names[k]} went {was[k].Origin.DistanceTo(now[k].Origin) * 1000:0.0} mm at {f / 60f:0.00} s");
+                Assert.True(was[k].Basis.GetRotationQuaternion().AngleTo(now[k].Basis.GetRotationQuaternion()) < 0.02f, $"{Bone.Names[k]} turned at {f / 60f:0.00} s");
+            }
+        }
+    }
+
+    /// <summary>No bone's path kinks: poses cross over, feet ease onto the ground (the old code jumped up to half a metre in a frame), and a hand is laid on the body without a knock.</summary>
+    [Theory]
+    [InlineData("walk", 45)]
+    [InlineData("run", 80)]
+    [InlineData("sit", 60)]
+    [InlineData("lie", 70)]
+    [InlineData("stairs", 50)]
+    [InlineData("start-stop", 65)]
+    [InlineData("rub-neck", 8)]
+    [InlineData("heart", 6)]
+    [InlineData("talk", 4)]
     public void NothingJumps(string motion, double most)
     {
         var parts = Person("jeans"); var script = Motion(motion);
@@ -103,7 +165,7 @@ public class BodiesInMotionTests
                 for (int k = 0; k < now.Length; k++)
                 {
                     float kink = (now[k] - 2 * b[k] + a[k]).Length() * 1000;
-                    Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0} mm at {f / 60f:0.00} s of {motion}");
+                    Assert.True(kink < most, $"{Bone.Names[k]} jumped {kink:0.0} mm at {f / 60f:0.00} s of {motion}");
                 }
             a = b; b = now;
         }

@@ -34,7 +34,9 @@ public static class HeldProps
         /// </summary>
         bool Level = false,
         /// <summary>How far up the prop the hand holds it (an umbrella's grip above the handle's foot), metres.</summary>
-        float Grip = 0f);
+        float Grip = 0f,
+        /// <summary>Held in both arms against the body (a baby).</summary>
+        bool Both = false);
 
     static readonly Dictionary<string, Prop> Table = new()
     {
@@ -48,6 +50,8 @@ public static class HeldProps
         ["groceries"] = new("groceries", "props/outdoor/grocery-bag.glb", null, -1, 1f, -0.03f, -0.515f, 0.0f, 0, 90, 0, false),
         // An open umbrella (art/sculta/umbrella.sculta), its shaft upright over the left hand.
         ["umbrella"] = new("umbrella", "props/outdoor/umbrella.glb", null, 1, 1f, -0.03f, -0.075f, 0.0f, 0, 0, 0, true, Level: true, Grip: 0.14f),
+        // A baby in a wrap (art/sculta/baby.sculta), lying across both forearms with the head in the left elbow.
+        ["baby"] = new("baby", "props/bedroom/baby.glb", null, 1, 1f, 0f, 0f, 0f, 0, 180, -9, true, Level: true, Grip: -0.015f, Both: true),
     };
 
     /// <summary>The umbrella's cloth in the GLB, the one surface that takes a person's colour.</summary>

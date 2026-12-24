@@ -41,7 +41,7 @@ public static class HumanLook
         ("hips", [P("hips-circ", "decr", "incr", 1), P("hip-scale-horiz", "decr", "incr", 0.5)]),
         ("legs", [P("upperleg-height", "decr", "incr", 0.2), P("lowerleg-height", "decr", "incr", 0.2)]),
         ("headSize", [P("head-scale-horiz", "decr", "incr", 0.35), P("head-scale-vert", "decr", "incr", 0.35), P("head-scale-depth", "decr", "incr", 0.35)]),
-        ("jaw", [O("chin-width-incr", 1, 0.7), O("chin-width-decr", -1, 0.3), O("chin-bones-incr", 1, 0.5), O("chin-bones-decr", -1, 0.3), O("head-square", 1, 0.6), O("head-oval", -1, 0.4)]),
+        ("jaw", [O("chin-width-incr", 1, 0.7), O("chin-width-decr", -1, 0.3), O("chin-bones-incr", 1, 0.5), O("chin-bones-decr", -1, 0.3), O("head-square", 1, 0.32), O("head-oval", -1, 0.4)]),
         ("chin", [O("chin-prominent-incr", 1, 0.6), O("chin-prominent-decr", -1, 0.3), O("chin-height-incr", 1, 0.6), O("chin-height-decr", -1, 0.3)]),
         ("cheeks", [O("cheek-bones-decr", -1, 1), O("cheek-bones-incr", 1, 0.4), O("cheek-volume-incr", 1, 0.6), O("cheek-volume-decr", -1, 0.4)]),
         ("eyeSize", [P("eye-scale", "decr", "incr", 0.8)]),
@@ -125,41 +125,50 @@ public static class HumanLook
         ("outlineTriangle", [O("head-triangular", 1, 0.6)]),
     ];
 
+    /// <summary>The targets the face sliders lean on: held where several lean on one (<see cref="Individual.Hold"/>).</summary>
+    static readonly string[] FaceTargets = Leaned();
+    static string[] Leaned()
+    {
+        var names = new HashSet<string>(); var face = new HashSet<string>(Hearth.Core.Sim.Look.ShapeKeys.FACE_KEYS);
+        foreach (var (key, drives) in SliderTargets)
+            if (face.Contains(key)) foreach (var d in drives) { if (d.Lo is null) names.Add(d.Stem); else { names.Add($"{d.Stem}-{d.Lo}"); names.Add($"{d.Stem}-{d.Hi}"); } }
+        return [.. names];
+    }
+
     static readonly HashSet<string> FeminineOnly = ["breastLift", "breastSpacing", "breastShape"];
 
-    /// <summary>Face targets every person of a frame carries, under the face sliders (HOUSE_FACE).</summary>
+    /// <summary>
+    /// Face targets every person of a frame carries, under the face sliders (HOUSE_FACE): what is left of
+    /// the drawn house face is a light hint of it, and the head brought to average breadth and length.
+    /// </summary>
     public static readonly Dictionary<string, double> HouseFaceFeminine = new()
     {
-        ["eye-scale-incr"] = 0.5, ["eye-height1-decr"] = 0.9, ["eye-height2-decr"] = 0.32, ["eye-height3-decr"] = 0.35,
-        ["eye-corner2-up"] = 0.6, ["eye-bag-decr"] = 0.8, ["nose-scale-vert-decr"] = 0.6, ["mouth-trans-up"] = 0.3,
-        ["cheek-volume-incr"] = 0.4, ["nose-volume-decr"] = 0.3, ["nose-point-width-decr"] = 0.4, ["nose-nostrils-width-decr"] = 0.3,
-        ["nose-flaring-decr"] = 0.3, ["nose-hump-decr"] = 0.4, ["nose-point-up"] = 0.3, ["upperlip-volume-incr"] = 0.5,
-        ["lowerlip-volume-incr"] = 0.75, ["lowerlip-height-incr"] = 0.3, ["cupidsbow-incr"] = 0.6, ["mouth-scale-horiz-incr"] = 0.15,
-        ["mouth-angles-up"] = 0.8, ["chin-width-decr"] = 0.2, ["chin-height-decr"] = 0.4, ["head-scale-horiz-decr"] = 0.15,
-        ["chin-prominent-incr"] = 0.2, ["mouth-depth-backward"] = 0.7, ["mouth-scale-depth-decr"] = 0.8, ["cheek-inner-incr"] = 0.4,
-        ["cheek-bones-incr"] = 0.15, ["head-fat-decr"] = 0.2, ["head-oval"] = 0.6,
+        ["eye-corner2-up"] = 0.198, ["eye-bag-decr"] = 0.264, ["nose-scale-vert-decr"] = 0.198, ["mouth-trans-up"] = 0.099, ["cheek-volume-incr"] = 0.132,
+        ["nose-volume-decr"] = 0.099, ["nose-point-width-decr"] = 0.132, ["nose-nostrils-width-decr"] = 0.099, ["nose-flaring-decr"] = 0.099, ["nose-hump-decr"] = 0.132,
+        ["nose-point-up"] = 0.099, ["upperlip-volume-incr"] = 0.165, ["lowerlip-volume-incr"] = 0.247, ["lowerlip-height-incr"] = 0.099, ["cupidsbow-incr"] = 0.198,
+        ["mouth-scale-horiz-incr"] = 0.25, ["mouth-angles-up"] = 0.35, ["chin-width-decr"] = 0.066, ["chin-height-decr"] = 0.132, ["head-scale-horiz-decr"] = 0.05,
+        ["chin-prominent-incr"] = 0.066, ["cheek-inner-incr"] = 0.132, ["cheek-bones-incr"] = 0.05, ["head-fat-decr"] = 0.066, ["head-oval"] = 0.198,
+        ["head-scale-depth-decr"] = 0.35,
     };
     public static readonly Dictionary<string, double> HouseFaceMasculine = new()
     {
-        ["eye-scale-incr"] = 1, ["eye-height2-incr"] = 0.2, ["eye-height1-decr"] = 0.8, ["eye-height3-decr"] = 0.45,
-        ["eye-corner2-up"] = 0.25, ["eye-eyefold-angle-up"] = 0.2, ["eye-bag-decr"] = 0.8, ["nose-point-width-decr"] = 1,
-        ["nose-volume-decr"] = 0.6, ["nose-scale-horiz-decr"] = 0.5, ["nose-nostrils-width-decr"] = 0.5, ["nose-base-up"] = 0.3,
-        ["nose-hump-decr"] = 0.3, ["nose-flaring-decr"] = 0.6, ["nose-width1-decr"] = 0.6, ["head-scale-horiz-decr"] = 0.1,
-        ["head-scale-vert-decr"] = 0.45, ["forehead-temple-incr"] = 0.5, ["cheek-bones-incr"] = 0.1, ["head-oval"] = 0.35,
-        ["head-invertedtriangular"] = 0.6, ["chin-bones-incr"] = 0.3, ["chin-prominent-incr"] = 0.6, ["mouth-depth-backward"] = 0.3,
-        ["mouth-trans-up"] = 0.3, ["chin-height-decr"] = 0.6, ["chin-jaw-drop-decr"] = 1, ["cheek-inner-decr"] = 0.8,
-        ["cheek-volume-decr"] = 0.85, ["cheek-trans-up"] = 0.4, ["head-fat-decr"] = 0.7, ["eyebrows-trans-forward"] = 0.15,
-        ["eyebrows-height-up"] = 0.6, ["upperlip-volume-incr"] = 0.5, ["upperlip-height-incr"] = 0.3, ["lowerlip-volume-incr"] = 0.85,
-        ["lowerlip-height-incr"] = 0.3, ["cupidsbow-incr"] = 0.7, ["mouth-scale-horiz-incr"] = 0.3, ["mouth-angles-up"] = 0.5,
+        ["eye-corner2-up"] = 0.062, ["eye-eyefold-angle-up"] = 0.05, ["eye-bag-decr"] = 0.2, ["nose-point-width-decr"] = 0.25, ["nose-volume-decr"] = 0.15,
+        ["nose-scale-horiz-decr"] = 0.125, ["nose-nostrils-width-decr"] = 0.125, ["nose-base-up"] = 0.075, ["nose-hump-decr"] = 0.075, ["nose-flaring-decr"] = 0.15,
+        ["nose-width1-decr"] = 0.15, ["head-scale-vert-decr"] = 0.1, ["forehead-temple-incr"] = 0.125, ["cheek-bones-incr"] = 0.025, ["head-oval"] = 0.087,
+        ["head-invertedtriangular"] = 0.15, ["chin-bones-incr"] = 0.075, ["chin-prominent-incr"] = 0.15, ["mouth-trans-up"] = 0.075, ["chin-height-decr"] = 0.15,
+        ["chin-jaw-drop-decr"] = 0.25, ["cheek-inner-decr"] = 0.2, ["cheek-volume-decr"] = 0.212, ["cheek-trans-up"] = 0.1, ["head-fat-decr"] = 0.175,
+        ["eyebrows-trans-forward"] = 0.037, ["eyebrows-height-up"] = 0.15, ["upperlip-volume-incr"] = 0.125, ["upperlip-height-incr"] = 0.075, ["lowerlip-volume-incr"] = 0.212,
+        ["lowerlip-height-incr"] = 0.075, ["cupidsbow-incr"] = 0.175, ["mouth-scale-horiz-incr"] = 0.2, ["mouth-angles-up"] = 0.6, ["head-scale-depth-decr"] = 0.7,
+        ["head-scale-horiz-incr"] = 0.15, ["eye-trans-in"] = 0.25,
     };
     /// <summary>Hearth's house body over MakeHuman's average (HOUSE_BODY).</summary>
     public static readonly Dictionary<string, double> HouseBodyFeminine = new()
     {
-        ["upperleg-height-incr"] = 0.95, ["lowerleg-height-incr"] = 0.95, ["waist-circ-decr"] = 0.3, ["hips-circ-incr"] = 0.12,
+        ["upperleg-height-incr"] = 0.15, ["lowerleg-height-incr"] = 0.15, ["waist-circ-decr"] = 0.2,
     };
     public static readonly Dictionary<string, double> HouseBodyMasculine = new()
     {
-        ["shoulder-dist-incr"] = 0.6, ["upperleg-height-incr"] = 0.35, ["lowerleg-height-incr"] = 0.3, ["waist-circ-decr"] = 0.15,
+        ["shoulder-dist-incr"] = 0.1, ["waist-circ-decr"] = 0.1,
     };
 
     static readonly string[] Lvl = ["min", "average", "max"];
@@ -170,7 +179,8 @@ public static class HumanLook
         // (Insertion order matters only for float summation order; a list of names keeps it as in TS.)
         var out_ = new Dictionary<string, double>();
         void Put(string name, double w) { if (w != 0) out_[name] = (out_.TryGetValue(name, out var o) ? o : 0) + w; }
-        double male = FrameGender(look.Frame);
+        // (Before thirteen a boy's and a girl's body and face are much alike: both sit near the middle.)
+        double male = Growth.Frame(look, FrameGender(look.Frame));
         double female = 1 - male;
         var muscle = Levels(Math.Max(MacroValue(look.Muscle), 0.25 + 0.625 * look.Muscle));
         var weight = Levels(MacroValue(look.Weight));
@@ -204,6 +214,7 @@ public static class HumanLook
             var value = look.Slider(key);
             if (value is not double s || !double.IsFinite(s)) continue;
             double v = ShapeKeys.Unipolar.Contains(key) ? Math.Clamp(s, 0, 1) : 2 * Math.Clamp(s, 0, 1) - 1;
+            v = Individual.Pull(key, v);
             double k = FeminineOnly.Contains(key) ? female : 1;
             foreach (var d in drives)
             {
@@ -211,6 +222,8 @@ public static class HumanLook
                 else if (Math.Sign(v) == d.Side) Put(d.Stem, Math.Abs(v) * d.K * k);
             }
         }
+        if (look.Slider("aged") is { } aged && aged > 0) foreach (var (name, much) in Individual.Years) Put(name, much * Math.Clamp(aged, 0, 1));
+        foreach (var name in FaceTargets) if (out_.TryGetValue(name, out var w) && w > 0.9) out_[name] = Individual.Hold(w);
         Put("expr-jaw", -(0.12 + 0.13 * male));
         return out_;
     }

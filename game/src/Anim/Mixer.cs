@@ -6,16 +6,17 @@ namespace Hearth.Anim;
 /// <summary>
 /// The animation tree's state layer: one state plays, the ones it left fade out while they keep
 /// running (each keeps its own clock), and the weights always add to one. A fade is eased (smoothstep),
-/// so a crossfade starts and lands softly.
+/// so a crossfade starts and lands softly, and one cut short by the next turns about softly too.
 /// </summary>
 public sealed class Mixer<TState> where TState : notnull
 {
     public sealed class Entry
     {
         public required TState State;
-        /// <summary>The raw fade, 0..1, moving linearly toward 1 (playing) or 0 (left).</summary>
-        public float Fade;
-        public float Rate;
+        /// <summary>Its share before they are made to add to one, on its way to 1 (playing) or 0 (left), and how fast it is going.</summary>
+        public float Fade, Going;
+        /// <summary>The fade it is on: from what share, how fast that was going, to what, how long, and how far in.</summary>
+        internal float From, Start, To, Seconds, At;
         /// <summary>Seconds since this state started playing.</summary>
         public float Time;
         /// <summary>The eased, normalised weight this frame.</summary>
@@ -30,7 +31,7 @@ public sealed class Mixer<TState> where TState : notnull
     public Mixer(TState start)
     {
         Current = start;
-        _entries.Add(new Entry { State = start, Fade = 1, Weight = 1 });
+        _entries.Add(new Entry { State = start, Fade = 1, To = 1, Weight = 1 });
     }
 
     /// <summary>Crossfade to <paramref name="state"/> over <paramref name="seconds"/>; 0 cuts.</summary>
@@ -38,12 +39,11 @@ public sealed class Mixer<TState> where TState : notnull
     {
         if (EqualityComparer<TState>.Default.Equals(state, Current)) return;
         Current = state;
-        float rate = seconds <= 0 ? float.PositiveInfinity : 1 / seconds;
         Entry? found = null;
         foreach (var e in _entries)
         {
             if (EqualityComparer<TState>.Default.Equals(e.State, state)) found = e;
-            else e.Rate = -rate;
+            else Send(e, 0, seconds);
         }
         if (found is null)
         {
@@ -51,11 +51,11 @@ public sealed class Mixer<TState> where TState : notnull
             _entries.Add(found);
         }
         // (A state coming back mid-fade picks up from where it was, and keeps its clock.)
-        found.Rate = rate;
+        Send(found, 1, seconds);
         if (seconds <= 0)
         {
             _entries.Clear();
-            found.Fade = 1;
+            found.Fade = 1; found.Going = 0;
             found.Time = 0;
             _entries.Add(found);
         }
@@ -68,18 +68,34 @@ public sealed class Mixer<TState> where TState : notnull
         {
             var e = _entries[i];
             e.Time += dt;
-            if (float.IsPositiveInfinity(e.Rate)) e.Fade = 1;
-            else if (float.IsNegativeInfinity(e.Rate)) e.Fade = 0;
-            else e.Fade = Math.Clamp(e.Fade + e.Rate * dt, 0, 1);
-            if (e.Fade <= 0 && !EqualityComparer<TState>.Default.Equals(e.State, Current)) _entries.RemoveAt(i);
+            if (e.Seconds > 0)
+            {
+                e.At = MathF.Min(e.Seconds, e.At + dt);
+                float u = e.At / e.Seconds, u2 = u * u, u3 = u2 * u, start = e.Start * e.Seconds;
+                e.Fade = MathF.Max(0, (2 * u3 - 3 * u2 + 1) * e.From + (u3 - 2 * u2 + u) * start + (3 * u2 - 2 * u3) * e.To);
+                e.Going = ((6 * u2 - 6 * u) * (e.From - e.To) + (3 * u2 - 4 * u + 1) * start) / e.Seconds;
+                if (e.At >= e.Seconds) { e.Fade = e.To; e.Going = 0; e.Seconds = 0; }
+            }
+            if (e.Fade <= 0 && e.To == 0 && e.Seconds == 0 && !EqualityComparer<TState>.Default.Equals(e.State, Current)) _entries.RemoveAt(i);
         }
         Normalise();
+    }
+
+    /// <summary>
+    /// Start one toward 0 or 1 from where it is and as it is going: from rest that is a smoothstep, and one that is turned
+    /// about on the way eases round (with only its share kept, every change of mind jolted the body).
+    /// </summary>
+    static void Send(Entry e, float to, float seconds)
+    {
+        if (seconds <= 0) { e.Fade = to; e.Going = 0; e.Seconds = 0; e.To = to; return; }
+        if (e.To == to && e.Seconds == 0 && e.Fade == to) return;
+        e.From = e.Fade; e.Start = e.Going; e.To = to; e.Seconds = seconds; e.At = 0;
     }
 
     void Normalise()
     {
         float sum = 0;
-        foreach (var e in _entries) { e.Weight = Smooth(e.Fade); sum += e.Weight; }
+        foreach (var e in _entries) { e.Weight = e.Fade; sum += e.Weight; }
         if (sum <= 1e-6f)
         {
             foreach (var e in _entries) e.Weight = EqualityComparer<TState>.Default.Equals(e.State, Current) ? 1 : 0;
