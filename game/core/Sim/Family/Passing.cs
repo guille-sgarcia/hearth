@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Hearth.Core.Sim;
+
+/// <summary>
+/// The end of a long life: in sleep, of old age, and never any other way. Whoever loved them grieves, more
+/// the closer they were, for days that slowly lighten; the lane gathers; their things and their marks go to
+/// family. Nobody young is left on their own.
+/// </summary>
+public static class Passing
+{
+    static readonly string[] THINGS = { "reading glasses", "recipe book", "old wristwatch", "garden gloves", "woollen scarf", "box of letters", "tea caddy", "walking stick", "record collection", "darned blanket", "sketchbook", "brass compass" };
+
+    static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
+
+    /// <summary>In the small hours: has someone very old come to the end?</summary>
+    internal static void Tick(World world)
+    {
+        var minute = world.Clock.Minute;
+        if (minute < 3 * 60 || minute >= 3.5 * 60 || Lifespan.Of(world) == "off" || !(world.AgeYearsPerDay > 0)) return;
+        foreach (var agent in world.Agents.Where((agent) => Aging.YearsOf(agent) >= Lifespan.LastYear(world, agent.Id)).ToList()) Die(world, agent);
+    }
+
+    internal static void NewDay(World world)
+    {
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Life == null) continue;
+            // Grief that has worn thin turns into being glad of them.
+            foreach (var memory in agent.Memory.Where((memory) => memory.Kind == "grief" && (memory.Weight ?? 0) < 24).ToList())
+            {
+                agent.Memory.Remove(memory);
+                var name = Family.NameOf(world, memory.About);
+                Life.Remember(world, agent, "fond", $"Thinks of {name}, and smiles", memory.About, 0.5, 60, 0.0012);
+                Life.AddMoodlet(world, agent, "fond", $"Remembering {name} fondly", 4, "content", 1440);
+            }
+            // The last days are slower, and those close by see it.
+            if (Aging.YearsOf(agent) >= Lifespan.LastYear(world, agent.Id) - 1.5 && Lifespan.Of(world) != "off")
+                Life.AddMoodlet(world, agent, "winding-down", "Taking things slowly now", 1, "content", 1440);
+        }
+    }
+
+    /// <summary>They died peacefully, in their sleep.</summary>
+    public static void Die(World world, Agent agent)
+    {
+        var life = Life.Ensure(world);
+        var state = Family.StateOf(world);
+        var id = agent.Id;
+        var name = Life.First(agent);
+        var years = Math.Floor(Aging.YearsOf(agent));
+        var close = new List<(Agent Who, double How, string Relation)>();
+        foreach (var other in world.Agents)
+            if (other.Id != id && other.Life != null) close.Add((other, Family.Fondness(world, other, id), Family.Relation(world, id, other.Id)));
+        close = close.OrderByDescending((row) => row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).ToList();
+
+        // Written in the tree before anything of theirs is taken off the lane.
+        if (Family.PersonOf(state, id) is { } person) (person.Died, person.Aged) = (world.Clock.Day, years);
+        if (Life.PartnerOf(world, id) is { } partner) Family.Pair(world, id, partner);
+        Family.Count(world, "died");
+        if (agent.Role == "player") HandOver(world, agent, close);
+        Leave(world, agent, close);
+
+        foreach (var (who, how, relation) in close)
+        {
+            // (The words are this one's to the one who died: "my mother".)
+            var word = Family.Relation(world, who.Id, id);
+            if (how < 22 && word == "")
+            {
+                Life.Remember(world, who, "heard_death", $"{name} died in their sleep, at {years:0}", null, -0.2, 34);
+                continue;
+            }
+            var weight = Math.Min(96, 42 + how * 0.5);
+            var days = Math.Min(16, 5 + how / 9);
+            var memory = Life.Remember(world, who, "grief", word is "" or "partner" ? $"{name} is gone" : $"My {word} {name} is gone", id, -0.95, weight, (weight - 20) / (days * 1440));
+            memory.About = id;
+            Life.AddMoodlet(world, who, "grief", $"Missing {name}", -Math.Round(5 + how / 9), "sad", 1440 * (how >= 45 ? 3 : 1.5));
+            if (how >= 60 || who.HouseholdId == agent.HouseholdId) who.Life!.OffDay = Math.Floor(world.Clock.Day);
+        }
+        // Friends go to those hit hardest.
+        foreach (var (who, how, _) in close.Where((row) => row.How >= 50).Take(3))
+            foreach (var friend in Family.Close(world, who.Id, 35).Where((other) => other.HouseholdId != who.HouseholdId).Take(2))
+                Wants.Offer(world, friend, "talk", who.Id, $"Be there for {Life.First(who)}", true);
+        // Something of theirs, for whoever was closest.
+        var heir = close.FirstOrDefault((row) => row.Relation != "").Who ?? close.FirstOrDefault((row) => row.How >= 40).Who;
+        if (heir != null)
+        {
+            var what = THINGS[(int)(Life.Hash(world, id, "keepsake") * THINGS.Length)];
+            state.Keepsakes.Add(new Keepsake { From = id, Holder = heir.Id, What = what, Day = world.Clock.Day });
+            Life.Remember(world, heir, "keepsake", $"I have {name}'s {what} now", null, 0.35, 62, 0.0015);
+        }
+        Life.Tell(world, $"{name} died peacefully at {years:0}", new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList(), true, "died", 100, $"{agent.Name} died peacefully in their sleep, at {years:0}");
+        // The lane gathers the next afternoon.
+        var today = Math.Floor(world.Clock.Day);
+        var guests = close.Where((row) => row.How >= 8 || row.Relation != "").Select((row) => row.Who.Id).ToList();
+        foreach (var host in close.Where((row) => Grown.Is(row.Who)).Take(4))
+        {
+            if (Happenings.HostGathering(world, host.Who.Id, "farewell", $"Remembering {name}", today + 1, 17 * 60, 19 * 60, "cinder-green", guests) is not { } item) continue;
+            state.Occasions.Add(new Occasion { EventId = item.Id, Kind = "farewell", About = id, Name = name });
+            break;
+        }
+    }
+
+    /// <summary>The played person has died: play passes to family, at home first, or to whoever was closest.</summary>
+    static void HandOver(World world, Agent agent, List<(Agent Who, double How, string Relation)> close)
+    {
+        var next = close.OrderByDescending((row) => (Grown.Is(row.Who) ? 1000 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
+        if (next == null) return;
+        agent.Role = "resident";
+        Actions.CancelAction(world, next);
+        next.Role = "player";
+        next.Queue = null;
+        world.Control ??= new Control();
+        (world.Control.WishX, world.Control.WishZ) = (0, 0);
+        Actions.Notify(world, $"{Life.First(agent)} is gone. You carry on as {Life.First(next)}");
+    }
+
+    /// <summary>Take someone off the lane: every list that has them lets go, and their home and marks pass on.</summary>
+    static void Leave(World world, Agent agent, List<(Agent Who, double How, string Relation)> close)
+    {
+        var id = agent.Id;
+        Actions.CancelAction(world, agent);
+        if (SocialModel.GroupOf(world, id) != null) Actions.LeaveTalk(world, agent);
+        SocialModel.DropMember(world, id);
+        foreach (var obj in world.Objects) if (obj.OccupantId == id) obj.OccupantId = null;
+        var home = Households.HouseholdById(world, agent.HouseholdId);
+        world.Agents.Remove(agent);
+        home?.MemberIds.Remove(id);
+        // Anyone young still at home, with nobody grown: someone who loves them takes them in, first of all.
+        if (home != null) TakeIn(world, home);
+        var last = home != null && home.MemberIds.Count == 0;
+        if (world.Economy != null)
+        {
+            var homes = world.Economy.Households.ToList();
+            var leases = world.Economy.Leases;
+            var at = homes.FindIndex((item) => item.Id == agent.HouseholdId);
+            if (at >= 0)
+            {
+                var mine = homes[at] with { MemberIds = homes[at].MemberIds.Where((member) => member != id).ToList(), Employments = homes[at].Employments.Where((job) => job.CharacterId != id).ToList() };
+                homes[at] = mine;
+                if (last)
+                {
+                    var heir = close.FirstOrDefault((row) => row.Relation != "" && row.Who.HouseholdId != mine.Id).Who;
+                    var to = heir == null ? -1 : homes.FindIndex((item) => item.Id == heir.HouseholdId);
+                    if (to >= 0)
+                    {
+                        homes[to] = homes[to] with { Marks = homes[to].Marks + mine.Marks, Envelopes = Economy.Money.AddEnvelopes(homes[to].Envelopes, mine.Envelopes) };
+                        homes[at] = mine with { Marks = 0, Envelopes = Economy.Money.Allocate(0, mine.BudgetShares) };
+                        if (mine.Marks > 0) Life.Remember(world, heir!, "left_marks", $"{Life.First(agent)} left us {mine.Marks:0} marks", null, 0.3, 44);
+                    }
+                    if (mine.Id != "ash")
+                    {
+                        homes.RemoveAt(at);
+                        leases = leases.Select((lease) => lease.OccupantHouseholdId == mine.Id ? lease with { OccupantHouseholdId = null } : lease).ToList();
+                    }
+                }
+                world.Economy = world.Economy with { Households = homes, Leases = leases };
+            }
+        }
+        if (last && home!.Id != "ash")
+        {
+            world.Households.Remove(home);
+            world.Visits.RemoveAll((visit) => visit.HostHouseholdId == home.Id);
+            world.Life?.Tidy.Remove(home.Id);
+        }
+        world.Visits.RemoveAll((visit) => visit.GuestId == id);
+        world.Relationships.RemoveAll((row) => row.A == id || row.B == id);
+        world.Society?.Feelings.RemoveAll((row) => row.From == id || row.To == id);
+        world.Society?.Kin.RemoveAll((row) => row.A == id || row.B == id);
+        if (world.Life is { } life)
+        {
+            life.Bonds.RemoveAll((bond) => bond.A == id || bond.B == id);
+            life.Promises.RemoveAll((row) => row.From == id || row.To == id);
+            life.Scenes?.RemoveAll((scene) => scene.A == id || scene.B == id);
+            life.Family?.Wait.Where((row) => row.Key.Split('|').Contains(id)).Select((row) => row.Key).ToList().ForEach((key) => life.Family.Wait.Remove(key));
+        }
+        if (world.BondCity is { } city)
+        {
+            city.People.RemoveAll((row) => row.Id == id);
+            city.Bonds.RemoveAll((row) => row.FromId == id || row.ToId == id);
+            city.Memories.RemoveAll((row) => row.ActorId == id || row.ParticipantA == id || row.ParticipantB == id);
+        }
+        foreach (var item in world.Town?.Events ?? new())
+        {
+            item.Invited?.Remove(id);
+            if (item.HostId == id && item.State is "planned" or "on" && item.HostId == id) item.State = "off";
+        }
+        foreach (var other in world.Agents) other.Life?.Wants.RemoveAll((want) => want.Target == id);
+    }
+
+    /// <summary>Children and little ones in a home with nobody grown go to live with someone who is.</summary>
+    internal static void TakeIn(World world, Household home)
+    {
+        if (Family.GrownAt(world, home.Id).Count > 0) return;
+        foreach (var id in home.MemberIds.ToList())
+        {
+            if (Find(world, id) is not { } child || Guardian(world, id, home.Id) is not { } guardian) continue;
+            Life.Relocate(world, child, guardian.HouseholdId);
+            Life.Remember(world, child, "taken_in", $"{Life.First(guardian)} took me in", guardian.Id, 0.6, 80);
+            Life.AddMoodlet(world, guardian, "taken-in", $"{Life.First(child)} has a home here", 6, "happy", 1440);
+            Life.Tell(world, $"{Life.First(child)} lives with {Life.First(guardian)} now", new List<string> { child.Id, guardian.Id }, true, "moved", 84, $"{Life.First(guardian)} took {Life.First(child)} in");
+        }
+        foreach (var infant in Family.InfantsAt(world, home.Id).ToList())
+        {
+            if (Guardian(world, infant.Id, home.Id) is not { } guardian) continue;
+            infant.HouseholdId = guardian.HouseholdId;
+            Furnish.Cot(world, guardian.HouseholdId);
+            Life.Tell(world, $"{infant.Name.Split(' ')[0]} lives with {Life.First(guardian)} now", new List<string> { guardian.Id }, true, "moved", 84, $"{Life.First(guardian)} took little {infant.Name.Split(' ')[0]} in");
+        }
+    }
+
+    /// <summary>Who would raise them: a parent living elsewhere, then family, then whoever is fondest, with a bed to spare if anyone has.</summary>
+    internal static Agent? Guardian(World world, string id, string? notHome)
+    {
+        var parents = Family.PersonOf(world, id)?.Parents ?? new();
+        Agent? best = null;
+        var most = double.NegativeInfinity;
+        foreach (var agent in world.Agents)
+        {
+            if (!Grown.Is(agent) || agent.HouseholdId == notHome || agent.Id == id) continue;
+            var how = Family.Fondness(world, agent, id) + (parents.Contains(agent.Id) ? 500 : Family.Relation(world, id, agent.Id) != "" ? 100 : 0);
+            foreach (var parent in parents) how += Family.Fondness(world, agent, parent) * 0.3;
+            if (Lodging.BedRoom(world, agent.HomeChunkId) <= 0) how -= 120;
+            if (how > most) { most = how; best = agent; }
+        }
+        return best;
+    }
+}

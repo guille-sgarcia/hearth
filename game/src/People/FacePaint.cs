@@ -33,8 +33,6 @@ public sealed class FacePainting
     public Image? Over;
     /// <summary>The strip the sharp layers cover: left, top, width, height (body metres).</summary>
     public Vector4 FineRect;
-    /// <summary>How far out the eyes are; the heights of the eyes, the nose's base and the mouth.</summary>
-    public Vector4 Marks;
     /// <summary>The brows' colour and the dark lines', linear.</summary>
     public Vector3 Brow, Line;
     /// <summary>What it takes on the card, in bytes.</summary>
@@ -44,7 +42,7 @@ public sealed class FacePainting
 public static class FacePaint
 {
     /// <summary>How much of the painted light and shade is kept, now that the sculpt and the skin's own light carry the face's form.</summary>
-    const float Form = 0.38f;
+    const float Form = 0.12f;
 
     readonly record struct Ink(float R, float G, float B, float A);
 
@@ -876,7 +874,6 @@ public static class FacePaint
         {
             Base = image, Fine = fine, Over = overImage, Left = cv.Left, Top = cv.Top, Span = cv.Span,
             FineRect = new Vector4(strip.Left, strip.Top, stripWide, stripHigh),
-            Marks = new Vector4(eyeX, eyeY, noseY, mouthY),
             Brow = new Vector3(browC.R, browC.G, browC.B), Line = new Vector3(lineC.R, lineC.G, lineC.B),
         };
     }

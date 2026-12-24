@@ -445,6 +445,24 @@ public partial class PlayScript : Node
                     return null;
                 }
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
+                // given couple mira soren; given child mira soren 8 pia (their age and name: under five they are in the cot)
+                case "couple":
+                {
+                    var (one, two) = (world.Agents.First((a) => a.Id == w[1]), world.Agents.First((a) => a.Id == w[2]));
+                    if (!LifeStages.RomanceFits(world, one, two)) return "those two are no couple";
+                    if (one.HouseholdId != two.HouseholdId) Life.Relocate(world, two, one.HouseholdId);
+                    Life.Couple(world, one, two, "living");
+                    // (With the feelings of a pair, or they part within the hour.)
+                    foreach (var (from, to) in new[] { (w[1], w[2]), (w[2], w[1]) }) SocialModel.Nudge(world, from, to, ("friendship", 70), ("familiarity", 70), ("trust", 60), ("attraction", 60), ("resentment", -100));
+                    Family.Pair(world, w[1], w[2]);
+                    return null;
+                }
+                case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null, w.Length > 5 ? w[5] == "girl" ? "feminine" : "masculine" : null) != null ? null : "no child came";
+                // given hungry otto: awake and ready for a feed, the other little ones content
+                case "hungry":
+                    foreach (var infant in Family.StateOf(world).Infants)
+                        (infant.Asleep, infant.Fed, infant.Comfort, infant.Clean, infant.Rest) = (false, infant.Id == w[1] ? 22 : 90, 85, 90, 90);
+                    return null;
                 case "unseen": if (world.Life is { } life) life.Glances = null; return null;
                 case "sore": SocialModel.Nudge(world, w[1], w[2], ("resentment", Num(w[3]))); return null;
                 case "hour":
@@ -508,6 +526,11 @@ public partial class PlayScript : Node
                 if (_session.Agent(part[0]) is not { } who) return "nobody of that name";
                 var doing = new[] { who.Action, who.Verb, who.Clip, who.ObjectId }.Where((d) => !string.IsNullOrEmpty(d)).ToList();
                 return (part[1] == "nothing" ? who.Action is null or "" or "idle" : doing.Any((d) => d == part[1])) ? null : $"{string.Join("/", doing)}";
+            }
+            case "holding":
+            {
+                var part = arg.Split(' ', 2);
+                return _session.Agent(part[0]) is { } who && who.Held == part[1] ? null : "nothing of the kind in hand";
             }
             case "listed": return state.Queue.Exists((q) => q.Label.Contains(arg, StringComparison.OrdinalIgnoreCase) || q.Place.Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : $"list: {string.Join(", ", state.Queue.Select((q) => q.Label))}";
             case "pace": return state.Pace == (int)Num(arg) ? null : $"it is {state.Pace}";

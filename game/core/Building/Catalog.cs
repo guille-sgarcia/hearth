@@ -128,6 +128,7 @@ public static class Catalog
         F("coffee-table", "Coffee table", 7, "living/coffee-table", 1.32, 0.72, 1, null, "wood"),
         F("nightstand", "Nightstand", 4, "bedroom/nightstand", 0.55, 0.46, 0.5, null, "wood+paint"),
         F("dresser", "Dresser", 9, "bedroom/dresser", 1.28, 0.55, 1, null, "wood+paint"),
+        F("cot", "Cot", 8, "bedroom/cot", 1.26, 0.74, 1, "cot", "wood"),
         F("wardrobe", "Wardrobe", 11, "bedroom/wardrobe", 1.16, 0.67, 0.5, null, "wood+paint"),
     };
 

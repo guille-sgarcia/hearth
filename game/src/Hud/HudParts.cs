@@ -21,6 +21,12 @@ public sealed class HudPopups
         }
     }
 
+    /// <summary>The pop-ups on show.</summary>
+    public IEnumerable<Control> Open()
+    {
+        foreach (var (root, _) in popups) if (root.Visible) yield return root;
+    }
+
     public bool AnyOpen()
     {
         foreach (var (root, _) in popups)

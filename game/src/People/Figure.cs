@@ -126,6 +126,7 @@ public partial class Figure : Node3D
             {
                 // (The shared patterns are laid on here, not when the piece is cut: a cut kept on disk would carry a copy of each.)
                 Materials.Dress(g.Material);
+                Materials.SetAge(g.Material, look);
                 var mi = new MeshInstance3D { Name = g.Name, Mesh = g.Mesh, Skin = skin, MaterialOverride = g.Material };
                 fig.Skeleton.AddChild(mi);
                 mi.Skeleton = mi.GetPathTo(fig.Skeleton);
@@ -376,6 +377,8 @@ public partial class Figure : Node3D
         if (MathF.Abs(v - _sent[(int)move]) < 0.002f && (v != 0 || _sent[(int)move] == 0)) return;
         _sent[(int)move] = v;
         Body.SetBlendShapeValue((int)move, v);
+        if (move is (HumanMove.Smile or HumanMove.BrowUp or HumanMove.BrowDown or HumanMove.Frown) && Body.MaterialOverride is ShaderMaterial skin)
+            SkinRelief.Express(skin, Look, new SkinRelief.Pull(MathF.Max(0, _sent[(int)HumanMove.Smile]), MathF.Max(0, _sent[(int)HumanMove.BrowUp]), MathF.Max(0, _sent[(int)HumanMove.BrowDown]), MathF.Max(0, _sent[(int)HumanMove.Frown])));
         if (move == HumanMove.Blink) foreach (var l in Lashes) l.SetBlendShapeValue(0, v);
         float jaw = MathF.Max(0, _face[0] - RestJaw), pucker = MathF.Min(1, _face[(int)HumanMove.Pucker]);
         bool pursed = pucker > 0.6f;
@@ -404,13 +407,6 @@ public partial class Figure : Node3D
     }
 
     Vector2 _gaze;
-
-    /// <summary>How old the skin and the hair look, 0 to 1 (<see cref="Materials.SetAge"/>).</summary>
-    public void Aged(float age)
-    {
-        Materials.SetAge(Body.MaterialOverride, age);
-        foreach (var (mi, _) in _pieces) if (mi.MaterialOverride is { } mat) Materials.SetAge(mat, age);
-    }
 
     /// <summary>Set the hands' shapes (relaxed, or one of the baked shapes).</summary>
     public void Hands(HandShape left, HandShape right)

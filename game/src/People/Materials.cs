@@ -31,7 +31,6 @@ public static class Materials
         if (face.Over is { } o) sm.SetShaderParameter("face_over", ImageTexture.CreateFromImage(o));
         sm.SetShaderParameter("face_fine", ImageTexture.CreateFromImage(face.Fine));
         sm.SetShaderParameter("fine_rect", face.FineRect);
-        sm.SetShaderParameter("face_marks", face.Marks);
         sm.SetShaderParameter("brow_color", face.Brow);
         sm.SetShaderParameter("line_color", face.Line);
     }
@@ -41,6 +40,8 @@ public static class Materials
         var m = new ShaderMaterial { Shader = SkinShader };
         Dress(m);
         SetSkin(m, SkinParams(look));
+        SetAge(m, look);
+        SkinRelief.Lay(m, look);
         return m;
     }
 
@@ -66,13 +67,16 @@ public static class Materials
         return (s, lip.Lerp(brown, 0.2f + 0.55f * deep));
     }
 
-    /// <summary>How old a person looks, 0 (young) to 1 (an elder): lines and spots on the skin, or the share of the hair gone grey.</summary>
-    public static void SetAge(Material material, float age)
+    /// <summary>A look's years on its skin (how uneven it is) or on its hair and brows (the share gone grey).</summary>
+    public static void SetAge(Material material, Appearance look)
     {
         if (material is not ShaderMaterial { Shader: { } shader } m) return;
-        if (shader == _skin) m.SetShaderParameter("age", age);
-        else if (shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Math.Clamp(age * 0.9f - 0.25f, 0, 0.65f));
+        if (shader == _skin) m.SetShaderParameter("age", SkinRelief.Age(look));
+        if (shader == _skin || shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Grey(look));
     }
+
+    /// <summary>The share of the hair gone grey: none before forty or so, most of it at eighty.</summary>
+    public static float Grey(Appearance look) => Math.Clamp((float)(look.Slider("aged") ?? 0) * 0.95f - 0.25f, 0, 0.7f);
 
     /// <summary>The skin's palette and finish: all a new skin tone, lip colour, lip tint or freckles needs.</summary>
     public static void SetSkin(ShaderMaterial m, SkinParams p)
@@ -108,7 +112,6 @@ public static class Materials
         var code = shader.Code;
         if (code.Contains(" skin_map ")) m.SetShaderParameter("skin_map", Surfaces.SurfaceMaps.Skin);
         if (code.Contains(" strand_map ")) m.SetShaderParameter("strand_map", Surfaces.SurfaceMaps.Strands);
-        if (code.Contains(" line_map ")) m.SetShaderParameter("line_map", Surfaces.SurfaceMaps.Lines);
         if (code.Contains(" weave_map ")) m.SetShaderParameter("weave_map", Surfaces.SurfaceMaps.Weaves);
     }
 

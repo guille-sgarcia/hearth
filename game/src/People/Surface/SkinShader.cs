@@ -3,7 +3,7 @@ namespace Hearth.People.Surfaces;
 /// <summary>
 /// Skin. Its colour is the painted vertex colour under the face's painting (<see cref="FacePaint"/>), varied the way
 /// blood and pigment vary it; its relief is pores and fine creases (<see cref="SurfaceMaps.Skin"/>), the lips' upright
-/// folds, and the lines age draws. Light goes a little way in and comes out beside where it went in, red furthest:
+/// folds, and the body's own fine form (<see cref="SkinRelief"/>). Light goes a little way in and comes out beside where it went in, red furthest:
 /// each colour of light wraps the form by its own reach and sees relief blurred by its own amount. Over it lie two
 /// glosses, a broad one from the skin and a tight one from the oil on it, both at the strength skin really has.
 /// (No screen-space scattering: that asks the renderer for a pass and buffers of its own over the whole picture.)
@@ -21,6 +21,8 @@ uniform float regions = 1.0;
 uniform float sheen = 1.0;
 // 0 a young adult's skin, 1 an old person's.
 uniform float age = 0.0;
+// How grey the brows have gone, with the hair.
+uniform float grey = 0.0;
 // The skin's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (skin, socket, lip); CUSTOM1.w is how thin it is (ears).
 uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
 uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
@@ -30,7 +32,6 @@ uniform bool face_on = false;
 uniform bool face_has_over = false;
 uniform vec3 face_rect = vec3(-0.1, 1.7, 0.2);
 uniform vec4 fine_rect = vec4(-0.06, 1.6, 0.12, 0.045);
-uniform vec4 face_marks = vec4(0.032, 1.6, 1.56, 1.53);
 uniform vec3 brow_color = vec3(0.05, 0.03, 0.02);
 uniform vec3 line_color = vec3(0.03, 0.015, 0.01);
 uniform sampler2D face_base : filter_linear_mipmap, repeat_disable;
@@ -38,14 +39,13 @@ uniform sampler2D face_fine : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D face_over : filter_linear_mipmap, repeat_disable;
 uniform sampler2D skin_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
 uniform sampler2D strand_map : filter_linear_mipmap, repeat_enable, hint_default_black;
-uniform sampler2D line_map : filter_linear_mipmap, repeat_disable, hint_default_black;
 varying vec3 rest;
 varying float face_w;
 varying vec4 ink;
 varying vec3 broad_n;
 varying float thin;
 varying float furry;
-" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + @"
+" + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + SkinRelief.Uniforms + @"
 void vertex() {
 	rest = CUSTOM0.xyz;
 	face_w = CUSTOM0.w;
@@ -53,28 +53,22 @@ void vertex() {
 	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
-float hearth_line(vec2 at) {
-	float up = at.y > face_marks.y ? 0.40 - (at.y - face_marks.y) / face_marks.x * 0.17
-		: at.y > face_marks.z ? mix(0.40, 0.60, (face_marks.y - at.y) / max(face_marks.y - face_marks.z, 0.001))
-		: 0.60 + 0.12 * (face_marks.z - at.y) / max(face_marks.z - face_marks.w, 0.001);
-	return textureLod(line_map, vec2(0.5 + at.x / face_marks.x * 0.17, up), 0.0).r;
-}
 void fragment() {
-	vec3 px = dFdx(VERTEX), py = dFdy(VERTEX), rx = dFdx(rest), ry = dFdy(rest);
+	vec3 along_x = dFdx(VERTEX), along_y = dFdy(VERTEX), rx = dFdx(rest), ry = dFdy(rest);
 	vec3 side = hearth_sides(rx, ry);
 	vec3 c = COLOR.rgb + ink.x * pal_skin + ink.y * pal_socket + ink.z * pal_lip;
-	float lip = ink.z, w = smoothstep(0.0, 0.3, face_w), deep = 1.0 - smoothstep(0.03, 0.3, dot(pal_skin, vec3(0.33)));
+	float lip = ink.z, w = smoothstep(0.0, 0.3, face_w), depth = 1.0 - smoothstep(0.03, 0.3, dot(pal_skin, vec3(0.33)));
 
 	// ---- pores and creases, wrapped on from three sides
 	const float tile = 25.0;
 	vec4 sx = texture(skin_map, rest.zy * tile), sy = texture(skin_map, rest.xz * tile), sz = texture(skin_map, rest.xy * tile);
 	vec4 pores = sx * side.x + sy * side.y + sz * side.z;
-	vec3 slope = vec3(0.0, sx.g - 0.5, sx.r - 0.5) * side.x + vec3(sy.r - 0.5, 0.0, sy.g - 0.5) * side.y + vec3(sz.rg - 0.5, 0.0) * side.z;
-	slope *= 2.0;
+	vec3 tilt = vec3(0.0, sx.g - 0.5, sx.r - 0.5) * side.x + vec3(sy.r - 0.5, 0.0, sy.g - 0.5) * side.y + vec3(sz.rg - 0.5, 0.0) * side.z;
+	tilt *= 2.0;
 	// Blood and pigment, in patches from the size of a hand down to a freckle: what holds more blood is redder, not only darker.
 	float broad = hearth_noise(rest * 23.0) * 0.6 + hearth_noise(rest * 61.0) * 0.4;
 	float patch_ = (broad - 0.5) * 0.7 + (pores.a - 0.5) * 0.9;
-	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), deep) * (1.0 - lip);
+	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip);
 	c *= mix(1.0, pores.b, 0.2);
 
 	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
@@ -93,7 +87,7 @@ void fragment() {
 			c = mix(c, o.rgb, clamp(o.a * 1.15, 0.0, 1.0) * w * in_.x * in_.y);
 		}
 		c = mix(c, line_color, fine.g);
-		c = mix(c, mix(brow_color, vec3(0.20, 0.195, 0.19), 0.36 * smoothstep(0.3, 1.0, age)) * (0.75 + 0.5 * pores.a), fine.r);
+		c = mix(c, mix(brow_color, vec3(0.20, 0.195, 0.19), 0.8 * grey) * (0.75 + 0.5 * pores.a), fine.r);
 		hair = max(fine.r, fine.g);
 	}
 	if (freckles > 0.0) {
@@ -113,32 +107,27 @@ void fragment() {
 	if (lip > 0.02) {
 		vec2 at = vec2(rest.x * 9.0 + 0.02 * sin(rest.y * 700.0), rest.y * 7.0);
 		float fold = texture(strand_map, at).r, next = texture(strand_map, at + vec2(0.003, 0.0)).r;
-		slope = mix(slope * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), lip);
+		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), lip);
 		c *= mix(1.0, 0.86 + 0.2 * fold, lip);
 		c *= 1.0 + (broad - 0.5) * 0.18 * lip;
 	}
 
-	// ---- age: lines, thinner and less even skin, brown spots
+	// ---- age: less even skin, brown spots (its lines are SkinRelief's)
 	if (age > 0.0) {
-		if (face_w > 0.001) {
-			float e = 0.0006, h = hearth_line(rest.xy);
-			vec2 climb = vec2(hearth_line(rest.xy + vec2(e, 0.0)) - h, hearth_line(rest.xy + vec2(0.0, e)) - h) / e;
-			slope.xy += climb * 0.0013 * age * w * (1.0 - lip);
-			c *= mix(vec3(1.0), vec3(0.72, 0.60, 0.56), clamp((0.6 - h) * 2.4, 0.0, 1.0) * age * w * (1.0 - lip) * 0.4);
-		}
 		// Here and there a spot, a few millimetres across, soft at its edge.
 		vec3 cell = rest * 115.0, id = floor(cell), at = fract(cell) - 0.5;
 		vec3 off = (vec3(hearth_hash(id + 5.0), hearth_hash(id + 17.0), hearth_hash(id + 31.0)) - 0.5) * 0.5;
 		float big = 0.10 + 0.14 * hearth_hash(id + 3.0), spot = 1.0 - smoothstep(big * 0.4, big, length(at - off) + (pores.a - 0.5) * 0.12);
 		c *= mix(vec3(1.0), vec3(0.76, 0.64, 0.54), spot * step(0.72, hearth_hash(id)) * age * 0.55 * (1.0 - lip));
-		float grey = dot(c, vec3(0.3, 0.6, 0.1));
-		c = mix(c, vec3(grey) * vec3(1.05, 0.98, 0.93), 0.16 * age);
+		float dull = dot(c, vec3(0.3, 0.6, 0.1));
+		c = mix(c, vec3(dull) * vec3(1.05, 0.98, 0.93), 0.16 * age);
 		pore_deep *= 1.0 + 0.8 * age;
 	}
 
-	ALBEDO = c;
+	// ---- folds, lines and the shape of what is under the skin (SkinRelief)
+" + SkinRelief.Fragment + @"	ALBEDO = c;
 	broad_n = NORMAL;
-	NORMAL = hearth_bend(NORMAL, slope * pore_deep * (1.0 - hair * 0.7), px, py, rx, ry);
+	NORMAL = hearth_bend(NORMAL, tilt * pore_deep * (1.0 - hair * 0.7), along_x, along_y, rx, ry);
 	thin = ink.w;
 	furry = hair;
 	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age, 0.41, lip * 0.8) + hair * 0.12, 0.2, 1.0);

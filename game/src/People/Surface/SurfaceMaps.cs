@@ -13,7 +13,7 @@ namespace Hearth.People.Surfaces;
 public static class SurfaceMaps
 {
     static readonly object Gate = new();
-    static ImageTexture? _skin, _iris, _strands, _lines;
+    static ImageTexture? _skin, _iris, _strands;
     static Texture2DArray? _weaves;
 
     /// <summary>Pores and fine creases, 4 cm to the tile: slope in RG (0.5 flat), how open in B, blotches in A.</summary>
@@ -22,8 +22,6 @@ public static class SurfaceMaps
     public static ImageTexture Iris => Once(ref _iris, DrawIris);
     /// <summary>Hair 4 cm across: single hairs in R, tufts in G, each hair's own number in B, how far it lies over the others in A.</summary>
     public static ImageTexture Strands => Once(ref _strands, DrawStrands);
-    /// <summary>The lines of an old face, over a face of standard proportions: height in R (0.5 flat).</summary>
-    public static ImageTexture Lines => Once(ref _lines, DrawLines);
     /// <summary>One weave a layer (<see cref="Weave"/>): slope in RG, thread height in B, how much the white cross threads show in A.</summary>
     public static Texture2DArray Weaves
     {
@@ -39,7 +37,7 @@ public static class SurfaceMaps
         get
         {
             long sum = 0;
-            foreach (var t in new[] { Skin, Iris, Strands, Lines }) { using var image = t.GetImage(); sum += image.GetData().Length; }
+            foreach (var t in new[] { Skin, Iris, Strands }) { using var image = t.GetImage(); sum += image.GetData().Length; }
             for (int i = 0; i < Weaves.GetLayers(); i++) { using var image = Weaves.GetLayerData(i); sum += image.GetData().Length; }
             return sum;
         }
@@ -210,67 +208,6 @@ public static class SurfaceMaps
         float tuft = Noise(u + wander, v, 13, 1, 95) * 0.6f + Noise(u + wander, v, 29, 2, 96) * 0.4f;
         return (hair, tuft, own, over);
     });
-
-    /// <summary>
-    /// Forehead lines, the pair between the brows, crow's feet, the folds from the nose to the mouth, lines under
-    /// the eyes, over the lip and down from the mouth. In the map the eyes stand at x = 0.5 ± 0.17, y = 0.40; the
-    /// nose's base at 0.60, the mouth at 0.72 (<see cref="SkinShader"/> stretches it to the face it is laid on).
-    /// </summary>
-    static Image DrawLines()
-    {
-        const int S = 512;
-        var h = new float[S * S];
-        int drawn = 0;
-        void Line(Vector2 a, Vector2 b, Vector2 c, float wide, float deep)
-        {
-            int own = ++drawn;
-            const int steps = 60;
-            var pts = new Vector2[steps + 1];
-            for (int i = 0; i <= steps; i++) { float t = i / (float)steps, s = 1 - t; pts[i] = a * s * s + b * 2 * s * t + c * t * t; }
-            float minX = 1, minY = 1, maxX = 0, maxY = 0;
-            foreach (var p in pts) { minX = MathF.Min(minX, p.X); maxX = MathF.Max(maxX, p.X); minY = MathF.Min(minY, p.Y); maxY = MathF.Max(maxY, p.Y); }
-            float reach = wide * 4;
-            for (int y = Math.Max(0, (int)((minY - reach) * S)); y < Math.Min(S, (int)((maxY + reach) * S) + 1); y++)
-                for (int x = Math.Max(0, (int)((minX - reach) * S)); x < Math.Min(S, (int)((maxX + reach) * S) + 1); x++)
-                {
-                    var p = new Vector2((x + 0.5f) / S, (y + 0.5f) / S);
-                    float best = 9; int at = 0;
-                    for (int i = 0; i <= steps; i++) { float d = p.DistanceSquaredTo(pts[i]); if (d < best) { best = d; at = i; } }
-                    float along = at / (float)steps;
-                    // (Skin does not fold like paper: a line wavers, widens and breaks off.)
-                    float waver = Noise(along, 0.5f, 7, 1, 200 + own), q = MathF.Sqrt(best) / (wide * (0.8f + 0.6f * waver));
-                    // A groove, with the skin gathered up a little on either side of it.
-                    float groove = -MathF.Exp(-q * q) + 0.35f * MathF.Exp(-(q - 2) * (q - 2));
-                    float ends = Ease(0, 0.3f, along) * (1 - Ease(0.6f, 1, along)) * (0.45f + 0.75f * waver);
-                    h[y * S + x] += groove * deep * ends;
-                }
-        }
-        static Vector2 P(float x, float y) => new(x, y);
-        for (int k = 0; k < 4; k++)
-        {
-            float y = 0.12f + 0.047f * k;
-            float left = 0.25f + 0.09f * Hash(k, 1, 7), right = 0.75f - 0.09f * Hash(k, 2, 7);
-            Line(P(left, y + 0.014f), P(0.5f + 0.05f * (Hash(k, 3, 7) - 0.5f), y - 0.022f), P(right, y + 0.014f), 0.007f, k is 0 or 3 ? 0.4f : 0.7f);
-            Line(P(left + 0.06f, y + 0.026f), P(0.42f, y + 0.012f), P(0.5f, y + 0.02f), 0.0045f, 0.25f);
-        }
-        foreach (float s in new[] { -1f, 1f })
-        {
-            Vector2 Q(float x, float y) => new(0.5f + s * x, y);
-            Line(Q(0.024f + 0.006f * s, 0.30f), Q(0.018f, 0.34f), Q(0.03f, 0.375f), 0.007f, 0.32f);
-            for (int k = 0; k < 4; k++) Line(Q(0.262f, 0.385f + 0.014f * k), Q(0.30f, 0.375f + 0.022f * k), Q(0.345f, 0.345f + 0.04f * k), 0.004f, 0.42f);
-            Line(Q(0.09f, 0.435f), Q(0.16f, 0.475f), Q(0.25f, 0.445f), 0.006f, 0.65f);
-            Line(Q(0.10f, 0.452f), Q(0.15f, 0.492f), Q(0.22f, 0.478f), 0.005f, 0.4f);
-            Line(Q(0.085f, 0.575f), Q(0.145f, 0.63f), Q(0.155f, 0.735f), 0.012f, 1);
-            Line(Q(0.135f, 0.735f), Q(0.15f, 0.775f), Q(0.13f, 0.83f), 0.0095f, 0.5f);
-            for (int k = 0; k < 4; k++) Line(Q(0.018f + 0.024f * k, 0.655f), Q(0.018f + 0.022f * k, 0.675f), Q(0.016f + 0.021f * k, 0.695f), 0.0036f, 0.16f);
-        }
-        Line(P(0.44f, 0.79f), P(0.5f, 0.778f), P(0.56f, 0.79f), 0.008f, 0.45f);
-        var bytes = new byte[S * S];
-        for (int i = 0; i < bytes.Length; i++) bytes[i] = Byte(0.62f + 0.5f * h[i]);
-        var image = Image.CreateFromData(S, S, false, Image.Format.R8, bytes);
-        image.GenerateMipmaps();
-        return image;
-    }
 
     static Texture2DArray DrawWeaves()
     {

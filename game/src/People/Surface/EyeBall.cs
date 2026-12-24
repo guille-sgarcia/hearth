@@ -27,7 +27,9 @@ public static class EyeBall
         var ball = new Node3D { Name = "Ball" };
         eye.AddChild(ball);
         var m = new ShaderMaterial { Shader = Shader };
+        float reach = person.IrisReach;
         m.SetShaderParameter("radius", r);
+        m.SetShaderParameter("iris", MathF.Sin(reach));
         m.SetShaderParameter("eye_map", SurfaceMaps.Iris);
         var (upper, lower, inner, outer) = Lids(person, side);
         m.SetShaderParameter("upper", upper);
@@ -37,7 +39,7 @@ public static class EyeBall
         // (Each eye its own turn of the pattern: two alike are a doll's.)
         m.SetShaderParameter("turn", side * 0.9f + person.EyeL.X * 700);
         SetIris(m, look.Eye);
-        ball.AddChild(new MeshInstance3D { Name = "Iris", Mesh = Ball(r), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        ball.AddChild(new MeshInstance3D { Name = "Iris", Mesh = Ball(r, reach), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return eye;
     }
 
@@ -89,15 +91,17 @@ public static class EyeBall
         return (Fit(true), Fit(false), inner.X, outer.X);
     }
 
-    static ArrayMesh Ball(float r)
+    static ArrayMesh Ball(float r, float reach)
     {
         const int around = 40;
         // Rings close together over the cornea and at its edge, further apart behind.
         float[] at = [0, 0.12f, 0.24f, 0.34f, 0.43f, 0.5f, 0.56f, 0.64f, 0.76f, 0.92f, 1.1f, 1.35f, 1.65f, 2.1f, 2.6f, MathF.PI];
         var v = new List<Vector3>(); var n = new List<Vector3>(); var index = new List<int>();
-        foreach (float a in at)
+        float share = reach / 0.52f;
+        foreach (float ring in at)
         {
-            float f = Math.Clamp(1 - a / 0.62f, 0, 1), stand = 1 + Swell * f * (2 - f);
+            float a = ring < 0.6f ? ring * share : ring < 0.8f ? ring * (1 + share) / 2 : ring;
+            float f = Math.Clamp(1 - a / (0.62f * share), 0, 1), stand = 1 + Swell * f * (2 - f);
             for (int i = 0; i <= around; i++)
             {
                 float t = MathF.Tau * i / around;
@@ -137,13 +141,13 @@ uniform vec3 upper = vec3(0.004, 0.0, 0.0);
 uniform vec3 lower = vec3(-0.004, 0.0, 0.0);
 uniform vec2 corners = vec2(-0.014, 0.014);
 uniform sampler2D eye_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+// The iris's radius as a share of the ball's (a real one: about 6 of 12 mm).
+uniform float iris = 0.5;
 varying vec3 at;
 varying vec3 look;
 varying vec3 iris_n;
 varying float clear_;
 varying float wet;
-// The iris's radius as a share of the ball's (a real one: about 6 of 12 mm).
-const float IRIS = 0.5;
 " + ShaderParts.Gloss + @"
 void vertex() {
 	at = VERTEX / radius;
@@ -153,13 +157,13 @@ void fragment() {
 	vec3 d = normalize(at), v = normalize(look);
 	float rho = d.z > 0.0 ? length(d.xy) : 1.0;
 	// The cornea is a tighter ball than the eye: its sides turn away sooner.
-	float dome = 1.0 - smoothstep(IRIS * 0.75, IRIS * 1.2, rho);
+	float dome = 1.0 - smoothstep(iris * 0.75, iris * 1.2, rho);
 	vec3 n = normalize(vec3(d.xy * (1.0 + 0.55 * dome), d.z));
 
 	// ---- where a look through the cornea lands on the iris, a disc behind it
 	vec3 into = refract(-v, n, 1.0 / 1.336);
-	float back = sqrt(1.0 - IRIS * IRIS) - 0.05, deep = max(at.z - back, 0.0) / max(-into.z, 0.25);
-	vec2 q = (at.xy + into.xy * deep) / IRIS;
+	float back = sqrt(1.0 - iris * iris) - 0.05, deep = max(at.z - back, 0.0) / max(-into.z, 0.25);
+	vec2 q = (at.xy + into.xy * deep) / iris;
 	float r = length(q);
 	float ct = cos(turn), st = sin(turn);
 	vec2 uv = mat2(vec2(ct, st), vec2(-st, ct)) * q;
@@ -180,8 +184,8 @@ void fragment() {
 	white = mix(white, vec3(0.46, 0.10, 0.08), veins * (0.05 + 0.4 * outward));
 	// (The ring: iris and white run into each other over half a millimetre.)
 	float edge = smoothstep(0.93, 1.05, r) * step(0.0, d.z);
-	edge = d.z > 0.0 ? max(edge, smoothstep(IRIS * 1.02, IRIS * 1.14, rho)) : 1.0;
-	white *= mix(vec3(0.55, 0.60, 0.68), vec3(1.0), smoothstep(IRIS * 0.98, IRIS * 1.32, rho));
+	edge = d.z > 0.0 ? max(edge, smoothstep(iris * 1.02, iris * 1.14, rho)) : 1.0;
+	white *= mix(vec3(0.55, 0.60, 0.68), vec3(1.0), smoothstep(iris * 0.98, iris * 1.32, rho));
 	c = mix(c, white, edge);
 	clear_ = 1.0 - edge;
 
