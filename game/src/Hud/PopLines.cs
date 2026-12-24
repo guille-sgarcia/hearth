@@ -107,7 +107,7 @@ public sealed class PopLines
             line.Panel.Size = size;
             var rise = 10 * (float)(1 - Math.Pow(1 - Math.Clamp(line.Age / 0.35, 0, 1), 3)) + (float)line.Age * 3;
             var bubble = hud.talk.HeightOver(line.Pop.AgentId);
-            line.Panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - rise - bubble);
+            line.Panel.Position = hud.OffBoard(new Vector2(p.X - size.X / 2, p.Y - size.Y - rise - bubble), size);
             var alpha = Math.Clamp(line.Age / 0.14, 0, 1) * Math.Clamp((line.Life - line.Age) / 0.5, 0, 1);
             line.Panel.Modulate = new Color(1, 1, 1, (float)alpha);
         }

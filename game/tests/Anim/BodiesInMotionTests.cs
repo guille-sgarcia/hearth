@@ -91,6 +91,36 @@ public class BodiesInMotionTests
         }
     }
 
+    /// <summary>A mini seated: its front lies across both thighs, level between them, and as far down them as it reaches; let go of again on standing.</summary>
+    [Theory]
+    [InlineData("sit")]
+    [InlineData("bite-seated")]
+    public void AMiniBridgesTheLap(string motion)
+    {
+        var parts = Person("mini"); var script = Motion(motion);
+        var m = new Mannequin(parts);
+        for (int f = 0; f < 200; f++) m.Step(script, f / 60f, 1 / 60f);
+        var skirt = m.Swings.OfType<SkirtCloth>().Single(); var c = skirt.Solver;
+        var g = parts.Posing.Frames(); var world = m.Puppet.Skeleton;
+        System.Numerics.Vector3 At(int bone) { var p = world * g[bone].Origin; return new(p.X, p.Y, p.Z); }
+        var hips = At(Bone.Hips); var knee = At(Bone.ShinL); var thigh = At(Bone.LegL);
+        int hem = (skirt.Rows - 1) * SkirtCloth.Columns;
+        var front = c.Out[hem];
+        float reach = (front.Z - hips.Z) / (knee.Z - hips.Z), top = thigh.Y + (knee.Y - thigh.Y) * Math.Clamp((front.Z - thigh.Z) / (knee.Z - thigh.Z), 0, 1);
+        Assert.True(reach > 0.38f, $"the front hem is only {reach:0.00} of the way to the knees");
+        Assert.True(front.Y > top + 0.02f, $"the front has dropped between the thighs: {(front.Y - top) * 1000:0} mm over their middles");
+    }
+
+    /// <summary>Long hair lies on the chest and back of what is worn, not in it: a cardigan is a finger thick. (Where a shoulder is only nearer than the hair behind it, that counts too: a fifth.)</summary>
+    [Theory]
+    [InlineData("cardigan")]
+    [InlineData("skirt")]
+    public void LongHairLiesOnTheClothes(string look)
+    {
+        double share = Sunk.Share(new Mannequin(Person(look)), Motion("walk"));
+        Assert.True(share < 0.28, $"{share * 100:0}% of the hair on the chest and back is in the {look}'s top");
+    }
+
     /// <summary>A hoodie's cords swing as they run, hang still again after, and end where they are cut to be.</summary>
     [Fact]
     public void LooseEndsSwingAndComeToRest()
@@ -147,6 +177,7 @@ public class BodiesInMotionTests
     [InlineData("lie", 70)]
     [InlineData("stairs", 50)]
     [InlineData("start-stop", 65)]
+    [InlineData("run-stop", 80)]
     [InlineData("rub-neck", 8)]
     [InlineData("heart", 6)]
     [InlineData("talk", 4)]
@@ -190,6 +221,34 @@ public class BodiesInMotionTests
                 Assert.True(gap < 0.02f, $"{gap * 1000:0} mm over the bed at {f / 60f:0.00} s");
             }
         }
+    }
+
+    /// <summary>
+    /// When the sim stops a runner dead, the body brakes over a few steps: never harder than legs can, not far past the place,
+    /// and to exactly it. At a walk it is where the sim has it.
+    /// </summary>
+    [Theory]
+    [InlineData(3.4f, 60)]
+    [InlineData(3.4f, 20)]
+    [InlineData(3.4f, 144)]
+    [InlineData(1.4f, 60)]
+    public void ARunnerBrakesAndAWalkerIsWhereTheyAre(float speed, int fps)
+    {
+        var m = Hearth.People.Motion.Fresh(0, 0);
+        float dt = 1f / fps, was = 0, wasV = 0, stop = 0, past = 0;
+        for (int f = 1; f <= 4 * fps; f++)
+        {
+            float t = f * dt;
+            float at = speed * MathF.Min(t, 2);
+            m.Track(0, at, dt);
+            float v = (m.Z - was) / dt;
+            if (t > 1.5f && t < 2) Assert.InRange(at - m.Z, -speed * dt - 0.005f, speed > 2 ? 0.6f : 0.02f);
+            if (t >= 2) { stop = MathF.Max(stop, (wasV - v) / dt); past = MathF.Max(past, m.Z - at); }
+            was = m.Z; wasV = v;
+        }
+        Assert.InRange(stop, 0, 13.5f);
+        Assert.InRange(past, 0, fps < 30 ? 0.22f : 0.1f);
+        Assert.InRange(MathF.Abs(m.Z - speed * 2), 0, 0.002f);
     }
 
     /// <summary>Hands land where a gesture sends them, on any build.</summary>

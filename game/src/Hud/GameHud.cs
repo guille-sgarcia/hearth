@@ -281,6 +281,12 @@ public partial class GameHud : CanvasLayer
         asidePlace.Visible = !open.Any((r) => r.Intersects(new Rect2(aside.Root.Position, aside.Root.Size)));
     }
 
+    /// <summary>The town board, where it stands in the frame (nothing: an empty box).</summary>
+    Rect2 Board => aside.Under?.Invoke() is > 0 and var board ? new Rect2(frame.Size.X - BoardWidth, 0, BoardWidth, board / AppliedScale) : new Rect2();
+
+    /// <summary>A bubble or a line over someone, moved off the town board.</summary>
+    internal Vector2 OffBoard(Vector2 at, Vector2 size) => CardPlace.Beside(new Rect2(at, size), Board);
+
     /// <summary>What stands on the frame now, for a part that must keep clear of it.</summary>
     internal IEnumerable<Rect2> Standing()
     {
@@ -288,7 +294,7 @@ public partial class GameHud : CanvasLayer
         if (aside.Root.IsVisibleInTree() && aside.Showing) yield return new Rect2(aside.Root.Position, aside.Root.Size);
         if (life.Root.Visible) yield return new Rect2(life.Root.Position, life.Root.Size);
         if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
-        if (aside.Under?.Invoke() is > 0 and var board) yield return new Rect2(frame.Size.X - BoardWidth, 0, BoardWidth, board / AppliedScale);
+        if (Board is { Size.Y: > 0 } board) yield return board;
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.Position, p.Size);
     }
 

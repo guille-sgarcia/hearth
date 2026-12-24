@@ -35,6 +35,8 @@ public partial class PeopleView : Node3D
         public People.LookData.Appearance? Morphing;
         public string MorphKey = "";
         public bool Queued;
+        /// <summary>The last figure asked for could not be cut.</summary>
+        public bool Failed;
         public float Floor;
         /// <summary>Where and when the floor was last felt for: it is asked again when they have moved, or a moment later.</summary>
         public (float X, float Z, float Story, bool Standing) FloorAt = (float.NaN, 0, 0, false);
@@ -59,7 +61,7 @@ public partial class PeopleView : Node3D
     readonly Dictionary<string, Rig> _rigs = new();
     readonly Dictionary<string, ObjectSnapshot> _objects = new();
     readonly BlockingCollection<(string Id, People.LookData.Appearance Look, string Key)> _jobs = new();
-    readonly ConcurrentQueue<(string Id, Person Person, string Key)> _done = new();
+    readonly ConcurrentQueue<(string Id, Person? Person, string Key)> _done = new();
     /// <summary>The render map of each look queued, by its key (what a figure built from it shows).</summary>
     readonly Dictionary<string, Dictionary<string, string>> _flats = new();
     readonly bool _threaded;
@@ -136,8 +138,10 @@ public partial class PeopleView : Node3D
 
     public override void _ExitTree()
     {
+        _closing = true;
         _jobs.CompleteAdding();
     }
+    volatile bool _closing;
 
     long _loose;
 
@@ -145,6 +149,13 @@ public partial class PeopleView : Node3D
     {
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
+            // The view is gone: what still waits is nobody's.
+            if (_closing)
+            {
+                Interlocked.Decrement(ref _pending);
+                Interlocked.Decrement(ref _allPending);
+                continue;
+            }
             try
             {
                 Quiet.Pool();
@@ -162,8 +173,8 @@ public partial class PeopleView : Node3D
             catch (Exception error)
             {
                 GD.PushError($"Could not build {job.Id}: {error.Message}");
-                Interlocked.Decrement(ref _pending);
-                Interlocked.Decrement(ref _allPending);
+                // (Handed over all the same: left waiting, they were never drawn again, whatever they wore next.)
+                _done.Enqueue((job.Id, null, job.Key));
             }
         }
     }
@@ -273,7 +284,12 @@ public partial class PeopleView : Node3D
         foreach (var agent in snap.Agents)
         {
             var rig = _rigs[agent.Id];
-            if (rig.Person is not { } person) continue;
+            if (rig.Person is not { } person)
+            {
+                // (Nothing more is coming for them: whoever waits for everybody need not wait on.)
+                if (rig.Failed) built++;
+                continue;
+            }
             built++;
             Place(rig, person, agent, snap);
             if (person.Visible) state.Bodies.Add(person.Position);
@@ -359,10 +375,17 @@ public partial class PeopleView : Node3D
             if (_took.TryRemove(done.Id, out var took)) Landed?.Invoke(done.Id, took);
             if (!_rigs.TryGetValue(done.Id, out var rig))
             {
-                done.Person.Free();
+                done.Person?.Free();
                 continue;
             }
             rig.Queued = false;
+            rig.Failed = done.Person == null;
+            if (done.Person == null)
+            {
+                // It could not be cut (said where it broke): they keep the figure they had until their look changes.
+                if (rig.WantKey != done.Key && rig.LookRef != null) Queue(rig, rig.LookRef);
+                continue;
+            }
             Cut++;
             GD.Print($"People: {done.Id} built in {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
             var old = rig.Person;
@@ -453,9 +476,18 @@ public partial class PeopleView : Node3D
             }
             else person.BedHeight = place.Seat;
         }
-        CoverUp(rig, person, made);
+        CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
+        if (place.Kind == PoseKind.Sit && !place.OnBed) person.Puppet.Posing.LegsUp = 0;
+        if (place.OnBed && Beds?.Of(agent.ObjectId ?? "") is { } under)
+        {
+            // (On the made bed's cover, or on the mattress where that is turned down.)
+            var at = person.SitUpOn(under.Shape, floor, under.Duvet != null, rig.Duvet == null && under.Duvet is { } over ? over.Top : under.Shape.Top, new Vector2(place.FromX, place.FromZ), place.On, agent.Stage == "exit", out bool sits);
+            (x, z) = (at.X, at.Y);
+            place.Kind = sits ? PoseKind.Sit : PoseKind.Idle;
+            if (place.Kind == PoseKind.Sit) yaw = under.Shape.Yaw;
+        }
         if (place.Kind is PoseKind.Idle or PoseKind.Walk)
         {
             if (person.Kind is not (PoseKind.Idle or PoseKind.Walk)) person.SetPose(PoseKind.Idle, 0.35f);
@@ -511,10 +543,10 @@ public partial class PeopleView : Node3D
     }
 
     /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
-    void CoverUp(Rig rig, Person person, MadeBed? made)
+    void CoverUp(Rig rig, Person person, MadeBed? made, bool on)
     {
         // (A new figure, a moved bed or another one: begin again.)
-        if (rig.Duvet is { } on && (on.Of != person || !on.Holds || (made != null && !on.Over(made)))) { on.Release(); rig.Duvet = null; }
+        if (rig.Duvet is { } had && (had.Of != person || !had.Holds || (made != null && !had.Over(made)))) { had.Release(); rig.Duvet = null; }
         if (rig.Duvet == null)
         {
             var first = rig.SeenAs != person;
@@ -524,7 +556,7 @@ public partial class PeopleView : Node3D
             // (Someone first seen asleep has it over them already.)
             AddChild(rig.Duvet = new DuvetView(made, person, person.Kind == PoseKind.Sleep || first));
         }
-        if (!rig.Duvet.Step(person, made != null, (float)_dt)) { rig.Duvet.Release(); rig.Duvet = null; }
+        if (!rig.Duvet.Step(person, made != null, (float)_dt, on)) { rig.Duvet.Release(); rig.Duvet = null; }
     }
 
     /// <summary>

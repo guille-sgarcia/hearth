@@ -121,7 +121,7 @@ public sealed class TalkBubbles
             p /= scale;
             var size = panel.GetCombinedMinimumSize();
             panel.Size = size;
-            panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - 6);
+            panel.Position = hud.OffBoard(new Vector2(p.X - size.X / 2, p.Y - size.Y - 6), size);
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);
         }
