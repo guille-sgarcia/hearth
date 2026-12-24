@@ -1,0 +1,5 @@
+# Wooden cooking spoon in a fist: the grip is at the origin, the handle runs up z, the bowl is 0.21 below. Metres, Z-up.
+units("m")
+wood = (0.690, 0.480, 0.280)
+spoon_handle = tube([(0, 0, 0.085), (0, 0, 0), (0, 0, -0.165)], r=0.0065) | mat("spoon_wood", color=wood, roughness=0.6) | smooth(angle=50)
+spoon_bowl = sphere(1, segs=20) | scale(0.026, 0.009, 0.036) | move((0, 0, -0.19)) | mat("spoon_wood_bowl", color=wood, roughness=0.6) | smooth(angle=60)

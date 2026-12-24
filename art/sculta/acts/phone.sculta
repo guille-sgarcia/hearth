@@ -1,0 +1,4 @@
+# A phone in the palm: its middle at the origin, its long side on z, its face along +x.
+units("m")
+phone_case = box(0.009, 0.072, 0.148) | mat("phone_case", color=(0.090, 0.100, 0.120), roughness=0.45)
+phone_glass = box(0.001, 0.066, 0.140) | move((0.005, 0, 0)) | mat("phone_glass", color=(0.150, 0.220, 0.300), roughness=0.1)
