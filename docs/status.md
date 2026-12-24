@@ -6,15 +6,35 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Skin, eyes, hair and beards (`game/`), 24 Dec 2026
+
+How it works, what it costs and where it is weak are in [surfaces.md](surfaces.md).
+
+- Eyes with depth and lashes, skin with pores and zones of colour, strands and a real hairline, a weave per garment kind.
+- Beards, hats, piercings, face art and separate earrings show on the person and on their creator tiles. Hats are chosen, never dealt.
+- Someone who changes clothes no longer vanishes for a moment: the new figure is posed and in place in the frame it arrives (`Person.Appear`). Seen frame by frame in play, with getting into bed.
+- **Dearer from far off** (`game/bench/looks-24dec.json` against `now.json`; counts, the times are a busy machine's): the street 254k to 615k triangles, three people close up 573k to 847k. Each person's full mesh is lighter than it was, so it is the distance steps. Video memory 1704 to 1616 MB.
+- **Weak:** long hair falls in ropy slabs and is far too heavy (252 to 339k triangles a head); short hair has a ragged edge over the ear.
+
+## Light, sky, ground and house materials (`game/`), 24 Dec 2026
+
+How it works, how to look at it and what is weak are in [light-and-ground.md](light-and-ground.md).
+
+- The street ends in fields, hills and sea; grass, asphalt and paving have grain, and puddles when it rains; houses have lapped boards and tiled roofs; rooms are warm; the sky, sun and exposure follow the hour. No rain falls in an open room.
+- Seen in the full game at noon (room, street, eye level) and at 19:00.
+- **Dearer to draw:** the street took 1886 ms of software GPU time against 728 before, on a busier machine. Being measured piece by piece and cut.
+- **Wrong:** lying snow on the road is drawn as long grey dashes, distant snow repeats in blotches, trees stay green under full snow. Storm and fog have not been looked at.
+
 ## Bodies and clothes, third round (`game/`), 24 Dec 2026
 
 How it works, the measuring tools and the known faults are in [bodies-in-motion.md](bodies-in-motion.md).
 
-- **Worst jolt**, before and after: stopping dead from a run 100 and 64 mm, stairs 45 and 34, lying down 46 and 35, sitting 29 and 20. Turning on the spot got worse, 6 to 34.
+- **Worst jolt**, round 2's code against now, both on the new bodies and by the same measure: turning on the spot 35 and 11 mm, stopping dead from a run 68 and 63, start-stop 41 and 33, sitting 24 and 20, lying down 28 and 28, running 62 and 63, stairs 31 and 34, walking 25 and 31 (worse, cause unknown). An earlier version of this list compared two different measures and claimed more.
 - **Seated skirts** bridge the lap; skin showing while eating seated went from 10.4 to 0.2 cm2.
 - **Short beds:** people lie on one side, so no knee tents the cover, and get in and out over the foot of the bed.
 - **Long hair** lies on the clothes: 20% of it is inside a cardigan, against 44%.
-- "Before" was measured on the old bodies, "after" on the new life-size ones.
+- **A seated dress** covers the thighs: 42 cm2 was bared, now 1.
+- The skirt and hair figures compare the old bodies with the new life-size ones.
 - Not seen in play: the portrait aimed anew (it was blank for a moment when someone woke), and getting into bed.
 
 ## A bug hunt by script and soak (`game/`), 24 Dec 2026

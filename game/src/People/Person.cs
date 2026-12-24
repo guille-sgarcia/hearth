@@ -313,6 +313,16 @@ public partial class Person : Node3D
         KeepHeldUpright();
     }
 
+    /// <summary>Stand where <see cref="MoveTo"/> and <see cref="SetPose"/> have it now, posed and dressed, without waiting for the engine's next frame.</summary>
+    public void Appear()
+    {
+        if (Figure is null || Frozen || _filmed) return;
+        _waited = 0;
+        Step(1 / 60f);
+        Swing(1 / 60f, Wind.Now * Shelter);
+        KeepHeldUpright();
+    }
+
     readonly float[] _want = new float[7];
     bool _filmed;
 

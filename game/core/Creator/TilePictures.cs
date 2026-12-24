@@ -17,20 +17,22 @@ namespace Hearth.Core.Creator;
 public static class TilePictures
 {
     /// <summary>Bumped when pictures are drawn differently, so old cached ones are not used.</summary>
-    public const int VERSION = 8;
+    public const int VERSION = 10;
 
     /// <summary>
     /// Slots whose choices the figure draws, by framing: "hair" (the head and shoulders, turned), "face" (front on),
     /// "eyes" (closer, on the eyes), "neck" (the chin to the collarbones), "ear" (one ear, from the side), "top" (the
     /// shoulders to the hips), "waist", "legs", "shoes" and "full" (the whole person). Slots the figure does not draw
-    /// yet (beards, face paint, hats, piercings) keep their glyphs: a picture would show nothing.
+    /// yet (wrists, rings, tattoos) keep their glyphs: a picture would show nothing.
     /// </summary>
     static readonly Dictionary<string, string> FRAMING = new()
     {
         ["hair"] = "hair",
         ["brows"] = "eyes", ["liner"] = "eyes", ["shadow"] = "eyes",
         ["blush"] = "face", ["contour"] = "face", ["lips"] = "face", ["freckles"] = "face", ["glasses"] = "face",
-        ["neck"] = "neck", ["earL"] = "ear", ["earR"] = "ear",
+        ["neck"] = "neck", ["earL"] = "ear", ["earR"] = "earR", ["earUpL"] = "ear", ["earUpR"] = "earR",
+        ["facialHair"] = "beard", ["paint"] = "face", ["hat"] = "hair",
+        ["noseL"] = "nose", ["noseR"] = "noseR", ["septum"] = "mouth", ["lip"] = "mouth", ["browL"] = "eyes", ["browR"] = "eyes",
         ["top"] = "top", ["belt"] = "waist", ["bottom"] = "legs", ["shoes"] = "shoes", ["full"] = "full",
     };
 
@@ -58,17 +60,25 @@ public static class TilePictures
     public static IEnumerable<string> Slots => FRAMING.Keys;
 
     /// <summary>
-    /// The look as it is drawn for a picture of this slot, or null when the figure would show nothing of the choice:
-    /// it draws earrings only as a pair of studs or hoops. An ear is pictured with the hair tied back off it.
+    /// The look as it is drawn for a picture of this slot, or null when the figure would show nothing of the choice
+    /// (a bare lobe). An ear is pictured with the hair tied back off it.
     /// </summary>
     public static Appearance? Shown(Appearance look, string slot, string framing)
     {
-        if (framing != "ear") return look;
-        if (slot is "earL" or "earR" && look.Get("earrings") as string is null or "none") return null;
+        if (framing is not ("ear" or "earR")) return look;
+        if (slot is "earL" or "earR" && Bare(look, slot)) return null;
         if (look.Get("hair") as string is "tie" or "crop" or "buzz" or "bald" or "sidepart") return look;
         var tied = Appearance.FromRender(look.ToRender());
         tied.Set("hair", "tie");
         return tied;
+    }
+
+    /// <summary>Whether a lobe has nothing in it: neither its own earring nor, when neither ear has its own, the pair.</summary>
+    static bool Bare(Appearance look, string slot)
+    {
+        static bool None(object? v) => v as string is null or "none";
+        if (!None(look.Get(slot))) return false;
+        return !(None(look.Get("earL")) && None(look.Get("earR"))) || None(look.Get("earrings"));
     }
 
     /// <summary>
@@ -113,7 +123,9 @@ public static class TilePictures
     /// </summary>
     public static string Key(Appearance render, string framing)
     {
-        object of = render;
+        // (As the map of its keys: written as the object it is, the keys kept beside the plain ones were left out, and every beard, hat
+        // or face art shared one picture.)
+        object of = render.ToRender();
         if (framing is "top" or "waist" or "legs" or "shoes")
         {
             var seen = new OrderedMap<object>();

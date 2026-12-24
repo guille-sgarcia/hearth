@@ -26,7 +26,9 @@ public sealed class InteriorProbes
                 Size = new Vector3(s.Plan.Size.X, height, s.Plan.Size.Y),
                 BoxProjection = true,
                 Interior = true,
-                AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
+                // (Reflections only. Asked for its light too, a probe drawn with the roof cut away lit every table top, tub and
+                // counter with bare blue sky, in place of the light that bounces round the room.)
+                AmbientMode = ReflectionProbe.AmbientModeEnum.Disabled,
                 UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
                 MaxDistance = Mathf.Max(s.Plan.Size.X, s.Plan.Size.Y) + 2f,
                 // A little in from the walls, so the plaster's inside face is in the box.

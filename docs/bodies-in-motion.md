@@ -18,7 +18,8 @@
 ## Third round
 
 - **Braking.** Someone stopping dead from a run takes braking steps (`Motion`, in `Person.cs`); a walker is where the sim has them.
-- **Laps.** `ClothSolver.Loosen` gives a skirt's front some slack over a lap (`give` in `SkirtCloth`: mini 0.6, skirt 0.25, dress 0), so it bridges the thighs. The body under a mini is cut away nearly to its hem.
+- **Laps.** `ClothSolver.Loosen` gives a skirt's front some slack over a lap (`give` in `SkirtCloth`: mini 0.6, skirt and dress 0.25), so it bridges the thighs. The body under a mini is cut away nearly to its hem.
+- **Turning on the spot.** The sim turns people in one step. The heading's aim comes round at no more than 14 rad/s (`Puppet.TurnRate`) and the spring follows that; set straight at the new heading, it started at full force and the hands jumped 31-34 mm in a frame (now 11).
 - **Short beds.** With less leg room than 0.96 of a leg, a sleeper lies on one side (`Posing.LieOnSide`), turned to the bed's middle (`BedShape.Toward`). All of it is measured from the body.
 - **In and out of bed.** `Puppet.SitUpOn` moves the hips between the bed's foot and the pillow. `Posing.LegsUp` (0..1) blends the legs from lying on the mattress to hanging over its foot; past the foot they stand. `Puppet.OverTheBed` keeps the ankles above the mattress.
 - **The cover** falls at no more than 3 m/s, rises at 4 m/s and its edge is held clear of the body while drawn.
@@ -34,7 +35,9 @@
 `dotnet run -c Release --project tools/motion -- COMMAND`:
 
 - `pops --looks= --motions= --over=MM`: every frame where a joint's path kinks by more than that.
-- `holes`: skin seen through gaps in a skirt, from eight sides. `meter`, `cost`, `sheet`, `feet` as before.
+- `holes`: skin seen through gaps in a skirt, from eight sides. With `--closed`, only skin that cloth closes in all round; without it, a knee under the front hem counts too where the sides hang lower.
+- `pops` measures joints in the world; `meter`'s pop column measures them against the hips, so a turn hardly shows there. Never compare one with the other.
+- `meter`, `cost`, `sheet`, `feet` as before.
 - `rest`: which cloth points still move. `offset`: the drawn cloth against its grid.
 - `bed --beds=single,double,kit,ash --looks=`: a sleeper under the cover, drawn on the CPU.
 
@@ -47,10 +50,10 @@ The "sit" script now moves the person as `Placing` does; it used to teleport the
 ## Known faults
 
 - A top's hem sinks into a V in the lap over lifted thighs, and a skirt's waist shows two small bumps. Weights drawn off the thighs were tried for both: the layer underneath came through three to ten times as much.
-- As someone sits down or gets up, up to about 18 cm2 of leg shows through a skirt for a frame or two.
+- As someone sits down in a mini, a patch of thigh (up to about 6 cm2) comes through its front for a few frames.
+- A dead stop from a run still jolts by about 61 mm, as much as the run itself.
 - A bed's posts or trim can pass through the cover's corners; a hand can come through it for a moment as someone sits up.
-- Turning on the spot jolts more than it did in round 2 (34 mm against 6).
-- A seated mini's sides stand off the thighs, and it bunches when sat up in bed. A seated dress leaves about 42 cm2 of thigh bare.
+- A seated mini's sides stand off the thighs, and it bunches when sat up in bed.
 - A cardigan's fronts do not swing. Tried on the same strings: a corner went into the leggings and tore out of them in a run, so they stay sewn.
 - Dress, tee and shirt hems do not swing on their own.
 - About a fifth to a quarter of long hair on the chest and back is still inside the clothes, mostly behind the shoulders.

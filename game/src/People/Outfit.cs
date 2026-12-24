@@ -175,7 +175,12 @@ public static class Outfit
             surface = Field.DropCrumbs(surface);
             surface = Field.DropStrays(surface, OnHand);
             if (openAt is { } end) surface = OpenHem(surface, end);
-            Piece(name, surface, paint, () => Materials.Cloth(roughness, weave, openAt is not null, band), weights);
+            Piece(name, surface, paint, () =>
+            {
+                var cloth = Materials.Cloth(roughness, weave, openAt is not null, band);
+                Surfaces.Seams.Sew((ShaderMaterial)cloth, name, surface.Positions, m);
+                return cloth;
+            }, weights);
             d.AddSolid(f);
         }
 
@@ -602,7 +607,7 @@ public static class Outfit
                 while (r < 0.45f && f.Sample(from.X + way.X * r, MathF.Max(from.Y, hem + 0.006f), from.Z + way.Z * r) < 0) r += 0.004f;
                 return r - 0.003f;
             }
-            var cloth = new SkirtCloth(person, Bone.Count + d.Bones.Count, SkirtRows(kind, style), side, deep, top, hem, Surface, (p, b, w, o) => weigher.Weigh(p.X, p.Y, p.Z, b, w, o), name == "mini" ? 0.6f : name == "skirt" ? 0.25f : 0);
+            var cloth = new SkirtCloth(person, Bone.Count + d.Bones.Count, SkirtRows(kind, style), side, deep, top, hem, Surface, (p, b, w, o) => weigher.Weigh(p.X, p.Y, p.Z, b, w, o), name == "mini" ? 0.6f : 0.25f);
             if (name == "dress") cloth.Seam = 0.05f;
             d.Bones.AddRange(cloth.Bones(name));
             d.Swings.Add(cloth);

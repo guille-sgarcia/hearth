@@ -31,7 +31,7 @@ public readonly record struct WeatherLook(
         // Snow: a soft white-grey sky, the distance closing in a little, nothing wet underfoot. (Closer in, at the web
         // build's 22 and 70 m, the fog was the very grey of the snow and the far lawns went into the sky.)
         WeatherKind.Snow => new(0.6f, 0.18f, false, false, 34, 105, 0.95f, 0.92f, 0.3f),
-        _ => new(1f, 0f, false, false, 48, 120, 1f, 0.22f, 0f),
+        _ => new(1f, 0f, false, false, 48, 120, 1f, 0.32f, 0f),
     };
 
     /// <summary>Reads "clear", "cloudy", "fog", "rain", "storm" or "snow" (the <c>--weather=</c> flag).</summary>
