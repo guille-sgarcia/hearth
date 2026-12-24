@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Hearth.Anim;
 
 namespace Hearth.People;
 
@@ -307,12 +308,15 @@ public sealed partial class Posing
                     if (pose == PoseKind.Sleep)
                     {
                         hips.X = -MathF.PI / 2;
+                        OnSide = false;
                         if (!skirted)
                         {
                             float sc = _m.Scale;
                             float thigh = new Vector2(_j[Bone.ShinL].Y - _j[Bone.LegL].Y, _j[Bone.ShinL].Z - _j[Bone.LegL].Z).Length() * sc;
                             float shank = new Vector2(_j[Bone.FootL].Y - _j[Bone.ShinL].Y, _j[Bone.FootL].Z - _j[Bone.ShinL].Z).Length() * sc;
                             float up = 0.15f;
+                            // (On a short bed the knees would stand up like a tent: they turn on their side and draw them up instead.)
+                            if (_legRoom < OnSideUnder * (thigh + shank)) { LieOnSide(thigh, shank, phase); break; }
                             for (; up < (Covered ? 1.2f : 1.0f); up += 0.025f)
                             {
                                 float rise = thigh * MathF.Sin(up);
@@ -428,6 +432,16 @@ public sealed partial class Posing
     {
         HipsPos = new Vector3(HipsPos.X, seat / _m.Scale + _m.SitHeight, HipsPos.Z);
         float hip = _j[0].Y;
+        SeatLegs(seat, hip);
+        if (LegsUp <= 0) return;
+        for (int i = 0; i < 6; i++) _hung[i] = R[Bone.LegL + i].Q;
+        LegsAlong(seat / _m.Scale);
+        for (int i = 0; i < 6; i++) R[Bone.LegL + i].Q = _hung[i].Slerp(R[Bone.LegL + i].Q, MathF.Min(1, LegsUp));
+    }
+    readonly Quaternion[] _hung = new Quaternion[6];
+
+    void SeatLegs(float seat, float hip)
+    {
         for (int leg = Bone.LegL; leg <= Bone.LegR; leg += Bone.LegR - Bone.LegL)
         {
             int shin = leg + 1, foot = leg + 2;
@@ -448,6 +462,97 @@ public sealed partial class Posing
             R[leg].X = thighLean - outA;
             R[shin].X = shankLean - R[leg].X - shinOut;
         }
+    }
+
+    /// <summary>Sitting up in bed: how far the legs lie along the mattress rather than hang from it (0..1).</summary>
+    public float LegsUp;
+
+    /// <summary>The thighs a little raised and the heels on the bed, whose top is at <paramref name="top"/> (body units).</summary>
+    void LegsAlong(float top)
+    {
+        for (int leg = Bone.LegL; leg <= Bone.LegR; leg += Bone.LegR - Bone.LegL)
+        {
+            int shin = leg + 1, foot = leg + 2;
+            Vector3 t = _j[shin] - _j[leg], s = _j[foot] - _j[shin];
+            float thigh = new Vector2(t.Y, t.Z).Length(), thighLean = MathF.Atan2(t.Z, -t.Y);
+            float shank = new Vector2(s.Y, s.Z).Length(), shankLean = MathF.Atan2(s.Z, -s.Y);
+            // (On a short bed the knees come up until the feet are on it.)
+            float room = LegRoom > 0 ? LegRoom / _m.Scale : float.MaxValue, raised = 0.3f, down;
+            while (true)
+            {
+                float knee = HipsPos.Y + _j[leg].Y - _j[0].Y + thigh * MathF.Sin(raised);
+                // (The heel sticks out behind the ankle by about as much as the ankle stands over the ground.)
+                down = MathF.Asin(Math.Clamp((knee - top - 0.75f * _j[foot].Y) / shank, 0, 0.98f));
+                if (raised >= 1.1f || thigh * MathF.Cos(raised) + shank * MathF.Cos(down) <= room) break;
+                raised += 0.04f;
+            }
+            R[leg].X = thighLean - (MathF.PI / 2 + raised);
+            R[shin].X = shankLean - R[leg].X - (MathF.PI / 2 - down);
+            R[foot].X = 0.35f;
+        }
+    }
+
+    /// <summary>With less room than this share of a leg, a sleeper lies on their side.</summary>
+    const float OnSideUnder = 0.96f;
+    /// <summary>The side they turn to: 1 their left, -1 their right.</summary>
+    public int Toward = 1;
+    float[]? _lieSide;
+
+    /// <summary>
+    /// Asleep on one side, the knees drawn up as far as the bed is short: the lower leg flat on it, the upper on that, the
+    /// lower hand by the pillow and the upper before the belly. The hips are turned as one with the back; the spine, and
+    /// the neck to the pillow, bend sideways until the shoulder and the head lie down too. Lengths in metres.
+    /// </summary>
+    void LieOnSide(float thigh, float shank, float phase)
+    {
+        int s = Toward;
+        OnSide = true;
+        R[Bone.Hips].Q = new Quaternion(Vector3.Right, -MathF.PI / 2) * new Quaternion(Vector3.Up, MathF.PI / 2 * s);
+        float t = 0, hip = 0, bend = 0;
+        for (; t <= 1; t += 0.04f)
+        {
+            hip = Mathf.Lerp(0.65f, 1.5f, t); bend = Mathf.Lerp(1.1f, 2.4f, t);
+            if (thigh * MathF.Cos(hip) + shank * MathF.Cos(hip - bend) < LegRoom) break;
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            bool lower = i == 0;
+            int side = lower ? s : -s, leg = side > 0 ? Bone.LegL : Bone.LegR;
+            float h = hip + (lower ? 0 : 0.12f), k = bend + (lower ? 0 : 0.1f);
+            // Each knee's height over the bed: the lower on it, the upper on the lower.
+            float knee = 0.72f * _m.ThighRadius, from = MathF.Abs(_j[leg].X), half = _m.SeatHalf, high = lower ? half - from : half + from, want = lower ? knee : 3 * knee;
+            // (The legs lean outward as they are made: down in the lower one, up in the upper.)
+            float down1 = lower ? 1 : -1, lean = (MathF.Abs(_j[leg + 1].X) - from) * down1, shin = (MathF.Abs(_j[leg + 2].X) - MathF.Abs(_j[leg + 1].X)) * down1;
+            float drop = MathF.Asin(Math.Clamp((high - lean - want) / (thigh / _m.Scale), -0.3f, 0.5f)), at = high - lean - MathF.Sin(drop) * thigh / _m.Scale;
+            // The foot too: the lower on the bed, the upper on that. The thigh turns about itself for the shin to come down to it.
+            float ankle = _m.AnkleRadius, down = (at - shin - (lower ? 2.9f * ankle : 3.9f * ankle)) / (shank / _m.Scale);
+            float phi = drop * s / MathF.Max(0.5f, MathF.Sin(h));
+            float u = MathF.Sin(k) * MathF.Cos(phi), w = MathF.Sin(k) * MathF.Cos(h) * MathF.Sin(phi), c = MathF.Cos(k) * MathF.Sin(h) * MathF.Sin(phi) - down * s;
+            float twist = MathF.Asin(Math.Clamp(c / MathF.Sqrt(u * u + w * w), -1, 1)) - MathF.Atan2(w, u);
+            R[leg].Q = new Quaternion(Vector3.Up, phi) * new Quaternion(Vector3.Right, -h) * new Quaternion(Vector3.Up, twist);
+            R[leg + 1].Q = new Quaternion(Vector3.Right, k);
+            R[leg + 2].Q = new Quaternion(Vector3.Right, 0.45f);
+        }
+        float shoulder = MathF.Abs(_j[Bone.ArmL].X), chin = _m.ShoulderY;
+        PlaceArm(s, new Vector3(shoulder - 0.05f, chin + 0.06f, _m.ChestFront + 0.16f), new Vector3(0.1f, -1, 0.35f), new Vector3(-0.1f, 1, 0.1f), new Vector3(-1, 0, 0));
+        PlaceArm(-s, new Vector3(-_m.SeatHalf + 0.06f, _m.WaistY + 0.12f, _m.ChestFront + 0.12f), new Vector3(-0.1f, -1, 0), new Vector3(-0.35f, 0.35f, 1), new Vector3(-1, 0, 0.1f));
+        ShapeL = ShapeR = HandShape.Relaxed;
+        R[Bone.Head].X = 0.12f; R[Bone.Neck].X = 0.08f; R[Bone.Spine].X = 0.1f; R[Bone.Chest].X = 0.08f;
+        if (Sets is null || Sets.Seat.Empty || Sets.Back.Empty || Sets.Head.Empty) return;
+        BoneRot spine = R[Bone.Spine], chest = R[Bone.Chest], neck = R[Bone.Neck], head = R[Bone.Head];
+        float over = float.IsNaN(Pillow) ? 0.05f : Pillow;
+        if (_lieSide is null || _lieSide[2] != over || _lieSide[3] != s)
+        {
+            var g0 = Sets;
+            float Gap(PointSet set, float off) { var g = Frames(); return set.Lowest(g, _j).Y - g0.Side.Lowest(g, _j).Y - off; }
+            float back = LieSolve.Root(a => { spine.Z = chest.Z = a / 2; return Gap(g0.Back, 0.004f); }, -0.3f, 0.3f);
+            spine.Z = chest.Z = back / 2;
+            float nod = LieSolve.Root(a => { neck.Z = a * 0.6f; head.Z = a * 0.4f; return Gap(g0.Head, over); }, -0.8f, 0.8f);
+            _lieSide = [back, nod, over, s];
+        }
+        float breath = MathF.Sin(phase * 0.9f) - 1;
+        spine.Z = chest.Z = _lieSide[0] / 2; neck.Z = _lieSide[1] * 0.6f; head.Z = _lieSide[1] * 0.4f;
+        chest.X += breath * 0.011f; spine.X += breath * 0.005f;
     }
 
     /// <summary>

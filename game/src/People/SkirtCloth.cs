@@ -37,7 +37,8 @@ public sealed class SkirtCloth : Swing
     /// <param name="first">The first of its bones.</param>
     /// <param name="surface">How far out the cloth lies from the body's axis at a height, along a level direction (body metres).</param>
     /// <param name="weigh">The body's own weights near a point (the row sewn to it).</param>
-    public SkirtCloth(ShapedPerson person, int first, int rows, float side, float deep, float top, float hem, Func<Vector3, Vector3, float> surface, Action<Vector3, int[], float[], int> weigh)
+    /// <param name="give">How much longer its front may lie over a lap than it hangs, as a share.</param>
+    public SkirtCloth(ShapedPerson person, int first, int rows, float side, float deep, float top, float hem, Func<Vector3, Vector3, float> surface, Action<Vector3, int[], float[], int> weigh, float give = 0)
     {
         _first = first; _rows = rows; _top = top; _hem = hem; _side = side; _deep = deep;
         _joints = person.Plan.Joints;
@@ -74,27 +75,31 @@ public sealed class SkirtCloth : Swing
         _cloth = new ClothSolver(n, _shell.Count) { Skin = 0.015f, Friction = 0.2f };
         var between = new List<(int, int)>();
         int At(int r, int c) => r * Columns + (c + Columns) % Columns;
+        // (Seated, what is over the lap is tugged down and drawn in round it: the front has ease lengthwise, the back none.)
+        float round = give > 0 ? -0.1f : 0;
+        float Out(int c) => give * (0.5f + 0.5f * MathF.Cos(c * 2 * MathF.PI / Columns));
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < Columns; c++)
             {
                 int i = At(r, c);
+                float e = Out(c);
                 float L(int k) => (_rest[i] - _rest[k]).Length();
                 if (r == 0) _cloth.Pin(i);
                 if (r > 0)
                 {
-                    _cloth.Tie(i, At(r, c + 1), L(At(r, c + 1)), 1, 0.1f);
+                    _cloth.Tie(i, At(r, c + 1), L(At(r, c + 1)), 1, 0.1f, round);
                     // (A bend is not let fold flat: points two apart keep most of their distance.)
-                    _cloth.Tie(i, At(r, c + 2), L(At(r, c + 2)), 0, 0.05f);
-                    _cloth.Tie(i, At(r - 1, c), L(At(r - 1, c)), 1, 1);
-                    _cloth.Tie(i, At(r - 1, c + 1), L(At(r - 1, c + 1)), 0.6f, 0.1f);
-                    _cloth.Tie(i, At(r - 1, c - 1), L(At(r - 1, c - 1)), 0.6f, 0.1f);
+                    _cloth.Tie(i, At(r, c + 2), L(At(r, c + 2)), 0, 0.05f, round);
+                    _cloth.Tie(i, At(r - 1, c), L(At(r - 1, c)), 1, 1, e);
+                    _cloth.Tie(i, At(r - 1, c + 1), L(At(r - 1, c + 1)), 0.6f, 0.1f, e);
+                    _cloth.Tie(i, At(r - 1, c - 1), L(At(r - 1, c - 1)), 0.6f, 0.1f, e);
                     between.Add((i, At(r, c + 1)));
                     if (r > 1) { between.Add((i, At(r - 1, c))); between.Add((i, At(r - 1, c + 1))); between.Add((i, At(r - 1, c - 1))); }
-                    if (r > 1) _cloth.Tie(i, At(r - 2, c), L(At(r - 2, c)), 0, 0.4f);
+                    if (r > 1) _cloth.Tie(i, At(r - 2, c), L(At(r - 2, c)), 0, 0.4f, e);
                     float hang = 0;
                     for (int k = 1; k <= r; k++) hang += (_rest[At(k, c)] - _rest[At(k - 1, c)]).Length();
-                    _cloth.Hang(i, At(0, c), hang * 1.01f);
-                    _cloth.Rule(i, hang * 1.2f);
+                    _cloth.Hang(i, At(0, c), hang * 1.01f, e);
+                    _cloth.Rule(i, hang * (1.2f + e));
                 }
                 _cut[i] = Num.Quaternion.Conjugate(Facing(_rest, r, c));
             }
@@ -181,7 +186,10 @@ public sealed class SkirtCloth : Swing
         return Num.Quaternion.CreateFromRotationMatrix(new Num.Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1));
     }
 
-    public override void Restart() => _cloth.Restart();
+    /// <summary>How far the front is let out over a lap (0..1), eased; not a number before the first frame.</summary>
+    float _lap = float.NaN;
+
+    public override void Restart() { _cloth.Restart(); _lap = float.NaN; }
 
     public override void Tick(float dt, ExtraPose pose, in Around at)
     {
@@ -217,10 +225,13 @@ public sealed class SkirtCloth : Swing
             _shell.Pose(_cloth.Body, _world, at.Scale);
             _cloth.Size(at.Scale);
             _cloth.Seat = at.Seat;
+            float lap = at.Seat.On && at.Seat.Edge < Ledge.Endless ? 1 : 0;
+            _lap = float.IsNaN(_lap) ? lap : Math.Clamp(_lap + (lap > _lap ? 1 : -1) * dt / 0.5f, MathF.Min(lap, _lap), MathF.Max(lap, _lap));
+            _cloth.Loosen(Ease(_lap));
             _cloth.Wind = BodyShell.Num(at.Wind);
             _cloth.Advance(dt);
         }
-        else _cloth.Restart();
+        else Restart();
         // Back into the skeleton's space, each point turned with the cloth round it.
         var inv = at.World.AffineInverse();
         Span<Vector3> now = stackalloc Vector3[n];

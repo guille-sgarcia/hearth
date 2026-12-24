@@ -68,6 +68,21 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "sunk":
+    {
+        foreach (var (name, look) in looks) foreach (var script in Scripts())
+            Console.WriteLine($"{name,-12} {script.Name,-11} {100 * Sunk.Share(new Mannequin(look), script),4:0}% of the hair on the chest and back is in the clothes");
+        break;
+    }
+    case "bared":
+    {
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var script in Scripts()) Console.WriteLine($"{name,-12} {script.Name,-11} thigh bared {Bared.Of(new Mannequin(parts), script, Val("at", 2.6f)),5:0} cm²");
+        }
+        break;
+    }
     case "skirt":
     {
         // How the cloth is cut round the leg it is over: each point's distance off the capsules, by row and column (mm).
@@ -372,9 +387,18 @@ switch (args.FirstOrDefault())
             for (int f = 0; shot < at.Length; f++)
             {
                 m.Step(script, f / 60f, 1 / 60f);
-                cover.Lay(duvet, m.Puppet, f / 60f > script.From ? 1 / 60f : 0, m.Swings.OfType<SkirtCloth>().FirstOrDefault());
+                if (f / 60f > 6 && f / 60f <= 6 + 1 / 60f) cover.TurnDown();
+                var before = (Vector3[])duvet.At.Clone();
+                cover.Lay(duvet, m.Puppet, m.Puppet.Kind == PoseKind.Sleep || f / 60f > 6 ? 1 / 60f : 0, m.Swings.OfType<SkirtCloth>().FirstOrDefault());
+                if (opt.ContainsKey("steps") && f > 60)
+                {
+                    int far = 0;
+                    for (int i = 0; i < before.Length; i++) if (before[i].DistanceTo(duvet.At[i]) > before[far].DistanceTo(duvet.At[far])) far = i;
+                    if (before[far].DistanceTo(duvet.At[far]) > 0.08f) Console.WriteLine($"  {f / 60f:0.00} s: {before[far].DistanceTo(duvet.At[far]) * 1000:0} mm, {before[far]:0.00} to {duvet.At[far]:0.00}; edge {duvet.Edge:0.00} foot {duvet.Foot:0.00}");
+                }
                 if (f / 60f + 1e-4f < at[shot]) continue;
                 m.Skin();
+                if (opt.ContainsKey("bones")) { var g = m.Parts.Posing.Frames(); for (int b = 0; b < Bone.Count; b++) Console.WriteLine($"  {at[shot]:0.0} s {Bone.Names[b],-8} {m.Puppet.Skeleton * g[b].Origin:0.000}"); }
                 for (int y = 0; y < yaws.Length; y++)
                 {
                     var c = duvet.Bed.Head + new Vector2(MathF.Sin(duvet.Bed.Yaw), MathF.Cos(duvet.Bed.Yaw)) * 0.85f;
@@ -387,9 +411,9 @@ switch (args.FirstOrDefault())
                         for (int k = 0; k < p.Count; k++) { int t = k / 3 * 3; n[k] = (p[t + 2] - p[t]).Cross(p[t + 1] - p[t]).Normalized(); ix[k] = k; }
                         raster.Draw(p.ToArray(), n, ix, _ => colour, true);
                     }
-                    for (int s = 0; s < surfaces.Count; s++) if (Array.IndexOf(duvet.Aside, s) < 0 || opt.ContainsKey("bare")) { var k = surfaces[s].Colour; Solid(surfaces[s].Faces, new Rgb(k[0], k[1], k[2])); }
+                    for (int s = 0; s < surfaces.Count; s++) if (Array.IndexOf(duvet.Aside, s) < 0 || (opt.ContainsKey("bare") && !opt.ContainsKey("stripped"))) { var k = surfaces[s].Colour; Solid(surfaces[s].Faces, new Rgb(k[0], k[1], k[2])); }
                     foreach (var s in m.Meshes) raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
-                    if (!opt.ContainsKey("bare")) raster.Draw(duvet.At, duvet.Normal, duvet.Index, _ => new Rgb(0.62f, 0.36f, 0.33f), true);
+                    if (!opt.ContainsKey("bare") && !opt.ContainsKey("stripped")) raster.Draw(duvet.At, duvet.Normal, duvet.Index, _ => new Rgb(0.62f, 0.36f, 0.33f), true);
                     raster.Into(sheet, cols * w, (shot * yaws.Length + y) * w, row * h);
                 }
                 shot++;

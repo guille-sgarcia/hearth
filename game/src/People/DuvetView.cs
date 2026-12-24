@@ -189,14 +189,14 @@ public sealed partial class DuvetView : MeshInstance3D
     /// <summary>The bed is still where it was, and nobody else has brought its own duvet back.</summary>
     public bool Holds => _hidden.TrueForAll(h => IsInstanceValid(h.Mesh) && h.Mesh.IsInsideTree() && !h.Mesh.Visible && h.Mesh.GlobalTransform == h.At);
 
-    /// <summary>One frame. False when the sleeper is up and the bed is to be as it was.</summary>
-    public bool Step(Person person, bool lying, float dt)
+    /// <summary>One frame. False when the sleeper is up and off the bed (<paramref name="on"/>: still sat on it), and it is to be as it was.</summary>
+    public bool Step(Person person, bool lying, float dt, bool on = false)
     {
         if (!lying)
         {
             if (_left < 0) { _left = 0; _covers.TurnDown(); }
             _left += dt;
-            if (_left > Leaving) return false;
+            if (_left > Leaving && !on) return false;
         }
         else if (_left >= 0) { _left = -1; _covers.Restart(false); }
         if (_covers.Lay(_made.Duvet!, person.Puppet, dt, _skirt)) Draw();
