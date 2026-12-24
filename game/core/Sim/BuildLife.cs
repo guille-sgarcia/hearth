@@ -307,10 +307,10 @@ public static class BuildLife
         public HouseholdModel? Model;
         public double Revision;
         public object? Walls, Furniture, Addresses, Terrain, Floors, Stairs;
-        public bool AshBath;
+        public bool AshBath, OpenLawn;
 
         public bool Same(PublishKey other) =>
-            ReferenceEquals(World, other.World) && AshBath == other.AshBath && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
+            ReferenceEquals(World, other.World) && AshBath == other.AshBath && OpenLawn == other.OpenLawn && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
             ReferenceEquals(Walls, other.Walls) && ReferenceEquals(Furniture, other.Furniture) && ReferenceEquals(Addresses, other.Addresses) &&
             ReferenceEquals(Terrain, other.Terrain) && ReferenceEquals(Floors, other.Floors) && ReferenceEquals(Stairs, other.Stairs);
     }
@@ -339,6 +339,7 @@ public static class BuildLife
             Floors = model?.Floors,
             Stairs = model?.Stairs,
             AshBath = AshBathOn(world),
+            OpenLawn = Rhythm.On(world),
         };
         var last = PUBLISHED;
         if (last != null && last.Same(key)) return;
@@ -346,12 +347,12 @@ public static class BuildLife
         var shell = (model?.Walls.Count ?? 0) + (model?.Terrain?.Count ?? 0) + (model?.Addresses?.Count ?? 0) + (model?.Floors?.Count ?? 0) + (model?.Stairs.Count ?? 0);
         if (model == null || shell == 0)
         {
-            Occupy.PublishModel(null, AshBathOn(world));
+            Occupy.PublishModel(null, AshBathOn(world), Rhythm.On(world));
             world.Objects = world.Objects.Where(obj => !obj.Id.StartsWith(BUILT, StringComparison.Ordinal)).ToList();
             SyncBuiltins(world, model);
             return;
         }
-        Occupy.PublishModel(model, AshBathOn(world));
+        Occupy.PublishModel(model, AshBathOn(world), Rhythm.On(world));
         var before = new Dictionary<string, SimObject>();
         foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
         var walkable = model.Furniture.Count > 0 ? HouseReach(model) : null;

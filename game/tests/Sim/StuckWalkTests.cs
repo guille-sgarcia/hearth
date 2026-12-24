@@ -114,6 +114,24 @@ public class StuckWalkTests : IDisposable
         Assert.True(path!.Any((point) => point.X > 5.8), string.Join(" ", path!.Select((point) => $"{point.X:0.00},{point.Z:0.00}")));
     }
 
+    /// <summary>
+    /// The web build's flower beds and planter pot are not in the lane's model, and stopped people on open grass. The bin,
+    /// which is, still does; and so do all of them in the parity world.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NothingUnseenStandsOnAshHousesFrontLawn(bool adopted)
+    {
+        if (adopted) Living("ash-house");
+        else BuildLife.PublishHousehold(Worlds.CreateLane(11));
+        foreach (var x in new[] { 6.55, 7.8, 12.15, 14.75 }) Assert.False(Grid.BodyBlocked(x, 2.5, 0.25), $"{x} is blocked");
+        foreach (var x in new[] { 6.55, 7.8, 14.75 }) Assert.Empty(Hearth.Core.Sim.Layout.FootprintsIn(x - 0.1, 2.5, x + 0.1, 2.7, null));
+        Assert.True(Grid.BodyBlocked(12.55, 1.78, 0.1));
+        BuildLife.PublishHousehold(Worlds.CreateWorld(11));
+        Assert.True(Grid.BodyBlocked(7.8, 2.6, 0.1));
+    }
+
     static void Asleep(World world, Agent agent, string bed)
     {
         var piece = world.Objects.First((o) => o.Id == bed);
