@@ -44,6 +44,8 @@ public sealed class Landmarks
     public float ThighRadius, AnkleRadius;
     public Vector3 Toe, Heel;
     public float WaistHalf, HipHalf, SeatHalf, ChestHalf, ChestFront, ChestBack;
+    /// <summary>The top of the head, standing.</summary>
+    public float Crown;
     /// <summary>How far forward the belly comes, level with the waist.</summary>
     public float BellyFront;
     /// <summary>How far the arms hang out from straight down at rest, radians.</summary>

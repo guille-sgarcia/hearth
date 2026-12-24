@@ -176,7 +176,7 @@ public static class PersonShape
         bool NotArm(int v) => !IsArm(v);
         var hipSlab = Slab(hip.Y + 0.04f, 0.012f, NotArm);
         float seatHalf = 0;
-        for (float y = hip.Y - 0.14f; y < hip.Y + 0.06f; y += 0.01f) seatHalf = MathF.Max(seatHalf, Slab(y, 0.006f, NotArm).maxX);
+        for (float y = hip.Y - 0.12f; y < hip.Y + 0.06f; y += 0.01f) seatHalf = MathF.Max(seatHalf, Slab(y, 0.006f, NotArm).maxX);
         float ribY = chest0.Y + lift, chestFront = float.NegativeInfinity;
         for (float y = J("chest").Y; y < shoulder.Y - 0.02f; y += 0.005f)
         {
@@ -204,6 +204,9 @@ public static class PersonShape
         float backDepth = float.IsFinite(seatSlab.minZ) ? hip.Z - seatSlab.minZ : thighRadius;
         float sitHeight = backDepth + (J("hips").Y - hip.Y);
 
+        float top = 0;
+        for (int v = 0; v < n; v++) if (major[v] == Bone.Head) top = MathF.Max(top, P[v * 3 + 1]);
+
         var marks = new Landmarks
         {
             Feminine = fem, Fat = fat, Muscle = muscle, Lift = lift,
@@ -213,7 +216,7 @@ public static class PersonShape
             ArmAngle = MathF.Atan2(wrist.X - shoulder.X, shoulder.Y - wrist.Y),
             Hip = hip, Knee = knee, Ankle = ankle, ThighRadius = thighRadius, AnkleRadius = ankleRadius,
             Toe = toe, Heel = heel, WaistHalf = waistHalf, HipHalf = hipSlab.maxX, SeatHalf = seatHalf,
-            BellyFront = Slab(waistY, 0.05f, IsTorso).maxZ, ChestHalf = rib.maxX, ChestFront = chestFront, ChestBack = -rib.minZ, SitHeight = sitHeight,
+            Crown = top, BellyFront = Slab(waistY, 0.05f, IsTorso).maxZ, ChestHalf = rib.maxX, ChestFront = chestFront, ChestBack = -rib.minZ, SitHeight = sitHeight,
             Scale = WorldScale(look),
         };
         var joints = new Vector3[Bone.Count];
