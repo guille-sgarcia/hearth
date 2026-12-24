@@ -90,8 +90,8 @@ public partial class PortraitView : SubViewport
             // Where the face looks (the head turns to a talk partner while the body keeps its heading),
             // else the body's heading.
             var ahead = figure.HeadAttach.GlobalBasis.Z.Normalized();
-            // Lying down, the face looks at the ceiling: seen from there, the crown of the head at the top.
-            bool lying = ahead.Y > 0.75f;
+            // Lying down (on the back or on a side, or half up from it), the face is looked at as it lies, the crown at the top.
+            bool lying = figure.HeadAttach.GlobalBasis.Y.Normalized().Y < 0.6f;
             if (lying)
             {
                 _eye.LookAtFromPosition(head + ahead * 0.95f, head, figure.HeadAttach.GlobalBasis.Y.Normalized());

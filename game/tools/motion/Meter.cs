@@ -458,3 +458,37 @@ public sealed class PointGrid
         return at < 0 ? 0 : MathF.Max(0, (_s.At[at] - q).Dot(_s.Normal[at]));
     }
 }
+
+/// <summary>
+/// How much of the hair on the chest and the back is sunk into the clothes (0..1): what is seen of it over bare skin and
+/// not once the garment is there too, from the front, both sides of it, and behind.
+/// </summary>
+public static class Sunk
+{
+    public static double Share(Mannequin m, MotionScript script, int every = 10)
+    {
+        double skin = 0, worn = 0;
+        var r = new Raster(220, 220);
+        float top = m.Parts.Person.Plan.Marks.ShoulderY - m.Parts.Person.Plan.Joints[Bone.Chest].Y;
+        for (int f = 0; f <= script.To * 60; f++)
+        {
+            m.Step(script, f / 60f, 1 / 60f);
+            if (f < script.From * 60 || f % every != 0) continue;
+            m.Skin();
+            var chest = m.Puppet.Skeleton * m.Puppet.Posing.Frames()[Bone.Chest];
+            var focus = chest * new Vector3(0, top - 0.09f, 0);
+            foreach (float yaw in new[] { 0f, 0.6f, -0.6f, MathF.PI })
+                for (int with = 0; with < 2; with++)
+                {
+                    var way = (chest.Basis * new Vector3(MathF.Sin(yaw), 0.1f, MathF.Cos(yaw))).Normalized();
+                    r.Look(focus + way * 3, focus, 7);
+                    foreach (var s in m.Meshes)
+                        if (s.IsBody || s.IsHair || with == 1) r.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided, _ => s.IsHair ? 1 : 2);
+                    int count = 0;
+                    for (int y = r.High / 2 - (int)(0.09f * r.PerMetre(3)); y < r.High; y++) for (int x = 0; x < r.Wide; x++) if (r.Seen[y * r.Wide + x] == 1) count++;
+                    if (with == 0) skin += count; else worn += count;
+                }
+        }
+        return skin < 500 ? 0 : 1 - worn / skin;
+    }
+}

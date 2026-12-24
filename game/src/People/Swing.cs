@@ -160,13 +160,15 @@ public sealed class BodyShell
         var s = new BodyShell(person);
         var m = person.Plan.Marks; var j = s._j;
         bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Neck;
-        foreach (float down in new[] { 0.045f, 0.1f, 0.16f, 0.225f }) s.Bar(Bone.Chest, m.ShoulderY - down, Trunk, 0.002f);
-        s.Add(Bone.Chest, new Vector3(m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius, Bone.Chest, new Vector3(-m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius);
+        // (Hair lies on what is worn there, not on the skin under it.)
+        float worn = Outfit.Worn(person.Look), sleeve = person.Look.TopStyle is "tank" or "dress" ? 0 : worn;
+        foreach (float down in new[] { 0.045f, 0.1f, 0.16f, 0.225f }) s.Bar(Bone.Chest, m.ShoulderY - down, Trunk, 0.002f - worn);
+        s.Add(Bone.Chest, new Vector3(m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius + sleeve, Bone.Chest, new Vector3(-m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius + sleeve);
         foreach (var (arm, fore) in new[] { (Bone.ArmL, Bone.ForeL), (Bone.ArmR, Bone.ForeR) })
         {
             var up = s.Slice(j[arm], j[fore], 0.3f, 0.02f, b => b == arm, 0.8f);
             var low = s.Slice(j[arm], j[fore], 0.85f, 0.02f, b => b == arm || b == fore, 0.8f);
-            s.Add(arm, up.C, up.R, arm, low.C, low.R);
+            s.Add(arm, up.C, up.R + sleeve, arm, low.C, low.R + sleeve);
         }
         s.Skull(1);
         return s;

@@ -68,6 +68,12 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "sunk":
+    {
+        foreach (var (name, look) in looks) foreach (var script in Scripts())
+            Console.WriteLine($"{name,-12} {script.Name,-11} {100 * Sunk.Share(new Mannequin(look), script),4:0}% of the hair on the chest and back is in the clothes");
+        break;
+    }
     case "bared":
     {
         foreach (var (name, look) in looks)

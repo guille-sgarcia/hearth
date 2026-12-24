@@ -356,7 +356,7 @@ public partial class Studio : Node3D
         for (int i = 0; i < _people.Count; i++)
         {
             float x = _startX[i];
-            if (m.Seat is { } seat) Block(new(0.5f, seat, 0.46f), new(x, seat / 2, -0.05f), new Color(0.45f, 0.36f, 0.28f));
+            if (m.Seat is { } seat) Block(new(0.5f, seat, 0.38f), new(x, seat / 2, -0.09f), new Color(0.45f, 0.36f, 0.28f));
             if (m.Bed is { } bed && _made is null) Block(new(0.7f, bed, 2.1f), new(x, bed / 2, -0.1f), new Color(0.86f, 0.84f, 0.8f));
             if (m.Name == "stairs") for (int k = 0; k < 8; k++) Block(new(0.7f, (k + 1) * 0.17f, 0.29f), new(x, (k + 1) * 0.085f, 0.745f + k * 0.29f), new Color(0.6f, 0.58f, 0.55f));
         }

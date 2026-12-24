@@ -917,5 +917,8 @@ public static class Outfit
     static int SkirtRows(string bottom, string top) => top != "dress" && bottom == "mini" ? 4 : 6;
 
     /// <summary>How many bones the clothes add for this look (a skirt's grid), known before they are cut.</summary>
+    /// <summary>How far out from the skin the outer face of a top is on the chest, the back and the shoulders (body metres): what hair lies on. (Its thickness, its slack, and half its folds.)</summary>
+    public static float Worn(Appearance look) => look.TopStyle switch { "tank" => 0.008f, "tee" => 0.012f, "dress" => 0.012f, "croptop" or "collar" or "sweater" => 0.016f, "cardigan" => 0.019f, "hoodie" => 0.023f, _ => 0.016f };
+
     public static int BoneCount(Appearance look) => HalfJoints.Count + (Dangles.On(look.TopStyle) ? Dangles.Bones : 0) + (look.TopStyle == "dress" || look.BottomStyle is "skirt" or "mini" ? SkirtCloth.Columns * SkirtRows(look.BottomStyle, look.TopStyle) : 0);
 }

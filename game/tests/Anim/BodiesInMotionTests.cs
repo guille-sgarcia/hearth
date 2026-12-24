@@ -111,6 +111,16 @@ public class BodiesInMotionTests
         Assert.True(front.Y > top + 0.02f, $"the front has dropped between the thighs: {(front.Y - top) * 1000:0} mm over their middles");
     }
 
+    /// <summary>Long hair lies on the chest and back of what is worn, not in it: a cardigan is a finger thick. (Where a shoulder is only nearer than the hair behind it, that counts too: a fifth.)</summary>
+    [Theory]
+    [InlineData("cardigan")]
+    [InlineData("skirt")]
+    public void LongHairLiesOnTheClothes(string look)
+    {
+        double share = Sunk.Share(new Mannequin(Person(look)), Motion("walk"));
+        Assert.True(share < 0.28, $"{share * 100:0}% of the hair on the chest and back is in the {look}'s top");
+    }
+
     /// <summary>A hoodie's cords swing as they run, hang still again after, and end where they are cut to be.</summary>
     [Fact]
     public void LooseEndsSwingAndComeToRest()
