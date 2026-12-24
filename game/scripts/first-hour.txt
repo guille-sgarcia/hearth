@@ -35,7 +35,7 @@ expect build on
 click hud Pieces
 click hud Bed
 see 7.25,8.5
-click ground 7.25,8.5
+click ground 7,5.5
 expect built bed 1
 shot script-32-built.png
 click hud Done

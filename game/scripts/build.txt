@@ -8,7 +8,7 @@ click hud Build
 expect build on
 click hud Pieces
 click hud Bed
-click ground 7.25,8.5
+click ground 7,5.5
 expect built bed 1
 shot script-20-bed.png
 key Z
@@ -27,10 +27,10 @@ expect purse 400
 click hud Build
 expect build on
 click hud Pieces
-click hud Table
-click ground 9.25,9.5
-expect built table 1
+click hud Bed
+click ground 11,5.5
+expect built bed 2
 click hud Cancel
 expect build off
-expect built table 0
+expect built bed 1
 expect purse 400

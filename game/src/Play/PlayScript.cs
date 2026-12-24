@@ -546,7 +546,11 @@ public partial class PlayScript : Node
                 var here = _build.Build.Active
                     ? _build.Build.Session.Model.Furniture.Count((piece) => piece.Builtin == null && piece.Kind == ask[0])
                     : _session.Snapshot.Objects.Count((o) => o.Id.StartsWith("raised-", StringComparison.Ordinal) && (o.Kind == ask[0] || o.Fixture == ask[0]));
-                return here == (ask.Length > 1 ? (int)Num(ask[1]) : 1) ? null : $"there are {here}";
+                if (here == (ask.Length > 1 ? (int)Num(ask[1]) : 1)) return null;
+                var shown = string.Join("; ", Controls(GetTree().Root).Where((c) => c.Name == "Toasts").SelectMany(Controls).OfType<Label>().Select((l) => l.Text));
+                var put = _build.Build.Active ? _build.Build.Session.Model.Furniture.Where((piece) => piece.Builtin == null).Select((piece) => $"{piece.Kind} {piece.Id}")
+                    : _session.Snapshot.Objects.Where((o) => o.Id.StartsWith("raised-", StringComparison.Ordinal)).Select((o) => $"{o.Kind} {o.Id}");
+                return $"there are {here}; put down: {string.Join(", ", put)}{(shown == "" ? "" : $"; it says: {shown}")}";
             }
             case "piece": return _session.Snapshot.Objects.Exists((o) => o.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : "no such piece";
             case "saved": return System.IO.File.Exists(System.IO.Path.Combine(_session.SaveDirectory, AppSave.FILE_NAME)) ? null : "nothing is saved";
