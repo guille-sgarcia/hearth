@@ -37,12 +37,12 @@ public static partial class ActClips
 
     static readonly Hold Spoon = Stick(V(0.12f, 1, -0.25f), V(-0.45f, 0, 0.9f));
     static readonly Hold OnHandle = Hold.Down with { Shape = Fist.Grip };
-    static readonly Hold Knife = Stick(V(0, 1, 0.05f), V(-0.12f, -0.05f, 1));
+    static readonly Hold Knife = Stick(V(0, 1, 0.05f), V(-0.12f, -0.05f, 1), V(0.45f, -0.6f, -0.8f));
     static readonly Hold Steady = new(V(-0.55f, -0.45f, 0.7f), V(-0.2f, -0.85f, -0.45f), V(0.8f, -0.5f, -0.3f));
 
     static Clip Stir() => Loop("stir", 2.4f).Bent(0.2f)
-        .Hand(R, Space.Top, S(0, 0.095f, 0.25f, 0.295f, Spoon), S(0.125f, 0.13f, 0.25f, 0.28f, Spoon), S(0.25f, 0.145f, 0.25f, 0.245f, Spoon), S(0.375f, 0.13f, 0.25f, 0.21f, Spoon),
-            S(0.5f, 0.095f, 0.25f, 0.195f, Spoon), S(0.625f, 0.06f, 0.25f, 0.21f, Spoon), S(0.75f, 0.045f, 0.25f, 0.245f, Spoon), S(0.875f, 0.06f, 0.25f, 0.28f, Spoon))
+        .Hand(R, Space.Top, S(0, 0.11f, 0.236f, 0.33f, Spoon), S(0.125f, 0.145f, 0.236f, 0.315f, Spoon), S(0.25f, 0.16f, 0.236f, 0.28f, Spoon), S(0.375f, 0.145f, 0.236f, 0.245f, Spoon),
+            S(0.5f, 0.11f, 0.236f, 0.23f, Spoon), S(0.625f, 0.075f, 0.236f, 0.245f, Spoon), S(0.75f, 0.06f, 0.236f, 0.28f, Spoon), S(0.875f, 0.075f, 0.236f, 0.315f, Spoon))
         .Hand(L, Space.Top, S(0, 0.2f, 0.145f, 0.3f, OnHandle), S(0.5f, 0.203f, 0.145f, 0.303f, OnHandle))
         .Keys(Rig.Chest, Ch.RY, (0, 0.02f), (0.25f, 0.05f), (0.5f, 0.02f), (0.75f, -0.01f))
         .Keys(Rig.Head, Ch.RZ, (0, 0.02f), (0.5f, 0.05f));
@@ -50,11 +50,11 @@ public static partial class ActClips
     static Clip Chop(string name, float seconds, float high, float bent)
     {
         // (Down on the board, up, and a little along the carrot each time; then back.)
-        const float low = 0.085f;
+        const float low = 0.066f;
         return Loop(name, seconds).Bent(bent)
-            .Hand(R, Space.Top, S(0, 0.05f, low + high, 0.17f, Knife), S(0.12f, 0.05f, low, 0.2f, Knife), S(0.25f, 0.045f, low + high, 0.17f, Knife), S(0.37f, 0.04f, low, 0.2f, Knife),
-                S(0.5f, 0.035f, low + high, 0.17f, Knife), S(0.62f, 0.03f, low, 0.2f, Knife), S(0.75f, 0.035f, low + high * 0.9f, 0.175f, Knife), S(0.88f, 0.045f, low + high * 0.95f, 0.17f, Knife))
-            .Hand(L, Space.Top, S(0, 0.1f, 0.1f, 0.27f, Steady), S(0.62f, 0.115f, 0.1f, 0.27f, Steady), S(0.85f, 0.105f, 0.105f, 0.27f, Steady))
+            .Hand(R, Space.Top, S(0, 0.16f, low + high, 0.15f, Knife), S(0.12f, 0.16f, low, 0.18f, Knife), S(0.25f, 0.155f, low + high, 0.15f, Knife), S(0.37f, 0.15f, low, 0.18f, Knife),
+                S(0.5f, 0.145f, low + high, 0.15f, Knife), S(0.62f, 0.14f, low, 0.18f, Knife), S(0.75f, 0.145f, low + high * 0.9f, 0.155f, Knife), S(0.88f, 0.155f, low + high * 0.95f, 0.15f, Knife))
+            .Hand(L, Space.Top, S(0, 0.055f, 0.115f, 0.255f, Steady), S(0.62f, 0.07f, 0.115f, 0.255f, Steady), S(0.85f, 0.06f, 0.12f, 0.255f, Steady))
             .Keys(Rig.Chest, Ch.RX, (0, 0), (0.12f, high * 0.2f), (0.25f, 0), (0.37f, high * 0.2f), (0.5f, 0), (0.62f, high * 0.2f), (0.75f, 0));
     }
 
@@ -75,7 +75,7 @@ public static partial class ActClips
         .Set(Rig.Neck, Ch.RX, 0.08f).Set(Rig.Head, Ch.RX, 0.1f);
 
     static Clip ForkAndPlate() => Loop("fork and plate", 3).Bent(0.16f)
-        .Hand(R, Space.Top, S(0, 0.08f, 0.16f, 0.24f, ForkDown), S(0.2f, 0.055f, 0.125f, 0.255f, ForkDown), S(0.4f, 0.075f, 0.15f, 0.235f, ForkDown), S(0.6f, 0.045f, 0.125f, 0.25f, ForkDown), S(0.8f, 0.07f, 0.13f, 0.23f, ForkDown))
+        .Hand(R, Space.Top, S(0, 0.08f, 0.138f, 0.24f, ForkDown), S(0.2f, 0.055f, 0.103f, 0.255f, ForkDown), S(0.4f, 0.075f, 0.128f, 0.235f, ForkDown), S(0.6f, 0.045f, 0.103f, 0.25f, ForkDown), S(0.8f, 0.07f, 0.108f, 0.23f, ForkDown))
         .Hand(L, Space.Top, S(0, 0.2f, 0.045f, 0.22f, Hold.Flat))
         .Keys(Rig.Head, Ch.RX, (0, 0.16f), (0.5f, 0.12f));
 
@@ -87,10 +87,10 @@ public static partial class ActClips
         .Hand(R, Space.Top, S(0, 0.05f, 0.155f, 0.275f, Rub), S(0.5f, 0.055f, 0.14f, 0.24f, Rub))
         .Set(Rig.Head, Ch.RX, 0.08f);
 
-    static readonly Hold ToMouth = Stick(V(0.1f, 0.55f, 0.8f), V(-0.88f, 0.15f, -0.42f), V(0.8f, -0.6f, 0.1f));
+    static readonly Hold ToMouth = Stick(V(0.35f, 0.75f, 0.5f), V(-0.8f, 0.42f, -0.42f), V(0.8f, -0.6f, 0.1f));
     static Clip BrushTeeth() => Loop("brush teeth", 0.9f)
         .Set(Rig.Spine, Ch.RX, 0.12f).Set(Rig.Head, Ch.RX, -0.02f)
-        .Hand(R, Space.Lips, S(0, 0.165f, -0.02f, 0.085f, ToMouth), S(0.25f, 0.145f, -0.015f, 0.08f, ToMouth), S(0.5f, 0.165f, -0.012f, 0.085f, ToMouth), S(0.75f, 0.145f, -0.02f, 0.08f, ToMouth))
+        .Hand(R, Space.Lips, S(0, 0.165f, -0.109f, 0.101f, ToMouth), S(0.25f, 0.145f, -0.102f, 0.096f, ToMouth), S(0.5f, 0.165f, -0.099f, 0.101f, ToMouth), S(0.75f, 0.145f, -0.109f, 0.096f, ToMouth))
         .Hand(L, Space.Top, S(0, 0.17f, 0.12f, 0.2f, Hold.Flat))
         .Keys(Rig.Head, Ch.RZ, (0, 0.03f), (0.5f, 0.045f));
 
@@ -133,7 +133,7 @@ public static partial class ActClips
     static readonly Hold LowerIn = Stick(V(0.1f, 0.9f, -0.32f), V(-0.7f, -0.05f, 0.7f)), LowerOut = Stick(V(-0.28f, 0.9f, -0.32f), V(-0.7f, -0.25f, 0.7f));
     static Clip Sweep() => Loop("sweep", 2.1f).Bent(0.2f)
         .Keys(Rig.Chest, Ch.RY, (0, 0.12f), (0.45f, -0.14f))
-        .Keys(Rig.Hips, Ch.PX, (0, 0.02f), (0.45f, -0.025f))
+        .Set(Rig.Hips, Ch.PY, -0.016f).Keys(Rig.Hips, Ch.PX, (0, 0.016f), (0.45f, -0.018f))
         .Hand(R, Space.Chest, S(0, -0.02f, -0.12f, 0.25f, BroomIn), S(0.45f, 0.03f, -0.13f, 0.24f, BroomOut))
         .Hand(L, Space.Other, S(0, 0.082f, -0.28f, 0.092f, LowerIn), S(0.45f, 0.197f, -0.27f, 0.09f, LowerOut))
         .Set(Rig.Head, Ch.RX, 0.14f);
@@ -208,9 +208,9 @@ public static partial class ActClips
         .Hand(L, Space.Top, S(0, 0.09f, 0.075f, 0.27f, Keys))
         .Keys(Rig.Head, Ch.RY, (0, 0), (0.4f, -0.06f), (0.7f, 0.05f));
 
-    static readonly Hold Pen = Stick(V(0.45f, 0.75f, -0.35f), V(-0.55f, -0.35f, 0.75f));
+    static readonly Hold Pen = Stick(V(0.25f, 0.9f, 0.15f), V(-0.6f, -0.1f, 0.75f));
     static Clip Write(string name, float bent) => Loop(name, 3.2f).Bent(bent)
-        .Hand(R, Space.Top, S(0, 0.03f, 0.085f, 0.24f, Pen), S(0.12f, 0.045f, 0.08f, 0.235f, Pen), S(0.24f, 0.055f, 0.086f, 0.243f, Pen), S(0.36f, 0.07f, 0.08f, 0.235f, Pen), S(0.48f, 0.08f, 0.086f, 0.243f, Pen), S(0.6f, 0.095f, 0.08f, 0.235f, Pen), S(0.72f, 0.105f, 0.09f, 0.24f, Pen), S(0.88f, 0.05f, 0.1f, 0.23f, Pen))
+        .Hand(R, Space.Top, S(0, 0.03f, 0.07f, 0.27f, Pen), S(0.12f, 0.045f, 0.065f, 0.265f, Pen), S(0.24f, 0.055f, 0.071f, 0.273f, Pen), S(0.36f, 0.07f, 0.065f, 0.265f, Pen), S(0.48f, 0.08f, 0.071f, 0.273f, Pen), S(0.6f, 0.095f, 0.065f, 0.265f, Pen), S(0.72f, 0.105f, 0.075f, 0.27f, Pen), S(0.88f, 0.05f, 0.085f, 0.26f, Pen))
         .Hand(L, Space.Top, S(0, 0.13f, 0.05f, 0.27f, Hold.Flat))
         .Set(Rig.Head, Ch.RX, 0.12f).Keys(Rig.Head, Ch.RY, (0, 0.03f), (0.7f, -0.04f));
 

@@ -56,6 +56,36 @@ switch (args.FirstOrDefault())
         if (opt.TryGetValue("csv", out var file)) File.WriteAllText(file, csv.ToString());
         break;
     }
+    case "tips":
+    {
+        // Where the working ends of things in the fist go: over the top's middle line, or from the lips (mm: across to their left, up, ahead).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var (move, tool, lips) in new[] { ("stir", "spoon", false), ("chop", "knife", false), ("write", "pen", false), ("fork and plate", "fork", false), ("brush teeth", "toothbrush", true) })
+            {
+                var (low, high) = Contact.Reach(parts, MotionScript.Find("do " + move), tool, lips);
+                Console.WriteLine($"{name,-12} {move,-16} {tool,-10} across {low.X * 1000,4:0}..{high.X * 1000,4:0}  up {low.Y * 1000,4:0}..{high.Y * 1000,4:0}  ahead {low.Z * 1000,4:0}..{high.Z * 1000,4:0}");
+            }
+        }
+        break;
+    }
+    case "contact":
+    {
+        // The hands against what they work with (mm): the mean in the bare pose people were in before acts, the mean and the worst now, and the feet's slide.
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var act in MotionScript.Everyone()) foreach (var move in act.Moves)
+            {
+                if (names != "all" && !names.Split(';').Contains(move.Clip)) continue;
+                var script = MotionScript.At(act, move.Clip, 5);
+                var (worst, where) = Contact.Worst(parts, script);
+                Console.WriteLine($"{name,-12} {act.Id,-18} {move.Clip,-16} bare {Contact.Mean(parts, act, move.Clip, false) * 1000,4:0}  now {Contact.Mean(parts, act, move.Clip, true) * 1000,4:0}  worst {worst * 1000,4:0} {where,-20} feet {Contact.Slid(parts, script) * 1000,4:0}");
+            }
+        }
+        break;
+    }
     case "holes":
     {
         // Leg seen through a skirt or a dress, from eight sides: the worst side of each frame.

@@ -112,13 +112,18 @@ public sealed partial class Posing
             return new Transform3D(turn.Scaled(Vector3.One * size), new Vector3(tool.X, FloorY * _m.Scale + Top + tool.Y, tool.Z) / _m.Scale);
         bool left = tool.Kept != Kept.Right;
         var hand = Frames()[left ? Bone.HandL : Bone.HandR];
+        // (The hand at rest follows its forearm, which is out from the side: fingers, palm and thumb from there, as PlaceArm has them.)
+        int fore = left ? Bone.ForeL : Bone.ForeR; float s = left ? 1 : -1;
+        var fingers = (_j[fore + 1] - _j[fore]).Normalized();
+        var inward = new Vector3(-s, -0.17f, 0.06f); inward = (inward - fingers * inward.Dot(fingers)).Normalized();
+        var thumb = inward.Cross(fingers) * s;
         // The middle of the palm, a finger's thickness off it.
-        var palm = new Vector3(left ? -0.027f : 0.027f, -0.075f, 0);
+        var palm = fingers * 0.075f + inward * 0.027f;
         if (tool.Kept == Kept.Palm)
             return new Transform3D(turn.Scaled(Vector3.One * size), hand * palm + new Vector3(tool.X, tool.Y + 0.004f, tool.Z) / _m.Scale);
-        // (In the hand's rest frame the thumb is ahead and the fingers down.)
-        var fist = new Basis(Vector3.Right, Vector3.Back, Vector3.Down);
-        return hand * new Transform3D((fist * turn).Scaled(Vector3.One * size), palm + new Vector3(left ? -tool.X : tool.X, tool.Y, tool.Z) / _m.Scale);
+        // (Up the tool is out past the thumb, its front along the fingers.)
+        var fist = new Basis(thumb.Cross(fingers), thumb, fingers);
+        return hand * new Transform3D((fist * turn).Scaled(Vector3.One * size), palm + inward * (tool.X / _m.Scale));
     }
 
     static bool Moves(PoseDelta d)

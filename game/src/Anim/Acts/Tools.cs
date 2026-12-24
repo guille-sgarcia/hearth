@@ -51,7 +51,7 @@ public static class Tools
         Add(new("cup", acts + "cup.glb", Kept.Right, X: 0.034f));
 
         Add(new("pan", acts + "pan.glb", Kept.Down, X: -0.035f, Z: 0.38f));
-        Add(new("board", acts + "board.glb", Kept.Down, Z: 0.37f));
+        Add(new("board", acts + "board.glb", Kept.Down, X: -0.06f, Z: 0.37f));
         Add(new("plate", acts + "meal.glb", Kept.Down, Z: 0.36f) { Instead = "plate" });
         Add(new("paper", acts + "paper.glb", Kept.Down, X: 0.0f, Z: 0.36f, Yaw: 4));
         Add(new("cloth", acts + "cloth.glb", Kept.Down, Z: 0.34f));

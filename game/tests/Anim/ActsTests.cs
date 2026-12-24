@@ -120,6 +120,31 @@ public class ActsTests
         }
     }
 
+    /// <summary>The spoon goes round inside the pan, the blade comes down through the carrot, the pen touches the paper, the fork the food and the brush the teeth, whoever holds them.</summary>
+    [Theory]
+    [InlineData("jeans")]
+    [InlineData("shirt")]
+    [InlineData("skirt-heavy")]
+    [InlineData("dress-slim")]
+    public void WhatTheyHoldReachesWhatItIsFor(string look)
+    {
+        var parts = BodiesInMotionTests.Person(look);
+        (Vector3 Low, Vector3 High) At(string move, string tool, bool lips = false) => Contact.Reach(parts, MotionScript.Find("do " + move), tool, lips);
+        void In(string what, float low, float high, float from, float to) => Assert.True(low >= from && high <= to, $"{look} {what}: {low * 1000:0}..{high * 1000:0} mm, wanted within {from * 1000:0}..{to * 1000:0}");
+
+        var pan = Tools.For("pan");
+        var (l, h) = At("stir", "spoon");
+        In("spoon across the pan", l.X - pan.X, h.X - pan.X, -0.085f, 0.085f); In("spoon along it", l.Z - pan.Z, h.Z - pan.Z, -0.085f, 0.085f); In("spoon in the sauce", l.Y, h.Y, 0.02f, 0.075f);
+        (l, h) = At("chop", "knife");
+        Assert.True(l.Y is > 0.018f and < 0.045f, $"{look}: the blade comes down to {l.Y * 1000:0} mm over the counter, and the board is 22 thick"); In("knife over the carrot", l.X, h.X, -0.13f, -0.07f);
+        (l, h) = At("write", "pen");
+        Assert.True(l.Y is > -0.004f and < 0.014f, $"{look}: the pen comes down to {l.Y * 1000:0} mm over the desk");
+        (l, h) = At("fork and plate", "fork");
+        Assert.True(l.Y is > 0.004f and < 0.035f, $"{look}: the fork comes down to {l.Y * 1000:0} mm over the table"); In("fork on the plate", l.Z - Tools.For("plate").Z, h.Z - Tools.For("plate").Z, -0.09f, 0.09f);
+        (l, h) = At("brush teeth", "toothbrush", true);
+        In("brush across the lips", l.X, h.X, -0.045f, 0.02f); In("brush up the lips", l.Y, h.Y, -0.02f, 0.02f); In("brush off the lips", l.Z, h.Z, -0.01f, 0.025f);
+    }
+
     [Theory]
     [InlineData("jeans")]
     [InlineData("shirt")]
