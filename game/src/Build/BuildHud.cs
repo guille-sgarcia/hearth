@@ -109,6 +109,12 @@ public partial class BuildHud : CanvasLayer
         {
             var id = hand.Id;
             var button = Button("BuildTool", hand.Label, () => _mode.Choose(id), hand.Keys, toggle: true);
+            button.Over(id switch
+            {
+                "move" => "arrows-out-cardinal", "wall" => "line-segment", "room" => "rectangle-dashed", "sample" => "eyedropper",
+                "finish" => "paint-roller", "clear" => "eraser", _ => "arrow-clockwise",
+            }, 18);
+            button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             _hands[id] = button;
             row.AddChild(button);
         }
@@ -118,19 +124,20 @@ public partial class BuildHud : CanvasLayer
         // second line under it (FitBar), so Cancel and Done never run off the edge.
         _view = Row(6);
         _view.AddChild(Gap());
-        _undo = Button("BuildTool", "Undo", _mode.Undo, "Undo (Z)");
-        _redo = Button("BuildTool", "Redo", _mode.Redo, "Redo (Y)");
+        _undo = Button("BuildTool", "Undo", _mode.Undo, "Undo (Z)").Over("arrow-u-up-left", 18);
+        _redo = Button("BuildTool", "Redo", _mode.Redo, "Redo (Y)").Over("arrow-u-up-right", 18);
         _view.AddChild(_undo);
         _view.AddChild(_redo);
         _view.AddChild(Gap());
-        _view.AddChild(Button("BuildTool", "▼", _mode.StoryDown, "Story down (Page Down)"));
+        _view.AddChild(IconButton("BuildTool", "caret-down", _mode.StoryDown, "Story down (Page Down)"));
         _story = Text("BuildStory", "Ground");
         _story.CustomMinimumSize = new Vector2(64, 0);
         _story.HorizontalAlignment = HorizontalAlignment.Center;
         _view.AddChild(_story);
-        _view.AddChild(Button("BuildTool", "▲", _mode.StoryUp, "Story up (Page Up)"));
-        _walls = Button("BuildTool", "Cut", _mode.CycleWalls, "Walls: cut, open, up (H)");
-        _camera = Button("BuildTool", "Plan", _mode.ToggleCamera, "Plan camera (T)", toggle: true);
+        _view.AddChild(IconButton("BuildTool", "caret-up", _mode.StoryUp, "Story up (Page Up)"));
+        _walls = Button("BuildTool", "Cut", _mode.CycleWalls, "Walls: cut, open, up (H)").Over("wall", 18);
+        _camera = Button("BuildTool", "Plan", _mode.ToggleCamera, "Plan camera (T)", toggle: true).Over("blueprint", 18);
+        foreach (var b in new[] { _undo, _redo, _walls, _camera }) b.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         _view.AddChild(_walls);
         _view.AddChild(_camera);
         row.AddChild(_view);
@@ -154,8 +161,11 @@ public partial class BuildHud : CanvasLayer
         purse.AddChild(_home);
         row.AddChild(purse);
         row.AddChild(Gap());
-        row.AddChild(Button("CloseButton", "Cancel", _mode.Cancel, "Put the house and the purse back"));
-        row.AddChild(Button("BuildDone", "Done", _mode.Done, "Keep the changes"));
+        foreach (var end in new[] { Button("SheetButton", "Cancel", _mode.Cancel, "Put the house and the purse back"), Button("BuildDone", "Done", _mode.Done, "Keep the changes") })
+        {
+            end.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            row.AddChild(end);
+        }
         _hint = Text("NoteLabel", "");
         column.AddChild(_hint);
     }
@@ -248,7 +258,11 @@ public partial class BuildHud : CanvasLayer
         {
             var id = cat.Id;
             var button = Button("BuildCategory", cat.Label, () => _mode.ShowCategory(id), null, toggle: true);
-            button.Alignment = HorizontalAlignment.Left;
+            button.With(id switch
+            {
+                "shell" => "house-line", "walls" => "wall", "openings" => "door", "cover" => "paint-brush-broad",
+                "yard" => "tree", "lane" => "storefront", "pieces" => "armchair", _ => "lamp",
+            }).Alignment = HorizontalAlignment.Left;
             _cats[id] = button;
             cats.AddChild(button);
         }
@@ -427,6 +441,10 @@ public static class BuildTheme
             t.SetColor("font_pressed_color", type, onText);
             t.SetColor("font_hover_pressed_color", type, onText);
             t.SetColor("font_disabled_color", type, new Color(text, 0.35f));
+            foreach (var (state, tone) in new[] { ("normal", text), ("focus", text), ("hover", ink), ("pressed", onText), ("hover_pressed", onText), ("disabled", new Color(text, 0.35f)) })
+                t.SetColor($"icon_{state}_color", type, tone);
+            t.SetConstant("icon_max_width", type, size + 4);
+            t.SetConstant("h_separation", type, 8);
         }
         t.SetTypeVariation("BuildBar", "PanelContainer");
         t.SetStylebox("panel", "BuildBar", Box(new Color(HudTheme.Paper, 0.97f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));

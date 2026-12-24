@@ -19,6 +19,9 @@ public partial class PortraitView : SubViewport
     readonly PeopleView _people;
     readonly Environment? _lane;
     readonly Environment _light = new();
+    /// <summary>How far under the face the view is centred, so the chin clears the mood's word (metres).</summary>
+    const float Sill = 0.04f;
+
     readonly Camera3D _eye = new() { Fov = 26, Near = 0.05f, Far = 30, CullMask = Layer };
     /// <summary>The render layer the person in the picture is drawn on besides the first (layer 11).</summary>
     public const uint Layer = 1u << 10;
@@ -131,7 +134,8 @@ public partial class PortraitView : SubViewport
             bool lying = faces.Y.Normalized().Y < 0.6f;
             if (lying)
             {
-                _eye.LookAtFromPosition(head + ahead * 0.95f, head, faces.Y.Normalized());
+                var under = head - faces.Y.Normalized() * Sill;
+                _eye.LookAtFromPosition(under + ahead * 0.95f, under, faces.Y.Normalized());
                 Redraw();
                 return;
             }
@@ -140,7 +144,8 @@ public partial class PortraitView : SubViewport
             ahead.Y = 0;
             ahead = ahead.LengthSquared() < 1e-4f ? Vector3.Back : ahead.Normalized();
             var at = head + ahead * 0.95f + new Vector3(0, 0.08f, 0);
-            _eye.LookAtFromPosition(at, head, Vector3.Up);
+            var drop = Vector3.Down * Sill;
+            _eye.LookAtFromPosition(at + drop, head + drop, Vector3.Up);
             Redraw();
             return;
         }
