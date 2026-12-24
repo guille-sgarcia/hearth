@@ -26,6 +26,8 @@ public partial class PeopleView : Node3D
         public Person? Person;
         public CoreLook? LookRef;
         public string WantKey = "";
+        /// <summary>The life stage the figure is drawn at.</summary>
+        public string Stage = "";
         public string BuiltKey = "";
         /// <summary>The render map of the look the figure shows (for <see cref="LookRoute"/>).</summary>
         public Dictionary<string, string>? ShownFlat;
@@ -46,6 +48,9 @@ public partial class PeopleView : Node3D
         public float ReactLeft;
         public string? Glance;
         public float GlanceLeft;
+        /// <summary>The cover over them, asleep.</summary>
+        public DuvetView? Duvet;
+        public Person? SeenAs;
     }
     readonly Random _random = Person.Seed is { } seed ? new Random(seed) : new Random();
     double _clock, _dt;
@@ -217,16 +222,18 @@ public partial class PeopleView : Node3D
         {
             if (!_rigs.TryGetValue(agent.Id, out var rig)) _rigs[agent.Id] = rig = new Rig { Id = agent.Id };
             rig.Seen = true;
-            if (!ReferenceEquals(rig.LookRef, agent.Appearance))
+            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.LifeStage)
             {
                 rig.LookRef = agent.Appearance;
-                var key = LookBridge.KeyOf(agent.Appearance);
+                bool older = rig.Stage != "" && rig.Stage != agent.LifeStage;
+                rig.Stage = agent.LifeStage;
+                var key = LookBridge.KeyOf(agent.Appearance) + "|" + rig.Stage;
                 if (key != rig.WantKey)
                 {
                     rig.WantKey = key;
                     // On a figure in the world, paint and height are set in place and one shape key
                     // morphs at once (the creator's fast path); only the rest waits for a new figure.
-                    if (!rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
+                    if (!older && !rig.Queued && rig.Person != null && TakeInPlace(rig, agent.Appearance, key)) continue;
                     if (!rig.Queued)
                     {
                         var d = agent.Id == controlledId ? -2 : Faces.Contains(agent.Id) ? -1 : new Vector2((float)agent.X - near.X, (float)agent.Z - near.Z).Length();
@@ -252,6 +259,7 @@ public partial class PeopleView : Node3D
         {
             foreach (var id in gone)
             {
+                _rigs[id].Duvet?.Release();
                 _rigs[id].Person?.QueueFree();
                 _rigs.Remove(id);
             }
@@ -292,7 +300,7 @@ public partial class PeopleView : Node3D
         if (route == LookRouteKind.Same) { rig.BuiltKey = key; return true; }
         // (A morph already running for another key cannot take this one.)
         if (rig.Morphing != null || person.Figure.Live != null) return false;
-        var drawn = LookBridge.ToDrawn(look);
+        var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         var done = person.Edit(drawn);
         if (done == Figure.Edited.Rebuild) return false;
         Edits++;
@@ -329,7 +337,7 @@ public partial class PeopleView : Node3D
         rig.Queued = true;
         Interlocked.Increment(ref _pending);
         Interlocked.Increment(ref _allPending);
-        var drawn = LookBridge.ToDrawn(look);
+        var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
         if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey));
         else _sync.Enqueue((rig.Id, drawn, rig.WantKey));
@@ -414,7 +422,7 @@ public partial class PeopleView : Node3D
     {
         var place = Placing.Of(agent, snap, _objects);
         person.Visible = !place.Hidden;
-        if (place.Hidden) return;
+        if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
         var story = (float)agent.Story;
         Attend(person);
         var standing = place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work;
@@ -434,16 +442,18 @@ public partial class PeopleView : Node3D
         var x = place.X;
         var z = place.Z;
         var yaw = place.Yaw;
+        MadeBed? made = null;
         if (place.InBed)
         {
             // The back on the mattress and the head on the pillow of the bed that is drawn there.
-            if (Beds?.Of(agent.ObjectId ?? "") is { } bed)
+            if ((made = Beds?.Of(agent.ObjectId ?? "")) is { } bed)
             {
-                (x, z) = person.LieOn(bed, floor);
-                yaw = bed.Yaw;
+                (x, z) = person.LieOn(bed.Shape, floor, bed.Duvet != null);
+                yaw = bed.Shape.Yaw;
             }
             else person.BedHeight = place.Seat;
         }
+        CoverUp(rig, person, made);
         rig.Floor = floor;
         person.SeatHeight = place.Seat;
         if (place.Kind is PoseKind.Idle or PoseKind.Walk)
@@ -462,6 +472,8 @@ public partial class PeopleView : Node3D
         person.Talking = place.Talking;
         // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
         person.HeldOwner = agent.Id;
+        if (agent.Held == "baby")
+            foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
         person.Held = agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
@@ -496,6 +508,23 @@ public partial class PeopleView : Node3D
             rig.React = (kind, agent.ReactStamp);
         }
         person.LookTarget = LookFor(rig, person, agent, place, snap);
+    }
+
+    /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
+    void CoverUp(Rig rig, Person person, MadeBed? made)
+    {
+        // (A new figure, a moved bed or another one: begin again.)
+        if (rig.Duvet is { } on && (on.Of != person || !on.Holds || (made != null && !on.Over(made)))) { on.Release(); rig.Duvet = null; }
+        if (rig.Duvet == null)
+        {
+            var first = rig.SeenAs != person;
+            rig.SeenAs = person;
+            if (made?.Duvet == null || person.Figure == null) return;
+            foreach (var other in _rigs.Values) if (other.Duvet?.Over(made) == true) return;
+            // (Someone first seen asleep has it over them already.)
+            AddChild(rig.Duvet = new DuvetView(made, person, person.Kind == PoseKind.Sleep || first));
+        }
+        if (!rig.Duvet.Step(person, made != null, (float)_dt)) { rig.Duvet.Release(); rig.Duvet = null; }
     }
 
     /// <summary>

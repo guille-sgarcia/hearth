@@ -20,6 +20,7 @@ namespace Hearth.Creator;
 /// height, a live morph) as a drag would, then shoot; with <c>--exact</c> the same edits are cut as a new figure.</item>
 /// <item><c>--suggest[=SEED]</c> write a suggested backstory for the first person (see the Story zone).</item>
 /// <item><c>--pose=stand|walk|sit|lie</c> the pose on the stage.</item>
+/// <item><c>--drawers=ZONE/TAB,ZONE/TAB</c> after the first still, one of each drawer with its picture tiles (PATH-ZONE-TAB.png).</item>
 /// <item><c>--turns=DEG,DEG</c> after the first still, one more of the figure turned to each angle (PATH-DEG.png).</item>
 /// <item><c>--sculpt</c> shape by hand on; <c>--hover=REGION|HOTSPOT</c> light a region (or a hotspot's chips) as the pointer would.</item>
 /// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
@@ -33,6 +34,7 @@ public partial class CreatorPreview : Node
     string? live, hover;
     bool exact;
     readonly Queue<int> turns = new();
+    readonly Queue<string> drawers = new();
     int turned;
     string shotBase = "";
 
@@ -63,6 +65,7 @@ public partial class CreatorPreview : Node
         args.TryGetValue("live", out live);
         shotBase = shot is { } sp && sp.EndsWith(".png") ? sp[..^4] : shot ?? "";
         if (args.TryGetValue("turns", out var many)) foreach (var t in many.Split(',')) turns.Enqueue(int.Parse(t));
+        if (args.TryGetValue("drawers", out var named)) foreach (var d in named.Split(',')) drawers.Enqueue(d);
         args.TryGetValue("hover", out hover);
         exact = args.ContainsKey("exact");
         if (args.TryGetValue("frames", out var f)) frames = int.Parse(f);
@@ -155,6 +158,21 @@ public partial class CreatorPreview : Node
         if (image == null) { GD.Print($"no image in this display mode: {path} not written"); GetTree().Quit(); return; }
         var err = image.SavePng(path);
         GD.Print(err == Error.Ok ? $"saved {path}" : $"could not save {path}: {err}");
+        if (err == Error.Ok && drawers.TryDequeue(out var next))
+        {
+            var at = next.Split('/');
+            var shell = layer!.Shell;
+            if (at[0] == "library") shell.ShowLibrary(at[1]);
+            else
+            {
+                shell.Run(shell.Vm!.GoZone(at[0]));
+                if (at.Length > 1) shell.Run(shell.Vm!.GoTab(at[1]));
+            }
+            shot = $"{shotBase}-{next.Replace('/', '-')}.png";
+            waited = 0;
+            guard = 0;
+            return;
+        }
         // (--turns: the same figure from its other sides, PATH-DEGREES.png.)
         if (err == Error.Ok && turns.TryDequeue(out var to))
         {

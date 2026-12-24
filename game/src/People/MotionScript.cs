@@ -33,6 +33,25 @@ public sealed class MotionScript
         what();
     }
 
+    /// <summary>Sit on the side of a bed, lie down in it as it is drawn, get up at <paramref name="until"/>. (Standing on <paramref name="floor"/>.)</summary>
+    public static MotionScript InBed(BedShape bed, float floor, float until)
+    {
+        int lay = 0;
+        return new MotionScript
+        {
+            Name = "bed", Seconds = until + 2, From = 0.4f, To = until + 1.5f, Bed = bed.Top - floor, Ground = (_, _) => floor,
+            Drive = (p, t) =>
+            {
+                if (t <= 0) { lay = 0; p.SetPose(PoseKind.Sit, 0); }
+                p.SeatHeight = bed.Top - floor;
+                var o = p.LieOn(bed, floor, true);
+                p.MoveTo(o.X, o.Y, bed.Yaw);
+                Once(p, t, 0.4f, ref lay, 0, () => p.SetPose(PoseKind.Sleep, 0.5f));
+                Once(p, t, until, ref lay, 1, () => p.SetPose(PoseKind.Sit, 0.35f));
+            },
+        };
+    }
+
     static MotionScript Go(string name, float seconds, float from, float to, Func<float, float> z, Func<float, float>? yaw = null, Func<float, float, float>? ground = null) => new()
     {
         Name = name, Seconds = seconds, From = from, To = to, Ground = ground,
@@ -77,9 +96,11 @@ public sealed class MotionScript
             Drive = (p, t) =>
             {
                 if (t <= 0) { sat = 0; p.SetPose(PoseKind.Idle, 0); }
-                p.MoveTo(0, t < 0.6f || t > 3.8f ? 0.35f : 0, 0);
-                Once(p, t, 0.6f, ref sat, 0, () => p.SetPose(PoseKind.Sit, 0.5f));
-                Once(p, t, 3.8f, ref sat, 1, () => p.SetPose(PoseKind.Idle, 0.35f));
+                // (The sim's own way onto a seat, 0.9 s in and 0.7 s out, as Placing has it: down while they back onto it, up as they leave.)
+                float u = t < 3 ? Mixer<int>.Smooth((t - 0.3f) / 0.9f) : 1 - Mixer<int>.Smooth((t - 3.6f) / 0.7f);
+                p.MoveTo(0, 0.35f * (1 - Mixer<int>.Smooth(u / 0.72f)), 0);
+                Once(p, t, 0.63f, ref sat, 0, () => p.SetPose(PoseKind.Sit, 0.5f));
+                Once(p, t, 3.77f, ref sat, 1, () => p.SetPose(PoseKind.Idle, 0.35f));
             },
         });
         int lay = 0;

@@ -179,4 +179,6 @@ public sealed record HudState
     public List<HudTalk> Talks { get; init; } = new();
     /// <summary>The household journal and the evening's recap; null before anything has been written.</summary>
     public HudJournal? Journal { get; init; }
+    /// <summary>The household's family and the lane's tree; null where families are off.</summary>
+    public HudFamily? Family { get; init; }
 }

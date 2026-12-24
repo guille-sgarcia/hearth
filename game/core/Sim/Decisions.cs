@@ -203,6 +203,7 @@ public static class Decisions
     public static Intent ChooseIntent(World world, Agent agent)
     {
         if (agent.Role == "player") return Intent.Wander();
+        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
@@ -245,6 +246,7 @@ public static class Decisions
         }
         void Consider(double score, Intent intent)
         {
+            if (!Upbringing.Allows(world, agent, intent)) return;
             var stop = MorningStop(intent);
             var next = !string.IsNullOrEmpty(stop) ? score - RepeatedMorning(world, agent, intent.Type, stop) : score;
             options.Add(new ScoredIntent(Adjust(next, intent), intent));
@@ -409,6 +411,11 @@ public static class Decisions
         Happenings.Offer(world, agent, plan, Consider);
         Rhythm.Offer(world, agent, plan, Consider);
         LiveOffers.Offer(world, agent, plan, Consider);
+        if (Family.On(world))
+        {
+            Care.Offer(world, agent, Consider);
+            Upbringing.Offer(world, agent, Consider);
+        }
 
         var picked = PickIntent(world, options);
         if (why != null)
