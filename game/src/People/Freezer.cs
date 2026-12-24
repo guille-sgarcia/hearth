@@ -62,7 +62,7 @@ public static class Freezer
     static T[] Unblit<T>(In from, int n) where T : unmanaged
     {
         var a = new T[n];
-        from.BaseStream.ReadExactly(MemoryMarshal.AsBytes<T>(a));
+        from.BaseStream.ReadExactly(MemoryMarshal.AsBytes(a.AsSpan()));
         return a;
     }
     static readonly MethodInfo BlitM = typeof(Freezer).GetMethod(nameof(Blit), BindingFlags.Static | BindingFlags.NonPublic)!;

@@ -196,6 +196,67 @@ public class NewcomerTests
         finally { Done(); }
     }
 
+    /// <summary>Put small tables down wherever they will go, until nothing the size of a bed could.</summary>
+    static void Fill(World world, BuildingSession session, Func<Vec2, bool>? where = null)
+    {
+        var n = 0;
+        foreach (var room in Rooms.DeriveRooms(session.Model, 0).ToList())
+            for (var x = room.Polygon.Min((p) => p.X); x < room.Polygon.Max((p) => p.X); x += 0.5)
+                for (var z = room.Polygon.Min((p) => p.Z); z < room.Polygon.Max((p) => p.Z); z += 0.5)
+                    if (where?.Invoke(new Vec2(x, z)) != false)
+                        session.AddFurniture(new FurniturePiece { Id = $"fill-{n++}", Kind = "table", Position = new Vec2(x, z), Rotation = 0, Footprint = new Footprint(0.5, 0.5), Story = 0 });
+        BuildPlayTests.Commit(world, session);
+    }
+
+    [Fact]
+    public void ANewcomerToAFullHouseIsToldOfAndGetsABedTheDayThereIsRoom()
+    {
+        try
+        {
+            var world = Lane();
+            var session = Adopt(world, "maple-house");
+            Fill(world, session);
+            var had = Beds(world, "maple-house").Count;
+            Life.Relocate(world, P(world, "maren"), "maple");
+            Assert.Equal(had, Beds(world, "maple-house").Count);
+            Assert.Contains(world.Life!.Log, (e) => e.Text.Contains("no room for another bed"));
+            Assert.Equal(new[] { "maple" }, world.Town!.BedShort);
+            // It is remembered in a save, and asked again when a day turns: first to no use, then with the tables gone.
+            world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+            BuildLife.PublishHousehold(world);
+            Furnish.Morning(world);
+            Assert.Equal(had, Beds(world, "maple-house").Count);
+            session = new BuildingSession("cinder-lane", world.Building);
+            foreach (var piece in session.Model.Furniture.Where((p) => p.Id.StartsWith("fill-")).ToList()) Assert.True(session.RemoveFurniture(piece.Id).Ok);
+            BuildPlayTests.Commit(world, session);
+            (world.Clock.Day, world.Clock.Minute) = (3, 1439.99);
+            for (var i = 0; i < 20; i++) SimLoop.Simulate(world, Time.SUBSTEP);
+            Assert.Equal(had + 1, world.Objects.Count((o) => o.ChunkId == "maple-house" && o.Unreachable != true && ObjectActions.FixtureOf(o) == "bed"));
+            Assert.Null(world.Town!.BedShort);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void WithTheWallsTakenTheBedStandsOutInTheRoom()
+    {
+        try
+        {
+            var world = Lane();
+            var session = Adopt(world, "maple-house");
+            // Tables along every wall, the middle of the rooms left clear.
+            var rooms = Rooms.DeriveRooms(session.Model, 0);
+            Fill(world, session, (at) => rooms.Any((r) => Geom.PointInPolygon(at, r.Polygon) && Enumerable.Range(0, r.Polygon.Count).Any((i) => Geom.DistToSegment(r.Polygon[i], r.Polygon[(i + 1) % r.Polygon.Count], at) < 0.8)));
+            Life.Relocate(world, P(world, "maren"), "maple");
+            var bed = Assert.Single(world.Building!.Furniture, (p) => p.Id == "newcomer-bed-1");
+            var near = rooms.Where((r) => Geom.PointInPolygon(bed.Position, r.Polygon)).Min((r) => Enumerable.Range(0, r.Polygon.Count).Min((i) => Geom.DistToSegment(r.Polygon[i], r.Polygon[(i + 1) % r.Polygon.Count], bed.Position)));
+            Assert.True(near > 1.2, $"the bed is {near:0.00} m from a wall");
+            var obj = world.Objects.Single((o) => o.Id == "raised-newcomer-bed-1");
+            Assert.NotNull(Grid.FindPath(10, -10.5, obj.UseX, obj.UseZ));
+        }
+        finally { Done(); }
+    }
+
     [Fact]
     public void AnAbandonedHouseSomeoneComesToIsFurnishedAndTheParityWorldIsLeftAlone()
     {

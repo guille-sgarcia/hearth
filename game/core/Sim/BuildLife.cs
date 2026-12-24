@@ -68,6 +68,7 @@ public static class BuildLife
         ["seat"] = ("sofa", "seat", null),
         ["lounge"] = ("sofa", "lounge", null),
         ["lamp"] = ("lamp", "lamp", null),
+        ["cot"] = ("cot", "cot", null),
     };
 
     static (string Kind, string Fixture, double? Servings)? PropUse(FurniturePiece piece)
@@ -380,6 +381,9 @@ public static class BuildLife
             if (!before.TryGetValue(obj.Id, out var was)) continue;
             // A lamp keeps its switch through a re-publish.
             if (was.Lit != null && obj.Lit != null) obj.Lit = was.Lit;
+            // So does a fridge what is left in it, and a plant its thirst.
+            if (was.Servings != null && obj.Servings != null) obj.Servings = was.Servings;
+            if (was.Label.StartsWith(obj.Label + " (", StringComparison.Ordinal)) obj.Label = was.Label;
             var same = Math.Abs(was.X - obj.X) < 1e-6 && Math.Abs(was.Z - obj.Z) < 1e-6 && Math.Abs(was.Yaw - obj.Yaw) < 1e-6 && (was.Story ?? 0) == (obj.Story ?? 0);
             if (same) obj.OccupantId = was.OccupantId;
             else moved.Add(obj.Id);

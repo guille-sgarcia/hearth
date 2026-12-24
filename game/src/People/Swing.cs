@@ -102,6 +102,8 @@ public sealed class BodyShell
     public BodyShell(ShapedPerson person) { _p = person; _j = person.Plan.Joints; }
 
     public int Count => _parts.Count;
+    /// <summary>The bone a capsule's first end is on.</summary>
+    public int BoneOf(int capsule) => _parts[capsule].BoneA;
 
     /// <summary>A round slice of the body across the line from <paramref name="a"/> to <paramref name="b"/> at <paramref name="t"/>: its middle and radius, over the points the given bones move.</summary>
     (Vector3 C, float R) Slice(Vector3 a, Vector3 b, float t, float half, Func<int, bool> own, float share)
@@ -129,7 +131,7 @@ public sealed class BodyShell
         _parts.Add(new Part { BoneA = boneA, BoneB = boneB, A = a - _j[boneA], B = b - _j[boneB], Ra = ra, Rb = rb });
 
     /// <summary>A round bar across the trunk at a height, as deep and as wide as the body is there.</summary>
-    void Bar(int bone, float y, Func<int, bool> own, float under, float most = 1)
+    void Bar(int bone, float y, Func<int, bool> own, float under, float most = 1, float wider = 0)
     {
         float front = -1, back = 1, side = 0;
         var P = _p.Human.Positions;
@@ -139,7 +141,7 @@ public sealed class BodyShell
             front = MathF.Max(front, P[v * 3 + 2]); back = MathF.Min(back, P[v * 3 + 2]); side = MathF.Max(side, MathF.Abs(P[v * 3]));
         }
         if (front < back) return;
-        float r = MathF.Min(most, (front - back) / 2 - under), half = MathF.Max(0.005f, side - r - under), z = (front + back) / 2;
+        float r = MathF.Min(most, (front - back) / 2 - under), half = MathF.Max(0.005f, side - r - under + wider), z = (front + back) / 2;
         Add(bone, new Vector3(half, y, z), r, bone, new Vector3(-half, y, z), r);
     }
 
@@ -158,13 +160,15 @@ public sealed class BodyShell
         var s = new BodyShell(person);
         var m = person.Plan.Marks; var j = s._j;
         bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Neck;
-        foreach (float down in new[] { 0.045f, 0.1f, 0.16f, 0.225f }) s.Bar(Bone.Chest, m.ShoulderY - down, Trunk, 0.002f);
-        s.Add(Bone.Chest, new Vector3(m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius, Bone.Chest, new Vector3(-m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius);
+        // (Hair lies on what is worn there, not on the skin under it.)
+        float worn = Outfit.Worn(person.Look), sleeve = person.Look.TopStyle is "tank" or "dress" ? 0 : worn;
+        foreach (float down in new[] { 0.045f, 0.1f, 0.16f, 0.225f }) s.Bar(Bone.Chest, m.ShoulderY - down, Trunk, 0.002f - worn);
+        s.Add(Bone.Chest, new Vector3(m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius + sleeve, Bone.Chest, new Vector3(-m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius + sleeve);
         foreach (var (arm, fore) in new[] { (Bone.ArmL, Bone.ForeL), (Bone.ArmR, Bone.ForeR) })
         {
             var up = s.Slice(j[arm], j[fore], 0.3f, 0.02f, b => b == arm, 0.8f);
             var low = s.Slice(j[arm], j[fore], 0.85f, 0.02f, b => b == arm || b == fore, 0.8f);
-            s.Add(arm, up.C, up.R, arm, low.C, low.R);
+            s.Add(arm, up.C, up.R + sleeve, arm, low.C, low.R + sleeve);
         }
         s.Skull(1);
         return s;
@@ -190,6 +194,48 @@ public sealed class BodyShell
         s.Skull(1);
         return s;
     }
+
+    /// <summary>What a bed's cover lies on: the whole body below the neck.</summary>
+    public static BodyShell ForCover(ShapedPerson person)
+    {
+        var s = new BodyShell(person);
+        var m = person.Plan.Marks; var j = s._j;
+        bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Hips or Bone.LegL or Bone.LegR;
+        foreach (var (bone, y) in new[] { (Bone.Chest, m.ShoulderY - 0.06f), (Bone.Chest, m.ShoulderY - 0.13f), (Bone.Chest, (m.ShoulderY - 0.13f + m.RibY) / 2), (Bone.Chest, m.RibY), (Bone.Spine, (m.RibY + m.WaistY) / 2), (Bone.Spine, m.WaistY), (Bone.Hips, (m.WaistY + m.HipY) / 2), (Bone.Hips, m.HipY), (Bone.Hips, (m.HipY + m.CrotchY) / 2), (Bone.Hips, m.CrotchY + 0.02f) })
+            s.Bar(bone, y, Trunk, -0.006f, 1, 0.016f);
+        foreach (var (arm, fore, hand) in new[] { (Bone.ArmL, Bone.ForeL, Bone.HandL), (Bone.ArmR, Bone.ForeR, Bone.HandR) })
+        {
+            var up = s.Slice(j[arm], j[fore], 0.2f, 0.02f, b => b == arm, 0.95f);
+            var elbow = s.Slice(j[arm], j[fore], 1f, 0.02f, b => b == arm || b == fore, 0.95f);
+            var wrist = s.Slice(j[fore], j[hand], 0.95f, 0.02f, b => b == fore || b == hand, 0.95f);
+            var tips = j[hand] + (j[hand] - j[fore]).Normalized() * 0.15f;
+            // (The shoulder, in its sleeve: uppermost in who lies on their side.)
+            s.Add(Bone.Chest, j[arm], m.ArmRadius + 0.02f, arm, up.C, up.R + 0.006f);
+            // (In a sleeve; and a bent elbow's point is on beyond the joint.)
+            s.Add(arm, up.C, up.R + 0.006f, arm, elbow.C + (j[fore] - j[arm]).Normalized() * 0.028f, elbow.R + 0.018f);
+            s.Add(fore, elbow.C, elbow.R + 0.012f, fore, wrist.C, wrist.R);
+            s.Add(hand, wrist.C, 0.036f, hand, tips, 0.026f);
+        }
+        foreach (var (leg, shin, foot) in new[] { (Bone.LegL, Bone.ShinL, Bone.FootL), (Bone.LegR, Bone.ShinR, Bone.FootR) })
+        {
+            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, b => b == leg, 1f);
+            var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, b => b == leg, 1f);
+            var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 1f);
+            var calf = s.Slice(j[shin], j[foot], 0.3f, 0.02f, b => b == shin, 1f);
+            var ankle = s.Slice(j[shin], j[foot], 0.9f, 0.02f, b => b == shin || b == foot, 1f);
+            s.Add(leg, top.C, top.R, leg, mid.C, mid.R);
+            s.Add(leg, mid.C, mid.R, leg, knee.C, knee.R);
+            s.Add(shin, knee.C, knee.R, shin, calf.C, calf.R);
+            s.Add(shin, calf.C, calf.R, shin, ankle.C, ankle.R);
+            // (The shoe, heel to toe, as long as the foot in it.)
+            float size = (m.Toe.Z - m.Heel.Z) / 0.195f;
+            s.Add(foot, j[foot] + new Vector3(0, -0.02f, -0.02f) * size, 0.05f * size, foot, j[foot] + new Vector3(0, -0.045f, 0.16f) * size, 0.042f * size);
+        }
+        return s;
+    }
+
+    /// <summary>How many of <see cref="ForSkirt"/>'s capsules, the first ones, are bars across the hips; the rest are the legs'.</summary>
+    public const int SkirtBars = 2;
 
     /// <summary>What a skirt meets: the seat and hips, the thighs, the knees and the shins.</summary>
     public static BodyShell ForSkirt(ShapedPerson person)

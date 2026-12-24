@@ -16,46 +16,83 @@ public sealed class Motion
     public bool Primed;
     public float Tx, Tz, Still, X, Z, Vx, Vz, Ax, Az, Pitch, Roll, PitchV, RollV;
 
+    /// <summary>Where the sim's own path has them, smoothed (its place, the filter's idea of its speed, how fast that place went).</summary>
+    float _px, _pz, _vx, _vz, _wentX, _wentZ;
+    /// <summary>How fast the body goes.</summary>
+    float _ux, _uz;
+
     public const float TrackSnap = 0.75f;
-    const float StillAfter = 0.11f, TrackTime = 0.07f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
+    const float StillAfter = 0.11f, TrackTime = 0.07f, StopTime = 0.1f, LeanPerAccel = 0.012f, LeanMost = 0.11f, LeanStiff = 70, LeanDamp = 11;
+    // A body has weight: past a brisk walk it runs a little behind its place (seconds of what it goes faster than that),
+    // which is the room it brakes in when the sim stops dead, and no foot can push it harder than this (m/s²).
+    const float Brisk = 1.6f, Behind = 0.25f, MostPush = 13, CatchUp = 6;
 
-    public static Motion Fresh(float x, float z) => new() { Primed = true, Tx = x, Tz = z, X = x, Z = z };
+    public static Motion Fresh(float x, float z) { var m = new Motion(); m.Reset(x, z); return m; }
 
-    void Reset(float x, float z) { var f = Fresh(x, z); Primed = true; Tx = x; Tz = z; Still = 0; X = x; Z = z; Vx = Vz = Ax = Az = Pitch = Roll = PitchV = RollV = 0; _ = f; }
+    void Reset(float x, float z)
+    {
+        Primed = true; Tx = _px = X = x; Tz = _pz = Z = z;
+        Still = _wentX = _wentZ = _vx = _vz = _ux = _uz = Vx = Vz = Ax = Az = Pitch = Roll = PitchV = RollV = 0;
+    }
 
     public void Track(float x, float z, float dt)
     {
-        float gap = MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z));
+        float gap = MathF.Sqrt((x - _px) * (x - _px) + (z - _pz) * (z - _pz));
         if (!Primed || gap > TrackSnap || !(dt > 0))
         {
             if (!Primed || gap > TrackSnap) Reset(x, z);
             return;
         }
         float h = MathF.Min(dt, 0.1f);
+        Follow(x, z, h);
+        Carry(h);
+    }
+
+    /// <summary>The sim's path, smoothed.</summary>
+    void Follow(float x, float z, float h)
+    {
         Still = MathF.Sqrt((x - Tx) * (x - Tx) + (z - Tz) * (z - Tz)) < 1e-6f ? Still + h : 0;
         Tx = x; Tz = z;
         if (Still > StillAfter)
         {
-            float ease0 = 1 - MathF.Exp(-h / TrackTime);
+            // (Settling from how the place was really moving: the filter's own idea of the speed lags it by a good deal in a sharp stop.)
+            Spring sx = new(_px) { Velocity = _wentX }, sz = new(_pz) { Velocity = _wentZ };
+            _px = sx.Step(x, StopTime, h); _pz = sz.Step(z, StopTime, h);
+            _wentX = sx.Velocity; _wentZ = sz.Velocity;
             float fade = MathF.Exp(-h / 0.05f);
-            Ax += ((Vx * fade - Vx) / h - Ax) * (1 - MathF.Exp(-h / 0.12f));
-            Az += ((Vz * fade - Vz) / h - Az) * (1 - MathF.Exp(-h / 0.12f));
-            Vx *= fade; Vz *= fade;
-            X += (x - X) * ease0; Z += (z - Z) * ease0;
-            if (MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f) { X = x; Z = z; }
+            _vx *= fade; _vz *= fade;
+            if (MathF.Sqrt(_wentX * _wentX + _wentZ * _wentZ) < 0.02f && MathF.Sqrt((x - _px) * (x - _px) + (z - _pz) * (z - _pz)) < 0.001f) { _px = x; _pz = z; _vx = _vz = _wentX = _wentZ = 0; }
             return;
         }
         float alpha = 1 - MathF.Exp(-h / TrackTime);
         float beta = alpha * alpha / (2 - alpha);
-        float px = X + Vx * h, pz = Z + Vz * h;
+        float px = _px + _vx * h, pz = _pz + _vz * h;
         float rx = x - px, rz = z - pz;
-        float vx = Vx + beta / h * rx, vz = Vz + beta / h * rz;
+        _vx += beta / h * rx; _vz += beta / h * rz;
+        _wentX = (px + alpha * rx - _px) / h; _wentZ = (pz + alpha * rz - _pz) / h;
+        _px = px + alpha * rx; _pz = pz + alpha * rz;
+    }
+
+    /// <summary>The body after it: exactly there at a walk, with its own weight in a run and out of one.</summary>
+    void Carry(float h)
+    {
+        float going = MathF.Sqrt(_ux * _ux + _uz * _uz), room = Behind * MathF.Max(0, going - Brisk);
+        float gx = _px - X, gz = _pz - Z;
+        if (room > 0) { gx -= _ux / going * room; gz -= _uz / going * room; }
+        float gap = MathF.Sqrt(gx * gx + gz * gz);
+        // (No faster toward its place than it can stop from.)
+        float back = gap > 1e-6f ? MathF.Min(CatchUp, MathF.Sqrt(1.6f * MostPush / gap)) : 0;
+        bool still = Still > StillAfter;
+        float dx = (still && gap > 0.03f ? 0 : _wentX) + gx * back - _ux, dz = (still && gap > 0.03f ? 0 : _wentZ) + gz * back - _uz;
+        float push = MathF.Sqrt(dx * dx + dz * dz), most = MostPush * h;
+        if (push > most) { dx *= most / push; dz *= most / push; }
+        _ux += dx; _uz += dz;
+        X += _ux * h; Z += _uz * h;
+        float vx = Vx + (_ux - Vx) * (1 - MathF.Exp(-h / 0.03f)), vz = Vz + (_uz - Vz) * (1 - MathF.Exp(-h / 0.03f));
         float ease = 1 - MathF.Exp(-h / 0.12f);
         Ax += ((vx - Vx) / h - Ax) * ease;
         Az += ((vz - Vz) / h - Az) * ease;
         Vx = vx; Vz = vz;
-        X = px + alpha * rx; Z = pz + alpha * rz;
-        if (MathF.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) < 0.002f && MathF.Sqrt(vx * vx + vz * vz) < 0.05f) { X = x; Z = z; Vx = 0; Vz = 0; }
     }
 
     public void Lean(float yaw, float dt, bool free)
@@ -267,6 +304,7 @@ public partial class Person : Node3D
             _waited = 0;
         }
         Figure.Posing.CarrySide = CarriesInFront && Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk ? HeldProps.For(_held)!.Hand : 0;
+        Figure.Posing.Cradle = Figure.Posing.CarrySide != 0 && HeldProps.For(_held) is { Both: true };
         Figure.Posing.CarryGrip = HeldProps.For(_held) is { Grip: > 0 };
         if (_filmed) { KeepHeldUpright(); return; }
         if (!Frozen) Step(dt);
@@ -346,7 +384,9 @@ public partial class Person : Node3D
     /// <summary>Lying (Sleep): how far the pillow stands over that (metres; NaN: the head lies as the pose has it).</summary>
     public float PillowRise { get => Puppet.PillowRise; set => Puppet.PillowRise = value; }
     /// <summary>Lie down on a bed as it is drawn; <paramref name="floor"/> is the ground this stands on. Returns where to stand for it.</summary>
-    public Vector2 LieOn(in BedShape bed, float floor) => Puppet.LieOn(bed, floor);
+    public Vector2 LieOn(in BedShape bed, float floor, bool covered = false) => Puppet.LieOn(bed, floor, covered);
+    /// <summary>Getting into that bed or out of it, sat up with the legs along it (<see cref="Puppet.SitUpOn"/>).</summary>
+    public Vector2 SitUpOn(in BedShape bed, float floor, bool covered, float top, Vector2 from, float on, bool leaving, out bool sits) => Puppet.SitUpOn(bed, floor, covered, top, from, on, leaving, out sits);
     /// <summary>When the ground under the two feet differs (a step, a slope), each foot stands on its own ground.</summary>
     public bool PlantFeet { get => Puppet.PlantFeet; set => Puppet.PlantFeet = value; }
 

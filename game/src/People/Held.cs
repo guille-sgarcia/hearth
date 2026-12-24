@@ -30,6 +30,9 @@ public partial class Person
     /// <summary>Whose hand it is (the sim's id): an umbrella is that person's own colour. Set it before <see cref="Held"/>.</summary>
     public string? HeldOwner { get; set; }
 
+    /// <summary>The skin of the baby in arms (hex). Set it before <see cref="Held"/>.</summary>
+    public string? HeldSkin { get; set; }
+
     static readonly Dictionary<string, Material> _cloths = new();
 
     /// <summary>Give the umbrella's cloth this person's colour (one material a colour, shared).</summary>
@@ -86,6 +89,7 @@ public partial class Person
             shown = part;
         }
         if (prop.Item == "umbrella") DyeUmbrella(root, HeldOwner);
+        if (prop.Item == "baby" && HeldSkin is { } skin) Bundle.Tint(root, skin);
         // (The skeleton is in body units under the figure's world scale: a carried prop keeps its true
         // size; a hanging one is set upright in world units each frame, see KeepHeldUpright.)
         float body = Math.Max(0.01f, Figure.Plan.Marks.Scale);
@@ -95,6 +99,7 @@ public partial class Person
         {
             holder.Position = offset / body;
             holder.RotationDegrees = new Vector3(prop.Pitch, prop.Yaw, prop.Roll);
+            if (prop.Both) shown.RotationDegrees = new Vector3(prop.Pitch, prop.Yaw, prop.Roll);
             shown.Scale = Vector3.One * (prop.Scale / body);
             shown.Position = Vector3.Down * (prop.Grip * prop.Scale / body);
         }

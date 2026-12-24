@@ -36,6 +36,7 @@ public static partial class Actions
         if (running != null) Commit(world, agent, running, null);
         uint h = 2166136261;
         foreach (var ch in agent.Id) h = unchecked((h ^ ch) * 16777619);
+        if (item.State == "planned" && item.Kind == "school") return;
         var minutes = LINGER_MIN + (h + (uint)Math.Floor(world.Clock.Minute)) % 100 / 100.0 * LINGER_SPREAD;
         Take(agent, new Action { Type = "linger", EventId = item.Id, Remaining = minutes, Label = label });
         agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
@@ -43,6 +44,7 @@ public static partial class Actions
         {
             item.Came.Add(agent.Id);
             world.Town!.Revision++;
+            if (item.Kind == "school") return;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
             var with = others.Count > 0 ? $" with {string.Join(" and ", others.Select((id) => FindAgent(world, id)?.Name.Split(' ')[0] ?? id))}" : "";
             Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {Happenings.Named(world, item)}" : $"Went to {Happenings.Named(world, item)}{with}",
