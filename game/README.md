@@ -445,8 +445,9 @@ wall. A save from before it has no `ashBath`, and keeps its open room, edited or
 **Newcomers** (`Furnish.Settle`). When someone moves in with a household (a couple moving in together, or a person made
 in the creator), the house gains a bed if it has fewer beds than people, and food storage and a sink if it has
 none. A house as the lane has it takes a bed from the places set aside in it (`Furnish.SPARES`). The household's
-edited house gets an ordinary placed piece instead, stood against a wall where there is room; nothing already there
-moves and what the player cleared stays cleared. If no place is free, nothing is placed.
+edited house gets an ordinary placed piece instead, stood against a wall where there is room, else out in the room,
+on any floor; nothing already there moves and what the player cleared stays cleared. If no place is free for a bed,
+the player is told, and it is tried again each morning.
 
 **Pieces in the way.** Placed pieces that stand on the floor are solids in the walk field
 (`Occupy.FieldFromModel`, shrunk by `PIECE_CLEARANCE` each side so use spots stay clear); rugs and

@@ -34,6 +34,7 @@ expect holding mira baby
 shot r4-family-play-baby.png
 see 11.4,6.7,1.9,0.3,3
 shot r4-family-play-baby-2.png
+wait 14 minutes
 expect not holding mira baby
 
 # Beside a parent, in ordinary clothes and at her own height.
