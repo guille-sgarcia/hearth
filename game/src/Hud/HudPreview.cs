@@ -18,6 +18,7 @@ namespace Hearth.Hud;
 /// <item><c>--keys=Escape@12,Tab@14</c> press keys at those frames (to check focus and Escape).</item>
 /// <item><c>--open=goals</c> the goals panel; <c>--open=purse</c> the purse; <c>--goal=KEY</c> take that goal up first ("cook", "friend:jonah"; "first": the best offer); <c>--guide[=STEP,STEP]</c> the first day's guide, those steps done.</item>
 /// <item><c>--pops</c> a few lines over the people of <c>--talk</c>; <c>--alerts</c> a starving member, a thin purse and a guest.</item>
+/// <item><c>--needs</c> all seven needs, as in the real game (the stand-in world has four).</item>
 /// <item><c>--fit</c> print what does not fit (<see cref="HudFit"/>): off the edge, cut short, one panel over another.</item>
 /// <item><c>--tour=FILE --into=DIR</c> many stills from one run: a line each of NAME WIDTHxHEIGHT and flags (<c>tools/hud-tour.txt</c>).</item>
 /// <item><c>--family[=ask]</c> a family for the played person, for <c>--open=family</c>; <c>=ask</c> a partner asking for a child.</item>
@@ -125,6 +126,7 @@ public partial class HudPreview : Node
             Guide.Begin(world);
             foreach (var step in guided.Split(',')) Guide.Do(world, step);
         }
+        if (args.ContainsKey("needs")) world.Agents.First((a) => a.Role == "player").Motives ??= new Motives();
         if (args.ContainsKey("alerts")) Alerts(world);
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
         session.Capture();

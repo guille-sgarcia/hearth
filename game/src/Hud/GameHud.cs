@@ -797,12 +797,15 @@ public partial class GameHud : CanvasLayer
         {
             Clear(needsGrid);
             needRows.Clear();
+            // (All seven of a real life make four rows: they stand closer, or the last runs off the shelf.)
+            var close = needs.Count > 6;
+            needsGrid.AddThemeConstantOverride("v_separation", close ? 2 : 5);
             foreach (var need in needs)
             {
                 var row = Row(6);
                 var icon = HudIcons.Icon(HudIcons.Need(need.Id), 17, HudTheme.CreamA(0.9f));
                 row.AddChild(icon);
-                var words = Column(3);
+                var words = Column(close ? 0 : 3);
                 var name = Text("NeedName", need.Label);
                 var bar = Make<ProgressBar>("NeedBar");
                 bar.ShowPercentage = false;
