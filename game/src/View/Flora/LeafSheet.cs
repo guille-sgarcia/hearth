@@ -240,10 +240,10 @@ public sealed class LeafSheet
                 float bx = x + Mathf.Sin(a) * length / parts, by = y + Mathf.Cos(a) * length / parts;
                 pen.Line(x, y, bx, by, wide * (1 - i * 0.2f), wide * (0.8f - i * 0.2f), 0.75f + depth * 0.1f, 0.5f, 1);
                 (x, y) = (bx, by);
-                if (depth < 3 && i > 0) Branch(x, y, a + (dice.Next() < 0.5 ? -1 : 1) * (float)dice.Range(0.4, 0.9), length * (float)dice.Range(0.45, 0.65), wide * 0.6f, depth + 1);
+                if (depth < 3 && i > 0) Branch(x, y, a + (dice.Next() < 0.5 ? -1 : 1) * (float)dice.Range(0.4, 0.9), length * (float)dice.Range(0.45, 0.65), wide * 0.72f, depth + 1);
             }
         }
-        for (var i = 0; i < 6; i++) Branch(0, 0, i * Mathf.Tau / 6 + (float)dice.Range(-0.3, 0.3), 0.85f, 0.017f, 1);
+        for (var i = 0; i < 6; i++) Branch(0, 0, i * Mathf.Tau / 6 + (float)dice.Range(-0.3, 0.3), 0.76f, 0.03f, 1);
     }
 
     static void DrawRoses(LeafSheet sheet)

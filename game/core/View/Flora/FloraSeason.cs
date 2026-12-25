@@ -91,9 +91,9 @@ public readonly record struct FloraDetail(double Flowers, double FlowersNear, do
     /// <param name="quality">0 low, 1 medium, 2 high.</param>
     public static FloraDetail Of(int quality) => quality switch
     {
-        <= 0 => new(0.5, 10, 30, 7, 26, 7),
-        1 => new(0.8, 16, 48, 11, 36, 10),
-        _ => new(1, 22, 65, 16, 46, 14),
+        <= 0 => new(0.5, 10, 30, 7, 26, 9),
+        1 => new(0.8, 16, 48, 11, 36, 15),
+        _ => new(1, 22, 65, 16, 46, 22),
     };
 
     /// <summary>The highest rank of flower still drawn at a distance: all near by, thinning on the way out.</summary>

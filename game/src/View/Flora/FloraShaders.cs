@@ -57,6 +57,8 @@ uniform vec3 petal[KINDS];
 uniform vec3 bark[KINDS];
 uniform int cells[KINDS];
 uniform int blossom_cells[KINDS];
+// Metres to which a tree is drawn in full and then in the lighter copy, and the same for bushes and hedges.
+uniform vec4 reach = vec4(16.0, 46.0, 22.0, 48.0);
 varying flat int cell;
 varying flat vec3 leaf_col;
 varying flat vec3 other_col;
@@ -72,6 +74,14 @@ void vertex() {
 	float own = UV2.y;
 	vec4 y = year[kind];
 	vec3 root = MODEL_MATRIX[3].xyz;
+	// One of many plants in one mesh: 1 and 2 a tree's lighter and plain copy, 3 and 4 a garden's.
+	bool out_of_reach = false;
+	if (CUSTOM0.w > 0.5) {
+		root = vec3(CUSTOM0.x, 0.0, CUSTOM0.z);
+		float far = distance(CUSTOM0.xyz, eye);
+		vec2 part = CUSTOM0.w < 1.5 ? reach.xy : CUSTOM0.w < 2.5 ? vec2(reach.y, 9999.0) : CUSTOM0.w < 3.5 ? reach.zw : vec2(reach.w, 130.0);
+		out_of_reach = far < part.x - 0.4 || far > part.y;
+	}
 	float tree = fract(root.x * 0.137 + root.z * 0.271 + COLOR.a * 0.35);
 	cell = cells[kind];
 	gone = 0.0;
@@ -96,7 +106,7 @@ void vertex() {
 	shade = COLOR.b;
 	VERTEX += sway(root, COLOR.r * 2.0, COLOR.g);
 	at = VERTEX;
-	if (gone > 0.5) VERTEX = root;
+	if (gone > 0.5 || out_of_reach) VERTEX = root;
 }
 void fragment() {
 	vec2 q = clamp(UV, vec2(0.004), vec2(0.996));
@@ -104,7 +114,7 @@ void fragment() {
 	float light = s.r * 1.333;
 	vec3 col = mix(mix(leaf_col, other_col, s.g * 0.7), own_col, s.b) * light;
 	// Deep in the crown there is little sky.
-	col *= mix(0.42, 1.0, shade);
+	col *= mix(0.62, 1.05, shade);
 	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
 	vec3 up = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
 	float lie = smoothstep(0.05, 0.75, up.y + (s.r - 0.6) * 0.8) * smoothstep(0.05, 0.6, snow) * smoothstep(0.35, 0.8, shade);
@@ -112,9 +122,9 @@ void fragment() {
 	ALBEDO = col * (1.0 - 0.18 * wet);
 	ROUGHNESS = mix(0.68, 0.38, wet);
 	SPECULAR = 0.3;
-	BACKLIGHT = col * vec3(0.95, 1.05, 0.55) * (1.0 - s.b * 0.8) * (1.0 - lie) * 0.75;
+	BACKLIGHT = col * vec3(0.95, 1.05, 0.55) * (1.0 - s.b * 0.8) * (1.0 - lie) * 1.0;
 	NORMAL = n;
-	AO = mix(0.35, 1.0, shade);
+	AO = mix(0.6, 1.0, shade);
 	AO_LIGHT_AFFECT = 0.25;
 	float a = s.a * (1.0 - gone);
 	if (!IN_SHADOW_PASS) a *= step(grit(FRAGCOORD.xy), peel(at));
@@ -211,7 +221,7 @@ void vertex() {
 void fragment() {
 	vec4 s = texture(sheet, (vec2(float(cell % 4), float(cell / 4)) + clamp(UV, vec2(0.004), vec2(0.996))) * 0.25);
 	float light = s.r * 1.333;
-	vec3 col = leaf * (0.8 + 0.4 * s.g) * mix(0.45, 1.15, smoothstep(0.0, 0.7, height));
+	vec3 col = leaf * (0.6 + 0.8 * s.g) * mix(0.45, 1.15, smoothstep(0.0, 0.7, height));
 	col = mix(col, mix(petal, middle, smoothstep(0.85, 0.93, s.g)), s.b) * light;
 	col = mix(col, vec3(0.76, 0.81, 0.88), smoothstep(0.1, 0.6, snow) * smoothstep(0.1, 0.8, height));
 	ALBEDO = col * (1.0 - 0.15 * wet);

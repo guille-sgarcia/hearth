@@ -20,10 +20,10 @@ public sealed class FloraPalette
     static Vector3[] All(params string[] html) => html.Select(C).ToArray();
 
     // Linden, maple, birch, oak, cherry, fir; box, hydrangea, loose bush; hedge, ivy, rose.
-    static readonly Vector3[] Green = All("#5f7a33", "#567232", "#7a8f45", "#5a6d30", "#5b7434", "#33502f", "#4c6a32", "#54753a", "#6d8243", "#48652f", "#3f5c2c", "#4d6b31");
-    static readonly Vector3[] Turned = All("#c9a02c", "#b8431c", "#d6b23a", "#94602a", "#a83a22", "#33502f", "#5a6634", "#8a7a3a", "#b06a2a", "#5f6433", "#6d3a26", "#7a6a34");
+    static readonly Vector3[] Green = All("#5f7a33", "#567232", "#7a8f45", "#5a6d30", "#5b7434", "#48693f", "#4c6a32", "#54753a", "#6d8243", "#48652f", "#3f5c2c", "#4d6b31");
+    static readonly Vector3[] Turned = All("#c9a02c", "#ad4a22", "#d6b23a", "#94602a", "#9c4028", "#48693f", "#5a6634", "#8a7a3a", "#b06a2a", "#5f6433", "#6d3a26", "#7a6a34");
     static readonly Vector3[] Petal = All("#ffffff", "#ffffff", "#ffffff", "#ffffff", "#f1c9d2", "#ffffff", "#ffffff", "#8fa3d8", "#f2ecdc", "#ffffff", "#ffffff", "#d2606c");
-    static readonly Vector3[] Wood = All("#6a5a48", "#6f6456", "#d9d3c6", "#5c4c3c", "#6d4237", "#5e4635", "#5a4a3a", "#5a4a3a", "#5a4a3a", "#5a4a3a", "#5a4a3a", "#5a4a3a");
+    static readonly Vector3[] Wood = All("#8b7a66", "#8e8272", "#e2dccf", "#7d6b57", "#8a5a4c", "#7a5f4b", "#5a4a3a", "#5a4a3a", "#5a4a3a", "#5a4a3a", "#5a4a3a", "#5a4a3a");
     static readonly int[] Cells = { LeafSheet.Linden, LeafSheet.Maple, LeafSheet.Birch, LeafSheet.Oak, LeafSheet.Cherry, LeafSheet.Fir, LeafSheet.Box, LeafSheet.Loose, LeafSheet.Loose, LeafSheet.Box, LeafSheet.Ivy, LeafSheet.Cherry };
     static readonly int[] Blossoms = { 0, 0, 0, 0, LeafSheet.Blossom, 0, 0, LeafSheet.Hydrangea, LeafSheet.Blossom, 0, 0, LeafSheet.Roses };
 
@@ -31,7 +31,7 @@ public sealed class FloraPalette
     static readonly Vector3[] PetalA = All("#f4d53c", "#d23b3b", "#f6f4ec", "#7f6bb8", "#d8351f", "#b0568f", "#ffffff", "#d9485a", "#b7a266");
     static readonly Vector3[] PetalB = All("#f7ecb0", "#f0b83a", "#f3dfe6", "#9a83cc", "#e2532b", "#c98a2e", "#ffffff", "#f0c3bd", "#a58f58");
     static readonly Vector3[] Heart = All("#e79a1e", "#d23b3b", "#e8b526", "#7f6bb8", "#241a18", "#e0a52a", "#ffffff", "#b8344a", "#b7a266");
-    static readonly Vector3[] Stem = All("#5d7f3f", "#61804c", "#577a35", "#7d8f6a", "#667f45", "#54703a", "#4f7a34", "#4a6a34", "#7b9145");
+    static readonly Vector3[] Stem = All("#5d7f3f", "#61804c", "#577a35", "#7d8f6a", "#667f45", "#54703a", "#3f6530", "#4a6a34", "#7b9145");
     static readonly Vector2[] Size = { new(0.34f, 0.34f), new(0.3f, 0.36f), new(0.36f, 0.27f), new(0.42f, 0.42f), new(0.38f, 0.44f), new(0.4f, 0.34f), new(0.6f, 0.42f), new(0.52f, 0.56f), new(0.44f, 0.4f) };
 
     public FloraPalette(Texture2D leaves, Texture2D ground)
@@ -102,7 +102,7 @@ public sealed class FloraPalette
         {
             m.SetShaderParameter("eye", eye);
             m.SetShaderParameter("subject", subject ?? eye);
-            m.SetShaderParameter("tube", subject is { } s && s.DistanceTo(eye) < 18 ? 0.8f : 0f);
+            m.SetShaderParameter("tube", subject is { } s && s.DistanceTo(eye) < 18 ? 1.1f : 0f);
         }
         Flower.SetShaderParameter("eye", eye);
     }

@@ -15,6 +15,7 @@ public sealed class FoliageMesh
     readonly List<Vector2> _uv = new(), _own = new();
     readonly List<Color> _colour = new();
     readonly List<int> _index = new();
+    readonly List<float> _root = new();
 
     public int Triangles => _index.Count / 3;
     public bool Empty => _index.Count == 0;
@@ -42,8 +43,11 @@ public sealed class FoliageMesh
         foreach (var k in new[] { 0, 2, 1, 0, 3, 2 }) _index.Add(first + k);
     }
 
-    /// <summary>A limb along <paramref name="points"/>, round, tapering by <paramref name="radius"/>.</summary>
-    public void Limb(IReadOnlyList<Vector3> points, Func<float, float> radius, int sides, int kind, Func<Vector3, float> flex, float phase, float seam = 0)
+    /// <summary>
+    /// A limb along <paramref name="points"/>, round, tapering by <paramref name="radius"/>. A <paramref name="plain"/> one is
+    /// painted from the leaf sheet's solid wood, so a lighter tree is one surface and one draw.
+    /// </summary>
+    public void Limb(IReadOnlyList<Vector3> points, Func<float, float> radius, int sides, int kind, Func<Vector3, float> flex, float phase, float seam = 0, bool plain = false)
     {
         var first = _at.Count;
         var length = 0f;
@@ -62,9 +66,9 @@ public sealed class FoliageMesh
                 var out_ = side * cos + other * sin;
                 _at.Add(points[i] + out_ * r);
                 _normal.Add(out_);
-                _uv.Add(new Vector2(k / (float)sides * Mathf.Max(1, Mathf.Round(r * 8)) + seam, length));
-                _own.Add(new Vector2(kind, 0));
-                _colour.Add(new Color(Mathf.Clamp(flex(points[i]) * 0.5f, 0, 1), phase, 1, 0));
+                _uv.Add(plain ? new Vector2(0.05f + 0.9f * Mathf.Abs(1 - 2f * k / sides), i % 2 == 0 ? 0.05f : 0.95f) : new Vector2(k / (float)sides * Mathf.Max(1, Mathf.Round(r * 8)) + seam, length));
+                _own.Add(new Vector2(plain ? kind + 16 : kind, 0));
+                _colour.Add(new Color(Mathf.Clamp(flex(points[i]) * 0.5f, 0, 1), phase, plain ? 0.75f : 1, 0));
             }
         }
         for (var i = 0; i + 1 < points.Count; i++)
@@ -112,15 +116,19 @@ public sealed class FoliageMesh
                 _normal.Add(n);
                 // (The thick middle of a spray, where there are no gaps.)
                 _uv.Add(new Vector2(0.5f + x * 0.16f, 0.5f - y * 0.16f));
-                _own.Add(new Vector2(kind, 0.001f));
+                _own.Add(new Vector2(kind, 0.12f));
                 _colour.Add(new Color(0, 0, sky, 0.5f));
             }
             foreach (var k in new[] { 0, 2, 1, 0, 3, 2 }) _index.Add(first + k);
         }
     }
 
-    /// <summary>Another mesh, moved into place (for a stand of trees drawn as one). Its shade is replaced: they all stand at one root.</summary>
-    public void Add(FoliageMesh other, Transform3D to, float shade)
+    /// <summary>
+    /// Another mesh, moved into place, for many plants drawn as one. A <paramref name="shade"/> replaces its own. A
+    /// <paramref name="root"/> says where the plant it belongs to is and (w) which copy of it this is, for the shader to
+    /// leave out at the wrong distance (<see cref="FloraShaders.Leaf"/>).
+    /// </summary>
+    public void Add(FoliageMesh other, Transform3D to, float? shade, Vector4? root = null)
     {
         var first = _at.Count;
         var turn = to.Basis.Inverse().Transposed();
@@ -131,7 +139,8 @@ public sealed class FoliageMesh
             _uv.Add(other._uv[i]);
             _own.Add(other._own[i]);
             var c = other._colour[i];
-            _colour.Add(new Color(c.R, c.G, c.B, shade));
+            _colour.Add(new Color(c.R, c.G, c.B, shade ?? c.A));
+            if (root is { } r) { _root.Add(r.X); _root.Add(r.Y); _root.Add(r.Z); _root.Add(r.W); }
         }
         foreach (var k in other._index) _index.Add(first + k);
     }
@@ -154,7 +163,13 @@ public sealed class FoliageMesh
         arrays[(int)Mesh.ArrayType.TexUV2] = _own.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = _colour.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = _index.ToArray();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        var format = (Mesh.ArrayFormat)0;
+        if (_root.Count > 0)
+        {
+            arrays[(int)Mesh.ArrayType.Custom0] = _root.ToArray();
+            format = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift);
+        }
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: format);
         mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
     }
 }

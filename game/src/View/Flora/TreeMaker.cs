@@ -6,10 +6,10 @@ using Hearth.Core.View.Flora;
 
 namespace Hearth.View.Flora;
 
-/// <summary>One plant at its three distances: in full, lighter, and far off (one surface, trunk and all).</summary>
+/// <summary>One plant at its three distances: in full, lighter, and far off (the last two one surface, trunk and all).</summary>
 public sealed class PlantShape
 {
-    public readonly FoliageMesh Leaves = new(), Wood = new(), MidLeaves = new(), MidWood = new(), Far = new();
+    public readonly FoliageMesh Leaves = new(), Wood = new(), Mid = new(), Far = new();
 }
 
 /// <summary>
@@ -40,7 +40,7 @@ public static class TreeMaker
         TreeKind.Linden => (0.33f, 44, 0.33f, 0.60f),
         TreeKind.Maple => (0.34f, 42, 0.34f, 0.62f),
         TreeKind.Birch => (0.28f, 46, 0.32f, 0.54f),
-        TreeKind.Oak => (0.33f, 46, 0.31f, 0.72f),
+        TreeKind.Oak => (0.33f, 46, 0.33f, 0.58f),
         _ => (0.36f, 40, 0.34f, 0.60f),
     };
 
@@ -78,7 +78,7 @@ public static class TreeMaker
         float Trunk(float t) => girth * (1 + 0.75f * Mathf.Exp(-t * 26)) * Mathf.Pow(1 - t * 0.93f, 0.85f);
         Vector3 On(float t) { var f = Mathf.Clamp(t, 0, 1) * parts; var i = Mathf.Min(parts - 1, (int)f); return trunk[i].Lerp(trunk[i + 1], f - i); }
         shape.Wood.Limb(trunk, Trunk, 8, (int)kind, Flex, 0);
-        shape.MidWood.Limb(new[] { trunk[0], trunk[1], trunk[4], trunk[parts] }, (t) => Trunk(t < 0.2f ? 0 : t < 0.5f ? 0.11f : t < 0.9f ? 0.44f : 1), 5, (int)kind, Flex, 0);
+        shape.Mid.Limb(new[] { trunk[0], trunk[1], trunk[4], trunk[parts] }, (t) => Trunk(t < 0.2f ? 0 : t < 0.5f ? 0.11f : t < 0.9f ? 0.44f : 1), 5, (int)kind, Flex, 0, plain: true);
 
         // Where the sprays go: round the outline by the golden angle, a few inside it, each shaken.
         var ends = new List<(Vector3 At, float R)>();
@@ -115,7 +115,7 @@ public static class TreeMaker
             limbs.Add(points);
             var thick = Trunk(start) * 0.62f;
             shape.Wood.Limb(points, (s) => Mathf.Lerp(thick, 0.013f, Mathf.Pow(s, 0.7f)), 5, (int)kind, Flex, i / (float)count, i * 0.3f);
-            shape.MidWood.Limb(new[] { points[0], points[2], points[5] }, (s) => Mathf.Lerp(thick, 0.02f, s), 3, (int)kind, Flex, i / (float)count, i * 0.3f);
+            shape.Mid.Limb(new[] { points[0], points[2], points[5] }, (s) => Mathf.Lerp(thick, 0.02f, s), 3, (int)kind, Flex, i / (float)count, i * 0.3f, plain: true);
         }
 
         var heart = On(0.5f) with { Y = low + tall * 0.42f };
@@ -155,14 +155,14 @@ public static class TreeMaker
                     var out_ = from_.Length();
                     // Little sky inside and below; all of it at the top.
                     var sky = Mathf.Clamp(0.12f + 0.75f * Mathf.SmoothStep(0.25f, 1.0f, out_) + 0.22f * from_.Y + 0.1f * way.Y, 0.06f, 1);
-                    var light = (from_.Normalized() * 0.75f + way * 0.55f + new Vector3(0, 0.3f, 0)).Normalized();
+                    var light = (from_.Normalized() * 0.75f + way * 0.55f + new Vector3(0, 0.45f, 0)).Normalized();
                     var face = (way * 0.8f + Ball(ref dice) * 0.9f + new Vector3(0, 0.25f, 0)).Normalized();
                     var up = kind == TreeKind.Birch ? new Vector3(way.X * 0.4f, -1, way.Z * 0.4f) : (way + Ball(ref dice) * 0.6f);
                     into.Card(spot, up, face, card * big * R(0.8, 1.2), light, Flex(spot) + 0.08f, phase, sky, shade, (int)kind, R(0.004, 0.996));
                 }
             }
             Cards(shape.Leaves, 15, 1, 1);
-            Cards(shape.MidLeaves, 5, 1.62f, 0.82f);
+            Cards(shape.Mid, 5, 1.62f, 0.82f);
             if (n++ % 2 == 0) Cards(shape.Far, 2, 2.7f, 0.5f);
         }
         FarTrunk(shape.Far, (int)kind, girth * 1.25f, low + tall * 0.3f, heart);
@@ -186,7 +186,7 @@ public static class TreeMaker
         float Flex(Vector3 p) { var up = Mathf.Clamp(p.Y / height, 0, 1); return up * up * 0.45f + new Vector2(p.X, p.Z).Length() * 0.1f; }
         var trunk = new List<Vector3> { Vector3.Zero, new(0, height * 0.15f, 0), new(R(-0.04, 0.04), height * 0.5f, R(-0.04, 0.04)), new(0, height * 0.97f, 0) };
         shape.Wood.Limb(trunk, (t) => Mathf.Lerp(0.13f, 0.012f, t), 7, kind, Flex, 0);
-        shape.MidWood.Limb(trunk, (t) => Mathf.Lerp(0.13f, 0.012f, t), 4, kind, Flex, 0);
+        shape.Mid.Limb(trunk, (t) => Mathf.Lerp(0.13f, 0.012f, t), 4, kind, Flex, 0, plain: true);
         const int whorls = 17;
         for (var w = 0; w < whorls; w++)
         {
@@ -222,11 +222,11 @@ public static class TreeMaker
                     }
                 }
                 Bough(shape.Leaves, 3, 1);
-                Bough(shape.MidLeaves, 1, 1.75f);
+                Bough(shape.Mid, 1, 1.75f);
                 if (w % 2 == 0 && b % 2 == 0) Bough(shape.Far, 1, 2.3f);
             }
         }
-        shape.MidLeaves.Card(new Vector3(0, height * 0.94f, 0), Vector3.Up, Vector3.Back, 0.5f, Vector3.Up, 0.4f, 0, 1, 0.5f, kind, 0.5f);
+        shape.Mid.Card(new Vector3(0, height * 0.94f, 0), Vector3.Up, Vector3.Back, 0.5f, Vector3.Up, 0.4f, 0, 1, 0.5f, kind, 0.5f);
         for (var i = 0; i < 3; i++) shape.Leaves.Card(new Vector3(0, height * (0.965f - i * 0.04f), 0), Vector3.Up, new Vector3(Mathf.Cos(i * 1.1f), 0.1f, Mathf.Sin(i * 1.1f)), 0.42f, Vector3.Up, 0.45f, 0, 1, 0.5f, kind, 0.5f);
         FarTrunk(shape.Far, kind, 0.13f, height * 0.5f, Vector3.Zero);
         return shape;
@@ -258,9 +258,9 @@ public static class TreeMaker
             }
         }
         Cards(shape.Leaves, tight ? 84 : 92, tight ? 0.52f : 0.6f);
-        Cards(shape.MidLeaves, 26, tight ? 0.92f : 1.0f);
+        Cards(shape.Mid, 26, tight ? 0.92f : 1.0f);
         Cards(shape.Far, 9, 1.5f);
-        foreach (var into in new[] { shape.Leaves, shape.MidLeaves }) into.Heart(new Vector3(-0.5f, 0.02f, -0.5f), new Vector3(0.5f, tall * 0.68f, 0.5f), kind, 0.1f);
+        foreach (var into in new[] { shape.Leaves, shape.Mid }) into.Heart(new Vector3(-0.42f, 0.02f, -0.42f), new Vector3(0.42f, tall * 0.6f, 0.42f), kind, 0f);
         return shape;
     }
 
@@ -292,8 +292,9 @@ public static class TreeMaker
             foreach (var end in new[] { -1f, 1f }) Face(new Vector3(end * half, 0.02f, -deep / 2), Vector3.Back, deep, Vector3.Up, high, new Vector3(end, 0, 0), 0.3f);
         }
         Cards(shape.Leaves, 0.17f, 0.3f);
-        Cards(shape.MidLeaves, 0.36f, 0.56f);
-        foreach (var into in new[] { shape.Leaves, shape.MidLeaves }) into.Heart(new Vector3(-half + 0.02f, 0, -deep / 2 + 0.05f), new Vector3(half - 0.02f, high - 0.05f, deep / 2 - 0.05f), HedgeKind, 0.22f);
+        Cards(shape.Mid, 0.25f, 0.42f);
+        Cards(shape.Far, 0.4f, 0.62f);
+        foreach (var into in new[] { shape.Leaves, shape.Mid, shape.Far }) into.Heart(new Vector3(-half + 0.04f, 0, -deep / 2 + 0.09f), new Vector3(half - 0.04f, high - 0.09f, deep / 2 - 0.09f), HedgeKind, 0f);
         return shape;
     }
 }

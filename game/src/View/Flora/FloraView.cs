@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Layout = Hearth.Core.Sim.Layout;
 using Hearth.Core.View.Flora;
 
 namespace Hearth.View.Flora;
@@ -22,10 +23,25 @@ public sealed partial class FloraView : Node3D
         public required FloraPlan Plan;
         public required Image Leaves, Ground;
         public required Dictionary<(int Kind, int Variant), PlantShape> Trees;
-        public required PlantShape[] Shrubs;
-        public required PlantShape Hedge;
-        public required List<(FoliageMesh Mesh, Vector3 At)> Stands;
+        public required List<Garden> Gardens;
+        /// <summary>Every plant's lighter copies and the trees out in the fields, in one mesh and one draw.</summary>
+        public required FoliageMesh Afar;
         public required List<(Climber Spec, FoliageMesh Mesh)> Climbers;
+    }
+
+    /// <summary>One house's bushes and hedges, drawn as one.</summary>
+    sealed class Garden
+    {
+        public Vector3 At;
+        public readonly PlantShape Shape = new();
+
+        public void Add(PlantShape plant, Transform3D to, float shade)
+        {
+            to.Origin -= At;
+            Shape.Leaves.Add(plant.Leaves, to, shade);
+            Shape.Mid.Add(plant.Mid, to, shade);
+            Shape.Far.Add(plant.Far, to, shade);
+        }
     }
 
     /// <summary>A climber on one wall of the lane: the wall, where along it the root is (0 to 1), how far it reaches, and what it is.</summary>
@@ -40,12 +56,12 @@ public sealed partial class FloraView : Node3D
     };
 
     /// <summary>Metres between the flowers' batches, along the lane.</summary>
-    const float Bay = 26f;
+    const float Bay = 46f;
 
     readonly LaneIndex _lane;
     readonly Task<Grown>? _growing;
     readonly Queue<Action> _planting = new();
-    readonly List<(GeometryInstance3D Node, int Tier, bool Tree)> _tiers = new();
+    readonly List<(GeometryInstance3D Node, bool Shadow, bool Tree)> _plants = new();
     readonly List<(MultiMeshInstance3D Node, List<Sprig> Flowers, Aabb Box)> _beds = new();
     FloraPalette? _palette;
     MultiMeshInstance3D? _falling;
@@ -88,33 +104,77 @@ public sealed partial class FloraView : Node3D
         var ground = Task.Run(() => LeafSheet.Ground().Picture());
         var trees = new Dictionary<(int, int), PlantShape>();
         foreach (var kind in Enum.GetValues<TreeKind>()) for (var v = 0; v < Variants(kind); v++) trees[((int)kind, v)] = TreeMaker.Tree(kind, 3 + v);
-        // The far trees, a stand at a time in one mesh each.
-        var stands = new Dictionary<(int, bool), (FoliageMesh Mesh, Vector3 At)>();
+        var afar = new FoliageMesh();
         foreach (var t in plan.Trees)
         {
-            if (!t.Backdrop || heights[t.Index] < -0.3f) continue;
-            var key = (t.X < 10 ? 0 : t.X < 80 ? 1 : 2, t.Z > 0);
-            if (!stands.TryGetValue(key, out var stand)) stands[key] = stand = (new FoliageMesh(), new Vector3(key.Item1 * 70 - 25, 0, key.Item2 ? 60 : -60));
-            stand.Mesh.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f, -stand.At), (float)(t.Yaw / Math.Tau));
+            if (t.Backdrop)
+            {
+                if (heights[t.Index] > -0.3f) afar.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f), (float)(t.Yaw / Math.Tau), Vector4.Zero);
+                continue;
+            }
+            var shape = trees[Shape(t)];
+            var middle = new Vector4((float)t.X, (float)t.Height / 2, (float)t.Z, 1);
+            afar.Add(shape.Mid, Stood(t, 0), null, middle);
+            afar.Add(shape.Far, Stood(t, 0), null, middle with { W = 2 });
+        }
+        var bushes = Enum.GetValues<ShrubKind>().Select((k) => TreeMaker.Shrub(k, 3)).ToArray();
+        var hedge = TreeMaker.Hedge(3);
+        var gardens = new Dictionary<int, Garden>();
+        Garden By(double x, double z)
+        {
+            var (best, near) = (0, double.MaxValue);
+            for (var i = 0; i < Layout.STRUCTURES.Count; i++)
+            {
+                var s = Layout.STRUCTURES[i];
+                double dx = (s.MinX + s.MaxX) / 2 - x, dz = (s.MinZ + s.MaxZ) / 2 - z;
+                if (dx * dx + dz * dz < near) (best, near) = (i, dx * dx + dz * dz);
+            }
+            if (!gardens.TryGetValue(best, out var g))
+            {
+                var s = Layout.STRUCTURES[best];
+                gardens[best] = g = new Garden { At = new Vector3((float)(s.MinX + s.MaxX) / 2, 0, (float)(s.MinZ > 0 ? s.MinZ : s.MaxZ)) };
+            }
+            return g;
+        }
+        foreach (var s in plan.Shrubs)
+            By(s.X, s.Z).Add(bushes[(int)s.Kind], new Transform3D(new Basis(Vector3.Up, (float)s.Yaw) * Basis.FromScale(Vector3.One * (float)s.Radius), new Vector3((float)s.X, 0, (float)s.Z)), s.Index * 0.37f % 1);
+        foreach (var h in plan.Hedges)
+        {
+            var length = (float)(h.X1 - h.X0);
+            var pieces = Math.Max(1, Mathf.RoundToInt(length / TreeMaker.HedgePiece));
+            for (var i = 0; i < pieces; i++)
+            {
+                // (Every other one turned about, or the pattern shows.)
+                var basis = new Basis(Vector3.Up, i % 2 * Mathf.Pi) * Basis.FromScale(new Vector3(length / pieces / TreeMaker.HedgePiece, (float)h.Height / 0.82f, 1));
+                By(h.X0, h.Z).Add(hedge, new Transform3D(basis, new Vector3((float)h.X0 + length * (i + 0.5f) / pieces, 0, (float)h.Z)), 0.5f);
+            }
+        }
+        foreach (var g in gardens.Values)
+        {
+            var middle = new Vector4(g.At.X, g.At.Y + 0.4f, g.At.Z, 3);
+            var to = new Transform3D(Basis.Identity, g.At);
+            afar.Add(g.Shape.Mid, to, null, middle);
+            afar.Add(g.Shape.Far, to, null, middle with { W = 4 });
         }
         return new Grown
         {
             Plan = plan,
             Trees = trees,
-            Shrubs = Enum.GetValues<ShrubKind>().Select((k) => TreeMaker.Shrub(k, 3)).ToArray(),
-            Hedge = TreeMaker.Hedge(3),
-            Stands = stands.Values.ToList(),
+            Gardens = gardens.Values.ToList(),
+            Afar = afar,
             Climbers = climbers.Select((c) => (c, Climb(c))).ToList(),
             Leaves = leaves.Result,
             Ground = ground.Result,
         };
     }
 
-    static Transform3D Stood(TreeSpot t, float y, Vector3 from)
+    static (int, int) Shape(TreeSpot tree) => ((int)tree.Kind, tree.Index / 2 % Variants(tree.Kind));
+
+    static Transform3D Stood(TreeSpot t, float y)
     {
         var (height, crown) = FloraPlan.Habit(t.Kind);
         float up = (float)(t.Height / height), wide = (float)(t.Crown / crown);
-        return new Transform3D(new Basis(Vector3.Up, (float)t.Yaw) * Basis.FromScale(new Vector3(wide, up, wide)), new Vector3((float)t.X, y, (float)t.Z) + from);
+        return new Transform3D(new Basis(Vector3.Up, (float)t.Yaw) * Basis.FromScale(new Vector3(wide, up, wide)), new Vector3((float)t.X, y, (float)t.Z));
     }
 
     static FoliageMesh Climb(Climber c)
@@ -192,50 +252,23 @@ public sealed partial class FloraView : Node3D
         palette.Wet(_wet);
         var plan = grown.Plan;
 
-        var trees = new Dictionary<(int, int), (Mesh Near, Mesh Mid, Mesh Far)>();
-        var dice = new Dice(12);
+        var trees = new Dictionary<(int, int), (Mesh Near, Mesh Shadow)>();
         foreach (var tree in plan.StreetTrees)
         {
-            var key = ((int)tree.Kind, tree.Index / 2 % Variants(tree.Kind));
+            var key = Shape(tree);
             _planting.Enqueue(() =>
             {
                 if (!trees.TryGetValue(key, out var made))
                 {
                     var shape = grown.Trees[key];
-                    trees[key] = made = (FoliageMesh.Join((shape.Wood, palette.Bark), (shape.Leaves, palette.Leaf)), FoliageMesh.Join((shape.MidWood, palette.Bark), (shape.MidLeaves, palette.Leaf)), FoliageMesh.Join((shape.Far, palette.Leaf)));
+                    trees[key] = made = (FoliageMesh.Join((shape.Wood, palette.Bark), (shape.Leaves, palette.Leaf)), FoliageMesh.Join((shape.Mid, palette.Leaf)));
                 }
-                Stand($"Tree{tree.Index}", Stood(tree, 0, Vector3.Zero), made, true);
+                Stand($"Tree{tree.Index}", Stood(tree, 0), made, true);
             });
         }
-        foreach (var (mesh, at) in grown.Stands)
-            _planting.Enqueue(() => AddChild(new MeshInstance3D { Name = "Stand", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), Position = at, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Dynamic }));
-
-        (Mesh, Mesh, Mesh) Leafy(PlantShape shape)
-        {
-            var mid = FoliageMesh.Join((shape.MidLeaves, palette.Leaf));
-            return (FoliageMesh.Join((shape.Leaves, palette.Leaf)), mid, shape.Far.Empty ? mid : FoliageMesh.Join((shape.Far, palette.Leaf)));
-        }
-        _planting.Enqueue(() =>
-        {
-            var made = grown.Shrubs.Select(Leafy).ToArray();
-            foreach (var s in plan.Shrubs)
-                Stand($"Shrub{s.Index}", new Transform3D(new Basis(Vector3.Up, (float)s.Yaw) * Basis.FromScale(Vector3.One * (float)s.Radius), new Vector3((float)s.X, 0, (float)s.Z)), made[(int)s.Kind], false);
-        });
-        _planting.Enqueue(() =>
-        {
-            var made = Leafy(grown.Hedge);
-            foreach (var h in plan.Hedges)
-            {
-                var length = (float)(h.X1 - h.X0);
-                var pieces = Math.Max(1, Mathf.RoundToInt(length / TreeMaker.HedgePiece));
-                for (var i = 0; i < pieces; i++)
-                {
-                    // (Every other one turned about, or the pattern shows.)
-                    var basis = new Basis(Vector3.Up, i % 2 * Mathf.Pi) * Basis.FromScale(new Vector3(length / pieces / TreeMaker.HedgePiece, (float)h.Height / 0.82f, 1));
-                    Stand($"Hedge_{h.House}_{i}", new Transform3D(basis, new Vector3((float)h.X0 + length * (i + 0.5f) / pieces, 0, (float)h.Z)), made, false);
-                }
-            }
-        });
+        _planting.Enqueue(() => AddChild(new MeshInstance3D { Name = "Afar", Mesh = FoliageMesh.Join((grown.Afar, palette.Leaf)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Dynamic }));
+        foreach (var garden in grown.Gardens)
+            _planting.Enqueue(() => Stand("Garden", new Transform3D(Basis.Identity, garden.At), (FoliageMesh.Join((garden.Shape.Leaves, palette.Leaf)), FoliageMesh.Join((garden.Shape.Far, palette.Leaf))), false));
         foreach (var (spec, mesh) in grown.Climbers)
         {
             if (mesh.Empty) continue;
@@ -243,7 +276,7 @@ public sealed partial class FloraView : Node3D
             {
                 if (!IsInstanceValid(spec.Wall)) return;
                 // On the wall itself, so it comes down with it and goes when the wall does.
-                var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 75 };
+                var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
                 var rest = spec.Wall.GlobalTransform;
                 spec.Wall.AddChild(node);
                 node.Transform = rest.AffineInverse();
@@ -255,19 +288,19 @@ public sealed partial class FloraView : Node3D
         _planting.Enqueue(() => { _quality = null; Detail(); });
     }
 
-    /// <summary>One plant: full close to, lighter further off, plain beyond; and its shadow always the lighter one's.</summary>
-    void Stand(string name, Transform3D at, (Mesh Near, Mesh Mid, Mesh Far) shape, bool tree)
+    /// <summary>One plant in full, close to, and its shadow, always a lighter copy's. (Its lighter copies are drawn with all the rest's, in "Afar".)</summary>
+    void Stand(string name, Transform3D at, (Mesh Near, Mesh Shadow) shape, bool tree)
     {
-        void Tier(int tier, Mesh mesh, GeometryInstance3D.ShadowCastingSetting shadow)
+        foreach (var shadow in new[] { false, true })
         {
-            var node = new MeshInstance3D { Name = $"{name}_{tier}", Mesh = mesh, Transform = at, CastShadow = shadow, GIMode = GeometryInstance3D.GIModeEnum.Dynamic };
+            var node = new MeshInstance3D
+            {
+                Name = shadow ? $"{name}_shadow" : name, Mesh = shadow ? shape.Shadow : shape.Near, Transform = at, GIMode = GeometryInstance3D.GIModeEnum.Dynamic,
+                CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.ShadowsOnly : GeometryInstance3D.ShadowCastingSetting.Off,
+            };
             AddChild(node);
-            _tiers.Add((node, tier, tree));
+            _plants.Add((node, shadow, tree));
         }
-        Tier(0, shape.Near, GeometryInstance3D.ShadowCastingSetting.Off);
-        Tier(1, shape.Mid, GeometryInstance3D.ShadowCastingSetting.Off);
-        Tier(2, shape.Far, GeometryInstance3D.ShadowCastingSetting.Off);
-        Tier(3, tree ? shape.Mid : shape.Far, GeometryInstance3D.ShadowCastingSetting.ShadowsOnly);
     }
 
     void Detail()
@@ -276,12 +309,8 @@ public sealed partial class FloraView : Node3D
         if (_quality == quality) return;
         _quality = quality;
         _detail = FloraDetail.Of((int)quality);
-        foreach (var (node, tier, tree) in _tiers)
-        {
-            float near = (float)(tree ? _detail.Near : _detail.Small), mid = (float)(tree ? _detail.Mid : _detail.Small * 2.6);
-            (node.VisibilityRangeBegin, node.VisibilityRangeEnd) = tier switch { 0 => (0, near), 1 => (near, mid), 2 => (mid, tree ? 0 : 130), _ => (0, tree ? 62 : 34) };
-            node.VisibilityRangeBeginMargin = node.VisibilityRangeEndMargin = 0;
-        }
+        foreach (var (node, shadow, tree) in _plants) node.VisibilityRangeEnd = shadow ? (tree ? 62 : 38) : (float)(tree ? _detail.Near : _detail.Small);
+        _palette?.Leaf.SetShaderParameter("reach", new Vector4((float)_detail.Near, (float)_detail.Mid, (float)_detail.Small, (float)_detail.Small * 2.2f));
         _palette?.Flower.SetShaderParameter("thin", new Vector3((float)_detail.Flowers, (float)_detail.FlowersNear, (float)_detail.FlowersFar));
     }
 

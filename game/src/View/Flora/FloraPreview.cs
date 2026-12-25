@@ -17,7 +17,7 @@ public sealed partial class FloraPreview : Node3D
     readonly List<float> _years = new();
     FloraPalette _palette = null!;
     Atmosphere _air = null!;
-    Vector3 _eye = new(0, 3.2f, 13), _to = new(0, 2.3f, 0);
+    Vector3 _eye = new(0, 3f, 15.5f), _to = new(0, 1.9f, 0);
     string? _out;
     float _snow;
     int _frame, _at;
@@ -52,11 +52,11 @@ public sealed partial class FloraPreview : Node3D
 
         void Put(PlantShape shape, Vector3 at, float yaw = 0, float size = 1)
         {
-            var (wood, green) = tier switch { 0 => (shape.Wood, shape.Leaves), 1 => (shape.MidWood, shape.MidLeaves), _ => (new FoliageMesh(), shape.Far.Empty ? shape.MidLeaves : shape.Far) };
+            var (wood, green) = tier switch { 0 => (shape.Wood, shape.Leaves), 1 => (new FoliageMesh(), shape.Mid), _ => (new FoliageMesh(), shape.Far) };
             GD.Print($"[flora] tier {tier}: {wood.Triangles} wood, {green.Triangles} leaf triangles");
             var place = new Transform3D(new Basis(Vector3.Up, yaw) * Basis.FromScale(Vector3.One * size), at);
             AddChild(new MeshInstance3D { Mesh = FoliageMesh.Join((wood, _palette.Bark), (green, _palette.Leaf)), Transform = place, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            AddChild(new MeshInstance3D { Mesh = FoliageMesh.Join((shape.MidWood, _palette.Bark), (shape.MidLeaves, _palette.Leaf)), Transform = place, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+            AddChild(new MeshInstance3D { Mesh = FoliageMesh.Join((shape.Mid, _palette.Leaf)), Transform = place, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
         }
         foreach (var kind in Enum.GetValues<TreeKind>()) Put(TreeMaker.Tree(kind, 3), new Vector3((int)kind * 4.2f - 10.5f, 0, 0), 0.4f);
         foreach (var kind in Enum.GetValues<ShrubKind>()) Put(TreeMaker.Shrub(kind, 3), new Vector3((int)kind * 1.5f - 6.4f, 0, 5.2f), 0, 0.45f);
