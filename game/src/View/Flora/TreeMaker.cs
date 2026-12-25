@@ -223,7 +223,7 @@ public static class TreeMaker
                 }
                 Bough(shape.Leaves, 3, 1);
                 Bough(shape.Mid, 1, 1.75f);
-                if (w % 2 == 0 && (b % 2 == 0 || t > 0.4f)) Bough(shape.Far, 1, t > 0.4f ? 2f : 2.4f);
+                if (t > 0.4f || w % 2 == 0 && b % 2 == 0) Bough(shape.Far, 1, t > 0.4f ? 2f : 2.4f);
             }
         }
         shape.Mid.Card(new Vector3(0, height * 0.94f, 0), Vector3.Up, Vector3.Back, 0.5f, Vector3.Up, 0.4f, 0, 1, 0.5f, kind, 0.5f);

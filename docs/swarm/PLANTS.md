@@ -28,3 +28,24 @@ godot --path . res://scenes/LookPreview.tscn -- --out=/abs/x --year=0.62
 ```
 
 `--flora=off` works on the full game too (for the bench), and `--flora=birds` prints where the birds first sit.
+
+## What it costs
+
+Full game, `--bench-stops=street`, High, the same build with and without (`game/bench/plants-off-25dec.json`, `game/bench/plants-25dec.json`):
+
+| street | draws | triangles | shadow draws | shadow triangles | video memory |
+|---|---|---|---|---|---|
+| `--flora=off` | 405 | 195,423 | 97 | 253,206 | 1,169 MB |
+| plants | 424 | 225,814 | 119 | 218,924 | 1,212 MB |
+
+The far firs were filled out after that run, which adds a few thousand triangles. Shadows cost less because the lighter copies cast them, and bushes only near by.
+
+## What is weak
+
+- Not timed on a graphics card. Leaves are cut-out cards, so what they cost is overdraw close to a crown, and that is not in the counts.
+- Close to, some cards are seen edge on and look like streaks, and leaves near the eye thin out as a dot pattern.
+- The change from one copy of a tree to the next is a jump, not a fade.
+- The far firs are plain tiers. Long grass is sparse in the back fields.
+- The flowers in the lane file's pots are still its own round ones, and bloom in snow.
+- Street trees are taller than the ones they replace. A house's climber can come close about a window.
+- How the birds go up, and butterflies on the lane, have been tested as rules and seen in stills only, never watched moving.
