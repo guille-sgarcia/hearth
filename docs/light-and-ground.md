@@ -48,9 +48,26 @@ The Ash House stop ran out of time twice while the people were being cut. The la
 
 The people changed between the two as well, so not all of the difference is the lane's. The lane alone (`LookPreview`, noon view): 201 draws and 113,452 triangles with 4 cascades on High, 201 and 105,624 on Medium, 201 and 92,198 on Low.
 
+### What each piece costs
+
+`--cost=full,plain,land,... --lean --rounds=N` (`LookCost`) draws one view over and over with one piece at a time left out, in another order each round. `plain` is the baseline: flat ground, no finishes, a two-colour sky, plain glass, no tufts. Read each run against its own `plain`: this is a shared software renderer, and the same frame took twice as long from one run to the next. Figures are the 20th percentile of GPU ms at 640x360 with the screen effects off, "before" being the first version of these shaders and "now" the lean one.
+
+| view, preset | before: whole / plain | now: whole / plain | samples of each, before / now |
+|---|---|---|---|
+| street, High | 415 / 352 = 1.18 | 417 / 398 = 1.05 | 36 / 36 |
+| rain, High | 689 / 583 = 1.18 | 676 / 649 = 1.04 | 28 / 30 |
+| street, Medium | 426 / 397 = 1.07 | 310 / 299 = 1.04 | 54 / 72 |
+| street, Low | 819 / 726 = 1.13 (rough) | 194 / 189 = 1.03 | 12 / 64 |
+
+What leaving one piece out saves, in ms, before and now: the land 62 and 0 (street, High), 30 and 46 (rain, High), 15 and 6 (Medium); the finishes 14 and 9, 14 and 40, 12 and 11; the sky -11 and 3 (street, High), -8 and 8 (Medium); the tufts 18 and 20 (High); puddles -6 and 60. Differences under some 20 ms, and the rain column, are within the noise: only the totals and the land's drop on the street are sure.
+
+What made it leaner: grass, paving and road each work only where they are; fine detail is skipped, not just faded, past where it shows; the bump is one read of a baked slope in place of four; one mip is worked out by hand in place of 16x anisotropic reads; clouds are drawn at half width and height.
+
 ## What is weak
 
-- The shaders do more work for each pixel than plain paint did. It has not been timed on a graphics card.
+- The cost has only been timed on a software renderer, never on a graphics card.
+- The video memory's rise has not been split between the lane and the people.
+- Low's shadow edges are finer than they were but still stepped close to, and a few dashes are left under the worktop.
 - The trees and bushes are still smooth balls and now stand out against the ground (not this area's).
 - The fields' edges are hard and a little like a map from high up.
 - The line of the eaves' shadow on lapped boards is ragged at night at a low render scale.
