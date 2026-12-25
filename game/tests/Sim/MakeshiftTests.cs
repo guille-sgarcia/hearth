@@ -70,6 +70,65 @@ public class MakeshiftTests : IDisposable
         Assert.Contains(nia.Life!.Moodlets, (m) => m.Id == "no-bed" && m.Value < 0 && m.Label.EndsWith("no bed", StringComparison.Ordinal));
     }
 
+    /// <summary>They lay down where they stood, across the bookcase or half through the wall: head, knees and feet need room too.</summary>
+    [Theory]
+    [InlineData("ash-house")]
+    [InlineData("birch-house")]
+    [InlineData("maple-house")]
+    [InlineData("willow-house")]
+    public void WhoeverSleepsOnTheFloorHasRoomToLie(string home)
+    {
+        var (world, nia) = Bedless();
+        nia.HomeChunkId = home;
+        world.Objects.RemoveAll((o) => o.ChunkId == home && (o.Kind == "bed" || ObjectActions.FixtureOf(o) is "lounge" or "seat"));
+        var wrong = new List<string>();
+        foreach (var from in world.Objects.Where((o) => o.ChunkId == home && (o.Story ?? 0) == 0 && o.Unreachable != true).ToList())
+        {
+            Actions.CancelAction(world, nia);
+            (nia.X, nia.Z, nia.Story, nia.Needs.Energy) = (from.UseX, from.UseZ, 0, 5);
+            for (var i = 0; i < 400 && nia.Action?.Type != "linger"; i++)
+            {
+                if (nia.Action == null || nia.Action.Type == "idle") Actions.BeginIntent(world, nia, new Intent { Type = "sleep", OfferId = Makeshift.FLOOR_ID });
+                else Actions.ProgressAction(world, nia, 0.3, 0.45);
+            }
+            if (nia.Action?.Type != "linger") { wrong.Add($"{from.Id}: {nia.Action?.Type} at {nia.X:0.00},{nia.Z:0.00}"); continue; }
+            for (var along = -0.8; along <= 0.7; along += 0.1)
+            {
+                var (x, z) = (nia.X + Math.Sin(nia.Yaw) * along, nia.Z + Math.Cos(nia.Yaw) * along);
+                if (Grid.BodyBlocked(x, z, 0.12, nia.Story ?? 0)) { wrong.Add($"{from.Id}: lies through something at {x:0.00},{z:0.00}"); break; }
+            }
+        }
+        Assert.True(wrong.Count == 0, string.Join("; ", wrong));
+    }
+
+    /// <summary>Someone who had a plate in hand held it all night.</summary>
+    [Fact]
+    public void NothingIsInHandAsleepOnTheFloor()
+    {
+        var (world, nia) = Bedless();
+        nia.Carried = new Carried { Kind = "dish" };
+        Assert.Equal("plate", Live.Held(world, nia));
+        Until(world, () => Sleeps(nia), 60);
+        nia.Carried = new Carried { Kind = "dish" };
+        Assert.Equal("linger", nia.Action?.Type);
+        Assert.Null(Live.Held(world, nia));
+    }
+
+    /// <summary>The desk chair's back is drawn from 13.80 to 13.86, the seat to 14.20: whoever sleeps there sits clear of the one and on the other.</summary>
+    [Theory]
+    [InlineData("sleep")]
+    [InlineData("sit")]
+    public void WhoeverSitsInTheDeskChairIsNotInItsBack(string verb)
+    {
+        var chair = new ObjectSnapshot { Id = "ash-desk-chair", Kind = "sofa", Fixture = "seat", X = 13.95, Z = 7.15, UseX = 13.3, UseZ = 7.15 };
+        var agent = new AgentSnapshot { Id = "mira", Action = "use", Verb = verb, Clip = "sit", ObjectId = chair.Id, Stage = "hold" };
+        var place = Hearth.Play.Placing.Of(agent, new SimSnapshot(), new Dictionary<string, ObjectSnapshot> { [chair.Id] = chair });
+        Assert.Equal(Hearth.People.PoseKind.Sit, place.Kind);
+        Assert.Equal(verb == "sleep", place.Sleeping);
+        Assert.InRange(place.X, 13.86 + 0.14, 14.20 - 0.1);
+        Assert.Equal(7.15, place.Z, 2);
+    }
+
     /// <summary>With a bed free nobody takes the sofa; with someone else asleep in the only one, they do.</summary>
     [Fact]
     public void TheSofaIsOnlyForWhoHasNoBed()

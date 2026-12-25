@@ -1,0 +1,35 @@
+# Nights without a bed: Jonah has the only one, so Mira sleeps in the desk chair; then Jonah lies down on the floor.
+# godot --path game -- --script=game/scripts/no-bed.txt --new --hour=20 --picture=low --max-people=5 --passers=off
+given still mira
+given still jonah
+given at jonah 13.5,6.6
+given use jonah ash-bed sleep
+given need jonah energy 5
+expect doing jonah ash-bed
+wait 12 minutes
+given at mira 12.6,6.6
+given need mira energy 5
+given use mira ash-desk-chair chair-bed
+expect doing mira ash-desk-chair
+wait 6 minutes
+see 13.9,7.1,-0.7,0.45,2.6
+wait 20
+shot no-bed-chair.png
+see 13.9,7.1,3.0,0.5,2.6
+wait 10
+shot no-bed-chair-behind.png
+expect doing mira ash-desk-chair
+
+given still jonah
+given at jonah 5.7,9.5
+given need jonah energy 5
+given floor jonah
+expect doing jonah linger
+wait 6 minutes
+see 5.9,9.7,0.6,0.8,3.4
+wait 20
+shot no-bed-floor.png
+see 5.9,9.7,2.4,0.4,3
+wait 10
+shot no-bed-floor-low.png
+expect doing jonah linger

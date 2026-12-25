@@ -147,6 +147,8 @@ public static class Live
     public static string? Held(World world, Agent agent)
     {
         var action = agent.Action;
+        // (Lying on the floor asleep, the plate they had carried is put aside.)
+        if (action is { Type: "linger", Verb: "sleep" }) return null;
         if (action?.Type == "use")
         {
             if (action.Clip == "read") return "book";

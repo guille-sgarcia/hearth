@@ -71,6 +71,33 @@ public static class Makeshift
         .OrderBy((o) => ObjectActions.FixtureOf(o) is "bookcase" or "plant" or "desk" or "stereo" or "television" ? 0 : 1)
         .ThenBy((o) => JsMath.Hypot(o.UseX - agent.X, o.UseZ - agent.Z)).ThenBy((o) => o.Id, StringComparer.Ordinal).FirstOrDefault();
 
+    /// <summary>
+    /// Room to lie down near a spot, and the way the feet go: the whole body off walls, furniture and whoever else lies
+    /// there. Null when there is none. (They lay across the bookcase they had stood at.)
+    /// </summary>
+    internal static (double X, double Z, double Yaw)? LyingRoom(World world, Agent agent, double x, double z, double story)
+    {
+        bool Clear(double cx, double cz, double yaw)
+        {
+            var (dx, dz) = (JsTrig.Sin(yaw), JsTrig.Cos(yaw));
+            if (Grid.BodyBlocked(cx, cz, Grid.BODY_RADIUS, story)) return false;
+            // (From the hips: the head, the chest, the knees and the feet.)
+            foreach (var along in new[] { -0.7, -0.35, 0.3, 0.55 }) if (Grid.BodyBlocked(cx + dx * along, cz + dz * along, 0.24, story)) return false;
+            return world.Agents.All((other) => other.Id == agent.Id || (other.Story ?? 0) != story || new[] { -0.6, 0, 0.5 }.All((along) => JsMath.Hypot(cx + dx * along - other.X, cz + dz * along - other.Z) > 0.7));
+        }
+        for (var ring = 0; ring <= 5; ring++)
+        {
+            for (var k = 0; k < (ring == 0 ? 1 : 12); k++)
+            {
+                var (cx, cz) = (x + JsTrig.Cos(k * Math.PI / 6) * ring * 0.25, z + JsTrig.Sin(k * Math.PI / 6) * ring * 0.25);
+                // (Not on the far side of a wall.)
+                if (ring > 0 && !Actions.WalkedStraight(x, z, cx, cz, story)) continue;
+                for (var turn = 0; turn < 8; turn++) if (Clear(cx, cz, turn * Math.PI / 4)) return (cx, cz, turn * Math.PI / 4);
+            }
+        }
+        return null;
+    }
+
     /// <summary>Up again: stiff, and it says from what.</summary>
     public static void Woke(World world, Agent agent, string? label)
     {
